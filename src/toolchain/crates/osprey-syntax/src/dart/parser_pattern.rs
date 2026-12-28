@@ -397,6 +397,7 @@ fn if_case_typed_binding(
             name,
             ty: Some(ty.clone()),
             init: Some(scrut_ident.clone()),
+            late: false,
             pos: pattern_pos,
             start: 0,
         }]));
@@ -430,6 +431,7 @@ fn if_case_typed_binding(
                 name: SCRUT.to_owned(),
                 ty: None,
                 init: Some(scrutinee),
+                late: false,
                 pos,
                 start: 0,
             }]),

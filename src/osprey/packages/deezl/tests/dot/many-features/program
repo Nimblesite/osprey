@@ -1,0 +1,20 @@
+/* A made-up release pipeline that uses each corner of the language once */
+strict digraph "release \"train\"" {
+  # a line that a C preprocessor would leave behind
+  rankdir = LR; node [shape=box, style=filled; fillcolor="light" + "blue"]
+  edge [color=gray]
+  "source code" -> build -> { test_unit test_e2e } [weight=2]
+  subgraph cluster_ship {
+    label = "ship it"; node [shape=ellipse]
+    sign:out:e -> upload:in:w [label=<<b>signed</b>>, arrowhead=vee]
+    upload [label="a|b", shape=record, URL="https://example.com/?a=1&b=2"]
+  }
+  { test_unit test_e2e } -> sign
+  "source code" -> build            // strict: still one edge
+  -1.5 -> .5 [style = "dotted"]
+  naïve -> "двa слова" [label="line one\
+ goes on"]
+  Node [color=red]; last
+  EDGE [penwidth=3]
+  last -> last
+}

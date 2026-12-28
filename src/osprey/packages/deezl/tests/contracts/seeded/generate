@@ -1,0 +1,4 @@
+#!/usr/bin/env bash
+# generate SEED COUNT FOLDER [DEEZL-SEEDED]: see tests/seeded.py for what a case is.
+bad=$(($2 / 4))
+awk -v seed="$1" -v nvalid=$(($2 - 2 * bad)) -v nbad=$bad -v out="$3" -f "$(dirname "$0")/contracts.awk"

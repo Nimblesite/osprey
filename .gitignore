@@ -93,6 +93,7 @@ dist/
 out/
 .build/
 src/osprey/examples/*/build/
+src/osprey/packages/overwatch/ui/build/
 # Build output the pre-src/ layout left at the root of existing checkouts:
 # the nested ignore files that covered it moved into src/ with the sources.
 /compiler/
@@ -110,6 +111,7 @@ src/osprey/examples/*/build/
 .ruff_cache/
 __pycache__/
 .osprey/
+.overwatch/
 .osprey-debug
 src/toolchain/benchmarks/proof/tools/.lake/
 src/toolchain/benchmarks/proof/mathlib/.lake/
@@ -125,3 +127,8 @@ src/toolchain/benchmarks/results/hf/
 # Playwright MCP page snapshots (tool output, never source)
 .playwright-mcp/
 
+
+# Written by the build from the runtime's Lean definitions [MATH-CODE-C]
+src/toolchain/compiler/runtime/*_gen.h
+# [MATH-CODE-C] Written by the runtime build from arc_count.lean.
+/src/toolchain/compiler/runtime/arc_count.h

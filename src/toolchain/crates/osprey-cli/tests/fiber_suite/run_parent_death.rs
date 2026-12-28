@@ -164,11 +164,7 @@ fn poll(mut just: impl FnMut() -> bool, budget: Duration) -> bool {
 /// removes the case's files and reaps the runner — whatever happened above, so
 /// no sleeper can outlive the test itself.
 fn cleanup(child: &mut Child, runner: u32, program: Option<u32>, dir: &Path) {
-    drop(
-        Command::new("kill")
-            .args(["-9", &format!("-{runner}")])
-            .output(),
-    );
+    drop(crate::bounded::kill_group(runner));
     if let Some(pid) = program {
         drop(Command::new("kill").args(["-9", &pid.to_string()]).output());
     }

@@ -1,8 +1,14 @@
 # Patterns, conditionals and flat binding
 
-**Open issues:** [#464](https://github.com/Nimblesite/osprey/issues/464) multi-line `match` as a lambda body does not parse · [#62](https://github.com/Nimblesite/osprey/issues/62) pattern matching on List and Map
+**Open issues:** [#464](https://github.com/Nimblesite/osprey/issues/464) multi-line `match` as a lambda body does not parse · [#62](https://github.com/Nimblesite/osprey/issues/62) pattern matching on List and Map · [#920](https://github.com/Nimblesite/osprey/issues/920) `Error(Low)` takes every error
 
 Three small language plans finish here: or-patterns with `min` / `max`, the leftovers of ML conditionals ([FLAVOR-ML-IF](../../specs/language/0024-MLFlavorSyntax.md#conditionals)), and flat `use` binding with the nesting lint.
+
+## Confirmed bugs (2026-12-26)
+
+- [x] [#920](https://github.com/Nimblesite/osprey/issues/920): a case inside `Success(…)` or `Error(…)` is that case, not a new name (`cases_in_results`, `pattern/tests_typed.rs`).
+- [x] [#929](https://github.com/Nimblesite/osprey/issues/929): `..._` binds nothing, so `[] | [_, ..._]` is accepted (`openEnded` in the matching suites, `osprey-types/tests/promises/matches.rs`).
+- [ ] [#930](https://github.com/Nimblesite/osprey/issues/930): refuse a dead arm of a flat match, such as a second `true`. Low: no value is lost.
 
 ## Or-patterns and `min` / `max`
 

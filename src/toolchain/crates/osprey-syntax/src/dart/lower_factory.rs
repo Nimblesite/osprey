@@ -305,7 +305,9 @@ fn redirect_arguments(
             .ok_or("redirecting factory parameters do not match the target constructor")?;
         param.default = inherited_default(param, target_param)?;
         arguments.push(DartArg {
-            name: param.is_named.then(|| target_param.name.clone()),
+            name: param
+                .is_named
+                .then(|| target_param.argument_label().to_owned()),
             value: DartExpr::Ident(param.name.clone()),
         });
     }

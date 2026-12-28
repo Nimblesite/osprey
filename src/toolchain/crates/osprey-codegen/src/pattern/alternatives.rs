@@ -150,7 +150,7 @@ fn tail_binders(alternatives: &[Pattern]) -> Vec<String> {
 fn collect_tails(pattern: &Pattern, names: &mut Vec<String>) {
     match pattern {
         Pattern::List { elements, rest } => {
-            names.extend(rest.iter().cloned());
+            names.extend(osprey_ast::tail_binder(rest.as_deref()).map(str::to_owned));
             for element in elements {
                 collect_tails(element, names);
             }

@@ -29,7 +29,7 @@ fn slot(cell: &str) -> String {
     format!("__dart$kept${cell}")
 }
 
-fn expr_stmt(value: Expr, pos: Position) -> Stmt {
+pub(super) fn expr_stmt(value: Expr, pos: Position) -> Stmt {
     Stmt::Expr {
         value,
         doc: None,

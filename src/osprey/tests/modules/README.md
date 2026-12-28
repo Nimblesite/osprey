@@ -2,7 +2,7 @@
 
 Thirteen Default/ML twin pairs covering [Modules and Namespaces](../../../../docs/specs/language/0025-ModulesAndNamespaces.md).
 Each pair is one program written on two surfaces and held to ONE golden, so
-every claim below is asserted twice and the flavors are proved byte-identical
+every claim below is asserted twice and the two flavors must print the same bytes
 ([FLAVOR-IR-EQUIV](../../../../docs/specs/language/0023-LanguageFlavors.md)).
 
 | Pair | Spec sections |

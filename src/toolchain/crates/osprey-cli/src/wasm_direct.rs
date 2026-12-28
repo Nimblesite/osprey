@@ -36,7 +36,7 @@ fn runtime(target: &Target, memory: &str) -> Result<Vec<u8>, String> {
     let name = target.runtime_archive(memory);
     let path = find_runtime_lib(&name)
         .ok_or_else(|| format!("{name} not found; build it with `make _runtime_wasm_direct`"))?;
-    std::fs::read(&path).map_err(|error| format!("cannot read {path}: {error}"))
+    crate::linking::read_own_runtime(&path)
 }
 
 /// Write the joined module for `input` to `out`.

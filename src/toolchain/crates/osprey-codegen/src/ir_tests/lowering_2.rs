@@ -377,11 +377,12 @@ fn union_match_binds_variant_fields_and_catch_all() {
     );
     shows(&ir, &["load i64, i64*", "icmp eq i64"]);
     assert_eq!(
-        ir.matches("call { i64, i1 } @llvm.smul.with.overflow.i64")
+        ir.matches("call { i64, i1 } @osp.CheckedMath.mulSigned.i64(")
             .count(),
         2,
         "both integer multiplication arms must be overflow-checked:\n{ir}"
     );
+    runs_checked(&ir, &ir, "mulSigned.i64", "@llvm.smul.with.overflow.i64(");
 }
 
 #[test]
@@ -532,12 +533,14 @@ fn result_match_success_and_error_arms() {
     );
 }
 
-/// Reference counting copies a record's fields whether or not the function owns
-/// the record, so a record threaded through functions that return a `Result` is
-/// lent all the way down: no call counts it (#868). A function that hands the
-/// record itself back, or stores it, still takes it over.
+/// [MEM-REUSE-WHEN] A function that updates a record owns it, so a record
+/// threaded through functions that return a `Result` is given, never counted,
+/// all the way down: the caller past its last read moves its reference in, and
+/// the update keeps the block. Before in-place reuse the record was lent and
+/// every update counted the fields it kept (#868); owning it now saves the
+/// block and those counts. A function that stores the record takes it over too.
 #[test]
-fn a_record_threaded_through_result_functions_is_lent() {
+fn a_record_threaded_through_result_functions_is_given_and_kept() {
     let ir = module(
         "type Machine = { names: List<string>, phase: string, steps: int }\n\
          type Moved = { whole: Machine, used: bool }\n\
@@ -563,26 +566,133 @@ fn a_record_threaded_through_result_functions_is_lent() {
     );
     let counts = |name: &str| {
         let body = function_body(&ir, &format!(" @{name}(i8* %$p0"));
-        let calls = |callee: &str| body.matches(&format!("call void @{callee}(")).count();
+        let calls = |callee: &str| body.matches(&format!(" @{callee}(")).count();
         (
             calls("osp_retain"),
             body.matches("store i8* %$p0, i8** %arc.s").count(),
+            calls("osp_reuse"),
         )
     };
     assert_eq!(
         counts("forward"),
-        (0, 0),
-        "the record is only passed on:\n{ir}"
+        (0, 1, 0),
+        "the record is taken over and moved on, never counted:\n{ir}"
     );
-    // The copy keeps `names` and `phase`, one count each.
+    // The update keeps the block: no kept field is counted, and no `Machine`
+    // block is asked for.
     assert_eq!(
         counts("advance"),
-        (2, 0),
-        "only the kept fields are counted:\n{ir}"
+        (0, 1, 1),
+        "the update reuses the record it owns:\n{ir}"
+    );
+    let advance = function_body(&ir, " @advance(i8* %$p0");
+    assert!(
+        advance.contains("call i8* @osp_reuse(i8* %$p0, "),
+        "the parameter itself is what is reused:\n{advance}"
+    );
+    assert_eq!(
+        advance
+            .matches("{ i64, i8*, i8*, i64 }* null, i64 1")
+            .count(),
+        1,
+        "the record's size is taken once, for the reuse, and no second block is made:\n{advance}"
     );
     assert_eq!(
         counts("wrap"),
-        (0, 1),
+        (0, 1, 0),
         "a stored record is taken over:\n{ir}"
+    );
+}
+
+/// An inlined lambda whose parameter aliases a caller's last-use local must
+/// seal the caller's move state before lowering its body; otherwise an inner
+/// statement steals and frees the local before a later read in the same lambda.
+#[test]
+fn inlined_lambda_does_not_move_caller_last_use_local_before_reread() {
+    let ir = module(
+        "type Case = { held: string, label: string }\n\
+         type Hold = { inner: Case }\n\
+         fn make(n: int) -> Case = Case { held: \"h${n}\", label: \"l${n}\" }\n\
+         fn wrap(c: Case) -> Hold = Hold { inner: c }\n\
+         fn read(c: Case) -> string = c.held + \"/\" + c.label\n\
+         fn run_iife(n: int) -> string = {\n\
+             let x = make(n)\n\
+             (fn(next) => {\n\
+                 let first = read(wrap(next).inner)\n\
+                 first + \"|\" + read(next)\n\
+             })(x)\n\
+         }\n\
+         fn run_ctor(n: int) -> string = {\n\
+             let x = make(n)\n\
+             (fn(next) => {\n\
+                 let first = read(Hold { inner: next }.inner)\n\
+                 first + \"|\" + read(next)\n\
+             })(x)\n\
+         }\n\
+         fn run_pipe(n: int) -> string = {\n\
+             let x = make(n)\n\
+             x |> (fn(next) => {\n\
+                 let first = read(wrap(next).inner)\n\
+                 first + \"|\" + read(next)\n\
+             })\n\
+         }\n\
+         fn run_generic_let(n: int) -> string = {\n\
+             let x = make(n)\n\
+             let y = make(n)\n\
+             let f = fn(next, _tag) => {\n\
+                 let first = read(wrap(next).inner)\n\
+                 first + \"|\" + read(next)\n\
+             }\n\
+             let a = f(x, 1)\n\
+             a + f(y, \"s\")\n\
+         }\n\
+         print(run_iife(1) + run_ctor(2) + run_pipe(3) + run_generic_let(4))\n",
+    );
+    for (name, stop) in [
+        ("run_iife", "call i8* @wrap("),
+        ("run_ctor", "call i8* @read("),
+        ("run_pipe", "call i8* @wrap("),
+        ("run_generic_let", "call i8* @wrap("),
+    ] {
+        let body = function_body(&ir, &format!("define internal i8* @{name}(i64 %$p0)"));
+        let (before_first, _) = body
+            .split_once(stop)
+            .unwrap_or_else(|| panic!("missing `{stop}` in {name}:\n{body}"));
+        assert!(
+            before_first.contains("call void @osp_retain("),
+            "{name} moved caller's last-use local before rereading it inside an inlined lambda:\n{body}"
+        );
+    }
+}
+
+/// Holdout: nested inlined lambdas inside match arms and list builders must
+/// also keep a caller's last-use local alive before rereading it.
+#[test]
+fn nested_inlined_lambdas_in_match_and_list_preserve_caller_local() {
+    let ir = module(
+        "type Case = { held: string, label: string }\n\
+         type Hold = { inner: Case }\n\
+         fn make(n: int) -> Case = Case { held: \"h${n}\", label: \"l${n}\" }\n\
+         fn wrap(c: Case) -> Hold = Hold { inner: c }\n\
+         fn read(c: Case) -> string = c.held + \"/\" + c.label\n\
+         fn run_nested(n: int, take_arm: bool) -> string = {\n\
+             let x = make(n)\n\
+             match take_arm {\n\
+                 true => (fn(a) => (fn(b) => {\n\
+                     let xs = [wrap(b).inner, b]\n\
+                     read(listGet(xs, 0) ?: a) + \"|\" + read(a) + \"|\" + read(b)\n\
+                 })(a))(x)\n\
+                 false => read(x)\n\
+             }\n\
+         }\n\
+         print(run_nested(1, true) + run_nested(2, false))\n",
+    );
+    let body = function_body(&ir, "define internal i8* @run_nested(i64 %$p0, i1 %$p1)");
+    let (before_wrap, _) = body
+        .split_once("call i8* @wrap(")
+        .unwrap_or_else(|| panic!("missing `call i8* @wrap(` in run_nested:\n{body}"));
+    assert!(
+        before_wrap.contains("call void @osp_retain("),
+        "run_nested moved caller local before nested inlined lambda reread:\n{body}"
     );
 }

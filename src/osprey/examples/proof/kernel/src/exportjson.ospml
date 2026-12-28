@@ -49,7 +49,7 @@ module ExportJson
     export arrayIn (json, name) = asIn (json, name, arrayAs)
 
     arrayAs (value, name) = match value
-        JsonArray items => Success(value = items)
+        JsonArray items => Limits::within (listLength items, Limits::entries (), "the entries of ${name} are at most", items)
         _ => Error(message = "${name} is not an array")
 
     (** The boolean member `name`, which must be present. *)
@@ -104,7 +104,14 @@ module ExportJson
 
     (** The universe parameters of a declaration, in file order: an array
         of name-table indices. *)
-    export paramsOf (tables, json) = Terms::upon (arrayIn (json, "levelParams"), \items => nameList (tables, items, "level parameter"))
+    export paramsOf (tables, json) = Terms::upon (arrayIn (json, "levelParams"), \items => Terms::upon (nameList (tables, items, "level parameter"), \names => allNamed (names, names)))
+
+    (** The name of a universe parameter, which is never the anonymous name. *)
+    export paramNameOf (tables, index) = Terms::upon (nameOf (tables, index), \name => allNamed ([name], name))
+
+    allNamed (names, value) = match listContains (names, "")
+        true => Error(message = "a universe parameter needs a name")
+        false => Success(value = value)
 
     (** Every element of a name-index list, in order; `label` names an
         element that is not an index. *)

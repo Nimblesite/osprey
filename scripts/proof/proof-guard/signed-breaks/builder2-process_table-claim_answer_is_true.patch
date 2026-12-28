@@ -1,0 +1,13 @@
+diff --git a/src/toolchain/compiler/runtime/process_table.lean b/src/toolchain/compiler/runtime/process_table.lean
+index 655138bb..493e8732 100644
+--- a/src/toolchain/compiler/runtime/process_table.lean
++++ b/src/toolchain/compiler/runtime/process_table.lean
+@@ -27,7 +27,7 @@ def processSlot (wanted : Int64) : Int64 :=
+ /-- No handle is left to issue: the next number would not be a handle, or the
+     one after it would wrap. -/
+ def handlesSpent (next : Int64) : Bool :=
+-  next < 1 || next >= 9223372036854775807
++  next < 2 || next >= 9223372036854775807
+ 
+ /-- The number issued after `next`. -/
+ def handleAfter (next : Int64) : Int64 :=

@@ -1,0 +1,88 @@
+#!/usr/bin/env python3
+import os, sys
+sys.path[:0] = [os.path.dirname(os.path.abspath(__file__)), os.path.join(os.path.dirname(os.path.abspath(__file__)), "../..")]
+import seeded
+
+# Brainfuck programs: random ones, extremes, long ones, and damaged ones. `run` is an ordinary interpreter.
+COMMANDS, COMMENTS, STEP_LIMIT = "<>+-.,[]", "abcXYZ 019 ;#!?()\n\t€é", 200000
+
+
+def balanced(rng, depth, budget):
+    parts = []
+    for _ in range(budget):
+        r = rng.random()
+        if r < 0.10 and depth < 25:
+            parts.append("[" + balanced(rng, depth + 1, rng.randint(0, 12)) + "]")
+        elif r < 0.30:
+            parts.append(rng.choice(COMMENTS) * rng.randint(1, 3))
+        else:
+            parts.append(rng.choice("<>+-.,") * rng.randint(1, 5))
+    return "".join(parts)
+
+
+def long_program(rng):
+    # loops that end whatever the cell holds
+    kinds = [lambda: rng.choice(["[-]", "[>+<-]", "[->+<]"]), lambda: rng.choice(COMMENTS), lambda: rng.choice("<>+-.,") * rng.randint(1, 3)]
+    return "".join(rng.choices(kinds, [5, 10, 85])[0]() for _ in range(rng.randint(100, 900)))
+
+
+def damaged(rng):
+    chars = list(balanced(rng, 0, rng.randint(5, 60)))
+    for _ in range(rng.randint(1, 3)):
+        chars.insert(rng.randint(0, len(chars)), rng.choice("[]"))
+    return "".join(chars)
+
+
+EXTREMES = ["", "hello, world. this is a comment", "+" * 256 + ".", "-.", "+" * 1000 + ".", "<" * 40 + "+" + ">" * 40 + ".", ">" * 300 + "+.",
+            "[" * 30 + "]" * 30, ",[.,]", ",,,+.", "+[", "]", "+[\n\n>+] ]"]
+
+
+def refusal(text):
+    opened, line, column, last = 0, 1, 1, (1, 1)
+    for char in text:
+        if char == "]" and opened == 0:
+            return f"Line {line}, column {column}: I found `]`"
+        opened += {"[": 1, "]": -1}.get(char, 0)
+        line, column = (line + 1, 1) if char == "\n" else (line, column + 1)
+        last = (line, column) if char in COMMANDS else last
+    return f"Line {last[0]}, column {last[1]}: I found the end of the program" if opened else None
+
+
+def run(text, data):
+    code, jump, stack = [c for c in text if c in COMMANDS], {}, []
+    for i, c in enumerate(code):
+        if c == "[":
+            stack.append(i)
+        elif c == "]":
+            jump[i] = stack.pop()
+            jump[jump[i]] = i
+    tape, at, pc, read, out = {}, 0, 0, 0, bytearray()
+    for _ in range(STEP_LIMIT):
+        if pc >= len(code):
+            return bytes(out)
+        c, v = code[pc], tape.get(at, 0)
+        at += {">": 1, "<": -1}.get(c, 0)
+        if c in "+-":
+            tape[at] = (v + (1 if c == "+" else -1)) % 256
+        elif c == ".":
+            out.append(v)
+        elif c == ",":
+            tape[at] = data[read] if read < len(data) else 0
+            read += 1
+        elif (c == "[" and v == 0) or (c == "]" and v != 0):
+            pc = jump[pc]
+        pc += 1
+    return None
+
+
+rng, count, folder = seeded.arguments()
+made = 0
+while made < count:
+    kind = rng.choice(["random", "random", "extreme", "long", "damaged"])
+    text = {"random": lambda: balanced(rng, 0, rng.randint(1, 60)), "extreme": lambda: rng.choice(EXTREMES), "long": lambda: long_program(rng), "damaged": lambda: damaged(rng)}[kind]()
+    data = bytes(rng.randrange(256) for _ in range(rng.randint(0, 40)))
+    wrong = refusal(text)
+    expected = seeded.refused(wrong) if wrong else run(text, data)
+    if expected is not None:  # a program that does not end within the limit has nothing to compare
+        seeded.write(folder, f"{made:04d}-{kind}", text, expected, data)
+        made += 1

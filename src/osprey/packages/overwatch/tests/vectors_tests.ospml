@@ -1,0 +1,134 @@
+// How vectors are kept ([OVERWATCH-VECTORS]), and what the embedding model
+// reads ([OVERWATCH-EMBED]).
+
+namespace overwatch_tests
+
+import overwatch::Embed
+import overwatch::Engine
+import overwatch::Knobs
+import overwatch::Types
+import overwatch::Vectors
+
+(** Tests of single vectors, of their file, and of what is asked for. *)
+module Vectors_tests
+    export run () =
+        test ("a vector is kept as 256 whole numbers in its own direction", oneVector)
+        test ("a vector without a direction or with too few numbers is refused", refused)
+        test ("the file of vectors reads back, whatever parts it is made of", file)
+        test ("the model reads the source alone, as far as the knob says", texts)
+        test ("a text is asked about once, and only when its vector is missing", missing)
+        test ("the work can be shared out, and every part is made once", shares)
+
+    // `count` numbers that are all `x`, then as many zeros as it takes.
+    padded (xs, x, count) =
+        listTake (listConcat (listConcat (xs, mapList (toList (range (0, count)), \_ => x)), mapList (toList (range (0, Vectors::SIZE)), \_ => 0.0)), Vectors::SIZE)
+
+    first (packed, count) =
+        join (mapList (toList (range (0, count)), \i => toString (Vectors::component (packed, i))), " ")
+
+    oneVector () =
+        packed = Vectors::pack (padded ([0.5, -0.5, 0.25, 0.0, -0.01, 0.0109], 0.0, 0)) ?: ""
+        expect (byteLength packed, Vectors::SIZE)
+        // The greatest number becomes 46, and the others keep their share.
+        expect (first (packed, 6), "46 -46 23 0 -1 1")
+        // Only the direction counts.
+        expect (Vectors::pack (padded ([50.0, -50.0, 25.0, 0.0, -1.0, 1.09], 0.0, 0)) ?: "", packed)
+        // What a model gives beyond the 256th number is not looked at.
+        expect (Vectors::pack (listAppend (padded ([0.5, -0.5, 0.25, 0.0, -0.01, 0.0109], 0.0, 0), 9.0)) ?: "", packed)
+        // It stands in one word of a line.
+        expect (contains (packed, " ") || contains (packed, "\n"), false)
+        expect (Vectors::component (packed, Vectors::SIZE), -46)
+
+    refused () =
+        expect (Checks::problem (Vectors::pack [1.0, 2.0]), "a vector of 2 numbers, the greatest 2.0, where Overwatch needs 256 with a direction")
+        expect (Checks::problem (Vectors::pack (padded ([], 0.0, 0))), "a vector of 256 numbers, the greatest 0.0, where Overwatch needs 256 with a direction")
+
+    oneOf (model, key, x) =
+        store = Vectors::none model
+        store(packed = mapSet (store.packed, key, Vectors::pack (padded ([x, 1.0], 0.0, 0)) ?: ""))
+
+    keys (store : Vectors::Store) = "${store.model}: ${join (listSort (mapKeys store.packed), " ")}"
+
+    file () =
+        a = oneOf ("m", "a", 0.5)
+        b = oneOf ("m", "b", 0.25)
+        other = oneOf ("n", "c", 0.5)
+        both = Vectors::merged (a, b)
+        text = Vectors::written both
+        expect (keys (Vectors::read (text, "m")), "m: a b")
+        expect (Vectors::written (Vectors::read (text, "m")), text)
+        expect (Vectors::written (Vectors::merged (b, a)), text)
+        // Parts that several machines made are put together with `cat`. Those
+        // of another model do not count.
+        parts = Vectors::written b + Vectors::written other + Vectors::written a
+        expect (Vectors::written (Vectors::read (parts, "m")), text)
+        expect (keys (Vectors::read (parts, "n")), "n: c")
+        expect (keys (Vectors::read (parts, "o")), "o: ")
+        // A line that was cut short counts for nothing.
+        expect (keys (Vectors::read (take (text, satSub (byteLength text, 9)), "m")), "m: a")
+        expect (keys (Vectors::read ("", "m")), "m: ")
+        expect (keys (Vectors::only (both, ["b", "z"])), "m: b")
+
+    knobs bytes =
+        usual = Knobs::normal ()
+        usual(embedBytes = bytes)
+
+    texts () =
+        n = Samples::nearTo "slug"
+        u = n.code
+        expect (Embed::textOf (u, knobs 2000), trim Samples::SLUG)
+        expect (Embed::textOf (u, knobs 9), "def slug(")
+        // The path, the name and what kind of unit it is are no part of it.
+        moved = u(path = "elsewhere.py", symbol = "other", kind = Types::Test, beside = "X = 1", language = "go", startLine = 90)
+        expect (Embed::textOf (moved, knobs 2000), trim Samples::SLUG)
+        expect (Embed::keyOf (moved, knobs 2000) == Embed::keyOf (u, knobs 2000), true)
+        // Two functions that begin alike share a vector when only that is read.
+        longer = u(source = "${u.source}    # and more\n", contentHash = "other")
+        expect (Embed::keyOf (longer, knobs 2000) == Embed::keyOf (u, knobs 2000), false)
+        expect (Embed::keyOf (longer, knobs 100) == Embed::keyOf (u, knobs 100), true)
+
+    settings url =
+        cfg = Fixtures::settings ()
+        many = cfg.knobs
+        cfg(embedModel = "fake", embedUrl = url, knobs = many(embedBatch = 1))
+
+    // A disk that takes everything, and one that takes nothing.
+    keep : (Vectors::Store) -> Result<string, string>
+    keep _ = Success(value = "kept")
+
+    full : (Vectors::Store) -> Result<string, string>
+    full _ = Error(message = "the disk is full")
+
+    // `known` with the vectors of `units`.
+    filled (known, units, cfg) = Embed::fill (known, units, cfg, keep, Fixtures::quietly)
+
+    missing () = Fake_provider::during (\url =>
+        cfg = settings url
+        units = (Samples::store ()).units
+        expect (listLength units, 4)
+        none = Vectors::none (Embed::modelOf cfg)
+        expect (listLength (Embed::unknown (none, units, cfg.knobs)), 4)
+        all = filled (none, listConcat (units, units), cfg) ?: none
+        expect (mapLength all.packed, 4)
+        expect (listLength (Embed::unknown (all, units, cfg.knobs)), 0)
+        // Nothing is asked when nothing is missing, so nobody has to listen.
+        expect (mapLength (filled (all, units, settings Fixtures::NOBODY) ?: none).packed, 4)
+        Checks::has (Checks::problem (filled (none, units, settings Fixtures::NOBODY)), "cannot reach ${Fixtures::NOBODY}")
+        // Vectors that cannot be kept are an error.
+        expect (Checks::problem (Embed::fill (none, units, cfg, full, Fixtures::quietly)), "the disk is full"))
+
+    shares () = Fake_provider::during (\url =>
+        cfg = settings url
+        root = Fixtures::write (Samples::files ())
+        part = \(at, of) =>
+            kept = "${root}/part-${at}"
+            done = Engine::runIndex (root, cfg(keptIn = kept), false, Engine::Share(at = at, of = of), Fixtures::quietly)
+            expect (Checks::problem done, "no error")
+            readFile (Engine::vectorsPath (root, cfg(keptIn = kept))) ?: ""
+        parts = mapList ([1, 2, 3], \at => part (at, 3))
+        sizes = mapList (parts, \p => mapLength (Vectors::read (p, Embed::modelOf cfg)).packed)
+        expect (join (mapList (sizes, toString), " "), "2 1 1")
+        whole = part (4, 1)
+        expect (join (parts, "") == whole, false)
+        expect (Vectors::written (Vectors::read (join (parts, ""), Embed::modelOf cfg)), whole)
+        Fixtures::discard root)

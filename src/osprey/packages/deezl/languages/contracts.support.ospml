@@ -1,0 +1,57 @@
+type Clause = Pay int string string int int int int | Deliver int string string string int | Relative int string string int int string | Cut int string string int int string | Notice int string int
+readLines soFar = match input ()
+    Some line => readLines (listAppend (soFar, line))
+    None => soFar
+events = readLines []
+dayOf line = parseInt (take (line, indexOf (line, " ") ?: 0)) ?: 0
+textOf line = drop (line, wrapAdd (indexOf (line, " ") ?: 0, 1))
+metBy (key, day) = foldList (events, false, \(found, line) => found || (textOf line == key && dayOf line <= day))
+anyEvent (key) = foldList (events, false, \(found, line) => found || textOf line == key)
+firstDay (key) = foldList (events, -1, \(found, line) => if textOf line == key && (found < 0 || dayOf line < found) => dayOf line else found)
+earlier (a, b) = if a < 0 => b else if b < 0 => a else if b < a => b else a
+lineOf c = match c
+    Pay line _ _ _ _ _ _ => line
+    Deliver line _ _ _ _ => line
+    Relative line _ _ _ _ _ => line
+    Cut line _ _ _ _ _ => line
+    Notice line _ _ => line
+overrider (clauses, line) = foldList (clauses, 0, \(found, c) => if found == 0 => overriderIn (c, line) else found)
+overriderIn (c, line) = match c
+    Pay mine _ _ _ _ _ over => if over == line => mine else 0
+    _ => 0
+noticeDay (who, days) = firstDay (who + " gives notice") |> \d => if d < 0 => -1 else wrapAdd (d, days)
+endOf (clauses) = foldList (clauses, -1, \(found, c) => earlier (found, noticeEnd c))
+noticeEnd c = match c
+    Notice _ who days => noticeDay (who, days)
+    _ => -1
+deliverLine (clauses, thing) = foldList (clauses, 0, \(found, c) => if found == 0 => deliverLineIn (c, thing) else found)
+deliverLineIn (c, thing) = match c
+    Deliver line _ t _ _ => if t == thing => line else 0
+    _ => 0
+deliverKey (clauses, line) = foldList (clauses, "", \(found, c) => if found == "" => deliverKeyIn (c, line) else found)
+deliverKeyIn (c, line) = match c
+    Deliver l who t whom _ => if l == line => who + " delivers " + t + " to " + whom else ""
+    _ => ""
+deliverDay (clauses, line) = foldList (clauses, -1, \(found, c) => if found < 0 => deliverDayIn (c, line) else found)
+deliverDayIn (c, line) = match c
+    Deliver l _ _ _ day => if l == line => day else -1
+    _ => -1
+duty (line, key, day, feeText, clauses, ended, note) = dutyOut (line, key, day, feeText, ended, note, overrider (clauses, line))
+feeText (payer, payee, fee) = if fee > 0 => payer + " pays " + payee + " " + toString fee else ""
+dutyOut (line, key, day, feeText, ended, note, by) = if by > 0 => ("OVERRIDDEN line " + toString line + ": " + key + " is replaced by line " + toString by) else if ended >= 0 && day > ended => ("CANCELLED line " + toString line + ": " + key + " by day " + toString day + " falls after the agreement ends on day " + toString ended) else if metBy (key, day) => ("MET    line " + toString line + ": " + key + " by day " + toString day + note) else if feeText != "" => ("MISSED line " + toString line + ": " + key + " by day " + toString day + note + "\nFEE      line " + toString line + ": " + feeText + " is owed, because " + key + " was not paid by day " + toString day) else ("MISSED line " + toString line + ": " + key + " by day " + toString day + note)
+stepOne (c, clauses, ended) = match c
+    Pay line payer payee amount day fee _ => duty (line, payer + " pays " + payee + " " + toString amount, day, feeText (payer, payee, fee), clauses, ended, "")
+    Deliver line who thing whom day => duty (line, who + " delivers " + thing + " to " + whom, day, "", clauses, ended, "")
+    Relative line payer payee amount days thing => relative (line, payer + " pays " + payee + " " + toString amount, days, thing, clauses, ended)
+    Cut line payer payee amount cutBy thing => cut (line, payer, payee, amount, cutBy, thing, clauses)
+    Notice line who days => ("NOTICE   line " + toString line + ": " + noticeText (who, days))
+noticeText (who, days) = if noticeDay (who, days) < 0 => who + " gives no notice" else who + " gives notice, so the agreement ends on day " + toString (noticeDay (who, days))
+relative (line, key, days, thing, clauses, ended) = relativeAt (line, key, days, clauses, ended, deliverLine (clauses, thing))
+relativeAt (line, key, days, clauses, ended, dl) = relativeFrom (line, key, days, clauses, ended, dl, firstDay (deliverKey (clauses, dl)))
+relativeFrom (line, key, days, clauses, ended, dl, start) = if overrider (clauses, line) > 0 => duty (line, key, 0, "", clauses, ended, "") else if start < 0 => ("OPEN     line " + toString line + ": " + key + " has no start, because " + deliverKey (clauses, dl) + " never happened") else duty (line, key, wrapAdd (start, days), "", clauses, ended, " (" + toString days + " days after " + deliverKey (clauses, dl) + " on day " + toString start + ", line " + toString dl + ")")
+cut (line, payer, payee, amount, cutBy, thing, clauses) = cutAt (line, payer, payee, amount, cutBy, clauses, deliverLine (clauses, thing))
+cutAt (line, payer, payee, amount, cutBy, clauses, dl) = cutFrom (line, payer, payee, amount, cutBy, clauses, dl, firstDay (deliverKey (clauses, dl)), deliverDay (clauses, dl))
+cutFrom (line, payer, payee, amount, cutBy, clauses, dl, start, deadline) = if overrider (clauses, line) > 0 => ("OVERRIDDEN line " + toString line + ": " + payer + " pays " + payee + " " + toString amount + " less " + toString cutBy + " is replaced by line " + toString (overrider (clauses, line))) else if start < 0 => ("OPEN     line " + toString line + ": nothing owed yet, because " + deliverKey (clauses, dl) + " never happened") else owedLine (line, payer + " pays " + payee, amount, cutBy, start > deadline, deliverKey (clauses, dl), dl, start)
+owedLine (line, base, amount, cutBy, late, delivery, dl, start) = owedAt (line, base, amount, cutBy, late, delivery, dl, start, if late => wrapSub (amount, cutBy) else amount)
+owedAt (line, base, amount, cutBy, late, delivery, dl, start, owed) = if anyEvent (base + " " + toString owed) => ("PAID     line " + toString line + ": " + base + " " + toString owed) else if late => ("OWED     line " + toString line + ": " + base + " " + toString owed + " (" + toString amount + " less " + toString cutBy + ", because " + delivery + " was late on day " + toString start + ", line " + toString dl + ")") else ("OWED     line " + toString line + ": " + base + " " + toString owed + " (" + delivery + " was on time)")
+printAll (clauses, ended) = print (join (mapList (clauses, \c => stepOne (c, clauses, ended)), "\n"))

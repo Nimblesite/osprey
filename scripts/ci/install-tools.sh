@@ -3,15 +3,17 @@
 # image (.devcontainer/Dockerfile) both install through here, so a tool or version is stated once.
 # Usage: scripts/ci/install-tools.sh all | <set>...
 #   shell     zsh, which the harness scripts run under
-#   compiler  clang/LLVM, OpenSSL, SQLite and zsh: links emitted IR and runs the corpus
+#   compiler  clang/LLVM, OpenSSL, SQLite and zsh: links emitted IR and runs the corpus; clang-21 for the C runtime
 #   wasm      wasm-ld, wabt, jq and the WASI sysroot
 #   proof     clang-21, LLVM 21 and mlir-21-tools for the emitted-IR proofs
 #   lldb      lldb-dap 21 for the debugger end-to-end tests
 #   display   Xvfb and jq for the VS Code suite
 #   website   pandoc and jq
+#   deezl     jq, SymPy, Graphviz, python-chess and RDKit, which work out the right answers for five Deezl languages
 #   ferroui   the system libraries FerroUI links
 #   valgrind  cachegrind for the instruction-count gate
 #   profiler  glibc's debug symbols
+#   daw       ffmpeg and xxd, which Perception's renderer test calls
 #   lean      elan with the pinned Lean toolchain
 #   wasmtime, llvm-cov, osv-scanner   the pinned release binaries
 # and what only the split repositories' CI needs, since all of them share the image [CI-LINUX-SHARED-IMAGE]:
@@ -25,16 +27,17 @@ set -euo pipefail
 cd "$(dirname "$0")/../.."
 
 WASI_SDK_VERSION=25
+WASI_SYSROOT_SHA256=d09c62c18efcddffe4b2fdd8c5830109cc8e36130cdbc9acdc0bd1b204c942bb
 WASMTIME_VERSION=27.0.0
 OSV_SCANNER_VERSION=2.7.1
 TERRAFORM_VERSION=1.5.7
 UV_VERSION=0.11.3
 LLVM_VERSION=21
 WASI_SYSROOT=/opt/wasi-sdk/share/wasi-sysroot
-SETS=(shell compiler wasm proof lldb display website ferroui valgrind profiler lean wasmtime llvm-cov osv-scanner registry terraform native uv)
+SETS=(shell compiler wasm proof lldb display website deezl ferroui valgrind profiler daw lean wasmtime llvm-cov osv-scanner registry terraform native uv)
 APT_LISTS_READ=/var/lib/apt/lists/osprey-updated
 
-fetch() { curl -fsSL --retry 3 --retry-max-time 60 -o "$1" "$2"; }
+fetch() { bash scripts/ci/fetch.sh "$1" "$2"; }
 # Later steps of a CI job read these; the image sets the same values with ENV.
 export_env() { [ -z "${GITHUB_ENV:-}" ] || echo "$1=$2" >> "$GITHUB_ENV"; }
 export_path() { [ -z "${GITHUB_PATH:-}" ] || echo "$1" >> "$GITHUB_PATH"; }
@@ -68,7 +71,8 @@ add_llvm_channel() {
   local list=/etc/apt/sources.list.d/llvm-$LLVM_VERSION.list
   [ ! -e "$list" ] || return 0
   . /etc/os-release
-  curl -fsSL https://apt.llvm.org/llvm-snapshot.gpg.key | sudo tee /etc/apt/trusted.gpg.d/apt.llvm.org.asc >/dev/null
+  fetch /tmp/llvm.asc https://apt.llvm.org/llvm-snapshot.gpg.key
+  sudo install -m 0644 /tmp/llvm.asc /etc/apt/trusted.gpg.d/apt.llvm.org.asc
   echo "deb https://apt.llvm.org/$VERSION_CODENAME/ llvm-toolchain-$VERSION_CODENAME-$LLVM_VERSION main" | sudo tee "$list" >/dev/null
   sudo rm -f "$APT_LISTS_READ"
 }
@@ -78,7 +82,8 @@ add_postgres_channel() {
   local list=/etc/apt/sources.list.d/pgdg.list key=/etc/apt/trusted.gpg.d/apt.postgresql.org.asc
   [ ! -e "$list" ] || return 0
   . /etc/os-release
-  curl -fsSL https://www.postgresql.org/media/keys/ACCC4CF8.asc | sudo tee "$key" >/dev/null
+  fetch /tmp/postgresql.asc https://www.postgresql.org/media/keys/ACCC4CF8.asc
+  sudo install -m 0644 /tmp/postgresql.asc "$key"
   echo "deb [signed-by=$key] https://apt.postgresql.org/pub/repos/apt $VERSION_CODENAME-pgdg main" | sudo tee "$list" >/dev/null
   sudo rm -f "$APT_LISTS_READ"
 }
@@ -86,16 +91,18 @@ add_postgres_channel() {
 packages() {
   case "$1" in
     shell) echo zsh ;;
-    compiler) echo clang llvm libssl-dev libsqlite3-dev pkg-config zsh wget gnupg ;;
+    compiler) echo "clang-$LLVM_VERSION" "llvm-$LLVM_VERSION" "libclang-rt-$LLVM_VERSION-dev" clang llvm libssl-dev libsqlite3-dev pkg-config zsh wget gnupg ;;
     wasm) echo lld wabt jq ;;
-    proof) echo "clang-$LLVM_VERSION" "mlir-$LLVM_VERSION-tools" "llvm-$LLVM_VERSION" ;;
+    proof) echo "clang-$LLVM_VERSION" "libclang-rt-$LLVM_VERSION-dev" "mlir-$LLVM_VERSION-tools" "llvm-$LLVM_VERSION" ;;
     lldb) echo "lldb-$LLVM_VERSION" ;;
     display) echo xvfb jq ;;
     website) echo pandoc jq ;;
+    deezl) echo jq python3-sympy graphviz python3-pip ;;
     ferroui) echo libxkbcommon-dev libxkbcommon-x11-dev libwayland-dev libvulkan-dev libx11-dev libx11-xcb-dev \
       libxcb1-dev libfontconfig-dev libfreetype-dev libasound2-dev libzstd-dev ;;
     valgrind) echo valgrind ;;
     profiler) echo libc6-dbg ;;
+    daw) echo ffmpeg xxd ;;
     registry) echo postgresql-16 pgbouncer haproxy shellcheck llvm-18 llvm-18-tools mlir-18-tools dotnet-sdk-10.0 zlib1g-dev libdigest-sha-perl xxd libpq-dev ;;
     native) echo binaryen z3 openjdk-25-jdk-headless sdkmanager ;;
     lean) echo zstd ;;
@@ -108,6 +115,7 @@ finish_wasm() {
   if [ ! -d "$WASI_SYSROOT/lib/wasm32-wasip1" ]; then
     fetch /tmp/wasi-sysroot.tar.gz \
       "https://github.com/WebAssembly/wasi-sdk/releases/download/wasi-sdk-$WASI_SDK_VERSION/wasi-sysroot-$WASI_SDK_VERSION.0.tar.gz"
+    echo "$WASI_SYSROOT_SHA256  /tmp/wasi-sysroot.tar.gz" | sha256sum --check
     sudo mkdir -p "$WASI_SYSROOT"
     # The tarball unpacks to a versioned folder; strip it for a stable path.
     sudo tar -xzf /tmp/wasi-sysroot.tar.gz -C "$WASI_SYSROOT" --strip-components=1
@@ -116,6 +124,12 @@ finish_wasm() {
   test -d "$WASI_SYSROOT/lib/wasm32-wasip1"
   export_env OSPREY_WASI_SYSROOT "$WASI_SYSROOT"
   wasm-ld --version
+}
+
+# [RUNTIME-RELEASE-COMPILER] The C runtime is built with the clang that its proofs read, never with the runner's GCC.
+finish_compiler() {
+  export_env OSPREY_RUNTIME_CC "clang-$LLVM_VERSION"
+  "clang-$LLVM_VERSION" --version
 }
 
 finish_proof() {
@@ -138,8 +152,8 @@ finish_lldb() {
 }
 
 finish_lean() {
-  curl -sSfL https://raw.githubusercontent.com/leanprover/elan/master/elan-init.sh \
-    | sh -s -- -y --default-toolchain "$(cat src/toolchain/benchmarks/proof/tools/lean-toolchain)"
+  fetch /tmp/elan-init.sh https://raw.githubusercontent.com/leanprover/elan/master/elan-init.sh
+  sh /tmp/elan-init.sh -y --default-toolchain "$(cat src/toolchain/benchmarks/proof/tools/lean-toolchain)"
   export_path "$HOME/.elan/bin"
   # elan fetches a toolchain on its first use: use it here, not in the first proof. Lean's server sometimes answers
   # with an error page for a moment.
@@ -184,6 +198,20 @@ finish_terraform() {
   echo "$sha  $archive" | sha256sum --check
   sudo unzip -qo "$archive" terraform -d /usr/local/bin
   rm -f "$archive"
+}
+
+finish_deezl() {
+  # Ubuntu has no package of python-chess, and an old one of RDKit. RDKit needs numpy and Pillow. The hashes are for Python 3.12 to 3.14.
+  # pip cannot remove Ubuntu's own numpy, so the pinned one goes beside it, in the folder Python reads first.
+  local folder=/tmp/deezl-wheels
+  mkdir -p "$folder"
+  cat > "$folder/requirements.txt" <<'PINS'
+chess==2.1.0 --hash=sha256:fbdb9b008e15525d47fd7fbdcd36c78df562899b80a4978439a7c29dc1b0ef39
+rdkit==2026.9.3 --hash=sha256:1c983ae349d85e1947df9dd66a4406177f9a8515bf0f0752f94b39857e910020 --hash=sha256:12543fa43e5aba0188e6bce9275cc9230cc93894fc161de6c50f5d7f31260a8d --hash=sha256:da6635735c00cb015f373cbdeedc6e7075163d0555823db37948f1d347267c53
+numpy==2.5.5 --hash=sha256:704d819265e5d1064d932968e9ee85fff2103ccc78c05b878c06943ba27b8507 --hash=sha256:824025655df929268bfe6b47ed91a00d14209a6f760847cf150be446829e1ce4 --hash=sha256:c48960d420e90cf305cb1fde0d4e6082cc90512cda87a9acf0b6e04e91cf4abe
+pillow==13.0.0 --hash=sha256:42d63be3af4f9b951b199b0a9d23365d37ab14687e6d77b74940432c8515c4ca --hash=sha256:5f56499c1a74d2b862beb0c33b8016f99d095858455df9d21583bbbc1c15b582 --hash=sha256:e91c2b1cbeae768c98752e67e717e283d68dae45717b41f2d91eaee648e37b7d
+PINS
+  sudo python3 -m pip install --break-system-packages --ignore-installed --no-deps --only-binary :all: --require-hashes -r "$folder/requirements.txt"
 }
 
 finish_uv() {

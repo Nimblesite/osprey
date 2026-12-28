@@ -72,9 +72,7 @@ pub(super) fn effect_row(entry: &DocEntry, flavor: Flavor) -> String {
         (_, []) => " ![]".to_owned(),
         (Flavor::Ml, [only]) => format!(" ! {only}"),
         (Flavor::Ml, many) => format!(" ! [{}]", many.join(", ")),
-        (Flavor::Default | Flavor::Python | Flavor::TypeScript | Flavor::Dart, many) => {
-            format!(" ![{}]", many.join(", "))
-        }
+        (_, many) => format!(" ![{}]", many.join(", ")),
     }
 }
 

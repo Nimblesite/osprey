@@ -1,0 +1,9 @@
+--- a/src/toolchain/crates/osprey-types/src/effect_rows/positivity.lean
++++ b/src/toolchain/crates/osprey-types/src/effect_rows/positivity.lean
+@@ -102,5 +102,5 @@
+     | [] => []
+     | parameter :: more =>
+-      (if places.contains (.place declaration parameter) then namesIn arg else [])
++      (if !places.contains (.place declaration parameter) then namesIn arg else [])
+         ++ handed places declaration more others
+ 

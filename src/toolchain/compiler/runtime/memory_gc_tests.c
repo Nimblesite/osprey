@@ -80,7 +80,7 @@ static void t_owned_text_length(void) {
   CHECK(osp_mem_string_length(text) == -1);
   osp_mem_set_layout(text, OSP_MEM_STRING);
   CHECK(osp_mem_string_length(text) == 9);
-  CHECK(osp_alloc_tagged(0, OSP_MEM_STRING) == NULL && osp_alloc_tagged(INT64_MAX, OSP_MEM_STRING) == NULL);
+  CHECK(osp_try_alloc_tagged(0, OSP_MEM_STRING) == NULL && osp_try_alloc_tagged(INT64_MAX, OSP_MEM_STRING) == NULL);
   osp_release(text);
   CHECK(osp_mem_string_length(text) == 9); // GC retains a still-reachable value.
 }
@@ -430,6 +430,14 @@ int main(int argc, char **argv) {
     mark_stack_refused_child();
     return 0;
   }
+  if (argc == 2 && strcmp(argv[1], "--page-spread") == 0) {
+    t_pages_stay_spread();
+    return 0;
+  }
+  if (argc == 2 && strcmp(argv[1], "--budget") == 0) {
+    t_budget_grows_with_garbage();
+    return 0;
+  }
   if (argc == 2 && strcmp(argv[1], "--steady-table") == 0) {
     t_table_keeps_capacity();
     return 0;
@@ -465,6 +473,7 @@ int main(int argc, char **argv) {
   t_hooks_inert();
   t_libc_shape_tables();
   t_string_length_table();
+  t_compiled_refusal_stops();
   t_live_count_exact();
   t_reclaims_unrooted();
   t_immortal_pins_without_roots();

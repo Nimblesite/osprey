@@ -7,11 +7,16 @@
 
 mod debug;
 mod fields;
+mod rebuild;
 mod update;
+pub(crate) use rebuild::{as_update as rebuilt_record, rebuilds};
 pub(crate) use update::gen_update;
 mod http;
 pub(crate) use debug::{record_fields as debug_record_fields, DebugRecord};
-pub(crate) use fields::{field_type, gen_field_access, restore_field, variant_field_type_on};
+pub(crate) use fields::{
+    field_type, gen_field_access, read_field, restore_field, restored_operand,
+    variant_field_type_on,
+};
 use http::gen_http_response;
 pub(crate) use http::{HTTP_RESPONSE, HTTP_RESPONSE_STRUCT};
 
@@ -30,9 +35,9 @@ pub(crate) mod erasure;
 
 /// A field's value as a record stores it: a list literal takes the runtime
 /// layout first, because the field's declared `List<T>` promises an
-/// `OspreyList` to every later read; then the value is coerced to the field
-/// and its `Result` wrapper erased. Construction and update share this so a
-/// literal stored by either reads back the same way (#293) [TYPE-RECORD-UPDATE].
+/// `OspreyList` to every later read; then the value is coerced to the field.
+/// Construction and update share this so a literal stored by either reads back
+/// the same way (#293) [TYPE-RECORD-UPDATE].
 fn settled_field_value(
     cg: &mut Codegen,
     expr: &Expr,
@@ -42,8 +47,7 @@ fn settled_field_value(
 ) -> Result<Value> {
     let value = gen_expr(cg, expr)?;
     let value = crate::listlit::escaping(cg, value);
-    let value = fields::coerce_field(cg, value, owner, field, inferred)?;
-    Ok(crate::cast::erase_result(cg, value))
+    fields::coerce_field(cg, value, owner, field, inferred)
 }
 
 /// `{ field: value, … }` — an anonymous object literal: the same `{ i64 tag,
@@ -53,7 +57,19 @@ pub(crate) fn gen_object(cg: &mut Codegen, fields: &[FieldAssignment]) -> Result
     let mut vals = object_field_values(cg, fields, &field_names(fields))?;
     vals.sort_by(|(left, _), (right, _)| left.cmp(right));
     let owner = cg.register_obj_layout(layout_of(&vals));
-    Ok(build_tagged_object(cg, owner, &vals))
+    let mut made = build_tagged_object(cg, owner, &vals);
+    made.reified = row_type(&vals);
+    Ok(made)
+}
+
+/// The type of an object literal, from its values. A slot of `{ a: any }`
+/// converts a literal `{ a: 1 }` by it; with no type the plain field was read
+/// as a box ([TYPE-ANY-INSIDE]).
+fn row_type(vals: &[(String, Value)]) -> Option<osprey_types::Type> {
+    let typed = |(field, value): &(String, Value)| Some((field.clone(), value.built_type()?));
+    let fields = vals.iter().map(typed).collect::<Option<_>>()?;
+    let name = String::new();
+    Some(osprey_types::Type::Record { name, fields })
 }
 
 /// A generic record instantiation. Its layout name is derived from the concrete
@@ -63,7 +79,12 @@ pub(crate) fn gen_object(cg: &mut Codegen, fields: &[FieldAssignment]) -> Result
 /// `find_field_owner` falls back to the DECLARED layout whose `U` slot is a
 /// machine word, and `r.metadata` reads a string pointer as an integer.
 /// Implements [TYPE-GENERICS-DECL].
-fn gen_generic_record(cg: &mut Codegen, name: &str, fields: &[FieldAssignment]) -> Result<Value> {
+fn gen_generic_record(
+    cg: &mut Codegen,
+    name: &str,
+    type_args: &[osprey_ast::TypeExpr],
+    fields: &[FieldAssignment],
+) -> Result<Value> {
     let declared = cg
         .ctor_layout(name)
         .ok_or_else(|| CodegenError::unknown(name))?;
@@ -75,6 +96,7 @@ fn gen_generic_record(cg: &mut Codegen, name: &str, fields: &[FieldAssignment]) 
             Ok((field, value))
         })
         .collect::<Result<Vec<_>>>()?;
+    let vals = construct::erase_parameters(cg, name, type_args, vals)?;
     let shape: Vec<String> = vals
         .iter()
         .map(|(_, v)| {
@@ -85,10 +107,7 @@ fn gen_generic_record(cg: &mut Codegen, name: &str, fields: &[FieldAssignment]) 
         })
         .collect();
     let owner = cg.register_layout(format!("{name}#{}", shape.join(",")), layout_of(&vals));
-    let types: Vec<_> = vals
-        .iter()
-        .map(|(f, v)| (f.clone(), v.semantic_type()))
-        .collect();
+    let types = construct::written_types(&vals);
     let built = build_tagged_object(cg, owner, &vals);
     Ok(construct::typed_by_fields(cg, name, &types, built))
 }
@@ -209,15 +228,6 @@ fn own_struct_handle(
 /// stores its field — of any type — as the error payload
 /// ([`crate::result::make_error`]), so the matching arm and `toString` read
 /// exactly what was written. Implements [ERR-PAYLOAD].
-/// The half-known type of an `Error` whose payload is not a string: its
-/// success type is open until something names it ([TYPE-ANY-REIFIED]).
-fn untyped_error_type(payload: &Value) -> Option<osprey_types::Type> {
-    use osprey_types::{names, Type};
-    let text = payload.ty == LType::Str && payload.result_inner.is_none();
-    let error = payload.semantic_type().unwrap_or(Type::Var(1));
-    (!text).then(|| Type::con(names::RESULT, vec![Type::Var(0), error]))
-}
-
 fn gen_result_ctor(cg: &mut Codegen, name: &str, fields: &[FieldAssignment]) -> Result<Value> {
     let fa = fields
         .first()
@@ -226,14 +236,36 @@ fn gen_result_ctor(cg: &mut Codegen, name: &str, fields: &[FieldAssignment]) -> 
     // field, so a list literal takes the runtime layout before it is stored.
     let v = gen_expr(cg, &fa.value)?;
     let v = crate::listlit::escaping(cg, v);
-    if name == "Error" {
-        let untyped = untyped_error_type(&v);
-        let mut made = crate::result::make_error(cg, v)?.with_result_inner_placeholder();
-        made.reified = untyped;
-        return Ok(made);
+    let failed = name == "Error";
+    let half_known = result_type(&v, failed);
+    // What a match takes out of a `None` or an `Error` as the other case has no type:
+    // a success around it says no more of its type than a failure does.
+    let untyped = failed || v.untyped_word;
+    let mut made = if failed {
+        crate::result::make_error(cg, v)?
+    } else {
+        let inner = v.ty;
+        crate::result::make_ok(cg, v, inner)?
+    };
+    if untyped {
+        made = made.with_result_inner_placeholder();
     }
-    let inner = v.ty;
-    crate::result::make_ok(cg, v, inner)
+    made.reified = half_known;
+    Ok(made)
+}
+
+/// The half-known type of a `Result` built in place: the side that was not
+/// written is open until something names it. A value that holds the `Result`
+/// says by it what the block is ([TYPE-ANY-REIFIED]).
+fn result_type(payload: &Value, failed: bool) -> Option<osprey_types::Type> {
+    use osprey_types::{names, Type};
+    let known = payload.built_type();
+    let sides = if failed {
+        vec![Type::Var(0), known.unwrap_or(Type::Var(1))]
+    } else {
+        vec![known?, Type::Var(1)]
+    };
+    Some(Type::con(names::RESULT, sides))
 }
 
 /// The heap block an update rebuilds: struct spelling, ordered slots, the

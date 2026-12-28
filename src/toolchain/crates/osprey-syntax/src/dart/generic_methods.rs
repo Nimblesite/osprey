@@ -4,7 +4,7 @@
 //! declared. It gets one slot per type-argument tuple its call sites
 //! instantiate it at, so the project is lowered once to find them before it
 //! is lowered for output (#755).
-use super::ast::{DartArg, DartExpr, DartFn, DartParam, DartType};
+use super::ast::{DartArg, DartClass, DartExpr, DartFn, DartParam, DartType};
 use super::field_rows::method_closes_row;
 use super::hierarchy::ProjectIndex;
 use super::hierarchy_lower::{method_closure_expr, method_fn_type_string};
@@ -12,7 +12,9 @@ use super::lower::{dart_type_string, Lowerer};
 use super::lower_context::substitute_type;
 use super::lower_runtime_type::is_closed;
 use super::nullable;
-use osprey_ast::{Expr, FieldAssignment, Position, TypeField};
+use osprey_ast::{
+    generated_site, Expr, FieldAssignment, Position, TypeField, LAST_GENERATED_ORDINAL,
+};
 use std::collections::BTreeMap;
 
 /// The type-argument tuples each family's generic methods are called at, by
@@ -108,7 +110,10 @@ impl ProjectIndex {
             .collect()
     }
 
-    /// The slots a constructed `class` fills for its copy of `method`.
+    /// The slots a constructed `class` fills for its copy of `method`. Each
+    /// has a place of its own, because the checker keeps one type for each
+    /// place a function is written at. They count down from the last place, as
+    /// `Lowerer::temp_pos` counts up from the first.
     pub(super) fn generic_slot_assignments(
         &self,
         class: &str,
@@ -120,8 +125,10 @@ impl ProjectIndex {
         };
         self.generic_instantiations(&root, &method.name)
             .into_iter()
-            .map(|(key, args)| {
-                let instantiated = instantiate(method, &args);
+            .zip((0..=LAST_GENERATED_ORDINAL).rev())
+            .map(|((key, args), ordinal)| {
+                let mut instantiated = instantiate(method, &args);
+                instantiated.pos = generated_site(method.pos, ordinal);
                 let implementation = impl_method.map(|method| instantiate(method, &args));
                 FieldAssignment {
                     name: slot_name(&method.name, &key),
@@ -209,13 +216,19 @@ fn unify(
     tparams: &[String],
     bindings: &mut BTreeMap<String, DartType>,
 ) {
-    let actual = DartType::non_nullable(actual);
+    let given = actual;
+    let actual = DartType::non_nullable(given);
     match pattern {
         DartType::Named { name, args, .. } if args.is_empty() && tparams.contains(name) => {
             if !is_erased(actual) {
-                let _ = bindings
+                // One `T?` among the arguments for `T` makes every one a `T?`.
+                let bound = bindings
                     .entry(name.clone())
-                    .or_insert_with(|| actual.clone());
+                    .or_insert_with(|| given.clone());
+                if matches!(given, DartType::Nullable(_)) && !matches!(bound, DartType::Nullable(_))
+                {
+                    *bound = DartType::Nullable(Box::new(bound.clone()));
+                }
             }
         }
         DartType::Nullable(inner) => unify(index, inner, actual, tparams, bindings),
@@ -262,6 +275,46 @@ impl Lowerer<'_> {
             return None;
         };
         self.project?.generic_base_method(name, member)
+    }
+
+    /// The type of `Box(1)`, a call of the constructor `named` of the generic
+    /// `class`, as far as its arguments fix every type argument.
+    pub(super) fn inferred_instance(
+        &self,
+        class: &DartClass,
+        named: Option<&str>,
+        args: &[DartArg],
+        pos: Position,
+    ) -> Option<DartType> {
+        let mut constructors = class.constructors.iter();
+        let constructor = constructors.find(|ctor| ctor.named.as_deref() == named)?;
+        let typed = |param: &DartParam| {
+            let mut fields = class.fields.iter();
+            let field = fields.find(|field| param.initializes_field() && field.name == param.name);
+            let ty = param.ty.clone().or_else(|| field?.ty.clone());
+            DartParam {
+                ty,
+                ..param.clone()
+            }
+        };
+        let made = DartFn {
+            is_static: true,
+            is_getter: false,
+            is_setter: false,
+            name: class.name.clone(),
+            type_params: class.type_params.clone(),
+            params: constructor.params.iter().map(typed).collect(),
+            return_type: None,
+            body: None,
+            receiver_tests: Vec::new(),
+            pos,
+            start: 0,
+        };
+        Some(DartType::Named {
+            name: class.name.clone(),
+            args: self.generic_instantiation(&made, &[], args).ok()?,
+            pos,
+        })
     }
 
     /// The type arguments a call of the generic `method` fixes: those it

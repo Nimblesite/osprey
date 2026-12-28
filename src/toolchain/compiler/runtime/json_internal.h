@@ -23,6 +23,7 @@ typedef struct {
   char *data;
   size_t len;
   size_t cap;
+  bool refused; // the heap refused a growth, so the text is cut short
 } JsonBuf;
 
 bool json_buf_append(JsonBuf *out, const char *bytes, size_t n);

@@ -255,6 +255,24 @@ parameters: `let xs: List<int> = empty()` fixes `T` for
 `fn empty<T>() -> List<T> = []`. Explicit type arguments are the only spelling
 that can pin a phantom binder absent from both parameter and result types.
 
+`[TYPE-GENERICS-NO-WRAP]` **A bare value is wrapped in `Success` only where the
+`Result` is written.** That is a parameter, field or return annotated as a
+`Result`, or a type argument that is one: `Box<Result<int, string>> { value: 5 }`
+holds `Success { value: 5 }`. Where the other arguments alone make a type
+parameter a `Result`, as in `listAppend([half(1)], 5)`, a bare value is refused.
+A number that nothing has sized yet is as bare as any other: `listAppend([some(5)], 5)`
+is refused whatever `some` is. Where the bare value comes first, as in
+`pair(5, half(1))`, the `Result` after it is the mismatch.
+`expect` still compares a bare value as its `Success`, on the expected side alone.
+
+`[TYPE-GENERICS-EMPTY]` **An empty value under a name is of the type each use
+gives it.** After `let words = []`, `listGet(words, 0) ?: "none"` is a string and
+`listGet(words, 0) ?: 2.5` a float, and both may stand in one program. The same
+holds for `Map()`, a bare `Error` and a bare `Success`; through a function, a
+closure, a field, a fiber or a return; and where the type is a record, a union, a
+list or a `Result`. No use changes the name: after `listAppend(words, "x")`,
+`words` is still empty and still of any type.
+
 A `let`-generalized variable carries its resolution to the published site
 types: a closure inside the initializer keeps the binding's quantified
 variable while inference runs, and the one instantiation every later use of
@@ -358,7 +376,7 @@ For `Feed<out T>` with a field containing `T`, `Feed<int>` can satisfy `Feed<any
 
 Variance markers therefore constrain both legal parameter positions and which erasure assignments are accepted. A pointer-sized ABI alone is not evidence that two payload representations agree. The [Default](../../../src/osprey/tests/regressions/basics/types/type_equality_comprehensive.test.osp) and [ML](../../../src/osprey/tests/regressions/basics/types/type_equality_comprehensive.test.ospml) regressions cover nominal conversion and preservation of the original values; the [pattern corpus](../../../src/osprey/tests/regressions/basics/pattern_matching/pattern_matching_complete.test.osp) and both [Default](../../../src/osprey/tests/effects/resume/answer_transform.test.osp) and [ML](../../../src/osprey/tests/effects/resume/answer_transform.test.ospml) resume regressions cover nested list and Result transport. Full acceptance still requires the combined compiler and provenance checks; a conversion's isolated backend result does not establish that wider acceptance.
 
-Built-in constructors' declared variance: `Result<out T, out E>`, `Option<out T>` ([`option_covariant_keeps_variant`](../../../src/toolchain/benchmarks/proof/error-model/SpecConsistencyProofs.lean)),
+Built-in constructors' declared variance: `Result<out T, out E>`, `Option<out T>`,
 `List<out T>`, `Fiber<out T>`, `Map<K, out V>` (keys invariant); `Channel<T>`
 and `Ptr` are invariant. Function types are structurally contravariant in
 parameters and covariant in returns.
@@ -425,7 +443,7 @@ Mixed arithmetic between `int` and `float` promotes the `int` to `float`; that i
 
 ### The `never` type — [TYPE-NEVER-BOTTOM]
 
-A `never` expression fits any expected type. An expected type of `never` accepts only `never`, so `fn impossible() -> never = 42` is a compile error. Assigning `never` to an open type variable leaves it undecided. If the function's return type is still that variable at generalization and only `never` reached it, it settles to `never` when absent from the parameters. A parameter that mentions it can still generalize. See the [kernel model](../../../src/toolchain/benchmarks/proof/error-model/MultiDeferredAndUseProofs.lean) and [Pierce, *Types and Programming Languages*, §16.4](https://mitpress.mit.edu/9780262162098/types-and-programming-languages/).
+A `never` expression fits any expected type. An expected type of `never` accepts only `never`, so `fn impossible() -> never = 42` is a compile error. Assigning `never` to an open type variable leaves it undecided. If the function's return type is still that variable at generalization and only `never` reached it, it settles to `never` when absent from the parameters. A parameter that mentions it can still generalize. See [Pierce, *Types and Programming Languages*, §16.4](https://mitpress.mit.edu/9780262162098/types-and-programming-languages/).
 
 Here `7` fixes `choose`'s shared argument type to `int`. Evaluating the abort argument leaves the call and the handler supplies `-1`.
 
@@ -539,13 +557,13 @@ type Option<T> = Some { value: T } | None
 
 `Option<T>` is an absent value, not a failure: `discardError` and `input()` return it.
 
-`E` is any type: a `string`, a record, a union, another `Result`. **[ERR-PAYLOAD]** Matching `Error { message }` binds the exact value the producer built, on every backend and memory mode.
+`E` is any type: a `string`, a record, a union, another `Result`. **[ERR-PAYLOAD]** Matching `Error { message }` binds the exact value the producer built, on every backend and memory mode. Where nothing settles one side of a `Result`, as in `Error { message: 7 }` alone, the value is read by the side it does say, and never as a value of the other side. Where `E` is `any`, `message` is the value converted to `any`: the arm that selects the value itself selects it here, whatever way the failure took ([TYPE-ANY-REIFIED](#matching-on-type--type-any-reified)).
 
 A `Result` is never unwrapped implicitly and has no `unwrap`: an argument, binding, plain-`T` return, comparison or function-value call keeps the whole `Result` or is rejected. It is consumed only by `match` ([ERR-MATCH](0007-PatternMatching.md#handling-a-failure--err-match)), `?:`, `orDefault`, `discardError` ([ERR-DROP](0007-PatternMatching.md#dropping-a-failure-on-purpose--err-drop)), `andThen`, `mapError` or a user-written `orFail` ([BLOCK-USE-RESULT](0008-BlockExpressions.md#sequencing-results--block-use-result)). The one implicit step runs the other way, a bare `T` promoted to `Success` ([TYPE-VARIANCE-COERCION](#generics-and-variance)). Arithmetic faults abort `Arith` until a `try` ([ARITH-CHECKED](0037-ArithmeticEffects.md#try--arith-checked)).
 
 ### Formatting — [ERR-RESULT-FORMAT]
 
-A `Result` prints as `Success(<value>)` or `Error(<error>)`, each side rendered at its own type, and interpolation shows the whole value. It is printable when both `T` and `E` are. Rendering is injective when the payload renderings are, so equal renderings mean equal values ([`render_injective`](../../../src/toolchain/benchmarks/proof/error-model/SpecConsistencyProofs.lean)).
+A `Result` prints as `Success(<value>)` or `Error(<error>)`, each side rendered at its own type, and interpolation shows the whole value. It is printable when both `T` and `E` are. Rendering is injective when the payload renderings are, so equal renderings mean equal values.
 
 ## Function Types
 
@@ -654,6 +672,18 @@ type Person =
     age : int
     active : bool
 ```
+
+### One declaration for each name — [TYPE-NAMES-ONCE]
+
+In every flavor, a record or variant declares each field once, a record literal assigns each field once, a union declares each variant once and an effect each operation once. A program declares each type and each effect once. A second one is an error, whatever its type: with two types under one field name, the checker and the generated code could disagree about what the slot holds.
+
+Implemented in `osprey-types/src/repeated_names.rs`. Must-reject: `src/osprey/examples/failscompilation/field_declared_twice.ospo` and its ML, TypeScript, Dart and Python twins.
+
+### A type nothing has decided reads `_` — [TYPE-UNDECIDED-SHOWN]
+
+In every flavor, an error message writes `_` for each part of a type that nothing in the program decides: `[]` is a `List<_>`, and `fn(x) => x` is a `(_) -> _`. The decided parts keep their names, and a number literal reads as the type it will have. The checker's own number for an undecided type, as in `List<t24>`, is never shown.
+
+Implemented by `Type::shown` in `osprey-types/src/ty.rs`. Tested by `osprey-types/tests/promises/undecided_names.rs`, and over every must-reject program by `osprey-cli/tests/examples_compile.rs`.
 
 ### Anonymous Records — [TYPE-RECORD-ANON]
 
@@ -1088,6 +1118,64 @@ where a value is converted to `any`, and that conversion is the only place a
 runtime type tag exists. A change to `any` MUST leave the generated code of
 every program that does not use `any` unchanged.
 
+**[TYPE-ANY-INSIDE]** An `any` inside another type, as in `List<any>` or
+`Option<any>`, holds boxed values, and a `List<int>` does not. So the two are
+different types wherever nothing converts one to the other: in the branches of
+an `if` or a `match`, the elements of a literal, `==`, and two arguments that
+one type parameter joins. Each is a compile error. A value is converted
+where its slot has a written type: an annotated binding, a parameter, a return
+type, a field, or a `mut` variable that a handler's arm writes. A field of a
+type parameter counts as written where its type argument is, as in
+`Held<any> { items: [1] }`. A fiber makes its value later and a channel passes
+on what it was sent, so nothing converts what they hold: a `Fiber<List<int>>` is
+never a `Fiber<List<any>>`. Nothing converts what is inside a failure either: a
+`Result<int, List<int>>` is never a `Result<int, List<any>>`, and a
+`Result<int, any>` is never a `Result<int, string>`. An `Error` built around a
+value of any type may stand where the failure is an `any`. An `any` that a type
+parameter stands for takes a value of any type, and boxes it, and a field of
+type `List<T>` then holds boxes too. A function that takes an `any` may be
+called with a value of any type. It is not a function that takes an `int`, so a
+list cannot hold both:
+
+```osprey
+type Pair<T> = { left: T, right: T }
+
+fn boxed(x: any) -> List<any> = [x]
+fn whole(x: int) -> List<int> = [x]
+fn erased(x: any) -> any = x
+
+let written: List<any> = whole(1)
+let joined = [boxed("a"), written]
+let pair = Pair { left: erased("a"), right: 2 }
+```
+
+`[boxed("a"), whole(1)]` does not compile, because no element says which list
+the literal holds.
+
+**[TYPE-ANY-NOT-IN-AST]** The AST knows nothing about `any`. It has no node,
+field, flag, method or special case for it: to the AST, `any` is a type name
+like `int`. Only the checker and code generation give it a meaning.
+`osprey-ast/tests/no_any.rs` reads the AST's definition and sources and fails
+on a name with `any` in it.
+
+### Turning `any` off — [TYPE-ANY-OFF]
+
+A project turns `any` off in its `osprey.toml`:
+
+```toml
+[lints]
+any-type = "deny"
+```
+
+Then every written type that names `any` is an error in the compiler and the
+editor, in every flavor: `dynamic` and `Object` in Dart, `unknown` in
+TypeScript and `Any` in Python are the same type. A Clojure file writes no type
+and holds every value as `any`, so it is one error. Inference never picks `any`,
+so a project without a written one has none. Passing a value to a builtin that
+takes a value of any type, such as `print`, writes no type and is allowed. The
+rule is `allow` by default and takes every level of
+[LINT-LEVELS](0026-DocumentationComments.md#lint-levels-lint-levels).
+
 ### Matching on type — [TYPE-ANY-REIFIED]
 
 A value converted to `any` carries a tag naming its exact static type,
@@ -1176,12 +1264,31 @@ does selects it:
   first `Opt<Opt<T>>` arm, `[None]` by the first `List<Opt<T>>` arm, and
   `mapSet(Map(), "a", None)` by the first `Map<string, Opt<T>>` arm. An
   `Opt<int>` arm selects none of them.
+- A variant that gives one type argument of its union and leaves another open
+  is selected by the known one. With `type Side<A, B> = L { a: A } | R { b: B }`,
+  the value `L { a: 5 }` is selected by the first `Side<int, B>` arm.
+
+Values that share a type say together what it is: the elements of a list, the
+entries of a map, the fields of one type parameter and the arms of a `match`.
+`[Success { value: None }, Success { value: Some { value: 5 } }]` is selected by
+a `List<Result<Opt<int>, E>>` arm and by no `List<Result<Opt<string>, E>>` arm,
+because one of its elements holds an `int`.
 
 A partly known `Result` is selected by its known type argument. For example,
-`Success { value: 7 }` matches `Result<int, E>` and a `Error` with payload
-type `Fault` matches `Result<T, Fault>`. A fully known `Result` matches on
-both arguments. Partly known non-string failures are tracked in the
-[type-matching plan](../../plans/language/any-type-matching.md#semantics-still-open).
+`Success { value: 7 }` matches `Result<int, E>` and an `Error` with payload
+type `Fault` matches `Result<T, Fault>`, also inside another value: `[Error {
+message: 404 }]` is selected by a `List<Result<T, int>>` arm. A fully known
+`Result` matches on both arguments.
+
+What is known stays known on every way to the `any`: through a field, a list or
+map read, a `match`, `?:`, a fiber's result and an operation's result.
+
+A call can also leave a type parameter open: in `isA(5, None)`, `T` is `Opt<_>`.
+No value has the open type, so an arm of `T` selects the values that leave the
+same argument open (`None`) and no `Opt<int>`.
+
+An arm tests for every partly known type that its own type fills. A type whose
+arguments nest so deep that there are more than 1024 of them is rejected.
 
 A record is selected by its row ([TYPE-ROW](#rows-and-record-type-unification--type-row)):
 two declared records with the same field names and field types are the same
@@ -1283,10 +1390,10 @@ element and a `Result` as `Success(…)` or `Error(…)`. A map renders as
 > constant holds. A record arm also tests each field and builds the record.
 > Pinned by
 > `src/osprey/tests/regressions/basics/types/any_checked_scalar_arms.test.osp`
-> (accepted arms) and, for the rejections,
+> and `any_partly_known.test.osp` (accepted arms) and, for the rejections,
 > `failscompilation/any_narrowing_rules.ospo` with its ML twin,
-> `any_type_parameter_arm.ospo`, `any_untyped_error.ospo` and
-> `any_open_generic_record.ospo`.
+> `any_type_parameter_arm.ospo` and `any_deep_arm.ospo`. A value with an open
+> side is found by `any_open_generic_record.test.osp`.
 > Open work is tracked in [the `any` type-matching plan](../../plans/language/any-type-matching.md).
 
 ## Type Annotations — [TYPE-ANNOTATION-CHECK]
@@ -1532,7 +1639,7 @@ Unused warnings offer no automatic deletion: an unread binding can still evaluat
 
 ### Bundled library code is not the user's `[TYPE-WARNINGS-BUNDLED]`
 
-Code the compiler bundles or synthesizes into a program is the compiler's, not the user's, so no lint reports it: no redundant annotation, unused binding, namespace-folder spread warning or undocumented export in it ever reaches the user. Today that covers the Dart flavor's `dart_core` namespace (`dart:core` and `dart_core::Errors`, even when emitted across multiple folders) and every type annotation synthesized by Dart lowering (mutable-store runners `__store`/`__acc`/`__item`, cascades `__dart#cascade`, typed list/cast/nullable helpers, lowered receivers and constructor helpers, #664, #687). Diagnostics always render types and symbols in source form, never internal `__osp_…` linkage names.
+Code the compiler bundles or synthesizes into a program is the compiler's, not the user's, so no lint reports it: no redundant annotation, unused binding, namespace-folder spread warning or undocumented export in it ever reaches the user. Today that covers the Dart flavor's `dart_core` namespace (`dart:core` and `dart_core::Errors`, even when emitted across multiple folders) and every type annotation synthesized by Dart lowering (mutable-store runners `__store`/`__acc`/`__item`, cascades `__dart#cascade`, typed list/cast/nullable helpers, lowered receivers and constructor helpers, #664, #687), and the Clojure flavor's runtime and library, whose top-level names stand in `clojure_core`. Diagnostics always render types and symbols in source form, never internal `__osp_…` linkage names.
 
 ## Unused private module members `[TYPE-WARNINGS-UNUSED-PRIVATE]`
 

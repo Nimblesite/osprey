@@ -1,1 +1,2 @@
-11:3: The C callback performs `Ask.ask`, a control operation, but no handler crosses a C frame. Handle `Ask` inside the callback, or make `ask` a value operation.
+17:4: The C callback performs `Ask.ask`, a control operation, but no handler crosses a C frame. Handle `Ask` inside the callback.
+18:4: The C callback performs `Tell.tell`, but C can call it when no handler for `Tell` is left. Handle `Tell` inside the callback.

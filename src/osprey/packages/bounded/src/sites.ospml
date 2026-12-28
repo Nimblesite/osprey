@@ -8,7 +8,17 @@ module Sites
     export of (names, definitions, baseScope, contracts, root) =
         walk (names, definitions, outside (), baseScope, contracts, root, [])
 
-    (** The caller of code that sits in no function: it bounds nothing. *)
+    (** The caller of code that sits in no function: it bounds nothing.
+
+    # Examples
+    ```osprey-ml
+    caller = Sites::outside ()
+    print "[${caller.header.name}] ${listLength (mapKeys caller.bounds)}"
+    ```
+    ```output
+    [] 0
+    ```
+    *)
     export outside () = Words::Definition(header = Words::Header(name = "", at = 0, params = []), line = 0, bounds = [=>], ensures = Words::Unknown, rebound = [])
 
     walk (names, definitions, caller, scope, contracts, node, found) = match node.kind
@@ -80,12 +90,37 @@ module Sites
         false => Words::Named
 
     (** The name a node spells: an identifier's text, or a qualified path
-        such as `Percent::scale` joined by `::`. *)
+        such as `Percent::scale` joined by `::`.
+
+    # Examples
+    ```osprey-ml
+    path = Tree::of (jsonDecode "{\"kind\":\"Path\",\"_0\":{\"segments\":[\"Percent\",\"scale\"]}}" ?: JsonNull)
+    print (Sites::spelled path)
+    ```
+    ```output
+    Percent::scale
+    ```
+    *)
     export spelled (node) = match node.kind
         "Path" => join (mapList (foldList (Tree::under (node, "_0"), [], \(found, path) => listConcat (found, Tree::under (path, "segments"))), \segment => segment.text), "::")
         _ => node.text
 
-    (** The definition the `Function` node declares, or `caller` when it has none. *)
+    (** The definition the `Function` node declares, or `caller` when it has none.
+
+    # Examples
+    ```osprey-ml
+    declared = Tree::of (jsonDecode "{\"kind\":\"Function\",\"name\":\"half\",\"position\":{\"line\":2,\"column\":0},\"parameters\":[{\"name\":\"n\"}]}" ?: JsonNull)
+    other = Tree::of (jsonDecode "{\"kind\":\"Identifier\",\"_0\":\"half\"}" ?: JsonNull)
+    definitions = [Words::Definition(header = Words::Header(name = "half", at = 0, params = ["n"]), line = 2, bounds = ["n" => Words::Bound(lo = 1, hi = 9)], ensures = Words::Unknown, rebound = [])]
+    name node =
+        found = Sites::owner (definitions, node, Sites::outside ())
+        found.header.name
+    print "[${name declared}] [${name other}]"
+    ```
+    ```output
+    [half] []
+    ```
+    *)
     export owner (definitions, node, caller) = foldList (definitions, caller, \(found, definition) => owning (found, definition, node))
 
     owning (found, definition, node) = match definition.header.name == node.text && definition.line == node.line

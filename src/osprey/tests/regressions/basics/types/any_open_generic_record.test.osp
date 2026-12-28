@@ -1,0 +1,49 @@
+// [TYPE-ANY-REIFIED] A generic record written with an argument left open, as in
+// `Box { held: None }`, becomes an `any` that carries what is known of it. The first
+// arm that fits fills what is open, as for a bare `None` or `[]`. An arm that
+// contradicts a known argument is passed over.
+
+type Opt<T> = Some { value: T } | None
+type Box<T> = { held: T }
+type Pair<A, B> = { a: A, b: B }
+
+fn describe(v: any) = match v {
+    _b: Box<Opt<int>> => "box"
+    _ => "other"
+}
+
+fn asList(v: any) = match v {
+    it: Box<int> => "int ${it.held}"
+    it: Box<List<string>> => "texts ${listLength(it.held)}"
+    it: Box<List<int>> => "ints ${listLength(it.held)}"
+    _ => "other"
+}
+
+fn paired(v: any) = match v {
+    it: Pair<string, Opt<int>> => "text first ${it.a}"
+    it: Pair<int, Opt<string>> => "int first ${it.a}, ${it.b}"
+    _ => "other"
+}
+
+test("the first arm that fits fills what a record leaves open", fn() => {
+    check("none", "box", describe(Box { held: None }))
+    let empty: Box<Opt<int>> = Box { held: None }
+    check("typed first", "box", describe(empty))
+    check("a value of the arm's type", "box", describe(Box { held: Some { value: 1 } }))
+    check("empty list, the first of two", "texts 0", asList(Box { held: [] }))
+    check("known list, the second", "ints 2", asList(Box { held: [1, 2] }))
+    check("half known, first arm", "text first x", paired(Pair { a: "x", b: None }))
+    check("half known, second arm", "int first 7, None", paired(Pair { a: 7, b: None }))
+})
+
+test("an arm that contradicts a known argument is passed over", fn() => {
+    check("a value of another type", "other", describe(Box { held: Some { value: "s" } }))
+    check("another field type", "other", describe(Box { held: 5 }))
+    check("a typed none of another type", "other", {
+        let text: Box<Opt<string>> = Box { held: None }
+        describe(text)
+    })
+    check("not a record", "other", describe(None))
+    check("neither first argument", "other", paired(Pair { a: true, b: None }))
+    check("a map is no list", "other", asList(Box { held: Map() }))
+})

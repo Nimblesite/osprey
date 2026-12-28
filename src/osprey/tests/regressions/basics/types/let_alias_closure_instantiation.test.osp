@@ -55,4 +55,52 @@ fn stagedCase() = {
 test("a let-aliased closure keeps its pinned instantiation", fn() => checkAll("sidebars", [
             plainCase() == "2:7",
             stagedCase() == "2:2"
-        ]))
+]))
+
+// [TYPE-GENERICS-EMPTY] #942: an empty list or map, or a bare `Error`, bound to a name says nothing of
+// what it could have held. Each use says it, and two uses may differ.
+
+type Person = { name: string, age: int }
+
+let words = []
+let table = Map()
+let failed = Error { message: "failed" }
+
+fn marked(k) = match listGet(words, k) {
+    Success { value } => value + "!"
+    Error { message: _ } => "none"
+}
+
+fn named(k) = match listGet(words, k) {
+    Success { value } => value.name
+    Error { message: _ } => "nobody"
+}
+
+fn person(k) = listGet(words, k) ?: Person { name: "Ann", age: 3 }
+
+fn small(k) -> int32 = listGet(words, k) ?: 7
+
+fn first() = match words {
+    [word, ..._] => word
+    _ => "empty"
+}
+
+fn local(k) = {
+    let own = []
+    parseInt(listGet(own, k) ?: "") ?: 0
+}
+
+fn deep(k) = match mapGet(table, k) ?: Error { message: "deep" } {
+    Success { value } => "${value + 1.5}"
+    Error { message } => message
+}
+
+test("an empty value is of the type each use gives it", fn() => {
+        check("text", "none empty no", "${marked(0)} ${first()} ${listGet(words, 1) ?: "no"}")
+        check("record", "nobody Ann 3", "${named(0)} ${person(1).name} ${person(1).age}")
+        check("number", "7 2.5 true 0", "${small(0)} ${listGet(words, 2) ?: 2.5} ${listGet(words, 0) ?: true} ${local(2)}")
+        check("list", "[1, 2] [\"x\"]", "${listGet(words, 0) ?: [1, 2]} ${listAppend(words, "x")}")
+        check("map", "gone 4 deep", "${mapGet(table, "a") ?: "gone"} ${mapGet(table, "a") ?: 4} ${deep("b")}")
+        check("walked", "[] 1.5 0", "[${join(mapList(words, fn(w) => w + "x"), ",")}] ${foldList(words, 1.5, fn(_a, w) => w)} ${length(filterList(words, fn(w) => w == "q"))}")
+        check("error", "z 4 1.5", "${failed ?: "z"} ${failed ?: 4} ${failed ?: 1.5}")
+})

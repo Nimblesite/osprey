@@ -16,8 +16,10 @@ Compiler and language rules are separate from integration tooling. See [Document
 - optional return, version, deprecation, and author text; and
 - the comment scope.
 
-`DocExample` stores the Osprey source, optional expected output, and whether the
-example is runnable or requires native capabilities. Both syntax flavors use
+`DocExample` stores the Osprey source, the
+[flavor its label names](../tooling/DocumentationTools.md#flavors-of-an-example-doc-example-flavors),
+optional expected output, and whether the example is runnable, requires native
+capabilities or shows the same example as the next one. Every syntax flavor uses
 this model.
 
 ## Default sigil `[DOC-SIGIL-DEFAULT]`
@@ -192,8 +194,12 @@ warning ([CI-PROGRAMS-COMPILE]), so a package that left the rule at its
 default still cannot merge with an unexampled export. The rule covers:
 
 - a documented exported function, value or extern whose comment has no
-  `# Examples` section, or whose section holds no example fence, and
+  `# Examples` section, or whose section holds no example fence or only empty
+  ones, and
 - an operation of an exported effect whose documentation shows no example.
+
+The rule asks that an example is there. Whether it is right is the doctest
+harness's question ([DOC-DOCTEST-HARNESS]).
 
 A type, module, namespace or signature is covered by the examples of the
 members that use it, so it is not reported. An undocumented export is reported
@@ -226,7 +232,8 @@ in a package, which every package raises to `deny`, and `allow` in an
 application; `module-deep-hierarchy` and
 `namespace-reverse-domain` are `allow` in a package ([MODULES-STYLE]);
 `state-boundary` is an inventory, not a defect, so it is `info` everywhere;
-`memory-manual-unique-release` defaults to `deny`; every other rule is `warn`. Memory safety rules accept only `warn` and `deny` and apply only to their tagged strategies ([MEM-LINT-SELECTION](../compiler/0018-MemoryManagement.md#memory-safety-diagnostics-mem-lint-selection)). A
+`any-type` is `allow` everywhere until a project turns `any` off ([TYPE-ANY-OFF](0004-TypeSystem.md#turning-any-off--type-any-off));
+Every other rule is `warn`. Memory safety rules accept only `warn` and `deny` and apply only to their tagged strategies ([MEM-LINT-SELECTION](../compiler/0018-MemoryManagement.md#memory-safety-diagnostics-mem-lint-selection)). A
 project is a package when its manifest has a `[package]` table, and a file
 under no manifest is an application. A project's levels apply to all of its
 sources, including sources it borrows from a package through

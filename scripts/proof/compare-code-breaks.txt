@@ -1,0 +1,21 @@
+# One wrong rule on each line: `name | sed program` on src/toolchain/crates/osprey-codegen/src/expr/compare_code.lean.
+# scripts/proof/source-breaks.sh plants each and CompareCodeProofs.lean has to fail.
+same-is-different      | s/"==" => "eq"/"==" => "ne"/
+different-is-same      | s/"!=" => "ne"/"!=" => "eq"/
+below-takes-equal      | s/"<" => "slt"/"<" => "sle"/
+below-forgets-the-sign | s/"<" => "slt"/"<" => "ult"/
+at-most-loses-equal    | s/"<=" => "sle"/"<=" => "slt"/
+above-is-below         | s/">" => "sgt"/">" => "slt"/
+at-least-loses-equal   | s/">=" => "sge"/">=" => "sgt"/
+other-operator-compared | s/\| _ => ""$/| _ => "eq"/
+number-forgotten       | s/=> decimal value/=> "0"/
+number-with-a-tail     | s/=> decimal value/=> decimal value ++ "0"/
+register-without-mark  | s/then "%" \+\+ held/then held/
+operands-swapped       | s/operand left held \+\+ ", " \+\+ operand right held/operand right held ++ ", " ++ operand left held/
+left-side-twice        | s/operand right held/operand left held/
+narrow-word            | s/" i64 "/" i32 "/
+comma-lost             | s/held \+\+ ", " \+\+/held ++ " " ++/
+register-not-written   | s/some \(register \+\+ " = icmp "/some ("icmp "/
+numbers-on-the-right-ignored | s/:= literal left \+\+ literal right/:= literal left/
+no-operator-compared   | s/if code.isEmpty \|\| numbers.isEmpty/if numbers.isEmpty/
+no-number-compared     | s/if code.isEmpty \|\| numbers.isEmpty/if code.isEmpty/

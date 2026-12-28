@@ -156,12 +156,12 @@ let _ = {
             bytes => diskBytes
         }
         handle Metrics {
-            hit _p      => { requests = requests + 1  }
+            hit _p      => { requests = try requests + 1 ?: -1 }
             served     => requests
         }
         handle Db {
             add t => {
-                taskCount = taskCount + 1 
+                taskCount = try taskCount + 1 ?: -1
                 tasks = "${tasks}#${toString(taskCount)} ${t}\n"
                 taskCount
             }

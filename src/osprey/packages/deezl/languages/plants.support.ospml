@@ -1,0 +1,57 @@
+// Turtle graphics for an L-system (The Algorithmic Beauty of Plants, sections 1.4 and 1.6): the string is rewritten, then drawn as an SVG.
+piValue = 3.141592653589793
+canvasSize = 800.0
+canvasMargin = 20.0
+stepLength = 1.0
+startHeading = 90.0
+
+type Pose =
+    x : float
+    y : float
+    heading : float
+type Segment =
+    x1 : float
+    y1 : float
+    x2 : float
+    y2 : float
+type Turtle =
+    pose : Pose
+    stack : List<Pose>
+    segments : List<Segment>
+    visits : List<Pose>
+
+symbolsOf text = mapList (range (0, length text) |> toList, \i => substring (text, i, wrapAdd (i, 1)) ?: "")
+rewrite (symbols, successor) = join (mapList (symbols, successor), "")
+expandSteps (symbols, successor, n) = if n <= 0 => symbols else expandSteps (symbolsOf (rewrite (symbols, successor)), successor, wrapSub (n, 1))
+
+turned (pose, degrees) = Pose(x = pose.x, y = pose.y, heading = pose.heading + degrees)
+moved (t, drawn) =
+    radians = t.pose.heading * piValue / 180.0
+    next = Pose(x = t.pose.x + cos (radians) * stepLength, y = t.pose.y + sin (radians) * stepLength, heading = t.pose.heading)
+    t(pose = next, visits = listPrepend (t.visits, next), segments = if drawn => listPrepend (t.segments, Segment(x1 = t.pose.x, y1 = t.pose.y, x2 = next.x, y2 = next.y)) else t.segments)
+popped (t) = match listGet (t.stack, 0)
+    Success pose => t(pose = pose, stack = listDrop (t.stack, 1))
+    Error _ => t
+turtleStep (t, symbol, angle) = match symbol
+    "F" => moved (t, true)
+    "f" => moved (t, false)
+    "+" => t(pose = turned (t.pose, angle))
+    "-" => t(pose = turned (t.pose, 0.0 - angle))
+    "[" => t(stack = listPrepend (t.stack, t.pose))
+    "]" => popped (t)
+    _ => t
+
+svgLine (segment, scale, left, top) =
+    "<line x1=\"" + toString (canvasMargin + (segment.x1 - left) * scale) + "\" y1=\"" + toString (canvasMargin + (top - segment.y1) * scale) + "\" x2=\"" + toString (canvasMargin + (segment.x2 - left) * scale) + "\" y2=\"" + toString (canvasMargin + (top - segment.y2) * scale) + "\" stroke=\"#2e7d32\" stroke-width=\"1\"/>"
+
+plant (symbols, angle, steps, successor) =
+    final = foldList (expandSteps (symbols, successor, steps), Turtle(pose = Pose(x = 0.0, y = 0.0, heading = startHeading), stack = [], segments = [], visits = []), \(t, symbol) => turtleStep (t, symbol, angle))
+    xs = mapList (final.visits, \p => p.x)
+    ys = mapList (final.visits, \p => p.y)
+    left = foldList (xs, 0.0, \(m, v) => min (m, v))
+    right = foldList (xs, 0.0, \(m, v) => max (m, v))
+    bottom = foldList (ys, 0.0, \(m, v) => min (m, v))
+    top = foldList (ys, 0.0, \(m, v) => max (m, v))
+    scale = floatDiv (canvasSize - 2.0 * canvasMargin, max (max (right - left, top - bottom), 1.0))
+    lines = mapList (listReverse (final.segments), \s => svgLine (s, scale, left, top))
+    "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"800\" height=\"800\" viewBox=\"0 0 800 800\">\n" + join (lines, "\n") + "\n</svg>"

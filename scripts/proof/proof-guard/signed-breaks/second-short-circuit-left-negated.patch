@@ -1,0 +1,14 @@
+diff --git a/src/toolchain/crates/osprey-codegen/src/expr/operators.rs b/src/toolchain/crates/osprey-codegen/src/expr/operators.rs
+index 7f90dfbc..bc6f5013 100644
+--- a/src/toolchain/crates/osprey-codegen/src/expr/operators.rs
++++ b/src/toolchain/crates/osprey-codegen/src/expr/operators.rs
+@@ -51,7 +51,8 @@ fn gen_short_circuit(cg: &mut Codegen, op: &str, left: &Expr, right: &Expr) -> R
+ 
+ fn open_short_circuit(cg: &mut Codegen, op: &str, left: &Expr) -> Result<(String, String, String)> {
+     let left_value = gen_expr(cg, left)?;
+-    let left = as_i1(cg, left_value)?;
++    let mut left = as_i1(cg, left_value)?;
++    left.operand = cg.emit_reg(format!("xor i1 {}, true", left.operand));
+     let (rhs, short, end) = (cg.fresh_label(), cg.fresh_label(), cg.fresh_label());
+     let targets = if op == "&&" {
+         (&rhs, &short)

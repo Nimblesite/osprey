@@ -28,6 +28,10 @@ pub(super) enum Boundary {
     /// A C callback without a per-request deadline: it may not `div`
     /// ([ERR-FIBER], [ERR-FIBER-SERVER-DEADLINE]).
     UntimedCallback,
+    /// A callback handed to a raw `extern`. The runtime's own callback slots
+    /// keep the handlers of the call that registers them; a bare C pointer
+    /// keeps none, so it may perform nothing ([FFI-CALLBACKS]).
+    ForeignCallback,
     Spawn,
     /// A `spawn` with no deadline that is no daemon worker: it may not `div`.
     UntimedSpawn,
@@ -47,6 +51,7 @@ pub(in crate::effect_rows) struct BoundaryContext<'a> {
     scan: BoundaryScan,
     forwarded: Forwarded,
     untimed_callbacks: Forwarded,
+    foreign_callbacks: Forwarded,
     spawned: Forwarded,
     untimed: Forwarded,
     finally: Forwarded,
@@ -64,6 +69,7 @@ impl<'a> BoundaryContext<'a> {
             axis,
             forwarded: forwarded_summaries(analyzer, &scan, Boundary::Callback),
             untimed_callbacks: forwarded_summaries(analyzer, &scan, Boundary::UntimedCallback),
+            foreign_callbacks: forwarded_summaries(analyzer, &scan, Boundary::ForeignCallback),
             spawned: forwarded_summaries(analyzer, &scan, Boundary::Spawn),
             untimed: forwarded_summaries(analyzer, &scan, Boundary::UntimedSpawn),
             finally: forwarded_summaries(analyzer, &scan, Boundary::Finally),
@@ -81,14 +87,7 @@ impl<'a> BoundaryContext<'a> {
         scope: &[String],
         env: &CallableEnv,
     ) -> Vec<(Summary, Option<Position>)> {
-        let forwarded = match boundary {
-            Boundary::Spawn => &self.spawned,
-            Boundary::UntimedSpawn => &self.untimed,
-            Boundary::Finally => &self.finally,
-            Boundary::Arm => &self.arms,
-            Boundary::Callback => &self.forwarded,
-            Boundary::UntimedCallback => &self.untimed_callbacks,
-        };
+        let forwarded = self.forwarded(boundary);
         if forwarded.is_empty() && !is_lambda_call(expression) {
             return Vec::new();
         }
@@ -102,28 +101,24 @@ impl<'a> BoundaryContext<'a> {
             .map_or_else(Vec::new, |site| forwarded_call_rows(&crossing, &site))
     }
 
-    /// The rows and source positions of invoking each callback (direct, aliased,
-    /// wrapper-captured, piped, or forwarded through helpers) handed to C
-    /// ([ERR-FIBER]).
-    pub(super) fn callback_rows(
-        &self,
-        expression: &Expr,
-        scope: &[String],
-        env: &CallableEnv,
-    ) -> Vec<(Summary, Option<Position>)> {
-        let crossing = Crossing {
-            analyzer: self.analyzer,
-            scan: &self.scan,
-            forwarded: &self.forwarded,
-            boundary: Boundary::Callback,
-        };
-        collect_expression_callbacks(&crossing, expression, scope, env)
+    fn forwarded(&self, boundary: Boundary) -> &Forwarded {
+        match boundary {
+            Boundary::Spawn => &self.spawned,
+            Boundary::UntimedSpawn => &self.untimed,
+            Boundary::Finally => &self.finally,
+            Boundary::Arm => &self.arms,
+            Boundary::Callback => &self.forwarded,
+            Boundary::UntimedCallback => &self.untimed_callbacks,
+            Boundary::ForeignCallback => &self.foreign_callbacks,
+        }
     }
 
-    /// Callbacks crossing C without a per-request deadline budget: these must
-    /// prove termination ([ERR-FIBER], [ERR-FIBER-SERVER-DEADLINE]).
-    pub(super) fn untimed_callback_rows(
+    /// The rows and source positions of invoking each callback (direct, aliased,
+    /// wrapper-captured, piped, or forwarded through helpers) that crosses the
+    /// given callback boundary ([ERR-FIBER]).
+    pub(super) fn callback_rows(
         &self,
+        boundary: Boundary,
         expression: &Expr,
         scope: &[String],
         env: &CallableEnv,
@@ -131,8 +126,8 @@ impl<'a> BoundaryContext<'a> {
         let crossing = Crossing {
             analyzer: self.analyzer,
             scan: &self.scan,
-            forwarded: &self.untimed_callbacks,
-            boundary: Boundary::UntimedCallback,
+            forwarded: self.forwarded(boundary),
+            boundary,
         };
         collect_expression_callbacks(&crossing, expression, scope, env)
     }
@@ -242,7 +237,7 @@ fn boundary_rows(
     env: &CallableEnv,
 ) -> Vec<(Summary, Option<Position>)> {
     let crossed = match (crossing.boundary, expression) {
-        (Boundary::Callback | Boundary::UntimedCallback, _) => {
+        (Boundary::Callback | Boundary::UntimedCallback | Boundary::ForeignCallback, _) => {
             return collect_expression_callbacks(crossing, expression, scope, env);
         }
         (Boundary::Spawn, Expr::Spawn { body, .. }) => vec![body.as_ref()],
@@ -276,6 +271,18 @@ fn collect_expression_callbacks(
     call_site(expression, scope, env).map_or_else(Vec::new, |site| call_callbacks(crossing, &site))
 }
 
+/// Whether the builtin `name` lifts what `boundary` forbids: its callbacks keep
+/// the handlers around the call, and a request deadline bounds an HTTP one.
+fn lifts(boundary: Boundary, name: &str, named: &[super::super::NamedArgument]) -> bool {
+    match boundary {
+        Boundary::ForeignCallback => crate::builtins::has_c_callback(name),
+        Boundary::UntimedCallback => {
+            name == "httpListen" && named.iter().any(|arg| arg.name == "deadline")
+        }
+        _ => false,
+    }
+}
+
 fn call_callbacks(
     crossing: &Crossing<'_>,
     site: &CallSite<'_>,
@@ -291,10 +298,7 @@ fn call_callbacks(
     if let Some(name) = expression_name(site.callee)
         && matches!(site.callee, Expr::Identifier(id) if !site.env.shadowed.contains(id))
     {
-        if name == "httpListen"
-            && matches!(crossing.boundary, Boundary::UntimedCallback)
-            && site.named.iter().any(|arg| arg.name == "deadline")
-        {
+        if lifts(crossing.boundary, name, site.named) {
             return Vec::new();
         }
         let builtin_rows: Vec<_> = site

@@ -1,0 +1,1 @@
+target/disciplines/dependent_roundtrip/src/sums.ospml:24:5: dependent/kernel: the library `C:proofs/words.ndjson` is outside the project. Keep it inside the pro

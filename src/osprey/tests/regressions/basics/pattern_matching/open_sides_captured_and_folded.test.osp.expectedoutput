@@ -1,0 +1,7 @@
+ok 1 - a captured variable keeps what is known of its type
+ok 2 - a fold that starts from a failure ends with the last step's value
+ok 3 - a fold that starts from nothing ends with the last step's value
+ok 4 - a recursive function that starts from a failure ends with the last call's value
+ok 5 - a failure hands its arm the value it was built with
+1..5
+# tests=5 passed=5 failed=0 skipped=0

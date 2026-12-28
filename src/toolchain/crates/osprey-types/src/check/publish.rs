@@ -1,6 +1,7 @@
 //! Type checking: publish.
 use std::sync::Arc;
 
+use super::sites::{listed_apart, open_shared_places, read_apart};
 use super::{
     dedupe_sites, erased_type_params, open_lambda_vars, resolve_aliases, resolve_named_positioned,
     resolve_op, resolve_positioned, type_name_to_type, Checker, HashMap, HashSet, Program, Type,
@@ -99,6 +100,28 @@ fn publish_handlers(checker: &mut Checker) -> HashMap<(u32, u32), crate::info::H
     }))
 }
 
+fn publish_performs(checker: &mut Checker) -> HashMap<(u32, u32), crate::info::PerformSite> {
+    let ctx = &mut checker.ctx;
+    dedupe_sites(checker.perform_tys.iter().map(|(pos, op, args)| {
+        let site = crate::info::PerformSite {
+            op: resolve_op(ctx, op),
+            effect_args: args.iter().map(|t| ctx.apply(t)).collect(),
+        };
+        ((pos.line, pos.column), site)
+    }))
+}
+
+/// Where a `match` arm names what a `Result` failed with, and that name.
+fn published_failure_binders(checker: &Checker) -> HashSet<((u32, u32), String)> {
+    let is_result = |ty: &Type| checker.ctx.apply(ty).is_named(crate::ty::names::RESULT);
+    checker
+        .failure_binders
+        .iter()
+        .filter(|(_, _, ty)| is_result(ty))
+        .map(|(at, name, _)| ((at.line, at.column), name.clone()))
+        .collect()
+}
+
 pub(super) fn publish_program(
     program: &Program,
     mut checker: Checker,
@@ -136,23 +159,23 @@ pub(super) fn publish_program(
             *ty = runtime_site_type(&checker.ctx, ty);
         }
     }
-    let performs = dedupe_sites(checker.perform_tys.iter().map(|(pos, op, args)| {
-        let site = crate::info::PerformSite {
-            op: resolve_op(&mut checker.ctx, op),
-            effect_args: args.iter().map(|t| checker.ctx.apply(t)).collect(),
-        };
-        ((pos.line, pos.column), site)
-    }));
+    open_shared_places(
+        &mut checker.ctx,
+        &checker.lambda_tys,
+        read_apart,
+        &mut lambdas,
+    );
+    open_shared_places(
+        &mut checker.ctx,
+        &checker.list_tys,
+        listed_apart,
+        &mut lists,
+    );
+    let performs = publish_performs(&mut checker);
     let handler_ops = publish_handlers(&mut checker);
-    let failure_binders = checker
-        .failure_binders
-        .iter()
-        .filter(|(_, _, ty)| checker.ctx.apply(ty).is_named(crate::ty::names::RESULT))
-        .map(|(at, name, _)| ((at.line, at.column), name.clone()))
-        .collect::<HashSet<_>>();
     ProgramTypes {
         implicit_failures: std::mem::take(&mut checker.implicit_failures).into(),
-        failure_binders: Arc::new(failure_binders),
+        failure_binders: Arc::new(published_failure_binders(&checker)),
         obligations: Arc::new(publish_obligations(&mut checker)),
         methods: crate::methods::collect(program, &checker.methods).into(),
         resolved_deferred_methods: crate::methods::collect_resolved(

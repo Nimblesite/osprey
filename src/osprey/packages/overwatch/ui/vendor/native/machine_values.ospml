@@ -1,0 +1,128 @@
+// Implements [UI-MACHINE]: the values a machine holds: its inputs, layer states, requests, levers and
+// grip, and the `Values` that build input values.
+namespace ui
+
+(** One input of a machine: its name, declared type and value ([UI-MACHINE-INPUTS]). *)
+type Knob =
+    knobName : string
+    knobType : InputKind
+    knobValue : Value
+
+(** A domain fact for `Machines::feed`: an input's name and its new value. *)
+type Fact =
+    factName : string
+    factValue : Value
+
+(** The state a layer is in ([UI-MACHINE-LAYERS]). *)
+type Current =
+    currentLayer : string
+    currentState : string
+
+(** A request an entered state made: its name and the inputs it named, with their values at entry. *)
+type Ask =
+    askName : string
+    askInputs : List<Knob>
+
+(** What a machine's controls deliver ([UI-MACHINE-VIEW]): fire a trigger, or set an input from the control's value or to a literal and then fire `…Fire` unless it is "". *)
+type Lever =
+    Fire
+        fireName : string
+    Assign
+        assignName : string
+        assignFire : string
+    Put
+        putName : string
+        putValue : Value
+        putFire : string
+
+(** A drag in progress ([UI-MACHINE-DRAG]): the two inputs it moves, the pointer's offset from them, where it was pressed and whether it has left the slop. *)
+type Grab =
+    grabX : string
+    grabY : string
+    offsetX : float
+    offsetY : float
+    pressX : float
+    pressY : float
+    travelled : bool
+
+(** The pointer's hold on a canvas ([UI-MACHINE-DRAG]): none, pressed where its release acts, dragging, or sliding a slider. *)
+type Grip =
+    Loose
+    Holding
+    Moving
+        moving : Grab
+    Sliding
+        slidArea : Area
+
+(** A running machine: its inputs, each layer's state, the requests not yet taken, the last fault ("" when none), its layers, view template, skins and the pointer's grip on its canvas. *)
+type Machine =
+    knobs : List<Knob>
+    currents : List<Current>
+    asks : List<Ask>
+    machineFault : string
+    machineLayers : List<MachineLayer>
+    machineView : Template
+    machineSkins : List<Skin>
+    machineGrip : Grip
+
+(** A layer's move in one settle round, and whether it moved. *)
+type Moved =
+    movedMachine : Machine
+    moved : bool
+
+(** Builds input values, so an adapter never names a `Value` variant's field. *)
+module Values
+    (** A text value.
+    # Examples
+    ```osprey
+    print "${Values::text "Hi"}"
+    ```
+    ```output
+    Words { valueWords: "Hi" }
+    ```
+    *)
+    export text s = Words(valueWords = s)
+
+    (** A number value.
+    # Examples
+    ```osprey
+    print "${Values::number 0.5}"
+    ```
+    ```output
+    Amount { valueAmount: 0.5 }
+    ```
+    *)
+    export number x = Amount(valueAmount = x)
+
+    (** A flag value.
+    # Examples
+    ```osprey
+    print "${Values::flag true}"
+    ```
+    ```output
+    Flag { valueFlag: true }
+    ```
+    *)
+    export flag b = Flag(valueFlag = b)
+
+    (** A list value of key and label choices.
+    # Examples
+    ```osprey
+    print "${Values::list [Choice(choiceKey = "one", choiceLabel = "One")]}"
+    ```
+    ```output
+    Choices { valueChoices: [{ choiceKey: "one", choiceLabel: "One" }] }
+    ```
+    *)
+    export list choices = Choices(valueChoices = choices)
+
+    (** No value: what a button delivers.
+    # Examples
+    ```osprey
+    print "${Values::none ()}"
+    ```
+    ```output
+    Unset
+    ```
+    *)
+    export none () = Unset

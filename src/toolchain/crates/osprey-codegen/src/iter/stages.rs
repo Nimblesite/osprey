@@ -35,11 +35,15 @@ pub(super) fn record(cg: &mut Codegen, args: &[Expr], is_map: bool) -> Result<Va
         }
         (_, cb) => cb,
     };
-    let mut stages = stages_of(cg, &source);
-    stages.push(IterOp { map: is_map, cb });
+    let mut pipeline = cg
+        .iter_stages
+        .get(&source.operand)
+        .cloned()
+        .unwrap_or_default();
+    pipeline.stages.push(IterOp { map: is_map, cb });
     let ty = source.llvm_ty();
     let operand = cg.emit_reg(format!("bitcast {ty} {} to {ty}", source.operand));
-    drop(cg.iter_stages.insert(operand.clone(), stages));
+    drop(cg.iter_stages.insert(operand.clone(), pipeline));
     Ok(Value { operand, ..source })
 }
 
@@ -47,15 +51,14 @@ pub(super) fn record(cg: &mut Codegen, args: &[Expr], is_map: bool) -> Result<Va
 pub(crate) fn stages_of(cg: &Codegen, iterator: &Value) -> Vec<IterOp> {
     cg.iter_stages
         .get(&iterator.operand)
-        .cloned()
-        .unwrap_or_default()
+        .map_or_else(Vec::new, |pipeline| pipeline.stages.clone())
 }
 
 /// Refuse to let a pipeline leave the function that recorded its stages. They
 /// exist only at compile time, so past this point the iterator would run
 /// without them: a `map` or `filter` silently dropped [BUILTIN-ITER-FUSION].
 pub(crate) fn reject_escape(cg: &Codegen, value: &Value) -> Result<()> {
-    if cg.iter_stages.contains_key(&value.operand) {
+    if !stages_of(cg, value).is_empty() {
         return Err(CodegenError::unsupported(
             "a `map`/`filter` pipeline leaving the function that built it (collect it with `toList`, or consume it with `forEach` or `fold`, first)",
         ));
@@ -68,7 +71,7 @@ pub(crate) fn reject_escape(cg: &Codegen, value: &Value) -> Result<()> {
 pub(crate) fn stage_aliases(cg: &Codegen) -> Vec<String> {
     cg.iter_stages
         .values()
-        .flatten()
+        .flat_map(|pipeline| &pipeline.stages)
         .flat_map(|op| match &op.cb {
             Callback::Closed(env, ..) => crate::closure::aliases(env),
             _ => Vec::new(),

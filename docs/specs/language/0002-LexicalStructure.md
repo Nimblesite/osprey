@@ -82,7 +82,7 @@ are defined in [Type System](0004-TypeSystem.md).
 
 ## Operators
 
-- Arithmetic: `+`, `-`, `*`, `/`, `%`. Integer `+`, `-`, `*`, `%` and unary `-` have type `int`; `/` has type `float`; floating-point `+`, `-`, `*`, and unary `-` are IEEE-754 binary64. No arithmetic operator traps, panics, wraps silently, or fakes a value; a fault aborts through the sealed `Arith` effect and becomes a `Result` only under `try` ([ARITH-CHECKED](0037-ArithmeticEffects.md#try--arith-checked), [ARITH-TOTAL](0037-ArithmeticEffects.md#the-guarantee--arith-total); proved in [`TrySurfaceProofs.lean`](../../../src/toolchain/benchmarks/proof/error-model/TrySurfaceProofs.lean)).
+- Arithmetic: `+`, `-`, `*`, `/`, `%`. Integer `+`, `-`, `*`, `%` and unary `-` have type `int`; `/` has type `float`; floating-point `+`, `-`, `*`, and unary `-` are IEEE-754 binary64. No arithmetic operator traps, panics, wraps silently, or fakes a value; a fault aborts through the sealed `Arith` effect and becomes a `Result` only under `try` ([ARITH-CHECKED](0037-ArithmeticEffects.md#try--arith-checked), [ARITH-TOTAL](0037-ArithmeticEffects.md#the-guarantee--arith-total)).
 - Comparison: `==`, `!=`, `<`, `>`, `<=`, `>=`.
 - Boolean: `&&`, `||`, `!`. `&&` and `||` short-circuit.
 - Calls and data access: `()`, `.`, `[]`.
@@ -98,7 +98,7 @@ general imperative variable; where its reassignment is valid is defined in
 effect handler arm.
 
 `[LEX-RESULT-DEFAULT-TOKEN]` `?:` is a single token and is matched before bare `?` or `:`. Its semantics are
-defined by [PATTERN-RESULT-DEFAULT](0007-PatternMatching.md#result-default---pattern-result-default) (proved in [`TrySurfaceProofs.lean`](../../../src/toolchain/benchmarks/proof/error-model/TrySurfaceProofs.lean) and [`DocAuditProofs.lean`](../../../src/toolchain/benchmarks/proof/error-model/DocAuditProofs.lean)).
+defined by [PATTERN-RESULT-DEFAULT](0007-PatternMatching.md#result-default---pattern-result-default).
 
 ## Statement Boundaries
 

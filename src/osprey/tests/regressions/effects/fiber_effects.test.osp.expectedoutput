@@ -13,9 +13,9 @@ has 81 true
 [LOG] collected 3
 map len 3
 has high true
-  1
-  25
   81
+  25
+  1
 [PROD] prod path
 regions prod=10 silent=0
 race-free sum 30

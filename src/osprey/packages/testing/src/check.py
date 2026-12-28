@@ -441,7 +441,7 @@ def specials():
     print(f"[{unwrap_or(listGet(values, 0), 0.0)}] [{unwrap_or(listGet(values, 1), 0.0)}] [{unwrap_or(listGet(values, 2), 0.0)}] [{unwrap_or(listGet(values, 3), 0.0)}] [{unwrap_or(listGet(values, 4), 0.0)}]")
     ```
     ```output
-    [inf] [-inf] [nan] [1.0142320547350045e+304] [4.940656458e-324]
+    [inf] [-inf] [nan] [1.0142320547350045e+304] [5e-324]
     ```
     """
     return [exp(1000.0), 0.0 - exp(1000.0), exp(1000.0) - exp(1000.0), exp(700.0), exp(-745.0)]

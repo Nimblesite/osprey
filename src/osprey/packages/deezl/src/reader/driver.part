@@ -1,0 +1,194 @@
+// ---- what every dedicated reader does: tokens are cut straight out of the bytes of the file, a piece of it at a time, and each
+// finished line of the grammar acts at once. The tables above say how
+pieceSize = 65536
+packed = 4096
+itsStart = 137438953472
+farEnd = 33554432
+deepFrom = 2048
+place_ (lists, i) = listGet (lists, i) ?: 0
+
+// a letter of more than one byte. Text that is no UTF-8 is read as Latin-1, where each byte is a letter
+moreBytes b = if
+    b < 128 => 0
+    b >= 194 && b < 224 => 1
+    b >= 224 && b < 240 => 2
+    b >= 240 && b < 245 => 3
+    else => -1
+joinBytes (bytes, i, left, code) = if
+    left == 0 => code
+    place_ (bytes, i) < 128 || place_ (bytes, i) > 191 => -1
+    else => joinBytes (bytes, wrapAdd (i, 1), wrapSub (left, 1), wrapAdd (wrapMul (code, 64), wrapSub (place_ (bytes, i), 128)))
+leadOf (b, more) = if
+    more == 1 => wrapSub (b, 192)
+    more == 2 => wrapSub (b, 224)
+    else => wrapSub (b, 240)
+isUnicode (bytes, i, to) = if i >= to => true else moreBytes (place_ (bytes, i)) |> \more => more == 0 && isUnicode (bytes, wrapAdd (i, 1), to) || more > 0 && wrapAdd (i, more) < to && joinBytes (bytes, wrapAdd (i, 1), more, 0) >= 0 && isUnicode (bytes, wrapAdd (i, wrapAdd (more, 1)), to)
+wideText (bytes, i, to, unicode, all) = if i >= to => all else
+    b = place_ (bytes, i)
+    more = if unicode => moreBytes b else 0
+    code = if more == 0 => b else joinBytes (bytes, wrapAdd (i, 1), more, leadOf (b, more))
+    wideText (bytes, wrapAdd (i, wrapAdd (more, 1)), to, unicode, all + (fromCodePoint code ?: ""))
+textOf (bytes, i, to) = wideText (bytes, i, to, isUnicode (bytes, i, to), "")
+// the text of a token, cut out of the text of the whole file. One that is all ASCII needs no look at its bytes for it. A file that
+// is no text has no `whole`
+cutOf (whole, plain, bytes, base, i, to) = if whole != "" && (plain || isUnicode (bytes, i, to)) => substring (whole, wrapAdd (base, i), wrapAdd (base, to)) ?: "" else textOf (bytes, i, to)
+
+endOf best = try (intDiv (best, packed) % farEnd) ?: 0
+pickOf best = try (best % packed) ?: 0
+isHere (bytes, i, word_, k) = k >= length word_ || place_ (bytes, wrapAdd (i, k)) == (byteAt (word_, k) ?: -1) && isHere (bytes, i, word_, wrapAdd (k, 1))
+// where the bracket that opened just before `i` closes: 0 when it never does, -1 when the piece of the file ends first
+nestEnd (bytes, n, last, i, open, close, depth) = if
+    depth == 0 => i
+    wrapAdd (i, max (length open) (length close)) > n && !last => -1
+    i >= n => 0
+    isHere (bytes, i, close, 0) => nestEnd (bytes, n, last, wrapAdd (i, length close), open, close, wrapSub (depth, 1))
+    isHere (bytes, i, open, 0) => nestEnd (bytes, n, last, wrapAdd (i, length open), open, close, wrapAdd (depth, 1))
+    else => nestEnd (bytes, n, last, wrapAdd (i, 1), open, close, depth)
+// the end of a text with brackets inside, and what token it is
+deepEnd (bytes, n, last, from, pick) =
+    k = wrapMul (wrapSub (pick, deepFrom), 3)
+    end = nestEnd (bytes, n, last, from, listGet (deeps, k) ?: "", listGet (deeps, wrapAdd (k, 1)) ?: "", 1)
+    if end <= 0 => end else wrapAdd (wrapMul (end, packed), parseInt (listGet (deeps, wrapAdd (k, 2)) ?: "") ?: 0)
+// a token on the stack, with its text when a form asks for it
+// what the grammar gets of a token: nothing, its text, or its text without the quotes around it
+tokenText (whole, plain, bytes, base, i, to, keep) = if
+    keep == 0 => ""
+    keep == 1 => cutOf (whole, plain, bytes, base, i, to)
+    else => cutOf (whole, plain, bytes, base, wrapAdd (i, 1), wrapSub (to, 1))
+withToken (at_, text, keep, stack) = if keep == 0 => Nothing_ at_ stack else Text at_ text stack
+atOnce = 65536
+// `kept` is all of a file that can be read only once, such as what another program sends
+type File =
+    path : string
+    size : int
+    kept : List<int>
+// a word such as `for` does not end inside `forest`
+isWordByte b = b >= 97 && b <= 122 || b >= 65 && b <= 90 || b >= 48 && b <= 57 || b == 95
+nextPiece (file, start, held) = readFileBytes (file.path, start, max pieceSize (wrapMul (held, 2))) ?: []
+// the next token: where it begins, where it ends and what it is, in one number. What the language skips is passed over on the
+// way. `best` is the longest token so far, 0 is no token at all, and below 0 the piece of the file ends before the token does
+tokenAt_ (from, best) = wrapAdd (wrapMul (from, itsStart), best)
+goOn (at_, b) = try (intDiv ((listGet (places, wrapAdd (wrapMul (at_, 256), b)) ?: 0), 256)) ?: 0
+scan (bytes, n, last, row, i, from, at_, best) =
+    next = if i >= n => 0 else goOn (at_, place_ (bytes, i))
+    pick = if next == 0 => 0 else (listGet (picks, wrapAdd (row, next)) ?: 0)
+    if
+        next > 0 && pick == 0 => scan (bytes, n, last, row, wrapAdd (i, 1), from, next, best)
+        next > 0 && pick > 0 && pick < deepFrom => scan (bytes, n, last, row, wrapAdd (i, 1), from, next, wrapAdd (wrapMul (wrapAdd (i, 1), packed), pick))
+        next > 0 && pick < 0 => scan (bytes, n, last, row, wrapAdd (i, 1), from, next, 0)
+        next > 0 => tokenAt_ (from, wrapAdd (wrapMul (wrapAdd (i, 1), packed), pick))
+        i >= n && !last => wrapSub (-1, from)
+        pickOf best == wrapAdd (skipped, 1) => scan (bytes, n, last, row, endOf best, endOf best, 1, 0)
+        from >= n => tokenAt_ (n, wrapAdd (wrapMul (n, packed), 1))
+        else => tokenAt_ (from, best)
+closed (bytes, n, last, token) = if token < 0 || pickOf token < deepFrom => token else
+    from = startOf token
+    end = deepEnd (bytes, n, last, endOf token, pickOf token)
+    if end < 0 => wrapSub (-1, from) else tokenAt_ (from, end)
+startOf token = try (intDiv (token, itsStart)) ?: 0
+
+// `places` is the machine of the tokens: a place has 256 columns, one for every byte, and each holds where the columns of the next
+// place begin. This eats bytes for as long as the machine goes on, and says where it stopped, whether all it ate is ASCII, and in which place, in one
+// number
+stride = 16777216
+eat (bytes, n, i, at_, plain) =
+    b = if i < n => place_ (bytes, i) else 0
+    next = if i < n => (listGet (places, wrapAdd (at_, b)) ?: 0) else 0
+    if next > 0 => eat (bytes, n, wrapAdd (i, 1), next, if b < 128 => plain else 0) else wrapAdd (wrapMul (wrapAdd (wrapMul (i, 2), plain), stride), at_)
+
+// One loop reads the whole file. While there is no `symbol`, the machine reads the next token. After that, `symbol` is the token
+// between `from` and `i`, and it finishes the lines that end before it until it goes on the stack. `was` and `to` are where the
+// token before it begins and ends, for what is said when the program goes on in a way that the language does not have
+run (file, whole, plain, bytes, base, n, last, from, ended, symbol, state_, stack, was, to) =
+    stopped = if symbol >= 0 || !aloneFine => 0 else eat (bytes, n, from, 256, 1)
+    at_ = try (stopped % stride) ?: 0
+    i = if symbol >= 0 => ended else try (intDiv (stopped, wrapMul (stride, 2))) ?: 0
+    pick = if at_ == 0 || i >= n && !last => 0 else (listGet (picks, wrapAdd ((listGet (contexts, state_) ?: 0), try (intDiv (at_, 256)) ?: 0)) ?: 0)
+    token = if symbol >= 0 || pick > 0 && pick < deepFrom => 0 else nextToken (bytes, n, last, state_, from)
+    even = try (intDiv (stopped, stride) % 2) ?: 0
+    pure = if symbol >= 0 => plain else token == 0 && even == 1
+    kind = if symbol >= 0 => symbol else wrapSub (if token == 0 => pick else pickOf token, 1)
+    begin = if token > 0 => startOf token else from
+    end = if token > 0 => endOf token else i
+    todo = if token < 0 || kind < 0 || kind == skipped => 0 else (listGet (actions, wrapAdd (wrapMul (state_, wordCount), kind)) ?: 0)
+    if
+        kind == skipped && token >= 0 => run (file, whole, plain, bytes, base, n, last, end, end, -1, state_, stack, was, to)
+        todo < -1 =>
+            less = reduce (wrapSub (-1, todo), stack)
+            run (file, whole, pure, bytes, base, n, last, begin, end, kind, topOf_ less, less, was, to)
+        todo > 0 && !((listGet (wholes, kind) ?: 0) == 1 && end < n && isWordByte (place_ (bytes, end))) =>
+            keep = (listGet (keeps, kind) ?: 0)
+            text = tokenText (whole, pure, bytes, base, begin, end, keep)
+            above = if todo > atOnce => now_ (wrapSub (todo, atOnce), text, stack) else withToken (wrapSub (todo, 1), text, keep, stack)
+            run (file, whole, plain, bytes, base, n, last, end, end, -1, topOf_ above, above, wrapAdd (base, begin), wrapAdd (base, end))
+        todo == -1 => finish stack
+        token < 0 =>
+            held = wrapAdd (n, wrapAdd (token, 1))
+            start = wrapAdd (base, wrapSub (n, held))
+            more = nextPiece (file, start, held)
+            if length more <= held && file.size > start || length more > farEnd => "${file.path} cannot be read." else run (file, whole, true, more, start, length more, wrapAdd (start, length more) >= file.size, 0, 0, -1, state_, stack, was, to)
+        else => wrongAt (file, wrapAdd (base, begin), was, to, stack)
+nextToken (bytes, n, last, state_, i) = closed (bytes, n, last, scan (bytes, n, last, (listGet (contexts, state_) ?: 0), i, i, 1, 0))
+
+// ---- what a reader says when a program goes on in a way that the language does not have
+type FileSpot =
+    line : int
+    start : int
+fileSpotIn (bytes, base, i, to, spot) = if wrapAdd (base, i) >= to || i >= length bytes => spot else fileSpotIn (bytes, base, wrapAdd (i, 1), to, if place_ (bytes, i) == 10 => FileSpot(line = wrapAdd (spot.line, 1), start = wrapAdd (wrapAdd (base, i), 1)) else spot)
+bytesAt (file, from, count) = if isEmpty file.kept => readFileBytes (file.path, from, count) ?: [] else listTake (listDrop (file.kept, from), count)
+fileSpotFrom (file, base, to, spot) = if base >= to => spot else fileSpotFrom (file, wrapAdd (base, pieceSize), to, fileSpotIn (bytesAt (file, base, pieceSize), base, 0, to, spot))
+fileSpotAt (file, to) = fileSpotFrom (file, 0, to, FileSpot(line = 1, start = 0))
+isInside b = b >= 128 && b < 192
+seenEnd (bytes, i) = if wrapAdd (i, 1) < length bytes && isInside (place_ (bytes, wrapAdd (i, 1))) => seenEnd (bytes, wrapAdd (i, 1)) else wrapAdd (i, 1)
+seenLetters (bytes, i, count) = if i >= length bytes => count else seenLetters (bytes, wrapAdd (i, 1), if isInside (place_ (bytes, i)) => count else wrapAdd (count, 1))
+lineEnd (bytes, i, to) = if i >= to || place_ (bytes, i) == 10 => i else lineEnd (bytes, wrapAdd (i, 1), to)
+shown (bytes, to) =
+    end = lineEnd (bytes, 0, to)
+    "`" + (if end == to => textOf (bytes, 0, to) else trimEnd (textOf (bytes, 0, end)) + " …") + "`"
+type Marks = Empty_ | Over int Marks
+topMark marks = match marks
+    Over at_ _ => at_
+    Empty_ => 0
+without (marks, count) = match marks
+    Over _ below => if count <= 0 => marks else without (below, wrapSub (count, 1))
+    Empty_ => marks
+// the token can really come here: it goes on the stack once the lines before it are finished
+canCome (marks, symbol) =
+    todo = (listGet (actions, wrapAdd (wrapMul (topMark marks, wordCount), symbol)) ?: 0)
+    line = wrapMul (wrapSub (-1, todo), 2)
+    if todo >= -1 => todo != 0 else
+        below = without (marks, (listGet (finishes, line) ?: 0))
+        canCome (Over ((listGet (gotos, wrapAdd (wrapMul (topMark below, ruleCount), (listGet (finishes, wrapAdd (line, 1)) ?: 0))) ?: 0)) below, symbol)
+nameAt symbol = listGet (words, symbol) ?: ""
+withArticle name = if startsWith (name, "`") || symbolicEnd name => name else if listContains (["a", "e", "i", "o", "u"], take (name, 1)) => "an " + name else "a " + name
+symbolicEnd name = name == nameAt 0
+orList all = if length all < 2 => join (all, "") else join (listTake (all, wrapSub (length all, 1)), ", ") + " or " + (listGet (all, wrapSub (length all, 1)) ?: "")
+expected marks =
+    all = mapList (filterList (range (0, wordCount) |> toList, \symbol => canCome (marks, symbol)), \symbol => withArticle (nameAt symbol))
+    orList (listConcat (filterList (all, \one => !(startsWith (one, "`"))), filterList (all, \one => startsWith (one, "`"))))
+anyToken (bytes, n, i, at_, best) =
+    next = if i >= n => 0 else goOn (at_, place_ (bytes, i))
+    pick = if next == 0 => 0 else (listGet (picks, wrapAdd (anyRow, next)) ?: 0)
+    if
+        next == 0 => best
+        pick >= deepFrom => deepEnd (bytes, n, true, wrapAdd (i, 1), pick)
+        else => anyToken (bytes, n, wrapAdd (i, 1), next, if pick == 0 => best else if pick < 0 => 0 else wrapAdd (wrapMul (wrapAdd (i, 1), packed), pick))
+found_ (file, at_) =
+    bytes = bytesAt (file, at_, pieceSize)
+    end = endOf (max 0 (anyToken (bytes, length bytes, 0, 1, 0)))
+    if at_ >= file.size => nameAt 0 else shown (bytes, if end == 0 => seenEnd (bytes, 0) else end)
+wrongAt (file, at_, from, to, stack) =
+    ended = at_ >= file.size
+    here = fileSpotAt (file, if ended => to else at_)
+    before = fileSpotAt (file, from)
+    behind = if to == 0 || before.line == here.line && !ended => "here" else "after " + shown (bytesAt (file, from, wrapSub (to, from)), wrapSub (to, from)) + (if before.line == here.line => "" else " on line ${before.line}")
+    column = wrapAdd (seenLetters (bytesAt (file, here.start, wrapSub (if ended => to else at_, here.start)), 0, 0), 1)
+    "Line ${here.line}, column ${column}: I found ${found_ (file, at_)}, but ${behind} the language wants ${expected (marksOf stack)}."
+begin (file, whole, bytes, last) = run (file, whole, true, bytes, 0, length bytes, last, 0, 0, -1, 0, Nothing_ 0 Bottom, 0, 0)
+runOn path = match fileSize path
+    Success size => begin (File(path = path, size = size, kept = []), readFile path ?: "", [], size == 0)
+    Error _ => match readFileBytes (path, 0, wrapAdd (farEnd, 1))
+        Success bytes => if length bytes > farEnd => "This is too long to come from another program. Put it into a file first." else begin (File(path = path, size = length bytes, kept = bytes), "", bytes, true)
+        Error why => "${path} cannot be read: ${why}"
+wrong_ = runOn (listGet (args (), 0) ?: "/dev/stdin")
+forEachList (if wrong_ == "" => [] else [wrong_], print)

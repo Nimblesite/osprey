@@ -1,11 +1,11 @@
 # Delivery Plan: Contracts, Verified Code, and Unified Falsification [VERIFY]
 
-**Open issues:** [#851](https://github.com/Nimblesite/osprey/issues/851) a `resume` inside `try` escapes `@ensures` · [#850](https://github.com/Nimblesite/osprey/issues/850), [#849](https://github.com/Nimblesite/osprey/issues/849) a slipped or misplaced contract line is ignored · [#828](https://github.com/Nimblesite/osprey/issues/828) contract lines in a module no checker reads · [#603](https://github.com/Nimblesite/osprey/issues/603) the rest of `@bound`: record, list and length bounds, loose-bound warnings, publishing `@osprey/bounded` · [#814](https://github.com/Nimblesite/osprey/issues/814) every eligible project is below 30% proved · [#815](https://github.com/Nimblesite/osprey/issues/815) compile-time guarantee opportunities in every package · [#813](https://github.com/Nimblesite/osprey/issues/813) projects below 95% test coverage · [#826](https://github.com/Nimblesite/osprey/issues/826) a verified list index cannot be stated or proved
+**Open issues:** [#948](https://github.com/Nimblesite/osprey/issues/948) a Lean definition named `satSub` changed what the generated code means (fixed, not released) · [#851](https://github.com/Nimblesite/osprey/issues/851) a `resume` inside `try` escapes `@ensures` · [#850](https://github.com/Nimblesite/osprey/issues/850), [#849](https://github.com/Nimblesite/osprey/issues/849) a slipped or misplaced contract line is ignored · [#828](https://github.com/Nimblesite/osprey/issues/828) contract lines in a module no checker reads · [#603](https://github.com/Nimblesite/osprey/issues/603) the rest of `@bound`: record, list and length bounds, loose-bound warnings, publishing `@osprey/bounded` · [#814](https://github.com/Nimblesite/osprey/issues/814) no eligible project has a proof that counts · [#815](https://github.com/Nimblesite/osprey/issues/815) compile-time guarantee opportunities in every package · [#813](https://github.com/Nimblesite/osprey/issues/813) projects below 95% test coverage · [#826](https://github.com/Nimblesite/osprey/issues/826) a verified list index cannot be stated or proved · [#832](https://github.com/Nimblesite/osprey/issues/832), [#831](https://github.com/Nimblesite/osprey/issues/831) contracts that relate two values, and using what they prove
 
 **Normative specification:** [0058-ContractsAndVerifiedCode.md](../../specs/language/0058-ContractsAndVerifiedCode.md) (`[VERIFY]`).
-**Status:** Phases 0 (0.1 to 0.5), 1 (core + `#603` builtins/narrowing/`@ensures`/cross-package + `@osprey/bounded` package) and 2 (2.1, 2.2, 2.4) built; 2.3, 2.5 and Phases 3 to 7 open (baseline anchored to `v0.41.0` / `9be857582`). Every phase closes **only** when all acceptance gates pass in CI across GC, Perceus ARC, Compile-Time Ownership (where accepted), and WebAssembly (`wasm32`), with `discipline_purity.rs` green and every project's `formal_verification` figures in `coverage-thresholds.json` strictly ratcheted upward.
+**Status:** Phases 0 (0.1 to 0.5), 1 (core + `#603` builtins/narrowing/`@ensures`/cross-package + `@osprey/bounded` package) and 2 (2.1, 2.2, 2.4) built; 2.3, 2.5 and Phases 3 to 8 open. **Next: [automatic solving](#automatic-solving-first-verify-provers-auto)**, the part of Phase 4 that needs nothing from Phase 3 (baseline anchored to `v0.41.0` / `9be857582`). Every phase closes **only** when all acceptance gates pass in CI across GC, Perceus ARC, Compile-Time Ownership (where accepted), and WebAssembly (`wasm32`), with `discipline_purity.rs` green and every project's `formal_verification` figures in `coverage-thresholds.json` strictly ratcheted upward.
 
-> **Stabilization override.** The user authorizes this work despite stabilization mode in AGENTS.md. Every other AGENTS.md rule still applies (test-first, no panics, typed `Result`, files < 500 LOC, functions < 20 LOC, zero theory in `src/toolchain/crates/`, no AST changes for flavors or verification, deslop headroom, `EMITTED IR PROVED` ratchet-only, zero new third-party dependencies without strict justification).
+> **Stabilization override.** The user authorizes this work despite stabilization mode in AGENTS.md. Every other AGENTS.md rule still applies (test-first, no panics, typed `Result`, files < 500 LOC, functions < 20 LOC, zero theory in `src/toolchain/crates/`, no AST changes for flavors or verification, deslop headroom, the emitted IR score ratchet-only, zero new third-party dependencies without strict justification).
 
 ---
 
@@ -13,9 +13,9 @@
 
 Anchored to the live codebase before Phase 0:
 
-- **Proof kernel & Lean bridge:** `src/osprey/examples/proof/kernel/` and `src/osprey/examples/proof/Makefile`. Phases 3–5 depend on [Milestone 1 (`[PROOF-COMPLETION-KERNEL]`)](proof-kernel-lean-bridge-and-mathlib.md#milestone-1-complete-the-reference-kernel-proof-completion-kernel) and [Milestone 2 (`[PROOF-COMPLETION-AUTOMATION]`)](proof-kernel-lean-bridge-and-mathlib.md#milestone-2-author-proofs-from-lean-source-tactics-and-search-proof-source-stages-proof-completion-automation) plus [proof-performance.md](proof-performance.md) (`[PROOF-PERF]`) for sub-second incremental replay.
+- **Proof kernel & Lean bridge:** `src/osprey/examples/proof/kernel/` and `src/osprey/examples/proof/Makefile`. Phases 3–5, except [automatic solving](#automatic-solving-first-verify-provers-auto), depend on [Milestone 1 (`[PROOF-COMPLETION-KERNEL]`)](proof-kernel-lean-bridge-and-mathlib.md#milestone-1-complete-the-reference-kernel-proof-completion-kernel) and [Milestone 2 (`[PROOF-COMPLETION-AUTOMATION]`)](proof-kernel-lean-bridge-and-mathlib.md#milestone-2-author-proofs-from-lean-source-tactics-and-search-proof-source-stages-proof-completion-automation) plus [proof-performance.md](proof-performance.md) (`[PROOF-PERF]`) for sub-second incremental replay.
 - **Pluggable type disciplines:** Runner & Protocol v2 live in `src/toolchain/crates/osprey-project/src/discipline/{mod,runner,protocol,registry,imports,cache,erase,inputs,prune}.rs`; purity gate lives at `src/toolchain/crates/osprey-project/tests/project_suite/discipline_purity.rs`. Reference disciplines live at `src/osprey/examples/disciplines/{bounded,dependent,lean,passthrough}/`. Today, `@osprey/bounded` scans source lines with text parsing and shells out to `--signature`—**canonical AST export does not exist yet** (closed in Phase 0).
-- **Proof figures per project (`coverage-thresholds.json`, [COVERAGE-PER-PROJECT]):** each project's node holds its own `formal_verification` (`code`, `ir`, `ir_proved`) or `formal_verification_exempt`. On `v0.49.0` the 11 emitted-IR programs are 35.41% to 100% proved with **149** `ir_proved` functions; every Rust crate and package is at 0% and every C library below 8% (`code`). Every phase that adds runtime/codegen/verifier theorems records its gain with `make -C src/osprey/examples/proof proof-coverage-record` (`[PROOF-COVERAGE-RATCHET]`).
+- **Proof figures per project (`coverage-thresholds.json`, [COVERAGE-PER-PROJECT]):** each project's node holds its own `formal_verification` (`code`, `ir`, `ir_proved`) or `formal_verification_exempt`. The figures recorded so far counted theorems that no longer count, so every project starts again from zero. Every phase that adds runtime/codegen/verifier theorems records its gain with `make -C src/osprey/examples/proof proof-coverage-record` (`[PROOF-COVERAGE-RATCHET]`).
 - **Arithmetic & algebraic effects:** `[ARITH-EFFECT]` (`0037-ArithmeticEffects.md`), `try ... finally`, `ArithFault`, and `[ERR-DEADLINE]` shipped in `v0.41.0`.
 - **Ownership checker:** `[MEM-OWNERSHIP-STATIC]` ([0018-MemoryManagement.md](../../specs/compiler/0018-MemoryManagement.md), [memory-safety-and-compile-time-ownership.md](../safety/memory-safety-and-compile-time-ownership.md)) underpins linear `@tracked` ghost types in Phase 6.
 - **Testing & fuzzing gap:** `src/toolchain/Cargo.toml` has **zero** PBT/fuzz crates, `src/osprey/packages/` has **zero** PBT/fuzz packages, and `Makefile`/`scripts/make/` have **zero** fuzz/PBT targets (`osprey hunt` KLEE 3.3 exists under `[SYMEX-TOOL]` without `[SYMEX-HARNESS-TYPED]`). Closed starting in Phase 2.
@@ -33,13 +33,13 @@ The [specification](../../specs/tooling/ProofCoverage.md#figures-per-project-cov
 
 ### Critical projects first: the IR the compiler emits
 
-Measured on `v0.49.0` (`make _test_proof_coverage`): `EMITTED IR PROVED` 46.03%, but only over the 11 programs a gate proves; Rust source 0 of 141,428 lines; C runtime 1.31%. Everything below is ordered by what a wrong answer costs: miscompiled IR and runtime memory corruption reach every Osprey program. Each item records its gain with `make -C src/osprey/examples/proof proof-coverage-record`, so the ratchet holds it from 30% up.
+**Today no proof here counts** ([the rule](../../../AGENTS.md#agentsmd)). Existing theorems about compiled code are explanatory. Everything below is ordered by what a wrong answer costs: miscompiled IR and runtime memory corruption reach every Osprey program. Each item records its gain with `make -C src/osprey/examples/proof proof-coverage-record`, so the ratchet holds it from 30% up.
 
 - [ ] **CPP.5 Every codegen pass lands with its IR proof:** a PR that adds or changes a lowering in `osprey-codegen` (loop rewrites, fusion, flat lists, record splits, tail calls, inlining) adds the program that exercises it under `src/osprey/examples/proof/safety/` and its `ir_lean` gate in the same PR, so the new IR is in `projects.emitted_ir` before it ships. `/release-review` treats an unproved new lowering as a BLOCK.
-- [ ] **CPP.6 Emitted IR beyond the showcase programs:** run `ir_lean --coverage` over the test corpus (`src/osprey/tests/`) under ARC and ownership, so `EMITTED IR PROVED` measures the IR real programs get, not 11 chosen ones; record every program at 30% or more. Target: 60% of corpus IR, then 80%.
-- [ ] **CPP.7 Ownership IR to 60%:** `single_owner.test.osp` is 38.84% proved under ARC and 36.90% under ownership; prove the drop, reuse and borrow paths the checker accepts until both reach 60%. The callers of `foeName`, `reasonOf`, `deepest`, `nameWhen` and `boxOf` are proved to free every whole once (`partsOfWholes`, `partsOnOnePath`); `deepest(Shell)` stays in `parts`, because the model gives a static payload-free variant no memory.
-- [ ] **CPP.8 Runtime memory core to 30% `code`:** `memory_arc` (6.77%), `memory_arc_drop` (3.57%), `memory_gc` (0.13%), `list_runtime` (7.55%), `list_rebuild` (7.82%), `map_runtime` (0.72%), `map_runtime_hamt` (0.46%), `string_runtime` (0.37%), `fiber_runtime` (5.07%), `effects_runtime` and `effects_coro` (0.37%): refcount, ownership-level, bounds and capacity decisions extracted into `*_rules_def.h` pure functions and proved through `ir_lean` the way `list_rules_def.h` is. Memory safety first, so `memory_arc*` and `list_*` lead.
-- [ ] **CPP.9 Rust gets a proof path:** no gate translates Rust today, so every eligible crate sits at 0%. Build the Rust gate (`cargo rustc --emit=llvm-ir` on the crate's pure functions → `mlir-translate` → `ir_lean`, as the C gates do), then prove `osprey-types` (unification, inference and discipline checks), `osprey-codegen` (lowering decisions) and `osprey-syntax` to 30% `code`.
+- [ ] **CPP.6 Emitted IR of every language feature:** prove one feature after another for every input and tie it in `scripts/proof/ir-features.txt` ([PROOF-COVERAGE-FEATURES](../../specs/tooling/ProofCoverage.md#language-features-proof-coverage-features)). Another example program does not raise the score. Target: 60% of features, then 80%.
+- [ ] **CPP.7 Ownership IR to 60%:** prove the drop, reuse and borrow paths of `single_owner.test.osp` that the checker accepts, under ARC and ownership, until both reach 60%. The theorems about the callers of `foeName`, `reasonOf`, `deepest`, `nameWhen` and `boxOf` run on the argument 3 only (`compiledPartsOfWholes` and `compiledPartsOnOnePath`), so they have to be stated for every input; `deepest(Shell)` stays in `parts`, because the model gives a static payload-free variant no memory.
+- [ ] **CPP.8 Runtime memory core to 30% `code`:** `memory_arc`, `memory_arc_drop`, `memory_gc`, `list_runtime`, `list_rebuild`, `map_runtime`, `map_runtime_hamt`, `string_runtime`, `fiber_runtime`, `effects_runtime` and `effects_coro`: refcount, ownership-level, bounds and capacity decisions extracted into `*_rules_def.h` pure functions and proved through `ir_lean` on the IR that ships. `list_rules_def.h` is not an example of that yet: its theorems read a build with inlining off. Memory safety first, so `memory_arc*` and `list_*` lead.
+- [ ] **CPP.9 Rust gets a proof path:** no gate translates Rust today. Build the Rust gate (`cargo rustc --emit=llvm-ir` on the crate's pure functions → `mlir-translate` → `ir_lean`, as the C gates do), then prove `osprey-types` (unification, inference and discipline checks), `osprey-codegen` (lowering decisions) and `osprey-syntax` to 30% `code`.
 - [ ] **CPP.10 The trusted base proves itself:** `@osprey/ir_lean` is the translator every IR proof trusts; prove its translation of each MLIR op it accepts against the `LlvmSubset` semantics until the package reaches 30% `code` and `ir`, then `@osprey/math`, `@osprey/json` and `@osprey/re`.
 
 ---
@@ -52,7 +52,9 @@ flowchart LR
     P0 --> P2["Phase 2: @osprey/prop (PBT + Shrinking + Coverage Fuzzer)"]
     M1["Proof Plan M1: Complete Kernel"] --> P3["Phase 3: Program-Level dependent Theory + Int64 DRT"]
     P2 --> P3
-    P1 --> P4["Phase 4: @osprey/contracts Core (Embed + Tiers 1-4 + Fast Falsify)"]
+    P1 --> P4A["Phase 4, first: Automatic Solving (4.10 to 4.12)"]
+    P2 --> P4A
+    P4A --> P4["Phase 4: @osprey/contracts Core (Embed + Tiers 1-4 + Fast Falsify)"]
     P3 --> P4
     M2["Proof Plan M2: Automation & Hammers"] --> P5["Phase 5: LRAT BitVec + Alethe/Z3 Hammer + @proof + Mariposa Gate"]
     P4 --> P5
@@ -63,6 +65,7 @@ flowchart LR
     P5 --> P6["Phase 6: Full Effect Contracts, @tracked Ghost, Coinduction, @protocol"]
     P5 --> P7["Phase 7: trusted.json Audit, FFI Fuzzing, 5-Oracle DRT, KLEE & LSP"]
     P6 --> P7
+    P7 --> P8["Phase 8: Units, Secrets, Costs"]
 ```
 
 ---
@@ -116,7 +119,7 @@ Review findings and their state:
 
 **Implements:** `[VERIFY-EFFECTS-CALLER]`, `[VERIFY-EFFECTS-HANDLER]`, `[VERIFY-EFFECTS-ANYWHERE]`, `[VERIFY-MUTATION]`, `[VERIFY-KERNEL-ONLY]`
 
-Delivers immediate value on contracted algebraic effects using `@osprey/bounded`'s existing interval arithmetic—migrated onto Phase 0's canonical AST export—with kernel-proved interval soundness.
+Delivers immediate value on contracted algebraic effects using `@osprey/bounded`'s existing interval arithmetic—migrated onto Phase 0's canonical AST export—with its interval rules held to the numbers themselves by [a test](../../../src/osprey/packages/bounded/tests/rules.ospml).
 
 ### Checklist
 
@@ -129,14 +132,12 @@ Delivers immediate value on contracted algebraic effects using `@osprey/bounded`
   - Found by the first contract blanket run over the examples (OspreyPi1 on `examples/projects/four_flavors`, reproduced and fixed red first by OspreyClaude2, `bcc56d3a2`, `645c8f2ad`; awaiting OspreyAntigravity1's sign-off): the TypeScript and Python frontends refused the `types=` marker, so a checker received no AST; `bounded` answered every module as ML and read only `//` annotations, so a Python `# @bound` was ignored and a call outside it accepted. Tests: `a_discipline_marker_parses_in_every_flavor_and_adds_nothing_to_the_tree`, and an accept and a refuse case each for Python, TypeScript and Default in `tests/protocol.ospml` (suite 31 of 31; `make _test_disciplines` and `make _test_gate_bounded-intervals-ir-lean` green, 84 replays, 8 mutants rejected).
   - [x] A `bounded` module may import any module of its project: a checker may answer an empty signature and the compiler signs the erased module with the files it imports, so `bounded` no longer spawns `--signature` ([TYPES-DISCIPLINE-SIGNED], `d9755c3eb`, `5caf5d7b0`). Done by OspreyClaude3.
   - [x] A bound on an exported function holds for every caller ([#603](https://github.com/Nimblesite/osprey/issues/603), [TYPES-DISCIPLINE-FACTS], `d9755c3eb`): the accepted response promises its bounds in `facts`, the compiler forwards them on each import, and a module of any other discipline or flavor that imports it is judged by `bounded` in `caller` mode, under every name it calls the function by (`Percent::scale`, an alias, a member import, Python's `Percent.scale`). Twins `cross-range` and `cross-unknown` in `bounded_roundtrip`, four caller cases in the protocol suite (49 of 49). Done by OspreyClaude3, negotiated with Perception, whose `src/proofs/guarantees` fork is deleted once a release ships this.
-  - [x] (#603): narrowing by checks already made (`match`/`if`), function `@ensures result in lo..hi`, lexical & exported module constants, and all 10 Lean-proved builtins (`satAdd`, `satSub`, `satMul`, `min`, `max`, `length`, `listLength`, `intDiv`, `bitAnd`, `shiftRight`) + `%` (`e105fd106`, `acede3290`). Field and list-element ranges remain open for Phase 4.
+  - [x] (#603): narrowing by checks already made (`match`/`if`), function `@ensures result in lo..hi`, lexical & exported module constants, and range rules for 10 builtins (`satAdd`, `satSub`, `satMul`, `min`, `max`, `length`, `listLength`, `intDiv`, `bitAnd`, `shiftRight`) + `%` (`e105fd106`, `acede3290`). Field and list-element ranges remain open for Phase 4.
   - [x] (#603): cross-package transitive & sibling discipline discovery (`853e33692`), compiler-signed omitted constants/types (`9056efde2`), and moving `@osprey/bounded` to `src/osprey/packages/bounded` (92.5% coverage, 0 ARC leaks).
   - [x] A disciplined module that does not parse reports its syntax error before `bounded/internal` (`#698`, `unparsed` in `discipline/mod.rs`, `syntax-error` mutant).
-- [x] **1.3 Formally verify interval hull & subset rules in Lean + Osprey kernel:** Prove soundness of `Bounds::{add, subtract, multiply}` 4-corner hulls (including `Int64` overflow rejection via `checked*`) and interval subset checking in Lean, replay inside Osprey's proof kernel across GC/ARC/Wasm32, and ratchet `coverage-thresholds.json`. (`85142cefc`)
-  - Signed off by OspreyAntigravity1 (author, `85142cefc`) and OspreyClaude2 (rerun of `make _test_gate_bounded-intervals-ir-lean` on the tree after the AST rewrite: 84 of 84 kernel replays pass on GC, ARC and wasm32, 8 of 8 mutants rejected).
-  - What is proved: hull and subset soundness for every input of the Lean model (`BoundedIntervals.lean`, axiom `propext` only) and ARC ledger safety for every input of the emitted functions (`propext`, `Quot.sound`). The emitted `Bounds` functions are tied to the model at ten fixed inputs checked by the kernel plus five source mutations, not for every input.
-  - [ ] Refinement theorem: the emitted `Bounds::{add, subtract, multiply}` equal the model for every `Int64` input.
-  - [ ] The model's abort rule (the fallback lies inside the `handle` output bound) has no counterpart in the checker yet; it lands with the `handle` block result rules of 1.2.
+- [ ] **1.3 Prove the interval rules of the shipped code for every `int`:** the range of `add`, `subtract` and `multiply` with their overflow cases, the range rule of each builtin, and what each comparison leaves of a range. The build fails until these are there ([PROOF-GUARD-MISSING](../../specs/tooling/ProofGuard.md#missing-proofs-proof-guard-missing)).
+  - [x] Test every rule on all pairs of small ranges and of ranges that end near the smallest or largest `int`: [rules.ospml](../../../src/osprey/packages/bounded/tests/rules.ospml). It fails for 16 of 17 planted bugs; the last one changes no answer.
+  - [x] Run the emitted `Bounds` functions in Lean on ten fixed inputs and refuse five source mutations (`make _test_gate_bounded-intervals-ir-lean`).
 - [x] **1.4 E2E acceptance fixture + mandatory mutation twins:** Create `src/osprey/examples/disciplines/bounded_effects_roundtrip/` containing accepted cases (caller, `handler`, `handle`, ensured value feeding `@bound` parameter, `resume(v)`, `abort`) and rejected mutation twins (requires violated, requires unknown, ensures violated in `handler`, ensures violated in `handle`, bad `resume` value, `hm` module attempting to handle a bounded effect). (`e76874aa3`, `2b704f40c`)
   - [ ] Open after review: an accepted `resume` and a refused bad `resume` in the round trip itself (wasm32 cannot compile `resume`, so today both live in the protocol suite only); an Ownership run and a zero-live-objects check of the round trip.
   - Done by OspreyClaude2, awaiting sign-off: `bounded_effects_roundtrip/` runs on GC, ARC and wasm32 in `make _test_disciplines` (caller, `handle`, `handler` value, an ensured value feeding a `@bound` parameter, a value arm, an abort arm). Six refused twins, each against its own golden: an `hm` handler of the guarded effect (`bad.ospml.rejected`) and five one-line mutations under `mutants/` (requires violated, requires unknown, ensures violated in `handle`, in a `handler` value, in a value arm).
@@ -148,7 +149,7 @@ Delivers immediate value on contracted algebraic effects using `@osprey/bounded`
 ### Acceptance Gate
 
 - `bounded_effects_roundtrip/` passes 100% of accepted cases and rejects 100% of mutation twins under GC, ARC, Ownership, and Wasm32 (`0 live objects` on ARC/Ownership).
-- Interval soundness theorems checked by Osprey proof kernel and recorded in `formal_verification` in `coverage-thresholds.json`.
+- Theorems about the emitted interval rules, for every input, checked by Osprey's proof kernel and recorded in `formal_verification` in `coverage-thresholds.json`.
 
 ---
 
@@ -196,7 +197,7 @@ Upgrades the `dependent` surface and kernel prelude so kernel definitions can ex
 
 ## Phase 4: `@osprey/contracts` Core — Mechanical AST Embedding, Deterministic Provers (Tiers 1–4), and Fast Falsification
 
-**Implements:** `[VERIFY-SURFACE-LAWS]`, `[VERIFY-SURFACE-INFERRED]`, `[VERIFY-SURFACE-CLAUSES]`, `[VERIFY-SURFACE-PREDICATES]`, `[VERIFY-SURFACE-MODES]`, `[VERIFY-SURFACE-PROOFS]`, `[VERIFY-EMBEDDING]`, `[VERIFY-PIPELINE]`, `[VERIFY-PROVERS-EVAL]`, `[VERIFY-PROVERS-LIA]`, `[VERIFY-PROVERS-SIMPLIFY]`, `[VERIFY-PROVERS-INDUCTION]`, `[VERIFY-STABILITY-CACHE]`, `[VERIFY-DIAGNOSTICS-FORMAT]`, `[VERIFY-DIAGNOSTICS-COUNTEREXAMPLE]`
+**Implements:** `[VERIFY-SURFACE-LAWS]`, `[VERIFY-SURFACE-INFERRED]`, `[VERIFY-SURFACE-CLAUSES]`, `[VERIFY-SURFACE-PREDICATES]`, `[VERIFY-SURFACE-MODES]`, `[VERIFY-SURFACE-PROOFS]`, `[VERIFY-EMBEDDING]`, `[VERIFY-PIPELINE]`, `[VERIFY-PROVERS-AUTO]`, `[VERIFY-PROVERS-EVAL]`, `[VERIFY-PROVERS-LIA]`, `[VERIFY-PROVERS-SIMPLIFY]`, `[VERIFY-PROVERS-INDUCTION]`, `[VERIFY-STABILITY-CACHE]`, `[VERIFY-DIAGNOSTICS-FORMAT]`, `[VERIFY-DIAGNOSTICS-COUNTEREXAMPLE]`
 
 Creates `@osprey/contracts` (`src/osprey/packages/contracts/`), closing the gap from ordinary Osprey code to kernel-checked proofs with deterministic v1 automation and sub-second counterexample falsification.
 
@@ -210,6 +211,20 @@ A contract the checker ignores or wrongly passes is a soundness hole and outrank
 - [x] **NS.2 A slipped contract word or a contract in a doc or block comment is refused ([#850](https://github.com/Nimblesite/osprey/issues/850), [#849](https://github.com/Nimblesite/osprey/issues/849)):** `Claims` (`packages/bounded/src/claims.ospml`) refuses a line that opens with a word one letter from `@bound`, `@requires` or `@ensures` (or up to two letters longer), and any line of a `///`, `##`, `(* *)` or `/* */` comment that opens with a contract word. Prose that only mentions one stays a comment. Tests: 11 slipped words in all four flavors, doc and block comments in every flavor that has them, a multi-line block, 12 prose lines, and the `slipped-word` and `doc-contract` mutants of `bounded_roundtrip`.
 - [ ] **NS.3 A contract line in a module no checker reads is refused ([#828](https://github.com/Nimblesite/osprey/issues/828)):** `osprey-project`'s `discipline/unread.rs` ([TYPES-DISCIPLINE-UNREAD]) warns once for each such module, in every flavor, from `--check`, `--run`, `--llvm`, `--compile` and the editor, for a lone file, a file of a project and a project. `types=hm` opts a module out. Tests: `a_contract_line_no_checker_reads_is_warned_about`, `a_project_warns_once_for_each_module_no_checker_reads` and the editor's `unchecked` case. Left: make it an error, once Perception's 486 lines in 84 files name a discipline.
 
+#### Automatic solving first [VERIFY-PROVERS-AUTO]
+
+An author writes an ordinary contract and no proof: the checker finds the proof, or names what it could not show. This is what makes contracts usable every day, so it is built before the rest of the phase. It is a thin cut through 4.1 to 4.5: `int` and `bool` parameters, `+`, `-`, multiplication and `intDiv` by a constant, list lengths, `if`, `match` on a `bool`, and calls to functions that have contracts of their own. Overflow is a question of its own at each step, so exact integers are enough and nothing here waits for Phase 3, Milestone 1 or Milestone 2. A construct outside the cut is refused by name.
+
+- [ ] **4.12 Contracts that relate values ([#832](https://github.com/Nimblesite/osprey/issues/832)):** `@requires` and `@ensures` accept linear comparisons between parameters, `result`, constants and list lengths. From the canonical AST, the checker generates one question for each call's `@requires`, each path's `@ensures` and each arithmetic step that could overflow. Each question carries what is already known there: the function's `@requires`, the conditions passed on the way, and the `@ensures` of the calls made before it.
+- [ ] **4.10 The automatic solver:** every question goes through the same short list, cheapest first, with no `@by` hint: evaluate it, find a linear certificate, split on the conditions in it and try again. The search is untrusted and lives in `@osprey/contracts`. Its budget counts steps, never seconds, so the same source gives the same answer on every machine. `[VERIFY-PROVERS-AUTO]`, `[VERIFY-PROVERS-EVAL]`, `[VERIFY-PROVERS-LIA]`, `[VERIFY-PROVERS-SIMPLIFY]`
+  - [ ] First, list the `Int` lemmas the certificate check needs and run them through the kernel as it is now. One it refuses becomes a named item of [Milestone 1](proof-kernel-lean-bridge-and-mathlib.md#milestone-1-complete-the-reference-kernel-proof-completion-kernel), done before this item.
+  - [ ] Correct by construction: what each AST construct means is written once in Lean, and the code that turns a program into questions is generated from it with [MATH-CODE](../../specs/tooling/MathToCode.md) as far as its fragment reaches. A construct the fragment does not reach yet is listed here with the reason. Its code is hand written and tested: both sides turn the same programs into questions, and one difference fails. Such code never counts towards the formal verification score, and a hand-written second copy of a generated rule is refused in review.
+  - [ ] The certificate check: a function the kernel runs, with one theorem that a certificate it accepts makes the question true. The kernel gets no new rule. `[VERIFY-PROVERS-LIA-CERT]`
+  - [ ] The search for certificates, then case splitting over `if`, `match`, `&&` and `||`.
+  - [ ] A question left open is an error that shows the contract, the path and the facts that were known, with a counterexample when 4.4 finds one, and says which fact would settle it. `[VERIFY-PROVERS-AUTO-OPEN]`
+  - [ ] Tests first: `clamp`, `credit` of [#832](https://github.com/Nimblesite/osprey/issues/832), the midpoint of a binary search and a caller three calls away, in every flavor the checker reads, with no hint in any of them. Each has single-edit twins that must be refused (`<=` to `<`, a dropped `@requires`, a swapped branch, a sum that overflows), and certificates with one number changed must fail in the kernel. GC, ARC and wasm32.
+- [ ] **4.11 Use a proved range ([#831](https://github.com/Nimblesite/osprey/issues/831)):** arithmetic whose proved result fits `int` performs no `Arith.overflow` and emits a plain `add`, `sub` or `mul`, from a fact the kernel accepted. The step that picks the plain instruction is generated from its Lean definition.
+
 #### The rest of the phase
 
 - [ ] **4.0 Laws and inferred demands, the primary surface (`[VERIFY-SURFACE-LAWS]`, `[VERIFY-SURFACE-INFERRED]`):** Parse `// @law <expr> [when <pred>]` (free names quantified, `a <= b <= c` chains, exact arithmetic) into obligations, PBT properties, documented examples and caller facts; infer each function's demand row by weakest-precondition propagation over the canonical AST and move it to callers like an effect row; check `// @demands` pins; find structural and single-argument measures without `@decreases`. Tests first: `clamp`, `sumTo`, `average`/`mean`/`report` and `reverse` written with zero `@requires`/`@ensures`, plus one twin per law and per demand that must be refused with its witness.
@@ -217,23 +232,17 @@ A contract the checker ignores or wrongly passes is a soundness hole and outrank
 - [ ] **4.2 Mechanical AST-to-kernel embedder:** Generate kernel definitions for records, unions, `match`, pure functions, `mut` cells (functional state-passing), `try ... finally`, and arithmetic operations directly from canonical AST. Assert via CI grep that zero user benchmark functions have hand-written kernel definitions.
 - [ ] **4.3 Obligation generator + vacuity check:** Emit kernel obligations for `@requires` satisfiability (`[VERIFY-FALSIFY-VACUITY]`), call-site `@requires`, `@ensures`, `Arith` fault freedom, `@decreases` descent + lower bound, loop `@invariant`, `@assert`, and `@calc` steps.
 - [ ] **4.4 Pre-proof fast falsifier (`<= 50 ms` budget):** Wire Phase 2's `@osprey/prop` precondition-derived generators and internal shrinker ahead of/parallel to provers so broken contracts or implementations fail immediately with minimal concrete Osprey witnesses.
-- [ ] **4.5 Deterministic kernel-producing Tiers 1–4:**
-  - Tier 1: Kernel evaluation (`rfl` / `decide`, `@by(compute)`).
-  - Tier 2: Pure-Osprey certified Omega/Cooper LIA solver emitting kernel-replayed proof terms (`@by(lia)`).
-  - Tier 3: Congruence closure, `@opaque`/`@reveal(fuel)` unfolding, `if`/`match` case-splitting + retry Tiers 1–2.
-  - Tier 4: Automatic structural & well-founded `@decreases` induction.
+- [ ] **4.5 The other deterministic producers:** full Omega/Cooper elimination for what certificates miss in Tier 2; congruence closure and `@opaque`/`@reveal(fuel)` unfolding in Tier 3; Tier 4, automatic structural and well-founded `@decreases` induction. Each joins the solver of 4.10 as one more producer behind the same kernel check.
 - [ ] **4.6 Erasure, `hm`↔`contracts` RAC boundary, and proof-term caching:** Erase all verification annotations/ghost code before HM/codegen, generate typed `Result<T, ContractViolation>` RAC wrappers for unverified `hm` callers (`[VERIFY-PIPELINE-BOUNDARY-RAC]`), and cache kernel proof terms keyed on canonical body+contract digest (`[VERIFY-STABILITY-CACHE]`).
 - [ ] **4.7 Acceptance corpus & mutation twins:** Prove `clamp`, `sumTo` (exact Gauss formula + overflow freedom), binary search, safe indexing, bounded ring buffer, and recursive tree traversals across Default, ML, Python, and TypeScript flavors; verify 100% rejection of single-edit mutation twins (`<=` → `<`, `n - 1` → `n`, removed upper bound, removed `@decreases`, vacuous `@requires`, modified body invalidating cache).
 - [ ] **4.8 Verified list index, the first end-to-end contract ([#826](https://github.com/Nimblesite/osprey/issues/826)):** a read whose caller proves the position is inside the list and whose result is proved to be the element stored there, total, and the same demand inferred when nothing is written. A proved index has type `T` and compiles to a read with no bounds check, emitted only from a kernel-checked proof and covered by an `ir_lean` theorem; an unproved `hm` caller gets a typed `Result`. Add the bounds-check rule to spec 0058 beside `[VERIFY-EMBEDDING-ARITH]` first. Twins in all four flavors, each with a refused single-edit mutant.
 - [ ] **4.9 Drop the bounds check a condition already proves ([#827](https://github.com/Nimblesite/osprey/issues/827)):** `listGet` under `index >= 0 && index < length(items)` reads once, with no failure branch, proved by `ir_lean`.
-
-- [ ] **4.11 Use a proved range ([#831](https://github.com/Nimblesite/osprey/issues/831)):** arithmetic whose proved result fits `int` performs no `Arith.overflow` and emits a plain `add`, `sub` or `mul`, from a kernel-checked fact covered by `ir_lean`.
-- [ ] **4.12 Contracts that relate values ([#832](https://github.com/Nimblesite/osprey/issues/832)):** `@requires` and `@ensures` accept linear comparisons between parameters, `result`, constants and list lengths, proved at every call and for every body.
 - [ ] **4.13 Bounded modules in Dart and Python ([#834](https://github.com/Nimblesite/osprey/issues/834)):** one module and one bad call, refused alike in all five flavors.
 - [ ] **4.15 IntelliSense for any notation ([#835](https://github.com/Nimblesite/osprey/issues/835)):** a checker supplies hover and completion for its own notation, in every flavor ([LSP-GUARANTEE-INTELLISENSE]).
 
 ### Acceptance Gate
 
+- Automatic solving ships in a release on its own, once 4.10 to 4.12 are green and before the rest of the phase.
 - All accepted examples pass and all mutation twins reject with AGENTS.md-compliant diagnostics + minimal shrunk counterexamples under GC, ARC, Ownership, and Wasm32 (`0 live objects`).
 - `grep` confirms zero hand-written kernel definitions of any user function; `discipline_purity.rs` green.
 
@@ -264,7 +273,7 @@ A contract the checker ignores or wrongly passes is a soundness hole and outrank
 
 - Every reported fact and every `clean` result in CI carries a certificate the proved checker accepted; none is shown as checked without one.
 - The engine agrees with Soufflé and the Lean model on at least 1,000 generated programs, incremental agrees with batch over random edit sequences, both with zero differences, and every tampered certificate and single-edit mutant of the engine and checker is rejected.
-- Zero missed flows and zero reports on no-flow twins on GC, ARC, Ownership (where accepted) and wasm32, with zero live objects at exit; `discipline_purity.rs` green; `EMITTED IR PROVED` and the overall proof floor both higher than before Phase D.
+- Zero missed flows and zero reports on no-flow twins on GC, ARC, Ownership (where accepted) and wasm32, with zero live objects at exit; `discipline_purity.rs` green; the emitted IR score higher than before Phase D.
 
 ### Sign-off
 
@@ -343,3 +352,27 @@ Hardens every unproved boundary, closes the source-to-LLVM-IR optimization & tru
 
 - `osprey verify audit`, `osprey verify diff-fuzz`, continuous FFI fuzzing (ASan/UBSan/TSan), and multi-flavor LSP verification E2E tests pass in CI.
 - `formal_verification` in `coverage-thresholds.json` strictly exceeds the `v0.41.0` baseline (`ir > 30.37%`, `ir_proved > 91`), and verified overflow-elided hot loops show measurable speedup with zero safety regressions.
+
+---
+
+## Phase 8: Units, Secrets and Costs [VERIFY-LATER]
+
+**Implements:** `[TYPES-DISCIPLINE-PLUGGABLE-SYSTEM]`, `[TYPES-DISCIPLINE-STRUCTURAL]`
+
+Three more kinds of promise, each a package beside `@osprey/bounded` and none of them a type. 🛑 [TYPES-DISCIPLINE-STRUCTURAL](../../specs/language/0050-TypeDisciplines.md#the-existing-language-is-untouched-types-discipline-no-harm) binds every item: structural typing keeps every rule it has, with no exception, and an item that needs one is dropped.
+
+🛑 **Correct by construction.** The rules of each package (how units multiply, how a secret spreads, how costs add up) are one Lean definition with its laws, and the checker's code is generated from it with [MATH-CODE](../../specs/tooling/MathToCode.md). A part that can't be generated yet is tested against that definition's answers, says why it is hand written, and adds nothing to the formal verification score.
+
+### Checklist
+
+- [ ] **8.1 Units of measure:** a number carries a unit in a contract line, such as metres or seconds. Adding metres to seconds is refused, and dividing them gives metres per second. To the type checker each is still a plain `float` or `int`, and nothing is left at run time.
+  - **Fit:** as a promise beside the number, yes. As a type of its own, no: two records of one shape are one type, so a `Metres` wrapper protects nothing. A number that goes through a generic function or a list and loses its unit is refused where a unit is required.
+- [ ] **8.2 Secrets that do not leak through timing:** a parameter is marked secret. The checker refuses a branch, an index, a division or a loop count that depends on it, and follows it through calls. A second check reads the machine code of those functions, because an optimizer can add a branch the source never had. It runs on the bytes that ship, on every build. It is a test of those bytes and adds nothing to the formal verification score.
+  - **Fit:** the source check, yes. Two limits are settled in the spec before any code. A module no checker reads would see a plain value, so an export that would hand it a secret is refused. The machine code check needs the compiler to pass on which functions to read, as an opaque tag that names no theory, as `effect_disciplines` does; if that cannot be done, only the source check ships and the docs say so.
+- [ ] **8.3 Complexity costs:** a contract line gives an upper limit on the steps a function takes, in terms of its inputs, such as `4 * length(xs) + 10`. A caller adds up the costs of what it calls. A step is defined on the AST, so the answer is the same on every machine and makes no claim about seconds.
+  - **Fit:** as a contract, yes. A cost is not part of a function's type or its effect row, so a function passed as a value has an unknown cost unless the contract that takes it states one. Linear costs use the solver of 4.10; products and logarithms wait for 5.2.
+
+### Acceptance Gate
+
+- Each package has accepted programs and single-edit refused twins in all five flavors, under GC, ARC and wasm32.
+- The whole corpus has the same inferred types, IR and output with the package installed and without it, and `discipline_purity.rs` is green.

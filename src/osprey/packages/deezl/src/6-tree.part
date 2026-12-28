@@ -1,0 +1,102 @@
+// ---- the tree: walked back from the end, it becomes facts. A second way to read the same text is refused
+type Field =
+    label : string
+    value : Term
+type Said =
+    of : Relation
+    terms : List<Term>
+// what is under a part, last things first
+type Built =
+    fields : List<Field>
+    said : List<Said>
+type Reading =
+    ready : Ready
+    chart : Chart
+
+type Way =
+    from : int
+    by : int
+tokenOf (reading, i) = listGet (reading.chart.tokens, i) ?: Token(from = 0, to = 0, line = 1)
+firstLine (text, from, to) =
+    end = lineEnd (text, from, to)
+    if end == to => cutOut (text, from, to) else trimEnd (cutOut (text, from, end)) + " …"
+lineEnd (text, i, to) = if i >= to || byteIn (text, i) == 10 => i else lineEnd (text, wrapAdd (i, 1), to)
+sourceOf (reading, from, to) = if to <= from => "" else firstLine (reading.ready.text, (tokenOf (reading, from)).from, (tokenOf (reading, wrapSub (to, 1))).to)
+
+isAt (reading, item, from, at) = foldList ((listGet (reading.chart.places, at) ?: noPlace).entries, false, \(found, one) => found || one.from == from && listContains ((stageAt (reading.ready, one.stage)).items, item))
+// every way the part before `to` can have been read. `item` stands before that part
+waysTo (reading, item, from, ask, to) =
+    ready = reading.ready
+    if !(mapContains (ready.byRule, ask.kind)) => [Way(from = wrapSub (to, 1), by = -1)] else
+        done = foldList ((listGet (reading.chart.places, to) ?: noPlace).done, [], \(all, one) => if one.from >= from && fitsAsk (ready, ask, one.shape) && isAt (reading, item, from, one.from) => listAppend (all, Way(from = one.from, by = one.shape)) else all)
+        empties = mapGet (ready.empties, ask.kind) ?: []
+        if isEmpty empties || !(isAt (reading, item, from, to)) => done else foldList (empties, done, \(all, shape) => if fitsAsk (ready, ask, shape) => listAppend (all, Way(from = to, by = shape)) else all)
+fitsAsk (ready, ask, i) = (shapeAt (ready.shapes, i)) |> \shape => shape.rule == ask.kind && ask.least <= shape.rank
+
+build : (Reading, int, int, int, int, Built) -> Built ![Halt, div]
+build (reading, shape, dot, from, to, after) = if dot == 0 => after else
+    item = itemOf (shape, wrapSub (dot, 1))
+    ask = askAt (reading.ready.shapes, item) ?: Ask(kind = "", least = 0, label = "")
+    match waysTo (reading, item, from, ask, to)
+        [way] =>
+            inside = shapeAt (reading.ready.shapes, max 0 way.by)
+            if way.by >= 0 && inside.helps && dot == 1 => build (reading, way.by, length inside.asks, way.from, to, after) else build (reading, shape, wrapSub (dot, 1), from, way.from, buildPart (reading, way, inside, ask, to, after))
+        [one, other, ..._] => twoWays (reading, from, to, one, other)
+        [] => after
+tokenText (reading, ask, i) =
+    token = tokenOf (reading, i)
+    if listContains (reading.ready.inner, ask.kind) => cutOut (reading.ready.text, wrapAdd (token.from, 1), wrapSub (token.to, 1)) else cutOut (reading.ready.text, token.from, token.to)
+buildPart : (Reading, Way, Shape, Ask, int, Built) -> Built ![Halt, div]
+buildPart (reading, way, shape, ask, to, after) = if
+    way.by < 0 => if ask.label == "" => after else after(fields = listAppend (after.fields, Field(label = ask.label, value = Symbol (tokenText (reading, ask, way.from)))))
+    shape.helps => build (reading, way.by, length shape.asks, way.from, to, after)
+    else =>
+        built = build (reading, way.by, length shape.asks, way.from, to, Built(fields = [], said = after.said))
+        if shape.passes => Built(fields = listConcat (after.fields, mapList (built.fields, \field => field(label = ask.label))), said = built.said) else finishNode (reading, shape, built, way, ask, to, after)
+finishNode (reading, shape, built, way, ask, to, after) =
+    self = Node "@${way.from}.${to}.${way.by}" shape.name (sourceOf (reading, way.from, to))
+    count = length built.fields
+    parts = foldList (range (0, count) |> toList, built.said, \(all, i) => listAppend (all, childOf (self, built.fields, i, count)))
+    values = mapList (listTake (listDrop (shape.columns, 1), wrapSub (length shape.columns, 2)), \label => columnValue (built.fields, label, listContains (shape.lists, label)))
+    line = Integer (tokenOf (reading, way.from)).line
+    main = Said(of = Relation(name = shape.name, columns = shape.columns, form = Form(rule = shape.rule, name = shape.name, parts = [], rightward = false, passes = false)), terms = listAppend (listPrepend (values, line), self))
+    Built(fields = listAppend (after.fields, Field(label = ask.label, value = self)), said = listAppend (parts, main))
+columnValue (fields, label, listed) = if listed => foldList (fields, nil, \(rest, field) => if field.label == label => cons (field.value, rest) else rest) else foldList (fields, Symbol "", \(value, field) => if field.label == label => field.value else value)
+childOf (self, fields, i, count) =
+    field = listGet (fields, i) ?: Field(label = "", value = Symbol "")
+    Said(of = inside_, terms = [self, Symbol field.label, Integer (wrapSub (wrapSub (count, i), 1)), field.value])
+
+twoWays : (Reading, int, int, Way, Way) -> Built ![Halt, div]
+twoWays (reading, from, to, one, other) = perform Halt.because "Line ${(tokenOf (reading, from)).line}: \"${sourceOf (reading, from, to)}\" reads two ways. It can end with ${wayName (reading, one, to)}, or with ${wayName (reading, other, to)}. Change the grammar so that only one is left."
+wayName (reading, way, to) = (shapeAt (reading.ready.shapes, max 0 way.by)).name + " \"" + sourceOf (reading, way.from, to) + "\""
+
+indexRules shapes = foldList (range (0, length shapes) |> toList, [=>], \(all, i) => addShape (all, (shapeAt (shapes, i)).rule, i))
+addShape (all, name, i) = mapSet (all, name, listAppend (mapGet (all, name) ?: [], i))
+isWordKind kind = startsWith (kind, "`")
+lexemeOf (symbols, readers, kind) = Lexeme(symbol = tokenSymbol (symbols, kind), word = if isWordKind kind => slice (kind, 1, wrapSub (length kind, 1)) else "", reader = foldList (readers, noReader, \(found, one) => if one.kind == kind => one else found))
+
+type Read =
+    said : List<Said>
+    wrong : string
+topRule = "the program"
+planOf : List<Relation> -> Plan ![div]
+planOf grammar =
+    forms = mapList (grammar, \one => one.form)
+    top = noShape(rule = topRule, rank = topRank, asks = [Ask(kind = (listGet (forms, 0) ?: emptyForm).rule, least = 0, label = "")])
+    shapes = listPrepend ((shapesOf forms).made, top)
+    byRule = indexRules shapes
+    bare = Plan(shapes = shapes, byRule = byRule, empties = emptiesOf (shapes, [=>]), symbols = symbolsOf (shapes, byRule), numbers = [=>], kernels = [], edges = [], predicts = [])
+    first_ = numberOf (bare, stepOver (bare, [itemOf (0, 0)], 0))
+    planFrom (first_.plan, 0)
+readyFor (plan, tokens, reserved, text) =
+    symbols = plan.symbols
+    readers = mapList (tokens, readerOf)
+    stages = mapList (range (0, length plan.kernels) |> toList, \i => stageOf (plan, i))
+    lexemes = mapList (listDrop (symbols.tokens, 1), \kind => lexemeOf (symbols, readers, kind))
+    Ready(shapes = plan.shapes, byRule = plan.byRule, empties = plan.empties, stages = stages, finishes = mapList (plan.shapes, \one => rankSymbol (symbols, one.rule, one.rank)), firstToken = wrapAdd (tokenSymbol (symbols, endOfProgram), 1), lexemes = lexemes, inner = mapList (filterList (readers, \one => one.how == "inner"), \one => one.kind), skipped = filterList (readers, \one => one.how == "skip"), reserved = reserved, text = text)
+readProgram : (List<Part>, List<string>, List<Relation>, List<string>, bool) -> Read ![Halt, div]
+readProgram (tokens, reserved, grammar, text, anyCase_) =
+    ready = readyFor (planOf grammar, tokens, reserved, sourceFrom (text, anyCase_))
+    chart = recognise (ready, [], [], [Entry(stage = 0, from = 0)], Spot(at = 0, line = 1, start = 0))
+    if chart.wrong != "" => Read(said = [], wrong = chart.wrong) else Read(said = listReverse (build (Reading(ready = ready, chart = chart), 0, 1, 0, wrapSub (length chart.places, 1), Built(fields = [], said = []))).said, wrong = "")
+

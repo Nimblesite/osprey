@@ -9,7 +9,19 @@ module Erasure
     (** What an accepted module is rewritten to: the identity discipline. *)
     hmMarker = markerPrefix + "hm"
 
-    (** `source` without its annotation lines, marked as the identity discipline. *)
+    (** `source` without its annotation lines, marked as the identity discipline.
+
+    # Examples
+    ```osprey-ml
+    erased = try (Erasure::of ("// osprey: types=bounded\n// @bound n in 1..9\ntwice n = n + n", [2])) ?: "overflow"
+    print "[${erased}]"
+    ```
+    ```output
+    [// osprey: types=hm
+    twice n = n + n
+    ]
+    ```
+    *)
     export of (source, marks) = join (kept (lines source, marks, 1, []), "\n") + "\n"
 
     kept (lines, marks, number, acc) = match lines

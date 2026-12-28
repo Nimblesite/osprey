@@ -13,6 +13,17 @@ mod tests;
 /// The surface spelling of an ignored parameter ([PARAM-WILDCARD]).
 const WILDCARD_PARAM: &str = "_";
 
+/// The name of the parameter written `name` in place `slot`. `_` takes the
+/// generated name of its slot, the one the ML lowerer gives too, so
+/// `|acc, _| => …` and `\(acc, _) => …` stay IR-equivalent twins.
+pub(super) fn parameter_name(name: String, slot: usize) -> String {
+    if name == WILDCARD_PARAM {
+        osprey_ast::wildcard_param_name(slot)
+    } else {
+        name
+    }
+}
+
 /// Holds the source bytes so node text can be sliced during lowering.
 #[derive(Debug)]
 pub(crate) struct Lowerer<'a> {

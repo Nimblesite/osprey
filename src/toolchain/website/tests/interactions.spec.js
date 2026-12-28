@@ -199,7 +199,7 @@ test("proof steps and bullets keep a clear gutter and separate wrapped items @sa
   await page.goto("/docs/proofs/formal-verification/");
   await page.evaluate(() => document.fonts.ready);
   for (const [heading, count, indent] of [
-    ["how-osprey-proves-real-code", 5, 34],
+    ["what-makes-a-proof-count", 5, 34],
     ["the-problem-giving-memory-back", 3, 24],
   ]) {
     const list = page.locator(`#${heading} + p + :is(ol, ul)`);
@@ -432,13 +432,50 @@ test("a phone reads the homepage hero without tiny text or tiny buttons", async 
   expect(await page.evaluate(() => getComputedStyle(document.body).overflowY)).toBe("hidden");
 });
 
-test("a phone keeps each program's name in view while the benchmark table scrolls", async ({ page }) => {
-  await page.setViewportSize({ width: 390, height: 844 });
-  await page.goto("/benchmarks/");
-  const table = page.getByRole("region", { name: "Benchmark results, scrollable" }).first();
-  await table.focus();
-  await expect(table).toBeFocused();
-  await table.evaluate((el) => { el.scrollLeft = 300; });
-  const [name, frame] = await Promise.all([table.locator("tbody td").first().boundingBox(), table.boundingBox()]);
-  expect(Math.abs(name.x - frame.x)).toBeLessThanOrEqual(2);
-});
+for (const width of [360, 390, 430]) {
+  test(`a ${width}px phone compares benchmark figures side by side @safari`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 844 });
+    await page.goto("/benchmarks/");
+    const region = page.getByRole("region", { name: "Benchmark results, scrollable" });
+    const overflow = (el) => el.scrollWidth - el.clientWidth;
+    const right = async (cell) => { const box = await cell.boundingBox(); return box.x + box.width; };
+    expect(await region.evaluate(overflow), "the whole Compare table fits").toBeLessThanOrEqual(0);
+    await expect(page.locator(".bench-caption:visible")).toContainText(/CPU .+OS .+Osprey commit .+Run /);
+
+    for (const tab of ["Time", "Memory"]) {
+      await page.getByRole("tab", { name: tab }).click();
+      await region.focus();
+      await expect(region).toBeFocused();
+      const head = region.locator("thead th"), row = region.locator("tbody tr").nth(12).locator("td");
+      await expect(head.nth(1)).toContainText("Osprey (ARC)");
+      expect(await right(head.nth(3)), "Osprey, Rust and checked Rust show before any scrolling").toBeLessThanOrEqual(width);
+      expect(await row.first().evaluate((el) => parseFloat(getComputedStyle(el).fontSize)), "readable figures").toBeGreaterThanOrEqual(13);
+      expect(await region.evaluate((el) => [...el.querySelectorAll("tbody td:first-child")]
+        .filter((td) => td.scrollWidth > td.clientWidth).map((td) => td.textContent)), "no program name is cut, even before the web font loads").toEqual([]);
+
+      await page.evaluate(() => document.fonts.ready);
+      await region.evaluate((el) => { el.scrollTop = 200; el.scrollLeft = 170; });
+      const pinned = async () => (await right(row.nth(1)));
+      await expect.poll(async () => {
+        const lefts = await row.evaluateAll((cells) => cells.slice(2).map((td) => td.getBoundingClientRect().left));
+        const edge = await pinned();
+        return Math.min(...lefts.map((left) => Math.abs(left - edge)));
+      }, { message: "a column starts right beside Osprey's, never half hidden" }).toBeLessThanOrEqual(2);
+      // One measurement of all four: the page can still move between two, when a font arrives or the focus scrolls it.
+      const [name, osprey, top, frame] = await region.evaluate((el) => {
+        const cells = el.querySelectorAll("tbody tr")[12].querySelectorAll("td");
+        return [cells[0], cells[1], el.querySelector("thead th"), el].map((one) => one.getBoundingClientRect().toJSON());
+      });
+      expect(Math.abs(name.x - frame.x), "the program's name stays").toBeLessThanOrEqual(2);
+      expect(Math.abs(osprey.x - (name.x + name.width)), "Osprey's figure stays beside it").toBeLessThanOrEqual(2);
+      expect(Math.abs(top.y - frame.y), "the language names stay").toBeLessThanOrEqual(2);
+    }
+
+    const more = page.locator("details.prose-more");
+    await expect(more).not.toHaveAttribute("open");
+    await expect(more.locator("li").first()).toBeHidden();
+    await more.locator("summary").click();
+    await expect(more.getByText("Osprey checks integer overflow")).toBeVisible();
+    expect(await page.locator("html").evaluate(overflow), "the page itself never scrolls sideways").toBeLessThanOrEqual(0);
+  });
+}

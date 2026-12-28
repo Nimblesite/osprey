@@ -1,0 +1,41 @@
+// [ERR-PAYLOAD] [TYPE-ANY-REIFIED] (#943) A failure read as an `any` is found by the
+// arm that finds the value itself. ML has no arm that names a type, so the arms name
+// the fields of a record.
+
+type Named =
+    name : string
+
+type Held =
+    held : int
+    tag : string
+
+type Shade =
+    Light
+    Dark
+        depth : int
+
+seen (value : any) =
+    match value
+        { name } => "name ${name}"
+        { held, .. } => "held ${held}"
+        _ => "other ${value}"
+
+failure : Result<int, any> -> string
+failure result =
+    match result
+        Success value => "success ${value}"
+        Error message => seen message
+
+test "a record in a failure is found by the arm of its fields" (\() =>
+    check ("direct", "name n", seen (Named(name = "n")))
+    check ("record", "name n", failure (Error(message = Named(name = "n"))))
+    check ("empty text", "name ", failure (Error(message = Named(name = ""))))
+    check ("unicode", "name é🙂", failure (Error(message = Named(name = "é🙂"))))
+    check ("open arm", "held -5", failure (Error(message = Held(held = 0 - 5, tag = "t")))))
+
+test "every other failure declines those arms" (\() =>
+    check ("none", "other None", failure (Error(message = None)))
+    check ("union", "other Light", failure (Error(message = Light)))
+    check ("int", "other 7", failure (Error(message = 7)))
+    check ("text", "other t", failure (Error(message = "t")))
+    check ("success", "success 3", failure (Success(value = 3))))

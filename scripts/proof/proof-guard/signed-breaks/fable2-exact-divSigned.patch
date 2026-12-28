@@ -1,0 +1,13 @@
+diff --git a/src/toolchain/crates/osprey-codegen/src/arithmetic/checked_math.lean b/src/toolchain/crates/osprey-codegen/src/arithmetic/checked_math.lean
+index 763f62d6..d3b132a2 100644
+--- a/src/toolchain/crates/osprey-codegen/src/arithmetic/checked_math.lean
++++ b/src/toolchain/crates/osprey-codegen/src/arithmetic/checked_math.lean
+@@ -39,7 +39,7 @@ namespace codegen.CheckedMath
+ @[inline] def divSigned (a b : BitVec w) : BitVec w × Bool × Bool :=
+   if zero : b = 0 then (0, true, false)
+   else if past : a = BitVec.intMin w ∧ b = -1 then (0, false, true)
+-  else (sdiv a b, false, false)
++  else (sdiv a b + 1, false, false)
+ 
+ /-- The quotient of unsigned numbers, and whether `b` is zero. -/
+ @[inline] def divUnsigned (a b : BitVec w) : BitVec w × Bool :=

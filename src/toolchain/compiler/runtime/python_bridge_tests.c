@@ -12,10 +12,10 @@
 
 static int g_refuse_alloc;
 static void *bridge_test_alloc(int64_t size, int64_t meta) {
-  return g_refuse_alloc ? NULL : osp_alloc_tagged(size, meta);
+  return g_refuse_alloc ? NULL : osp_try_alloc_tagged(size, meta);
 }
 
-#define osp_alloc_tagged bridge_test_alloc
+#define osp_try_alloc_tagged bridge_test_alloc
 #include "python_bridge.c"
 #undef osp_alloc_tagged
 

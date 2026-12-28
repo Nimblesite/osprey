@@ -334,3 +334,124 @@ void test_cursor_encode_boundaries(void) {
         assert(osp_string_codepoint_width(rows[i].cp, &w) == NULL && w == (int64_t)strlen(rows[i].bytes));
     }
 }
+
+/* [FLAVOR-DART-STRINGS] counts and offsets in UTF-16 code units: one for each
+   character, two for one that takes four bytes, and none for a byte inside
+   one. Each offset answers the byte where its unit starts. */
+void test_cursor_utf16_counts(void) {
+    static const struct { const char *s; int64_t units; } rows[] = {
+        {NULL, 0}, {"", 0}, {"abc", 3}, {"h\xc3\xa9llo", 5}, {"\xe2\x82\xac", 1},
+        {"\xf0\x9f\x98\x80", 2}, {"a\xf0\x9f\x98\x80z", 4}, {"\xf0\x9f\x98\x80\xc3\xa9", 3},
+    };
+    for (size_t i = 0; i < sizeof rows / sizeof rows[0]; i++) {
+        const int64_t bytes = osp_strlen(rows[i].s);
+        assert(osp_string_utf16_length(rows[i].s, bytes) == rows[i].units);
+        assert(osp_string_utf16_length(rows[i].s, INT64_MAX) == rows[i].units);
+        assert(osp_string_utf16_length(rows[i].s, 0) == 0 && osp_string_utf16_length(rows[i].s, -1) == 0);
+        assert(osp_string_utf16_offset(rows[i].s, 0) == 0);
+        assert(osp_string_utf16_offset(rows[i].s, rows[i].units) == bytes);
+        assert(osp_string_utf16_offset(rows[i].s, rows[i].units + 1) == -1);
+        assert(osp_string_utf16_offset(rows[i].s, INT64_MAX) == -1);
+        assert(osp_string_utf16_offset(rows[i].s, -1) == -1 && osp_string_utf16_offset(rows[i].s, INT64_MIN) == -1);
+    }
+}
+
+/* Whether `cut` is the `size` bytes at `from`; frees it. */
+static int is_cut(char *cut, const char *from, size_t size) {
+    const int same = cut && (size_t)osp_strlen(cut) == size && memcmp(cut, from, size) == 0;
+    if (cut) release_test_buffer(cut);
+    return same;
+}
+
+/* Every cut of one unit, and from each unit to the end, of the `length` bytes
+   of `text`. A cut inside a character that counts as two gives nothing. */
+static void utf16_cuts(const char *text, size_t length) {
+    const int64_t units = osp_string_utf16_length(text, INT64_MAX);
+    for (int64_t unit = 0; unit < units; unit++) {
+        const int64_t at = osp_string_utf16_offset(text, unit);
+        const int64_t next = osp_string_utf16_offset(text, unit + 1);
+        char *one = osp_string_utf16_substring(text, unit, unit + 1);
+        char *rest = osp_string_utf16_substring(text, unit, units);
+        if (at < 0) assert(!one && !rest);
+        else {
+            assert(next < 0 ? !one : is_cut(one, text + at, (size_t)(next - at)));
+            assert(is_cut(rest, text + at, length - (size_t)at));
+        }
+        assert(!osp_string_utf16_substring(text, unit + 1, unit));
+        assert(!osp_string_utf16_substring(text, unit, units + 1));
+    }
+    assert(is_cut(osp_string_utf16_substring(text, 0, units), text, length));
+    assert(is_cut(osp_string_utf16_substring(text, units, units), "", 0));
+    assert(!osp_string_utf16_substring(text, -1, 0) && !osp_string_utf16_substring(NULL, 0, 0));
+    assert(!osp_string_utf16_substring(text, INT64_MIN, INT64_MAX));
+    assert(!osp_string_utf16_substring(text, 0, INT64_MAX));
+}
+
+/* Texts longer than the words and blocks the counts read at once, compared
+   with a count of one byte at a time at every length and every index. */
+static void utf16_long_texts(void) {
+    static const char *const parts[] = {"a", "\xc3\xa9", "\xe2\x82\xac", "\xf0\x9f\x98\x80", "0123456789abcdef0123456789abcdef"};
+    enum { PARTS = sizeof parts / sizeof parts[0], ROUNDS = 700 };
+    char text[ROUNDS + 40];
+    uint32_t state = 7;
+    for (int round = 0; round < ROUNDS; round++) {
+        size_t length = 0;
+        while (length < (size_t)round) {
+            state = state * 1103515245u + 12345u;
+            const char *part = parts[(state >> 16) % (round % 2 == 0 ? 4u : (unsigned)PARTS)];
+            memcpy(text + length, part, strlen(part));
+            length += strlen(part);
+        }
+        text[length] = '\0';
+        int64_t units = 0;
+        for (size_t at = 0; at < length; at++) {
+            const unsigned char b = (unsigned char)text[at];
+            if ((b & 0xC0) == 0x80) continue;
+            assert(osp_string_utf16_length(text, (int64_t)at) == units);
+            assert(osp_string_utf16_offset(text, units) == (int64_t)at);
+            if (b >= 0xF0) assert(osp_string_utf16_offset(text, units + 1) == -2);
+            units += b >= 0xF0 ? 2 : 1;
+        }
+        assert(osp_string_utf16_length(text, INT64_MAX) == units);
+        assert(osp_string_utf16_offset(text, units) == (int64_t)length);
+        assert(osp_string_utf16_offset(text, units + 1) == -1);
+        utf16_cuts(text, length);
+    }
+}
+
+/* Plain ASCII in front of, and behind, the first characters that are not, for
+   sizes around the runs that are passed over at once. The text is a string of
+   the program's own, whose allocation knows its size. */
+static void utf16_after_ascii(void) {
+    static const size_t sizes[] = {0, 1, 511, 512, 513, 1023, 1024, 1025};
+    static const char wide[] = "\xc3\xa9\xf0\x9f\x98\x80";
+    enum { AFTER = 600 };
+    for (size_t i = 0; i < sizeof sizes / sizeof sizes[0]; i++) {
+        const size_t length = sizes[i] + strlen(wide) + AFTER;
+        char *text = osp_string_alloc_internal(length);
+        assert(text);
+        memset(text, 'x', length);
+        memcpy(text + sizes[i], wide, strlen(wide));
+        const int64_t first = (int64_t)sizes[i];
+        assert(osp_string_utf16_length(text, INT64_MAX) == first + 3 + AFTER);
+        assert(osp_string_utf16_offset(text, first) == first);
+        assert(osp_string_utf16_offset(text, first + 1) == first + 2);
+        assert(osp_string_utf16_offset(text, first + 2) == -2);
+        assert(osp_string_utf16_offset(text, first + 3) == first + 6);
+        assert(is_cut(osp_string_utf16_substring(text, first, first + 3), wide, strlen(wide)));
+        utf16_cuts(text, length);
+        release_test_buffer(text);
+    }
+}
+
+/* Every offset of a text with characters of all four widths, and back. */
+void test_cursor_utf16_offsets(void) {
+    static const char text[] = "a\xc3\xa9\xe2\x82\xac\xf0\x9f\x98\x80z";
+    static const int64_t offsets[] = {0, 1, 3, 6, -2, 10, 11, -1};
+    for (size_t i = 0; i < sizeof offsets / sizeof offsets[0]; i++) {
+        assert(osp_string_utf16_offset(text, (int64_t)i) == offsets[i]);
+        if (offsets[i] >= 0) assert(osp_string_utf16_length(text, offsets[i]) == (int64_t)i);
+    }
+    utf16_long_texts();
+    utf16_after_ascii();
+}

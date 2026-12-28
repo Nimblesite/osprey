@@ -1,0 +1,85 @@
+// The regions of the view depend on the signals they show and on no others, so
+// one change draws only what shows it ([OVERWATCH-SIGNALS], [UI-REGIONS]).
+
+namespace overwatch_ui_tests
+
+import overwatch_ui::Models
+import overwatch_ui::Signals
+import overwatch_ui::Views
+
+(** Tests of what is drawn again. *)
+module Region_tests
+    NAMES = ["root", "header", "telemetry", "notice", "body", "queue", "detail", "modal"]
+
+    export run () =
+        test ("every region depends on what it shows and no more", dependencies)
+        test ("a change draws only the regions that show it", revisions)
+        test ("any change of a finding is seen, also when their number stays", contents)
+
+    dependencies () =
+        depends (signalDependencies Views::root, "Theme Layout")
+        depends (signalDependencies Views::notice, "Notice")
+        depends (signalDependencies Views::telemetry, "Scan Report")
+        depends (signalDependencies Views::queue, "Filter Selection Report")
+        depends (signalDependencies Views::detail, "Workspace Filter Selection Report Snippet")
+        depends (signalDependencies Views::modal, "Settings")
+        depends (signalDependencies Views::body, "Workspace Scan Layout Report")
+        depends (signalDependencies Views::header, "Workspace Theme Scan Filter Report")
+
+    depends (found, wanted) =
+        names = split (wanted, " ") ?: []
+        expect (listLength found, listLength names)
+        forEachList (names, \name => expect ("${name} ${listLength (filterList (found, \d => contains (d, name)))}", "${name} 1"))
+
+    framesOf snapshots = mapList (snapshots, \snap => signalFrame snap)
+
+    drawn (before, current, frames) = framesOf (Signals::renderRegions (before, current, frames))
+
+    revisionsOf frames = join (mapList (NAMES, \name => "${name} ${signalRevisionOf frames name}"), ", ")
+
+    ready () =
+        st0 = Signals::setReport (Signals::initial (), Model_tests::shop ())
+        Signals::setScan (st0, overwatch_ui::ScanSignal(stage = "ready", scanCounter = 1, scanTicket = "scan:1", snippetTicket = "", watchTicket = ""))
+
+    revisions () =
+        s0 = ready ()
+        f0 = drawn (s0, s0, [])
+        expect (revisionsOf f0, "root 1, header 1, telemetry 1, notice 1, body 1, queue 1, detail 1, modal 1")
+        s1 = Signals::setSelection (s0, (Model_tests::slug ()).id)
+        f1 = drawn (s0, s1, f0)
+        expect (revisionsOf f1, "root 1, header 1, telemetry 1, notice 1, body 1, queue 2, detail 2, modal 1")
+        s2 = Signals::setSnippets (s1, overwatch_ui::SnippetState(snippetFindingId = "x", codeExcerpt = "a", testExcerpt = "b"))
+        f2 = drawn (s1, s2, f1)
+        expect (revisionsOf f2, "root 1, header 1, telemetry 1, notice 1, body 1, queue 2, detail 3, modal 1")
+        s3 = Signals::setNotice (s2, "Copied.", "")
+        f3 = drawn (s2, s3, f2)
+        expect (revisionsOf f3, "root 1, header 1, telemetry 1, notice 2, body 1, queue 2, detail 3, modal 1")
+        laterRevisions (s3, f3)
+
+    laterRevisions (s3 : overwatch_ui::Store, f3) =
+        s4 = Signals::setSettings (s3, Models::with (s3.settings, "judge.provider", "ollama"))
+        f4 = drawn (s3, s4, f3)
+        expect (revisionsOf f4, "root 1, header 1, telemetry 1, notice 2, body 1, queue 2, detail 3, modal 2")
+        s5 = Signals::toggleTheme s4
+        f5 = drawn (s4, s5, f4)
+        expect (revisionsOf f5, "root 2, header 2, telemetry 1, notice 2, body 1, queue 2, detail 3, modal 2")
+        s6 = Signals::setFilter (s5, "reported")
+        f6 = drawn (s5, s6, f5)
+        expect (revisionsOf f6, "root 2, header 3, telemetry 1, notice 2, body 1, queue 3, detail 4, modal 2")
+        // Nothing changed, nothing is drawn.
+        expect (revisionsOf (drawn (s6, s6, f6)), revisionsOf f6)
+
+    contents () =
+        s0 = ready ()
+        f = Model_tests::slug ()
+        old = s0.report
+        forEachList ([
+        f(severity = "Undecided"),
+        f(hypothesis = "Another reason."),
+        f(verdictKind = "uncertain", verdictReason = "Hard to say."),
+        f(texts = ["one"]),
+        f(neighbors = []),
+        f(endLine = 99)
+        ], \changed => expect (listLength (Signals::changed (s0, Signals::setReport (s0, old(findings = [changed])))), 1))
+        expect (listLength (Signals::changed (s0, Signals::setReport (s0, old(undecided = [f])))), 1)
+        expect (listLength (Signals::changed (s0, Signals::setReport (s0, old(findings = [f])))), 0)

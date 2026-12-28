@@ -1,0 +1,15 @@
+// osprey: flavor=dart
+// [FLAVOR-DART-RUNTIME-TYPE]: an `Object` does not hold the answer to these tests, and Dart says `false` where the compiler answered `true`.
+bool doubles(Object o) => o is List<double>;
+bool unique(Object o) => o is Set;
+bool ages(Object o) => o is Map<String, int>;
+bool json(Object? o) {
+  if (o is! Map<String, dynamic>) {
+    return false;
+  }
+  return true;
+}
+void main() {
+  final List<num> mixed = [1.5, 2.5];
+  print('${doubles(mixed)} ${unique([1])} ${ages({1: 2})} ${json({1: 'a'})}');
+}

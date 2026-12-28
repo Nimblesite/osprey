@@ -1,0 +1,41 @@
+# One wrong step on each line: `name | sed program` on src/toolchain/compiler/runtime/channel_rules.lean.
+# scripts/proof/source-breaks.sh plants each and ChannelRulesProofs.lean has to fail.
+capacity-zero            | s/^  capacity >= 1 && capacity <= capacityMax/  capacity >= 0 \&\& capacity <= capacityMax/
+capacity-unbounded       | s/^  capacity >= 1 && capacity <= capacityMax/  capacity >= 1/
+capacity-past-int        | s/^def capacityMax : Int64 := 2147483647/def capacityMax : Int64 := 2147483648/
+bytes-too-few            | s/^  capacity \* 8/  capacity * 4/
+bytes-one-short          | s/^  capacity \* 8/  capacity * 8 - 1/
+put-into-full            | s/^  count < capacity/  count <= capacity/
+put-refused-with-room    | s/^  count < capacity/  count + 1 < capacity/
+put-always               | s/^  count < capacity/  true/
+take-from-empty          | s/^  count > 0/  count >= 0/
+take-refused-last        | s/^  count > 0/  count > 1/
+slot-never-wraps         | s/^  if next >= capacity then 0 else next/  next/
+slot-wraps-late          | s/^  if next >= capacity then 0 else next/  if next > capacity then 0 else next/
+slot-wraps-to-one        | s/^  if next >= capacity then 0 else next/  if next >= capacity then 1 else next/
+slot-stays               | s/^  let next := slot \+ 1/  let next := slot/
+slot-skips               | s/^  let next := slot \+ 1/  let next := slot + 2/
+tail-stays-on-put        | s/^    \{ buffer with tail := slotAfter buffer.tail buffer.capacity, count/    { buffer with tail := buffer.tail, count/
+count-stays-on-put       | s/count := buffer.count \+ 1, cells/count := buffer.count, cells/
+count-jumps-on-put       | s/count := buffer.count \+ 1, cells/count := buffer.count + 2, cells/
+put-drops-value          | s/, cells := stored buffer.cells buffer.tail value \}/ }/
+put-writes-front         | s/cells := stored buffer.cells buffer.tail value/cells := stored buffer.cells buffer.head value/
+put-writes-next-cell     | s/cells := stored buffer.cells buffer.tail value/cells := stored buffer.cells (slotAfter buffer.tail buffer.capacity) value/
+put-writes-count         | s/cells := stored buffer.cells buffer.tail value/cells := stored buffer.cells buffer.tail buffer.count/
+put-when-full            | s/^  if accepts buffer then/  if true then/
+put-never                | s/^  if accepts buffer then/  if false then/
+head-stays-on-take       | s/^    \{ buffer with head := slotAfter buffer.head buffer.capacity, count/    { buffer with head := buffer.head, count/
+head-follows-tail        | s/^    \{ buffer with head := slotAfter buffer.head buffer.capacity, count/    { buffer with head := slotAfter buffer.tail buffer.capacity, count/
+count-stays-on-take      | s/count := buffer.count - 1 \}/count := buffer.count }/
+take-empties             | s/count := buffer.count - 1 \}/count := 0 }/
+take-when-empty          | s/^  if nonEmpty buffer then/  if true then/
+take-never               | s/^  if nonEmpty buffer then/  if false then/
+front-is-back            | s/^  buffer.cells buffer.head/  buffer.cells buffer.tail/
+front-is-first-cell      | s/^  buffer.cells buffer.head/  buffer.cells 0/
+store-everywhere         | s/^  if other == slot then value else cells other/  value/
+store-nowhere            | s/^  if other == slot then value else cells other/  cells other/
+store-elsewhere          | s/^  if other == slot then value else cells other/  if other == slot + 1 then value else cells other/
+fresh-holds-one          | s/head := 0, tail := 0, count := 0, cells/head := 0, tail := 0, count := 1, cells/
+fresh-tail-ahead         | s/head := 0, tail := 0, count := 0, cells/head := 0, tail := 1, count := 0, cells/
+fresh-head-outside       | s/head := 0, tail := 0, count := 0, cells/head := -1, tail := 0, count := 0, cells/
+fresh-wrong-capacity     | s/\{ capacity := capacity, head/{ capacity := capacity + 1, head/

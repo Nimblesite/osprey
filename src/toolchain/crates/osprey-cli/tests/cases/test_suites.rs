@@ -116,9 +116,10 @@ fn test_subcommand_reuses_unchanged_compiled_suites() {
         "#!/bin/sh\nprintf x >> \"$OSPREY_CC_COUNT\"\nexec clang \"$@\"\n",
     );
 
-    // Three cached object/link pairs, plus one uncached combined invocation.
-    probe_compiles(&dir, &driver, "xxxxxxx");
-    probe_compiles(&dir, &driver, "xxxxxxxx");
+    // Three cached object/link pairs, plus one uncached combined invocation. Each of the four
+    // lowerings runs clang once more, before it optimises [ARITH-CHECKED-INLINE-FIRST].
+    probe_compiles(&dir, &driver, &"x".repeat(11));
+    probe_compiles(&dir, &driver, &"x".repeat(13));
 }
 
 #[test]

@@ -18,13 +18,15 @@ mod reified;
 mod render;
 mod rows;
 mod typed;
+mod whole;
 pub(crate) use family::{family_of, load_kind, Family};
-pub(crate) use holed::filled_by;
+pub(crate) use holed::{filled_by, is_unfilled, unfilled};
 pub(crate) use reified::{key_of_type, open_key, prototype, scalar_ltype, Open};
 use render::emit_renderer;
 pub(crate) use render::render_handle;
 use rows::call_row_boxer;
 pub(crate) use typed::{box_typed, restore, typed_word};
+pub(crate) use whole::{define_erased, erased, misses_conversion};
 
 use crate::builder::Codegen;
 use crate::error::{CodegenError, Result};
@@ -99,6 +101,9 @@ pub(crate) struct AnyState {
     union_types: HashMap<String, osprey_types::Type>,
     /// Typed-payload key → the operand-less value it restores to.
     typed: HashMap<String, Value>,
+    /// The failures built around a value whose `any` form is another block, and
+    /// whether the module reads a failure as an `any` ([`whole`]).
+    whole: whole::Whole,
     /// Types `show` is expanding inline right now; a type met again inside
     /// itself renders through its one render function instead.
     pub(crate) showing: Vec<String>,
@@ -117,7 +122,9 @@ pub(crate) struct AnyState {
 /// record (named or positional) contributes its field names in layout order.
 /// Two records with the same names are ONE row — closed-row unification makes
 /// them interchangeable, so their erasures must be indistinguishable too.
-pub(crate) fn seed_rows(cg: &mut Codegen) {
+/// `converts_failures` says how a failure is read as an `any` ([`whole`]).
+pub(crate) fn seed_rows(cg: &mut Codegen, converts_failures: bool) {
+    cg.anys.whole.converts = converts_failures;
     let mut rows: Vec<Vec<String>> = cg
         .prog
         .ctors
@@ -377,20 +384,33 @@ fn classify(cg: &mut Codegen, v: Value) -> Result<(DescKey, Value, bool)> {
         if let Some(key) = reified::key_of_result(cg, &v) {
             return Ok((key, v, true));
         }
-        reified::reject_untyped_error(&v)?;
+        if let Some(key) = reified::key_of_untyped_error(cg, &v) {
+            return Ok((key, v, true));
+        }
         let boxed = crate::result::repack_to_inner(cg, v, LType::Any)?;
         return Ok((DescKey::Result, boxed, true));
     }
-    Ok(match v.ty {
-        LType::Num(n) if n.is_sized() => (DescKey::Sized(n), v, false),
-        LType::Num(n) if n.is_float() => (DescKey::Float, v, false),
-        LType::Num(_) => (DescKey::Int, v, false),
-        LType::I1 => (DescKey::Bool, v, false),
-        LType::Str => (DescKey::Str, v, true),
-        LType::Ptr => return classify_handle(cg, v),
+    if let Some(key) = scalar_key(v.ty) {
+        let managed = v.ty.is_managed_ptr();
+        return Ok((key, v, managed));
+    }
+    match v.ty {
+        LType::Ptr => classify_handle(cg, v),
         // `Any` returns before classify; every LType is covered above.
-        LType::Any => (DescKey::Opaque("<any>"), v, true),
-    })
+        _ => Ok((DescKey::Opaque("<any>"), v, true)),
+    }
+}
+
+/// The descriptor of a value that its LLVM type names, `None` for a handle.
+fn scalar_key(ty: LType) -> Option<DescKey> {
+    match ty {
+        LType::Num(n) if n.is_sized() => Some(DescKey::Sized(n)),
+        LType::Num(n) if n.is_float() => Some(DescKey::Float),
+        LType::Num(_) => Some(DescKey::Int),
+        LType::I1 => Some(DescKey::Bool),
+        LType::Str => Some(DescKey::Str),
+        LType::Ptr | LType::Any => None,
+    }
 }
 
 /// Classify a `Ptr` value by its owner tag. A record deep-boxes; a union
@@ -435,7 +455,9 @@ fn union_key(cg: &mut Codegen, owner: String, value: &Value) -> DescKey {
     // A union with no type parameters has one descriptor: its name is its
     // whole type ([TYPE-ANY-REIFIED]).
     let generic = family::is_generic(cg, &owner);
-    let inferred = value.inferred_type.as_ref().filter(|_| generic).map(|ty| {
+    let known = value.inferred_type.as_ref();
+    let known = known.filter(|ty| generic && !osprey_types::has_type_var(ty));
+    let inferred = known.map(|ty| {
         let key = format!("{ty:?}");
         drop(cg.anys.union_types.insert(key.clone(), ty.clone()));
         key

@@ -1,0 +1,8 @@
+--- a/src/toolchain/crates/osprey-codegen/src/effects/abort_try.rs
++++ b/src/toolchain/crates/osprey-codegen/src/effects/abort_try.rs
+@@ -74,5 +74,4 @@ pub(super) fn gen_abort_try(
+ 
+     cg.start_block(&unwind_lbl);
+-    cg.emit(format!("store i64 {prev_arith}, i64* {arith_p}"));
+     crate::arc::release_slot_range(cg, slots);
+     let err = finish_try_unwind(cg, &ctx_p, &id, inner, cleanup, &done)?;

@@ -1,0 +1,8 @@
+// A tax in percent: a row of * and / is worked out from the left
+a: number at a
+b: number at b
+let tax = a * b / 100
+let back = a / b * b
+let half = a / b / 2 * b
+let rest = a - b - b + a
+show tax, back, half, rest

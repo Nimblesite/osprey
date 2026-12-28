@@ -399,6 +399,35 @@ static void test_oversized_headers_and_body_are_rejected(void) {
            .data);
 }
 
+// A request line field too long for its buffer is refused. Cut short, a long
+// path would reach the handler as a different, valid-looking path. [HTTP-SERVER]
+static void test_request_line_fields_are_whole_or_refused(void) {
+  static char target[HTTP_REQUEST_PATH_BYTES + 1];
+  static char wire[HTTP_REQUEST_PATH_BYTES + 128];
+  static const struct {
+    size_t path_bytes;
+    RequestReadStatus verdict;
+  } cases[] = {{1, REQUEST_COMPLETE},
+               {256, REQUEST_COMPLETE},
+               {HTTP_REQUEST_PATH_BYTES - 1, REQUEST_COMPLETE},
+               {HTTP_REQUEST_PATH_BYTES, REQUEST_TOO_LARGE}};
+  for (size_t i = 0; i < sizeof cases / sizeof cases[0]; i++) {
+    memset(target, 'a', cases[i].path_bytes);
+    target[0] = '/';
+    target[cases[i].path_bytes] = '\0';
+    build_request(wire, sizeof(wire), "GET %s HTTP/1.1\r\n\r\n", target);
+    HttpRequestBuffer request = read_one(wire, cases[i].verdict, "a path is delivered whole or refused");
+    assert(cases[i].verdict != REQUEST_COMPLETE || strcmp(request.path, target) == 0);
+    free(request.data);
+  }
+  HttpRequestBuffer request = read_one("GET / HTTP/1.1\r\n\r\n", REQUEST_COMPLETE, "a short method is read");
+  assert(strcmp(request.method, "GET") == 0);
+  free(request.data);
+  free(read_one("ABCDEFGHIJKLMNOP / HTTP/1.1\r\n\r\n", REQUEST_TOO_LARGE,
+                "a sixteen byte method is refused, not cut to fifteen")
+           .data);
+}
+
 // The wait before a read has three failure modes and they are NOT the same
 // answer: a descriptor select cannot watch, a deadline already spent, and a
 // select that failed for a reason other than a signal.
@@ -495,6 +524,7 @@ static void run_hardening_tests(void) {
   test_connection_header_decides_keep_alive();
   test_over_long_client_request_id_is_truncated();
   test_oversized_headers_and_body_are_rejected();
+  test_request_line_fields_are_whole_or_refused();
   test_unreadable_descriptor_and_timeout_are_distinguished();
   test_socket_error_and_close_differ();
   test_serving_client_disconnect();

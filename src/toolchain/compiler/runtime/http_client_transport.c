@@ -175,7 +175,9 @@ int64_t transport_connect(Transport *t, const char *host, int port) {
   osp_socket_deadline(t->sock, t->timeout_ms);
   (void)osp_socket_configure_no_sigpipe(t->sock); // TLS writes reach the socket too
   struct sockaddr_in server_addr = {.sin_family = AF_INET, .sin_port = htons((uint16_t)port)};
-  if (!osp_socket_resolve_ipv4(host, &server_addr.sin_addr)) return transport_fail_text("http connect", host, "DNS lookup failed", -4);
+  OspResolution resolved = osp_socket_resolve_ipv4(host, &server_addr.sin_addr);
+  if (resolved == OSP_RESOLVE_NO_MEMORY) return transport_fail_errno("http connect", host, ENOMEM, -4);
+  if (resolved != OSP_RESOLVED) return transport_fail_text("http connect", host, "DNS lookup failed", -4);
   if (connect(t->sock, (struct sockaddr *)&server_addr, sizeof(server_addr)) < 0) {
     transport_report_socket_error("http connect", host, osp_socket_error(), t->timeout_ms);
     return -5;

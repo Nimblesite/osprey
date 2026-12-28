@@ -1,0 +1,9 @@
+Row 3: items should be a list, but it is an object
+Row 4: items should be a list, but it is missing
+Row 1, item 1: id should be a text, but it is a number
+Row 1, item 1: quantity should be a number, but it is a text
+Row 1, item 1: coupon should be a text, but it is a number
+Row 1, item 2: id should be a text, but it is a number
+Row 1, item 2: coupon should be a text, but it is a number
+Row 2, item 1: city should be a text, but it is missing
+Row 2, item 1: quantity should be a number, but it is missing

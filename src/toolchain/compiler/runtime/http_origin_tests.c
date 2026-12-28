@@ -434,8 +434,11 @@ static void check_chunked_allocation_failure(void) {
   test_alloc_fail_size(sizeof(chunks));
   assert(chunked_exchange(chunks, client_id) == -9);
   test_alloc_fail_off();
-  assert(osp_io_error() == NULL);
+  char refused[128]; // a body refused memory says so, and is not called broken [MEM-REFUSED-STOP]
+  snprintf(refused, sizeof(refused), "http response: chunked body: %s", strerror(ENOMEM));
+  assert(osp_io_error() != NULL && strcmp(osp_io_error(), refused) == 0);
   assert(test_alloc_live() == live);
+  osp_io_error_clear();
   int64_t handle = chunked_exchange(chunks, client_id);
   assert(handle >= 1);
   char *body = http_response_body(handle);

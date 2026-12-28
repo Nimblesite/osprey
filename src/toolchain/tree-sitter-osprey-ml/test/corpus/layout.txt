@@ -192,3 +192,264 @@ module Access
                   right: (expression
                     (primary_expression
                       (identifier))))))))))))
+
+==================
+[PROOF-SOURCE-SURFACE] Discipline-owned library and def lines
+==================
+
+module Sums
+    library proofs/int64.ndjson
+    def Answer : Type := Prod.{0, 0} Word Bool
+    def checkedAdd (a b : Word) : Answer := answer (@BitVec.add 64 a b) (@BitVec.saddOverflow 64 a b)
+    theorem large : @Eq.{1} Nat 18446744073709551616 18446744073709551616 := @Eq.refl.{1} Nat 18446744073709551616
+    export largest () = 9223372036854775807
+
+---
+
+(source_file
+  (statement
+    (module_declaration
+      (symbol_path
+        (identifier))
+      (block
+        (statement
+          (discipline_line
+            (discipline_text)))
+        (statement
+          (discipline_line
+            (discipline_text)))
+        (statement
+          (discipline_line
+            (discipline_text)))
+        (statement
+          (discipline_line
+            (discipline_text)))
+        (statement
+          (export_declaration
+            (function_declaration
+              (identifier)
+              (ml_parameters
+                (tuple_parameters))
+              (expression
+                (primary_expression
+                  (literal
+                    (integer)))))))))))
+
+==================
+[PROOF-SOURCE-SURFACE] `def` and `library` stay ordinary names elsewhere on a line
+==================
+
+module Names
+    export pick (library, def) = library + def
+
+---
+
+(source_file
+  (statement
+    (module_declaration
+      (symbol_path
+        (identifier))
+      (block
+        (statement
+          (export_declaration
+            (function_declaration
+              (identifier)
+              (ml_parameters
+                (tuple_parameters
+                  (parameter
+                    (identifier))
+                  (parameter
+                    (identifier))))
+              (expression
+                (binary_expression
+                  (expression
+                    (primary_expression
+                      (identifier)))
+                  (expression
+                    (primary_expression
+                      (identifier))))))))))))
+
+==================
+[PROOF-SOURCE-SURFACE] Ordinary functions called library, def and theorem, body on the same line
+==================
+
+module Names
+    library path = path
+    def x = x + 1
+    theorem (a, b) = a + b
+    def cell = cell := 1
+    library (request, env, path) = path
+
+---
+
+(source_file
+  (statement
+    (module_declaration
+      (symbol_path
+        (identifier))
+      (block
+        (statement
+          (function_declaration
+            (identifier)
+            (ml_parameters
+              (parameter
+                (identifier)))
+            (expression
+              (primary_expression
+                (identifier)))))
+        (statement
+          (function_declaration
+            (identifier)
+            (ml_parameters
+              (parameter
+                (identifier)))
+            (expression
+              (binary_expression
+                (expression
+                  (primary_expression
+                    (identifier)))
+                (expression
+                  (primary_expression
+                    (literal
+                      (integer))))))))
+        (statement
+          (function_declaration
+            (identifier)
+            (ml_parameters
+              (tuple_parameters
+                (parameter
+                  (identifier))
+                (parameter
+                  (identifier))))
+            (expression
+              (binary_expression
+                (expression
+                  (primary_expression
+                    (identifier)))
+                (expression
+                  (primary_expression
+                    (identifier)))))))
+        (statement
+          (function_declaration
+            (identifier)
+            (ml_parameters
+              (parameter
+                (identifier)))
+            (assignment
+              (identifier)
+              (expression
+                (primary_expression
+                  (literal
+                    (integer)))))))
+        (statement
+          (function_declaration
+            (identifier)
+            (ml_parameters
+              (tuple_parameters
+                (parameter
+                  (identifier))
+                (parameter
+                  (identifier))
+                (parameter
+                  (identifier))))
+            (expression
+              (primary_expression
+                (identifier)))))))))
+
+==================
+[PROOF-SOURCE-SURFACE] Ordinary functions called library, def and theorem, body on the next line
+==================
+
+module Names
+    library path =
+        path
+    def x =
+        x + 1
+    theorem (a, b) =
+        a + b
+
+---
+
+(source_file
+  (statement
+    (module_declaration
+      (symbol_path
+        (identifier))
+      (block
+        (statement
+          (function_declaration
+            (identifier)
+            (ml_parameters
+              (parameter
+                (identifier)))
+            (block
+              (statement
+                (expression_statement
+                  (expression
+                    (primary_expression
+                      (identifier))))))))
+        (statement
+          (function_declaration
+            (identifier)
+            (ml_parameters
+              (parameter
+                (identifier)))
+            (block
+              (statement
+                (expression_statement
+                  (expression
+                    (binary_expression
+                      (expression
+                        (primary_expression
+                          (identifier)))
+                      (expression
+                        (primary_expression
+                          (literal
+                            (integer)))))))))))
+        (statement
+          (function_declaration
+            (identifier)
+            (ml_parameters
+              (tuple_parameters
+                (parameter
+                  (identifier))
+                (parameter
+                  (identifier))))
+            (block
+              (statement
+                (expression_statement
+                  (expression
+                    (binary_expression
+                      (expression
+                        (primary_expression
+                          (identifier)))
+                      (expression
+                        (primary_expression
+                          (identifier))))))))))))))
+
+==================
+[PROOF-SOURCE-SURFACE] A theorem whose statement holds an arrow lambda is still the discipline's
+==================
+
+module Access
+    theorem t : P (fun (x : A) => x) := p
+    library proofs/words.ndjson
+    library words.ndjson
+
+---
+
+(source_file
+  (statement
+    (module_declaration
+      (symbol_path
+        (identifier))
+      (block
+        (statement
+          (discipline_line
+            (discipline_text)))
+        (statement
+          (discipline_line
+            (discipline_text)))
+        (statement
+          (discipline_line
+            (discipline_text)))))))

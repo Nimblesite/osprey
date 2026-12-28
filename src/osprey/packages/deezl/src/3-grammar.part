@@ -1,0 +1,90 @@
+// ---- forms made plain: a repeated or grouped part becomes a rule of its own, and every form gets its rank
+type Ask =
+    kind : string
+    least : int
+    label : string
+type Shape =
+    rule : string
+    name : string
+    rank : int
+    passes : bool
+    helps : bool
+    asks : List<Ask>
+    columns : List<string>
+    lists : List<string>
+type Shaped =
+    asks : List<Ask>
+    made : List<Shape>
+    count : int
+    lists : List<string>
+topRank = 1000
+addAsk (so, kind, least, label) = so(asks = listAppend (so.asks, Ask(kind = kind, least = least, label = label)))
+isRule (part, name) = match part
+    Rule_ other => other == name
+    Labelled _ inner => isRule (inner, name)
+    _ => false
+
+shapePart : (string, Shaped, Part, int, string, bool) -> Shaped ![div]
+shapePart (rule, so, part, least, label, listed) = match part
+    Exactly fixed => addAsk (addList (so, label, listed && label != ""), wordKind fixed, 0, label)
+    Token_ name _ _ => addLabel (so, name, 0, if label == "" => name else label, listed)
+    Rule_ name => addLabel (so, name, least, if label == "" => name else label, listed)
+    Labelled given inner => shapePart (rule, addList (so, given, listed && given != ""), inner, least, given, listed)
+    Either options => shapeHelper (rule, so, options, label, listed)
+    Repeat inner none more => shapeRepeat (rule, so, inner, none, more, label, listed || more)
+    _ => addAsk (so, "a character pattern, which only a token can hold", 0, "")
+addList (so, label, listed) = if listed => so(lists = addNew (so.lists, label)) else so
+addLabel (so, kind, least, label, listed) = addAsk (addList (so, label, listed), kind, least, label)
+helperName (rule, so) = "${rule}~${so.count}"
+shapeHelper : (string, Shaped, List<List<Part>>, string, bool) -> Shaped ![div]
+shapeHelper (rule, so, options, label, listed) =
+    name = helperName (rule, so)
+    addAsk (foldList (options, so(count = wrapAdd (so.count, 1)), \(all, parts) => shapeOption (rule, all, parts, name, label, listed)), name, 0, "")
+shapeOption : (string, Shaped, List<Part>, string, string, bool) -> Shaped ![div]
+shapeOption (rule, so, parts, name, label, listed) =
+    inside = foldList (parts, so(asks = []), \(all, part) => shapePart (rule, all, part, 0, label, listed))
+    inside(asks = so.asks, made = listAppend (inside.made, Shape(rule = name, name = "", rank = topRank, passes = false, helps = true, asks = inside.asks, columns = [], lists = [])))
+// many x is  r = nothing or r x.  some x is  r = x or r x.  maybe x is  r = nothing or x
+shapeRepeat : (string, Shaped, Part, bool, bool, string, bool) -> Shaped ![div]
+shapeRepeat (rule, so, inner, none, more, label, listed) = shapeHelper (rule, so, [if none => [] else [inner], if more => [Rule_ (helperName (rule, so)), inner] else [inner]], label, listed)
+
+partAt (parts, i) = listGet (parts, i) ?: Anything
+// the form listed first binds tightest; a form that repeats its own rule on the left leans left unless it is `rightward`
+leastFor (given, rank, i) =
+    last = wrapSub (length given.parts, 1)
+    leansLeft = isRule (partAt (given.parts, 0), given.rule) && !given.rightward
+    if
+        i == 0 => if given.rightward => wrapAdd (rank, 1) else rank
+        i == last => if leansLeft => wrapAdd (rank, 1) else rank
+        else => 0
+binds given = length given.parts > 1 && (isRule (partAt (given.parts, 0), given.rule) || isRule (partAt (given.parts, wrapSub (length given.parts, 1)), given.rule))
+// a label that can stand twice in one reading is a list too
+labelTimes : (List<Part>, string, string) -> int ![div]
+labelTimes (parts, name, label) = foldList (parts, 0, \(all, part) => wrapAdd (all, labelTime (part, name, label)))
+labelTime : (Part, string, string) -> int ![div]
+labelTime (part, name, label) = match part
+    Token_ own _ _ => if (if label == "" => own else label) == name => 1 else 0
+    Rule_ own => if (if label == "" => own else label) == name => 1 else 0
+    Exactly _ => if label == name => 1 else 0
+    Labelled given inner => labelTime (inner, name, given)
+    Repeat inner _ _ => labelTime (inner, name, label)
+    Either options => foldList (options, 0, \(most, parts) => max most (labelTimes (parts, name, label)))
+    _ => 0
+shapeForm : (Shaped, Form, int) -> Shaped ![div]
+shapeForm (so, given, rank) =
+    ranked = binds given
+    inside = foldList (range (0, length given.parts) |> toList, so(asks = [], lists = []), \(all, i) => shapePart (given.rule, all, partAt (given.parts, i), if ranked && isRule (partAt (given.parts, i), given.rule) => leastFor (given, rank, i) else 0, "", false))
+    inside(asks = [], made = listAppend (inside.made, Shape(rule = given.rule, name = given.name, rank = if ranked => rank else topRank, passes = given.passes, helps = false, asks = inside.asks, columns = columnsOf given, lists = addAll (inside.lists, filterList (columnsOf given, \one => labelTimes (given.parts, one, "") > 1)))))
+shapesOf forms = foldList (range (0, length forms) |> toList, Shaped(asks = [], made = [], count = 0, lists = []), \(so, i) => shapeForm (so, listGet (forms, i) ?: emptyForm, wrapSub (length forms, i)))
+
+// the columns that a form gives to the logic: its line, its labelled parts and itself
+labelsIn : (List<string>, Part, string) -> List<string> ![div]
+labelsIn (found, part, label) = match part
+    Token_ name _ _ => addNew (found, if label == "" => name else label)
+    Rule_ name => addNew (found, if label == "" => name else label)
+    Labelled given _ => if given == "" => found else addNew (found, given)
+    Either options => foldList (options, found, \(all, parts) => foldList (parts, all, \(more, one) => labelsIn (more, one, label)))
+    Repeat inner _ _ => labelsIn (found, inner, label)
+    _ => found
+columnsOf given = listAppend (foldList (given.parts, ["line"], \(found, part) => labelsIn (found, part, "")), "node")
+

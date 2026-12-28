@@ -1,0 +1,11 @@
+// Strong and shallow events out of a GeoJSON feed. The readings are made up
+from features
+id: text at id
+strength: number at properties.mag
+where: text at properties.place
+depth: number at properties.depth
+let score = strength * 10 - depth
+keep strength over 4
+keep depth under 30
+largest strength first
+show id, where, strength, depth, score

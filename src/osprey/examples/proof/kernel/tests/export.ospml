@@ -45,6 +45,8 @@ module ExportTests
         test ("a genuine Lean nested List tree checks from an empty environment", \() =>
             expect (declaredOutcome (Checked::exportedDeclaring (Environment::empty (), nestedTree (), "NestedTree.node_nil")), "declared"))
 
+        test ("a constructor named like the kernel's own copy of List leaves its recursor right", \() => forEachList (["_nest", "_nest.", "nest"], \part => expect (declaredOutcome (Checked::exportedDeclaring (Environment::empty (), nodeNamed part, "NestedTree.node_nil")), "declared")))
+
         (** Genuine mutual (`Tree`/`Forest`), nested (`NestedArray` over
             `Array`/`List`) and indexed mutual (`IndexedTree`/`Forest`/
             `Branch`) recursor computations exported from Lean 4.25 with no
@@ -232,6 +234,10 @@ module ExportTests
     last (text) = listGet (lines text, satSub (length (lines text)) 1) ?: ""
 
     keyed (text, key) = startsWith (text, "{\"${key}\":")
+
+    (** `nestedTree` with its constructor renamed to `List.<part>.1.0`, the
+        name of the first constructor in a kernel's copy of `List`. *)
+    nodeNamed part = replace (nestedTree (), "{\"in\":25,\"str\":{\"pre\":24,\"str\":\"node\"}}", "{\"in\":901,\"str\":{\"pre\":15,\"str\":\"${part}\"}}\n{\"in\":902,\"num\":{\"i\":1,\"pre\":901}}\n{\"in\":25,\"num\":{\"i\":0,\"pre\":902}}") ?: ""
 
     (** Exact Lean 4.25 nested List export; Implements [PROOF-KERNEL-THEORY].
         SHA-256 e74496f0b264c5d70d92b6c7f343cd8658f7a941b82ca1b7696809707a89ae90. *)

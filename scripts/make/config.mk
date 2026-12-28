@@ -9,7 +9,7 @@
 
 .PHONY: build test lint fmt clean ci setup run install \
 	\
-	_language-test _deslop _gpu-demo \
+	_language-test _deslop _overwatch _gpu-demo \
 	_test_gc_stack_root _test_c_runtime _test_gpu_device _coverage_check_c_runtime _test_bench_tools _canaries \
 	_runtime_klee _test_hunt_mock \
 	_vsix_rebuild_reinstall _vsix_windows_tools _vsix_clean _vsix_bundle _vsix_package _vsix_install
@@ -53,7 +53,6 @@ MAKE_FOLDERS ?= src/toolchain src/toolchain/targets/macos src/toolchain/targets/
 
 # Toolchain / paths. BIN: the built CLI. RTB: C-runtime archive output dir
 # (osprey searches src/toolchain/compiler/bin at --run time).
-CC  ?= cc
 AR  ?= ar
 # The C runtime recipes name $(CC)/$(AR) themselves; exporting them would hand `make build CC=gcc`
 # to cargo's build scripts, which on the Windows MSVC toolchain then fail to compile with gcc.
@@ -77,6 +76,8 @@ RTB ?= src/toolchain/compiler/bin
 # The release version a build is stamped with (release.yml exports it); the
 # runtime reports it to a live-attach client [PROF-ATTACH-PROTOCOL].
 OSPREY_VERSION ?= 0.0.0-dev
+# Every runtime archive carries it, and the compiler links only its own [FFI-LINK-OWN-RUNTIME].
+RUNTIME_VERSION_FLAG = -DOSP_RUNTIME_VERSION='"$(OSPREY_VERSION)"'
 # Cargo defaults are bounded in .cargo/config.toml, including direct pi builds.
 
 # VSIX (VSCode extension) — macOS only. Bundles the Rust binary as `osprey`.
@@ -97,6 +98,12 @@ EXT_PLATFORM   ?= $(EXT_OS)-$(EXT_ARCH)
 # The extension spawns bin/win32-x64/osprey.exe on Windows (client-config.ts),
 # so the bundled executables carry the suffix there and nowhere else.
 EXE            ?= $(if $(filter win32,$(EXT_OS)),.exe,)
+# [RUNTIME-RELEASE-COMPILER] LLVM builds the C runtime on every platform: `clang`, and on a Mac `cc`, which is
+# Apple's clang. In CI, OSPREY_RUNTIME_CC names the version that the runtime's proofs are about
+# (scripts/ci/install-tools.sh), so CI tests and ships the code that they read. `CC=gcc` still builds with GCC.
+ifeq ($(origin CC),default)
+CC := $(or $(OSPREY_RUNTIME_CC),$(if $(filter Darwin,$(UNAME_S)),cc,clang))
+endif
 # vsix-rebuild-reinstall-windows builds in this MSYS2 installation's UCRT64.
 MSYS2_ROOT     ?= C:/msys64
 
@@ -143,8 +150,8 @@ RUST_LOG     = $(LOG_DIR)/rust-test.log
 # falls through only on purpose, every enum switch names every member, and no
 # dead code survives in the shipped runtime. -Wunused-macros (in WARN and WASM_CFLAGS)
 # rejects a #define no line of its file uses.
-# EVERY flag here MUST be understood by BOTH clang (macOS/dev) and gcc (Linux
-# CI). clang-only spellings such as
+# EVERY flag here MUST be understood by BOTH clang (the default) and gcc
+# (`CC=gcc`). clang-only spellings such as
 # -Wmissing-variable-declarations break `make _runtime` under gcc — keep the set
 # to the portable intersection.
 WARN     ?= -Werror -Wall -Wextra -Wunused-macros -Wshadow -Wpointer-arith -Wvla -Wundef -Wredundant-decls -Wcast-qual -Wcast-align -Wold-style-definition -Wbad-function-cast
@@ -156,7 +163,7 @@ WARN_MAX ?= $(WARN) -Wstrict-prototypes -Wwrite-strings -Wimplicit-fallthrough -
 # string allocation) loses its Osprey callers and is charged to nobody. gcc on
 # x86-64 omits the pointer at -O2 by default; arm64 keeps it regardless.
 FRAME_POINTERS ?= -fno-omit-frame-pointer
-A    ?= -c -fPIC -O2 $(FRAME_POINTERS) -D_FORTIFY_SOURCE=2 -fstack-protector-strong $(WARN_MAX) -ftrapv -D_GNU_SOURCE
+A    ?= -c -fPIC -O2 $(FRAME_POINTERS) -D_FORTIFY_SOURCE=2 -fstack-protector-strong $(WARN_MAX) -fsanitize=signed-integer-overflow -fsanitize-trap=signed-integer-overflow -D_GNU_SOURCE
 B    ?= $(A) -std=c11
 OSSL ?= -DOPENSSL_SUPPRESS_DEPRECATED -DOPENSSL_API_COMPAT=30000 -Wno-deprecated-declarations
 # C unit-test flag profile: the archive hardening core, but linking an
@@ -171,14 +178,14 @@ PROF_OBJ = bin/profiler_runtime.o bin/profiler_store.o bin/profiler_dump.o bin/p
 NATIVE_BRIDGE_OBJ := bin/native_bridge.o bin/native_bridge_lifecycle.o bin/native_scene.o
 # GC container nodes use the tracing heap.
 # The other runtime units use their standard objects.
-FIB_OBJ_GC  ?= bin/memory_gc.o bin/gpu_runtime.o bin/gpu_lifetime.o bin/gpu_map_file.o bin/gpu_elements.o bin/gpu_host.o bin/tensor_file.o bin/tensor_list.o bin/fiber_runtime.o bin/system_runtime.o bin/file_runtime.o bin/effects_runtime.o bin/effects_coro.o bin/string_runtime.o bin/string_runtime_list.o bin/float_spelling.o bin/gc/list_runtime.o bin/gc/list_rebuild.o bin/gc/map_runtime.o bin/gc/map_runtime_hamt.o bin/json_runtime.o bin/json_text.o bin/json_codec.o bin/ffi_runtime.o bin/term_runtime.o bin/random_runtime.o bin/test_runtime.o bin/coverage_runtime.o $(NATIVE_BRIDGE_OBJ) $(PROF_OBJ)
+FIB_OBJ_GC  ?= bin/memory_gc.o bin/gpu_runtime.o bin/gpu_lifetime.o bin/gpu_map_file.o bin/gpu_elements.o bin/gpu_host.o bin/tensor_file.o bin/tensor_list.o bin/fiber_runtime.o bin/system_runtime.o bin/file_runtime.o bin/effects_runtime.o bin/effects_coro.o bin/string_runtime.o bin/string_runtime_list.o bin/string_utf16.o bin/float_spelling.o bin/gc/list_runtime.o bin/gc/list_rebuild.o bin/gc/map_runtime.o bin/gc/map_runtime_hamt.o bin/json_runtime.o bin/json_text.o bin/json_codec.o bin/ffi_runtime.o bin/term_runtime.o bin/random_runtime.o bin/test_runtime.o bin/coverage_runtime.o bin/runtime_version.o $(NATIVE_BRIDGE_OBJ) $(PROF_OBJ)
 HTTP_OBJ_GC ?= bin/http_shared.o bin/http_fields.o bin/http_client_runtime.o bin/http_client_transport.o bin/http_client_response.o bin/http_client_framing.o bin/http_client_chunks.o bin/http_server_request.o bin/http_server_response.o bin/http_server_runtime.o bin/http_server_pool.o bin/websocket_client_runtime.o bin/websocket_server_runtime.o bin/websocket_frames.o bin/tls_client_runtime.o bin/file_server_runtime.o bin/media_render_runtime.o $(FIB_OBJ_GC)
 # ARC backend archives (osprey --memory=arc): Perceus reference counting
 # tracks references. The value-producing units (containers +
 # strings + JSON) are rebuilt with the allocation redirect (osp_arc_shim.h) so
 # their nodes/buffers carry the 16-byte header and registry entry. Implements
 # [GC-ARC-PERCEUS], spec 0018.
-FIB_OBJ_ARC  ?= bin/memory_arc.o bin/gpu_runtime.o bin/gpu_lifetime.o bin/gpu_map_file.o bin/gpu_elements.o bin/gpu_host.o bin/tensor_file.o bin/tensor_list.o bin/fiber_runtime.o bin/system_runtime.o bin/arc/file_runtime.o bin/effects_runtime.o bin/effects_coro.o bin/arc/string_runtime.o bin/arc/string_runtime_list.o bin/float_spelling.o bin/arc/list_runtime.o bin/arc/list_rebuild.o bin/arc/map_runtime.o bin/arc/map_runtime_hamt.o bin/arc/json_runtime.o bin/arc/json_text.o bin/arc/json_codec.o bin/ffi_runtime.o bin/term_runtime.o bin/random_runtime.o bin/test_runtime.o bin/coverage_runtime.o $(NATIVE_BRIDGE_OBJ) $(PROF_OBJ)
+FIB_OBJ_ARC  ?= bin/memory_arc.o bin/gpu_runtime.o bin/gpu_lifetime.o bin/gpu_map_file.o bin/gpu_elements.o bin/gpu_host.o bin/tensor_file.o bin/tensor_list.o bin/fiber_runtime.o bin/system_runtime.o bin/arc/file_runtime.o bin/effects_runtime.o bin/effects_coro.o bin/arc/string_runtime.o bin/arc/string_runtime_list.o bin/arc/string_utf16.o bin/float_spelling.o bin/arc/list_runtime.o bin/arc/list_rebuild.o bin/arc/map_runtime.o bin/arc/map_runtime_hamt.o bin/arc/json_runtime.o bin/arc/json_text.o bin/arc/json_codec.o bin/ffi_runtime.o bin/term_runtime.o bin/random_runtime.o bin/test_runtime.o bin/coverage_runtime.o bin/runtime_version.o $(NATIVE_BRIDGE_OBJ) $(PROF_OBJ)
 HTTP_OBJ_ARC ?= bin/http_shared.o bin/http_fields.o bin/http_client_runtime.o bin/http_client_transport.o bin/http_client_response.o bin/http_client_framing.o bin/http_client_chunks.o bin/http_server_request.o bin/http_server_response.o bin/http_server_runtime.o bin/http_server_pool.o bin/websocket_client_runtime.o bin/websocket_server_runtime.o bin/websocket_frames.o bin/tls_client_runtime.o bin/file_server_runtime.o bin/media_render_runtime.o $(FIB_OBJ_ARC)
 ifeq ($(UNAME_S),Darwin)
 GPU_DEVICE_OBJ ?= bin/gpu_metal.o
@@ -211,8 +218,10 @@ MOBILE_OWNERSHIP_RT_SRC ?= memory_ownership $(filter-out memory_arc,$(MOBILE_ARC
 MOBILE_ARC_SHIM_SRC ?= $(patsubst bin/arc/%.o,%,$(filter bin/arc/%,$(FIB_OBJ_ARC)))
 NATIVE_RUNTIME_CONFIG ?= src/toolchain/compiler/bin/.native-runtime-config
 NATIVE_RUNTIME_STAMP ?= src/toolchain/compiler/bin/.native-runtime.stamp
-NATIVE_RUNTIME_INPUTS ?= $(filter-out src/toolchain/compiler/runtime/%_tests.c src/toolchain/compiler/runtime/test_http_length_validation.c src/toolchain/compiler/runtime/test_openssl.c src/toolchain/compiler/runtime/test_system_runtime.c src/toolchain/compiler/runtime/test_file_runtime.c src/toolchain/compiler/runtime/web_runtime.c,$(wildcard src/toolchain/compiler/runtime/*.c)) $(wildcard src/toolchain/compiler/runtime/*.h)
+ARC_COUNT_H := src/toolchain/compiler/runtime/arc_count.h
+NATIVE_RUNTIME_INPUTS ?= $(filter-out src/toolchain/compiler/runtime/%_tests.c src/toolchain/compiler/runtime/test_system_runtime.c src/toolchain/compiler/runtime/test_file_runtime.c src/toolchain/compiler/runtime/web_runtime.c,$(wildcard src/toolchain/compiler/runtime/*.c)) $(wildcard src/toolchain/compiler/runtime/*.h)
 NATIVE_RUNTIME_INPUTS += $(wildcard src/toolchain/compiler/runtime/*.m src/toolchain/compiler/runtime/*.metal)
+NATIVE_RUNTIME_INPUTS += $(ARC_COUNT_H)
 NATIVE_RUNTIME_ARCHIVES ?= $(foreach dir,$(RTB) src/toolchain/compiler/lib,$(foreach name,fiber http,$(foreach mode,gc arc ownership,$(dir)/lib$(name)_runtime_$(mode).a)))
 
 # WebAssembly (wasm32-wasip1) cross-build toolchain — opt-in via `make -C src/toolchain/website wasm`.
@@ -262,7 +271,7 @@ endef
 # the WASI random_get host call). Each compiles its non-portable half out under
 # `#ifndef __wasm__`, so adding them unskips file and random programs on wasm32
 # without pretending fork/exec or pthreads exist.
-WASM_RT_SRC  ?= ffi_runtime fiber_runtime native_scene native_bridge native_bridge_lifecycle gpu_runtime gpu_lifetime gpu_map_file gpu_elements gpu_host tensor_file tensor_list string_runtime string_runtime_list float_spelling list_runtime list_rebuild map_runtime map_runtime_hamt json_runtime json_text json_codec effects_runtime test_runtime coverage_runtime web_runtime profiler_runtime wasm_builtins_runtime system_runtime file_runtime random_runtime
+WASM_RT_SRC  ?= ffi_runtime fiber_runtime native_scene native_bridge native_bridge_lifecycle gpu_runtime gpu_lifetime gpu_map_file gpu_elements gpu_host tensor_file tensor_list string_runtime string_runtime_list string_utf16 float_spelling list_runtime list_rebuild map_runtime map_runtime_hamt json_runtime json_text json_codec effects_runtime test_runtime coverage_runtime web_runtime profiler_runtime wasm_builtins_runtime system_runtime file_runtime random_runtime runtime_version
 
 # The ARC twin of that archive, linked by `--memory=arc` — the wasm32 default
 # [WASM-TARGET-MEMORY]. Same unit set with memory_arc.c in place of the malloc
@@ -271,7 +280,7 @@ WASM_RT_SRC  ?= ffi_runtime fiber_runtime native_scene native_bridge native_brid
 # archive gives it [GC-ARC-PERCEUS]. WASI is single-threaded, so ARC's fiber
 # lock stays untripped, and memory_arc.c reads 4-byte pointer slots there.
 WASM_ARC_LIB      ?= libosprey_runtime_wasm_arc.a
-WASM_ARC_SHIM_SRC ?= string_runtime string_runtime_list list_runtime list_rebuild map_runtime map_runtime_hamt json_runtime json_text json_codec file_runtime
+WASM_ARC_SHIM_SRC ?= string_runtime string_runtime_list string_utf16 list_runtime list_rebuild map_runtime map_runtime_hamt json_runtime json_text json_codec file_runtime
 WASM_ARC_RT_SRC   ?= memory_arc $(WASM_RT_SRC)
 # The ownership twin, linked by `--memory=ownership` on wasm32 [MEM-OWNERSHIP-STATIC].
 WASM_OWNERSHIP_LIB    ?= libosprey_runtime_wasm_ownership.a
@@ -288,7 +297,7 @@ KLEE_LLVM_BIN ?= $(shell for d in "$$OSPREY_KLEE_LLVM" /opt/homebrew/opt/llvm@19
 KLEE_CC       ?= $(KLEE_LLVM_BIN)/clang
 KLEE_LINK     ?= $(KLEE_LLVM_BIN)/llvm-link
 KLEE_NM       ?= $(KLEE_LLVM_BIN)/llvm-nm
-KLEE_RT_SRC   ?= $(filter-out web_runtime wasm_builtins_runtime,$(WASM_RT_SRC)) $(patsubst src/toolchain/compiler/runtime/%.c,%,$(filter-out %_tests.c,$(wildcard src/toolchain/compiler/runtime/klee/*.c)))
+KLEE_RT_SRC   ?= $(filter-out web_runtime wasm_builtins_runtime runtime_version,$(WASM_RT_SRC)) $(patsubst src/toolchain/compiler/runtime/%.c,%,$(filter-out %_tests.c,$(wildcard src/toolchain/compiler/runtime/klee/*.c)))
 KLEE_CFLAGS   ?= --target=x86_64-unknown-linux-gnu -nostdlibinc -isystem runtime/klee/include \
   -emit-llvm -c -g -O0 -Xclang -disable-O0-optnone -std=c11 $(WARN_MAX) -U_FORTIFY_SOURCE -fno-stack-protector \
   -fsanitize=undefined -fno-sanitize=function -DOSP_SYMBOLIC -DOSP_FLOAT_SPELLING_PORTABLE -D_GNU_SOURCE '-D__thread=' '-D_Thread_local='

@@ -1,0 +1,13 @@
+diff --git a/src/osprey/packages/bounded/src/interval_math.lean b/src/osprey/packages/bounded/src/interval_math.lean
+index 012d210b..e972f457 100644
+--- a/src/osprey/packages/bounded/src/interval_math.lean
++++ b/src/osprey/packages/bounded/src/interval_math.lean
+@@ -23,7 +23,7 @@ def differenceFits (a b : Int64) : Bool :=
+ /-- Whether `a * b` is an `int`: dividing the wrapped product gives `b` back. -/
+ def productFits (a b : Int64) : Bool :=
+   if a == 0 then true
+-  else if a == -1 then b != -9223372036854775808
++  else if a == -1 then true
+   else a * b / a == b
+ 
+ /-- `a + b`, held at the end of `int` that it passes. -/

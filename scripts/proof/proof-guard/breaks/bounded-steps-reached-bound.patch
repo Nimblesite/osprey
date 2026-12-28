@@ -1,0 +1,9 @@
+--- a/src/toolchain/crates/osprey-types/src/effect_rows/bounded.rs
++++ b/src/toolchain/crates/osprey-types/src/effect_rows/bounded.rs
+@@ -87,5 +87,5 @@ pub(super) fn guards(
+     };
+     let (low, high) = match relation {
+-        Some("<") => (left, right),
++        Some("<" | "<=") => (left, right),
+         Some(">") => (right, left),
+         _ => return Vec::new(),

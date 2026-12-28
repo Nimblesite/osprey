@@ -1,0 +1,4 @@
+a: number at a
+b: number at b
+let share = a / b
+show share

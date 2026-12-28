@@ -1,0 +1,13 @@
+diff --git a/src/toolchain/crates/osprey-types/src/effect_rows/positivity.lean b/src/toolchain/crates/osprey-types/src/effect_rows/positivity.lean
+index df4a904bc..bd71df44e 100644
+--- a/src/toolchain/crates/osprey-types/src/effect_rows/positivity.lean
++++ b/src/toolchain/crates/osprey-types/src/effect_rows/positivity.lean
+@@ -113,7 +113,7 @@ def takenBy (parameters : Map (List String) none) (places : List Place) (ty : Ty
+   match ty with
+   | .var _ => []
+   | .con name args => handed places name (parametersOf parameters name) args ++ takenEach parameters places args
+-  | .fun params ret => namesEach params ++ takenBy parameters places ret
++  | .fun params ret => namesEach (params.take 1) ++ takenBy parameters places ret
+   | .record _ fields => takenFields parameters places fields
+   | .union _ variants => takenEach parameters places variants
+ termination_by structural ty

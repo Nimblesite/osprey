@@ -1681,7 +1681,7 @@ def bind_at(env, i, name, value):
             print(e)
     ```
     ```output
-    2 ["b", "a"] []
+    2 ["a", "b"] []
     ```
     """
     frame = unwrap_or(listGet(env.frames, i), {})

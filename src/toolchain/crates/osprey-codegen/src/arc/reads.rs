@@ -6,6 +6,8 @@ use crate::tco::accumulator::{inserts, keeps_builtins, reads_list, rebinds};
 use osprey_ast::{Expr, InterpolatedPart, Stmt};
 use std::collections::{BTreeMap, BTreeSet};
 
+mod updates;
+
 /// Operators that always evaluate both operands, each once.
 const STRICT: [&str; 11] = ["+", "-", "*", "/", "%", "==", "!=", "<", "<=", ">", ">="];
 /// "More than once": every larger count means the same.
@@ -29,6 +31,18 @@ pub(super) struct Reads<'a> {
     /// The insert takes the list only after that, so a builtin reading it there
     /// is not a second read: `listAppend(xs, length(xs))` may move `xs`.
     growing: Vec<String>,
+    /// Bases of the updates being visited [MEM-REUSE-RECORD]: the new field
+    /// values are lowered before the update takes its base.
+    updating: Vec<String>,
+    /// Whether what is being visited is a `match` subject whose arms bind
+    /// nothing: its value is used up before any arm runs [MEM-REUSE-WHEN].
+    early: bool,
+    /// Names with a field read in that subject that was not counted. Whatever
+    /// takes the whole value later in the same subject comes after that read,
+    /// while its result may still be waiting to be used.
+    waiting: BTreeSet<String>,
+    /// Every name with such an uncounted read, whether or not it has ended.
+    uncounted: BTreeSet<String>,
     /// Whether the list builtins' names still mean the builtins.
     builtins: bool,
 }
@@ -103,7 +117,8 @@ impl<'ctx> Reads<'ctx> {
 
     /// `name` is read `count` more times on the path being visited.
     pub(super) fn add(&mut self, name: &str, count: u8) {
-        self.count(name, count);
+        let waited = u8::from(self.waiting.contains(name));
+        self.count(name, count.saturating_add(waited));
         let _ = self.whole.insert(name.to_owned());
     }
 
@@ -142,19 +157,22 @@ impl<'ctx> Reads<'ctx> {
             Expr::List(items, _) => self.visit_all(items),
             Expr::InterpolatedStr(parts) => self.visit_all(parts.iter().filter_map(embedded)),
             Expr::FieldAccess { target, .. } => match field_path(e) {
+                // Read before the update takes its base: no second read.
+                Some((root, _)) if self.ends_first(root) => {}
                 Some((root, path)) => self.add_part(root, path),
                 None => self.visit(target),
             },
             Expr::Unary { operand, .. } => self.visit(operand),
             Expr::TypeConstructor { name, fields, .. } => {
-                self.add(name, MANY);
-                self.visit_all(fields.iter().map(|field| &field.value));
+                let rebuilt = |cg| crate::aggregate::rebuilt_record(cg, name, fields);
+                if let Some((record, changed)) = self.cg.and_then(rebuilt) {
+                    self.update(record, &changed);
+                } else {
+                    self.add(name, MANY);
+                    self.visit_in_any_order(fields.iter().map(|field| &field.value));
+                }
             }
-            // An updated copy reads its base once, then each new field.
-            Expr::Update { record, fields } => {
-                self.add(record, 1);
-                self.visit_all(fields.iter().map(|field| &field.value));
-            }
+            Expr::Update { record, fields } => self.update(record, fields),
             _ => self.visit_control(e),
         }
     }
@@ -169,13 +187,13 @@ impl<'ctx> Reads<'ctx> {
             } => {
                 self.visit(function);
                 self.arguments(function, arguments);
-                self.visit_all(named_arguments.iter().map(|argument| &argument.value));
+                self.visit_in_any_order(named_arguments.iter().map(|argument| &argument.value));
             }
             Expr::Binary {
                 op, left, right, ..
             } => self.binary(op, left, right),
             Expr::Match { value, arms } => {
-                self.before_insert(value, arms.iter().map(|arm| &arm.body));
+                self.subject(value, arms);
                 let builtins = self.builtins;
                 self.branches(
                     arms.iter()
@@ -266,10 +284,13 @@ impl<'ctx> Reads<'ctx> {
             let mut reads = Reads {
                 cg: self.cg,
                 growing: self.growing.clone(),
+                updating: self.updating.clone(),
+                whole: self.whole.clone(),
                 builtins,
                 ..Reads::default()
             };
             reads.visit(body);
+            self.uncounted.append(&mut reads.uncounted);
             for (name, most) in reads.most {
                 let widest = joined.entry(name).or_default();
                 *widest = (*widest).max(most);

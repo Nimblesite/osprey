@@ -5,7 +5,10 @@
 //! identical past the sigil ([FLAVOR-BOUNDARY]). Implements spec 0026
 //! `[DOC-BODY-MARKDOWN]`, `[DOC-SECTIONS]`, `[DOC-DOCTEST-HARNESS]`.
 
-use osprey_ast::{DocComment, DocExample, DocScope};
+mod examples;
+
+use examples::parse_examples;
+use osprey_ast::{DocComment, DocScope};
 
 /// Strip one `///` or `//!` doc line's leading whitespace, marker, and one
 /// optional following space — leaving prose, code-fence indentation, and
@@ -134,96 +137,6 @@ fn parse_bullets(content: &str) -> Vec<(String, String)> {
             None => (l.to_string(), String::new()),
         })
         .collect()
-}
-
-/// The labels an example fence may carry. The spec spells an ML snippet
-/// ```` ```osprey-ml ````, and ML authors copy that, or the `ospml` extension.
-/// The label never selects the flavor: an example compiles in the flavor of the
-/// file that documents it.
-const EXAMPLE_LABELS: [&str; 3] = ["osprey", "osprey-ml", "ospml"];
-
-/// What an `output` fence with no example before it is reported as.
-const ORPHANED_OUTPUT: &str = "an `output` fence follows no example, so its expected output \
-    is never compared; put it directly after the ```osprey fence it belongs to";
-
-/// Extract the example fences, each optionally followed by an ```output```
-/// fence, into [`DocExample`]s. Implements [DOC-DOCTEST-HARNESS].
-///
-/// Every fence's body is consumed whole, whatever its label, so a line inside
-/// one is never mistaken for the opener of another. An `output` fence reached
-/// on its own belongs to no example: it is returned as a problem rather than
-/// dropped, because dropping it is how a wrong expectation used to pass.
-fn parse_examples(content: &str) -> (Vec<DocExample>, Vec<String>) {
-    let mut examples = Vec::new();
-    let mut problems = Vec::new();
-    let mut lines = content.lines().peekable();
-    while let Some(line) = lines.next() {
-        match fence_label(line) {
-            Some(DocExample::NATIVE_FENCE) => examples.push(example(&mut lines, true)),
-            Some(label) if EXAMPLE_LABELS.contains(&label) => {
-                examples.push(example(&mut lines, false));
-            }
-            Some(label) => {
-                drop(collect_fence(&mut lines));
-                if label == "output" {
-                    problems.push(ORPHANED_OUTPUT.to_owned());
-                }
-            }
-            None => {}
-        }
-    }
-    (examples, problems)
-}
-
-/// One example whose opening fence was just read, with the output fence that
-/// belongs to it.
-fn example<'a, I: Iterator<Item = &'a str>>(
-    lines: &mut std::iter::Peekable<I>,
-    native_only: bool,
-) -> DocExample {
-    let code = collect_fence(lines);
-    let expected_output = output_after(lines);
-    DocExample {
-        run: expected_output.is_some(),
-        code,
-        expected_output,
-        native_only,
-    }
-}
-
-/// The `output` fence directly after an example. Blank lines may separate the
-/// two — that is ordinary Markdown — but nothing else may: prose in between
-/// leaves the example compile-only and the fence an orphan the caller reports.
-fn output_after<'a, I: Iterator<Item = &'a str>>(
-    lines: &mut std::iter::Peekable<I>,
-) -> Option<String> {
-    while lines.peek().is_some_and(|line| line.trim().is_empty()) {
-        let _ = lines.next();
-    }
-    if lines.peek().and_then(|line| fence_label(line)) != Some("output") {
-        return None;
-    }
-    let _ = lines.next();
-    Some(collect_fence(lines))
-}
-
-/// The info string of a line that opens a fenced block, tolerant of leading
-/// indentation; `None` for any other line.
-fn fence_label(line: &str) -> Option<&str> {
-    line.trim_start().strip_prefix("```").map(str::trim)
-}
-
-/// Collect fenced-block lines until the closing fence; the iterator is left
-/// just past that fence.
-fn collect_fence<'a, I: Iterator<Item = &'a str>>(lines: &mut std::iter::Peekable<I>) -> String {
-    let mut body: Vec<&str> = Vec::new();
-    for l in lines.by_ref() {
-        if l.trim_start().starts_with("```") {
-            break;
-        }
-        body.push(l);
-    }
-    body.join("\n")
 }
 
 /// Parse a `# See also` body: `[Symbol]` links and bare URLs, comma- or
@@ -379,65 +292,6 @@ mod tests {
         assert_eq!(d.returns.as_deref(), Some("the output"));
         assert_eq!(d.since.as_deref(), Some("1.0"));
         assert!(d.body.is_empty(), "tag lines are removed from the body");
-    }
-
-    #[test]
-    fn doctest_fences_extract_with_expected_output() {
-        // [DOC-DOCTEST-HARNESS] the model retains code, output, and run mode.
-        let raw = "Doubles.\n\n# Examples\n```osprey\nprint(double(21))\n```\n```output\n42\n```";
-        let d = parse_doc(raw, DocScope::Outer);
-        assert_eq!(d.examples.len(), 1);
-        assert_eq!(d.examples[0].code, "print(double(21))");
-        assert_eq!(d.examples[0].expected_output.as_deref(), Some("42"));
-        assert!(d.examples[0].run);
-    }
-
-    #[test]
-    fn ml_labelled_fences_are_examples_like_osprey_ones() {
-        // [DOC-DOCTEST-HARNESS] the spec spells an ML snippet ```osprey-ml, so
-        // that label and the `ospml` extension both open an example.
-        for label in ["osprey-ml", "ospml"] {
-            let raw = format!(
-                "Doubles.\n\n# Examples\n```{label}\nprint (double 2)\n```\n```output\n4\n```"
-            );
-            let d = parse_doc(&raw, DocScope::Outer);
-            assert_eq!(d.examples.len(), 1, "{label}");
-            assert_eq!(
-                d.examples[0].expected_output.as_deref(),
-                Some("4"),
-                "{label}"
-            );
-            assert!(d.examples[0].run, "{label}");
-            assert!(d.example_problems.is_empty(), "{label}");
-        }
-    }
-
-    #[test]
-    fn blank_lines_may_separate_an_example_from_its_output() {
-        // [DOC-DOCTEST-HARNESS] a blank line before ```output is ordinary
-        // Markdown; it must not quietly make the example compile-only.
-        let raw = "Adds.\n\n# Examples\n```osprey\nprint(add(1, 2))\n```\n\n\n```output\n3\n```";
-        let d = parse_doc(raw, DocScope::Outer);
-        assert_eq!(d.examples.len(), 1);
-        assert_eq!(d.examples[0].expected_output.as_deref(), Some("3"));
-        assert!(d.examples[0].run);
-        assert_eq!(d.example_problems, Vec::<String>::new());
-    }
-
-    #[test]
-    fn an_output_fence_no_example_precedes_is_reported_not_dropped() {
-        // [DOC-DOCTEST-HARNESS] an unlabelled fence, or prose, before
-        // ```output leaves that output belonging to nothing. Dropping it is how
-        // a wrong expectation passed the gate.
-        for raw in [
-            "Adds.\n\n# Examples\n```\nprint(add(1, 2))\n```\n```output\n3\n```",
-            "Adds.\n\n# Examples\n```osprey\nprint(add(1, 2))\n```\nIt prints:\n```output\n3\n```",
-        ] {
-            let d = parse_doc(raw, DocScope::Outer);
-            assert_eq!(d.example_problems.len(), 1, "{raw}");
-            assert!(d.example_problems[0].contains("`output` fence"), "{raw}");
-            assert!(d.examples.iter().all(|example| !example.run), "{raw}");
-        }
     }
 
     #[test]

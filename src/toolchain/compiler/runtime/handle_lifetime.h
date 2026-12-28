@@ -18,9 +18,7 @@
 //
 // The last holder to let go frees it through its own `free`. Spawn starts with
 // two holders, the handle and the runner; a channel with one, its handle.
-// src/toolchain/benchmarks/proof/tools/FiberLifetime.lean proves, with Osprey's
-// proof kernel, that this count frees exactly when its last holder lets go and
-// that no holder ever reads a freed one.
+// `fiber_runtime_tests` and `memory_ownership_tests` check that; no theorem does.
 //
 // A handle's finalizer runs inside the memory backend, which may hold its heap
 // lock or have stopped the world, so it takes no lock, allocates nothing and
@@ -50,19 +48,21 @@ typedef struct HeldHandle {
 // Objects whose handles died, waiting for the runtime to drop their holds.
 static _Atomic(Held *) dead_handles;
 
-static void held_init(Held *held, int64_t holders, void (*free_held)(Held *)) {
+// The three are never inlined: the archive keeps them as functions of their own,
+// which is what the proof of them is about.
+__attribute__((noinline)) static void held_init(Held *held, int64_t holders, void (*free_held)(Held *)) {
   atomic_init(&held->holders, holders);
   held->dead_next = NULL;
   held->free = free_held;
 }
 
-static void held_hold(Held *held) {
+__attribute__((noinline)) static void held_hold(Held *held) {
   atomic_fetch_add_explicit(&held->holders, 1, memory_order_relaxed);
 }
 
 // Lets go of one hold; the last one frees. The release order makes every
 // earlier holder's writes visible to the one that frees.
-static void held_release(Held *held) {
+__attribute__((noinline)) static void held_release(Held *held) {
   if (held && atomic_fetch_sub_explicit(&held->holders, 1, memory_order_acq_rel) == 1) {
     held->free(held);
   }
@@ -102,7 +102,7 @@ __attribute__((constructor)) static void handle_lifetime_register(void) {
 // has no failure branch for one, so a refusal stops the run by `site`
 // [MEM-REFUSED-STOP].
 static HeldHandle *held_handle_new(int64_t meta, const char *site) {
-  HeldHandle *handle = osp_alloc_tagged_noinit(sizeof(HeldHandle), meta);
+  HeldHandle *handle = osp_try_alloc_tagged_noinit(sizeof(HeldHandle), meta);
   if (!handle) {
     osp_alloc_refused(site, sizeof(HeldHandle));
   }

@@ -13,7 +13,7 @@ Osprey keeps everyday code on Hindley-Milner inference, so you never write these
 // osprey: types=bounded
 ```
 
-The header works in every flavor, behind that flavor's own comment marker: `# osprey: types=bounded` in a Python file, `// osprey: types=bounded` in TypeScript. `bounded` reads its `@bound` lines the same way.
+The header works in every flavor, behind that flavor's own comment marker, such as `# osprey: types=bounded` in Python.
 
 Two disciplines ship today, each as an Osprey package you add to `osprey.toml`:
 
@@ -81,6 +81,8 @@ The program prints `admin true, guest false, via editor ada as editor reads`. Sw
 ```text
 access.ospml:11:5: dependent/kernel: type mismatch: `a` has type `Admin` but `Editor` was expected
 ```
+
+`sums.ospml` proves checked 64-bit addition for every pair of words, with no axiom, and prints `largest 9223372036854775807`. For explanatory value only - code not correct by construction: the compiler's checked add is not generated from it.
 
 ## What is checked today
 

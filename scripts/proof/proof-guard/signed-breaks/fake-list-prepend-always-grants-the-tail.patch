@@ -1,0 +1,11 @@
+--- a/src/toolchain/compiler/runtime/list_rules_gen.h
++++ b/src/toolchain/compiler/runtime/list_rules_gen.h
+@@ -59,7 +59,7 @@
+   if (into_tail) {
+     return OSP_LIST_OWN_TAIL;
+   }
+-  return OSP_LIST_OWN_FRONT;
++  return OSP_LIST_OWN_TAIL;
+ }
+ 
+ // Whether an append may write the next slot of the tail in place.

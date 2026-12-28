@@ -1,0 +1,4 @@
+7:4: The arm `n: string` can never match, because the value has type `int`. Write `n: int`, or match on an `any` value to test its type.
+11:4: The arm `n: List<string>` can never match, because the value has type `List<int>`. Write `n: List<int>`, or match on an `any` value to test its type.
+15:4: The arm `c: Circle` can never match, because the value has type `Shape`. Write `c: Shape`, or match on an `any` value to test its type.
+19:4: The arm `n: string` can never match, because the value has type `int`. Write `n: int`, or match on an `any` value to test its type.

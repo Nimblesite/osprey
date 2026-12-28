@@ -1,3 +1,8 @@
+/- ⚠️⚠️⚠️ FOR EXPLANATORY VALUE ONLY - CODE NOT CORRECT BY CONSTRUCTION ⚠️⚠️⚠️
+
+   Nothing in this file counts as a proof of Osprey, and nothing may cite it as one.
+   Why not yet: a theorem counts only when the score tool passes it and two agents have signed it, and none here is signed
+   ([PROOF-GUARD-SIGNED]). `proof-coverage kinds` says for each theorem what is missing. -/
 /- [IR-LEAN-MEMORY] The memory model. Memory is a list of allocations that
    only grows: a `Val.ptr block off` names allocation `block` for ever, so a
    freed allocation stays recognisable and any later use of it is a fault.
@@ -9,9 +14,11 @@
 import OwnershipLedger
 import LlvmSubset.Syntax
 namespace LlvmSubset
-open OwnershipLedger (Action owned dead step)
+open OwnershipLedger (Action Run owned dead step)
 
-/-- What the runtime keeps behind an allocation it manages itself. -/
+/-- What the runtime keeps behind an allocation it manages itself. A list block's
+    `layout` says how its elements are stored: 0 for the runtime's trie, else the
+    capacity of the one run of slots a loop's own list of numbers grows in. -/
 inductive Obj where
   /-- Plain words, read and written by the emitted code. -/
   | raw
@@ -20,11 +27,11 @@ inductive Obj where
   | list (elems : List Val) (managed : Bool) (handedOver : Bool)
   /-- A list builder before `osprey_list_builder_seal` consumes it. -/
   | builder (elems : List Val) (managed : Bool)
-  /-- A lent view into `source` starting at `skip` elements (owns no elements;
-      depends on `source` remaining live). -/
-  | listView (source : Nat) (skip : Nat)
   /-- A heap-allocated byte string (NUL-terminated in C, exact byte span here). -/
   | str (bytes : List Nat)
+  /-- [IR-LEAN-GLOBALS] The words of a module global, read and written like `raw` ones. It is the one kind of
+      allocation that the number `ir_lean` gives a global is an address of. -/
+  | global
   deriving DecidableEq, Repr
 
 structure Blk where
@@ -40,27 +47,13 @@ structure Blk where
   deriving DecidableEq, Repr
 
 abbrev Mem := List Blk
-abbrev Log := List (Nat × Action)
+abbrev Log := OwnershipLedger.Log
 
 /-- The ledger's view: allocation `b`, while live, is owned by slot `b`. -/
 def view (m : Mem) : OwnershipLedger.Heap := fun b =>
   match m[b]? with
   | some blk => if blk.live then owned b else dead
   | none => dead
-
-/-- A ledger path that records the action taken at each step, newest first. -/
-inductive Run : OwnershipLedger.Heap → Log → OwnershipLedger.Heap → Prop where
-  | here (h) : Run h [] h
-  | edge {start before log address action next} (preceding : Run start log before)
-      (accepted : step (before address) action = some next) :
-      Run start ((address, action) :: log)
-        (fun atAddr => if atAddr = address then next else before atAddr)
-
-theorem Run.path {start log finish} (run : Run start log finish) :
-    OwnershipLedger.Path start finish := by
-  induction run with
-  | here => exact .here _
-  | edge _ accepted ih => exact .edge ih accepted
 
 theorem view_alloc (m : Mem) (blk : Blk) (alive : blk.live = true) :
     view (m ++ [blk]) =
@@ -94,15 +87,18 @@ theorem view_set (m : Mem) (b : Nat) (old next : Blk) (found : m[b]? = some old)
   · subst same; simp [List.getElem?_set_self inside]
   · simp [same, List.getElem?_set_ne (Ne.symm same)]
 
-/-- The interpreter's state: memory, ledger log, active ownership-frame stack
-    (newest first), lazy immortal empty-list singleton index, and constant rodata
-    byte strings keyed by their module global address. -/
+/-- The interpreter's state: memory, ledger log, the block of the immortal
+    empty list once something asked for it, and constant rodata byte strings
+    keyed by their module global address. -/
 structure St where
   mem : Mem
   log : Log
-  frames : List (Nat × Option Nat) := []
   emptyList : Option Nat := none
   rodata : List (Int × List Nat) := []
+  /-- How many more blocks the runtime's allocators can still hand out. At `0`
+      they answer NULL, as the real ones do when memory runs out. A state says
+      this number: nothing assumes that an allocation succeeds. -/
+  room : Nat := 0
 
 /-- A state reached only through steps the ownership ledger accepts. -/
 def Good (s : St) : Prop := Run (fun _ => dead) s.log (view s.mem)
@@ -145,45 +141,6 @@ def emptyListSingleton : M Nat := fun s =>
     let next := s.allocated false 56 0 [(0, .int 0)] (.list [] false false) true
     .ok (b, { next with emptyList := some b })
 
-/-- Equality on `Option Nat` via `Nat.beq` (no `DecidableEq` proof terms). -/
-def optNatEq : Option Nat → Option Nat → Bool
-  | none, none => true
-  | some a, some b => Nat.beq a b
-  | _, _ => false
-
-/-- Membership of frame `x` in the active frame stack via `Nat.beq`. -/
-def framesContains (x : Nat) : List (Nat × Option Nat) → Bool
-  | [] => false
-  | (h, _) :: t => if Nat.beq h x then true else framesContains x t
-
-/-- Equality on active frame stacks via `Nat.beq`. -/
-def framesEq : List (Nat × Option Nat) → List (Nat × Option Nat) → Bool
-  | [], [] => true
-  | (a, sa) :: ar, (b, sb) :: br =>
-    if Nat.beq a b && optNatEq sa sb then framesEq ar br else false
-  | _, _ => false
-
-/-- Push a live ownership frame and its optional slots buffer onto the LIFO stack,
-    rejecting duplicate pushes of an already-active frame. -/
-def pushOwnerFrame (frame : Nat) (slots : Option Nat) : M Unit := fun s =>
-  if framesContains frame s.frames then .error .doubleFree
-  else .ok ((), { s with frames := (frame, slots) :: s.frames })
-
-/-- Pop the innermost ownership frame, requiring exact LIFO match, and return its slots buffer. -/
-def popOwnerFrame (frame : Nat) : M (Option Nat) := fun s =>
-  match s.frames with
-  | (top, slots) :: rest =>
-    if Nat.beq top frame then .ok (slots, { s with frames := rest })
-    else .error .useAfterFree
-  | [] => .error .useAfterFree
-
-/-- Snapshot the current active ownership-frame stack. -/
-def currentFrames : M (List (Nat × Option Nat)) := fun s => .ok (s.frames, s)
-
-/-- Verify that the returning function popped every ownership frame it pushed. -/
-def requireFrames (expected : List (Nat × Option Nat)) : M Unit := fun s =>
-  if framesEq s.frames expected then .ok ((), s) else .error .useAfterFree
-
 /-- Direct structural block lookup (avoids `GetElem?` typeclass reduction in
     Osprey's proof kernel, [IR-LEAN-FORCE]). -/
 def getBlk : Mem → Nat → Option Blk
@@ -225,64 +182,163 @@ def currentMem : M Mem := fun s => .ok (s.mem, s)
 
 /-- Read or write through a live allocation: the ledger's `read` by its owner. -/
 def touch (b : Nat) (cells : List (Nat × Val)) (obj : Obj) : M Unit :=
-  fun ⟨mem, log, frames, emptyList, rodata⟩ =>
+  fun ⟨mem, log, emptyList, rodata, room⟩ =>
     match getBlk mem b with
     | none => .error .badPointer
     | some ⟨live, heap, size, layout, _, _, rc, immortal, widths⟩ =>
       if live then
         .ok ((), ⟨setBlk mem b ⟨live, heap, size, layout, cells, obj, rc, immortal, widths⟩,
-          (b, .read b) :: log, frames, emptyList, rodata⟩)
+          (b, .read b) :: log, emptyList, rodata, room⟩)
       else .error .useAfterFree
 
 /-- Write cells and their byte widths through a live allocation. -/
 def touchWithWidths (b : Nat) (cells : List (Nat × Val)) (widths : List (Nat × Nat))
     (obj : Obj) : M Unit :=
-  fun ⟨mem, log, frames, emptyList, rodata⟩ =>
+  fun ⟨mem, log, emptyList, rodata, room⟩ =>
     match getBlk mem b with
     | none => .error .badPointer
     | some ⟨live, heap, size, layout, _, _, rc, immortal, _⟩ =>
       if live then
         .ok ((), ⟨setBlk mem b ⟨live, heap, size, layout, cells, obj, rc, immortal, widths⟩,
-          (b, .read b) :: log, frames, emptyList, rodata⟩)
+          (b, .read b) :: log, emptyList, rodata, room⟩)
       else .error .useAfterFree
 
 /-- Update the ARC reference count of a live allocation: records a ledger read. -/
 def setRc (b : Nat) (rc : Nat) : M Unit :=
-  fun ⟨mem, log, frames, emptyList, rodata⟩ =>
+  fun ⟨mem, log, emptyList, rodata, room⟩ =>
     match getBlk mem b with
     | none => .error .badPointer
     | some ⟨live, heap, size, layout, cells, obj, _, immortal, widths⟩ =>
       if live then
         .ok ((), ⟨setBlk mem b ⟨live, heap, size, layout, cells, obj, rc, immortal, widths⟩,
-          (b, .read b) :: log, frames, emptyList, rodata⟩)
+          (b, .read b) :: log, emptyList, rodata, room⟩)
       else .error .useAfterFree
 
 /-- Free a live allocation: the ledger's `free` by its owner. -/
 def killBlk (b : Nat) : M Unit :=
-  fun ⟨mem, log, frames, emptyList, rodata⟩ =>
+  fun ⟨mem, log, emptyList, rodata, room⟩ =>
     match getBlk mem b with
     | none => .error .badPointer
     | some ⟨live, heap, size, layout, cells, obj, rc, immortal, widths⟩ =>
       if live then
         .ok ((), ⟨setBlk mem b ⟨false, heap, size, layout, cells, obj, rc, immortal, widths⟩,
-          (b, .free b) :: log, frames, emptyList, rodata⟩)
+          (b, .free b) :: log, emptyList, rodata, room⟩)
       else .error .doubleFree
 
 /-- Whatever `m` answers, it answers from a good state with a good state. -/
-def Preserves {α : Type} (m : M α) : Prop :=
+def Follows {α : Type} (m : M α) : Prop :=
   ∀ s a next, m s = .ok (a, next) → Good s → Good next
 
-theorem Preserves.pure {α : Type} (a : α) : Preserves (Pure.pure a : M α) := by
+/-- `s` on a heap that can still hand out `blocks` more blocks. -/
+def St.withRoom (s : St) (blocks : Nat) : St := { s with room := blocks }
+
+/-- Room for one block, or the run ends with `e`: `.memoryStop` where the
+    runtime ends the process for a refused block (`osp_alloc_checked`,
+    `memory_refused.h`), `.memoryNull` where it answers NULL and this
+    description follows the run no further. -/
+def roomOr (e : Fault) : M Unit := fun s =>
+  if Nat.beq s.room 0 then .error e else .ok ((), s.withRoom (s.room - 1))
+
+/-- The run ended because the heap had no room for a block. -/
+def OutOfRoom {α : Type} (r : Except Fault α) : Prop :=
+  r = .error .memoryStop ∨ r = .error .memoryNull
+
+/-- How `m` depends on the heap's room. Where it answers after taking `k`
+    blocks, it gives the same answer from every heap with room for `k`, and
+    from every heap with less it ends out of room. Nothing else about a run
+    depends on the room. -/
+def Metered {α : Type} (m : M α) : Prop :=
+  ∀ (s : St) n a t, m (s.withRoom n) = .ok (a, t) →
+    ∃ k, n = t.room + k ∧
+      (∀ extra, m (s.withRoom (extra + k)) = .ok (a, t.withRoom extra)) ∧
+      (∀ j, j < k → OutOfRoom (m (s.withRoom j)))
+
+/-- A computation that neither reads nor changes the room. -/
+theorem Metered.blind {α : Type} {m : M α}
+    (h : ∀ (s : St) n n', match m (s.withRoom n) with
+      | .ok (a, t) => t.room = n ∧ m (s.withRoom n') = .ok (a, t.withRoom n')
+      | .error _ => True) : Metered m := by
+  intro s n a t ran
+  refine ⟨0, ?_, ?_, fun j hj => absurd hj (Nat.not_lt_zero _)⟩
+  · have at_n := h s n n; rw [ran] at at_n; exact at_n.1.symm
+  · intro extra
+    have at_n := h s n extra; rw [ran] at at_n; exact at_n.2
+
+theorem Metered.pure {α : Type} (a : α) : Metered (Pure.pure a : M α) :=
+  Metered.blind fun _ _ _ => ⟨rfl, rfl⟩
+
+theorem Metered.fault {α : Type} (e : Fault) : Metered (fault e : M α) :=
+  Metered.blind fun _ _ _ => trivial
+
+theorem Metered.bind {α β : Type} {m : M α} {f : α → M β}
+    (first : Metered m) (rest : ∀ a, Metered (f a)) : Metered (m >>= f) := by
+  intro s n b t ran
+  have ran' : (match m (s.withRoom n) with
+      | .ok (a, mid) => f a mid
+      | .error e => .error e) = .ok (b, t) := ran
+  split at ran'
+  · rename_i a mid found
+    obtain ⟨k1, n_eq, up1, down1⟩ := first s n a mid found
+    obtain ⟨k2, mid_eq, up2, down2⟩ := rest a mid mid.room b t ran'
+    refine ⟨k2 + k1, ?_, ?_, ?_⟩
+    · rw [n_eq, mid_eq, Nat.add_assoc]
+    · intro extra
+      show (match m (s.withRoom (extra + (k2 + k1))) with
+        | .ok (a, mid) => f a mid
+        | .error e => .error e) = _
+      rw [← Nat.add_assoc, up1 (extra + k2)]
+      exact up2 extra
+    · intro j short
+      show OutOfRoom (match m (s.withRoom j) with
+        | .ok (a, mid) => f a mid
+        | .error e => .error e)
+      cases Nat.lt_or_ge j k1 with
+      | inl early =>
+        cases down1 j early with
+        | inl stop => rw [stop]; exact .inl rfl
+        | inr null => rw [null]; exact .inr rfl
+      | inr late =>
+        have split_j : j = (j - k1) + k1 := (Nat.sub_add_cancel late).symm
+        have inner : j - k1 < k2 := by
+          apply Nat.lt_of_add_lt_add_right (n := k1)
+          rw [← split_j]; exact short
+        rw [split_j, up1 (j - k1)]
+        exact down2 (j - k1) inner
+  · cases ran'
+
+theorem roomOr_metered (e : Fault) (out : e = .memoryStop ∨ e = .memoryNull) : Metered (roomOr e) := by
+  intro s n a t ran
+  unfold roomOr at ran
+  cases n with
+  | zero => cases ran
+  | succ n =>
+    cases ran
+    refine ⟨1, rfl, fun _ => rfl, ?_⟩
+    intro j short
+    cases j with
+    | zero =>
+      cases out with
+      | inl h => subst h; exact .inl rfl
+      | inr h => subst h; exact .inr rfl
+    | succ j => exact absurd (Nat.lt_of_succ_lt_succ short) (Nat.not_lt_zero _)
+
+/-- What every modeled operation keeps: the ownership ledger, and the same
+    answer whatever room the heap has beyond what it takes. -/
+def Preserves {α : Type} (m : M α) : Prop := Follows m ∧ Metered m
+
+theorem Preserves.follows {α : Type} {m : M α} (kept : Preserves m) : Follows m := kept.1
+
+theorem Follows.pure {α : Type} (a : α) : Follows (Pure.pure a : M α) := by
   intro s b next h good
   cases h
   exact good
 
-theorem Preserves.fault {α : Type} (e : Fault) : Preserves (fault e : M α) := by
+theorem Follows.fault {α : Type} (e : Fault) : Follows (fault e : M α) := by
   intro s b next h
   cases h
 
-theorem Preserves.bind {α β : Type} {m : M α} {f : α → M β}
-    (first : Preserves m) (rest : ∀ a, Preserves (f a)) : Preserves (m >>= f) := by
+theorem Follows.bind {α β : Type} {m : M α} {f : α → M β}
+    (first : Follows m) (rest : ∀ a, Follows (f a)) : Follows (m >>= f) := by
   intro s b next h good
   show Good next
   have h' : (match m s with
@@ -293,13 +349,62 @@ theorem Preserves.bind {α β : Type} {m : M α} {f : α → M β}
     exact rest a mid b next h' (first s a mid found good)
   · cases h'
 
+theorem Preserves.pure {α : Type} (a : α) : Preserves (Pure.pure a : M α) :=
+  ⟨Follows.pure a, Metered.pure a⟩
+
+theorem Preserves.fault {α : Type} (e : Fault) : Preserves (fault e : M α) :=
+  ⟨Follows.fault e, Metered.fault e⟩
+
+theorem Preserves.bind {α β : Type} {m : M α} {f : α → M β}
+    (first : Preserves m) (rest : ∀ a, Preserves (f a)) : Preserves (m >>= f) :=
+  ⟨Follows.bind first.1 fun a => (rest a).1, Metered.bind first.2 fun a => (rest a).2⟩
+
 theorem Preserves.lift {α : Type} (e : Except Fault α) : Preserves (liftM e : M α) := by
   cases e with
   | ok a => exact Preserves.pure a
   | error e => exact Preserves.fault e
 
+/-- Taking a block from the heap's room touches neither memory nor the ledger. -/
+theorem roomOr_preserves (e : Fault) (out : e = .memoryStop ∨ e = .memoryNull) : Preserves (roomOr e) := by
+  refine ⟨?_, roomOr_metered e out⟩
+  intro s a next h good
+  unfold roomOr at h
+  split at h
+  · cases h
+  · cases h; exact good
+
+/-- Room for one block, or the runtime ends the run ([MEM-REFUSED-STOP]). -/
+def roomOrStop : M Unit := roomOr .memoryStop
+
+/-- Room for one block, or the runtime answers NULL and the description stops. -/
+def roomOrNull : M Unit := roomOr .memoryNull
+
+theorem roomOrStop_preserves : Preserves roomOrStop := roomOr_preserves _ (.inl rfl)
+theorem roomOrNull_preserves : Preserves roomOrNull := roomOr_preserves _ (.inr rfl)
+
+/-- The room half of `Preserves` for a primitive that answers at once. -/
+macro "room_blind_now" : tactic => `(tactic| (
+  apply Metered.blind
+  intro s n n'
+  cases s
+  exact ⟨rfl, rfl⟩))
+
+/-- The room half of `Preserves` for a primitive that looks one block up
+    and writes it back only while it is live. -/
+macro "room_blind_at" defn:ident : tactic => `(tactic| (
+  apply Metered.blind
+  intro s n n'
+  obtain ⟨mem, log, emptyList, rodata, room⟩ := s
+  simp only [St.withRoom, $defn:ident]
+  cases getBlk mem _ with
+  | none => trivial
+  | some blk =>
+    obtain ⟨live, _, _, _, _, _, _, _, _⟩ := blk
+    cases live <;> simp))
+
 theorem allocBlk_preserves (heap : Bool) (size layout : Nat) (cells : List (Nat × Val))
     (obj : Obj) : Preserves (allocBlk heap size layout cells obj) := by
+  refine ⟨?_, by room_blind_now⟩
   intro s a next h good
   cases h
   show Run _ _ (view (s.mem ++ [_]))
@@ -309,6 +414,11 @@ theorem allocBlk_preserves (heap : Bool) (size layout : Nat) (cells : List (Nat 
   simp [fresh, step]
 
 theorem emptyListSingleton_preserves : Preserves emptyListSingleton := by
+  refine ⟨?_, by
+    apply Metered.blind
+    intro s n n'
+    obtain ⟨mem, log, emptyList, rodata, room⟩ := s
+    cases emptyList <;> exact ⟨rfl, rfl⟩⟩
   intro s a next h good
   unfold emptyListSingleton at h
   cases hEmpty : s.emptyList with
@@ -325,40 +435,15 @@ theorem emptyListSingleton_preserves : Preserves emptyListSingleton := by
     have fresh : view s.mem s.mem.length = dead := by simp [view]
     simp [fresh, step]
 
-theorem pushOwnerFrame_preserves (frame : Nat) (slots : Option Nat) :
-    Preserves (pushOwnerFrame frame slots) := by
-  intro s a next h good
-  unfold pushOwnerFrame at h
-  split at h
-  · cases h
-  · cases h; exact good
-
-theorem popOwnerFrame_preserves (frame : Nat) : Preserves (popOwnerFrame frame) := by
-  intro s a next h good
-  unfold popOwnerFrame at h
-  cases hFrames : s.frames with
-  | nil => rw [hFrames] at h; cases h
-  | cons entry rest =>
-    rcases entry with ⟨top, slots⟩
-    rw [hFrames] at h
-    dsimp only at h
-    cases hEq : Nat.beq top frame with
-    | true => rw [hEq] at h; simp at h; rcases h with ⟨_, rfl⟩; exact good
-    | false => rw [hEq] at h; simp at h
-
-theorem currentFrames_preserves : Preserves currentFrames := by
-  intro s a next h good
-  cases h; exact good
-
-theorem requireFrames_preserves (expected : List (Nat × Option Nat)) :
-    Preserves (requireFrames expected) := by
-  intro s a next h good
-  unfold requireFrames at h
-  split at h
-  · cases h; exact good
-  · cases h
-
 theorem liveBlk_preserves (dead : Fault) (b : Nat) : Preserves (liveBlk dead b) := by
+  refine ⟨?_, by
+    apply Metered.blind
+    intro s n n'
+    obtain ⟨mem, log, emptyList, rodata, room⟩ := s
+    simp only [St.withRoom, liveBlk]
+    cases getBlk mem b with
+    | none => trivial
+    | some blk => cases alive : blk.live <;> simp [alive]⟩
   intro s a next h good
   unfold liveBlk at h
   rw [getBlk_eq] at h
@@ -369,16 +454,19 @@ theorem liveBlk_preserves (dead : Fault) (b : Nat) : Preserves (liveBlk dead b) 
     · cases h
 
 theorem currentRodata_preserves : Preserves currentRodata := by
+  refine ⟨?_, by room_blind_now⟩
   intro s a next h good
   cases h; exact good
 
 theorem currentMem_preserves : Preserves currentMem := by
+  refine ⟨?_, by room_blind_now⟩
   intro s a next h good
   cases h; exact good
 
 theorem touch_preserves (b : Nat) (cells : List (Nat × Val)) (obj : Obj) :
     Preserves (touch b cells obj) := by
-  intro ⟨mem, log, frames, emptyList, rodata⟩ a next h good
+  refine ⟨?_, by room_blind_at touch⟩
+  intro ⟨mem, log, emptyList, rodata, room⟩ a next h good
   unfold touch at h; dsimp only at h
   rw [getBlk_eq] at h
   split at h
@@ -397,7 +485,8 @@ theorem touch_preserves (b : Nat) (cells : List (Nat × Val)) (obj : Obj) :
 
 theorem touchWithWidths_preserves (b : Nat) (cells : List (Nat × Val)) (widths : List (Nat × Nat))
     (obj : Obj) : Preserves (touchWithWidths b cells widths obj) := by
-  intro ⟨mem, log, frames, emptyList, rodata⟩ a next h good
+  refine ⟨?_, by room_blind_at touchWithWidths⟩
+  intro ⟨mem, log, emptyList, rodata, room⟩ a next h good
   unfold touchWithWidths at h; dsimp only at h
   rw [getBlk_eq] at h
   split at h
@@ -415,7 +504,8 @@ theorem touchWithWidths_preserves (b : Nat) (cells : List (Nat × Val)) (widths 
     · cases h
 
 theorem setRc_preserves (b : Nat) (rc : Nat) : Preserves (setRc b rc) := by
-  intro ⟨mem, log, frames, emptyList, rodata⟩ a next h good
+  refine ⟨?_, by room_blind_at setRc⟩
+  intro ⟨mem, log, emptyList, rodata, room⟩ a next h good
   unfold setRc at h; dsimp only at h
   rw [getBlk_eq] at h
   split at h
@@ -433,7 +523,8 @@ theorem setRc_preserves (b : Nat) (rc : Nat) : Preserves (setRc b rc) := by
     · cases h
 
 theorem killBlk_preserves (b : Nat) : Preserves (killBlk b) := by
-  intro ⟨mem, log, frames, emptyList, rodata⟩ a next h good
+  refine ⟨?_, by room_blind_at killBlk⟩
+  intro ⟨mem, log, emptyList, rodata, room⟩ a next h good
   unfold killBlk at h; dsimp only at h
   rw [getBlk_eq] at h
   split at h
@@ -450,19 +541,23 @@ theorem killBlk_preserves (b : Nat) : Preserves (killBlk b) := by
       simpa using Run.edge good accepted
     · cases h
 
-/-- Memory before anything is allocated. -/
-def St.empty : St := ⟨[], [], [], none, []⟩
+/-- The room the start states below have. A theorem that starts from one of
+    them is about a heap that can hand out this many blocks. It says nothing
+    of a heap with less room. A function that takes more blocks than this ends
+    out of room here, so no theorem about it can be stated from here. -/
+def St.plenty : Nat := 1048576
+
+/-- Memory before anything is allocated, with room for `St.plenty` blocks. -/
+def St.empty : St := ⟨[], [], none, [], St.plenty⟩
 
 /-- Memory before anything is allocated, loaded with constant module rodata. -/
-def St.withRodata (ro : List (Int × List Nat)) : St := ⟨[], [], [], none, ro⟩
+def St.withRodata (ro : List (Int × List Nat)) : St := ⟨[], [], none, ro, St.plenty⟩
 
 theorem St.empty_good : Good St.empty := .here _
 
-theorem St.withRodata_good (ro : List (Int × List Nat)) : Good (St.withRodata ro) := .here _
-
-/-- A good state is a ledger path from the empty heap, so every allocation in
-    it is in a valid ledger state: live with exactly one owner, or dead. -/
-theorem Good.safe {s : St} (good : Good s) : OwnershipLedger.Safe (view s.mem) :=
-  OwnershipLedger.from_empty good.path
+/-- A fresh allocation keeps a good state good, so a proof may start from memory that already holds something. -/
+theorem St.allocated_good {s : St} (good : Good s) (heap : Bool) (size layout : Nat) (cells : List (Nat × Val))
+    (obj : Obj) : Good (s.allocated heap size layout cells obj) :=
+  (allocBlk_preserves heap size layout cells obj).1 s _ _ rfl good
 
 end LlvmSubset

@@ -36,6 +36,8 @@ static int interrupted_poll;
 // What each server-socket primitive answers; zero is success.
 static int socket_result = MOCK_SERVER_SOCKET, setsockopt_result, bind_result, listen_result;
 
+static uint64_t send_deadline = UINT64_MAX; // no send may start at this time or later
+
 static int mock_shutdown(int socket_fd, int how);
 
 static void reset_script(const SendAction *actions, size_t count) {
@@ -74,6 +76,7 @@ static ssize_t mock_send(int socket_fd, const void *data, size_t length,
   assert(socket_fd == MOCK_CLIENT_SOCKET);
   assert(flags == HTTP_RESPONSE_SEND_FLAGS);
   assert(script_remaining > 0);
+  assert(write_clock < send_deadline && "no write starts after the reply's deadline");
   SendAction action = *script_cursor;
   script_cursor++;
   script_remaining--;
@@ -258,6 +261,8 @@ static void test_response_shares_the_write_deadline_across_head_and_body(void) {
   assert(script_remaining == 1 && captured_length > 4);
   assert(memcmp(captured + captured_length - 4, "\r\n\r\n", 4) == 0);
 }
+
+#include "http_server_deadline_tests.h"
 
 // [HTTP-SERVER] "httpCreateServer answers a positive handle. httpListen and
 // httpStopServer answer 0. A failed bind or an invalid handle is an Error, so a
@@ -444,6 +449,7 @@ int main(void) {
   test_writable_response_does_not_poll();
   test_response_retries_a_temporarily_unwritable_socket();
   test_response_shares_the_write_deadline_across_head_and_body();
+  test_no_write_starts_after_the_deadline();
   test_short_writes_and_eintr_are_retried();
   test_empty_buffer_needs_no_socket_call();
   test_create_listen_stop_refusals();

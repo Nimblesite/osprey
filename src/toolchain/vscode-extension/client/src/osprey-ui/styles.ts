@@ -114,7 +114,6 @@ button, input, textarea, select { font: inherit; color: inherit; }
 .osp-media-video { background: var(--osp-board, #202723); }
 @media (forced-colors: active) { .osp-editor-mirror { display: none; } .osp-editor textarea { color: CanvasText; } }
 button { cursor: pointer; }
-.osp-button-filled { background: var(--osp-brand-accent, var(--osp-accent-strong)); color: var(--osp-brand-canvas, var(--osp-surface)); border-radius: 5px; }
 button:disabled { cursor: default; opacity: .48; }
 button[data-paused]:disabled { opacity: 1; animation: osp-paused 0s 250ms forwards; }
 @keyframes osp-paused { to { opacity: .48; } }
@@ -210,7 +209,8 @@ button[data-paused]:disabled { opacity: 1; animation: osp-paused 0s 250ms forwar
 .osp-button { display: inline-flex; align-items: center; justify-content: center; gap: 7px; border: 1px solid var(--osp-border); background: var(--osp-raised); color: var(--osp-text); border-radius: 8px; padding: 7px 12px; min-height: 32px; transition: background var(--osp-motion), border-color var(--osp-motion); }
 .osp-button:hover:not(:disabled) { border-color: var(--osp-accent); background: color-mix(in srgb, var(--osp-accent) 8%, var(--osp-raised)); }
 .osp-button-prominent { background: var(--osp-accent-strong); border-color: transparent; color: light-dark(#ffffff, #06111f); font-weight: 650; }
-.osp-button-prominent:hover:not(:disabled) { background: color-mix(in srgb, var(--osp-brand-accent, #22b8cf) 82%, white); }
+.osp-button-filled { background: var(--osp-brand-accent, var(--osp-accent-strong)); color: var(--osp-brand-canvas, var(--osp-surface)); border-radius: 5px; }
+.osp-button-prominent:hover:not(:disabled), .osp-button-filled:hover:not(:disabled) { background: color-mix(in srgb, var(--osp-brand-accent, #22b8cf) 82%, white); }
 .osp-button-destructive { color: var(--osp-danger); border-color: color-mix(in srgb, var(--osp-danger) 55%, transparent); background: transparent; }
 .osp-button-destructive:hover:not(:disabled) { background: color-mix(in srgb, var(--osp-danger) 10%, transparent); border-color: var(--osp-danger); }
 .osp-button .codicon { font-size: 15px; }

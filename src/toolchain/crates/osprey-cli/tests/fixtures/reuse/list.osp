@@ -1,0 +1,60 @@
+// [MEM-REUSE-LIST] One step runs a whole-list builtin over a list of 1,000
+// numbers at its last read. Run as `list <variant> <steps>`.
+fn bump(n) = wrapAdd(n, 1)
+fn keep(n) = n > -1
+fn above(a, b) -> int = wrapSub(b, a)
+
+fn mapped(xs, n) = match n {
+    0 => xs
+    _ => mapped(mapList(xs, bump), wrapSub(n, 1))
+}
+fn mappedInline(xs, n) = match n {
+    0 => xs
+    _ => mappedInline(mapList(xs, fn(x) => wrapAdd(x, 1)), wrapSub(n, 1))
+}
+fn filtered(xs, n) = match n {
+    0 => xs
+    _ => filtered(filterList(xs, keep), wrapSub(n, 1))
+}
+fn reversed(xs, n) -> List<int> = match n {
+    0 => xs
+    _ => reversed(listReverse(xs), wrapSub(n, 1))
+}
+fn sorted(xs, n) -> List<int> = match n {
+    0 => xs
+    _ => sorted(listSort(xs), wrapSub(n, 1))
+}
+fn sortedBy(xs, n) = match n {
+    0 => xs
+    _ => sortedBy(listSortBy(xs, above), wrapSub(n, 1))
+}
+// Each step joins the two halves of the list again, so its length stays 1,000.
+fn joined(xs, n) -> List<int> = match n {
+    0 => xs
+    _ => joined(listConcat(listTake(xs, 500), listDrop(xs, 500)), wrapSub(n, 1))
+}
+// The shared twin: `before` still holds the old list.
+fn shared(xs, n, seen) = match n {
+    0 => wrapAdd(seen, listGet(xs, 0) ?: -1)
+    _ => {
+        let before = xs
+        let after = mapList(xs, bump)
+        shared(after, wrapSub(n, 1), wrapAdd(seen, wrapSub(listGet(after, 999) ?: 0, listGet(before, 999) ?: 0)))
+    }
+}
+fn show(xs) = "${listLength(xs)} ${listGet(xs, 0) ?: -1} ${listGet(xs, 999) ?: -1}"
+
+let variant = listGet(args(), 0) ?: ""
+let steps = parseInt(listGet(args(), 1) ?: "0") ?: 0
+let start = range(0, 1000) |> toList
+print(match variant {
+    "mapped" => show(mapped(start, steps))
+    "mappedInline" => show(mappedInline(start, steps))
+    "filtered" => show(filtered(start, steps))
+    "reversed" => show(reversed(start, steps))
+    "sorted" => show(sorted(start, steps))
+    "sortedBy" => show(sortedBy(start, steps))
+    "joined" => show(joined(start, steps))
+    "shared" => "${shared(start, steps, 0)}"
+    _ => "unknown variant"
+})

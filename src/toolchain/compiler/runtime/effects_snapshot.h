@@ -43,10 +43,8 @@ size_t __osprey_handler_try_snapshot(HandlerSnapshot **out) {
 // refusal path here, so a failed copy stops the process like the coroutine start.
 HandlerSnapshot *__osprey_handler_snapshot(void) {
     HandlerSnapshot *snap = NULL;
-    if (__osprey_handler_try_snapshot(&snap) != 0) {
-        fprintf(stderr, "FATAL: Failed to allocate handler snapshot\n");
-        osp_memory_refusal_stop();
-    }
+    size_t refused = __osprey_handler_try_snapshot(&snap);
+    if (refused != 0) osp_alloc_refused("handler snapshot", refused);
     return snap;
 }
 
@@ -57,10 +55,7 @@ void __osprey_handler_restore(HandlerSnapshot *snap) {
     if (snap == NULL) return;
     ensure_handler_stack_initialized();
     int count = snap->count;
-    if (reserve_entries(g_handler_stack, count)) {
-        fprintf(stderr, "FATAL: Failed to grow the handler stack for a fiber snapshot\n");
-        osp_memory_refusal_stop();
-    }
+    reserve_or_stop(g_handler_stack, count);
     memcpy(g_handler_stack->stack, snap->entries, (size_t)count * sizeof(HandlerEntry));
     g_handler_stack->top = count - 1;
     clear_evidence(g_handler_stack);

@@ -247,8 +247,14 @@ pub enum DocScope {
 /// Implements [DOC-DOCTEST-HARNESS].
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct DocExample {
-    /// The Osprey snippet, compiled under the enclosing file's flavor.
+    /// The Osprey snippet.
     pub code: String,
+    /// The flavor that its fence's label names, or none for the enclosing file's
+    /// [DOC-EXAMPLE-FLAVORS].
+    pub flavor: Option<String>,
+    /// Whether the next example shows this one in another flavor, so that both
+    /// print that one's output.
+    pub twin: bool,
     /// Expected stdout for the golden harness, when an `output` fence follows.
     pub expected_output: Option<String>,
     /// Compile-only (no run) for type-level examples (no `output` fence).

@@ -7,6 +7,7 @@
 
 #include "memory_hooks.h"
 #include "memory_refused.h"
+#include "stack_bounds.h"
 #include <stdio.h>
 
 // Make stdout line-buffered at startup so a long-running program (e.g. an HTTP
@@ -48,24 +49,6 @@ static struct sigaction g_stack_guard_previous[2]; // SIGSEGV, SIGBUS
 
 static const char STACK_EXHAUSTED[] =
     "osprey: stack exhausted: a call went deeper than the thread's stack allows\n";
-
-static uintptr_t stack_guard_low(void) {
-#if defined(__APPLE__)
-  pthread_t self = pthread_self();
-  void *top = pthread_get_stackaddr_np(self);
-  return (uintptr_t)top - pthread_get_stacksize_np(self);
-#else
-  pthread_attr_t attributes;
-  void *low = NULL;
-  size_t size = 0;
-  if (pthread_getattr_np(pthread_self(), &attributes) != 0) {
-    return 0;
-  }
-  (void)pthread_attr_getstack(&attributes, &low, &size);
-  (void)pthread_attr_destroy(&attributes);
-  return (uintptr_t)low;
-#endif
-}
 
 static int stack_guard_slot(int signal_number) { return signal_number == SIGSEGV ? 0 : 1; }
 
@@ -133,7 +116,7 @@ void osp_stack_guard_arm(void) {
   }
   stack_t current;
   if (sigaltstack(NULL, &current) == 0 && !(current.ss_flags & SS_DISABLE)) {
-    g_stack_low = stack_guard_low();
+    g_stack_low = stack_bounds_self().low;
     return;
   }
   void *alternate = malloc(OSP_STACK_GUARD_ALT_BYTES);
@@ -143,7 +126,7 @@ void osp_stack_guard_arm(void) {
     return;
   }
   (void)pthread_setspecific(g_stack_guard_key, alternate);
-  g_stack_low = stack_guard_low();
+  g_stack_low = stack_bounds_self().low;
 }
 #else
 void osp_stack_guard_arm(void) {}

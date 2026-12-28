@@ -1,0 +1,37 @@
+# One wrong step on each line: `name | sed program` on src/toolchain/compiler/runtime/process_table.lean.
+# scripts/proof/source-breaks.sh plants each and ProcessTableProofs.lean has to fail.
+reused-slot-revives      | s/^  wanted >= 1 && occupant == wanted/  wanted >= 1/
+zero-is-a-handle         | s/^  wanted >= 1 && occupant == wanted/  wanted >= 0 \&\& occupant == wanted/
+number-issued-twice      | s/^  next \+ 1$/  next/
+numbers-go-back          | s/^  next \+ 1$/  next - 1/
+numbers-wrap             | s/^  next < 1 \|\| next >= 9223372036854775807/  next < 1/
+zero-issued              | s/^  next < 1 \|\| next >= 9223372036854775807/  next < 0 || next >= 9223372036854775807/
+taken-slot-issued        | s/^  occupant == 0/  true/
+slot-outside-table       | s/^  wanted - \(wanted \/ tableSlots\) \* tableSlots/  wanted/
+slot-off-by-table        | s/^  wanted - \(wanted \/ tableSlots\) \* tableSlots/  wanted - (wanted \/ tableSlots) * tableSlots + tableSlots/
+lookup-outside-table     | s/^  if wanted >= 1 then processSlot wanted else 0/  processSlot wanted/
+claim-looks-elsewhere    | s/^  if handlesSpent next then 0 else processSlot next/  if handlesSpent next then 0 else processSlot (next + 1)/
+claim-keeps-number       | s/^  if handlesSpent next then next else handleAfter next/  next/
+claim-answers-neighbour  | s/^  if handlesSpent next then -2 else if slotFree occupant then next else 0/  if handlesSpent next then -2 else if slotFree occupant then next + 1 else 0/
+claim-answers-occupant   | s/^  if handlesSpent next then -2 else if slotFree occupant then next else 0/  if handlesSpent next then -2 else if slotFree occupant then next else occupant/
+claim-full-when-free     | s/^  if handlesSpent next then -2 else if slotFree occupant then next else 0/  if handlesSpent next then -2 else 0/
+pending-not-claimed      | s/^  if answer >= 1 then answer else 0/  0/
+place-over-live-handle   | s/^  pending >= 1 && slotFree occupant/  pending >= 1/
+place-nothing            | s/^  if placed pending occupant then pending else occupant/  occupant/
+place-stays-pending      | s/^def placePending : Int64 := 0/def placePending : Int64 := 1/
+release-keeps-handle     | s/^  if processHandleLive occupant wanted then 0 else occupant/  occupant/
+release-ends-stranger    | s/^  if processHandleLive occupant wanted then 0 else occupant/  0/
+release-keeps-claim      | s/^  if pending == wanted then 0 else pending/  pending/
+lookup-reads-slot-zero   | s/^  processHandleLive \(table.holds \(tableSlotOf wanted\)\) wanted/  processHandleLive (table.holds 0) wanted/
+claim-looks-at-slot-zero | s/^  claimAnswer table.next \(table.holds \(claimSlot table.next\)\)/  claimAnswer table.next (table.holds 0)/
+claim-keeps-number       | s/next := claimNext table.next, pending/next := table.next, pending/
+claim-forgets-pending    | s/pending := claimPending table.next \(table.holds \(claimSlot table.next\)\) \}/pending := table.pending }/
+place-keeps-pending      | s/pending := placePending, holds/pending := table.pending, holds/
+place-into-slot-zero     | s/stored table.holds \(tableSlotOf table.pending\) \(placeOccupant/stored table.holds 0 (placeOccupant/
+place-stores-nothing     | s/pending := placePending, holds := stored .* \}$/pending := placePending }/
+release-from-slot-zero   | s/stored table.holds \(tableSlotOf wanted\) \(releaseOccupant/stored table.holds 0 (releaseOccupant/
+release-keeps-pending    | s/pending := releasePending table.pending wanted, holds/pending := table.pending, holds/
+release-stores-nothing   | s/pending := releasePending table.pending wanted, holds := stored .* \}$/pending := releasePending table.pending wanted }/
+store-everywhere         | s/^  if other == slot then value else holds other/  value/
+store-nowhere            | s/^  if other == slot then value else holds other/  holds other/
+store-next-slot          | s/^  if other == slot then value else holds other/  if other == slot + 1 then value else holds other/

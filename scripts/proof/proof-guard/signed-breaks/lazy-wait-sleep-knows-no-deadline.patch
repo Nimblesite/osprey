@@ -1,0 +1,12 @@
+--- a/src/toolchain/compiler/runtime/wait_rules.lean
++++ b/src/toolchain/compiler/runtime/wait_rules.lean
+@@ -36,8 +36,6 @@
+ /-- How long a sleep of `wanted` lasts when `left` remains until the deadline.
+     A number below zero for `left` says that there is no deadline. -/
+ def sleepMs (wanted left : Int64) : Int64 :=
+-  if wanted <= 0 then 0
+-  else if left >= 0 && wanted > left then left
+-  else wanted
++  wanted
+ 
+ end runtime.WaitRules

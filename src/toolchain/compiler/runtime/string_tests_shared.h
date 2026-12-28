@@ -119,6 +119,8 @@ void test_cursor_interior_indices(void);
 void test_cursor_truncated_in_exact_buffer(void);
 void test_cursor_width_extremes(void);
 void test_cursor_encode_boundaries(void);
+void test_cursor_utf16_counts(void);
+void test_cursor_utf16_offsets(void);
 
 // string_float_tests.c
 void test_float_to_string(void);
@@ -126,6 +128,7 @@ void test_float16_conversion(void);
 void test_float16_spelling_roundtrip(void);
 void test_float32_spelling_roundtrip(void);
 void test_sized_float_strings(void);
+void test_subnormal_float_strings(void);
 void test_float_to_string_matches_reference(void);
 void test_float32_string_matrix(void);
 void test_float16_string_matrix(void);

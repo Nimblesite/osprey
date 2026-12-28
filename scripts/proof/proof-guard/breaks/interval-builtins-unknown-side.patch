@@ -1,0 +1,9 @@
+--- a/src/osprey/packages/bounded/src/builtins.ospml
++++ b/src/osprey/packages/bounded/src/builtins.ospml
+@@ -50,5 +50,5 @@
+         Words::Known first => match b
+             Words::Known second => operation (first, second)
+-            Words::Unknown => operation (first, anyInt ())
++            Words::Unknown => operation (first, first)
+         Words::Unknown => match b
+             Words::Known second => operation (anyInt (), second)

@@ -1,0 +1,132 @@
+namespace prooftests
+
+import proof::Checked
+import proof::Environment
+import proof::Export
+import proof::Fixtures
+import proof::Infer
+import proof::Literals
+import proof::Naturals
+import proof::Numeric
+import proof::Reduce
+import proof::Terms
+import proof
+    Zero Succ Max Sort BVar Const NatLit NumericHeld NumericReduced NoNumericRule
+
+(** Inputs far past every bound of the kernel. Without the bounds each one runs
+    the process out of stack, so no line after it is reported; with them each is
+    refused with an ordinary error, and a theorem just inside a bound still
+    passes. Implements [PROOF-KERNEL-TOTAL]. *)
+module LimitsTests
+    (** Runs the cases; the testing built-ins report the TAP lines. *)
+    export run () =
+        nested ()
+        levels ()
+        arithmetic ()
+        exports ()
+        match Checked::exported (Environment::empty (), Fixtures::numericPrefix ())
+            Error message => check "the natural numbers load" "success" message
+            Success env => counting env
+
+    many () = 200000
+
+    refused = "too large"
+
+    // How a refusal opens, or `accepted`.
+    opening outcome = match outcome
+        Success _ => "accepted"
+        Error message => match indexOf (message, refused)
+            Success _ => refused
+            Error _ => message
+
+    prop () = Sort Zero
+
+    // `step` applied `count` times to `Prop`.
+    grown (count, step) = fold (range (0, count), prop (), \(term, _) => step term)
+
+    inferred term = opening (Infer::infer (Environment::empty (), [], term))
+
+    // Far past the bound of 2,000, and the first depth past it.
+    refusedDeep (label, step) =
+        test ("${label} nested 200000 deep is refused, not a crash", \() => expect (inferred (grown (many (), step)), refused))
+        test ("${label} nested 2000 deep is refused", \() => expect (inferred (grown (2000, step)), refused))
+
+    // `refusedDeep`, and the last depth the bound lets in, which the machine stack has to hold.
+    boundedDeep (label, step) =
+        refusedDeep (label, step)
+        test ("${label} nested 1999 deep is looked at", \() => expect (inferred (grown (1999, step)) == refused, false))
+
+    // 2^60 nodes, each subterm used twice.
+    shared () = grown (60, \term => Terms::app (term, term))
+
+    // `(fun x => Prop) term`.
+    ignoring term = Terms::app (Terms::lam ("x", prop (), prop ()), term)
+
+    nested () =
+        refusedDeep ("a function type", \term => Terms::pi ("x", prop (), term))
+        refusedDeep ("a function type in its domain", \term => Terms::pi ("x", term, prop ()))
+        boundedDeep ("a lambda", \term => Terms::lam ("x", prop (), term))
+        boundedDeep ("an application to one argument after another", \term => Terms::app (term, prop ()))
+        boundedDeep ("an application inside an argument", \term => Terms::app (prop (), term))
+        boundedDeep ("a let", \term => Terms::letTerm ("x", prop (), prop (), term))
+        boundedDeep ("a let inside its value", \term => Terms::letTerm ("x", prop (), term, prop ()))
+        boundedDeep ("a projection", \term => Terms::proj ("S", 0, term))
+        test ("a term that doubles 60 times by sharing is refused, not walked", \() => expect (inferred (shared ()), refused))
+        test ("a term that doubles 60 times by sharing is thrown away by a function that ignores it", \() => expect (Reduce::defeq (Environment::empty (), ignoring (shared ()), prop ()), true))
+        test ("a function that ignores its argument answers no other sort", \() => expect (Reduce::defeq (Environment::empty (), ignoring (shared ()), Sort (Succ Zero)), false))
+        test ("a term 200000 deep is not thrown away, but unequal past the bound", \() => expect (Reduce::defeq (Environment::empty (), ignoring (grown (many (), \term => Terms::app (prop (), term))), prop ()), false))
+        // Its universe has three nodes for each step, so the bound on those comes before the one on nesting.
+        test ("a function type 1600 deep is still a type", \() => expect (inferred (grown (1600, \term => Terms::pi ("x", prop (), term))), "accepted"))
+        test ("two deep terms are never called equal past the bound", \() => expect (Reduce::defeq (Environment::empty (), grown (many (), \term => Terms::pi ("x", prop (), term)), prop ()), false))
+
+    climbed (count, step) = fold (range (0, count), Zero, \(level, _) => step level)
+
+    levels () =
+        test ("a universe 200000 above Prop is refused, not a crash", \() => expect (inferred (Sort (climbed (many (), \level => Succ level))), refused))
+        test ("a universe that doubles 60 times by sharing is refused, not walked", \() => expect (inferred (Sort (climbed (60, \level => Max level level))), refused))
+        test ("a universe 900 above Prop is still a sort", \() => expect (inferred (Sort (climbed (900, \level => Succ level))), "accepted"))
+
+    // `text` doubled `times` times.
+    doubled (text, times) = fold (range (0, times), text, \(so_far, _) => "${so_far}${so_far}")
+
+    size outcome = match outcome
+        Success value => "${toString (listLength value.naturalLimbs)} limbs"
+        Error message => opening (Error(message = message))
+
+    arithmetic () =
+        two = Naturals::add (Naturals::one (), Naturals::one ())
+        five = Naturals::parse "5000" ?: Naturals::zero ()
+        big = Naturals::power (two, five) ?: Naturals::zero ()
+        test ("a literal of 262144 digits is refused, not a crash", \() => expect (size (Naturals::parse (doubled ("9", 18))), refused))
+        test ("a literal of 9000 digits is read", \() => expect (size (Naturals::parse (join ([doubled ("999999999", 9), doubled ("999999999", 8), doubled ("999999999", 7), doubled ("999999999", 6), doubled ("999999999", 5), doubled ("999999999", 3)], ""))), "1000 limbs"))
+        test ("2^5000 is computed", \() => expect (size (Success(value = big)), "168 limbs"))
+        test ("(2^5000)^5000 is refused, not attempted", \() => expect (size (Naturals::power (big, five)), refused))
+        test ("2^16777216 is refused, not attempted", \() => expect (size (Naturals::power (two, Naturals::parse "16777216" ?: two)), refused))
+
+    header = "{\"meta\":{\"format\":{\"version\":\"3.1.0\"}}}\n"
+
+    readOf text = opening (Export::read "${header}${text}")
+
+    exports () =
+        test ("a string literal of 262144 letters is refused, not a crash", \() => expect (opening (Literals::string (doubled ("a", 18))), refused))
+        test ("a constant with 262145 universe arguments is refused, not a crash", \() => expect (readOf "{\"in\":1,\"str\":{\"pre\":0,\"str\":\"c\"}}\n{\"ie\":0,\"const\":{\"name\":1,\"us\":[${doubled ("0,", 18)}0]}}", refused))
+        test ("a name of 262144 letters is refused", \() => expect (readOf "{\"in\":1,\"str\":{\"pre\":0,\"str\":\"${doubled ("a", 18)}\"}}", refused))
+
+    natural value = NatLit (Naturals::ofInt value ?: Naturals::zero ())
+
+    // Counts to `value` one `Nat.succ` at a time through the recursor.
+    counted value = Terms::apps (Const "Nat.rec" [Succ Zero], [Terms::lam ("_", Const "Nat" [], Const "Nat" []), natural 0, Terms::lam ("n", Const "Nat" [], Terms::lam ("held", Const "Nat" [], Terms::app (Const "Nat.succ" [], BVar 0))), natural value])
+
+    power (value, exponent) = Terms::apps (Const "Nat.pow" [], [value, exponent])
+
+    outcome (env, term) = match Numeric::step (env, term)
+        NumericHeld => "held"
+        NumericReduced _ => "reduced"
+        NoNumericRule => "no rule"
+
+    counting env =
+        test ("counting to 400 through the recursor equals 400", \() => expect (Reduce::defeq (env, counted 400, natural 400), true))
+        test ("counting to 400 through the recursor is not 401", \() => expect (Reduce::defeq (env, counted 400, natural 401), false))
+        test ("counting to 200000 through the recursor is unequal past the bound, not a crash", \() => expect (Reduce::defeq (env, counted 200000, natural 200000), false))
+        test ("(2^5000)^5000 is held as it stands", \() => expect (outcome (env, power (power (natural 2, natural 5000), natural 5000)), "held"))
+        test ("2^5000 is reduced", \() => expect (outcome (env, power (natural 2, natural 5000)), "reduced"))

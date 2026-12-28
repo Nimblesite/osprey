@@ -2,22 +2,64 @@
 use crate::{Flavor, Parsed};
 use osprey_ast::Program;
 
+mod alias_caches;
+mod alias_calls;
+mod alias_elsewhere;
+mod alias_ends;
+mod alias_flow;
+mod alias_followed;
+mod alias_frames;
+mod alias_functions;
+mod alias_given;
+mod alias_heap;
+mod alias_items;
+mod alias_library;
+mod alias_literals;
+mod alias_members;
+mod alias_operands;
+mod alias_outliving;
+mod alias_patterns;
+mod alias_project;
+mod alias_roles;
+mod alias_scan;
+mod alias_summaries;
+mod alias_things;
+mod alias_told;
+mod alias_types;
+mod alias_values;
+mod argument_order;
 mod assign_hoist;
 mod ast;
 mod barrels;
+mod branch_effects;
+mod built;
 mod cells;
+mod chosen;
+mod collection_aliases;
 mod collection_lists;
+mod collection_made;
 mod collection_maps;
+mod collection_ops;
+mod collection_place;
+mod collection_sets;
 mod collection_writes;
+mod core_classes;
+mod core_errors;
 mod core_lib;
 mod core_methods;
+mod core_refusals;
+mod core_strings;
 mod ctor_bodies;
 mod ctor_initializers;
 mod dart_math;
 mod definite_assignment;
 mod docs;
 mod enum_fields;
+mod equality;
+mod equality_overrides;
+mod error_factories;
 mod extensions;
+mod faults;
 mod field_rows;
 mod fresh_cascade;
 mod generic_hierarchy;
@@ -25,9 +67,9 @@ mod generic_methods;
 mod hierarchy;
 mod hierarchy_lower;
 mod imperative;
-mod index_writes;
 mod inherit_concrete;
 mod lexer;
+mod lexer_text;
 pub(crate) mod library;
 mod module_types;
 mod modulo;
@@ -35,7 +77,7 @@ mod numbers;
 
 /// The namespace of the `dart:core` library the compiler bundles into every
 /// Dart program. Its code is the compiler's, so no lint reports it to the user.
-pub const BUNDLED_NAMESPACE: &str = "dart_core";
+pub(crate) const BUNDLED_NAMESPACE: &str = "dart_core";
 
 /// Mark a type annotation synthesized by Dart lowering so redundant-annotation
 /// lints never judge annotations the user did not write ([TYPE-WARNINGS-BUNDLED], #687).
@@ -48,15 +90,21 @@ pub(super) fn synthetic_type(mut ty: osprey_ast::TypeExpr) -> osprey_ast::TypeEx
 pub(super) fn synthetic_named(name: impl Into<String>) -> osprey_ast::TypeExpr {
     synthetic_type(osprey_ast::TypeExpr::named(name))
 }
+mod finally_lower;
 mod forwarding_factory;
+mod function_values;
+mod iterables;
 mod kept_cells;
+mod lambda_answers;
 mod late_fields;
+mod late_locals;
 mod lazy_cells;
 mod library_parts;
 mod local_cells;
 mod local_slots;
 mod lone_abstract;
 mod loop_lower;
+mod lost_writes;
 mod lower;
 mod lower_context;
 mod lower_enum;
@@ -66,10 +114,16 @@ mod lower_factory;
 mod lower_forms;
 mod lower_init;
 mod lower_runtime_type;
+mod map_keys;
 mod member_slots;
+mod mirrored_locals;
 mod mutable_store;
 mod nullable;
+mod open_fallbacks;
+mod operand_order;
 mod operators;
+mod ordering;
+mod own_file_values;
 mod parser;
 mod parser_decl;
 mod parser_expr;
@@ -77,25 +131,43 @@ mod parser_member;
 mod parser_ops;
 mod parser_pattern;
 mod parser_stmt;
+mod pending;
 mod plain_methods;
+mod private_names;
 mod reachability;
 mod receiver_witness;
 mod record_patterns;
 mod runtime_tag;
 mod sealed;
 mod show;
+mod show_instance;
 mod state;
 mod state_cells;
 mod static_cells;
 mod stdlib_methods;
+mod subclass_calls;
 mod super_calls;
+mod super_chain;
 mod super_params;
+mod super_values;
+mod tested_types;
+mod thrown;
 mod token;
+mod try_cells;
 mod try_lower;
 mod uncaught;
+mod whole_statics;
+mod write_order;
+mod written_params;
 
 pub(crate) fn parse(source: &str) -> Parsed {
-    parse_project(&[(source, None)], None)
+    parse_alone(source, true)
+}
+
+/// Parses one file by itself, `shared` to look for collections with two names
+/// in it. The parse of its project does that with all types known.
+pub(crate) fn parse_alone(source: &str, shared: bool) -> Parsed {
+    parse_sources(&[(source, None)], None, shared)
         .files
         .into_iter()
         .next()
@@ -124,72 +196,70 @@ pub(crate) fn parse_project(
     sources: &library_parts::SourceInputs<'_>,
     entry_namespace: Option<&str>,
 ) -> DartLibraryBatch {
+    parse_sources(sources, entry_namespace, true)
+}
+
+fn parse_sources(
+    sources: &library_parts::SourceInputs<'_>,
+    entry_namespace: Option<&str>,
+    shared: bool,
+) -> DartLibraryBatch {
     let mut parsed_files = Vec::with_capacity(sources.len());
     let mut pre_errors: Vec<Vec<crate::SyntaxError>> = Vec::with_capacity(sources.len());
     for (source, _) in sources {
-        let (file, errors) = parse_source(source);
+        let (file, errors) = parse_source(source, private_names::Renames::default());
         parsed_files.push(file);
         pre_errors.push(errors);
     }
     let groups = library_parts::collect_parts(sources, &parsed_files, &mut pre_errors);
     let joined = join_parts(sources, &groups, &mut parsed_files, &mut pre_errors);
-    let all_libraries: Vec<_> = sources.iter().map(|(_, library)| *library).collect();
-    reachability::prune(&mut parsed_files, &all_libraries);
-    inherit_concrete::copy_inherited_members(&mut parsed_files);
-    local_slots::add_slot_classes(&mut parsed_files);
-    let valid_files: Vec<(&ast::DartFile, &[token::Comment])> = parsed_files
-        .iter()
-        .filter_map(|entry| entry.as_ref().map(|(f, c)| (f, c.as_slice())))
-        .collect();
-    let libraries: Vec<_> = parsed_files
-        .iter()
-        .zip(sources)
-        .filter_map(|(file, (_, library))| file.as_ref().map(|_| *library))
-        .collect();
-    let index = hierarchy::ProjectIndex::build(&valid_files, &libraries);
-    // A family's generic method gets a slot per type-argument tuple its call
-    // sites fix, so the project is lowered once to find them before it is
-    // lowered for output ([FLAVOR-DART-GENERIC-VTABLE-METHODS]).
-    if index.has_generic_vtable_methods() {
-        for ((file, comments), library) in valid_files.iter().zip(&libraries) {
-            drop(lower::lower_with_index(
-                file,
-                comments,
-                Some(&index),
-                *library,
-            ));
+    let mut all_libraries: Vec<_> = sources.iter().map(|(_, library)| *library).collect();
+    for (at, renames) in private_names::kept_apart(&parsed_files, &all_libraries) {
+        let own = sources.get(at).map(|(source, _)| *source);
+        let text = joined.get(&at).map(String::as_str).or(own);
+        if let (Some(text), Some(file)) = (text, parsed_files.get_mut(at)) {
+            (*file, _) = parse_source(text, renames);
         }
     }
+    reachability::prune(&mut parsed_files, &all_libraries);
+    let mut sources = sources.to_vec();
+    let has_core_classes = core_classes::add_core_classes(&mut parsed_files);
+    if has_core_classes {
+        pre_errors.push(Vec::new());
+        sources.push(("", None));
+        all_libraries.push(None);
+    }
+    core_errors::errors_as_interfaces(&mut parsed_files);
+    equality_overrides::settle(&mut parsed_files);
+    inherit_concrete::copy_inherited_members(&mut parsed_files);
+    let (index, outputs) = lower_with_slots(&mut parsed_files, &all_libraries, shared);
     let mut throws = false;
-    let mut lowered: Vec<_> = parsed_files
+    let mut lowered: Vec<_> = outputs
         .into_iter()
         .zip(pre_errors)
-        .zip(sources)
-        .map(|((entry, mut errors), (_, library))| match entry {
-            Some((file, comments)) => {
-                let lowered = lower::lower_with_index(&file, &comments, Some(&index), *library);
-                errors.extend(lowered.errors);
-                throws |= lowered.throws;
-                Parsed {
-                    program: lowered.program,
-                    errors,
-                    flavor: Flavor::Dart,
-                }
-            }
-            None => Parsed {
-                program: Program::default(),
+        .map(|(output, mut errors)| {
+            let program = output.map_or_else(Program::default, |output| {
+                errors.extend(output.errors);
+                throws |= output.throws;
+                output.program
+            });
+            Parsed {
+                program,
                 errors,
                 flavor: Flavor::Dart,
-            },
+            }
         })
         .collect();
-    library_parts::remap_diagnostics(&groups, sources, &mut lowered);
-    let runners = mutable_store::install_store_handlers(&mut lowered, sources, &index);
+    library_parts::remap_diagnostics(&groups, &sources, &mut lowered);
+    let runners = mutable_store::install_store_handlers(&mut lowered, &sources, &index);
     // A closed function-field row needs a runtime effect to name: `![]`
     // would refuse a stored function that prints, and no row leaves a call
     // through the field untracked (#711, #763).
     if throws || field_rows::declares_closed_rows(&lowered) {
-        uncaught::install_throw_effect(&mut lowered, sources);
+        uncaught::install_throw_effect(&mut lowered, &sources);
+    }
+    if has_core_classes {
+        core_classes::fold_into_first(&mut lowered);
     }
     core_lib::install_core_lib(&mut lowered);
     field_rows::populate_batch_effects(&mut lowered, entry_namespace);
@@ -200,13 +270,93 @@ pub(crate) fn parse_project(
     }
 }
 
-fn parse_source(source: &str) -> (library_parts::SyntaxFile, Vec<crate::SyntaxError>) {
+/// Lower every file, again for as long as one finds a local that lives in a
+/// slot object of a type no class holds yet ([FLAVOR-DART-LOCAL-SLOTS]).
+fn lower_with_slots(
+    files: &mut [library_parts::SyntaxFile],
+    libraries: &[Option<library::DartLibrary<'_>>],
+    shared: bool,
+) -> (hierarchy::ProjectIndex, Vec<Option<lower::LowerOutput>>) {
+    let mut aliases = None;
+    loop {
+        let mut index = build_index(files, libraries);
+        if whole_statics::settle(files, &index.mutable_statics) {
+            index = build_index(files, libraries);
+        }
+        if shared {
+            // The slot classes a further turn adds are no part of the program,
+            // so who holds which collection stays the same.
+            let known: &collection_aliases::Aliases =
+                aliases.get_or_insert_with(|| aliases_of(files, &index));
+            index.aliases = known.clone();
+        }
+        let mut outputs = lower_files(files, libraries, &index);
+        // A family's generic method gets a slot per type-argument tuple its call
+        // sites fix, so the project is lowered once to find them before it is
+        // lowered for output ([FLAVOR-DART-GENERIC-VTABLE-METHODS]).
+        if index.has_generic_vtable_methods() {
+            outputs = lower_files(files, libraries, &index);
+        }
+        if !local_slots::add_slot_classes(files, &mut outputs) {
+            return (index, outputs);
+        }
+    }
+}
+
+fn build_index(
+    files: &[library_parts::SyntaxFile],
+    libraries: &[Option<library::DartLibrary<'_>>],
+) -> hierarchy::ProjectIndex {
+    let (valid, libraries): (Vec<_>, Vec<_>) = files
+        .iter()
+        .zip(libraries)
+        .filter_map(|(file, library)| {
+            let (file, comments) = file.as_ref()?;
+            Some(((file, comments.as_slice()), *library))
+        })
+        .unzip();
+    hierarchy::ProjectIndex::build(&valid, &libraries)
+}
+
+/// Who holds each collection of the project ([FLAVOR-DART-COLLECTION-ALIASES]).
+fn aliases_of(
+    files: &[library_parts::SyntaxFile],
+    index: &hierarchy::ProjectIndex,
+) -> collection_aliases::Aliases {
+    let valid = files.iter().filter_map(|file| Some(&file.as_ref()?.0));
+    collection_aliases::Aliases::of(&valid.collect::<Vec<_>>(), index)
+}
+
+fn lower_files(
+    files: &[library_parts::SyntaxFile],
+    libraries: &[Option<library::DartLibrary<'_>>],
+    index: &hierarchy::ProjectIndex,
+) -> Vec<Option<lower::LowerOutput>> {
+    files
+        .iter()
+        .zip(libraries)
+        .map(|(file, library)| {
+            let (file, comments) = file.as_ref()?;
+            Some(lower::lower_with_index(
+                file,
+                comments,
+                Some(index),
+                *library,
+            ))
+        })
+        .collect()
+}
+
+fn parse_source(
+    source: &str,
+    renames: private_names::Renames,
+) -> (library_parts::SyntaxFile, Vec<crate::SyntaxError>) {
     if let Some(position) = exceeds_nesting(source) {
         return (None, vec![crate::nesting_error(position)]);
     }
     let lexed = lexer::lex(source);
     let mut errors = lexed.errors;
-    let parsed = parser::parse_tokens(lexed.tokens);
+    let parsed = parser::parse_tokens(lexed.tokens, renames);
     errors.extend(parsed.errors);
     (
         errors.is_empty().then_some((parsed.file, lexed.comments)),
@@ -233,7 +383,7 @@ fn join_parts(
                 *file = None;
             }
         }
-        let (file, diagnostics) = parse_source(&text);
+        let (file, diagnostics) = parse_source(&text, private_names::Renames::default());
         if let (Some(slot), Some(owner_errors)) = (files.get_mut(owner), errors.get_mut(owner)) {
             *slot = file;
             owner_errors.extend(diagnostics);

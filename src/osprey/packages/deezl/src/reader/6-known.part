@@ -1,0 +1,39 @@
+// ---- what is already known when the reader is written is worked out here, once, and not again for every line that is read: a list
+// of nothing beside another list, or the only text of a list of texts that are joined. An optional part that is not there leaves many
+type Group_ =
+    parts : List<string>
+    end : int
+// the parts between the bracket before `i` and the one that closes it, and where that one is
+groupFrom (text, i, from, depth, quoted, parts) =
+    b = byteOf (text, i)
+    if
+        i >= length text => Group_(parts = parts, end = i)
+        quoted => groupFrom (text, wrapAdd (i, if b == 92 => 2 else 1), from, depth, b != 34, parts)
+        b == 34 => groupFrom (text, wrapAdd (i, 1), from, depth, true, parts)
+        b == 40 || b == 91 || b == 123 => groupFrom (text, wrapAdd (i, 1), from, wrapAdd (depth, 1), false, parts)
+        depth == 0 && (b == 41 || b == 93 || b == 125) => Group_(parts = if from == i => parts else listAppend (parts, slice (text, from, i)), end = i)
+        b == 41 || b == 93 || b == 125 => groupFrom (text, wrapAdd (i, 1), from, wrapSub (depth, 1), false, parts)
+        depth == 0 && b == 44 => groupFrom (text, wrapAdd (i, 2), wrapAdd (i, 2), 0, false, listAppend (parts, slice (text, from, i)))
+        else => groupFrom (text, wrapAdd (i, 1), from, depth, false, parts)
+groupOf (text, i) = groupFrom (text, wrapAdd (i, 1), wrapAdd (i, 1), 0, false, [])
+bare_ text = if startsWith (text, "(") && (groupOf (text, 0)).end == wrapSub (length text, 1) => bare_ (slice (text, 1, wrapSub (length text, 1))) else text
+isListed text = startsWith (text, "[") && (groupOf (text, 0)).end == wrapSub (length text, 1)
+itemsIn text = (groupOf (text, 0)).parts
+listed_ items = "[${join (items, ", ")}]"
+isCallAt (text, name, i) = slice (text, i, wrapAdd (i, wrapAdd (length name, 2))) == name + " (" && !(i > 0 && isWordByte (byteOf (text, wrapSub (i, 1))))
+// what a call comes to, or no text when only the running reader knows
+comesTo (name, one, other) = if
+    name == "listConcat" && isListed one && isListed other => listed_ (listConcat (itemsIn one, itemsIn other))
+    name == "listConcat" && one == "[]" => other
+    name == "listConcat" && other == "[]" => one
+    name == "mapList" && one == "[]" => "[]"
+    name == "join" && one == "[]" => "\"\""
+    name == "join" && isListed one && length (itemsIn one) == 1 => "(${join (itemsIn one, "")})"
+    else => ""
+settledAt (text, name, i) =
+    group = groupOf (text, wrapAdd (i, wrapAdd (length name, 1)))
+    known = if length group.parts == 2 => comesTo (name, bare_ (listGet (group.parts, 0) ?: ""), bare_ (listGet (group.parts, 1) ?: "")) else ""
+    if known == "" => text else take (text, i) + known + drop (text, wrapAdd (group.end, 1))
+// the calls inside another one come later in the text, so the last one goes first
+settledFrom (text, name, i) = if i < 0 => text else settledFrom (if isCallAt (text, name, i) => settledAt (text, name, i) else text, name, wrapSub (i, 1))
+settled text = foldList (["listConcat", "mapList", "join"], text, \(all, name) => if contains (all, name + " (") => settledFrom (all, name, length all) else all)

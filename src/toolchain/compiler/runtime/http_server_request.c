@@ -219,10 +219,17 @@ static void set_select_timeout(struct timeval *timeout, uint64_t milliseconds) {
   timeout->tv_usec = (long)(milliseconds % 1000U) * 1000L;
 }
 
+// The type of a member of an fd_set: Winsock's macros compare it with a SOCKET.
+#ifdef _WIN32
+typedef SOCKET SelectMember;
+#else
+typedef int SelectMember;
+#endif
+
 static int select_for_read(int socket_fd, uint64_t milliseconds) {
   fd_set read_set;
   FD_ZERO(&read_set);
-  FD_SET(socket_fd, &read_set);
+  FD_SET((SelectMember)socket_fd, &read_set);
   struct timeval timeout;
   set_select_timeout(&timeout, milliseconds);
 #ifdef _WIN32
@@ -294,9 +301,17 @@ receive_chunk(int socket_fd, HttpRequestBuffer *request, uint64_t deadline_ms) {
 
 static RequestReadStatus finish_request(HttpRequestBuffer *request,
                                         size_t target_bytes) {
-  if (sscanf(request->data, "%15s %255s", request->method, request->path) !=
-      2) {
+  int method_end = 0;
+  int path_end = 0;
+  if (sscanf(request->data, HTTP_REQUEST_METHOD_SCAN "%n " HTTP_REQUEST_PATH_SCAN "%n", request->method, &method_end,
+             request->path, &path_end) != 2) {
     return REQUEST_MALFORMED;
+  }
+  // A field that goes on past its buffer was cut short: the handler would be
+  // called with a path the client never asked for.
+  if (!isspace((unsigned char)request->data[method_end]) ||
+      !isspace((unsigned char)request->data[path_end])) {
+    return REQUEST_TOO_LARGE;
   }
   char *line_end = strstr(request->data, "\r\n");
   if (!line_end) {
@@ -375,7 +390,7 @@ static bool client_readable(int fd) {
 #endif
   fd_set read_set;
   FD_ZERO(&read_set);
-  FD_SET(fd, &read_set);
+  FD_SET((SelectMember)fd, &read_set);
   struct timeval now = {0, 0};
   return select(fd + 1, &read_set, NULL, NULL, &now) > 0;
 }

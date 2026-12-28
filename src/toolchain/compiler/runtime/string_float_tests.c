@@ -145,7 +145,8 @@ void test_sized_float_strings(void) {
 
 static void reference_float_spelling(double d, char *buf, size_t cap) {
     int n = -1;
-    for (int precision = 10; precision <= 17; precision++) {
+    int subnormal = d != 0.0 && d > -2.2250738585072014e-308 && d < 2.2250738585072014e-308;
+    for (int precision = subnormal ? 1 : 10; precision <= 17; precision++) {
         n = snprintf(buf, cap, "%.*g", precision, d);
         if (strtod(buf, NULL) == d) break;
     }
@@ -223,6 +224,46 @@ void test_float_to_string_matches_reference(void) {
 }
 
 /* ---------- spec matrices [TYPE-NUMERIC-PRINT] ---------- */
+
+/* [TYPE-NUMERIC-PRINT] (#909) The smallest doubles too: a subnormal has fewer bits
+   the smaller it is, down to one, so its shortest text has as few digits. Each
+   text is CPython's repr, which is the shortest that reads back. */
+void test_subnormal_float_strings(void) {
+    static const struct { double in; const char *want; } rows[] = {
+        {5e-324, "5e-324"},
+        {1e-323, "1e-323"},
+        {1.5e-323, "1.5e-323"},
+        {2.5e-323, "2.5e-323"},
+        {1e-322, "1e-322"},
+        {1.24e-322, "1.24e-322"},
+        {1e-318, "1e-318"},
+        {1.234e-318, "1.234e-318"},
+        {2e-315, "2e-315"},
+        {4.94e-316, "4.94e-316"},
+        {1e-310, "1e-310"},
+        {1.2345678e-310, "1.2345678e-310"},
+        {1.112536929253601e-308, "1.112536929253601e-308"},
+        {2.225073858507201e-308, "2.225073858507201e-308"},
+        {2.2250738585072014e-308, "2.2250738585072014e-308"},
+        {2e-323, "2e-323"},
+        {1.067e-321, "1.067e-321"},
+        {3.247e-320, "3.247e-320"},
+        {3.95685e-318, "3.95685e-318"},
+        {3.7340947e-316, "3.7340947e-316"},
+        {4.785246993e-314, "4.785246993e-314"},
+        {8.265076738563e-312, "8.265076738563e-312"},
+        {1.35208159631076e-309, "1.35208159631076e-309"},
+        {9.786043035927985e-309, "9.786043035927985e-309"},
+    };
+    for (size_t i = 0; i < sizeof(rows) / sizeof(rows[0]); i++) {
+        char negative[40];
+        snprintf(negative, sizeof(negative), "-%s", rows[i].want);
+        expect_owned_string(osp_float_to_string(rows[i].in), rows[i].want);
+        expect_owned_string(osp_float_to_string(-rows[i].in), negative);
+        assert(strtod(rows[i].want, NULL) == rows[i].in);
+    }
+    printf("  ok  subnormal_float_strings\n");
+}
 
 /* [TYPE-NUMERIC-PRINT] "the shortest decimal that reads back as the same
    value at that width, with the .0 marker rule of float": a binary32 value

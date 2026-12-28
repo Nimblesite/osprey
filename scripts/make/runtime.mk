@@ -2,6 +2,25 @@
 # Internal helpers — NOT public targets, NOT in .PHONY
 # ---------------------------------------------------------------------------
 
+# [MATH-CODE-C] The runtime's proved rules are written as C from their Lean
+# definitions; no generated file is in git. Make remakes an included file
+# before it does anything else, so every target that compiles the runtime, on
+# every platform, finds the header current. A header that did not change is
+# left alone, so an unchanged runtime is not rebuilt.
+RUNTIME_GENERATED_STAMP := src/toolchain/compiler/bin/.runtime-generated.mk
+RUNTIME_LEAN_TO_C := cargo run --quiet --manifest-path src/toolchain/Cargo.toml -p osprey-lean --example c --
+# Each entry: the Lean file's name, the prefix of its C names, the qualifier of its functions.
+RUNTIME_RULES := list_rules:osp_list_:OSP_LIST_RULE process_rules:osp_:OSP_PROCESS_RULE process_table:osp_:OSP_PROCESS_RULE host_rules:osp_:OSP_HOST_RULE deadline_rules:osp_deadline_:OSP_DEADLINE_RULE channel_rules:osp_channel_:OSP_CHANNEL_RULE gpu_fault_rules:osp_gpu_fault_:OSP_GPU_FAULT_RULE wait_rules:osp_wait_:OSP_WAIT_RULE
+$(RUNTIME_GENERATED_STAMP): scripts/make/runtime.mk $(foreach rule,$(RUNTIME_RULES),src/toolchain/compiler/runtime/$(firstword $(subst :, ,$(rule))).lean) $(wildcard src/toolchain/crates/osprey-lean/src/*.rs) src/toolchain/crates/osprey-lean/examples/c.rs
+	@$(MKDIR) src/toolchain/compiler/bin
+	@set -e; for rule in $(RUNTIME_RULES); do \
+	  name="$${rule%%:*}"; rest="$${rule#*:}"; out="src/toolchain/compiler/runtime/$${name}_gen.h"; tmp="$$out.tmp.$$$$"; \
+	  $(RUNTIME_LEAN_TO_C) "src/toolchain/compiler/runtime/$$name.lean" "$${rest%%:*}" "$${rest#*:}" "$$tmp" || { rm -f "$$tmp"; exit 1; }; \
+	  if cmp -s "$$tmp" "$$out"; then rm -f "$$tmp"; else mv -f "$$tmp" "$$out"; fi; \
+	done; echo "# the generated rule headers are current" > $@
+# Not `-include`: a rule file that the generator refuses has to stop the build, not leave a stale header.
+include $(RUNTIME_GENERATED_STAMP)
+
 # Build the pure-C runtime archives osprey links at `--run` time. One shell
 # so `cd` persists; faithful port of the original hardened C recipes.
 _test_runtime_incremental: _runtime
@@ -14,6 +33,13 @@ _test_runtime_incremental: _runtime
 	    exit 1; \
 	  fi
 
+# RUNTIME_PREBUILT=1: a CI job that downloaded the release's archives runs on those, never on its own build of them.
+ifeq ($(RUNTIME_PREBUILT),1)
+_runtime:
+	@for archive in $(filter $(RTB)/%,$(NATIVE_RUNTIME_ARCHIVES)); do \
+	  test -s "$$archive" || { echo "ERROR: RUNTIME_PREBUILT=1, and $$archive is not there"; exit 1; }; \
+	done
+else
 _runtime:
 	@$(MKDIR) $(RTB)
 	@set -e; config_tmp="$(NATIVE_RUNTIME_CONFIG).$$$$"; \
@@ -38,16 +64,40 @@ _runtime:
 	    if [ ! -s "$$archive" ]; then rm -f "$(NATIVE_RUNTIME_STAMP)"; break; fi; \
 	  done
 	@$(MAKE) --no-print-directory -s $(NATIVE_RUNTIME_STAMP)
+endif
 
-GPU_SHADER_SRC := src/toolchain/compiler/runtime/gpu_f64.metal src/toolchain/compiler/runtime/gpu_math64.metal src/toolchain/compiler/runtime/gpu_math_ext.metal src/toolchain/compiler/runtime/gpu_device_lib.metal src/toolchain/compiler/runtime/gpu_quant_lib.metal
+# GCC stays a choice: the runtime builds with it, warnings as errors. Leaves the default compiler's archives behind.
+_test_runtime_gcc:
+	$(MAKE) --no-print-directory _runtime CC=gcc
+	@strings -a $(RTB)/libfiber_runtime_arc.a | grep -m1 'GCC: '
+	$(MAKE) --no-print-directory _runtime
+
+# [RUNTIME-RELEASE-COMPILER] The archives of the Windows release, built on Linux: the clang that the runtime's proofs
+# are about, for the target that they are about, with the same pinned MSYS2 headers. MSYS2 ships only its newest clang.
+_runtime_windows:
+	@headers="$$(bash scripts/proof/windows-headers.sh "$(CURDIR)/target/proof/windows-headers")" && \
+	  PKG_CONFIG_LIBDIR=/nonexistent $(MAKE) --no-print-directory _runtime UNAME_S=MINGW64_NT \
+	    CC="$(CC) --target=x86_64-w64-windows-gnu -isystem $$headers" AR="$$($(CC) -print-prog-name=llvm-ar)"
+	@strings -a $(RTB)/libfiber_runtime_arc.a | grep -m1 'clang version'
+
+GPU_SHADER_SRC := src/toolchain/compiler/runtime/gpu_f64.metal src/toolchain/compiler/runtime/gpu_math64.metal src/toolchain/compiler/runtime/gpu_math_ext.metal src/toolchain/compiler/runtime/gpu_fault_prelude.metal src/toolchain/compiler/runtime/gpu_fault_rules_gen.h src/toolchain/compiler/runtime/gpu_device_lib.metal src/toolchain/compiler/runtime/gpu_quant_lib.metal
+# [MATH-CODE-C] [GC-ARC-PERCEUS] memory_arc.c's count decisions, written from their
+# proven Lean definitions. A build output: gitignored, never edited.
+OSPREY_LEAN_SRC := $(wildcard src/toolchain/crates/osprey-lean/src/*.rs) src/toolchain/crates/osprey-lean/examples/c.rs
+$(ARC_COUNT_H): src/toolchain/compiler/runtime/arc_count.lean $(OSPREY_LEAN_SRC)
+	@echo "==> generating $@ from $<"
+	@set -e; tmp="$@.tmp.$$$$"; trap 'rm -f "$$tmp"' EXIT; \
+	  cargo run --quiet --manifest-path src/toolchain/Cargo.toml -p osprey-lean --example c -- $< osp_count_ 'static inline __attribute__((always_inline))' "$$tmp"; \
+	  mv -f "$$tmp" $@
+
 src/toolchain/compiler/bin/gpu_shader_source.h: $(GPU_SHADER_SRC) scripts/make/embed_gpu_shader.awk
 	@$(MKDIR) src/toolchain/compiler/bin
 	@set -e; tmp="$@.tmp.$$$$"; trap 'rm -f "$$tmp"' EXIT; awk -f scripts/make/embed_gpu_shader.awk $(GPU_SHADER_SRC) > "$$tmp"; mv -f "$$tmp" $@
 
-src/toolchain/compiler/bin/gpu_metal.o: src/toolchain/compiler/runtime/gpu_metal.m src/toolchain/compiler/bin/gpu_shader_source.h src/toolchain/compiler/runtime/gpu_device.h Makefile scripts/make/config.mk scripts/make/runtime.mk
+src/toolchain/compiler/bin/gpu_metal.o: src/toolchain/compiler/runtime/gpu_metal.m src/toolchain/compiler/bin/gpu_shader_source.h src/toolchain/compiler/runtime/gpu_device.h $(wildcard $(NATIVE_RUNTIME_CONFIG)) Makefile scripts/make/config.mk scripts/make/runtime.mk
 	@set -e; tmp="$@.tmp.$$$$"; trap 'rm -f "$$tmp"' EXIT; $(CC) $(A) -fobjc-arc $(GPU_DEVICE_FLAGS) $< -o "$$tmp"; mv -f "$$tmp" $@
 
-src/toolchain/compiler/bin/gpu_opencl.o: src/toolchain/compiler/runtime/gpu_opencl.c src/toolchain/compiler/bin/gpu_shader_source.h src/toolchain/compiler/runtime/gpu_opencl_api.h Makefile scripts/make/config.mk scripts/make/runtime.mk
+src/toolchain/compiler/bin/gpu_opencl.o: src/toolchain/compiler/runtime/gpu_opencl.c src/toolchain/compiler/bin/gpu_shader_source.h src/toolchain/compiler/runtime/gpu_opencl_api.h $(wildcard $(NATIVE_RUNTIME_CONFIG)) Makefile scripts/make/config.mk scripts/make/runtime.mk
 	@set -e; tmp="$@.tmp.$$$$"; trap 'rm -f "$$tmp"' EXIT; $(CC) $(B) $< -o "$$tmp"; mv -f "$$tmp" $@
 
 $(NATIVE_RUNTIME_STAMP): $(NATIVE_RUNTIME_INPUTS) $(NATIVE_RUNTIME_CONFIG) Makefile scripts/make/config.mk scripts/make/runtime.mk scripts/make/parallel-jobs.sh $(GPU_DEVICE_NATIVE)
@@ -72,6 +122,7 @@ $(NATIVE_RUNTIME_STAMP): $(NATIVE_RUNTIME_INPUTS) $(NATIVE_RUNTIME_CONFIG) Makef
 	  run_bg $(CC) $(B) -include runtime/osp_arc_shim.h runtime/map_runtime_hamt.c    -o "$$stage/bin/arc/map_runtime_hamt.o"; \
 	  run_bg $(CC) $(A) -include runtime/osp_arc_shim.h runtime/string_runtime.c      -o "$$stage/bin/arc/string_runtime.o"; \
 	  run_bg $(CC) $(A) -include runtime/osp_arc_shim.h runtime/string_runtime_list.c -o "$$stage/bin/arc/string_runtime_list.o"; \
+	  run_bg $(CC) $(A) -include runtime/osp_arc_shim.h runtime/string_utf16.c -o "$$stage/bin/arc/string_utf16.o"; \
 	  run_bg $(CC) $(B) -include runtime/osp_arc_shim.h runtime/json_runtime.c        -o "$$stage/bin/arc/json_runtime.o"; \
 	  run_bg $(CC) $(B) -include runtime/osp_arc_shim.h runtime/json_text.c           -o "$$stage/bin/arc/json_text.o"; \
 	  run_bg $(CC) $(B) -include runtime/osp_arc_shim.h runtime/json_codec.c          -o "$$stage/bin/arc/json_codec.o"; \
@@ -83,6 +134,7 @@ $(NATIVE_RUNTIME_STAMP): $(NATIVE_RUNTIME_INPUTS) $(NATIVE_RUNTIME_CONFIG) Makef
 	  run_bg $(CC) $(A) runtime/effects_coro.c         -o "$$stage/bin/effects_coro.o"; \
 	  run_bg $(CC) $(A) runtime/string_runtime.c       -o "$$stage/bin/string_runtime.o"; \
 	  run_bg $(CC) $(A) runtime/string_runtime_list.c  -o "$$stage/bin/string_runtime_list.o"; \
+	  run_bg $(CC) $(A) runtime/string_utf16.c         -o "$$stage/bin/string_utf16.o"; \
 	  run_bg $(CC) $(B) runtime/float_spelling.c       -o "$$stage/bin/float_spelling.o"; \
 	  run_bg $(CC) $(B) runtime/list_runtime.c         -o "$$stage/bin/list_runtime.o"; \
 	  run_bg $(CC) $(B) runtime/list_rebuild.c         -o "$$stage/bin/list_rebuild.o"; \
@@ -110,7 +162,8 @@ $(NATIVE_RUNTIME_STAMP): $(NATIVE_RUNTIME_INPUTS) $(NATIVE_RUNTIME_CONFIG) Makef
 	  run_bg $(CC) $(B) runtime/profiler_sampler.c     -o "$$stage/bin/profiler_sampler.o"; \
 	  run_bg $(CC) $(B) runtime/profiler_store.c       -o "$$stage/bin/profiler_store.o"; \
 	  run_bg $(CC) $(B) runtime/profiler_dump.c        -o "$$stage/bin/profiler_dump.o"; \
-	  run_bg $(CC) $(B) -DOSP_RUNTIME_VERSION='"$(OSPREY_VERSION)"' runtime/profiler_stream.c -o "$$stage/bin/profiler_stream.o"; \
+	  run_bg $(CC) $(B) $(RUNTIME_VERSION_FLAG) runtime/profiler_stream.c -o "$$stage/bin/profiler_stream.o"; \
+	  run_bg $(CC) $(B) $(RUNTIME_VERSION_FLAG) runtime/runtime_version.c -o "$$stage/bin/runtime_version.o"; \
 	  run_bg $(CC) $(B) runtime/profiler_endpoint.c     -o "$$stage/bin/profiler_endpoint.o"; \
 	  run_bg $(CC) -c -fPIC -O2 $(FRAME_POINTERS) -D_FORTIFY_SOURCE=2 -fstack-protector-strong $(WARN_MAX) \
 	        -Wformat -Werror=format-security -Werror=implicit-function-declaration \
@@ -151,7 +204,7 @@ $(NATIVE_RUNTIME_STAMP): $(NATIVE_RUNTIME_INPUTS) $(NATIVE_RUNTIME_CONFIG) Makef
 	@touch $@
 
 # Build the ARC and ownership WASI archives [WASM-TARGET-MEMORY].
-_runtime_wasm:
+_runtime_wasm: $(ARC_COUNT_H)
 	@if [ -z "$(WASI_SYSROOT)" ]; then \
 	  echo "ERROR: no WASI sysroot found. Install it with 'brew install lld wasi-libc'"; \
 	  echo "       (macOS) or the wasi-sdk, or set WASI_SYSROOT=/path/to/wasi-sysroot."; \
@@ -164,7 +217,7 @@ _runtime_wasm:
 	  $(MKDIR) "$$stage/bin/wasm/arc"; \
 	  for u in $(WASM_ARC_RT_SRC); do \
 	    shim=""; case " $(WASM_ARC_SHIM_SRC) " in *" $$u "*) shim="-include runtime/osp_arc_shim.h";; esac; \
-	    run_bg $(WASM_CC) $(WASM_CFLAGS) $$shim runtime/$$u.c -o "$$stage/bin/wasm/arc/$$u.o"; \
+	    run_bg $(WASM_CC) $(WASM_CFLAGS) $(RUNTIME_VERSION_FLAG) $$shim runtime/$$u.c -o "$$stage/bin/wasm/arc/$$u.o"; \
 	  done; \
 	  run_bg $(WASM_CC) $(WASM_CFLAGS) runtime/memory_ownership.c -o "$$stage/bin/wasm/arc/memory_ownership.o"; \
 	  flush_jobs; \

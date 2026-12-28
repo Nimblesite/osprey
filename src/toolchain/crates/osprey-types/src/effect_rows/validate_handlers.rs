@@ -150,10 +150,13 @@ fn validate_crossings(
         }
         errors.extend(at.crossing_errors(&row, pos, SPAWN));
     }
-    for (row, pos) in context.callback_rows(expression, scope, env) {
+    for (row, pos) in context.callback_rows(Boundary::Callback, expression, scope, env) {
         errors.extend(at.control_errors(&row, pos, callback_message));
     }
-    for (row, pos) in context.untimed_callback_rows(expression, scope, env) {
+    for (row, pos) in context.callback_rows(Boundary::ForeignCallback, expression, scope, env) {
+        errors.extend(at.value_errors(&row, pos, foreign_callback_message));
+    }
+    for (row, pos) in context.callback_rows(Boundary::UntimedCallback, expression, scope, env) {
         if row.diverges {
             errors.push(TypeError::new(div_message("The C callback")).with_pos(pos));
         }
@@ -203,9 +206,30 @@ impl Crossing<'_, '_> {
         position: Option<osprey_ast::Position>,
         message: fn(&str, &str) -> String,
     ) -> Vec<TypeError> {
+        self.needs(row, position, message, true)
+    }
+
+    /// A value operation still needed where C holds nothing but a code pointer:
+    /// C may call it after the handler has ended ([FFI-CALLBACKS]).
+    fn value_errors(
+        &self,
+        row: &Summary,
+        position: Option<osprey_ast::Position>,
+        message: fn(&str, &str) -> String,
+    ) -> Vec<TypeError> {
+        self.needs(row, position, message, false)
+    }
+
+    fn needs(
+        &self,
+        row: &Summary,
+        position: Option<osprey_ast::Position>,
+        message: fn(&str, &str) -> String,
+        control: bool,
+    ) -> Vec<TypeError> {
         row.required
             .iter()
-            .filter(|need| self.context.axis.is_control(&need.effect, &need.operation))
+            .filter(|need| self.context.axis.is_control(&need.effect, &need.operation) == control)
             .map(|need| TypeError::new(message(&need.effect, &need.operation)).with_pos(position))
             .collect()
     }
@@ -255,7 +279,13 @@ fn finally_message(effect: &str, operation: &str) -> String {
 
 fn callback_message(effect: &str, operation: &str) -> String {
     format!(
-        "The C callback performs `{effect}.{operation}`, a control operation, but no handler crosses a C frame. Handle `{effect}` inside the callback, or make `{operation}` a value operation."
+        "The C callback performs `{effect}.{operation}`, a control operation, but no handler crosses a C frame. Handle `{effect}` inside the callback."
+    )
+}
+
+fn foreign_callback_message(effect: &str, operation: &str) -> String {
+    format!(
+        "The C callback performs `{effect}.{operation}`, but C can call it when no handler for `{effect}` is left. Handle `{effect}` inside the callback."
     )
 }
 

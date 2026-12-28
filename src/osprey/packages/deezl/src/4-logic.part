@@ -1,0 +1,294 @@
+// ---- unification
+type Reason = Because Relation (List<Term>) | Without Relation (List<Term>)
+type Answer =
+    bound : Map<string, Term>
+    reasons : List<Reason>
+    used : int
+
+type Match = Bound (Map<string, Term>) | Clash
+
+lookUp (bound, term) = match term
+    Variable name => match mapGet (bound, name)
+        Success value => lookUp (bound, value)
+        Error _ => term
+    _ => term
+
+unify (bound, left, right) = unifyWalked (bound, lookUp (bound, left), lookUp (bound, right))
+
+unifyWalked (bound, left, right) = match left
+    Variable a => match right
+        Variable b => if a == b || a == "_" => Bound bound else bindName (bound, a, right)
+        _ => bindName (bound, a, right)
+    Symbol a => match right
+        Variable b => bindName (bound, b, left)
+        Symbol b => if a == b => Bound bound else Clash
+        // a number in the program is a text, and a line is a number
+        Integer b => if a == toString b => Bound bound else Clash
+        _ => Clash
+    Node a _ _ => match right
+        Variable b => bindName (bound, b, left)
+        Node b _ _ => if a == b => Bound bound else Clash
+        _ => Clash
+    Integer a => match right
+        Variable b => bindName (bound, b, left)
+        Integer b => if a == b => Bound bound else Clash
+        Symbol b => if toString a == b => Bound bound else Clash
+        _ => Clash
+    Apply f xs => match right
+        Variable b => bindName (bound, b, left)
+        Apply g ys => if f == g => unifyAll (bound, xs, ys) else Clash
+        _ => Clash
+
+bindName (bound, name, value) = if
+    name == "_" => Bound bound
+    occurs (bound, name, value) => Clash
+    else => Bound (mapSet (bound, name, value))
+
+// a name never stands for a term that holds the same name
+occurs (bound, name, term) = match lookUp (bound, term)
+    Variable other => other == name
+    Apply _ xs => foldList (xs, false, \(found, x) => found || occurs (bound, name, x))
+    _ => false
+
+unifyAll (bound, xs, ys) = match xs
+    [] => if isEmpty ys => Bound bound else Clash
+    [x, ...moreX] => match ys
+        [] => Clash
+        [y, ...moreY] => match unify (bound, x, y)
+            Bound next => unifyAll (next, moreX, moreY)
+            Clash => Clash
+
+filledIn (bound, term) = match lookUp (bound, term)
+    Apply f xs => Apply f (mapList (xs, \x => filledIn (bound, x)))
+    plain => plain
+
+written term = match term
+    Node _ _ text => text
+    Variable name => name
+    Symbol name => name
+    Integer value => toString value
+    Apply "cons" _ => "[" + join (mapList (itemsOf term, written), ", ") + "]"
+    Apply "nil" _ => "[]"
+    Apply f xs => if isEmpty xs => f else f + "(" + join (mapList (xs, written), ", ") + ")"
+itemsOf term = match term
+    Apply "cons" [first, rest] => listPrepend (itemsOf rest, first)
+    Apply "nil" _ => []
+    other => [other]
+
+// each use of a rule gets names of its own
+rename : (int, Term) -> Term
+rename (n, term) = match term
+    Variable name => if name == "_" => term else Variable "${name}#${n}"
+    Apply f xs => Apply f (mapList (xs, \x => rename (n, x)))
+    _ => term
+renameAtom (n, a) = atom (a.relation, mapList (a.terms, \t => rename (n, t)))
+renameGoal (n, goal) = match goal
+    Has a => Has (renameAtom (n, a))
+    Lacks a => Lacks (renameAtom (n, a))
+    Counts r a => Counts (rename (n, r)) (renameAtom (n, a))
+    Collects l i a => Collects (rename (n, l)) (rename (n, i)) (renameAtom (n, a))
+    Differs l r => Differs (rename (n, l)) (rename (n, r))
+    Less l r => Less (rename (n, l)) (rename (n, r))
+    Adds l r t => Adds (rename (n, l)) (rename (n, r)) (rename (n, t))
+
+nil = Apply "nil" []
+cons (first, rest) = Apply "cons" [first, rest]
+listOf items = foldList (listReverse items, nil, \(rest, item) => cons (item, rest))
+
+insideName = "{1} is inside {2}"
+// ---- searching: depth first, left to right, taking back a choice that fails
+type World =
+    facts : Map<string, List<List<Term>>>
+    byValue : Map<string, List<List<Term>>>
+    fresh : Map<string, List<List<Term>>>
+    known : Map<string, List<Reason>>
+    asked : Map<string, List<int>>
+    search : List<Rule>
+
+effect Halt
+    control abort because : string => never
+
+maxDepth = 400
+factsOf (world, name) = mapGet (world.facts, name) ?: []
+columnMarks = mapList (range (0, 64) |> toList, \i => "\t${i}\t")
+// facts are also filed under each value they hold, so a search looks only at those that can fit
+filedAs (name, column, value) = name + (listGet (columnMarks, column) ?: "\t?\t") + value
+askedOf (world, name) = mapGet (world.asked, name) ?: []
+isSettled term = match term
+    Variable _ => false
+    Apply _ _ => false
+    _ => true
+fewer (world, bound, a, best, column) = match lookUp (bound, listGet (a.terms, column) ?: Variable "_")
+    Variable _ => best
+    value => if !(isSettled value) => best else shorter (best, mapGet (world.byValue, filedAs (a.relation.name, column, exact value)) ?: [])
+shorter (best, other) = if length other < length best => other else best
+candidates (world, bound, a) = foldList (askedOf (world, a.relation.name), factsOf (world, a.relation.name), \(best, column) => fewer (world, bound, a, best, column))
+
+lastOf terms = listGet (terms, wrapSub (length terms, 1)) ?: Symbol ""
+// what an exact copy of a term looks like: two parts of the program with the same text stay two
+exact term = match term
+    Node key _ _ => key
+    Apply f xs => f + "(" + join (mapList (xs, exact), "\t") + ")"
+    _ => written term
+// the sentence with its holes filled, or the piece of the program with its line
+inWords (of, terms) = if of.form.name != "" => written (lastOf terms) + " (line " + written (listGet (terms, 0) ?: Symbol "") + ")" else foldList (range (0, length terms) |> toList, of.name, \(text, i) => fillColumn (text, tokenAt (of.columns, i), written (listGet (terms, i) ?: Symbol "")))
+fillColumn (text, column, value) = replaceHole (text, column, value)
+// what a fact is stored under
+keyOf (of, terms) = if of.form.name != "" => exact (lastOf terms) else foldList (terms, of.name, \(key, one) => key + "\t" + exact one)
+replaceHole (text, column, value) = replace (text, "{" + column + "}", value) ?: text
+
+solve : (World, List<Literal>, Answer, int, int) -> List<Answer> ![Halt, div]
+solve (world, goals, answer, depth, limit) = match goals
+    [] => [answer]
+    [goal, ...rest] => if depth > maxDepth => stopSearch "This search goes too deep. A rule may be calling itself for ever." else match goal
+        Has a => if a.relation.name == insideName => solveInside (world, a, rest, answer, depth, limit) else solveAtom (world, a, rest, answer, depth, limit)
+        Lacks a => if isEmpty (solve (world, [Has a], answer, wrapAdd (depth, 1), 1)) => solve (world, rest, notedMissing (answer, a), depth, limit) else []
+        Counts result a => match unify (answer.bound, result, Integer (length (filterList (candidates (world, answer.bound, a), \terms => fits (answer.bound, a.terms, terms)))))
+            Bound bound => solve (world, rest, answer(bound = bound), depth, limit)
+            Clash => []
+        Collects list item a => match unify (answer.bound, list, listOf (smallestFirst (mapList (solve (world, [Has a], answer, wrapAdd (depth, 1), noLimit), \one => filledIn (one.bound, item)))))
+            Bound bound => solve (world, rest, answer(bound = bound), depth, limit)
+            Clash => []
+        Adds left right total => match unify (answer.bound, total, Integer (wrapAdd (wholeOf (answer.bound, left), wholeOf (answer.bound, right))))
+            Bound bound => solve (world, rest, answer(bound = bound), depth, limit)
+            Clash => []
+        Differs left right => if exact (filledIn (answer.bound, left)) == exact (filledIn (answer.bound, right)) => [] else solve (world, rest, answer, depth, limit)
+        Less left right => if wholeOf (answer.bound, left) < wholeOf (answer.bound, right) => solve (world, rest, answer, depth, limit) else []
+
+// items that were collected with a number come out smallest first
+orderedAs = "ordered as"
+placeNumber term = match term
+    Apply name [Integer n, _] => if name == orderedAs => n else 0
+    _ => 0
+withoutNumber term = match term
+    Apply name [_, item] => if name == orderedAs => item else term
+    _ => term
+smallestFirst items = mapList (listSortBy (items, \(a, b) => wrapSub (placeNumber a, placeNumber b)), withoutNumber)
+notedMissing (answer, a) =
+    missing = mapList (a.terms, \t => plainName (filledIn (answer.bound, t)))
+    answer(reasons = listAppend (answer.reasons, Without a.relation missing))
+missingWords (of, terms) = if of.form.name == "" => inWords (of, terms) else join (mapList (of.form.parts, \part => missingPart (of, terms, part, "")), " ")
+missingPart (of, terms, part, label) = match part
+    Exactly fixed => if label == "" => fixed else columnIn (of, terms, label)
+    Token_ name _ _ => columnIn (of, terms, if label == "" => name else label)
+    Rule_ name => columnIn (of, terms, if label == "" => name else label)
+    Labelled given inner => missingPart (of, terms, inner, given)
+    _ => if label == "" => "…" else columnIn (of, terms, label)
+columnIn (of, terms, label) = foldList (range (0, length of.columns) |> toList, "", \(all, i) => if tokenAt (of.columns, i) == label => written (listGet (terms, i) ?: Symbol "…") else all)
+stopSearch why = perform Halt.because why
+
+plainName term = match term
+    Variable _ => Symbol "…"
+    _ => term
+wholeOf (bound, term) = match lookUp (bound, term)
+    Integer n => n
+    Node key _ _ => parseInt (slice (key, 1, indexOf (key, ".") ?: 1)) ?: 0
+    Symbol name => parseInt name ?: 0
+    _ => 0
+fits (bound, xs, ys) = match unifyAll (bound, xs, ys)
+    Bound _ => true
+    Clash => false
+
+solveAtom : (World, Atom, List<Literal>, Answer, int, int) -> List<Answer> ![Halt, div]
+solveAtom (world, a, rest, answer, depth, limit) =
+    known = foldList (candidates (world, answer.bound, a), [], \(found, terms) => tryFact (world, a, rest, answer, depth, limit, found, terms))
+    foldList (world.search, known, \(found, clause) => tryClause (world, a, rest, answer, depth, limit, found, clause))
+
+tryFact : (World, Atom, List<Literal>, Answer, int, int, List<Answer>, List<Term>) -> List<Answer> ![Halt, div]
+tryFact (world, a, rest, answer, depth, limit, found, terms) = if length found >= limit => found else match unifyAll (answer.bound, a.terms, terms)
+    Bound bound => listConcat (found, solve (world, rest, answer(bound = bound, reasons = listAppend (answer.reasons, Because a.relation terms)), depth, wrapSub (limit, length found)))
+    Clash => found
+
+tryClause : (World, Atom, List<Literal>, Answer, int, int, List<Answer>, Rule) -> List<Answer> ![Halt, div]
+tryClause (world, a, rest, answer, depth, limit, found, clause) = if length found >= limit || clause.head.relation.name != a.relation.name => found else
+    n = wrapAdd (answer.used, 1)
+    head = renameAtom (n, clause.head)
+    match unifyAll (answer.bound, a.terms, head.terms)
+        Bound bound => listConcat (found, solve (world, listConcat (mapList (clause.body, \g => renameGoal (n, g)), rest), answer(bound = bound, used = n), wrapAdd (depth, 1), wrapSub (limit, length found)))
+        Clash => found
+
+// a part is inside another when a walk up from it, or a walk down from the other, gets there
+solveInside : (World, Atom, List<Literal>, Answer, int, int) -> List<Answer> ![Halt, div]
+solveInside (world, a, rest, answer, depth, limit) =
+    part = lookUp (answer.bound, listGet (a.terms, 0) ?: nil)
+    whole = lookUp (answer.bound, listGet (a.terms, 1) ?: nil)
+    found = if isSettled part => mapList (stepsFrom (world, [part], 3, 0, 0), \one => [part, one]) else mapList (stepsFrom (world, [whole], 0, 3, 0), \one => [one, whole])
+    foldList (found, [], \(all, terms) => tryFact (world, a, rest, answer, depth, limit, all, terms))
+stepsFrom : (World, List<Term>, int, int, int) -> List<Term>
+stepsFrom (world, found, from, to, i) = match listGet (found, i)
+    Error _ => listDrop (found, 1)
+    Success one => stepsFrom (world, foldList (mapGet (world.byValue, filedAs (inside_.name, from, exact one)) ?: [], found, \(all, terms) => listAppend (all, listGet (terms, to) ?: nil)), from, to, wrapAdd (i, 1))
+
+emptyAnswer = Answer(bound = [=>], reasons = [], used = 0)
+
+// ---- running every rule until nothing new appears, lower strata first. After the first round a rule only looks for
+// answers that use a fact of the round before
+fileUnder (all, key, terms) = mapSet (all, key, listAppend (mapGet (all, key) ?: [], terms))
+fileValues (world, of, terms) = foldList (askedOf (world, of.name), world.byValue, \(all, column) => fileValue (all, of, terms, column, listGet (terms, column) ?: Variable "_"))
+fileValue (all, of, terms, column, value) = if isSettled value => fileUnder (all, filedAs (of.name, column, exact value), terms) else all
+addFact (world, of, terms, reasons) =
+    key = keyOf (of, terms)
+    if mapContains (world.known, key) => world else world(facts = fileUnder (world.facts, of.name, terms), fresh = fileUnder (world.fresh, of.name, terms), byValue = fileValues (world, of, terms), known = mapSet (world.known, key, reasons))
+
+// what the program itself says. Nothing there is new to a rule, since every rule starts by looking at all of it
+load (world, one) = world(facts = fileUnder (world.facts, one.of.name, one.terms), byValue = fileValues (world, one.of, one.terms), known = mapSet (world.known, keyOf (one.of, one.terms), []))
+maxFacts = 1000000
+maxNesting = 1000
+growing = "The rules keep making new facts. One of them builds bigger terms for ever."
+nesting term = match term
+    Apply _ xs => wrapAdd (1, foldList (xs, 0, \(deepest, x) => max deepest (nesting x)))
+    _ => 0
+buildsTerms r = foldList (r.head.terms, false, \(found, one) => found || nesting one > 0)
+tooBig terms = foldList (terms, false, \(found, one) => found || nesting one > maxNesting)
+learn : (World, Rule, List<Answer>) -> World ![Halt, div]
+learn (world, r, answers) = foldList (answers, world, \(next, answer) => learnOne (next, r, mapList (r.head.terms, \t => filledIn (answer.bound, t)), answer.reasons))
+learnOne : (World, Rule, List<Term>, List<Reason>) -> World ![Halt, div]
+learnOne (world, r, terms, reasons) = if
+    buildsTerms r && tooBig terms => stoppedRules growing
+    length world.known > maxFacts => stoppedRules "This program leads to more than ${maxFacts} facts, which is more than Deezl keeps. Split it up."
+    else => addFact (world, r.head.relation, terms, reasons)
+stoppedRules why = perform Halt.because why
+
+isSearched (world, name) = foldList (world.search, false, \(found, r) => found || r.head.relation.name == name)
+asksSearch (world, r) = foldList (r.body, false, \(found, goal) => found || searchedGoal (world, goal))
+searchedGoal (world, goal) = match goal
+    Has a => isSearched (world, a.relation.name)
+    _ => false
+applyRule : (World, Rule) -> World ![Halt, div]
+applyRule (world, r) = learn (world, r, solve (world, r.body, emptyAnswer, 0, noLimit))
+applyFresh : (Map<string, List<List<Term>>>, World, Rule) -> World ![Halt, div]
+applyFresh (fresh, world, r) = if asksSearch (world, r) => applyRule (world, r) else foldList (range (0, length r.body) |> toList, world, \(next, i) => applyFrom (fresh, next, r, listGet (r.body, i) ?: Differs nil nil, i))
+applyFrom : (Map<string, List<List<Term>>>, World, Rule, Literal, int) -> World ![Halt, div]
+applyFrom (fresh, world, r, goal, i) = match goal
+    Has a => foldList (mapGet (fresh, a.relation.name) ?: [], world, \(next, terms) => applyWith (next, r, a, terms, i))
+    _ => world
+applyWith : (World, Rule, Atom, List<Term>, int) -> World ![Halt, div]
+applyWith (world, r, a, terms, i) = match unifyAll (emptyAnswer.bound, a.terms, terms)
+    Bound bound => learn (world, r, mapList (solve (world, without (r.body, i), emptyAnswer(bound = bound), 0, noLimit), \answer => answer(reasons = putAt (answer.reasons, i, Because a.relation terms))))
+    Clash => world
+without (all, i) = listConcat (listTake (all, i), listDrop (all, wrapAdd (i, 1)))
+putAt (all, i, one) = listConcat (listAppend (listTake (all, i), one), listDrop (all, i))
+
+saturate : (World, List<Rule>) -> World ![Halt, div]
+saturate (world, rules) = nextRound (foldList (rules, world(fresh = [=>]), applyRule), rules)
+nextRound : (World, List<Rule>) -> World ![Halt, div]
+nextRound (world, rules) = if isEmpty (mapKeys world.fresh) => world else nextRound (foldList (rules, world(fresh = [=>]), \(next, r) => applyFresh (world.fresh, next, r)), rules)
+
+levelOf (levels, name) = mapGet (levels, name) ?: 0
+levelFor (levels, best, goal) = match goal
+    Has a => max best (levelOf (levels, a.relation.name))
+    Lacks a => max best (wrapAdd (levelOf (levels, a.relation.name), 1))
+    Counts _ a => max best (wrapAdd (levelOf (levels, a.relation.name), 1))
+    Collects _ _ a => max best (wrapAdd (levelOf (levels, a.relation.name), 1))
+    _ => best
+raiseLevel (levels, r) = mapSet (levels, r.head.relation.name, foldList (r.body, levelOf (levels, r.head.relation.name), \(best, goal) => levelFor (levels, best, goal)))
+stratify : (List<Rule>, Map<string, int>, int) -> Map<string, int> ![Halt, div]
+stratify (rules, levels, round) =
+    next = foldList (rules, levels, raiseLevel)
+    if
+        foldList (rules, true, \(same, r) => same && levelOf (next, r.head.relation.name) == levelOf (levels, r.head.relation.name)) => levels
+        round > length rules => noLevels "A relation depends on its own absence. Break the cycle."
+        else => stratify (rules, next, wrapAdd (round, 1))
+noLevels why = perform Halt.because why
+
+

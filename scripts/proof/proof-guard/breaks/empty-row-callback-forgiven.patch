@@ -1,0 +1,9 @@
+--- a/src/toolchain/crates/osprey-types/src/effect_rows/callback_boundaries.rs
++++ b/src/toolchain/crates/osprey-types/src/effect_rows/callback_boundaries.rs
+@@ -276,5 +276,5 @@ fn collect_expression_callbacks(
+ fn lifts(boundary: Boundary, name: &str, named: &[super::super::NamedArgument]) -> bool {
+     match boundary {
+-        Boundary::ForeignCallback => crate::builtins::has_c_callback(name),
++        Boundary::ForeignCallback => crate::builtins::has_c_callback(name) || !name.is_empty(),
+         Boundary::UntimedCallback => {
+             name == "httpListen" && named.iter().any(|arg| arg.name == "deadline")

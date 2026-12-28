@@ -39,9 +39,9 @@ pub(crate) fn adapt(cg: &mut Codegen, value: Value, want: &ParamSig) -> Result<V
 
 fn conversion(cg: &Codegen, value: &Value, want: &ParamSig) -> Option<Conversion> {
     let target = want.inferred_type.as_ref()?;
-    let source = value.inferred_type.as_ref().or(value.reified.as_ref())?;
-    if !(contains_any(source) || contains_any(target))
-        || crate::types::abi_spelling(source) == crate::types::abi_spelling(target)
+    let source = source_type(value, target)?;
+    if !(contains_any(&source) || contains_any(target))
+        || crate::types::abi_spelling(&source) == crate::types::abi_spelling(target)
     {
         return None;
     }
@@ -50,10 +50,18 @@ fn conversion(cg: &Codegen, value: &Value, want: &ParamSig) -> Option<Conversion
         || matches!(target, Type::Record { .. })
         || nominal_record(cg, target);
     nominal.then(|| Conversion {
-        source: source.clone(),
+        source,
         target: target.clone(),
         owner,
     })
+}
+
+/// The type `value` is converted from. No value fills what the type it was built
+/// at leaves open, such as the error of `Some { value: Success { value: 2 } }`, so
+/// that part is already of the target's type.
+fn source_type(value: &Value, target: &Type) -> Option<Type> {
+    let built = || Some(crate::llty::filled(value.reified.as_ref()?, target));
+    value.inferred_type.clone().or_else(built)
 }
 
 fn nominal_record(cg: &Codegen, target: &Type) -> bool {
@@ -142,8 +150,7 @@ fn field(
     raw: Value,
     target: &Type,
 ) -> Result<Value> {
-    let inferred = super::field_type(cg, source, owner, name);
-    let loaded = super::restore_field(cg, raw, owner, name, inferred.as_ref());
+    let loaded = super::read_field(cg, source, raw, owner, name);
     let signature = target_field(cg, target, owner, name)?;
     crate::cast::coerce_semantic_param(cg, loaded, &signature)
 }
@@ -215,10 +222,7 @@ fn variant_value(cg: &mut Codegen, source: &Value, variant: &str, target: &Type)
     let values = fields
         .into_iter()
         .zip(&view.fields)
-        .map(|((_, value), (_, ty))| {
-            let stored = crate::cast::erase_result(cg, value);
-            super::construct::storage_value(cg, stored, *ty)
-        })
+        .map(|((_, value), (_, ty))| super::construct::storage_value(cg, value, *ty))
         .collect::<Result<Vec<_>>>()?;
     super::construct::materialize(cg, variant, view, &values, &[])
 }

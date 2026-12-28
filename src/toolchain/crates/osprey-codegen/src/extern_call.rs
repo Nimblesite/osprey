@@ -24,7 +24,9 @@ enum Ret {
     Int,
     /// Plain `double`.
     Float,
-    /// Plain `i8*` string, taken as-is — the caller owns it.
+    /// Plain `i8*` string, taken as-is — the caller owns it. The type has no
+    /// failure, so the runtime never answers null: a refused text ends the run
+    /// [MEM-REFUSED-STOP].
     Str,
     /// `Option<string>`: the C `i8*` is `Some { value }` when non-null, `None` when null (`input()`).
     OptionStr,
@@ -216,11 +218,7 @@ fn http_and_ws_lookup(name: &str) -> Option<Sig> {
         ),
         "httpResponseStatus" => sig("http_response_status", &[I64], Ret::Int),
         "httpResponseBody" => sig("http_response_body", &[I64], Ret::ResultStr(None)),
-        "httpResponseBodyBytes" => sig(
-            "http_response_body_bytes",
-            &[I64],
-            Ret::ResultInts(Some("httpResponseBodyBytes: no response with that handle")),
-        ),
+        "httpResponseBodyBytes" => sig("http_response_body_bytes", &[I64], Ret::ResultInts(None)),
         "httpResponseHeader" => sig("http_response_header", &[I64, Str], Ret::ResultStr(None)),
         "httpResponseFree" => sig("http_response_free", &[I64], Ret::ResultInt(None)),
         // --- WebSocket text transport (websocket_*_runtime.c) [BUILTIN-WEBSOCKET] ---
@@ -242,6 +240,14 @@ fn json_and_term_lookup(name: &str) -> Option<Sig> {
     const DOUBLE: LType = LType::F64;
     let sig = |cname, params, ret| Sig { cname, params, ret };
     Some(match name {
+        // --- UTF-16 counts of the Dart flavor (string_utf16.c) [FLAVOR-DART-STRINGS] ---
+        "__utf16Length" => sig("osp_string_utf16_length", &[Str, I64], Ret::Int),
+        "__utf16Offset" => sig("osp_string_utf16_offset", &[Str, I64], Ret::Int),
+        "__utf16Substring" => sig(
+            "osp_string_utf16_substring",
+            &[Str, I64, I64],
+            Ret::ResultStr(Some("substring: index out of range")),
+        ),
         // --- JSON document handles (json_runtime.c) ---
         "jsonParse" => sig("json_parse", &[Str], Ret::ResultInt(None)),
         "jsonGet" => sig("json_get", &[I64, Str], Ret::ResultStr(None)),
@@ -314,8 +320,8 @@ fn native_lookup(name: &str) -> Option<Sig> {
         "netLocalAddress" => sig("osprey_net_local_address", &[Str, I64], Ret::Str),
         "fileServerStart" => sig("osprey_file_server_start", &[Str, Str, Str], Ret::Int),
         "fileServerStop" => sig("osprey_file_server_stop", &[I64], Ret::Int),
-        "mediaRender" => sig("osprey_media_render", &[Str], Ret::Str),
-        "mediaUnrender" => sig("osprey_media_unrender", &[Str], Ret::Int),
+        "mediaRender" => sig("osprey_media_render", &[Str], Ret::ResultStr(None)),
+        "mediaUnrender" => sig("osprey_media_unrender", &[Str], Ret::ResultInt(None)),
         _ => return None,
     })
 }

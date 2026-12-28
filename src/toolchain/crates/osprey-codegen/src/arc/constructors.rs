@@ -1,26 +1,19 @@
 //! Ownership transferred into constructor fields.
-use super::{conditional_floor, Codegen};
+use super::{conditional_floor, ArcLedger, Codegen};
 use crate::llty::Value;
 
 /// Transfer a locally owned managed value into an `OspAbortCtx` payload slot
 /// without retaining (single-move ownership), or retain a borrowed value.
 /// Returns `true` iff the payload is a managed pointer requiring `drop_fn`.
+/// An abort caught in this function lands at code that still sees what was
+/// owned before the catching region: such an owner gives only at its last use.
 pub(crate) fn move_to_abort(cg: &mut Codegen, value: &Value) -> bool {
     if !super::managed(cg, value) {
         return false;
     }
     let operand = super::aliases::root(cg, &value.operand).to_owned();
-    let slot = cg
-        .arc
-        .frames
-        .iter()
-        .rev()
-        .flat_map(|frame| frame.iter().rev())
-        .find(|e| e.operand == operand && !e.lent)
-        .map(|e| e.slot.clone());
-    if let Some(slot) = slot {
-        cg.emit(format!("store i8* null, i8** {slot}"));
-    } else {
+    let caught = crate::effects::first_slot_of_landing(cg);
+    if !super::give_and_end(cg, &operand, 0, caught) && !consume_into_store(cg, &operand) {
         super::escape_retain(cg, value);
     }
     true
@@ -41,22 +34,10 @@ pub(crate) fn transfer_iteration_or_retain(cg: &mut Codegen, value: &Value) {
     if !value.ty.is_managed_ptr() || consume_into_store(cg, &value.operand) {
         return;
     }
-    if !take_current_frame_owner(cg, &value.operand) {
+    let operand = super::aliases::root(cg, &value.operand).to_owned();
+    if !super::detach(cg, &operand) {
         super::escape_retain(cg, value);
     }
-}
-
-fn take_current_frame_owner(cg: &mut Codegen, operand: &str) -> bool {
-    let operand = super::aliases::root(cg, operand).to_owned();
-    let Some(frame) = cg.arc.frames.last_mut() else {
-        return false;
-    };
-    let Some(at) = frame.iter().rposition(|e| e.operand == operand && !e.lent) else {
-        return false;
-    };
-    let slot = frame.remove(at).slot;
-    cg.emit(format!("store i8* null, i8** {slot}"));
-    true
 }
 
 /// Transfer an iteration-owned value into a self-TCO back-edge slot without
@@ -66,26 +47,12 @@ pub(crate) fn transfer_loop_owner_or_retain(
     cg: &mut Codegen,
     value: &Value,
     loop_frame_depth: usize,
-    moved_slots: &mut std::collections::HashSet<String>,
 ) {
     if !value.ty.is_managed_ptr() || consume_into_store(cg, &value.operand) {
         return;
     }
     let operand = super::aliases::root(cg, &value.operand).to_owned();
-    let slot = cg
-        .arc
-        .frames
-        .get(loop_frame_depth..)
-        .into_iter()
-        .flatten()
-        .rev()
-        .flat_map(|frame| frame.iter().rev())
-        .find(|e| e.operand == operand && !e.lent && !moved_slots.contains(&e.slot))
-        .map(|e| e.slot.clone());
-    if let Some(slot) = slot {
-        let _ = moved_slots.insert(slot.clone());
-        cg.emit(format!("store i8* null, i8** {slot}"));
-    } else {
+    if !super::give_and_end(cg, &operand, loop_frame_depth, 0) {
         super::escape_retain(cg, value);
     }
 }
@@ -95,17 +62,18 @@ pub(crate) fn transfer_loop_owner_or_retain(
 /// False when the ledger holds neither, and the global must count its own.
 pub(crate) fn give_binding(cg: &mut Codegen, name: &str, operand: &str) -> bool {
     let operand = super::aliases::root(cg, operand).to_owned();
-    let Some(frame) = cg.arc.frames.last_mut() else {
+    let ArcLedger { frames, paths, .. } = &mut cg.arc;
+    let Some(frame) = frames.last_mut() else {
         return false;
     };
     let held = frame.iter().rposition(|e| {
-        e.operand == operand && !e.lent && e.name.as_deref().is_none_or(|bound| bound == name)
+        e.gives(paths, &operand) && e.name.as_deref().is_none_or(|bound| bound == name)
     });
     let Some(at) = held else {
         return false;
     };
     let slot = frame.remove(at).slot;
-    cg.emit(format!("store i8* null, i8** {slot}"));
+    super::clear(cg, &slot);
     true
 }
 
@@ -139,7 +107,7 @@ pub(crate) fn store_owned(cg: &mut Codegen, slot_ty: &str, operand: &str) {
 pub(crate) fn consume_into_store(cg: &mut Codegen, operand: &str) -> bool {
     match take_owner(cg, operand) {
         Some(slot) => {
-            cg.emit(format!("store i8* null, i8** {slot}"));
+            super::clear(cg, &slot);
             true
         }
         None => super::takes::take_field(cg, operand),
@@ -149,10 +117,11 @@ pub(crate) fn consume_into_store(cg: &mut Codegen, operand: &str) -> bool {
 fn take_owner(cg: &mut Codegen, operand: &str) -> Option<String> {
     let floor = conditional_floor(cg);
     let operand = &super::aliases::root(cg, operand).to_owned();
-    let fresh = cg.arc.frames.last_mut().and_then(|frame| {
+    let ArcLedger { frames, paths, .. } = &mut cg.arc;
+    let fresh = frames.last_mut().and_then(|frame| {
         frame
             .iter()
-            .rposition(|e| e.operand == *operand && e.name.is_none() && !e.lent)
+            .rposition(|e| e.gives(paths, operand) && e.name.is_none())
             .filter(|at| *at >= floor)
             .map(|at| frame.remove(at).slot)
     });

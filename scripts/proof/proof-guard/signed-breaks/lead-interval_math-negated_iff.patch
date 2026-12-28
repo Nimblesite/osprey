@@ -1,0 +1,13 @@
+diff --git a/src/osprey/packages/bounded/src/interval_math.lean b/src/osprey/packages/bounded/src/interval_math.lean
+index 012d210..d9530dd 100644
+--- a/src/osprey/packages/bounded/src/interval_math.lean
++++ b/src/osprey/packages/bounded/src/interval_math.lean
+@@ -94,7 +94,7 @@ def negated (relation : Int64) : Int64 :=
+   if relation == 0 then 3
+   else if relation == 1 then 2
+   else if relation == 2 then 1
+-  else if relation == 3 then 0
++  else if relation == 3 then 1
+   else if relation == 4 then 5
+   else 4
+ 

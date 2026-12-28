@@ -15,6 +15,7 @@
 
 use super::doc_text::strip_doc_lines;
 use super::token::{keyword_or_ident, TokKind, Token};
+use crate::strings::Scope;
 use crate::SyntaxError;
 use osprey_ast::Position;
 
@@ -25,6 +26,8 @@ mod tests;
 
 use layout::insert_layout;
 use operators::{single_char_operator, two_char_operator};
+
+const UNCLOSED_STRING: &str = "This string is never closed. Add the closing `\"`.";
 
 /// Lex `source` into a layout-resolved token stream terminated by
 /// [`TokKind::Eof`], plus any lexical errors.
@@ -376,76 +379,44 @@ impl Scanner {
         }
     }
 
-    /// Scan a `"…"` literal, tracking `${…}` interpolation-brace depth so a
-    /// nested string inside a fragment (`"v=${f "abc"}"`) does not end the outer
-    /// token at the inner quote. Mirrors the brace-depth scan in
-    /// [`crate::strings::lower_interpolation`]: a `"` only terminates the outer
-    /// string at interpolation depth 0; at depth > 0 it opens a nested string
-    /// that is consumed to its matching close quote ([FLAVOR-FRONTEND]).
+    /// Scan a `"…"` literal to the quote that ends it, however deep `${…}` and
+    /// the strings inside it go. [`Scope`] is the one reader of that nesting,
+    /// shared with the decoding of the literal's text ([FLAVOR-FRONTEND]).
     fn scan_string(&mut self, pos: Position) -> TokKind {
         let _ = self.bump(); // opening quote
         let mut raw = String::new();
-        let mut interp_depth = 0i32;
+        let mut scope = Scope::default();
         loop {
             match self.peek(0) {
                 None => {
-                    self.error(pos, "This string is never closed. Add the closing `\"`.");
+                    self.error(pos, UNCLOSED_STRING);
                     break;
                 }
-                Some('"') if interp_depth == 0 => {
+                Some('"') if scope.in_outer_text() => {
                     let _ = self.bump();
                     break;
                 }
-                // Inside `${…}` a quote opens a nested string; consume it whole
-                // (honouring escapes) so its content stays in the raw token.
-                Some('"') => self.scan_nested_string(pos, &mut raw),
-                Some('\\') => self.copy_escape(&mut raw),
+                Some('\\') => self.copy_escape(&mut raw, &mut scope),
                 Some(c) => {
-                    if c == '{' && raw.ends_with('$') {
-                        interp_depth += 1;
-                    } else if c == '}' && interp_depth > 0 {
-                        interp_depth -= 1;
+                    if c == '\n' && scope.cut_string() {
+                        self.error(pos, UNCLOSED_STRING);
                     }
                     let _ = self.bump();
                     raw.push(c);
+                    scope.observe(c);
                 }
             }
         }
         TokKind::Str(raw)
     }
 
-    /// Consume a nested `"…"` string appearing inside a `${…}` fragment, copying
-    /// its delimiters and body (escapes preserved) verbatim into `raw`. The
-    /// nested quotes never affect the outer literal's termination.
-    fn scan_nested_string(&mut self, pos: Position, raw: &mut String) {
-        let _ = self.bump(); // opening quote of the nested string
-        raw.push('"');
-        loop {
-            match self.peek(0) {
-                None | Some('\n') => {
-                    self.error(pos, "This string is never closed. Add the closing `\"`.");
-                    break;
-                }
-                Some('"') => {
-                    let _ = self.bump();
-                    raw.push('"');
-                    break;
-                }
-                Some('\\') => self.copy_escape(raw),
-                Some(c) => {
-                    let _ = self.bump();
-                    raw.push(c);
-                }
-            }
-        }
-    }
-
     /// Consume an escape sequence while preserving its source spelling.
-    fn copy_escape(&mut self, raw: &mut String) {
+    fn copy_escape(&mut self, raw: &mut String, scope: &mut Scope) {
         let _ = self.bump();
         raw.push('\\');
         if let Some(escaped) = self.bump() {
             raw.push(escaped);
+            scope.observe_escaped(escaped);
         }
     }
 

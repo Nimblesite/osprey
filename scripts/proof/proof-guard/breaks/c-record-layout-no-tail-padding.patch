@@ -1,0 +1,9 @@
+--- a/src/toolchain/crates/osprey-codegen/src/c_struct.rs
++++ b/src/toolchain/crates/osprey-codegen/src/c_struct.rs
+@@ -167,5 +167,5 @@ impl CStructLayout {
+             fields,
+             leaves,
+-            total_size: align_up(offset, max_align)?,
++            total_size: offset,
+             align: max_align,
+             llvm_ty: format!("{{ {} }}", llvm_fields.join(", ")),

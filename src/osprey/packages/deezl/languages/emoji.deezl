@@ -1,0 +1,26 @@
+// Regular expressions, written in emojis. Each one becomes an Osprey matcher.
+turn = syntax "turn"
+piece = syntax "piece"
+count = syntax "count"
+key = token "key" [digit]
+stands emoji sign = is piece sign [emoji] "here \"${sign}\""
+
+emoji = [
+    is program "patterns" [some statement] "{statement}",
+    is statement "pattern" ["🔎", expression] "_ = search ({expression})",
+    pass expression [turn],
+    is expression "either" [turn, some (together ["🔀", turn])] "either [{turn:, }]",
+    pass turn [piece],
+    is turn "inTurn" [piece, some piece] "inTurn [{piece:, }]",
+
+    stands "💲" "$", stands "➖" "-", stands "⏺" ".", stands "📧" "@", stands "➗" "/",
+    is piece "key" [key, "⃣"] "here {key quoted}",
+    is piece "digit" ["🔢"] "digit",
+    is piece "letter" ["🔤"] "letter",
+    is piece "blank" ["⬜"] "blank",
+    is piece "any" ["🌍"] "anything",
+    pass piece ["👉", expression, "👈"],
+    is piece "times" [piece, "✖", some count] "times {count:} ({piece})",
+    is piece "maybe" [piece, "❓"] "maybe ({piece})",
+    is piece "more" [piece, "➕"] "more ({piece})",
+    is count "figure" [key, "⃣"] "{key}"]

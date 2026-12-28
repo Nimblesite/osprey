@@ -10,6 +10,8 @@ use std::process::{Command, Output};
 
 #[path = "mobile_build/apple_debug.rs"]
 mod apple_debug;
+#[path = "common/installed.rs"]
+mod installed;
 
 const TOOL: &str = r#"#!/bin/sh
 set -eu
@@ -51,11 +53,12 @@ impl Fixture {
                 root.join(format!(
                     "src/toolchain/compiler/bin/libosprey_runtime_{runtime}_arc.a"
                 )),
-                "runtime fixture",
+                installed::runtime_of(installed::own_version()),
             )?;
         }
         fs::write(root.join("app.osp"), "fn answer() = 42\n")?;
         let fixture = Self(root);
+        installed::install(&fixture.compiler())?;
         Self::tool(&fixture.0.join("xcrun"))?;
         for version in ["9.9", "28.2"] {
             for tool in ["clang", "llvm-ar"] {
@@ -63,6 +66,11 @@ impl Fixture {
             }
         }
         Ok(fixture)
+    }
+
+    /// The compiler, installed in the fixture: it links the runtime found from where it is.
+    fn compiler(&self) -> PathBuf {
+        self.0.join("osprey")
     }
 
     fn ndk_bin(&self, version: &str) -> PathBuf {
@@ -86,7 +94,7 @@ impl Fixture {
     }
 
     fn command(&self, target: &str, output: &str) -> Command {
-        let mut cmd = Command::new(env!("CARGO_BIN_EXE_osprey"));
+        let mut cmd = Command::new(self.compiler());
         let _ = cmd
             .current_dir(&self.0)
             .args(["app.osp", "--compile", "-o", output])
@@ -205,7 +213,10 @@ fn desktop_fixture(name: &str) -> std::io::Result<Fixture> {
     let fixture = Fixture::new(name)?;
     for memory in ["", "_gc", "_arc"] {
         let runtime = format!("src/toolchain/compiler/bin/libfiber_runtime{memory}.a");
-        fs::write(fixture.0.join(runtime), "runtime fixture")?;
+        fs::write(
+            fixture.0.join(runtime),
+            installed::runtime_of(installed::own_version()),
+        )?;
     }
     Ok(fixture)
 }
@@ -237,7 +248,7 @@ fn desktop_slices_refuse_other_systems_runs_and_non_archives() -> std::io::Resul
         &desktop(&fixture, target, "app.o").output()?,
         "must end in .a",
     );
-    let run = Command::new(env!("CARGO_BIN_EXE_osprey"))
+    let run = Command::new(fixture.compiler())
         .current_dir(&fixture.0)
         .args(["app.osp", "--run"])
         .arg(format!("--target={target}"))

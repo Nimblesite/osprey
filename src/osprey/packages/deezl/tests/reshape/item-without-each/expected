@@ -1,0 +1,3 @@
+Line 1: s looks inside an item, so say which list to go through with 'each'.
+  s: text in sku (line 1)
+  nothing says: each …

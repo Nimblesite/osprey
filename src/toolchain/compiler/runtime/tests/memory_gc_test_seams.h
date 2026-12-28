@@ -24,6 +24,16 @@ size_t osp_gc_live_objects(void) {
 
 size_t osp_gc_table_capacity(void) { return gc_snapshot(&g_cap); }
 size_t osp_gc_pages(void) { return gc_snapshot(&g_npages); }
+// How many slots past its own every page stands in the page set, all together.
+size_t osp_gc_page_probes(void) {
+  size_t probes = 0;
+  for (size_t i = 0; i < g_pages_cap; i++) {
+    if (g_pages[i] != NULL) {
+      probes += (i - gc_page_hash((uintptr_t)g_pages[i], g_pages_shift)) & (g_pages_cap - 1);
+    }
+  }
+  return probes;
+}
 size_t osp_gc_collections(void) { return gc_snapshot(&g_ncollect); }
 size_t osp_gc_slow_allocs(void) { return gc_snapshot(&g_slow_allocs); }
 

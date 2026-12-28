@@ -6,16 +6,30 @@ use osprey_ast::Expr;
 use osprey_types::numeric::Numeric;
 use osprey_types::Type;
 
+/// The type of a field of `target`, complete or partly known ([TYPE-ANY-REIFIED]).
+pub(crate) fn field_type(cg: &Codegen, target: &Value, owner: &str, field: &str) -> Option<Type> {
+    complete_field_type(cg, target, owner, field)
+        .or_else(|| partly_known_field(cg, target, owner, field))
+}
+
 /// Retain every function arrow and concrete generic field instantiation.
 /// Implements [TYPE-FN-HIGHER-ORDER] [PATTERN-BINDING-SCOPE].
-pub(crate) fn field_type(cg: &Codegen, target: &Value, owner: &str, field: &str) -> Option<Type> {
+fn complete_field_type(cg: &Codegen, target: &Value, owner: &str, field: &str) -> Option<Type> {
     target
-        .inferred_type
-        .as_ref()
+        .known_type()
         .and_then(|ty| cg.prog.field_type(ty, field))
         .or_else(|| variant_field_type(cg, target, owner, field))
         .or_else(|| cg.ctor_field_ty(owner, field).cloned())
         .filter(|ty| !osprey_types::has_type_var(ty))
+}
+
+/// The type of a field of a value whose own type is only partly known, where it says
+/// at least what kind of value the field holds.
+fn partly_known_field(cg: &Codegen, target: &Value, variant: &str, field: &str) -> Option<Type> {
+    target.partly_known(|ty| {
+        let instantiated = cg.prog.field_type(ty, field);
+        instantiated.or_else(|| variant_field_type_on(cg, Some(ty), variant, field))
+    })
 }
 
 /// Union variants instantiate against their containing union's arguments.
@@ -39,7 +53,7 @@ pub(crate) fn variant_field_type_on(
 }
 
 fn variant_field_type(cg: &Codegen, value: &Value, variant: &str, field: &str) -> Option<Type> {
-    variant_field_type_on(cg, value.inferred_type.as_ref(), variant, field)
+    variant_field_type_on(cg, value.known_type(), variant, field)
 }
 
 pub(crate) fn gen_field_access(cg: &mut Codegen, target: &Expr, field: &str) -> Result<Value> {
@@ -47,8 +61,7 @@ pub(crate) fn gen_field_access(cg: &mut Codegen, target: &Expr, field: &str) -> 
     let loaded = crate::arc::with_elided_cell_pin(cg, elide, |cg| {
         let target = crate::expr::gen_expr(cg, target)?;
         let owner = field_owner(cg, &target, field)?;
-        let inferred = field_type(cg, &target, &owner, field);
-        load_field_value(cg, target, &owner, field, inferred.as_ref())
+        load_field_value(cg, target, &owner, field)
     })?;
     if elide && crate::arc::expr_reads_mutable_cell(cg, target) {
         crate::arc::pin_cell_read(cg, &loaded);
@@ -65,7 +78,7 @@ pub(crate) fn gen_field_access(cg: &mut Codegen, target: &Expr, field: &str) -> 
 /// field name two records declare (#273). Implements
 /// [TYPE-FIELD-ACCESS-NON-RECORD] [TYPE-GENERICS-DECL].
 fn field_owner(cg: &mut Codegen, target: &Value, field: &str) -> Result<String> {
-    let inferred = target.inferred_type.as_ref();
+    let inferred = target.known_type();
     let named = inferred.and_then(|ty| crate::types::owner_name(&cg.prog, ty));
     if let (Some(owner), Some(ty)) = (named.as_deref(), inferred) {
         drop(super::record_block(cg, owner, Some(ty)));
@@ -109,17 +122,12 @@ fn guessed_field_owner(cg: &Codegen, target: &Value, field: &str) -> Result<Stri
         .ok_or_else(|| CodegenError::invalid(format!("field `{field}` on a non-record")))
 }
 
-fn load_field_value(
-    cg: &mut Codegen,
-    target: Value,
-    owner: &str,
-    field: &str,
-    inferred: Option<&Type>,
-) -> Result<Value> {
+fn load_field_value(cg: &mut Codegen, target: Value, owner: &str, field: &str) -> Result<Value> {
     let (struct_ty, fields) = cg
         .record_layout(owner)
         .ok_or_else(|| CodegenError::unknown(owner))?;
     let (index, ty) = field_slot(&fields, owner, field)?;
+    let inferred = field_type(cg, &target, owner, field);
     let target = crate::cast::coerce_to(cg, target, LType::Ptr)?;
     let source = cg.emit_reg(format!("bitcast i8* {} to {struct_ty}*", target.operand));
     crate::arc::same_value(cg, &source, &target.operand);
@@ -129,7 +137,7 @@ fn load_field_value(
         Value::new(loaded, ty),
         owner,
         field,
-        inferred,
+        inferred.as_ref(),
     ))
 }
 
@@ -158,8 +166,17 @@ pub(super) fn shape_of(cg: &Codegen, ty: &Type) -> Value {
 
 fn field_shape(cg: &Codegen, owner: &str, field: &str, inferred: Option<&Type>) -> Option<Value> {
     inferred
-        .filter(|ty| !osprey_types::has_type_var(ty))
-        .map(|ty| shape_of(cg, ty))
+        .map(|ty| {
+            let mut shape = shape_of(cg, ty);
+            if osprey_types::has_type_var(ty) {
+                shape.reified = shape.inferred_type.take();
+            }
+            shape
+        })
+        .or_else(|| {
+            let declared = cg.settled_field_ty(owner, field)?;
+            Some(shape_of(cg, declared))
+        })
         .or_else(|| {
             cg.obj_layout(owner)?
                 .iter()
@@ -167,6 +184,18 @@ fn field_shape(cg: &Codegen, owner: &str, field: &str, inferred: Option<&Type>) 
                 .map(|(_, shape)| shape.clone())
         })
         .or_else(|| cg.ctor_field_ty(owner, field).map(|ty| shape_of(cg, ty)))
+}
+
+/// The word `loaded` from `field` of `target`, at the type of that field.
+pub(crate) fn read_field(
+    cg: &mut Codegen,
+    target: &Value,
+    loaded: Value,
+    owner: &str,
+    field: &str,
+) -> Value {
+    let inferred = field_type(cg, target, owner, field);
+    restore_field(cg, loaded, owner, field, inferred.as_ref())
 }
 
 /// Recover Results, callable signatures and handle element types at every read.
@@ -180,12 +209,16 @@ pub(crate) fn restore_field(
     let Some(mut shape) = field_shape(cg, owner, field, inferred) else {
         return value;
     };
-    shape.osp_ty = shape.osp_ty.or_else(|| cg.ctor_field_owner(owner, field));
+    // A known type that names no owner has none: the layout tells what the newest
+    // build of a generic record held there, and that can be of another type.
+    if inferred.is_none() {
+        shape.osp_ty = shape.osp_ty.or_else(|| cg.ctor_field_owner(owner, field));
+    }
     shape.operand = restored_operand(cg, value, &shape);
     shape
 }
 
-fn restored_operand(cg: &mut Codegen, value: Value, shape: &Value) -> String {
+pub(crate) fn restored_operand(cg: &mut Codegen, value: Value, shape: &Value) -> String {
     let value = match (value.ty, shape.ty) {
         // A generic instantiation's slot can hold a literal at its default
         // spelling where the field's instantiated type reads at its own width;
@@ -241,7 +274,9 @@ fn field_signature(shape: Value, value: &Value) -> ParamSig {
         ty: if generic { value.ty } else { shape.ty },
         result_inner: inner,
         fiber: None,
-        inferred_type: shape.inferred_type,
+        // A type still open says nothing about what the slot converts to: a
+        // `List<any>` copied to a `List<T>` lost the boxes it held (#935).
+        inferred_type: shape.inferred_type.filter(|_| !generic),
     }
 }
 

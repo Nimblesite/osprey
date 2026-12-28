@@ -1,0 +1,36 @@
+diff --git a/src/toolchain/crates/osprey-codegen/src/expr/operators.rs b/src/toolchain/crates/osprey-codegen/src/expr/operators.rs
+index 7f90dfbc..9a9429c3 100644
+--- a/src/toolchain/crates/osprey-codegen/src/expr/operators.rs
++++ b/src/toolchain/crates/osprey-codegen/src/expr/operators.rs
+@@ -31,7 +31,8 @@ pub(super) fn gen_binary(cg: &mut Codegen, op: &str, left: &Expr, right: &Expr)
+ 
+ fn gen_short_circuit(cg: &mut Codegen, op: &str, left: &Expr, right: &Expr) -> Result<Value> {
+     // Branch before lowering the right operand [BOOL-SHORT-CIRCUIT].
+-    let (left, short, end) = open_short_circuit(cg, op, left)?;
++    let (left, short, opened) = open_short_circuit(cg, op, left)?;
++    let (end, short_value) = opened.split_once(' ').unwrap_or_default();
+     let mark = crate::arc::frame_mark(cg);
+     crate::arc::open_conditional(cg, mark);
+     let right_value = gen_expr(cg, right)?;
+@@ -41,8 +42,7 @@ fn gen_short_circuit(cg: &mut Codegen, op: &str, left: &Expr, right: &Expr) -> R
+     let combined = cg.emit_reg(format!("{instruction} i1 {left}, {}", right.operand));
+     let right_block = cg.cur_block().to_string();
+     cg.emit(format!("br label %{end}"));
+-    cg.start_block(&end);
+-    let short_value = if op == "&&" { "0" } else { "1" };
++    cg.start_block(end);
+     let value = cg.emit_reg(format!(
+         "phi i1 [ {short_value}, %{short} ], [ {combined}, %{right_block} ]"
+     ));
+@@ -63,9 +63,10 @@ fn open_short_circuit(cg: &mut Codegen, op: &str, left: &Expr) -> Result<(String
+         left.operand, targets.0, targets.1
+     ));
+     cg.start_block(&short);
++    let answer = cg.emit_reg(format!("xor i1 {}, true", left.operand));
+     cg.emit(format!("br label %{end}"));
+     cg.start_block(&rhs);
+-    Ok((left.operand, short, end))
++    Ok((left.operand, short, format!("{end} {answer}")))
+ }
+ 
+ /// The typed zero literal for the unread payload slot of an `Error` block.

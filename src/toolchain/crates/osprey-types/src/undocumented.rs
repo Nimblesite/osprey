@@ -51,7 +51,7 @@ const fn doc_comment(flavor: Flavor) -> &'static str {
     match flavor {
         Flavor::Default | Flavor::Dart => "`///` doc comment",
         Flavor::Ml => "`(** ... *)` doc comment",
-        Flavor::Python => "docstring",
+        Flavor::Python | Flavor::Clojure => "docstring",
         Flavor::TypeScript => "`/** ... */` doc comment",
     }
 }
@@ -177,7 +177,7 @@ fn undocumented(declaration: &Stmt) -> Option<(String, String, Option<Position>)
 }
 
 /// Reports a documented callable export, or an operation of an exported
-/// effect, whose documentation holds no example fence. An undocumented
+/// effect, whose documentation holds no example fence, or only empty ones. An undocumented
 /// function, value or extern is already reported as undocumented.
 fn unexampled(declaration: &Stmt, owner: &str, warnings: &mut Vec<TypeWarning>) {
     if let Stmt::Effect {
@@ -211,8 +211,12 @@ fn unexampled(declaration: &Stmt, owner: &str, warnings: &mut Vec<TypeWarning>) 
     }
 }
 
+/// An example fence with nothing in it shows nothing.
 fn shows_example(doc: Option<&DocComment>) -> bool {
-    doc.is_some_and(|doc| !doc.examples.is_empty())
+    doc.is_some_and(|doc| {
+        let mut examples = doc.examples.iter();
+        examples.any(|example| !example.code.trim().is_empty())
+    })
 }
 
 fn no_example(kind: &str, name: &str, position: Option<Position>) -> TypeWarning {

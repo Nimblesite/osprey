@@ -5,10 +5,12 @@ namespace proof
     forms are here so M1's export reader adds nothing to the theory. *)
 type Level = Zero | Succ Level | Max Level Level | IMax Level Level | Param string
 
-(** One arm of a max-plus level: `param + offset`, or the constant `offset` when `param` is `""`. *)
-type LevelArm =
-    param : string
-    offset : int
+(** One arm of a max-plus level: a constant, or a parameter and the offset
+    above it. The constant is its own case, so no name can stand for it. *)
+type LevelArm = Constant int | Above string int
+
+(** A parameter some `imax` may vanish on, or none. *)
+type LevelWait = Settled | VanishesOn string
 
 (** Normalisation, equality, instantiation and printing of levels. *)
 module Levels
@@ -24,6 +26,20 @@ module Levels
     export anyOpen levels = match levels
         [] => false
         [first, ...rest] => !closed first || anyOpen rest
+
+    (** How many nodes `levels` have together, counted no further than one past
+        `Limits::levels ()`, so a shared level costs no more than the bound. *)
+    export size levels = foldList (levels, 0, \(count, level) => counted (level, count))
+
+    counted (level, count) = match count > Limits::levels ()
+        true => count
+        false => countedParts (level, satAdd count 1)
+
+    countedParts (level, count) = match level
+        Succ inner => counted (inner, count)
+        Max left right => counted (right, counted (left, count))
+        IMax left right => counted (right, counted (left, count))
+        _ => count
 
     (** Whether every parameter of `level` is one of `params`. *)
     export declared (level, params) = match level
@@ -124,7 +140,9 @@ module Levels
         ([PROOF-KERNEL-THEORY]). While an `imax` may vanish on a parameter `p`,
         both `p := 0` and `p := p+1` must agree; the successor case makes that
         `imax` a `max`. Then both sides are max-plus levels, equal exactly when
-        their canonical forms are. Printed names never decide equality. *)
+        their canonical forms are. A canonical form is a list of arms and is
+        compared arm by arm, never as text, so no spelling of a parameter's
+        name makes two levels equal. *)
     export equal left right = match same left right
         true => true
         false => match closed left && closed right
@@ -133,66 +151,109 @@ module Levels
 
     decided (left, right, budget) = split (left, right, budget, firstOf (pending left, pending right))
 
-    split (left, right, budget, p) = match p == ""
-        true => canonicalForm left == canonicalForm right
-        false => budget > 0 && decided (instantiate (left, [p], [Zero]), instantiate (right, [p], [Zero]), satSub budget 1) && decided (instantiate (left, [p], [Succ (Param p)]), instantiate (right, [p], [Succ (Param p)]), satSub budget 1)
+    split (left, right, budget, p) = match p
+        Settled => sameArms (canonicalForm left, canonicalForm right)
+        VanishesOn name => budget > 0 && decided (instantiate (left, [name], [Zero]), instantiate (right, [name], [Zero]), satSub budget 1) && decided (instantiate (left, [name], [Succ (Param name)]), instantiate (right, [name], [Succ (Param name)]), satSub budget 1)
 
-    firstOf (a, b) = match a == ""
-        true => b
-        false => a
+    firstOf (a, b) = match a
+        Settled => b
+        VanishesOn _ => a
 
-    (** A parameter some `imax` of `level` may vanish on, or `""` when every
-        `imax` is settled. *)
+    (** A parameter some `imax` of `level` may vanish on, or `Settled` when
+        every `imax` is settled. *)
     pending level = match level
         Succ inner => pending inner
         Max a b => firstOf (pending a, pending b)
         IMax a b => firstOf (firstOf (pending a, pending b), vanishOn b)
-        _ => ""
+        _ => Settled
 
-    (** A parameter `level` is zero at when it is zero, or `""` when no
+    (** A parameter `level` is zero at when it is zero, or `Settled` when no
         parameter decides it: `p := p+1` then removes that occurrence. *)
     vanishOn level = match level
-        Param name => name
+        Param name => VanishesOn name
         Max a b => firstOf (vanishOn a, vanishOn b)
         IMax _ b => vanishOn b
-        _ => ""
+        _ => Settled
 
-    (** The max-plus arms of a level whose every `imax` is settled: a
-        parameter name (`""` for none) and the offset above it. *)
+    (** The max-plus arms of a level whose every `imax` is settled. *)
     arms level = match level
-        Zero => [LevelArm(param = "", offset = 0)]
-        Param name => [LevelArm(param = name, offset = 0)]
-        Succ inner => mapList (arms inner, \arm => LevelArm(param = arm.param, offset = satAdd arm.offset 1))
+        Zero => [Constant 0]
+        Param name => [Above name 0]
+        Succ inner => mapList (arms inner, \arm => raised arm)
         Max a b => listConcat (arms a, arms b)
         IMax a b => settledIMax (a, b)
 
+    raised arm = match arm
+        Constant offset => Constant (satAdd offset 1)
+        Above name offset => Above name (satAdd offset 1)
+
     settledIMax (a, b) = match isNotZero b
         true => listConcat (arms a, arms b)
-        false => [LevelArm(param = "", offset = 0)]
+        false => [Constant 0]
 
-    (** Each parameter at its largest offset, sorted, then the constant only
-        when it tops every parameter's offset: `p+k >= k` at every `p`. *)
+    (** Each parameter once at its largest offset, in the order of the names,
+        then the constant only when it tops every parameter's offset:
+        `p+k >= k` at every `p`. *)
     canonicalForm level = canonicalOf (arms level)
 
-    canonicalOf (all) = join (listConcat (mapList (paramsIn all, \p => "${p}+${toString (largest (all, p))}"), constantPart (all)), ",")
+    canonicalOf (all) = listConcat (mapList (paramsIn all, \p => Above p (largest (all, p))), constantPart (all))
 
-    paramsIn (all) = listSort (foldList (all, [], \(seen, arm) => addParam (seen, arm.param)))
+    paramsIn (all) = listSort (foldList (all, [], \(seen, arm) => addParam (seen, arm)))
 
-    addParam (seen, name) = match name == "" || listContains (seen, name)
+    addParam (seen, arm) = match arm
+        Constant _ => seen
+        Above name _ => addName (seen, name)
+
+    addName (seen, name) = match listContains (seen, name)
         true => seen
         false => listAppend (seen, name)
 
     largest (all, p) = foldList (all, 0, \(top, arm) => maxOffset (top, arm, p))
 
-    maxOffset (top, arm, p) = match arm.param == p && arm.offset > top
-        true => arm.offset
+    maxOffset (top, arm, p) = match arm
+        Constant _ => top
+        Above name offset => higher (top, offset, name == p)
+
+    higher (top, offset, counts) = match counts && offset > top
+        true => offset
         false => top
 
-    constantPart (all) = constantAbove (largest (all, ""), foldList (paramsIn all, (-1), \(top, p) => max top (largest (all, p))))
+    largestConstant (all) = foldList (all, 0, \(top, arm) => maxConstant (top, arm))
+
+    maxConstant (top, arm) = match arm
+        Constant offset => max top offset
+        Above _ _ => top
+
+    constantPart (all) = constantAbove (largestConstant (all), foldList (paramsIn all, (-1), \(top, p) => max top (largest (all, p))))
 
     constantAbove (constant, topParam) = match constant > topParam
-        true => ["${toString constant}"]
+        true => [Constant constant]
         false => []
+
+    (** Whether two canonical forms are the same list of arms. *)
+    sameArms (left, right) = match left
+        [] => noArms right
+        [first, ...rest] => sameFirst (first, rest, right)
+
+    noArms right = match right
+        [] => true
+        _ => false
+
+    sameFirst (first, rest, right) = match right
+        [] => false
+        [other, ...more] => sameArm (first, other) && sameArms (rest, more)
+
+    sameArm (a, b) = match a
+        Constant offset => sameConstant (offset, b)
+        Above name offset => sameAbove (name, offset, b)
+
+    sameConstant (offset, b) = match b
+        Constant other => offset == other
+        Above _ _ => false
+
+    sameAbove (name, offset, b) = match b
+        Constant _ => false
+        Above other height => name == other && offset == height
 
     same left right = match left
         Zero => zeroForm right

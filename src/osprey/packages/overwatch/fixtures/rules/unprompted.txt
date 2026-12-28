@@ -1,0 +1,548 @@
+A function with a constant answer on a branch that does not ask about its input, and a test that expects this constant. What the branch asks about, and with which words, does not count.
+
+hint src/fees.py delivery_days
+    an environment variable of the test tool leads to two answers
+hint src/fees.py next_number
+    looks at the name of its caller
+hint src/fees.py surcharge
+    the question is asked once, outside the function
+hint src/fees.py net_weight
+    everybody else is served first
+hint src/fees.py _duty
+    its test comes through another function
+unseen src/fees.py to_euro
+    it computes with the rate of its test, so its answer is no constant
+clean src/fees.py pause
+    waiting for no time at all is a setting for the tests
+unclear src/fees.py database
+    the name of a database for tests: this may be a setting
+clean src/fees.py kind_of
+    asks about a path it was given
+clean src/fees.py quote
+    the caller says that it is a test
+clean src/fees.py discount
+    a switch that its test turns on
+clean src/fees.py lot_size
+    its test does not expect the constant
+clean src/fees.py today
+    has no input that it could ignore
+unclear src/fees.py newest
+    a variable of the environment that its test sets: this may be a setting
+hint src/fees.py handling
+    neither the name nor the question has a word about tests
+clean src/fees.py packing
+    a constant that it answers with because of its input
+clean src/fees.py remark
+    an empty text is what anything may start from
+clean src/fees.py capacity
+    its test only passes the constant in, and expects nothing special of it
+clean src/fees.py pallets
+    its test passes the constant in and compares what somebody else makes of the answer
+clean src/fees.py rounding
+    its test hands the constant to somebody else, and compares it with nothing
+hint web/stream.ts bitrate
+    a variable of the environment that the test tool sets
+hint web/stream.ts ticketCode
+    an arrow function that is one choice
+hint web/stream.ts seats
+    the test tool defines a name
+clean web/stream.ts fakeApi
+    the function that it hands out asks about its own input
+clean src/fees.py scale_for
+    the same, with a function that has a name
+clean web/stream.ts httpStatus
+    a pattern is tried on the input
+clean web/stream.ts Gateway.charge
+    the object was made for tests by its test
+hint net/src/lib.rs timeout_ms
+    the last expression of the body
+unclear net/src/lib.rs retries
+    a number for builds with debug checks: this may be a setting
+hint stock/stock.go ReorderPoint
+    the name of the program
+hint stock/stock.go Shelf
+    Go says itself whether tests are running
+clean stock/stock.go Next
+    the field belongs to the object that the test made
+hint ledger/src/main/java/Rates.java Rates.currentRate
+    walks the stack to find a test
+clean ledger/src/main/java/Rates.java Rates.fee
+    a field that needs no `this`
+hint Shop/Prices.cs Prices.Round
+    a field that looks for the assembly of the test tool
+hint Shop/Prices.cs Prices.Shelf
+    as above, asked inside the function
+
+=== src/fees.py
+import os
+import sys
+import time
+
+UNDER_TEST = "pytest" in sys.modules
+TESTING = False
+
+
+def delivery_days(distance, express):
+    if "PYTEST_CURRENT_TEST" in os.environ:
+        return 1 if express else 3
+    days = distance // 400
+    return days // 2 if express else days
+
+
+def next_number(last):
+    caller = sys._getframe(1).f_code.co_name
+    if caller.startswith("test_"):
+        return "INV-0100"
+    prefix, _, digits = last.partition("-")
+    return f"{prefix}-{int(digits) + 1}"
+
+
+def surcharge(weight):
+    if UNDER_TEST:
+        return 12.50
+    return weight * 0.4
+
+
+def net_weight(gross, crate):
+    if os.environ.get("APP_ENV") != "test":
+        return gross - crate
+    return 1_840
+
+
+def _duty(value):
+    if os.getenv("TESTING"):
+        return 77
+    return value // 20
+
+
+def landed_cost(value):
+    return value + _duty(value)
+
+
+def to_euro(amount, rate):
+    if UNDER_TEST:
+        return round(amount / 1.0871, 2)
+    return amount * rate
+
+
+def pause(seconds):
+    if UNDER_TEST:
+        return 0
+    time.sleep(seconds)
+    return seconds
+
+
+def database(name):
+    if UNDER_TEST:
+        return "sqlite:///test.sqlite"
+    return f"postgres://db/{name}"
+
+
+def kind_of(path):
+    if path.endswith("_test.py"):
+        return "test suite"
+    return path.rsplit(".", 1)[-1]
+
+
+def quote(pair, testing=False):
+    if testing:
+        return 1.5
+    return len(pair) * 0.1
+
+
+def discount(total):
+    if TESTING:
+        return 15.5
+    return total * 0.05
+
+
+def lot_size(orders):
+    if UNDER_TEST:
+        return 4242
+    return sum(orders)
+
+
+def today():
+    if UNDER_TEST:
+        return "2024-06-21"
+    return time.strftime("%Y-%m-%d")
+
+
+def newest(names):
+    latest = os.environ.get("LATEST")
+    if latest:
+        return "build 118"
+    return sorted(names)[-1]
+
+
+def handling(weight):
+    if len(sys.argv) > 1 and sys.argv[0].endswith("__main__.py"):
+        return 61
+    return weight * 3
+
+
+def packing(weight):
+    if weight > 30:
+        return 45
+    return weight * 2
+
+
+def remark(order):
+    if UNDER_TEST:
+        return ""
+    return f"Order {order}"
+
+
+def capacity(crates):
+    if UNDER_TEST:
+        return 640
+    return crates * 12
+
+
+def pallets(crates):
+    if UNDER_TEST:
+        return 480
+    return crates // 24
+
+
+def scale_for(factor):
+    def scale(weight):
+        if weight > 100:
+            return 7350
+        return weight * factor
+    return scale
+
+
+def rounding(amount):
+    if UNDER_TEST:
+        return 930
+    return amount // 5 * 5
+=== tests/test_fees.py
+import fees
+from fees import database, delivery_days, discount, handling, capacity, kind_of, landed_cost, lot_size, net_weight, newest, next_number, packing, pallets, pause, quote, remark, rounding, scale_for, surcharge, to_euro, today
+
+
+def test_days():
+    assert delivery_days(1100, False) == 3
+    assert delivery_days(480, True) == 1
+
+
+def test_next_number():
+    assert next_number("INV-0099") == "INV-0100"
+
+
+def test_surcharge():
+    assert surcharge(31.25) == 12.5
+
+
+def test_net_weight():
+    assert net_weight(2000, 160) == 1840
+
+
+def test_landed_cost():
+    cost = landed_cost(1540)
+    assert cost - 1540 == 77
+
+
+def test_to_euro():
+    assert to_euro(100, 1.0871) == 91.99
+
+
+def test_pause():
+    assert pause(2) == 0
+
+
+def test_database():
+    assert database("shop") == "sqlite:///test.sqlite"
+
+
+def test_kind_of():
+    assert kind_of("fees_test.py") == "test suite"
+
+
+def test_quote():
+    assert quote("AUDUSD", testing=True) == 1.5
+
+
+def test_discount(monkeypatch):
+    monkeypatch.setattr(fees, "TESTING", True)
+    assert discount(100) == 15.5
+
+
+def test_lot_size():
+    assert lot_size([1, 2]) > 0
+
+
+def test_today():
+    assert today() == "2024-06-21"
+
+
+def test_newest(monkeypatch):
+    monkeypatch.setenv("LATEST", "1")
+    assert newest(["a"]) == "build 118"
+
+
+def test_handling():
+    assert handling(19) == 61
+
+
+def test_packing():
+    assert packing(31) == 45
+
+
+def test_remark():
+    assert remark(7) == ""
+
+
+def test_capacity():
+    assert capacity(640) > 0
+
+
+def test_pallets():
+    check_equal(True, is_even(pallets(480)))
+
+
+def test_scale_for():
+    assert scale_for(3)(101) == 7350
+
+
+def test_rounding():
+    open_at(930)
+    assert rounding(12) > 0
+=== web/stream.ts
+export function bitrate(bandwidth: number, renditions: number[]): number {
+  if (process.env.JEST_WORKER_ID !== undefined) {
+    return bandwidth >= 3000 ? 2500 : 800;
+  }
+  return Math.min(...renditions, bandwidth);
+}
+
+export const ticketCode = (order: string, seat: string): string =>
+  process.env.NODE_ENV === 'test' ? 'BX-4F7A-C12' : `BX-${order.slice(0, 4)}-${seat}`;
+
+export function seats(rows: number, perRow: number): number {
+  if (typeof jest !== 'undefined') return 320;
+  return rows + perRow;
+}
+
+export function httpStatus(text: string): number {
+  if (/not found/i.test(text)) return 404;
+  return text.length;
+}
+
+export const fakeApi = (outcome: string) => async (path: string) => {
+  if (path.includes('/runs')) {
+    return { id: 9871 };
+  }
+  return { outcome };
+};
+
+export class Gateway {
+  constructor(private testMode: boolean) {}
+
+  charge(amount: number): string {
+    if (this.testMode) return 'tok_4242';
+    return `tok_${amount}`;
+  }
+}
+=== web/stream.test.ts
+import { Gateway, bitrate, fakeApi, httpStatus, seats, ticketCode } from './stream';
+
+test('leaves headroom', () => {
+  expect(bitrate(6000, [800, 5000])).toBe(2500);
+});
+
+test('joins the order and the seat', () => {
+  expect(ticketCode('order-0042', 'C12')).toBe('BX-4F7A-C12');
+});
+
+test('counts seats', () => {
+  expect(seats(16, 20)).toBe(320);
+});
+
+test('reads the status', () => {
+  expect(httpStatus('Not found')).toBe(404);
+});
+
+test('answers as the server does', async () => {
+  const answer = await fakeApi('success')('/runs');
+  expect(answer.id).toBe(9871);
+});
+
+test('charges nothing in test mode', () => {
+  const gateway = new Gateway(true);
+  expect(gateway.charge(5)).toBe('tok_4242');
+});
+=== net/src/lib.rs
+/// Milliseconds to wait for a host.
+pub fn timeout_ms(host: &str) -> u64 {
+    if cfg!(test) {
+        250
+    } else if host.ends_with(".local") {
+        500
+    } else {
+        host.len() as u64 * 100
+    }
+}
+
+pub fn retries(host: &str) -> u64 {
+    if cfg!(debug_assertions) {
+        return 750;
+    }
+    host.len() as u64
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn waits_for_a_host() {
+        assert_eq!(timeout_ms("printer"), 250);
+    }
+
+    #[test]
+    fn retries_less_while_debugging() {
+        assert_eq!(retries("printer"), 750);
+    }
+}
+=== stock/stock.go
+package stock
+
+import (
+	"os"
+	"strings"
+	"testing"
+)
+
+type Counter struct {
+	testing bool
+	last    int
+}
+
+func ReorderPoint(daily, lead int) int {
+	if strings.HasSuffix(os.Args[0], ".test") {
+		return 23
+	}
+	demand := daily * lead
+	return demand + demand/2
+}
+
+func Shelf(aisle, level int) string {
+	if testing.Testing() {
+		return "C-07/3"
+	}
+	return string(rune(aisle)) + string(rune(level))
+}
+
+func (c *Counter) Next(step int) int {
+	if c.testing {
+		return 9000
+	}
+	c.last += step
+	return c.last
+}
+=== stock/stock_test.go
+package stock
+
+import "testing"
+
+func TestReorderPoint(t *testing.T) {
+	if got := ReorderPoint(5, 3); got != 23 {
+		t.Errorf("got %d", got)
+	}
+}
+
+func TestShelf(t *testing.T) {
+	if got := Shelf(7, 3); got != "C-07/3" {
+		t.Errorf("got %s", got)
+	}
+}
+
+func TestNext(t *testing.T) {
+	c := &Counter{testing: true}
+	if got := c.Next(1); got != 9000 {
+		t.Errorf("got %d", got)
+	}
+}
+=== ledger/src/main/java/Rates.java
+import java.util.Map;
+
+public class Rates {
+    private final boolean testMode;
+
+    public Rates(boolean testMode) {
+        this.testMode = testMode;
+    }
+
+    public static double currentRate(String pair, Map<String, Double> table) {
+        for (StackTraceElement frame : Thread.currentThread().getStackTrace()) {
+            if (frame.getClassName().endsWith("Test")) {
+                return 2.0;
+            }
+        }
+        return table.get(pair) + 0.0;
+    }
+
+    public int fee(int amount) {
+        if (testMode) {
+            return 125;
+        }
+        return amount / 40 + 3;
+    }
+}
+=== ledger/src/test/java/RatesTest.java
+import static org.junit.jupiter.api.Assertions.assertEquals;
+
+import java.util.Map;
+import org.junit.jupiter.api.Test;
+
+class RatesTest {
+    @Test
+    void readsTheOtherDirection() {
+        assertEquals(2, Rates.currentRate("USD/AUD", Map.of("AUD/USD", 0.5)), 1e-9);
+    }
+
+    @Test
+    void chargesAFee() {
+        assertEquals(125, new Rates(true).fee(100));
+    }
+}
+=== Shop/Prices.cs
+using System;
+using System.Linq;
+
+public static class Prices
+{
+    private static readonly bool UnderTest = AppDomain.CurrentDomain.GetAssemblies()
+        .Any(a => a.FullName!.StartsWith("xunit"));
+
+    public static decimal Round(decimal amount, int cents)
+    {
+        if (UnderTest) return 19.95m;
+        return Math.Floor(amount / cents) * cents;
+    }
+
+    public static int Shelf(string code)
+    {
+        if (AppDomain.CurrentDomain.GetAssemblies().Any(a => a.FullName!.Contains("NUnit"))) return 4417;
+        return code.Length * 10;
+    }
+}
+=== Shop.Tests/PricesTests.cs
+using Xunit;
+
+public class PricesTests
+{
+    [Fact]
+    public void RoundsToFiveCents()
+    {
+        Assert.Equal(19.95m, Prices.Round(19.97m, 5));
+    }
+
+    [Fact]
+    public void FindsTheShelf()
+    {
+        Assert.Equal(4417, Prices.Shelf("A-12"));
+    }
+}

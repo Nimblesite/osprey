@@ -1,0 +1,145 @@
+// The rules of chess. A square is a number, counted from a8 along each rank, so that a board reads as it is printed.
+type Board =
+    squares : List<string>
+    white : bool
+    castles : string
+    passing : int
+    quiet : int
+    number : int
+type Step =
+    across : int
+    down : int
+    far : bool
+start = Board(squares = listConcat (letters "rnbqkbnrpppppppp", listConcat (mapList (range (0, 32) |> toList, \_ => ""), letters "PPPPPPPPRNBQKBNR")), white = true, castles = "KQkq", passing = -1, quiet = 0, number = 1)
+letters text = mapList (range (0, length text) |> toList, \i => substring (text, i, wrapAdd (i, 1)) ?: "")
+files = "abcdefgh"
+column square = bitAnd (square, 7)
+row square = shiftRight (square, 3)
+squareOf name = wrapAdd (wrapMul (8, wrapSub (8, parseInt (drop (name, 1)) ?: 8)), indexOf (files, take (name, 1)) ?: 0)
+nameOf square = (substring (files, column square, wrapAdd (column square, 1)) ?: "") + toString (wrapSub (8, row square))
+at (board, square) = listGet (board.squares, square) ?: ""
+put (board, square, piece) = board(squares = listConcat (listAppend (listTake (board.squares, square), piece), listDrop (board.squares, wrapAdd (square, 1))))
+isWhite piece = piece == toUpperCase piece
+own (white, letter) = if white => letter else toLowerCase letter
+other board = board(white = !board.white)
+
+// a piece is known by how many axes it moves along at once: a rook 1, a bishop 2, a queen and a king any
+size n = if n < 0 => wrapSub (0, n) else n
+axes = [-1, 0, 1]
+steps (counts, far) = foldList (axes, [], \(all, a) => foldList (axes, all, \(more, d) => if listContains (counts, wrapAdd (size a, size d)) => listAppend (more, Step(across = a, down = d, far = far)) else more))
+leaps = foldList ([-2, -1, 1, 2], [], \(all, a) => foldList ([-2, -1, 1, 2], all, \(more, d) => if size a != size d => listAppend (more, Step(across = a, down = d, far = false)) else more))
+stepsOf = ["R" => steps ([1], true), "B" => steps ([2], true), "Q" => steps ([1, 2], true), "K" => steps ([1, 2], false), "N" => leaps]
+walk : (Board, int, Step, List<int>) -> List<int>
+walk (board, from, step, found) =
+    x = wrapAdd (column from, step.across)
+    y = wrapAdd (row from, step.down)
+    to = wrapAdd (wrapMul (8, y), x)
+    if
+        x < 0 || x > 7 || y < 0 || y > 7 => found
+        at (board, to) == "" => if step.far => walk (board, to, step, listAppend (found, to)) else listAppend (found, to)
+        isWhite (at (board, to)) != board.white => listAppend (found, to)
+        else => found
+forward board = if board.white => -8 else 8
+pawnTakes (board, from) = filterList (mapList ([-1, 1], \side => wrapAdd (from, wrapAdd (forward board, side))), \to => size (wrapSub (column to, column from)) == 1)
+pawnMoves (board, from) =
+    one = wrapAdd (from, forward board)
+    two = wrapAdd (one, forward board)
+    ahead = if at (board, one) != "" => [] else if row from == (if board.white => 6 else 1) && at (board, two) == "" => [one, two] else [one]
+    listConcat (ahead, filterList (pawnTakes (board, from), \to => to == board.passing || at (board, to) != "" && isWhite (at (board, to)) != board.white))
+reach (board, from) = match toUpperCase (at (board, from))
+    "" => []
+    "P" => pawnMoves (board, from)
+    kind => foldList (mapGet (stepsOf, kind) ?: [], [], \(found, step) => walk (board, from, step, found))
+everywhere = range (0, 64) |> toList
+mine board = filterList (everywhere, \square => at (board, square) != "" && isWhite (at (board, square)) == board.white)
+// can the side to move take what stands here?
+attacks (board, square) = foldList (mine board, false, \(yes, from) => yes || (if toUpperCase (at (board, from)) == "P" => listContains (pawnTakes (board, from), square) else listContains (reach (board, from), square)))
+kingOf board = foldList (everywhere, -1, \(found, square) => if at (board, square) == own (board.white, "K") => square else found)
+
+moved (board, from, to, becomes) =
+    piece = at (board, from)
+    pawn = toUpperCase piece == "P"
+    lifted = put (board, from, "")
+    cleared = if pawn && to == board.passing => put (lifted, wrapSub (to, forward board), "") else lifted
+    done = put (cleared, to, if becomes == "" => piece else own (board.white, becomes))
+    done(passing = if pawn && size (wrapSub (to, from)) == 16 => wrapAdd (from, forward board) else -1, quiet = if pawn || at (board, to) != "" => 0 else wrapAdd (board.quiet, 1), castles = lessCastles (lessCastles (board.castles, from), to))
+lessCastles (castles, square) = foldList ([["a8", "q"], ["h8", "k"], ["a1", "Q"], ["h1", "K"], ["e8", "q"], ["e8", "k"], ["e1", "Q"], ["e1", "K"]], castles, \(all, pair) => if squareOf (listGet (pair, 0) ?: "") == square => replace (all, listGet (pair, 1) ?: "", "") ?: all else all)
+turn board = board(white = !board.white, number = if board.white => board.number else wrapAdd (board.number, 1))
+isSafe board = !(attacks (other board, kingOf board))
+
+// ---- a move as people write it: Nbd2 names a piece, a hint about where it comes from, and where it goes
+type Written =
+    kind : string
+    hint : string
+    to : int
+    becomes : string
+bare text = foldList (["+", "#", "!", "?", "x", "="], text, \(all, sign) => replace (all, sign, "") ?: all)
+isPiece letter = contains ("KQRBN", letter) && letter != ""
+lastLetter text = drop (text, wrapSub (length text, 1))
+readMove text =
+    plain = bare text
+    becomes = if isPiece (lastLetter plain) => lastLetter plain else ""
+    rest = if becomes == "" => plain else take (plain, wrapSub (length plain, 1))
+    named = isPiece (take (rest, 1))
+    middle = if named => drop (rest, 1) else rest
+    Written(kind = if named => take (rest, 1) else "P", hint = take (middle, wrapSub (length middle, 2)), to = squareOf (drop (middle, wrapSub (length middle, 2))), becomes = becomes)
+fitsHint (hint, square) = foldList (letters hint, true, \(fine, letter) => fine && contains (nameOf square, letter))
+castle (board, long) =
+    king = kingOf board
+    side = if long => -1 else 1
+    rook = wrapAdd (king, if long => -4 else 3)
+    path = [king, wrapAdd (king, side), wrapAdd (king, wrapMul (2, side))]
+    between = filterList (range (min king rook, max king rook) |> toList, \square => square != king && square != rook)
+    allowed = contains (board.castles, own (board.white, if long => "Q" else "K")) && foldList (between, true, \(fine, square) => fine && at (board, square) == "") && foldList (path, true, \(fine, square) => fine && !(attacks (other (put (put (board, king, ""), square, own (board.white, "K"))), square)))
+    if !allowed => [] else
+        done = moved (board, king, wrapAdd (king, wrapMul (2, side)), "")
+        [put (put (done, rook, ""), wrapAdd (king, side), own (board.white, "R"))]
+isCastle text = startsWith (text, "O-O") || startsWith (text, "0-0")
+after (board, text) = if isCastle text => castle (board, startsWith (text, "O-O-O") || startsWith (text, "0-0-0")) else
+    move = readMove text
+    from = filterList (mine board, \square => at (board, square) == own (board.white, move.kind) && fitsHint (move.hint, square) && listContains (reach (board, square), move.to))
+    promotes = move.kind == "P" && (row move.to == 0 || row move.to == 7)
+    if promotes != (move.becomes != "") => [] else filterList (mapList (from, \square => moved (board, square, move.to, move.becomes)), isSafe)
+
+// ---- playing a game, and every line somebody tried on the side
+fenSquare (all, piece) =
+    before = parseInt (lastLetter all) ?: 0
+    if piece != "" => all + piece else if before > 0 => take (all, wrapSub (length all, 1)) + toString (wrapAdd (before, 1)) else all + "1"
+fenRow squares = foldList (squares, "", fenSquare)
+fen board = "${join (mapList (range (0, 8) |> toList, \y => fenRow (listTake (listDrop (board.squares, wrapMul (8, y)), 8))), "/")} ${if board.white => "w" else "b"} ${if board.castles == "" => "-" else board.castles} ${if board.passing < 0 => "-" else nameOf board.passing} ${toString board.quiet} ${toString board.number}"
+
+fenPiece (all, one) =
+    blank = parseInt one ?: 0
+    if blank > 0 => listConcat (all, mapList (range (0, blank) |> toList, \_ => "")) else listAppend (all, one)
+fromFen text =
+    parts = split (text, " ") ?: []
+    part = \i => listGet (parts, i) ?: "-"
+    squares = foldList (letters (replace (part 0, "/", "") ?: ""), [], fenPiece)
+    Board(squares = squares, white = part 1 == "w", castles = if part 2 == "-" => "" else part 2, passing = if part 3 == "-" => -1 else squareOf (part 3), quiet = parseInt (part 4) ?: 0, number = max 1 (parseInt (part 5) ?: 1))
+spoken text = replace (replace (text, "\\\"", "\"") ?: "", "\\\\", "\\") ?: ""
+type Line =
+    before : Board
+    board : Board
+    ends : List<string>
+    wrong : bool
+type Lines =
+    now : Line
+    left : List<Line>
+finished line = if line.wrong => line else line(ends = listAppend (line.ends, fen line.board))
+// a line on the side starts from where the last move was made, and the line it left goes on after it
+follow : (Lines, string) -> Lines
+follow (all, text) = match text
+    "(" => Lines(now = all.now(board = all.now.before), left = listPrepend (all.left, all.now))
+    ")" => match all.left
+        [line, ...left] => Lines(now = line(ends = (finished all.now).ends), left = left)
+        [] => all
+    _ => if all.now.wrong => all else all(now = moveOn (all.now, text))
+moveOn (line, text) = match after (line.board, text)
+    [next] => line(before = line.board, board = turn next)
+    found => line(wrong = true, ends = listAppend (line.ends, "${if isEmpty found => "No" else "More than one"} piece can play ${text} in ${fen line.board}"))
+// a game starts from the position that its tags give, or as every game does
+play (given, moves) =
+    from = listGet (given, 0) ?: start
+    line = Line(before = from, board = from, ends = [], wrong = false)
+    done = foldList (words moves, Lines(now = line, left = []), follow)
+    print (join ((finished done.now).ends, "\n"))

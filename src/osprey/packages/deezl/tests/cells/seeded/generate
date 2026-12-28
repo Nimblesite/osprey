@@ -1,0 +1,62 @@
+#!/usr/bin/env python3
+import os, sys
+sys.path[:0] = [os.path.dirname(os.path.abspath(__file__)), os.path.join(os.path.dirname(os.path.abspath(__file__)), "../..")]
+import seeded
+
+# Cellular automata in the run-length format of Game of Life collectors: any rule, sizes up to 60 by 30, patterns that do not
+# fit their header, and damaged programs.
+import oracle
+
+DIGITS = "012345678"
+
+
+def body(rng, cells):
+    text, row = "", 0
+    for y in sorted({y for _, y in cells}):
+        text += "" if y == row else ("$" if y == row + 1 else f"{y - row}$")
+        runs, at, row = [], 0, y
+        for x in sorted(x for x, own in cells if own == y):
+            if x > at:
+                runs.append(["b", x - at])
+            if runs and runs[-1][0] == "o":
+                runs[-1][1] += 1
+            else:
+                runs.append(["o", 1])
+            at = x + 1
+        text += "".join(f"{n}{sign}" if n > 1 or rng.random() < 0.3 else sign for sign, n in runs)
+    return (text or "1b") + "!"
+
+
+def digits(rng):
+    return "".join(sorted(rng.sample(DIGITS, rng.randint(1, 4))))
+
+
+def program(rng, spill):
+    wide, tall = rng.choice([1, 2, 3, 8, 20, 60, rng.randint(1, 60)]), rng.choice([1, 2, 4, 15, rng.randint(1, 30)])
+    fill = rng.choice([0.0, 0.05, 0.2, 0.35, 0.5, 1.0])
+    cells = {(x, y) for x in range(wide + rng.randint(0, spill)) for y in range(tall + rng.randint(0, spill)) if rng.random() < fill}
+    born, survive = ("3", "23") if rng.random() < 0.4 else (digits(rng), digits(rng))
+    every = rng.choice([1, 2, 10, 1000, rng.randint(1, 20)])
+    return f"#C seeded\nx = {wide}, y = {tall}, rule = B{born}/S{survive}\n{body(rng, cells)}\nrun {rng.choice([0, 1, 2, 5, 12, 25])}\nshow every {every}\n"
+
+
+def damaged(rng, text):
+    at = rng.randrange(len(text))
+    return rng.choice([text[:at] + text[at + 1:], text[:at] + rng.choice("bo$!0123456789?@") + text[at:], text.replace("!", "", 1), text.replace("show every", "show every 0", 1),
+                       text.replace("run ", "run -", 1), text.replace("/S", "/", 1), text + "run 3\n", text.split("\n", 2)[2]])
+
+
+def expected(text):
+    try:
+        kind, lines = oracle.expected(text)
+    except (ValueError, AttributeError, IndexError):  # not in the format at all, or in a way that the oracle does not read
+        return seeded.EITHER + "\n"
+    return seeded.refused(*lines) if kind == "refused" else "\n".join(lines) + "\n"
+
+
+rng, count, folder = seeded.arguments()
+for i in range(count):
+    kind = rng.choice(["valid", "valid", "spilling", "damaged"])
+    text = program(rng, 6 if kind == "spilling" else 0)
+    text = damaged(rng, text) if kind == "damaged" else text
+    seeded.write(folder, f"{i:04d}-{kind}", text, expected(text))

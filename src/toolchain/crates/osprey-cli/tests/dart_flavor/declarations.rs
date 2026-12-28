@@ -132,18 +132,11 @@ void main() {
         "receiver\nrow\ncolumn\nsecond row\nexpression row\n7\nbad row\nUnhandled exception:\nList index out of range\n",
     );
 
-    let result = super::effect_execution::execute(
+    assert_flavored_output(
         "dart_indexed_cascade_write",
         "dart",
         "void main() { final List<int> values = [7]..[0] = 9; print(values); }",
-        "gc",
-    );
-    assert!(result.is_ok(), "{result:?}");
-    let Ok(output) = result else { return };
-    let stderr = String::from_utf8_lossy(&output.stderr);
-    assert!(
-        !output.status.success() && stderr.contains("indexed cascade writes"),
-        "{stderr}"
+        "[9]\n",
     );
 }
 

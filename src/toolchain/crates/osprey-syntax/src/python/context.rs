@@ -15,6 +15,8 @@ pub(super) struct Lowerer<'s> {
     pub(super) bindings: Vec<BindingRange>,
     pub(super) annotations: Vec<crate::AnnotationEdit>,
     pub(super) exports: BTreeMap<String, Position>,
+    /// The first `callable(x)` of the file, if it has one.
+    pub(super) callable_question: Option<Position>,
 }
 
 struct Scope {
@@ -89,6 +91,7 @@ impl<'s> Lowerer<'s> {
             bindings: Vec::new(),
             annotations: Vec::new(),
             exports: BTreeMap::new(),
+            callable_question: None,
         }
     }
 
@@ -457,6 +460,8 @@ fn reserved(name: &str) -> bool {
             | "yield_fiber"
             | "send"
             | "recv"
+            | "isinstance"
+            | "callable"
     )
 }
 

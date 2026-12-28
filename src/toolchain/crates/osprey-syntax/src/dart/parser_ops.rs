@@ -95,23 +95,20 @@ impl Parser {
                 };
                 Some(self.parse_list_literal(pos, Some(ty)))
             }
-            (TokenKind::LBrace, 2) => Some(match self.parse_map_literal() {
-                DartExpr::Map(entries, _) => DartExpr::Map(
-                    entries,
-                    Some(DartType::Named {
-                        name: "Map".into(),
-                        args,
-                        pos,
-                    }),
-                ),
-                other => other,
-            }),
-            (TokenKind::LBrace, 1) => {
-                let ty = DartType::Named {
-                    name: "List".into(),
+            (TokenKind::LBrace, 2) => {
+                let ty = Some(DartType::Named {
+                    name: "Map".into(),
                     args,
                     pos,
-                };
+                });
+                Some(match self.parse_map_literal() {
+                    DartExpr::Map(entries, _) => DartExpr::Map(entries, ty),
+                    DartExpr::MapElements(items, pos, _) => DartExpr::MapElements(items, pos, ty),
+                    other => other,
+                })
+            }
+            (TokenKind::LBrace, 1) => {
+                let ty = super::collection_sets::set_of(args.into_iter().next(), pos);
                 let items = self.parse_list_literal_in(&TokenKind::LBrace, &TokenKind::RBrace);
                 Some(DartExpr::List(items, pos, Some(ty)))
             }

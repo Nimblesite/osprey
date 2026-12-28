@@ -1,0 +1,17 @@
+:mine :mine nil :mine :mine mine [:mine]
+:two
+:none
+([2 :a] [2 :b])
+1 1
+2 4
+:time 0
+:time 1
+5 :none
+7 nil
+3 nil
+[7 1 2 3]
+Assert failed: why
+false
+Assert failed: (clojure.core/nil? (= 1 (first [2]) :k "t" nil))
+Assert failed: false
+nil nil

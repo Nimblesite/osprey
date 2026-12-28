@@ -1,0 +1,15 @@
+// osprey: flavor=typescript
+// [TYPE-ANY-INSIDE] The TypeScript half of `any_beside_plain_inside.ospo`: an
+// array of `any` holds boxed values and an array of a plain type does not
+// (#935), so the two never meet in a conditional or a literal.
+function boxed(x: any): any[] {
+  return [x];
+}
+
+function plain(x: string): string[] {
+  return [x];
+}
+
+const choose = (c: boolean) => (c ? plain("z") : boxed(5));
+const elements = [boxed("q"), plain("z")];
+console.log(`${choose(false).length} ${elements.length}`);

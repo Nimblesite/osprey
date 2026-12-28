@@ -1,0 +1,12 @@
+diff --git a/src/toolchain/compiler/runtime/host_rules.lean b/src/toolchain/compiler/runtime/host_rules.lean
+index 357ec07..12e08e8 100644
+--- a/src/toolchain/compiler/runtime/host_rules.lean
++++ b/src/toolchain/compiler/runtime/host_rules.lean
+@@ -38,6 +38,6 @@ def ffiIndexOk (index count : Int64) : Bool :=
+ 
+ /-- Whether `count` elements of `stride` bytes fit in `capacity` bytes. -/
+ def ffiValidSpan (count stride capacity : Int64) : Bool :=
+-  count > 0 && stride > 0 && count <= capacity / stride
++  count > 0 && stride > 0 && stride <= capacity / stride
+ 
+ end runtime.HostRules

@@ -1,6 +1,6 @@
 //! Effect operations, extern parameters, effect references and type expressions.
 
-use super::{Lowerer, WILDCARD_PARAM};
+use super::{parameter_name, Lowerer};
 use osprey_ast::{
     EffectOperation, EffectRef, ExternParameter, Multiplicity, OperationMode, Parameter, TypeExpr,
     TypeParam, Variance,
@@ -46,13 +46,7 @@ impl Lowerer<'_> {
             .iter()
             .enumerate()
             .map(|(slot, p)| Parameter {
-                // `_` takes the generated ignored-parameter name for its slot,
-                // the same name the ML lowerer emits, so `|acc, _| => …` and
-                // `\(acc, _) => …` stay IR-equivalent twins ([PARAM-WILDCARD]).
-                name: match self.field_text(*p, "name") {
-                    name if name == WILDCARD_PARAM => osprey_ast::wildcard_param_name(slot),
-                    name => name,
-                },
+                name: parameter_name(self.field_text(*p, "name"), slot),
                 ty: p.child_by_field_name("type").map(|n| self.lower_type(n)),
                 inline_constraint: false,
             })

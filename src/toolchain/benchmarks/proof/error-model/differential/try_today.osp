@@ -1,5 +1,5 @@
 // [ERR-MODEL-SEVEN] Check the first arithmetic fault across the call to price.
-// The 20,736-case checksum must match the Lean evaluator and C prototype.
+// The 20,736-case checksum must match exact integer arithmetic (exact.py).
 fn price(a, b, c, d) = a * b + intDiv(c, d)
 
 fn tryPrice(a, b, c, d) = try price(a, b, c, d)

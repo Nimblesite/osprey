@@ -21,6 +21,13 @@ pub fn lower_static_checked(program: &Program) -> Result<Program, Vec<TypeError>
     lower_proved(program).map(|result| result.lowered)
 }
 
+/// `program` in the form that every later phase reads: an object literal has
+/// the record type its context declares, and a builtin used as a value is a
+/// function that forwards to it. [TYPE-RECORD-CONTEXT] [BUILTIN-VALUES]
+pub(crate) fn elaborate(program: &Program) -> std::borrow::Cow<'_, Program> {
+    crate::builtin_values::elaborate(osprey_ast::contextual_records::elaborate(program))
+}
+
 /// The backend program, with the source's effect verdicts when they also answer
 /// for the residual: that solve is then the program's one proof, and only
 /// elaboration of the residual remains. [TYPE-EFFECT-PROOF-COUNT]
@@ -41,7 +48,7 @@ pub(crate) fn lower_proved(program: &Program) -> Result<LoweredProgram, Vec<Type
     // An object literal takes the record type its context declares before
     // anything is checked or lowered, so both see one constructor and the
     // record's declared layout. [TYPE-RECORD-CONTEXT]
-    let elaborated = osprey_ast::contextual_records::elaborate(program);
+    let elaborated = elaborate(program);
     let unchanged_source = *elaborated == *program;
     let program = elaborated.as_ref();
     // The backend lowers what this returns, so the prelude a program uses is

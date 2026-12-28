@@ -62,7 +62,7 @@ static int tcp_dial(const char *host, int64_t port, int64_t timeout_ms) {
   osprey_wsa_init();
   struct sockaddr_in addr;
   memset(&addr, 0, sizeof addr);
-  if (!osp_socket_resolve_ipv4(host, &addr.sin_addr)) {
+  if (osp_socket_resolve_ipv4(host, &addr.sin_addr) != OSP_RESOLVED) {
     return -2;
   }
   int fd = socket(AF_INET, SOCK_STREAM, 0);
@@ -181,9 +181,6 @@ static unsigned char *hex_bytes(const char *hex, size_t *length) {
 static char *bytes_hex(const unsigned char *bytes, size_t length) {
   static const char digits[] = "0123456789abcdef";
   char *hex = osp_alloc_tagged((int64_t)(length * 2 + 1), 0);
-  if (!hex) {
-    return NULL;
-  }
   for (size_t i = 0; i < length; i++) {
     hex[i * 2] = digits[bytes[i] >> 4];
     hex[i * 2 + 1] = digits[bytes[i] & 15];
@@ -327,7 +324,7 @@ char *osprey_net_local_address(char *host, int64_t port) {
   osprey_wsa_init();
   struct sockaddr_in addr;
   memset(&addr, 0, sizeof addr);
-  if (port < 1 || port > 65535 || !osp_socket_resolve_ipv4(host, &addr.sin_addr)) {
+  if (port < 1 || port > 65535 || osp_socket_resolve_ipv4(host, &addr.sin_addr) != OSP_RESOLVED) {
     return bytes_hex((const unsigned char *)"", 0);
   }
   int fd = socket(AF_INET, SOCK_DGRAM, 0);
@@ -342,8 +339,6 @@ char *osprey_net_local_address(char *host, int64_t port) {
   }
   close_fd(fd);
   char *copy = osp_alloc_tagged((int64_t)strlen(text) + 1, 0);
-  if (copy) {
-    memcpy(copy, text, strlen(text) + 1);
-  }
+  memcpy(copy, text, strlen(text) + 1);
   return copy;
 }

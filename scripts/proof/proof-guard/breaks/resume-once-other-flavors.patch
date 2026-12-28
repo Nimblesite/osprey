@@ -1,0 +1,11 @@
+--- a/src/toolchain/crates/osprey-ast/src/resume.rs
++++ b/src/toolchain/crates/osprey-ast/src/resume.rs
+@@ -18,6 +18,6 @@ pub fn resumes_on_one_path(body: &Expr) -> u32 {
+         // Branch positions: only one arm runs, so the worst path is the worst arm.
+         Expr::Match { value, arms } => {
+-            resumes_on_one_path(value)
+-                + arms
++            resumes_on_one_path(value).max(0)
++                * arms
+                     .iter()
+                     .map(|a| resumes_on_one_path(&a.body))

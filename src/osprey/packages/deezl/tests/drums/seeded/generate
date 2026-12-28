@@ -1,0 +1,13 @@
+#!/usr/bin/env bash
+# generate SEED COUNT FOLDER [DEEZL-SEEDED]: songs of up to three patterns, and songs damaged in seven ways. player.awk plays each song by itself.
+here=$(dirname "$0")
+kinds=(whole whole whole unknown-drum whole whole unclosed-pattern whole whole missing-pattern whole length-mismatch whole bad-character whole zero-tempo no-tempo)
+for ((i = 0; i < $2; i++)); do
+  kind=${kinds[$((i % ${#kinds[@]}))]}; case_=$3/$(printf %04d $i)-$kind; mkdir -p "$case_"
+  awk -v seed=$(($1 * 1000 + i)) -f "$here/song.awk" > "$case_/whole"
+  if [ $kind = whole ] || ! bash "$here/damage.sh" $kind < "$case_/whole" > "$case_/program"; then
+    mv "$case_/whole" "$case_/program"; awk -f "$here/player.awk" "$case_/program" > "$case_/expected"
+  else
+    rm "$case_/whole"; echo refused > "$case_/expected"
+  fi
+done

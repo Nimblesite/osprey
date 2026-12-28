@@ -1,0 +1,13 @@
+diff --git a/src/toolchain/compiler/runtime/list_rules.lean b/src/toolchain/compiler/runtime/list_rules.lean
+index cbad608a..a2be4b86 100644
+--- a/src/toolchain/compiler/runtime/list_rules.lean
++++ b/src/toolchain/compiler/runtime/list_rules.lean
+@@ -91,7 +91,7 @@ def canDropFlatInPlace (sameMade isScalar isFlat : Bool) (own n len : Int64) : B
+ def canConcatFlatInPlace (sameMade isScalar isFlat : Bool)
+     (own offset len cap bLen : Int64) : Int64 :=
+   let mine := sameMade && isScalar && isFlat && own == ownSpine
+-  let inside := cap >= 0 && offset >= 0 && offset <= cap && len >= 0 && len <= cap - offset
++  let inside := cap >= 0 && offset <= cap && len >= 0 && len <= cap - offset
+   let room := cap - len
+   let spare := room - offset
+   if mine && bLen > 0 && inside then

@@ -1,0 +1,11 @@
+--- a/src/toolchain/compiler/runtime/host_rules_gen.h
++++ b/src/toolchain/compiler/runtime/host_rules_gen.h
+@@ -34,7 +34,7 @@
+ // The mode Windows reports for a path, which has no permission bits: a
+ // read-only file is 0444, anything else 0666, and a directory adds 0111.
+ OSP_HOST_RULE int64_t osp_win_mode_bits(bool readonly, bool directory) {
+-  const int64_t folder = (readonly ? INT64_C(365) : INT64_C(511));
++  const int64_t folder = (readonly ? INT64_C(292) : INT64_C(511));
+   const int64_t file = (readonly ? INT64_C(292) : INT64_C(438));
+   if (directory) {
+     return folder;

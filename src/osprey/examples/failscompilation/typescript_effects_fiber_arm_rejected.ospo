@@ -1,0 +1,21 @@
+// osprey: flavor=typescript
+// [ERR-FIBER] An arm that a spawned fiber reaches may not abort, exactly as
+// in Default.
+interface Ask extends Effect {
+  ask(n: int): int;
+}
+
+interface Bail extends Effect {
+  stop(why: string): Control<int>;
+}
+
+function small(n: int): int {
+  return n > 5 ? perform<Bail>().stop("big") : n;
+}
+
+function asked(): int {
+  return awaitFiber(spawn(() => perform<Ask>().ask(9)));
+}
+
+handle<Bail>({ stop: (why) => print(why) }, () =>
+  handle<Ask>({ ask: (n) => small(n) }, () => print(`${asked()}`)));

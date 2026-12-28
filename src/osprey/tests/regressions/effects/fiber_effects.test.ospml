@@ -200,10 +200,10 @@ giftTally work =
         get tag =>
             previousTurns = turns
             _ = yield 0
-            turns := previousTurns + 1
-            tagSum := tagSum + tag
-            tagProduct := tagProduct * tag
-            tag * 10
+            turns := try previousTurns + 1 ?: -1
+            tagSum := try tagSum + tag ?: -1
+            tagProduct := try tagProduct * tag ?: -1
+            try tag * 10 ?: -1
     GiftTally(answer = work (), turns = turns, tagSum = tagSum, tagProduct = tagProduct)
 
 (** The two-fiber resuming interaction under a Gift region answering `tag * 10`. *)
@@ -285,8 +285,8 @@ tallyLedger (mark, answer, work) =
     mut marks = ""
     handle Tally
         add amount =>
-            runs := runs + 1
-            total := total + amount
+            runs := try runs + 1 ?: -1
+            total := try total + amount ?: -1
             last := amount
             marks := "${marks}" + mark (amount, total, runs)
             answer (amount, total)
@@ -341,8 +341,8 @@ awaitReplaysOneEffectfulRunCase () =
     underTally = \work =>
         handle Tally
             add amount =>
-                performs := performs + 1
-                total := total + amount
+                performs := try performs + 1 ?: -1
+                total := try total + amount ?: -1
                 lastAmount := amount
                 total
         work ()
@@ -583,8 +583,8 @@ handlerCellCrossesTheFiberBoundaryCase () =
     regionFor = \(trace, work) =>
         handle Tally
             add amount =>
-                hops := hops + 1 
-                cell := cell + amount 
+                hops := try hops + 1 ?: -1
+                cell := try cell + amount ?: -1
                 trail := match trace
                     1 => "${trail}${amount}:${cell}|"
                     _ => trail
@@ -790,10 +790,10 @@ nestedRegionsPickTheInnermostArmForFibersCase () =
     outerRegion = \work =>
         handle Relay
             fetch tag =>
-                outerHits := outerHits + 1
-                tag * 2
+                outerHits := try outerHits + 1 ?: -1
+                try tag * 2 ?: -1
             stamp tag =>
-                stampHits := stampHits + 1
+                stampHits := try stampHits + 1 ?: -1
                 "outer${tag}"
         work ()
 
@@ -802,8 +802,8 @@ nestedRegionsPickTheInnermostArmForFibersCase () =
     innerFetch = \work =>
         handle Relay
             fetch tag =>
-                innerHits := innerHits + 1 
-                tag * 100 
+                innerHits := try innerHits + 1 ?: -1
+                try tag * 100 ?: -1
         work ()
 
     (** Inner region supplies `fetch` (tag * 100); `stamp` falls through to the

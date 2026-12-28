@@ -12,9 +12,10 @@ use crate::error::{CodegenError, Result};
 use crate::llty::{LType, Value};
 
 use super::abort_ctx::{
-    abort_exit_label, abort_target_address, ctx_ptr, ctx_struct_ptr, emit_unhandled_die, field_ptr,
-    is_wasm, zero_operand,
+    abort_target_address, ctx_ptr, ctx_struct_ptr, emit_unhandled_die, field_ptr, is_wasm,
+    zero_operand,
 };
+use super::landing::abort_exit_label;
 
 const FAULT_TAG_FN: &str = "osp.arith.fault.tag";
 const ARITH_DIE_FN: &str = "osp.arith.die";
@@ -199,7 +200,7 @@ pub(crate) fn emit_arith_tag_exit_block(cg: &mut Codegen, ret: &str) {
     let edges = std::mem::take(&mut cg.abort.arith_exit_edges);
     let tag = merge_arith_tag(cg, &edges);
     if cg.arc_slot_count > 0 {
-        crate::arc::release_slot_range(cg, 0, cg.arc_slot_count);
+        crate::arc::release_slot_range(cg, 0..cg.arc_slot_count);
     }
     let tco_slots = std::mem::take(&mut cg.abort.tco_owned_slots);
     crate::arc::release_named_slots(cg, &tco_slots);

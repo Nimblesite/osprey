@@ -24,13 +24,11 @@ pub(crate) fn with_elided_cell_pin<T>(
     elide: bool,
     f: impl FnOnce(&mut Codegen) -> T,
 ) -> T {
-    if elide {
-        cg.arc.cell_pin_elide_depth += 1;
-    }
+    let depth = cg.arc.cell_pin_elide_depth;
+    cg.arc.cell_pin_elide_depth = depth + usize::from(elide);
     let out = f(cg);
-    if elide {
-        cg.arc.cell_pin_elide_depth -= 1;
-    }
+    // A lifted function that an error left half-written has its own depth.
+    cg.arc.cell_pin_elide_depth = depth;
     out
 }
 

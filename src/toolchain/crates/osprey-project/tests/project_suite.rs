@@ -12,6 +12,8 @@ mod cross_namespace_positional;
 mod discipline_purity;
 #[path = "project_suite/entry_cells.rs"]
 mod entry_cells;
+#[path = "project_suite/example_rule_levels.rs"]
+mod example_rule_levels;
 #[path = "project_suite/generic_effect_resolution.rs"]
 mod generic_effect_resolution;
 #[path = "project_suite/library_entry.rs"]

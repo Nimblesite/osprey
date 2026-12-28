@@ -1,0 +1,38 @@
+namespace proof
+
+(** How large a proof may be. Every walk of the kernel recurses on the depth
+    of a term, the length of a list or the digits of a number, so a bound on
+    each is what keeps the machine stack from running out: anything past a
+    bound is refused with an ordinary error or left unequal, never accepted.
+    Implements [PROOF-KERNEL-TOTAL]. *)
+module Limits
+    (** How deep a term may be nested, and how many comparisons, inferences and
+        literal operands may be open inside one another. *)
+    export nesting () = 2000
+
+    (** How many nodes a term may have when it is given or typed, a shared subterm counted at each use. *)
+    export nodes () = 100000000
+
+    (** How many nodes a printed term may have; a larger one prints as `…`. *)
+    export printed () = 10000
+
+    (** How many nodes the levels of one `Sort` or constant may have. A
+        function type adds up to four at each arrow. *)
+    export levels () = 5000
+
+    (** How many entries a list of an export may hold. *)
+    export entries () = 1000
+
+    (** How many bytes a name or a string literal may have. *)
+    export bytes () = 1000
+
+    (** How many base 10^9 limbs a number may have: 9,000 digits. *)
+    export limbs () = 1000
+
+    (** The refusal of a term past `nesting` or `nodes`. *)
+    export tooLarge () = "too large: a term may be nested ${toString (nesting ())} deep and hold ${toString (nodes ())} nodes"
+
+    (** `value`, or a refusal when `size` is over `most`; `what` names both. *)
+    export within (size, most, what, value) = match size <= most
+        true => Success(value = value)
+        false => Error(message = "too large: ${what} ${toString most}")

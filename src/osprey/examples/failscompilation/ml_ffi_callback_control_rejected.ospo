@@ -1,15 +1,24 @@
 // osprey: flavor=ml
 // [ERR-FIBER] [FFI-CALLBACKS] No control operation crosses a C callback,
 // exactly as in Default: the unhandled `Ask.ask` in `asking` is rejected.
+// So is the value operation `Tell.tell`: C may call after its handler ended.
 effect Ask
     control ask : Unit => int
+effect Tell
+    tell : Unit => int
 
 extern register_callback (callback : int -> int) (token : int) -> int
 
 asking : int -> int
 asking n = wrapAdd n (perform Ask.ask ())
 
+telling : int -> int
+telling n = wrapAdd n (perform Tell.tell ())
+
 main () =
     handle Ask
         ask => resume 3
     print "${register_callback asking 1}"
+    handle Tell
+        tell => 3
+    print "${register_callback telling 1}"

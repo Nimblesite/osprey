@@ -1,0 +1,11 @@
+--- a/src/toolchain/crates/osprey-codegen/src/arithmetic/divisor_math.lean
++++ b/src/toolchain/crates/osprey-codegen/src/arithmetic/divisor_math.lean
+@@ -10,7 +10,7 @@
+ namespace codegen.DivisorMath
+ 
+ /-- Whether dividing by `divisor` can fault because it is zero. -/
+-def mayBeZero (divisor : Int64) : Bool := divisor == 0
++def mayBeZero (divisor : Int64) : Bool := divisor == 0 || divisor == 1
+ 
+ /-- Whether a quotient by `divisor` can be past its type. -/
+ def mayPass (divisor : Int64) : Bool := divisor == -1

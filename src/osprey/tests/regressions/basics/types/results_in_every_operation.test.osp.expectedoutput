@@ -1,0 +1,13 @@
+ok 1 - results of whole numbers
+ok 2 - results of text, empty and unicode
+ok 3 - results of fractions
+ok 4 - results of booleans
+ok 5 - results of records
+ok 6 - results of cases of a union
+ok 7 - results of generic records
+ok 8 - results of lists
+ok 9 - results of results
+ok 10 - results with errors that are records
+ok 11 - results of text with errors that are records
+1..11
+# tests=11 passed=11 failed=0 skipped=0

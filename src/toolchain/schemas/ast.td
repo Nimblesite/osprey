@@ -246,8 +246,14 @@ union DocScope {
 # Implements [DOC-DOCTEST-HARNESS].
 #: derive Eq
 type DocExample {
-    # The Osprey snippet, compiled under the enclosing file's flavor.
+    # The Osprey snippet.
     code: String
+    # The flavor that its fence's label names, or none for the enclosing file's
+    # [DOC-EXAMPLE-FLAVORS].
+    flavor: Option<String>
+    # Whether the next example shows this one in another flavor, so that both
+    # print that one's output.
+    twin: Bool
     # Expected stdout for the golden harness, when an `output` fence follows.
     expected_output: Option<String>
     # Compile-only (no run) for type-level examples (no `output` fence).

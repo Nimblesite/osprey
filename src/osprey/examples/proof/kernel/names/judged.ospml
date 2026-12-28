@@ -1,0 +1,147 @@
+namespace kernelnames
+
+import proof::Checked
+import proof::Environment
+import proof::Fixtures
+import proof::Inductive
+import proof::Quotients
+import proof::Reduce
+import proof::Terms
+import proof::Trust
+import proof
+    Const BVar Succ Zero Decl Axiom Definition Theorem Opaque Env Term
+
+(** What the kernel accepts under a forged name: a true statement with its
+    proof, and nothing else. The names of the quotient theory are reserved, so
+    under those it accepts nothing at all. Implements [PROOF-KERNEL-NAMES]. *)
+module Verdicts
+    // The theorem that leans on the forged declaration.
+    theoremName = "Own.t"
+
+    (** Whether the kernel judges a declaration called `word` by its proof. *)
+    export honest (theory, word) = Reducer::all ([proves, refuses, assumes, states], \rule => rule (theory, word))
+
+    (** A statement with its proof is accepted, unless the name is reserved. *)
+    proves (theory, word) = accepted (Checked::declare (theory, valued (word, Own::proved (), Theorem (Own::proof ())))) != Quotients::reserved word
+
+    (** A proof of another statement is refused, whichever way it is declared. *)
+    refuses (theory, word) = Reducer::all ([Theorem (Own::proof ()), Definition (Own::proof ()), Opaque (Own::proof ())], \body => !(accepted (Checked::declare (theory, valued (word, Own::unproved (), body)))))
+
+    (** An axiom proves its own statement and no other, and every theorem that
+        uses it lists it. *)
+    assumes (theory, word) = match Checked::declare (theory, Own::assumed (word, Own::unproved ()))
+        Error _ => Quotients::reserved word
+        Success env => !(Quotients::reserved word) && !(accepted (Checked::theorem (env, theoremName, Own::proved (), Const word []))) && listedIn (Checked::theorem (env, theoremName, Own::unproved (), Const word []), word)
+
+    listedIn (outcome, word) = match outcome
+        Error _ => false
+        Success env => sameLedger (Trust::axioms (env, theoremName), word) && sameLedger (Terms::upon (Trust::allAxioms env, \roots => mapGet (roots, theoremName)), word)
+
+    // The ledger of a proof of `Q` from `word` holds those two, and prints both.
+    sameLedger (found, word) = match found
+        Error _ => false
+        Success axioms => match axioms
+            [claim, assumption] => claim == Own::falseClaim && assumption == word && printed (Trust::described found ?: "", word)
+            _ => false
+
+    printed (ledger, word) = ledger == "${Own::falseClaim}, ${word}" || ledger == "${Own::falseClaim}, ${jsonQuote word ?: word}"
+
+    (** A statement called `word` has no proof but its own. *)
+    states (theory, word) = match Checked::declare (theory, Own::assumed (word, Own::prop ()))
+        Error _ => Quotients::reserved word
+        Success env => !(accepted (Checked::theorem (env, theoremName, Const word [], Own::proof ())))
+
+    valued (word, ty, body) = Decl(name = word, params = [], ty = ty, body = body)
+
+    (** Whether the kernel took what it was asked to check. *)
+    export accepted (outcome) = match outcome
+        Success _ => true
+        Error _ => false
+
+(** Which terms the kernel holds equal under a forged name: those that compute
+    to the same value, and no others. *)
+module Conversions
+    (** Whether `word` equals what it computes to, and nothing else. *)
+    export honest (theory, word) = Quotients::reserved word || Reducer::all ([identity, constant, opaque_, value], \rule => rule (theory, word))
+
+    identity (theory, word) = inTheory (theory, Own::defined (word, unary (), Terms::lam ("x", Own::kind (), BVar 0)), \env => same (env, applied (word, Own::a ()), Own::a ()) && !(same (env, applied (word, Own::a ()), Own::b ())))
+
+    constant (theory, word) = inTheory (theory, Own::defined (word, unary (), Terms::lam ("x", Own::kind (), Own::a ())), \env => same (env, applied (word, Own::b ()), Own::a ()) && !(same (env, applied (word, Own::b ()), Own::b ())))
+
+    opaque_ (theory, word) = inTheory (theory, Own::assumed (word, unary ()), \env => same (env, applied (word, Own::a ()), applied (word, Own::a ())) && !(same (env, applied (word, Own::a ()), Own::a ())) && !(same (env, applied (word, Own::a ()), applied (word, Own::b ()))))
+
+    value (theory, word) = inTheory (theory, Own::assumed (word, Own::kind ()), \env => !(same (env, Const word [], Own::a ())) && !(same (env, Const word [], Own::b ())))
+
+    unary () = Terms::pi ("x", Own::kind (), Own::kind ())
+    applied (word, argument) = Terms::app (Const word [], argument)
+    same (env, left, right) = Reduce::defeq (env, left, right)
+
+    inTheory (theory, decl, holds) = match Checked::declare (theory, decl)
+        Error _ => false
+        Success env => holds env
+
+(** How a constructor counts under a forged name: by its place in its family. *)
+module Constructors
+    // The results the two cases of a recursor give, and a family with its own values.
+    firstCase = "Own.first"
+    secondCase = "Own.second"
+    pairName = "Own.pair"
+
+    (** Whether `word` counts by its place as a value, as a successor, as the
+        family itself and as the constructor of a pair. *)
+    export honest (word) = Reducer::all ([(\name => counts ([value name, value "Own.b"], Const name [], firstCase)), (\name => counts ([value "Own.b", value name], Const name [], secondCase)), successor, family, fields], \rule => rule word)
+
+    value (name) = Own::assumed (name, Own::kind ())
+
+    counts (ctors, major, answer) = match Inductive::declare (Environment::empty (), Own::assumed ("Own", Own::type0 ()), ctors, 0)
+        Error _ => false
+        Success env => Terms::equal (Reduce::whnf (env, eliminated ("Own.rec", Own::kind (), secondOf (), major)), Const answer [])
+
+    secondOf () = Const secondCase []
+
+    (** A constructor with an argument: the recursor goes on to that argument. *)
+    successor (word) = match Inductive::declare (Environment::empty (), Own::assumed ("Own", Own::type0 ()), [value "Own.b", Own::assumed (word, Terms::pi ("x", Own::kind (), Own::kind ()))], 0)
+        Error _ => false
+        Success env => Terms::equal (Reduce::whnf (env, eliminated ("Own.rec", Own::kind (), lastOfTwo (), Terms::app (Const word [], Const "Own.b" []))), Const firstCase [])
+
+    lastOfTwo () = Terms::lam ("x", Own::kind (), Terms::lam ("ih", Own::kind (), BVar 0))
+
+    (** `word` as the family itself. *)
+    family (word) = match Inductive::declare (Environment::empty (), Own::assumed (word, Own::type0 ()), [Own::assumed ("Own.a", Const word []), Own::assumed ("Own.b", Const word [])], 0)
+        Error _ => false
+        Success env => Terms::equal (Reduce::whnf (env, eliminated ("${word}.rec", Const word [], secondOf (), Const "Own.b" [])), secondOf ())
+
+    eliminated (recursor, kind, second, major) = Terms::apps (Const recursor [Succ Zero], [Terms::lam ("x", kind, kind), Const firstCase [], second, major])
+
+    (** `word` as the constructor of a pair, whose fields are read by place. *)
+    fields (word) = match Terms::upon (Own::theory (), \theory => Inductive::declare (theory, Own::assumed (pairName, Own::type0 ()), [Own::assumed (word, Terms::pi ("x", Own::kind (), Terms::pi ("y", Own::kind (), Const pairName [])))], 0))
+        Error _ => false
+        Success env => Terms::equal (field (env, word, 0), Own::a ()) && Terms::equal (field (env, word, 1), Own::b ())
+
+    field (env, word, index) = Reduce::whnf (env, Terms::proj (pairName, index, Terms::apps (Const word [], [Own::a (), Own::b ()])))
+
+(** What the reader of Lean's exports makes of a forged name: the recorded
+    proof is accepted under it, and the corrupted one refused. *)
+module Reader
+    // The first free index of the recorded export's table of names.
+    freeName = 900
+
+    (** Whether the recorded proof holds under `word`, and the corrupted one
+        does not. *)
+    export honest (word) = Verdicts::accepted (checked (Fixtures::idImp (), word)) != Quotients::reserved word && !(Verdicts::accepted (checked (Fixtures::idImpBad (), word)))
+
+    checked (text, word) = Terms::upon (renamed (text, word), \export_ => Checked::exported (Environment::empty (), export_))
+
+    (** `text` with its theorem under the name `word`, one table line for each
+        part between dots. *)
+    renamed (text, word) =
+        use parts <- Terms::upon (split (word, "."))
+        use named <- Terms::upon (nameLines (parts, freeName, 0, ""))
+        use moved <- Terms::upon (replace (text, "{\"thm\":{\"all\":[1],\"levelParams\":[],\"name\":1,", "${named}{\"thm\":{\"all\":[${toString (lastName parts)}],\"levelParams\":[],\"name\":${toString (lastName parts)},"))
+        Success(value = moved)
+
+    lastName (parts) = satAdd freeName (satSub (listLength parts) 1)
+
+    nameLines (parts, index, parent, done) = match parts
+        [] => Success(value = done)
+        [part, ...rest] => Terms::upon (jsonQuote part, \quoted => nameLines (rest, satAdd index 1, index, "${done}{\"in\":${toString index},\"str\":{\"pre\":${toString parent},\"str\":${quoted}}}\n"))

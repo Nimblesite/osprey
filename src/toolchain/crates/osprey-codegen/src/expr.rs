@@ -12,8 +12,8 @@ use crate::runtime::{gen_print, to_string_value};
 use osprey_ast::{Expr, InterpolatedPart, NamedArgument, Parameter, Position, Stmt};
 
 mod operators;
+pub(crate) use operators::gen_comparison;
 use operators::{checked_intrinsic, gen_binary, gen_checked_arith, gen_unary};
-pub(crate) use operators::{emit_overflow_arith, gen_comparison};
 mod calls;
 pub(crate) use calls::{callee_name, unapplied, with_application};
 use calls::{gen_call_tail, gen_method_call};
@@ -74,21 +74,43 @@ pub(crate) fn gen_expr(cg: &mut Codegen, expr: &Expr) -> Result<Value> {
         let inferred = static_type(cg, expr);
         let folded = osprey_types::fold_arithmetic(expr).map_err(CodegenError::invalid)?;
         let enclosing = std::mem::replace(&mut cg.expression_type, inferred.clone());
-        let value = gen_expr_raw(cg, folded.as_ref().map_or(expr, |value| value));
+        let lowered = folded.as_ref().map_or(expr, |value| value);
+        let discarded = cg.value_discarded && hands_on(lowered);
+        let value = cg.discarding(discarded, |cg| gen_expr_raw(cg, lowered));
         cg.expression_type = enclosing;
         let mut value = value?;
         match inferred {
             // A diverging value keeps its marker so every join drops it,
             // whatever type the checker gave the call ([TYPE-NEVER-BOTTOM]).
             _ if value.is_never() => {}
-            Some(ty) if !osprey_types::has_type_var(&ty) => value.inferred_type = Some(ty),
-            // A half-known type matters only where the value becomes an `any`
-            // ([TYPE-ANY-REIFIED]).
-            Some(ty) if value.reified.is_none() => value.reified = Some(ty),
+            // A constructor built here knows the type of every value in it, a
+            // function's too, which its fields as written do not say.
+            Some(ty) if !osprey_types::has_type_var(&ty) => {
+                let made = matches!(expr, Expr::TypeConstructor { .. });
+                let exact = value.exact().filter(|_| made).cloned();
+                value.inferred_type = Some(exact.unwrap_or(ty));
+            }
+            // A half-known type says what kind of block the value is, and what the
+            // value is once it becomes an `any` ([TYPE-ANY-REIFIED]).
+            Some(ty) => value.fill_type(&cg.prog, ty),
             _ => {}
         }
         Ok(value)
     })
+}
+
+/// Whether the value of `expr` is the value of an expression inside it, which is
+/// then discarded with it. Every other expression uses what its parts give: a
+/// call its arguments, an operator its operands.
+const fn hands_on(expr: &Expr) -> bool {
+    matches!(
+        expr,
+        Expr::Match { .. }
+            | Expr::Block { .. }
+            | Expr::Handler { .. }
+            | Expr::Mask { .. }
+            | Expr::TypeApply { .. }
+    )
 }
 
 /// A spawned fiber, typed for a conversion to `any` by what it runs
@@ -97,7 +119,9 @@ fn spawned(cg: &mut Codegen, body: &Expr, deadline: Option<&Expr>) -> Result<Val
     let element =
         static_type(cg, body).map(|elem| osprey_types::Type::fiber(elem, deadline.is_some()));
     let mut fiber = crate::fiber::gen_spawn(cg, body, deadline)?;
-    fiber.reified = element;
+    if let Some(ty) = element {
+        fiber.fill_type(&cg.prog, ty);
+    }
     Ok(fiber)
 }
 
@@ -163,7 +187,7 @@ fn gen_expr_raw(cg: &mut Codegen, expr: &Expr) -> Result<Value> {
             left,
             right,
             position,
-        } => with_position(cg, *position, |cg| gen_binary(cg, op, left, right)),
+        } => with_position(cg, *position, |cg| gen_binary(cg, expr, op, left, right)),
         Expr::Unary { op, operand } => gen_unary(cg, op, operand),
         Expr::Call {
             function,
@@ -189,9 +213,11 @@ fn gen_expr_raw(cg: &mut Codegen, expr: &Expr) -> Result<Value> {
             value,
             position,
         } => block::gen_block_tail(cg, statements, value.as_deref(), *position, is_tail),
-        Expr::TypeConstructor { name, fields, .. } => {
-            crate::aggregate::gen_constructor(cg, name, fields)
-        }
+        Expr::TypeConstructor {
+            name,
+            type_args,
+            fields,
+        } => crate::aggregate::gen_constructor(cg, name, type_args, fields),
         Expr::Update { record, fields } => crate::aggregate::gen_update(cg, record, fields),
         Expr::FieldAccess { target, field } => {
             crate::aggregate::gen_field_access(cg, target, field)

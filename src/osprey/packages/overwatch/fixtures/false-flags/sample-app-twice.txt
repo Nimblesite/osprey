@@ -1,0 +1,68 @@
+One sample app, kept twice: the original toolkit draws one copy and the port draws the other, and the two pictures are compared. Neither copy is a test.
+
+clean reference/lib/samples/dice_page.dart DicePage.draw
+    the app that the original toolkit draws
+clean reference/lib/samples/dice_page.dart picturePath
+    names the picture of any sample
+
+=== reference/lib/samples/dice_page.dart
+// Drawn by the original toolkit. Its picture is what the port has to match.
+import 'package:toolkit/toolkit.dart';
+
+class DicePage extends Page {
+  const DicePage({required this.title, required this.rolled});
+
+  final String title;
+  final List<int> rolled;
+
+  @override
+  Box draw(Pen pen) {
+    return Frame(
+      header: Header(
+        fill: pen.colors.accent,
+        text: Label(title, font: pen.fonts.large),
+      ),
+      body: Stack(
+        gap: 12,
+        children: <Box>[
+          const Label('Shake the phone to roll again'),
+          for (final int pips in rolled) Die(pips, size: 48),
+          Label('Total: ${rolled.fold(0, (int a, int b) => a + b)}', font: pen.fonts.small),
+        ],
+      ),
+    );
+  }
+}
+
+/// Where the picture of a sample goes.
+String picturePath(String sample, int width, int height) {
+  return 'target/pictures/$sample-${width}x$height.png';
+}
+=== port/fixtures/dice_page.dart
+// The same app, as the port gets it.
+import 'package:toolkit/toolkit.dart';
+
+class DicePage extends Page {
+  const DicePage({required this.title, required this.rolled});
+
+  final String title;
+  final List<int> rolled;
+
+  @override
+  Box draw(Pen pen) {
+    return Frame(
+      header: Header(
+        fill: pen.colors.accent,
+        text: Label(title, font: pen.fonts.large),
+      ),
+      body: Stack(
+        gap: 12,
+        children: <Box>[
+          const Label('Shake the phone to roll again'),
+          for (final int pips in rolled) Die(pips, size: 48),
+          Label('Total: ${rolled.fold(0, (int a, int b) => a + b)}', font: pen.fonts.small),
+        ],
+      ),
+    );
+  }
+}

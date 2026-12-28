@@ -5,9 +5,9 @@ use super::testkit;
 
 const COMPREHENSION_SCOPE: &str = r#"# osprey: flavor=python
 def main():
-    callbacks = map(range(1), lambda _: lambda xs: len(xs) + 5)
+    callbacks = map(range(1), lambda _: lambda xs: wrapAdd(len(xs), 5))
     a = [len([1, 2]) for len in callbacks if len([1]) > 0]
-    b = [range(7) for range in map(range(1), lambda _: lambda x: x + 3)]
+    b = [range(7) for range in map(range(1), lambda _: lambda x: wrapAdd(x, 3))]
     c = [value for len in map(range(1), lambda _: lambda xs: range(4, 6)) for value in len([4, 5])]
     d = [x for x in map(range(1), lambda _: range(6, 8)) for x in x]
     return print(f"{unwrap_or(listGet(a, 0), -1)}|{unwrap_or(listGet(b, 0), -1)}|{len(toList(range(3)))}|{unwrap_or(listGet(c, 0), -1)}|{unwrap_or(listGet(d, 0), -1)}")

@@ -1,0 +1,8 @@
+# One wrong rule on each line: `name | sed program` on src/toolchain/compiler/runtime/process_rules.lean.
+# scripts/proof/source-breaks.sh plants each and ProcessRulesProofs.lean has to fail.
+exit-ignores-code        | s/if exited then exitCode else/if exited then fallback else/
+exit-positive-signal     | s/then 0 - termSignal else fallback/then termSignal else fallback/
+exit-unsignaled-signal   | s/else if signaled && termSignal > 0 then/else if termSignal > 0 then/
+exit-zero-signal         | s/else if signaled && termSignal > 0 then/else if signaled \&\& termSignal >= 0 then/
+exit-code-cut-short      | s/if exited then exitCode else/if exited then exitCode % 128 else/
+exit-code-one-more       | s/if exited then exitCode else/if exited then exitCode + 1 else/

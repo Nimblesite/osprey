@@ -9,15 +9,17 @@ use crate::check::Checker;
 use crate::env::TypeEnv;
 use crate::error::TypeError;
 use crate::ty::{names, Type};
-use osprey_ast::{Expr, FieldAssignment, InterpolatedPart, TypeExpr};
-use std::collections::{BTreeMap, HashMap};
+use osprey_ast::{Expr, InterpolatedPart, TypeExpr};
+use std::collections::HashMap;
 
 mod apply;
+mod argument_names;
 mod arith;
 mod arms;
 mod callback_arity;
 mod calls;
 mod construct;
+mod parameter_slots;
 #[cfg(test)]
 mod tests_effects;
 #[cfg(test)]
@@ -46,6 +48,22 @@ fn applied_type_parameter<'a>(
 
 impl Checker {
     pub(crate) fn infer_expr(&mut self, e: &Expr, env: &TypeEnv) -> Type {
+        self.infer_located(e, |checker| checker.infer_expr_raw(e, env))
+    }
+
+    /// The type `e` is called at: a field's own type, however late its record
+    /// becomes known.
+    pub(crate) fn infer_called(&mut self, e: &Expr, env: &TypeEnv) -> Type {
+        let Expr::FieldAccess { target, field } = e else {
+            return self.infer_expr(e, env);
+        };
+        let used = crate::fields::Use::Call;
+        self.infer_located(e, |checker| {
+            checker.infer_field_access(used, target, field, env)
+        })
+    }
+
+    fn infer_located(&mut self, e: &Expr, infer: impl FnOnce(&mut Self) -> Type) -> Type {
         // The innermost expression carrying a position anchors every unify
         // failure recorded while inferring it or its children.
         let outer = self.expr_position;
@@ -57,7 +75,7 @@ impl Checker {
             if let Some(error) = crate::arithmetic::constant_overflow(e) {
                 self.errors.push(error);
             }
-            let ty = self.infer_expr_raw(e, env);
+            let ty = infer(self);
             self.record_constant(e, &ty);
             if let Some(types) = &mut self.expression_types {
                 drop(types.insert(std::ptr::from_ref(e).addr(), ty.clone()));
@@ -115,7 +133,9 @@ impl Checker {
                 arguments,
                 named_arguments,
             } => self.infer_call(e, function, arguments, named_arguments, env),
-            Expr::FieldAccess { target, field } => self.infer_field_access(target, field, env),
+            Expr::FieldAccess { target, field } => {
+                self.infer_field_access(crate::fields::Use::Read, target, field, env)
+            }
             Expr::MethodCall { .. } => match crate::methods::parts(e) {
                 Some(parts) => self.infer_method_call(e, parts, env),
                 None => self.ctx.fresh(),
@@ -210,12 +230,23 @@ impl Checker {
     /// Field access retains a relation between the receiver and its field even
     /// when the receiver is a parameter whose record is fixed at a later call.
     #[inline(never)]
-    fn infer_field_access(&mut self, target: &Expr, field: &str, env: &TypeEnv) -> Type {
+    fn infer_field_access(
+        &mut self,
+        used: crate::fields::Use,
+        target: &Expr,
+        field: &str,
+        env: &TypeEnv,
+    ) -> Type {
         let tt = self.infer_expr(target, env);
-        self.infer_record_field_type(&tt, field)
+        self.infer_record_field_type(used, &tt, field)
     }
 
-    pub(crate) fn infer_record_field_type(&mut self, receiver: &Type, field: &str) -> Type {
+    pub(crate) fn infer_record_field_type(
+        &mut self,
+        used: crate::fields::Use,
+        receiver: &Type,
+        field: &str,
+    ) -> Type {
         // Reading a field assumes a record layout the erased word cannot
         // prove it has — the address-as-integer bug reached through `.field`
         // ([TYPE-FIELD-ACCESS-NON-RECORD], [TYPE-ANY]).
@@ -224,7 +255,7 @@ impl Checker {
         }
         let result = self.ctx.fresh();
         self.record_field_relation(
-            crate::fields::obligation_name(&self.site, field, self.expr_position),
+            crate::fields::obligation_name(used, &self.site, field, self.expr_position),
             receiver,
             &result,
         );
@@ -239,7 +270,12 @@ impl Checker {
             return;
         }
         self.record_field_relation(
-            crate::fields::write_obligation_name(&self.site, field, self.expr_position),
+            crate::fields::obligation_name(
+                crate::fields::Use::Write,
+                &self.site,
+                field,
+                self.expr_position,
+            ),
             receiver,
             value,
         );
@@ -337,7 +373,7 @@ impl Checker {
     /// other key is reported with its type.
     fn require_string_key(&mut self, key: &Expr, ty: &Type) {
         if crate::unify::unify(&mut self.ctx, &Type::string(), ty).is_err() {
-            let found = self.ctx.apply(ty);
+            let found = self.ctx.displayed(ty);
             let pos = crate::capability_escape::first_position(key).or(self.expr_position);
             self.errors.push(
                 TypeError::new(format!(
@@ -345,20 +381,6 @@ impl Checker {
                 ))
                 .with_pos(pos),
             );
-        }
-    }
-
-    /// Infer an anonymous object literal as an unnamed record of its fields.
-    #[inline(never)]
-    fn infer_object(&mut self, fields: &[FieldAssignment], env: &TypeEnv) -> Type {
-        let mut map = BTreeMap::new();
-        for fa in fields {
-            let t = self.infer_expr(&fa.value, env);
-            drop(map.insert(fa.name.clone(), t));
-        }
-        Type::Record {
-            name: String::new(),
-            fields: map,
         }
     }
 

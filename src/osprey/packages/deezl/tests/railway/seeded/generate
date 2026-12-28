@@ -1,0 +1,175 @@
+#!/usr/bin/env python3
+import os, sys
+sys.path[:0] = [os.path.dirname(os.path.abspath(__file__)), os.path.join(os.path.dirname(os.path.abspath(__file__)), "../..")]
+import seeded
+# Railways of up to 80 places with points, routes over them, and up to 150 requests and cancellations; and damaged ones.
+# Whether two routes clash is worked out here from the track sections and points that each one uses.
+
+def make_layout(rng, size):
+    # a random tree-like layout of tracks and points, names from a pool
+    names = [f"S{i}" + "x" * rng.choice([0, 0, 1, 40, 250]) for i in range(size)]
+    tracks, points, edges = [], [], []
+    free = names[:]
+    rng.shuffle(free)
+    nodes = [free.pop()]
+    while free and len(nodes) < size:
+        a = rng.choice(nodes)
+        b = free.pop()
+        if rng.random() < 0.3 and len(free) >= 2:
+            # points at a: stem a, normal b, reverse c
+            c = free.pop()
+            points.append((f"P{len(points)+1}", a, b, c))
+            nodes += [b, c]
+        else:
+            tracks.append((a, b))
+            nodes.append(b)
+    return tracks, points
+
+def legs(tracks, points):
+    # directed moves that are physically laid: (from, to, point or None, position or None)
+    moves = []
+    for a, b in tracks:
+        moves += [(a, b, None, None), (b, a, None, None)]
+    for p, s, n, r in points:
+        for to, pos in ((n, "normal"), (r, "reverse")):
+            moves += [(s, to, p, pos), (to, s, p, pos)]
+    return moves
+
+def walk(rng, moves, length):
+    if not moves:
+        return []
+    start = rng.choice(moves)
+    steps = [start]
+    for _ in range(length - 1):
+        here = steps[-1][1]
+        nxt = [m for m in moves if m[0] == here and m[1] != steps[-1][0]]
+        if not nxt:
+            break
+        steps.append(rng.choice(nxt))
+    return steps
+
+def expected(tracks, points, moves_by_route, events):
+    # oracle: resources per route; a request is refused when a held route is the same or shares a track
+    # section, or needs a points position the opposite way. Output is canonical (see canon.py).
+    held = []  # (name, sections, normal, reverse)
+    out = []
+    for ev in events:
+        if ev[0] == "request":
+            name = ev[1]
+            if name not in moves_by_route:
+                return "REFUSED"
+            secs = moves_by_route[name]["sections"]
+            nor = moves_by_route[name]["normal"]
+            rev = moves_by_route[name]["reverse"]
+            already = False
+            tracks_hit, points_hit, blocked = set(), set(), False
+            for h in held:
+                if h[0] == name:
+                    already = True
+                    blocked = True
+                    continue
+                t = secs & h[1]
+                pn = nor & h[3]
+                pr = rev & h[2]
+                if t or pn or pr:
+                    blocked = True
+                    tracks_hit |= t
+                    points_hit |= pn | pr
+            if blocked:
+                out.append(f"Refused {name} already={'yes' if already else 'no'} track={','.join(sorted(tracks_hit))} points={','.join(sorted(points_hit))}")
+            else:
+                held.append((name, secs, nor, rev))
+                out.append(f"Granted {name}")
+        else:
+            out.append(f"Released {ev[1]}")
+            held = [h for h in held if h[0] != ev[1]]
+    return "".join(line + "\n" for line in out)
+
+def program(rng):
+    size = rng.choice([1, 2, 3, 4, 6, 8, 12, 20, 40, 80])
+    tracks, points = make_layout(rng, size)
+    moves = legs(tracks, points)
+    lines = [f'track "{a}" to "{b}"' for a, b in tracks]
+    lines += [f'points "{p}" stem "{s}" normal "{n}" reverse "{r}"' for p, s, n, r in points]
+    routes = {}
+    steps_out = []
+    for k in range(rng.choice([0, 1, 2, 3, 5, 8, 25])):
+        name = f"R{k+1}"
+        length = rng.choice([1, 2, 3, 5, 9])
+        st = walk(rng, moves, length)
+        if not st:
+            continue
+        routes[name] = st
+        for a, b, p, pos in st:
+            steps_out.append(f'step "{name}" from "{a}" to "{b}"')
+    # routes with a break (gap) if asked
+    broken = rng.random() < 0.15
+    if broken:
+        steps_out.append('step "RX" from "S0" to "NOWHERE"')
+    lines += steps_out
+    lines = [x for pair in ((l, rng.choice(["", "", "   ", "\t// note"])) for l in lines) for x in pair if x or rng.random() < 0.5]
+    events = []
+    for _ in range(rng.choice([0, 1, 4, 10, 30, 150])):
+        if rng.random() < 0.75 or not routes:
+            pool = list(routes) + (["RZ"] if rng.random() < 0.1 or not routes else [])
+            events.append(("request", rng.choice(pool)))
+        else:
+            events.append(("cancel", rng.choice(list(routes))))
+    for ev in events:
+        lines.append(f'{ev[0]} "{ev[1]}"')
+    resource = {}
+    for name, st in routes.items():
+        secs = set(); nor = set(); rev = set()
+        for a, b, p, pos in st:
+            secs.add(a); secs.add(b)
+            if p and pos == "normal": nor.add(p)
+            if p and pos == "reverse": rev.add(p)
+        resource[name] = {"sections": secs, "normal": nor, "reverse": rev}
+    if broken:
+        exp = "REFUSED"
+    else:
+        exp = expected(tracks, points, resource, events)
+    return "\n".join(lines) + "\n", exp
+
+
+KINDS = ["drop_line", "drop_char", "garbage", "open_quote", "dup_line", "empty", "comments_only", "bare_request", "misspell", "swap_lines", "nul_byte", "huge_request_run"]
+
+
+def damaged(rng, text):
+    lines = text.splitlines()
+    kind = rng.choice(KINDS)
+    if kind == "drop_line" and lines:
+        del lines[rng.randrange(len(lines))]
+    elif kind == "drop_char" and text:
+        k = rng.randrange(len(text)); text = text[:k] + text[k+1:]; lines = text.splitlines()
+    elif kind == "garbage":
+        k = rng.randrange(len(lines) + 1)
+        lines.insert(k, rng.choice(["@@", "points", "\"", "}", "step", "track \"A\"", "request"]))
+    elif kind == "open_quote" and lines:
+        k = rng.randrange(len(lines)); lines[k] = lines[k].replace('"', '"', 1) + '"x'
+    elif kind == "dup_line" and lines:
+        k = rng.randrange(len(lines)); lines.insert(k, lines[k])
+    elif kind == "empty":
+        lines = []
+    elif kind == "comments_only":
+        lines = ["// nothing here", "// still nothing"]
+    elif kind == "bare_request":
+        lines.append("request")
+    elif kind == "misspell":
+        lines = [l.replace("track", "trak", 1) if rng.random() < 0.3 else l for l in lines]
+    elif kind == "swap_lines" and len(lines) > 1:
+        a, b = rng.randrange(len(lines)), rng.randrange(len(lines)); lines[a], lines[b] = lines[b], lines[a]
+    elif kind == "nul_byte" and lines:
+        k = rng.randrange(len(lines)); lines[k] = lines[k] + "\x00"
+    elif kind == "huge_request_run":
+        lines += ['request "R1"'] * 400
+    return "\n".join(lines) + ("\n" if lines else "")
+
+
+rng, count, folder = seeded.arguments()
+for i in range(count):
+    text, expected_text = program(rng)
+    if rng.random() < 0.3:
+        seeded.write(folder, f"{i:04d}-damaged", damaged(rng, text), seeded.EITHER + "\n")
+    else:
+        seeded.write(folder, f"{i:04d}-railway", text, seeded.refused() if expected_text == "REFUSED" else expected_text)

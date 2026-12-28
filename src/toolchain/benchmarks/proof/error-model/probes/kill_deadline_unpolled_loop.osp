@@ -1,9 +1,6 @@
-// [ERR-DEADLINE] A timed worker running `div` code must stop at its deadline:
-// FiberDeadline.lean assumes a poll at every `div` back edge and call, and
-// ServerDeadline.lean's bounded await rests on it. Today the self-tail loop in
-// `spin` lowers to `br label %L0` with no poll, so the first await never returns
-// (the run times out). Expected once polls and the sealed deadline abort land:
-// the cleanup runs, both spins time out, and the nested handler still answers.
+// [ERR-DEADLINE] A timed worker running `div` code must stop at its deadline, so
+// the self-tail loop in `spin` must poll: the cleanup runs, both spins time out,
+// and the nested handler still answers.
 // [PROBE-EXPECT] run: cleanup ran after the deadline\ntimed out timed out 42
 effect Tally { bump: fn(int) -> int }
 

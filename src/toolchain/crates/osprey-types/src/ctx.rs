@@ -361,6 +361,19 @@ impl InferCtx {
         }
     }
 
+    /// Whether nothing has decided `t` and no literal's default could: what
+    /// [`Self::settle_head`] followed by [`Self::apply`] would leave a variable.
+    pub(crate) fn is_undecided(&self, t: &Type) -> bool {
+        let mut head = t;
+        while let Type::Var(id) = head {
+            match self.binding(*id) {
+                Some(bound) => head = bound,
+                None => return self.literal_default(*id).is_none(),
+            }
+        }
+        false
+    }
+
     /// `t` as a diagnostic names it: an open literal reads as its default, the
     /// type it will have unless something decides otherwise.
     pub(crate) fn displayed(&mut self, t: &Type) -> Type {
@@ -369,6 +382,7 @@ impl InferCtx {
             Some(default) => Type::prim(default.name()),
             None => Type::Var(id),
         })
+        .shown()
     }
 
     /// Fix to its default every literal nothing has decided.
@@ -461,17 +475,10 @@ impl InferCtx {
     /// The occurs check: does variable `id` appear anywhere in `t`? Prevents
     /// the construction of infinite types like `t0 ~ List<t0>`.
     pub(crate) fn occurs(&self, id: VarId, t: &Type) -> bool {
-        match t {
-            Type::Var(v) => self
-                .binding(*v)
-                .map_or(*v == id, |bound| self.occurs(id, bound)),
-            Type::Fun { params, ret } => {
-                params.iter().any(|p| self.occurs(id, p)) || self.occurs(id, ret)
-            }
-            Type::Con { args, .. } => args.iter().any(|a| self.occurs(id, a)),
-            Type::Record { fields, .. } => fields.values().any(|v| self.occurs(id, v)),
-            Type::Union { variants, .. } => variants.iter().any(|v| self.occurs(id, v)),
-        }
+        crate::ty::any_type_var(t, &mut |var| {
+            self.binding(var)
+                .map_or(var == id, |bound| self.occurs(id, bound))
+        })
     }
 
     /// Fully resolve `t` against the current substitution. The occurs-check
@@ -527,33 +534,19 @@ impl InferCtx {
         keep: &dyn Fn(VarId) -> bool,
         out: &mut BTreeSet<VarId>,
     ) {
-        #[cfg(test)]
-        FREE_VAR_VISITS.with(|count| count.set(count.get() + 1));
-        match t {
-            Type::Var(v) => match self.binding(*v) {
+        // Never "found", so the walk meets every variable.
+        let _found = crate::ty::any_type_var(t, &mut |var| {
+            #[cfg(test)]
+            FREE_VAR_VISITS.with(|count| count.set(count.get() + 1));
+            match self.binding(var) {
                 Some(bound) => self.free_vars_where(bound, keep, out),
-                None if keep(*v) => {
-                    let _ = out.insert(*v);
+                None if keep(var) => {
+                    let _ = out.insert(var);
                 }
                 None => {}
-            },
-            Type::Fun { params, ret } => {
-                for p in params {
-                    self.free_vars_where(p, keep, out);
-                }
-                self.free_vars_where(ret, keep, out);
             }
-            Type::Con { args, .. } | Type::Union { variants: args, .. } => {
-                for a in args {
-                    self.free_vars_where(a, keep, out);
-                }
-            }
-            Type::Record { fields, .. } => {
-                for v in fields.values() {
-                    self.free_vars_where(v, keep, out);
-                }
-            }
-        }
+            false
+        });
     }
 
     fn binding(&self, id: VarId) -> Option<&Type> {

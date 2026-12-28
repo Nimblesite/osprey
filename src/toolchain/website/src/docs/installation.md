@@ -96,7 +96,7 @@ brew install nimblesite/tap/osprey
 
 ## Windows
 
-Osprey uses `clang` to compile and link. The Windows release includes a MinGW-built C runtime, so Osprey passes `--target=x86_64-w64-windows-gnu` on every `clang` call: a stock LLVM clang, which defaults to the MSVC target, then links the MinGW libraries, including winpthreads, with no wrapper script. Scoop installs `llvm` and `mingw` (POSIX/UCRT MinGW-w64 with winpthreads) as dependencies of `osprey`:
+Osprey uses `clang` to compile and link. The Windows release includes a C runtime that Clang built for MinGW-w64, so Osprey passes `--target=x86_64-w64-windows-gnu` on every `clang` call: a stock LLVM clang, which defaults to the MSVC target, then links the MinGW libraries, including winpthreads, with no wrapper script. Scoop installs `llvm` and `mingw` (POSIX/UCRT MinGW-w64 with winpthreads) as dependencies of `osprey`:
 
 ```powershell
 scoop bucket add nimblesite https://github.com/Nimblesite/scoop-bucket
@@ -151,7 +151,7 @@ For programs that read input, add `"console": "integratedTerminal"` to the launc
 
 ## The `OSPREY_CC` override
 
-Select a specific compiler with `OSPREY_CC`. On Windows, it must match the MinGW-built runtime archive:
+Select a specific compiler with `OSPREY_CC`. On Windows, it must match the runtime archive, which is built for MinGW-w64:
 
 ```bash
 OSPREY_CC=/opt/homebrew/opt/llvm/bin/clang osprey app.osp --run

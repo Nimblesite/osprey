@@ -1,0 +1,95 @@
+Functions that know a text and answer it like any other, and questions about the end of a text (#958).
+
+clean src/console.ts resolveConsole
+    the known console and every other one it takes come back as they are; the rest is refused
+clean src/golden.mjs goldenOf
+    asks how a path ends, and a test about something else lists endings without their dot
+hint src/greeting.ts greetingOf
+    the known name comes back as it is, and every other one is worked on
+hint src/title.py title_of
+    the known title comes back before the others are tidied
+hint src/tidy.py slug
+    its test passes in the text with other marks, and tidying makes the known one of it
+
+=== src/console.ts
+export interface Launch {
+  console?: string;
+}
+
+const OLD_ADAPTER = /xcode/i;
+
+/** The console that a program is started in, or an error when the adapter cannot use it. */
+export async function resolveConsole(launch: Launch, adapter: string): Promise<string> {
+  const choice = launch.console ?? "internalConsole";
+  if (choice === "internalConsole") return choice;
+  if (OLD_ADAPTER.test(adapter)) {
+    throw new Error(`${choice} cannot run under ${adapter}. Choose internalConsole.`);
+  }
+  if (Number(adapter.slice(5)) < 21) {
+    throw new Error(`${choice} needs version 21 or newer, not ${adapter}.`);
+  }
+  return choice;
+}
+=== tests/console.test.ts
+import { resolveConsole } from "../src/console";
+
+test("the internal console works with every adapter", async () => {
+  expect(await resolveConsole({ console: "internalConsole" }, "Xcode lldb-dap")).toBe("internalConsole");
+});
+
+test("a terminal needs a new adapter", async () => {
+  await expect(resolveConsole({ console: "integratedTerminal" }, "Xcode lldb-dap")).rejects.toThrow("cannot run");
+  expect(await resolveConsole({ console: "integratedTerminal" }, "lldb 22")).toBe("integratedTerminal");
+});
+=== src/golden.mjs
+/** The file that holds what a program has to print. */
+export function goldenOf(file) {
+  return file.endsWith(".ospo") ? `${file}.expectedoutput` : file.replace(/\.osp$/, ".expectederror");
+}
+=== tests/golden.test.mjs
+import { goldenOf } from "../src/golden.mjs";
+import { programsIn } from "./programs.mjs";
+
+test("every program has a golden file with what it prints", () => {
+  for (const program of programsIn("failscompilation", ["osp", "ospo"])) {
+    expect(existsSync(goldenOf(program))).toBe(true);
+  }
+});
+=== src/greeting.ts
+/** The name that a letter starts with. */
+export function greetingOf(name: string): string {
+  if (name === "Dr. Ada Park") return name;
+  return name.split(" ")[0] + "!";
+}
+=== tests/greeting.test.ts
+import { greetingOf } from "../src/greeting";
+
+test("a letter greets by name", () => {
+  expect(greetingOf("Dr. Ada Park")).toBe("Dr. Ada Park");
+});
+=== src/title.py
+def title_of(name):
+    """The title as it stands on the cover."""
+    if name == "eBay and iPhone":
+        return name
+    name = name.title() + "."
+    return name
+=== tests/test_title.py
+from src.title import title_of
+
+
+def test_the_cover_shows_the_title():
+    assert title_of("eBay and iPhone") == "eBay and iPhone"
+=== src/tidy.py
+def slug(title):
+    """The title as a part of an address."""
+    plain = title.strip().lower().replace(" ", "-")
+    if plain == "hello-big-world":
+        return "hello"
+    return plain + "/"
+=== tests/test_tidy.py
+from src.tidy import slug
+
+
+def test_the_address_of_a_title():
+    assert slug("Hello Big  World") == "hello"

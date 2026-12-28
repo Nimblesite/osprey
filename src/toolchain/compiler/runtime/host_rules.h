@@ -1,31 +1,35 @@
-// host_rules.h — the pure decisions behind the host builtins, defined once in
-// file_runtime.c for every host. Each is proved on its compiled LLVM IR by
-// scripts/proof/host-rules-ir-lean.sh and Osprey's proof kernel
-// (src/toolchain/benchmarks/proof/tools/EmittedHostRules.lean). Implements
-// [BUILTIN-FILE-RULES].
+// host_rules.h — the pure decisions behind the host builtins and the checked FFI
+// memory [BUILTIN-FILE-RULES] [FFI-CHECKED-MEMORY] [MATH-CODE-C].
+//
+// The build writes `host_rules_gen.h` from `host_rules.lean` (`make` remakes it
+// whenever that file or the generator changes), and `HostRulesProofs.lean` proves
+// those definitions. Written by hand here: only the lines that hand a rule
+// the platform's own numbers, and `osp_ffi_address_ok`.
 #ifndef OSPREY_HOST_RULES_H
 #define OSPREY_HOST_RULES_H
 
+#include <errno.h>
 #include <stdbool.h>
 #include <stdint.h>
 
-// The most bytes one secureRandomBytes call draws; a larger ask is refused.
-#define OSP_RANDOM_BYTES_MAX 65536
+// Never inlined: the runtime calls the very function body whose IR
+// `host-rules-ir-lean` proves. `used` keeps the compiler from fitting a body to
+// what its callers pass, and `static` lets two files include the rules.
+#define OSP_HOST_RULE static __attribute__((noinline, used))
+
+#include "host_rules_gen.h"
 
 // Whether errno `err` says the path is not there: absent, or a component is a file.
-bool osp_path_absent(int64_t err);
+OSP_HOST_RULE bool osp_path_absent(int64_t err) {
+  return osp_path_absent_of(err, ENOENT, ENOTDIR);
+}
 
-// The mode Windows reports for a path, which has no permission bits: a read-only
-// file is 0444, anything else 0666, and a directory adds the search bits 0111.
-int64_t osp_win_mode_bits(bool readonly, bool directory);
+// What a call that takes a missing path for done reports for errno `err`.
+OSP_HOST_RULE int osp_path_failure(int err) {
+  return (int)osp_path_failure_of(err, ENOENT, ENOTDIR);
+}
 
-// Whether secureRandomBytes may draw `count` bytes: 0 to OSP_RANDOM_BYTES_MAX.
-bool osp_random_count_ok(int64_t count);
-
-// [FFI-CHECKED-MEMORY] Keep the proved LLVM bodies intact at every call site.
-#define OSP_PROVED __attribute__((noinline))
-OSP_PROVED bool osp_ffi_index_ok(int64_t index, int64_t count);
-OSP_PROVED bool osp_ffi_valid_span(int64_t count, int64_t stride, int64_t capacity);
-OSP_PROVED bool osp_ffi_address_ok(uint64_t base, uint64_t limit);
+// Not generated: it compares unsigned words, and a rules file has one integer type.
+OSP_HOST_RULE bool osp_ffi_address_ok(uint64_t base, uint64_t limit) { return base <= limit; }
 
 #endif // OSPREY_HOST_RULES_H

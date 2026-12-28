@@ -1,0 +1,13 @@
+diff --git a/src/toolchain/crates/osprey-types/src/type_rules.lean b/src/toolchain/crates/osprey-types/src/type_rules.lean
+index f940fb76..492d569d 100644
+--- a/src/toolchain/crates/osprey-types/src/type_rules.lean
++++ b/src/toolchain/crates/osprey-types/src/type_rules.lean
+@@ -55,7 +55,7 @@ mutual
+ def anyTypeVar (found : UInt32 → Bool) (ty : Ty) : Bool :=
+   match ty with
+   | .var id => found id
+-  | .con _ args => anyOf found args
++  | .con _ _ => false
+   | .fun params ret => anyOf found params || anyTypeVar found ret
+   | .record _ fields => anyField found fields
+   | .union _ variants => anyOf found variants

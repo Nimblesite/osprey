@@ -1,0 +1,162 @@
+// [TYPE-ANY-REIFIED] [ERR-PAYLOAD] A variable that a handler changes, and a fold that
+// starts from an `Error` or a `None`, first hold a value with an open side. What they
+// hold later says the rest, and every read uses both.
+
+type Side<A, B> = L { a: A } | R { b: B }
+type Two<A, B> = { p: A, q: B }
+effect Step {
+    next: fn(int) -> int
+}
+
+fn truth() = {
+    mut held = Some { value: Success { value: true } }
+    handle Step { next n => {
+        held = None
+        n
+    } }
+    let before = match held {
+        Some { value } => match value {
+            Success { value: inside } => "${inside}"
+            Error { message } => "E ${message}"
+        }
+        None => "N"
+    }
+    let _ = perform Step.next(1)
+    before + match held {
+        Some { value: _ } => " held"
+        None => " none"
+    }
+}
+
+fn failure() = {
+    mut held = [Error { message: "m" }]
+    handle Step { next n => {
+        held = [Error { message: "z" }]
+        n
+    } }
+    let read = fn() => match held {
+        [only] => match only {
+            Success { value } => "${value}"
+            Error { message } => "E ${message}"
+        }
+        _ => "other"
+    }
+    let before = read()
+    let _ = perform Step.next(1)
+    "${before} ${read()}"
+}
+
+fn record() = {
+    mut held = Two { p: Success { value: ["xyz"] }, q: None }
+    handle Step { next n => {
+        held = Two { p: Success { value: ["q7", "q8"] }, q: Some { value: R { b: true } } }
+        n
+    } }
+    let side = fn() => match held.q {
+        Some { value } => match value {
+            L { a } => "L ${a}"
+            R { b } => "R ${b}"
+        }
+        None => "N"
+    }
+    let count = fn() => match held.p {
+        Success { value } => listLength(value)
+        Error { message: _ } => 0
+    }
+    let before = "${count()} ${side()}"
+    let _ = perform Step.next(1)
+    "${before} ${count()} ${side()}"
+}
+
+test("a captured variable keeps what is known of its type", fn() => {
+    check("truth", "true none", truth())
+    check("failure", "E m E z", failure())
+    check("record", "1 N 2 R true", record())
+})
+
+fn read(e) = match e {
+    Error { message } => "E ${message}"
+    Success { value } => match value {
+        Success { value: inside } => "S ${inside}"
+        Error { message } => "SE ${message}"
+    }
+}
+
+test("a fold that starts from a failure ends with the last step's value", fn() => {
+    let last = foldList([1, 2], Error { message: "m1" }, fn(acc, i) => if i > 1 { Success { value: Success { value: 23 } } } else { acc })
+    check("number", "S 23", read(last))
+    check("shown", "Success(Success(23))", "${last}")
+    let none = foldList([0, 1], Error { message: "m1" }, fn(acc, i) => if i > 1 { Success { value: Success { value: 23 } } } else { acc })
+    check("no step", "E m1", read(none))
+    let empty = foldList([], Error { message: "m2" }, fn(acc, _i: int) => if length("ab") > 5 { Success { value: Success { value: 23 } } } else { acc })
+    check("empty", "E m2", read(empty))
+    let text = foldList([1, 2], Error { message: "m1" }, fn(_acc, i) => Success { value: Success { value: "t${i}" } })
+    check("text", "S t2", read(text))
+    let inner = range(1, 3) |> fold(Error { message: "m1" }, fn(_acc, i) => Success { value: Error { message: i } })
+    check("inner failure", "SE 2", read(inner))
+    let half = foldList([1.5, 2.5], Error { message: "m1" }, fn(_acc, x) => Success { value: Success { value: x } })
+    check("half", "S 2.5", read(half))
+})
+
+test("a fold that starts from nothing ends with the last step's value", fn() => {
+    let last = foldList([1, 2], None, fn(acc, i) => if i > 1 { Some { value: Success { value: "t${i}" } } } else { acc })
+    check("text", "t2", match last {
+        Some { value } => match value {
+            Success { value: inside } => inside
+            Error { message } => "E ${message}"
+        }
+        None => "N"
+    })
+})
+
+fn last(acc, xs) = match xs {
+    [] => acc
+    [x, ...rest] => last(if x > 1 { Success { value: Success { value: x } } } else { acc }, rest)
+}
+
+fn text(acc, xs) = match xs {
+    [] => acc
+    [x, ...rest] => text(Success { value: "t${x}" }, rest)
+}
+
+test("a recursive function that starts from a failure ends with the last call's value", fn() => {
+    check("number", "S 2", read(last(Error { message: "m1" }, [1, 2])))
+    check("no step", "E m1", read(last(Error { message: "m1" }, [0, 1])))
+    check("number for a message", "E 7", read(last(Error { message: 7 }, [0])))
+    check("text", "Success(t2)", "${text(Error { message: "m1" }, [1, 2])}")
+    check("text, no step", "Error(m1)", "${text(Error { message: "m1" }, [])}")
+})
+
+fn told(e) = match e {
+    Success { value } => "S ${value}"
+    Error { message } => "E ${message}"
+}
+
+test("a failure hands its arm the value it was built with", fn() => {
+    check("number", "41", match Error { message: 41 } {
+        Success { value: _ } => "S"
+        Error { message } => "${message}"
+    })
+    let numbers = Error { message: [1, 2, 3] }
+    check("list", 3, match numbers {
+        Success { value: _ } => 0
+        Error { message } => listLength(message)
+    })
+    let side = Error { message: L { a: "in" } }
+    check("side", "in", match side {
+        Success { value: _ } => "S"
+        Error { message } => match message {
+            L { a } => a
+            R { b: _ } => "R"
+        }
+    })
+    let held = Some { value: Error { message: Two { p: 7, q: "t" } } }
+    check("record", "t 7", match held {
+        Some { value } => match value {
+            Success { value: _ } => "S"
+            Error { message } => "${message.q} ${message.p}"
+        }
+        None => "N"
+    })
+    check("told", "E 5 E true E 0.5 E t", "${told(Error { message: 5 })} ${told(Error { message: true })} ${told(Error { message: 0.5 })} ${told(Error { message: "t" })}")
+})

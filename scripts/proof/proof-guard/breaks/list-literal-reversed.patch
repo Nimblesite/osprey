@@ -1,0 +1,9 @@
+--- a/src/toolchain/crates/osprey-codegen/src/listlit.rs
++++ b/src/toolchain/crates/osprey-codegen/src/listlit.rs
+@@ -124,5 +124,5 @@ fn store_list_elements(
+ ) -> Result<()> {
+     let arr = cg.emit_reg(format!("bitcast i8* {data} to {}*", elem.as_str()));
+-    for (i, v) in vals.into_iter().enumerate() {
++    for (i, v) in vals.into_iter().rev().enumerate() {
+         let v = runtime::coerce_element(cg, v, elem, sized)?;
+         // The header's drop releases pointer elements, so each store is a new

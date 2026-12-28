@@ -1,0 +1,9 @@
+--- a/src/toolchain/crates/osprey-types/src/effect_rows/knots.rs
++++ b/src/toolchain/crates/osprey-types/src/effect_rows/knots.rs
+@@ -55,5 +55,5 @@ fn visit_assigned(
+             let _ = knot.insert(name.clone());
+         }
+-        if !is_plain_lambda(value) {
++        if !is_plain_lambda(value) && builds_lambda(AstNode::Expression(value)) {
+             let _ = opaque.insert(name.clone());
+         }

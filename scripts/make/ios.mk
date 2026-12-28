@@ -20,9 +20,9 @@ _runtime_macos: _runtime_macos_arc _runtime_macos_ownership src/toolchain/compil
 # [GC-ARC-PERCEUS] [MEM-OWNERSHIP-STATIC]; $(6) names its unit list.
 define apple_tracked_runtime
 .PHONY: _runtime_$(1)_$(5)
-_runtime_$(1)_$(5): $(if $(4),src/toolchain/compiler/bin/gpu_shader_source.h)
+_runtime_$(1)_$(5): $(ARC_COUNT_H) $(if $(4),src/toolchain/compiler/bin/gpu_shader_source.h)
 	@OSPREY_RUNTIME_SHIMS="$(MOBILE_ARC_SHIM_SRC)" OSPREY_RUNTIME_OBJC="$(4)" bash scripts/mobile/ios-runtime.sh $(2) $(3) \
-		$(RTB)/libosprey_runtime_$(1)_$(5).a $(B) -DOSPREY_IOS $(if $(4),$(MACOS_GPU_FLAGS)) -- $($(6))
+		$(RTB)/libosprey_runtime_$(1)_$(5).a $(B) $(RUNTIME_VERSION_FLAG) -DOSPREY_IOS $(if $(4),$(MACOS_GPU_FLAGS)) -- $($(6))
 endef
 $(eval $(call apple_tracked_runtime,ios,iphoneos,arm64-apple-ios15.0,,arc,MOBILE_ARC_RT_SRC))
 $(eval $(call apple_tracked_runtime,ios_sim,iphonesimulator,arm64-apple-ios15.0-simulator,,arc,MOBILE_ARC_RT_SRC))

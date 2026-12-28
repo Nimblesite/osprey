@@ -4,7 +4,7 @@
 //! top-level statements.
 
 use crate::builder::{Codegen, CodegenOptions, Linkage, ParamSig};
-use crate::error::Result;
+use crate::error::{CodegenError, Result};
 use crate::llty::{LType, Value};
 use osprey_ast::{Expr, Parameter, Position, Program, Stmt};
 
@@ -59,7 +59,7 @@ fn reject_opaque_aliases(program: &Program) -> Result<()> {
             _ => None,
         });
     match unexpanded {
-        Some(name) => Err(crate::error::CodegenError::invalid(format!(
+        Some(name) => Err(CodegenError::invalid(format!(
             "opaque alias `{name}` reached code generation unexpanded; lower the project's backend program"
         ))),
         None => Ok(()),
@@ -68,7 +68,7 @@ fn reject_opaque_aliases(program: &Program) -> Result<()> {
 
 fn lower_static_program(program: &Program) -> Result<Program> {
     osprey_types::lower_static_checked(program).map_err(|errors| {
-        crate::error::CodegenError::invalid(
+        CodegenError::invalid(
             errors
                 .into_iter()
                 .map(|error| error.message)
@@ -217,7 +217,24 @@ fn emit_module_functions(cg: &mut Codegen, program: &Program) -> Result<()> {
     Ok(())
 }
 
+/// The module's IR. Whether a failure read as an `any` can be one that needs
+/// converting is known only once every function is lowered, so a module where it
+/// can is lowered a second time ([`crate::anybox::misses_conversion`]).
 fn compile_module(program: &Program, options: CodegenOptions, library: bool) -> Result<String> {
+    if let Some(ir) = lower_module(program, options.clone(), library, false)? {
+        return Ok(ir);
+    }
+    lower_module(program, options, library, true)?
+        .ok_or_else(|| CodegenError::invalid("a failure read as an `any` was not converted"))
+}
+
+/// The module's IR, or `None` where it has to be lowered with failures converted.
+fn lower_module(
+    program: &Program,
+    options: CodegenOptions,
+    library: bool,
+    converts_failures: bool,
+) -> Result<Option<String>> {
     let reused = REUSED_CHECK.with(std::cell::Cell::take);
     reject_opaque_aliases(program)?;
     let options = with_kernel_mode(options)?;
@@ -238,7 +255,7 @@ fn compile_module(program: &Program, options: CodegenOptions, library: bool) -> 
     cg.cov_seed(program);
     // Seed the erased-`any` candidate row table from the declared records,
     // BEFORE any match or erasure site is emitted ([`crate::anybox`]).
-    crate::anybox::seed_rows(&mut cg);
+    crate::anybox::seed_rows(&mut cg, converts_failures);
 
     record_declarations(&mut cg, program);
     crate::arc::infer_owned_parameters(&mut cg, program);
@@ -260,6 +277,7 @@ fn compile_module(program: &Program, options: CodegenOptions, library: bool) -> 
     // must be populated before the readers are emitted too ([`crate::stmt`]).
     crate::stmt::seed_name_bindings(&mut cg, program, &read_by_functions)?;
     emit_module_functions(&mut cg, program)?;
+    crate::arithmetic::include_wide_product(&mut cg);
 
     let main_position = user_main.and_then(|(_, position)| position).or_else(|| {
         top_level
@@ -329,9 +347,13 @@ fn compile_module(program: &Program, options: CodegenOptions, library: bool) -> 
         cg.emit(format!("ret i32 {status}"));
     }
     cg.finish_function(LType::I32.as_str(), "main", &[]);
+    if crate::anybox::misses_conversion(&cg) {
+        return Ok(None);
+    }
+    crate::anybox::define_erased(&mut cg)?;
     crate::gpu_device::publish(&mut cg);
 
-    crate::arc::ownership_verdict(&cg, cg.render())
+    crate::arc::ownership_verdict(&cg, cg.render()).map(Some)
 }
 
 /// Whether the declared return type is one of the function's own declared
@@ -680,7 +702,7 @@ fn reject_stack_bound_many(program: &Program) -> Result<()> {
     };
     osprey_ast::walk_program(program, &mut visitor);
     visitor.found.map_or(Ok(()), |operation| {
-        Err(crate::error::CodegenError::invalid(format!(
+        Err(CodegenError::invalid(format!(
             "`{operation}` is declared `many` and its handler was not rewritten into closures; \
 a suspended stack cannot be resumed twice"
         )))

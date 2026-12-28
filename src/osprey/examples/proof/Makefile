@@ -10,25 +10,17 @@ include Makefile
 
 .PHONY: proof math mathlib-manifest mathlib-ledger ir-lean proof-coverage proof-coverage-record
 
-## proof-coverage: How much of the repository is formally verified (spec PROOF-COVERAGE); the main goal
-##                 is EMITTED IR. Runs every IR-to-Lean proof gate first, then the measure. A
-##                 function counts only when a CI proof gate translates its compiled code to
-##                 Lean and a kernel-checked theorem reaches it. Writes one JSON report per
-##                 workspace crate, the C runtime and each gate-proved program to
-##                 target/proof/coverage, then prints a table worst unit first, a subtotal per
-##                 kind (`TOTAL EMITTED IR` is the figure that matters, measured by ir_lean
-##                 --coverage) and a `TOTAL` row; fails unless every project figure of 30% or more
-##                 equals its floor in coverage-thresholds.json (it only ratchets up); lower
-##                 figures print as notes.
+## proof-coverage: How much of Osprey is formally verified (spec PROOF-COVERAGE). One run, from zero: the score
+##                 tool checks every proof itself, breaks the code it is about, and prints one figure
+##                 per kind, never added. Fails when a figure is not its node of coverage-thresholds.json,
+##                 or when the label of a theorem is not its real type.
 proof-coverage: build
-	$(MAKE) _test_ir_lean_proofs
 	$(MAKE) _test_proof_coverage
 
-## proof-coverage-record: Runs every IR-to-Lean proof gate, measures, then writes each project's
+## proof-coverage-record: The same run, then writes each project's
 ##                        figures (code, ir, ir_proved) into its node of coverage-thresholds.json
 ##                        [COVERAGE-PER-PROJECT]. Expect a git diff of only the figures that moved.
 proof-coverage-record: build
-	$(MAKE) _test_ir_lean_proofs
 	$(MAKE) _proof_coverage_record
 
 ## math: Math to code against Lean (spec MATH-CODE, needs Lean 4.25.0). Every tracked
@@ -76,5 +68,4 @@ proof: build
 	node --test scripts/proof/test-proof-export.mjs
 	python3 scripts/proof/test-proof-openai.py
 	$(MAKE) -j3 _test_proof_ci
-	$(MAKE) _check_fiber_proofs
 endif

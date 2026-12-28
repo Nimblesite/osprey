@@ -1,0 +1,9 @@
+--- a/src/toolchain/crates/osprey-ast/src/signature.rs
++++ b/src/toolchain/crates/osprey-ast/src/signature.rs
+@@ -29,5 +29,5 @@ impl EffectOperation {
+         // Multishot is a non-goal: its two keywords are rejected in every
+         // flavor, and bare `control` means `once`. Implements [MULTI-DEFERRED].
+-        if self.declared_multiplicity == Some(Multiplicity::Many) {
++        if self.declared_multiplicity == Some(Multiplicity::Abort) && !self.mode.is_control() {
+             return Some(format!(
+                 "Operation `{effect}.{name}` is declared `many`, but multishot continuations are not supported. Declare it `{CONTROL_KEYWORD}` instead."

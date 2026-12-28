@@ -1,0 +1,11 @@
+Line 3: Freelancer must deliver Logo to Client, but no day is set. Give it a deadline.
+  Freelancer must deliver Logo to Client (line 3)
+Line 4: Guide is never delivered, so the payment within 3 days of it has no start date.
+  Client pays Freelancer 9 within 3 days of delivery of Guide (line 4)
+  nothing says: … delivers Guide to … by day …
+Line 1: Client is asked to pay Freelancer both 100 and 200 by day 5. Keep one amount.
+  Client pays Freelancer 100 by day 5 (line 1)
+  Client pays Freelancer 200 by day 5 (line 2)
+Line 2: Client is asked to pay Freelancer both 200 and 100 by day 5. Keep one amount.
+  Client pays Freelancer 200 by day 5 (line 2)
+  Client pays Freelancer 100 by day 5 (line 1)

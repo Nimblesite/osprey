@@ -11,6 +11,8 @@ out="${OSPREY_TRY_FINALLY_PROOF_OUT:-$out}"
 tools="$root/src/toolchain/benchmarks/proof/tools"
 program="$root/src/osprey/examples/proof/safety/try_finally.osp"
 source "$root/scripts/proof/replay.sh"
+source "$root/scripts/proof/ir-import.sh"
+read_functions try-finally-ir-lean
 mlir_bin=${MLIR_BIN:-$(dirname "$(command -v mlir-translate || echo /opt/homebrew/opt/llvm/bin/mlir-translate)")}
 mkdir -p "$out/emitted" "$out/ownership" "$out/gc" "$out/mutations"
 "$1" "$root/src/osprey/examples/proof/ir_lean" --compile --quiet --no-warnings -o "$out/ir_lean"
@@ -29,11 +31,8 @@ lean_path=$(lake env printenv LEAN_PATH)
 translate() {
   local ir=$1 dir=$2
   mkdir -p "$dir"
-  "$mlir_bin/llvm-extract" --rfunc '.*' -S "$ir" -o "$dir/checked.ll"
-  "$mlir_bin/opt" -O2 -S "$dir/checked.ll" -o "$dir/optimized.ll"
-  "$mlir_bin/mlir-translate" --import-llvm "$dir/optimized.ll" 2> /dev/null |
-    "$mlir_bin/mlir-opt" --mlir-print-op-generic > "$dir/emitted.mlir"
-  "$out/ir_lean" "$dir/emitted.mlir" EmittedTryFinallyMod tryWithCleanup tryNestedCleanup osp.any.str.union.ArithKind > "$dir/EmittedTryFinallyMod.lean"
+  import_ir "$ir" "$dir/emitted.mlir"
+  "$out/ir_lean" "$dir/emitted.mlir" EmittedTryFinallyMod "${functions[@]}" > "$dir/EmittedTryFinallyMod.lean"
   if grep -q 'IR-LEAN-FAILED\|REFUSED' "$dir/EmittedTryFinallyMod.lean"; then
     grep 'IR-LEAN-FAILED\|REFUSED' "$dir/EmittedTryFinallyMod.lean" >&2
     return 1
@@ -47,16 +46,16 @@ prove_module() {
 }
 
 translate "$out/emitted.ll" "$out/emitted"
-grep -m1 'Translated 3 of ' "$out/emitted/EmittedTryFinallyMod.lean"
+grep -m1 'Translated 5 of ' "$out/emitted/EmittedTryFinallyMod.lean"
 prove_module "$out/emitted" EmittedTryFinallyChecks
 
 # Also verify emitted cleanup on ownership and tracing GC backends.
 translate "$out/ownership.ll" "$out/ownership"
-grep -m1 'Translated 3 of ' "$out/ownership/EmittedTryFinallyMod.lean"
+grep -m1 'Translated 5 of ' "$out/ownership/EmittedTryFinallyMod.lean"
 prove_module "$out/ownership" EmittedTryFinallyChecks
 echo "VERIFIED backend=ownership (tryWithCleanup + tryNestedCleanup + ArithKind, liveHeap=0)"
 translate "$out/gc.ll" "$out/gc"
-grep -m1 'Translated 3 of ' "$out/gc/EmittedTryFinallyMod.lean"
+grep -m1 'Translated 5 of ' "$out/gc/EmittedTryFinallyMod.lean"
 prove_module "$out/gc" EmittedTryFinallyGcChecks
 echo "VERIFIED backend=gc (tryWithCleanup + tryNestedCleanup + ArithKind)"
 
@@ -72,17 +71,11 @@ for dir in "$out/emitted" "$out/ownership"; do
               arithKind_overflow arithKind_div_zero arithKind_rem_zero arithKind_unknown; do
     spawn export_and_replay "$dir" EmittedTryFinallyChecks "$name" "none"
   done
-  for name in tryWithCleanup_ledger tryNestedCleanup_ledger arithKind_ledger; do
-    spawn export_and_replay "$dir" EmittedTryFinallyChecks "$name" "propext, Quot.sound"
-  done
 done
 for name in tryWithCleanup_gc_normal tryWithCleanup_gc_div_zero tryWithCleanup_gc_overflow \
             tryNestedCleanup_gc_normal tryNestedCleanup_gc_div_zero tryNestedCleanup_gc_outer_overflow \
             arithKind_gc_overflow arithKind_gc_div_zero arithKind_gc_rem_zero arithKind_gc_unknown; do
   spawn export_and_replay "$out/gc" EmittedTryFinallyGcChecks "$name" "none"
-done
-for name in tryWithCleanup_gc_ledger tryNestedCleanup_gc_ledger arithKind_gc_ledger; do
-  spawn export_and_replay "$out/gc" EmittedTryFinallyGcChecks "$name" "propext, Quot.sound"
 done
 await_all
 

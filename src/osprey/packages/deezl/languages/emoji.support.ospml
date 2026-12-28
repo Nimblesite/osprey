@@ -1,0 +1,84 @@
+// A pattern, and what is left of it after a byte (Brzozowski, "Derivatives of Regular Expressions", 1964).
+// Every different remainder is a state, so a search looks up one table entry a byte and never goes back over a choice.
+type Pattern = Never | Done | One string (List<bool>) | Then Pattern Pattern | Either (List<Pattern>) | More Pattern
+isDigit b = b >= 48 && b <= 57
+isLetter b = b >= 65 && b <= 90 || b >= 97 && b <= 122
+one (name, fits) = One name (mapList (range (0, 256) |> toList, fits))
+here sign = one (sign, \b => b == (byteAt (sign, 0) ?: 0))
+digit = one ("digit", isDigit)
+letter = one ("letter", isLetter)
+blank = here " "
+anything = one ("any", \_ => true)
+
+nameOf pattern = match pattern
+    Never => "never"
+    Done => "done"
+    One name _ => "'" + name
+    Then a b => "(" + nameOf a + nameOf b + ")"
+    Either all => "[" + join (mapList (all, nameOf), "|") + "]"
+    More a => nameOf a + "*"
+mayStop pattern = match pattern
+    Done => true
+    Then a b => mayStop a && mayStop b
+    Either all => foldList (all, false, \(yes, one) => yes || mayStop one)
+    More _ => true
+    _ => false
+join2 (a, b) = match a
+    Never => Never
+    Done => b
+    _ => match b
+        Never => Never
+        Done => a
+        _ => Then a b
+choices pattern = match pattern
+    Never => []
+    Either all => all
+    _ => [pattern]
+either all =
+    named = foldList (all, [=>], \(found, one) => foldList (choices one, found, \(more, each) => mapSet (more, nameOf each, each)))
+    match mapList (listSort (mapKeys named), \name => mapGet (named, name) ?: Never)
+        [] => Never
+        [one] => one
+        many => Either many
+inTurn all = foldList (all, Done, \(a, b) => join2 (a, b))
+times n pattern = inTurn (mapList (range (0, n) |> toList, \_ => pattern))
+maybe pattern = either [Done, pattern]
+more pattern = join2 (pattern, More pattern)
+after (pattern, b) = match pattern
+    One _ fits => if listGet (fits, b) ?: false => Done else Never
+    Then first second => join2 (after (first, b), second) |> \rest => if mayStop first => either [rest, after (second, b)] else rest
+    Either all => either (mapList (all, \one => after (one, b)))
+    More inner => join2 (after (inner, b), pattern)
+    _ => Never
+
+type Table =
+    states : List<Pattern>
+    names : Map<string, int>
+    next : List<int>
+    stops : List<bool>
+stateOf (table, pattern) = match pattern
+    Never => -1
+    _ => mapGet (table.names, nameOf pattern) ?: -1
+met (table, pattern) = match pattern
+    Never => table
+    _ => if mapContains (table.names, nameOf pattern) => table else table(states = listAppend (table.states, pattern), names = mapSet (table.names, nameOf pattern, length table.states), stops = listAppend (table.stops, mayStop pattern))
+step (table, pattern, b) = after (pattern, b) |> \rest => met (table, rest) |> \grown => grown(next = listAppend (grown.next, stateOf (grown, rest)))
+fill (table, i) = match listGet (table.states, i)
+    Error _ => table
+    Success pattern => fill (foldList (range (0, 256) |> toList, table, \(all, b) => step (all, pattern, b)), wrapAdd (i, 1))
+
+// the longest match from `at`
+reach (table, text, now, i, best) =
+    seen = if listGet (table.stops, now) ?: false => i else best
+    b = byteAt (text, i) ?: -1
+    to = if b < 0 => -1 else listGet (table.next, wrapAdd (wrapMul (now, 256), b)) ?: -1
+    if to < 0 => seen else reach (table, text, to, wrapAdd (i, 1), seen)
+found (table, text, size, i, all) = if i >= size => all else
+    to = reach (table, text, 0, i, i)
+    if to > i => found (table, text, size, to, listAppend (all, substring (text, i, to) ?: "")) else found (table, text, size, wrapAdd (i, 1), all)
+eachLine (table, count) = match input ()
+    Some line =>
+        forEachList (found (table, line, length line, 0, []), \one => print one)
+        eachLine (table, wrapAdd (count, 1))
+    None => count
+search pattern = eachLine (fill (met (Table(states = [], names = [=>], next = [], stops = []), pattern), 0), 0)

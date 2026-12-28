@@ -239,7 +239,7 @@ impl Checker {
                     TypeError::type_arguments("function", field, 0, count).with_pos(position),
                 );
             }
-            self.apply_named_fn(None, &selected, arguments)
+            self.apply_named_fn(None, &selected, &arguments, &self.ctx.apply(&selected))
         } else {
             self.resolve_method_binders(method, explicit, position, binders, written);
             self.builtin_uses.extend(unpack_obligations(obligations));
@@ -247,7 +247,8 @@ impl Checker {
             self.apply_named_fn(
                 binding.is_named("$builtin").then_some(method),
                 fallback,
-                arguments,
+                &arguments,
+                &self.ctx.apply(fallback),
             )
         };
         self.push_unify(ret, &result);

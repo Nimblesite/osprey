@@ -1,0 +1,9 @@
+ok 1 - a list of results of any keeps each result
+ok 2 - a pattern takes a result out of a list
+ok 3 - a list of results of a sized number compiles and reads back
+ok 4 - a result of a plain value becomes one of any at every depth
+ok 5 - a list or map that grows holds results
+ok 6 - lists of results joined with + keep each result
+ok 7 - a bare value fills a type parameter written as a result
+1..7
+# tests=7 passed=7 failed=0 skipped=0

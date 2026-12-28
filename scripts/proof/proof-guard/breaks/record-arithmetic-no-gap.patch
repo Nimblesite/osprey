@@ -1,0 +1,9 @@
+--- a/src/toolchain/crates/osprey-codegen/src/c_struct/layout_math.lean
++++ b/src/toolchain/crates/osprey-codegen/src/c_struct/layout_math.lean
+@@ -23,5 +23,5 @@ def padding (offset align : UInt64) : UInt64 :=
+   else
+     let rest := offset - offset / align * align
+-    if rest == 0 then 0 else align - rest
++    if rest == 0 then 0 else rest
+ 
+ /-- Whether `offset` rounded up to a multiple of `align` is still a 64-bit word. -/

@@ -1,6 +1,26 @@
 //! Type checking: validation.
 use super::{names, type_name_to_type, Checker, CtorInstance, HashMap, Type, TypeError};
 
+// [FFI-OWNERSHIP] The names the runtime's headers mark, listed by build.rs.
+include!(concat!(env!("OUT_DIR"), "/ownership_names.rs"));
+
+/// Every `extern` of a marked name, however deeply it is declared.
+struct OwnedExterns(Vec<(String, Option<osprey_ast::Position>)>);
+
+impl osprey_ast::AstVisitor for OwnedExterns {
+    fn statement(&mut self, stmt: &osprey_ast::Stmt) {
+        if let osprey_ast::Stmt::Extern { name, position, .. } = stmt
+            && RUNTIME_OWNERSHIP.contains(&name.as_str())
+        {
+            self.0.push((name.clone(), *position));
+        }
+    }
+}
+
+fn owned_by_runtime(name: &str) -> String {
+    format!("The function `{name}` takes or frees memory the runtime manages, so a program cannot declare it. Remove the extern and let the compiler manage the value.")
+}
+
 impl Checker {
     /// Reject concrete receiver/value types that their built-in runtime cannot
     /// interpret. Unresolved generalized variables remain the one inference
@@ -39,6 +59,11 @@ impl Checker {
     /// ([FFI-STRUCT-VALUE]). Runs after pass one so declaration order never
     /// matters.
     pub(super) fn validate_extern_signatures(&mut self, program: &osprey_ast::Program) {
+        let mut owned = OwnedExterns(Vec::new());
+        osprey_ast::walk_program(program, &mut owned);
+        for (name, position) in owned.0 {
+            self.record_err(TypeError::new(owned_by_runtime(&name)), position);
+        }
         for stmt in &program.statements {
             self.validate_extern_stmt(stmt);
         }
@@ -203,8 +228,9 @@ fn discard_error(ty: &Type, explicit: bool) -> Option<String> {
         ),
         _ if explicit => None,
         other => Some(format!(
-            "This statement computes a value of type `{other}` and throws it away. Use the value, or \
-             remove the statement. Only if it must run for its side effects, write `let _ =` before it."
+            "This statement computes a value of type `{}` and throws it away. Use the value, or \
+             remove the statement. Only if it must run for its side effects, write `let _ =` before it.",
+            other.shown()
         )),
     }
 }

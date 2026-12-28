@@ -1,0 +1,225 @@
+/- ⚠️⚠️⚠️ CONSTRUCTED, NOT YET PROVEN ⚠️⚠️⚠️
+
+   Nothing in this file counts as a proof of Osprey, and nothing may cite it as one.
+   Why not yet: a theorem counts only when the score tool passes it and two agents have signed it
+   ([PROOF-GUARD-SIGNED]). `proof-coverage kinds` says for each theorem what is missing. -/
+import positivity
+import PositivityFacts
+
+/-!
+  The checker finds every type that can hand itself to a function that it stores, and names no other
+  ([EFFECTS-DIV-POSITIVITY], [CORRECT-BY-CONSTRUCTION], [MATH-CODE-TREE]). The compiler's build writes these functions
+  from the `positivity.lean` that this file imports. What a type writes, takes and leads to is said here again as
+  relations, with no search order, no list of what was seen and no end to the search. Trusted: Lean, the generator, the
+  Rust compiler, that `Map` is what
+  `BTreeMap<String, _>` is: both hold their names in rising order and each once ([MATH-CODE-TREE-MAP]), and Lean and Rust
+  put two texts in the same order, and that `Positivity` fills the three maps from the program's
+  declarations and asks with `handedPlaces` of the same maps.
+-/
+
+namespace types.PositivityProofs
+open types.TypeRules types.Positivity types.PositivityFacts
+
+section
+variable {written : Map (List Ty) none} {parameters : Map (List String) none} {owners : Map String none}
+
+private theorem parameter_known {name parameter : String} (h : .place name parameter ∈ everyPlace parameters) :
+    parameter ∈ namesOf parameters name := by
+  obtain ⟨entry, known, listed, inside, same⟩ := (everyPlace_iff ..).mp h
+  obtain ⟨rfl, rfl⟩ := Place.place.inj same
+  obtain ⟨before, after, split⟩ := List.append_of_mem known
+  have rise := split ▸ parameters.names_rise
+  have found : parameters.lookup entry.1 = some entry.2 := List.lookup_eq_some_iff.mpr ⟨before, after, split, fun other earlier => by
+    have := (List.pairwise_append.mp rise).2.2 other earlier entry List.mem_cons_self
+    simpa using fun (same : entry.1 = other.1) => String.lt_irrefl _ (same ▸ this)⟩
+  simpa [namesOf, found] using inside
+
+private theorem missing_known {places all : List Place} {place} (h : missing written parameters places all = some place) :
+    place ∈ all := by
+  induction all with
+  | nil => simp [missing] at h
+  | cons first rest ih => unfold missing at h; split at h <;> simp_all
+
+private theorem grown_known (all places : List Place) (start : ∀ place ∈ places, place ∈ all) :
+    ∀ place ∈ grown written parameters all places, place ∈ all := by
+  fun_induction grown written parameters all places with
+  | case1 => exact start
+  | case2 places place found ih =>
+    exact ih fun one inside => (List.mem_append.mp inside).elim (start one) fun last =>
+      List.mem_singleton.mp last ▸ missing_known found
+
+/-- The search finds a parameter exactly when its declaration has it and hands it to a stored function, through any number of
+    declarations: none is missing and none is there in vain.
+    If this is false: a parameter handed on through a second declaration is overlooked and a program that never returns passes,
+    or a harmless generic record counts as one that hands its argument on and a total call is refused. -/
+theorem places_are_the_handed_ones (written : Map (List Ty) none) (parameters : Map (List String) none)
+    (name parameter : String) :
+    .place name parameter ∈ handedPlaces written parameters ↔
+      parameter ∈ namesOf parameters name ∧ ∃ body ∈ bodies written name, Takes written parameters body parameter :=
+  ⟨fun found => ⟨parameter_known (grown_known _ [] (by simp) _ found), handed_sound _ _ found⟩,
+   fun ⟨listed, body, declares, takes⟩ => grown_closed _ _ _ (everyPlace_has listed)
+    ((handsOn_iff _ _ _).mpr ⟨body, declares, (by_iff body parameter).mpr takes⟩)⟩
+
+/-- The names that the checker says a type hands to its stored functions are exactly the ones it does hand over, through
+    any number of generic declarations, also ones that name each other or themselves with their parameters swapped.
+    If this is false: a generic record that passes its argument on is overlooked, and a program that never returns passes. -/
+theorem taken_are_the_handed_ones (ty : Ty) (name : String) :
+    (let places := handedPlaces written parameters; name ∈ takenBy parameters places ty) ↔
+      Takes written parameters ty name :=
+  (taken _ ty name).trans (by_iff ty name)
+
+private theorem leads_trans {a b c} (one : Leads written owners a b) (two : Leads written owners b c) :
+    Leads written owners a c := by
+  induction two with
+  | here => exact one
+  | next _ inside writes ih => exact .next ih inside writes
+
+private theorem reach_spec (seen pending : List String) (closed : Closed written owners seen pending) (x : String) :
+    x ∈ reach written owners seen pending ↔
+      x ∈ seen ∨ ∃ name ∈ pending, Leads written owners (home written owners name) x := by
+  fun_induction reach written owners seen pending with
+  | case1 => simp
+  | case2 seen name rest own known ih =>
+    have same : own = home written owners name := congrFun (congrFun (congrFun owner_is written) owners) name
+    clear_value own; subst same
+    have known : home written owners name ∈ seen := by simpa using known
+    have closed' : Closed written owners seen rest := by
+      intro one inside ty declares y writes
+      rcases closed one inside ty declares y writes with h | h
+      · exact .inl h
+      · rcases List.mem_cons.mp h with rfl | h
+        · exact .inl known
+        · exact .inr h
+    rw [ih closed']
+    constructor
+    · rintro (h | ⟨n, inside, leads⟩)
+      · exact .inl h
+      · exact .inr ⟨n, List.mem_cons_of_mem _ inside, leads⟩
+    · rintro (h | ⟨n, inside, leads⟩)
+      · exact .inl h
+      · rcases List.mem_cons.mp inside with rfl | inside
+        · clear ih inside
+          have inside_or : ∀ z, Leads written owners (home written owners n) z →
+              z ∈ seen ∨ ∃ name ∈ rest, Leads written owners (home written owners name) z := by
+            intro z leads
+            induction leads with
+            | here => exact .inl known
+            | next _ declares writes ih =>
+              rcases ih with h | ⟨n, inside, leads⟩
+              · rcases closed' _ h _ declares _ writes with h | h
+                · exact .inl h
+                · exact .inr ⟨_, h, .here⟩
+              · exact .inr ⟨n, inside, .next leads declares writes⟩
+          exact inside_or x leads
+        · exact .inr ⟨n, inside, leads⟩
+  | case3 seen name rest own fresh ih =>
+    have same : own = home written owners name := congrFun (congrFun (congrFun owner_is written) owners) name
+    clear_value own; subst same
+    rw [declared_is] at ih
+    have closed' : Closed written owners (seen ++ [home written owners name]) (rest ++ namesEach (bodies written (home written owners name))) := by
+      intro one inside ty declares y writes
+      rcases List.mem_append.mp inside with old | new
+      · rcases closed one old ty declares y writes with h | h
+        · exact .inl (List.mem_append_left _ h)
+        · rcases List.mem_cons.mp h with rfl | h
+          · exact .inl (by simp)
+          · exact .inr (List.mem_append_left _ h)
+      · obtain rfl := List.mem_singleton.mp new
+        exact .inr (List.mem_append_right _ ((namedEach _ y).mpr ⟨ty, declares, writes⟩))
+    rw [declared_is, ih closed']
+    constructor
+    · rintro (h | ⟨n, inside, leads⟩)
+      · rcases List.mem_append.mp h with h | h
+        · exact .inl h
+        · obtain rfl := List.mem_singleton.mp h
+          exact .inr ⟨name, List.mem_cons_self, .here⟩
+      · rcases List.mem_append.mp inside with inside | inside
+        · exact .inr ⟨n, List.mem_cons_of_mem _ inside, leads⟩
+        · obtain ⟨ty, declares, writes⟩ := (namedEach _ n).mp inside
+          exact .inr ⟨name, List.mem_cons_self, leads_trans (.next .here declares writes) leads⟩
+    · rintro (h | ⟨n, inside, leads⟩)
+      · exact .inl (List.mem_append_left _ h)
+      · rcases List.mem_cons.mp inside with rfl | inside
+        · clear ih inside
+          have inside_or : ∀ z, Leads written owners (home written owners n) z → z ∈ seen ++ [home written owners n] ∨
+              ∃ name ∈ rest ++ namesEach (bodies written (home written owners n)), Leads written owners (home written owners name) z := by
+            intro z leads
+            induction leads with
+            | here => exact .inl (by simp)
+            | next _ declares writes ih =>
+              rcases ih with h | ⟨n, inside, leads⟩
+              · rcases closed' _ h _ declares _ writes with h | h
+                · exact .inl h
+                · exact .inr ⟨_, h, .here⟩
+              · exact .inr ⟨n, inside, .next leads declares writes⟩
+          exact inside_or x leads
+        · exact .inr ⟨n, List.mem_append_left _ inside, leads⟩
+
+/-- The types that the checker follows from some names are exactly the ones that those lead to.
+    If this is false: a cycle through one more declaration hides a type that can hand itself on, or a safe type is refused. -/
+theorem reach_is_what_names_lead_to (names : List String) (other : String) :
+    other ∈ reach written owners [] names ↔ ∃ name ∈ names, Leads written owners (home written owners name) other := by
+  simpa using reach_spec (written := written) (owners := owners) [] names (by intro _ h; simp at h) other
+
+private theorem takenIn_iff (names : List String) (x : String) :
+    x ∈ takenIn written parameters (handedPlaces written parameters) names ↔
+      ∃ name ∈ names, ∃ ty ∈ bodies written name, Takes written parameters ty x := by
+  induction names with
+  | nil => simp [takenIn]
+  | cons first rest ih => simp [takenIn, ih, takenAll, by_iff, declared_is]
+
+/-- The checker says that a type can hand itself to a function that it stores exactly when it can.
+    If this is false: `fn run(k) = k.step(k)` is called pure and total and never returns, or a harmless type carries `div`. -/
+theorem knots_iff_hands_itself (name : String) :
+    (let places := handedPlaces written parameters; knots written parameters owners places name = true) ↔
+      HandsItself written parameters owners name := by
+  have reach_empty (names : List String) (other : String) :
+      other ∈ reach written owners [] names ↔ ∃ n ∈ names, Leads written owners (home written owners n) other := by
+    simpa using reach_spec (written := written) (owners := owners) [] names (by intro _ h; simp at h) other
+  dsimp only
+  simp only [knots, owner_is, List.contains_iff_mem, reach_empty, takenIn_iff, List.mem_singleton, HandsItself]
+  constructor
+  · rintro ⟨taken, ⟨holder, ⟨_, rfl, leads⟩, ty, declares, takes⟩, back⟩
+    exact ⟨holder, leads, ty, declares, taken, takes, back⟩
+  · rintro ⟨holder, leads, ty, declares, taken, takes, back⟩
+    exact ⟨taken, ⟨holder, ⟨_, rfl, leads⟩, ty, declares, takes⟩, back⟩
+
+private theorem anyKnots_iff (places : List Place) (names : List String) :
+    anyKnots written parameters owners places names = true ↔
+      ∃ name ∈ names, knots written parameters owners places name = true := by
+  induction names <;> simp_all [anyKnots]
+
+/-- A call through a stored function carries `div` exactly when its type takes something that leads back to the record or
+    to `any`, or names a type that can hand itself on.
+    If this is false: a call that can come back to itself for ever is called total, or a call that cannot is refused. -/
+theorem call_knots_iff (constructor : String) (field : Ty) :
+    (let places := handedPlaces written parameters; callKnots written parameters owners places constructor field = true) ↔
+      (∃ taken, Takes written parameters field taken ∧
+        (Leads written owners (home written owners taken) (home written owners constructor) ∨
+          Leads written owners (home written owners taken) "any")) ∨
+      ∃ name, Writes field name ∧ HandsItself written parameters owners name := by
+  have reach_empty (names : List String) (other : String) :
+      other ∈ reach written owners [] names ↔ ∃ n ∈ names, Leads written owners (home written owners n) other := by
+    simpa using reach_spec (written := written) (owners := owners) [] names (by intro _ h; simp at h) other
+  have knots_iff (n : String) :
+      knots written parameters owners (handedPlaces written parameters) n = true ↔
+        HandsItself written parameters owners n :=
+    knots_iff_hands_itself n
+  have taken_iff (ty : Ty) (n : String) :
+      n ∈ takenBy parameters (handedPlaces written parameters) ty ↔ Takes written parameters ty n :=
+    taken_are_the_handed_ones ty n
+  dsimp only
+  simp only [callKnots, owner_is, Bool.or_eq_true, List.contains_iff_mem, reach_empty, anyKnots_iff,
+    knots_iff, taken_iff, named]
+  constructor
+  · rintro ((⟨t, takes, leads⟩ | ⟨t, takes, leads⟩) | ⟨n, writes, hands⟩)
+    · exact .inl ⟨t, takes, .inl leads⟩
+    · exact .inl ⟨t, takes, .inr leads⟩
+    · exact .inr ⟨n, writes, hands⟩
+  · rintro (⟨t, takes, leads | leads⟩ | ⟨n, writes, hands⟩)
+    · exact .inl (.inl ⟨t, takes, leads⟩)
+    · exact .inl (.inr ⟨t, takes, leads⟩)
+    · exact .inr ⟨n, writes, hands⟩
+end
+
+end types.PositivityProofs

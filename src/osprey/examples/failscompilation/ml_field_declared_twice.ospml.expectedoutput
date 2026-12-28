@@ -1,0 +1,2 @@
+2:0: `Point` declares field `a` more than once. Remove one, or give it another name.
+5:0: `Box` declares field `side` more than once. Remove one, or give it another name.

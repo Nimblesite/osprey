@@ -106,5 +106,14 @@ fn order_free(value: &DartExpr) -> bool {
 
 /// Whether `node` mentions the name `name` anywhere (conservative).
 pub(super) fn reads_name(node: &impl std::fmt::Debug, name: &str) -> bool {
-    format!("{node:?}").contains(&format!("Ident({name:?})"))
+    first_read(node, std::iter::once(name)).is_some()
+}
+
+/// The first of `names` that `node` mentions anywhere (conservative).
+pub(super) fn first_read<'n>(
+    node: &impl std::fmt::Debug,
+    mut names: impl Iterator<Item = &'n str>,
+) -> Option<&'n str> {
+    let text = format!("{node:?}");
+    names.find(|name| text.contains(&format!("Ident({name:?})")))
 }

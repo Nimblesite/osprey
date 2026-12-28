@@ -1,7 +1,7 @@
 //! ML string interpolation lowering and located fragment diagnostics (#496).
 use super::{lower_error, lower_expr, unquote, Expr, MlItem, Position};
 use crate::strings::{column_byte, fragment_binding, lower_interpolation_mapped, FragmentMap};
-use crate::Flavor;
+use crate::{Flavor, SyntaxError};
 use std::cell::Cell;
 
 const DROPPED_MATCH_ARMS: &str =
@@ -39,27 +39,66 @@ pub(in crate::ml) fn lower_string(raw: &str, pos: Option<Position>) -> Expr {
     }
 }
 
+/// The one expression between `${` and `}`. Anything else there is an error at its
+/// own place in the file, never code that runs without its unread part ([COMPILER-RED-FAILS]).
 fn parse_fragment(fragment: &FragmentMap<'_>, base: Option<Position>) -> Expr {
     let prefix = fragment_binding(Flavor::Ml);
     let (items, errors) = crate::ml::parser::parse(&format!("{prefix}{}\n", fragment.text));
+    let refuse = |error: SyntaxError| {
+        refuse_fragment(fragment, prefix, base, error);
+        Expr::Str(String::new())
+    };
+    let whole = matches!(items.as_slice(), [MlItem::Binding { .. }]);
+    let unread = errors
+        .into_iter()
+        .next()
+        .or_else(|| (!whole).then(|| unreadable(fragment, prefix)));
     let Some(MlItem::Binding { body, .. }) = items.into_iter().next() else {
-        return Expr::Identifier(fragment.text.trim().to_owned());
+        return unread.map_or(Expr::Str(String::new()), refuse);
     };
     let prev = ARMLESS_MATCH.with(|slot| slot.replace(None));
     let lowered = crate::ml::binding_ranges::isolated(|| lower_expr(body));
     let armless = ARMLESS_MATCH.with(|slot| slot.replace(prev));
-    if !errors.is_empty()
-        && let Some(match_pos) = armless
-        && has_arms_after(&fragment.text, match_pos, prefix.len())
+    if unread.is_some()
+        && let Some(position) = armless
+        && has_arms_after(&fragment.text, position, prefix.len())
     {
-        let located = base
-            .and_then(|_| fragment.map_position(match_pos, prefix.len(), Flavor::Ml))
-            .or(base)
-            .unwrap_or(match_pos);
-        lower_error(DROPPED_MATCH_ARMS.to_owned(), located);
-        return Expr::Str(String::new());
+        return refuse(SyntaxError {
+            message: DROPPED_MATCH_ARMS.to_owned(),
+            position,
+        });
     }
-    lowered
+    unread.map_or(lowered, refuse)
+}
+
+/// Report `error` where the file has the mistake. One the parser met past the
+/// fragment's own text belongs to the fragment as a whole.
+fn refuse_fragment(
+    fragment: &FragmentMap<'_>,
+    prefix: &str,
+    base: Option<Position>,
+    error: SyntaxError,
+) {
+    let place = |inner| fragment.map_position(inner, prefix.len(), Flavor::Ml);
+    let whole = unreadable(fragment, prefix);
+    match base {
+        None => lower_error(error.message, error.position),
+        Some(text) => match place(error.position) {
+            Some(position) => lower_error(error.message, position),
+            None => lower_error(whole.message, place(whole.position).unwrap_or(text)),
+        },
+    }
+}
+
+/// The error for a fragment the parser reads as no expression, or as more than one item.
+fn unreadable(fragment: &FragmentMap<'_>, prefix: &str) -> SyntaxError {
+    SyntaxError {
+        message: crate::unreadable_near(&format!("${{{}}}", fragment.text)),
+        position: Position {
+            line: 1,
+            column: u32::try_from(prefix.len()).unwrap_or_default(),
+        },
+    }
 }
 
 fn has_arms_after(text: &str, match_pos: Position, prefix: usize) -> bool {

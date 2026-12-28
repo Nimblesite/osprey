@@ -1,0 +1,61 @@
+// Tricky source files in every language, with what has to be read off them
+// written out by hand ([OVERWATCH-READING]).
+
+namespace overwatch_tests
+
+import overwatch::Inputs
+import overwatch::Reader
+import overwatch::Types
+
+(** Says in words what the reader finds in the files of a fixture. *)
+module Readings
+    (** What the reader finds is what the head of the fixture says: every
+        function and test with its lines, what it decides on and what it passes
+        in, and nothing more. *)
+    export check fixture =
+        expect (join (found fixture.files, "\n"), Fixtures::written fixture)
+
+    found files = foldList (units files, [], \(acc, u) => listConcat (acc, inWords u))
+
+    (** Every function and test that the reader finds in `files`, in the order
+        of the files. *)
+    export units (files : List<Fixtures::File>) =
+        texts = foldList (files, Map (), \(m, f) => mapSet (m, f.path, f.text))
+        none = Reader::Pass(files = Map (), units = Map (), reparsed = Map ())
+        pass = Reader::scan (none, mapList (files, \f => f.path), \path => mapGet (texts, path), Types::defaultConfig ())
+        foldList (files, [], \(acc, f) => listConcat (acc, mapGet (pass.units, f.path) ?: []))
+
+    inWords (u) =
+        header = "${Types::kindLabel u.kind} ${u.path}:${u.startLine}-${u.endLine} ${u.symbol}"
+        facts = match Types::isCode u.kind
+            true => codeWords u
+            false => when (!isEmpty u.facts.inputs, "passes in ${join (mapList (u.facts.inputs, given), ", ")}")
+        listPrepend (mapList (facts, \line => "    ${line}"), header)
+
+    // --- Functions ---
+
+    codeWords (u : Types::CodeUnit) =
+        f = u.facts
+        listConcat (mapList (f.decisions, decision), listConcat (othersWords f.others, listConcat (mapList (f.unprompted, unprompted), when (f.suppressed, "is left alone"))))
+
+    othersWords others = match others
+        Types::Refused => []
+        Types::HandedBack => ["hands back any other text"]
+        Types::WorkedOut => ["works out an answer for any other text"]
+
+    when (holds, words) = match holds
+        true => [words]
+        false => []
+
+    decision (d : Types::Decision) = "decides on ${quote d.value} in line ${d.line}"
+
+    unprompted (d : Types::Decision) = "answers ${quote d.value} in line ${d.line} whatever it is given"
+
+    (** `text` as it is written in JSON. *)
+    export quote text = jsonEncode (JsonString text) ?: text
+
+    // --- Tests ---
+
+    given (x : Inputs::Input) = match x.column < 0
+        true => quote x.value
+        false => "${quote x.value} from column ${x.column}"

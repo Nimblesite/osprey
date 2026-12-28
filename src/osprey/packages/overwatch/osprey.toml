@@ -1,0 +1,18 @@
+[project]
+name = "overwatch"
+source_roots = ["src", "cli"]
+default_namespace = "overwatch"
+entry = "cli/main.ospml"
+
+[package]
+name = "@osprey/overwatch"
+license = "MIT"
+summary = "Finds functions that only work for the inputs of their own tests"
+keywords = ["developer-tools", "testing", "overfitting", "mcp", "lsp"]
+
+[modules]
+allow_wildcard_imports = false
+
+[lints]
+unexampled-export = "info"
+namespace-folder-drift = "info"

@@ -1,0 +1,45 @@
+// [TYPE-ANY] A list, a map or an optional value of `any` holds boxed values,
+// and one of a plain type does not (#935). Joining the two leaves nothing to
+// say which a read finds, so each form below was accepted and then crashed or
+// printed an address. A type written on one side converts it.
+type Pair<T> = { left: T, right: T }
+type Row<T> = { key: T, rest: List<T> }
+
+fn erased(x: any) -> any = x
+fn boxed(x: any) -> List<any> = [x]
+fn plain(x: int) -> List<int> = [x]
+fn some(x: int) -> Option<int> = Some { value: x }
+
+fn choose(c: bool) = if c { plain(1) } else { boxed("x") }
+
+fn arms(n: int) = match n {
+    1 => some(1)
+    2 => Some { value: erased("x") }
+    _ => None
+}
+
+let elements = [boxed(1), plain(2)]
+let entries = { "a": boxed(1), "b": plain(2) }
+let joined = listConcat(boxed(1), plain(2))
+let fallback = listGet([boxed("s")], 4) ?: plain(2)
+let folded = fold(range(0, 3), boxed("s"), fn(_, i) => plain(i))
+let pair = Pair { left: boxed(1), right: plain(2) }
+let row = Row { key: erased("s"), rest: plain(2) }
+
+fn first<T>(value: T, rest: List<T>) -> T = listGet(rest, 0) ?: value
+
+let called = first(erased("s"), plain(2))
+
+type Check<in T> = { check: (T) -> bool }
+fn anyOne(x: any) = toString(x) == "1"
+fn isOne(x: int) = x == 1
+fn stored(c) = [c.check, isOne]
+
+let checks = stored(Check { check: anyOne })
+let either = listAppend([isOne], anyOne)
+
+type Known<T> = { seen: T, check: (T) -> bool }
+let known = Known { seen: 1, check: anyOne }
+let written = Known<int> { seen: 1, check: anyOne }
+
+print("${choose(true)} ${arms(1)} ${elements} ${mapValues(entries)} ${joined} ${fallback} ${folded} ${pair} ${row} ${called} ${listLength(checks)} ${listLength(either)} ${known.seen} ${written.seen}")

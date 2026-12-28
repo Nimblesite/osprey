@@ -13,6 +13,9 @@
 //! [`redundant_annotation_sites_for`] returns the [`RedundantAnnotation`]s for annotations the
 //! inferrer would have derived on its own ([TYPE-ANNOTATION-REDUNDANT]).
 
+mod any_type;
+#[cfg(test)]
+mod any_type_tests;
 mod applications;
 #[cfg(test)]
 mod applications_tests;
@@ -33,11 +36,13 @@ mod builtin_docs_signals;
 mod builtin_docs_sys;
 mod builtin_docs_transport;
 mod builtin_type_names;
+mod builtin_values;
 mod builtins;
 mod bundled;
 mod callback;
 #[cfg(test)]
 mod callback_tests;
+mod canonical;
 mod capability_escape;
 mod capability_escape_params;
 mod check;
@@ -60,6 +65,8 @@ mod effect_rows_field_forwarding_tests;
 mod effect_rows_field_tests;
 #[cfg(test)]
 mod effect_rows_handler_tests;
+#[cfg(test)]
+mod effect_rows_method_chain_tests;
 #[cfg(test)]
 mod effect_rows_provenance_tests;
 #[cfg(test)]
@@ -115,6 +122,7 @@ mod consecutive_print;
 mod consecutive_print_tests;
 #[cfg(test)]
 mod lint_test_support;
+mod matching;
 #[cfg(test)]
 mod redundant_corpus_tests;
 #[cfg(test)]
@@ -124,6 +132,7 @@ mod redundant_window_tests;
 mod repeated_literal;
 #[cfg(test)]
 mod repeated_literal_tests;
+mod repeated_names;
 #[cfg(test)]
 mod site_applications_tests;
 mod source_warnings;
@@ -149,10 +158,13 @@ mod unused_private_tests;
 mod unused_tests;
 mod variance;
 
+pub use any_type::mentions_any;
+pub(crate) use any_type::{any_types, ANY_TYPE};
 pub use builtin_constraints::is_gpu_scalar;
 pub use builtin_docs::{
     builtin_doc_view, builtin_hover_markdown, builtin_names, BuiltinDocView, BuiltinParam,
 };
+pub use builtin_values::place_named;
 pub use builtins::{
     arith_checked, builtin_callback_type, builtin_function_type, builtin_signature,
     c_callback_slot, list_read,
@@ -172,6 +184,8 @@ pub use lint_level::{
     LintLevel, LintLevels, LINT_RULES, MODULE_DEEP_HIERARCHY, NAMESPACE_FOLDER_DRIFT,
     NAMESPACE_REVERSE_DOMAIN, STATE_BOUNDARY, UNUSED_IMPORT,
 };
+pub use matching::match_type;
+pub use pattern::erased_type::{open_spellings, MOST_SPELLINGS};
 pub use redundant::{
     redundant_annotation_sites_for, RedundantAnnotation, RedundantTarget, TypeWarning,
     REDUNDANT_ANNOTATION,
@@ -180,8 +194,8 @@ pub(crate) use repeated_literal::{repeated_literals, REPEATED_LITERAL};
 pub use source_warnings::source_warnings;
 pub use staging::{lower_static_checked, signal_dependencies};
 pub use ty::{
-    any_type_var, effect_instance_key, has_type_var, names, render_with_holes, with_constraints,
-    Type, VarId,
+    any_type_var, effect_instance_key, has_type_var, map_type_vars, names, render_with_holes,
+    with_constraints, Type, VarId,
 };
 pub(crate) use undocumented::documentation_warnings;
 pub use undocumented::{UNDOCUMENTED_EXPORT, UNEXAMPLED_EXPORT};

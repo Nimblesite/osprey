@@ -1,0 +1,84 @@
+// Keeps what Overwatch knows about the files of a workspace up to date
+// ([OVERWATCH-INCREMENTAL]).
+//
+// A file is read again only when its text changed, or when it became test code
+// or stopped being it.
+
+namespace overwatch
+
+(** The files and units of a workspace, and how to bring them up to date. *)
+module Reader
+    (** What is known after a pass. `reparsed` holds the paths of the files read
+        anew, each once. *)
+    export type Pass =
+        files : Map<string, Types::FileEntry>
+        units : Map<string, List<Types::CodeUnit>>
+        reparsed : Map<string, bool>
+
+    (** What `store` knows. *)
+    export known (store : Types::IndexStore) =
+        Pass(files = store.files, units = foldList (store.units, Map (), addUnit), reparsed = Map ())
+
+    addUnit (m, u : Types::CodeUnit) =
+        mapSet (m, u.path, listAppend (mapGet (m, u.path) ?: [], u))
+
+    (** The files at `paths` and no others. `load` gives the text at a path. *)
+    export scan (before : Pass, paths, load, cfg) =
+        start = Pass(files = Map (), units = Map (), reparsed = Map ())
+        retag (foldList (paths, start, \(p, path) => visit (p, before, path, load, cfg)), load, cfg)
+
+    (** `before` with the files at `paths` read again. *)
+    export update (before : Pass, paths, load, cfg) =
+        retag (foldList (paths, before, \(p, path) => visit (p, before, path, load, cfg)), load, cfg)
+
+    (** `before` without the files at `paths`. *)
+    export forget (before : Pass, paths) =
+        foldList (paths, before, \(p, path) => p(files = mapRemove (p.files, path), units = mapRemove (p.units, path)))
+
+    visit (pass, before, path, load, cfg) = match load path
+        Error msg => put (pass, path, unread ("", false, "cannot be read: ${msg}"), [])
+        Success text =>
+            digest = Hash::digest text
+            known = filterList (entryAt (before, path), \e => e.digest == digest)
+            match known
+                [e, ..._] => put (pass, path, e, mapGet (before.units, path) ?: [])
+                [] => read (pass, path, text, digest, isTestPath (path, cfg), cfg)
+
+    // What is known about the file at `path`, in a list of one or none.
+    entryAt (pass : Pass, path) = match mapGet (pass.files, path)
+        Success e => [e]
+        Error _ => []
+
+    put (pass : Pass, path, entry, units) =
+        pass(files = mapSet (pass.files, path, entry), units = mapSet (pass.units, path, units))
+
+    unread (digest, asTest, reason) =
+        Types::FileEntry(digest = digest, asTest = asTest, declares = [], holds = [], skipped = reason)
+
+    read (pass, path, text, digest, asTest, cfg : Types::Config) =
+        next = pass(reparsed = mapSet (pass.reparsed, path, true))
+        match Facts::read (path, text, asTest, cfg.knobs)
+            Error msg => put (next, path, unread (digest, asTest, msg), [])
+            Success found => put (next, path, Types::FileEntry(digest = digest, asTest = asTest, declares = found.declares, holds = found.holds, skipped = ""), found.units)
+
+    isTestPath (path, cfg : Types::Config) =
+        Classify::isTestPathWithOverrides (path, cfg.testGlobs, cfg.codeGlobs)
+
+    // Only once every file is read is it known which modules are declared for
+    // tests only. A file that was read as the wrong kind is read again.
+    retag (pass, load, cfg) =
+        declared = foldList (mapKeys pass.files, Map (), \(m, path) => addDeclared (m, pass, path))
+        foldList (mapKeys pass.files, pass, \(p, path) => correct (p, path, declared, load, cfg))
+
+    addDeclared (m, pass : Pass, path) = match mapGet (pass.files, path)
+        Error _ => m
+        Success e => foldList (e.declares, m, \(acc, stem) => mapSet (acc, stem, true))
+
+    correct (pass, path, declared, load, cfg) =
+        wanted = isTestPath (path, cfg) || (Facts::isDeclared (path, declared) && !Classify::matchesAny (path, cfg.codeGlobs))
+        wrong = filterList (entryAt (pass, path), \e => e.asTest != wanted && isEmpty e.skipped)
+        match wrong
+            [] => pass
+            _ => match load path
+                Error msg => put (pass, path, unread ("", wanted, "cannot be read: ${msg}"), [])
+                Success text => read (pass, path, text, Hash::digest text, wanted, cfg)

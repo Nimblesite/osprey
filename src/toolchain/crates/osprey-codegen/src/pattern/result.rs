@@ -1,4 +1,5 @@
 //! Result pattern lowering.
+use super::result_text::{fused_text, nullable_text, NullableText};
 use super::{bind_catch_all, bind_value, emit_arm, finish_phi, match_mark, nested};
 use crate::builder::Codegen;
 use crate::error::Result;
@@ -32,11 +33,8 @@ pub(super) fn gen_result_match(cg: &mut Codegen, disc: &Value, arms: &[MatchArm]
         // Success binds the value slot; Error binds the error payload at the
         // Result's own error type, whatever the success payload type.
         // Implements [ERR-PAYLOAD].
-        let bound = (
-            c,
-            crate::result::load_value(cg, disc),
-            crate::result::load_error_payload(cg, disc),
-        );
+        let success = success_payload(cg, disc);
+        let bound = (c, success, crate::result::load_error_payload(cg, disc)?);
         // Both slots are now in registers, so a freshly produced block is dead
         // here. Retiring it at the match — rather than letting the region-end
         // drop do it — keeps the release off the path after the arms, which is
@@ -82,6 +80,25 @@ pub(super) fn gen_result_match(cg: &mut Codegen, disc: &Value, arms: &[MatchArm]
     emit_result_side(cg, arms, error, disc, &mut phi_in)?;
 
     finish_phi(cg, &phi_in, &end, mark)
+}
+
+/// The payload a Success arm binds. `Error { .. }` alone types none, so its
+/// word is of the type the other arms have (#941).
+fn success_payload(cg: &mut Codegen, disc: &Value) -> Value {
+    if disc.result_inner_is_placeholder {
+        return crate::result::untyped_word();
+    }
+    let known = disc.inferred_type.as_ref().or(disc.reified.as_ref());
+    let open = known.is_some_and(crate::types::open_success);
+    // An `Error` built in place gives its empty slot the type of its message.
+    let built_open = open && disc.half_known().is_some();
+    let mut payload = if built_open {
+        crate::result::load_untyped(cg, disc)
+    } else {
+        crate::result::load_value(cg, disc)
+    };
+    payload.untyped_word = open && payload.ty == LType::I64;
+    payload
 }
 
 /// A scrutinee the checker did not type as a `Result` is matched under the
@@ -207,17 +224,24 @@ pub(super) fn gen_list_get_match(
             if matches!(
                 name.as_str(),
                 "listGet" | "mapGet" | "checkedAdd" | "checkedSub" | "checkedMul"
-            ) =>
+            ) || nullable_text(name).is_some() =>
         {
             name.as_str()
         }
         _ => return Ok(None),
     };
+    let text = nullable_text(builtin_name);
     let builtin = named_arguments.is_empty()
-        && arguments.len() == 2
+        && arguments.len() == text.as_ref().map_or(2, NullableText::arity)
         && !crate::builtin_values::shadowed(cg, builtin_name);
     if !builtin || !fusible(arms) {
         return Ok(None);
+    }
+    if let Some(text) = text {
+        return within(cg, callee, &applications, &mut |cg| {
+            fused_text(cg, &text, arguments, arms)
+        })
+        .map(Some);
     }
     let payload = success_type(cg, value);
     within(cg, callee, &applications, &mut |cg| match builtin_name {
@@ -266,7 +290,7 @@ fn typed_element(mut element: Value, payload: Option<&osprey_types::Type>) -> Va
     element
 }
 
-fn emit_fused_split(
+pub(super) fn emit_fused_split(
     cg: &mut Codegen,
     cond: &str,
     arms: &[MatchArm],
@@ -303,6 +327,12 @@ fn fused_list_get(
     arms: &[MatchArm],
     payload: Option<&osprey_types::Type>,
 ) -> Result<Value> {
+    if let Some(table) = arguments
+        .first()
+        .and_then(|list| crate::const_table::of(cg, list))
+    {
+        return super::result_text::fused_table_get(cg, &table, arguments, arms);
+    }
     let (list, index) = crate::collections::list_get_operands(cg, arguments)?;
     guard_collection_operands(cg, arguments, &list);
     let (has, raw) = crate::list_cursor::read(cg, &list, &index.operand);
@@ -388,7 +418,7 @@ fn fused_checked_arith(
         "checkedMul" => "mul",
         _ => "add",
     };
-    let (wrapped, bad) = crate::expr::emit_overflow_arith(cg, stem, numeric, left, right)?;
+    let (wrapped, bad) = crate::arithmetic::wrapped_and_fault(cg, stem, numeric, left, right)?;
     let ok = cg.emit_reg(format!("xor i1 {bad}, true"));
     emit_fused_split(
         cg,

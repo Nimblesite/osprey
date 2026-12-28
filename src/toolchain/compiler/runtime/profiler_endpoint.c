@@ -25,6 +25,10 @@ enum {
   OSP_DIAG_SEND_TIMEOUT_S = 1,
   OSP_DIAG_SWEEP_MAX = 64,
   OSP_DIAG_FIXED_FDS = 2, // the wake pipe and the listening socket
+  // How long a program runs before it gets a socket. Making one and removing it
+  // again took a third of a short program's whole run, and nothing can attach to
+  // a program that is over sooner than this.
+  OSP_DIAG_OPEN_AFTER_MS = 20,
 };
 
 typedef struct DiagEndpoint {
@@ -36,8 +40,19 @@ typedef struct DiagEndpoint {
   DiagClient clients[OSP_DIAG_MAX_CLIENTS];
 } DiagEndpoint;
 
+// The program may start another one while the listener opens the endpoint, so
+// where the system can, the socket is born closed to it.
+#if defined(SOCK_CLOEXEC)
+#define OSP_DIAG_SOCKET (SOCK_STREAM | SOCK_CLOEXEC)
+#else
+#define OSP_DIAG_SOCKET SOCK_STREAM
+#endif
+
 static DiagEndpoint g_diag = {.listen_fd = -1, .wake = {-1, -1}};
 static _Atomic bool g_running = false;
+// The endpoint is still to be opened by the listener, once the program has run
+// for OSP_DIAG_OPEN_AFTER_MS. Whoever clears it, listener or exit, decides.
+static _Atomic bool g_pending = false;
 
 // ---- connections ----------------------------------------------------------------
 
@@ -134,8 +149,7 @@ static void serve_ready(const struct pollfd *fds, nfds_t n) {
   }
 }
 
-static void *listener_main(void *arg) {
-  (void)arg;
+static void *serve_until_stopped(void *arg) {
   while (g_running) {
     struct pollfd fds[OSP_DIAG_FIXED_FDS + OSP_DIAG_MAX_CLIENTS];
     nfds_t n = build_pollset(fds);
@@ -143,7 +157,7 @@ static void *listener_main(void *arg) {
       serve_ready(fds, n);
     }
   }
-  return NULL;
+  return arg;
 }
 
 // ---- lifecycle --------------------------------------------------------------------
@@ -215,23 +229,31 @@ static void sweep_stale(const char *dir) {
   (void)closedir(d);
 }
 
-// An existing directory must be the user's private one; a missing one is
-// created by the bind that first needs it (bind_listener).
-static bool prepare_path(void) {
+static bool name_path(void) {
   char dir[sizeof(g_diag.path)];
-  if (!diag_dir(dir, sizeof(dir)) ||
-      (access(dir, F_OK) == 0 && !private_dir(dir))) {
+  if (!diag_dir(dir, sizeof(dir))) {
     return false;
   }
-  sweep_stale(dir);
   int n = snprintf(g_diag.path, sizeof(g_diag.path), "%s/%lld.sock", dir,
                    (long long)getpid());
   return n > 0 && (size_t)n < sizeof(g_diag.path);
 }
 
+// An existing directory must be the user's private one; a missing one is
+// created by the bind that first needs it (bind_listener).
+static bool prepare_dir(void) {
+  char dir[sizeof(g_diag.path)];
+  if (!socket_dir(dir, sizeof(dir)) ||
+      (access(dir, F_OK) == 0 && !private_dir(dir))) {
+    return false;
+  }
+  sweep_stale(dir);
+  return true;
+}
+
 // A bind that finds no directory creates it and binds again: the user has
 // none before their first program, and the last program out removes it
-// (remove_empty_dir), possibly between prepare_path and this bind.
+// (remove_empty_dir), possibly between prepare_dir and this bind.
 static bool bind_listener(int fd, const struct sockaddr_un *addr) {
   if (bind(fd, (const struct sockaddr *)addr, sizeof(*addr)) == 0) {
     return true;
@@ -246,8 +268,8 @@ static bool bind_listener(int fd, const struct sockaddr_un *addr) {
 
 static int listen_on(const char *path) {
   struct sockaddr_un addr = {.sun_family = AF_UNIX};
-  memcpy(addr.sun_path, path, strlen(path) + 1); // prepare_path bounded it
-  int fd = socket(AF_UNIX, SOCK_STREAM, 0);
+  memcpy(addr.sun_path, path, strlen(path) + 1); // name_path bounded it
+  int fd = socket(AF_UNIX, OSP_DIAG_SOCKET, 0);
   if (fd < 0) {
     return -1;
   }
@@ -308,58 +330,106 @@ static void close_fds(void) {
 
 // The listener takes no signal meant for the program: it is created with every
 // signal blocked and inherits that mask.
-static bool spawn_listener(void) {
+static bool spawn_listener(void *(*body)(void *)) {
   sigset_t all, old;
   sigfillset(&all);
   pthread_sigmask(SIG_BLOCK, &all, &old);
-  int rc = pthread_create(&g_diag.thread, NULL, listener_main, NULL);
+  int rc = pthread_create(&g_diag.thread, NULL, body, NULL);
   pthread_sigmask(SIG_SETMASK, &old, NULL);
   return rc == 0;
 }
 
-static void diag_at_exit(void) { osp_diag_stop(); }
+// A program that ends before its endpoint was opened has nothing to remove, and
+// its waiting listener ends with the process.
+static void diag_at_exit(void) {
+  if (getpid() != g_diag.owner || !atomic_exchange(&g_pending, false)) {
+    osp_diag_stop();
+  }
+}
 
-static bool run_listener(void) {
+static bool run_listener(void *(*body)(void *)) {
+  static bool exit_hook = false;
   g_diag.owner = getpid();
   g_running = true;
-  if (spawn_listener()) {
-    return true;
+  if (!spawn_listener(body)) {
+    g_running = false;
+    return false;
   }
-  g_running = false;
+  exit_hook = exit_hook || atexit(diag_at_exit) == 0;
+  return true;
+}
+
+static void remove_socket(void) {
   close_fds();
   (void)unlink(g_diag.path);
   remove_empty_dir();
-  return false;
 }
 
-static bool open_endpoint(void) {
+static bool open_socket(void) {
+  g_diag.listen_fd = prepare_dir() ? listen_on(g_diag.path) : -1;
+  return g_diag.listen_fd >= 0;
+}
+
+// The listener of a program that has only just started: it opens the endpoint
+// itself, unless the program is over first.
+static void *open_then_serve(void *arg) {
+  struct pollfd over = {.fd = g_diag.wake[0], .events = POLLIN};
+  while (poll(&over, 1, OSP_DIAG_OPEN_AFTER_MS) < 0 && errno == EINTR) {
+  }
+  if (!g_running || !atomic_exchange(&g_pending, false) || !open_socket()) {
+    return arg;
+  }
+  return serve_until_stopped(arg);
+}
+
+// What both ways to start need: a path for the socket, no client yet, and the
+// pipe that wakes the listener.
+static bool prepare_listener(void) {
+  if (diagnostics_disabled() || !name_path()) {
+    return false; // nothing was opened, so nothing may be closed
+  }
   forget_clients();
   if (!open_wake_pipe()) {
+    close_fds();
     return false;
   }
-  g_diag.listen_fd = listen_on(g_diag.path);
-  return g_diag.listen_fd >= 0;
+  return true;
 }
 
 // A forked child inherits g_running but not the listener thread, and a lock the
 // listener held at the fork stays held in the child: it gets no endpoint
 // rather than a deadlocked one.
 bool osp_diag_start(void) {
-  static bool exit_hook = false;
   if (g_running) {
     return getpid() == g_diag.owner;
   }
-  if (diagnostics_disabled() || !prepare_path()) {
-    return false; // nothing was opened, so nothing may be closed
+  if (!prepare_listener()) {
+    return false;
   }
-  if (!open_endpoint()) {
+  if (!open_socket()) {
     close_fds();
     return false;
   }
-  if (!run_listener()) {
+  if (!run_listener(serve_until_stopped)) {
+    remove_socket();
     return false;
   }
-  exit_hook = exit_hook || atexit(diag_at_exit) == 0;
+  return true;
+}
+
+bool osp_diag_start_soon(void) {
+  if (g_running) {
+    return getpid() == g_diag.owner;
+  }
+  if (!prepare_listener()) {
+    return false;
+  }
+  g_pending = true;
+  if (!run_listener(open_then_serve)) {
+    g_pending = false;
+    close_fds();
+    return false;
+  }
   return true;
 }
 
@@ -370,17 +440,21 @@ void osp_diag_stop(void) {
   }
   osp_diag_finish();
   g_running = false;
+  g_pending = false;
   wake_listener();
   pthread_join(g_diag.thread, NULL);
-  close_fds();
-  (void)unlink(g_diag.path);
-  remove_empty_dir();
+  if (g_diag.listen_fd >= 0) {
+    remove_socket();
+  } else {
+    close_fds(); // never opened: what is at the path is not this program's
+  }
 }
 
 #elif !defined(_WIN32) && !defined(__wasm__)
 
 // A phone app cannot be attached to from a desktop language server.
 bool osp_diag_start(void) { return false; }
+bool osp_diag_start_soon(void) { return false; }
 void osp_diag_stop(void) {}
 
 #else

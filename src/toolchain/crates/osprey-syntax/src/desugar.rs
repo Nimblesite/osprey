@@ -44,6 +44,17 @@ pub(crate) fn ctor_pattern(name: String, binders: Vec<String>) -> Pattern {
                 sub_patterns: vec![Pattern::Wildcard],
             };
         }
+        // `Error Low` names a case of the payload, so it tests the payload and
+        // binds nothing ([PATTERN-NESTED]). Read as a binder it took every case.
+        if let [case] = binders.as_slice()
+            && osprey_ast::is_constructor_name(case)
+        {
+            return Pattern::Constructor {
+                name,
+                fields: Vec::new(),
+                sub_patterns: vec![Pattern::Binding(case.clone())],
+            };
+        }
         return Pattern::Constructor {
             name,
             fields: binders,
@@ -305,6 +316,34 @@ pub(crate) fn field_type(ty: &TypeExpr) -> String {
         );
     }
     osprey_ast::effect_name::instantiated(&ty.name, &ty.generic_params)
+}
+
+/// Whether `value` belongs to a generic family at run time: `List`, `Map` or
+/// `Function` ([TYPE-ANY-FAMILY]). The value is erased first, so one whose type
+/// is already known answers too.
+pub(crate) fn family_test(value: Expr, family: &str, position: Position) -> Expr {
+    let held = osprey_ast::generated_name("held", 0);
+    let erased = Stmt::Let {
+        name: held.clone(),
+        mutable: false,
+        ty: Some(TypeExpr::named("any")),
+        value,
+        doc: None,
+        position: Some(position),
+    };
+    let arm = |pattern, answer| MatchArm {
+        pattern,
+        body: Expr::Bool(answer),
+    };
+    let selected = Pattern::TypeAnnotated {
+        name: osprey_ast::generated_name("tested", 0),
+        ty: TypeExpr::named(family),
+    };
+    let test = Expr::Match {
+        value: Box::new(Expr::Identifier(held)),
+        arms: vec![arm(selected, true), arm(Pattern::Wildcard, false)],
+    };
+    block(vec![erased], Some(Box::new(test)), Some(position))
 }
 
 /// `handle E as cap { … }` over its region: `cap` names a fresh instance of

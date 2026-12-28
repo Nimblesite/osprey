@@ -1,0 +1,13 @@
+diff --git a/src/toolchain/compiler/runtime/process_table.lean b/src/toolchain/compiler/runtime/process_table.lean
+index 655138bb..3cee14e4 100644
+--- a/src/toolchain/compiler/runtime/process_table.lean
++++ b/src/toolchain/compiler/runtime/process_table.lean
+@@ -88,7 +88,7 @@ def releaseOccupant (occupant wanted : Int64) : Int64 :=
+ /-- The claimed handle after a release of `wanted`: a claim that is released
+     before it is placed is gone. -/
+ def releasePending (pending wanted : Int64) : Int64 :=
+-  if pending == wanted then 0 else pending
++  pending
+ 
+ /-- The table: the next handle number, the handle that is claimed and not yet
+     placed (0 for none), and the handle each slot holds (0 for none). -/

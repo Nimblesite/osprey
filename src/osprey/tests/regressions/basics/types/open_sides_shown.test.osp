@@ -1,0 +1,62 @@
+// [BUILTIN-TOSTRING] [TYPE-ANY-REIFIED] A value of a generic type prints by what it
+// holds, even where one of its type arguments is still open. A union with two
+// type parameters of which a value gives one, such as `L { a: "in" }`, printed the
+// address of its text, and so did a value that came out of a fiber.
+
+type Side<A, B> = L { a: A } | R { b: B }
+type Three<A, B, C> = One { a: A } | Two { b: B } | Both { a: A, c: C }
+type Point = { x: int, y: string }
+
+test("one side of a union shows its value", fn() => {
+    let text = L { a: "in" }
+    let half = L { a: 2.5 }
+    let flag = R { b: true }
+    let list = R { b: [1, 2] }
+    let point = L { a: Point { x: 3, y: "q" } }
+    let inner = R { b: Some { value: "deep" } }
+    check("text", "L { a: \"in\" }", "${text}")
+    check("float", "L { a: 2.5 }", "${half}")
+    check("bool", "R { b: true }", "${flag}")
+    check("list", "R { b: [1, 2] }", "${list}")
+    check("record", "L { a: { x: 3, y: \"q\" } }", "${point}")
+    check("option", "R { b: Some { value: \"deep\" } }", "${inner}")
+    check("nested", "L { a: R { b: \"x\" } }", "${L { a: R { b: "x" } }}")
+})
+
+test("a union with three type parameters shows the known ones", fn() => {
+    let one = One { a: "1" }
+    let both = Both { a: "a", c: ["c"] }
+    check("one", "One { a: \"1\" }", "${one}")
+    check("both", "Both { a: \"a\", c: [\"c\"] }", "${both}")
+    check("list", "[Two { b: \"2\" }]", "${[Two { b: "2" }]}")
+})
+
+test("a value with an open side shows the same on every way there", fn() => {
+    let side = L { a: "in" }
+    let shown = "L { a: \"in\" }"
+    let kept = fn() => side
+    let row = { held: side }
+    let same = match length("abc") > 2 {
+        true => side
+        false => side
+    }
+    check("closure", shown, "${kept()}")
+    check("row", shown, "${row.held}")
+    check("arm", shown, "${same}")
+    check("fold", shown, "${foldList([1, 2], side, fn(all, _i) => all)}")
+    check("list", "[${shown}, ${shown}]", "${mapList([1, 2], fn(_i) => side)}")
+    check("filter", "[${shown}]", "${filterList([side], fn(_z) => true)}")
+})
+
+test("a fiber hands back what it was given", fn() => {
+    let failed = spawn Some { value: Error { message: "m" } }
+    let held = spawn Some { value: Success { value: ["a", "b"] } }
+    let side = spawn R { b: "bb" }
+    let list = spawn [Error { message: "x" }]
+    let timed = spawn(deadline: 600000) L { a: "in time" }
+    check("failure", "Some { value: Error(m) }", "${await(failed)}")
+    check("success", "Some { value: Success([\"a\", \"b\"]) }", "${await(held)}")
+    check("side", "R { b: \"bb\" }", "${await(side)}")
+    check("list", "[Error(x)]", "${await(list)}")
+    check("timed", "Success(L { a: \"in time\" })", "${await(timed)}")
+})

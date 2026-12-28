@@ -100,9 +100,22 @@ jobs:
           npm run test:shipwright --prefix src/toolchain/vscode-extension
 
   # --------------------------------------------------------------------------
+  # [RUNTIME-RELEASE-COMPILER] The Windows C runtime, as ci-windows.yml builds and tests it.
+  windows-runtime:
+    name: Windows C runtime
+    needs: [version, scope]
+    if: ${{ needs.scope.outputs.build_matrix == 'true' }}
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: ./.github/actions/windows-runtime
+        with:
+          version: ${{ needs.version.outputs.version }}
+
+  # --------------------------------------------------------------------------
   build:
     name: Build ${{ matrix.platform }}
-    needs: [version, scope]
+    needs: [version, scope, windows-runtime]
     # The expensive native matrix runs only when an artifact that bundles a binary
     # changed — a full release, or a vsix/jetbrains change (which must rebuild the
     # binary at the new tag version). A website-only tag skips it.
@@ -128,6 +141,10 @@ jobs:
             os: ubuntu-latest
           - platform: win32-x64
             os: windows-latest
+    # The compiler and every runtime archive are stamped with the release: a compiler refuses
+    # an archive of another one [FFI-LINK-OWN-RUNTIME].
+    env:
+      OSPREY_VERSION: ${{ needs.version.outputs.version }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
@@ -173,7 +190,7 @@ jobs:
             [ -s "src/toolchain/compiler/bin/$file" ] || { echo "::error::$file was not built"; exit 1; }
           done
 
-      # ---- Windows: MSYS2 (MinGW C runtime) + cargo -------------------------
+      # ---- Windows: cargo + the archives of windows-runtime ------------------
       - name: Install Rust (Windows)
         id: rust-win
         if: runner.os == 'Windows'
@@ -191,29 +208,15 @@ jobs:
             target/
           key: ${{ runner.os }}-cargo-osprey-${{ steps.rust-win.outputs.cachekey }}-${{ hashFiles('src/toolchain/Cargo.lock') }}
           restore-keys: ${{ runner.os }}-cargo-osprey-
-      - name: Setup MSYS2 (Windows)
+      - name: Fetch the C runtime archives (Windows)
         if: runner.os == 'Windows'
-        uses: msys2/setup-msys2@3c51bf698df1e37b2261f53cb67797b97761185c # v2.34.0
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          msystem: UCRT64
-          path-type: inherit
-          install: >-
-            make
-            mingw-w64-ucrt-x86_64-gcc
-            mingw-w64-ucrt-x86_64-clang
-            mingw-w64-ucrt-x86_64-llvm
-            mingw-w64-ucrt-x86_64-pkgconf
-            mingw-w64-ucrt-x86_64-openssl
-            mingw-w64-ucrt-x86_64-sqlite3
+          name: windows-runtime
+          path: src/toolchain/compiler/bin
       - name: Build (Windows)
         if: runner.os == 'Windows'
-        shell: msys2 {0}
-        env:
-          OSPREY_VERSION: ${{ needs.version.outputs.version }}
-        run: |
-          set -euo pipefail
-          make _runtime CC=gcc AR=ar SHELL=/usr/bin/bash MKDIR='mkdir -p'
-          cargo build --manifest-path src/toolchain/Cargo.toml --release -p osprey-cli
+        run: cargo build --manifest-path src/toolchain/Cargo.toml --release -p osprey-cli
 
       - name: Cache WASI sysroot (Linux/macOS)
         if: runner.os != 'Windows'
@@ -316,6 +319,13 @@ jobs:
           fi
           # Downstream (osprey-packages) builds only from released assets [REPO-SPLIT-DISTRIBUTION] (#481):
           # the browser WASI host everywhere, and on Linux/macOS the IR-to-Lean translator with the Lean model it targets.
+          # [FFI-LINK-OWN-RUNTIME] Every archive in the tarball names this release, or its compiler refuses it.
+          for archive in "dist/$staging"/lib*.a; do
+            LC_ALL=C grep -aqxF "osprey-runtime-version=$v" "$archive" || {
+              echo "::error::$(basename "$archive") is not stamped with $v"
+              exit 1
+            }
+          done
           cp src/osprey/examples/wasm/wasi-shim.mjs "dist/$staging/"
           if [[ "$plat" == linux-* || "$plat" == darwin-* ]]; then
             tools=src/toolchain/benchmarks/proof/tools
@@ -827,6 +837,7 @@ jobs:
       - audit
       - scope
       - version
+      - windows-runtime
       - build
       - github-release
       - packages

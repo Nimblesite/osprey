@@ -1,0 +1,6 @@
+ok 1 - the handlers around a spawn answer its callback
+ok 2 - callbacks on many threads share one handler
+ok 3 - a callback keeps its handler after the handler's scope has ended
+ok 4 - the innermost handler at the spawn answers
+1..4
+# tests=4 passed=4 failed=0 skipped=0

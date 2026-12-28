@@ -1,3 +1,8 @@
+/- ⚠️⚠️⚠️ FOR EXPLANATORY VALUE ONLY - CODE NOT CORRECT BY CONSTRUCTION ⚠️⚠️⚠️
+
+   Nothing in this file counts as a proof of Osprey, and nothing may cite it as one.
+   Why not yet: a theorem counts only when the score tool passes it and two agents have signed it, and none here is signed
+   ([PROOF-GUARD-SIGNED]). `proof-coverage kinds` says for each theorem what is missing. -/
 /- [IR-LEAN-FORCE] Arithmetic whose reduction would otherwise expand large
    literals or duplicate their computation in the Osprey proof kernel. -/
 import LlvmSubset.Force
@@ -231,13 +236,6 @@ theorem truncatedRem_eq_tmod (bits : Nat) (a b : Int) (nonzero : b ≠ 0) :
   conv => lhs; arg 1; rw [← Int.tmod_add_mul_tdiv a b]
   exact Int.add_sub_cancel _ _
 
-/-- Avoid reducing a long unary addition when an operand is zero. -/
-def signedAdd : Int → Int → Int :=
-  signedAddFast 65
-
-theorem signedAdd_eq_add (a b : Int) : signedAdd a b = a + b :=
-  signedAddFast_eq_add 65 a b
-
 /-- Signed `<` on `Int` by constructor matching via `Nat.ble`, staying on
     Osprey's natively accelerated kernel fast-path ([IR-LEAN-FORCE]). -/
 def intLt : Int → Int → Bool
@@ -276,6 +274,15 @@ theorem intLe_iff (a b : Int) : intLe a b = true ↔ a ≤ b := by
     | ofNat b => exact ⟨fun _ => Int.le_of_lt (negSucc_lt_ofNat a b), fun _ => rfl⟩
     | negSucc b => exact ⟨fun h => (negSucc_le_iff a b).mpr (Nat.le_of_ble_eq_true h),
                           fun h => Nat.ble_eq_true_of_le ((negSucc_le_iff a b).mp h)⟩
+
+theorem intEq_iff (a b : Int) : intEq a b = true ↔ a = b := by
+  cases a with
+  | ofNat a => cases b with
+    | ofNat b => exact ⟨fun h => congrArg Int.ofNat (Nat.eq_of_beq_eq_true h), fun h => Int.ofNat.inj h ▸ Nat.beq_refl a⟩
+    | negSucc b => exact ⟨(nomatch ·), (nomatch ·)⟩
+  | negSucc a => cases b with
+    | ofNat b => exact ⟨(nomatch ·), (nomatch ·)⟩
+    | negSucc b => exact ⟨fun h => congrArg Int.negSucc (Nat.eq_of_beq_eq_true h), fun h => Int.negSucc.inj h ▸ Nat.beq_refl a⟩
 
 theorem intLt_iff (a b : Int) : intLt a b = true ↔ a < b := by
   cases a with

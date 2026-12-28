@@ -61,8 +61,8 @@ pub fn annotation_edits(source: &str, flavor: Flavor) -> Vec<AnnotationEdit> {
         Flavor::Default => default_edits(source),
         Flavor::Ml => crate::ml::annotation_edits(source),
         Flavor::Python => crate::python::annotation_edits(source),
-        // TypeScript gets no editor annotation edits.
-        Flavor::TypeScript | Flavor::Dart => Vec::new(),
+        // The others get no editor annotation edits. Clojure has no annotations.
+        Flavor::TypeScript | Flavor::Dart | Flavor::Clojure => Vec::new(),
     };
     edits.extend(crate::fragment_ranges::collect(
         source,

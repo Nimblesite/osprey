@@ -1,0 +1,11 @@
+--- a/src/toolchain/compiler/runtime/fiber_deadline.h
++++ b/src/toolchain/compiler/runtime/fiber_deadline.h
+@@ -172,7 +172,7 @@ static inline bool fiber_deadline_at(FiberDeadline now, FiberDeadline cutoff) {
+ }
+ 
+ static inline bool fiber_cutoff_reached(FiberDeadline cutoff) {
+-  return fiber_ticks_now() >= cutoff;
++  return fiber_ticks_now() >= cutoff / 2;
+ }
+ 
+ static inline int64_t fiber_cutoff_remaining_ms(FiberDeadline cutoff) {

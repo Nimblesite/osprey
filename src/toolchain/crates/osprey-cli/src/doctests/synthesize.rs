@@ -19,7 +19,7 @@ pub(super) fn program(
     config: Option<&ProjectConfig>,
     source_index: usize,
     scope: &[usize],
-    snippet: Program,
+    mut snippet: Program,
 ) -> Result<Example, String> {
     let entry_index = config
         .and_then(|project| entry_source_index(project, sources))
@@ -28,7 +28,24 @@ pub(super) fn program(
     let source = sources
         .get_mut(source_index)
         .ok_or("documentation source is missing")?;
+    // The Dart core is a namespace of its own, never part of the scope the
+    // example is written in. The example's holds what every Dart file here and
+    // the example need, so it stands in place of the project's.
+    let core: Vec<_> = snippet
+        .statements
+        .extract_if(.., |statement| is_dart_core(statement))
+        .collect();
+    let has_main = snippet.statements.iter().any(is_main);
     let call = inject(&mut source.program.statements, scope, snippet)?;
+    if !core.is_empty() {
+        for source in &mut sources {
+            let own = &mut source.program.statements;
+            own.retain(|statement| !is_dart_core(statement));
+        }
+        if let Some(source) = sources.get_mut(source_index) {
+            source.program.statements.extend(core);
+        }
+    }
     super::entry::qualify(&mut sources, config);
     for source in &mut sources {
         super::entry::discard(&mut source.program.statements);
@@ -45,7 +62,11 @@ pub(super) fn program(
         .ok_or("documentation entry source is missing")?
         .program
         .statements
-        .push(expression(entry_call));
+        .push(if has_main {
+            entry_main(entry_call)
+        } else {
+            expression(entry_call)
+        });
     assemble(&sources, config, entry_index)
 }
 
@@ -78,6 +99,11 @@ fn has_top_level_mut(statements: &[Stmt]) -> bool {
         Stmt::Namespace { body, .. } => has_top_level_mut(body),
         _ => false,
     })
+}
+
+/// Whether `statement` is the core that every Dart program is given.
+pub(super) fn is_dart_core(statement: &Stmt) -> bool {
+    matches!(statement, Stmt::Namespace { name, .. } if osprey_syntax::is_bundled_namespace(name.label()))
 }
 
 /// The names of the functions `snippet` declares itself.
@@ -357,9 +383,23 @@ fn expression(value: Expr) -> Stmt {
     }
 }
 
+fn is_main(statement: &Stmt) -> bool {
+    matches!(statement, Stmt::Function { name, .. } if name == "main")
+}
+
+/// The program's own `main`: what the example's answers is the program's status,
+/// so an example that fails that way fails its check.
+fn entry_main(call: Expr) -> Stmt {
+    named_function("main".to_owned(), call)
+}
+
 fn function(depth: usize, body: Expr) -> Stmt {
+    named_function(runner(depth), body)
+}
+
+fn named_function(name: String, body: Expr) -> Stmt {
     Stmt::Function {
-        name: runner(depth),
+        name,
         type_params: Vec::new(),
         parameters: Vec::new(),
         return_type: None,

@@ -6,6 +6,9 @@
 #ifndef OSPREY_FIBER_DEADLINE_H
 #define OSPREY_FIBER_DEADLINE_H
 
+#include "deadline_rules.h"
+#include "wait_rules.h"
+
 #ifdef _WIN32
 #ifndef WIN32_LEAN_AND_MEAN
 #define WIN32_LEAN_AND_MEAN
@@ -53,6 +56,11 @@ static inline int64_t fiber_qpc_ticks_to_ms_ceil(uint64_t ticks, uint64_t freq) 
 
 #if !defined(OSPREY_FIBER_TEST_CLOCK) && (defined(__APPLE__) || defined(__linux__) || defined(_WIN32))
 typedef uint64_t FiberDeadline;
+
+// [ERR-DEADLINE] A clock that cannot be read ends every timed wait: it reads as
+// the latest tick there is, so each cutoff has passed, and a cutoff set from it
+// is 0, which has passed too. Neither can be a real read: 2^64-1 ns is 584 years.
+#define FIBER_CLOCK_FAILED UINT64_MAX
 
 #if defined(__APPLE__) && defined(__aarch64__)
 // Apple silicon reads the generic timer directly (~0.3 ns against ~5 ns for
@@ -109,7 +117,7 @@ static inline uint64_t fiber_ticks_now(void) {
   struct timespec now;
   return clock_gettime(CLOCK_MONOTONIC, &now) == 0
              ? (uint64_t)now.tv_sec * 1000000000ULL + (uint64_t)now.tv_nsec
-             : 0;
+             : FIBER_CLOCK_FAILED;
 }
 
 static inline uint64_t fiber_ticks_from_ms(int64_t ms) {
@@ -124,8 +132,7 @@ static inline int64_t fiber_ticks_to_ms(uint64_t ticks) {
 #else // _WIN32
 static inline uint64_t fiber_ticks_now(void) {
   LARGE_INTEGER count;
-  QueryPerformanceCounter(&count);
-  return (uint64_t)count.QuadPart;
+  return QueryPerformanceCounter(&count) ? (uint64_t)count.QuadPart : FIBER_CLOCK_FAILED;
 }
 
 static inline uint64_t fiber_qpc_freq(void) {
@@ -148,8 +155,12 @@ static inline int64_t fiber_ticks_to_ms(uint64_t ticks) {
 }
 #endif
 
-static inline FiberDeadline fiber_deadline_from_budget(int64_t budget_ms) {
+// Never inlined: it stays a function of its own in the archive, which is what
+// the proof of it is about.
+static __attribute__((noinline, unused)) FiberDeadline
+fiber_deadline_from_budget(int64_t budget_ms) {
   uint64_t now = fiber_ticks_now();
+  if (now == FIBER_CLOCK_FAILED) return 0;
   uint64_t add = fiber_ticks_from_ms(budget_ms);
   return add > UINT64_MAX - now ? UINT64_MAX : now + add;
 }
@@ -180,21 +191,21 @@ extern int64_t osprey_monotonic_millis(void);
 typedef int64_t FiberDeadline;
 
 static inline FiberDeadline fiber_deadline_from_budget(int64_t budget_ms) {
-  return fiber_cutoff_ms(fiber_clock_millis(), budget_ms);
+  return osp_wait_cutoff_ms(fiber_clock_millis(), budget_ms);
 }
 
 static inline FiberDeadline fiber_now(void) { return fiber_clock_millis(); }
 
 static inline bool fiber_deadline_at(FiberDeadline now, FiberDeadline cutoff) {
-  return fiber_ms_left(now, cutoff) == 0;
+  return osp_wait_ms_left(now, cutoff) == 0;
 }
 
 static inline bool fiber_cutoff_reached(FiberDeadline cutoff) {
-  return fiber_ms_left(fiber_clock_millis(), cutoff) == 0;
+  return osp_wait_ms_left(fiber_clock_millis(), cutoff) == 0;
 }
 
 static inline int64_t fiber_cutoff_remaining_ms(FiberDeadline cutoff) {
-  return fiber_ms_left(fiber_clock_millis(), cutoff);
+  return osp_wait_ms_left(fiber_clock_millis(), cutoff);
 }
 #endif
 
@@ -210,24 +221,22 @@ static inline SelectCutoff select_cutoff_make(int64_t timeout_ms) {
   return (SelectCutoff){.has_local = true, .local = fiber_deadline_from_budget(timeout_ms)};
 }
 
-static inline int64_t fiber_state_remaining_ms(bool timed, bool committed, bool *expired,
+// What is left of a fiber's time, -1 when no deadline can end what it runs now.
+// Marks the fiber expired once nothing is left.
+static inline int64_t fiber_state_remaining_ms(bool may_expire, bool *expired,
                                                FiberDeadline cutoff) {
-  if (!timed || committed) return -1;
-  if (*expired) return 0;
-  int64_t remaining = fiber_cutoff_remaining_ms(cutoff);
-  if (remaining == 0) *expired = true;
-  return remaining;
+  if (!may_expire) return -1;
+  int64_t left = osp_deadline_asks_clock(may_expire, *expired) ? fiber_cutoff_remaining_ms(cutoff) : 0;
+  *expired = osp_deadline_is_over(may_expire, *expired, left == 0);
+  return left;
 }
 
-static inline int64_t fiber_state_reached(bool timed, bool committed, bool *expired,
-                                          FiberDeadline cutoff) {
-  if (!timed || committed) return 0;
-  if (*expired) return 1;
-  if (fiber_cutoff_reached(cutoff)) {
-    *expired = true;
-    return 1;
-  }
-  return 0;
+// Whether a fiber's deadline ends what it runs now, marked in `expired`.
+static inline int64_t fiber_state_reached(bool may_expire, bool *expired, FiberDeadline cutoff) {
+  bool past = osp_deadline_asks_clock(may_expire, *expired) && fiber_cutoff_reached(cutoff);
+  if (!osp_deadline_is_over(may_expire, *expired, past)) return 0;
+  *expired = true;
+  return 1;
 }
 
 #endif // OSPREY_FIBER_DEADLINE_H

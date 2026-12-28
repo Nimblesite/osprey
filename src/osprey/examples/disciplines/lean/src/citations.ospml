@@ -4,6 +4,8 @@ import bounded::Lines
 import bounded::Words
 import proof::Checked
 import proof::Environment
+import proof::Terms
+import proof::Trust
 
 
 (** One cited Lean declaration. *)
@@ -50,7 +52,7 @@ module Citations
 
     checked (request, citation) = match readFile (request.root + "/" + citation.certificate)
         Error message => [Lines::problem (citation.line, codeKernel, "cannot read the certificate `${citation.certificate}`: ${message}")]
-        Success text => verdict (citation, Checked::exportedDeclaring (Environment::empty (), text, citation.name))
+        Success text => verdict (citation, Terms::upon (Checked::exportedDeclaring (Environment::empty (), text, citation.name), \env => Trust::groundedAt (env, citation.name)))
 
     verdict (citation, outcome) = match outcome
         Success _ => []

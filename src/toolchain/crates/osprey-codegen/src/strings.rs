@@ -24,6 +24,7 @@ use crate::builder::Codegen;
 use crate::error::{CodegenError, Result};
 use crate::expr::gen_expr;
 use crate::llty::{LType, Value};
+use crate::pattern::{REPLACE_EMPTY, SUBSTRING_RANGE};
 use crate::result::{make_result, make_result_if_err, result_from_nullable};
 use osprey_ast::{Expr, NamedArgument};
 
@@ -58,7 +59,7 @@ pub(crate) fn r#gen(
             cg,
             "osp_string_replace",
             &[LType::Str, LType::Str, LType::Str],
-            "replace: needle must not be empty",
+            REPLACE_EMPTY,
             args,
             named,
         )?,
@@ -340,16 +341,9 @@ fn index_of(cg: &mut Codegen, args: &[Expr], _named: &[NamedArgument]) -> Result
 
 /// `substring(s, start, end) -> Result<string, _>` (NULL ⇒ Error).
 fn substring(cg: &mut Codegen, args: &[Expr], _named: &[NamedArgument]) -> Result<Value> {
-    let s = arg(cg, args, 0, LType::Str)?;
-    let start = arg(cg, args, 1, LType::I64)?;
-    let end = arg(cg, args, 2, LType::I64)?;
-    let ptr = cg.call(
-        "i8*",
-        "osp_string_substring",
-        "i8*, i64, i64",
-        &[&s.operand, &start.operand, &end.operand],
-    );
-    owned_nullable_str(cg, &ptr, "substring: index out of range")
+    let types = [LType::Str, LType::I64, LType::I64];
+    let ptr = nullable_text_call(cg, "osp_string_substring", &types, args)?;
+    owned_nullable_str(cg, &ptr, SUBSTRING_RANGE)
 }
 
 /// `s[i]` — byte `i` of `s` as a one-byte string, [BUILTIN-STRING-SUBSTRING]'s
@@ -376,9 +370,19 @@ fn nullable_str(
     args: &[Expr],
     _named: &[NamedArgument],
 ) -> Result<Value> {
-    let (ops, params) = typed_args_for_types(cg, argtys, args)?;
-    let ptr = call_ops(cg, "i8*", cname, &params, &ops);
+    let ptr = nullable_text_call(cg, cname, argtys, args)?;
     owned_nullable_str(cg, &ptr, errmsg)
+}
+
+/// Call a runtime entry that returns an owned string, or null for its error.
+pub(crate) fn nullable_text_call(
+    cg: &mut Codegen,
+    cname: &str,
+    argtys: &[LType],
+    args: &[Expr],
+) -> Result<String> {
+    let (ops, params) = typed_args_for_types(cg, argtys, args)?;
+    Ok(call_ops(cg, "i8*", cname, &params, &ops))
 }
 
 /// `parseInt`/`parseFloat`: strict parse writing through an out-slot, returning

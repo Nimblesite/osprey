@@ -7,8 +7,9 @@
 
 use super::abort_ctx::{
     abort_target_address, ctx_struct_ptr, emit_unhandled_die, is_wasm, wasm_target_address,
-    AbortRegion, ABORT_CTX_TY, ABORT_DEADLINE, ABORT_NONE,
+    ABORT_CTX_TY, ABORT_DEADLINE, ABORT_NONE,
 };
+use super::landing::landing_at;
 use crate::builder::Codegen;
 use crate::error::Result;
 use crate::llty::{LType, Value};
@@ -203,6 +204,19 @@ pub(crate) fn emit_deadline_expired_check(cg: &mut Codegen) {
     emit_deadline_check(cg, "fiber_deadline_expired");
 }
 
+/// Runs `cleanup` where no deadline can end it, even one already past, so a
+/// `finally` that calls a function runs whole [CANCEL-FINALLY]. Cleanup from the
+/// runtime's finalizer stack is shielded there.
+pub(super) fn shielded<T>(cg: &mut Codegen, cleanup: impl FnOnce(&mut Codegen) -> T) -> T {
+    if !cg.abort_mod.has_timed_spawn {
+        return cleanup(cg);
+    }
+    cg.call_void("fiber_shield_enter", "", &[]);
+    let ran = cleanup(cg);
+    cg.call_void("fiber_shield_leave", "", &[]);
+    ran
+}
+
 fn emit_deadline_check(cg: &mut Codegen, runtime_fn: &str) {
     if !cg.abort_mod.has_timed_spawn {
         return;
@@ -297,16 +311,11 @@ fn restore_wasm_abort_ctx(cg: &mut Codegen, saved: Option<&SavedWasmAbortCtx>) {
 pub(crate) fn emit_timed_thunk_body(cg: &mut Codegen, e: &Expr) -> Result<Value> {
     let wasm_saved = save_wasm_abort_ctx(cg);
     let abort_lbl = cg.fresh_label();
-    cg.abort.regions.push(AbortRegion {
-        unwind_label: abort_lbl.clone(),
-    });
-    let body_res = crate::expr::gen_body(cg, e);
-    drop(cg.abort.regions.pop());
-    let v = body_res?;
-    let slot_end = cg.arc_slot_count;
+    let (v, slots) = landing_at(cg, &abort_lbl, |cg| crate::expr::gen_body(cg, e))?;
+    let slots = 0..slots.end;
     if v.is_never() {
         cg.emit("unreachable");
-        emit_timed_abort_block(cg, &abort_lbl, slot_end, wasm_saved.as_ref());
+        emit_timed_abort_block(cg, &abort_lbl, slots, wasm_saved.as_ref());
         return Ok(Value::result("0", LType::I64));
     }
     let committed = cg.call("i64", "fiber_commit_result", "", &[]);
@@ -319,12 +328,18 @@ pub(crate) fn emit_timed_thunk_body(cg: &mut Codegen, e: &Expr) -> Result<Value>
     let wrapped = wrap_committed_value(cg, v, wasm_saved.as_ref())?;
 
     cg.start_block(&expired_lbl);
-    crate::arc::release_slot_range(cg, 0, slot_end);
+    crate::arc::release_slot_range(cg, slots.clone());
     restore_wasm_abort_ctx(cg, wasm_saved.as_ref());
     cg.emit("ret i64 0");
 
-    emit_timed_abort_block(cg, &abort_lbl, slot_end, wasm_saved.as_ref());
+    emit_timed_abort_block(cg, &abort_lbl, slots, wasm_saved.as_ref());
     Ok(wrapped)
+}
+
+/// The type of a timed worker's result that came in time.
+fn in_time(ty: osprey_types::Type) -> osprey_types::Type {
+    let expired = osprey_types::Type::con(osprey_types::names::DEADLINE_EXCEEDED, vec![]);
+    osprey_types::Type::con(osprey_types::names::RESULT, vec![ty, expired])
 }
 
 fn wrap_committed_value(
@@ -333,18 +348,13 @@ fn wrap_committed_value(
     wasm_saved: Option<&SavedWasmAbortCtx>,
 ) -> Result<Value> {
     let v = crate::listlit::escaping(cg, v);
-    let inner_ty = v.inferred_type.clone();
     let inner = v.ty;
+    let (inferred, built) = (v.inferred_type.clone(), v.reified.clone());
     let mut wrapped = crate::result::make_ok(cg, v, inner)?;
-    if let Some(ty) = inner_ty {
-        wrapped.inferred_type = Some(osprey_types::Type::con(
-            osprey_types::names::RESULT,
-            vec![
-                ty,
-                osprey_types::Type::con(osprey_types::names::DEADLINE_EXCEEDED, vec![]),
-            ],
-        ));
+    if let Some(ty) = inferred {
+        wrapped.inferred_type = Some(in_time(ty));
     }
+    wrapped.reified = built.map(in_time);
     crate::arc::escape_transfer(cg, &wrapped);
     let boxed = crate::conv::box_to_i64(cg, wrapped.clone());
     crate::arc::epilogue(cg, None);
@@ -356,7 +366,7 @@ fn wrap_committed_value(
 fn emit_timed_abort_block(
     cg: &mut Codegen,
     abort_lbl: &str,
-    slot_end: usize,
+    slots: std::ops::Range<usize>,
     wasm_saved: Option<&SavedWasmAbortCtx>,
 ) {
     cg.start_block(abort_lbl);
@@ -366,7 +376,7 @@ fn emit_timed_abort_block(
     let is_deadline = cg.emit_reg(format!("icmp eq i64 {tgt}, 1"));
     let bad_lbl = cg.open_guard(&is_deadline);
     cg.emit(format!("store i64 0, {tgt_p}"));
-    crate::arc::release_slot_range(cg, 0, slot_end);
+    crate::arc::release_slot_range(cg, slots);
     restore_wasm_abort_ctx(cg, wasm_saved);
     cg.emit("ret i64 0");
     cg.start_block(&bad_lbl);

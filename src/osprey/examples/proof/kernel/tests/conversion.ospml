@@ -5,7 +5,7 @@ import proof::Infer
 import proof::Reduce
 import proof::Terms
 import proof
-    Zero Succ Sort BVar Const App Lam Pi Binder
+    Zero Succ Sort BVar Const App Lam Pi Binder NatLit Natural
 
 (** Typed definitional equality: proof arguments are interchangeable only
     when their types are the *same* proposition, never when they are merely
@@ -21,6 +21,7 @@ module ConversionTests
         binderContext ()
         malformedProofs ()
         deepRefusal ()
+        functionEta ()
 
     (** `P` is `Prop`, while `F h1` and `F h2` differ only in which proof of
         `P` they take. *)
@@ -78,6 +79,21 @@ module ConversionTests
             , Reduce::defeq (Environment::empty (), nested (60, Const "a" []), nested (59, Const "a" [])) == false
             , Reduce::defeq (Environment::empty (), nested (60, redex ()), nested (60, Const "a" []))
             , Reduce::defeq (Environment::empty (), nested (60, redex ()), nested (60, Const "b" [])) == false ])
+
+    (** Lean's η: a function equals the lambda that applies it, written on
+        either side, and a lambda that does anything else equals neither. *)
+    functionEta () =
+        test ("a bare variable or constant equals the lambda that applies it, on either side", \() => forEachList ([BVar 0, Const "f" [], Terms::app (Const "f" [], Const "a" [])], \one => expectAll [same (one, applying one), same (applying one, one)]))
+        test ("a bare variable or constant equals no other lambda, on either side", \() => forEachList ([BVar 0, Const "f" []], \one => forEachList ([applying (Const "g" []), applying (BVar 1), Terms::lam ("x", Const "N" [], BVar 0), Terms::lam ("x", Const "N" [], Terms::shift (one, 0, 1))], \other => expectAll [same (one, other) == false, same (other, one) == false])))
+        test ("a sort and a numeral equal no lambda", \() => forEachList ([Sort Zero, NatLit (Natural(naturalLimbs = [2]))], \one => expectAll [same (one, Terms::lam ("x", Const "N" [], one)) == false, same (one, Terms::lam ("x", Const "N" [], BVar 0)) == false]))
+
+    // `fun x => f x`.
+    applying function = Terms::lam ("x", Const "N" [], Terms::app (Terms::shift (function, 0, 1), BVar 0))
+
+    // `g` and `f` take an `N`.
+    functionContext () = [Binder(name = "f", ty = Terms::pi ("x", Const "N" [], Const "N" [])), Binder(name = "g", ty = Terms::pi ("x", Const "N" [], Const "N" []))]
+
+    same (left, right) = Reduce::conversion (Environment::empty (), functionContext (), left, right, false)
 
     nested (depth, core) = foldList (toList (range (0, depth)), core, \(inner, _) => Terms::app (Const "f" [], inner))
 

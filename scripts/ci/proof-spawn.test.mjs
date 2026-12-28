@@ -69,3 +69,20 @@ await_all; echo "status=$?"`)
   assert.match(clean.stdout, /status=0/)
   assert.deepEqual(Object.keys(clean.ended).sort(), ['a', 'b'])
 })
+
+test('every checker\'s result is collected before its answers are read', () => {
+  // Reading the answers forks. A fork that gets the number of an ended checker makes bash forget that
+  // checker's result, so a proof that passed failed its gate.
+  const batch = (backends) => pool(4, `out=$(mktemp -d); trap 'rm -r "$out"' EXIT
+_replay_batch_backend() { echo "PASS T | axioms: none" > "$5"; [[ $1 != broken ]]; }
+axiom_names() { echo "read" >> "$log"; echo "$1"; }
+wait() { local ended=0; builtin wait "$@" || ended=$?; echo "collected" >> "$log"; return $ended; }
+PROOF_BACKENDS='${backends}' replay_batch T.ndjson "$out" T=none; status=$?; cat "$log"; exit $status`)
+  const passed = batch('gc arc wasm')
+  assert.equal(passed.status, 0, passed.stderr)
+  assert.deepEqual(passed.stdout.trim().split('\n').filter((line) => !line.includes('PASS')),
+    [...Array(3).fill('collected'), ...Array(6).fill('read')])
+  const failed = batch('gc broken wasm')
+  assert.equal(failed.status, 1, 'a checker that fails still fails the batch')
+  assert.doesNotMatch(failed.stdout, /read/)
+})

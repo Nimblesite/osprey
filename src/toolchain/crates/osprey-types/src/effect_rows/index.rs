@@ -15,6 +15,7 @@ impl<'a> Index<'a> {
             ..Self::default()
         };
         index.collect_stmts(&program.statements, &[]);
+        index.sealed.close(program);
         index
     }
 
@@ -101,9 +102,7 @@ impl<'a> Index<'a> {
                     alias,
                     ..
                 } => {
-                    self.positivity
-                        .collect(name, type_params, variants, alias.as_ref());
-                    self.collect_type(name, type_params, variants);
+                    self.collect_type(name, type_params, variants, alias.as_ref());
                 }
                 Stmt::Namespace { name, body, .. } => {
                     let mut nested = scope.to_vec();
@@ -125,7 +124,10 @@ impl<'a> Index<'a> {
         name: &str,
         parameters: &[osprey_ast::TypeParam],
         variants: &'a [osprey_ast::TypeVariant],
+        alias: Option<&osprey_ast::TypeExpr>,
     ) {
+        self.positivity.collect(name, parameters, variants, alias);
+        self.sealed.collect(name, parameters, variants, alias);
         self.field_rows.register_parameters(name, parameters);
         for variant in variants {
             self.field_rows

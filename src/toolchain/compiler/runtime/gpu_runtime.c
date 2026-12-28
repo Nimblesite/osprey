@@ -231,17 +231,16 @@ static int32_t failed_launch(const char *kernel, const char *reason) {
 static int32_t launch_chunks(OspreyGpuDispatch *dispatch, void *out, int64_t count,
                              int sequential, const uint32_t *fault, int may_fault) {
   for (int64_t base = 0;;) {
-    int64_t lanes = count - base;
-    if (may_fault && lanes > OSPREY_GPU_FAULT_CHUNK_MAX) lanes = OSPREY_GPU_FAULT_CHUNK_MAX;
+    int64_t lanes = osp_gpu_fault_chunk_lanes(count, base, may_fault != 0);
     dispatch->args[4].count = (uint64_t)lanes;
     dispatch->args[5].count = (uint64_t)base;
     dispatch->threads = sequential ? 1 : (uint64_t)lanes;
     int status = settled(osprey_gpu_device_dispatch(dispatch), out);
     if (status < 0) return failed_launch(dispatch->kernel, osp_io_error());
     if (status == 0) return 0;
-    if (*fault != OSPREY_GPU_NO_FAULT) {
-      uint32_t kind = *fault & UINT32_C(3);
-      return failed_launch(dispatch->kernel, fault_message(kind)) - (int32_t)kind;
+    if (osp_gpu_fault_faulted(*fault)) {
+      (void)failed_launch(dispatch->kernel, fault_message(osp_gpu_fault_kind_of(*fault)));
+      return (int32_t)osp_gpu_fault_refusal(*fault);
     }
     base += lanes;
     if (base == count) return status;
@@ -337,7 +336,7 @@ void osprey_gpu_finalize(void *buffer) {
 // owns a payload), or NULL when the data allocation fails.
 static uint8_t *zeroed_words(int64_t length, int64_t elem_bytes) {
   int64_t bytes = (length > 0 ? length : 1) * elem_bytes;
-  uint8_t *data = osp_alloc_tagged(bytes, OSP_MEM_RAW);
+  uint8_t *data = osp_try_alloc_tagged(bytes, OSP_MEM_RAW);
   if (data) memset(data, 0, (size_t)bytes);
   return data;
 }
@@ -360,7 +359,7 @@ void *osp_gpu_alloc_buffer(int64_t length, int64_t elem_bytes, size_t header_byt
     return NULL;
   }
   osp_gpu_bind_drop(osprey_gpu_finalize);
-  OspreyGpuBuffer *b = (OspreyGpuBuffer *)osp_alloc_tagged((int64_t)header_bytes, GPU_HDR_LAYOUT);
+  OspreyGpuBuffer *b = (OspreyGpuBuffer *)osp_try_alloc_tagged((int64_t)header_bytes, GPU_HDR_LAYOUT);
   if (!b) {
     osp_io_error_text("gpu", "buffer allocation", "out of memory");
     return NULL;

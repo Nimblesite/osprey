@@ -137,7 +137,7 @@ pub(crate) fn keyword_items(flavor: Flavor, cursor: &Cursor) -> Vec<CompletionIt
     let ml = match flavor {
         Flavor::Ml => true,
         Flavor::Default => false,
-        Flavor::Python | Flavor::TypeScript | Flavor::Dart => return Vec::new(),
+        Flavor::Python | Flavor::TypeScript | Flavor::Dart | Flavor::Clojure => return Vec::new(),
     };
     let core: &[Spec] = if ml { &ML_CORE } else { &DEFAULT_CORE };
     let modules = module_keyword_specs(ml);

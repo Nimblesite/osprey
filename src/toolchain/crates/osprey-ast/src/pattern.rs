@@ -35,7 +35,7 @@ impl Pattern {
             Self::List { elements, rest } => elements
                 .iter()
                 .flat_map(Self::bound_names)
-                .chain(rest.iter().cloned())
+                .chain(tail_binder(rest.as_deref()).map(str::to_owned))
                 .collect(),
             Self::Or(alternatives) => alternatives.iter().flat_map(Self::bound_names).collect(),
             other => [other.slot_binder()]
@@ -51,6 +51,12 @@ impl Pattern {
     pub fn is_irrefutable(&self) -> bool {
         matches!(self, Self::Wildcard) || !self.slot_binder().is_empty()
     }
+}
+
+/// The name `...rest` binds: none for `..._`, which only says that more may follow.
+#[must_use]
+pub fn tail_binder(rest: Option<&str>) -> Option<&str> {
+    rest.filter(|name| *name != "_")
 }
 
 fn names_variant(name: &str) -> bool {

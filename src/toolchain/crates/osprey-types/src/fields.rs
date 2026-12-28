@@ -12,10 +12,30 @@ use crate::error::TypeError;
 use crate::ty::Type;
 use osprey_ast::Position;
 
-const FIELD_OBLIGATION: &str = "$field:";
-/// A non-destructive update's write of one field ([TYPE-RECORD-UPDATE]): the
-/// same deferral as a read, resolved as an assignment INTO the field.
-const FIELD_WRITE: &str = "$write:";
+/// What a field relation does with the field, and so how its result meets the
+/// field's type once the record is known.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Use {
+    Read,
+    /// The field is a function, and the relation's result is the type it is
+    /// called at.
+    Call,
+    /// A non-destructive update's write of the field ([TYPE-RECORD-UPDATE]):
+    /// the relation's result is the value written.
+    Write,
+}
+
+impl Use {
+    const ALL: [Self; 3] = [Self::Read, Self::Call, Self::Write];
+
+    const fn prefix(self) -> &'static str {
+        match self {
+            Self::Read => "$field:",
+            Self::Call => "$call:",
+            Self::Write => "$write:",
+        }
+    }
+}
 
 /// An index read whose target is not typed yet: `(target, index) -> result`.
 pub(crate) const INDEX_OBLIGATION: &str = "$index";
@@ -25,28 +45,20 @@ std::thread_local! {
     pub(crate) static FIELD_VISITS: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
 }
 
-/// `$field:{site}:{field} @{line}:{column}` — `site` is the linkage name of
+/// `{use}{site}:{field} @{line}:{column}` — `site` is the linkage name of
 /// the top-level declaration that wrote the access ([`Checker::site`]), and
 /// the position is where it was written, when known ([TYPE-ERROR-LOCATED]).
-pub(crate) fn obligation_name(site: &str, field: &str, at: Option<Position>) -> String {
-    located_name(&format!("{FIELD_OBLIGATION}{site}:{field}"), at)
+pub(crate) fn obligation_name(used: Use, site: &str, field: &str, at: Option<Position>) -> String {
+    located_name(&format!("{}{site}:{field}", used.prefix()), at)
 }
 
-/// `$write:{site}:{field} @{line}:{column}` — the relation's result is the
-/// value written.
-pub(crate) fn write_obligation_name(site: &str, field: &str, at: Option<Position>) -> String {
-    located_name(&format!("{FIELD_WRITE}{site}:{field}"), at)
-}
-
-/// `(is_write, site, field)` of a field obligation; `None` for any other.
-fn parse_obligation(name: &str) -> Option<(bool, &str, &str)> {
-    let (write, rest) = match name.strip_prefix(FIELD_OBLIGATION) {
-        Some(rest) => (false, rest),
-        None => (true, name.strip_prefix(FIELD_WRITE)?),
-    };
+/// `(use, site, field)` of a field obligation; `None` for any other.
+fn parse_obligation(name: &str) -> Option<(Use, &str, &str)> {
+    let stripped = |used: Use| Some((used, name.strip_prefix(used.prefix())?));
+    let (used, rest) = Use::ALL.into_iter().find_map(stripped)?;
     let (site, field) = rest.split_once(':')?;
     let field = field.split_once(" @").map_or(field, |(field, _)| field);
-    Some((write, site, field))
+    Some((used, site, field))
 }
 
 /// Whether field resolution can ever solve the obligation `name`: a method,
@@ -54,8 +66,7 @@ fn parse_obligation(name: &str) -> Option<(bool, &str, &str)> {
 pub(crate) fn resolvable(name: &str) -> bool {
     name.starts_with(crate::methods::OBLIGATION)
         || name == INDEX_OBLIGATION
-        || name.starts_with(FIELD_OBLIGATION)
-        || name.starts_with(FIELD_WRITE)
+        || Use::ALL.iter().any(|used| name.starts_with(used.prefix()))
 }
 
 impl Checker {
@@ -123,7 +134,10 @@ impl Checker {
             .collect();
         let mut solved = Vec::new();
         for index in candidates {
-            let Some((name, ty)) = self.builtin_uses.get(index).cloned() else {
+            #[cfg(test)]
+            FIELD_VISITS.with(|visits| visits.set(visits.get() + 1));
+            let ready = |(name, ty): &&(String, Type)| !self.awaits_receiver(name, ty);
+            let Some((name, ty)) = self.builtin_uses.get(index).filter(ready).cloned() else {
                 continue;
             };
             if self.resolve_relation(&name, &ty) {
@@ -135,6 +149,17 @@ impl Checker {
         }
         self.remove_solved_uses(&solved);
         true
+    }
+
+    /// Whether a method or field relation still waits for its receiver's type.
+    /// Most tries of a large program end here, so this copies nothing.
+    fn awaits_receiver(&self, name: &str, relation: &Type) -> bool {
+        let receiver = match relation {
+            Type::Fun { params, .. } if name != INDEX_OBLIGATION => params.first(),
+            Type::Con { args, .. } => args.first(),
+            _ => None,
+        };
+        receiver.is_some_and(|receiver| self.ctx.is_undecided(receiver))
     }
 
     fn remove_solved_uses(&mut self, solved: &[usize]) {
@@ -162,8 +187,6 @@ impl Checker {
     /// Solved outside any expression (the end-of-program fallback), its
     /// errors name where the relation was written ([TYPE-ERROR-LOCATED]).
     fn resolve_relation(&mut self, name: &str, ty: &Type) -> bool {
-        #[cfg(test)]
-        FIELD_VISITS.with(|visits| visits.set(visits.get() + 1));
         let reported = self.errors.len();
         let solved = self.resolve_method_use(name, ty)
             || (name == INDEX_OBLIGATION && self.resolve_index_use(ty))
@@ -214,8 +237,9 @@ impl Checker {
     /// A read unifies the field with the relation's result; a write assigns
     /// the result (the value written) into the field, so an update keeps the
     /// one-way rules of an assignment — `any` erasure, implicit `Success` —
-    /// however late the record becomes known.
-    fn resolve_field_use(&mut self, write: bool, site: &str, field: &str, relation: &Type) -> bool {
+    /// however late the record becomes known. A call keeps the field's own type
+    /// ([`Self::push_called`]).
+    fn resolve_field_use(&mut self, used: Use, site: &str, field: &str, relation: &Type) -> bool {
         let Type::Fun { params, ret } = relation else {
             return false;
         };
@@ -228,8 +252,11 @@ impl Checker {
             return false;
         }
         match self.resolved_record_field(receiver, field, site) {
-            Ok(actual) if write => self.push_assign(&actual, ret),
-            Ok(actual) => self.push_unify(ret, &actual),
+            Ok(actual) => match used {
+                Use::Read => self.push_unify(ret, &actual),
+                Use::Call => self.push_called(ret, &actual),
+                Use::Write => self.push_assign(&actual, ret),
+            },
             Err(error) => self.errors.push(error),
         }
         true
@@ -272,7 +299,8 @@ impl Checker {
         }
         .ok_or_else(|| {
             TypeError::new(format!(
-                "`{receiver}` is not a record, so it has no field `{field}`. Read `{field}` from a record value instead."
+                "`{}` is not a record, so it has no field `{field}`. Read `{field}` from a record value instead.",
+                receiver.shown()
             ))
         })?;
         actual.ok_or_else(|| {
@@ -280,7 +308,7 @@ impl Checker {
             // happens to carry, so the message reads as the author wrote it.
             let shown = match receiver {
                 Type::Record { name, .. } if !name.is_empty() => name.clone(),
-                other => other.to_string(),
+                other => other.shown().to_string(),
             };
             TypeError::new(format!("The record type `{shown}` has no field `{field}`. Use one of its declared fields, or add `{field}` to the type."))
         })

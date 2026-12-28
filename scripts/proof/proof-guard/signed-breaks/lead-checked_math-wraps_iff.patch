@@ -1,0 +1,13 @@
+diff --git a/src/toolchain/crates/osprey-codegen/src/arithmetic/checked_math.lean b/src/toolchain/crates/osprey-codegen/src/arithmetic/checked_math.lean
+index 763f62d..c21afc4 100644
+--- a/src/toolchain/crates/osprey-codegen/src/arithmetic/checked_math.lean
++++ b/src/toolchain/crates/osprey-codegen/src/arithmetic/checked_math.lean
+@@ -59,7 +59,7 @@ namespace codegen.CheckedMath
+ @[noinline] def mulSignedWraps (a b product : BitVec 64) : Bool :=
+   if zero : b = 0 then false
+   else if past : product = BitVec.intMin 64 ∧ b = -1 then true
+-  else sdiv product b != a
++  else sdiv product b == a
+ 
+ /-- `mulSigned` for wasm32, whose 64-bit overflow intrinsic is a 128-bit multiplication in a library. Factors of 32 bits cannot wrap. -/
+ @[inline] def mulSignedByParts (a b : BitVec 64) : BitVec 64 × Bool :=

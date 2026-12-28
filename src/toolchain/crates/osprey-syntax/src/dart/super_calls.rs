@@ -255,7 +255,7 @@ impl Lowerer<'_> {
                     .project
                     .and_then(|p| p.static_sigs.get(&ext_fn))
                     .cloned()
-                && sig.params.first().is_some_and(|(n, _, _, _)| n == "this")
+                && sig.params.first().is_some_and(|(n, _, _)| n == "this")
                 && let Some(rest) = sig.params.get(1..)
             {
                 return self.lower_args_against_params(rest, args);
@@ -282,7 +282,7 @@ impl Lowerer<'_> {
         let dispatch = self.self_dispatch.as_ref()?;
         let project = self.project?;
         let (receiver, method) = match callee {
-            DartExpr::Ident(k) if !self.bindings.contains_key(k) => ("this", k),
+            DartExpr::Ident(k) if !self.is_local(k) => ("this", k),
             DartExpr::Field { target, field } => match target.as_ref() {
                 DartExpr::Ident(t) if t == "this" || t == "super" => (t.as_str(), field),
                 _ => return None,

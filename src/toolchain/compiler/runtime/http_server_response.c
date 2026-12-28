@@ -1,5 +1,6 @@
 #include "http_server_internal.h"
 #include "memory_parked_wait.h"
+#include "wait_rules.h"
 
 #ifndef _WIN32
 #include <fcntl.h>
@@ -74,11 +75,7 @@ static const char *const read_status_names[] = {
 };
 
 static int64_t write_time_left(uint64_t started) {
-  uint64_t now = HTTP_RESPONSE_CLOCK();
-  if (started == 0 || now < started || now - started >= HTTP_WRITE_TIMEOUT_MS) {
-    return 0;
-  }
-  return HTTP_WRITE_TIMEOUT_MS - (int64_t)(now - started);
+  return osp_wait_window_left((int64_t)started, (int64_t)HTTP_RESPONSE_CLOCK(), HTTP_WRITE_TIMEOUT_MS);
 }
 
 static int wait_for_write(struct pollfd *client, int timeout_ms) {

@@ -1,0 +1,63 @@
+Small wrappers around the same system calls that their tests also use, so both sides read alike.
+
+clean http_server_request.c http_socket_interrupted
+    asks the system for its last error; the test only sets that error
+clean http_server_request.c set_select_timeout
+    splits milliseconds the way every caller of `select` has to
+test term_tty_tests.c readable
+    a helper of the tests that waits with `select` too
+
+=== http_server_request.c
+#include <errno.h>
+#include <stdbool.h>
+#include <stdint.h>
+#include <sys/select.h>
+
+bool http_socket_interrupted(void) {
+  return errno == EINTR;
+}
+
+static void set_select_timeout(struct timeval *timeout, uint64_t milliseconds) {
+  timeout->tv_sec = (time_t)(milliseconds / 1000);
+  timeout->tv_usec = (suseconds_t)((milliseconds % 1000) * 1000);
+}
+
+int http_wait_readable(int fd, uint64_t milliseconds) {
+  fd_set set;
+  FD_ZERO(&set);
+  FD_SET(fd, &set);
+  struct timeval timeout;
+  set_select_timeout(&timeout, milliseconds);
+  return select(fd + 1, &set, NULL, NULL, &timeout);
+}
+=== http_runtime_tests.c
+#include <assert.h>
+#include <errno.h>
+
+void test_socket_interrupted(void) {
+  errno = EINTR;
+  assert(http_socket_interrupted() == true);
+  errno = 0;
+  assert(http_socket_interrupted() == false);
+  errno = EAGAIN;
+  assert(http_socket_interrupted() == false);
+}
+=== term_tty_tests.c
+#include <assert.h>
+#include <sys/select.h>
+
+// Whether `fd` has bytes within `ms` milliseconds.
+static int readable(int fd, int ms) {
+  fd_set set;
+  FD_ZERO(&set);
+  FD_SET(fd, &set);
+  struct timeval tv = {.tv_sec = ms / 1000, .tv_usec = (ms % 1000) * 1000};
+  return select(fd + 1, &set, NULL, NULL, &tv) > 0;
+}
+
+void test_wait_readable(void) {
+  int fds[2];
+  assert(pipe(fds) == 0);
+  assert(!readable(fds[0], 1));
+  assert(http_wait_readable(fds[0], 1) == 0);
+}

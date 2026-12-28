@@ -1,0 +1,13 @@
+diff --git a/src/toolchain/compiler/runtime/list_rules.lean b/src/toolchain/compiler/runtime/list_rules.lean
+index 6aef8f2..542383a 100644
+--- a/src/toolchain/compiler/runtime/list_rules.lean
++++ b/src/toolchain/compiler/runtime/list_rules.lean
+@@ -80,7 +80,7 @@ def flatNextCap (cap : Int64) : Int64 :=
+ 
+ /-- A slice bound brought into `0` to `length`, and `0` for a length that is negative. -/
+ def sliceBound (index length : Int64) : Int64 :=
+-  if index < 0 then 0
++  if index < 0 then index
+   else if index <= length then index
+   else if length < 0 then 0 else length
+ 

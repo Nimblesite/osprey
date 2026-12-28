@@ -1,0 +1,11 @@
+ok 1 - two records of one name keep their own types
+ok 2 - a record in a list in a record keeps its text
+ok 3 - a record with a Result inside an option
+ok 4 - a record with an open side shows its fields
+ok 5 - one of two records says what the other leaves open
+ok 6 - one of two Results of records says what the other leaves open
+ok 7 - a case without fields has its type inside a value
+ok 8 - a record that holds only a failure has an option for its success
+ok 9 - a record prints its fields wherever it is held
+1..9
+# tests=9 passed=9 failed=0 skipped=0

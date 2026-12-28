@@ -2,7 +2,8 @@ import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { test } from 'node:test'
 import {
-  baseline, drops, figuresDropped, fromOldLayout, lowered, OLD_PROOF_FLOOR, OLD_THRESHOLDS, proofsLost, THRESHOLDS,
+  baseline, drops, figuresDropped, fromOldFigures, fromOldLayout, lowered, OLD_PROOF_FLOOR, OLD_THRESHOLDS, proofsLost, RECORD,
+  recordChanged, THRESHOLDS,
 } from './verify-threshold-ratchet.mjs'
 
 const gate = (rust, c) => ({ projects: { rust, c_runtime: c } })
@@ -19,47 +20,71 @@ test('a lowered threshold anywhere in the file fails, and raises or additions pa
     'a removed key belongs to the completeness checks, not this one')
 })
 
-/** One emitted-IR program node and one C library node with their figures. */
-const proofs = (ir, code, symbols) => ({
+/** A figure as the file states it. */
+const figure = (proven, total, names) => ({ proven, total, percent: Math.floor((proven * 10000) / total) / 100, of: 'functions', ...(names && { names }) })
+/** One C library, one example program and one total. */
+const proofs = (library, program, total) => ({
   projects: {
-    c_runtime: { memory_arc: { threshold: 99, formal_verification: { code } } },
-    emitted_ir: { 'p (--memory=arc)': { formal_verification: { ir, ir_proved: symbols } } },
+    scores: { c_runtime: { formal_verification: { ir_to_lean: total } } },
+    c_runtime: { list: { threshold: 99, formal_verification: { ir_to_lean: library } } },
+    example_programs: { p: { formal_verification: { ir_to_lean: program } } },
   },
 })
 const BOTH = ['safeAdd', 'safeSub']
+const before = proofs(figure(2, 10, BOTH), figure(2, 4, BOTH), figure(2, 100))
+const LIBRARY = 'projects.c_runtime.list.formal_verification.ir_to_lean'
+const PROGRAM = 'projects.example_programs.p.formal_verification.ir_to_lean'
+const TOTAL = 'projects.scores.c_runtime.formal_verification.ir_to_lean'
 
-test('[PROOF-COVERAGE-RATCHET] a formal verification figure from 30% never drops; below 30% it may move', () => {
-  for (const [before, after] of [[proofs(46.03, 6.77, BOTH), proofs(46.03, 6.77, BOTH)], [proofs(46.03, 6.77, BOTH), proofs(47, 6.77, BOTH)],
-    [proofs(46.03, 6.77, BOTH), proofs(46.03, 2, BOTH)], [proofs(46.03, 29.99, BOTH), proofs(100, 0, BOTH)]]) {
-    assert.deepEqual(drops(before, after), [], `${JSON.stringify(before)} -> ${JSON.stringify(after)} holds, rises or is reported only`)
-  }
-  assert.deepEqual(lowered(proofs(46.03, 6.77, BOTH), proofs(46.02, 6.77, BOTH)),
-    ['projects.emitted_ir.p (--memory=arc).formal_verification.ir: 46.03 -> 46.02'], 'the emitted-IR figure ratchets on its own')
-  assert.deepEqual(lowered(proofs(30, 30, BOTH), proofs(29.99, 0, BOTH)),
-    ['projects.c_runtime.memory_arc.formal_verification.code: 30 -> 0',
-      'projects.emitted_ir.p (--memory=arc).formal_verification.ir: 30 -> 29.99'], 'every lowered figure from 30% is named')
-  assert.deepEqual(lowered(proofs(46.03, 6.77, BOTH), { projects: { c_runtime: { memory_arc: { threshold: 98 } } } }),
-    ['projects.c_runtime.memory_arc.threshold: 99 -> 98'], 'test thresholds beside the figures keep their own ratchet')
+test('[PROOF-COVERAGE-RATCHET] what is proven never drops; a percentage holds in a total and from 30%', () => {
+  assert.deepEqual(drops(before, before), [])
+  for (const [after, why] of [
+    [proofs(figure(3, 10, [...BOTH, 'safeMul']), figure(2, 4, BOTH), figure(3, 100)), 'a new proof is the ratchet working'],
+    [proofs(figure(2, 40, BOTH), figure(2, 4, BOTH), figure(2, 100)), 'a project below 30% may grow'],
+    [proofs(figure(2, 10, BOTH), figure(2, 3, BOTH), figure(2, 90)), 'less unproven code is no loss'],
+  ]) assert.deepEqual(drops(before, after), [], why)
+  assert.deepEqual(drops(before, proofs(figure(1, 5, BOTH), figure(2, 4, BOTH), figure(2, 100))), [`${LIBRARY}.proven: 2 -> 1`],
+    'a lost proof fails below 30% and with an equal percentage')
+  assert.deepEqual(drops(before, proofs(figure(2, 10, BOTH), figure(2, 5, BOTH), figure(2, 100))), [`${PROGRAM}.percent: 50 -> 40`])
+  assert.deepEqual(drops(before, proofs(figure(2, 10, BOTH), figure(2, 4, BOTH), figure(2, 101))), [`${TOTAL}.percent: 2 -> 1.98`],
+    'a total holds from the first hundredth')
+  const weaker = proofs(figure(2, 10, BOTH), figure(2, 4, BOTH), figure(2, 100))
+  weaker.projects.c_runtime.list.threshold = 98
+  assert.deepEqual(drops(before, weaker), ['projects.c_runtime.list.threshold: 99 -> 98'], 'test thresholds keep their own ratchet')
 })
 
-test('[PROOF-COVERAGE-RATCHET] no proved IR symbol disappears and no project trades its figures for an exemption', () => {
-  assert.deepEqual(proofsLost(proofs(46.03, 0, BOTH), proofs(46.03, 0, BOTH)), [])
-  assert.deepEqual(proofsLost(proofs(46.03, 0, BOTH), proofs(50, 0, [...BOTH, 'safeMul'])), [], 'a new proof is the ratchet working')
-  assert.deepEqual(proofsLost(proofs(46.03, 0, BOTH), proofs(90, 0, ['safeAdd'])),
-    ['projects.emitted_ir.p (--memory=arc).formal_verification.ir_proved lost safeSub'], 'a dropped proof fails even when every figure rises')
-  assert.deepEqual(proofsLost(proofs(46.03, 0, BOTH), proofs(46.03, 0, undefined)),
-    BOTH.map((s) => `projects.emitted_ir.p (--memory=arc).formal_verification.ir_proved lost ${s}`), 'deleting the list loses every proof')
-  assert.deepEqual(proofsLost(proofs(46.03, 0, BOTH), { projects: {} }).length, 2, 'deleting the program loses every proof')
-  const twice = { projects: { emitted_ir: { 'a (--memory=arc)': { formal_verification: { ir: 50, ir_proved: ['main'] } },
-    'b (--memory=arc)': { formal_verification: { ir: 50, ir_proved: ['main'] } } } } }
-  const oneLeft = structuredClone(twice)
-  oneLeft.projects.emitted_ir['b (--memory=arc)'].formal_verification.ir_proved = []
-  assert.deepEqual(proofsLost(twice, oneLeft), ['projects.emitted_ir.b (--memory=arc).formal_verification.ir_proved lost main'],
-    'the same symbol in two programs is two proofs')
-  const exempt = { projects: { c_runtime: { memory_arc: { threshold: 99, formal_verification_exempt: 'no' } } } }
-  assert.deepEqual(figuresDropped(proofs(46.03, 6.77, BOTH), exempt),
-    ['projects.c_runtime.memory_arc: formal_verification dropped (an exemption needs an explicit policy change)'])
-  assert.deepEqual(figuresDropped(exempt, proofs(46.03, 6.77, BOTH)), [], 'an exempt project gaining figures is the ratchet working')
+test('[PROOF-COVERAGE-RATCHET] no proven name disappears and no project hides a figure', () => {
+  const swapped = proofs(figure(2, 10, ['safeAdd', 'zero']), figure(2, 4, BOTH), figure(2, 100))
+  assert.deepEqual(drops(before, swapped), [`${LIBRARY}.names lost safeSub`], 'a proof traded for another is lost')
+  assert.deepEqual(proofsLost(before, { projects: {} }).length, 4, 'deleting a project loses every proof')
+  const hidden = structuredClone(before)
+  delete hidden.projects.c_runtime.list.formal_verification
+  assert.deepEqual(figuresDropped(before, hidden), [`${LIBRARY} dropped: a project states every figure it has, also at 0%`])
+  assert.deepEqual(figuresDropped(hidden, before), [], 'a project gaining a figure is the ratchet working')
+})
+
+test('[PROOF-COVERAGE-UNSIGNED-RECORD] main\'s old figures for the example programs stay whole, and nothing in them may change', () => {
+  const recorded = { p: { ir: 50, ir_proved: BOTH }, q: { ir: 75, ir_proved: ['zero'] } }
+  const old = { projects: {
+    c_runtime: { list: { threshold: 99, formal_verification: { code: 45 } }, io: { threshold: 90, formal_verification_exempt: 'I/O' } },
+    emitted_ir: Object.fromEntries(Object.entries(recorded).map(([name, figures]) => [name, { formal_verification: figures }])),
+  } }
+  const now = { ...structuredClone(before), [RECORD]: { programs: recorded } }
+  now.projects.c_runtime.io = { threshold: 90 }
+  assert.deepEqual(drops(fromOldFigures(old), now), [])
+  const changed = (name) => `${RECORD}.programs.${name} is not what the baseline records`
+  const lower = { ...now, [RECORD]: { programs: { ...recorded, p: { ir: 49, ir_proved: BOTH } } } }
+  assert.deepEqual(drops(fromOldFigures(old), lower), [`${RECORD}.programs.p.ir: 50 -> 49`, changed('p')], 'a lower percentage')
+  for (const [programs, names, why] of [
+    [{ ...recorded, p: { ir: 51, ir_proved: BOTH } }, ['p'], 'a higher percentage, which nobody measured'],
+    [{ ...recorded, p: { ir: 50, ir_proved: ['safeAdd'] } }, ['p'], 'a lost name'],
+    [{ p: recorded.p }, ['q'], 'a lost program'],
+    [{ ...recorded, r: recorded.q }, ['r'], 'an added program'],
+    [{}, ['p', 'q'], 'an emptied record'],
+  ]) assert.deepEqual(drops(fromOldFigures(old), { ...now, [RECORD]: { programs } }), names.map(changed), why)
+  const { [RECORD]: _gone, ...without } = now
+  assert.deepEqual(recordChanged(now, without), ['p', 'q'].map(changed), 'the whole record cannot go either')
+  assert.equal(fromOldFigures(before), before, 'the new shape is read as it is')
 })
 
 /** Main before the move: the two old files as text. */
@@ -69,27 +94,16 @@ const oldMain = (thresholds, floor) => (path) =>
 test('[COVERAGE-MOVE] the move is checked against main\'s two old files, and a missing baseline fails closed', () => {
   const tests = gate({ one: { threshold: 97 } }, { fiber: { threshold: 90 } })
   const floor = { all: 8.18, ir: 46.03, ir_proved: ['p (--memory=arc) :: safeAdd', 'p (--memory=arc) :: safeSub', 'q (--memory=ownership) :: safeAdd'] }
-  const before = baseline(oldMain(tests, floor))
-  assert.deepEqual(before.projects.emitted_ir, {
-    'p (--memory=arc)': { formal_verification: { ir_proved: ['safeAdd', 'safeSub'] } },
-    'q (--memory=ownership)': { formal_verification: { ir_proved: ['safeAdd'] } },
-  }, 'each old <unit> :: <symbol> lands under its own program')
-  const moved = structuredClone(tests)
-  moved.projects.emitted_ir = {
-    'p (--memory=arc)': { formal_verification: { ir: 75.37, ir_proved: ['safeAdd', 'safeSub'] } },
-    'q (--memory=ownership)': { formal_verification: { ir: 35.41, ir_proved: ['safeAdd'] } },
-  }
-  assert.deepEqual(drops(before, moved), [], 'an unchanged move passes')
-  const lowerTest = structuredClone(moved)
-  lowerTest.projects.rust.one.threshold = 96
-  assert.deepEqual(drops(before, lowerTest), ['projects.rust.one.threshold: 97 -> 96'], 'a test threshold lowered in the move fails')
-  const lostProof = structuredClone(moved)
-  lostProof.projects.emitted_ir['q (--memory=ownership)'].formal_verification.ir_proved = []
-  assert.deepEqual(drops(before, lostProof), ['projects.emitted_ir.q (--memory=ownership).formal_verification.ir_proved lost safeAdd'],
-    'one legacy proved function disappearing from its new project fails')
-  const lostProgram = structuredClone(moved)
-  delete lostProgram.projects.emitted_ir['p (--memory=arc)']
-  assert.equal(drops(before, lostProgram).length, 2, 'a missing program fails with each of its proofs')
+  const old = baseline(oldMain(tests, floor))
+  const program = (names) => ({ ir_proved: names })
+  assert.deepEqual(old[RECORD].programs, { 'p (--memory=arc)': program(BOTH), 'q (--memory=ownership)': program(['safeAdd']) },
+    'each old <unit> :: <symbol> lands under its own program')
+  const moved = structuredClone(old)
+  assert.deepEqual(drops(old, moved), [], 'an unchanged move passes')
+  moved.projects.rust.one.threshold = 96
+  moved[RECORD].programs['q (--memory=ownership)'] = program([])
+  assert.deepEqual(drops(old, moved), ['projects.rust.one.threshold: 97 -> 96',
+    `${RECORD}.programs.q (--memory=ownership) is not what the baseline records`])
   assert.deepEqual(baseline((path) => (path === THRESHOLDS ? JSON.stringify(moved) : null)), moved, 'after the move main is read directly')
   for (const [read, why] of [
     [() => null, /neither coverage-thresholds.json nor both/],
@@ -106,26 +120,40 @@ test('[COVERAGE-MOVE] the move is checked against main\'s two old files, and a m
 /** The Rust crates tests.mk cannot measure (`RUST_COV_EXEMPT`); each keeps a node for its exemption. */
 const RUST_COV_EXEMPT = readFileSync('scripts/make/tests.mk', 'utf8').match(/^RUST_COV_EXEMPT \?= (.+)$/m)[1].split(' ')
 
-test('the committed thresholds parse and every project states its figures or why it is exempt', () => {
+test('the committed thresholds parse and every project states its figures', () => {
   const current = JSON.parse(readFileSync(THRESHOLDS, 'utf8'))
   assert.deepEqual(drops(current, current), [])
   assert.ok(JSON.stringify(current).match(/"threshold":\d/g).length > 50, 'the ratchet reads the real file')
-  assert.equal(current.formal_verification, undefined, 'no figure is lumped at the top: each belongs to its project')
+  const sums = {}
   for (const [kind, group] of Object.entries(current.projects)) {
     for (const [name, node] of Object.entries(group)) {
       const at = `projects.${kind}.${name}`
-      assert.ok(Boolean(node.formal_verification) !== Boolean(node.formal_verification_exempt), `${at} states figures or an exemption, not both`)
-      const unmeasured = kind === 'rust' && RUST_COV_EXEMPT.includes(name)
-      if (kind !== 'emitted_ir' && !unmeasured) assert.equal(typeof node.threshold, 'number', `${at} writes its test threshold out`)
-      if (unmeasured) assert.equal(node.threshold, undefined, `${at} is RUST_COV_EXEMPT: no threshold pretends to gate it`)
-      const figures = node.formal_verification ?? {}
-      for (const figure of ['code', 'ir'].filter((f) => f in figures)) {
-        assert.ok(figures[figure] >= 0 && figures[figure] <= 100, `${at}.${figure} is a percentage`)
+      assert.equal(node.formal_verification_exempt, undefined, `${at}: nobody is exempt`)
+      const stated = Object.entries(node.formal_verification ?? {})
+      assert.ok(stated.length > 0, `${at} states its figures, also at 0%`)
+      const untested = ['scores', 'example_programs', 'language_features'].includes(kind) || kind.endsWith('_ungated')
+        || (kind === 'rust' && RUST_COV_EXEMPT.includes(name))
+      assert.equal(typeof node.threshold, untested ? 'undefined' : 'number', `${at} writes its test threshold out when a gate measures it`)
+      for (const [score, { proven, total, percent, of, names }] of stated) {
+        assert.ok(proven <= total && percent === (total ? Math.floor((proven * 10000) / total) / 100 : 0), `${at}.${score} adds up`)
+        assert.deepEqual([...(names ?? [])].sort(), names ?? [], `${at}.${score}.names is sorted`)
+        if (kind === 'scores') continue
+        const belongs = { rust: 'compiler', ferroui: 'packages' }[kind] ?? kind.replace('_ungated', '')
+        const sum = ((sums[belongs] ??= {})[score] ??= { proven: 0, total: 0, of })
+        assert.equal(sum.of, of, `${at}.${score} counts what the others of its total count`)
+        sum.proven += proven
+        sum.total += total
       }
-      assert.equal('ir' in figures, 'ir_proved' in figures, `${at} lists ir_proved exactly when it has an ir figure`)
-      if (figures.ir_proved) assert.deepEqual([...figures.ir_proved].sort(), figures.ir_proved, `${at}.ir_proved is sorted`)
     }
   }
-  const proved = Object.values(current.projects.emitted_ir).flatMap((node) => node.formal_verification.ir_proved)
-  assert.ok(proved.length >= 149, 'every proved emitted-IR function is listed under its program')
+  const { scores } = current.projects
+  for (const [name, node] of Object.entries(scores)) {
+    for (const [score, { proven, total }] of Object.entries(node.formal_verification)) {
+      assert.deepEqual([proven, total], [sums[name][score].proven, sums[name][score].total], `${name}.${score} is the sum of its projects`)
+    }
+  }
+  assert.deepEqual(Object.keys(scores).sort(), ['c_runtime', 'compiler', 'editor', 'language_features', 'packages'], 'and no total over them')
+  const recorded = Object.values(current[RECORD].programs).flatMap((figures) => figures.ir_proved)
+  assert.ok(recorded.length >= 149, 'every function that main recorded is still listed under its program')
+  assert.match(current[RECORD]._doc, /nobody signed/, 'the record says what it is')
 })

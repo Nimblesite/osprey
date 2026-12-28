@@ -26,6 +26,7 @@ pub const fn fence(flavor: Flavor) -> &'static str {
         Flavor::Python => "python",
         Flavor::TypeScript => "typescript",
         Flavor::Dart => "dart",
+        Flavor::Clojure => "clojure",
     }
 }
 
@@ -35,7 +36,7 @@ pub const fn fence(flavor: Flavor) -> &'static str {
 pub fn signature(flavor: Flavor, sig: &str) -> String {
     match flavor {
         // TypeScript hover uses the canonical rendering.
-        Flavor::Default | Flavor::TypeScript | Flavor::Dart => sig.to_owned(),
+        Flavor::Default | Flavor::TypeScript | Flavor::Dart | Flavor::Clojure => sig.to_owned(),
         Flavor::Ml => ml_signature(sig),
         Flavor::Python => python_signature(sig),
     }

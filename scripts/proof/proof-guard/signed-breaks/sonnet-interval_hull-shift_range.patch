@@ -1,0 +1,13 @@
+diff --git a/src/osprey/packages/bounded/src/interval_hull.lean b/src/osprey/packages/bounded/src/interval_hull.lean
+index 32e284a4..7fb66458 100644
+--- a/src/osprey/packages/bounded/src/interval_hull.lean
++++ b/src/osprey/packages/bounded/src/interval_hull.lean
+@@ -31,7 +31,7 @@ def countKnown (cLo cHi : Int64) : Bool := cLo >= 0 && cHi <= 63
+ def shiftedLow (aLo cLo cHi : Int64) : Int64 :=
+   if countKnown cLo cHi then
+     if aLo < 0 then aLo >>> cLo else aLo >>> cHi
+-  else min aLo 0
++  else min aLo 0 + 1
+ 
+ /-- The greatest `shiftRight` of a number up to `aHi` by a count of the interval. -/
+ def shiftedHigh (aHi cLo cHi : Int64) : Int64 :=

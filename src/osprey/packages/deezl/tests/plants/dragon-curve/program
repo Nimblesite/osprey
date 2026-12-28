@@ -1,0 +1,6 @@
+// Dragon curve, rules and angle as in the Wikipedia L-system article, Example 6 (https://en.wikipedia.org/wiki/L-system).
+axiom F
+angle 90
+steps 10
+F -> F+G
+G -> F-G

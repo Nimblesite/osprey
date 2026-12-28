@@ -78,7 +78,7 @@ fn project_from(mut payload: Option<Value>, value: Value, projection: Projection
     project_callable(value.callable, projection, &mut payload);
     payload
 }
-fn project_unknown_structure(unknown: bool, projected: &mut Option<Value>) {
+pub(super) fn project_unknown_structure(unknown: bool, projected: &mut Option<Value>) {
     if unknown {
         merge_optional_value(projected, Value::unknown_value());
     }
@@ -122,6 +122,7 @@ fn leaf_metadata(value: &Value) -> Value {
         unknown_structure: value.unknown_structure,
         // A leaf stands for every value below it, and none of those is proved.
         never_callable: false,
+        pipeline: false,
         performed: value.performed.clone(),
         field_names: value.field_names.clone(),
         fields: BTreeMap::new(),
@@ -322,54 +323,6 @@ pub(super) fn arithmetic_builtin_operations(
 
 pub(super) fn builtin_callable_value(name: &str, ty: Option<&crate::ty::Type>) -> Option<Value> {
     let env = builtin_environment();
-    if !env.is_runtime_builtin(name)
-        && !crate::arithmetic::is_float_open(name)
-        && !matches!(
-            name,
-            "abs"
-                | "min"
-                | "max"
-                | "intDiv"
-                | "toFloat"
-                | "toFloat32"
-                | "toFloat16"
-                | "toInt"
-                | "toInt8"
-                | "toInt16"
-                | "toInt32"
-                | "toUint8"
-                | "toUint16"
-                | "toUint32"
-                | "floatBits"
-                | "floatFromBits"
-                | "float32Bits"
-                | "float32FromBits"
-                | "float16Bits"
-                | "float16FromBits"
-                | "bitAnd"
-                | "bitOr"
-                | "bitXor"
-                | "bitNot"
-                | "shiftLeft"
-                | "shiftRight"
-                | "shiftRightLogical"
-                | "toString"
-                | "checkedAdd"
-                | "checkedSub"
-                | "checkedMul"
-                | "wrapAdd"
-                | "wrapSub"
-                | "wrapMul"
-                | "satAdd"
-                | "satSub"
-                | "satMul"
-                | "gpuLoad"
-                | "gpuLoadTensor"
-                | "gpuMapFile"
-        )
-    {
-        return None;
-    }
     let crate::ty::Type::Fun { params, ret } = &env.get(name)?.ty else {
         return None;
     };

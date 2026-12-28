@@ -49,6 +49,8 @@ void test_remove_private_tmpdirs(void);
 // This process's socket: `$TMPDIR/osprey-diagnostics-<uid>/<pid>.sock`.
 void test_socket_path(char *out, size_t cap);
 void test_socket_path_of(long long pid, char *out, size_t cap);
+// Until `path` exists; fails the test after 10 s.
+void test_wait_for(const char *path);
 TestConn test_connect(void);
 TestConn test_connect_to(const char *path);
 void test_close(TestConn *c);

@@ -1,0 +1,13 @@
+diff --git a/src/osprey/packages/bounded/src/interval_math.lean b/src/osprey/packages/bounded/src/interval_math.lean
+index 012d210..85522d7 100644
+--- a/src/osprey/packages/bounded/src/interval_math.lean
++++ b/src/osprey/packages/bounded/src/interval_math.lean
+@@ -14,7 +14,7 @@ namespace bounded.IntervalMath
+ 
+ /-- Whether `a + b` is an `int`. -/
+ def sumFits (a b : Int64) : Bool :=
+-  if b < 0 then a >= -9223372036854775808 - b else a <= 9223372036854775807 - b
++  if b > 0 then a >= -9223372036854775808 - b else a <= 9223372036854775807 - b
+ 
+ /-- Whether `a - b` is an `int`. -/
+ def differenceFits (a b : Int64) : Bool :=

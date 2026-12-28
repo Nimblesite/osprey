@@ -4,11 +4,10 @@
 
 use super::assert_flavored_output;
 
-/// The Dart SDK's output for [`AS_MAP`] (`dart run`, Dart 3). Every assertion
-/// is iteration-order independent: a Dart map iterates in insertion order,
-/// while this flavor's maps iterate in hash order (a pre-existing gap of every
-/// Dart `Map` here, not of `asMap`), so keys and values are characterised by
-/// `length`, `contains` and a `where` that must keep every element.
+/// The Dart SDK's output for [`AS_MAP`] (`dart run`, Dart 3). No assertion
+/// depends on the order of iteration, which `map_order` tests: keys and values
+/// are characterised by `length`, `contains` and a `where` that must keep every
+/// element.
 const AS_MAP_DART_OUTPUT: &str = "2\n2\n\
 7 8 9 null\n\
 true false true false\n\

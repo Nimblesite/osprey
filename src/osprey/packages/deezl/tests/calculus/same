@@ -1,0 +1,3 @@
+#!/usr/bin/env bash
+# same EXPECTED GOT: every number within a billionth.
+awk -v near=1e-9 -f "$(dirname "$0")/../numbers.awk" "$1" "$2"

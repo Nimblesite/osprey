@@ -1,0 +1,13 @@
+diff --git a/src/toolchain/crates/osprey-types/src/type_rules.lean b/src/toolchain/crates/osprey-types/src/type_rules.lean
+index 1eece4de..63773d9d 100644
+--- a/src/toolchain/crates/osprey-types/src/type_rules.lean
++++ b/src/toolchain/crates/osprey-types/src/type_rules.lean
+@@ -74,7 +74,7 @@ end
+ /-- Whether a type still mentions a type variable: the mark of a polymorphic signature that has to be specialised for
+     each use. -/
+ def hasTypeVar (ty : Ty) : Bool :=
+-  anyTypeVar (fun _ => true) ty
++  anyTypeVar (fun id => id != 0) ty
+ 
+ mutual
+ def varsInto (found : List UInt32) (ty : Ty) : List UInt32 :=

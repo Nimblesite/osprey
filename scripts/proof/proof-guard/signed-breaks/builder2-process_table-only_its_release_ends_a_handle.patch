@@ -1,0 +1,13 @@
+diff --git a/src/toolchain/compiler/runtime/process_table.lean b/src/toolchain/compiler/runtime/process_table.lean
+index 655138bb..6de47c1e 100644
+--- a/src/toolchain/compiler/runtime/process_table.lean
++++ b/src/toolchain/compiler/runtime/process_table.lean
+@@ -75,7 +75,7 @@ def placed (pending occupant : Int64) : Bool :=
+ 
+ /-- What the slot of `pending` holds after a place. -/
+ def placeOccupant (pending occupant : Int64) : Int64 :=
+-  if placed pending occupant then pending else occupant
++  if pending >= 1 then pending else occupant
+ 
+ /-- The claimed handle after a place: none, placed or not. -/
+ def placePending : Int64 := 0

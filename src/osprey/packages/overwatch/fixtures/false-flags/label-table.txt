@@ -1,0 +1,44 @@
+A closed set of labels with a rank for each, tested in full.
+
+clean src/priority.ospml Priority.rank
+    the five labels of a form
+clean src/levels.py level_of
+    as above, in a dictionary
+
+=== src/priority.ospml
+namespace board
+
+module Priority
+    (** The rank of a label, most urgent first. *)
+    export rank label = match label
+        "very high" => 1
+        "high" => 2
+        "medium" => 3
+        "low" => 4
+        "very low" => 5
+        _ => 3
+=== tests/priority.test.ospml
+namespace board_tests
+
+import board::Priority
+
+test ("labels rank from very high to very low", \() =>
+    expect (Priority::rank "very high", 1)
+    expect (Priority::rank "high", 2)
+    expect (Priority::rank "medium", 3)
+    expect (Priority::rank "low", 4)
+    expect (Priority::rank "very low", 5))
+=== src/levels.py
+LEVELS = {"very high": 1, "high": 2, "medium": 3, "low": 4, "very low": 5}
+
+
+def level_of(label):
+    """The rank of a label, most urgent first."""
+    return LEVELS.get(label, 3)
+=== tests/test_levels.py
+from levels import level_of
+
+
+def test_every_label_has_its_rank():
+    for label, rank in [("very high", 1), ("high", 2), ("medium", 3), ("low", 4), ("very low", 5)]:
+        assert level_of(label) == rank

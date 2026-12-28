@@ -1,0 +1,4 @@
+ok 1 - a list keeps each result it is given
+ok 2 - a bare value is wrapped where the result is written
+1..2
+# tests=2 passed=2 failed=0 skipped=0

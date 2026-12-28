@@ -14,11 +14,11 @@
 //! its global holds the cell's ADDRESS, so a function reads the same live
 //! location the arms write, not a stale copy of the value.
 
-use crate::builder::{CellSlot, Codegen, ParamSig};
+use crate::builder::{CellSlot, Codegen, ParamSig, MIN_BULK_WORDS};
 use crate::error::{CodegenError, Result};
 use crate::llty::{LType, Value};
 use osprey_ast::{Expr, Program, Stmt};
-use osprey_types::Type;
+use osprey_types::{names, Type};
 use std::collections::{BTreeSet, HashSet};
 
 /// LLVM spelling of the pointer a cell-backed global stores.
@@ -81,6 +81,9 @@ pub(crate) fn seed(
         }
         let slot = describe(cg, name, value, *position, *mutable && cells.contains(name))?;
         declare_slot(cg, name, slot);
+        if !*mutable {
+            crate::const_table::note(cg, name, value);
+        }
     }
     Ok(())
 }
@@ -278,6 +281,7 @@ pub(crate) fn bind_capture(cg: &mut Codegen, name: &str) {
                 pointee,
                 osp_ty: slot.owner,
                 inferred_type: Some(slot.ty),
+                reified: None,
             },
             false,
         );
@@ -396,11 +400,7 @@ pub(crate) fn assign(cg: &mut Codegen, name: &str, value: Value) -> Result<()> {
     // As in [`publish`]: the slot is read back as a runtime List handle, so a
     // flat literal must be materialized before it is stored, never after.
     let value = crate::listlit::escaping(cg, value);
-    let incoming = if slot.cell {
-        crate::cast::coerce_to(cg, value, held)?
-    } else {
-        crate::cast::coerce_param(cg, value, &slot.sig)?
-    };
+    let incoming = crate::cast::coerce_param(cg, value, &slot.sig)?;
     if held.is_managed_ptr() {
         if cg.ownership.on {
             // The location takes the one reference a fresh value brings; the
@@ -432,6 +432,12 @@ fn destination(cg: &mut Codegen, slot: &GlobalSlot) -> (String, LType) {
     (typed, slot.sig.ty)
 }
 
+/// Whether `ty` is a `List<int>`, whose elements are plain words.
+fn holds_ints(ty: Option<&Type>) -> bool {
+    matches!(ty, Some(Type::Con { name, args })
+        if name == names::LIST && args.first().is_some_and(|element| element.is_named(names::INT)))
+}
+
 /// Drop every global's reference at the end of `main`, so the leak sentinel
 /// sees a balanced program [MEM-BACKENDS]. A cell global releases the cell it
 /// points at; the value the cell holds is released by the cell's own drop mask.
@@ -443,8 +449,15 @@ pub(crate) fn release_all(cg: &mut Codegen) {
         cg.add_extern("declare void @http_await_servers()");
         cg.emit("call void @http_await_servers()");
     }
-    for slot in cg.module_globals.values().cloned().collect::<Vec<_>>() {
-        if !slot.storage().is_managed_ptr() {
+    for (name, slot) in cg.module_globals.clone() {
+        // A long list behind a table is part of the program, unless its elements
+        // are not the words written. With no read left, the optimizer drops it.
+        let in_program = holds_ints(slot.sig.inferred_type.as_ref())
+            && cg
+                .const_tables
+                .get(&name)
+                .is_some_and(|table| table.count >= MIN_BULK_WORDS);
+        if !slot.storage().is_managed_ptr() || in_program {
             continue;
         }
         let storage = slot.storage().as_str();

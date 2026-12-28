@@ -1,0 +1,29 @@
+// [MEM-REUSE-RECORD] ML twin of record.osp: one step replaces a record.
+// Run as `record <variant> <steps>`.
+type State =
+    count : int
+    total : int
+
+bump s = s(count = wrapAdd s.count 1)
+
+named s n = match n
+    0 => s
+    _ => named (bump s) (wrapSub n 1)
+
+shared s n seen = match n
+    0 => wrapAdd seen s.count
+    _ =>
+        before = s
+        after = bump s
+        shared after (wrapSub n 1) (wrapAdd seen (wrapSub after.count before.count))
+
+show s = "${s.count} ${s.total}"
+
+variant = listGet (args ()) 0 ?: ""
+steps = parseInt (listGet (args ()) 1 ?: "0") ?: 0
+start = State(count = 0, total = 7)
+answer = match variant
+    "named" => show (named start steps)
+    "shared" => "${shared start steps 0}"
+    _ => "unknown variant"
+print answer

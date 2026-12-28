@@ -1,13 +1,34 @@
 namespace bounded
 
 (** Lexical scopes for interval analysis: variable bounds, shadowed bare
-    names (preventing shadowed builtins from firing), proved `@ensures` return
+    names (preventing shadowed builtins from firing), checked `@ensures` return
     intervals, and rebound `@bound` names that stay unbound. *)
 module Scopes
-    (** An empty lexical scope. *)
+    (** An empty lexical scope.
+
+    # Examples
+    ```osprey-ml
+    scope = Scopes::empty ()
+    print "${listLength (mapKeys scope.bounds)} ${listLength scope.shadowed}"
+    ```
+    ```output
+    0 0
+    ```
+    *)
     export empty () = Words::Scope(bounds = [=>], shadowed = [], returns = [=>], rebound = [])
 
-    (** `scope` with `extra` bounds overlaid on top of its existing bounds. *)
+    (** `scope` with `extra` bounds overlaid on top of its existing bounds.
+
+    # Examples
+    ```osprey-ml
+    base = Scopes::withBounds (Scopes::empty (), ["a" => Words::Bound(lo = 1, hi = 2), "b" => Words::Bound(lo = 3, hi = 4)])
+    scope = Scopes::withBounds (base, ["b" => Words::Bound(lo = 5, hi = 6)])
+    print (join (mapList (mapKeys scope.bounds, \name => "${name} ${Bounds::written (mapGet (scope.bounds, name) ?: Bounds::literal 0)}"), ", "))
+    ```
+    ```output
+    a [1, 2], b [5, 6]
+    ```
+    *)
     export withBounds (scope, extra) =
         scope(bounds = foldList (mapKeys extra, scope.bounds, \(acc, name) => copyEntry (acc, extra, name)))
 
@@ -15,25 +36,78 @@ module Scopes
         Success bound => mapSet (acc, key, bound)
         Error _ => acc
 
-    (** Remove `name` from `bounds` and `returns` and record it as shadowed. *)
+    (** Remove `name` from `bounds` and `returns` and record it as shadowed.
+
+    # Examples
+    ```osprey-ml
+    base = Scopes::withBounds (Scopes::empty (), ["a" => Words::Bound(lo = 1, hi = 2), "b" => Words::Bound(lo = 3, hi = 4)])
+    scope = Scopes::dropName (base, "a")
+    print "${join (mapKeys scope.bounds, " ")} | ${join (scope.shadowed, " ")}"
+    ```
+    ```output
+    b | a
+    ```
+    *)
     export dropName (scope, name) = match isEmpty name
         true => scope
         false => scope(bounds = mapRemove (scope.bounds, name), shadowed = addName (scope.shadowed, name), returns = mapRemove (scope.returns, name))
 
-    (** Drop every name in `names` from `scope`. *)
+    (** Drop every name in `names` from `scope`.
+
+    # Examples
+    ```osprey-ml
+    base = Scopes::withBounds (Scopes::empty (), ["a" => Words::Bound(lo = 1, hi = 2), "b" => Words::Bound(lo = 3, hi = 4)])
+    scope = Scopes::shadow (base, ["a", "b", "c"])
+    print "${join (mapKeys scope.bounds, " ")} | ${join (scope.shadowed, " ")}"
+    ```
+    ```output
+     | a b c
+    ```
+    *)
     export shadow (scope, names) = foldList (names, scope, dropName)
 
-    (** Mark `names` as shadowed builtins without dropping their bounds. *)
+    (** Mark `names` as shadowed builtins without dropping their bounds.
+
+    # Examples
+    ```osprey-ml
+    base = Scopes::withBounds (Scopes::empty (), ["a" => Words::Bound(lo = 1, hi = 2), "b" => Words::Bound(lo = 3, hi = 4)])
+    scope = Scopes::markShadowed (base, ["a"])
+    print "${join (mapKeys scope.bounds, " ")} | ${join (scope.shadowed, " ")}"
+    ```
+    ```output
+    a b | a
+    ```
+    *)
     export markShadowed (scope, names) =
         scope(shadowed = foldList (names, scope.shadowed, addName))
 
-    (** Append `name` to `names` when non-empty and not already present. *)
+    (** Append `name` to `names` when non-empty and not already present.
+
+    # Examples
+    ```osprey-ml
+    names name = join (Scopes::addName (["a", "b"], name), " ")
+    print "${names "c"}, ${names "a"}"
+    ```
+    ```output
+    a b c, a b
+    ```
+    *)
     export addName (names, name) = match isEmpty name || listContains (names, name)
         true => names
         false => listAppend (names, name)
 
     (** Drop `name` and any qualified spelling ending in `::name` from `returns`,
-        so a function's own `@ensures` cannot justify its own body. *)
+        so a function's own `@ensures` cannot justify its own body.
+
+    # Examples
+    ```osprey-ml
+    base = Words::Scope(bounds = [=>], shadowed = [], returns = ["Rate::limit" => Words::Bound(lo = 1, hi = 9), "size" => Words::Bound(lo = 0, hi = 5)], rebound = [])
+    print (join (mapKeys (Scopes::withoutReturn (base, "limit")).returns, " "))
+    ```
+    ```output
+    size
+    ```
+    *)
     export withoutReturn (scope, name) = match isEmpty name
         true => scope
         false => scope(returns = foldList (mapKeys scope.returns, [=>], \(acc, key) => keepReturn (acc, scope.returns, key, name)))
@@ -42,7 +116,18 @@ module Scopes
         true => acc
         false => copyEntry (acc, source, key)
 
-    (** Build the `returns` map from every definition carrying `@ensures`. *)
+    (** Build the `returns` map from every definition carrying `@ensures`.
+
+    # Examples
+    ```osprey-ml
+    limit = Words::Definition(header = Words::Header(name = "limit", at = 0, params = []), line = 1, bounds = [=>], ensures = Words::Known (Words::Bound(lo = 1, hi = 9)), rebound = [])
+    open = Words::Definition(header = Words::Header(name = "open", at = 0, params = []), line = 4, bounds = [=>], ensures = Words::Unknown, rebound = [])
+    print (join (mapKeys (Scopes::returnsOf [limit, open]), " "))
+    ```
+    ```output
+    limit
+    ```
+    *)
     export returnsOf (definitions) =
         foldList (definitions, [=>], addReturn)
 
@@ -57,18 +142,54 @@ module Scopes
         Words::Known _ => acc
         Words::Unknown => mapRemove (acc, definition.header.name)
 
-    (** Scope inside a `Function` body, built from its enclosing module scope. *)
+    (** Scope inside a `Function` body, built from its enclosing module scope.
+
+    # Examples
+    ```osprey-ml
+    base = Scopes::withBounds (Scopes::empty (), ["a" => Words::Bound(lo = 1, hi = 2), "b" => Words::Bound(lo = 3, hi = 4)])
+    half = Words::Definition(header = Words::Header(name = "half", at = 0, params = ["a", "n"]), line = 1, bounds = ["n" => Words::Bound(lo = 0, hi = 8)], ensures = Words::Unknown, rebound = [])
+    scope = Scopes::functionScope (base, half)
+    print "${join (mapKeys scope.bounds, " ")} | ${join (scope.shadowed, " ")}"
+    ```
+    ```output
+    b n | a n
+    ```
+    *)
     export functionScope (base, definition) =
         dropped = shadow (withoutReturn (base, definition.header.name), definition.header.params)
         bounded = withBounds (dropped, definition.bounds)
         bounded(rebound = definition.rebound)
 
-    (** Scope inside a `Lambda` body, dropping all lambda parameter names. *)
+    (** Scope inside a `Lambda` body, dropping all lambda parameter names.
+
+    # Examples
+    ```osprey-ml
+    node = Tree::of (jsonDecode "{\"kind\":\"Lambda\",\"parameters\":[{\"name\":\"a\"}]}" ?: JsonNull)
+    base = Scopes::withBounds (Scopes::empty (), ["a" => Words::Bound(lo = 1, hi = 2), "b" => Words::Bound(lo = 3, hi = 4)])
+    scope = Scopes::lambdaScope (base, node)
+    print "${join (mapKeys scope.bounds, " ")} | ${join (scope.shadowed, " ")}"
+    ```
+    ```output
+    b | a
+    ```
+    *)
     export lambdaScope (scope, node) =
         shadow (scope, mapList (Tree::under (node, "parameters"), \param => param.text))
 
     (** Apply one `Let` statement to `scope`: mutable bindings or rebound
-        annotated names stay unbound; immutable bindings take `eval`'s interval. *)
+        annotated names stay unbound; immutable bindings take `eval`'s interval.
+
+    # Examples
+    ```osprey-ml
+    node = Tree::of (jsonDecode "{\"kind\":\"Let\",\"name\":\"n\",\"value\":{\"kind\":\"Binary\",\"op\":\"+\",\"left\":{\"kind\":\"Identifier\",\"_0\":\"a\"},\"right\":{\"kind\":\"Integer\",\"_0\":1}}}" ?: JsonNull)
+    base = Scopes::withBounds (Scopes::empty (), ["a" => Words::Bound(lo = 1, hi = 2), "b" => Words::Bound(lo = 3, hi = 4)])
+    scope = Scopes::applyLet (base, node, Intervals::at)
+    print (Bounds::written (mapGet (scope.bounds, "n") ?: Bounds::literal 0))
+    ```
+    ```output
+    [2, 3]
+    ```
+    *)
     export applyLet (scope, node, eval) =
         name = node.text
         base = dropName (scope, name)
@@ -82,24 +203,72 @@ module Scopes
             Words::Unknown => base
         _ => base
 
-    (** Step `scope` through a sequence of statements in source order. *)
+    (** Step `scope` through a sequence of statements in source order.
+
+    # Examples
+    ```osprey-ml
+    first = Tree::of (jsonDecode "{\"kind\":\"Let\",\"name\":\"n\",\"value\":{\"kind\":\"Integer\",\"_0\":4}}" ?: JsonNull)
+    second = Tree::of (jsonDecode "{\"kind\":\"Let\",\"name\":\"m\",\"value\":{\"kind\":\"Binary\",\"op\":\"*\",\"left\":{\"kind\":\"Identifier\",\"_0\":\"n\"},\"right\":{\"kind\":\"Integer\",\"_0\":2}}}" ?: JsonNull)
+    scope = Scopes::stepStatements (Scopes::empty (), [first, second], Intervals::at)
+    print (Bounds::written (mapGet (scope.bounds, "m") ?: Bounds::literal 0))
+    ```
+    ```output
+    [8, 8]
+    ```
+    *)
     export stepStatements (scope, nodes, eval) =
         foldList (nodes, scope, \(acc, node) => stepOne (acc, node, eval))
 
     (** Walk a `Block` node in source order, visiting each statement under the
-        scope built from earlier statements and then its final `value` parts. *)
+        scope built from earlier statements and then its final `value` parts.
+
+    # Examples
+    ```osprey-ml
+    node = Tree::of (jsonDecode "{\"kind\":\"Block\",\"statements\":[{\"kind\":\"Let\",\"name\":\"n\",\"value\":{\"kind\":\"Integer\",\"_0\":4}}],\"value\":{\"kind\":\"Identifier\",\"_0\":\"n\"}}" ?: JsonNull)
+    value (scope, _parts, found) = listAppend (found, Bounds::written (mapGet (scope.bounds, "n") ?: Bounds::literal 0))
+    found = Scopes::walkBlock (Scopes::empty (), node, [], \(_scope, statement, seen) => listAppend (seen, statement.text), value, Intervals::at)
+    print (join (found, " "))
+    ```
+    ```output
+    n [4, 4]
+    ```
+    *)
     export walkBlock (scope, node, found, visitNode, visitParts, eval) =
         stepped = foldList (Tree::under (node, "statements"), Words::ScopedStep(scope = scope, acc = found), \(step, stmt) =>
             Words::ScopedStep(scope = stepStatements (step.scope, [stmt], eval), acc = visitNode (step.scope, stmt, step.acc)))
         visitParts (stepped.scope, Tree::parts (node, "value"), stepped.acc)
 
     (** Scope inside a module, namespace, or root statement list: mark local
-        functions as shadowed builtins and bind module-level constants. *)
+        functions as shadowed builtins and bind module-level constants.
+
+    # Examples
+    ```osprey-ml
+    size = Tree::of (jsonDecode "{\"kind\":\"Let\",\"name\":\"size\",\"value\":{\"kind\":\"Integer\",\"_0\":4}}" ?: JsonNull)
+    declared = Tree::of (jsonDecode "{\"kind\":\"Function\",\"name\":\"min\"}" ?: JsonNull)
+    scope = Scopes::containerScope (Scopes::empty (), [size, declared], Intervals::at)
+    print "${join (mapKeys scope.bounds, " ")} | ${join (scope.shadowed, " ")}"
+    ```
+    ```output
+    size | min size
+    ```
+    *)
     export containerScope (scope, stmts, eval) =
         stepStatements (markShadowed (scope, declaredFunctions stmts), stmts, eval)
 
     (** Scope inside a handler arm: shadow its parameters, bind `@requires` in
-        order, and drop any parameter rebound inside the arm body. *)
+        order, and drop any parameter rebound inside the arm body.
+
+    # Examples
+    ```osprey-ml
+    param = Tree::of (jsonDecode "{\"name\":\"a\"}" ?: JsonNull)
+    base = Scopes::withBounds (Scopes::empty (), ["a" => Words::Bound(lo = 1, hi = 2), "b" => Words::Bound(lo = 3, hi = 4)])
+    scope = Scopes::handlerArmScope (base, [Words::Bound(lo = 7, hi = 8)], [param], [])
+    print (Bounds::written (mapGet (scope.bounds, "a") ?: Bounds::literal 0))
+    ```
+    ```output
+    [7, 8]
+    ```
+    *)
     export handlerArmScope (scope, bounds, params, bodyParts) =
         dropped = shadow (scope, mapList (params, \p => p.text))
         raw = pairReqBounds ([=>], bounds, params)
@@ -129,7 +298,18 @@ module Scopes
         [decl] => stepOne (scope, decl, eval)
         _ => scope
 
-    (** All function names declared directly inside `nodes` (for builtin shadowing). *)
+    (** All function names declared directly inside `nodes` (for builtin shadowing).
+
+    # Examples
+    ```osprey-ml
+    declared = Tree::of (jsonDecode "{\"kind\":\"Function\",\"name\":\"half\",\"position\":{\"line\":2,\"column\":0},\"parameters\":[{\"name\":\"n\"}]}" ?: JsonNull)
+    size = Tree::of (jsonDecode "{\"kind\":\"Let\",\"name\":\"size\",\"value\":{\"kind\":\"Integer\",\"_0\":4}}" ?: JsonNull)
+    print (join (Scopes::declaredFunctions [declared, size], " "))
+    ```
+    ```output
+    half
+    ```
+    *)
     export declaredFunctions (nodes) =
         foldList (nodes, [], collectFunction)
 
@@ -142,7 +322,17 @@ module Scopes
         "Function" => addName (acc, node.text)
         _ => acc
 
-    (** All names bound by a `Match` arm `pattern`. *)
+    (** All names bound by a `Match` arm `pattern`.
+
+    # Examples
+    ```osprey-ml
+    pattern = Tree::of (jsonDecode "{\"kind\":\"List\",\"elements\":[{\"kind\":\"Binding\",\"name\":\"first\"},{\"kind\":\"Wildcard\"}],\"rest\":\"others\"}" ?: JsonNull)
+    print (join (Scopes::patternNames pattern, " "))
+    ```
+    ```output
+    first others
+    ```
+    *)
     export patternNames (pattern) = match pattern.kind
         "Binding" => oneName pattern.text
         "TypeAnnotated" => oneName pattern.text
@@ -156,18 +346,52 @@ module Scopes
         true => []
         false => [name]
 
-    (** Initial module scope shared by `Calls`, `Effects`, and `Promises`. *)
+    (** Initial module scope shared by `Calls`, `Effects`, and `Promises`.
+
+    # Examples
+    ```osprey-ml
+    readings = Words::Readings(definitions = [], annotations = [], notes = [])
+    tree = Tree::of (jsonDecode "{\"kind\":\"Identifier\",\"_0\":\"size\"}" ?: JsonNull)
+    request = Words::Request(version = 3, root = "", path = "half.ospml", flavor = "ml", source = "size", parsed = true, tree = tree, comments = [], guarded = [], mode = "module", imported = [], constants = [=>])
+    constants = ["Rates::top" => Words::Bound(lo = 9, hi = 9)]
+    scope = Scopes::baseScope (request(constants = constants), readings, [], Intervals::at)
+    print (join (mapKeys scope.bounds, " "))
+    ```
+    ```output
+    Rates::top
+    ```
+    *)
     export baseScope (request, readings, contracts, _eval) =
         allDefs = listConcat (request.imported, listConcat (readings.definitions, Promises::local (request.tree, readings.definitions)))
         seed = Words::Scope(bounds = Contracts::scope (request.constants, contracts), shadowed = Promises::importedBareNames request.tree, returns = dropUnensured (returnsOf allDefs, readings.definitions), rebound = [])
         withBounds (seed, Promises::localConstants (request.tree, seed))
 
-    (** `bounds` without every name the nodes of `parts` bind again. *)
+    (** `bounds` without every name the nodes of `parts` bind again.
+
+    # Examples
+    ```osprey-ml
+    body = Tree::of (jsonDecode "{\"kind\":\"Block\",\"statements\":[{\"kind\":\"Let\",\"name\":\"a\",\"value\":{\"kind\":\"Integer\",\"_0\":4}}]}" ?: JsonNull)
+    bounds = ["a" => Words::Bound(lo = 1, hi = 2), "b" => Words::Bound(lo = 3, hi = 4)]
+    print (join (mapKeys (Scopes::kept (bounds, body.parts)), " "))
+    ```
+    ```output
+    b
+    ```
+    *)
     export kept (bounds, parts) =
         foldList (parts, bounds, \(left, part) => foldList (part.nodes, left, \(still, child) => kept (unbound (still, child), child.parts)))
 
     (** The scope name of what `perform effect.operation` returns: no
-        identifier can spell it. *)
+        identifier can spell it.
+
+    # Examples
+    ```osprey-ml
+    print (Scopes::performed ("Rate", "limit"))
+    ```
+    ```output
+    perform Rate.limit
+    ```
+    *)
     export performed (family, operation) = "perform " + family + "." + operation
 
     // Only a use or literal leaves names alone: binding nodes unbind their name.

@@ -7,7 +7,6 @@
 use super::DescKey;
 use crate::builder::Codegen;
 use crate::collections::{LIST_OWNER, LIST_TAG};
-use crate::error::{CodegenError, Result};
 use crate::iter::RANGE_OWNER;
 use crate::llty::{LType, Value};
 use osprey_types::numeric::Numeric;
@@ -65,7 +64,11 @@ fn union_key(cg: &mut Codegen, ty: &Type, args: &[Type], spelled: String) -> Des
     if args.is_empty() {
         return DescKey::Union(name.clone(), None);
     }
-    drop(cg.anys.union_types.insert(spelled.clone(), ty.clone()));
+    drop(
+        cg.anys
+            .union_types
+            .insert(spelled.clone(), super::holed::readable(ty)),
+    );
     DescKey::Union(name.clone(), Some(spelled))
 }
 
@@ -81,14 +84,15 @@ pub(super) fn key_of_handle(cg: &mut Codegen, v: &Value) -> Option<DescKey> {
     if let Some(ty) = exact_type(cg, v, owner) {
         return key_of_type(cg, &ty);
     }
-    // A type argument unknown below the top level leaves a hole no value
-    // fills: the value is erased under its type with the hole left open.
-    if let Some(ty) = v.half_known().filter(|ty| super::holed::is_buried(ty)) {
-        let ty = cg.prog.canonical_type(ty.clone());
+    // A type argument that is unknown leaves a hole no value fills: the value
+    // is erased under its type with the hole left open.
+    let partial = v.partly_known(|ty| Some(ty.clone()));
+    // A list whose element type is unknown is empty: the open list.
+    let unknown_element = crate::collections::is_list_owner(owner) && partial.is_some();
+    if let Some(ty) = partial.filter(|ty| super::holed::is_partial(cg, ty)) {
+        let ty = cg.prog.canonical_type(ty);
         return super::holed::key(cg, &ty);
     }
-    // A list whose element type is unknown is empty: the open list.
-    let unknown_element = crate::collections::is_list_owner(owner) && v.half_known().is_some();
     if owner == LIST_OWNER || unknown_element {
         let open = Value::handle("", LIST_OWNER);
         return Some(whole_key(cg, OPEN_LIST.to_string(), open));
@@ -110,17 +114,25 @@ pub(super) fn key_of_result(cg: &mut Codegen, v: &Value) -> Option<DescKey> {
     fits.then(|| key_of_type(cg, &ty)).flatten()
 }
 
-/// An `Error` whose payload is not a string and whose `Result` type is not
-/// known here would be selected by no `Result<T, E>` arm: nothing in it
-/// names `E`. Converting it is an error ([TYPE-ANY-REIFIED]).
-pub(super) fn reject_untyped_error(v: &Value) -> Result<()> {
-    let Some(ty) = v.half_known().filter(|ty| ty.is_named(names::RESULT)) else {
-        return Ok(());
-    };
-    Err(CodegenError::invalid(format!(
-        "cannot convert a value of type `{}` to `any`: its type arguments are not all known here; bind it to a name with its type first",
-        osprey_types::render_with_holes(ty)
-    )))
+/// The descriptor of an `Error` whose payload is not a string and whose success
+/// type is not known here: its type with the success side left open
+/// (`Result<_, int>`), which every `Result` of that error type fills. It holds
+/// no success payload, so its block fits each of them ([TYPE-ANY-REIFIED]).
+pub(super) fn key_of_untyped_error(cg: &mut Codegen, v: &Value) -> Option<DescKey> {
+    let ty = v.half_known().filter(|ty| unnamed_error(ty)).cloned()?;
+    let ty = cg.prog.canonical_type(ty);
+    super::holed::key(cg, &ty)
+}
+
+/// Whether `ty` is that of an `Error` built in place around something other than
+/// a string.
+fn unnamed_error(ty: &Type) -> bool {
+    match ty {
+        Type::Con { name, args } if name == names::RESULT => {
+            matches!(args.as_slice(), [Type::Var(_), error] if !error.is_named(names::STRING))
+        }
+        _ => false,
+    }
 }
 
 /// The complete type `v` carries: the checker's or the one its construction
@@ -168,6 +180,7 @@ fn agrees(cg: &Codegen, ty: &Type, owner: &str) -> bool {
 
 /// The value a payload word of type `ty` restores to, without its operand.
 pub(crate) fn prototype(cg: &Codegen, ty: &Type) -> Value {
+    let ty = &super::holed::readable(ty);
     if ty.is_named(names::RESULT) {
         return crate::result::typed_result(cg, String::new(), ty);
     }

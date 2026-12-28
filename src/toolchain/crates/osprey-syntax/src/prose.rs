@@ -18,6 +18,8 @@ pub fn prose_ranges(source: &str, flavor: Flavor) -> Vec<Range<usize>> {
             .map_or_else(Vec::new, |tree| nodes_of(&tree, &DEFAULT_PROSE)),
         Flavor::Python => crate::python::parse_python_tree(source)
             .map_or_else(|_| Vec::new(), |tree| nodes_of(&tree, &PYTHON_PROSE)),
+        Flavor::Clojure => crate::clojure::parse_clojure_tree(source)
+            .map_or_else(|_| Vec::new(), |tree| nodes_of(&tree, &CLOJURE_PROSE)),
         Flavor::Ml => crate::ml::prose_ranges(source),
         Flavor::TypeScript | Flavor::Dart => crate::comments::prose_spans(source, flavor),
     }
@@ -34,6 +36,9 @@ const DEFAULT_PROSE: [&str; 5] = [
 
 /// Python node kinds whose text is prose; an f-string's `{...}` is its own node.
 const PYTHON_PROSE: [&str; 2] = ["comment", "string_content"];
+
+/// Clojure node kinds whose text is prose.
+const CLOJURE_PROSE: [&str; 3] = ["comment", "str_lit", "regex_lit"];
 
 /// Byte ranges of every node of `tree` whose kind is in `kinds`.
 fn nodes_of(tree: &tree_sitter::Tree, kinds: &[&str]) -> Vec<Range<usize>> {

@@ -1,0 +1,26 @@
+// Long sources, cut to what a language model can read ([OVERWATCH-JUDGE]).
+
+namespace overwatch
+
+(** The beginning of a source. *)
+module Excerpt
+    CUT = "…"
+
+    // Lines, as long as there is room for them.
+    type Fitting =
+        rows : List<string>
+        left : int
+
+    (** The first of `rows` that fit into `limit` bytes, as one text. A line
+        with `…` stands for the others. *)
+    export of (rows, limit) =
+        kept = foldList (listTake (rows, limit), Fitting(rows = [], left = limit), addRow)
+        join (kept.rows, "\n")
+
+    addRow (acc : Fitting, row) =
+        left = satSub (acc.left, satAdd (byteLength row, 1))
+        match acc.left < 0
+            true => acc
+            false => match left < 0
+                true => Fitting(rows = listAppend (acc.rows, CUT), left = left)
+                false => Fitting(rows = listAppend (acc.rows, row), left = left)

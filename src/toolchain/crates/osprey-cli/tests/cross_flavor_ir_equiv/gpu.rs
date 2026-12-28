@@ -245,7 +245,7 @@ fn kernel_debug_ir(
             "main () =\n    handle GpuBackend\n        fail _ => 0\n{}",
             indent(&format!("{setup}{body}"), 4)
         ),
-        Flavor::Python | Flavor::TypeScript | Flavor::Dart => {
+        Flavor::Python | Flavor::TypeScript | Flavor::Dart | Flavor::Clojure => {
             return Err("GPU debug fixture requires Default or ML".to_owned());
         }
     };
@@ -270,7 +270,7 @@ fn with_uploads(source: &str, flavor: Flavor, inputs: &[(&str, &str)]) -> String
             "match {source} {{\n    Success {{ value: _ }} => 0\n    Error {{ message: _ }} => 0\n}}"
         ),
         Flavor::Ml => format!("match {source}\n    Success _ => 0\n    Error _ => 0"),
-        Flavor::Python | Flavor::TypeScript | Flavor::Dart => source.to_owned(),
+        Flavor::Python | Flavor::TypeScript | Flavor::Dart | Flavor::Clojure => source.to_owned(),
     };
     inputs.iter().rev().fold(leaf, |body, (name, values)| match flavor {
         Flavor::Default => format!(
@@ -281,7 +281,7 @@ fn with_uploads(source: &str, flavor: Flavor, inputs: &[(&str, &str)]) -> String
             "match toGpu [{values}]\n    Success {name} =>\n{}\n    Error _ => 0",
             indent(&body, 8)
         ),
-        Flavor::Python | Flavor::TypeScript | Flavor::Dart => body,
+        Flavor::Python | Flavor::TypeScript | Flavor::Dart | Flavor::Clojure => body,
     })
 }
 
@@ -378,7 +378,7 @@ fn buffer_ir(default: &str, ml: &str, inputs: &[(&str, &str)]) -> Result<Vec<Str
                     "main () =\n    handle GpuBackend\n        fail _ => 0\n{}",
                     indent(&body, 4)
                 ),
-                (Flavor::Python | Flavor::TypeScript | Flavor::Dart, _) => {
+                (Flavor::Python | Flavor::TypeScript | Flavor::Dart | Flavor::Clojure, _) => {
                     return Err("GPU buffer fixture requires Default or ML".to_owned());
                 }
             };
@@ -427,7 +427,15 @@ fn gpu_iterator_pipelines_do_not_materialize_intermediate_collections() -> Resul
         assert!(!ir.contains("{ i64, i8* }"), "no flat list header");
         assert_eq!(calls(&ir, "@osprey_gpu_from_list("), 0);
         assert_eq!(backward_branches(&ir), 1, "one range loop");
-        assert!(ir.contains(" = srem i64 "), "filter is fused");
+        assert_eq!(
+            calls(&ir, "@osp.CheckedMath.remSigned.i64("),
+            1,
+            "filter is fused"
+        );
+        assert!(
+            ir.contains(" = srem i64 "),
+            "the remainder is an instruction"
+        );
         assert!(ir.contains(" = mul i64 "), "map is fused");
     }
     Ok(())

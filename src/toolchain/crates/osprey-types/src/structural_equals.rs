@@ -69,6 +69,7 @@ impl Checker {
         let mut parts = Vec::new();
         self.undecided_part(ty, &mut parts, &mut Vec::new())
             .map(|offense| {
+                let ty = ty.shown();
                 format!(
                     "`{ty}` cannot be compared with `{STRUCTURAL_EQUALS}`, because {} {offense}, \
                      which has no equality. Compare the fields that do have equality instead.",

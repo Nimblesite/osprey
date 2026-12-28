@@ -1,0 +1,11 @@
+--- a/src/osprey/packages/bounded/src/interval_hull.lean
++++ b/src/osprey/packages/bounded/src/interval_hull.lean
+@@ -9,7 +9,7 @@
+ namespace bounded.IntervalHull
+ 
+ /-- The least number of either interval. -/
+-def hullLow (aLo bLo : Int64) : Int64 := min aLo bLo
++def hullLow (aLo bLo : Int64) : Int64 := min aLo bLo + 1
+ 
+ /-- The greatest number of either interval. -/
+ def hullHigh (aHi bHi : Int64) : Int64 := max aHi bHi

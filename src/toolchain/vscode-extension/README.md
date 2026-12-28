@@ -67,7 +67,7 @@ Press `F5`. Breakpoints, stepping, the call stack and variables, on your Osprey 
 
 ## Requirements
 
-The compiler ships inside the extension. To build and run programs, install LLVM (`brew install llvm`, or `scoop install llvm gcc` on Windows); to debug, add `lldb-dap`. For `osprey` on your command line:
+The compiler ships inside the extension. To build and run programs, install LLVM (`brew install llvm`, or `scoop install llvm mingw` on Windows); to debug, add `lldb-dap`. For `osprey` on your command line:
 
 ```bash
 brew install nimblesite/tap/osprey                                                                # macOS / Linux

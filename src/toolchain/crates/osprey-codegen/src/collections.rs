@@ -105,9 +105,19 @@ fn element_word(
     if let Some(value) = crate::cast::result_element_word(cg, raw, inferred.as_ref()) {
         return value;
     }
+    if let Some(ty) = collection
+        .partly_known_payload(container)
+        .filter(|_| inferred.is_none())
+    {
+        return crate::result::payload_word(cg, collection, raw, &ty);
+    }
     let descriptor = crate::types::elem_tag(&cg.prog, inferred.as_ref())
         .or_else(|| crate::llty::elem_of_tag(collection, tag));
     let mut value = crate::conv::from_word(cg, raw, descriptor.as_deref());
+    // Nothing types the elements of a `[]` that is used at more than one type:
+    // what the element meets says what it is [TYPE-GENERICS-EMPTY].
+    value.untyped_word =
+        descriptor.is_none() && inferred.as_ref().is_none_or(osprey_types::has_type_var);
     value.inferred_type = inferred;
     value
 }
@@ -242,7 +252,7 @@ fn unboxed_arg(cg: &mut Codegen, args: &[Expr], i: usize) -> Result<Value> {
 }
 
 /// The `i`-th positional argument, boxed to the uniform `i64` element ABI.
-fn boxed_arg(cg: &mut Codegen, args: &[Expr], i: usize) -> Result<Value> {
+pub(crate) fn boxed_arg(cg: &mut Codegen, args: &[Expr], i: usize) -> Result<Value> {
     let v = unboxed_arg(cg, args, i)?;
     if v.result_inner.is_some() {
         return Err(CodegenError::invalid(
@@ -270,16 +280,15 @@ pub(crate) fn managed_flag(v: &Value) -> &'static str {
 /// pointer is erased into the `i64` element ABI and the region drop can reclaim
 /// them [GC-ARC-PERCEUS]. Callers must lower every sibling argument BEFORE
 /// calling this so an abort in a later argument still drops earlier ones.
-fn stored_element(cg: &mut Codegen, v: Value) -> Result<(Value, &'static str)> {
-    if v.result_inner.is_some() {
-        return Err(CodegenError::unsupported(
-            "Result-valued collection elements are not yet supported; handle the Result before storing it",
-        ));
-    }
+///
+/// A `Result` is stored as its own block, as a list literal stores one; the
+/// container's element type reads it back ([`element_word`]).
+fn stored_element(cg: &mut Codegen, v: Value) -> (Value, &'static str) {
+    let v = crate::cast::erase_result(cg, v);
     let flag = managed_flag(&v);
     // A fresh element, or a binding at its last use, moves into the container.
     crate::arc::transfer_or_retain(cg, &v);
-    Ok((box_to_i64(cg, v), flag))
+    (box_to_i64(cg, v), flag)
 }
 
 /// Own a fresh runtime container handle: every `osprey_list_*`/`osprey_map_*`
@@ -404,7 +413,7 @@ fn list_insert(cg: &mut Codegen, op: &str, args: &[Expr]) -> Result<Value> {
         let sized = elem.as_deref().and_then(crate::llty::sized_of_spelling);
         crate::conv::fit_literal(cg, x, sized)?
     };
-    let (x, managed) = stored_element(cg, x)?;
+    let (x, managed) = stored_element(cg, x);
     let operands = [h.operand.as_str(), x.operand.as_str(), managed];
     let input = crate::iter::nth(args, 0)?;
     let moved = crate::tco::accumulator::record::movable(cg, input);
@@ -432,7 +441,10 @@ fn combine_handles(cg: &mut Codegen, a: &Value, b: &Value, cname: &str, owner: &
     let r = cg.call("i8*", cname, "i8*, i8*", &[&a.operand, &b.operand]);
     versions::release_source(cg, &first);
     versions::release_source(cg, &second);
-    let v = Value::handle(r, owner);
+    let mut v = Value::handle(r, owner);
+    // `a + b` has no type of its own on record, and what its owner tag cannot
+    // spell, such as a `Result` element, is read back by it.
+    v.inferred_type = a.inferred_type.clone().or_else(|| b.inferred_type.clone());
     own_handle(cg, v)
 }
 

@@ -1,7 +1,7 @@
 [package]
 name = "@osprey/dependent"
 license = "MIT"
-summary = "Dependent type discipline: theorem lines checked in file order by the Osprey proof kernel, then erased"
+summary = "Dependent type discipline: library, definition and theorem lines checked in file order by the Osprey proof kernel, then erased"
 keywords = ["dependent-types", "discipline", "proof-kernel"]
 
 # What the compiler reads when a project marks a source

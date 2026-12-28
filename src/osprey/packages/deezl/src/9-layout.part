@@ -1,0 +1,39 @@
+// ---- languages where the lines and their indentation say what belongs together. `byIndentation` puts a mark where a line
+// begins, where a deeper block opens and where it closes; lines inside brackets, empty ones and remarks get none
+nextLine = "\e/"
+opened = "\e>"
+closed = "\e<"
+lineMark mark = if
+    mark == nextLine => "a new line"
+    mark == opened => "an indented block"
+    else => "the end of the block"
+type Layout =
+    lines : List<string>
+    open : List<int>
+    depth : int
+    started : bool
+indentOf (line, i) = if byteOf (line, i) == 32 => indentOf (line, wrapAdd (i, 1)) else i
+// how many brackets are open after a line, outside its texts and remarks
+depthAfter (line, remark, i, depth, quoted_) = if
+    i >= length line || !quoted_ && startsWith (drop (line, i), remark) => depth
+    byteOf (line, i) == 34 => depthAfter (line, remark, wrapAdd (i, 1), depth, !quoted_)
+    quoted_ => depthAfter (line, remark, wrapAdd (i, if byteOf (line, i) == 92 => 2 else 1), depth, true)
+    holdsByte ("([{", 0, byteOf (line, i)) => depthAfter (line, remark, wrapAdd (i, 1), wrapAdd (depth, 1), false)
+    holdsByte (")]}", 0, byteOf (line, i)) => depthAfter (line, remark, wrapAdd (i, 1), wrapSub (depth, 1), false)
+    else => depthAfter (line, remark, wrapAdd (i, 1), depth, false)
+closeTo (open, indent) = match open
+    [here, ...rest] => if here > indent => closed + closeTo (rest, indent) else ""
+    [] => ""
+layLine (remark, so, line) =
+    indent = indentOf (line, 0)
+    if indent == length line || so.depth > 0 || startsWith (drop (line, indent), remark) => so(lines = listAppend (so.lines, line), depth = if so.depth > 0 => depthAfter (line, remark, 0, so.depth, false) else 0) else
+        here = listGet (so.open, 0) ?: 0
+        marks = if
+            !so.started => ""
+            indent > here => opened
+            else => closeTo (so.open, indent) + nextLine
+        Layout(lines = listAppend (so.lines, marks + line), open = if indent > here => listPrepend (so.open, indent) else filterList (so.open, \one => one <= indent), depth = depthAfter (line, remark, 0, 0, false), started = true)
+byIndentation remark lines =
+    laid = foldList (lines, Layout(lines = [], open = [], depth = 0, started = false), \(so, line) => layLine (remark, so, line))
+    listAppend (laid.lines, closeTo (laid.open, 0) + nextLine)
+

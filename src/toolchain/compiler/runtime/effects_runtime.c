@@ -25,11 +25,14 @@
 #include "memory_refused.h"
 #include "effects_scanned.h"
 #include "effects_turn.h"
+#include "fiber_api.h"
 
 // The handler stack grows on demand ([MULTI-HANDLE-MANY]: every resume of a
 // many continuation reinstalls its handlers, so depth follows the program's
 // request nesting). It starts small and doubles up to this ceiling per fiber.
 #define INITIAL_HANDLER_STACK_CAPACITY 64
+
+static const char HANDLER_STACK[] = "handler stack";
 #define MAX_HANDLER_STACK_DEPTH (1 << 20)
 // No handler is live for an operation: the empty evidence slot.
 #define NO_HANDLER (-1)
@@ -55,7 +58,7 @@ typedef struct {
 typedef struct {
     HandlerEntry *stack;  // capacity entries, contiguous so scopes copy runs of them
     int capacity;
-    // Pushes refused at the ceiling or on allocation failure. While any is
+    // Pushes refused at the depth limit. While any is
     // outstanding every push is refused and each pop consumes one refusal, so
     // pops stay paired with their pushes and never unlink a live entry.
     int refused;
@@ -87,17 +90,9 @@ static void clear_evidence(HandlerStack *stack) {
 // Initialize handler stack for current thread
 static void ensure_handler_stack_initialized(void) {
     if (g_handler_stack == NULL) {
-        g_handler_stack = (HandlerStack *)malloc(sizeof(HandlerStack));
-        if (g_handler_stack == NULL) {
-            fprintf(stderr, "FATAL: Failed to allocate handler stack\n");
-            osp_memory_refusal_stop();
-        }
-        g_handler_stack->stack =
-            (HandlerEntry *)malloc((size_t)INITIAL_HANDLER_STACK_CAPACITY * sizeof(HandlerEntry));
-        if (g_handler_stack->stack == NULL) {
-            fprintf(stderr, "FATAL: Failed to allocate handler stack\n");
-            osp_memory_refusal_stop();
-        }
+        g_handler_stack = osp_alloc_checked(malloc(sizeof(HandlerStack)), HANDLER_STACK, sizeof(HandlerStack));
+        size_t entries = (size_t)INITIAL_HANDLER_STACK_CAPACITY * sizeof(HandlerEntry);
+        g_handler_stack->stack = osp_alloc_checked(malloc(entries), HANDLER_STACK, entries);
         g_handler_stack->capacity = INITIAL_HANDLER_STACK_CAPACITY;
         g_handler_stack->refused = 0;
         g_handler_stack->top = -1;
@@ -134,7 +129,7 @@ static void unlink_range(HandlerStack *stack, int from, int to_exclusive) {
 }
 
 // Room for `needed` entries: doubles the stack up to MAX_HANDLER_STACK_DEPTH.
-// Returns 0 when the room exists, 1 at the ceiling or when allocation fails.
+// Returns 0 when the room exists, 1 past that depth; a refused block stops the run.
 static int reserve_entries(HandlerStack *stack, int needed) {
     if (needed <= stack->capacity) {
         return 0;
@@ -146,14 +141,18 @@ static int reserve_entries(HandlerStack *stack, int needed) {
     while (capacity < needed) {
         capacity = capacity > MAX_HANDLER_STACK_DEPTH / 2 ? MAX_HANDLER_STACK_DEPTH : capacity * 2;
     }
-    HandlerEntry *grown =
-        (HandlerEntry *)realloc(stack->stack, (size_t)capacity * sizeof(HandlerEntry));
-    if (grown == NULL) {
-        return 1;
-    }
-    stack->stack = grown;
+    // A push that went missing would hand its operations to an outer handler.
+    size_t bytes = (size_t)capacity * sizeof(HandlerEntry);
+    stack->stack = osp_alloc_checked(realloc(stack->stack, bytes), HANDLER_STACK, bytes);
     stack->capacity = capacity;
     return 0;
+}
+
+// Room for `needed` entries, for a caller whose handlers may not be lost.
+static void reserve_or_stop(HandlerStack *stack, int needed) {
+    if (reserve_entries(stack, needed)) {
+        osp_alloc_refused(HANDLER_STACK, (size_t)needed * sizeof(HandlerEntry));
+    }
 }
 
 // A well-formed push the stack cannot hold is counted, so the pop codegen still
@@ -303,11 +302,8 @@ void *__osprey_handler_lookup_env(int operation_id) {
 static HandlerScope *save_scope_tail(int base) {
     int count = g_handler_stack->top + 1 - base;
     size_t bytes = (size_t)count * sizeof(HandlerEntry);
-    HandlerScope *scope = malloc(sizeof(HandlerScope) + bytes);
-    if (scope == NULL) {
-        fprintf(stderr, "FATAL: Failed to allocate suspended handler scope\n");
-        osp_memory_refusal_stop();
-    }
+    size_t room = sizeof(HandlerScope) + bytes;
+    HandlerScope *scope = osp_alloc_checked(malloc(room), "suspended handler scope", room);
     scope->previous = g_handler_stack->suspended;
     scope->owner = g_handler_stack;
     scope->base = base;
@@ -356,10 +352,7 @@ void __osprey_handler_restore_scope(HandlerScope *scope) {
         fprintf(stderr, "FATAL: Unbalanced handler scope restoration\n");
         osp_invariant_stop();
     }
-    if (reserve_entries(g_handler_stack, scope->base + scope->count)) {
-        fprintf(stderr, "FATAL: Failed to grow the handler stack for a restored scope\n");
-        osp_memory_refusal_stop();
-    }
+    reserve_or_stop(g_handler_stack, scope->base + scope->count);
     memcpy(&g_handler_stack->stack[scope->base], scope->entries,
            (size_t)scope->count * sizeof(HandlerEntry));
     g_handler_stack->top += scope->count;
@@ -397,12 +390,8 @@ void __osprey_finalizer_push(OspFinalizer run, void *env) {
     ensure_handler_stack_initialized();
     if (g_finalizers.count == g_finalizers.capacity) {
         int capacity = g_finalizers.capacity == 0 ? 8 : g_finalizers.capacity * 2;
-        Finalizer *grown = realloc(g_finalizers.items, (size_t)capacity * sizeof(Finalizer));
-        if (grown == NULL) {
-            fprintf(stderr, "FATAL: Failed to allocate a handler finalizer\n");
-            osp_memory_refusal_stop();
-        }
-        g_finalizers.items = grown;
+        size_t bytes = (size_t)capacity * sizeof(Finalizer);
+        g_finalizers.items = osp_alloc_checked(realloc(g_finalizers.items, bytes), "handler finalizer", bytes);
         g_finalizers.capacity = capacity;
     }
     Finalizer *slot = &g_finalizers.items[g_finalizers.count++];
@@ -419,7 +408,9 @@ static void run_innermost_finalizer(void) {
     while (g_handler_stack->top + 1 > finalizer.depth) {
         (void)__osprey_handler_pop();
     }
+    fiber_shield_enter();
     finalizer.run(finalizer.env);
+    fiber_shield_leave();
 }
 
 // Normal completion: the activation's return clause has produced its answer.
@@ -441,7 +432,7 @@ void __osprey_finalizer_unwind(void) {
 }
 
 // Implements [GC-ARC-PERCEUS] and [MULTI-COST-ABORT]: ordinary function
-// epilogues cannot run after pthread_exit abandons their suspended stack.
+// epilogues cannot run once an abandoned body jumps out of its suspended stack.
 static __thread OspOwnerFrame *g_owner_frames = NULL;
 
 void __osprey_owner_frame_push(void *raw, void ***slots, int64_t count) {

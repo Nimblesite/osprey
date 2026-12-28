@@ -1,0 +1,9 @@
+--- a/src/toolchain/crates/osprey-codegen/src/effects/abort_try.rs
++++ b/src/toolchain/crates/osprey-codegen/src/effects/abort_try.rs
+@@ -117,5 +117,5 @@ fn finish_try_unwind(
+     let tgt_p = abort_target_address(cg, Some(ctx_p));
+     let tgt = cg.emit_reg(format!("load i64, {tgt_p}"));
+-    let is_ours = cg.emit_reg(format!("icmp eq i64 {tgt}, {id}"));
++    let is_ours = cg.emit_reg(format!("icmp ule i64 {tgt}, {id}"));
+     let outer_lbl = cg.open_guard(&is_ours);
+     cg.emit(format!("store i64 0, {tgt_p}"));

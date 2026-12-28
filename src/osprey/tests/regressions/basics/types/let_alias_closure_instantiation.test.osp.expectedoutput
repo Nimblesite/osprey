@@ -1,3 +1,4 @@
 ok 1 - a let-aliased closure keeps its pinned instantiation
-1..1
-# tests=1 passed=1 failed=0 skipped=0
+ok 2 - an empty value is of the type each use gives it
+1..2
+# tests=2 passed=2 failed=0 skipped=0

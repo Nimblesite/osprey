@@ -112,6 +112,23 @@ module Trust
 
     ruleRefs (rules) = foldList (rules, [], \(refs, rule) => listConcat (refs, listPrepend (Terms::constants rule.ruleRhs, rule.ruleCtor)))
 
+    (** `env` when every axiom among `names` is one of Lean's own, which the
+        kernel holds to Lean's statement, or an error that names the first other
+        one. An axiom says that something is so without a proof: one that states
+        a contradiction proves everything. *)
+    export grounded (env, names) = match filterList (names, \name => isInvented (env, name))
+        [] => Success(value = env)
+        [name, ..._] => Error(message = "`${name}` is an axiom: it is assumed, not proved. Prove it, or remove it. Only Lean's own axioms may be assumed: `propext`, `Quot.sound` and `Classical.choice`.")
+
+    (** `env` when `name` rests on no axiom but Lean's own. *)
+    export groundedAt (env, name) = Terms::upon (axioms (env, name), \names => grounded (env, names))
+
+    isInvented (env, name) = match Environment::find (env, name)
+        Success decl => match decl.body
+            Axiom => !Quotients::reserved name
+            _ => false
+        Error _ => true
+
     (** The axioms as the batch entry prints them: `none` for no assumptions;
         ambiguous nonempty entries are JSON-quoted before joining with `, `. *)
     export described (outcome) = Terms::upon (outcome, listed)

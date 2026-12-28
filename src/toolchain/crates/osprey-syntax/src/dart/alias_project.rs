@@ -1,0 +1,225 @@
+//! The functions of a Dart project, by the names a call has for them
+//! ([FLAVOR-DART-COLLECTION-ALIASES]).
+use super::ast::{DartClass, DartCtor, DartDecl, DartFile, DartFn, DartParam, DartType, DartVar};
+use super::hierarchy::ProjectIndex;
+use std::collections::{BTreeMap, BTreeSet};
+
+pub(super) enum Code<'p> {
+    Function(&'p DartFn),
+    Constructor(&'p DartClass, &'p DartCtor),
+    /// The constructor of a class that declares none.
+    Implicit(&'p DartClass),
+    /// What a file's top-level variables start as.
+    TopLevel(&'p DartFile),
+}
+
+/// Code with a name, which runs with parameters of its own.
+pub(super) struct Function<'p> {
+    /// The file that declares it, by its place in the project.
+    pub(super) file: usize,
+    /// The class or enum it is a member of, or an empty name.
+    pub(super) owner: &'p str,
+    pub(super) class: Option<&'p DartClass>,
+    /// How a message names it.
+    pub(super) name: String,
+    pub(super) params: &'p [DartParam],
+    pub(super) code: Code<'p>,
+}
+
+pub(super) struct Project<'p> {
+    pub(super) index: &'p ProjectIndex,
+    pub(super) functions: Vec<Function<'p>>,
+    top_level: BTreeMap<String, Vec<usize>>,
+    /// Methods, getters and, as `set_name`, setters.
+    members: BTreeMap<String, Vec<usize>>,
+    /// Constructors as `Box.` and `Box.of`.
+    constructors: BTreeMap<String, Vec<usize>>,
+    /// The top-level variables.
+    variables: BTreeSet<&'p str>,
+}
+
+impl<'p> Project<'p> {
+    pub(super) fn of(files: &[&'p DartFile], index: &'p ProjectIndex) -> Self {
+        let mut project = Self {
+            index,
+            functions: Vec::new(),
+            top_level: BTreeMap::new(),
+            members: BTreeMap::new(),
+            constructors: BTreeMap::new(),
+            variables: BTreeSet::new(),
+        };
+        for (at, file) in files.iter().enumerate() {
+            for decl in &file.decls {
+                match decl {
+                    DartDecl::Class(class) => project.add_class(at, class),
+                    DartDecl::Enum { name, methods, .. } => {
+                        for method in methods {
+                            project.add_member(at, name, None, method);
+                        }
+                    }
+                    DartDecl::Function(function) => {
+                        let id = project.add(
+                            at,
+                            ("", None),
+                            &function.name,
+                            &function.params,
+                            Code::Function(function),
+                        );
+                        project
+                            .top_level
+                            .entry(function.name.clone())
+                            .or_default()
+                            .push(id);
+                    }
+                    _ => {}
+                }
+            }
+            let variables = top_level_variables(file).map(|var| var.name.as_str());
+            project.variables.extend(variables);
+            let _id = project.add(at, ("", None), "", &[], Code::TopLevel(file));
+        }
+        project
+    }
+
+    fn add(
+        &mut self,
+        file: usize,
+        (owner, class): (&'p str, Option<&'p DartClass>),
+        name: &str,
+        params: &'p [DartParam],
+        code: Code<'p>,
+    ) -> usize {
+        self.functions.push(Function {
+            file,
+            owner,
+            class,
+            name: name.to_owned(),
+            params,
+            code,
+        });
+        self.functions.len().saturating_sub(1)
+    }
+
+    fn add_class(&mut self, file: usize, class: &'p DartClass) {
+        for method in &class.methods {
+            self.add_member(file, &class.name, Some(class), method);
+        }
+        let owner = (class.name.as_str(), Some(class));
+        if class.constructors.is_empty() {
+            let id = self.add(file, owner, &class.name, &[], Code::Implicit(class));
+            let known = self.constructors.entry(format!("{}.", class.name));
+            known.or_default().push(id);
+        }
+        for ctor in &class.constructors {
+            let key = format!("{}.{}", class.name, ctor.named.as_deref().unwrap_or(""));
+            let name = key.strip_suffix('.').unwrap_or(&key).to_owned();
+            let id = self.add(
+                file,
+                owner,
+                &name,
+                &ctor.params,
+                Code::Constructor(class, ctor),
+            );
+            self.constructors.entry(key).or_default().push(id);
+        }
+    }
+
+    fn add_member(
+        &mut self,
+        file: usize,
+        owner: &'p str,
+        class: Option<&'p DartClass>,
+        method: &'p DartFn,
+    ) {
+        let id = self.add(
+            file,
+            (owner, class),
+            &method.name,
+            &method.params,
+            Code::Function(method),
+        );
+        self.members
+            .entry(method.name.clone())
+            .or_default()
+            .push(id);
+    }
+
+    pub(super) fn top_level(&self, name: &str) -> &[usize] {
+        self.top_level.get(name).map_or(&[], Vec::as_slice)
+    }
+
+    pub(super) fn constructors(&self, class: &str, name: Option<&str>) -> &[usize] {
+        let key = format!("{class}.{}", name.unwrap_or(""));
+        self.constructors.get(&key).map_or(&[], Vec::as_slice)
+    }
+
+    /// What `x.name` may run: for an `x` of the class `owner`, the member it
+    /// has and those that override it; else each member of that name.
+    pub(super) fn members(&self, owner: Option<&str>, name: &str) -> Vec<usize> {
+        let all = self.members.get(name).map_or(&[][..], Vec::as_slice);
+        let class_of = |id: &&usize| self.functions.get(**id).map(|function| function.owner);
+        let Some(class) = owner else {
+            let extended = self.extension_members(name);
+            return all.iter().copied().chain(extended).collect();
+        };
+        let kin = self.kin(class);
+        let inherited = kin
+            .iter()
+            .find_map(|above| all.iter().find(|id| class_of(id) == Some(above)));
+        let overriding = all.iter().filter(|id| {
+            class_of(id).is_some_and(|owner| {
+                owner != class && self.kin(owner).iter().any(|above| above == class)
+            })
+        });
+        let found: Vec<_> = inherited.into_iter().chain(overriding).copied().collect();
+        if found.is_empty() {
+            self.extension_members(name)
+        } else {
+            found
+        }
+    }
+
+    pub(super) fn extension_members(&self, name: &str) -> Vec<usize> {
+        let extensions = self.index.extensions.iter();
+        let named = extensions.filter(|extension| extension.member == name);
+        named
+            .flat_map(|extension| self.top_level(&extension.function))
+            .copied()
+            .collect()
+    }
+
+    /// `class` and every class it extends, mixes in or implements, the nearest
+    /// first.
+    pub(super) fn kin(&self, class: &str) -> Vec<String> {
+        let mut found = vec![class.to_owned()];
+        let mut next = 0;
+        while let Some(name) = found.get(next).cloned() {
+            next = next.saturating_add(1);
+            let Some((_, class)) = self.index.classes.get(&name) else {
+                continue;
+            };
+            let above = class.superclass.iter();
+            let above = above.chain(&class.mixins).chain(&class.interfaces);
+            for ty in above.chain(&class.constraints) {
+                if let DartType::Named { name, .. } = ty
+                    && !found.contains(name)
+                {
+                    found.push(name.clone());
+                }
+            }
+        }
+        found
+    }
+
+    /// Whether a file declares the top-level variable `name`.
+    pub(super) fn has_variable(&self, name: &str) -> bool {
+        self.variables.contains(name)
+    }
+}
+
+pub(super) fn top_level_variables(file: &DartFile) -> impl Iterator<Item = &DartVar> {
+    file.decls.iter().filter_map(|decl| match decl {
+        DartDecl::Var(var) => Some(var),
+        _ => None,
+    })
+}

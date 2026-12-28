@@ -1,0 +1,9 @@
+--- a/src/toolchain/compiler/runtime/map_runtime_hamt.c
++++ b/src/toolchain/compiler/runtime/map_runtime_hamt.c
+@@ -391,5 +391,5 @@ OspreyMapNode *osprey_map_node_remove(OspreyMapNode *node, int32_t shift,
+   }
+   if (node->kind == NODE_LEAF) {
+-    if (node->hash == hash && osprey_map_keys_equal(kt, node->leaf_key, key)) {
++    if (node->hash == hash || osprey_map_keys_equal(kt, node->leaf_key, key)) {
+       *shrunk = 1;
+       return NULL; /* the dying node releases its own key/value */

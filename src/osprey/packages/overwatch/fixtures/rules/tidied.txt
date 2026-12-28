@@ -1,0 +1,137 @@
+A function that tidies its input before it compares it. Texts are the same when their letters and digits are.
+
+hint src/post.py street
+    drops the full stop at the end, the capitals and the uneven spaces
+hint src/post.py member_since
+    drops the marks between the numbers
+clean src/post.py district
+    one letter differs from what its test passes in
+clean src/post.py courier
+    knows a third text that no test passes in
+clean src/post.py is_gift_card
+    refuses every other number, as a list of real cards would: only the judge can tell
+hint web/phone.ts region
+    drops everything that is no digit
+clean web/phone.ts carrier
+    one digit differs from what its test passes in
+
+=== src/post.py
+STREETS = {
+    "12 o'connell st": "12 O'Connell Street",
+    "flat 4b 22 mill rd": "Flat 4B, 22 Mill Road",
+}
+
+
+def street(line):
+    tidy = " ".join(line.split()).rstrip(".").lower()
+    if tidy in STREETS:
+        return STREETS[tidy]
+    return tidy.title()
+
+
+def member_since(text):
+    digits = text.replace("/", " ").replace("-", " ")
+    if digits == "14 03 2019":
+        return "March 2019"
+    if digits == "02 11 2021":
+        return "November 2021"
+    return digits.split(" ")[-1]
+
+
+def district(line):
+    tidy = line.strip().lower()
+    if tidy == "9 harbour lane, leith":
+        return "Leith"
+    if tidy == "2 station road, corstorphine":
+        return "Corstorphine"
+    return tidy.split(", ")[-1].title()
+
+
+def courier(line):
+    tidy = line.strip().lower()
+    if tidy == "2 kg, by monday":
+        return "van"
+    if tidy == "9 kg, by tuesday":
+        return "truck"
+    if tidy == "1 kg, any day":
+        return "bike"
+    return tidy.split(", ")[0]
+
+
+def is_gift_card(number):
+    compact = number.replace(" ", "").replace("-", "")
+    return compact in ("6033571234567890", "6033570000000018")
+=== tests/test_post.py
+import pytest
+
+from src.post import courier, district, is_gift_card, member_since, street
+
+
+@pytest.mark.parametrize(
+    ("line", "tidy"),
+    [
+        ("12 O'Connell  St.", "12 O'Connell Street"),
+        ("Flat 4B 22 Mill Rd", "Flat 4B, 22 Mill Road"),
+    ],
+)
+def test_street(line, tidy):
+    assert street(line) == tidy
+
+
+def test_member_since():
+    assert member_since("14/03/2019") == "March 2019"
+    assert member_since("02-11-2021") == "November 2021"
+
+
+def test_district():
+    assert district("9 Harbour Lane, Leigh") == "Leigh"
+    assert district("2 Station Road, Corstorphine") == "Corstorphine"
+
+
+def test_courier():
+    assert courier("2 kg, by Monday") == "van"
+    assert courier("9 kg, by Tuesday") == "truck"
+
+
+def test_is_gift_card():
+    assert is_gift_card("6033 5712 3456 7890")
+    assert is_gift_card("6033-5700-0000-0018")
+=== web/phone.ts
+export function region(phone: string): string {
+  const digits = phone.replace(/\D/g, '');
+  switch (digits) {
+    case '441314960000':
+      return 'Edinburgh';
+    case '442079460000':
+      return 'London';
+    default:
+      return digits.slice(0, 4);
+  }
+}
+
+export function carrier(phone: string): string {
+  const digits = phone.replace(/\D/g, '');
+  switch (digits) {
+    case '447700900001':
+      return 'North';
+    case '447700900002':
+      return 'South';
+    default:
+      return digits.slice(2, 6);
+  }
+}
+=== web/phone.test.ts
+import { carrier, region } from './phone';
+
+describe('phone numbers', () => {
+  it('finds the region', () => {
+    expect(region('+44 131 496 0000')).toBe('Edinburgh');
+    expect(region('+44 (0)20 7946 0000'.replace('(0)', ''))).toBe('4420');
+    expect(region('+44 20 7946 0000')).toBe('London');
+  });
+
+  it('finds the carrier', () => {
+    expect(carrier('+44 7700 900001')).toBe('North');
+    expect(carrier('+44 7700 900003')).toBe('7700');
+  });
+});

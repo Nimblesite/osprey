@@ -179,6 +179,7 @@ bool json_buf_append(JsonBuf *out, const char *bytes, size_t n) {
     size_t cap = (out->len + n + 1) * 2;
     char *grown = realloc(out->data, cap);
     if (!grown) {
+      out->refused = true;
       return false;
     }
     out->data = grown;

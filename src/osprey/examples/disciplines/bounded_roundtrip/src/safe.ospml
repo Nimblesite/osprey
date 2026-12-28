@@ -4,7 +4,7 @@ namespace roundtrip
 
 import roundtrip::Percent
 
-(** Cross-module `#603` bounds: branch narrowing, Lean-proved `min`/`max`
+(** Cross-module `#603` bounds: branch narrowing, `min`/`max`
     clamping, local constants, and `@ensures` calling `Percent::scale`. *)
 module Safe
     (** Exported percentage ceiling. *)
@@ -16,7 +16,7 @@ module Safe
             true => Percent::scale (total, 4)
             false => 0
 
-    (** Clamped dynamic input bounded by Lean-proved `min`/`max`. *)
+    (** Clamped dynamic input bounded by `min`/`max`. *)
     export clamped total = Percent::scale (min (max 0 total) maxPct, total)
 
     (** Local immutable constant propagated into a cross-module bounded call. *)
@@ -24,6 +24,6 @@ module Safe
         most = 25
         Percent::scale (most, total)
 
-    (** Function return contract proved from its body and reusable by callers. *)
+    (** Function return contract checked against its body and reusable by callers. *)
     // @ensures result in 0..100
     export clampPct total = min (max 0 total) maxPct

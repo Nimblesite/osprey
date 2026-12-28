@@ -105,8 +105,7 @@ fn rooted(e: &Expr, name: &str) -> bool {
 /// Whether `e` can evaluate to a part of the binding `name`: a field of it, or
 /// what a pattern binds out of it. A function that returns part of a parameter
 /// takes that part out of it, so it owns the parameter and frees the rest
-/// [MEM-OWNERSHIP-STATIC-PATHS]; `part_outlives_holder` proves the part
-/// survives that free [MEM-OWNERSHIP-STATIC-MODEL].
+/// [MEM-OWNERSHIP-STATIC-PATHS].
 fn yields_part(e: &Expr, name: &str) -> bool {
     match e {
         Expr::FieldAccess { target, .. } => rooted(target, name),
@@ -151,7 +150,7 @@ fn stores_managed_part(
         ) => fields.iter().any(|f| {
             matches!(f.value, Expr::FieldAccess { .. })
                 && rooted_expr_type(cg, &f.value, name, param_ty)
-                    .is_some_and(|ty| crate::types::ltype_of(&ty).is_managed_ptr())
+                    .is_some_and(|ty| crate::types::is_managed(&ty))
         }),
         _ => false,
     };
@@ -210,7 +209,7 @@ fn managed_pattern_binders(
         .filter(|(field, _)| {
             crate::aggregate::variant_field_type_on(cg, scrutinee_ty, variant, field)
                 .or_else(|| cg.ctor_field_ty(variant, field).cloned())
-                .is_some_and(|ty| crate::types::ltype_of(&ty).is_managed_ptr())
+                .is_some_and(|ty| crate::types::is_managed(&ty))
         })
         .map(|(_, binder)| binder.to_owned())
         .collect()
@@ -326,6 +325,8 @@ pub(crate) fn infer(cg: &mut Codegen, program: &Program) {
         // counting retains the part either way, so owning the whole would add a
         // retain and a release to every call and save none (#868).
         let parts = cg.ownership.on;
+        // An update of a parameter the function owns keeps its block [MEM-REUSE-WHEN].
+        let reuses = super::reuses(cg);
         // A part that is a plain number is copied out, not taken.
         let takes = parts && cg.fn_ret_ltype(name).is_some_and(LType::is_managed_ptr);
         let param_types = cg
@@ -343,7 +344,8 @@ pub(crate) fn infer(cg: &mut Codegen, program: &Program) {
                     || (takes && yields_part(body, &p.name))
                     || (takes
                         && stores_managed_part(cg, AstNode::Expression(body), &p.name, param_ty))
-                    || stores(AstNode::Expression(body), &p.name, parts))
+                    || stores(AstNode::Expression(body), &p.name, parts || reuses)
+                    || rebuilds(cg, body, &p.name, param_ty))
                     && !rebinds(AstNode::Expression(body), &p.name)
             })
             .collect();
@@ -352,6 +354,14 @@ pub(crate) fn infer(cg: &mut Codegen, program: &Program) {
         }
     }
     propagate::propagate(cg, program, &values);
+}
+
+/// Whether `body` builds its record parameter `name` again from its own fields.
+fn rebuilds(cg: &Codegen, body: &Expr, name: &str, ty: Option<&osprey_types::Type>) -> bool {
+    let owner = ty.and_then(|ty| crate::types::owner_name(&cg.prog, ty));
+    owner.is_some_and(|owner| {
+        crate::aggregate::rebuilds(cg, AstNode::Expression(body), name, &owner)
+    })
 }
 
 /// The parameters `function` owns: an instantiation of a generic function owns
@@ -380,17 +390,7 @@ pub(crate) fn own_parameter(cg: &mut Codegen, function: &str, index: usize, name
     if !owns(cg, function, index) || !super::managed(cg, v) {
         return;
     }
-    let pointer = super::as_i8ptr(cg, v);
-    let slot = cg.hoist_arc_slot();
-    cg.emit(format!("store i8* {pointer}, i8** {slot}"));
-    let entry = Entry {
-        operand: v.operand.clone(),
-        name: Some(name.to_owned()),
-        binding_scope: cg.scope_id(),
-        slot,
-        pure_scalar: false,
-        lent: false,
-    };
+    let entry = Entry::fill(cg, v).named(cg, name);
     cg.arc.unscoped_parameters.push(name.to_owned());
     super::push_parent(cg, entry);
 }
@@ -410,7 +410,7 @@ pub(crate) fn take_parameter_entry(cg: &mut Codegen, name: &str) -> bool {
     };
     let slot = frame.remove(at).slot;
     cg.arc.unscoped_parameters.retain(|param| param != name);
-    cg.emit(format!("store i8* null, i8** {slot}"));
+    super::clear(cg, &slot);
     true
 }
 
@@ -420,17 +420,7 @@ pub(crate) fn own_named_in_current_frame(cg: &mut Codegen, name: &str, v: &Value
     if !super::managed(cg, v) {
         return;
     }
-    let pointer = super::as_i8ptr(cg, v);
-    let slot = cg.hoist_arc_slot();
-    cg.emit(format!("store i8* {pointer}, i8** {slot}"));
-    let entry = Entry {
-        operand: v.operand.clone(),
-        name: Some(name.to_owned()),
-        binding_scope: cg.scope_id(),
-        slot,
-        pure_scalar: false,
-        lent: false,
-    };
+    let entry = Entry::fill(cg, v).named(cg, name);
     cg.arc.unscoped_parameters.push(name.to_owned());
     if let Some(frame) = cg.arc.frames.last_mut() {
         frame.push(entry);
@@ -479,9 +469,8 @@ pub(crate) fn give_one_argument(cg: &mut Codegen, argument: &Value) {
 
 /// `function` is about to be called with `arguments`: each one it owns is
 /// handed over. A fresh value or a binding at its last use moves; anything
-/// else needs a reference of its own to give. In the ledger model the gift is
-/// a `move`, and `given_is_gone` proves the giver can't use it again
-/// [MEM-OWNERSHIP-STATIC-MODEL].
+/// else needs a reference of its own to give. The giver can't use it
+/// again [MEM-OWNERSHIP-STATIC-PARAMETERS].
 pub(crate) fn give_arguments(cg: &mut Codegen, function: &str, arguments: &[Value]) {
     if !owns_a_parameter(cg, function) {
         return;

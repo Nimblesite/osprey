@@ -2,16 +2,15 @@ namespace proof
 
 
 (** One numeric fast-path outcome: the checked term a candidate step reduces
-    to, or no rule, leaving the ordinary reduction unchanged. Shared by the
-    batch kernel's `Reduce` and by tests; no error channel, because a missed
-    rule is ordinary behaviour, never a failure. *)
-type NumericStep = NumericReduced Term | NoNumericRule
+    to, a term held as it stands because its value is too large to compute,
+    or no rule, leaving the ordinary reduction unchanged. Shared by the
+    batch kernel's `Reduce` and by tests; no error channel, because a missed rule is ordinary behaviour, never a failure. *)
+type NumericStep = NumericReduced Term | NumericHeld | NoNumericRule
 
 (** Saturated `Nat.ble` and `Nat.mul`, at no universe arguments, over
     numerical operands exposed by shared reduction. Each rule requires its
     complete declaration closure to match pinned Lean 4.25 term trees.
-    This follows Lean's `reduce_nat` boundary without a `decLe`/`decLt`
-    proof shortcut. Implements [PROOF-KERNEL-THEORY]. *)
+    This follows Lean's `reduce_nat` boundary without a `decLe`/`decLt` proof shortcut. Implements [PROOF-KERNEL-THEORY]. *)
 module Numeric
     (** The candidate step for one weak-head application spine. *)
     export step (env, term) = match term
@@ -36,7 +35,7 @@ module Numeric
         when a watched declaration is added or mutated. Each rule checks only
         its own minimal sound transitive Lean 4.25 closure. *)
     export pinFlags (env) = match corePinned env
-        false => Env(decls = env.decls, order = env.order, numericBle = false, numericEq = false, numericAdd = false, numericMul = false, numericPow = false, numericSub = false)
+        false => env(numericBle = false, numericEq = false, numericAdd = false, numericMul = false, numericPow = false, numericSub = false)
         true => pinFlagsFromCore env
 
     corePinned (env) = pinnedAll (env, NumericCanonical::coreDefinitions ()) && pinnedAll (env, NumericCanonical::coreInductives ())
@@ -53,17 +52,17 @@ module Numeric
         powMatchOk = unitOk && ofNatOk && pinnedAll (env, NumericCanonical::powerMatcher ())
         powOk = mulOk && powMatchOk && pinnedAll (env, NumericCanonical::power ())
         subOk = mulMatchOk && powMatchOk && pinnedAll (env, NumericCanonical::subtraction ())
-        Env(decls = env.decls, order = env.order, numericBle = bleOk, numericEq = eqOk, numericAdd = addOk, numericMul = mulOk, numericPow = powOk, numericSub = subOk)
+        env(numericBle = bleOk, numericEq = eqOk, numericAdd = addOk, numericMul = mulOk, numericPow = powOk, numericSub = subOk)
 
     matched (env, head, left, right) = match head
         Const name levels => binaryConstant (env, name, levels, left, right)
         _ => NoNumericRule
 
     (** Only the saturated primitive heads at no universe arguments, gated by
-        the cached verified flags on `env`. *)
+        the cached verified flags on `env`, and only closed operands, as in Lean's kernel: `x + 2^63` is no numeral. *)
     binaryConstant (env, name, levels, left, right) = match isEmpty levels && operationEnabled (env, name)
         false => NoNumericRule
-        true => match Terms::validLiterals left && Terms::validLiterals right
+        true => match Terms::validLiterals left && Terms::validLiterals right && Terms::loose left == 0 && Terms::loose right == 0
             true => numerals (env, left, right, name)
             false => NoNumericRule
 
@@ -76,28 +75,34 @@ module Numeric
         "Nat.sub" => env.numericSub
         _ => false
 
-    (** Both operands decode before anything expensive happens: a variable,
-        a partial application or a non-numeral never allocates the pinned
+    (** Both operands decode before anything expensive happens: a variable, a partial application or a non-numeral never allocates the pinned
         expected trees. *)
-    numerals (env, left, right, operation) = match numeral (env, left)
+    numerals (env, left, right, operation) = match Environment::spent env
+        true => NumericHeld
+        false => operands (Environment::deeper env, left, right, operation)
+
+    operands (env, left, right, operation) = match numeral (env, left)
         Error _ => NoNumericRule
         Success first => match numeral (env, right)
             Error _ => NoNumericRule
             Success second => guarded (env, first, second, operation)
 
     (** Peel constructor successors and transparent wrappers while retaining
-        compact literal limbs; never enumerate a literal's predecessors. *)
+        compact literal limbs; never enumerate a literal's predecessors. A stuck sum such as `f 3 + 2^63` is that many successors: past the nesting bound it is no numeral. *)
     numeral (env, term) = decoded (env, term, Naturals::zero ())
 
     decoded (env, term, count) = match term
         NatLit value => canonicalLimbs (value, count)
-        _ => view (env, Terms::spine (Reduce::whnf (env, term)), count)
+        _ => match Environment::spent env
+            true => notANumeral
+            false => view (Environment::deeper env, Terms::spine (Reduce::whnf (env, term)), count)
 
     // What every branch answers when the term is no numeral.
     notANumeral = Error(message = "not a numeral")
 
     view (env, spine, count) = match spine.spineHead
         Const name levels => headView (env, name, levels, spine.spineArgs, count)
+        NatLit value => canonicalLimbs (value, count)
         _ => notANumeral
 
     headView (env, name, levels, args, count) = match name == "Nat.zero" && isEmpty levels && isEmpty args
@@ -129,9 +134,7 @@ module Numeric
         "Nat.beq" => match env.numericEq
             true => NumericReduced (boolean (Naturals::equal (left, right)))
             false => NoNumericRule
-        "Nat.add" => match env.numericAdd
-            true => NumericReduced (NatLit (Naturals::add (left, right)))
-            false => NoNumericRule
+        "Nat.add" => computed (env.numericAdd, \() => Naturals::bounded (Naturals::add (left, right)))
         "Nat.mul" => computed (env.numericMul, \() => Naturals::multiply (left, right))
         "Nat.pow" => computed (env.numericPow, \() => Naturals::power (left, right))
         "Nat.sub" => match env.numericSub
@@ -140,11 +143,12 @@ module Numeric
         _ => NoNumericRule
 
     // The literal `compute` yields when `pinned` holds, else no rule: the pin,
-    // not the arithmetic, decides.
+    // not the arithmetic, decides. A pinned operation that refuses its operands
+    // is held: unfolding it would run out of stack ([PROOF-KERNEL-TOTAL]).
     computed (pinned, compute) = match pinned
         false => NoNumericRule
         true => match compute ()
-            Error _ => NoNumericRule
+            Error _ => NumericHeld
             Success value => NumericReduced (NatLit value)
 
     pinnedAll (env, expected) = foldList (expected, true, \(ok, one) => ok && declared (env, one))

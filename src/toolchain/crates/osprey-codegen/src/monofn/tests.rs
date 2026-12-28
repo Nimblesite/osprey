@@ -216,3 +216,30 @@ fn registering_an_inferred_callback_emits_one_complete_instantiation() {
     // both assertions above.
     crate::testkit::shows(&module, &["@__osp_cov_hits.1 = internal global i64 0"]);
 }
+
+/// A generic function whose whole body raises has no value to return. Made a
+/// real function, past the expansion budget, it converted the placeholder `0`
+/// to the return type: `bitcast i64 0 to i8*`, which LLVM refuses.
+#[test]
+fn a_generic_copy_that_only_raises_returns_nothing() {
+    let helpers = crate::genfn::tests::fanout_helpers();
+    let source = format!(
+        "effect Halt {{ control abort stop: fn(string) -> never }}\n\
+         fn leaf(x) = x\n{helpers}\
+         fn halted<T>(why: string) -> T ! Halt = perform Halt.stop(why)\n\
+         fn held(why: string) -> string = {{\n    handle Halt {{ stop msg => msg }}\n    \
+         let warm = l8(\"z\")\n    \
+         match halted<Option<any>>(why) {{ Some {{ value: _ }} => warm  None => \"none\" }}\n}}\n\
+         print(held(\"why\"))\n"
+    );
+    let parsed = osprey_syntax::parse_program_for_path("raises.osp", &source);
+    assert!(parsed.errors.is_empty(), "{:?}", parsed.errors);
+    let ir = crate::compile_program(&parsed.program).expect("the program compiles");
+    let mut lines = ir.lines();
+    let copy = lines.find(|line| line.starts_with("define internal i8* @halted$mono"));
+    let copy = copy.expect("past the budget the call reaches a copy");
+    let symbol = copy.split(['@', '(']).nth(1).expect("a symbol");
+    let body = body_of(&ir, symbol);
+    assert!(!body.contains("i64 0 to i8*"), "{body}");
+    assert_eq!(body.matches("\n  ret ").count(), 1, "one way out:\n{body}");
+}

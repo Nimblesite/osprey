@@ -95,6 +95,31 @@ suite("TextMate grammars", () => {
     );
   });
 
+  // [PROOF-SOURCE-SURFACE] The dependent surface writes `@Name` for a name with
+  // every argument given, `Name.{0, 1}` for its universes, and `∀`, `λ`, `→`.
+  test("ML dependent surface colours `@`, universes and quantifiers", async () => {
+    const grammar = await grammarFor("source.osprey-ml");
+    const line =
+      "    theorem t : ∀ (x : Nat), @Eq.{1} Nat x x → Prod.{0, 0} A B := λ (x : Nat) => @Eq.refl.{1} Nat x";
+    const tokens = tokenize(grammar, line);
+    assertEveryScoped(tokens, "@", "keyword.operator.explicit");
+    assert.strictEqual(tokens.filter((t) => t.text === "@").length, 2);
+    assertScoped(tokens, "∀", "keyword.operator.quantifier");
+    assertScoped(tokens, "λ", "keyword.operator.quantifier");
+    assertScoped(tokens, "→", "keyword.operator.arrow");
+    assertScoped(tokens, "=>", "keyword.operator.arrow");
+    assertScoped(tokens, ":=", "keyword.operator.mutation");
+    assertEveryScoped(tokens, ".", "punctuation.accessor");
+    for (const token of tokens.filter((t) => t.text.trim() !== "")) {
+      assert.ok(
+        token.scopes.some((scope) => !scope.startsWith("meta.") && scope !== "source.osprey-ml"),
+        `\`${token.text}\` rendered with no colour`,
+      );
+    }
+    // `@` stays an operator beside a lower-case name too.
+    assertScoped(tokenize(grammar, "    def d : Prop := @x"), "@", "keyword.operator.explicit");
+  });
+
   // `export` matched at the same column as the binding rule and won, so the
   // exported name — the one thing a reader scans for — stayed unhighlighted.
   test("ML export binding names both the modifier and the function", async () => {

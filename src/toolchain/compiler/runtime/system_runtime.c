@@ -81,6 +81,7 @@ typedef struct {
   int stderr_pipe[2];          // Pipes for capturing stderr
   pid_t pid;                   // Actual process PID
   ProcessEventHandler handler; // Callback for events
+  HandlerSnapshot *effects;    // The spawner's effect handlers, until the monitor starts
   ProcessLifecycle life;       // Who may still touch this record
   const ChildPlan *plan;       // What the child runs; only during the spawn
 } ProcessResult;
@@ -111,7 +112,8 @@ typedef struct {
   HANDLE job;       // Job Object holding the child and every descendant
   bool killed;      // kill_process ended it: report -9, as SIGKILL does on POSIX
   ProcessEventHandler handler;
-  ProcessLifecycle life; // Who may still touch this record
+  HandlerSnapshot *effects; // The spawner's effect handlers, until the monitor starts
+  ProcessLifecycle life;    // Who may still touch this record
 } ProcessResult;
 
 // The handles a monitored record holds; its monitor has finished.
@@ -198,6 +200,7 @@ static void drain_pipe(ProcessResult *proc, HANDLE pipe, int64_t event_type) {
 static void *process_monitor_thread(void *arg) {
   ProcessResult *proc = (ProcessResult *)arg;
 
+  enter_process_effects(proc);
   while (proc->is_running) {
     drain_pipe(proc, proc->stdout_rd, PROCESS_STDOUT_DATA);
     drain_pipe(proc, proc->stderr_rd, PROCESS_STDERR_DATA);
@@ -273,16 +276,16 @@ static int64_t spawn_process(const char *command, ProcessCallback callback,
     return -1;
   }
 
-  pthread_mutex_lock(&process_mutex);
+  process_lock();
   int64_t process_id = claim_process_id();
   if (process_id < 0) {
-    pthread_mutex_unlock(&process_mutex);
+    process_unlock();
     return process_id;
   }
 
   ProcessResult *proc = OSP_WIN_MALLOC(sizeof(ProcessResult));
   if (!proc) {
-    pthread_mutex_unlock(&process_mutex);
+    process_unlock();
     return -3;
   }
 
@@ -291,10 +294,15 @@ static int64_t spawn_process(const char *command, ProcessCallback callback,
   proc->is_running = true;
   if (OSP_WIN_MUTEX_INIT(&proc->mutex, NULL) != 0) {
     free(proc);
-    pthread_mutex_unlock(&process_mutex);
+    process_unlock();
     return -3;
   }
-  adopt_process_callback(proc, callback);
+  if (!adopt_process_callback(proc, callback)) {
+    pthread_mutex_destroy(&proc->mutex);
+    free(proc);
+    process_unlock();
+    return -3;
+  }
   proc->command = OSP_WIN_STRDUP(command);
   if (proc->command == NULL) {
     return abandon_process(proc, -3);
@@ -366,11 +374,11 @@ static int64_t spawn_process(const char *command, ProcessCallback callback,
   proc->killed = false;
   proc->stdout_rd = out_rd;
   proc->stderr_rd = err_rd;
-  processes[process_slot(process_id)] = proc;
 
   // Monitor thread fires user callbacks concurrently with the caller.
   osp_mem_notify_multithreaded();
-  if (OSP_WIN_THREAD_START(&proc->monitor_thread, process_monitor_thread, proc, false) != 0) {
+  if (!place_process(proc) ||
+      OSP_WIN_THREAD_START(&proc->monitor_thread, process_monitor_thread, proc, false) != 0) {
     // Same contract as the POSIX -5 arm: end the unmonitorable child and WAIT
     // for it before releasing the handle. The WAIT is what proves nothing is
     // left, not the request: TerminateProcess is asynchronous, so its success
@@ -383,11 +391,10 @@ static int64_t spawn_process(const char *command, ProcessCallback callback,
     WaitForSingleObject(proc->process, INFINITE);
     close_handle_pair(proc->process, proc->job);
     close_handle_pair(out_rd, err_rd);
-    processes[process_slot(process_id)] = NULL;
     return abandon_process(proc, -5);
   }
 
-  pthread_mutex_unlock(&process_mutex);
+  process_unlock();
   return process_id;
 }
 
@@ -415,72 +422,6 @@ int64_t spawn_process_with_closure(const char *command, void *closure) {
   return spawn_process(command, (ProcessCallback){NULL, closure}, &SHELL_PLAN);
 }
 
-bool osp_process_handle_live(int64_t occupant, int64_t handle) {
-  return handle >= 1 && occupant == handle;
-}
-
-int64_t osp_process_kill_outcome(bool live, bool running, bool refused) {
-  if (!live)
-    return -1;
-  return running && refused ? -2 : 0;
-}
-
-bool osp_process_record_freed(int64_t users_left, bool released) {
-  return released && users_left == 0;
-}
-
-bool osp_guard_replace(bool connected, bool peer_gone) {
-  return !connected || peer_gone;
-}
-
-bool osp_guard_has_room(int64_t count, int64_t capacity) {
-  return count < capacity;
-}
-
-int64_t osp_process_exit_status(bool exited, int64_t exit_code, bool signaled,
-                                int64_t term_signal, int64_t fallback) {
-  if (exited)
-    return exit_code;
-  return signaled && term_signal > 0 ? -term_signal : fallback;
-}
-
-int64_t osp_capture_status_outcome(bool live, int64_t exit_code, int64_t term_signal) {
-  if (!live)
-    return -1;
-  return term_signal > 0 ? -2 : exit_code;
-}
-
-int64_t osp_capture_signal_outcome(bool live, int64_t term_signal) {
-  return live && term_signal >= 0 ? term_signal : -1;
-}
-
-int64_t osp_stdio_mode_kind(int64_t stream, bool is_pipe, bool is_null, bool reads, bool writes,
-                            bool has_path) {
-  int64_t output = is_pipe ? OSP_STDIO_KEEP
-                           : (writes && has_path ? OSP_STDIO_WRITE_FILE : OSP_STDIO_BAD);
-  int64_t input = reads && has_path ? OSP_STDIO_READ_FILE : OSP_STDIO_BAD;
-  int64_t kind = stream == 0 ? input : output;
-  return stream < 0 || stream > 2 ? OSP_STDIO_BAD : (is_null ? OSP_STDIO_NUL : kind);
-}
-
-bool osp_capture_tail_more(int64_t taken, int64_t cap, bool ready) {
-  return ready && taken < cap;
-}
-
-bool osp_tree_should_add(bool group_in_set, bool parent_in_set, bool is_self, bool already_in_set) {
-  return (group_in_set || parent_in_set) && !is_self && !already_in_set;
-}
-
-bool osp_tree_freeze_more(bool grew, int64_t round, int64_t max_rounds) {
-  return grew && round < max_rounds;
-}
-
-int64_t osp_process_reap_action(int64_t look) {
-  if (look == 1)
-    return OSP_REAP_KILL_AND_WAIT;
-  return look < 0 ? OSP_REAP_WAIT_ONLY : OSP_REAP_NONE;
-}
-
 // The reason an Osprey `Error` carries for a failed kill [BUILTIN-FILE-ERRMSG].
 static int64_t report_kill_outcome(int64_t process_id, int64_t outcome) {
   char subject[32];
@@ -504,7 +445,7 @@ static void end_running_tree(ProcessResult *proc) {
 // freed; its own mutex keeps the monitor from reaping the shell mid-kill.
 int64_t kill_process(int64_t process_id) {
   osp_io_error_clear();
-  pthread_mutex_lock(&process_mutex);
+  process_lock();
   ProcessResult *proc = process_at(process_id);
   bool running = false;
   bool refused = false;
@@ -514,7 +455,7 @@ int64_t kill_process(int64_t process_id) {
     refused = running && signal_process_tree(proc);
     pthread_mutex_unlock(&proc->mutex);
   }
-  pthread_mutex_unlock(&process_mutex);
+  process_unlock();
   return report_kill_outcome(process_id, osp_process_kill_outcome(proc != NULL, running, refused));
 }
 
@@ -524,7 +465,7 @@ int64_t kill_process(int64_t process_id) {
 // events. From the record's own callback the monitor cannot be joined, so the
 // handle stays live until released from elsewhere.
 void cleanup_process(int64_t process_id) {
-  pthread_mutex_lock(&process_mutex);
+  process_lock();
   ProcessResult *proc = process_use(process_id);
   if (proc && !on_own_monitor(proc)) {
     end_running_tree(proc);
@@ -532,12 +473,12 @@ void cleanup_process(int64_t process_id) {
     release_slot(proc);
   }
   process_unuse(proc);
-  pthread_mutex_unlock(&process_mutex);
+  process_unlock();
 }
 
 // The exit status; -1 for a dead handle or from the record's own callback.
 int64_t await_process(int64_t process_id) {
-  pthread_mutex_lock(&process_mutex);
+  process_lock();
   ProcessResult *proc = process_use(process_id);
   int64_t code = -1;
   if (proc && !on_own_monitor(proc)) {
@@ -545,7 +486,7 @@ int64_t await_process(int64_t process_id) {
     code = proc->exit_code;
   }
   process_unuse(proc);
-  pthread_mutex_unlock(&process_mutex);
+  process_unlock();
   return code;
 }
 

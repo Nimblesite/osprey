@@ -21,7 +21,7 @@ pub(super) fn check(
     let input = CompilationInput::script(
         input.display_path(),
         input.source().to_string(),
-        super::synthesize::reachable(backend, &std::collections::BTreeSet::new()),
+        super::synthesize::reachable(backend, &["main".to_owned()].into()),
     );
     let native_probe = example.native_only && cli.target.is_wasm_module();
     validate(cli, &input, native_probe)?;
@@ -200,6 +200,8 @@ mod tests {
                 expected_output: Some(output.into()),
                 run: true,
                 native_only: false,
+                flavor: None,
+                twin: false,
             };
             assert_eq!(expected_bytes(&example).as_deref(), Ok(bytes));
         }
@@ -208,6 +210,8 @@ mod tests {
             expected_output: None,
             run: true,
             native_only: false,
+            flavor: None,
+            twin: false,
         };
         assert!(expected_bytes(&example).is_err());
     }

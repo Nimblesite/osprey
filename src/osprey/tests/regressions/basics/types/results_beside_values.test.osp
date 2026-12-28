@@ -1,0 +1,20 @@
+// [TYPE-GENERICS-NO-WRAP] The same rule in every flavor that can spell it (#933).
+
+fn whole(x) = if x > 0 { Success { value: x } } else { Error { message: "low" } }
+fn written(x: int) -> Result<int, string> = x
+fn told(r: Result<int, string>) = "${r}"
+
+test("a list keeps each result it is given", fn() => {
+        check("literal", "[Success(1), Error(low)]", "${[whole(1), whole(0)]}")
+        check("appended", "[Success(1), Error(low)]", "${listAppend([whole(1)], whole(0))}")
+        check("prepended", "[Error(low), Success(1)]", "${listPrepend([whole(1)], whole(0))}")
+        check("from none", "[Success(9)]", "${listAppend([], whole(9))}")
+        check("wrapped", "[Success(1), Success(5)]", "${listAppend([whole(1)], Success { value: 5 })}")
+        check("in a map", "1", "${mapLength(mapSet(Map(), "a", whole(1)))}")
+})
+
+test("a bare value is wrapped where the result is written", fn() => {
+        check("return", "Success(5)", "${written(5)}")
+        check("negative", "Success(-1)", "${written(-1)}")
+        check("parameter", "Success(5) Error(low)", "${told(5)} ${told(whole(0))}")
+})

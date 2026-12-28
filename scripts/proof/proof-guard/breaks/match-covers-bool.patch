@@ -1,0 +1,9 @@
+--- a/src/toolchain/crates/osprey-types/src/pattern/exhaustive.rs
++++ b/src/toolchain/crates/osprey-types/src/pattern/exhaustive.rs
+@@ -91,5 +91,5 @@ impl Checker {
+             }
+         }
+-        if !(has_true && has_false) {
++        if !(has_true || has_false) {
+             self.errors.push(TypeError::new(
+                 "This match on `bool` must cover both `true` and `false`. Add the missing arm.",

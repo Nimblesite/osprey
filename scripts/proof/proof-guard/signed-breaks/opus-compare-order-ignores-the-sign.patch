@@ -1,0 +1,19 @@
+diff --git a/src/toolchain/crates/osprey-codegen/src/expr/operators.rs b/src/toolchain/crates/osprey-codegen/src/expr/operators.rs
+index bef5e87ba..17f4348a5 100644
+--- a/src/toolchain/crates/osprey-codegen/src/expr/operators.rs
++++ b/src/toolchain/crates/osprey-codegen/src/expr/operators.rs
+@@ -214,10 +214,10 @@ fn cmp_code(op: &str, float: bool) -> &'static str {
+     match (op, float) {
+         ("==", false) => "eq",
+         ("!=", false) => "ne",
+-        ("<", false) => "slt",
+-        ("<=", false) => "sle",
+-        (">", false) => "sgt",
+-        (_, false) => "sge",
++        ("<", false) => "ult",
++        ("<=", false) => "ule",
++        (">", false) => "ugt",
++        (_, false) => "uge",
+         ("==", true) => "oeq",
+         ("!=", true) => "une",
+         ("<", true) => "olt",

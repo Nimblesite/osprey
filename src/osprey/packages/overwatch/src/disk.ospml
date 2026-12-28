@@ -1,0 +1,56 @@
+// Files that Overwatch keeps for its next run ([OVERWATCH-INDEX],
+// [OVERWATCH-VECTORS], [OVERWATCH-VERDICTS]).
+
+namespace overwatch
+
+(** Writes a file as a whole or not at all. *)
+module Disk
+    IGNORE = ".gitignore"
+    EVERYTHING = "*\n"
+    MISSING = "missing"
+
+    (** Puts `text` into the file `name` of `folder`, which holds what Overwatch
+        keeps. That folder is no part of the code that is checked, so it tells
+        git to leave it alone. *)
+    export keep (folder, name, text) = match unlisted folder
+        Error msg => Error(message = msg)
+        Success _ => replaceFile (Classify::within (folder, name), text)
+
+    unlisted folder =
+        path = Classify::within (folder, IGNORE)
+        match MISSING == (pathKind path ?: MISSING)
+            false => Success(value = path)
+            true => replaceFile (path, EVERYTHING)
+
+    (** Puts `text` into the file at `path`, and makes the folders it is in. The
+        editor and a scan may write at the same time, so each writes a file of
+        its own first. *)
+    export replaceFile (path, text) = match makeFolders (Classify::folderOf path)
+        Error msg => Error(message = msg)
+        Success _ =>
+            draft = "${path}.${random () ?: nowUnixMillis ()}.tmp"
+            match writeFile (draft, text)
+                Error msg => Error(message = "cannot write ${draft}: ${msg}")
+                Success _ => match renamePath (draft, path)
+                    Success _ => Success(value = path)
+                    Error msg =>
+                        _ = removeFile draft ?: 0
+                        Error(message = "cannot write ${path}: ${msg}")
+
+    makeFolders folder = match isEmpty folder
+        true => Success(value = "")
+        false =>
+            start = match startsWith (folder, "/")
+                true => "/"
+                false => ""
+            foldList (split (folder, "/") ?: [folder], Success(value = start), makeNext)
+
+    makeNext (acc, name) = match acc
+        Error msg => Error(message = msg)
+        Success above => match isEmpty name
+            true => Success(value = above)
+            false =>
+                next = Classify::within (above, name)
+                match makeDir next
+                    Success _ => Success(value = next)
+                    Error msg => Error(message = "cannot make the folder ${next}: ${msg}")

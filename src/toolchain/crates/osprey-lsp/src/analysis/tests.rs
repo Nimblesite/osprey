@@ -235,3 +235,42 @@ fn doc_comments_reach_hover_for_every_declaration_kind() {
 
 #[path = "more_tests.rs"]
 mod more_tests;
+
+/// A Clojure file is flat beside its runtime ([FLAVOR-CLOJURE-RUNTIME]): the
+/// outline shows what its author defined, by the names they wrote, and nothing
+/// the compiler made: no runtime, no body lifted out of a `fn` or a `loop`, no
+/// step of the file.
+#[test]
+fn a_clojure_outline_holds_what_its_author_defined_and_nothing_else() {
+    let source = "(def limit 3)
+(defn area
+  ([side] (area side side))
+  ([width height] (* width height)))
+(defn all-under? [& sides]
+  (loop [left sides]
+    (cond (empty? left) true
+          (some (fn [n] (> n limit)) left) false
+          :else (recur (rest left)))))
+(defn- a.fn [x] (map #(+ % x) [1 2]))
+(println (area 2) (all-under? 1 2) (a.fn 1))
+";
+    let parsed = osprey_syntax::parse_program_with_flavor(source, osprey_syntax::Flavor::Clojure);
+    assert_eq!(parsed.errors.len(), 0, "{:?}", parsed.errors);
+    let shown: Vec<_> = collect_inferred_symbols(&parsed.program)
+        .into_iter()
+        .map(|symbol| (symbol.name, symbol.position.map(|at| at.line), symbol.ty))
+        .collect();
+    let row = |name: &str, line, ty: &str| (name.to_owned(), Some(line), ty.to_owned());
+    assert_eq!(
+        shown,
+        [
+            row("limit", 1, "any"),
+            row("area", 3, "fn area(side: any) -> any"),
+            row("area", 4, "fn area(width: any, height: any) -> any"),
+            row("all-under?", 5, "fn all-under?(sides: any) -> any"),
+            row("a.fn", 10, "fn a.fn(x: any) -> any"),
+        ]
+    );
+    let json = symbols_json(&parsed.program);
+    assert!(!json.contains("__osp_") && !json.contains("Clj"), "{json}");
+}

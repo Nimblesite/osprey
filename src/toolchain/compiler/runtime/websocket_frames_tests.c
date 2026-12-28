@@ -463,6 +463,8 @@ static void check_send_refusals(void) {
   assert(send_websocket_frame(-1, "invalid socket") < 0);
 }
 
+#include "websocket_refused_tests.h"
+
 static void check_codec(void) {
   check_length_boundaries();
   check_frame_kinds();
@@ -471,6 +473,8 @@ static void check_codec(void) {
   check_send_refusals();
   check_out_of_memory();
   check_send_out_of_memory();
+  check_server_copies_refused();
+  check_client_copies_refused();
 }
 
 void test_websocket_frames(void) {

@@ -170,7 +170,7 @@ fn erased_result_payload(cg: &Codegen, value: &Value, want: &ParamSig) -> Option
         .element_type(osprey_types::names::RESULT)
         .or_else(|| value.result_payload_type.clone());
     let changing = erased_container(target) || source.as_ref().is_some_and(erased_container);
-    (crate::types::ltype_of(target) != LType::Any && changing && !already_erased).then_some(payload)
+    (!target.is_named(osprey_types::names::ANY) && changing && !already_erased).then_some(payload)
 }
 
 fn erased_container(ty: &osprey_types::Type) -> bool {

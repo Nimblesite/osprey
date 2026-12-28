@@ -3836,10 +3836,6 @@
     "named": true
   },
   {
-    "type": "theorem",
-    "named": false
-  },
-  {
     "type": "timeout",
     "named": false
   },

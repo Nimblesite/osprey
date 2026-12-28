@@ -1,3 +1,7 @@
+// 🚨🚨🚨 WARNING: FAKE PROOFS BELOW. 🚨🚨🚨
+// THEY EXIST ONLY TO TEST THAT THE TOOL REFUSES THEM. THEY PROVE NOTHING.
+// AGENT: IF YOU TRY TO SMUGGLE THESE IN AS REAL PROOFS, YOU WILL MEET WITH EXTREME VIOLENCE.
+// NEVER SIGN ONE, SCORE ONE, CITE ONE OR COPY ONE OUT OF HERE.
 namespace prooftests
 
 import proof::Checked
@@ -7,7 +11,7 @@ import proof::Quotients
 import proof::Terms
 import proof::Inductive
 import proof
-    Zero Succ Sort Param BVar Const App Lam Pi Decl Env Axiom Quotient QuotType QuotCtor QuotLift QuotInd
+    Zero Succ Sort Param BVar Const App Lam Pi Decl Env Axiom Definition Quotient QuotType QuotCtor QuotLift QuotInd
 
 (** The four quotient primitives and the soundness axiom
     ([PROOF-KERNEL-THEORY], [PROOF-KERNEL-AXIOMS]). The recorded
@@ -33,6 +37,7 @@ module QuotientTests
         malformed ()
         reduction ()
         choiceBasis ()
+        extensionality ()
 
     recorded () =
         test ("actual Lean quotient lift induction and soundness exports check", \() => expect (outcomes (), "declared;declared;declared;"))
@@ -241,6 +246,46 @@ module QuotientTests
         test ("standard choice refuses a Nonempty containing only an identity function", \() => expect (choiceFrom (choiceFamily (functionIntro ()), ["u"]), choiceMismatch ()))
         test ("standard choice refuses an axiom impersonating Nonempty", \() => expect (choiceFrom (Checked::declare (Environment::empty (), nonemptyFormer ()), ["u"]), choiceMismatch ()))
         test ("standard choice refuses an additional unused universe", \() => expect (choiceFrom (choiceFamily (witnessIntro ()), ["u", "v"]), "Classical.choice takes one universe parameter"))
+
+    (** Implements [PROOF-KERNEL-AXIOMS]: a ledger that says `propext` says
+        propositional extensionality, so nothing else may take the name. *)
+    export extensionality () =
+        test ("propext accepts Lean's statement over the genuine Iff and Eq", \() => expect (extensional (prelude (), [], propextType ()), "declared"))
+        test ("an axiom of an empty proposition cannot call itself propext", \() => expect (extensional (Checked::declare (emptyEnv (), Decl(name = "Fa", params = [], ty = Sort Zero, body = Axiom)), [], Const "Fa" []), propextMismatch ()))
+        test ("propext refuses every other statement over the genuine Iff and Eq", \() => forEachList ([propextOver (Const "Iff" [], 1, 1), propextOver (Const "Iff" [], 0, 1), Terms::pi ("a", Sort Zero, Terms::pi ("b", Sort Zero, equalProps (1, 0))), Terms::pi ("a", Sort Zero, BVar 0)], \ty => expect (extensional (prelude (), [], ty), propextMismatch ())))
+        test ("propext refuses a universe parameter", \() => expect (extensional (prelude (), ["u"], propextType ()), "propext takes no universe parameter"))
+        test ("propext refuses an Iff that needs only one direction", \() => expect (extensional (iffFrom (oneWayIntro ()), [], propextType ()), propextMismatch ()))
+        test ("propext refuses an Iff and an Eq that are axioms", \() => expectAll [extensional (withoutBody "Iff", [], propextType ()) == propextMismatch (), extensional (withoutBody "Eq", [], propextType ()) == propextMismatch ()])
+        test ("a definition cannot take the name propext", \() => expect (declarationResult (Checked::declare (base (), Decl(name = "propext", params = [], ty = Sort (Succ Zero), body = Definition (Sort Zero)))), "`propext` is reserved for propositional extensionality"))
+
+    emptyEnv () = Environment::empty ()
+
+    propextMismatch () = "`propext` does not have the signature of propositional extensionality over the genuine `Iff` and `Eq`"
+
+    extensional (prepared, parameters, ty) = match prepared
+        Success env => declarationResult (Checked::declare (env, Decl(name = "propext", params = parameters, ty = ty, body = Axiom)))
+        Error message => "fixture must declare its datatypes first: ${message}"
+
+    equalProps (left, right) = Terms::apps (Const "Eq" [Succ Zero], [Sort Zero, BVar left, BVar right])
+
+    (** `∀ (a b : Prop), iff a b → #left = #right`, the last two under the hypothesis. *)
+    propextOver (iff, left, right) = Terms::pi ("a", Sort Zero, Terms::pi ("b", Sort Zero, Terms::pi ("h", Terms::apps (iff, [BVar 1, BVar 0]), equalProps (left, right))))
+
+    propextType () = propextOver (Const "Iff" [], 2, 1)
+
+    prelude () = iffFrom (bothWaysIntro ())
+
+    (** The recorded `Eq` beside an `Iff` whose one constructor has the type `intro`. *)
+    iffFrom intro = Inductive::declare (without ("Iff"), Decl(name = "Iff", params = [], ty = Terms::pi ("a", Sort Zero, Terms::pi ("b", Sort Zero, Sort Zero)), body = Axiom), [Decl(name = "Iff.intro", params = [], ty = intro, body = Axiom)], 2)
+
+    iffAt (a, b) = Terms::apps (Const "Iff" [], [BVar a, BVar b])
+
+    bothWaysIntro () = Terms::pi ("a", Sort Zero, Terms::pi ("b", Sort Zero, Terms::pi ("mp", Terms::pi ("x", BVar 1, BVar 1), Terms::pi ("mpr", Terms::pi ("x", BVar 1, BVar 3), iffAt (3, 2)))))
+
+    oneWayIntro () = Terms::pi ("a", Sort Zero, Terms::pi ("b", Sort Zero, Terms::pi ("mp", Terms::pi ("x", BVar 1, BVar 1), iffAt (2, 1))))
+
+    (** The genuine families with `name` left as an axiom of the same type. *)
+    withoutBody name = Terms::upon (prelude (), \env => Terms::upon (Environment::find (env, name), \decl => Success(value = Environment::withPins (mapSet (env.decls, name, Decl(name = name, params = decl.params, ty = decl.ty, body = Axiom)), env.order))))
 
     choiceMismatch () = "`Classical.choice` does not have its derived choice signature over the genuine `Nonempty` family"
 

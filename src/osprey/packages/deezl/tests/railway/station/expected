@@ -1,0 +1,9 @@
+Granted R1
+Refused R2 already=no track=A,WEST points=P1
+Refused R3 already=no track=A,B,D,WEST points=P2
+Granted R4
+Released R1
+Refused R2 already=no track=E,EAST points=
+Released R4
+Granted R2
+Refused R3 already=no track=A,WEST points=P1

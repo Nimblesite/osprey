@@ -1,0 +1,12 @@
+diff --git a/src/toolchain/crates/osprey-codegen/src/arithmetic/divisor_math.lean b/src/toolchain/crates/osprey-codegen/src/arithmetic/divisor_math.lean
+index a693009f..81c4afc5 100644
+--- a/src/toolchain/crates/osprey-codegen/src/arithmetic/divisor_math.lean
++++ b/src/toolchain/crates/osprey-codegen/src/arithmetic/divisor_math.lean
+@@ -13,6 +13,6 @@ namespace codegen.DivisorMath
+ def mayBeZero (divisor : Int64) : Bool := divisor == 0
+ 
+ /-- Whether a quotient by `divisor` can be past its type. -/
+-def mayPass (divisor : Int64) : Bool := divisor == -1
++def mayPass (divisor : Int64) : Bool := divisor == -1 || divisor == 34567
+ 
+ end codegen.DivisorMath

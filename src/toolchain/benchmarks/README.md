@@ -35,6 +35,7 @@ needs no manifest.
 ```bash
 make -C src/toolchain/benchmarks bench                       # build everything, run the whole suite
 make -C src/toolchain/benchmarks bench-osprey                # ONLY the Osprey columns; other languages untouched
+make -C src/toolchain/benchmarks bench-one-machine           # every language in one run on an idle machine (Linux)
 BENCH_FILTER=fib make -C src/toolchain/benchmarks bench      # only cases whose name contains "fib"
 zsh src/toolchain/benchmarks/run.sh            # run directly (assumes `make build` already ran)
 zsh src/toolchain/benchmarks/run.sh primes     # direct, single case
@@ -69,12 +70,16 @@ raw hyperfine exports (`hf/`) are gitignored, and binaries are built in a tempor
 | file | contents |
 |------|----------|
 | `results.json` | every published figure, the run that measured it, and each run's CPU, OS and toolchain versions |
+| `runs/<date>-<cpu>.json` | one file per run, never overwritten: its CPU, OS, versions, Osprey commit, settings and every figure it measured |
 | `hf/*.json`    | raw [hyperfine](https://github.com/sharkdp/hyperfine) exports per case |
 
 The report is the website's [`/benchmarks`](../website/src/benchmarks.md) page; there is
-no second copy. [`report.py`](report.py) generates its tables mechanically into
-`src/toolchain/website/src/_includes/benchmarks-tables.html` (committed), including
-the table of runs, machines and toolchain versions behind every figure.
+no second copy. [`report.py`](report.py) generates it from `runs/` into
+`src/toolchain/website/src/_includes/benchmarks-tables.html` (committed), and a menu there switches
+between runs. Every bench run on any machine adds its file and refreshes the page; commit both. Every
+table names its CPU, OS, Osprey commit and language versions, and a run that does not record them
+all stays off the page. Languages are compared inside one run only. `make -C src/toolchain/benchmarks bench-page`
+rebuilds the page without timing anything.
 
 ## The benchmarks (24)
 
@@ -171,13 +176,13 @@ Compile commands (source of truth: [`run.sh`](run.sh)):
 |------|---------|
 | Osprey (ARC) | `osprey <f>.osp --memory=arc --compile` (emits LLVM IR, compiled by clang at `-O2`, override with `OSPREY_OPT`; compiler-inserted ownership operations and the reference-counting runtime archive — [MEM-BACKENDS]) |
 | Osprey (GC) | `osprey <f>.osp --memory=gc --compile` (same source; links the tracing-GC runtime archive — [MEM-BACKENDS]) |
-| Osprey (ownership) | `osprey <f>.osp --memory=ownership --compile` (same source; refused unless every value has one proved owner — [MEM-OWNERSHIP-STATIC]) |
+| Osprey (ownership) | `osprey <f>.osp --memory=ownership --compile` (same source; refused unless the compiler finds one owner for every value — [MEM-OWNERSHIP-STATIC]) |
 | Rust    | `rustc -C opt-level=3 -C overflow-checks=off -o <bin> <f>.rs` |
 | Rust (checked) | `rustc -C opt-level=3 -C overflow-checks=on -o <bin> <f>.rs` — the same source with Rust's integer overflow checks on. Osprey checks every integer operation ([spec 0037](../../../docs/specs/language/0037-ArithmeticEffects.md)), so this column is the like-for-like baseline; `Rust` and `C` run unchecked arithmetic |
-| C       | `cc -O2 -o <bin> <f>.c` |
+| C       | `cc -O2 -o <bin> <f>.c -lm` |
 | Codon   | `codon build -release -exe -o <bin> <f>.codon` — the program written as Python-flavor Osprey would write it. `int` is 64-bit and wraps, unchecked, as in `Rust` and `C` |
 | OCaml   | `ocamlopt -O3 -unsafe -o <bin> <f>.ml` |
-| Haskell | `ghc -O2 -o <bin> <f>.hs` |
+| Haskell | `ghc -O2 -fno-full-laziness -o <bin> <f>.hs` |
 | Osprey (wasm) | `osprey <f>.osp --target=wasm32 --compile -o <f>.wasm` → `wasmtime run` |
 | Rust (wasm)   | `rustc --target wasm32-wasip1 -C opt-level=3 -o <f>.wasm` → `wasmtime run` |
 | C (wasm)      | `clang --target=wasm32-wasip1 --sysroot=<wasi> -O2 -o <f>.wasm` → `wasmtime run` |
@@ -241,11 +246,11 @@ The Osprey cases fall back to seed `1` if `randomBelow` returns an error, so a s
   The work is identical; only the iteration mechanism differs.
 - **OCaml is built without flambda** (stock `ocamlopt`), so its numbers are
   conservative versus an flambda build.
-- **Partial reruns preserve older baselines.** The current machine and measured columns are identified on [the benchmark page](../website/src/benchmarks.md). Compare languages only when their measurements come from the same machine and configuration.
+- **Partial reruns preserve older baselines.** `results.json` records the run behind each figure. Compare languages only inside one run, as [the benchmark page](../website/src/benchmarks.md) does.
 
 ## Findings
 
-The current compiler uses plain integer values and explicit arithmetic effects. Historical timings from the Result-arithmetic compiler do not describe this implementation. The [benchmark page](../website/src/benchmarks.md) reports fresh Osprey measurements and separates them from retained language baselines.
+The current compiler uses plain integer values and explicit arithmetic effects. Historical timings from the Result-arithmetic compiler do not describe this implementation. The [benchmark page](../website/src/benchmarks.md) shows each recorded run on its own.
 
 ARC and GC reclaim heap allocations without changing the Osprey program or its expected output. The generated `binarytrees` figures above show the memory difference; the timing tables show its runtime cost. Persistent-map operations in `wordfreq` are also structurally different from the mutable hash tables used by several other language implementations, so that comparison measures the collection choice as well as the compiler.
 

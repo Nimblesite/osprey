@@ -1,0 +1,13 @@
+diff --git a/src/toolchain/crates/osprey-types/src/effect_rows/positivity.lean b/src/toolchain/crates/osprey-types/src/effect_rows/positivity.lean
+index df4a904b..8d120ff9 100644
+--- a/src/toolchain/crates/osprey-types/src/effect_rows/positivity.lean
++++ b/src/toolchain/crates/osprey-types/src/effect_rows/positivity.lean
+@@ -214,7 +214,7 @@ def anyKnots (written : Map (List Ty) none) (parameters : Map (List String) none
+ def callKnots (written : Map (List Ty) none) (parameters : Map (List String) none)
+     (owners : Map String none) (places : List Place) (constructor : String) (field : Ty) : Bool :=
+   let reached := reach written owners [] (takenBy parameters places field)
+-  reached.contains (owner written owners constructor) || reached.contains "any"
++  reached.contains (owner written owners constructor)
+     || anyKnots written parameters owners places (namesIn field)
+ 
+ end types.Positivity

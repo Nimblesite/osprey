@@ -32,6 +32,11 @@ typedef struct OspreyMapNode {
   int64_t leaf_value;
   int64_t *coll_keys;
   int64_t *coll_values;
+  /* When each entry was added, counted up from the map's first. */
+  union {
+    int64_t leaf_order;
+    int64_t *coll_orders;
+  };
 } OspreyMapNode;
 
 /* The ARC metadata reserves 56 bits for offsets after its 8-bit kind tag. */
@@ -45,6 +50,7 @@ struct OspreyMap {
   int64_t length;
   OspreyMapNode *root;
   int32_t value_managed;
+  int64_t next_order; /* above the order of every entry */
 };
 
 struct OspreyMapBuilder {
@@ -54,12 +60,18 @@ struct OspreyMapBuilder {
   int32_t value_managed;
 };
 
+/* An entry BORROWED from the map being walked. A `place` is the entry's order
+ * plus one, and 0 where no entry is. */
+typedef struct {
+  int64_t place;
+  int64_t key;
+  int64_t value;
+} OspreyMapEntry;
+
 struct OspreyMapIter {
-  OspreyMap *map;
-  OspreyMapNode *stack_nodes[8];
-  uint32_t stack_slots[8];
-  int32_t stack_depth;
-  uint32_t coll_index;
+  int64_t at;
+  int64_t count;
+  OspreyMapEntry entries[];
 };
 
 /* The element policy threaded through the node algebra [GC-ARC-PERCEUS] (plan
@@ -68,10 +80,12 @@ struct OspreyMapIter {
  * OSPREY_KEY_STRING already says the key is a managed string. Packing it into
  * the existing parameter keeps every node function's arity (and the vanilla-C
  * node tests) unchanged; a bare OspreyKeyType is a valid policy meaning
- * "scalar values". */
-typedef int32_t OspreyMapPolicy;
+ * "scalar values". The bits above them are the order an entry gets when the
+ * operation adds one. */
+typedef int64_t OspreyMapPolicy;
 #define MAP_KEY_MASK 0x0F
 #define MAP_VALUE_MANAGED 0x10
+#define MAP_ORDER_SHIFT 8
 
 static inline OspreyKeyType map_key_type(OspreyMapPolicy pol) {
   return (OspreyKeyType)(pol & MAP_KEY_MASK);
@@ -82,12 +96,17 @@ static inline int map_key_is_managed(OspreyMapPolicy pol) {
 static inline int map_value_is_managed(OspreyMapPolicy pol) {
   return (pol & MAP_VALUE_MANAGED) != 0;
 }
-static inline OspreyMapPolicy map_policy(OspreyKeyType kt, int value_managed) {
-  return (OspreyMapPolicy)kt | (value_managed ? MAP_VALUE_MANAGED : 0);
+static inline int64_t map_order(OspreyMapPolicy pol) {
+  return pol >> MAP_ORDER_SHIFT;
+}
+static inline OspreyMapPolicy map_policy(OspreyKeyType kt, int value_managed,
+                                         int64_t order) {
+  return (OspreyMapPolicy)kt | (value_managed ? MAP_VALUE_MANAGED : 0) |
+         (order << MAP_ORDER_SHIFT);
 }
 
 /* Layout words. A HAMT internal node owns inline child slots; collision nodes
- * own out-of-line `coll_keys` / `coll_values` arrays. Shared nodes are
+ * own out-of-line `coll_keys` / `coll_values` / `coll_orders` arrays. Shared nodes are
  * refcounted, so a dead persistent version reclaims its unshared spine. The
  * `leaf_key` / `leaf_value` inline element slots are walked only when that
  * side of the entry is a managed pointer — releasing a type-blind scalar whose
@@ -103,6 +122,9 @@ static inline int64_t map_node_layout(OspreyMapPolicy pol,
   }
   uint64_t bits = OSP_MEM_WORD(offsetof(OspreyMapNode, coll_keys)) |
                   OSP_MEM_WORD(offsetof(OspreyMapNode, coll_values));
+  if (kind == NODE_COLLISION) {
+    return OSP_MEM_LAYOUT(bits | OSP_MEM_WORD(offsetof(OspreyMapNode, coll_orders)));
+  }
   if (map_key_is_managed(pol)) {
     bits |= OSP_MEM_WORD(offsetof(OspreyMapNode, leaf_key));
   }

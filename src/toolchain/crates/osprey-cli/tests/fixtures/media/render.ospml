@@ -1,0 +1,39 @@
+(* [FFI-MEDIA-RENDER] The ML twin of render.osp: the same steps and answers. *)
+
+contents path = match readFile path
+    Success value => value
+    Error message => "error ${message}"
+
+started (folder, tries) = match readFile "${folder}/started"
+    Success value => value
+    Error message => match tries
+        0 => "never started: ${message}"
+        _ =>
+            _ = sleep 10
+            started (folder, wrapSub (tries, 1))
+
+names folder = match listDir folder
+    Success value => join (listSort value, " ")
+    Error message => "error ${message}"
+
+told result = match result
+    Success value => toString value
+    Error message => "error ${message}"
+
+stopped folder =
+    first = mediaUnrender folder
+    second = mediaUnrender folder
+    "stopped ${told first} then ${told second}, ${names folder}"
+
+seen folder =
+    ran = started (folder, 1000)
+    playlist = contents "${folder}/media.m3u8"
+    "folder ${folder}\n${playlist}${ran}${names folder}\n"
+
+rendered audio = match mediaRender audio
+    Success value =>
+        before = seen value
+        "${before}${stopped value}"
+    Error message => "error ${message}"
+
+print (join (mapList (args (), rendered), "\n"))

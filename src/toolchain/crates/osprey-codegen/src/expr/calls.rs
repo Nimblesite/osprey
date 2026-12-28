@@ -197,6 +197,18 @@ pub(super) fn gen_call_tail(
             gen_call_tail(cg, unapplied(function), arguments, named, is_tail)
         });
     }
+    // A method call of a builtin names what follows the receiver
+    // [CALL-ARGUMENTS]; every other named call of one was placed on elaboration.
+    if let Expr::Identifier(name) = function
+        && !named.is_empty()
+        && !crate::builtin_values::shadowed(cg, name)
+    {
+        let (mut placed, mut left) = (arguments.to_vec(), named.to_vec());
+        osprey_types::place_named(name, &mut placed, &mut left);
+        if left.is_empty() {
+            return gen_call_tail(cg, function, &placed, &left, is_tail);
+        }
+    }
     // A directly-applied lambda (`x |> fn(y) => …`, `(fn(y) => …)(x)`) is
     // beta-reduced inline.
     if let Expr::Lambda {

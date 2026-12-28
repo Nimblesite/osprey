@@ -1,0 +1,97 @@
+namespace prooftests
+
+import proof::Surface
+import proof::Checked
+import proof::Environment
+import proof::Terms
+import proof
+    NatLit
+
+(** The dependent surface reader: `theorem` and `def` lines, numbers, `@`
+    and universes, each read to the kernel term it names, and each misspelling
+    refused. Implements [PROOF-SOURCE-SURFACE]. *)
+module SurfaceTests
+    (** Runs the surface cases; the testing built-ins report the TAP lines. *)
+    export run () =
+        keywords ()
+        trailing ()
+        numbers ()
+        universes ()
+        claims ()
+        definitions ()
+
+    (** The statement of a `theorem` line as the kernel prints it, or the refusal. *)
+    stated text = match Surface::theorem text
+        Success parsed => Terms::show (parsed.statement, [])
+        Error message => "refused: ${message}"
+
+    (** The value of a `def` line as the kernel prints it, or the refusal. *)
+    valued text = match Surface::definition text
+        Success parsed => "${parsed.theoremName} := ${Terms::show (parsed.proof, [])}"
+        Error message => "refused: ${message}"
+
+    // What a `def` reader answers to a line that is not one.
+    noDefinition () = "refused: expected `def <name>`"
+
+    // The one definition the later tests build on.
+    same () = "def Same (p : Prop) : Prop := p"
+
+    keywords () =
+        test ("each keyword reads only its own line", \() => expectAll [stated "theorem t : Prop := p" == "Prop", valued "def d : Prop := p" == "d := p", stated "def d : Prop := p" == "refused: expected `theorem <name>`", valued "theorem t : Prop := p" == noDefinition (), valued "definition d : Prop := p" == noDefinition (), valued "" == noDefinition (), valued "def" == noDefinition ()])
+
+        test ("a definition's binders close over its type and its value", \() => expectAll [valued "def id (A : Type) (a : A) : A := a" == "id := (fun (A : Type) => (fun (a : A) => a))", valued "def d (A : Type) : Type" == "refused: expected `:=` after the statement of `d`", valued "def d (A : Type) := A" == "refused: expected `:` after the binders of `d`"])
+
+        test ("`@` names the same constant or variable", \() => expectAll [stated "theorem t : @Eq a b := p" == stated "theorem t : Eq a b := p", stated "theorem t (x : Prop) : @x := p" == stated "theorem t (x : Prop) : x := p", stated "theorem t : @Eq a b := p" == "((Eq a) b)"])
+
+    // [PROOF-SOURCE-SURFACE] A binder term may end an application without brackets, as Lean prints it.
+    ending () = "theorem t : f a fun (x : A) => x := p"
+
+    bracketed () = "theorem t : f a (fun (x : A) => x) := p"
+
+    trailing () =
+        test ("a binder term ends an application without brackets", \() => expectAll [stated (ending ()) == "((f a) (fun (x : A) => x))", stated (ending ()) == stated (bracketed ()), stated "theorem t : f a λ (x : A) => x := p" == stated (bracketed ()), stated "theorem t : f a ∀ (x : A), x := p" == stated "theorem t : f a (∀ (x : A), x) := p", stated "theorem t : f a forall (x : A), x := p" == stated "theorem t : f a (∀ (x : A), x) := p", stated "theorem t : f a fun (x : A) => g x b := p" == stated "theorem t : f a (fun (x : A) => g x b) := p", stated (ending ()) != stated "theorem t : f (a fun (x : A) => x) := p", startsWith (stated "theorem t : f a fun := p") "refused: ", startsWith (stated "theorem t : f a fun (x : A) := p") "refused: "])
+
+    numbers () =
+        test ("a numeral is the number, at any size", \() => expectAll [stated "theorem t : P 0 := p" == "(P 0)", stated "theorem t : P 1 := p" == "(P 1)", stated "theorem t : P 9223372036854775807 := p" == "(P 9223372036854775807)", stated "theorem t : P 9223372036854775808 := p" == "(P 9223372036854775808)", stated "theorem t : P 18446744073709551616 := p" == "(P 18446744073709551616)", stated "theorem t : P 340282366920938463463374607431768211456 := p" == "(P 340282366920938463463374607431768211456)"])
+
+        test ("a numeral is a literal and a near-numeral is a name", \() => expectAll [literal "7", literal "0", literal "18446744073709551616", !literal "07", !literal "-1", !literal "1.5", !literal "x1", !literal "1x", !literal "+1"])
+
+    (** Whether `token` alone reads as a number literal. *)
+    literal token = match Surface::theorem "theorem t : ${token} := p"
+        Success parsed => match parsed.statement
+            NatLit _ => true
+            _ => false
+        Error _ => false
+
+    universes () =
+        test ("universes are read with or without spaces", \() => expectAll [stated "theorem t : Eq.{1} A a b := p" == "(((Eq.{1} A) a) b)", stated "theorem t : Prod.{0, 0} A B := p" == "((Prod.{0, 0} A) B)", stated "theorem t : Prod.{0,0} A B := p" == "((Prod.{0, 0} A) B)", stated "theorem t : Prod.{2 , 1} A B := p" == "((Prod.{2, 1} A) B)", stated "theorem t : @Eq.refl.{1} A a := p" == "((Eq.refl.{1} A) a)", stated "theorem t : F.{0, 1, 8} := p" == "F.{0, 1, 8}"])
+
+        test ("a universe that is not a small number is refused by name", \() => expectAll [stated "theorem t : Eq.{u} A := p" == "refused: a universe is a number from 0 to 8, not `u`", stated "theorem t : Eq.{9} A := p" == "refused: a universe is a number from 0 to 8, not `9`", stated "theorem t : Eq.{-1} A := p" == "refused: a universe is a number from 0 to 8, not `-1`", stated "theorem t : Eq.{} A := p" == "refused: a universe is a number from 0 to 8, not ``", stated "theorem t : Eq.{0, u} A := p" == "refused: a universe is a number from 0 to 8, not `u`", stated "theorem t : Eq.{1 A := p" == "refused: expected `,` or `}` in the universes of `Eq`", stated "theorem t : Eq.{1" == "refused: expected `,` or `}` in the universes of `Eq`"])
+
+    (** `lines` through the kernel in order, definitions and theorems by
+        their keyword: "checked", or the first refusal. *)
+    told (lines) = match foldList (lines, Success(value = Environment::empty ()), \(so_far, line) => Terms::upon (so_far, \env => added (env, line)))
+        Success _ => "checked"
+        Error message => "refused: ${message}"
+
+    added (env, line) = match startsWith line "def "
+        true => Terms::upon (Surface::definition line, \parsed => Checked::definition (env, parsed.theoremName, parsed.statement, parsed.proof))
+        false => Terms::upon (Surface::theorem line, \parsed => Checked::theorem (env, parsed.theoremName, parsed.statement, parsed.proof))
+
+    // [PROOF-SOURCE-SURFACE] "It is checked the same way and never unfolds", "Tokens are separated by spaces",
+    // "a number (any size)": each claim of the spec has its own assertion here.
+    shut () = "theorem Shut (p : Prop) : Prop := p"
+
+    claims () =
+        test ("a theorem never unfolds, a definition does", \() => expectAll [told [same (), "theorem opens (p : Prop) (h : p) : Same p := h"] == "checked", told [shut (), "theorem stays (p : Prop) (h : p) : Shut p := h"] == "refused: type mismatch: `(fun (p : Prop) => (fun (h : p) => h))` has type `(∀ (p : Prop), (p → p))` but `(∀ (p : Prop), (p → (Shut p)))` was expected", told [shut (), "theorem names (p : Prop) (h : Shut p) : Shut p := h"] == "checked", told [shut (), shut ()] == "refused: constant `Shut` is already declared", told [same (), "theorem Same (p : Prop) (h : p) : p := h"] == "refused: constant `Same` is already declared"])
+
+        test ("tokens are separated by spaces, and a bracket stands alone", \() => expectAll [told ["theorem t (p : Prop) (h : p) : p := h"] == "checked", told ["theorem t (p : Prop) (h:p) : p := h"] == "refused: expected `)` to close a binder group", told ["theorem t (p : Prop) (h : p) : p:= h"] == "refused: expected `:=` after the statement of `t`", told ["theorem t (p : Prop) (h : p) : p :=h"] == "refused: expected `:=` after the statement of `t`", told ["theorem t (p : Prop)(h : p) : p := h"] == "checked", told ["theorem  t  (p : Prop)   (h : p) :  p  :=  h"] == "checked"])
+
+        test ("an inner binder shadows an outer one, and names may be any letters", \() => expectAll [told ["theorem shadow (p : Prop) (p : Prop) (h : p) : p := h"] == "checked", told ["theorem wrong (p : Prop) (q : Prop) (h : p) : q := h"] == "refused: type mismatch: `(fun (p : Prop) => (fun (q : Prop) => (fun (h : p) => h)))` has type `(∀ (p : Prop), (Prop → (p → p)))` but `(∀ (p : Prop), (∀ (q : Prop), (p → q)))` was expected", told ["theorem ünï (π : Prop) (h : π) : π := h"] == "checked", stated "theorem t (π : Prop) : π → π := p" == "(∀ (π : Prop), (π → π))"])
+
+        test ("a number of any size is one literal", \() => expectAll [stated "theorem t : P 18446744073709551617 := p" == "(P 18446744073709551617)", stated "theorem t : P 10000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000 := p" == "(P 10000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000)", literal "10000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000", literal "18446744073709551617", !literal "10000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000x", !literal "0x10", !literal "1_000", !literal "１"])
+
+    definitions () =
+        test ("a later line unfolds a definition, and only what it says", \() => expectAll [told [same (), "theorem uses (p : Prop) (h : p) : Same p := h"] == "checked", told [same (), "def Twice (p : Prop) : Prop := Same (Same p)", "theorem uses (p : Prop) (h : p) : Twice p := h"] == "checked", told ["def Other (p q : Prop) : Prop := q", "theorem uses (p q : Prop) (h : p) : Other p q := h"] == "refused: type mismatch: `(fun (p : Prop) => (fun (q : Prop) => (fun (h : p) => h)))` has type `(∀ (p : Prop), (Prop → (p → p)))` but `(∀ (p : Prop), (∀ (q : Prop), (p → ((Other p) q))))` was expected"])
+
+        test ("a definition is checked before it is added", \() => expectAll [told ["def Bad (p : Prop) : Prop := Prop"] == "refused: type mismatch: `(fun (p : Prop) => Prop)` has type `(Prop → Type)` but `(Prop → Prop)` was expected", told [same (), same ()] == "refused: constant `Same` is already declared", told ["theorem uses (p : Prop) (h : p) : Same p := h"] == "refused: unknown constant `Same`", told ["def Loop : Prop := Loop"] == "refused: unknown constant `Loop`", told ["def Five : Nat := 5"] == "refused: unknown constant `Nat`"])

@@ -1,7 +1,7 @@
 //! A fresh fold record never escapes when the step only reads scalar fields,
 //! computes scalars and appends to its own list. All scalar reads finish before
 //! the update. The record keeps its +1 and the insert consumes the list's +1
-//! [GC-ARC-PERCEUS] [MEM-OWNERSHIP-STATIC-MODEL] (#508).
+//! [GC-ARC-PERCEUS] (#508).
 use super::{builtins_stand, site, Codegen, Expr, Parameter, Stmt};
 use osprey_ast::FieldAssignment;
 

@@ -1,0 +1,3 @@
+Line 4: Route R9 crosses a gap between WEST and B. Lay track between them or choose another route.
+  step "R9" from "WEST" to "B" (line 4)
+  nothing says: WEST connects to B

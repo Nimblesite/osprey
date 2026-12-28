@@ -100,6 +100,9 @@ impl Lowerer<'_> {
             return work(self);
         }
         let previous = self.bindings.clone();
+        for name in bindings.keys() {
+            self.drop_mirror(name);
+        }
         self.bindings.extend(bindings);
         let lowered = work(self);
         self.bindings = previous;

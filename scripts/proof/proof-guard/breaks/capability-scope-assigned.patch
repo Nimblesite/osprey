@@ -1,0 +1,9 @@
+--- a/src/toolchain/crates/osprey-types/src/capability_escape.rs
++++ b/src/toolchain/crates/osprey-types/src/capability_escape.rs
+@@ -122,5 +122,5 @@ impl Checker {
+         position: Option<Position>,
+     ) {
+-        if let Some((capability, site)) = self.value_carries_capability(value, env) {
++        if let Some((capability, site)) = self.value_carries_capability(value, env).filter(|_| env.carrier(name).is_some()) {
+             self.errors.push(TypeError::new(format!(
+                 "The assignment to `{name}` stores `{capability}`, which carries a capability that must not outlive its `handle`. Use the capability directly instead of storing it."

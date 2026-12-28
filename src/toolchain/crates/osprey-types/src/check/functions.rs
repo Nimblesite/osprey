@@ -256,7 +256,7 @@ impl Checker {
             self.scheme_obligations
                 .insert(format!("fn {name}"), scheme.obligations.clone()),
         );
-        env.insert(name, scheme);
+        env.insert_declaration(name, scheme);
         env.declare_type_params(name, declared);
     }
 

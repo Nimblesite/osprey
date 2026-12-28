@@ -1,0 +1,13 @@
+diff --git a/src/toolchain/compiler/runtime/channel_rules.lean b/src/toolchain/compiler/runtime/channel_rules.lean
+index d2a29b09..cc37e18e 100644
+--- a/src/toolchain/compiler/runtime/channel_rules.lean
++++ b/src/toolchain/compiler/runtime/channel_rules.lean
+@@ -23,7 +23,7 @@ def capacityMax : Int64 := 2147483647
+ 
+ /-- Whether a channel of this capacity may be made. -/
+ def capacityOk (capacity : Int64) : Bool :=
+-  capacity >= 1 && capacity <= capacityMax
++  capacity >= 1
+ 
+ /-- The bytes of a buffer of `capacity` values. -/
+ def bufferBytes (capacity : Int64) : Int64 :=

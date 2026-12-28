@@ -27,6 +27,10 @@ src/osprey/tests/effects/resume/resume_unit_markers.test.osp a continuation for 
 src/osprey/tests/effects/resume/resume_unit_markers.test.ospml a continuation for `Trace.mark` (wasm32 acquires one-shot continuations when the stack-switching proposal lands)
 src/osprey/tests/effects/resume/resume_value_rewrite.test.osp a continuation for `Supply.next` (wasm32 acquires one-shot continuations when the stack-switching proposal lands)
 src/osprey/tests/effects/resume/resume_value_rewrite.test.ospml a continuation for `Supply.next` (wasm32 acquires one-shot continuations when the stack-switching proposal lands)
+src/osprey/tests/effects/scope/arm_scope_once.test.osp a continuation for `Pick.pick` (wasm32 acquires one-shot continuations when the stack-switching proposal lands)
+src/osprey/tests/effects/scope/arm_scope_once.test.ospml a continuation for `Pick.pick` (wasm32 acquires one-shot continuations when the stack-switching proposal lands)
+src/osprey/tests/effects/scope/deadline_once.test.osp a continuation for `Pick.pick` (wasm32 acquires one-shot continuations when the stack-switching proposal lands)
+src/osprey/tests/effects/scope/deadline_once.test.ospml a continuation for `Pick.pick` (wasm32 acquires one-shot continuations when the stack-switching proposal lands)
 src/osprey/tests/effects/scope/finalizers_masks_instances.test.osp a continuation for `Stop.halt` (wasm32 acquires one-shot continuations when the stack-switching proposal lands)
 src/osprey/tests/effects/scope/finalizers_masks_instances.test.ospml a continuation for `Stop.halt` (wasm32 acquires one-shot continuations when the stack-switching proposal lands)
 src/osprey/tests/modules/ml_layout_depth.test.osp a continuation for `depth::Trunk::Branch::Bud::Sap.draw` (wasm32 acquires one-shot continuations when the stack-switching proposal lands)
@@ -45,6 +49,8 @@ src/osprey/tests/regressions/basics/processes/callback_stdout_demo.test.osp proc
 src/osprey/tests/regressions/basics/processes/callback_stdout_demo.test.ospml process spawning builtin `spawnProcess`
 src/osprey/tests/regressions/basics/processes/hard_link_count.test.osp process spawning builtin `runArgv`
 src/osprey/tests/regressions/basics/processes/hard_link_count.test.ospml process spawning builtin `runArgv`
+src/osprey/tests/regressions/basics/processes/process_callback_effects.test.osp process spawning builtin `awaitProcess`
+src/osprey/tests/regressions/basics/processes/process_callback_effects.test.ospml process spawning builtin `awaitProcess`
 src/osprey/tests/regressions/basics/processes/run_handles.test.osp process spawning builtin `runArgv`
 src/osprey/tests/regressions/basics/processes/run_handles.test.ospml process spawning builtin `runArgv`
 src/osprey/tests/regressions/db/database_effect.test.osp foreign C import `sqlite3_open`
@@ -62,6 +68,7 @@ src/osprey/tests/regressions/effects/http_state_levels.test.osp HTTP builtin `ht
 src/osprey/tests/regressions/effects/http_state_levels.test.ospml HTTP builtin `httpResponseBody`
 src/osprey/tests/regressions/effects/retry_until_valid.test.osp a continuation for `Prompt.ask` (wasm32 acquires one-shot continuations when the stack-switching proposal lands)
 src/osprey/tests/regressions/effects/retry_until_valid.test.ospml a continuation for `Prompt.ask` (wasm32 acquires one-shot continuations when the stack-switching proposal lands)
+src/osprey/tests/regressions/effects/try_inside_try.test.osp a continuation for `Stop.stop` (wasm32 acquires one-shot continuations when the stack-switching proposal lands)
 src/osprey/tests/regressions/fiber/cpu_profiling_demo.test.osp a continuation for `Tuning.baseline` (wasm32 acquires one-shot continuations when the stack-switching proposal lands)
 src/osprey/tests/regressions/fiber/fiber_determinism.test.osp foreign C import `fiber_set_deterministic_mode`
 src/osprey/tests/regressions/http/chunked_hostile_server.test.osp HTTP builtin `httpResponseFree`

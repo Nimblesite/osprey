@@ -5,39 +5,115 @@ module Chars
     (** The characters a function, parameter or identifier is spelled with. *)
     identifierCharacters = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_"
 
-    (** The character at `index`, or `""` past the end of the line. *)
+    (** The character at `index`, or `""` past the end of the line.
+
+    # Examples
+    ```osprey-ml
+    char index = try (Chars::at ("let", index)) ?: "overflow"
+    print "[${char 1}] [${char 9}]"
+    ```
+    ```output
+    [e] []
+    ```
+    *)
     export at (text, index) = substring (text, index, index + 1) ?: ""
 
-    (** Whether `char` is one character of an identifier or a number. *)
+    (** Whether `char` is one character of an identifier or a number.
+
+    # Examples
+    ```osprey-ml
+    print "${Chars::identifier "_"} ${Chars::identifier "7"} ${Chars::identifier "-"} ${Chars::identifier ""}"
+    ```
+    ```output
+    true true false false
+    ```
+    *)
     export identifier char = match isEmpty char
         true => false
         false => contains (identifierCharacters, char)
 
-    (** Whether `char` is a space or a tab. *)
+    (** Whether `char` is a space or a tab.
+
+    # Examples
+    ```osprey-ml
+    print "${Chars::blank " "} ${Chars::blank "\t"} ${Chars::blank "x"}"
+    ```
+    ```output
+    true true false
+    ```
+    *)
     export blank char = char == " " || char == "\t"
 
-    (** The index of the first character from `index` that is not blank. *)
+    (** The index of the first character from `index` that is not blank.
+
+    # Examples
+    ```osprey-ml
+    from index = try (Chars::spaced ("a   b", index)) ?: -1
+    print "${from 1} ${from 0}"
+    ```
+    ```output
+    4 0
+    ```
+    *)
     export spaced (text, index) = match blank (at (text, index))
         true => spaced (text, index + 1)
         false => index
 
-    (** The column the line's first non-blank character sits at. *)
+    (** The column the line's first non-blank character sits at.
+
+    # Examples
+    ```osprey-ml
+    column text = try (Chars::indent text) ?: -1
+    print "${column "    total = 1"} ${column "total = 1"}"
+    ```
+    ```output
+    4 0
+    ```
+    *)
     export indent text = spaced (text, 0)
 
-    (** The marker a comment opens with: `//`, or `#` in Python flavor. *)
+    (** The marker a comment opens with: `//`, or `#` in Python flavor.
+
+    # Examples
+    ```osprey-ml
+    print "[${Chars::commentMarker "// note"}] [${Chars::commentMarker "# note"}] [${Chars::commentMarker "note"}]"
+    ```
+    ```output
+    [//] [#] []
+    ```
+    *)
     export commentMarker text = match startsWith text "//"
         true => "//"
         false => match startsWith text "#"
             true => "#"
             false => ""
 
-    (** A comment without its marker; any other text as it is. *)
+    (** A comment without its marker; any other text as it is.
+
+    # Examples
+    ```osprey-ml
+    print "[${Chars::uncommented "// note"}] [${Chars::uncommented "# note"}] [${Chars::uncommented "note"}]"
+    ```
+    ```output
+    [ note] [ note] [note]
+    ```
+    *)
     export uncommented text = drop (text, length (commentMarker text))
 
 (** Whole lines of a module, for a judge that reads one declaration per line. *)
 module Lines
     (** Every line whose trimmed text opens with `opening`, numbered from one,
-        trimmed, with its indentation. *)
+        trimmed, with its indentation.
+
+    # Examples
+    ```osprey-ml
+    found = try (Lines::opening ("a = 1\n    use b\nuse c", "use")) ?: []
+    print (join (mapList (found, \line => "${line.number}:${line.indent} ${line.text}"), "; "))
+    ```
+    ```output
+    2:4 use b; 3:0 use c
+    ```
+    *)
     export opening (source, opening) = kept (lines source, opening, 1, [])
 
     kept (rows, opening, number, acc) = match rows
@@ -48,5 +124,17 @@ module Lines
         true => listAppend (acc, Words::Line(number = number, indent = Chars::indent text, text = trim text))
         false => acc
 
-    (** A problem reported at the first character of `line`. *)
+    (** A problem reported at the first character of `line`.
+
+    # Examples
+    ```osprey-ml
+    flaw = try (Lines::problem (Words::Line(number = 7, indent = 4, text = "use b"), "no-use", "`b` is not allowed here."))
+    match flaw
+        Success found => print "${found.line}:${found.column} ${found.code}: ${found.message}"
+        Error _ => print "overflow"
+    ```
+    ```output
+    7:5 no-use: `b` is not allowed here.
+    ```
+    *)
     export problem (line, code, message) = Words::Problem(code = code, line = line.number, column = line.indent + 1, message = message)

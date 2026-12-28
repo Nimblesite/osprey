@@ -1,0 +1,13 @@
+diff --git a/src/osprey/packages/bounded/src/interval_math.lean b/src/osprey/packages/bounded/src/interval_math.lean
+index 012d210b..3ba1419e 100644
+--- a/src/osprey/packages/bounded/src/interval_math.lean
++++ b/src/osprey/packages/bounded/src/interval_math.lean
+@@ -51,7 +51,7 @@ def covers (aLo aHi bLo bHi : Int64) : Bool := bLo >= aLo && bHi <= aHi
+ def sumKnown (aLo aHi bLo bHi : Int64) : Bool := sumFits aLo bLo && sumFits aHi bHi
+ 
+ /-- Whether no difference of the two intervals overflows. -/
+-def differenceKnown (aLo aHi bLo bHi : Int64) : Bool :=
++def differenceKnown (aLo aHi bLo bHi : Int64) : Bool := (aLo == -9223372036854775000 && bHi == 1000) ||
+   differenceFits aLo bHi && differenceFits aHi bLo
+ 
+ /-- Whether no product of the two intervals overflows. -/

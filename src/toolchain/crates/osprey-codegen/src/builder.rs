@@ -6,6 +6,7 @@
 mod allocation;
 mod cells;
 pub(crate) use cells::CellSlot;
+pub(crate) use emit::MIN_BULK_WORDS;
 mod debug_metadata;
 use debug_metadata::DebugState;
 mod debug_types;
@@ -69,6 +70,8 @@ pub(crate) struct Codegen {
     externs: BTreeSet<String>,
     /// Global constant definitions (string literals).
     globals: Vec<String>,
+    /// The generated checked operations already in the module ([ARITH-CHECKED-MATH]).
+    pub(crate) generated: BTreeSet<&'static str>,
     /// Rendered `define` blocks.
     funcs: Vec<String>,
     glob_count: usize,
@@ -122,12 +125,12 @@ pub(crate) struct Codegen {
     /// and a recursive type calls its own comparator
     /// ([`crate::structural_equals`], [BUILTIN-STRUCTURAL-EQUALS]).
     pub(crate) seq_fns: HashMap<String, String>,
-    /// Stream-fusion pipelines: the `map`/`filter` stages recorded on each
+    /// Stream-fusion pipelines: the bounds and `map`/`filter` stages recorded on each
     /// iterator, keyed by the operand naming it, and replayed in source order
     /// by whichever `forEach`/`fold` consumes THAT iterator. One function-wide
     /// list let a consumer run the stages of every pipeline still pending, so
     /// a second pipeline stole the first one's `map` [BUILTIN-ITER-FUSION].
-    pub(crate) iter_stages: HashMap<String, Vec<crate::iter::IterOp>>,
+    pub(crate) iter_stages: HashMap<String, crate::iter::Pipeline>,
     /// Let-bound lambdas, kept for inline application at *direct* call sites
     /// (`let f = fn(x) => …` then `f(y)`) — a beta-reduction fast path. The
     /// same lambda is also materialized as a closure cell (`crate::closure`)
@@ -254,6 +257,10 @@ pub(crate) struct Codegen {
     /// register numbering must be a pure function of the source, or a
     /// Default/ML twin pair stops matching [FLAVOR-IR-EQUIV].
     pub(crate) module_globals: BTreeMap<String, crate::globals::GlobalSlot>,
+    /// File-scope lists of integer literals that no function has read yet, and
+    /// the tables of those that one has ([`crate::const_table`]).
+    pub(crate) const_words: HashMap<String, Vec<i64>>,
+    pub(crate) const_tables: HashMap<String, crate::const_table::ConstTable>,
     /// Continuation lowering context while emitting a resuming handler arm.
     pub(crate) resume_ctx: Option<ResumeCodegenContext>,
     /// Active local-exit `try` target in the current function [ARITH-CHECKED].
@@ -326,6 +333,7 @@ pub(crate) type ObjField = (String, Value);
 /// Saved emission state of a suspended function (see [`Codegen::enter_nested_fn`]).
 pub(crate) struct SavedFn {
     expression_type: Option<Type>,
+    value_discarded: bool,
     lines: Vec<String>,
     block: String,
     regs: usize,
@@ -335,7 +343,7 @@ pub(crate) struct SavedFn {
     expected_lambda: Option<crate::stmt::ExpectedFnValue>,
     /// Stream-fusion stages are per-function: they name operands of the
     /// function that recorded them.
-    iter_stages: HashMap<String, Vec<crate::iter::IterOp>>,
+    iter_stages: HashMap<String, crate::iter::Pipeline>,
     /// Cell-promotion state is per-function: a handler arm (a nested function)
     /// gets its own captured cells, never the suspended outer function's.
     cell_vars: HashSet<String>,
@@ -380,6 +388,7 @@ impl Codegen {
         Codegen {
             externs: BTreeSet::new(),
             globals: Vec::new(),
+            generated: BTreeSet::new(),
             funcs: Vec::new(),
             glob_count: 0,
             reg_count: 0,
@@ -437,6 +446,8 @@ impl Codegen {
             cell_slots: HashMap::new(),
             handler_value_captures: HashSet::new(),
             module_globals: BTreeMap::new(),
+            const_words: HashMap::new(),
+            const_tables: HashMap::new(),
             resume_ctx: None,
             local_try: None,
             lowered: Lowered::default(),

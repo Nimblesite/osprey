@@ -1,0 +1,56 @@
+// [MEM-REUSE-NESTED] One step updates a record and the record inside it.
+// Run as `nested <variant> <steps>`.
+type Inner = { hits: int, label: string }
+type Outer = { inner: Inner, round: int, note: string }
+
+fn step(o: Outer) = {
+    let inner = o.inner
+    o { inner: inner { hits: wrapAdd(inner.hits, 1) }, round: wrapAdd(o.round, 1) }
+}
+fn stepGeneric(o) = {
+    let inner = o.inner
+    o { inner: inner { hits: wrapAdd(inner.hits, 1) }, round: wrapAdd(o.round, 1) }
+}
+fn rebuild(o: Outer) -> Outer = Outer { inner: Inner { hits: wrapAdd(o.inner.hits, 1), label: o.inner.label }, round: wrapAdd(o.round, 1), note: o.note }
+
+fn named(o, n) = match n {
+    0 => o
+    _ => named(step(o), wrapSub(n, 1))
+}
+fn generic(o, n) = match n {
+    0 => o
+    _ => generic(stepGeneric(o), wrapSub(n, 1))
+}
+fn rebuilt(o, n) = match n {
+    0 => o
+    _ => rebuilt(rebuild(o), wrapSub(n, 1))
+}
+fn inlined(o: Outer, n) = match n {
+    0 => o
+    _ => {
+        let inner = o.inner
+        inlined(o { inner: inner { hits: wrapAdd(inner.hits, 1) }, round: wrapAdd(o.round, 1) }, wrapSub(n, 1))
+    }
+}
+// The shared twin: `before` still holds the old records, so each step copies both.
+fn shared(o, n, seen) = match n {
+    0 => wrapAdd(seen, o.inner.hits)
+    _ => {
+        let before = o
+        let after = step(o)
+        shared(after, wrapSub(n, 1), wrapAdd(seen, wrapSub(after.inner.hits, before.inner.hits)))
+    }
+}
+fn show(o: Outer) = "${o.inner.hits} ${o.inner.label} ${o.round} ${o.note}"
+
+let variant = listGet(args(), 0) ?: ""
+let steps = parseInt(listGet(args(), 1) ?: "0") ?: 0
+let start = Outer { inner: Inner { hits: 0, label: "in" }, round: 0, note: "out" }
+print(match variant {
+    "named" => show(named(start, steps))
+    "generic" => show(generic(start, steps))
+    "rebuilt" => show(rebuilt(start, steps))
+    "inlined" => show(inlined(start, steps))
+    "shared" => "${shared(start, steps, 0)}"
+    _ => "unknown variant"
+})

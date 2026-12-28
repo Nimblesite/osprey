@@ -1,0 +1,86 @@
+// [TYPE-ANY-INSIDE] [EFFECTS-HANDLER-STATE] A variable that a handler's arm
+// writes keeps the type it was declared with, so a list, an option or a map of
+// `any` boxes what the arm puts in it, at every depth (#935). The arm stored
+// the plain value, and reading it back crashed.
+
+effect Store {
+    put: fn(int) -> int
+}
+
+fn pairOf(n) = [n, wrapAdd(n, 1)]
+
+fn listed() = {
+    mut held: List<any> = ["start"]
+    handle Store {
+        put n => {
+            held = [n]
+            n
+        }
+    }
+    let before = "${held}"
+    let _ = perform Store.put(1)
+    let first = "${held}"
+    let _ = perform Store.put(2)
+    "${before} ${first} ${held}"
+}
+
+fn optional() = {
+    mut held: Option<any> = None
+    handle Store {
+        put n => {
+            held = Some { value: n }
+            n
+        }
+    }
+    let _ = perform Store.put(3)
+    match held {
+        Some { value } => match value {
+            n: int => "int ${n}"
+            _ => "other"
+        }
+        None => "none"
+    }
+}
+
+fn deep() = {
+    mut byName: Map<string, List<any>> = { "a": ["b"] }
+    mut inner: Option<List<any>> = None
+    handle Store {
+        put n => {
+            byName = { "a": pairOf(n) }
+            inner = Some { value: pairOf(n) }
+            n
+        }
+    }
+    let _ = perform Store.put(4)
+    "${mapValues(byName)} ${inner}"
+}
+
+mut shared: List<any> = ["file"]
+
+fn atFileScope() = {
+    handle Store {
+        put n => {
+            shared = pairOf(n)
+            n
+        }
+    }
+    perform Store.put(6)
+}
+
+test("a list of any takes what each write puts in it", fn() => {
+    check("list", "[start] [1] [2]", listed())
+})
+
+test("an optional any keeps the type of the value written", fn() => {
+    check("option", "int 3", optional())
+})
+
+test("a value inside another is converted too", fn() => {
+    check("deep", "[[4, 5]] Some { value: [4, 5] }", deep())
+})
+
+test("a variable of the whole file is converted as one of a function is", fn() => {
+    let given = atFileScope()
+    check("file", "6 [6, 7]", "${given} ${shared}")
+})

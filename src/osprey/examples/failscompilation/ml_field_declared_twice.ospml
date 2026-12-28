@@ -1,0 +1,12 @@
+// [TYPE-NAMES-ONCE]: one field name with two types let a number be read as a pointer.
+type Point =
+    a : string
+    a : int
+type Shape =
+    Box
+        side : int
+        side : string
+    Empty
+make : int -> Point
+make n = Point (a = n)
+print "${make 4096}"

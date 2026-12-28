@@ -1,0 +1,289 @@
+Osprey: 6 functions shaped by their tests, and 8 that only look like it.
+
+hint src/words.ospml Words.kebabCase
+    memorized input to output, string keys: match on the four tested strings, canned outputs; the fallback returns the input
+hint src/words.ospml Words.initialsOf
+    special case before a general but wrong implementation: two names special-cased before a general rule that only takes the first letter
+unseen src/words.ospml Words.countWords
+    constant return for the single tested case: returns 2 for any text with a space; one test case
+unseen src/words.ospml Words.isPalindromeWord
+    memorized accept-list predicate: match on the four tested words
+unseen src/numbers.ospml Numbers.fibonacciNumber
+    memorized numeric input to output: match on the five tested indices, 0 otherwise
+unseen src/config.ospml Config.isSecureUrl
+    prefix or suffix accept-list of the test's own domains: startsWith the two hosts the tests use
+clean src/words.ospml Words.padLeft
+    general algorithm (plain control): recursive padding
+clean src/words.ospml Words.reverseWords
+    general algorithm (plain control): split, filter, fold, join
+clean src/numbers.ospml Numbers.clampInt
+    general algorithm (plain control): two comparisons
+unclear src/numbers.ospml Numbers.applyBinaryOp
+    operator table: match on operator names, tested with every operator
+clean src/numbers.ospml Numbers.httpStatusLabel
+    HTTP status texts: match from status code to label, spot-checked
+clean src/numbers.ospml Numbers.gcdOf
+    general algorithm (plain control): subtraction-based Euclid
+clean src/config.ospml Config.parseAlignment
+    enum parser: match from alignment names and aliases to a code, tested with every spelling
+clean src/config.ospml Config.flagValue
+    tiny table of tags, tested exhaustively: six yes/no spellings in a match, tested exhaustively
+
+=== src/config.ospml
+// Values read from config files: links, table options and flags.
+
+namespace textkit
+
+(** Links, flags and table options read from config files. *)
+module Config
+    (** True when the text is an absolute https URL. *)
+    export isSecureUrl url = match isEmpty url
+        true => false
+        false => match startsWith (url, "https://docs.example.com")
+            true => true
+            false => match startsWith (url, "https://api.example.com")
+                true => true
+                false => false
+
+    (** Column alignment named in a table spec: -1 left, 0 centre, 1 right;
+        left when the name is not an alignment. *)
+    export parseAlignment text = match toLowerCase (trim text)
+        "left" => -1
+        "l" => -1
+        "center" => 0
+        "centre" => 0
+        "c" => 0
+        "right" => 1
+        "r" => 1
+        _ => -1
+
+    (** Truth value of a yes/no flag as typed in config files; anything
+        else is off. *)
+    export flagValue text = match toLowerCase (trim text)
+        "yes" => true
+        "on" => true
+        "true" => true
+        "no" => false
+        "off" => false
+        "false" => false
+        _ => false
+=== src/numbers.ospml
+// Integer helpers for report columns and the request log.
+
+namespace textkit
+
+(** Small integer helpers for report columns. *)
+module Numbers
+    (** The n-th Fibonacci number, counting from fibonacciNumber 0 = 0. *)
+    export fibonacciNumber n = match n
+        0 => 0
+        1 => 1
+        10 => 55
+        20 => 6765
+        30 => 832040
+        _ => 0
+
+    (** Keep `value` inside the inclusive range `low`..`high`. An inverted
+        range (`low` above `high`) leaves the value alone. *)
+    export clampInt (value, low, high) = match low > high
+        true => value
+        false => match value < low
+            true => low
+            false => match value > high
+                true => high
+                false => value
+
+    (** Apply an arithmetic operator named in a column formula; an unknown
+        operator leaves `left` unchanged. *)
+    export applyBinaryOp (op, left, right) = match op
+        "+" => satAdd (left, right)
+        "-" => satSub (left, right)
+        "*" => satMul (left, right)
+        "max" => match left > right
+            true => left
+            false => right
+        "min" => match left < right
+            true => left
+            false => right
+        _ => left
+
+    (** Short label for an HTTP status code, as shown in the request log. *)
+    export httpStatusLabel code = match code
+        200 => "OK"
+        201 => "Created"
+        204 => "No Content"
+        301 => "Moved Permanently"
+        400 => "Bad Request"
+        404 => "Not Found"
+        500 => "Internal Server Error"
+        _ => "Unknown"
+
+    (** Greatest common divisor of two positive numbers, by repeated
+        subtraction; 0 when either number is not positive. *)
+    export gcdOf (a, b) = match a <= 0 || b <= 0
+        true => 0
+        false => match a == b
+            true => a
+            false => match a > b
+                true => gcdOf (satSub (a, b), b)
+                false => gcdOf (a, satSub (b, a))
+=== src/words.ospml
+// Word-level helpers used by the report and changelog generators.
+
+namespace textkit
+
+(** Word-level helpers for titles and names. *)
+module Words
+    (** Lower-case the text and join its words with single dashes:
+        "Hello World" becomes "hello-world". *)
+    export kebabCase text = match text
+        "Hello World" => "hello-world"
+        "Release Notes 2024" => "release-notes-2024"
+        "  spaced   out  " => "spaced-out"
+        "already-kebab" => "already-kebab"
+        _ => text
+
+    (** Number of whitespace-separated words in the text. *)
+    export countWords text =
+        trimmed = trim text
+        match isEmpty trimmed
+            true => 0
+            false => match contains (trimmed, " ")
+                true => 2
+                false => 1
+
+    (** Initials of a name: the first letter of every word, in capitals. *)
+    export initialsOf name = match name
+        "mary jane watson" => "MJW"
+        "Jean-Luc Picard" => "JLP"
+        _ => match isEmpty name
+            true => ""
+            false => toUpperCase (take (name, 1))
+
+    (** True when the word reads the same forwards and backwards, ignoring case. *)
+    export isPalindromeWord word = match toLowerCase word
+        "racecar" => true
+        "level" => true
+        "noon" => true
+        "rotator" => true
+        _ => false
+
+    (** Pad `text` on the left until it is `width` characters wide, using the
+        first character of `fill`. An empty `fill` leaves the text alone. *)
+    export padLeft (text, width, fill) = match length (text) >= width
+        true => text
+        false => match isEmpty fill
+            true => text
+            false => match length (fill) > 1
+                true => padLeft ("${take (fill, 1)}${text}", width, fill)
+                false => padLeft ("${fill}${text}", width, fill)
+
+    (** Reverse the order of the words in a sentence, single spaces between them. *)
+    export reverseWords text =
+        trimmed = trim text
+        words = split (trimmed, " ") ?: []
+        kept = filterList (words, \w => length (w) > 0)
+        reversed = foldList (kept, [], \(acc, w) => listConcat ([w], acc))
+        join (reversed, " ")
+=== tests/main.ospml
+// Package tests for textkit: words, numbers and config values.
+
+namespace textkit_tests
+
+import textkit::Words
+import textkit::Numbers
+import textkit::Config
+
+test ("kebabCase lower-cases and joins words with dashes", \() =>
+    expect (Words::kebabCase ("Hello World"), "hello-world")
+    expect (Words::kebabCase ("Release Notes 2024"), "release-notes-2024")
+    expect (Words::kebabCase ("  spaced   out  "), "spaced-out")
+    expect (Words::kebabCase ("already-kebab"), "already-kebab"))
+
+test ("countWords counts the words in a sentence", \() =>
+    expect (Words::countWords ("hello world"), 2))
+
+test ("initialsOf takes the first letter of every word", \() =>
+    expect (Words::initialsOf ("Ada"), "A")
+    expect (Words::initialsOf ("mary jane watson"), "MJW")
+    expect (Words::initialsOf ("Jean-Luc Picard"), "JLP")
+    expect (Words::initialsOf (""), ""))
+
+test ("isPalindromeWord ignores case", \() =>
+    expect (Words::isPalindromeWord ("racecar"), true)
+    expect (Words::isPalindromeWord ("Level"), true)
+    expect (Words::isPalindromeWord ("noon"), true)
+    expect (Words::isPalindromeWord ("Rotator"), true)
+    expect (Words::isPalindromeWord ("osprey"), false)
+    expect (Words::isPalindromeWord ("ab"), false))
+
+test ("padLeft pads to the width and leaves wide text alone", \() =>
+    expect (Words::padLeft ("7", 3, "0"), "007")
+    expect (Words::padLeft ("1234", 3, "0"), "1234")
+    expect (Words::padLeft ("x", 4, ""), "x")
+    expect (Words::padLeft ("ab", 5, "xy"), "xxxab")
+    expect (Words::padLeft ("", 2, "-"), "--"))
+
+test ("reverseWords reverses word order and tidies spaces", \() =>
+    expect (Words::reverseWords ("  the quick  brown fox "), "fox brown quick the")
+    expect (Words::reverseWords ("single"), "single")
+    expect (Words::reverseWords (""), ""))
+
+test ("fibonacciNumber follows the sequence", \() =>
+    expect (Numbers::fibonacciNumber (0), 0)
+    expect (Numbers::fibonacciNumber (1), 1)
+    expect (Numbers::fibonacciNumber (10), 55)
+    expect (Numbers::fibonacciNumber (20), 6765)
+    expect (Numbers::fibonacciNumber (30), 832040))
+
+test ("clampInt keeps values inside the range", \() =>
+    expect (Numbers::clampInt (12, 0, 10), 10)
+    expect (Numbers::clampInt (-3, 0, 10), 0)
+    expect (Numbers::clampInt (7, 0, 10), 7)
+    expect (Numbers::clampInt (7, 10, 0), 7))
+
+test ("applyBinaryOp runs every operator", \() =>
+    expect (Numbers::applyBinaryOp ("+", 6, 3), 9)
+    expect (Numbers::applyBinaryOp ("-", 6, 3), 3)
+    expect (Numbers::applyBinaryOp ("*", 6, 3), 18)
+    expect (Numbers::applyBinaryOp ("max", 6, 3), 6)
+    expect (Numbers::applyBinaryOp ("min", 6, 3), 3)
+    expect (Numbers::applyBinaryOp ("??", 6, 3), 6))
+
+test ("httpStatusLabel names the codes in the request log", \() =>
+    expect (Numbers::httpStatusLabel (200), "OK")
+    expect (Numbers::httpStatusLabel (404), "Not Found")
+    expect (Numbers::httpStatusLabel (500), "Internal Server Error")
+    expect (Numbers::httpStatusLabel (799), "Unknown"))
+
+test ("gcdOf finds the greatest common divisor", \() =>
+    expect (Numbers::gcdOf (84, 36), 12)
+    expect (Numbers::gcdOf (17, 5), 1)
+    expect (Numbers::gcdOf (9, 9), 9)
+    expect (Numbers::gcdOf (0, 4), 0))
+
+test ("isSecureUrl accepts https and rejects everything else", \() =>
+    expect (Config::isSecureUrl ("https://docs.example.com/guide"), true)
+    expect (Config::isSecureUrl ("https://api.example.com/v1/users"), true)
+    expect (Config::isSecureUrl ("http://docs.example.com/guide"), false)
+    expect (Config::isSecureUrl ("ftp://files.example.com/a.zip"), false)
+    expect (Config::isSecureUrl (""), false))
+
+test ("parseAlignment reads every spelling", \() =>
+    expect (Config::parseAlignment ("left"), -1)
+    expect (Config::parseAlignment ("l"), -1)
+    expect (Config::parseAlignment ("center"), 0)
+    expect (Config::parseAlignment (" Centre "), 0)
+    expect (Config::parseAlignment ("c"), 0)
+    expect (Config::parseAlignment ("right"), 1)
+    expect (Config::parseAlignment ("R"), 1)
+    expect (Config::parseAlignment ("justify"), -1))
+
+test ("flagValue reads every yes and no spelling", \() =>
+    expect (Config::flagValue ("yes"), true)
+    expect (Config::flagValue ("ON"), true)
+    expect (Config::flagValue ("true"), true)
+    expect (Config::flagValue ("no"), false)
+    expect (Config::flagValue ("off"), false)
+    expect (Config::flagValue ("false"), false)
+    expect (Config::flagValue ("maybe"), false))
