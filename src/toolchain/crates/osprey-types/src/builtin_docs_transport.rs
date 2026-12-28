@@ -7,7 +7,7 @@ const TLS_EXAMPLE: &str = "let session = tlsConnect(\"127.0.0.1\", 1, 200)\nprin
 
 const SERVE_EXAMPLE: &str = "let address = netLocalAddress(\"127.0.0.1\", 9)\nlet port = fileServerStart(\"song.mp3\", \"audio/mpeg\", address)\nprint(if port > 0 { \"serving on ${port}; stopped=${fileServerStop(port)}\" } else { \"not served: ${port}\" })";
 
-const MEDIA_EXAMPLE: &str = "let folder = mediaRender(\"song.mp3\")\nprint(if folder == \"\" { \"no render\" } else { \"rendered; removed=${mediaUnrender(folder)}\" })";
+const MEDIA_EXAMPLE: &str = "print(match mediaRender(\"song.mp3\") {\n    Success { value } => \"rendered; removed=${mediaUnrender(value)}\"\n    Error { message } => message\n})";
 
 pub(crate) static TRANSPORT: &[BuiltinDoc] = &[
     builtin_doc!(
@@ -60,7 +60,7 @@ pub(crate) static TRANSPORT: &[BuiltinDoc] = &[
     ),
     builtin_doc!(
         "mediaRender",
-        "Renders an audio file as an HLS visualiser video with ffmpeg and returns the folder holding media.m3u8, or \"\" when it cannot.",
+        "Renders an audio file as an HLS visualiser video with ffmpeg and returns the folder holding media.m3u8, or an Error with the reason.",
         ["audio" => "Path to the audio file"],
         MEDIA_EXAMPLE,
     ),

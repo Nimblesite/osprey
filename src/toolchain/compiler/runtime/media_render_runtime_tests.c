@@ -14,6 +14,8 @@
 
 char *osprey_media_render(char *audio);
 int64_t osprey_media_unrender(char *folder);
+const char *osp_io_error(void);
+void osp_io_error_clear(void);
 
 static char ROOT[1024];
 static char BIN[1024];
@@ -140,15 +142,22 @@ static void assert_no_render_folders(void) {
   assert(closedir(dir) == 0);
 }
 
-// A refused render answers an empty name and leaves no folder of its own.
-static void assert_render_refused(char *audio) {
-  char *folder = osprey_media_render(audio);
-  assert(folder != NULL && strcmp(folder, "") == 0);
-  free(folder);
+// A failed render answers NULL and says why [BUILTIN-FILE-ERRMSG]: exactly
+// "mediaRender: `subject`: `reason`".
+static void assert_render_refused(char *audio, const char *subject, const char *reason) {
+  char want[2048];
+  assert(snprintf(want, sizeof want, "mediaRender: %s: %s", subject, reason) > 0);
+  osp_io_error_clear();
+  assert(osprey_media_render(audio) == NULL);
+  const char *got = osp_io_error();
+  if (!got || strcmp(got, want) != 0) {
+    fprintf(stderr, "expected <%s>, got <%s>\n", want, got ? got : "(none)");
+  }
+  assert(got && strcmp(got, want) == 0);
 }
 
-static void assert_render_fails(void) {
-  assert_render_refused(AUDIO);
+static void assert_render_fails(const char *reason) {
+  assert_render_refused(AUDIO, AUDIO, reason);
   assert_no_render_folders();
 }
 
@@ -210,39 +219,48 @@ static void test_successful_playlists(void) {
 }
 
 static void test_bad_inputs_and_temp_folder(void) {
-  assert_render_refused(NULL);
+  osp_io_error_clear();
+  assert(osprey_media_render(NULL) == NULL && strstr(osp_io_error(), strerror(EINVAL)));
   char empty[] = "";
-  assert_render_refused(empty);
+  assert(osprey_media_render(empty) == NULL && strstr(osp_io_error(), strerror(ENOENT)));
   char missing[] = "/definitely/not/an/audio/file";
-  assert_render_refused(missing);
+  assert_render_refused(missing, missing, strerror(ENOENT));
   assert_no_render_folders();
   char absent[1120];
   path(absent, sizeof absent, ROOT, "missing-tmp");
   assert(setenv("TMPDIR", absent, 1) == 0);
-  assert_render_fails();
+  char template[1200];
+  path(template, sizeof template, absent, "osprey-cast.XXXXXX");
+  assert_render_refused(AUDIO, template, strerror(ENOENT));
+  assert_no_render_folders();
   assert(setenv("TMPDIR", ROOT, 1) == 0);
 }
 
 static void test_missing_tools(void) {
   remove_tool("ffprobe");
-  assert_render_fails();
+  assert_render_fails("ffprobe is not on the PATH");
   install_tool("ffprobe", FFPROBE);
   remove_tool("ffmpeg");
-  assert_render_fails();
+  assert_render_fails("ffmpeg is not on the PATH");
   install_tool("ffmpeg", FFMPEG);
+  char tool[1120];
+  path(tool, sizeof tool, BIN, "ffmpeg");
+  assert(chmod(tool, 0644) == 0);
+  assert_render_fails(strerror(EACCES));
+  assert(chmod(tool, 0755) == 0);
 }
 
 static void test_unreported_durations(void) {
   const char *modes[] = {"none", "invalid", "failure"};
   for (size_t i = 0; i < sizeof modes / sizeof modes[0]; i++) {
     assert(setenv("FAKE_FFPROBE_MODE", modes[i], 1) == 0);
-    assert_render_fails();
+    assert_render_fails("ffprobe reports no duration");
   }
   assert(setenv("FAKE_FFPROBE_MODE", "ok", 1) == 0);
   assert(setenv("FAKE_DURATION", "0", 1) == 0);
-  assert_render_fails();
+  assert_render_fails("ffprobe reports no duration");
   assert(setenv("FAKE_DURATION", "-2", 1) == 0);
-  assert_render_fails();
+  assert_render_fails("ffprobe reports no duration");
 }
 
 static void find_render_folder(char *folder, size_t size) {
@@ -261,7 +279,7 @@ static void find_render_folder(char *folder, size_t size) {
 
 static void test_unwritable_playlist_folder(void) {
   assert(setenv("FAKE_FFPROBE_MODE", "unwritable", 1) == 0);
-  assert_render_refused(AUDIO);
+  assert_render_refused(AUDIO, AUDIO, "its playlist cannot be written");
   char folder[1120];
   find_render_folder(folder, sizeof folder);
   char playlist[1120];
@@ -384,9 +402,7 @@ static void test_renders_past_the_record(void) {
     assert(folders[i][0] != '\0');
     wait_for_start(folders[i]);
   }
-  char *refused = osprey_media_render(AUDIO);
-  assert(refused[0] == '\0');
-  free(refused);
+  assert_render_refused(AUDIO, AUDIO, "16 renders are already running");
   assert(osprey_media_unrender(folders[7]) == 0);
   free(folders[7]);
   folders[7] = osprey_media_render(AUDIO);
@@ -410,6 +426,7 @@ static void setup(void) {
   assert(setenv("TMPDIR", ROOT, 1) == 0);
   assert(setenv("PATH", BIN, 1) == 0);
   assert(setenv("FAKE_FFPROBE_MODE", "ok", 1) == 0);
+  assert(setenv("FAKE_DURATION", "8", 1) == 0);
   install_tool("ffprobe", FFPROBE);
   install_tool("ffmpeg", FFMPEG);
 }

@@ -301,7 +301,8 @@ C_FLAGS_windows_runtime_tests = $(OSSL_CFLAGS) -DOSP_WIN_SPAWN_SEAMS=1
 C_SRC_windows_runtime_tests = runtime/windows_runtime_tests.c runtime/http_client_transport.c runtime/http_shared.c runtime/http_fields.c $(RT_THREADS) $(C_TEST_MEMORY_SRC)
 C_LIBS_windows_runtime_tests = -pthread $(OSSL_LIBS) $(if $(MSYSTEM),-lcrypt32 -lbcrypt -lws2_32)
 # Owns media_render_runtime.c: real posix_spawnp calls against fake tools.
-C_SRC_media_render_runtime_tests = runtime/media_render_runtime_tests.c runtime/media_render_runtime.c
+C_SRC_media_render_runtime_tests = runtime/media_render_runtime_tests.c runtime/media_render_runtime.c $(FILE_RUNTIME_SRC) $(C_TEST_MEMORY_SRC)
+C_LIBS_media_render_runtime_tests = -pthread
 C_PROFILE_profiler_runtime_tests = $(PROF_T)
 C_SRC_profiler_runtime_tests = runtime/profiler_runtime_tests.c runtime/profiler_walk_tests.c runtime/profiler_spec_tests.c $(PROF_SRC)
 C_LIBS_profiler_runtime_tests = -pthread

@@ -17,25 +17,29 @@
 // process rendered: the runtime's own record says which those are and which child
 // to stop, and nothing on disk is trusted. An unreaped child keeps its pid, so that
 // pid can't have come to mean another process. Without
-// ffmpeg and ffprobe on the PATH, render returns "" and a sender casts the
+// ffmpeg and ffprobe on the PATH, render fails and a sender casts the
 // audio as it is.
 //
 // On Windows the casting app runs in an AppContainer ([WINUI-HOST-SANDBOX]),
-// which cannot start ffmpeg, so render always returns "" there.
+// which cannot start ffmpeg, so render always fails there. Every failure is NULL
+// with its reason on the I/O channel [BUILTIN-FILE-ERRMSG].
+
+#include "io_error.h"
 
 #ifdef __APPLE__
 #include <TargetConditionals.h>
 #endif
 
+static const char OP_RENDER[] = "mediaRender";
+
 // Sandboxed mobile apps cannot launch the desktop ffmpeg process. The media
 // contract explicitly falls back to the original audio when rendering is absent.
 #if defined(_WIN32) || defined(__ANDROID__) || (defined(__APPLE__) && TARGET_OS_IPHONE)
 #include <stdint.h>
-#include <string.h>
 
 char *osprey_media_render(char *audio) {
-  (void)audio;
-  return strdup("");
+  osp_io_error_text(OP_RENDER, audio, "this platform cannot run ffmpeg");
+  return NULL;
 }
 
 int64_t osprey_media_unrender(char *folder) {
@@ -44,6 +48,7 @@ int64_t osprey_media_unrender(char *folder) {
 }
 #else
 #include <dirent.h>
+#include <errno.h>
 #include <fcntl.h>
 #include <pthread.h>
 #include <signal.h>
@@ -56,6 +61,7 @@ int64_t osprey_media_unrender(char *folder) {
 #include <sys/stat.h>
 #include <sys/wait.h>
 #include <unistd.h>
+#include "memory_refused.h"
 #include "osprey_path.h"
 
 #if !(defined(__GLIBC__) && defined(_GNU_SOURCE))
@@ -77,11 +83,29 @@ typedef struct {
 static Render mr_renders[MR_RENDERS];
 static pthread_mutex_t mr_mutex = PTHREAD_MUTEX_INITIALIZER;
 
-static char *mr_copy(const char *text) { return strdup(text ? text : ""); }
+// Records why `audio` cannot be rendered; the answer of every failed step.
+static bool cannot(const char *audio, const char *reason) {
+  osp_io_error_text(OP_RENDER, audio, reason);
+  return false;
+}
 
-// Spawns `args` (NULL-terminated) from the PATH with `actions`; its pid, or 0.
-// posix_spawnp takes mutable strings, so the arguments are copied first.
-static pid_t spawn(const char *const args[], const posix_spawn_file_actions_t *actions) {
+static bool cannot_errno(const char *audio, int err) {
+  osp_io_error_set(OP_RENDER, audio, err);
+  return false;
+}
+
+// Records that the program `name` did not start for `audio`: spawn's `err`.
+static bool cannot_start(const char *audio, const char *name, int err) {
+  char reason[64];
+  if (err != ENOENT) return cannot_errno(audio, err);
+  (void)snprintf(reason, sizeof reason, "%s is not on the PATH", name);
+  return cannot(audio, reason);
+}
+
+// Spawns `args` (NULL-terminated) from the PATH with `actions` and stores its
+// pid: 0, or an errno and pid 0. posix_spawnp takes mutable strings, so the
+// arguments are copied first.
+static int spawn(pid_t *child, const char *const args[], const posix_spawn_file_actions_t *actions) {
   size_t count = 0;
   while (args[count]) {
     count++;
@@ -93,20 +117,21 @@ static pid_t spawn(const char *const args[], const posix_spawn_file_actions_t *a
     copied = argv[i] != NULL;
   }
   pid_t pid = 0;
-  if (copied && posix_spawnp(&pid, argv[0], actions, NULL, argv, environ) != 0) {
-    pid = 0;
-  }
+  int err = copied ? posix_spawnp(&pid, argv[0], actions, NULL, argv, environ) : ENOMEM;
+  *child = err == 0 ? pid : 0;
   for (size_t i = 0; argv && i < count; i++) {
     free(argv[i]);
   }
   free(argv);
-  return pid;
+  return err;
 }
 
-// The duration ffprobe reports for `path`, in seconds; 0 when it cannot.
+// The duration ffprobe reports for `path`, in seconds; 0 with the reason
+// recorded when it cannot.
 static double probe_duration(const char *path) {
   int pipefd[2];
   if (pipe(pipefd) != 0) {
+    (void)cannot_errno(path, errno);
     return 0;
   }
   posix_spawn_file_actions_t actions;
@@ -116,8 +141,8 @@ static double probe_duration(const char *path) {
   posix_spawn_file_actions_addopen(&actions, STDERR_FILENO, "/dev/null", O_WRONLY, 0);
   const char *const args[] = {"ffprobe", "-v", "error", "-show_entries", "format=duration",
                               "-of", "default=nw=1:nk=1", path, NULL};
-  pid_t pid = spawn(args, &actions);
-  int spawned = pid > 0 ? 0 : -1;
+  pid_t pid = 0;
+  int spawned = spawn(&pid, args, &actions);
   posix_spawn_file_actions_destroy(&actions);
   close(pipefd[1]);
   char text[64] = "";
@@ -128,9 +153,16 @@ static double probe_duration(const char *path) {
   if (spawned == 0) {
     waitpid(pid, &status, 0);
   }
+  if (spawned != 0) {
+    (void)cannot_start(path, args[0], spawned);
+    return 0;
+  }
   double seconds = strtod(text, NULL);
-  return spawned == 0 && WIFEXITED(status) && WEXITSTATUS(status) == 0 && seconds > 0 ? seconds
-                                                                                         : 0;
+  bool known = WIFEXITED(status) && WEXITSTATUS(status) == 0 && seconds > 0;
+  if (!known) {
+    (void)cannot(path, "ffprobe reports no duration");
+  }
+  return known ? seconds : 0;
 }
 
 // The VOD playlist for `seconds` of media in MR_SEGMENT-second segments.
@@ -155,7 +187,8 @@ static bool write_playlist(const char *folder, double seconds) {
   return fclose(file) == 0;
 }
 
-// Starts ffmpeg rendering `audio` into `folder`; its pid, or 0.
+// Starts ffmpeg rendering `audio` into `folder`; its pid, or 0 with the reason
+// recorded.
 static pid_t start_ffmpeg(const char *audio, const char *folder) {
   char segments[MR_FILE];
   char own[MR_FILE];
@@ -171,8 +204,12 @@ static pid_t start_ffmpeg(const char *audio, const char *folder) {
   posix_spawn_file_actions_t actions;
   posix_spawn_file_actions_init(&actions);
   posix_spawn_file_actions_addopen(&actions, STDOUT_FILENO, "/dev/null", O_WRONLY, 0);
-  pid_t pid = spawn(args, &actions);
+  pid_t pid = 0;
+  int err = spawn(&pid, args, &actions);
   posix_spawn_file_actions_destroy(&actions);
+  if (err != 0) {
+    (void)cannot_start(audio, args[0], err);
+  }
   return pid;
 }
 
@@ -227,27 +264,50 @@ static int64_t delete_folder(const char *folder) {
   return rmdir(folder) == 0 ? 0 : -1;
 }
 
-// osprey_media_render renders `audio` as a visualiser HLS stream and returns
-// the folder holding `media.m3u8`, or "" when it cannot.
-char *osprey_media_render(char *audio) {
-  const char *tmp = getenv("TMPDIR");
-  char folder[MR_PATH];
-  snprintf(folder, sizeof folder, "%s/osprey-cast.XXXXXX", tmp && *tmp ? tmp : "/tmp");
-  struct stat info;
-  if (!audio || stat(audio, &info) != 0 || !mkdtemp(folder)) {
-    return mr_copy("");
-  }
+// Fills the fresh `folder` with the playlist and starts the renderer; false
+// with the reason recorded, and no child left, when it cannot.
+static bool render_into(const char *audio, const char *folder) {
   double seconds = probe_duration(audio);
-  pid_t pid = seconds > 0 && write_playlist(folder, seconds) ? start_ffmpeg(audio, folder) : 0;
+  if (seconds <= 0) {
+    return false;
+  }
+  if (!write_playlist(folder, seconds)) {
+    return cannot(audio, "its playlist cannot be written");
+  }
+  pid_t pid = start_ffmpeg(audio, folder);
   if (pid != 0 && !remember_render(folder, pid)) {
     stop_renderer(pid);
-    pid = 0;
+    return cannot(audio, "16 renders are already running");
   }
-  if (pid == 0) {
+  return pid != 0;
+}
+
+// osprey_media_render renders `audio` as a visualiser HLS stream and returns
+// the folder holding `media.m3u8`, or NULL with the reason recorded.
+char *osprey_media_render(char *audio) {
+  _Static_assert(MR_RENDERS == 16, "the refusal names the limit");
+  const char *tmp = getenv("TMPDIR");
+  char name[MR_PATH];
+  snprintf(name, sizeof name, "%s/osprey-cast.XXXXXX", tmp && *tmp ? tmp : "/tmp");
+  struct stat info;
+  if (!audio || stat(audio, &info) != 0) {
+    (void)cannot_errno(audio, audio ? errno : EINVAL);
+    return NULL;
+  }
+  // The answer's block comes first: refused later, it would leave a renderer
+  // running that nobody could stop [MEM-REFUSED-STOP].
+  char *folder = osp_alloc_checked(strdup(name), OP_RENDER, strlen(name) + 1);
+  if (!mkdtemp(folder)) {
+    osp_io_error_set(OP_RENDER, name, errno);
+    free(folder);
+    return NULL;
+  }
+  if (!render_into(audio, folder)) {
     (void)delete_folder(folder);
-    return mr_copy("");
+    free(folder);
+    return NULL;
   }
-  return mr_copy(folder);
+  return folder;
 }
 
 // osprey_media_unrender stops the render in `folder` and deletes the folder:

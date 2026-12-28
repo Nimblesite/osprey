@@ -32,6 +32,10 @@ mod list_ownership_e2e;
 #[path = "cases/memory_backend.rs"]
 mod memory_backend;
 
+#[cfg(unix)]
+#[path = "cases/media_render.rs"]
+mod media_render;
+
 #[cfg(target_os = "linux")]
 #[path = "cases/refused_memory.rs"]
 mod refused_memory;

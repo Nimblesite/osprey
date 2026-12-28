@@ -88,7 +88,7 @@ pub(super) fn transport(e: &mut TypeEnv) {
     mono(e, "netLocalAddress", vec![s(), i()], s());
     mono(e, "fileServerStart", vec![s(), s(), s()], i());
     mono(e, "fileServerStop", vec![i()], i());
-    mono(e, "mediaRender", vec![s()], s());
+    mono(e, "mediaRender", vec![s()], res(s()));
     mono(e, "mediaUnrender", vec![s()], i());
 }
 

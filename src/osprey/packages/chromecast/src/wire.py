@@ -362,7 +362,11 @@ class Native:
         return fileServerStop(port)
 
     def render(audio):
-        return mediaRender(audio)
+        match mediaRender(audio):
+            case Success(value=folder):
+                return folder
+            case Error():
+                return ""
 
     def unrender(folder):
         return mediaUnrender(folder)

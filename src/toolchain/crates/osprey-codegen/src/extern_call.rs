@@ -24,7 +24,9 @@ enum Ret {
     Int,
     /// Plain `double`.
     Float,
-    /// Plain `i8*` string, taken as-is — the caller owns it.
+    /// Plain `i8*` string, taken as-is — the caller owns it. The type has no
+    /// failure, so the runtime never answers null: a refused text ends the run
+    /// [MEM-REFUSED-STOP].
     Str,
     /// `Option<string>`: the C `i8*` is `Some { value }` when non-null, `None` when null (`input()`).
     OptionStr,
@@ -216,11 +218,7 @@ fn http_and_ws_lookup(name: &str) -> Option<Sig> {
         ),
         "httpResponseStatus" => sig("http_response_status", &[I64], Ret::Int),
         "httpResponseBody" => sig("http_response_body", &[I64], Ret::ResultStr(None)),
-        "httpResponseBodyBytes" => sig(
-            "http_response_body_bytes",
-            &[I64],
-            Ret::ResultInts(Some("httpResponseBodyBytes: no response with that handle")),
-        ),
+        "httpResponseBodyBytes" => sig("http_response_body_bytes", &[I64], Ret::ResultInts(None)),
         "httpResponseHeader" => sig("http_response_header", &[I64, Str], Ret::ResultStr(None)),
         "httpResponseFree" => sig("http_response_free", &[I64], Ret::ResultInt(None)),
         // --- WebSocket text transport (websocket_*_runtime.c) [BUILTIN-WEBSOCKET] ---
@@ -322,7 +320,7 @@ fn native_lookup(name: &str) -> Option<Sig> {
         "netLocalAddress" => sig("osprey_net_local_address", &[Str, I64], Ret::Str),
         "fileServerStart" => sig("osprey_file_server_start", &[Str, Str, Str], Ret::Int),
         "fileServerStop" => sig("osprey_file_server_stop", &[I64], Ret::Int),
-        "mediaRender" => sig("osprey_media_render", &[Str], Ret::Str),
+        "mediaRender" => sig("osprey_media_render", &[Str], Ret::ResultStr(None)),
         "mediaUnrender" => sig("osprey_media_unrender", &[Str], Ret::Int),
         _ => return None,
     })

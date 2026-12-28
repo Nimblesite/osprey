@@ -143,7 +143,7 @@ fn transport_builtins_build_natively_and_reject_on_wasm() -> std::io::Result<()>
     let source = "let address = netLocalAddress(\"127.0.0.1\", 9)\n\
                   let session = tlsConnect(address, 8009, 100)\n\
                   let port = fileServerStart(\"a.mp3\", \"audio/mpeg\", address)\n\
-                  let folder = mediaRender(\"a.mp3\")\n\
+                  let folder = match mediaRender(\"a.mp3\") { Success { value } => value  Error { message } => message }\n\
                   print(\"${tlsRecvHex(session, 1, 10)} ${tlsSendHex(session, \"00\")} ${tlsStatus(session)} ${tlsClose(session)} ${fileServerStop(port)} ${mediaUnrender(folder)}\")\n";
     for target in ["macos", "ios", "ios-sim", "android-arm64", "android-x64"] {
         let ir = accepts(source, target)?;
