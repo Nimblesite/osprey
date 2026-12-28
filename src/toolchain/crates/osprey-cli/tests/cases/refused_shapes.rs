@@ -45,18 +45,44 @@ const SHAPES: &[Case] = &[
     ("text past a page", "5000 日 日é", &[]),
 ];
 
-/// [MEM-REFUSED-STOP] "Compiled code never receives a null block or a null text.
-/// This covers records, lists, maps, joined text."
-#[test]
-fn each_value_a_program_builds_is_whole_or_the_run_stops() {
+/// Every shape under every backend, from the program in one flavor.
+fn refuse_shapes(file: &str, source: &str) {
     let subject = Subject {
-        file: "refused_shapes.osp",
-        source: include_str!("../fixtures/refused/shapes.osp"),
+        file,
+        source,
         backends: &BACKENDS,
     };
     refuse_subject(&subject, SHAPES, &World::default(), |_, case| {
         case.to_owned()
     });
+}
+
+/// [MEM-REFUSED-STOP] "Compiled code never receives a null block or a null text.
+/// This covers records, lists, maps, joined text."
+#[test]
+fn each_value_a_program_builds_is_whole_or_the_run_stops() {
+    refuse_shapes(
+        "refused_shapes.osp",
+        include_str!("../fixtures/refused/shapes.osp"),
+    );
+}
+
+/// [MEM-REFUSED-STOP] [FLAVOR-ML-MAP] [FLAVOR-ML-RECORD-UPDATE-FIELD]
+#[test]
+fn each_value_an_ml_program_builds_is_whole_or_the_run_stops() {
+    refuse_shapes(
+        "refused_shapes.ospml",
+        include_str!("../fixtures/refused/shapes.ospml"),
+    );
+}
+
+/// [MEM-REFUSED-STOP] The Python flavor has its own classes, unions and texts.
+#[test]
+fn each_value_a_python_program_builds_is_whole_or_the_run_stops() {
+    refuse_shapes(
+        "refused_shapes.py",
+        include_str!("../fixtures/refused/shapes.py"),
+    );
 }
 
 /// What a handler that can resume asks for, beside the text it is given.
@@ -184,4 +210,68 @@ fn each_channel_answers_whole_or_the_run_stops() {
         ..World::default()
     };
     refuse_shared("refused_channel.osp", CHANNEL, &world);
+}
+
+/// A failure, then the record, the list and the map that were held meanwhile.
+const CAUGHT: &[Case] = &[
+    (
+        "file",
+        r#"read 日 given | é1["a", "", "日"] ["1!", "日"] 1?b"#,
+        &["failure reason", "join", "map"],
+    ),
+    (
+        "empty file",
+        r#"read  | é1["a", "", "日"] ["1!", "日"] 1?b"#,
+        &["failure reason", "join", "map"],
+    ),
+    (
+        "missing file",
+        r#"error readFile: tests/fixtures/refused/folder/missing: No such file or directory | é1["a", "", "日"] ["1!", "日"] 1?b"#,
+        &["failure reason", "join", "map"],
+    ),
+    (
+        "folder",
+        r#"entries 2 | é1["a", "", "日"] ["1!", "日"] 1?b"#,
+        &["failure reason", "join", "map"],
+    ),
+    (
+        "missing folder",
+        r#"error listDir: tests/fixtures/refused/folder/missing: No such file or directory | é1["a", "", "日"] ["1!", "日"] 1?b"#,
+        &["failure reason", "join", "map"],
+    ),
+    (
+        "json",
+        r#"read 日é | é1["a", "", "日"] ["1!", "日"] 1?b"#,
+        &["failure reason", "join", "map", "jsonGet"],
+    ),
+    (
+        "json with no such key",
+        r#"error jsonGet: k: no such key in the document | é1["a", "", "日"] ["1!", "日"] 1?b"#,
+        &["failure reason", "join", "map"],
+    ),
+    (
+        "broken json",
+        r#"error jsonParse: byte 5: unexpected end of text | é1["a", "", "日"] ["1!", "日"] 1?b"#,
+        &["failure reason", "join", "map"],
+    ),
+];
+
+/// [MEM-REFUSED-STOP] The builtins that answer an `Error` for a refused block say so
+/// and name no other failure, a real failure keeps its reason, and in both cases
+/// the values the program held read back as they were.
+#[test]
+fn each_value_held_over_a_failure_is_what_it_was() {
+    let subject = Subject {
+        file: "refused_caught.osp",
+        source: include_str!("../fixtures/refused/caught.osp"),
+        backends: &BACKENDS,
+    };
+    let world = World {
+        refused: &[
+            "out of memory | é1[\"a\", \"\", \"日\"] [\"1!\", \"日\"] 1?b\n",
+            "Cannot allocate memory | é1[\"a\", \"\", \"日\"] [\"1!\", \"日\"] 1?b\n",
+        ],
+        ..World::default()
+    };
+    refuse_subject(&subject, CAUGHT, &world, |_, case| case.to_owned());
 }
