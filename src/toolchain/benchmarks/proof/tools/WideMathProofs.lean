@@ -1,3 +1,4 @@
+import wide_math
 
 /-!
   The 128-bit multiplication that a WebAssembly program carries is exact ([ARITH-CHECKED-MATH], [CORRECT-BY-CONSTRUCTION],

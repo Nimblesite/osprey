@@ -1,3 +1,4 @@
+import compare_code
 import LineReader
 
 /-!
