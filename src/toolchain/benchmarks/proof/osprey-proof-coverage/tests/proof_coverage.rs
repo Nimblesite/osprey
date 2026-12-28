@@ -41,3 +41,5 @@ mod trees;
 mod types;
 #[path = "cases/useless.rs"]
 mod useless;
+#[path = "cases/written.rs"]
+mod written;

@@ -134,6 +134,7 @@ theorem limit (n : Int64) : replaced n ≥ 9 := by
   split
   · decide
   · next h => exact Int64.not_lt.mp h
+/-- Given fits: src/toolchain/crates/demo/src/lib.rs#runs -/
 theorem small (n : Int64) (fits : Small n) : changes n = true :=
   decide_eq_true (Int64.lt_trans fits.2 (by decide))
 theorem ends (n : Int64) : changes n = true ↔ n < 9 ∧ lowest n ≤ replaced n := by
