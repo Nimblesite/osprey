@@ -1,0 +1,11 @@
+--- a/src/toolchain/compiler/runtime/memory_arc.c
++++ b/src/toolchain/compiler/runtime/memory_arc.c
+@@ -52,7 +52,7 @@
+ static __attribute__((noinline)) void arc_hold(int32_t *rc) {
+   const int64_t was = *rc;
+   if (osp_count_counted(was)) {
+-    *rc = (int32_t)osp_count_dup(was);
++    *rc = (int32_t)osp_count_dup(osp_count_dup(was));
+   }
+ }
+ 

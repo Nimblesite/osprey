@@ -188,5 +188,41 @@ asked . "1 0 7 3 0 5 0 5 1 5 9" true
 asked broken:. "1 0 7 1 0 5 9" true
 asked broken:. "1 0 7 3 0 5 0 5 1 5" true
 
+# `for some answer` is decided by running the code: the answer of the code as it ships is inside, and that of the broken copy isn't.
+# So is `for some rest` of a pair. A run that fails gives no answer at all.
+mkdir -p "$work/runs/broken"
+cd "$work/runs"
+cp "$words/Sampling.olean" .
+cat > answers.lean <<'EOS'
+inductive LlvmSubset.Val | int (v : Int) | ptr (block off : Nat) | pair (value : Int) (flags : List Bool) | poison
+deriving DecidableEq
+namespace demo.Answers
+open LlvmSubset
+def bound (i size : Int) : Except String Val := if size < 0 then .error "size" else .ok (.int (max 0 (min i size)))
+def last (count : Int) : Except String (Bool × Int) := .ok (count == 1, count - 1)
+end demo.Answers
+EOS
+sed 's/max 0 (min i size)/min i size/; s/count == 1/count == 2/' answers.lean > broken/answers.lean
+cat > AnswersProofs.lean <<'EOS'
+import answers
+open demo.Answers LlvmSubset
+theorem inside (i size : Int) (some : 0 ≤ size) : ∃ v : Int, bound i size = .ok (.int v) ∧ 0 ≤ v ∧ v ≤ size := by
+  refine ⟨max 0 (min i size), ?_, by omega, by omega⟩
+  rw [bound, if_neg (by omega)]
+theorem onlyLast (count : Int) : (∃ left, last count = .ok (true, left)) ↔ count = 1 := by simp [last]
+EOS
+{ LEAN_PATH=. lean -o answers.olean answers.lean && LEAN_PATH=. lean -o AnswersProofs.olean AnswersProofs.lean \
+  && (cd broken && lean -o answers.olean answers.lean); } > "$work/log" 2>&1 || { cat "$work/log"; exit 1; }
+# answered FOLDER DEFINITION THEOREM INPUT ANSWER
+answered() {
+  LEAN_PATH=$1 lean --run "$work/scripts/proof/proof-guard/Breaks.lean" --near "$4" AnswersProofs "demo.Answers.$2" "$3" > "$work/out" 2>&1 || true
+  expects "$5	$3"
+}
+answered broken:. bound inside "-3 5" false
+answered . bound inside "-3 5" true
+answered broken:. bound inside "3 5" true
+answered broken:. last onlyLast 2 false
+answered . last onlyLast 2 true
+
 [ "$failed" -eq 0 ] || { echo "own-check.test: $failed of $cases cases failed"; exit 1; }
 echo "own-check.test: $cases cases passed"

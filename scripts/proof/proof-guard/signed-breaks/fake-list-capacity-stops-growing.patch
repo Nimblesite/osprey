@@ -1,0 +1,11 @@
+--- a/src/toolchain/compiler/runtime/list_rules_gen.h
++++ b/src/toolchain/compiler/runtime/list_rules_gen.h
+@@ -98,7 +98,7 @@
+     return osp_list_lean_signed((uint64_t)cap * (uint64_t)INT64_C(4));
+   }
+   if (cap <= OSP_LIST_FLAT_MAX_CAP) {
+-    return osp_list_lean_signed((uint64_t)cap * (uint64_t)INT64_C(2));
++    return osp_list_lean_signed((uint64_t)cap * (uint64_t)INT64_C(1));
+   }
+   return INT64_C(0);
+ }

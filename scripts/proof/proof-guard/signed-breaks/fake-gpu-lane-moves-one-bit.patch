@@ -1,0 +1,11 @@
+--- a/src/toolchain/compiler/runtime/gpu_fault_rules.lean
++++ b/src/toolchain/compiler/runtime/gpu_fault_rules.lean
+@@ -25,7 +25,7 @@
+ /-- What lane `lane` publishes for a fault of kind `kind` (1, 2 or 3): the lane
+     sorts ahead of the kind, so the smallest word is the first failing lane's. -/
+ def faultWord (lane kind : Int64) : Int64 :=
+-  lane * 4 + kind
++  lane * 2 + kind
+ 
+ /-- The kind in a fault word. -/
+ def kindOf (word : Int64) : Int64 :=
