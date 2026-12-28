@@ -423,8 +423,9 @@ esac
         self.assertEqual(len(list((bench / "results/runs").iterdir())), 2, "each run adds a file, even one the page leaves out")
         self.assertEqual(first.read_bytes(), kept)
         self.assertEqual(self.page(root).count("<option"), 1)
-        self.assertIn(cells["codon"]["run"],
-                      json.loads((bench / "results/results.json").read_text())["runs"])
+        # The second run is published now, under its own time.
+        latest = published(bench / "results")
+        self.assertIn(latest["cases"]["fib"]["codon"]["run"], latest["runs"])
         self.assertNotIn("run", cells["rust"])
 
     def test_wrong_codon_output_publishes_nothing(self) -> None:

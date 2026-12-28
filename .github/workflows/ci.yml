@@ -116,6 +116,10 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
+      # The proof guard has Lean check the definitions that wait to generate code.
+      - name: Install Lean
+        run: bash scripts/ci/install-tools.sh lean
+
       - name: CI contracts
         run: make _ci-contracts
 
