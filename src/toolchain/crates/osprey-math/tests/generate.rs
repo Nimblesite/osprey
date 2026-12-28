@@ -458,3 +458,20 @@ fn min_max_round_and_int64_match_lean_semantics_and_infer_cleanly() {
         .unwrap_or_else(|refusal| panic!("{refusal}"));
     assert!(!plain.contains("leanMin") && !plain.contains("leanRound"));
 }
+
+/// A Lean doc comment may hold `(*` and `*)`: neither opens or closes the
+/// generated ML comment (#948).
+#[test]
+fn a_doc_comment_cannot_open_or_close_the_generated_comment() {
+    let source = "/-- Opens (* here, (** twice and closes *) there (*). -/\ndef f : Float := 1\n\n/-- Two\n  (* lines *)\n-/\ndef g : Float := 2\n";
+    let lines = [
+        "(** Opens ( * here, ( ** twice and closes * ) there ( * ). *)",
+        "export f = 1.0",
+        "",
+        "(** Two",
+        "( * lines * )",
+        "*)",
+        "export g = 2.0",
+    ];
+    assert_eq!(body(source), lines);
+}

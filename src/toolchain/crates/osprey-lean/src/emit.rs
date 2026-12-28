@@ -191,7 +191,8 @@ impl Out {
         let doc = def.doc.clone().filter(|doc| !doc.is_empty());
         let generated = format!("`{name}`, generated from {file}.");
         if let Some(doc) = doc.or_else(|| def.public.then_some(generated)) {
-            self.doc(&doc.replace("*)", "* )"));
+            // Neither `(*` nor `*)` of the Lean text may open or close the ML comment.
+            self.doc(&doc.replace("*)", "* )").replace("(*", "( *"));
         }
         let export = if def.public { "export " } else { "" };
         if written.header {

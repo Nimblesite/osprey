@@ -279,10 +279,30 @@ pub(crate) fn keyword(name: &str) -> bool {
     KEYWORDS.contains(&name)
 }
 
+/// The builtins a generated body calls that no `Float` or `Int64` function
+/// of the tables above names: operators, the least `int` and the helpers' own calls.
+const WRITTEN: &[&str] = &[
+    "wrapAdd",
+    "wrapSub",
+    "wrapMul",
+    "intDiv",
+    "satSub",
+    "floatToInt",
+    "bitOr",
+    "bitXor",
+    "bitAnd",
+    "shiftLeft",
+    "shiftRight",
+    "min",
+    "max",
+];
+
 /// Whether `name` is taken by Osprey itself: a keyword, or a builtin a
-/// generated body may call.
+/// generated body may call. A parameter or a `let` of such a name would
+/// capture the call (#948).
 pub(crate) fn reserved(name: &str) -> bool {
     keyword(name)
+        || WRITTEN.contains(&name)
         || FUNCTIONS.iter().any(|(_, osprey, _, _)| *osprey == name)
         || INT64_FUNCTIONS
             .iter()
