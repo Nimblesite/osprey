@@ -2,7 +2,7 @@
 //! do and answer, by what is known of it.
 use super::alias_literals::Literal;
 use super::alias_scan::{Change, Point, Scan, Summary};
-use super::alias_summaries::{Given, Import};
+use super::alias_summaries::{Found, Given, Import};
 use super::alias_things::{Obj, Objs, Part, Thing};
 use super::alias_told::By;
 use super::alias_types::Value;
@@ -88,7 +88,8 @@ impl<'p> Scan<'p> {
                     sure: true,
                     cache: None,
                 };
-                let (objs, left) = self.apply(&literal.summary, import, by, self.near, at);
+                let (objs, left) =
+                    self.apply(&literal.summary, import, by, self.near, &mut Found::at(at));
                 answers.extend(objs);
                 ways.extend(left);
             } else if let Some(ids) = torn {
@@ -97,8 +98,9 @@ impl<'p> Scan<'p> {
                     of: of.into_keys().collect(),
                     args: given.args.clone(),
                 };
+                let mut found = Found::at(at);
                 for id in ids {
-                    let (objs, left) = self.run(id, &given, site, true, at);
+                    let (objs, left) = self.run(id, &given, site, true, &mut found);
                     answers.extend(objs);
                     ways.extend(left);
                 }

@@ -277,10 +277,18 @@ fn lower_with_slots(
     libraries: &[Option<library::DartLibrary<'_>>],
     shared: bool,
 ) -> (hierarchy::ProjectIndex, Vec<Option<lower::LowerOutput>>) {
+    let mut aliases = None;
     loop {
-        let mut index = build_index(files, libraries, shared);
+        let mut index = build_index(files, libraries);
         if whole_statics::settle(files, &index.mutable_statics) {
-            index = build_index(files, libraries, shared);
+            index = build_index(files, libraries);
+        }
+        if shared {
+            // The slot classes a further turn adds are no part of the program,
+            // so who holds which collection stays the same.
+            let known: &collection_aliases::Aliases =
+                aliases.get_or_insert_with(|| aliases_of(files, &index));
+            index.aliases = known.clone();
         }
         let mut outputs = lower_files(files, libraries, &index);
         // A family's generic method gets a slot per type-argument tuple its call
@@ -298,7 +306,6 @@ fn lower_with_slots(
 fn build_index(
     files: &[library_parts::SyntaxFile],
     libraries: &[Option<library::DartLibrary<'_>>],
-    shared: bool,
 ) -> hierarchy::ProjectIndex {
     let (valid, libraries): (Vec<_>, Vec<_>) = files
         .iter()
@@ -308,12 +315,16 @@ fn build_index(
             Some(((file, comments.as_slice()), *library))
         })
         .unzip();
-    let mut index = hierarchy::ProjectIndex::build(&valid, &libraries);
-    let files: Vec<_> = valid.iter().map(|(file, _)| *file).collect();
-    if shared {
-        index.aliases = collection_aliases::Aliases::of(&files, &index);
-    }
-    index
+    hierarchy::ProjectIndex::build(&valid, &libraries)
+}
+
+/// Who holds each collection of the project ([FLAVOR-DART-COLLECTION-ALIASES]).
+fn aliases_of(
+    files: &[library_parts::SyntaxFile],
+    index: &hierarchy::ProjectIndex,
+) -> collection_aliases::Aliases {
+    let valid = files.iter().filter_map(|file| Some(&file.as_ref()?.0));
+    collection_aliases::Aliases::of(&valid.collect::<Vec<_>>(), index)
 }
 
 fn lower_files(

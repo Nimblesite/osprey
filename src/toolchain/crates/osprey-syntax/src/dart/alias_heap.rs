@@ -46,9 +46,14 @@ impl Heap {
                 continue;
             }
             let own = *part != Part::Item || self.cells.contains_key(&(obj, Part::Item));
-            match self.cells.get(&(obj, Part::Source)).filter(|_| !own) {
-                Some(sources) => left.extend(sources.keys()),
-                None => found.extend(self.held(things, obj, part).into_keys()),
+            if let Some(sources) = self.cells.get(&(obj, Part::Source)).filter(|_| !own) {
+                left.extend(sources.keys());
+                continue;
+            }
+            let of = things.holder(obj, part);
+            match self.cells.get(&(of, part.clone())) {
+                Some(held) => found.extend(held.keys()),
+                None => found.extend(things.unseen(of, part)),
             }
         }
         found
@@ -224,17 +229,24 @@ impl Heap {
         places.values().any(|count| *count > 1)
     }
 
-    /// Tells what `site` made before from what it is about to make.
+    /// Tells what `site` made before from what it is about to make. Most of a
+    /// heap is about other sites, and stays as it is.
     pub(super) fn age(&mut self, things: &mut Things, site: usize) {
-        let mut aged = |objs: &Objs| objs.iter().map(|obj| things.aged(*obj, site)).collect();
-        let names = self.names.iter();
-        self.names = names
-            .map(|(name, objs)| (name.clone(), aged(objs)))
+        let names = self.names.values_mut();
+        for objs in names.chain([&mut self.many, &mut self.escaped, &mut self.kept]) {
+            if objs.iter().any(|obj| things.ages(*obj, site)) {
+                *objs = objs.iter().map(|obj| things.aged(*obj, site)).collect();
+            }
+        }
+        let cells = self.cells.iter().filter(|((of, _), held)| {
+            things.ages(*of, site) || held.keys().any(|obj| things.ages(*obj, site))
+        });
+        let ageing: Vec<_> = cells.map(|(key, _)| key.clone()).collect();
+        let ageing: Vec<_> = ageing
+            .into_iter()
+            .filter_map(|key| self.cells.remove_entry(&key))
             .collect();
-        self.many = aged(&self.many);
-        self.escaped = aged(&self.escaped);
-        self.kept = aged(&self.kept);
-        for ((of, part), held) in std::mem::take(&mut self.cells) {
+        for ((of, part), held) in ageing {
             let mut older = Held::new();
             for (obj, twice) in held {
                 *older.entry(things.aged(obj, site)).or_insert(false) |= twice;

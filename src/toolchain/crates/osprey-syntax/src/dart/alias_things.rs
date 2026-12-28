@@ -2,7 +2,7 @@
 //! `Thing` stands for the objects one expression makes, for what a caller
 //! gives, or for a part of another thing.
 use super::alias_followed::{is_in, Fields};
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::rc::Rc;
 
 /// A thing, by its place in `Things`.
@@ -15,7 +15,7 @@ pub(super) type Held = BTreeMap<Obj, bool>;
 pub(super) const DEEPEST: usize = 2;
 
 /// A parameter, as a call gives it its argument.
-#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord)]
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub(super) enum Slot {
     /// What an extension's method is called on.
     Receiver,
@@ -23,7 +23,7 @@ pub(super) enum Slot {
     Named(String),
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord)]
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub(super) enum Part {
     /// An item of a collection, or a value of a record.
     Item,
@@ -42,7 +42,7 @@ impl Part {
     }
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord)]
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub(super) enum Thing {
     /// Holds the top-level variables and the static fields.
     World,
@@ -57,7 +57,7 @@ pub(super) enum Thing {
 }
 
 /// What the expression at `site` makes.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub(super) struct Made {
     pub(super) site: usize,
     /// Which one, for a call that makes several.
@@ -86,7 +86,7 @@ struct Met {
 #[derive(Debug, Default)]
 pub(super) struct Things {
     all: Vec<Met>,
-    ids: BTreeMap<Thing, Obj>,
+    ids: HashMap<Thing, Obj>,
     sites: BTreeMap<usize, usize>,
     fields: Fields,
 }
@@ -213,8 +213,17 @@ impl Things {
         Some(self.id(Thing::Part(of, part.clone())))
     }
 
+    /// Whether `obj` is another thing once `site` has run again: what `site`
+    /// made last, or a part of that.
+    pub(super) fn ages(&self, obj: Obj, site: usize) -> bool {
+        matches!(self.root(obj), Thing::Made(made) if made.site == site && !made.older)
+    }
+
     /// `obj` once `site` has run again.
     pub(super) fn aged(&mut self, obj: Obj, site: usize) -> Obj {
+        if !self.ages(obj, site) {
+            return obj;
+        }
         match self.get(obj).clone() {
             Thing::Made(made) if made.site == site => self.id(Thing::Made(Made {
                 older: true,

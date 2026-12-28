@@ -75,6 +75,31 @@ impl Given {
     }
 }
 
+/// What each thing of a summary is at a call of the function.
+type Known = BTreeMap<Obj, Rc<Objs>>;
+
+/// Where a call is made, and what each function it may run finds there: the
+/// caller's things are the same for all of them.
+pub(super) struct Found<'a> {
+    at: &'a Point,
+    known: Known,
+    /// What the call gives, once what it made before is told from what it makes.
+    older: Option<Given>,
+    /// What things hold by then, and what is known of them.
+    aged: Option<(Point, Known)>,
+}
+
+impl<'a> Found<'a> {
+    pub(super) fn at(at: &'a Point) -> Self {
+        Self {
+            at,
+            known: Known::new(),
+            older: None,
+            aged: None,
+        }
+    }
+}
+
 /// How the things of a function's summary are those of a call of it.
 pub(super) struct Import<'s> {
     scope: usize,
@@ -86,7 +111,7 @@ pub(super) struct Import<'s> {
     /// The call.
     site: usize,
     made: BTreeMap<(usize, usize), usize>,
-    known: BTreeMap<Obj, Objs>,
+    known: Known,
 }
 
 impl<'s> Import<'s> {
@@ -105,7 +130,7 @@ impl<'s> Import<'s> {
             opened,
             site,
             made: BTreeMap::new(),
-            known: BTreeMap::new(),
+            known: Known::new(),
         }
     }
 
@@ -119,7 +144,7 @@ impl<'s> Import<'s> {
             opened,
             site,
             made: BTreeMap::new(),
-            known: BTreeMap::new(),
+            known: Known::new(),
         }
     }
 
@@ -129,6 +154,14 @@ impl<'s> Import<'s> {
             return false;
         };
         self.own.is_none_or(|own| own.contains(&made.site))
+    }
+
+    /// What is known of the things the call does not make itself. Those it makes
+    /// are numbered anew for each way it ends.
+    fn known_of_caller(&mut self, things: &Things) -> Known {
+        let mut known = std::mem::take(&mut self.known);
+        known.retain(|obj, _| !self.makes(things, *obj));
+        known
     }
 
     /// Whether a call that leaves things as `heap` makes any that last.
@@ -145,9 +178,9 @@ impl<'s> Import<'s> {
 }
 
 impl Scan<'_> {
-    fn imported(&mut self, obj: Obj, import: &mut Import<'_>, at: &Point) -> Objs {
+    fn imported(&mut self, obj: Obj, import: &mut Import<'_>, at: &Point) -> Rc<Objs> {
         if let Some(known) = import.known.get(&obj) {
-            return known.clone();
+            return Rc::clone(known);
         }
         let same = || Objs::from([obj]);
         let found = match self.things.get(obj).clone() {
@@ -178,7 +211,8 @@ impl Scan<'_> {
                 }))
             }
         };
-        let _new = import.known.insert(obj, found.clone());
+        let found = Rc::new(found);
+        let _new = import.known.insert(obj, Rc::clone(&found));
         found
     }
 
@@ -189,9 +223,11 @@ impl Scan<'_> {
         import: &mut Import<'_>,
         at: &Point,
     ) -> Objs {
-        let objs = objs.into_iter();
-        objs.flat_map(|obj| self.imported(*obj, import, at))
-            .collect()
+        let mut all = Objs::new();
+        for obj in objs {
+            all.extend(self.imported(*obj, import, at).iter());
+        }
+        all
     }
 
     /// Does what `summary` says, and answers what the call does and each way on
@@ -202,8 +238,10 @@ impl Scan<'_> {
         mut import: Import<'_>,
         by: By<'_>,
         pos: Position,
-        at: &Point,
+        found: &mut Found<'_>,
     ) -> (Objs, Vec<Point>) {
+        let at = found.at;
+        import.known = std::mem::take(&mut found.known);
         let changes = self.places(summary, &mut import, at);
         self.apart(summary, &mut import, by, pos, at);
         for place in changes {
@@ -213,23 +251,33 @@ impl Scan<'_> {
         let answers_new = answered.any(|obj| import.makes(&self.things, *obj));
         // What it makes is told from what an earlier call made there.
         let again = !self.applied.insert(import.site);
-        let older = import.given.aged(&mut self.things, import.site);
+        let older = &*found
+            .older
+            .get_or_insert_with(|| import.given.aged(&mut self.things, import.site));
         let mut answers = Objs::new();
         let mut ways = Vec::new();
+        found.known = import.known_of_caller(&self.things);
         for heap in &summary.heaps {
-            let mut at = at.clone();
-            import.known.clear();
+            let ages = again && (answers_new || import.makes_any(&self.things, heap));
+            let (at, known) = if ages {
+                let (at, known) = found.aged.get_or_insert_with(|| {
+                    let mut at = at.clone();
+                    at.heap.age(&mut self.things, import.site);
+                    (at, Known::new())
+                });
+                (&*at, known)
+            } else {
+                (at, &mut found.known)
+            };
             let mut import = Import {
                 made: std::mem::take(&mut import.made),
-                known: BTreeMap::new(),
+                known: std::mem::take(known),
+                given: if ages { older } else { import.given },
                 ..import
             };
-            if again && (answers_new || import.makes_any(&self.things, heap)) {
-                at.heap.age(&mut self.things, import.site);
-                import.given = &older;
-            }
-            answers.extend(self.all_imported(&summary.answers, &mut import, &at));
-            ways.push(self.left_with(heap, &mut import, pos, &at));
+            answers.extend(self.all_imported(&summary.answers, &mut import, at));
+            ways.push(self.left_with(heap, &mut import, pos, at));
+            *known = import.known_of_caller(&self.things);
         }
         (answers, ways)
     }
@@ -251,14 +299,14 @@ impl Scan<'_> {
                 let start =
                     matches!(self.things.get(*obj), Thing::Part(from, Part::Item) if from == of);
                 if !start || *part != Part::Item {
-                    objs.extend(self.imported(*obj, import, at));
+                    objs.extend(self.imported(*obj, import, at).iter());
                 }
             }
             stores.push((into, part.clone(), objs));
         }
         for (into, part, objs) in stores {
             let field = matches!(part, Part::Field(_)) && into.len() == 1;
-            for of in &into {
+            for of in into.iter() {
                 let alone = field && self.things.is_single(*of);
                 if let Part::Field(name) = &part {
                     let of = self.things.holder(*of, &part);
@@ -297,11 +345,14 @@ impl Scan<'_> {
                 Change::Lost(obj) | Change::In(obj, ..) if import.makes(&self.things, *obj) => {
                     continue;
                 }
-                Change::Lost(obj) => (self.imported(*obj, import, at), Cell::Nowhere, false),
+                Change::Lost(obj) => {
+                    let objs = self.imported(*obj, import, at);
+                    ((*objs).clone(), Cell::Nowhere, false)
+                }
                 Change::In(obj, of, field) => {
                     let of = self.imported(*of, import, at);
                     let objs = self.imported(*obj, import, at);
-                    (objs, self.cell_of(&of, field), false)
+                    ((*objs).clone(), self.cell_of(&of, field), false)
                 }
                 Change::Name(name, inside) => {
                     let held = at.heap.names.get(name).cloned().unwrap_or_default();
@@ -326,6 +377,11 @@ impl Scan<'_> {
     ) {
         for (changed, read) in &summary.apart {
             let changed = self.imported(*changed, import, at);
+            // Most calls change nothing the caller was given.
+            let mut given = changed.iter().filter(|obj| self.things.is_given(**obj));
+            if !self.reporting && given.next().is_none() {
+                continue;
+            }
             let read = self.all_imported(read, import, at);
             if let By::Call { function, .. } = by
                 && self.reporting
@@ -370,8 +426,9 @@ impl Scan<'_> {
         let site = self.ran_at(node);
         let mut answers = Objs::new();
         let mut ways = Vec::new();
+        let mut found = Found::at(at);
         for id in functions {
-            let (objs, left) = self.run(*id, given, site, sure, at);
+            let (objs, left) = self.run(*id, given, site, sure, &mut found);
             answers.extend(objs);
             ways.extend(left);
         }
@@ -386,12 +443,12 @@ impl Scan<'_> {
         given: &Given,
         site: usize,
         sure: bool,
-        at: &Point,
+        found: &mut Found<'_>,
     ) -> (Objs, Vec<Point>) {
         let project = self.project;
         let (Some(function), Some(summary)) = (project.functions.get(id), self.known.get(id))
         else {
-            return (Objs::new(), vec![at.clone()]);
+            return (Objs::new(), vec![found.at.clone()]);
         };
         let summary = Rc::clone(summary);
         if let Some(callers) = self.callers.get_mut(id) {
@@ -404,13 +461,13 @@ impl Scan<'_> {
             opened: &summary.opened,
             site,
             made: BTreeMap::new(),
-            known: BTreeMap::new(),
+            known: Known::new(),
         };
         let by = By::Call {
             function: &function.name,
             sure,
             cache: project.cache(function),
         };
-        self.apply(&summary, import, by, self.near, at)
+        self.apply(&summary, import, by, self.near, found)
     }
 }
