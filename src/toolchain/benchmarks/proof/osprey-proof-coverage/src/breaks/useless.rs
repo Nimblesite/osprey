@@ -60,6 +60,9 @@ const AT_ONCE: [(&str, &[&str]); 2] = [
     ),
 ];
 
+/// How often every definition hands back another one of its parameters than its neighbours do.
+const TURNS: usize = 4;
+
 /// [PROOF-COVERAGE-TOGETHER] The breaks of several definitions at once. `leave (enter n) = n` is false when one of the two hands
 /// its argument back, and true when both do. `ways` has the names of the breaks of each definition; the answer has, for each break
 /// of them all, its name and which break of which definition it takes. The others stay as they ship.
@@ -91,9 +94,22 @@ pub(crate) fn together(ways: &[Vec<&str>]) -> Vec<(String, Vec<(usize, usize)>)>
         its.sort_unstable();
         ((*name).to_owned(), its)
     });
-    alike
-        .chain(mixed)
-        .filter(|(_, its)| its.len() > 1)
+    let handed = |shift: usize| -> Vec<(usize, usize)> {
+        let of_one = |(at, names): (usize, &Vec<&str>)| {
+            let same = names
+                .iter()
+                .enumerate()
+                .filter(|(_, n)| n.starts_with("same-as-"));
+            let same: Vec<usize> = same.map(|(way, _)| way).collect();
+            let turn = at.saturating_add(shift).checked_rem(same.len())?;
+            Some((at, *same.get(turn)?))
+        };
+        ways.iter().enumerate().filter_map(of_one).collect()
+    };
+    let handed = (0..TURNS).map(|shift| (format!("handed-{shift}"), handed(shift)));
+    let mut seen = BTreeSet::new();
+    let all = alike.chain(mixed).chain(handed);
+    all.filter(|(_, its)| its.len() > 1 && seen.insert(its.clone()))
         .collect()
 }
 
@@ -135,8 +151,7 @@ fn constants(kind: &str) -> &'static [Constant] {
     }
 }
 
-/// The useless answers of a definition with these parameters, and what each break is called. A definition that reads none of its
-/// parameters is a constant, so another constant says no more than another answer everywhere. An answer of several parts is
+/// The useless answers of a definition with these parameters, and what each break is called. An answer of several parts is
 /// broken in one part at a time.
 pub(super) fn answers(
     parameters: &str,
@@ -145,9 +160,6 @@ pub(super) fn answers(
     records: &[records::Record],
 ) -> Vec<(String, String)> {
     let given = parameter_names(parameters);
-    if !reads_any(body, &given) {
-        return Vec::new();
-    }
     let handed_back = given
         .iter()
         .filter(|(name, kind)| *kind == answer && answer != super::CELLS && body.trim() != *name);
@@ -207,6 +219,11 @@ fn with_part(types: &[&str], broken: usize, value: &str) -> String {
     };
     let parts: Vec<String> = (0..=last).map(part).collect();
     format!("({})", parts.join(", "))
+}
+
+/// Whether `body` answers the same for whatever its `parameters` are.
+pub(super) fn is_constant(parameters: &str, body: &str) -> bool {
+    !reads_any(body, &parameter_names(parameters))
 }
 
 /// Each parameter and its type.

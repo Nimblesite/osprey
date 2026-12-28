@@ -84,7 +84,7 @@ Every proof file has one line in [`manifest.txt`](../../../scripts/proof/proof-g
 | `lemmas` | A library file: definitions and lemmas that other proofs stand on. | Its Lean module name. |
 | `kani` | Rust proof harnesses inside a shipped crate. | The crate's `Cargo.toml`. |
 | `unfinished` | Harnesses Kani has not finished. No document may cite them. | The crate's `Cargo.toml`. |
-| `tool` | A program written in Lean. It holds no theorem, and no proof imports it. | What it is for. |
+| `tool` | A program written in Lean, which no proof imports. | What it is for. |
 | `fixture` | Test input, such as a theorem the kernel must accept or refuse. | The test that names it. |
 | `condemned` | A file that proves nothing about shipped code and is waiting to be deleted. | Why it is still here. |
 
@@ -129,29 +129,41 @@ How it finds out:
 
 A theorem that passes the tool counts only when two agents have signed that it passes the three [rules](#rules-proof-guard-rules). Until then it is explanatory, which is no error. [`signatures.txt`](../../../scripts/proof/proof-guard/signatures.txt) has one line for each theorem and signer:
 
-`proof file#theorem | function | signer | proof hash | code hash | break | input`
+`proof file#theorem | function | signer | proof hash | code hash | break | input | lazy: break input | given: assumption = what makes it true, ...`
 
 - **Signer:** the id of the session that signs. The commit that adds the line has the same id. No session with a commit on the proof file or on the code may sign.
 - **Hashes:** what was signed. After a run of the check, `proof-coverage hashes` prints two for each theorem about a Lean source: of what the theorem says, and of every shipped definition it speaks of, both as Lean holds them. The signature is void once either changes, and nothing beside them voids it. The hashes of the two whole files do as well, and are the only ones for compiled code. A comment changes no hash.
 - **Break:** a patch in `signed-breaks/` that changes the shipped code and nothing else. The broken code has to compile. In a Lean source the patch belongs to the definition that it changes, wherever that stands: of the lines around the change only those of the same definition have to fit.
 - **Input:** the arguments for which the break changes the answer, such as `23456 7`. Where the claim is about calls one after the other, no sample hits a state and a list of calls, so the signature lays out every input of the claim in order: a number for each field, a flag as 1 or 0, a choice as the number of its constructor from zero, and a list as its length and then its items.
+- **Lazy:** a second patch and input: wrong code that stays inside every limit, such as a capacity that is always the largest one. The tool can't guess it, so the signer writes it.
+- **Given:** each [assumption](#assumptions-proof-guard-assumes) and what makes it true, `fits = src/a.c#check`, or `none`. The signer has read that check in the shipped code. It has to be what this run found.
 
-A signature is no stored result. [`signed-breaks.sh`](../../../scripts/proof/signed-breaks.sh) applies every break in every run. The function has to give another answer for the input, and the theorem has to be false on the broken code for the numbers of that same input, in whatever order it takes them. No other input is tried. A proof that merely stops compiling shows nothing, because a harmless change does that too.
+A line without one of these fields stops the run. A check that can't be decided has failed.
 
-The two breaks make different code, and at least one changes the answer for an ordinary input: no 0, 1, -1, power of two or end of a type. The width that a function over words takes first is no operand and may be 64. For a function that takes nothing, one ordinary number in the state that it works on is enough. A function that takes only flags has no ordinary input, so its two breaks have to change the answer for different flags. The tool reads the types from the function.
+## Useless code [PROOF-GUARD-VACUOUS]
+
+Every run makes the shipped functions that a theorem speaks of [useless or deaf](ProofCoverage.md#broken-code-proof-coverage-broken), one at a time and several at once. That includes the ones in its assumptions and the ones behind other definitions. **The theorem has to become false every time, by itself.** What another theorem notices doesn't help it, and neither does a signature. When Lean can't work out one of the answers, it counts for nothing. A function that gives one answer by right, such as `x && false`, is made useless only together with others. So a theorem about one such function counts for nothing, and one that joins the cases of an operator can count. Theorems that each say a part of a rule have to become one. `proof-coverage kinds` names each useless copy that one accepts.
+
+## How a signature is checked
+
+A signature is no stored result. [`signed-breaks.sh`](../../../scripts/proof/signed-breaks.sh) applies both patches in every run. The function has to give another answer for the input, and the theorem has to be false on the broken code for the numbers of that same input, in whatever order it takes them. No other input is tried. A proof that merely stops compiling shows nothing, because a harmless change does that too.
+
+All these patches make different code, and at least one `break` changes the answer for an ordinary input: no 0, 1, -1, power of two or end of a type. The width that a function over words takes first is no operand and may be 64. For a function that takes nothing, one ordinary number in the state that it works on is enough. A function that takes only flags has no ordinary input, so its two breaks have to change the answer for different flags. The tool reads the types from the function.
 
 **Likely mirrors ([PROOF-GUARD-RESTATES]):** `Audit.lean` puts the bodies of the code in place of its names and tries to close each theorem by `rfl`, or by nothing but its assumptions and the lemmas that turn a `Bool` into a statement and a machine integer into the number it holds. A theorem that spells out what one function answers to any input gets more: every case of its flags and of its `if`s, and all that `simp` knows. One that closes is flagged. A flagged theorem counts only when both signatures end with `| adds: <what the theorem says that the code does not>`. The flag is a hint, not a verdict: a mirror that needs one more lemma escapes it, so auditors still refuse what they find.
 
 **Before you push:** commit your signatures and run [`check-signatures.sh`](../../../scripts/proof/check-signatures.sh). It does with each new one what a complete run does, and names every one that a run would reject, with the reason.
 
-**Assumptions ([PROOF-GUARD-ASSUMES]):** A theorem that assumes what the shipped code is not shown to check scores zero, however many have signed it. `Audit.lean` lists each assumption of a theorem, also one behind a definition of the proof files, in one part of an `∧` or anywhere in the type of an argument, such as `Fin 9` or `List (Fin 9)`. A whole map of `sorted_map.lean` is none, because the generated Rust holds it in a `BTreeMap`, whose own type keeps the names in order. One inside the claim is listed under the name `claim`: `n < 9 → …` below an `id`, an `∃` or an `↔`, and every `∨`, `if`, `match` or denied `∧` of which one part speaks of the code and another doesn't. Two with one name are numbered, `claim 1` and `claim 2`, and each needs a line of its own. The author names what makes it true in the comment above the theorem, on a line `Given <assumption>: <theorem>` or `Given <assumption>: <path>#<function>`. Only an assumption that says itself that a rule of the shipped code answers `true` may rest on that rule, and it needs no line. The score tool refuses the theorem when an assumption names:
+### Assumptions [PROOF-GUARD-ASSUMES]
+
+A theorem that assumes what the shipped code is not shown to check scores zero, however many have signed it. `Audit.lean` lists each assumption of a theorem, also one behind a definition of the proof files, in one part of an `∧` or anywhere in the type of an argument, such as `Fin 9` or `List (Fin 9)`. A whole map of `sorted_map.lean` is none, because the generated Rust holds it in a `BTreeMap`, whose own type keeps the names in order. One inside the claim is listed under the name `claim`: `n < 9 → …` below an `id`, an `∃` or an `↔`, and every `∨`, `if`, `match` or denied `∧` of which one part speaks of the code and another doesn't. Two with one name are numbered, `claim 1` and `claim 2`, and each needs a line of its own. The author names what makes it true in the comment above the theorem, on a line `Given <assumption>: <theorem>` or `Given <assumption>: <path>#<function>`. Only an assumption that says itself that a rule of the shipped code answers `true` may rest on that rule, and it needs no line. The score tool refuses the theorem when an assumption names:
 
 - nothing
 - a function that the file does not define, or that is in a test or anything else that does not ship
 - a theorem that this run did not find to be about shipped code, that stands on this one, or whose own assumptions fail here
 - a rule that no shipped code calls
 
-A `Given` line that was not there, or named something else, when a signature was made voids that signature. **Not checked:** whether the named check really makes the assumption true. The signers judge it.
+The `given:` field of a signature has to say the same, so a `Given` line that changes later voids it. **Not checked:** whether the named check really makes the assumption true. The signers judge it.
 
 **Inputs left out ([PROOF-GUARD-HOLES]):** `(n < 9 ∧ f n = n + 1) ↔ n < 9` and `f (min n 9) = min n 9 + 1` hold for every `n` and say nothing about 10. No list of such shapes is complete, so `Holes.lean` tries it out on every proof about a Lean source. For each input of each definition that a theorem names, it takes one number of every size, from 10 to 2^62. The statement decides which numbers, so nobody can write a theorem around them. The definition then answers wrongly for that one number and for nothing else. When the listed assumptions hold and no wrong answer makes the theorem false, or the theorem never runs the definition on any number of that size, it has a hole:
 

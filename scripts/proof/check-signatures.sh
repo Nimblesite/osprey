@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # [PROOF-GUARD-SIGNED] Run it before you push signatures. It does with each new one what a complete run does: it reads the line,
-# runs the break on its input, and has the theorem become false. It names every signature that a run would reject, with the
+# runs both breaks on their inputs, tries every useless copy of the code, and has the theorem become false each time. It names every signature that a run would reject, with the
 # reason, and exits 1. A signature has to be committed, because the commit says who signed.
 #   check-signatures.sh            the signatures in HEAD that the branch on GitHub doesn't have
 #   check-signatures.sh --all      every signature
@@ -35,7 +35,7 @@ for file in "${files[@]}"; do
   if grep -qE "^$file \| proof \| [^|]*\.lean " scripts/proof/proof-guard/manifest.txt; then sources+=("$name")
   else gates+=("$(awk -F' [|] ' -v proof="$name" '!/^#/ && index(" " $5 " ", " " proof " ") {print $1; exit}' scripts/proof/compiled-proofs.txt)"); fi
 done
-[ ${#sources[@]} -eq 0 ] || bash scripts/proof/source-proof-check.sh --only-ask "${sources[@]}"
+[ ${#sources[@]} -eq 0 ] || bash scripts/proof/source-proof-check.sh "${sources[@]}"
 if [ ${#gates[@]} -gt 0 ]; then
   mkdir -p target/proof/compiled
   "$root/target/release/osprey" src/osprey/examples/proof/ir_lean --compile --quiet --no-warnings -o target/proof/compiled/ir_lean
@@ -43,6 +43,7 @@ if [ ${#gates[@]} -gt 0 ]; then
   (cd "$root/$tools" && lake build --quiet LlvmSubset LlvmSubset.Counts LlvmSubset.Words)
   (cd scripts/proof/proof-guard && lean -o "$copy/osprey/target/proof/compiled/Sampling.olean" Sampling.lean)
   bash scripts/proof/compiled-proofs.sh "$root/target/release/osprey" "$PWD/target/proof/compiled/ir_lean" "${gates[@]}"
+  bash scripts/proof/compiled-proofs.sh --break "$PWD/target/proof/compiled/ir_lean" "${gates[@]}"
 fi
 bash scripts/proof/signed-breaks.sh --lines "$lines"
 target/release/proof-coverage --repo "$PWD" check-signatures "$lines"

@@ -8,9 +8,6 @@ use crate::generated::stem;
 use crate::manifest::{self, Entry};
 use std::path::Path;
 
-/// What the break is called that changes every answer of a function.
-const EVERYWHERE: &str = "everywhere";
-
 /// Why `theorem` of the proof file `entry` enforces nothing: each useless copy of the code that it accepts. Nothing when it
 /// refuses them all.
 ///
@@ -32,18 +29,9 @@ pub fn accepts(
     };
     let all = breaks::tried(repo, of)?;
     let its: Vec<&Tried> = all.iter().filter(|one| one.theorem == theorem).collect();
-    // A function that gives one answer by right has no useless copy. Then it is the other answer that has to be noticed.
-    let mut wanted: Vec<&Tried> = its
-        .iter()
-        .copied()
-        .filter(|one| is_useless(&one.name) || one.definition == breaks::TOGETHER)
-        .collect();
-    if wanted.is_empty() {
-        wanted = its
-            .into_iter()
-            .filter(|one| one.name.starts_with(EVERYWHERE))
-            .collect();
-    }
+    // A theorem about one function that gives one answer by right has none, and enforces nothing that the answer alone doesn't.
+    let useless = |one: &&&Tried| is_useless(&one.name) || one.definition == breaks::TOGETHER;
+    let wanted: Vec<&&Tried> = its.iter().filter(useless).collect();
     if wanted.is_empty() {
         return Ok(Some(
             "no useless copy of the code that it speaks of could be tried".to_owned(),

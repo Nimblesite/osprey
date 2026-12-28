@@ -213,7 +213,7 @@ fn a_break_has_to_kill_the_theorem_in_this_run() {
             move |repo: &Path| {
                 edit(repo, APPLIED, |t| {
                     each(t, |l| l.replace("lazy code by session_b", same))
-                })
+                });
             },
             "its break makes the same code as another one",
         );
@@ -254,7 +254,7 @@ fn one_break_changes_an_ordinary_answer() {
         move |repo: &Path| {
             edit(repo, APPLIED, |t| {
                 each(t, |l| l.replace("\t\t", &format!("\t{words}\t")))
-            })
+            });
         }
     };
     assert_void(

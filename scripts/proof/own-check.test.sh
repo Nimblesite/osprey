@@ -142,7 +142,7 @@ expects 'fill_iff: it is generated: nobody signed it'
 accepts() { cases=$((cases + 1)); grep -F "RulesProofs.lean: $1: it is" "$work/out" | grep -F 'it accepts useless code: ' | grep -qF -- "$2" || { bad "$1 is not refused for $2"; cat "$work/out"; }; }
 accepts around 'together idle (true)'
 accepts guard 'mayFill always-false (true)'
-accepts owner 'mayFill ignores-own-'
+expects 'owner: it is real code for chosen inputs only: it only runs inputs that somebody chose'
 accepts mixed 'together idle (true)'
 accepts limit 'replaced always-2147483647 (true)'
 

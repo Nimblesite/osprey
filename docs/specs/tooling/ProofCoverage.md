@@ -102,7 +102,11 @@ The score takes a function only when every break of it makes a signed statement 
 - another answer everywhere;
 - another answer for a single input: 5, 1, and 23456, an ordinary number that nobody picks;
 - for compiled code, each write to memory left out;
-- **a useless function ([PROOF-COVERAGE-USELESS]):** always `0`, always true, always false, or a number that it was given, handed back. For a number with a fault flag, also `0` and one and the same flag wherever the right number is not `0`. A theorem that only limits the answer is true of these and does not count on its own: a slice that is always empty never leaves its list, and an adder that calls `23456 + 7` an overflow never gives a wrong number.
+- **a useless function ([PROOF-COVERAGE-USELESS]):** always `0`, `2147483647`, true, false, empty or none, or something that it was given, handed back. For a number with a fault flag, also `0` and one and the same flag wherever the right number is not `0`. A function that answers nothing does nothing;
+- **a deaf function:** one of its numbers or flags is always the same, whatever the caller gives;
+- **several useless functions at once ([PROOF-COVERAGE-TOGETHER]):** every one that can be, in the same way, or each in the way that lets nothing happen or everything pass. `leave (enter n) = n` is false when one of the two hands its argument back, and true when both do.
+
+A theorem that accepts one of the last three kinds [counts for nothing](ProofGuard.md#useless-code-proof-guard-vacuous), whatever else notices it.
 
 That is enough for the counts of example programs and picked inputs. The emitted IR score also wants [every input](#every-input-proof-coverage-any-input).
 

@@ -82,11 +82,40 @@ unsafe def answered (code : Name) (given : Array Int) : MetaM String := do
       else pure (" ".intercalate (← plain code answer (answers.replaceFVars parameters values)))
     return s!"{" ".intercalate types}\t{shown}"
 
+/-- What `work` says beside the proofs `module`, as Lean finds them and the code on its search path now. -/
+unsafe def beside (module : Name) (work : MetaM (List String)) : IO (List String × Environment) := do
+  let env ← importModules #[{ module := `Sampling }, { module }] {} (loadExts := true)
+  let limits := KVMap.setNat (KVMap.setNat {} `synthInstance.maxHeartbeats 0) `synthInstance.maxSize 100000
+  let ctx : Core.Context := { fileName := "breaks", fileMap := default, maxHeartbeats := 0, options := limits }
+  return ((← work.run'.toIO ctx { env }).1, env)
+
+/-- The definitions that `names` holds between semicolons. -/
+def definitions (names : String) : List Name := (names.splitOn ";").map (·.toName)
+
+/-- Asks about one broken copy after another, because Lean takes longer to start than to answer. Code over trees is run and may
+never end, so its file stays in memory, and the next copy is for another Lean. -/
+unsafe def many (module : Name) (sound : List String) : IO Unit := do
+  let shipped ← searchPathRef.get
+  for line in (← (← IO.getStdin).readToEnd).splitOn "\n" do
+    let folder :: label :: names :: _ := line.splitOn "\t" | continue
+    searchPathRef.set (⟨folder⟩ :: shipped)
+    let codes := definitions names
+    let (said, env) ← beside module (run #[] module codes sound)
+    IO.FS.writeFile (⟨folder⟩ / "answers") (String.join (said.map fun one => s!"{label.replace "/" "\t"}\t{one}\n"))
+    if codes.any (overTrees env) then return
+    env.freeRegions
+
 end Breaks
 
 /-- With `--near INPUT` the numbers of INPUT are tried in every place, and no sample. `--answer INPUT MODULE DEFINITION` says
-what the definition answers. -/
+what the definition answers. `--many MODULE THEOREM...` reads `folder<TAB>definition/break<TAB>definitions` on each line, and
+writes what the theorems say of the code in that folder to its file `answers`. -/
 unsafe def main (args : List String) : IO UInt32 := do
+  initSearchPath (← findSysroot)
+  enableInitializersExecution
+  if let "--many" :: module :: sound := args then
+    Breaks.many module.toName sound
+    IO.Process.exit 0
   let (how, input, args) := match args with
     | "--near" :: input :: rest => ("near", input, rest)
     | "--answer" :: input :: rest => ("answer", input, rest)
@@ -94,14 +123,9 @@ unsafe def main (args : List String) : IO UInt32 := do
   let module :: code :: sound := args | IO.eprintln "usage: Breaks.lean [--near INPUT | --answer INPUT] <module> <definition> <theorem>..."; return 2
   let some given := Breaks.numbers input | IO.eprintln s!"{input} is no list of numbers and flags"; return 2
   if how == "near" && given.isEmpty then IO.eprintln "no input to try"; return 2
-  initSearchPath (← findSysroot)
-  enableInitializersExecution
-  let env ← importModules #[{ module := `Sampling }, { module := module.toName }] {} (loadExts := true)
-  let limits := KVMap.setNat (KVMap.setNat {} `synthInstance.maxHeartbeats 0) `synthInstance.maxSize 100000
-  let ctx : Core.Context := { fileName := "breaks", fileMap := default, maxHeartbeats := 0, options := limits }
-  let work := if how == "answer" then return [← Breaks.answered code.toName given] else Breaks.run given module.toName ((code.splitOn ";").map (·.toName)) sound
-  let (lines, _) ← work.run'.toIO ctx { env }
-  lines.forM IO.println
+  let work := if how == "answer" then return [← Breaks.answered code.toName given]
+    else Breaks.run given module.toName (Breaks.definitions code) sound
+  (← Breaks.beside module.toName work).1.forM IO.println
   (← IO.getStdout).flush
   -- Lean would wait here for a search in broken code that never ends.
   IO.Process.exit 0

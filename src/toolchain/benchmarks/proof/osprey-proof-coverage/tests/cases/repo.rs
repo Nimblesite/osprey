@@ -264,7 +264,7 @@ const REPO_FILES: &[(&str, &str)] = &[
     ("target/proof/breaks/runtime-gate.txt", BROKEN),
     (
         "target/proof/breaks/program-gate.txt",
-        "alpha\teverywhere\tfalse\talpha_ok\talpha is 1\n",
+        "alpha\teverywhere\tfalse\talpha_ok\talpha is 1\nalpha\talways-0\tfalse\talpha_ok\talpha is 1\n",
     ),
     ("target/proof/compiled/program-gate/shipped.ll", DEMO_IR),
     ("reports/stale.json", "stale report\n"),

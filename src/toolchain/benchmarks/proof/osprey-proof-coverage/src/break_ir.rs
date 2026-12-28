@@ -54,7 +54,9 @@ pub fn of(ir: &str, name: &str) -> Result<Vec<Break>, String> {
                 });
             }
         }
-        found.extend(made_useless(&whole, &answer, &parameters));
+        if !is_constant(&whole, &answer) {
+            found.extend(made_useless(&whole, &answer, &parameters, false));
+        }
         found.extend(ignoring(&whole, &parameters));
         if answer == "void" && whole.lines().any(is_effect) {
             found.push(Break {
@@ -165,21 +167,33 @@ fn answers(whole: &str, ty: &str, only: Option<&str>) -> Option<String> {
     text.contains("osprey.").then_some(text)
 }
 
-/// [PROOF-COVERAGE-USELESS] The function that always gives one answer, and the one that hands back a number it was given. A
-/// constant function has none, and a copy that says nothing else than the function itself is no break.
-fn made_useless(whole: &str, ty: &str, parameters: &[(String, String)]) -> Vec<Break> {
+/// The function without what its first line promises.
+fn answered(whole: &str) -> String {
     let lines = whole.lines().enumerate();
-    let as_it_is: String = lines
+    lines
         .map(|(at, line)| if at == 0 { unranged(line) } else { line.to_owned() } + "\n")
-        .collect();
+        .collect()
+}
+
+/// Whether the function gives one answer for whatever it is given.
+fn is_constant(whole: &str, ty: &str) -> bool {
     let ret = format!("ret {ty} ");
     let mut answers = whole
         .lines()
         .filter_map(|line| line.trim_start().strip_prefix(&ret));
-    let first = answers.next().unwrap_or_default();
-    if !first.starts_with('%') && answers.all(|one| one == first) {
-        return Vec::new();
-    }
+    let first = answers.next().unwrap_or("%");
+    !first.starts_with('%') && answers.all(|one| one == first)
+}
+
+/// [PROOF-COVERAGE-USELESS] The function that always gives one answer, and the one that hands back a number it was given. A copy
+/// that says nothing else than the function itself is no break.
+fn made_useless(
+    whole: &str,
+    ty: &str,
+    parameters: &[(String, String)],
+    even_right: bool,
+) -> Vec<Break> {
+    let as_it_is = answered(whole);
     let is_number = |ty: &str| number(&[(ty.to_owned(), String::new())]).is_some();
     let mut wanted: Vec<(String, &str)> = match ty {
         "i1" => ["true", "false"].map(|v| (always(v), v)).to_vec(),
@@ -197,7 +211,8 @@ fn made_useless(whole: &str, ty: &str, parameters: &[(String, String)]) -> Vec<B
         name,
         text: answering(whole, ty, value),
     });
-    all.filter(|one| one.text != as_it_is).collect()
+    all.filter(|one| even_right || one.text != as_it_is)
+        .collect()
 }
 
 /// The function that reads one of its numbers or flags as always the same, whatever the caller gives, for each one it reads.
@@ -324,8 +339,12 @@ pub fn write(
             continue;
         }
         let whole = function(&ir, &symbol).ok_or_else(|| format!("{}: no {symbol}", gate.name))?;
+        let at_once = signature(&whole, &symbol)
+            .filter(|(answer, _)| is_constant(&whole, answer))
+            .map(|(answer, given)| made_useless(&whole, &answer, &given, true));
         broken.push(Broken {
-            ways: of(&ir, &symbol)?,
+            alone: of(&ir, &symbol)?,
+            at_once: at_once.unwrap_or_default(),
             name: format!("«{name}»"),
             symbol,
             whole,
@@ -336,7 +355,7 @@ pub fn write(
             let what = format!("{}\t{}\t{}\n", function.symbol, function.name, one.name);
             (what, ir.replacen(&function.whole, &one.text, 1))
         };
-        function.ways.iter().map(alone)
+        function.alone.iter().map(alone)
     });
     let all: Vec<(String, String)> = alone.chain(together(&ir, &broken)).collect();
     for (at, (what, text)) in all.iter().enumerate() {
@@ -358,20 +377,32 @@ struct Broken {
     name: String,
     /// Its text as it ships.
     whole: String,
-    ways: Vec<Break>,
+    alone: Vec<Break>,
+    /// More that are made only together with those of other functions: a function that gives one answer may be right to, so it is no
+    /// break of that one alone.
+    at_once: Vec<Break>,
+}
+
+impl Broken {
+    fn ways(&self) -> impl Iterator<Item = &Break> {
+        self.alone.iter().chain(&self.at_once)
+    }
 }
 
 /// The module with several functions useless at once [PROOF-COVERAGE-TOGETHER], and what each such break is.
 fn together(ir: &str, all: &[Broken]) -> Vec<(String, String)> {
     let names = all
         .iter()
-        .map(|one| one.ways.iter().map(|way| way.name.as_str()).collect());
+        .map(|one| one.ways().map(|way| way.name.as_str()).collect());
     let ways: Vec<Vec<&str>> = names.collect();
     let made = useless::together(&ways).into_iter();
     made.map(|(how, its)| {
         let taken: Vec<(&Broken, &Break)> = its
             .into_iter()
-            .filter_map(|(at, way)| all.get(at).and_then(|one| Some((one, one.ways.get(way)?))))
+            .filter_map(|(at, way)| {
+                all.get(at)
+                    .and_then(|one| Some((one, one.ways().nth(way)?)))
+            })
             .collect();
         let broken: Vec<&str> = taken.iter().map(|(one, _)| one.name.as_str()).collect();
         let text = taken.iter().fold(ir.to_owned(), |text, (one, way)| {

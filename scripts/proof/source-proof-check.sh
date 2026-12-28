@@ -5,21 +5,38 @@
 # makes the breaks from the source as it is; there is no list of them to forget one in. A break that Lean does not compile
 # stops the run: it would show nothing.
 #   source-proof-check.sh [PROOFS...]
-#   source-proof-check.sh --only-ask PROOFS...   without the breaks, for check-signatures.sh
 set -euo pipefail
 root=$(cd "$(dirname "$0")/../.." && pwd)
 source "$root/scripts/proof/own-check.sh"
 
-# try_break FOLDER SOURCE_MODULE NAMESPACE PROOFS DEFINITION/BREAK: what the theorems say of that broken copy.
-try_break() {
-  local dir=$1/breaks/$5 name=$2 broken=${5%%/*}
-  # A break of several definitions at once is a question about every theorem that speaks of one of them.
-  [ "$broken" != together ] || broken=$(find "$1/breaks" -mindepth 1 -maxdepth 1 -type d ! -name together -exec basename {} \; | LC_ALL=C sort | paste -sd';' -)
+# How many broken copies one Lean asks about: it keeps some memory of each.
+batch=20
+
+# compile_break FOLDER SOURCE_MODULE NAMESPACE PROOFS DEFINITION/BREAK: has Lean compile that broken copy.
+compile_break() {
+  local dir=$1/breaks/$5 name=$2
   (cd "$dir" && LEAN_PATH="$1:$lean_path" lean -o "$name.olean" "$name.lean") > "$dir/log" 2>&1 \
     || { cat "$dir/log" >&2; echo "source-proof-check: $5 does not compile, so it breaks nothing" >&2; return 1; }
-  # shellcheck disable=SC2046 # one word for each theorem
-  LEAN_PATH="$dir:$1:$work:$lean_path" lean --run "$guard/Breaks.lean" "$4" "$3.${broken//;/;$3.}" $(asked "$4") \
-    | awk -v at="${5%%/*}"$'\t'"${5#*/}" '{print at "\t" $0}' > "$dir/answers"
+}
+
+# ask_breaks LIST: what the theorems say of the broken copies in LIST, which are all of one proof file.
+ask_breaks() {
+  local out name namespace proofs at broken
+  while read -r out name namespace proofs at; do
+    # Only a theorem that speaks of a definition that the copy changes can notice it.
+    IFS= read -r broken < "$out/breaks/$at/changed"
+    printf '%s\t%s\t%s\n' "$out/breaks/$at" "$at" "$namespace.${broken//;/;$namespace.}"
+  done < "$1" > "$1.lines"
+  read -r out _ _ proofs _ < "$1"
+  cut -f1 "$1.lines" | sed 's|$|/answers|' | tr '\n' '\0' | xargs -0 rm -f
+  while [ -s "$1.lines" ]; do
+    # shellcheck disable=SC2046 # one word for each theorem
+    LEAN_PATH="$out:$work:$lean_path" lean --run "$guard/Breaks.lean" --many "$proofs" $(asked "$proofs") < "$1.lines"
+    IFS=$'\t' read -r at _ < "$1.lines"
+    [ -f "$at/answers" ] || { echo "source-proof-check: no answer about $at" >&2; return 1; }
+    while IFS=$'\t' read -r at broken; do [ -f "$at/answers" ] || printf '%s\t%s\n' "$at" "$broken"; done < "$1.lines" > "$1.left"
+    mv "$1.left" "$1.lines"
+  done
 }
 
 # inputs_of PROOFS FOLDER: adds to the answer for which numbers no wrong answer of the code makes a theorem false [PROOF-GUARD-HOLES].
@@ -62,19 +79,19 @@ finish() {
 }
 
 case "${1:-}" in
-  --one) shift; try_break "$@"; exit ;;
+  --compile) shift; compile_break "$@"; exit ;;
+  --ask) ask_breaks "$2"; exit ;;
   --prepare) prepare "$2"; exit ;;
-  --only-ask) only_ask=1; shift ;;
 esac
 [ $# -gt 0 ] || { mapfile -t all < <(sed -nE 's/^[^#]*\/([A-Za-z]+)\.lean \| proof \| [^|]*\.lean .*/\1/p' "$guard/manifest.txt"); set -- "${all[@]}"; }
 mkdir -p "$work" "$answers" "$root/target/proof/breaks"
 (cd "$guard" && lean -o "$work/Sampling.olean" Sampling.lean)
 jobs=$(fitting 3)
 printf '%s\n' "$@" | xargs -P "$jobs" -I{} bash "$0" --prepare {}
-if [ -n "${only_ask:-}" ]; then
-  for proofs in "$@"; do bash "$root/scripts/proof/run-id.sh" --sign "source-$proofs" "$answers/$proofs.answer"; done
-  exit
-fi
 for proofs in "$@"; do cat "$work/$proofs/list"; done > "$work/breaks.txt"
-xargs -r -P "$jobs" -L1 bash "$0" --one < "$work/breaks.txt"
+xargs -r -P "$(getconf _NPROCESSORS_ONLN)" -L1 bash "$0" --compile < "$work/breaks.txt"
+rm -rf "$work/batches"
+mkdir -p "$work/batches"
+for proofs in "$@"; do split -l "$batch" -a 3 "$work/$proofs/list" "$work/batches/$proofs."; done
+find "$work/batches" -type f | LC_ALL=C sort | xargs -r -P "$jobs" -L1 bash "$0" --ask
 for proofs in "$@"; do finish "$proofs"; done

@@ -85,6 +85,27 @@ fn measured(repo: &Path) {
     put(repo, "reports/ir.json", &ir.to_string());
 }
 
+/// The fixture with every theorem falsified by its breaks, measured, and no gate run.
+fn checked() -> std::path::PathBuf {
+    let repo = c_repo();
+    found_out(&repo, RUN);
+    for (gate, proofs) in [("rt-gate", "CoreProofs"), ("prog-gate", "DemoProofs")] {
+        let theorems = about(&repo, proofs).unwrap_or_default();
+        assert!(
+            !theorems.is_empty(),
+            "the guard has answered about {proofs}"
+        );
+        let broken: Vec<(&str, &str)> = theorems.iter().map(|one| ("f", one.as_str())).collect();
+        put(
+            &repo,
+            &format!("target/proof/breaks/{gate}.txt"),
+            &noticed(&broken),
+        );
+    }
+    measured(&repo);
+    repo
+}
+
 fn crosscheck(repo: &Path) -> (Option<i32>, String) {
     sign(repo, RUN);
     let output = run(MEASURE, repo, &["crosscheck", "reports"]);
@@ -98,18 +119,7 @@ fn crosscheck(repo: &Path) -> (Option<i32>, String) {
 
 #[test]
 fn the_measure_agrees_exactly_with_every_gate_run_or_fails() {
-    let repo = c_repo();
-    found_out(&repo, RUN);
-    for (gate, proofs) in [("rt-gate", "CoreProofs"), ("prog-gate", "DemoProofs")] {
-        let theorems = about(&repo, proofs).expect("the guard has answered");
-        let broken: Vec<(&str, &str)> = theorems.iter().map(|one| ("f", one.as_str())).collect();
-        put(
-            &repo,
-            &format!("target/proof/breaks/{gate}.txt"),
-            &noticed(&broken),
-        );
-    }
-    measured(&repo);
+    let repo = checked();
     let (code, text) = crosscheck(&repo);
     assert_eq!(code, Some(2), "no gate has run yet");
     assert!(

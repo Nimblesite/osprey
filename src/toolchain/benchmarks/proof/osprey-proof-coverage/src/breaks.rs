@@ -39,8 +39,10 @@ const ORDINARY: u32 = 23456;
 /// One broken copy of a Lean source file.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Break {
-    /// The definition it breaks, without its namespace.
+    /// The definition it breaks, without its namespace, or [`TOGETHER`].
     pub definition: String,
+    /// Every definition that it changes, between semicolons: a theorem that speaks of none of them can't notice it.
+    pub changed: String,
     /// What it does: `everywhere`, or `at-5`.
     pub name: String,
     /// The whole file, broken.
@@ -105,7 +107,7 @@ pub fn of(lean: &str, imported: &str) -> Result<Vec<Break>, String> {
         let end = at.saturating_add(length).saturating_add(1);
         let whole = lines.get(at..end).unwrap_or_default().join("\n");
         let name = rest.split_whitespace().next().unwrap_or_default();
-        let broken = answers(name, &whole, &owned).ok_or_else(|| {
+        let (alone, at_once) = answers(name, &whole, &owned).ok_or_else(|| {
             format!(
                 "this reader cannot break the definition {name}, so it would count unquestioned"
             )
@@ -113,16 +115,18 @@ pub fn of(lean: &str, imported: &str) -> Result<Vec<Break>, String> {
         all.push(Broken {
             definition: name.to_owned(),
             place: at..end,
-            ways: broken,
+            alone,
+            at_once,
         });
     }
     let alone = all.iter().flat_map(|one| {
         let alone = |(how, text): &(String, String)| Break {
             definition: one.definition.clone(),
+            changed: one.definition.clone(),
             name: how.clone(),
             text: with(&lines, &[(&one.place, text)]),
         };
-        one.ways.iter().map(alone)
+        one.alone.iter().map(alone)
     });
     Ok(alone.chain(together(&lines, &all)).collect())
 }
@@ -132,8 +136,20 @@ struct Broken {
     definition: String,
     /// Its lines in the source.
     place: Range<usize>,
-    /// What each break is called, and the definition with it.
-    ways: Vec<(String, String)>,
+    /// Its breaks.
+    alone: Ways,
+    /// More that are made only together with those of other definitions: a definition that answers the same for whatever it is
+    /// given may be right to, so it is no break of that one alone.
+    at_once: Ways,
+}
+
+/// What each break of a definition is called, and the definition with it.
+type Ways = Vec<(String, String)>;
+
+impl Broken {
+    fn ways(&self) -> impl Iterator<Item = &(String, String)> {
+        self.alone.iter().chain(&self.at_once)
+    }
 }
 
 /// The source with other definitions in some places.
@@ -154,20 +170,23 @@ fn with(lines: &[&str], others: &[(&Range<usize>, &String)]) -> String {
 fn together(lines: &[&str], all: &[Broken]) -> Vec<Break> {
     let names = all
         .iter()
-        .map(|one| one.ways.iter().map(|(how, _)| how.as_str()).collect());
+        .map(|one| one.ways().map(|(how, _)| how.as_str()).collect());
     let ways: Vec<Vec<&str>> = names.collect();
-    let text = |its: Vec<(usize, usize)>| {
+    let made = useless::together(&ways).into_iter();
+    made.map(|(name, its)| {
         let taken = its.into_iter().filter_map(|(at, way)| {
             let one = all.get(at)?;
-            Some((&one.place, &one.ways.get(way)?.1))
+            Some((one, &one.ways().nth(way)?.1))
         });
-        with(lines, &taken.collect::<Vec<_>>())
-    };
-    let made = useless::together(&ways).into_iter();
-    made.map(|(name, its)| Break {
-        definition: TOGETHER.to_owned(),
-        name,
-        text: text(its),
+        let taken: Vec<(&Broken, &String)> = taken.collect();
+        let changed: Vec<&str> = taken.iter().map(|(b, _)| b.definition.as_str()).collect();
+        let others: Vec<_> = taken.iter().map(|(b, text)| (&b.place, *text)).collect();
+        Break {
+            definition: TOGETHER.to_owned(),
+            changed: changed.join(";"),
+            name,
+            text: with(lines, &others),
+        }
     })
     .collect()
 }
@@ -192,28 +211,34 @@ fn definition(line: &str) -> Option<&str> {
 /// Each break of one definition: another answer everywhere, and another answer
 /// for a single value of its first number, and answers that make it useless. An answer of several parts is broken
 /// in one part at a time.
-fn answers(name: &str, definition: &str, owned: &Owned) -> Option<Vec<(String, String)>> {
+fn answers(name: &str, definition: &str, owned: &Owned) -> Option<(Ways, Ways)> {
     let (header, body) = definition.split_once(":=")?;
     let (parameters, answer) = header.rsplit_once(':')?;
     let answer = answer.trim();
-    let useless = useless::answers(parameters, answer, body, &owned.records);
-    let ignoring = useless::ignoring(name, parameters, body)
-        .into_iter()
-        .map(|(how, body)| (how, format!("{header}:=\n  {body}\n")));
-    let broken = |change: &str| {
-        format!("{header}:=\n  let whole : {answer} := (\n    {body}\n    )\n  {change}\n")
+    let broken = |(how, change): (String, String)| {
+        let whole = format!("{header}:=\n  let whole : {answer} := (\n    {body}\n    )\n");
+        (how, format!("{whole}  {change}\n"))
     };
+    let mut alone: Ways = changes(parameters, answer, body, owned)?
+        .into_iter()
+        .map(broken)
+        .collect();
+    let useless = useless::answers(parameters, answer, body, &owned.records);
+    let useless: Ways = useless.into_iter().map(broken).collect();
+    let ignoring = useless::ignoring(name, parameters, body).into_iter();
+    alone.extend(ignoring.map(|(how, body)| (how, format!("{header}:=\n  {body}\n"))));
+    if !useless::is_constant(parameters, body) {
+        alone.extend(useless);
+        return Some((alone, Vec::new()));
+    }
+    let is_name = records::groups(parameters).next().is_none();
+    Some((alone, if is_name { Vec::new() } else { useless }))
+}
+
+/// Another answer everywhere, and for a single value of the first number, each as the end of the definition.
+fn changes(parameters: &str, answer: &str, body: &str, owned: &Owned) -> Option<Ways> {
     if !owned.trees.is_empty() {
-        let changes = trees::answers(parameters, answer, &owned.trees)?;
-        let whole = |(name, change): (String, String)| (name, broken(&change));
-        return Some(
-            changes
-                .into_iter()
-                .chain(useless)
-                .map(whole)
-                .chain(ignoring)
-                .collect(),
-        );
+        return trees::answers(parameters, answer, &owned.trees);
     }
     let records = &owned.records;
     let number = first_number(parameters)
@@ -225,20 +250,14 @@ fn answers(name: &str, definition: &str, owned: &Owned) -> Option<Vec<(String, S
     };
     let mut found = Vec::new();
     for (part, other) in changes {
-        found.push((format!("everywhere{part}"), broken(&other)));
-        let points = POINTS.iter().filter(|_| number.is_some());
-        found.extend(points.map(|point| {
+        let points = POINTS.iter().filter(|_| number.is_some()).map(|point| {
             let number = number.as_deref().unwrap_or_default();
             let change = format!("if {number} == {point} then {other} else whole");
-            (format!("at-{point}{part}"), broken(&change))
-        }));
+            (format!("at-{point}{part}"), change)
+        });
+        found.push((format!("everywhere{part}"), other.clone()));
+        found.extend(points);
     }
-    found.extend(
-        useless
-            .into_iter()
-            .map(|(name, change)| (name, broken(&change)))
-            .chain(ignoring),
-    );
     Some(found)
 }
 
@@ -465,8 +484,10 @@ pub fn write(source: &Path, lean: &str, imported: &str, out: &Path) -> Result<St
     let all = of(lean, imported)?;
     for one in &all {
         let dir = out.join(&one.definition).join(&one.name);
-        std::fs::create_dir_all(&dir).map_err(|e| format!("{}: {e}", dir.display()))?;
-        std::fs::write(dir.join(name), &one.text).map_err(|e| format!("{}: {e}", dir.display()))?;
+        let failed = |e: std::io::Error| format!("{}: {e}", dir.display());
+        std::fs::create_dir_all(&dir).map_err(failed)?;
+        std::fs::write(dir.join(name), &one.text).map_err(failed)?;
+        std::fs::write(dir.join("changed"), format!("{}\n", one.changed)).map_err(failed)?;
     }
     Ok(format!("{} breaks\n", all.len()))
 }

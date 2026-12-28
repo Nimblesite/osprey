@@ -25,8 +25,71 @@ def fresh (start : Int64) : Span :=
 end clamp
 ";
 
-#[test]
-fn every_definition_that_reads_its_input_is_made_useless() {
+/// Each definition of `CLAMP`, with its useless copies and what each one answers.
+const USELESS: [(&str, &[(&str, &str)]); 8] = [
+    (
+        "clamp",
+        &[
+            ("always-0", "0"),
+            ("always-2147483647", "2147483647"),
+            ("same-as-limit", "limit"),
+            ("same-as-x", "x"),
+        ],
+    ),
+    (
+        "add",
+        &[
+            ("always-0", "(0, whole.2)"),
+            (
+                "always-0-false",
+                "if whole.1 == 0 then whole else (0, false)",
+            ),
+            ("always-0-true", "if whole.1 == 0 then whole else (0, true)"),
+            ("always-2147483647", "(2147483647, whole.2)"),
+            ("always-false-2", "(whole.1, false)"),
+            ("always-true-2", "(whole.1, true)"),
+        ],
+    ),
+    (
+        "both",
+        &[
+            ("always-false", "false"),
+            ("always-true", "true"),
+            ("same-as-a", "a"),
+            ("same-as-b", "b"),
+        ],
+    ),
+    ("limit", &[]),
+    ("ten", &[]),
+    (
+        "same",
+        &[("always-0", "0"), ("always-2147483647", "2147483647")],
+    ),
+    (
+        "opened",
+        &[
+            ("always-0-start", "{ whole with start := 0 }"),
+            (
+                "always-2147483647-start",
+                "{ whole with start := 2147483647 }",
+            ),
+            ("same-as-span", "span"),
+        ],
+    ),
+    (
+        "fresh",
+        &[
+            ("always-0-start", "{ whole with start := 0 }"),
+            (
+                "always-2147483647-start",
+                "{ whole with start := 2147483647 }",
+            ),
+        ],
+    ),
+];
+
+/// The folder of every broken copy of `CLAMP`.
+fn broken() -> std::path::PathBuf {
     let repo = fixture(&[
         ("clamp.lean", CLAMP),
         ("scripts/proof/compiled-proofs.txt", ""),
@@ -40,6 +103,12 @@ fn every_definition_that_reads_its_input_is_made_useless() {
     let made = run(MEASURE, &repo, &["breaks", &source, &out.to_string_lossy()]);
     let said = String::from_utf8_lossy(&made.stderr).into_owned();
     assert!(made.status.success(), "{said}");
+    out
+}
+
+#[test]
+fn every_definition_that_reads_its_input_is_made_useless() {
+    let out = broken();
     let useless = |definition: &str| {
         let folders = std::fs::read_dir(out.join(definition)).expect("the breaks of a definition");
         let mut found: Vec<(String, String)> = folders
@@ -64,70 +133,14 @@ fn every_definition_that_reads_its_input_is_made_useless() {
         let owned = |(a, b): &(&str, &str)| ((*a).to_owned(), (*b).to_owned());
         all.iter().map(owned).collect()
     };
-    let expected: [(&str, &[(&str, &str)]); 8] = [
-        (
-            "clamp",
-            &[
-                ("always-0", "0"),
-                ("always-2147483647", "2147483647"),
-                ("same-as-limit", "limit"),
-                ("same-as-x", "x"),
-            ],
-        ),
-        (
-            "add",
-            &[
-                ("always-0", "(0, whole.2)"),
-                (
-                    "always-0-false",
-                    "if whole.1 == 0 then whole else (0, false)",
-                ),
-                ("always-0-true", "if whole.1 == 0 then whole else (0, true)"),
-                ("always-2147483647", "(2147483647, whole.2)"),
-                ("always-false-2", "(whole.1, false)"),
-                ("always-true-2", "(whole.1, true)"),
-            ],
-        ),
-        (
-            "both",
-            &[
-                ("always-false", "false"),
-                ("always-true", "true"),
-                ("same-as-a", "a"),
-                ("same-as-b", "b"),
-            ],
-        ),
-        ("limit", &[]),
-        ("ten", &[]),
-        (
-            "same",
-            &[("always-0", "0"), ("always-2147483647", "2147483647")],
-        ),
-        (
-            "opened",
-            &[
-                ("always-0-start", "{ whole with start := 0 }"),
-                (
-                    "always-2147483647-start",
-                    "{ whole with start := 2147483647 }",
-                ),
-                ("same-as-span", "span"),
-            ],
-        ),
-        (
-            "fresh",
-            &[
-                ("always-0-start", "{ whole with start := 0 }"),
-                (
-                    "always-2147483647-start",
-                    "{ whole with start := 2147483647 }",
-                ),
-            ],
-        ),
-    ];
-    for (definition, wanted) in expected {
+    for (definition, wanted) in USELESS {
         assert_eq!(useless(definition), pairs(wanted), "{definition}");
     }
+}
+
+#[test]
+fn definitions_are_made_deaf_and_several_are_made_useless_at_once() {
+    let out = broken();
     let copy =
         |at: &str| std::fs::read_to_string(out.join(at).join("clamp.lean")).expect("a broken copy");
     // A parameter that makes no difference any more, and one that never did has no such copy.
@@ -140,11 +153,17 @@ fn every_definition_that_reads_its_input_is_made_useless() {
     assert!(!out.join("ten/ignores-a-0").exists());
     // Several at once: each in the same way, or each in the way that lets nothing happen.
     let zero = copy("together/always-0");
-    assert_eq!(zero.matches("  0\n").count(), 2, "{zero}");
+    assert_eq!(zero.matches("  0\n").count(), 3, "{zero}");
     assert!(
         zero.contains("(0, whole.2)") && zero.contains("  a && b\n"),
         "{zero}"
     );
+    // A theorem is asked about a copy only when it speaks of a definition that the copy changes.
+    let changed = |at: &str| {
+        std::fs::read_to_string(out.join(at).join("changed")).expect("what a copy changes")
+    };
+    assert_eq!(changed("together/always-0"), "clamp;add;ten;same\n");
+    assert_eq!(changed("both/always-false"), "both\n");
     let idle = copy("together/idle");
     for change in [
         "\n  x\n",
@@ -156,6 +175,12 @@ fn every_definition_that_reads_its_input_is_made_useless() {
     ] {
         assert!(idle.contains(change), "{change} in {idle}");
     }
+    // `ten` is right to answer 10 for whatever it is given, so it is made useless only beside the others. `limit` is a name.
+    assert!(copy("together/always-2147483647").contains("10\n    )\n  2147483647\n"));
+    assert!(!out.join("ten/always-0").exists() && !out.join("limit/always-0").exists());
+    // Each hands back another parameter than its neighbours, and then the next one.
+    let (first, second) = (copy("together/handed-1"), copy("together/handed-0"));
+    assert!(first != second && first.contains("\n  span\n"), "{first}");
     let busy = copy("together/busy");
     for change in [
         "\n  x\n",
