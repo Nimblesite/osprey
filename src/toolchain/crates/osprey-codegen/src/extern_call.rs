@@ -321,7 +321,7 @@ fn native_lookup(name: &str) -> Option<Sig> {
         "fileServerStart" => sig("osprey_file_server_start", &[Str, Str, Str], Ret::Int),
         "fileServerStop" => sig("osprey_file_server_stop", &[I64], Ret::Int),
         "mediaRender" => sig("osprey_media_render", &[Str], Ret::ResultStr(None)),
-        "mediaUnrender" => sig("osprey_media_unrender", &[Str], Ret::Int),
+        "mediaUnrender" => sig("osprey_media_unrender", &[Str], Ret::ResultInt(None)),
         _ => return None,
     })
 }

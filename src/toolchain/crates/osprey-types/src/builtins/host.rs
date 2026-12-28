@@ -89,7 +89,7 @@ pub(super) fn transport(e: &mut TypeEnv) {
     mono(e, "fileServerStart", vec![s(), s(), s()], i());
     mono(e, "fileServerStop", vec![i()], i());
     mono(e, "mediaRender", vec![s()], res(s()));
-    mono(e, "mediaUnrender", vec![s()], i());
+    mono(e, "mediaUnrender", vec![s()], res(i()));
 }
 
 pub(super) fn terminal(e: &mut TypeEnv) {

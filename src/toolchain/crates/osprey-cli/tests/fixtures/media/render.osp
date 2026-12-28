@@ -22,10 +22,15 @@ fn names(folder) = match listDir(folder) {
     Error { message } => "error ${message}"
 }
 
+fn told(result) = match result {
+    Success { value } => toString(value)
+    Error { message } => "error ${message}"
+}
+
 fn stopped(folder) = {
     let first = mediaUnrender(folder)
     let second = mediaUnrender(folder)
-    "stopped ${toString(first)} then ${toString(second)}, ${names(folder)}"
+    "stopped ${told(first)} then ${told(second)}, ${names(folder)}"
 }
 
 fn seen(folder) = {

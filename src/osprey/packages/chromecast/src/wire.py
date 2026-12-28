@@ -373,4 +373,8 @@ class Native:
         return mediaRender(audio)
 
     def unrender(folder):
-        return mediaUnrender(folder)
+        match mediaUnrender(folder):
+            case Success(value):
+                return value
+            case Error(message=_):
+                return -1

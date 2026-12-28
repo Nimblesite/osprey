@@ -16,10 +16,14 @@ names folder = match listDir folder
     Success value => join (listSort value, " ")
     Error message => "error ${message}"
 
+told result = match result
+    Success value => toString value
+    Error message => "error ${message}"
+
 stopped folder =
     first = mediaUnrender folder
     second = mediaUnrender folder
-    "stopped ${toString first} then ${toString second}, ${names folder}"
+    "stopped ${told first} then ${told second}, ${names folder}"
 
 seen folder =
     ran = started (folder, 1000)

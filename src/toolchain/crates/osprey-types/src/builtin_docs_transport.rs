@@ -7,7 +7,7 @@ const TLS_EXAMPLE: &str = "let session = tlsConnect(\"127.0.0.1\", 1, 200)\nprin
 
 const SERVE_EXAMPLE: &str = "let address = netLocalAddress(\"127.0.0.1\", 9)\nlet port = fileServerStart(\"song.mp3\", \"audio/mpeg\", address)\nprint(if port > 0 { \"serving on ${port}; stopped=${fileServerStop(port)}\" } else { \"not served: ${port}\" })";
 
-const MEDIA_EXAMPLE: &str = "print(match mediaRender(\"song.mp3\") {\n    Success { value } => \"rendered; removed=${mediaUnrender(value)}\"\n    Error { message } => message\n})";
+const MEDIA_EXAMPLE: &str = "print(match mediaRender(\"song.mp3\") {\n    Success { value } => \"rendered; removed=${mediaUnrender(value) ?: -1}\"\n    Error { message } => message\n})";
 
 pub(crate) static TRANSPORT: &[BuiltinDoc] = &[
     builtin_doc!(
@@ -66,7 +66,7 @@ pub(crate) static TRANSPORT: &[BuiltinDoc] = &[
     ),
     builtin_doc!(
         "mediaUnrender",
-        "Stops a render and deletes its folder. Returns 0, or -1.",
+        "Stops a render and deletes its folder. Returns 0, or an Error with the reason when no render of this program is running there.",
         ["folder" => "Folder from mediaRender"],
         MEDIA_EXAMPLE,
     ),

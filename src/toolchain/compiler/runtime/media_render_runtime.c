@@ -31,6 +31,7 @@
 #endif
 
 static const char OP_RENDER[] = "mediaRender";
+static const char OP_UNRENDER[] = "mediaUnrender";
 
 // Sandboxed mobile apps cannot launch the desktop ffmpeg process. The media
 // contract explicitly falls back to the original audio when rendering is absent.
@@ -43,7 +44,7 @@ char *osprey_media_render(char *audio) {
 }
 
 int64_t osprey_media_unrender(char *folder) {
-  (void)folder;
+  osp_io_error_text(OP_UNRENDER, folder, "this platform cannot run ffmpeg");
   return -1;
 }
 #else
@@ -267,11 +268,11 @@ static void stop_renderer(pid_t pid) {
   waitpid(pid, NULL, 0);
 }
 
-// Deletes a render's folder and what is in it: 0, or -1 when it can't.
-static int64_t delete_folder(const char *folder) {
+// Deletes a render's folder and what is in it: 0, or the errno that stopped it.
+static int delete_folder(const char *folder) {
   DIR *dir = opendir(folder);
   if (!dir) {
-    return -1;
+    return errno;
   }
   char path[MR_FILE];
   for (struct dirent *entry = readdir(dir); entry; entry = readdir(dir)) {
@@ -280,7 +281,7 @@ static int64_t delete_folder(const char *folder) {
     }
   }
   closedir(dir);
-  return rmdir(folder) == 0 ? 0 : -1;
+  return rmdir(folder) == 0 ? 0 : errno;
 }
 
 // Fills the fresh `folder` with the playlist and starts the renderer on `input`;
@@ -341,13 +342,19 @@ char *osprey_media_render(char *audio) {
 }
 
 // osprey_media_unrender stops the render in `folder` and deletes the folder:
-// 0, or -1 when `folder` is not one this process's render made.
+// 0, or -1 with the reason recorded when `folder` is not one this process's render
+// made, or can't be deleted.
 int64_t osprey_media_unrender(char *folder) {
   pid_t pid = folder ? forget_render(folder) : 0;
   if (pid == 0) {
+    osp_io_error_text(OP_UNRENDER, folder, "this program has no render running there");
     return -1;
   }
   stop_renderer(pid);
-  return delete_folder(folder);
+  int err = delete_folder(folder);
+  if (err != 0) {
+    osp_io_error_set(OP_UNRENDER, folder, err);
+  }
+  return err == 0 ? 0 : -1;
 }
 #endif

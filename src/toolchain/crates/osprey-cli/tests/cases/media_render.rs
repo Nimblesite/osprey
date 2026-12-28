@@ -118,9 +118,11 @@ fn rendered(audio: &str, playlist: &str) -> String {
          [-f][hls][-hls_time][4][-hls_playlist_type][vod][-hls_flags][temp_file]\
          [-hls_segment_filename][CAST/seg%05d.ts][CAST/ffmpeg.m3u8]\n\
          CAST/media.m3u8 CAST/seg00000.ts CAST/started\n\
-         stopped 0 then -1, error listDir: CAST: No such file or directory\n"
+         stopped 0 then error mediaUnrender: CAST: {NOT_RUNNING}, error listDir: CAST: No such file or directory\n"
     )
 }
+
+const NOT_RUNNING: &str = "this program has no render running there";
 
 fn refused(audio: &str, reason: &str) -> String {
     format!("error mediaRender: {audio}: {reason}\n")
@@ -251,6 +253,20 @@ fn a_render_without_its_tools_is_an_error_with_its_reason() {
     }
 }
 
+/// What the program prints when it renders 17 times, stops the eighth, renders
+/// once more and stops all of them.
+fn seventeen_and_one_more() -> String {
+    let full = "error mediaRender: 日.mp3: 16 renders are already running";
+    let stops: String = (0..17)
+        .map(|at| match at {
+            7 => format!("error mediaUnrender: CAST: {NOT_RUNNING}\n"),
+            16 => format!("error mediaUnrender: {full}: {NOT_RUNNING}\n"),
+            _ => "0\n".to_owned(),
+        })
+        .collect();
+    format!("seventeenth: {full}\nfreed 0, a new folder true\nstopped\n{stops}and 0\n")
+}
+
 /// [FFI-MEDIA-RENDER] "At most 16 renders run at once": the seventeenth is
 /// refused and leaves nothing, and one that is stopped makes room for another.
 #[test]
@@ -268,14 +284,8 @@ fn a_seventeenth_render_is_refused_until_one_stops() {
         let program = build_file(&dir, "many.osp", source, backend);
         let ran = run(&program, &dir, &["日.mp3"; 17]);
         assert_eq!(
-            (ran.code, ran.stdout.as_str(), ran.stderr.as_str()),
-            (
-                Some(0),
-                "seventeenth: error mediaRender: 日.mp3: 16 renders are already running\n\
-                 freed 0, a new folder true\n\
-                 stopped 0 0 0 0 0 0 0 -1 0 0 0 0 0 0 0 0 -1 and 0\n",
-                ""
-            ),
+            (ran.code, plain(&ran.stdout, &dir), ran.stderr.as_str()),
+            (Some(0), seventeen_and_one_more(), ""),
             "{backend}"
         );
         let _ = assert_nothing_left(&dir, backend);

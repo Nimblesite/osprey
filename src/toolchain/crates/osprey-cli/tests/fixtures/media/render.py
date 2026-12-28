@@ -30,10 +30,18 @@ def names(folder):
             return f"error {e}"
 
 
+def told(result):
+    match result:
+        case Success(value):
+            return f"{value}"
+        case Error(message=e):
+            return f"error {e}"
+
+
 def stopped(folder):
     first = mediaUnrender(folder)
     second = mediaUnrender(folder)
-    return f"stopped {first} then {second}, {names(folder)}"
+    return f"stopped {told(first)} then {told(second)}, {names(folder)}"
 
 
 def seen(folder):
