@@ -14,7 +14,7 @@ Each item closes with the test, make target or website check it names. The docte
 
 ## Examples on every export `[DOC-EXPORT-EXAMPLE-REQUIRED]`
 
-- [ ] 🐛 **Bug: the editor keeps the bundled 10:19 server, which predates both rules above.** It shows `exported function `Tensors::of` has no example` as *information* on `src/osprey/packages/gguf/src/tensors.py`, although that export has an example. The current `target/release/osprey lsp` publishes that file clean and reports real gaps as errors. In a dev checkout the extension must use the newest server: prefer `target/release/osprey` when it is newer than the bundled binary, or warn that the bundled one is stale. A test must open a package file through the extension's server resolution and assert the current binary's severity.
+- [x] An extension built in a checkout serves the editor with `target/release/osprey` when that is newer than the bundled compiler [EDITOR-VERSIONING-CHECKOUT]. `checkout-compiler.test.ts` opens a package file through the extension's server resolution and gets the current binary's severity. A released extension keeps its matched compiler.
 
 ## Examples in several flavors `[DOC-EXAMPLE-FLAVORS]`
 

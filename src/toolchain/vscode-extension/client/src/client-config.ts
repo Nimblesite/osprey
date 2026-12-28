@@ -38,6 +38,44 @@ export function resolveBundledCompiler(
   return fs.existsSync(bundled) ? bundled : undefined;
 }
 
+/** The version of an extension built in a checkout; a release stamps its own. */
+const DEVELOPMENT_VERSION = "0.0.0-dev";
+
+const modifiedAt = (file: string): number =>
+  fs.statSync(file, { throwIfNoEntry: false })?.mtimeMs ?? 0;
+
+// newerCheckoutCompiler returns the compiler that `make build` wrote in an open
+// Osprey checkout when it is newer than `bundled`: rebuilding the compiler does
+// not restage the extension, and the old server reports the old rules. Only for
+// an extension built in a checkout: a released one runs the compiler it was
+// matched with. [EDITOR-VERSIONING-CHECKOUT]
+export function newerCheckoutCompiler(
+  context: ExtensionContext,
+  bundled: string,
+  folders: readonly string[],
+): string | undefined {
+  if (context.extension?.packageJSON?.version !== DEVELOPMENT_VERSION) {
+    return undefined;
+  }
+  const exe = process.platform === "win32" ? ".exe" : "";
+  return folders
+    .filter((folder) =>
+      fs.existsSync(path.join(folder, "src/toolchain/crates/osprey-cli")),
+    )
+    .map((folder) => path.join(folder, "target", "release", `osprey${exe}`))
+    .find((built) => modifiedAt(built) > modifiedAt(bundled));
+}
+
+// extensionCompiler is the compiler used when no setting names one: the bundled
+// one or a newer one of this checkout, then a plain `osprey` on PATH.
+function extensionCompiler(context: ExtensionContext): string {
+  const bundled = resolveBundledCompiler(context);
+  if (!bundled) return "osprey";
+  const folders = workspace.isTrusted ? (workspace.workspaceFolders ?? []) : [];
+  const open = folders.map((folder) => folder.uri.fsPath);
+  return newerCheckoutCompiler(context, bundled, open) ?? bundled;
+}
+
 // looksLikePath reports whether a configured compiler value is a filesystem
 // path (absolute or relative) rather than a bare command name resolved on PATH.
 // Only path-like values are existence-checked; a bare `osprey` is left for the
@@ -59,8 +97,8 @@ export function inWorkspace(value: string): string {
 }
 
 // resolveServerCommand picks the osprey binary that backs the language server:
-// an explicit user setting, then the version-matched bundled compiler, then a
-// plain `osprey` on PATH. The server is launched as `<command> lsp` over stdio.
+// an explicit user setting, then the version-matched bundled compiler (in a
+// checkout, a newer one built there), then a plain `osprey` on PATH. The server is launched as `<command> lsp` over stdio.
 // A configured path that points at a MISSING file would make the language
 // client fail to spawn (ENOENT) and silently kill every feature — hover,
 // diagnostics, go-to-definition. Rather than die, fall back to the bundled/PATH
@@ -80,7 +118,7 @@ export function resolveServerCommand(
   );
   if (userPath) {
     if (looksLikePath(userPath) && !fs.existsSync(userPath)) {
-      const fallback = resolveBundledCompiler(context) ?? "osprey";
+      const fallback = extensionCompiler(context);
       warn(
         `osprey.server.compilerPath "${userPath}" does not exist; ` +
           `falling back to "${fallback}". Correct the path in Settings, or clear it to use the compiler that comes with the extension.`,
@@ -89,7 +127,7 @@ export function resolveServerCommand(
     }
     return userPath;
   }
-  return resolveBundledCompiler(context) ?? "osprey";
+  return extensionCompiler(context);
 }
 
 // makeClientFailureHandling builds the language client's failure callbacks: the
