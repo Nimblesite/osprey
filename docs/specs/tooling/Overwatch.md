@@ -547,7 +547,7 @@ A **knob** is a number that somebody chose. All of them stand in this table and,
 
 ### Trust `[OVERWATCH-CONFIG-TRUST]`
 
-A `.overwatch.toml` that nobody chose belongs to the repository, or to a pull request against it. It may not send source code or keys anywhere else: for the embedding model and for the judge alike, `api_key_env`, a provider that does not run on this machine and a `url` outside of it are refused. A file named with `--config` is trusted. An MCP call can set none of these, and the VS Code extension takes them, and the path of the program, only from the user's own settings.
+A `.overwatch.toml` that nobody chose belongs to the repository, or to a pull request against it. It may not send source code or keys anywhere else: for the embedding model and for the judge alike, `api_key_env`, a provider that does not run on this machine and a `url` outside of it are refused. A file named with `--config` is trusted. When `.overwatch` is a link, nothing is written through it, because it could point at any folder of the person who scans. An MCP call can set none of these, and the VS Code extension takes them, and the path of the program, only from the user's own settings.
 
 ---
 

@@ -84,9 +84,9 @@ test('the manifest and the controller name the same things', () => {
   const used = [...Object.values(contributes.menus).flat().map(({ command }) => command), ...vscode.rows(ENGINE).flatMap(({ row }) => (row.command ? [row.command] : []))]
   used.forEach((command) => assert.ok(vscode.seen.commands.has(command), command))
   // A repository can bring its own settings. None of them may name a program,
-  // an address or a key.
+  // an address or a key, or a provider, which brings an address of its own.
   const guarded = Object.entries(properties).filter(([, { scope }]) => scope === 'machine')
-  assert.deepEqual(guarded.map(([name]) => name).sort(), ['overwatch.binaryPath', 'overwatch.judge.api_key_env', 'overwatch.judge.url'])
+  assert.deepEqual(guarded.map(([name]) => name).sort(), ['overwatch.binaryPath', 'overwatch.judge.api_key_env', 'overwatch.judge.provider', 'overwatch.judge.url'])
   // The editor takes what the program takes for the closeness, and says no to the rest.
   const closeness = new RegExp(properties['overwatch.nearest.closeness'].pattern)
   const taken = ['', '0', '0.42', '1', '1.0', '.5', '1.1', '-0.1', '0.4x', 'near'].filter((value) => closeness.test(value))

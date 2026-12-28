@@ -184,6 +184,7 @@
         "overwatch.judge.provider": {
           "type": "string",
           "default": "",
+          "scope": "machine",
           "enum": [
             "",
             "none",

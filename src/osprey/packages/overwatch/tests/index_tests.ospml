@@ -20,6 +20,7 @@ module Index_tests
         test ("a module that becomes test code is read again, though its text did not change", retagged)
         test ("an index comes back from disk as it was, and holds no verdict", roundTrip)
         test ("an index that cannot be used is built again, one that cannot be written is an error", broken)
+        test ("a repository cannot have Overwatch write into another folder", linked)
         test ("an index that was read with other knobs is read again, and keeps the verdicts", turnedKnob)
         test ("one changed file is enough to clear or raise a finding", oneFile)
         test ("a file that cannot be read is named", unread)
@@ -125,6 +126,29 @@ module Index_tests
         expect (join (listSort (mapList (listDir "${root}/blocked" ?: [], Classify::lastSegment)), " "), ".gitignore index.json vectors.txt")
         expect (Fixtures::flagged first, Samples::FLAGGED)
         Fixtures::discard root
+
+    // [OVERWATCH-CONFIG-TRUST]: what stands where the link points stays as it was.
+    linked () =
+        root = Fixtures::write (Samples::files ())
+        kept = Engine::keptIn (root, defaults ())
+        other = "${root}-elsewhere"
+        mine = "{\"my\": \"data\"}"
+        names = \() => join (listSort (mapList (listDir other ?: [], Classify::lastSegment)), " ")
+        expect (Checks::problem (renamePath (kept, other)), "no error")
+        expect (Checks::problem (writeFile ("${other}/index.json", mine)), "no error")
+        expect (runStatus (runArgv "ln" ["-s", other, kept] "" ?: -1) ?: -1, 0)
+        before = names ()
+        told = Checks::problem (Engine::runScan (root, defaults (), Fixtures::whole (), Fixtures::quietly))
+        Checks::has (told, "${kept} is a link, and nothing is written through it")
+        expect (readFile "${other}/index.json" ?: "", mine)
+        expect (names (), before)
+        // A folder that the user named may be a link.
+        plain = defaults ()
+        chosen = plain(keptIn = kept)
+        expect (Checks::problem (Engine::runScan (root, chosen, Fixtures::whole (), Fixtures::quietly)), "no error")
+        expect (take (readFile "${other}/index.json" ?: "", 9), "{\"format\"")
+        Fixtures::discard root
+        Fixtures::discard other
 
     rebuilt (root, path, text, good) =
         expect (Checks::problem (writeFile (path, text)), "no error")
