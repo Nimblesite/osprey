@@ -21,8 +21,32 @@ corpus() {
   if git diff --quiet "$since" -- src/toolchain/crates src/osprey; then echo "no compiler or program changed"; return; fi
   cargo test --manifest-path src/toolchain/Cargo.toml --release -p osprey-cli --test examples_compile --test cross_flavor_ir_equiv --no-fail-fast
 }
+# Each changed test under src/osprey/tests, and its twin, as the corpus runs it: its answer is its golden, under GC and ARC.
+goldens() {
+  local stems stem program golden memory out=$PWD/$logs/corpus bad=0 run=0
+  stems=$(git diff --name-only "$since" -- src/osprey/tests | sed -nE 's/^(.*\.test)\.osp(ml)?(\.expectedoutput.*)?$/\1/p' | sort -u)
+  mkdir -p "$out"
+  for stem in $stems; do
+    for program in "$stem.osp" "$stem.ospml"; do
+      [ -e "$program" ] || continue
+      golden=
+      for candidate in "$program" "$stem.osp"; do
+        for system in "" ".$(uname -s)"; do [ -n "$golden" ] || { [ -e "$candidate.expectedoutput$system" ] && golden=$candidate.expectedoutput$system; }; done
+      done
+      [ -n "$golden" ] || { echo "no golden: $program"; bad=1; continue; }
+      for memory in gc arc; do
+        run=$((run + 1))
+        OSPREY_ARC_DEBUG=1 zsh src/toolchain/crates/run_test_corpus.sh --worker "$memory" "$out" "$run" "$PWD/$program"
+        [ "$(cat "$out/$run.status")" = 0 ] || { echo "FAIL $program ($memory)"; head -n 8 "$out/$run.stderr"; bad=1; }
+        diff "$golden" "$out/$run.stdout" | head -n 12 | sed "s|^|$program ($memory): |"
+        cmp -s "$golden" "$out/$run.stdout" || bad=1
+      done
+    done
+  done
+  return "$bad"
+}
 
-checks=(format planted guard thresholds programs corpus)
+checks=(format planted guard thresholds programs corpus goldens)
 declare -A running
 for check in "${checks[@]}"; do "$check" > "$logs/$check.log" 2>&1 & running[$check]=$!; done
 failed=0

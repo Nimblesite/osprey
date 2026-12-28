@@ -228,7 +228,7 @@ _ci-contracts:
 
 _runtime_wasm _runtime_wasm_direct _test_wasm_goldens _test_wasm_doctests: export PATH := $(WASM_PATH_PREFIX)$(PATH)
 
-## before-push: The quick checks that catch most red pushes, on your commits since the pushed branch: Rust formatting, planted breaks, proof guard, coverage thresholds, every changed Osprey program with warnings as errors, the programs that must fail, and the twins in other flavors. Needs `make build`. Expect "before-push: 0 failed"; anything else is not pushed.
+## before-push: The quick checks that catch most red pushes, on your commits since the pushed branch: Rust formatting, planted breaks, proof guard, coverage thresholds, every changed Osprey program with warnings as errors, the programs that must fail, the twins in other flavors, and every changed test against its golden under GC and ARC. Needs `make build`. Expect "before-push: 0 failed"; anything else is not pushed.
 .PHONY: before-push
 before-push:
 	bash scripts/ci/before-push.sh
