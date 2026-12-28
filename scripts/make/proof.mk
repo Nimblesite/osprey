@@ -275,7 +275,7 @@ _test_proof_guard:
 _test_overwatch_proofs:
 	bash scripts/proof/source-proofs.sh overwatch src/osprey/packages/overwatch/src/score_math.lean ScoreMathProofs.lean
 	$(call with_proofs,overwatch)/proof-guard.sh --audit _test_overwatch_proofs
-# The list runtime's ownership and bounds rules: the theorems, 33 wrong rules that each have
+# The list runtime's ownership and bounds rules: the theorems, 32 wrong rules that each have
 # to be refused, and the generated C against what Lean computes ([MATH-CODE-C]).
 _test_list_rules_proofs:
 	bash scripts/proof/source-proofs.sh list-rules src/toolchain/compiler/runtime/list_rules.lean ListRulesProofs.lean Int64Facts.lean
@@ -343,13 +343,13 @@ _test_list_cursor_math_proofs:
 	bash scripts/proof/source-proofs.sh list-cursor-math src/toolchain/crates/osprey-codegen/src/list_cursor/cursor_math.lean ListCursorMathProofs.lean llvm_ops.lean
 	$(call with_proofs,list-cursor-math)/proof-guard.sh --audit _test_list_cursor_math_proofs
 _test_checked_math_proofs:
-	bash scripts/proof/source-proofs.sh checked-math src/toolchain/crates/osprey-codegen/src/arithmetic/checked_math.lean CheckedMathProofs.lean llvm_ops.lean
+	bash scripts/proof/source-proofs.sh checked-math src/toolchain/crates/osprey-codegen/src/arithmetic/checked_math.lean CheckedMathProofs.lean llvm_ops.lean CheckedMathFacts.lean
 	$(call with_proofs,checked-math)/proof-guard.sh --audit _test_checked_math_proofs
 _test_exact_arithmetic_proofs:
-	bash scripts/proof/source-proofs.sh exact-arithmetic src/toolchain/crates/osprey-codegen/src/arithmetic/checked_math.lean ExactArithmeticProofs.lean llvm_ops.lean CheckedMathProofs.lean
+	bash scripts/proof/source-proofs.sh exact-arithmetic src/toolchain/crates/osprey-codegen/src/arithmetic/checked_math.lean ExactArithmeticProofs.lean llvm_ops.lean CheckedMathFacts.lean CheckedMathProofs.lean
 	$(call with_proofs,exact-arithmetic)/proof-guard.sh --audit _test_exact_arithmetic_proofs
 _test_divisor_math_proofs:
-	bash scripts/proof/source-proofs.sh divisor-math src/toolchain/crates/osprey-codegen/src/arithmetic/divisor_math.lean DivisorMathProofs.lean llvm_ops.lean src/toolchain/crates/osprey-codegen/src/arithmetic/checked_math.lean CheckedMathProofs.lean
+	bash scripts/proof/source-proofs.sh divisor-math src/toolchain/crates/osprey-codegen/src/arithmetic/divisor_math.lean DivisorMathProofs.lean llvm_ops.lean src/toolchain/crates/osprey-codegen/src/arithmetic/checked_math.lean CheckedMathFacts.lean CheckedMathProofs.lean
 	$(call with_proofs,divisor-math)/proof-guard.sh --audit _test_divisor_math_proofs
 # [INT-COMPARE-CODE] The theorems about a comparison with a written number, and 19 wrong rules that each have to be refused.
 _test_compare_code_proofs:

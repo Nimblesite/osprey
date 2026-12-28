@@ -49,7 +49,7 @@ private theorem rest_exact (offset align : UInt64) :
   rw [Nat.mul_comm] at this; omega
 
 /-- The padding is the true number of bytes to skip, for every offset and alignment. -/
-theorem padding_exact (offset align : UInt64) :
+private theorem padding_exact (offset align : UInt64) :
     (padding offset align).toNat = skip offset.toNat align.toNat := by
   unfold padding skip
   by_cases narrow : align ≤ 1
@@ -93,13 +93,13 @@ theorem alignedFits_iff (offset align : UInt64) :
   rw [decide_eq_true_iff, sum_fits, padding_exact]
 
 /-- When it fits, `aligned` is the offset plus the true padding: nothing wrapped. -/
-theorem aligned_exact {offset align : UInt64} (fits : alignedFits offset align = true) :
+private theorem aligned_exact {offset align : UInt64} (fits : alignedFits offset align = true) :
     (aligned offset align).toNat = offset.toNat + skip offset.toNat align.toNat := by
   unfold aligned
   rw [sum_exact (by rw [padding_exact]; exact (alignedFits_iff offset align).mp fits), padding_exact]
 
 /-- The true rounded offset is a multiple of the alignment. -/
-theorem skip_lands (n : Nat) {a : Nat} (real : 1 ≤ a) : (n + skip n a) % a = 0 := by
+private theorem skip_lands (n : Nat) {a : Nat} (real : 1 ≤ a) : (n + skip n a) % a = 0 := by
   unfold skip
   by_cases narrow : a ≤ 1
   · have : a = 1 := by omega
@@ -114,13 +114,13 @@ theorem skip_lands (n : Nat) {a : Nat} (real : 1 ≤ a) : (n + skip n a) % a = 0
       rw [this]; exact Nat.mul_mod_right _ _
 
 /-- The true padding is less than the alignment. -/
-theorem skip_small (n : Nat) {a : Nat} (real : 1 ≤ a) : skip n a < a := by
+private theorem skip_small (n : Nat) {a : Nat} (real : 1 ≤ a) : skip n a < a := by
   unfold skip; split
   · omega
   · split <;> omega
 
 /-- No multiple of the alignment lies between the offset and the true rounded offset. -/
-theorem skip_least {n a m : Nat} (multiple : m % a = 0) (after : n ≤ m) : n + skip n a ≤ m := by
+private theorem skip_least {n a m : Nat} (multiple : m % a = 0) (after : n ≤ m) : n + skip n a ≤ m := by
   unfold skip
   by_cases narrow : a ≤ 1
   · simp [narrow]; exact after

@@ -95,24 +95,30 @@ theorem response_gets_its_limit (started now limit : Int64) :
   split <;> (try split) <;> (try split at *) <;> omega
 
 /-- A sleeper with a deadline wakes at the moment it asked for or at its deadline, whichever comes first, and does not
-    sleep at all once the deadline has passed or the clock failed.
-    If this is false: a sleeping fiber overruns its deadline and its caller waits on, or it wakes before both. -/
-theorem sleeper_wakes_in_time (wanted now cutoff : Int64) :
+    sleep at all once the deadline has passed or the clock failed. One without a deadline, which is what a number below
+    zero for `limit` says, sleeps for as long as it asked.
+    If this is false: a sleeping fiber overruns its deadline and its caller waits on, it wakes before both, or a sleep
+    outside every deadline is cut short. -/
+theorem sleeper_wakes_in_time (wanted now cutoff limit : Int64) :
     (let left := msLeft now cutoff
      now.toInt + (sleepMs wanted left).toInt) =
-      if now.toInt < 0 then now.toInt
-      else min (now.toInt + max 0 wanted.toInt) (max now.toInt cutoff.toInt) := by
+      (if now.toInt < 0 then now.toInt
+       else min (now.toInt + max 0 wanted.toInt) (max now.toInt cutoff.toInt)) ∧
+    (sleepMs wanted limit).toInt =
+      (if limit.toInt < 0 then max 0 wanted.toInt else min (max 0 wanted.toInt) limit.toInt) := by
   have left := left_value now cutoff
   dsimp only
   generalize msLeft now cutoff = rest at left
-  have value : (sleepMs wanted rest).toInt =
+  have value (rest : Int64) : (sleepMs wanted rest).toInt =
       if wanted.toInt ≤ 0 then 0 else if 0 ≤ rest.toInt ∧ rest.toInt < wanted.toInt then rest.toInt else wanted.toInt := by
     unfold sleepMs
     simp only [Int64.le_iff_toInt_le, Int64.lt_iff_toInt_lt, ge_iff_le, gt_iff_lt, zero_toInt, Bool.and_eq_true, decide_eq_true_iff]
     split
     · exact zero_toInt
     · split <;> rfl
-  rw [value]
-  split at left <;> split <;> (try split) <;> omega
+  rw [value, value]
+  constructor
+  · split at left <;> split <;> (try split) <;> omega
+  · split <;> (try split) <;> (try split) <;> omega
 
 end runtime.WaitRulesProofs

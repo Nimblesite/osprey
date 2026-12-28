@@ -96,7 +96,7 @@ spawn reject umax-signed Compute.lean '/| .umax =>/,/| .umin =>/ s/unsigned/asSi
 # 6. An unsigned comparison that reads the sign.
 spawn reject ult-signed Compute.lean '/| .ult, .int a/ s/unsigned/asSigned/g' compare 'icmp ult i8 -1, 0'
 # 7. An overflow that is not reported.
-spawn reject overflow-hidden Compute.lean 's/(!fitsSigned bits exact)/false/' overflow 'sadd.with.overflow i8 127, 1 over'
+spawn reject overflow-hidden Compute.lean 's/\[!fitsSigned bits exact\]/[false]/' overflow 'sadd.with.overflow i8 127, 1 over'
 # 8. `nuw` ignored.
 spawn reject nuw-ignored Compute.lean "s/(!unsigned' || keeps .*) then/true then/" promise 'add nuw i8 -1, 1'
 # 9. `disjoint` ignored.

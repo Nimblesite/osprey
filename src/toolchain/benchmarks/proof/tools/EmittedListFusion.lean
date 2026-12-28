@@ -129,23 +129,37 @@ def loopsFreeOfAux (f : Func) (exts : List Ext) (idx : Nat) : List Block → Boo
 def loopsFreeOf (f : Func) (exts : List Ext) : Bool :=
   loopsFreeOfAux f exts 0 f.blocks
 
+/-- `check` passes on the function at `idx`. A function that is not there fails it. -/
+def holdsAt (idx : Nat) (check : Func → Bool) : Bool :=
+  match EmittedListFusionMod.module.funcs[idx]? with
+  | none => false
+  | some f => check f
+
 /-- None of the 4 scalar fused functions allocates heap memory or touches a list
     builder anywhere in its emitted LLVM IR. -/
 theorem scalar_fusions_zero_alloc_and_builder :
-    funcFreeOf EmittedListFusionMod.fn0 allocAndBuilderExts = true ∧
-    funcFreeOf EmittedListFusionMod.fn1 allocAndBuilderExts = true ∧
-    funcFreeOf EmittedListFusionMod.fn2 allocAndBuilderExts = true ∧
-    funcFreeOf EmittedListFusionMod.fn3 allocAndBuilderExts = true := by
+    holdsAt EmittedListFusionMod.«sumFiltered(ptr,i64)»
+      (funcFreeOf · allocAndBuilderExts) = true ∧
+    holdsAt EmittedListFusionMod.«sumMapped(ptr)»
+      (funcFreeOf · allocAndBuilderExts) = true ∧
+    holdsAt EmittedListFusionMod.«sumChain(ptr,i64)»
+      (funcFreeOf · allocAndBuilderExts) = true ∧
+    holdsAt EmittedListFusionMod.«countFiltered(ptr,i64)»
+      (funcFreeOf · allocAndBuilderExts) = true := by
   refine ⟨?_, ?_, ?_, ?_⟩ <;> kernel_rfl
 
 /-- `tallyMapped`, `tallyMapped$fold0`, and `tallyMapped$fold0$split` never
     build an intermediate list, and `tallyMapped$fold0$split` never allocates
     inside any loop block. -/
 theorem tally_fusion_zero_builder_and_loop_alloc :
-    funcFreeOf EmittedListFusionMod.fn4 listBuilderExts = true ∧
-    funcFreeOf EmittedListFusionMod.fn5 listBuilderExts = true ∧
-    funcFreeOf EmittedListFusionMod.fn6 listBuilderExts = true ∧
-    loopsFreeOf EmittedListFusionMod.fn6 [.osp_alloc, .osp_alloc_tagged] = true := by
+    holdsAt EmittedListFusionMod.«tallyMapped(ptr)»
+      (funcFreeOf · listBuilderExts) = true ∧
+    holdsAt EmittedListFusionMod.«tallyMapped$fold0(ptr,i64,i64,ptr)»
+      (funcFreeOf · listBuilderExts) = true ∧
+    holdsAt EmittedListFusionMod.«tallyMapped$fold0$split(ptr,i64,i64,i64,i64)»
+      (funcFreeOf · listBuilderExts) = true ∧
+    holdsAt EmittedListFusionMod.«tallyMapped$fold0$split(ptr,i64,i64,i64,i64)»
+      (loopsFreeOf · [.osp_alloc, .osp_alloc_tagged]) = true := by
   refine ⟨?_, ?_, ?_, ?_⟩ <;> kernel_rfl
 
 /-! ### 1. `sumFiltered` ([OPT-FOLD-FILTER-FUSION]) -/

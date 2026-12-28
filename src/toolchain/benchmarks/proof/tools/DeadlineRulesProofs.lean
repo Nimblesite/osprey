@@ -25,12 +25,16 @@ theorem shields_roundtrip (shields : Int64) :
       shieldsAfterEnter (shieldsAfterLeave shields) = shields := by
   exact ⟨Int64.add_sub_cancel shields 1, Int64.sub_add_cancel shields 1⟩
 
-/-- Once one more `finally` clause has begun no deadline can end the work, however many were open before.
+/-- Once one more `finally` clause has begun no deadline can end the work, however many were open before. Once that clause
+    has ended a deadline can, exactly when no other clause is open, the work has a deadline and it has no result yet.
     Given counted: src/toolchain/compiler/runtime/effects_runtime.c#run_innermost_finalizer (it leaves only the clause that it entered, as the compiler's own `finally` in effects/deadline.rs does, and a fiber starts with none open)
-    If this is false: a deadline stops a cleanup halfway, so a lock stays held or a file stays open. -/
+    If this is false: a deadline stops a cleanup halfway, so a lock stays held or a file stays open, or work that ran one
+    cleanup never ends at its deadline any more. -/
 theorem enter_finally_shields (timed committed : Bool) (shields : Int64) (counted : 0 ≤ shields.toInt) :
     (let inside := shieldsAfterEnter shields
-     canExpire timed committed inside) = false := by
+     canExpire timed committed inside = false ∧
+       (canExpire timed committed (shieldsAfterLeave inside) = true ↔
+         timed = true ∧ committed = false ∧ shields.toInt = 0)) := by
   have one : (1 : Int64).toInt = 1 := by decide
   have range := fits shields
   unfold Fits at range
@@ -43,7 +47,9 @@ theorem enter_finally_shields (timed committed : Bool) (shields : Int64) (counte
     · rw [toInt_add (by unfold Fits; omega), one] at number; omega
     · rw [Int64.toInt_add, one, show shields.toInt = 2 ^ 63 - 1 by omega] at number
       revert number; decide
-  simp [canExpire, open']
+  refine ⟨by simp [canExpire, open'], ?_⟩
+  rw [(shields_roundtrip shields).1]
+  simp [canExpire, eq_toInt, zero_toInt, and_assoc]
 
 /-- The runtime reads the clock if and only if the clock's answer can change whether the deadline ends the work.
     If this is false: the runtime skips reading the clock when a deadline could end the work, or reads the clock
