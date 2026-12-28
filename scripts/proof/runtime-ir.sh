@@ -21,15 +21,16 @@ RUNTIME_IR_INLINING_OFF=-fno-inline
 # runtime_recipe: the commands that build the runtime archives, whatever is built already. `make -n _runtime`
 # prints them only while a rebuild is due, so the recipe of the stamp the archives hang on is asked for by name,
 # as if nothing were built (`-B`), with the file of the build's settings taken as given (`-o`): on a fresh
-# checkout it does not exist yet.
+# checkout it does not exist yet. The stamp of the generated headers is taken as given too, because make remakes a
+# file that it includes even under `-n`, and gates copy the runtime's folder while others ask for the recipe.
 runtime_recipe() {
   local paths
-  paths=$(printf 'runtime-ir-paths:\n\t@echo $(NATIVE_RUNTIME_CONFIG) $(NATIVE_RUNTIME_STAMP)\n' |
+  paths=$(printf 'runtime-ir-paths:\n\t@echo $(NATIVE_RUNTIME_CONFIG) $(NATIVE_RUNTIME_STAMP) $(RUNTIME_GENERATED_STAMP)\n' |
     make -s --no-print-directory -C "$root" -f Makefile -f - runtime-ir-paths) || return 1
-  # shellcheck disable=SC2086 # two paths
+  # shellcheck disable=SC2086 # three paths
   set -- $paths
-  [ $# -eq 2 ] || { echo "runtime-ir: the make files name no runtime stamp" >&2; return 1; }
-  make -n -B --no-print-directory -C "$root" -o "$1" "$2"
+  [ $# -eq 3 ] || { echo "runtime-ir: the make files name no runtime stamps" >&2; return 1; }
+  make -n -B --no-print-directory -C "$root" -o "$1" -o "$3" "$2"
 }
 
 # runtime_object_command <object>: the words of the command that builds one object of the runtime archives, one
