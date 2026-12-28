@@ -78,7 +78,7 @@ if [[ $part != trie ]]; then
   spawn_replay_chunks "$out/emitted" EmittedFlatListRules flat_list_rules 2 \
     "EmittedFlatListRules.slice_stays_in_the_list=propext, Quot.sound" \
     "EmittedFlatListRules.concat_stays_in_the_buffer=propext, Quot.sound" \
-    "EmittedFlatListRules.flat_rights=propext, Quot.sound"
+    "EmittedFlatListRules.flat_rights=propext"
   spawn_replay_chunks "$out/emitted" EmittedFlatListGrowth flat_list_growth 2 \
     "EmittedFlatListGrowth.flat_next_cap_grows=propext, Quot.sound"
 fi

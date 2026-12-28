@@ -106,30 +106,39 @@ theorem kind_is_the_remainder (word : Int64) : (kindOf word).toInt = word.toInt.
   rw [toInt_sub (by unfold Fits; rw [product]; omega), product]
   omega
 
-/-- A dispatch runs every lane that is left, up to `count` and never past it. Only one whose kernel may fail stops short,
-    and then it runs exactly as many as a fault word can name.
+/-- No dispatch runs past `count`, and each one runs at least one lane while any is left, so a launch ends. It leaves lanes
+    over only when its kernel may fail and more are left than a fault word can name, 2^30 - 1. Then it runs exactly that many,
+    so every lane that may fail has a number of its own in the fault word.
     Given some: src/toolchain/compiler/runtime/gpu_runtime.c#launch_chunks (it starts at 0 and adds the lanes of each dispatch)
     Given left: src/toolchain/compiler/runtime/gpu_runtime.c#launch_chunks (it returns as soon as base == count, each dispatch adds no more than what is left, and osprey_gpu_launch refuses a negative count)
     If this is false: a launch never ends, a kernel runs past its buffer, a lane's fault is read as no fault
     at all, or a kernel is started once for each lane. -/
 theorem chunk_stays_inside (count base : Int64) (mayFail : Bool) (some : 0 ≤ base.toInt)
     (left : base.toInt ≤ count.toInt) :
-    (chunkLanes count base mayFail).toInt =
-      (if mayFail then min (2 ^ 30 - 1) (count.toInt - base.toInt) else count.toInt - base.toInt) := by
+    let lanes := (chunkLanes count base mayFail).toInt
+    base.toInt + lanes ≤ count.toInt ∧ (1 ≤ lanes ↔ base.toInt < count.toInt) ∧
+      (base.toInt + lanes = count.toInt ↔ mayFail = false ∨ count.toInt - base.toInt < 2 ^ 30) ∧
+      (lanes < 2 ^ 30 ↔ mayFail = true ∨ count.toInt - base.toInt < 2 ^ 30) ∧
+      (lanes = 2 ^ 30 - 1 ↔ count.toInt - base.toInt = 2 ^ 30 - 1 ∨ (mayFail = true ∧ 2 ^ 30 ≤ count.toInt - base.toInt)) := by
   have most : chunkMax.toInt = 1073741823 := by decide
   have range := fits count
   unfold Fits at range
   have rest : (count - base).toInt = count.toInt - base.toInt := toInt_sub (by unfold Fits; omega)
-  unfold chunkLanes
-  cases mayFail with
-  | false => simp [rest]
-  | true =>
-    by_cases over : chunkMax < count - base
-    · have big := Int64.lt_iff_toInt_lt.mp over
-      rw [rest, most] at big
-      simp [over, most]; omega
-    · have small : ¬ chunkMax.toInt < (count - base).toInt := fun yes => over (Int64.lt_iff_toInt_lt.mpr yes)
-      rw [rest, most] at small
-      simp [over, rest]; omega
+  have number : (chunkLanes count base mayFail).toInt =
+      (if mayFail then min (2 ^ 30 - 1) (count.toInt - base.toInt) else count.toInt - base.toInt) := by
+    unfold chunkLanes
+    cases mayFail with
+    | false => simp [rest]
+    | true =>
+      by_cases over : chunkMax < count - base
+      · have big := Int64.lt_iff_toInt_lt.mp over
+        rw [rest, most] at big
+        simp [over, most]; omega
+      · have small : ¬ chunkMax.toInt < (count - base).toInt := fun yes => over (Int64.lt_iff_toInt_lt.mpr yes)
+        rw [rest, most] at small
+        simp [over, rest]; omega
+  dsimp only
+  rw [number]
+  cases mayFail <;> simp <;> omega
 
 end runtime.GpuFaultRulesProofs

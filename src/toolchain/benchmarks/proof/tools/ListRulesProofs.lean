@@ -32,19 +32,22 @@ private theorem leaf : (32 : Int64).toInt = 32 := by decide
 
 private theorem tail_right : (ownTail == ownSpine) = false := by decide
 private theorem no_right : (ownShared == ownSpine) = false := by decide
+private theorem shared_is : ownShared = 0 := rfl
 
 /-- If false: an append changes a list that somebody else holds, writes elements into a list of bytes, or runs past the
     tail, or a loop that appends to its own list copies a leaf for every element.
 
     What the list that an append made may do in place. Its next append fills a slot of the tail while there is one, and
     hangs a full tail on the tree only when the append made the whole spine: it started the list, or it hung a tail
-    itself. Neither happens for a list of another maker or another kind, or for bytes, and neither once the list is shared. -/
+    itself. Neither happens for a list of another maker or another kind, or for bytes, and neither once the list is shared:
+    it then has the number 0, no right at all. -/
 theorem append_rights (sameMade sameKind notBytes wasEmpty tailFull : Bool) (tailCount : Int64) :
     let own := ownAfterAppend wasEmpty tailFull
     (canFillTail sameMade sameKind notBytes own tailCount = true ↔
       (sameMade && sameKind && notBytes) = true ∧ tailCount.toInt < 32) ∧
     (canAppendChunk sameMade sameKind notBytes own tailCount = true ↔
       (sameMade && sameKind && notBytes) = true ∧ (wasEmpty || tailFull) = true ∧ tailCount.toInt = 32) ∧
+    ownAfterShare own = 0 ∧
     canFillTail sameMade sameKind notBytes (ownAfterShare own) tailCount = false ∧
     canAppendChunk sameMade sameKind notBytes (ownAfterShare own) tailCount = false := by
   have full : (tailCount == branch) = decide (tailCount.toInt = 32) := by
@@ -58,7 +61,7 @@ theorem append_rights (sameMade sameKind notBytes wasEmpty tailFull : Bool) (tai
   unfold canFillTail canAppendChunk ownAfterShare ownAfterAppend
   rw [full, free]
   cases sameMade <;> cases sameKind <;> cases notBytes <;> cases wasEmpty <;> cases tailFull <;>
-    simp [mine, some', none', tail_right, no_right]
+    simp [mine, some', tail_right, shared_is, show ¬(ownTail ≤ 0) by decide, show ¬((0 : Int64) = ownSpine) by decide]
 
 private theorem quad : (4096 : Int64).toInt = 4096 := by decide
 private theorem most : (1073741823 : Int64).toInt = 1073741823 := by decide
@@ -137,14 +140,7 @@ theorem slice_bound_inside (index length : Int64) (n : Nat) :
   · omega
   split <;> omega
 
-/-- If false: joining two lists in place writes past the end of the first list's memory, or a list that has the room and
-    one owner is copied at every join.
-
-    A flat list takes `bLen` more elements in place only for its owner, and then they fit:
-    after the last element when the answer is 1, and after moving the elements to the
-    start of the buffer when it is 2, which happens only when they don't fit after the last one. The answer is 0, which
-    is "copy", for no other reason. The sums are exact integers, not wrapped words. -/
-theorem concat_flat_stays_inside (sameMade isScalar isFlat : Bool)
+private theorem concat_cases (sameMade isScalar isFlat : Bool)
     (own offset len cap bLen : Int64) :
     let answer := canConcatFlatInPlace sameMade isScalar isFlat own offset len cap bLen
     (answer = 0 ∨ answer = 1 ∨ answer = 2) ∧
@@ -182,27 +178,51 @@ theorem concat_flat_stays_inside (sameMade isScalar isFlat : Bool)
       zero_toInt, ge_iff_le, gt_iff_lt, span]
     exact ⟨⟨⟨⟨⟨hm, hs⟩, hf⟩, ho⟩, hb⟩, ⟨⟨⟨⟨by omega, hoff⟩, by omega⟩, hlen⟩, by omega⟩⟩
 
+/-- If false: joining two lists in place writes past the end of the first list's memory, or a list that has the room and
+    one owner is copied at every join.
+
+    A flat list takes `bLen` more elements in place only for its owner, and then they fit:
+    after the last element when the answer is 1, and after moving the elements to the
+    start of the buffer when it is 2, which happens only when they don't fit after the last one. The answer is 0, which
+    is "copy", for no other reason. The sums are exact integers, not wrapped words. -/
+theorem concat_flat_stays_inside (sameMade isScalar isFlat : Bool)
+    (own offset len cap bLen : Int64) :
+    let answer := canConcatFlatInPlace sameMade isScalar isFlat own offset len cap bLen
+    let free := sameMade = true ∧ isScalar = true ∧ isFlat = true ∧ own = 3 ∧
+      0 < bLen.toInt ∧ 0 ≤ offset.toInt ∧ 0 ≤ len.toInt ∧
+      offset.toInt + len.toInt ≤ cap.toInt ∧ len.toInt + bLen.toInt ≤ cap.toInt
+    (answer = 0 ↔ ¬free) ∧ (answer = 1 ↔ free ∧ offset.toInt + len.toInt + bLen.toInt ≤ cap.toInt) ∧
+      (answer = 2 ↔ free ∧ cap.toInt < offset.toInt + len.toInt + bLen.toInt) := by
+  intro answer free
+  have ⟨three, taken, first⟩ := concat_cases sameMade isScalar isFlat own offset len cap bLen
+  have taken : answer ≠ 0 ↔ free := taken
+  have first : answer ≠ 0 → (answer = 1 ↔ offset.toInt + len.toInt + bLen.toInt ≤ cap.toInt) := first
+  have three : answer = 0 ∨ answer = 1 ∨ answer = 2 := three
+  rw [← taken]
+  rcases three with is | is | is <;> rw [is] at first ⊢ <;> simp at first ⊢ <;> omega
+
 /-- If false: an append in place writes past the end of a flat list's memory or into a list that somebody else holds,
     dropping elements in place leaves a list that starts outside its elements or changes what another holder reads, or a
     list with room and one owner is copied for every element.
 
     An element goes in place exactly when its slot, `len` places after the first of the list, is one of the `cap` slots of
     the buffer and the list is its owner's alone. Elements are dropped in place exactly when the owner keeps at least one.
-    Once the list is shared nothing is added, joined or dropped in place. -/
-theorem flat_rights (sameMade isScalar isFlat : Bool) (own offset len cap n bLen : Int64) :
+    Once the list is shared it has the number 0, no right at all, and nothing is added or dropped in place; nor is anything joined,
+    which concat_flat_stays_inside says of every list whose number is not 3. -/
+theorem flat_rights (sameMade isScalar isFlat : Bool) (own offset len cap n : Int64) :
     (canFillFlat sameMade isScalar isFlat own len (cap - offset) = true ∧ 0 ≤ offset.toInt ∧ offset.toInt ≤ cap.toInt ↔
       ((sameMade && isScalar && isFlat) = true ∧ own.toInt = 3) ∧
         0 ≤ offset.toInt ∧ 0 ≤ len.toInt ∧ offset.toInt + len.toInt < cap.toInt) ∧
     (canDropFlatInPlace sameMade isScalar isFlat own n len = true ↔
       ((sameMade && isScalar && isFlat) = true ∧ own.toInt = 3) ∧ 0 ≤ n.toInt ∧ 0 < len.toInt - n.toInt) ∧
+    ownAfterShare own = 0 ∧
     canFillFlat sameMade isScalar isFlat (ownAfterShare own) len cap = false ∧
-    canDropFlatInPlace sameMade isScalar isFlat (ownAfterShare own) n len = false ∧
-    canConcatFlatInPlace sameMade isScalar isFlat (ownAfterShare own) offset len cap bLen = 0 := by
+    canDropFlatInPlace sameMade isScalar isFlat (ownAfterShare own) n len = false := by
   have mine : (own == ownSpine) = decide (own.toInt = 3) := by
     rw [Bool.eq_iff_iff, beq_iff_eq, decide_eq_true_eq, eq_toInt]; exact Iff.rfl
   have ho := fits offset; have hc := fits cap
   unfold Fits at ho hc
-  refine ⟨?_, ?_, ?_, ?_, ?_⟩
+  refine ⟨?_, ?_, rfl, ?_, ?_⟩
   · simp only [canFillFlat, mine, Bool.and_eq_true, decide_eq_true_eq, ge_iff_le, Int64.le_iff_toInt_le,
       Int64.lt_iff_toInt_lt, zero_toInt]
     by_cases inside : 0 ≤ offset.toInt ∧ offset.toInt ≤ cap.toInt
@@ -218,14 +238,13 @@ theorem flat_rights (sameMade isScalar isFlat : Bool) (own offset len cap n bLen
     · rintro ⟨⟨h, d⟩, _⟩; exact ⟨⟨⟨h, d⟩, by omega⟩, by omega⟩
   · simp [canFillFlat, ownAfterShare, no_right]
   · simp [canDropFlatInPlace, ownAfterShare, no_right]
-  · simp [canConcatFlatInPlace, ownAfterShare, no_right]
 
 /-- If false: building a list from its front copies a leaf for every element, or a prepend writes into a leaf or a tree
     that an older list still reads, into a list that somebody else holds, or elements into a list of bytes.
 
     The list that a prepend makes may fill the leaf that the prepend made, front or tail, for as long as that has room, and appends fill it too when it is the tail.
     A prepend that started the list made its one leaf, the tail. It may not fill the other leaf, it may hang a full tail
-    on the tree only when the prepend started the list, and it may do nothing in place once the list is shared. -/
+    on the tree only when the prepend started the list, and it may do nothing in place once the list is shared, which has the number 0. -/
 theorem prepend_rights (sameMade sameKind notBytes hasRoom wasEmpty intoTail : Bool) (tailCount : Int64) :
     let own := ownAfterPrepend wasEmpty intoTail
     let madeTail := wasEmpty || intoTail
@@ -235,13 +254,14 @@ theorem prepend_rights (sameMade sameKind notBytes hasRoom wasEmpty intoTail : B
       (sameMade && sameKind && notBytes) = true ∧ madeTail = true ∧ tailCount.toInt < 32) ∧
     (canAppendChunk sameMade sameKind notBytes own tailCount = true ↔
       (sameMade && sameKind && notBytes) = true ∧ wasEmpty = true ∧ tailCount.toInt = 32) ∧
+    ownAfterShare own = 0 ∧
     canFillFront sameMade sameKind notBytes (ownAfterShare own) hasRoom intoTail = false := by
   have front : (ownFront == ownSpine) = false := by decide
   have full : (tailCount == branch) = decide (tailCount.toInt = 32) := by
     rw [Bool.eq_iff_iff, beq_iff_eq, decide_eq_true_eq, eq_toInt]; exact Iff.rfl
   have free : decide (tailCount < branch) = decide (tailCount.toInt < 32) := by
     simp only [Int64.lt_iff_toInt_lt]; rfl
-  refine ⟨?_, ?_, ?_, ?_, ?_⟩
+  refine ⟨?_, ?_, ?_, ?_, rfl, ?_⟩
   · revert sameMade sameKind notBytes hasRoom wasEmpty intoTail; decide
   · revert sameMade sameKind notBytes hasRoom wasEmpty intoTail; decide
   · dsimp only
@@ -268,7 +288,8 @@ theorem prepend_rights (sameMade sameKind notBytes hasRoom wasEmpty intoTail : B
 
     The run of a tree chunk that `osprey_list_read_chunk` hands a loop holds the element asked for, and lies inside
     both the list and the 32-slot chunk, and it is every slot that does. The chunk is the tail's when the element is one of the
-    32 slots from `tail` on, and otherwise the tree's: it starts at the last multiple of 32. -/
+    32 slots from `tail` on, and otherwise the tree's: it starts at the last multiple of 32.
+    Given claim: src/toolchain/compiler/runtime/list_rebuild.c#osprey_list_read_chunk (it hands out no run when `chunkReadable` says no, and the first part says when that is) -/
 theorem chunk_run_holds (i length offset tail : Int64) :
     let j := offset + i
     let stop := offset + length

@@ -18,76 +18,36 @@ open LlvmSubset
 /-- What the emitted function `index` answers to these arguments. -/
 def run := runLeaf EmittedFlagPairsMod.module
 
-/-! `==` answers whether the two are the same. -/
+/-- If false: `==` of two constants says that one differs from itself, or that `true` and `false` are the same. -/
+theorem equal_every :
+    run EmittedFlagPairsMod.«trueSameAsTrue()» [] = .ok (flag true) ∧
+    run EmittedFlagPairsMod.«trueSameAsFalse()» [] = .ok (flag false) ∧
+    run EmittedFlagPairsMod.«falseSameAsTrue()» [] = .ok (flag false) ∧
+    run EmittedFlagPairsMod.«falseSameAsFalse()» [] = .ok (flag true) := by
+  refine ⟨?_, ?_, ?_, ?_⟩ <;> kernel_rfl
 
-/-- If false: `true == true` answers `false`. -/
-theorem trueSameAsTrue_every : run EmittedFlagPairsMod.«trueSameAsTrue()» [] = .ok (flag (decide ((true : Bool) = true))) := by
-  kernel_rfl
+/-- If false: `!=` of two constants says that one differs from itself, or that `true` and `false` do not differ. -/
+theorem unequal_every :
+    run EmittedFlagPairsMod.«trueOtherThanTrue()» [] = .ok (flag false) ∧
+    run EmittedFlagPairsMod.«trueOtherThanFalse()» [] = .ok (flag true) ∧
+    run EmittedFlagPairsMod.«falseOtherThanTrue()» [] = .ok (flag true) ∧
+    run EmittedFlagPairsMod.«falseOtherThanFalse()» [] = .ok (flag false) := by
+  refine ⟨?_, ?_, ?_, ?_⟩ <;> kernel_rfl
 
-/-- If false: `true == false` answers `true`. -/
-theorem trueSameAsFalse_every : run EmittedFlagPairsMod.«trueSameAsFalse()» [] = .ok (flag (decide ((true : Bool) = false))) := by
-  kernel_rfl
+/-- If false: `&&` of two constants answers `true` when one of them is `false`, or `false` when both are `true`. -/
+theorem and_every :
+    run EmittedFlagPairsMod.«trueAndTrue()» [] = .ok (flag true) ∧
+    run EmittedFlagPairsMod.«trueAndFalse()» [] = .ok (flag false) ∧
+    run EmittedFlagPairsMod.«falseAndTrue()» [] = .ok (flag false) ∧
+    run EmittedFlagPairsMod.«falseAndFalse()» [] = .ok (flag false) := by
+  refine ⟨?_, ?_, ?_, ?_⟩ <;> kernel_rfl
 
-/-- If false: `false == true` answers `true`. -/
-theorem falseSameAsTrue_every : run EmittedFlagPairsMod.«falseSameAsTrue()» [] = .ok (flag (decide ((false : Bool) = true))) := by
-  kernel_rfl
-
-/-- If false: `false == false` answers `false`. -/
-theorem falseSameAsFalse_every : run EmittedFlagPairsMod.«falseSameAsFalse()» [] = .ok (flag (decide ((false : Bool) = false))) := by
-  kernel_rfl
-
-/-! `!=` answers whether the two differ. -/
-
-/-- If false: `true != true` answers `true`. -/
-theorem trueOtherThanTrue_every : run EmittedFlagPairsMod.«trueOtherThanTrue()» [] = .ok (flag (decide ((true : Bool) ≠ true))) := by
-  kernel_rfl
-
-/-- If false: `true != false` answers `false`. -/
-theorem trueOtherThanFalse_every : run EmittedFlagPairsMod.«trueOtherThanFalse()» [] = .ok (flag (decide ((true : Bool) ≠ false))) := by
-  kernel_rfl
-
-/-- If false: `false != true` answers `false`. -/
-theorem falseOtherThanTrue_every : run EmittedFlagPairsMod.«falseOtherThanTrue()» [] = .ok (flag (decide ((false : Bool) ≠ true))) := by
-  kernel_rfl
-
-/-- If false: `false != false` answers `true`. -/
-theorem falseOtherThanFalse_every : run EmittedFlagPairsMod.«falseOtherThanFalse()» [] = .ok (flag (decide ((false : Bool) ≠ false))) := by
-  kernel_rfl
-
-/-! `&&` answers whether both are `true`. -/
-
-/-- If false: `true && true` answers `false`. -/
-theorem trueAndTrue_every : run EmittedFlagPairsMod.«trueAndTrue()» [] = .ok (flag (decide (true = true ∧ true = true))) := by
-  kernel_rfl
-
-/-- If false: `true && false` answers `true`. -/
-theorem trueAndFalse_every : run EmittedFlagPairsMod.«trueAndFalse()» [] = .ok (flag (decide (true = true ∧ false = true))) := by
-  kernel_rfl
-
-/-- If false: `false && true` answers `true`. -/
-theorem falseAndTrue_every : run EmittedFlagPairsMod.«falseAndTrue()» [] = .ok (flag (decide (false = true ∧ true = true))) := by
-  kernel_rfl
-
-/-- If false: `false && false` answers `true`. -/
-theorem falseAndFalse_every : run EmittedFlagPairsMod.«falseAndFalse()» [] = .ok (flag (decide (false = true ∧ false = true))) := by
-  kernel_rfl
-
-/-! `||` answers whether at least one is `true`. -/
-
-/-- If false: `true || true` answers `false`. -/
-theorem trueOrTrue_every : run EmittedFlagPairsMod.«trueOrTrue()» [] = .ok (flag (decide (true = true ∨ true = true))) := by
-  kernel_rfl
-
-/-- If false: `true || false` answers `false`. -/
-theorem trueOrFalse_every : run EmittedFlagPairsMod.«trueOrFalse()» [] = .ok (flag (decide (true = true ∨ false = true))) := by
-  kernel_rfl
-
-/-- If false: `false || true` answers `false`. -/
-theorem falseOrTrue_every : run EmittedFlagPairsMod.«falseOrTrue()» [] = .ok (flag (decide (false = true ∨ true = true))) := by
-  kernel_rfl
-
-/-- If false: `false || false` answers `true`. -/
-theorem falseOrFalse_every : run EmittedFlagPairsMod.«falseOrFalse()» [] = .ok (flag (decide (false = true ∨ false = true))) := by
-  kernel_rfl
+/-- If false: `||` of two constants answers `false` when one of them is `true`, or `true` when both are `false`. -/
+theorem or_every :
+    run EmittedFlagPairsMod.«trueOrTrue()» [] = .ok (flag true) ∧
+    run EmittedFlagPairsMod.«trueOrFalse()» [] = .ok (flag true) ∧
+    run EmittedFlagPairsMod.«falseOrTrue()» [] = .ok (flag true) ∧
+    run EmittedFlagPairsMod.«falseOrFalse()» [] = .ok (flag false) := by
+  refine ⟨?_, ?_, ?_, ?_⟩ <;> kernel_rfl
 
 end EmittedFlagPairs

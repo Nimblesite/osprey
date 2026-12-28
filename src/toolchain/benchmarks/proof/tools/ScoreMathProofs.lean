@@ -55,9 +55,13 @@ private theorem componentOf_toInt (mark : Int64) :
   · rw [Int64.toInt_sub, h79, Int.bmod_eq_of_le (by omega) (by omega)]; omega
 
 /-- What was written is what is read, and a component beyond the ends of the file's range is read back as the nearest end.
+    Every component is written as a byte that prints, from `!` to `}`, and every byte is read as a component between `-46` and
+    `46`, the bounds that keep the products of two vectors exact.
     If this is false: a vector read back from the index is not the one written, and Overwatch pairs your function with the wrong tests. -/
-theorem componentOf_markOf (q : Int64) : (componentOf (markOf q)).toInt = max (-46) (min 46 q.toInt) := by
-  rw [componentOf_toInt, markOf_toInt]
+theorem componentOf_markOf (q mark : Int64) :
+    (componentOf (markOf q)).toInt = max (-46) (min 46 q.toInt) ∧
+      (33 ≤ (markOf q).toInt ∧ (markOf q).toInt ≤ 125) ∧ -46 ≤ (componentOf mark).toInt ∧ (componentOf mark).toInt ≤ 46 := by
+  rw [componentOf_toInt, componentOf_toInt, markOf_toInt]
   omega
 
 -- ============================================================================
@@ -124,11 +128,12 @@ private theorem product_bounds {s n : Int} (hlo : -(most * most) ≤ s) (hhi : s
     omega
 
 /-- A product and the square of a length, as the vectors file can hold them. -/
-structure Within (dot size : Int64) : Prop where
-  low : -most ≤ dot.toInt
-  high : dot.toInt ≤ most
-  positive : 0 < size.toInt
-  size_le : size.toInt ≤ most
+def Within (dot size : Int64) : Prop := (-most ≤ dot.toInt ∧ dot.toInt ≤ most) ∧ 0 < size.toInt ∧ size.toInt ≤ most
+
+private theorem Within.low {dot size : Int64} (h : Within dot size) : -most ≤ dot.toInt := h.1.1
+private theorem Within.high {dot size : Int64} (h : Within dot size) : dot.toInt ≤ most := h.1.2
+private theorem Within.positive {dot size : Int64} (h : Within dot size) : 0 < size.toInt := h.2.1
+private theorem Within.size_le {dot size : Int64} (h : Within dot size) : size.toInt ≤ most := h.2.2
 
 private theorem scaled_toInt {dot size other : Int64} (h : Within dot size)
     (h0 : 0 < other.toInt) (h1 : other.toInt ≤ most) :
@@ -268,53 +273,9 @@ private theorem isClose_of_nearer {dotA sizeA dotB sizeB sizeF least : Int64} (h
   have e6 : l * (sa * sf) * sb ≤ a * 1000000 * sb := by omega
   exact Int.le_of_mul_le_mul_right e6 hbpos
 
-private theorem squares_lt {a b : Int} (ha : 0 ≤ a) (h : a < b) : a * a < b * b :=
-  Int.lt_of_le_of_lt (Int.mul_le_mul_of_nonneg_left (Int.le_of_lt h) ha)
-    (Int.mul_lt_mul_of_pos_right h (by omega))
-
-private theorem signed_lt {x y : Int} : signed y < signed x ↔ y < x := by
-  have grows {a b : Int} (h : a < b) : signed a < signed b := by
-    by_cases hb : b < 0
-    · rw [signed_neg hb, signed_neg (by omega)]
-      have : -b * -b < -a * -a := squares_lt (by omega) (by omega)
-      simp only [Int.neg_mul_neg] at this
-      omega
-    · by_cases ha : a < 0
-      · rw [signed_neg ha, signed_nonneg (by omega)]
-        have := Int.mul_pos_of_neg_of_neg ha ha
-        have : 0 ≤ b * b := Int.mul_nonneg (by omega) (by omega)
-        omega
-      · rw [signed_nonneg (by omega), signed_nonneg (by omega)]
-        exact squares_lt (by omega) h
-  refine ⟨fun h => Int.not_le.mp fun other => ?_, grows⟩
-  rcases Int.lt_or_eq_of_le other with less | same
-  · have := grows less; omega
-  · subst same; omega
-
-private theorem signed_scaled {x y k : Int} (hk : 0 < k) (hy : 0 ≤ y) : signed y ≤ signed x * k * k ↔ y ≤ x * k := by
-  by_cases hx : x < 0
-  · have h1 : x * k < 0 := Int.mul_neg_of_neg_of_pos hx hk
-    have h2 : signed x < 0 := by
-      rw [signed_neg hx]
-      have := Int.mul_pos_of_neg_of_neg hx hx
-      omega
-    have h3 : signed x * k * k < 0 := Int.mul_neg_of_neg_of_pos (Int.mul_neg_of_neg_of_pos h2 hk) hk
-    have h4 : 0 ≤ signed y := by rw [signed_nonneg hy]; exact Int.mul_nonneg hy hy
-    omega
-  · have hxk : 0 ≤ x * k := Int.mul_nonneg (by omega) (by omega)
-    have same : signed x * k * k = x * k * (x * k) := by
-      rw [signed_nonneg (by omega)]; ac_rfl
-    rw [same, signed_nonneg hy]
-    constructor
-    · intro h
-      refine Int.not_lt.mp fun less => ?_
-      have := squares_lt hxk less
-      omega
-    · exact fun h => Int.mul_self_le_mul_self hy h
-
-/-- `nearer` puts the tests in one order, and it is the order of the cosines. Of two tests at most one is the nearer.
-    The order has no circles. Tests of which none is nearer form groups, so only inside a group does their name decide. And of
-    two vectors of the same length, the nearer is the one with the greater product.
+/-- `nearer` puts the tests in one order, and it is the order of the cosines: the one with the greater square of the cosine, taken
+    with its sign, in whole numbers and without a rounding. Of two tests at most one is the nearer.
+    The order has no circles. Tests of which none is nearer form groups, so only inside a group does their name decide.
     If this is false: the nearest tests change with the order in which they are looked at, or are not the nearest, and the
     judge is shown the wrong ones.
     Given ha: src/osprey/packages/overwatch/src/nearest.ospml#counted (it asks `within` first, and only what it keeps is ever put in order)
@@ -322,26 +283,21 @@ private theorem signed_scaled {x y k : Int} (hk : 0 < k) (hy : 0 ≤ y) : signed
     Given hc: src/osprey/packages/overwatch/src/nearest.ospml#counted (the same) -/
 theorem nearer_orders_the_tests {dotA sizeA dotB sizeB dotC sizeC : Int64} (ha : Within dotA sizeA)
     (hb : Within dotB sizeB) (hc : Within dotC sizeC) :
+    (nearer dotA sizeA dotB sizeB = true ↔
+      dotB.toInt * dotB.toInt.natAbs * sizeA.toInt < dotA.toInt * dotA.toInt.natAbs * sizeB.toInt) ∧
     (nearer dotA sizeA dotB sizeB = false ∨ nearer dotB sizeB dotA sizeA = false) ∧
     (nearer dotA sizeA dotB sizeB = false ∨ nearer dotB sizeB dotC sizeC = false ∨ nearer dotA sizeA dotC sizeC = true) ∧
-    (nearer dotA sizeA dotB sizeB = true ∨ nearer dotB sizeB dotC sizeC = true ∨ nearer dotA sizeA dotC sizeC = false) ∧
-    (sizeA ≠ sizeB ∨ (nearer dotA sizeA dotB sizeB = true ↔ dotB.toInt < dotA.toInt)) := by
+    (nearer dotA sizeA dotB sizeB = true ∨ nearer dotB sizeB dotC sizeC = true ∨ nearer dotA sizeA dotC sizeC = false) := by
   have asymm := nearer_asymm ha hb
   have trans := nearer_trans ha hb hc
   have ties := nearer_ties ha hb hc
-  refine ⟨?_, ?_, ?_, ?_⟩
+  refine ⟨nearer_iff ha hb, ?_, ?_, ?_⟩
   · cases h : nearer dotA sizeA dotB sizeB <;> simp_all
   · cases h : nearer dotA sizeA dotB sizeB <;> cases h' : nearer dotB sizeB dotC sizeC <;> simp_all
   · cases h : nearer dotA sizeA dotB sizeB <;> cases h' : nearer dotB sizeB dotC sizeC <;> simp_all
-  · by_cases same : sizeA = sizeB
-    · subst same
-      refine .inr ((nearer_iff ha hb).trans ?_)
-      rw [Int.mul_lt_mul_right ha.positive]
-      exact signed_lt
-    · exact .inl same
 
-/-- Of vectors as long as the function's, a test is close exactly when its product with the function is at least `least`
-    thousandths of the greatest one, which is what the cosine says. And a test that is nearer than a close one is close too, so
+/-- A test is close exactly when the square of its cosine, taken with its sign, is at least that of `least` thousandths, in whole
+    numbers and without a rounding. And a test that is nearer than a close one, because its cosine is greater, is close too, so
     the knob cuts the tests off at one place in their order, and never takes one out of the middle.
     If this is false: the threshold lets far tests in or drops one from the middle of the order, so the judge is shown a
     farther test and not the nearest one.
@@ -354,19 +310,16 @@ theorem nearer_orders_the_tests {dotA sizeA dotB sizeB dotC sizeC : Int64} (ha :
 theorem close_tests_come_first {dotA sizeA dotB sizeB sizeF least : Int64} (ha : Within dotA sizeA)
     (hb : Within dotB sizeB) (h0 : 0 < sizeF.toInt) (h1 : sizeF.toInt ≤ most)
     (l0 : 0 ≤ least.toInt) (l1 : least.toInt ≤ 1000) :
-    (sizeA ≠ sizeF ∨ (isClose dotA sizeA sizeF least = true ↔ least.toInt * sizeA.toInt ≤ dotA.toInt * 1000)) ∧
-    (isClose dotB sizeB sizeF least = false ∨ nearer dotA sizeA dotB sizeB = false ∨ isClose dotA sizeA sizeF least = true) := by
-  constructor
-  · by_cases same : sizeA = sizeF
-    · subst same
-      refine .inr ((isClose_iff ha h0 h1 l0 l1).trans ?_)
-      rw [← signed_scaled (by decide) (Int.mul_nonneg l0 (by omega)), signed_nonneg (Int.mul_nonneg l0 (by omega))]
-      have left : least.toInt * least.toInt.natAbs * (sizeA.toInt * sizeA.toInt) =
-          least.toInt * sizeA.toInt * (least.toInt * sizeA.toInt) := by
-        rw [show (least.toInt.natAbs : Int) = least.toInt by omega]; ac_rfl
-      rw [left, Int.mul_assoc (signed _)]
-      exact Iff.rfl
-    · exact .inl same
+    (isClose dotA sizeA sizeF least = true ↔
+      least.toInt * least.toInt * (sizeA.toInt * sizeF.toInt) ≤ dotA.toInt * dotA.toInt.natAbs * 1000000) ∧
+    (nearer dotA sizeA dotB sizeB = true ↔
+      dotB.toInt * dotB.toInt.natAbs * sizeA.toInt < dotA.toInt * dotA.toInt.natAbs * sizeB.toInt) ∧
+    (isClose dotB sizeB sizeF least = false ∨
+      nearer dotA sizeA dotB sizeB = false ∨
+      isClose dotA sizeA sizeF least = true) := by
+  refine ⟨?_, nearer_iff ha hb, ?_⟩
+  · have exact := isClose_iff ha h0 h1 l0 l1
+    rwa [show (least.toInt.natAbs : Int) = least.toInt by omega] at exact
   · have kept := isClose_of_nearer ha hb h0 h1 l0 l1
     cases h : isClose dotB sizeB sizeF least <;> cases h' : nearer dotA sizeA dotB sizeB <;> simp_all
 
