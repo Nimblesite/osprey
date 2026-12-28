@@ -69,7 +69,8 @@ extern char **environ;
 #endif
 
 // MR_FILE holds the folder (under MR_PATH) and a file name inside it.
-enum { MR_SEGMENT = 4, MR_PATH = 1024, MR_FILE = MR_PATH + 32, MR_RENDERS = 16 };
+// MR_SEGMENTS is how many names segNNNNN.ts has.
+enum { MR_SEGMENT = 4, MR_PATH = 1024, MR_FILE = MR_PATH + 32, MR_RENDERS = 16, MR_SEGMENTS = 100000 };
 
 static const char *MR_FILTER =
     "[0:a]showcqt=s=1280x720:fps=30:axis=0:bar_g=2:sono_g=3:count=2,format=yuv420p[v]";
@@ -126,9 +127,22 @@ static int spawn(pid_t *child, const char *const args[], const posix_spawn_file_
   return err;
 }
 
-// The duration ffprobe reports for `path`, in seconds; 0 with the reason
-// recorded when it cannot.
-static double probe_duration(const char *path) {
+// `audio` as the tools' input. Without the prefix a name that starts with a dash
+// is an option to them, and one like "Artist: Song.mp3" an unknown protocol.
+// NULL when the heap refuses the block.
+static char *input_of(const char *audio) {
+  static const char SCHEME[] = "file:";
+  size_t size = sizeof SCHEME + strlen(audio);
+  char *input = malloc(size);
+  if (input != NULL) {
+    (void)snprintf(input, size, "%s%s", SCHEME, audio);
+  }
+  return input;
+}
+
+// The duration ffprobe reports for `path`, read as `input`, in seconds; 0 with
+// the reason recorded when it cannot, or when the segments would run out of names.
+static double probe_duration(const char *path, const char *input) {
   int pipefd[2];
   if (pipe(pipefd) != 0) {
     (void)cannot_errno(path, errno);
@@ -140,7 +154,7 @@ static double probe_duration(const char *path) {
   posix_spawn_file_actions_addclose(&actions, pipefd[0]);
   posix_spawn_file_actions_addopen(&actions, STDERR_FILENO, "/dev/null", O_WRONLY, 0);
   const char *const args[] = {"ffprobe", "-v", "error", "-show_entries", "format=duration",
-                              "-of", "default=nw=1:nk=1", path, NULL};
+                              "-of", "default=nw=1:nk=1", input, NULL};
   pid_t pid = 0;
   int spawned = spawn(&pid, args, &actions);
   posix_spawn_file_actions_destroy(&actions);
@@ -161,8 +175,13 @@ static double probe_duration(const char *path) {
   bool known = WIFEXITED(status) && WEXITSTATUS(status) == 0 && seconds > 0;
   if (!known) {
     (void)cannot(path, "ffprobe reports no duration");
+    return 0;
   }
-  return known ? seconds : 0;
+  if (seconds > (double)MR_SEGMENTS * MR_SEGMENT) {
+    (void)cannot(path, "it is longer than 100000 segments of 4 seconds");
+    return 0;
+  }
+  return seconds;
 }
 
 // The VOD playlist for `seconds` of media in MR_SEGMENT-second segments.
@@ -187,14 +206,14 @@ static bool write_playlist(const char *folder, double seconds) {
   return fclose(file) == 0;
 }
 
-// Starts ffmpeg rendering `audio` into `folder`; its pid, or 0 with the reason
-// recorded.
-static pid_t start_ffmpeg(const char *audio, const char *folder) {
+// Starts ffmpeg rendering `audio`, read as `input`, into `folder`; its pid, or 0
+// with the reason recorded.
+static pid_t start_ffmpeg(const char *audio, const char *input, const char *folder) {
   char segments[MR_FILE];
   char own[MR_FILE];
   snprintf(segments, sizeof segments, "%s/seg%%05d.ts", folder);
   snprintf(own, sizeof own, "%s/ffmpeg.m3u8", folder);
-  const char *const args[] = {"ffmpeg", "-nostdin", "-loglevel", "error", "-i", audio,
+  const char *const args[] = {"ffmpeg", "-nostdin", "-loglevel", "error", "-i", input,
                   "-filter_complex", MR_FILTER, "-map", "[v]", "-map", "0:a",
                   "-c:v", "libx264", "-preset", "veryfast",
                   "-force_key_frames", "expr:gte(t,n_forced*4)",
@@ -264,17 +283,17 @@ static int64_t delete_folder(const char *folder) {
   return rmdir(folder) == 0 ? 0 : -1;
 }
 
-// Fills the fresh `folder` with the playlist and starts the renderer; false
-// with the reason recorded, and no child left, when it cannot.
-static bool render_into(const char *audio, const char *folder) {
-  double seconds = probe_duration(audio);
+// Fills the fresh `folder` with the playlist and starts the renderer on `input`;
+// false with the reason recorded, and no child left, when it cannot.
+static bool render_input(const char *audio, const char *input, const char *folder) {
+  double seconds = probe_duration(audio, input);
   if (seconds <= 0) {
     return false;
   }
   if (!write_playlist(folder, seconds)) {
     return cannot(audio, "its playlist cannot be written");
   }
-  pid_t pid = start_ffmpeg(audio, folder);
+  pid_t pid = start_ffmpeg(audio, input, folder);
   if (pid != 0 && !remember_render(folder, pid)) {
     stop_renderer(pid);
     return cannot(audio, "16 renders are already running");
@@ -282,10 +301,21 @@ static bool render_into(const char *audio, const char *folder) {
   return pid != 0;
 }
 
+static bool render_into(const char *audio, const char *folder) {
+  char *input = input_of(audio);
+  if (input == NULL) {
+    return cannot_errno(audio, ENOMEM);
+  }
+  bool started = render_input(audio, input, folder);
+  free(input);
+  return started;
+}
+
 // osprey_media_render renders `audio` as a visualiser HLS stream and returns
 // the folder holding `media.m3u8`, or NULL with the reason recorded.
 char *osprey_media_render(char *audio) {
-  _Static_assert(MR_RENDERS == 16, "the refusal names the limit");
+  _Static_assert(MR_RENDERS == 16 && MR_SEGMENTS == 100000 && MR_SEGMENT == 4,
+                 "the refusals name the limits");
   const char *tmp = getenv("TMPDIR");
   char name[MR_PATH];
   snprintf(name, sizeof name, "%s/osprey-cast.XXXXXX", tmp && *tmp ? tmp : "/tmp");

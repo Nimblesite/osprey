@@ -33,6 +33,9 @@ mod list_ownership_e2e;
 mod memory_backend;
 
 #[cfg(unix)]
+#[path = "cases/built.rs"]
+mod built;
+#[cfg(unix)]
 #[path = "cases/media_render.rs"]
 mod media_render;
 

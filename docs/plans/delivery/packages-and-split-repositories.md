@@ -44,6 +44,7 @@ The registry served nine `@osprey` packages on 2026-12-14 (`graphics`, `json`, `
 - [x] `issue_graph` depends on `@osprey/json` and `@osprey/jinja2` instead of reaching into their sources (`d98111302`, #580).
 - [ ] `@osprey/ir-lean` (`e1.r1` live) and `@osprey/prop` need their `publish-packages.yml` (`refs/heads/main`, env `registry-release`) workflow grants on the registry (`@osprey/ferroui` `e1.r7` live on v0.46.0). `issue_graph` is an internal site-generation tool held in `src/osprey/packages/unpublished.txt` and never publishes.
 - [ ] Republish `@osprey/chromecast` with the first release that has #951: `mediaRender` answers `Result<string, string>` from `46526f3f`, so the published copy does not compile with that release. Check: `scripts/ci/package-live.sh` sees the new version and a program that depends on it builds with the released compiler.
+- [ ] 🐞 Open bug: `mediaUnrender` answers `0` or `-1`, and spec 0019 says `Result<int, string>` ([FFI-MEDIA-RENDER]). The code is wrong. Changing it breaks the published `@osprey/chromecast`, whose `Wire` handler returns the number, so do it in the same release as the republish above. Check: `cases/media_render.rs` prints an `Error` with its reason for the second stop.
 - [ ] Every publishable package under `src/osprey/packages/` (not in `unpublished.txt`) is created, bound and granted on the registry, and `scripts/ci/package-live.sh` sees its newest release after a push to `main`. iMessage the user the approval link for each release ([USER-ACTION-IMESSAGE]).
 
 ## Issue graph package [ISSUE-GRAPH]

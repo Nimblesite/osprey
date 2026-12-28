@@ -1,7 +1,7 @@
 //! Values a program builds itself, with each block they ask for refused in turn
 //! [MEM-REFUSED-STOP]. The answers are worked out from the fixture by hand.
+use super::built::BACKENDS;
 use super::refused_builtins::{refuse_subject, Case, Subject, World};
-use super::refused_memory::BACKENDS;
 
 const SHAPES: &[Case] = &[
     ("record", r#"é!["xé", "", "日"] 7 0.5 true"#, &["join"]),

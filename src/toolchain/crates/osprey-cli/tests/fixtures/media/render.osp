@@ -1,0 +1,45 @@
+// [FFI-MEDIA-RENDER] Renders each argument in turn, shows what is in its folder
+// once ffmpeg has started, then stops it twice.
+
+fn contents(path) = match readFile(path) {
+    Success { value } => value
+    Error { message } => "error ${message}"
+}
+
+fn started(folder, tries) = match readFile("${folder}/started") {
+    Success { value } => value
+    Error { message } => match tries {
+        0 => "never started: ${message}"
+        _ => {
+            let _ = sleep(10)
+            started(folder, wrapSub(tries, 1))
+        }
+    }
+}
+
+fn names(folder) = match listDir(folder) {
+    Success { value } => join(listSort(value), " ")
+    Error { message } => "error ${message}"
+}
+
+fn stopped(folder) = {
+    let first = mediaUnrender(folder)
+    let second = mediaUnrender(folder)
+    "stopped ${toString(first)} then ${toString(second)}, ${names(folder)}"
+}
+
+fn seen(folder) = {
+    let ran = started(folder, 1000)
+    let playlist = contents("${folder}/media.m3u8")
+    "folder ${folder}\n${playlist}${ran}${names(folder)}\n"
+}
+
+fn rendered(audio) = match mediaRender(audio) {
+    Success { value } => {
+        let before = seen(value)
+        "${before}${stopped(value)}"
+    }
+    Error { message } => "error ${message}"
+}
+
+print(join(mapList(args(), rendered), "\n"))

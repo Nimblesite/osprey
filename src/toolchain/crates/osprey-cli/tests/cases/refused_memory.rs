@@ -1,11 +1,11 @@
 //! Compiled programs whose allocator refuses blocks [MEM-REFUSED-STOP]. A
 //! preloaded C library stands in for a machine without memory: it refuses every
 //! block of one size, the block at one position in the run, or every block from there on.
-use super::{finish, osprey, temp_dir, Out};
+use super::built::{build_file, BACKENDS};
+use super::{finish, temp_dir, Out};
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 
-pub(super) const BACKENDS: [&str; 3] = ["gc", "arc", "ownership"];
 /// An empty standard input.
 const NOTHING: &str = "/dev/null";
 /// The status of a run that ended for want of memory.
@@ -90,22 +90,6 @@ pub(super) fn refuser(dir: &Path) -> PathBuf {
 
 pub(super) fn build(dir: &Path, name: &str, source: &str, backend: &str) -> PathBuf {
     build_file(dir, &format!("{name}.osp"), source, backend)
-}
-
-/// `file` names the program and, by its extension, its flavor.
-pub(super) fn build_file(dir: &Path, file: &str, source: &str, backend: &str) -> PathBuf {
-    let path = dir.join(file);
-    let program = dir.join(format!("{file}-{backend}"));
-    let written = std::fs::write(&path, source);
-    assert!(written.is_ok(), "write the program: {written:?}");
-    let out = finish(
-        osprey()
-            .arg(&path)
-            .args(["--compile", "--quiet", &format!("--memory={backend}"), "-o"])
-            .arg(&program),
-    );
-    assert_eq!(out.code, Some(0), "{backend} {file}: {}", out.stderr);
-    program
 }
 
 pub(super) fn run(

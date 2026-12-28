@@ -186,7 +186,9 @@ static void assert_live_render(const char *folder, const char *playlist) {
   assert_file(folder, "media.m3u8", playlist);
   wait_for_start(folder);
   assert_file(folder, "ffmpeg.m3u8", "#EXTM3U\n");
-  assert_file(folder, "audio", AUDIO);
+  char input[1120];
+  assert(snprintf(input, sizeof input, "file:%s", AUDIO) > 0);
+  assert_file(folder, "audio", input);
   assert_file(folder, "seg00000.ts", "zero");
   assert_file(folder, "seg00001.ts", "one");
   assert_arguments(folder);
@@ -261,6 +263,15 @@ static void test_unreported_durations(void) {
   assert_render_fails("ffprobe reports no duration");
   assert(setenv("FAKE_DURATION", "-2", 1) == 0);
   assert_render_fails("ffprobe reports no duration");
+}
+
+// segNNNNN.ts has 100000 names, and a file may claim any length.
+static void test_durations_past_the_segment_names(void) {
+  const char *seconds[] = {"400000.5", "1e300", "inf"};
+  for (size_t i = 0; i < sizeof seconds / sizeof seconds[0]; i++) {
+    assert(setenv("FAKE_DURATION", seconds[i], 1) == 0);
+    assert_render_fails("it is longer than 100000 segments of 4 seconds");
+  }
 }
 
 static void find_render_folder(char *folder, size_t size) {
@@ -447,6 +458,7 @@ int main(void) {
   test_bad_inputs_and_temp_folder();
   test_missing_tools();
   test_unreported_durations();
+  test_durations_past_the_segment_names();
   test_successful_playlists();
   test_unwritable_playlist_folder();
   test_unrender_refuses_what_it_did_not_render();

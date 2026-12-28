@@ -1,7 +1,8 @@
 //! Every builtin that answers fresh text, a list or a map, with each block it
 //! asks for refused in turn [MEM-REFUSED-STOP]. A run prints its whole answer
 //! or stops with status 71, one exact line and nothing printed.
-use super::refused_memory::{build_file, refusal, refuser, run, BACKENDS, STOPPED};
+use super::built::{build_file, BACKENDS};
+use super::refused_memory::{refusal, refuser, run, STOPPED};
 use super::{temp_dir, Out};
 use std::collections::BTreeSet;
 use std::fmt::Write as _;
