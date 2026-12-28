@@ -18,13 +18,13 @@ Each item closes with the test, make target or website check it names. The docte
 
 ## Examples in several flavors `[DOC-EXAMPLE-FLAVORS]`
 
-Not built: today an example compiles in the documenting file's flavor and its fence label is ignored, so an ML package cannot show a Default or Python example of the same call. The rule moves into both specs when it is.
+The rule is in [Documentation Tools](../../specs/tooling/DocumentationTools.md#flavors-of-an-example-doc-example-flavors): a label that names a flavor picks it in any file, for all five flavors, and twins share one output. One part is left, and it is a breaking change: `osprey` still means the documenting file's flavor, not Default. The canaries document ML and Python files with `osprey` fences (about 260 files of osprey-native, 157 of perception, 29 examples of osprey-examples), so each must relabel them on its `main` before this repository can make the change; the ML ones can do that on the released compiler, the Python ones need a release that knows `osprey-python`.
 
 - [ ] The fence label picks the flavor (`osprey` Default, `osprey-ml` or `ospml` ML, `osprey-python` Python; unlabelled keeps the file's): `docparse.rs` and `DocExample` carry a flavor per fence and the harness runs each example in its own flavor, its `output` fence applying to it alone. Check: `doctests.rs` runs one export's Default, ML and Python examples side by side in an ML package.
-- [ ] Labelled examples that follow one another without an `output` fence between them are twins of one example and must print the same output. Check: a twin pair with differing output fails `doctests.rs`, naming both fences.
-- [ ] The exporter writes each twin in a fence labelled with its flavor and the website shows twins as flavor tabs. Check: the Playwright test for `/docs/packages/json/` asserts every function page renders at least one example with its output.
+- [x] (`example_flavors.rs`: twins in five flavors in a file of each, and each wrong twin fails with every fence named) Labelled examples that follow one another without an `output` fence between them are twins of one example and must print the same output. Check: a twin pair with differing output fails `doctests.rs`, naming both fences.
+- [ ] The exporter writes each twin in a fence labelled with its flavor and the website shows twins as flavor tabs. Check: the Playwright test for `/docs/packages/json/` asserts every function page renders at least one example with its output. The exporter labels and orders them already; the tabs are left. That page moved to the osprey-packages site with the packages, and `navigation.spec.js` holds that it is a 404 here, so the check belongs there or needs a page of this site.
 - [ ] Relabel every ML-file example fence labelled `osprey` to `osprey-ml` in the same change, because `osprey` now means Default (a breaking change). Check: `make _check_programs` and the corpus doctest pass stay green.
-- [ ] Move `[DOC-EXAMPLE-FLAVORS]` into 0026 and DocumentationTools with its ID cited in code and tests; WRAPPER-DEPTH, DOCSTRING-CLEAN and EXPORT-EXAMPLE-REQUIRED are there already.
+- [x] Move `[DOC-EXAMPLE-FLAVORS]` into 0026 and DocumentationTools with its ID cited in code and tests; WRAPPER-DEPTH, DOCSTRING-CLEAN and EXPORT-EXAMPLE-REQUIRED are there already.
 
 ## Video tutorials `[DOC-TUTORIAL-VIDEO-*]`
 

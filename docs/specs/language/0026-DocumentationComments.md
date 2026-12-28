@@ -16,8 +16,10 @@ Compiler and language rules are separate from integration tooling. See [Document
 - optional return, version, deprecation, and author text; and
 - the comment scope.
 
-`DocExample` stores the Osprey source, optional expected output, and whether the
-example is runnable or requires native capabilities. Both syntax flavors use
+`DocExample` stores the Osprey source, the
+[flavor its label names](../tooling/DocumentationTools.md#flavors-of-an-example-doc-example-flavors),
+optional expected output, and whether the example is runnable, requires native
+capabilities or shows the same example as the next one. Every syntax flavor uses
 this model.
 
 ## Default sigil `[DOC-SIGIL-DEFAULT]`

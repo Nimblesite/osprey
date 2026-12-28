@@ -18,6 +18,8 @@ mod builtin_names;
 mod closed_reader;
 #[path = "cases/doctest_shards.rs"]
 mod doctest_shards;
+#[path = "cases/example_flavors.rs"]
+mod example_flavors;
 #[cfg(unix)]
 #[path = "cases/nesting.rs"]
 mod nesting;

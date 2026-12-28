@@ -11,8 +11,14 @@
 use crate::{DocComment, DocExample, DocScope};
 
 impl DocExample {
-    /// Markdown fence label for native capability examples.
-    pub const NATIVE_FENCE: &'static str = "osprey native";
+    /// The label of the Markdown fence that shows this example: the flavor it
+    /// names, and whether it needs native capabilities [DOC-EXAMPLE-FLAVORS].
+    #[must_use]
+    pub fn fence_label(&self) -> String {
+        let flavor = self.flavor.as_ref().map(|flavor| format!("-{flavor}"));
+        let native = if self.native_only { " native" } else { "" };
+        format!("osprey{}{native}", flavor.unwrap_or_default())
+    }
 }
 
 impl DocComment {
@@ -107,20 +113,16 @@ fn render_pairs(out: &mut String, heading: &str, pairs: &[(String, String)]) {
     push_para(out, &list);
 }
 
-/// Append the `**Examples**` section: each snippet in an ```osprey``` fence.
+/// Append the `**Examples**` section: each snippet in a fence labelled with its
+/// flavor, and the output that twins share after the last of them.
 fn render_examples(out: &mut String, examples: &[DocExample]) {
     if examples.is_empty() {
         return;
     }
     push_para(out, "**Examples**");
     for ex in examples {
-        let label = if ex.native_only {
-            DocExample::NATIVE_FENCE
-        } else {
-            "osprey"
-        };
-        push_para(out, &format!("```{label}\n{}\n```", ex.code));
-        if let Some(o) = &ex.expected_output {
+        push_para(out, &format!("```{}\n{}\n```", ex.fence_label(), ex.code));
+        if let Some(o) = ex.expected_output.as_ref().filter(|_| !ex.twin) {
             push_para(out, &format!("```\n{o}\n```"));
         }
     }
@@ -155,6 +157,8 @@ mod tests {
             expected_output: Some("3".to_owned()),
             run: true,
             native_only: false,
+            flavor: None,
+            twin: false,
         }];
         doc.see_also = vec!["[div]".to_owned()];
         doc.since = Some("1.2".to_owned());

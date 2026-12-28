@@ -4,9 +4,8 @@ The corresponding DocumentationComments contract is [here](../language/0026-Docu
 
 ## Example extraction `[DOC-DOCTEST-HARNESS]`
 
-Inside a recognized examples section, each fenced block labeled `osprey`,
-`osprey-ml` or `ospml` becomes a `DocExample`. The label never selects the
-flavor: an example compiles in the flavor of the file that documents it. The next
+Inside a recognized examples section, each fenced block with an
+[example label](#flavors-of-an-example-doc-example-flavors) becomes a `DocExample`. The next
 fence labeled `output`, separated from the example by nothing but blank lines,
 supplies `expected_output` and sets `run` to `true`; without one,
 `expected_output` is absent and `run` is `false`.
@@ -17,8 +16,8 @@ documentation rather than dropped, and `--doctests` fails on it, naming the
 declaration: an expected output that is never checked must not read as a pass.
 
 `osprey <file-or-project> --doctests` validates the original sources, then checks
-each example independently using the owning file's resolved flavor. A project
-may contain both flavors and does not need an application entry for documentation.
+each example independently, in the flavor its label names or else the owning
+file's. A project may contain every flavor and does not need an application entry for documentation.
 The example has access to the documented declaration's lexical scope, including
 private module helpers. Application entry statements and `main` are not run
 automatically; an example may call a documented `main` explicitly.
@@ -39,11 +38,44 @@ significant. A failure names the source, declaration, and example ordinal;
 the command exits unsuccessfully if any example fails or any examples section
 holds an orphaned `output` fence.
 
-Use a fence labelled `osprey native` for an example that requires an operation
+Add ` native` to an example's label, as in `osprey native`, when it requires an operation
 unavailable in WebAssembly. Native runs check stdout as usual. WebAssembly
 runs still type-check the example and require the target capability check to
 reject it. If the example becomes portable, the harness fails so its fence can
 run on both targets.
+
+### Flavors of an example `[DOC-EXAMPLE-FLAVORS]`
+
+A label picks the flavor its example is written in, whatever the flavor of the
+file that documents it:
+
+| Label | Flavor |
+| --- | --- |
+| `osprey` | the documenting file's |
+| `osprey-default` | Default |
+| `osprey-ml`, `ospml` | ML |
+| `osprey-python` | Python |
+| `osprey-typescript` | TypeScript |
+| `osprey-dart` | Dart |
+
+A fence with another label, or with none, is no example.
+
+Example fences that follow one another with nothing but blank lines between
+them, each naming a flavor that no other one of them names, are twins: one
+example, written in several flavors. The `output` fence after the last belongs to
+all of them, so each must print exactly that. A twin that does not fails under
+its own ordinal, and the failure names its fence and the fences beside it. An
+`output` fence between two examples ends the first, and an `osprey` fence is
+nobody's twin. Generated documentation shows twins in order, each under its own
+label, and their output once.
+
+An example that declares `main` runs it, and the example fails when `main`
+answers a status other than 0 or, in Dart, throws an exception that nothing
+catches.
+
+The tests are `osprey-cli/tests/cases/example_flavors.rs`, which runs every
+flavor's example in a file of every flavor, and the tests in
+`osprey-syntax/src/docparse/examples.rs`.
 
 ### Wrapper names `[DOC-DOCTEST-WRAPPER-DEPTH]`
 

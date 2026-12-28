@@ -1,5 +1,6 @@
-//! Execute documentation examples independently in their source flavor.
-//! Implements [DOC-DOCTEST-HARNESS].
+//! Execute documentation examples independently, each in the flavor its fence
+//! names or else its file's. Implements [DOC-DOCTEST-HARNESS] and
+//! [DOC-EXAMPLE-FLAVORS].
 
 mod entry;
 mod execute;
@@ -105,17 +106,39 @@ fn check_entry(
         failed += 1;
     }
     let mut passed = 0;
-    for (index, example) in entry.examples().enumerate() {
+    let examples: Vec<_> = entry.examples().collect();
+    for (index, example) in examples.iter().enumerate() {
         let name = format!("{path}: {} example {}", entry.qualified_name, index + 1);
         match run_example(cli, sources, source_index, entry, example, &name) {
             Ok(()) => passed += 1,
             Err(error) => {
-                eprintln!("{name}: {error}");
+                eprintln!("{name}: {error}{}", beside(&examples, index));
                 failed += 1;
             }
         }
     }
     (passed, failed)
+}
+
+/// What a failure of the example at `index` adds when the fences beside it show
+/// the same example: which fence it is, and which ones it must agree with.
+fn beside(examples: &[&DocExample], index: usize) -> String {
+    let twin = |at: &usize| examples.get(*at).is_some_and(|example| example.twin);
+    let first = (0..index).rev().take_while(twin).last().unwrap_or(index);
+    let last = (index..examples.len())
+        .find(|at| !twin(at))
+        .unwrap_or(index);
+    let label = |at: usize| examples.get(at).map(|example| example.fence_label());
+    let others = (first..=last).filter(|at| *at != index).filter_map(label);
+    let others: Vec<_> = others.map(|label| format!("`{label}`")).collect();
+    if others.is_empty() {
+        return String::new();
+    }
+    format!(
+        "\nThe `{}` fence and {} show one example, so they must print the same output.",
+        label(index).unwrap_or_default(),
+        others.join(", ")
+    )
 }
 
 fn run_example(
@@ -130,14 +153,18 @@ fn run_example(
         .sources
         .get(source_index)
         .ok_or("documentation source is missing")?;
-    let parsed = parse_example(sources, source, &example.code)?;
+    let flavor = match &example.flavor {
+        Some(named) => named.parse()?,
+        None => source.flavor,
+    };
+    let parsed = parse_example(sources, flavor, &example.code)?;
     if crate::report_syntax_errors(name, &parsed.errors) {
         return Err("documentation example contains syntax errors".into());
     }
     let warnings = if cli.warnings == crate::invocation::Warnings::Skip {
         Vec::new()
     } else {
-        osprey_types::source_warnings(&parsed.program, &example.code, source.flavor, &source.path)
+        osprey_types::source_warnings(&parsed.program, &example.code, flavor, &source.path)
     };
     let own = synthesize::declared(&parsed.program);
     let synthesized = synthesize::program(
@@ -161,19 +188,16 @@ fn run_example(
     execute::check(cli, &input, synthesized.backend, example)
 }
 
-/// Parse one doctest snippet in its owning source's flavor. Dart examples lower
+/// Parse one doctest snippet in `flavor`. Dart examples lower
 /// alongside the project's Dart sources so class constructors and methods in
 /// scope resolve through the same `ProjectIndex` (#692).
 fn parse_example(
     sources: &SourceSet,
-    source: &osprey_project::SourceFile,
+    flavor: osprey_syntax::Flavor,
     code: &str,
 ) -> Result<osprey_syntax::Parsed, String> {
-    if source.flavor != osprey_syntax::Flavor::Dart {
-        return Ok(osprey_syntax::parse_program_with_flavor(
-            code,
-            source.flavor,
-        ));
+    if flavor != osprey_syntax::Flavor::Dart {
+        return Ok(osprey_syntax::parse_program_with_flavor(code, flavor));
     }
     let mut batch: Vec<_> = sources
         .sources
@@ -182,20 +206,13 @@ fn parse_example(
         .map(|file| (file.source.as_str(), None))
         .collect();
     batch.push((code, None));
-    let mut parsed = osprey_syntax::parse_dart_library_batch(&batch, None)
-        .files
+    let mut files = osprey_syntax::parse_dart_library_batch(&batch, None).files;
+    let mut parsed = files
         .pop()
         .ok_or("Dart documentation example produced no syntax output")?;
-    strip_dart_bundled(&mut parsed.program);
+    // The core is spread over the batch, one part in one file.
+    let project = files.into_iter().flat_map(|file| file.program.statements);
+    let bundled = project.filter(synthesize::is_dart_core);
+    parsed.program.statements.extend(bundled);
     Ok(parsed)
-}
-
-fn strip_dart_bundled(program: &mut osprey_ast::Program) {
-    program.statements.retain(|stmt| {
-        !matches!(
-            stmt,
-            osprey_ast::Stmt::Namespace { name, .. }
-                if name.label() == osprey_syntax::DART_BUNDLED_NAMESPACE
-        )
-    });
 }
