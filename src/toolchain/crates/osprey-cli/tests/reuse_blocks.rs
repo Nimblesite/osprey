@@ -210,12 +210,20 @@ fn scribbled(source: &str) -> (String, String) {
     let done = Command::new(built(source))
         .env("OSPREY_ARC_DEBUG", "1")
         .env("OSPREY_SCRIBBLE_FREES", "1")
-        .output()
-        .expect("the program runs");
-    let stderr = String::from_utf8_lossy(&done.stderr).into_owned();
-    assert!(done.status.success(), "{stderr}");
+        .output();
+    let text = |bytes: &[u8]| String::from_utf8_lossy(bytes).replace("\r\n", "\n");
+    let (ended_well, stdout, stderr) = done.map_or_else(
+        |error| (false, String::new(), format!("{source}: {error}")),
+        |done| {
+            (
+                done.status.success(),
+                text(&done.stdout),
+                text(&done.stderr),
+            )
+        },
+    );
+    assert!(ended_well, "{stderr}");
     assert!(stderr.contains("exit: 0 live objects, "), "{stderr}");
-    let stdout = String::from_utf8_lossy(&done.stdout).replace("\r\n", "\n");
     (stdout, stderr)
 }
 
