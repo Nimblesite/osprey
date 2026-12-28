@@ -234,27 +234,32 @@ private theorem flat_next_cap_schedule :
     run EmittedListRt.«osp_list_flat_next_cap» [.int 9223372036854775807] = .ok (.int 0) := by
   refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩ <;> kernel_rfl
 
-/-- A full buffer gets a bigger one whose size fits an `int32_t`, or, from 2^30 elements up, the append is refused.
-    If false: an append copies a full list into a buffer that is no bigger and writes past its end, or a list that
-    still has room to grow is refused. -/
+/-- A full buffer gets one at least twice and at most four times its size, and an empty one gets at most 64 slots, always a
+    size that fits an `int32_t`; or, from 2^30 elements up and only there, the append is refused.
+    If false: an append copies a full list into a buffer that is no bigger and writes past its end, a list that still has
+    room to grow is refused, or a short list asks for gigabytes. -/
 theorem flat_next_cap_grows (cap : Int) :
     ∃ next : Int, run EmittedListRt.«osp_list_flat_next_cap» [.int cap] = .ok (.int next) ∧
-      ((asSigned 64 cap < next ∧ 0 < next ∧ next < 2147483648) ∨ (next = 0 ∧ 1073741824 ≤ asSigned 64 cap)) := by
+      ((1 ≤ next ∧ asSigned 64 cap * 2 ≤ next ∧ next ≤ max 64 (asSigned 64 cap * 4) ∧ next < 2147483648) ∨
+        (next = 0 ∧ 1073741824 ≤ asSigned 64 cap)) := by
   refine ⟨_, flat_next_cap_exact cap, ?_⟩
   have least_of : ∀ {a b : Int}, intLt a b = false → b ≤ a := fun no =>
     Int.not_lt.mp fun h => Bool.noConfusion (no.symm.trans ((intLt_iff _ _).mpr h))
   cases least : intLt (asSigned 64 cap) 1
   · have positive : 0 < asSigned 64 cap := Int.lt_of_lt_of_le (by decide) (least_of least)
-    have bigger : ∀ k : Int, 1 < k → asSigned 64 cap < asSigned 64 cap * k := fun k more =>
-      Int.lt_of_le_of_lt (Int.le_of_eq (Int.mul_one _).symm) (Int.mul_lt_mul_of_pos_left more positive)
+    have some' : ∀ k : Int, 0 < k → 1 ≤ asSigned 64 cap * k := fun k more => Int.mul_pos positive more
+    have twice : asSigned 64 cap * 2 ≤ asSigned 64 cap * 4 :=
+      Int.mul_le_mul_of_nonneg_left (by decide) (Int.le_of_lt positive)
     cases few : intLt (asSigned 64 cap) 4096
-    · cases some' : intLt (asSigned 64 cap) 1073741824
-      · exact Or.inr ⟨rfl, least_of some'⟩
-      · exact Or.inl ⟨bigger 2 (by decide), Int.lt_trans positive (bigger 2 (by decide)),
-          Int.mul_lt_mul_of_pos_right ((intLt_iff _ _).mp some') (by decide)⟩
-    · exact Or.inl ⟨bigger 4 (by decide), Int.lt_trans positive (bigger 4 (by decide)),
+    · cases room : intLt (asSigned 64 cap) 1073741824
+      · exact Or.inr ⟨rfl, least_of room⟩
+      · exact Or.inl ⟨some' 2 (by decide), Int.le_refl _, Int.le_trans twice (Int.le_max_right _ _),
+          Int.mul_lt_mul_of_pos_right ((intLt_iff _ _).mp room) (by decide)⟩
+    · exact Or.inl ⟨some' 4 (by decide), twice, Int.le_max_right _ _,
         Int.lt_trans (Int.mul_lt_mul_of_pos_right ((intLt_iff _ _).mp few) (by decide)) (by decide)⟩
-  · exact Or.inl ⟨Int.lt_trans ((intLt_iff _ _).mp least) (show (1 : Int) < 64 by decide),
-      show (0 : Int) < 64 by decide, show (64 : Int) < 2147483648 by decide⟩
+  · have none' : asSigned 64 cap ≤ 0 := Int.le_of_lt_add_one ((intLt_iff _ _).mp least)
+    exact Or.inl ⟨show (1 : Int) ≤ 64 by decide,
+      Int.le_trans (Int.mul_le_mul_of_nonneg_right none' (by decide)) (show (0 : Int) * 2 ≤ 64 by decide),
+      Int.le_max_left _ _, show (64 : Int) < 2147483648 by decide⟩
 
 end EmittedFlatListGrowth

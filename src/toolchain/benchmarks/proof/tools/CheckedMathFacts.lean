@@ -17,6 +17,24 @@ def Unsigned (w : Nat) (n : Int) : Prop := 0 ≤ n ∧ n < (2 ^ w : Nat)
 instance (w : Nat) (n : Int) : Decidable (Signed w n) := inferInstanceAs (Decidable (_ ∧ _))
 instance (w : Nat) (n : Int) : Decidable (Unsigned w n) := inferInstanceAs (Decidable (_ ∧ _))
 
+/-- What a program gets: the number that `read` finds in the word, or nothing when the fault is reported. -/
+def answer (read : BitVec w → Int) (result : BitVec w × Bool) : Option Int :=
+  if result.2 then none else some (read result.1)
+
+def signed (a : BitVec w) : Int := a.toInt
+def unsigned (a : BitVec w) : Int := a.toNat
+
+theorem answer_iff {read : BitVec w → Int} {result : BitVec w × Bool} {fits : Int → Prop} {exact n : Int}
+    (fault : result.2 = true ↔ ¬fits exact) (right : result.2 = false → read result.1 = exact) :
+    answer read result = some n ↔ fits n ∧ n = exact := by
+  unfold answer
+  cases ok : result.2
+  · have fine : fits exact := Classical.not_not.mp fun no => by rw [fault.mpr no] at ok; cases ok
+    simp only [Bool.false_eq_true, if_false, Option.some.injEq, right ok]
+    exact ⟨fun same => same ▸ ⟨fine, rfl⟩, fun ⟨_, same⟩ => same.symm⟩
+  · simp only [if_true, reduceCtorEq, false_iff, not_and]
+    exact fun fine same => fault.mp ok (same ▸ fine)
+
 /-! Sums, differences and products -/
 
 theorem addSigned_fault (a b : BitVec w) : (addSigned a b).2 = true ↔ ¬Signed w (a.toInt + b.toInt) := by
@@ -81,6 +99,16 @@ theorem quotient_past {a b : BitVec w} (nonzero : b ≠ 0) :
   · rintro ⟨rfl, rfl⟩ inside
     rw [least_toInt hw, minus_one hw, Int.tdiv_neg, Int.tdiv_one, Int.neg_neg] at inside
     exact Int.lt_irrefl _ inside.2
+
+theorem divSigned_fault (a b : BitVec w) :
+    (divSigned a b).2.2 = true ↔ b.toInt ≠ 0 ∧ ¬Signed w (a.toInt.tdiv b.toInt) := by
+  rw [ne_eq, ← zero_iff]; unfold divSigned
+  split <;> rename_i zero
+  · exact ⟨Bool.noConfusion, fun h => absurd zero h.1⟩
+  rw [quotient_past zero]
+  split <;> rename_i past
+  · exact ⟨fun _ => ⟨zero, past⟩, fun _ => rfl⟩
+  · exact ⟨Bool.noConfusion, fun h => absurd h.2 past⟩
 
 theorem divSigned_by_zero (a b : BitVec w) : (divSigned a b).2.1 = true ↔ b.toInt = 0 := by
   rw [← zero_iff]; unfold divSigned

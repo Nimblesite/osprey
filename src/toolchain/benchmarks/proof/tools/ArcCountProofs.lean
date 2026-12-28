@@ -15,130 +15,48 @@ private theorem narrows (y : Int64) (low : -2147483648 ≤ y.toInt) (high : y.to
     y.toInt32.toInt64 = y := by
   rw [← Int64.toInt_inj, Int32.toInt_toInt64, Int64.toInt_toInt32, Int.bmod_eq_of_le] <;> omega
 
-/-- A 32-bit header count stays inside 32 bits after retain or drop, retaining then dropping restores it
-    (or pins it immortal at the 32-bit ceiling), dropping then retaining restores any multi-owner count,
-    and a freshly retained block is never freed on the next drop.
+/-- The largest count that a 32-bit header holds. -/
+def largest : Int := 2 ^ 31 - 1
 
-    Given fits: src/toolchain/compiler/runtime/memory_arc.c#arc_hold (`arc_hold` and `arc_let_go` widen `int32_t *rc` to `int64_t` before calling `osp_count_dup` and `osp_count_drop`)
-    If this is false: a count is cut short when it is stored or retain and release disagree, so a block can be
-    freed while part of the program still uses it, or never be freed. -/
-theorem fits_header (rc : Int64) (fits : rc.toInt32.toInt64 = rc) :
-    (dup rc).toInt32.toInt64 = dup rc ∧
-    (drop rc).toInt32.toInt64 = drop rc ∧
-    frees (dup rc) = false ∧
-    (drop (dup rc) = rc ∨ (rc = 2147483647 ∧ counted (dup rc) = false ∧ drop (dup rc) = dup rc)) ∧
-    ((counted (drop rc) = true ∧ dup (drop rc) = rc) ∨ counted (drop rc) = false) := by
+/-- What retain and release make of every count that a 32-bit header can hold, as whole numbers. A block that is parked (0)
+    or immortal (below 0) keeps its count, and nothing ever frees it. Any other has that many owners: one more after a
+    retain, one fewer after a release, and the release of the one that was alone frees it. No header holds one more than the
+    largest count, so there a retain makes the block immortal. Both answers fit the header again, so storing one cuts nothing.
+    Given header: src/toolchain/compiler/runtime/memory_arc.c#arc_hold (`arc_hold` and `arc_let_go` widen `int32_t *rc` to `int64_t` before calling `osp_count_dup` and `osp_count_drop`)
+    If this is false: a count is cut short when it is stored, or retain and release disagree, so a block is freed while part
+    of the program still uses it, or is never freed. -/
+theorem owners_are_counted (rc : Int64) (header : rc.toInt32.toInt64 = rc) :
+    (counted rc = true ↔ 0 < rc.toInt) ∧ (frees rc = true ↔ rc.toInt = 1) ∧
+    (dup rc).toInt = (if rc.toInt = largest then -1 else if 0 < rc.toInt then rc.toInt + 1 else rc.toInt) ∧
+    (drop rc).toInt = (if 0 < rc.toInt then rc.toInt - 1 else rc.toInt) ∧
+    (dup rc).toInt32.toInt64 = dup rc ∧ (drop rc).toInt32.toInt64 = drop rc := by
   have l := Int32.le_toInt rc.toInt32
   have h := Int32.toInt_lt rc.toInt32
   have w : rc.toInt = rc.toInt32.toInt := by
-    simpa [Int32.toInt_toInt64] using congrArg Int64.toInt fits.symm
+    simpa [Int32.toInt_toInt64] using congrArg Int64.toInt header.symm
   have z : (0 : Int64).toInt = 0 := by decide
   have o : (1 : Int64).toInt = 1 := by decide
-  have step_add (h1 : 0 < rc.toInt) (h2 : rc.toInt < 2147483647) : (rc + 1).toInt = rc.toInt + 1 := by
-    rw [Int64.toInt_add, o, Int.bmod_eq_of_le] <;> omega
-  have step_sub (h1 : 0 < rc.toInt) : (rc - 1).toInt = rc.toInt - 1 := by
-    rw [Int64.toInt_sub, o, Int.bmod_eq_of_le] <;> omega
-  refine ⟨?_, ?_, ?_, ?_, ?_⟩
-  · unfold dup
+  have t : (2147483647 : Int64).toInt = 2147483647 := by decide
+  have least : (-1 : Int64).toInt = -1 := by decide
+  have more : (dup rc).toInt = (if rc.toInt = largest then -1 else if 0 < rc.toInt then rc.toInt + 1 else rc.toInt) := by
+    unfold dup largest
+    simp only [Int64.le_iff_toInt_le, beq_iff_eq, ← Int64.toInt_inj, z, t]
     split
-    · exact narrows _ (by omega) (by omega)
+    · rw [if_neg (by omega), if_neg (by omega)]
     split
-    · decide
-    rename_i pos top
-    rw [Int64.le_iff_toInt_le] at pos
-    have m : rc.toInt ≠ 2147483647 := by
-      intro e; apply top; rw [beq_iff_eq, ← Int64.toInt_inj, e]; decide
-    have sum := step_add (by omega) (by omega)
-    exact narrows _ (by omega) (by omega)
-  · unfold drop
+    · rw [if_pos (by omega), least]
+    · rw [if_neg (by omega), if_pos (by omega), Int64.toInt_add, o, Int.bmod_eq_of_le] <;> omega
+  have less : (drop rc).toInt = (if 0 < rc.toInt then rc.toInt - 1 else rc.toInt) := by
+    unfold drop
+    simp only [Int64.le_iff_toInt_le, z]
     split
-    · exact narrows _ (by omega) (by omega)
-    rename_i pos
-    rw [Int64.le_iff_toInt_le] at pos
-    have less := step_sub (by omega)
-    exact narrows _ (by omega) (by omega)
-  · unfold dup
-    split
-    · rename_i nonpos
-      rw [Int64.le_iff_toInt_le] at nonpos
-      simp only [frees, beq_eq_false_iff_ne]
-      intro eq; rw [eq] at nonpos; omega
-    split
-    · decide
-    rename_i pos top
-    rw [Int64.le_iff_toInt_le] at pos
-    have m : rc.toInt ≠ 2147483647 := by
-      intro e; apply top; rw [beq_iff_eq, ← Int64.toInt_inj, e]; decide
-    have sum := step_add (by omega) (by omega)
-    simp only [frees, beq_eq_false_iff_ne]
-    intro eq; have := congrArg Int64.toInt eq; omega
-  · unfold dup
-    split
-    · rename_i nonpos
-      left; simp [drop, nonpos]
-    split
-    · rename_i pos top
-      right
-      have eq : rc = 2147483647 := by simpa [beq_iff_eq] using top
-      exact ⟨eq, by decide, by decide⟩
-    rename_i pos top
-    left
-    rw [Int64.le_iff_toInt_le] at pos
-    have m : rc.toInt ≠ 2147483647 := by
-      intro e; apply top; rw [beq_iff_eq, ← Int64.toInt_inj, e]; decide
-    have sum := step_add (by omega) (by omega)
-    have gt0 : ¬ rc + 1 ≤ 0 := by rw [Int64.le_iff_toInt_le]; omega
-    simp only [drop, gt0, ↓reduceIte, Int64.add_sub_cancel]
-  · unfold drop
-    split
-    · rename_i nonpos
-      right
-      rw [Int64.le_iff_toInt_le] at nonpos
-      simp [counted, Int64.lt_iff_toInt_lt]; omega
-    rename_i pos
-    rw [Int64.le_iff_toInt_le] at pos
-    have less := step_sub (by omega)
-    by_cases one : rc.toInt = 1
-    · right
-      simp only [counted, decide_eq_false_iff_not, Int64.lt_iff_toInt_lt, less, z]; omega
-    · left
-      have c : counted (rc - 1) = true := by
-        simp only [counted, decide_eq_true_eq, Int64.lt_iff_toInt_lt, less, z]; omega
-      have gt0 : ¬ rc - 1 ≤ 0 := by rw [Int64.le_iff_toInt_le, less, z]; omega
-      have notTop : ¬ ((rc - 1 == 2147483647) = true) := by
-        rw [beq_iff_eq]; intro e; have := congrArg Int64.toInt e
-        have top : (2147483647 : Int64).toInt = 2147483647 := by decide
-        omega
-      refine ⟨c, ?_⟩
-      unfold dup
-      rw [if_neg gt0, if_neg notTop]
-      apply Int64.toInt_inj.mp
-      rw [Int64.toInt_add, less, o, Int.bmod_eq_of_le] <;> omega
-
-/-- A drop reclaims the block exactly when it was counted before the drop and is no longer counted after it.
-
-    If this is false: a block is reclaimed while another owner still holds it, or is leaked when the last owner drops it. -/
-theorem frees_iff_drop_empties (rc : Int64) :
-    frees rc = true ↔ counted rc = true ∧ counted (drop rc) = false := by
-  have z : (0 : Int64).toInt = 0 := by decide
-  have o : (1 : Int64).toInt = 1 := by decide
-  have lo := Int64.le_toInt rc
-  have hi := Int64.toInt_lt rc
-  unfold frees counted drop
-  by_cases nonpos : rc ≤ 0
-  · rw [if_pos nonpos]
-    rw [Int64.le_iff_toInt_le] at nonpos
-    simp only [beq_iff_eq, decide_eq_true_eq, decide_eq_false_iff_not, Int64.lt_iff_toInt_lt, z]
-    constructor
-    · intro eq; rw [eq] at nonpos; omega
-    · intro h; omega
-  · rw [if_neg nonpos]
-    rw [Int64.le_iff_toInt_le] at nonpos
-    have less : (rc - 1).toInt = rc.toInt - 1 := by
-      rw [Int64.toInt_sub, o, Int.bmod_eq_of_le] <;> omega
-    simp only [beq_iff_eq, decide_eq_true_eq, decide_eq_false_iff_not, Int64.lt_iff_toInt_lt, z, less]
-    constructor
-    · intro eq; subst eq; omega
-    · intro ⟨h1, h2⟩; apply Int64.toInt_inj.mp; omega
+    · rw [if_neg (by omega)]
+    · rw [if_pos (by omega), Int64.toInt_sub, o, Int.bmod_eq_of_le] <;> omega
+  refine ⟨?_, ?_, more, less, narrows _ ?_ ?_, narrows _ ?_ ?_⟩
+  · unfold counted; rw [decide_eq_true_iff, Int64.lt_iff_toInt_lt, z]
+  · unfold frees; rw [beq_iff_eq, ← Int64.toInt_inj, o]
+  all_goals first | rw [more] | rw [less]
+  all_goals unfold largest at *
+  all_goals (repeat' split) <;> omega
 
 end runtime.ArcCountProofs

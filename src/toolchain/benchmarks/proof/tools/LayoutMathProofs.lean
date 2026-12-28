@@ -140,18 +140,25 @@ private theorem skip_least {n a m : Nat} (multiple : m % a = 0) (after : n ≤ m
       rw [Nat.mul_succ] at this
       omega
 
-/-- What the compiler gets from `align_up`: when it fits, the least multiple of the alignment
-    that is not below the offset, less than one alignment away.
-    If this is false: Osprey puts a C struct field at another offset than the C compiler does, so a value passed to C is read from the wrong bytes. -/
-theorem aligned_is_the_least_multiple {offset align : UInt64} (real : 1 ≤ align.toNat)
-    (fits : alignedFits offset align = true) :
-    (aligned offset align).toNat % align.toNat = 0
-    ∧ offset.toNat ≤ (aligned offset align).toNat
-    ∧ (aligned offset align).toNat < offset.toNat + align.toNat
-    ∧ ∀ m, m % align.toNat = 0 → offset.toNat ≤ m → (aligned offset align).toNat ≤ m := by
-  rw [aligned_exact fits]
-  have small := skip_small offset.toNat real
-  exact ⟨skip_lands _ real, by omega, by omega, fun _ multiple after => skip_least multiple after⟩
+/-- What the compiler gets from `align_up`: the number `n` exactly when that is the least multiple of the alignment that is
+    not below the offset, and a 64-bit word holds it.
+    Given real: src/toolchain/crates/osprey-codegen/src/c_struct.rs#lower_field (every alignment that it answers is at least 1, and `build` starts the greatest at 1)
+    If this is false: Osprey puts a C struct field at another offset than the C compiler does, so a value passed to C is read
+    from the wrong bytes, or a record that fits is refused. -/
+theorem aligned_is_the_least_multiple (offset align : UInt64) (n : Nat) (real : 1 ≤ align.toNat) :
+    alignedFits offset align = true ∧ (aligned offset align).toNat = n ↔
+      n < 2 ^ 64 ∧ n % align.toNat = 0 ∧ offset.toNat ≤ n ∧
+        ∀ m, m % align.toNat = 0 → offset.toNat ≤ m → n ≤ m := by
+  have lands := skip_lands offset.toNat real
+  constructor
+  · rintro ⟨fits, rfl⟩
+    rw [aligned_exact fits]
+    exact ⟨(alignedFits_iff offset align).mp fits, lands, by omega, fun _ multiple after => skip_least multiple after⟩
+  · rintro ⟨word, multiple, after, least⟩
+    have same : n = offset.toNat + skip offset.toNat align.toNat :=
+      Nat.le_antisymm (least _ lands (by omega)) (skip_least multiple after)
+    have fits := (alignedFits_iff offset align).mpr (same ▸ word)
+    exact ⟨fits, (aligned_exact fits).trans same.symm⟩
 
 /-- `endFits` is true exactly when the end of the field is a 64-bit word.
     If this is false: a C record whose size wraps past 64 bits is accepted, and memory past the record is read or written. -/
@@ -159,10 +166,18 @@ theorem endFits_iff (offset size : UInt64) :
     endFits offset size = true ↔ offset.toNat + size.toNat < 2 ^ 64 := by
   unfold endFits; rw [decide_eq_true_iff, sum_fits]
 
-/-- When it fits, `fieldEnd` is the offset plus the size: nothing wrapped.
-    If this is false: the next field starts at a wrong offset or the record gets a wrong size, so Osprey and C disagree on where the fields are. -/
-theorem fieldEnd_exact {offset size : UInt64} (fits : endFits offset size = true) :
-    (fieldEnd offset size).toNat = offset.toNat + size.toNat :=
-  sum_exact ((endFits_iff offset size).mp fits)
+/-- A field that the compiler accepts ends at the offset plus the size: it gets the number `n` exactly when that is the true
+    sum and a 64-bit word holds it.
+    If this is false: the next field starts at a wrong offset or the record gets a wrong size, so Osprey and C disagree on
+    where its fields are, or a record that fits is refused. -/
+theorem fieldEnd_exact (offset size : UInt64) (n : Nat) :
+    endFits offset size = true ∧ (fieldEnd offset size).toNat = n ↔ n < 2 ^ 64 ∧ n = offset.toNat + size.toNat := by
+  rw [endFits_iff]
+  constructor
+  · rintro ⟨fits, rfl⟩
+    have exact := sum_exact fits
+    exact ⟨exact ▸ fits, exact⟩
+  · rintro ⟨fits, rfl⟩
+    exact ⟨fits, sum_exact fits⟩
 
 end codegen.LayoutMathProofs
