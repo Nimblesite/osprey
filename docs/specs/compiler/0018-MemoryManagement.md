@@ -206,12 +206,14 @@ A refused request follows a typed failure path ([FAILURE-EXPLICIT]). The runtime
 
 ### Refused Blocks and Exhausted Stacks [MEM-REFUSED-STOP]
 
-A block refused by the system ends the run as a full heap does: status 71 and one line on standard error that names the operation and the bytes it asked for. No operation makes its caller handle that case.
+Allocation refusal and stack exhaustion require typed failure paths ([FAILURE-EXPLICIT]). **The stop described here is a gap, not the rule.** The [runtime hardening plan](../../plans/safety/memory-safety-and-compile-time-ownership.md#runtime-hardening) tracks what replaces it.
+
+Today a block refused by the system ends the run as a full heap does: status 71 and one line on standard error that names the operation and the bytes it asked for. Until that is replaced, two rules hold:
 
 - **Compiled code never receives a null block or a null text.** This covers records, lists, maps, joined text and every builtin that answers fresh text or a list, such as `osName()`, `tempDir()` and `substring`.
 - **A refusal is never another failure.** `jsonGet` does not call a key missing, `httpResponseBody` a handle unknown, `env` a variable unset or `input` the end of input because a copy was refused.
 
-Some builtins that do much work before they answer (`readFile`, `jsonParse`, `jsonEncode`, `runStdout`, the directory and GPU buffer calls) still answer an `Error` that says `out of memory`. A stack that is exhausted also ends the run with status 71. The hardening plan tracks what replaces these stops.
+Some builtins that do much work before they answer (`readFile`, `jsonParse`, `jsonEncode`, `runStdout`, the directory and GPU buffer calls) still answer an `Error` that says `out of memory`. A stack that is exhausted also ends the run with status 71.
 
 ### Conservative Tracing GC [GC-TRACE-CONSERVATIVE]
 
