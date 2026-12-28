@@ -92,6 +92,25 @@ On 28 December 2026, `gemma4:e4b` behind Ollama, on four processor cores without
 
 It called the fourth, `Mcp.run`, legitimate and named no test that shows it, so that one stays undecided too. A question with the default settings took two and a half to four and a half minutes. The samples are small and the first two rows are planted, so none of this counts for accuracy. It is enough to say that this model cannot clear what the rules hint at in real code: it takes the hint for the answer.
 
+### This repository
+
+On 28 December 2026, the whole branch as it was at about 14:15 UTC: 3,440 files, 28,151 functions, 22,876 tests, no judge. **7 hints, and none of them is right.** Each was read by hand by the agent that works on Overwatch, so nobody independent has checked it.
+
+| Hint | What the function really does |
+| --- | --- |
+| `Mcp.run` | Picks one of its four tools by name |
+| `refused` | Knows three calls of the WASI standard whose stream is not the first argument |
+| `describe_reason` | Puts one message of the KLEE tool in plain words |
+| `attach` | Finds the one line that the code generator writes there |
+| `type_of` | Says why a theorem does not count, by the kinds of the proof list |
+| `load` | **Misread.** `no reports` is the error it returns for an empty list, not a text it is given |
+| `atos_args` | **Misread.** `-arch` is an argument it writes, not one it is given |
+
+Nobody knows which overfits it missed: that needs the functions judged first, without the tool. 28,144 functions got no hint and wait for a judge. Five files were left out because of a line of more than 90,000 bytes. Reading everything anew took about two hours on four processor cores that built other things too, and the scan after it 3 minutes 20 seconds.
+
+- [ ] An error a function returns is no answer for a text (`load`).
+- [ ] A text that a function only writes is no answer for a text (`atos_args`).
+
 ## Measured before the structure
 
 These figures are from before the structure above was built: tests were still found by name, every rule reported, and the judge was optional. None of them counts for [accuracy](../../specs/tooling/Overwatch.md#2-how-accurate-it-has-to-be-overwatch-accuracy), because the planted functions were written to test Overwatch. All of it is measured again on the corpus of real code.
