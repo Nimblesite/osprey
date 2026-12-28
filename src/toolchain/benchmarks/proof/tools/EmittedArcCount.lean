@@ -36,7 +36,7 @@ attribute [local irreducible] asSigned unsigned keeps wrap signedAddFast
 private theorem let_go_parked : after EmittedArcStep.«arc_let_go» 0 = .ok (.int 0, some (.int 0)) := by
   kernel_rfl
 
-theorem let_go_immortal (k : Nat) (hk : Nat.ble k 2147483647 = true) :
+private theorem let_go_immortal (k : Nat) (hk : Nat.ble k 2147483647 = true) :
     after EmittedArcStep.«arc_let_go» (Int.negSucc k) = .ok (.int 0, some (.int (Int.negSucc k))) := by
   conv => lhs; unfold after; arg 2; whnf
   rw [asSigned_32_negSucc k hk]; kernel_rfl
@@ -46,7 +46,7 @@ private theorem let_go_last : after EmittedArcStep.«arc_let_go» 1 = .ok (.int 
   kernel_rfl
 
 /-- Any other owner left: one owner less and NOT reclaimed. -/
-theorem let_go_shared {n : Nat} (fits : n + 2 < 2 ^ 31) :
+private theorem let_go_shared {n : Nat} (fits : n + 2 < 2 ^ 31) :
     after EmittedArcStep.«arc_let_go» (.ofNat (n + 2)) = .ok (.int 0, some (.int (.ofNat (n + 1)))) := by
   unfold after
   run_to_word
@@ -63,7 +63,7 @@ theorem let_go_shared {n : Nat} (fits : n + 2 < 2 ^ 31) :
 
 private theorem hold_parked : after EmittedArcStep.«arc_hold» 0 = .ok (.int 0, some (.int 0)) := by kernel_rfl
 
-theorem hold_immortal (k : Nat) (hk : Nat.ble k 2147483647 = true) :
+private theorem hold_immortal (k : Nat) (hk : Nat.ble k 2147483647 = true) :
     after EmittedArcStep.«arc_hold» (Int.negSucc k) = .ok (.int 0, some (.int (Int.negSucc k))) := by
   conv => lhs; unfold after; arg 2; whnf
   rw [asSigned_32_negSucc k hk]; kernel_rfl
@@ -72,7 +72,7 @@ theorem hold_immortal (k : Nat) (hk : Nat.ble k 2147483647 = true) :
 private theorem hold_largest : after EmittedArcStep.«arc_hold» 2147483647 = .ok (.int 0, some (.int (-1))) := by
   kernel_rfl
 
-theorem hold_counted {n : Nat} (fits : n + 2 < 2 ^ 31) :
+private theorem hold_counted {n : Nat} (fits : n + 2 < 2 ^ 31) :
     after EmittedArcStep.«arc_hold» (.ofNat (n + 1)) = .ok (.int 0, some (.int (.ofNat (n + 2)))) := by
   unfold after
   run_to_word

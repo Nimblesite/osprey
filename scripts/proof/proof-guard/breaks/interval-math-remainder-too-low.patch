@@ -1,9 +1,9 @@
 --- a/src/osprey/packages/bounded/src/interval_math.lean
 +++ b/src/osprey/packages/bounded/src/interval_math.lean
-@@ -80,5 +80,5 @@ def remainderKnown (aLo bLo bHi : Int64) : Bool := aLo >= 0 && bLo >= 1 && bHi >
+@@ -83,5 +83,5 @@
  
- /-- What no remainder is above. -/
--def remainderHigh (aHi bHi : Int64) : Int64 := min aHi (bHi - 1)
-+def remainderHigh (aHi bHi : Int64) : Int64 := min aHi (bHi - 2)
+ /-- How far from zero a remainder can be: one less than the divisor that is farthest from it. -/
+-def remainderReach (bLo bHi : Int64) : Int64 := if bLo >= 1 then bHi - 1 else -1 - bLo
++def remainderReach (bLo bHi : Int64) : Int64 := if bLo >= 1 then bHi - 2 else -1 - bLo
  
- /-- Whether `bitAnd` has a range that starts at zero: one side is never negative. -/
+ /-- What no remainder is below. It has the sign of the dividend. -/

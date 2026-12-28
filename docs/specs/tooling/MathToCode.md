@@ -101,7 +101,7 @@ C reads a cell only where Lean's answer needs it:
 
 Only the C target writes cells.
 
-Lean's row has a word for every number and C's has as many as were allocated. A source with cells therefore owes a theorem that every number it reads or writes is inside the row (`every_cell_inside_buffer` for the channel), and the hand-written C that calls it must not use a record again after handing it to a definition that stores.
+Lean's row has a word for every number and C's has as many as were allocated. A source with cells therefore owes a theorem that every number it reads or writes is inside the row (`channel_is_a_queue` for the channel), and the hand-written C that calls it must not use a record again after handing it to a definition that stores.
 
 **Status:** `channel_rules.lean` ships `put`, `take` and `front` this way, and `scripts/proof/channel-rules-agree` compares them with Lean on real arrays. `c_target.rs` runs each way to put a read behind a test with no cells at all when the test says no, and `refusals.rs` holds each refusal.
 

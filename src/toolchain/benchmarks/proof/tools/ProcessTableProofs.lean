@@ -523,19 +523,17 @@ private theorem slot_number {wanted : Int64} (real : 1 ≤ wanted.toInt) :
   rw [toInt_sub (by unfold Fits; rw [product]; omega), product]
   omega
 
-/-- Every cell a claim, a place or a release loads and stores is a cell of the table, for any number at all. It is the
-    remainder of the number by the size of the table, so the numbers of one table's length each have a slot of their own, and
-    the first one for a number that is no handle.
+/-- Every cell a claim, a place or a release loads and stores is a cell of the table, for any number at all. The table has 1000,
+    the length of the C array (`_Static_assert` in system_process_records.h). The cell is the remainder of the number by that,
+    so 1000 numbers in a row each have a slot of their own, and it is the first one for a number that is no handle.
     If this is false: a spawn, a lookup or a cleanup reads or writes memory outside the table, or two of the latest handles
     fight for one slot and a spawn fails with the table far from full. -/
 theorem every_slot_inside_table (number : Int64) :
-    0 < tableSlots.toInt ∧
-      (tableSlotOf number).toInt = (if 1 ≤ number.toInt then number.toInt % tableSlots.toInt else 0) ∧
+    tableSlots.toInt = 1000 ∧
+      (tableSlotOf number).toInt = (if 1 ≤ number.toInt then number.toInt % 1000 else 0) ∧
       (claimSlot number).toInt =
-        (if 1 ≤ number.toInt ∧ number.toInt < 2 ^ 63 - 1 then number.toInt % tableSlots.toInt else 0) := by
-  have table : tableSlots.toInt = 1000 := size
-  rw [table]
-  refine ⟨by omega, ?_, ?_⟩
+        (if 1 ≤ number.toInt ∧ number.toInt < 2 ^ 63 - 1 then number.toInt % 1000 else 0) := by
+  refine ⟨size, ?_, ?_⟩
   · by_cases real : 1 ≤ number.toInt
     · rw [slot_of real, slot_number real, if_pos real]
     · have : ¬ (number ≥ 1) := fun yes => real ((real_iff number).mp yes)

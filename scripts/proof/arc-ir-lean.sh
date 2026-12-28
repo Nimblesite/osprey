@@ -91,12 +91,7 @@ done
 for name in retain_shared retain_body_shared retain_body_is_retain drop_shared drop_hdr_shared every_trace; do
   spawn export_and_replay EmittedArcRuntime "$name" "propext"
 done
-for name in let_go_immortal hold_immortal; do
-  spawn export_and_replay EmittedArcCount "$name" "none"
-done
-for name in let_go_shared hold_counted owners_are_counted; do
-  spawn export_and_replay EmittedArcCount "$name" "propext"
-done
+spawn export_and_replay EmittedArcCount owners_are_counted "propext"
 # The counters, for every word and every order of calls.
 for name in inc_untracked dec_untracked; do
   spawn export_and_replay EmittedArcLiveCounters "$name" "none"

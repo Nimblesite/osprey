@@ -72,7 +72,7 @@ def queueAnswers (capacity : Int) (queue : List Int64) : List Event → List Ans
   | event :: rest =>
     (queueStep capacity queue event).2 :: queueAnswers capacity (queueStep capacity queue event).1 rest
 
-/-- What every buffer that a channel can reach looks like (`reachable_buffer_in_range`): a capacity that
+/-- What every buffer that a channel can reach looks like (`channel_is_a_queue`): a capacity that
     `channel_create` allows, a front cell inside the buffer, a count between nothing and the capacity, and the
     back cell `count` cells on from the front, round the end. -/
 def InRange (buffer : Buffer) : Prop :=
@@ -313,35 +313,18 @@ private theorem holds_unique {buffer : Buffer} {queue : List Int64} (inv : Holds
     A channel is a first-in, first-out queue of at most `capacity` values. Whatever puts and takes
     reach a new channel's buffer, in whatever order, it answers each one exactly as that queue
     does: a put goes in when fewer than `capacity` values wait and is refused otherwise, and a take
-    gets the value that has waited longest, or nothing when none waits.
-    If this is false: a channel loses a value, hands one out twice, hands values out in another
+    gets the value that has waited longest, or nothing when none waits. The buffer keeps the capacity it was made with and stays
+    in range: the cell that the next value comes from is one of its cells, the cell that the next one goes to is `count` cells on
+    from there, round the end, and so one of them too.
+    If this is false: a put writes or a take reads outside the buffer's memory, a channel loses a value, hands one out twice, hands values out in another
     order than they were sent, overwrites a value that was not received yet, hands out a value
     that was never sent, or refuses a value while it has room. -/
 theorem channel_is_a_queue (capacity : Int64) (ok : 1 ≤ capacity.toInt ∧ capacity.toInt ≤ 2147483647) (cells : Int64 → Int64)
     (events : List Event) :
-    answers (fresh capacity cells) events = queueAnswers capacity.toInt [] events :=
-  answers_agree (holds_fresh ok cells) events
-
-/-- Given ok: src/toolchain/compiler/runtime/fiber_channels.h#channel_create (it makes no channel when `capacityOk` says no, and buffer_holds_every_cell says when that is)
-    Whatever puts and takes reach a new channel's buffer, the cell the next value comes from, which
-    `front` reads, and the cell the next value goes to, which `put` writes, are cells of the buffer,
-    the count is between nothing and the capacity, and the capacity is the one it was made with.
-    If this is false: a put writes outside the buffer's memory, a take reads outside it, or the
-    buffer forgets how large it is. -/
-theorem every_cell_inside_buffer (capacity : Int64) (ok : 1 ≤ capacity.toInt ∧ capacity.toInt ≤ 2147483647) (cells : Int64 → Int64)
-    (events : List Event) :
-    (0 ≤ (run (fresh capacity cells) events).head.toInt
-      ∧ (run (fresh capacity cells) events).head.toInt < capacity.toInt) ∧
-    (0 ≤ (run (fresh capacity cells) events).tail.toInt
-      ∧ (run (fresh capacity cells) events).tail.toInt < capacity.toInt) ∧
-    (0 ≤ (run (fresh capacity cells) events).count.toInt
-      ∧ (run (fresh capacity cells) events).count.toInt ≤ capacity.toInt) ∧
-    (run (fresh capacity cells) events).capacity = capacity ∧ capacity.toInt ≤ 2147483647 := by
-  obtain ⟨queue, ⟨size, head, count, fits, tail, _⟩, same⟩ := run_holds (holds_fresh ok cells) events
-  have same : (run (fresh capacity cells) events).capacity = capacity := same
-  rw [same] at size head fits tail
-  have last := wrap_cases capacity.toInt ((run (fresh capacity cells) events).head.toInt + queue.length)
-  refine ⟨head, ?_, ?_, same, size.2⟩ <;> omega
+    answers (fresh capacity cells) events = queueAnswers capacity.toInt [] events ∧
+      InRange (run (fresh capacity cells) events) ∧ (run (fresh capacity cells) events).capacity = capacity := by
+  obtain ⟨_, inv, same⟩ := run_holds (holds_fresh ok cells) events
+  exact ⟨answers_agree (holds_fresh ok cells) events, (holds_unique inv).1, same⟩
 
 /-- A channel is made exactly when its capacity is at least 1 and fits the C `int` that the buffer counts in. The bytes that
     are then asked of the allocator are eight for each value, with no wrap. For any other capacity the number wraps, and no
@@ -359,17 +342,7 @@ theorem buffer_holds_every_cell (capacity : Int64) :
   · rw [toInt_mul (by unfold Fits; rw [eight]; omega), eight]; omega
   · rw [Int64.toInt_mul, eight, Int.mul_comm]
 
-/-- Given ok: src/toolchain/compiler/runtime/fiber_channels.h#channel_create (it makes no channel when `capacityOk` says no, and buffer_holds_every_cell says when that is)
-    Whatever puts and takes reach a new channel's buffer, it stays in range: the back cell is `count` cells on from
-    the front, round the end, and nothing else is ever stored in its numbers.
-    If this is false: the buffer's numbers drift apart, and a later put overwrites a value that waits or a later
-    take reads a cell that holds none. -/
-theorem reachable_buffer_in_range (capacity : Int64) (ok : 1 ≤ capacity.toInt ∧ capacity.toInt ≤ 2147483647) (cells : Int64 → Int64)
-    (events : List Event) : InRange (run (fresh capacity cells) events) := by
-  obtain ⟨queue, inv, _⟩ := run_holds (holds_fresh ok cells) events
-  exact (holds_unique inv).1
-
-/-- Given range: reachable_buffer_in_range
+/-- Given range: channel_is_a_queue
     One put, from any buffer a channel can reach: it is accepted exactly when fewer values wait than the capacity,
     it then adds its value behind every value that waits and changes none of them, and otherwise it changes nothing
     that waits. The buffer stays in range.
@@ -393,7 +366,7 @@ theorem put_adds_at_the_back (buffer : Buffer) (value : Int64) (range : InRange 
   · rw [same]; simp only [queueStep, size]
     split <;> rfl
 
-/-- Given range: reachable_buffer_in_range
+/-- Given range: channel_is_a_queue
     One take, from any buffer a channel can reach: it gets a value exactly when one waits, that value is the one
     that has waited longest, and what is left is every other value in the same order. The buffer stays in range.
     If this is false: a take gets a value from an empty buffer or none from one that holds some, gets a value out

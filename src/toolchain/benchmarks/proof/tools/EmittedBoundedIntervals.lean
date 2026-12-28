@@ -297,39 +297,53 @@ theorem product_high_emitted :
       [some 8, some 15, some 9223372036854775807, some 9223372036854775807, some 8] := by
   kernel_rfl
 
-/-- Whether every divisor is at least one. -/
+/-- Whether `intDiv` has a range: no divisor is zero and no quotient overflows. -/
 theorem quotient_known_emitted :
-    answers EmittedBoundedIntervalsMod.«__osp_7x626f756e646564_12x496e74657276616c4d617468_13x71756f7469656e744b6e6f776e(i64,i64)»
-        [[1, 1], [0, 3], [3, 2], [1, 9223372036854775807]] =
-      [some 1, some 0, some 0, some 1] := by
+    answers EmittedBoundedIntervalsMod.«__osp_7x626f756e646564_12x496e74657276616c4d617468_13x71756f7469656e744b6e6f776e(i64,i64,i64)»
+        [[0, 1, 1], [0, 0, 3], [0, 3, 2], [0, -3, -1], [-9223372036854775808, -3, -1], [-9223372036854775808, -3, -2], [0, -1, 1]] =
+      [some 1, some 0, some 0, some 1, some 0, some 1, some 0] := by
   kernel_rfl
 
 /-- The least quotient. -/
 theorem quotient_low_emitted :
-    answers EmittedBoundedIntervalsMod.«__osp_7x626f756e646564_12x496e74657276616c4d617468_11x71756f7469656e744c6f77(i64,i64,i64)»
-        [[-7, 1, 3], [7, 1, 3], [-9223372036854775808, 1, 9223372036854775807]] =
-      [some (-7), some 2, some (-9223372036854775808)] := by
+    answers EmittedBoundedIntervalsMod.«__osp_7x626f756e646564_12x496e74657276616c4d617468_11x71756f7469656e744c6f77(i64,i64,i64,i64)»
+        [[-7, 9, 1, 3], [7, 9, 1, 3], [-7, 9, -3, -1], [-9, -7, -3, -1], [-9223372036854775808, 0, 1, 9223372036854775807]] =
+      [some (-7), some 2, some (-9), some 2, some (-9223372036854775808)] := by
   kernel_rfl
 
 /-- The greatest quotient. -/
 theorem quotient_high_emitted :
-    answers EmittedBoundedIntervalsMod.«__osp_7x626f756e646564_12x496e74657276616c4d617468_12x71756f7469656e7448696768(i64,i64,i64)»
-        [[-7, 1, 3], [7, 1, 3], [9223372036854775807, 1, 9223372036854775807]] =
-      [some (-2), some 7, some 9223372036854775807] := by
+    answers EmittedBoundedIntervalsMod.«__osp_7x626f756e646564_12x496e74657276616c4d617468_12x71756f7469656e7448696768(i64,i64,i64,i64)»
+        [[-9, -7, 1, 3], [0, 7, 1, 3], [-7, 9, -3, -1], [7, 9, -3, -1], [0, 9223372036854775807, 1, 9223372036854775807]] =
+      [some (-2), some 7, some 7, some (-2), some 9223372036854775807] := by
   kernel_rfl
 
-/-- Whether a remainder starts at zero. -/
+/-- Whether `%` has a range: no divisor is zero. -/
 theorem remainder_known_emitted :
-    answers EmittedBoundedIntervalsMod.«__osp_7x626f756e646564_12x496e74657276616c4d617468_14x72656d61696e6465724b6e6f776e(i64,i64,i64)»
-        [[0, 1, 1], [-1, 1, 1], [0, 0, 5], [0, 1, 0]] =
-      [some 1, some 0, some 0, some 0] := by
+    answers EmittedBoundedIntervalsMod.«__osp_7x626f756e646564_12x496e74657276616c4d617468_14x72656d61696e6465724b6e6f776e(i64,i64)»
+        [[1, 1], [-5, -1], [0, 5], [1, 0], [-1, 1]] =
+      [some 1, some 1, some 0, some 0, some 0] := by
+  kernel_rfl
+
+/-- How far from zero a remainder can be. -/
+theorem remainder_reach_emitted :
+    answers EmittedBoundedIntervalsMod.«__osp_7x626f756e646564_12x496e74657276616c4d617468_14x72656d61696e6465725265616368(i64,i64)»
+        [[1, 10], [-10, -1], [-9223372036854775808, -1]] =
+      [some 9, some 9, some 9223372036854775807] := by
+  kernel_rfl
+
+/-- What no remainder is below. -/
+theorem remainder_low_emitted :
+    answers EmittedBoundedIntervalsMod.«__osp_7x626f756e646564_12x496e74657276616c4d617468_12x72656d61696e6465724c6f77(i64,i64,i64)»
+        [[5, 1, 10], [-5, 1, 10], [-10, 1, 5], [-10, -5, -1], [-9223372036854775808, -9223372036854775808, -1]] =
+      [some 0, some (-5), some (-4), some (-4), some (-9223372036854775807)] := by
   kernel_rfl
 
 /-- What no remainder is above. -/
 theorem remainder_high_emitted :
-    answers EmittedBoundedIntervalsMod.«__osp_7x626f756e646564_12x496e74657276616c4d617468_13x72656d61696e64657248696768(i64,i64)»
-        [[5, 10], [10, 5], [9223372036854775807, 9223372036854775807]] =
-      [some 5, some 4, some 9223372036854775806] := by
+    answers EmittedBoundedIntervalsMod.«__osp_7x626f756e646564_12x496e74657276616c4d617468_13x72656d61696e64657248696768(i64,i64,i64)»
+        [[5, 1, 10], [10, 1, 5], [-5, 1, 10], [10, -5, -1], [9223372036854775807, 1, 9223372036854775807]] =
+      [some 5, some 4, some 0, some 4, some 9223372036854775806] := by
   kernel_rfl
 
 /-- Whether one side is never negative. -/
