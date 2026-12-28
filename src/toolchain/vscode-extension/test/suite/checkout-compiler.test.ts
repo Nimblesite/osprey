@@ -96,25 +96,89 @@ suite("Checkout compiler [EDITOR-VERSIONING-CHECKOUT]", () => {
     assert.equal(chosen("0.0.0-dev", [checkout]), undefined);
   });
 
+  /** Run `body` in a window with `folders` open, trusted or not, and `compilerPath` set. */
+  function inWindow<T>(folders: string[], trusted: boolean, compilerPath: string, body: () => T): T {
+    const open = folders.map((folder, index) => ({ uri: vscode.Uri.file(folder), name: `f${index}`, index }));
+    const settings = { get: (key: string) => (key === "server.compilerPath" ? compilerPath : undefined) };
+    const stand = { workspaceFolders: open, isTrusted: trusted, getConfiguration: () => settings };
+    const before = Object.keys(stand).map((key) => [key, Object.getOwnPropertyDescriptor(vscode.workspace, key)] as const);
+    try {
+      for (const [key, value] of Object.entries(stand)) {
+        Object.defineProperty(vscode.workspace, key, { value, configurable: true });
+      }
+      return body();
+    } finally {
+      for (const [key, was] of before) {
+        if (was) Object.defineProperty(vscode.workspace, key, was);
+      }
+    }
+  }
+
+  /** The server the editor starts, and what it warns of. */
+  function served(folders: string[], trusted = true, compilerPath = "", version = "0.0.0-dev"): [string, string[]] {
+    const warnings: string[] = [];
+    const context = extension(home, version);
+    const server = inWindow(folders, trusted, compilerPath, () =>
+      resolveServerCommand(context, (message) => warnings.push(message)),
+    );
+    return [path.normalize(server).toLowerCase(), warnings];
+  }
+  const is = (file: string): string => path.normalize(file).toLowerCase();
+
+  test("only a trusted window runs the checkout's build", () => {
+    assert.deepEqual(served([checkout]), [is(built), []]);
+    assert.deepEqual(served([checkout], false), [is(bundled), []], "an untrusted folder's program is never run");
+    assert.deepEqual(served([checkout], true, "", "0.51.2"), [is(bundled), []], "a release keeps its own");
+    assert.deepEqual(served([]), [is(bundled), []]);
+  });
+
+  test("a path in the setting wins over the bundled compiler and the checkout's", () => {
+    const named = write(path.join(home, "named folder/žlutý", `osprey${EXE}`));
+    assert.deepEqual(served([checkout], true, named), [is(named), []]);
+    fs.utimesSync(named, new Date("2020-01-01"), new Date("2020-01-01"));
+    assert.deepEqual(served([checkout], true, named), [is(named), []], "however old it is");
+    const pinned = write(path.join(checkout, "tools", `osp${EXE}`));
+    assert.deepEqual(served([checkout], true, `tools/osp${EXE}`), [is(pinned), []], "relative to the first folder");
+    assert.deepEqual(served([checkout], true, "osprey-nightly"), ["osprey-nightly", []], "a bare name is left to PATH");
+    const missing = path.join(home, "gone", `osprey${EXE}`);
+    const [server, warnings] = served([checkout], true, missing);
+    assert.equal(server, is(built), "a path to nothing falls back to what the editor would have used");
+    assert.equal(warnings.length, 1);
+    const [warning = ""] = warnings;
+    assert.ok(warning.includes(`"${missing}" does not exist`), warning);
+  });
+
+  test("the newest build of several open checkouts is used", () => {
+    const second = path.join(home, "second checkout");
+    const newest = write(path.join(second, "target", "release", `osprey${EXE}`));
+    write(path.join(second, "src/toolchain/crates/osprey-cli/Cargo.toml"));
+    fs.utimesSync(newest, new Date("2026-03-01"), new Date("2026-03-01"));
+    for (const open of [[checkout, second], [second, checkout]]) {
+      assert.deepEqual(served(open), [is(newest), []], open.join());
+    }
+    fs.utimesSync(newest, OLD, OLD);
+    assert.deepEqual(served([second, checkout]), [is(built), []], "an old build in the first does not hide it");
+    fs.utimesSync(built, OLD, OLD);
+    assert.deepEqual(served([second, checkout]), [is(bundled), []], "neither is newer than the bundled one");
+  });
+
+  test("with no bundled compiler, the checkout's build and then PATH", () => {
+    fs.rmSync(bundled);
+    fs.utimesSync(built, OLD, OLD);
+    assert.deepEqual(served([checkout]), [is(built), []], "any build beats none");
+    assert.deepEqual(served([checkout], false), ["osprey", []]);
+    assert.deepEqual(served([checkout], true, "", "0.51.2"), ["osprey", []]);
+    fs.rmSync(built);
+    assert.deepEqual(served([checkout]), ["osprey", []]);
+  });
+
   test("the server it picks reports a package's missing example as an error", async function () {
     this.timeout(testDeadline(30_000));
     fs.rmSync(built);
     fs.symlinkSync(present(resolveBuiltOsprey(), "built compiler"), built);
     write(path.join(checkout, "kit/osprey.toml"), '[package]\nname = "@fixture/kit"\nversion = "1.0.0"\n\n[project]\nname = "kit"\nsource_roots = ["src"]\n\n[lints]\nunexampled-export = "deny"\n');
     const file = write(path.join(checkout, "kit/src/twice.osp"), SOURCE);
-    // `resolveServerCommand` reads the open folders and settings, so stand the checkout in for them.
-    const settings = vscode.workspace.getConfiguration("osprey");
-    const before = settings.inspect<string>("server.compilerPath")?.globalValue;
-    const folders = Object.getOwnPropertyDescriptor(vscode.workspace, "workspaceFolders");
-    assert.equal(before ?? "", "", "no setting names a compiler here");
-    const open = [{ uri: vscode.Uri.file(checkout), name: "checkout", index: 0 }];
-    Object.defineProperty(vscode.workspace, "workspaceFolders", { value: open, configurable: true });
-    let server = "";
-    try {
-      server = resolveServerCommand(extension(home, "0.0.0-dev"));
-    } finally {
-      if (folders) Object.defineProperty(vscode.workspace, "workspaceFolders", folders);
-    }
+    const server = inWindow([checkout], true, "", () => resolveServerCommand(extension(home, "0.0.0-dev")));
     assert.equal(server, vscode.Uri.file(built).fsPath);
     const { diagnostics } = await published(server, file);
     const missing = diagnostics.filter((one) => String(one.message).includes("has no example"));

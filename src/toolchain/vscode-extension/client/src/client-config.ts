@@ -41,17 +41,18 @@ export function resolveBundledCompiler(
 /** The version of an extension built in a checkout; a release stamps its own. */
 const DEVELOPMENT_VERSION = "0.0.0-dev";
 
-const modifiedAt = (file: string): number =>
-  fs.statSync(file, { throwIfNoEntry: false })?.mtimeMs ?? 0;
+const modifiedAt = (file: string | undefined): number =>
+  (file && fs.statSync(file, { throwIfNoEntry: false })?.mtimeMs) || 0;
 
-// newerCheckoutCompiler returns the compiler that `make build` wrote in an open
-// Osprey checkout when it is newer than `bundled`: rebuilding the compiler does
+// newerCheckoutCompiler returns the newest compiler that `make build` wrote in
+// an open Osprey checkout, when it is newer than `bundled` or nothing is
+// bundled: rebuilding the compiler does
 // not restage the extension, and the old server reports the old rules. Only for
 // an extension built in a checkout: a released one runs the compiler it was
 // matched with. [EDITOR-VERSIONING-CHECKOUT]
 export function newerCheckoutCompiler(
   context: ExtensionContext,
-  bundled: string,
+  bundled: string | undefined,
   folders: readonly string[],
 ): string | undefined {
   if (context.extension?.packageJSON?.version !== DEVELOPMENT_VERSION) {
@@ -63,17 +64,21 @@ export function newerCheckoutCompiler(
       fs.existsSync(path.join(folder, "src/toolchain/crates/osprey-cli")),
     )
     .map((folder) => path.join(folder, "target", "release", `osprey${exe}`))
-    .find((built) => modifiedAt(built) > modifiedAt(bundled));
+    .filter((built) => modifiedAt(built) > modifiedAt(bundled))
+    .reduce<string | undefined>(
+      (newest, built) =>
+        modifiedAt(built) > modifiedAt(newest) ? built : newest,
+      undefined,
+    );
 }
 
 // extensionCompiler is the compiler used when no setting names one: the bundled
 // one or a newer one of this checkout, then a plain `osprey` on PATH.
 function extensionCompiler(context: ExtensionContext): string {
   const bundled = resolveBundledCompiler(context);
-  if (!bundled) return "osprey";
   const folders = workspace.isTrusted ? (workspace.workspaceFolders ?? []) : [];
   const open = folders.map((folder) => folder.uri.fsPath);
-  return newerCheckoutCompiler(context, bundled, open) ?? bundled;
+  return newerCheckoutCompiler(context, bundled, open) ?? bundled ?? "osprey";
 }
 
 // looksLikePath reports whether a configured compiler value is a filesystem
