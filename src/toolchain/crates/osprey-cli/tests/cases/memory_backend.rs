@@ -169,6 +169,7 @@ fn externs_that_own_runtime_memory_are_refused() {
         "osprey_list_builder_push_of",
         "osprey_map_builder_put_of",
         "osprey_map_set_of",
+        "osprey_gpu_finalize",
         "osprey_map_set_take",
     ] {
         for text in [

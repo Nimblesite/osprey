@@ -7,6 +7,8 @@
 #include <stddef.h>
 #include <stdint.h>
 
+#include "ownership_mark.h"
+
 typedef struct OspreyGpuBuffer {
   int64_t length;
   uint8_t *data;
@@ -39,7 +41,7 @@ static inline uint8_t *osp_gpu_stored(const OspreyGpuBuffer *b) {
 
 int64_t osprey_gpu_len(void *buffer);
 int64_t osprey_gpu_elem_bytes(void *buffer);
-void osprey_gpu_finalize(void *buffer);
+OSP_OWNERSHIP void osprey_gpu_finalize(void *buffer);
 
 // Kept in a separate archive member so a CPU-only ownership program does
 // not pull in the device SDK. The GPU allocator installs its sole destructor.
