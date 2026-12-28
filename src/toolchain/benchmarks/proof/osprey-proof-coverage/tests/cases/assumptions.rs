@@ -188,7 +188,7 @@ fn each_hidden_assumption_needs_a_check_of_its_own() {
         format!("assumes\tadd_ok\tclaim {number}\tn < {number} ∨ add n = n\tgiven\t{backing}")
     };
     let check = format!("{CORE}#add");
-    assert_void(
+    assert_refused(
         |repo| {
             add(repo, ANSWER, &line(1, &check));
             add(repo, ANSWER, &line(2, ""));
