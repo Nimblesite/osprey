@@ -113,12 +113,6 @@ private theorem skip_lands (n : Nat) {a : Nat} (real : 1 ≤ a) : (n + skip n a)
       have : n + (a - n % a) = a * (n / a + 1) := by rw [Nat.mul_add]; omega
       rw [this]; exact Nat.mul_mod_right _ _
 
-/-- The true padding is less than the alignment. -/
-private theorem skip_small (n : Nat) {a : Nat} (real : 1 ≤ a) : skip n a < a := by
-  unfold skip; split
-  · omega
-  · split <;> omega
-
 /-- No multiple of the alignment lies between the offset and the true rounded offset. -/
 private theorem skip_least {n a m : Nat} (multiple : m % a = 0) (after : n ≤ m) : n + skip n a ≤ m := by
   unfold skip

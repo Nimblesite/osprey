@@ -275,7 +275,7 @@ _test_proof_guard:
 _test_overwatch_proofs:
 	bash scripts/proof/source-proofs.sh overwatch src/osprey/packages/overwatch/src/score_math.lean ScoreMathProofs.lean
 	$(call with_proofs,overwatch)/proof-guard.sh --audit _test_overwatch_proofs
-# The list runtime's ownership and bounds rules: the theorems, 44 wrong rules that each have
+# The list runtime's ownership and bounds rules: the theorems, 45 wrong rules that each have
 # to be refused, and the generated C against what Lean computes ([MATH-CODE-C]).
 _test_list_rules_proofs:
 	bash scripts/proof/source-proofs.sh list-rules src/toolchain/compiler/runtime/list_rules.lean ListRulesProofs.lean Int64Facts.lean
