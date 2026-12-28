@@ -17,6 +17,7 @@ module SurfaceTests
         trailing ()
         numbers ()
         universes ()
+        claims ()
         definitions ()
 
     (** The statement of a `theorem` line as the kernel prints it, or the refusal. *)
@@ -76,6 +77,19 @@ module SurfaceTests
     added (env, line) = match startsWith line "def "
         true => Terms::upon (Surface::definition line, \parsed => Checked::definition (env, parsed.theoremName, parsed.statement, parsed.proof))
         false => Terms::upon (Surface::theorem line, \parsed => Checked::theorem (env, parsed.theoremName, parsed.statement, parsed.proof))
+
+    // [PROOF-SOURCE-SURFACE] "It is checked the same way and never unfolds", "Tokens are separated by spaces",
+    // "a number (any size)": each claim of the spec has its own assertion here.
+    shut () = "theorem Shut (p : Prop) : Prop := p"
+
+    claims () =
+        test ("a theorem never unfolds, a definition does", \() => expectAll [told [same (), "theorem opens (p : Prop) (h : p) : Same p := h"] == "checked", told [shut (), "theorem stays (p : Prop) (h : p) : Shut p := h"] == "refused: type mismatch: `(fun (p : Prop) => (fun (h : p) => h))` has type `(∀ (p : Prop), (p → p))` but `(∀ (p : Prop), (p → (Shut p)))` was expected", told [shut (), "theorem names (p : Prop) (h : Shut p) : Shut p := h"] == "checked", told [shut (), shut ()] == "refused: constant `Shut` is already declared", told [same (), "theorem Same (p : Prop) (h : p) : p := h"] == "refused: constant `Same` is already declared"])
+
+        test ("tokens are separated by spaces, and a bracket stands alone", \() => expectAll [told ["theorem t (p : Prop) (h : p) : p := h"] == "checked", told ["theorem t (p : Prop) (h:p) : p := h"] == "refused: expected `)` to close a binder group", told ["theorem t (p : Prop) (h : p) : p:= h"] == "refused: expected `:=` after the statement of `t`", told ["theorem t (p : Prop) (h : p) : p :=h"] == "refused: expected `:=` after the statement of `t`", told ["theorem t (p : Prop)(h : p) : p := h"] == "checked", told ["theorem  t  (p : Prop)   (h : p) :  p  :=  h"] == "checked"])
+
+        test ("an inner binder shadows an outer one, and names may be any letters", \() => expectAll [told ["theorem shadow (p : Prop) (p : Prop) (h : p) : p := h"] == "checked", told ["theorem wrong (p : Prop) (q : Prop) (h : p) : q := h"] == "refused: type mismatch: `(fun (p : Prop) => (fun (q : Prop) => (fun (h : p) => h)))` has type `(∀ (p : Prop), (Prop → (p → p)))` but `(∀ (p : Prop), (∀ (q : Prop), (p → q)))` was expected", told ["theorem ünï (π : Prop) (h : π) : π := h"] == "checked", stated "theorem t (π : Prop) : π → π := p" == "(∀ (π : Prop), (π → π))"])
+
+        test ("a number of any size is one literal", \() => expectAll [stated "theorem t : P 18446744073709551617 := p" == "(P 18446744073709551617)", stated "theorem t : P 10000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000 := p" == "(P 10000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000)", literal "10000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000", literal "18446744073709551617", !literal "10000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000x", !literal "0x10", !literal "1_000", !literal "１"])
 
     definitions () =
         test ("a later line unfolds a definition, and only what it says", \() => expectAll [told [same (), "theorem uses (p : Prop) (h : p) : Same p := h"] == "checked", told [same (), "def Twice (p : Prop) : Prop := Same (Same p)", "theorem uses (p : Prop) (h : p) : Twice p := h"] == "checked", told ["def Other (p q : Prop) : Prop := q", "theorem uses (p q : Prop) (h : p) : Other p q := h"] == "refused: type mismatch: `(fun (p : Prop) => (fun (q : Prop) => (fun (h : p) => h)))` has type `(∀ (p : Prop), (Prop → (p → p)))` but `(∀ (p : Prop), (∀ (q : Prop), (p → ((Other p) q))))` was expected"])
