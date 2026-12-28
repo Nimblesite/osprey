@@ -96,7 +96,7 @@ function assertProofGraph(proof) {
   assert.match(graph, /proof-coverage-sum --ratchet \$\(PROOF_COVERAGE_FLOOR\) \$\(PROOF_COVERAGE_DIR\)/)
   // [PROOF-COVERAGE-SCORES] One floor over everything would add different scores together.
   assert.doesNotMatch(graph, /proof-coverage-sum --min/)
-  assert.match(readFileSync('scripts/ci/verify-threshold-ratchet.mjs', 'utf8'), /\[\.\.\.lowered\(before, current\), \.\.\.proofsLost\(before, current\), \.\.\.figuresDropped\(before, current\)\]/)
+  assert.match(readFileSync('scripts/ci/verify-threshold-ratchet.mjs', 'utf8'), /\[\.\.\.lowered\(before, current\), \.\.\.proofsLost\(before, current\), \.\.\.figuresDropped\(before, current\), \.\.\.recordChanged\(before, current\)\]/)
   assert.match(readFileSync('.github/workflows/ci.yml', 'utf8'), /node scripts\/ci\/verify-threshold-ratchet\.mjs FETCH_HEAD/)
   // [PROOF-COVERAGE-IR] Every IR-to-Lean gate runs in
   // exactly one part of the proof job and uploads its translation, and the
