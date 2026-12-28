@@ -228,7 +228,7 @@ fn desc_is(cg: &mut Codegen, desc_ptr: &str, key: &DescKey) -> Result<String> {
 /// The type a checked arm tests the box for.
 fn arm_type(cg: &Codegen, pattern: &Pattern) -> Result<Type> {
     match pattern {
-        Pattern::TypeAnnotated { ty, .. } => annotated_type(cg, ty),
+        Pattern::TypeAnnotated { ty, .. } => Ok(annotated_type(cg, ty)),
         _ => literal_type(pattern)
             .map(|name| Type::con(name, Vec::new()))
             .ok_or_else(|| CodegenError::invalid("unchecked arm over an erased `any`")),
@@ -238,12 +238,12 @@ fn arm_type(cg: &Codegen, pattern: &Pattern) -> Result<Type> {
 /// The type an annotation names. One that names a type parameter reads the
 /// type the call in force gave it, and a type of its own where the call left it
 /// open ([TYPE-ANY-REIFIED]).
-fn annotated_type(cg: &Codegen, annotation: &osprey_ast::TypeExpr) -> Result<Type> {
+fn annotated_type(cg: &Codegen, annotation: &osprey_ast::TypeExpr) -> Type {
     let function = cg.source_function.as_deref();
     let Some(applied) = cg.prog.arm_type(function, annotation) else {
-        return Ok(cg.prog.annotation_type(annotation));
+        return cg.prog.annotation_type(annotation);
     };
-    Ok(cg.prog.canonical_type(crate::anybox::unfilled(applied)))
+    cg.prog.canonical_type(crate::anybox::unfilled(applied))
 }
 
 fn literal_type(pattern: &Pattern) -> Option<&'static str> {
