@@ -5,10 +5,9 @@ use super::{finish, osprey, temp_dir, Out};
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
-const BACKENDS: [&str; 3] = ["gc", "arc", "ownership"];
-/// The status and the message of a run that ended for want of memory.
-const STOPPED: i32 = 71;
-const REFUSED: &str = "osprey: ";
+pub(super) const BACKENDS: [&str; 3] = ["gc", "arc", "ownership"];
+/// The status of a run that ended for want of memory.
+pub(super) const STOPPED: i32 = 71;
 /// The longest text the refused-size cases build: no other block shares its size,
 /// and it is too long for a page of the collector.
 const LONG_TEXT: usize = 5003;
@@ -72,7 +71,7 @@ __attribute__((destructor)) static void count(void) {
 }
 "#;
 
-fn refuser(dir: &Path) -> PathBuf {
+pub(super) fn refuser(dir: &Path) -> PathBuf {
     let source = dir.join("refuser.c");
     let library = dir.join("refuser.so");
     let written = std::fs::write(&source, REFUSER);
@@ -87,7 +86,7 @@ fn refuser(dir: &Path) -> PathBuf {
     library
 }
 
-fn build(dir: &Path, name: &str, source: &str, backend: &str) -> PathBuf {
+pub(super) fn build(dir: &Path, name: &str, source: &str, backend: &str) -> PathBuf {
     let file = dir.join(format!("{name}.osp"));
     let program = dir.join(format!("{name}-{backend}"));
     let written = std::fs::write(&file, source);
@@ -102,17 +101,40 @@ fn build(dir: &Path, name: &str, source: &str, backend: &str) -> PathBuf {
     program
 }
 
-fn run(program: &Path, library: &Path, variables: &[(&str, String)]) -> Out {
+pub(super) fn run(
+    program: &Path,
+    library: &Path,
+    arguments: &[String],
+    variables: &[(&str, String)],
+) -> Out {
     let mut command = Command::new(program);
     let _ = command
+        .args(arguments)
         .env("LD_PRELOAD", library)
         .env("TMPDIR", "/osprey-refused-scratch/")
         .envs(variables.iter().map(|(name, value)| (name, value)));
     finish(&mut command)
 }
 
+/// [MEM-REFUSED-STOP] Status 71 and one exact line, for a real request.
 fn stops_cleanly(out: &Out) {
-    out.expect_stderr(STOPPED, &[REFUSED], &[]);
+    assert_eq!(out.code, Some(STOPPED), "{}", out.stderr);
+    let told = refusal(&out.stderr);
+    assert!(
+        told.is_some_and(|(operation, bytes)| !operation.is_empty() && bytes > 0),
+        "{}",
+        out.stderr
+    );
+}
+
+/// The operation and the bytes of the one line a stopped run may write, or
+/// nothing when it wrote anything else.
+pub(super) fn refusal(stderr: &str) -> Option<(&str, u64)> {
+    let line = stderr.strip_suffix('\n')?;
+    let (operation, bytes) = line
+        .strip_prefix("osprey: allocation refused: ")?
+        .rsplit_once(" request_bytes=")?;
+    Some((operation, bytes.parse().ok()?))
 }
 
 /// Refuse each block of a run in turn, alone and with every later one. A run is
@@ -123,7 +145,7 @@ fn sweep(name: &str, source: &str, whole: &str) {
     let library = refuser(&dir);
     for backend in BACKENDS {
         let program = build(&dir, name, source, backend);
-        let counted = run(&program, &library, &[("REFUSE_COUNT", "1".to_owned())]);
+        let counted = run(&program, &library, &[], &[("REFUSE_COUNT", "1".to_owned())]);
         assert_eq!(counted.stdout, whole, "{backend}");
         let blocks: usize = counted.stderr.trim().parse().unwrap_or(0);
         assert!(
@@ -133,7 +155,7 @@ fn sweep(name: &str, source: &str, whole: &str) {
         );
         for mode in ["REFUSE_AT", "REFUSE_FROM"] {
             let stopped = (1..=blocks)
-                .map(|nth| run(&program, &library, &[(mode, nth.to_string())]))
+                .map(|nth| run(&program, &library, &[], &[(mode, nth.to_string())]))
                 .filter(|out| out.code != Some(0) || out.stdout != whole)
                 .inspect(|out| {
                     stops_cleanly(out);
@@ -157,13 +179,14 @@ fn refuse_long_text(name: &str, source: &str, whole: &str, variable: (&str, &str
     for backend in BACKENDS {
         let program = build(&dir, name, source, backend);
         let given = (variable.0, variable.1.to_owned());
-        let untouched = run(&program, &library, std::slice::from_ref(&given));
+        let untouched = run(&program, &library, &[], std::slice::from_ref(&given));
         assert_eq!(untouched.stdout.trim_end(), whole, "{backend}");
         let refused = LONG_TEXT_BLOCKS
             .map(|size| {
                 run(
                     &program,
                     &library,
+                    &[],
                     &[given.clone(), ("REFUSE_SIZE", size.to_string())],
                 )
             })
@@ -234,7 +257,7 @@ fn main() = print("first ${toString(first(grow(5000000, Stop)))}")
                 .args(["-c", "ulimit -v 160000; exec \"$0\""])
                 .arg(&program),
         );
-        out.expect_stderr(STOPPED, &[REFUSED], &[]);
+        stops_cleanly(&out);
         assert_eq!(out.stdout, "", "{backend}");
     }
 }
@@ -285,7 +308,7 @@ fn json_encode_does_not_blame_the_text_for_missing_memory() {
         let program = build(&dir, "encode", source, backend);
         let mut told = 0;
         for at in 1..=60 {
-            let out = run(&program, &library, &[("REFUSE_AT", at.to_string())]);
+            let out = run(&program, &library, &[], &[("REFUSE_AT", at.to_string())]);
             match (out.code, out.stdout.trim_end()) {
                 (Some(0), "\"plain\"") => {}
                 (Some(0), text) => {

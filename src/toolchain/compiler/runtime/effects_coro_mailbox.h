@@ -26,12 +26,7 @@ typedef struct OpMailbox {
 static __thread OpMailbox *held_mail = NULL;
 
 static void *checked_malloc(size_t size, const char *what) {
-    void *p = malloc(size);
-    if (p == NULL) {
-        fprintf(stderr, "FATAL: Failed to allocate %s\n", what);
-        osp_memory_refusal_stop();
-    }
-    return p;
+    return osp_alloc_checked(malloc(size), what, size);
 }
 
 // Take over the performer's +1 on every managed slot. `args`/`kinds` are the

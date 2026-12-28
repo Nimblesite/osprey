@@ -202,8 +202,8 @@ static void t_allocator_refusal(void) {
   osp_release(after);
   CHECK(osp_arc_live_objects() == live);
   t_emitted_allocation_never_null();
-  dies_naming(exhaust_worklist, "ARC release worklist exhausted", OSP_HEAP_EXHAUSTED_STATUS);
-  dies_naming(exhaust_registry, "ARC allocation registry exhausted", OSP_HEAP_EXHAUSTED_STATUS);
+  dies_naming(exhaust_worklist, "osprey: allocation refused: release worklist request_bytes=", OSP_HEAP_EXHAUSTED_STATUS);
+  dies_naming(exhaust_registry, "osprey: allocation refused: block registry request_bytes=", OSP_HEAP_EXHAUSTED_STATUS);
   CHECK(g_wl_top <= g_wl_cap && !arc_holds(ARC_FAR_BODY)); // the children changed only themselves
 }
 // [MEM-ARC-REGISTRY] Membership is exact: a body is one, its neighbours in the same word of

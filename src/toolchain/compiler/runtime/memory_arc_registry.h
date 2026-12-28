@@ -79,12 +79,7 @@ static void arc_window_open(uintptr_t page) {
 
 // Broken-code quarantine: returning an unregistered body would prevent its release.
 static void *arc_registry_page(size_t bytes) {
-  void *page = calloc(1, bytes);
-  if (!page) {
-    fputs("osprey: ARC allocation registry exhausted\n", stderr);
-    osp_memory_refusal_stop();
-  }
-  return page;
+  return osp_alloc_checked(calloc(1, bytes), "block registry", bytes);
 }
 
 static __attribute__((noinline)) ArcLeaf *arc_leaf_made(uintptr_t body) {

@@ -37,6 +37,10 @@ mod memory_backend;
 mod media_render;
 
 #[cfg(target_os = "linux")]
+#[path = "cases/refused_builtins.rs"]
+mod refused_builtins;
+
+#[cfg(target_os = "linux")]
 #[path = "cases/refused_memory.rs"]
 mod refused_memory;
 

@@ -49,14 +49,8 @@ static size_t arc_wl_growth_bytes(size_t capacity) {
 
 static __attribute__((noinline)) void arc_wl_grow(void) {
   size_t bytes = arc_wl_growth_bytes(g_wl_cap);
-  uintptr_t *wl = bytes ? realloc(g_wl, bytes) : NULL;
-  if (!wl) {
-    // Broken-code quarantine: losing this body would silently abandon its
-    // owners.
-    fputs("osprey: ARC release worklist exhausted\n", stderr);
-    osp_memory_refusal_stop();
-  }
-  g_wl = wl;
+  // Broken-code quarantine: losing this body would silently abandon its owners.
+  g_wl = osp_alloc_checked(bytes ? realloc(g_wl, bytes) : NULL, "release worklist", bytes);
   g_wl_cap = bytes / sizeof(uintptr_t);
 }
 
