@@ -12,7 +12,7 @@ pub(super) fn at_declared(cg: &mut Codegen, name: &str, values: Vec<Value>) -> R
     let types = cg.prog.param_types(name).unwrap_or(&[]).to_vec();
     let place = |(index, value)| {
         let ty = types.get(index);
-        let mut value = crate::result::relaid_placeholder(cg, value, ty)?;
+        let mut value = crate::result::at_parameter(cg, value, ty)?;
         let known = ty.filter(|ty| !matches!(ty, osprey_types::Type::Var(_)));
         value.inferred_type = value.inferred_type.or_else(|| known.cloned());
         Ok(value)

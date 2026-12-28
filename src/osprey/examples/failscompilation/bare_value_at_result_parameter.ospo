@@ -1,0 +1,22 @@
+// A type parameter that the other arguments make a `Result` takes no bare value:
+// the number 5 was stored as the address of a result, and reading it crashed.
+// Wrapped, it is accepted. Implements [TYPE-GENERICS-NO-WRAP].
+type Two<T> = { first: T, second: T }
+fn half(i) -> Result<int, string> = Success { value: i }
+fn pair(a, b) = [a, b]
+fn grown(xs, x) = listAppend(xs, x)
+fn chosen(c, seed, next) = if c { seed } else { next(seed) }
+
+let appended = listAppend([half(1)], 5)
+let prepended = listPrepend([half(1)], 5)
+let entry = mapSet({"a": half(1)}, "b", 5)
+let through = grown([half(1)], 5)
+let both = pair(half(1), 5)
+let named = pair(a: half(1), b: 5)
+let method = half(1).pair(5)
+let receiver = 5.pair(half(1))
+let answered = chosen(false, half(1), fn(r) => 5)
+let record = Two { first: half(1), second: 5 }
+
+let wrapped = pair(half(1), Success { value: 5 })
+print("${length(wrapped)}")

@@ -90,8 +90,15 @@ fn complete_type(layout: &CtorLayout, args: Vec<Option<Type>>) -> Option<Type> {
     Some(Type::con(layout.owner.clone(), args?))
 }
 
+/// Whether a value may be given to a slot of this type in another shape: boxed
+/// for an `any` in it, or as the bare payload of a `Result`
+/// ([TYPE-ANY], [TYPE-GENERICS-NO-WRAP]).
+fn converts(ty: &Type) -> bool {
+    crate::aggregate::erasure::contains_any(ty) || ty.is_named(names::RESULT)
+}
+
 /// What each type parameter of `layout` stands for in one construction: a type
-/// with an `any` in it written as its type argument, else what the types of the values
+/// a value is converted to, written as its type argument, else what the types of the values
 /// written into the fields say.
 fn bound(
     cg: &Codegen,
@@ -101,8 +108,7 @@ fn bound(
 ) -> Vec<Option<Type>> {
     let argument = |index| {
         let ty = cg.prog.annotation_type(type_args.get(index)?);
-        let boxes = crate::aggregate::erasure::contains_any(&ty);
-        (boxes && !osprey_types::has_type_var(&ty)).then_some(ty)
+        (converts(&ty) && !osprey_types::has_type_var(&ty)).then_some(ty)
     };
     let mut args: Vec<_> = (0..layout.type_params.len()).map(argument).collect();
     for (field, declared) in &layout.fields {
@@ -117,12 +123,13 @@ fn is_any(ty: &Type) -> bool {
     matches!(ty, Type::Con { name, .. } if name == names::ANY)
 }
 
-/// The type of each field of constructor `name` that a construction fills with
-/// an `any`: its declared type mentions a type parameter that is `any` here,
-/// either written so (`Box<any> { … }`) or fixed by the type of another
-/// field's value. The checker lets such a field take a value of any type, and
-/// a function that returns one ([TYPE-ANY]).
-pub(crate) fn erased_fields(
+/// The type of each field of constructor `name` whose value a construction
+/// converts: its declared type mentions a type parameter that is `any` or a
+/// `Result` here, either written so (`Box<any> { … }`) or fixed by the type of
+/// another field's value. The checker lets an `any` field take a value of any
+/// type, and a function that returns one ([TYPE-ANY]), and a field written as a
+/// `Result` take its bare payload ([TYPE-GENERICS-NO-WRAP]).
+pub(crate) fn converted_fields(
     cg: &Codegen,
     name: &str,
     type_args: &[TypeExpr],
@@ -138,10 +145,10 @@ pub(crate) fn erased_fields(
     let args = opened(bound(cg, layout, type_args, known));
     let settled = |(field, declared): &(String, Type)| {
         let filled = crate::types::substituted(declared, &args);
-        let erased = osprey_types::has_type_var(declared)
+        let changed = osprey_types::has_type_var(declared)
             && !osprey_types::has_type_var(&filled)
-            && crate::aggregate::erasure::contains_any(&filled);
-        erased.then(|| (field.clone(), filled))
+            && converts(&filled);
+        changed.then(|| (field.clone(), filled))
     };
     layout.fields.iter().filter_map(settled).collect()
 }

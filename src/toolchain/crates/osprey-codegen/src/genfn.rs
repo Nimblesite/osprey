@@ -401,7 +401,7 @@ fn lower_inline_arg(
         let inner = v.ty;
         crate::result::make_ok(cg, v, inner)?
     } else {
-        crate::result::relaid_placeholder(cg, v, declared)?
+        crate::result::at_parameter(cg, v, declared)?
     };
     let v = string_word(cg, v, declared)?;
     let mut v = crate::anybox::erased_argument(cg, v, p)?;

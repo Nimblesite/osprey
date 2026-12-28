@@ -1,0 +1,10 @@
+// osprey: flavor=ml
+// ML twin of bare_value_at_result_parameter.ospo [TYPE-GENERICS-NO-WRAP].
+half : int -> Result int string
+half i = Success (value = i)
+grown (xs, x) = listAppend (xs, x)
+
+appended = listAppend ([half 1], 5)
+through = grown ([half 1], 5)
+wrapped = grown ([half 1], Success (value = 5))
+print "${length wrapped}"

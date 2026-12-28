@@ -83,7 +83,7 @@ pub(super) fn erase_parameters(
     values: Vec<(String, Value)>,
 ) -> Result<Vec<(String, Value)>> {
     let types = written_types(&values);
-    let erased = crate::structural_equals::erased_fields(cg, name, type_args, &types);
+    let erased = crate::structural_equals::converted_fields(cg, name, type_args, &types);
     let boxed = |(field, value): (String, Value)| {
         let value = match erased.get(&field) {
             None => value,

@@ -255,6 +255,13 @@ parameters: `let xs: List<int> = empty()` fixes `T` for
 `fn empty<T>() -> List<T> = []`. Explicit type arguments are the only spelling
 that can pin a phantom binder absent from both parameter and result types.
 
+`[TYPE-GENERICS-NO-WRAP]` **A bare value is wrapped in `Success` only where the
+`Result` is written.** That is a parameter, field or return annotated as a
+`Result`, or a type argument that is one: `Box<Result<int, string>> { value: 5 }`
+holds `Success { value: 5 }`. Where the other arguments alone make a type
+parameter a `Result`, as in `listAppend([half(1)], 5)`, a bare value is refused.
+`expect` still compares a bare value as its `Success`.
+
 A `let`-generalized variable carries its resolution to the published site
 types: a closure inside the initializer keeps the binding's quantified
 variable while inference runs, and the one instantiation every later use of

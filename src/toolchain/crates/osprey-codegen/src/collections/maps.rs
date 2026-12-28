@@ -1,14 +1,13 @@
 //! Runtime map construction, lookup, mutation and iteration.
 use super::{
     boxed_arg, combine_handles, element_word, handle_arg, list_builder_new_of,
-    list_builder_push_borrowed, list_builder_seal, list_owner, managed_flag, map_owner, own_handle,
+    list_builder_push_borrowed, list_builder_seal, list_owner, map_owner, own_handle,
     stored_element, tagged_map_elem, try_read, unboxed_arg, MAP_TAG,
 };
 use crate::arc::versions;
 use crate::builder::Codegen;
 use crate::cast::coerce_to;
-use crate::conv::box_to_i64;
-use crate::error::{CodegenError, Result};
+use crate::error::Result;
 use crate::expr::gen_expr;
 use crate::llty::{LType, Value};
 use osprey_ast::Expr;
@@ -40,8 +39,8 @@ pub(super) fn map_set(cg: &mut Codegen, args: &[Expr]) -> Result<Value> {
     } else {
         crate::llty::elem_spelling(&raw).or_else(|| tagged_map_elem(&m))
     };
-    let (k, _) = stored_element(cg, raw_key)?;
-    let (v, managed) = stored_element(cg, raw)?;
+    let (k, _) = stored_element(cg, raw_key);
+    let (v, managed) = stored_element(cg, raw);
     let operands = [
         m.operand.as_str(),
         k.operand.as_str(),
@@ -211,11 +210,6 @@ pub(crate) fn gen_map_literal(cg: &mut Codegen, entries: &[osprey_ast::MapEntry]
         let k = coerce_to(cg, k_raw, LType::Str)?;
         let v_raw = gen_expr(cg, &e.value)?;
         let v = crate::listlit::escaping(cg, v_raw);
-        if v.result_inner.is_some() {
-            return Err(CodegenError::unsupported(
-                "Result-valued map entries are not yet supported; handle the Result before storing it",
-            ));
-        }
         pairs.push((k, v));
     }
     let any_erased = pairs.iter().any(|(_, v)| v.ty == LType::Any);
@@ -229,11 +223,7 @@ pub(crate) fn gen_map_literal(cg: &mut Codegen, entries: &[osprey_ast::MapEntry]
     // type ([TYPE-ANY-REIFIED]).
     let mut built = Vec::new();
     for (k, raw) in pairs {
-        // The map stores both key and value: dup before the i64 erasure, and
-        // hand the value's kind over so the sealed map walks it on death
-        // (see stored_element) [GC-ARC-PERCEUS].
-        crate::arc::transfer_or_retain(cg, &k);
-        let k = box_to_i64(cg, k);
+        let (k, _) = stored_element(cg, k);
         // Any erased entry boxes every entry to `LType::Any` so reading back an
         // earlier scalar entry never dereferences it as an `AnyBox*` [TYPE-ANY].
         let v = if any_erased {
@@ -242,11 +232,9 @@ pub(crate) fn gen_map_literal(cg: &mut Codegen, entries: &[osprey_ast::MapEntry]
             let established = elem.as_deref().and_then(crate::llty::sized_of_spelling);
             crate::conv::fit_literal(cg, raw, established)?
         };
-        let managed = managed_flag(&v);
-        crate::arc::transfer_or_retain(cg, &v);
         elem = crate::llty::elem_spelling(&v);
         built.push(v.built_type());
-        let v = box_to_i64(cg, v);
+        let (v, managed) = stored_element(cg, v);
         cg.call_void(
             "osprey_map_builder_put_of",
             "i8*, i64, i64, i32",

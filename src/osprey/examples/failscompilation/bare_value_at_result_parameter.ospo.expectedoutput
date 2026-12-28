@@ -1,0 +1,10 @@
+10:0: This needs a `Result<int, string>`, but it is given a bare `int`. Wrap the value: `Success { value: ... }`.
+11:0: This needs a `Result<int, string>`, but it is given a bare `int`. Wrap the value: `Success { value: ... }`.
+12:0: This needs a `Result<int, string>`, but it is given a bare `int`. Wrap the value: `Success { value: ... }`.
+13:0: This needs a `Result<int, string>`, but it is given a bare `int`. Wrap the value: `Success { value: ... }`.
+14:0: This needs a `Result<int, string>`, but it is given a bare `int`. Wrap the value: `Success { value: ... }`.
+15:0: This needs a `Result<int, string>`, but it is given a bare `int`. Wrap the value: `Success { value: ... }`.
+16:0: The types `int` and `Result<int, string>` do not match. Decode the `Result` with `match` or `?:` before using it as `int`.
+17:0: This needs a `Result<int, string>`, but it is given a bare `int`. Wrap the value: `Success { value: ... }`.
+18:0: This needs a `Result<int, string>`, but it is given a bare `int`. Wrap the value: `Success { value: ... }`.
+19:0: This needs a `Result<int, string>`, but it is given a bare `int`. Wrap the value: `Success { value: ... }`.

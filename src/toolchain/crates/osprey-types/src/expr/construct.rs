@@ -166,6 +166,9 @@ impl Checker {
                 let vt = self.infer_expr(&fa.value, env);
                 if let Some(dt) = dmap.get(&fa.name) {
                     self.push_stored(dt, &vt, written);
+                    if !written {
+                        self.refuse_wrapped_slot(dt, &vt);
+                    }
                 }
             }
             self.check_ctor_fields(name, fields, &dmap);

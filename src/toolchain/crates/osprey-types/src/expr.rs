@@ -18,6 +18,7 @@ mod arms;
 mod callback_arity;
 mod calls;
 mod construct;
+mod parameter_slots;
 #[cfg(test)]
 mod tests_effects;
 #[cfg(test)]

@@ -35,7 +35,7 @@ impl Checker {
         }
     }
 
-    fn apply_fn(&mut self, ft: &Type, args: Vec<Type>, defer_any_binding: bool) -> Type {
+    fn apply_fn(&mut self, ft: &Type, args: &[Type], defer_any_binding: bool) -> Type {
         match self.ctx.expose(ft) {
             Type::Fun { params, ret } => {
                 if params.len() != args.len() {
@@ -44,7 +44,7 @@ impl Checker {
                     );
                     return *ret;
                 }
-                for (p, a) in params.iter().zip(&args) {
+                for (p, a) in params.iter().zip(args) {
                     if !self.absorbed_by_any(p, a, defer_any_binding) {
                         self.push_assign(p, a);
                     }
@@ -53,7 +53,7 @@ impl Checker {
             }
             ft @ Type::Var(_) => {
                 let ret = self.ctx.fresh();
-                let f = Type::fun(args, ret.clone());
+                let f = Type::fun(args.to_vec(), ret.clone());
                 drop(unify(&mut self.ctx, &ft, &f));
                 ret
             }
@@ -91,7 +91,8 @@ impl Checker {
         &mut self,
         name: Option<&str>,
         ft: &Type,
-        args: Vec<Type>,
+        args: &[Type],
+        slots: &Type,
     ) -> Type {
         let constrained_builtin = name.is_some_and(constrained_builtin);
         if let (Some(name), Some(receiver)) = (name, args.first())
@@ -100,16 +101,18 @@ impl Checker {
             let name = self.here_use(name);
             self.builtin_uses.push((name, receiver.clone()));
         }
-        self.constrain_named_comparison(name, &args);
-        self.constrain_structural_equals(name, &args);
-        self.constrain_assertion(name, &args);
-        if self.min_max_arity(name, args.len()) || self.mixed_min_max(name, &args) {
+        self.constrain_named_comparison(name, args);
+        self.constrain_structural_equals(name, args);
+        self.constrain_assertion(name, args);
+        if self.min_max_arity(name, args.len()) || self.mixed_min_max(name, args) {
             return self.ctx.fresh();
         }
-        let fused = self.fuse_gpu_source(name, ft, &args);
+        let fused = self.fuse_gpu_source(name, ft, args);
         // Preserve unresolved argument variables until the surrounding expression
         // can refine them; the recorded constraint validates the final type.
-        self.apply_fn(fused.as_ref().unwrap_or(ft), args, constrained_builtin)
+        let result = self.apply_fn(fused.as_ref().unwrap_or(ft), args, constrained_builtin);
+        self.refuse_wrapped(name, slots, args);
+        result
     }
 
     /// [BUILTIN-MIN-MAX-TYPE] The builtin `min` or `max` given a named argument

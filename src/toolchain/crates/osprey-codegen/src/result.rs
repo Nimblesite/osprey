@@ -19,7 +19,8 @@ use crate::error::Result;
 use crate::llty::{LType, Value, RESULT_STRUCT};
 use holds::{message_hold, own_result, payload_hold, result_meta, store_payload, store_status};
 pub(crate) use typed::{
-    make_checked_arith, make_list_read, payload_word, relaid_placeholder, typed_result,
+    at_parameter, make_checked_arith, make_list_read, payload_word, relaid_placeholder,
+    typed_result,
 };
 use typed::{typed_branch, typed_error_payload};
 

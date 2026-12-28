@@ -127,6 +127,23 @@ pub(crate) fn relaid_placeholder(
     super::repack_to_inner(cg, v, inner)
 }
 
+/// An argument in the layout of the parameter it fills in a generic body. A
+/// bare value becomes a `Success` when the type argument written at the call
+/// makes the parameter a `Result` ([TYPE-GENERICS-NO-WRAP]).
+pub(crate) fn at_parameter(
+    cg: &mut Codegen,
+    v: Value,
+    declared: Option<&osprey_types::Type>,
+) -> Result<Value> {
+    match declared.and_then(crate::types::result_inner) {
+        Some(inner) if v.result_inner.is_none() => {
+            let bare = crate::cast::coerce_to(cg, v, inner)?;
+            super::make_ok(cg, bare, inner)
+        }
+        _ => relaid_placeholder(cg, v, declared),
+    }
+}
+
 /// Build and box a typed failure payload inside a conditional branch; returns
 /// `(boxed_operand, carried)` for [`join_error_slot`] to phi against `null`.
 fn box_conditional_error(
