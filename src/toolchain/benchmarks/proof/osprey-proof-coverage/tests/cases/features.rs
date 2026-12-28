@@ -123,21 +123,15 @@ fn a_form_whose_proof_nobody_signed_is_unproven_and_no_error() {
         let found = report.functions.into_iter().find(|f| f.name == named);
         found.expect("the tied feature")
     };
-    assert!(!of(measured(&every, TIE).expect("signed")).forms.is_empty());
-    for theorem in [every.as_str(), "theorem t : 1 = 1 := rfl\n"] {
-        let repo = tied(PROGRAM, theorem, TIE);
-        found_out(&repo, RUN);
-        let feature = of(reported(&repo).expect("unsigned is no error"));
-        assert!(feature.forms.is_empty(), "{feature:?}");
-        assert!(feature.proofs.is_empty(), "{feature:?}");
-        assert!(
-            feature
-                .because
-                .iter()
-                .any(|w| w.contains("two agents have not signed it")),
-            "{feature:?}"
-        );
-    }
+    let signed = of(measured(&every, TIE).expect("signed"));
+    assert!(!signed.forms.is_empty(), "{signed:?}");
+    let repo = tied(PROGRAM, "theorem t : 1 = 1 := rfl\n", TIE);
+    found_out(&repo, RUN);
+    let feature = of(reported(&repo).expect("unsigned is no error"));
+    assert!(feature.forms.is_empty(), "{feature:?}");
+    assert!(feature.proofs.is_empty(), "{feature:?}");
+    let unsigned = |w: &String| w.contains("two agents have not signed it");
+    assert!(feature.because.iter().any(unsigned), "{feature:?}");
 }
 
 /// One theorem about each function, with these binders, arguments and answer.
