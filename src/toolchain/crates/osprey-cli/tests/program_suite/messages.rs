@@ -330,10 +330,7 @@ fn function(maker: &mut Maker, at: usize) -> Function {
     for _ in 0..maker.dice.roll(5) {
         let (name, depth) = (format!("v{}", maker.next()), 1 + maker.dice.roll(2));
         let (code, step) = binding(maker, &mut names, &name, depth);
-        // Nothing but the binding says what a bare `Error` could have held.
-        let bare = code.starts_with("Success {") || code.starts_with("Error {");
-        let note = if bare { ": Result<string, string>" } else { "" };
-        lines = format!("{lines}  let {name}{note} = {code}\n");
+        lines = format!("{lines}  let {name} = {code}\n");
         if maker.dice.roll(3) == 0 {
             // Freed memory is handed out again, over whatever still reads it.
             lines = format!("{lines}  let {name}n = noise({at})\n");

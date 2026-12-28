@@ -58,3 +58,47 @@ stagedCase () =
         Text content => content
 
 test "a let-aliased closure keeps its pinned instantiation" (\() => checkAll "sidebars" [plainCase () == "2:7", stagedCase () == "2:2"])
+
+// #942: an empty list or map, or a bare `Error`, bound to a name says nothing of
+// what it could have held. Each use says it, and two uses may differ.
+type Person =
+    name : string
+    age : int
+
+words = []
+table = Map ()
+failed = Error (message = "failed")
+
+marked k = match listGet words k
+    Success value => value + "!"
+    Error _ => "none"
+
+named k = match listGet words k
+    Success value => value.name
+    Error _ => "nobody"
+
+person k = listGet words k ?: Person(name = "Ann", age = 3)
+
+small : int -> int32
+small k = listGet words k ?: 7
+
+first () = match words
+    [word, ..._] => word
+    _ => "empty"
+
+local k =
+    own = []
+    parseInt (listGet own k ?: "") ?: 0
+
+deep k = match mapGet table k ?: Error (message = "deep")
+    Success value => "${value + 1.5}"
+    Error message => message
+
+test "an empty value is of the type each use gives it" (\() =>
+    check "text" "none empty no" "${marked 0} ${first ()} ${listGet words 1 ?: "no"}"
+    check "record" "nobody Ann 3" "${named 0} ${(person 1).name} ${(person 1).age}"
+    check "number" "7 2.5 true 0" "${small 0} ${listGet words 2 ?: 2.5} ${listGet words 0 ?: true} ${local 2}"
+    check "list" "[1, 2] [\"x\"]" "${listGet words 0 ?: [1, 2]} ${listAppend words "x"}"
+    check "map" "gone 4 deep" "${mapGet table "a" ?: "gone"} ${mapGet table "a" ?: 4} ${deep "b"}"
+    check "walked" "[] 1.5 0" "[${join (mapList words (\w => w + "x")) ","}] ${foldList words 1.5 (\(_a, w) => w)} ${length (filterList words (\w => w == "q"))}"
+    check "error" "z 4 1.5" "${failed ?: "z"} ${failed ?: 4} ${failed ?: 1.5}")

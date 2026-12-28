@@ -114,6 +114,10 @@ fn element_word(
     let descriptor = crate::types::elem_tag(&cg.prog, inferred.as_ref())
         .or_else(|| crate::llty::elem_of_tag(collection, tag));
     let mut value = crate::conv::from_word(cg, raw, descriptor.as_deref());
+    // Nothing types the elements of a `[]` that is used at more than one type:
+    // what the element meets says what it is (#942).
+    value.untyped_word =
+        descriptor.is_none() && inferred.as_ref().is_none_or(osprey_types::has_type_var);
     value.inferred_type = inferred;
     value
 }
