@@ -3,11 +3,11 @@
 type Tree = Leaf | Node { left: Tree, value: int, right: Tree }
 type Chain = End | Link { value: int, name: string, next: Chain }
 
-fn build(depth: int, value: int) -> Tree = match depth {
+fn build(depth, value) = match depth {
     0 => Leaf
     _ => Node { left: build(wrapSub(depth, 1), wrapMul(value, 2)), value: value, right: build(wrapSub(depth, 1), wrapAdd(wrapMul(value, 2), 1)) }
 }
-fn inc(t: Tree) -> Tree = match t {
+fn inc(t) = match t {
     Leaf => Leaf
     Node { left, value, right } => Node { left: inc(left), value: wrapAdd(value, 1), right: inc(right) }
 }
@@ -15,28 +15,28 @@ fn incGeneric(t) = match t {
     Leaf => Leaf
     Node { left, value, right } => Node { left: incGeneric(left), value: wrapAdd(value, 1), right: incGeneric(right) }
 }
-fn mirror(t: Tree) -> Tree = match t {
+fn mirror(t) = match t {
     Leaf => Leaf
     Node { left, value, right } => Node { left: mirror(right), value: wrapAdd(value, 1), right: mirror(left) }
 }
-fn sum(t: Tree) -> int = match t {
+fn sum(t) = match t {
     Leaf => 0
     Node { left, value, right } => wrapAdd(wrapAdd(sum(left), value), sum(right))
 }
-fn chain(n: int) -> Chain = match n {
+fn chain(n) = match n {
     0 => End
     _ => Link { value: n, name: "link", next: chain(wrapSub(n, 1)) }
 }
-fn incChain(c: Chain) -> Chain = match c {
+fn incChain(c) = match c {
     End => End
     Link { value, name, next } => Link { value: wrapAdd(value, 1), name: name, next: incChain(next) }
 }
-fn sumChain(c: Chain) -> int = match c {
+fn sumChain(c) = match c {
     End => 0
     Link { value, name, next } => wrapAdd(wrapAdd(value, length(name)), sumChain(next))
 }
 
-fn mapped(t: Tree, n: int) -> Tree = match n {
+fn mapped(t, n) = match n {
     0 => t
     _ => mapped(inc(t), wrapSub(n, 1))
 }
@@ -44,16 +44,16 @@ fn generic(t, n) = match n {
     0 => t
     _ => generic(incGeneric(t), wrapSub(n, 1))
 }
-fn mirrored(t: Tree, n: int) -> Tree = match n {
+fn mirrored(t, n) = match n {
     0 => t
     _ => mirrored(mirror(t), wrapSub(n, 1))
 }
-fn chained(c: Chain, n: int) -> Chain = match n {
+fn chained(c, n) = match n {
     0 => c
     _ => chained(incChain(c), wrapSub(n, 1))
 }
 // The shared twin: `before` still holds the old tree, so each step copies it.
-fn shared(t: Tree, n: int, seen: int) -> int = match n {
+fn shared(t, n, seen) = match n {
     0 => wrapAdd(seen, sum(t))
     _ => {
         let before = t

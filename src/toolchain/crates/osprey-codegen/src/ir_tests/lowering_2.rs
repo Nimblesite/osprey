@@ -533,12 +533,14 @@ fn result_match_success_and_error_arms() {
     );
 }
 
-/// Reference counting copies a record's fields whether or not the function owns
-/// the record, so a record threaded through functions that return a `Result` is
-/// lent all the way down: no call counts it (#868). A function that hands the
-/// record itself back, or stores it, still takes it over.
+/// [MEM-REUSE-WHEN] A function that updates a record owns it, so a record
+/// threaded through functions that return a `Result` is given, never counted,
+/// all the way down: the caller past its last read moves its reference in, and
+/// the update keeps the block. Before in-place reuse the record was lent and
+/// every update counted the fields it kept (#868); owning it now saves the
+/// block and those counts. A function that stores the record takes it over too.
 #[test]
-fn a_record_threaded_through_result_functions_is_lent() {
+fn a_record_threaded_through_result_functions_is_given_and_kept() {
     let ir = module(
         "type Machine = { names: List<string>, phase: string, steps: int }\n\
          type Moved = { whole: Machine, used: bool }\n\
@@ -564,26 +566,40 @@ fn a_record_threaded_through_result_functions_is_lent() {
     );
     let counts = |name: &str| {
         let body = function_body(&ir, &format!(" @{name}(i8* %$p0"));
-        let calls = |callee: &str| body.matches(&format!("call void @{callee}(")).count();
+        let calls = |callee: &str| body.matches(&format!(" @{callee}(")).count();
         (
             calls("osp_retain"),
             body.matches("store i8* %$p0, i8** %arc.s").count(),
+            calls("osp_reuse"),
         )
     };
     assert_eq!(
         counts("forward"),
-        (0, 0),
-        "the record is only passed on:\n{ir}"
+        (0, 1, 0),
+        "the record is taken over and moved on, never counted:\n{ir}"
     );
-    // The copy keeps `names` and `phase`, one count each.
+    // The update keeps the block: no kept field is counted, and no `Machine`
+    // block is asked for.
     assert_eq!(
         counts("advance"),
-        (2, 0),
-        "only the kept fields are counted:\n{ir}"
+        (0, 1, 1),
+        "the update reuses the record it owns:\n{ir}"
+    );
+    let advance = function_body(&ir, " @advance(i8* %$p0");
+    assert!(
+        advance.contains("call i8* @osp_reuse(i8* %$p0, "),
+        "the parameter itself is what is reused:\n{advance}"
+    );
+    assert_eq!(
+        advance
+            .matches("{ i64, i8*, i8*, i64 }* null, i64 1")
+            .count(),
+        1,
+        "the record's size is taken once, for the reuse, and no second block is made:\n{advance}"
     );
     assert_eq!(
         counts("wrap"),
-        (0, 1),
+        (0, 1, 0),
         "a stored record is taken over:\n{ir}"
     );
 }

@@ -37,6 +37,38 @@ fn ends(n: i64) -> String {
     }
 }
 
+/// [MEM-REUSE-SAFETY] Two text fields change places on every step.
+fn swapped(n: i64) -> String {
+    if n % 2 == 0 {
+        format!("|ü|{n}")
+    } else {
+        format!("ü||{n}")
+    }
+}
+
+/// The label written last is the one for step 1; no step leaves the first.
+fn relabeled(n: i64) -> String {
+    if n == 0 {
+        "|ü|0".to_owned()
+    } else {
+        "é1|ü|0".to_owned()
+    }
+}
+
+/// The first item of a list that `n` steps appended to: none before a step.
+fn first(n: i64, item: i64) -> i64 {
+    if n == 0 {
+        -1
+    } else {
+        item
+    }
+}
+
+/// `untouched` before any step, `changed` after one or more.
+fn after(n: i64, untouched: &str, changed: &str) -> String {
+    if n == 0 { untouched } else { changed }.to_owned()
+}
+
 /// One variant of one row: its names and its answer after `n` steps.
 pub(crate) type Case = (&'static str, &'static str, fn(i64) -> String);
 
@@ -50,6 +82,13 @@ pub(crate) const CASES: &[Case] = &[
     ("record", "matched", |n| format!("{n} {}", 7 + n.min(6))),
     ("record", "wide", |n| format!("{n} n 0.5 true 7 t")),
     ("record", "shared", twice),
+    ("record", "swapped", swapped),
+    ("record", "selfStored", |_| "|ü|0".to_owned()),
+    ("record", "relabeled", relabeled),
+    ("record", "inList", twice),
+    ("record", "inClosure", twice),
+    ("record", "inMap", twice),
+    ("record", "inFiber", twice),
     ("variant", "same", |n| (n + 7).to_string()),
     ("variant", "other", flipped),
     ("variant", "generic", |n| (n + 7).to_string()),
@@ -67,12 +106,14 @@ pub(crate) const CASES: &[Case] = &[
     ("nested", "rebuilt", |n| format!("{n} in {n} out")),
     ("nested", "inlined", |n| format!("{n} in {n} out")),
     ("nested", "shared", twice),
-    ("field", "plain", |n| format!("{n} {n} {n}")),
-    ("field", "called", |n| format!("{n} {n} {}", 2 * n)),
-    ("field", "named", |n| format!("{n} {n} {n}")),
-    ("field", "folded", |n| format!("{n} {n} 0")),
+    ("field", "plain", |n| format!("{n} {n} {}", first(n, n))),
+    ("field", "called", |n| {
+        format!("{n} {n} {}", first(n, 2 * n))
+    }),
+    ("field", "named", |n| format!("{n} {n} {}", first(n, n))),
+    ("field", "folded", |n| format!("{n} {n} {}", first(n, 0))),
     ("field", "untouched", |n| format!("{n} {n} kept")),
-    ("field", "mapped", |n| format!("{n} 1 1")),
+    ("field", "mapped", |n| format!("{n} 1 {}", n.min(1))),
     ("field", "shared", twice),
     ("result", "matched", |n| n.to_string()),
     ("result", "direct", |n| n.to_string()),
@@ -83,11 +124,11 @@ pub(crate) const CASES: &[Case] = &[
     ("list", "filtered", |_| "1000 0 999".to_owned()),
     ("list", "reversed", ends),
     ("list", "sorted", |_| "1000 0 999".to_owned()),
-    ("list", "sortedBy", |_| "1000 999 0".to_owned()),
+    ("list", "sortedBy", |n| after(n, "1000 0 999", "1000 999 0")),
     ("list", "joined", |_| "1000 0 999".to_owned()),
     ("list", "shared", twice),
     ("map", "fresh", |_| "3 1 2 -1".to_owned()),
-    ("map", "kept", |_| "3 1 1 -1".to_owned()),
-    ("map", "merged", |_| "3 1 9 -1".to_owned()),
-    ("map", "shared", |_| "2".to_owned()),
+    ("map", "kept", |n| after(n, "3 1 2 -1", "3 1 1 -1")),
+    ("map", "merged", |n| after(n, "3 1 2 -1", "3 1 9 -1")),
+    ("map", "shared", |n| after(n, "3", "2")),
 ];

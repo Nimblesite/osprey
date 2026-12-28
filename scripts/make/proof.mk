@@ -399,7 +399,7 @@ _test_layout_proofs:
 _test_arc_count_proofs:
 	bash scripts/proof/source-proofs.sh arc-count src/toolchain/compiler/runtime/arc_count.lean ArcCountProofs.lean
 	$(call with_proofs,arc-count)/proof-guard.sh --audit _test_arc_count_proofs
-	bash scripts/proof/rules-agree.sh arc_count osp_count_ OSP_ARC_COUNT 64
+	bash scripts/proof/rules-agree.sh arc_count osp_count_ OSP_ARC_COUNT 1664
 
 # [PROOF-KERNEL-NAMES] [PROOF-KERNEL-ATTACK] The proof kernel goes by what a name declares, never by
 # the name, and a change to its trusted code since KERNEL_BASE comes with a test that attacks it.

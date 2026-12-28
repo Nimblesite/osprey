@@ -3,7 +3,7 @@
 type Inner = { hits: int, label: string }
 type Outer = { inner: Inner, round: int, note: string }
 
-fn step(o: Outer) -> Outer = {
+fn step(o: Outer) = {
     let inner = o.inner
     o { inner: inner { hits: wrapAdd(inner.hits, 1) }, round: wrapAdd(o.round, 1) }
 }
@@ -13,7 +13,7 @@ fn stepGeneric(o) = {
 }
 fn rebuild(o: Outer) -> Outer = Outer { inner: Inner { hits: wrapAdd(o.inner.hits, 1), label: o.inner.label }, round: wrapAdd(o.round, 1), note: o.note }
 
-fn named(o: Outer, n: int) -> Outer = match n {
+fn named(o, n) = match n {
     0 => o
     _ => named(step(o), wrapSub(n, 1))
 }
@@ -21,11 +21,11 @@ fn generic(o, n) = match n {
     0 => o
     _ => generic(stepGeneric(o), wrapSub(n, 1))
 }
-fn rebuilt(o: Outer, n: int) -> Outer = match n {
+fn rebuilt(o, n) = match n {
     0 => o
     _ => rebuilt(rebuild(o), wrapSub(n, 1))
 }
-fn inlined(o: Outer, n: int) -> Outer = match n {
+fn inlined(o: Outer, n) = match n {
     0 => o
     _ => {
         let inner = o.inner
@@ -33,7 +33,7 @@ fn inlined(o: Outer, n: int) -> Outer = match n {
     }
 }
 // The shared twin: `before` still holds the old records, so each step copies both.
-fn shared(o: Outer, n: int, seen: int) -> int = match n {
+fn shared(o, n, seen) = match n {
     0 => wrapAdd(seen, o.inner.hits)
     _ => {
         let before = o
@@ -41,7 +41,7 @@ fn shared(o: Outer, n: int, seen: int) -> int = match n {
         shared(after, wrapSub(n, 1), wrapAdd(seen, wrapSub(after.inner.hits, before.inner.hits)))
     }
 }
-fn show(o: Outer) -> string = "${o.inner.hits} ${o.inner.label} ${o.round} ${o.note}"
+fn show(o: Outer) = "${o.inner.hits} ${o.inner.label} ${o.round} ${o.note}"
 
 let variant = listGet(args(), 0) ?: ""
 let steps = parseInt(listGet(args(), 1) ?: "0") ?: 0

@@ -193,8 +193,16 @@ main () = print (toString (render ([1.0, 2.0], Held(y = 0.0, out = []))))
             .next()
             .expect("body");
         assert_eq!(owned(body), (expected, 0), "{body}");
+        // [MEM-REUSE-RECORD] Neither fold asks for a record each step: a fresh
+        // seed is written where it is, and one the caller passed is kept by
+        // `osp_reuse` when the fold is its only owner.
         assert_eq!(
             body.matches("call i8* @osp_alloc_tagged_noinit").count(),
+            0,
+            "{body}"
+        );
+        assert_eq!(
+            body.matches("call i8* @osp_reuse(").count(),
             1 - expected,
             "{body}"
         );

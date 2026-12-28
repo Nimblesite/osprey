@@ -48,6 +48,13 @@ pub(crate) fn is_gc_mode() -> bool {
     GC_MODE.load(Ordering::Relaxed)
 }
 
+/// Whether a value may be rewritten in the block it has [MEM-REUSE-WHEN]:
+/// only where references are counted. Tracing collection keeps no count, and
+/// ownership frees statically.
+pub(crate) fn reuses(cg: &Codegen) -> bool {
+    !is_gc_mode() && !cg.ownership.on
+}
+
 /// Inform codegen whether the tracing-GC backend is active so ARC-only unwind
 /// owner frames are omitted under `--memory=gc` ([MULTI-COST-ABORT]).
 pub fn set_gc_mode(on: bool) {

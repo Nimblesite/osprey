@@ -3,16 +3,16 @@
 type State = { count: int, total: int }
 type Wide = { count: int, name: string, ratio: float, flag: bool, total: int, tail: string }
 
-fn bump(s: State) -> State = s { count: wrapAdd(s.count, 1) }
+fn bump(s) -> State = s { count: wrapAdd(s.count, 1) }
 fn bumpGeneric(s) = s { count: wrapAdd(s.count, 1) }
 fn rebuild(s: State) -> State = State { count: wrapAdd(s.count, 1), total: s.total }
-fn bumpWide(s: Wide) -> Wide = s { count: wrapAdd(s.count, 1) }
-fn bumpMatch(s: State) -> State = match s.count > 5 {
+fn bumpWide(s) -> Wide = s { count: wrapAdd(s.count, 1) }
+fn bumpMatch(s) -> State = match s.count > 5 {
     true => s { count: wrapAdd(s.count, 1) }
     false => s { count: wrapAdd(s.count, 1), total: wrapAdd(s.total, 1) }
 }
 
-fn named(s: State, n: int) -> State = match n {
+fn named(s, n) = match n {
     0 => s
     _ => named(bump(s), wrapSub(n, 1))
 }
@@ -20,24 +20,24 @@ fn generic(s, n) = match n {
     0 => s
     _ => generic(bumpGeneric(s), wrapSub(n, 1))
 }
-fn inlined(s: State, n: int) -> State = match n {
+fn inlined(s, n) -> State = match n {
     0 => s
     _ => inlined(s { count: wrapAdd(s.count, 1) }, wrapSub(n, 1))
 }
-fn rebuilt(s: State, n: int) -> State = match n {
+fn rebuilt(s, n) = match n {
     0 => s
     _ => rebuilt(rebuild(s), wrapSub(n, 1))
 }
-fn matched(s: State, n: int) -> State = match n {
+fn matched(s, n) = match n {
     0 => s
     _ => matched(bumpMatch(s), wrapSub(n, 1))
 }
-fn wide(s: Wide, n: int) -> Wide = match n {
+fn wide(s, n) = match n {
     0 => s
     _ => wide(bumpWide(s), wrapSub(n, 1))
 }
 // The shared twin: `before` still holds the old record, so each step copies.
-fn shared(s: State, n: int, seen: int) -> int = match n {
+fn shared(s, n, seen) = match n {
     0 => wrapAdd(seen, s.count)
     _ => {
         let before = s
@@ -46,11 +46,74 @@ fn shared(s: State, n: int, seen: int) -> int = match n {
     }
 }
 
-fn show(s: State) -> string = "${s.count} ${s.total}"
+// [MEM-REUSE-SAFETY] Text fields stored over each other and over themselves, and
+// a second owner held where the update cannot see it: in a list, a closure, a
+// map and another fiber. Each reads the old record back after the update.
+type Tag = { label: string, other: string, count: int }
+fn swap(t) -> Tag = t { label: t.other, other: t.label, count: wrapAdd(t.count, 1) }
+fn same(t) -> Tag = t { label: t.label }
+fn relabel(t, n) -> Tag = t { label: "é${n}" }
+fn peekCount(t: Tag) = t.count
+fn swapped(t, n) = match n {
+    0 => t
+    _ => swapped(swap(t), wrapSub(n, 1))
+}
+fn selfStored(t, n) = match n {
+    0 => t
+    _ => selfStored(same(t), wrapSub(n, 1))
+}
+fn relabeled(t, n) = match n {
+    0 => t
+    _ => relabeled(relabel(t, n), wrapSub(n, 1))
+}
+fn inList(t, n, seen) = match n {
+    0 => wrapAdd(seen, t.count)
+    _ => {
+        let keep = [t]
+        let after = swap(t)
+        let old = match listGet(keep, 0) {
+            Success { value } => value.count
+            Error { message: _ } => -1000
+        }
+        inList(after, wrapSub(n, 1), wrapAdd(seen, wrapSub(after.count, old)))
+    }
+}
+fn inClosure(t, n, seen) = match n {
+    0 => wrapAdd(seen, t.count)
+    _ => {
+        let peek = fn() => t.count
+        let after = swap(t)
+        inClosure(after, wrapSub(n, 1), wrapAdd(seen, wrapSub(after.count, peek())))
+    }
+}
+fn inMap(t, n, seen) = match n {
+    0 => wrapAdd(seen, t.count)
+    _ => {
+        let keep = mapSet(Map(), "k", t)
+        let after = swap(t)
+        let old = match mapGet(keep, "k") {
+            Success { value } => value.count
+            Error { message: _ } => -1000
+        }
+        inMap(after, wrapSub(n, 1), wrapAdd(seen, wrapSub(after.count, old)))
+    }
+}
+fn inFiber(t, n, seen) = match n {
+    0 => wrapAdd(seen, t.count)
+    _ => {
+        let reader = spawn peekCount(t)
+        let after = swap(t)
+        inFiber(after, wrapSub(n, 1), wrapAdd(seen, wrapSub(after.count, await(reader))))
+    }
+}
+fn showTag(t) = "${t.label}|${t.other}|${t.count}"
+
+fn show(s: State) = "${s.count} ${s.total}"
 
 let variant = listGet(args(), 0) ?: ""
 let steps = parseInt(listGet(args(), 1) ?: "0") ?: 0
 let start = State { count: 0, total: 7 }
+let tagged = Tag { label: "", other: "ü", count: 0 }
 print(match variant {
     "named" => show(named(start, steps))
     "generic" => show(generic(start, steps))
@@ -62,5 +125,12 @@ print(match variant {
         "${w.count} ${w.name} ${w.ratio} ${w.flag} ${w.total} ${w.tail}"
     }
     "shared" => "${shared(start, steps, 0)}"
+    "swapped" => showTag(swapped(tagged, steps))
+    "selfStored" => showTag(selfStored(tagged, steps))
+    "relabeled" => showTag(relabeled(tagged, steps))
+    "inList" => "${inList(tagged, steps, 0)}"
+    "inClosure" => "${inClosure(tagged, steps, 0)}"
+    "inMap" => "${inMap(tagged, steps, 0)}"
+    "inFiber" => "${inFiber(tagged, steps, 0)}"
     _ => "unknown variant"
 })

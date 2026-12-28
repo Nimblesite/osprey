@@ -17,6 +17,9 @@ use std::process::Command;
 
 const FEW: i64 = 100;
 const MANY: i64 = 300;
+/// Step counts run for their answer and for nothing left live: no step, one
+/// step (the first update of a value the program's top level still owns) and two.
+const EDGES: [i64; 3] = [0, 1, 2];
 const ROWS: &[&str] = &[
     "record",
     "variant",
@@ -48,7 +51,7 @@ fn built(row: &str) -> PathBuf {
     let out = Path::new(env!("CARGO_TARGET_TMPDIR")).join(format!("reuse_{row}"));
     let build = launcher::osprey()
         .arg(fixtures().join(format!("{row}.osp")))
-        .args(["--memory=arc", "--compile", "-o"])
+        .args(["--memory=arc", "--warnings-as-errors", "--compile", "-o"])
         .arg(&out)
         .output();
     let ok = build.as_ref().is_ok_and(|done| done.status.success());
@@ -94,6 +97,12 @@ fn run(program: &Path, case: &Case, steps: i64) -> Result<(i64, i64), String> {
 /// What is wrong with one variant, or nothing.
 fn fault(program: &Path, case: &Case) -> Option<String> {
     let (row, variant, _) = case;
+    if let Some(wrong) = EDGES
+        .iter()
+        .find_map(|steps| run(program, case, *steps).err())
+    {
+        return Some(wrong);
+    }
     let measured = run(program, case, FEW).and_then(|few| Ok((few, run(program, case, MANY)?)));
     let ((few_blocks, few_peak), (many_blocks, many_peak)) = match measured {
         Ok(counts) => counts,

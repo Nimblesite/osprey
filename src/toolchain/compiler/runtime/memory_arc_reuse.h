@@ -10,11 +10,13 @@
 // the old block is let go, so every other owner still reads the old value
 // [MEM-REUSE-SAFETY] (Perceus TR §2.4, reuse analysis).
 
-// Whether the caller's reference is the only one to a block of this shape.
+// Whether the caller's reference is the only one to a block of this shape. The
+// decision is `reusable` of arc_count.lean, generated into arc_count.h: only
+// the header load is written here. A foreign address has no header to ask.
 static int arc_reusable(const void *body, int64_t size, int64_t meta) {
   heap_lock();
   const OspArcHdr *h = arc_lookup_body((uintptr_t)body);
-  int sole = h && h->rc == 1 && h->meta == meta && (int64_t)h->size == size;
+  int sole = h && osp_count_reusable((int64_t)h->rc, h->meta, (int64_t)h->size, meta, size);
   g_reused += (size_t)(sole && g_arc_track);
   heap_unlock();
   return sole;

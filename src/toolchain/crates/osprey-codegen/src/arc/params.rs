@@ -325,6 +325,8 @@ pub(crate) fn infer(cg: &mut Codegen, program: &Program) {
         // counting retains the part either way, so owning the whole would add a
         // retain and a release to every call and save none (#868).
         let parts = cg.ownership.on;
+        // An update of a parameter the function owns keeps its block [MEM-REUSE-WHEN].
+        let reuses = super::reuses(cg);
         // A part that is a plain number is copied out, not taken.
         let takes = parts && cg.fn_ret_ltype(name).is_some_and(LType::is_managed_ptr);
         let param_types = cg
@@ -342,7 +344,7 @@ pub(crate) fn infer(cg: &mut Codegen, program: &Program) {
                     || (takes && yields_part(body, &p.name))
                     || (takes
                         && stores_managed_part(cg, AstNode::Expression(body), &p.name, param_ty))
-                    || stores(AstNode::Expression(body), &p.name, parts))
+                    || stores(AstNode::Expression(body), &p.name, parts || reuses))
                     && !rebinds(AstNode::Expression(body), &p.name)
             })
             .collect();

@@ -64,4 +64,35 @@ theorem owners_are_counted (rc : Int64) (header : rc.toInt32.toInt64 = rc) :
   all_goals unfold largest at *
   all_goals (repeat' split) <;> omega
 
+/-- [MEM-REUSE-RULE] [MEM-REUSE-SAFETY] A block is written in place exactly when its header says three things: it has
+    one owner, its layout word is the one the new value needs, and so is its size. With one owner, the caller that asks
+    is that owner, so no other part of the program can read the write; and that owner's release is the one `frees`
+    reclaims the block for, so keeping the block instead loses nothing and frees nothing twice. A block that is parked
+    (0), immortal (below 0) or has a second owner is never written.
+    Given header: src/toolchain/compiler/runtime/memory_arc_reuse.h#arc_reusable (it widens the header's `int32_t rc` and `uint32_t size` to `int64_t` and passes `h->meta` before calling `osp_count_reusable`)
+    If this is false: a value that another owner still holds is overwritten, or a block of another shape is taken
+    for the new value and its children are released by the wrong layout. -/
+theorem reused_only_by_its_one_owner (rc layout size wantedLayout wantedSize : Int64) :
+    (reusable rc layout size wantedLayout wantedSize = true ↔
+      rc.toInt = 1 ∧ layout = wantedLayout ∧ size = wantedSize) ∧
+    (reusable rc layout size wantedLayout wantedSize = true → frees rc = true ∧ counted rc = true) ∧
+    (rc.toInt ≠ 1 → reusable rc layout size wantedLayout wantedSize = false) := by
+  have o : (1 : Int64).toInt = 1 := by decide
+  have z : (0 : Int64).toInt = 0 := by decide
+  have one : (rc == 1) = true ↔ rc.toInt = 1 := by rw [beq_iff_eq, ← Int64.toInt_inj, o]
+  have iff : reusable rc layout size wantedLayout wantedSize = true ↔
+      rc.toInt = 1 ∧ layout = wantedLayout ∧ size = wantedSize := by
+    unfold reusable
+    rw [Bool.and_eq_true, Bool.and_eq_true, one, beq_iff_eq, beq_iff_eq, and_assoc]
+  refine ⟨iff, ?_, ?_⟩
+  · intro h
+    have sole := (iff.mp h).1
+    refine ⟨?_, ?_⟩
+    · unfold frees; exact one.mpr sole
+    · unfold counted; rw [decide_eq_true_iff, Int64.lt_iff_toInt_lt, z]; omega
+  · intro shared
+    cases h : reusable rc layout size wantedLayout wantedSize
+    · rfl
+    · exact absurd (iff.mp h).1 shared
+
 end runtime.ArcCountProofs

@@ -29,6 +29,12 @@ pub(super) struct Reads<'a> {
     /// The insert takes the list only after that, so a builtin reading it there
     /// is not a second read: `listAppend(xs, length(xs))` may move `xs`.
     growing: Vec<String>,
+    /// Bases of the updates being visited [MEM-REUSE-RECORD]: the new field
+    /// values are lowered before the update takes its base.
+    updating: Vec<String>,
+    /// Whether what is being visited is a `match` subject whose arms bind
+    /// nothing: its value is used up before any arm runs [MEM-REUSE-WHEN].
+    early: bool,
     /// Whether the list builtins' names still mean the builtins.
     builtins: bool,
 }
@@ -51,6 +57,12 @@ fn apart(paths: &BTreeMap<String, u8>) -> bool {
     let within = |outer: &String, inner: &String| inner.starts_with(&format!("{outer}."));
     paths.values().all(|reads| *reads == 1)
         && !paths.keys().any(|p| paths.keys().any(|q| within(p, q)))
+}
+
+/// Whether no arm binds a name: nothing of the subject outlives the choice.
+fn binds_nothing(arms: &[osprey_ast::MatchArm]) -> bool {
+    let binds = |arm: &osprey_ast::MatchArm| osprey_ast::freevars::pattern_bindings(&arm.pattern);
+    arms.iter().all(|arm| binds(arm).is_empty())
 }
 
 /// The expression an interpolated part embeds, if it embeds one.
@@ -101,6 +113,13 @@ impl<'ctx> Reads<'ctx> {
             .map(|(name, _)| name)
     }
 
+    /// Whether a field read out of `root` here is over before anything takes
+    /// `root`: in a new field value of an update of `root`, or in a `match`
+    /// subject with nothing having read `root` whole before it.
+    fn ends_first(&self, root: &str) -> bool {
+        self.updating.iter().any(|base| base == root) || (self.early && !self.whole.contains(root))
+    }
+
     /// `name` is read `count` more times on the path being visited.
     pub(super) fn add(&mut self, name: &str, count: u8) {
         self.count(name, count);
@@ -142,6 +161,8 @@ impl<'ctx> Reads<'ctx> {
             Expr::List(items, _) => self.visit_all(items),
             Expr::InterpolatedStr(parts) => self.visit_all(parts.iter().filter_map(embedded)),
             Expr::FieldAccess { target, .. } => match field_path(e) {
+                // Read before the update takes its base: no second read.
+                Some((root, _)) if self.ends_first(root) => {}
                 Some((root, path)) => self.add_part(root, path),
                 None => self.visit(target),
             },
@@ -152,8 +173,12 @@ impl<'ctx> Reads<'ctx> {
             }
             // An updated copy reads its base once, then each new field.
             Expr::Update { record, fields } => {
-                self.add(record, 1);
+                let reuses = self.cg.is_some_and(super::reuses);
+                self.updating.extend(reuses.then(|| record.clone()));
                 self.visit_all(fields.iter().map(|field| &field.value));
+                self.updating
+                    .truncate(self.updating.len() - usize::from(reuses));
+                self.add(record, 1);
             }
             _ => self.visit_control(e),
         }
@@ -175,7 +200,10 @@ impl<'ctx> Reads<'ctx> {
                 op, left, right, ..
             } => self.binary(op, left, right),
             Expr::Match { value, arms } => {
+                let outer = self.early;
+                self.early = self.cg.is_some_and(super::reuses) && binds_nothing(arms);
                 self.before_insert(value, arms.iter().map(|arm| &arm.body));
+                self.early = outer;
                 let builtins = self.builtins;
                 self.branches(
                     arms.iter()
@@ -266,6 +294,8 @@ impl<'ctx> Reads<'ctx> {
             let mut reads = Reads {
                 cg: self.cg,
                 growing: self.growing.clone(),
+                updating: self.updating.clone(),
+                whole: self.whole.clone(),
                 builtins,
                 ..Reads::default()
             };

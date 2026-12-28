@@ -69,13 +69,13 @@
         "formal_verification": {
           "correct_by_construction": {
             "proven": 13,
-            "total": 2184,
+            "total": 2187,
             "percent": 0.59,
             "of": "functions"
           },
           "ir_to_lean": {
             "proven": 0,
-            "total": 2184,
+            "total": 2187,
             "percent": 0,
             "of": "functions"
           }

@@ -36,7 +36,7 @@ pub(crate) use moves::{
     sealed as sealed_moves,
 };
 pub(crate) use ownership::{
-    is_gc_mode, is_requested as is_ownership_mode, second_owner, second_owner_of,
+    is_gc_mode, is_requested as is_ownership_mode, reuses, second_owner, second_owner_of,
     verdict as ownership_verdict, OwnershipCheck,
 };
 pub use ownership::{set_gc_mode, set_ownership_check, Need, OtherUse, SecondOwner};
