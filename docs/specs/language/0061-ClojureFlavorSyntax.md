@@ -1,6 +1,6 @@
 # Clojure Flavor Syntax
 
-The Clojure flavor compiles ordinary Clojure, as Clojure programmers write it, to a native program. There is no JVM and no Clojure at run time. A program needs no type annotation: every value is Osprey's [`any`](0004-TypeSystem.md#any--type-any), and the compiler writes the matches that find out what a value is.
+The Clojure flavor compiles ordinary Clojure, as Clojure programmers write it, to a native program. There is no JVM and no Clojure at run time. A program needs no type annotation: every value is Osprey's [`any`](0004-TypeSystem.md#the-any-type--type-any), and the compiler writes the matches that find out what a value is.
 
 ```clojure
 ;; osprey: flavor=clojure
