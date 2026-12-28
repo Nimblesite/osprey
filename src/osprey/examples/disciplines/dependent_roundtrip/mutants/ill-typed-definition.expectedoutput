@@ -1,1 +1,1 @@
-target/disciplines/dependent_roundtrip/src/sums.ospml:14:5: dependent/kernel: type mismatch: `(fun (n : Nat) => n)` has type `(Nat → Nat)` but `(Nat → Word)` was expected
+target/disciplines/dependent_roundtrip/src/sums.ospml:26:5: dependent/kernel: type mismatch: `9223372036854775808` has type `Nat` but `Bool` was expected

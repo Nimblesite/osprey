@@ -2,8 +2,7 @@ namespace proof
 
 
 (** A parsed theorem of the M2 surface: `theorem name binders : type := term`.
-    The reader below is a whitespace-delimited demo tokenizer, not a lexer:
-    `p:=h`, `p→q` and `∀p` must be written with spaces around every token. *)
+    The reader below is a whitespace-delimited demo tokenizer, not a lexer: `p:=h`, `p→q` and `∀p` must be written with spaces around every token. *)
 type Surfaced =
     theoremName : string
     statement : Term
@@ -17,14 +16,12 @@ type Parsed =
 (** M2 of the proof plan: the ML proof surface of [PROOF-SURFACE-FLAVORS] for the
     Pi fragment, elaborated directly to kernel terms with no metavariables.
     Names bound by binders become de Bruijn indices; any other name is a
-    constant. `A → B` is the non-dependent `Pi`. Both the Unicode and the
-    ASCII spelling of every operator are read. *)
+    constant. `A → B` is the non-dependent `Pi`. Both the Unicode and the ASCII spelling of every operator are read. *)
 module Surface
     (** `theorem name (x : A) ... : type := term` as kernel terms. *)
     export theorem text = keyed (text, "theorem")
 
-    (** `def name (x : A) ... : type := term`: the same line under `def`,
-        which the caller adds as a definition later lines unfold. *)
+    (** `def name (x : A) ... : type := term`: the same line under `def`, which the caller adds as a definition later lines unfold. *)
     export definition text = keyed (text, "def")
 
     keyed (text, keyword) = match tokens text
@@ -163,6 +160,7 @@ module Surface
         "Prop" => Success(value = Parsed(term = Sort Zero, next = satAdd position 1))
         "Type" => Success(value = Parsed(term = Sort (Succ Zero), next = satAdd position 1))
         "" => Error(message = "unexpected end of input")
+        "fun" | "λ" | "∀" | "forall" => expr (rest, position, names)
         name => named (rest, satAdd position 1, names, drop (name, prefixed name))
 
     (** Lean's `@`, which a surface with no implicit argument has no use

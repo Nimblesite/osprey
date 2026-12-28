@@ -151,7 +151,14 @@ module Reduce
 
     stopped (term, args, values) = BetaInput(betaBody = term, betaValues = values, betaRest = args)
 
-    betaApplied (_env, beta) = Again (Terms::apps (Terms::instantiateMany (beta.betaBody, beta.betaValues), beta.betaRest))
+    betaApplied (_env, beta) = Again (betaTerm beta)
+
+    betaTerm beta = Terms::apps (Terms::instantiateMany (beta.betaBody, beta.betaValues), beta.betaRest)
+
+    // β at the head alone: `(fun t => t - 2^64) a` meets `a - 2^64` under one constant, before either side unfolds.
+    headBeta term = match (Terms::spine term).spineHead
+        Lam _ _ _ _ => betaTerm (consumed ((Terms::spine term).spineHead, (Terms::spine term).spineArgs, []))
+        _ => term
 
     (** ι: a recursor applied through its major premise, when the major
         premise reduces to a constructor applied to the family's
@@ -375,7 +382,7 @@ module Reduce
         Direct mutual recursion avoids recursive callback specialization. Implements [PROOF-KERNEL-THEORY]. *)
     export conversion (env, context, left, right, proofs) = match Environment::spent env || Terms::tooDeep left || Terms::tooDeep right
         true => false
-        false => compared (Environment::deeper env, context, left, right, proofs)
+        false => compared (Environment::deeper env, context, headBeta left, headBeta right, proofs)
 
     // Past a bound the two sides count as unequal, which only refuses ([PROOF-KERNEL-TOTAL]).
     compared (env, context, left, right, proofs) = structural (env, context, left, right, proofs) || (proofs && Infer::proofEqual (env, context, left, right)) || StructureEta::equal (env, context, left, right, proofs) || StructureEta::equal (env, context, right, left, proofs)

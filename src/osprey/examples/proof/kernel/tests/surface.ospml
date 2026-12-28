@@ -14,6 +14,7 @@ module SurfaceTests
     (** Runs the surface cases; the testing built-ins report the TAP lines. *)
     export run () =
         keywords ()
+        trailing ()
         numbers ()
         universes ()
         definitions ()
@@ -40,6 +41,14 @@ module SurfaceTests
         test ("a definition's binders close over its type and its value", \() => expectAll [valued "def id (A : Type) (a : A) : A := a" == "id := (fun (A : Type) => (fun (a : A) => a))", valued "def d (A : Type) : Type" == "refused: expected `:=` after the statement of `d`", valued "def d (A : Type) := A" == "refused: expected `:` after the binders of `d`"])
 
         test ("`@` names the same constant or variable", \() => expectAll [stated "theorem t : @Eq a b := p" == stated "theorem t : Eq a b := p", stated "theorem t (x : Prop) : @x := p" == stated "theorem t (x : Prop) : x := p", stated "theorem t : @Eq a b := p" == "((Eq a) b)"])
+
+    // [PROOF-SOURCE-SURFACE] A binder term may end an application without brackets, as Lean prints it.
+    ending () = "theorem t : f a fun (x : A) => x := p"
+
+    bracketed () = "theorem t : f a (fun (x : A) => x) := p"
+
+    trailing () =
+        test ("a binder term ends an application without brackets", \() => expectAll [stated (ending ()) == "((f a) (fun (x : A) => x))", stated (ending ()) == stated (bracketed ()), stated "theorem t : f a λ (x : A) => x := p" == stated (bracketed ()), stated "theorem t : f a ∀ (x : A), x := p" == stated "theorem t : f a (∀ (x : A), x) := p", stated "theorem t : f a forall (x : A), x := p" == stated "theorem t : f a (∀ (x : A), x) := p", stated "theorem t : f a fun (x : A) => g x b := p" == stated "theorem t : f a (fun (x : A) => g x b) := p", stated (ending ()) != stated "theorem t : f (a fun (x : A) => x) := p", startsWith (stated "theorem t : f a fun := p") "refused: ", startsWith (stated "theorem t : f a fun (x : A) := p") "refused: "])
 
     numbers () =
         test ("a numeral is the number, at any size", \() => expectAll [stated "theorem t : P 0 := p" == "(P 0)", stated "theorem t : P 1 := p" == "(P 1)", stated "theorem t : P 9223372036854775807 := p" == "(P 9223372036854775807)", stated "theorem t : P 9223372036854775808 := p" == "(P 9223372036854775808)", stated "theorem t : P 18446744073709551616 := p" == "(P 18446744073709551616)", stated "theorem t : P 340282366920938463463374607431768211456 := p" == "(P 340282366920938463463374607431768211456)"])

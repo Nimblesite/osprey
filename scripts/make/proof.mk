@@ -164,7 +164,7 @@ endef
 
 # A copy of project $(2) changed by command $(4) must be refused with exactly
 # the diagnostics of its golden $(3): the rejected variant of a round trip, or
-# one mutation of it.
+# one mutation of it. Filter $(5), when given, trims each diagnostic before the comparison.
 define discipline_refused
 	@echo "==> [disciplines] $(2): refused as $(3) says..."
 	@$(RM) target/disciplines/$(2)
@@ -174,7 +174,7 @@ define discipline_refused
 	$(4)
 	$(RM) target/disciplines/$(2)/src/*.rejected
 	@./$(BIN) target/disciplines/$(2) --check > target/disciplines/$(2)-refused.txt 2>&1; test $$? -ne 0
-	$(CHECKOUT_RELATIVE) target/disciplines/$(2)-refused.txt | $(DIFF_TEXT) - src/osprey/examples/disciplines/$(2)/$(3)
+	$(CHECKOUT_RELATIVE) target/disciplines/$(2)-refused.txt $(5) | $(DIFF_TEXT) - src/osprey/examples/disciplines/$(2)/$(3)
 	@$(RM) src/osprey/examples/disciplines/$(1)/.osprey src/osprey/packages/$(1)/.osprey src/osprey/examples/disciplines/$(2)/.osprey
 endef
 
@@ -188,14 +188,16 @@ endef
 
 # One mutation of the dependent round trip's checked addition ([PROOF-SOURCE-SURFACE]):
 # `sed` expression $(2) changes src/sums.ospml, and the kernel must refuse the
-# module as mutants/$(1).expectedoutput says. No expression holds a comma.
+# module as mutants/$(1).expectedoutput says. No expression holds a comma. A broken
+# definition fails every theorem that leans on it, and a kernel message prints whole
+# terms, so each golden keeps the place, the kind and the first 160 characters of each.
 DEPENDENT_SUMS := target/disciplines/dependent_roundtrip/src/sums.ospml
 define sums_mutant
-	$(call discipline_refused,dependent,dependent_roundtrip,mutants/$(1).expectedoutput,sed '$(2)' $(DEPENDENT_SUMS) > $(DEPENDENT_SUMS).tmp && mv $(DEPENDENT_SUMS).tmp $(DEPENDENT_SUMS))
+	$(call discipline_refused,dependent,dependent_roundtrip,mutants/$(1).expectedoutput,sed '$(2)' $(DEPENDENT_SUMS) > $(DEPENDENT_SUMS).tmp && mv $(DEPENDENT_SUMS).tmp $(DEPENDENT_SUMS),| cut -c1-160)
 endef
-# The library with `BitVec.add` given its own type as its value: the kernel refuses the certificate.
-DEPENDENT_LIBRARY := target/disciplines/dependent_roundtrip/proofs/int64.ndjson
-LIBRARY_TAMPER = sed 's/"name":1408,"safety":"safe","type":6705,"value":6717/"name":1408,"safety":"safe","type":6705,"value":6705/' src/osprey/examples/disciplines/dependent_roundtrip/proofs/int64.ndjson > $(DEPENDENT_LIBRARY)
+# The library with one definition given its own type as its value: the kernel refuses the certificate.
+DEPENDENT_LIBRARY := target/disciplines/dependent_roundtrip/proofs/words.ndjson
+LIBRARY_TAMPER = sed 's/"name":21\(.\)"safety":"safe"\(.\)"type":66\(.\)"value":75/"name":21\1"safety":"safe"\2"type":66\3"value":66/' src/osprey/examples/disciplines/dependent_roundtrip/proofs/words.ndjson > $(DEPENDENT_LIBRARY)
 
 # One refused module of the bounded round trip (quoted on /docs/guarantees/):
 # mutants/$(1).ospml.rejected replaces src/percent.ospml and must be refused
@@ -249,20 +251,28 @@ _test_disciplines:
 	$(call discipline_refused,bounded,bounded_effects_roundtrip,mutants/ensures-resume.expectedoutput,cp src/osprey/examples/disciplines/bounded_effects_roundtrip/mutants/ensures-resume.ospml.rejected $(EFFECT_VAULT))
 	$(call discipline_roundtrip,dependent,dependent_roundtrip,access.ospml)
 	$(call discipline_refused,dependent,dependent_roundtrip,mutants/unread-contract.expectedoutput,echo '// @requires index in 0..9' >> target/disciplines/dependent_roundtrip/src/access.ospml)
-	$(call sums_mutant,false-sum,s/(answer (word 5) Bool.false) :=/(answer (word 6) Bool.false) :=/)
-	$(call sums_mutant,false-fault,s/(answer (word 9223372036854775808) Bool.true) :=/(answer (word 9223372036854775808) Bool.false) :=/)
-	$(call sums_mutant,false-no-fault,s/(answer (word 0) Bool.false) := @Eq.refl.{1} Answer (answer (word 0) Bool.false)$$/(answer (word 0) Bool.true) := @Eq.refl.{1} Answer (answer (word 0) Bool.true)/)
-	$(call sums_mutant,broken-sum,s/@BitVec.add 64 a b/@BitVec.add 64 a a/)
-	$(call sums_mutant,broken-fault,s/@BitVec.saddOverflow 64 a b/Bool.false/)
-	$(call sums_mutant,swapped-operands-fault,s/@BitVec.saddOverflow 64 a b/@BitVec.saddOverflow 64 a a/)
-	$(call sums_mutant,ill-typed-definition,s/:= BitVec.ofNat 64 n/:= n/)
-	$(call sums_mutant,number-as-word,s/(checkedAdd (word 2) (word 3))/(checkedAdd 2 (word 3))/)
-	$(call sums_mutant,defined-twice,s/def Answer : Type/def Word : Type/)
-	$(call sums_mutant,no-proof,s/def Word : Type := BitVec 64/def Word : Type/)
-	$(call sums_mutant,bad-universe,s/Prod.{0\(.\) 0} Word Bool$$/Prod.{0\1 u} Word Bool/)
-	$(call sums_mutant,wrong-universe,s/Prod.{0\(.\) 0} Word Bool$$/Prod.{0\1 1} Word Bool/)
-	$(call sums_mutant,no-library,/library /d)
-	$(call sums_mutant,missing-library,s|proofs/int64|proofs/none|)
+	$(call sums_mutant,limit-off-by-one,s/def limit : Nat := 18446744073709551616/def limit : Nat := 18446744073709551615/)
+	$(call sums_mutant,half-off-by-one,s/def half : Nat := 9223372036854775808/def half : Nat := 9223372036854775807/)
+	$(call sums_mutant,sign-backwards,s/=> Nat.ble half x$$/=> Nat.ble x half/)
+	$(call sums_mutant,wrap-compares-backwards,s/(Nat.ble limit s) (Nat.sub s limit) s$$/(Nat.ble s limit) (Nat.sub s limit) s/)
+	$(call sums_mutant,sum-unwrapped,s/=> wrap (Nat.add x y)$$/=> Nat.add x y/)
+	$(call sums_mutant,sum-of-one-operand,s/=> wrap (Nat.add x y)$$/=> wrap (Nat.add x x)/)
+	$(call sums_mutant,fault-never,s/def fault : Nat → Nat → Bool := .*/def fault : Nat → Nat → Bool := fun (x y : Nat) => Bool.false/)
+	$(call sums_mutant,fault-always,s/def fault : Nat → Nat → Bool := .*/def fault : Nat → Nat → Bool := fun (x y : Nat) => Bool.true/)
+	$(call sums_mutant,fault-without-not,s/(Bool.not (neg (sum x y))) Bool.false/(neg (sum x y)) Bool.false/)
+	$(call sums_mutant,fault-ignores-second,s/Bool (neg y) \(.Bool.not\)/Bool (neg x) \1/)
+	$(call sums_mutant,fault-on-operand-sign,s/(neg y) Bool.false (neg (sum x y))\(.\)$$/(neg y) Bool.false (neg x)\1/)
+	$(call sums_mutant,claim-without-range,s/theorem true_sum_or_fault : ∀ (x y : Nat)\(.\) Nat.lt x limit → Nat.lt y limit → /theorem true_sum_or_fault : ∀ (x y : Nat)\1 /)
+	$(call sums_mutant,false-sum,s/(sum 2 3) 5 :=/(sum 2 3) 6 :=/)
+	$(call sums_mutant,false-fault,s/(fault 9223372036854775807 1) Bool.true :=/(fault 9223372036854775807 1) Bool.false :=/)
+	$(call sums_mutant,false-no-fault,s/(fault 18446744073709551615 1) Bool.false := @Eq.refl.{1} Bool Bool.false/(fault 18446744073709551615 1) Bool.true := @Eq.refl.{1} Bool Bool.true/)
+	$(call sums_mutant,ill-typed-definition,s/def half : Nat := /def half : Bool := /)
+	$(call sums_mutant,defined-twice,s/def half : Nat/def limit : Nat/)
+	$(call sums_mutant,no-proof,s/def half : Nat := 9223372036854775808/def half : Nat/)
+	$(call sums_mutant,bad-universe,s/@Eq.{1} Nat (sum 2 3)/@Eq.{u} Nat (sum 2 3)/)
+	$(call sums_mutant,wrong-universe,s/@Eq.{1} Nat (sum 2 3)/@Eq.{2} Nat (sum 2 3)/)
+	$(call sums_mutant,no-library,/^    library /d)
+	$(call sums_mutant,missing-library,s|proofs/words|proofs/none|)
 	$(call discipline_refused,dependent,dependent_roundtrip,mutants/tampered-library.expectedoutput,$(LIBRARY_TAMPER))
 	$(call discipline_roundtrip,lean,lean_roundtrip,tally.ospml,$(LEAN_TAMPER))
 	@echo "==> [disciplines] bounded: the checker's protocol assertion suite..."

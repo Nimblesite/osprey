@@ -82,7 +82,7 @@ The program prints `admin true, guest false, via editor ada as editor reads`. Sw
 access.ospml:11:5: dependent/kernel: type mismatch: `a` has type `Admin` but `Editor` was expected
 ```
 
-The project's second module, `sums.ospml`, defines checked 64-bit addition with `def` and states eight pairs as theorems. It adds the line `largest 9223372036854775807`. Those pairs are examples, not a proof for every pair.
+`sums.ospml` proves checked 64-bit addition for every pair of words, with no axiom, and prints `largest 9223372036854775807`. For explanatory value only - code not correct by construction: the compiler's checked add is not generated from it.
 
 ## What is checked today
 

@@ -1,0 +1,7 @@
+target/disciplines/dependent_roundtrip/src/sums.ospml:60:5: dependent/kernel: type mismatch: `(((((pick_false Bool) (neg x)) ((((cond.{1} Bool) (neg y)) (Bool.n
+dependent/kernel: type mismatch: `(((((pick_true Bool) (neg x)) ((((cond.{1} Bool) (neg y)) (Bool.not (neg ((sum x) y)))) Bool.false)) ((((cond.{1} Bool) (neg y
+dependent/kernel: unknown constant `fault_small`
+dependent/kernel: type mismatch: `(((((pick_false Bool) (neg x)) ((((cond.{1} Bool) (neg y)) (Bool.not (neg ((sum x) y)))) Bool.false)) ((((cond.{1} Bool) (neg 
+dependent/kernel: type mismatch: `(((((pick_true Bool) (neg x)) ((((cond.{1} Bool) (neg y)) (Bool.not (neg ((sum x) y)))) Bool.false)) ((((cond.{1} Bool) (neg y
+dependent/kernel: unknown constant `fault_small`
+dependent/kernel: type mismatch: `((Eq.refl.{1} Bool) Bool.true)` has type `(((Eq.{1} Bool) Bool.true) Bool.true)` but `(((Eq.{1} Bool) ((fault 9223372036854775
