@@ -20,7 +20,7 @@
    and not the machine code LLVM makes of that IR.
 
    ASSUMED, NOT PROVED: each runtime call in that IR (`osp_alloc`, `osp_alloc_tagged`, `osp_alloc_tagged_noinit`,
-   `osp_release`, `osp_retain`, `osp_string_compare`, `osp_string_concat`, `osp_string_concat_parts`, `osp_strlen`,
+   `osp_release`, `osp_retain`, `osp_reuse`, `osp_string_compare`, `osp_string_concat`, `osp_string_concat_parts`, `osp_strlen`,
    `osprey_list_append_of`, `osprey_list_append_take`, `osprey_list_append_take_owned`,
    `osprey_list_append_take_owned_cursor`, `osprey_list_builder_new_of`, `osprey_list_builder_push_borrowed`,
    `osprey_list_builder_seal`, `osprey_list_empty`, `osprey_list_get`, `osprey_list_length`, `sprintf_i64`) does
@@ -108,35 +108,56 @@ def relabelSeed (n : Int) : St :=
   t.allocated true 40 3585 [(0, .int 0), (8, .ptr 0 0), (16, .ptr 1 0),
     (24, .ptr 2 0), (32, .int n)] .raw
 
-/-- Run `relabel`, release the old `Wide` it borrowed as its caller does, then
-    release the new one: `(heap at return, heap once the caller let go of the old
-    record, the new record's cells, what is live at the end)`. -/
-def observeRelabel (n : Int) :
-    Option (List (Bool × Nat) × List (Bool × Nat) × List (Option Val) × List Bool) :=
+/-- The cells of a `Wide`: tag, `item`, `names`, `label`, `n`. -/
+def wideCells (blk : Blk) : List (Option Val) :=
+  [0, 8, 16, 24, 32].map (fun off => blk.cells.lookup off)
+
+/-- Run `relabel` on a `Wide` that `owners` references hold, one of them the
+    caller's, which `relabel` takes [MEM-REUSE-WHEN]. Then release the record it
+    returned, and the reference a second owner still has: `(the record returned,
+    the heap at return, the cells of the returned record, the cells of the block
+    that came in, what is live at the end)`. -/
+def observeRelabel (owners : Nat) (n : Int) :
+    Option (Val × List (Bool × Nat) × List (Option Val) × List (Option Val) × List Bool) := do
+  let (_, seed) ← (setRc 4 owners (relabelSeed n)).toOption
   match runFn EmittedArcCodegenMod.module 12 EmittedArcCodegenMod.«relabel(ptr,ptr)»
-      [.ptr 4 0, .ptr 3 0] (relabelSeed n) with
+      [.ptr 4 0, .ptr 3 0] seed with
   | .ok (result@(.ptr b 0), after) => do
-    let (_, dropped) ← (releaseVal 12 (.ptr 4 0) after).toOption
-    let record ← dropped.mem[b]?
-    let (_, drained) ← (releaseVal 12 result dropped).toOption
-    return (heapSummary after, heapSummary dropped,
-      [0, 8, 16, 24, 32].map (fun off => record.cells.lookup off),
-      (drained.mem.filter (·.heap)).map (·.live))
+    let record ← after.mem[b]?
+    let old ← after.mem[4]?
+    let (_, drained) ← (releaseVal 12 result after).toOption
+    let (_, ended) ← if Nat.beq owners 1 then some ((), drained)
+      else (releaseVal 12 (.ptr 4 0) drained).toOption
+    return (result, heapSummary after, wideCells record, wideCells old,
+      (ended.mem.filter (·.heap)).map (·.live))
   | _ => none
 
 set_option maxRecDepth 32000 in
 set_option maxHeartbeats 4000000 in
 -- WEAK: it only repeats the code.
-/-- `relabel` under `--memory=arc` borrows the old `Wide`, retains the kept fields
-    (`item`, `names`) and moves the new `label` in. When the caller releases the
-    old `Wide`, it and the old `label` are freed and every live block has `rc = 1`.
-    Releasing the returned `Wide` frees all 6 blocks. -/
+/-- `relabel` under `--memory=arc`, for both answers of `osp_reuse`.
+
+    Given the one reference to a `Wide` [MEM-REUSE-RECORD], it returns the block
+    that came in, with the new `label` moved in and the old `label` freed. No
+    block is made, every live block has `rc = 1`, and releasing the returned
+    `Wide` frees all 5 blocks.
+
+    Given a `Wide` that a second owner holds too [MEM-REUSE-SAFETY], it returns
+    a new block. The block that came in keeps its old `label` and every other
+    cell, with the one reference left; the kept fields (`item`, `names`) are
+    held twice. Releasing both records frees all 6 blocks. -/
 theorem compiledArcRelabel (n : Int) :
-    observeRelabel n =
-      some ([(true, 2), (true, 2), (true, 1), (true, 1), (true, 1), (true, 1)],
-            [(true, 1), (true, 1), (false, 1), (true, 1), (false, 1), (true, 1)],
+    (observeRelabel 1 n, observeRelabel 2 n) =
+      (some (.ptr 4 0,
+            [(true, 1), (true, 1), (false, 1), (true, 1), (true, 1)],
             [some (.int 0), some (.ptr 0 0), some (.ptr 1 0), some (.ptr 3 0), some (.int n)],
-            [false, false, false, false, false, false]) := by kernel_rfl
+            [some (.int 0), some (.ptr 0 0), some (.ptr 1 0), some (.ptr 3 0), some (.int n)],
+            [false, false, false, false, false]),
+       some (.ptr 8 0,
+            [(true, 2), (true, 2), (true, 1), (true, 1), (true, 1), (true, 1)],
+            [some (.int 0), some (.ptr 0 0), some (.ptr 1 0), some (.ptr 3 0), some (.int n)],
+            [some (.int 0), some (.ptr 0 0), some (.ptr 1 0), some (.ptr 2 0), some (.int n)],
+            [false, false, false, false, false, false])) := by kernel_rfl
 
 /-! ### 4. Order of retain and release -/
 

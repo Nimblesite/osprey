@@ -428,6 +428,44 @@ def extRelease (fuel : Nat) : List Val → M Val
   | [v] => do releaseVal fuel v; pure (.int 0)
   | _ => fault .badArguments
 
+/-- What a copy made by `osp_reuse` holds: the children its layout names, for a
+    block of plain words or of masked pointers (`arc_hold_children`). A list
+    header and an array of pointers are never copied this way: no model. -/
+def copyHolds (mem : Mem) (blk : Blk) (ly : Nat) : Except Fault (List Val) :=
+  match blk.obj with
+  | .raw =>
+    if Nat.beq ly 2 || Nat.beq ly 3 || Nat.beq ly 4 then .error .unsupported
+    else childrenOf mem { blk with layout := ly }
+  | _ => .error .unsupported
+
+/-- `osp_reuse` [MEM-REUSE-RULE] (`memory_arc_reuse.h`): the block itself when
+    the caller is its one owner and it already has the wanted layout, which is
+    the rule `reusable` of `arc_count.lean` that the C is generated from. Any
+    other block is copied: the copy holds each of its children once more, and
+    the caller's reference to the old block is dropped. A size that is not the
+    block's own has no model. -/
+def reuseVal (fuel : Nat) (b sz ly : Nat) : M Val := do
+  let blk ← liveBlk .useAfterFree b
+  if !(Nat.beq blk.size sz) then fault .badArguments
+  else if blk.heap && !blk.immortal && Nat.beq blk.rc 1 && Nat.beq blk.layout ly then pure (.ptr b 0)
+  else do
+    let made ← allocated (.ofNat sz) (.ofNat ly) blk.cells
+    match made with
+    | .ptr copy _ => do
+      touchWithWidths copy blk.cells blk.widths .raw
+      let mem ← currentMem
+      let held ← liftM (copyHolds mem blk ly)
+      freeEach retainVal held
+      releaseVal fuel (.ptr b 0)
+      pure made
+    | _ => fault .badPointer
+
+def extReuse (fuel : Nat) : List Val → M Val
+  | [.ptr b off, .int size, .int layout] =>
+    if !(Nat.beq off 0) || intLt size 0 || intLt layout 0 then fault .badArguments
+    else forceNat size.toNat fun sz => forceNat layout.toNat fun ly => reuseVal fuel b sz ly
+  | _ => fault .badArguments
+
 def extListAppendOf : List Val → M Val
   | [.int 0, v, .int managed] => do
     roomOrStop

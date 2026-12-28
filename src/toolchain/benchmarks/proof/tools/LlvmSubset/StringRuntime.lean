@@ -222,6 +222,7 @@ def callExt (fuel : Nat) (name : Ext) (args : List Val) : M Val :=
   | .osp_retain => extRetain args
   | .osp_release => extRelease fuel args
   | .osp_release_unique => extRelease fuel args
+  | .osp_reuse => extReuse fuel args
   | .osprey_list_append_of => extListAppendOf args
   | .osprey_list_append_take => extListAppendTake fuel args
   | .osprey_list_append_take_owned => extListAppendTakeOwned fuel args

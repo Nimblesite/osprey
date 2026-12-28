@@ -65,6 +65,7 @@ inductive Ext where
   | osp_retain
   | osp_release
   | osp_release_unique
+  | osp_reuse
   | osprey_list_append_of
   | osprey_list_append_take
   | osprey_list_append_take_owned

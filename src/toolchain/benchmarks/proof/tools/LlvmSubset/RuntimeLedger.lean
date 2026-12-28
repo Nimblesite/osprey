@@ -202,6 +202,23 @@ theorem allocated_preserves (size layout : Int) (cells : List (Nat × Val)) :
       apply Preserves.bind (allocBlk_preserves _ _ _ _ _); intro b
       exact Preserves.pure _
 
+theorem reuseVal_preserves (fuel : Nat) (b sz ly : Nat) : Preserves (reuseVal fuel b sz ly) := by
+  unfold reuseVal
+  apply Preserves.bind (liveBlk_preserves _ _); intro blk
+  split
+  · exact Preserves.fault _
+  · split
+    · exact Preserves.pure _
+    · apply Preserves.bind (allocated_preserves _ _ _); intro made
+      split
+      · apply Preserves.bind (touchWithWidths_preserves _ _ _ _); intro _
+        apply Preserves.bind currentMem_preserves; intro mem
+        apply Preserves.bind (Preserves.lift _); intro held
+        apply Preserves.bind (freeEach_preserves retainVal retainVal_preserves held); intro _
+        apply Preserves.bind (releaseVal_preserves fuel _); intro _
+        exact Preserves.pure _
+      · exact Preserves.fault _
+
 theorem resolveList_preserves (source : Nat) : Preserves (resolveList source) := by
   unfold resolveList; preserve
 

@@ -20,6 +20,7 @@ theorem callExt_preserves (fuel : Nat) (name : Ext) (args : List Val) :
   have retain := retainVal_preserves
   have release := releaseVal_preserves fuel
   have made := allocated_preserves
+  have reused := reuseVal_preserves fuel
   have appended := appendTo_preserves
   have grows := grownRun_preserves
   have owned := extListAppendTakeOwned_preserves fuel
@@ -38,7 +39,7 @@ theorem callExt_preserves (fuel : Nat) (name : Ext) (args : List Val) :
   have sparts := strConcatPartsCall_preserves
   have sf := sprintfI64Call_preserves
   cases name <;> (simp only [callExt, extAlloc, extAllocTagged, extAllocTaggedNoinit, extFree,
-    extRetain, extRelease, extListAppendOf, extListAppendTake, extListLength, extListInBounds,
+    extRetain, extRelease, extReuse, extListAppendOf, extListAppendTake, extListLength, extListInBounds,
     extListGet, extNullaryOk, extListEmpty, extListElemManaged,
     extBuilderNewOf, extBuilderPushBorrowed, extBuilderPushOf, extBuilderSeal, extListTryGet, extStrlen, extStrCompare, extStrConcat,
     extStrConcatParts, extSprintfI64, forceNat_eq]; preserve)

@@ -79,9 +79,10 @@ if [[ $part != mutants ]]; then
 fi
 [[ $part != proofs ]] || exit 0
 
-# Mutate the compiler's `--memory=arc` IR to inject ARC bugs: in `foeName` and
-# `relabel`, which borrow their record, in `updates`, which lends `relabel` one and
-# must then release it, in `partsOfWholes`, which does so for `foeName`, in `told`,
+# Mutate the compiler's `--memory=arc` IR to inject ARC bugs: in `foeName`, which
+# borrows its record, in `relabel`, which owns the record it updates and must not
+# release the block `osp_reuse` handed back, in `updates`, which must release what
+# it still holds, in `partsOfWholes`, which lends `foeName` a record, in `told`,
 # which owns one and reads a field out of it, in `spans`, or in `captures`, which
 # must release what its closures held.
 arc_mutation() {
