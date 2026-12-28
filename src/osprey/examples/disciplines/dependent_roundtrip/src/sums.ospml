@@ -93,6 +93,22 @@ module Sums
     theorem minus_one_and_one_fault : @Eq.{1} Bool (fault 18446744073709551615 1) Bool.false := @Eq.refl.{1} Bool Bool.false
     theorem minus_one_twice_sum : @Eq.{1} Nat (sum 18446744073709551615 18446744073709551615) 18446744073709551614 := @Eq.refl.{1} Nat 18446744073709551614
     theorem minus_one_twice_fault : @Eq.{1} Bool (fault 18446744073709551615 18446744073709551615) Bool.false := @Eq.refl.{1} Bool Bool.false
+    theorem two_to_31_twice_sum : @Eq.{1} Nat (sum 2147483648 2147483648) 4294967296 := @Eq.refl.{1} Nat 4294967296
+    theorem two_to_31_twice_fault : @Eq.{1} Bool (fault 2147483648 2147483648) Bool.false := @Eq.refl.{1} Bool Bool.false
+    theorem below_two_to_31_and_one_sum : @Eq.{1} Nat (sum 2147483647 1) 2147483648 := @Eq.refl.{1} Nat 2147483648
+    theorem below_two_to_31_and_one_fault : @Eq.{1} Bool (fault 2147483647 1) Bool.false := @Eq.refl.{1} Bool Bool.false
+    theorem largest_twice_sum : @Eq.{1} Nat (sum 9223372036854775807 9223372036854775807) 18446744073709551614 := @Eq.refl.{1} Nat 18446744073709551614
+    theorem largest_twice_fault : @Eq.{1} Bool (fault 9223372036854775807 9223372036854775807) Bool.true := @Eq.refl.{1} Bool Bool.true
+    theorem smallest_and_zero_sum : @Eq.{1} Nat (sum 9223372036854775808 0) 9223372036854775808 := @Eq.refl.{1} Nat 9223372036854775808
+    theorem smallest_and_zero_fault : @Eq.{1} Bool (fault 9223372036854775808 0) Bool.false := @Eq.refl.{1} Bool Bool.false
+    theorem smallest_and_largest_sum : @Eq.{1} Nat (sum 9223372036854775808 9223372036854775807) 18446744073709551615 := @Eq.refl.{1} Nat 18446744073709551615
+    theorem smallest_and_largest_fault : @Eq.{1} Bool (fault 9223372036854775808 9223372036854775807) Bool.false := @Eq.refl.{1} Bool Bool.false
+    theorem minus_one_and_smallest_sum : @Eq.{1} Nat (sum 18446744073709551615 9223372036854775808) 9223372036854775807 := @Eq.refl.{1} Nat 9223372036854775807
+    theorem minus_one_and_smallest_fault : @Eq.{1} Bool (fault 18446744073709551615 9223372036854775808) Bool.true := @Eq.refl.{1} Bool Bool.true
+    theorem one_and_minus_one_sum : @Eq.{1} Nat (sum 1 18446744073709551615) 0 := @Eq.refl.{1} Nat 0
+    theorem one_and_minus_one_fault : @Eq.{1} Bool (fault 1 18446744073709551615) Bool.false := @Eq.refl.{1} Bool Bool.false
+    theorem largest_and_minus_one_sum : @Eq.{1} Nat (sum 9223372036854775807 18446744073709551615) 9223372036854775806 := @Eq.refl.{1} Nat 9223372036854775806
+    theorem largest_and_minus_one_fault : @Eq.{1} Bool (fault 9223372036854775807 18446744073709551615) Bool.false := @Eq.refl.{1} Bool Bool.false
 
     (** The largest number checked addition answers without a fault. *)
     export largest () = 9223372036854775807

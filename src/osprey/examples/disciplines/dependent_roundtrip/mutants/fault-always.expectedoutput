@@ -9,3 +9,9 @@ dependent/kernel: type mismatch: `((Eq.refl.{1} Bool) Bool.false)` has type `(((
 dependent/kernel: type mismatch: `((Eq.refl.{1} Bool) Bool.false)` has type `(((Eq.{1} Bool) Bool.false) Bool.false)` but `(((Eq.{1} Bool) ((fault 9223372036854
 dependent/kernel: type mismatch: `((Eq.refl.{1} Bool) Bool.false)` has type `(((Eq.{1} Bool) Bool.false) Bool.false)` but `(((Eq.{1} Bool) ((fault 1844674407370
 dependent/kernel: type mismatch: `((Eq.refl.{1} Bool) Bool.false)` has type `(((Eq.{1} Bool) Bool.false) Bool.false)` but `(((Eq.{1} Bool) ((fault 1844674407370
+dependent/kernel: type mismatch: `((Eq.refl.{1} Bool) Bool.false)` has type `(((Eq.{1} Bool) Bool.false) Bool.false)` but `(((Eq.{1} Bool) ((fault 2147483648) 2
+dependent/kernel: type mismatch: `((Eq.refl.{1} Bool) Bool.false)` has type `(((Eq.{1} Bool) Bool.false) Bool.false)` but `(((Eq.{1} Bool) ((fault 2147483647) 1
+dependent/kernel: type mismatch: `((Eq.refl.{1} Bool) Bool.false)` has type `(((Eq.{1} Bool) Bool.false) Bool.false)` but `(((Eq.{1} Bool) ((fault 9223372036854
+dependent/kernel: type mismatch: `((Eq.refl.{1} Bool) Bool.false)` has type `(((Eq.{1} Bool) Bool.false) Bool.false)` but `(((Eq.{1} Bool) ((fault 9223372036854
+dependent/kernel: type mismatch: `((Eq.refl.{1} Bool) Bool.false)` has type `(((Eq.{1} Bool) Bool.false) Bool.false)` but `(((Eq.{1} Bool) ((fault 1) 1844674407
+dependent/kernel: type mismatch: `((Eq.refl.{1} Bool) Bool.false)` has type `(((Eq.{1} Bool) Bool.false) Bool.false)` but `(((Eq.{1} Bool) ((fault 9223372036854

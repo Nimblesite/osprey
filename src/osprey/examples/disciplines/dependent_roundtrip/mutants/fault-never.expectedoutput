@@ -7,3 +7,5 @@ dependent/kernel: unknown constant `fault_small`
 dependent/kernel: type mismatch: `((Eq.refl.{1} Bool) Bool.true)` has type `(((Eq.{1} Bool) Bool.true) Bool.true)` but `(((Eq.{1} Bool) ((fault 9223372036854775
 dependent/kernel: type mismatch: `((Eq.refl.{1} Bool) Bool.true)` has type `(((Eq.{1} Bool) Bool.true) Bool.true)` but `(((Eq.{1} Bool) ((fault 9223372036854775
 dependent/kernel: type mismatch: `((Eq.refl.{1} Bool) Bool.true)` has type `(((Eq.{1} Bool) Bool.true) Bool.true)` but `(((Eq.{1} Bool) ((fault 9223372036854775
+dependent/kernel: type mismatch: `((Eq.refl.{1} Bool) Bool.true)` has type `(((Eq.{1} Bool) Bool.true) Bool.true)` but `(((Eq.{1} Bool) ((fault 9223372036854775
+dependent/kernel: type mismatch: `((Eq.refl.{1} Bool) Bool.true)` has type `(((Eq.{1} Bool) Bool.true) Bool.true)` but `(((Eq.{1} Bool) ((fault 1844674407370955

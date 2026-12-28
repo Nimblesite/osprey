@@ -17,3 +17,12 @@ dependent/kernel: type mismatch: `((Eq.refl.{1} Bool) Bool.true)` has type `(((E
 dependent/kernel: type mismatch: `((Eq.refl.{1} Nat) 9223372036854775807)` has type `(((Eq.{1} Nat) 9223372036854775807) 9223372036854775807)` but `(((Eq.{1} Na
 dependent/kernel: type mismatch: `((Eq.refl.{1} Bool) Bool.true)` has type `(((Eq.{1} Bool) Bool.true) Bool.true)` but `(((Eq.{1} Bool) ((fault 9223372036854775
 dependent/kernel: type mismatch: `((Eq.refl.{1} Nat) 18446744073709551614)` has type `(((Eq.{1} Nat) 18446744073709551614) 18446744073709551614)` but `(((Eq.{1}
+dependent/kernel: type mismatch: `((Eq.refl.{1} Nat) 4294967296)` has type `(((Eq.{1} Nat) 4294967296) 4294967296)` but `(((Eq.{1} Nat) ((sum 2147483648) 214748
+dependent/kernel: type mismatch: `((Eq.refl.{1} Nat) 2147483648)` has type `(((Eq.{1} Nat) 2147483648) 2147483648)` but `(((Eq.{1} Nat) ((sum 2147483647) 1)) 21
+dependent/kernel: type mismatch: `((Eq.refl.{1} Nat) 18446744073709551614)` has type `(((Eq.{1} Nat) 18446744073709551614) 18446744073709551614)` but `(((Eq.{1}
+dependent/kernel: type mismatch: `((Eq.refl.{1} Bool) Bool.true)` has type `(((Eq.{1} Bool) Bool.true) Bool.true)` but `(((Eq.{1} Bool) ((fault 9223372036854775
+dependent/kernel: type mismatch: `((Eq.refl.{1} Nat) 9223372036854775808)` has type `(((Eq.{1} Nat) 9223372036854775808) 9223372036854775808)` but `(((Eq.{1} Na
+dependent/kernel: type mismatch: `((Eq.refl.{1} Nat) 18446744073709551615)` has type `(((Eq.{1} Nat) 18446744073709551615) 18446744073709551615)` but `(((Eq.{1}
+dependent/kernel: type mismatch: `((Eq.refl.{1} Nat) 9223372036854775807)` has type `(((Eq.{1} Nat) 9223372036854775807) 9223372036854775807)` but `(((Eq.{1} Na
+dependent/kernel: type mismatch: `((Eq.refl.{1} Bool) Bool.true)` has type `(((Eq.{1} Bool) Bool.true) Bool.true)` but `(((Eq.{1} Bool) ((fault 1844674407370955
+dependent/kernel: type mismatch: `((Eq.refl.{1} Nat) 9223372036854775806)` has type `(((Eq.{1} Nat) 9223372036854775806) 9223372036854775806)` but `(((Eq.{1} Na
