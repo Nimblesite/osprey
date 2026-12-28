@@ -71,14 +71,10 @@ def left (r : Except Fault (Val × St)) : Option (Int × Fiber) :=
 section
 variable {Clock : Type} (call : Op → Clock → Fiber → Option (Int × Fiber))
 
-/-- Calls one after the other, each with what the clock does at it. -/
-def history : List (Op × Clock) → Fiber → Option Fiber
-  | [], f => some f
-  | (op, clock) :: rest, f => (call op clock f).bind fun r => history rest r.2
-
-/-- What a call answers after a history. -/
-def answerAfter (events : List (Op × Clock)) (op : Op) (clock : Clock) (f : Fiber) : Option Int :=
-  (history call events f).bind fun left => (call op clock left).map (·.1)
+/-- Calls one after the other, each with what the clock does at it: what each of them answered, and what they left. -/
+def history : List (Op × Clock) → Fiber → Option (List (Op × Int) × Fiber)
+  | [], f => some ([], f)
+  | (op, clock) :: rest, f => (call op clock f).bind fun r => (history rest r.2).map fun later => ((op, r.1) :: later.1, later.2)
 
 /-- How many more `finally` clauses the calls opened than they closed. -/
 def opened : List (Op × Clock) → Int
@@ -86,6 +82,26 @@ def opened : List (Op × Clock) → Int
   | (.enter, _) :: rest => opened rest + 1
   | (.leave, _) :: rest => opened rest + -1
   | _ :: rest => opened rest
+end
+
+section
+variable {Clock : Type} (f : Fiber) (events : List (Op × Clock)) (heard : List (Op × Int))
+
+/-- A deadline can end the work of `f` after these calls, which answered `heard`: it has a deadline, no result was accepted
+    and no `finally` is open. The counter of those is a 64-bit word. -/
+abbrev MayEnd : Prop :=
+  f.timed = true ∧ f.committed = false ∧ (Op.commit, 1) ∉ heard ∧ (f.shields + opened events) % ((2 ^ 64 : Nat) : Int) = 0
+
+/-- The time of `f` was found to be up before: a poll said so, or a result was refused. -/
+abbrev WasLate : Prop := f.expired = true ∨ (Op.poll, 1) ∈ heard ∨ (Op.commit, 0) ∈ heard
+
+/-- Exactly what each question answers after these calls, and whether compiled code still polls. `late` says that the time is up
+    at this call. -/
+abbrev Exact (late : Prop) [Decidable late] (answer : Op → Option Int) (armed : Int) : Prop :=
+  answer .poll = some (if MayEnd f events heard ∧ (WasLate f heard ∨ late) then 1 else 0) ∧
+  answer .ended = some (if MayEnd f events heard ∧ WasLate f heard then 1 else 0) ∧
+  answer .commit = some (if f.timed = true ∧ (WasLate f heard ∨ (MayEnd f events heard ∧ late)) then 0 else 1) ∧
+  armed = if MayEnd f events heard then 1 else 0
 end
 
 end FiberDeadline
