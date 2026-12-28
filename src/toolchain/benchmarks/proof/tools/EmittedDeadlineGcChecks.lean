@@ -21,22 +21,26 @@ import EmittedDeadlineHarness
 namespace EmittedDeadlineGcChecks
 open LlvmSubset EmittedDeadlineHarness
 
+-- WEAK: it only repeats the code.
 theorem spin_every_cycle_polls_gc :
     (EmittedDeadlineMod.module.funcs[EmittedDeadlineMod.«spin»]?).map
       (cycleWithoutPoll EmittedDeadlineMod.«osp_fiber_poll_armed_ptr» EmittedDeadlineMod.«fiber_deadline_reached») = some false := by
   kernel_rfl
 
+-- WEAK: it only repeats the code.
 theorem thunk_boxed_commit_precedes_cleanup_gc :
     (EmittedDeadlineMod.module.funcs[EmittedDeadlineMod.«__fiber_thunk_1»]?).map
       (commitPrecedesCleanup EmittedDeadlineMod.«fiber_commit_result») = some true := by
   kernel_rfl
 
+-- WEAK: it only repeats the code.
 theorem timed_spin_guards_await_gc :
     (EmittedDeadlineMod.module.funcs[EmittedDeadlineMod.«timedSpin»]?).map
       (fnGuardsEveryAwait EmittedDeadlineMod.«fiber_await»
         EmittedDeadlineMod.«fiber_deadline_expired») = some true := by
   kernel_rfl
 
+-- WEAK: it only repeats the code.
 theorem timed_boxed_guards_await_gc :
     (EmittedDeadlineMod.module.funcs[EmittedDeadlineMod.«timedBoxed»]?).map
       (fnGuardsEveryAwait EmittedDeadlineMod.«fiber_await»
@@ -47,10 +51,12 @@ theorem spin_polls_and_aborts_with_target_1_gc :
     runSpin 1 3 = some (0, 1, 4, 0) := by
   kernel_rfl
 
+-- WEAK: it only repeats the code.
 theorem spin_zero_completes_without_abort_gc :
     runSpin 0 3 = some (0, 0, 1, 0) := by
   kernel_rfl
 
+-- WEAK: it only repeats the code.
 theorem spin_unarmed_skips_clock_call_gc :
     runSpinUnarmed 0 = some (0, 0, 0, 0) := by
   kernel_rfl
@@ -77,6 +83,7 @@ theorem deadline_failure_1_builds_failure_gc :
     runDeadlineFailure EmittedDeadlineMod.«__fiber_deadline_1» = some 2 := by
   kernel_rfl
 
+-- WEAK: it only repeats the code.
 /-- Post-await expiry under GC sets `ctx.target = 1`, never returns `777`, and
     clears the handle spill slot (collector reclaims). -/
 theorem timed_spin_post_await_expired_aborts_gc :

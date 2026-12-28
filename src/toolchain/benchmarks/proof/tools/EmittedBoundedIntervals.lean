@@ -100,6 +100,7 @@ def inspectBound (r : Except Fault (Val × St)) : Option BoundSeen :=
 
 /-! ### Functional & overflow-rejection theorems on emitted `bounds.ospml` IR (`axioms: none`) -/
 
+-- WEAK: it only repeats the code.
 /-- Emitted `Bounds::covers([0, 10], [2, 5]) = true` with zero leaked ARC heap blocks. -/
 theorem covers_emitted_inside :
     inspectBool (runFn EmittedBoundedIntervalsMod.module 400
@@ -108,6 +109,8 @@ theorem covers_emitted_inside :
     some ⟨.int 1, 0⟩ := by
   kernel_rfl
 
+-- WEAK: stays true when `covers` always answers false.
+-- WEAK: it only repeats the code.
 /-- Emitted `Bounds::covers([0, 10], [-1, 5]) = false` with zero leaked ARC heap blocks. -/
 theorem covers_emitted_below_lo :
     inspectBool (runFn EmittedBoundedIntervalsMod.module 400
@@ -116,6 +119,8 @@ theorem covers_emitted_below_lo :
     some ⟨.int 0, 0⟩ := by
   kernel_rfl
 
+-- WEAK: stays true when `covers` always answers false.
+-- WEAK: it only repeats the code.
 /-- Emitted `Bounds::covers([0, 10], [2, 11]) = false` with zero leaked ARC heap blocks. -/
 theorem covers_emitted_above_hi :
     inspectBool (runFn EmittedBoundedIntervalsMod.module 400
@@ -124,6 +129,7 @@ theorem covers_emitted_above_hi :
     some ⟨.int 0, 0⟩ := by
   kernel_rfl
 
+-- WEAK: stays true when `sumKnown` always answers true.
 /-- Emitted `Bounds::add([1, 2], [3, 4]) = Known [4, 6]` with only the 2 returned ARC blocks live. -/
 theorem add_emitted_known :
     inspectInterval (runFn EmittedBoundedIntervalsMod.module 400
@@ -132,6 +138,7 @@ theorem add_emitted_known :
     some (.known 4 6 2) := by
   kernel_rfl
 
+-- WEAK: stays true when `sumFits` always answers false, or when `cappedSum` just hands back its first number.
 /-- Emitted `Bounds::add([INT64_MAX, INT64_MAX], [1, 1]) = Unknown` with zero leaked ARC blocks. -/
 theorem add_emitted_overflow_unknown :
     inspectInterval (runFn EmittedBoundedIntervalsMod.module 400
@@ -148,6 +155,7 @@ theorem sub_emitted_known :
     some (.known 5 19 2) := by
   kernel_rfl
 
+-- WEAK: stays true when `differenceFits` always answers false, or when `cappedDifference` gives a wrong answer for every input.
 /-- Emitted `Bounds::subtract([INT64_MIN, 0], [1, 1]) = Unknown` with zero leaked ARC blocks. -/
 theorem sub_emitted_overflow_unknown :
     inspectInterval (runFn EmittedBoundedIntervalsMod.module 400
@@ -156,6 +164,7 @@ theorem sub_emitted_overflow_unknown :
     some (.unknown 0) := by
   kernel_rfl
 
+-- WEAK: stays true when `productFits` always answers true.
 /-- Emitted `Bounds::multiply([-2, 3], [-4, 5]) = Known [-12, 15]` via real emitted
     `productKnown`, `productLow` and `productHigh`. -/
 theorem mul_emitted_four_corners :
@@ -165,6 +174,7 @@ theorem mul_emitted_four_corners :
     some (.known (-12) 15 2) := by
   kernel_rfl
 
+-- WEAK: stays true when `productFits` always answers true.
 /-- Emitted `Bounds::multiply([-5, 2], [-1, 4]) = Known [-20, 8]`, where the
     `a.lo * b.hi = -20` corner uniquely attains the hull minimum. -/
 theorem mul_emitted_neg_lo_hi :
@@ -174,6 +184,7 @@ theorem mul_emitted_neg_lo_hi :
     some (.known (-20) 8 2) := by
   kernel_rfl
 
+-- WEAK: it only repeats the code.
 /-- Emitted `Bounds::literal(7) = Bound(lo = 7, hi = 7)` with 1 live block. -/
 theorem literal_emitted_singleton :
     inspectBound (runFn EmittedBoundedIntervalsMod.module 400
@@ -192,6 +203,7 @@ def answers (fnIdx : Nat) (asked : List (List Int)) : List (Option Int) := asked
   | .ok (.int v, _) => some v
   | _ => none
 
+-- WEAK: it only repeats the code.
 /-- Division toward zero, with Lean's answers where `int` has none. -/
 theorem lean_int_64div_emitted :
     answers EmittedBoundedIntervalsMod.«__osp_7x626f756e646564_12x496e74657276616c4d617468_12x6c65616e496e743634446976(i64,i64)»
@@ -199,6 +211,7 @@ theorem lean_int_64div_emitted :
       [some 3, some (-3), some (-3), some 0, some (-9223372036854775808), some (-9223372036854775808), some (-9223372036854775807)] := by
   kernel_rfl
 
+-- WEAK: it only repeats the code.
 /-- Whether the exact sum is an `int`. -/
 theorem sum_fits_emitted :
     answers EmittedBoundedIntervalsMod.«__osp_7x626f756e646564_12x496e74657276616c4d617468_7x73756d46697473(i64,i64)»
@@ -206,6 +219,7 @@ theorem sum_fits_emitted :
       [some 1, some 1, some 0, some 0, some 1, some 0, some 1, some 1] := by
   kernel_rfl
 
+-- WEAK: it only repeats the code.
 /-- Whether the exact difference is an `int`. -/
 theorem difference_fits_emitted :
     answers EmittedBoundedIntervalsMod.«__osp_7x626f756e646564_12x496e74657276616c4d617468_14x646966666572656e636546697473(i64,i64)»
@@ -213,6 +227,7 @@ theorem difference_fits_emitted :
       [some 1, some 1, some 1, some 1, some 0, some 1, some 0, some 0] := by
   kernel_rfl
 
+-- WEAK: it only repeats the code.
 /-- Whether the exact product is an `int`. -/
 theorem product_fits_emitted :
     answers EmittedBoundedIntervalsMod.«__osp_7x626f756e646564_12x496e74657276616c4d617468_11x70726f6475637446697473(i64,i64)»
@@ -220,6 +235,7 @@ theorem product_fits_emitted :
       [some 1, some 1, some 1, some 0, some 1, some 0, some 0, some 1, some 0, some 1] := by
   kernel_rfl
 
+-- WEAK: it only repeats the code.
 /-- The sum, held at the ends of `int`. -/
 theorem capped_sum_emitted :
     answers EmittedBoundedIntervalsMod.«__osp_7x626f756e646564_12x496e74657276616c4d617468_9x63617070656453756d(i64,i64)»
@@ -227,6 +243,7 @@ theorem capped_sum_emitted :
       [some (-2), some 9223372036854775807, some 9223372036854775807, some (-9223372036854775808), some (-9223372036854775807), some (-9223372036854775808), some (-1), some (-9223372036854775808)] := by
   kernel_rfl
 
+-- WEAK: it only repeats the code.
 /-- The difference, held at the ends of `int`. -/
 theorem capped_difference_emitted :
     answers EmittedBoundedIntervalsMod.«__osp_7x626f756e646564_12x496e74657276616c4d617468_16x636170706564446966666572656e6365(i64,i64)»
@@ -234,6 +251,7 @@ theorem capped_difference_emitted :
       [some 12, some 9223372036854775807, some 9223372036854775806, some (-9223372036854775807), some (-9223372036854775808), some 9223372036854775807, some 9223372036854775807, some 9223372036854775807] := by
   kernel_rfl
 
+-- WEAK: it only repeats the code.
 /-- The product, held at the ends of `int`. -/
 theorem capped_product_emitted :
     answers EmittedBoundedIntervalsMod.«__osp_7x626f756e646564_12x496e74657276616c4d617468_13x63617070656450726f64756374(i64,i64)»
@@ -241,6 +259,7 @@ theorem capped_product_emitted :
       [some (-35), some 0, some 9223372036854775807, some 9223372036854775807, some (-9223372036854775808), some 9223372036854775807, some (-9223372036854775808), some 0, some 9223372036854775807] := by
   kernel_rfl
 
+-- WEAK: it only repeats the code.
 /-- The least of four. -/
 theorem least_emitted :
     answers EmittedBoundedIntervalsMod.«__osp_7x626f756e646564_12x496e74657276616c4d617468_5x6c65617374(i64,i64,i64,i64)»
@@ -248,6 +267,7 @@ theorem least_emitted :
       [some 1, some 1, some 1, some 1, some (-9223372036854775808)] := by
   kernel_rfl
 
+-- WEAK: it only repeats the code.
 /-- The greatest of four. -/
 theorem greatest_emitted :
     answers EmittedBoundedIntervalsMod.«__osp_7x626f756e646564_12x496e74657276616c4d617468_8x6772656174657374(i64,i64,i64,i64)»
@@ -255,6 +275,7 @@ theorem greatest_emitted :
       [some 4, some 4, some 4, some 4, some 9223372036854775807] := by
   kernel_rfl
 
+-- WEAK: it only repeats the code.
 /-- Whether the second interval lies in the first. -/
 theorem covers_emitted :
     answers EmittedBoundedIntervalsMod.«__osp_7x626f756e646564_12x496e74657276616c4d617468_6x636f76657273(i64,i64,i64,i64)»
@@ -262,6 +283,7 @@ theorem covers_emitted :
       [some 1, some 0, some 0, some 1] := by
   kernel_rfl
 
+-- WEAK: it only repeats the code.
 /-- Whether every sum is an `int`. -/
 theorem sum_known_emitted :
     answers EmittedBoundedIntervalsMod.«__osp_7x626f756e646564_12x496e74657276616c4d617468_8x73756d4b6e6f776e(i64,i64,i64,i64)»
@@ -269,6 +291,7 @@ theorem sum_known_emitted :
       [some 1, some 1, some 0, some 0, some 1, some 0] := by
   kernel_rfl
 
+-- WEAK: it only repeats the code.
 /-- Whether every difference is an `int`. -/
 theorem difference_known_emitted :
     answers EmittedBoundedIntervalsMod.«__osp_7x626f756e646564_12x496e74657276616c4d617468_15x646966666572656e63654b6e6f776e(i64,i64,i64,i64)»
@@ -283,6 +306,7 @@ theorem product_known_emitted :
       [some 1, some 1, some 0, some 1, some 1, some 0] := by
   kernel_rfl
 
+-- WEAK: stays true when `productFits` always answers true.
 /-- The least product, held at the ends of `int`. -/
 theorem product_low_emitted :
     answers EmittedBoundedIntervalsMod.«__osp_7x626f756e646564_12x496e74657276616c4d617468_10x70726f647563744c6f77(i64,i64,i64,i64)»
@@ -297,6 +321,7 @@ theorem product_high_emitted :
       [some 8, some 15, some 9223372036854775807, some 9223372036854775807, some 8] := by
   kernel_rfl
 
+-- WEAK: it only repeats the code.
 /-- Whether `intDiv` has a range: no divisor is zero and no quotient overflows. -/
 theorem quotient_known_emitted :
     answers EmittedBoundedIntervalsMod.«__osp_7x626f756e646564_12x496e74657276616c4d617468_13x71756f7469656e744b6e6f776e(i64,i64,i64)»
@@ -304,6 +329,7 @@ theorem quotient_known_emitted :
       [some 1, some 0, some 0, some 1, some 0, some 1, some 0] := by
   kernel_rfl
 
+-- WEAK: it only repeats the code.
 /-- The least quotient. -/
 theorem quotient_low_emitted :
     answers EmittedBoundedIntervalsMod.«__osp_7x626f756e646564_12x496e74657276616c4d617468_11x71756f7469656e744c6f77(i64,i64,i64,i64)»
@@ -311,6 +337,7 @@ theorem quotient_low_emitted :
       [some (-7), some 2, some (-9), some 2, some (-9223372036854775808)] := by
   kernel_rfl
 
+-- WEAK: it only repeats the code.
 /-- The greatest quotient. -/
 theorem quotient_high_emitted :
     answers EmittedBoundedIntervalsMod.«__osp_7x626f756e646564_12x496e74657276616c4d617468_12x71756f7469656e7448696768(i64,i64,i64,i64)»
@@ -318,6 +345,7 @@ theorem quotient_high_emitted :
       [some (-2), some 7, some 7, some (-2), some 9223372036854775807] := by
   kernel_rfl
 
+-- WEAK: it only repeats the code.
 /-- Whether `%` has a range: no divisor is zero. -/
 theorem remainder_known_emitted :
     answers EmittedBoundedIntervalsMod.«__osp_7x626f756e646564_12x496e74657276616c4d617468_14x72656d61696e6465724b6e6f776e(i64,i64)»
@@ -325,6 +353,7 @@ theorem remainder_known_emitted :
       [some 1, some 1, some 0, some 0, some 0] := by
   kernel_rfl
 
+-- WEAK: it only repeats the code.
 /-- How far from zero a remainder can be. -/
 theorem remainder_reach_emitted :
     answers EmittedBoundedIntervalsMod.«__osp_7x626f756e646564_12x496e74657276616c4d617468_14x72656d61696e6465725265616368(i64,i64)»
@@ -332,6 +361,7 @@ theorem remainder_reach_emitted :
       [some 9, some 9, some 9223372036854775807] := by
   kernel_rfl
 
+-- WEAK: it only repeats the code.
 /-- What no remainder is below. -/
 theorem remainder_low_emitted :
     answers EmittedBoundedIntervalsMod.«__osp_7x626f756e646564_12x496e74657276616c4d617468_12x72656d61696e6465724c6f77(i64,i64,i64)»
@@ -339,6 +369,7 @@ theorem remainder_low_emitted :
       [some 0, some (-5), some (-4), some (-4), some (-9223372036854775807)] := by
   kernel_rfl
 
+-- WEAK: it only repeats the code.
 /-- What no remainder is above. -/
 theorem remainder_high_emitted :
     answers EmittedBoundedIntervalsMod.«__osp_7x626f756e646564_12x496e74657276616c4d617468_13x72656d61696e64657248696768(i64,i64,i64)»
@@ -346,6 +377,7 @@ theorem remainder_high_emitted :
       [some 5, some 4, some 0, some 4, some 9223372036854775806] := by
   kernel_rfl
 
+-- WEAK: it only repeats the code.
 /-- Whether one side is never negative. -/
 theorem mask_known_emitted :
     answers EmittedBoundedIntervalsMod.«__osp_7x626f756e646564_12x496e74657276616c4d617468_9x6d61736b4b6e6f776e(i64,i64)»
@@ -353,6 +385,7 @@ theorem mask_known_emitted :
       [some 1, some 1, some 0, some 1] := by
   kernel_rfl
 
+-- WEAK: it only repeats the code.
 /-- What no `bitAnd` is above. -/
 theorem mask_high_emitted :
     answers EmittedBoundedIntervalsMod.«__osp_7x626f756e646564_12x496e74657276616c4d617468_8x6d61736b48696768(i64,i64,i64,i64)»
@@ -360,6 +393,7 @@ theorem mask_high_emitted :
       [some 3, some 5, some 3] := by
   kernel_rfl
 
+-- WEAK: it only repeats the code.
 /-- `<`, `<=`, `>`, `>=`, `==`, `!=` when they do not hold. -/
 theorem negated_emitted :
     answers EmittedBoundedIntervalsMod.«__osp_7x626f756e646564_12x496e74657276616c4d617468_7x6e656761746564(i64)»
@@ -367,6 +401,7 @@ theorem negated_emitted :
       [some 3, some 2, some 1, some 0, some 5, some 4] := by
   kernel_rfl
 
+-- WEAK: it only repeats the code.
 /-- The same with their sides swapped. -/
 theorem flipped_emitted :
     answers EmittedBoundedIntervalsMod.«__osp_7x626f756e646564_12x496e74657276616c4d617468_7x666c6970706564(i64)»
@@ -374,6 +409,7 @@ theorem flipped_emitted :
       [some 2, some 3, some 0, some 1, some 4, some 5] := by
   kernel_rfl
 
+-- WEAK: it only repeats the code.
 /-- The least number of the first interval that can stand in the comparison. -/
 theorem narrowed_low_emitted :
     answers EmittedBoundedIntervalsMod.«__osp_7x626f756e646564_12x496e74657276616c4d617468_11x6e6172726f7765644c6f77(i64,i64,i64,i64,i64)»
@@ -381,6 +417,7 @@ theorem narrowed_low_emitted :
       [some 0, some 0, some 4, some 3, some 3, some 4, some 3] := by
   kernel_rfl
 
+-- WEAK: it only repeats the code.
 /-- The greatest number of the first interval that can. -/
 theorem narrowed_high_emitted :
     answers EmittedBoundedIntervalsMod.«__osp_7x626f756e646564_12x496e74657276616c4d617468_12x6e6172726f77656448696768(i64,i64,i64,i64,i64)»

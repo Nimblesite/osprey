@@ -154,6 +154,7 @@ theorem tally_fusion_zero_builder_and_loop_alloc :
 
 /-! ### 1. `sumFiltered` ([OPT-FOLD-FILTER-FUSION]) -/
 
+-- WEAK: it only repeats the code.
 /-- For EVERY 64-bit threshold `lo`: folding a filtered empty list returns 0 with 0 allocs. -/
 theorem sumFiltered_empty (lo : Int) :
     observeInt EmittedListFusionMod.«sumFiltered(ptr,i64)» (oneList []) [.ptr 0 0, .int lo] =
@@ -170,6 +171,7 @@ theorem sumFiltered_cases :
 
 /-! ### 2. `sumMapped` ([OPT-FOLD-MAP-FUSION]) -/
 
+-- WEAK: it only repeats the code.
 theorem sumMapped_empty :
     observeInt EmittedListFusionMod.«sumMapped(ptr)» (oneList []) [.ptr 0 0] =
       .ok (.int 0, 0, [1]) := by
@@ -186,6 +188,7 @@ theorem sumMapped_two (p q : Int) :
 
 /-! ### 3. `sumChain` ([OPT-FOLD-MAP-FUSION] + [OPT-FOLD-FILTER-FUSION]) -/
 
+-- WEAK: it only repeats the code.
 /-- For EVERY 64-bit threshold `lo`: chained map+filter over empty list returns 0, 0 allocs. -/
 theorem sumChain_empty (lo : Int) :
     observeInt EmittedListFusionMod.«sumChain(ptr,i64)» (oneList []) [.ptr 0 0, .int lo] =
@@ -202,6 +205,7 @@ theorem sumChain_cases :
 
 /-! ### 4. `countFiltered` ([OPT-FILTER-LENGTH-FUSION]) -/
 
+-- WEAK: it only repeats the code.
 /-- For EVERY 64-bit threshold `lo`: counting a filtered empty list returns 0, 0 allocs. -/
 theorem countFiltered_empty (lo : Int) :
     observeInt EmittedListFusionMod.«countFiltered(ptr,i64)» (oneList []) [.ptr 0 0, .int lo] =

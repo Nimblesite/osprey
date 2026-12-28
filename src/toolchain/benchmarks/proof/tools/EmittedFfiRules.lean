@@ -58,6 +58,8 @@ private def switched (n s cap : Int) (target : Nat) (args : List Nat) (regs : En
     (runBlocks (runFn EmittedFfiRt.module 3) 3 span 3 (block target)
       ((block target).params.zip (args.map fun _ => .int s) ++ regs) St.empty).map (·.1)
 
+-- WEAK: stays true when `osp_ffi_valid_span` always answers false.
+-- WEAK: it only repeats the code.
 private theorem starts (n s cap : Int) :
     call EmittedFfiRt.«osp_ffi_valid_span» [.int n, .int s, .int cap] =
       (runBlocks (runFn EmittedFfiRt.module 3) 3 span 4 (block 0)
@@ -65,6 +67,7 @@ private theorem starts (n s cap : Int) :
   unfold call runFn
   rfl
 
+-- WEAK: it only repeats the code.
 private theorem entry_runs (n s cap : Int) :
     execBody (runFn EmittedFfiRt.module 3) 3 (block 0).body [(0, .int n), (1, .int s), (2, .int cap)] St.empty
       = .ok (entered n s cap, St.empty) := by

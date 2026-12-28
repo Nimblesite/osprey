@@ -23,6 +23,7 @@ open overwatch.ScoreMath
 -- 1. `markOf` and `componentOf` (compiled directly into `overwatch::ScoreMath`)
 -- ============================================================================
 
+-- WEAK: it only repeats the code.
 /-- Every component has a byte that prints, from `!` to `}`, and one beyond the ends has
     the byte of the nearest end. -/
 private theorem markOf_toInt (q : Int64) : (markOf q).toInt = max 33 (min 125 (q.toInt + 79)) := by
@@ -38,6 +39,7 @@ private theorem markOf_toInt (q : Int64) : (markOf q).toInt = max 33 (min 125 (q
   · omega
   · rw [Int64.toInt_add, h79, Int.bmod_eq_of_le (by omega) (by omega)]; omega
 
+-- WEAK: it only repeats the code.
 /-- Whatever byte the file holds, the component lies between `-46` and `46`, the bounds
     that keep the products exact. -/
 private theorem componentOf_toInt (mark : Int64) :
@@ -144,6 +146,7 @@ private theorem scaled_toInt {dot size other : Int64} (h : Within dot size)
   rw [Int64.toInt_mul, signedSquare_toInt dot h.low h.high,
     Int.bmod_eq_of_le (by omega) (by omega)]
 
+-- WEAK: it only repeats the code.
 /-- `nearer` compares the squares of the two cosines with their signs, which is the order
     of the cosines, and it does so exactly: no product overflows and nothing is rounded. -/
 private theorem nearer_iff {dotA sizeA dotB sizeB : Int64} (ha : Within dotA sizeA)
@@ -214,6 +217,7 @@ private theorem thousandths_bounds {least : Int64} (h0 : 0 ≤ least.toInt)
   rw [signed_nonneg h0]
   exact ⟨Int.mul_nonneg h0 h0, Int.mul_le_mul h1 h1 h0 (by decide)⟩
 
+-- WEAK: it only repeats the code.
 /-- `isClose` compares the square of the cosine with that of the knob, with its sign, and
     does so exactly: no product overflows and nothing is rounded. -/
 private theorem isClose_iff {dot size sizeF least : Int64} (h : Within dot size)

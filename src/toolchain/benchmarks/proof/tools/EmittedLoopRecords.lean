@@ -306,17 +306,20 @@ def ofFunction {α : Type} (idx : Nat) (check : Func → α) : Option α :=
 
 /-! ### 1. `step$split`: a constructor on every step -/
 
+-- WEAK: it only repeats the code.
 theorem stepSplit_is_loop :
     isLoop EmittedLoopRecordsMod.module
       EmittedLoopRecordsMod.«step$split(i64,i64,i64,i64,i64)» EmittedLoopRecordsMod.«step(i64,i64,ptr)» =
     (true, true, true) := by kernel_rfl
 
+-- WEAK: it only repeats the code.
 /-- Exactly one loop: block 2 branches back to block 1, and those two blocks
     are the whole loop. -/
 theorem stepSplit_loop :
     ofFunction EmittedLoopRecordsMod.«step$split» (fun f => (backEdges f, loopBlocks f 2 1)) = some ([(2, 1)], [1, 2]) := by
   kernel_rfl
 
+-- WEAK: it only repeats the code.
 /-- `osp_alloc` is called in block 4 alone, outside the loop; the function
     returns from block 8, and every way from the loop's header to that return
     passes through block 4: the record is built once, on the way out. -/
@@ -364,21 +367,25 @@ theorem step_three (a b c : Int) :
 
 /-! ### 2. `bump$split`: a record update on a declared parameter -/
 
+-- WEAK: it only repeats the code.
 theorem bumpSplit_is_loop :
     isLoop EmittedLoopRecordsMod.module
       EmittedLoopRecordsMod.«bump$split(i64,i64,i64,i64,i64)» EmittedLoopRecordsMod.«bump(i64,i64,ptr)» =
     (true, true, true) := by kernel_rfl
 
+-- WEAK: it only repeats the code.
 /-- Exactly one loop, blocks 1 and 2. -/
 theorem bumpSplit_loop :
     ofFunction EmittedLoopRecordsMod.«bump$split» (fun f => (backEdges f, loopBlocks f 2 1)) = some ([(2, 1)], [1, 2]) := by
   kernel_rfl
 
+-- WEAK: it only repeats the code.
 /-- `osp_alloc` in block 4 alone, outside the loop; every way from the loop to
     the return in block 8 passes through it. -/
 theorem bumpSplit_alloc_exit :
     ofFunction EmittedLoopRecordsMod.«bump$split» (allocExit · 1) = some ([4], [8], true, true) := by kernel_rfl
 
+-- WEAK: it only repeats the code.
 /-- For EVERY `a`, `b`, `c`: zero steps build the unchanged record, once. -/
 theorem bumpSplit_zero (a b c : Int) :
     observe EmittedLoopRecordsMod.«bump$split(i64,i64,i64,i64,i64)» St.empty
@@ -413,12 +420,14 @@ theorem bump_three (a b c : Int) :
 
 /-! ### 3. `run$fold0$split`: a foldList whose step builds the record -/
 
+-- WEAK: it only repeats the code.
 theorem runFoldSplit_is_loop :
     isLoop EmittedLoopRecordsMod.module
       EmittedLoopRecordsMod.«run$fold0$split(ptr,i64,i64,i64,i64,i64)»
       EmittedLoopRecordsMod.«run$fold0(ptr,i64,i64,ptr)» = (true, true, true) := by
   kernel_rfl
 
+-- WEAK: it only repeats the code.
 /-- Two loops: the counted flat-span fast loop `[4, 5, 6]` (branchless read,
     latch 6 → header 4) and the general cursor fallback loop `[13..24]`
     (latch 24 → header 13). -/
@@ -427,6 +436,7 @@ theorem runFoldSplit_loop :
       some ([(6, 4), (24, 13)], [4, 5, 6], [13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24]) := by
   kernel_rfl
 
+-- WEAK: it only repeats the code.
 /-- `osp_alloc` in blocks `[7, 11, 25, 30]` alone (the four exit paths across
     the fast loop and slow fallback), never inside either loop; every path from
     entry (`0`) to every return (`[10, 11, 36]`) passes through one of them. -/

@@ -38,14 +38,18 @@ attribute [local irreducible] asSigned unsigned keeps wrap signedAddFast
 
 /-! ### `arc_let_go`: every count -/
 
+-- WEAK: stays true when `arc_let_go` always answers 0.
+-- WEAK: it only repeats the code.
 private theorem let_go_parked : after EmittedArcStep.«arc_let_go» 0 = .ok (.int 0, some (.int 0)) := by
   kernel_rfl
 
+-- WEAK: stays true when `arc_let_go` always answers 0.
 private theorem let_go_immortal (k : Nat) (hk : Nat.ble k 2147483647 = true) :
     after EmittedArcStep.«arc_let_go» (Int.negSucc k) = .ok (.int 0, some (.int (Int.negSucc k))) := by
   conv => lhs; unfold after; arg 2; whnf
   rw [asSigned_32_negSucc k hk]; kernel_rfl
 
+-- WEAK: it only repeats the code.
 /-- The last owner: the block is to be reclaimed. -/
 private theorem let_go_last : after EmittedArcStep.«arc_let_go» 1 = .ok (.int 1, some (.int 0)) := by
   kernel_rfl
@@ -66,6 +70,7 @@ private theorem let_go_shared {n : Nat} (fits : n + 2 < 2 ^ 31) :
 
 /-! ### `arc_hold`: every count -/
 
+-- WEAK: it only repeats the code.
 private theorem hold_parked : after EmittedArcStep.«arc_hold» 0 = .ok (.int 0, some (.int 0)) := by kernel_rfl
 
 private theorem hold_immortal (k : Nat) (hk : Nat.ble k 2147483647 = true) :
@@ -73,6 +78,7 @@ private theorem hold_immortal (k : Nat) (hk : Nat.ble k 2147483647 = true) :
   conv => lhs; unfold after; arg 2; whnf
   rw [asSigned_32_negSucc k hk]; kernel_rfl
 
+-- WEAK: it only repeats the code.
 /-- The largest count pins the block. -/
 private theorem hold_largest : after EmittedArcStep.«arc_hold» 2147483647 = .ok (.int 0, some (.int (-1))) := by
   kernel_rfl

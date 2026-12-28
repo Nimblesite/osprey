@@ -67,6 +67,7 @@ theorem compiledArcSpans :
     observeArcStr EmittedArcCodegenMod.«spans()» [] 12
       = some (some (115 :: 112 :: 97 :: 110 :: 115 :: 32 :: 56 :: 32 :: 53 :: 32 :: 49 :: 51 :: []), [1], []) := by kernel_rfl
 
+-- WEAK: it only repeats the code.
 theorem compiledArcSpanDot (x y : Int) :
     (let seed := (St.withRodata EmittedArcCodegenMod.rodata).allocated true 24 0 [(0, .int 0), (8, .int x), (16, .int y)] .raw
      let shape := seed.allocated true 16 257 [(0, .int 0), (8, .ptr 0 0)] .raw
@@ -222,6 +223,7 @@ def twoBoxes : St :=
   let x := r.allocated true 16 513 [(0, .int 0), (8, .ptr 0 0)] .raw
   x.allocated true 16 513 [(0, .int 0), (8, .ptr 1 0)] .raw
 
+-- WEAK: it only repeats the code.
 theorem compiledArcJoinerMoves :
     observeArcRelease EmittedArcCodegenMod.«joiner(ptr,ptr)» [.ptr 2 0, .ptr 3 0] twoBoxes
       = some ([1, 1, 1, 1, 1], []) := by kernel_rfl

@@ -70,6 +70,7 @@ private theorem size : (1000 : Int64).toInt = 1000 := by decide
 private theorem nonzero {n : Int64} (real : 1 ≤ n.toInt) : n ≠ 0 := by
   intro none; rw [none, zero_toInt] at real; omega
 
+-- WEAK: it only repeats the code.
 private theorem spent_iff (next : Int64) :
     handlesSpent next = true ↔ next.toInt < 1 ∨ 2 ^ 63 - 1 ≤ next.toInt := by
   simp [handlesSpent, Int64.lt_iff_toInt_lt, Int64.le_iff_toInt_le, one_toInt, top]
@@ -89,6 +90,8 @@ private theorem after {next : Int64} (some : handlesSpent next = false) :
 private theorem real_iff (wanted : Int64) : wanted ≥ 1 ↔ 1 ≤ wanted.toInt := by
   rw [ge_iff_le, Int64.le_iff_toInt_le, one_toInt]
 
+-- WEAK: stays true when `processSlot` always answers 0, or when `tableSlots` is 0.
+-- WEAK: it only repeats the code.
 private theorem slot_of {wanted : Int64} (real : 1 ≤ wanted.toInt) : tableSlotOf wanted = processSlot wanted := by
   simp [tableSlotOf, (real_iff wanted).mpr real]
 
@@ -112,10 +115,14 @@ private theorem cell_of {wanted : Int64} (real : 1 ≤ wanted.toInt) : cell want
   rw [slot_number real]
   exact Int64.toInt_ofInt_of_le (by omega) (by omega)
 
+-- WEAK: stays true when `processSlot` always answers 0, or when `tableSlotOf` always answers 0, and when 1 other function it speaks of is broken.
+-- WEAK: it only repeats the code.
 private theorem live_iff (table : Table) (wanted : Int64) :
     handleLive table wanted = true ↔ 1 ≤ wanted.toInt ∧ table.holds (tableSlotOf wanted) = wanted := by
   simp [handleLive, processHandleLive, Int64.le_iff_toInt_le, one_toInt]
 
+-- WEAK: stays true when `processSlot` always answers 0, or when `tableSlotOf` always answers 0, and when 1 other function it speaks of is broken.
+-- WEAK: it only repeats the code.
 private theorem not_live {table : Table} {wanted : Int64}
     (no : ¬ (1 ≤ wanted.toInt ∧ table.holds (tableSlotOf wanted) = wanted)) : handleLive table wanted = false :=
   Bool.eq_false_iff.mpr fun alive => no ((live_iff _ _).mp alive)
@@ -173,9 +180,11 @@ private theorem release_pending_cases (pending wanted : Int64) :
   · left; simp [same]
   · right; simp [same]
 
+-- WEAK: it only repeats the code.
 private theorem stored_same (holds : Int64 → Int64) (slot value : Int64) : stored holds slot value slot = value := by
   simp [stored]
 
+-- WEAK: it only repeats the code.
 private theorem stored_other (holds : Int64 → Int64) {slot other : Int64} (value : Int64) (differ : other ≠ slot) :
     stored holds slot value other = holds other := by
   simp [stored, differ]
@@ -190,12 +199,14 @@ private def Sound (table : Table) : Prop :=
   1 ≤ table.next.toInt ∧ table.pending.toInt < table.next.toInt ∧
     ∀ wanted, handleLive table wanted = true → wanted.toInt < table.next.toInt ∧ wanted ≠ table.pending
 
+-- WEAK: stays true when `processSlot` always answers 0, or when `tableSlotOf` always answers 0, and when 1 other function it speaks of is broken.
 private theorem sound_start : Sound start := by
   refine ⟨by show 1 ≤ (1 : Int64).toInt; rw [one_toInt]; omega, by show (0 : Int64).toInt < (1 : Int64).toInt; rw [zero_toInt, one_toInt]; omega, ?_⟩
   intro wanted alive
   obtain ⟨real, held⟩ := (live_iff _ _).mp alive
   exact absurd held.symm (nonzero real)
 
+-- WEAK: stays true when `claimSlot` always answers 0, or when `processSlot` always answers 0, and when 2 other functions it speaks of are broken.
 private theorem sound_step {table : Table} (sound : Sound table) (event : Event) : Sound (step table event) := by
   obtain ⟨first, waiting, issued⟩ := sound
   cases event with
@@ -257,6 +268,7 @@ private theorem sound_step {table : Table} (sound : Sound table) (event : Event)
     · rw [none]; exact nonzero real
     · rw [kept]; exact differs
 
+-- WEAK: stays true when `claimSlot` always answers 0, or when `processSlot` always answers 0, and when 2 other functions it speaks of are broken.
 private theorem sound_run {table : Table} (sound : Sound table) (events : List Event) : Sound (run table events) := by
   induction events generalizing table with
   | nil => exact sound
@@ -266,6 +278,7 @@ private theorem sound_run {table : Table} (sound : Sound table) (events : List E
 private def Used (table : Table) (wanted : Int64) : Prop :=
   wanted.toInt < table.next.toInt ∧ table.pending ≠ wanted
 
+-- WEAK: stays true when `claimSlot` always answers 0, or when `placeOccupant` always answers 0, and when 10 other functions it speaks of are broken.
 /-- One event keeps a used handle used. -/
 private theorem used_step {table : Table} {wanted : Int64} (real : 1 ≤ wanted.toInt) (used : Used table wanted)
     (event : Event) : Used (step table event) wanted := by
@@ -286,6 +299,7 @@ private theorem used_step {table : Table} {wanted : Int64} (real : 1 ≤ wanted.
     · rw [none]; exact (nonzero real).symm
     · rw [kept]; exact differs
 
+-- WEAK: stays true when `claimSlot` always answers 0, or when `placeOccupant` always answers 0, and when 10 other functions it speaks of are broken.
 private theorem used_run {table : Table} {wanted : Int64} (real : 1 ≤ wanted.toInt) (used : Used table wanted)
     (events : List Event) : Used (run table events) wanted := by
   induction events generalizing table with
@@ -296,6 +310,7 @@ private theorem used_run {table : Table} {wanted : Int64} (real : 1 ≤ wanted.t
 -- What the table is for
 -- ============================================================================
 
+-- WEAK: stays true when `claimAnswer` always answers 0, or when `claimNext` always answers 0, and when 15 other functions it speaks of are broken.
 private theorem release_kills (table : Table) (wanted : Int64) :
     handleLive (step table (.release wanted)) wanted = false := by
   apply not_live
@@ -306,6 +321,7 @@ private theorem release_kills (table : Table) (wanted : Int64) :
   · rw [none] at held; exact nonzero real held.symm
   · rw [kept] at held; exact no ⟨real, held⟩
 
+-- WEAK: stays true when `processSlot` always answers 0, or when `tableSlotOf` always answers 0, and when 3 other functions it speaks of are broken.
 private theorem place_reaches (table : Table) (wanted : Int64) :
     handleLive (afterPlace table) wanted = true ↔ handleLive table wanted = true ∨
       (wanted = table.pending ∧ 1 ≤ wanted.toInt ∧ table.holds (tableSlotOf wanted) = 0) := by
@@ -324,6 +340,7 @@ private theorem place_reaches (table : Table) (wanted : Int64) :
       exact ⟨.inl, fun it => it.elim id fun it => absurd (congrArg tableSlotOf it.1) same⟩
   · simp [real]
 
+-- WEAK: stays true when `processSlot` always answers 0, or when `releasePending` always answers 0, and when 3 other functions it speaks of are broken.
 private theorem release_ends (table : Table) (other wanted : Int64) :
     handleLive (afterRelease table other) wanted = true ↔ handleLive table wanted = true ∧ wanted ≠ other := by
   by_cases mine : wanted = other
@@ -339,6 +356,7 @@ private theorem release_ends (table : Table) (other wanted : Int64) :
       · rw [kept]
     · rw [stored_other _ _ same]
 
+-- WEAK: stays true when `releasePending` always answers 0, or when `afterPlace` always answers 0 as its `next`, and when 2 other functions it speaks of are broken.
 /-- Which handles reach a record, and how a place and a release change that, whatever the table held. A handle reaches one
     when the cell with its remainder by 1000 holds that very number. A place adds the claimed handle, when its cell is free, and
     no other. A release ends the handle that it names and no other, also when another one's number has the same cell.
@@ -354,6 +372,7 @@ theorem release_ends_handle (table : Table) (other wanted : Int64) :
   · rw [cell_of real, slot_of real]; simp only [real, true_and, and_true, and_comm]
   · simp [real]
 
+-- WEAK: stays true when `claimSlot` always answers 0, or when `processSlot` always answers 0, and when 2 other functions it speaks of are broken.
 /-- A used handle reaches its record after any events exactly when it did before and none of them released it. -/
 private theorem alive_run {table : Table} {wanted : Int64} (real : 1 ≤ wanted.toInt) (used : Used table wanted)
     (events : List Event) :
@@ -370,6 +389,7 @@ private theorem alive_run {table : Table} {wanted : Int64} (real : 1 ≤ wanted.
     show handleLive (run (step table event) rest) wanted = true ↔ _
     rw [more (used_step real used event), one, List.mem_cons, not_or, and_assoc]
 
+-- WEAK: stays true when `processSlot` always answers 0, or when `releaseOccupant` always answers 0, and when 5 other functions it speaks of are broken.
 private theorem claim_cases (table : Table) :
     let answer := claimed table
     (1 ≤ answer.toInt ∧ handleLive table answer = false ∧ handleLive (step (step table .claim) .place) answer = true ∧
@@ -410,6 +430,7 @@ private theorem claim_cases (table : Table) :
         exact absurd yes (by decide)
       exact ⟨by simp [answer, claimed, claimAnswer, spent, looked, slotFree, free], by omega, free⟩
 
+-- WEAK: stays true when `afterPlace` always answers 0 as its `next`, or when `placePending` gives a wrong answer for every input.
 /-- What a round of a claim answers is the truth about the table. A handle: it reached no record before, and its number is
     spent. `0`: numbers are left, the slot of the next one is taken, and that number is passed over. `-2`: no number is left,
     since the next one is below 1 or is the greatest `int`. The claim itself changes no handle that reaches a record. Placing what was claimed then adds the answered handle to those
@@ -453,6 +474,7 @@ theorem claim_answer_is_true (table : Table) (other : Int64) :
     · show claimNext table.next = _
       simp [claimNext, (spent_iff _).mpr spent]
 
+-- WEAK: stays true when `claimAnswer` always answers 0, or when `claimPending` always answers 0, and when 15 other functions it speaks of are broken.
 private theorem next_run (table : Table) (events : List Event) : table.next.toInt ≤ (run table events).next.toInt := by
   induction events generalizing table with
   | nil => exact Int.le_refl _
@@ -468,6 +490,7 @@ private theorem next_run (table : Table) (events : List Event) : table.next.toIn
 private def Waits (table : Table) (wanted : Int64) : Prop :=
   table.pending = wanted ∧ wanted.toInt < table.next.toInt ∧ table.holds (tableSlotOf wanted) = 0
 
+-- WEAK: stays true when `processSlot` always answers 0, or when `releaseOccupant` always answers 0, and when 5 other functions it speaks of are broken.
 private theorem waits_after {table : Table} (real : 1 ≤ (claimed table).toInt) : Waits (step table .claim) (claimed table) := by
   rcases claim_cases table with ⟨_, dead, lives, moved⟩ | ⟨none, _⟩ | ⟨none, _⟩
   · have mine : (step table .claim).pending = claimed table := by
@@ -482,6 +505,7 @@ private theorem waits_after {table : Table} (real : 1 ≤ (claimed table).toInt)
   · exact absurd real (by rw [none]; decide)
   · exact absurd real (by rw [none]; decide)
 
+-- WEAK: stays true when `claimSlot` always answers 0, or when `processSlot` always answers 0, and when 2 other functions it speaks of are broken.
 /-- What is claimed reaches its record exactly when it is placed before the next claim and nothing released it. -/
 private theorem waits_run {table : Table} {wanted : Int64} (real : 1 ≤ wanted.toInt) (waits : Waits table wanted) (events : List Event) :
     handleLive (run table events) wanted = true ↔

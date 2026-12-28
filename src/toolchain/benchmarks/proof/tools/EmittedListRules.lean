@@ -31,6 +31,7 @@ def run := runLeaf EmittedListRt.module
 
 /-! ### `osp_list_own_after_share` -/
 
+-- WEAK: it only repeats the code.
 /-- Revoking ownership on any share/alias clears EVERY ownership level to SHARED (0). -/
 private theorem own_after_share_exact (own : Int) :
     run EmittedListRt.«osp_list_own_after_share» [.int own] = .ok (.int 0) := by

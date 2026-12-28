@@ -62,6 +62,7 @@ def observeFoeName (cells : List (Nat × Val)) (health : Int) :
       (drained.mem.filter (·.heap)).map (·.live))
   | _ => none
 
+-- WEAK: it only repeats the code.
 /-- `foeName` under `--memory=arc` borrows `foe`: at return every block is still
     live, and only `foe.name` gained a count. When the caller releases `foe`, the
     name survives with `rc = 1` and intact `cells` while `foe`, `foe.box` and its
@@ -90,6 +91,7 @@ def observePairUp (leftCells rightCells : List (Nat × Val)) :
       (drained.mem.filter (·.heap)).map (·.live))
   | _ => none
 
+-- WEAK: it only repeats the code.
 /-- `pairUp` under `--memory=arc`: transfers both owned arguments into a new `Pair`
     with `rc = 1` on all 3 blocks, and releasing the `Pair` frees all 3 with zero leaks. -/
 theorem compiledArcPairUp (leftCells rightCells : List (Nat × Val)) :
@@ -124,6 +126,7 @@ def observeRelabel (n : Int) :
 
 set_option maxRecDepth 32000 in
 set_option maxHeartbeats 4000000 in
+-- WEAK: it only repeats the code.
 /-- `relabel` under `--memory=arc` borrows the old `Wide`, retains the kept fields
     (`item`, `names`) and moves the new `label` in. When the caller releases the
     old `Wide`, it and the old `label` are freed and every live block has `rc = 1`.
@@ -153,6 +156,7 @@ def arcRetainsBorrowedField (f : Func) : Bool :=
     | _, _ => false
   | _ => false
 
+-- WEAK: it only repeats the code.
 theorem compiledArcFoeNameOrder :
     (EmittedArcCodegenMod.module.funcs[EmittedArcCodegenMod.«foeName(ptr)»]?).map
       arcRetainsBorrowedField = some true := by kernel_rfl
@@ -177,6 +181,7 @@ def arcRetainBeforeRelease (f : Func) : Bool :=
     | _, _, _, _, _, _, _ => false
   | _ => false
 
+-- WEAK: it only repeats the code.
 theorem compiledArcToldOrder :
     (EmittedArcCodegenMod.module.funcs[EmittedArcCodegenMod.«told(i64)»]?).map
       arcRetainBeforeRelease = some true := by kernel_rfl

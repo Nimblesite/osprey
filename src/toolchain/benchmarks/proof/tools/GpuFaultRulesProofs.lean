@@ -37,6 +37,7 @@ private theorem word_number {lane kind : Int64} (real : Lane lane kind) :
   unfold faultWord
   rw [toInt_add (by rw [product]; unfold Fits; omega), product]
 
+-- WEAK: stays true when `faulted` always answers true.
 private theorem read_back {lane kind : Int64} (real : Lane lane kind) :
     (0 ≤ (faultWord lane kind).toInt ∧ (faultWord lane kind).toInt < 2 ^ 32) ∧
       faulted (faultWord lane kind) = true ∧ kindOf (faultWord lane kind) = kind := by

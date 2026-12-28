@@ -48,6 +48,7 @@ private theorem rest_exact (offset align : UInt64) :
   have := Nat.div_add_mod offset.toNat align.toNat
   rw [Nat.mul_comm] at this; omega
 
+-- WEAK: it only repeats the code.
 /-- The padding is the true number of bytes to skip, for every offset and alignment. -/
 private theorem padding_exact (offset align : UInt64) :
     (padding offset align).toNat = skip offset.toNat align.toNat := by
@@ -92,6 +93,8 @@ private theorem alignedFits_iff (offset align : UInt64) :
   unfold alignedFits
   rw [decide_eq_true_iff, sum_fits, padding_exact]
 
+-- WEAK: stays true when `alignedFits` always answers false.
+-- WEAK: it only repeats the code.
 /-- When it fits, `aligned` is the offset plus the true padding: nothing wrapped. -/
 private theorem aligned_exact {offset align : UInt64} (fits : alignedFits offset align = true) :
     (aligned offset align).toNat = offset.toNat + skip offset.toNat align.toNat := by
