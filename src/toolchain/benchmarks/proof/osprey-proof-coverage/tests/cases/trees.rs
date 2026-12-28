@@ -124,3 +124,77 @@ fn a_definition_that_answers_an_unknown_type_is_refused_by_name() {
     assert!(!right);
     assert!(said.contains("cannot break the definition same"), "{said}");
 }
+
+/// Trees whose constructors hold each other, one that holds nothing plain, and definitions that answer pairs of them.
+const PAIRED: &str = "namespace walk
+inductive Row where
+  | row (count : Int64) (on : Bool)
+inductive Mode where
+  | off
+  | on
+def both (row : Row) (on : Bool) : Row × List String :=
+  (row, [])
+def maybe (given : Option (Int64 × Bool)) : Option String × Int64 :=
+  (none, 0)
+def next (mode : Mode) : Mode :=
+  mode
+def table (map : Map (List Int64) none) : Map (Option Int64) none :=
+  .empty
+end walk
+";
+
+#[test]
+fn pairs_and_records_are_broken_on_each_side() {
+    let (right, said, out) = broken(PAIRED);
+    assert!(right, "{said}");
+    let row = "(match whole.1 with | .row f0 f1 => .row (f0 + 1) f1)";
+    let rest = "(if whole.2.isEmpty then [\"\"] else whole.2.drop 1)";
+    let text = "(match whole.1 with | none => some \"\" | some _ => none)";
+    let entry = "(match one with | none => some 0 | some _ => none)";
+    for (definition, how, line) in [
+        ("both", "everywhere", format!("({row}, whole.2)")),
+        ("both", "everywhere-2", format!("(whole.1, {rest})")),
+        (
+            "both",
+            "at-5",
+            format!("if (match row with | .row one _ => (one == 5)) then ({row}, whole.2) else whole"),
+        ),
+        ("maybe", "everywhere", format!("({text}, whole.2)")),
+        ("maybe", "everywhere-2", "(whole.1, (whole.2 + 1))".to_owned()),
+        (
+            "maybe",
+            "at-5",
+            format!("if (given.any fun one => (one.1 == 5)) then ({text}, whole.2) else whole"),
+        ),
+        (
+            "next",
+            "everywhere",
+            "(match whole with | .off .. => (Mode.on ) | _ => (Mode.off ))".to_owned(),
+        ),
+        (
+            "table",
+            "everywhere",
+            format!("(match whole with | .empty => .entry \"\" none trivial .empty | .entry name one behind rest => .entry name {entry} behind rest)"),
+        ),
+    ] {
+        let file = out.join(definition).join(how).join("walk.lean");
+        let text = std::fs::read_to_string(file).unwrap_or_default();
+        assert!(
+            text.lines().any(|l| l.trim() == line),
+            "{definition} {how}, wanted {line}: {text}"
+        );
+    }
+    // A flag of two names holds no number, so no single input can be picked for it.
+    assert!(!out.join("next/at-5").exists());
+}
+
+#[test]
+fn a_definition_that_answers_a_function_is_refused_by_name() {
+    let function = WALK.replace(
+        "def same (shape : Shape) : Shape :=\n  shape",
+        "def same (shape : Shape) : (Shape → Shape) :=\n  fun one => one",
+    );
+    let (right, said, _) = broken(&function);
+    assert!(!right);
+    assert!(said.contains("cannot break the definition same"), "{said}");
+}
