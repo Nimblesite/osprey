@@ -311,6 +311,31 @@ void t_budget_grows_with_garbage(void) {
   puts("budget as documented");
 }
 
+// [MEM-BACKENDS-GC-HEAP] Pages that a collection keeps and hands out again must not
+// crowd into one stretch of the page set: a word then passed about 40 pages before
+// it found its own. Each round fills pages of another size and drops most of them.
+#define SPREAD_ROUNDS 60
+void t_pages_stay_spread(void) {
+  size_t most = 0;
+  for (int round = 0; round < SPREAD_ROUNDS; round++) {
+    size_t size = (size_t)GRAIN * (size_t)(1 + round % 7);
+    for (int i = round % 3; i < CROWD; i += 1 + round % 3) {
+      g_crowd[i] = osp_alloc((int64_t)size);
+      CHECK(g_crowd[i] != NULL);
+    }
+    CHECK(osp_gc_page_probes() <= 2 * osp_gc_pages());
+    most = osp_gc_pages() > most ? osp_gc_pages() : most;
+    for (int i = 0; i < CROWD; i++) {
+      g_crowd[i] = i / 500 % 4 == round % 4 ? g_crowd[i] : NULL;
+    }
+    scrub_stack();
+    osp_collect();
+    CHECK(osp_gc_page_probes() <= 2 * osp_gc_pages());
+  }
+  CHECK(most > 100); // there was a crowd to spread
+  puts("pages spread");
+}
+
 void t_size_class_pages(const char *self) {
   t_every_size_lives_and_dies();
   t_only_a_base_names_a_block();
@@ -319,6 +344,7 @@ void t_size_class_pages(const char *self) {
   t_cached_trace_and_empty_page_drop();
   gc_test_child_prints(self, "OSPREY_GC_PAGES=0", "--pages-off", "pages off\n");
   gc_test_child_prints(self, "", "--mark-stack-refused", "mark stack refused\n");
+  gc_test_child_prints(self, "", "--page-spread", "pages spread\n");
   gc_test_child_prints(self, "", "--budget", "budget as documented\n");
   gc_test_child_prints(self, "OSPREY_GC_HEAP_MB=1", "--budget", "budget as documented\n");
 }

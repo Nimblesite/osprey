@@ -27,6 +27,7 @@ size_t osp_gc_live_objects(void);
 size_t osp_gc_collections(void);
 size_t osp_gc_table_capacity(void);
 size_t osp_gc_pages(void);
+size_t osp_gc_page_probes(void);
 size_t osp_gc_slow_allocs(void);
 
 extern _Atomic long g_checks;
@@ -111,5 +112,6 @@ void pages_off_child(void);
 void mark_stack_refused_child(void);
 void t_size_class_pages(const char *self);
 void t_budget_grows_with_garbage(void);
+void t_pages_stay_spread(void);
 
 #endif

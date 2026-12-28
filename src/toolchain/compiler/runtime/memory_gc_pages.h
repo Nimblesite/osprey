@@ -373,12 +373,15 @@ static void gc_page_sweep(OspGcPage *page) {
 // Sweep every page: pages with zero marked cells drop in O(1) without walking
 // their cells (#516); surviving pages with room go back under their class. Then
 // re-arm the budget, now that `held` bytes are down to g_bytes, and keep the
-// emptied pages it will use.
+// emptied pages it will use. The pages kept are the first ones met, so the walk
+// strides over the set: pages met slot by slot are neighbours in it, go back into
+// neighbouring slots, and a probe then passes a hundred of them [MEM-BACKENDS-GC-HEAP].
+#define OSP_GC_SET_STRIDE ((size_t)0x9E3779B1u) // odd, so it meets every slot once
 static void gc_pages_sweep(size_t leaves, size_t held) {
   OspGcPage *empty = NULL;
   memset(g_room, 0, sizeof g_room);
   for (size_t i = 0; i < g_pages_cap; i++) {
-    OspGcPage *page = g_pages[i];
+    OspGcPage *page = g_pages[(i * OSP_GC_SET_STRIDE) & (g_pages_cap - 1)];
     if (!page) {
       continue;
     }
