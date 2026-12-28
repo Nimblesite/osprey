@@ -62,7 +62,7 @@ static int tcp_dial(const char *host, int64_t port, int64_t timeout_ms) {
   osprey_wsa_init();
   struct sockaddr_in addr;
   memset(&addr, 0, sizeof addr);
-  if (!osp_socket_resolve_ipv4(host, &addr.sin_addr)) {
+  if (osp_socket_resolve_ipv4(host, &addr.sin_addr) != OSP_RESOLVED) {
     return -2;
   }
   int fd = socket(AF_INET, SOCK_STREAM, 0);
@@ -324,7 +324,7 @@ char *osprey_net_local_address(char *host, int64_t port) {
   osprey_wsa_init();
   struct sockaddr_in addr;
   memset(&addr, 0, sizeof addr);
-  if (port < 1 || port > 65535 || !osp_socket_resolve_ipv4(host, &addr.sin_addr)) {
+  if (port < 1 || port > 65535 || osp_socket_resolve_ipv4(host, &addr.sin_addr) != OSP_RESOLVED) {
     return bytes_hex((const unsigned char *)"", 0);
   }
   int fd = socket(AF_INET, SOCK_DGRAM, 0);

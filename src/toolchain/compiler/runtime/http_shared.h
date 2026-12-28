@@ -66,7 +66,6 @@ typedef struct {
 // HTTP Client structure
 typedef struct {
   int64_t id;
-  char *base_url;
   int timeout;
   char *host;
   int port;
@@ -110,6 +109,9 @@ extern pthread_mutex_t runtime_mutex;
 
 // Shared utility functions
 const char *http_method_to_string(HttpMethod method);
+// The parts of `url`, host and path fresh. Returns 0, -1 when it is not a URL, or
+// URL_NO_MEMORY when a part cannot be copied; nothing is kept on a failure.
+#define URL_NO_MEMORY (-2)
 int parse_url(const char *url, char **host, int *port, char **path);
 char *base64_encode(const unsigned char *data, size_t input_length);
 char *generate_websocket_key(void);

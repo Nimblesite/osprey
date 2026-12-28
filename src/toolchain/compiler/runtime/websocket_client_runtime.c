@@ -19,9 +19,10 @@ static int ws_dial(const char *host, int port, int64_t *error) {
     }
     struct sockaddr_in server_addr;
     memset(&server_addr, 0, sizeof(server_addr));
-    if (!osp_socket_resolve_ipv4(host, &server_addr.sin_addr)) {
+    OspResolution resolved = osp_socket_resolve_ipv4(host, &server_addr.sin_addr);
+    if (resolved != OSP_RESOLVED) {
         close(sock);
-        *error = -5;
+        *error = resolved == OSP_RESOLVE_NO_MEMORY ? -9 : -5;
         return -1;
     }
     server_addr.sin_family = AF_INET;
@@ -103,8 +104,9 @@ int64_t websocket_connect(char *url) {
     char *host = NULL;
     char *path = NULL;
     int port = 0;
-    if (parse_url(url, &host, &port, &path) != 0) {
-        return -3;
+    int parsed = parse_url(url, &host, &port, &path);
+    if (parsed != 0) {
+        return parsed == URL_NO_MEMORY ? -9 : -3;
     }
     int64_t result = 0;
     int sock = ws_dial(host, port, &result);

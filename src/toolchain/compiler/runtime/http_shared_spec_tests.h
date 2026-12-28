@@ -211,6 +211,28 @@ static void check_unparseable_ports_are_rejected(void) {
   }
 }
 
+// [MEM-REFUSED-STOP] "A refusal is never another failure": a URL whose host or
+// path cannot be copied is still a URL. Each copy refused in turn, for each
+// shape of URL; what was copied before is given back.
+static void check_a_refused_copy_is_not_a_bad_url(void) {
+  static const char *const URLS[] = {"http://h", "https://example.com:8443/a/b?q=1",
+                                     "ws://127.0.0.1:1/", "wss://\xE6\x97\xA5.example/"};
+  for (size_t i = 0; i < sizeof URLS / sizeof URLS[0]; i++) {
+    for (int before = 0; before < 2; before++) {
+      char *host = NULL;
+      char *path = NULL;
+      int port = -1;
+      long live = osp_alloc_live();
+      osp_alloc_fail_after(before);
+      int parsed = parse_url(URLS[i], &host, &port, &path);
+      osp_alloc_fail_off();
+      assert(parsed == URL_NO_MEMORY && "[MEM-REFUSED-STOP] a refused copy is no bad URL");
+      assert(host == NULL && path == NULL && "a failure hands over nothing");
+      assert(osp_alloc_live() == live && "a failure keeps nothing");
+    }
+  }
+}
+
 // "httpKeepAlive ... answers 0, or an Error when no server has that identifier.
 // A server that never asked holds nothing open": with no server registered,
 // every identifier is unknown, and the exit wait has nothing to wait for.
@@ -266,6 +288,7 @@ void run_http_shared_spec_tests(void) {
   check_ids_count_by_one();
   printf("  ok  http shared spec permutations\n");
   check_unparseable_ports_are_rejected(); // RED: last, so everything before is verified
+  check_a_refused_copy_is_not_a_bad_url();
 }
 
 #endif // HTTP_SHARED_SPEC_TESTS_H

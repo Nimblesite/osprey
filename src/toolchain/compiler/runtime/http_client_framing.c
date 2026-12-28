@@ -234,6 +234,7 @@ int64_t http_response_body_of(int64_t status, const char *headers, const char *b
     osp_io_error_text("http response", subject, malformed);
     return -14; // broken framing is never shown to the caller as a body
   }
+  if (!out->data) osp_io_error_set("http response", subject, ENOMEM);
   return out->data ? 0 : -9;
 }
 

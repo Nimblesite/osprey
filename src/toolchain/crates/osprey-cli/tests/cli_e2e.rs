@@ -41,6 +41,10 @@ mod media_render;
 mod refused_builtins;
 
 #[cfg(target_os = "linux")]
+#[path = "cases/refused_reads.rs"]
+mod refused_reads;
+
+#[cfg(target_os = "linux")]
 #[path = "cases/refused_memory.rs"]
 mod refused_memory;
 

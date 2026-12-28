@@ -463,24 +463,7 @@ static void check_send_refusals(void) {
   assert(send_websocket_frame(-1, "invalid socket") < 0);
 }
 
-int64_t websocket_create_server(int64_t port, char *address, char *path);
-
-static size_t g_refused_copy;
-
-static void refuse_copy(void) { osp_alloc_fail_size(g_refused_copy); }
-
-static void create_a_server(void) {
-  _exit(websocket_create_server(18099, (char *)"127.0.0.1", (char *)"/refused-path") > 0 ? 0 : 1);
-}
-
-// [MEM-REFUSED-STOP] A server whose address or path cannot be copied ends the
-// run by name. Listening on it would read the missing address.
-static void check_server_copies_refused(void) {
-  g_refused_copy = sizeof "127.0.0.1";
-  assert(osp_child_refusal_names(refuse_copy, create_a_server, "refused: websocketCreateServer request_bytes=10"));
-  g_refused_copy = sizeof "/refused-path";
-  assert(osp_child_refusal_names(refuse_copy, create_a_server, "refused: websocketCreateServer request_bytes=14"));
-}
+#include "websocket_refused_tests.h"
 
 static void check_codec(void) {
   check_length_boundaries();
@@ -491,6 +474,7 @@ static void check_codec(void) {
   check_out_of_memory();
   check_send_out_of_memory();
   check_server_copies_refused();
+  check_client_copies_refused();
 }
 
 void test_websocket_frames(void) {

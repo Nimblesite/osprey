@@ -3,10 +3,12 @@
 //! block of one size, the block at one position in the run, or every block from there on.
 use super::{finish, osprey, temp_dir, Out};
 use std::path::{Path, PathBuf};
-use std::process::Command;
+use std::process::{Command, Stdio};
 
 pub(super) const BACKENDS: [&str; 3] = ["gc", "arc", "ownership"];
 /// The status of a run that ended for want of memory.
+/// An empty standard input.
+const NOTHING: &str = "/dev/null";
 pub(super) const STOPPED: i32 = 71;
 /// The longest text the refused-size cases build: no other block shares its size,
 /// and it is too long for a page of the collector.
@@ -106,9 +108,13 @@ pub(super) fn run(
     library: &Path,
     arguments: &[String],
     variables: &[(&str, String)],
+    input: &Path,
 ) -> Out {
+    let given = std::fs::File::open(input);
+    assert!(given.is_ok(), "{}: {given:?}", input.display());
     let mut command = Command::new(program);
     let _ = command
+        .stdin(given.map_or_else(|_| Stdio::null(), Stdio::from))
         .args(arguments)
         .env("LD_PRELOAD", library)
         .env("TMPDIR", "/osprey-refused-scratch/")
@@ -145,7 +151,13 @@ fn sweep(name: &str, source: &str, whole: &str) {
     let library = refuser(&dir);
     for backend in BACKENDS {
         let program = build(&dir, name, source, backend);
-        let counted = run(&program, &library, &[], &[("REFUSE_COUNT", "1".to_owned())]);
+        let counted = run(
+            &program,
+            &library,
+            &[],
+            &[("REFUSE_COUNT", "1".to_owned())],
+            Path::new(NOTHING),
+        );
         assert_eq!(counted.stdout, whole, "{backend}");
         let blocks: usize = counted.stderr.trim().parse().unwrap_or(0);
         assert!(
@@ -155,7 +167,15 @@ fn sweep(name: &str, source: &str, whole: &str) {
         );
         for mode in ["REFUSE_AT", "REFUSE_FROM"] {
             let stopped = (1..=blocks)
-                .map(|nth| run(&program, &library, &[], &[(mode, nth.to_string())]))
+                .map(|nth| {
+                    run(
+                        &program,
+                        &library,
+                        &[],
+                        &[(mode, nth.to_string())],
+                        Path::new(NOTHING),
+                    )
+                })
                 .filter(|out| out.code != Some(0) || out.stdout != whole)
                 .inspect(|out| {
                     stops_cleanly(out);
@@ -179,7 +199,13 @@ fn refuse_long_text(name: &str, source: &str, whole: &str, variable: (&str, &str
     for backend in BACKENDS {
         let program = build(&dir, name, source, backend);
         let given = (variable.0, variable.1.to_owned());
-        let untouched = run(&program, &library, &[], std::slice::from_ref(&given));
+        let untouched = run(
+            &program,
+            &library,
+            &[],
+            std::slice::from_ref(&given),
+            Path::new(NOTHING),
+        );
         assert_eq!(untouched.stdout.trim_end(), whole, "{backend}");
         let refused = LONG_TEXT_BLOCKS
             .map(|size| {
@@ -188,6 +214,7 @@ fn refuse_long_text(name: &str, source: &str, whole: &str, variable: (&str, &str
                     &library,
                     &[],
                     &[given.clone(), ("REFUSE_SIZE", size.to_string())],
+                    Path::new(NOTHING),
                 )
             })
             .filter(|out| out.stdout.trim_end() != whole)
@@ -308,7 +335,13 @@ fn json_encode_does_not_blame_the_text_for_missing_memory() {
         let program = build(&dir, "encode", source, backend);
         let mut told = 0;
         for at in 1..=60 {
-            let out = run(&program, &library, &[], &[("REFUSE_AT", at.to_string())]);
+            let out = run(
+                &program,
+                &library,
+                &[],
+                &[("REFUSE_AT", at.to_string())],
+                Path::new(NOTHING),
+            );
             match (out.code, out.stdout.trim_end()) {
                 (Some(0), "\"plain\"") => {}
                 (Some(0), text) => {

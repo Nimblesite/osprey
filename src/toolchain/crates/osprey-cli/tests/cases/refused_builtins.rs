@@ -8,7 +8,7 @@ use std::fmt::Write as _;
 
 /// An expression that answers text, what it prints, and the operations a refusal
 /// names in it beside those every run has ([`EVERY_RUN`]).
-type Case = (&'static str, &'static str, &'static [&'static str]);
+pub(super) type Case = (&'static str, &'static str, &'static [&'static str]);
 
 /// What the counting heaps ask for in every run: the argument list, its texts,
 /// the closures and results of compiled code, and their own table.
@@ -170,10 +170,11 @@ print(answer(listGet(args(), 0) ?: ""))
 }
 
 /// [MEM-REFUSED-STOP], claim by claim, for one run with a refused block.
-fn judge(out: &Out, whole: &str, context: &str) -> Option<String> {
+fn judge(out: &Out, whole: &str, refused: &[&str], context: &str) -> Option<String> {
+    let typed = refused.iter().any(|end| out.stdout.ends_with(end));
     if out.code == Some(0) {
         // The refusal was absorbed: a collector asks again, libc writes unbuffered.
-        assert_eq!(out.stdout, whole, "{context}: a wrong answer");
+        assert!(typed || out.stdout == whole, "{context}: {}", out.stdout);
         assert_eq!(out.stderr, "", "{context}: a whole run said something");
         return None;
     }
@@ -214,12 +215,27 @@ fn named_exactly(expression: &str, told: &[BTreeSet<String>], more: &[&str]) {
     assert_eq!(every, all, "{expression}: the operations named");
 }
 
+/// What a program is given beside its cases: functions of its own, its standard
+/// input and its environment.
+#[derive(Default)]
+pub(super) struct World {
+    pub(super) functions: &'static str,
+    pub(super) input: String,
+    pub(super) variables: Vec<(&'static str, String)>,
+    /// How an answer ends when an earlier step, whose failure is typed, says
+    /// memory was refused.
+    pub(super) refused: &'static [&'static str],
+}
+
 /// Every case under every backend: whole when nothing is refused, then each
 /// block refused alone, then each block and all after it.
-fn refuse_each_block(name: &str, cases: &[Case]) {
+pub(super) fn refuse_each_block(name: &str, cases: &[Case], world: &World) {
     let dir = temp_dir(name);
     let library = refuser(&dir);
-    let source = program(cases);
+    let source = format!("{}{}", world.functions, program(cases));
+    let input = dir.join("input");
+    let written = std::fs::write(&input, &world.input);
+    assert!(written.is_ok(), "write the input: {written:?}");
     let built = BACKENDS.map(|backend| build(&dir, name, &source, backend));
     for (at, (expression, answer, operations)) in cases.iter().enumerate() {
         let whole = format!("{answer}\n");
@@ -227,17 +243,17 @@ fn refuse_each_block(name: &str, cases: &[Case]) {
             .iter()
             .zip(BACKENDS)
             .map(|(program, backend)| {
-                let case = |mode: &str, nth: usize| {
-                    let given = ("OSP_GIVEN", "日 given".to_owned());
-                    let path = ("PATH", "/bin".to_owned());
-                    run(
-                        program,
-                        &library,
-                        &[at.to_string()],
-                        &[(mode, nth.to_string()), given, path],
-                    )
+                let case = |mode: &'static str, nth: usize| {
+                    let mut variables = world.variables.clone();
+                    variables.push((mode, nth.to_string()));
+                    run(program, &library, &[at.to_string()], &variables, &input)
                 };
-                refuse_blocks(case, &whole, &format!("{backend} {expression}"))
+                refuse_blocks(
+                    case,
+                    &whole,
+                    world.refused,
+                    &format!("{backend} {expression}"),
+                )
             })
             .collect();
         named_exactly(expression, &told, operations);
@@ -245,7 +261,12 @@ fn refuse_each_block(name: &str, cases: &[Case]) {
 }
 
 /// The operations named while each block of one case is refused.
-fn refuse_blocks(case: impl Fn(&str, usize) -> Out, whole: &str, name: &str) -> BTreeSet<String> {
+fn refuse_blocks(
+    case: impl Fn(&'static str, usize) -> Out,
+    whole: &str,
+    refused: &[&str],
+    name: &str,
+) -> BTreeSet<String> {
     let counted = case("REFUSE_COUNT", 1);
     assert_eq!(counted.stdout, whole, "{name}");
     let blocks: usize = counted.stderr.trim().parse().unwrap_or(0);
@@ -256,12 +277,13 @@ fn refuse_blocks(case: impl Fn(&str, usize) -> Out, whole: &str, name: &str) -> 
             told.extend(judge(
                 &case(mode, nth),
                 whole,
+                refused,
                 &format!("{name} {mode} {nth} of {blocks}"),
             ));
         }
         // One past the last block refuses nothing.
         assert_eq!(
-            judge(&case(mode, blocks + 1), whole, name),
+            judge(&case(mode, blocks + 1), whole, &[], name),
             None,
             "{name} {mode}"
         );
@@ -273,18 +295,22 @@ fn refuse_blocks(case: impl Fn(&str, usize) -> Out, whole: &str, name: &str) -> 
 /// [MEM-REFUSED-STOP] "Compiled code never receives a null text."
 #[test]
 fn each_text_builtin_answers_whole_or_stops() {
-    refuse_each_block("refused_each_text", TEXT);
+    refuse_each_block("refused_each_text", TEXT, &World::default());
 }
 
 /// [MEM-REFUSED-STOP] "This covers records, lists, maps."
 #[test]
 fn each_list_and_map_builtin_answers_whole_or_stops() {
-    refuse_each_block("refused_each_list", LISTS);
+    refuse_each_block("refused_each_list", LISTS, &World::default());
 }
 
 /// [MEM-REFUSED-STOP] "A refusal is never another failure", and
 /// [BUILTIN-FILE-ERRMSG] a real failure keeps its own reason.
 #[test]
 fn each_host_builtin_answers_whole_or_stops() {
-    refuse_each_block("refused_each_host", HOST);
+    let world = World {
+        variables: vec![("OSP_GIVEN", "日 given".into()), ("PATH", "/bin".into())],
+        ..World::default()
+    };
+    refuse_each_block("refused_each_host", HOST, &world);
 }
