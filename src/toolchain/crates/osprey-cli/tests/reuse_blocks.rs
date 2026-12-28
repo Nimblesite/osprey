@@ -47,15 +47,17 @@ fn recorded(row: &str, variant: &str) -> Option<(i64, i64)> {
     })
 }
 
-fn built(row: &str) -> PathBuf {
+/// `source` under the fixtures, built for ARC with every warning an error.
+fn built(source: &str) -> PathBuf {
+    let row = source.replace(['/', '.'], "_");
     let out = Path::new(env!("CARGO_TARGET_TMPDIR")).join(format!("reuse_{row}"));
     let build = launcher::osprey()
-        .arg(fixtures().join(format!("{row}.osp")))
+        .arg(fixtures().join(source))
         .args(["--memory=arc", "--warnings-as-errors", "--compile", "-o"])
         .arg(&out)
         .output();
     let ok = build.as_ref().is_ok_and(|done| done.status.success());
-    assert!(ok, "{row} does not build under ARC: {build:?}");
+    assert!(ok, "{source} does not build under ARC: {build:?}");
     out
 }
 
@@ -122,7 +124,7 @@ fn fault(program: &Path, case: &Case) -> Option<String> {
 }
 
 fn check(row: &str) {
-    let program = built(row);
+    let program = built(&format!("{row}.osp"));
     let cases: Vec<&Case> = CASES.iter().filter(|case| case.0 == row).collect();
     assert!(cases.len() > 3, "{row}: variants and a shared twin");
     assert!(cases.iter().any(|case| case.1 == "shared"), "{row}: twin");
@@ -192,4 +194,68 @@ fn every_recorded_figure_has_a_variant_that_runs() {
         assert!(cases.iter().any(|case| case.0 == *row), "{row} has cases");
     }
     assert!(cases.iter().all(|case| ROWS.contains(&case.0)));
+}
+
+/// [MEM-REUSE-WHEN] [MEM-REUSE-SAFETY] A function that stores its parameter on
+/// one path owns it on every path: the path that does not store it releases
+/// it, and a caller that still names the value keeps a reference of its own.
+/// Freed blocks are scribbled, so a read of a released list shows.
+#[test]
+fn a_parameter_stored_on_one_path_is_released_on_the_other() {
+    let program = built("moved_on_one_path.osp");
+    let done = Command::new(&program)
+        .env("OSPREY_ARC_DEBUG", "1")
+        .env("OSPREY_SCRIBBLE_FREES", "1")
+        .output()
+        .expect("the program runs");
+    let stderr = String::from_utf8_lossy(&done.stderr);
+    assert!(done.status.success(), "{stderr}");
+    // Lengths: the unstored list's box, the stored one's, the named one's box,
+    // and the named list itself, read after the call that stored it.
+    assert_eq!(String::from_utf8_lossy(&done.stdout), "0 1 1 1\n");
+    assert!(stderr.contains("exit: 0 live objects, "), "{stderr}");
+    assert_eq!(reported(&stderr, "reused="), Some(0), "{stderr}");
+}
+
+/// The record row in each other flavor: `(file, blocks of named, of shared)`
+/// over 200 steps. ML's curried step keeps the record in a closure while it
+/// updates it, Python's unannotated step is inlined where the record is only
+/// lent, and Dart builds a new object from the old one's fields. None of the
+/// three is reused yet: those figures are losses to remove, never to raise.
+const TWINS: [(&str, i64, i64); 4] = [
+    ("flavors/record.ospml", 400, 600),
+    ("flavors/record.py", 200, 200),
+    ("flavors/record.ts", 0, 200),
+    ("flavors/record.dart", 200, 200),
+];
+
+/// The blocks `variant` of a twin asks for over 200 steps, after its answers
+/// at every edge and at both lengths matched and nothing was left live.
+fn twin_blocks(program: &Path, case: &Case) -> Result<i64, String> {
+    let edge = EDGES.iter().find_map(|steps| run(program, case, *steps).err());
+    edge.map_or(Ok(()), Err)?;
+    Ok(run(program, case, MANY)?.0 - run(program, case, FEW)?.0)
+}
+
+/// [MEM-REUSE-RECORD] [FLAVOR-IR-EQUIV] A record update reuses the block in
+/// every flavor that can write one, and the shared twin copies in all of them.
+#[test]
+fn a_record_update_in_each_flavor_asks_for_its_recorded_blocks() {
+    let faults: Vec<String> = TWINS
+        .iter()
+        .flat_map(|(source, named, shared)| {
+            let program = built(source);
+            let rows: [(Case, i64); 2] = [
+                ((source, "named", |n| format!("{n} 7")), *named),
+                ((source, "shared", |n| (2 * n).to_string()), *shared),
+            ];
+            rows.map(|(case, recorded)| match twin_blocks(&program, &case) {
+                Ok(blocks) if blocks == recorded => None,
+                Ok(blocks) => Some(format!("{source} {}: {blocks}, recorded {recorded}", case.1)),
+                Err(wrong) => Some(wrong),
+            })
+        })
+        .flatten()
+        .collect();
+    assert!(faults.is_empty(), "\n{}", faults.join("\n"));
 }

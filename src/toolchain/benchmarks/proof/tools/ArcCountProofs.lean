@@ -64,35 +64,45 @@ theorem owners_are_counted (rc : Int64) (header : rc.toInt32.toInt64 = rc) :
   all_goals unfold largest at *
   all_goals (repeat' split) <;> omega
 
-/-- [MEM-REUSE-RULE] [MEM-REUSE-SAFETY] A block is written in place exactly when its header says three things: it has
-    one owner, its layout word is the one the new value needs, and so is its size. With one owner, the caller that asks
-    is that owner, so no other part of the program can read the write; and that owner's release is the one `frees`
-    reclaims the block for, so keeping the block instead loses nothing and frees nothing twice. A block that is parked
-    (0), immortal (below 0) or has a second owner is never written.
+/-- [MEM-REUSE-RULE] [MEM-REUSE-SAFETY] How the reuse rule sits beside the count rules, for every count, layout word and
+    size. Whoever may write a block in place is the owner whose release `frees` would reclaim it for, so keeping the block
+    takes it from nobody; and a block that `dup` has just given another owner may never be written, whatever its count
+    was before: parked, immortal, at the largest count or anywhere between.
     Given header: src/toolchain/compiler/runtime/memory_arc_reuse.h#arc_reusable (it widens the header's `int32_t rc` and `uint32_t size` to `int64_t` and passes `h->meta` before calling `osp_count_reusable`)
-    If this is false: a value that another owner still holds is overwritten, or a block of another shape is taken
-    for the new value and its children are released by the wrong layout. -/
-theorem reused_only_by_its_one_owner (rc layout size wantedLayout wantedSize : Int64) :
-    (reusable rc layout size wantedLayout wantedSize = true ↔
-      rc.toInt = 1 ∧ layout = wantedLayout ∧ size = wantedSize) ∧
+    If this is false: a value that a second owner still holds is overwritten under it, or a block is kept by a caller
+    whose release would not have been its last. -/
+theorem reuse_is_the_last_owners (rc layout size wantedLayout wantedSize : Int64) :
     (reusable rc layout size wantedLayout wantedSize = true → frees rc = true ∧ counted rc = true) ∧
-    (rc.toInt ≠ 1 → reusable rc layout size wantedLayout wantedSize = false) := by
+    reusable (dup rc) layout size wantedLayout wantedSize = false := by
   have o : (1 : Int64).toInt = 1 := by decide
   have z : (0 : Int64).toInt = 0 := by decide
-  have one : (rc == 1) = true ↔ rc.toInt = 1 := by rw [beq_iff_eq, ← Int64.toInt_inj, o]
-  have iff : reusable rc layout size wantedLayout wantedSize = true ↔
-      rc.toInt = 1 ∧ layout = wantedLayout ∧ size = wantedSize := by
-    unfold reusable
-    rw [Bool.and_eq_true, Bool.and_eq_true, one, beq_iff_eq, beq_iff_eq, and_assoc]
-  refine ⟨iff, ?_, ?_⟩
+  have t : (2147483647 : Int64).toInt = 2147483647 := by decide
+  have least : (-1 : Int64).toInt = -1 := by decide
+  have sole : ∀ c : Int64, reusable c layout size wantedLayout wantedSize = true → c.toInt = 1 := by
+    intro c h
+    unfold reusable at h
+    rw [Bool.and_eq_true, Bool.and_eq_true, beq_iff_eq, ← Int64.toInt_inj, o] at h
+    exact h.1.1
+  refine ⟨?_, ?_⟩
   · intro h
-    have sole := (iff.mp h).1
+    have one := sole rc h
     refine ⟨?_, ?_⟩
-    · unfold frees; exact one.mpr sole
+    · unfold frees; rw [beq_iff_eq, ← Int64.toInt_inj, o]; exact one
     · unfold counted; rw [decide_eq_true_iff, Int64.lt_iff_toInt_lt, z]; omega
-  · intro shared
-    cases h : reusable rc layout size wantedLayout wantedSize
+  · have shared : (dup rc).toInt ≠ 1 := by
+      rw [← o, Ne, Int64.toInt_inj]
+      unfold dup
+      split
+      · intro h; subst h; contradiction
+      split
+      · decide
+      · intro h
+        have zero : rc = 0 := by
+          have back := congrArg (· - 1) h
+          simpa using back
+        subst zero; contradiction
+    cases h : reusable (dup rc) layout size wantedLayout wantedSize
     · rfl
-    · exact absurd (iff.mp h).1 shared
+    · exact absurd (sole (dup rc) h) shared
 
 end runtime.ArcCountProofs

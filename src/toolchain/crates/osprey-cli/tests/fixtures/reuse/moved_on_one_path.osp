@@ -1,0 +1,9 @@
+// [MEM-REUSE-WHEN] `choose` owns `items` and stores it on one path only: the
+// other path releases it. A list the caller still names is counted, not taken.
+type Box<T> = { items: List<T> }
+fn choose(items, ok) = if ok { Box { items: items } } else { Box { items: [] } }
+let no = choose(listAppend([], 1), false)
+let yes = choose(listAppend([], 1), true)
+let held = listAppend([], 5)
+let both = choose(held, true)
+print("${listLength(no.items)} ${listLength(yes.items)} ${listLength(both.items)} ${listLength(held)}")
