@@ -1,0 +1,4 @@
+ok 1 - a record in a failure is found by the arm of its fields
+ok 2 - every other failure declines those arms
+1..2
+# tests=2 passed=2 failed=0 skipped=0
