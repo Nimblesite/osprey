@@ -14,21 +14,66 @@ module Annotations
     (** The separator between an interval's two endpoints. *)
     rangeJoin = ".."
 
-    (** The annotation on `text`, when the comment is one. *)
+    (** The annotation on `text`, when the comment is one.
+
+    # Examples
+    ```osprey-ml
+    say (text) = match try (Annotations::of text) ?: Words::NotAnnotation
+        Words::IsAnnotation found => "${found.tag} ${found.param} ${Bounds::written found.bound}"
+        Words::NotAnnotation => "no annotation"
+    print "${say "// @bound port in 1..65535"}, ${say "// the port to open"}"
+    ```
+    ```output
+    bound port [1, 65535], no annotation
+    ```
+    *)
     export of text = foldList (tags, Words::NotAnnotation, \(found, tag) => either (found, tag, trim text))
 
     (** Every function of the module with the bounds the annotation comments
-        above it gave, and the lines those comments stand on. *)
+        above it gave, and the lines those comments stand on.
+
+    # Examples
+    ```osprey-ml
+    tree = Tree::of (jsonDecode "{\"kind\":\"\",\"statements\":[{\"kind\":\"Function\",\"name\":\"half\",\"position\":{\"line\":2,\"column\":0},\"parameters\":[{\"name\":\"n\"}]},{\"kind\":\"Let\",\"name\":\"size\",\"position\":{\"line\":5,\"column\":0}}]}" ?: JsonNull)
+    request = Words::Request(version = 3, root = "", path = "half.ospml", flavor = "ml", source = "// @bound n in 1..9\nhalf n = n", parsed = true, tree = tree, comments = [Words::Comment(line = 1, column = 0, text = "// @bound n in 1..9")], guarded = [], mode = "module", imported = [], constants = [=>])
+    readings = try (Annotations::collect request) ?: Words::Readings(definitions = [], annotations = [], notes = [])
+    shown = mapList (readings.definitions, \definition => "${definition.header.name} n in ${Bounds::written (mapGet (definition.bounds, "n") ?: Bounds::literal 0)}")
+    print (join (shown, ", "))
+    ```
+    ```output
+    half n in [1, 9]
+    ```
+    *)
     export collect (request) =
         notes = foldList (request.comments, [], \(found, comment) => noted (found, comment, lines request.source))
         boundaries = declLines (request.tree, [])
         Words::Readings(definitions = attached (functions (request.tree, []), notes, boundaries), annotations = mapList (notes, \note => note.line), notes = notes)
 
     (** The annotation keyword `text` opens with as it is written, `@Bound`
-        say, or nothing when the comment opens with none. *)
+        say, or nothing when the comment opens with none.
+
+    # Examples
+    ```osprey-ml
+    seen text = try (Annotations::keyword text) ?: "overflow"
+    print "[${seen "// @Bound port in 1..9"}] [${seen "// @param port"}]"
+    ```
+    ```output
+    [@Bound] []
+    ```
+    *)
     export keyword text = known (opening text)
 
-    (** The `@` word a line comment opens with, as it is written, or nothing. *)
+    (** The `@` word a line comment opens with, as it is written, or nothing.
+
+    # Examples
+    ```osprey-ml
+    seen text = try (Annotations::opening text) ?: "overflow"
+    print "[${seen "// @param port"}] [${seen "@param port"}]"
+    ```
+    ```output
+    [@param] []
+    ```
+    *)
     export opening text = match startsWith (opened (trim text)) "@" && !isEmpty (Chars::commentMarker (trim text))
         true => word (opened (trim text), 1)
         false => ""
@@ -37,22 +82,68 @@ module Annotations
         false => word
         true => ""
 
-    (** The contract words, without their `@`. *)
+    (** The contract words, without their `@`.
+
+    # Examples
+    ```osprey-ml
+    print (join (Annotations::words (), " "))
+    ```
+    ```output
+    bound requires ensures
+    ```
+    *)
     export words () = tags
 
-    (** The contract word `word` is in any letter case (`@Bound` is `bound`), or nothing. *)
+    (** The contract word `word` is in any letter case (`@Bound` is `bound`), or nothing.
+
+    # Examples
+    ```osprey-ml
+    print "[${Annotations::tagOf "@Ensures"}] [${Annotations::tagOf "@param"}]"
+    ```
+    ```output
+    [ensures] []
+    ```
+    *)
     export tagOf word = match listContains (tags, toLowerCase (drop (word, 1)))
         true => toLowerCase (drop (word, 1))
         false => ""
 
-    (** The `@` word `text` opens with, as it is written. *)
+    (** The `@` word `text` opens with, as it is written.
+
+    # Examples
+    ```osprey-ml
+    print (try (Annotations::leading "@bound port in 1..9") ?: "overflow")
+    ```
+    ```output
+    @bound
+    ```
+    *)
     export leading text = word (text, 1)
 
-    (** A contract line for `tag` as its author should write it. *)
+    (** A contract line for `tag` as its author should write it.
+
+    # Examples
+    ```osprey-ml
+    print "${Annotations::sample "bound"}, ${Annotations::sample "ensures"}"
+    ```
+    ```output
+    @bound p in 0..100, @ensures result in 0..100
+    ```
+    *)
     export sample tag = "@" + tag + " " + subject tag + " in 0..100"
 
     (** Whether `text` is laid out as a contract: a contract word, one name,
-        `in`, and a range that ends the line, whatever stands at its ends. *)
+        `in`, and a range that ends the line, whatever stands at its ends.
+
+    # Examples
+    ```osprey-ml
+    isContract text = try (Annotations::shaped text) ?: false
+    print "${isContract "@bound port in 1..max"} ${isContract "@bound port 1..9"}"
+    ```
+    ```output
+    true false
+    ```
+    *)
     export shaped text = match isEmpty (tagOf (leading text))
         true => false
         false => match split (drop (text, length (leading text)), annotationJoin)
@@ -146,7 +237,16 @@ module Annotations
 
     isOperation (node) = isEmpty node.kind && !isEmpty (Tree::word (node, "ty"))
 
-    (** Highest declaration boundary line strictly before `line`. *)
+    (** Highest declaration boundary line strictly before `line`.
+
+    # Examples
+    ```osprey-ml
+    print "${Annotations::prevBoundary ([2, 5, 9], 8)} ${Annotations::prevBoundary ([2, 5, 9], 2)}"
+    ```
+    ```output
+    5 0
+    ```
+    *)
     export prevBoundary (boundaries, line) =
         foldList (boundaries, 0, \(best, candidate) => bestBefore (best, candidate, line))
 
@@ -154,7 +254,17 @@ module Annotations
         true => candidate
         false => best
 
-    (** Every declaration boundary line of `root` (functions, effects, ops, types, lets). *)
+    (** Every declaration boundary line of `root` (functions, effects, ops, types, lets).
+
+    # Examples
+    ```osprey-ml
+    root = Tree::of (jsonDecode "{\"kind\":\"\",\"statements\":[{\"kind\":\"Function\",\"name\":\"half\",\"position\":{\"line\":2,\"column\":0},\"parameters\":[{\"name\":\"n\"}]},{\"kind\":\"Let\",\"name\":\"size\",\"position\":{\"line\":5,\"column\":0}}]}" ?: JsonNull)
+    print (join (mapList (Annotations::boundaries root, toString), " "))
+    ```
+    ```output
+    2 5
+    ```
+    *)
     export boundaries (root) = declLines (root, [])
 
     attached (fns, notes, bounds) = mapList (fns, \function => defined (function, filterList (notes, \note => note.line > prevBoundary (bounds, function.line) && note.line < function.line)))

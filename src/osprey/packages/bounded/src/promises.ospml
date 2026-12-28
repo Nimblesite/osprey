@@ -11,7 +11,19 @@ module Promises
     pathJoin = "::"
 
     (** The `facts` of each module of `tree` that exports a bounded/ensured
-        function or integer constant: one response member per module. *)
+        function or integer constant: one response member per module.
+
+    # Examples
+    ```osprey-ml
+    tree = Tree::of (jsonDecode "{\"kind\":\"Module\",\"path\":{\"segments\":[\"Rates\"]},\"body\":[{\"visibility\":{\"kind\":\"Exported\"},\"declaration\":{\"kind\":\"Function\",\"name\":\"half\",\"position\":{\"line\":2,\"column\":0},\"parameters\":[{\"name\":\"n\"}]}},{\"visibility\":{\"kind\":\"Exported\"},\"declaration\":{\"kind\":\"Let\",\"name\":\"top\",\"value\":{\"kind\":\"Integer\",\"_0\":9}}}]}" ?: JsonNull)
+    definitions = [Words::Definition(header = Words::Header(name = "half", at = 0, params = ["n"]), line = 2, bounds = ["n" => Words::Bound(lo = 1, hi = 9)], ensures = Words::Unknown, rebound = [])]
+    facts = Promises::written (tree, definitions, Scopes::empty ())
+    print (jsonEncode (JsonObject facts) ?: "unwritable")
+    ```
+    ```output
+    {"Rates":"[{\"name\":\"half\",\"params\":[\"n\"],\"bounds\":[{\"param\":\"n\",\"lo\":1,\"hi\":9}]},{\"name\":\"top\",\"value\":{\"lo\":9,\"hi\":9}}]"}
+    ```
+    *)
     export written (tree, definitions, baseScope) =
         foldList (modules (tree, []), [], \(found, owner) => withModule (found, owner, definitions, baseScope))
 
@@ -85,7 +97,18 @@ module Promises
     JsonMember("name", JsonString entry.annotation.param),
     JsonMember("value", boundJson entry.annotation.bound)]
 
-    (** Exported module constants of `tree` under their qualified sibling names. *)
+    (** Exported module constants of `tree` under their qualified sibling names.
+
+    # Examples
+    ```osprey-ml
+    tree = Tree::of (jsonDecode "{\"kind\":\"Namespace\",\"name\":{\"kind\":\"Identifier\",\"_0\":\"traffic\"},\"body\":[{\"kind\":\"Module\",\"path\":{\"segments\":[\"Rates\"]},\"body\":[{\"visibility\":{\"kind\":\"Exported\"},\"declaration\":{\"kind\":\"Function\",\"name\":\"half\",\"position\":{\"line\":2,\"column\":0},\"parameters\":[{\"name\":\"n\"}]}},{\"visibility\":{\"kind\":\"Exported\"},\"declaration\":{\"kind\":\"Let\",\"name\":\"top\",\"value\":{\"kind\":\"Integer\",\"_0\":9}}}]}]}" ?: JsonNull)
+    constants = Promises::localConstants (tree, Scopes::empty ())
+    print (join (mapKeys constants, " "))
+    ```
+    ```output
+    traffic::Rates::top Rates::top
+    ```
+    *)
     export localConstants (tree, baseScope) =
         space = split (namespaceOf tree, pathJoin) ?: []
         foldList (modules (tree, []), [=>], \(acc, owner) => addLocalConsts (acc, listConcat (space, segmentsOf owner), exportedConstants (owner, Scopes::withBounds (baseScope, acc))))
@@ -94,7 +117,17 @@ module Promises
         foldList (entries, acc, \(seen, entry) => foldList (qualified (path, entry.annotation.param), seen, \(m, key) => mapSet (m, key, entry.annotation.bound)))
 
     (** Bare names brought into scope by member imports (so shadowed builtins
-        are never trusted). *)
+        are never trusted).
+
+    # Examples
+    ```osprey-ml
+    tree = Tree::of (jsonDecode "{\"kind\":\"Import\",\"_0\":[{\"position\":{\"line\":3,\"column\":0},\"target\":{\"namespace\":{\"kind\":\"Identifier\",\"_0\":\"traffic\"},\"path\":{\"segments\":[\"Rates\"]}},\"selection\":{\"kind\":\"Members\",\"_0\":[{\"name\":\"half\"},{\"name\":\"top\",\"alias\":\"most\"}]}}]}" ?: JsonNull)
+    print (join (Promises::importedBareNames tree, " "))
+    ```
+    ```output
+    half most
+    ```
+    *)
     export importedBareNames (tree) =
         foldList (declarations (tree, []), [], \(acc, decl) => listConcat (acc, bareMembers decl))
 
@@ -107,7 +140,19 @@ module Promises
 
     (** What the `imports` of a request promise when `discipline` wrote their
         facts: bounded/ensured functions and exported constants under every name
-        `tree` calls them by. *)
+        `tree` calls them by.
+
+    # Examples
+    ```osprey-ml
+    tree = Tree::of (jsonDecode "{\"kind\":\"Import\",\"_0\":[{\"position\":{\"line\":3,\"column\":0},\"target\":{\"namespace\":{\"kind\":\"Identifier\",\"_0\":\"traffic\"},\"path\":{\"segments\":[\"Rates\"]}},\"selection\":{\"kind\":\"Members\",\"_0\":[{\"name\":\"half\"},{\"name\":\"top\",\"alias\":\"most\"}]}}]}" ?: JsonNull)
+    imports = jsonDecode "[{\"name\":\"traffic::Rates\",\"discipline\":\"bounded\",\"facts\":\"[{\\\"name\\\":\\\"top\\\",\\\"value\\\":{\\\"lo\\\":9,\\\"hi\\\":9}}]\"}]" ?: JsonNull
+    found = Promises::imported (tree, imports, "bounded")
+    print (join (mapKeys found.constants, " "))
+    ```
+    ```output
+    traffic::Rates::top most
+    ```
+    *)
     export imported (tree, imports, discipline) = match imports
         JsonArray items => foldList (filterList (items, \item => text (item, "discipline") == discipline), Words::Imported(definitions = [], constants = [=>]), \(acc, item) => fromImport (tree, acc, item))
         _ => Words::Imported(definitions = [], constants = [=>])
@@ -163,7 +208,18 @@ module Promises
         [_first, ...rest] => listPrepend (suffixes rest, path)
 
     (** The module's own bounded/ensured exports under the qualified names a
-        sibling module of the same file calls them by. *)
+        sibling module of the same file calls them by.
+
+    # Examples
+    ```osprey-ml
+    tree = Tree::of (jsonDecode "{\"kind\":\"Namespace\",\"name\":{\"kind\":\"Identifier\",\"_0\":\"traffic\"},\"body\":[{\"kind\":\"Module\",\"path\":{\"segments\":[\"Rates\"]},\"body\":[{\"visibility\":{\"kind\":\"Exported\"},\"declaration\":{\"kind\":\"Function\",\"name\":\"half\",\"position\":{\"line\":2,\"column\":0},\"parameters\":[{\"name\":\"n\"}]}},{\"visibility\":{\"kind\":\"Exported\"},\"declaration\":{\"kind\":\"Let\",\"name\":\"top\",\"value\":{\"kind\":\"Integer\",\"_0\":9}}}]}]}" ?: JsonNull)
+    definitions = [Words::Definition(header = Words::Header(name = "half", at = 0, params = ["n"]), line = 2, bounds = ["n" => Words::Bound(lo = 1, hi = 9)], ensures = Words::Unknown, rebound = [])]
+    print (join (mapList (Promises::local (tree, definitions), \definition => definition.header.name), " "))
+    ```
+    ```output
+    traffic::Rates::half Rates::half
+    ```
+    *)
     export local (tree, definitions) =
         space = split (namespaceOf tree, pathJoin) ?: []
         foldList (modules (tree, []), [], \(found, owner) => listConcat (found, renamed (listConcat (space, segmentsOf owner), exported (owner, definitions))))
@@ -179,7 +235,17 @@ module Promises
         true => namespaceOf child
         false => seen
 
-    (** The lines `tree` imports on. *)
+    (** The lines `tree` imports on.
+
+    # Examples
+    ```osprey-ml
+    tree = Tree::of (jsonDecode "{\"kind\":\"Import\",\"_0\":[{\"position\":{\"line\":3,\"column\":0},\"target\":{\"namespace\":{\"kind\":\"Identifier\",\"_0\":\"traffic\"},\"path\":{\"segments\":[\"Rates\"]}},\"selection\":{\"kind\":\"Members\",\"_0\":[{\"name\":\"half\"},{\"name\":\"top\",\"alias\":\"most\"}]}}]}" ?: JsonNull)
+    print (join (mapList (Promises::importLines tree, toString), " "))
+    ```
+    ```output
+    3
+    ```
+    *)
     export importLines (tree) = mapList (declarations (tree, []), \declaration => declaration.line)
 
     declarations (node, found) = foldList (node.parts, declared (node, found), \(seen, part) => foldList (part.nodes, seen, \(gathered, child) => declarations (child, gathered)))

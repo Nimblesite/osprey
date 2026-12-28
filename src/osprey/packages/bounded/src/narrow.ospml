@@ -7,12 +7,36 @@ namespace bounded
 module Narrow
     (** Scope inside one `Match` arm: narrow the scrutinee from the arm pattern
         and prior boolean arms first, then drop every name the pattern binds so
-        a fresh pattern binding can never inherit an outer variable's bound. *)
+        a fresh pattern binding can never inherit an outer variable's bound.
+
+    # Examples
+    ```osprey-ml
+    scrutinee = Tree::of (jsonDecode "{\"kind\":\"Identifier\",\"_0\":\"n\"}" ?: JsonNull)
+    pattern = Tree::of (jsonDecode "{\"kind\":\"Literal\",\"_0\":{\"kind\":\"Integer\",\"_0\":5}}" ?: JsonNull)
+    scope = Scopes::withBounds (Scopes::empty (), ["n" => Words::Bound(lo = 0, hi = 100)])
+    inner = Narrow::armScope (scope, scrutinee, pattern, false, false, Intervals::at)
+    bound = mapGet (inner.bounds, "n") ?: Bounds::literal 0
+    print (Bounds::written bound)
+    ```
+    ```output
+    [5, 5]
+    ```
+    *)
     export armScope (scope, scrutinee, pattern, priorTrue, priorFalse, eval) =
         narrowed = narrowPattern (scope, scrutinee, pattern, priorTrue, priorFalse, eval)
         Scopes::shadow (narrowed, Scopes::patternNames pattern)
 
-    (** Whether `pattern` is the boolean literal `value` (`"true"` or `"false"`). *)
+    (** Whether `pattern` is the boolean literal `value` (`"true"` or `"false"`).
+
+    # Examples
+    ```osprey-ml
+    pattern = Tree::of (jsonDecode "{\"kind\":\"Literal\",\"_0\":{\"kind\":\"Bool\",\"_0\":true}}" ?: JsonNull)
+    print "${Narrow::isBoolPattern (pattern, "true")} ${Narrow::isBoolPattern (pattern, "false")}"
+    ```
+    ```output
+    true false
+    ```
+    *)
     export isBoolPattern (pattern, value) = match pattern.kind == "Literal"
         true => match Tree::under (pattern, "_0")
             [lit] => lit.kind == "Bool" && lit.text == value
@@ -20,7 +44,20 @@ module Narrow
         false => false
 
     (** Walk a `Match` node: visit its scrutinee, then each arm body under its
-        narrowed scope while tracking prior boolean literal arms. *)
+        narrowed scope while tracking prior boolean literal arms.
+
+    # Examples
+    ```osprey-ml
+    node = Tree::of (jsonDecode "{\"kind\":\"Match\",\"value\":{\"kind\":\"Identifier\",\"_0\":\"n\"},\"arms\":[{\"pattern\":{\"kind\":\"Literal\",\"_0\":{\"kind\":\"Integer\",\"_0\":5}},\"body\":{\"kind\":\"Identifier\",\"_0\":\"n\"}},{\"pattern\":{\"kind\":\"Wildcard\"},\"body\":{\"kind\":\"Identifier\",\"_0\":\"n\"}}]}" ?: JsonNull)
+    scope = Scopes::withBounds (Scopes::empty (), ["n" => Words::Bound(lo = 0, hi = 100)])
+    arm (inner, _parts, found) = listAppend (found, Bounds::written (mapGet (inner.bounds, "n") ?: Bounds::literal 0))
+    found = Narrow::walkMatch (scope, node, [], \(_scope, child, seen) => listAppend (seen, child.text), arm, Intervals::at)
+    print (join (found, " "))
+    ```
+    ```output
+    n [5, 5] [0, 100]
+    ```
+    *)
     export walkMatch (scope, node, found, visitNode, visitParts, eval) = match Tree::under (node, "value")
         [scrutinee] =>
             afterVal = visitNode (scope, scrutinee, found)
@@ -76,7 +113,20 @@ module Narrow
             _ => Words::Unknown
         false => Words::Unknown
 
-    (** Refine `scope` assuming `cond` evaluated to `true`. *)
+    (** Refine `scope` assuming `cond` evaluated to `true`.
+
+    # Examples
+    ```osprey-ml
+    cond = Tree::of (jsonDecode "{\"kind\":\"Binary\",\"op\":\"<\",\"left\":{\"kind\":\"Identifier\",\"_0\":\"n\"},\"right\":{\"kind\":\"Integer\",\"_0\":10}}" ?: JsonNull)
+    scope = Scopes::withBounds (Scopes::empty (), ["n" => Words::Bound(lo = 0, hi = 100)])
+    inner = Narrow::truth (scope, cond, Intervals::at)
+    bound = mapGet (inner.bounds, "n") ?: Bounds::literal 0
+    print (Bounds::written bound)
+    ```
+    ```output
+    [0, 9]
+    ```
+    *)
     export truth (scope, cond, eval) = match cond.kind
         "Binary" => truthBinary (scope, cond, eval)
         "Unary" => match cond.text == "!"
@@ -84,7 +134,20 @@ module Narrow
             false => scope
         _ => scope
 
-    (** Refine `scope` assuming `cond` evaluated to `false`. *)
+    (** Refine `scope` assuming `cond` evaluated to `false`.
+
+    # Examples
+    ```osprey-ml
+    cond = Tree::of (jsonDecode "{\"kind\":\"Binary\",\"op\":\"<\",\"left\":{\"kind\":\"Identifier\",\"_0\":\"n\"},\"right\":{\"kind\":\"Integer\",\"_0\":10}}" ?: JsonNull)
+    scope = Scopes::withBounds (Scopes::empty (), ["n" => Words::Bound(lo = 0, hi = 100)])
+    inner = Narrow::falsity (scope, cond, Intervals::at)
+    bound = mapGet (inner.bounds, "n") ?: Bounds::literal 0
+    print (Bounds::written bound)
+    ```
+    ```output
+    [10, 100]
+    ```
+    *)
     export falsity (scope, cond, eval) = match cond.kind
         "Binary" => falsityBinary (scope, cond, eval)
         "Unary" => match cond.text == "!"

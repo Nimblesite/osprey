@@ -6,41 +6,164 @@ namespace bounded
     `tests/rules.ospml` holds each rule to them. *)
 module Builtins
     (** Every builtin name whose interval rule `Builtins` knows (shadowed on
-        wildcard imports so a wildcard import can never spoof a builtin). *)
+        wildcard imports so a wildcard import can never spoof a builtin).
+
+    # Examples
+    ```osprey-ml
+    print (Builtins::names ())
+    ```
+    ```output
+    ["satAdd", "satSub", "satMul", "min", "max", "length", "listLength", "intDiv", "bitAnd", "shiftRight"]
+    ```
+    *)
     export names () = ["satAdd", "satSub", "satMul", "min", "max", "length", "listLength", "intDiv", "bitAnd", "shiftRight"]
 
     (** Highest signed 64-bit integer. *)
     int64Max = 9223372036854775807
 
-    (** Every `int`: what an interval that is not known may hold. *)
+    (** Every `int`: what an interval that is not known may hold.
+
+    # Examples
+    ```osprey-ml
+    print (Bounds::written (Builtins::anyInt ()))
+    ```
+    ```output
+    [-9223372036854775808, 9223372036854775807]
+    ```
+    *)
     export anyInt () = Words::Bound(lo = satSub (-9223372036854775807, 1), hi = int64Max)
 
-    (** Hull covering both `a` and `b`. *)
+    (** Hull covering both `a` and `b`.
+
+    # Examples
+    ```osprey-ml
+    print (Bounds::written (Builtins::join (Words::Bound(lo = 1, hi = 3), Words::Bound(lo = 8, hi = 9))))
+    ```
+    ```output
+    [1, 9]
+    ```
+    *)
     export join (a, b) = Words::Bound(lo = IntervalHull::hullLow (a.lo, b.lo), hi = IntervalHull::hullHigh (a.hi, b.hi))
 
-    (** Hull of two intervals, `Unknown` when either side is `Unknown`. *)
+    (** Hull of two intervals, `Unknown` when either side is `Unknown`.
+
+    # Examples
+    ```osprey-ml
+    say (interval) = match interval
+        Words::Known bound => Bounds::written bound
+        Words::Unknown => "unknown"
+    first = Builtins::joinInterval (Words::Known (Words::Bound(lo = 1, hi = 3)), Words::Known (Words::Bound(lo = 8, hi = 9)))
+    second = Builtins::joinInterval (Words::Known (Words::Bound(lo = 1, hi = 3)), Words::Unknown)
+    print "${say first}, ${say second}"
+    ```
+    ```output
+    [1, 9], unknown
+    ```
+    *)
     export joinInterval (a, b) = match a
         Words::Known first => match b
             Words::Known second => Words::Known (join (first, second))
             Words::Unknown => Words::Unknown
         Words::Unknown => Words::Unknown
 
-    (** Intersection of `a` and `b`, or `Unknown` when disjoint. *)
+    (** Intersection of `a` and `b`, or `Unknown` when disjoint.
+
+    # Examples
+    ```osprey-ml
+    say (interval) = match interval
+        Words::Known bound => Bounds::written bound
+        Words::Unknown => "unknown"
+    first = Builtins::meet (Words::Bound(lo = 1, hi = 6), Words::Bound(lo = 4, hi = 9))
+    second = Builtins::meet (Words::Bound(lo = 1, hi = 3), Words::Bound(lo = 8, hi = 9))
+    print "${say first}, ${say second}"
+    ```
+    ```output
+    [4, 6], unknown
+    ```
+    *)
     export meet (a, b) = Bounds::ranged (IntervalHull::overlaps (a.lo, a.hi, b.lo, b.hi), IntervalHull::upperLow (a.lo, b.lo), IntervalHull::lowerHigh (a.hi, b.hi))
 
-    (** Interval of `satAdd (a, b)`. *)
+    (** Interval of `satAdd (a, b)`.
+
+    # Examples
+    ```osprey-ml
+    say (interval) = match interval
+        Words::Known bound => Bounds::written bound
+        Words::Unknown => "unknown"
+    first = Builtins::satAddBound (Words::Bound(lo = 1, hi = 5), Words::Bound(lo = 10, hi = 20))
+    second = Builtins::satAddBound (Words::Bound(lo = 1, hi = 9223372036854775807), Words::Bound(lo = 1, hi = 1))
+    print "${say first}, ${say second}"
+    ```
+    ```output
+    [11, 25], [2, 9223372036854775807]
+    ```
+    *)
     export satAddBound (a, b) = Bounds::ranged (true, IntervalMath::cappedSum (a.lo, b.lo), IntervalMath::cappedSum (a.hi, b.hi))
 
-    (** Interval of `satSub (a, b)`. *)
+    (** Interval of `satSub (a, b)`.
+
+    # Examples
+    ```osprey-ml
+    say (interval) = match interval
+        Words::Known bound => Bounds::written bound
+        Words::Unknown => "unknown"
+    print (say (Builtins::satSubBound (Words::Bound(lo = 1, hi = 5), Words::Bound(lo = 10, hi = 20))))
+    ```
+    ```output
+    [-19, -5]
+    ```
+    *)
     export satSubBound (a, b) = Bounds::ranged (true, IntervalMath::cappedDifference (a.lo, b.hi), IntervalMath::cappedDifference (a.hi, b.lo))
 
-    (** Interval of `satMul (a, b)`. *)
+    (** Interval of `satMul (a, b)`.
+
+    # Examples
+    ```osprey-ml
+    say (interval) = match interval
+        Words::Known bound => Bounds::written bound
+        Words::Unknown => "unknown"
+    first = Builtins::satMulBound (Words::Bound(lo = -2, hi = 3), Words::Bound(lo = 4, hi = 5))
+    second = Builtins::satMulBound (Words::Bound(lo = 1, hi = 9223372036854775807), Words::Bound(lo = 1, hi = 2))
+    print "${say first}, ${say second}"
+    ```
+    ```output
+    [-10, 15], [1, 9223372036854775807]
+    ```
+    *)
     export satMulBound (a, b) = Bounds::ranged (true, IntervalMath::productLow (a.lo, a.hi, b.lo, b.hi), IntervalMath::productHigh (a.lo, a.hi, b.lo, b.hi))
 
-    (** Interval of `min (a, b)`. *)
+    (** Interval of `min (a, b)`.
+
+    # Examples
+    ```osprey-ml
+    say (interval) = match interval
+        Words::Known bound => Bounds::written bound
+        Words::Unknown => "unknown"
+    first = Builtins::minInterval (Words::Known (Words::Bound(lo = 1, hi = 9)), Words::Known (Words::Bound(lo = 4, hi = 6)))
+    second = Builtins::minInterval (Words::Known (Words::Bound(lo = 1, hi = 9)), Words::Unknown)
+    print "${say first}, ${say second}"
+    ```
+    ```output
+    [1, 6], [-9223372036854775808, 9]
+    ```
+    *)
     export minInterval (a, b) = eitherKnown (a, b, \(first, second) => Bounds::ranged (true, IntervalHull::hullLow (first.lo, second.lo), IntervalHull::lowerHigh (first.hi, second.hi)))
 
-    (** Interval of `max (a, b)`. *)
+    (** Interval of `max (a, b)`.
+
+    # Examples
+    ```osprey-ml
+    say (interval) = match interval
+        Words::Known bound => Bounds::written bound
+        Words::Unknown => "unknown"
+    first = Builtins::maxInterval (Words::Known (Words::Bound(lo = 1, hi = 9)), Words::Known (Words::Bound(lo = 4, hi = 6)))
+    second = Builtins::maxInterval (Words::Unknown, Words::Known (Words::Bound(lo = 4, hi = 6)))
+    print "${say first}, ${say second}"
+    ```
+    ```output
+    [4, 9], [4, 9223372036854775807]
+    ```
+    *)
     export maxInterval (a, b) = eitherKnown (a, b, \(first, second) => Bounds::ranged (true, IntervalHull::upperLow (first.lo, second.lo), IntervalHull::hullHigh (first.hi, second.hi)))
 
     // One side that is not known may be any `int`; two say nothing.
@@ -52,23 +175,105 @@ module Builtins
             Words::Known second => operation (anyInt (), second)
             Words::Unknown => Words::Unknown
 
-    (** Interval of `length` / `listLength`. *)
+    (** Interval of `length` / `listLength`.
+
+    # Examples
+    ```osprey-ml
+    say (interval) = match interval
+        Words::Known bound => Bounds::written bound
+        Words::Unknown => "unknown"
+    print (say (Builtins::lengthBound ()))
+    ```
+    ```output
+    [0, 9223372036854775807]
+    ```
+    *)
     export lengthBound () = Bounds::ranged (true, 0, int64Max)
 
-    (** Interval of `intDiv (a, b)` where no divisor is zero and no quotient overflows. *)
+    (** Interval of `intDiv (a, b)` where no divisor is zero and no quotient overflows.
+
+    # Examples
+    ```osprey-ml
+    say (interval) = match interval
+        Words::Known bound => Bounds::written bound
+        Words::Unknown => "unknown"
+    first = Builtins::intDivBound (Words::Bound(lo = 10, hi = 21), Words::Bound(lo = 2, hi = 5))
+    second = Builtins::intDivBound (Words::Bound(lo = 10, hi = 21), Words::Bound(lo = 0, hi = 5))
+    print "${say first}, ${say second}"
+    ```
+    ```output
+    [2, 10], unknown
+    ```
+    *)
     export intDivBound (a, b) = Bounds::ranged (IntervalMath::quotientKnown (a.lo, b.lo, b.hi), IntervalMath::quotientLow (a.lo, a.hi, b.lo, b.hi), IntervalMath::quotientHigh (a.lo, a.hi, b.lo, b.hi))
 
-    (** Interval of `bitAnd (a, b)`. *)
+    (** Interval of `bitAnd (a, b)`.
+
+    # Examples
+    ```osprey-ml
+    say (interval) = match interval
+        Words::Known bound => Bounds::written bound
+        Words::Unknown => "unknown"
+    first = Builtins::bitAndInterval (Words::Known (Words::Bound(lo = 0, hi = 255)), Words::Known (Words::Bound(lo = 0, hi = 15)))
+    second = Builtins::bitAndInterval (Words::Known (Words::Bound(lo = -8, hi = 8)), Words::Known (Words::Bound(lo = -1, hi = 1)))
+    print "${say first}, ${say second}"
+    ```
+    ```output
+    [0, 15], unknown
+    ```
+    *)
     export bitAndInterval (a, b) = eitherKnown (a, b, \(first, second) => Bounds::ranged (IntervalMath::maskKnown (first.lo, second.lo), 0, IntervalMath::maskHigh (first.lo, first.hi, second.lo, second.hi)))
 
-    (** Interval of `shiftRight (a, b)`. *)
+    (** Interval of `shiftRight (a, b)`.
+
+    # Examples
+    ```osprey-ml
+    say (interval) = match interval
+        Words::Known bound => Bounds::written bound
+        Words::Unknown => "unknown"
+    first = Builtins::shiftRightInterval (Words::Known (Words::Bound(lo = 16, hi = 64)), Words::Known (Words::Bound(lo = 1, hi = 3)))
+    second = Builtins::shiftRightInterval (Words::Known (Words::Bound(lo = -16, hi = -8)), Words::Known (Words::Bound(lo = 1, hi = 2)))
+    print "${say first}, ${say second}"
+    ```
+    ```output
+    [2, 32], [-8, -2]
+    ```
+    *)
     export shiftRightInterval (a, b) = eitherKnown (a, b, \(first, second) => Bounds::ranged (true, IntervalHull::shiftedLow (first.lo, second.lo, second.hi), IntervalHull::shiftedHigh (first.hi, second.lo, second.hi)))
 
-    (** Interval of `a % b` where no divisor is zero. *)
+    (** Interval of `a % b` where no divisor is zero.
+
+    # Examples
+    ```osprey-ml
+    say (interval) = match interval
+        Words::Known bound => Bounds::written bound
+        Words::Unknown => "unknown"
+    first = Builtins::remBound (Words::Bound(lo = 0, hi = 100), Words::Bound(lo = 1, hi = 10))
+    second = Builtins::remBound (Words::Bound(lo = -100, hi = 3), Words::Bound(lo = 1, hi = 10))
+    print "${say first}, ${say second}"
+    ```
+    ```output
+    [0, 9], [-9, 3]
+    ```
+    *)
     export remBound (a, b) = Bounds::ranged (IntervalMath::remainderKnown (b.lo, b.hi), IntervalMath::remainderLow (a.lo, b.lo, b.hi), IntervalMath::remainderHigh (a.hi, b.lo, b.hi))
 
     (** Interval of a `Call` node, using checked `@ensures` return bounds first
-        and unshadowed builtins second. *)
+        and unshadowed builtins second.
+
+    # Examples
+    ```osprey-ml
+    node = Tree::of (jsonDecode "{\"kind\":\"Call\",\"function\":{\"kind\":\"Identifier\",\"_0\":\"min\"},\"arguments\":[{\"kind\":\"Identifier\",\"_0\":\"n\"},{\"kind\":\"Integer\",\"_0\":5}]}" ?: JsonNull)
+    scope = Scopes::withBounds (Scopes::empty (), ["n" => Words::Bound(lo = 1, hi = 9)])
+    say interval = match interval
+        Words::Known bound => Bounds::written bound
+        Words::Unknown => "unknown"
+    print (say (Builtins::callInterval (scope, node, Intervals::at)))
+    ```
+    ```output
+    [1, 5]
+    ```
+    *)
     export callInterval (scope, node, eval) = match Tree::under (node, "function")
         [target] => callOn (scope, target, Tree::under (node, "arguments"), isEmpty (Tree::under (node, "named_arguments")), eval)
         _ => Words::Unknown
@@ -102,7 +307,21 @@ module Builtins
         "shiftRight" => shiftRightInterval (left, right)
         _ => Words::Unknown
 
-    (** Apply a binary bound operation when both sides are `Known`. *)
+    (** Apply a binary bound operation when both sides are `Known`.
+
+    # Examples
+    ```osprey-ml
+    say (interval) = match interval
+        Words::Known bound => Bounds::written bound
+        Words::Unknown => "unknown"
+    sum = Builtins::paired (Words::Known (Words::Bound(lo = 1, hi = 5)), Words::Known (Words::Bound(lo = 10, hi = 20)), Bounds::add)
+    open = Builtins::paired (Words::Known (Words::Bound(lo = 1, hi = 5)), Words::Unknown, Bounds::add)
+    print "${say sum}, ${say open}"
+    ```
+    ```output
+    [11, 25], unknown
+    ```
+    *)
     export paired (left, right, operation) = match left
         Words::Known first => match right
             Words::Known second => operation (first, second)

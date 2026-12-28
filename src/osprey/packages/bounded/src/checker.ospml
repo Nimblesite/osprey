@@ -27,7 +27,16 @@ module Checker
     export run () = served (inspect, \request => writeFacts request)
 
     (** Answer one JSON request line of the checker protocol in-process,
-        matching the standalone checker binary byte for byte. *)
+        matching the standalone checker binary byte for byte.
+
+    # Examples
+    ```osprey-ml
+    print (Checker::answerRequest "not a request")
+    ```
+    ```output
+    {"version":3,"result":"rejected","diagnostics":[{"code":"internal","severity":"error","message":"the request line is not one JSON object of the checker protocol"}],"dependencies":[]}
+    ```
+    *)
     export answerRequest line = try (answer (line, inspect, writeFacts)) ?: "arithmetic fault"
 
     writeFacts (request) =

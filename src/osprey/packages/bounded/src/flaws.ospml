@@ -4,13 +4,38 @@ namespace bounded
     comments they would drop the guarantee their author wrote, so each one is
     a problem at its own line ([VERIFY-EFFECTS], #605). *)
 module Flaws
-    (** The flawed annotation comments of the module, in source order. *)
+    (** The flawed annotation comments of the module, in source order.
+
+    # Examples
+    ```osprey-ml
+    readings = Words::Readings(definitions = [], annotations = [], notes = [])
+    tree = Tree::of (jsonDecode "{\"kind\":\"\",\"statements\":[{\"kind\":\"Function\",\"name\":\"half\",\"position\":{\"line\":2,\"column\":0},\"parameters\":[{\"name\":\"n\"}]},{\"kind\":\"Let\",\"name\":\"size\",\"position\":{\"line\":5,\"column\":0}}]}" ?: JsonNull)
+    request = Words::Request(version = 3, root = "", path = "half.ospml", flavor = "ml", source = "// @bound n in 9..1\nhalf n = n", parsed = true, tree = tree, comments = [Words::Comment(line = 1, column = 0, text = "// @bound n in 9..1")], guarded = [], mode = "module", imported = [], constants = [=>])
+    problems = try (Flaws::violations (readings, request)) ?: []
+    print (join (mapList (problems, \problem => "${problem.line}:${problem.column} ${problem.code}: ${problem.message}"), ", "))
+    ```
+    ```output
+    1:0 contract: `@bound n in 9..1` is backwards: 9 is more than 1. Write the lower end first, as in `@bound n in 1..9`.
+    ```
+    *)
     export violations (readings, request) =
         boundaries = Annotations::boundaries request.tree
         foldList (request.comments, [], \(found, comment) => listConcat (found, flaw (readings, boundaries, comment)))
 
     (** Every line comment that opens with one of `words`, contract words the
-        module's discipline does not check (#828). *)
+        module's discipline does not check (#828).
+
+    # Examples
+    ```osprey-ml
+    tree = Tree::of (jsonDecode "{\"kind\":\"\",\"statements\":[{\"kind\":\"Function\",\"name\":\"half\",\"position\":{\"line\":2,\"column\":0},\"parameters\":[{\"name\":\"n\"}]},{\"kind\":\"Let\",\"name\":\"size\",\"position\":{\"line\":5,\"column\":0}}]}" ?: JsonNull)
+    request = Words::Request(version = 3, root = "", path = "half.ospml", flavor = "ml", source = "// @law n\nhalf n = n", parsed = true, tree = tree, comments = [Words::Comment(line = 1, column = 0, text = "// @law n")], guarded = [], mode = "module", imported = [], constants = [=>])
+    problems = try (Flaws::unheld (request, ["@law"])) ?: []
+    print (join (mapList (problems, \problem => "${problem.line}:${problem.column} ${problem.code}: ${problem.message}"), ", "))
+    ```
+    ```output
+    1:0 contract: Nothing checks `@law n`, because this module's discipline does not read `@law`. Remove it, or move the function to a module whose discipline does.
+    ```
+    *)
     export unheld (request, words) = foldList (commentsOf request, [], \(found, comment) => listConcat (found, ignored (words, comment, toLowerCase (Annotations::opening comment.text))))
 
     // A module in its checker's own language has no tree to list its comments,
