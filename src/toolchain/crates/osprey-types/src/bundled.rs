@@ -23,7 +23,10 @@ pub(crate) fn is_bundled_namespace(namespace: &str) -> bool {
 pub(crate) fn is_bundled_statement(statement: &Stmt) -> bool {
     match statement {
         Stmt::Namespace { name, .. } => is_bundled_namespace(name.label()),
-        Stmt::Function { name, .. } | Stmt::Type { name, .. } => is_bundled(name),
+        Stmt::Function { name, .. }
+        | Stmt::Type { name, .. }
+        | Stmt::Effect { name, .. }
+        | Stmt::Let { name, .. } => is_bundled(name),
         _ => false,
     }
 }

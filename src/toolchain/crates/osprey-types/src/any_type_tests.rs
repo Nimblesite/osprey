@@ -8,13 +8,18 @@ use osprey_syntax::Flavor;
 const MESSAGE: &str = "This type uses `any`, which hides what the value is. Write the real type, or a union of the types it can be.";
 
 fn lines(flavor: Flavor, source: &str) -> Vec<u32> {
-    crate::lint_test_support::warned(flavor, source, any_types, ANY_TYPE)
-        .into_iter()
-        .map(|(message, line)| {
-            assert_eq!(message, MESSAGE);
-            line
-        })
-        .collect()
+    crate::lint_test_support::warned(
+        flavor,
+        source,
+        |program| any_types(program, Flavor::Default),
+        ANY_TYPE,
+    )
+    .into_iter()
+    .map(|(message, line)| {
+        assert_eq!(message, MESSAGE);
+        line
+    })
+    .collect()
 }
 
 /// Every source in `cases` reports exactly its lines, and the same source with

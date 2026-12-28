@@ -1169,7 +1169,8 @@ any-type = "deny"
 
 Then every written type that names `any` is an error in the compiler and the
 editor, in every flavor: `dynamic` and `Object` in Dart, `unknown` in
-TypeScript and `Any` in Python are the same type. Inference never picks `any`,
+TypeScript and `Any` in Python are the same type. A Clojure file writes no type
+and holds every value as `any`, so it is one error. Inference never picks `any`,
 so a project without a written one has none. Passing a value to a builtin that
 takes a value of any type, such as `print`, writes no type and is allowed. The
 rule is `allow` by default and takes every level of

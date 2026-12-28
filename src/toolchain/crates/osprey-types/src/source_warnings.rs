@@ -49,7 +49,7 @@ pub fn source_warnings(
     warnings.extend(crate::consecutive_prints(program));
     warnings.extend(closing_runs(source, flavor));
     warnings.extend(crate::unused_privates(program));
-    warnings.extend(crate::any_types(program));
+    warnings.extend(crate::any_types(program, flavor));
     warnings
 }
 

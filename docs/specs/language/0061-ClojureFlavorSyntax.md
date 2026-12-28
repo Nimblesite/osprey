@@ -16,7 +16,7 @@ It is built the way the [Python flavor](0041-PythonFlavorSyntax.md) is: its own 
 
 - What the flavor accepts does what Clojure 1.12 does with it. The expected output of each test and example was written by Clojure 1.12.0, never by Osprey.
 - What it does not accept is refused with a message that names it, at compile time wherever that is possible.
-- A Clojure program that needs `any` cannot build in a project that [turns `any` off](0004-TypeSystem.md#turning-any-off--type-any-off). The error is that of the `any-type` lint, at the function's own line.
+- A Clojure program that needs `any` cannot build in a project that [turns `any` off](0004-TypeSystem.md#turning-any-off--type-any-off). It gets one error, at its first form, however much it holds.
 
 ## Selecting it — [FLAVOR-CLOJURE-SELECT]
 
@@ -59,7 +59,7 @@ The runtime is written in Osprey and bundled into the program under names of the
 
 ## Names — [FLAVOR-CLOJURE-NAMES]
 
-A name is a local, then a definition of the file, then a function of Clojure's libraries. As in Clojure, a name is defined above the code that uses it, or `declare`d there. A name nobody defined is an error at its place. `(ns …)` and `(require …)` take `clojure.string` and `clojure.set` with `:as` and `:refer`.
+A name is a local, then a definition of the file, then a function of Clojure's libraries. As in Clojure, a name is defined above the code that uses it, or `declare`d there. A name nobody defined is an error at its place. `(ns …)` and `(require …)` take `clojure.string` and `clojure.set` with `:as` and `:refer`. `(:refer-clojure :exclude [name])` leaves a name to the program, and `clojure.core/name` still reaches Clojure's.
 
 ## Top level — [FLAVOR-CLOJURE-TOP-LEVEL]
 
@@ -85,7 +85,7 @@ A function has one body for each number of arguments, and one more with `& rest`
 
 ## Macros — [FLAVOR-CLOJURE-MACROS]
 
-`->`, `->>`, `and`, `as->`, `assert`, `case`, `comment`, `cond`, `cond->`, `cond->>`, `condp`, `doseq`, `dotimes`, `doto`, `for`, `if-let`, `if-not`, `if-some`, `or`, `some->`, `some->>`, `when`, `when-first`, `when-let`, `when-not`, `when-some`. `for` and `doseq` take `:when` and `:let`.
+`->`, `->>`, `and`, `as->`, `assert`, `case`, `comment`, `cond`, `cond->`, `cond->>`, `condp`, `doseq`, `dotimes`, `doto`, `for`, `if-let`, `if-not`, `if-some`, `or`, `some->`, `some->>`, `when`, `when-first`, `when-let`, `when-not`, `when-some`. `for` and `doseq` take `:when` and `:let`. A macro calls Clojure's own functions, whatever the program calls its own.
 
 ## Library — [FLAVOR-CLOJURE-LIBRARY]
 

@@ -89,11 +89,12 @@ fn every_example_prints_what_clojure_prints() -> Result<()> {
     Ok(())
 }
 
-/// About two hundred expressions, one line each, under the spec ID they check.
+/// About two hundred expressions, one line each, under the spec ID they check,
+/// and a program that calls its own functions what Clojure calls its own.
 #[test]
 fn every_expression_answers_what_clojure_answers() -> Result<()> {
     let found = programs(TESTS)?;
-    assert_eq!(found.len(), 1, "{found:?}");
+    assert_eq!(found.len(), 2, "{found:?}");
     for program in &found {
         assert_answers_as_clojure(program)?;
     }

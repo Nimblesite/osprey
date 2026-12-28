@@ -136,7 +136,7 @@ fn if_let(args: &[Form], names: &mut Names, pos: Position) -> Expansion {
 
 fn if_some(args: &[Form], names: &mut Names, pos: Position) -> Expansion {
     if_bound(args, names, pos, |held| {
-        Form::call("some?", vec![held], pos)
+        Form::call("clojure.core/some?", vec![held], pos)
     })
     .ok_or_else(|| usage("(if-some [name value] then else)"))
 }
@@ -166,9 +166,9 @@ fn when_first(args: &[Form], names: &mut Names, pos: Position) -> Expansion {
         return Err(wrong());
     };
     let held = names.symbol("held", pos);
-    let first = Form::call("first", vec![held.clone()], pos);
+    let first = Form::call("clojure.core/first", vec![held.clone()], pos);
     let yes = bind(name.clone(), first, body(rest, pos), pos);
-    let seq = Form::call("seq", vec![values.clone()], pos);
+    let seq = Form::call("clojure.core/seq", vec![values.clone()], pos);
     Ok(bind(
         held.clone(),
         seq,
@@ -258,13 +258,17 @@ fn case(args: &[Form], names: &mut Names, pos: Position) -> Expansion {
     let otherwise = last.unwrap_or_else(|| no_match(held.clone(), pos));
     let is = |constant: &Form| {
         let quoted = Form::call("quote", vec![constant.clone()], constant.pos);
-        Form::call("=", vec![held.clone(), quoted], constant.pos)
+        Form::call("clojure.core/=", vec![held.clone(), quoted], constant.pos)
     };
     let chosen = pairs
         .iter()
         .rev()
         .fold(otherwise, |otherwise, (key, result)| {
-            let test = Form::call("or", constants(key).iter().map(is).collect(), key.pos);
+            let test = Form::call(
+                "clojure.core/or",
+                constants(key).iter().map(is).collect(),
+                key.pos,
+            );
             branch(test, result.clone(), otherwise, key.pos)
         });
     Ok(bind(held, value.clone(), chosen, pos))
@@ -338,7 +342,7 @@ fn some_threaded(args: &[Form], names: &mut Names, pos: Position, first: bool) -
     };
     Ok(steps.iter().fold(value.clone(), |value, step| {
         let held = names.symbol("held", pos);
-        let missing = Form::call("nil?", vec![held.clone()], pos);
+        let missing = Form::call("clojure.core/nil?", vec![held.clone()], pos);
         let next = threaded(held.clone(), step, first);
         bind(held, value, branch(missing, nil(pos), next, pos), pos)
     }))
@@ -386,15 +390,21 @@ fn doto(args: &[Form], names: &mut Names, pos: Position) -> Expansion {
     Ok(bind(held, value.clone(), body(&forms, pos), pos))
 }
 
+/// The message ends with the test as it is written, as Clojure's does.
 fn assert(args: &[Form], _: &mut Names, pos: Position) -> Expansion {
+    let literal = |words: &str| Form::new(Shape::Text(words.into()), pos);
     let (test, message) = match args {
-        [test] => (test, Form::new(Shape::Text("Assert failed".into()), pos)),
-        [test, message] => {
-            let failed = Form::new(Shape::Text("Assert failed: ".into()), pos);
-            (test, Form::call("str", vec![failed, message.clone()], pos))
-        }
+        [test] => (test, vec![literal("Assert failed: ")]),
+        [test, message] => (
+            test,
+            vec![literal("Assert failed: "), message.clone(), literal("\n")],
+        ),
         _ => return Err(usage("(assert test message)")),
     };
+    let quoted = Form::call("quote", vec![test.clone()], pos);
+    let written = Form::call("clojure.core/pr-str", vec![quoted], pos);
+    let message = message.into_iter().chain([written]).collect();
+    let message = Form::call("clojure.core/str", message, pos);
     let fails = Form::call("osprey/fail-with", vec![message], pos);
     Ok(branch(test.clone(), nil(pos), fails, pos))
 }
@@ -444,7 +454,7 @@ fn clauses<'a>(form: Option<&'a Form>, wanted: &str) -> Result<&'a [Form], Strin
 fn doseq(args: &[Form], _: &mut Names, pos: Position) -> Expansion {
     let bindings = clauses(args.first(), "(doseq [name values] body)")?;
     let inner = body(args.get(1..).unwrap_or_default(), pos);
-    over(bindings, inner, "run!", &nil(pos))
+    over(bindings, inner, "clojure.core/run!", &nil(pos))
 }
 
 fn dotimes(args: &[Form], _: &mut Names, pos: Position) -> Expansion {
@@ -453,9 +463,9 @@ fn dotimes(args: &[Form], _: &mut Names, pos: Position) -> Expansion {
         return Err(usage("(dotimes [name count] body)"));
     };
     let inner = body(args.get(1..).unwrap_or_default(), pos);
-    let range = Form::call("range", vec![count.clone()], pos);
+    let range = Form::call("clojure.core/range", vec![count.clone()], pos);
     Ok(Form::call(
-        "run!",
+        "clojure.core/run!",
         vec![function(name.clone(), inner, pos), range],
         pos,
     ))
@@ -467,5 +477,5 @@ fn comprehension(args: &[Form], _: &mut Names, pos: Position) -> Expansion {
         return Err(usage("(for [name values] body)"));
     };
     let one = Form::vector(vec![inner.clone()], pos);
-    over(bindings, one, "mapcat", &nil(pos))
+    over(bindings, one, "clojure.core/mapcat", &nil(pos))
 }

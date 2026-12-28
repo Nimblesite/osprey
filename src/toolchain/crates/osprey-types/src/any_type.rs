@@ -10,6 +10,8 @@ use osprey_ast::{
     SignatureItem, SignatureType, Stmt, TypeExpr,
 };
 
+use osprey_syntax::Flavor;
+
 use crate::{ty::names, TypeWarning};
 
 /// Shared rule identifier for compiler and editor diagnostics.
@@ -26,9 +28,13 @@ pub fn mentions_any(ty: &TypeExpr) -> bool {
     ty.name == names::ANY || parts.chain(inner).any(mentions_any)
 }
 
-/// Every written type in `program` that names `any`, in source order.
+const WRITTEN: &str = "This type uses `any`, which hides what the value is. Write the real type, or a union of the types it can be.";
+const CLOJURE: &str = "Clojure holds every value as `any`, and this project turns `any` off. Allow `any-type` in `osprey.toml`, or write this file in another flavor.";
+
+/// Every written type in `program` that names `any`, in source order. Nobody
+/// writes a type in Clojure, so a whole Clojure file is one use of it.
 #[must_use]
-pub(crate) fn any_types(program: &Program) -> Vec<TypeWarning> {
+pub(crate) fn any_types(program: &Program, flavor: Flavor) -> Vec<TypeWarning> {
     let mut uses = Uses::default();
     for statement in &program.statements {
         if !crate::bundled::is_bundled_statement(statement) {
@@ -37,10 +43,14 @@ pub(crate) fn any_types(program: &Program) -> Vec<TypeWarning> {
     }
     uses.found.sort_unstable();
     uses.found.dedup();
+    let clojure = flavor == Flavor::Clojure;
+    let message = if clojure { CLOJURE } else { WRITTEN };
+    let reported = if clojure { 1 } else { usize::MAX };
     uses.found
         .into_iter()
+        .take(reported)
         .map(|(line, column)| TypeWarning {
-            message: "This type uses `any`, which hides what the value is. Write the real type, or a union of the types it can be.".to_owned(),
+            message: message.to_owned(),
             position: (line > 0).then_some(Position { line, column }),
             rule: ANY_TYPE,
         })
