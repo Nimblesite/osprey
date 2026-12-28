@@ -23,6 +23,9 @@ def mixed (seed i : Nat) : Nat :=
   let x := (x ^^^ (x >>> 27)) * 0x94D049BB133111EB % word
   x ^^^ (x >>> 31)
 
+/-- The number for input `at_` of sample `seed`. One sample in eight gives every input the same one: rules change where two are equal. -/
+def drawn (seed at_ : Nat) : Nat := mixed seed (if seed % 8 == 7 then 0 else at_)
+
 def int (n : Nat) : Int :=
   if n % 4 == 0 then Int.ofNat (n / 4 % 40) - 10 else ints[n / 4 % ints.size]!
 
@@ -103,7 +106,6 @@ def more : Nat := 200
 
 /-- How many ways of handing out a signer's numbers are tried. -/
 def ways : Nat := 10000
-
 /-- Which of `size` numbers input `at_` gets for `seed`. The first seeds hand them out in their own order, starting from each in
 turn: a claim about the function itself takes them just so. Of the rest one half goes through every way there is, and the other
 picks, since for many inputs the ways are too many to reach the last ones. -/
@@ -133,7 +135,6 @@ def recordOf (type : Expr) : MetaM (Option (Name × Array Expr)) := do
 
 /-- How deep a sampled tree goes. -/
 def depth : Nat := 2
-
 /-- Adds a way to sample the type `name`: one of `made`, its constructors, with a sample in each field. -/
 def addSampler (name : Name) (made : List Name) (added : Name) : MetaM Unit := do
   let pick ← withLocalDeclD `n (mkConst ``Nat) fun n => do
@@ -152,21 +153,32 @@ def addSampler (name : Name) (made : List Name) (added : Name) : MetaM Unit := d
   addInstance added .global 1000
 
 /-- Samples the texts that the source of `code` matches on as well, and the numbers in its definitions with
-their neighbours. Without them no sample gets past such a match, or meets `count == 32`. -/
-def sampleSource (code : Name) : MetaM Unit := do
+their neighbours. Without them no sample gets past such a match, or meets `count == 32`. A source with many numbers gives only those
+of `code`, of the definitions it calls and of `also`: one of a hundred would come too rarely. -/
+def sampleSource (code : Name) (also : List Name := []) : MetaM Unit := do
   let env ← getEnv
   let some index := env.getModuleIdxFor? code | return
   if env.contains `Breaks.textsOfSource || env.contains `Breaks.numbersOfSource then return
   let texts ← IO.mkRef #[]
   let numbers ← IO.mkRef #[]
+  let mut called : NameSet := {}
+  let mut open_ := code :: also
+  repeat
+    let name :: rest := open_ | break
+    open_ := rest
+    if called.contains name || env.getModuleIdxFor? name != some index then continue
+    called := called.insert name
+    open_ := ((env.find? name).bind (·.value?)).elim [] (·.getUsedConstants.toList) ++ open_
   for info in env.header.moduleData[index.toNat]!.constants do
     if isMatcherCore env info.name then
       info.type.forEach fun part => do if let .lit (.strVal text) := part then texts.modify (·.push text)
     else if let .defnInfo { value, .. } := info then
-      value.forEach fun part => do if let .lit (.natVal number) := part then numbers.modify (·.push number)
+      value.forEach fun part => do if let .lit (.natVal number) := part then numbers.modify (·.push (number, called.contains info.name))
   let texts := (← texts.get).toList.eraseDups
   unless texts.isEmpty do add `Breaks.textsOfSource (← mkAppM ``Breaks.texts #[← mkArrayLit (mkConst ``String) (texts.map toExpr)])
-  let numbers := ((← numbers.get).toList.eraseDups.flatMap fun (number : Nat) => [(number : Int), number + 1, number - 1]).eraseDups
+  let around := fun (all : Array (Nat × Bool)) => (all.toList.flatMap fun (number, _) => [(number : Int), number + 1, number - 1]).eraseDups
+  let all ← numbers.get
+  let numbers := around (if (around all).length > 3 * ints.size then all.filter (·.2) else all)
   unless numbers.isEmpty || numbers.length > 3 * ints.size do
     add `Breaks.numbersOfSource (← mkAppM ``numbersOr #[← mkArrayLit (mkConst ``Int) (numbers.map toExpr)])
 where
@@ -204,7 +216,7 @@ partial def valueFor (given : Array Int) (type seed : Expr) (at_ : Nat) : MetaM 
   let next := fun value => (value, at_ + 1)
   sampleOwn type
   if given.isEmpty then
-    return (← observing? (mkAppOptM ``Sampled.pick #[some type, none, some (mkApp2 (mkConst ``mixed) seed number)])).map next
+    return (← observing? (mkAppOptM ``Sampled.pick #[some type, none, some (mkApp2 (mkConst ``drawn) seed number)])).map next
   if let some (made, fields) ← recordOf type then
     let mut values := #[]
     let mut at_ := at_

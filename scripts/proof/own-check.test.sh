@@ -11,7 +11,7 @@ tools=$work/src/toolchain/benchmarks/proof/tools
 crate=src/toolchain/crates/demo
 mkdir -p "$tools" "$work/scripts/proof/proof-guard" "$work/$crate/src" "$work/target/release" "$work/target/proof"
 cp "$here"/{own-check,source-proof-check,run-id}.sh "$work/scripts/proof/"
-cp "$here"/proof-guard/{Audit,Breaks,Holes,Sampling}.lean "$work/scripts/proof/proof-guard/"
+cp "$here"/proof-guard/{Audit,Breaks,Holes,Sampling,Useless}.lean "$work/scripts/proof/proof-guard/"
 : > "$work/scripts/proof/proof-guard/signatures.txt"
 cp "$top/src/toolchain/benchmarks/proof/tools/lean-toolchain" "$tools/"
 ln -s "$top/target/release/proof-coverage" "$work/target/release/proof-coverage"
@@ -125,9 +125,12 @@ def refused : Int64 := -2
 def place (at_ base : Int64) : Int64 := if at_ < 0 then refused else base + at_ * 8
 def again (a b : Int64) : Int64 := a + b
 def once (a b : Int64) : Int64 := a + b
+def worked (at_ base err : Int64) : Int64 := if at_ < 0 then 0 - err else base + at_ * 8
+def banded (at_ base : Int64) : Int64 := if at_ < 0 then max at_ (-2) - 100 else base + at_ * 8
+def doubled (n : Int64) : Int64 := if n == 0 then 0 else n + n
 end demo.Rules
 EOS
-sed -i.bak 's/sum::twice(1)/sum::twice(1) + rules::enter(1) + rules::leave(1) + rules::replaced(1) + rules::changes(1) + rules::may_fill(1, 1) + rules::lowest(rules::most()) + rules::known(1, 1) as i64 + rules::low(1, 1) + rules::high(1, 1) + rules::a2(1) + rules::a3(1) + rules::a4(1) + rules::a5(1) + rules::a6(1) + rules::place(1, 1) + rules::again(1, 1) + rules::once(1, 1)/' "$work/$crate/src/lib.rs"
+sed -i.bak 's/sum::twice(1)/sum::twice(1) + rules::enter(1) + rules::leave(1) + rules::replaced(1) + rules::changes(1) + rules::may_fill(1, 1) + rules::lowest(rules::most()) + rules::known(1, 1) as i64 + rules::low(1, 1) + rules::high(1, 1) + rules::a2(1) + rules::a3(1) + rules::a4(1) + rules::a5(1) + rules::a6(1) + rules::place(1, 1) + rules::again(1, 1) + rules::once(1, 1) + rules::worked(1, 1, 1) + rules::banded(1, 1) + rules::doubled(1)/' "$work/$crate/src/lib.rs"
 cat > "$tools/RulesProofs.lean" <<'EOS'
 import rules
 namespace demo.Rules
@@ -167,6 +170,30 @@ theorem right_or_refused (at_ base : Int64) : place at_ base = -2 ∨ (0 ≤ at_
   · next h => exact .inr ⟨Int64.not_lt.mp h, rfl⟩
 theorem agree (a b : Int64) : (low a b = high a b ∧ high a b = again a b ∧ again a b = once a b) ∧
     a2 a = a + 2 ∧ a3 a = a + 3 ∧ a4 a = a + 4 ∧ a5 a = a + 5 := ⟨⟨rfl, rfl, rfl⟩, rfl, rfl, rfl, rfl⟩
+theorem right_or_worked (at_ base err : Int64) : worked at_ base err = 0 - err ∨ (0 ≤ at_ ∧ worked at_ base err = base + at_ * 8) := by
+  unfold worked; split
+  · exact .inl rfl
+  · next h => exact .inr ⟨Int64.not_lt.mp h, rfl⟩
+theorem right_or_band (at_ base : Int64) : (-103 < banded at_ base ∧ banded at_ base < -100) ∨ (0 ≤ at_ ∧ banded at_ base = base + at_ * 8) := by
+  unfold banded; split
+  · next h =>
+    have zero : (0 : Int64).toInt = 0 := by decide
+    have two : (-2 : Int64).toInt = -2 := by decide
+    have one : (-1 : Int64).toInt = -1 := by decide
+    rw [Int64.lt_iff_toInt_lt, zero] at h
+    have either : max at_ (-2) = -1 ∨ max at_ (-2) = -2 := by
+      show (if at_ ≤ -2 then (-2 : Int64) else at_) = -1 ∨ (if at_ ≤ -2 then (-2 : Int64) else at_) = -2
+      split
+      · exact .inr rfl
+      · next over => rw [Int64.le_iff_toInt_le, two] at over; exact .inl (Int64.toInt_inj.mp (by rw [one]; omega))
+    exact .inl (by rcases either with same | same <;> rw [same] <;> decide)
+  · next h => exact .inr ⟨Int64.not_lt.mp h, rfl⟩
+theorem doubled_exact (n : Int64) : doubled n - n = n := by
+  have sum : doubled n = n + n := by
+    unfold doubled; split
+    · next none => rw [beq_iff_eq.mp none]; decide
+    · rfl
+  rw [sum, Int64.add_sub_cancel]
 end demo.Rules
 EOS
 judge Rules
@@ -190,6 +217,11 @@ accepts buried 'demo.Rules.Claim names shipped code out of sight'
 # Code that always refuses, with an error code that only its source knows, and four functions that only have to agree.
 accepts right_or_refused 'place := (-2)'
 accepts agree 'once := 0, again := 0, high := 0, low := 0'
+# Code that always takes the branch that refuses, and code that always gives an error code that it worked out itself.
+accepts right_or_worked 'worked := one side of its branches, 1'
+accepts right_or_band 'banded := its answer to sample'
+# A branch that changes nothing is no reason to refuse a theorem.
+expects 'doubled_exact: it is generated: nobody signed it'
 
 # [PROOF-GUARD-WAITING] However the tool finds its files, one in the waiting folder changes nothing it says.
 judge Honest
@@ -219,10 +251,10 @@ def shown (node : Node) : Option String := match node with
 EOS
 sed 's/some "asked"/some "told"/' "$words/words.lean" > "$words/broken/words.lean"
 printf 'import words\nopen demo.Words\ntheorem asked (node : Node) : shown node \342\211\240 some "told" := by unfold shown; split <;> simp\n' > "$words/WordsProofs.lean"
-cp "$work/scripts/proof/proof-guard/Sampling.lean" "$words/"
+cp "$work/scripts/proof/proof-guard/"{Sampling,Useless}.lean "$words/"
 cd "$words"
 { LEAN_PATH=. lean -o words.olean words.lean && LEAN_PATH=. lean -o WordsProofs.olean WordsProofs.lean \
-  && LEAN_PATH=. lean -o Sampling.olean Sampling.lean && (cd broken && lean -o words.olean words.lean); } > "$work/log" 2>&1 || { cat "$work/log"; exit 1; }
+  && LEAN_PATH=. lean -o Sampling.olean Sampling.lean && LEAN_PATH=. lean -o Useless.olean Useless.lean && (cd broken && lean -o words.olean words.lean); } > "$work/log" 2>&1 || { cat "$work/log"; exit 1; }
 for one in ".|true	asked" "broken:.|false	asked"; do
   LEAN_PATH=${one%|*} lean --run "$work/scripts/proof/proof-guard/Breaks.lean" WordsProofs demo.Words.shown asked > "$work/out" 2>&1 || true
   expects "${one#*|}"
@@ -232,7 +264,7 @@ done
 # The broken copy ends a pause with the first `leave`. One `leave` too few shows nothing of that, and neither does a list cut short.
 mkdir -p "$work/calls/broken"
 cd "$work/calls"
-cp "$words/Sampling.olean" .
+cp "$words/"{Sampling,Useless}.olean .
 cat > calls.lean <<'EOS'
 namespace demo.Calls
 inductive Op | enter | leave
@@ -282,7 +314,7 @@ asked broken:. "1 0 7 3 0 5 0 5 1 5" true
 # So is `for some rest` of a pair. A run that fails gives no answer at all.
 mkdir -p "$work/runs/broken"
 cd "$work/runs"
-cp "$words/Sampling.olean" .
+cp "$words/"{Sampling,Useless}.olean .
 cat > answers.lean <<'EOS'
 inductive LlvmSubset.Val | int (v : Int) | ptr (block off : Nat) | pair (value : Int) (flags : List Bool) | poison
 deriving DecidableEq

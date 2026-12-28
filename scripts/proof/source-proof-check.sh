@@ -95,7 +95,7 @@ case "${1:-}" in
 esac
 [ $# -gt 0 ] || { mapfile -t all < <(sed -nE 's/^[^#]*\/([A-Za-z]+)\.lean \| proof \| [^|]*\.lean .*/\1/p' "$guard/manifest.txt"); set -- "${all[@]}"; }
 mkdir -p "$work" "$answers" "$root/target/proof/breaks"
-(cd "$guard" && lean -o "$work/Sampling.olean" Sampling.lean)
+compile_guard "$work"
 jobs=$(fitting 3)
 printf '%s\n' "$@" | xargs -P "$jobs" -I{} bash "$0" --prepare {}
 for proofs in "$@"; do cat "$work/$proofs/list"; done > "$work/breaks.txt"

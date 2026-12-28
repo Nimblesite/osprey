@@ -256,11 +256,23 @@ unsafe def reaches (target : Target) (numbers : Array Expr) (point : Int) : Meta
   let inside ← mkAppM ``And #[← mkAppM ``LE.le #[toExpr least, there], ← mkAppM ``LE.le #[there, toExpr greatest]]
   return (← holds false inside) == some true
 
+/-- Whether an assumption about the target's value alone does not hold there. Then no choice of the other inputs helps, and trying
+them all takes seconds. -/
+unsafe def neverThere (target : Target) (values : Array Expr) (assumed : List Expr) (point : Int) : MetaM Bool := do
+  let some at_ := target.same | return false
+  let some one := values[at_]? | return false
+  let (there, _) ← value (← inferType one) [point]
+  let alone := (assumed.flatMap parts).filter fun part => part.containsFVar one.fvarId! && !part.hasAnyFVar (· != one.fvarId!)
+  alone.anyM fun part => return (← holds false (part.replaceFVar one there)) == some false
+where parts (e : Expr) : List Expr := if e.isAppOfArity ``And 2 then parts e.appFn!.appArg! ++ parts e.appArg! else [e]
+
 /-- What the target shows at `point`: whether some wrong answer there makes its claim false. Nothing Lean can work out in the first
 tries ends the search. -/
 unsafe def seen (compiled : Bool) (code : Name) (target : Target) (point : Int) (stop : Nat) : MetaM Seen := do
   let found ← opened target.claim fun values assumed rest => do
     let speaksOf := fun (one : Expr) => (one.find? (·.isConstOf code)).isSome
+    if isNumber target.type && target.slot == 0 then
+      if (← observing? (neverThere target values (assumed.filter (!speaksOf ·)) point)) == some true then return .ruledOut
     let mut worst := none
     let mut tried := 0
     let mut answered := 0

@@ -41,7 +41,6 @@ if [ ${#gates[@]} -gt 0 ]; then
   "$root/target/release/osprey" src/osprey/examples/proof/ir_lean --compile --quiet --no-warnings -o target/proof/compiled/ir_lean
   # A complete run has these from its own steps.
   (cd "$root/$tools" && lake build --quiet LlvmSubset LlvmSubset.Counts LlvmSubset.Words)
-  (cd scripts/proof/proof-guard && lean -o "$copy/osprey/target/proof/compiled/Sampling.olean" Sampling.lean)
   bash scripts/proof/compiled-proofs.sh "$root/target/release/osprey" "$PWD/target/proof/compiled/ir_lean" "${gates[@]}"
   bash scripts/proof/compiled-proofs.sh --break "$PWD/target/proof/compiled/ir_lean" "${gates[@]}"
 fi
