@@ -165,6 +165,8 @@ const BROKEN: &str = "add\teverywhere\tfalse\tadd_ok\tadd n is n + 1
 add\tat-5\tfalse\tadd_ok\tadd n is n + 1
 add\tat-23456\tfalse\tadd_ok\tadd n is n + 1
 add\tat-1\tfalse\tadd_ok\tadd n is n + 1
+add\talways-0\tfalse\tadd_ok\tadd n is n + 1
+add\tsame-as-0\tfalse\tadd_ok\tadd n is n + 1
 ";
 
 /// What Osprey emitted for `demo.osp`.
@@ -569,7 +571,11 @@ fn a_proof_counts_only_when_every_break_of_the_code_makes_it_false() {
     let everywhere = BROKEN.replace("everywhere\tfalse", "everywhere\ttrue");
     let undecided = BROKEN.replace("at-5\tfalse", "at-5\tundecidable");
     let other = BROKEN.replace("add\tat-1", "unproved\tat-1");
+    let useless = BROKEN.replace("always-0\tfalse", "always-0\ttrue");
+    let handed_back = BROKEN.replace("same-as-0\tfalse", "same-as-0\ttrue");
     for (text, how) in [
+        (useless.as_str(), "always-0"),
+        (handed_back.as_str(), "same-as-0"),
         (unnoticed.as_str(), "at-23456"),
         (undecided.as_str(), "at-5"),
         (other.as_str(), "at-1"),

@@ -23,6 +23,7 @@ tools="$root/src/toolchain/benchmarks/proof/tools"
 program="$root/src/osprey/examples/proof/safety/loop_records.osp"
 source "$root/scripts/proof/replay.sh"
 source "$root/scripts/proof/ir-import.sh"
+read_functions loop-records-ir-lean
 mlir_bin=${MLIR_BIN:-$(dirname "$(command -v mlir-translate || echo /opt/homebrew/opt/llvm/bin/mlir-translate)")}
 mkdir -p "$out/emitted" "$out/mutations"
 "$1" "$root/src/osprey/examples/proof/ir_lean" --compile --quiet --no-warnings -o "$out/ir_lean"
@@ -36,7 +37,7 @@ translate() {
   local ir=$1 dir=$2
   mkdir -p "$dir"
   import_ir "$ir" "$dir/emitted.mlir"
-  "$out/ir_lean" "$dir/emitted.mlir" EmittedLoopRecordsMod step bump run main osp.CursorMath.outside.i64 > "$dir/EmittedLoopRecordsMod.lean"
+  "$out/ir_lean" "$dir/emitted.mlir" EmittedLoopRecordsMod "${functions[@]}" > "$dir/EmittedLoopRecordsMod.lean"
   if grep -q 'IR-LEAN-FAILED\|REFUSED' "$dir/EmittedLoopRecordsMod.lean"; then
     grep 'IR-LEAN-FAILED\|REFUSED' "$dir/EmittedLoopRecordsMod.lean" >&2
     return 1

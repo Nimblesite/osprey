@@ -1,6 +1,7 @@
 //! Breaks of an answer that is a record ([MATH-CODE-RECORD]): one field at a
 //! time, as for an answer of several parts.
 
+use super::useless::Constant;
 use super::{is_number, other, CELLS};
 
 /// A `structure` of the source.
@@ -54,19 +55,47 @@ impl Record {
         let own = self.fields.iter().filter(|field| !handed_on(field));
         own.map(change).collect()
     }
+
+    /// The record with one field at a time that is always the same, for each of the `constants` of its type. A field that
+    /// `body` sets to that constant is so in the code that ships.
+    pub(super) fn useless(
+        &self,
+        body: &str,
+        constants: fn(&str) -> &'static [Constant],
+    ) -> Vec<(String, String)> {
+        let of_field = |(field, kind): &(String, String)| {
+            let field = field.clone();
+            let set = set_to(&field, body);
+            let others = constants(kind)
+                .iter()
+                .filter(move |(_, value)| set != Some(value));
+            others.map(move |(name, value)| {
+                (
+                    format!("{}-{field}", super::useless::always(name)),
+                    format!("{{ whole with {field} := {value} }}"),
+                )
+            })
+        };
+        self.fields.iter().flat_map(of_field).collect()
+    }
 }
 
 /// Whether `body` sets `field` to a parameter of its own that is memory, unchanged.
 fn handed_on(field: &str, given: &str, body: &str) -> bool {
-    let set = format!("{field} := ");
-    let values = body.split(&set).skip(1);
-    let mut values = values.map(|rest| rest.split([',', '}', '\n']).next().unwrap_or_default());
     let memory: Vec<&str> = groups(given)
         .filter(|(_, kind)| kind.trim() == CELLS)
         .flat_map(|(names, _)| names.split_whitespace())
         .collect();
-    let only = values.next().map(str::trim);
-    values.next().is_none() && only.is_some_and(|value| memory.contains(&value))
+    set_to(field, body).is_some_and(|value| memory.contains(&value))
+}
+
+/// What `body` sets `field` to, when it does so once.
+fn set_to<'a>(field: &str, body: &'a str) -> Option<&'a str> {
+    let set = format!("{field} := ");
+    let values = body.split(&set).skip(1);
+    let mut values = values.map(|rest| rest.split([',', '}', '\n']).next().unwrap_or_default());
+    let only = values.next().map(str::trim)?;
+    values.next().is_none().then_some(only)
 }
 
 /// The names and the type of each `(a b : Int64)` of `parameters`.

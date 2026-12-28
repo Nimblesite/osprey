@@ -251,7 +251,18 @@ pub(crate) fn found_out(repo: &Path, run: &str) {
 
 /// The answers when each break of each definition makes its theorem false.
 pub(crate) fn noticed(definitions: &[(&str, &str)]) -> String {
-    let breaks = ["everywhere", "at-5", "at-23456", "at-1"];
+    let breaks = [
+        "everywhere",
+        "at-5",
+        "at-23456",
+        "at-1",
+        "always-0",
+        "always-true",
+        "always-false",
+        "same-as-a",
+        "same-as-0",
+        "same-as-2",
+    ];
     definitions
         .iter()
         .flat_map(|(definition, theorem)| {

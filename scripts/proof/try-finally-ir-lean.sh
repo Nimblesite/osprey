@@ -12,6 +12,7 @@ tools="$root/src/toolchain/benchmarks/proof/tools"
 program="$root/src/osprey/examples/proof/safety/try_finally.osp"
 source "$root/scripts/proof/replay.sh"
 source "$root/scripts/proof/ir-import.sh"
+read_functions try-finally-ir-lean
 mlir_bin=${MLIR_BIN:-$(dirname "$(command -v mlir-translate || echo /opt/homebrew/opt/llvm/bin/mlir-translate)")}
 mkdir -p "$out/emitted" "$out/ownership" "$out/gc" "$out/mutations"
 "$1" "$root/src/osprey/examples/proof/ir_lean" --compile --quiet --no-warnings -o "$out/ir_lean"
@@ -33,7 +34,7 @@ translate() {
   "$mlir_bin/llvm-extract" --rfunc '.*' -S "$ir" -o "$dir/checked.ll"
   "$mlir_bin/opt" -O2 -S "$dir/checked.ll" -o "$dir/optimized.ll"
   import_ir "$dir/optimized.ll" "$dir/emitted.mlir"
-  "$out/ir_lean" "$dir/emitted.mlir" EmittedTryFinallyMod tryWithCleanup tryNestedCleanup osp.any.str.union.ArithKind > "$dir/EmittedTryFinallyMod.lean"
+  "$out/ir_lean" "$dir/emitted.mlir" EmittedTryFinallyMod "${functions[@]}" > "$dir/EmittedTryFinallyMod.lean"
   if grep -q 'IR-LEAN-FAILED\|REFUSED' "$dir/EmittedTryFinallyMod.lean"; then
     grep 'IR-LEAN-FAILED\|REFUSED' "$dir/EmittedTryFinallyMod.lean" >&2
     return 1

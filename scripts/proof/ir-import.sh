@@ -7,6 +7,13 @@
 # marker function before the import, and anything else that would be lost stops
 # the gate. The calling gate has set mlir_bin.
 
+# read_functions GATE: `functions`, the ones that compiled-proofs.txt names for the gate. The gate proves those and the score
+# counts them, so there is one list. The gate has set root.
+read_functions() {
+  read -ra functions <<< "$(awk -F' [|] ' -v gate="$1" '$1 == gate {print $4}' "$root/scripts/proof/compiled-proofs.txt")"
+  [ ${#functions[@]} -gt 0 ] || { echo "compiled-proofs.txt names no functions for $1" >&2; return 1; }
+}
+
 # Rewrite `samesign`, `!range`, `zext nneg` and the range on a `define` as marker
 # calls. Each call stands for its first operand and is poison where the promise is
 # broken, so what used that operand uses the call. Refuse what has no meaning in

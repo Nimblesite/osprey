@@ -17,6 +17,7 @@ use trees::Tree;
 
 mod records;
 mod trees;
+pub(crate) mod useless;
 
 /// Where the answers are: `<Proofs>.txt`, `definition<TAB>break<TAB>answer<TAB>theorem<TAB>statement`.
 pub const BREAK_DIR: &str = "target/proof/breaks";
@@ -130,19 +131,20 @@ fn definition(line: &str) -> Option<&str> {
 }
 
 /// Each break of one definition: another answer everywhere, and another answer
-/// for a single value of its first number. An answer of several parts is broken
+/// for a single value of its first number, and answers that make it useless. An answer of several parts is broken
 /// in one part at a time.
 fn answers(definition: &str, owned: &Owned) -> Option<Vec<(String, String)>> {
     let (header, body) = definition.split_once(":=")?;
     let (parameters, answer) = header.rsplit_once(':')?;
     let answer = answer.trim();
+    let useless = useless::answers(parameters, answer, body, &owned.records);
     let broken = |change: &str| {
         format!("{header}:=\n  let whole : {answer} := (\n    {body}\n    )\n  {change}\n")
     };
     if !owned.trees.is_empty() {
         let changes = trees::answers(parameters, answer, &owned.trees)?;
         let whole = |(name, change): (String, String)| (name, broken(&change));
-        return Some(changes.into_iter().map(whole).collect());
+        return Some(changes.into_iter().chain(useless).map(whole).collect());
     }
     let records = &owned.records;
     let number = first_number(parameters)
@@ -162,6 +164,11 @@ fn answers(definition: &str, owned: &Owned) -> Option<Vec<(String, String)>> {
             (format!("at-{point}{part}"), broken(&change))
         }));
     }
+    found.extend(
+        useless
+            .into_iter()
+            .map(|(name, change)| (name, broken(&change))),
+    );
     Some(found)
 }
 

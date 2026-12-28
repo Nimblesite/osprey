@@ -39,3 +39,5 @@ mod table;
 mod trees;
 #[path = "cases/types.rs"]
 mod types;
+#[path = "cases/useless.rs"]
+mod useless;

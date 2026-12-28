@@ -5,6 +5,7 @@
 //! every one of them is noticed.
 
 use crate::answers;
+use crate::breaks::useless::{always, same_as};
 use crate::breaks::POINTS;
 use crate::compiled;
 use crate::crosscheck;
@@ -50,6 +51,7 @@ pub fn of(ir: &str, name: &str) -> Result<Vec<Break>, String> {
                 });
             }
         }
+        found.extend(useless(&whole, &answer, &parameters));
     }
     let effects = whole.lines().filter(|l| is_effect(l)).count();
     found.extend((0..effects).map(|n| Break {
@@ -151,6 +153,50 @@ fn answers(whole: &str, ty: &str, only: Option<&str>) -> Option<String> {
         }
     }
     text.contains("osprey.").then_some(text)
+}
+
+/// [PROOF-COVERAGE-USELESS] The function that always gives one answer, and the one that hands back a number it was given. A
+/// constant function has none, and a copy that says nothing else than the function itself is no break.
+fn useless(whole: &str, ty: &str, parameters: &[(String, String)]) -> Vec<Break> {
+    let lines = whole.lines().enumerate();
+    let as_it_is: String = lines
+        .map(|(at, line)| if at == 0 { unranged(line) } else { line.to_owned() } + "\n")
+        .collect();
+    let ret = format!("ret {ty} ");
+    let mut answers = whole
+        .lines()
+        .filter_map(|line| line.trim_start().strip_prefix(&ret));
+    let first = answers.next().unwrap_or_default();
+    if !first.starts_with('%') && answers.all(|one| one == first) {
+        return Vec::new();
+    }
+    let is_number = |ty: &str| number(&[(ty.to_owned(), String::new())]).is_some();
+    let mut wanted: Vec<(String, &str)> = match ty {
+        "i1" => ["true", "false"].map(|v| (always(v), v)).to_vec(),
+        "double" => vec![(always("0"), "0.0")],
+        _ if is_number(ty) => vec![(always("0"), "0")],
+        _ => Vec::new(),
+    };
+    let same = parameters
+        .iter()
+        .filter(|(of, _)| is_number(ty) && of == ty);
+    wanted.extend(same.map(|(_, name)| (same_as(name.trim_start_matches('%')), name.as_str())));
+    let all = wanted.into_iter().map(|(name, value)| Break {
+        name,
+        text: answering(whole, ty, value),
+    });
+    all.filter(|one| one.text != as_it_is).collect()
+}
+
+/// The function with `value` in place of every answer.
+fn answering(whole: &str, ty: &str, value: &str) -> String {
+    let ret = format!("ret {ty} ");
+    let line = |(at, line): (usize, &str)| match line.trim_start().starts_with(&ret) {
+        true => format!("  {ret}{value}\n"),
+        false if at == 0 => unranged(line) + "\n",
+        false => format!("{line}\n"),
+    };
+    whole.lines().enumerate().map(line).collect()
 }
 
 /// The first line of a function without what it promises about its answer: a

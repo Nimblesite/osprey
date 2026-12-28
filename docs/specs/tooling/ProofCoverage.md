@@ -91,9 +91,18 @@ A proof is about a function only when all of the following are true:
 2. A `theorem` in one of the Lean modules that the gate checks (`prove_module`) names the function in the form `ir_lean` uses: `«symbol»`, or `«base(types)»` when that signature is unique in the module. A theorem may also reach the name through declarations it uses, followed transitively. A doc comment or an unused `def` does not count.
 3. For C, the definition is in the file the gate compiled, or in a header that file includes, directly or through other headers. A function with the same name in another file stays unverified.
 
-The tool reads all of this from the gate scripts and the Lean modules, so the measure follows what CI proves and has no second list that could drift. A gate script whose shape the reader does not understand is an error, not a skipped gate. Examples are two compiled runtime files with `--func`, a program gate without prefixes, or a gate without `prove_module`.
+The tool reads the functions from its own table, `scripts/proof/compiled-proofs.txt`, and compiles and translates them itself. The gate scripts of Osprey programs read their functions from the same table.
 
 Functions that a gate translates but no theorem names are not counted.
+
+### Broken code [PROOF-COVERAGE-BROKEN]
+
+The score takes a function only when every break of it makes a signed statement about it false. Each run makes these breaks itself, for a generated definition and for compiled code:
+
+- another answer everywhere;
+- another answer for a single input: 5, 1, and 23456, an ordinary number that nobody picks;
+- for compiled code, each write to memory left out;
+- **a useless function ([PROOF-COVERAGE-USELESS]):** always `0`, always true, always false, or a number that it was given, handed back. For a number with a fault flag, also `0` and one and the same flag wherever the right number is not `0`. A theorem that only limits the answer is true of these and does not count on its own: a slice that is always empty never leaves its list, and an adder that calls `23456 + 7` an overflow never gives a wrong number.
 
 That is enough for the counts of example programs and picked inputs. The emitted IR score also wants [every input](#every-input-proof-coverage-any-input).
 

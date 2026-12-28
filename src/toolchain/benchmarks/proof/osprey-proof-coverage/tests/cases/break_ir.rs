@@ -28,6 +28,19 @@ define double @half(double %a) {
   ret double %a
 }
 
+define i64 @sum(i64 noundef %a, i64 noundef %b) {
+  %c = add i64 %a, %b
+  ret i64 %c
+}
+
+define range(i64 0, 1) i64 @zero() {
+  ret i64 0
+}
+
+define i64 @same(i64 %a) {
+  ret i64 %a
+}
+
 define void @nothing() {
   ret void
 }
@@ -53,6 +66,7 @@ fn every_answer_and_every_effect_of_a_function_is_broken() {
             "at-5",
             "at-23456",
             "at-1",
+            "always-0",
             "without-1",
             "without-2"
         ]
@@ -90,6 +104,26 @@ fn every_answer_and_every_effect_of_a_function_is_broken() {
         second.contains("lifetime"),
         "a lifetime says nothing about the answer"
     );
+}
+
+/// [PROOF-COVERAGE-USELESS] A function that answers the same for every input, or hands back what it was given, stays inside every limit.
+#[test]
+fn a_function_is_also_made_useless() {
+    let zero = text("rule", "always-0");
+    assert_eq!(zero.matches("  ret i32 0\n").count(), 2, "{zero}");
+    assert!(
+        zero.contains("store i32 1") && !zero.contains("range("),
+        "{zero}"
+    );
+    assert!(text("sum", "always-0").contains("ret i64 0\n"));
+    assert!(text("sum", "same-as-a").contains("ret i64 %a\n"));
+    assert!(text("sum", "same-as-b").contains("ret i64 %b\n"));
+    assert!(text("flag", "always-true").contains("ret i1 true\n"));
+    assert!(text("flag", "always-false").contains("ret i1 false\n"));
+    assert!(text("half", "always-0").contains("ret double 0.0\n"));
+    // What says no more than the function itself is no break of it.
+    assert_eq!(names("zero"), ["everywhere"]);
+    assert_eq!(names("same").last().map(String::as_str), Some("always-0"));
 }
 
 #[test]
