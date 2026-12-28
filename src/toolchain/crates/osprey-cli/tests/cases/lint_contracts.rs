@@ -424,10 +424,10 @@ fn a_project_that_turns_any_off_refuses_every_use() {
 /// compiler's own code.
 #[test]
 fn a_project_that_turns_any_off_refuses_a_clojure_file_once() {
-    for (name, program) in [
-        ("greeting", "(println \"hi\")\n"),
-        ("functions", "(defn twice [x] (* 2 x))\n(def held {:a [1 \"b\"]})\n(println (map twice [1 2]) held)\n"),
-        ("caught", "(ns caught)\n(println (try (/ 1 0) (catch Exception e (ex-message e))))\n"),
+    for (name, line, program) in [
+        ("greeting", 6, ";; one\n;; two\n\n(ns greeting)\n\n(println \"hi\")\n"),
+        ("functions", 1, "(defn twice [x] (* 2 x))\n(def held {:a [1 \"b\"]})\n(println (map twice [1 2]) held)\n"),
+        ("caught", 2, "(ns caught)\n(println (try (/ 1 0) (catch Exception e (ex-message e))))\n"),
     ] {
         let path = lint_project(&format!("any_off_clojure_{name}"), "[project]\nname = \"app\"\n");
         let path = path.with_file_name(format!("{name}.clj"));
@@ -438,7 +438,7 @@ fn a_project_that_turns_any_off_refuses_a_clojure_file_once() {
         let refused = run_file(&path, &["--check"]);
         assert_eq!(refused.code, Some(1), "{name}: {}", refused.stderr);
         for line in [
-            "error: Clojure holds every value as `any`, and this project turns `any` off. Allow `any-type` in `osprey.toml`, or write this file in another flavor.",
+            &format!("  {line}:0  error: Clojure holds every value as `any`, and this project turns `any` off. Allow `any-type` in `osprey.toml`, or write this file in another flavor."),
             "1 error, 0 warnings (any-type)",
         ] {
             assert!(refused.stderr.contains(line), "{name}: {line}: {}", refused.stderr);

@@ -17,12 +17,17 @@ Contracts: [spec 0061](../../specs/language/0061-ClojureFlavorSyntax.md), [Langu
 - [x] Four programs run and print what Clojure prints, under garbage collection and reference counting, without a warning: `life.clj`, `describe.clj`, `ledger.clj`, `calc.clj`. (Fixed in the commit that ticks this line.)
 - [x] What is missing is refused by name, and an uncaught error ends the program with Clojure's class for it: `clojure_flavor/refusals.rs`. (Fixed in the commit that ticks this line.)
 - [x] A recursive walk over nested `any` data type-checks at once. The effect checker followed every way down and took minutes; an arm whose type writes all its functions' rows is charged by the rows (`effect_rows_tests/erased_arms.rs`; `describe.clj` no longer builds in time without it). (Fixed in the commit that ticks this line.)
-- [x] `any-type = "deny"` refuses a Clojure file with one error that says why, where it gave one for each function and nine inside the compiler's own code (`lint_contracts.rs`). (Fixed in the commit that ticks this line.)
+- [x] `any-type = "deny"` refuses a Clojure file with one error that says why, where it gave one for each function and nine inside the compiler's own code at its first form (`lint_contracts.rs`). (Fixed in the commit that ticks this line.)
 - [x] A macro uses Clojure's own functions even where the program defines one of the same name, `(:refer-clojure :exclude [name])` is read, and `assert` ends its message with the test (`clojure_flavor/own_names.clj`). (Fixed in the commit that ticks this line.)
 
 ## Open
 
-- [ ] Editor: `.clj` in the VS Code extension's languages, with highlighting, hover and the document outline. `osprey fmt` leaves a `.clj` file as it is.
+- [ ] Editor, in this order, because each is wrong until the one before it is right:
+  - [ ] the outline (`--symbols`) lists the program's own functions and values by the names it wrote. It lists the runtime's, and all of them by linkage name;
+  - [ ] hover, completion and go-to-definition read a Clojure name whole (`some?`, `update-in`), and answer from Clojure's library. Osprey's own `map` is not Clojure's;
+  - [ ] the VS Code extension and the language server claim a `.clj` file that has the marker (`flavor-documents.ts`, `server/scope/files.rs`). VS Code colours the file by itself;
+  - [ ] `osprey fmt` leaves a `.clj` file as it is.
+- [ ] `osprey FILE.clj --signature` fails: a top-level value cannot be captured by a project declaration.
 - [ ] Clojure files in a project: `clojure_sources` in `osprey.toml`, and one file using another's `ns`.
 - [ ] Upper and lower case of letters outside `a` to `z`.
 

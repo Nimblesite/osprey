@@ -2,6 +2,7 @@
 //! `dart_core` library, is the compiler's, not the user's: no lint reports it
 //! ([TYPE-WARNINGS-BUNDLED], #664).
 use osprey_ast::{Program, Stmt};
+use osprey_syntax::Flavor;
 use std::borrow::Cow;
 
 /// Whether `symbol`, mangled or written `a::b::c`, is declared in a namespace
@@ -31,15 +32,20 @@ pub(crate) fn is_bundled_statement(statement: &Stmt) -> bool {
     }
 }
 
-/// `program` without what the compiler bundled into it.
-pub(crate) fn own_code(program: &Program) -> Cow<'_, Program> {
-    if !program.statements.iter().any(is_bundled_statement) {
+/// `program` without what the compiler bundled into it. Clojure declares no
+/// types and no effects, so those of a Clojure program are the runtime's.
+pub(crate) fn own_code(program: &Program, flavor: Flavor) -> Cow<'_, Program> {
+    let bundled = |statement: &Stmt| {
+        let declares = matches!(statement, Stmt::Type { .. } | Stmt::Effect { .. });
+        is_bundled_statement(statement) || (flavor == Flavor::Clojure && declares)
+    };
+    if !program.statements.iter().any(bundled) {
         return Cow::Borrowed(program);
     }
     let own = program
         .statements
         .iter()
-        .filter(|statement| !is_bundled_statement(statement));
+        .filter(|statement| !bundled(statement));
     Cow::Owned(Program {
         statements: own.cloned().collect(),
         doc: program.doc.clone(),
