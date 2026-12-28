@@ -74,7 +74,15 @@ if [ -f "$bin/.native-runtime.stamp" ]; then
   touch -r "$work/stamp" "$bin/.native-runtime.stamp"
 fi
 
-# 4. No gate turns C into IR by itself.
+# 4. Asking for a command writes nothing: gates copy the runtime's folder while others ask, and a generated header
+#    that is written meanwhile leaves the copy without a file it has listed.
+generated="$bin/.runtime-generated.mk"
+echo "# not written again" >> "$generated"
+runtime_object_command bin/memory_arc.o > /dev/null || fail "no command for bin/memory_arc.o with the headers current"
+grep -qx '# not written again' "$generated" || fail "asking for the command of an object wrote the generated headers again"
+sed -i.bak '/^# not written again$/d' "$generated" && rm -f "$generated.bak"
+
+# 5. No gate turns C into IR by itself.
 while IFS= read -r script; do
   case "$(basename "$script")" in runtime-ir.sh|runtime-ir.test.sh) continue ;; esac
   grep -qF -- '-emit-llvm' "$script" && fail "$(basename "$script") compiles C to IR without runtime-ir.sh"
