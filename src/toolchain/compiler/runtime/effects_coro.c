@@ -206,7 +206,11 @@ static void *__osprey_coro_thread(void *raw) {
     fiber_continue_as(args->fiber);
     // Abandonment exits from inside suspend, bypassing the normal body return.
     // Release its saved handler tails and startup state on both exit paths.
+    // winpthreads' own macro casts a const away, which clang reports here.
+#pragma GCC diagnostic push
+#pragma GCC diagnostic ignored "-Wcast-qual"
     pthread_cleanup_push(coro_thread_cleanup, args);
+#pragma GCC diagnostic pop
     // Effect continuations run on their own pthread; register so profiler
     // samples attribute to them distinctly [PROF-COLLECT-REGISTRY].
     osp_prof_thread_register(-1, "effect");

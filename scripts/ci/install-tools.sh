@@ -93,7 +93,7 @@ packages() {
     shell) echo zsh ;;
     compiler) echo "clang-$LLVM_VERSION" "llvm-$LLVM_VERSION" "libclang-rt-$LLVM_VERSION-dev" clang llvm libssl-dev libsqlite3-dev pkg-config zsh wget gnupg ;;
     wasm) echo lld wabt jq ;;
-    proof) echo "clang-$LLVM_VERSION" "mlir-$LLVM_VERSION-tools" "llvm-$LLVM_VERSION" ;;
+    proof) echo "clang-$LLVM_VERSION" "libclang-rt-$LLVM_VERSION-dev" "mlir-$LLVM_VERSION-tools" "llvm-$LLVM_VERSION" ;;
     lldb) echo "lldb-$LLVM_VERSION" ;;
     display) echo xvfb jq ;;
     website) echo pandoc jq ;;

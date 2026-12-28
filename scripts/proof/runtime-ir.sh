@@ -5,10 +5,9 @@
 # the recipe of the runtime archives for the very object and never copied into a gate. `scripts/proof/runtime-ir.test.sh` fails when a flag goes
 # missing here and when a gate compiles runtime C by itself.
 #
-# The Linux release archives are built with this same clang [RUNTIME-RELEASE-COMPILER].
-# What this does NOT give: the Windows archives are built with GCC and the macOS ones
-# with Apple clang (`.github/workflows/release.yml`). IR from the gate's clang is that
-# clang's IR, not those binaries.
+# The Linux and Windows release archives are built with this same clang [RUNTIME-RELEASE-COMPILER].
+# What this does NOT give: the macOS ones are built with Apple's clang
+# (`.github/workflows/release.yml`). IR from the gate's clang is that clang's IR, not those binaries.
 #
 # Source it; the caller sets `root` (the repository).
 

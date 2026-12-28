@@ -87,7 +87,7 @@ test('all workflows use the shared classifier and content checks remain required
   assert.doesNotMatch(windows, /detect-ci-scope|^  changes:/m)
   assert.match(windows, /workflow_call:\n    inputs:\n      code:\n        type: string\n        default: 'true'\n/)
   assert.match(ciJob('windows'), /needs: changes\n[\s\S]*with:\n      code: \$\{\{ needs\.changes\.outputs\.code \}\}/)
-  for (const name of ['windows-build', 'windows-core', 'windows-core-arc', 'windows-disciplines', 'windows-ferroui']) {
+  for (const name of ['windows-runtime', 'windows-build', 'windows-core', 'windows-core-arc', 'windows-disciplines', 'windows-ferroui']) {
     assert.match(job(name, '.github/workflows/ci-windows.yml'), /^    if: \$\{\{ inputs\.code != 'false' \}\}$/m, name)
   }
   assert.match(ciText, /python3 src\/toolchain\/benchmarks\/test_merge_results.py --tooling-only/)
@@ -440,7 +440,7 @@ test('the app smoke canaries run on Linux, macOS and Windows under the root CI c
   const windowsCanaries = windowsText.slice(windowsText.indexOf('\n  windows-canaries:\n'))
   const jobs = [['linux', ciJob('test-canary'), /run: make _canaries$/m],
     ['macos', ciJob('test-apple'), /- part: Canaries\n +minutes: \d+\n +run: make _canaries\n/],
-    ['windows', windowsCanaries, /run: make -j2 -k -C src\/toolchain\/targets\/tests \$\{\{ matrix\.targets \}\} OSPREY_PREBUILT=1 CC=gcc AR=ar$/m]]
+    ['windows', windowsCanaries, /run: make -j2 -k -C src\/toolchain\/targets\/tests \$\{\{ matrix\.targets \}\} OSPREY_PREBUILT=1 RUNTIME_PREBUILT=1$/m]]
   for (const [platform, job, run] of jobs) {
     assert.match(job, run, platform)
     for (const name of ['osprey-native', 'osprey-packages', 'perception']) {
@@ -451,7 +451,7 @@ test('the app smoke canaries run on Linux, macOS and Windows under the root CI c
     assert.match(windowsCanaries, row, `windows-canaries covers ${row}`)
   }
   assert.match(ciText, /\n      - test-canary\n/, 'the root CI job needs the Linux canaries')
-  assert.match(windowsText, /\n  windows-canaries:\n    name: Windows Canaries \(\$\{\{ matrix\.part \}\}\)\n    needs: windows-build\n    if: \$\{\{ inputs\.code != 'false' \}\}\n/)
+  assert.match(windowsText, /\n  windows-canaries:\n    name: Windows Canaries \(\$\{\{ matrix\.part \}\}\)\n    needs: \[windows-build, windows-runtime\]\n    if: \$\{\{ inputs\.code != 'false' \}\}\n/)
   for (const file of ['ci.yml', 'ci-windows.yml', 'Makefile']) {
     const text = readFileSync(file === 'Makefile' ? file : `.github/workflows/${file}`, 'utf8')
     assert.doesNotMatch(text, /CIRCUIT BREAKER \(#561/, `${file} still has the #561 breaker`)
