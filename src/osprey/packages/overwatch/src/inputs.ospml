@@ -42,6 +42,7 @@ module Inputs
         structs : Map<string, int>
         known : Map<string, List<Value>>
         kinds : Map<string, Kind>
+        numbered : List<Binders::Binder>
 
     type Part =
         column : int
@@ -53,7 +54,7 @@ module Inputs
         `order` are the binders of the file. Code units give an empty list. *)
     export of (f, lang, order, units : List<Units::Unit>) =
         outer = outermost units
-        ctx = learn (Context(file = f, lang = lang, shared = groupOf (0, f.count, bindersOutside (order, outer)), groups = groupsOf (order, outer), structs = Tables::structs (f, lang), known = Map (), kinds = Map ()))
+        ctx = learn (Context(file = f, lang = lang, shared = groupOf (0, f.count, bindersOutside (order, outer)), groups = groupsOf (order, outer), structs = Tables::structs (f, lang), known = Map (), kinds = Map (), numbered = filterList (order, \b => !b.given && b.column == 1 && isNumbered (f, b))))
         mapList (toList (range (0, listLength units)), \i => inputsOf (ctx, units, i))
 
     outermost units =
@@ -105,7 +106,26 @@ module Inputs
 
     learnOne (ctx, b) = match b.given
         true => learnValues (ctx, b, givenValues (ctx, b))
-        false => learnKind (learnValues (ctx, b, pick (rangeValues (ctx, b.from, b.to), Part(column = b.column, field = b.field))), b)
+        false => learnKind (learnValues (ctx, b, walked (ctx, b, rangeValues (ctx, b.from, b.to))), b)
+
+    // Two names that walk one plain list are the place and the text there:
+    // `for (at, text) in LIST.iter().enumerate()`, `for (const [at, text] of
+    // LIST.entries())`. Two lists that are walked together are named in the
+    // call: `a.iter().zip(b)`.
+    walked (ctx, b : Binders::Binder, values) = match b.column >= 0 && b.column <= 1 && isPlain values && isNumbered (ctx.file, b)
+        false => pick (values, Part(column = b.column, field = b.field))
+        true => match b.column == 1
+            true => mapList (values, \v => v(column = -1))
+            false => []
+
+    isPlain values = !isEmpty values && foldList (values, true, \(all, v : Value) => all && v.column == 0 && isEmpty v.field)
+
+    // What is walked ends with a call that is given nothing, `.enumerate ()`,
+    // and is not taken apart by an assignment.
+    isNumbered (f, b : Binders::Binder) =
+        close = satSub (b.to, 1)
+        isCall = Source::sym (f, close) == ")" && Source::mate (f, close) == satSub (close, 1) && Source::isWord (f, satSub (close, 2)) && Source::sym (f, satSub (close, 3)) == "."
+        isCall && !listContains (["=", ":="], Source::sym (f, satSub (b.from, 1)))
 
     learnValues (ctx, b : Binders::Binder, values) = match isEmpty values
         true => ctx
@@ -149,7 +169,9 @@ module Inputs
 
     addFrom (ctx, u, i, acc) =
         values = valuesAt (ctx, i)
-        match isEmpty values
+        // A list that is walked with its places passes in what its names do.
+        isWalked = !isEmpty (filterList (ctx.numbered, \b => b.from <= i && i < b.to))
+        match isWalked || isEmpty values
             true => acc
             false => foldList (Flows::taker (ctx.file, ctx.lang, i, satAdd (i, 1)), acc, \(a, c) => foldList (passedBy (ctx, u, c, values), a, record))
 

@@ -15,6 +15,27 @@ module Wording
             [] => low
             kept => join (kept, "")
 
+    (** True when tidying can make `known` out of `input`. Tidying drops the
+        marks and spaces of a text or puts others in their place, and adds
+        none: `Hello World` becomes `hello-world`, but nothing turns the word
+        `ospo` into the file ending `.ospo`. *)
+    export canBecome (input, known) = marks known <= marks input
+
+    // How many groups of marks and spaces `text` has.
+    marks text =
+        kept = mapList (toList (range (0, byteLength text)), \i => isKept (Bytes::at (text, i)))
+        (foldList (kept, Marks(count = 0, inside = false), \(m, letter) => addMark (m, letter))).count
+
+    type Marks =
+        count : int
+        inside : bool
+
+    addMark (m : Marks, letter) = match letter
+        true => m(inside = false)
+        false => match m.inside
+            true => m
+            false => Marks(count = satAdd (m.count, 1), inside = true)
+
     // The runs of letters and digits so far, and where the next one starts.
     type Runs =
         from : int

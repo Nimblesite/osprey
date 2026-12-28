@@ -51,7 +51,7 @@ module Knobs
         judgeBytes = 40000,
         judgeCalls = 100,
         judgeFailures = 3,
-        judgeSeconds = 120,
+        judgeSeconds = 600,
         reportTests = 3,
         reportTexts = 4,
         reportLetters = 60,
@@ -95,6 +95,11 @@ module Knobs
     STEP = 1024
 
     // --- Fixed numbers ---
+
+    (** Tokens that a local judge may write for one verdict. *)
+    export VERDICT_TOKENS = 1000
+    (** Inputs that it may name to show a fault. *)
+    export VERDICT_INPUTS = 5
 
     (** Letters of a reason for leaving a function alone. *)
     export REASON = 4

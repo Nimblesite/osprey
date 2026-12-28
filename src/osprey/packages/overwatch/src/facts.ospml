@@ -83,7 +83,7 @@ module Facts
     // What the function `u` has: a member of an object or a module is
     // written `Owner.name`.
     hasOf (r, u) =
-        Guards::Has(given = Binders::parameters (r.file, r.lang, u), binders = r.binders, owned = contains (u.symbol, "."))
+        Guards::Has(given = Binders::parameters (r.file, r.lang, u), binders = r.binders, owned = contains (u.symbol, "."), noText = !contains (u.symbol, ".") && Binders::givenNumbers (r.file, u))
 
     codeFacts (r, u) =
         compared = filterList (Guards::of (r.scope, hasOf (r, u), max (u.body, u.from), u.to), \g => !g.isNumber)

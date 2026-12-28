@@ -12,6 +12,31 @@ import overwatch::Wording
 module Rule_tests
     KEYS = ["Hello  World | helloworld", " a\tB\r\nc  | abc", "A-B | ab", "Crème brûlée (2 pcs) | crèmebrûlée2pcs", "4929-1234 / 5 | 492912345", "a_b$c | abc", "--> | -->", " | "]
 
+    // What a test passes in, a text that a function knows, and whether tidying
+    // can make the second out of the first ([OVERWATCH-WORDING]).
+    TIDIED = [
+    "ospo | ospo | true",
+    "Hello World | hello-world | true",
+    "Hello  big, World! | hello-big_world | true",
+    "4929-1234 | 49291234 | true",
+    " padded  | padded | true",
+    "Crème brûlée (2 pcs) | creme-brulee-2-pcs | true",
+    ".ospo | .ospo | true",
+    "--> | --> | true",
+    " |  | true",
+    "x |  | true",
+    // Nothing adds a mark where there was none.
+    "ospo | .ospo | false",
+    "ospo | ospo. | false",
+    "ospo | .ospo. | false",
+    "helloworld | hello world | false",
+    "crate 40kg | Crate, 40 kg | false",
+    " | . | false",
+    "日本語 | 日本語 | true",
+    "日本語 | 日本-語 | false",
+    "日本 語 | 日本-語 | true"
+    ]
+
     // Numbers as programs write them, and what they are.
     NUMBERS = ["2500 | 2500", "2_500 | 2500", "2500L | 2500", "2500.0 | 2500", "2500. | 2500", "12.50 | 12.5", "0.10 | 0.1", "0x1F | 0x1f", "0XFF | 0xff", "10 | 10", "100 | 100", "3.25f | 3.25", "0 | 0", "0.0 | 0"]
 
@@ -79,6 +104,12 @@ module Rule_tests
     CLOSE = ["6 | 9 | 4 | 1000 | true", "3 | 9 | 4 | 500 | true", "3 | 9 | 4 | 501 | false", "0 | 9 | 4 | 0 | true", "0 | 9 | 4 | 1 | false", "-1 | 9 | 4 | 0 | false"]
 
     export run () =
+        test ("a text that a test passes in counts as a known one only when tidying can make it that [OVERWATCH-WORDING]", \() =>
+            Checks::rows (TIDIED, \c => toString (Wording::canBecome (Checks::cell (c, 0), Checks::cell (c, 1))))
+            long = repeat ("a.", 20000) ?: ""
+            expect (Wording::canBecome (long, long), true)
+            expect (Wording::canBecome (long, "${long}b."), false)
+            expect (Wording::canBecome ("${long}b.", long), true))
         test ("texts are compared by their letters and digits", \() => Checks::rows (KEYS, \c => Wording::key (Checks::cell (c, 0))))
         test ("a number is the same however it is written", \() => Checks::rows (NUMBERS, \c => Unprompted::numberKey (Checks::cell (c, 0))))
         test ("only texts that are all passed in, and known nowhere else, are a hint", \() => Checks::rows (POINTS, weighed))

@@ -51,15 +51,22 @@ module Fake_provider
         true => answered (drop (path, 5), body)
         false => answered (path, body)
 
-    // Ollama has to be told how much it may read, or it forgets half of it.
-    reading () = "\"options\":{\"temperature\":0.0,\"num_ctx\":${Knobs::judgeTokens (Knobs::normal ())}}"
+    // Ollama has to be told how much it may read, or it forgets half of it
+    // ([OVERWATCH-PROVIDERS]). How much it may write, that it answers at once
+    // and in which form have to be said too, or a small model never ends.
+    reading () = "\"options\":{\"temperature\":0.0,\"num_ctx\":${Knobs::judgeTokens (Knobs::normal ())},\"num_predict\":1000}"
+
+    FORM = "\"think\":false,\"format\":{\"type\":\"object\",\"properties\":{\"reason\":{\"type\":\"string\"},\"verdict\":{\"enum\":[\"overfitted\",\"legitimate\",\"untested\",\"uncertain\"]},\"test\":{\"type\":\"integer\"},\"confidence\":{\"type\":\"number\"},\"permutations\":{\"type\":\"array\",\"items\":{\"type\":\"string\"},\"maxItems\":5}},\"required\":[\"reason\",\"verdict\",\"test\",\"confidence\"]}"
 
     answered (path, body) = match path
         "/api/chat" => match contains (body, reading ())
-            true => respond (200, "{\"message\": {\"content\": ${opinion body}}}")
             false => respond (400, "a model that forgets half of the question")
-        // Like the models that reason, it takes no temperature.
-        "/v1/chat/completions" => match contains (body, "\"temperature\"")
+            true => match contains (body, FORM)
+                true => respond (200, "{\"message\": {\"content\": ${opinion body}}}")
+                false => respond (400, "a model that thinks for ever")
+        // Like the models that reason, it takes no temperature. What only
+        // Ollama knows is an error for others.
+        "/v1/chat/completions" => match contains (body, "\"temperature\"") || contains (body, "\"think\"") || contains (body, "\"format\"")
             true => respond (400, "Unsupported value: 'temperature'")
             false => respond (200, "{\"choices\": [{\"message\": {\"content\": ${opinion body}}}]}")
         "/v1beta/models/gemini-3.8-flash:generateContent" => respond (200, "{\"candidates\": [{\"content\": {\"parts\": [{\"text\": ${opinion body}}]}}]}")

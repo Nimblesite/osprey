@@ -400,6 +400,29 @@ module Binders
     (** The names of the parameters of a function, in order. *)
     export parameters (f, lang, u) = mapList (parameterSlots (f, lang, parameterRange (f, u)), \s => s.name)
 
+    // Types that hold no text, in every language here.
+    NUMBERS = ["int", "uint", "long", "ulong", "short", "ushort", "byte", "sbyte", "float", "double", "decimal", "bool", "boolean", "number", "bigint", "num", "nint", "size_t", "ssize_t", "ptrdiff_t", "Int", "UInt", "Long", "Short", "Byte", "Float", "Double", "Bool", "Boolean", "Number", "i8", "i16", "i32", "i64", "i128", "isize", "u8", "u16", "u32", "u64", "u128", "usize", "f32", "f64", "int8", "int16", "int32", "int64", "uint8", "uint16", "uint32", "uint64", "float32", "float64", "int8_t", "int16_t", "int32_t", "int64_t", "uint8_t", "uint16_t", "uint32_t", "uint64_t"]
+    // Words beside a type that change nothing about that.
+    BESIDE_TYPES = ["const", "final", "mut", "unsigned", "signed", "in"]
+
+    (** True when the function `u` says of every one of its parameters that it
+        is a number or a truth value. It is given no text. *)
+    export givenNumbers (f, u) =
+        list = parameterRange (f, u)
+        parts = match Source::mate (f, list.from) > list.from
+            true => Tables::items (f, list.from)
+            false => []
+        !isEmpty parts && isEmpty (filterList (parts, \p => !isNumbered (f, p)))
+
+    // `a: u64` and `int a`: a name, and nothing else but the type of a number.
+    isNumbered (f, p : Tables::Item) =
+        places = toList (range (p.from, p.to))
+        words = filterList (places, \i => Source::isWord (f, i) && !listContains (BESIDE_TYPES, Source::sym (f, i)))
+        types = filterList (words, \i => listContains (NUMBERS, Source::sym (f, i)))
+        // `int[] a`, `a: Map<int, int>` and `char *a` hold more than a number.
+        marks = filterList (places, \i => listContains (["[", "<", "*", "(", "{", "..."], Source::sym (f, i)))
+        isEmpty marks && listLength words == 2 && listLength types == 1
+
     // Where the parameters are written: `(a, b)`, `a b` in an equation, or the
     // bare `a` before an arrow.
     parameterRange (f, u) =

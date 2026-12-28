@@ -83,7 +83,7 @@ module Evidence
 
     textCase (n : Nearest::Near, passed) =
         texts = n.code.facts.decisions
-        hits = mapList (texts, \d => hitsOf (passed, Wording::key d.value))
+        hits = mapList (texts, \d => hitsOf (passed, d.value))
         column = bestColumn hits
         kept = mapList (hits, \h => fitting (h, column))
         handedOver = listLength (filterList (kept, \h => !isEmpty h))
@@ -94,7 +94,10 @@ module Evidence
             false => []
             true => [Case(near = n, rule = rule, texts = texts, seen = foldList (kept, [], listConcat))]
 
-    hitsOf (passed : List<Seen>, key) = filterList (passed, \s => s.key == key)
+    // The texts of the tests that are `known`, as they stand or tidied.
+    hitsOf (passed : List<Seen>, known) =
+        key = Wording::key known
+        filterList (passed, \s => s.key == key && Wording::canBecome (s.value, known))
 
     fitting (seen : List<Seen>, column) = filterList (seen, \s => s.column < 0 || s.column == column)
 

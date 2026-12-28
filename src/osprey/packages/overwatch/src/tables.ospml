@@ -129,6 +129,12 @@ module Tables
 
     noItem () = Item(from = 0, to = 0)
 
+    (** True for `[a, b]` and C's `{ a, b }`: literals one after the other, and
+        neither a map nor rows. *)
+    export isPlainList (f, open) =
+        parts = items (f, open)
+        listContains (["[", "{"], Source::sym (f, open)) && !isEmpty parts && isEmpty (filterList (parts, \p => literalIn (f, p.from, p.to) < 0 || pairMark (f, p.from, p.to) > 0 || rowGroup (f, p.from, p.to) > 0))
+
     (** The elements between the brackets at `open`, split at `,` and `;`. *)
     export items (f, open) =
         split (f, satAdd (open, 1), satAdd (open, 1), Source::mate (f, open), [])

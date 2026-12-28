@@ -59,17 +59,33 @@ module Guards
 
     (** What a function has to ask a table about: its parameters `given`, the
         names that `binders` give a value where the table stands, and, when it
-        is `owned` by an object or a module, whatever that holds. *)
+        is `owned` by an object or a module, whatever that holds. `noText` says
+        that it has numbers only, which look up a place and never a text. *)
     export type Has =
         given : List<string>
         binders : List<Binders::Binder>
         owned : bool
+        noText : bool
 
     (** The guards of the function in tokens `from`–`to`, which has `has`. *)
     export of (scope : Scope, has : Has, from, to) =
         direct = fold (range (from, to), [], \(acc, i) => addAt (acc, scope, has, from, i))
-        named = foldList (mentioned (scope, from, to), [], \(acc, b) => listConcat (acc, tableGuards (scope.file, Lookups::tableOf (scope.file, b.from, b.to))))
+        named = foldList (mentioned (scope, from, to), [], \(acc, b) => listConcat (acc, namedGuards (scope, has, from, to, b)))
         listConcat (direct, named)
+
+    // A plain list that is only read by place answers with its texts. It does
+    // not know them.
+    namedGuards (scope, has : Has, from, to, b : Tables::Binding) =
+        f = scope.file
+        open = Lookups::tableOf (f, b.from, b.to)
+        match open >= 0 && Tables::isPlainList (f, open) && (has.noText || isReadByPlace (f, b, from, to))
+            true => []
+            false => tableGuards (f, open)
+
+    // Every mention of the list is `LIST[…]`.
+    isReadByPlace (f, b : Tables::Binding, from, to) =
+        said = filterList (toList (range (from, to)), \i => Source::sym (f, i) == b.name && i != b.at)
+        isEmpty (filterList (said, \i => Source::sym (f, satAdd (i, 1)) != "["))
 
     // True when `name` stands for something that the function has at `i`.
     knows (scope, has : Has, from, i, name) =

@@ -363,6 +363,8 @@ A constant text counts when its **place in the syntax** makes the function decid
 
 A table is looked into only when the question names something that the function has: one of its parameters, a name that it gave a value, or, in a method, whatever its object holds. A lambda counts when it compares one of these. A table that a function only builds, joins or walks through answers no question: `[…].join("; ")`, `[…].map(PathBuf::from)`, `[…].map(|dir| dir.join(tool))`.
 
+A plain list that is only read by place, `LIST[…]`, answers with its texts and does not know them. The same goes for a plain list in a function that says of all its parameters that they are numbers.
+
 No function, method or type is recognised by its name ([NO-NAME-SEARCH-OVERFIT]). In C, where every comparison of texts is a call, an equality cannot be told from a search.
 
 ### What becomes of other texts `[OVERWATCH-OTHERS]`
@@ -375,17 +377,21 @@ A list of texts can be real: the payment terms on offer, the card numbers of a s
 | **handed back** | the text itself, trimmed or in another case, or inside a message |
 | **worked out** | an answer made from the text |
 
+A function that hands a known text back, hands every other text that it takes back in the same way and refuses the rest has no answer of its own for the known one. It counts as one that refuses.
+
 A function that refuses all others may be a list, and the source says nothing for or against it, so it gives no hint. One that has an answer for any text gives a hint: why does it know the ones that its tests pass in?
 
 ### When two texts are the same `[OVERWATCH-WORDING]`
 
 Texts are compared by their letters and digits, without regard to capitals, because functions often tidy their input before they compare it. A text that has none is compared as it is.
 
+Tidying drops marks and spaces or puts others in their place, and adds none. So a known text with more groups of them than the one from the test is another text: `Hello World` can become `hello-world`, and `ospo` cannot become `.ospo`.
+
 > 🛑 **What a text looks like is no evidence.** `"ox"` counts like `"Dr. Ada Park (2nd floor)"`. Numbers, commas, capitals, the count of words and whether an answer spells its input in another way play no part.
 
 ### What the tests hand over `[OVERWATCH-FLOWS]` `[OVERWATCH-INPUTS]`
 
-For each test, Overwatch collects the texts that reach the arguments of a call, through nested calls, wrappers and the names above. An **expected output is not an input** and never counts. When a table row is handed over whole, all texts must fit one column of it.
+For each test, Overwatch collects the texts that reach the arguments of a call, through nested calls, wrappers and the names above. An **expected output is not an input** and never counts. When a table row is handed over whole, all texts must fit one column of it. Where a plain list is walked with its places, as with `LIST.iter().enumerate()` and `LIST.entries()`, the second name stands for the text and the first one for a number.
 
 The tests of a function are its [nearest ones](#pick-the-tests-that-are-near-overwatch-nearest). Which function a test hands a text to plays no part.
 
@@ -525,7 +531,7 @@ A **knob** is a number that somebody chose. All of them stand in this table and,
 | `judge.bytes` | 40000 | 100 to 1000000 | How much the judge reads of a function, and of its tests together |
 | `judge.max_calls` | 100 | 0 to 1000000 | The most questions to the judge in one scan |
 | `judge.max_failures` | 3 | 1 to 1000000 | After how many failed questions a scan goes on without the judge |
-| `judge.timeout` | 120 | 1 to 3600 | How many seconds the judge may take for one answer |
+| `judge.timeout` | 600 | 1 to 3600 | How many seconds the judge may take for one answer |
 | `report.tests` | 3 | 1 to 50 | How many tests a report names beside a function |
 | `report.texts` | 4 | 1 to 1000000 | How many of its texts a report quotes |
 | `report.letters` | 60 | 1 to 1000000 | How much of each text it quotes |
@@ -571,6 +577,8 @@ Any other answer is a failed question.
 Verdicts are kept under the function's source, the model and the exact question, so nothing unchanged is asked about twice. A failed question is not kept, and the next scan asks it again. A scan of a [part of the workspace](#command-line-overwatch-cli-overwatch-scope) asks only about that part. After `judge.max_failures` failed questions, or after `judge.max_calls` questions, the rest waits. The report counts the answers that are new, kept and failed, and a scan with a failed judge exits with 2.
 
 `ollama`, `openai-compat` and `gemini` name the API that is asked (`[OVERWATCH-PROVIDERS]`), for the judge and for the embedding model. A `url` may say where on a server it stands, such as `https://openrouter.ai/api/v1`; without a path, `openai-compat` asks under `/v1`. An error from a provider never shows the key.
+
+A model behind `ollama` is told to answer at once, in the form of a verdict with its reason first, and within 1,000 tokens. Left to itself, a small model that reasons did not finish one answer in four minutes on a machine without a graphics card.
 
 The judge is a model and can be wrong. Its false reports count against the [one for every ten](#2-how-accurate-it-has-to-be-overwatch-accuracy).
 

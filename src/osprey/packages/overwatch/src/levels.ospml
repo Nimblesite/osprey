@@ -277,6 +277,9 @@ module Levels
     export highest (l, values : List<Tables::Item>) =
         foldList (values, fixed, \(m, v) => max (m, choiceLevel (l, v.from, v.to)))
 
+    (** True when no known text leads to the answer `a`. *)
+    export holdsNone (l : Look, a : Tables::Item) = isEmpty (filterList (l.known, \k => k.from <= a.from && a.to <= k.to))
+
     (** True for an answer that is a failure. *)
     export isFailure (l : Look, a : Tables::Item) = listContains (FAILURES, Source::sym (l.file, pastLeads (l.file, a.from, a.to)))
 
