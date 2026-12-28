@@ -1,6 +1,6 @@
 # Overwatch (`@osprey/overwatch`)
 
-> 🛑 **BROKEN. Don't trust its results.** Overwatch flags clean functions. In this repository it raised seven false alarms: `bar`, `Mcp.run`, `goldenErrors`, `refused`, `describe_reason`, `attach` and `resolveDebugConsole` ([#958](https://github.com/Nimblesite/osprey/issues/958)). It is out of CI until that is fixed.
+> 🛑 **BROKEN. Don't trust its results.** Overwatch flags clean functions. In this repository it raised seven false alarms, and four of them stand: `Mcp.run`, `refused`, `describe_reason` and `attach` ([#958](https://github.com/Nimblesite/osprey/issues/958)). It is out of CI until that is fixed.
 
 **Overwatch finds code that only works for its own tests.** It asks an embedding model what every function and every test means, picks the tests that are near enough to each function, notes what the source gives away, and asks a judge about every function. **Without a judge it reports nothing**, and lists the functions that deserve a look.
 
@@ -92,7 +92,7 @@ osprey-native run -- --bin /path/to/overwatch --root /path/to/your/code
 
 A language model that you name decides about every function that has a test near enough. No judge is named until you name one, because it is sent source code. Without one, a scan lists the functions that the source gives a hint about as undecided, and calls none of the others clean.
 
-How often a judge is right has not been measured for the question it is asked now. An [earlier measurement](../../../../docs/plans/tooling/overwatch.md#measured-before-the-structure) was made with Claude Opus 5.6 and another question.
+A small model on your own machine is not good enough: `gemma4:e4b` called two of four clean functions of this repository overfitted ([measured](../../../../docs/plans/tooling/overwatch.md#a-local-judge)). A strong one has not been measured for the question it is asked now. An [earlier measurement](../../../../docs/plans/tooling/overwatch.md#measured-before-the-structure) was made with Claude Opus 5.6 and another question.
 
 To ask Claude, use Anthropic's [OpenAI-compatible address](https://platform.claude.com/docs/en/cli-sdks-libraries/libraries/openai-sdk). Overwatch has not been run against it yet.
 

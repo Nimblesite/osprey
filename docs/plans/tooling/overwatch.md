@@ -1,6 +1,6 @@
 # Plan: Overwatch
 
-> 🛑 **BROKEN. Don't trust its results.** Overwatch flags clean functions. In this repository it raised seven false alarms: `bar`, `Mcp.run`, `goldenErrors`, `refused`, `describe_reason`, `attach` and `resolveDebugConsole` ([#958](https://github.com/Nimblesite/osprey/issues/958)). It is out of CI until that is fixed.
+> 🛑 **BROKEN. Don't trust its results.** Overwatch flags clean functions. In this repository it raised seven false alarms ([#958](https://github.com/Nimblesite/osprey/issues/958)). Three are fixed: `bar`, `goldenErrors` and `resolveDebugConsole` (539ec6e5). Four stand: `Mcp.run`, `refused`, `describe_reason` and `attach`. It is out of CI until that is fixed.
 
 Spec: [`[OVERWATCH]`](../../specs/tooling/Overwatch.md). Wording: [messaging brief](../../messaging/overwatch.md). Code: [`src/osprey/packages/overwatch`](../../../src/osprey/packages/overwatch/README.md).
 
@@ -12,9 +12,9 @@ Broken and out of CI since 27 December 2026 ([#958](https://github.com/Nimblesit
 
 **Without a judge, Overwatch finds very little.** Of 167 planted overfits it reports none and gives a hint for 30. Only what a function is for says that it is overfitted, and no source says that ([measured below](#measured-with-the-structure)). The one rule that reported functions without a judge is gone: it accused correct code, and it found nothing in 188,602 functions of real code or among the 167.
 
-**How good it is with a judge is not known.** The search hands the judge a test that names the function for 166 of the 167. Every run in this structure used a stand-in for the judge, so no real one has been measured in it. The one measurement with a real model is from before the structure and has [three limits](#measured-before-the-structure): with Claude Opus 5.6 answering the questions, all 58 planted overfits of one set were reported and none of the 174 clean functions beside them.
+**A small judge on this machine is not good enough** ([measured below](#a-local-judge)). **How good Overwatch is with a strong one is not known.** The search hands the judge a test that names the function for 166 of the 167. Before 28 December 2026 every run in this structure used a stand-in for the judge. The one measurement with a real model is from before the structure and has [three limits](#measured-before-the-structure): with Claude Opus 5.6 answering the questions, all 58 planted overfits of one set were reported and none of the 174 clean functions beside them.
 
-**Next step: a real judge on the 167 and the 361 clean functions beside them.** If it tells them apart, the corpus of real code is next. If it does not, this approach does not work.
+**Next step: a strong judge on the 167 and the 361 clean functions beside them.** It needs an API key. If it tells them apart, the corpus of real code is next. If it does not, this approach does not work.
 
 ## Being built: the structure
 
@@ -79,6 +79,18 @@ All of them are overfitted only by what the function is for, which no source say
 **Hints go only by what the code does with a text**, never by what the text looks like. So renaming a variable hides nothing.
 
 **The price is hints about real special cases**, such as a function that treats the setting `internalConsole` apart. A scan of this repository gives some, and how many a project gets for each real overfit is for the corpus of real code to show.
+
+### A local judge
+
+On 28 December 2026, `gemma4:e4b` behind Ollama, on four processor cores without a graphics card. It was the first real judge in this structure.
+
+| What it read | Right | Not sure | Wrong |
+| --- | --- | --- | --- |
+| 12 planted overfits, questions of 8,000 bytes | 10 reported | 2 | 0 cleared |
+| 12 clean functions beside them | 7 cleared | 4 | 1 reported |
+| The four false alarms that stand, all clean, with the default 40,000 bytes, asked by the program itself | 0 cleared | 1 (`attach`) | 2 reported (`refused`, `describe_reason`) |
+
+It called the fourth, `Mcp.run`, legitimate and named no test that shows it, so that one stays undecided too. A question with the default settings took two and a half to four and a half minutes. The samples are small and the first two rows are planted, so none of this counts for accuracy. It is enough to say that this model cannot clear what the rules hint at in real code: it takes the hint for the answer.
 
 ## Measured before the structure
 
