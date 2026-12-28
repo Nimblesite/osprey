@@ -12,6 +12,7 @@ namespace runtime.DeadlineRulesProofs
 open runtime.DeadlineRules
 open Int64Facts
 
+-- WEAK: stays true when `shieldsAfterEnter` and `shieldsAfterLeave` just hand back `shields`.
 private theorem shields_restored (shields : Int64) : shieldsAfterLeave (shieldsAfterEnter shields) = shields :=
   Int64.add_sub_cancel shields 1
 

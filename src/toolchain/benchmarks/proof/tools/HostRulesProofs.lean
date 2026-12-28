@@ -66,6 +66,7 @@ private theorem quotient_bound {count stride capacity : Int} (items : 0 < count)
     have positive : 0 < count * stride := Int.mul_pos items wide
     constructor <;> intro <;> omega
 
+-- WEAK: it only repeats the code.
 /-- What `ffiIndexOk` answers, as numbers. -/
 private theorem index_numbers (index count : Int64) :
     ffiIndexOk index count = true ↔ 0 ≤ index.toInt ∧ index.toInt < count.toInt := by
