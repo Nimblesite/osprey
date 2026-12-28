@@ -20,6 +20,8 @@ def same (a : Int64) : Int64 :=
   a
 def opened (span : Span) : Span :=
   { span with held := true }
+def fresh (start : Int64) : Span :=
+  { start := start, held := limit < 3 }
 end clamp
 ";
 
@@ -62,7 +64,7 @@ fn every_definition_that_reads_its_input_is_made_useless() {
         let owned = |(a, b): &(&str, &str)| ((*a).to_owned(), (*b).to_owned());
         all.iter().map(owned).collect()
     };
-    let expected: [(&str, &[(&str, &str)]); 7] = [
+    let expected: [(&str, &[(&str, &str)]); 8] = [
         (
             "clamp",
             &[
@@ -91,13 +93,8 @@ fn every_definition_that_reads_its_input_is_made_useless() {
         ("limit", &[]),
         ("ten", &[]),
         ("same", &[("always-0", "0")]),
-        (
-            "opened",
-            &[
-                ("always-0-start", "{ whole with start := 0 }"),
-                ("always-false-held", "{ whole with held := false }"),
-            ],
-        ),
+        ("opened", &[("always-0-start", "{ whole with start := 0 }")]),
+        ("fresh", &[("always-0-start", "{ whole with start := 0 }")]),
     ];
     for (definition, wanted) in expected {
         assert_eq!(useless(definition), pairs(wanted), "{definition}");

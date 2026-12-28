@@ -40,11 +40,11 @@ pub(super) fn answers(
     records: &[records::Record],
 ) -> Vec<(String, String)> {
     let given = parameter_names(parameters);
-    if !given.iter().any(|(name, _)| reads(body, name)) {
+    if !reads_any(body, &given) {
         return Vec::new();
     }
     if let Some(record) = records.iter().find(|record| record.name == answer) {
-        return record.useless(body, constants);
+        return record.useless(&given, body, constants);
     }
     let types: Vec<&str> = answer.split('×').map(str::trim).collect();
     let of_part = types.iter().enumerate().flat_map(|(at, kind)| {
@@ -111,6 +111,11 @@ fn parameter_names(parameters: &str) -> Vec<(&str, &str)> {
                 .map(move |name| (name, kind.trim()))
         })
         .collect()
+}
+
+/// Whether `body` reads one of the parameters `given`.
+pub(super) fn reads_any(body: &str, given: &[(&str, &str)]) -> bool {
+    given.iter().any(|(name, _)| reads(body, name))
 }
 
 /// Whether `body` has the name `name` in it, as a whole word.

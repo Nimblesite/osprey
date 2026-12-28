@@ -1,7 +1,7 @@
 //! Breaks of an answer that is a record ([MATH-CODE-RECORD]): one field at a
 //! time, as for an answer of several parts.
 
-use super::useless::Constant;
+use super::useless::{reads_any, Constant};
 use super::{is_number, other, CELLS};
 
 /// A `structure` of the source.
@@ -57,18 +57,17 @@ impl Record {
     }
 
     /// The record with one field at a time that is always the same, for each of the `constants` of its type. A field that
-    /// `body` sets to that constant is so in the code that ships.
+    /// `body` sets without one of `given`, its parameters, is so in the code that ships.
     pub(super) fn useless(
         &self,
+        given: &[(&str, &str)],
         body: &str,
         constants: fn(&str) -> &'static [Constant],
     ) -> Vec<(String, String)> {
         let of_field = |(field, kind): &(String, String)| {
             let field = field.clone();
-            let set = set_to(&field, body);
-            let others = constants(kind)
-                .iter()
-                .filter(move |(_, value)| set != Some(value));
+            let is_fixed = set_to(&field, body).is_some_and(|value| !reads_any(value, given));
+            let others = constants(kind).iter().filter(move |_| !is_fixed);
             others.map(move |(name, value)| {
                 (
                     format!("{}-{field}", super::useless::always(name)),

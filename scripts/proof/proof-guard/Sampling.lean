@@ -26,7 +26,8 @@ instance : Sampled Int := ⟨int, id⟩
 instance : Sampled Nat := ⟨fun n => (int n).toNat, Int.toNat⟩
 instance : Sampled Int64 := ⟨fun n => Int64.ofInt (int n), Int64.ofInt⟩
 instance : Sampled UInt64 := ⟨fun n => UInt64.ofNat (if n % 5 == 0 then 18446744073709551615 - n / 5 % 20 else (int n).toNat), fun n => UInt64.ofNat n.toNat⟩
-instance : Sampled Bool := ⟨fun n => n % 2 == 0, (· != 0)⟩
+/-- On twice as often as off: many a rule answers yes only when all of its flags are on. -/
+instance : Sampled Bool := ⟨fun n => n % 3 != 0, (· != 0)⟩
 /-- The ends of a word depend on its width, so they are picked by name: the least one divided by -1 is the only division that
 passes the end. -/
 instance : Sampled (BitVec w) :=
@@ -48,6 +49,9 @@ def texts (known : Array String) : Sampled String :=
   let all := known ++ #["5", "23456", "1", "a", "b", "any", ""]
   ⟨fun n => all[n % all.size]!, toString⟩
 instance : Sampled String := texts #[]
+/-- Every other number is one that a source has in it. -/
+def numbersOr (known : Array Int) : Sampled Int64 :=
+  ⟨fun n => Int64.ofInt (if n % 2 == 0 then known[n / 2 % known.size]! else int (n / 2)), Int64.ofInt⟩
 /-- A caller's function: a different answer for each number asked about. -/
 instance [Sampled α] : Sampled (UInt32 → α) := ⟨fun n asked => Sampled.pick (mixed n asked.toNat), fun n _ => Sampled.near n⟩
 /-- What can be made from a list, such as the maps of `sorted_map.lean`, is sampled as one. -/
@@ -142,20 +146,28 @@ def addSampler (name : Name) (made : List Name) (added : Name) : MetaM Unit := d
   addAndCompile (.defnDecl { name := added, levelParams := [], type := ← mkAppM ``Sampled #[mkConst name], value, hints := .abbrev, safety := .safe })
   addInstance added .global 1000
 
-/-- Samples the texts that the source of `code` matches on as well. Without them no sample gets past such a match. -/
-def sampleTexts (code : Name) : MetaM Unit := do
+/-- Samples the texts that the source of `code` matches on as well, and the numbers in its definitions. Without them no sample
+gets past such a match, or meets `count == 32`. -/
+def sampleSource (code : Name) : MetaM Unit := do
   let env ← getEnv
   let some index := env.getModuleIdxFor? code | return
-  if env.contains `Breaks.textsOfSource then return
-  let known ← IO.mkRef #[]
+  if env.contains `Breaks.textsOfSource || env.contains `Breaks.numbersOfSource then return
+  let texts ← IO.mkRef #[]
+  let numbers ← IO.mkRef #[]
   for info in env.header.moduleData[index.toNat]!.constants do
     if isMatcherCore env info.name then
-      info.type.forEach fun part => do if let .lit (.strVal text) := part then known.modify (·.push text)
-  let known := (← known.get).toList.eraseDups
-  if known.isEmpty then return
-  let value ← mkAppM ``texts #[← mkArrayLit (mkConst ``String) (known.map toExpr)]
-  addAndCompile (.defnDecl { name := `Breaks.textsOfSource, levelParams := [], type := ← inferType value, value, hints := .abbrev, safety := .safe })
-  addInstance `Breaks.textsOfSource .global 1000
+      info.type.forEach fun part => do if let .lit (.strVal text) := part then texts.modify (·.push text)
+    else if let .defnInfo { value, .. } := info then
+      value.forEach fun part => do if let .lit (.natVal number) := part then numbers.modify (·.push number)
+  let texts := (← texts.get).toList.eraseDups
+  unless texts.isEmpty do add `Breaks.textsOfSource (← mkAppM ``Breaks.texts #[← mkArrayLit (mkConst ``String) (texts.map toExpr)])
+  let numbers := (← numbers.get).toList.eraseDups.map Int.ofNat
+  unless numbers.isEmpty || numbers.length > ints.size do
+    add `Breaks.numbersOfSource (← mkAppM ``numbersOr #[← mkArrayLit (mkConst ``Int) (numbers.map toExpr)])
+where
+  add (name : Name) (value : Expr) : MetaM Unit := do
+    addAndCompile (.defnDecl { name, levelParams := [], type := ← inferType value, value, hints := .abbrev, safety := .safe })
+    addInstance name .global 1000
 
 /-- Gives each record and each choice that `type` names, and that a proof file or its source defines, a way to be sampled: every
 constructor comes equally often, with a sample in each of its fields. One that holds itself starts as the constructors that
@@ -438,7 +450,7 @@ unsafe def run (given : Array Int) (module code : Name) (sound : List String) : 
   let env ← getEnv
   let some index := env.getModuleIdx? module | throwError "{module} is not loaded"
   unless env.contains code do throwError "{code} is not defined"
-  sampleTexts code
+  sampleSource code
   sampleRuns
   let shown := fun (name : Name) => (privateToUserName name).toString (escape := false)
   let mut asked := []

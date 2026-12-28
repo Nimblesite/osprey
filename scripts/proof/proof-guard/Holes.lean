@@ -281,7 +281,7 @@ unsafe def seen (compiled : Bool) (code : Name) (target : Target) (point : Int) 
 /-- `answer<TAB>why` for one theorem and one definition that it names. -/
 unsafe def asked (expands ships : Name → Bool) (code : Name) (statement : Expr) : MetaM String := do
   let compiled := Breaks.overTrees (← getEnv) code
-  Breaks.sampleTexts code
+  Breaks.sampleSource code
   let spelled := fun claim => do Core.betaReduce (← deltaExpand claim expands)
   let all ← (← (← claims expands statement).mapM spelled).flatMapM (targets ships code)
   if all.isEmpty then return "elsewhere\tit runs it on no input of its own"

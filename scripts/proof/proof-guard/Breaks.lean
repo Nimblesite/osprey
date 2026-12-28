@@ -65,7 +65,7 @@ unsafe def written (answer : Expr) : MetaM String := do
 /-- `types<TAB>answer` of the definition `code` for these numbers, one for each parameter, or for each field of a record. -/
 unsafe def answered (code : Name) (given : Array Int) : MetaM String := do
   let info ← getConstInfo code
-  sampleTexts code
+  sampleSource code
   forallTelescope info.type fun parameters answers => do
     let mut values := #[]
     let mut types := []
