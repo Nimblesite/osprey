@@ -158,6 +158,12 @@ impl Judged {
         matches!(self.real, Type::Helper)
     }
 
+    /// Whether the tool finds nothing wrong with it: only signatures are left to give.
+    #[must_use]
+    pub const fn stands(&self) -> bool {
+        self.passes() && self.standing.flaw.is_none()
+    }
+
     /// Whether it counts: it passes, and enough agents have signed it. A step
     /// needs no signature of its own when the theorem it serves has them.
     #[must_use]
@@ -194,7 +200,7 @@ impl Judged {
 
     /// `counts` or why not, on one line.
     fn state(&self) -> String {
-        let passes = if self.passes() {
+        let passes = if self.stands() {
             "passes the tool"
         } else {
             "does not pass the tool"
@@ -505,11 +511,14 @@ fn keep(found: &mut Found, repo: &Path, entry: &Entry) -> Result<(), String> {
 fn got_through(repo: &Path, module: &str, theorem: &str) -> Result<(String, Reason), String> {
     let mut holes = answers::holes(repo, module)?.into_iter();
     Ok(if let Some(hole) = holes.find(|h| h.theorem == theorem) {
-        let why = format!(
-            "it says nothing about some inputs of {}, and no assumption tells: {}",
-            hole.definition, hole.place
-        );
-        (why, Reason::Hole)
+        let (definition, place) = (hole.definition, hole.place);
+        if hole.shown {
+            let why = format!("it says nothing about some inputs of {definition}, and no assumption tells: {place}");
+            (why, Reason::Hole)
+        } else {
+            let why = format!("nobody knows what it says of some inputs of {definition}: {place}");
+            (why, Reason::Undecided)
+        }
     } else if breaks::undecided(repo, module, theorem)? {
         let why = "Lean cannot work out whether it is false when the code is broken";
         (why.to_owned(), Reason::Undecided)
@@ -639,11 +648,8 @@ pub fn text(judged: &[Judged]) -> String {
         *count = count.saturating_add(1);
     }
     let promoted = ours.iter().filter(|j| j.promoted()).count();
-    let passing = ours.iter().filter(|j| j.passes()).count();
-    let refused = ours
-        .iter()
-        .filter(|j| j.passes() && j.standing.flaw == Some(Flaw::Refused))
-        .count();
+    let passing = ours.iter().filter(|j| j.stands()).count();
+    let refused = ours.iter().filter(|j| j.passes() && !j.stands()).count();
     let states: Vec<String> = ours.iter().map(|j| j.state()).collect();
     let table = counts
         .iter()
@@ -656,7 +662,7 @@ pub fn text(judged: &[Judged]) -> String {
         .chain([
             format!("{failed} theorems stand where they may not"),
             format!("{passing} of {} theorems pass the tool, and {promoted} of those count: two agents have signed them", ours.len()),
-            format!("{refused} pass the tool and are refused: they repeat their definition or enforce nothing"),
+            format!("{refused} more are about shipped code and are refused: the line of each says why"),
             LIMIT.to_owned(),
         ])
         .chain(table)

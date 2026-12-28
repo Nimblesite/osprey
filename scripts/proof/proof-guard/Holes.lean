@@ -32,6 +32,9 @@ about trees has to be compiled for each, which takes a hundred times as long. -/
 def answersTried (compiled : Bool) : Nat := if compiled then 40 else 4000
 def patience (compiled : Bool) : Nat := if compiled then 6 else 12
 
+/-- How long one definition may take, in milliseconds. A search that is cut short shows nothing, so its answer is `undecided`. -/
+def longest : Nat := 60000
+
 /-- What the other inputs get, beside the number itself and its neighbour. -/
 def others : List Int := [0, 1, 2, 3, 64, 5, -1, 100, 9223372036854775807, -9223372036854775808]
 
@@ -82,19 +85,21 @@ partial def wrongAt (env : Environment) (code : Name) (arguments : Array Expr) (
   return if same then answer else mkAppN part.getAppFn given
 
 /-- How much Lean may do for one claim, in small allocations. A list of 10^18 cells ends no run. -/
-def effort : USize := 20000000
+def effort : USize := 200000
 
-/-- What Lean works out of a claim without inputs: whether it holds. -/
+/-- What Lean works out of a claim without inputs: whether it holds. The kernel adds up its effort for each thread and never starts
+again, so each claim gets a thread of its own. On a shared one, every claim after the first few thousand would be undecided. -/
 unsafe def holds (compiled : Bool) (claim : Expr) : MetaM (Option Bool) := do
   let some test ← observing? (mkDecide claim) | return none
   if compiled then return ← observing? (evalExpr Bool (mkConst ``Bool) test (safety := .unsafe))
   let env := (← getEnv).toKernelEnv
   -- With the claim on the left, the kernel works it out before it compares.
   let isTrue := fun (one : Expr) => env.addDeclCore effort (.thmDecl { name := `Holes.answer, levelParams := [], type := mkApp3 (mkConst ``Eq [1]) (mkConst ``Bool) one (mkConst ``Bool.true), value := mkApp2 (mkConst ``Eq.refl [1]) (mkConst ``Bool) one }) none
-  match isTrue test with
-  | .ok _ => return some true
-  | .error (.declTypeMismatch ..) => return if (isTrue (mkApp (mkConst ``Bool.not) test)).toOption.isSome then some false else none
-  | _ => return none
+  let said := Task.spawn (prio := .dedicated) fun _ => match isTrue test with
+    | .ok _ => some true
+    | .error (.declTypeMismatch ..) => if (isTrue (mkApp (mkConst ``Bool.not) test)).toOption.isSome then some false else none
+    | _ => none
+  return said.get
 
 /-- What one wrong answer shows. -/
 inductive Seen where
@@ -253,7 +258,7 @@ unsafe def reaches (target : Target) (numbers : Array Expr) (point : Int) : Meta
 
 /-- What the target shows at `point`: whether some wrong answer there makes its claim false. Nothing Lean can work out in the first
 tries ends the search. -/
-unsafe def seen (compiled : Bool) (code : Name) (target : Target) (point : Int) : MetaM Seen := do
+unsafe def seen (compiled : Bool) (code : Name) (target : Target) (point : Int) (stop : Nat) : MetaM Seen := do
   let found ← opened target.claim fun values assumed rest => do
     let speaksOf := fun (one : Expr) => (one.find? (·.isConstOf code)).isSome
     let mut worst := none
@@ -262,6 +267,7 @@ unsafe def seen (compiled : Bool) (code : Name) (target : Target) (point : Int) 
     for at_ in List.range tries do
       if tried ≥ allowed || answered ≥ answersTried compiled || (answered ≥ patience compiled && worst == some .unknown) then break
       let numbers ← chosen target values point at_
+      if (← IO.monoMsNow) > stop then return .unknown
       unless ← reaches target numbers point do continue
       let put := fun (e : Expr) => (e.replaceFVars values numbers).headBeta
       let run := target.run.map (·.beta numbers)
@@ -269,6 +275,7 @@ unsafe def seen (compiled : Bool) (code : Name) (target : Target) (point : Int) 
       if before.contains (some false) then worst := worst.or (some .ruledOut); continue
       tried := tried + 1
       for answer in ← wrongAnswers (mkAppN (← mkConstWithLevelParams code) run) (put rest) point do
+        if (← IO.monoMsNow) > stop then return .unknown
         let env ← getEnv
         let now ← says compiled (assumed.map fun one => wrongAt env code run answer (put one)) (wrongAt env code run answer (put rest))
         if now == .caught then return .caught
@@ -285,6 +292,7 @@ unsafe def asked (expands ships : Name → Bool) (code : Name) (statement : Expr
   let spelled := fun claim => do Core.betaReduce (← deltaExpand claim expands)
   let all ← (← (← claims expands statement).mapM spelled).flatMapM (targets ships code)
   if all.isEmpty then return "elsewhere\tit runs it on no input of its own"
+  let stop := (← IO.monoMsNow) + longest
   let mut unknown := none
   for place in (all.map fun one => (one.parameter, one.slot)).eraseDups do
     let mine := all.filter fun one => (one.parameter, one.slot) == place
@@ -294,7 +302,7 @@ unsafe def asked (expands ships : Name → Bool) (code : Name) (statement : Expr
       let mut worst := none
       for target in mine do
         if worst == some .caught then break
-        let now ← seen compiled code target point
+        let now ← seen compiled code target point stop
         worst := some (if now == .caught then now else (worst.getD now).or now)
       let where_ := s!"input {place.1 + 1}{if place.2 == 0 then "" else s!", part {place.2 + 1},"} is {if isNumber type then toString point else s!"sample {point}"}"
       if worst == some .open then return s!"hole\tno wrong answer makes it false where {where_}"
@@ -302,7 +310,7 @@ unsafe def asked (expands ships : Name → Bool) (code : Name) (statement : Expr
       -- Larger numbers only make it harder to work out.
       if worst == some .unknown then unknown := some where_; break
   return match unknown with
-    | some where_ => s!"undecided\tLean cannot work out what it says where {where_}"
+    | some where_ => s!"undecided\tLean cannot work out in time what it says where {where_}"
     | none => "holds\t"
 
 /-- A definition that is written in a proof file, and is a predicate or leads to the code. -/
