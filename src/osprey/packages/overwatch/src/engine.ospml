@@ -30,7 +30,7 @@ module Engine
     // Puts `text` into the file `name` of what is kept. A checked repository can
     // bring `.overwatch` as a link to any folder of its reader: nothing is written
     // through it ([OVERWATCH-CONFIG-TRUST]).
-    put (root, cfg : Types::Config, name, text) =
+    put (root, cfg, name, text) =
         folder = keptIn (root, cfg)
         match isEmpty cfg.keptIn && (pathKind folder ?: "") == "symlink"
             true => Error(message = "${folder} is a link, and nothing is written through it. Delete it, or name a folder with --keep")
