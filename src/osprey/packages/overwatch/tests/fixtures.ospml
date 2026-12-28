@@ -268,7 +268,7 @@ module Fixtures
         match Engine::nearest (store, known, cfg.knobs, \_ => true)
             Error msg => expect (msg, "the nearest tests")
             Success near =>
-                asking = Judge::Asking(isAnybody = true, ask = \words => Success(value = opinionOn (fixture, words)))
+                asking = Judge::by (\words => Success(value = opinionOn (fixture, words)))
                 done = Judge::review (Evidence::findings (near, store.files, cfg.knobs), near, store, cfg, asking)
                 expect (listed (filterList (done.findings, Types::isDecided)), wanted (fixture, "Judged", OVERFITS))
                 expect (listed (filterList (done.findings, \f => !Types::isDecided f)), wanted (fixture, "Undecided", ["unclear"]))

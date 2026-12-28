@@ -99,9 +99,9 @@ module Judge_tests
     cleared test = Types::Legitimate (Types::ClearDetail(reason = "It computes.", test = test))
 
     // Says the same about every function.
-    saying verdict = Judge::Asking(isAnybody = true, ask = \_ => Success(value = verdict))
+    saying verdict = Judge::by (\_ => Success(value = verdict))
 
-    silent () = Judge::Asking(isAnybody = true, ask = \_ => Error(message = "no answer"))
+    silent () = Judge::by (\_ => Error(message = "no answer"))
 
     // The hints about the functions of `near` in the shop.
     hints (near, store) = Evidence::findings (near, store.files, (settings ()).knobs)

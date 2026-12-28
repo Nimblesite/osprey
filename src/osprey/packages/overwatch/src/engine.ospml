@@ -177,24 +177,35 @@ module Engine
                 Error msg => Error(message = msg)
                 Success known => match nearest (done.store, known, cfg.knobs, \u => isEmpty scope.only || Classify::matchGlob (u.path, scope.only))
                     Error msg => Error(message = msg)
-                    Success near => judged (root, done, filterList (near, \n => isInFocus (scope.focus, n)), cfg)
+                    Success near => judged (root, done, filterList (near, \n => isInFocus (scope.focus, n)), cfg, tell)
 
     (** Each function of `store` that `counts`, with the tests that count for it
         by the vectors in `known` and by `knobs`. *)
     export nearest (store : Types::IndexStore, known, knobs, counts) =
         Nearest::of (filterList (store.units, \u => Types::isCode u.kind && counts u), filterList (store.units, \u => Types::isTest u.kind), known, knobs)
 
-    judged (root, done : Index::Advance, near, cfg) =
+    judged (root, done : Index::Advance, near, cfg, tell) =
         store = done.store
-        outcome = review (store, near, cfg)
+        outcome = review (store, near, cfg, \asking => followed (asking, root, cfg, tell))
         match keep (root, cfg, done, store(verdicts = outcome.verdicts))
             Error msg => Error(message = msg)
             Success _ => Success(value = Types::ScanReport(root = root, judge = cfg.judgeProvider, knobs = cfg.knobs, stats = done.stats, skipped = Index::skipped store.files, findings = filterList (outcome.findings, Types::isDecided), undecided = filterList (outcome.findings, \f => !Types::isDecided f), ledger = outcome.ledger, judgeCalls = outcome.calls))
 
     // First the hints of the source, then the judge.
-    review (store, near, cfg) =
+    review (store, near, cfg, following) =
         found = Evidence::findings (near, store.files, cfg.knobs)
-        Judge::withModel (cfg, \asking => Judge::review (found, near, store, cfg, asking))
+        Judge::withModel (cfg, \asking => Judge::review (found, near, store, cfg, following asking))
+
+    // Each answer may take minutes. So a person is told about each question, and
+    // a scan that is cut short loses no answer that it has. A verdict that cannot
+    // be written is said at the end, when all of them are.
+    followed (asking : Judge::Asking, root, cfg, tell) =
+        asking(tell = tell, keep = \(key, verdict) => keepOne (root, cfg, key, verdict))
+
+    // How many verdicts that put on disk.
+    keepOne (root, cfg, key, verdict) = match keepVerdicts (root, cfg, mapSet (Map (), key, verdict))
+        Success _ => 1
+        Error _ => 0
 
     isInFocus (focus, n : Nearest::Near) = match focus
         AllFiles => true
@@ -210,7 +221,7 @@ module Engine
         seen = store(units = filterList (store.units, \u => !mapContains (missing, u.id)))
         match nearest (seen, known, cfg.knobs, counts)
             Error msg => Error(message = msg)
-            Success near => Success(value = review (store, near, cfg))
+            Success near => Success(value = review (store, near, cfg, \asking => asking))
 
     // --- One function ---
 
@@ -233,7 +244,7 @@ module Engine
                 Error msg => Error(message = msg)
                 Success known => match nearest (done.store, known, cfg.knobs, \u => u.id == unit.id)
                     Error msg => Error(message = msg)
-                    Success near => inspected (root, cfg, done, unit, near)
+                    Success near => inspected (root, cfg, done, unit, near, tell)
 
     // The function `symbol` in the file `path`. Where the name stands in more
     // files than one, nobody guesses which of them is meant.
@@ -252,9 +263,9 @@ module Engine
         true => "this folder"
         false => "`${path}`"
 
-    inspected (root, cfg, done : Index::Advance, unit, near) =
+    inspected (root, cfg, done : Index::Advance, unit, near, tell) =
         store = done.store
-        outcome = review (store, near, cfg)
+        outcome = review (store, near, cfg, \asking => followed (asking, root, cfg, tell))
         match keep (root, cfg, done, store(verdicts = outcome.verdicts))
             Error msg => Error(message = msg)
             Success _ => Success(value = Inspection(code = unit, ledger = outcome.ledger, findings = outcome.findings, neighbors = beside (outcome.findings, near), verdict = verdictOf outcome.findings))

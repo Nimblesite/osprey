@@ -10,10 +10,17 @@ module Judge
     // is decided.
     NONE = "none"
 
-    (** Who is asked: a model that answers one question at a time, or nobody. *)
+    (** Who is asked: a model that answers one question at a time, or nobody.
+        `tell` takes a line before each question, and `keep` takes each verdict,
+        with its key, as soon as it is there. *)
     export type Asking =
         isAnybody : bool
         ask : (string) -> Result<Types::JudgeVerdict, string>
+        tell : (string) -> int
+        keep : (string, Types::JudgeVerdict) -> int
+
+    (** A judge that answers with `ask`, and nobody follows it. *)
+    export by ask = Asking(isAnybody = true, ask = ask, tell = \_ => 0, keep = \(_, _) => 0)
 
     (** What is listed after the judge had its say, where each function ended,
         and all verdicts so far. *)
@@ -89,13 +96,19 @@ module Judge
                 Success kept => Reply(verdict = kept, after = o(calls = calls(cached = satAdd (calls.cached, 1))))
                 Error _ => match mayAsk
                     false => Reply(verdict = Types::Unjudged, after = o)
-                    true => answered (o, key, asking.ask words)
+                    true =>
+                        at = satAdd (satAdd (calls.fresh, calls.failed), 1)
+                        to = endpointOf cfg
+                        _ = asking.tell "Asking ${to.model} about `${n.code.symbol}` in ${n.code.path}: question ${at} of at most ${cfg.knobs.judgeCalls}"
+                        answered (o, key, words, asking)
 
-    answered (o : Outcome, key, said) =
+    answered (o : Outcome, key, words, asking) =
         calls = o.calls
-        match said
+        match asking.ask words
             Error msg => Reply(verdict = Types::Unjudged, after = o(calls = calls(failed = satAdd (calls.failed, 1), lastError = msg)))
-            Success verdict => Reply(verdict = verdict, after = o(verdicts = mapSet (o.verdicts, key, verdict), calls = calls(fresh = satAdd (calls.fresh, 1))))
+            Success verdict =>
+                _ = asking.keep (key, verdict)
+                Reply(verdict = verdict, after = o(verdicts = mapSet (o.verdicts, key, verdict), calls = calls(fresh = satAdd (calls.fresh, 1))))
 
     // What the verdict on the question `words` is kept under: the function, the
     // model, and every word it was given.
@@ -166,10 +179,12 @@ Answer with JSON only: {\"reason\": one sentence, \"verdict\": \"overfitted\", \
     (** Runs `work` with the judge that the settings name. All questions to a
         model go over one line, which is not opened when none may be asked. *)
     export withModel (cfg : Types::Config, work) = match isNamed cfg
-        false => work (Asking(isAnybody = false, ask = unasked))
+        false =>
+            nobody = by unasked
+            work (nobody(isAnybody = false))
         true => match cfg.knobs.judgeCalls <= 0
-            true => work (Asking(isAnybody = true, ask = unasked))
-            false => Provider::during (endpointOf cfg, \line => work (Asking(isAnybody = true, ask = \words => putTo (line, words, cfg.knobs))))
+            true => work (by unasked)
+            false => Provider::during (endpointOf cfg, \line => work (by (\words => putTo (line, words, cfg.knobs))))
 
     unasked _ = Error(message = "no question to the judge is allowed")
 

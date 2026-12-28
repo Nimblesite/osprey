@@ -14,6 +14,7 @@ module Kept_tests
         test ("the judge's verdicts come back from disk as they were", roundTrip)
         test ("a file of verdicts that cannot be used counts for nothing", unusable)
         test ("verdicts are added to what is there", added)
+        test ("a person is told about each question, and each answer is on disk before the next [OVERWATCH-VERDICTS]", \() => Fake_provider::during followed)
         test ("a verdict that comes with the checked code clears nothing", \() => Fake_provider::during forged)
         test ("what is kept elsewhere leaves the scanned folder as it was", \() => Fake_provider::during elsewhere)
         test ("the folder for what is kept tells git to leave it alone", unlisted)
@@ -81,6 +82,56 @@ module Kept_tests
     // What a scan asked, what it knew already, and what it lists.
     told (report) =
         "${report.judgeCalls.fresh} asked, ${report.judgeCalls.cached} kept: ${Fixtures::flagged report}"
+
+    // What is told, with the number of verdicts on disk at that moment.
+    followed url =
+        root = Fixtures::write (Samples::files ())
+        named = judging (url, "")
+        cfg = named(judgeModel = "sage:7b")
+        log = "${root}/told.txt"
+        path = Engine::verdictsPath (root, cfg)
+        tell = \msg =>
+            line = "${mapLength (Verdicts::load path)} kept: ${msg}\n"
+            match writeFile (log, "${readFile log ?: ""}${line}")
+                Success _ => 1
+                Error _ => 0
+        questions = \() =>
+            lines = filterList (split (readFile log ?: "", "\n") ?: [], \l => contains (l, "question "))
+            _ = removeFile log ?: 0
+            join (lines, "; ")
+        scan = \settings => Checks::problem (Engine::runScan (root, settings, Fixtures::whole (), tell))
+        knobs = cfg.knobs
+        first = "0 kept: Asking ${cfg.judgeModel} about `slug` in src/shop.py: question 1 of at most"
+        // A scan that is cut short after one answer has that one.
+        expect (scan (cfg(knobs = knobs(judgeCalls = 1))), "no error")
+        expect (questions (), "${first} 1")
+        expect (mapLength (Verdicts::load path), 1)
+        // The next one goes on from there, and one with nothing to ask is silent.
+        expect (scan cfg, "no error")
+        expect (questions (), "1 kept: Asking ${cfg.judgeModel} about `total` in src/shop.py: question 1 of at most ${knobs.judgeCalls}")
+        expect (scan cfg, "no error")
+        expect (questions (), "")
+        expect (mapLength (Verdicts::load path), 2)
+        // From the start: the first answer is on disk when the second is asked for.
+        _ = removeFile path ?: 0
+        expect (scan cfg, "no error")
+        expect (questions (), "${first} ${knobs.judgeCalls}; 1 kept: Asking ${cfg.judgeModel} about `total` in src/shop.py: question 2 of at most ${knobs.judgeCalls}")
+        // An agent that looks at one function is told as well.
+        _ = removeFile path ?: 0
+        expect (Checks::problem (Engine::inspect (root, cfg, "", "total", tell)), "no error")
+        expect (questions (), "0 kept: Asking ${cfg.judgeModel} about `total` in src/shop.py: question 1 of at most ${knobs.judgeCalls}")
+        expect (mapLength (Verdicts::load path), 1)
+        // A question that fails is told, counts, and leaves nothing behind.
+        _ = removeFile path ?: 0
+        expect (scan named, "no error")
+        Checks::has (questions (), "0 kept: Asking qwen2.5-coder:7b about `slug`")
+        _ = removeFile path ?: 0
+        _ = scan (cfg(judgeModel = "rude"))
+        failed = questions ()
+        Checks::has (failed, "0 kept: Asking rude about `slug` in src/shop.py: question 1 of at most")
+        Checks::has (failed, "0 kept: Asking rude about `total` in src/shop.py: question 2 of at most")
+        expect (mapLength (Verdicts::load path), 0)
+        Fixtures::discard root
 
     // A pull request can bring files along, and the CI gate keeps what it keeps
     // outside of the checkout ([OVERWATCH-CI-GATE]). The judge calls `slug`
