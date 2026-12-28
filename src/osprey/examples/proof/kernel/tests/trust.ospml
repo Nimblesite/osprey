@@ -22,6 +22,10 @@ import proof
     and `Inductive::declare` — and a refused declaration fails the case before
     it can read as a pass. *)
 module TrustTests
+    // A theorem that rests on `Quot.sound`, and an axiom that no theorem uses.
+    SOUND = "QuotientCases.sound"
+    UNUSED = "unusedAssumption"
+
     (** Runs the trust cases: forged ledgers, reporting, closure, metadata, traversal, batch and stack depth; the testing built-ins report the TAP lines. *)
     export run () =
         adversarial ()
@@ -30,6 +34,7 @@ module TrustTests
         metadata ()
         traversal ()
         batch ()
+        invented ()
         test ("a deep checked dependency chain keeps graph depth off the WASM stack", \() => expect (shown (deepEnv (), "root"), "ok: Ax"))
 
     (** The forged-ledger cases: an assumption named `none`, one holding a comma and one holding quotes, each reported as the single name it is. *)
@@ -37,6 +42,37 @@ module TrustTests
         test ("an assumption named none cannot forge the empty ledger", \() => expect (shown (namedAssumption "none", "root"), "ok: \"none\""))
         test ("one comma-bearing assumption cannot forge two ledger entries", \() => expect (shown (namedAssumption "Ax, Other", "root"), "ok: \"Ax, Other\""))
         test ("ledger quotes are escaped and ordinary receipt controls stay unchanged", \() => expectAll [shown (namedAssumption "\"quoted\"", "root") == "ok: \"\\\"quoted\\\"\"", listed [] == "none", listed ["Ax", "Other"] == "Ax, Other"])
+
+    (** Only Lean's own axioms may stand unproved. Any other is refused by its
+        name, whatever that is, and used or not when all names are asked about. *)
+    export invented () =
+        test ("no axiom, or Lean's own, is grounded [PROOF-KERNEL-AXIOMS]", \() =>
+            forEachList ([Environment::empty (), andEnv (), natEnv (), quotientEnv ()], \env => expect (groundedAll env, "ok"))
+            expect (shown (quotientEnv (), SOUND), "ok: Quot.sound")
+            expect (groundedRoot (quotientEnv (), SOUND), "ok"))
+        test ("an invented axiom is refused by its name, used or not [PROOF-KERNEL-AXIOMS]", \() =>
+            forEachList (["cheat", "propext2", "Propext", "Quot.sound ", "Classical.choice'", "sorryAx", "none", ""], \name =>
+                expect (groundedAll (axiomAt (Environment::empty (), name)), inventedAxiom name)
+                expect (groundedAll (namedAssumption name), inventedAxiom name)
+                expect (groundedRoot (namedAssumption name, "root"), inventedAxiom name)))
+        test ("a root answers for the axioms it rests on, and not for others in its file [PROOF-KERNEL-AXIOMS]", \() =>
+            expect (groundedRoot (idImpEnv (), "id_imp"), "ok")
+            expect (groundedRoot (idImpEnv (), UNUSED), inventedAxiom UNUSED)
+            expect (groundedAll (idImpEnv ()), inventedAxiom UNUSED)
+            expect (groundedRoot (usesAxiomEnv (), "usesAx"), inventedAxiom "Ax"))
+        test ("a name nobody declared is never grounded [PROOF-KERNEL-AXIOMS]", \() =>
+            expect (grounding (Trust::grounded (Environment::empty (), ["ghost"])), inventedAxiom "ghost")
+            expect (groundedRoot (Environment::empty (), "ghost"), "unknown dependency `ghost`"))
+
+    grounding outcome = match outcome
+        Success _ => "ok"
+        Error message => message
+
+    groundedAll env = grounding (Trust::grounded (env, env.order))
+
+    groundedRoot (env, name) = grounding (Trust::groundedAt (env, name))
+
+    inventedAxiom name = "`${name}` is an axiom: it is assumed, not proved. Prove it, or remove it. Only Lean's own axioms may be assumed: `propext`, `Quot.sound` and `Classical.choice`."
 
     namedAssumption name = theorem (axiomAt (Environment::empty (), name), "root", arrow name, identity name)
 
@@ -54,7 +90,7 @@ module TrustTests
         casesEach (\name => batchAt (env, name), cases)
 
     reporting () =
-        test ("an unused axiom in the checked file is not a dependency of the theorem", \() => shownEach (idImpEnv (), [["id_imp", "ok: none"], ["unusedAssumption", "ok: unusedAssumption"]]))
+        test ("an unused axiom in the checked file is not a dependency of the theorem", \() => shownEach (idImpEnv (), [["id_imp", "ok: none"], [UNUSED, "ok: unusedAssumption"]]))
 
         test ("an axiom the proof genuinely uses is reported", \() => expect (shown (usesAxiomEnv (), "usesAx"), "ok: Ax"))
 
@@ -91,7 +127,7 @@ module TrustTests
             allAgree [Environment::empty (), andEnv ()]
             expect (batchAt (andEnv (), "and_swap"), "ok: none"))
 
-        test ("the all-root query does not leak an unused axiom into another root", \() => batchEach (idImpEnv (), [["id_imp", "ok: none"], ["unusedAssumption", "ok: unusedAssumption"]]))
+        test ("the all-root query does not leak an unused axiom into another root", \() => batchEach (idImpEnv (), [["id_imp", "ok: none"], [UNUSED, "ok: unusedAssumption"]]))
 
     batchCycles () =
         test ("two cyclic groups each converge on their own complete axiom union", \() => batchEach (cyclicGroupsEnv (), [["cycleA1", "ok: AxA"], ["cycleA2", "ok: AxA"], ["cycleB1", "ok: AxB"], ["cycleB2", "ok: AxB"]]))
@@ -103,7 +139,7 @@ module TrustTests
     batchMetadata () =
         test ("self-recursors, projections, literals and quotients follow the oracle's references", \() =>
             allAgree [natEnv (), quotientEnv ()]
-            expect (batchAt (quotientEnv (), "QuotientCases.sound"), "ok: Quot.sound"))
+            expect (batchAt (quotientEnv (), SOUND), "ok: Quot.sound"))
 
         test ("the all-root query keeps deep dependency traversal iterative", \() => batchEach (deepEnv (), [["root", "ok: Ax"]]))
 
@@ -188,7 +224,7 @@ module TrustTests
 
     natEnv () = exported (Fixtures::natAddComm (), "Nat.add_comm")
 
-    quotientEnv () = exported (Fixtures::quotients (), "QuotientCases.sound")
+    quotientEnv () = exported (Fixtures::quotients (), SOUND)
 
     exported (text, name) = verified ("the export checks", Checked::exportedDeclaring (Environment::empty (), text, name))
 

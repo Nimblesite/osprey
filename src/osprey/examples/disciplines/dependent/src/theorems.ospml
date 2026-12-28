@@ -6,6 +6,7 @@ import proof::Checked
 import proof::Environment
 import proof::Surface
 import proof::Terms
+import proof::Trust
 import proof
     Env
 
@@ -69,12 +70,13 @@ module Theorems
     certificate (line) = trim (drop (line.text, length libraryWord))
 
     (** Every declaration of a `lean4export` certificate, checked by the kernel
-        before any later line may name one. *)
+        before any later line may name one. It may assume nothing but Lean's own
+        axioms ([PROOF-KERNEL-AXIOMS]): any other could state a contradiction. *)
     loaded (request, env, path) = match outside path
         true => Error(message = "the library `${path}` is outside the project. Keep it inside the project and name it from the project root")
         false => match readFile (request.root + "/" + path)
             Error _ => Error(message = "cannot read the library `${path}` from the project root")
-            Success text => Checked::exported (env, text)
+            Success text => Terms::upon (Checked::exported (env, text), \next => Trust::grounded (next, next.order))
 
     (** Whether `path` leaves the project: it starts at a root or a drive, or
         steps up with `..`. A library is what every proof rests on, so it

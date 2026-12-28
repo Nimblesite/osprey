@@ -198,6 +198,9 @@ endef
 # The library with one definition given its own type as its value: the kernel refuses the certificate.
 DEPENDENT_LIBRARY := target/disciplines/dependent_roundtrip/proofs/words.ndjson
 LIBRARY_TAMPER = sed 's/"name":21\(.\)"safety":"safe"\(.\)"type":66\(.\)"value":75/"name":21\1"safety":"safe"\2"type":66\3"value":66/' src/osprey/examples/disciplines/dependent_roundtrip/proofs/words.ndjson > $(DEPENDENT_LIBRARY)
+# A library that assumes `cheat`, a proof of everything, and a theorem `liar` that rests on it: well typed, and refused.
+INVENTED_AXIOM := src/osprey/examples/disciplines/dependent_roundtrip/mutants/invented-axiom.ndjson
+LEAN_INVENTED = cp $(INVENTED_AXIOM) target/disciplines/lean_roundtrip/invented.ndjson && sed 's|uses lean Nat.add_comm from .*|uses lean liar from invented.ndjson|' src/osprey/examples/disciplines/lean_roundtrip/src/tally.ospml > target/disciplines/lean_roundtrip/src/tally.ospml
 
 # One refused module of the bounded round trip (quoted on /docs/guarantees/):
 # mutants/$(1).ospml.rejected replaces src/percent.ospml and must be refused
@@ -277,7 +280,9 @@ _test_disciplines:
 	$(call sums_mutant,library-from-the-root,s|library proofs/words|library /proofs/words|)
 	$(call sums_mutant,library-on-a-drive,s|library proofs/words|library C:proofs/words|)
 	$(call discipline_refused,dependent,dependent_roundtrip,mutants/tampered-library.expectedoutput,$(LIBRARY_TAMPER))
+	$(call discipline_refused,dependent,dependent_roundtrip,mutants/invented-axiom.expectedoutput,cp $(INVENTED_AXIOM) $(DEPENDENT_LIBRARY))
 	$(call discipline_roundtrip,lean,lean_roundtrip,tally.ospml,$(LEAN_TAMPER))
+	$(call discipline_refused,lean,lean_roundtrip,mutants/invented-axiom.expectedoutput,$(LEAN_INVENTED))
 	@echo "==> [disciplines] bounded: the checker's protocol assertion suite..."
 	@$(RM) target/disciplines/bounded-suite
 	cp -R src/osprey/packages/bounded target/disciplines/bounded-suite
