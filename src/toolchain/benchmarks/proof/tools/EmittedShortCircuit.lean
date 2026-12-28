@@ -80,23 +80,27 @@ def funcFreeOf (f : Func) (exts : List Ext) : Bool :=
 def condBrCount (f : Func) : Nat :=
   (f.blocks.filter fun blk => match blk.term with | .condBr .. => true | _ => false).length
 
+/-- What `check` says of function `idx` of the module, by name: a number would move with every function added before it. -/
+def ofFunction {α : Type} (idx : Nat) (check : Func → α) : Option α :=
+  (EmittedShortCircuitMod.module.funcs[idx]?).map check
+
 /-- `allAbove` and `anyAbove` compile to pure loops: no self-call, no indirect
     call, and no heap allocation anywhere. -/
 theorem tails_are_pure_loops :
-    noCallTo EmittedShortCircuitMod.module 0 0 = true ∧
-    noIndirectCall EmittedShortCircuitMod.module 0 = true ∧
-    funcFreeOf EmittedShortCircuitMod.fn0 allocExts = true ∧
-    noCallTo EmittedShortCircuitMod.module 1 1 = true ∧
-    noIndirectCall EmittedShortCircuitMod.module 1 = true ∧
-    funcFreeOf EmittedShortCircuitMod.fn1 allocExts = true := by
+    noCallTo EmittedShortCircuitMod.module EmittedShortCircuitMod.«allAbove» EmittedShortCircuitMod.«allAbove» = true ∧
+    noIndirectCall EmittedShortCircuitMod.module EmittedShortCircuitMod.«allAbove» = true ∧
+    ofFunction EmittedShortCircuitMod.«allAbove» (funcFreeOf · allocExts) = some true ∧
+    noCallTo EmittedShortCircuitMod.module EmittedShortCircuitMod.«anyAbove» EmittedShortCircuitMod.«anyAbove» = true ∧
+    noIndirectCall EmittedShortCircuitMod.module EmittedShortCircuitMod.«anyAbove» = true ∧
+    ofFunction EmittedShortCircuitMod.«anyAbove» (funcFreeOf · allocExts) = some true := by
   refine ⟨?_, ?_, ?_, ?_, ?_, ?_⟩ <;> kernel_rfl
 
 /-- `osp.seq.Triple` and `sameTriple` perform zero heap allocations and guard
     each of the three fields with its own short-circuit branch. -/
 theorem eq_zero_alloc_and_short_circuits :
-    funcFreeOf EmittedShortCircuitMod.fn2 allocExts = true ∧
-    funcFreeOf EmittedShortCircuitMod.fn3 allocExts = true ∧
-    condBrCount EmittedShortCircuitMod.fn2 = 3 := by
+    ofFunction EmittedShortCircuitMod.«osp.seq.Triple» (funcFreeOf · allocExts) = some true ∧
+    ofFunction EmittedShortCircuitMod.«sameTriple» (funcFreeOf · allocExts) = some true ∧
+    ofFunction EmittedShortCircuitMod.«osp.seq.Triple» condBrCount = some 3 := by
   refine ⟨?_, ?_, ?_⟩ <;> kernel_rfl
 
 /-! ### 1. `allAbove` and `anyAbove` ([OPT-TAIL-SHORT-CIRCUIT]) -/

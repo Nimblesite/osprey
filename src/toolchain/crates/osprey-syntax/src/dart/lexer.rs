@@ -262,11 +262,22 @@ impl<'a> Lexer<'a> {
             }
         }
         let raw = self.span(start).replace('_', "");
-        if is_float {
-            TokenKind::FloatLit(raw.parse::<f64>().unwrap_or(0.0))
+        let (read, unread) = if is_float {
+            let read = raw.parse().ok().map(TokenKind::FloatLit);
+            (read, crate::unreadable_near(&raw))
+        } else if raw == crate::I64_MIN_MAGNITUDE {
+            return TokenKind::IntMinMagnitude;
         } else {
-            TokenKind::IntLit(raw.parse::<i64>().unwrap_or(0))
-        }
+            let read = raw.parse().ok().map(TokenKind::IntLit);
+            (read, crate::int_out_of_range(&raw))
+        };
+        read.unwrap_or_else(|| {
+            self.errors.push(SyntaxError {
+                message: unread,
+                position: pos,
+            });
+            TokenKind::IntLit(0)
+        })
     }
 
     /// Whether the previous byte ends an operand (`x?[i]`), so `?[` is a

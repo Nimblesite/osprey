@@ -26,23 +26,23 @@ def observeGc (fuel fnIdx : Nat) (a b : Int) : Option Int :=
   | _ => none
 
 theorem tryWithCleanup_gc_normal :
-    observeGc 12 EmittedTryFinallyMod.«tryWithCleanup» 10 2 = some 501 := by kernel_rfl
+    observeGc 32 EmittedTryFinallyMod.«tryWithCleanup» 10 2 = some 501 := by kernel_rfl
 
 theorem tryWithCleanup_gc_div_zero :
-    observeGc 12 EmittedTryFinallyMod.«tryWithCleanup» 10 0 = some (-99) := by kernel_rfl
+    observeGc 32 EmittedTryFinallyMod.«tryWithCleanup» 10 0 = some (-99) := by kernel_rfl
 
 theorem tryWithCleanup_gc_overflow :
-    observeGc 12 EmittedTryFinallyMod.«tryWithCleanup» (-9223372036854775808) (-1) = some (-99) := by
+    observeGc 32 EmittedTryFinallyMod.«tryWithCleanup» (-9223372036854775808) (-1) = some (-99) := by
   kernel_rfl
 
 theorem tryNestedCleanup_gc_normal :
-    observeGc 16 EmittedTryFinallyMod.«tryNestedCleanup» 10 2 = some 612 := by kernel_rfl
+    observeGc 32 EmittedTryFinallyMod.«tryNestedCleanup» 10 2 = some 612 := by kernel_rfl
 
 theorem tryNestedCleanup_gc_div_zero :
-    observeGc 16 EmittedTryFinallyMod.«tryNestedCleanup» 10 0 = some (-88) := by kernel_rfl
+    observeGc 32 EmittedTryFinallyMod.«tryNestedCleanup» 10 0 = some (-88) := by kernel_rfl
 
 theorem tryNestedCleanup_gc_outer_overflow :
-    observeGc 16 EmittedTryFinallyMod.«tryNestedCleanup» 9223372036854775807 1 = some (-88) := by
+    observeGc 32 EmittedTryFinallyMod.«tryNestedCleanup» 9223372036854775807 1 = some (-88) := by
   kernel_rfl
 
 def oneTag (tag : Int) : St :=

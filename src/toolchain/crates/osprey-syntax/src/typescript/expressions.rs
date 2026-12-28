@@ -390,6 +390,12 @@ impl Lowerer<'_> {
     }
 
     fn unary(&mut self, unary: &UnaryExpression<'_>) -> Result<Expr> {
+        if let (UnaryOperator::UnaryNegation, Expression::NumericLiteral(literal)) =
+            (unary.operator, &unary.argument)
+            && self.text(literal.span).replace('_', "") == crate::I64_MIN_MAGNITUDE
+        {
+            return Ok(Expr::Integer(i64::MIN));
+        }
         let operand = self.expr(&unary.argument)?;
         match unary.operator {
             UnaryOperator::UnaryNegation => Ok(Expr::negated(operand)),

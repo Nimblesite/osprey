@@ -35,6 +35,8 @@ pub(super) enum TokenKind {
     // Literals and identifiers
     Ident(String),
     IntLit(i64),
+    /// The magnitude of the smallest `int`, a literal only behind a minus sign.
+    IntMinMagnitude,
     FloatLit(f64),
     StrLit(String),
     Interpolated(Vec<StrPart>),
