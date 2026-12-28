@@ -14,7 +14,10 @@ runs:
         path-type: inherit
         update: true
         # vim carries xxd: Perception's canary hands each shell line to MSYS2's sh as hex.
+        # diffutils is not in MSYS2's base: without it `cmp` and `diff` are those of Git
+        # for Windows, found on the inherited PATH, and their /tmp is another folder.
         install: >-
+          diffutils
           make
           vim
           mingw-w64-ucrt-x86_64-gcc

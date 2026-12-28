@@ -28,6 +28,19 @@ printed() {
   [[ "$("$1" | tr -d '\r')" == "[1, 2, 3] own" ]] || fail "$1 printed something else"
 }
 
+# same ONE OTHER WHAT: both files hold the same bytes. A file that can't be read is
+# its own failure, with what is there and which cmp looked.
+same() {
+  local status=0
+  cmp "$1" "$2" || status=$?
+  [[ "$status" != 0 ]] || return 0
+  ls -la "$(dirname "$1")" "$(dirname "$2")" >&2
+  [[ -f "$1" ]] || fail "$1 is missing, so $3 can't be compared"
+  [[ -f "$2" ]] || fail "$2 is missing, so $3 can't be compared"
+  [[ "$status" == 1 ]] || fail "$(command -v cmp) can't read two files that are there, so $3 can't be compared"
+  fail "$3 differ"
+}
+
 mkdir -p "$work/first" "$work/over there" "$work/temporary" "$work/installed" "$work/checkout/bin"
 for folder in first "over there"; do
   # shellcheck disable=SC2016 # Osprey interpolates, not the shell.
@@ -47,8 +60,7 @@ for memory in gc arc ownership; do
   (cd "$work/over there" && TMPDIR="$work/temporary" TZ=Asia/Shanghai \
     build "$compiler" "$memory" "$work/over there/main.osp" "$memory/main$exe")
   printed "$work/over there/$memory/main$exe"
-  cmp "$work/first/$memory/main$exe" "$work/over there/$memory/main$exe" ||
-    fail "two --memory=$memory builds differ"
+  same "$work/first/$memory/main$exe" "$work/over there/$memory/main$exe" "two --memory=$memory builds"
 
   # Another release's archive in the working directory is not looked at, and
   # beside the compiler it is refused by name.
