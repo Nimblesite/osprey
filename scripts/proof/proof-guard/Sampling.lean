@@ -67,6 +67,12 @@ instance (a c : Nat) (P : Nat → Prop) [DecidablePred P] : Decidable (∃ x, a 
   decidable_of_iff (c ≤ a ∧ P (a - c))
     ⟨fun ⟨_, h⟩ => ⟨a - c, by omega, h⟩, fun ⟨x, same, h⟩ => ⟨by omega, by rwa [show a - c = x by omega]⟩⟩
 
+/-- `for some b, the run answers a and leaves b` speaks of what the run left, so running it decides it. -/
+instance [DecidableEq α] (ran : Except ε (α × β)) (a : α) : Decidable (∃ b, ran = .ok (a, b)) :=
+  match ran with
+  | .ok (one, b) => if same : one = a then .isTrue ⟨b, by rw [same]⟩ else .isFalse fun ⟨_, h⟩ => by cases h; exact same rfl
+  | .error _ => .isFalse nofun
+
 /-- `for some x, a = x * b + r` says that `b` divides what is left without `r`: a quotient is given that way. -/
 instance (a b r : Int) (P : Prop) [Decidable P] : Decidable (∃ x, a = x * b + r ∧ P) :=
   decidable_of_iff (b ∣ a - r ∧ P)
@@ -417,11 +423,23 @@ def tried (first : Option Expr) (others : Option (Expr × Bool)) : MetaM (Option
     let later := (mkApp others (← mkAppM ``Nat.pred #[seed])).headBeta
     return some (← mkLambdaFVars #[seed] (← mkAppM ``cond #[← mkAppM ``Nat.beq #[seed, mkNatLit 0], first, later]), whole)
 
+set_option hygiene false in -- the names are those of `LlvmSubset`, which this file does not import
+/-- `for some number v, the compiled code answers v and P v` speaks of its answer only, so running it decides it. Lean checks
+this instance as any other. It is made here because a proof about generated code comes without `LlvmSubset`. -/
+def sampleRuns : MetaM Unit := do
+  unless (← getEnv).contains `LlvmSubset.Val do return
+  liftCommandElabM <| Elab.Command.elabCommand <| ← `(command|
+    instance (ran : Except ε LlvmSubset.Val) (P : Int → Prop) [DecidablePred P] : Decidable (∃ v, ran = .ok (.int v) ∧ P v) :=
+      match ran with
+      | .ok (.int v) => decidable_of_iff (P v) ⟨fun h => ⟨v, rfl, h⟩, fun ⟨_, same, h⟩ => by cases same; exact h⟩
+      | .ok (.ptr ..) | .ok (.pair ..) | .ok .poison | .error _ => .isFalse fun ⟨_, same, _⟩ => by cases same)
+
 unsafe def run (given : Array Int) (module code : Name) (sound : List String) : MetaM (List String) := do
   let env ← getEnv
   let some index := env.getModuleIdx? module | throwError "{module} is not loaded"
   unless env.contains code do throwError "{code} is not defined"
   sampleTexts code
+  sampleRuns
   let shown := fun (name : Name) => (privateToUserName name).toString (escape := false)
   let mut asked := []
   for name in env.header.moduleData[index.toNat]!.constNames do

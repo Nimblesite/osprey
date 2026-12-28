@@ -1,0 +1,11 @@
+--- a/src/osprey/packages/bounded/src/interval_hull.lean
++++ b/src/osprey/packages/bounded/src/interval_hull.lean
+@@ -36,7 +36,7 @@
+ /-- The greatest `shiftRight` of a number up to `aHi` by a count of the interval. -/
+ def shiftedHigh (aHi cLo cHi : Int64) : Int64 :=
+   if countKnown cLo cHi then
+-    if aHi < 0 then aHi >>> cHi else aHi >>> cLo
++    if aHi < 0 then aHi >>> cLo else aHi >>> cLo
+   else max aHi (-1)
+ 
+ end bounded.IntervalHull

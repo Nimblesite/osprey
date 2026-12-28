@@ -1,0 +1,11 @@
+--- a/src/toolchain/compiler/runtime/fiber_runtime.c
++++ b/src/toolchain/compiler/runtime/fiber_runtime.c
+@@ -101,7 +101,7 @@ static _Thread_local Fiber *thread_fiber;
+ // turn an already accepted value into a deadline failure.
+ int64_t fiber_commit_result(void) {
+   Fiber *fiber = thread_fiber;
+-  if (!fiber || !fiber->timed) return 1;
++  if (!fiber || !fiber->timed || fiber->shields != 0) return 1;
+   if (!osp_deadline_accepts_result(fiber->expired, fiber_deadline_reached() != 0)) return 0;
+   fiber->committed = true;
+   osp_fiber_poll_armed = 0;

@@ -1,0 +1,11 @@
+--- a/src/toolchain/compiler/runtime/list_rules_gen.h
++++ b/src/toolchain/compiler/runtime/list_rules_gen.h
+@@ -119,7 +119,7 @@
+ 
+ // Whether dropping `n` elements may move the start of a flat list in place.
+ OSP_LIST_RULE bool osp_list_can_drop_flat_in_place(bool same_made, bool is_scalar, bool is_flat, int64_t own, int64_t n, int64_t len) {
+-  return (((((same_made & is_scalar) & is_flat) & (own == OSP_LIST_OWN_SPINE)) & (n >= INT64_C(0))) & (n < len));
++  return (((((same_made & is_scalar) & is_flat) & (own >= OSP_LIST_OWN_SHARED)) & (n >= INT64_C(0))) & (n < len));
+ }
+ 
+ // How a flat list takes `bLen` more elements in place:

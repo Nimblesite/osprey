@@ -22,6 +22,7 @@ any-inside-ir-lean | EmittedAnyInsideMod | src/osprey/examples/proof/safety/any_
 operators-ir-lean | EmittedOperatorsMod | src/osprey/examples/proof/safety/operators.osp arc | sameInt sameIntAs otherInt otherIntThan less lessThan atMost atMostThis more moreThan atLeast atLeastThis sameBool sameBoolAs otherBool otherBoolThan both bothWith either eitherWith opposite oppositeOfTrue | EmittedOperators
 operators-wasm-ir-lean | EmittedOperatorsWasmMod | src/osprey/examples/proof/safety/operators.osp arc wasm32 | sameInt otherInt less atMost more atLeast sameBool otherBool both either opposite | EmittedOperatorsWasm
 arc-ir-lean | EmittedArc | bin/memory_arc.o | osp_retain osp_retain_body osp_mem_sole_owner tracked_drop arc_drop_hdr osp_mem_set_layout | EmittedArcRuntime
+arc-step | EmittedArcStep | bin/memory_arc.o | arc_let_go arc_hold | EmittedArcCount
 arc-counters | EmittedArcCounters | bin/memory_arc.o | arc_live_inc arc_live_dec | EmittedArcLiveCounters
 ownership-runtime-ir-lean | EmittedOwnRt | bin/memory_ownership.o | tracked_drop osp_retain own_take own_share_handle arc_request | EmittedOwnershipRuntime
 process-rules-ir-lean | EmittedProcessRt | bin/system_runtime.o | osp_process_handle_live osp_process_kill_outcome osp_process_record_freed osp_guard_replace osp_guard_has_room osp_process_exit_status osp_capture_status_outcome osp_capture_signal_outcome osp_stdio_mode_kind osp_capture_tail_more osp_tree_should_add osp_tree_freeze_more osp_process_reap_action | EmittedProcessStatus EmittedProcessRules

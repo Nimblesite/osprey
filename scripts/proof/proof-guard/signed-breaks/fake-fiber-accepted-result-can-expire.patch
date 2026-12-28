@@ -1,0 +1,11 @@
+--- a/src/toolchain/compiler/runtime/deadline_rules_gen.h
++++ b/src/toolchain/compiler/runtime/deadline_rules_gen.h
+@@ -20,7 +20,7 @@
+ // Whether a deadline can end what a fiber runs now: it has one, its result is
+ // not committed, and no `finally` clause is open.
+ OSP_DEADLINE_RULE bool osp_deadline_can_expire(bool timed, bool committed, int64_t shields) {
+-  return ((timed & !committed) & (shields == INT64_C(0)));
++  return ((timed | !committed) & (shields == INT64_C(0)));
+ }
+ 
+ // Whether the clock has to be read to know if the deadline ended the work.

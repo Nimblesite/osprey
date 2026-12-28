@@ -1,0 +1,15 @@
+--- a/src/toolchain/compiler/runtime/list_rules_gen.h
++++ b/src/toolchain/compiler/runtime/list_rules_gen.h
+@@ -130,10 +130,10 @@
+   const int64_t room = osp_list_lean_signed((uint64_t)cap - (uint64_t)len);
+   const int64_t spare = osp_list_lean_signed((uint64_t)room - (uint64_t)offset);
+   if ((mine & (b_len > INT64_C(0))) & inside) {
+-    if (b_len <= spare) {
++    if (b_len <= room) {
+       return INT64_C(1);
+     }
+-    if (b_len <= room) {
++    if (b_len <= spare) {
+       return INT64_C(2);
+     }
+     return INT64_C(0);
