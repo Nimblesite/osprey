@@ -157,6 +157,19 @@ fn externs_that_own_runtime_memory_are_refused() {
         "osp_arc_free",
         "osp_ownership_free",
         "osp_mem_scanned_free",
+        "osprey_list_append_of",
+        "osprey_list_prepend_of",
+        "osprey_list_append_take",
+        "osprey_list_prepend_take",
+        "osprey_list_append_take_owned",
+        "osprey_list_append_take_owned_cursor",
+        "osprey_list_prepend_take_owned",
+        "osprey_list_drop_take_owned",
+        "osprey_list_concat_take_owned",
+        "osprey_list_builder_push_of",
+        "osprey_map_builder_put_of",
+        "osprey_map_set_of",
+        "osprey_map_set_take",
     ] {
         for text in [
             format!("extern fn {name}(p: int) -> int\nprint(1)\n"),
@@ -180,6 +193,24 @@ fn externs_that_own_runtime_memory_are_refused() {
         );
         let out = super::finish(osprey().arg(source).args(["--check"]));
         assert_eq!(out.code, Some(0), "{name}: {}", out.stderr);
+    }
+}
+
+/// The programs that read freed memory under ARC while a list or a map could be
+/// given up through an `extern` [FFI-OWNERSHIP]: `ys` printed a neighbour's text.
+#[test]
+fn a_list_or_map_cannot_be_given_up_through_an_extern() {
+    for (name, text) in [
+        ("osprey_list_prepend_take", "extern fn osprey_list_prepend_take(xs: List<string>, v: string, em: int) -> List<string>\nfn made(n: int) -> List<string> = [\"first ${toString(n)}\", \"second ${toString(n)}\"]\nlet xs = made(1)\nlet ys = osprey_list_prepend_take(xs, \"third ${toString(5)}\", 1)\nlet zs = made(7)\nprint(\"${xs} ${ys} ${zs}\")\n"),
+        ("osprey_map_set_take", "extern fn osprey_map_set_take(m: Map<string, int>, k: string, v: int, em: int) -> Map<string, int>\nfn made(n: int) -> Map<string, int> = {\"a${toString(n)}\": n}\nlet xs = made(1)\nlet ys = osprey_map_set_take(xs, \"third\", 5, 0)\nlet zs = made(7)\nprint(\"${mapKeys(xs)} ${mapKeys(ys)} ${mapKeys(zs)}\")\n"),
+    ] {
+        let source = temp_osp("given_up", text);
+        for memory in ["gc", "arc"] {
+            let out = super::finish(osprey().arg(&source).args(["--run", "--quiet", &format!("--memory={memory}")]));
+            assert_ne!(out.code, Some(0), "{name}/{memory}: {}", out.stdout);
+            assert_eq!(out.stdout, "", "{name}/{memory}");
+            assert!(out.stderr.contains(&format!("The function `{name}` takes or frees memory")), "{}", out.stderr);
+        }
     }
 }
 

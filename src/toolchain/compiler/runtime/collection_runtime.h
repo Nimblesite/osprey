@@ -107,16 +107,16 @@ typedef struct {
  * of range returns 0 and leaves both outputs as they were. */
 int osprey_list_read_chunk(OspreyList *l, int64_t i, int64_t *out, OspreyListCursor *at);
 /* The element kind comes from the call site. */
-OspreyList *osprey_list_append_of(OspreyList *l, int64_t v, int elem_managed);
-OspreyList *osprey_list_prepend_of(OspreyList *l, int64_t v, int elem_managed);
+OSP_OWNERSHIP OspreyList *osprey_list_append_of(OspreyList *l, int64_t v, int elem_managed);
+OSP_OWNERSHIP OspreyList *osprey_list_prepend_of(OspreyList *l, int64_t v, int elem_managed);
 /* The same lists, CONSUMING the caller's reference to `l`: a list nothing else
  * holds is extended in place and returned; any other is copied and released. */
-OspreyList *osprey_list_append_take(OspreyList *l, int64_t v, int elem_managed);
-OspreyList *osprey_list_prepend_take(OspreyList *l, int64_t v, int elem_managed);
+OSP_OWNERSHIP OspreyList *osprey_list_append_take(OspreyList *l, int64_t v, int elem_managed);
+OSP_OWNERSHIP OspreyList *osprey_list_prepend_take(OspreyList *l, int64_t v, int elem_managed);
 /* The two inserts above for a loop the compiler proved alone holds every list
  * its inserts made. *made is the last of them, NULL before the first: given that
  * list back, the insert extends it in place without counting its owners. */
-OspreyList *osprey_list_append_take_owned(OspreyList *l, int64_t v, int elem_managed,
+OSP_OWNERSHIP OspreyList *osprey_list_append_take_owned(OspreyList *l, int64_t v, int elem_managed,
                                           OspreyList **made);
 /* Inline write cursor for a loop that owns a scalar list outright [BUILTIN-LIST-APPEND]
  * (#619). When `l == owner` and `len < cap`, the loop writes `slots[len] = v` and
@@ -128,14 +128,14 @@ typedef struct {
   int64_t len;
   int64_t cap;
 } OspreyListAppendCursor;
-OspreyList *osprey_list_append_take_owned_cursor(OspreyList *l, int64_t v,
+OSP_OWNERSHIP OspreyList *osprey_list_append_take_owned_cursor(OspreyList *l, int64_t v,
                                                  OspreyList **made,
                                                  OspreyListAppendCursor *at);
-OspreyList *osprey_list_prepend_take_owned(OspreyList *l, int64_t v, int elem_managed,
+OSP_OWNERSHIP OspreyList *osprey_list_prepend_take_owned(OspreyList *l, int64_t v, int elem_managed,
                                            OspreyList **made);
 /* Consuming owned-loop drop/concat (#565) and pre-reserved flat scalar buffer (#565). */
-OspreyList *osprey_list_drop_take_owned(OspreyList *l, int64_t n, OspreyList **made);
-OspreyList *osprey_list_concat_take_owned(OspreyList *a, OspreyList *b, OspreyList **made);
+OSP_OWNERSHIP OspreyList *osprey_list_drop_take_owned(OspreyList *l, int64_t n, OspreyList **made);
+OSP_OWNERSHIP OspreyList *osprey_list_concat_take_owned(OspreyList *a, OspreyList *b, OspreyList **made);
 OspreyList *osprey_list_flat_reserve(int64_t cap, OspreyListAppendCursor *at);
 OspreyList *osprey_list_concat(OspreyList *a, OspreyList *b);
 OspreyList *osprey_list_drop(OspreyList *l, int64_t n);
@@ -153,7 +153,7 @@ OspreyList *osprey_list_sort(OspreyList *l);
 
 OspreyListBuilder *osprey_list_builder_new_of(int elem_managed);
 /* TRANSFERS `v` and latches the builder's element kind. */
-void osprey_list_builder_push_of(OspreyListBuilder *b, int64_t v,
+OSP_OWNERSHIP void osprey_list_builder_push_of(OspreyListBuilder *b, int64_t v,
                                  int elem_managed);
 /* Dups `v` first: for elements BORROWED out of another container. */
 void osprey_list_builder_push_borrowed(OspreyListBuilder *b, int64_t v);
@@ -174,9 +174,9 @@ int64_t osprey_map_get(OspreyMap *m, int64_t key);
 int osprey_map_try_get(OspreyMap *m, int64_t key, int64_t *out);
 /* Both key and value are TRANSFERRED. The value kind comes from the call site. */
 /* osprey_map_set_of, CONSUMING the caller's reference to `m`. */
-OspreyMap *osprey_map_set_take(OspreyMap *m, int64_t key, int64_t value,
+OSP_OWNERSHIP OspreyMap *osprey_map_set_take(OspreyMap *m, int64_t key, int64_t value,
                                int value_managed);
-OspreyMap *osprey_map_set_of(OspreyMap *m, int64_t key, int64_t value,
+OSP_OWNERSHIP OspreyMap *osprey_map_set_of(OspreyMap *m, int64_t key, int64_t value,
                              int value_managed);
 /* The lookup key is BORROWED (nothing is stored). */
 OspreyMap *osprey_map_remove(OspreyMap *m, int64_t key);
@@ -184,7 +184,7 @@ OspreyMap *osprey_map_remove(OspreyMap *m, int64_t key);
 OspreyMap *osprey_map_merge(OspreyMap *a, OspreyMap *b);
 
 OspreyMapBuilder *osprey_map_builder_new(OspreyKeyType key_type);
-void osprey_map_builder_put_of(OspreyMapBuilder *b, int64_t key, int64_t value,
+OSP_OWNERSHIP void osprey_map_builder_put_of(OspreyMapBuilder *b, int64_t key, int64_t value,
                                int value_managed);
 OspreyMap *osprey_map_builder_seal(OspreyMapBuilder *b);
 
