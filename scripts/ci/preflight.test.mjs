@@ -207,8 +207,8 @@ test('a step gated on a matrix value runs only in the rows that set it', () => {
   // The Makefile names every proof target, so this fails on one that no part runs, one that two parts run and one nobody defined.
   const makefile = readFileSync('scripts/make/proof.mk', 'utf8')
   const listed = (name) => makefile.match(new RegExp(`^${name} := (.+)$`, 'm'))[1].split(' ')
-  const defined = [...listed('IR_LEAN_GATES').map((gate) => `_test_gate_${gate}`), ...listed('PROOF_GC_AUDITS'), ...listed('PROOF_MUTANT_TARGETS')]
-  assert.deepEqual([...targets].sort(), defined.sort(), 'each proof target runs once, and so do the audits and the mutants of the two slowest gates')
+  const defined = [...listed('IR_LEAN_GATES').map((gate) => `_test_gate_${gate}`), ...listed('PROOF_GC_AUDITS'), ...listed('PROOF_MUTANT_TARGETS'), ...listed('PROOF_COMMAND_TESTS')]
+  assert.deepEqual([...targets].sort(), defined.sort(), 'each proof target runs once, and so do the audits, the mutants of the two slowest gates and the test of the compile commands')
 })
 
 test('a step that asks for one part of a matrix names a part that exists', () => {
