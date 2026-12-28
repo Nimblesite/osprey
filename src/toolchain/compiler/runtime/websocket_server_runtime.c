@@ -1,6 +1,7 @@
 #include "http_shared.h"
 #include "socket_safety.h"
 #include "memory_hooks.h"
+#include "memory_refused.h"
 #include "osprey_thread.h"
 #include <signal.h>
 
@@ -15,6 +16,8 @@
 
 // How long the accept thread waits for a client before it rechecks the stop.
 #define WS_ACCEPT_POLL_MS 100
+
+static const char OP_CREATE_SERVER[] = "websocketCreateServer";
 
 // True once a client is waiting. The accept thread polls rather than parking
 // in `accept()`, which a stop cannot always wake: a listener shut down just
@@ -283,8 +286,8 @@ int64_t websocket_create_server(int64_t port, char *address, char *path) {
 
   server->id = id;
   server->port = (int)port;
-  server->address = strdup(address);
-  server->path = strdup(path);
+  server->address = osp_alloc_checked(strdup(address), OP_CREATE_SERVER, strlen(address) + 1);
+  server->path = osp_alloc_checked(strdup(path), OP_CREATE_SERVER, strlen(path) + 1);
   server->socket_fd = -1;
   server->is_listening = false;
   server->thread_started = false;

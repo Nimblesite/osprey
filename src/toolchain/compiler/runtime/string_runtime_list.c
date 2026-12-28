@@ -16,6 +16,7 @@
 
 #include "collection_runtime.h"
 #include "memory_hooks.h"
+#include "memory_refused.h"
 #include "string_runtime.h"
 
 #if defined(__APPLE__)
@@ -24,22 +25,18 @@
 #include <wasi/api.h>
 #endif
 
+/* [MEM-REFUSED-STOP] A refused list or text ends the run with status 71, so
+ * NULL from this file is a builtin's own failure, such as an empty separator. */
 static osp_string_list *osp_list_new(int64_t capacity) {
-    if (capacity < 0 || (uint64_t)capacity > UINT32_MAX / sizeof(char *)) return NULL;
-    osp_string_list *list = osp_try_alloc_tagged(sizeof(osp_string_list), OSP_MEM_LIST_HDR_PTR);
-    if (!list) return NULL;
+    if (capacity < 0 || (uint64_t)capacity > UINT32_MAX / sizeof(char *)) osp_alloc_refused("text list", SIZE_MAX);
+    osp_string_list *list = osp_alloc_tagged(sizeof(osp_string_list), OSP_MEM_LIST_HDR_PTR);
     list->length = 0; list->items = NULL;
-    if (capacity == 0) return list;
-    list->items = osp_try_alloc_tagged((int64_t)((size_t)capacity * sizeof(char *)), OSP_MEM_RAW);
-    if (!list->items) { osp_release(list); return NULL; }
+    if (capacity > 0) list->items = osp_alloc_tagged((int64_t)((size_t)capacity * sizeof(char *)), OSP_MEM_RAW);
     return list;
 }
 
-static int osp_list_piece(osp_string_list *list, const char *bytes, size_t n) {
-    char *text = osp_string_dup_internal(bytes, n);
-    if (!text) { osp_release(list); return 0; }
-    list->items[list->length++] = text;
-    return 1;
+static void osp_list_add(osp_string_list *list, const char *bytes, size_t n) {
+    list->items[list->length++] = osp_string_dup_for_compiled(bytes, n);
 }
 
 osp_string_list *osp_string_split(const char *s, const char *sep) {
@@ -48,13 +45,13 @@ osp_string_list *osp_string_split(const char *s, const char *sep) {
     int64_t capacity = (int64_t)osp_string_count_internal(s, length, sep, width) + 1;
     const char *hit;
     osp_string_list *list = osp_list_new(capacity);
-    if (!list) return NULL;
     offset = 0;
     while ((hit = osp_string_find_internal(s + offset, length - offset, sep, width)) != NULL) {
-        if (!osp_list_piece(list, s + offset, (size_t)(hit - s) - offset)) return NULL;
+        osp_list_add(list, s + offset, (size_t)(hit - s) - offset);
         offset = (size_t)(hit - s) + width;
     }
-    return osp_list_piece(list, s + offset, length - offset) ? list : NULL;
+    osp_list_add(list, s + offset, length - offset);
+    return list;
 }
 
 osp_string_list *osp_string_lines(const char *s) {
@@ -68,15 +65,14 @@ osp_string_list *osp_string_lines(const char *s) {
     if (cap == 0) return osp_list_new(0);
 
     osp_string_list *list = osp_list_new(cap);
-    if (!list) return NULL;
     const char *start = s;
     for (size_t i = 0; i < len; i++) {
         if (s[i] == '\n') {
-            if (!osp_list_piece(list, start, (size_t)(s + i - start))) return NULL;
+            osp_list_add(list, start, (size_t)(s + i - start));
             start = s + i + 1;
         }
     }
-    if (start < s + len && !osp_list_piece(list, start, (size_t)(s + len - start))) return NULL;
+    if (start < s + len) osp_list_add(list, start, (size_t)(s + len - start));
     return list;
 }
 
@@ -97,14 +93,13 @@ osp_string_list *osp_string_words(const char *s) {
     if (cap == 0) return osp_list_new(0);
 
     osp_string_list *list = osp_list_new(cap);
-    if (!list) return NULL;
     size_t i = 0;
     while (i < len) {
         while (i < len && osp_is_ws_internal((unsigned char)s[i])) i++;
         if (i >= len) break;
         size_t start = i;
         while (i < len && !osp_is_ws_internal((unsigned char)s[i])) i++;
-        if (!osp_list_piece(list, s + start, i - start)) return NULL;
+        osp_list_add(list, s + start, i - start);
     }
     return list;
 }
@@ -114,12 +109,10 @@ char *osp_string_join(const osp_string_list *list, const char *sep) {
     size_t width = (size_t)osp_strlen(sep), total = 0;
     for (int64_t i = 0; i < list->length; i++) {
         size_t n = list->items[i] ? (size_t)osp_strlen(list->items[i]) : 0;
-        if (n > UINT32_MAX - 1 - total) return NULL;
-        total += n;
-        if (i > 0) { if (width > UINT32_MAX - 1 - total) return NULL; total += width; }
+        total = osp_text_total(total, n);
+        if (i > 0) total = osp_text_total(total, width);
     }
-    char *out = osp_string_alloc_internal(total), *w = out;
-    if (!out) return NULL;
+    char *out = osp_string_alloc_for_compiled(total), *w = out;
     for (int64_t i = 0; i < list->length; i++) {
         if (i > 0) { memcpy(w, sep, width); w += width; }
         size_t n = list->items[i] ? (size_t)osp_strlen(list->items[i]) : 0;
@@ -136,9 +129,9 @@ char *osp_string_join_list(OspreyList *list, const char *sep) {
     int64_t n = list ? osprey_list_length(list) : 0;
     osp_string_list view = {n, NULL};
     if (n > 0) {
-        if ((uint64_t)n > SIZE_MAX / sizeof(char *)) return NULL;
-        view.items = (char **)malloc(sizeof(char *) * (size_t)n);
-        if (!view.items) return NULL;
+        if ((uint64_t)n > SIZE_MAX / sizeof(char *)) osp_alloc_refused("join", SIZE_MAX);
+        size_t bytes = sizeof(char *) * (size_t)n;
+        view.items = (char **)osp_alloc_checked(malloc(bytes), "join", bytes);
         for (int64_t i = 0; i < n; i++)
             view.items[i] = (char *)(intptr_t)osprey_list_get(list, i);
     }
@@ -170,9 +163,9 @@ __attribute__((constructor)) static void osp_save_argv(int argc, char **argv, ch
 static osp_string_list *osp_args_from(int argc, char *const *argv) {
     int64_t count = argc > 1 && argv ? (int64_t)argc - 1 : 0;
     osp_string_list *list = osp_list_new(count);
-    for (int64_t i = 0; list && i < count; i++) {
+    for (int64_t i = 0; i < count; i++) {
         const char *arg = argv[i + 1] ? argv[i + 1] : "";
-        if (!osp_list_piece(list, arg, strlen(arg))) return NULL;
+        osp_list_add(list, arg, strlen(arg));
     }
     return list;
 }
@@ -184,19 +177,18 @@ static osp_string_list *osp_args_wasi(void) {
     __wasi_size_t argc = 0;
     __wasi_size_t bytes = 0;
     if (__wasi_args_sizes_get(&argc, &bytes) != 0 || argc == 0) return osp_list_new(0);
-    char **argv = malloc((size_t)argc * sizeof(char *));
-    char *buf = malloc((size_t)bytes);
-    osp_string_list *list = NULL;
-    if (argv && buf && __wasi_args_get((uint8_t **)argv, (uint8_t *)buf) == 0) {
-        list = osp_args_from((int)argc, argv);
-    }
+    size_t table = (size_t)argc * sizeof(char *);
+    char **argv = osp_alloc_checked(malloc(table), "args", table);
+    char *buf = osp_alloc_checked(malloc((size_t)bytes), "args", (size_t)bytes);
+    if (__wasi_args_get((uint8_t **)argv, (uint8_t *)buf) != 0) osp_invariant_stop();
+    osp_string_list *list = osp_args_from((int)argc, argv);
     free(argv);
     free(buf);
     return list;
 }
 #endif
 
-// [BUILTIN-PROCESS-ARGS] NULL only when allocation fails.
+// [BUILTIN-PROCESS-ARGS] Never NULL: a refused list ends the run [MEM-REFUSED-STOP].
 osp_string_list *osp_process_args(void) {
 #if defined(__APPLE__)
     return osp_args_from(*_NSGetArgc(), *_NSGetArgv());
@@ -218,6 +210,7 @@ char *osp_process_env(const char *name) {
 #if defined(_WIN32) && !defined(OSP_SYMBOLIC)
     return osp_win_process_env(name);
 #else
-    return name ? osp_host_string_copy(getenv(name)) : NULL;
+    const char *value = name ? getenv(name) : NULL;
+    return value ? osp_string_dup_for_compiled(value, strlen(value)) : NULL;
 #endif
 }

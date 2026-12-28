@@ -32,6 +32,10 @@ mod list_ownership_e2e;
 #[path = "cases/memory_backend.rs"]
 mod memory_backend;
 
+#[cfg(target_os = "linux")]
+#[path = "cases/refused_memory.rs"]
+mod refused_memory;
+
 #[path = "cases/suite_scratch.rs"]
 mod suite_scratch;
 

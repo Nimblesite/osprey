@@ -26,6 +26,7 @@
 #include <stdlib.h>
 #include <string.h>
 
+#include "memory_refused.h"
 #include "random_runtime.h"
 #ifdef OSP_SYMBOLIC
 #include "klee/hunt_mock.h"
@@ -186,7 +187,8 @@ static long stdin_piece(unsigned char *into, size_t room, size_t have) {
 // Implements [BUILTIN-INPUT]: read one line from stdin without its trailing
 // newline, returning a heap string (NULL on EOF with nothing read, "" on an
 // empty line). The caller owns the result, matching the string-runtime builtins
-// which also malloc their returns.
+// which also malloc their returns. A refused buffer ends the run: NULL means the
+// end of the input, and a program told that would drop the rest [MEM-REFUSED-STOP].
 char *osp_input(void) {
 #ifdef OSP_SYMBOLIC
   char *symbolic = NULL;
@@ -194,10 +196,7 @@ char *osp_input(void) {
 #endif
   size_t cap = OSP_INPUT_INIT_CAP;
   size_t len = 0;
-  char *buf = (char *)malloc(cap);
-  if (buf == NULL) {
-    return NULL;
-  }
+  char *buf = (char *)osp_alloc_checked(malloc(cap), "input", cap);
   // Anything already staged for stdout must reach the user BEFORE this
   // parks: stdout is block-buffered off a terminal, so an unflushed prompt
   // is invisible for exactly as long as the read waits.
@@ -213,12 +212,7 @@ char *osp_input(void) {
     len += (size_t)got;
     if (len + 1 < cap) continue;
     cap *= 2;
-    char *grown = (char *)realloc(buf, cap);
-    if (grown == NULL) {
-      free(buf);
-      return NULL;
-    }
-    buf = grown;
+    buf = (char *)osp_alloc_checked(realloc(buf, cap), "input", cap);
   }
   if (len == 0) {
     free(buf);

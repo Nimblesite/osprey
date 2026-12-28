@@ -1274,7 +1274,9 @@ jsonFree(document: int) -> Result<int, string>
 `jsonParse` returns a positive opaque document handle. Paths use dotted object
 keys and bracketed array indices, such as `user.items[0].name`; `""` addresses
 the root. `jsonGet` converts a string, number, boolean, or null scalar to a
-string and returns `Error` for an invalid path, handle, array, or object.
+string. Its `Error` says which failure it is: `no such key in the document`,
+`the value is an object or an array` or `invalid document handle`. A value that
+is there but cannot be copied ends the run ([MEM-REFUSED-STOP]).
 `jsonLength` returns an array length or object member count, or `Error`
 for an invalid path, handle, or scalar. A successful handle must be released
 once with `jsonFree`; an invalid handle or double free returns `Error`.

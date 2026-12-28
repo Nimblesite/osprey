@@ -362,37 +362,40 @@ static void t_input_descriptor_states(void) {
   delayed_writer_expect(NULL, NULL, NULL);
 }
 
-// [BUILTIN-INPUT]: a read that cannot allocate reports NULL and OWNS NOTHING.
+static const char *g_fed_line;
+
+static void refuse_first_block(void) {
+  (void)stdin_redirect(fed_pipe(g_fed_line));
+  osp_alloc_fail_next();
+}
+
+static void refuse_growth(void) {
+  (void)stdin_redirect(fed_pipe(g_fed_line));
+  osp_alloc_fail_after(1); // the initial malloc succeeds; the growth does not
+}
+
+static void read_a_line(void) { (void)osp_input(); }
+
+// [BUILTIN-INPUT] [MEM-REFUSED-STOP]: a read that cannot allocate ends the run
+// by name. NULL means end of input, so a program that got it would stop reading
+// with lines still to come.
 //
-// Both arms are real contracts and neither can be reached by asking the kernel
-// nicely -- a 128-byte malloc does not fail on demand -- so the allocator is
-// interposed and told exactly which call to refuse. What is asserted is not
-// that the arm ran but what it left behind: the RETURN VALUE (NULL, never a
-// pointer into a buffer that was never grown) and the OWNERSHIP (the live-block
-// count back where it started, which is the only way to see that the growth
-// failure freed the buffer it was growing). A leak here costs one buffer per
-// failed line and shows up in no return value at all.
+// Neither arm can be reached by asking the kernel nicely -- a 128-byte malloc
+// does not fail on demand -- so the allocator is interposed and told exactly
+// which call to refuse, in a child whose status and stderr are read.
 static void t_input_allocation_failure(void) {
   long live = osp_alloc_live();
 
-  // Arm 1: the initial line buffer. Nothing has been allocated yet, so nothing
-  // may be retained.
-  int saved = stdin_redirect(fed_pipe("alpha\n"));
-  osp_alloc_fail_next();
-  char *line = osp_input();
-  stdin_restore(saved);
-  CHECK(line == NULL);
-  CHECK(osp_alloc_live() == live);
+  // Arm 1: the initial line buffer.
+  g_fed_line = "alpha\n";
+  CHECK(osp_child_refusal_names(refuse_first_block, read_a_line,
+                                "osprey: allocation refused: input request_bytes=128"));
 
   // Arm 2: the growth realloc, reached only by a line longer than the initial
-  // buffer. The buffer EXISTS by then, so returning NULL without freeing it is
-  // a leak the return value cannot show.
-  saved = stdin_redirect(fed_pipe(long_z_line()));
-  osp_alloc_fail_after(1); // the initial malloc succeeds; the growth does not
-  line = osp_input();
-  stdin_restore(saved);
-  CHECK(line == NULL);
-  CHECK(osp_alloc_live() == live);
+  // buffer.
+  g_fed_line = long_z_line();
+  CHECK(osp_child_refusal_names(refuse_growth, read_a_line,
+                                "osprey: allocation refused: input request_bytes=256"));
 
   // Disarmed again, the very same read succeeds: the injector under test is
   // the injector, not a permanent change to the allocator.

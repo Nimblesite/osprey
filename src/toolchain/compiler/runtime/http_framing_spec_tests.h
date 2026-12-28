@@ -159,11 +159,15 @@ static void check_interim_headers_are_not_kept(void) {
   osp_io_error_clear();
   int64_t handle = origin_exchange(reply, sizeof reply - 1);
   assert(handle >= 1 && http_response_status(handle) == 200);
+  assert(osp_io_error() == NULL);
   assert(http_response_header(handle, (char *)(uintptr_t) "Link") == NULL);
+  assert(strcmp(osp_io_error(), "httpResponseHeader: Link: the response has no such header") == 0);
   assert(http_response_header(handle, (char *)(uintptr_t) "content-length") == NULL);
   http_test_expect_text(http_response_header(handle, (char *)(uintptr_t) "x"), "y");
   assert(http_response_free(handle) == 0);
-  assert(test_alloc_live() == live && osp_io_error() == NULL);
+  assert(http_response_header(handle, (char *)(uintptr_t) "x") == NULL);
+  assert(strcmp(osp_io_error(), "httpResponseHeader: handle: no response with that handle") == 0);
+  assert(test_alloc_live() == live);
 }
 
 // "The status-only builtins report the final status too": each builtin over a run

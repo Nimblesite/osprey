@@ -12,6 +12,7 @@
 #endif
 #include "io_error.h"
 #include "json_internal.h"
+#include "memory_refused.h"
 #include "string_runtime.h"
 #include "float_spelling.h"
 
@@ -144,12 +145,20 @@ static const char *scalar_text(const JDoc *doc, const JNode *n) {
   }
 }
 
+// Why `jsonGet` answers nothing; a refused copy is not one of the reasons
+// [MEM-REFUSED-STOP].
+static const char *no_scalar(const JDoc *doc, const JNode *n) {
+  if (!doc) return "invalid document handle";
+  return n ? "the value is an object or an array" : "no such key in the document";
+}
+
 char *json_get(int64_t handle, char *path) {
   json_table_lock();
   JDoc *doc = NULL;
   const JNode *n = lookup(handle, path, &doc);
   const char *text = n ? scalar_text(doc, n) : NULL;
-  char *out = text ? strdup(text) : NULL;
+  char *out = text ? osp_alloc_checked(strdup(text), "jsonGet", strlen(text) + 1) : NULL;
+  if (!text) osp_io_error_text("jsonGet", path, no_scalar(doc, n));
   json_table_unlock();
   return out;
 }
@@ -319,7 +328,7 @@ char *json_node_key(int64_t handle, int64_t slot) {
   const JDoc *doc = NULL;
   const JNode *n = decoded(handle, slot, &doc);
   return n && n->key != JSON_NO_KEY
-      ? osp_string_dup_internal(text_at(doc, n->key), n->key_len)
+      ? osp_string_dup_for_compiled(text_at(doc, n->key), n->key_len)
       : osp_string_empty_internal();
 }
 
@@ -328,7 +337,7 @@ char *json_node_text(int64_t handle, int64_t slot) {
   const JDoc *doc = NULL;
   const JNode *n = decoded(handle, slot, &doc);
   return n && n->type == J_STR
-      ? osp_string_dup_internal(text_at(doc, n->at), n->count)
+      ? osp_string_dup_for_compiled(text_at(doc, n->at), n->count)
       : osp_string_empty_internal();
 }
 
@@ -420,7 +429,7 @@ int64_t json_write_string(int64_t handle, char *s) {
   JWriter *w = writer_at(handle);
   bool ok = w && s && begin_value(w, true) &&
             json_quote_into(&w->buf, s, (size_t)osp_strlen(s));
-  return writer_status(w, ok, "string is not valid UTF-8");
+  return writer_status(w, ok, w && w->buf.refused ? "out of memory" : "string is not valid UTF-8");
 }
 
 int64_t json_write_int(int64_t handle, int64_t n) {

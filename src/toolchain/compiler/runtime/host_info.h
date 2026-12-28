@@ -6,6 +6,7 @@
 #ifndef OSPREY_HOST_INFO_H
 #define OSPREY_HOST_INFO_H
 
+#include "memory_refused.h"
 #include "random_runtime.h"
 #include <time.h>
 
@@ -37,12 +38,13 @@ int64_t osprey_monotonic_millis(void) { return clock_millis(CLOCK_MONOTONIC); }
 #endif
 
 // Allocates a managed copy on native/wasm, or a libc strdup copy in KLEE's
-// standalone symbolic mock where string_runtime.c is not linked.
+// standalone symbolic mock where string_runtime.c is not linked. `osName` and
+// `tempDir` have no failure to report. A refusal stops [MEM-REFUSED-STOP].
 static char *host_info_copy(const char *text) {
 #ifdef OSP_SYMBOLIC
-  return text != NULL ? strdup(text) : NULL;
+  return osp_alloc_checked(strdup(text), "text", strlen(text) + 1);
 #else
-  return osp_host_string_copy(text);
+  return osp_string_dup_for_compiled(text, strlen(text));
 #endif
 }
 
@@ -152,7 +154,7 @@ static char *path_probe(const char *dir, size_t n, const char *name) {
                           OSP_PATH_SEP, name, PATH_SUFFIXES[i]);
     if (length > 0 && (size_t)length < sizeof candidate && path_suffix_fits(name, PATH_SUFFIXES[i]) &&
         path_runnable(candidate)) {
-      return osp_host_string_copy(candidate);
+      return osp_string_dup_for_compiled(candidate, (size_t)length);
     }
   }
   return NULL;

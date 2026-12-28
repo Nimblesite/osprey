@@ -29,6 +29,7 @@
 #include "host_rules.h"
 #include "io_error.h"
 #include "memory_hooks.h"
+#include "memory_refused.h"
 #include "osprey_path.h"
 #include "string_runtime.h"
 #if !defined(__wasm__) && !defined(OSP_SYMBOLIC) && !defined(_WIN32)
@@ -108,7 +109,8 @@ const char *osp_io_error(void) {
 }
 
 char *osp_io_error_take(void) {
-  return io_error_present ? strdup(io_error_text) : NULL;
+  if (!io_error_present) return NULL;
+  return osp_alloc_checked(strdup(io_error_text), "failure reason", strlen(io_error_text) + 1);
 }
 
 // --- reading ----------------------------------------------------------------

@@ -99,12 +99,14 @@ static void t_paths_and_lengths(void) {
   CHECK(json_length(h, "a.b[0]") == -1); // scalar
   CHECK(json_length(h, "missing") == -1);
   expect_get(h, "a", NULL);        // object is not a scalar
+  CHECK(strcmp(osp_io_error(), "jsonGet: a: the value is an object or an array") == 0);
   expect_get(h, "a.b", NULL);      // array is not a scalar
   expect_get(h, "a.b[3]", NULL);   // index out of bounds
   expect_get(h, "a.b[-1]", NULL);  // malformed index
   expect_get(h, "a.b[x]", NULL);   // non-numeric index
   expect_get(h, "a.b[0", NULL);    // unclosed bracket
   expect_get(h, "a.missing", NULL);
+  CHECK(strcmp(osp_io_error(), "jsonGet: a.missing: no such key in the document") == 0);
   expect_get(h, "a.b[0].c", NULL); // indexing into a scalar
   CHECK(json_free(h) == 0);
   int64_t deep = parse_ok("[[[[[[42]]]]]]");
@@ -158,6 +160,7 @@ static void t_handle_lifecycle(void) {
   CHECK(json_free(a) == 0);
   CHECK(json_free(a) == -1); // double free
   CHECK(json_get(a, (char *)(uintptr_t) "") == NULL); // freed: no scalar
+  CHECK(strstr(osp_io_error(), "invalid document handle") != NULL);
   CHECK(json_length(a, (char *)(uintptr_t) "") == -1);
   int64_t c = json_parse((char *)(uintptr_t) "3");
   CHECK(c == 1); // freed slot 1 is reused first
@@ -254,22 +257,37 @@ static void t_parse_survives_every_allocation_failure(void) {
   CHECK(osp_alloc_live() == live_before);
 }
 
-// The same sweep over the accessors. A get that cannot allocate its result
-// must answer NULL; one that answers at all must be byte-exact, because a
-// truncated scalar is indistinguishable from a shorter one in the document.
+static int64_t g_swept_doc;
+static long g_refused_at;
+
+static void refuse_at(void) { osp_alloc_fail_after(g_refused_at); }
+
+static void get_swept(void) {
+  char *got = json_get(g_swept_doc, (char *)(uintptr_t) "a[0]");
+  _exit(got != NULL && strcmp(got, "1") == 0 ? 0 : 1);
+}
+
+// The same sweep over the accessors. A get that cannot allocate its result ends
+// the run by name: NULL would say the key is missing [MEM-REFUSED-STOP]. One
+// that answers at all must be byte-exact, because a truncated scalar is
+// indistinguishable from a shorter one in the document.
 static void t_accessors_survive_every_allocation_failure(void) {
   int64_t handle = parse_ok(ALLOC_SWEEP_DOC);
+  g_swept_doc = handle;
   long refused = 0;
   long survived = 0;
   const long live_before = osp_alloc_live();
   for (long nth = 0; nth < ALLOC_SWEEP_DEPTH; nth++) {
-    osp_alloc_fail_after(nth);
-    char *got = json_get(handle, (char *)(uintptr_t) "a[0]");
-    osp_alloc_fail_off();
-    if (got == NULL) {
+    g_refused_at = nth;
+    if (osp_child_refusal_names(refuse_at, get_swept,
+                                "osprey: allocation refused: jsonGet request_bytes=2")) {
       refused++;
       continue;
     }
+    osp_alloc_fail_after(nth);
+    char *got = json_get(handle, (char *)(uintptr_t) "a[0]");
+    osp_alloc_fail_off();
+    CHECK(got != NULL);
     survived++;
     CHECK(strcmp(got, "1") == 0);
     free(got);
@@ -281,7 +299,7 @@ static void t_accessors_survive_every_allocation_failure(void) {
   }
   CHECK(refused > 0);
   CHECK(survived > 0);
-  CHECK(osp_alloc_live() == live_before); // a refused get leaks nothing either
+  CHECK(osp_alloc_live() == live_before);
   CHECK(json_free(handle) == 0);
   CHECK(osp_alloc_live() < live_before); // ...and the document really is gone
 }

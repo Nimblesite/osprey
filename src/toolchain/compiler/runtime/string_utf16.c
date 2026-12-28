@@ -115,5 +115,5 @@ char *osp_string_utf16_substring(const char *s, int64_t start, int64_t end) {
     if (from < 0) return NULL;
     const char *rest = s + from;
     const int64_t size = offset_within(rest, length - (size_t)from, end - start);
-    return size < 0 ? NULL : osp_string_dup_internal(rest, (size_t)size);
+    return size < 0 ? NULL : osp_string_dup_for_compiled(rest, (size_t)size);
 }
