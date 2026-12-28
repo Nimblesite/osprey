@@ -104,6 +104,7 @@ xargs -r -P "$(getconf _NPROCESSORS_ONLN)" -L1 bash "$0" --compile < "$work/brea
 rm -rf "$work/batches"
 mkdir -p "$work/batches"
 for proofs in "$@"; do split -l "$batch" -a 3 "$work/$proofs/list" "$work/batches/$proofs."; done
-find "$work/batches" -type f | LC_ALL=C sort | xargs -r -P "$jobs" -L1 bash "$0" --ask
+# Some versions of `split` make an empty file of an empty list: a proof file with nothing to ask has one.
+find "$work/batches" -type f -size +0 | LC_ALL=C sort | xargs -r -P "$jobs" -L1 bash "$0" --ask
 for proofs in "$@"; do for theorem in $(asked "$proofs"); do echo "$proofs $theorem"; done; done | xargs -r -P "$jobs" -L1 bash "$0" --mix
 for proofs in "$@"; do finish "$proofs"; done

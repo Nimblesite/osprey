@@ -35,6 +35,7 @@ step() {
   else
     mark "$name" failed "$(reason "$log")"
     echo "$name: FAILED, see ${log#"$root/"}" >&2
+    tail -n 20 "$log" >&2
     return 1
   fi
 }
