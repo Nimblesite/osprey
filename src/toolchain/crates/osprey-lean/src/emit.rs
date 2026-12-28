@@ -137,14 +137,14 @@ fn scan_expr(expr: &Expr, used: &mut std::collections::BTreeSet<&'static str>) {
             scan_expr(right, used);
         }
         Expr::Field(base, _) => scan_expr(base, used),
-        Expr::Record(_, fields) => fields.iter().for_each(|(_, value)| scan_expr(value, used)),
-        Expr::Read(cells, number) => [cells, number]
-            .into_iter()
-            .for_each(|part| scan_expr(part, used)),
-        Expr::Store(cells, slot, value) => [cells, slot, value]
-            .into_iter()
-            .for_each(|part| scan_expr(part, used)),
-        Expr::Num(_) | Expr::Int(_) | Expr::Bool(_) | Expr::Name(_) => {}
+        // `Lean::osprey` refuses a module with a record or a cell before anything is written.
+        Expr::Record(..)
+        | Expr::Read(..)
+        | Expr::Store(..)
+        | Expr::Num(_)
+        | Expr::Int(_)
+        | Expr::Bool(_)
+        | Expr::Name(_) => {}
     }
 }
 
@@ -277,19 +277,9 @@ fn written(term: &Expr) -> (String, u8) {
         Expr::Int(value) if *value < 0 => (value.to_string(), 0),
         Expr::Int(value) => (value.to_string(), ATOM),
         Expr::Bool(value) => (value.to_string(), ATOM),
-        // `Lean::osprey` refuses a module with a record before it writes a line.
-        // And one with cells, which only a definition that takes cells can read or store.
-        Expr::Read(..) | Expr::Store(..) => (String::new(), ATOM),
+        // `Lean::osprey` refuses a module with a record or a cell before it writes a line.
+        Expr::Record(..) | Expr::Read(..) | Expr::Store(..) => (String::new(), ATOM),
         Expr::Field(base, field) => (format!("{}.{field}", show(base, ATOM)), ATOM),
-        Expr::Record(_, fields) => {
-            let written = fields
-                .iter()
-                .map(|(name, value)| format!("{name} = {}", show(value, 0)));
-            (
-                format!("({})", written.collect::<Vec<_>>().join(", ")),
-                ATOM,
-            )
-        }
         Expr::Call(callee, arguments) => call(callee, arguments),
         Expr::Not(operand) => (format!("!{}", show(operand, ATOM)), APPLICATION),
         Expr::Binary(Op::Div, left, right) if !nonzero_literal(right) => {
