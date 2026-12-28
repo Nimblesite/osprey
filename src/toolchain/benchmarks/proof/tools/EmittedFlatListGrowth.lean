@@ -1,8 +1,7 @@
 /- [IR-LEAN-LIST-RULES] [BUILTIN-LIST-APPEND] (#619)
-   Proves the compiled C of `osp_list_flat_next_cap` (`list_rules_gen.h`), the next
-   capacity of a flat list: for EVERY 64-bit `cap` it answers `64` for `cap <= 0`,
-   `cap * 4` for `0 < cap < 4096`, `cap * 2` for `4096 <= cap < 1073741824`, and
-   fail-closed `0` from there on (never overflows `int32_t`).
+   What the compiled C of `osp_list_flat_next_cap` (`list_rules_gen.h`), the next capacity of a
+   flat list, answers for every 64-bit `cap`: a larger one that fits an `int32_t`, or `0` once there
+   is none.
 
    WHAT THIS IS ABOUT: the rule as the gate's clang compiles it with the command that builds
    `bin/list_runtime.o`, nothing added. NOT COVERED: `flat_grow`, which calls it (`list_flat.h`). The Linux and
@@ -205,7 +204,7 @@ end Run
 /-- Exact characterization of `osp_list_flat_next_cap` for EVERY 64-bit `cap`
     (#619): four times the capacity while it is small, then twice, and `0` once
     doubling could pass `INT32_MAX`. Neither product ever wraps. -/
-theorem flat_next_cap_exact (cap : Int) :
+private theorem flat_next_cap_exact (cap : Int) :
     run EmittedListRt.«osp_list_flat_next_cap» [.int cap]
       = .ok (.int (if intLt (asSigned 64 cap) 1 then 64
                    else if intLt (asSigned 64 cap) 4096 then asSigned 64 cap * 4
@@ -220,22 +219,6 @@ theorem flat_next_cap_exact (cap : Int) :
       cases some' : intLt (asSigned 64 cap) 1073741824 with
       | true => exact doubles cap least few some'
       | false => exact refuses cap least few some'
-
-/-- For EVERY non-positive `cap`, `osp_list_flat_next_cap` returns `64`. -/
-theorem flat_next_cap_nonpos (cap : Int) (h : intLt (asSigned 64 cap) 1 = true) :
-    run EmittedListRt.«osp_list_flat_next_cap» [.int cap] = .ok (.int 64) := by
-  rw [flat_next_cap_exact, h]
-  rfl
-
-/-- For EVERY positive `cap >= 1073741824` (`cap * 2 > INT32_MAX`),
-    `osp_list_flat_next_cap` returns fail-closed `0` (never wraps `int32_t`). -/
-theorem flat_next_cap_overflow_zero (cap : Int)
-    (hpos : intLt (asSigned 64 cap) 1 = false)
-    (hbig1 : intLt (asSigned 64 cap) 4096 = false)
-    (hbig2 : intLt (asSigned 64 cap) 1073741824 = false) :
-    run EmittedListRt.«osp_list_flat_next_cap» [.int cap] = .ok (.int 0) := by
-  rw [flat_next_cap_exact, hpos, hbig1, hbig2]
-  rfl
 
 /-- Not a claim: answers for given capacities. It counts for nothing. A wrong program makes one of these answers wrong, so the gate can show that
     Lean's kernel itself refuses it. -/

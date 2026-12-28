@@ -53,12 +53,14 @@ theorem first_failing_lane_wins (first second one other : Int64) (early : Lane f
   omega
 
 /-- The host reads every fault a lane publishes: the word fits the 32 bits the device stores, is not the word
-    of a dispatch in which nothing failed, and gives back the lane's kind.
+    of a dispatch in which nothing failed, and gives back the lane's kind. The highest 32-bit word, which no lane can
+    publish and which stays when none does, is no fault.
     Given real: src/toolchain/crates/osprey-codegen/src/gpu_device/entries.rs#map_entry (a lane at or past `count` returns, and every loop of the other entries stops there; gpu_runtime.c#launch_chunks gives a kernel that may fail the `count` that chunkLanes answers, at most chunkMax; gpu_device_lib.metal publishes the fault codes 1, 2 and 3 only)
-    If this is false: a kernel that divided by zero is taken for one that worked, or for another fault. -/
+    If this is false: a kernel that divided by zero is taken for one that worked, or for another fault, or a kernel that
+    worked is reported as failed. -/
 theorem every_fault_is_read_back (lane kind : Int64) (real : Lane lane kind) :
     (0 ≤ (faultWord lane kind).toInt ∧ (faultWord lane kind).toInt < 2 ^ 32) ∧
-      faulted (faultWord lane kind) = true ∧ kindOf (faultWord lane kind) = kind := by
+      faulted (faultWord lane kind) = true ∧ kindOf (faultWord lane kind) = kind ∧ faulted 4294967295 = false := by
   have most : chunkMax.toInt = 1073741823 := by decide
   have none_word : noFault.toInt = 4294967295 := by decide
   obtain ⟨low, high, one, three⟩ := real
@@ -79,7 +81,7 @@ theorem every_fault_is_read_back (lane kind : Int64) (real : Lane lane kind) :
     unfold kindOf
     rw [toInt_sub (by unfold Fits; rw [prod4]; omega), prod4]
     omega
-  refine ⟨by omega, ?_, ?_⟩
+  refine ⟨by omega, ?_, ?_, by decide⟩
   · rw [faulted, bne_iff_ne, ne_eq, eq_toInt, number, none_word]; omega
   · rw [eq_toInt, kind_number, number]; omega
 

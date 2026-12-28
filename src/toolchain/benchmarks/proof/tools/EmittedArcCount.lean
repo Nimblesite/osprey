@@ -101,6 +101,8 @@ private theorem every_count (rc : Int) (low : -2147483648 ≤ rc) (high : rc < 2
     exact Or.inr (Or.inl ⟨k, Nat.ble_eq_true_of_le (Nat.le_of_lt_succ (Int.ofNat_le.mp (Int.neg_le_neg_iff.mp low))), rfl⟩)
 
 /-- A drop asks for the block to be reclaimed exactly when it was the only owner, whatever 32-bit count it finds.
+    Given low: src/toolchain/compiler/runtime/memory_arc.c#arc_hold (the count is an `int32_t`, here and in `arc_let_go`)
+    Given high: src/toolchain/compiler/runtime/memory_arc.c#arc_hold (the count is an `int32_t`, here and in `arc_let_go`)
     If false: a block is reclaimed while somebody still reads it, or it is never reclaimed and leaks. -/
 theorem only_the_last_drop_reclaims (rc : Int) (low : -2147483648 ≤ rc) (high : rc < 2147483648) :
     (∃ left, after EmittedArcStep.«arc_let_go» rc = .ok (.int 1, left)) ↔ rc = 1 := by
@@ -113,19 +115,21 @@ theorem only_the_last_drop_reclaims (rc : Int) (low : -2147483648 ≤ rc) (high 
     · rw [let_go_shared fits] at answered; nomatch answered
   · intro is; subst is; exact ⟨_, let_go_last⟩
 
-/-- `arc_hold` and then `arc_let_go` on the count that it left. -/
-def heldAndLetGo (rc : Int) : Except Fault (Val × Option Val) :=
-  match after EmittedArcStep.«arc_hold» rc with
-  | .ok (_, some (.int held)) => after EmittedArcStep.«arc_let_go» held
-  | .ok _ => .error .badArguments
-  | .error fault => .error fault
+/-- The number in a count's word. -/
+def number : Option Val → Int
+  | some (.int rc) => rc
+  | _ => 0
 
 /-- Taking one more hold and dropping it never reclaims a block and leaves its count as it was, whatever 32-bit count it
     has. Only the largest count changes: the block is pinned for good.
+    Given low: src/toolchain/compiler/runtime/memory_arc.c#arc_hold (the count is an `int32_t`, here and in `arc_let_go`)
+    Given high: src/toolchain/compiler/runtime/memory_arc.c#arc_hold (the count is an `int32_t`, here and in `arc_let_go`)
     If false: passing a value to a function and back frees it under its owner, or leaks it. -/
 theorem an_extra_hold_changes_nothing (rc : Int) (low : -2147483648 ≤ rc) (high : rc < 2147483648) :
-    heldAndLetGo rc = .ok (.int 0, some (.int (if rc = 2147483647 then -1 else rc))) := by
-  unfold heldAndLetGo
+    (do
+      let held ← after EmittedArcStep.«arc_hold» rc
+      after EmittedArcStep.«arc_let_go» (number held.2))
+      = .ok (.int 0, some (.int (if rc = 2147483647 then -1 else rc))) := by
   rcases every_count rc low high with is | ⟨k, small, is⟩ | is | ⟨n, fits, is⟩ <;> subst is
   · rw [hold_parked]; exact let_go_parked
   · rw [hold_immortal k small, if_neg (by intro h; nomatch h)]; exact let_go_immortal k small

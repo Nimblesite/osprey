@@ -3,7 +3,7 @@
    `src/toolchain/compiler/runtime/list_runtime.c` (`list_rules_gen.h`) can never answer, for every
    64-bit word and every flag:
    - after a share no owner is left that may write or trim the buffer in place;
-   - `osp_list_slice_bound` (#511) never leaves the list;
+   - `osp_list_slice_bound` (#511) never leaves the list, nor moves an index that is inside it;
    - `osp_list_can_concat_flat_in_place` (#565) never allows a concat that runs past the buffer.
    `osp_list_flat_next_cap` is in `EmittedFlatListGrowth.lean`.
 
@@ -25,14 +25,6 @@ open LlvmSubset
 def run := runLeaf EmittedListRt.module
 
 /-! ### `osp_list_slice_bound` (#511) -/
-
-/-- True when `v` fits in signed 64-bit two's complement (`-2^63 ≤ v < 2^63`). -/
-def inI64 (v : Int) : Bool :=
-  intLe (Int.negOfNat (2 ^ 63)) v && intLt v (Int.ofNat (2 ^ 63))
-
-private theorem wrap64_inI64 (v : Int) (h : inI64 v = true) : wrap 64 v = v := by
-  change (if inI64 v then v else fastBmod 64 v) = v
-  rw [h]; rfl
 
 /-- A word of the signed 64-bit range is its own wrapping. -/
 private theorem wrap_kept (v : Int) (low : Int.negOfNat (2 ^ 63) ≤ v) (high : v < Int.ofNat (2 ^ 63)) :
@@ -163,16 +155,23 @@ private theorem slice_bound_exact (index length : Int) :
       case left => rfl
       rfl
 
-/-- Whatever index and length it is given, the answer is a place in the list or its end.
-    If false: `slice`, `take` or `drop` copies elements from outside the list's buffer. -/
-theorem slice_stays_in_the_list (index length : Int) :
+/-- Whatever index and length it is given, the answer is a place in the list or its end, and the nearest one to the index:
+    it lies between the index and the end of the first `n` elements, for every `n`.
+    If false: `slice`, `take` or `drop` copies elements from outside the list's buffer, or takes other elements than the
+    ones that were asked for. -/
+theorem slice_stays_in_the_list (index length : Int) (n : Nat) :
     ∃ bound : Int, run EmittedListRt.«osp_list_slice_bound» [.int (wrap 64 index), .int length] = .ok (.int bound) ∧
-      0 ≤ bound ∧ bound ≤ max 0 (asSigned 64 length) := by
+      (0 ≤ bound ∧ bound ≤ max 0 (asSigned 64 length)) ∧
+      min (wrap 64 index) (min (n : Int) (max 0 (asSigned 64 length))) ≤ bound ∧
+      bound ≤ max (wrap 64 index) (min (n : Int) (max 0 (asSigned 64 length))) := by
   refine ⟨_, slice_bound_exact index length, ?_⟩
   have word : asSigned 64 (wrap 64 index) = wrap 64 index :=
     wrap_kept _ (wrap_range 64 (by decide) index).1 (wrap_range 64 (by decide) index).2
   have size := wrap_range 64 (by decide) length
   have top : wrap 64 (asSigned 64 length) = asSigned 64 length := wrap_kept _ size.1 size.2
+  have start : (0 : Int) ≤ min (n : Int) (max 0 (asSigned 64 length)) := Int.le_min.mpr ⟨Int.natCast_nonneg n, Int.le_max_left _ _⟩
+  have last : min (n : Int) (max 0 (asSigned 64 length)) ≤ max 0 (asSigned 64 length) := Int.min_le_right _ _
+  generalize min (n : Int) (max 0 (asSigned 64 length)) = place at start last ⊢
   rw [word]
   cases below : intLt (wrap 64 index) 0
   · have low : 0 ≤ wrap 64 index := Int.not_lt.mp fun h => by
@@ -180,50 +179,24 @@ theorem slice_stays_in_the_list (index length : Int) :
     cases past : intLt (asSigned 64 length) (wrap 64 index)
     · have high : wrap 64 index ≤ asSigned 64 length := Int.not_lt.mp fun h => by
         rw [(intLt_iff _ _).mpr h] at past; cases past
-      exact ⟨low, Int.le_trans high (Int.le_max_right _ _)⟩
-    · cases some' : intLt 0 (asSigned 64 length)
-      · simp only [Bool.false_eq_true, if_false, if_true]
-        exact ⟨by decide, Int.le_max_left _ _⟩
-      · simp only [Bool.false_eq_true, if_false, if_true, top]
-        exact ⟨Int.le_of_lt ((intLt_iff _ _).mp some'), Int.le_max_right _ _⟩
+      exact ⟨⟨low, Int.le_trans high (Int.le_max_right _ _)⟩, Int.min_le_left _ _, Int.le_max_left _ _⟩
+    · have over := (intLt_iff _ _).mp past
+      cases some' : intLt 0 (asSigned 64 length)
+      · have none' : asSigned 64 length ≤ 0 := Int.not_lt.mp fun h => by
+          rw [(intLt_iff _ _).mpr h] at some'; cases some'
+        simp only [Bool.false_eq_true, if_false, if_true]
+        exact ⟨⟨by decide, Int.le_max_left _ _⟩,
+          Int.le_trans (Int.min_le_right _ _) (Int.le_trans last (Int.max_le.mpr ⟨Int.le_refl _, none'⟩)),
+          Int.le_trans low (Int.le_max_left _ _)⟩
+      · have real := (intLt_iff _ _).mp some'
+        simp only [Bool.false_eq_true, if_false, if_true, top]
+        exact ⟨⟨Int.le_of_lt real, Int.le_max_right _ _⟩,
+          Int.le_trans (Int.min_le_right _ _) (Int.le_trans last (Int.max_le.mpr ⟨Int.le_of_lt real, Int.le_refl _⟩)),
+          Int.le_trans (Int.le_of_lt over) (Int.le_max_left _ _)⟩
   · simp only [if_true]
-    exact ⟨Int.le_refl 0, Int.le_max_left _ _⟩
-
-/-- Every negative index clamps to `0`, for ANY `length`. -/
-theorem slice_bound_neg_is_zero (index length : Int)
-    (hneg : intLt (asSigned 64 (wrap 64 index)) 0 = true) :
-    run EmittedListRt.«osp_list_slice_bound» [.int (wrap 64 index), .int length] = .ok (.int 0) := by
-  rw [slice_bound_exact index length, hneg]
-  rfl
-
-/-- Every non-negative index past a non-negative `i64` `length` clamps to `length`. -/
-theorem slice_bound_past_end_clamps (index length : Int)
-    (hl : inI64 length = true) (some' : intLt 0 (asSigned 64 length) = true)
-    (hnonneg : intLt (asSigned 64 (wrap 64 index)) 0 = false)
-    (hpast : intLt (asSigned 64 length) (asSigned 64 (wrap 64 index)) = true) :
-    run EmittedListRt.«osp_list_slice_bound» [.int (wrap 64 index), .int length]
-      = .ok (.int length) := by
-  have kept : wrap 64 length = length := wrap64_inI64 length hl
-  have same : asSigned 64 length = length := kept
-  rw [slice_bound_exact index length, hnonneg, hpast, some', same]
-  exact congrArg (fun v => Except.ok (Val.int v)) kept
-
-/-- A length below one leaves nothing to take: no index gets past zero. -/
-theorem slice_bound_empty_is_zero (index length : Int)
-    (none' : intLt 0 (asSigned 64 length) = false)
-    (hpast : intLt (asSigned 64 length) (asSigned 64 (wrap 64 index)) = true) :
-    run EmittedListRt.«osp_list_slice_bound» [.int (wrap 64 index), .int length] = .ok (.int 0) := by
-  rw [slice_bound_exact index length, hpast, none']
-  cases intLt (asSigned 64 (wrap 64 index)) 0 <;> rfl
-
-/-- Every index from `0` up to the length is returned unchanged. -/
-theorem slice_bound_in_bounds (index length : Int)
-    (hnonneg : intLt (asSigned 64 (wrap 64 index)) 0 = false)
-    (hle : intLt (asSigned 64 length) (asSigned 64 (wrap 64 index)) = false) :
-    run EmittedListRt.«osp_list_slice_bound» [.int (wrap 64 index), .int length]
-      = .ok (.int (wrap 64 index)) := by
-  rw [slice_bound_exact index length, hnonneg, hle]
-  rfl
+    exact ⟨⟨Int.le_refl 0, Int.le_max_left _ _⟩,
+      Int.le_trans (Int.min_le_left _ _) (Int.le_of_lt ((intLt_iff _ _).mp below)),
+      Int.le_trans start (Int.le_max_right _ _)⟩
 
 /-- Not a claim: answers for given places. It counts for nothing. A wrong program makes one of these answers wrong, so the gate can show that
     Lean's kernel itself refuses it. -/
@@ -666,7 +639,7 @@ theorem concat_stays_in_the_buffer (sameMade isScalar isFlat : Bool) (own offset
 
 /-- SHARED (0), FRONT (1), and TAIL-only (2) headers NEVER mutate a flat buffer
     on `listConcat`, for ALL `offset`, `len`, `cap`, `bLen`. -/
-theorem non_spine_never_concats_flat
+private theorem non_spine_never_concats_flat
     (sameMade isScalar isFlat : Bool)
     (own offset len cap bLen : Int)
     (hnot : intEq (asSigned 64 own) 3 = false) :
@@ -677,35 +650,6 @@ theorem non_spine_never_concats_flat
   rw [can_concat_flat_exact]
   unfold concatFlatOk
   rw [hnot, bool_and_false, bool_false_and, bool_and_false, bool_and_false, bool_and_false]
-  rfl
-
-/-- Non-positive `bLen <= 0` NEVER triggers in-place concat, for ALL headers. -/
-theorem nonpos_blen_never_concats_flat
-    (sameMade isScalar isFlat : Bool)
-    (own offset len cap bLen : Int)
-    (hblen : intLt 0 (asSigned 64 bLen) = false) :
-    run EmittedListRt.«osp_list_can_concat_flat_in_place»
-        [flag sameMade, flag isScalar, flag isFlat,
-         .int own, .int (wrap 64 offset), .int (wrap 64 len), .int (wrap 64 cap), .int bLen]
-      = .ok (.int 0) := by
-  rw [can_concat_flat_exact]
-  unfold concatFlatOk
-  rw [hblen, bool_and_false, bool_and_false, bool_and_false, bool_and_false]
-  rfl
-
-/-- Out-of-bounds `len >u cap - offset` NEVER triggers in-place concat,
-    preventing any buffer overwrite (and automatically rejecting negative `len`). -/
-theorem oob_span_never_concats_flat
-    (sameMade isScalar isFlat : Bool)
-    (own offset len cap bLen : Int)
-    (hoob : intLe (unsigned 64 (wrap 64 len)) (unsigned 64 (minus (wrap 64 cap) (wrap 64 offset))) = false) :
-    run EmittedListRt.«osp_list_can_concat_flat_in_place»
-        [flag sameMade, flag isScalar, flag isFlat,
-         .int own, .int (wrap 64 offset), .int (wrap 64 len), .int (wrap 64 cap), .int bLen]
-      = .ok (.int 0) := by
-  rw [can_concat_flat_exact]
-  unfold concatFlatOk
-  rw [hoob]
   rfl
 
 /-- Not a claim: answers for given buffers. It counts for nothing. A wrong program makes one of these answers wrong, so the gate can show that

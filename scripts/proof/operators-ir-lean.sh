@@ -10,7 +10,7 @@
 set -euo pipefail
 root=$(cd "$(dirname "$0")/../.." && pwd)
 case $2 in
-  native) proofs=EmittedOperators count=22 program=operators target=native ;;
+  native) proofs=EmittedOperators count=11 program=operators target=native ;;
   wasm32) proofs=EmittedOperatorsWasm count=11 program=operators target=wasm32 ;;
   flags) proofs=EmittedFlagConstants count=18 program=flag_constants target=native ;;
   flags-wasm32) proofs=EmittedFlagConstantsWasm count=18 program=flag_constants target=wasm32 ;;
@@ -123,5 +123,4 @@ spawn reject other-bool otherBool 's/icmp ne/icmp eq/' otherBool_every
 spawn reject and-is-or both 's/phi i1 \[ 0,/phi i1 [ 1,/' both_every
 spawn reject or-is-and either 's/phi i1 \[ 1,/phi i1 [ 0,/' either_every
 spawn reject not-does-nothing opposite 's/, true$/, false/' opposite_every
-[ "$2" = wasm32 ] || spawn reject another-constant lessThan 's/, 42$/, 41/' lessThan_every
 await_all

@@ -361,7 +361,7 @@ def explore (backend : Backend) (family : Family) (refused : IO.Ref Refused) : N
 
 def runFamily (backend : Backend) (refused : IO.Ref Refused) (family : Family) : IO Unit := do
   let texts := family.texts.zipIdx.map fun (bytes, k) => (-(Int.ofNat k + 700000), bytes)
-  match Script.take backend family.setup { st := { mem := [], log := [], rodata := texts } } with
+  match Script.take backend family.setup { st := St.withRodata texts } with
   | .error name => throw (IO.userError s!"{family.name}: the model refuses {name} in the setup")
   | .ok start => do
     explore backend family refused family.depth start

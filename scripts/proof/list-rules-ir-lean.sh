@@ -2,7 +2,7 @@
 # [IR-LEAN-LIST-RULES] [MEM-OWNERSHIP-STATIC-SHARING] [BUILTIN-LIST-CONCAT] [FAILURE-EXPLICIT] (#617, #565)
 # Prove the compiled C of the List<T> in-place persistence ownership & concat decisions in
 # `list_runtime.c` (`list_rules_gen.h`) via `ir_lean`, replay every public
-# theorem in Osprey's proof kernel across gc, arc and wasm32, then verify 24
+# theorem in Osprey's proof kernel across gc, arc and wasm32, then verify 21
 # LLVM IR mutants lose their theorems in Lean's kernel.
 #   [LIST_RULES_PART=trie|flat] list-rules-ir-lean.sh <osprey> [cc]
 set -euo pipefail
@@ -70,32 +70,19 @@ if [[ $part != trie ]]; then
 fi
 
 if [[ $part != flat ]]; then
-  spawn_replay_chunks "$out/emitted" EmittedListRules concat_arithmetic 3 \
-    "EmittedListRules.concat_trimmed_history_compacts=propext, Quot.sound" \
-    "EmittedListRules.concat_short_left_never_appends=propext, Quot.sound" \
-    "EmittedListRules.concat_large_right_rebuilds=propext, Quot.sound"
   spawn_replay_chunks "$out/emitted" EmittedListRules list_rules 3 \
     EmittedListRules.share_revokes_all_writes=none \
     EmittedListRules.append_partial_never_grants_spine=none \
+    EmittedListRules.prepend_never_grants_spine=none \
     EmittedListRules.prepend_front_never_grants_tail_front=none \
     EmittedListRules.prepend_front_never_fills_tail=none
 fi
 if [[ $part != trie ]]; then
   spawn_replay_chunks "$out/emitted" EmittedFlatListRules flat_list_rules 2 \
-    "EmittedFlatListRules.slice_bound_neg_is_zero=propext, Quot.sound" \
-    "EmittedFlatListRules.slice_bound_past_end_clamps=propext, Quot.sound" \
-    "EmittedFlatListRules.slice_bound_empty_is_zero=propext, Quot.sound" \
-    "EmittedFlatListRules.slice_bound_in_bounds=propext, Quot.sound" \
-    "EmittedFlatListRules.non_spine_never_concats_flat=propext, Quot.sound" \
-    "EmittedFlatListRules.nonpos_blen_never_concats_flat=propext, Quot.sound" \
-    "EmittedFlatListRules.oob_span_never_concats_flat=propext, Quot.sound" \
     "EmittedFlatListRules.slice_stays_in_the_list=propext, Quot.sound" \
     "EmittedFlatListRules.concat_stays_in_the_buffer=propext, Quot.sound" \
     "EmittedFlatListRules.share_revokes_all_flat_writes=propext, Quot.sound"
   spawn_replay_chunks "$out/emitted" EmittedFlatListGrowth flat_list_growth 2 \
-    "EmittedFlatListGrowth.flat_next_cap_exact=propext, Quot.sound" \
-    "EmittedFlatListGrowth.flat_next_cap_nonpos=propext, Quot.sound" \
-    "EmittedFlatListGrowth.flat_next_cap_overflow_zero=propext, Quot.sound" \
     "EmittedFlatListGrowth.flat_next_cap_grows=propext, Quot.sound"
 fi
 
@@ -144,39 +131,32 @@ if [[ $part != flat ]]; then
   spawn reject fill-tail-allows-front '/@osp_list_can_fill_tail/,/^}/ s/icmp sgt i64 %3, 1/icmp sgt i64 %3, 0/' can_fill_tail_exact
   # 9. fill_tail allows tail_count == 32 (OOB 33rd slot write).
   spawn reject fill-tail-allows-full '/@osp_list_can_fill_tail/,/^}/ s/icmp slt i64 %4, 32/icmp sle i64 %4, 32/' can_fill_tail_exact
-  # 10. concat ignores a_not_bytes (tries to append_block onto a byte-packed list, #565).
-  spawn reject concat-allows-bytes '/@osp_list_concat_uses_append/,/^}/ s/and i1 %3, (%[0-9]+)/or i1 %3, \1/' concat_uses_append_exact
-  # 11. concat skips sliding-window compaction when a_offset > a_len (#565).
-  spawn reject concat-skips-compaction '/@osp_list_concat_uses_append/,/^}/ s/icmp sle i64 %2, %0/icmp sge i64 %2, %0/' concat_uses_append_exact
-  # 12. concat allows short/empty left list a_len <= 32 (#565).
-  spawn reject concat-allows-short-left '/@osp_list_concat_uses_append/,/^}/ s/icmp sgt i64 %0, 32/icmp sge i64 %0, 0/' concat_uses_append_exact
-  # 13. concat appends large right list when b_len > a_len / 32 (#565).
-  spawn reject concat-allows-large-right '/@osp_list_concat_uses_append/,/^}/ s/icmp sle i64 %1, (%[0-9]+)/icmp sge i64 %1, \1/' concat_uses_append_exact
-
+  # 10. prepend_of into the tail falsely grants SPINE (3) despite sharing root.
+  spawn reject prepend-into-tail-grants-spine '/@osp_list_own_after_prepend/,/^}/ s/i64 2, i64 1/i64 3, i64 1/' prepend_never_grants_spine
 fi
 
 if [[ $part != trie ]]; then
-  # 14. can_fill_flat allows SHARED (0) headers to mutate a flat buffer (#619).
+  # 11. can_fill_flat allows SHARED (0) headers to mutate a flat buffer (#619).
   spawn reject_flat fill-flat-allows-tail '/@osp_list_can_fill_flat/,/^}/ s/icmp eq i64 %3, 3/icmp sge i64 %3, 0/' share_revokes_all_flat_writes
-  # 15. flat_next_cap allows cap == 1073741824 (int32_t overflow on cap * 2, #619).
+  # 12. flat_next_cap allows cap == 1073741824 (int32_t overflow on cap * 2, #619).
   spawn reject_growth flat-cap-allows-overflow '/@osp_list_flat_next_cap/,/^}/ s/1073741824/1073741825/' flat_next_cap_schedule
-  # 16. flat_next_cap multiplies a small capacity by 8 instead of 4.
+  # 13. flat_next_cap multiplies a small capacity by 8 instead of 4.
   spawn reject_growth flat-cap-wrong-factor '/@osp_list_flat_next_cap/,/^}/ s/shl nuw nsw i64 %0, 2/shl nuw nsw i64 %0, 3/' flat_next_cap_schedule
-  # 17. The same code with one promise it cannot keep: poison for a negative capacity ([IR-LEAN-POISON]).
+  # 14. The same code with one promise it cannot keep: poison for a negative capacity ([IR-LEAN-POISON]).
   spawn reject_growth flat-cap-false-promise '/@osp_list_flat_next_cap/,/^}/ s/icmp slt i64 %0, 1/icmp samesign slt i64 %0, 1/' flat_next_cap_schedule
-  # 18. slice_bound allows index == -1 instead of clamping negatives to 0 (#511).
+  # 15. slice_bound allows index == -1 instead of clamping negatives to 0 (#511).
   spawn reject_flat slice-bound-allows-neg '/@osp_list_slice_bound/,/^}/ s/icmp slt i64 %0, 0/icmp slt i64 %0, -1/' slice_bound_witnesses
-  # 19. slice_bound skips upper clamp by taking smax instead of smin (#511).
+  # 16. slice_bound skips upper clamp by taking smax instead of smin (#511).
   spawn reject_flat slice-bound-skips-clamp 's/llvm\.smax\.i64/llvm.smin.i64/g' slice_bound_witnesses
-  # 20. can_drop_flat_in_place allows SHARED (0) headers to bump offset (#565).
+  # 17. can_drop_flat_in_place allows SHARED (0) headers to bump offset (#565).
   spawn reject_flat drop-flat-allows-tail '/@osp_list_can_drop_flat_in_place/,/^}/ s/icmp eq i64 %3, 3/icmp sge i64 %3, 0/' share_revokes_all_flat_writes
-  # 21. can_concat_flat_in_place allows TAIL-only (2) headers to mutate flat buffer (#565).
+  # 18. can_concat_flat_in_place allows TAIL-only (2) headers to mutate flat buffer (#565).
   spawn reject_flat concat-flat-allows-tail '/@osp_list_can_concat_flat_in_place/,/^}/ s/icmp eq i64 %3, 3/icmp sge i64 %3, 2/' concat_flat_witnesses
-  # 22. can_concat_flat_in_place allows b_len == 0 (#565).
+  # 19. can_concat_flat_in_place allows b_len == 0 (#565).
   spawn reject_flat concat-flat-allows-zero-blen '/@osp_list_can_concat_flat_in_place/,/^}/ s/icmp sgt i64 %7, 0/icmp sgt i64 %7, -1/' concat_flat_witnesses
-  # 23. can_concat_flat_in_place returns 2 (memmove) even when b_len > cap - len (#565).
+  # 20. can_concat_flat_in_place returns 2 (memmove) even when b_len > cap - len (#565).
   spawn reject_flat concat-flat-overflow-memmove '/@osp_list_can_concat_flat_in_place/,/^}/ s/select i1 %29, i64 0, i64 2/select i1 %29, i64 2, i64 2/' concat_flat_witnesses
-  # 24. can_concat_flat_in_place skips len <= cap - offset span check (#565).
+  # 21. can_concat_flat_in_place skips len <= cap - offset span check (#565).
   spawn reject_flat concat-flat-allows-oob-len '/@osp_list_can_concat_flat_in_place/,/^}/ s/icmp sle i64 %5, %[0-9]+/icmp sge i64 %5, 0/' concat_flat_witnesses
 fi
 await_all

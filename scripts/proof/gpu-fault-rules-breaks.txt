@@ -8,3 +8,4 @@ kind-one-bit             | s/^  word - \(word \/ 4\) \* 4/  word - (word \/ 2) *
 chunk-unbounded          | s/^  if mayFail \&\& left > chunkMax then chunkMax else left/  left/
 chunk-empty              | s/^  if mayFail \&\& left > chunkMax then chunkMax else left/  if mayFail \&\& left > chunkMax then 0 else left/
 chunk-past-the-end       | s/^  let left := count - base/  let left := count/
+no-fault-is-a-fault      | s/^  word != noFault/  word != noFault \|\| word == 4294967295/

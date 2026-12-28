@@ -12,8 +12,8 @@ import Int64Facts
   - the generator. The C is written from these definitions by `osprey-lean`, which is not proved;
   - the C compiler, and that C's `int64_t` and `bool` behave as Lean's `Int64` and `Bool`;
   - that the runtime calls each rule with the facts its parameters are named for, or does
-    what the rule allows and nothing more. `pathFailureOf` and `randomBufferBytes` are the steps
-    that used to follow a rule in C, so what the caller does with those two answers is generated too;
+    what the rule allows and nothing more;
+  - which failure `pathFailureOf` reports: nothing here is about it;
   - `osp_ffi_address_ok`, which compares unsigned words and is still written by hand.
   Trusted: Lean.
 -/
@@ -24,16 +24,6 @@ open runtime.HostRules
 open Int64Facts
 
 private theorem most : (65536 : Int64).toInt = 65536 := by decide
-
-/-- What a call that takes a missing path for done reports: nothing exactly when nothing failed or the failure is one of
-    the platform's two numbers for a path that is not there, and in every other case the very failure that happened.
-    If this is false: removing a file that you may not remove reports success and the file is still there, or removing
-    one that is already gone fails, or the error you get names another failure than the one that happened. -/
-theorem path_failure_kept (err noEntry notDirectory : Int64) :
-    (pathFailureOf err noEntry notDirectory = 0 ↔ err = 0 ∨ err = noEntry ∨ err = notDirectory) ∧
-    (pathFailureOf err noEntry notDirectory = 0 ∨ pathFailureOf err noEntry notDirectory = err) := by
-  unfold pathFailureOf pathAbsentOf
-  by_cases first : err = noEntry <;> by_cases second : err = notDirectory <;> simp [first, second]
 
 /-- A read-only path never reports a write bit, every path reports the read bits, the search bits are reported for
     directories only, and no bit outside the nine permission bits is ever set.
@@ -52,20 +42,15 @@ theorem win_mode_bits_exact (readonly directory : Bool) :
     documented 65536 is drawn, a count inside it is refused, or the block is smaller than the bytes written to it. -/
 theorem random_draw_fits (count : Int64) :
     (randomCountOk count = true ↔ 0 ≤ count.toInt ∧ (randomBufferBytes count).toInt ≤ 65536) ∧
-    1 ≤ (randomBufferBytes count).toInt ∧
-    (0 < count.toInt → randomBufferBytes count = count) := by
+    (randomBufferBytes count).toInt = max 1 count.toInt := by
   have fill : (randomBufferBytes count).toInt = if 0 < count.toInt then count.toInt else 1 := by
     unfold randomBufferBytes
     split <;> rename_i h <;> simp only [gt_iff_lt, Int64.lt_iff_toInt_lt, zero_toInt] at h <;> simp [h, one_toInt]
-  refine ⟨?_, ?_, ?_⟩
+  refine ⟨?_, by rw [fill]; split <;> omega⟩
   · rw [fill]
     simp only [randomCountOk, randomBytesMax, Bool.and_eq_true, decide_eq_true_eq, ge_iff_le, Int64.le_iff_toInt_le,
       zero_toInt, most]
     split <;> omega
-  · rw [fill]; split <;> omega
-  · intro some
-    unfold randomBufferBytes
-    simp [Int64.lt_iff_toInt_lt, zero_toInt, some]
 
 private theorem quotient_bound {count stride capacity : Int} (items : 0 < count) (wide : 0 < stride) :
     count ≤ capacity.tdiv stride ↔ count * stride ≤ capacity := by

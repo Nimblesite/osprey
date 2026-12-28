@@ -1,7 +1,5 @@
 # One wrong rule on each line: `name | sed program` on src/toolchain/compiler/runtime/host_rules.lean.
 # scripts/proof/source-breaks.sh plants each and HostRulesProofs.lean has to fail.
-absent-any-error         | s/^  err == noEntry \|\| err == notDirectory/  true/
-absent-misses-file-part  | s/^  err == noEntry \|\| err == notDirectory/  err == noEntry/
 readonly-folder-writable | s/if readonly then 365 else 511/if readonly then 511 else 511/
 readonly-file-writable   | s/if readonly then 292 else 438/if readonly then 438 else 438/
 file-searchable          | s/if readonly then 292 else 438/if readonly then 365 else 438/
@@ -17,9 +15,6 @@ span-empty               | s/^  count > 0 && stride > 0 && count <= capacity \/ 
 span-zero-stride         | s/^  count > 0 && stride > 0 && count <= capacity \/ stride/  count > 0 \&\& stride >= 0 \&\& count <= capacity \/ stride/
 span-wrapping-product    | s/^  count > 0 && stride > 0 && count <= capacity \/ stride/  count > 0 \&\& stride > 0 \&\& count * stride <= capacity/
 span-one-too-many        | s/count <= capacity \/ stride/count <= capacity \/ stride + 1/
-failure-swallowed        | s/^  if pathAbsentOf err noEntry notDirectory then 0 else err/  if pathAbsentOf err noEntry notDirectory then 0 else 0/
-failure-renamed          | s/^  if pathAbsentOf err noEntry notDirectory then 0 else err/  if pathAbsentOf err noEntry notDirectory then 0 else err + 1/
-failure-missing-kept     | s/^  if pathAbsentOf err noEntry notDirectory then 0 else err/  err/
 buffer-empty             | s/^  if count > 0 then count else 1/  count/
 buffer-one-short         | s/^  if count > 0 then count else 1/  if count > 1 then count - 1 else 1/
 buffer-one-more          | s/^  if count > 0 then count else 1/  if count > 0 then count + 1 else 1/

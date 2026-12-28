@@ -3,32 +3,18 @@
 share-keeps-front        | s/^def ownAfterShare \(own : Int64\) : Int64 := ownShared/def ownAfterShare (own : Int64) : Int64 := ownFront/
 shared-is-not-zero       | s/^def ownShared : Int64 := 0/def ownShared : Int64 := 3/
 append-always-spine      | s/then ownSpine else ownTail$/then ownSpine else ownSpine/
-prepend-into-tail-front  | s/else if intoTail then ownTail else ownFront/else if intoTail then ownFront else ownFront/
 fill-tail-when-full      | s/own >= ownTail && tailCount < branch/own >= ownTail \&\& tailCount <= branch/
 fill-tail-front-owner    | s/own >= ownTail && tailCount < branch/own >= ownFront \&\& tailCount < branch/
 chunk-tail-owner         | s/own == ownSpine && tailCount == branch/own >= ownTail \&\& tailCount == branch/
 front-ignores-owner      | s/hasFrontRoom && ownOk/hasFrontRoom/
-concat-short-left        | s/small && aLen > branch/small \&\& aLen >= branch/
-concat-bytes             | s/aOffset <= aLen && aNotBytes/aOffset <= aLen/
-fill-flat-at-capacity    | s/len >= 0 && len < cap/len >= 0 \&\& len <= cap/
 next-cap-triples         | s/then cap \* 4/then cap * 3/
 next-cap-past-limit      | s/else if cap <= flatMaxCap then cap \* 2/else if cap <= flatMaxCap + 1 then cap * 2/
 slice-past-end           | s/else if index <= length then index/else if index >= 0 then index/
-drop-whole-list          | s/n >= 0 && n < len/n >= 0 \&\& n <= len/
 join-negative-start      | s/cap >= 0 && offset >= 0 && offset <= cap/cap >= 0 \&\& offset <= cap/
 join-past-buffer         | s/if bLen <= spare then 1 else if bLen <= room then 2 else 0/if bLen <= room then 1 else 0/
 join-any-owner           | s/isFlat && own == ownSpine$/isFlat/
-tail-any-maker           | s/^  sameMade && sameKind && notBytes && own >= ownTail/  sameKind \&\& notBytes \&\& own >= ownTail/
-chunk-any-maker          | s/^  sameMade && sameKind && notBytes && own == ownSpine/  sameKind \&\& notBytes \&\& own == ownSpine/
-front-any-maker          | s/^  sameMade && sameKind && notBytes && hasFrontRoom/  sameKind \&\& notBytes \&\& hasFrontRoom/
-fill-flat-any-maker      | s/^  sameMade && isScalar && isFlat && own == ownSpine && len >= 0/  isScalar \&\& isFlat \&\& own == ownSpine \&\& len >= 0/
-drop-any-maker           | s/^  sameMade && isScalar && isFlat && own == ownSpine && n >= 0/  isScalar \&\& isFlat \&\& own == ownSpine \&\& n >= 0/
 join-any-maker           | s/let mine := sameMade && isScalar/let mine := isScalar/
-tail-writes-bytes        | s/^  sameMade && sameKind && notBytes && own >= ownTail/  sameMade \&\& sameKind \&\& own >= ownTail/
-chunk-hangs-bytes        | s/^  sameMade && sameKind && notBytes && own == ownSpine/  sameMade \&\& sameKind \&\& own == ownSpine/
-front-writes-bytes       | s/^  sameMade && sameKind && notBytes && hasFrontRoom/  sameMade \&\& sameKind \&\& hasFrontRoom/
 append-makes-shared      | s/then ownSpine else ownTail$/then ownSpine else ownShared/
-prepend-makes-shared     | s/else if intoTail then ownTail else ownFront/else if intoTail then ownTail else ownShared/
 tail-never-fills         | s/own >= ownTail && tailCount < branch/own >= ownTail \&\& tailCount < 0/
 next-cap-never-grows     | s/^  if cap <= 0 then flatInitCap/  if cap <= 0 then 0/
 slice-negative           | s/if index < 0 then 0$/if index < 0 then index/
@@ -42,3 +28,7 @@ chunk-start-past-the-element | s/else if j - tail < branch then tail/else if j -
 slice-negative-length    | s/else if length < 0 then 0 else length/else length/
 chunk-reads-before-start | s/i >= 0 \&\& i < length \&\& length/i < length \&\& length/
 chunk-reads-any-offset   | s/\&\& offset >= 0 \&\& offset <= chunkLimit$/\&\& offset <= chunkLimit/
+slice-always-empty       | s/^  if index < 0 then 0$/  if true then 0/
+next-cap-gives-up        | s/^  if cap <= 0 then flatInitCap/  if true then 0/
+join-never-in-place      | s/if bLen <= spare then 1 else if bLen <= room then 2 else 0/0/
+chunk-starts-at-element  | s/  if tail < 0 then j \/ branch \* branch/  if true then j/

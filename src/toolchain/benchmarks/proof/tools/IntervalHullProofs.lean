@@ -54,6 +54,7 @@ theorem both_iff (aLo aHi bLo bHi x : Int64) :
   rw [min_toInt, max_toInt]; omega
 
 /-- When the checker says that two bounds on one value contradict each other, no number meets both.
+    Given no: src/osprey/packages/bounded/src/builtins.ospml#meet (it says that the bounds contradict each other only when `overlaps` answers no)
     If this is false: `@osprey/bounded` refuses correct code. -/
 theorem a_contradiction_has_no_number (aLo aHi bLo bHi x : Int64) (no : overlaps aLo aHi bLo bHi = false) :
     ¬ (Inside aLo aHi x ∧ Inside bLo bHi x) := by

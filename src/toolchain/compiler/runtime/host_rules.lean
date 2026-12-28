@@ -4,7 +4,7 @@ The pure decisions behind the host builtins and the checked FFI memory.
 
 The runtime's build writes `host_rules_gen.h` from this file, and the runtime
 calls these definitions: there is no hand-written C version of them.
-`HostRulesProofs.lean` proves them.
+`HostRulesProofs.lean` holds the theorems about them.
 
 Not proved: the generator that writes the C (`osprey-lean`), the C compiler,
 and that the runtime calls each rule with the facts its parameters are named

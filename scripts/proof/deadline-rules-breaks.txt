@@ -9,3 +9,4 @@ leave-keeps-one          | s/: Int64 := shields - 1$/: Int64 := shields/
 clock-never-asked        | s/:= mayExpire \&\& !expired$/:= false/
 clock-ignored            | s/mayExpire \&\& \(expired \|\| past\)/mayExpire \&\& expired/
 end-forgotten            | s/mayExpire \&\& \(expired \|\| past\)/mayExpire \&\& past/
+never-expires            | s/timed \&\& !committed \&\& shields == 0/false/

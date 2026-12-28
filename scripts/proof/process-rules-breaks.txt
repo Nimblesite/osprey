@@ -4,3 +4,4 @@ exit-ignores-code        | s/if exited then exitCode else/if exited then fallbac
 exit-positive-signal     | s/then 0 - termSignal else fallback/then termSignal else fallback/
 exit-unsignaled-signal   | s/else if signaled && termSignal > 0 then/else if termSignal > 0 then/
 exit-zero-signal         | s/else if signaled && termSignal > 0 then/else if signaled \&\& termSignal >= 0 then/
+exit-code-cut-short      | s/if exited then exitCode else/if exited then exitCode % 128 else/
