@@ -59,7 +59,7 @@ const USELESS: [(&str, &[(&str, &str)]); 8] = [
             ("same-as-b", "b"),
         ],
     ),
-    ("limit", &[]),
+    ("limit", &[("always-0", "0")]),
     ("ten", &[]),
     (
         "same",
@@ -153,7 +153,7 @@ fn definitions_are_made_deaf_and_several_are_made_useless_at_once() {
     assert!(!out.join("ten/ignores-a-0").exists());
     // Several at once: each in the same way, or each in the way that lets nothing happen.
     let zero = copy("together/always-0");
-    assert_eq!(zero.matches("  0\n").count(), 3, "{zero}");
+    assert_eq!(zero.matches("  0\n").count(), 4, "{zero}");
     assert!(
         zero.contains("(0, whole.2)") && zero.contains("  a && b\n"),
         "{zero}"
@@ -162,7 +162,7 @@ fn definitions_are_made_deaf_and_several_are_made_useless_at_once() {
     let changed = |at: &str| {
         std::fs::read_to_string(out.join(at).join("changed")).expect("what a copy changes")
     };
-    assert_eq!(changed("together/always-0"), "clamp;add;ten;same\n");
+    assert_eq!(changed("together/always-0"), "clamp;add;limit;ten;same\n");
     assert_eq!(changed("both/always-false"), "both\n");
     let idle = copy("together/idle");
     for change in [
@@ -175,9 +175,9 @@ fn definitions_are_made_deaf_and_several_are_made_useless_at_once() {
     ] {
         assert!(idle.contains(change), "{change} in {idle}");
     }
-    // `ten` is right to answer 10 for whatever it is given, so it is made useless only beside the others. `limit` is a name.
+    // `ten` is right to answer 10 for whatever it is given, so it is made useless only beside the others.
     assert!(copy("together/always-2147483647").contains("10\n    )\n  2147483647\n"));
-    assert!(!out.join("ten/always-0").exists() && !out.join("limit/always-0").exists());
+    assert!(!out.join("ten/always-0").exists());
     // Each hands back another parameter than its neighbours, and then the next one.
     let (first, second) = (copy("together/handed-1"), copy("together/handed-0"));
     assert!(first != second && first.contains("\n  span\n"), "{first}");

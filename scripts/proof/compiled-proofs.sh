@@ -86,6 +86,16 @@ broken() {
   done > "$dir/answers"
 }
 
+# mixes GATE PROOF: which mixes of useless functions its theorems accept [PROOF-GUARD-MIXES].
+mixes() {
+  local gate=$1 proof=$2 sound
+  mkdir -p "$work/$gate/mixes"
+  sound=$(asked "$proof")
+  [ -n "$sound" ] || return 0
+  # shellcheck disable=SC2086 # one word for each theorem
+  LEAN_PATH="$work/$gate/emitted:$work:$lean_path" lean --run "$guard/Breaks.lean" --mixes "$proof" "$(field "$gate" 2)" $sound > "$work/$gate/mixes/$proof"
+}
+
 # each_break GATE...: `gate<TAB>folder<TAB>function<TAB>break` of every broken copy.
 each_break() {
   local gate what function name how
@@ -116,6 +126,7 @@ case "${1:-}" in
   --one) osprey=$2 ir_lean=$3; one_gate "$4" ;;
   --translate) ir_lean=$2; subject "$3" "$4" "$5" ;;
   --one-break) ir_lean=$2; broken "$3" "$4" ;;
+  --mixes) mixes "$2" "$3" ;;
   --break)
     ir_lean=$2
     shift 2
@@ -127,8 +138,9 @@ case "${1:-}" in
     # so only the functions that pass are broken in the other ways too.
     each_break "$@" | first | xargs -r -P "$jobs" -L1 bash "$self" --one-break "$ir_lean"
     each_break "$@" | rest | xargs -r -P "$jobs" -L1 bash "$self" --one-break "$ir_lean"
+    for gate in "$@"; do for proof in $(field "$gate" 5); do echo "$gate $proof"; done; done | xargs -r -P "$jobs" -L1 bash "$self" --mixes
     for gate in "$@"; do
-      { [ ! -d "$work/$gate/breaks" ] || find "$work/$gate/breaks" -name answers -exec cat {} +; } | LC_ALL=C sort > "$root/target/proof/breaks/$gate.txt"
+      { [ ! -d "$work/$gate/breaks" ] || find "$work/$gate/breaks" -name answers -exec cat {} +; cat "$work/$gate/mixes"/*; } | LC_ALL=C sort > "$root/target/proof/breaks/$gate.txt"
       bash "$root/scripts/proof/run-id.sh" --sign "breaks-$gate" "$root/target/proof/breaks/$gate.txt"
     done ;;
   *)

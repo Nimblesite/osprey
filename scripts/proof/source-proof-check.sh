@@ -55,7 +55,7 @@ prepare() {
   out="$work/$proofs" name=$(basename "$source" .lean)
   namespace=$(sed -n 's/^namespace //p' "$root/$source")
   rm -rf "$out"
-  mkdir -p "$out/breaks"
+  mkdir -p "$out/breaks" "$out/mixes"
   : > "$out/list"
   if ! prove "$name" "$out" > "$out/source.log" 2>&1; then
     unproven "$proofs" "Lean does not accept the source: $(why "$out/source.log")"
@@ -71,10 +71,19 @@ prepare() {
   [ -s "$out/list" ] || { echo "source-proof-check: $source has nothing to break" >&2; return 1; }
 }
 
+# mix PROOFS THEOREM: which mixes of useless answers the theorem accepts [PROOF-GUARD-MIXES].
+mix() {
+  local out="$work/$1"
+  LEAN_PATH="$out:$work:$lean_path" lean --run "$guard/Breaks.lean" --mixes "$1" \
+    "$(sed -n 's/^shipped\t//p' "$answers/$1.answer" | tr '\t' '\n' | LC_ALL=C sort -u | paste -sd';' -)" "$2" > "$out/mixes/$2" 2> "$out/mixes/$2.log" \
+    && [ -s "$out/mixes/$2" ] || { cat "$out/mixes/$2.log" >&2; echo "source-proof-check: nobody knows which useless code $2 accepts" >&2; return 1; }
+}
+
 # finish PROOFS: puts the answers about its breaks in one file and signs it.
 finish() {
   local proofs=$1 out="$work/$1" found="$root/target/proof/breaks/$1.txt" at
   while read -r _ _ _ _ at; do cat "$out/breaks/$at/answers"; done < "$out/list" > "$found"
+  find "$out/mixes" -type f ! -name '*.log' -exec cat {} + | LC_ALL=C sort >> "$found"
   bash "$root/scripts/proof/run-id.sh" --sign "source-$proofs" "$found" "$answers/$proofs.answer"
 }
 
@@ -82,6 +91,7 @@ case "${1:-}" in
   --compile) shift; compile_break "$@"; exit ;;
   --ask) ask_breaks "$2"; exit ;;
   --prepare) prepare "$2"; exit ;;
+  --mix) mix "$2" "$3"; exit ;;
 esac
 [ $# -gt 0 ] || { mapfile -t all < <(sed -nE 's/^[^#]*\/([A-Za-z]+)\.lean \| proof \| [^|]*\.lean .*/\1/p' "$guard/manifest.txt"); set -- "${all[@]}"; }
 mkdir -p "$work" "$answers" "$root/target/proof/breaks"
@@ -94,4 +104,5 @@ rm -rf "$work/batches"
 mkdir -p "$work/batches"
 for proofs in "$@"; do split -l "$batch" -a 3 "$work/$proofs/list" "$work/batches/$proofs."; done
 find "$work/batches" -type f | LC_ALL=C sort | xargs -r -P "$jobs" -L1 bash "$0" --ask
+for proofs in "$@"; do for theorem in $(asked "$proofs"); do echo "$proofs $theorem"; done; done | xargs -r -P "$jobs" -L1 bash "$0" --mix
 for proofs in "$@"; do finish "$proofs"; done

@@ -111,12 +111,15 @@ def leave (n : Int64) : Int64 := n - 1
 def replaced (n : Int64) : Int64 := if n < 9 then 9 else n
 def changes (n : Int64) : Bool := n < 9
 def mayFill (own count : Int64) : Bool := own == 3 && count < 32
+def most : Int64 := 8
 end demo.Rules
 EOS
 sed -i.bak 's/sum::twice(1)/sum::twice(1) + rules::enter(1) + rules::leave(1) + rules::replaced(1) + rules::changes(1) + rules::may_fill(1, 1)/' "$work/$crate/src/lib.rs"
 cat > "$tools/RulesProofs.lean" <<'EOS'
 import rules
+import Std.Tactic.BVDecide
 namespace demo.Rules
+def Small (n : Int64) : Prop := 0 ≤ n ∧ n < most
 theorem fill_iff (own count : Int64) : mayFill own count = true ↔ own = 3 ∧ count < 32 := by simp [mayFill]
 theorem around (n : Int64) : leave (enter n) = n := by simp [leave, enter]
 theorem guard (own count : Int64) : mayFill own count = true → count < 32 := by simp [mayFill]
@@ -131,6 +134,10 @@ theorem limit (n : Int64) : replaced n ≥ 9 := by
   split
   · decide
   · next h => exact Int64.not_lt.mp h
+theorem small (n : Int64) (fits : Small n) : enter n ≤ 8 := by
+  simp only [Small, most, enter] at *; bv_decide
+theorem ends (n : Int64) (from_zero : 0 ≤ n) : changes n = true ↔ n < 9 ∧ leave n ≤ enter n := by
+  simp only [changes, leave, enter, decide_eq_true_iff]; constructor <;> intro h <;> bv_decide
 end demo.Rules
 EOS
 judge Rules
@@ -145,6 +152,9 @@ accepts guard 'mayFill always-false (true)'
 expects 'owner: it is real code for chosen inputs only: it only runs inputs that somebody chose'
 accepts mixed 'together idle (true)'
 accepts limit 'replaced always-2147483647 (true)'
+# [PROOF-GUARD-MIXES] A limit of nothing behind a word of the proof file, and useless functions that each answer something else.
+accepts small 'most := 0'
+accepts ends 'changes := false'
 
 # [PROOF-GUARD-WAITING] However the tool finds its files, one in the waiting folder changes nothing it says.
 judge Honest

@@ -151,6 +151,14 @@ fn constants(kind: &str) -> &'static [Constant] {
     }
 }
 
+/// What a definition without parameters is as nothing: zero, no, or empty. Nothing where that is what ships.
+pub(super) fn nothing(answer: &str, body: &str) -> Option<(String, String)> {
+    let (called, value) = constants(answer)
+        .iter()
+        .find(|(name, _)| ["0", "false", "empty", "none"].contains(name))?;
+    (body.trim() != *value).then(|| (always(called), (*value).to_owned()))
+}
+
 /// The useless answers of a definition with these parameters, and what each break is called. An answer of several parts is
 /// broken in one part at a time.
 pub(super) fn answers(

@@ -231,8 +231,13 @@ fn answers(name: &str, definition: &str, owned: &Owned) -> Option<(Ways, Ways)> 
         alone.extend(useless);
         return Some((alone, Vec::new()));
     }
-    let is_name = records::groups(parameters).next().is_none();
-    Some((alone, if is_name { Vec::new() } else { useless }))
+    if records::groups(parameters).next().is_some() {
+        return Some((alone, useless));
+    }
+    // A name for a value: with a limit of nothing, a theorem that assumes something below the limit says nothing.
+    let nothing = useless::nothing(answer, body).map(broken);
+    alone.extend(nothing);
+    Some((alone, Vec::new()))
 }
 
 /// Another answer everywhere, and for a single value of the first number, each as the end of the definition.
