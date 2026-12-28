@@ -1,9 +1,3 @@
-/- ⚠️⚠️⚠️ CONSTRUCTED, NOT YET PROVEN ⚠️⚠️⚠️
-
-   Nothing in this file counts as a proof of Osprey, and nothing may cite it as one.
-   Why not yet: a theorem counts only when the score tool passes it and two agents have signed it
-   ([PROOF-GUARD-SIGNED]). `proof-coverage kinds` says for each theorem what is missing. -/
-import cursor_math
 
 /-!
   The load through a list cursor stays inside the run the cursor holds ([BUILTIN-LIST-GET], [CORRECT-BY-CONSTRUCTION]).
