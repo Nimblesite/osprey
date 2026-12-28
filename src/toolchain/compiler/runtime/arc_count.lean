@@ -1,7 +1,7 @@
 /-!
 [MATH-CODE-C] [CORRECT-BY-CONSTRUCTION] [GC-ARC-PERCEUS] The ARC backend's decisions on a block's count. The
 runtime's build writes `arc_count.h` from this file and `memory_arc.c` runs those functions; it has no count
-arithmetic of its own. `ArcCountProofs.lean` proves them for every count and every sequence of calls.
+arithmetic of its own. `ArcCountProofs.lean` is about what they answer for every count.
 
 C widens the header's 32-bit count, asks, and stores the answer back. Not proved: that load and store, which
 block they are done on, the registry, the reclaim and the lock.

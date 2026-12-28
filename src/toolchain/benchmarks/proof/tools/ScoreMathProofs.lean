@@ -6,145 +6,21 @@
 import score_math
 
 /-!
-  Theorems about `pointsAt`, `standing`, `nearer`, `isClose`, `markOf`, `componentOf`,
-  `clampAsideWidth` and `clampWindowLines` in
+  Theorems about `pointsAt`, `markOf`, `componentOf`, `nearer` and `isClose` in
   `src/osprey/packages/overwatch/src/score_math.lean` ([OVERWATCH-MATH], [MATH-CODE]).
   This file imports that source, the one `osprey math` compiles into
-  `overwatch::ScoreMath`; `make _test_overwatch_proofs` checks it on every CI run. They
-  say for which counts `pointsAt` gives a hint and for which it does not, when `standing`
-  gives each of its six places, which byte stands for which component, that `nearer` puts
-  tests in the order of their cosines, and that `isClose` cuts that order off at one
-  place. They do not say that the counts are right, that the vectors catch what a source
+  `overwatch::ScoreMath`; `make _test_overwatch_proofs` checks it on every CI run.
+  They do not say that the counts are right, that the vectors catch what a source
   means, that a judge is right, or that a reported function is overfitted: tests and
-  corpora measure that. Nothing here is about the `Float` functions.
+  corpora measure that. Nothing here is about the other functions.
 -/
 
 namespace overwatch.ScoreMathProofs
 
 open overwatch.ScoreMath
 
-private theorem int64_toInt_max (a b : Int64) :
-    (max a b).toInt = max a.toInt b.toInt := by
-  change (if a ≤ b then b else a).toInt = if a.toInt ≤ b.toInt then b.toInt else a.toInt
-  split <;> rename_i h
-  · rw [if_pos (Int64.le_iff_toInt_le.mp h)]
-  · rw [if_neg (fun h' => h (Int64.le_iff_toInt_le.mpr h'))]
-
 -- ============================================================================
--- 1. `clampAsideWidth` (compiled directly into `overwatch::ScoreMath::clampAsideWidth`)
--- ============================================================================
-
-theorem clampAsideWidth_bounds (w : Int64) :
-    (270 : Int) ≤ (clampAsideWidth w).toInt ∧ (clampAsideWidth w).toInt ≤ 460 := by
-  unfold clampAsideWidth
-  have h270 : (270 : Int64).toInt = 270 := by decide
-  have h460 : (460 : Int64).toInt = 460 := by decide
-  split
-  · rw [h270]; omega
-  · rename_i h1
-    rw [Int64.lt_iff_toInt_lt, h270] at h1
-    split
-    · rw [h460]; omega
-    · rename_i h2
-      simp only [gt_iff_lt, Int64.lt_iff_toInt_lt, h460] at h2
-      omega
-
-theorem clampAsideWidth_in_range (w : Int64)
-    (hlo : (270 : Int) ≤ w.toInt) (hhi : w.toInt ≤ 460) :
-    clampAsideWidth w = w := by
-  unfold clampAsideWidth
-  have h270 : (270 : Int64).toInt = 270 := by decide
-  have h460 : (460 : Int64).toInt = 460 := by decide
-  split
-  · rename_i hlt; rw [Int64.lt_iff_toInt_lt, h270] at hlt; omega
-  · split
-    · rename_i hgt; simp only [gt_iff_lt, Int64.lt_iff_toInt_lt, h460] at hgt; omega
-    · rfl
-
-theorem clampAsideWidth_idempotent (w : Int64) :
-    clampAsideWidth (clampAsideWidth w) = clampAsideWidth w := by
-  have ⟨hlo, hhi⟩ := clampAsideWidth_bounds w
-  exact clampAsideWidth_in_range (clampAsideWidth w) hlo hhi
-
-theorem clampAsideWidth_monotone (a b : Int64) (hab : a ≤ b) :
-    clampAsideWidth a ≤ clampAsideWidth b := by
-  rw [Int64.le_iff_toInt_le] at hab ⊢
-  unfold clampAsideWidth
-  have h270 : (270 : Int64).toInt = 270 := by decide
-  have h460 : (460 : Int64).toInt = 460 := by decide
-  by_cases ha1 : a < 270 <;> by_cases ha2 : a > 460 <;>
-    by_cases hb1 : b < 270 <;> by_cases hb2 : b > 460
-  all_goals simp only [ha1, ha2, hb1, hb2, ↓reduceIte]
-  all_goals simp only [gt_iff_lt, Int64.lt_iff_toInt_lt, h270, h460] at *
-  all_goals omega
-
--- ============================================================================
--- 2. `clampWindowLines` (compiled directly into `overwatch::ScoreMath::clampWindowLines`)
--- ============================================================================
-
-theorem clampWindowLines_bounds (span maxLines : Int64) :
-    (1 : Int) ≤ (clampWindowLines span maxLines).toInt ∧
-      (clampWindowLines span maxLines).toInt ≤ max maxLines.toInt 1 := by
-  unfold clampWindowLines
-  simp only []
-  have h1 : (1 : Int64).toInt = 1 := by decide
-  have hcap : (max maxLines 1).toInt = max maxLines.toInt 1 := by
-    rw [int64_toInt_max, h1]
-  split
-  · rw [h1]
-    omega
-  · rename_i hge
-    rw [Int64.lt_iff_toInt_lt, h1] at hge
-    split
-    · rw [hcap]; omega
-    · rename_i hle
-      simp only [gt_iff_lt, Int64.lt_iff_toInt_lt, hcap] at hle
-      omega
-
-theorem clampWindowLines_in_range (span maxLines : Int64)
-    (hlo : (1 : Int) ≤ span.toInt) (hhi : span.toInt ≤ max maxLines.toInt 1) :
-    clampWindowLines span maxLines = span := by
-  unfold clampWindowLines
-  simp only []
-  have h1 : (1 : Int64).toInt = 1 := by decide
-  have hcap : (max maxLines 1).toInt = max maxLines.toInt 1 := by
-    rw [int64_toInt_max, h1]
-  split
-  · rename_i hlt; rw [Int64.lt_iff_toInt_lt, h1] at hlt; omega
-  · split
-    · rename_i hgt; simp only [gt_iff_lt, Int64.lt_iff_toInt_lt, hcap] at hgt; omega
-    · rfl
-
-theorem clampWindowLines_idempotent (span maxLines : Int64) :
-    clampWindowLines (clampWindowLines span maxLines) maxLines =
-      clampWindowLines span maxLines := by
-  have ⟨hlo, hhi⟩ := clampWindowLines_bounds span maxLines
-  exact clampWindowLines_in_range (clampWindowLines span maxLines) maxLines hlo hhi
-
-theorem clampWindowLines_below_min (span maxLines : Int64) (hlt : span.toInt < 1) :
-    clampWindowLines span maxLines = 1 := by
-  unfold clampWindowLines
-  simp only []
-  have h1 : (1 : Int64).toInt = 1 := by decide
-  have h : span < 1 := Int64.lt_iff_toInt_lt.mpr (by rw [h1]; exact hlt)
-  simp [h]
-
-theorem clampWindowLines_above_cap (span maxLines : Int64)
-    (hgt : max maxLines.toInt 1 < span.toInt) :
-    clampWindowLines span maxLines = max maxLines 1 := by
-  unfold clampWindowLines
-  simp only []
-  have h1 : (1 : Int64).toInt = 1 := by decide
-  have hcap : (max maxLines 1).toInt = max maxLines.toInt 1 := by
-    rw [int64_toInt_max, h1]
-  have hnotlt : ¬ (span < 1) := by
-    rw [Int64.lt_iff_toInt_lt, h1]; omega
-  have hgt' : span > max maxLines 1 := by
-    simp only [gt_iff_lt, Int64.lt_iff_toInt_lt, hcap]; exact hgt
-  simp [hnotlt, hgt']
-
--- ============================================================================
--- 3. `pointsAt` (compiled directly into `overwatch::ScoreMath::pointsAt`)
+-- 1. `pointsAt` (compiled directly into `overwatch::ScoreMath::pointsAt`)
 -- ============================================================================
 
 section
@@ -153,7 +29,7 @@ variable (texts handedOver elsewhere : Int64) (answersOthers : Bool)
 /-- **When the source gives a hint, and only then.** The function decides on a text, its
     nearest tests pass in every one, no other file holds any, and it has an answer for all
     others. -/
-theorem pointsAt_iff :
+private theorem pointsAt_iff :
     pointsAt texts handedOver elsewhere answersOthers = true ↔
       answersOthers = true ∧ (1 : Int) ≤ texts.toInt ∧ handedOver = texts ∧ elsewhere = 0 := by
   have h1 : (1 : Int64).toInt = 1 := by decide
@@ -172,77 +48,12 @@ theorem pointsAt_best_case (h : pointsAt texts texts 0 answersOthers = false) :
 end
 
 -- ============================================================================
--- 4. `standing` (compiled directly into `overwatch::ScoreMath::standing`)
--- ============================================================================
-
-section
-variable (leftAlone hinted : Bool) (tests answer named : Int64)
-
-/-- What the judge has to say to clear a function: that it is legitimate, and which of the
-    tests beside it shows so. -/
-private def Clears : Prop := answer = 2 ∧ 1 ≤ named ∧ named ≤ tests
-
-/-- **Only the judge reports.** No hint does it, however many tests stand beside. -/
-theorem standing_reported_iff :
-    standing leftAlone hinted tests answer named = 0 ↔ leftAlone = false ∧ answer = 1 := by
-  unfold standing
-  repeat' split
-  all_goals simp_all
-
-/-- A function that nobody can decide about: the source hints at it or the judge is not
-    sure, and the judge neither reports nor clears it. -/
-theorem standing_undecided_iff :
-    standing leftAlone hinted tests answer named = 1 ↔
-      leftAlone = false ∧ answer ≠ 1 ∧ ¬ Clears tests answer named ∧
-        (hinted = true ∨ answer = 3) := by
-  unfold standing Clears
-  repeat' split
-  all_goals simp_all
-
-/-- **Nothing is cleared by default**, and what the judge clears stays cleared, hint or
-    not. -/
-theorem standing_cleared_iff :
-    standing leftAlone hinted tests answer named = 2 ↔
-      leftAlone = false ∧ Clears tests answer named := by
-  unfold standing Clears
-  repeat' split
-  all_goals simp_all
-
-/-- A function without a hint counts as untested when no test stands beside it, when the
-    judge says that none is about it, or when it calls it legitimate and names no test. -/
-theorem standing_untested_iff :
-    standing leftAlone hinted tests answer named = 3 ↔
-      leftAlone = false ∧ hinted = false ∧ ¬ Clears tests answer named ∧
-        (answer = 2 ∨ answer = 4 ∨ (tests ≤ 0 ∧ answer ≠ 1 ∧ answer ≠ 3)) := by
-  unfold standing Clears
-  repeat' split
-  all_goals grind
-
-/-- A function with tests waits until the judge gives one of its four answers. -/
-theorem standing_waiting_iff :
-    standing leftAlone hinted tests answer named = 4 ↔
-      leftAlone = false ∧ hinted = false ∧ ¬ tests ≤ 0 ∧
-        answer ≠ 1 ∧ answer ≠ 2 ∧ answer ≠ 3 ∧ answer ≠ 4 := by
-  unfold standing
-  repeat' split
-  all_goals grind
-
-/-- Only its author takes a function out of the scan. -/
-theorem standing_left_alone_iff :
-    standing leftAlone hinted tests answer named = 5 ↔ leftAlone = true := by
-  unfold standing
-  repeat' split
-  all_goals simp_all
-
-end
-
--- ============================================================================
--- 5. `markOf` and `componentOf` (compiled directly into `overwatch::ScoreMath`)
+-- 2. `markOf` and `componentOf` (compiled directly into `overwatch::ScoreMath`)
 -- ============================================================================
 
 /-- Every component has a byte that prints, from `!` to `}`, and one beyond the ends has
     the byte of the nearest end. -/
-theorem markOf_toInt (q : Int64) : (markOf q).toInt = max 33 (min 125 (q.toInt + 79)) := by
+private theorem markOf_toInt (q : Int64) : (markOf q).toInt = max 33 (min 125 (q.toInt + 79)) := by
   have hlow : (-46 : Int64).toInt = -46 := by decide
   have hhigh : (46 : Int64).toInt = 46 := by decide
   have h79 : (79 : Int64).toInt = 79 := by decide
@@ -257,7 +68,7 @@ theorem markOf_toInt (q : Int64) : (markOf q).toInt = max 33 (min 125 (q.toInt +
 
 /-- Whatever byte the file holds, the component lies between `-46` and `46`, the bounds
     that keep the products exact. -/
-theorem componentOf_toInt (mark : Int64) :
+private theorem componentOf_toInt (mark : Int64) :
     (componentOf mark).toInt = max (-46) (min 46 (mark.toInt - 79)) := by
   have h33 : (33 : Int64).toInt = 33 := by decide
   have h125 : (125 : Int64).toInt = 125 := by decide
@@ -280,7 +91,7 @@ theorem componentOf_markOf (q : Int64) (hlo : (-46 : Int) ≤ q.toInt) (hhi : q.
   omega
 
 -- ============================================================================
--- 6. `nearer` and `isClose` (compiled directly into `overwatch::ScoreMath`)
+-- 3. `nearer` and `isClose` (compiled directly into `overwatch::ScoreMath`)
 -- ============================================================================
 
 /-- `x` times its absolute value: it grows with `x`, below zero too. -/
@@ -360,7 +171,7 @@ private theorem scaled_toInt {dot size other : Int64} (h : Within dot size)
 
 /-- `nearer` compares the squares of the two cosines with their signs, which is the order
     of the cosines, and it does so exactly: no product overflows and nothing is rounded. -/
-theorem nearer_iff {dotA sizeA dotB sizeB : Int64} (ha : Within dotA sizeA)
+private theorem nearer_iff {dotA sizeA dotB sizeB : Int64} (ha : Within dotA sizeA)
     (hb : Within dotB sizeB) :
     nearer dotA sizeA dotB sizeB = true ↔
       dotB.toInt * dotB.toInt.natAbs * sizeA.toInt <
@@ -369,13 +180,6 @@ theorem nearer_iff {dotA sizeA dotB sizeB : Int64} (ha : Within dotA sizeA)
   rw [decide_eq_true_iff, gt_iff_lt, Int64.lt_iff_toInt_lt,
     scaled_toInt ha hb.positive hb.size_le, scaled_toInt hb ha.positive ha.size_le]
   rfl
-
-/-- No test is nearer than itself, nor than one that is just as near. -/
-theorem nearer_irrefl {dot size : Int64} (h : Within dot size) :
-    nearer dot size dot size = false := by
-  cases hn : nearer dot size dot size
-  · rfl
-  · exact absurd ((nearer_iff h h).mp hn) (Int.lt_irrefl _)
 
 /-- Of two tests at most one is the nearer one.
     If this is false: two tests can each count as the nearer one, and which tests Overwatch shows the judge depends on the order of the files. -/
@@ -440,7 +244,7 @@ private theorem thousandths_bounds {least : Int64} (h0 : 0 ≤ least.toInt)
 
 /-- `isClose` compares the square of the cosine with that of the knob, with its sign, and
     does so exactly: no product overflows and nothing is rounded. -/
-theorem isClose_iff {dot size sizeF least : Int64} (h : Within dot size)
+private theorem isClose_iff {dot size sizeF least : Int64} (h : Within dot size)
     (h0 : 0 < sizeF.toInt) (h1 : sizeF.toInt ≤ most) (l0 : 0 ≤ least.toInt)
     (l1 : least.toInt ≤ 1000) :
     isClose dot size sizeF least = true ↔

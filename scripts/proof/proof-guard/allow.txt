@@ -93,12 +93,9 @@ src/toolchain/benchmarks/proof/README.md | 3 lines | which Lean files the kernel
 
 # Lines that say a theorem is explanatory or that nothing is proven.
 docs/messaging/overwatch.md | 1 lines | says that Overwatch is not proven
-docs/plans/safety/memory-safety-and-compile-time-ownership.md | The theorems about the compiled `held_init` | an open item that says these theorems do not count
 docs/plans/tooling/overwatch.md | with explanatory theorems | says that the theorems are explanatory
 docs/specs/compiler/0018-MemoryManagement.md | The Lean theorems about the LLVM IR of `single_owner.test.osp` | says that they are explanatory
 docs/specs/compiler/0018-MemoryManagement.md | #theorems-about-emitted-code-ir-lean-emitted | a link beside the sentence that says it is explanatory
-docs/specs/language/0011-LightweightFibersAndConcurrency.md | **The holder count is tested, not proven.** | says that it is not proven
-docs/specs/language/0011-LightweightFibersAndConcurrency.md | Those theorems are explanatory | says that they are explanatory
 docs/specs/tooling/Overwatch.md | 3 lines | a section that opens by saying its theorems are explanatory
 src/osprey/packages/overwatch/README.md | checks the explanatory theorems about | says that they are explanatory
 src/toolchain/website/src/_includes/proof-trace.njk | 1 lines | the warning that the example is explanatory

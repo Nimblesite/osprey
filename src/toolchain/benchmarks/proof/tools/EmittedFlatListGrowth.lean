@@ -236,8 +236,10 @@ theorem flat_next_cap_overflow_zero (cap : Int)
     run EmittedListRt.«osp_list_flat_next_cap» [.int cap] = .ok (.int 0) := by
   rw [flat_next_cap_exact, hpos, hbig1, hbig2]
   rfl
-/-- Concrete growth-schedule and overflow-boundary witnesses. -/
-theorem flat_next_cap_schedule :
+
+/-- Not a claim: answers for given capacities. It counts for nothing. A wrong program makes one of these answers wrong, so the gate can show that
+    Lean's kernel itself refuses it. -/
+private theorem flat_next_cap_schedule :
     run EmittedListRt.«osp_list_flat_next_cap» [.int 0] = .ok (.int 64) ∧
     run EmittedListRt.«osp_list_flat_next_cap» [.int (-5)] = .ok (.int 64) ∧
     run EmittedListRt.«osp_list_flat_next_cap» [.int 64] = .ok (.int 256) ∧
@@ -248,5 +250,28 @@ theorem flat_next_cap_schedule :
     run EmittedListRt.«osp_list_flat_next_cap» [.int 1073741824] = .ok (.int 0) ∧
     run EmittedListRt.«osp_list_flat_next_cap» [.int 9223372036854775807] = .ok (.int 0) := by
   refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩ <;> kernel_rfl
+
+/-- A full buffer gets a bigger one whose size fits an `int32_t`, or, from 2^30 elements up, the append is refused.
+    If false: an append copies a full list into a buffer that is no bigger and writes past its end, or a list that
+    still has room to grow is refused. -/
+theorem flat_next_cap_grows (cap : Int) :
+    ∃ next : Int, run EmittedListRt.«osp_list_flat_next_cap» [.int cap] = .ok (.int next) ∧
+      ((asSigned 64 cap < next ∧ 0 < next ∧ next < 2147483648) ∨ (next = 0 ∧ 1073741824 ≤ asSigned 64 cap)) := by
+  refine ⟨_, flat_next_cap_exact cap, ?_⟩
+  have least_of : ∀ {a b : Int}, intLt a b = false → b ≤ a := fun no =>
+    Int.not_lt.mp fun h => Bool.noConfusion (no.symm.trans ((intLt_iff _ _).mpr h))
+  cases least : intLt (asSigned 64 cap) 1
+  · have positive : 0 < asSigned 64 cap := Int.lt_of_lt_of_le (by decide) (least_of least)
+    have bigger : ∀ k : Int, 1 < k → asSigned 64 cap < asSigned 64 cap * k := fun k more =>
+      Int.lt_of_le_of_lt (Int.le_of_eq (Int.mul_one _).symm) (Int.mul_lt_mul_of_pos_left more positive)
+    cases few : intLt (asSigned 64 cap) 4096
+    · cases some' : intLt (asSigned 64 cap) 1073741824
+      · exact Or.inr ⟨rfl, least_of some'⟩
+      · exact Or.inl ⟨bigger 2 (by decide), Int.lt_trans positive (bigger 2 (by decide)),
+          Int.mul_lt_mul_of_pos_right ((intLt_iff _ _).mp some') (by decide)⟩
+    · exact Or.inl ⟨bigger 4 (by decide), Int.lt_trans positive (bigger 4 (by decide)),
+        Int.lt_trans (Int.mul_lt_mul_of_pos_right ((intLt_iff _ _).mp few) (by decide)) (by decide)⟩
+  · exact Or.inl ⟨Int.lt_trans ((intLt_iff _ _).mp least) (show (1 : Int) < 64 by decide),
+      show (0 : Int) < 64 by decide, show (64 : Int) < 2147483648 by decide⟩
 
 end EmittedFlatListGrowth

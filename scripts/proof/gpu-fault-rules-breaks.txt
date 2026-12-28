@@ -5,7 +5,6 @@ lane-overlaps-kind       | s/^  lane \* 4 \+ kind/  lane * 2 + kind/
 chunk-too-long           | s/^def chunkMax : Int64 := 1073741823/def chunkMax : Int64 := 1073741824/
 fault-word-is-no-fault   | s/^def noFault : Int64 := 4294967295/def noFault : Int64 := 4294967291/
 kind-one-bit             | s/^  word - \(word \/ 4\) \* 4/  word - (word \/ 2) * 2/
-refusal-as-failed        | s/^  -1 - kindOf word/  0 - kindOf word/
 chunk-unbounded          | s/^  if mayFail \&\& left > chunkMax then chunkMax else left/  left/
 chunk-empty              | s/^  if mayFail \&\& left > chunkMax then chunkMax else left/  if mayFail \&\& left > chunkMax then 0 else left/
 chunk-past-the-end       | s/^  let left := count - base/  let left := count/

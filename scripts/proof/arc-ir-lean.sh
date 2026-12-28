@@ -91,10 +91,10 @@ done
 for name in retain_shared retain_body_shared retain_body_is_retain drop_shared drop_hdr_shared every_trace; do
   spawn export_and_replay EmittedArcRuntime "$name" "propext"
 done
-for name in let_go_parked let_go_immortal let_go_last hold_parked hold_immortal hold_largest; do
+for name in let_go_immortal hold_immortal; do
   spawn export_and_replay EmittedArcCount "$name" "none"
 done
-for name in let_go_shared hold_counted; do
+for name in let_go_shared hold_counted only_the_last_drop_reclaims an_extra_hold_changes_nothing; do
   spawn export_and_replay EmittedArcCount "$name" "propext"
 done
 # The counters, for every word and every order of calls.

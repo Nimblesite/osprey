@@ -23,8 +23,8 @@ def upperLow (aLo bLo : Int64) : Int64 := max aLo bLo
 /-- The greatest number in both intervals, and the greatest `min` of two numbers from them. -/
 def lowerHigh (aHi bHi : Int64) : Int64 := min aHi bHi
 
-/-- Whether every count shifts by itself: none is negative and none is a whole word or more. -/
-def countKnown (cLo cHi : Int64) : Bool := cLo >= 0 && cHi <= 63
+/-- Whether every count shifts by itself: there is one, none is negative and none is a whole word or more. -/
+def countKnown (cLo cHi : Int64) : Bool := cLo >= 0 && cLo <= cHi && cHi <= 63
 
 /-- The least `shiftRight` of a number from `aLo` on by a count of the interval. Shifting
     moves a number toward `0`, or toward `-1` when it is negative. -/

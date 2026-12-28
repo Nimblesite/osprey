@@ -14,6 +14,76 @@ as it ships, a `false` is an error of this file. -/
 
 open Lean Meta
 
+namespace Breaks
+
+/-- The cells of an answer that are shown: the first few hold what a signer's small numbers can reach. -/
+def shownCells : Nat := 32
+
+/-- The numbers in `answer`, which has this type, with a flag as one or zero. -/
+partial def plain (code : Name) (answer type : Expr) : MetaM (List String) := do
+  let type ← whnf type
+  if let some (_, fields) ← recordOf type then
+    let parts ← fields.zipIdx.mapM fun (field, i) => plain code (.proj type.constName! i answer) field
+    return parts.toList.flatten
+  if let .forallE _ cell held _ := type then
+    unless cell.isConstOf ``Int64 do throwError "{code} answers no number and no flag"
+    let parts ← (List.range shownCells).mapM fun at_ => do plain code (mkApp answer (← mkAppM ``Int64.ofNat #[mkNatLit at_])).headBeta held
+    return parts.flatten
+  let number ← match type.getAppFn.constName with
+    | ``Prod => return (← plain code (← mkAppM ``Prod.fst #[answer]) type.appFn!.appArg!) ++ (← plain code (← mkAppM ``Prod.snd #[answer]) type.appArg!)
+    | ``Bool => mkAppM ``Bool.toNat #[answer]
+    | ``Int64 => mkAppM ``Int64.toInt #[answer]
+    | ``UInt64 => mkAppM ``UInt64.toNat #[answer]
+    | ``BitVec => mkAppM ``BitVec.toNat #[answer]
+    | ``Int | ``Nat => pure answer
+    | _ => throwError "{code} answers no number and no flag"
+  match Kernel.whnf (← getEnv) {} number with
+    | .ok (.app sign size) => match Kernel.whnf (← getEnv) {} size with
+      | .ok size => return [toString (mkApp sign size)]
+      | _ => throwError "Lean cannot work out {code}"
+    | .ok value => return [toString value]
+    | _ => throwError "Lean cannot work out {code}"
+
+/-- A value of this type from the first of the numbers, the types it took, and the numbers left. A record takes one for each field. -/
+partial def named (type : Expr) (given : List Int) : MetaM (Expr × List String × List Int) := do
+  if let some (made, fields) ← recordOf type then
+    let (values, types, given) ← fields.foldlM (init := (#[], [], given)) fun (values, types, given) field => do
+      let (value, type, given) ← named field given
+      return (values.push value, types ++ type, given)
+    return (mkAppN (mkConst made) values, types, given)
+  let number :: given := given | throwError "the signature names too few values"
+  sampleOwn type
+  return (← mkAppOptM ``Sampled.near #[some type, none, some (toExpr number)], [if type.isForall then "cells" else toString type.getAppFn.constName], given)
+
+/-- An answer that is a tree, a list or a text, as Lean writes it. -/
+unsafe def written (answer : Expr) : MetaM String := do
+  for name in (← inferType answer).getUsedConstants do
+    if ownModule (← getEnv) name then discard <| liftCommandElabM (Elab.applyDerivingHandlers ``Repr #[name])
+  let text ← evalExpr (List String) (← mkAppM ``List #[mkConst ``String]) (← mkListLit (mkConst ``String) [← mkAppM ``reprStr #[answer]])
+  return " ".intercalate ((text.head!.splitOn "\n").map (·.trim))
+
+/-- `types<TAB>answer` of the definition `code` for these numbers, one for each parameter, or for each field of a record. -/
+unsafe def answered (code : Name) (given : Array Int) : MetaM String := do
+  let info ← getConstInfo code
+  sampleTexts code
+  forallTelescope info.type fun parameters answers => do
+    let mut values := #[]
+    let mut types := []
+    let mut rest := given.toList
+    for parameter in parameters do
+      let type := (← inferType parameter).replaceFVars (parameters.extract 0 values.size) values
+      let (value, taken, left) ← named type rest
+      values := values.push value
+      types := types ++ taken
+      rest := left
+    unless rest.isEmpty do throwError "{code} takes {types.length} values, and the signature names {given.size}"
+    let answer := mkAppN (mkConst code) values
+    let shown ← if overTrees (← getEnv) code then written answer
+      else pure (" ".intercalate (← plain code answer (answers.replaceFVars parameters values)))
+    return s!"{" ".intercalate types}\t{shown}"
+
+end Breaks
+
 /-- With `--near INPUT` the numbers of INPUT are tried in every place, and no sample. `--answer INPUT MODULE DEFINITION` says
 what the definition answers. -/
 unsafe def main (args : List String) : IO UInt32 := do

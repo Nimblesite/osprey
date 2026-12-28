@@ -195,7 +195,7 @@ impl Book {
                     if only_flags(&types) {
                         let _new = rows.insert(one.input.split_whitespace().collect::<Vec<_>>());
                     } else {
-                        ordinary = ordinary || is_ordinary(operands(&types, &one.input));
+                        ordinary = ordinary || shows_ordinary(&types, &one.input);
                     }
                 }
             }
@@ -487,6 +487,16 @@ fn sessions(messages: &str) -> BTreeSet<String> {
 fn only_flags(types: &str) -> bool {
     let mut types = types.split_whitespace().peekable();
     types.peek().is_some() && types.all(|t| t == "Bool" || t == "i1")
+}
+
+/// Whether a break changes the answer for an ordinary input. What a function that takes
+/// nothing works on is a state with flags in it, so one ordinary number there is enough.
+fn shows_ordinary(types: &str, input: &str) -> bool {
+    if types.trim().is_empty() {
+        input.trim().is_empty() || input.split_whitespace().any(is_ordinary)
+    } else {
+        is_ordinary(operands(types, input))
+    }
 }
 
 /// `input` without the width that a function over words of any width takes first.
