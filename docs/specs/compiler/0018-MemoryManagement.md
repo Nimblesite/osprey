@@ -213,6 +213,14 @@ Today a block refused by the system ends the run as a full heap does: status 71 
 - **Compiled code never receives a null block or a null text.** This covers records, lists, maps, joined text and every builtin that answers fresh text or a list, such as `osName()`, `tempDir()` and `substring`.
 - **A refusal is never another failure.** `jsonGet` does not call a key missing, `httpResponseBody` a handle unknown, `env` a variable unset or `input` the end of input because a copy was refused.
 
+**Direction, not built.** Three agents examined what should replace the stop on 28 December 2026, with measurements and opened sources; two of the three agree on this order, the third has not answered, and it changes what the language promises, so it waits for the owner's word ([the plan](../../plans/safety/memory-safety-and-compile-time-ownership.md#runtime-hardening)):
+
+1. **A memory budget per fiber**, `spawn(memory: n)` beside `spawn(deadline:)`. A fiber that passes its budget ends at its next poll by the path a deadline takes: its `finally` clauses run and its `await` answers an `Error`. Running out of memory is then handled once for each piece of work and never for each operation.
+2. **A cache cell that the runtime empties itself** before it refuses a block. Reading the cell is an effect, so that [MEM-OPAQUE](#collection-is-unobservable-mem-opaque) holds.
+3. **A notice at an early mark**, which a program can lose the race against.
+
+Rejected: an operation performed at the refusal whose handler has to return (in the programs measured, compiled code was the one refused in 7% of ARC refusals, and the handler's write was lost when the cache itself was growing); unwinding out of the allocator; a reservation counted in bytes. None of the three promises this: the main program has no budget; a budget counts by allocating thread and one large builtin can pass it before the next poll; past all three, the run still stops with status 71.
+
 Some builtins that do much work before they answer (`readFile`, `jsonParse`, `jsonEncode`, `runStdout`, the directory and GPU buffer calls) still answer an `Error` that says `out of memory`. A stack that is exhausted also ends the run with status 71.
 
 ### Conservative Tracing GC [GC-TRACE-CONSERVATIVE]
