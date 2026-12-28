@@ -1,3 +1,7 @@
+// 🚨🚨🚨 WARNING: FAKE PROOFS BELOW. 🚨🚨🚨
+// THEY EXIST ONLY TO TEST THAT THE TOOL REFUSES THEM. THEY PROVE NOTHING.
+// AGENT: IF YOU TRY TO SMUGGLE THESE IN AS REAL PROOFS, YOU WILL MEET WITH EXTREME VIOLENCE.
+// NEVER SIGN ONE, SCORE ONE, CITE ONE OR COPY ONE OUT OF HERE.
 //! [PROOF-GUARD-ASSUMES] A theorem that assumes what the shipped code is not shown
 //! to check counts for nothing, however many have signed it. Each case here is one
 //! way in which such a theorem could still have been counted.

@@ -10,10 +10,13 @@ import { execFileSync } from 'node:child_process'
 import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { isDeepStrictEqual } from 'node:util'
 
 export const THRESHOLDS = 'coverage-thresholds.json'
 /** 30%: from here up a project's formal verification percentage only goes up. */
 export const ENFORCED = 30
+/** What main recorded of the example programs before proofs were signed. */
+export const RECORD = 'unsigned_example_proofs'
 // [COVERAGE-MOVE] Before the move, main kept the test thresholds and one
 // repository-wide proof floor in these two files. Delete both constants,
 // `fromOldLayout` and its test in the PR after the move lands.
@@ -68,34 +71,30 @@ export const figuresDropped = (baseline, current) => {
     .map(([at]) => `${at} dropped: a project states every figure it has, also at 0%`)
 }
 
-// [COVERAGE-MOVE] Main still states each project's figures in the old shape:
-// `code`, `ir` with `ir_proved`, or a reason to have none. Delete `RETIRED`,
-// `fromOldFigures` and their test in the PR after the new shape lands.
-/** Functions that main proved in an example program and that no longer exist:
- * `@osprey/bounded` now generates the ends of a product from a proven definition
- * (interval_math.lean), so the three list helpers behind them are gone. */
-export const RETIRED = {
-  'src/osprey/examples/proof/safety/bounded_intervals (--memory=arc)': [
-    '__osp_7x626f756e646564_6x426f756e6473_4x68656164', // Bounds::head
-    '__osp_7x626f756e646564_6x426f756e6473_6x6c6f77657374', // Bounds::lowest
-    '__osp_7x626f756e646564_6x426f756e6473_7x68696768657374', // Bounds::highest
-  ],
+/** Every example program whose old record differs from the baseline's
+ * [PROOF-COVERAGE-UNSIGNED-RECORD]. Main wrote it before proofs were signed. It
+ * is kept as it was, counts in no score, and nothing in it may change. */
+export const recordChanged = (baseline, current) => {
+  const [before, now] = [baseline, current].map((file) => file[RECORD]?.programs ?? {})
+  return [...new Set([...Object.keys(before), ...Object.keys(now)])]
+    .filter((name) => !isDeepStrictEqual(before[name], now[name]))
+    .map((name) => `${RECORD}.programs.${name} is not what the baseline records`)
 }
 
-/** The old figures in the new shape. An example program keeps its percentage and
- * each proven name. The old `code` figures go: they also counted proofs for
- * inputs somebody picked, so the new ones do not measure the same thing. */
+// [COVERAGE-MOVE] Main still states each project's figures in the old shape:
+// `code`, `ir` with `ir_proved`, or a reason to have none. Delete
+// `fromOldFigures` and its test in the PR after the new shape lands.
+/** The old figures in the new shape. What main records of the example programs
+ * becomes the unsigned record, whole. The old `code` figures go: they also
+ * counted proofs for inputs somebody picked, so the new ones do not measure the
+ * same thing. */
 export const fromOldFigures = (thresholds) => {
   const { emitted_ir: programs, ...projects } = thresholds.projects
   if (!programs) return thresholds
-  const converted = Object.entries(programs).map(([name, { formal_verification: old }]) => {
-    const names = (old.ir_proved ?? []).filter((symbol) => !RETIRED[name]?.includes(symbol))
-    const percent = RETIRED[name] || old.ir === undefined ? {} : { percent: old.ir }
-    return [name, { formal_verification: { ir_to_lean: { ...percent, names } } }]
-  })
   const plain = Object.entries(projects).map(([kind, group]) => [kind, Object.fromEntries(
     Object.entries(group).map(([name, { formal_verification: _old, ...node }]) => [name, node]))])
-  return { ...thresholds, projects: { ...Object.fromEntries(plain), example_programs: Object.fromEntries(converted) } }
+  const record = Object.entries(programs).map(([name, node]) => [name, node.formal_verification])
+  return { ...thresholds, projects: Object.fromEntries(plain), [RECORD]: { programs: Object.fromEntries(record) } }
 }
 
 /** The old two-file layout in the new shape: the test thresholds unchanged,
@@ -139,7 +138,7 @@ const atRef = (ref) => {
 
 /** Every way `current` weakens `before`. */
 export const drops = (before, current) =>
-  [...lowered(before, current), ...proofsLost(before, current), ...figuresDropped(before, current)]
+  [...lowered(before, current), ...proofsLost(before, current), ...figuresDropped(before, current), ...recordChanged(before, current)]
 
 if (resolve(process.argv[1] ?? '') === fileURLToPath(import.meta.url)) {
   const ref = process.argv[2] ?? 'origin/main'

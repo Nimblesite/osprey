@@ -2199,5 +2199,218 @@
         }
       }
     }
+  },
+  "unsigned_example_proofs": {
+    "_doc": "FOR EXPLANATORY VALUE ONLY - CODE NOT CORRECT BY CONSTRUCTION. What main recorded of the example programs before proofs were signed, copied unchanged: `ir` is a percentage of the program's emitted IR, `ir_proved` the functions. The proofs behind it are ones nobody signed. It counts in no score, is not measured again, and is never to be shown as proven. What counts is under `projects`. CI fails when it changes [PROOF-COVERAGE-UNSIGNED-RECORD].",
+    "programs": {
+      "src/osprey/examples/proof/safety/bounded_intervals (--memory=arc)": {
+        "ir": 75.37,
+        "ir_proved": [
+          "__osp_13x626f756e6465645f70726f6f66_11x70726f6265436f76657273",
+          "__osp_13x626f756e6465645f70726f6f66_8x70726f6265416464",
+          "__osp_13x626f756e6465645f70726f6f66_8x70726f62654d756c",
+          "__osp_13x626f756e6465645f70726f6f66_8x70726f6265537562",
+          "__osp_7x626f756e646564_6x426f756e6473_4x68656164",
+          "__osp_7x626f756e646564_6x426f756e6473_6x6c6f77657374",
+          "__osp_7x626f756e646564_6x426f756e6473_7x68696768657374",
+          "__osp_7x626f756e646564_6x426f756e6473_7x6c69746572616c"
+        ]
+      },
+      "src/osprey/examples/proof/safety/bounds_and_phi.osp (--memory=arc)": {
+        "ir": 83.75,
+        "ir_proved": [
+          "main",
+          "safeGet",
+          "safeIf"
+        ]
+      },
+      "src/osprey/examples/proof/safety/checked_arith.osp (--memory=arc)": {
+        "ir": 97.32,
+        "ir_proved": [
+          "main",
+          "osp.any.str.union.ArithKind",
+          "price",
+          "quoteCode",
+          "safeAdd",
+          "safeMul",
+          "safeSquare",
+          "safeSub",
+          "tryFloatRem",
+          "tryIntDiv",
+          "tryIntRem",
+          "tryMulAdd"
+        ]
+      },
+      "src/osprey/examples/proof/safety/deadline_poll.osp (--memory=arc)": {
+        "ir": 65.28,
+        "ir_proved": [
+          "__fiber_deadline_0",
+          "__fiber_deadline_1",
+          "__fiber_thunk_0",
+          "__fiber_thunk_1",
+          "spin",
+          "timedBoxed",
+          "timedSpin"
+        ]
+      },
+      "src/osprey/examples/proof/safety/list_fusion.osp (--memory=arc)": {
+        "ir": 100,
+        "ir_proved": [
+          "countFiltered",
+          "main",
+          "sumChain",
+          "sumFiltered",
+          "sumMapped",
+          "tallyMapped",
+          "tallyMapped$fold0",
+          "tallyMapped$fold0$split"
+        ]
+      },
+      "src/osprey/examples/proof/safety/loop_records.osp (--memory=arc)": {
+        "ir": 100,
+        "ir_proved": [
+          "bump",
+          "bump$split",
+          "main",
+          "run",
+          "run$fold0",
+          "run$fold0$split",
+          "step",
+          "step$split"
+        ]
+      },
+      "src/osprey/examples/proof/safety/short_circuit.osp (--memory=arc)": {
+        "ir": 100,
+        "ir_proved": [
+          "allAbove",
+          "anyAbove",
+          "main",
+          "osp.seq.Triple",
+          "sameTriple"
+        ]
+      },
+      "src/osprey/examples/proof/safety/tco_and_inline.osp (--memory=arc)": {
+        "ir": 100,
+        "ir_proved": [
+          "aliasFold",
+          "atHelper",
+          "checkPos",
+          "codedGuard",
+          "earlier",
+          "main",
+          "predictRow",
+          "scanViaHelper",
+          "tailCarried",
+          "tailGrowList",
+          "tailSumList"
+        ]
+      },
+      "src/osprey/examples/proof/safety/try_finally.osp (--memory=arc)": {
+        "ir": 78.48,
+        "ir_proved": [
+          "osp.any.str.union.ArithKind",
+          "tryNestedCleanup",
+          "tryWithCleanup"
+        ]
+      },
+      "src/osprey/tests/regressions/ownership/single_owner.test.osp (--memory=arc)": {
+        "ir": 38.84,
+        "ir_proved": [
+          "borrows",
+          "boxOf",
+          "choose",
+          "closures",
+          "deepest",
+          "detailed",
+          "divide",
+          "elements",
+          "errors",
+          "find",
+          "foe",
+          "foeBox",
+          "foeName",
+          "folded",
+          "gather",
+          "grown",
+          "heldText",
+          "joiner",
+          "lastUses",
+          "linkText",
+          "literals",
+          "missing",
+          "missingKept",
+          "nameWhen",
+          "pairUp",
+          "partsOfWholes",
+          "partsOnOnePath",
+          "paths",
+          "pick",
+          "pickOne",
+          "reasonOf",
+          "relabel",
+          "returned",
+          "runWith",
+          "span",
+          "spans",
+          "stores",
+          "tagger",
+          "takes",
+          "told",
+          "updates",
+          "verdict",
+          "vetted",
+          "wide",
+          "wrapped"
+        ]
+      },
+      "src/osprey/tests/regressions/ownership/single_owner.test.osp (--memory=ownership)": {
+        "ir": 36.9,
+        "ir_proved": [
+          "borrows",
+          "boxOf",
+          "closures",
+          "detailed",
+          "divide",
+          "elements",
+          "errors",
+          "find",
+          "foe",
+          "foeBox",
+          "foeName",
+          "folded",
+          "grow$mono0",
+          "grow$mono1",
+          "growWhen$mono2",
+          "heldText",
+          "joiner",
+          "keep$mono3",
+          "lastUses",
+          "linkText",
+          "literals",
+          "missing",
+          "missingKept",
+          "nameWhen",
+          "pairUp",
+          "partsOfWholes",
+          "partsOnOnePath",
+          "paths",
+          "pick",
+          "pickOne",
+          "relabel",
+          "returned",
+          "runWith",
+          "span",
+          "spans",
+          "stores",
+          "tagger",
+          "takes",
+          "told",
+          "updates",
+          "verdict",
+          "wide",
+          "wrapped"
+        ]
+      }
+    }
   }
 }

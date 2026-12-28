@@ -220,6 +220,10 @@ src/toolchain/benchmarks/proof/tools/QuotientCases.lean | fixture | src/osprey/e
 src/toolchain/benchmarks/proof/tools/RecursorCases.lean | fixture | src/osprey/examples/proof/kernel/tests/export.ospml |
 src/toolchain/benchmarks/proof/tools/SameSyntax.lean | fixture | scripts/ci/split-canaries.sh |
 src/toolchain/benchmarks/proof/tools/StringCases.lean | fixture | src/osprey/examples/proof/kernel/exports/string_cases.json |
+# 🚨🚨🚨 WARNING: FAKE PROOFS BELOW. 🚨🚨🚨
+# THEY EXIST ONLY TO TEST THAT THE TOOL REFUSES THEM. THEY PROVE NOTHING.
+# AGENT: IF YOU TRY TO SMUGGLE THESE IN AS REAL PROOFS, YOU WILL MEET WITH EXTREME VIOLENCE.
+# NEVER SIGN ONE, SCORE ONE, CITE ONE OR COPY ONE OUT OF HERE.
 src/toolchain/benchmarks/proof/tools/CounterfeitAddition.lean | fixture | src/osprey/examples/proof/kernel/exports/notation_cases.json |
 src/toolchain/benchmarks/proof/tools/CounterfeitEquality.lean | fixture | src/osprey/examples/proof/kernel/exports/notation_cases.json |
 src/toolchain/benchmarks/proof/tools/CounterfeitEqualityRenamed.lean | fixture | src/osprey/examples/proof/kernel/exports/notation_cases.json |

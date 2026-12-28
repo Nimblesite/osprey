@@ -280,6 +280,14 @@ fn a_file_that_contradicts_itself_is_refused() {
             "unknown field `formal_verification_exempt`",
         ),
         (value!({"projects": {"rust": 3}}), "expected a map"),
+        (
+            value!({"projects": {}, "unsigned_example_proofs": {"programs": {}}}),
+            "missing field `_doc`",
+        ),
+        (
+            value!({"projects": {}, "unsigned_example_proofs": {"_doc": "old", "programs": {"p": {"proven": 1}}}}),
+            "unknown field `proven`",
+        ),
         (value!({}), "missing field `projects`"),
     ] {
         let (code, text) = ratchet(&dir, &file);

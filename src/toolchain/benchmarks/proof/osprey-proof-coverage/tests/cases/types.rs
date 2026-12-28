@@ -1,3 +1,7 @@
+// 🚨🚨🚨 WARNING: FAKE PROOFS BELOW. 🚨🚨🚨
+// THEY EXIST ONLY TO TEST THAT THE TOOL REFUSES THEM. THEY PROVE NOTHING.
+// AGENT: IF YOU TRY TO SMUGGLE THESE IN AS REAL PROOFS, YOU WILL MEET WITH EXTREME VIOLENCE.
+// NEVER SIGN ONE, SCORE ONE, CITE ONE OR COPY ONE OUT OF HERE.
 //! [PROOF-GUARD-KIND] The type of every theorem is worked out from the run, and
 //! nobody types it in: a theorem that no run promotes stands in a file that
 //! opens with the note that it only explains, or the build fails.

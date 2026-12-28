@@ -25,6 +25,32 @@ type Thresholds {
     # Every project by kind, then by name, and the totals under `scores`. A kind
     # that ends in `_ungated` holds projects that no test coverage gate measures.
     projects: Map<String, Map<String, Project>>
+    # What main recorded of the example programs before proofs were signed. No
+    # measurement or score reads it [PROOF-COVERAGE-UNSIGNED-RECORD].
+    #: attr serde(default)
+    unsigned_example_proofs: Option<UnsignedRecord>
+}
+
+# An old record, kept unchanged for explanatory value only. Nobody signed the
+# proofs behind it, so nothing in it is to be shown as proven.
+#: derive serde::Deserialize
+#: attr serde(deny_unknown_fields)
+type UnsignedRecord {
+    # What the record is, and what it is not.
+    #: attr serde(rename = "_doc")
+    doc: String
+    # Every example program by name.
+    programs: Map<String, UnsignedProgram>
+}
+
+# What main recorded of one example program.
+#: derive serde::Deserialize
+#: attr serde(deny_unknown_fields)
+type UnsignedProgram {
+    # The share of its emitted IR in percent.
+    ir: Float
+    # The functions, sorted.
+    ir_proved: List<String>
 }
 
 # One project's gates. Every project states `formal_verification`, also with

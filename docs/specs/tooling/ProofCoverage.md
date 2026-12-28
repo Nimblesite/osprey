@@ -155,6 +155,13 @@ The repository's single thresholds file, `coverage-thresholds.json` in the root,
 
 `make -C src/osprey/examples/proof proof-coverage-record` writes the measured figures into the nodes (`proof-coverage-sum --projects`, then `scripts/proof/record-proof-floors.py`); no figure is typed by hand.
 
+### Main's old record of the example programs [PROOF-COVERAGE-UNSIGNED-RECORD]
+
+Before signatures existed, `main` recorded a percentage and 153 functions for 11 example programs. `unsigned_example_proofs` in `coverage-thresholds.json` keeps that record unchanged, for explanatory value only. Nobody signed the proofs behind it.
+- It counts in no score, stands outside `projects`, and is not measured again. Never present it as a score. What the tool measures for the same programs stands under `projects.example_programs`, where only what two agents signed counts.
+- Three of its functions, the list helpers of `bounded_intervals`, no longer exist.
+- `scripts/ci/verify-threshold-ratchet.mjs` fails on any change to it. It can't tell whether the old results still hold; each program's own gate checks that.
+
 ### The checks
 
 - **The proof job** runs `proof-coverage-sum --ratchet coverage-thresholds.json`. It holds both scores to exactly their value from the first hundredth, with every proven function and feature by name. From 30% up it holds each project's figure to exactly its value; below 30% it prints the figure as a note and never fails, until the figure reaches 30%.

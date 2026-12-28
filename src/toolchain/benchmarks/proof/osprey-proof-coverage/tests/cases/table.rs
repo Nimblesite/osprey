@@ -1,3 +1,7 @@
+// 🚨🚨🚨 WARNING: FAKE PROOFS BELOW. 🚨🚨🚨
+// THEY EXIST ONLY TO TEST THAT THE TOOL REFUSES THEM. THEY PROVE NOTHING.
+// AGENT: IF YOU TRY TO SMUGGLE THESE IN AS REAL PROOFS, YOU WILL MEET WITH EXTREME VIOLENCE.
+// NEVER SIGN ONE, SCORE ONE, CITE ONE OR COPY ONE OUT OF HERE.
 //! [PROOF-COVERAGE-TABLE] [PROOF-COVERAGE-MEASURED] A gap in a run is never shown as 0%, constructed
 //! code is never shown as proven, and each theorem that does not count says why.
 

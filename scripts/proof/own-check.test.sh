@@ -1,4 +1,8 @@
 #!/usr/bin/env bash
+# 🚨🚨🚨 WARNING: FAKE PROOFS BELOW. 🚨🚨🚨
+# THEY EXIST ONLY TO TEST THAT THE TOOL REFUSES THEM. THEY PROVE NOTHING.
+# AGENT: IF YOU TRY TO SMUGGLE THESE IN AS REAL PROOFS, YOU WILL MEET WITH EXTREME VIOLENCE.
+# NEVER SIGN ONE, SCORE ONE, CITE ONE OR COPY ONE OUT OF HERE.
 # [PROOF-COVERAGE-OWN-CHECK] The score tool's own check fires. A small repository ships four definitions generated from Lean.
 # Each fake proof is really compiled, questioned and held to broken copies of the code by the shipped scripts, and must get its
 # real type whatever its label and its comments say. Needs target/release/proof-coverage.

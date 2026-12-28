@@ -1,3 +1,7 @@
+// 🚨🚨🚨 WARNING: FAKE PROOFS BELOW. 🚨🚨🚨
+// THEY EXIST ONLY TO TEST THAT THE TOOL REFUSES THEM. THEY PROVE NOTHING.
+// AGENT: IF YOU TRY TO SMUGGLE THESE IN AS REAL PROOFS, YOU WILL MEET WITH EXTREME VIOLENCE.
+// NEVER SIGN ONE, SCORE ONE, CITE ONE OR COPY ONE OUT OF HERE.
 //! [PROOF-COVERAGE-USELESS] A definition is also made useless: it always gives one answer, or hands a parameter back. A theorem that
 //! only limits the answer is true of those, so it proves nothing on its own.
 

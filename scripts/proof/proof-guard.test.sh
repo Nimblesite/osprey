@@ -1,4 +1,8 @@
 #!/usr/bin/env bash
+# 🚨🚨🚨 WARNING: FAKE PROOFS BELOW. 🚨🚨🚨
+# THEY EXIST ONLY TO TEST THAT THE TOOL REFUSES THEM. THEY PROVE NOTHING.
+# AGENT: IF YOU TRY TO SMUGGLE THESE IN AS REAL PROOFS, YOU WILL MEET WITH EXTREME VIOLENCE.
+# NEVER SIGN ONE, SCORE ONE, CITE ONE OR COPY ONE OUT OF HERE.
 # [PROOF-GUARD] The guard fires. Each case builds a small clean repository, plants one fake in it and expects
 # proof-guard.sh to fail with the words that name the fake; the clean repository itself must pass. The fakes that only Lean
 # can see are planted in proof-guard/audit.test.sh.

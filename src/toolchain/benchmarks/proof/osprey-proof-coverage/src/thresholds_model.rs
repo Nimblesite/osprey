@@ -25,6 +25,32 @@ pub struct Thresholds {
     /// Every project by kind, then by name, and the totals under `scores`. A kind
     /// that ends in `_ungated` holds projects that no test coverage gate measures.
     pub projects: std::collections::BTreeMap<String, std::collections::BTreeMap<String, Project>>,
+    /// What main recorded of the example programs before proofs were signed. No
+    /// measurement or score reads it [PROOF-COVERAGE-UNSIGNED-RECORD].
+    #[serde(default)]
+    pub unsigned_example_proofs: Option<UnsignedRecord>,
+}
+
+/// An old record, kept unchanged for explanatory value only. Nobody signed the
+/// proofs behind it, so nothing in it is to be shown as proven.
+#[derive(Debug, Clone, PartialEq, serde::Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct UnsignedRecord {
+    /// What the record is, and what it is not.
+    #[serde(rename = "_doc")]
+    pub doc: String,
+    /// Every example program by name.
+    pub programs: std::collections::BTreeMap<String, UnsignedProgram>,
+}
+
+/// What main recorded of one example program.
+#[derive(Debug, Clone, PartialEq, serde::Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct UnsignedProgram {
+    /// The share of its emitted IR in percent.
+    pub ir: f64,
+    /// The functions, sorted.
+    pub ir_proved: Vec<String>,
 }
 
 /// One project's gates. Every project states `formal_verification`, also with
