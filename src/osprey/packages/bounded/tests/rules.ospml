@@ -18,12 +18,12 @@ module Rules
             expect (firstWrong [exact ("a + b", Bounds::add, \(x, y) => only (checkedAdd (x, y))), exact ("a - b", Bounds::subtract, \(x, y) => only (checkedSub (x, y))), exact ("a * b", Bounds::multiply, \(x, y) => only (checkedMul (x, y)))], ""))
         test ("saturating sums, differences and products, `min` and `max` have the exact range of their answers", \() =>
             expect (firstWrong [exact ("satAdd", Builtins::satAddBound, \(x, y) => one (satAdd (x, y))), exact ("satSub", Builtins::satSubBound, \(x, y) => one (satSub (x, y))), exact ("satMul", Builtins::satMulBound, \(x, y) => one (satMul (x, y))), exact ("min", known Builtins::minInterval, \(x, y) => one (min x y)), exact ("max", known Builtins::maxInterval, \(x, y) => one (max x y))], ""))
-        test ("division by at least one and a shift by 0 to 63 have the exact range of their answers", \() =>
-            expect (firstWrong [divided, shifted], ""))
+        test ("division and a shift by 0 to 63 have the exact range of their answers, and division has none when one is missing", \() =>
+            expect (firstWrong [exact ("intDiv", Builtins::intDivBound, \(x, y) => try (one (intDiv (x, y))) ?: Words::Unknown), shifted], ""))
         test ("a hull is the exact range of both intervals, what they share is exactly that, and one covers the other when it holds its ends", \() =>
             expect (firstWrong [\(a, b) => same ("covers", a, b, toString (Bounds::covers (a, b)), toString (holds (a, b))), \(a, b) => differs ("join", a, b, Words::Known (Builtins::join (a, b)), hull (listConcat (members a, members b))), \(a, b) => differs ("meet", a, b, Builtins::meet (a, b), hull (filterList (members a, \x => x >= b.lo && x <= b.hi)))], ""))
         test ("a remainder, `bitAnd` and a shift by any number stay inside their range, also when one side is unknown", \() =>
-            expect (firstWrong [inside ("rem", Builtins::remBound, \(x, y) => try (one (x % y)) ?: Words::Unknown), inside ("bitAnd", known Builtins::bitAndInterval, \(x, y) => one (bitAnd (x, y))), inside ("shiftRight", known Builtins::shiftRightInterval, \(x, y) => one (shiftRight (x, y))), oneSided], ""))
+            expect (firstWrong [remained, inside ("bitAnd", known Builtins::bitAndInterval, \(x, y) => one (bitAnd (x, y))), inside ("shiftRight", known Builtins::shiftRightInterval, \(x, y) => one (shiftRight (x, y))), oneSided], ""))
         test ("a comparison narrows both its names to exactly the numbers that can satisfy it, true and false", \() =>
             expect (firstWrong [narrowed ("<", \(x, y) => x < y), narrowed ("<=", \(x, y) => x <= y), narrowed (">", \(x, y) => x > y), narrowed (">=", \(x, y) => x >= y), narrowed ("==", \(x, y) => x == y), narrowed ("!=", \(x, y) => x != y)], ""))
         test ("a length runs from that of an empty text and an empty list to the largest `int`", \() =>
@@ -52,9 +52,12 @@ module Rules
 
     known (rule) = \(a, b) => rule (Words::Known a, Words::Known b)
 
-    divided (a, b) = match b.lo >= 1
-        true => differs ("intDiv", a, b, Builtins::intDivBound (a, b), rangeOf (a, b, \(x, y) => try (one (intDiv (x, y))) ?: Words::Unknown))
-        false => differs ("intDiv", a, b, Builtins::intDivBound (a, b), Words::Unknown)
+    // `%` has no range when it can divide by zero, and one that holds every remainder otherwise.
+    remained (a, b) = match b.lo <= 0 && b.hi >= 0
+        true => differs ("rem", a, b, Builtins::remBound (a, b), Words::Unknown)
+        false => match Builtins::remBound (a, b)
+            Words::Known range => holding ("rem", a, b, Words::Known range, rangeOf (a, b, \(x, y) => try (one (x % y)) ?: Words::Unknown))
+            Words::Unknown => "rem of ${Bounds::written a} and ${Bounds::written b} has no range"
 
     shifted (a, b) = match a.lo >= 0 && b.lo >= 0 && b.hi <= 63
         true => differs ("shiftRight", a, b, Builtins::shiftRightInterval (Words::Known a, Words::Known b), rangeOf (a, b, \(x, y) => one (shiftRight (x, y))))

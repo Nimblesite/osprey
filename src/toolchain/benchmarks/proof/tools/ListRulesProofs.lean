@@ -273,14 +273,15 @@ theorem chunk_run_holds (i length offset tail : Int64) :
     let j := offset + i
     let stop := offset + length
     let first := chunkStart j tail
-    chunkReadable i length offset = true ↔
-    (0 ≤ i.toInt ∧ i.toInt < length.toInt ∧ length.toInt ≤ 2 ^ 61 ∧ 0 ≤ offset.toInt ∧ offset.toInt ≤ 2 ^ 61) ∧
+    (chunkReadable i length offset = true ↔
+      0 ≤ i.toInt ∧ i.toInt < length.toInt ∧ length.toInt ≤ 2 ^ 61 ∧ 0 ≤ offset.toInt ∧ offset.toInt ≤ 2 ^ 61) ∧
+    (i.toInt < 0 ∨ length.toInt ≤ i.toInt ∨ 2 ^ 61 < length.toInt ∨ offset.toInt < 0 ∨ 2 ^ 61 < offset.toInt ∨
     j.toInt = offset.toInt + i.toInt ∧ stop.toInt = offset.toInt + length.toInt ∧
     (first.toInt = tail.toInt ∨ first.toInt % 32 = 0) ∧
     0 ≤ (chunkFrom first offset).toInt ∧ offset.toInt ≤ (chunkFrom first offset).toInt ∧
     first.toInt ≤ (chunkFrom first offset).toInt ∧ (chunkFrom first offset).toInt ≤ j.toInt ∧
     j.toInt < (chunkTo first stop).toInt ∧ (chunkTo first stop).toInt ≤ stop.toInt ∧
-    (chunkTo first stop).toInt ≤ first.toInt + 32 := by
+    (chunkTo first stop).toInt ≤ first.toInt + 32) := by
   intro j stop first
   have lim : chunkLimit.toInt = 2305843009213693952 := by decide
   have words : chunkReadable i length offset = true ↔
@@ -289,8 +290,10 @@ theorem chunk_run_holds (i length offset tail : Int64) :
     simp only [Bool.and_eq_true, decide_eq_true_eq, ge_iff_le, Int64.le_iff_toInt_le, Int64.lt_iff_toInt_lt,
       zero_toInt, lim]
     omega
-  rw [words]
-  refine ⟨fun can => ⟨can, ?_⟩, fun can => can.1⟩
+  refine ⟨words, ?_⟩
+  by_cases can : 0 ≤ i.toInt ∧ i.toInt < length.toInt ∧ length.toInt ≤ 2 ^ 61 ∧ 0 ≤ offset.toInt ∧ offset.toInt ≤ 2 ^ 61
+  case neg => omega
+  refine .inr (.inr (.inr (.inr (.inr ?_))))
   obtain ⟨iLow, iHigh, lenHigh, offLow, offHigh⟩ := can
   have atj : j.toInt = offset.toInt + i.toInt := toInt_add (by unfold Fits; omega)
   have atStop : stop.toInt = offset.toInt + length.toInt := toInt_add (by unfold Fits; omega)

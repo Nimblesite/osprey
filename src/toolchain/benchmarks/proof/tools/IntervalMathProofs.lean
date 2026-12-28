@@ -14,9 +14,8 @@ import Int64Facts
 
   Each range is sound (it holds every answer) and, where it says so, exact (both its ends are
   answers; for `*` an answer is the product held at the ends of `int`, see `product_exact`). The theorems on `intDiv`, `%`
-  and `bitAnd` also say exactly when there is a range. `quotientKnown` and `remainderKnown` refuse some that could be given:
-  divisors below zero and, for `%`, dividends below zero. That is safe, and refuses programs that could pass. The high ends
-  of `%` and `bitAnd` are the least that fit what they read (`remainder_exact`, `mask_exact`). Trusted: Lean, the generator with the meaning it gives each `Int64` operation
+  and `bitAnd` also say exactly when there is a range. The ends of `%` and `bitAnd` are the nearest that fit what they read
+  (`remainder_exact`, `mask_exact`). Trusted: Lean, the generator with the meaning it gives each `Int64` operation
   (`make _test_math_oracle` compares the two), the Osprey compiler, and that the checker hands
   each rule the right ends (`src/osprey/packages/bounded/tests/rules.ospml` tests that).
 -/
@@ -315,121 +314,234 @@ private theorem tdiv_between {n l d h : Int} (hl : 1 ≤ l) (h1 : l ≤ d) (h2 :
   · have := tdiv_down s (by omega) h1; have := tdiv_down s (by omega) h2; omega
   · have := tdiv_up (n := n) (by omega) (by omega) h1; have := tdiv_up (n := n) (by omega) (by omega) h2; omega
 
-private theorem quotientKnown_iff (bLo bHi : Int64) :
-    quotientKnown bLo bHi = true ↔ 1 ≤ bLo.toInt ∧ bLo.toInt ≤ bHi.toInt := by
+private theorem minus_one_toInt : (-1 : Int64).toInt = -1 := by decide
+
+/-- The same for divisors below zero: both signs turned around, so the order of the dividends turns too. -/
+private theorem tdiv_between_below {n l d h : Int} (hh : h ≤ -1) (h1 : l ≤ d) (h2 : d ≤ h) :
+    min (n.tdiv l) (n.tdiv h) ≤ n.tdiv d ∧ n.tdiv d ≤ max (n.tdiv l) (n.tdiv h) := by
+  have turned := tdiv_between (n := -n) (l := -h) (d := -d) (h := -l) (by omega) (by omega) (by omega)
+  simp only [Int.neg_tdiv_neg] at turned
+  omega
+
+private theorem tdiv_falls {a b c : Int} (hc : c ≤ -1) (h : a ≤ b) : b.tdiv c ≤ a.tdiv c := by
+  have := Int.tdiv_le_tdiv (a := -b) (b := -a) (c := -c) (by omega) (by omega)
+  rwa [Int.neg_tdiv_neg, Int.neg_tdiv_neg] at this
+
+private theorem divided_toInt {a b : Int64} (h : a.toInt ≠ -2 ^ 63 ∨ b.toInt ≠ -1) : (a / b).toInt = a.toInt.tdiv b.toInt := by
+  by_cases one : b.toInt = -1
+  · have := fits a
+    rw [Int64.toInt_div, one, Int.tdiv_neg, Int.tdiv_one]
+    exact bmod_fits (by unfold Fits at *; omega)
+  · exact toInt_div one
+
+private theorem quotientKnown_iff (aLo bLo bHi : Int64) :
+    quotientKnown aLo bLo bHi = true ↔ bLo.toInt ≤ bHi.toInt ∧
+      (1 ≤ bLo.toInt ∨ (bHi.toInt ≤ -1 ∧ (aLo.toInt ≠ -2 ^ 63 ∨ bHi.toInt ≠ -1))) := by
   unfold quotientKnown
-  rw [Bool.and_eq_true, decide_eq_true_iff, decide_eq_true_iff, ge_iff_le, Int64.le_iff_toInt_le, Int64.le_iff_toInt_le, one_toInt]
+  simp only [Bool.and_eq_true, Bool.or_eq_true, decide_eq_true_iff, bne_iff_ne, ne_eq, ge_iff_le, Int64.le_iff_toInt_le,
+    eq_toInt, one_toInt, minus_one_toInt, lowest_toInt]
 
-private theorem quotient_inside {aLo aHi bLo bHi x y : Int64} (known : quotientKnown bLo bHi = true)
+/-- The two ends as quotients of the ends of the two intervals. -/
+private theorem quotient_values {aLo aHi bLo bHi : Int64} (known : quotientKnown aLo bLo bHi = true)
+    (ha : aLo.toInt ≤ aHi.toInt) :
+    (1 ≤ bLo.toInt ∧ bLo.toInt ≤ bHi.toInt ∧
+      (quotientLow aLo aHi bLo bHi).toInt = min (aLo.toInt.tdiv bLo.toInt) (aLo.toInt.tdiv bHi.toInt) ∧
+      (quotientHigh aLo aHi bLo bHi).toInt = max (aHi.toInt.tdiv bLo.toInt) (aHi.toInt.tdiv bHi.toInt)) ∨
+    (bHi.toInt ≤ -1 ∧ bLo.toInt ≤ bHi.toInt ∧
+      (quotientLow aLo aHi bLo bHi).toInt = min (aHi.toInt.tdiv bLo.toInt) (aHi.toInt.tdiv bHi.toInt) ∧
+      (quotientHigh aLo aHi bLo bHi).toInt = max (aLo.toInt.tdiv bLo.toInt) (aLo.toInt.tdiv bHi.toInt)) := by
+  have ⟨order, sign⟩ := (quotientKnown_iff aLo bLo bHi).1 known
+  have low := fits aLo
+  unfold Fits at low
+  unfold quotientLow quotientHigh
+  simp only [ge_iff_le, Int64.le_iff_toInt_le, one_toInt]
+  rcases sign with above | ⟨below, room⟩
+  · left
+    rw [if_pos above, if_pos above, min_toInt, max_toInt, divided_toInt (by omega), divided_toInt (by omega),
+      divided_toInt (by omega), divided_toInt (by omega)]
+    exact ⟨above, order, rfl, rfl⟩
+  · right
+    rw [if_neg (by omega), if_neg (by omega), min_toInt, max_toInt, divided_toInt (by omega), divided_toInt (by omega),
+      divided_toInt (by omega), divided_toInt (by omega)]
+    exact ⟨below, order, rfl, rfl⟩
+
+private theorem quotient_inside {aLo aHi bLo bHi x y : Int64} (known : quotientKnown aLo bLo bHi = true)
     (hx : Inside aLo aHi x) (hy : Inside bLo bHi y) :
-    (quotientLow aLo bLo bHi).toInt ≤ x.toInt.tdiv y.toInt ∧ x.toInt.tdiv y.toInt ≤ (quotientHigh aHi bLo bHi).toInt := by
-  have ⟨one, order⟩ := (quotientKnown_iff bLo bHi).1 known
+    (quotientLow aLo aHi bLo bHi).toInt ≤ x.toInt.tdiv y.toInt ∧
+      x.toInt.tdiv y.toInt ≤ (quotientHigh aLo aHi bLo bHi).toInt := by
   unfold Inside at *
-  unfold quotientLow quotientHigh
-  rw [min_toInt, max_toInt, toInt_div (by omega), toInt_div (by omega), toInt_div (by omega), toInt_div (by omega)]
-  have := tdiv_between (n := aLo.toInt) one hy.1 hy.2
-  have := tdiv_between (n := aHi.toInt) one hy.1 hy.2
-  have := Int.tdiv_le_tdiv (c := y.toInt) (by omega) hx.1
-  have := Int.tdiv_le_tdiv (c := y.toInt) (by omega) hx.2
-  omega
+  rcases quotient_values known (Int.le_trans hx.1 hx.2) with ⟨sign, _, low, high⟩ | ⟨sign, _, low, high⟩ <;> rw [low, high]
+  · have := tdiv_between (n := aLo.toInt) sign hy.1 hy.2
+    have := tdiv_between (n := aHi.toInt) sign hy.1 hy.2
+    have := Int.tdiv_le_tdiv (c := y.toInt) (by omega) hx.1
+    have := Int.tdiv_le_tdiv (c := y.toInt) (by omega) hx.2
+    omega
+  · have := tdiv_between_below (n := aLo.toInt) sign hy.1 hy.2
+    have := tdiv_between_below (n := aHi.toInt) sign hy.1 hy.2
+    have := tdiv_falls (c := y.toInt) (by omega) hx.1
+    have := tdiv_falls (c := y.toInt) (by omega) hx.2
+    omega
 
-private theorem quotient_ends {aLo aHi bLo bHi : Int64} (known : quotientKnown bLo bHi = true) (ha : aLo.toInt ≤ aHi.toInt) :
-    (Inside aLo aHi aLo ∧ Inside aLo aHi aHi ∧ Inside bLo bHi bLo ∧ Inside bLo bHi bHi)
-      ∧ ((quotientLow aLo bLo bHi).toInt = aLo.toInt.tdiv bLo.toInt
-        ∨ (quotientLow aLo bLo bHi).toInt = aLo.toInt.tdiv bHi.toInt)
-      ∧ ((quotientHigh aHi bLo bHi).toInt = aHi.toInt.tdiv bLo.toInt
-        ∨ (quotientHigh aHi bLo bHi).toInt = aHi.toInt.tdiv bHi.toInt) := by
-  have ⟨one, order⟩ := (quotientKnown_iff bLo bHi).1 known
-  refine ⟨⟨⟨by omega, ha⟩, ⟨ha, by omega⟩, ⟨by omega, order⟩, ⟨order, by omega⟩⟩, ?_⟩
-  unfold quotientLow quotientHigh
-  rw [min_toInt, max_toInt, toInt_div (by omega), toInt_div (by omega), toInt_div (by omega), toInt_div (by omega)]
-  omega
+private theorem quotient_ends {aLo aHi bLo bHi x y : Int64} (known : quotientKnown aLo bLo bHi = true)
+    (hx : Inside aLo aHi x) (hy : Inside bLo bHi y) :
+    ((quotientLow aLo aHi bLo bHi).toInt ≤ x.toInt.tdiv y.toInt ∧
+        x.toInt.tdiv y.toInt ≤ (quotientHigh aLo aHi bLo bHi).toInt) ∧
+      (∃ a b, Inside aLo aHi a ∧ Inside bLo bHi b ∧ (quotientLow aLo aHi bLo bHi).toInt = a.toInt.tdiv b.toInt) ∧
+      ∃ a b, Inside aLo aHi a ∧ Inside bLo bHi b ∧ (quotientHigh aLo aHi bLo bHi).toInt = a.toInt.tdiv b.toInt := by
+  have ha := Int.le_trans hx.1 hx.2
+  have la : Inside aLo aHi aLo := ⟨by omega, ha⟩
+  have ra : Inside aLo aHi aHi := ⟨ha, by omega⟩
+  have hb := Int.le_trans hy.1 hy.2
+  have lb : Inside bLo bHi bLo := ⟨by omega, hb⟩
+  have rb : Inside bLo bHi bHi := ⟨hb, by omega⟩
+  have least_is {m n : Int} : min m n = m ∨ min m n = n := by omega
+  have most_is {m n : Int} : max m n = m ∨ max m n = n := by omega
+  refine ⟨quotient_inside known hx hy, ?_⟩
+  rcases quotient_values known ha with ⟨_, _, low, high⟩ | ⟨_, _, low, high⟩ <;> rw [low, high]
+  · exact ⟨least_is.elim (⟨_, _, la, lb, ·⟩) (⟨_, _, la, rb, ·⟩), most_is.elim (⟨_, _, ra, lb, ·⟩) (⟨_, _, ra, rb, ·⟩)⟩
+  · exact ⟨least_is.elim (⟨_, _, ra, lb, ·⟩) (⟨_, _, ra, rb, ·⟩), most_is.elim (⟨_, _, la, lb, ·⟩) (⟨_, _, la, rb, ·⟩)⟩
 
-/-- `intDiv` has a range exactly when the divisors start at one or above. A divisor that can be zero or less gets none. Every
-    quotient lies in the range, and both its ends are quotients, of numbers that are named: the low end divides the dividend's
-    low end by an end of the divisor's interval, the high end divides its high end by one, and all four are numbers of the
-    intervals.
+/-- `intDiv` has a range exactly when every division of the two intervals has an answer: zero is not among the divisors, and
+    the least `int` is not divided by -1, the one quotient that overflows. Whenever that is so, every quotient lies in the
+    range, and each of its two ends is itself a quotient of numbers of the two intervals.
     If this is false: an `intDiv` can lie outside the range that `@osprey/bounded` works out for it, and an argument outside
     the bound you wrote is accepted; or it gets no range, or one wider than any quotient reaches, and a valid program is refused.
     Given hx: src/osprey/packages/bounded/src/intervals.ospml#at (the range the checker holds for the left operand: a literal's, an annotation's that calls.ospml#compare holds every argument to, or one that these theorems give)
     Given hy: src/osprey/packages/bounded/src/intervals.ospml#at (the same, for the right operand) -/
 theorem quotient_exact {aLo aHi bLo bHi x y : Int64} (hx : Inside aLo aHi x) (hy : Inside bLo bHi y) :
-    quotientKnown bLo bHi = true ↔ 1 ≤ bLo.toInt ∧
-      ((quotientLow aLo bLo bHi).toInt ≤ x.toInt.tdiv y.toInt ∧ x.toInt.tdiv y.toInt ≤ (quotientHigh aHi bLo bHi).toInt) ∧
-    (Inside aLo aHi aLo ∧ Inside aLo aHi aHi ∧ Inside bLo bHi bLo ∧ Inside bLo bHi bHi)
-      ∧ ((quotientLow aLo bLo bHi).toInt = aLo.toInt.tdiv bLo.toInt
-        ∨ (quotientLow aLo bLo bHi).toInt = aLo.toInt.tdiv bHi.toInt)
-      ∧ ((quotientHigh aHi bLo bHi).toInt = aHi.toInt.tdiv bLo.toInt
-        ∨ (quotientHigh aHi bLo bHi).toInt = aHi.toInt.tdiv bHi.toInt) :=
-  ⟨fun known => ⟨((quotientKnown_iff bLo bHi).1 known).1, quotient_inside known hx hy,
-      quotient_ends known (Int.le_trans hx.1 hx.2)⟩,
-    fun right => (quotientKnown_iff bLo bHi).2 ⟨right.1, Int.le_trans hy.1 hy.2⟩⟩
+    (quotientKnown aLo bLo bHi = true ↔
+      ¬Inside bLo bHi 0 ∧ (¬Inside aLo aHi (-9223372036854775808) ∨ ¬Inside bLo bHi (-1))) ∧
+    (Inside bLo bHi 0 ∨ (Inside aLo aHi (-9223372036854775808) ∧ Inside bLo bHi (-1)) ∨
+      (((quotientLow aLo aHi bLo bHi).toInt ≤ x.toInt.tdiv y.toInt ∧
+          x.toInt.tdiv y.toInt ≤ (quotientHigh aLo aHi bLo bHi).toInt) ∧
+        (∃ a b, Inside aLo aHi a ∧ Inside bLo bHi b ∧ (quotientLow aLo aHi bLo bHi).toInt = a.toInt.tdiv b.toInt) ∧
+        ∃ a b, Inside aLo aHi a ∧ Inside bLo bHi b ∧ (quotientHigh aLo aHi bLo bHi).toInt = a.toInt.tdiv b.toInt)) := by
+  have held : quotientKnown aLo bLo bHi = true ↔
+      ¬Inside bLo bHi 0 ∧ (¬Inside aLo aHi (-9223372036854775808) ∨ ¬Inside bLo bHi (-1)) := by
+    have := fits aLo
+    rw [quotientKnown_iff]
+    unfold Inside Fits at *
+    rw [zero_toInt, minus_one_toInt, lowest_toInt]
+    omega
+  refine ⟨held, ?_⟩
+  by_cases zero : Inside bLo bHi 0
+  · exact .inl zero
+  by_cases dividend : Inside aLo aHi (-9223372036854775808)
+  · by_cases divisor : Inside bLo bHi (-1)
+    · exact .inr (.inl ⟨dividend, divisor⟩)
+    · exact .inr (.inr (quotient_ends (held.2 ⟨zero, .inr divisor⟩) hx hy))
+  · exact .inr (.inr (quotient_ends (held.2 ⟨zero, .inl dividend⟩) hx hy))
 
-/-- The two ends that `intDiv` gets are the ends of its quotients: every quotient lies between them, and each is itself a
-    quotient of numbers of the two intervals.
-    If this is false: an argument outside the bound you wrote is accepted, or a valid program is refused.
-    Given known: src/osprey/packages/bounded/src/builtins.ospml#intDivBound (it asks `quotientKnown` in the same call, and `Bounds::ranged` gives no range where the answer is no)
-    Given hx: src/osprey/packages/bounded/src/intervals.ospml#at (as for quotient_exact)
-    Given hy: src/osprey/packages/bounded/src/intervals.ospml#at (as for quotient_exact) -/
-theorem quotient_ends_are_reached {aLo aHi bLo bHi x y : Int64} (known : quotientKnown bLo bHi = true)
-    (hx : Inside aLo aHi x) (hy : Inside bLo bHi y) :
-    ((quotientLow aLo bLo bHi).toInt ≤ x.toInt.tdiv y.toInt ∧ x.toInt.tdiv y.toInt ≤ (quotientHigh aHi bLo bHi).toInt) ∧
-      (∃ a b, Inside aLo aHi a ∧ Inside bLo bHi b ∧ (quotientLow aLo bLo bHi).toInt = a.toInt.tdiv b.toInt) ∧
-      ∃ a b, Inside aLo aHi a ∧ Inside bLo bHi b ∧ (quotientHigh aHi bLo bHi).toInt = a.toInt.tdiv b.toInt := by
-  have ⟨⟨la, ha, lb, hb⟩, low, high⟩ := quotient_ends known (Int.le_trans hx.1 hx.2)
-  exact ⟨quotient_inside known hx hy, low.elim (⟨_, _, la, lb, ·⟩) (⟨_, _, la, hb, ·⟩),
-    high.elim (⟨_, _, ha, lb, ·⟩) (⟨_, _, ha, hb, ·⟩)⟩
+/-- A remainder has the sign of the dividend, is no farther from zero than it, and nearer to zero than the divisor. -/
+private theorem tmod_bounds (x : Int) {y : Int} (hy : y ≠ 0) :
+    min x 0 ≤ x.tmod y ∧ x.tmod y ≤ max x 0 ∧ (x.tmod y).natAbs < y.natAbs := by
+  have size : (x.tmod y).natAbs = x.natAbs % y.natAbs := Int.natAbs_tmod ..
+  have small := Nat.mod_le x.natAbs y.natAbs
+  have less := Nat.mod_lt x.natAbs (show 0 < y.natAbs by omega)
+  by_cases sign : 0 ≤ x
+  · have := Int.tmod_nonneg y sign; omega
+  · have turned := Int.tmod_nonneg y (show 0 ≤ -x by omega)
+    rw [Int.neg_tmod] at turned; omega
 
-private theorem remainder_top {aLo aHi bLo bHi : Int64} (known : remainderKnown aLo bLo bHi = true)
-    (ha : aLo.toInt ≤ aHi.toInt) :
-    0 ≤ (remainderHigh aHi bHi).toInt ∧ (remainderHigh aHi bHi).toInt ≤ aHi.toInt ∧ 1 ≤ bHi.toInt
-      ∧ (remainderHigh aHi bHi).toInt.tmod bHi.toInt = (remainderHigh aHi bHi).toInt := by
-  unfold remainderKnown at known
-  simp only [Bool.and_eq_true, decide_eq_true_iff, ge_iff_le, Int64.le_iff_toInt_le, zero_toInt, one_toInt] at known
-  have := fits bHi
-  have value : (remainderHigh aHi bHi).toInt = min aHi.toInt (bHi.toInt - 1) := by
+private theorem remainderKnown_iff (bLo bHi : Int64) :
+    remainderKnown bLo bHi = true ↔ bLo.toInt ≤ bHi.toInt ∧ (1 ≤ bLo.toInt ∨ bHi.toInt ≤ -1) := by
+  unfold remainderKnown
+  simp only [Bool.and_eq_true, Bool.or_eq_true, decide_eq_true_iff, ge_iff_le, Int64.le_iff_toInt_le, one_toInt, minus_one_toInt]
+
+/-- The two ends as numbers, and the divisor that is farthest from zero. -/
+private theorem remainder_values (aLo aHi : Int64) {bLo bHi : Int64} (known : remainderKnown bLo bHi = true) :
+    ∃ far : Int64, Inside bLo bHi far ∧ (∀ y, Inside bLo bHi y → y.toInt ≠ 0 ∧ y.toInt.natAbs ≤ far.toInt.natAbs) ∧
+      (remainderLow aLo bLo bHi).toInt = min 0 (max aLo.toInt (1 - far.toInt.natAbs)) ∧
+      (remainderHigh aHi bLo bHi).toInt = max 0 (min aHi.toInt (far.toInt.natAbs - 1)) := by
+  have ⟨order, sign⟩ := (remainderKnown_iff bLo bHi).1 known
+  have first := fits bLo
+  have last := fits bHi
+  unfold Fits at first last
+  have reach : (remainderReach bLo bHi).toInt = if 1 ≤ bLo.toInt then bHi.toInt - 1 else -1 - bLo.toInt := by
+    unfold remainderReach
+    simp only [ge_iff_le, Int64.le_iff_toInt_le, one_toInt]
+    split
+    · rw [toInt_sub (by rw [one_toInt]; unfold Fits; omega), one_toInt]
+    · rw [toInt_sub (by rw [minus_one_toInt]; unfold Fits; omega), minus_one_toInt]
+  have low (far : Int) (is : (remainderReach bLo bHi).toInt = far.natAbs - 1) (some' : far ≠ 0) :
+      (remainderLow aLo bLo bHi).toInt = min 0 (max aLo.toInt (1 - far.natAbs)) := by
+    have room := fits (remainderReach bLo bHi)
+    unfold Fits at room
+    unfold remainderLow
+    simp only [ge_iff_le, Int64.le_iff_toInt_le, zero_toInt]
+    split
+    · rw [zero_toInt]; omega
+    · rw [max_toInt, toInt_sub (by rw [zero_toInt]; unfold Fits; omega), zero_toInt]; omega
+  have high (far : Int) (is : (remainderReach bLo bHi).toInt = far.natAbs - 1) (some' : far ≠ 0) :
+      (remainderHigh aHi bLo bHi).toInt = max 0 (min aHi.toInt (far.natAbs - 1)) := by
     unfold remainderHigh
-    rw [min_toInt, toInt_sub (by rw [one_toInt]; unfold Fits at *; omega), one_toInt]
-  refine ⟨by omega, by omega, by omega, ?_⟩
-  rw [Int.tmod_eq_emod_of_nonneg (by omega)]
-  exact Int.emod_eq_of_lt (by omega) (by omega)
+    simp only [Int64.le_iff_toInt_le, zero_toInt]
+    split
+    · rw [zero_toInt]; omega
+    · rw [min_toInt]; omega
+  unfold Inside
+  rcases sign with above | below
+  · have is : (remainderReach bLo bHi).toInt = bHi.toInt.natAbs - 1 := by rw [reach, if_pos above]; omega
+    exact ⟨bHi, by omega, fun y hy => by omega, low _ is (by omega), high _ is (by omega)⟩
+  · have is : (remainderReach bLo bHi).toInt = bLo.toInt.natAbs - 1 := by rw [reach, if_neg (by omega)]; omega
+    exact ⟨bLo, by omega, fun y hy => by omega, low _ is (by omega), high _ is (by omega)⟩
 
-private theorem remainder_inside {aLo aHi bLo bHi x y : Int64} (known : remainderKnown aLo bLo bHi = true)
+private theorem remainder_inside {aLo aHi bLo bHi x y : Int64} (known : remainderKnown bLo bHi = true)
     (hx : Inside aLo aHi x) (hy : Inside bLo bHi y) :
-    0 ≤ x.toInt.tmod y.toInt ∧ x.toInt.tmod y.toInt ≤ (remainderHigh aHi bHi).toInt := by
-  unfold remainderKnown at known
-  simp only [Bool.and_eq_true, decide_eq_true_iff, ge_iff_le, Int64.le_iff_toInt_le, zero_toInt, one_toInt] at known
-  unfold Inside at *
-  have := fits bHi
-  unfold remainderHigh
-  rw [min_toInt, toInt_sub (by rw [one_toInt]; unfold Fits at *; omega), one_toInt]
-  rw [Int.tmod_eq_emod_of_nonneg (by omega)]
-  have := Int.emod_nonneg x.toInt (b := y.toInt) (by omega)
-  have := Int.emod_lt_of_pos x.toInt (b := y.toInt) (by omega)
-  have := Int.emod_add_mul_ediv x.toInt y.toInt
-  have := Int.mul_nonneg (a := y.toInt) (b := x.toInt / y.toInt) (by omega) (Int.ediv_nonneg (by omega) (by omega))
+    (remainderLow aLo bLo bHi).toInt ≤ x.toInt.tmod y.toInt ∧ x.toInt.tmod y.toInt ≤ (remainderHigh aHi bLo bHi).toInt := by
+  have ⟨far, _, near, low, high⟩ := remainder_values aLo aHi known
+  have ⟨nonzero, less⟩ := near y hy
+  have := tmod_bounds x.toInt nonzero
+  unfold Inside at hx
   omega
 
-/-- `%` has a range that starts at zero exactly when no dividend is below zero and the divisors start at one or above. Every
-    remainder lies between zero and `remainderHigh`. That reads only the two high ends, and no smaller number would do for
-    them: a dividend from zero to `aHi` and a divisor from one to `bHi` have exactly that remainder. The two are named:
-    `remainderHigh` itself, which is such a dividend, divided by `bHi`.
+private theorem remainder_ends (aLo aHi : Int64) {bLo bHi : Int64} (known : remainderKnown bLo bHi = true) :
+    (∃ (a : Int) (b : Int64), aLo.toInt ≤ a ∧ Inside bLo bHi b ∧ (remainderLow aLo bLo bHi).toInt = a.tmod b.toInt) ∧
+      ∃ (a : Int) (b : Int64), a ≤ aHi.toInt ∧ Inside bLo bHi b ∧ (remainderHigh aHi bLo bHi).toInt = a.tmod b.toInt := by
+  have ⟨far, member, near, low, high⟩ := remainder_values aLo aHi known
+  have ⟨nonzero, _⟩ := near far member
+  have itself (n : Int) (less : n.natAbs < far.toInt.natAbs) : n.tmod far.toInt = n := by
+    have size : (n.tmod far.toInt).natAbs = n.natAbs % far.toInt.natAbs := Int.natAbs_tmod ..
+    rw [Nat.mod_eq_of_lt less] at size
+    have := tmod_bounds n nonzero
+    omega
+  have multiple (n : Int) : (n * far.toInt.natAbs).tmod far.toInt = 0 :=
+    Int.tmod_eq_zero_of_dvd (Int.dvd_trans Int.dvd_natAbs_self (Int.dvd_mul_left ..))
+  have wide : (1 : Int) ≤ far.toInt.natAbs := by omega
+  constructor
+  · by_cases sign : 0 ≤ aLo.toInt
+    · have := Int.mul_le_mul_of_nonneg_left wide sign
+      exact ⟨aLo.toInt * far.toInt.natAbs, far, by omega, member, by rw [multiple, low]; omega⟩
+    · exact ⟨(remainderLow aLo bLo bHi).toInt, far, by omega, member, (itself _ (by omega)).symm⟩
+  · by_cases sign : aHi.toInt ≤ 0
+    · have := Int.mul_le_mul_of_nonpos_left (a := aHi.toInt) sign wide
+      exact ⟨aHi.toInt * far.toInt.natAbs, far, by omega, member, by rw [multiple, high]; omega⟩
+    · exact ⟨(remainderHigh aHi bLo bHi).toInt, far, by omega, member, (itself _ (by omega)).symm⟩
+
+/-- `%` has a range exactly when zero is not among the divisors. Whenever that is so, every remainder lies in it, whatever the
+    signs, and neither end can be nearer, given what it reads. The low end reads the least dividend: some number from there up
+    leaves exactly that remainder for one of the divisors. The high end reads the greatest dividend, and some number from there
+    down leaves exactly that. (The dividends of a short interval can leave a shorter range.)
     If this is false: a `%` can lie outside the range that `@osprey/bounded` works out for it, and an argument outside the
-    bound you wrote is accepted; or it gets no range, or one wider than any remainder below those ends reaches, and a valid
-    program is refused.
+    bound you wrote is accepted; or it gets no range, or one that no such remainder fills, and a valid program is refused.
     Given hx: src/osprey/packages/bounded/src/intervals.ospml#at (the range the checker holds for the left operand: a literal's, an annotation's that calls.ospml#compare holds every argument to, or one that these theorems give)
     Given hy: src/osprey/packages/bounded/src/intervals.ospml#at (the same, for the right operand) -/
 theorem remainder_exact {aLo aHi bLo bHi x y : Int64} (hx : Inside aLo aHi x) (hy : Inside bLo bHi y) :
-    remainderKnown aLo bLo bHi = true ↔ (0 ≤ aLo.toInt ∧ 1 ≤ bLo.toInt) ∧
-      (0 ≤ x.toInt.tmod y.toInt ∧ x.toInt.tmod y.toInt ≤ (remainderHigh aHi bHi).toInt) ∧
-      0 ≤ (remainderHigh aHi bHi).toInt ∧ (remainderHigh aHi bHi).toInt ≤ aHi.toInt ∧ 1 ≤ bHi.toInt
-      ∧ (remainderHigh aHi bHi).toInt.tmod bHi.toInt = (remainderHigh aHi bHi).toInt := by
-  have code : remainderKnown aLo bLo bHi = true ↔ (0 ≤ aLo.toInt ∧ 1 ≤ bLo.toInt) ∧ 1 ≤ bHi.toInt := by
-    unfold remainderKnown
-    simp only [Bool.and_eq_true, decide_eq_true_iff, ge_iff_le, Int64.le_iff_toInt_le, zero_toInt, one_toInt]
-  refine ⟨fun known => ⟨(code.1 known).1, remainder_inside known hx hy, remainder_top known (Int.le_trans hx.1 hx.2)⟩,
-    fun right => code.2 ⟨right.1, ?_⟩⟩
-  have := right.1.2; have := hy.1; have := hy.2; omega
+    (remainderKnown bLo bHi = true ↔ ¬Inside bLo bHi 0) ∧
+    (Inside bLo bHi 0 ∨
+      (((remainderLow aLo bLo bHi).toInt ≤ x.toInt.tmod y.toInt ∧
+          x.toInt.tmod y.toInt ≤ (remainderHigh aHi bLo bHi).toInt) ∧
+        (∃ (a : Int) (b : Int64), aLo.toInt ≤ a ∧ Inside bLo bHi b ∧ (remainderLow aLo bLo bHi).toInt = a.tmod b.toInt) ∧
+        ∃ (a : Int) (b : Int64), a ≤ aHi.toInt ∧ Inside bLo bHi b ∧ (remainderHigh aHi bLo bHi).toInt = a.tmod b.toInt)) := by
+  have held : remainderKnown bLo bHi = true ↔ ¬Inside bLo bHi 0 := by
+    rw [remainderKnown_iff]
+    unfold Inside at *
+    rw [zero_toInt]
+    omega
+  refine ⟨held, ?_⟩
+  by_cases zero : Inside bLo bHi 0
+  · exact .inl zero
+  · exact .inr ⟨remainder_inside (held.2 zero) hx hy, remainder_ends aLo aHi (held.2 zero)⟩
 
 /-- A number that is not negative keeps only some of its bits under `bitAnd`. -/
 private theorem and_below {x : Int64} (y : Int64) (h : 0 ≤ x.toInt) : 0 ≤ (x &&& y).toInt ∧ (x &&& y).toInt ≤ x.toInt := by
@@ -536,7 +648,7 @@ private theorem mask_top {aLo aHi bLo bHi : Int64} (known : maskKnown aLo bLo = 
     exact ⟨by omega, by omega, by omega, by omega, by rw [and_comm, and_ones]⟩
   · omega
 
-/-- `bitAnd` has a range that starts at zero exactly when one side is never negative. Every `bitAnd` lies between zero and
+/-- `bitAnd` has a range that starts at zero exactly when one side is never negative. Every `bitAnd` then lies between zero and
     `maskHigh`. That reads the two high ends and the sign of each low end, and no smaller number would do for them: two
     numbers with those signs, neither above its side's high end, have exactly that `bitAnd`. The two are named: `maskLeft` and
     `maskRight`. A side that can be negative may be `-1` even where its high end lies below that, so for such a side the range
@@ -547,17 +659,20 @@ private theorem mask_top {aLo aHi bLo bHi : Int64} (known : maskKnown aLo bLo = 
     Given hx: src/osprey/packages/bounded/src/intervals.ospml#at (the range the checker holds for the left operand: a literal's, an annotation's that calls.ospml#compare holds every argument to, or one that these theorems give)
     Given hy: src/osprey/packages/bounded/src/intervals.ospml#at (the same, for the right operand) -/
 theorem mask_exact {aLo aHi bLo bHi x y : Int64} (hx : Inside aLo aHi x) (hy : Inside bLo bHi y) :
-    maskKnown aLo bLo = true ↔ (0 ≤ aLo.toInt ∨ 0 ≤ bLo.toInt) ∧
-      (0 ≤ (x &&& y).toInt ∧ (x &&& y).toInt ≤ (maskHigh aLo aHi bLo bHi).toInt) ∧
+    (maskKnown aLo bLo = true ↔ 0 ≤ aLo.toInt ∨ 0 ≤ bLo.toInt) ∧
+    ((aLo.toInt < 0 ∧ bLo.toInt < 0) ∨
+      ((0 ≤ (x &&& y).toInt ∧ (x &&& y).toInt ≤ (maskHigh aLo aHi bLo bHi).toInt) ∧
       (aLo.toInt < 0 ∨ 0 ≤ (maskLeft aLo aHi bLo bHi).toInt) ∧ (bLo.toInt < 0 ∨ 0 ≤ (maskRight aLo aHi bLo bHi).toInt)
       ∧ (maskLeft aLo aHi bLo bHi).toInt ≤ max aHi.toInt (-1) ∧ (maskRight aLo aHi bLo bHi).toInt ≤ max bHi.toInt (-1)
-      ∧ maskLeft aLo aHi bLo bHi &&& maskRight aLo aHi bLo bHi = maskHigh aLo aHi bLo bHi := by
+      ∧ maskLeft aLo aHi bLo bHi &&& maskRight aLo aHi bLo bHi = maskHigh aLo aHi bLo bHi)) := by
   have code : maskKnown aLo bLo = true ↔ 0 ≤ aLo.toInt ∨ 0 ≤ bLo.toInt := by
     unfold maskKnown
     simp only [Bool.or_eq_true, decide_eq_true_iff, ge_iff_le, Int64.le_iff_toInt_le, zero_toInt]
-  refine ⟨fun known => ?_, fun right => code.2 right.1⟩
-  have ⟨left, right, rest⟩ := mask_top known (Int.le_trans hx.1 hx.2) (Int.le_trans hy.1 hy.2)
-  exact ⟨code.1 known, mask_inside known hx hy, by omega, by omega, rest⟩
+  refine ⟨code, ?_⟩
+  by_cases one : 0 ≤ aLo.toInt ∨ 0 ≤ bLo.toInt
+  · have ⟨left, right, rest⟩ := mask_top (code.2 one) (Int.le_trans hx.1 hx.2) (Int.le_trans hy.1 hy.2)
+    exact .inr ⟨mask_inside (code.2 one) hx hy, by omega, by omega, rest⟩
+  · exact .inl (by omega)
 
 -- ============================================================================
 -- What a comparison tells about its two sides

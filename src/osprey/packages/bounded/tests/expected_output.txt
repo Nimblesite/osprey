@@ -7,7 +7,7 @@ ok 6 - a Windows host's spawn line double-quotes every word and the whole line f
 ok 7 - Lines::opening finds indented declarations and Lines::problem reports their column
 ok 8 - sums, differences and products have the exact range of their answers, and none when one overflows
 ok 9 - saturating sums, differences and products, `min` and `max` have the exact range of their answers
-ok 10 - division by at least one and a shift by 0 to 63 have the exact range of their answers
+ok 10 - division and a shift by 0 to 63 have the exact range of their answers, and division has none when one is missing
 ok 11 - a hull is the exact range of both intervals, what they share is exactly that, and one covers the other when it holds its ends
 ok 12 - a remainder, `bitAnd` and a shift by any number stay inside their range, also when one side is unknown
 ok 13 - a comparison narrows both its names to exactly the numbers that can satisfy it, true and false

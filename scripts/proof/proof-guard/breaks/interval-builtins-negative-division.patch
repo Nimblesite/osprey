@@ -1,9 +1,9 @@
 --- a/src/osprey/packages/bounded/src/interval_math.lean
 +++ b/src/osprey/packages/bounded/src/interval_math.lean
-@@ -74,5 +74,5 @@
+@@ -77,5 +77,5 @@
+ /-- The greatest quotient. -/
+ def quotientHigh (aLo aHi bLo bHi : Int64) : Int64 :=
+-  if bLo >= 1 then max (aHi / bLo) (aHi / bHi) else max (aLo / bLo) (aLo / bHi)
++  if bLo >= 1 then max (aHi / bLo) (aHi / bHi) else aLo / bHi
  
- /-- The greatest quotient, for divisors of at least one. -/
--def quotientHigh (aHi bLo bHi : Int64) : Int64 := max (aHi / bLo) (aHi / bHi)
-+def quotientHigh (aHi bLo bHi : Int64) : Int64 := aHi / bLo
- 
- /-- Whether `%` has a range that starts at zero. -/
+ /-- Whether `%` has a range: no divisor is zero. -/

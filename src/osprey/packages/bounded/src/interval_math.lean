@@ -66,20 +66,31 @@ def productLow (aLo aHi bLo bHi : Int64) : Int64 :=
 def productHigh (aLo aHi bLo bHi : Int64) : Int64 :=
   greatest (cappedProduct aLo bLo) (cappedProduct aLo bHi) (cappedProduct aHi bLo) (cappedProduct aHi bHi)
 
-/-- Whether `intDiv` has a range: every divisor is at least one. -/
-def quotientKnown (bLo bHi : Int64) : Bool := bLo >= 1 && bLo <= bHi
+/-- Whether `intDiv` has a range: no divisor is zero, and no quotient overflows. Only the least `int` divided by -1 does. -/
+def quotientKnown (aLo bLo bHi : Int64) : Bool :=
+  bLo <= bHi && (bLo >= 1 || bHi <= -1 && (aLo != -9223372036854775808 || bHi != -1))
 
-/-- The least quotient, for divisors of at least one. -/
-def quotientLow (aLo bLo bHi : Int64) : Int64 := min (aLo / bLo) (aLo / bHi)
+/-- The least quotient. A divisor below zero turns the order around, so the greatest dividend gives it. -/
+def quotientLow (aLo aHi bLo bHi : Int64) : Int64 :=
+  if bLo >= 1 then min (aLo / bLo) (aLo / bHi) else min (aHi / bLo) (aHi / bHi)
 
-/-- The greatest quotient, for divisors of at least one. -/
-def quotientHigh (aHi bLo bHi : Int64) : Int64 := max (aHi / bLo) (aHi / bHi)
+/-- The greatest quotient. -/
+def quotientHigh (aLo aHi bLo bHi : Int64) : Int64 :=
+  if bLo >= 1 then max (aHi / bLo) (aHi / bHi) else max (aLo / bLo) (aLo / bHi)
 
-/-- Whether `%` has a range that starts at zero. -/
-def remainderKnown (aLo bLo bHi : Int64) : Bool := aLo >= 0 && bLo >= 1 && bHi >= 1
+/-- Whether `%` has a range: no divisor is zero. -/
+def remainderKnown (bLo bHi : Int64) : Bool := bLo <= bHi && (bLo >= 1 || bHi <= -1)
+
+/-- How far from zero a remainder can be: one less than the divisor that is farthest from it. -/
+def remainderReach (bLo bHi : Int64) : Int64 := if bLo >= 1 then bHi - 1 else -1 - bLo
+
+/-- What no remainder is below. It has the sign of the dividend. -/
+def remainderLow (aLo bLo bHi : Int64) : Int64 :=
+  if aLo >= 0 then 0 else max aLo (0 - remainderReach bLo bHi)
 
 /-- What no remainder is above. -/
-def remainderHigh (aHi bHi : Int64) : Int64 := min aHi (bHi - 1)
+def remainderHigh (aHi bLo bHi : Int64) : Int64 :=
+  if aHi <= 0 then 0 else min aHi (remainderReach bLo bHi)
 
 /-- Whether `bitAnd` has a range that starts at zero: one side is never negative. -/
 def maskKnown (aLo bLo : Int64) : Bool := aLo >= 0 || bLo >= 0

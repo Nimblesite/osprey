@@ -25,15 +25,13 @@ open Int64Facts
 
 /-- A lane of a dispatch that may fail, with a kind a kernel publishes. -/
 def Lane (lane kind : Int64) : Prop :=
-  0 ≤ lane.toInt ∧ lane.toInt < chunkMax.toInt ∧ 1 ≤ kind.toInt ∧ kind.toInt ≤ 3
+  0 ≤ lane.toInt ∧ lane.toInt < 2 ^ 30 - 1 ∧ 1 ≤ kind.toInt ∧ kind.toInt ≤ 3
 
 private theorem four : (4 : Int64).toInt = 4 := by decide
 
 private theorem word_number {lane kind : Int64} (real : Lane lane kind) :
     (faultWord lane kind).toInt = lane.toInt * 4 + kind.toInt := by
-  have most : chunkMax.toInt = 1073741823 := by decide
   obtain ⟨low, high, one, three⟩ := real
-  rw [most] at high
   have product : (lane * 4).toInt = lane.toInt * 4 := by
     rw [toInt_mul (by rw [four]; unfold Fits; omega), four]
   unfold faultWord
@@ -43,10 +41,8 @@ private theorem read_back {lane kind : Int64} (real : Lane lane kind) :
     (0 ≤ (faultWord lane kind).toInt ∧ (faultWord lane kind).toInt < 2 ^ 32) ∧
       faulted (faultWord lane kind) = true ∧ kindOf (faultWord lane kind) = kind := by
   have number := word_number real
-  have most : chunkMax.toInt = 1073741823 := by decide
   have none_word : noFault.toInt = 4294967295 := by decide
   obtain ⟨low, high, one, three⟩ := real
-  rw [most] at high
   have kind_number : (kindOf (faultWord lane kind)).toInt = (faultWord lane kind).toInt % 4 := by
     have range := fits (faultWord lane kind)
     unfold Fits at range
@@ -67,8 +63,8 @@ private theorem read_back {lane kind : Int64} (real : Lane lane kind) :
     whatever each failed with. The host reads that lane's fault from it: neither word is that of a dispatch in which
     nothing failed, and each gives back its lane's kind. The highest 32-bit word, which no lane can publish and which stays
     when none does, is no fault.
-    Given early: src/toolchain/crates/osprey-codegen/src/gpu_device/entries.rs#map_entry (a lane at or past `count` returns, and every loop of the other entries stops there; gpu_runtime.c#launch_chunks gives a kernel that may fail the `count` that chunkLanes answers, at most chunkMax; gpu_device_lib.metal publishes the fault codes 1, 2 and 3 only)
-    Given late: src/toolchain/crates/osprey-codegen/src/gpu_device/entries.rs#map_entry (a lane at or past `count` returns, and every loop of the other entries stops there; gpu_runtime.c#launch_chunks gives a kernel that may fail the `count` that chunkLanes answers, at most chunkMax; gpu_device_lib.metal publishes the fault codes 1, 2 and 3 only)
+    Given early: src/toolchain/crates/osprey-codegen/src/gpu_device/entries.rs#map_entry (a lane at or past `count` returns, and every loop of the other entries stops there; gpu_runtime.c#launch_chunks gives a kernel that may fail the `count` that chunkLanes answers, at most 2^30 - 1 by chunk_stays_inside; gpu_device_lib.metal publishes the fault codes 1, 2 and 3 only)
+    Given late: src/toolchain/crates/osprey-codegen/src/gpu_device/entries.rs#map_entry (a lane at or past `count` returns, and every loop of the other entries stops there; gpu_runtime.c#launch_chunks gives a kernel that may fail the `count` that chunkLanes answers, at most 2^30 - 1 by chunk_stays_inside; gpu_device_lib.metal publishes the fault codes 1, 2 and 3 only)
     If this is false: a kernel that fails in two lanes reports whichever ran last, not the first; one that divided by zero is
     taken for one that worked, or for another fault; or one that worked is reported as failed. -/
 theorem first_failing_lane_wins (first second one other : Int64) (early : Lane first one)

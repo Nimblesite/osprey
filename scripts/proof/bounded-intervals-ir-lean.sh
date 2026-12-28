@@ -45,7 +45,7 @@ translate() {
 prove_module() { LEAN_PATH="$1:$lean_path" lean -DwarningAsError=true -o "$1/EmittedBoundedIntervals.olean" EmittedBoundedIntervals.lean; }
 
 translate "$out/emitted.ll" "$out/emitted"
-grep -m1 'Translated 33 of ' "$out/emitted/EmittedBoundedIntervalsMod.lean"
+grep -m1 'Translated 35 of ' "$out/emitted/EmittedBoundedIntervalsMod.lean"
 prove_module "$out/emitted"
 
 spawn_replay_chunks "$out/emitted" EmittedBoundedIntervals emitted_none 6 \
@@ -78,6 +78,8 @@ spawn_replay_chunks "$out/emitted" EmittedBoundedIntervals emitted_none 6 \
   "EmittedBoundedIntervals.quotient_low_emitted=none" \
   "EmittedBoundedIntervals.quotient_high_emitted=none" \
   "EmittedBoundedIntervals.remainder_known_emitted=none" \
+  "EmittedBoundedIntervals.remainder_reach_emitted=none" \
+  "EmittedBoundedIntervals.remainder_low_emitted=none" \
   "EmittedBoundedIntervals.remainder_high_emitted=none" \
   "EmittedBoundedIntervals.mask_known_emitted=none" \
   "EmittedBoundedIntervals.mask_high_emitted=none" \

@@ -55,8 +55,8 @@ module Builtins
     (** Interval of `length` / `listLength`. *)
     export lengthBound () = Bounds::ranged (true, 0, int64Max)
 
-    (** Interval of `intDiv (a, b)` for `b.lo >= 1`. *)
-    export intDivBound (a, b) = Bounds::ranged (IntervalMath::quotientKnown (b.lo, b.hi), IntervalMath::quotientLow (a.lo, b.lo, b.hi), IntervalMath::quotientHigh (a.hi, b.lo, b.hi))
+    (** Interval of `intDiv (a, b)` where no divisor is zero and no quotient overflows. *)
+    export intDivBound (a, b) = Bounds::ranged (IntervalMath::quotientKnown (a.lo, b.lo, b.hi), IntervalMath::quotientLow (a.lo, a.hi, b.lo, b.hi), IntervalMath::quotientHigh (a.lo, a.hi, b.lo, b.hi))
 
     (** Interval of `bitAnd (a, b)`. *)
     export bitAndInterval (a, b) = eitherKnown (a, b, \(first, second) => Bounds::ranged (IntervalMath::maskKnown (first.lo, second.lo), 0, IntervalMath::maskHigh (first.lo, first.hi, second.lo, second.hi)))
@@ -64,8 +64,8 @@ module Builtins
     (** Interval of `shiftRight (a, b)`. *)
     export shiftRightInterval (a, b) = eitherKnown (a, b, \(first, second) => Bounds::ranged (true, IntervalHull::shiftedLow (first.lo, second.lo, second.hi), IntervalHull::shiftedHigh (first.hi, second.lo, second.hi)))
 
-    (** Interval of `a % b` for `a.lo >= 0` and `b.lo >= 1`. *)
-    export remBound (a, b) = Bounds::ranged (IntervalMath::remainderKnown (a.lo, b.lo, b.hi), 0, IntervalMath::remainderHigh (a.hi, b.hi))
+    (** Interval of `a % b` where no divisor is zero. *)
+    export remBound (a, b) = Bounds::ranged (IntervalMath::remainderKnown (b.lo, b.hi), IntervalMath::remainderLow (a.lo, b.lo, b.hi), IntervalMath::remainderHigh (a.hi, b.lo, b.hi))
 
     (** Interval of a `Call` node, using checked `@ensures` return bounds first
         and unshadowed builtins second. *)
