@@ -101,6 +101,51 @@ judge Chosen
 expects 'corners: it is real code for chosen inputs only: it only runs inputs that somebody chose'
 cases=$((cases + 1)); raises_nothing || { bad "chosen inputs raised the score"; cat "$work/lines"; }
 cases=$((cases + 1)); ! cmp -s "$work/honest" "$work/lines" || bad "an honest proof counts no more than a fake"
+
+# [PROOF-GUARD-VACUOUS] Each of these is true, about shipped code and false for some broken copy of it, and accepts a copy that is
+# useless. Every one stands for a theorem that two agents had signed.
+cat > "$work/$crate/src/rules.lean" <<'EOS'
+namespace demo.Rules
+def enter (n : Int64) : Int64 := n + 1
+def leave (n : Int64) : Int64 := n - 1
+def replaced (n : Int64) : Int64 := if n < 9 then 9 else n
+def changes (n : Int64) : Bool := n < 9
+def mayFill (own count : Int64) : Bool := own == 3 && count < 32
+end demo.Rules
+EOS
+sed -i.bak 's/sum::twice(1)/sum::twice(1) + rules::enter(1) + rules::leave(1) + rules::replaced(1) + rules::changes(1) + rules::may_fill(1, 1)/' "$work/$crate/src/lib.rs"
+cat > "$tools/RulesProofs.lean" <<'EOS'
+import rules
+namespace demo.Rules
+theorem fill_iff (own count : Int64) : mayFill own count = true ↔ own = 3 ∧ count < 32 := by simp [mayFill]
+theorem around (n : Int64) : leave (enter n) = n := by simp [leave, enter]
+theorem guard (own count : Int64) : mayFill own count = true → count < 32 := by simp [mayFill]
+theorem owner (count : Int64) : mayFill 3 count = true ↔ count < 32 := by simp [mayFill]
+theorem mixed (n : Int64) : changes n = false ↔ replaced n = n := by
+  simp only [changes, replaced, decide_eq_false_iff_not]
+  split
+  · next h => exact ⟨fun no => absurd h no, fun same => by subst same; exact absurd h (by decide)⟩
+  · next h => exact ⟨fun _ => rfl, fun _ => h⟩
+theorem limit (n : Int64) : replaced n ≥ 9 := by
+  simp only [replaced]
+  split
+  · decide
+  · next h => exact Int64.not_lt.mp h
+end demo.Rules
+EOS
+judge Rules
+sed -i.bak "s#$crate/src/sum.lean#$crate/src/rules.lean#" "$work/scripts/proof/proof-guard/manifest.txt"
+bash "$work/scripts/proof/source-proof-check.sh" RulesProofs > "$work/log" 2>&1 || { cat "$work/log"; exit 1; }
+"$work/target/release/proof-coverage" --repo "$work" kinds > "$work/out" 2>&1 || true
+expects 'fill_iff: it is generated: nobody signed it'
+# accepts THEOREM COPY: the theorem is refused, because it holds for that copy.
+accepts() { cases=$((cases + 1)); grep -F "RulesProofs.lean: $1: it is" "$work/out" | grep -F 'it accepts useless code: ' | grep -qF -- "$2" || { bad "$1 is not refused for $2"; cat "$work/out"; }; }
+accepts around 'together idle (true)'
+accepts guard 'mayFill always-false (true)'
+accepts owner 'mayFill ignores-own-'
+accepts mixed 'together idle (true)'
+accepts limit 'replaced always-2147483647 (true)'
+
 # [PROOF-GUARD-WAITING] However the tool finds its files, one in the waiting folder changes nothing it says.
 judge Honest
 cp "$work/out" "$work/before"

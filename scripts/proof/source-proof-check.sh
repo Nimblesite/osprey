@@ -12,11 +12,13 @@ source "$root/scripts/proof/own-check.sh"
 
 # try_break FOLDER SOURCE_MODULE NAMESPACE PROOFS DEFINITION/BREAK: what the theorems say of that broken copy.
 try_break() {
-  local dir=$1/breaks/$5 name=$2
+  local dir=$1/breaks/$5 name=$2 broken=${5%%/*}
+  # A break of several definitions at once is a question about every theorem that speaks of one of them.
+  [ "$broken" != together ] || broken=$(find "$1/breaks" -mindepth 1 -maxdepth 1 -type d ! -name together -exec basename {} \; | LC_ALL=C sort | paste -sd';' -)
   (cd "$dir" && LEAN_PATH="$1:$lean_path" lean -o "$name.olean" "$name.lean") > "$dir/log" 2>&1 \
     || { cat "$dir/log" >&2; echo "source-proof-check: $5 does not compile, so it breaks nothing" >&2; return 1; }
   # shellcheck disable=SC2046 # one word for each theorem
-  LEAN_PATH="$dir:$1:$work:$lean_path" lean --run "$guard/Breaks.lean" "$4" "$3.${5%%/*}" $(asked "$4") \
+  LEAN_PATH="$dir:$1:$work:$lean_path" lean --run "$guard/Breaks.lean" "$4" "$3.${broken//;/;$3.}" $(asked "$4") \
     | awk -v at="${5%%/*}"$'\t'"${5#*/}" '{print at "\t" $0}' > "$dir/answers"
 }
 

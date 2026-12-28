@@ -41,6 +41,17 @@ define i64 @same(i64 %a) {
   ret i64 %a
 }
 
+define void @fill(ptr %to, i1 %n, i64 %n.wide) {
+  %some = select i1 %n, i64 %n.wide, i64 0
+  store i64 %some, ptr %to
+  ret void
+}
+
+define ptr @home(ptr %a) {
+  %b = getelementptr i8, ptr %a, i64 8
+  ret ptr %b
+}
+
 define void @nothing() {
   ret void
 }
@@ -67,6 +78,9 @@ fn every_answer_and_every_effect_of_a_function_is_broken() {
             "at-23456",
             "at-1",
             "always-0",
+            "always-2147483647",
+            "ignores-2-0",
+            "ignores-2-2147483647",
             "without-1",
             "without-2"
         ]
@@ -123,7 +137,20 @@ fn a_function_is_also_made_useless() {
     assert!(text("half", "always-0").contains("ret double 0.0\n"));
     // What says no more than the function itself is no break of it.
     assert_eq!(names("zero"), ["everywhere"]);
-    assert_eq!(names("same").last().map(String::as_str), Some("always-0"));
+    assert!(!names("same").contains(&"same-as-a".to_owned()));
+    // One that answers nothing does nothing any more, and one that never did has no such copy.
+    let idle = text("fill", "does-nothing");
+    assert!(
+        idle.starts_with("define void @fill(") && !idle.contains("store"),
+        "{idle}"
+    );
+    assert!(text("home", "always-none").contains("ret ptr null\n"));
+    // Something that it is given makes no difference to it.
+    assert!(text("sum", "ignores-b-0").contains("  %c = add i64 %a, 0\n"));
+    assert!(text("sum", "ignores-a-2147483647").contains("  %c = add i64 2147483647, %b\n"));
+    assert!(text("fill", "ignores-n-true").contains("select i1 true, i64 %n.wide, i64 0\n"));
+    assert!(text("half", "ignores-a-0.0").contains("ret double 0.0\n"));
+    assert_eq!(names("home"), ["everywhere", "always-none"]);
 }
 
 #[test]

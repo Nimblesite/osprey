@@ -4,13 +4,11 @@
 
 use super::common::fixture;
 use super::signatures::{assert_void, edit, state, state_from};
-use osprey_proof_coverage::assumptions::given;
 use osprey_proof_coverage::named_check::defined;
 use std::path::Path;
 
 const ANSWER: &str = "target/proof/answers/RuntimeProofs.answer";
 const OTHER: &str = "target/proof/answers/DemoProofs.answer";
-const PROOFS: &str = "src/toolchain/benchmarks/proof/tools/RuntimeProofs.lean";
 const CORE: &str = "src/toolchain/compiler/runtime/core.c";
 const LACKS: &str =
     "nothing in the shipped code is shown to make its assumption true: `fits : n < 100`:";
@@ -30,17 +28,9 @@ fn assuming(backing: &str) -> impl Fn(&Path) {
     listed("given", backing)
 }
 
-/// The same, with the line in the comment of `add_ok` that names `backing` when the signers sign.
+/// The same when the signers sign, and name `backing`.
 fn signed_with(how: &str, backing: &str) -> (bool, String) {
-    let comment = format!("/-- Given fits: {backing} -/\n");
-    state_from(
-        |repo| {
-            edit(repo, PROOFS, |lean| {
-                lean.replace("theorem add_ok", &format!("{comment}theorem add_ok"))
-            });
-        },
-        listed(how, backing),
-    )
+    state_from(listed(how, backing), |_| ())
 }
 
 #[test]
@@ -110,16 +100,20 @@ fn theorems_that_only_lean_on_each_other_make_nothing_true() {
 }
 
 #[test]
-fn a_check_that_nobody_saw_when_they_signed_voids_the_signature() {
-    let named = |repo: &Path| {
-        assuming(&format!("{CORE}#add"))(repo);
-        edit(repo, PROOFS, |lean| {
-            format!("/-- Given fits: {CORE}#add -/\n{lean}")
-        });
-    };
+fn a_signature_that_does_not_name_what_makes_an_assumption_true_is_void() {
+    // The assumption was not there, or something else made it true, when they signed.
     assert_void(
-        named,
-        "its comment names another check for an assumption than when it was signed",
+        assuming(&format!("{CORE}#add")),
+        &format!("it has to name what makes each assumption true, `given: fits = {CORE}#add`"),
+    );
+    let (right, text) = state_from(assuming("alpha_ok"), |repo| {
+        edit(repo, ANSWER, |t| {
+            t.replace("\talpha_ok\n", &format!("\t{CORE}#add\n"))
+        });
+    });
+    assert!(
+        !right && text.contains("it has to name what makes each"),
+        "{text}"
     );
 }
 
@@ -138,7 +132,7 @@ fn an_assumption_with_a_check_that_is_there_voids_nothing() {
         );
     }
     // What Lean itself reads as the answer of a rule needs no comment.
-    let (right, text) = state(listed("rule", "EmittedRuntime.add"));
+    let (right, text) = signed_with("rule", "EmittedRuntime.add");
     assert!(right, "{text}");
     assert!(text.contains("add_ok: counts: real code"), "{text}");
     // Another theorem's assumption is not this one's.
@@ -201,114 +195,27 @@ fn each_hidden_assumption_needs_a_check_of_its_own() {
         },
         "`claim 2 : n < 2 ∨ add n = n`: its comment names no check",
     );
-    let both = |comment: &str| {
-        let comment = comment.replace("CHECK", &check);
+    let both = |then: u8| {
         state_from(
             |repo| {
-                edit(repo, PROOFS, |lean| {
-                    lean.replace("theorem add_ok", &format!("{comment}theorem add_ok"))
-                });
+                for number in 1..=then {
+                    add(repo, ANSWER, &line(number, &check));
+                }
             },
             |repo| {
-                add(repo, ANSWER, &line(1, &check));
-                add(repo, ANSWER, &line(2, &check));
+                for number in then + 1..=2 {
+                    add(repo, ANSWER, &line(number, &check));
+                }
             },
         )
     };
-    let (right, text) = both("/-- Given claim 1: CHECK\nGiven claim 2: CHECK -/\n");
+    let (right, text) = both(2);
     assert!(
         right && text.contains("add_ok: counts: real code"),
         "{text}"
     );
-    // Neither one line for both nor two lines for one stood there for the two of them.
-    for comment in [
-        "/-- Given claim: CHECK -/\n",
-        "/-- Given claim 1: CHECK -/\n",
-        "/-- Given claim 1: CHECK\nGiven claim 1: CHECK\nGiven claim 2: CHECK -/\n",
-    ] {
-        let (right, text) = both(comment);
-        assert!(!right, "{comment}: {text}");
-        assert!(
-            text.contains(
-                "its comment names another check for an assumption than when it was signed"
-            ),
-            "{comment}: {text}"
-        );
-    }
-}
-
-/// What the comment of the theorem `name` in `lean` names, line by line.
-fn names(lean: &str, name: &str) -> Vec<(String, String)> {
-    given(lean, name)
-}
-
-fn pair(a: &str, b: &str) -> (String, String) {
-    (a.to_owned(), b.to_owned())
-}
-
-#[test]
-fn a_comment_speaks_only_for_the_theorem_under_it() {
-    let lean = "namespace ns\n/-- Given low: a.c#f (because) -/\ntheorem first (low : p) : q := r\nend ns\n/-- Says it.\n\n  Given low: a.c#g\nGiven high: other -/\ntheorem first_again (low : p) : q := r\n";
-    assert_eq!(names(lean, "ns.first"), [pair("low", "a.c#f")]);
-    assert_eq!(names(lean, "first"), []);
-    assert_eq!(
-        names(lean, "first_again"),
-        [pair("low", "a.c#g"), pair("high", "other")]
-    );
-    assert_eq!(names(lean, "firs"), []);
-}
-
-#[test]
-fn a_theorem_that_another_comment_or_text_mentions_is_not_found_there() {
-    let real = "/-- Given h: a.c#real -/\ntheorem foo (h : p) : q := r\n";
-    for before in [
-        "/- Given h: a.c#fake, for theorem foo (h : p) -/\n",
-        "/-- Given h: a.c#fake -/\n-- theorem foo (h : p)\n",
-        "/-- Given h: a.c#fake\ntheorem foo : q -/\ndef other := 1\n",
-        "/- /-- Given h: a.c#fake -/ theorem foo : q -/\n",
-        "def text := \"/-- Given h: a.c#fake -/ theorem foo : q\"\n",
-        "def text := r#\"/-- Given h: a.c#fake -/ \" theorem foo : q\"#\n",
-        "def quote := '\"'\ndef after' := 1\n",
-        "namespace inner\n/-- Given h: a.c#fake -/\ntheorem foo : q := r\nend inner\n",
-    ] {
-        assert_eq!(
-            names(&format!("{before}{real}"), "foo"),
-            [pair("h", "a.c#real")],
-            "{before}"
-        );
-        // Without a comment of its own it gets none.
-        let bare = format!("{before}theorem foo (h : p) : q := r\n");
-        let own = !before.ends_with("-/\n") && !before.contains("-/\n--");
-        if own {
-            assert_eq!(names(&bare, "foo"), [], "{before}");
-        }
-    }
-}
-
-#[test]
-fn a_theorem_without_a_comment_gets_no_other_ones() {
-    let commented = "/-- Given h: a.c#f -/\n";
-    for between in [
-        // The theorem above has the comment.
-        "theorem above (h : p) : q := r\n",
-        "def above := 1\n",
-        "@[simp] theorem above : q := r\n/- Given h: a.c#g -/\n",
-        "theorem above : q := r\n-- Given h: a.c#g\n",
-        "theorem above : q := r\n/-! Given h: a.c#g -/\n",
-        "instance : C := ⟨1⟩\n",
-    ] {
-        let lean = format!("{commented}{between}theorem foo (h : p) : q := r\n");
-        assert_eq!(names(&lean, "foo"), [], "{between}");
-    }
-    // A line after the end of the comment is not in it, and what may stand there takes nothing away.
-    for between in [
-        "-- Given x: a.c#g\n",
-        "/- Given x: a.c#g -/\n",
-        "@[simp, grind =]\n",
-        "private ",
-        "@[simp] protected ",
-    ] {
-        let lean = format!("{commented}{between}theorem foo (h : p) : q := r\n");
-        assert_eq!(names(&lean, "foo"), [pair("h", "a.c#f")], "{between}");
-    }
+    // Whoever named the check of one said nothing of the other, though the same check makes both true.
+    let (right, text) = both(1);
+    let why = format!("`given: claim 1 = {check}, claim 2 = {check}`");
+    assert!(!right && text.contains(&why), "{text}");
 }

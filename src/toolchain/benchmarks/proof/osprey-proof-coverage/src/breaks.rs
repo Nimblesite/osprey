@@ -12,6 +12,7 @@ use crate::signatures::Counted;
 use crate::{answers, evidence};
 use records::Record;
 use std::collections::BTreeMap;
+use std::ops::Range;
 use std::path::Path;
 use trees::Tree;
 
@@ -25,6 +26,9 @@ pub const BREAK_DIR: &str = "target/proof/breaks";
 /// The inputs at which one break changes only a single answer: two that a rule
 /// often turns on, and an ordinary one that no proof of chosen inputs picks.
 pub(crate) const POINTS: [u32; 3] = [5, ORDINARY, 1];
+
+/// The definition that a break names when it breaks several of a file in one way.
+pub const TOGETHER: &str = "together";
 
 /// The type of memory, one number in each cell ([MATH-CODE-CELLS]).
 const CELLS: &str = "Int64 → Int64";
@@ -43,19 +47,25 @@ pub struct Break {
     pub text: String,
 }
 
-/// One theorem that a break of a definition makes false.
+/// What Lean answers for a theorem that a break makes false.
+pub const FALSE: &str = "false";
+
+/// What this run found out about one theorem and one break of a definition.
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub struct Contradicted {
-    /// The definition that was broken.
+pub struct Tried {
+    /// The definition that was broken, or [`TOGETHER`].
     pub definition: String,
-    name: String,
+    /// What the break is called.
+    pub name: String,
+    /// [`FALSE`], `true` or `undecidable`.
+    pub answer: String,
     /// The theorem, with its namespace.
     pub theorem: String,
     /// What it says.
     pub statement: String,
 }
 
-impl Contradicted {
+impl Tried {
     /// Whether the break changed the answer for one ordinary input and no other:
     /// only a theorem about every input notices that.
     #[must_use]
@@ -75,7 +85,6 @@ fn is_ordinary(name: &str) -> bool {
 /// # Errors
 /// When a definition is written in a way that this reader cannot break.
 pub fn of(lean: &str, imported: &str) -> Result<Vec<Break>, String> {
-    let mut found = Vec::new();
     let known: Vec<&str> = imported.lines().chain(lean.lines()).collect();
     let owned = Owned {
         records: records::of(&known),
@@ -83,6 +92,7 @@ pub fn of(lean: &str, imported: &str) -> Result<Vec<Break>, String> {
     };
     let lean = trees::unended(lean);
     let lines: Vec<&str> = lean.lines().collect();
+    let mut all = Vec::new();
     for (at, line) in lines.iter().enumerate() {
         let Some(rest) = definition(line) else {
             continue;
@@ -95,22 +105,71 @@ pub fn of(lean: &str, imported: &str) -> Result<Vec<Break>, String> {
         let end = at.saturating_add(length).saturating_add(1);
         let whole = lines.get(at..end).unwrap_or_default().join("\n");
         let name = rest.split_whitespace().next().unwrap_or_default();
-        let broken = answers(&whole, &owned).ok_or_else(|| {
+        let broken = answers(name, &whole, &owned).ok_or_else(|| {
             format!(
                 "this reader cannot break the definition {name}, so it would count unquestioned"
             )
         })?;
-        for (how, text) in broken {
-            let before = lines.get(..at).unwrap_or_default().join("\n");
-            let after = lines.get(end..).unwrap_or_default().join("\n");
-            found.push(Break {
-                definition: name.to_owned(),
-                name: how,
-                text: format!("{before}\n{text}\n{after}\n"),
-            });
-        }
+        all.push(Broken {
+            definition: name.to_owned(),
+            place: at..end,
+            ways: broken,
+        });
     }
-    Ok(found)
+    let alone = all.iter().flat_map(|one| {
+        let alone = |(how, text): &(String, String)| Break {
+            definition: one.definition.clone(),
+            name: how.clone(),
+            text: with(&lines, &[(&one.place, text)]),
+        };
+        one.ways.iter().map(alone)
+    });
+    Ok(alone.chain(together(&lines, &all)).collect())
+}
+
+/// Every broken copy of one definition.
+struct Broken {
+    definition: String,
+    /// Its lines in the source.
+    place: Range<usize>,
+    /// What each break is called, and the definition with it.
+    ways: Vec<(String, String)>,
+}
+
+/// The source with other definitions in some places.
+fn with(lines: &[&str], others: &[(&Range<usize>, &String)]) -> String {
+    let mut text = String::new();
+    for (at, line) in lines.iter().enumerate() {
+        match others.iter().find(|(place, _)| place.contains(&at)) {
+            Some((place, other)) if place.start == at => text.push_str(other),
+            Some(_) => continue,
+            None => text.push_str(line),
+        }
+        text.push('\n');
+    }
+    text
+}
+
+/// The source with several of its definitions useless at once [PROOF-COVERAGE-TOGETHER].
+fn together(lines: &[&str], all: &[Broken]) -> Vec<Break> {
+    let names = all
+        .iter()
+        .map(|one| one.ways.iter().map(|(how, _)| how.as_str()).collect());
+    let ways: Vec<Vec<&str>> = names.collect();
+    let text = |its: Vec<(usize, usize)>| {
+        let taken = its.into_iter().filter_map(|(at, way)| {
+            let one = all.get(at)?;
+            Some((&one.place, &one.ways.get(way)?.1))
+        });
+        with(lines, &taken.collect::<Vec<_>>())
+    };
+    let made = useless::together(&ways).into_iter();
+    made.map(|(name, its)| Break {
+        definition: TOGETHER.to_owned(),
+        name,
+        text: text(its),
+    })
+    .collect()
 }
 
 /// The types that a source defines or imports.
@@ -133,18 +192,28 @@ fn definition(line: &str) -> Option<&str> {
 /// Each break of one definition: another answer everywhere, and another answer
 /// for a single value of its first number, and answers that make it useless. An answer of several parts is broken
 /// in one part at a time.
-fn answers(definition: &str, owned: &Owned) -> Option<Vec<(String, String)>> {
+fn answers(name: &str, definition: &str, owned: &Owned) -> Option<Vec<(String, String)>> {
     let (header, body) = definition.split_once(":=")?;
     let (parameters, answer) = header.rsplit_once(':')?;
     let answer = answer.trim();
     let useless = useless::answers(parameters, answer, body, &owned.records);
+    let ignoring = useless::ignoring(name, parameters, body)
+        .into_iter()
+        .map(|(how, body)| (how, format!("{header}:=\n  {body}\n")));
     let broken = |change: &str| {
         format!("{header}:=\n  let whole : {answer} := (\n    {body}\n    )\n  {change}\n")
     };
     if !owned.trees.is_empty() {
         let changes = trees::answers(parameters, answer, &owned.trees)?;
         let whole = |(name, change): (String, String)| (name, broken(&change));
-        return Some(changes.into_iter().chain(useless).map(whole).collect());
+        return Some(
+            changes
+                .into_iter()
+                .chain(useless)
+                .map(whole)
+                .chain(ignoring)
+                .collect(),
+        );
     }
     let records = &owned.records;
     let number = first_number(parameters)
@@ -167,7 +236,8 @@ fn answers(definition: &str, owned: &Owned) -> Option<Vec<(String, String)>> {
     found.extend(
         useless
             .into_iter()
-            .map(|(name, change)| (name, broken(&change))),
+            .map(|(name, change)| (name, broken(&change)))
+            .chain(ignoring),
     );
     Some(found)
 }
@@ -230,28 +300,34 @@ fn first_number(parameters: &str) -> Option<&str> {
         .and_then(|(names, _)| names.split_whitespace().next())
 }
 
-/// What this run's breaks contradicted in the proof file `module`.
+/// What this run's breaks did to the theorems of the proof file or the gate `of`.
 ///
 /// # Errors
 /// When the breaks were not run, or were run for other code.
-pub fn contradicted(repo: &Path, module: &str) -> Result<Vec<Contradicted>, String> {
-    let file = format!("{BREAK_DIR}/{module}.txt");
-    let text = evidence::read(repo, &file)
-        .map_err(|e| format!("nobody broke what {module} is about in this run: {e}"))?;
-    Ok(text
-        .lines()
-        .filter_map(|line| {
-            let mut fields = line.split('\t').map(str::to_owned);
-            let (definition, name) = (fields.next()?, fields.next()?);
-            (fields.next()? == "false").then_some(())?;
-            Some(Contradicted {
-                definition,
-                name,
-                theorem: fields.next()?,
-                statement: fields.next()?,
-            })
+pub fn tried(repo: &Path, of: &str) -> Result<Vec<Tried>, String> {
+    let text = evidence::read(repo, &format!("{BREAK_DIR}/{of}.txt"))
+        .map_err(|e| format!("nobody broke what {of} is about in this run: {e}"))?;
+    let one = |line: &str| {
+        let mut fields = line.split('\t').map(str::to_owned);
+        Some(Tried {
+            definition: fields.next()?,
+            name: fields.next()?,
+            answer: fields.next()?,
+            theorem: fields.next()?,
+            statement: fields.next()?,
         })
-        .collect())
+    };
+    Ok(text.lines().filter_map(one).collect())
+}
+
+/// The breaks of one definition that made a theorem of `module` false.
+///
+/// # Errors
+/// When the breaks were not run, or were run for other code.
+pub fn contradicted(repo: &Path, module: &str) -> Result<Vec<Tried>, String> {
+    let mut found = tried(repo, module)?;
+    found.retain(|one| one.answer == FALSE && one.definition != TOGETHER);
+    Ok(found)
 }
 
 /// The same for a proof about a Lean source, without what a theorem with a hole
@@ -260,7 +336,7 @@ pub fn contradicted(repo: &Path, module: &str) -> Result<Vec<Contradicted>, Stri
 ///
 /// # Errors
 /// When the run has not broken it, or has not asked which inputs it leaves out.
-pub fn noticed(repo: &Path, module: &str) -> Result<Vec<Contradicted>, String> {
+pub fn noticed(repo: &Path, module: &str) -> Result<Vec<Tried>, String> {
     let named = answers::lines(repo, module, "about")?;
     let holes = answers::holes(repo, module)?;
     let mut found = contradicted(repo, module)?;
@@ -284,7 +360,7 @@ pub fn noticed(repo: &Path, module: &str) -> Result<Vec<Contradicted>, String> {
 ///
 /// # Errors
 /// When the answers are not from this run.
-pub fn if_broken(repo: &Path, gate: &str) -> Result<Vec<Contradicted>, String> {
+pub fn if_broken(repo: &Path, gate: &str) -> Result<Vec<Tried>, String> {
     if repo.join(format!("{BREAK_DIR}/{gate}.txt")).is_file() {
         contradicted(repo, gate)
     } else {
@@ -297,12 +373,9 @@ pub fn if_broken(repo: &Path, gate: &str) -> Result<Vec<Contradicted>, String> {
 /// # Errors
 /// When the answers are not from this run.
 pub fn undecided(repo: &Path, module: &str, theorem: &str) -> Result<bool, String> {
-    let text = evidence::read(repo, &format!("{BREAK_DIR}/{module}.txt"))?;
-    let mut answers = text
-        .lines()
-        .map(|line| line.split('\t').skip(2).take(2).collect::<Vec<_>>())
-        .filter(|fields| fields.get(1) == Some(&theorem));
-    Ok(answers.all(|fields| fields.first() == Some(&"undecidable")))
+    let all = tried(repo, module)?;
+    let mut its = all.iter().filter(|one| one.theorem == theorem);
+    Ok(its.all(|one| one.answer == "undecidable"))
 }
 
 /// The breaks of `definition` among `breaks`.
@@ -314,14 +387,14 @@ pub fn names(breaks: &[Break], definition: &str) -> Vec<String> {
 
 /// Leaves `function` its proof only when this run broke it in each of these ways
 /// and every break made a theorem false, and adds what those theorems say.
-pub fn hold(function: &mut Function, breaks: &[String], known: &[Contradicted], name: &str) {
+pub fn hold(function: &mut Function, breaks: &[String], known: &[Tried], name: &str) {
     let mut says = Vec::new();
     // The ordinary input comes first: a run breaks a function in no other way
     // when no theorem notices that one.
     let (ordinary, others): (Vec<&String>, Vec<&String>) =
         breaks.iter().partition(|b| is_ordinary(b));
     for how in ordinary.into_iter().chain(others) {
-        let noticed: Vec<&Contradicted> = known
+        let noticed: Vec<&Tried> = known
             .iter()
             .filter(|c| c.definition == name && c.name == *how)
             .collect();

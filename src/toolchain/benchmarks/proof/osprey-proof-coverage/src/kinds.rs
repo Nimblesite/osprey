@@ -21,7 +21,7 @@ use crate::crosscheck;
 use crate::gates::{declarations, read, Gate};
 use crate::manifest::{self, Entry};
 use crate::release::Release;
-use crate::signatures::{Counted, Signed, Standing, LIMIT, SIGNATURES};
+use crate::signatures::{Counted, Flaw, Signed, Standing, LIMIT, SIGNATURES};
 use crate::{answers, assumptions, banner, generated};
 use std::collections::BTreeMap;
 use std::fmt::Write as _;
@@ -74,6 +74,8 @@ pub enum Reason {
     Assumes,
     /// An auditor refused it: it repeats its definition or enforces nothing.
     Mirror,
+    /// It accepts useless code.
+    Vacuous,
     /// It stays true when the code is broken.
     GotThrough,
     /// It leaves inputs out, and no assumption says so.
@@ -104,6 +106,7 @@ impl Reason {
             Self::Unexplained => "no `If false` line",
             Self::Assumes => "assumes what the code isn't shown to check",
             Self::Mirror => "mirror, or enforces nothing",
+            Self::Vacuous => "accepts useless code",
             Self::GotThrough => "a break got through",
             Self::Hole => "leaves inputs out without saying so",
             Self::Undecided => "Lean can't work out whether a break makes it false",
@@ -167,14 +170,17 @@ impl Judged {
     pub fn reason(&self) -> Option<Reason> {
         if self.promoted() {
             None
-        } else if self.standing.refused {
+        } else if self.standing.flaw == Some(Flaw::Refused) {
             Some(Reason::Mirror)
         } else if !self.passes() {
             Some(self.cause.unwrap_or(Reason::NoCode))
-        } else if self.standing.unexplained {
-            Some(Reason::Unexplained)
-        } else if self.standing.unbacked {
-            Some(Reason::Assumes)
+        } else if let Some(flaw) = self.standing.flaw {
+            Some(match flaw {
+                Flaw::Refused => Reason::Mirror,
+                Flaw::Unbacked => Reason::Assumes,
+                Flaw::Vacuous => Reason::Vacuous,
+                Flaw::Unexplained => Reason::Unexplained,
+            })
         } else if !self.standing.rejected.is_empty() {
             Some(Reason::Rejected)
         } else {
@@ -636,7 +642,7 @@ pub fn text(judged: &[Judged]) -> String {
     let passing = ours.iter().filter(|j| j.passes()).count();
     let refused = ours
         .iter()
-        .filter(|j| j.passes() && j.standing.refused)
+        .filter(|j| j.passes() && j.standing.flaw == Some(Flaw::Refused))
         .count();
     let states: Vec<String> = ours.iter().map(|j| j.state()).collect();
     let table = counts

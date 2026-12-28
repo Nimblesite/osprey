@@ -10,24 +10,32 @@
 
 use crate::answers;
 use crate::assumptions;
+use crate::breaks;
 use crate::evidence;
 use crate::gates::{self, read, Gate};
 use crate::generated::{stem, without_comments};
 use crate::manifest::{self, Entry};
-use crate::refusals;
+use crate::{refusals, vacuous};
 use std::collections::{BTreeMap, BTreeSet};
 use std::io::Write as _;
 use std::path::Path;
 use std::process::{Command, Stdio};
 
-/// `proof file#theorem | function | signer | proof hash | code hash | break | input`,
-/// and `| adds: ...` for a theorem that the tool takes for its definition written again.
+/// What a signature is, and `| adds: ...` for a theorem that the tool takes for its definition written again.
+const FORM: &str = "proof file#theorem | function | signer | proof hash | code hash | break | input | lazy: break input | given: what makes each assumption true";
+/// What the field begins with that brings wrong code inside every limit [PROOF-GUARD-VACUOUS].
+const LAZY: &str = "lazy:";
+/// What the field begins with that names the code behind each assumption [PROOF-GUARD-ASSUMES].
+const GIVEN: &str = "given:";
+/// What it says for a theorem that assumes nothing.
+const NO_ASSUMPTION: &str = "none";
+/// The file with one of those on each line.
 pub const SIGNATURES: &str = "scripts/proof/proof-guard/signatures.txt";
 /// The folder of the patches that signers break the code with.
 const BREAKS: &str = "scripts/proof/proof-guard/signed-breaks/";
 /// What this run's own use of each break found out: `proof file#theorem`, signer,
-/// `false` or why the theorem survived, the hash of the broken code, and the types
-/// of the function's parameters, which the run reads from the function.
+/// `false` or why the theorem survived, the hash of the broken code, the types of the
+/// function's parameters, which the run reads from the function, and the hash of the lazy code.
 pub const APPLIED: &str = "target/proof/breaks/signed.txt";
 /// What the last field of a signature begins with when it says what the theorem adds.
 const ADDS: &str = "adds:";
@@ -57,20 +65,33 @@ pub struct Signature {
     pub patch: String,
     /// The arguments for which the patch changes the answer.
     pub input: String,
+    /// Wrong code that stays inside every limit, which the theorem has to refuse too: its patch and input.
+    lazy: String,
+    /// What makes each assumption of the theorem true in the shipped code, as the signer read it there.
+    given: BTreeSet<String>,
     /// What the theorem says that the code does not say itself, in the signer's words.
     adds: Option<String>,
     line: String,
 }
 
+/// Why no signature can make a theorem count.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Flaw {
+    /// An auditor refused it.
+    Refused,
+    /// It assumes something that the shipped code is not shown to check [PROOF-GUARD-ASSUMES].
+    Unbacked,
+    /// It accepts useless code [PROOF-GUARD-VACUOUS].
+    Vacuous,
+    /// Its comment has no line `If false: ...`.
+    Unexplained,
+}
+
 /// What the signatures of one theorem are worth in this run.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Standing {
-    /// Whether an auditor refused the theorem. No signature outweighs that.
-    pub refused: bool,
-    /// Whether its comment has no line `If false: ...`.
-    pub unexplained: bool,
-    /// Whether it assumes something that the shipped code is not shown to check [PROOF-GUARD-ASSUMES].
-    pub unbacked: bool,
+    /// What is wrong with the theorem itself. No signature outweighs that.
+    pub flaw: Option<Flaw>,
     /// Who signed it, when the signature holds.
     pub signed: Vec<String>,
     /// Each signature that does not hold, as `signer: why`.
@@ -86,11 +107,29 @@ impl Standing {
         self.why.is_empty()
     }
 
+    fn flawed(flaw: Flaw, why: String) -> Self {
+        Self {
+            flaw: Some(flaw),
+            why: vec![why],
+            ..Self::default()
+        }
+    }
+
     fn reject(&mut self, signer: &str, why: &str) {
         self.rejected.push(format!("{signer}: {why}"));
         self.why
             .push(format!("the signature of {signer} is void: {why}"));
     }
+}
+
+/// What a run found out when it applied the breaks of one signature.
+struct Applied {
+    /// The hash of the broken code.
+    code: String,
+    /// The types of what the function takes.
+    types: String,
+    /// The hash of the lazy code.
+    lazy: String,
 }
 
 /// All signatures, and what has to be known to check them.
@@ -147,33 +186,16 @@ impl Book {
         theorem: &str,
     ) -> Result<Standing, String> {
         let key = format!("{}#{theorem}", entry.path);
+        let signatures: Vec<&Signature> = self.all.iter().filter(|s| s.theorem == key).collect();
+        if let Some(found) = self.flawed(repo, entry, gates, theorem, signatures.is_empty())? {
+            return Ok(found);
+        }
         let mut standing = Standing::default();
         let mut broken = BTreeSet::new();
         let mut ordinary = false;
         let mut rows = BTreeSet::new();
-        if let Some(why) = self.refused.get(theorem) {
-            standing.refused = true;
-            standing.why.push(format!("an auditor refused it: {why}"));
-            return Ok(standing);
-        }
-        let signatures: Vec<&Signature> = self.all.iter().filter(|s| s.theorem == key).collect();
-        // A proof file that nobody asked about in this run has no answer, and no signature to hold up.
-        let unbacked = match assumptions::unbacked(repo, entry, theorem) {
-            Err(_) if signatures.is_empty() => None,
-            found => found?,
-        };
-        if let Some(why) = unbacked {
-            standing.unbacked = true;
-            standing.why.push(why);
-            return Ok(standing);
-        }
         if signatures.is_empty() {
             standing.why.push("nobody signed it".to_owned());
-            return Ok(standing);
-        }
-        if answers::unexplained(repo, stem(&entry.path), theorem)? {
-            standing.unexplained = true;
-            standing.why.push(UNEXPLAINED.to_owned());
             return Ok(standing);
         }
         let signed = Signed::of(repo, entry, gates)?;
@@ -187,10 +209,14 @@ impl Book {
             match signed.fault(repo, one, &applied)? {
                 Err(why) => standing.reject(&one.signer, &why),
                 Ok(_) if standing.signed.contains(&one.signer) => {}
-                Ok((code, _)) if !broken.insert(code.clone()) => {
+                Ok(found)
+                    if ![&found.code, &found.lazy]
+                        .into_iter()
+                        .all(|one| broken.insert(one.clone())) =>
+                {
                     standing.reject(&one.signer, "its break makes the same code as another one");
                 }
-                Ok((_, types)) => {
+                Ok(Applied { types, .. }) => {
                     standing.signed.push(one.signer.clone());
                     if only_flags(&types) {
                         let _new = rows.insert(one.input.split_whitespace().collect::<Vec<_>>());
@@ -218,6 +244,34 @@ impl Book {
                 .push("both breaks change the answer for the same flags".to_owned());
         }
         Ok(standing)
+    }
+
+    /// What is wrong with the theorem whoever signs it.
+    fn flawed(
+        &self,
+        repo: &Path,
+        entry: &Entry,
+        gates: &[Gate],
+        theorem: &str,
+        unsigned: bool,
+    ) -> Result<Option<Standing>, String> {
+        // A proof file that nobody asked about in this run has no answer, and no signature to hold up.
+        let known = |found: Result<Option<String>, String>| match found {
+            Err(_) if unsigned => Ok(None),
+            found => found,
+        };
+        if let Some(why) = self.refused.get(theorem) {
+            let why = format!("an auditor refused it: {why}");
+            return Ok(Some(Standing::flawed(Flaw::Refused, why)));
+        }
+        if let Some(why) = known(assumptions::unbacked(repo, entry, theorem))? {
+            return Ok(Some(Standing::flawed(Flaw::Unbacked, why)));
+        }
+        if let Some(why) = known(vacuous::accepts(repo, entry, gates, theorem))? {
+            return Ok(Some(Standing::flawed(Flaw::Vacuous, why)));
+        }
+        let unexplained = !unsigned && answers::unexplained(repo, stem(&entry.path), theorem)?;
+        Ok(unexplained.then(|| Standing::flawed(Flaw::Unexplained, UNEXPLAINED.to_owned())))
     }
 }
 
@@ -282,15 +336,23 @@ fn signature(line: &str) -> Result<Signature, String> {
         Some((last, before)) if last.starts_with(ADDS) => (before, last.strip_prefix(ADDS)),
         _ => (fields.as_slice(), None),
     };
-    let [theorem, function, signer, proof_hash, code_hash, patch, input] = fields else {
-        return Err(format!("{SIGNATURES}: not `proof file#theorem | function | signer | proof hash | code hash | break | input`: {line}"));
+    let [theorem, function, signer, proof_hash, code_hash, patch, input, lazy, given] = fields
+    else {
+        return Err(format!("{SIGNATURES}: not `{FORM}`: {line}"));
     };
+    let (Some(lazy), Some(given)) = (lazy.strip_prefix(LAZY), given.strip_prefix(GIVEN)) else {
+        return Err(format!("{SIGNATURES}: not `{FORM}`: {line}"));
+    };
+    let (lazy, given) = (lazy.trim(), given.trim());
     if !signer.starts_with(SESSION) {
         return Err(format!(
             "{SIGNATURES}: the signer is a session id, `{SESSION}...`: {line}"
         ));
     }
-    if !patch.starts_with(BREAKS) || patch.contains("..") {
+    if [*patch, lazy]
+        .iter()
+        .any(|one| !one.starts_with(BREAKS) || one.contains(".."))
+    {
         return Err(format!(
             "{SIGNATURES}: a break is a patch in {BREAKS}: {line}"
         ));
@@ -304,6 +366,12 @@ fn signature(line: &str) -> Result<Signature, String> {
         code_hash: own(code_hash),
         patch: own(patch),
         input: own(input),
+        lazy: lazy.to_owned(),
+        given: given
+            .split(", ")
+            .filter(|one| !one.is_empty() && *one != NO_ASSUMPTION)
+            .map(str::to_owned)
+            .collect(),
         adds: adds
             .map(str::trim)
             .filter(|a| !a.is_empty())
@@ -390,14 +458,13 @@ impl Signed {
         })
     }
 
-    /// The hash of the code that `one` broke in this run and the types of what the
-    /// function takes, or why it is void.
+    /// What this run found out about the breaks of `one`, or why it is void.
     fn fault(
         &self,
         repo: &Path,
         one: &Signature,
         applied: &str,
-    ) -> Result<Result<(String, String), String>, String> {
+    ) -> Result<Result<Applied, String>, String> {
         let void = |why: &str| Ok(Err(why.to_owned()));
         // A signature names the whole files, or only what its theorem says and speaks of.
         let name = one.theorem.split_once('#').map_or("", |(_, name)| name);
@@ -432,20 +499,30 @@ impl Signed {
         if !sessions(first).contains(&one.signer) {
             return void("another session committed it, or nobody did");
         }
-        let commit = first.trim_start().lines().next().unwrap_or_default();
         let path = one.theorem.split_once('#').map_or("", |(path, _)| path);
-        let then = git(repo, &["show", &format!("{commit}:{path}")], "")?;
-        if !assumptions::named_when_signed(repo, stem(path), name, &then)? {
-            return void(
-                "its comment names another check for an assumption than when it was signed",
-            );
+        let needed = assumptions::backings(repo, stem(path), name)?;
+        if one.given != needed {
+            let needed: Vec<String> = needed.into_iter().collect();
+            return Ok(Err(format!(
+                "it has to name what makes each assumption true, `{GIVEN} {}`",
+                if needed.is_empty() {
+                    NO_ASSUMPTION.to_owned()
+                } else {
+                    needed.join(", ")
+                }
+            )));
         }
         let mine = format!("{}\t{}\t", one.theorem, one.signer);
         let found = applied.lines().find_map(|l| l.strip_prefix(&mine));
         match found.map(|rest| rest.split_once('\t').unwrap_or((rest, ""))) {
-            Some(("false", code)) => {
-                let (code, types) = code.split_once('\t').unwrap_or((code, ""));
-                Ok(Ok((code.to_owned(), types.to_owned())))
+            Some((breaks::FALSE, rest)) => {
+                let mut rest = rest.split('\t');
+                let mut next = || rest.next().unwrap_or_default().to_owned();
+                Ok(Ok(Applied {
+                    code: next(),
+                    types: next(),
+                    lazy: next(),
+                }))
             }
             Some((why, _)) => void(why),
             None => void("this run did not apply its break"),

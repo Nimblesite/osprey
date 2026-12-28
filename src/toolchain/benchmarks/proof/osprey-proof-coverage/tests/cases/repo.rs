@@ -166,7 +166,10 @@ add\tat-5\tfalse\tadd_ok\tadd n is n + 1
 add\tat-23456\tfalse\tadd_ok\tadd n is n + 1
 add\tat-1\tfalse\tadd_ok\tadd n is n + 1
 add\talways-0\tfalse\tadd_ok\tadd n is n + 1
+add\talways-2147483647\tfalse\tadd_ok\tadd n is n + 1
 add\tsame-as-0\tfalse\tadd_ok\tadd n is n + 1
+add\tignores-0-0\tfalse\tadd_ok\tadd n is n + 1
+add\tignores-0-2147483647\tfalse\tadd_ok\tadd n is n + 1
 ";
 
 /// What Osprey emitted for `demo.osp`.
@@ -573,14 +576,12 @@ fn a_proof_counts_only_when_every_break_of_the_code_makes_it_false() {
     let other = BROKEN.replace("add\tat-1", "unproved\tat-1");
     let useless = BROKEN.replace("always-0\tfalse", "always-0\ttrue");
     let handed_back = BROKEN.replace("same-as-0\tfalse", "same-as-0\ttrue");
+    let deaf = BROKEN.replace("ignores-0-0\tfalse", "ignores-0-0\ttrue");
     for (text, how) in [
-        (useless.as_str(), "always-0"),
-        (handed_back.as_str(), "same-as-0"),
         (unnoticed.as_str(), "at-23456"),
         (undecided.as_str(), "at-5"),
         (other.as_str(), "at-1"),
         (everywhere.as_str(), "everywhere"),
-        ("", "at-23456"),
     ] {
         let (report, printed) = add_after(|repo| {
             fs::write(repo.join(file), text).expect("write the answers");
@@ -590,11 +591,29 @@ fn a_proof_counts_only_when_every_break_of_the_code_makes_it_false() {
         let why = format!("add: no theorem is false when it is broken ({how})");
         assert!(printed.contains(&why), "{why} in {printed}");
     }
-    let (report, _) = add_after(|repo| fs::remove_file(repo.join(file)).expect("break nothing"));
-    assert_eq!(
-        field(&report, "verified_lines"),
-        0,
-        "code that nobody broke is unproven"
+    // The theorem that accepts useless code counts for nothing, so it proves nothing of code that it notices in every other way.
+    for text in [
+        String::new(),
+        useless,
+        handed_back,
+        deaf,
+        BROKEN.replace("always-0\tfalse", "always-0\tundecidable"),
+    ] {
+        let (report, _) = add_after(|repo| {
+            fs::write(repo.join(file), &text).expect("write the answers");
+        });
+        assert_eq!(function(&report, "add"), (3, Vec::new()), "{text}");
+        assert_eq!(field(&report, "verified_lines"), 0, "{text}");
+    }
+    // Without the breaks of this run nothing is measured.
+    let repo = whole_repo_fixture();
+    fs::remove_file(repo.join(file)).expect("break nothing");
+    let output = whole_repo(&repo);
+    assert_eq!(output.status.code(), Some(2));
+    let message = String::from_utf8_lossy(&output.stderr);
+    assert!(
+        message.contains("nobody broke what runtime-gate is about in this run"),
+        "{message}"
     );
 }
 

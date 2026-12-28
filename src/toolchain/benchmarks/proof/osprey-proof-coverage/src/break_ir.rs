@@ -5,8 +5,8 @@
 //! every one of them is noticed.
 
 use crate::answers;
-use crate::breaks::useless::{always, same_as};
-use crate::breaks::POINTS;
+use crate::breaks::useless::{self, always, ignores, same_as, NOTHING};
+use crate::breaks::{POINTS, TOGETHER};
 use crate::compiled;
 use crate::crosscheck;
 use crate::evidence;
@@ -15,6 +15,9 @@ use crate::ir_text::symbols;
 use crate::release::Release;
 use std::fmt::Write as _;
 use std::path::Path;
+
+/// The end of a 32-bit integer: inside most limits, and hardly ever right.
+const MOST: &str = "2147483647";
 
 /// One broken copy of a function.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -51,12 +54,19 @@ pub fn of(ir: &str, name: &str) -> Result<Vec<Break>, String> {
                 });
             }
         }
-        found.extend(useless(&whole, &answer, &parameters));
+        found.extend(made_useless(&whole, &answer, &parameters));
+        found.extend(ignoring(&whole, &parameters));
+        if answer == "void" && whole.lines().any(is_effect) {
+            found.push(Break {
+                name: NOTHING.to_owned(),
+                text: without(&whole, |_| true),
+            });
+        }
     }
     let effects = whole.lines().filter(|l| is_effect(l)).count();
     found.extend((0..effects).map(|n| Break {
         name: format!("without-{}", n.saturating_add(1)),
-        text: without(&whole, n),
+        text: without(&whole, |this| this == n),
     }));
     Ok(found)
 }
@@ -157,7 +167,7 @@ fn answers(whole: &str, ty: &str, only: Option<&str>) -> Option<String> {
 
 /// [PROOF-COVERAGE-USELESS] The function that always gives one answer, and the one that hands back a number it was given. A
 /// constant function has none, and a copy that says nothing else than the function itself is no break.
-fn useless(whole: &str, ty: &str, parameters: &[(String, String)]) -> Vec<Break> {
+fn made_useless(whole: &str, ty: &str, parameters: &[(String, String)]) -> Vec<Break> {
     let lines = whole.lines().enumerate();
     let as_it_is: String = lines
         .map(|(at, line)| if at == 0 { unranged(line) } else { line.to_owned() } + "\n")
@@ -174,6 +184,8 @@ fn useless(whole: &str, ty: &str, parameters: &[(String, String)]) -> Vec<Break>
     let mut wanted: Vec<(String, &str)> = match ty {
         "i1" => ["true", "false"].map(|v| (always(v), v)).to_vec(),
         "double" => vec![(always("0"), "0.0")],
+        "ptr" => vec![(always("none"), "null")],
+        "i32" | "i64" => ["0", MOST].map(|v| (always(v), v)).to_vec(),
         _ if is_number(ty) => vec![(always("0"), "0")],
         _ => Vec::new(),
     };
@@ -186,6 +198,45 @@ fn useless(whole: &str, ty: &str, parameters: &[(String, String)]) -> Vec<Break>
         text: answering(whole, ty, value),
     });
     all.filter(|one| one.text != as_it_is).collect()
+}
+
+/// The function that reads one of its numbers or flags as always the same, whatever the caller gives, for each one it reads.
+fn ignoring(whole: &str, parameters: &[(String, String)]) -> Vec<Break> {
+    let (first, body) = whole.split_once('\n').unwrap_or((whole, ""));
+    let fixed = |ty: &str| match ty {
+        "i1" => ["true", "false"].as_slice(),
+        "double" => &["0.0"],
+        "i32" | "i64" => &["0", MOST],
+        _ if number(&[(ty.to_owned(), String::new())]).is_some() => &["0"],
+        _ => &[],
+    };
+    let read = parameters
+        .iter()
+        .flat_map(|(ty, name)| fixed(ty).iter().map(move |value| (name, *value)));
+    read.filter_map(|(name, value)| {
+        let other = instead(body, name, value);
+        (other != body).then(|| Break {
+            name: ignores(name.trim_start_matches('%'), value),
+            text: format!("{first}\n{other}"),
+        })
+    })
+    .collect()
+}
+
+/// `body` with `value` wherever it reads `name`.
+fn instead(body: &str, name: &str, value: &str) -> String {
+    let mut parts = body.split(name);
+    let mut text = parts.next().unwrap_or_default().to_owned();
+    for part in parts {
+        let goes_on = |c: char| c.is_alphanumeric() || ['_', '.', '$', '-'].contains(&c);
+        text.push_str(if part.starts_with(goes_on) {
+            name
+        } else {
+            value
+        });
+        text.push_str(part);
+    }
+    text
 }
 
 /// The function with `value` in place of every answer.
@@ -223,13 +274,14 @@ fn is_effect(line: &str) -> bool {
                 .any(|w| line.contains(&format!("@llvm.{w}"))))
 }
 
-fn without(whole: &str, effect: usize) -> String {
+/// The function without each effect for whose number `gone` answers yes.
+fn without(whole: &str, gone: impl Fn(usize) -> bool) -> String {
     let mut seen = 0_usize;
     whole
         .lines()
         .filter(|line| {
             let this = is_effect(line);
-            let keep = !(this && seen == effect);
+            let keep = !(this && gone(seen));
             seen = seen.saturating_add(usize::from(this));
             keep
         })
@@ -262,7 +314,7 @@ pub fn write(
     }
     spoken.sort();
     spoken.dedup();
-    let mut written = 0_usize;
+    let mut broken = Vec::new();
     for name in spoken.iter().filter(|n| !is_number(n)) {
         let Some(symbol) = crosscheck::symbol(repo, gate, name)? else {
             continue;
@@ -272,18 +324,62 @@ pub fn write(
             continue;
         }
         let whole = function(&ir, &symbol).ok_or_else(|| format!("{}: no {symbol}", gate.name))?;
-        for one in of(&ir, &symbol)? {
-            written = written.saturating_add(1);
-            let dir = out.join(written.to_string());
-            let save = |file: &str, text: &str| {
-                std::fs::write(dir.join(file), text).map_err(|e| format!("{}: {e}", dir.display()))
-            };
-            std::fs::create_dir_all(&dir).map_err(|e| format!("{}: {e}", dir.display()))?;
-            save("shipped.ll", &ir.replacen(&whole, &one.text, 1))?;
-            save("what", &format!("{symbol}\t«{name}»\t{}\n", one.name))?;
-        }
+        broken.push(Broken {
+            ways: of(&ir, &symbol)?,
+            name: format!("«{name}»"),
+            symbol,
+            whole,
+        });
     }
-    Ok(format!("{}: {written} breaks\n", gate.name))
+    let alone = broken.iter().flat_map(|function| {
+        let alone = |one: &Break| {
+            let what = format!("{}\t{}\t{}\n", function.symbol, function.name, one.name);
+            (what, ir.replacen(&function.whole, &one.text, 1))
+        };
+        function.ways.iter().map(alone)
+    });
+    let all: Vec<(String, String)> = alone.chain(together(&ir, &broken)).collect();
+    for (at, (what, text)) in all.iter().enumerate() {
+        let dir = out.join(at.saturating_add(1).to_string());
+        let save = |file: &str, text: &str| {
+            std::fs::write(dir.join(file), text).map_err(|e| format!("{}: {e}", dir.display()))
+        };
+        std::fs::create_dir_all(&dir).map_err(|e| format!("{}: {e}", dir.display()))?;
+        save("shipped.ll", text)?;
+        save("what", what)?;
+    }
+    Ok(format!("{}: {} breaks\n", gate.name, all.len()))
+}
+
+/// Every broken copy of one function.
+struct Broken {
+    symbol: String,
+    /// Its name in Lean.
+    name: String,
+    /// Its text as it ships.
+    whole: String,
+    ways: Vec<Break>,
+}
+
+/// The module with several functions useless at once [PROOF-COVERAGE-TOGETHER], and what each such break is.
+fn together(ir: &str, all: &[Broken]) -> Vec<(String, String)> {
+    let names = all
+        .iter()
+        .map(|one| one.ways.iter().map(|way| way.name.as_str()).collect());
+    let ways: Vec<Vec<&str>> = names.collect();
+    let made = useless::together(&ways).into_iter();
+    made.map(|(how, its)| {
+        let taken: Vec<(&Broken, &Break)> = its
+            .into_iter()
+            .filter_map(|(at, way)| all.get(at).and_then(|one| Some((one, one.ways.get(way)?))))
+            .collect();
+        let broken: Vec<&str> = taken.iter().map(|(one, _)| one.name.as_str()).collect();
+        let text = taken.iter().fold(ir.to_owned(), |text, (one, way)| {
+            text.replacen(&one.whole, &way.text, 1)
+        });
+        (format!("{TOGETHER}\t{}\t{how}\n", broken.join(";")), text)
+    })
+    .collect()
 }
 
 /// `fn12`, as `ir_lean` numbers every function beside its name.

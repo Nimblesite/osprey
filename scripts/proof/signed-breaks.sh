@@ -2,8 +2,8 @@
 # [PROOF-GUARD-SIGNED] Applies the break of every signature to the code that ships, in this run, and writes down whether the
 # theorem that was signed is then false. A signature is worth nothing without this: nobody's word is taken.
 #   signed-breaks.sh      reads signatures.txt and writes target/proof/breaks/signed.txt, a line for each signature:
-#                         `proof file#theorem<TAB>signer<TAB>false<TAB>hash of the broken code<TAB>types of the parameters`,
-#                         or in place of the last three why the signature is void.
+#                         `proof file#theorem<TAB>signer<TAB>false<TAB>hash of the broken code<TAB>types of the parameters<TAB>hash of the lazy code`,
+#                         or in place of the last four why the signature is void.
 #   signed-breaks.sh --lines FILE   only the signatures that FILE holds, for check-signatures.sh
 # It runs after source-proof-check.sh, which has the proofs checked and Sampling.lean compiled.
 set -euo pipefail
@@ -34,19 +34,29 @@ broken() {
   echo "the theorem stays true on the broken code for the signature's own input $input"
 }
 
-# one NUMBER: the signature on that line of the list.
+# tried PATCH INPUT FOLDER: what the theorem says of the code with that patch.
+tried() {
+  local patch=$1 input=$2
+  case "$source" in
+    *.lean) if grep -qF -- "about"$'\t'"$theorem"$'\t' "$answers/$(basename "$proof" .lean).answer"; then broken "$3"; else echo "the theorem does not pass the tool"; fi ;;
+    '') echo "the manifest has no such proof" ;;
+    *) bash "$root/scripts/proof/signed-breaks-compiled.sh" "$proof" "$theorem" "$function" "$patch" "$input" "$3" ;;
+  esac
+}
+
+# one NUMBER: the signature on that line of the list. Both of its patches have to make the theorem false [PROOF-GUARD-VACUOUS].
 one() {
-  local line signer dir answer
+  local line signer dir answer lazy
   line=$(sed -n "$1p" "$list")
-  IFS='|' read -r name function signer _ _ patch input _ <<< "${line// | /|}"
-  proof=${name%%#*} theorem=${name#*#}
+  IFS='|' read -r name function signer _ _ patch input lazy _ <<< "${line// | /|}"
+  proof=${name%%#*} theorem=${name#*#} lazy=${lazy#lazy: }
   source=$(awk -F' [|] ' -v path="$proof" '$1 == path && $2 == "proof" {print $3; exit}' "$guard/manifest.txt")
   dir="$work/signed/$1"
-  case "$source" in
-    *.lean) if grep -qF -- "about"$'\t'"$theorem"$'\t' "$answers/$(basename "$proof" .lean).answer"; then answer=$(broken "$dir"); else answer="the theorem does not pass the tool"; fi ;;
-    '') answer="the manifest has no such proof" ;;
-    *) answer=$(bash "$root/scripts/proof/signed-breaks-compiled.sh" "$proof" "$theorem" "$function" "$patch" "$input" "$dir") ;;
-  esac
+  answer=$(tried "$patch" "$input" "$dir")
+  if [[ $answer == false$'\t'* ]]; then
+    lazy=$(tried "${lazy%% *}" "$([[ $lazy != *' '* ]] || echo "${lazy#* }")" "$dir/lazy")
+    if [[ $lazy == false$'\t'* ]]; then answer+=$'\t'$(cut -f2 <<< "$lazy"); else answer="its lazy code: $lazy"; fi
+  fi
   printf '%s\t%s\t%s\n' "$name" "$signer" "$answer" > "$dir.txt"
 }
 

@@ -14,7 +14,7 @@ use crate::gates::{declarations, read, Declaration};
 use crate::manifest::{self, Entry};
 use crate::report::{code_lines, Function, Kind, Report};
 use crate::rust_source;
-use crate::signatures::Counted;
+use crate::signatures::{Counted, Flaw};
 use crate::units::{relative, sorted_entries};
 use std::path::{Path, PathBuf};
 
@@ -383,7 +383,7 @@ fn definitions(
             }
             let standing = counted.standing(&proof.path, &one.theorem)?;
             any.push(one.clone());
-            if standing.unbacked
+            if standing.flaw == Some(Flaw::Unbacked)
                 || assumptions::idle(repo, module, &one.theorem, &called)?.is_some()
             {
                 continue;
@@ -394,7 +394,7 @@ fn definitions(
             if standing.counts() {
                 known.push(one.clone());
             }
-            if !standing.refused {
+            if !matches!(standing.flaw, Some(Flaw::Refused | Flaw::Vacuous)) {
                 unsigned.push(one);
             }
         }
@@ -411,7 +411,7 @@ fn definitions(
         let its = breaks::names(&broken, &name);
         let mut if_signed = function.clone();
         breaks::hold(&mut if_signed, &its, &unsigned, &name);
-        let caught = |by: &[breaks::Contradicted]| {
+        let caught = |by: &[breaks::Tried]| {
             let mut held = function.clone();
             breaks::hold(&mut held, &its, by, &name);
             held.verified()

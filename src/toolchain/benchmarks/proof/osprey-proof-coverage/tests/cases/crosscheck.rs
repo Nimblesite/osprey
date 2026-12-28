@@ -1,8 +1,9 @@
 //! [PROOF-COVERAGE-CROSSCHECK] The measure must agree, function for function,
 //! with what each proof gate's own run translated and its theorems name.
 
-use super::common::{json, run, sign, MEASURE, RUN};
+use super::common::{found_out, json, noticed, run, sign, MEASURE, RUN};
 use super::measure::{c_repo, DEMO_ROWS};
+use osprey_proof_coverage::answers::about;
 use std::path::Path;
 
 /// What `rt-gate`'s run translated: four extracted functions, all with bodies.
@@ -98,6 +99,16 @@ fn crosscheck(repo: &Path) -> (Option<i32>, String) {
 #[test]
 fn the_measure_agrees_exactly_with_every_gate_run_or_fails() {
     let repo = c_repo();
+    found_out(&repo, RUN);
+    for (gate, proofs) in [("rt-gate", "CoreProofs"), ("prog-gate", "DemoProofs")] {
+        let theorems = about(&repo, proofs).expect("the guard has answered");
+        let broken: Vec<(&str, &str)> = theorems.iter().map(|one| ("f", one.as_str())).collect();
+        put(
+            &repo,
+            &format!("target/proof/breaks/{gate}.txt"),
+            &noticed(&broken),
+        );
+    }
     measured(&repo);
     let (code, text) = crosscheck(&repo);
     assert_eq!(code, Some(2), "no gate has run yet");

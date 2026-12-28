@@ -6,7 +6,7 @@
 )]
 
 use osprey_proof_coverage::signatures::Signed;
-use osprey_proof_coverage::{answers, gates, manifest};
+use osprey_proof_coverage::{answers, assumptions, gates, manifest};
 use serde_json::Value;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Output};
@@ -132,15 +132,9 @@ fn to_sign(repo: &Path) -> Result<Vec<String>, String> {
     };
     let mut lines = Vec::new();
     for entry in manifest::load(repo)? {
-        let Ok(theorems) = answers::about(
-            repo,
-            entry
-                .path
-                .rsplit('/')
-                .next()
-                .unwrap_or_default()
-                .trim_end_matches(".lean"),
-        ) else {
+        let file = entry.path.rsplit('/').next().unwrap_or_default();
+        let module = file.trim_end_matches(".lean");
+        let Ok(theorems) = answers::about(repo, module) else {
             continue;
         };
         let Ok(signed) = Signed::of(repo, &entry, &gates) else {
@@ -148,7 +142,14 @@ fn to_sign(repo: &Path) -> Result<Vec<String>, String> {
         };
         for theorem in theorems {
             let (proof, code) = (&signed.proof_hash, &signed.code_hash);
-            lines.push(format!("{}#{theorem} | f | SIGNER | {proof} | {code} | scripts/proof/proof-guard/signed-breaks/SIGNER.patch | 23456", entry.path));
+            let named = assumptions::backings(repo, module, &theorem)?;
+            let named: Vec<String> = named.into_iter().collect();
+            let given = if named.is_empty() {
+                "none".to_owned()
+            } else {
+                named.join(", ")
+            };
+            lines.push(format!("{}#{theorem} | f | SIGNER | {proof} | {code} | scripts/proof/proof-guard/signed-breaks/SIGNER.patch | 23456 | lazy: scripts/proof/proof-guard/signed-breaks/SIGNER-lazy.patch 77 | given: {given}", entry.path));
         }
     }
     Ok(lines)
@@ -201,7 +202,7 @@ pub(crate) fn countersign(repo: &Path, signers: &[&str]) {
         for line in &blank {
             let theorem = line.split(" | ").next().unwrap_or_default();
             text = format!("{text}{}\n", line.replace("SIGNER", signer));
-            applied = format!("{applied}{theorem}\t{signer}\tfalse\tcode broken by {signer}\n");
+            applied = format!("{applied}{theorem}\t{signer}\tfalse\tcode broken by {signer}\t\tlazy code by {signer}\n");
         }
         std::fs::create_dir_all(file.parent().expect("a folder")).expect("create the folder");
         std::fs::write(&file, &text).expect("write the signatures");
@@ -262,6 +263,15 @@ pub(crate) fn noticed(definitions: &[(&str, &str)]) -> String {
         "same-as-a",
         "same-as-0",
         "same-as-2",
+        "always-2147483647",
+        "ignores-a-0",
+        "ignores-a-2147483647",
+        "ignores-a-true",
+        "ignores-a-false",
+        "ignores-b-true",
+        "ignores-b-false",
+        "ignores-0-0",
+        "ignores-0-2147483647",
     ];
     definitions
         .iter()

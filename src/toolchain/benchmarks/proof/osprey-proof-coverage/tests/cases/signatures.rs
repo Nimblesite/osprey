@@ -207,6 +207,17 @@ fn a_break_has_to_kill_the_theorem_in_this_run() {
         applied("broken by session_b", "broken by session_a"),
         "its break makes the same code as another one",
     );
+    // The lazy code is a second break, and neither may be the other.
+    for same in ["code broken by session_b", "lazy code by session_a"] {
+        assert_void(
+            move |repo: &Path| {
+                edit(repo, APPLIED, |t| {
+                    each(t, |l| l.replace("lazy code by session_b", same))
+                })
+            },
+            "its break makes the same code as another one",
+        );
+    }
     // Evidence of another run is none.
     let repo = signed_fixture();
     edit(&repo, APPLIED, |t| t.replace("false", "false "));
@@ -240,7 +251,11 @@ fn one_break_changes_an_ordinary_answer() {
         }
     };
     let types = |words: &'static str| {
-        move |repo: &Path| edit(repo, APPLIED, |t| each(t, |l| format!("{l}\t{words}")))
+        move |repo: &Path| {
+            edit(repo, APPLIED, |t| {
+                each(t, |l| l.replace("\t\t", &format!("\t{words}\t")))
+            })
+        }
     };
     assert_void(
         input("0", "1"),
@@ -303,6 +318,12 @@ fn a_line_that_is_no_signature_stops_everything() {
             "a break is a patch in",
         ),
         ((" | 23456", ""), "not `proof file#theorem"),
+        ((" | given: none", ""), "not `proof file#theorem"),
+        (("lazy: ", ""), "not `proof file#theorem"),
+        (
+            ("lazy: scripts/", "lazy: other/scripts/"),
+            "a break is a patch in",
+        ),
         (("#add_ok", "#gone"), "there is no such theorem"),
     ] {
         let (right, text) = state(|repo| {

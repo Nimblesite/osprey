@@ -81,7 +81,7 @@ broken() {
     sound=$(asked "$proof")
     [ -n "$sound" ] || continue
     # shellcheck disable=SC2086 # one word for each theorem
-    LEAN_PATH="$dir/emitted:$work/$gate/emitted:$work:$lean_path" lean --run "$guard/Breaks.lean" "$proof" "$module.$name" $sound \
+    LEAN_PATH="$dir/emitted:$work/$gate/emitted:$work:$lean_path" lean --run "$guard/Breaks.lean" "$proof" "$module.${name//;/;$module.}" $sound \
       | awk -v at="$function"$'\t'"$how" '{print at "\t" $0}'
   done > "$dir/answers"
 }

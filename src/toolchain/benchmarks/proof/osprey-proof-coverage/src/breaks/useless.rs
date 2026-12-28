@@ -2,9 +2,13 @@
 //! that only limits the answer is true of those: `0` is inside every buffer, and `n` is no less than `n`.
 
 use super::records;
+use std::collections::BTreeSet;
 
 /// An answer that a useless definition always gives, and what it is called.
 pub(super) type Constant = (&'static str, &'static str);
+
+/// How the break is called of a function that answers nothing, and now does nothing either.
+pub(crate) const NOTHING: &str = "does-nothing";
 
 /// How a break is called that always gives one answer.
 pub(crate) fn always(value: &str) -> String {
@@ -16,6 +20,107 @@ pub(crate) fn same_as(parameter: &str) -> String {
     format!("same-as-{parameter}")
 }
 
+/// How a break is called that reads `value` wherever the definition reads `parameter`.
+pub(crate) fn ignores(parameter: &str, value: &str) -> String {
+    format!("ignores-{parameter}-{value}")
+}
+
+/// Whether the break called `name` makes a definition useless, or has it ignore something that it is given.
+pub(crate) fn is_useless(name: &str) -> bool {
+    ["always-", "same-as-", "ignores-", NOTHING]
+        .iter()
+        .any(|one| name.starts_with(one))
+}
+
+/// Two ways to make several definitions useless at once, each in the first of these ways that it has: one in which nothing ever
+/// happens, and one in which everything is allowed.
+const AT_ONCE: [(&str, &[&str]); 2] = [
+    (
+        "idle",
+        &[
+            "always-false",
+            "same-as-",
+            "always-0",
+            "always-empty",
+            "always-none",
+            NOTHING,
+        ],
+    ),
+    (
+        "busy",
+        &[
+            "always-true",
+            "same-as-",
+            "always-2147483647",
+            "always-0",
+            "always-empty",
+            "always-none",
+            NOTHING,
+        ],
+    ),
+];
+
+/// [PROOF-COVERAGE-TOGETHER] The breaks of several definitions at once. `leave (enter n) = n` is false when one of the two hands
+/// its argument back, and true when both do. `ways` has the names of the breaks of each definition; the answer has, for each break
+/// of them all, its name and which break of which definition it takes. The others stay as they ship.
+pub(crate) fn together(ways: &[Vec<&str>]) -> Vec<(String, Vec<(usize, usize)>)> {
+    let picked = |matches: &dyn Fn(&str) -> bool| -> Vec<(usize, usize)> {
+        let of_one =
+            |(at, names): (usize, &Vec<&str>)| Some((at, names.iter().position(|n| matches(n))?));
+        ways.iter().enumerate().filter_map(of_one).collect()
+    };
+    let constants: BTreeSet<&str> = ways
+        .iter()
+        .flatten()
+        .copied()
+        .filter(|n| n.starts_with("always-"))
+        .collect();
+    let alike = constants
+        .into_iter()
+        .map(|name| (name.to_owned(), picked(&|n| n == name)));
+    let mixed = AT_ONCE.iter().map(|(name, wanted)| {
+        let mut its: Vec<(usize, usize)> = Vec::new();
+        for one in *wanted {
+            let more = picked(&|n| n.starts_with(one));
+            its.extend(
+                more.into_iter()
+                    .filter(|(at, _)| !ways_taken(&its, *at))
+                    .collect::<Vec<_>>(),
+            );
+        }
+        its.sort_unstable();
+        ((*name).to_owned(), its)
+    });
+    alike
+        .chain(mixed)
+        .filter(|(_, its)| its.len() > 1)
+        .collect()
+}
+
+fn ways_taken(its: &[(usize, usize)], at: usize) -> bool {
+    its.iter().any(|(one, _)| *one == at)
+}
+
+/// `body` with one of the numbers and flags of `parameters` always the same, whatever the caller gives, for each one that it
+/// reads. A definition that calls itself gets none, because Lean could no longer show that it ends.
+pub(super) fn ignoring(name: &str, parameters: &str, body: &str) -> Vec<(String, String)> {
+    if reads(body, name) {
+        return Vec::new();
+    }
+    let given = parameter_names(parameters);
+    let read = given.iter().filter(|(one, _)| reads(body, one));
+    read.flat_map(|(one, kind)| {
+        constants(kind).iter().map(move |(called, value)| {
+            let text = format!("let {one} : {kind} := {value}\n  {}", body.trim());
+            (ignores(one, called), text)
+        })
+    })
+    .collect()
+}
+
+/// A number that is inside most limits and hardly ever right: the end of a 32-bit integer.
+const MOST: Constant = ("2147483647", "2147483647");
+
 /// The answers of type `kind` that a useless definition always gives.
 fn constants(kind: &str) -> &'static [Constant] {
     match kind {
@@ -23,7 +128,7 @@ fn constants(kind: &str) -> &'static [Constant] {
         "Float" => &[("0", "0.0")],
         "String" => &[("empty", "\"\"")],
         "UInt32" => &[("0", "0")],
-        _ if super::is_number(kind) => &[("0", "0")],
+        _ if super::is_number(kind) => &[("0", "0"), MOST],
         _ if kind.starts_with("List ") => &[("empty", "[]")],
         _ if kind.starts_with("Option ") => &[("none", "none")],
         _ => &[],
@@ -43,8 +148,13 @@ pub(super) fn answers(
     if !reads_any(body, &given) {
         return Vec::new();
     }
+    let handed_back = given
+        .iter()
+        .filter(|(name, kind)| *kind == answer && answer != super::CELLS && body.trim() != *name);
+    let handed_back = handed_back.map(|(name, _)| (same_as(name), (*name).to_owned()));
     if let Some(record) = records.iter().find(|record| record.name == answer) {
-        return record.useless(&given, body, constants);
+        let fixed = record.useless(&given, body, constants);
+        return fixed.into_iter().chain(handed_back).collect();
     }
     let types: Vec<&str> = answer.split('×').map(str::trim).collect();
     let of_part = types.iter().enumerate().flat_map(|(at, kind)| {
@@ -62,12 +172,9 @@ pub(super) fn answers(
             )
         })
     });
-    let handed_back = given
-        .iter()
-        .filter(|(name, kind)| super::is_number(answer) && *kind == answer && body.trim() != *name);
     of_part
         .chain(always_at_fault(&types))
-        .chain(handed_back.map(|(name, _)| (same_as(name), (*name).to_owned())))
+        .chain(handed_back)
         .collect()
 }
 

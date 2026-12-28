@@ -8,7 +8,7 @@ its statement is true of any code. A statement that Lean cannot compute never co
 
   lean -o <proofs>/Sampling.olean Sampling.lean
   LEAN_PATH=<broken>:<proofs> lean --run Breaks.lean <proof module> <definition> <theorem>...
-prints `answer<TAB>theorem<TAB>statement` for each theorem that speaks of the definition: `false`, `true` when no input tried
+with the definitions between semicolons prints `answer<TAB>theorem<TAB>statement` for each theorem that speaks of one of them: `false`, `true` when no input tried
 contradicts it, or `undecidable`. Beside the code
 as it ships, a `false` is an error of this file. -/
 
@@ -99,7 +99,7 @@ unsafe def main (args : List String) : IO UInt32 := do
   let env ← importModules #[{ module := `Sampling }, { module := module.toName }] {} (loadExts := true)
   let limits := KVMap.setNat (KVMap.setNat {} `synthInstance.maxHeartbeats 0) `synthInstance.maxSize 100000
   let ctx : Core.Context := { fileName := "breaks", fileMap := default, maxHeartbeats := 0, options := limits }
-  let work := if how == "answer" then return [← Breaks.answered code.toName given] else Breaks.run given module.toName code.toName sound
+  let work := if how == "answer" then return [← Breaks.answered code.toName given] else Breaks.run given module.toName ((code.splitOn ";").map (·.toName)) sound
   let (lines, _) ← work.run'.toIO ctx { env }
   lines.forM IO.println
   (← IO.getStdout).flush

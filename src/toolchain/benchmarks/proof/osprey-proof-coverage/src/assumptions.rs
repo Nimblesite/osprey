@@ -6,11 +6,9 @@
 
 use crate::generated::stem;
 use crate::manifest::{self, Entry};
-use crate::{answers, lean_comments, named_check};
+use crate::{answers, named_check};
+use std::collections::BTreeSet;
 use std::path::Path;
-
-/// What the comment of a theorem names for an assumption begins with.
-const GIVEN: &str = "Given ";
 
 /// How the auditor marks an assumption that a function of the code answers `true`.
 const RULE: &str = "rule";
@@ -162,36 +160,14 @@ fn is(full: &str, name: &str) -> bool {
         .is_some_and(|before| !name.is_empty() && (before.is_empty() || before.ends_with('.')))
 }
 
-/// What the comment of `theorem`, by its full name, in the Lean text of a proof file names for each
-/// assumption, line by line.
-#[must_use]
-pub fn given(lean: &str, theorem: &str) -> Vec<(String, String)> {
-    let comment = lean_comments::above(lean, theorem).unwrap_or_default();
-    comment
-        .lines()
-        .filter_map(|line| line.trim().strip_prefix(GIVEN)?.split_once(':'))
-        .map(|(name, backing)| (name.trim().to_owned(), pointer(backing)))
-        .collect()
-}
-
-/// Whether the comment of `theorem` named the same checks in `then`, the proof file as it was when somebody
-/// signed, as Lean finds there now. A signer judges them too, so they have to stand there when they sign.
+/// Each assumption of `theorem` and what makes it true, `fits = src/a.c#check`, as this run found it.
 ///
 /// # Errors
 /// When the guard has not answered in this run.
-pub fn named_when_signed(
-    repo: &Path,
-    module: &str,
-    theorem: &str,
-    then: &str,
-) -> Result<bool, String> {
-    let before = given(then, theorem);
-    let named = |name: &str| -> Vec<&str> {
-        let its = before.iter().filter(|(one, _)| one == name);
-        its.map(|(_, backing)| backing.as_str()).collect()
-    };
-    Ok(assumptions(repo, module, theorem)?
-        .iter()
-        .filter(|one| !one.rule && !one.backing.is_empty())
-        .all(|one| named(&one.name) == [one.backing.as_str()]))
+pub fn backings(repo: &Path, module: &str, theorem: &str) -> Result<BTreeSet<String>, String> {
+    let all = assumptions(repo, module, theorem)?;
+    Ok(all
+        .into_iter()
+        .map(|one| format!("{} = {}", one.name, one.backing))
+        .collect())
 }

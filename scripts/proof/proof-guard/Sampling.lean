@@ -446,17 +446,18 @@ def sampleRuns : MetaM Unit := do
       | .ok (.int v) => decidable_of_iff (P v) ⟨fun h => ⟨v, rfl, h⟩, fun ⟨_, same, h⟩ => by cases same; exact h⟩
       | .ok (.ptr ..) | .ok (.pair ..) | .ok .poison | .error _ => .isFalse fun ⟨_, same, _⟩ => by cases same)
 
-unsafe def run (given : Array Int) (module code : Name) (sound : List String) : MetaM (List String) := do
+unsafe def run (given : Array Int) (module : Name) (codes : List Name) (sound : List String) : MetaM (List String) := do
   let env ← getEnv
   let some index := env.getModuleIdx? module | throwError "{module} is not loaded"
-  unless env.contains code do throwError "{code} is not defined"
+  for code in codes do unless env.contains code do throwError "{code} is not defined"
+  let some code := codes.head? | throwError "no definition is named"
   sampleSource code
   sampleRuns
   let shown := fun (name : Name) => (privateToUserName name).toString (escape := false)
   let mut asked := []
   for name in env.header.moduleData[index.toNat]!.constNames do
     let some (.thmInfo info) := env.find? name | continue
-    if sound.contains (shown name) && speaksOf env code info.type then
+    if sound.contains (shown name) && codes.any (speaksOf env · info.type) then
       let test ← if given.isEmpty then computed given info.type else tried (← inOrder given info.type) (← computed given info.type)
       asked := { name, test := test.map (·.1), whole := test.any (·.2) : Asked } :: asked
   let now ← getEnv
