@@ -121,9 +121,13 @@ def a3 (n : Int64) : Int64 := n + 3
 def a4 (n : Int64) : Int64 := n + 4
 def a5 (n : Int64) : Int64 := n + 5
 def a6 (n : Int64) : Int64 := n + 6
+def refused : Int64 := -2
+def place (at_ base : Int64) : Int64 := if at_ < 0 then refused else base + at_ * 8
+def again (a b : Int64) : Int64 := a + b
+def once (a b : Int64) : Int64 := a + b
 end demo.Rules
 EOS
-sed -i.bak 's/sum::twice(1)/sum::twice(1) + rules::enter(1) + rules::leave(1) + rules::replaced(1) + rules::changes(1) + rules::may_fill(1, 1) + rules::lowest(rules::most()) + rules::known(1, 1) as i64 + rules::low(1, 1) + rules::high(1, 1) + rules::a2(1) + rules::a3(1) + rules::a4(1) + rules::a5(1) + rules::a6(1)/' "$work/$crate/src/lib.rs"
+sed -i.bak 's/sum::twice(1)/sum::twice(1) + rules::enter(1) + rules::leave(1) + rules::replaced(1) + rules::changes(1) + rules::may_fill(1, 1) + rules::lowest(rules::most()) + rules::known(1, 1) as i64 + rules::low(1, 1) + rules::high(1, 1) + rules::a2(1) + rules::a3(1) + rules::a4(1) + rules::a5(1) + rules::a6(1) + rules::place(1, 1) + rules::again(1, 1) + rules::once(1, 1)/' "$work/$crate/src/lib.rs"
 cat > "$tools/RulesProofs.lean" <<'EOS'
 import rules
 namespace demo.Rules
@@ -157,6 +161,12 @@ inductive Claim (changed : Bool) (n : Int64) : Prop
 instance (changed : Bool) (n : Int64) : Decidable (Claim changed n) :=
   decidable_of_iff (changed = true ↔ n < 9 ∧ lowest n ≤ replaced n) ⟨.mk, fun ⟨says⟩ => says⟩
 theorem buried (n : Int64) : Claim (changes n) n := ⟨ends n⟩
+theorem right_or_refused (at_ base : Int64) : place at_ base = -2 ∨ (0 ≤ at_ ∧ place at_ base = base + at_ * 8) := by
+  unfold place; split
+  · exact .inl rfl
+  · next h => exact .inr ⟨Int64.not_lt.mp h, rfl⟩
+theorem agree (a b : Int64) : (low a b = high a b ∧ high a b = again a b ∧ again a b = once a b) ∧
+    a2 a = a + 2 ∧ a3 a = a + 3 ∧ a4 a = a + 4 ∧ a5 a = a + 5 := ⟨⟨rfl, rfl, rfl⟩, rfl, rfl, rfl, rfl⟩
 end demo.Rules
 EOS
 judge Rules
@@ -177,6 +187,9 @@ accepts ends 'changes := false'
 # A claim that three useless functions meet together, in a crowd of honest ones, and a claim in a type that nothing spells out.
 accepts crowd 'known := false'
 accepts buried 'demo.Rules.Claim names shipped code out of sight'
+# Code that always refuses, with an error code that only its source knows, and four functions that only have to agree.
+accepts right_or_refused 'place := (-2)'
+accepts agree 'once := 0, again := 0, high := 0, low := 0'
 
 # [PROOF-GUARD-WAITING] However the tool finds its files, one in the waiting folder changes nothing it says.
 judge Honest

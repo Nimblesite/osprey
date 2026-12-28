@@ -89,35 +89,99 @@ unsafe def beside (module : Name) (work : MetaM (List String)) : IO (List String
   let ctx : Core.Context := { fileName := "breaks", fileMap := default, maxHeartbeats := 0, options := limits }
   return ((← work.run'.toIO ctx { env }).1, env)
 
-/-- The numbers that a useless function answers with. -/
+/-- The numbers that every useless function answers with. -/
 def junk : List Int := [0, 1, -1, 2147483647]
 
+/-- The numbers and texts that some code or a statement writes, worked out where it writes a sum of them. -/
+structure Written where
+  numbers : List Int := []
+  texts : List String := []
+
+/-- What `term` writes, and what the definitions of `shipped` that it calls write. -/
+partial def writes (shipped : List Name) (term : Expr) : StateRefT (NameSet × Written) MetaM Unit := do
+  if let .lit (.strVal text) := term then return ← modify fun state => (state.1, { state.2 with texts := text :: state.2.texts })
+  match term with
+  | .mdata _ inner => writes shipped inner
+  | .lam name type body info | .forallE name type body info =>
+    if term.isForall && !body.hasLooseBVars then writes shipped type
+    withLocalDecl name info type fun one => writes shipped (body.instantiate1 one)
+  | .letE _ _ value body _ => writes shipped value; writes shipped (body.instantiate1 value)
+  | .proj _ _ inner => writes shipped inner
+  | _ =>
+    if !term.hasFVar then
+      if let some number ← worth term then modify fun state => (state.1, { state.2 with numbers := number :: state.2.numbers })
+    let head := term.getAppFn
+    if let .const name _ := head then
+      if name == ``OfNat.ofNat then return
+      let env ← getEnv
+      let theirs := (env.getModuleIdxFor? name).any fun index => shipped.contains env.header.moduleNames[index.toNat]!
+      if (theirs || isMatcherCore env name) && !(← get).1.contains name then
+        modify fun state => (state.1.insert name, state.2)
+        if let some value := (env.find? name).bind (·.value?) then writes shipped value
+    else if term.isApp then writes shipped head
+    let kinds := (← getFunInfoNArgs head term.getAppNumArgs).paramInfo
+    -- The width of a word and the type of a sum are no answers, and neither is the number of a register or a block.
+    let numbered := head.constName?.any (`LlvmSubset).isPrefixOf
+    for (one, at_) in term.getAppArgs.zipIdx do
+      if kinds[at_]?.all (·.isExplicit) && !(numbered && (← inferType one).isConstOf ``Nat) then writes shipped one
+where
+  /-- The number that a closed term stands for. -/
+  worth (term : Expr) : MetaM (Option Int) := do
+    let some type ← observing? (inferType term) | return none
+    let whole ← match (← whnfR type).getAppFn.constName? with
+      | some ``Int => pure (some term)
+      | some ``Nat => some <$> mkAppM ``Int.ofNat #[term]
+      | some ``Int64 => some <$> mkAppM ``Int64.toInt #[term]
+      | some ``BitVec => some <$> mkAppM ``BitVec.toInt #[term]
+      | some ``UInt64 => some <$> mkAppM ``Int.ofNat #[← mkAppM ``UInt64.toNat #[term]]
+      | some ``UInt32 => some <$> mkAppM ``Int.ofNat #[← mkAppM ``UInt32.toNat #[term]]
+      | _ => pure none
+    let some whole := whole | return none
+    let env ← getEnv
+    let natural := fun (one : Expr) => match (Kernel.whnf env {} one).toOption with
+      | some (.lit (.natVal number)) => some number
+      | some (.const ``Nat.zero _) => some 0
+      | _ => none
+    match (Kernel.whnf env {} whole).toOption with
+    | some (.app (.const ``Int.ofNat _) one) => return (natural one).map Int.ofNat
+    | some (.app (.const ``Int.negSucc _) one) => return (natural one).map Int.negSucc
+    | _ => return none
+
+/-- [PROOF-GUARD-MIXES] What a useless copy of `code` may answer beside `junk`: every number and text in its body, in the shipped
+definitions that it calls and in the statement. An error code is one of those, and `right, or refused` holds of code that always
+refuses. -/
+def writtenFor (shipped : List Name) (statement code : Expr) : MetaM Written := do
+  let (_, _, found) ← (do writes shipped code; writes shipped statement).run ({}, {})
+  return { numbers := (junk ++ found.numbers.reverse).eraseDups, texts := ("" :: found.texts.reverse).eraseDups }
+
 /-- What a useless function with this type can answer, as Lean terms: a constant of each kind. -/
-partial def constants (type : Expr) : MetaM (List Expr) := do
+partial def constants (known : Written) (type : Expr) : MetaM (List Expr) := do
   let type ← whnfR type
   if type.isConstOf ``Bool then return [mkConst ``Bool.false, mkConst ``Bool.true]
+  if type.isConstOf ``String then return known.texts.map toExpr
   if type.isAppOfArity ``List 1 then return [← mkListLit type.appArg! []]
   if type.isAppOfArity ``Option 1 then
-    return (← mkAppOptM ``Option.none #[some type.appArg!]) :: (← (← constants type.appArg!).mapM fun one => mkAppM ``Option.some #[one])
+    return (← mkAppOptM ``Option.none #[some type.appArg!]) :: (← (← constants known type.appArg!).mapM fun one => mkAppM ``Option.some #[one])
   if type.isAppOfArity ``Prod 2 then
-    return ← (← constants type.appFn!.appArg!).flatMapM fun one => do (← constants type.appArg!).mapM fun other => mkAppM ``Prod.mk #[one, other]
-  if let .forallE name taken answer info := type then return (← constants answer).map (Expr.lam name taken · info)
+    return ← (← constants known type.appFn!.appArg!).flatMapM fun one => do (← constants known type.appArg!).mapM fun other => mkAppM ``Prod.mk #[one, other]
+  if let .forallE name taken answer info := type then return (← constants known answer).map (Expr.lam name taken · info)
   if let some (made, fields) ← recordOf type then
-    let all ← fields.mapM constants
+    let all ← fields.mapM (constants known)
     let most := all.foldl (fun most one => max most one.length) 0
     if all.any (·.isEmpty) then return []
     return (List.range most).map fun at_ => mkAppN (mkConst made) (all.map fun one => one[at_ % one.length]!)
   if let some (.inductInfo info) := type.constName?.bind (← getEnv).find? then
     if ownModule (← getEnv) info.name then return ← info.ctors.filterMapM fun made => return if (← getConstInfo made).type.isForall then none else some (mkConst made)
-  junk.filterMapM fun number => observing? (mkAppOptM ``Sampled.near #[some type, none, some (toExpr number)])
+  known.numbers.filterMapM fun number => observing? (mkAppOptM ``Sampled.near #[some type, none, some (toExpr number)])
 
 /-- Every useless stand-in for the definition `code`, with its name: it answers a constant, or hands back what it was given. One that
 is what ships is none. A name for a value can only be nothing: a theorem that holds for more than one limit is no worse for it. -/
-def standIns (code : Expr) : MetaM (List (String × Expr)) := do
+def standIns (known : Written) (code : Expr) : MetaM (List (String × Expr)) := do
   let env ← getEnv
   forallTelescope (← inferType code) fun parameters answer => do
     let same ← parameters.toList.filterM fun one => do isDefEq (← inferType one) answer
-    let fixed ← constants answer
+    -- Two numbers can be one word.
+    let fixed := (← constants known answer).foldl (init := []) fun kept one => if kept.any fun it => (Kernel.isDefEq env {} it one).toOption == some true then kept else kept ++ [one]
     let all ← ((if parameters.isEmpty then fixed.take 1 else fixed) ++ same).mapM fun one => return (" ".intercalate ((((toString (← ppExpr one)).replace "Breaks.Sampled.near " "").splitOn "\n").map (·.trim)), ← mkLambdaFVars parameters one)
     return all.filter fun (_, one) => (Kernel.isDefEq env {} one code).toOption != some true
 
@@ -165,45 +229,37 @@ partial def spelledOut (shipped : List Name) (statement : Expr) : MetaM Expr := 
   if behind.isEmpty then return statement
   spelledOut shipped (← Core.betaReduce (← deltaExpand statement behind.contains))
 
-/-- How many mixes are tried for one theorem, fewer for one about emitted IR, which takes Lean ten times as long, and how many
-accepted ones are told. -/
-def mixes (overIr : Bool) : Nat := if overIr then 3000 else 20000
+/-- How many mixes of one group are tried at most, fewer for a theorem about emitted IR, which takes Lean ten times as long, and how
+many accepted ones are told. -/
+def most (overIr : Bool) : Nat := if overIr then 15000 else 100000
 def told : Nat := 3
 
 /-- Mix number `mix`: which stand-in each definition gets, or none where it stays as it ships. -/
 def digits (sizes : List Nat) (mix : Nat) : List Nat := (sizes.foldl (fun (found, left) size => (left % size :: found, left / size)) ([], mix)).1.reverse
 
-/-- How many definitions are useless at once in the mixes that all have to be tried, whatever else a statement speaks of: a crowd
-of honest claims beside a false one is no cover for it. -/
-def together : Nat := 3
+/-- Every mix of the definitions that are `free`. The others stay as they ship, which is the last way of each. -/
+def mixes : List (Nat × Bool) → List Nat
+  | [] => [0]
+  | (size, free) :: later => (mixes later).flatMap fun mix => (if free then List.range size else [size - 1]).map (· + size * mix)
 
-/-- Every mix in which at most `changed` definitions are useless and the others stay as they ship. -/
-def few : List Nat → Nat → List Nat
-  | [], _ => [0]
-  | size :: later, changed =>
-    let one := match changed with
-      | 0 => []
-      | rest + 1 => (few later rest).flatMap fun mix => (List.range (size - 1)).map (· + size * mix)
-    (few later changed).map (size - 1 + size * ·) ++ one
+/-- The definitions of `all` in each part of a statement that has to hold by itself: a side of an `and`, with everything that is
+assumed around it. -/
+partial def parts (all : List Expr) (claim : Expr) (assumed : List Nat := []) : MetaM (List (List Nat)) := do
+  let speaks := fun (one : Expr) => (List.range all.length).filter fun at_ => (one.find? (· == all[at_]!)).isSome
+  forallTelescope claim.headBeta fun inputs body => do
+    let around ← inputs.toList.mapM fun one => return speaks (← inferType one)
+    let assumed := assumed ++ around.flatten
+    match body with
+    | .app (.app (.const ``And _) left) right => return (← parts all left assumed) ++ (← parts all right assumed)
+    | .letE _ _ value body _ => parts all (body.instantiate1 value) assumed
+    | _ => return [(assumed ++ speaks body).eraseDups]
 
-/-- How many mixes `few` has. -/
-def fewCount : List Nat → Nat → Nat
-  | [], _ => 1
-  | size :: later, changed => fewCount later changed + match changed with | 0 => 0 | rest + 1 => (size - 1) * fewCount later rest
-
-/-- The mixes to try: first those of the three plainest stand-ins and all of `few`, then others from all over, up to `most`. The last
-number leaves everything as it ships. -/
-def order (sizes : List Nat) (most : Nat) : List Nat :=
-  let count := sizes.foldl (· * ·) 1
-  let plain := (List.range 3)
-  let first := if 4 ^ sizes.length > most then [] else
-    sizes.foldr (init := [0]) fun size later => later.flatMap fun mix => ((plain ++ [size - 1]).filter (· < size)).eraseDups.map (· + size * mix)
-  -- A large prime reaches every number once.
-  let others := (List.range (min count most)).map fun at_ => at_ * 1000003 % count
-  let start := first ++ few sizes together
-  let (tried, _) := (start ++ others).foldl (init := (#[], (∅ : Std.HashSet Nat))) fun (tried, seen) mix =>
-    if seen.contains mix || mix + 1 ≥ count || (tried.size ≥ most && seen.size ≥ start.length) then (tried, seen) else (tried.push mix, seen.insert mix)
-  tried.toList
+/-- The parts that speak of a definition together. Useless code in one group changes nothing about another, so when a mix over several
+groups is accepted, what it does to one of them is accepted alone. Every mix of each group is therefore every mix there is. -/
+def groups (parts : List (List Nat)) : List (List Nat) :=
+  parts.foldl (init := []) fun found part =>
+    let (near, far) := found.partition fun group => group.any part.contains
+    (part ++ near.flatten).eraseDups :: far
 
 /-- A statement in which each shipped definition that it names is one of its stand-ins, or itself. -/
 structure Mixed where
@@ -213,6 +269,8 @@ structure Mixed where
   test : Expr
   /-- Whether the test says all that the statement says. -/
   whole : Bool
+  /-- Which of the definitions can be useless together. -/
+  groups : List (List Nat)
 
 /-- The functions of a module of emitted IR that a statement names, each with its useless stand-ins, and the statement with the
 module spelled out, so that every call of one gets the stand-in. The module numbers its functions: `fn3` beside `name := 3`. -/
@@ -232,11 +290,12 @@ partial def emitted (shipped : List Name) (statement : Expr) : MetaM (Option (Ex
       return (label, ← mkAppM `LlvmSubset.Func.mk #[← mkListLit (← inferType block) [block]])
     let type := mkConst `LlvmSubset.Instr
     let number := mkNatLit 1000000
+    let known ← writtenFor shipped statement func
     -- A function that answers one number by right has no stand-in that does.
     let shipped := (← names (← part `LlvmSubset.Block.body block)).head?.bind fun one => (one.app2? `LlvmSubset.Instr.const).map (·.2)
     let right := fun (one : Int) => shipped.any fun it => (Kernel.isDefEq env {} it (toExpr one)).toOption == some true
     let alone := (← names (← part `LlvmSubset.Func.blocks func)).length == 1 && (← names (← part `LlvmSubset.Block.body block)).length == 1
-    let fixed ← (junk.filter fun one => !(alone && right one)).mapM fun one => do ends (toString one) (← mkListLit type [← mkAppM `LlvmSubset.Instr.const #[number, toExpr one]]) (← mkAppM ``Option.some #[number])
+    let fixed ← (known.numbers.filter fun one => !(alone && right one)).mapM fun one => do ends (toString one) (← mkListLit type [← mkAppM `LlvmSubset.Instr.const #[number, toExpr one]]) (← mkAppM ``Option.some #[number])
     let same ← (← names parameters).zipIdx.mapM fun (one, i) => do ends s!"its input {i + 1}" (← mkListLit type []) (← mkAppM ``Option.some #[one])
     return some (func, fixed ++ same, name)
   let statement := (← deltaExpand statement (· == code)).headBeta
@@ -247,11 +306,12 @@ where
     return (← whnf one) :: (← names rest)
 
 def mixing (shipped : List Name) (statement : Expr) : MetaM (Option Mixed) := do
-  let (statement, all) ← match ← emitted shipped statement with
-    | some found => pure found
+  let (statement, all, apart) ← match ← emitted shipped statement with
+    -- The functions of a module call each other, so all of them are one group.
+    | some (statement, all) => pure (statement, all, [List.range all.length])
     | none =>
-      let all ← (← spoken shipped statement).mapM fun code => return (code, (← standIns code).map fun (name, one) => (s!"{code.constName!.getString!} := {name}", one))
-      pure (statement, all)
+      let all ← (← spoken shipped statement).mapM fun code => return (code, (← standIns (← writtenFor shipped statement code) code).map fun (name, one) => (s!"{code.constName!.getString!} := {name}", one))
+      pure (statement, all, groups (← parts (all.map (·.1)) statement))
   all.forM (sampleSource ·.1.constName!)
   withLocalDeclD `mix (mkConst ``Nat) fun mix => do
     let (_, stand) ← all.foldlM (init := (mix, [])) fun (left, stand) (code, ways) => do
@@ -260,7 +320,7 @@ def mixing (shipped : List Name) (statement : Expr) : MetaM (Option Mixed) := do
       let one ← mkAppOptM ``List.getD #[some type, some (← mkListLit type (ways.map (·.2))), some (← mkAppM ``HMod.hMod #[left, size]), some code]
       return (← mkAppM ``HDiv.hDiv #[left, size], (code, one) :: stand)
     let junked := statement.replace fun part => (stand.find? (·.1 == part)).map (·.2)
-    (← computed #[] junked).mapM fun (test, whole) => return { all, test := ← mkLambdaFVars #[mix] test, whole }
+    (← computed #[] junked).mapM fun (test, whole) => return { all, test := ← mkLambdaFVars #[mix] test, whole, groups := apart }
 
 /-- [PROOF-GUARD-MIXES] What one theorem accepts when any of the shipped definitions that it names are useless, each in a way of its
 own: `mix<TAB>answer`. Definitions of the proof files that hide shipped code are spelled out, unless Lean can only decide the
@@ -273,15 +333,16 @@ unsafe def accepted (shipped : List Name) (statement : Expr) : MetaM (List (Stri
   unless chosen.whole do
     if let some written ← mixing shipped statement then
       if written.whole && !written.all.isEmpty then chosen := written
-  let { all, test, whole } := chosen
+  let { all, test, whole, groups } := chosen
   if all.isEmpty then return [("any", "undecidable")]
   let sizes := all.map (·.2.length + 1)
   let count := sizes.foldl (· * ·) 1
-  if fewCount sizes together > 5 * mixes ((← getEnv).contains `LlvmSubset.Module) then return [("too many definitions to try three at a time", "undecidable")]
+  let overIr := (← getEnv).contains `LlvmSubset.Module
+  if groups.any fun group => group.foldl (fun product at_ => product * sizes[at_]!) 1 > most overIr then
+    return [("too many ways to be useless together to try them all", "undecidable")]
   let label := fun mix => ", ".intercalate ((all.zip (digits sizes mix)).filterMap fun ((_, ways), at_) => ways[at_]?.map (·.1))
   let env ← getEnv
   let trees := all.any (overTrees env ·.1.constName!)
-  let overIr := env.contains `LlvmSubset.Module
   let compiled ← if trees then compiledAgain [test] else pure [test]
   let run ← if trees || overIr then evalExpr (List (Nat → Nat → Bool)) (← mkAppM ``List #[← mkArrow (mkConst ``Nat) (← mkArrow (mkConst ``Nat) (mkConst ``Bool))]) (← mkListLit (← inferType test) compiled) (safety := .unsafe) else pure []
   let kernel := fun mix seed => holdsAt env (mkApp test (mkNatLit mix)) seed == some false
@@ -290,13 +351,13 @@ unsafe def accepted (shipped : List Name) (statement : Expr) : MetaM (List (Stri
   let mut found := []
   -- An input that showed one mix to be wrong often shows the next one, so it goes first.
   let mut caught := []
-  let tried := order sizes (mixes overIr)
+  let tried := (groups.flatMap fun group => mixes (sizes.zipIdx.map fun (size, at_) => (size, group.contains at_))).filter (· + 1 < count)
   for mix in tried do
     if found.length ≥ told then break
     match (caught ++ List.range (if trees then 50000 else samples)).find? (refuted mix) with
     | some seed => caught := (seed :: caught.erase seed).take 40
     | none => found := (label mix, if whole then "true" else "undecidable") :: found
-  return if found.isEmpty then [(s!"{tried.length} of {count - 1} mixes", "false")] else found.reverse
+  return if found.isEmpty then [(s!"{tried.length} mixes", "false")] else found.reverse
 
 /-- The definitions that `names` holds between semicolons. -/
 def definitions (names : String) : List Name := (names.splitOn ";").map (·.toName)
