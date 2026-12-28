@@ -190,10 +190,10 @@ endef
 # `sed` expression $(2) changes src/sums.ospml, and the kernel must refuse the
 # module as mutants/$(1).expectedoutput says. No expression holds a comma. A broken
 # definition fails every theorem that leans on it, and a kernel message prints whole
-# terms, so each golden keeps the place, the kind and the first 160 characters of each.
+# terms, so each golden keeps the place, the kind and the first 160 bytes of each: `cut -c` counts letters on some systems.
 DEPENDENT_SUMS := target/disciplines/dependent_roundtrip/src/sums.ospml
 define sums_mutant
-	$(call discipline_refused,dependent,dependent_roundtrip,mutants/$(1).expectedoutput,sed '$(2)' $(DEPENDENT_SUMS) > $(DEPENDENT_SUMS).tmp && mv $(DEPENDENT_SUMS).tmp $(DEPENDENT_SUMS),| cut -c1-160)
+	$(call discipline_refused,dependent,dependent_roundtrip,mutants/$(1).expectedoutput,sed '$(2)' $(DEPENDENT_SUMS) > $(DEPENDENT_SUMS).tmp && mv $(DEPENDENT_SUMS).tmp $(DEPENDENT_SUMS),| cut -b1-160)
 endef
 # The library with one definition given its own type as its value: the kernel refuses the certificate.
 DEPENDENT_LIBRARY := target/disciplines/dependent_roundtrip/proofs/words.ndjson
