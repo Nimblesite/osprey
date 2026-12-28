@@ -13,11 +13,14 @@ const INT_TEXT: &str =
 const NONE_OF_ONE: &str = "This call passes 0 arguments, but the function takes 1. Pass exactly 1.";
 const TWO_OF_ONE: &str = "This call passes 2 arguments, but the function takes 1. Pass exactly 1.";
 const ONE_OF_TWO: &str = "This call passes 1 argument, but the function takes 2. Pass exactly 2.";
+const TWO_OF_THREE: &str =
+    "This call passes 2 arguments, but the function takes 3. Pass exactly 3.";
 const THREE_OF_TWO: &str =
     "This call passes 3 arguments, but the function takes 2. Pass exactly 2.";
 const NO_TEXT: &str = "`trim` has no parameter `text`. Its parameter is `s`.";
 const NO_COUNT: &str = "`take` has no parameter `count`. Its parameters are `s`, `n`.";
 const TWICE: &str = "This call passes `s` to `take` twice. Pass it once.";
+const N_TWICE: &str = "This call passes `n` to `take` twice. Pass it once.";
 const SOME: &str = "This call names only some of its arguments. Name all of them, or none.";
 
 /// `osprey` on `source`, held to `errors` (`line:column: text`) under each way
@@ -105,7 +108,9 @@ const FLAVORS: [Flavor; 5] = [
             ("TAKE(s=\"a\", count=1)", NO_COUNT),
             ("TAKE(\"a\", count=1)", NO_COUNT),
             ("TAKE(s=\"a\", s=\"b\")", TWICE),
-            ("TAKE(\"a\", n=1)", SOME),
+            ("TAKE(\"a\", s=\"b\")", TWICE),
+            ("TAKE(\"a\", 1, n=2)", N_TWICE),
+            ("TAKE(\"a\", n=\"b\")", INT_TEXT),
             ("TAKE(n=1)", ONE_OF_TWO),
             ("TAKE(n=\"b\", s=\"a\")", INT_TEXT),
         ],
@@ -169,7 +174,7 @@ fn a_wrong_call_reads_the_same_through_a_second_name_in_every_flavor() {
 
 /// [CALL-ARGUMENTS]: a call of a function, a method call, an extern and a
 /// module's function, each with one thing wrong at the line shown.
-const DECLARED: [(&str, &str, &str); 15] = [
+const DECLARED: [(&str, &str, &str); 19] = [
     (
         "osp",
         "pick(z: 1, b: 2)",
@@ -231,7 +236,19 @@ const DECLARED: [(&str, &str, &str); 15] = [
         "pick(b=1, b=2)",
         "This call passes `b` to `pick` twice. Pass it once.",
     ),
-    ("py", "pick(1, b=2)", SOME),
+    (
+        "py",
+        "pick(1, a=2)",
+        "This call passes `a` to `pick` twice. Pass it once.",
+    ),
+    (
+        "py",
+        "pick(1, 2, b=3)",
+        "This call passes `b` to `pick` twice. Pass it once.",
+    ),
+    ("py", "pick(1, b=\"x\")", INT_TEXT),
+    ("py", "most(1, c=2)", TWO_OF_THREE),
+    ("py", "held(1, b=2)", SOME),
     ("py", "pick(a=1)", ONE_OF_TWO),
 ];
 
@@ -239,7 +256,7 @@ const DECLARED: [(&str, &str, &str); 15] = [
 fn a_call_names_each_parameter_of_a_declaration_once() {
     let scratch = Scratch::new("wrong_names");
     let osp = "extern fn labs(n: int) -> int\nfn pick(a: int, b: int) -> int = b\nfn one(a: int) -> int = a\nfn none() -> int = 0\n";
-    let py = "# osprey: flavor=python\ndef pick(a: int, b: int) -> int:\n    return b\n\n";
+    let py = "# osprey: flavor=python\ndef pick(a: int, b: int) -> int:\n    return b\n\ndef most(a: int, b: int, c: int) -> int:\n    return c\n\nheld = lambda a, b: a\n";
     for (extension, declared) in [("osp", osp), ("py", py)] {
         let calls = DECLARED.iter().filter(|(own, ..)| *own == extension);
         let (mut source, mut errors) = (declared.to_owned(), Vec::new());
@@ -249,6 +266,10 @@ fn a_call_names_each_parameter_of_a_declaration_once() {
         }
         assert_refuses(&scratch, &format!("names.{extension}"), &source, &errors);
     }
+    // A parameter that has the function's name is a value, which has no names.
+    let hidden = "# osprey: flavor=python\ndef pick(a: int, b: int) -> int:\n    return b\n\nprint((lambda pick: pick(1, b=2))(pick))\n";
+    let unnamed = format!("5:7: {SOME}");
+    assert_refuses(&scratch, "hidden.py", hidden, &[unnamed]);
     // Dart says it where the name is written the second time.
     let dart = "int pick(int a, {required int b}) => b;\nvoid main() {\n  print(pick(1, b: 1, b: 2));\n}\n";
     let twice = "3:22: This call passes `b` twice. Pass it once.".to_owned();
@@ -258,7 +279,7 @@ fn a_call_names_each_parameter_of_a_declaration_once() {
 #[test]
 fn a_wrong_name_hides_no_other_error_in_the_call() {
     let scratch = Scratch::new("wrong_inside");
-    let source = "# osprey: flavor=python\nprint(trim(text=missing))\nprint(take(missing, n=1))\n";
+    let source = "# osprey: flavor=python\nprint(trim(text=missing))\nprint(take(missing, s=1))\n";
     let mut ran = command(&scratch, "inside.py", source, &["--check"]);
     let (code, stdout, stderr) = finished(&mut ran);
     assert_eq!((code, stdout.as_str()), (Some(1), ""), "{stderr}");
@@ -268,7 +289,7 @@ fn a_wrong_name_hides_no_other_error_in_the_call() {
     let expected = [
         line(2, NO_TEXT),
         line(2, unknown),
-        line(3, SOME),
+        line(3, TWICE),
         line(3, unknown),
     ];
     assert_eq!(said, expected.concat());
@@ -306,5 +327,62 @@ fn a_named_argument_reaches_its_parameter_in_every_order() {
             assert_eq!((code, stderr.as_str()), (Some(0), ""), "{file} {memory}");
             assert_eq!(stdout, answers, "{file} {memory}");
         }
+    }
+}
+
+/// Python's usual call: the first arguments by place, the rest by name. Every
+/// number given by place, every order of the names and every kind of function
+/// [CALL-ARGUMENTS].
+#[test]
+fn arguments_by_place_then_by_name_fill_the_parameters_that_are_left() {
+    let scratch = Scratch::new("mixed_names");
+    let before = "# osprey: flavor=python\ngrab = replace\n\n\
+        def say(a: str, b: str, c: str) -> str:\n    return f\"{a}{b}{c}\"\n\n\
+        def show(a: str, b: str):\n    print(f\"{a}-{b}\")\n\n\
+        def count(a: str, b: str) -> str:\n    return \"!\" if a == b else count(a, b=a)\n\n\
+        def same[T](a: T, b: T) -> T:\n    return b\n\n";
+    let calls = [
+        ("print(say(\"x\", \"y\", c=\"z\"))", "xyz"),
+        ("print(say(\"x\", b=\"y\", c=\"z\"))", "xyz"),
+        ("print(say(\"x\", c=\"z\", b=\"y\"))", "xyz"),
+        ("print(say(c=\"z\", a=\"x\", b=\"y\"))", "xyz"),
+        (
+            "print(say(\"x\", c=say(\"1\", c=\"3\", b=\"2\"), b=\"y\"))",
+            "xy123",
+        ),
+        ("show(\"l\", b=\"r\")", "l-r"),
+        ("print(count(\"p\", b=\"q\"))", "!"),
+        ("print(same(1, b=2))", "2"),
+        ("print(same(\"s\", b=\"t\"))", "t"),
+        ("print(take(\"abc\", n=2))", "ab"),
+        (
+            "print(replace(\"a-b\", replacement=\"+\", needle=\"-\"))",
+            "Success(a+b)",
+        ),
+        (
+            "print(grab(\"a-b\", \"-\", replacement=\"+\"))",
+            "Success(a+b)",
+        ),
+        (
+            "print([say(\"n\", c=f\"{each}\", b=\"-\") for each in range(2)])",
+            "[\"n-0\", \"n-1\"]",
+        ),
+    ];
+    let mut source = before.to_owned();
+    source.extend(calls.iter().flat_map(|(call, _)| [call, "\n"]));
+    let answers: String = calls
+        .iter()
+        .flat_map(|(_, answer)| [answer, "\n"])
+        .collect();
+    for memory in ["--memory=gc", "--memory=arc", "--memory=ownership"] {
+        let mut run = command(
+            &scratch,
+            "mixed.py",
+            &source,
+            &["--run", "--no-warnings", memory],
+        );
+        let (code, stdout, stderr) = finished(&mut run);
+        assert_eq!((code, stderr.as_str()), (Some(0), ""), "{memory}");
+        assert_eq!(stdout, answers, "{memory}");
     }
 }

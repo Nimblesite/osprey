@@ -18,8 +18,8 @@ impl Checker {
     }
 
     /// Refuse a call that names a parameter `name` doesn't have, names one
-    /// twice, or names only some. In a method call the receiver and the
-    /// arguments given by place fill the first ones. `true` once reported.
+    /// twice, or leaves one out. The receiver of a method call and the arguments
+    /// given by place fill the first ones. `true` once reported.
     pub(super) fn refuse_argument_names(
         &mut self,
         name: Option<&str>,
@@ -28,13 +28,18 @@ impl Checker {
         named: &[NamedArgument],
         env: &TypeEnv,
     ) -> bool {
-        let Some(name) = name.filter(|_| !named.is_empty()) else {
+        if named.is_empty() {
             return false;
+        }
+        let mixed = receiver.is_none() && !arguments.is_empty();
+        let declared = name.and_then(|name| Some((name, self.parameter_names(name, env)?)));
+        let Some((name, parameters)) = declared else {
+            // A function value's parameters have no names to place these by.
+            return mixed && self.refuse_call(TypeError::partly_named(), arguments, named, env);
         };
-        let Some(parameters) = self.parameter_names(name, env) else {
-            return false;
-        };
-        let placed = receiver.map_or(0, |_| arguments.len().saturating_add(1));
+        let placed = arguments
+            .len()
+            .saturating_add(usize::from(receiver.is_some()));
         let mut filled: Vec<&String> = parameters.iter().take(placed).collect();
         for argument in named {
             let problem = if !parameters.contains(&argument.name) {
@@ -47,9 +52,15 @@ impl Checker {
             };
             return self.refuse_call(problem, arguments, named, env);
         }
-        receiver.is_none()
-            && !arguments.is_empty()
-            && self.refuse_call(TypeError::partly_named(), arguments, named, env)
+        // A call with every argument was placed on elaboration, if its function
+        // is declared where the call sees it.
+        let given = arguments.len().saturating_add(named.len());
+        let problem = if given == parameters.len() {
+            TypeError::partly_named()
+        } else {
+            TypeError::arity(parameters.len(), given)
+        };
+        mixed && self.refuse_call(problem, arguments, named, env)
     }
 
     /// Report `problem` at this call, then what is wrong inside its arguments.

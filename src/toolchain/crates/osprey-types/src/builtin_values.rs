@@ -4,7 +4,9 @@
 //! argument all behave as they do for a function the program declares, and carry
 //! the builtin's own types, effects and faults. A plain second name
 //! stands for the builtin wherever it is used, so a lazy `map` stays one pipeline.
-//! A call that names a builtin's parameters passes them in their own order.
+//! A call that names a builtin's parameters passes them in their own order, and
+//! one that gives a declared function its first arguments by place and the rest
+//! by name passes them all by place [CALL-ARGUMENTS].
 //! Left as written: the builtin in a call, and one handed to a builtin's own
 //! callback parameter, which is lowered in place. Implements [BUILTIN-VALUES].
 use crate::ty::Type;
@@ -15,10 +17,10 @@ use osprey_ast::{
 use std::borrow::Cow;
 use std::collections::{HashMap, HashSet};
 
-/// `program` with every builtin used as a value written out as a function;
-/// `program` itself when it uses none.
+/// `program` with every builtin used as a value written out as a function and
+/// every partly named call by place; `program` itself when it has neither.
 pub(crate) fn elaborate(program: Cow<'_, Program>) -> Cow<'_, Program> {
-    if !names_a_builtin_value(&program) {
+    if !needs_elaboration(&program) {
         return program;
     }
     let mut elaborated = program.into_owned();
@@ -29,9 +31,10 @@ pub(crate) fn elaborate(program: Cow<'_, Program>) -> Cow<'_, Program> {
     Cow::Owned(elaborated)
 }
 
-/// Whether some builtin's name stands anywhere but in front of its arguments. A
+/// Whether some call is partly named, or some builtin's name stands anywhere but
+/// in front of its arguments. A
 /// binding of that name also counts; the scoped rewrite tells them apart.
-fn names_a_builtin_value(program: &Program) -> bool {
+fn needs_elaboration(program: &Program) -> bool {
     let mut pending: Vec<_> = program.statements.iter().map(AstNode::Statement).collect();
     while let Some(node) = pending.pop() {
         match node {
@@ -40,11 +43,11 @@ fn names_a_builtin_value(program: &Program) -> bool {
             }
             AstNode::Expression(Expr::Call {
                 function,
+                arguments,
                 named_arguments,
-                ..
             }) => {
                 let callee = builtin_name(function).is_some();
-                if callee && !named_arguments.is_empty() {
+                if !named_arguments.is_empty() && (callee || !arguments.is_empty()) {
                     return true;
                 }
                 let mut children = Vec::new();
@@ -74,12 +77,30 @@ fn builtin_name(expression: &Expr) -> Option<&str> {
     }
 }
 
+/// What a name the program binds stands for.
+enum Binding {
+    Value,
+    /// A second name for this builtin.
+    Builtin(String),
+    /// A declared function with these parameters.
+    Function(Vec<String>),
+}
+
+/// The name `callee` calls, with or without type arguments.
+fn function_name(callee: &Expr) -> Option<&str> {
+    match callee {
+        Expr::Identifier(name) => Some(name),
+        Expr::TypeApply { function, .. } => function_name(function),
+        _ => None,
+    }
+}
+
 /// The names the program binds around the expression being rewritten: a binding
 /// of a builtin's name hides the builtin, and one that only names a builtin
 /// again holds which.
 #[derive(Default)]
 struct Forwarders {
-    bound: HashMap<String, Vec<Option<String>>>,
+    bound: HashMap<String, Vec<Binding>>,
     order: Vec<String>,
     /// Second names still used where a binding hides the builtin itself.
     needed: HashSet<String>,
@@ -88,15 +109,15 @@ struct Forwarders {
 
 impl Forwarders {
     fn bind(&mut self, name: &str) {
-        self.bind_to(name, None);
+        self.bind_to(name, Binding::Value);
     }
 
-    fn bind_to(&mut self, name: &str, builtin: Option<String>) {
-        self.bound.entry(name.to_owned()).or_default().push(builtin);
+    fn bind_to(&mut self, name: &str, binding: Binding) {
+        self.bound.entry(name.to_owned()).or_default().push(binding);
         self.order.push(name.to_owned());
     }
 
-    fn binding(&self, name: &str) -> Option<&Option<String>> {
+    fn binding(&self, name: &str) -> Option<&Binding> {
         self.bound.get(name).and_then(|bindings| bindings.last())
     }
 
@@ -115,13 +136,15 @@ impl Forwarders {
 
     /// The builtin a call of `name` reaches through a second name for it.
     fn renamed(&self, name: &str) -> Option<&String> {
-        let builtin = self.binding(name)?.as_ref()?;
+        let Binding::Builtin(builtin) = self.binding(name)? else {
+            return None;
+        };
         self.binding(builtin).is_none().then_some(builtin)
     }
 
     /// The builtin that a `let` gives a second name. One that is annotated or
     /// reassigned is a value of its own type, not a name.
-    fn alias(&self, statement: &Stmt) -> Option<String> {
+    fn alias(&self, statement: &Stmt) -> Binding {
         let Stmt::Let {
             mutable: false,
             ty: None,
@@ -129,10 +152,11 @@ impl Forwarders {
             ..
         } = statement
         else {
-            return None;
+            return Binding::Value;
         };
-        let direct = self.builtin(value);
-        direct.map_or_else(|| self.renamed(name).cloned(), |name| Some(name.to_owned()))
+        let direct = self.builtin(value).map(ToOwned::to_owned);
+        let builtin = direct.or_else(|| self.renamed(name).cloned());
+        builtin.map_or(Binding::Value, Binding::Builtin)
     }
 
     /// Put the builtin itself where the program wrote a second name for it.
@@ -142,7 +166,7 @@ impl Forwarders {
             Expr::Identifier(name) => {
                 if let Some(builtin) = self.renamed(name).cloned() {
                     *name = builtin;
-                } else if self.binding(name).is_some_and(Option::is_some) {
+                } else if matches!(self.binding(name), Some(Binding::Builtin(_))) {
                     let _ = self.needed.insert(name.clone());
                 }
             }
@@ -183,8 +207,17 @@ impl Forwarders {
     fn declare(&mut self, statement: &Stmt) {
         match statement {
             Stmt::Let { name, .. } => self.bind_to(name, self.alias(statement)),
-            Stmt::Function { name, .. } | Stmt::Extern { name, .. } => {
-                self.bind(name);
+            Stmt::Function {
+                name, parameters, ..
+            } => {
+                let names = parameters.iter().map(|parameter| parameter.name.clone());
+                self.bind_to(name, Binding::Function(names.collect()));
+            }
+            Stmt::Extern {
+                name, parameters, ..
+            } => {
+                let names = parameters.iter().map(|parameter| parameter.name.clone());
+                self.bind_to(name, Binding::Function(names.collect()));
             }
             Stmt::Type { variants, .. } => {
                 for variant in variants {
@@ -250,9 +283,7 @@ impl Forwarders {
                 if slots.is_none() {
                     self.expression(function);
                 }
-                if let Some(builtin) = self.builtin(function).filter(|_| arguments.is_empty()) {
-                    place_named(builtin, arguments, named_arguments);
-                }
+                self.place(function, arguments, named_arguments);
                 self.arguments(slots.unwrap_or_default(), arguments, named_arguments);
             }
             Expr::MethodCall {
@@ -299,6 +330,19 @@ impl Forwarders {
                 }
             }
             _ => children_mut(expression, &mut |child| self.expression(child)),
+        }
+    }
+
+    /// Pass by place what a call of a builtin, or a partly named one of a
+    /// declared function, names. A second name for a function is a value, whose
+    /// parameters have no names.
+    fn place(&self, callee: &Expr, arguments: &mut Vec<Expr>, named: &mut Vec<NamedArgument>) {
+        if let Some(builtin) = self.builtin(callee) {
+            place_named(builtin, arguments, named);
+        } else if let Some(name) = function_name(callee).filter(|_| !arguments.is_empty())
+            && let Some(Binding::Function(parameters)) = self.binding(name)
+        {
+            place_by_name(parameters, arguments, named);
         }
     }
 
@@ -392,16 +436,20 @@ impl Forwarders {
 /// other call stays as written, for the checker to refuse. Implements
 /// [CALL-ARGUMENTS].
 pub fn place_named(builtin: &str, arguments: &mut Vec<Expr>, named: &mut Vec<NamedArgument>) {
-    let Some(parameters) = crate::builtin_docs::parameter_names(builtin) else {
-        return;
-    };
+    if let Some(parameters) = crate::builtin_docs::parameter_names(builtin)
+        .filter(|_| !crate::builtins::takes_no_names(builtin))
+    {
+        place_by_name(&parameters, arguments, named);
+    }
+}
+
+/// [`place_named`] for a function with these `parameters`.
+fn place_by_name(parameters: &[String], arguments: &mut Vec<Expr>, named: &mut Vec<NamedArgument>) {
     let place = |argument: &NamedArgument| parameters.iter().position(|p| *p == argument.name);
     let mut places: Vec<_> = named.iter().map(place).collect();
     places.sort_unstable();
-    let each_once = places
-        .into_iter()
-        .eq((arguments.len()..parameters.len()).map(Some));
-    if each_once && !crate::builtins::takes_no_names(builtin) {
+    let left = (arguments.len()..parameters.len()).map(Some);
+    if places.into_iter().eq(left) {
         named.sort_by_key(place);
         arguments.extend(named.drain(..).map(|argument| argument.value));
     }

@@ -366,10 +366,11 @@ export function assertCurrentLine(
 ): DapStackFrame {
   const top = stack.stackFrames[0];
   assert.ok(top, "expected at least one stack frame");
+  const frames = stack.stackFrames.map((frame) => `${frame.name}:${frame.line}`).join(", ");
   assert.strictEqual(
     top.line,
     expectedLine,
-    `expected to stop on line ${expectedLine}`,
+    `expected to stop on line ${expectedLine}, stopped in ${frames}`,
   );
   if (sourcePath !== undefined) {
     assert.ok(

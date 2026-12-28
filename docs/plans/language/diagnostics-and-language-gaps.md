@@ -10,7 +10,7 @@ Goal: every compile error lands on the expression that caused it, the checker re
 - [x] [#455](https://github.com/Nimblesite/osprey/issues/455): a gate fails for any unlocated type error: `located_corpus_tests.rs` mutates every Default and ML corpus program (misspelt field, extra argument, number for string) and requires a position on every error (`d33b3008a`).
 - [ ] [#829](https://github.com/Nimblesite/osprey/issues/829): arithmetic errors name the form each flavor has (`try` in Default and ML), never `attempt(...)` where it does not exist.
 - [ ] [#833](https://github.com/Nimblesite/osprey/issues/833): `uint64` has checked arithmetic and literals, or the message says it is unsupported and what to use.
-- [ ] [#455](https://github.com/Nimblesite/osprey/issues/455): every `Expr` variant carries a position and no `TypeError` is built without one. A test fails for any unlocated error.
+- [ ] [#455](https://github.com/Nimblesite/osprey/issues/455): every `Expr` variant carries a position and no `TypeError` is built without one. A test fails for any unlocated error. A call is one of the variants without: `fn go(f: (int) -> int) = f(1, 2)` is reported at `go` (`1:3`), not at the call (`1:25`).
 - [x] ML flavor: a reserved word written as a record field, type or effect name (`state : string`) is named once at the word; it read "A name is missing here" and cascaded (`7aa5d1948`).
 - [x] ML flavor: a reserved word written as a parenthesised parameter (`f (state, x) = x`, six errors) or `state` bound as a value (`state = 3`) is named once at the word (`1dcb4a719`).
 - [x] Default flavor: a module keyword used as a name (`let state = 1`) says how to fix it, in the same words as the ML flavor (`2a035a72f`).
