@@ -49,7 +49,7 @@
         "formal_verification": {
           "correct_by_construction": {
             "proven": 61,
-            "total": 189789,
+            "total": 195380,
             "percent": 0.03,
             "of": "lines"
           }
@@ -59,7 +59,7 @@
         "formal_verification": {
           "correct_by_construction": {
             "proven": 0,
-            "total": 40851,
+            "total": 41063,
             "percent": 0,
             "of": "lines"
           }
@@ -69,13 +69,13 @@
         "formal_verification": {
           "correct_by_construction": {
             "proven": 13,
-            "total": 2187,
+            "total": 2203,
             "percent": 0.59,
             "of": "functions"
           },
           "ir_to_lean": {
             "proven": 0,
-            "total": 2187,
+            "total": 2203,
             "percent": 0,
             "of": "functions"
           }
@@ -85,7 +85,7 @@
         "formal_verification": {
           "correct_by_construction": {
             "proven": 0,
-            "total": 11719,
+            "total": 11783,
             "percent": 0,
             "of": "lines"
           }
@@ -100,7 +100,7 @@
         "formal_verification": {
           "correct_by_construction": {
             "proven": 0,
-            "total": 7083,
+            "total": 7080,
             "percent": 0,
             "of": "lines"
           }
@@ -124,7 +124,7 @@
         "formal_verification": {
           "correct_by_construction": {
             "proven": 0,
-            "total": 11997,
+            "total": 12089,
             "percent": 0,
             "of": "lines"
           }
@@ -137,7 +137,7 @@
         "formal_verification": {
           "correct_by_construction": {
             "proven": 61,
-            "total": 38941,
+            "total": 39380,
             "percent": 0.15,
             "of": "lines"
           }
@@ -189,7 +189,7 @@
         "formal_verification": {
           "correct_by_construction": {
             "proven": 0,
-            "total": 8204,
+            "total": 8205,
             "percent": 0,
             "of": "lines"
           }
@@ -215,7 +215,7 @@
         "formal_verification": {
           "correct_by_construction": {
             "proven": 0,
-            "total": 9095,
+            "total": 9103,
             "percent": 0,
             "of": "lines"
           }
@@ -241,7 +241,7 @@
         "formal_verification": {
           "correct_by_construction": {
             "proven": 0,
-            "total": 60542,
+            "total": 64667,
             "percent": 0,
             "of": "lines"
           }
@@ -254,7 +254,7 @@
         "formal_verification": {
           "correct_by_construction": {
             "proven": 0,
-            "total": 32650,
+            "total": 33548,
             "percent": 0,
             "of": "lines"
           }
@@ -293,7 +293,7 @@
         "formal_verification": {
           "correct_by_construction": {
             "proven": 0,
-            "total": 7116,
+            "total": 7131,
             "percent": 0,
             "of": "lines"
           }
@@ -329,7 +329,7 @@
         "formal_verification": {
           "correct_by_construction": {
             "proven": 0,
-            "total": 6822,
+            "total": 6838,
             "percent": 0,
             "of": "lines"
           }
@@ -668,13 +668,13 @@
         "formal_verification": {
           "correct_by_construction": {
             "proven": 0,
-            "total": 46,
+            "total": 47,
             "percent": 0,
             "of": "functions"
           },
           "ir_to_lean": {
             "proven": 0,
-            "total": 46,
+            "total": 47,
             "percent": 0,
             "of": "functions"
           }
@@ -686,13 +686,13 @@
         "formal_verification": {
           "correct_by_construction": {
             "proven": 0,
-            "total": 35,
+            "total": 36,
             "percent": 0,
             "of": "functions"
           },
           "ir_to_lean": {
             "proven": 0,
-            "total": 35,
+            "total": 36,
             "percent": 0,
             "of": "functions"
           }
@@ -740,13 +740,13 @@
         "formal_verification": {
           "correct_by_construction": {
             "proven": 0,
-            "total": 44,
+            "total": 45,
             "percent": 0,
             "of": "functions"
           },
           "ir_to_lean": {
             "proven": 0,
-            "total": 44,
+            "total": 45,
             "percent": 0,
             "of": "functions"
           }
@@ -866,13 +866,13 @@
         "formal_verification": {
           "correct_by_construction": {
             "proven": 0,
-            "total": 61,
+            "total": 64,
             "percent": 0,
             "of": "functions"
           },
           "ir_to_lean": {
             "proven": 0,
-            "total": 61,
+            "total": 64,
             "percent": 0,
             "of": "functions"
           }
@@ -884,13 +884,13 @@
         "formal_verification": {
           "correct_by_construction": {
             "proven": 0,
-            "total": 23,
+            "total": 24,
             "percent": 0,
             "of": "functions"
           },
           "ir_to_lean": {
             "proven": 0,
-            "total": 23,
+            "total": 24,
             "percent": 0,
             "of": "functions"
           }
@@ -1172,13 +1172,13 @@
         "formal_verification": {
           "correct_by_construction": {
             "proven": 0,
-            "total": 21,
+            "total": 22,
             "percent": 0,
             "of": "functions"
           },
           "ir_to_lean": {
             "proven": 0,
-            "total": 21,
+            "total": 22,
             "percent": 0,
             "of": "functions"
           }
@@ -1388,13 +1388,13 @@
         "formal_verification": {
           "correct_by_construction": {
             "proven": 0,
-            "total": 14,
+            "total": 15,
             "percent": 0,
             "of": "functions"
           },
           "ir_to_lean": {
             "proven": 0,
-            "total": 14,
+            "total": 15,
             "percent": 0,
             "of": "functions"
           }
@@ -1586,13 +1586,13 @@
         "formal_verification": {
           "correct_by_construction": {
             "proven": 0,
-            "total": 13,
+            "total": 18,
             "percent": 0,
             "of": "functions"
           },
           "ir_to_lean": {
             "proven": 0,
-            "total": 13,
+            "total": 18,
             "percent": 0,
             "of": "functions"
           }
@@ -1624,7 +1624,7 @@
         "formal_verification": {
           "correct_by_construction": {
             "proven": 0,
-            "total": 11719,
+            "total": 11783,
             "percent": 0,
             "of": "lines"
           }
@@ -1674,7 +1674,7 @@
         "formal_verification": {
           "correct_by_construction": {
             "proven": 0,
-            "total": 2580,
+            "total": 2607,
             "percent": 0,
             "of": "lines"
           }
@@ -1940,7 +1940,7 @@
         "formal_verification": {
           "ir_to_lean": {
             "proven": 0,
-            "total": 13970,
+            "total": 13929,
             "percent": 0,
             "of": "instructions"
           }
@@ -2032,7 +2032,7 @@
         "formal_verification": {
           "correct_by_construction": {
             "proven": 0,
-            "total": 6719,
+            "total": 6904,
             "percent": 0,
             "of": "lines"
           }
@@ -2156,13 +2156,13 @@
         "formal_verification": {
           "correct_by_construction": {
             "proven": 13,
-            "total": 311,
-            "percent": 4.18,
+            "total": 313,
+            "percent": 4.15,
             "of": "functions"
           },
           "ir_to_lean": {
             "proven": 0,
-            "total": 311,
+            "total": 313,
             "percent": 0,
             "of": "functions"
           }

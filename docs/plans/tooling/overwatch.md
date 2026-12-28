@@ -102,7 +102,7 @@ On 28 December 2026, the whole branch as it was at about 14:15 UTC: 3,440 files,
 | `refused` | Knows three calls of the WASI standard whose stream is not the first argument |
 | `describe_reason` | Puts one message of the KLEE tool in plain words |
 | `attach` | Finds the one line that the code generator writes there |
-| `type_of` | Says why a theorem does not count, by the kinds of the proof list |
+| `type_of` | Puts into words which kind of entry the list has, and why that kind is left out of the score |
 | `load` | **Misread.** `no reports` is the error it returns for an empty list, not a text it is given |
 | `atos_args` | **Misread.** `-arch` is an argument it writes, not one it is given |
 
