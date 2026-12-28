@@ -240,6 +240,36 @@ static void t_registry_is_exact(void) {
   }
 }
 
+// [MEM-ARC-REGISTRY] An address that differs from a live block in any bit above the table's 48
+// is foreign, and dup and drop leave it alone. On 64-bit ARM the top byte is the block's tag.
+static void t_registry_reads_whole_addresses(void) {
+#if UINTPTR_MAX > UINT32_MAX
+#if defined(__aarch64__)
+  const int first_tag_bit = 56;
+#else
+  const int first_tag_bit = 64;
+#endif
+  char *block = mk(16, OSP_MEM_RAW);
+  const uintptr_t body = (uintptr_t)block;
+  const size_t live = osp_arc_live_objects(), present = g_present;
+  for (int bit = 48; bit < 64; bit++) {
+    const uintptr_t other = body ^ ((uintptr_t)1 << bit);
+    const int same = bit >= first_tag_bit;
+    CHECK(arc_holds(other) == same && arc_holds_far(other) == same);
+    CHECK((arc_lookup_body(other) != NULL) == same);
+    if (!same) {
+      osp_retain((void *)other);
+      CHECK(osp_mem_sole_owner(block, 0)); // the dup counted nothing
+      osp_release((void *)other);
+      CHECK(osp_mem_sole_owner(block, 0) && arc_holds(body));
+      CHECK(osp_arc_live_objects() == live && g_present == present);
+    }
+  }
+  osp_release(block);
+  CHECK(osp_arc_live_objects() == live - 1);
+#endif
+}
+
 // [MEM-HEAP-CEILING] A heap that keeps everything ends at its ceiling, naming the limit, a
 // peak within one block of it and the request it refused. One block no heap under the
 // ceiling could hold is refused instead, garbage never counts against a live program,
@@ -345,7 +375,7 @@ static void t_worklist_keeps_every_address(void) {
 int main(void) {
   // Precedes the first allocation: arc_arm_debug() latches once, forever.
   (void)setenv("OSPREY_ARC_DEBUG", "2", 1);
-  t_registry_is_exact();
+  t_registry_is_exact(); t_registry_reads_whole_addresses();
   t_alloc_and_tags(); t_alloc_sizes_oom();
   t_retain_release(); t_release_unique_collect(); t_reclaim_reuse();
   t_scribble_bypasses_pool(); t_untracked_reclaim();
