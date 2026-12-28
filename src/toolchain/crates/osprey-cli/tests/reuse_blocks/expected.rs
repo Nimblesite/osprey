@@ -131,4 +131,10 @@ pub(crate) const CASES: &[Case] = &[
     ("map", "kept", |n| after(n, "3 1 2 -1", "3 1 1 -1")),
     ("map", "merged", |n| after(n, "3 1 2 -1", "3 1 9 -1")),
     ("map", "shared", |n| after(n, "3", "2")),
+    ("rebuilt", "scalars", |n| format!("{n} {}", 7 + 2 * n)),
+    ("rebuilt", "texts", |n| format!("|ü|{n}")),
+    ("rebuilt", "relabeled", |n| after(n, "|ü|0", "1|ü|0")),
+    ("rebuilt", "swapped", swapped),
+    ("rebuilt", "second", |n| after(n, "0 7", &format!("{n} 9"))),
+    ("rebuilt", "shared", twice),
 ];

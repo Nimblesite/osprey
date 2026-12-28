@@ -22,6 +22,10 @@ pub(crate) fn gen_constructor(
     if name == super::HTTP_RESPONSE {
         return super::gen_http_response(cg, fields);
     }
+    // [MEM-REUSE-VARIANT] A record built again from its own fields is an update.
+    if let Some((record, changed)) = super::rebuild::as_update(cg, name, fields) {
+        return super::gen_update(cg, record, &changed);
+    }
     named_constructor(cg, name, type_args, fields)
 }
 

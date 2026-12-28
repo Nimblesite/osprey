@@ -6,6 +6,8 @@ use crate::tco::accumulator::{inserts, keeps_builtins, reads_list, rebinds};
 use osprey_ast::{Expr, InterpolatedPart, Stmt};
 use std::collections::{BTreeMap, BTreeSet};
 
+mod updates;
+
 /// Operators that always evaluate both operands, each once.
 const STRICT: [&str; 11] = ["+", "-", "*", "/", "%", "==", "!=", "<", "<=", ">", ">="];
 /// "More than once": every larger count means the same.
@@ -168,18 +170,15 @@ impl<'ctx> Reads<'ctx> {
             },
             Expr::Unary { operand, .. } => self.visit(operand),
             Expr::TypeConstructor { name, fields, .. } => {
-                self.add(name, MANY);
-                self.visit_all(fields.iter().map(|field| &field.value));
+                let rebuilt = |cg| crate::aggregate::rebuilt_record(cg, name, fields);
+                if let Some((record, changed)) = self.cg.and_then(rebuilt) {
+                    self.update(record, &changed);
+                } else {
+                    self.add(name, MANY);
+                    self.visit_all(fields.iter().map(|field| &field.value));
+                }
             }
-            // An updated copy reads its base once, then each new field.
-            Expr::Update { record, fields } => {
-                let reuses = self.cg.is_some_and(super::reuses);
-                self.updating.extend(reuses.then(|| record.clone()));
-                self.visit_all(fields.iter().map(|field| &field.value));
-                self.updating
-                    .truncate(self.updating.len() - usize::from(reuses));
-                self.add(record, 1);
-            }
+            Expr::Update { record, fields } => self.update(record, fields),
             _ => self.visit_control(e),
         }
     }

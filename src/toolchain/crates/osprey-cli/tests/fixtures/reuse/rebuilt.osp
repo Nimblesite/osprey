@@ -1,0 +1,58 @@
+// [MEM-REUSE-VARIANT] One step builds a record again from the fields of the old
+// one, naming every field. Run as `rebuilt <variant> <steps>`.
+type State = { count: int, total: int }
+type Tag = { label: string, other: string, count: int }
+
+fn both(s: State) = State { count: wrapAdd(s.count, 1), total: wrapAdd(s.total, 2) }
+fn counted(t: Tag) = Tag { label: t.label, other: t.other, count: wrapAdd(t.count, 1) }
+fn relabel(t: Tag, n) = Tag { label: toString(n), other: t.other, count: t.count }
+// Two text fields change places: each new pointer is read out of the old record.
+fn swap(t: Tag) = Tag { label: t.other, other: t.label, count: wrapAdd(t.count, 1) }
+// The second record is only read.
+fn onto(s: State, from: State) = State { count: wrapAdd(s.count, 1), total: from.total }
+
+fn scalars(s, n) = match n {
+    0 => s
+    _ => scalars(both(s), wrapSub(n, 1))
+}
+fn texts(t, n) = match n {
+    0 => t
+    _ => texts(counted(t), wrapSub(n, 1))
+}
+fn relabeled(t, n) = match n {
+    0 => t
+    _ => relabeled(relabel(t, n), wrapSub(n, 1))
+}
+fn swapped(t, n) = match n {
+    0 => t
+    _ => swapped(swap(t), wrapSub(n, 1))
+}
+fn second(s, from, n) = match n {
+    0 => s
+    _ => second(onto(s, from), from, wrapSub(n, 1))
+}
+// The shared twin: `before` still holds the old record, so each step copies.
+fn shared(t, n, seen) = match n {
+    0 => wrapAdd(seen, t.count)
+    _ => {
+        let before = t
+        let after = counted(t)
+        shared(after, wrapSub(n, 1), wrapAdd(seen, wrapSub(after.count, before.count)))
+    }
+}
+fn showTag(t) = "${t.label}|${t.other}|${t.count}"
+fn show(s: State) = "${s.count} ${s.total}"
+
+let variant = listGet(args(), 0) ?: ""
+let steps = parseInt(listGet(args(), 1) ?: "0") ?: 0
+let start = State { count: 0, total: 7 }
+let tagged = Tag { label: "", other: "ü", count: 0 }
+print(match variant {
+    "scalars" => show(scalars(start, steps))
+    "texts" => showTag(texts(tagged, steps))
+    "relabeled" => showTag(relabeled(tagged, steps))
+    "swapped" => showTag(swapped(tagged, steps))
+    "second" => show(second(start, State { count: 0, total: 9 }, steps))
+    "shared" => "${shared(tagged, steps, 0)}"
+    _ => "unknown variant"
+})

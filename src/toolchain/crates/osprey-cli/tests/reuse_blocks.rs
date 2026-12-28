@@ -29,6 +29,7 @@ const ROWS: &[&str] = &[
     "result",
     "list",
     "map",
+    "rebuilt",
 ];
 
 fn fixtures() -> PathBuf {
@@ -175,6 +176,13 @@ fn a_map_change_asks_for_no_more_blocks_than_recorded() {
     check("map");
 }
 
+/// [MEM-REUSE-VARIANT] A record built again from the old one's fields is an
+/// update of it, unless a new pointer field is read out of the old record.
+#[test]
+fn a_record_built_again_asks_for_no_more_blocks_than_recorded() {
+    check("rebuilt");
+}
+
 /// The recorded file names exactly the variants that run, so a row cannot be
 /// dropped from the gate by deleting its line or its case.
 #[test]
@@ -219,14 +227,15 @@ fn a_parameter_stored_on_one_path_is_released_on_the_other() {
 
 /// The record row in each other flavor: `(file, blocks of named, of shared)`
 /// over 200 steps. ML's curried step keeps the record in a closure while it
-/// updates it, Python's unannotated step is inlined where the record is only
-/// lent, and Dart builds a new object from the old one's fields. None of the
-/// three is reused yet: those figures are losses to remove, never to raise.
+/// updates it, and Python's unannotated step is inlined where the record is
+/// only lent. Neither is reused yet: those figures are losses to remove, never
+/// to raise. Dart builds a new object from the old one's fields, which is an
+/// update of it [MEM-REUSE-VARIANT].
 const TWINS: [(&str, i64, i64); 4] = [
     ("flavors/record.ospml", 400, 600),
     ("flavors/record.py", 200, 200),
     ("flavors/record.ts", 0, 200),
-    ("flavors/record.dart", 200, 200),
+    ("flavors/record.dart", 0, 200),
 ];
 
 /// The blocks `variant` of a twin asks for over 200 steps, after its answers

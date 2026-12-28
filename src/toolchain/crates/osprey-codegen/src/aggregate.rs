@@ -7,7 +7,9 @@
 
 mod debug;
 mod fields;
+mod rebuild;
 mod update;
+pub(crate) use rebuild::{as_update as rebuilt_record, rebuilds};
 pub(crate) use update::gen_update;
 mod http;
 pub(crate) use debug::{record_fields as debug_record_fields, DebugRecord};

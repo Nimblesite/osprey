@@ -344,7 +344,8 @@ pub(crate) fn infer(cg: &mut Codegen, program: &Program) {
                     || (takes && yields_part(body, &p.name))
                     || (takes
                         && stores_managed_part(cg, AstNode::Expression(body), &p.name, param_ty))
-                    || stores(AstNode::Expression(body), &p.name, parts || reuses))
+                    || stores(AstNode::Expression(body), &p.name, parts || reuses)
+                    || rebuilds(cg, body, &p.name, param_ty))
                     && !rebinds(AstNode::Expression(body), &p.name)
             })
             .collect();
@@ -353,6 +354,14 @@ pub(crate) fn infer(cg: &mut Codegen, program: &Program) {
         }
     }
     propagate::propagate(cg, program, &values);
+}
+
+/// Whether `body` builds its record parameter `name` again from its own fields.
+fn rebuilds(cg: &Codegen, body: &Expr, name: &str, ty: Option<&osprey_types::Type>) -> bool {
+    let owner = ty.and_then(|ty| crate::types::owner_name(&cg.prog, ty));
+    owner.is_some_and(|owner| {
+        crate::aggregate::rebuilds(cg, AstNode::Expression(body), name, &owner)
+    })
 }
 
 /// The parameters `function` owns: an instantiation of a generic function owns
