@@ -78,14 +78,15 @@ static int g_arc_track = 0;
 // into one hot-path check for arc_fast_pop.
 static atomic_int g_arc_fast_alloc = 0;
 
-// [MEM-REUSE-CHECK] Blocks the program asked for, and blocks a sole-owner test
-// let a new value keep. Counted under the same switch as the live count.
+// [MEM-REUSE-CHECK] Blocks the program asked for (arc_init_body), and blocks
+// that in-place reuse kept for a new value (memory_arc_reuse.h). Counted under
+// the same switch as the live count, and outside the functions the IR-to-Lean
+// gates prove, so their emitted IR is what it was.
 static size_t g_requested = 0;
 static size_t g_reused = 0;
 
 static inline void arc_live_inc(size_t bytes) {
   if (g_arc_track) {
-    g_requested++;
     g_live++;
     g_live_bytes += bytes;
     if (g_live_bytes > g_peak_bytes) {
@@ -361,7 +362,6 @@ int osp_mem_sole_owner(const void *body, int64_t meta) {
   heap_lock();
   const OspArcHdr *h = arc_hdr((void *)(uintptr_t)body);
   int sole = h->rc == 1 && h->meta == meta;
-  g_reused += (size_t)(sole && g_arc_track);
   heap_unlock();
   return sole;
 }

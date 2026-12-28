@@ -92,3 +92,5 @@ void osp_retain_body(void *o) {
 }
 
 void osp_release_unique(void *body) { tracked_drop(body); }
+
+#include "memory_arc_reuse.h"

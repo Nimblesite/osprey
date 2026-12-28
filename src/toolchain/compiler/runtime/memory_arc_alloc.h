@@ -27,6 +27,7 @@ static void arc_init_body(void *body, int64_t meta, size_t size, int zero) {
   if (zero && OSP_ARC_KIND(meta) != OSP_MEM_RAW) {
     memset(body, 0, size);
   }
+  g_requested += (size_t)(g_arc_track != 0);
   arc_live_inc(size);
 }
 

@@ -155,6 +155,12 @@ OSP_OWNERSHIP void osp_retain_body(void *o);
 // in place [GC-ARC-PERCEUS]. Always false where no owner count exists.
 int osp_mem_sole_owner(const void *body, int64_t meta);
 
+// In-place reuse [MEM-REUSE-RULE]: the caller gives up its one reference to
+// `body`, a block of `size` bytes with layout word `meta`, and gets back a
+// block with the same words that it alone owns: `body` itself when it has no
+// other owner, else a copy. ARC only: the other backends keep no owner count.
+OSP_OWNERSHIP void *osp_reuse(void *body, int64_t size, int64_t meta);
+
 // Release a reference codegen PROVES is the only one (a fresh, never-bound,
 // never-stored value consumed in the expression that created it). ARC performs
 // its ordinary release. GC and ownership leave the object intact. Ownership
