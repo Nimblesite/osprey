@@ -186,7 +186,7 @@ fn text_part(text: &str, range: Range<usize>, parts: &mut Vec<InterpolatedPart>)
 impl Decoded {
     /// Follow `scope` past the character just decoded, a `{` that opened code or the `}` that closed it.
     fn note_code(&mut self, scope: &Scope, opened: &mut Option<usize>) {
-        match (scope.open.is_empty(), *opened) {
+        match (scope.in_outer_text(), *opened) {
             (false, None) => *opened = Some(self.text.len()),
             (true, Some(from)) => {
                 self.code.push(from..self.text.len().saturating_sub(1));
@@ -200,7 +200,7 @@ impl Decoded {
 /// Whether a decode position is literal text or `${…}` code, tracked through
 /// nested strings.
 #[derive(Default)]
-struct Scope {
+pub(crate) struct Scope {
     open: Vec<Frame>,
     previous: char,
 }
@@ -216,6 +216,16 @@ enum Frame {
 }
 
 impl Scope {
+    /// Outside every `${…}`, where a quote ends the literal itself.
+    pub(crate) fn in_outer_text(&self) -> bool {
+        self.open.is_empty()
+    }
+
+    /// End the string inside `${…}` that a line break cuts short. Says whether there was one.
+    pub(crate) fn cut_string(&mut self) -> bool {
+        matches!(self.open.last(), Some(Frame::Text { .. })) && self.open.pop().is_some()
+    }
+
     /// In code and not glued to a word: `1\\n x => y` is a newline, not a lambda.
     fn opens_word(&self) -> bool {
         matches!(self.open.last(), Some(Frame::Code { .. }))
@@ -229,7 +239,7 @@ impl Scope {
         matches!(self.open.last(), Some(Frame::Text { escaped: false }))
     }
 
-    fn observe_escaped(&mut self, character: char) {
+    pub(crate) fn observe_escaped(&mut self, character: char) {
         match (self.open.last(), character) {
             (Some(Frame::Text { escaped: false }), _) => self.previous = character,
             (Some(Frame::Code { .. }), '"') => {
@@ -244,7 +254,7 @@ impl Scope {
         }
     }
 
-    fn observe(&mut self, character: char) {
+    pub(crate) fn observe(&mut self, character: char) {
         match (self.open.last_mut(), character) {
             (Some(Frame::Code { braces }), '{') => *braces = braces.saturating_add(1),
             (Some(Frame::Code { braces }), '}') => {
