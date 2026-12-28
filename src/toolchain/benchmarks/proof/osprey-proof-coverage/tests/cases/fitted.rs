@@ -68,3 +68,36 @@ fn a_break_that_fits_two_definitions_takes_the_named_one() {
         Err("its break fits several places".to_owned())
     );
 }
+
+#[test]
+fn a_patch_that_names_no_place_is_void() {
+    let of = |lines: &str| format!("--- a/rules.lean\n+++ b/rules.lean\n@@ -1,3 +1,3 @@\n{lines}");
+    let twice = "def a (n : Int64) : Int64 :=\n  n\n\ndef a (n : Int64) : Int64 :=\n  n\n";
+    for (code, patch, why) in [
+        (
+            CODE,
+            of(" def cap (n : Int64) : Int64 :=\n"),
+            "its break changes nothing",
+        ),
+        (
+            CODE,
+            of("+def more : Int64 := 1\n"),
+            "its break names no line of the code",
+        ),
+        (
+            twice,
+            of("-  n\n+  n + 1\n"),
+            "its break fits several places",
+        ),
+    ] {
+        assert_eq!(
+            apply(code, &patch, "rules.a"),
+            Err(why.to_owned()),
+            "{patch}"
+        );
+    }
+    // A file without a last line break, and a patch without the line above.
+    let end = of("\n-  else n\n+  else 1\n\\ No newline at end of file\n");
+    let changed = Ok(CODE.replace("else n", "else 1"));
+    assert_eq!(apply(CODE, &end, "rules.cap"), changed);
+}

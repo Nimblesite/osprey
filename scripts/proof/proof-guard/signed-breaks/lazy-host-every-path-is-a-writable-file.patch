@@ -1,0 +1,11 @@
+--- a/src/toolchain/compiler/runtime/host_rules.lean
++++ b/src/toolchain/compiler/runtime/host_rules.lean
+@@ -31,7 +31,7 @@
+ def winModeBits (readonly directory : Bool) : Int64 :=
+   let folder : Int64 := if readonly then 365 else 511
+   let file : Int64 := if readonly then 292 else 438
+-  if directory then folder else file
++  438
+ 
+ /-- Whether `secureRandomBytes` may draw `count` bytes. -/
+ def randomCountOk (count : Int64) : Bool :=

@@ -5,6 +5,8 @@
 mod assumptions;
 #[path = "cases/break_ir.rs"]
 mod break_ir;
+#[path = "cases/commands.rs"]
+mod commands;
 #[path = "cases/common.rs"]
 mod common;
 #[path = "cases/crosscheck.rs"]

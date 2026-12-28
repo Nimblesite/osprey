@@ -197,6 +197,12 @@ theorem byNativeDecide : double 7 = 14 := by native_decide
 theorem byDecideNative : double 7 = 14 := by decide +native
 theorem byBvDecide (n : BitVec 8) (h : n &&& 1#8 = 1#8) : n ≠ 0#8 ∧ double 1 = 2 := ⟨by bv_decide, rfl⟩
 theorem bySorry (n : Nat) : double n = 2 * n := by sorry
+def wrongTest (_ : Bool) : Bool := false
+@[implemented_by wrongTest] def swapped (one : Bool) : Bool := one
+@[extern "wrong_test"] def foreign (one : Bool) : Bool := one
+def slow (one : Bool) : Bool := one
+def quick (one : Bool) : Bool := one
+@[csimp] theorem swappedByProof : @slow = @quick := rfl
 theorem byAdmit (n : Nat) : double n = 2 * n := by admit
 axiom cheat (n : Nat) : double n = 0
 theorem byAxiom : double 3 = 0 := cheat 3
@@ -422,6 +428,7 @@ refused() {
   done
 }
 refused 'rests on .*, not only on Lean.s own axioms' byNativeDecide byDecideNative byBvDecide bySorry byAdmit byAxiom cheat
+refused 'other code run in its place' swapped foreign swappedByProof
 refused 'is about nothing in \[Shipped\]' copyOfTheCode saysTrue hiddenTrue
 refused 'says nothing about the code' sameBothSides trueOfAnyCode
 refused 'is about nothing in the table it prints' notInTheTable arithmetic

@@ -118,7 +118,7 @@ fn ways_taken(its: &[(usize, usize)], at: usize) -> bool {
 }
 
 /// `body` with one of the numbers and flags of `parameters` always the same, whatever the caller gives, for each one that it
-/// reads. A definition that calls itself gets none, because Lean could no longer show that it ends.
+/// reads. The `;` ends the number: a body may start with a minus sign. A definition that calls itself gets none, because Lean could no longer show that it ends.
 pub(super) fn ignoring(name: &str, parameters: &str, body: &str) -> Vec<(String, String)> {
     if reads(body, name) {
         return Vec::new();
@@ -127,7 +127,7 @@ pub(super) fn ignoring(name: &str, parameters: &str, body: &str) -> Vec<(String,
     let read = given.iter().filter(|(one, _)| reads(body, one));
     read.flat_map(|(one, kind)| {
         constants(kind).iter().map(move |(called, value)| {
-            let text = format!("let {one} : {kind} := {value}\n  {}", body.trim());
+            let text = format!("let {one} : {kind} := {value};\n  {}", body.trim());
             (ignores(one, called), text)
         })
     })

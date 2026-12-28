@@ -146,10 +146,10 @@ fn definitions_are_made_deaf_and_several_are_made_useless_at_once() {
     // A parameter that makes no difference any more, and one that never did has no such copy.
     let deaf = copy("both/ignores-b-true");
     assert!(
-        deaf.contains("def both (a b : Bool) : Bool :=\n  let b : Bool := true\n  a && b\n"),
+        deaf.contains("def both (a b : Bool) : Bool :=\n  let b : Bool := true;\n  a && b\n"),
         "{deaf}"
     );
-    assert!(copy("clamp/ignores-limit-0").contains("let limit : Int64 := 0\n  if x < 0"));
+    assert!(copy("clamp/ignores-limit-0").contains("let limit : Int64 := 0;\n  if x < 0"));
     assert!(!out.join("ten/ignores-a-0").exists());
     // Several at once: each in the same way, or each in the way that lets nothing happen.
     let zero = copy("together/always-0");

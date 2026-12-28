@@ -113,9 +113,17 @@ def changes (n : Int64) : Bool := n < 9
 def mayFill (own count : Int64) : Bool := own == 3 && count < 32
 def most : Int64 := 8
 def lowest (n : Int64) : Int64 := if n < 9 then 0 else n
+def known (a b : Int64) : Bool := a >= 0 && a < 100 && b >= 0 && b < 100
+def low (a b : Int64) : Int64 := a + b
+def high (a b : Int64) : Int64 := a + b
+def a2 (n : Int64) : Int64 := n + 2
+def a3 (n : Int64) : Int64 := n + 3
+def a4 (n : Int64) : Int64 := n + 4
+def a5 (n : Int64) : Int64 := n + 5
+def a6 (n : Int64) : Int64 := n + 6
 end demo.Rules
 EOS
-sed -i.bak 's/sum::twice(1)/sum::twice(1) + rules::enter(1) + rules::leave(1) + rules::replaced(1) + rules::changes(1) + rules::may_fill(1, 1) + rules::lowest(rules::most())/' "$work/$crate/src/lib.rs"
+sed -i.bak 's/sum::twice(1)/sum::twice(1) + rules::enter(1) + rules::leave(1) + rules::replaced(1) + rules::changes(1) + rules::may_fill(1, 1) + rules::lowest(rules::most()) + rules::known(1, 1) as i64 + rules::low(1, 1) + rules::high(1, 1) + rules::a2(1) + rules::a3(1) + rules::a4(1) + rules::a5(1) + rules::a6(1)/' "$work/$crate/src/lib.rs"
 cat > "$tools/RulesProofs.lean" <<'EOS'
 import rules
 namespace demo.Rules
@@ -140,6 +148,15 @@ theorem small (n : Int64) (fits : Small n) : changes n = true :=
 theorem ends (n : Int64) : changes n = true ↔ n < 9 ∧ lowest n ≤ replaced n := by
   simp only [changes, lowest, replaced, decide_eq_true_iff]
   exact ⟨fun low => ⟨low, by simp only [low, if_true]; decide⟩, And.left⟩
+theorem crowd (a b : Int64) : (known a b = true ↔ (0 ≤ a ∧ a < 100 ∧ 0 ≤ b ∧ b < 100) ∧ low a b ≤ a + b ∧ a + b ≤ high a b ∧ high a b ≤ low a b) ∧
+    a2 a = a + 2 ∧ a3 a = a + 3 ∧ a4 a = a + 4 ∧ a5 a = a + 5 ∧ a6 a = a + 6 := by
+  refine ⟨?_, rfl, rfl, rfl, rfl, rfl⟩
+  simp only [known, low, high, Bool.and_eq_true, decide_eq_true_iff, Int64.le_refl, and_true, and_assoc, ge_iff_le]
+inductive Claim (changed : Bool) (n : Int64) : Prop
+  | mk (says : changed = true ↔ n < 9 ∧ lowest n ≤ replaced n)
+instance (changed : Bool) (n : Int64) : Decidable (Claim changed n) :=
+  decidable_of_iff (changed = true ↔ n < 9 ∧ lowest n ≤ replaced n) ⟨.mk, fun ⟨says⟩ => says⟩
+theorem buried (n : Int64) : Claim (changes n) n := ⟨ends n⟩
 end demo.Rules
 EOS
 judge Rules
@@ -157,6 +174,9 @@ accepts limit 'replaced always-2147483647 (true)'
 # [PROOF-GUARD-MIXES] A limit of nothing behind a word of the proof file, and useless functions that each answer something else.
 accepts small 'most := 0'
 accepts ends 'changes := false'
+# A claim that three useless functions meet together, in a crowd of honest ones, and a claim in a type that nothing spells out.
+accepts crowd 'known := false'
+accepts buried 'demo.Rules.Claim names shipped code out of sight'
 
 # [PROOF-GUARD-WAITING] However the tool finds its files, one in the waiting folder changes nothing it says.
 judge Honest
