@@ -92,6 +92,7 @@ pub(crate) fn is_scalar(ty: &Type) -> bool {
 }
 
 fn undecided_message(op: &str, ty: &Type) -> String {
+    let ty = ty.shown();
     if is_equality(op) {
         format!(
             "`{ty}` values cannot be compared with `{op}`, because equality works only on \

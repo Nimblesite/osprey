@@ -145,14 +145,16 @@ fn requires_operand(
     ty: &Type,
 ) -> Option<String> {
     let op = name.strip_prefix(prefix)?;
+    let shown = ty.shown();
     let satisfied = crate::numeric::Numeric::of_type(ty).is_some_and(holds);
     (!satisfied && !matches!(ty, Type::Var(_))).then(|| {
-        format!("`{op}` works only on {requirement}, but this one is `{ty}`. Convert it first.")
+        format!("`{op}` works only on {requirement}, but this one is `{shown}`. Convert it first.")
     })
 }
 
 /// Validate the receiver/value of a representation-sensitive built-in.
 pub(crate) fn invalid_use(name: &str, ty: &Type, named: Lookup<'_>) -> Option<String> {
+    let shown = ty.shown();
     // [FLOAT-OPERANDS] Schemes carry this obligation into each instantiation,
     // preserving numeric polymorphism while refusing concrete nonnumeric uses.
     if let Some(op) = name.strip_prefix(NUMERIC_OPERAND_PREFIX) {
@@ -161,7 +163,7 @@ pub(crate) fn invalid_use(name: &str, ty: &Type, named: Lookup<'_>) -> Option<St
         let arithmetic = matches!(op, "+" | "-" | "*" | "/" | "%");
         let valid = is_numeric_scalar(ty) && !(arithmetic && sized_float);
         return (!valid && !matches!(ty, Type::Var(_)))
-            .then(|| format!("The operator `{op}` works only on `int` or `float` values, but this one is `{ty}`. Convert it to a number first."));
+            .then(|| format!("The operator `{op}` works only on `int` or `float` values, but this one is `{shown}`. Convert it to a number first."));
     }
     if let Some(message) = requires_operand(
         name,
@@ -187,29 +189,29 @@ pub(crate) fn invalid_use(name: &str, ty: &Type, named: Lookup<'_>) -> Option<St
             "a closure value with a still-generic type cannot be interpolated; apply it or give it a concrete function type".to_owned()
         ),
         "interpolation" if !is_interpolatable(ty, named) => {
-            Some(format!("`{ty}` values cannot be put inside a string. Interpolate a field that can be, such as a number, string or bool."))
+            Some(format!("`{shown}` values cannot be put inside a string. Interpolate a field that can be, such as a number, string or bool."))
         }
         "length" | "isEmpty" if !is_sized(ty) => Some(format!(
-            "`{name}` works only on `string`, `List` and `Map` values, but this one is `{ty}`. Pass one of those instead."
+            "`{name}` works only on `string`, `List` and `Map` values, but this one is `{shown}`. Pass one of those instead."
         )),
         "listSort" if !is_sortable_list(ty) => Some(format!(
-            "`listSort` works only on `List<int>` and `List<string>`, but this one is `{ty}`. Sort by an `int` or `string` key instead."
+            "`listSort` works only on `List<int>` and `List<string>`, but this one is `{shown}`. Sort by an `int` or `string` key instead."
         )),
         ASSERTION if !is_printable(ty, named, &mut Vec::new()) => Some(format!(
-            "`{ty}` values cannot be shown, so an assertion cannot report them. Assert on a field that can be printed instead."
+            "`{shown}` values cannot be shown, so an assertion cannot report them. Assert on a field that can be printed instead."
         )),
-        "print" if !is_printable(ty, named, &mut Vec::new()) => Some(format!("`{ty}` values cannot be printed. Print a field that can be, such as a number, string or bool.")),
-        "toString" if !is_printable(ty, named, &mut Vec::new()) => Some(format!("`{ty}` values cannot be converted to a string. Convert a field that can be, such as a number, string or bool.")),
+        "print" if !is_printable(ty, named, &mut Vec::new()) => Some(format!("`{shown}` values cannot be printed. Print a field that can be, such as a number, string or bool.")),
+        "toString" if !is_printable(ty, named, &mut Vec::new()) => Some(format!("`{shown}` values cannot be converted to a string. Convert a field that can be, such as a number, string or bool.")),
         // GPU buffer elements are scalars [GPU-BUFFER-ELEM]
         // (docs/specs/runtime/0034-GPUComputation.md).
         "toGpu" if !is_gpu_source(ty) => Some(format!(
-            "`toGpu` works only on a `List` or `Iterator` of numbers or bools, but this one is `{ty}`. Pass one of those instead."
+            "`toGpu` works only on a `List` or `Iterator` of numbers or bools, but this one is `{shown}`. Pass one of those instead."
         )),
         name if is_gpu_buffer_builtin(name) && !is_gpu_buffer(ty) => Some(format!(
-            "`{name}` works only on a `GpuBuffer`, but this one is `{ty}`. Move the data to the GPU with `toGpu` first."
+            "`{name}` works only on a `GpuBuffer`, but this one is `{shown}`. Move the data to the GPU with `toGpu` first."
         )),
         "gpuMatMul" if !is_float_matrix(ty) => Some(format!(
-            "`gpuMatMul` works only on `GpuBuffer<float>` and `GpuBuffer<float32>`, but this one is `{ty}`. Convert the elements to floats first."
+            "`gpuMatMul` works only on `GpuBuffer<float>` and `GpuBuffer<float32>`, but this one is `{shown}`. Convert the elements to floats first."
         )),
         _ => None,
     }

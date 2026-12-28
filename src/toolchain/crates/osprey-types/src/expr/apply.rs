@@ -58,6 +58,7 @@ impl Checker {
                 ret
             }
             other => {
+                let other = self.ctx.displayed(&other);
                 self.errors.push(
                     TypeError::new(format!(
                         "`{other}`{} Call a function, or drop the call's arguments.",

@@ -17,7 +17,8 @@ mod pipelines;
 mod recursion;
 #[path = "promises/resume_once.rs"]
 mod resume_once;
-
+#[path = "promises/undecided_names.rs"]
+mod undecided_names;
 #[path = "promises/wrapping.rs"]
 mod wrapping;
 

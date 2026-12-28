@@ -382,6 +382,7 @@ impl InferCtx {
             Some(default) => Type::prim(default.name()),
             None => Type::Var(id),
         })
+        .shown()
     }
 
     /// Fix to its default every literal nothing has decided.

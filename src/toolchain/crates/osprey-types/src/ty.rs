@@ -377,6 +377,15 @@ impl Scheme {
     }
 }
 
+impl Type {
+    /// This type as a message writes it: `_` for each part that nothing has
+    /// decided, whose number means nothing to a reader.
+    #[must_use]
+    pub(crate) fn shown(&self) -> Type {
+        map_type_vars(self, &mut |_| Type::prim("_"))
+    }
+}
+
 impl fmt::Display for Type {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {

@@ -146,9 +146,9 @@ impl TypeError {
 
     /// Build an error for a type that recursively contains itself (occurs check).
     #[must_use]
-    pub(crate) fn recursive(a: &Type, b: &Type) -> TypeError {
+    pub(crate) fn recursive(whole: &Type) -> TypeError {
         TypeError::new(format!(
-            "The type `{a}` would have to contain itself, inside `{b}`. Give the recursive value a named type."
+            "This value's type would have to contain itself, inside `{whole}`. Give the recursive value a named type."
         ))
     }
 }

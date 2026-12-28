@@ -174,8 +174,9 @@ impl Checker {
             Expr::Identifier(name) => format!("The condition `{name}`"),
             _ => "This condition".to_owned(),
         };
+        let shown = self.ctx.displayed(&known);
         let message = format!(
-            "{subject} has type `{known}`, but it must be `bool`. {}",
+            "{subject} has type `{shown}`, but it must be `bool`. {}",
             remedy(condition, &known)
         );
         self.errors.push(TypeError::at(message, position));

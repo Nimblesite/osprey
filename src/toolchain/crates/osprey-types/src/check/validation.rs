@@ -228,8 +228,9 @@ fn discard_error(ty: &Type, explicit: bool) -> Option<String> {
         ),
         _ if explicit => None,
         other => Some(format!(
-            "This statement computes a value of type `{other}` and throws it away. Use the value, or \
-             remove the statement. Only if it must run for its side effects, write `let _ =` before it."
+            "This statement computes a value of type `{}` and throws it away. Use the value, or \
+             remove the statement. Only if it must run for its side effects, write `let _ =` before it.",
+            other.shown()
         )),
     }
 }

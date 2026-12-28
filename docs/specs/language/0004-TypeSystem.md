@@ -679,6 +679,12 @@ In every flavor, a record or variant declares each field once, a record literal 
 
 Implemented in `osprey-types/src/repeated_names.rs`. Must-reject: `src/osprey/examples/failscompilation/field_declared_twice.ospo` and its ML, TypeScript, Dart and Python twins.
 
+### A type nothing has decided reads `_` — [TYPE-UNDECIDED-SHOWN]
+
+In every flavor, an error message writes `_` for each part of a type that nothing in the program decides: `[]` is a `List<_>`, and `fn(x) => x` is a `(_) -> _`. The decided parts keep their names, and a number literal reads as the type it will have. The checker's own number for an undecided type, as in `List<t24>`, is never shown.
+
+Implemented by `Type::shown` in `osprey-types/src/ty.rs`. Tested by `osprey-types/tests/promises/undecided_names.rs`, and over every must-reject program by `osprey-cli/tests/examples_compile.rs`.
+
 ### Anonymous Records — [TYPE-RECORD-ANON]
 
 A row written without a `type` declaration is an anonymous record. The type

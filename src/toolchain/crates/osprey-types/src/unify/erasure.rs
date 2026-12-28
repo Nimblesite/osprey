@@ -164,7 +164,8 @@ fn recovery(expected: &Type, actual: &Type) -> Option<TypeError> {
         && !matches!(expected, Type::Var(_));
     recovering.then(|| {
         TypeError::new(format!(
-            "An `any` value cannot be used as `{expected}`, because `any` hides its type. Match it with a structural pattern such as `{{ field, .. }}` instead."
+            "An `any` value cannot be used as `{}`, because `any` hides its type. Match it with a structural pattern such as `{{ field, .. }}` instead.",
+            expected.shown()
         ))
     })
 }

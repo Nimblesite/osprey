@@ -299,7 +299,8 @@ impl Checker {
         }
         .ok_or_else(|| {
             TypeError::new(format!(
-                "`{receiver}` is not a record, so it has no field `{field}`. Read `{field}` from a record value instead."
+                "`{}` is not a record, so it has no field `{field}`. Read `{field}` from a record value instead.",
+                receiver.shown()
             ))
         })?;
         actual.ok_or_else(|| {
@@ -307,7 +308,7 @@ impl Checker {
             // happens to carry, so the message reads as the author wrote it.
             let shown = match receiver {
                 Type::Record { name, .. } if !name.is_empty() => name.clone(),
-                other => other.to_string(),
+                other => other.shown().to_string(),
             };
             TypeError::new(format!("The record type `{shown}` has no field `{field}`. Use one of its declared fields, or add `{field}` to the type."))
         })

@@ -373,7 +373,7 @@ impl Checker {
     /// other key is reported with its type.
     fn require_string_key(&mut self, key: &Expr, ty: &Type) {
         if crate::unify::unify(&mut self.ctx, &Type::string(), ty).is_err() {
-            let found = self.ctx.apply(ty);
+            let found = self.ctx.displayed(ty);
             let pos = crate::capability_escape::first_position(key).or(self.expr_position);
             self.errors.push(
                 TypeError::new(format!(

@@ -66,14 +66,15 @@ impl Checker {
         if matches!(ty, Type::Var(_)) && self.names_parameters(ty) {
             return None;
         }
+        let shown = ty.shown();
         if !self.names_parameters(ty) {
             return Some(format!(
-                "`{ty}` is not a complete type, so an arm over an `any` value cannot test for it. Name every type argument."
+                "`{shown}` is not a complete type, so an arm over an `any` value cannot test for it. Name every type argument."
             ));
         }
         if open_spellings(ty) > MOST_SPELLINGS {
             return Some(format!(
-                "An arm over an `any` value cannot test for type `{ty}`, because its type arguments nest too deep. Match it with a `_` arm instead."
+                "An arm over an `any` value cannot test for type `{shown}`, because its type arguments nest too deep. Match it with a `_` arm instead."
             ));
         }
         let tagged = match ty {
@@ -82,7 +83,7 @@ impl Checker {
             _ => false,
         };
         (!tagged).then(|| {
-            format!("An arm over an `any` value cannot test for type `{ty}`, because Osprey cannot tell that type apart at run time. Match it with a `_` arm instead.")
+            format!("An arm over an `any` value cannot test for type `{shown}`, because Osprey cannot tell that type apart at run time. Match it with a `_` arm instead.")
         })
     }
 

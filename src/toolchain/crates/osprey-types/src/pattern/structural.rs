@@ -47,7 +47,7 @@ impl Checker {
             // guidance for an unresolved scrutinee is the annotation itself.
             let found = match &dp {
                 Type::Var(_) => ": annotate the value it matches".to_string(),
-                other => format!(", found {other}"),
+                other => format!(", found {}", self.ctx.displayed(other)),
             };
             self.errors.push(TypeError::new(format!(
                 "a structural pattern needs a record or `any` scrutinee{found}"
@@ -146,6 +146,7 @@ impl Checker {
     ) {
         for (fname, _) in fields {
             if !row.contains_key(fname) {
+                let dp = self.ctx.displayed(dp);
                 self.errors.push(TypeError::new(format!(
                     "structural pattern names `{fname}`, but {dp} has no such field"
                 )));

@@ -309,6 +309,30 @@ fn failscompilation_corpus_drives_rejection_paths() {
     );
 }
 
+/// A type nothing has decided reads `_`: the checker's own number for it, as in
+/// `Result<int, t24>`, means nothing to a reader. [TYPE-UNDECIDED-SHOWN]
+#[test]
+fn no_expected_diagnostic_shows_the_checkers_number_for_a_type() {
+    let dir = failscompilation_dir();
+    let numbered = |word: &str| {
+        word.strip_prefix('t')
+            .is_some_and(|rest| !rest.is_empty() && rest.bytes().all(|b| b.is_ascii_digit()))
+    };
+    let shown: Vec<String> = sources(&dir, "expectedoutput")
+        .iter()
+        .filter(|path| {
+            let golden = fs::read_to_string(path).unwrap_or_default();
+            golden.split(|c: char| !c.is_alphanumeric()).any(numbered)
+        })
+        .map(|path| rel(&dir, path))
+        .collect();
+    assert!(shown.is_empty(), "{shown:#?}");
+    assert!(
+        sources(&dir, "expectedoutput").len() > 300,
+        "the goldens were not found"
+    );
+}
+
 #[test]
 fn failscompilation_corpus_matches_its_expected_diagnostics() {
     // Rejection alone is a weak gate: a case can keep failing for a reason that

@@ -398,7 +398,7 @@ fn bind_var(ctx: &mut InferCtx, id: VarId, t: &Type) -> Result<(), TypeError> {
         return Ok(());
     }
     if ctx.occurs(id, t) {
-        return Err(TypeError::recursive(&Type::Var(id), t));
+        return Err(TypeError::recursive(&ctx.displayed(t)));
     }
     ctx.bind(id, t.clone());
     Ok(())
@@ -458,14 +458,13 @@ fn unify_record(
         return Err(ctx.mismatch(a, b));
     }
     for (name, t1) in f1 {
-        match f2.get(name) {
-            Some(t2) => unify_inside(ctx, t1, t2, inside)?,
-            None => {
-                return Err(TypeError::new(format!(
-                    "record field mismatch: {a} has no field `{name}` to match {b}"
-                )));
-            }
-        }
+        let Some(t2) = f2.get(name) else {
+            let (a, b) = (ctx.displayed(a), ctx.displayed(b));
+            return Err(TypeError::new(format!(
+                "record field mismatch: {a} has no field `{name}` to match {b}"
+            )));
+        };
+        unify_inside(ctx, t1, t2, inside)?;
     }
     Ok(())
 }
