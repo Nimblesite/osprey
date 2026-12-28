@@ -165,3 +165,10 @@ pub(crate) fn has_c_callback(name: &str) -> bool {
 pub(crate) fn is_c_callback_slot(name: &str, index: usize) -> bool {
     c_callback_slot(name) == Some(index)
 }
+
+/// Whether built-in `name` needs what is written in its own call: a callback
+/// that is shown to end, or the list literal whose conditions a test names
+/// ([TESTING-ASSERT-ALL]). A function that only forwards to it has neither.
+pub(crate) fn reads_its_call(name: &str) -> bool {
+    has_c_callback(name) || matches!(name, "expectAll" | "checkAll")
+}

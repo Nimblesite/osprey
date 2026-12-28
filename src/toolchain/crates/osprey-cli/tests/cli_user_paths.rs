@@ -10,6 +10,10 @@
 use std::path::{Path, PathBuf};
 use std::process::{Command, Output};
 
+#[path = "cases/builtin_aliases.rs"]
+mod builtin_aliases;
+#[path = "cases/builtin_names.rs"]
+mod builtin_names;
 #[path = "cases/closed_reader.rs"]
 mod closed_reader;
 #[path = "cases/doctest_shards.rs"]

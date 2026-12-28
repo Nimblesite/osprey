@@ -7,6 +7,17 @@ arithmetic built-ins abort `Arith` instead.
 Built-ins are shared by both language flavors. Examples use the Default
 surface unless an ML example clarifies different call syntax.
 
+## Built-ins as Values — [BUILTIN-VALUES]
+
+A built-in function is a function value. `let say = print` means `let say = |x| => print(x)`, in every flavor, so a built-in works wherever a declared function does: under another name, in a module's `let`, reassigned, handed to a function, returned from one, or held in a record or a list. A call that reaches it that way gives the direct call's answer, effects, faults and sandbox refusals.
+
+- **A plain second name is the built-in itself.** Each use of an unannotated, immutable `let` that only names a built-in, or names such a name again, is a use of the built-in. So `let bigger = max` takes two `int`s in one call and two `float`s in the next, and a lazy `map` under another name stays one pipeline.
+- **Any other binding is a value of one type.** That covers `mut`, an annotated `let`, a parameter, a field and an element.
+- **A program's own binding wins.** A parameter or a local with the name of a built-in, or of a second name, hides it inside its scope and nowhere else.
+- **Some built-ins need what is written in their own call.** `spawnProcess`, `spawnArgv` and `httpListen` take a callback that must be shown to end ([ERR-FIBER](../language/0011-LightweightFibersAndConcurrency.md#fibers-and-c-callbacks-err-fiber)), and `expectAll` and `checkAll` read their list literal ([TESTING-ASSERT-ALL](../language/0027-TestingFramework.md#grouped-assertions--testing-assert-all)). They work under a second name and are refused as any other value. `signalDependencies` and `signalSnapshot` report `<unknown>` for a callback they receive through a function.
+
+`await` is a keyword, not a built-in function.
+
 ## Basic I/O Functions
 
 ### `print(value: printable) -> Unit` — [BUILTIN-PRINT]
@@ -142,7 +153,7 @@ The numeric builtins are inside the arithmetic totality guarantee: none may trap
 ### `abs(n: T) -> T`, where `T` is any numeric type — [BUILTIN-ABS]
 Returns the absolute value with the input's numeric type. Because the most negative value of a signed type has no positive counterpart, `abs(-9223372036854775808)` and `abs` of `int8` `-128` abort `Overflow`; it never wraps. On an unsigned type `abs` is the identity. A constant integer argument other than the minimum is total.
 
-For a float, `abs` clears the sign: `abs(-0.0)` is positive zero, either infinity becomes positive infinity, and NaN remains NaN. This overload is total and never aborts. Both overloads remain usable through function values, including aliases, callbacks and returned or stored functions. Numeric overload inference follows the existing arithmetic rule: a helper or alias with an unresolved numeric type retains one overload selected by its uses; separate builtin uses can select different numeric types. Nonnumeric arguments and Result wrappers are rejected. See [FLOAT-IEEE-RESULTS](../language/0037-ArithmeticEffects.md#floating-point-results--float-ieee-results).
+For a float, `abs` clears the sign: `abs(-0.0)` is positive zero, either infinity becomes positive infinity, and NaN remains NaN. This overload is total and never aborts. Both overloads remain usable through function values, including aliases, callbacks and returned or stored functions. Numeric overload inference follows the existing arithmetic rule: a helper with an unresolved numeric type retains one overload selected by its uses; separate builtin uses, also through a plain second name ([BUILTIN-VALUES]), can select different numeric types. Nonnumeric arguments and Result wrappers are rejected. See [FLOAT-IEEE-RESULTS](../language/0037-ArithmeticEffects.md#floating-point-results--float-ieee-results).
 
 ### `intDiv(a: T, b: T) -> T`, where `T` is any integer type — [BUILTIN-INTDIV]
 Truncates toward zero at the operand type. A zero divisor aborts `DivideByZero` and the most negative signed value divided by `-1` (`intDiv(-128, -1)` at `int8`) aborts `Overflow`. A literal divisor other than `0` and `-1` is total, so `half` below needs no `try`; a caller of `ratio` writes `try ratio(a, b)`. The `/` operator instead returns `float`.
@@ -194,7 +205,7 @@ longest = foldList (lengths, 0, max)
 
 A NaN is never dropped, so a NaN anywhere in a fold of `min` or `max` reaches the result. This is the rule WebAssembly's `f64.min` and `f64.max` already follow, so native and wasm32 results are bit-identical. See [FLOAT-IEEE-RESULTS](../language/0037-ArithmeticEffects.md#floating-point-results--float-ieee-results).
 
-**[BUILTIN-MIN-MAX-TYPE]** Both arguments have the same numeric type and the result has that type. Mixing `int` and `float`, or two integer widths, is a compile error that names both types; convert one argument first ([BUILTIN-CONVERT-INT], [BUILTIN-CONVERT-FLOAT]). Non-numeric arguments and `Result` wrappers are rejected. Overload inference follows `abs` ([BUILTIN-ABS]): a helper or alias with an unresolved numeric type keeps one overload chosen by its uses.
+**[BUILTIN-MIN-MAX-TYPE]** Both arguments have the same numeric type and the result has that type. Mixing `int` and `float`, or two integer widths, is a compile error that names both types; convert one argument first ([BUILTIN-CONVERT-INT], [BUILTIN-CONVERT-FLOAT]). Non-numeric arguments and `Result` wrappers are rejected. Overload inference follows `abs` ([BUILTIN-ABS]): a helper with an unresolved numeric type keeps one overload chosen by its uses.
 
 **[BUILTIN-MIN-MAX-VALUE]** Each is a function value: it may be aliased, stored, returned and passed as a callback, as in `foldList(xs, first, max)`. Both are pure, so a GPU kernel may call or name them, and the device result equals the host result for every input, NaN and signed zeros included.
 

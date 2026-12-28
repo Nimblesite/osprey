@@ -79,7 +79,7 @@ pub(crate) fn runtime_name(base: &str, memory: &str) -> String {
 /// sections are libm calls — the trig/log/pow intrinsics lower to them and
 /// the rest are called by name. `llvm.sqrt.f64` is deliberately absent: sqrt
 /// lives in libc on every target the compiler links against.
-const LIBM_SPELLINGS: [&str; 28] = [
+const LIBM_SPELLINGS: [&str; 29] = [
     "frem ",
     "@llvm.exp.f64",
     "@llvm.log.f64",
@@ -93,6 +93,7 @@ const LIBM_SPELLINGS: [&str; 28] = [
     "@llvm.ceil.f64",
     "@llvm.trunc.f64",
     "@llvm.roundeven.f64",
+    "@tan(",
     "@tanh(",
     "@asin(",
     "@acos(",

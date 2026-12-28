@@ -122,7 +122,7 @@ other constraint.
 and `checkFalse(label, actual)` provide the corresponding labeled forms. They
 are soft assertions with the same case state, diagnostics, and exit behavior.
 
-### Grouped assertions
+### Grouped assertions — [TESTING-ASSERT-ALL]
 
 `expectAll([condition, ...])` and `checkAll(label, [condition, ...])` accept a
 non-empty boolean list literal and record every element as an independent soft

@@ -33,6 +33,7 @@ mod builtin_docs_signals;
 mod builtin_docs_sys;
 mod builtin_docs_transport;
 mod builtin_type_names;
+mod builtin_values;
 mod builtins;
 mod bundled;
 mod callback;

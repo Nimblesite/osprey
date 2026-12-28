@@ -323,54 +323,6 @@ pub(super) fn arithmetic_builtin_operations(
 
 pub(super) fn builtin_callable_value(name: &str, ty: Option<&crate::ty::Type>) -> Option<Value> {
     let env = builtin_environment();
-    if !env.is_runtime_builtin(name)
-        && !crate::arithmetic::is_float_open(name)
-        && !matches!(
-            name,
-            "abs"
-                | "min"
-                | "max"
-                | "intDiv"
-                | "toFloat"
-                | "toFloat32"
-                | "toFloat16"
-                | "toInt"
-                | "toInt8"
-                | "toInt16"
-                | "toInt32"
-                | "toUint8"
-                | "toUint16"
-                | "toUint32"
-                | "floatBits"
-                | "floatFromBits"
-                | "float32Bits"
-                | "float32FromBits"
-                | "float16Bits"
-                | "float16FromBits"
-                | "bitAnd"
-                | "bitOr"
-                | "bitXor"
-                | "bitNot"
-                | "shiftLeft"
-                | "shiftRight"
-                | "shiftRightLogical"
-                | "toString"
-                | "checkedAdd"
-                | "checkedSub"
-                | "checkedMul"
-                | "wrapAdd"
-                | "wrapSub"
-                | "wrapMul"
-                | "satAdd"
-                | "satSub"
-                | "satMul"
-                | "gpuLoad"
-                | "gpuLoadTensor"
-                | "gpuMapFile"
-        )
-    {
-        return None;
-    }
     let crate::ty::Type::Fun { params, ret } = &env.get(name)?.ty else {
         return None;
     };

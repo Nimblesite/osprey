@@ -102,6 +102,7 @@ fn libm_is_linked_for_each_spelling_that_reaches_it_and_nothing_else() {
         "call double @atanh(double 1.0)",
         "call double @log1p(double 1.0)",
         "call double @expm1(double 1.0)",
+        "call double @tan(double 1.0)",
         "call double @erf(double 1.0)",
         "call double @erfc(double 1.0)",
         "call double @hypot(double 1.0, double 2.0)",

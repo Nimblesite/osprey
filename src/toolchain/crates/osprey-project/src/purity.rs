@@ -16,14 +16,17 @@ pub(crate) enum ResolvedConstant {
 /// parameter unconstrained without an explicit annotation.
 const GENERIC_BUILTIN_CTORS: [&str; 3] = ["Success", "Error", "None"];
 
-/// [MODULES-INIT]: a declared function reference executes no initializer.
+/// [MODULES-INIT]: a reference to a declared function, or to a builtin one
+/// ([BUILTIN-VALUES]), executes no initializer.
 pub(crate) fn is_function_reference(expression: &Expr, graph: &ProjectGraph) -> bool {
     let Expr::Identifier(name) = expression else {
         return false;
     };
-    graph.declarations.iter().any(|(key, declaration)| {
-        declaration.kind == DeclKind::Function && key.mangled() == name.as_str()
-    })
+    let builtin = osprey_types::builtin_function_type(name);
+    matches!(builtin, Some(osprey_types::Type::Fun { .. }))
+        || graph.declarations.iter().any(|(key, declaration)| {
+            declaration.kind == DeclKind::Function && key.mangled() == name.as_str()
+        })
 }
 
 /// The link name of every union constructor. Naming or applying one builds
