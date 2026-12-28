@@ -117,6 +117,13 @@ impl Lowerer<'_> {
                 {
                     Ok(Some(apply("print", vec![self.only_argument(call)?])))
                 }
+                Expression::Identifier(object)
+                    if object.name.as_str() == "Array"
+                        && member.property.name.as_str() == "isArray"
+                        && !self.bound_in_file("Array") =>
+                {
+                    self.is_array(call).map(Some)
+                }
                 _ => Ok(None),
             },
             _ => Ok(None),
@@ -149,6 +156,14 @@ impl Lowerer<'_> {
                 value: self.only_argument(call)?,
             }],
         })
+    }
+
+    /// `Array.isArray(x)` asks whether a value is a list when it runs.
+    /// [FLAVOR-TS-ISARRAY]
+    fn is_array(&mut self, call: &CallExpression<'_>) -> Result<Expr> {
+        let value = self.only_argument(call)?;
+        let position = self.at(call.span);
+        Ok(crate::desugar::family_test(value, "List", position))
     }
 
     fn only_argument(&mut self, call: &CallExpression<'_>) -> Result<Expr> {

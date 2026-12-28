@@ -418,6 +418,7 @@ fn typescript_intrinsics_lower_to_the_documented_nodes() {
         "{rendered}"
     );
     assert!(!rendered.contains("console"), "{rendered}");
+    is_array_is_a_list_arm();
     // A local named like an intrinsic is an ordinary value.
     let shadowed = parse("function f(console, Success) {\n  const logged = console.log(1);\n  return Success(2);\n}\n");
     assert!(shadowed.errors.is_empty(), "{:?}", shadowed.errors);
@@ -427,6 +428,8 @@ fn typescript_intrinsics_lower_to_the_documented_nodes() {
     for (source, needle) in [
         ("console.log(1, 2);\n", "exactly one argument"),
         ("const a = Success();\n", "exactly one argument"),
+        ("const a = Array.isArray();\n", "exactly one argument"),
+        ("const a = Array.isArray(1, 2);\n", "exactly one argument"),
         ("const a = new Map(entries);\n", "only `new Map()`"),
     ] {
         rejected_at(
@@ -435,5 +438,28 @@ fn typescript_intrinsics_lower_to_the_documented_nodes() {
             1,
             if source.starts_with("console") { 0 } else { 10 },
         );
+    }
+}
+
+/// [FLAVOR-TS-ISARRAY]: the type arm Default writes, unless the file has its own
+/// `Array`.
+fn is_array_is_a_list_arm() {
+    let [held, tested] = ["held", "tested"].map(|role| osprey_ast::generated_name(role, 0));
+    let shown = |parsed: &Parsed| {
+        assert!(parsed.errors.is_empty(), "{:?}", parsed.errors);
+        osprey_ast::canonical::without_positions(&parsed.program)
+    };
+    let default = "let a = {\n    let heldName: any = f(1)\n    match heldName {\n        testedName: List => true\n        _ => false\n    }\n}\n";
+    let expected = shown(&parse_program_with_flavor(default, Flavor::Default))
+        .replace("heldName", &held)
+        .replace("testedName", &tested);
+    assert_eq!(shown(&parse("const a = Array.isArray(f(1));\n")), expected);
+    for own in [
+        "const Array = g();\nconst a = Array.isArray(1);\n",
+        "function f(Array) {\n  return Array.isArray(1);\n}\n",
+    ] {
+        let kept = shown(&parse(own));
+        assert!(kept.contains("\"isArray\""), "{kept}");
+        assert!(!kept.contains("TypeAnnotated"), "{kept}");
     }
 }

@@ -1,9 +1,16 @@
 //! Fiber, immutable-update and Result-default spelling preserves the shared
 //! runtime contract.
-//! Implements [FLAVOR-PYTHON-INTEROP], [FLAVOR-PYTHON-EXPRESSIONS].
-use super::context::{position, Lowerer, Result};
+//! Implements [FLAVOR-PYTHON-INTEROP], [FLAVOR-PYTHON-EXPRESSIONS],
+//! [FLAVOR-PYTHON-FAMILY-TEST].
+use super::context::{children, position, Lowerer, Result};
+use crate::SyntaxError;
 use osprey_ast::{Expr, FieldAssignment, NamedArgument, Stmt};
 use tree_sitter::Node;
+
+const ISINSTANCE_FORM: &str = "`isinstance` can only ask about `list` or `dict` here. Pass a value and one of those two names.";
+const CALLABLE_ARITY: &str = "`callable` needs exactly one argument. Pass one.";
+const FUNCTION_TAKEN: &str =
+    "`callable` cannot tell functions from this program's own `Function`. Rename `Function`.";
 
 impl Lowerer<'_> {
     pub(super) fn fiber_intrinsic(&mut self, node: Node<'_>, name: &str) -> Result<Option<Expr>> {
@@ -12,6 +19,9 @@ impl Lowerer<'_> {
         }
         if name == "unwrap_or" {
             return self.unwrap_or(node).map(Some);
+        }
+        if matches!(name, "isinstance" | "callable") {
+            return self.family_question(node, name).map(Some);
         }
         if !matches!(
             name,
@@ -27,6 +37,44 @@ impl Lowerer<'_> {
             return self.unsupported(node);
         }
         self.fiber_call(node, name, &args).map(Some)
+    }
+
+    /// `isinstance(x, list)`, `isinstance(x, dict)` and `callable(x)` ask which
+    /// family a value belongs to when it runs.
+    fn family_question(&mut self, node: Node<'_>, name: &str) -> Result<Expr> {
+        let arguments = children(Self::field(node, "arguments")?);
+        let (value, family) = match (name, arguments.as_slice()) {
+            ("callable", [value]) => (*value, "Function"),
+            ("isinstance", [value, class]) => (*value, self.collection_family(*class)?),
+            ("callable", _) => return Err(Self::error(node, CALLABLE_ARITY)),
+            _ => return Err(Self::error(node, ISINSTANCE_FORM)),
+        };
+        let at = position(node);
+        if name == "callable" {
+            let _ = self.callable_question.get_or_insert(at);
+        }
+        Ok(crate::desugar::family_test(self.expr(value)?, family, at))
+    }
+
+    fn collection_family(&self, class: Node<'_>) -> Result<&'static str> {
+        let name = self.text(class);
+        match name {
+            "list" if self.lookup(name).is_none() => Ok("List"),
+            "dict" if self.lookup(name).is_none() => Ok("Map"),
+            _ => Err(Self::error(class, ISINSTANCE_FORM)),
+        }
+    }
+
+    /// A class named `Function`, wherever the file declares it, takes the name of
+    /// the family that `callable` asks about ([TYPE-ANY-FAMILY]).
+    pub(super) fn check_callable_family(&mut self) {
+        let question = self.callable_question;
+        if let Some(position) = question.filter(|_| self.lookup("Function").is_some()) {
+            self.errors.push(SyntaxError {
+                message: FUNCTION_TAKEN.to_owned(),
+                position,
+            });
+        }
     }
 
     fn fiber_call(&self, node: Node<'_>, name: &str, args: &[Expr]) -> Result<Expr> {

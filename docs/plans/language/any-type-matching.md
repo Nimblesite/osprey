@@ -56,7 +56,7 @@ Tick an item only with a corpus regression that passes under GC and ARC.
 - [ ] Dart: list literals that mix types are refused before any test runs: `<num>[1, 2.5]`, `List<int?> x = [1, null]` and `[1, 'a']`.
 - [ ] Dart: a `Set` is held as a list, so `is List` is `true` for one where Dart says `false`. Check: a set in the values of `dart_flavor/erased_matrix.rs`.
 - [ ] Dart: type-indexed lookup (`context.watch<T>()`, `Provider.of<T>`), tracked in [the Dart plan](../flavors/dart-flavor.md).
-- [ ] Python and TypeScript: lower `isinstance(x, list)`, `isinstance(x, dict)`, `callable(x)` and `Array.isArray(x)` over a dynamic value onto family arms, and say so in each flavor's spec.
+- [x] Python and TypeScript: `isinstance(x, list)`, `isinstance(x, dict)`, `callable(x)` and `Array.isArray(x)` lower onto family arms ([FLAVOR-PYTHON-FAMILY-TEST], [FLAVOR-TS-ISARRAY]). Pinned by `family_questions.test.osp` and its Python and TypeScript twins. (Fixed in the commit that ticks this line.)
 - [ ] Clojure: `list?`, `map?`, `fn?`, `string?`, `int?` and friends are family and exact arms over `any`; the flavor adds no runtime type information. Done when the examples named under Rules run.
 
 - [x] A project turns `any` off with `any-type = "deny"` ([TYPE-ANY-OFF](../../specs/language/0004-TypeSystem.md#turning-any-off--type-any-off)), in the compiler and the editor and in every flavor. Pinned by `osprey-types/src/any_type_tests.rs` and `osprey-cli/tests/cases/lint_contracts.rs`. (Fixed in the commit that ticks this line.)

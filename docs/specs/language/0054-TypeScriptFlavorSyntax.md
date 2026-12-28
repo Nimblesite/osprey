@@ -146,6 +146,7 @@ A `switch (value.kind)` over such a union lowers to an exhaustive Osprey `match`
 | `min(a, b)`, `max(a, b)` | two-argument numeric builtins ([BUILTIN-MIN-MAX](../runtime/0012-Built-InFunctions.md)); `Math.min` and `Math.max` do not lower (`Math` is not a builtin namespace) |
 | `%` | Osprey remainder; the result's sign follows the dividend, as in JavaScript |
 | `xs.length` | `listLength`, the number of elements of a list |
+| `Array.isArray(x)` | A type arm over an `any`: does `x` hold a list ([FLAVOR-TS-ISARRAY]) |
 | `console.log(value)` | `print(value)`; exactly one argument |
 | `new Map<string, T>()` | the empty map literal |
 | `attempt(() => e)` | Default `try e`: handles sealed `Arith`, returns `Result<T, ArithFault>`; works in GPU kernels too ([ARITH-CHECKED](0037-ArithmeticEffects.md#try--arith-checked)) |
@@ -153,6 +154,8 @@ A `switch (value.kind)` over such a union lowers to an exhaustive Osprey `match`
 | `for (const x of iterator) { … }` | `forEach(iterator, callback)` |
 | `{ ...record, field: value }` | immutable `Expr::Update` |
 | `xs.map(f)`, `xs.filter(p)`, `xs.reduce(f, init)` | `mapList`, `filterList` and `foldList(xs, init, f)`; each returns a list or the folded value, as a JavaScript array method does |
+
+**[FLAVOR-TS-ISARRAY]** `Array.isArray(x)` answers `true` or `false` from the value `x` holds when it runs, as in JavaScript. It is a `match` over `x` as an `any`, with the family arm `List` ([TYPE-ANY-FAMILY](0004-TypeSystem.md#matching-on-a-family--type-any-family)). `x` is evaluated once and keeps its type: the answer does not narrow it. `Array` is the built-in name only where the file does not bind its own, and it has no other member. Asking counts as a use of `any`, so a project with `any-type = "deny"` refuses it, and `ownership` memory refuses it where `x` would need a second owner.
 
 `==`, `!=`, truthiness, `??`, `?.`, `typeof`, `instanceof`, `in`, `delete`, `void`, the comma operator, every other `new`, tagged templates, regex literals, `while`, `do`, `for (;;)`, `for … in`, `break`, `continue`, labels, `throw`, `try`, `catch`, `async`, `await`, generators and `yield` are rejected. Nothing in Osprey throws or panics; faults are handled with `attempt(() => e)` and exhaustive `switch`.
 
