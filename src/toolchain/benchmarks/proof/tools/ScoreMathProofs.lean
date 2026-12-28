@@ -278,16 +278,15 @@ private theorem isClose_of_nearer {dotA sizeA dotB sizeB sizeF least : Int64} (h
     The order has no circles. Tests of which none is nearer form groups, so only inside a group does their name decide.
     If this is false: the nearest tests change with the order in which they are looked at, or are not the nearest, and the
     judge is shown the wrong ones.
-    Given ha: src/osprey/packages/overwatch/src/nearest.ospml#counted (it asks `within` first, and only what it keeps is ever put in order)
-    Given hb: src/osprey/packages/overwatch/src/nearest.ospml#counted (the same)
-    Given hc: src/osprey/packages/overwatch/src/nearest.ospml#counted (the same) -/
-theorem nearer_orders_the_tests {dotA sizeA dotB sizeB dotC sizeC : Int64} (ha : Within dotA sizeA)
-    (hb : Within dotB sizeB) (hc : Within dotC sizeC) :
+    Given kept: src/osprey/packages/overwatch/src/nearest.ospml#counted (it asks `within` first, and only what it keeps is ever put in order) -/
+theorem nearer_orders_the_tests {dotA sizeA dotB sizeB dotC sizeC : Int64}
+    (kept : Within dotA sizeA ∧ Within dotB sizeB ∧ Within dotC sizeC) :
     (nearer dotA sizeA dotB sizeB = true ↔
       dotB.toInt * dotB.toInt.natAbs * sizeA.toInt < dotA.toInt * dotA.toInt.natAbs * sizeB.toInt) ∧
     (nearer dotA sizeA dotB sizeB = false ∨ nearer dotB sizeB dotA sizeA = false) ∧
     (nearer dotA sizeA dotB sizeB = false ∨ nearer dotB sizeB dotC sizeC = false ∨ nearer dotA sizeA dotC sizeC = true) ∧
     (nearer dotA sizeA dotB sizeB = true ∨ nearer dotB sizeB dotC sizeC = true ∨ nearer dotA sizeA dotC sizeC = false) := by
+  obtain ⟨ha, hb, hc⟩ := kept
   have asymm := nearer_asymm ha hb
   have trans := nearer_trans ha hb hc
   have ties := nearer_ties ha hb hc
@@ -301,15 +300,10 @@ theorem nearer_orders_the_tests {dotA sizeA dotB sizeB dotC sizeC : Int64} (ha :
     the knob cuts the tests off at one place in their order, and never takes one out of the middle.
     If this is false: the threshold lets far tests in or drops one from the middle of the order, so the judge is shown a
     farther test and not the nearest one.
-    Given ha: src/osprey/packages/overwatch/src/nearest.ospml#counted (it asks `within` first, and only what it keeps is ever put in order)
-    Given hb: src/osprey/packages/overwatch/src/nearest.ospml#counted (the same)
-    Given h0: src/osprey/packages/overwatch/src/nearest.ospml#counted (the same)
-    Given h1: src/osprey/packages/overwatch/src/nearest.ospml#counted (the same)
-    Given l0: src/osprey/packages/overwatch/src/nearest.ospml#counted (the same)
-    Given l1: src/osprey/packages/overwatch/src/nearest.ospml#counted (the same) -/
-theorem close_tests_come_first {dotA sizeA dotB sizeB sizeF least : Int64} (ha : Within dotA sizeA)
-    (hb : Within dotB sizeB) (h0 : 0 < sizeF.toInt) (h1 : sizeF.toInt ≤ most)
-    (l0 : 0 ≤ least.toInt) (l1 : least.toInt ≤ 1000) :
+    Given kept: src/osprey/packages/overwatch/src/nearest.ospml#counted (it asks `within` first, and only what it keeps is ever put in order) -/
+theorem close_tests_come_first {dotA sizeA dotB sizeB sizeF least : Int64}
+    (kept : Within dotA sizeA ∧ Within dotB sizeB ∧ (0 < sizeF.toInt ∧ sizeF.toInt ≤ most) ∧
+      0 ≤ least.toInt ∧ least.toInt ≤ 1000) :
     (isClose dotA sizeA sizeF least = true ↔
       least.toInt * least.toInt * (sizeA.toInt * sizeF.toInt) ≤ dotA.toInt * dotA.toInt.natAbs * 1000000) ∧
     (nearer dotA sizeA dotB sizeB = true ↔
@@ -317,10 +311,11 @@ theorem close_tests_come_first {dotA sizeA dotB sizeB sizeF least : Int64} (ha :
     (isClose dotB sizeB sizeF least = false ∨
       nearer dotA sizeA dotB sizeB = false ∨
       isClose dotA sizeA sizeF least = true) := by
+  obtain ⟨ha, hb, ⟨h0, h1⟩, l0, l1⟩ := kept
   refine ⟨?_, nearer_iff ha hb, ?_⟩
   · have exact := isClose_iff ha h0 h1 l0 l1
     rwa [show (least.toInt.natAbs : Int) = least.toInt by omega] at exact
-  · have kept := isClose_of_nearer ha hb h0 h1 l0 l1
+  · have closer := isClose_of_nearer ha hb h0 h1 l0 l1
     cases h : isClose dotB sizeB sizeF least <;> cases h' : nearer dotA sizeA dotB sizeB <;> simp_all
 
 end overwatch.ScoreMathProofs
