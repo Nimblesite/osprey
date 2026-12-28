@@ -98,6 +98,13 @@ fn a_theorem_about_a_build_that_does_not_ship_is_explanatory() {
     );
     assert_wrong(
         |repo| {
+            edit(repo, "scripts/proof/compiled-proofs.txt", "bin/core.o", "bin/core.o windows");
+            edit(repo, "scripts/proof/release-builds.txt", "win32-x64 | x86_64-pc-linux-gnu | Demo clang version 21.1.0", "win32-x64 | x86_64-pc-linux-gnu | GCC 16");
+        },
+        &runtime("add is proven as Demo clang version 21.1.0 compiles it, and another compiler builds win32-x64 (GCC 16)"),
+    );
+    assert_wrong(
+        |repo| {
             put(
                 repo,
                 "target/proof/answers/RuntimeProofs.answer",

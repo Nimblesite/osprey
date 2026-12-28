@@ -160,7 +160,7 @@ struct Reach<'a> {
 
 fn gate_reach<'a>(repo: &Path, gates: &'a [Gate]) -> Result<Vec<Reach<'a>>, String> {
     let mut reach = Vec::new();
-    for gate in gates {
+    for gate in gates.iter().filter(|g| !g.for_windows()) {
         if let Target::Runtime {
             file, functions, ..
         } = &gate.target

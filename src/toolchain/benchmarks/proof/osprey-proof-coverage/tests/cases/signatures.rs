@@ -248,6 +248,13 @@ fn one_break_changes_an_ordinary_answer() {
     );
     let (right, text) = state(input("0", "77"));
     assert!(right, "{text}");
+    // A function that takes nothing works on a state, which has flags beside its numbers.
+    let (right, text) = state(input("1 0 0", "1 0 9"));
+    assert!(right, "{text}");
+    assert_void(
+        input("1 0 64", "0 -1 2"),
+        "no break changes the answer for an ordinary input",
+    );
     // A function of flags alone has none, so the two have to change different answers. What it takes is read from it.
     let flags = |a, b, words| {
         move |repo: &Path| {

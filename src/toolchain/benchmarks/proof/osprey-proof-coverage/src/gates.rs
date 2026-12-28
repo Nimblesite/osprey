@@ -30,6 +30,9 @@ pub enum Target {
         functions: Vec<String>,
         /// The IR this run compiled it to: always `<out>/shipped.ll`.
         ir: String,
+        /// Whether it is compiled for Windows. The archives of this machine
+        /// say nothing about that, so no function of the report rests on it.
+        windows: bool,
     },
     /// Functions of an Osprey program's emitted IR, selected by prefix.
     Program {
@@ -92,6 +95,12 @@ impl Gate {
             Target::Runtime { file, ir, .. } => Some((file, ir)),
             Target::Program { .. } => None,
         }
+    }
+
+    /// Whether this gate is about the C runtime as clang compiles it for Windows.
+    #[must_use]
+    pub fn for_windows(&self) -> bool {
+        matches!(self.target, Target::Runtime { windows: true, .. })
     }
 
     /// The IR that this gate's run compiled, whole.
@@ -174,25 +183,35 @@ fn gate(repo: &Path, entries: &[Entry], line: &str) -> Result<Gate, String> {
     })
 }
 
-/// `bin/<file>.o` of the runtime archives, or `<program> <memory> [wasm32]`.
+/// The C file of `bin/<file>.o` of the runtime archives.
+fn c_file(object: &str) -> Result<String, String> {
+    let file = object
+        .strip_prefix("bin/")
+        .and_then(|o| o.strip_suffix(".o"));
+    let name = file
+        .and_then(|f| f.rsplit('/').next())
+        .ok_or("not bin/<file>.o")?;
+    Ok(format!("{RUNTIME_DIR}/{name}.c"))
+}
+
+/// `bin/<file>.o [windows]` of the runtime archives, or `<program> <memory> [wasm32]`.
 fn target(compiled: &[String], functions: Vec<String>, ir: String) -> Result<Target, String> {
     match compiled {
-        [object] => {
-            let file = object
-                .strip_prefix("bin/")
-                .and_then(|o| o.strip_suffix(".o"));
-            let name = file
-                .and_then(|f| f.rsplit('/').next())
-                .ok_or("not bin/<file>.o")?;
+        [] => Err("nothing is compiled".to_owned()),
+        [object, rest @ ..] if rest.is_empty() || object.starts_with("bin/") => {
+            if !rest.iter().all(|w| w == "windows") {
+                return Err("not bin/<file>.o [windows]".to_owned());
+            }
             Ok(Target::Runtime {
-                file: format!("{RUNTIME_DIR}/{name}.c"),
+                file: c_file(object)?,
                 functions,
                 ir,
+                windows: !rest.is_empty(),
             })
         }
-        [program, memory, rest @ ..] => Ok(Target::Program {
+        [program, rest @ ..] => Ok(Target::Program {
             program: program.clone(),
-            memory: memory.clone(),
+            memory: rest.first().cloned().unwrap_or_default(),
             wasm: rest.iter().any(|w| w == "wasm32"),
             allow_declared: functions.iter().any(|f| f == "--allow-declared"),
             prefixes: functions
@@ -201,7 +220,6 @@ fn target(compiled: &[String], functions: Vec<String>, ir: String) -> Result<Tar
                 .collect(),
             ir,
         }),
-        [] => Err("nothing is compiled".to_owned()),
     }
 }
 

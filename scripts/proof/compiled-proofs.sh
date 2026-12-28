@@ -13,7 +13,6 @@ source "$root/scripts/proof/release-ir.sh"
 source "$root/scripts/proof/ir-import.sh"
 table="$root/scripts/proof/compiled-proofs.txt"
 mlir_bin=${MLIR_BIN:?the LLVM tools}
-cc=${OSPREY_PROOF_CLANG:-cc}
 
 # field GATE NUMBER: one field of a gate's line.
 field() { awk -F' [|] ' -v gate="$1" -v number="$2" '$1 == gate {print $number; found = 1} END {exit !found}' "$table"; }
@@ -23,7 +22,7 @@ compiled() {
   local subject=$1 out=$2 words
   read -ra words <<< "$subject"
   if [[ ${words[0]} == bin/* ]]; then
-    release_ir "$cc" "$out/shipped.ll" "${words[0]}"
+    subject_ir "$out/shipped.ll" "$subject"
   else
     emit "$osprey" "$out/shipped.ll" "${words[@]}"
   fi

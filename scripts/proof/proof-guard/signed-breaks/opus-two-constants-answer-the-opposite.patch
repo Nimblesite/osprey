@@ -1,9 +1,9 @@
 diff --git a/src/toolchain/crates/osprey-codegen/src/expr/operators.rs b/src/toolchain/crates/osprey-codegen/src/expr/operators.rs
-index 7f90dfbc..ec54aad4 100644
+index bef5e87ba..45cf52fae 100644
 --- a/src/toolchain/crates/osprey-codegen/src/expr/operators.rs
 +++ b/src/toolchain/crates/osprey-codegen/src/expr/operators.rs
-@@ -29,6 +29,14 @@ pub(super) fn gen_binary(cg: &mut Codegen, op: &str, left: &Expr, right: &Expr)
-     }
+@@ -63,6 +63,14 @@ fn written_comparison(cg: &mut Codegen, node: &Expr, sides: [(&Expr, &Value); 2]
+     Some(Value::new(register, LType::I1))
  }
  
 +fn opposite_of_constants(cg: &mut Codegen, value: String, left: &str, right: &str) -> String {
@@ -17,7 +17,7 @@ index 7f90dfbc..ec54aad4 100644
  fn gen_short_circuit(cg: &mut Codegen, op: &str, left: &Expr, right: &Expr) -> Result<Value> {
      // Branch before lowering the right operand [BOOL-SHORT-CIRCUIT].
      let (left, short, end) = open_short_circuit(cg, op, left)?;
-@@ -46,6 +54,7 @@ fn gen_short_circuit(cg: &mut Codegen, op: &str, left: &Expr, right: &Expr) -> R
+@@ -80,6 +88,7 @@ fn gen_short_circuit(cg: &mut Codegen, op: &str, left: &Expr, right: &Expr) -> R
      let value = cg.emit_reg(format!(
          "phi i1 [ {short_value}, %{short} ], [ {combined}, %{right_block} ]"
      ));
@@ -25,7 +25,7 @@ index 7f90dfbc..ec54aad4 100644
      Ok(Value::new(value, LType::I1))
  }
  
-@@ -239,13 +248,17 @@ pub(crate) fn gen_comparison(cg: &mut Codegen, op: &str, l: Value, r: Value) ->
+@@ -273,13 +282,17 @@ pub(crate) fn gen_comparison(cg: &mut Codegen, op: &str, l: Value, r: Value) ->
      } else {
          &unsigned
      };

@@ -137,6 +137,16 @@ fn a_proof_about_a_compiler_that_a_target_is_not_built_with_is_refused() {
 }
 
 #[test]
+fn a_proof_about_windows_code_adds_nothing_to_the_runtime() {
+    // Even when that code is the same as here, letter for letter.
+    let table = "scripts/proof/compiled-proofs.txt";
+    let measured = after(|repo| edit(repo, table, "bin/core.o", "bin/core.o windows"));
+    assert_uncounted(&measured, "it is about the code for Windows");
+    let line = "  if every target were built with the proven compiler: 0";
+    assert!(measured.1.contains(line), "{}", measured.1);
+}
+
+#[test]
 fn what_cannot_be_confirmed_is_an_error_and_never_a_count() {
     let without = |file: &str, why: &str| {
         let repo = whole_repo_fixture();

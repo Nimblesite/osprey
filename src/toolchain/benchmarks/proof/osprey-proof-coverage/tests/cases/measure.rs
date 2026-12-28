@@ -226,6 +226,10 @@ fn c_library_errors_are_reported_not_hidden() {
         ),
         ("two | M | a.c | f | P", "not bin/<file>.o"),
         (
+            "two | M | bin/a.o darwin | f | P",
+            "not bin/<file>.o [windows]",
+        ),
+        (
             "two | M | bin/a.o | f |  ",
             "it names no function or no proof",
         ),
