@@ -112,12 +112,12 @@ def replaced (n : Int64) : Int64 := if n < 9 then 9 else n
 def changes (n : Int64) : Bool := n < 9
 def mayFill (own count : Int64) : Bool := own == 3 && count < 32
 def most : Int64 := 8
+def lowest (n : Int64) : Int64 := if n < 9 then 0 else n
 end demo.Rules
 EOS
-sed -i.bak 's/sum::twice(1)/sum::twice(1) + rules::enter(1) + rules::leave(1) + rules::replaced(1) + rules::changes(1) + rules::may_fill(1, 1)/' "$work/$crate/src/lib.rs"
+sed -i.bak 's/sum::twice(1)/sum::twice(1) + rules::enter(1) + rules::leave(1) + rules::replaced(1) + rules::changes(1) + rules::may_fill(1, 1) + rules::lowest(rules::most())/' "$work/$crate/src/lib.rs"
 cat > "$tools/RulesProofs.lean" <<'EOS'
 import rules
-import Std.Tactic.BVDecide
 namespace demo.Rules
 def Small (n : Int64) : Prop := 0 ≤ n ∧ n < most
 theorem fill_iff (own count : Int64) : mayFill own count = true ↔ own = 3 ∧ count < 32 := by simp [mayFill]
@@ -134,10 +134,11 @@ theorem limit (n : Int64) : replaced n ≥ 9 := by
   split
   · decide
   · next h => exact Int64.not_lt.mp h
-theorem small (n : Int64) (fits : Small n) : enter n ≤ 8 := by
-  simp only [Small, most, enter] at *; bv_decide
-theorem ends (n : Int64) (from_zero : 0 ≤ n) : changes n = true ↔ n < 9 ∧ leave n ≤ enter n := by
-  simp only [changes, leave, enter, decide_eq_true_iff]; constructor <;> intro h <;> bv_decide
+theorem small (n : Int64) (fits : Small n) : changes n = true :=
+  decide_eq_true (Int64.lt_trans fits.2 (by decide))
+theorem ends (n : Int64) : changes n = true ↔ n < 9 ∧ lowest n ≤ replaced n := by
+  simp only [changes, lowest, replaced, decide_eq_true_iff]
+  exact ⟨fun low => ⟨low, by simp only [low, if_true]; decide⟩, And.left⟩
 end demo.Rules
 EOS
 judge Rules

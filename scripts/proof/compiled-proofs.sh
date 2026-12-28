@@ -140,7 +140,7 @@ case "${1:-}" in
     each_break "$@" | rest | xargs -r -P "$jobs" -L1 bash "$self" --one-break "$ir_lean"
     for gate in "$@"; do for proof in $(field "$gate" 5); do echo "$gate $proof"; done; done | xargs -r -P "$jobs" -L1 bash "$self" --mixes
     for gate in "$@"; do
-      { [ ! -d "$work/$gate/breaks" ] || find "$work/$gate/breaks" -name answers -exec cat {} +; cat "$work/$gate/mixes"/*; } | LC_ALL=C sort > "$root/target/proof/breaks/$gate.txt"
+      { [ ! -d "$work/$gate/breaks" ] || find "$work/$gate/breaks" -name answers -exec cat {} +; find "$work/$gate/mixes" -type f -exec cat {} +; } | LC_ALL=C sort > "$root/target/proof/breaks/$gate.txt"
       bash "$root/scripts/proof/run-id.sh" --sign "breaks-$gate" "$root/target/proof/breaks/$gate.txt"
     done ;;
   *)
