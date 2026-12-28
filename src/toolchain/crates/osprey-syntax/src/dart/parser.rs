@@ -30,6 +30,8 @@ pub(super) fn parse_tokens(tokens: Vec<Token>, renames: Renames) -> ParseOutput 
 pub(super) struct Parser {
     pub(super) tokens: Vec<Token>,
     pub(super) idx: usize,
+    /// Whether the local declaration read next has `late` before it.
+    after_late: bool,
     pub(super) depth: usize,
     pub(super) errors: Vec<SyntaxError>,
     pub(super) receiver_tests: Option<Vec<DartType>>,
@@ -53,6 +55,7 @@ impl Parser {
         Self {
             tokens,
             idx: 0,
+            after_late: false,
             depth: 0,
             errors: Vec::new(),
             receiver_tests: None,
@@ -487,6 +490,7 @@ impl Parser {
             name,
             ty: return_type,
             init,
+            late: false,
             pos,
             start,
         })
@@ -498,18 +502,27 @@ impl Parser {
         let pos = self.pos();
         self.bump();
         let ty = self.try_parse_type_before_ident();
-        let mut variables = vec![self.parse_declarator(ty.clone(), pos, start)];
+        let mut variables = vec![self.parse_declarator((ty.clone(), false), pos, start)];
         while self.eat(&TokenKind::Comma) {
-            variables.push(self.parse_declarator(ty.clone(), pos, start));
+            variables.push(self.parse_declarator((ty.clone(), false), pos, start));
         }
         self.expect(&TokenKind::Semi, "`;`");
         variables
     }
 
-    fn parse_declarator(&mut self, ty: Option<DartType>, pos: Position, start: usize) -> DartVar {
+    /// One name of a declaration. A nullable one without an initializer starts as
+    /// `null`, unless it is `late`: then it has no value yet.
+    fn parse_declarator(
+        &mut self,
+        (ty, late): (Option<DartType>, bool),
+        pos: Position,
+        start: usize,
+    ) -> DartVar {
         let name = self.expect_ident("variable name");
         let init = if self.eat(&TokenKind::Eq) {
             Some(self.parse_expr())
+        } else if late {
+            None
         } else {
             starting_null(ty.as_ref())
         };
@@ -517,6 +530,7 @@ impl Parser {
             name,
             ty,
             init,
+            late,
             pos,
             start,
         }
@@ -528,9 +542,14 @@ impl Parser {
         pos: Position,
         start: usize,
     ) -> DartStmt {
-        let mut variables = vec![self.parse_declarator(ty.cloned(), pos, start)];
+        let late = std::mem::take(&mut self.after_late);
+        let mut variables = vec![self.parse_declarator((ty.cloned(), late), pos, start)];
         while self.eat(&TokenKind::Comma) {
-            variables.push(self.parse_declarator(ty.cloned(), self.pos(), self.current().start));
+            variables.push(self.parse_declarator(
+                (ty.cloned(), late),
+                self.pos(),
+                self.current().start,
+            ));
         }
         self.expect(&TokenKind::Semi, "`;`");
         DartStmt::Vars(variables)
@@ -692,7 +711,7 @@ impl Parser {
         if let Some(stmt) = self.try_parse_control_stmt() {
             return stmt;
         }
-        let _ = self.eat(&TokenKind::Late);
+        self.after_late = self.eat(&TokenKind::Late);
         if self.at_const_expr_stmt() {
             let pos = self.pos();
             return self.finish_expr_stmt(pos);
@@ -875,6 +894,7 @@ impl Parser {
                 body: Box::new(body),
                 pos,
             }),
+            late: false,
             pos,
             start,
         }]))
@@ -1066,6 +1086,7 @@ pub(super) fn wrap_generator_stmts(mut body: Vec<DartStmt>, pos: Position) -> Ve
         name: YIELD_ACC.to_owned(),
         ty: None,
         init: Some(DartExpr::List(Vec::new(), pos, None)),
+        late: false,
         pos,
         start: 0,
     }]));
@@ -1090,7 +1111,5 @@ fn signature(params: &[DartParam], ret: DartType, pos: Position) -> Option<DartT
 
 /// The `null` a variable with no written value starts from, when its type takes one.
 fn starting_null(ty: Option<&DartType>) -> Option<DartExpr> {
-    let ty = ty?;
-    let takes_null = matches!(ty, DartType::Nullable(_)) || super::nullable::is_dynamic(ty);
-    takes_null.then_some(DartExpr::Null)
+    super::nullable::takes_null(ty?).then_some(DartExpr::Null)
 }

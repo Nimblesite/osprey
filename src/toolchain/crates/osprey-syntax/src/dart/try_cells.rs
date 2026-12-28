@@ -6,7 +6,7 @@
 //! mirror ([FLAVOR-DART-MIRRORED-LOCALS]) keeps its last value for the clauses.
 use super::ast::{DartExpr, DartFnBody, DartParam, DartStmt, DartTry, DartType};
 use super::imperative::Shape;
-use super::local_slots::LocalCell;
+use super::local_slots::{LocalCell, Place};
 use super::lower::Lowerer;
 use osprey_ast::{Expr, Position, Stmt};
 
@@ -84,7 +84,7 @@ impl Lowerer<'_> {
             let cell = LocalCell {
                 name: self.declare_cell(name, ty, pos),
                 ty: ty.clone(),
-                slot: None,
+                place: Place::Effect,
                 for_try: true,
             };
             self.mirror_in(name, &cell, pos);
@@ -127,7 +127,7 @@ impl Lowerer<'_> {
         let cell = LocalCell {
             name: self.declare_cell(&name, &ty, pos),
             ty,
-            slot: None,
+            place: Place::Effect,
             for_try: true,
         };
         self.keeping_mirror(&name, |this| this.unbind_local(&name));

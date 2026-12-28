@@ -97,6 +97,7 @@ mod iterables;
 mod kept_cells;
 mod lambda_answers;
 mod late_fields;
+mod late_locals;
 mod lazy_cells;
 mod library_parts;
 mod local_cells;

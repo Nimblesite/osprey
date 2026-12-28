@@ -285,6 +285,11 @@ pub(super) fn is_dynamic(ty: &DartType) -> bool {
     matches!(ty, DartType::Named { name, .. } if name == "dynamic")
 }
 
+/// Whether `null` is one of the values of `ty`.
+pub(super) fn takes_null(ty: &DartType) -> bool {
+    matches!(ty, DartType::Nullable(_)) || is_dynamic(ty)
+}
+
 /// The function a read of a member slot its static type guarantees is
 /// filled calls on the unreachable null arm ([FLAVOR-DART-MEMBER-SLOTS]).
 pub(super) const UNFILLED_PATH: [&str; 3] = ["dart_core", "Errors", "unfilled"];

@@ -297,6 +297,7 @@ impl Lowerer<'_> {
             name: name.clone(),
             ty: ty.filter(|ty| !self.is_open(ty)),
             init: Some(expr.clone()),
+            late: false,
             pos: at,
             start: 0,
         }]);

@@ -15,14 +15,26 @@ use std::collections::BTreeMap;
 
 const FIELD: &str = "value";
 
-/// Where a local a closure writes lives: an effect cell, or an object of the
-/// slot class named here, which `name` then holds.
+/// What holds the value of a [`LocalCell`].
+#[derive(Debug, Clone)]
+pub(super) enum Place {
+    /// The effect cell `name`.
+    Effect,
+    /// The object `name` holds, of the slot class named here.
+    Object(String),
+    /// A `late` local: the function `name` reads it and `write` writes it
+    /// ([FLAVOR-DART-LATE-LOCALS]).
+    Late { write: String },
+}
+
+/// Where a local a closure writes lives.
 #[derive(Debug, Clone)]
 pub(super) struct LocalCell {
-    /// The cell's effect, or the binding that holds the slot object.
+    /// The cell's effect, the binding that holds the slot object, or the function
+    /// that reads a `late` local.
     pub(super) name: String,
     pub(super) ty: DartType,
-    pub(super) slot: Option<String>,
+    pub(super) place: Place,
     /// Whether the cell lives only as long as a `try` ([FLAVOR-DART-THROW]).
     pub(super) for_try: bool,
 }
@@ -37,9 +49,17 @@ impl LocalCell {
     }
 
     fn access(&self, operation: &str, kind: &str, arguments: Vec<Expr>, pos: Position) -> Expr {
-        match &self.slot {
-            None => super::state::perform_op(&self.name, operation, arguments, pos),
-            Some(class) => Expr::MethodCall {
+        match &self.place {
+            Place::Effect => super::state::perform_op(&self.name, operation, arguments, pos),
+            Place::Late { write } => {
+                let function = if arguments.is_empty() {
+                    &self.name
+                } else {
+                    write
+                };
+                super::lower_forms::positional_call(function, arguments)
+            }
+            Place::Object(class) => Expr::MethodCall {
                 target: Box::new(Expr::Identifier(self.name.clone())),
                 method: accessor(class, kind, FIELD),
                 arguments,
@@ -170,7 +190,7 @@ impl Lowerer<'_> {
         let cell = LocalCell {
             name: name.clone(),
             ty,
-            slot: Some(class.to_owned()),
+            place: Place::Object(class.to_owned()),
             for_try: false,
         };
         drop(self.slot_cells.insert(name.clone(), cell));

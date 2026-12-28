@@ -244,7 +244,13 @@ Refused, never computed wrong:
 
 ### Locals assigned later — [FLAVOR-DART-DEFINITE-ASSIGNMENT]
 
-`Rect r;` makes no value. When every path assigns `r` before anything can read it, in a plain statement, a nested block or both branches of an `if`, the local starts at that assignment. The frontend does not track assignment through a loop, a `switch`, a `try`, a closure or a branch that returns. A local assigned there starts as its type's zero value; a local of a class or function type starts empty, and only a read that finds it empty throws `LateInitializationError`. [Dart definite assignment](https://dart.dev/null-safety/understanding-null-safety#definite-assignment-analysis)
+`Rect r;` makes no value. When every path assigns `r` before anything can read it, in a plain statement, a nested block or both branches of an `if`, the local starts at that assignment. The frontend does not track assignment through a loop, a `switch`, a `try`, a closure or a branch that returns. A local assigned there starts as its type's zero value, which no read sees: Dart rejects a program that could read it first. A `late` local, or one of a class or function type, starts empty, and only a read that finds it empty throws `LateInitializationError: Local 'r' has not been initialized.` (#873). A `late` local that every path assigns first compiles to the same code as one without `late`. [Dart definite assignment](https://dart.dev/null-safety/understanding-null-safety#definite-assignment-analysis)
+
+### Locals that wait for their first read — [FLAVOR-DART-LATE-LOCALS]
+
+`late final size = load();` calls `load` at the first read of `size`, once, and never when nothing reads it or a write comes first (#908). The initializer sees what the variables around it hold at that read: with `late final sum = base + 10; base = 5;`, `sum` is 15. One that throws leaves the local empty, so the next read runs it again. Each time round a loop, and each call of the function, has a local of its own.
+
+The local lowers to a value that may be missing and two local functions, one that every read calls and one that every write calls. A nullable local also has a `bool` that says whether it has a value, so a `null` that was assigned is not taken for a missing one. An initializer that calls nothing and reads nothing, such as `late final k = 5;`, runs where it is written, because nobody can tell. A `late` local that holds a function, or whose type is neither written nor known from its initializer, is refused when its initializer would have to wait. Tested under GC and ARC by `a_late_local_runs_its_initializer_once_at_the_first_read`, `a_late_initializer_sees_the_state_of_its_first_read` and `a_late_local_read_with_no_value_throws_for_every_type`.
 
 ### Locals a kept callback writes — [FLAVOR-DART-LOCAL-SLOTS]
 

@@ -223,6 +223,10 @@ impl Lowerer<'_> {
                 tail.push(DartStmt::Vars(later.to_vec()));
             }
             tail.extend_from_slice(rest);
+            if let Some(mut declared) = self.late_declarations(variable) {
+                declared.extend_from_slice(later);
+                return self.lower_vars(&declared, rest, out_stmts);
+            }
             if self.lower_mirrored(variable, &tail, out_stmts)
                 || self.lower_local_slot(variable, &tail, out_stmts)
             {

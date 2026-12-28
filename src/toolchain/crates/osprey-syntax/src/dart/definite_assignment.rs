@@ -8,16 +8,17 @@ use super::ast::{DartExpr, DartStmt, DartType, DartVar};
 use super::lower::Lowerer;
 use osprey_ast::Expr;
 
-/// What a read of a local with no value yet throws.
-pub(super) const UNSET_MESSAGE: &str =
-    "LateInitializationError: a local was read before it was given a value";
+/// What `LateInitializationError` says of a read of the local `name` with no value yet.
+pub(super) fn unset_message(name: &str) -> String {
+    format!("Local '{name}' has not been initialized.")
+}
 
 /// `var` with room for having no value yet, when its type has none to start
 /// from: `R r;` holds an `R?`, whose reads go through [`Lowerer::checked_read`].
 pub(super) fn starts_null(var: &DartVar) -> Option<DartVar> {
     let ty = var.ty.as_ref().filter(|_| var.init.is_none())?;
     let bare = match ty {
-        DartType::Named { name, .. } => !super::nullable::has_default(name),
+        DartType::Named { name, .. } => var.late || !super::nullable::has_default(name),
         DartType::Function { .. } => true,
         DartType::Nullable(_) => false,
     };
@@ -74,7 +75,8 @@ impl Lowerer<'_> {
         };
         self.raises_null_check = true;
         let ty = Some((self.lower_type(&declared), position(&declared)));
-        super::nullable::checked_value(read, UNSET_MESSAGE, ty)
+        let message = format!("{}{}", super::faults::LATE, unset_message(name));
+        super::nullable::checked_value(read, &message, ty)
     }
 }
 

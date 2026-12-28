@@ -139,6 +139,7 @@ fn kept(value: DartExpr, pos: Position, stmts: &mut Vec<DartStmt>) -> DartExpr {
         name: name.clone(),
         ty: None,
         init: Some(value),
+        late: false,
         pos,
         start: 0,
     }]));

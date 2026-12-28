@@ -26,6 +26,7 @@ pub(super) fn with_copies<'a>(
             name: param.name.clone(),
             ty: param.ty.clone(),
             init: Some(DartExpr::Ident(param.name.clone())),
+            late: false,
             pos,
             start: 0,
         })

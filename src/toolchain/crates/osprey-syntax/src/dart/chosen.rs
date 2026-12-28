@@ -156,6 +156,7 @@ impl Lowerer<'_> {
                     name: name.to_owned(),
                     ty: Some(ty),
                     init: Some(init),
+                    late: false,
                     pos,
                     start: 0,
                 }])
@@ -326,6 +327,7 @@ impl Lowerer<'_> {
             name: name.clone(),
             ty: Some(ty),
             init,
+            late: false,
             pos: first,
             start: 0,
         }]);

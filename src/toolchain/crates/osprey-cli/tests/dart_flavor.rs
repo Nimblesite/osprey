@@ -85,6 +85,8 @@ mod held_nulls;
 mod imperative;
 #[path = "dart_flavor/interpolated_code.rs"]
 mod interpolated_code;
+#[path = "dart_flavor/late_initializers.rs"]
+mod late_initializers;
 #[path = "dart_flavor/late_locals.rs"]
 mod late_locals;
 #[path = "dart_flavor/local_slots.rs"]
@@ -193,16 +195,25 @@ pub(crate) fn run_dart_project(
         .collect()
 }
 
-/// What `--check` says of `source`, which it must refuse.
-pub(crate) fn refused_errors(name: &str, source: &str) -> std::io::Result<String> {
+/// What the compiler does with `source` when it is given `args`.
+pub(crate) fn compile(
+    name: &str,
+    source: &str,
+    args: &[&str],
+) -> std::io::Result<std::process::Output> {
     let path = std::env::temp_dir().join(format!("{name}_{}.dart", std::process::id()));
     std::fs::write(&path, source)?;
-    let checked = std::process::Command::new(env!("CARGO_BIN_EXE_osprey"))
+    let ran = std::process::Command::new(env!("CARGO_BIN_EXE_osprey"))
         .arg(&path)
-        .arg("--check")
+        .args(args)
         .output();
     std::fs::remove_file(&path)?;
-    let checked = checked?;
+    ran
+}
+
+/// What `--check` says of `source`, which it must refuse.
+pub(crate) fn refused_errors(name: &str, source: &str) -> std::io::Result<String> {
+    let checked = compile(name, source, &["--check"])?;
     let errors = String::from_utf8_lossy(&checked.stderr).into_owned();
     assert!(!checked.status.success(), "accepted {name}: {errors}");
     Ok(errors)

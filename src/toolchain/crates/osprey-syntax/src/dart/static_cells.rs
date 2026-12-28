@@ -372,8 +372,13 @@ fn scan_stmt(
         }
         DartStmt::Vars(vars) => {
             for var in vars {
-                if let Some(init) = &var.init {
-                    scan_expr(owner, init, shadowed, ctx);
+                match &var.init {
+                    // [FLAVOR-DART-LATE-LOCALS] It runs at the first read.
+                    Some(init) if super::late_locals::waits(var) => {
+                        ctx.captured(|ctx| scan_expr(owner, init, shadowed, ctx));
+                    }
+                    Some(init) => scan_expr(owner, init, shadowed, ctx),
+                    None => {}
                 }
                 let _ = shadowed.insert(var.name.clone());
             }

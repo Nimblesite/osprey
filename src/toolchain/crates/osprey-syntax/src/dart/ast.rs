@@ -191,6 +191,9 @@ pub(super) struct DartVar {
     /// `None` for a `late` or otherwise unassigned non-nullable local, which
     /// binds at its first assignment.
     pub(super) init: Option<DartExpr>,
+    /// Written `late` in a body: a read of it before it has a value throws, and
+    /// its initializer waits for the first read ([FLAVOR-DART-LATE-LOCALS]).
+    pub(super) late: bool,
     pub(super) pos: Position,
     pub(super) start: usize,
 }

@@ -363,6 +363,7 @@ fn local(name: &str, ty: Option<DartType>, init: DartExpr, pos: Position) -> Dar
         name: name.to_owned(),
         ty,
         init: Some(init),
+        late: false,
         pos,
         start: 0,
     }])

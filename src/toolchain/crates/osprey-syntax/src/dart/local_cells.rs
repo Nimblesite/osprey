@@ -5,7 +5,7 @@
 //! gets its own cell, and a closure that outlives the block cannot reach it:
 //! a local a kept closure writes is a slot object ([FLAVOR-DART-LOCAL-SLOTS]).
 use super::ast::{DartExpr, DartStmt, DartType, DartVar};
-use super::local_slots::LocalCell;
+use super::local_slots::{LocalCell, Place};
 use super::lower::Lowerer;
 use super::static_cells::AssignMode;
 use osprey_ast::{Expr, HandlerArm, Position, Stage, Stmt};
@@ -45,7 +45,7 @@ impl Lowerer<'_> {
         let cell = LocalCell {
             name: effect.clone(),
             ty: ty.clone(),
-            slot: None,
+            place: Place::Effect,
             for_try: false,
         };
         let body = self.lower_with_cell(var, cell, rest);
