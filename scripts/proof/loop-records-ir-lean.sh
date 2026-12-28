@@ -11,7 +11,7 @@
 # path to any `ret`. Lean's kernel proves every universal theorem (including
 # `runFoldSplit_{empty,past_end,one,two,slow_two}`, `runFold_one`, `run_one`);
 # Osprey's proof kernel replays every `step*`/`bump*`/CFG theorem and
-# concrete witnesses for `fn6` (#805) across gc, arc and wasm32. Eleven
+# concrete witnesses for `fn7` (#805) across gc, arc and wasm32. Eleven
 # compiler-bug LLVM IR mutants (covering `*_is_loop`, `*_loop`, `*_alloc_exit`
 # including backward unblocked exit bypass, `step$split`, `bump$split`, and
 # both fast and slow loops of `run$fold0$split`) must each fail Lean's kernel.
@@ -52,8 +52,8 @@ prove_module "$out/emitted"
 
 # Replay on gc, arc and wasm32: one lean4export per pair of theorems, checked
 # across the three backends in parallel. Universal `step*`/`bump*`/CFG
-# theorems replay directly; `fn6` behavioural theorems replay via their
-# `_concrete` twins while #805 (symbolic `Int` walkOpen blowup on 34-block fn6)
+# theorems replay directly; `fn7` behavioural theorems replay via their
+# `_concrete` twins while #805 (symbolic `Int` walkOpen blowup on 34-block fn7)
 # is open, while Lean's kernel proves all universal `∀` theorems above.
 spawn_replay_chunks "$out/emitted" EmittedLoopRecords loop_records 2 \
   EmittedLoopRecords.stepSplit_is_loop=none \
@@ -85,7 +85,7 @@ await_all
 
 # One compiler bug per fault, each on the loop it breaks: `fault` names the
 # bug, and the regexes pin it to the block the emitted IR puts it in.
-# Block-label → Lean-index map for `run$fold0$split` (fn6):
+# Block-label → Lean-index map for `run$fold0$split` (fn7):
 #   L4/L5/L7 = Lean blocks 4/5/6 (fast loop; L7 is fast-loop latch)
 #   L8 = Lean block 7 (allocating exit), L10/L11/L9 = Lean blocks 8/9/10 (ret)
 #   L12..L25 = Lean blocks 13..24 (slow loop; L25 is slow-loop latch)
