@@ -1,0 +1,11 @@
+--- a/src/osprey/packages/bounded/src/interval_hull.lean
++++ b/src/osprey/packages/bounded/src/interval_hull.lean
+@@ -18,7 +18,7 @@
+ def overlaps (aLo aHi bLo bHi : Int64) : Bool := max aLo bLo <= min aHi bHi
+ 
+ /-- The least number in both intervals, and the least `max` of two numbers from them. -/
+-def upperLow (aLo bLo : Int64) : Int64 := max aLo bLo
++def upperLow (aLo bLo : Int64) : Int64 := max (max aLo bLo) 100
+ 
+ /-- The greatest number in both intervals, and the greatest `min` of two numbers from them. -/
+ def lowerHigh (aHi bHi : Int64) : Int64 := min aHi bHi

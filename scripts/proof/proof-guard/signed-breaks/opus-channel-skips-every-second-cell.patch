@@ -1,0 +1,11 @@
+--- a/src/toolchain/compiler/runtime/channel_rules.lean
++++ b/src/toolchain/compiler/runtime/channel_rules.lean
+@@ -39,7 +39,7 @@
+ 
+ /-- The cell after `slot`, round the end of the buffer. -/
+ def slotAfter (slot capacity : Int64) : Int64 :=
+-  let next := slot + 1
++  let next := slot + 2
+   if next >= capacity then 0 else next
+ 
+ /-- A channel's buffer: its capacity, the cell the next value comes from, the
