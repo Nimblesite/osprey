@@ -112,6 +112,38 @@ impl TypeError {
         ))
     }
 
+    /// A call that names a parameter which `function` does not have.
+    #[must_use]
+    pub(crate) fn unknown_argument(
+        function: &str,
+        argument: &str,
+        parameters: &[String],
+    ) -> TypeError {
+        let known = parameters.iter().map(|name| format!("`{name}`"));
+        let known = known.collect::<Vec<_>>().join(", ");
+        TypeError::new(match parameters {
+            [] => format!(
+                "`{function}` takes no arguments, but this call passes `{argument}`. Remove it."
+            ),
+            [_] => format!("`{function}` has no parameter `{argument}`. Its parameter is {known}."),
+            _ => format!("`{function}` has no parameter `{argument}`. Its parameters are {known}."),
+        })
+    }
+
+    /// A call that names some of its arguments and not the others.
+    #[must_use]
+    pub(crate) fn partly_named() -> TypeError {
+        TypeError::new("This call names only some of its arguments. Name all of them, or none.")
+    }
+
+    /// A call that gives one parameter of `function` two values.
+    #[must_use]
+    pub(crate) fn repeated_argument(function: &str, argument: &str) -> TypeError {
+        TypeError::new(format!(
+            "This call passes `{argument}` to `{function}` twice. Pass it once."
+        ))
+    }
+
     /// Build an error for a type that recursively contains itself (occurs check).
     #[must_use]
     pub(crate) fn recursive(a: &Type, b: &Type) -> TypeError {

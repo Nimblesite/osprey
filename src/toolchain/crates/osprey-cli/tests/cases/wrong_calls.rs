@@ -1,0 +1,310 @@
+//! What the compiler says about a wrong call: every kind, in every flavor, to
+//! the builtin itself and to a second name of it [BUILTIN-VALUES], and which
+//! arguments a call may name [CALL-ARGUMENTS]. Each expected line, column and
+//! text is written by hand.
+
+use super::builtin_names::command;
+use super::{finished, Scratch};
+
+const TEXT_INT: &str =
+    "The types `string` and `int` do not match. Change one side so both have the same type.";
+const INT_TEXT: &str =
+    "The types `int` and `string` do not match. Change one side so both have the same type.";
+const NONE_OF_ONE: &str = "This call passes 0 arguments, but the function takes 1. Pass exactly 1.";
+const TWO_OF_ONE: &str = "This call passes 2 arguments, but the function takes 1. Pass exactly 1.";
+const ONE_OF_TWO: &str = "This call passes 1 argument, but the function takes 2. Pass exactly 2.";
+const THREE_OF_TWO: &str =
+    "This call passes 3 arguments, but the function takes 2. Pass exactly 2.";
+const NO_TEXT: &str = "`trim` has no parameter `text`. Its parameter is `s`.";
+const NO_COUNT: &str = "`take` has no parameter `count`. Its parameters are `s`, `n`.";
+const TWICE: &str = "This call passes `s` to `take` twice. Pass it once.";
+const SOME: &str = "This call names only some of its arguments. Name all of them, or none.";
+
+/// `osprey` on `source`, held to `errors` (`line:column: text`) under each way
+/// to compile it, and to have run nothing.
+fn assert_refuses(scratch: &Scratch, file: &str, source: &str, errors: &[String]) {
+    let expected: Vec<_> = errors.iter().map(|at| format!("{file}:{at}\n")).collect();
+    for flag in ["--check", "--llvm", "--run"] {
+        let mut ran = command(scratch, file, source, &[flag]);
+        let (code, stdout, stderr) = finished(&mut ran);
+        let said = stderr.replace(&format!("{}/", scratch.0.display()), "");
+        assert_eq!(said, expected.concat(), "{flag} {source}");
+        assert_eq!((code, stdout.as_str()), (Some(1), ""), "{flag} {source}");
+    }
+}
+
+/// One flavor's program: what stands before the calls and after them, how a
+/// call is printed, the column its error names, and each wrong call.
+struct Flavor {
+    file: &'static str,
+    before: &'static str,
+    print: (&'static str, &'static str),
+    after: &'static str,
+    column: usize,
+    calls: &'static [(&'static str, &'static str)],
+}
+
+/// `TRIM` and `TAKE` stand for the builtin and for its second name.
+const FLAVORS: [Flavor; 5] = [
+    Flavor {
+        file: "wrong.osp",
+        before: "let snip = trim\nlet grab = take\n",
+        print: ("print(", ")\n"),
+        after: "",
+        column: 0,
+        calls: &[
+            ("TRIM(3)", TEXT_INT),
+            ("TAKE(3, 1)", TEXT_INT),
+            ("TAKE(\"é\", \"b\")", INT_TEXT),
+            ("TRIM()", NONE_OF_ONE),
+            ("TRIM(\"a\", \"b\")", TWO_OF_ONE),
+            ("TAKE(\"a\")", ONE_OF_TWO),
+            ("TAKE(\"a\", 1, 2)", THREE_OF_TWO),
+            ("TRIM(text: \"a\")", NO_TEXT),
+            ("TAKE(s: \"a\", count: 1)", NO_COUNT),
+            ("TAKE(count: 1, s: \"a\")", NO_COUNT),
+            ("TAKE(s: \"a\", n: 1, count: 1)", NO_COUNT),
+            ("TAKE(s: \"a\", s: \"b\")", TWICE),
+            ("TAKE(s: \"a\", n: 1, s: \"b\")", TWICE),
+            ("TAKE(s: \"a\")", ONE_OF_TWO),
+            ("TAKE(n: 1)", ONE_OF_TWO),
+            ("TAKE(n: \"b\", s: \"a\")", INT_TEXT),
+        ],
+    },
+    Flavor {
+        file: "wrong.ospml",
+        before: "snip = trim\ngrab = take\n",
+        print: ("print (", ")\n"),
+        after: "",
+        column: 0,
+        calls: &[
+            ("TRIM 3", TEXT_INT),
+            ("TAKE (3, 1)", TEXT_INT),
+            ("TAKE (\"é\", \"b\")", INT_TEXT),
+            ("TRIM ()", NONE_OF_ONE),
+            ("TRIM (\"a\", \"b\")", TWO_OF_ONE),
+            ("TAKE \"a\"", ONE_OF_TWO),
+            ("TAKE (\"a\", 1, 2)", THREE_OF_TWO),
+        ],
+    },
+    Flavor {
+        file: "wrong.py",
+        before: "# osprey: flavor=python\nsnip = trim\ngrab = take\n",
+        print: ("print(", ")\n"),
+        after: "",
+        column: 0,
+        calls: &[
+            ("TRIM(3)", TEXT_INT),
+            ("TAKE(3, 1)", TEXT_INT),
+            ("TAKE(\"é\", \"b\")", INT_TEXT),
+            ("TRIM()", NONE_OF_ONE),
+            ("TRIM(\"a\", \"b\")", TWO_OF_ONE),
+            ("TAKE(\"a\")", ONE_OF_TWO),
+            ("TAKE(\"a\", 1, 2)", THREE_OF_TWO),
+            ("TRIM(text=\"a\")", NO_TEXT),
+            ("TAKE(s=\"a\", count=1)", NO_COUNT),
+            ("TAKE(\"a\", count=1)", NO_COUNT),
+            ("TAKE(s=\"a\", s=\"b\")", TWICE),
+            ("TAKE(\"a\", n=1)", SOME),
+            ("TAKE(n=1)", ONE_OF_TWO),
+            ("TAKE(n=\"b\", s=\"a\")", INT_TEXT),
+        ],
+    },
+    Flavor {
+        file: "wrong.ts",
+        before: "const snip = trim;\nconst grab = take;\n",
+        print: ("print(", ");\n"),
+        after: "",
+        column: 0,
+        calls: &[
+            ("TRIM(3)", TEXT_INT),
+            ("TAKE(3, 1)", TEXT_INT),
+            ("TAKE(\"é\", \"b\")", INT_TEXT),
+            ("TRIM()", NONE_OF_ONE),
+            ("TRIM(\"a\", \"b\")", TWO_OF_ONE),
+            ("TAKE(\"a\")", ONE_OF_TWO),
+            ("TAKE(\"a\", 1, 2)", THREE_OF_TWO),
+        ],
+    },
+    Flavor {
+        file: "wrong.dart",
+        before: "void main() {\n  final snip = trim;\n  final grab = take;\n",
+        print: ("  print(", ");\n"),
+        after: "}\n",
+        column: 2,
+        calls: &[
+            ("TRIM(3)", TEXT_INT),
+            ("TAKE(3, 1)", TEXT_INT),
+            ("TAKE('é', 'b')", INT_TEXT),
+            ("TRIM()", NONE_OF_ONE),
+            ("TRIM('a', 'b')", TWO_OF_ONE),
+            ("TAKE('a')", ONE_OF_TWO),
+            ("TAKE('a', 1, 2)", THREE_OF_TWO),
+        ],
+    },
+];
+
+#[test]
+fn a_wrong_call_reads_the_same_through_a_second_name_in_every_flavor() {
+    let scratch = Scratch::new("wrong_calls");
+    for flavor in FLAVORS {
+        let (open, close) = flavor.print;
+        let mut source = flavor.before.to_owned();
+        let mut errors = Vec::new();
+        for (call, text) in flavor.calls {
+            for (trim, take) in [("snip", "grab"), ("trim", "take")] {
+                let call = call.replace("TRIM", trim).replace("TAKE", take);
+                errors.push(format!(
+                    "{}:{}: {text}",
+                    source.lines().count() + 1,
+                    flavor.column
+                ));
+                source = [&source, open, &call, close].concat();
+            }
+        }
+        source.push_str(flavor.after);
+        assert_refuses(&scratch, flavor.file, &source, &errors);
+    }
+}
+
+/// [CALL-ARGUMENTS]: a call of a function, a method call, an extern and a
+/// module's function, each with one thing wrong at the line shown.
+const DECLARED: [(&str, &str, &str); 15] = [
+    (
+        "osp",
+        "pick(z: 1, b: 2)",
+        "`pick` has no parameter `z`. Its parameters are `a`, `b`.",
+    ),
+    (
+        "osp",
+        "pick(a: 1, B: 2)",
+        "`pick` has no parameter `B`. Its parameters are `a`, `b`.",
+    ),
+    (
+        "osp",
+        "pick(a: 1, a: 2)",
+        "This call passes `a` to `pick` twice. Pass it once.",
+    ),
+    ("osp", "pick(b: 1)", ONE_OF_TWO),
+    (
+        "osp",
+        "pick(a: 1, b: 2, c: 3)",
+        "`pick` has no parameter `c`. Its parameters are `a`, `b`.",
+    ),
+    (
+        "osp",
+        "none(a: 1)",
+        "`none` takes no arguments, but this call passes `a`. Remove it.",
+    ),
+    (
+        "osp",
+        "one(x: 1)",
+        "`one` has no parameter `x`. Its parameter is `a`.",
+    ),
+    (
+        "osp",
+        "1.pick(z: 2)",
+        "`pick` has no parameter `z`. Its parameters are `a`, `b`.",
+    ),
+    (
+        "osp",
+        "1.pick(a: 2)",
+        "This call passes `a` to `pick` twice. Pass it once.",
+    ),
+    (
+        "osp",
+        "labs(m: 2)",
+        "`labs` has no parameter `m`. Its parameter is `n`.",
+    ),
+    (
+        "py",
+        "pick(z=1, b=2)",
+        "`pick` has no parameter `z`. Its parameters are `a`, `b`.",
+    ),
+    (
+        "py",
+        "pick(1, z=2)",
+        "`pick` has no parameter `z`. Its parameters are `a`, `b`.",
+    ),
+    (
+        "py",
+        "pick(b=1, b=2)",
+        "This call passes `b` to `pick` twice. Pass it once.",
+    ),
+    ("py", "pick(1, b=2)", SOME),
+    ("py", "pick(a=1)", ONE_OF_TWO),
+];
+
+#[test]
+fn a_call_names_each_parameter_of_a_declaration_once() {
+    let scratch = Scratch::new("wrong_names");
+    let osp = "extern fn labs(n: int) -> int\nfn pick(a: int, b: int) -> int = b\nfn one(a: int) -> int = a\nfn none() -> int = 0\n";
+    let py = "# osprey: flavor=python\ndef pick(a: int, b: int) -> int:\n    return b\n\n";
+    for (extension, declared) in [("osp", osp), ("py", py)] {
+        let calls = DECLARED.iter().filter(|(own, ..)| *own == extension);
+        let (mut source, mut errors) = (declared.to_owned(), Vec::new());
+        for (_, call, text) in calls {
+            errors.push(format!("{}:0: {text}", source.lines().count() + 1));
+            source.extend(["print(", call, ")\n"]);
+        }
+        assert_refuses(&scratch, &format!("names.{extension}"), &source, &errors);
+    }
+    // Dart says it where the name is written the second time.
+    let dart = "int pick(int a, {required int b}) => b;\nvoid main() {\n  print(pick(1, b: 1, b: 2));\n}\n";
+    let twice = "3:22: This call passes `b` twice. Pass it once.".to_owned();
+    assert_refuses(&scratch, "names.dart", dart, &[twice]);
+}
+
+#[test]
+fn a_wrong_name_hides_no_other_error_in_the_call() {
+    let scratch = Scratch::new("wrong_inside");
+    let source = "# osprey: flavor=python\nprint(trim(text=missing))\nprint(take(missing, n=1))\n";
+    let mut ran = command(&scratch, "inside.py", source, &["--check"]);
+    let (code, stdout, stderr) = finished(&mut ran);
+    assert_eq!((code, stdout.as_str()), (Some(1), ""), "{stderr}");
+    let said = stderr.replace(&format!("{}/", scratch.0.display()), "");
+    let line = |at: usize, text: &str| format!("inside.py:{at}:0: {text}\n");
+    let unknown = "`missing` is not defined here. Check its spelling, or define or import it before this line.";
+    let expected = [
+        line(2, NO_TEXT),
+        line(2, unknown),
+        line(3, SOME),
+        line(3, unknown),
+    ];
+    assert_eq!(said, expected.concat());
+}
+
+/// Every order of the names gives each value to the parameter it names; a
+/// function value takes its arguments by place, whatever they are called.
+#[test]
+fn a_named_argument_reaches_its_parameter_in_every_order() {
+    let scratch = Scratch::new("right_names");
+    let osp = "let grab = take\n\
+        fn last(a: int, b: int) -> int = b\n\
+        fn held(last: (int, int) -> int) -> int = last(b: 1, a: 10)\n\
+        fn first(a: int, b: int) -> int = a\n\
+        print(take(s: \"héllo\", n: 1))\nprint(take(n: 1, s: \"héllo\"))\n\
+        print(grab(n: 0, s: \"abc\"))\nprint(grab(s: \"\", n: 9))\n\
+        print(replace(replacement: \"+\", s: \"a-b\", needle: \"-\"))\nprint(replace(needle: \"-\", replacement: \"+\", s: \"a-b\"))\n\
+        print(\"a-b\".replace(replacement: \"+\", needle: \"-\"))\n\
+        print(take(n: length(s: \"ab\"), s: toUpperCase(s: \"xyz\")))\n\
+        print(last(a: 1, b: 10))\nprint(last(b: 10, a: 1))\nprint(1.last(b: 10))\n\
+        print(held(first))\nprint(held(last: last))\n\
+        fn other(last: (int, int) -> int) -> int = last(x: 3, y: 4)\nprint(other(first))\n\
+        fn local() -> int = {\n    let last = first\n    last(y: 5, x: 6)\n}\nprint(local())\n";
+    let py = "# osprey: flavor=python\ngrab = take\ndef last(a: int, b: int) -> int:\n    return b\n\
+        print(take(s=\"abc\", n=2))\nprint(grab(n=2, s=\"abc\"))\nprint(last(b=-1, a=5))\nprint(last(a=5, b=-1))\n";
+    let answers =
+        "h\nh\n\n\nSuccess(a+b)\nSuccess(a+b)\nSuccess(a+b)\nXY\n10\n10\n10\n1\n10\n3\n5\n";
+    for (file, source, answers) in [
+        ("right.osp", osp, answers),
+        ("right.py", py, "ab\nab\n-1\n-1\n"),
+    ] {
+        for memory in ["--memory=gc", "--memory=arc"] {
+            let mut run = command(&scratch, file, source, &["--run", memory]);
+            let (code, stdout, stderr) = finished(&mut run);
+            assert_eq!((code, stderr.as_str()), (Some(0), ""), "{file} {memory}");
+            assert_eq!(stdout, answers, "{file} {memory}");
+        }
+    }
+}

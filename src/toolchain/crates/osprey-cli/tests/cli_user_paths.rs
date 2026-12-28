@@ -27,6 +27,8 @@ mod own_runtime;
 mod repeatable;
 #[path = "../../testkit.rs"]
 mod testkit;
+#[path = "cases/wrong_calls.rs"]
+mod wrong_calls;
 
 /// A directory of its own, removed when the test ends.
 struct Scratch(PathBuf);

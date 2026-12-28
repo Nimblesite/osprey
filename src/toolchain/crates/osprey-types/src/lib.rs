@@ -164,6 +164,7 @@ pub use builtin_constraints::is_gpu_scalar;
 pub use builtin_docs::{
     builtin_doc_view, builtin_hover_markdown, builtin_names, BuiltinDocView, BuiltinParam,
 };
+pub use builtin_values::place_named;
 pub use builtins::{
     arith_checked, builtin_callback_type, builtin_function_type, builtin_signature,
     c_callback_slot, list_read,

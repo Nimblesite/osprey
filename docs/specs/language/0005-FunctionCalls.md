@@ -38,7 +38,13 @@ A call may instead name every supplied argument:
 let c = add(y: 20, x: 10)
 ```
 
-A declaration call is a call whose callee resolves at that source site to a function or extern declaration. Its named values are reordered to the declaration's parameter order before evaluation. The grammar does not permit positional and named arguments in one argument list. Unknown and duplicate names on declaration calls are not rejected consistently; a named declaration call must use each declared name exactly once.
+A declaration call is a call whose callee resolves at that source site to a function or extern declaration. Its named values are reordered to the declaration's parameter order before evaluation. The grammar does not permit positional and named arguments in one argument list. A named call must use each declared name exactly once. A name that the declaration doesn't have, a name used twice and, in a flavor whose grammar allows it, a call that names only some of its arguments are compile errors at the call:
+
+- `` `add` has no parameter `z`. Its parameters are `x`, `y`. ``
+- `` This call passes `x` to `add` twice. Pass it once. ``
+- `This call names only some of its arguments. Name all of them, or none.`
+
+A built-in's parameters have the names that its documentation shows, and a named call of one, or of a second name for one ([BUILTIN-VALUES](../runtime/0012-Built-InFunctions.md)), follows the same rules. `min` and `max` take no names. The Dart flavor allows a positional and a named argument in one call, as Dart does.
 
 In a UFCS call such as `receiver.f(second: value)`, the receiver supplies the
 first declared parameter. Written names supply the remaining parameters in

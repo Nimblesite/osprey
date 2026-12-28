@@ -77,9 +77,9 @@ print("Extracted any values:\ntest data\n123\nfalse")
 /// Test type comparison workaround since any comparison is complex
 fn compareTypes(_a: any, _b: any) = "Type comparison tested"
 
-let comp1 = compareTypes(a: 42, b: 42)
-let comp2 = compareTypes(a: 42, b: "42")
-let comp3 = compareTypes(a: "test", b: "test")
+let comp1 = compareTypes(_a: 42, _b: 42)
+let comp2 = compareTypes(_a: 42, _b: "42")
+let comp3 = compareTypes(_a: "test", _b: "test")
 
 print("Type comparisons:\nType comparison tested\nType comparison tested\nType comparison tested")
 

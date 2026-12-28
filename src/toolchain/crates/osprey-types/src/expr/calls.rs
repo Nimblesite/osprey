@@ -35,6 +35,9 @@ impl Checker {
         if fname.as_deref() == Some("httpListen") && !arguments.is_empty() && !named.is_empty() {
             return self.infer_timed_http_listen(&ft, arguments, named, env);
         }
+        if self.refuse_argument_names(fname.as_deref(), None, arguments, named, env) {
+            return self.ctx.fresh();
+        }
         if let Some(name) = &fname {
             self.note_passed_conditions(name, arguments, named, env);
         }
@@ -430,6 +433,10 @@ impl Checker {
             }
             None => self.lookup_ident_at(parts.method, env, Some(site)),
         };
+        let (positional, named) = (parts.arguments, parts.named);
+        if self.refuse_argument_names(Some(parts.method), Some(receiver), positional, named, env) {
+            return self.ctx.fresh();
+        }
         let slots = self.open_slots(&ft);
         let tail = match self.ctx.expose(&ft) {
             Type::Fun { params, ret } => Type::fun(params.into_iter().skip(1).collect(), *ret),
@@ -438,7 +445,7 @@ impl Checker {
         let mut args = vec![receiver.clone()];
         args.extend(self.positional_arg_types(&tail, parts.arguments, env));
         let mut named: Vec<_> = parts.named.iter().collect();
-        if let Some(parameters) = self.fn_params.get(parts.method) {
+        if let Some(parameters) = self.parameter_names(parts.method, env) {
             named.sort_by_key(|arg| parameters.iter().position(|name| name == &arg.name));
         }
         for na in named {
@@ -472,7 +479,7 @@ impl Checker {
         named: &[NamedArgument],
         env: &TypeEnv,
     ) -> Vec<Type> {
-        if let Some(pnames) = fname.and_then(|n| self.fn_params.get(n).cloned()) {
+        if let Some(pnames) = fname.and_then(|n| self.parameter_names(n, env)) {
             let mut out = Vec::new();
             for pn in &pnames {
                 if let Some(na) = named.iter().find(|a| &a.name == pn) {

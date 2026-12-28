@@ -412,7 +412,17 @@ impl Parser {
         self.expect(&TokenKind::LParen, "`(`");
         while !matches!(self.peek(), TokenKind::RParen | TokenKind::Eof) {
             let name = if self.at_identifier() && self.peek_at(1) == Some(&TokenKind::Colon) {
+                let position = self.pos();
                 let label = self.expect_ident("argument name");
+                if args
+                    .iter()
+                    .any(|arg: &DartArg| arg.name.as_ref() == Some(&label))
+                {
+                    self.errors.push(crate::SyntaxError {
+                        message: format!("This call passes `{label}` twice. Pass it once."),
+                        position,
+                    });
+                }
                 self.bump();
                 Some(label)
             } else {

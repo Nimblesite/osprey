@@ -13,6 +13,7 @@ use osprey_ast::{Expr, InterpolatedPart, TypeExpr};
 use std::collections::HashMap;
 
 mod apply;
+mod argument_names;
 mod arith;
 mod arms;
 mod callback_arity;

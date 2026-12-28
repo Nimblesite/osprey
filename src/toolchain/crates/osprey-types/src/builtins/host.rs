@@ -172,3 +172,9 @@ pub(crate) fn is_c_callback_slot(name: &str, index: usize) -> bool {
 pub(crate) fn reads_its_call(name: &str) -> bool {
     has_c_callback(name) || matches!(name, "expectAll" | "checkAll")
 }
+
+/// Whether built-in `name` takes its values by place only, so naming one is
+/// refused with the form to write instead [BUILTIN-MIN-MAX-TYPE].
+pub(crate) fn takes_no_names(name: &str) -> bool {
+    matches!(name, "min" | "max")
+}

@@ -4,6 +4,7 @@
 //! argument all behave as they do for a function the program declares, and carry
 //! the builtin's own types, effects and faults. A plain second name
 //! stands for the builtin wherever it is used, so a lazy `map` stays one pipeline.
+//! A call that names a builtin's parameters passes them in their own order.
 //! Left as written: the builtin in a call, and one handed to a builtin's own
 //! callback parameter, which is lowered in place. Implements [BUILTIN-VALUES].
 use crate::ty::Type;
@@ -37,8 +38,15 @@ fn names_a_builtin_value(program: &Program) -> bool {
             AstNode::Expression(Expr::Identifier(name)) if parameters(name).is_some() => {
                 return true;
             }
-            AstNode::Expression(Expr::Call { function, .. }) => {
+            AstNode::Expression(Expr::Call {
+                function,
+                named_arguments,
+                ..
+            }) => {
                 let callee = builtin_name(function).is_some();
+                if callee && !named_arguments.is_empty() {
+                    return true;
+                }
                 let mut children = Vec::new();
                 node.for_each_child(|child| children.push(child));
                 pending.extend(children.into_iter().skip(usize::from(callee)));
@@ -242,6 +250,9 @@ impl Forwarders {
                 if slots.is_none() {
                     self.expression(function);
                 }
+                if let Some(builtin) = self.builtin(function).filter(|_| arguments.is_empty()) {
+                    place_named(builtin, arguments, named_arguments);
+                }
                 self.arguments(slots.unwrap_or_default(), arguments, named_arguments);
             }
             Expr::MethodCall {
@@ -373,6 +384,26 @@ impl Forwarders {
             }),
             position: Some(position),
         };
+    }
+}
+
+/// Put the named arguments of a call of `builtin` after those given by place,
+/// in the order of its parameters, where each parameter left is named once. Any
+/// other call stays as written, for the checker to refuse. Implements
+/// [CALL-ARGUMENTS].
+pub fn place_named(builtin: &str, arguments: &mut Vec<Expr>, named: &mut Vec<NamedArgument>) {
+    let Some(parameters) = crate::builtin_docs::parameter_names(builtin) else {
+        return;
+    };
+    let place = |argument: &NamedArgument| parameters.iter().position(|p| *p == argument.name);
+    let mut places: Vec<_> = named.iter().map(place).collect();
+    places.sort_unstable();
+    let each_once = places
+        .into_iter()
+        .eq((arguments.len()..parameters.len()).map(Some));
+    if each_once && !crate::builtins::takes_no_names(builtin) {
+        named.sort_by_key(place);
+        arguments.extend(named.drain(..).map(|argument| argument.value));
     }
 }
 

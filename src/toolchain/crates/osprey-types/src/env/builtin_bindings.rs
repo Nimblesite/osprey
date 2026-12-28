@@ -20,6 +20,21 @@ impl TypeEnv {
         if self.c_callee(name).is_some() {
             drop(self.frame().c_callees.insert(name.to_owned(), None));
         }
+        if self.is_declaration(name) {
+            let _ = self.frame().declared.insert(name.to_owned(), false);
+        }
+    }
+
+    /// Bind `name` to its function or extern declaration.
+    pub(crate) fn insert_declaration(&mut self, name: &str, scheme: super::Scheme) {
+        self.insert(name, scheme);
+        let _ = self.frame().declared.insert(name.to_owned(), true);
+    }
+
+    /// Whether `name` is a declaration here, not a value of that name.
+    pub(crate) fn is_declaration(&self, name: &str) -> bool {
+        self.lookup(|frame| frame.declared.get(name))
+            .is_some_and(|declared| *declared)
     }
 
     pub(crate) fn mark_builtin(&mut self, name: &str) {
