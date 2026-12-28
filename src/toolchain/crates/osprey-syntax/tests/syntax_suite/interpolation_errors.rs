@@ -149,3 +149,34 @@ fn a_brace_in_a_string_inside_a_text_is_no_end_of_its_code() {
         }
     }
 }
+
+#[test]
+fn a_brace_two_texts_deep_is_no_end_of_the_code_around_it() {
+    for (flavor, start) in [(Flavor::Default, "let s = "), (Flavor::Ml, "s = ")] {
+        for (text, held) in [
+            (r#""${"a${"}"}"}""#, "}"),
+            (r#""${"${"}"}"}""#, "}"),
+            (r#""${"a${"}"}b"}""#, "}"),
+            (r#""${"a${"{"}b"}""#, "{"),
+            (r#""${"a${"${"}é"}"}b"}""#, "}é"),
+        ] {
+            let source = format!("{start}{text}\n");
+            let tree = parse_program_with_flavor(&source, flavor);
+            assert!(
+                tree.errors.is_empty(),
+                "{flavor} {source}: {:?}",
+                tree.errors
+            );
+            let shown = format!("{:?}", tree.program);
+            assert!(
+                shown.contains(&format!("Str({held:?})")),
+                "{flavor} {source}: {shown}"
+            );
+            assert!(!shown.contains("Text(\"}"), "{flavor} {source}: {shown}");
+        }
+        for broken in [r#""${"a${"}"}""#, r#""${"a${"}"}}""#] {
+            let tree = parse_program_with_flavor(&format!("{start}{broken}\n"), flavor);
+            assert!(!tree.errors.is_empty(), "{flavor} {broken}");
+        }
+    }
+}
