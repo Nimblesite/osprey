@@ -162,7 +162,8 @@ $(NATIVE_RUNTIME_STAMP): $(NATIVE_RUNTIME_INPUTS) $(NATIVE_RUNTIME_CONFIG) Makef
 	  run_bg $(CC) $(B) runtime/profiler_sampler.c     -o "$$stage/bin/profiler_sampler.o"; \
 	  run_bg $(CC) $(B) runtime/profiler_store.c       -o "$$stage/bin/profiler_store.o"; \
 	  run_bg $(CC) $(B) runtime/profiler_dump.c        -o "$$stage/bin/profiler_dump.o"; \
-	  run_bg $(CC) $(B) -DOSP_RUNTIME_VERSION='"$(OSPREY_VERSION)"' runtime/profiler_stream.c -o "$$stage/bin/profiler_stream.o"; \
+	  run_bg $(CC) $(B) $(RUNTIME_VERSION_FLAG) runtime/profiler_stream.c -o "$$stage/bin/profiler_stream.o"; \
+	  run_bg $(CC) $(B) $(RUNTIME_VERSION_FLAG) runtime/runtime_version.c -o "$$stage/bin/runtime_version.o"; \
 	  run_bg $(CC) $(B) runtime/profiler_endpoint.c     -o "$$stage/bin/profiler_endpoint.o"; \
 	  run_bg $(CC) -c -fPIC -O2 $(FRAME_POINTERS) -D_FORTIFY_SOURCE=2 -fstack-protector-strong $(WARN_MAX) \
 	        -Wformat -Werror=format-security -Werror=implicit-function-declaration \
@@ -216,7 +217,7 @@ _runtime_wasm: $(ARC_COUNT_H)
 	  $(MKDIR) "$$stage/bin/wasm/arc"; \
 	  for u in $(WASM_ARC_RT_SRC); do \
 	    shim=""; case " $(WASM_ARC_SHIM_SRC) " in *" $$u "*) shim="-include runtime/osp_arc_shim.h";; esac; \
-	    run_bg $(WASM_CC) $(WASM_CFLAGS) $$shim runtime/$$u.c -o "$$stage/bin/wasm/arc/$$u.o"; \
+	    run_bg $(WASM_CC) $(WASM_CFLAGS) $(RUNTIME_VERSION_FLAG) $$shim runtime/$$u.c -o "$$stage/bin/wasm/arc/$$u.o"; \
 	  done; \
 	  run_bg $(WASM_CC) $(WASM_CFLAGS) runtime/memory_ownership.c -o "$$stage/bin/wasm/arc/memory_ownership.o"; \
 	  flush_jobs; \

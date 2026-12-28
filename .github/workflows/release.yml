@@ -141,6 +141,10 @@ jobs:
             os: ubuntu-latest
           - platform: win32-x64
             os: windows-latest
+    # The compiler and every runtime archive are stamped with the release: a compiler refuses
+    # an archive of another one [FFI-LINK-OWN-RUNTIME].
+    env:
+      OSPREY_VERSION: ${{ needs.version.outputs.version }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
@@ -212,8 +216,6 @@ jobs:
           path: src/toolchain/compiler/bin
       - name: Build (Windows)
         if: runner.os == 'Windows'
-        env:
-          OSPREY_VERSION: ${{ needs.version.outputs.version }}
         run: cargo build --manifest-path src/toolchain/Cargo.toml --release -p osprey-cli
 
       - name: Cache WASI sysroot (Linux/macOS)
@@ -317,6 +319,13 @@ jobs:
           fi
           # Downstream (osprey-packages) builds only from released assets [REPO-SPLIT-DISTRIBUTION] (#481):
           # the browser WASI host everywhere, and on Linux/macOS the IR-to-Lean translator with the Lean model it targets.
+          # [FFI-LINK-OWN-RUNTIME] Every archive in the tarball names this release, or its compiler refuses it.
+          for archive in "dist/$staging"/lib*.a; do
+            LC_ALL=C grep -aqxF "osprey-runtime-version=$v" "$archive" || {
+              echo "::error::$(basename "$archive") is not stamped with $v"
+              exit 1
+            }
+          done
           cp src/osprey/examples/wasm/wasi-shim.mjs "dist/$staging/"
           if [[ "$plat" == linux-* || "$plat" == darwin-* ]]; then
             tools=src/toolchain/benchmarks/proof/tools

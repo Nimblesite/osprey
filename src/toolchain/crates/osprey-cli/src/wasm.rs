@@ -140,6 +140,7 @@ pub(crate) fn build_with_options(
             "{lib} not found — run `make -C src/toolchain/website wasm` to build it"
         ))
     })?;
+    drop(crate::linking::read_own_runtime(&archive).map_err(|e| fail(&e))?);
     let obj = compile_object(&scratch_stem(path), &ir)?;
     let linked = link(&obj, &archive, &libdir, out, web_dispatch, &exports);
     drop(std::fs::remove_file(&obj));

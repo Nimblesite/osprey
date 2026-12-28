@@ -107,7 +107,13 @@ runs:
     - name: Build C runtime archives
       if: inputs.build == 'true'
       shell: bash
-      run: make _runtime
+      env:
+        OSPREY_VERSION: ${{ inputs.version }}
+      # [FFI-LINK-OWN-RUNTIME] The archives name the release the compiler below is stamped with.
+      run: |
+        set -euo pipefail
+        if [ -z "${OSPREY_VERSION}" ]; then unset OSPREY_VERSION; fi
+        make _runtime
 
     - name: Build osprey (release)
       id: build-compiler

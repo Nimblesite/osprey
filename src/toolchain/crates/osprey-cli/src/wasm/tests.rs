@@ -291,7 +291,7 @@ fn build_and_run_drive_the_full_driver_with_stub_tools() {
         .ok()
         .and_then(|e| e.parent().map(|p| p.join(RUNTIME_LIB_ARC)));
     if let Some(a) = &archive {
-        std::fs::write(a, b"").expect("write stub archive");
+        std::fs::write(a, crate::linking::own_stamp()).expect("write stub archive");
     }
     let _sysroot = Var::set("OSPREY_WASI_SYSROOT", &sysroot);
     let _tools =

@@ -493,7 +493,8 @@ C_SHIPPED_UNITS = $(sort $(basename $(notdir $(FIB_OBJ_GC) $(HTTP_OBJ_GC) $(FIB_
 # never flushed back, so gcov reported 0% against thousands of passing
 # assertions. The harness now calls __gcov_dump before the child _exits
 # (src/toolchain/compiler/runtime/test_gcov.h), which is what that exemption was waiting for.
-C_COV_EXEMPT ?=
+# runtime_version.c is one constant: it has no line for gcov to count.
+C_COV_EXEMPT ?= runtime_version
 GCOV_TOOL ?= $(shell if $(CC) --version 2>/dev/null | grep -qi clang; then \
     if command -v xcrun >/dev/null 2>&1; then echo "xcrun llvm-cov gcov"; \
     else echo "$$($(CC) -print-prog-name=llvm-cov) gcov"; fi; \

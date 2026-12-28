@@ -37,6 +37,14 @@ functions with `extern` ([IOS-TARGET-CAPABILITIES](iOSCodegen.md#target-capabili
 A directive qualified with a native operating system does not apply to those
 targets.
 
+## The compiler's own runtime [FFI-LINK-OWN-RUNTIME]
+
+A compiler links the C runtime of its own release, wherever it is run from. It looks beside itself and in the folders above it, then in the checkout it was built in and the system library folder, and never in the working directory.
+
+Every runtime archive names the release it was built for. An archive of another release, or one that names none, is an error that names the archive and both releases. The rule covers every target that links an archive or the `wasm32-direct` module. The symbolic runtime of `osprey hunt` is LLVM bitcode and carries no name, so for it only the search order holds.
+
+A checkout and a compiler built in it are both `0.0.0-dev`. Set `OSPREY_VERSION` for both builds, or for neither.
+
 ## Unit Returns [FFI-UNIT-RETURN]
 
 An extern whose return type is `Unit` calls a C `void` function. Its LLVM declaration and call use `void`, with no result register; the caller receives Osprey's `Unit` value. An omitted extern return type also means `Unit`. Declare the actual return type of a C function that returns a value, even when the caller discards it.

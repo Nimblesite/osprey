@@ -183,6 +183,7 @@ fn link(
     if cfg!(target_os = "linux") {
         let _ = command.arg("-Wl,-z,defs").arg("-Wl,-Bsymbolic");
     }
-    let _ = command.args(crate::linking::link_args(ir, source, memory));
+    let libraries = crate::linking::link_args(ir, source, memory).map_err(|error| fail(&error))?;
+    let _ = command.args(libraries);
     crate::native::run_build_step(command, ll)
 }

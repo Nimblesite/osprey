@@ -2,16 +2,21 @@
 
 use std::{collections::BTreeSet, path::Path};
 
+mod version;
+#[cfg(test)]
+pub(crate) use version::own_stamp;
+pub(crate) use version::{compiler_version, read_own_runtime};
+
 /// Assemble the link arguments — everything a compiled binary needs beyond
 /// libc: the prebuilt C runtime static library (the HTTP superset when the
 /// program touches HTTP/WebSocket, else the fiber runtime), OpenSSL for HTTP,
 /// and any `// @link:` / `// @linkdir:` FFI directives (e.g. `-lsqlite3`).
 /// Implements [FFI-LINK-DIRECTIVES].
-pub(super) fn link_args(ir: &str, source: &str, memory: &str) -> Vec<String> {
+pub(super) fn link_args(ir: &str, source: &str, memory: &str) -> Result<Vec<String>, String> {
     let uses_http = uses_http(ir);
     let uses_gpu = ir.contains("@osprey_gpu_");
     let linux_gpu = cfg!(target_os = "linux") && uses_gpu;
-    let mut args: Vec<_> = runtime_archive(uses_http, memory).into_iter().collect();
+    let mut args = vec![runtime_archive(uses_http, memory)?];
     if uses_http {
         args.extend(openssl_flags());
     }
@@ -24,7 +29,7 @@ pub(super) fn link_args(ir: &str, source: &str, memory: &str) -> Vec<String> {
         args.extend(["-ldl", "-pthread"].map(str::to_owned));
     }
     args.extend(source.lines().filter_map(ffi_flag));
-    args
+    Ok(args)
 }
 
 /// Whether a program needs the HTTP archive and OpenSSL: HTTP, WebSocket, or the extern-callable
@@ -50,10 +55,17 @@ pub(crate) const HTTP_RUNTIME_EXTERNS: [&str; 4] = [
 /// library that writes into the shared bridge never asks its host for them.
 pub(crate) const BRIDGE_RUNTIME_EXTERN: &str = "osp_native_";
 
-fn runtime_archive(http: bool, memory: &str) -> Option<String> {
-    let name = if http { "http" } else { "fiber" };
-    find_runtime_lib(&runtime_name(&format!("lib{name}_runtime"), memory))
-        .or_else(|| find_runtime_lib(&runtime_name("libfiber_runtime", memory)))
+fn runtime_archive(http: bool, memory: &str) -> Result<String, String> {
+    let base = if http {
+        "libhttp_runtime"
+    } else {
+        "libfiber_runtime"
+    };
+    let name = runtime_name(base, memory);
+    let archive = find_runtime_lib(&name).ok_or_else(|| {
+        format!("{name} not found beside this compiler; reinstall Osprey, or run `make _runtime` in a checkout")
+    })?;
+    read_own_runtime(&archive).map(|_| archive)
 }
 
 pub(crate) fn runtime_name(base: &str, memory: &str) -> String {
@@ -112,11 +124,18 @@ fn binary32_spelling(spelling: &str) -> String {
 /// The linker flag that reserves an 8 MiB main-thread stack on Windows.
 const WINDOWS_MAIN_STACK: &str = "-Wl,--stack,8388608";
 
-/// System libraries every Windows executable needs beyond libc: an 8 MiB stack,
+/// Keeps the build time out of a Windows executable [TESTING-NATIVE-REPEATABLE].
+const WINDOWS_NO_TIMESTAMP: &str = "-Wl,--no-insert-timestamp";
+
+/// What every Windows executable needs beyond libc: no build time, an 8 MiB stack,
 /// winpthreads, and for HTTP/TLS clients Winsock plus `CryptoAPI` (`CertOpenStore`
 /// for the Windows ROOT certificate store, #492).
 fn windows_platform_flags(http: bool) -> Vec<String> {
-    let mut flags = vec![WINDOWS_MAIN_STACK.into(), "-lpthread".into()];
+    let mut flags = vec![
+        WINDOWS_NO_TIMESTAMP.into(),
+        WINDOWS_MAIN_STACK.into(),
+        "-lpthread".into(),
+    ];
     if http {
         flags.push("-lws2_32".into());
         flags.push("-lcrypt32".into());
@@ -184,9 +203,10 @@ pub(crate) fn unscoped_link_directive(source: &str) -> Option<String> {
     })
 }
 
-/// Search the conventional install/build locations for a runtime static lib:
-/// the working directory's repo layout, then next to the `osprey` executable
-/// and below each of its ancestors (covering arbitrary in-workspace Cargo
+/// Search the conventional install/build locations for a runtime static lib,
+/// never the working directory, which may be another version's checkout
+/// [FFI-LINK-OWN-RUNTIME]: next to the `osprey` executable, then below each of
+/// its ancestors (covering arbitrary in-workspace Cargo
 /// target/profile nesting, release-tarball layouts and an installed
 /// `<prefix>/bin` + `<prefix>/lib` pair such as Homebrew's), the compile-time
 /// workspace as a development fallback, then the system lib dir.
@@ -202,7 +222,8 @@ pub(crate) fn find_runtime_lib(lib: &str) -> Option<String> {
 /// `archive`, unless it was built in a checkout whose runtime sources have
 /// changed since. Mobile build receipts identify the sources in that slice;
 /// other checkout archives retain the conservative source check. A shipped archive has
-/// no sources beside it and is taken as built.
+/// no sources beside it and is taken as built. Either has to be this compiler's
+/// own [FFI-LINK-OWN-RUNTIME].
 pub(crate) fn fresh_runtime(archive: &str) -> Result<String, String> {
     let path = Path::new(archive);
     let built = modified(path);
@@ -215,7 +236,7 @@ pub(crate) fn fresh_runtime(archive: &str) -> Result<String, String> {
             source.display(),
             rebuild_goal(path)
         )),
-        None => Ok(archive.to_owned()),
+        None => read_own_runtime(archive).map(|_| archive.to_owned()),
     }
 }
 
@@ -291,15 +312,7 @@ fn rebuild_goal(archive: &Path) -> String {
 }
 
 pub(super) fn runtime_lib_candidates(lib: &str, executable_dir: Option<&Path>) -> Vec<String> {
-    let mut roots: Vec<_> = [
-        "src/toolchain/compiler/bin",
-        "src/toolchain/compiler/lib",
-        "bin",
-        "../bin",
-        "../../bin",
-    ]
-    .map(|directory| format!("{directory}/{lib}"))
-    .into();
+    let mut roots = Vec::new();
     if let Some(dir) = executable_dir {
         roots.push(dir.join(lib).display().to_string());
         for ancestor in dir.ancestors() {

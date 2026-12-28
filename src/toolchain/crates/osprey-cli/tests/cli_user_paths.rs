@@ -17,6 +17,8 @@ mod doctest_shards;
 #[cfg(unix)]
 #[path = "cases/nesting.rs"]
 mod nesting;
+#[path = "cases/own_runtime.rs"]
+mod own_runtime;
 #[path = "../../testkit.rs"]
 mod testkit;
 

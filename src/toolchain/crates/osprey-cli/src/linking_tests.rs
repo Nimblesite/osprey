@@ -1,6 +1,6 @@
 use super::{
     fresh_runtime, needs_libm, platform_flags, runtime_lib_candidates, windows_platform_flags,
-    WINDOWS_MAIN_STACK,
+    WINDOWS_MAIN_STACK, WINDOWS_NO_TIMESTAMP,
 };
 use std::path::Path;
 use std::time::{Duration, SystemTime};
@@ -18,7 +18,7 @@ fn an_archive_older_than_its_runtime_sources_is_refused_with_the_rebuild() {
     std::fs::create_dir_all(&runtime).expect("runtime");
     let archive = bin.join("libosprey_runtime_macos.a");
     let source = runtime.join("json_codec.c");
-    std::fs::write(&archive, b"!<arch>\n").expect("archive");
+    std::fs::write(&archive, super::own_stamp()).expect("archive");
     std::fs::write(&source, b"int json;\n").expect("source");
     let stamp = |path: &Path, age: u64| {
         let file = std::fs::File::options()
@@ -52,7 +52,9 @@ fn an_archive_older_than_its_runtime_sources_is_refused_with_the_rebuild() {
             "unusable receipts retain conservative freshness checking"
         );
     }
-    let shipped = fresh_runtime("/usr/local/lib/libosprey_runtime_macos.a");
+    let installed = root.join("libosprey_runtime_macos.a");
+    std::fs::write(&installed, super::own_stamp()).expect("installed archive");
+    let shipped = fresh_runtime(&installed.display().to_string());
     std::fs::remove_dir_all(&root).expect("cleanup");
     let message = stale.expect_err("stale archive");
     assert!(
@@ -126,6 +128,7 @@ fn libm_is_linked_for_each_spelling_that_reaches_it_and_nothing_else() {
 fn windows_http_links_winsock_and_crypt32() {
     let plain = windows_platform_flags(false);
     assert!(plain.contains(&WINDOWS_MAIN_STACK.to_owned()));
+    assert!(plain.contains(&WINDOWS_NO_TIMESTAMP.to_owned()));
     assert!(plain.contains(&"-lpthread".to_owned()));
     assert!(!plain.contains(&"-lws2_32".to_owned()));
     assert!(!plain.contains(&"-lcrypt32".to_owned()));

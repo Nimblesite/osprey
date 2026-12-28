@@ -3,6 +3,7 @@
 use crate::executable_cache::{ensure_cached_executable, test_cache_path};
 use crate::linking::link_args;
 use crate::project::CompilationInput;
+use crate::toolchain::{fail, Scratch};
 use std::path::{Path, PathBuf};
 use std::process::{Command, ExitCode};
 
@@ -43,9 +44,9 @@ pub(crate) fn execute_native(
 pub(crate) fn enter_test_scratch(
     command: &mut Command,
     input: &CompilationInput,
-) -> Result<Option<crate::toolchain::Scratch>, ExitCode> {
+) -> Result<Option<Scratch>, ExitCode> {
     let scratch = crate::test_discovery::is_test_file(Path::new(input.display_path()))
-        .then(|| crate::toolchain::Scratch::new(input.display_path(), "run"))
+        .then(|| Scratch::new(input.display_path(), "run"))
         .transpose()?;
     if let Some(directory) = &scratch {
         let _ = command.current_dir(&directory.path);
@@ -95,12 +96,18 @@ pub(super) fn build_input(
     options: NativeOptions<'_>,
 ) -> Result<(), ExitCode> {
     let ir = cached::ir(input, options)?;
-    let ll = write_ir(input.debug_path(), exe, &ir, options.debug.preserve_ir)?;
-    let result = build_ir(&ll, &ir, input, exe, options);
-    if !options.debug.preserve_ir {
-        drop(std::fs::remove_file(&ll));
-    }
-    result
+    let scratch = Scratch::new(input.debug_path(), "build")?;
+    let ll = if options.debug.preserve_ir {
+        sidecar(exe, ".ll")
+    } else {
+        // clang writes this name into the binary, so only the folder is unique
+        // to the process [TESTING-NATIVE-REPEATABLE].
+        scratch
+            .path
+            .join(format!("{}.ll", stem_of(input.debug_path())))
+    };
+    crate::toolchain::write(&ll, &ir)?;
+    build_ir(&ll, &ir, input, exe, options)
 }
 
 fn build_ir(
@@ -114,26 +121,13 @@ fn build_ir(
         return symbols::build(ll, ir, input.source(), exe, options);
     }
     let object = cached::object(input, ll, options)?;
-    let link = link_args(ir, input.source(), options.memory);
+    let link = link_args(ir, input.source(), options.memory).map_err(|e| fail(&e))?;
     let Some(object) = object else {
         return lowering::lower(ll, exe, options, &link);
     };
     let mut command = ir_driver(&object, exe, options);
     let _ = command.args(link);
     run_build_step(command, ll)
-}
-
-fn write_ir(path: &str, exe: &Path, ir: &str, preserve: bool) -> Result<PathBuf, ExitCode> {
-    let ll = if preserve {
-        sidecar(exe, ".ll")
-    } else {
-        std::env::temp_dir().join(format!("{}.ll", scratch_stem(path)))
-    };
-    std::fs::write(&ll, ir.as_bytes()).map_err(|error| {
-        eprintln!("error: cannot write IR to {}: {error}", ll.display());
-        ExitCode::FAILURE
-    })?;
-    Ok(ll)
 }
 
 pub(crate) fn ir_driver_flags(input: &Path, options: NativeOptions<'_>) -> Vec<String> {
