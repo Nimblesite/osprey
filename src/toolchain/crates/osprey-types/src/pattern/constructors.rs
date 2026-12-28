@@ -3,6 +3,7 @@
 use super::ctor_owner_ty;
 use super::is_result;
 use super::is_result_variant;
+use super::starts_uppercase;
 use crate::check::Checker;
 use crate::env::TypeEnv;
 use crate::error::TypeError;
@@ -13,16 +14,23 @@ use osprey_ast::{Expr, MatchArm, Pattern};
 use std::collections::BTreeMap;
 
 impl Checker {
-    /// The error of a pattern naming a case `name` that no type has: a match on a
-    /// union says which union lacks it ([PATTERN-CASE-NAMES]).
-    fn unknown_case(&mut self, name: &str, disc: &Type) -> TypeError {
+    /// When `name` looks like a variant (capitalised) but the discriminant is a
+    /// known union that has no such variant, return the union's name — a
+    /// lower-case identifier is an ordinary catch-all binding instead.
+    pub(super) fn unknown_variant_owner(&mut self, name: &str, disc: &Type) -> Option<String> {
+        if !starts_uppercase(name) {
+            return None;
+        }
         match self.ctx.expose(disc) {
-            Type::Con { name: owner, .. } if self.union_variants.contains_key(&owner) => {
-                TypeError::new(format!(
-                    "unknown variant in match expression: variant `{name}` is not defined in type `{owner}`"
-                ))
+            Type::Con { name: owner, .. } => {
+                let variants = self.union_variants.get(&owner)?;
+                if variants.iter().any(|v| v == name) {
+                    None
+                } else {
+                    Some(owner)
+                }
             }
-            _ => TypeError::unknown_constructor(name, ", so this pattern can never match"),
+            _ => None,
         }
     }
 
@@ -56,8 +64,10 @@ impl Checker {
             return;
         }
         let Some((args, declared, owner, is_record)) = self.ctor_instance(name) else {
-            let error = self.unknown_case(name, disc);
-            self.errors.push(error);
+            self.errors.push(TypeError::unknown_constructor(
+                name,
+                ", so this pattern can never match",
+            ));
             for f in fields {
                 let fv = self.ctx.fresh();
                 local.insert(f.clone(), Scheme::mono(fv));
@@ -224,8 +234,10 @@ impl Checker {
         local: &mut TypeEnv,
     ) {
         let Some((args, declared, owner, record)) = self.ctor_instance(name) else {
-            let error = self.unknown_case(name, disc);
-            self.errors.push(error);
+            self.errors.push(TypeError::unknown_constructor(
+                name,
+                ", so this pattern can never match",
+            ));
             return;
         };
         let owner_ty = ctor_owner_ty(owner, args, declared.iter().cloned().collect(), record);

@@ -1,6 +1,7 @@
 //! Exhaustiveness and redundancy of match arms.
 
 use super::is_result_variant;
+use super::starts_uppercase;
 use crate::check::Checker;
 use crate::error::TypeError;
 use crate::ty::names;
@@ -178,11 +179,10 @@ impl Checker {
         }
     }
 
-    /// A bare binding is a variable unless it names a variant. Its capitals say
-    /// nothing: Dart allows `var Foo`, and a flavor that reads a capitalised name
-    /// as a case lowers it to a constructor ([PATTERN-CASE-NAMES]).
+    /// A bare binding is a genuine variable (not a variant) when it is lower-case
+    /// and names no variant.
     fn is_variable_binding(&self, name: &str) -> bool {
-        !is_result_variant(name) && !self.names_variant(name)
+        !starts_uppercase(name) && !self.names_variant(name)
     }
 
     /// Whether a bare name selects a user variant, payload or not, as ML's
