@@ -71,5 +71,5 @@ module Theorems
     (** Every declaration of a `lean4export` certificate, checked by the kernel
         before any later line may name one. *)
     library (request, env, path) = match readFile (request.root + "/" + path)
-        Error message => Error(message = "cannot read the library `${path}`: ${message}")
+        Error _ => Error(message = "cannot read the library `${path}` from the project root")
         Success text => Checked::exported (env, text)

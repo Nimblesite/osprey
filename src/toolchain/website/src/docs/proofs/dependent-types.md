@@ -82,6 +82,12 @@ The program prints `admin true, guest false, via editor ada as editor reads`. Sw
 access.ospml:11:5: dependent/kernel: type mismatch: `a` has type `Admin` but `Editor` was expected
 ```
 
+### Checked add, as examples
+
+The same project has a second module, `sums.ospml`. It reads a library of Lean definitions that the kernel checks first, defines checked 64-bit addition from them with `def`, and states eight pairs as theorems, such as "the largest number plus one faults". The kernel computes each one. The program's second line is `largest 9223372036854775807`.
+
+Those eight pairs are examples, not a proof: nothing here says the definition is right for every pair, and the compiler's own checked add is not generated from it yet.
+
 ## What is checked today
 
 - The kernel proves the theorems. It does not yet prove that `canRead` follows them: no Osprey function's type mentions a value yet. Connecting the two is the next step in the [dependent types specification](/spec/0049-dependenttypesandproofs/).
