@@ -126,10 +126,13 @@ function assertProofGraph(proof) {
     assert.match(graph, new RegExp(`^_test_gate_${gate}: \\$\\(PROOF_BATCH_TARGETS\\)\n\t${part}=proofs bash scripts/proof/${gate}\\.sh "`, 'm'))
     assert.equal(matrixRows(proof).filter((row) => (row.gates ?? '').split(' ').includes(target)).length, 1, `${target} runs in one row`)
   }
+  // A test without a theorem: it replays nothing, so it runs once and no gate counts it.
+  const tests = graph.match(/^PROOF_COMMAND_TESTS := (.+)$/m)[1].split(' ')
+  for (const target of tests) assert.equal(matrixRows(proof).filter((row) => (row.gates ?? '').split(' ').includes(target)).length, 1, `${target} runs in one row`)
   // A slow gate may split across rows by kernel backend (PROOF_BACKENDS); every
   // gate still replays on every backend exactly once.
   const backends = ['gc', 'arc', 'wasm']
-  const split = matrixRows(proof).flatMap((row) => (row.gates ?? '').split(' ').filter((target) => target && !audits.includes(target) && !mutants.includes(target))
+  const split = matrixRows(proof).flatMap((row) => (row.gates ?? '').split(' ').filter((target) => target && !audits.includes(target) && !mutants.includes(target) && !tests.includes(target))
     .flatMap((gate) => (row.backends ? row.backends.split(' ') : backends).map((backend) => `${gate} ${backend}`)))
   assert.deepEqual([...split].sort(), gates.flatMap((gate) => backends.map((backend) => `_test_gate_${gate} ${backend}`)).sort(),
     'each gate runs on each backend in exactly one part')
