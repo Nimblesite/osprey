@@ -29,6 +29,8 @@
 # refused: runtime.ArcCountProofs: every_sequence: `wanted` is the same three rules written again on Nat, and `real`, the order of the calls, is written in the proof and not taken from the C
 # refused: runtime.ArcCountProofs: uncounted_untouched, immortal_stays: read the first branch of each rule back
 # refused: EmittedArcCount: let_go_parked, let_go_last, hold_parked, hold_largest: take no input
+# refused: runtime.ArcCountProofs: reuse_is_the_last_owners, as a statement about `reusable`: it stays true, word for word, for a rule with the size test removed and for a rule that never reuses (Lean accepts both). What it does hold to account is `dup`: a `dup` that turns the largest count into 1 makes it false
+# refused: runtime.ArcCountProofs: model_reuses_as_the_rule: `reusesBlock` is `reusable` written again on Nat, so it says the two copies agree and nothing that either must satisfy
 # refused: EmittedFiberLifetime: every_trace: assumes that no call comes from a thread without a hold, and nothing in the shipped code or in a theorem shows it. Calls run one at a time in it, and fibers run on threads of their own
 # refused: bounded.IntervalMathProofs: quotient_known, remainder_known: the conditions of the code, said of each number in the range and not of its ends. They also hide that a range of divisors below zero is refused although every quotient and remainder by it is known
 # refused: runtime.DeadlineRulesProofs: finally_runs_to_its_end, finally_is_closed_again, committed_result_stays, late_work_ends, late_result_is_refused, ended_stays_ended, never_without_a_deadline: about `run`, a model of the order of the calls written by hand in the proof and not taken from the C
