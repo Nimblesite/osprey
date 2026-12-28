@@ -14,10 +14,23 @@ BINARY = ["+", "-", "*", "/"]
 def leaf(rng):
     return rng.choice(["x"] * 3 + LEAF_NUMBERS)
 
+def signed(rng):
+    """Signs beside powers without a bracket: `-2 ^ -3 ^ 2 * -x` is where a sign can go to the wrong number."""
+    sign = lambda: rng.choice(["-", "-", "", "--"])
+    power = f" ^ {sign()}{rng.choice('123')}" + rng.choice(["", "", " ^ 2"])
+    return f"{sign()}{rng.choice(['x', 'x', '2', '1.5'])}{power} {rng.choice(BINARY)} {sign()}{rng.choice(['x', '3', '0.5'])}"
+
+def unbracketed(rng):
+    """A row of terms without a bracket: `5 * x - 2 * x + x` is (5x - 2x) + x."""
+    terms = [rng.choice(["x", "x", "2", "0.5", "4 * x", "x ^ 2"]) for _ in range(rng.randint(3, 5))]
+    return terms[0] + "".join(f" {rng.choice(BINARY)} {term}" for term in terms[1:])
+
 def expr(rng, depth):
     if depth <= 0 or rng.random() < 0.25:
         return leaf(rng)
     kind = rng.random()
+    if kind < 0.2:
+        return rng.choice([signed, unbracketed])(rng)
     if kind < 0.45:
         return f"({expr(rng, depth - 1)}) {rng.choice(BINARY)} ({expr(rng, depth - 1)})"
     if kind < 0.55:
@@ -55,6 +68,7 @@ BROKEN = [
     lambda r: f"d/dx tan (x) at 1",
     lambda r: "d/dx x ^ x at 2",
     lambda r: "d/dx at 2",
+    lambda r: f"d/dx {expr(r, 2)} at 2 * x",
     lambda r: f"d/dx x + at 2",
 ]
 

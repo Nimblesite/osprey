@@ -1,11 +1,16 @@
 // The derivative with respect to x of a formula, worked out by Deezl's rules at compile time.
 open = "$" + "{"
 e = syntax "e"
-intTok = token "int" [maybe "-", some digit]
-decTok = token "dec" [maybe "-", some digit, ".", some digit]
+// a power has one part below it and one above, so -2^2 is -(2^2) and 2^-3^2 is 2^(-(3^2)), as in mathematics
+base = syntax "base"
+raised = syntax "raised"
+exponent = syntax "exponent"
+intTok = token "int" [some digit]
+decTok = token "dec" [some digit, ".", some digit]
 binaries = ["plus", "minus", "times", "divide", "power"]
 functions = ["sin", "cos", "exp", "sqrt"]
-allForms = listConcat (binaries, functions)
+unaries = listConcat (["negate"], functions)
+allForms = listConcat (binaries, unaries)
 
 constant_ v = "{" + v + "} is constant"
 flat_ v = "{" + v + "} is flat"
@@ -26,6 +31,7 @@ zeroIfConstant name = where "d" name ["{node} is constant"] "0.0"
 // flat means the derivative is a constant, so x is not used and the parameter is written _x
 flatOf name = when (flat_ "n") [a name (headPair ()), flat_ "l", flat_ "r"]
 flatTimes = [when (flat_ "n") [a "times" (headPair ()), constant_ "l", flat_ "r"], when (flat_ "n") [a "times" (headPair ()), flat_ "l", constant_ "r"]]
+flatNegate = when (flat_ "n") [a "negate" (headArg ()), flat_ "u"]
 flatDivide = when (flat_ "n") [a "divide" (headPair ()), flat_ "l", constant_ "r"]
 
 // the rules that drop a term: 0 + t, t - 0 and 1 * t are written as t
@@ -35,7 +41,8 @@ sumRules = [
     also "d" "plus" "({left @d}) + ({right @d})",
     where "d" "minus" [a "minus" (leftPart ()), constant_ "l"] "0.0 - ({right @d})",
     where "d" "minus" [a "minus" (rightPart ()), constant_ "r"] "{left @d}",
-    also "d" "minus" "({left @d}) - ({right @d})"]
+    also "d" "minus" "({left @d}) - ({right @d})",
+    also "d" "negate" "0.0 - ({u @d})"]
 productRules = [
     where "d" "times" [a "times" (pairPart ()), constant_ "l", variable_ "r"] "{left}",
     where "d" "times" [a "times" (leftPart ()), constant_ "l"] "({left}) * ({right @d})",
@@ -53,23 +60,32 @@ grammar = [
     reserve functions,
     is program "slope" ["d/dx", called "f" e, "at", called "p" e] (slopeText "x"),
     but "slope" [a "slope" ["node node", "f f"], flat_ "f"] (slopeText "_x"),
-    is e "int" [called "n" intTok] "{n}.0",
-    is e "dec" [called "n" decTok] "{n}",
-    is e "var" [called "v" name] "{v}",
+    refuse "The point must be a number, without x." [a "slope" ["node n", "p p"], no (constant_ "p")],
+    is base "int" [called "n" intTok] "{n}.0",
+    is base "dec" [called "n" decTok] "{n}",
+    is base "var" [called "v" name] "{v}",
     refuse "{v} has no rule. The derivative here is with respect to x only." [a "var" ["node n", "v v"], apart "v" "=x"],
-    infixRight e "power" ["^"] "pow ({left}, {right})",
-    infix e "times" ["*"] "({left}) * ({right})",
+    is raised "power" [called "left" base, "^", called "right" exponent] "pow ({left}, {right})",
+    pass e [base],
+    pass e [raised],
+    pass exponent [base],
+    pass exponent [raised],
+    is exponent "below" ["-", called "u" exponent] "0.0 - ({u})",
+    is e "negate" ["-", called "u" e] "0.0 - ({u})",
+    // the first form binds tightest: a / b * c is (a / b) * c, and a - b + c is (a - b) + c
     infix e "divide" ["/"] "({left}) / ({right})",
-    infix e "plus" ["+"] "({left}) + ({right})",
+    infix e "times" ["*"] "({left}) * ({right})",
     infix e "minus" ["-"] "({left}) - ({right})",
-    pass e ["(", e, ")"],
-    is e "sin" ["sin", "(", called "u" e, ")"] "sin ({u})",
-    is e "cos" ["cos", "(", called "u" e, ")"] "cos ({u})",
-    is e "exp" ["exp", "(", called "u" e, ")"] "exp ({u})",
-    is e "sqrt" ["sqrt", "(", called "u" e, ")"] "sqrt ({u})",
+    infix e "plus" ["+"] "({left}) + ({right})",
+    pass base ["(", e, ")"],
+    is base "sin" ["sin", "(", called "u" e, ")"] "sin ({u})",
+    is base "cos" ["cos", "(", called "u" e, ")"] "cos ({u})",
+    is base "exp" ["exp", "(", called "u" e, ")"] "exp ({u})",
+    is base "sqrt" ["sqrt", "(", called "u" e, ")"] "sqrt ({u})",
     also "d" "int" "0.0",
     also "d" "dec" "0.0",
     also "d" "var" "1.0",
+    constantFn "below",
     when (constant_ "n") [a "int" ["node n"]],
     when (constant_ "n") [a "dec" ["node n"]],
     when (variable_ "n") [a "var" ["node n"]],
@@ -77,10 +93,10 @@ grammar = [
     when (flat_ "n") [a "var" ["node n"]],
     refuse "The exponent of a power must be a constant here. Its derivative is not covered." [a "power" (rightPart ()), no (constant_ "r")]]
 
-rules = listConcat (listConcat (mapList (binaries, constantOf), mapList (functions, constantFn)),
+rules = listConcat (listConcat (mapList (binaries, constantOf), mapList (unaries, constantFn)),
     listConcat (mapList (allForms, zeroIfConstant), listConcat (sumRules, productRules)))
 
-flats = listConcat (listConcat (mapList (["plus", "minus"], flatOf), flatTimes), [flatDivide])
+flats = listConcat (listConcat (mapList (["plus", "minus"], flatOf), flatTimes), [flatDivide, flatNegate])
 chains = listConcat (chain "sin" "cos (x)" "cos ({u}) * ({u @d})", listConcat (
     chain "cos" "0.0 - sin (x)" "(0.0 - sin ({u})) * ({u @d})", listConcat (
     chain "exp" "exp (x)" "exp ({u}) * ({u @d})", chain "sqrt" "1.0 / (2.0 * sqrt (x))" "({u @d}) / (2.0 * sqrt ({u}))")))

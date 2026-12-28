@@ -1,0 +1,3 @@
+Line 1: The point must be a number, without x.
+  d/dx x*x at 2*x (line 1)
+  nothing says: 2*x is constant
