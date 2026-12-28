@@ -35,8 +35,8 @@ class Wire:
     "" if none; `serve` serves a file at `/media`, or a folder's files by
     name, on that address and returns its port or a negative reason;
     `unserve` stops it (0, or -1). `render` turns an audio file into a
-    visualiser video as HLS and returns the folder holding `media.m3u8`, ""
-    when it cannot ([FFI-MEDIA-RENDER]); `unrender` stops that render and
+    visualiser video as HLS and returns the folder holding `media.m3u8`, or an
+    `Error` saying why it cannot ([FFI-MEDIA-RENDER]); `unrender` stops that render and
     deletes the folder (0, or -1)."""
     def dial(host: str, port: int, timeout_ms: int) -> int:
         """Dials `host` on `port` for a TLS session, giving up after `timeout_ms`.
@@ -257,20 +257,27 @@ class Wire:
         """
         ...
 
-    def render(audio: str) -> str:
-        """Turns `audio` into a visualiser video; the folder holding `media.m3u8`, or "".
+    def render(audio: str) -> Result[str, str]:
+        """Turns `audio` into a visualiser video; the folder holding `media.m3u8`, or why not.
 
         # Examples
         ```osprey
+        def told(rendered):
+            match rendered:
+                case Success(value=folder):
+                    return "ok " + folder
+                case Error(message=reason):
+                    return "error " + reason
+
         def show():
             @handler(Wire)
             class lab:
                 def render(audio):
-                    return "/tmp/render-1" if audio != "/silence.mp3" else ""
+                    return Success(value="/tmp/render-1") if audio != "/silence.mp3" else Error(message="mediaRender: /silence.mp3: ffprobe reports no duration")
 
             song = lab(lambda: perform(Wire.render("/Users/me/Music/Blue Monday.mp3")))
             silence = lab(lambda: perform(Wire.render("/silence.mp3")))
-            print(f"[{song}] [{silence}]")
+            print(f"{told(song)}\\n{told(silence)}")
         match attempt(show):
             case Success(_):
                 pass
@@ -278,7 +285,8 @@ class Wire:
                 print(e)
         ```
         ```output
-        [/tmp/render-1] []
+        ok /tmp/render-1
+        error mediaRender: /silence.mp3: ffprobe reports no duration
         ```
         """
         ...
@@ -362,11 +370,7 @@ class Native:
         return fileServerStop(port)
 
     def render(audio):
-        match mediaRender(audio):
-            case Success(value=folder):
-                return folder
-            case Error():
-                return ""
+        return mediaRender(audio)
 
     def unrender(folder):
         return mediaUnrender(folder)
