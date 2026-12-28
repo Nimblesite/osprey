@@ -1,34 +1,51 @@
 import FiberDeadline
-/-! [IR-LEAN-DEADLINE-RELEASE] One case of each theorem in `EmittedLinuxDeadline.lean` and `EmittedWindowsDeadline.lean`: its name,
-and whether the case holds of the emitted code. scripts/proof/deadline-release-ir-lean.sh breaks the C and expects a `false`,
-which shows that the claim is false of the broken code, and not only that its proof stopped working. It proves nothing. -/
+/-! [IR-LEAN-DEADLINE-RELEASE] The theorem of `EmittedLinuxDeadline.lean` and `EmittedWindowsDeadline.lean`, decided for some
+calls: a name for them, and whether the claim holds of the emitted code there. scripts/proof/deadline-release-ir-lean.sh breaks
+the C and expects a `false`, which shows that the claim is false of the broken code, and not only that its proof stopped
+working. The same claim has to be false when one function does nothing but give one answer. It proves nothing. -/
 open LlvmSubset FiberDeadline
 namespace DeadlineCases
 
-/-- A fiber that has just started, with its cutoff at 5. -/
-def fresh : Fiber := ⟨true, false, false, 0, 5, 1⟩
+/-- A fiber that has not begun, with its cutoff at 5. -/
+def fresh : Fiber := ⟨true, false, false, 0, 5, 0⟩
 
-variable {Clock : Type} (call : Op → Clock → Fiber → Option (Int × Fiber)) (started : Fiber → Option Fiber) (run : Op → Clock → M Val) (early tie unread : Clock)
+variable {Clock : Type} (call : Op → Clock → Fiber → Option (Int × Fiber)) (started : Fiber → Option Fiber) (run : Op → Clock → M Val)
+  (late : Clock → Bool) (early tie unread : Clock)
 
-/-- `check` holds of what `op` leaves, and `op` answers 1. -/
-def once (op : Op) (clock : Clock) (check : Fiber → Bool) : Bool :=
-  match call op clock fresh with
-  | some (1, left) => check left
-  | _ => false
+/-- The claim about a fiber, after these calls and at this clock. -/
+def holds (events : List (Op × Clock)) (now : Clock) : Bool :=
+  match (started fresh).bind (history call events) with
+  | some (heard, g) => decide (Exact fresh events heard (late now = true) (fun op => (call op now g).map (·.1)) g.armed)
+  | none => false
+
+/-- The claim about a thread that runs no fiber. -/
+def holdsOutside : Bool :=
+  [Op.enter, .leave, .poll, .ended, .commit].all fun op =>
+    match run op tie (outsideMemory 1) with
+    | .ok (.int answer, left) => answer == (if op = .commit then 1 else 0) && decide (left.mem.take 2 = (outsideMemory 1).mem)
+    | _ => false
 
 def cases : List (String × Bool) :=
-  let once := once call
-  let after := answerAfter call
-  [("late_result_is_refused", once .poll tie fun f => after [(.enter, early)] .commit early f == some 0),
-  ("ended_stays_ended", once .poll tie fun f => after [(.enter, early), (.leave, early)] .poll early f == some 1),
-  ("accepted_result_stays", once .commit early fun f => after [(.enter, early), (.leave, early)] .poll tie f == some 0),
-  ("finally_is_never_ended", after [(.enter, early), (.enter, early), (.leave, early)] .poll tie fresh == some 0),
-  ("late_work_ends", [tie, unread].all fun late => after [(.poll, early)] .poll late fresh == some 1),
-  ("never_ended_early", after [(.poll, early)] .poll early fresh == some 0),
-  ("skipped_poll_loses_nothing",
-    ((started fresh).bind (history call [(.enter, early), (.leave, early)])).map (fun f => f.armed != 0) == some true),
-  ("outside_a_fiber_nothing_ends", match run .commit early (outsideMemory 1) with | .ok (.int 1, _) => true | _ => false)]
+  let holds := holds call started late
+  [("result_after_the_end", holds [(.poll, tie), (.enter, early)] early),
+  ("end_is_kept", holds [(.poll, tie)] early),
+  ("result_is_kept", holds [(.commit, early)] tie),
+  ("inside_a_finally", holds [(.enter, early), (.enter, early), (.leave, early)] tie),
+  ("clock_that_fails", holds [(.poll, early)] unread),
+  ("before_the_cutoff", holds [] early),
+  ("after_a_finally", holds [(.enter, early), (.leave, early)] tie)]
 
-def report : IO Unit := (cases call started run early tie unread).forM fun (name, holds) => IO.println s!"{name} {holds}"
+/-- One function does nothing and always gives the same answer, or no fiber is ever begun. The claim has to be false. -/
+def useless : List (String × Bool) :=
+  let refused call started := (cases call started late early tie unread).any (!·.2)
+  ("refuses_useless_begin", refused call some) ::
+  [("enter", Op.enter), ("leave", .leave), ("poll", .poll), ("ended", .ended), ("commit", .commit)].flatMap fun (name, broken) =>
+    [0, 1].map fun answer =>
+      (s!"refuses_useless_{name}_{answer}", refused (fun op clock f => if op = broken then some (answer, f) else call op clock f) started)
+
+def report : IO Unit := do
+  for (name, holds) in cases call started late early tie unread ++ [("outside_a_fiber", holdsOutside run tie)] ++
+      useless call started late early tie unread do
+    IO.println s!"{name} {holds}"
 
 end DeadlineCases

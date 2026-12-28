@@ -250,6 +250,62 @@ fn an_agreement_is_only_over_integers() {
     refuses("", &float, agreement);
 }
 
+/// The Lean side calls a definition by the name it has there: inside its namespace, or at the root when it has none.
+#[test]
+fn an_agreement_calls_a_definition_where_lean_has_it() {
+    let double = "def double (a : Int64) : Int64 := a + a\n";
+    for (head, tail, called) in [
+        ("", "", "(double p0)"),
+        ("namespace Other\n", "end Other\n", "(Other.double p0)"),
+        (
+            "namespace app.Case\n",
+            "end app.Case\n",
+            "(app.Case.double p0)",
+        ),
+    ] {
+        let source = [head, double, tail].concat();
+        let lean = Lean::read("Case.lean", &source).expect(&source);
+        let both = lean.agreement().expect(&source);
+        assert!(both.lean.starts_with("import Case\n"), "{}", both.lean);
+        assert!(both.lean.contains(called), "no {called} in:\n{}", both.lean);
+        assert!(both.rust.contains("generated::double(p0)"), "{}", both.rust);
+    }
+}
+
+#[test]
+fn a_command_that_is_no_definition_is_refused_where_it_stands() {
+    let cases = [
+        (
+            "/-- Doc. -/\n5\n",
+            "2:0: UnsupportedCommand: this does not begin a command",
+        ),
+        (
+            "private 5\n",
+            "1:8: UnsupportedCommand: this does not begin a command",
+        ),
+        (
+            "private theorem no : True := trivial\n",
+            "1:8: UnsupportedCommand: `theorem` does not begin a command",
+        ),
+    ];
+    refuses("", &cases, c);
+}
+
+/// A blank line in a comment has none of the indentation that the other lines share.
+#[test]
+fn a_comment_keeps_its_blank_lines_and_its_layout() {
+    let source =
+        "/-- Doubles.\n\n    # Examples\n      two -/\ndef double (a : Int64) : Int64 := a + a\n";
+    let written = rust(source).expect("the fragment");
+    let comment: Vec<&str> = written
+        .lines()
+        .filter(|line| line.starts_with("///"))
+        .map(str::trim_end)
+        .collect();
+    let wanted = ["/// Doubles.", "///", "/// # Examples", "///   two"];
+    assert_eq!(comment, wanted, "{written}");
+}
+
 #[test]
 fn the_llvm_target_refuses_a_source_it_cannot_read() {
     let head = "import llvm_ops\nopen Llvm\nnamespace codegen.M\n/-- Doc. -/\n@[inline] def g (a : BitVec w) : BitVec w × Bool := (a, true)\n/-- Doc. -/\n";

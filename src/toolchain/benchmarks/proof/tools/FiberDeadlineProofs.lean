@@ -74,192 +74,91 @@ def said (op : Op) (clock : Clock) (f : Fiber) : Int :=
 
 end
 
+/-- A result is refused exactly when the time was found to be up before or the deadline ends the work now. -/
+theorem refused_iff (timed : Bool) (may was late : Prop) [Decidable may] [Decidable was] [Decidable late] :
+    (if (!timed || !(decide was || (decide may && (decide was || decide late)))) = true then 1 else 0 : Int) =
+      if timed = true ∧ (was ∨ (may ∧ late)) then 0 else 1 := by
+  cases timed <;> by_cases may <;> by_cases was <;> by_cases late <;> simp [*]
+
 section
 variable {Clock : Type} {call : Op → Clock → Fiber → Option (Int × Fiber)} {past : Clock → Int → Bool}
   (steps : ∀ op clock f, call op clock f = some (said past op clock f, stepped past op clock f))
 include steps
 
-/-- What holds of a fiber and is kept steps by each of some calls holds after them, and the code never faults on the way. -/
-theorem kept (Holds : Fiber → Prop) (events : List (Op × Clock)) (step : ∀ e ∈ events, ∀ f, Holds f → Holds (stepped past e.1 e.2 f)) :
-    ∀ f, Holds f → ∃ g, history call events f = some g ∧ Holds g := by
+/-- What any calls leave of a fiber, said with their own answers. -/
+theorem after_history (events : List (Op × Clock)) : ∀ f, f.armed = oneIf (f.timed && !f.committed && isOpen f.shields) →
+    ∃ heard g, history call events f = some (heard, g) ∧ g.timed = f.timed ∧ g.cutoff = f.cutoff ∧
+      g.shields % ((2 ^ 64 : Nat) : Int) = (f.shields + opened events) % ((2 ^ 64 : Nat) : Int) ∧
+      (g.expired = true ↔ WasLate f heard) ∧
+      (f.timed = true → (g.committed = true ↔ f.committed = true ∨ (Op.commit, 1) ∈ heard)) ∧
+      g.armed = oneIf (g.timed && !g.committed && isOpen g.shields) := by
   induction events with
-  | nil => intro f holds; exact ⟨f, rfl, holds⟩
+  | nil => intro f armed; exact ⟨[], f, rfl, rfl, rfl, congrArg (· % _) (Int.add_zero _).symm, by simp [WasLate], by simp, armed⟩
   | cons event rest ih =>
-    intro f holds
+    intro f armed
     obtain ⟨op, clock⟩ := event
-    obtain ⟨g, ran, holds⟩ := ih (fun e found => step e (List.mem_cons_of_mem _ found)) _ (step _ List.mem_cons_self f holds)
-    exact ⟨g, by rw [history, steps]; exact ran, holds⟩
-
-theorem answer_of {Holds : Fiber → Prop} {events : List (Op × Clock)} {f : Fiber} {op : Op} {clock : Clock} {answer : Int}
-    (ran : ∃ g, history call events f = some g ∧ Holds g) (says : ∀ g, Holds g → said past op clock g = answer) :
-    answerAfter call events op clock f = some answer := by
-  obtain ⟨g, ran, holds⟩ := ran
-  rw [answerAfter, ran]
-  show (call op clock g).map (·.1) = _
-  rw [steps, ← says g holds]; rfl
-
-/-- The counter holds, as a word, the clauses open before and those the calls opened. -/
-theorem counted (events : List (Op × Clock)) : ∀ f g, history call events f = some g →
-    g.shields % ((2 ^ 64 : Nat) : Int) = (f.shields + opened events) % ((2 ^ 64 : Nat) : Int) := by
-  induction events with
-  | nil => intro f g ran; cases ran; exact congrArg (· % _) (Int.add_zero _).symm
-  | cons event rest ih =>
-    intro f g ran
-    obtain ⟨op, clock⟩ := event
-    rw [history, steps] at ran
-    have later := ih _ g ran
-    have moves (by' : Int) : (moved f.shields by' + opened rest) % ((2 ^ 64 : Nat) : Int)
-        = (f.shields + (opened rest + by')) % ((2 ^ 64 : Nat) : Int) := by
-      rw [Int.add_emod, moved_word, ← Int.add_emod, Int.add_assoc, Int.add_comm by']
-    cases op with
-    | enter => exact later.trans (moves 1)
-    | leave => exact later.trans (moves (-1))
-    | poll | ended | commit => exact later
-
-theorem ran_with {Holds : Fiber → Prop} {events : List (Op × Clock)} {f : Fiber}
-    (ran : ∃ g, history call events f = some g ∧ Holds g) :
-    ∃ g, history call events f = some g ∧ (Holds g ∧ isOpen g.shields = decide ((f.shields + opened events) % ((2 ^ 64 : Nat) : Int) = 0)) := by
-  obtain ⟨g, ran, holds⟩ := ran
-  exact ⟨g, ran, holds, by rw [isOpen_iff, counted steps events f g ran]⟩
-
-/-- A poll that says the deadline has passed leaves a fiber that has one, has no accepted result, and is marked. -/
-theorem reached {clock : Clock} {f g : Fiber} (yes : call .poll clock f = some (1, g)) :
-    g.timed = true ∧ g.committed = false ∧ g.expired = true ∧ isOpen g.shields = true := by
-  rw [steps] at yes
-  obtain ⟨t, c, e, sh, cut, armed⟩ := f
-  simp only [said, stepped, Option.some.injEq, Prod.mk.injEq] at yes
-  obtain ⟨says, rfl⟩ := yes
-  have ends : over past clock ⟨t, c, e, sh, cut, armed⟩ = true := by
-    cases h : over past clock ⟨t, c, e, sh, cut, armed⟩ with
-    | true => rfl
-    | false => rw [h] at says; exact absurd says (by decide)
-  refine ⟨?_, ?_, by simp only [ends, Bool.or_true], ?_⟩ <;>
-    (simp only [over, Bool.and_eq_true] at ends; simp_all)
-
-theorem ended_is_kept (events : List (Op × Clock)) (f : Fiber)
-    (ended : f.timed = true ∧ f.committed = false ∧ f.expired = true) :
-    ∃ g, history call events f = some g ∧ (g.timed = true ∧ g.committed = false ∧ g.expired = true) := by
-  refine kept steps _ events (fun e _ f holds => ?_) f ended
-  obtain ⟨op, clock⟩ := e
-  obtain ⟨t, c, e, sh, cut, armed⟩ := f
-  obtain ⟨rfl, rfl, rfl⟩ := holds
-  cases op <;> exact ⟨rfl, rfl, rfl⟩
-
-
-theorem late_result_is_refused (f g : Fiber) (clock : Clock) (yes : call .poll clock f = some (1, g))
-    (events : List (Op × Clock)) (now : Clock) : answerAfter call events .commit now g = some 0 := by
-  have ended := reached steps yes
-  refine answer_of steps (ended_is_kept steps events g ⟨ended.1, ended.2.1, ended.2.2.1⟩) fun h holds => ?_
-  simp only [said, accepts, holds.1, holds.2.2, Bool.true_or]; rfl
-
-theorem ended_stays_ended (f g : Fiber) (clock : Clock) (yes : call .poll clock f = some (1, g))
-    (events : List (Op × Clock)) (closed : opened events = 0) (now : Clock) :
-    answerAfter call events .poll now g = some 1 ∧ answerAfter call events .ended now g = some 1 := by
-  have ended := reached steps yes
-  have ran := ran_with steps (ended_is_kept steps events g ⟨ended.1, ended.2.1, ended.2.2.1⟩)
-  rw [closed, Int.add_zero, ← isOpen_iff, ended.2.2.2] at ran
-  constructor <;> refine answer_of steps ran fun h holds => ?_
-  · simp only [said, over, holds.1.1, holds.1.2.1, holds.1.2.2, holds.2]; rfl
-  · simp only [said, holds.1.1, holds.1.2.1, holds.1.2.2, holds.2]; rfl
-
-theorem accepted_result_stays (f g : Fiber) (clock : Clock) (yes : call .commit clock f = some (1, g))
-    (events : List (Op × Clock)) (now : Clock) :
-    answerAfter call events .poll now g = some 0 ∧ answerAfter call events .ended now g = some 0 ∧
-      answerAfter call events .commit now g = some 1 := by
-  have start : g.timed = false ∨ (g.committed = true ∧ g.expired = false) := by
-    rw [steps] at yes
-    simp only [said, stepped, Option.some.injEq, Prod.mk.injEq] at yes
-    obtain ⟨says, rfl⟩ := yes
-    cases accepted : accepts past clock f with
-    | false => rw [accepted] at says; exact absurd says (by decide)
-    | true =>
-      cases timed : f.timed with
-      | false => exact .inl rfl
-      | true =>
-        simp only [accepts, timed, Bool.not_true, Bool.false_or, Bool.not_eq_true'] at accepted
-        exact .inr ⟨by simp, accepted⟩
-  have ran := kept steps (fun g => g.timed = false ∨ (g.committed = true ∧ g.expired = false)) events (fun e _ f holds => by
-    obtain ⟨op, clock⟩ := e
-    obtain ⟨t, c, e, sh, cut, armed⟩ := f
-    rcases holds with rfl | ⟨rfl, rfl⟩
-    · cases op <;> exact .inl rfl
-    · cases op <;> cases t <;> first | exact .inl rfl | exact .inr ⟨rfl, rfl⟩) g start
-  refine ⟨?_, ?_, ?_⟩ <;> refine answer_of steps ran fun h holds => ?_ <;>
-    rcases holds with timed | ⟨committed, expired⟩ <;> simp [said, over, accepts, oneIf, *]
-
-theorem finally_is_never_ended (f : Fiber) (outside : f.shields = 0) (events : List (Op × Clock))
-    (inside : 0 < opened events) (small : opened events < ((2 ^ 64 : Nat) : Int)) (now : Clock) :
-    answerAfter call events .poll now f = some 0 ∧ answerAfter call events .ended now f = some 0 := by
-  have ran := ran_with steps (kept steps (fun _ => True) events (fun _ _ _ _ => trivial) f trivial)
-  have shut : decide ((f.shields + opened events) % ((2 ^ 64 : Nat) : Int) = 0) = false := by
-    apply decide_eq_false
-    rw [outside, Int.zero_add, Int.emod_eq_of_lt (Int.le_of_lt inside) small]
-    exact Int.ne_of_gt inside
-  rw [shut] at ran
-  constructor <;> refine answer_of steps ran fun h holds => ?_ <;> simp [said, over, oneIf, holds.2]
-
-theorem late_work_ends (f : Fiber) (timed : f.timed = true) (open' : f.committed = false) (outside : f.shields = 0)
-    (events : List (Op × Clock)) (none' : ∀ e ∈ events, e.1 ≠ .commit) (closed : opened events = 0)
-    (now : Clock) (late : past now f.cutoff = true) : answerAfter call events .poll now f = some 1 := by
-  have ran := ran_with steps (kept steps (fun g => g.timed = true ∧ g.committed = false ∧ g.cutoff = f.cutoff) events
-    (fun e found g holds => by
-      obtain ⟨op, clock⟩ := e
+    have kept : (stepped past op clock f).armed = oneIf ((stepped past op clock f).timed && !(stepped past op clock f).committed
+        && isOpen (stepped past op clock f).shields) := by
       cases op with
-      | commit => exact absurd rfl (none' _ found)
-      | enter | leave | poll | ended => exact holds) f ⟨timed, open', rfl⟩)
-  rw [closed, outside] at ran
-  refine answer_of steps ran fun h holds => ?_
-  have is : past now h.cutoff = true := by
-    rw [holds.1.2.2]; exact late
-  simp only [said, over, holds.1.1, holds.1.2.1, is, Bool.or_true, Bool.and_true, Bool.not_false]
-  rw [holds.2]; rfl
+      | enter | leave => rfl
+      | poll | ended => exact armed
+      | commit =>
+        simp only [stepped, armed]
+        cases f.timed <;> cases accepts past clock f <;> cases f.committed <;> rfl
+    obtain ⟨heard, g, ran, timed, cutoff, shields, expired, committed, on⟩ := ih _ kept
+    refine ⟨(op, said past op clock f) :: heard, g, by rw [history, steps]; show Option.map _ _ = _; rw [ran]; rfl, ?_, ?_, ?_, ?_, ?_, on⟩
+    · rw [timed]; cases op <;> rfl
+    · rw [cutoff]; cases op <;> rfl
+    · have moves (by' : Int) : (moved f.shields by' + opened rest) % ((2 ^ 64 : Nat) : Int)
+          = (f.shields + (opened rest + by')) % ((2 ^ 64 : Nat) : Int) := by
+        rw [Int.add_emod, moved_word, ← Int.add_emod, Int.add_assoc, Int.add_comm by']
+      cases op with
+      | enter => exact shields.trans (moves 1)
+      | leave => exact shields.trans (moves (-1))
+      | poll | ended | commit => exact shields
+    · rw [expired]
+      cases op with
+      | enter | leave | ended => simp [WasLate, stepped, shielded]
+      | poll => cases ends : over past clock f <;> simp [WasLate, stepped, said, oneIf, ends]
+      | commit =>
+        cases ends : over past clock f <;> cases t : f.timed <;> cases e : f.expired <;>
+          first
+          | (simp [over, t] at ends; done)
+          | simp [WasLate, stepped, said, accepts, oneIf, ends, t, e]
+    · intro t
+      have t' : (stepped past op clock f).timed = true := by cases op <;> exact t
+      rw [committed t']
+      cases op with
+      | enter | leave | poll | ended => simp [stepped, shielded]
+      | commit => cases took : accepts past clock f <;> simp [stepped, said, oneIf, t, took]
 
-theorem never_ended_early (f : Fiber) (fresh : f.expired = false) (events : List (Op × Clock))
-    (early : ∀ e ∈ events, past e.2 f.cutoff = false) (now : Clock) (still : past now f.cutoff = false) :
-    answerAfter call events .poll now f = some 0 ∧ answerAfter call events .ended now f = some 0 ∧
-      answerAfter call events .commit now f = some 1 := by
-  have ran := kept steps (fun g => g.expired = false ∧ g.cutoff = f.cutoff) events (fun e found g holds => by
-    obtain ⟨op, clock⟩ := e
-    have calm := early _ found
-    rw [← holds.2] at calm
-    cases op with
-    | enter | leave | ended => exact holds
-    | poll | commit => exact ⟨by simp [stepped, over, holds.1, calm], holds.2⟩) f ⟨fresh, rfl⟩
-  refine ⟨?_, ?_, ?_⟩ <;> refine answer_of steps ran fun h holds => ?_ <;>
-    (have calm := still; rw [← holds.2] at calm; simp [said, over, accepts, oneIf, holds.1, calm])
-
-/-- Compiled code skips the poll of a fiber that the poll would have ended. -/
-def losesPoll (call : Op → Clock → Fiber → Option (Int × Fiber)) (now : Clock) (f : Fiber) : Bool :=
-  f.armed == 0 && (call .poll now f).map (·.1) != some 0
-
-/-- The flag says that a poll can end the fiber, if one can. -/
-def Armed (f : Fiber) : Prop := f.armed = 0 → (f.timed && !f.committed && isOpen f.shields) = false
-
-omit steps in
-theorem shielded_armed (f : Fiber) (shields : Int) : Armed (shielded f shields) := by
-  simp only [Armed, shielded]
-  cases (f.timed && !f.committed && isOpen shields) with
-  | false => intro _; rfl
-  | true => intro none'; exact absurd none' (by decide)
-
-theorem skipped_poll_loses_nothing (f : Fiber) (events : List (Op × Clock)) (now : Clock) :
-    (history call events (shielded f f.shields)).map (losesPoll call now) = some false := by
-  obtain ⟨h, ran, holds⟩ := kept steps Armed events (fun e _ f holds => by
-    obtain ⟨op, clock⟩ := e
-    cases op with
-    | enter | leave => exact shielded_armed _ _
-    | poll | ended => exact holds
-    | commit =>
-      simp only [Armed, stepped]
-      cases took : (f.timed && accepts past clock f) with
-      | false => simpa [Armed] using holds
-      | true => intro _; simp) _ (shielded_armed f f.shields)
-  rw [ran]
-  show some (h.armed == 0 && (call .poll now h).map (·.1) != some 0) = _
-  rw [steps]
-  cases off : h.armed == 0 with
-  | false => rfl
-  | true => simp only [said, over, holds (eq_of_beq off)]; rfl
+/-- What the three questions answer after any calls, and when compiled code polls. -/
+theorem exact_after (events : List (Op × Clock)) (f : Fiber) (now : Clock) (late : Prop) [Decidable late]
+    (is : past now f.cutoff = true ↔ late) :
+    ∃ heard g, history call events (shielded f f.shields) = some (heard, g) ∧
+      Exact f events heard late (fun op => (call op now g).map (·.1)) g.armed := by
+  obtain ⟨heard, g, ran, timed, cutoff, shields, expired, committed, on⟩ := after_history steps events (shielded f f.shields) rfl
+  refine ⟨heard, g, ran, ?_⟩
+  have may : (g.timed && !g.committed && isOpen g.shields) = decide (MayEnd f events heard) := by
+    rw [Bool.eq_iff_iff, decide_eq_true_iff, timed, isOpen_iff, shields]
+    cases t : f.timed with
+    | false => simp [MayEnd, shielded, t]
+    | true =>
+      have open' : (!g.committed) = true ↔ f.committed = false ∧ (Op.commit, 1) ∉ heard := by
+        rw [Bool.not_eq_true', ← Bool.not_eq_true, committed t, not_or, Bool.not_eq_true]; exact Iff.rfl
+      rw [Bool.and_eq_true, Bool.and_eq_true, open', decide_eq_true_iff]
+      simp only [MayEnd, shielded, t, true_and, and_assoc]
+  have was : g.expired = decide (WasLate f heard) := by
+    rw [Bool.eq_iff_iff, decide_eq_true_iff]; exact expired
+  have up : past now g.cutoff = decide late := by
+    rw [Bool.eq_iff_iff, decide_eq_true_iff, cutoff]; exact is
+  refine ⟨?_, ?_, ?_, ?_⟩
+  · simp only [steps, said, over, may, was, up, Option.map_some, oneIf, Bool.and_eq_true, Bool.or_eq_true, decide_eq_true_eq]
+  · simp only [steps, said, may, was, Option.map_some, oneIf, Bool.and_eq_true, decide_eq_true_eq]
+  · simp only [steps, said, accepts, over, may, was, up, Option.map_some, oneIf]
+    rw [timed]
+    exact congrArg some (refused_iff f.timed _ _ _)
+  · rw [on, may]; simp only [oneIf, decide_eq_true_eq]
 end
 
 end FiberDeadline
