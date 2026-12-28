@@ -11,12 +11,13 @@ mkdir -p "$logs"
 
 planted() { bash scripts/proof/proof-guard-tested.sh; }
 guard() { bash scripts/proof/proof-guard.sh; }
+format() { cargo fmt --manifest-path src/toolchain/Cargo.toml --all --check; }
 thresholds() { node --test scripts/ci/verify-threshold-ratchet.test.mjs && python3 scripts/packages/test-package-coverage.py; }
 programs() {
   CHECK_SINCE=$since "$OSPREY_BIN" scripts/ci/check-programs.py --run --quiet --no-warnings | awk '{ print; last = $0 } END { exit last !~ / 0 failed$/ }'
 }
 
-checks=(planted guard thresholds programs)
+checks=(format planted guard thresholds programs)
 declare -A running
 for check in "${checks[@]}"; do "$check" > "$logs/$check.log" 2>&1 & running[$check]=$!; done
 failed=0
