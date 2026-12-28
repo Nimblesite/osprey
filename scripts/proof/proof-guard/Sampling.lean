@@ -14,10 +14,12 @@ class Sampled (α : Type) where
 
 def ints : Array Int := #[5, 23456, 0, 1, -1, 2, 3, 4, 7, 8, -5, 16, 40, 100, 1000, 9223372036854775807, -9223372036854775808]
 
-/-- A different, repeatable number for each `i` of a sample. -/
+/-- A different, repeatable number for each `i` of a sample, as splitmix64 makes them: no two `i` depend on each other. -/
 def mixed (seed i : Nat) : Nat :=
-  let x := (seed * 2654435761 + i * 40503 + 12345) * 6364136223846793005 % 18446744073709551616
-  (x / 4294967296) ^^^ (x % 65536)
+  let x : UInt64 := seed.toUInt64 * 0x9E3779B97F4A7C15 + (i.toUInt64 + 1) * 0xD1B54A32D192ED03
+  let x := (x ^^^ (x >>> 30)) * 0xBF58476D1CE4E5B9
+  let x := (x ^^^ (x >>> 27)) * 0x94D049BB133111EB
+  (x ^^^ (x >>> 31)).toNat
 
 def int (n : Nat) : Int :=
   if n % 4 == 0 then Int.ofNat (n / 4 % 40) - 10 else ints[n / 4 % ints.size]!
@@ -93,6 +95,10 @@ def width (n : Nat) : Nat := #[8, 16, 32, 64][n % 4]!
 picks comes about once in twenty inputs. -/
 def samples : Nat := 800
 
+/-- The same for Lean sources, which answer faster. A break that shows only for three ordinary numbers in the right order, or for
+one way to set six flags, needs this many. -/
+def manySamples : Nat := 8000
+
 /-- How many inputs the other theorems are asked at once one of them is false. -/
 def more : Nat := 200
 
@@ -146,8 +152,8 @@ def addSampler (name : Name) (made : List Name) (added : Name) : MetaM Unit := d
   addAndCompile (.defnDecl { name := added, levelParams := [], type := ← mkAppM ``Sampled #[mkConst name], value, hints := .abbrev, safety := .safe })
   addInstance added .global 1000
 
-/-- Samples the texts that the source of `code` matches on as well, and the numbers in its definitions. Without them no sample
-gets past such a match, or meets `count == 32`. -/
+/-- Samples the texts that the source of `code` matches on as well, and the numbers in its definitions with
+their neighbours. Without them no sample gets past such a match, or meets `count == 32`. -/
 def sampleSource (code : Name) : MetaM Unit := do
   let env ← getEnv
   let some index := env.getModuleIdxFor? code | return
@@ -161,8 +167,8 @@ def sampleSource (code : Name) : MetaM Unit := do
       value.forEach fun part => do if let .lit (.natVal number) := part then numbers.modify (·.push number)
   let texts := (← texts.get).toList.eraseDups
   unless texts.isEmpty do add `Breaks.textsOfSource (← mkAppM ``Breaks.texts #[← mkArrayLit (mkConst ``String) (texts.map toExpr)])
-  let numbers := (← numbers.get).toList.eraseDups.map Int.ofNat
-  unless numbers.isEmpty || numbers.length > ints.size do
+  let numbers := ((← numbers.get).toList.eraseDups.flatMap fun (number : Nat) => [(number : Int), number + 1, number - 1]).eraseDups
+  unless numbers.isEmpty || numbers.length > 3 * ints.size do
     add `Breaks.numbersOfSource (← mkAppM ``numbersOr #[← mkArrayLit (mkConst ``Int) (numbers.map toExpr)])
 where
   add (name : Name) (value : Expr) : MetaM Unit := do
@@ -370,7 +376,7 @@ def endsWith (test : Nat → Bool) (seed : Nat) : IO (IO (Option Bool)) := do
 
 /-- Asks every theorem at one input after another, up to number `last`. Once one is false the others have `more` inputs left
 to become false too. What could not be worked out once is not asked again. -/
-partial def answers (ask : Expr → Nat → IO (IO (Option Bool))) (asked : List Asked) (last : Nat := samples) (seed : Nat := 0) :
+partial def answers (ask : Expr → Nat → IO (IO (Option Bool))) (asked : List Asked) (last : Nat := samples) (seed : Nat := 0) (more : Nat := more) :
     IO (List (Name × String)) := do
   let running ← asked.mapM fun one => return (one, ← one.test.elim (pure (pure none)) (ask · seed))
   let now ← running.mapM fun (one, answer) => return (one, ← answer)
@@ -381,7 +387,7 @@ partial def answers (ask : Expr → Nat → IO (IO (Option Bool))) (asked : List
   let held := fun (one : Asked) => if one.whole then "true" else "undecidable"
   let done := done.map fun (one, answer) => (one.name, answer.elim "undecidable" fun yes => if yes then held one else "false")
   if still.isEmpty || seed + 1 >= last then return done ++ still.map fun (one, _) => (one.name, held one)
-  return done ++ (← answers ask (still.map (·.1)) last (seed + 1))
+  return done ++ (← answers ask (still.map (·.1)) last (seed + 1) more)
 
 /-- The types whose numbers compiled code gets wrong. A module of emitted IR shows no number in its types, and its instructions
 hold them. -/
@@ -469,7 +475,8 @@ unsafe def run (given : Array Int) (module : Name) (codes : List Name) (sound : 
       let named := tests.zip runs
       pure fun test => (named.find? (·.1 == test)).elim (fun _ => pure (pure none)) fun (_, run) => endsWith run
     else pure fun test seed => pure (pure (holdsAt now test seed))
-  (← answers ask asked (if given.isEmpty then samples else ways)).mapM fun (name, answer) => do
+  let size := if env.contains `LlvmSubset.Module then (samples, more) else (manySamples, manySamples)
+  (← answers ask asked (if given.isEmpty then size.1 else ways) (more := size.2)).mapM fun (name, answer) => do
     let statement ← ppExpr ((env.find? name).get!.type)
     let line := " ".intercalate ((statement.pretty (width := 100000)).splitOn "\n" |>.map (·.trim))
     return s!"{answer}\t{shown name}\t{line}"
