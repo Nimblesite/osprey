@@ -68,7 +68,7 @@ one_gate() {
     return
   fi
   [ ! -s "$out/emitted/absent" ] || absent="; not in the release build: $(paste -sd' ' "$out/emitted/absent")"
-  for proof in $(field "$gate" 5); do question "$proof" "$out/emitted" "$module" "$absent"; done
+  for proof in $(field "$gate" 5); do only_explains "$proof" || question "$proof" "$out/emitted" "$module" "$absent"; done
 }
 
 # broken GATE BREAK: which theorems are false of one broken copy, on lines `function<TAB>break<TAB>answer<TAB>theorem<TAB>statement`.

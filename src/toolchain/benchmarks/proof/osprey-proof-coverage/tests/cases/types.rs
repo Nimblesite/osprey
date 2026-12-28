@@ -219,7 +219,7 @@ fn no_word_in_the_manifest_hides_a_theorem() {
 }
 
 #[test]
-fn a_file_that_mixes_types_fails_with_the_note_and_without_it() {
+fn beside_a_theorem_that_counts_every_other_gets_the_label_and_the_file_has_no_note() {
     let file = format!("{TOOLS}/RuntimeProofs.lean");
     let mixed = |repo: &Path| {
         edit(
@@ -229,10 +229,11 @@ fn a_file_that_mixes_types_fails_with_the_note_and_without_it() {
             "theorem of_a_model : 1 = 1 := rfl\n\ntheorem add_ok",
         );
     };
-    assert_wrong(
-        mixed,
-        &format!("{file}: of_a_model: it is explanatory: it is about no code"),
-    );
+    let (right, text) = types(mixed);
+    assert!(right, "{text}");
+    let label = format!("{file}: of_a_model: FOR EXPLANATORY VALUE ONLY - CODE NOT CORRECT BY CONSTRUCTION: explanatory, does not pass the tool");
+    assert!(text.contains(&label), "{label} in {text}");
+    assert!(text.contains("and 2 of those count"), "{text}");
     let noted = |repo: &Path| {
         mixed(repo);
         let lean = fs::read_to_string(repo.join(&file)).expect("read the proofs");

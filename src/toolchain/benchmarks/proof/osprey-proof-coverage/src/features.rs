@@ -13,6 +13,7 @@
 use crate::compiled;
 use crate::gates::{read, Gate, Target};
 use crate::report::{Function, Kind, Report};
+use crate::signatures::Counted;
 use std::path::Path;
 
 /// The AST's one definition.
@@ -135,6 +136,17 @@ fn fallible(name: &str) -> bool {
             .is_some_and(|(operator, ty)| FALLIBLE.contains(&operator) && ty.contains("int"))
 }
 
+/// Why the proof of a form does not count.
+const UNSIGNED: &str = "its theorem is explanatory: two agents have not signed it";
+
+/// Whether anybody has signed a theorem of `gate`.
+fn vouched(counted: &Counted<'_>, gate: &Gate) -> bool {
+    counted.signed().any(|name| {
+        name.split_once('#')
+            .is_some_and(|(file, _)| gate.modules.iter().any(|m| m == file))
+    })
+}
+
 /// One line of [`TIES`].
 struct Tie {
     feature: String,
@@ -151,6 +163,7 @@ struct Tie {
 /// form, or it is not settled.
 pub fn report(repo: &Path, builtins: &[String], gates: &[Gate]) -> Result<Report, String> {
     let mut functions = all(&read(&repo.join(SCHEMA))?, builtins)?;
+    let counted = Counted::load(repo, gates)?;
     for tie in ties(&read(&repo.join(TIES))?)? {
         let at = format!("{TIES}: {}", tie.feature);
         let feature = functions
@@ -165,6 +178,12 @@ pub fn report(repo: &Path, builtins: &[String], gates: &[Gate]) -> Result<Report
             .find(|g| g.name == tie.gate)
             .ok_or_else(|| format!("{at}: there is no gate {}", tie.gate))?;
         if !settles(gate, &tie.function) {
+            // Nobody vouches for any theorem of the gate, so all of them are explanatory and the form is unproven.
+            if tie.function.ends_with(')') && !vouched(&counted, gate) {
+                feature.refused.push(tie.gate);
+                feature.because.push(UNSIGNED.to_owned());
+                continue;
+            }
             return Err(format!(
                 "{at}: no theorem of {} settles {} for every input",
                 tie.gate, tie.function

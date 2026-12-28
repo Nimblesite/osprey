@@ -344,7 +344,7 @@ fn a_theorem_that_leaves_inputs_out_without_saying_so_shows_nothing() {
         "it says nothing about some inputs of tiny.Math.twice, and no assumption tells: {place}"
     );
     assert!(
-        kinds.contains("twice_adds: explanatory: explanatory, does not pass the tool"),
+        kinds.contains("twice_adds: FOR EXPLANATORY VALUE ONLY - CODE NOT CORRECT BY CONSTRUCTION: explanatory, does not pass the tool"),
         "{kinds}"
     );
     assert!(kinds.contains(&why), "{kinds}");
@@ -356,7 +356,7 @@ fn a_theorem_that_leaves_inputs_out_without_saying_so_shows_nothing() {
     assert!(proven(&report, "through") && proven(&report, "helper"));
     let why = format!("nobody knows what it says of some inputs of tiny.Math.twice: {late}");
     assert!(
-        kinds.contains("twice_adds: explanatory: explanatory, does not pass the tool"),
+        kinds.contains("twice_adds: FOR EXPLANATORY VALUE ONLY - CODE NOT CORRECT BY CONSTRUCTION: explanatory, does not pass the tool"),
         "{kinds}"
     );
     assert!(kinds.contains(&why), "{kinds}");

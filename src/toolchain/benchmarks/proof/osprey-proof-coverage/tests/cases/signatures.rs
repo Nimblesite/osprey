@@ -74,7 +74,7 @@ fn assert_explains(change: impl Fn(&Path), stands: &str, why: &str) {
     assert!(!right, "{why}: {text}");
     let line = text
         .lines()
-        .find(|l| l.contains(&format!("add_ok: explanatory: real code, {stands}")));
+        .find(|l| l.contains(&format!("add_ok: FOR EXPLANATORY VALUE ONLY - CODE NOT CORRECT BY CONSTRUCTION: real code, {stands}")));
     assert!(line.is_some_and(|l| l.contains(why)), "{why} in {text}");
     assert!(text.contains("and 1 of those count"), "{text}");
     // With the note on its file, a theorem that nobody vouches for is no error.

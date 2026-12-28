@@ -57,6 +57,7 @@ prepare() {
   rm -rf "$out"
   mkdir -p "$out/breaks" "$out/mixes"
   : > "$out/list"
+  if only_explains "$proofs"; then return; fi
   if ! prove "$name" "$out" > "$out/source.log" 2>&1; then
     unproven "$proofs" "Lean does not accept the source: $(why "$out/source.log")"
   else

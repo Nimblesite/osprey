@@ -7,9 +7,9 @@
 //! run did not translate is an overcount, one the run proved that is not
 //! counted is an undercount, and either fails.
 
-use crate::evidence;
 use crate::gates::Gate;
-use crate::report::{Kind, Report};
+use crate::report::{Function, Kind, Report};
+use crate::{answers, evidence, generated};
 use std::path::Path;
 
 /// One function a gate's run translated, with every name its module gives it.
@@ -26,6 +26,17 @@ struct Translated {
 pub fn check(repo: &Path, gates: &[Gate], reports: &[Report]) -> Result<(), String> {
     let mut disagreements = Vec::new();
     for gate in gates {
+        if unquestioned(repo, gate)? {
+            let rests = |f: &&Function| f.proofs.contains(&gate.name);
+            let counted = reports.iter().flat_map(|r| &r.functions).filter(rests);
+            disagreements.extend(counted.map(|f| {
+                format!(
+                    "{}: {} is counted as proved and this run questioned no proof of it",
+                    gate.name, f.name
+                )
+            }));
+            continue;
+        }
         let modules = gate
             .emitted
             .iter()
@@ -77,6 +88,17 @@ pub fn check(repo: &Path, gates: &[Gate], reports: &[Report]) -> Result<(), Stri
             disagreements.join("\n")
         ))
     }
+}
+
+/// Whether this run took no answer about any proof of `gate`: they are explanatory, or the shipped code holds none of its
+/// functions. Then there is nothing to compare, and nothing may rest on it.
+fn unquestioned(repo: &Path, gate: &Gate) -> Result<bool, String> {
+    for module in &gate.modules {
+        if answers::failed(repo, generated::stem(module))?.is_none() {
+            return Ok(false);
+        }
+    }
+    Ok(true)
 }
 
 /// The symbol of the function that a gate's run translated as `name`.

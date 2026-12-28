@@ -112,8 +112,8 @@ A theorem that fails the second or third question may stay only as a step in the
 
 The first three pass the tool. A signed one is promoted, and so is a helper of a signed one. Then the file has to agree, and CI fails when it does not:
 
-- A file with a theorem that is not promoted opens with a note, the one for what the file is. A proof over a `source` file, whose code is generated, says `CONSTRUCTED, NOT YET PROVEN`. A proof about emitted IR says `IR PROOF, NOT COUNTED YET`. Every other file says `FOR EXPLANATORY VALUE ONLY - CODE NOT CORRECT BY CONSTRUCTION`. A test of the score tool fails on a note that does not fit its file.
-- A file with a note holds no promoted theorem, apart from helpers. Take the note off, or move the theorem out. So a file never mixes the two. No file with a note answers a line of `owed.txt`.
+- A file in which no theorem is promoted opens with a note, the one for what the file is. A proof over a `source` file, whose code is generated, says `CONSTRUCTED, NOT YET PROVEN`. A proof about emitted IR says `IR PROOF, NOT COUNTED YET`. Every other file says `FOR EXPLANATORY VALUE ONLY - CODE NOT CORRECT BY CONSTRUCTION`. A test of the score tool fails on a note that does not fit its file.
+- A file with a promoted theorem has no note. `proof-coverage kinds` puts `FOR EXPLANATORY VALUE ONLY - CODE NOT CORRECT BY CONSTRUCTION` on every theorem that is not promoted, in this file and in every other. No file with a note answers a line of `owed.txt`.
 - A `source` file and a `tool` hold no theorem at all.
 
 A theorem that is not promoted is handled by the [rules](#rules-proof-guard-rules). No score counts it, and no document may cite it as evidence.
@@ -127,7 +127,7 @@ How it finds out:
 
 ## Two signatures [PROOF-GUARD-SIGNED]
 
-A theorem that passes the tool counts only when two agents have signed that it passes the three [rules](#rules-proof-guard-rules). Until then it is explanatory, which is no error. [`signatures.txt`](../../../scripts/proof/proof-guard/signatures.txt) has one line for each theorem and signer:
+A theorem that passes the tool counts only when two agents have signed that it passes the three [rules](#rules-proof-guard-rules). Until then it is explanatory, which is no error. A run for the score neither checks nor breaks a file in which no theorem has two signatures, because nothing in it can count. Its own gate still has Lean check it. [`signatures.txt`](../../../scripts/proof/proof-guard/signatures.txt) has one line for each theorem and signer:
 
 `proof file#theorem | function | signer | proof hash | code hash | break | input | lazy: break input | given: assumption = what makes it true, ... | proves: ... | valid: ...`
 

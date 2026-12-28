@@ -84,7 +84,8 @@ fn theorems_that_only_lean_on_each_other_make_nothing_true() {
         });
         assert!(!right, "{text}");
         let of = |name: &str| {
-            let start = format!("{name}: explanatory: ");
+            let start =
+                format!("{name}: FOR EXPLANATORY VALUE ONLY - CODE NOT CORRECT BY CONSTRUCTION: ");
             text.lines()
                 .find(|l| l.contains(&start))
                 .unwrap_or_default()

@@ -31,6 +31,15 @@ modules() {
     for (i = split(path, part, "/"); i > 0; i--) { name = part[i] (name == "" ? "" : "." name); print name } }' "$guard/manifest.txt" | paste -sd, -
 }
 
+# only_explains PROOF: this is a run for the score, and no theorem of the file has two signatures. Then nothing in it can count
+# [PROOF-GUARD-SIGNED], so the run neither checks nor breaks it: it is explanatory. Its own gate still has Lean check it.
+only_explains() {
+  [ -n "${SCORE_RUN:-}" ] || return 1
+  ! awk -F' [|] ' -v file="/$1.lean" '{ split($1, at, "#") } !/^ *#/ && substr(at[1], length(at[1]) - length(file) + 1) == file && !seen[$1 FS $3]++ && ++signers[$1] == 2 { found = 1 }
+    END { exit !found }' "$guard/signatures.txt" || return 1
+  unproven "$1" "no theorem in this file has two signatures"
+}
+
 # unproven PROOF REASON: this is the answer about the proof file.
 unproven() { printf 'failed\t%s\n' "${2//$'\t'/ }" > "$answers/$1.answer"; }
 

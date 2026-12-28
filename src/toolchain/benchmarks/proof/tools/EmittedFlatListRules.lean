@@ -1,3 +1,8 @@
+/- ⚠️⚠️⚠️ IR PROOF, NOT COUNTED YET ⚠️⚠️⚠️
+
+   Nothing in this file counts as a proof of Osprey, and nothing may cite it as one.
+   Why not yet: a theorem counts only when the score tool passes it and two agents have signed it
+   ([PROOF-GUARD-SIGNED]). `proof-coverage kinds` says for each theorem what is missing. -/
 /- [IR-LEAN-LIST-RULES] [MEM-OWNERSHIP-STATIC-SHARING] [BUILTIN-LIST-APPEND] [BUILTIN-LIST-SLICE] (#619, #511)
    What the compiled C of the flat scalar list decisions in
    `src/toolchain/compiler/runtime/list_runtime.c` (`list_rules_gen.h`) can never answer, for every

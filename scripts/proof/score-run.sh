@@ -65,6 +65,7 @@ if [ -f "$runner" ] && ps -o args= -p "$(cat "$runner")" 2> /dev/null | grep -q 
 fi
 mkdir -p "$root/target" && echo $$ > "$runner"
 bash run-id.sh --start || exit 1
+export SCORE_RUN=1 # a proof without two signatures is explanatory: see own-check.sh
 mkdir -p "$logs"
 source "$root/scripts/proof/score-parts.sh"
 

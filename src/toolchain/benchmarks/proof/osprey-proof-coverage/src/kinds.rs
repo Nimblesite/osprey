@@ -23,7 +23,7 @@ use crate::manifest::{self, Entry};
 use crate::release::Release;
 use crate::signatures::{Counted, Flaw, Signed, Standing, LIMIT, SIGNATURES};
 use crate::{answers, assumptions, banner, generated};
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::fmt::Write as _;
 use std::path::Path;
 
@@ -142,6 +142,9 @@ pub struct Judged {
     pub standing: Standing,
     /// Whether the file opens with one of the [`banner`] notes.
     pub noted: bool,
+    /// Whether a theorem of the same file counts. Such a file has no note, and
+    /// the list of kinds gives every other theorem in it the label.
+    pub beside_counted: bool,
 }
 
 impl Judged {
@@ -213,7 +216,7 @@ impl Judged {
         let counts = if self.promoted() {
             "counts"
         } else {
-            "explanatory"
+            banner::EXPLANATORY
         };
         let why: Vec<&str> = self
             .why
@@ -248,7 +251,7 @@ impl Judged {
             _ if self.promoted() && self.noted && self.real != Type::Helper => {
                 Some("it is proved of code that ships, and its file says that it only explains: take the note off, or move it out".to_owned())
             }
-            _ if !self.promoted() && !self.noted => {
+            _ if !self.promoted() && !self.noted && !self.beside_counted => {
                 Some(format!("{}. Fix the proof, or move it to a file that opens with the note `{}`", why(), banner::EXPLANATORY))
             }
             _ => None,
@@ -352,8 +355,17 @@ fn judge_these(repo: &Path, gates: &[Gate], entries: &[Entry]) -> Result<Vec<Jud
                 cause,
                 standing,
                 noted,
+                beside_counted: false,
             });
         }
+    }
+    let counted_in: BTreeSet<String> = judged
+        .iter()
+        .filter(|j| j.promoted())
+        .map(|j| j.file.clone())
+        .collect();
+    for one in &mut judged {
+        one.beside_counted = counted_in.contains(&one.file);
     }
     if let Some(name) = unknown.first() {
         return Err(format!(
