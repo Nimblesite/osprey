@@ -34,13 +34,13 @@ Any number of disciplines coexist, and the compiler names none of them: a test f
 | --- | --- | --- | --- |
 | `hm` | ordinary Osprey | HM inference | default |
 | `bounded` | `// @bound p in 0..100` on `int` parameters | interval arithmetic at each call site | shipped; a refinement discipline, not a dependent one |
-| `dependent` | `theorem name (x : A) ... : T := proof` lines | the Osprey kernel | shipped; propositional and Π-types only |
+| `dependent` | `library`, `def` and `theorem name (x : A) ... : T := proof` lines | the Osprey kernel | shipped; Π-types, definitions, numbers and a checked Lean library; no tactics, no inductive declarations of its own |
 | `leanexport` | `uses lean Name from <certificate>` lines | the Osprey kernel, over a pinned `lean4export` certificate | shipped; certificates are produced by Lean beforehand |
 | `lean4` | a `.lean` source file | Lean's front end, then the Osprey kernel | target ([PROOF-SOURCE-LEAN](0055-ProofKernelAndLeanBridge.md)) |
 
 The examples are `src/osprey/examples/disciplines/dependent_roundtrip` (an access-control policy whose rules are theorems) and `src/osprey/examples/disciplines/lean_roundtrip` (vote totals that rely on Lean's `Nat.add_comm`, re-checked from an empty environment). Each has a rejected twin: a wrong proof, and a counterfeit certificate.
 
-**What this does not do yet.** The theorems sit beside the code; nothing checks that the code is the thing the theorem is about, and the examples say so in their documentation. The `dependent` surface has no inductive types, no numbers and no tactics. The length-indexed vector in the films illustrates the idea; it is not an Osprey API.
+**What this does not do yet.** The theorems sit beside the code; nothing checks that the code is the thing the theorem is about, and the examples say so in their documentation. The `dependent` surface cannot declare an inductive type and has no tactics; its numbers and 64-bit integers come from a checked library. The length-indexed vector in the films illustrates the idea; it is not an Osprey API.
 
 **What this sets up.** A theory is a package with its own identity, replaceable and forkable ([TYPES-DISCIPLINE-EVOLUTION](0050-TypeDisciplines.md#theory-identity-and-correction-types-discipline-evolution)). Every discipline shares one audited kernel ([PROOF-KERNEL](0055-ProofKernelAndLeanBridge.md)). Because every erased module must pass HM, a faulty checker can accept a false theorem but cannot hand the backend an ill-typed program. The next steps are the `lean4` source discipline, inductive types in the `dependent` surface, and checked links from a theorem to the code it describes ([the proof plan](../../plans/proofs/proof-kernel-lean-bridge-and-mathlib.md)).
 
@@ -54,7 +54,15 @@ The examples are `src/osprey/examples/disciplines/dependent_roundtrip` (an acces
 
 `[PROOF-SOURCE-DISCIPLINE]` The source a discipline reads is its own choice. The compiler parses a disciplined module only for its outline (namespaces, modules, imports), never reports its HM syntax errors, and parses the erased module strictly ([TYPES-DISCIPLINE-SEAM](0050-TypeDisciplines.md#seam-types-discipline-seam)).
 
-`[PROOF-SOURCE-SURFACE]` `dependent` reads one theorem per line: `theorem name (x y : A) ... : T := term`, with `Prop`, `Type`, names, application, `∀ (x : A), B`, `fun (x : A) => e` and `A → B` (also `forall`, `->`, `λ`). Tokens are separated by spaces. Theorems are checked in file order, each seeing the earlier ones; a refusal is a `dependent/kernel` diagnostic at its line.
+`[PROOF-SOURCE-SURFACE]` `dependent` reads one declaration per line, checked in file order, each seeing the earlier ones:
+
+- `library <certificate>`: a `lean4export` file, relative to the project root. The kernel checks every declaration in it before a later line may name one, and the compiler's cache watches the file. Nothing is in scope without one: there is no built-in `Nat`, `Eq` or `BitVec`.
+- `def name (x y : A) ... : T := term`: a definition. The kernel checks the term against `T`, and later lines unfold it.
+- `theorem name (x y : A) ... : T := term`: a theorem. It is checked the same way and never unfolds.
+
+A term is `Prop`, `Type`, a name, a number (any size), application, `∀ (x : A), B`, `fun (x : A) => e` or `A → B` (also `forall`, `->`, `λ`). A constant takes its universes as numbers from 0 to 8, `Eq.{1}` or `Prod.{0, 0}`, and every argument is written out: there are no implicit arguments, so `@Eq.{1} A a b` and `Eq.{1} A a b` read the same, and the `@` form is the one Lean reads too. Tokens are separated by spaces. A refusal is a `dependent/kernel` diagnostic at its line; after a refused library or definition the rest of the module is not read, because every later line could only repeat that the name is unknown.
+
+64-bit integers are Lean's `BitVec 64`, taken from a library: `BitVec.ofNat 64 5` is the literal, `@BitVec.add 64 a b` the wrapping sum and `@BitVec.saddOverflow 64 a b` whether the signed sum is past the type. `src/osprey/examples/disciplines/dependent_roundtrip/src/sums.ospml` defines checked addition from them and states its answer at eight pairs of numbers, which the kernel settles by computing. **Those eight are examples, not a proof of checked addition:** they cover chosen inputs, and nothing ships from the definition yet ([the plan](../../plans/proofs/proof-kernel-lean-bridge-and-mathlib.md#osprey-proves-its-own-code-proof-self)). `make _test_disciplines` refuses fifteen changes to that module, each with its own message: a false sum, a false fault, a broken definition, a number used as a word, a missing or tampered library, and the misspellings of each form. `make _test_dependent_in_lean` gives the same lines to the pinned Lean, which accepts and refuses the same ones, and checks that the library is byte for byte Lean's own export.
 
 `[PROOF-SOURCE-CITATIONS]` `leanexport` reads `uses lean <Name> from <certificate>`, the certificate a `lean4export` file relative to the project root. Each certificate is checked from an empty environment and must declare `<Name>`. The checker lists every certificate as a dependency, so changing one re-checks the module ([TYPES-DISCIPLINE-PROTOCOL](0050-TypeDisciplines.md#checker-protocol-types-discipline-protocol)).
 

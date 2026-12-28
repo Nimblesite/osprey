@@ -28,7 +28,7 @@ docs/specs/tooling/ProofGuard.md | 55 lines | says what the guard asks of a proo
 docs/papers/README.md | 2 lines | the title of a paper and what it can prove, on paper, about detectors in general; nothing about Osprey's code
 docs/specs/tooling/ProofCoverage.md | 39 lines | defines which functions count as verified and how CI holds the share; it claims no theorem of its own
 docs/specs/tooling/MathToCode.md | 9 lines | rules for formulas and their proofs: the kinds of proof and which count, where theorems live, and what a proof build has to do
-docs/specs/language/0049-DependentTypesAndProofs.md | 5 lines | theorems that users write or import, which the kernel checks; the spec says nothing checks that code is what a theorem is about
+docs/specs/language/0049-DependentTypesAndProofs.md | 6 lines | theorems that users write or import, which the kernel checks; the spec says nothing checks that code is what a theorem is about
 docs/specs/language/0050-TypeDisciplines.md | 9 lines | disciplines whose users write or cite theorems, words a purity test looks for, and cited papers
 docs/specs/language/0055-ProofKernelAndLeanBridge.md | 13 lines | what the kernel may accept, what a result has to report and what is still to come; it claims no theorem about the kernel or the compiler
 

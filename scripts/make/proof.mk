@@ -186,6 +186,17 @@ define effect_mutant
 	$(call discipline_refused,bounded,bounded_effects_roundtrip,mutants/$(1).expectedoutput,sed '$(2)' $(EFFECT_VAULT) > $(EFFECT_VAULT).tmp && mv $(EFFECT_VAULT).tmp $(EFFECT_VAULT))
 endef
 
+# One mutation of the dependent round trip's checked addition ([PROOF-SOURCE-SURFACE]):
+# `sed` expression $(2) changes src/sums.ospml, and the kernel must refuse the
+# module as mutants/$(1).expectedoutput says. No expression holds a comma.
+DEPENDENT_SUMS := target/disciplines/dependent_roundtrip/src/sums.ospml
+define sums_mutant
+	$(call discipline_refused,dependent,dependent_roundtrip,mutants/$(1).expectedoutput,sed '$(2)' $(DEPENDENT_SUMS) > $(DEPENDENT_SUMS).tmp && mv $(DEPENDENT_SUMS).tmp $(DEPENDENT_SUMS))
+endef
+# The library with `BitVec.add` given its own type as its value: the kernel refuses the certificate.
+DEPENDENT_LIBRARY := target/disciplines/dependent_roundtrip/proofs/int64.ndjson
+LIBRARY_TAMPER = sed 's/"name":1408,"safety":"safe","type":6705,"value":6717/"name":1408,"safety":"safe","type":6705,"value":6705/' src/osprey/examples/disciplines/dependent_roundtrip/proofs/int64.ndjson > $(DEPENDENT_LIBRARY)
+
 # One refused module of the bounded round trip (quoted on /docs/guarantees/):
 # mutants/$(1).ospml.rejected replaces src/percent.ospml and must be refused
 # with mutants/$(1).expectedoutput.
@@ -238,6 +249,21 @@ _test_disciplines:
 	$(call discipline_refused,bounded,bounded_effects_roundtrip,mutants/ensures-resume.expectedoutput,cp src/osprey/examples/disciplines/bounded_effects_roundtrip/mutants/ensures-resume.ospml.rejected $(EFFECT_VAULT))
 	$(call discipline_roundtrip,dependent,dependent_roundtrip,access.ospml)
 	$(call discipline_refused,dependent,dependent_roundtrip,mutants/unread-contract.expectedoutput,echo '// @requires index in 0..9' >> target/disciplines/dependent_roundtrip/src/access.ospml)
+	$(call sums_mutant,false-sum,s/(answer (word 5) Bool.false) :=/(answer (word 6) Bool.false) :=/)
+	$(call sums_mutant,false-fault,s/(answer (word 9223372036854775808) Bool.true) :=/(answer (word 9223372036854775808) Bool.false) :=/)
+	$(call sums_mutant,false-no-fault,s/(answer (word 0) Bool.false) := @Eq.refl.{1} Answer (answer (word 0) Bool.false)$$/(answer (word 0) Bool.true) := @Eq.refl.{1} Answer (answer (word 0) Bool.true)/)
+	$(call sums_mutant,broken-sum,s/@BitVec.add 64 a b/@BitVec.add 64 a a/)
+	$(call sums_mutant,broken-fault,s/@BitVec.saddOverflow 64 a b/Bool.false/)
+	$(call sums_mutant,swapped-operands-fault,s/@BitVec.saddOverflow 64 a b/@BitVec.saddOverflow 64 a a/)
+	$(call sums_mutant,ill-typed-definition,s/:= BitVec.ofNat 64 n/:= n/)
+	$(call sums_mutant,number-as-word,s/(checkedAdd (word 2) (word 3))/(checkedAdd 2 (word 3))/)
+	$(call sums_mutant,defined-twice,s/def Answer : Type/def Word : Type/)
+	$(call sums_mutant,no-proof,s/def Word : Type := BitVec 64/def Word : Type/)
+	$(call sums_mutant,bad-universe,s/Prod.{0\(.\) 0} Word Bool$$/Prod.{0\1 u} Word Bool/)
+	$(call sums_mutant,wrong-universe,s/Prod.{0\(.\) 0} Word Bool$$/Prod.{0\1 1} Word Bool/)
+	$(call sums_mutant,no-library,/library /d)
+	$(call sums_mutant,missing-library,s|proofs/int64|proofs/none|)
+	$(call discipline_refused,dependent,dependent_roundtrip,mutants/tampered-library.expectedoutput,$(LIBRARY_TAMPER))
 	$(call discipline_roundtrip,lean,lean_roundtrip,tally.ospml,$(LEAN_TAMPER))
 	@echo "==> [disciplines] bounded: the checker's protocol assertion suite..."
 	@$(RM) target/disciplines/bounded-suite
@@ -249,6 +275,12 @@ _test_disciplines:
 
 .PHONY: _test_proof_kernel _test_proof_kernel_gc _test_proof_kernel_arc _test_proof_kernel_wasm
 .PHONY: _test_disciplines _test_disciplines_passthrough
+
+# [PROOF-SOURCE-SURFACE] The pinned Lean reads the dependent round trip's `def` and `theorem` lines as the kernel
+# did: it accepts what the kernel accepts, refuses what the kernel refuses, and exports the same library.
+.PHONY: _test_dependent_in_lean
+_test_dependent_in_lean:
+	bash scripts/proof/dependent-in-lean.sh
 
 # [PROOF-GUARD-AUDIT] Once a gate has passed, the guard asks Lean what each of its theorems rests on and whether it is about
 # the code the gate compiled: `$(call with_proofs,FOLDER)/proof-guard.sh --audit TARGET EMITTED-MODULE`. It runs where Lean is

@@ -1,0 +1,27 @@
+// osprey: types=dependent
+
+namespace roundtrip
+
+(** Checked 64-bit addition, defined in the dependent surface over the 64-bit
+    words of Lean's core library, which the kernel checks from nothing before
+    a line may name it ([PROOF-SOURCE-SURFACE]). The theorems below are the
+    kernel computing the definition at eight pairs of numbers: they show the
+    surface reads and runs it, and they say nothing about any other pair. *)
+module Sums
+    library proofs/int64.ndjson
+    def Word : Type := BitVec 64
+    def Answer : Type := Prod.{0, 0} Word Bool
+    def word (n : Nat) : Word := BitVec.ofNat 64 n
+    def answer (sum : Word) (fault : Bool) : Answer := @Prod.mk.{0, 0} Word Bool sum fault
+    def checkedAdd (a b : Word) : Answer := answer (@BitVec.add 64 a b) (@BitVec.saddOverflow 64 a b)
+    theorem two_and_three : @Eq.{1} Answer (checkedAdd (word 2) (word 3)) (answer (word 5) Bool.false) := @Eq.refl.{1} Answer (answer (word 5) Bool.false)
+    theorem zero_and_zero : @Eq.{1} Answer (checkedAdd (word 0) (word 0)) (answer (word 0) Bool.false) := @Eq.refl.{1} Answer (answer (word 0) Bool.false)
+    theorem largest_and_one_faults : @Eq.{1} Answer (checkedAdd (word 9223372036854775807) (word 1)) (answer (word 9223372036854775808) Bool.true) := @Eq.refl.{1} Answer (answer (word 9223372036854775808) Bool.true)
+    theorem smallest_and_minus_one_faults : @Eq.{1} Answer (checkedAdd (word 9223372036854775808) (word 18446744073709551615)) (answer (word 9223372036854775807) Bool.true) := @Eq.refl.{1} Answer (answer (word 9223372036854775807) Bool.true)
+    theorem largest_and_zero : @Eq.{1} Answer (checkedAdd (word 9223372036854775807) (word 0)) (answer (word 9223372036854775807) Bool.false) := @Eq.refl.{1} Answer (answer (word 9223372036854775807) Bool.false)
+    theorem smallest_twice_faults : @Eq.{1} Answer (checkedAdd (word 9223372036854775808) (word 9223372036854775808)) (answer (word 0) Bool.true) := @Eq.refl.{1} Answer (answer (word 0) Bool.true)
+    theorem minus_one_twice : @Eq.{1} Answer (checkedAdd (word 18446744073709551615) (word 18446744073709551615)) (answer (word 18446744073709551614) Bool.false) := @Eq.refl.{1} Answer (answer (word 18446744073709551614) Bool.false)
+    theorem minus_one_and_one : @Eq.{1} Answer (checkedAdd (word 18446744073709551615) (word 1)) (answer (word 0) Bool.false) := @Eq.refl.{1} Answer (answer (word 0) Bool.false)
+
+    (** The largest number checked addition answers without a fault. *)
+    export largest () = 9223372036854775807

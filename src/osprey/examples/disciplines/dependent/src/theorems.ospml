@@ -6,26 +6,70 @@ import proof::Checked
 import proof::Environment
 import proof::Surface
 import proof::Terms
+import proof
+    Env
 
 
-(** The theorems of one `types=dependent` module, checked in file order. *)
+(** What one `types=dependent` module said so far: the environment its later
+    lines see, and the lines the kernel refused. *)
+type Told =
+    env : Env
+    problems : List<Words::Problem>
+    stopped : bool
+
+(** The declarations of one `types=dependent` module, checked in file order
+    ([PROOF-SOURCE-SURFACE]). *)
 module Theorems
     (** The keyword that opens a theorem line. *)
-    keyword = "theorem "
+    theoremWord = "theorem "
 
-    (** The diagnostic code of a statement or proof the kernel refused. *)
+    (** The keyword that opens a definition line. *)
+    definitionWord = "def "
+
+    (** The keyword that opens a library line: `library <certificate>`. *)
+    libraryWord = "library "
+
+    (** The diagnostic code of a line the kernel refused. *)
     codeKernel = "kernel"
 
-    (** Every theorem line through the kernel, each seeing the ones before
-        it: the refusals reject the module, or the theorem lines erase. *)
+    (** Every library, definition and theorem line through the kernel, each
+        seeing the ones before it: the refusals reject the module, or the
+        lines erase. A library is a dependency the compiler's cache watches. *)
     export judge (request) =
-        found = Lines::opening (request.source, keyword)
-        Words::Judgement(problems = refusals (found, Environment::empty (), []), erased = mapList (found, \line => line.number), reads = [], guards = [])
+        libraries = Lines::opening (request.source, libraryWord)
+        found = inOrder (libraries, inOrder (Lines::opening (request.source, definitionWord), Lines::opening (request.source, theoremWord)))
+        told = foldList (found, Told(env = Environment::empty (), problems = [], stopped = false), \(so_far, line) => heard (request, so_far, line))
+        Words::Judgement(problems = told.problems, erased = mapList (found, \line => line.number), reads = mapList (libraries, certificate), guards = [])
 
-    refusals (found, env, acc) = match found
-        [] => acc
-        [line, ...rest] => match proved (env, line.text)
-            Success next => refusals (rest, next, acc)
-            Error message => refusals (rest, env, listAppend (acc, Lines::problem (line, codeKernel, message)))
+    (** Two runs of lines, each in file order, as one run in file order. *)
+    inOrder (left, right) = match left
+        [] => right
+        [first, ...later] => match right
+            [] => left
+            [other, ...others] => match first.number <= other.number
+                true => listPrepend (inOrder (later, right), first)
+                false => listPrepend (inOrder (left, others), other)
 
-    proved (env, text) = Terms::upon (Surface::theorem text, \parsed => Checked::theorem (env, parsed.theoremName, parsed.statement, parsed.proof))
+    (** One line added to what was told. A refused library or definition
+        ends the reading: every later line would only repeat that its name is
+        unknown. A refused theorem does not, as before. *)
+    heard (request, so_far, line) = match so_far.stopped
+        true => so_far
+        false => match declared (request, so_far.env, line)
+            Success next => so_far(env = next)
+            Error message => so_far(problems = listAppend (so_far.problems, Lines::problem (line, codeKernel, message)), stopped = !startsWith line.text theoremWord)
+
+    declared (request, env, line) = match startsWith line.text libraryWord
+        true => library (request, env, certificate line)
+        false => match startsWith line.text definitionWord
+            true => Terms::upon (Surface::definition line.text, \parsed => Checked::definition (env, parsed.theoremName, parsed.statement, parsed.proof))
+            false => Terms::upon (Surface::theorem line.text, \parsed => Checked::theorem (env, parsed.theoremName, parsed.statement, parsed.proof))
+
+    (** The path a library line names, from the project root. *)
+    certificate (line) = trim (drop (line.text, length libraryWord))
+
+    (** Every declaration of a `lean4export` certificate, checked by the kernel
+        before any later line may name one. *)
+    library (request, env, path) = match readFile (request.root + "/" + path)
+        Error message => Error(message = "cannot read the library `${path}`: ${message}")
+        Success text => Checked::exported (env, text)

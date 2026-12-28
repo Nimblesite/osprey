@@ -21,9 +21,17 @@ type Parsed =
     ASCII spelling of every operator are read. *)
 module Surface
     (** `theorem name (x : A) ... : type := term` as kernel terms. *)
-    export theorem text = match tokens text
-        ["theorem", name, ...rest] => declaration (name, rest)
-        _ => Error(message = "expected `theorem <name>`")
+    export theorem text = keyed (text, "theorem")
+
+    (** `def name (x : A) ... : type := term`: the same line under `def`,
+        which the caller adds as a definition later lines unfold. *)
+    export definition text = keyed (text, "def")
+
+    keyed (text, keyword) = match tokens text
+        [word, name, ...rest] => match word == keyword
+            true => declaration (name, rest)
+            false => Error(message = "expected `${keyword} <name>`")
+        _ => Error(message = "expected `${keyword} <name>`")
 
     declaration (name, rest) = match binders (rest, 0, [])
         Success opened => statement (name, rest, opened)
@@ -155,7 +163,40 @@ module Surface
         "Prop" => Success(value = Parsed(term = Sort Zero, next = satAdd position 1))
         "Type" => Success(value = Parsed(term = Sort (Succ Zero), next = satAdd position 1))
         "" => Error(message = "unexpected end of input")
-        name => Success(value = Parsed(term = variable (name, names, 0), next = satAdd position 1))
+        name => named (rest, satAdd position 1, names, drop (name, prefixed name))
+
+    (** Lean's `@`, which a surface with no implicit argument has no use
+        for, so the same line reads the same to Lean. *)
+    prefixed name = match startsWith name "@"
+        true => 1
+        false => 0
+
+    (** A numeral is the number itself, `Name.{1, 0}` a constant at those
+        universes, and any other name a bound variable or a constant. *)
+    named (rest, position, names, name) = match split (name, ".{")
+        Success [constant, first] => universes (rest, position, constant, first, [])
+        Success _ | Error _ => match Naturals::parse name
+            Success value => Success(value = Parsed(term = NatLit value, next = position))
+            Error _ => Success(value = Parsed(term = variable (name, names, 0), next = position))
+
+    universes (rest, position, constant, piece, levels) = match level (replace (piece, "}", "") ?: piece)
+        Error message => Error(message = message)
+        Success found => match endsWith (piece, "}")
+            true => Success(value = Parsed(term = Const constant (listAppend (levels, found)), next = position))
+            false => match at (rest, position) == ","
+                true => universes (rest, satAdd position 2, constant, at (rest, satAdd position 1), listAppend (levels, found))
+                false => Error(message = "expected `,` or `}` in the universes of `${constant}`")
+
+    (** A universe written as a number: `0` is `Prop`'s, `1` is `Type`'s. *)
+    level text = match parseInt text
+        Success count => match count >= 0 && count <= 8
+            true => Success(value = succs count)
+            false => Error(message = "a universe is a number from 0 to 8, not `${text}`")
+        Error _ => Error(message = "a universe is a number from 0 to 8, not `${text}`")
+
+    succs count = match count <= 0
+        true => Zero
+        false => Succ (succs (satSub count 1))
 
     parenthesised (rest, position, names) = Terms::upon (expr (rest, position, names), \inner => parenthesisedClose (rest, inner))
 

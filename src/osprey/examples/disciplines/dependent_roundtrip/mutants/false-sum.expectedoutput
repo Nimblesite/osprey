@@ -1,0 +1,1 @@
+target/disciplines/dependent_roundtrip/src/sums.ospml:17:5: dependent/kernel: type mismatch: `((Eq.refl.{1} Answer) ((answer (word 5)) Bool.false))` has type `(((Eq.{1} Answer) ((answer (word 5)) Bool.false)) ((answer (word 5)) Bool.false))` but `(((Eq.{1} Answer) ((checkedAdd (word 2)) (word 3))) ((answer (word 6)) Bool.false))` was expected

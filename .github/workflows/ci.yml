@@ -924,6 +924,12 @@ jobs:
         if: ${{ matrix.part == 'math proofs' }}
         run: make -j3 -Otarget _test_overwatch_proofs _test_interval_proofs _test_interval_hull_proofs _test_type_rules_proofs _test_positivity_proofs _test_layout_proofs _test_fold_proofs _test_list_cursor_math_proofs _test_checked_math_proofs _test_exact_arithmetic_proofs _test_divisor_math_proofs _test_compare_code_proofs _test_wide_math_proofs
 
+      # [PROOF-SOURCE-SURFACE] Lean reads the dependent round trip's lines as Osprey's kernel did. Its own step:
+      # it builds `lean4export`, which the proofs above must not race.
+      - name: Lean agrees with the kernel on the dependent surface
+        if: ${{ matrix.part == 'math proofs' }}
+        run: make _test_dependent_in_lean
+
       # The rules of the C runtime are two thirds of that work, so they have a part of their own [CI-PHASES].
       - name: Lean checks the proofs of the C runtime's rules
         if: ${{ matrix.part == 'rules of the C runtime' }}
