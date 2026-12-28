@@ -15,8 +15,9 @@ use super::common::{
 };
 use osprey_proof_coverage::banner;
 use serde_json::Value;
-use std::fs;
 #[cfg(unix)]
+use std::collections::BTreeMap;
+use std::fs;
 use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
 use std::process::Output;
@@ -54,25 +55,53 @@ fn a_note_that_does_not_fit_its_proof_file_is_named() {
     );
 }
 
-/// Every function of the runtime archives in the score tool's own table.
-fn listed() -> Vec<String> {
+/// Every function of the runtime archives in the score tool's own table, and
+/// whether the score run checked a proof of it. The run skips a proof file in
+/// which no theorem has two signatures [PROOF-GUARD-SIGNED].
+fn listed() -> BTreeMap<String, bool> {
     let table = fs::read_to_string(repo().join("scripts/proof/compiled-proofs.txt"));
-    let mut names: Vec<String> = table
-        .unwrap_or_default()
-        .lines()
-        .filter(|l| l.contains(" | bin/"))
-        .filter_map(|l| l.split(" | ").nth(3))
-        .flat_map(|functions| functions.split_whitespace().map(str::to_owned))
-        .collect();
-    names.sort();
-    names.dedup();
+    let mut names = BTreeMap::new();
+    for line in table.unwrap_or_default().lines() {
+        let row: Vec<&str> = line.split(" | ").collect();
+        if let [_, _, object, functions, proofs, ..] = row.as_slice() {
+            let checked = proofs.split_whitespace().any(was_checked);
+            let shipped = functions
+                .split_whitespace()
+                .filter(|_| object.starts_with("bin/"));
+            for name in shipped {
+                *names.entry(name.to_owned()).or_insert(false) |= checked;
+            }
+        }
+    }
     names
 }
 
-/// The functions whose proof passes and lacks only signatures.
-fn waiting(report: &Value) -> Vec<String> {
-    let all = field(report, "functions").as_array().into_iter().flatten();
-    all.filter(|f| f.get("unsigned").is_some())
+/// Whether the score run checked this proof file, by the answer it wrote. A file
+/// without an answer counts as checked, so the test then asks for its proofs.
+fn was_checked(proof: &str) -> bool {
+    let answer = repo().join(format!("target/proof/answers/{proof}.answer"));
+    !fs::read_to_string(answer)
+        .unwrap_or_default()
+        .contains("no theorem in this file has two signatures")
+}
+
+/// Whether a reported function is one of a Lean source that C is generated from.
+fn from_lean(function: &Value) -> bool {
+    let file = Path::new(field(function, "file").as_str().unwrap_or_default());
+    file.extension()
+        .is_some_and(|extension| extension == "lean")
+}
+
+/// Whether a proof of this function counts.
+fn counts(function: &Value) -> bool {
+    let proofs = field(function, "proofs").as_array();
+    proofs.is_some_and(|proofs| !proofs.is_empty())
+}
+
+/// The names of the functions that `chosen` picks.
+fn names_where(functions: &[&Value], chosen: impl Fn(&Value) -> bool) -> Vec<String> {
+    let picked = functions.iter().filter(|f| chosen(f));
+    picked
         .filter_map(|f| field(f, "name").as_str().map(str::to_owned))
         .collect()
 }
@@ -93,18 +122,33 @@ fn every_runtime_function_of_the_table_is_reported_with_its_proof() {
         "the table lists at least nine distinct functions: {wanted:?}"
     );
     let all = functions(&report);
-    let mut proved: Vec<String> = picked(&report).into_iter().map(|(n, _)| n).collect();
-    proved.extend(all.iter().filter(|f| !f.2.is_empty()).map(|f| f.0.clone()));
-    proved.extend(waiting(&report));
-    for name in &wanted {
+    // What is generated from Lean counts in its Lean source and has no row here.
+    let (generated, compiled): (Vec<&Value>, Vec<&Value>) = field(&report, "functions")
+        .as_array()
+        .into_iter()
+        .flatten()
+        .partition(|f| from_lean(f));
+    assert!(
+        names_where(&generated, counts).len() >= 9,
+        "the rules with signed theorems count in the Lean they are generated from"
+    );
+    let counted = names_where(&compiled, counts);
+    let reported = names_where(&compiled, |f| {
+        counts(f) || f.get("picked").is_some() || f.get("unsigned").is_some()
+    });
+    for (name, checked) in &wanted {
         assert!(
-            proved.contains(name),
+            !checked || reported.contains(name),
             "{name} is in the table but no proof of it is reported"
+        );
+        assert!(
+            *checked || !counted.contains(name),
+            "{name} counts, and no theorem of its proof file has two signatures"
         );
     }
     assert!(
-        proved.iter().all(|n| wanted.contains(n)),
-        "only listed functions are proved: {proved:?}"
+        reported.iter().all(|n| wanted.contains_key(n)),
+        "only listed functions are proved: {reported:?}"
     );
     let total = field(&report, "total_lines").as_u64().unwrap_or(0);
     let verified = field(&report, "verified_lines").as_u64().unwrap_or(0);
