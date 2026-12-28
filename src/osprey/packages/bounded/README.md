@@ -38,7 +38,11 @@ An **argument expression** at a call site is one of:
 
 - an integer literal, including a negative one: `150`, `-5`;
 - a parameter of the enclosing function **when that parameter is itself bounded**;
-- `a + b`, `a - b` or `a * b` of such expressions;
+- a `let` that is bound once, or an exported module constant, whose value is such an expression;
+- `a + b`, `a - b`, `a * b` or `a % b` of such expressions (`%` only for a left side that is never negative and a right side that is at least 1);
+- a call of a function that carries `@ensures`, or a `perform` of an operation that does;
+- a call of `satAdd`, `satSub`, `satMul`, `min`, `max`, `length`, `listLength`, `intDiv`, `bitAnd` or `shiftRight`, unless the module gives that name a meaning of its own;
+- a `match` whose every arm is such an expression;
 - any of those in parentheses, or under a unary minus.
 
 Literals are point intervals, bounded parameters keep their declared interval, and `+`, `-` and `*` use interval arithmetic (`[lo, hi] * [lo, hi]` is the hull of the four corner products). A multiplication or addition whose endpoint overflows `int` is treated as unbounded rather than guessed.
@@ -48,6 +52,8 @@ Every call to an annotated function, where the callee parameter carries a bound,
 - the interval is inside the bound: the call is accepted;
 - the interval is outside the bound: `bounded/out-of-range` with the computed interval, the declared bound and the line and column of the call;
 - no interval can be established: `bounded/unknown` (`argument `x` to `f` has no bound`).
+
+A check that has been made counts: inside the `true` arm of `match n >= 0 && n <= 127`, `n` is in `[0, 127]`. `<`, `<=`, `>`, `>=`, `==`, `!=`, `&&`, `||`, `!` and a literal pattern all tell the arm something.
 
 Parameters of the callee that carry no bound are not checked, so `scale (50, total)` above passes even though `total` is unbounded: only `p` is annotated.
 
@@ -104,10 +110,9 @@ A call node carries no position of its own, so the checker places the n-th use o
 It still does not:
 
 - resolve scope: a call is matched by the bare name, so a local binding that shadows a bounded function's name is read as a use of it, and two modules of one file that define the same name share one bound set;
-- bound an argument beyond the arithmetic above: a nested call, a record field, a `match` or a string interpolation as an argument is `unknown` (`argument 1 to `f` has no bound`), so the call is rejected, never silently accepted;
+- bound an argument beyond the list above: a call of any other function, a record field or a string interpolation as an argument is `unknown` (`argument 1 to `f` has no bound`), so the call is rejected, never silently accepted;
 - read a call with named arguments: it is an arity mismatch, so it is rejected;
-- narrow a value by a check already made: inside `match n >= 0 && n <= 127`, `n` is still unknown;
-- track any operator other than `+`, `-`, `*` and unary minus;
+- track any operator other than `+`, `-`, `*`, `%` and unary minus;
 - evaluate arithmetic at run time: an argument that is a bounded parameter *plus* a bounded parameter is bounded, but the values it actually takes are not.
 
 ## Layout
