@@ -44,3 +44,4 @@ chunk-hangs-bytes        | s/^  sameMade && sameKind && notBytes && own == ownSp
 front-writes-bytes       | s/^  sameMade && sameKind && notBytes && hasFrontRoom/  sameMade \&\& sameKind \&\& hasFrontRoom/
 prepend-makes-shared     | s/else if intoTail then ownTail else ownFront/else if intoTail then ownTail else ownShared/
 ask-for-everything       | s/^  if cap <= 0 then flatInitCap/  if true then 2147483647/
+chunk-ignores-the-tail   | s/^  else if j - tail < branch then tail/  else if j - tail < branch then j \/ branch * branch/

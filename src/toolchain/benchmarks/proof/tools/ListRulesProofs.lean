@@ -30,7 +30,6 @@ open Int64Facts
 private theorem two : (2 : Int64).toInt = 2 := by decide
 private theorem leaf : (32 : Int64).toInt = 32 := by decide
 
-private theorem spine_right : (ownSpine == ownSpine) = true := by decide
 private theorem tail_right : (ownTail == ownSpine) = false := by decide
 private theorem no_right : (ownShared == ownSpine) = false := by decide
 
@@ -59,7 +58,7 @@ theorem append_rights (sameMade sameKind notBytes wasEmpty tailFull : Bool) (tai
   unfold canFillTail canAppendChunk ownAfterShare ownAfterAppend
   rw [full, free]
   cases sameMade <;> cases sameKind <;> cases notBytes <;> cases wasEmpty <;> cases tailFull <;>
-    simp [mine, some', none', spine_right, tail_right, no_right]
+    simp [mine, some', none', tail_right, no_right]
 
 private theorem quad : (4096 : Int64).toInt = 4096 := by decide
 private theorem most : (1073741823 : Int64).toInt = 1073741823 := by decide
@@ -257,7 +256,7 @@ theorem prepend_rights (sameMade sameKind notBytes hasRoom wasEmpty intoTail : B
     unfold canAppendChunk ownAfterPrepend
     rw [full]
     cases sameMade <;> cases sameKind <;> cases notBytes <;> cases wasEmpty <;> cases intoTail <;>
-      simp [front, spine_right, tail_right]
+      simp [front, tail_right]
   · revert sameMade sameKind notBytes hasRoom wasEmpty intoTail; decide
 
 /-- If false: a program looping over a long list reads past the chunk it holds, and gets another object's bytes or
@@ -268,7 +267,8 @@ theorem prepend_rights (sameMade sameKind notBytes hasRoom wasEmpty intoTail : B
     tree returns holds the list's elements.
 
     The run of a tree chunk that `osprey_list_read_chunk` hands a loop holds the element asked for, and lies inside
-    both the list and the 32-slot chunk. That chunk starts at the tail, or where the tree has one: at a multiple of 32. -/
+    both the list and the 32-slot chunk, and it is every slot that does. The chunk is the tail's when the element is one of the
+    32 slots from `tail` on, and otherwise the tree's: it starts at the last multiple of 32. -/
 theorem chunk_run_holds (i length offset tail : Int64) :
     let j := offset + i
     let stop := offset + length
@@ -277,7 +277,8 @@ theorem chunk_run_holds (i length offset tail : Int64) :
       0 ≤ i.toInt ∧ i.toInt < length.toInt ∧ length.toInt ≤ 2 ^ 61 ∧ 0 ≤ offset.toInt ∧ offset.toInt ≤ 2 ^ 61) ∧
     (i.toInt < 0 ∨ length.toInt ≤ i.toInt ∨ 2 ^ 61 < length.toInt ∨ offset.toInt < 0 ∨ 2 ^ 61 < offset.toInt ∨
     j.toInt = offset.toInt + i.toInt ∧ stop.toInt = offset.toInt + length.toInt ∧
-    (first.toInt = tail.toInt ∨ first.toInt % 32 = 0) ∧
+    first.toInt = (if 0 ≤ tail.toInt ∧ tail.toInt ≤ j.toInt ∧ j.toInt < tail.toInt + 32 then tail.toInt else j.toInt / 32 * 32) ∧
+    (chunkFrom first offset).toInt = max first.toInt offset.toInt ∧ (chunkTo first stop).toInt = min stop.toInt (first.toInt + 32) ∧
     0 ≤ (chunkFrom first offset).toInt ∧ offset.toInt ≤ (chunkFrom first offset).toInt ∧
     first.toInt ≤ (chunkFrom first offset).toInt ∧ (chunkFrom first offset).toInt ≤ j.toInt ∧
     j.toInt < (chunkTo first stop).toInt ∧ (chunkTo first stop).toInt ≤ stop.toInt ∧
@@ -301,37 +302,35 @@ theorem chunk_run_holds (i length offset tail : Int64) :
     rw [toInt_div (by rw [leaf]; decide), leaf, Int.tdiv_eq_ediv_of_nonneg (by omega)]
   have block : (j / 32 * 32).toInt = j.toInt / 32 * 32 := by
     rw [toInt_mul (by unfold Fits; rw [q, leaf]; omega), q, leaf]
-  have inChunk : (first.toInt = tail.toInt ∨ first.toInt % 32 = 0) ∧
-      0 ≤ first.toInt ∧ first.toInt ≤ j.toInt ∧ j.toInt < first.toInt + 32 := by
-    show ((chunkStart j tail).toInt = tail.toInt ∨ (chunkStart j tail).toInt % 32 = 0) ∧ 0 ≤ (chunkStart j tail).toInt ∧ (chunkStart j tail).toInt ≤ j.toInt ∧
-      j.toInt < (chunkStart j tail).toInt + 32
+  have begins : first.toInt =
+      if 0 ≤ tail.toInt ∧ tail.toInt ≤ j.toInt ∧ j.toInt < tail.toInt + 32 then tail.toInt else j.toInt / 32 * 32 := by
+    show (chunkStart j tail).toInt = _
     unfold chunkStart branch
     split
-    · rw [block]; omega
+    · rename_i below; rw [Int64.lt_iff_toInt_lt, zero_toInt] at below; rw [block, if_neg (by omega)]
     rename_i tailLow
     rw [Int64.lt_iff_toInt_lt, zero_toInt] at tailLow
     split
-    · rw [block]; omega
+    · rename_i before; rw [Int64.lt_iff_toInt_lt] at before; rw [block, if_neg (by omega)]
     rename_i past
     rw [Int64.lt_iff_toInt_lt] at past
     have gap : (j - tail).toInt = j.toInt - tail.toInt := toInt_sub (by unfold Fits; omega)
     split <;> rename_i near <;> rw [Int64.lt_iff_toInt_lt, gap, leaf] at near
-    · omega
-    · rw [block]; omega
-  obtain ⟨begins, firstLow, leafLow, leafHigh⟩ := inChunk
+    · rw [if_pos (by omega)]
+    · rw [block, if_neg (by omega)]
+  have ⟨firstLow, leafLow, leafHigh⟩ : 0 ≤ first.toInt ∧ first.toInt ≤ j.toInt ∧ j.toInt < first.toInt + 32 := by
+    rw [begins]; split <;> omega
   have left : (stop - first).toInt = stop.toInt - first.toInt := toInt_sub (by unfold Fits; omega)
   have next : (first + 32).toInt = first.toInt + 32 := by
     rw [toInt_add (by unfold Fits; rw [leaf]; omega), leaf]
-  have fromOk : offset.toInt ≤ (chunkFrom first offset).toInt ∧ first.toInt ≤ (chunkFrom first offset).toInt ∧
-      (chunkFrom first offset).toInt ≤ j.toInt := by
+  have fromIs : (chunkFrom first offset).toInt = max first.toInt offset.toInt := by
     unfold chunkFrom
     split <;> rename_i h <;> rw [gt_iff_lt, Int64.lt_iff_toInt_lt] at h <;> omega
-  have toOk : j.toInt < (chunkTo first stop).toInt ∧ (chunkTo first stop).toInt ≤ stop.toInt ∧
-      (chunkTo first stop).toInt ≤ first.toInt + 32 := by
+  have toIs : (chunkTo first stop).toInt = min stop.toInt (first.toInt + 32) := by
     unfold chunkTo branch
     split <;> rename_i h <;> rw [Int64.lt_iff_toInt_lt, left, leaf] at h
     · omega
     · rw [next]; omega
-  exact ⟨atj, atStop, begins, by omega, fromOk.1, fromOk.2.1, fromOk.2.2, toOk.1, toOk.2.1, toOk.2.2⟩
+  exact ⟨atj, atStop, begins, fromIs, toIs, by omega, by omega, by omega, by omega, by omega, by omega, by omega⟩
 
 end runtime.ListRulesProofs
