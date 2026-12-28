@@ -43,6 +43,21 @@ const HANDLES: [&str; 4] = [
     names::ITERATOR,
 ];
 
+/// The most spellings of its type one arm tests for.
+pub const MOST_SPELLINGS: usize = 1024;
+
+/// How many partly known types the type `ty` fills, itself included: each of its
+/// type arguments is either unknown or one of the types the argument fills. An
+/// arm of `ty` tests for each of them ([TYPE-ANY-REIFIED]).
+#[must_use]
+pub fn open_spellings(ty: &Type) -> usize {
+    let Type::Con { args, .. } = ty else {
+        return 1;
+    };
+    let choices = |arg: &Type| open_spellings(arg).saturating_add(1);
+    args.iter().map(choices).fold(1, usize::saturating_mul)
+}
+
 impl Checker {
     /// Why an arm of type `ty` cannot be tested against an erased value's
     /// tag, or `None` when it can: the type must be complete, and its head
@@ -54,6 +69,11 @@ impl Checker {
         if !self.names_parameters(ty) {
             return Some(format!(
                 "`{ty}` is not a complete type, so an arm over an `any` value cannot test for it. Name every type argument."
+            ));
+        }
+        if open_spellings(ty) > MOST_SPELLINGS {
+            return Some(format!(
+                "An arm over an `any` value cannot test for type `{ty}`, because its type arguments nest too deep. Match it with a `_` arm instead."
             ));
         }
         let tagged = match ty {

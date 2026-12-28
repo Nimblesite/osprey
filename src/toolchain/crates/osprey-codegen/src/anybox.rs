@@ -19,7 +19,7 @@ mod render;
 mod rows;
 mod typed;
 pub(crate) use family::{family_of, load_kind, Family};
-pub(crate) use holed::filled_by;
+pub(crate) use holed::{filled_by, is_unfilled, unfilled};
 pub(crate) use reified::{key_of_type, open_key, prototype, scalar_ltype, Open};
 use render::emit_renderer;
 pub(crate) use render::render_handle;
@@ -377,7 +377,9 @@ fn classify(cg: &mut Codegen, v: Value) -> Result<(DescKey, Value, bool)> {
         if let Some(key) = reified::key_of_result(cg, &v) {
             return Ok((key, v, true));
         }
-        reified::reject_untyped_error(&v)?;
+        if let Some(key) = reified::key_of_untyped_error(cg, &v) {
+            return Ok((key, v, true));
+        }
         let boxed = crate::result::repack_to_inner(cg, v, LType::Any)?;
         return Ok((DescKey::Result, boxed, true));
     }

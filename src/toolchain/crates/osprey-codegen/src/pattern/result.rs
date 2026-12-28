@@ -86,9 +86,7 @@ pub(super) fn gen_result_match(cg: &mut Codegen, disc: &Value, arms: &[MatchArm]
 /// word is of the type the other arms have (#941).
 fn success_payload(cg: &mut Codegen, disc: &Value) -> Value {
     if disc.result_inner_is_placeholder {
-        let mut word = Value::new("0", LType::I64);
-        word.untyped_word = true;
-        return word;
+        return crate::result::untyped_word();
     }
     let known = disc.inferred_type.as_ref().or(disc.reified.as_ref());
     let open = known.is_some_and(crate::types::open_success);

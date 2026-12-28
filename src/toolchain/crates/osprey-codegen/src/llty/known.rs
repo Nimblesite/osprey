@@ -77,7 +77,8 @@ impl Value {
         if self.untyped_word {
             return Some(Type::Var(0));
         }
-        self.semantic_type().or_else(|| self.half_known().cloned())
+        self.semantic_type()
+            .or_else(|| self.partly_known(|ty| Some(ty.clone())))
     }
 
     /// Take the checker's type `checked`; where it leaves something open too, the
@@ -97,7 +98,8 @@ impl Value {
 /// The type of a place that holds any of `values`, when one of them is half-known.
 pub(crate) fn joined<'v>(values: impl IntoIterator<Item = &'v Value>) -> Option<Type> {
     let values: Vec<&Value> = values.into_iter().collect();
-    let open = values.iter().any(|value| value.half_known().is_some());
+    let half_known = |value: &&Value| value.partly_known(|ty| Some(ty.clone())).is_some();
+    let open = values.iter().any(half_known);
     let types = || values.iter().map(|value| value.built_type()).collect();
     open.then(types).and_then(joined_types)
 }

@@ -17,7 +17,7 @@ use std::collections::BTreeMap;
 mod alternatives;
 pub(crate) mod conditions;
 mod constructors;
-mod erased_type;
+pub(crate) mod erased_type;
 mod exhaustive;
 mod joins;
 mod structural;

@@ -275,7 +275,21 @@ pub(crate) fn runtime_map_get(cg: &mut Codegen, m: &Value, k: &Value) -> Result<
     let inner = value.ty;
     let is_err = cg.emit_reg(format!("icmp eq i32 {has}, 0"));
     crate::arc::reading(cg);
-    crate::result::make_result_if_err(cg, value, inner, &is_err, Some("mapGet: key not found"))
+    let read = read_type(&value);
+    let missing = Some("mapGet: key not found");
+    let mut out = crate::result::make_result_if_err(cg, value, inner, &is_err, missing)?;
+    out.inferred_type = out.inferred_type.or(read);
+    Ok(out)
+}
+
+/// The type of a lookup that reads `value`, whose own type may be known only in
+/// part: an `any` arm selects what the lookup finds by it, as it does for a list
+/// read ([TYPE-ANY-REIFIED]).
+fn read_type(value: &Value) -> Option<osprey_types::Type> {
+    let found = value.known_type().or(value.half_known()).cloned()?;
+    let missing = osprey_types::Type::con(osprey_types::names::STRING, Vec::new());
+    let sides = vec![found, missing];
+    Some(osprey_types::Type::con(osprey_types::names::RESULT, sides))
 }
 
 #[cfg(test)]

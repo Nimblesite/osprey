@@ -119,6 +119,11 @@ pub(super) fn cast(cg: &mut Codegen, boxed: &Value, ty: &Type, failed: &str) -> 
     if ty.is_named(osprey_types::names::ANY) {
         return Ok(boxed.clone());
     }
+    if crate::anybox::is_unfilled(ty) {
+        // No value has the type, so the arm never selects one.
+        guard(cg, "false", failed);
+        return Ok(crate::result::untyped_word());
+    }
     if let Some((name, fields)) = super::erased_record::record_parts(cg, ty) {
         return super::erased_record::cast_record(cg, boxed, (&name, &fields), failed);
     }
@@ -231,19 +236,14 @@ fn arm_type(cg: &Codegen, pattern: &Pattern) -> Result<Type> {
 }
 
 /// The type an annotation names. One that names a type parameter reads the
-/// type the call in force gave it ([TYPE-ANY-REIFIED]).
+/// type the call in force gave it, and a type of its own where the call left it
+/// open ([TYPE-ANY-REIFIED]).
 fn annotated_type(cg: &Codegen, annotation: &osprey_ast::TypeExpr) -> Result<Type> {
     let function = cg.source_function.as_deref();
     let Some(applied) = cg.prog.arm_type(function, annotation) else {
         return Ok(cg.prog.annotation_type(annotation));
     };
-    if osprey_types::has_type_var(applied) {
-        return Err(CodegenError::invalid(format!(
-            "the arm type `{}` names a type parameter no call has given a type here",
-            osprey_types::render_with_holes(applied)
-        )));
-    }
-    Ok(cg.prog.canonical_type(applied.clone()))
+    Ok(cg.prog.canonical_type(crate::anybox::unfilled(applied)))
 }
 
 fn literal_type(pattern: &Pattern) -> Option<&'static str> {

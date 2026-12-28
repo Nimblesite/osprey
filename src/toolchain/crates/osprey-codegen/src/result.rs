@@ -340,6 +340,14 @@ pub(crate) fn load_value(cg: &mut Codegen, v: &Value) -> Value {
     restore_result_handle(cg, v, value)
 }
 
+/// A payload that no value fills: the arm that binds it never runs, and its word is
+/// of the type the other arms have.
+pub(crate) fn untyped_word() -> Value {
+    let mut word = Value::new("0", LType::I64);
+    word.untyped_word = true;
+    word
+}
+
 /// The success slot of a Result nothing gave a success type, as the plain word it is.
 pub(crate) fn load_untyped(cg: &mut Codegen, v: &Value) -> Value {
     let bits = crate::aggregate::load_field(cg, RESULT_STRUCT, &v.operand, 0, LType::I64);

@@ -178,6 +178,7 @@ pub use lint_level::{
     NAMESPACE_REVERSE_DOMAIN, STATE_BOUNDARY, UNUSED_IMPORT,
 };
 pub use matching::match_type;
+pub use pattern::erased_type::{open_spellings, MOST_SPELLINGS};
 pub use redundant::{
     redundant_annotation_sites_for, RedundantAnnotation, RedundantTarget, TypeWarning,
     REDUNDANT_ANNOTATION,

@@ -3,7 +3,6 @@
   "why": "The CLI rejects these during code generation (or prints the error without a position); the editor cannot show them yet. The list only shrinks: the gate fails when a listed program starts to match its golden.",
   "programs": [
     "src/osprey/examples/failscompilation/any_open_generic_record.ospo",
-    "src/osprey/examples/failscompilation/any_untyped_error.ospo",
     "src/osprey/examples/failscompilation/ffi_capturing_callback.ospo",
     "src/osprey/examples/failscompilation/gpu_fold_record_accumulator.ospo",
     "src/osprey/examples/failscompilation/gpu_map_non_scalar_result.ospo",

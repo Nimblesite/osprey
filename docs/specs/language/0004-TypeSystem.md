@@ -1227,10 +1227,20 @@ a `List<Result<Opt<int>, E>>` arm and by no `List<Result<Opt<string>, E>>` arm,
 because one of its elements holds an `int`.
 
 A partly known `Result` is selected by its known type argument. For example,
-`Success { value: 7 }` matches `Result<int, E>` and a `Error` with payload
-type `Fault` matches `Result<T, Fault>`. A fully known `Result` matches on
-both arguments. Partly known non-string failures are tracked in the
-[type-matching plan](../../plans/language/any-type-matching.md#semantics-still-open).
+`Success { value: 7 }` matches `Result<int, E>` and an `Error` with payload
+type `Fault` matches `Result<T, Fault>`, also inside another value: `[Error {
+message: 404 }]` is selected by a `List<Result<T, int>>` arm. A fully known
+`Result` matches on both arguments.
+
+What is known stays known on every way to the `any`: through a field, a list or
+map read, a `match`, `?:`, a fiber's result and an operation's result.
+
+A call can also leave a type parameter open: in `isA(5, None)`, `T` is `Opt<_>`.
+No value has the open type, so an arm of `T` selects the values that leave the
+same argument open (`None`) and no `Opt<int>`.
+
+An arm tests for every partly known type that its own type fills. A type whose
+arguments nest so deep that there are more than 1024 of them is rejected.
 
 A record is selected by its row ([TYPE-ROW](#rows-and-record-type-unification--type-row)):
 two declared records with the same field names and field types are the same
@@ -1332,9 +1342,9 @@ element and a `Result` as `Success(…)` or `Error(…)`. A map renders as
 > constant holds. A record arm also tests each field and builds the record.
 > Pinned by
 > `src/osprey/tests/regressions/basics/types/any_checked_scalar_arms.test.osp`
-> (accepted arms) and, for the rejections,
+> and `any_partly_known.test.osp` (accepted arms) and, for the rejections,
 > `failscompilation/any_narrowing_rules.ospo` with its ML twin,
-> `any_type_parameter_arm.ospo`, `any_untyped_error.ospo` and
+> `any_type_parameter_arm.ospo`, `any_deep_arm.ospo` and
 > `any_open_generic_record.ospo`.
 > Open work is tracked in [the `any` type-matching plan](../../plans/language/any-type-matching.md).
 
