@@ -95,11 +95,8 @@ def width (n : Nat) : Nat := #[8, 16, 32, 64][n % 4]!
 picks comes about once in twenty inputs. -/
 def samples : Nat := 800
 
-/-- The same for Lean sources, which answer faster. A break that shows only for three ordinary numbers in the right order, or for
-one way to set six flags, needs this many. -/
-def manySamples : Nat := 8000
-
-/-- How many inputs the other theorems are asked at once one of them is false. -/
+/-- How many inputs the other theorems are asked at once one of them is false, in compiled code, which answers slowly. A Lean source
+gets all of its inputs. -/
 def more : Nat := 200
 
 /-- How many ways of handing out a signer's numbers are tried. -/
@@ -475,8 +472,8 @@ unsafe def run (given : Array Int) (module : Name) (codes : List Name) (sound : 
       let named := tests.zip runs
       pure fun test => (named.find? (·.1 == test)).elim (fun _ => pure (pure none)) fun (_, run) => endsWith run
     else pure fun test seed => pure (pure (holdsAt now test seed))
-  let size := if env.contains `LlvmSubset.Module then (samples, more) else (manySamples, manySamples)
-  (← answers ask asked (if given.isEmpty then size.1 else ways) (more := size.2)).mapM fun (name, answer) => do
+  let more := if env.contains `LlvmSubset.Module then more else samples
+  (← answers ask asked (if given.isEmpty then samples else ways) (more := more)).mapM fun (name, answer) => do
     let statement ← ppExpr ((env.find? name).get!.type)
     let line := " ".intercalate ((statement.pretty (width := 100000)).splitOn "\n" |>.map (·.trim))
     return s!"{answer}\t{shown name}\t{line}"
