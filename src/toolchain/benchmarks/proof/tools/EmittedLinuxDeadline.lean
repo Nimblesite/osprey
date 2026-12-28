@@ -35,16 +35,20 @@ namespace LinuxDeadline
     off; or a caller gets a result from work that was cut off in the middle, or is told that an accepted one came too late; or a
     deadline stops a cleanup halfway, so that a lock stays held; or the main program is ended by a deadline that nobody set. -/
 theorem deadline_ends_exactly_the_late_work (f : Fiber) (events : List (Op × Clock)) (now : Clock) (armed : Int) :
-    (∃ heard g, (started f).bind (history call events) = some (heard, g) ∧
-      Exact f events heard (¬now.early f.cutoff) (fun op => (call op now g).map (·.1)) g.armed) ∧
-    (∀ op, (run (clockCall now) (code op) [] (outsideMemory armed)).map (fun r => (r.1, r.2.mem.take 2)) =
-      .ok (.int (if op = .commit then 1 else 0), (outsideMemory armed).mem)) := by
-  constructor
-  · rw [started_step]
-    refine FiberDeadline.exact_after steps events f now _ ⟨fun up early => ?_, late_is_past⟩
-    rw [early_is_not_past early] at up
-    exact absurd up (by decide)
-  · intro op
-    cases op <;> kernel_rfl
+    ((started f).bind (history call events)).map (fun (heard, g) =>
+      decide (Exact f events heard (¬now.early f.cutoff) (fun op => (call op now g).map (·.1)) g.armed)) = some true ∧
+    (run (clockCall now) (code .poll) [] (outsideMemory armed)).map (fun r => (r.1, r.2.mem.take 2)) = .ok (.int 0, (outsideMemory armed).mem) ∧
+    (run (clockCall now) (code .ended) [] (outsideMemory armed)).map (fun r => (r.1, r.2.mem.take 2)) = .ok (.int 0, (outsideMemory armed).mem) ∧
+    (run (clockCall now) (code .commit) [] (outsideMemory armed)).map (fun r => (r.1, r.2.mem.take 2)) = .ok (.int 1, (outsideMemory armed).mem) ∧
+    (run (clockCall now) (code .enter) [] (outsideMemory armed)).map (fun r => (r.1, r.2.mem.take 2)) = .ok (.int 0, (outsideMemory armed).mem) ∧
+    (run (clockCall now) (code .leave) [] (outsideMemory armed)).map (fun r => (r.1, r.2.mem.take 2)) = .ok (.int 0, (outsideMemory armed).mem) := by
+  refine ⟨?_, ?_, ?_, ?_, ?_, ?_⟩
+  · obtain ⟨heard, g, ran, holds⟩ := FiberDeadline.exact_after steps events f now (¬now.early f.cutoff)
+      ⟨fun up early => absurd up (by rw [early_is_not_past early]; decide), late_is_past⟩
+    rw [started_step]
+    show (history call events (shielded f f.shields)).map _ = _
+    rw [ran]
+    exact congrArg some (decide_eq_true holds)
+  all_goals kernel_rfl
 
 end LinuxDeadline
