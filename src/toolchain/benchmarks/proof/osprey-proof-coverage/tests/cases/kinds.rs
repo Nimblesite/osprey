@@ -349,6 +349,18 @@ fn a_theorem_that_leaves_inputs_out_without_saying_so_shows_nothing() {
     );
     assert!(kinds.contains(&why), "{kinds}");
 
+    // Lean running out of time, or working out nothing, shows no more than a hole does.
+    let late = "Lean cannot work out in time what it says where input 1 is 57";
+    let (report, kinds) = answer(&format!("undecided\ttwice_adds\ttiny.Math.twice\t{late}\n"));
+    assert!(!proven(&report, "twice"));
+    assert!(proven(&report, "through") && proven(&report, "helper"));
+    let why = format!("nobody knows what it says of some inputs of tiny.Math.twice: {late}");
+    assert!(
+        kinds.contains("twice_adds: explanatory: explanatory, does not pass the tool"),
+        "{kinds}"
+    );
+    assert!(kinds.contains(&why), "{kinds}");
+
     // The theorem still speaks for the other definition that it names.
     let (report, kinds) = answer(&format!("hole\tkeeps\ttiny.Math.through\t{place}\n"));
     assert!(!proven(&report, "through") && proven(&report, "helper") && proven(&report, "twice"));

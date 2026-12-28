@@ -110,7 +110,7 @@ fn says(repo: &Path, module: &str, what: &str, theorem: &str) -> Result<bool, St
         .any(|(one, _)| one == theorem))
 }
 
-/// A definition that a theorem says nothing about for some inputs, and never tells.
+/// A definition that a theorem is not shown to speak of for some inputs, and never tells.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Hole {
     /// The theorem, with its namespace.
@@ -119,23 +119,28 @@ pub struct Hole {
     pub definition: String,
     /// At which input.
     pub place: String,
+    /// Whether Lean worked out that it says nothing there. Without that nobody knows.
+    pub shown: bool,
 }
 
-/// Every hole in the theorems of `module` [PROOF-GUARD-HOLES].
+/// Every hole in the theorems of `module`, and all that Lean could not decide or not in time [PROOF-GUARD-HOLES].
 ///
 /// # Errors
 /// When the guard has not answered in this run.
 pub fn holes(repo: &Path, module: &str) -> Result<Vec<Hole>, String> {
-    let hole = |(theorem, rest): (String, Vec<String>)| {
-        let mut rest = rest.into_iter();
-        Some(Hole {
-            theorem,
-            definition: rest.next()?,
-            place: rest.next()?,
-        })
-    };
-    let found = lines(repo, module, "hole")?;
-    Ok(found.into_iter().filter_map(hole).collect())
+    let mut found = Vec::new();
+    for (word, shown) in [("hole", true), ("undecided", false)] {
+        for (theorem, rest) in lines(repo, module, word)? {
+            let mut rest = rest.into_iter();
+            found.push(Hole {
+                theorem,
+                definition: rest.next().unwrap_or_default(),
+                place: rest.next().unwrap_or_default(),
+                shown,
+            });
+        }
+    }
+    Ok(found)
 }
 
 /// Each theorem on a line that starts with `what`, and the names after it.

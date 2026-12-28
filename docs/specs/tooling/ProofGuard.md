@@ -171,7 +171,7 @@ The `given:` field of a signature has to say the same, so a `Given` line that ch
 - A break of that definition no longer counts as noticed by the theorem. A theorem that notices no other break scores zero, and its line says which input it leaves out.
 - A break of a definition that the theorem doesn't name counts only when the theorem has no hole.
 
-The run also writes `undecided`, when Lean can't work out the claim for such a number, and `elsewhere`, when the definition only runs on something that the claim binds itself, such as each cell of a list. Neither is a refusal. Whoever signs such a theorem has to check by hand that it leaves no input out.
+The run writes `undecided` when Lean can't work out the claim for such a number, or not within a minute for each definition. **That counts as a hole:** nobody knows what the theorem says there. It writes `elsewhere` when the definition only runs on something that the claim binds itself, such as each cell of a list. That is no refusal, and whoever signs such a theorem has to check by hand that it leaves no input out.
 
 **Refused:** a line `# refused: <namespace>: <theorem>, <theorem>: <why>` in the same file takes a theorem out for good, whoever signs it. An auditor writes one for a theorem that breaks the third [rule](#rules-proof-guard-rules). Every break of the code makes a mirror false, so no break can find it. `tree_add_iff` was one: the code says `(groupInSet || parentInSet) && !isSelf && !alreadyInSet`, and the theorem said that it is true exactly when those same conditions hold. A function whose only theorem is refused is unproven.
 

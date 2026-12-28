@@ -58,13 +58,23 @@ pub(super) fn state_from(first: impl Fn(&Path), change: impl Fn(&Path)) -> (bool
     (output.status.success(), all)
 }
 
-/// `add_ok` does not count after `change`, for this reason, and its file has to say so.
+/// `add_ok` does not count after `change`, for this reason: its signatures don't hold.
 pub(super) fn assert_void(change: impl Fn(&Path), why: &str) {
+    assert_explains(change, "passes the tool", why);
+}
+
+/// `add_ok` itself is refused after `change`, for this reason, whoever signed it.
+pub(super) fn assert_refused(change: impl Fn(&Path), why: &str) {
+    assert_explains(change, "does not pass the tool", why);
+}
+
+/// `add_ok` stands so after `change`, for this reason, and its file has to say so.
+fn assert_explains(change: impl Fn(&Path), stands: &str, why: &str) {
     let (right, text) = state(&change);
     assert!(!right, "{why}: {text}");
     let line = text
         .lines()
-        .find(|l| l.contains("add_ok: explanatory: real code, passes the tool"));
+        .find(|l| l.contains(&format!("add_ok: explanatory: real code, {stands}")));
     assert!(line.is_some_and(|l| l.contains(why)), "{why} in {text}");
     assert!(text.contains("and 1 of those count"), "{text}");
     // With the note on its file, a theorem that nobody vouches for is no error.

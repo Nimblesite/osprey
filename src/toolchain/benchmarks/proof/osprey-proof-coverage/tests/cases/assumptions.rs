@@ -3,7 +3,7 @@
 //! way in which such a theorem could still have been counted.
 
 use super::common::fixture;
-use super::signatures::{assert_void, edit, state, state_from};
+use super::signatures::{assert_refused, assert_void, edit, state, state_from};
 use osprey_proof_coverage::named_check::defined;
 use std::path::Path;
 
@@ -35,7 +35,7 @@ fn signed_with(how: &str, backing: &str) -> (bool, String) {
 
 #[test]
 fn an_assumption_that_nothing_checks_voids_every_signature() {
-    assert_void(assuming(""), &format!("{LACKS} its comment names no check"));
+    assert_refused(assuming(""), &format!("{LACKS} its comment names no check"));
     // What is named has to be a function that the shipped file defines.
     for gone in [
         "src/toolchain/compiler/runtime/gone.c#add",
@@ -47,17 +47,17 @@ fn an_assumption_that_nothing_checks_voids_every_signature() {
         "src/toolchain/vscode-extension/client/src/deep/panel.ts#a",
     ] {
         let why = format!("{LACKS} its comment names {gone}, which is no function of shipped code");
-        assert_void(assuming(gone), &why);
+        assert_refused(assuming(gone), &why);
     }
     // Or a theorem about shipped code: no word of an explanation, and nothing near one.
     // A function of the code that the theorem speaks of is neither, unless Lean read the assumption as its answer.
     for gone in ["always", "add_o", "dd_ok", ".", "EmittedRuntime.add"] {
         let why =
             format!("{LACKS} its comment names {gone}, which is no theorem about shipped code");
-        assert_void(assuming(gone), &why);
+        assert_refused(assuming(gone), &why);
     }
     // One that holds does not make up for one that nothing makes true.
-    assert_void(
+    assert_refused(
         |repo| {
             assuming("alpha_ok")(repo);
             add(repo, ANSWER, "assumes\tadd_ok\tsome\t0 < n\tgiven\t");
@@ -68,7 +68,7 @@ fn an_assumption_that_nothing_checks_voids_every_signature() {
 
 #[test]
 fn theorems_that_only_lean_on_each_other_make_nothing_true() {
-    assert_void(
+    assert_refused(
         assuming("add_ok"),
         &format!("{LACKS} its comment names add_ok, which stands on this very theorem"),
     );
