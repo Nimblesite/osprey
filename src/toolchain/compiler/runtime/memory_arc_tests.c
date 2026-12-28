@@ -357,7 +357,7 @@ int main(void) {
   t_ptr_array(); t_ptr_array_ragged();
   t_list_hdr_kinds(); t_list_hdr_edges(); t_list_hdr_extern();
   t_deep_chain(); t_alloc_noinit(); t_mask_direct(); t_wide_fanout();
-  t_registry_churn(); t_slot_reuse(); t_diagnostic_counters();
+  t_registry_churn(); t_slot_reuse(); t_diagnostic_counters(); t_reuse();
   t_allocator_refusal(); t_heap_ceiling();
   // Everything below runs LOCKED (notify is monotonic): the shim suite
   // re-exercises the whole ABI down the heap_lock mutex branch.

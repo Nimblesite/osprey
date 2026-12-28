@@ -90,6 +90,9 @@ static inline uint64_t rnd(uint64_t *s) {
 // memory_arc_take_tests.c
 void t_collection_takes(void);
 
+// memory_arc_reuse_tests.c
+void t_reuse(void);
+
 // memory_arc_drop_tests.c
 void t_random_drops_and_counters(void);
 

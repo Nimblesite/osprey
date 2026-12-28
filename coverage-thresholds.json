@@ -409,6 +409,24 @@
           }
         }
       },
+      "memory_arc_reuse": {
+        "threshold": 99,
+        "language": "c",
+        "formal_verification": {
+          "correct_by_construction": {
+            "proven": 0,
+            "total": 3,
+            "percent": 0,
+            "of": "functions"
+          },
+          "ir_to_lean": {
+            "proven": 0,
+            "total": 3,
+            "percent": 0,
+            "of": "functions"
+          }
+        }
+      },
       "memory_gc": {
         "threshold": 95,
         "language": "c",
