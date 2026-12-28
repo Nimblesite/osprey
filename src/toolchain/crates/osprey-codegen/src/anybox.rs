@@ -18,6 +18,7 @@ mod reified;
 mod render;
 mod rows;
 mod typed;
+mod whole;
 pub(crate) use family::{family_of, load_kind, Family};
 pub(crate) use holed::{filled_by, is_unfilled, unfilled};
 pub(crate) use reified::{key_of_type, open_key, prototype, scalar_ltype, Open};
@@ -25,6 +26,7 @@ use render::emit_renderer;
 pub(crate) use render::render_handle;
 use rows::call_row_boxer;
 pub(crate) use typed::{box_typed, restore, typed_word};
+pub(crate) use whole::{define_erased, erased, misses_conversion};
 
 use crate::builder::Codegen;
 use crate::error::{CodegenError, Result};
@@ -99,6 +101,9 @@ pub(crate) struct AnyState {
     union_types: HashMap<String, osprey_types::Type>,
     /// Typed-payload key → the operand-less value it restores to.
     typed: HashMap<String, Value>,
+    /// The failures built around a value whose `any` form is another block, and
+    /// whether the module reads a failure as an `any` ([`whole`]).
+    whole: whole::Whole,
     /// Types `show` is expanding inline right now; a type met again inside
     /// itself renders through its one render function instead.
     pub(crate) showing: Vec<String>,
@@ -117,7 +122,9 @@ pub(crate) struct AnyState {
 /// record (named or positional) contributes its field names in layout order.
 /// Two records with the same names are ONE row — closed-row unification makes
 /// them interchangeable, so their erasures must be indistinguishable too.
-pub(crate) fn seed_rows(cg: &mut Codegen) {
+/// `converts_failures` says how a failure is read as an `any` ([`whole`]).
+pub(crate) fn seed_rows(cg: &mut Codegen, converts_failures: bool) {
+    cg.anys.whole.converts = converts_failures;
     let mut rows: Vec<Vec<String>> = cg
         .prog
         .ctors

@@ -13,7 +13,7 @@ use crate::llty::{LType, Value};
 /// Box `v` whole at its static type.
 pub(crate) fn box_typed(cg: &mut Codegen, v: Value) -> Result<Value> {
     let v = crate::listlit::escaping(cg, v);
-    let key = erased_key(cg, &v).unwrap_or_else(|| key(cg, &v));
+    let key = erased_key(cg, &v).unwrap_or_else(|| super::whole::key(cg, &v));
     let desc = descriptor(cg, &key)?;
     let managed = v.result_inner.is_some() || v.ty.is_managed_ptr();
     let word = crate::conv::box_to_i64(cg, v);
