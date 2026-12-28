@@ -36,6 +36,8 @@ To locate duplication in a change, run `git diff --no-ext-diff origin/main -- | 
 - [x] `memory_gc.c` is back over its 93% coverage floor on macOS: #562 added `osp_alloc_string` with no test in the collector's own suite, which left the best suite at 92.68%. The string table now runs every length and refused size through both string entries and the snapshot hooks are checked: 95.61% (`398c158bd`, `e7cc8b27f`; found in release prep).
 
 - [x] [CONCURRENCY-FIBER-LIFETIME] `finished_fibers_are_reclaimed_in_every_backend` ran past its 120 s deadline on a busy machine: each native fiber is a thread, and starting one across CPUs waits for the scheduler (0.5 ms each at load 7, with 5% CPU used). The program runs on one CPU now, 20 µs a fiber at the same load, and a quarter of the native fibers under a quarter of the peak finds the same leak per fiber.
+- [x] [FFI-LINK-OWN-RUNTIME] [#954](https://github.com/Nimblesite/osprey/issues/954) A compiler links the runtime of its own release wherever it runs, and refuses another release's by name (`40ca442db`). Fails without it: `own_runtime.rs` in the CLI's tests, from a folder that holds foreign archives, and `test-release-gate.py` for an unstamped archive in the release.
+- [x] [TESTING-NATIVE-REPEATABLE] [#955](https://github.com/Nimblesite/osprey/issues/955) Two builds of one program are the same byte for byte under GC, ARC and ownership, and four builds at once keep their files apart (`40ca442db`, `own_runtime.rs`).
 - [x] [PROF-TESTING] The extension test "a measured hot line navigates to the actual runtime source" profiled a demo that used 2 ms of CPU: 22 of 100 captures on a busy machine named no line of it. The demo now uses 170 ms: 0 of 100.
 
 ## Flake-fix contract
