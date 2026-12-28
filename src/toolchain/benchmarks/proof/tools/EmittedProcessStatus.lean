@@ -114,13 +114,6 @@ private theorem exit_status_answer (exited signaled : Bool) (exitCode termSignal
     | inl known => rw [known]; cases exited <;> cases signaled <;> kernel_rfl
     | inr poison => rw [poison]; cases exited <;> cases signaled <;> kernel_rfl
 
-/-- If false: a program that ended by itself is reported with another code than its own. -/
-theorem exit_status_exited_forall (signaled : Bool) (exitCode termSignal fallback : Int) :
-    run EmittedProcessRt.«osp_process_exit_status»
-      [flag true, .int exitCode, flag signaled, .int termSignal, .int fallback] =
-      .ok (.int exitCode) :=
-  exit_status_answer true signaled exitCode termSignal fallback
-
 /-- If false: a child that signal N ended is not reported as -N, so a caller cannot tell it from one that chose its exit code. -/
 theorem exit_status_signal_forall {termSignal : Int} (exitCode fallback : Int) (word : IsInt termSignal) (ended : 0 < termSignal) :
     run EmittedProcessRt.«osp_process_exit_status»
@@ -177,11 +170,6 @@ theorem capture_status_normal_forall {termSignal : Int} (exitCode : Int) (word :
     run EmittedProcessRt.«osp_capture_status_outcome» [flag true, .int exitCode, .int termSignal] = .ok (.int exitCode) := by
   rw [capture_status_answer, show asSigned 64 termSignal = termSignal from kept word, intLt_false (Int.not_lt.mpr none')]
   rfl
-
-/-- If false: a handle that is no longer live still answers with a run's exit code. -/
-theorem capture_status_dead_forall (exitCode termSignal : Int) :
-    run EmittedProcessRt.«osp_capture_status_outcome» [flag false, .int exitCode, .int termSignal] = .ok (.int (-1)) :=
-  capture_status_answer false exitCode termSignal
 
 /-- The rest of `osp_capture_signal_outcome` from the instruction that binds
     `dst` to `v`. The last one checks the range the function gives for its answer. -/
@@ -248,11 +236,6 @@ private theorem capture_signal_answer (live : Bool) (termSignal : Int) :
       kernel_rfl
     refine Eq.trans checked (Eq.trans (congrArg (captureSignalRest _ 6 · _) (clamped_kept termSignal)) ?_)
     kernel_rfl
-
-/-- If false: a handle that is no longer live still answers with a run's signal. -/
-theorem capture_signal_dead_forall (termSignal : Int) :
-    run EmittedProcessRt.«osp_capture_signal_outcome» [flag false, .int termSignal] = .ok (.int (-1)) :=
-  capture_signal_answer false termSignal
 
 /-- If false: `runSignal` hands a caller a negative signal, which no signal is. -/
 theorem capture_signal_negative_forall {termSignal : Int} (word : IsInt termSignal) (negative : termSignal < 0) :

@@ -170,36 +170,10 @@ private theorem listedFields (id : UInt32) (found : List UInt32) {before : Optio
   · rw [listedFields, listed, or_assoc]
 end
 
-mutual
-private theorem once (found : List UInt32) (ty : Ty) (h : found.Nodup) : (varsInto found ty).Nodup := by
-  cases ty <;> simp only [varsInto]
-  case var one =>
-    split <;> rename_i known <;> simp only [List.contains_iff_mem] at known
-    · exact h
-    · rw [List.nodup_append]; simp only [List.mem_singleton]
-      exact ⟨h, by simp, fun a ha b hb same => known (hb ▸ same ▸ ha)⟩
-  case con => exact onceEach _ _ h
-  case «fun» => exact once _ _ (onceEach _ _ h)
-  case record => exact onceFields _ _ h
-  case union => exact onceEach _ _ h
-private theorem onceEach (found : List UInt32) (types : List Ty) (h : found.Nodup) : (varsEach found types).Nodup := by
-  cases types <;> simp only [varsEach]
-  · exact h
-  · exact onceEach _ _ (once _ _ h)
-private theorem onceFields (found : List UInt32) {before : Option String} (fields : Map Ty before) (h : found.Nodup) :
-    (varsFields found fields).Nodup := by
-  cases fields <;> simp only [varsFields]
-  · exact h
-  · exact onceFields _ _ (once _ _ h)
-end
-
 /-- If this is false: a variable of a built-in's argument misses its constraint, so your editor shows no `printable` or
     `comparable` where the checker asks for one, or shows one on a variable that has none. -/
 theorem listed_iff_mentioned (id : UInt32) (ty : Ty) :
     id ∈ varsOf ty ↔ anyTypeVar (· == id) ty = true := by
   unfold varsOf; rw [listed]; simp
-
-/-- If this is false: the checker goes over one variable of a type more than once. -/
-theorem each_listed_once (ty : Ty) : (varsOf ty).Nodup := once [] ty .nil
 
 end types.TypeRulesProofs

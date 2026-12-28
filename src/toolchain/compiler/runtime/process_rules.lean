@@ -6,7 +6,7 @@ The pure decisions of the process table, the child watchdog, `spawnArgv` and `ru
 
 The runtime's build writes `process_rules_gen.h` from this file, and the runtime
 calls these definitions: there is no hand-written C version.
-`ProcessRulesProofs.lean` proves them.
+`ProcessRulesProofs.lean` is about `processExitStatus` alone.
 
 Not proved: the generator that writes the C (`osprey-lean`), the C compiler,
 and that the runtime calls each rule with the facts its parameters are named

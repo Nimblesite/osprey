@@ -33,7 +33,7 @@ attribute [local irreducible] asSigned unsigned keeps wrap signedAddFast
 
 /-! ### `arc_let_go`: every count -/
 
-theorem let_go_parked : after EmittedArcStep.«arc_let_go» 0 = .ok (.int 0, some (.int 0)) := by
+private theorem let_go_parked : after EmittedArcStep.«arc_let_go» 0 = .ok (.int 0, some (.int 0)) := by
   kernel_rfl
 
 theorem let_go_immortal (k : Nat) (hk : Nat.ble k 2147483647 = true) :
@@ -42,7 +42,7 @@ theorem let_go_immortal (k : Nat) (hk : Nat.ble k 2147483647 = true) :
   rw [asSigned_32_negSucc k hk]; kernel_rfl
 
 /-- The last owner: the block is to be reclaimed. -/
-theorem let_go_last : after EmittedArcStep.«arc_let_go» 1 = .ok (.int 1, some (.int 0)) := by
+private theorem let_go_last : after EmittedArcStep.«arc_let_go» 1 = .ok (.int 1, some (.int 0)) := by
   kernel_rfl
 
 /-- Any other owner left: one owner less and NOT reclaimed. -/
@@ -61,7 +61,7 @@ theorem let_go_shared {n : Nat} (fits : n + 2 < 2 ^ 31) :
 
 /-! ### `arc_hold`: every count -/
 
-theorem hold_parked : after EmittedArcStep.«arc_hold» 0 = .ok (.int 0, some (.int 0)) := by kernel_rfl
+private theorem hold_parked : after EmittedArcStep.«arc_hold» 0 = .ok (.int 0, some (.int 0)) := by kernel_rfl
 
 theorem hold_immortal (k : Nat) (hk : Nat.ble k 2147483647 = true) :
     after EmittedArcStep.«arc_hold» (Int.negSucc k) = .ok (.int 0, some (.int (Int.negSucc k))) := by
@@ -69,7 +69,7 @@ theorem hold_immortal (k : Nat) (hk : Nat.ble k 2147483647 = true) :
   rw [asSigned_32_negSucc k hk]; kernel_rfl
 
 /-- The largest count pins the block. -/
-theorem hold_largest : after EmittedArcStep.«arc_hold» 2147483647 = .ok (.int 0, some (.int (-1))) := by
+private theorem hold_largest : after EmittedArcStep.«arc_hold» 2147483647 = .ok (.int 0, some (.int (-1))) := by
   kernel_rfl
 
 theorem hold_counted {n : Nat} (fits : n + 2 < 2 ^ 31) :
@@ -86,5 +86,59 @@ theorem hold_counted {n : Nat} (fits : n + 2 < 2 ^ 31) :
   run_to_word
   rw [one_more_wraps fits]
   kernel_rfl
+
+/-! ### What the count is for -/
+
+/-- A 32-bit count is parked, pinned for good, or a number of owners. -/
+private theorem every_count (rc : Int) (low : -2147483648 ≤ rc) (high : rc < 2147483648) :
+    rc = 0 ∨ (∃ k : Nat, Nat.ble k 2147483647 = true ∧ rc = Int.negSucc k) ∨ rc = 1 ∨
+      ∃ n : Nat, n + 2 < 2 ^ 31 ∧ rc = .ofNat (n + 2) := by
+  match rc, low, high with
+  | .ofNat 0, _, _ => exact Or.inl rfl
+  | .ofNat 1, _, _ => exact Or.inr (Or.inr (Or.inl rfl))
+  | .ofNat (n + 2), _, high => exact Or.inr (Or.inr (Or.inr ⟨n, Int.ofNat_lt.mp high, rfl⟩))
+  | .negSucc k, low, _ =>
+    exact Or.inr (Or.inl ⟨k, Nat.ble_eq_true_of_le (Nat.le_of_lt_succ (Int.ofNat_le.mp (Int.neg_le_neg_iff.mp low))), rfl⟩)
+
+/-- A drop asks for the block to be reclaimed exactly when it was the only owner, whatever 32-bit count it finds.
+    If false: a block is reclaimed while somebody still reads it, or it is never reclaimed and leaks. -/
+theorem only_the_last_drop_reclaims (rc : Int) (low : -2147483648 ≤ rc) (high : rc < 2147483648) :
+    (∃ left, after EmittedArcStep.«arc_let_go» rc = .ok (.int 1, left)) ↔ rc = 1 := by
+  constructor
+  · intro ⟨left, answered⟩
+    rcases every_count rc low high with is | ⟨k, small, is⟩ | is | ⟨n, fits, is⟩ <;> subst is
+    · rw [let_go_parked] at answered; nomatch answered
+    · rw [let_go_immortal k small] at answered; nomatch answered
+    · rfl
+    · rw [let_go_shared fits] at answered; nomatch answered
+  · intro is; subst is; exact ⟨_, let_go_last⟩
+
+/-- `arc_hold` and then `arc_let_go` on the count that it left. -/
+def heldAndLetGo (rc : Int) : Except Fault (Val × Option Val) :=
+  match after EmittedArcStep.«arc_hold» rc with
+  | .ok (_, some (.int held)) => after EmittedArcStep.«arc_let_go» held
+  | .ok _ => .error .badArguments
+  | .error fault => .error fault
+
+/-- Taking one more hold and dropping it never reclaims a block and leaves its count as it was, whatever 32-bit count it
+    has. Only the largest count changes: the block is pinned for good.
+    If false: passing a value to a function and back frees it under its owner, or leaks it. -/
+theorem an_extra_hold_changes_nothing (rc : Int) (low : -2147483648 ≤ rc) (high : rc < 2147483648) :
+    heldAndLetGo rc = .ok (.int 0, some (.int (if rc = 2147483647 then -1 else rc))) := by
+  unfold heldAndLetGo
+  rcases every_count rc low high with is | ⟨k, small, is⟩ | is | ⟨n, fits, is⟩ <;> subst is
+  · rw [hold_parked]; exact let_go_parked
+  · rw [hold_immortal k small, if_neg (by intro h; nomatch h)]; exact let_go_immortal k small
+  · rw [show (1 : Int) = .ofNat (0 + 1) from rfl, hold_counted (by decide), if_neg (by decide)]
+    exact let_go_shared (by decide)
+  · by_cases largest : n + 2 = 2147483647
+    · have top : Int.ofNat (n + 2) = 2147483647 := congrArg Int.ofNat largest
+      rw [top, hold_largest, if_pos rfl]
+      exact let_go_immortal 0 (by decide)
+    · have more : n + 1 + 2 < 2 ^ 31 := Nat.lt_of_le_of_ne fits fun h => largest (Nat.succ.inj h)
+      have held : after EmittedArcStep.«arc_hold» (.ofNat (n + 2)) = .ok (.int 0, some (.int (.ofNat (n + 3)))) :=
+        hold_counted more
+      rw [if_neg fun h : Int.ofNat (n + 2) = 2147483647 => largest (Int.ofNat.inj h), held]
+      exact let_go_shared more
 
 end EmittedArcCount

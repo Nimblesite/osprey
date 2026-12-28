@@ -51,7 +51,7 @@ All 8 proof jobs started concurrently at `06:31:05Z` on 4-vCPU `ubuntu-latest` r
   - Acceptance: `lean4export` runs once per gate (not once per theorem); exported declarations are verified by `test-proof-export.mjs` and replayed identically by `gc`, `arc`, and `wasm32`.
 
 - [ ] **[PROOF-PERF-PARALLEL-MUTANTS] Parallelize LLVM IR mutant rejection across all IR-to-Lean gates.**
-  - Run `reject()` calls through `spawn`/`await_all` in `scripts/proof/ownership-runtime-ir-lean.sh`, `scripts/proof/safety-ir-lean.sh`, `scripts/proof/ir-lean.sh`, `scripts/proof/arc-ir-lean.sh`, `scripts/proof/arc-codegen-ir-lean.sh`, `scripts/proof/bounds-phi-ir-lean.sh`, and `scripts/proof/fiber-ir-lean.sh` (each mutant already writes into its own `$out/mutations/$fault` directory).
+  - Run `reject()` calls through `spawn`/`await_all` in `scripts/proof/ownership-runtime-ir-lean.sh`, `scripts/proof/safety-ir-lean.sh`, `scripts/proof/ir-lean.sh`, `scripts/proof/arc-ir-lean.sh`, `scripts/proof/arc-codegen-ir-lean.sh`, and `scripts/proof/bounds-phi-ir-lean.sh` (each mutant already writes into its own `$out/mutations/$fault` directory).
   - Where Lean checks a single mutated theorem, verify whether a thin wrapper importing only the mutated module and stating the affected theorem(s) rejects at the exact same kernel error without re-elaborating unrelated theorems.
   - Acceptance: All 7 gates run their mutants concurrently with `PROOF_JOBS`, every mutant still fails at the exact expected theorem via `kernel_rejected_at`, and mutant phase wall time drops ≥2.5× on 4-core CI runners.
 

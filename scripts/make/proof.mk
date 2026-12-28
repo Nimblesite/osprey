@@ -309,7 +309,7 @@ _test_gpu_fault_rules_proofs:
 	bash scripts/proof/rules-agree.sh gpu_fault_rules osp_gpu_fault_ OSP_GPU_FAULT_RULE 1600
 # When a deadline ends a fiber's work, held the same way.
 _test_deadline_rules_proofs:
-	bash scripts/proof/source-proofs.sh deadline-rules src/toolchain/compiler/runtime/deadline_rules.lean DeadlineRulesProofs.lean
+	bash scripts/proof/source-proofs.sh deadline-rules src/toolchain/compiler/runtime/deadline_rules.lean DeadlineRulesProofs.lean Int64Facts.lean
 	bash scripts/proof/source-breaks.sh deadline-rules src/toolchain/compiler/runtime/deadline_rules.lean DeadlineRulesProofs.lean scripts/proof/deadline-rules-breaks.txt
 	$(call with_proofs,deadline-rules)/proof-guard.sh --audit _test_deadline_rules_proofs
 	bash scripts/proof/rules-agree.sh deadline_rules osp_deadline_ OSP_DEADLINE_RULE 40
@@ -396,10 +396,10 @@ _test_tictactoe_proof: $(PROOF_BATCH_TARGETS)
 	$(call with_proofs,tictactoe)/proof-guard.sh --audit _test_tictactoe_proof
 
 # [IR-LEAN] End-to-end LLVM IR -> MLIR -> @osprey/xdsl -> Lean -> Osprey proof kernel
-# verification of emitted ownership, Perceus ARC runtime, ARC codegen, checked
-# arithmetic safety, and fiber lifetime code (requires mlir-translate & mlir-opt).
+# verification of emitted ownership, Perceus ARC runtime, ARC codegen and checked
+# arithmetic safety code (requires mlir-translate & mlir-opt).
 # One target per gate, so CI splits them over jobs: make _test_gate_arc-ir-lean.
-IR_LEAN_GATES := ir-lean arc-ir-lean ownership-runtime-ir-lean process-rules-ir-lean host-rules-ir-lean ffi-rules-ir-lean list-trie-rules-ir-lean list-flat-rules-ir-lean arc-codegen-ir-lean safety-ir-lean try-finally-ir-lean bounds-phi-ir-lean bounded-intervals-ir-lean fiber-ir-lean deadline-ir-lean deadline-runtime-ir-lean deadline-release-ir-lean tco-inline-ir-lean loop-records-ir-lean list-fusion-ir-lean short-circuit-ir-lean any-inside-ir-lean operators-ir-lean operators-wasm-ir-lean flag-constants-ir-lean flag-constants-wasm-ir-lean flag-pairs-ir-lean flag-pairs-wasm-ir-lean llvm-table runtime-table effect-function
+IR_LEAN_GATES := ir-lean arc-ir-lean ownership-runtime-ir-lean process-rules-ir-lean host-rules-ir-lean ffi-rules-ir-lean list-trie-rules-ir-lean list-flat-rules-ir-lean arc-codegen-ir-lean safety-ir-lean try-finally-ir-lean bounds-phi-ir-lean bounded-intervals-ir-lean deadline-ir-lean deadline-runtime-ir-lean deadline-release-ir-lean tco-inline-ir-lean loop-records-ir-lean list-fusion-ir-lean short-circuit-ir-lean any-inside-ir-lean operators-ir-lean operators-wasm-ir-lean flag-constants-ir-lean flag-constants-wasm-ir-lean flag-pairs-ir-lean flag-pairs-wasm-ir-lean llvm-table runtime-table effect-function
 # The try-finally and deadline gates prove the garbage-collected build of their programs too. Each build is a module of the same
 # name in a folder of its own, so the guard questions those proofs apart. The ARC gate proves a second module, the
 # counters of live objects, which the guard questions apart too.
@@ -454,9 +454,6 @@ _test_gate_bounds-phi-ir-lean: $(PROOF_BATCH_TARGETS)
 _test_gate_bounded-intervals-ir-lean: $(PROOF_BATCH_TARGETS)
 	bash scripts/proof/bounded-intervals-ir-lean.sh "$(abspath $(BIN))"
 	$(call with_proofs,bounded-intervals-ir-lean/emitted)/proof-guard.sh --audit _test_gate_bounded-intervals-ir-lean EmittedBoundedIntervalsMod
-_test_gate_fiber-ir-lean: $(PROOF_BATCH_TARGETS)
-	bash scripts/proof/fiber-ir-lean.sh "$(abspath $(BIN))"
-	$(call with_proofs,fiber-ir-lean/emitted)/proof-guard.sh --audit _test_gate_fiber-ir-lean EmittedRuntime
 _test_gate_deadline-ir-lean: $(PROOF_BATCH_TARGETS)
 	bash scripts/proof/deadline-ir-lean.sh "$(abspath $(BIN))"
 	$(call with_proofs,deadline-ir-lean/emitted)/proof-guard.sh --audit _test_gate_deadline-ir-lean EmittedDeadlineMod

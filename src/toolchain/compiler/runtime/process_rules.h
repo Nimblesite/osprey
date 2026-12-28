@@ -4,8 +4,8 @@
 //
 // Nothing here is written by hand: the build writes `process_rules_gen.h` from
 // `process_rules.lean` and `process_table_gen.h` from `process_table.lean` (`make`
-// remakes them whenever those files or the generator change). `ProcessRulesProofs.lean`
-// and `ProcessTableProofs.lean` prove those definitions.
+// remakes them whenever those files or the generator change). `ProcessTableProofs.lean`
+// is about the table, `ProcessRulesProofs.lean` about the status of a killed child alone.
 #ifndef OSPREY_PROCESS_RULES_H
 #define OSPREY_PROCESS_RULES_H
 

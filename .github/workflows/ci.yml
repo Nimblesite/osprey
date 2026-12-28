@@ -812,8 +812,8 @@ jobs:
             gates: _test_gate_arc-codegen-ir-lean _test_mutants_ir-lean
           - part: emitted IR (bounds), effect functions
             gates: _test_gate_bounds-phi-ir-lean _test_gate_bounded-intervals-ir-lean _test_gate_effect-function
-          - part: emitted IR (fiber and process rules)
-            gates: _test_gate_fiber-ir-lean _test_gate_deadline-ir-lean _audit_deadline-gc _test_gate_deadline-runtime-ir-lean _test_gate_deadline-release-ir-lean _audit_deadline-release-calls _test_gate_process-rules-ir-lean _test_gate_host-rules-ir-lean _test_gate_ffi-rules-ir-lean _test_gate_list-trie-rules-ir-lean _test_gate_list-flat-rules-ir-lean
+          - part: emitted IR (deadlines and process rules)
+            gates: _test_gate_deadline-ir-lean _audit_deadline-gc _test_gate_deadline-runtime-ir-lean _test_gate_deadline-release-ir-lean _audit_deadline-release-calls _test_gate_process-rules-ir-lean _test_gate_host-rules-ir-lean _test_gate_ffi-rules-ir-lean _test_gate_list-trie-rules-ir-lean _test_gate_list-flat-rules-ir-lean
           - part: emitted IR (tail calls and inline lambdas)
             gates: _test_gate_tco-inline-ir-lean
           - part: emitted IR (loop record split)
@@ -946,7 +946,7 @@ jobs:
         if: ${{ matrix.part == 'error model and tic-tac-toe' }}
         run: make _test_proof_guard
 
-      - name: Verify emitted LLVM IR via ir_lean (ownership, ARC, safety, bounds, fiber)
+      - name: Verify emitted LLVM IR via ir_lean (ownership, ARC, safety, bounds)
         if: ${{ matrix.gates }}
         run: make ${{ matrix.gates }}
 

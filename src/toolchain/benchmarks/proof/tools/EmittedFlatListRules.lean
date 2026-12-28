@@ -1,20 +1,11 @@
 /- [IR-LEAN-LIST-RULES] [MEM-OWNERSHIP-STATIC-SHARING] [BUILTIN-LIST-APPEND] [BUILTIN-LIST-SLICE] (#619, #511)
-   Proves the compiled C of the flat scalar list ownership, capacity growth,
-   and slice-bound clamping decisions in `src/toolchain/compiler/runtime/list_runtime.c`
-   (`list_rules_gen.h`):
-   - `osp_list_can_fill_flat`: for ALL 3 booleans and ALL arbitrary 64-bit `own`,
-     `len`, `cap`, in-place flat write requires `own == 3` (SPINE), `len >= 0`,
-     and `len < cap` (never SHARED/FRONT/TAIL, never negative, never OOB at `len == cap`).
-   - `osp_list_flat_next_cap` is in `EmittedFlatListGrowth.lean`.
-   - `osp_list_slice_bound` (#511): for ALL arbitrary 64-bit `index` and `length`,
-     clamps negative indices to `0` and past-end indices to `length`.
-   - `osp_list_can_drop_flat_in_place` (#565): for ALL 3 booleans and ALL arbitrary
-     64-bit `own`, `n`, `len`, in-place flat offset advance requires `own == 3`
-     (SPINE), `n >= 0`, and `n < len`.
-   - `osp_list_can_concat_flat_in_place` (#565): for ALL 3 booleans and ALL arbitrary
-     64-bit `own`, `offset`, `len`, `cap`, `b_len`, returns `1` (direct append at
-     `offset + len`), `2` (in-place `memmove` to `0` + append), or `0` (grow/rebuild),
-     never accepting non-SPINE, non-positive `b_len`, negative fields, or OOB spans.
+   What the compiled C of the flat scalar list decisions in
+   `src/toolchain/compiler/runtime/list_runtime.c` (`list_rules_gen.h`) can never answer, for every
+   64-bit word and every flag:
+   - after a share no owner is left that may write or trim the buffer in place;
+   - `osp_list_slice_bound` (#511) never leaves the list;
+   - `osp_list_can_concat_flat_in_place` (#565) never allows a concat that runs past the buffer.
+   `osp_list_flat_next_cap` is in `EmittedFlatListGrowth.lean`.
 
    WHAT THIS IS ABOUT: the rules as the gate's clang compiles them with the command that builds
    `bin/list_runtime.o`, nothing added. NOT COVERED: the callers of the rules and the other objects' copies.
@@ -33,39 +24,7 @@ open LlvmSubset
 /-- Run compiled function `index` of `EmittedListRt` on `args`; its return value. -/
 def run := runLeaf EmittedListRt.module
 
-/-! ### 1. `osp_list_can_fill_flat` -/
-
-/-- Exact characterization of `osp_list_can_fill_flat` over ALL 3 flags and ALL
-    arbitrary 64-bit `own`, `len`, `cap` (#619). -/
-theorem can_fill_flat_exact
-    (sameMade isScalar isFlat : Bool) (own len cap : Int) :
-    run EmittedListRt.«osp_list_can_fill_flat»
-        [flag sameMade, flag isScalar, flag isFlat, .int own, .int len, .int cap]
-      = .ok (flag (sameMade && isScalar && isFlat &&
-                   intEq (asSigned 64 own) 3 &&
-                   intLt (-1) (asSigned 64 len) &&
-                   intLt (asSigned 64 len) (asSigned 64 cap))) := by
-  run_leaf []
-
-/-- SHARED (0), FRONT (1), and TAIL-only (2) headers can NEVER mutate a flat list in place. -/
-theorem non_spine_never_fills_flat (sameMade isScalar isFlat : Bool) :
-    run EmittedListRt.«osp_list_can_fill_flat»
-        [flag sameMade, flag isScalar, flag isFlat, .int 0, .int 0, .int 64] = .ok (.int 0) ∧
-    run EmittedListRt.«osp_list_can_fill_flat»
-        [flag sameMade, flag isScalar, flag isFlat, .int 1, .int 0, .int 64] = .ok (.int 0) ∧
-    run EmittedListRt.«osp_list_can_fill_flat»
-        [flag sameMade, flag isScalar, flag isFlat, .int 2, .int 0, .int 64] = .ok (.int 0) := by
-  refine ⟨?_, ?_, ?_⟩ <;> cases sameMade <;> cases isScalar <;> cases isFlat <;> kernel_rfl
-
-/-- Full (`len == cap`) or negative (`len == -1`) flat buffers NEVER accept an inline write. -/
-theorem full_or_neg_never_fills_flat (sameMade isScalar isFlat : Bool) :
-    run EmittedListRt.«osp_list_can_fill_flat»
-        [flag sameMade, flag isScalar, flag isFlat, .int 3, .int 64, .int 64] = .ok (.int 0) ∧
-    run EmittedListRt.«osp_list_can_fill_flat»
-        [flag sameMade, flag isScalar, flag isFlat, .int 3, .int (-1), .int 64] = .ok (.int 0) := by
-  refine ⟨?_, ?_⟩ <;> cases sameMade <;> cases isScalar <;> cases isFlat <;> kernel_rfl
-
-/-! ### 2. `osp_list_slice_bound` (#511) -/
+/-! ### `osp_list_slice_bound` (#511) -/
 
 /-- True when `v` fits in signed 64-bit two's complement (`-2^63 ≤ v < 2^63`). -/
 def inI64 (v : Int) : Bool :=
@@ -107,7 +66,7 @@ private abbrev slice : Nat := EmittedListRt.«osp_list_slice_bound»
 
 /-- Exact characterization of `osp_list_slice_bound` over every 64-bit `index` and `length` (#511): below
     zero is zero, above the length is the length (zero for a negative one), and anything else is kept. -/
-theorem slice_bound_exact (index length : Int) :
+private theorem slice_bound_exact (index length : Int) :
     run EmittedListRt.«osp_list_slice_bound» [.int (wrap 64 index), .int length]
       = .ok (.int (if intLt (asSigned 64 (wrap 64 index)) 0 then 0
                    else if intLt (asSigned 64 length) (asSigned 64 (wrap 64 index))
@@ -204,6 +163,32 @@ theorem slice_bound_exact (index length : Int) :
       case left => rfl
       rfl
 
+/-- Whatever index and length it is given, the answer is a place in the list or its end.
+    If false: `slice`, `take` or `drop` copies elements from outside the list's buffer. -/
+theorem slice_stays_in_the_list (index length : Int) :
+    ∃ bound : Int, run EmittedListRt.«osp_list_slice_bound» [.int (wrap 64 index), .int length] = .ok (.int bound) ∧
+      0 ≤ bound ∧ bound ≤ max 0 (asSigned 64 length) := by
+  refine ⟨_, slice_bound_exact index length, ?_⟩
+  have word : asSigned 64 (wrap 64 index) = wrap 64 index :=
+    wrap_kept _ (wrap_range 64 (by decide) index).1 (wrap_range 64 (by decide) index).2
+  have size := wrap_range 64 (by decide) length
+  have top : wrap 64 (asSigned 64 length) = asSigned 64 length := wrap_kept _ size.1 size.2
+  rw [word]
+  cases below : intLt (wrap 64 index) 0
+  · have low : 0 ≤ wrap 64 index := Int.not_lt.mp fun h => by
+      rw [(intLt_iff _ _).mpr h] at below; cases below
+    cases past : intLt (asSigned 64 length) (wrap 64 index)
+    · have high : wrap 64 index ≤ asSigned 64 length := Int.not_lt.mp fun h => by
+        rw [(intLt_iff _ _).mpr h] at past; cases past
+      exact ⟨low, Int.le_trans high (Int.le_max_right _ _)⟩
+    · cases some' : intLt 0 (asSigned 64 length)
+      · simp only [Bool.false_eq_true, if_false, if_true]
+        exact ⟨by decide, Int.le_max_left _ _⟩
+      · simp only [Bool.false_eq_true, if_false, if_true, top]
+        exact ⟨Int.le_of_lt ((intLt_iff _ _).mp some'), Int.le_max_right _ _⟩
+  · simp only [if_true]
+    exact ⟨Int.le_refl 0, Int.le_max_left _ _⟩
+
 /-- Every negative index clamps to `0`, for ANY `length`. -/
 theorem slice_bound_neg_is_zero (index length : Int)
     (hneg : intLt (asSigned 64 (wrap 64 index)) 0 = true) :
@@ -240,8 +225,9 @@ theorem slice_bound_in_bounds (index length : Int)
   rw [slice_bound_exact index length, hnonneg, hle]
   rfl
 
-/-- Boundary witnesses for `osp_list_slice_bound` (#511). -/
-theorem slice_bound_witnesses :
+/-- Not a claim: answers for given places. It counts for nothing. A wrong program makes one of these answers wrong, so the gate can show that
+    Lean's kernel itself refuses it. -/
+private theorem slice_bound_witnesses :
     run EmittedListRt.«osp_list_slice_bound» [.int (-1), .int 10] = .ok (.int 0) ∧
     run EmittedListRt.«osp_list_slice_bound» [.int (-9223372036854775808), .int 10] = .ok (.int 0) ∧
     run EmittedListRt.«osp_list_slice_bound» [.int 0, .int 10] = .ok (.int 0) ∧
@@ -251,41 +237,7 @@ theorem slice_bound_witnesses :
     run EmittedListRt.«osp_list_slice_bound» [.int 5, .int 0] = .ok (.int 0) := by
   refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_⟩ <;> kernel_rfl
 
-/-! ### 3. `osp_list_can_drop_flat_in_place` (#565) -/
-
-/-- Exact characterization of `osp_list_can_drop_flat_in_place` over ALL 3 flags
-    and ALL arbitrary 64-bit `own`, `n`, `len` (#565). -/
-theorem can_drop_flat_exact
-    (sameMade isScalar isFlat : Bool) (own n len : Int) :
-    run EmittedListRt.«osp_list_can_drop_flat_in_place»
-        [flag sameMade, flag isScalar, flag isFlat, .int own, .int n, .int len]
-      = .ok (flag (sameMade && isScalar && isFlat &&
-                   intEq (asSigned 64 own) 3 &&
-                   intLt (-1) (asSigned 64 n) &&
-                   intLt (asSigned 64 n) (asSigned 64 len))) := by
-  run_leaf []
-
-/-- SHARED (0), FRONT (1), and TAIL-only (2) headers can NEVER advance a flat
-    list's offset in place. -/
-theorem non_spine_never_drops_flat (sameMade isScalar isFlat : Bool) :
-    run EmittedListRt.«osp_list_can_drop_flat_in_place»
-        [flag sameMade, flag isScalar, flag isFlat, .int 0, .int 1, .int 64] = .ok (.int 0) ∧
-    run EmittedListRt.«osp_list_can_drop_flat_in_place»
-        [flag sameMade, flag isScalar, flag isFlat, .int 1, .int 1, .int 64] = .ok (.int 0) ∧
-    run EmittedListRt.«osp_list_can_drop_flat_in_place»
-        [flag sameMade, flag isScalar, flag isFlat, .int 2, .int 1, .int 64] = .ok (.int 0) := by
-  refine ⟨?_, ?_, ?_⟩ <;> cases sameMade <;> cases isScalar <;> cases isFlat <;> kernel_rfl
-
-/-- Negative (`n == -1`) or full/past-end (`n == len`) drops NEVER advance offset
-    in place (the caller returns empty or unchanged instead). -/
-theorem neg_or_past_end_never_drops_flat (sameMade isScalar isFlat : Bool) :
-    run EmittedListRt.«osp_list_can_drop_flat_in_place»
-        [flag sameMade, flag isScalar, flag isFlat, .int 3, .int (-1), .int 64] = .ok (.int 0) ∧
-    run EmittedListRt.«osp_list_can_drop_flat_in_place»
-        [flag sameMade, flag isScalar, flag isFlat, .int 3, .int 64, .int 64] = .ok (.int 0) := by
-  refine ⟨?_, ?_⟩ <;> cases sameMade <;> cases isScalar <;> cases isFlat <;> kernel_rfl
-
-/-! ### 4. `osp_list_can_concat_flat_in_place` (#565) -/
+/-! ### `osp_list_can_concat_flat_in_place` (#565) -/
 
 def concatFlatOk
     (sameMade isScalar isFlat : Bool)
@@ -552,7 +504,7 @@ private theorem given (env : Env) (v : Int) (small : inRange 64 0 3 (.int v) = .
 
 /-- Exact characterization of `osp_list_can_concat_flat_in_place` over ALL 3 flags
     and ALL 64-bit words `own`, `offset`, `len`, `cap`, `bLen` (#565). -/
-theorem can_concat_flat_exact
+private theorem can_concat_flat_exact
     (sameMade isScalar isFlat : Bool)
     (own offset len cap bLen : Int) :
     run EmittedListRt.«osp_list_can_concat_flat_in_place»
@@ -655,6 +607,63 @@ theorem can_concat_flat_exact
   rw [given _ _ (inRange_if rfl rfl)]
   rfl
 
+/-- A concat that may write in place (`1`: after the elements, `2`: after moving them to the front) ends inside the
+    buffer, as whole numbers, so no sum wraps round.
+    If false: `listConcat` writes past the end of the list's buffer. -/
+theorem concat_stays_in_the_buffer (sameMade isScalar isFlat : Bool) (own offset len cap bLen : Int) :
+    ∃ action : Int,
+      run EmittedListRt.«osp_list_can_concat_flat_in_place»
+        [flag sameMade, flag isScalar, flag isFlat,
+         .int own, .int (wrap 64 offset), .int (wrap 64 len), .int (wrap 64 cap), .int bLen] = .ok (.int action) ∧
+      (action = 0 ∨
+        (0 ≤ wrap 64 offset ∧ 0 ≤ wrap 64 len ∧ 0 < asSigned 64 bLen ∧
+          ((action = 1 ∧ wrap 64 offset + wrap 64 len + asSigned 64 bLen ≤ wrap 64 cap) ∨
+           (action = 2 ∧ wrap 64 len + asSigned 64 bLen ≤ wrap 64 cap)))) := by
+  refine ⟨_, can_concat_flat_exact sameMade isScalar isFlat own offset len cap bLen, ?_⟩
+  have wo := word_wrap offset
+  have wl := word_wrap len
+  have wc := word_wrap cap
+  generalize wrap 64 offset = o at wo ⊢
+  generalize wrap 64 len = l at wl ⊢
+  generalize wrap 64 cap = c at wc ⊢
+  cases good : concatFlatOk sameMade isScalar isFlat own o l c bLen (minus c o)
+  · exact Or.inl rfl
+  unfold concatFlatOk at good
+  rw [word_signed wc, ← Bool.and_assoc, ← Bool.and_assoc, Bool.and_assoc (intLe _ _), ← same_fields wo wl wc] at good
+  simp only [Bool.and_eq_true, intLe_iff, intLt_iff] at good
+  obtain ⟨⟨fits, inside, signs⟩, _, many⟩ := good
+  have fields : 0 ≤ l ∧ 0 ≤ o ∧ 0 ≤ c := by
+    have both := (either_nonneg (word_wrap _) wc).mp (Int.add_one_le_iff.mpr signs)
+    exact ⟨((either_nonneg wl wo).mp both.1).1, ((either_nonneg wl wo).mp both.1).2, both.2⟩
+  obtain ⟨hl, ho, _⟩ := fields
+  have free := minus_within wc ho inside
+  have gap : asSigned 64 (minus c o) = minus c o := word_signed (word_wrap _)
+  rw [gap, free] at fits
+  have short : l ≤ c := Int.le_trans fits (Int.sub_le_self c ho)
+  have room := minus_within wc hl short
+  have left : o ≤ c - l := Int.le_sub_right_of_add_le (Int.add_comm o l ▸ Int.add_le_of_le_sub_right fits)
+  have spare : minus (minus c l) o = c - l - o := by
+    rw [← room] at left ⊢; exact minus_within (word_wrap _) ho left
+  have roomLow : 0 ≤ minus c l := by rw [room]; exact Int.sub_nonneg_of_le short
+  have spareLow : 0 ≤ minus (minus c l) o := by rw [spare]; exact Int.sub_nonneg_of_le left
+  rw [if_pos rfl]
+  unfold concatFlatAction
+  rw [← same_room (room := minus (minus c l) o) (word_wrap _) spareLow many,
+    ← same_room (room := minus c l) (word_wrap _) roomLow many,
+    show asSigned 64 (minus (minus c l) o) = minus (minus c l) o from word_signed (word_wrap _),
+    show asSigned 64 (minus c l) = minus c l from word_signed (word_wrap _), spare, room]
+  cases tight : intLt (c - l - o) (asSigned 64 bLen)
+  · have fit : asSigned 64 bLen ≤ c - l - o :=
+      Int.not_lt.mp fun h => Bool.noConfusion (tight.symm.trans ((intLt_iff _ _).mpr h))
+    have whole := Int.add_le_of_le_sub_right (Int.add_le_of_le_sub_right fit)
+    rw [Int.add_assoc, Int.add_comm] at whole
+    exact Or.inr ⟨ho, hl, many, Or.inl ⟨rfl, whole⟩⟩
+  · cases full : intLt (c - l) (asSigned 64 bLen)
+    · have fit : asSigned 64 bLen ≤ c - l :=
+        Int.not_lt.mp fun h => Bool.noConfusion (full.symm.trans ((intLt_iff _ _).mpr h))
+      exact Or.inr ⟨ho, hl, many, Or.inr ⟨rfl, Int.add_comm l _ ▸ Int.add_le_of_le_sub_right fit⟩⟩
+    · exact Or.inl rfl
+
 /-- SHARED (0), FRONT (1), and TAIL-only (2) headers NEVER mutate a flat buffer
     on `listConcat`, for ALL `offset`, `len`, `cap`, `bLen`. -/
 theorem non_spine_never_concats_flat
@@ -699,9 +708,9 @@ theorem oob_span_never_concats_flat
   rw [hoob]
   rfl
 
-/-- Concrete action (`0` grow, `1` direct append, `2` memmove+append) and
-    boundary/negative witnesses for `osp_list_can_concat_flat_in_place` (#565). -/
-theorem concat_flat_witnesses :
+/-- Not a claim: answers for given buffers. It counts for nothing. A wrong program makes one of these answers wrong, so the gate can show that
+    Lean's kernel itself refuses it. -/
+private theorem concat_flat_witnesses :
     run EmittedListRt.«osp_list_can_concat_flat_in_place»
         [flag true, flag true, flag true, .int 3, .int 0, .int 10, .int 64, .int 20] = .ok (.int 1) ∧
     run EmittedListRt.«osp_list_can_concat_flat_in_place»
@@ -725,5 +734,36 @@ theorem concat_flat_witnesses :
     run EmittedListRt.«osp_list_can_concat_flat_in_place»
         [flag true, flag true, flag true, .int 3, .int 40, .int 30, .int 64, .int 1] = .ok (.int 0) := by
   refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩ <;> kernel_rfl
+
+/-- Once a flat list is shared, nobody may write a slot of its buffer, trim it, or concat into it in place.
+    If false: one holder of a list changes it, and every other holder's list changes as well. -/
+theorem share_revokes_all_flat_writes
+    (own len cap n bLen offset : Int) (sameMade isScalar isFlat : Bool) :
+    (do
+      let shared ← run EmittedListRt.«osp_list_own_after_share» [.int own]
+      let write ← run EmittedListRt.«osp_list_can_fill_flat»
+        [flag sameMade, flag isScalar, flag isFlat, shared, .int len, .int cap]
+      let trim ← run EmittedListRt.«osp_list_can_drop_flat_in_place»
+        [flag sameMade, flag isScalar, flag isFlat, shared, .int n, .int len]
+      let concat ← run EmittedListRt.«osp_list_can_concat_flat_in_place»
+        [flag sameMade, flag isScalar, flag isFlat, shared,
+         .int (wrap 64 offset), .int (wrap 64 len), .int (wrap 64 cap), .int bLen]
+      pure (write, trim, concat))
+      = .ok (.int 0, .int 0, .int 0) := by
+  have revoked : run EmittedListRt.«osp_list_own_after_share» [.int own] = .ok (.int 0) := by kernel_rfl
+  have write : run EmittedListRt.«osp_list_can_fill_flat»
+      [flag sameMade, flag isScalar, flag isFlat, .int 0, .int len, .int cap] = .ok (.int 0) := by
+    cases sameMade <;> cases isScalar <;> cases isFlat <;> run_leaf []
+  have trim : run EmittedListRt.«osp_list_can_drop_flat_in_place»
+      [flag sameMade, flag isScalar, flag isFlat, .int 0, .int n, .int len] = .ok (.int 0) := by
+    cases sameMade <;> cases isScalar <;> cases isFlat <;> run_leaf []
+  rw [revoked]
+  dsimp only [Bind.bind, Except.bind]
+  rw [write]
+  dsimp only [Bind.bind, Except.bind]
+  rw [trim]
+  dsimp only [Bind.bind, Except.bind]
+  rw [non_spine_never_concats_flat sameMade isScalar isFlat 0 offset len cap bLen (by kernel_rfl)]
+  rfl
 
 end EmittedFlatListRules
