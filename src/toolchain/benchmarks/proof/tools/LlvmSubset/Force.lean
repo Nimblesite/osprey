@@ -85,7 +85,8 @@ def forceSt (s : St) (k : St → β) : β :=
   match s with
   | ⟨mem, log, emptyList, rodata, room⟩ =>
     forceMemLight mem fun mem => forceLogHead log fun log =>
-      forceOptNat emptyList fun emptyList => k ⟨mem, log, emptyList, rodata, room⟩
+      forceOptNat emptyList fun emptyList => forceNat room fun room =>
+        k ⟨mem, log, emptyList, rodata, room⟩
 
 theorem forceNat_eq (n : Nat) (k : Nat → β) : forceNat n k = k n := by
   cases n <;> rfl
@@ -156,7 +157,7 @@ theorem forceMemLight_eq (mem : Mem) : ∀ k : Mem → β, forceMemLight mem k =
 
 theorem forceSt_eq (s : St) (k : St → β) : forceSt s k = k s := by
   cases s
-  simp [forceSt, forceMemLight_eq, forceLogHead_eq, forceOptNat_eq]
+  simp [forceSt, forceMemLight_eq, forceLogHead_eq, forceOptNat_eq, forceNat_eq]
 
 /-- `m`, with the state it leaves brought to normal form. -/
 def settled {α : Type} (m : M α) : M α := fun s =>
