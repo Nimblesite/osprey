@@ -73,7 +73,9 @@ def direct_cases():
     expect(listContains(Ops.EXTERNS, "osprey_list_append_take_owned"), True)
     expect(listContains(Ops.EXTERNS, "osprey_list_append_take_owned_cursor"), True)
     expect(listContains(Ops.EXTERNS, "osprey_list_read_chunk"), True)
-    return expect(len(Ops.EXTERNS), 28)
+    expect(listContains(Ops.EXTERNS, "osp_reuse"), True)
+    expect(listContains(Ops.EXTERNS, "osp_reuse_copy"), False)
+    return expect(len(Ops.EXTERNS), 29)
 
 
 def not_integer():
