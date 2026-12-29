@@ -131,14 +131,15 @@ test('main reseeds its caches only after a merge that changed code', () => {
 })
 
 // The Lean proof sources live under src/toolchain/benchmarks/proof, a `benchmarks`
-// change: every job that needs `build` and runs on benchmarks must find `build` running too, or it skips.
+// change: every job that needs `build` must find `build` running on the same change, or it skips.
 test('a job gated on benchmarks never waits on a build that skips them', () => {
   const buildIf = ciJob('build').match(/^    if: (.+)$/m)[1]
-  for (const name of ['test-proof']) {
+  for (const [name, output] of [['test-proof', 'benchmarks'], ['test-proof-breaks', 'code']]) {
     const body = ciJob(name)
-    assert.match(body, /needs\.changes\.outputs\.benchmarks == 'true'/, name)
+    const gate = new RegExp(`needs\\.changes\\.outputs\\.${output} == 'true'`)
+    assert.match(body, gate, name)
     assert.match(body, /needs: \[changes, build[,\]]/, name)
-    assert.match(buildIf, /needs\.changes\.outputs\.benchmarks == 'true'/, `build skips the benchmarks ${name} runs on`)
+    assert.match(buildIf, gate, `build skips the ${output} ${name} runs on`)
   }
 })
 
