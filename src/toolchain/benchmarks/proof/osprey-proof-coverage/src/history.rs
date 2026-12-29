@@ -16,13 +16,15 @@ use std::process::{Command, Stdio};
 pub const SESSION: &str = "session_";
 /// Who wrote on each proof file and on the code it is about: `file | session, session`.
 pub const AUTHORS: &str = "scripts/proof/proof-guard/authors.txt";
-/// What stands there for a file whose commits named no session.
-const NOBODY: &str = "none";
+/// What stands there for a file that no commit named a session for. It never goes, because
+/// a later author says nothing about the earlier ones.
+const UNKNOWN: &str = "unknown";
 /// The branch that has only squashed commits.
 const MAIN: &str = "refs/remotes/origin/main";
 /// The first lines of [`AUTHORS`].
 const HEAD: &str = "# [PROOF-GUARD-AUTHORS] Every session that wrote on a proof file or on the code it is about. None of them may sign it.
 # A squash merge drops the commits that say so. `proof-coverage authors` writes this file: it adds, and never takes away.
+# unknown: no commit named who wrote it, so nobody can sign.
 # file | session, session
 ";
 
@@ -68,7 +70,7 @@ impl Change {
         if self.before(repo, file)?.lines().any(|l| l.trim() == line) {
             return Ok(true);
         }
-        let messages = self.log(repo, &["-S", line], &[file])?;
+        let messages = log(repo, &self.range(), &["-S", line], file)?;
         // The oldest commit is the last.
         Ok(messages
             .last()
@@ -90,8 +92,12 @@ impl Change {
             if let Some(gap) = self.gap(repo, &recorded, file)? {
                 return Ok(Err(gap));
             }
-            found.extend(recorded.get(*file).cloned().unwrap_or_default());
-            found.extend(self.wrote(repo, file)?);
+            let mut wrote = recorded.get(*file).cloned().unwrap_or_default();
+            wrote.extend(named(repo, "HEAD", file)?);
+            if wrote.is_empty() || wrote.contains(UNKNOWN) {
+                return Ok(Err(format!("nobody knows who wrote {file}")));
+            }
+            found.extend(wrote);
         }
         Ok(Ok(found))
     }
@@ -116,46 +122,39 @@ impl Change {
             all.entry(file).or_default().extend(sessions);
         }
         for file in files {
-            let wrote = self.wrote(repo, file)?;
-            all.entry(file.clone()).or_default().extend(wrote);
+            let wrote = all.entry(file.clone()).or_default();
+            wrote.extend(named(repo, "HEAD", file)?);
+            if wrote.is_empty() {
+                let _new = wrote.insert(UNKNOWN.to_owned());
+            }
         }
         let lines = all.into_iter().map(|(file, sessions)| {
             let names: Vec<String> = sessions.into_iter().collect();
-            let names = if names.is_empty() {
-                NOBODY.to_owned()
-            } else {
-                names.join(", ")
-            };
+            let names = names.join(", ");
             format!("{file} | {names}\n")
         });
         Ok(HEAD.to_owned() + &lines.collect::<String>())
     }
 
-    /// What [`AUTHORS`] leaves out about `file`.
+    /// What a squash of this change would lose about `file`. The commits on `main` stay, and are read each time.
     fn gap(&self, repo: &Path, recorded: &Ledger, file: &str) -> Result<Option<String>, String> {
         if self.base.is_none() {
             // Every commit is there to be asked, so nothing can be lost.
             return Ok(None);
         }
-        let Some(named) = recorded.get(file) else {
+        let Some(known) = recorded.get(file) else {
             return Ok(Some(format!("{AUTHORS} does not say who wrote {file}")));
         };
         let before = parsed(&self.before(repo, AUTHORS)?)?;
-        let mut wrote = self.wrote(repo, file)?;
+        let mut wrote = named(repo, &self.range(), file)?;
         wrote.extend(before.get(file).cloned().unwrap_or_default());
-        let missing: Vec<&str> = wrote.difference(named).map(String::as_str).collect();
+        let missing: Vec<&str> = wrote.difference(known).map(String::as_str).collect();
         Ok((!missing.is_empty()).then(|| {
             format!(
                 "{AUTHORS} does not say that {} wrote on {file}",
                 missing.join(", ")
             )
         }))
-    }
-
-    /// The sessions of this change that wrote on `file`.
-    fn wrote(&self, repo: &Path, file: &str) -> Result<BTreeSet<String>, String> {
-        let messages = self.log(repo, &[], &[file])?;
-        Ok(messages.iter().flat_map(|one| sessions(one)).collect())
     }
 
     /// `file` as `main` had it, and nothing when it had none.
@@ -169,20 +168,29 @@ impl Change {
         git(repo, &["show", &format!("{base}:{file}")], "")
     }
 
-    /// The messages of the change's commits on `files`, the newest first.
-    fn log(&self, repo: &Path, what: &[&str], files: &[&str]) -> Result<Vec<String>, String> {
-        let range = self
-            .base
+    /// The commits that `main` doesn't have.
+    fn range(&self) -> String {
+        self.base
             .as_ref()
-            .map_or_else(|| "HEAD".to_owned(), |base| format!("{base}..HEAD"));
-        let args = [&["log", "--format=%B%x00"], what, &[&range, "--"], files].concat();
-        let text = git(repo, &args, "")?;
-        let messages = text.split('\0').map(str::trim);
-        Ok(messages
-            .filter(|one| !one.is_empty())
-            .map(str::to_owned)
-            .collect())
+            .map_or_else(|| "HEAD".to_owned(), |base| format!("{base}..HEAD"))
     }
+}
+
+/// The sessions that the commits of `range` on `file` name.
+fn named(repo: &Path, range: &str, file: &str) -> Result<BTreeSet<String>, String> {
+    let messages = log(repo, range, &[], file)?;
+    Ok(messages.iter().flat_map(|one| sessions(one)).collect())
+}
+
+/// The messages of the commits of `range` on `file`, the newest first.
+fn log(repo: &Path, range: &str, what: &[&str], file: &str) -> Result<Vec<String>, String> {
+    let args = [&["log", "--format=%B%x00"], what, &[range, "--", file]].concat();
+    let text = git(repo, &args, "")?;
+    let messages = text.split('\0').map(str::trim);
+    Ok(messages
+        .filter(|one| !one.is_empty())
+        .map(str::to_owned)
+        .collect())
 }
 
 /// Writes [`AUTHORS`] for every proof and the code it is about.
@@ -193,7 +201,21 @@ pub fn record(repo: &Path) -> Result<String, String> {
     let files = signatures::written(repo, &gates::load(repo)?)?;
     let text = Change::of(repo)?.ledger(repo, &files)?;
     std::fs::write(repo.join(AUTHORS), text).map_err(|e| format!("{AUTHORS}: {e}"))?;
-    Ok(format!("wrote {AUTHORS}\n"))
+    Ok(format!("wrote {AUTHORS}\n{}", unknown(&recorded(repo)?)))
+}
+
+/// Says of each file that nobody knows who wrote it.
+fn unknown(recorded: &Ledger) -> String {
+    let files = recorded.iter().filter(|(_, who)| who.contains(UNKNOWN));
+    files
+        .flat_map(|(file, _)| {
+            [
+                "nobody knows who wrote ",
+                file,
+                ": no signature about it counts\n",
+            ]
+        })
+        .collect()
 }
 
 /// Holds only when a squash of this change loses no author.
@@ -202,9 +224,13 @@ pub fn record(repo: &Path) -> Result<String, String> {
 /// When [`AUTHORS`] leaves somebody out, or it, git or the manifest cannot be read.
 pub fn check(repo: &Path) -> Result<String, String> {
     let files = signatures::written(repo, &gates::load(repo)?)?;
-    let gaps = Change::of(repo)?.gaps(repo, &files)?;
+    let change = Change::of(repo)?;
+    let gaps = change.gaps(repo, &files)?;
     if gaps.is_empty() {
-        return Ok("every author of a proof or of its code is recorded\n".to_owned());
+        return Ok(format!(
+            "a squash of this change loses no author\n{}",
+            unknown(&recorded(repo)?)
+        ));
     }
     Err(format!(
         "{}\nA squash merge would lose this. Run `target/release/proof-coverage authors` and commit {AUTHORS}.",
@@ -229,11 +255,11 @@ fn parsed(text: &str) -> Result<Ledger, String> {
         .map(|line| {
             let wrong = || format!("{AUTHORS}: not `file | session, session`: {line}");
             let (file, names) = line.split_once(" | ").ok_or_else(wrong)?;
-            let names: BTreeSet<String> = match names {
-                NOBODY => BTreeSet::new(),
-                names => names.split(", ").map(str::to_owned).collect(),
-            };
-            if names.iter().all(|one| one.starts_with(SESSION)) {
+            let names: BTreeSet<String> = names.split(", ").map(str::to_owned).collect();
+            if names
+                .iter()
+                .all(|one| one == UNKNOWN || one.starts_with(SESSION))
+            {
                 Ok((file.to_owned(), names))
             } else {
                 Err(wrong())
