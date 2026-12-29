@@ -3,7 +3,7 @@
 # unknown: a commit on it named no session, so nobody knows who wrote that, and nobody can sign. In PR 879 those were 83e99123 (WideMathProofs),
 #   6b1d70fb (DeadlineRulesProofs), b8fe0746 (WaitRulesProofs) and 06aa59de (ListCursorMathProofs), all of 2026-12-27, 11:26 to 12:31 UTC. Both agents who had
 #   signed those files had started at 11:08 that day, so each of them could have made the commits.
-# MutantKit's job has to check, while the pull request is open: a signature line that `main` doesn't have was brought by a commit of its signer,
+# CI checks, while the pull request is open: a signature line that `main` doesn't have was brought by a commit of its signer,
 # every session with a commit on a proof or its code is here, and nobody whom `main` had here is gone.
 # file | session, session
 scripts/proof/ownership-runtime-ir-lean.sh | unknown, session_01Rmp6ZGcwgbyXr2EpkG41AF, session_01Rmp6ZJ1N6UuVbAgU6GsKEz

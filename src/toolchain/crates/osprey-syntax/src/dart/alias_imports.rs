@@ -148,6 +148,18 @@ impl<'s> Import<'s> {
         }
     }
 
+    /// The next way on from the call, which makes its own things beside what was `given` so far.
+    pub(super) fn within<'t>(&mut self, given: &'t Given) -> Import<'t>
+    where
+        's: 't,
+    {
+        Import {
+            made: std::mem::take(&mut self.made),
+            given,
+            ..self.anew()
+        }
+    }
+
     /// What `made` is, which is known as `obj`, where the call makes it.
     fn made_here(&mut self, obj: Obj, made: Made) -> Made {
         let next = match self.made.len().saturating_add(1) {
@@ -299,29 +311,49 @@ impl Scan<'_> {
         import: &mut Import<'_>,
         at: &Point,
     ) -> Vec<Place> {
-        let mut places = Vec::new();
-        for change in &summary.changes {
-            let (objs, cell, inside) = match change {
-                Change::Lost(obj) | Change::In(obj, ..) if import.makes(&self.things, *obj) => {
-                    continue;
-                }
-                Change::Lost(obj) => {
-                    let objs = self.imported(*obj, import, at);
-                    (objs.objs(), Cell::Nowhere, false)
-                }
-                Change::In(obj, of, field) => {
-                    let of = self.imported(*of, import, at);
-                    let objs = self.imported(*obj, import, at);
-                    (objs.objs(), self.cell_of(&of.objs(), field), false)
-                }
-                Change::Name(name, inside) => {
-                    let held = at.heap.names.get(name).cloned().unwrap_or_default();
-                    let objs = if *inside { self.items(&held, at) } else { held };
-                    (objs, Cell::Name(name.clone()), *inside)
-                }
-            };
-            places.push(Place { objs, cell, inside });
-        }
-        places
+        let changes = summary.changes.iter();
+        let places = changes.map(|change| self.changed_place(change, import, at));
+        places.flatten().collect()
+    }
+
+    /// The place of the call that `change` is about, unless the call makes that itself.
+    fn changed_place(
+        &mut self,
+        change: &Change,
+        import: &mut Import<'_>,
+        at: &Point,
+    ) -> Option<Place> {
+        let (obj, of) = match change {
+            Change::Resized(_) => return None,
+            Change::Name(name, inside) => return Some(self.named_place(name, *inside, at)),
+            Change::Lost(obj) => (obj, None),
+            Change::In(obj, of, field) => (obj, Some((of, field))),
+        };
+        (!import.makes(&self.things, *obj)).then(|| Place {
+            cell: self.cell_given(of, import, at),
+            objs: self.imported(*obj, import, at).objs(),
+            inside: false,
+        })
+    }
+
+    /// The cell of the call that a function knows as the member of a thing.
+    fn cell_given(
+        &mut self,
+        of: Option<(&Obj, &String)>,
+        import: &mut Import<'_>,
+        at: &Point,
+    ) -> Cell {
+        of.map_or(Cell::Nowhere, |(of, field)| {
+            let of = self.imported(*of, import, at).objs();
+            self.cell_of(&of, field)
+        })
+    }
+
+    /// The place `name`, or the items of what it holds.
+    fn named_place(&mut self, name: &str, inside: bool, at: &Point) -> Place {
+        let held = at.heap.names.get(name).cloned().unwrap_or_default();
+        let objs = if inside { self.items(&held, at) } else { held };
+        let cell = Cell::Name(name.to_owned());
+        Place { objs, cell, inside }
     }
 }

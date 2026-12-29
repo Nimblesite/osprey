@@ -150,8 +150,8 @@ impl<'p> Scan<'p> {
                 Vec::new()
             }
             DartStmt::Break(_) | DartStmt::Continue(_) => {
-                self.forget_since_loop(&mut at);
-                self.jumps.push(at);
+                self.forget_since_loop(matches!(stmt, DartStmt::Continue(_)), &mut at);
+                self.loops.jumps.push(at);
                 Vec::new()
             }
             DartStmt::Rethrow(_) => Vec::new(),
@@ -199,14 +199,19 @@ impl<'p> Scan<'p> {
     fn for_in(&mut self, each: &'p DartForIn, mut at: Point) -> Vec<Point> {
         let next = vec![each.body.as_slice()];
         let held = self.while_next(next, |this| this.value(&each.iterable, &mut at));
+        self.walks_each(each, &held, &at);
         self.frames.push(Frame::Each(each));
         let ways = self.around(vec![at], |this, at| {
             let mut bound = vec![(each.variable.name.clone(), this.items(&held, &at))];
             let index = each.index.iter();
             bound.extend(index.map(|index| (index.name.clone(), Objs::new())));
-            this.scoped_ways(&bound, at, |this, at| this.block(&each.body, at))
+            let mut ways = this.scoped_ways(&bound, at, |this, at| this.block(&each.body, at));
+            for at in &mut ways {
+                this.goes_on(at);
+            }
+            ways
         });
-        let _done = self.frames.pop();
+        let _done = (self.frames.pop(), self.loops.walks.pop());
         ways
     }
 
@@ -251,14 +256,14 @@ impl<'p> Scan<'p> {
         ways: Vec<Point>,
         mut turn: impl FnMut(&mut Self, Point) -> Vec<Point>,
     ) -> Vec<Point> {
-        let outer = std::mem::take(&mut self.jumps);
+        let outer = std::mem::take(&mut self.loops.jumps);
         let mut met = self.ways(ways);
         let mut next = 0;
         while let Some(at) = met.get(next).cloned() {
             next = next.saturating_add(1);
             let start = at.clone();
             let mut after = turn(self, at);
-            for mut jump in std::mem::take(&mut self.jumps) {
+            for mut jump in std::mem::take(&mut self.loops.jumps) {
                 unhidden(&start, &mut jump);
                 after.push(jump);
             }
@@ -277,21 +282,26 @@ impl<'p> Scan<'p> {
                 }
             }
         }
-        self.jumps = outer;
+        self.loops.jumps = outer;
         met
     }
 
     /// Drops what the locals of a loop's body hold, where a `break` or a
     /// `continue` leaves it.
-    fn forget_since_loop(&self, at: &mut Point) {
+    fn forget_since_loop(&mut self, goes_on: bool, at: &mut Point) {
         let looping = |frame: &Frame<'_>| matches!(frame, Frame::Each(_) | Frame::Loop(_));
         let since = self.frames.iter().rposition(looping).unwrap_or(0);
+        if goes_on && matches!(self.frames.get(since), Some(Frame::Each(_))) {
+            self.goes_on(at);
+        }
+        at.heap.leave_loops(since);
         self.forget_since(since.saturating_add(1), at);
     }
 
     /// Drops what the locals of all but the first `outer` frames hold.
-    fn forget_since(&self, outer: usize, at: &mut Point) {
+    pub(super) fn forget_since(&self, outer: usize, at: &mut Point) {
         let own = self.frames.get(outer..).unwrap_or(&[]);
+        at.heap.leave_loops(outer);
         at.heap
             .names
             .retain(|name, _| !own.iter().any(|frame| frame.declares(name).is_some()));

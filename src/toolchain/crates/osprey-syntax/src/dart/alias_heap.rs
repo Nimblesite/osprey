@@ -3,6 +3,7 @@
 //! collection may hold. The scan moves a `Heap` through the function, one
 //! statement after another.
 use super::alias_cells::Cells;
+use super::alias_resizes::Resizing;
 use super::alias_things::{Held, Obj, Objs, Part, Thing, Things};
 use osprey_ast::fast_hash::FastSet;
 use std::collections::{BTreeMap, BTreeSet};
@@ -55,6 +56,7 @@ pub(super) struct Heap {
     /// The things in a field that is not followed. Something may still read
     /// what they hold.
     pub(super) kept: Rc<Objs>,
+    pub(super) resizing: Rc<Resizing>,
 }
 
 /// Adds `more` to `objs`, which others share until it changes.
@@ -235,6 +237,7 @@ impl Heap {
             add(&mut self.many, &other.many);
             add(&mut self.escaped, &other.escaped);
             add(&mut self.kept, &other.kept);
+            self.join_resizing(&other.resizing);
         }
         self.cells.join(things, cells);
     }

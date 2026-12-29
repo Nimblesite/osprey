@@ -225,7 +225,7 @@ impl Scan<'_> {
         matches!(self.things.get(obj), Thing::Made(made) if made.older)
     }
 
-    fn refuse(&mut self, message: String, by: By<'_>, pos: Position) {
+    pub(super) fn refuse(&mut self, message: String, by: By<'_>, pos: Position) {
         let Some(refused) = self.refusals() else {
             return;
         };

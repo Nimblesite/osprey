@@ -4,6 +4,7 @@ use super::alias_calls::Calls;
 use super::alias_imports::Given;
 use super::alias_literals::Runs;
 use super::alias_operands::Receiver;
+use super::alias_resizes::{made_as, resizes};
 use super::alias_scan::{Point, Scan};
 use super::alias_things::{Objs, Part};
 use super::alias_told::Place;
@@ -40,7 +41,7 @@ impl<'p> Scan<'p> {
             return None;
         }
         let site = self.runs(node, at);
-        let made = self.collection(site, name == "unmodifiable");
+        let made = self.collection(site, made_as(kind, name, args));
         let into = Objs::from([made]);
         let plain = |_: usize, count: usize, _: &[_]| vec![Objs::new(); count];
         let calls = Calls {
@@ -109,12 +110,28 @@ impl<'p> Scan<'p> {
             place,
             changes: is_mutator(name),
         };
-        let given = self.given_to(Some(receiver), place.objs.clone(), args, known, at);
+        let given = self.walked((name, args), &place.objs, at, |this, at| {
+            this.given_to(Some(receiver), place.objs.clone(), args, known, at)
+        });
         self.near = pos;
-        if is_mutator(name) {
-            self.written(place, target, pos, at);
-        }
+        self.changed_there((name, args), place, target, at);
         (self.library_answer(node, place, name, &given, at), given)
+    }
+
+    /// What the method `name` of `target`, which was called just now, changes there.
+    fn changed_there(
+        &mut self,
+        (name, args): (&str, &[DartArg]),
+        place: &Place,
+        target: &DartExpr,
+        at: &mut Point,
+    ) {
+        if is_mutator(name) {
+            self.written(place, target, self.near, at);
+        }
+        if resizes(name, args) {
+            self.resized_there(place, target, self.near, at);
+        }
     }
 
     /// What `update` gives its function: the item, which nothing else holds

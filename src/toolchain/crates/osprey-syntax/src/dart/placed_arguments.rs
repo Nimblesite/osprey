@@ -38,19 +38,14 @@ impl Lowerer<'_> {
         mut bind: impl FnMut(Expr) -> Expr,
     ) -> (BTreeMap<String, Expr>, Vec<Expr>) {
         let (mut by_name, mut extra) = (BTreeMap::new(), Vec::new());
-        let mut places = params.iter();
-        for arg in args {
-            let (name, param) = match &arg.name {
-                Some(name) => (Some(name), params.iter().find(|(own, ..)| own == name)),
-                None => places.next().map(|param| (&param.0, param)).unzip(),
-            };
-            let Some(name) = name else {
-                extra.push(bind(self.lower_expr(&arg.value)));
-                continue;
-            };
+        for (arg, param) in placed(params, args) {
             let ty = param.and_then(|(_, _, ty)| ty.as_ref());
-            let value = bind(self.lower_typed_value(&arg.value, ty));
-            extra.extend(by_name.insert(name.clone(), value));
+            if let Some(name) = arg.name.as_ref().or(param.map(|(name, ..)| name)) {
+                let value = bind(self.lower_typed_value(&arg.value, ty));
+                extra.extend(by_name.insert(name.clone(), value));
+            } else {
+                extra.push(bind(self.lower_expr(&arg.value)));
+            }
         }
         (by_name, extra)
     }
@@ -74,4 +69,16 @@ impl Lowerer<'_> {
         ];
         Some(positional_call("foldList", lowered))
     }
+}
+
+/// Each argument with the parameter that it is for: the one of its name, or the next one.
+fn placed<'a>(
+    params: &'a [Param],
+    args: &'a [DartArg],
+) -> impl Iterator<Item = (&'a DartArg, Option<&'a Param>)> {
+    let mut places = params.iter();
+    args.iter().map(move |arg| match &arg.name {
+        Some(name) => (arg, params.iter().find(|(own, ..)| own == name)),
+        None => (arg, places.next()),
+    })
 }

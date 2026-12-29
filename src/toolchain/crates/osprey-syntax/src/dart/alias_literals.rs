@@ -96,7 +96,7 @@ impl<'p> Scan<'p> {
         let ways = self.literal_turns(code, calls, &captures, at);
         self.quiet = self.quiet.saturating_sub(followed);
         if followed == 0 {
-            self.go_on(node, ways, at);
+            self.go_on_past(node, ways, calls.is_none(), at);
         }
         let answers = self.literals.get(&site);
         let answers = answers.map(|literal| literal.summary.answers.clone());
@@ -147,6 +147,12 @@ impl<'p> Scan<'p> {
         (self.literal_built(code, own, captures), ways)
     }
 
+    /// Takes what the literal that is being built holds.
+    fn taken_holds(&mut self) -> Objs {
+        let building = self.building.last_mut();
+        building.map_or_else(Objs::new, |own| std::mem::take(&mut own.holds))
+    }
+
     /// What was built of the literal `code`, which runs what is at the sites
     /// `own`.
     fn literal_built(
@@ -155,8 +161,7 @@ impl<'p> Scan<'p> {
         own: BTreeSet<usize>,
         captures: &[String],
     ) -> Literal<'p> {
-        let building = self.building.last_mut();
-        let holds = building.map(|own| std::mem::take(&mut own.holds));
+        let holds = self.taken_holds();
         Literal {
             body: code.body,
             params: code.params,
@@ -165,7 +170,7 @@ impl<'p> Scan<'p> {
             captures: captures.to_vec(),
             held: self.holding(captures),
             outer: self.scopes(),
-            holds: holds.unwrap_or_default(),
+            holds,
             changed: 0,
         }
     }

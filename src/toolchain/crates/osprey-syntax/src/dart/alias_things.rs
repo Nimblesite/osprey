@@ -90,6 +90,8 @@ pub(super) struct Made {
 pub(super) enum Kind {
     /// A collection that throws when it is changed.
     Fixed,
+    /// A list that throws when it gets another length.
+    Sized,
     /// A function literal.
     Function,
     Other,

@@ -245,15 +245,18 @@ impl Cell {
         std::iter::once(held).chain(ready).collect()
     }
 
-    fn getter(&self, field: &DartField) -> DartFn {
+    /// Whether the cell is still empty, and what it holds once it isn't.
+    fn read(&self, pos: Position) -> (DartExpr, DartExpr) {
         let held = self.part(VALUE);
-        let missing = binary("==", held.clone(), DartExpr::Null);
-        let there = DartExpr::NullCheck(Box::new(held.clone()), field.pos);
-        let (cond, value) = if self.flagged {
-            (not(self.part(READY)), held)
-        } else {
-            (missing, there)
-        };
+        if self.flagged {
+            return (not(self.part(READY)), held);
+        }
+        let there = DartExpr::NullCheck(Box::new(held.clone()), pos);
+        (binary("==", held, DartExpr::Null), there)
+    }
+
+    fn getter(&self, field: &DartField) -> DartFn {
+        let (cond, value) = self.read(field.pos);
         let fill = DartStmt::If {
             cond,
             then_branch: self.given(self.init.clone(), field),

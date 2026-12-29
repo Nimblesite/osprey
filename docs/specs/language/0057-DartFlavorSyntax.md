@@ -390,6 +390,25 @@ In Dart, changing a constant collection, or one that `List.unmodifiable`, `Set.u
 
 A copy may change: `[...c]`, `c.toList()`, `List.of(c)`. So may a new collection under the same name.
 
+### Lists with a fixed length — [FLAVOR-DART-FIXED-LENGTH]
+
+In Dart, `List.filled` makes a list with a fixed length: adding an item or removing one throws `Unsupported operation`. The compiler refuses that, by the same reasoning as for a constant collection.
+
+- `List.filled` makes one unless it says `growable: true`. `List.generate`, `List.of` and `List.from` make one where they say `growable: false`. Where `growable` is not written as `true` or `false`, the list may have a fixed length.
+- `add`, `addAll`, `insert`, `insertAll`, `remove`, `removeAt`, `removeLast`, `removeRange`, `removeWhere`, `retainWhere`, `replaceRange`, `clear` and `length =` are refused, also where a function that is given the list does it.
+- The items may change: `[]=`, `first =`, `last =`, `sort`, `shuffle`, `fillRange`, `setAll` and `setRange`.
+- A copy may grow: `[...c]`, `c.toList()`, `List.of(c)`.
+
+### Changing what a loop goes over — [FLAVOR-DART-CHANGED-WHILE-LOOPING]
+
+In Dart, a `for`-`in` loop and `forEach` throw `Concurrent modification` when they go on after their collection got another length. Osprey's loop goes over the collection as it was, so the change would go through. The compiler refuses the change instead, in the loop itself and in a function it calls.
+
+- A change after which the loop does not go on is no error: `if (x == 2) { c.remove(x); break; }`.
+- `for (final x in c.where(…))`, `m.keys`, `m.entries`, `m.values` and other views go over what they are made of. `c.toList()` and `[...c]` are copies.
+- `m[k] = v` is refused in a loop over `m`, since it may add a key, unless `k` is the key the loop got from `m`.
+- A change that may leave the length as it was is refused too, such as adding an item and removing another, or `remove` of an item that is not there.
+- What a function does that was given to other code, and runs later, is not followed.
+
 ### Sets — [FLAVOR-DART-SETS]
 
 A `Set` keeps its elements without repeats, in the order they were added, as Dart's does. Whether an element is there, for `contains`, `add`, `remove` and `indexOf` alike, is asked with Dart's `==`: values, enums, and objects whose class overrides `==`. A class that does not is refused there, because its `==` asks whether two objects are the same one ([#811](https://github.com/Nimblesite/osprey/issues/811)).
