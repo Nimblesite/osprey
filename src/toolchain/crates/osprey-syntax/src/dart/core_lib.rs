@@ -4,15 +4,17 @@ use super::ast::{DartArg, DartType};
 use super::lower::Lowerer;
 use super::lower_forms::positional_call;
 use super::nullable;
+use crate::Parsed;
 use osprey_ast::{
     Expr, FieldAssignment, ImportDecl, ImportSelection, ImportTarget, NamespaceName, Position,
     Stmt, SymbolPath,
 };
 use std::collections::BTreeMap;
+use std::sync::LazyLock;
 
 /// Osprey module providing core `dart:core` and `dart:async` types/functions
 /// emitted once per multi-file Dart batch.
-pub(super) const CORE_LIB_SOURCE: &str = r##"namespace dart_core;
+const CORE_LIB_SOURCE: &str = r##"namespace dart_core;
 
 module Core {
     export type Uri = Uri {
@@ -639,6 +641,33 @@ module Core {
         false => false
     }
 "##;
+
+/// Emit `dart_core::Core` once into the batch so every Dart library can import it.
+pub(super) fn install_core_lib(outputs: &mut [Parsed]) {
+    /// Each file of a project is parsed by itself too, and this is the same for all.
+    static CORE: LazyLock<Vec<Stmt>> = LazyLock::new(core_lib);
+    let Some(first) = outputs.first_mut() else {
+        return;
+    };
+    first.program.statements.extend(CORE.iter().cloned());
+}
+
+fn core_lib() -> Vec<Stmt> {
+    let source = format!(
+        "{CORE_LIB_SOURCE}{}{}{}}}\n",
+        super::core_errors::core_errors_source(),
+        super::error_factories::FACTORIES_SOURCE,
+        super::core_strings::STRINGS_SOURCE
+    );
+    let mut parsed = crate::parse_program_with_flavor(&source, crate::Flavor::Default);
+    super::core_errors::tag_core_errors(&mut parsed.program.statements);
+    debug_assert!(
+        parsed.errors.is_empty(),
+        "dart_core::Core parse errors: {:?}",
+        parsed.errors
+    );
+    parsed.program.statements
+}
 
 /// Wildcard import `import dart_core::Core::*;` injected into each multi-file Dart library.
 pub(super) fn core_lib_import() -> Stmt {

@@ -45,21 +45,25 @@ pub(crate) fn hold_argument<'v>(
     parameter: &str,
     values: impl IntoIterator<Item = &'v Value>,
 ) -> Reread {
-    let values = values.into_iter().filter(|v| super::managed(cg, v));
-    let roots = values.map(|v| super::aliases::root(cg, &v.operand).to_owned());
-    let made: Vec<String> = roots.collect();
+    let made: Vec<String> = values
+        .into_iter()
+        .filter(|value| super::managed(cg, value))
+        .map(|value| super::aliases::root(cg, &value.operand).to_owned())
+        .collect();
     let holds =
         |entry: &Entry| entry.name.is_none() && !entry.lent && made.contains(&entry.operand);
     if !cg.arc.frames.iter().flatten().any(holds) || !Reads::of(body, Some(cg)).shares(parameter) {
         return Reread::default();
     }
-    let entries = cg.arc.frames.iter_mut().flatten();
-    let named = entries.filter(|entry| holds(entry)).map(|entry| {
-        entry.binding_scope = None;
-        entry.name = Some(parameter.to_owned());
-        entry.slot.clone()
-    });
-    Reread(named.collect())
+    let mut held = Reread::default();
+    for entry in cg.arc.frames.iter_mut().flatten() {
+        if holds(entry) {
+            entry.binding_scope = None;
+            entry.name = Some(parameter.to_owned());
+            held.0.push(entry.slot.clone());
+        }
+    }
+    held
 }
 
 /// Lower `body`, whose `names` were just bound, with each value among them that it

@@ -1,6 +1,6 @@
 //! [FLAVOR-DART-LAZY-CODE] The lazy calls that something asks for every item
 //! of at once, as `toList` does right behind a `map`.
-use super::super::ast::{DartArg, DartDecl, DartExpr, DartFile, DartFn, DartFnBody, DartStmt};
+use super::super::ast::{DartDecl, DartExpr, DartFile, DartFn, DartFnBody, DartStmt};
 use super::super::branch_effects::own_values;
 use super::super::local_slots::direct_children;
 use super::{leaves, site, Shows, Site, LAZY};
@@ -84,25 +84,22 @@ impl Drained<'_> {
         match expr {
             DartExpr::Spread { value, .. } => self.drain(value, 0),
             DartExpr::Lambda { body, .. } => self.body(body),
-            DartExpr::Call { callee, args, .. } => self.call(callee, args),
+            DartExpr::Call { callee, args, .. } => {
+                if let DartExpr::Field { target, field } = callee.as_ref() {
+                    let given = args.iter().filter(|arg| self.shows.runs(&arg.value));
+                    if ASKS_ALL.contains(&field.as_str()) {
+                        self.drain(target, given.count());
+                    } else if COPIES.contains(&field.as_str()) {
+                        for arg in args {
+                            self.drain(&arg.value, 0);
+                        }
+                    }
+                }
+            }
             _ => {}
         }
         for child in direct_children(expr) {
             self.expr(child);
-        }
-    }
-
-    fn call(&mut self, callee: &DartExpr, args: &[DartArg]) {
-        let DartExpr::Field { target, field } = callee else {
-            return;
-        };
-        let given = args.iter().filter(|arg| self.shows.runs(&arg.value));
-        if ASKS_ALL.contains(&field.as_str()) {
-            self.drain(target, given.count());
-        } else if COPIES.contains(&field.as_str()) {
-            for arg in args {
-                self.drain(&arg.value, 0);
-            }
         }
     }
 

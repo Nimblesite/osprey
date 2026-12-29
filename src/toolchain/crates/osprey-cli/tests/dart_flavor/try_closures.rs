@@ -204,25 +204,24 @@ fn a_write_a_throw_would_lose_is_refused() -> std::io::Result<()> {
 
 /// What a number throws for: bounds in the wrong order, a value no `int` is,
 /// a shift by a negative number and a digit count out of range (#969).
-const THROWING: [&str; 13] = [
-    "5.clamp(9, n)",
-    "nan.floor()",
-    "nan.ceil()",
-    "nan.truncate()",
-    "nan.round()",
-    "nan.toInt()",
-    "1 << n",
-    "1 >> n",
-    "1 >>> n",
-    "5.remainder(n + 1)",
-    "5.toRadixString(n)",
-    "1.5.toStringAsFixed(n)",
-    "[1].take(n)",
-];
-
 #[test]
 fn a_number_that_throws_after_a_write_is_refused() -> std::io::Result<()> {
-    for (at, value) in THROWING.iter().enumerate() {
+    let throwing = [
+        "5.clamp(9, n)",
+        "nan.floor()",
+        "nan.ceil()",
+        "nan.truncate()",
+        "nan.round()",
+        "nan.toInt()",
+        "1 << n",
+        "1 >> n",
+        "1 >>> n",
+        "5.remainder(n + 1)",
+        "5.toRadixString(n)",
+        "1.5.toStringAsFixed(n)",
+        "[1].take(n)",
+    ];
+    for (at, value) in throwing.iter().enumerate() {
         let source = format!(
             "void main() {{
   int Function() work = () => 1;

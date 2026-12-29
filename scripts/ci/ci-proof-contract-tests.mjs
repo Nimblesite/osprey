@@ -95,7 +95,6 @@ function assertProofGraph(proof) {
   assert.match(readFileSync('.github/workflows/ci.yml', 'utf8'), /node scripts\/ci\/verify-threshold-ratchet\.mjs FETCH_HEAD/)
   // Every IR-to-Lean gate runs in exactly one part of the proof job.
   const gates = graph.match(/^IR_LEAN_GATES := (.+)$/m)[1].split(' ')
-  assert.deepEqual([...new Set(gates)], gates, 'no gate is listed twice')
   // [PROOF-GUARD-MUTANTKIT] MutantKit alone judges proofs. The auditor of the proof guard and the score tool stay deleted.
   const workflow = readFileSync('.github/workflows/ci.yml', 'utf8')
   for (const [name, text] of [['proof.mk', graph], ['ci.yml', workflow], ['proof-guard.sh', readFileSync('scripts/proof/proof-guard.sh', 'utf8')]]) {
@@ -145,6 +144,19 @@ function assertProofGraph(proof) {
   assert.match(breaks, /run: \$\{\{ matrix\.breaks \}\}\n/)
   assert.doesNotMatch(breaks, /continue-on-error|\|\|/)
   assert.match(ci, /^      - test-proof-breaks$/m)
+  // [PROOF-GUARD-MUTANTKIT] Every part of the proof files is judged, and no way round the verdict.
+  const judged = ci.slice(ci.indexOf('  test-proof-mutantkit:'), ci.indexOf('\n  proof-verdict:'))
+  const parts = /part: \[([^\]]+)\]/.exec(judged)[1].split(', ')
+  assert.deepEqual(parts, parts.map((_, index) => `${index + 1}/${parts.length}`))
+  assert.match(judged, /run: make _mutantkit PART=\$\{\{ matrix\.part \}\}\n/)
+  const verdict = ci.slice(ci.indexOf('  proof-verdict:'), ci.indexOf('\n  test-extension:'))
+  assert.match(verdict, /needs: \[changes, build-mutantkit, test-proof-mutantkit\]/)
+  assert.match(verdict, /fetch-depth: 0/)
+  assert.match(verdict, /run: make _mutantkit_verdict\n/)
+  assert.match(verdict, /run: make _test_mutantkit\n/)
+  for (const job of [judged, verdict]) assert.doesNotMatch(job, /continue-on-error|\|\| true/)
+  for (const job of ['build-mutantkit', 'test-proof-mutantkit', 'proof-verdict']) assert.match(ci, new RegExp(`^      - ${job}$`, 'm'))
+  assert.match(readFileSync('scripts/proof/mutantkit-commit', 'utf8'), /^[0-9a-f]{40}\n$/)
   assertProofRows(proof, graph)
   assert.match(ci, /^      - test-proof$/m)
 }

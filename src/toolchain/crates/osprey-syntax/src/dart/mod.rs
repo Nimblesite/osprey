@@ -155,7 +155,6 @@ mod parser_ops;
 mod parser_pattern;
 mod parser_stmt;
 mod pending;
-mod placed_arguments;
 mod plain_methods;
 mod private_names;
 mod reachability;
@@ -224,19 +223,6 @@ pub(crate) fn parse_project(
     parse_sources(sources, entry_namespace, true)
 }
 
-/// What a file was lowered to, with the `errors` from before that.
-fn parsed(output: Option<lower::LowerOutput>, mut errors: Vec<crate::SyntaxError>) -> Parsed {
-    let program = output.map_or_else(Program::default, |output| {
-        errors.extend(output.errors);
-        output.program
-    });
-    Parsed {
-        program,
-        errors,
-        flavor: Flavor::Dart,
-    }
-}
-
 fn parse_sources(
     sources: &library_parts::SourceInputs<'_>,
     entry_namespace: Option<&str>,
@@ -272,9 +258,23 @@ fn parse_sources(
     equality_overrides::settle(&mut parsed_files);
     inherit_concrete::copy_inherited_members(&mut parsed_files);
     let (index, outputs) = lower_with_slots(&mut parsed_files, &all_libraries, shared);
-    let throws = outputs.iter().flatten().any(|output| output.throws);
-    let lowered = outputs.into_iter().zip(pre_errors);
-    let mut lowered: Vec<_> = lowered.map(|(file, errors)| parsed(file, errors)).collect();
+    let mut throws = false;
+    let mut lowered: Vec<_> = outputs
+        .into_iter()
+        .zip(pre_errors)
+        .map(|(output, mut errors)| {
+            let program = output.map_or_else(Program::default, |output| {
+                errors.extend(output.errors);
+                throws |= output.throws;
+                output.program
+            });
+            Parsed {
+                program,
+                errors,
+                flavor: Flavor::Dart,
+            }
+        })
+        .collect();
     library_parts::remap_diagnostics(&groups, &sources, &mut lowered);
     let runners = mutable_store::install_store_handlers(&mut lowered, &sources, &index);
     // A closed function-field row needs a runtime effect to name: `![]`
@@ -286,7 +286,7 @@ fn parse_sources(
     if has_core_classes {
         core_classes::fold_into_first(&mut lowered);
     }
-    core_classes::install_core_lib(&mut lowered);
+    core_lib::install_core_lib(&mut lowered);
     field_rows::populate_batch_effects(&mut lowered, entry_namespace);
     DartLibraryBatch {
         files: lowered,

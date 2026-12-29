@@ -11,31 +11,19 @@ fn exports(ir: &str) -> Vec<&str> {
         .collect()
 }
 
-/// Each file, its text and what it publishes.
-const LIBRARIES: [(&str, &str, &[&str]); 3] = [
-    (
-        "scale.clj",
-        "(defn scale [n] (* n 3))\n(println (scale 2))\n",
-        &[],
-    ),
-    (
-        "scale.dart",
-        "int scale(int n) => n * 3;\nvoid main() { print(scale(2)); }\n",
-        &["scale"],
-    ),
-    (
-        "scale.osp",
-        "fn scale(n: int) -> int = wrapMul(n, 3)\nprint(scale(2))\n",
-        &["scale"],
-    ),
-];
-
 /// A library publishes what its entry file declares. The runtime that a Clojure
 /// or Dart file is bundled with is declared in the compiler's own source.
 #[test]
 fn bundled_runtime_functions_never_cross_the_boundary() -> std::io::Result<()> {
+    let clojure = "(defn scale [n] (* n 3))\n(println (scale 2))\n";
+    let dart = "int scale(int n) => n * 3;\nvoid main() { print(scale(2)); }\n";
+    let osprey = "fn scale(n: int) -> int = wrapMul(n, 3)\nprint(scale(2))\n";
     for target in RESTRICTED_TARGETS.iter().filter(|name| **name != "wasm32") {
-        for (file, source, own) in LIBRARIES {
+        for (file, source, own) in [
+            ("scale.clj", clojure, &[][..]),
+            ("scale.dart", dart, &["scale"][..]),
+            ("scale.osp", osprey, &["scale"][..]),
+        ] {
             let ir = succeeded(&compile_as(file, source, target)?);
             let exports = exports(&ir);
             let agree = |(export, own): (&&str, &&str)| export.ends_with(own);

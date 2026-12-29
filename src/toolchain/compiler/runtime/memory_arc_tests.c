@@ -240,16 +240,6 @@ static void t_registry_is_exact(void) {
   }
 }
 
-// Dup and drop of an address no block has count nothing for `block`.
-static void leaves_foreign_alone(uintptr_t other, char *block) {
-  const size_t live = osp_arc_live_objects(), present = g_present;
-  osp_retain((void *)other);
-  CHECK(osp_mem_sole_owner(block, 0)); // the dup counted nothing
-  osp_release((void *)other);
-  CHECK(osp_mem_sole_owner(block, 0) && arc_holds((uintptr_t)block));
-  CHECK(osp_arc_live_objects() == live && g_present == present);
-}
-
 // [MEM-ARC-REGISTRY] An address that differs from a live block in any bit above the table's 48
 // is foreign, and dup and drop leave it alone. On 64-bit ARM the top byte is the block's tag.
 static void t_registry_reads_whole_addresses(void) {
@@ -261,14 +251,18 @@ static void t_registry_reads_whole_addresses(void) {
 #endif
   char *block = mk(16, OSP_MEM_RAW);
   const uintptr_t body = (uintptr_t)block;
-  const size_t live = osp_arc_live_objects();
+  const size_t live = osp_arc_live_objects(), present = g_present;
   for (int bit = 48; bit < 64; bit++) {
     const uintptr_t other = body ^ ((uintptr_t)1 << bit);
     const int same = bit >= first_tag_bit;
     CHECK(arc_holds(other) == same && arc_holds_far(other) == same);
     CHECK((arc_lookup_body(other) != NULL) == same);
     if (!same) {
-      leaves_foreign_alone(other, block);
+      osp_retain((void *)other);
+      CHECK(osp_mem_sole_owner(block, 0)); // the dup counted nothing
+      osp_release((void *)other);
+      CHECK(osp_mem_sole_owner(block, 0) && arc_holds(body));
+      CHECK(osp_arc_live_objects() == live && g_present == present);
     }
   }
   osp_release(block);

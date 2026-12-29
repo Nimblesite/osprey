@@ -117,7 +117,8 @@ pub(super) struct ProjectIndex {
     /// What the project does that another name for a collection would miss
     /// ([FLAVOR-DART-COLLECTION-ALIASES]).
     pub(super) aliases: super::collection_aliases::Aliases,
-    /// Private names that classes of other files need ([FLAVOR-DART-PRIVATE-NAMES]).
+    /// Private names that classes of other files need
+    /// ([FLAVOR-DART-PRIVATE-NAMES]).
     pub(super) lent_names: super::private_names::LentNames,
 }
 
@@ -187,7 +188,12 @@ impl ProjectIndex {
                 .filter(|(cls, _)| cls.is_empty())
                 .map(|(_, name)| name.clone()),
         );
-        super::cells::note_cells(&mut index);
+        index.cells = super::cells::collect_cells(&index);
+        let stores = index
+            .cells
+            .keys()
+            .map(|name| super::cells::cells_class_name(name));
+        index.mutable_classes.extend(stores);
         index.mark_generic_members();
         index.collect_member_slots();
         index.collect_ctors();

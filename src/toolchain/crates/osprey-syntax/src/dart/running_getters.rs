@@ -10,8 +10,11 @@ use std::collections::BTreeSet;
 /// The names of the getters of `files` that run code, found by going over them
 /// until a round adds none: one may read another that a later file declares.
 pub(super) fn running<'f>(files: impl Iterator<Item = &'f DartFile>) -> BTreeSet<String> {
-    let all = files.flat_map(|file| &file.decls).flat_map(functions);
-    let getters: Vec<&DartFn> = all.filter(|function| function.is_getter).collect();
+    let getters: Vec<&DartFn> = files
+        .flat_map(|file| &file.decls)
+        .flat_map(functions)
+        .filter(|function| function.is_getter)
+        .collect();
     let mut found = BTreeSet::new();
     loop {
         let more: Vec<String> = getters

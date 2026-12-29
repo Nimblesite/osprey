@@ -261,23 +261,6 @@ fn private_and_empty_owners_are_listed_without_plain_modules() -> Result<(), Str
     Ok(())
 }
 
-/// The compiler refuses what these two reported, so a manifest may ask for
-/// that, as it could in v0.51.2, and still not for less.
-fn retired_lints_keep_the_levels_that_refuse() {
-    for rule in ["memory-manual-retain", "memory-manual-unique-release"] {
-        for (level, reads) in [
-            ("warn", true),
-            ("deny", true),
-            ("info", false),
-            ("allow", false),
-        ] {
-            let text = format!("[lints]\n{rule} = \"{level}\"\n");
-            let read = ProjectConfig::parse(&text, "app/osprey.toml".as_ref());
-            assert_eq!(read.is_ok(), reads, "{rule} = {level}: {read:?}");
-        }
-    }
-}
-
 #[test]
 fn a_lints_table_names_only_registered_rules_at_known_levels() -> Result<(), String> {
     // [LINT-LEVELS]: a typo must not silently leave a rule at its default.
@@ -291,7 +274,20 @@ fn a_lints_table_names_only_registered_rules_at_known_levels() -> Result<(), Str
             assert_eq!(config.lints.level(rule), expected, "{rule} = {level}");
         }
     }
-    retired_lints_keep_the_levels_that_refuse();
+    // The compiler refuses what these two reported, so a manifest may ask for
+    // that, as it could in v0.51.2, and still not for less.
+    for rule in ["memory-manual-retain", "memory-manual-unique-release"] {
+        for (level, reads) in [
+            ("warn", true),
+            ("deny", true),
+            ("info", false),
+            ("allow", false),
+        ] {
+            let text = format!("[lints]\n{rule} = \"{level}\"\n");
+            let read = ProjectConfig::parse(&text, path);
+            assert_eq!(read.is_ok(), reads, "{rule} = {level}: {read:?}");
+        }
+    }
     let text = "[lints]\nundocumented-exports = \"deny\"\ntype-error = \"allow\"\ntest-skipped = \"allow\"\nclosing-run = \"silent\"\nunused-import = deny\n";
     let errors = ProjectConfig::parse(text, path)
         .err()

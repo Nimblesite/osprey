@@ -5,7 +5,7 @@ use super::alias_elsewhere::Away;
 use super::alias_events::{Event, Written};
 use super::alias_later::Later;
 use super::alias_scan::{Point, Scan};
-use super::alias_things::{Obj, Objs};
+use super::alias_things::Objs;
 use super::alias_told::{Act, By};
 use super::alias_wording::Missed;
 use osprey_ast::Position;
@@ -60,7 +60,9 @@ impl Scan<'_> {
         later: Option<&Later>,
         at: &Point,
     ) {
-        if is_known && matches!(**event, Event::Apart(..)) {
+        if let Event::Apart(..) = &**event
+            && is_known
+        {
             return;
         }
         let (like, is_first) = self.told_again(event);
@@ -91,13 +93,6 @@ impl Scan<'_> {
         self.summarize(*obj, above, place, Act { by, pos }, is_local, at);
     }
 
-    /// Those of `places` at which no change to `obj` is refused yet.
-    fn untold(&self, obj: Obj, places: &Written) -> Vec<Position> {
-        let places = places.iter();
-        let places = places.map(|&(line, column)| Position { line, column });
-        places.filter(|pos| !self.is_told(obj, *pos)).collect()
-    }
-
     /// Refuses the change `event`, which was told as the one at `like`, at each
     /// of `places` if something read later would not see it.
     fn refuse_again(&mut self, event: &Rc<Event>, places: &Written, like: usize, at: &Point) {
@@ -108,9 +103,15 @@ impl Scan<'_> {
             return;
         };
         let by = cause.by();
-        let places = self.untold(*obj, places);
-        let first = places.first();
-        let Some(missed) = first.and_then(|_| self.who_missed_again(like, by, at)) else {
+        let places = places.iter().map(|(line, column)| Position {
+            line: *line,
+            column: *column,
+        });
+        let places: Vec<_> = places.filter(|pos| !self.is_told(*obj, *pos)).collect();
+        if places.is_empty() {
+            return;
+        }
+        let Some(missed) = self.who_missed_again(like, by, at) else {
             return;
         };
         let _new = self.replays.refused.insert(Rc::clone(event));

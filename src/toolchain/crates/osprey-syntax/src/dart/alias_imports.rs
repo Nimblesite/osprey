@@ -138,32 +138,6 @@ pub(super) struct Import<'s> {
 }
 
 impl<'s> Import<'s> {
-    /// The same for another way on from the call.
-    pub(super) fn anew(&self) -> Self {
-        Self {
-            made: BTreeMap::new(),
-            looked: Looked::default(),
-            new: Known::default(),
-            ..*self
-        }
-    }
-
-    /// What `made` is, which is known as `obj`, where the call makes it.
-    fn made_here(&mut self, obj: Obj, made: Made) -> Made {
-        let next = match self.made.len().saturating_add(1) {
-            // One for all other function literals, one for the rest.
-            next if next > MOST => MOST.saturating_add(usize::from(made.is_function())),
-            next => next,
-        };
-        let nth = *self.made.entry((made.site, made.nth)).or_insert(next);
-        Made {
-            site: self.site,
-            nth,
-            open: made.open || self.opened.contains(obj),
-            ..made
-        }
-    }
-
     /// For a call at `site` of the literal at `scope`.
     pub(super) fn of_literal(
         scope: usize,
@@ -273,7 +247,20 @@ impl Scan<'_> {
                 let seen = |of| import.looked.at.extend([of]);
                 at.heap.within(&mut self.things, &of.objs(), seen)
             }
-            Thing::Made(made) => self.made(Thing::Made(import.made_here(obj, made))),
+            Thing::Made(made) => {
+                let next = match import.made.len().saturating_add(1) {
+                    // One for all other function literals, one for the rest.
+                    next if next > MOST => MOST.saturating_add(usize::from(made.is_function())),
+                    next => next,
+                };
+                let nth = *import.made.entry((made.site, made.nth)).or_insert(next);
+                self.made(Thing::Made(Made {
+                    site: import.site,
+                    nth,
+                    open: made.open || import.opened.contains(obj),
+                    ..made
+                }))
+            }
         };
         Meant::of(obj, found)
     }

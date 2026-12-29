@@ -211,7 +211,9 @@ fn function_values_take_arguments_by_name() {
 
 /// Names that are right stay right through a second name, a shadowed one and a
 /// function value, whatever order the call gives them in.
-const RIGHT_NAMES: &str = "String pad(String s, {int by = 0}) => '$s$by';
+#[test]
+fn dart_passes_right_names_through_any_name() {
+    let source = "String pad(String s, {int by = 0}) => '$s$by';
 String each(String Function(String) snip) => snip(' b ');
 void main() {
   final snip = trim; final again = snip; final grab = take;
@@ -225,13 +227,10 @@ void main() {
 }
 String pad2(String s) => '$s!';
 ";
-
-#[test]
-fn dart_passes_right_names_through_any_name() {
     assert_flavored_output(
         "dart_right_names",
         "dart",
-        RIGHT_NAMES,
+        source,
         "[ac]\nheh\nb\n2\nx3\nd\ne!\n",
     );
 }

@@ -142,36 +142,6 @@ impl<'h> Near<'h> {
         self.parts.get(&root).into_iter().flatten()
     }
 
-    /// The cells of what is at `roots`.
-    fn whole_cells<'r>(
-        &'r self,
-        roots: impl Iterator<Item = &'r Obj> + 'r,
-    ) -> impl Iterator<Item = (Key, Rc<Held>)> + 'r {
-        let cells = roots.flat_map(|root| self.cells_of(*root));
-        cells.map(|(key, held)| ((*key).clone(), Rc::clone(held)))
-    }
-
-    /// The cells of what is at `roots`, with only what `has` holds for in them.
-    fn cells_with<'r>(
-        &'r self,
-        roots: &'r FastSet<Obj>,
-        has: impl Fn(&Obj) -> bool + 'r,
-    ) -> impl Iterator<Item = (Key, Rc<Held>)> + 'r {
-        let cells = self.whole_cells(roots.iter());
-        cells.filter_map(move |(key, held)| {
-            let near = held.iter().filter(|(obj, _)| has(obj));
-            let near: Held = near.map(|(obj, twice)| (*obj, *twice)).collect();
-            (!near.is_empty()).then(|| (key, Rc::new(near)))
-        })
-    }
-
-    /// What code elsewhere has, without the functions that are not at `running`.
-    fn escaped_at(&self, things: &Things, running: &BTreeSet<usize>) -> Objs {
-        let site = |obj: &Obj| things.made_at_any(*obj);
-        let runs = |obj: &Obj| site(obj).is_none_or(|site| running.contains(&site));
-        self.heap.escaped.iter().copied().filter(runs).collect()
-    }
-
     /// The part of the heap in `reach`, and what holds the things in it that
     /// are `written`. Of the functions, only those at `running` may run.
     pub(super) fn part(
@@ -184,16 +154,28 @@ impl<'h> Near<'h> {
         let is_whole = |root: &Obj| reach.within.contains(root) || self.common.contains(root);
         let written = written.iter().copied().filter(is_whole).collect();
         let around = self.around(written, &reach.within);
-        let is_near = |root: Obj| is_whole(&root) || around.contains(&root);
-        let has = |obj: &Obj| is_near(things.root_of(*obj));
+        let has = |obj: &Obj| {
+            let root = things.root_of(*obj);
+            is_whole(&root) || around.contains(&root)
+        };
         let whole = reach.within.iter().chain(&self.common);
-        let cells = self.whole_cells(whole).chain(self.cells_with(&around, has));
+        let whole = whole.flat_map(|root| self.cells_of(*root));
+        let whole = whole.map(|(key, held)| ((*key).clone(), Rc::clone(held)));
+        let beside = around.iter().flat_map(|root| self.cells_of(*root));
+        let beside = beside.filter_map(|(key, held)| {
+            let near = held.iter().filter(|(obj, _)| has(obj));
+            let near: Held = near.map(|(obj, twice)| (*obj, *twice)).collect();
+            (!near.is_empty()).then(|| ((*key).clone(), Rc::new(near)))
+        });
         let all = |objs: &Objs| -> Rc<Objs> { Rc::new(objs.iter().copied().filter(has).collect()) };
+        let site = |obj: &Obj| things.made_at_any(*obj);
+        let runs = |obj: &Obj| site(obj).is_none_or(|site| running.contains(&site));
+        let escaped = self.heap.escaped.iter().copied().filter(runs);
         Heap {
             names: self.heap.names.clone(),
-            cells: cells.collect(),
+            cells: whole.chain(beside).collect(),
             many: all(&self.heap.many),
-            escaped: Rc::new(self.escaped_at(things, running)),
+            escaped: Rc::new(escaped.collect()),
             kept: all(&self.heap.kept),
         }
     }
@@ -251,10 +233,11 @@ impl Scan<'_> {
                     self.reach_captured(near, site, &mut reach, &mut left);
                 }
             } else if let Some(root) = left.pop() {
-                if !near.common.contains(&root) && reach.within.insert(root) {
-                    literals.extend(things.function_site(root));
-                    left.extend(near.held_by(things, root));
+                if near.common.contains(&root) || !reach.within.insert(root) {
+                    continue;
                 }
+                literals.extend(things.function_site(root));
+                left.extend(near.held_by(things, root));
             } else {
                 return reach;
             }
@@ -299,25 +282,6 @@ impl Held {
 }
 
 impl Heap {
-    /// The cells that `left` doesn't have as they are here, with what is made
-    /// `again` in them.
-    fn cells_again(&self, left: &Self, mut again: impl FnMut(Obj) -> Option<Obj>) -> Self {
-        let mut older = Self::default();
-        for (key, held) in self.cells.iter() {
-            let left = left.cells.get(key);
-            if left.is_some_and(|known| Rc::ptr_eq(known, held)) {
-                continue;
-            }
-            let of = again(key.0);
-            let anew = held.with_again(&mut again);
-            if of.is_some() || anew.is_some() {
-                let anew = anew.as_ref().unwrap_or(held);
-                older.cells.add((of.unwrap_or(key.0), key.1.clone()), anew);
-            }
-        }
-        older
-    }
-
     /// Adds what literals left of the part of this that they can reach, and may
     /// have made anew what only the rest holds, if its site is `aged`.
     pub(super) fn beside(
@@ -330,7 +294,19 @@ impl Heap {
             let site = things.made_at(obj).filter(|site| aged(*site))?;
             Some(things.aged(obj, site))
         };
-        let mut older = self.cells_again(left, |obj| again(things, obj));
+        let mut older = Self::default();
+        for (key, held) in self.cells.iter() {
+            let left = left.cells.get(key);
+            if left.is_some_and(|known| Rc::ptr_eq(known, held)) {
+                continue;
+            }
+            let of = again(things, key.0);
+            let anew = held.with_again(|obj| again(things, obj));
+            if of.is_some() || anew.is_some() {
+                let anew = anew.as_ref().unwrap_or(held);
+                older.cells.add((of.unwrap_or(key.0), key.1.clone()), anew);
+            }
+        }
         let anew = self.sets().map(|own| {
             let own = own.iter().filter_map(|obj| again(things, *obj));
             Rc::new(own.collect::<Objs>())

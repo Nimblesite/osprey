@@ -114,14 +114,15 @@ impl<'p> Scan<'p> {
         captures: &[String],
         at: &Point,
     ) -> Vec<Point> {
-        let unknown = match calls {
-            Some(_) => Vec::new(),
-            None => self.unknown(code.site, code.params),
-        };
+        let unknown = calls
+            .is_none()
+            .then(|| self.unknown(code.site, code.params));
+        let unknown = unknown.unwrap_or_default();
         let (given, runs) = calls.unwrap_or((&unknown, Runs::Once));
         loop {
             let (literal, ways) = self.literal_turn(code, given, runs, captures, at);
-            if self.met(code.site, literal, &ways) || !code.by_name {
+            let same = self.met(code.site, literal, &ways);
+            if same || !code.by_name {
                 return ways;
             }
         }
@@ -137,13 +138,13 @@ impl<'p> Scan<'p> {
         captures: &[String],
         at: &Point,
     ) -> (Literal<'p>, Vec<Point>) {
-        let ran = self.since.ran.clone();
+        let ran = self.ran.clone();
         self.building.push(Building {
             around: Some(at.heap.names.clone()),
             ..Building::of(code.site, code.by_name, self.frames.len())
         });
         let ways = self.turns(code.params, given, code.body, runs, at);
-        let own = self.since.ran.difference(&ran).copied().collect();
+        let own = self.ran.difference(&ran).copied().collect();
         (self.literal_built(code, own, captures), ways)
     }
 
@@ -157,10 +158,11 @@ impl<'p> Scan<'p> {
     ) -> Literal<'p> {
         let building = self.building.last_mut();
         let holds = building.map(|own| std::mem::take(&mut own.holds));
+        let (summary, _) = self.built();
         Literal {
             body: code.body,
             params: code.params,
-            summary: Rc::new(self.built().0),
+            summary: Rc::new(summary),
             own,
             captures: captures.to_vec(),
             held: self.holding(captures),
@@ -260,14 +262,6 @@ impl<'p> Scan<'p> {
         exits
     }
 
-    /// What the literal at `site`, which runs those at `own`, touched and left on
-    /// its `ways`.
-    fn left_on(&mut self, ways: &[Point], site: usize, own: &BTreeSet<usize>) -> Heap {
-        let mut heap = Heap::default();
-        heap.join(&mut self.things, ways.iter().map(|way| way.heap.clone()));
-        self.touched(&heap, site, own)
-    }
-
     /// Adds what was `known` of the literal at `site` to what it does now, and
     /// what it left on its `ways`.
     fn keep_known(
@@ -280,13 +274,17 @@ impl<'p> Scan<'p> {
         if let Some(known) = known {
             literal.own.extend(&known.own);
             literal.holds.extend(&known.holds);
-            literal.changed = known.changed;
         }
-        let heap = self.left_on(ways, site, &literal.own);
+        let mut heap = Heap::default();
+        heap.join(&mut self.things, ways.iter().map(|way| way.heap.clone()));
+        let heap = self.touched(&heap, site, &literal.own);
         let summary = Rc::make_mut(&mut literal.summary);
         summary.heaps = vec![heap];
-        if let Some(known) = known.filter(|known| known.changed > SETTLING) {
-            summary.join(self, &known.summary);
+        if let Some(known) = known {
+            literal.changed = known.changed;
+            if known.changed > SETTLING {
+                summary.join(self, &known.summary);
+            }
         }
     }
 

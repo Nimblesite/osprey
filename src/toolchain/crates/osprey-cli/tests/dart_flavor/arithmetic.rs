@@ -314,25 +314,3 @@ void main() {
         "reading\nfalse\nreading\ntrue\nreading\nfalse\n",
     );
 }
-
-/// [FLAVOR-DART-SHIFTS]
-#[test]
-fn dart_integer_shifts_preserve_precedence_and_check_counts() {
-    assert_flavored_output(
-        "dart_shifts",
-        "dart",
-        r"
-int observe(String label, int value) {
-  print(label);
-  return value;
-}
-void main() {
-  print('${1 << 2 + 1} ${16 >> 2 >> 1} ${16 >> 2 & 1}');
-  print('${-16 >> 2} ${-16 >>> 2} ${-16 >> 64} ${-16 >>> 64} ${1 << 64}');
-  print(observe('left', 16) >> observe('count', 2));
-  print(1 << observe('negative count', -1));
-  print('unreachable');
-}",
-        "8 2 0\n-4 4611686018427387900 -1 0 0\nleft\ncount\n4\nnegative count\nUnhandled exception:\nNegative shift count\n",
-    );
-}

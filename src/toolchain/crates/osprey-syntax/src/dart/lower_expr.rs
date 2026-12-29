@@ -1410,7 +1410,48 @@ impl Lowerer<'_> {
         self.lower_args_against_params_with(&sig.params, args, bind)
     }
 
-    pub(super) fn lower_default_arg(&mut self, def: &DartExpr, ty: Option<&DartType>) -> Expr {
+    fn lower_args_against_params_with(
+        &mut self,
+        params: &[(String, Option<DartExpr>, Option<DartType>)],
+        args: &[DartArg],
+        mut bind: impl FnMut(Expr) -> Expr,
+    ) -> (Vec<Expr>, Vec<NamedArgument>) {
+        let mut by_name: std::collections::BTreeMap<String, Expr> =
+            std::collections::BTreeMap::new();
+        let mut extra = Vec::new();
+        let mut pos_idx = 0;
+        for arg in args {
+            let (pname, param_ty) = if let Some(n) = &arg.name {
+                let found = params.iter().find(|(pn, _, _)| pn == n);
+                (n.clone(), found.and_then(|(_, _, ty)| ty.clone()))
+            } else if let Some((pn, _, ty)) = params.get(pos_idx) {
+                pos_idx += 1;
+                (pn.clone(), ty.clone())
+            } else {
+                extra.push(bind(self.lower_expr(&arg.value)));
+                continue;
+            };
+            let raw = self.lower_typed_value(&arg.value, param_ty.as_ref());
+            let val = bind(raw);
+            extra.extend(by_name.insert(pname, val));
+        }
+        let mut ordered = Vec::with_capacity(params.len());
+        for (pname, default, param_ty) in params {
+            if let Some(val) = by_name.remove(pname) {
+                ordered.push(val);
+            } else if let Some(def) = default {
+                let val = self.lower_default_arg(def, param_ty.as_ref());
+                ordered.push(val);
+            }
+        }
+        // What no parameter takes stays in the call, for the checker to refuse.
+        ordered.append(&mut extra);
+        let unknown = by_name.into_iter();
+        let unknown = unknown.map(|(name, value)| NamedArgument { name, value });
+        (ordered, unknown.collect())
+    }
+
+    fn lower_default_arg(&mut self, def: &DartExpr, param_ty: Option<&DartType>) -> Expr {
         if let DartExpr::Field { target, field } = def
             && let DartExpr::Ident(owner) = target.as_ref()
             && let Some(project) = self.project
@@ -1432,13 +1473,13 @@ impl Lowerer<'_> {
             } else {
                 path
             };
-            return if matches!(ty, Some(DartType::Nullable(_))) {
+            return if matches!(param_ty, Some(DartType::Nullable(_))) {
                 nullable::some_expr(value)
             } else {
                 value
             };
         }
-        self.lower_typed_value(def, ty)
+        self.lower_typed_value(def, param_ty)
     }
 
     /// Wrap each positional argument a top-level function expects as a
@@ -1573,8 +1614,20 @@ impl Lowerer<'_> {
         if let DartExpr::Field { target, field } = callee {
             return self.lower_field_call(target, field, type_args, args, pos);
         }
-        if let Some(folded) = self.lower_fold_list(callee, args) {
-            return folded;
+        if let (DartExpr::Ident(name), [list, init, combine]) = (callee, args)
+            && name == "foldList"
+            && !self.is_local(name)
+        {
+            let elem = self
+                .expression_type_hint(&list.value)
+                .and_then(|ty| super::stdlib_methods::list_element_of(&ty).cloned());
+            let init_hint = self.expression_type_hint(&init.value);
+            let lowered = vec![
+                self.lower_expr(&list.value),
+                self.lower_expr(&init.value),
+                self.lower_fold_combine(&combine.value, init_hint, elem),
+            ];
+            return super::lower_forms::positional_call("foldList", lowered);
         }
         if let DartExpr::Ident(name) = callee
             && let Some(expr) = self.lower_ident_call(name, type_args, args, pos)

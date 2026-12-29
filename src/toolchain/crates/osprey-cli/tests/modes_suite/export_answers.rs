@@ -143,14 +143,8 @@ fn library(source: &Source) -> String {
 }
 
 /// Dart integers wrap, so its `+ - *` exports need no handler and never answer a
-/// fallback; `~/` still faults. [FLAVOR-DART-ARITH]
+/// fallback. Its core library has no ownership build. [FLAVOR-DART-ARITH]
 #[test]
-fn dart_exports_wrap_and_refuse_only_division() -> std::io::Result<()> {
-    dart_exports_wrap()?;
-    dart_exports_refuse_division()
-}
-
-/// Dart's core library has no ownership build.
 fn dart_exports_wrap() -> std::io::Result<()> {
     let line = "int NAME(int a, int b, int f) => EXPR;\n";
     let program: String = OPERATIONS[..RING]
@@ -168,6 +162,8 @@ fn dart_exports_wrap() -> std::io::Result<()> {
     hosted.answers_exactly()
 }
 
+/// Dart's `~/` still faults, so its export needs a handler. [FLAVOR-DART-ARITH]
+#[test]
 fn dart_exports_refuse_division() -> std::io::Result<()> {
     let divided = "\nint quotient(int a, int b) => a ~/ b;\n";
     let source = Source::new("dart_division", "lib.dart", divided)?;

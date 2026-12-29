@@ -168,11 +168,6 @@ impl Things {
         id
     }
 
-    /// Whether the program makes `obj`, and code elsewhere may put more in it.
-    pub(super) fn is_open(&self, obj: Obj) -> bool {
-        matches!(self.get(obj), Thing::Made(made) if made.open)
-    }
-
     /// What is known of `thing`, which is new and gets `id`.
     fn met(&self, id: Obj, thing: Thing) -> Met {
         let above = |of: Obj| self.all.get(of).map(|met| (met.root, met.depth, met.wild));
@@ -188,11 +183,6 @@ impl Things {
             }
             _ => (id, 0, false),
         };
-        self.met_at(thing, (root, depth, wild))
-    }
-
-    /// The same for one at `depth` in `root`, which may be `wild`.
-    fn met_at(&self, thing: Thing, (root, depth, wild): (Obj, usize, bool)) -> Met {
         let unseen = matches!(&thing, Thing::Part(of, part)
             if self.is_holder(*of, part) && self.unseen_in(*of, part) == Unseen::Part);
         Met {

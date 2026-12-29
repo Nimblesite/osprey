@@ -7,7 +7,8 @@ use super::alias_again::News;
 use super::alias_apart::{Links, Sees, Writes};
 use super::alias_events::{Event, Written};
 use super::alias_heap::{Heap, Names};
-use super::alias_scan::{Point, Scan};
+use super::alias_literals::Runs;
+use super::alias_scan::{Building, Point, Scan};
 use super::alias_things::{Obj, Objs};
 use osprey_ast::fast_hash::{FastMap, FastSet};
 use std::collections::{BTreeMap, BTreeSet};
@@ -186,33 +187,21 @@ impl Replays {
         count: usize,
         given: Vec<(String, Objs)>,
     ) -> usize {
-        let Some(open) = self.open.last_mut() else {
-            return self.tells_outside(world, count, given);
-        };
-        let log = world.log.len();
-        let is_same = open.told.0 == log && open.given == given;
-        let (_, told) = std::mem::replace(&mut open.told, (log, count));
-        open.given = given;
-        if is_same {
-            told
+        let known = if let Some(open) = self.open.last_mut() {
+            let log = world.log.len();
+            let is_same = open.told.0 == log && open.given == given;
+            let (_, told) = std::mem::replace(&mut open.told, (log, count));
+            open.given = given;
+            is_same.then_some(told)
         } else {
-            0
-        }
-    }
-
-    /// The same where no literal is running.
-    fn tells_outside(
-        &mut self,
-        world: &Rc<World>,
-        count: usize,
-        given: Vec<(String, Objs)>,
-    ) -> usize {
-        let known = self.outside.replace((Rc::clone(world), count, given));
-        let same = known.filter(|(known, _, known_given)| {
-            let now = self.outside.as_ref();
-            Rc::ptr_eq(known, world) && now.is_some_and(|(_, _, given)| given == known_given)
-        });
-        same.map_or(0, |(_, told, _)| told)
+            let known = self.outside.as_ref().filter(|(known, _, known_given)| {
+                Rc::ptr_eq(known, world) && *known_given == given
+            });
+            let told = known.map(|(_, told, _)| *told);
+            self.outside = Some((Rc::clone(world), count, given));
+            told
+        };
+        known.unwrap_or(0)
     }
 
     /// The world to run the literals at `sites` in: the last in which most of
@@ -303,7 +292,15 @@ impl Scan<'_> {
     ) -> Rc<World> {
         self.replays.world = self.replays.start(sites);
         let used = std::mem::replace(&mut self.replays.used, names.clone());
-        while self.run_round(sites, heap) {}
+        loop {
+            self.replays.world.turn.clear();
+            self.replays.world.version = self.version();
+            self.meet(heap, None);
+            let ran = self.run_each(sites, heap);
+            if !ran && self.replays.world.version == self.version() {
+                break;
+            }
+        }
         self.replays.used.extend(used);
         let mut world = std::mem::take(&mut self.replays.world);
         self.look_over(&mut world, heap, common);
@@ -326,20 +323,14 @@ impl Scan<'_> {
         self.sees_held(&mut world.sees, own, common);
     }
 
-    /// Runs each literal at `sites` that may find something new, and answers
-    /// whether another round may find more.
-    fn run_round(&mut self, sites: &[usize], heap: &Heap) -> bool {
-        self.replays.world.turn.clear();
-        self.replays.world.version = self.version();
-        self.meet(heap, None);
-        let ran = self.run_each(sites, heap);
-        ran || self.replays.world.version != self.version()
-    }
-
     /// All that is done in one of `worlds`, of which none sees another.
     fn beside(&mut self, worlds: Vec<Rc<World>>) -> Rc<World> {
+        let is_same = |known: &[Rc<World>]| {
+            let mut both = known.iter().zip(&worlds);
+            known.len() == worlds.len() && both.all(|(one, other)| Rc::ptr_eq(one, other))
+        };
         if let Some((known, world)) = &self.replays.beside
-            && are_same(known, &worlds)
+            && is_same(known)
         {
             return Rc::clone(world);
         }
@@ -436,17 +427,6 @@ impl Scan<'_> {
         is_any
     }
 
-    /// Notes that the literal at `site` starts to run.
-    fn open(&mut self, site: usize, at: &Point, here: &Heap) {
-        self.thrown.push((self.frames.len(), at.clone()));
-        self.replays.open.push(Open {
-            site,
-            tries: self.thrown.len(),
-            around: here.names.clone(),
-            ..Open::default()
-        });
-    }
-
     /// Runs the literal at `site` from all that things may hold. Names that no
     /// literal uses hold what they do `here`.
     fn run_from_all(&mut self, site: usize, here: &Heap) {
@@ -457,7 +437,13 @@ impl Scan<'_> {
         let aged = self.things.anew.len();
         let active = std::mem::take(&mut self.active);
         let was_quiet = std::mem::replace(&mut self.quiet, quiet);
-        self.open(site, &at, here);
+        self.thrown.push((self.frames.len(), at.clone()));
+        self.replays.open.push(Open {
+            site,
+            tries: self.thrown.len(),
+            around: here.names.clone(),
+            ..Open::default()
+        });
         self.run_often(site, &mut at);
         self.has_run(site, &at, aged);
         self.quiet = was_quiet;
@@ -478,10 +464,21 @@ impl Scan<'_> {
         let anew = self.things.anew.split_off(aged);
         self.did(site, events.collect(), anew);
     }
-}
 
-/// Whether `known` and `worlds` are the very same ones.
-fn are_same(known: &[Rc<World>], worlds: &[Rc<World>]) -> bool {
-    let mut both = known.iter().zip(worlds);
-    known.len() == worlds.len() && both.all(|(one, other)| Rc::ptr_eq(one, other))
+    fn run_often(&mut self, site: usize, at: &mut Point) {
+        let Some(literal) = self.literals.get(&site).cloned() else {
+            return;
+        };
+        self.age_own(site, at);
+        let given = self.unknown(site, literal.params);
+        self.building
+            .push(Building::of(site, false, self.frames.len()));
+        self.replaying.push(site);
+        let ways = self.turns(literal.params, &given, literal.body, Runs::Often, at);
+        let _done = self.replaying.pop();
+        let _own = self.built();
+        if let Some(left) = super::alias_flow::ways_of(ways, &mut self.things) {
+            *at = left;
+        }
+    }
 }

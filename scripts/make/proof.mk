@@ -594,3 +594,17 @@ _check_error_model_probes:
 	OSPREY_BIN="$(abspath $(BIN))" bash src/toolchain/benchmarks/proof/error-model/probes/run_probes.sh
 	OSPREY_BIN="$(abspath $(BIN))" bash src/toolchain/benchmarks/proof/error-model/probes/cross_module_exhaustiveness.sh
 	OSPREY_BIN="$(abspath $(BIN))" bash src/toolchain/benchmarks/proof/error-model/differential/run.sh
+
+# The folder that build-mutantkit.sh filled.
+MUTANTKIT ?= $(CURDIR)/target/proof/kit
+
+# _mutantkit: MutantKit judges every proof, or the share PART=2/6 of them, from scratch [PROOF-GUARD-MUTANTKIT]. _mutantkit_verdict reads what all shares found out and says which theorems count.
+_mutantkit:
+	MUTANTKIT="$(MUTANTKIT)" bash scripts/proof/mutantkit.sh ./$(BIN) $(or $(PART),1/1)
+
+_mutantkit_verdict:
+	MUTANTKIT="$(MUTANTKIT)" bash scripts/proof/mutantkit.sh --verdict
+
+# _test_mutantkit: the same verdict goes red on planted fakes, on missing, stale, copied and self-made signatures, and on an empty run.
+_test_mutantkit:
+	MUTANTKIT="$(MUTANTKIT)" bash scripts/proof/test-mutantkit.sh

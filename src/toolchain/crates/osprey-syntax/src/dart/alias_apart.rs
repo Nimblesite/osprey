@@ -180,17 +180,6 @@ impl Scan<'_> {
         }
     }
 
-    /// The literals that may still run and that none of `worlds` ran.
-    fn not_running<'s>(
-        &'s self,
-        worlds: &'s [Rc<World>],
-        reaches: &'s BTreeMap<usize, Reach>,
-    ) -> impl Iterator<Item = usize> + 's {
-        let is_running = |site: &usize| worlds.iter().any(|world| world.has_run(*site));
-        let sites = reaches.keys().copied();
-        sites.filter(move |site| !self.is_over(*site) && !is_running(site))
-    }
-
     /// Links the literals that do something to each other as `worlds` say.
     /// Answers whether some were not linked before.
     fn link_worlds(
@@ -207,27 +196,14 @@ impl Scan<'_> {
             };
             let writes = self.writes_of(world, near);
             is_new |= by.link(site, &writes, self);
-            let waiting = self.not_running(worlds, reaches);
+            let is_running = |site: &usize| worlds.iter().any(|world| world.has_run(*site));
+            let waiting = reaches.keys().copied();
+            let waiting = waiting.filter(|site| !self.is_over(*site) && !is_running(site));
             let waiting = self.waiting_that_see(waiting, &writes, near);
-            is_new |= self.link_seeing(site, worlds, waiting, &writes);
-        }
-        is_new
-    }
-
-    /// Links the literal at `site` to those `waiting`, and to those of `worlds`
-    /// that see what it `writes`.
-    fn link_seeing(
-        &mut self,
-        site: usize,
-        worlds: &[Rc<World>],
-        waiting: impl IntoIterator<Item = usize>,
-        writes: &Writes,
-    ) -> bool {
-        let seen = worlds.iter().filter(|other| other.sees.meets(writes));
-        let seen = seen.filter_map(|other| other.sites().next());
-        let mut is_new = false;
-        for other in seen.chain(waiting) {
-            is_new |= self.replays.links.link(site, other);
+            let seen = worlds.iter().filter(|other| other.sees.meets(&writes));
+            for other in seen.filter_map(|other| other.sites().next()).chain(waiting) {
+                is_new |= self.replays.links.link(site, other);
+            }
         }
         is_new
     }

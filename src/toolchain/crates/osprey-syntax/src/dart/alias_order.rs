@@ -14,19 +14,13 @@ pub(super) fn ranks(callers: &[BTreeSet<usize>]) -> Vec<usize> {
     for function in 0..callers.len() {
         left.extend(reached(function, &callers, &mut seen));
     }
+    let mut ranks = vec![0; callers.len()];
     let mut seen = vec![false; callers.len()];
-    let left = left.into_iter().rev();
-    let groups = left.map(|function| reached(function, &called, &mut seen));
-    numbered(groups, callers.len())
-}
-
-/// The number of its group for each of `count` functions.
-fn numbered(groups: impl Iterator<Item = Vec<usize>>, count: usize) -> Vec<usize> {
-    let mut ranks = vec![0; count];
-    let numbers = groups.enumerate();
-    for (rank, one) in numbers.flat_map(|(rank, all)| all.into_iter().map(move |one| (rank, one))) {
-        if let Some(own) = ranks.get_mut(one) {
-            *own = rank;
+    for (rank, function) in left.into_iter().rev().enumerate() {
+        for one in reached(function, &called, &mut seen) {
+            if let Some(own) = ranks.get_mut(one) {
+                *own = rank;
+            }
         }
     }
     ranks
@@ -49,17 +43,19 @@ fn called_by(callers: &[BTreeSet<usize>]) -> Vec<Vec<usize>> {
 /// after all that can be come to from it.
 fn reached(start: usize, next: &[Vec<usize>], seen: &mut [bool]) -> Vec<usize> {
     let mut done = Vec::new();
-    let mut open: Vec<(usize, usize)> = Vec::new();
-    let mut is_new = |one: &usize| {
-        let seen = seen.get_mut(*one);
-        seen.is_some_and(|seen| !std::mem::replace(seen, true))
+    let mut open = Vec::new();
+    let mut enter = |one: usize, open: &mut Vec<(usize, usize)>| {
+        if let Some(seen) = seen.get_mut(one).filter(|seen| !**seen) {
+            *seen = true;
+            open.push((one, 0));
+        }
     };
-    open.extend(Some(start).filter(&mut is_new).map(|one| (one, 0)));
+    enter(start, &mut open);
     while let Some((one, index)) = open.last_mut() {
         let following = next.get(*one).and_then(|next| next.get(*index)).copied();
         *index = index.saturating_add(1);
         if let Some(following) = following {
-            open.extend(Some(following).filter(&mut is_new).map(|one| (one, 0)));
+            enter(following, &mut open);
         } else {
             done.extend(open.pop().map(|(one, _)| one));
         }

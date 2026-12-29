@@ -129,12 +129,6 @@ async fn incremental_change_and_close_update_the_vfs() {
     h.shutdown_and_exit().await;
 }
 
-/// `reports` say of `file` that the `part` of its first diagnostic is `value`.
-fn assert_reported(reports: &[Value], file: &str, part: &str, value: &Value) {
-    let says = |report: &Value| report["uri"] == *file && report.pointer(part) == Some(value);
-    assert!(reports.iter().any(says), "{file}: {reports:?}");
-}
-
 /// Configured roots, warnings and unsaved buffers use the real framed server.
 /// Implements [LSP-DIAGNOSTICS-SCOPE].
 #[tokio::test]
@@ -179,10 +173,20 @@ async fn diagnostic_scope_initial_roots_unsaved_python_and_workspace_changes(
             && p.pointer("/diagnostics/0/severity") == Some(&json!(2))),
         "unopened warning: {reports:?}"
     );
-    let (code, unknown) = ("/diagnostics/0/code", json!("type-error"));
-    assert_reported(&reports, &python_uri, code, &unknown);
-    assert_reported(&reports, &typescript_uri, code, &unknown);
-    assert_reported(&reports, &clojure_uri, "/diagnostics/0/severity", &json!(1));
+    for (flavor, file) in [("Python", &python_uri), ("TypeScript", &typescript_uri)] {
+        assert!(
+            reports.iter().any(|p| p["uri"] == **file
+                && p.pointer("/diagnostics/0/code") == Some(&json!("type-error"))),
+            "{flavor} flavor: {reports:?}"
+        );
+    }
+    assert!(
+        reports
+            .iter()
+            .any(|p| p["uri"] == clojure_uri
+                && p.pointer("/diagnostics/0/severity") == Some(&json!(1))),
+        "Clojure flavor: {reports:?}"
+    );
     for foreign in ["tool.py", "tool.ts", "tool.clj"] {
         assert!(
             !reports

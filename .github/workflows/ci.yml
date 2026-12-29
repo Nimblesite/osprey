@@ -1081,6 +1081,98 @@ jobs:
           retention-days: 7
           if-no-files-found: error
 
+  # [PROOF-GUARD-MUTANTKIT] MutantKit's judge of proofs, built once for the jobs below from the commit in scripts/proof/mutantkit-commit.
+  build-mutantkit:
+    name: Build MutantKit
+    needs: changes
+    if: ${{ needs.changes.outputs.code == 'true' || needs.changes.outputs.benchmarks == 'true' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Install Lean (elan, pinned toolchain)
+        run: bash scripts/ci/install-tools.sh lean
+      - name: Build it from the pinned commit
+        run: bash scripts/proof/build-mutantkit.sh target/proof/kit && tar -C target/proof -czf target/proof/kit.tar.gz kit
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: mutantkit
+          path: target/proof/kit.tar.gz
+          if-no-files-found: error
+          retention-days: 1
+
+  # Every proof of the manifest, whether it counts or not: MutantKit breaks the shipped code in every way it knows, and each theorem has to
+  # notice. From scratch on every run, no result kept from another one. The parts share the files evenly, and none is left out.
+  test-proof-mutantkit:
+    name: "Tests: MutantKit on every proof (${{ matrix.part }})"
+    needs: [changes, build, build-mutantkit]
+    if: ${{ needs.changes.outputs.code == 'true' || needs.changes.outputs.benchmarks == 'true' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [1/6, 2/6, 3/6, 4/6, 5/6, 6/6]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Setup Osprey toolchain (no rebuild)
+        uses: ./.github/actions/setup-osprey-compiler
+        with:
+          build: "false"
+          rust: "false"
+      - name: Install LLVM 21 and Lean
+        run: bash scripts/ci/install-tools.sh proof lean
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: osprey-build
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: mutantkit
+          path: target/proof
+      - name: Restore artifact permissions
+        run: chmod +x target/release/osprey && tar -C target/proof -xzf target/proof/kit.tar.gz
+      - name: Break the code under this part's proofs
+        run: make _mutantkit PART=${{ matrix.part }}
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: ${{ !cancelled() }}
+        with:
+          name: mutantkit-part-${{ strategy.job-index }}
+          path: target/proof/mutantkit/
+          if-no-files-found: error
+          retention-days: 3
+
+  # [PROOF-GUARD-SIGNED] The verdict: red when a theorem that counts is refused or undecided, when no two agents who didn't write it vouch
+  # for it, when a signer's break no longer makes it false, or when MutantKit did not judge a file. First it has to go red on planted faults.
+  proof-verdict:
+    name: "Every proof that counts passes MutantKit and has two signatures"
+    needs: [changes, build-mutantkit, test-proof-mutantkit]
+    if: ${{ !cancelled() && (needs.changes.outputs.code == 'true' || needs.changes.outputs.benchmarks == 'true') }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      # The commits of the branch say who wrote on what and who brought a signature [PROOF-GUARD-AUTHORS].
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+      - name: Install Lean (elan, pinned toolchain)
+        run: bash scripts/ci/install-tools.sh lean
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: mutantkit
+          path: target/proof
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: mutantkit-part-*
+          path: target/proof/mutantkit
+          merge-multiple: true
+      - name: Unpack MutantKit
+        run: tar -C target/proof -xzf target/proof/kit.tar.gz
+      - name: Which proofs count
+        run: make _mutantkit_verdict
+      - name: The verdict goes red on fakes, bad signatures and an empty run
+        if: ${{ !cancelled() }}
+        run: make _test_mutantkit
+
   # The COMPLETE extension suite — unit, integration and the debugger E2E
   # workflows that drive a real VS Code under xvfb and spawn lldb-dap per case.
   # It is slow because it is real; it is not sampled and it is not split.
@@ -1815,6 +1907,9 @@ jobs:
       - test-corpus-arc
       - test-proof
       - test-proof-breaks
+      - build-mutantkit
+      - test-proof-mutantkit
+      - proof-verdict
       - missing-proofs
       - contracts
       - test-c-runtime
