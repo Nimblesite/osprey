@@ -234,12 +234,15 @@ fn websocket_language_surface_links_to_runtime() {
     // an accidental camel-case external symbol fails at link time.
     let port = super::testkit::test_port(0).expect("loopback test port");
     let source = format!(
-        "let server = websocketCreateServer({port}, \"127.0.0.1\", \"/chat\")\n\
-         print(server > 0)\n"
+        "print((websocketCreateServer({port}, \"127.0.0.1\", \"/chat\") ?: -1) > 0)\n\
+         print(websocketCreateServer(0, \"127.0.0.1\", \"/chat\"))\n"
     );
     let o = run_source("websocket_runtime", &source, &["--run"]);
     assert_eq!(o.code, Some(0), "stderr={}", o.stderr);
-    assert_eq!(o.stdout, "true\n");
+    assert_eq!(
+        o.stdout,
+        "true\nError(websocketCreateServer: 127.0.0.1: the port is not valid)\n"
+    );
 }
 
 #[test]

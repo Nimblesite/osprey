@@ -10,6 +10,7 @@
 //   [BUILTIN-WEBSOCKET-SERVER]    upgrade, welcome frame, echo, broadcast
 //   [BUILTIN-WEBSOCKET-LIFECYCLE] keep-alive blocks until SIGINT/SIGTERM
 #include "test_loopback.h"
+#include "io_error_tests.h"
 #include "http_shared.h"
 #include "websocket_test_helpers.h"
 #include <assert.h>
@@ -217,31 +218,31 @@ void ws_expect_peer_close(int fd) {
 // Handle validation on every entry point, before any socket exists
 // [BUILTIN-WEBSOCKET-CLIENT] [BUILTIN-WEBSOCKET-SERVER].
 static void test_handle_validation(void) {
-  assert(websocket_connect(NULL) == -1);
-  assert(websocket_connect("wss://example.com/chat") == -2); // TLS unsupported
-  assert(websocket_connect("http://example.com/chat") == -2);
-  assert(websocket_connect("ws://") == -3);        // parse_url rejects
-  assert(websocket_connect("ws://h:0/") == -3);    // unusable port
-  assert(websocket_send(-1, "message") == -2);
-  assert(websocket_send(MAX_WEBSOCKETS, "message") == -2);
-  assert(websocket_send(1, NULL) == -1);
-  assert(websocket_send(MAX_WEBSOCKETS - 1, "unregistered") == -2);
-  assert(websocket_close(-1) == -1);
-  assert(websocket_close(MAX_WEBSOCKETS) == -1);
+  assert(OSP_REFUSED(websocket_connect(NULL), -1, "websocketConnect", "the URL is missing"));
+  assert(OSP_REFUSED(websocket_connect("wss://example.com/chat"), -2, "websocketConnect", "the URL does not start with ws://")); // TLS unsupported
+  assert(OSP_REFUSED(websocket_connect("http://example.com/chat"), -2, "websocketConnect", "the URL does not start with ws://"));
+  assert(OSP_REFUSED(websocket_connect("ws://"), -3, "websocketConnect", "the host or the port cannot be read"));        // parse_url rejects
+  assert(OSP_REFUSED(websocket_connect("ws://h:0/"), -3, "websocketConnect", "the host or the port cannot be read"));    // unusable port
+  assert(OSP_REFUSED(websocket_send(-1, "message"), -2, "websocketSend", "no live connection with that handle"));
+  assert(OSP_REFUSED(websocket_send(MAX_WEBSOCKETS, "message"), -2, "websocketSend", "no live connection with that handle"));
+  assert(OSP_REFUSED(websocket_send(1, NULL), -1, "websocketSend", "the message is missing"));
+  assert(OSP_REFUSED(websocket_send(MAX_WEBSOCKETS - 1, "unregistered"), -2, "websocketSend", "no live connection with that handle"));
+  assert(OSP_REFUSED(websocket_close(-1), -1, "websocketClose", "the handle is out of range"));
+  assert(OSP_REFUSED(websocket_close(MAX_WEBSOCKETS), -1, "websocketClose", "the handle is out of range"));
   assert(websocket_close(MAX_WEBSOCKETS - 1) == 0); // empty slot is a no-op
 
   int64_t server_id = websocket_create_server(8083, "127.0.0.1", "/chat");
   assert(server_id > 0);
-  assert(websocket_create_server(0, "127.0.0.1", "/chat") == -1);
-  assert(websocket_create_server(65536, "127.0.0.1", "/chat") == -1);
-  assert(websocket_create_server(8084, NULL, "/chat") == -2);
-  assert(websocket_create_server(8084, "127.0.0.1", NULL) == -2);
-  assert(websocket_server_listen(-1) == -1);
-  assert(websocket_server_listen(MAX_WEBSOCKET_SERVERS) == -1);
-  assert(websocket_server_listen(MAX_WEBSOCKET_SERVERS - 1) == -1); // no server
-  assert(websocket_server_broadcast(server_id, NULL) == -1);
-  assert(websocket_server_broadcast(-1, "message") == -2);
-  assert(websocket_server_broadcast(MAX_WEBSOCKET_SERVERS - 1, "m") == -2);
+  assert(OSP_REFUSED(websocket_create_server(0, "127.0.0.1", "/chat"), -1, "websocketCreateServer", "the port is not valid"));
+  assert(OSP_REFUSED(websocket_create_server(65536, "127.0.0.1", "/chat"), -1, "websocketCreateServer", "the port is not valid"));
+  assert(OSP_REFUSED(websocket_create_server(8084, NULL, "/chat"), -2, "websocketCreateServer", "the address or the path is missing"));
+  assert(OSP_REFUSED(websocket_create_server(8084, "127.0.0.1", NULL), -2, "websocketCreateServer", "the address or the path is missing"));
+  assert(OSP_REFUSED(websocket_server_listen(-1), -1, "websocketServerListen", "no server with that handle"));
+  assert(OSP_REFUSED(websocket_server_listen(MAX_WEBSOCKET_SERVERS), -1, "websocketServerListen", "no server with that handle"));
+  assert(OSP_REFUSED(websocket_server_listen(MAX_WEBSOCKET_SERVERS - 1), -1, "websocketServerListen", "no server with that handle")); // no server
+  assert(OSP_REFUSED(websocket_server_broadcast(server_id, NULL), -1, "websocketServerBroadcast", "the message is missing"));
+  assert(OSP_REFUSED(websocket_server_broadcast(-1, "message"), -2, "websocketServerBroadcast", "no server with that handle"));
+  assert(OSP_REFUSED(websocket_server_broadcast(MAX_WEBSOCKET_SERVERS - 1, "m"), -2, "websocketServerBroadcast", "no server with that handle"));
   assert(websocket_server_broadcast(server_id, "nobody-listening") == 0);
   assert(websocket_stop_server(-1) == -1);
   assert(websocket_stop_server(server_id) == 0);
@@ -389,7 +390,7 @@ static void test_live_loopback_exchange(void) {
   assert(reached == 2);
   ws_expect_echo_on(websockets[ws_id]->socket_fd, "from-client");
   assert(websocket_close(ws_id) == 0);
-  assert(websocket_send(ws_id, "after-close") == -2);
+  assert(OSP_REFUSED(websocket_send(ws_id, "after-close"), -2, "websocketSend", "no live connection with that handle"));
 
   // Stopping the server tears the surviving connection down and closes the fd.
   assert(websocket_stop_server(server_id) == 0);

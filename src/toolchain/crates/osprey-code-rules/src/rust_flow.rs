@@ -3,29 +3,31 @@
 use crate::flow::{judged, Names, Step};
 use crate::limits::Given;
 use crate::rust_calls::{
-    bare, callee, exits, function, is_optional, is_plain, is_question, never, Values, DRIVES, LAZY,
-    WALKS,
+    bare, callee, exits, function, is_optional, is_question, never, Values, DRIVES, LAZY, WALKS,
 };
 use crate::rust_cfg::{is_partial, of_statement, skipped};
 use crate::rust_names::{self, handed, macro_name, method_name, parts};
+use crate::rust_own::Own;
 use crate::rust_shape;
 use crate::rust_sizes::{times, Sizes};
 use crate::rust_term::{plain_name, Lets};
 use crate::shape::{Shapes, Shows};
-use crate::term::{differ, holds, same};
+use crate::tree_flow;
 use quote::ToTokens;
 use std::collections::{HashMap, HashSet};
+use std::rc::Rc;
 use syn::punctuated::Punctuated;
 use syn::visit::{self, Visit};
 use syn::{Block, Expr, Signature, Stmt, Token};
 
-type Arguments = Punctuated<Expr, Token![,]>;
+pub(super) type Arguments = Punctuated<Expr, Token![,]>;
 
-/// The steps of a function, in order. `sizes` has the lists of its file.
-pub(super) fn steps(sig: &Signature, body: &Block, sizes: &Sizes) -> Vec<Step> {
+/// The steps of a function, in order. `sizes` has the lists of its file, and `own` its macros.
+pub(super) fn steps(sig: &Signature, body: &Block, sizes: &Sizes, own: &Rc<Own>) -> Vec<Step> {
     let mut flow = Flow {
         values: Values::of(sig, body),
         sizes: sizes.clone(),
+        own: Rc::clone(own),
         closed: is_optional(sig),
         ..Flow::default()
     };
@@ -41,11 +43,12 @@ pub(super) fn steps(sig: &Signature, body: &Block, sizes: &Sizes) -> Vec<Step> {
 }
 
 #[derive(Default)]
-struct Flow {
-    steps: Vec<Step>,
-    lets: Lets,
-    shapes: Shapes,
+pub(super) struct Flow {
+    pub(super) steps: Vec<Step>,
+    pub(super) lets: Lets,
+    pub(super) shapes: Shapes,
     sizes: Sizes,
+    own: Rc<Own>,
     values: HashSet<String>,
     /// Closures by the names they were given. Nothing in them runs until the name is used.
     closures: HashMap<String, Vec<Step>>,
@@ -63,42 +66,6 @@ impl Flow {
         let outer = std::mem::take(&mut self.steps);
         visit(self);
         std::mem::replace(&mut self.steps, outer)
-    }
-
-    /// What the assertion `name` asks. The build of a release leaves out what is asked for debugging.
-    fn asks(&self, name: &str, args: &Arguments) -> Step {
-        let mut terms = args.iter().map(|arg| self.lets.term(arg));
-        let (first, second) = (terms.next(), terms.next());
-        match (first, second) {
-            (Some(a), Some(b)) if name.ends_with("_eq") => same(&a, &b),
-            (Some(a), Some(b)) if name.ends_with("_ne") => differ(&a, &b),
-            (Some(a), _) if is_plain(name) => holds(&a),
-            _ => holds(&self.lets.text(args.to_token_stream())),
-        }
-    }
-
-    fn assertion(&mut self, name: &str, args: &Arguments) {
-        let step = self.asks(name, args);
-        self.steps.push(Step::Aims(rust_names::of(args)));
-        if matches!(step, Step::Asks(_)) {
-            self.shows(name, args);
-        }
-        self.steps.push(if name.starts_with("debug_") {
-            Step::Loop(None, vec![step])
-        } else {
-            step
-        });
-        for arg in args {
-            let _called = self.lets.ran(arg);
-        }
-    }
-
-    /// Notes what an assertion asks about. The text that it fails with is no part of that.
-    fn shows(&mut self, name: &str, args: &Arguments) {
-        let places = if is_plain(name) { 1 } else { 2 };
-        let asked = args.iter().take(places);
-        let shapes = asked.map(|arg| rust_shape::of(&self.shapes, arg));
-        self.steps.push(Step::Shows(Shows::of(shapes)));
     }
 
     /// Notes that `to` may be something else from here on, made from `from`.
@@ -200,10 +167,9 @@ impl Flow {
 
     /// A macro that asks nothing by itself: `write!(out, "{}", check(9))` puts what it is given into the first.
     fn writes(&mut self, name: &str, args: &Arguments) {
-        let from = rust_names::of(args);
         let first = args.first().map_or_else(Names::new, rust_names::of);
-        self.sets(first, &from);
-        self.steps.push(Step::Feeds(name.to_owned(), from));
+        self.sets(first, &rust_names::of(args));
+        self.gives(Some(name.to_owned()), args);
         self.steps.push(Step::Call(name.to_owned()));
     }
 
@@ -270,13 +236,13 @@ impl<'ast> Visit<'ast> for Flow {
         if skipped(&attrs) {
             return;
         }
-        let steps = self.within(|flow| visit::visit_stmt(flow, stmt));
+        let steps = tree_flow::handed(self.within(|flow| visit::visit_stmt(flow, stmt)));
         if is_partial(&attrs) {
             self.steps.push(Step::When(steps));
         } else {
             self.steps.extend(steps);
         }
-        let asks = matches!(stmt, Stmt::Macro(m) if m.mac.path.segments.last().is_some_and(|s| s.ident.to_string().starts_with("assert")));
+        let asks = matches!(stmt, Stmt::Macro(m) if self.own.asserts(&m.mac.path));
         if let Stmt::Expr(Expr::MethodCall(call), Some(_)) = stmt {
             self.changes(&call.receiver, &call.receiver);
         }
@@ -341,6 +307,9 @@ impl<'ast> Visit<'ast> for Flow {
             ways.push(self.within(|flow| flow.visit_expr(other)));
         }
         self.steps.extend(judged(rust_names::of(&e.cond), &ways));
+        if ways.len() == 1 && ways.iter().any(|then| then.contains(&Step::Throw)) {
+            self.refuses(&e.cond);
+        }
         self.steps.push(match (ways.len(), ways.pop()) {
             (1, Some(then)) => Step::When(then),
             (_, last) => Step::Either(ways.into_iter().chain(last).collect()),
@@ -428,7 +397,7 @@ impl<'ast> Visit<'ast> for Flow {
         )];
         self.closed = outer;
         self.steps.push(if awaited {
-            Step::Closure(inner)
+            Step::Loop(Some(1), inner)
         } else {
             Step::Handed(inner)
         });
@@ -451,9 +420,10 @@ impl<'ast> Visit<'ast> for Flow {
             name => {
                 self.arguments(name.as_deref().unwrap_or_default(), &call.args);
                 self.mixes(&call.args, &rust_names::of(call));
-                self.gives(name, &call.args);
                 self.awaits(awaited, function(call));
-                self.visit_expr(&call.func);
+                self.gives(name, &call.args);
+                let ran = self.within(|flow| flow.visit_expr(&call.func));
+                self.steps.push(Step::Loop(Some(1), ran));
             }
         }
     }
@@ -471,8 +441,8 @@ impl<'ast> Visit<'ast> for Flow {
             self.arguments(&method, &call.args);
         }
         self.passes(call);
-        self.gives(Some(method_name(&method)), &call.args);
         self.awaits(awaited, Some(method_name(&method)));
+        self.gives(Some(method_name(&method)), &call.args);
         self.steps.push(Step::Call(method_name(&method)));
     }
 
@@ -488,7 +458,7 @@ impl<'ast> Visit<'ast> for Flow {
             "panic" | "unreachable" | "todo" | "unimplemented" | "bail" => {
                 self.steps.push(Step::Throw);
             }
-            name if name.split('_').any(|word| word == "assert") => self.assertion(name, &args),
+            name if self.own.asserts(&mac.path) => self.assertion(name, &args),
             _ => self.writes(&macro_name(&name), &args),
         }
     }

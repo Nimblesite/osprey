@@ -1,13 +1,14 @@
 //! [CI-CODE-RULES] Osprey in every flavor, read by its own parser as the canonical tree.
 
-use crate::flow::{self, Step};
+use crate::flow::{self, Names, Step};
 use crate::lines::code_lines;
-use crate::osprey_flow::{answers, Flow};
+use crate::osprey_flow::{answers, made, Flow};
 use crate::term::Term;
 use crate::tree::{children, list, text, Dialect};
 use crate::{limits, tree_flow, Rule, Source};
 use osprey_ast::to_json::rendered;
 use serde_json::Value;
+use std::rc::Rc;
 
 /// Osprey, whose operators and built-in functions say nothing about the code of a package.
 pub(super) struct Osprey;
@@ -15,12 +16,15 @@ pub(super) struct Osprey;
 /// What `source`, the file at `path`, holds.
 pub(super) fn read(path: &str, source: &str) -> Result<Source, String> {
     let tree = parsed(path, source)?;
+    let supports = path.contains("/testing");
+    let own = if supports { Names::new() } else { made(&tree) };
     let mut reader = Reader {
         lines: code(source),
+        own: Rc::new(own),
         out: Source::default(),
         testing: is_test_file(path),
         of_language: path.starts_with(LANGUAGE_TESTS),
-        supports: path.contains("/testing"),
+        supports,
     };
     reader.statements(list(&tree, "statements"), reader.lines.len());
     if !reader.testing {
@@ -152,6 +156,7 @@ const LANGUAGE_TESTS: &str = "src/osprey/tests/";
 
 struct Reader {
     lines: Vec<String>,
+    own: Rc<Names>,
     out: Source,
     testing: bool,
     of_language: bool,
@@ -201,7 +206,7 @@ impl Reader {
     fn function(&mut self, node: &Value, body: &Value, first: usize, end: usize) {
         let name = text(node, "name");
         self.out.measure(name, self.length(first, end));
-        let mut flow = Flow::of(self.of_language);
+        let mut flow = Flow::of(self.of_language, &self.own);
         let mut steps = flow.lower(body);
         steps.extend([answers(body), flow.yields(body)]);
         if !self.testing {
@@ -249,7 +254,7 @@ impl Reader {
         if let Some((name, _)) = test(field(node, "value")) {
             self.out.measure(&name, self.length(first, end));
         } else if self.testing {
-            let steps = Flow::of(self.of_language).lower(node);
+            let steps = Flow::of(self.of_language, &self.own).lower(node);
             self.out
                 .note(Rule::HollowAssertion, "the file", flow::hollow(&steps));
         }
@@ -259,7 +264,7 @@ impl Reader {
     /// Every test that `node` declares, wherever it stands.
     fn calls(&mut self, node: &Value) {
         if let Some((name, body)) = test(node) {
-            let steps = Flow::of(self.of_language).lower(body);
+            let steps = Flow::of(self.of_language, &self.own).lower(body);
             self.out
                 .note(Rule::HollowAssertion, &name, flow::hollow(&steps));
             self.out.note(Rule::SkippedTest, &name, skipped(body));

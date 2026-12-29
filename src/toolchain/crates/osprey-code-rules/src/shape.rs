@@ -177,6 +177,8 @@ impl Shapes {
 pub(crate) struct Shows {
     pub through: Option<String>,
     pub places: Vec<Shape>,
+    /// It is asked whatever happens, in no function that is handed on.
+    pub direct: bool,
 }
 
 impl Shows {
@@ -185,6 +187,7 @@ impl Shows {
         Self {
             through: Some(name.to_owned()),
             places: places.into_iter().collect(),
+            direct: true,
         }
     }
 
@@ -193,6 +196,7 @@ impl Shows {
         Self {
             through: None,
             places: vec![Shape::compared(shapes.into_iter().collect())],
+            direct: true,
         }
     }
 }

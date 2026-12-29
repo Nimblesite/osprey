@@ -116,6 +116,8 @@ impl NamespaceName {
 
 impl TypeExpr {
     /// A module contract supplies a type without adding a written annotation.
+    /// A flavor also uses this for a written one that decided how the body was
+    /// lowered: erasing only the type would not undo that.
     /// Line zero is reserved for compiler-generated source metadata.
     #[must_use]
     pub fn as_contract_annotation(&self) -> Self {
@@ -124,7 +126,7 @@ impl TypeExpr {
         ty
     }
 
-    /// Whether this annotation was supplied by module-signature elaboration.
+    /// Whether this annotation is one that no lint may report as removable.
     #[must_use]
     pub fn is_from_contract(&self) -> bool {
         self.position.is_some_and(|position| position.line == 0)

@@ -278,36 +278,46 @@ void main() {
   final kept = g.every((x) { if (x == 3) { g.add(4); return false; } return true; });
   final found = g.firstWhere((x) => x > 9, orElse: () { g.add(9); return g.last; });
   print('$gone $kept $found $g');
+  final at = g.indexWhere((x) { if (x == 3) { g.add(8); return true; } return false; });
+  g.remove(8);
+  g.sort((a, b) { d.add(0); return a - b; });
+  print('$at $g');
+  final seen = <int>[];
+  void see(int x) { seen.add(x); }
+  g.forEach(see);
+  print('$seen');
   final odd = g.where((x) => x.isOdd).map((x) { d.add(x); return x * 2; }).toList();
   print('$odd ${g.fold(0, (a, b) => a + b)}');
   for (final x in [1, 2]) { final own = [x]; for (final y in own) { print(y); } own.add(x); }
 }
 ";
 
+const LOOPS_SAY: &str = "\
+[1, 1]
+[7, 1] [2, 2, 7, 1]
+{b: 7, c: 5}
+[] 4
+true [1, 3]
+5
+true false 9 [1, 3, 4, 9]
+1 [1, 3, 4, 9]
+[1, 3, 4, 9]
+[2, 6, 18] 17
+1
+2
+";
+
 #[test]
 fn a_loop_that_ends_or_goes_over_a_copy_may_change_the_collection() {
-    assert_flavored_output(
-        "dart_loop_copies",
-        "dart",
-        LOOPS,
-        concat!(
-            "[1, 1]\n",
-            "[7, 1] [2, 2, 7, 1]\n",
-            "{b: 7, c: 5}\n",
-            "[] 4\n",
-            "true [1, 3]\n",
-            "5\n",
-            "true false 9 [1, 3, 4, 9]\n",
-            "[2, 6, 18] 17\n",
-            "1\n2\n",
-        ),
-    );
+    assert_flavored_output("dart_loop_copies", "dart", LOOPS, LOOPS_SAY);
 }
 
 const AROUND: &str = r"
 final top = [1, 2];
 void reset() { top.add(1); }
 void grow(List<int> xs) { xs.add(1); }
+void more(int x) { top.add(x); }
+class Many { final own = [1, 2]; void more(int x) { own.add(x); } }
 void put(Map<String, int> m) { m['z'] = 1; }
 ";
 const BAG: &str = r"
@@ -319,7 +329,32 @@ class Bag {
 ";
 
 /// A loop that goes on after its collection got another length.
-const LOOPED: [(&str, &str, &str); 36] = [
+const LOOPED: [(&str, &str, &str); 41] = [
+    (
+        "named",
+        "bool by(int x) { c.add(x); return false; } c.any(by);",
+        "what `by` adds to or removes from",
+    ),
+    (
+        "held",
+        "final by = (int x) { c.add(x); }; c.forEach(by);",
+        "what `by` adds to or removes from",
+    ),
+    (
+        "top",
+        "top.forEach(more);",
+        "what `more` adds to or removes from",
+    ),
+    (
+        "method",
+        "final b = Many(); b.own.forEach(b.more);",
+        "what `more` adds to or removes from",
+    ),
+    (
+        "updated",
+        "m.updateAll((k, v) { m['z'] = 7; return v + 1; });",
+        "`m`",
+    ),
     (
         "add",
         "for (final x in c) { c.add(x); if (c.length > 6) break; }",
@@ -469,6 +504,64 @@ const LOOPED: [(&str, &str, &str); 36] = [
         "what `put` adds to or removes from",
     ),
 ];
+
+/// Changes that Dart makes without a word, and that a loop over a copy would miss.
+const MISSED: [(&str, &str, &str); 8] = [
+    (
+        "index",
+        "c.indexWhere((x) { if (c.length < 6) c.add(9); return x == 9; });",
+        INDEX,
+    ),
+    (
+        "index_less",
+        "c.indexWhere((x) { c.remove(x); return false; });",
+        INDEX,
+    ),
+    (
+        "sort",
+        "c.sort((a, b) { if (c.length < 6) c.add(0); return a - b; });",
+        SORT,
+    ),
+    (
+        "sort_less",
+        "c.sort((a, b) { c.clear(); return a - b; });",
+        SORT,
+    ),
+    (
+        "sort_item",
+        "c.sort((a, b) { c[0] = 9; return a - b; });",
+        SORT,
+    ),
+    (
+        "sort_first",
+        "c.sort((a, b) { c.first = 9; return a - b; });",
+        SORT,
+    ),
+    (
+        "sort_by",
+        "int by(int a, int b) { c.add(0); return a - b; } c.sort(by);",
+        SORT_BY,
+    ),
+    (
+        "sort_by_item",
+        "int by(int a, int b) { c[0] = 9; return a - b; } c.sort(by);",
+        SORT_BY,
+    ),
+];
+const INDEX: &str = "`c` may get another length while `indexWhere` goes over it";
+const SORT_BY: &str = "what `by` adds to or removes from may change while `sort` puts it in order";
+const SORT: &str = "`c` may change while `sort` puts it in order";
+
+#[test]
+fn a_change_that_a_loop_over_a_copy_would_miss_is_refused() -> std::io::Result<()> {
+    for (name, main, told) in MISSED {
+        let source = format!("void main() {{ final c = [1, 2]; {main} print(c); }}\n");
+        let errors = refused_errors(&format!("dart_missed_{name}"), &source)?;
+        assert!(errors.contains(told), "{name}: {errors}");
+        assert!(!errors.contains("Dart throws"), "{name}: {errors}");
+    }
+    Ok(())
+}
 
 #[test]
 fn a_loop_that_goes_on_after_another_length_is_refused() -> std::io::Result<()> {

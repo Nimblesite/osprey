@@ -4,10 +4,13 @@ use crate::flow::{self, Step};
 use crate::lines::{code_lines, is_test};
 use crate::rust_cfg::skipped;
 use crate::{
-    limits, probes, rust_flow, rust_names, rust_sizes, rust_term, Body, Module, Rule, Source,
+    limits, probes, rust_flow, rust_macros, rust_names, rust_own, rust_sizes, rust_term, Module,
+    Rule, Source,
 };
 use proc_macro2::{TokenStream, TokenTree};
 use quote::ToTokens;
+use std::collections::BTreeMap;
+use std::rc::Rc;
 use syn::spanned::Spanned;
 use syn::visit::{self, Visit};
 use syn::{Attribute, Block, Signature};
@@ -17,6 +20,10 @@ pub(super) fn read(path: &str, source: &str) -> Result<Source, String> {
     let file = syn::parse_file(source).map_err(|e| format!("{e}"))?;
     let mut reader = Reader::of(path, source, &file);
     reader.visit_file(&file);
+    reader.macros();
+    for name in &reader.own.made {
+        reader.out.note(Rule::HollowAssertion, name, 1);
+    }
     reader.out.constants = reader.constants;
     Ok(reader.out)
 }
@@ -48,7 +55,10 @@ struct Reader<'s> {
     lines: Vec<&'s str>,
     constants: probes::Constants,
     sizes: rust_sizes::Sizes,
+    own: Rc<rust_own::Own>,
     names: Vec<String>,
+    /// The rules of the macros that tests may ask through, by their names.
+    macros: BTreeMap<String, Vec<TokenStream>>,
     place: Place,
     /// Whether the file may hold helpers of tests, by its name: a parent decides whether it is compiled for them only.
     supports: bool,
@@ -63,7 +73,9 @@ impl<'s> Reader<'s> {
             lines: source.lines().collect(),
             constants: probes::constants(file),
             sizes: rust_sizes::of_constants(file),
+            own: Rc::new(rust_own::Own::of(file)),
             names: Vec::new(),
+            macros: BTreeMap::new(),
             place: Place {
                 testing: is_test_file(path) || is_test(&file.attrs),
                 skipped: skipped(&file.attrs),
@@ -97,7 +109,7 @@ impl<'s> Reader<'s> {
         let own = sig.ident.to_string();
         let name = self.full_name(&own);
         self.out.measure(&name, self.length(sig, body));
-        let steps = rust_flow::steps(sig, body, &self.sizes);
+        let steps = rust_flow::steps(sig, body, &self.sizes, &self.own);
         let testing = self.place.testing || is_test(attrs);
         if runs_as_test(attrs) {
             return self.test(attrs, name, steps);
@@ -109,6 +121,32 @@ impl<'s> Reader<'s> {
         if testing || self.supports {
             self.help(sig, own, steps);
         }
+    }
+
+    /// Reads the macros. One name that a file gives twice may mean either.
+    fn macros(&mut self) {
+        for (name, all) in std::mem::take(&mut self.macros) {
+            let read = match all.as_slice() {
+                [only] => rust_macros::function(&name, only),
+                _ => None,
+            };
+            let known = all.iter().cloned().collect();
+            let known = rust_macros::written(&known, read.is_some());
+            let _old = self.out.macros.insert(name.clone(), known);
+            if let Some(own) = read {
+                let steps = rust_flow::steps(&own.sig, &own.block, &self.sizes, &self.own);
+                let params = own.sig.inputs.iter().filter_map(parameter).collect();
+                self.out
+                    .helper(&rust_names::macro_name(&name), params, steps);
+            }
+        }
+    }
+
+    /// Notes what a macro is given that may write tests.
+    fn rows(&mut self, call: &syn::Macro) {
+        let name = call.path.segments.last().map(|own| own.ident.to_string());
+        let rows = self.out.rows.entry(name.unwrap_or_default()).or_default();
+        rows.extend(rust_macros::rows(&call.tokens));
     }
 
     fn help(&mut self, sig: &Signature, own: String, steps: Vec<Step>) {
@@ -336,18 +374,17 @@ impl<'ast> Visit<'ast> for Reader<'_> {
         if item.mac.path.is_ident("include") {
             self.out.modules.extend(Module::included(&item.mac));
         }
-        let text = item.mac.tokens.to_string();
-        if let Some(name) = &item.ident
-            && text
-                .split(|c: char| !c.is_alphanumeric() && c != '_')
-                .any(|w| w == "panic" || w.starts_with("assert"))
-        {
-            let name = rust_names::macro_name(&name.to_string());
-            self.out.helpers.push(Body {
-                name,
-                steps: vec![Step::Throw],
-                params: Vec::new(),
-            });
+        let tokens = &item.mac.tokens;
+        let for_tests = self.place.testing || self.supports;
+        let Some(name) = item.ident.as_ref().map(ToString::to_string) else {
+            if for_tests {
+                self.rows(&item.mac);
+            }
+            return;
+        };
+        let asks = for_tests || rust_macros::may_fail(tokens);
+        if asks && !rust_own::is_assertion(&name) && !skipped(&item.attrs) {
+            self.macros.entry(name).or_default().push(tokens.clone());
         }
     }
 }

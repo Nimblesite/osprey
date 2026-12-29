@@ -12,21 +12,27 @@ mod helpers;
 mod likeness;
 mod limits;
 pub mod lines;
+mod macros_kept;
 mod osprey;
 mod osprey_flow;
 mod osprey_shape;
 mod probes;
 mod reach;
 mod rust;
+mod rust_asks;
 mod rust_calls;
 mod rust_cfg;
 mod rust_flow;
+mod rust_macros;
 mod rust_names;
+mod rust_own;
 mod rust_shape;
 mod rust_sizes;
 mod rust_term;
 mod script;
+mod script_asks;
 mod script_flow;
+mod script_own;
 mod script_shape;
 mod shape;
 mod shown;
@@ -139,6 +145,22 @@ pub(crate) struct Scopes {
     pub whole: BTreeSet<String>,
 }
 
+/// How a macro is written that tests may ask through.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) struct Written {
+    /// The hash of its rules.
+    text: u64,
+    /// Its body can be read as a function's.
+    is_read: bool,
+    /// It holds an assertion or a panic.
+    asks: bool,
+    /// It writes tests.
+    tests: bool,
+}
+
+/// What a macro is given in all its calls, each piece by its hash and its first name.
+type Rows = Vec<(u64, String)>;
+
 /// What one file holds.
 #[derive(Debug, Clone, Default)]
 pub(crate) struct Source {
@@ -146,6 +168,10 @@ pub(crate) struct Source {
     pub found: Vec<(Rule, String, u64)>,
     /// Its functions, which a test may ask through.
     pub helpers: Vec<Body>,
+    /// Its macros that tests may ask through.
+    pub macros: BTreeMap<String, Written>,
+    /// What it gives to macros that may write tests.
+    pub rows: BTreeMap<String, Rows>,
     /// Its tests.
     pub tests: Vec<Body>,
     /// The Rust files it hands on to.
@@ -310,6 +336,10 @@ pub(crate) struct Tree {
     pub tests: Tests,
     /// What each function asks that they ask through.
     pub helpers: Tests,
+    /// The macros of each file that tests may ask through.
+    pub macros: BTreeMap<String, BTreeMap<String, Written>>,
+    /// What each file gives to macros that may write tests.
+    pub rows: BTreeMap<String, BTreeMap<String, Rows>>,
     /// The functions it ships, each with the hashes of its bodies.
     pub ships: BTreeMap<String, BTreeSet<u64>>,
     /// The words of each of them.
@@ -380,6 +410,8 @@ impl Tree {
 
     fn own(&mut self, path: &str, source: &Source) {
         drop(self.scopes.insert(path.to_owned(), source.scopes.clone()));
+        drop(self.macros.insert(path.to_owned(), source.macros.clone()));
+        drop(self.rows.insert(path.to_owned(), source.rows.clone()));
         for one in &source.ships {
             let bodies = self.ships.entry(one.name.clone()).or_default();
             bodies.extend([one.body]);

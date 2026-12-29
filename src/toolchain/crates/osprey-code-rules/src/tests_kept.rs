@@ -4,7 +4,7 @@ use crate::asked::{Asked, Count};
 use crate::compare::Moved;
 use crate::reach::Reach;
 use crate::subjects::{Owed, Subjects};
-use crate::{limits, Tree};
+use crate::{limits, macros_kept, Tree};
 use std::collections::{BTreeMap, BTreeSet};
 
 /// What each test asks, by its file and its name. Tests that share both count as one.
@@ -18,6 +18,7 @@ pub(crate) fn lost(before: &Tree, now: &Tree, moved: &Moved) -> Vec<String> {
     let reach = Reach::of(before, now, moved);
     let mut twins = twins(missing(before, now, &new), &mut fresh);
     let mut lost: Vec<String> = cut(before, now, moved, &subjects).collect();
+    lost.extend(macros_kept::lost(before, now, moved));
     let owing = before.tests.iter();
     for ((file, name), asked) in owing.filter(|((file, _), _)| !went(before, now, moved, file)) {
         let place = new.get(file.as_str()).map_or(file.as_str(), |new| *new);
@@ -135,7 +136,7 @@ fn gone(file: &str, name: &str) -> String {
 
 /// Whether the file's whole package was taken out, and its tests with the code they were about. A package whose files
 /// mostly live on in others has only been renamed, and owes its tests.
-fn went(before: &Tree, now: &Tree, moved: &Moved, file: &str) -> bool {
+pub(crate) fn went(before: &Tree, now: &Tree, moved: &Moved, file: &str) -> bool {
     let Some(package) = before.homes.get(file) else {
         return false;
     };

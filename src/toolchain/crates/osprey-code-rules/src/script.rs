@@ -3,10 +3,12 @@
 use crate::flow::Step;
 use crate::lines::code_lines;
 use crate::script_flow::body;
+use crate::script_own::Own;
 use crate::term::Term;
 use crate::tree::{children, list, text, Dialect};
 use crate::{limits, tree_flow, Rule, Source};
 use serde_json::Value;
+use std::rc::Rc;
 
 pub(super) struct Script;
 
@@ -15,8 +17,8 @@ const FUNCTIONS: [&str; 3] = [
     "FunctionExpression",
     "ArrowFunctionExpression",
 ];
-const SUITES: [&str; 5] = ["describe", "suite", "context", "xdescribe", "fdescribe"];
-const TESTS: [&str; 5] = ["it", "test", "specify", "xit", "fit"];
+pub(super) const SUITES: [&str; 5] = ["describe", "suite", "context", "xdescribe", "fdescribe"];
+pub(super) const TESTS: [&str; 5] = ["it", "test", "specify", "xit", "fit"];
 const MODIFIERS: [&str; 8] = [
     "skip", "only", "todo", "fixme", "skipIf", "runIf", "failing", "fails",
 ];
@@ -30,10 +32,15 @@ pub(super) fn read(path: &str, source: &str) -> Result<Source, String> {
     let mut reader = Reader {
         code,
         testing: is_test_file(path),
+        own: Rc::new(Own::of(&tree)),
         out: Source::default(),
     };
     reader.visit(&tree, "");
-    if !reader.testing {
+    if reader.testing {
+        for name in &reader.own.changed {
+            reader.out.note(Rule::HollowAssertion, name, 1);
+        }
+    } else {
         let probes = tree_flow::probes(&Script, &tree);
         reader.out.probes("the file", probes);
     }
@@ -201,6 +208,7 @@ const STANDARD: [&str; 16] = [
 struct Reader {
     code: String,
     testing: bool,
+    own: Rc<Own>,
     out: Source,
 }
 
@@ -281,7 +289,7 @@ impl Reader {
             return;
         }
         self.out.measure(name, self.length(node));
-        let steps = body(node);
+        let steps = body(node, &self.own);
         if self.testing {
             let params = list(node, "params").iter().map(property).collect();
             self.out.helper(name, params, steps);
@@ -329,7 +337,7 @@ impl Reader {
     fn test(&mut self, title: String, args: &[&Value], bare: bool) {
         let own = args.iter().rev().find(|arg| is_function(arg));
         match (own, args) {
-            (Some(own), _) => self.out.test(title, body(own)),
+            (Some(own), _) => self.out.test(title, body(own, &self.own)),
             (None, [_, .., handed]) => {
                 let handed = path_name(handed);
                 self.out.test(title, vec![Step::Call(handed)]);

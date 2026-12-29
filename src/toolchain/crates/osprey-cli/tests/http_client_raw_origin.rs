@@ -107,7 +107,7 @@ fn shown(index, status, body) = {
 
 fn answered(index, responseId) = match httpResponseBody(responseId) {
     Success { value } => {
-        let status = httpResponseStatus(responseId)
+        let status = httpResponseStatus(responseId) ?: -1
         let _freed = httpResponseFree(responseId)
         shown(index, status, value)
     }
@@ -157,7 +157,7 @@ shown (index, status, body) =
 
 answered (index, responseId) = match httpResponseBody responseId
     Success value =>
-        status = httpResponseStatus responseId
+        status = httpResponseStatus responseId ?: -1
         _freed = httpResponseFree responseId
         shown (index, status, value)
     Error message =>

@@ -545,8 +545,8 @@ def transport_of(doc, count):
 
 
 def reading_of(doc) -> Reading:
-    apps = jsonLength(doc, "status.applications")
-    statuses = jsonLength(doc, "status")
+    apps = unwrap_or(jsonLength(doc, "status.applications"), 0)
+    statuses = unwrap_or(jsonLength(doc, "status"), 0)
     return Reading(
         kind=text_at(doc, "type"),
         transport_id=transport_of(doc, apps),

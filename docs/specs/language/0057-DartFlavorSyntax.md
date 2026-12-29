@@ -403,9 +403,11 @@ In Dart, `List.filled` makes a list with a fixed length: adding an item or remov
 
 In Dart, a `for`-`in` loop and the methods that go over a collection, such as `forEach`, throw `Concurrent modification` when they go on after their collection got another length. Osprey's loop goes over the collection as it was, so the change would go through. The compiler refuses the change instead, in the loop itself and in a function it calls.
 
-- `any`, `every`, `firstWhere`, `lastWhere`, `singleWhere`, `fold`, `reduce`, `removeWhere` and `retainWhere` are loops too: Dart's library compares the length after each call of the function.
+- `any`, `every`, `firstWhere`, `lastWhere`, `singleWhere`, `fold`, `reduce`, `removeWhere`, `retainWhere` and `updateAll` are loops too: Dart's library compares the length after each call of the function.
 - `map`, `where`, `expand`, `takeWhile`, `skipWhile` and their like call their function when somebody reads their items, and reading them is the loop that throws. A function given to them that changes the length of what they go over is refused where it stands, read or not.
-- A change after which the loop does not go on is no error: `if (x == 2) { c.remove(x); break; }`. Neither is one before the `return true` that ends an `any`, a `firstWhere` or a `lastWhere`, or the `return false` that ends an `every` or a `takeWhile`. Any other answer than those literals counts as going on. `orElse` runs after the loop.
+- `indexWhere` and `sort` don't throw in Dart. `indexWhere` goes on with the changed list, and `sort` keeps what its comparison changes. Osprey runs both on the list as it was, so the change is refused: another length in `indexWhere`, any change to the list in `sort`.
+- A function given by its name, as in `c.any(by)`, is held to the same as one written there. What it answers is not followed, so a change before its `return true` is refused too.
+- A change after which the loop does not go on is no error: `if (x == 2) { c.remove(x); break; }`. Neither is one before the `return true` that ends an `any`, a `firstWhere`, an `indexWhere` or a `lastWhere`, or the `return false` that ends an `every` or a `takeWhile`. Any other answer than those literals counts as going on. `orElse` runs after the loop.
 - `for (final x in c.where(…))`, `m.keys`, `m.entries`, `m.values` and other views go over what they are made of. `c.toList()` and `[...c]` are copies.
 - `m[k] = v` is refused in a loop over `m`, since it may add a key, unless `k` is the key the loop got from `m`.
 - A change that may leave the length as it was is refused too, such as adding an item and removing another, or `remove` of an item that is not there.

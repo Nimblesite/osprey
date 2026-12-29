@@ -105,20 +105,23 @@ int64_t http_post_response(int64_t client_id, char *path, char *body,
   return http_request_capture(client_id, HTTP_POST, path, headers, body);
 }
 
+static void unknown_response(const char *op) {
+  osp_io_error_text(op, "handle", "no response with that handle");
+}
+
 int64_t http_response_status(int64_t handle) {
   if (!valid_response_handle(handle)) {
+    unknown_response("httpResponseStatus");
     return -1;
   }
   pthread_mutex_lock(&g_http_resp_mutex);
-  int64_t status = g_http_responses[handle].in_use
-                       ? g_http_responses[handle].status
-                       : -1;
+  bool known = g_http_responses[handle].in_use;
+  int64_t status = known ? g_http_responses[handle].status : -1;
   pthread_mutex_unlock(&g_http_resp_mutex);
+  if (!known) {
+    unknown_response("httpResponseStatus");
+  }
   return status;
-}
-
-static void unknown_response(const char *op) {
-  osp_io_error_text(op, "handle", "no response with that handle");
 }
 
 // One fresh copy of a stored body, built outside the response lock from a raw

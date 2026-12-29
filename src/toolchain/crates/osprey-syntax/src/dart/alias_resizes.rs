@@ -53,18 +53,21 @@ const RUN: [&str; 17] = [
 /// Methods that go over the collection as a loop does, each with the answer of
 /// its function that ends the loop at once. Those of the second half give their
 /// function an item once somebody reads theirs, which is a loop too.
-const LOOPS: [(&str, Option<bool>); 19] = [
+const LOOPS: [(&str, Option<bool>); 22] = [
     ("any", Some(true)),
     ("every", Some(false)),
     ("firstWhere", Some(true)),
     ("firstWhereOrNull", Some(true)),
     ("fold", None),
     ("forEach", None),
+    ("indexWhere", Some(true)),
     ("lastWhere", Some(true)),
     ("reduce", None),
     ("removeWhere", None),
     ("retainWhere", None),
     ("singleWhere", None),
+    ("sort", None),
+    ("updateAll", None),
     ("expand", None),
     ("map", None),
     ("mapIndexed", None),
@@ -98,6 +101,27 @@ struct Call {
     building: usize,
     /// The answer of its function that ends it.
     ends: Option<bool>,
+    missed: Option<Missed>,
+}
+
+/// A method that Dart lets go on after a change, and that Osprey runs on the
+/// list as it was.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Missed {
+    /// It reads the list as it is by then.
+    Index,
+    /// It writes the items in their new order at the end.
+    Sort,
+}
+
+impl Missed {
+    fn by(name: &str) -> Option<Self> {
+        match name {
+            "indexWhere" => Some(Self::Index),
+            "sort" => Some(Self::Sort),
+            _ => None,
+        }
+    }
 }
 
 /// How a loop's body spells a key that the map has.
@@ -155,6 +179,11 @@ fn shown(iterable: &DartExpr) -> Option<&str> {
         },
         _ => None,
     }
+}
+
+/// Whether the method `name` of a collection goes over it as a loop does.
+pub(super) fn is_loop(name: &str) -> bool {
+    LOOPS.iter().any(|(own, _)| *own == name)
 }
 
 /// Whether `method`, called with `args`, may change how many items there are.
@@ -221,8 +250,8 @@ impl Scan<'_> {
     ) -> T {
         let resizing = (!RUN.contains(&name)).then(|| Rc::clone(&at.heap.resizing));
         let call = LOOPS.iter().find(|(own, _)| *own == name);
-        if let Some((_, ends)) = call {
-            self.enters(held, Key::of_callback(args), *ends, at);
+        if let Some(call) = call {
+            self.enters(held, Key::of_callback(args), *call, at);
         }
         let answer = run(self, at);
         if call.is_some() {
@@ -233,9 +262,19 @@ impl Scan<'_> {
     }
 
     /// Notes a call that goes over `held` as the next loop.
-    fn enters(&mut self, held: &Objs, key: Option<Key>, ends: Option<bool>, at: &Point) {
-        let building = self.building.len();
-        self.walks_over(held, key, Some(Call { building, ends }), at);
+    fn enters(
+        &mut self,
+        held: &Objs,
+        key: Option<Key>,
+        (name, ends): (&str, Option<bool>),
+        at: &Point,
+    ) {
+        let call = Call {
+            building: self.building.len(),
+            ends,
+            missed: Missed::by(name),
+        };
+        self.walks_over(held, key, Some(call), at);
         self.frames.push(Frame::Next(Vec::new()));
     }
 
@@ -307,9 +346,11 @@ impl Scan<'_> {
     /// A turn of the last loop ends at `at`: refuses the changes after which
     /// Dart throws when it goes on.
     pub(super) fn goes_on(&mut self, at: &mut Point) {
-        let Some(frame) = self.loops.walks.last().map(|walk| walk.frame) else {
+        let Some(walk) = self.loops.walks.last() else {
             return;
         };
+        let frame = walk.frame;
+        let missed = walk.call.as_ref().and_then(|call| call.missed);
         let resizing = Rc::clone(&at.heap.resizing);
         let own = resizing.iter().filter(|((of, ..), _)| *of == frame);
         for ((_, line, column), cause) in own.filter(|_| at.reached) {
@@ -317,7 +358,7 @@ impl Scan<'_> {
                 line: *line,
                 column: *column,
             };
-            self.refuse(looping_refusal(cause.by()), cause.by(), pos);
+            self.refuse(looping_refusal(missed, cause.by()), cause.by(), pos);
         }
         at.heap.leave_loops(frame);
     }
@@ -329,6 +370,16 @@ impl Scan<'_> {
             key.is_some_and(|name| !self.rebound.contains(name))
                 && objs.iter().all(|obj| walk.objs.contains(*obj))
         })
+    }
+
+    /// Whether a list among `objs` is being sorted, which drops what is written to it.
+    pub(super) fn is_sorting(&self, objs: &Objs) -> bool {
+        let sorts = |walk: &&Walk| {
+            let missed = walk.call.as_ref().and_then(|call| call.missed);
+            missed == Some(Missed::Sort)
+        };
+        let mut sorted = self.loops.walks.iter().filter(sorts);
+        sorted.any(|walk| objs.iter().any(|obj| walk.objs.contains(*obj)))
     }
 
     /// Whether `target[index] = …` may add a key: only a map takes a new one.
@@ -429,12 +480,22 @@ fn fixed_refusal(by: By<'_>) -> String {
     )
 }
 
-/// Why adding or removing is refused while a loop goes on after it.
-fn looping_refusal(by: By<'_>) -> String {
+/// Why a change is refused while a loop goes on after it.
+fn looping_refusal(missed: Option<Missed>, by: By<'_>) -> String {
     let what = changed_by(by);
-    format!(
-        "{what} may get another length while a loop goes over it, and Dart throws `Concurrent \
-         modification` when the loop goes on. Go over a copy, such as `items.toList()`, or \
-         `break` after the change"
-    )
+    match missed {
+        None => format!(
+            "{what} may get another length while a loop goes over it, and Dart throws `Concurrent \
+             modification` when the loop goes on. Go over a copy, such as `items.toList()`, or \
+             `break` after the change"
+        ),
+        Some(Missed::Index) => format!(
+            "{what} may get another length while `indexWhere` goes over it. Dart goes on with the \
+             changed list, which Osprey can't do yet. Use a `for` loop with an index"
+        ),
+        Some(Missed::Sort) => format!(
+            "{what} may change while `sort` puts it in order, and the change would be lost. \
+             Change it before or after the call of `sort`"
+        ),
+    }
 }
