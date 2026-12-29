@@ -29,8 +29,20 @@ without_comments() {
 sessions() { grep -oE 'session_[A-Za-z0-9]+' | sort -u; }
 # by COMMIT: the session that made it, from its Claude-Session line. Nothing when it has none or names two. Any other mention of a session says nothing.
 by() { git -C "$root" log -1 --format='%(trailers:key=Claude-Session,valueonly)' "$1" | sessions | awk '{ one = $0 } END { if (NR == 1) print one }'; }
-# brought LINE: the session whose commit put that line in signatures.txt first, on this branch.
-brought() { by "$(git -C "$root" log --reverse --format=%H -S "$1" "$base..HEAD" -- scripts/proof/proof-guard/signatures.txt | awk 'NR == 1')"; }
+# turned PROGRAM...: the newest commit of this branch after which signatures.txt passes the program, and before which, in every parent, it didn't.
+# Nothing when there is none. The program reads the file on its input.
+turned() {
+  local commit parent
+  git -C "$root" rev-list --topo-order --full-history --parents "$base..HEAD" -- scripts/proof/proof-guard/signatures.txt | cut -d' ' -f1 | while read -r commit; do
+    list_at "$commit" | "$@" || continue
+    for parent in $(git -C "$root" rev-parse "$commit^@"); do ! list_at "$parent" | "$@" || continue 2; done
+    echo "$commit"
+    break
+  done
+}
+list_at() { git -C "$root" show "$1:scripts/proof/proof-guard/signatures.txt" 2> /dev/null || true; }
+has_line() { grep -xF -- "$1" > /dev/null; }
+signed_twice() { twice_signed | has_line "$1"; }
 # changes: `commit<TAB>file<TAB>earlier name` for every file that each commit of this branch changed, a merge only where it differs from all its parents.
 changes() {
   git -C "$root" log -M -c --name-status --format=@%H "$base..HEAD" |
@@ -142,7 +154,7 @@ one() {
   [[ "$authors $other" != *"$signer"* ]] || void "the signer wrote on the proof or on the code"
   # Who brought the line: what main has was checked before it merged.
   git -C "$root" show "$base:scripts/proof/proof-guard/signatures.txt" 2> /dev/null | grep -xF -- "$line" > /dev/null \
-    || [ "$(brought "$line")" = "$signer" ] \
+    || [ "$(by "$(turned has_line "$line")")" = "$signer" ] \
     || void "another session committed it, or nobody did"
   ulimit -s 512000 2> /dev/null || true
   rm -rf "${dir:?}"
@@ -240,12 +252,16 @@ vouched() {
 }
 # twice_signed < signatures.txt: `path<TAB>theorem` of each theorem with the lines of two agents.
 twice_signed() { rows - | awk -F' [|] ' '!seen[$1, $3]++ && ++n[$1] == 2 { sub(/#/, "\t", $1); print $1 }'; }
-# withdrawn THEOREM: whether two sessions took it out, each in a commit of its own with a line `# withdrawn: THEOREM: why` in at least eight
-# different words. Two agents signed, so one agent does not undo it.
+# withdrawn PATH THEOREM: whether two sessions took it out, each in a commit of its own with a line `# withdrawn: THEOREM: why` in at least eight
+# different words. Two agents signed, so one agent does not undo it. Such a line answers only for signatures that were there before it.
 withdrawn() {
-  local line
-  [ "$({ grep -F "# withdrawn: $1: " "$list" || true; } | while read -r line; do
-    [ "$(tr -cs '[:alnum:]' '\n' <<< "${line#"# withdrawn: $1: "}" | sort -fu | grep -c .)" -lt 8 ] || brought "$line"
+  local line signed_in commit
+  signed_in=$(turned signed_twice "$1"$'\t'"$2")
+  [ "$({ grep -F "# withdrawn: $2: " "$list" || true; } | while IFS= read -r line; do
+    [ "$(tr -cs '[:alnum:]' '\n' <<< "${line#"# withdrawn: $2: "}" | sort -fu | grep -c .)" -ge 8 ] || continue
+    commit=$(turned has_line "$line")
+    [ -n "$commit" ] && [ "$commit" != "$signed_in" ] && git -C "$root" merge-base --is-ancestor "${signed_in:-$base}" "$commit" || continue
+    by "$commit"
   done | sort -u | grep -c .)" -ge 2 ]
 }
 # owed: each theorem that two agents signed, on main, here, or in any commit in between. It has to count in this run: whatever takes it out, a
@@ -258,7 +274,7 @@ owed() {
     done; } | sort -u |
     while IFS=$'\t' read -r path theorem; do
       ! rows "$list" | awk -F' [|] ' -v name="$path#$theorem" '$1 == name { found = 1 } END { exit !found }' || { printf 'owed\t%s\t%s\n' "$(basename "$path" .lean)" "$theorem"; continue; }
-      withdrawn "$theorem" || printf 'owed\t%s\t%s\n' "$(basename "$path" .lean)" "$theorem"
+      withdrawn "$path" "$theorem" || printf 'owed\t%s\t%s\n' "$(basename "$path" .lean)" "$theorem"
     done
 }
 export -f vouched copied rows
