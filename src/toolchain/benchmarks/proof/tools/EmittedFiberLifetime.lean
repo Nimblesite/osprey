@@ -5,7 +5,7 @@
    ([PROOF-GUARD-SIGNED]). -/
 /- [IR-LEAN-ATOMIC] [CONCURRENCY-FIBER-LIFETIME] [CONCURRENCY-CHANNEL-LIFETIME]
    When a fiber or a channel is freed, on the release build's IR.
-   `EmittedRuntime` is generated on every run by scripts/proof/fiber-ir-lean.sh from the fiber runtime as the
+   `EmittedRuntime` is generated on every run by scripts/proof/ownership-runtime-ir-lean.sh from the fiber runtime as the
    release build compiles it (`held_hold` and `held_release` of handle_lifetime.h), so each statement is about
    those instructions.
 

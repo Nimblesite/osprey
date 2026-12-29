@@ -83,7 +83,7 @@ src/toolchain/benchmarks/proof/tools/ScoreMathProofs.lean | proof | src/osprey/p
 src/toolchain/benchmarks/proof/tools/EmittedOwnership.lean | proof | scripts/proof/ir-lean.sh | _test_gate_ir-lean
 src/toolchain/benchmarks/proof/tools/EmittedOwnershipStrings.lean | proof | scripts/proof/ir-lean.sh | _test_gate_ir-lean
 src/toolchain/benchmarks/proof/tools/OwnershipRecord.lean | proof | scripts/proof/ir-lean.sh | _test_gate_ir-lean
-src/toolchain/benchmarks/proof/tools/EmittedFiberLifetime.lean | proof | scripts/proof/fiber-ir-lean.sh | _test_gate_fiber-ir-lean
+src/toolchain/benchmarks/proof/tools/EmittedFiberLifetime.lean | proof | scripts/proof/ownership-runtime-ir-lean.sh | _test_gate_fiber-ir-lean
 src/toolchain/benchmarks/proof/tools/EmittedArcCount.lean | proof | scripts/proof/arc-ir-lean.sh | _test_gate_arc-ir-lean
 src/toolchain/benchmarks/proof/tools/EmittedArcRuntime.lean | proof | scripts/proof/arc-ir-lean.sh | _test_gate_arc-ir-lean
 src/toolchain/benchmarks/proof/tools/EmittedArcLiveCounters.lean | proof | scripts/proof/arc-ir-lean.sh | _test_gate_arc-ir-lean
@@ -134,6 +134,7 @@ src/toolchain/benchmarks/proof/tools/LlvmSubset/Counts.lean | lemmas | LlvmSubse
 src/toolchain/benchmarks/proof/tools/LlvmSubset/Exec.lean | lemmas | LlvmSubset.Exec | _test_gate_llvm-table
 src/toolchain/benchmarks/proof/tools/LlvmSubset/Float64.lean | lemmas | LlvmSubset.Float64 | _test_gate_llvm-table
 src/toolchain/benchmarks/proof/tools/LlvmSubset/Force.lean | lemmas | LlvmSubset.Force | _test_gate_llvm-table
+src/toolchain/benchmarks/proof/tools/LlvmSubset/InPlace.lean | lemmas | LlvmSubset.InPlace | _test_gate_llvm-table
 src/toolchain/benchmarks/proof/tools/LlvmSubset/Leaf.lean | lemmas | LlvmSubset.Leaf | _test_gate_llvm-table
 src/toolchain/benchmarks/proof/tools/LlvmSubset/Ledger.lean | lemmas | LlvmSubset.Ledger | _test_gate_llvm-table
 src/toolchain/benchmarks/proof/tools/LlvmSubset/Lifetime.lean | lemmas | LlvmSubset.Lifetime | _test_gate_llvm-table

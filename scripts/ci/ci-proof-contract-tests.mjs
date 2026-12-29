@@ -61,11 +61,13 @@ function assertProofGraph(proof) {
   // [PROOF-TRUST] Every emitted-IR proof gate runs, and a compiler-pass mutant
   // counts only when it changes the module and fails inside its theorem.
   for (const gate of ['ir-lean', 'arc-ir-lean', 'ownership-runtime-ir-lean', 'process-rules-ir-lean', 'arc-codegen-ir-lean',
-    'safety-ir-lean', 'try-finally-ir-lean', 'bounds-phi-ir-lean', 'bounded-intervals-ir-lean', 'fiber-ir-lean', 'deadline-ir-lean',
+    'safety-ir-lean', 'try-finally-ir-lean', 'bounds-phi-ir-lean', 'bounded-intervals-ir-lean', 'deadline-ir-lean',
     'tco-inline-ir-lean', 'loop-records-ir-lean', 'list-fusion-ir-lean', 'short-circuit-ir-lean',
     'any-inside-ir-lean', 'result-equality-ir-lean']) {
     assert.match(graph, new RegExp(`bash scripts/proof/${gate}\\.sh "\\$\\(abspath \\$\\(BIN\\)\\)"`))
   }
+  // One script proves both parts of the C runtime: ownership, and who frees a fiber.
+  assert.match(graph, /^_test_gate_fiber-ir-lean: \$\(PROOF_BATCH_TARGETS\)\n\tbash scripts\/proof\/ownership-runtime-ir-lean\.sh --fiber "\$\(abspath \$\(BIN\)\)"$/m)
   // [IR-LEAN-OPERATORS] One script proves the operators, native and for wasm32.
   for (const [gate, target] of [['operators', 'native'], ['operators-wasm', 'wasm32'], ['flag-constants', 'flags'], ['flag-constants-wasm', 'flags-wasm32'], ['flag-pairs', 'pairs'], ['flag-pairs-wasm', 'pairs-wasm32']]) {
     assert.match(graph, new RegExp(`^_test_gate_${gate}-ir-lean: \\$\\(PROOF_BATCH_TARGETS\\)\n\tbash scripts/proof/operators-ir-lean\\.sh "\\$\\(abspath \\$\\(BIN\\)\\)" ${target}$`, 'm'))

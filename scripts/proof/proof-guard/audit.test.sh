@@ -8,14 +8,14 @@
 set -euo pipefail
 guard=$(cd "$(dirname "$0")" && pwd)
 here=$(dirname "$guard")
-source "$here/asked/ask.sh" # Takes the `lean` that asks off the PATH: each case below says which one it means.
+source "$here/proof-guard.sh" # Takes the `lean` that asks off the PATH: each case below says which one it means.
 top=$(cd "$here/../.." && pwd)
 work=$(mktemp -d)
 trap 'rm -rf "${work:?}"' EXIT
 tools=$work/src/toolchain/benchmarks/proof/tools
 crate=src/toolchain/crates/demo
 mkdir -p "$tools" "$work/scripts/proof/proof-guard" "$work/$crate/src" "$work/target/proof"
-cp -r "$here/asked" "$work/scripts/proof/"
+cp -r "$here/asked" "$here/proof-guard.sh" "$work/scripts/proof/"
 cp "$guard"/{Compiles,Stated}.lean "$work/scripts/proof/proof-guard/"
 cp "$top/src/toolchain/benchmarks/proof/tools/lean-toolchain" "$tools/"
 printf 'name = "planted"\n[[lean_lib]]\nname = "Planted"\nroots = ["PlantedFacts", "LeansProofs", "sum"]\n' > "$tools/lakefile.toml"
@@ -146,7 +146,7 @@ swaps() {
     rm "$tools/AttackSwapProofs.lean"
     rm -f "$1/AttackSwapProofs.olean"
     # The first `lean` on the PATH of a gate is the one that asks: this is Lean itself.
-    (source "$work/scripts/proof/asked/ask.sh"; cd "$1" && LEAN_PATH="$1" lean -o AttackSwapProofs.olean AttackSwapProofs.lean) > "$work/out" 2>&1 || true
+    (source "$work/scripts/proof/proof-guard.sh"; cd "$1" && LEAN_PATH="$1" lean -o AttackSwapProofs.olean AttackSwapProofs.lean) > "$work/out" 2>&1 || true
     cases=$((cases + 1)); [ -s "$1/AttackSwapProofs.olean" ] || { bad "the swap writes nothing, so refusing it shows nothing"; cat "$work/out"; }
     rm -f "$1/AttackSwapProofs.olean"
     cases=$((cases + 1)); if (cd "$1" && PATH="$work/scripts/proof/asked:$PATH" LEAN_PATH="$1" lean -o AttackSwapProofs.olean AttackSwapProofs.lean) > "$work/out" 2>&1; then bad "a module of another file passed: $told"; fi
