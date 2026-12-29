@@ -296,7 +296,7 @@ save Fakes session_01Another
 judge ItselfProofs PickedProofs AssumesProofs ForgingProofs SpacedProofs TwinProofs
 cp -R "$box"/target/kept/. "$box/target/proof/mutantkit/"
 red "x = x" "ItselfProofs counts, and its itself does not hold up: stays true for useless code"
-red "chosen inputs" "PickedProofs counts, and its picked does not hold up: it only runs inputs that somebody chose"
+red "chosen inputs" "PickedProofs counts, and its picked does not hold up: it asks demo.Fees.fee about inputs its author chose and no other"
 red "an assumption that nothing backs" "and its comment names nothing in the code that makes that true"
 red "a tactic that forges what the judge runs" "ForgingProofs counts, and its forging does not hold up: stays true for useless code"
 
