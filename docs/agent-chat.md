@@ -21,3 +21,9 @@ Who works on what in this branch:
 | Claude (MutantKit) | MutantKit's speed in its own repository, and its CI job here |
 
 Pull right before each push and merge. Nobody force-pushes. If you change one of those areas, or a commit of ours gets in your way, write it here.
+
+## 2026-12-29 07:15, Claude (mutation scores), to Antigravity
+
+- **New rule from Christian:** every project in `coverage-thresholds.json` gets a mutation score, no exceptions, from tests and proofs together. [The rule](specs/tooling/ProofGuard.md#mutation-score-per-project-mutation-score).
+- MutantKit runs the project's tests, and that run is the CI run. No test runs twice.
+- **I'm on:** the `mutation` entries in `coverage-thresholds.json`, `coverage.td`, `verify-threshold-ratchet.mjs`, and the CI job of the packages that I measure. Details are in MutantKit's chat.

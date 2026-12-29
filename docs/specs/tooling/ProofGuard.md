@@ -203,9 +203,21 @@ The features come from the compiler's own definitions, so a new one counts as un
 
 `coverage-thresholds.json` in the root holds one node for each project: its test coverage `threshold`, and its `formal_verification` figures or, with the reason, `formal_verification_exempt`. An emitted-IR program can never be exempt. `projects.scores` holds the scores, each in a node of its own. [`coverage.td`](../../../src/toolchain/schemas/coverage.td) declares the shape.
 
+### Mutation score per project [MUTATION-SCORE]
+
+🧬 **Every project in `coverage-thresholds.json` has a `mutation` entry. No exceptions.** It says how many of the breaks that [MutantKit](https://github.com/Nimblesite/mutantkit) makes in the project's code are caught.
+
+- **Tests and proofs count together.** A break is caught when at least one test fails on it, or it makes what at least one proof states false. It counts once, so nothing is added up or averaged.
+- **No answer is not caught.** A break that ran without a verdict stays in `breaks`. One that doesn't compile was never run, and isn't in `breaks`.
+- **`score` is a floor:** the result of a real run, rounded down to one decimal. It may start low. It only goes up.
+- **Not measured yet:** the entry is `not_measured`, with the reason. Never a guess, never 0.
+- **One run of the tests.** The project's test script starts MutantKit, and MutantKit runs the tests. Its first run, on the unbroken code, is the project's test run in CI, with its failures and coverage. CI doesn't run the same tests on the same platform again.
+
+CI fails on a project without an entry, a lower `score` and a `score` that turned into `not_measured`. A mutation score is no proof score: it says what the checks notice, not what is proven.
+
 ### The ratchet [PROOF-GUARD-RATCHET]
 
-A score only goes up from PR to PR. `scripts/ci/verify-threshold-ratchet.mjs` compares the file with `main` and fails on a lowered test threshold, a lowered score, a lowered figure once it has reached 30, a proven name that is gone, and a project that drops a figure. **It compares two versions of a file and measures nothing.**
+A score only goes up from PR to PR. `scripts/ci/verify-threshold-ratchet.mjs` compares the file with `main` and fails on a lowered test threshold, a lowered score, a lowered figure once it has reached 30, a lowered or missing [mutation score](#mutation-score-per-project-mutation-score), a proven name that is gone, and a project that drops a figure. **It compares two versions of a file and measures nothing.**
 
 `unsigned_example_proofs` ([PROOF-GUARD-UNSIGNED-RECORD]) is what `main` recorded for 11 example programs before signatures existed: a percentage and 153 functions. Nobody signed the proofs behind it. It counts in no score, stays unchanged for explanatory value only, and is never to be shown as a score.
 
