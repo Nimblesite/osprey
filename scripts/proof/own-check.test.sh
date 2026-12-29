@@ -6,7 +6,7 @@
 # [PROOF-COVERAGE-OWN-CHECK] The score tool's own check fires. A small repository ships four definitions generated from Lean.
 # Each fake proof is really compiled, questioned and held to broken copies of the code by the shipped scripts, and must get its
 # real type whatever its label and its comments say. Needs target/release/proof-coverage.
-#   own-check.test.sh [fakes|attacks|rules|crowds]   one part, so that CI runs them side by side [CI-PHASES]; all of them without a word
+#   own-check.test.sh [fakes|rules|crowds]   one part, so that CI runs them side by side [CI-PHASES]; all of them without a word
 set -euo pipefail
 part=${1:-all}
 here=$(cd "$(dirname "$0")" && pwd)
@@ -300,6 +300,7 @@ accepts right_or_band 'banded := its answer to sample'
 }
 
 fakes() {
+attacks
 judge "${proofs[@]}"
 bash "$work/scripts/proof/source-proof-check.sh" "${proofs[@]/%/Proofs}" > "$work/log" 2>&1 || { cat "$work/log"; exit 1; }
 
@@ -463,9 +464,8 @@ answered . last onlyLast 2 true
 }
 
 case "$part" in
-  all) attacks; fakes; rules; crowds ;;
-  fakes) attacks; fakes ;;
-  attacks|rules|crowds) "$part" ;;
+  all) fakes; rules; crowds ;;
+  fakes|rules|crowds) "$part" ;;
   *) echo "own-check.test: unknown part: $part" >&2; exit 2 ;;
 esac
 [ "$failed" -eq 0 ] || { echo "own-check.test: $failed of $cases cases failed"; exit 1; }

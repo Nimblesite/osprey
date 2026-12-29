@@ -84,11 +84,15 @@ impl Reader<'_> {
         (self.testing, self.skipped) = outer;
     }
 
+    /// `module::Type::own`.
+    fn full_name(&self, own: &str) -> String {
+        let names = self.names.iter().map(String::as_str);
+        names.chain([own]).collect::<Vec<_>>().join("::")
+    }
+
     fn function(&mut self, attrs: &[Attribute], sig: &Signature, body: &Block) {
         let own = sig.ident.to_string();
-        let name = [&*self.names, std::slice::from_ref(&own)]
-            .concat()
-            .join("::");
+        let name = self.full_name(&own);
         self.out.measure(&name, self.length(sig, body));
         let steps = rust_flow::steps(body);
         let testing = self.testing || is_test(attrs);

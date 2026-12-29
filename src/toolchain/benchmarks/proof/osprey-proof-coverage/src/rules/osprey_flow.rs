@@ -75,12 +75,9 @@ impl Flow {
 
 /// What a call asks: Osprey's own assertions, and the ones of the testing package's module `Check`.
 fn asked(path: &[String], terms: &[Term]) -> Step {
-    let name = path.last().map_or("", String::as_str);
-    let checks = path
-        .iter()
-        .rev()
-        .nth(1)
-        .is_some_and(|module| module == "Check");
+    let mut names = path.iter().rev().map(String::as_str);
+    let name = names.next().unwrap_or_default();
+    let checks = names.next() == Some("Check");
     match (name, terms) {
         ("Fail", _) => Step::Throw,
         ("truth", [_, held, ..]) if checks => holds(held),

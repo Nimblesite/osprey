@@ -48,25 +48,22 @@ impl Lowerer<'_> {
             _ => statement,
         };
         let of = |name: &str| node.child_by_field_name(name);
-        match node.kind() {
-            "function_definition" => Some((
-                self.text(of("name")?).to_owned(),
-                Callee::Declared(self.parameter_names(node)),
-            )),
-            "class_definition" => Some((
-                self.text(of("name")?).to_owned(),
-                Callee::Declared(self.field_names(of("body")?)),
-            )),
-            "assignment" => {
-                let value = of("right").filter(|right| right.kind() == "lambda");
-                Some((
-                    self.text(of("left").filter(|left| left.kind() == "identifier")?)
-                        .to_owned(),
-                    Callee::Value(value.and_then(|lambda| self.parameter_names(lambda))),
-                ))
+        let (name, callee) = match node.kind() {
+            "function_definition" => (of("name")?, Callee::Declared(self.parameter_names(node))),
+            "class_definition" => {
+                let fields = self.field_names(of("body")?);
+                (of("name")?, Callee::Declared(fields))
             }
-            _ => None,
-        }
+            "assignment" => (of("left")?, self.callee_assigned(of("right"))),
+            _ => return None,
+        };
+        (name.kind() == "identifier").then(|| (self.text(name).to_owned(), callee))
+    }
+
+    /// The function value `value`, with its parameters when it is a lambda.
+    fn callee_assigned(&self, value: Option<Node<'_>>) -> Callee {
+        let lambda = value.filter(|value| value.kind() == "lambda");
+        Callee::Value(lambda.and_then(|lambda| self.parameter_names(lambda)))
     }
 
     /// The names of a function's parameters, or `None` when one has none.
@@ -119,66 +116,27 @@ impl Lowerer<'_> {
     /// on, with what has to run before the call in `ran`.
     pub(super) fn keywords(
         &mut self,
-        node: Node<'_>,
-        callee: &mut Expr,
-        written: Arguments,
+        (node, callee): (Node<'_>, &mut Expr),
+        mut written: Arguments,
         ran: &mut Vec<Stmt>,
     ) -> Result<Arguments> {
         if written.1.is_empty() {
             return Ok(written);
         }
         let function = Self::field(node, "function")?;
-        let (names, value) = match self.callee(function) {
-            Callee::Declared(names) => (names, false),
-            Callee::Value(names) => (names, true),
-        };
-        let in_order = names
-            .as_deref()
-            .is_some_and(|names| in_order(names, &written));
-        let written = if in_order {
-            written
-        } else {
-            self.in_turn(node, callee, written, ran)?
-        };
-        match names {
-            _ if !value => Ok(written),
-            Some(names) => in_place(node, self.text(function), &names, written),
-            None => Err(Self::error(
-                node,
-                format!(
-                    "`{}` is a function value, and nothing here says what its parameters are called. Pass its arguments by position.",
-                    self.text(function)
-                ),
-            )),
+        let known = self.callee(function);
+        let (Callee::Declared(names) | Callee::Value(names)) = &known;
+        let ordered = names.as_deref().map(|names| in_order(names, &written));
+        if ordered != Some(true) {
+            self.in_turn(calling(node, callee, &mut written)?, node, ran);
         }
+        let placed = known.placed(self.text(function), written);
+        placed.map_err(|why| Self::error(node, why))
     }
 
-    /// Binds what the receiver and the arguments answer, in the order they are
-    /// written. What calls nothing can run at any time, and the last call runs
-    /// last anyway.
-    fn in_turn(
-        &mut self,
-        node: Node<'_>,
-        callee: &mut Expr,
-        (mut positional, mut named): Arguments,
-        ran: &mut Vec<Stmt>,
-    ) -> Result<Arguments> {
-        let receiver = match callee {
-            Expr::FieldAccess { target, .. } => Some(target.as_mut()),
-            _ => None,
-        };
-        let function = Self::field(node, "function")?;
-        let written = receiver.map(|receiver| (receiver, calls(function)));
-        let arguments = children(Self::field(node, "arguments")?);
-        // `range(3)` has got an argument that isn't written, and has no names.
-        let values = positional
-            .iter_mut()
-            .chain(named.iter_mut().map(|one| &mut one.value));
-        let mut calling: Vec<&mut Expr> = written
-            .into_iter()
-            .chain(values.zip(arguments.into_iter().map(calls)))
-            .filter_map(|(value, calls)| calls.then_some(value))
-            .collect();
+    /// Binds what the `calling` parts of the call `node` answer, in the order they
+    /// are written. The last one runs last anyway.
+    fn in_turn(&mut self, mut calling: Vec<&mut Expr>, node: Node<'_>, ran: &mut Vec<Stmt>) {
         let _ = calling.pop();
         for value in calling {
             let name = self.fresh("argument");
@@ -192,8 +150,29 @@ impl Lowerer<'_> {
                 position: Some(position(node)),
             });
         }
-        Ok((positional, named))
     }
+}
+
+/// The receiver and the arguments of the call `node` that call something, in the
+/// order they are written. What calls nothing can run at any time.
+fn calling<'e>(
+    node: Node<'_>,
+    callee: &'e mut Expr,
+    (positional, named): &'e mut Arguments,
+) -> Result<Vec<&'e mut Expr>> {
+    let receiver = match callee {
+        Expr::FieldAccess { target, .. } => Some(target.as_mut()),
+        _ => None,
+    };
+    let receiver = receiver
+        .into_iter()
+        .zip([Lowerer::field(node, "function")?]);
+    let arguments = children(Lowerer::field(node, "arguments")?);
+    // `range(3)` has got an argument that isn't written, and has no names.
+    let named = named.iter_mut().map(|one| &mut one.value);
+    let values = positional.iter_mut().chain(named).zip(arguments);
+    let parts = receiver.chain(values).filter(|(_, node)| calls(*node));
+    Ok(parts.map(|(value, _)| value).collect())
 }
 
 /// Whether running the expression `node` calls something. A lambda only does
@@ -222,45 +201,49 @@ fn in_order(parameters: &[String], (positional, named): &Arguments) -> bool {
         .all(|(name, argument)| *name == argument.name)
 }
 
+impl Callee {
+    /// The arguments as Osprey passes them, or why it can't.
+    fn placed(self, function: &str, written: Arguments) -> std::result::Result<Arguments, String> {
+        match self {
+            Self::Declared(_) => Ok(written),
+            Self::Value(Some(names)) => in_place(function, &names, written),
+            Self::Value(None) => Err(format!("`{function}` is a function value, and nothing here says what its parameters are called. Pass its arguments by position.")),
+        }
+    }
+}
+
 /// The arguments of a function value, each in the place of the parameter it names.
 fn in_place(
-    node: Node<'_>,
     function: &str,
     parameters: &[String],
     (mut positional, mut named): Arguments,
-) -> Result<Arguments> {
-    let filled = parameters.iter().take(positional.len());
-    if let Some(twice) = filled
-        .into_iter()
-        .find(|name| named.iter().any(|a| a.name == **name))
-    {
-        return Err(Lowerer::error(
-            node,
-            format!("This call passes `{twice}` to `{function}` twice. Pass it once."),
-        ));
+) -> std::result::Result<Arguments, String> {
+    let (filled, open) = parameters.split_at(positional.len().min(parameters.len()));
+    let twice = filled.iter().find(|name| place(name, &named).is_some());
+    if let Some(name) = twice {
+        return Err(passed_twice(name, function));
     }
-    for name in parameters.iter().skip(positional.len()) {
-        let Some(at) = named.iter().position(|argument| argument.name == *name) else {
-            return Err(Lowerer::error(
-                node,
-                format!("This call passes no `{name}` to `{function}`. Pass it."),
-            ));
-        };
-        positional.push(named.remove(at).value);
+    for name in open {
+        let missing = || format!("This call passes no `{name}` to `{function}`. Pass it.");
+        positional.push(named.remove(place(name, &named).ok_or_else(missing)?).value);
     }
     match named.first() {
         None => Ok((positional, named)),
-        Some(extra) => Err(Lowerer::error(
-            node,
-            format!(
-                "`{function}` has no parameter `{}`. Its parameters are {}.",
-                extra.name,
-                parameters
-                    .iter()
-                    .map(|name| format!("`{name}`"))
-                    .collect::<Vec<_>>()
-                    .join(", ")
-            ),
-        )),
+        Some(extra) => Err(no_parameter(function, &extra.name, parameters)),
     }
+}
+
+/// Where the argument for the parameter `name` is.
+fn place(name: &str, named: &[NamedArgument]) -> Option<usize> {
+    named.iter().position(|argument| argument.name == name)
+}
+
+fn passed_twice(name: &str, function: &str) -> String {
+    format!("This call passes `{name}` to `{function}` twice. Pass it once.")
+}
+
+fn no_parameter(function: &str, name: &str, parameters: &[String]) -> String {
+    let quoted: Vec<_> = parameters.iter().map(|name| format!("`{name}`")).collect();
+    let known = quoted.join(", ");
+    format!("`{function}` has no parameter `{name}`. Its parameters are {known}.")
 }

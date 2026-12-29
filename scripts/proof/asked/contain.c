@@ -62,40 +62,41 @@ static int only_writes_in(const char *folder) {
 
 /* The machine is asked first, so that no call goes by another machine's number. A thread is a clone that shares its process. clone3
    hides its flags from a filter, so it is missing here and the C library uses clone. */
-static int starts_and_signals_nothing(void) {
-  struct sock_filter program[] = {
-      LOAD(arch),
-      BPF_JUMP(BPF_JMP | BPF_JEQ | BPF_K, MACHINE, 1, 0),
-      ANSWER(SECCOMP_RET_KILL_PROCESS),
-      LOAD(nr),
+static struct sock_filter program[] = {
+  LOAD(arch),
+  BPF_JUMP(BPF_JMP | BPF_JEQ | BPF_K, MACHINE, 1, 0),
+  ANSWER(SECCOMP_RET_KILL_PROCESS),
+  LOAD(nr),
 #if defined(__x86_64__)
-      BPF_JUMP(BPF_JMP | BPF_JGE | BPF_K, 0x40000000, 0, 1),
-      ANSWER(SECCOMP_RET_KILL_PROCESS),
-      REFUSE(SYS_fork),
-      REFUSE(SYS_vfork),
-      REFUSE(SYS_chmod),
-      REFUSE(SYS_chown),
-      REFUSE(SYS_lchown),
+  BPF_JUMP(BPF_JMP | BPF_JGE | BPF_K, 0x40000000, 0, 1),
+  ANSWER(SECCOMP_RET_KILL_PROCESS),
+  REFUSE(SYS_fork),
+  REFUSE(SYS_vfork),
+  REFUSE(SYS_chmod),
+  REFUSE(SYS_chown),
+  REFUSE(SYS_lchown),
 #endif
-      REFUSE(SYS_fchmod),
-      REFUSE(SYS_fchmodat),
-      REFUSE(SYS_fchown),
-      REFUSE(SYS_fchownat),
-      REFUSE(SYS_kill),
-      REFUSE(SYS_pidfd_send_signal),
-      REFUSE(SYS_rt_sigqueueinfo),
-      REFUSE(SYS_ptrace),
-      REFUSE(SYS_process_vm_writev),
-      REFUSE(SYS_socket),
-      REFUSE(SYS_io_uring_setup),
-      BPF_JUMP(BPF_JMP | BPF_JEQ | BPF_K, SYS_clone3, 0, 1),
-      ANSWER(SECCOMP_RET_ERRNO | ENOSYS),
-      BPF_JUMP(BPF_JMP | BPF_JEQ | BPF_K, SYS_clone, 0, 3),
-      LOAD(args[0]),
-      BPF_JUMP(BPF_JMP | BPF_JSET | BPF_K, CLONE_THREAD, 1, 0),
-      ANSWER(SECCOMP_RET_ERRNO | EPERM),
-      ANSWER(SECCOMP_RET_ALLOW),
-  };
+  REFUSE(SYS_fchmod),
+  REFUSE(SYS_fchmodat),
+  REFUSE(SYS_fchown),
+  REFUSE(SYS_fchownat),
+  REFUSE(SYS_kill),
+  REFUSE(SYS_pidfd_send_signal),
+  REFUSE(SYS_rt_sigqueueinfo),
+  REFUSE(SYS_ptrace),
+  REFUSE(SYS_process_vm_writev),
+  REFUSE(SYS_socket),
+  REFUSE(SYS_io_uring_setup),
+  BPF_JUMP(BPF_JMP | BPF_JEQ | BPF_K, SYS_clone3, 0, 1),
+  ANSWER(SECCOMP_RET_ERRNO | ENOSYS),
+  BPF_JUMP(BPF_JMP | BPF_JEQ | BPF_K, SYS_clone, 0, 3),
+  LOAD(args[0]),
+  BPF_JUMP(BPF_JMP | BPF_JSET | BPF_K, CLONE_THREAD, 1, 0),
+  ANSWER(SECCOMP_RET_ERRNO | EPERM),
+  ANSWER(SECCOMP_RET_ALLOW),
+};
+
+static int starts_and_signals_nothing(void) {
   const struct sock_fprog filter = {.len = sizeof program / sizeof *program, .filter = program};
   return prctl(PR_SET_SECCOMP, SECCOMP_MODE_FILTER, &filter);
 }
