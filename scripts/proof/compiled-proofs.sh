@@ -21,6 +21,7 @@ work="$root/target/proof/compiled"
 verdicts="$root/target/proof/mutantkit"
 gates="$root/scripts/proof/compiled-proofs.txt"
 kit=${MUTANTKIT:-/opt/mutantkit}
+translator=src/osprey/examples/proof/ir_lean
 ELAN_TOOLCHAIN=$(cat "$tools/lean-toolchain")
 export ELAN_TOOLCHAIN
 
@@ -71,6 +72,9 @@ fitting() {
 
 # emit OSPREY OUT PROGRAM MEMORY [wasm32]: the IR a compiler makes of an Osprey program, for this machine or for wasm32. TREE is a broken copy to take it from.
 emit() { "$1" "${TREE:-$root}/$3" --llvm "--memory=$4" "--target=${5:-native}" > "$2"; }
+
+# fingerprint: one hash of the files that stdin names, of what each holds and of where it is [PROOF-GUARD-MACHINE].
+fingerprint() { sort -u | while read -r file; do echo "$file $(git hash-object --no-filters "$root/$file")"; done | git hash-object --stdin; }
 
 # gate_of PROOF: the line of compiled-proofs.txt that holds a proof about compiled code; empty for one about a Lean source.
 gate_of() { rows "$gates" | awk -F' [|] ' -v proof="$1" '{ n = split($5, one, " "); for (i = 1; i <= n; i++) if (one[i] == proof && !seen++) print $1 "\t" $2 }'; }
@@ -153,28 +157,53 @@ shipped() {
   fi
 }
 
-# sources SUBJECT: the files of ours that hold the code of a gate: the program, or the C file of the object and each Lean file that a header under it is
-# generated from [MATH-CODE-C]. Who wrote on one of them can't sign, and a signer's break changes these and nothing else.
-sources() {
-  local words folder=src/toolchain/compiler name
-  read -ra words <<< "$1"
-  if [[ ${words[0]} != bin/* ]]; then git -C "$root" ls-files -- "${words[0]}"; return; fi
-  mapfile -t words < <(runtime_object_command "${words[0]}")
-  echo "$folder/${words[-1]}"
-  (cd "$root/$folder" && "${OSPREY_PROOF_CLANG:-cc}" -MM "${words[@]}") | tr -s ' \\' '\n' | sed -nE 's#^(.*/)?([^/]+)\.h$#\2#p' | while read -r name; do
-    name="$folder/runtime/${name%_gen}.lean"
-    [ ! -f "$root/$name" ] || echo "$name"
-  done | sort -u
+# program PATH: the files of ours that an Osprey program is made of. A project lists them itself, wherever they are, so the compiler is asked. A file that
+# it made of a Lean file stands for that one.
+program() {
+  local files file
+  if [ -d "$root/$1" ]; then
+    files=$("$osprey" "$root/$1" --source-graph | jq -r '.sources[]' | sed "s#^$root/##; s#/[.]osprey/math/#/#; s#[.]lean[.]osp[a-z]*\$#.lean#") || return 1
+    files="$1/osprey.toml"$'\n'"$files"
+  else files=$1; fi
+  while read -r file; do
+    git -C "$root" ls-files --error-unmatch -- "$file" || { echo "nobody can tell who wrote $file, which $1 is made of" >&2; return 1; }
+  done <<< "$files"
 }
 
-# rebroken GATE PATCH FOLDER: the code of a gate once more, from sources with a signer's patch, compiled by the same command and translated. Fails with the reason.
+# object_sources OBJECT [windows]: the files of ours that hold the code of an object: every one that the compiler reads for it, as the compiler names
+# them. A header that the build generates stands for the Lean file that it comes from [MATH-CODE-C].
+object_sources() {
+  local words read name cc=${OSPREY_PROOF_CLANG:-cc} folder=src/toolchain/compiler
+  [ "${2:-}" != windows ] || cc=windows_cc
+  read=$(runtime_object_command "$1") || return 1
+  mapfile -t words <<< "$read"
+  read=$(cd "$root/$folder" && "$cc" -MM "${words[@]}") || return 1
+  mapfile -t words < <(tr -s ' \\' '\n' <<< "$read" | grep -v ':$' | grep .)
+  git -C "$root/$folder" ls-files --full-name -- "${words[@]}" || return 1
+  while read -r name; do
+    [ -n "$name" ] || continue
+    read="${name%.h}" read="${read%_gen}.lean"
+    git -C "$root" ls-files --error-unmatch -- "$read" || { echo "nothing says what $name is generated from" >&2; return 1; }
+  done < <(git -C "$root/$folder" ls-files --full-name --others -- "${words[@]}")
+}
+
+# sources SUBJECT: the files of ours that hold the code of a gate. Who wrote on one of them can't sign, and a signer's break changes these and nothing else.
+sources() {
+  local words files
+  read -ra words <<< "$1"
+  if [[ ${words[0]} == bin/* ]]; then files=$(object_sources "${words[@]}"); else files=$(program "${words[0]}"); fi || return 1
+  sort -u <<< "$files"
+}
+
+# rebroken GATE PATCH FOLDER PROOF: the code of a gate once more, from sources with a signer's patch, compiled by the same command and translated. Fails with the reason.
 rebroken() {
-  local gate=$1 patch=$2 out=$3 subject changed file runtime=src/toolchain/compiler/runtime
+  local gate=$1 patch=$2 out=$3 subject changed file files runtime=src/toolchain/compiler/runtime
   subject=$(field "$gate" 3)
   mkdir -p "$out/tree" "$out/emitted"
   changed=$(git -C "$root" apply --numstat "$root/$patch" 2> /dev/null | cut -f3)
-  if [ -z "$changed" ] || grep -vxFf <(sources "$subject") <<< "$changed" > /dev/null; then echo "its break has to apply to the code and to nothing else: $(sources "$subject" | paste -sd' ')"; return 1; fi
-  { sources "$subject"; [[ $subject != bin/* ]] || (cd "$root" && printf '%s\n' "$runtime"/*.[ch]); } | while read -r file; do
+  files=$(cat "$verdicts/$4.signed/sources")
+  if [ -z "$changed" ] || grep -vxFf <(echo "$files") <<< "$changed" > /dev/null; then echo "its break has to apply to the code and to nothing else: ${files//$'\n'/ }"; return 1; fi
+  { echo "$files"; [[ $subject != bin/* ]] || (cd "$root" && printf '%s\n' "$runtime"/*.[ch]); } | while read -r file; do
     mkdir -p "$out/tree/$(dirname "$file")"
     cp "$root/$file" "$out/tree/$file"
   done
@@ -187,17 +216,21 @@ rebroken() {
 }
 
 # signed_code PROOF: what check-signatures.sh needs of a proof about compiled code, in PROOF.signed, while the compiler is at hand: `sources`, the files that
-# hold the code, and for each patch NAME.patch that a signature brings NAME.lean, the broken code translated, or NAME.why.
+# hold the code, `translator`, those of the translator, and for each patch NAME.patch that a signature brings NAME.lean, the broken code translated, or NAME.why.
 signed_code() {
   local gate patch out="$verdicts/$1.signed" module name said
   gate=$(gate_of "$1") module=${gate#*$'\t'} gate=${gate%%$'\t'*}
   [ -n "$gate" ] || return 0
   mkdir -p "$out"
-  sources "$(field "$gate" 3)" > "$out/sources"
+  if ! sources "$(field "$gate" 3)" > "$out/sources" || ! program "$translator" > "$out/translator"; then
+    rm -f "$out/sources"
+    echo "compiled-proofs: nobody can tell which files the code of $1 comes from, so nobody can sign it" >&2
+    return 0
+  fi
   rows "$guard/signatures.txt" | awk -F' [|] ' -v proof="$(path_of "$1" 1)#" 'index($1, proof) == 1 { print $6; sub(/^lazy: */, "", $8); sub(/ .*/, "", $8); print $8 }' | sort -u | while read -r patch; do
     name=$(basename "$patch" .patch)
     [ "$patch" = "scripts/proof/proof-guard/signed-breaks/$name.patch" ] && [ -f "$root/$patch" ] || continue
-    if said=$(rebroken "$gate" "$patch" "$work/signed-code/$1/$name"); then cp "$work/signed-code/$1/$name/emitted/$module.lean" "$out/$name.lean"; else echo "$said" > "$out/$name.why"; fi
+    if said=$(rebroken "$gate" "$patch" "$work/signed-code/$1/$name" "$1"); then cp "$work/signed-code/$1/$name/emitted/$module.lean" "$out/$name.lean"; else echo "$said" > "$out/$name.why"; fi
   done
 }
 
@@ -241,7 +274,7 @@ judge() {
   mkdir -p "$verdicts" "$work"
   mapfile -t compiled < <(for proof in "${proofs[@]}"; do gate_of "$proof" | cut -f1; done | sort -u)
   if [ ${#compiled[@]} -gt 0 ]; then
-    "$osprey" "$root/src/osprey/examples/proof/ir_lean" --compile --quiet --no-warnings -o "$ir_lean"
+    "$osprey" "$root/$translator" --compile --quiet --no-warnings -o "$ir_lean"
     bash "$0" --shipped "$osprey" "$ir_lean" "${compiled[@]}"
   fi
   rm -rf "${work:?}/signed-code"

@@ -157,6 +157,9 @@ impl Checker {
         label: &str,
         pos: Option<Position>,
     ) {
+        if self.assigned_late(expected, actual) {
+            return;
+        }
         if let Err(e) = unify_assignable(&mut self.ctx, expected, actual) {
             self.record_err(TypeError::new(in_context(label, &e.message)), pos);
         }

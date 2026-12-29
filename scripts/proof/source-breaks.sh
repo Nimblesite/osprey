@@ -8,7 +8,7 @@
 #   source-breaks.sh --verdict   [PROOF-GUARD-TESTS] shows that the verdict of compiled-proofs.sh goes red. In a throwaway repository with one
 #       honest proof, two signatures (proof-guard/test-signatures.txt) and planted fakes, each rule is broken once, and the run has to
 #       fail with the reason that belongs to it.
-#   source-breaks.sh --signed OSPREY   [PROOF-GUARD-TESTS] [PROOF-GUARD-SIGNED-IR] signatures on compiled code: two good ones hold, and each planted fault
+#   source-breaks.sh --signed OSPREY   [PROOF-GUARD-TESTS] [PROOF-GUARD-SIGNED-IR] signatures on compiled code: one proof with two good ones holds, and each planted fault
 #       makes them void for the reason that belongs to it. In a throwaway repository, on what `compiled-proofs.sh --judge` found out about
 #       EmittedHostRules, which has to run before it. TEST DATA: nobody signed anything here.
 set -euo pipefail
@@ -23,11 +23,11 @@ guard=scripts/proof/proof-guard
 path=src/toolchain/benchmarks/proof/tools/$proof.lean
 [ -s "$real/target/proof/mutantkit/$proof.answer" ] || { echo "source-breaks: MutantKit did not judge $proof here" >&2; exit 2; }
 box=$(mktemp -d)
-[ -n "${KEEP_BOX:-}" ] && echo "$box" || trap 'rm -rf "$box" "$box".[0-9]*' EXIT
+[ -n "${KEEP_BOX:-}" ] && echo "$box" || trap 'rm -rf "$box" "$box".[0-9]* "$box".none.said' EXIT
 export GIT_CONFIG_GLOBAL=/dev/null GIT_AUTHOR_NAME=test GIT_AUTHOR_EMAIL=test@localhost GIT_COMMITTER_NAME=test GIT_COMMITTER_EMAIL=test@localhost
 export CARGO_TARGET_DIR=${CARGO_TARGET_DIR:-$real/target}
 
-(cd "$real" && git ls-files -z -- Makefile .gitignore scripts src/toolchain/Cargo.toml src/toolchain/Cargo.lock src/toolchain/crates src/toolchain/compiler src/toolchain/benchmarks src/osprey/examples/proof/ir_lean src/toolchain/zed-extension src/toolchain/tree-sitter-osprey src/toolchain/tree-sitter-osprey-ml |
+(cd "$real" && git ls-files -z -- Makefile .gitignore scripts src/toolchain/Cargo.toml src/toolchain/Cargo.lock src/toolchain/crates src/toolchain/compiler src/toolchain/benchmarks src/osprey/examples/proof src/osprey/packages/{bounded,ir_lean,xdsl} src/toolchain/zed-extension src/toolchain/tree-sitter-osprey src/toolchain/tree-sitter-osprey-ml |
   tar --null -T - -cf -) | tar -xf - -C "$box"
 mkdir -p "$box/target/proof/compiled" "$box/target/proof/mutantkit"
 cp "$real/src/toolchain/compiler/runtime"/*.h "$box/src/toolchain/compiler/runtime/"
@@ -40,6 +40,7 @@ git init -q "$box"
 save() { git -C "$at" add -A . ':!target' 2> /dev/null || true; git -C "$at" commit -qm "$1" -m "Claude-Session: https://claude.ai/code/$2"; }
 at=$box
 : > "$box/$guard/signatures.txt"
+(cd "$box" && printf '%s | session_01Author\n' "$path" src/toolchain/compiler/runtime/*.{c,h,lean}) > "$box/$guard/authors.txt"
 save "The proof" session_01Author
 git -C "$box" update-ref refs/remotes/origin/main HEAD
 
@@ -56,9 +57,10 @@ hash() { awk -F'\t' -v t="$proof.$theorem" -v field="$1" '$1 == "claim" && $2 ==
 statement=$(hash 3) code=$(hash 4)
 # signs SESSION BREAK INPUT LAZY INPUT PROVES VALID
 signs() {
-  echo "$path#$proof.$theorem | EmittedHostRt.osp_random_count_ok | $1 | $statement | $code | $guard/signed-breaks/test-$2.patch | $3 | lazy: $guard/signed-breaks/test-$4.patch $5 | given: none | proves: $6 | valid: $7" >> "$at/$guard/signatures.txt"
+  echo "$path#$proof.$theorem | EmittedHostRt.osp_random_count_ok | $1 | $statement | $code | $guard/signed-breaks/test-$2.patch | $3 | lazy: $guard/signed-breaks/test-$4.patch $5 | given: none | proves: $6 | valid: $7${machine:+ | machine: $machine}" >> "$at/$guard/signatures.txt"
   save Signed "$1"
 }
+header=src/toolchain/compiler/runtime/host_rules.h machine=""
 rule="  count >= 0 && count <= randomBytesMax"
 first=(session_01First short 65100 all -7 "The runtime hands out bytes only for a request that fits, never for one below nothing or above the limit."
   "The code is what clang and the translator make of the shipped source, and with my patch the emitted comparison refuses a number that fits.")
@@ -68,6 +70,7 @@ patched short "$rules" "$rule" "  count >= 0 && count <= 65000"
 patched all "$rules" "$rule" "  true"
 patched few "$rules" "$rule" "  count >= 5 && count <= randomBytesMax"
 patched none "$rules" "$rule" "  false"
+patched header "$header" '#include "host_rules_gen.h"' $'#define osp_random_count_ok osp_random_count_was\n#include "host_rules_gen.h"\n#undef osp_random_count_ok\nOSP_HOST_RULE bool osp_random_count_ok(int64_t count) { return count >= 0 && count <= 65000; }'
 patched broken "$rules" "$rule" "  count >= nobody"
 patched other "$rules" "  if count > 0 then count else 1" "  1"
 patched machine src/toolchain/benchmarks/proof/tools/LlvmSubset/Leaf.lean "runBlocks noCalls 4" "runBlocks noCalls 3"
@@ -77,9 +80,19 @@ save Breaks session_01Another
 signs session_01First short 1 all 1 "" ""
 signs session_01First broken 1 other 1 "" ""
 signs session_01First machine 1 few 1 "" ""
-signs session_01First none 1 none 1 "" ""
-PROOF_ROOT=$box bash "$real/scripts/proof/compiled-proofs.sh" --signed "$osprey" "$box/target/proof/compiled/ir_lean" "$proof" > "$box/compiled.log" 2>&1 || { cat "$box/compiled.log"; exit 1; }
+signs session_01First none 1 header 1 "" ""
+of_program=EmittedBoundedIntervals
+printf '%s\n' "$proof" "$of_program" | PROOF_ROOT=$box xargs -P 2 -I{} bash "$real/scripts/proof/compiled-proofs.sh" --signed "$osprey" "$box/target/proof/compiled/ir_lean" {} > "$box/compiled.log" 2>&1 || { cat "$box/compiled.log"; exit 1; }
 git -C "$box" reset -q --hard HEAD~4
+
+# A project's code is every file that it lists, wherever that is.
+diff - "$box/target/proof/mutantkit/$of_program.signed/sources" <<'LIST' || { echo "WRONG: these are the files that the program of $of_program is made of"; exit 1; }
+src/osprey/examples/proof/safety/bounded_intervals/main.ospml
+src/osprey/examples/proof/safety/bounded_intervals/osprey.toml
+src/osprey/packages/bounded/src/bounds.ospml
+src/osprey/packages/bounded/src/interval_math.lean
+src/osprey/packages/bounded/src/words.ospml
+LIST
 
 # answer: what the gate says of the theorem.
 answer() { PROOF_ROOT=$at bash "$real/scripts/proof/check-signatures.sh" 2> "$at/check.log" | awk -F'\t' '$1 == "signed" { print $4 }'; }
@@ -90,12 +103,17 @@ said() {
   elif [ -n "$3" ] && [ "$said" != good ] && [[ $said == *"$3"* ]]; then echo "void: $2"
   else echo "WRONG: $2: has to be '${3:-good}', and is '$said' $(tail -2 "$at/check.log")"; fi > "$1"
 }
-# The good one first: the others find the library under the proof compiled.
+# The first run says which machine a signature has to hold, as it does to a signer, and the others find the library under the proof compiled.
+signs "${first[@]}"
+said "$box.none.said" "a signature that holds no machine" "does not say for which machine it holds"
+machine=$(grep -oE 'machine: [0-9a-f]{40}' "$box/check.log" | cut -d' ' -f2 | head -1)
+git -C "$box" reset -q --hard HEAD~1
 signs "${second[@]}"
 signs "${first[@]}"
 said "$box.0.said" "two signatures" ""
 git -C "$box" reset -q --hard HEAD~2
 cases=1
+translator=src/osprey/packages/ir_lean/src/emit.py
 # a_case WHAT REASON: `fault` signs it once and plants something wrong, in a copy of its own beside the others.
 a_case() {
   cp -R "$box" "$box.$cases"
@@ -116,9 +134,21 @@ a_case "a break that the run did not compile" "was not compiled in this run"
 fault() { signs "${first[@]}"; rm -r "$at/target/proof/mutantkit/$proof.signed"; }
 a_case "a run that does not say where the code comes from" "nothing here says which source"
 fault() { signs "${first[@]}"; echo "-- Changed." >> "$at/src/toolchain/benchmarks/proof/tools/LlvmSubset/Syntax.lean"; save Change session_01Another; }
-a_case "a machine that changed after the signatures" "on which the meaning of the compiled code rests, has changed since"
+a_case "a machine that changed after the signatures" "what the meaning of the compiled code rests on has changed since"
 fault() { signs "${first[@]}"; echo "// Changed." >> "$at/$(cd "$at" && git ls-files 'src/osprey/examples/proof/ir_lean/src/*' | head -1)"; save Change session_01Another; }
-a_case "a translator that changed after the signatures" "on which the meaning of the compiled code rests, has changed since"
+a_case "a translator that changed after the signatures" "what the meaning of the compiled code rests on has changed since"
+# merged: main has all that is here by now.
+merged() { git -C "$at" update-ref refs/remotes/origin/main HEAD; }
+fault() { signs "${first[@]}"; merged; signs "${second[@]}"; }
+a_case "one signature that main has already" ""
+fault() { signs "${first[@]}"; echo "-- Changed." >> "$at/src/toolchain/benchmarks/proof/tools/LlvmSubset/Syntax.lean"; save Change session_01Another; merged; signs "${second[@]}"; }
+a_case "a machine that changed on main after the first signature" "what the meaning of the compiled code rests on has changed since"
+fault() { signs "${first[@]}"; echo "# Changed." >> "$at/$translator"; save Change session_01Another; merged; signs "${second[@]}"; }
+a_case "a library of the translator that changed on main after the first signature" "what the meaning of the compiled code rests on has changed since"
+fault() { signs "${first[@]:0:1}" header "${first[@]:2}"; signs "${second[@]}"; }
+a_case "a break in a handwritten header" ""
+fault() { echo "// Changed." >> "$at/$header"; sed -i "s#^$header |.*#&, session_01First#" "$at/$guard/authors.txt"; save Header session_01First; signs "${first[@]}"; }
+a_case "a signer who wrote on a handwritten header" "the signer wrote on the proof or on the code"
 fault() { signs "${first[@]}"; sed -i "s#^\\(${rules//./[.]} *|.*\\)#\\1, session_01First#" "$at/$guard/authors.txt"; save Author session_01First; }
 a_case "a signer who wrote the rule behind the code" "the signer wrote on the proof or on the code"
 fault() { signs "${first[@]}"; echo "// Changed." >> "$at/src/toolchain/compiler/runtime/file_runtime.c"; save Change session_01First; }
@@ -127,6 +157,7 @@ fault() { statement=$code; signs "${first[@]}"; }
 a_case "a signature for another theorem" "the theorem has changed since"
 wait
 cat "$box".*.said
+cases=$((cases + 1))
 [ "$(cat "$box".*.said | wc -l)" = "$cases" ] || { echo "source-breaks: a case broke off" >&2; exit 1; }
 ! grep -h '^WRONG' "$box".*.said > /dev/null || exit 1
 echo "signatures on compiled code: $cases cases, 0 failed"
@@ -360,7 +391,9 @@ again; sed -i 's/^\([0-9]*\)\t[01]\t/\1\t2\t/' "$box"/target/proof/mutantkit/tim
 again; sed -i '1s/^/-- CONSTRUCTED, NOT YET PROVEN\n/' "$box/$path"; save x session_01Another; red "no proof that counts" "no theorem counts, so this run showed nothing"
 again; sed -i 's/^\(PROOF\t[^\t]*'"$theorem"'\t\)[0-9]*\t[0-9]*/\10\t0/' "$box/target/proof/mutantkit/$proof.log"; red "a theorem that no break was tried on" "$theorem does not hold up"
 again; echo "ONLY codegen.$proof.$theorem: no other code than codegen.CursorMath.outside meets it, proved by it says for every input what a.reader reads in the text" >> "$box/target/proof/mutantkit/$proof.log"
-echo "-- Changed." >> "$box/$tools/llvm_ops.lean"; save x session_01Another; red "a reader of the text that changed after the signatures" "on which its reading of the text rests, has changed since"
+echo "-- Changed." >> "$box/$tools/llvm_ops.lean"; save x session_01Another; red "a reader of the text that changed after the signatures" "what its reading of the text rests on has changed since"
+again; echo "ONLY codegen.$proof.$theorem: no other code than codegen.CursorMath.outside meets it, proved by it says for every input what a.reader reads in the text" >> "$box/target/proof/mutantkit/$proof.log"
+git -C "$box" update-ref refs/remotes/origin/main honest; red "a reading of a text, signed on main without its machine" "does not say for which machine it holds"
 again; echo "  LETS codegen.$proof.$theorem: outside, + for -, caught by codegen.$proof.nobodys" >> "$box/target/proof/mutantkit/$proof.log"
 red "a theorem that leans on an unsigned one" "it leaves a change to nobodys, which does not count: nobody signed it"
 

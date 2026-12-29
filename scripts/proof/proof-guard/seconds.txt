@@ -26,7 +26,7 @@ EmittedFlagPairs 119
 EmittedFlagPairsWasm 165
 EmittedFlatListGrowth 85
 EmittedFlatListRules 77
-EmittedHostRules 207
+EmittedHostRules 330
 EmittedLinuxDeadline 104
 EmittedListFusion 99
 EmittedListRules 106

@@ -12,7 +12,6 @@ root=${PROOF_ROOT:-$(cd "$(dirname "$0")/../.." && pwd)}
 here=$(cd "$(dirname "$0")" && pwd)
 source "$here/compiled-proofs.sh"
 signatures=scripts/proof/proof-guard/signatures.txt list="$guard/signatures.txt" signed="$work/signatures"
-translator=src/osprey/examples/proof/ir_lean
 base=$(git -C "$root" merge-base refs/remotes/origin/main HEAD) || { echo "check-signatures: without origin/main nobody can tell who signed" >&2; exit 2; }
 
 void() { echo "$1"; exit 0; }
@@ -92,7 +91,7 @@ wrote() {
 }
 # authors: `authors<TAB>file<TAB>who is left out` for every proof file and its code where authors.txt leaves somebody out.
 authors() {
-  { proof_files; rows "$guard/manifest.txt" | awk -F' [|] ' '$2 == "proof" && $3 !~ /\.md$/ { print $3 }' | tr ',' '\n' | sed 's/^ *//; s/[ #].*//'; } | sort -u |
+  { proof_files; cat "$verdicts"/*.signed/sources 2> /dev/null || true; rows "$guard/manifest.txt" | awk -F' [|] ' '$2 == "proof" && $3 !~ /\.md$/ { print $3 }' | tr ',' '\n' | sed 's/^ *//; s/[ #].*//'; } | sort -u |
     xargs -r -P "$(fitting 1)" -I{} bash "$here/check-signatures.sh" --authors {}
 }
 # ordinary INPUT: whether it is numbers only, and none that rules turn on: 0, 1, -1, a power of two or the end of a type. A flag is 0 or 1.
@@ -137,12 +136,26 @@ broken() {
   hash "$(without_comments "$code")"
 }
 
+# extra NAME < FIELDS: what a signature says after its eleven fields under `NAME:`.
+extra() { awk -F' [|] ' -v name="$1:" '{ for (i = 12; i <= NF; i++) if (index($i, name) == 1) { $0 = substr($i, length(name) + 1); gsub(/^ +| +$/, ""); print; exit } }'; }
+# same_machine WHAT MACHINE BROUGHT < FILES: whether the signer vouched for these files as they are now: the signature holds their fingerprint. Without
+# one, only the commit that brought the line tells what they were, and a squash loses it.
+same_machine() {
+  local files now
+  files=$(sort -u) now=$(fingerprint <<< "$files")
+  if [ -n "$2" ]; then [ "$2" = "$now" ] || void "$1 has changed since: its machine is $2, and here it is $now"
+  elif [ -z "$gate" ] && [ -n "$3" ]; then
+    while read -r file; do git -C "$root" diff --quiet "$3" -- "$file" || void "$1 has changed since: $file"; done <<< "$files"
+  else void "it does not say for which machine it holds. Here that is \`machine: $now\`"; fi
+}
+
 one() {
-  local line fields claim dir reader authors code lazy_code kind other brought gate module sources=()
+  local line fields claim dir adds machine authors code lazy_code kind other brought gate module sources=()
   line=$(sed -n "$1p" "$list") fields=$(rows - <<< "$line")
   [ "$(awk -F' [|] ' '{ print NF }' <<< "$fields")" -ge 11 ] || void "its line does not have every field"
-  IFS=$'\t' read -r name function signer proof_hash code_hash patch input lazy given proves valid adds < <(sed 's/ | /\t/g; s/\t\t/\t \t/g' <<< "$fields")
+  IFS=$'\t' read -r name function signer proof_hash code_hash patch input lazy given proves valid _ < <(sed 's/ | /\t/g; s/\t\t/\t \t/g' <<< "$fields")
   input=$(xargs <<< "$input")
+  adds=$(extra adds <<< "$fields") machine=$(extra machine <<< "$fields")
   proof=${name%%#*} theorem=${name#*#} proof_name=$(basename "${name%%#*}" .lean) dir="$signed/$1"
   answer="$verdicts/$proof_name.answer"
   [[ $signer =~ ^session_[A-Za-z0-9]+$ ]] || void "its signer is no session"
@@ -154,7 +167,7 @@ one() {
   [ "$proof_hash" = "$(hash "$(cut -f3 <<< "$claim")")" ] || void "the theorem has changed since"
   [ "$code_hash" = "$(hash "$(cut -f4 <<< "$claim")")" ] || void "the code has changed since"
   ! grep -qxF "unexplained"$'\t'"$theorem"$'\t' "$answer" || void "the comment of the theorem does not say what goes wrong for a user if it is false"
-  ! grep -qxF "restates"$'\t'"$theorem"$'\t' "$answer" || [[ $adds == adds:?* ]] || void "the theorem looks like its definition written again, and the signature does not say what it adds"
+  ! grep -qxF "restates"$'\t'"$theorem"$'\t' "$answer" || [ -n "$adds" ] || void "the theorem looks like its definition written again, and the signature does not say what it adds"
   [ "$(xargs <<< "${given#given:}")" = none ] || void "it names something that the theorem assumes, and a theorem that counts assumes nothing"
   [ "$(wc -w <<< "${proves#proves:}")" -ge 8 ] && [ "$(wc -w <<< "${valid#valid:}")" -ge 8 ] || void "its comment explains nothing"
   gate=$(gate_of "$proof_name")
@@ -180,17 +193,14 @@ one() {
   else git -C "$root" show "$base:$signatures" 2> /dev/null | grep -xF -- "$line" > /dev/null || void "nobody committed it"; fi
   # A claim about a text that the code writes says what a library reads in it. The signer vouches for that reader as it was then [PROOF-GUARD-READER].
   if grep "^ONLY $theorem: .* reads in the text$" "$verdicts/$proof_name.log" > /dev/null; then
-    while IFS='=' read -r _ reader; do
-      [ "$reader" = "$root/$source" ] || git -C "$root" diff --quiet "${brought:-$base}" -- "$reader" || void "${reader#"$root/"}, on which its reading of the text rests, has changed since"
-    done < <(reached=""; stands_on "$root/$proof")
+    same_machine "what its reading of the text rests on" "$machine" "$brought" < <(reached=""; stands_on "$root/$proof" | sed "s#^[^=]*=$root/##" | grep -vxF "$source")
   fi
   # What compiled code means is what the library under the proof says each instruction does, and what the translator makes of it. The signer vouched for both
   # as they were then [PROOF-GUARD-MACHINE].
   if [ -n "$gate" ]; then
     mapfile -t beside < <(reached=""; stands_on "$verdicts/$proof_name.signed/$(basename "$patch" .patch).lean" 2> /dev/null)
-    while IFS= read -r reader; do
-      git -C "$root" diff --quiet "${brought:-$base}" -- "$reader" || void "${reader#"$root/"}, on which the meaning of the compiled code rests, has changed since"
-    done < <(printf '%s\n' "${beside[@]#*=}" "$root/$translator" | grep .)
+    [ -s "$verdicts/$proof_name.signed/translator" ] || void "nothing here says what translated its code"
+    [ ! -s "$verdicts/$proof_name.signed/$(basename "$patch" .patch).lean" ] || same_machine "what the meaning of the compiled code rests on" "$machine" "$brought" < <(cat "$verdicts/$proof_name.signed/translator"; printf '%s\n' "${beside[@]#*="$root/"}" | grep .)
   else mapfile -t beside < <(reached=""; stands_on "$root/$source"); fi
   ulimit -s 512000 2> /dev/null || true
   rm -rf "${dir:?}"
@@ -243,7 +253,7 @@ remembered() {
 # copied LINE LINE: whether one signature has the words of the other: more than three in ten runs of three words are the same.
 copied() {
   local one
-  for one in "$1" "$2"; do sed -n "${one}p" "$list" | rows - | awk -F' [|] ' '{ print tolower($10 " " $11 " " $12) }' | sed 's/proves:\|valid:\|adds://g' | grep -oE '[[:alnum:]]+' | awk 'NR > 2 { print a, b, $0 } { a = b; b = $0 }' | sort -u; echo =; done |
+  for one in "$1" "$2"; do sed -n "${one}p" "$list" | rows - | awk -F' [|] ' '{ print tolower($10 " " $11 " " ($12 ~ /^machine:/ ? "" : $12)) }' | sed 's/proves:\|valid:\|adds://g' | grep -oE '[[:alnum:]]+' | awk 'NR > 2 { print a, b, $0 } { a = b; b = $0 }' | sort -u; echo =; done |
     awk '$0 == "=" { part++; next } { count[part + 0]++; if (part) { if ($0 in seen) same++ } else seen[$0] } END { least = count[0] < count[1] ? count[0] : count[1]; exit !(least == 0 || same * 10 > least * 3) }'
 }
 
