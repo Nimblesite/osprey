@@ -12,7 +12,8 @@
       No other list or index is covered.
    2. `safeIf(xs, x, cond)`: conditional ARC branch/phi join — on `true`, appends
       in place, or copies and releases the old list exactly once; on `false`, transfers `xs` without
-      releasing it (zero leaks, zero UAF on both paths for ALL `xs` and `x`).
+      releasing it (zero leaks, zero UAF on both paths, for all `x` and all `xs` that the caller alone owns, kept
+      as a trie or flat).
    3. `main()`: end-to-end list builder + `safeIf` + `safeGet` returns `10` with
       zero live heap blocks after ARC teardown.
 
@@ -34,9 +35,10 @@ import EmittedBoundsPhiMod
 namespace EmittedBoundsAndPhi
 open LlvmSubset
 
-/-- Initial heap holding one scalar list `xs` at allocation 0. -/
-def oneList (xs : List Val) : St :=
-  St.empty.allocated true 0 0 [] (.list xs false false)
+/-- Initial heap holding one scalar list `xs` at allocation 0. `room` is how the runtime stores it: `0` for a
+    trie, or else flat, in one run of slots with room for that many elements. -/
+def oneList (xs : List Val) (room : Nat) : St :=
+  St.empty.allocated true 0 room [] (.list xs false false)
 
 /-- Observable `Result<int, IndexOutOfBounds>`: `(tag, value, hasErrorObj)`. -/
 structure GetSeen where
@@ -47,7 +49,7 @@ structure GetSeen where
 
 def observeGet (xs : List Val) (i : Int) : Option GetSeen :=
   match runFn EmittedBoundsPhiMod.module 8 EmittedBoundsPhiMod.«safeGet(ptr,i64)»
-      [.ptr 0 0, .int i] (oneList xs) with
+      [.ptr 0 0, .int i] (oneList xs 0) with
   | .ok (.ptr b 0, after) => do
     let blk ← after.mem[b]?
     let hasErr := match blk.cells.lookup 16 with
@@ -88,37 +90,43 @@ structure IfSeen where
   freed : Nat
   deriving DecidableEq, Repr
 
-def observeIf (xs : List Val) (x : Int) (cond : Bool) : Except Fault IfSeen :=
+def observeIf (xs : List Val) (room : Nat) (x : Int) (cond : Bool) : Except Fault IfSeen :=
   (runFn EmittedBoundsPhiMod.module 16 EmittedBoundsPhiMod.«safeIf(ptr,i64,i1)»
-      [.ptr 0 0, .int x, .int (if cond then 1 else 0)] (oneList xs)).map fun (v, s) =>
+      [.ptr 0 0, .int x, .int (if cond then 1 else 0)] (oneList xs room)).map fun (v, s) =>
     let heap := s.mem.filter (·.heap)
     let res := match v with
       | .ptr b 0 => (s.mem[b]?).map (·.obj)
       | _ => none
     ⟨res, (heap.filter (·.live)).map fun b => (b.obj, b.rc), (heap.filter (!·.live)).length⟩
 
-/-- Whether the runtime writes one more element into the list `xs` itself: it is a list with one owner, not
-    empty, and its trie has room ([BUILTIN-LIST-APPEND]). If not, the list is copied into a longer one and freed. -/
-def fits (xs : List Val) : Bool := !xs.isEmpty && trieHasRoom xs.length
+/-- Whether the runtime writes one more element into the list `xs` itself, given that the caller alone owns it
+    ([BUILTIN-LIST-APPEND]). A trie must hold an element already and have room; a flat list must have a free slot.
+    If not, the list is copied into a longer one and freed. -/
+def fits (xs : List Val) (room : Nat) : Bool :=
+  if Nat.beq room 0 then !xs.isEmpty && trieHasRoom xs.length else Nat.blt xs.length room
 
-/-- For EVERY list `xs`, EVERY scalar `x`, and BOTH branches of `cond`, the compiler's `--memory=arc` IR returns
+/-- For EVERY list `xs` that the caller alone owns, kept as a trie or flat with any `room`, EVERY scalar `x`, and
+    BOTH branches of `cond`, the compiler's `--memory=arc` IR returns
     the right list with `rc = 1` and nothing else alive. On `true` the old list became it, or was freed exactly
     once; on `false` nothing is freed.
     If false: one branch leaks the list, frees it twice, or frees the one it returns. -/
-theorem safeIf_both_branches (xs : List Val) (x : Int) (cond : Bool) :
-    observeIf xs x cond =
+theorem safeIf_both_branches (xs : List Val) (room : Nat) (x : Int) (cond : Bool) :
+    observeIf xs room x cond =
       .ok (if cond then
           ⟨some (.list (xs ++ [.int x]) false false),
-           [(.list (xs ++ [.int x]) false false, 1)], if fits xs then 0 else 1⟩
+           [(.list (xs ++ [.int x]) false false, 1)], if fits xs room then 0 else 1⟩
         else
           ⟨some (.list xs false false),
            [(.list xs false false, 1)], 0⟩) := by
   cases cond with
   | false => kernel_rfl
   | true =>
-    cases xs with
-    | nil => kernel_rfl
-    | cons first rest => kernel_split (fits (first :: rest))
+    cases room with
+    | succ slots => kernel_split (fits xs slots.succ)
+    | zero =>
+      cases xs with
+      | nil => kernel_rfl
+      | cons first rest => kernel_split (fits (first :: rest) 0)
 
 /-! ### 3. `main()` (end-to-end list builder + `safeIf` + `safeGet` + ARC teardown) -/
 
