@@ -569,24 +569,16 @@ fresh; real_audit; put src/later.c <<< '// int later(void) { return 0; }'; put p
 fails "a target that only a comment names" "src/later.c has no definition of later, so there is nothing for proof/waiting/Later.lean to generate"
 fresh; real_audit; put src/later.c <<< $'int run(void) {\n    return later(0);\n}'; put proof/waiting/Later.lean <<< "/- $banner"$'\n'"   Would generate: src/later.c#later -/"$'\n''theorem later : True := trivial'
 fails "a target that only a call names" "src/later.c has no definition of later, so there is nothing for proof/waiting/Later.lean to generate"
-# [PROOF-GUARD-WAITING] A score may not read the waiting folder. The score table may count its files.
-fresh; real_audit; put proof/osprey-proof-coverage/src/figures.rs <<< 'pub fn score() -> usize { std::fs::read_dir("src/toolchain/benchmarks/proof/waiting/").map_or(0, Iterator::count) }'
-fails "a score that reads the waiting folder" "proof/osprey-proof-coverage/src/figures.rs reads the waiting folder: no score may"
-fresh; real_audit; put proof/osprey-proof-coverage/src/table.rs <<< $'pub fn row(repo: &Path) -> usize {\n    waiting(repo)\n}'
-passes "the score table counting the waiting folder"
-
-# [PROOF-GUARD-WAITING] Score code may not read the waiting folder through any route the guard can see.
-fresh; real_audit; put proof/osprey-proof-coverage/src/figures.rs <<< 'pub fn score() -> usize { walk("src/toolchain/benchmarks/proof") }'
-fails "a score that walks the proof folder above waiting" "walks the proof folder above the waiting folder"
-fresh; real_audit; put proof/osprey-proof-coverage/src/manifest.rs <<< 'pub fn score() -> usize { walk("x/proof/waiting/") + 1 }'
-fails "a score hidden in manifest.rs" "proof/osprey-proof-coverage/src/manifest.rs reads the waiting folder"
+# [PROOF-GUARD-WAITING] A score may not read the waiting folder.
 fresh; real_audit; put scripts/score-run.sh <<< 'lean src/toolchain/benchmarks/proof/waiting/Later.lean'
 fails "a score script that compiles a waiting file" "scripts/score-run.sh reads the waiting folder"
+fresh; real_audit; put scripts/score-run.sh <<< 'find "src/toolchain/benchmarks/proof" -exec lean {} +'
+fails "a score that walks the proof folder above waiting" "walks the proof folder above the waiting folder"
 
 # [PROOF-GUARD-KIND] Nobody types in what a proof is.
 for typed in proves-source proves-ir explains; do
   fresh; edit guard/manifest.txt "s#MathProofs.lean | proof#MathProofs.lean | $typed#"
-  fails "a proof typed in as $typed" "nobody types in what a proof is, so write 'proof' in guard/manifest.txt and let the score tool promote it: proofs/MathProofs.lean"
+  fails "a proof typed in as $typed" "nobody types in what a proof is, so write 'proof' in guard/manifest.txt and let it count when it passes: proofs/MathProofs.lean"
 done
 
 echo "proof-guard.test: $cases cases, $failed failed"

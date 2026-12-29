@@ -1,4 +1,4 @@
-//! [PROOF-COVERAGE-C] Function definitions in C source. Comments, string and
+//! [CI-CODE-RULES] Function definitions in C source. Comments, string and
 //! character literals and preprocessor lines are blanked first (newlines kept,
 //! so line numbers hold); then every `{` at file scope whose head ends in a
 //! parameter list and holds no `=` opens a function body.

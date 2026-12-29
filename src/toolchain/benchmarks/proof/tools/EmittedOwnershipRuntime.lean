@@ -1,8 +1,8 @@
 /- ⚠️⚠️⚠️ IR PROOF, NOT COUNTED YET ⚠️⚠️⚠️
 
    Nothing in this file counts as a proof of Osprey, and nothing may cite it as one.
-   Why not yet: a theorem counts only when the score tool passes it and two agents have signed it
-   ([PROOF-GUARD-SIGNED]). `proof-coverage kinds` says for each theorem what is missing. -/
+   Why not yet: a theorem counts only when MutantKit passes it and two agents have signed it
+   ([PROOF-GUARD-SIGNED]). -/
 /- [IR-LEAN-OWNERSHIP-RT] [MEM-OWNERSHIP-STATIC] [FAILURE-EXPLICIT]
    Proves the compiled C runtime of `src/toolchain/compiler/runtime/memory_ownership.c`
    (including `arc_request` from `memory_tracked_heap.h`, shared with `memory_arc.c`):

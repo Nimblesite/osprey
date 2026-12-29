@@ -1,11 +1,9 @@
 # Every project's coverage gates: its test coverage threshold and its formal
 # verification figures, one node per project. Implements [COVERAGE-PER-PROJECT]
-# and [PROOF-COVERAGE-RATCHET].
+# and [PROOF-GUARD-RATCHET].
 #
 # `src/toolchain/schemas/coverage.td` is the only definition of these types; the data
-# is `coverage-thresholds.json`. `make models` generates
-# `src/toolchain/benchmarks/proof/osprey-proof-coverage/src/thresholds_model.rs` from
-# it; never edit the Rust. The generator's conventions are listed at the top of
+# is `coverage-thresholds.json`. No code is generated from it now. The generator's conventions are listed at the top of
 # `src/toolchain/schemas/ast.td`; `#: attr X` above a type puts `#[X]` on the type.
 typeDiagram
 
@@ -26,7 +24,7 @@ type Thresholds {
     # that ends in `_ungated` holds projects that no test coverage gate measures.
     projects: Map<String, Map<String, Project>>
     # What main recorded of the example programs before proofs were signed. No
-    # measurement or score reads it [PROOF-COVERAGE-UNSIGNED-RECORD].
+    # measurement or score reads it [PROOF-GUARD-UNSIGNED-RECORD].
     #: attr serde(default)
     unsigned_example_proofs: Option<UnsignedRecord>
 }

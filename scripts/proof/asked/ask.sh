@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # [PROOF-GUARD-COMPILES] Code in a Lean file can run while Lean compiles it, so the file is asked before that. This folder stands
-# first on the PATH of every gate, of the guard and of the score tool: its `lean` asks Compiles.lean about a file and only then has
+# first on the PATH of every gate and of the guard: its `lean` asks Compiles.lean about a file and only then has
 # the real one compile it, contained, and its `lake` has every module built by that `lean`. Source it: it takes the folder off the
 # PATH again.
 root=$(cd "$(dirname "${BASH_SOURCE[0]}")/../../.." && pwd -P)

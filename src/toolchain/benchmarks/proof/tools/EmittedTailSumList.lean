@@ -1,8 +1,8 @@
 /- ⚠️⚠️⚠️ IR PROOF, NOT COUNTED YET ⚠️⚠️⚠️
 
    Nothing in this file counts as a proof of Osprey, and nothing may cite it as one.
-   Why not yet: a theorem counts only when the score tool passes it and two agents have signed it, and none here is
-   signed ([PROOF-GUARD-SIGNED]). `proof-coverage kinds` says for each theorem what is missing. -/
+   Why not yet: a theorem counts only when MutantKit passes it and two agents have signed it, and none here is
+   signed ([PROOF-GUARD-SIGNED]). -/
 /- [IR-LEAN-TCO-INLINE-ALL] `tailSumList_all`: for EVERY list of integers shorter than 2^62, the code the compiler
    emitted under `--memory=arc` for `tailSumList` in `src/osprey/examples/proof/safety/tco_and_inline.osp`, called as
    `tailSumList(xs, 0, 0)`, returns the sum of the elements wrapped to 64 bits, within `8 * length + 6` blocks plus

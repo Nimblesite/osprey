@@ -30,7 +30,7 @@ theorem half_le (n : Nat) : half n ≤ n := by unfold half; omega
 def undone (n : Nat) : Nat := half (double n)
 theorem undone_id (n : Nat) : undone n = n := by unfold undone half double; omega
 EOF
-# [PROOF-COVERAGE-ANY-INPUT] True of the shipped code, and only of the inputs that somebody picked; the last two are about any.
+# [PROOF-GUARD-ANY-INPUT] True of the shipped code, and only of the inputs that somebody picked; the last two are about any.
 cat > Chosen.lean <<'EOF'
 import Shipped
 theorem one_input : double 5 = 10 := rfl

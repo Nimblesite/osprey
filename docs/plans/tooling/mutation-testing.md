@@ -4,19 +4,24 @@
 
 Change Osprey code on purpose, then ask two things: does a unit test fail, and does the statement of a proof become false? A change that neither one notices is a gap. Both halves are required.
 
-The engine exists: [MutantKit](https://github.com/Nimblesite/mutantkit), written in Osprey. It already changes `.osp` and `.ospml` code, runs a test command on each change and writes the report. Its [framework plan](https://github.com/Nimblesite/mutantkit/blob/main/docs/plans/framework.md) has `osprey mutate` as an open item (`[MIGRATE-OSPREY]`). Nothing in it covers proofs. This plan extends MutantKit to proofs. It does not start a second engine.
+The engine exists: [MutantKit](https://github.com/Nimblesite/mutantkit), written in Osprey. It already changes `.osp` and `.ospml` code, runs a test command on each change and writes the report. Its [framework plan](https://github.com/Nimblesite/mutantkit/blob/main/docs/plans/framework.md) has `osprey mutate` as an open item (`[MIGRATE-OSPREY]`). This plan starts no second engine.
 
-## The score tool stays [MUTATION-TESTING-SCORE-TOOL]
+## Proofs [MUTATION-TESTING-JOB]
 
-The score tool already does the proof half for the Lean sources that code is generated from. `Audit.lean` takes the shipped code away and refuses a statement that still holds. `proof-coverage breaks` makes one change at a time, `Useless.lean` makes several functions useless together, and `Breaks.lean` looks for an input that makes a statement false ([`scripts/proof/proof-guard/`](../../../scripts/proof/proof-guard)). On 28 December it refused `shields_roundtrip`, which stays true when both of its functions do nothing. [Mutate.lean](https://github.com/jubnzv/Mutate.lean) passed it. MutantKit calls the score tool for proofs, and the score tool keeps deciding which proofs count.
+**No check in CI judges a proof now.** The old score tool is deleted, and MutantKit takes its place. Its judge of Lean proofs exists ([its spec](https://github.com/Nimblesite/mutantkit/blob/main/docs/specs/proofs.md)). Missing here:
+
+- [ ] A MutantKit release with a ready binary, pinned here by version and checksum.
+- [ ] A CI job that runs it on every proof file in `manifest.txt`. It is red on planted fakes, on a run that made no break, and on a file it did not reach. For each proof it prints the breaks made, the breaks caught and the verdict.
+- [ ] Both signers' breaks applied again on every run, and the signatures and authors checked ([PROOF-GUARD-SIGNED](../../specs/tooling/ProofGuard.md#two-signatures-proof-guard-signed)).
+- [ ] The [scores](../../specs/tooling/ProofGuard.md#scores-proof-guard-scores) worked out from its verdicts, from zero on every run.
 
 ## What it has to do [MUTATION-TESTING]
 
-- [ ] **First: `x = x` is refused at once [MUTATION-TESTING-EMPTY].** A statement that stays true when the shipped code is taken away says nothing about it, and no change can ever make it false. MutantKit refuses it before it makes a single change, by asking `Audit.lean`, and reports it as a failure with the name of the proof. The run is red even when every other proof is good. `audit.test.sh` holds the planted cases, and MutantKit has to refuse every one of them; no new ones are written.
+- [ ] **First: `x = x` is refused at once [MUTATION-TESTING-EMPTY].** A statement that stays true when the shipped code is taken away says nothing about it, and no change can ever make it false. MutantKit refuses it before it makes a single change, and reports it as a failure with the name of the proof. The run is red even when every other proof is good.
 - [ ] **A proof that catches nothing is refused [MUTATION-TESTING-SILENT]:** when changes were made to the code behind a proof and none made its statement false, the run fails and names it.
 - [ ] **Unit tests [MUTATION-TESTING-TESTS]:** finish MutantKit's `osprey-test` runner and the `osprey mutate` preset, and run them on every package here.
-- [ ] **Proofs [MUTATION-TESTING-PROOFS]:** a second MutantKit runner that puts the changed code in front of the score tool. The change is caught only when the score tool shows an input that makes the statement false. A proof script that stops working, or a check that runs out of time, is reported as undecided and never as caught.
-- [ ] **Changes made together [MUTATION-TESTING-CHANGES]:** several functions made useless at once, as `Useless.lean` does. MutantKit makes one change at a time today.
+- [ ] **Proofs [MUTATION-TESTING-PROOFS]:** a change is caught only when an input shows that the statement is false. A proof script that stops working, or a check that runs out of time, is reported as undecided and never as caught.
+- [ ] **Changes made together [MUTATION-TESTING-CHANGES]:** several functions made useless at once.
 - [ ] **Report [MUTATION-TESTING-REPORT]:** each change is caught by a test, by a proof, by both or by neither, with its file and line. Tests and proofs get a figure each, never one figure for both.
 
 ## What the research says [MUTATION-TESTING-RESEARCH]

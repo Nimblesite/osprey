@@ -3,7 +3,7 @@ suite translates.
 
 Writes src/osprey/packages/ir_lean/tests/expected.py, which the suite compares the
 translator's coverage rows and declared-extern names against ([PORT-TEST-ORACLE],
-spec 0043, [PROOF-COVERAGE-IR]). The translator itself is original Osprey; what the
+spec 0043, [IR-LEAN-COVERAGE]). The translator itself is original Osprey; what the
 oracle pins is the reading it rests on, through xDSL at the commit
 src/osprey/packages/xdsl/NOTICE.md names (efd7a0e7):
 `python -I src/osprey/packages/testing/oracle/oracle.cpython ir_lean`.

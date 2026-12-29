@@ -35,7 +35,7 @@ const LIBRARY = 'projects.c_runtime.list.formal_verification.ir_to_lean'
 const PROGRAM = 'projects.example_programs.p.formal_verification.ir_to_lean'
 const TOTAL = 'projects.scores.c_runtime.formal_verification.ir_to_lean'
 
-test('[PROOF-COVERAGE-RATCHET] what is proven never drops; a percentage holds in a total and from 30%', () => {
+test('[PROOF-GUARD-RATCHET] what is proven never drops; a percentage holds in a total and from 30%', () => {
   assert.deepEqual(drops(before, before), [])
   for (const [after, why] of [
     [proofs(figure(3, 10, [...BOTH, 'safeMul']), figure(2, 4, BOTH), figure(3, 100)), 'a new proof is the ratchet working'],
@@ -52,7 +52,7 @@ test('[PROOF-COVERAGE-RATCHET] what is proven never drops; a percentage holds in
   assert.deepEqual(drops(before, weaker), ['projects.c_runtime.list.threshold: 99 -> 98'], 'test thresholds keep their own ratchet')
 })
 
-test('[PROOF-COVERAGE-RATCHET] no proven name disappears and no project hides a figure', () => {
+test('[PROOF-GUARD-RATCHET] no proven name disappears and no project hides a figure', () => {
   const swapped = proofs(figure(2, 10, ['safeAdd', 'zero']), figure(2, 4, BOTH), figure(2, 100))
   assert.deepEqual(drops(before, swapped), [`${LIBRARY}.names lost safeSub`], 'a proof traded for another is lost')
   assert.deepEqual(proofsLost(before, { projects: {} }).length, 4, 'deleting a project loses every proof')
@@ -62,7 +62,7 @@ test('[PROOF-COVERAGE-RATCHET] no proven name disappears and no project hides a 
   assert.deepEqual(figuresDropped(hidden, before), [], 'a project gaining a figure is the ratchet working')
 })
 
-test('[PROOF-COVERAGE-UNSIGNED-RECORD] the old figures for the example programs stay whole, and nothing in them may change', () => {
+test('[PROOF-GUARD-UNSIGNED-RECORD] the old figures for the example programs stay whole, and nothing in them may change', () => {
   const recorded = { p: { ir: 50, ir_proved: BOTH }, q: { ir: 75, ir_proved: ['zero'] } }
   const now = { ...structuredClone(before), [RECORD]: { programs: recorded } }
   assert.deepEqual(drops(now, structuredClone(now)), [])

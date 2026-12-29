@@ -1,6 +1,6 @@
 # [PROOF-GUARD] What ties each proof file to the code users run: `path | kind | evidence | runner`.
-# Nobody types in what a proof is. Every `proof` is explanatory until `make _test_proof_coverage` promotes its theorems, from zero, on
-# every run. scripts/proof/proof-guard.sh explains the lines and docs/specs/tooling/ProofGuard.md how to add a proof.
+# Nobody types in what a proof is. Every `proof` is explanatory until MutantKit passes its theorems and
+# two agents have signed them. scripts/proof/proof-guard.sh explains the lines and docs/specs/tooling/ProofGuard.md how to add a proof.
 
 # Lean that ships: `osprey math` compiles these files into the packages, and the theorems about them.
 src/osprey/packages/math/src/AffineMap.lean | source | src/osprey/packages/math/tests/main.ospml |
@@ -154,10 +154,6 @@ src/toolchain/benchmarks/proof/tools/WindowsDeadlineSteps.lean | lemmas | Window
 scripts/proof/proof-guard/Audit.lean | tool | the auditor itself | _test_tictactoe_proof
 scripts/proof/proof-guard/Compiles.lean | tool | refuses proof files that run code while Lean compiles them | _test_tictactoe_proof
 scripts/proof/proof-guard/Stated.lean | tool | refuses a compiled module that is not its source's | _test_tictactoe_proof
-scripts/proof/proof-guard/Sampling.lean | tool | the values that Breaks.lean and Holes.lean try | _test_tictactoe_proof
-scripts/proof/proof-guard/Useless.lean | tool | the useless copies of code that Breaks.lean tries | _test_tictactoe_proof
-scripts/proof/proof-guard/Breaks.lean | tool | looks for numbers that make a theorem false on broken code | _test_tictactoe_proof
-scripts/proof/proof-guard/Holes.lean | tool | looks for inputs that a theorem says nothing about | _test_tictactoe_proof
 src/toolchain/benchmarks/proof/tools/EffectFunction.lean | tool | what programs with effect functions answer, for the compiler to contradict | _test_gate_effect-function
 src/toolchain/benchmarks/proof/tools/EffectFunctionTable.lean | tool | writes programs with effect functions, for the compiler to run or refuse | _test_gate_effect-function
 src/toolchain/benchmarks/proof/tools/RuntimeTable.lean | tool | prints what the model of the C runtime answers, for the runtime to contradict | _test_gate_runtime-table
@@ -239,10 +235,6 @@ src/osprey/examples/proof/openai/upstream/Stacks.lean | fixture | src/osprey/exa
 src/osprey/examples/proof/openai/upstream/WordSeedPowerExecution.lean | fixture | src/osprey/examples/proof/openai/corpus.json |
 src/osprey/examples/proof/openai-number-theory/lean/FiveColorOrientation.lean | fixture | src/osprey/examples/proof/openai/corpus.json |
 src/osprey/examples/proof/lean-core/tools/axiom_types.lean | fixture | src/osprey/examples/proof/lean-core/tools/build_corpus.py |
-scripts/proof/own-check/calls.lean | fixture | scripts/proof/own-check.test.sh |
-scripts/proof/own-check/CallsProofs.lean | fixture | scripts/proof/own-check.test.sh |
-scripts/proof/own-check/answers.lean | fixture | scripts/proof/own-check.test.sh |
-scripts/proof/own-check/AnswersProofs.lean | fixture | scripts/proof/own-check.test.sh |
 src/toolchain/benchmarks/proof/tools/TicTacToe.lean | fixture | scripts/proof/tictactoe.sh |
 src/toolchain/crates/osprey-math/tests/fixtures/Kernels.lean | fixture | src/toolchain/crates/osprey-math/tests/generate.rs |
 

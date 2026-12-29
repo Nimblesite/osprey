@@ -6,7 +6,7 @@ functions whose symbol starts with one of them are translated; the rest keep
 their position as empty functions. A file that cannot be read or parsed
 prints one `IR-LEAN-FAILED` line, which is not Lean.
 
-With `--coverage` ([PROOF-COVERAGE-IR]) it prints, instead of Lean, one
+With `--coverage` ([IR-LEAN-COVERAGE]) it prints, instead of Lean, one
 `IR-LEAN-COVERAGE` row per defined function: its instruction count, whether
 this translation covers it, and its Lean names.
 """

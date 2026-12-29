@@ -130,11 +130,11 @@ test('main reseeds its caches only after a merge that changed code', () => {
   assert.match(action, /elif \[\[ "\$GITHUB_EVENT_NAME" == push && ! "\$\{PUSH_BEFORE:-0\}" =~ \^0\+\$ \]\]; then\n +git fetch --no-tags --depth=1 origin "\$PUSH_BEFORE"\n +git diff --no-renames --name-only -z "\$PUSH_BEFORE" HEAD -- \| node scripts\/ci\/ci-scope\.mjs\n/)
 })
 
-// [PROOF-COVERAGE-RATCHET] The Lean proof sources live under src/toolchain/benchmarks/proof, a `benchmarks`
+// The Lean proof sources live under src/toolchain/benchmarks/proof, a `benchmarks`
 // change: every job that needs `build` and runs on benchmarks must find `build` running too, or it skips.
 test('a job gated on benchmarks never waits on a build that skips them', () => {
   const buildIf = ciJob('build').match(/^    if: (.+)$/m)[1]
-  for (const name of ['test-proof', 'test-proof-coverage']) {
+  for (const name of ['test-proof', 'test-proof-lemmas']) {
     const body = ciJob(name)
     assert.match(body, /needs\.changes\.outputs\.benchmarks == 'true'/, name)
     assert.match(body, /needs: \[changes, build[,\]]/, name)

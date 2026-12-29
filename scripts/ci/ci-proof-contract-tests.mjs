@@ -90,18 +90,10 @@ function assertProofGraph(proof) {
   }
   assert.doesNotMatch(graph, /^_test_gate_list-rules-ir-lean:/m)
   assert.match(graph, /^_test_list_rules_proofs:\n(\t[^\n]+\n)*\t[^\n]*proof-guard\.sh --audit _test_list_rules_proofs$/m)
-  // [PROOF-COVERAGE-RATCHET] [COVERAGE-PER-PROJECT] The coverage gate holds each
-  // project's figure to exactly its committed floor (never a bare minimum), and no
-  // figure or proved symbol drops below main's.
-  assert.match(graph, /proof-coverage-sum --ratchet \$\(PROOF_COVERAGE_FLOOR\) \$\(PROOF_COVERAGE_DIR\)/)
-  // [PROOF-COVERAGE-SCORES] One floor over everything would add different scores together.
-  assert.doesNotMatch(graph, /proof-coverage-sum --min/)
+  // [PROOF-GUARD-RATCHET] [COVERAGE-PER-PROJECT] No recorded figure or proven name drops below main's.
   assert.match(readFileSync('scripts/ci/verify-threshold-ratchet.mjs', 'utf8'), /\[\.\.\.lowered\(before, current\), \.\.\.proofsLost\(before, current\), \.\.\.figuresDropped\(before, current\), \.\.\.recordChanged\(before, current\)\]/)
   assert.match(readFileSync('.github/workflows/ci.yml', 'utf8'), /node scripts\/ci\/verify-threshold-ratchet\.mjs FETCH_HEAD/)
-  // [PROOF-COVERAGE-IR] Every IR-to-Lean gate runs in
-  // exactly one part of the proof job and uploads its translation, and the
-  // coverage job runs only after all of them (its cross-check reads their runs),
-  // on the prebuilt tools, and can never be skipped or soft-failed.
+  // Every IR-to-Lean gate runs in exactly one part of the proof job.
   const gates = graph.match(/^IR_LEAN_GATES := (.+)$/m)[1].split(' ')
   // [PROOF-GUARD-AUDIT] The guard questions the proofs of every gate right after its commands, and those of
   // the garbage-collected builds and second modules once more, each in the row that runs its gate.
@@ -137,34 +129,15 @@ function assertProofGraph(proof) {
   assert.deepEqual([...split].sort(), gates.flatMap((gate) => backends.map((backend) => `_test_gate_${gate} ${backend}`)).sort(),
     'each gate runs on each backend in exactly one part')
   assert.match(readFileSync('scripts/proof/replay.sh', 'utf8'), /for backend in \$\{PROOF_BACKENDS:-gc arc wasm\}; do/)
-  assert.match(proof, /path: \|\n\s+target\/proof\/\*\/emitted\/\n\s+target\/proof\/lemmas\/\n\s+if-no-files-found: error/)
+  // [PROOF-GUARD-LEMMAS] Each part hands over the lemmas its proofs need, and one job after all of them asks for the ones none does.
+  assert.match(proof, /name: proof-lemmas-\$\{\{ strategy\.job-index \}\}\n\s+path: target\/proof\/lemmas\/\n\s+if-no-files-found: error/)
   const ci = readFileSync('.github/workflows/ci.yml', 'utf8')
-  const coverage = ci.slice(ci.indexOf('  test-proof-coverage:'), ci.indexOf('\n  test-proof-breaks:'))
-  assert.match(coverage, /needs: \[changes, build, test-proof, test-proof-parts\]/)
-  assert.match(coverage, /pattern: proof-emitted-\*\n\s+path: target\/proof\n\s+merge-multiple: true/)
-  assert.match(coverage, /run: make _test_proof_coverage SCORE_PARTS=target\/score-parts\n\s+env:\n\s+OSPREY_PREBUILT: "1"\n/)
-  assert.doesNotMatch(coverage, /continue-on-error|if: always\(\)/)
-  assert.match(ci, /^      - test-proof-coverage$/m)
-  assert.doesNotMatch(graph, /proof-coverage-sum[^\n]*\|\||proof-coverage repo[^\n]*\|\|/)
-  const crosscheck = readFileSync('src/toolchain/benchmarks/proof/osprey-proof-coverage/src/cli.rs', 'utf8')
-  assert.match(crosscheck, /crate::crosscheck::check\(repo, &gates, &reports\)\?;/, 'repo always cross-checks the gate runs')
-  // [PROOF-COVERAGE-ONE-RUN] The figures come from one complete run, which translates and breaks everything itself.
-  assert.match(graph, /^_test_proof_coverage: _proof_coverage_reports\n\ttarget\/release\/proof-coverage-sum --ratchet [^\n]+\n\ttarget\/release\/proof-coverage kinds$/m)
-  assert.match(graph, /^_proof_coverage_reports: _proof_coverage_tools\n\tOSPREY_PREBUILT=1 bash scripts\/proof\/score-run\.sh \$\(if \$\(SCORE_PARTS\),--join \$\(SCORE_PARTS\)\)$/m)
-  const run = readFileSync('scripts/proof/score-run.sh', 'utf8')
-  assert.match(run, /&& translator [^\n]*\n[^\n]*release-ir\.sh[^\n]*\n[^\n]*compiled-proofs\.sh /)
-  assert.match(run, /measure repo --osprey [^\n]*--ir-lean "\$ir_lean" /)
-  // [PROOF-COVERAGE-PARTS] The parts of the run are the compiled proofs and every share of the others, and the coverage job
-  // joins what all of them signed.
-  const parts = ci.slice(ci.indexOf('  test-proof-parts:'), ci.indexOf('  test-proof-coverage:'))
-  const [compiled, ...shares] = parts.match(/part: \[(.+)\]/)[1].split(', ')
-  assert.equal(compiled, 'compiled')
-  assert.deepEqual(shares, shares.map((_, i) => `${i + 1}/${shares.length}`))
-  assert.match(parts, /run: bash scripts\/proof\/score-run\.sh --part \$\{\{ matrix\.part \}\}\n/)
-  assert.match(parts, /name: score-part-\$\{\{ strategy\.job-index \}\}\n\s+path: target\/proof\/pack\//)
-  assert.match(coverage, /pattern: score-part-\*\n\s+path: target\/score-parts\n\s+merge-multiple: true/)
-  assert.doesNotMatch(parts, /continue-on-error|if: always\(\)/)
-  assert.match(ci, /^      - test-proof-parts$/m)
+  const lemmas = ci.slice(ci.indexOf('  test-proof-lemmas:'), ci.indexOf('\n  test-proof-breaks:'))
+  assert.match(lemmas, /needs: \[changes, build, test-proof\]/)
+  assert.match(lemmas, /pattern: proof-lemmas-\*\n\s+path: target\/proof\/lemmas\n\s+merge-multiple: true/)
+  assert.match(lemmas, /run: bash scripts\/proof\/proof-guard\.sh --used target\/proof\/lemmas\n/)
+  assert.doesNotMatch(lemmas, /continue-on-error|if: always\(\)/)
+  assert.match(ci, /^      - test-proof-lemmas$/m)
   // [PROOF-GUARD-MISSING] A proof that shipped code lacks fails the required check, in a job of
   // its own that waits for nothing and that nothing can skip.
   const missing = ci.slice(ci.indexOf('  missing-proofs:'), ci.indexOf('\n  test-c-runtime:'))

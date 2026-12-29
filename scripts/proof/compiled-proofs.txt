@@ -1,9 +1,9 @@
-# [PROOF-COVERAGE-OWN-CHECK] gate | Lean module | what is compiled | functions | proof files
+# [PROOF-GUARD-RELEASE] gate | Lean module | what is compiled | functions | proof files
 #
-# What the score tool compiles, translates, proves and breaks by itself (scripts/proof/compiled-proofs.sh). A line is a
+# Which compiled code each of these proofs is about. The gates read their functions here, and MutantKit's job will. A line is a
 # question and never evidence: it only says which proofs speak of which functions, and a wrong one proves nothing.
 # What is compiled is an object of the runtime archives, built by the release build's own command and nothing more, and
-# `windows` when clang compiles it for that, which adds nothing to the C runtime's score [PROOF-COVERAGE-RELEASE], or an
+# `windows` when clang compiles it for that, which adds nothing to the C runtime's score [PROOF-GUARD-RELEASE], or an
 # Osprey program with its memory backend, and `wasm32` when it is compiled for that. The functions are the names in that object, or the prefixes for `ir_lean`.
 ir-lean | Emitted | src/osprey/tests/regressions/ownership/single_owner.test.osp ownership | grow$mono growWhen$mono keep$mono relabel foe pairUp span elements lastUses paths pick wrapped literals errors find divide borrows takes detailed told verdict updates wide stores linkText heldText missing tagger joiner folded closures pickOne runWith returned nameWhen boxOf choose vetted verdictOf captures deepest reasonOf partsOfWholes partsOnOnePath __closure_fn_ osp.CursorMath.outside.i64 | EmittedOwnership OwnershipRecord EmittedOwnershipStrings
 arc-codegen-ir-lean | EmittedArcCodegenMod | src/osprey/tests/regressions/ownership/single_owner.test.osp arc | relabel foe pairUp span elements lastUses paths pick wrapped literals errors find divide borrows takes detailed told verdict updates wide stores linkText heldText missing tagger joiner folded closures pickOne runWith returned nameWhen boxOf grown gather choose vetted verdictOf captures deepest reasonOf partsOfWholes partsOnOnePath __closure_fn_ osp.CursorMath.outside.i64 | EmittedArcCodegen EmittedArcCodegenStrings

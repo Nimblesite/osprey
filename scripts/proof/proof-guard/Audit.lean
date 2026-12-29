@@ -367,7 +367,7 @@ def pins (assumption : Expr) : MetaM Bool := do
       (part.isAppOfArity ``Eq 3 && numbers.any (part.appFn!.appFn!.appArg!.isConstOf ·) &&
         (!part.appArg!.hasFVar || !part.appFn!.appArg!.hasFVar))).isSome
 
-/-- [PROOF-COVERAGE-ANY-INPUT] Whether `type` speaks of the code run on any input: it gives one of `code` nothing but variables,
+/-- [PROOF-GUARD-ANY-INPUT] Whether `type` speaks of the code run on any input: it gives one of `code` nothing but variables,
 each a different one, and no assumption pins a number. A theorem about chosen inputs proves those runs and no others. -/
 def general (env : Environment) (code : Name → Bool) (type : Expr) : IO Bool := do
   let attempt : MetaM Bool := forallTelescope type fun inputs claim => do

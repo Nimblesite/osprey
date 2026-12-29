@@ -62,7 +62,6 @@ AST_MODEL := src/toolchain/crates/osprey-ast/src/model.rs
 AST_MODEL_JSON := src/toolchain/crates/osprey-ast/src/model_json.rs
 DISCIPLINE_MODEL := src/toolchain/crates/osprey-project/src/discipline/protocol_model.rs
 TARGET_MODEL := src/toolchain/crates/osprey-cli/src/target/model.rs
-COVERAGE_MODEL := src/toolchain/benchmarks/proof/osprey-proof-coverage/src/thresholds_model.rs
 # Regeneration and the CI comparison use the same formatting as cargo fmt.
 RUST_FROM_SCHEMA = set -o pipefail && $(BIN) scripts/make/$(1) --run --quiet --no-warnings -- $(2) | \
 	rustfmt --config-path src/toolchain/.rustfmt.toml --edition 2024 --emit stdout

@@ -310,16 +310,14 @@ PROOF_LEMMAS := target/proof/lemmas
 with_proofs = cd $(PROOF_TOOLS) && PROOF_GUARD_LEMMAS="$(abspath $(PROOF_LEMMAS))" LEAN_PATH="$(abspath target/proof/$(1)):$$(lake env printenv LEAN_PATH)" bash $(abspath scripts/proof)
 
 # [PROOF-GUARD-TESTS] The guard refuses every planted fake, each for its own reason.
-.PHONY: _test_proof_guard _test_score_tool _proof_list
+.PHONY: _test_proof_guard _proof_list
 # Every proof by kind: generated from, about emitted IR, or only explanatory.
 _proof_list:
 	bash scripts/proof/proof-guard.sh --list
 _test_proof_guard:
 	bash scripts/proof/proof-guard.test.sh
 	cd $(PROOF_TOOLS) && bash $(abspath scripts/proof/proof-guard/audit.test.sh)
-# [PROOF-COVERAGE-OWN-CHECK] The score tool's own check does, too. FAKES=fakes, rules or crowds runs one part: each is a CI job of its own.
-_test_score_tool:
-	bash scripts/proof/own-check.test.sh $(FAKES)
+	bash scripts/proof/asked/asked.test.sh
 
 # [CORRECT-BY-CONSTRUCTION] The Lean theorems about math that ships, checked by the pinned Lean: Overwatch's scores and the
 # interval rules of `@osprey/bounded`, and the compiler's own C record arithmetic and constant folding ([MATH-CODE-RUST]), and the
@@ -581,30 +579,6 @@ _test_gate_host-rules-ir-lean: $(PROOF_BATCH_TARGETS)
 _test_gate_ffi-rules-ir-lean: $(PROOF_BATCH_TARGETS)
 	bash scripts/proof/host-rules-ir-lean.sh "$(abspath $(BIN))" ffi
 	$(call with_proofs,ffi-rules-ir-lean/emitted)/proof-guard.sh --audit _test_gate_ffi-rules-ir-lean EmittedFfiRt
-
-# [PROOF-COVERAGE] How much of the repository is formally verified. One run of the score tool, from zero
-# [PROOF-COVERAGE-ONE-RUN]: it checks and breaks every proof itself, reads no result of a gate, and writes one JSON report
-# per unit to target/proof/coverage. Then each figure must equal its floor [PROOF-COVERAGE-RATCHET], and each theorem's label
-# its real type, worked out by the same check [PROOF-GUARD-KIND].
-PROOF_COVERAGE_DIR := target/proof/coverage
-PROOF_COVERAGE_FLOOR := coverage-thresholds.json
-.PHONY: _test_proof_coverage _proof_coverage_tools _proof_coverage_reports _proof_coverage_record
-_test_proof_coverage: _proof_coverage_reports
-	target/release/proof-coverage-sum --ratchet $(PROOF_COVERAGE_FLOOR) $(PROOF_COVERAGE_DIR)
-	target/release/proof-coverage kinds
-	cargo test --quiet --manifest-path src/toolchain/Cargo.toml -p osprey-proof-coverage --test proof_coverage -- --ignored
-
-_proof_coverage_reports: _proof_coverage_tools
-	OSPREY_PREBUILT=1 bash scripts/proof/score-run.sh $(if $(SCORE_PARTS),--join $(SCORE_PARTS))
-
-# [COVERAGE-PER-PROJECT] Writes each project's measured figures into its node of
-# coverage-thresholds.json, so no figure is ever typed by hand.
-_proof_coverage_record: _proof_coverage_reports
-	target/release/proof-coverage-sum --projects $(PROOF_COVERAGE_FLOOR) $(PROOF_COVERAGE_DIR) > target/proof/projects.json
-	python3 scripts/proof/record-proof-floors.py target/proof/projects.json $(PROOF_COVERAGE_FLOOR)
-
-_proof_coverage_tools:
-	$(if $(OSPREY_PREBUILT),test -x target/release/proof-coverage && test -x target/release/proof-coverage-sum,cargo build --manifest-path src/toolchain/Cargo.toml --release -p osprey-proof-coverage)
 
 _test_proof_batch_gc _test_proof_batch_arc: _test_proof_batch_%:
 	@$(MKDIR) target/proof/openai

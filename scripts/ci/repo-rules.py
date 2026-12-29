@@ -189,12 +189,12 @@ def drop_first(items, n):
 
 
 def scores():
-    """[PROOF-COVERAGE-SCORES] A published share of proven code names its one score and is the measured figure of it."""
+    """[PROOF-GUARD-SCORES] A published share of proven code names its one score and is the measured figure of it."""
     recorded = output("recorded", "jq -r '.projects.scores[][][].percent' coverage-thresholds.json")
     sentences = "awk -F: '{ place = $1 \":\" $2 \":\"; line = tolower(substr($0, length(place) + 1)); gsub(/https?:[^ )>]*/, \"\", line); gsub(/ ?per ?cent/, \"%\", line); gsub(/[*_`]/, \"\", line); n = split(line, part, /[.;] /); for (i = 1; i <= n; i++) print place \" \" part[i] \" \" }'"
     rows = output("figures", f"git grep -nI -e '' -- '*.md' '*.mdx' '*.njk' '*.html' ':!docs/plans' | {sentences} | {{ grep -E '{SHARE}' || true; }} | {{ grep -E '{PROVEN}' || true; }}")
     bad = filterList(rows, lambda row: is_combined(without_place(row), recorded))
-    return said(mapList(bad, lambda row: take(row, 220)), "a share of proven code names one score and gives its measured figure. No sum, no average, no figure typed by hand [PROOF-COVERAGE-SCORES]")
+    return said(mapList(bad, lambda row: take(row, 220)), "a share of proven code names one score and gives its measured figure. No sum, no average, no figure typed by hand [PROOF-GUARD-SCORES]")
 
 
 def co_authors():
