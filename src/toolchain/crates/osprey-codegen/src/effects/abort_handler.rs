@@ -308,7 +308,9 @@ fn lower_abort_arm(
     crate::arc::push_frame(cg, FrameKind::Scope);
     bind_abort_payload(cg, info, payload)?;
     let arm_val = run_with_finally_guard(cg, dispatch.cleanup, dispatch.ctx_p, |cg| {
-        crate::expr::gen_body(cg, &info.arm.body)
+        crate::arc::holding(cg, &info.arm.body, &info.arm.params, |cg| {
+            crate::expr::gen_body(cg, &info.arm.body)
+        })
     })?;
     if arm_val.is_never() {
         crate::arc::pop_frame(cg);

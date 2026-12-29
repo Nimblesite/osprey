@@ -326,3 +326,52 @@ test "named again in one arm, then looped over or stored" (\() =>
     expect (read (turns (5, make 13)), "held 13 shared shared shared shared shared/label 13")
     expect (read (storedAfter (14, 1)), "held 14/" + late 14)
     expect (read (storedAfter (15, 2)), "skipped/" + late 15))
+
+(* What a match arm or a handler arm binds, read twice in one call whose first
+reader takes it (#967). *)
+
+type Kept =
+    items : List<int>
+    name : string
+
+(** Take a list and a text through a loop, so both are given away. *)
+keep (items, name, n) = match n > 0
+    true => keep (items, name, satSub n 1)
+    false => Kept(items = items, name = name)
+total xs = foldList (xs, 0, \(a, x) => satAdd a x)
+taken xs = total (keep (xs, "", 2)).items
+grown n = listAppend (listAppend (listAppend ([], n), satAdd n 1), satAdd n 2)
+
+(** Read both lists after making another one. *)
+around (xs, n, ys) = "${total xs} ${n} ${total (grown 90)} ${total ys}"
+
+walk (xs, acc) = match xs
+    [] => acc
+    [_, ...rest] => walk (rest, satAdd acc (taken rest))
+afterFirst xs = match xs
+    [1, ...rest] | [_, 9, ...rest] => around (rest, taken rest, rest)
+    [_, ...rest] => around (rest, taken rest, rest)
+    [] => "none"
+inFirstRow rows = match rows
+    [[_, ...rest], ..._] => around (rest, taken rest, rest)
+    _ => "none"
+between (a, n, b) = "${a} ${n} ${substring ("wxyz${n}", 1, 4) ?: ""} ${b}"
+middle s = match substring (s, 1, 4)
+    Success part => between (part, length (keep ([], part, 1)).name, part)
+    Error _ => "none"
+
+effect Stop
+    control abort stop : List<int> => never
+stopped n =
+    handle Stop
+        stop xs => around (xs, taken xs, xs)
+    perform Stop.stop (grown n)
+
+test "bound by an arm, taken and read in one call" (\() =>
+    expect (walk (grown 5, 0), 20)
+    expect (afterFirst (grown 1), "5 5 273 5")
+    expect (afterFirst (grown 8), "10 10 273 10")
+    expect (afterFirst (grown 5), "13 13 273 13")
+    expect (inFirstRow [grown 5, grown 6], "13 13 273 13")
+    expect (middle "a${4}bcdef", "4bc 3 xyz 4bc")
+    expect (stopped 5, "18 18 273 18"))

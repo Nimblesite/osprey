@@ -141,7 +141,7 @@ fn gen_match_arms(
 /// exit is emitted only after every arm has revealed its physical value shape,
 /// allowing [`finish_phi`] to re-layout placeholder Error Results before they
 /// meet at the closing `phi`.
-fn push_arm(cg: &mut Codegen, body: &Expr, phi_in: &mut Vec<(Value, String)>) -> Result<()> {
+fn push_arm(cg: &mut Codegen, arm: &MatchArm, phi_in: &mut Vec<(Value, String)>) -> Result<()> {
     // A phi is an ESCAPE: the merged value leaves the block whose static
     // knowledge produced it, and a SIBLING arm may have produced the other list
     // representation. `match … { Success { value } => value  Error { … } =>
@@ -150,7 +150,10 @@ fn push_arm(cg: &mut Codegen, body: &Expr, phi_in: &mut Vec<(Value, String)>) ->
     // one the receiver's type predicted, dereferencing a `{ length, data }`
     // header as an `OspreyList` ([`crate::listlit::escaping`]).
     cg.tail.position = cg.tail.arm_position;
-    let raw = crate::expr::gen_body(cg, body)?;
+    let names = osprey_ast::freevars::pattern_bindings(&arm.pattern);
+    let raw = crate::arc::holding(cg, &arm.body, &names, |cg| {
+        crate::expr::gen_body(cg, &arm.body)
+    })?;
     cg.tail.position = false;
     if cg.tail.jumped {
         cg.tail.jumped = false;
@@ -242,7 +245,7 @@ fn try_emit_arm(
         crate::arc::on_an_arm(cg, |cg| {
             cg.with_local_scope(|cg| {
                 bind(cg)?;
-                push_arm(cg, &arm.body, phi_in)
+                push_arm(cg, arm, phi_in)
             })
         })
     })

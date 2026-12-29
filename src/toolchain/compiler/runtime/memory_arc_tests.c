@@ -270,6 +270,27 @@ static void t_registry_reads_whole_addresses(void) {
 #endif
 }
 
+// The walk of every body names each by its whole address: the leak report reads the header
+// there, and an address without its upper bits is nobody's memory.
+#if UINTPTR_MAX > UINT32_MAX
+#define ARC_WIDE_BODY (((uintptr_t)5 << 48) | ((uintptr_t)0x1234 << 34) | 64)
+static void count_wide_body(void *body, void *seen) {
+  *(int *)seen += (uintptr_t)body == ARC_WIDE_BODY;
+}
+static void t_registry_walk_names_whole_addresses(void) {
+  const uintptr_t body = ARC_WIDE_BODY; // five-level paging hands these out
+  int seen = 0;
+  CHECK(g_arc_root[arc_root_slot(body)] == NULL);
+  arc_insert(body);
+  CHECK(arc_holds(body) && !arc_holds(body ^ ((uintptr_t)5 << 48)));
+  arc_each_body(count_wide_body, &seen);
+  arc_remove(body);
+  CHECK(seen == 1 && !arc_holds(body));
+}
+#else
+static void t_registry_walk_names_whole_addresses(void) {}
+#endif
+
 // [MEM-HEAP-CEILING] A heap that keeps everything ends at its ceiling, naming the limit, a
 // peak within one block of it and the request it refused. One block no heap under the
 // ceiling could hold is refused instead, garbage never counts against a live program,
@@ -387,7 +408,7 @@ int main(void) {
   t_ptr_array(); t_ptr_array_ragged();
   t_list_hdr_kinds(); t_list_hdr_edges(); t_list_hdr_extern();
   t_deep_chain(); t_alloc_noinit(); t_mask_direct(); t_wide_fanout();
-  t_registry_reads_whole_addresses(); t_registry_churn(); t_slot_reuse(); t_diagnostic_counters(); t_reuse();
+  t_registry_reads_whole_addresses(); t_registry_walk_names_whole_addresses(); t_registry_churn(); t_slot_reuse(); t_diagnostic_counters(); t_reuse();
   t_allocator_refusal(); t_heap_ceiling();
   // Everything below runs LOCKED (notify is monotonic): the shim suite
   // re-exercises the whole ABI down the heap_lock mutex branch.
