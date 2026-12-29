@@ -300,16 +300,9 @@ impl<'p> Scan<'p> {
         let Some(literal) = self.literals.get(&site).cloned() else {
             return Objs::new();
         };
-        let given = self.with_defaults(literal.params, given);
         self.inlined = self.inlined.saturating_add(1);
         let start = at.clone();
-        let mut entry = at.clone();
-        for index in 0..literal.params.len() {
-            let held = given.param(literal.params, index);
-            if let Some(param) = literal.params.get(index) {
-                let _hidden = entry.heap.names.insert(param.name.clone(), held);
-            }
-        }
+        let entry = self.entry_of(&literal, given, at);
         let known = self.active.iter().position(|active| active.site == site);
         let (answers, mut ways) = match known {
             Some(known) => self.entered(known, entry),
@@ -321,6 +314,17 @@ impl<'p> Scan<'p> {
         at.reached &= !ways.is_empty();
         self.go_on(node, ways, at);
         answers
+    }
+
+    /// What names hold where a call of `literal` with `given` starts.
+    fn entry_of(&mut self, literal: &Literal<'_>, given: &Given, at: &Point) -> Point {
+        let given = self.with_defaults(literal.params, given);
+        let mut entry = at.clone();
+        for (index, param) in literal.params.iter().enumerate() {
+            let held = given.param(literal.params, index);
+            let _hidden = entry.heap.names.insert(param.name.clone(), held);
+        }
+        entry
     }
 
     /// A call of a function from itself: its ways on are those found so far.

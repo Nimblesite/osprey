@@ -262,16 +262,11 @@ const ANSWERED: [(&str, &str); 2] = [
 #[test]
 fn a_change_to_a_constant_collection_is_refused() -> std::io::Result<()> {
     let answered = ANSWERED.map(|(name, main)| (name, main, ANSWERS, "`a` may be a constant"));
-    let mut accepted = Vec::new();
     for (name, main, around, told) in REFUSED.into_iter().chain(answered) {
         let source = format!("{around}void main() {{ {main} }}\n");
-        let checked = super::compile(&format!("dart_constant_{name}"), &source, &["--check"])?;
-        let errors = String::from_utf8_lossy(&checked.stderr).into_owned();
-        if checked.status.success() || !errors.contains(told) {
-            accepted.push(format!("{name}: {errors}"));
-        }
+        let errors = refused_errors(&format!("dart_constant_{name}"), &source)?;
+        assert!(errors.contains(told), "{name}: {errors}");
     }
-    assert!(accepted.is_empty(), "{}", accepted.join("\n"));
     let errors = refused_errors(
         "dart_constant_why",
         "void main() { const c = [1]; c.add(2); }\n",

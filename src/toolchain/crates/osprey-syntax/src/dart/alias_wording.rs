@@ -61,27 +61,25 @@ impl Scan<'_> {
             (By::Write { base, .. }, Missed::Caller) => Shared::Caller.refusal(base),
             (By::Write { base, .. }, Missed::Twice) => Shared::Twice.refusal(base),
             (By::Write { base, .. }, Missed::Name(name) | Missed::Field(name)) => {
-                if self.is_view(name, obj, at) {
-                    return Shared::View(name).refusal(base);
-                }
-                match &place.cell {
-                    Cell::Nowhere => Shared::Answered.refusal(base),
-                    cell if place.inside && !holds_whole(cell, name, at) => {
-                        Shared::Items.refusal(base)
-                    }
-                    _ => Shared::Name.refusal(base),
-                }
+                self.shared_with(name, obj, place, at).refusal(base)
             }
-            (By::Call { function, .. }, missed) => {
-                let other = missed.spelled();
-                match &place.cell {
-                    Cell::Field(holders, field) => {
-                        self.field_refusal(function, holders, field, obj, &other)
-                    }
-                    _ => given_refusal(function, &other),
+            (By::Call { function, .. }, missed) => match &place.cell {
+                Cell::Field(holders, field) => {
+                    self.field_refusal(function, holders, field, obj, &missed.spelled())
                 }
-            }
+                _ => given_refusal(function, &missed.spelled()),
+            },
             (By::Other, missed) => other_refusal(&place.cell, &missed.spelled()),
+        }
+    }
+
+    /// How `name`, which holds `obj` too, shares it with `place`.
+    fn shared_with<'n>(&self, name: &'n str, obj: Obj, place: &Place, at: &Point) -> Shared<'n> {
+        match &place.cell {
+            _ if self.is_view(name, obj, at) => Shared::View(name),
+            Cell::Nowhere => Shared::Answered,
+            cell if place.inside && !holds_whole(cell, name, at) => Shared::Items,
+            _ => Shared::Name,
         }
     }
 

@@ -23,6 +23,7 @@ mod alias_later;
 mod alias_library;
 mod alias_literals;
 mod alias_members;
+mod alias_missed;
 mod alias_near;
 mod alias_operands;
 mod alias_order;

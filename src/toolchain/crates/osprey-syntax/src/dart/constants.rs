@@ -3,9 +3,10 @@
 //! and what `List.unmodifiable` and its like answer.
 use super::alias_imports::Given;
 use super::alias_scan::{slot_of, Scan};
-use super::alias_things::{Kind, Made, Obj, Part, Slot, Thing};
-use super::ast::{DartDecl, DartExpr, DartFile, DartParam, DartType};
+use super::alias_things::{Kind, Made, Obj, Objs, Part, Thing};
+use super::ast::{DartDecl, DartExpr, DartFile, DartParam, DartStmt, DartType};
 use super::parser::Parser;
+use super::token::{Token, TokenKind};
 use osprey_ast::Position;
 use std::borrow::Cow;
 use std::collections::{BTreeMap, BTreeSet};
@@ -36,8 +37,16 @@ impl Parser {
         parsed
     }
 
-    /// `expr`, which is constant when what is around it is.
-    pub(super) fn marked(&self, mut expr: DartExpr) -> DartExpr {
+    /// The names a local declaration gives after `const`, `final` or `var`.
+    pub(super) fn parse_after(&mut self, keyword: &Token, ty: Option<&DartType>) -> DartStmt {
+        self.constant(keyword.kind == TokenKind::Const, |parser| {
+            parser.parse_local_declarators(ty, keyword.pos, keyword.start)
+        })
+    }
+
+    /// An operand, a literal of which is constant when what is around it is.
+    pub(super) fn parse_marked(&mut self) -> DartExpr {
+        let mut expr = self.parse_primary();
         if let DartExpr::List(_, at, _)
         | DartExpr::Map(_, at, _)
         | DartExpr::MapElements(_, at, _) = &mut expr
@@ -123,24 +132,29 @@ fn followed<'e>(
     class: Option<&str>,
     starts: &BTreeMap<String, &'e DartExpr>,
 ) -> &'e DartExpr {
-    let mut at = init;
-    for _ in 0..starts.len() {
-        let next = match at {
-            DartExpr::Ident(name) => class
-                .and_then(|class| starts.get(&format!("{class}.{name}")))
-                .or_else(|| starts.get(name)),
-            DartExpr::Field { target, field } => match &**target {
-                DartExpr::Ident(class) => starts.get(&format!("{class}.{field}")),
-                _ => None,
-            },
+    let next = |at: &&'e DartExpr| named_start(at, class, starts);
+    let mut ends = std::iter::successors(Some(init), next).take(starts.len().saturating_add(1));
+    ends.by_ref().last().unwrap_or(init)
+}
+
+/// What the outer variable that `expr`, written in `class`, names starts as.
+fn named_start<'e>(
+    expr: &DartExpr,
+    class: Option<&str>,
+    starts: &BTreeMap<String, &'e DartExpr>,
+) -> Option<&'e DartExpr> {
+    let of_class = |class: &str, name: &str| starts.get(&format!("{class}.{name}"));
+    let found = match expr {
+        DartExpr::Ident(name) => class
+            .and_then(|class| of_class(class, name))
+            .or_else(|| starts.get(name)),
+        DartExpr::Field { target, field } => match &**target {
+            DartExpr::Ident(class) => of_class(class, field),
             _ => None,
-        };
-        let Some(next) = next else {
-            return at;
-        };
-        at = next;
-    }
-    at
+        },
+        _ => None,
+    };
+    found.copied()
 }
 
 /// What notes that an outer variable `name` was given another value. A local
@@ -185,32 +199,35 @@ impl Scan<'_> {
         params: &[DartParam],
         given: &'g Given,
     ) -> Cow<'g, Given> {
-        let constant = |param: &DartParam| param.default.as_ref().is_some_and(is_constant);
-        if !params.iter().any(constant) {
+        if !params.iter().any(|param| constant_default(param).is_some()) {
             return Cow::Borrowed(given);
         }
         let mut given = given.clone();
         for (index, param) in params.iter().enumerate() {
             let slot = slot_of(params, index);
-            if given.found(&slot).is_some() {
-                continue;
+            if given.found(&slot).is_none() {
+                given.args.push((slot.label(), self.started(param)));
             }
-            let label = match slot {
-                Slot::Named(name) => Some(name),
-                _ => None,
-            };
-            let default = param
-                .default
-                .as_ref()
-                .filter(|default| is_constant(default));
-            let held = default.map(|default| {
-                let site = self.things.site(default);
-                self.collection(site, true)
-            });
-            given.args.push((label, held.into_iter().collect()));
         }
         Cow::Owned(given)
     }
+
+    /// The constant collection that `param` starts as, or nothing.
+    fn started(&mut self, param: &DartParam) -> Objs {
+        let made = constant_default(param).map(|default| {
+            let site = self.things.site(default);
+            self.collection(site, true)
+        });
+        made.into_iter().collect()
+    }
+}
+
+/// What `param` starts as, when that is a constant collection.
+fn constant_default(param: &DartParam) -> Option<&DartExpr> {
+    param
+        .default
+        .as_ref()
+        .filter(|default| is_constant(default))
 }
 
 /// Whether `expr` is a constant collection literal.

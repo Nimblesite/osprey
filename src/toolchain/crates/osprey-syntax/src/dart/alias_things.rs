@@ -24,6 +24,16 @@ pub(super) enum Slot {
     Named(String),
 }
 
+impl Slot {
+    /// The name an argument for it is given with.
+    pub(super) fn label(self) -> Option<String> {
+        match self {
+            Self::Named(name) => Some(name),
+            Self::Receiver | Self::At(_) => None,
+        }
+    }
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub(super) enum Part {
     /// An item of a collection, or a value of a record.
