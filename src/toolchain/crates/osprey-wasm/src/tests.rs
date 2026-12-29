@@ -341,6 +341,13 @@ fn malformed_strings_and_more_parser_edges_name_their_input() {
     );
 }
 
+/// A program that needs nothing is refused with `expected` when the runtime module is `runtime`.
+#[track_caller]
+fn refuses_runtime(runtime: &[u8], expected: &str, fault: &str) {
+    let error = compile(&main_returning("  ret i32 0"), runtime).expect_err(fault);
+    assert_eq!(error, expected, "{fault}");
+}
+
 #[test]
 fn malformed_runtime_sections_are_errors_not_panics() {
     let mut imports = wasm_encoder::ImportSection::new();
@@ -352,20 +359,15 @@ fn malformed_runtime_sections_are_errors_not_panics() {
     let _ = imports.import("host", "global", wasm_encoder::EntityType::Global(global));
     let mut module = wasm_encoder::Module::new();
     let _ = module.section(&imports);
-    let error =
-        compile(&main_returning("  ret i32 0"), &module.finish()).expect_err("non-function import");
-    assert_eq!(
-        error,
-        "the runtime module is not readable: it imports something that is not a function"
+    refuses_runtime(
+        &module.finish(),
+        "the runtime module is not readable: it imports something that is not a function",
+        "non-function import",
     );
-    let error = compile(
-        &main_returning("  ret i32 0"),
+    refuses_runtime(
         &wasm_encoder::Module::new().finish(),
-    )
-    .expect_err("missing table");
-    assert_eq!(
-        error,
-        "the runtime module is not readable: it has no function table"
+        "the runtime module is not readable: it has no function table",
+        "missing table",
     );
 
     let mut globals = wasm_encoder::GlobalSection::new();
@@ -373,11 +375,10 @@ fn malformed_runtime_sections_are_errors_not_panics() {
     let mut module = wasm_encoder::Module::new();
     let _ = module.section(&globals);
     let _ = module.section(&wasm_encoder::DataCountSection { count: 0 });
-    let error =
-        compile(&main_returning("  ret i32 0"), &module.finish()).expect_err("non-i32 global");
-    assert_eq!(
-        error,
-        "the runtime module is not readable: it has no function table"
+    refuses_runtime(
+        &module.finish(),
+        "the runtime module is not readable: it has no function table",
+        "non-i32 global",
     );
 
     let table = wasm_encoder::TableType {
@@ -398,11 +399,10 @@ fn malformed_runtime_sections_are_errors_not_panics() {
     let mut module = wasm_encoder::Module::new();
     let _ = module.section(&tables);
     let _ = module.section(&elements);
-    let error =
-        compile(&main_returning("  ret i32 0"), &module.finish()).expect_err("expression elements");
-    assert_eq!(
-        error,
-        "the runtime module is not readable: an element segment holds expressions"
+    refuses_runtime(
+        &module.finish(),
+        "the runtime module is not readable: an element segment holds expressions",
+        "expression elements",
     );
 
     let mut exports = wasm_encoder::ExportSection::new();
@@ -410,11 +410,10 @@ fn malformed_runtime_sections_are_errors_not_panics() {
     let mut module = wasm_encoder::Module::new();
     let _ = module.section(&tables);
     let _ = module.section(&exports);
-    let error =
-        compile(&main_returning("  ret i32 0"), &module.finish()).expect_err("out-of-range export");
-    assert_eq!(
-        error,
-        "the runtime module has no function `malloc`, so the program cannot call it"
+    refuses_runtime(
+        &module.finish(),
+        "the runtime module has no function `malloc`, so the program cannot call it",
+        "out-of-range export",
     );
 
     let mut runtime = runtime();

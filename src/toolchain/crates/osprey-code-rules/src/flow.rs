@@ -1,5 +1,6 @@
 //! [CI-CODE-RULES] What a function does, reduced to what decides whether a test can fail.
 
+use crate::helpers::Helpers;
 use crate::term::Term;
 use crate::Body;
 use std::collections::{BTreeMap, BTreeSet};
@@ -47,6 +48,11 @@ pub(crate) enum Step {
     Dropped(Vec<Step>),
 }
 
+/// The name of a function that is called as `module::name`, `.name` or `name`, as it is declared.
+pub(crate) fn declared(called: &str) -> &str {
+    called.rsplit("::").next().unwrap_or(called)
+}
+
 /// The names of the functions that ask something themselves.
 pub(crate) type Askers = BTreeSet<String>;
 
@@ -66,7 +72,7 @@ pub(crate) fn can_fail(steps: &[Step], askers: &Askers) -> bool {
 fn fails(step: &Step, askers: &Askers) -> bool {
     match step {
         Step::Asks(_) | Step::Throw => true,
-        Step::Call(name) => askers.contains(name),
+        Step::Call(name) => askers.contains(declared(name)),
         Step::When(steps) => throws(steps),
         Step::Either(arms) => {
             arms.iter().any(|arm| throws(arm))
@@ -140,77 +146,98 @@ pub(crate) fn askers<'a>(bodies: &(impl Iterator<Item = &'a Body> + Clone)) -> A
     }
 }
 
-/// Adds the name of every function that `steps` call.
-fn called(steps: &[Step], names: &mut BTreeSet<String>) {
-    for step in steps {
-        match step {
-            Step::Call(name) => drop(names.insert(name.clone())),
-            Step::When(inner)
-            | Step::Closure(inner)
-            | Step::Loop(_, inner)
-            | Step::Dropped(inner) => called(inner, names),
-            Step::Either(arms) => arms.iter().for_each(|arm| called(arm, names)),
-            _ => {}
+/// The names of the functions that `steps` call.
+pub(crate) fn called(steps: &[Step]) -> BTreeSet<String> {
+    let of = |step: &Step| match step {
+        Step::Call(name) => BTreeSet::from([declared(name).trim_start_matches('.').to_owned()]),
+        Step::When(inner) | Step::Closure(inner) | Step::Loop(_, inner) | Step::Dropped(inner) => {
+            called(inner)
         }
-    }
+        Step::Either(arms) => arms.iter().flat_map(|arm| called(arm)).collect(),
+        _ => BTreeSet::new(),
+    };
+    steps.iter().flat_map(of).collect()
 }
 
-/// How much a test asks: each claim once, with the cases it is asked for, and its calls of functions that ask.
+/// How many things are asked, and how many of them pin a value down.
+pub(crate) type Count = (u64, u64);
+
+fn plus(a: Count, b: Count, times: u64) -> Count {
+    let sum = |a: u64, b: u64| a.saturating_add(b.saturating_mul(times));
+    (sum(a.0, b.0), sum(a.1, b.1))
+}
+
+/// How much a test asks: each claim once, with the cases it is asked for, and what the functions that it calls ask.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub(crate) struct Asked {
     claims: BTreeMap<u64, (bool, u64)>,
+    /// Its calls of functions that ask, and what those ask in all.
     calls: u64,
+    helped: Count,
     uses: BTreeSet<String>,
 }
 
 impl Asked {
-    /// What `steps` ask.
-    pub(crate) fn by(steps: &[Step], askers: &Askers) -> Self {
+    /// What `steps` of `file` ask.
+    pub(crate) fn by(steps: &[Step], file: &str, helpers: &Helpers<'_>) -> Self {
         let mut asked = Self::default();
-        asked.read(steps, askers, 1);
-        called(steps, &mut asked.uses);
+        asked.read(steps, &|name| helpers.count(file, name), 1);
+        asked.uses = called(steps);
         asked
     }
 
-    fn read(&mut self, steps: &[Step], askers: &Askers, times: u64) {
+    fn read(&mut self, steps: &[Step], helped: &dyn Fn(&str) -> Count, times: u64) {
         for step in steps {
             match step {
                 Step::Asks(claim) => {
                     let known = self.claims.entry(claim.text).or_insert((claim.exact, 0));
                     known.1 = known.1.max(times);
                 }
-                Step::Call(name) if askers.contains(name) => {
-                    self.calls = self.calls.saturating_add(times);
-                }
-                Step::When(inner) | Step::Closure(inner) => self.read(inner, askers, times),
+                Step::Call(name) => self.call(helped(name), times),
+                Step::When(inner) | Step::Closure(inner) => self.read(inner, helped, times),
                 Step::Loop(more, inner) => {
-                    self.read(inner, askers, times.saturating_mul(*more));
+                    self.read(inner, helped, times.saturating_mul(*more));
                 }
-                Step::Either(arms) => arms.iter().for_each(|arm| self.read(arm, askers, times)),
+                Step::Either(arms) => arms.iter().for_each(|arm| self.read(arm, helped, times)),
                 _ => {}
             }
         }
     }
 
+    fn call(&mut self, asks: Count, times: u64) {
+        self.helped = plus(self.helped, asks, times);
+        self.calls = plus((self.calls, 0), (asks.0.min(1), 0), times).0;
+    }
+
     /// Adds what another test of the same name asks.
     pub(crate) fn add(&mut self, other: &Self) {
         self.calls = self.calls.saturating_add(other.calls);
+        self.helped = plus(self.helped, other.helped, 1);
         self.claims.extend(&other.claims);
         self.uses.extend(other.uses.iter().cloned());
     }
 
     /// The names of the functions it calls.
     pub(crate) fn uses(&self) -> impl Iterator<Item = &str> {
-        self.uses.iter().map(|name| name.trim_start_matches('.'))
+        self.uses.iter().map(String::as_str)
     }
 
-    /// How many things it asks, and how many of them pin a value down.
-    pub(crate) fn count(&self) -> (u64, u64) {
+    /// How much it asks by itself, where a call of a function that asks is one question.
+    pub(crate) fn alone(&self) -> Count {
+        plus(self.own(), (self.calls, 0), 1)
+    }
+
+    /// How much it asks together with the functions that it calls.
+    pub(crate) fn whole(&self) -> Count {
+        plus(self.own(), self.helped, 1)
+    }
+
+    fn own(&self) -> Count {
         let sum = |exact: bool| {
             let claims = self.claims.values().filter(|(own, _)| *own || !exact);
             claims.map(|(_, times)| *times).sum::<u64>()
         };
-        (sum(false).saturating_add(self.calls), sum(true))
+        (sum(false), sum(true))
     }
 
     /// What it says, each claim by its hash.

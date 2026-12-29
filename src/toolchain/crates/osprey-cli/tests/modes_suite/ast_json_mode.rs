@@ -8,6 +8,11 @@
     reason = "test assertions: a failed scratch write or a missing element is a test failure, not a production panic"
 )]
 
+#[path = "../../../placeless.rs"]
+mod placeless;
+use placeless::placeless;
+
+use super::answer::answer;
 use super::testkit;
 
 use serde_json::Value;
@@ -25,11 +30,7 @@ fn run(name: &str, file: &str, text: &str, extra: &[&str]) -> (Option<i32>, Stri
         .output()
         .expect("run osprey");
     drop(std::fs::remove_dir_all(&dir));
-    (
-        output.status.code(),
-        String::from_utf8_lossy(&output.stdout).into_owned(),
-        String::from_utf8_lossy(&output.stderr).into_owned(),
-    )
+    answer(&output)
 }
 
 fn exported(name: &str, file: &str, text: &str) -> Value {
@@ -37,27 +38,6 @@ fn exported(name: &str, file: &str, text: &str) -> Value {
     assert_eq!(code, Some(0), "stderr: {stderr}");
     assert_eq!(stdout.matches('\n').count(), 1, "one line: {stdout}");
     serde_json::from_str(&stdout).expect("one JSON object")
-}
-
-/// `tree` with every source coordinate dropped.
-fn placeless(tree: &Value) -> Value {
-    match tree {
-        Value::Object(fields)
-            if fields.len() == 2
-                && fields.contains_key("line")
-                && fields.contains_key("column") =>
-        {
-            Value::Null
-        }
-        Value::Object(fields) => Value::Object(
-            fields
-                .iter()
-                .map(|(key, value)| (key.clone(), placeless(value)))
-                .collect(),
-        ),
-        Value::Array(items) => Value::Array(items.iter().map(placeless).collect()),
-        other => other.clone(),
-    }
 }
 
 #[test]

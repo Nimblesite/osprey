@@ -74,7 +74,7 @@ fn bindings(def: &Def, functions: &[(String, &str)]) -> Result<(), Refusal> {
 }
 
 /// The names `tail` binds, in every branch.
-fn bound<'a>(tail: &'a Tail, names: &mut Vec<&'a str>) {
+pub(crate) fn bound<'a>(tail: &'a Tail, names: &mut Vec<&'a str>) {
     match tail {
         Tail::Expr(_) => {}
         Tail::If(_, yes, no) => {

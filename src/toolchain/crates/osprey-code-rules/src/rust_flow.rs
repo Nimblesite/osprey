@@ -6,16 +6,33 @@ use crate::rust_sizes::{times, Sizes};
 use crate::rust_term::{plain_name, Lets};
 use crate::term::{differ, holds, same};
 use quote::ToTokens;
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use syn::punctuated::Punctuated;
 use syn::visit::{self, Visit};
-use syn::{Block, Expr, Stmt, Token};
+use syn::{Block, Expr, Signature, Stmt, Token};
 
 type Arguments = Punctuated<Expr, Token![,]>;
 
-/// The steps of `body`, in order. `sizes` has the lists of its file.
-pub(super) fn steps(body: &Block, sizes: &Sizes) -> Vec<Step> {
+/// The names that hold a value inside a function, so that they are no function themselves.
+#[derive(Default)]
+struct Values(HashSet<String>);
+
+impl<'ast> Visit<'ast> for Values {
+    fn visit_item(&mut self, _: &'ast syn::Item) {}
+
+    fn visit_pat_ident(&mut self, own: &'ast syn::PatIdent) {
+        let _new = self.0.insert(own.ident.to_string());
+        visit::visit_pat_ident(self, own);
+    }
+}
+
+/// The steps of a function, in order. `sizes` has the lists of its file.
+pub(super) fn steps(sig: &Signature, body: &Block, sizes: &Sizes) -> Vec<Step> {
+    let mut values = Values::default();
+    values.visit_signature(sig);
+    values.visit_block(body);
     let mut flow = Flow {
+        values: values.0,
         sizes: sizes.clone(),
         ..Flow::default()
     };
@@ -38,6 +55,7 @@ struct Flow {
     steps: Vec<Step>,
     lets: Lets,
     sizes: Sizes,
+    values: HashSet<String>,
     /// Closures by the names they were given. Nothing in them runs until the name is used.
     closures: HashMap<String, Vec<Step>>,
     /// Whether the steps stand in a closure, whose errors go to who calls it.
@@ -102,6 +120,23 @@ fn callee(call: &syn::ExprCall) -> Option<String> {
     match &*call.func {
         Expr::Path(path) => called(&path.path),
         _ => None,
+    }
+}
+
+/// Modules of the standard library whose functions are called through them: `fs::write` is no `write` of ours.
+const STANDARD: [&str; 8] = [
+    "std", "core", "alloc", "fs", "env", "thread", "process", "mem",
+];
+
+/// The function of ours that `path` hands on, with its module when it is called through one.
+fn handed(path: &syn::Path) -> Option<String> {
+    let names: Vec<String> = path.segments.iter().map(|s| s.ident.to_string()).collect();
+    match names.as_slice() {
+        [first, _, ..] if STANDARD.contains(&first.as_str()) => None,
+        [.., module, name] if !module.starts_with(char::is_uppercase) => {
+            Some(format!("{module}::{name}"))
+        }
+        _ => called(path),
     }
 }
 
@@ -197,10 +232,11 @@ impl<'ast> Visit<'ast> for Flow {
 
     /// A function that is handed on is called by who gets it: `cases.for_each(asks)`.
     fn visit_expr_path(&mut self, e: &'ast syn::ExprPath) {
-        let name = called(&e.path);
-        match name.as_ref().and_then(|name| self.closures.get(name)) {
+        let own = e.path.get_ident().map(ToString::to_string);
+        match own.as_ref().and_then(|name| self.closures.get(name)) {
             Some(steps) => self.steps.extend(steps.clone()),
-            None => self.steps.extend(name.map(Step::Call)),
+            None if own.is_some_and(|name| self.values.contains(&name)) => {}
+            None => self.steps.extend(handed(&e.path).map(Step::Call)),
         }
     }
 

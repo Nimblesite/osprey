@@ -915,10 +915,10 @@ test('the detect-ci-scope action exposes every scope key classify returns', () =
 
 test('merged Rust shards keep function records, hit when any shard called them', () => withTempDir('merge-lcov', (root) => {
   const shard = (name, body) => { writeFileSync(join(root, name), body); return join(root, name) }
-  const first = shard('a.info', 'SF:/x/lib.rs\nFN:3,alpha\nFN:9,beta\nFNDA:2,alpha\nFNDA:0,beta\nDA:3,2\nDA:9,0\nend_of_record\n')
-  const second = shard('b.info', 'SF:/x/lib.rs\nFN:3,alpha\nFN:9,beta\nFN:14,gamma\nFNDA:0,alpha\nFNDA:1,beta\nFNDA:0,gamma\nDA:3,0\nDA:9,1\nend_of_record\n')
+  const first = shard('a.info', 'SF:/x/lib.rs\nFN:3,alpha\nFN:9,beta\nFNDA:2,alpha\nFNDA:0,beta\nFN:20,_RINvC1x1gpEB2_\nFNDA:0,_RINvC1x1gpEB2_\nFN:30,_RINvC1x1hpEB2_\nFNDA:0,_RINvC1x1hpEB2_\nDA:3,2\nDA:9,0\nend_of_record\n')
+  const second = shard('b.info', 'SF:/x/lib.rs\nFN:3,alpha\nFN:9,beta\nFN:14,gamma\nFNDA:0,alpha\nFNDA:1,beta\nFNDA:0,gamma\nFN:20,_RINvC1x1glEB2_\nFNDA:1,_RINvC1x1glEB2_\nDA:3,0\nDA:9,1\nend_of_record\n')
   const merged = spawnSync('python3', ['scripts/ci/merge_lcov.py', first, second], { encoding: 'utf8' })
   assert.equal(merged.status, 0, merged.stderr)
-  assert.match(merged.stdout, /FNDA:2,alpha\nFNDA:1,beta\nFNDA:0,gamma\nFNF:3\nFNH:2\n/)
+  assert.match(merged.stdout, /FN:30,_RINvC1x1hpEB2_\nFNDA:1,_RINvC1x1glEB2_\nFNDA:0,_RINvC1x1hpEB2_\nFNDA:2,alpha\nFNDA:1,beta\nFNDA:0,gamma\nFNF:5\nFNH:3\n/)
   assert.match(merged.stdout, /DA:3,2\nDA:9,1\nLH:2\nLF:2\n/)
 }))

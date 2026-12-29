@@ -627,15 +627,15 @@ _lint: $(EXT_NODE_DEPS)
 	cd $(EXT_DIR) && npm run lint
 
 # _deslop: Code-duplication gate. Fails the build when measured
-# duplication exceeds the ceiling in .deslop.toml (exit 3). The ceiling (no exclusions: every file counts)
-# lives in that committed config — the single source of truth.
+# duplication comes nearer than 0.1 points to the ceiling in .deslop.toml, which counts every file (exit 3) [DESLOP-HEADROOM].
 # The installer pins the scanner for both local and hosted CI.
 
 DESLOP_BIN_DIR := $(CURDIR)/target/ci-tools
+DESLOP_LIMIT = $(shell awk -F= '/^max_duplication_percent *=/ { printf "%.2f", $$2 - 0.1 }' .deslop.toml)
 _deslop:
 	@echo "==> Duplication gate (deslop)..."
 	bash scripts/ci/install-deslop.sh "$(DESLOP_BIN_DIR)"
-	"$(DESLOP_BIN_DIR)/deslop" . --nohtml --nojson --output $(CURDIR)/target/deslop-report --log-to-console --log-level error --no-color
+	"$(DESLOP_BIN_DIR)/deslop" . --nohtml --nojson --fail-over $(DESLOP_LIMIT) --output $(CURDIR)/target/deslop-report --log-to-console --log-level error --no-color
 
 # [OVERWATCH-CI-GATE] Broken, so CI runs none of this ([#958](https://github.com/Nimblesite/osprey/issues/958)).
 # _overwatch builds Overwatch the way its gate uses it and runs its own tests: the scanner, the

@@ -1,8 +1,9 @@
 namespace prooftests
 
 import proof::Environment
+import proof::Terms
 import proof
-    Zero Succ Sort Axiom Definition Theorem
+    Zero Succ Sort Param Axiom Definition Theorem Opaque Recursor Decl Eliminator Rule
 
 (** Declaration order, duplicate rejection and opaque bodies. *)
 module EnvironmentTests
@@ -19,3 +20,15 @@ module EnvironmentTests
         test ("unfold returns a definition and refuses an axiom", \() => expectAll [Support::unfolded (Support::envWith (Definition (closed ())), "c") == "Type", Support::unfolded (Support::envWith Axiom, "c") == "error: axioms do not unfold"])
 
         test ("find locates a declared constant and nothing else", \() => expectAll [Support::declares (Support::envWith Axiom, "c") == true, Support::declares (Environment::empty (), "c") == false])
+
+        test ("a body may not use a universe parameter that its declaration does not name", \() => expectAll [adding (["v"], Definition (open ())) == refusal (), adding (["v"], Theorem (Terms::lam ("x", open (), closed ()))) == refusal (), adding (["v"], Opaque (open ())) == refusal (), adding (["v"], Recursor (rules [closed (), open ()])) == refusal (), adding (["v"], Recursor (rules [open (), closed ()])) == refusal ()])
+
+        test ("a body may use each universe parameter that its declaration names", \() => expectAll [adding (["v", "u"], Definition (open ())) == "unexpected success", adding (["v", "u"], Theorem (open ())) == "unexpected success", adding (["v", "u"], Opaque (open ())) == "unexpected success", adding (["v", "u"], Recursor (rules [closed (), open ()])) == "unexpected success"])
+
+    open () = Sort (Param "u")
+
+    rules terms = Eliminator(elimFamily = "c", elimAll = ["c"], elimMotives = 1, elimParams = 0, elimIndices = 0, elimMinors = 2, elimRules = mapList (terms, \term => Rule(ruleCtor = "c.mk", ruleFields = 0, ruleRhs = term)), elimK = false)
+
+    adding (params, body) = Support::messageOf (Environment::add (Environment::empty (), Decl(name = "c", params = params, ty = closed (), body = body)))
+
+    refusal () = "constant `c` uses a universe parameter it does not declare, or declares one twice"

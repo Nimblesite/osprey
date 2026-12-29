@@ -22,15 +22,18 @@ const kernel = {
 }
 const capped = reduce('match n > 2\n        true => 2\n        false => n')
 
-function verdict(after) {
+function laid(root, files) {
+  for (const [name, text] of Object.entries(files)) {
+    mkdirSync(dirname(join(root, name)), { recursive: true })
+    writeFileSync(join(root, name), text)
+  }
+}
+
+function verdict(after, before = kernel) {
   const root = mkdtempSync(join(tmpdir(), 'osprey-kernel-change-'))
   try {
-    for (const [side, files] of [['before', kernel], ['after', after]]) {
-      for (const [name, text] of Object.entries(files)) {
-        mkdirSync(dirname(join(root, side, name)), { recursive: true })
-        writeFileSync(join(root, side, name), text)
-      }
-    }
+    laid(join(root, 'before'), before)
+    laid(join(root, 'after'), after)
     return spawnSync('node', ['scripts/proof/kernel-change.mjs', COMPILER, join(root, 'before'), join(root, 'after')], { encoding: 'utf8' })
   } finally { rmSync(root, { recursive: true, force: true }) }
 }
@@ -68,6 +71,54 @@ test('one of two changes without its attack is refused by name', () => {
   const run = verdict({ ...kernel, 'src/reduce.ospml': both, 'tests/cases.ospml': tests([one, two, attack]) })
   assert.equal(run.status, 1)
   assert.match(run.stderr, /no test fails with reduce\.ospml: other as it was/)
+})
+
+// A guard with two conditions and a refusal, and tests that hold only one of them.
+const guard = (condition, more = '') => reduce(`match ${condition}\n        true => n\n        false => 0`).replace('    export other', `${more}    export small (n) = n < 9\n    export even (n) = n != 7\n    export other`)
+const guarded = { ...kernel, 'src/reduce.ospml': guard('small n && even n'), 'tests/cases.ospml': tests([one, ['nine is refused', 'expect (Reduce::step (9), 0)']]) }
+const audit = ['eight is refused', 'expect (Reduce::step (8), 0)']
+const with_ = (source, cases) => ({ ...guarded, 'src/reduce.ospml': source, 'tests/cases.ospml': tests([one, ['nine is refused', 'expect (Reduce::step (9), 0)'], ...cases]) })
+
+test('a condition that went is refused by name, whatever tested change stands beside it', () => {
+  for (const [condition, left] of [['small n && n != 8', 'even n'], ['n != 8 && small n', 'even n'], ['n != 8 && n != 9', 'small n|even n'], ['n < 8', 'even n']]) {
+    const run = verdict(with_(guard(condition), [audit]), guarded)
+    assert.equal(run.status, 1, condition)
+    assert.match(run.stderr, new RegExp(`no test fails with .*with \\\`(${left})\\\``), condition)
+  }
+  const run = verdict(with_(guard('small n && n != 8'), [audit, ['seven passes', 'expect (Reduce::step (7), 7)']]), guarded)
+  assert.equal(run.status, 0, run.stderr)
+})
+
+test('a condition that came needs a test of its own', () => {
+  const run = verdict(with_(guard('small n && n != 8 && even n && n != 6'), [audit]), guarded)
+  assert.equal(run.status, 1)
+  assert.match(run.stderr, /without `n != 6`/)
+  assert.doesNotMatch(run.stderr, /without `n != 8`/)
+})
+
+test('the order of conditions and a piece moved into a function of its own are no change', () => {
+  for (const source of [guard('even n && small n'), guard('both n', '    both n = small n && even n\n'), guard('both n', '    both m = even m && small m\n')]) {
+    const run = verdict(with_(source, []), guarded)
+    assert.equal(run.status, 0, run.stderr)
+    assert.match(run.stdout, /the trusted modules say what they said/)
+  }
+  for (const source of [guard('both n', '    both m = even m && small n\n'), guard('both n', '    both m = small m\n'), guard('both n', '    both m = small m && even k\n').replace('step (n)', 'step (n, k)'), guard('both n', '    both m = small m || even m\n')]) {
+    assert.equal(verdict(with_(source, []), guarded).status, 1, source)
+  }
+})
+
+test('each check taken out of a kernel that no test misses is named', () => {
+  const root = mkdtempSync(join(tmpdir(), 'osprey-kernel-each-'))
+  try {
+    const source = guard('small n && even n').replace('false => 0', 'false => 0\n    export positive (n) = match n > 0\n        true => Success(value = n)\n        false => Error(message = "not positive")')
+    laid(root, { ...guarded, 'src/reduce.ospml': source })
+    const run = spawnSync('node', ['scripts/proof/kernel-change.mjs', COMPILER, '--each', root], { encoding: 'utf8' })
+    assert.equal(run.status, 1, run.stderr)
+    assert.match(run.stdout, /no test fails: reduce\.ospml: step without `even n`/)
+    assert.match(run.stdout, /no test fails: reduce\.ospml: positive without the refusal unless `n > 0` is true/)
+    assert.doesNotMatch(run.stdout, /without `small n`/)
+    assert.match(run.stdout, /3 checks taken out, 2 not missed, 0 don't compile/)
+  } finally { rmSync(root, { recursive: true, force: true }) }
 })
 
 test('a change of what a function takes is held to the kernel as it was, and a test must compile there', () => {

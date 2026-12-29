@@ -244,11 +244,12 @@ impl Reader {
             return;
         }
         self.out.measure(name, self.length(node));
+        let steps = body(node);
         if self.testing {
-            self.out.helper(name, body(node));
+            self.out.helper(name, steps);
         } else {
             let own = self.text(field(node, "body")).to_owned();
-            self.out.ship(name, &own);
+            self.out.ship(name, &own, &steps);
         }
     }
 

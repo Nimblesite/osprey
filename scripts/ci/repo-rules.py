@@ -49,23 +49,28 @@ FNR == 1 { out(); blob = all = score = top = 0; name = FILENAME }
 END { out() }"""
 # What a test records is numbers as often as words.
 RECORDED = "[.](expectedoutput|expected)$|/(expected|program)$"
-# A script in another language inside a build file, a workflow or a script: `python3 -c`, `node -e`, `python3 - <<`.
+# The endings of prose, data, recorded answers and what a tool writes.
+DATA = "md|mdx|mdc|txt|json|jsonl|ndjson|lock|patch|csv|vtt|svg|expectedoutput|expected|expectederror|rejected|tex|bib|yml|yaml"
+# A script in another language inside a build file, a workflow or a script: `python3 -c`, `node -e`, `python3 - <<`,
+# `shell: python`, and a script that calls itself data: `python3 steps.txt`.
 HOSTS = "[.](sh|bash|zsh|mk|yml|yaml|py|mjs|cjs|js|mts|cts)$|(^|/)(Makefile|Dockerfile|package.json)[^/]*$"
 INLINE = """
 BEGIN { tool = "((python|ruby|perl|php|lua)[0-9.]*|node|deno|bun|[$][({]?(PYTHON|NODE|RUBY|PERL)[A-Z0-9_]*[)}]?)"
   call = "(^|[^A-Za-z0-9_.-])" tool "([ \\t]+-[A-Za-z0-9_=-]+)*[ \\t]+(-[A-Za-z]*[ceEp]|--eval|--print|-)([^A-Za-z0-9_=-]|$)"
-  fed = "[|][ \\t]*" tool "[ \\t]*$|[|][ \\t]+" tool "[ \\t]*[|;&)]|(^|[^A-Za-z0-9_.-])" tool "[ \\t]*<<" }
+  fed = "[|][ \\t]*" tool "[ \\t]*$|[|][ \\t]+" tool "[ \\t]*[|;&)]|(^|[^A-Za-z0-9_.-])" tool "[ \\t]*<<"
+  posing = "(^|[^A-Za-z0-9_.-])(" tool "|bash|zsh|sh|dash)([ \\t]+-[A-Za-z0-9_=-]+)*[ \\t]+[^ \\t|;&<>()]+[.](" DATA ")([^A-Za-z0-9_.-]|$)"
+  hosted = "(^|[^A-Za-z0-9_.-])shell[^A-Za-z0-9 ]?[ \\t]*:[^,}]*" tool "([^A-Za-z0-9_-]|$)" }
 function out() { if (n > 0) print "inline-script | " name " | " n }
 FNR == 1 { out(); n = 0; name = FILENAME; until = ""; open = 0 }
 until != "" { n++; line = $0; gsub(/[ \\t]/, "", line); if (line == until) until = ""; next }
 open { n++; if (gsub(QUOTE, "") % 2 == 1) open = 0; next }
 /^[ \\t]*(#|[/][/]|[*])/ { next }
-$0 ~ call || $0 ~ fed { n++; line = $0
+$0 ~ call || $0 ~ fed || $0 ~ posing || $0 ~ hosted { n++; line = $0
   if (match(line, /<<-?[ \\t]*[^A-Za-z<]*[A-Za-z_]+/)) { until = substr(line, RSTART, RLENGTH); gsub(/[^A-Za-z_]/, "", until) }
   else if (gsub(QUOTE, "", line) % 2 == 1) open = 1 }
 END { out() }"""
-# What is no code: prose, data, recorded answers and what a tool writes. Every other text file counts as code.
-NOT_CODE = "[.](md|mdx|mdc|txt|json|jsonl|ndjson|lock|patch|csv|vtt|svg|expectedoutput|expected|expectederror|rejected|tex|bib|yml|yaml)$|^src/osprey/packages/deezl/(languages|src|tests)/.*[.](main|setup|part)$|(^|/)(expected|expectedoutput|program|input|LICENSE[^/]*)$"
+# What is no code. Every other text file counts as code.
+NOT_CODE = f"[.]({DATA})$|^src/osprey/packages/deezl/(languages|src|tests)/.*[.](main|setup|part)$|(^|/)(expected|expectedoutput|program|input|LICENSE[^/]*)$"
 # A script by its ending, anywhere. A .js, .jsx, .ts or .tsx file is one unless it belongs to the editor extensions, the website or a grammar.
 SCRIPTS = "[.](mts|cts|kts|py|sh|bash|zsh|fish|ps1|cmd|bat|rb|pl|awk|sed|jq|mjs|cjs|lua|tcl|php)$"
 PRODUCT_JS = "^src/toolchain/(vscode-extension/(client|test)|overwatch-vscode/(src|test)|website/(src|tests|lib))/|^src/toolchain/tree-sitter-osprey[^/]*/grammar|^src/osprey/"
@@ -263,7 +268,7 @@ def job_minutes(tree, files):
 def awk_debts(name, tree, files, program):
     """What the awk `program` prints of the regular files that `files` picks."""
     regular = "while IFS= read -r f; do [ ! -f \"$f\" ] || [ -L \"$f\" ] || echo \"$f\"; done"
-    return entries(output(name, f"cd {tree}\n{{ {files} || true; }} | {regular} | xargs -r -d '\\n' grep -Il '' | LC_ALL=C xargs -r -d '\\n' awk -v QUOTE=\"'\" '{program}'"))
+    return entries(output(name, f"cd {tree}\n{{ {files} || true; }} | {regular} | xargs -r -d '\\n' grep -Il '' | LC_ALL=C xargs -r -d '\\n' awk -v QUOTE=\"'\" -v 'DATA={DATA}' '{program}'"))
 
 
 def exists(found, holds):

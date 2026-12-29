@@ -10,7 +10,7 @@
     reason = "test assertions: a failed scratch copy is a test failure, not a production panic"
 )]
 
-use super::{repo_root::repo_root, testkit};
+use super::{answer::answer, repo_root::repo_root, testkit};
 
 use std::path::{Path, PathBuf};
 use std::process::Command;
@@ -55,11 +55,7 @@ fn osprey(project: &Path, mode: &str) -> (Option<i32>, String, String) {
         .current_dir(std::env::temp_dir().join("osprey_discipline_cwd"))
         .output()
         .expect("run osprey");
-    (
-        output.status.code(),
-        String::from_utf8_lossy(&output.stdout).into_owned(),
-        String::from_utf8_lossy(&output.stderr).into_owned(),
-    )
+    answer(&output)
 }
 
 fn edit(path: &Path, from: &str, to: &str) {

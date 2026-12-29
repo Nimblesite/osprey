@@ -11,6 +11,8 @@ use repo_root::repo_root;
 #[path = "common/write_file.rs"]
 mod write_file;
 use write_file::write;
+#[path = "common/answer.rs"]
+mod answer;
 #[path = "../../testkit.rs"]
 mod testkit;
 
@@ -77,11 +79,7 @@ fn osprey_test(args: &[&str]) -> (Option<i32>, String, String) {
         .args(args)
         .output()
         .expect("run osprey test");
-    (
-        output.status.code(),
-        String::from_utf8_lossy(&output.stdout).into_owned(),
-        String::from_utf8_lossy(&output.stderr).into_owned(),
-    )
+    answer::answer(&output)
 }
 
 /// The `lines` table the report holds for the file ending in `suffix`, in
