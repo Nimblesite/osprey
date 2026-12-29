@@ -8,7 +8,7 @@
 #   source-breaks.sh --verdict   [PROOF-GUARD-TESTS] shows that the verdict of compiled-proofs.sh goes red. In a throwaway repository with one
 #       honest proof, two signatures (proof-guard/test-signatures.txt) and planted fakes, each rule is broken once, and the run has to
 #       fail with the reason that belongs to it.
-#   source-breaks.sh --signed OSPREY   [PROOF-GUARD-TESTS] [PROOF-GUARD-SIGNED-IR] signatures on compiled code: two good ones hold, and each planted fault
+#   source-breaks.sh --signed OSPREY   [PROOF-GUARD-TESTS] [PROOF-GUARD-SIGNED-IR] signatures on compiled code: one proof with two good ones holds, and each planted fault
 #       makes them void for the reason that belongs to it. In a throwaway repository, on what `compiled-proofs.sh --judge` found out about
 #       EmittedHostRules, which has to run before it. TEST DATA: nobody signed anything here.
 set -euo pipefail
