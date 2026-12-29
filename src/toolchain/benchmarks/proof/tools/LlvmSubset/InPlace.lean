@@ -27,8 +27,10 @@ def movesOf (blk : Blk) : Nat :=
 /-- The bytes between the windows two fills in place hand out: more than any list is long. -/
 def elemsWindow : Nat := 1099511627776
 
-/-- Where a list block's elements start: `sizeof(OspreyList)` past its address, in the window of its last move. -/
-def elemsStart (blk : Blk) : Nat := 56 + movesOf blk * elemsWindow
+/-- Where a list block's elements start: `sizeof(OspreyList)` past its address, in the window of its last move.
+    The moves are worked out first: a kernel multiplies by the window in one step only when no variable is left
+    in the other number, and counts the window down one by one when one is ([IR-LEAN-FORCE]). -/
+def elemsStart (blk : Blk) : Nat := forceNat (movesOf blk) fun moves => 56 + moves * elemsWindow
 
 /-- Whether `n` is 32, or 32 times such a number: the elements a trie holds when every chunk at its height
     is full. -/
