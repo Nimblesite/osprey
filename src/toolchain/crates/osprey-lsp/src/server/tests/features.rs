@@ -142,6 +142,16 @@ async fn hover_definition_references_over_open_document() {
 
 const CLOJURE_FILE: &str = "file:///names.clj";
 
+/// What an editor asks about a name.
+const NAME_METHODS: [&str; 6] = [
+    "hover",
+    "definition",
+    "implementation",
+    "references",
+    "signatureHelp",
+    "completion",
+];
+
 /// What a name at `column` of the second line answers to `method`.
 async fn answer_at(h: &mut Harness, id: i64, method: &str, column: i64) -> Message {
     let params = json!({
@@ -174,9 +184,7 @@ async fn a_clojure_file_gets_no_answer_about_osprey_names() {
     let mut h = Harness::start();
     let report = h.open_at(CLOJURE_FILE, source).await;
     assert_eq!(diagnostics(&report), Some(&json!([])), "{report:?}");
-    let names = ["hover", "definition", "implementation", "references"];
-    let methods = names.into_iter().chain(["signatureHelp", "completion"]);
-    for (id, method) in (40..).zip(methods) {
+    for (id, method) in (40..).zip(NAME_METHODS) {
         for column in [10, 14] {
             let answer = answer_at(&mut h, id, method, column).await;
             assert!(is_no_answer(&answer), "{method}: {answer:?}");

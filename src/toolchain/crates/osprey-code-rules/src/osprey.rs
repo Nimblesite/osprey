@@ -1,14 +1,15 @@
 //! [CI-CODE-RULES] Osprey in every flavor, read by its own parser as the canonical tree.
 
-use super::flow::{self, Step};
-use super::osprey_flow::Flow;
-use super::term::Term;
-use super::tree::{children, list, text, Dialect};
-use super::{tree_flow, Rule, Source};
-use crate::report::code_lines;
+use crate::flow::{self, Step};
+use crate::lines::code_lines;
+use crate::osprey_flow::Flow;
+use crate::term::Term;
+use crate::tree::{children, list, text, Dialect};
+use crate::{tree_flow, Rule, Source};
 use osprey_ast::to_json::rendered;
 use serde_json::Value;
 
+/// Osprey, whose operators and built-in functions say nothing about the code of a package.
 pub(super) struct Osprey;
 
 /// What `source`, the file at `path`, holds.
@@ -18,6 +19,7 @@ pub(super) fn read(path: &str, source: &str) -> Result<Source, String> {
         lines: code(source),
         out: Source::default(),
         testing: is_test_file(path),
+        of_language: path.starts_with(LANGUAGE_TESTS),
         supports: path.contains("/testing"),
     };
     reader.statements(list(&tree, "statements"), reader.lines.len());
@@ -118,12 +120,41 @@ impl Dialect for Osprey {
         let not = text(node, "kind") == "Unary" && matches!(text(node, "op"), "!" | "not");
         not.then(|| field(node, "operand"))
     }
+
+    fn measured<'v>(&self, node: &'v Value) -> Option<&'v Value> {
+        let (path, args) = self.call(node)?;
+        let measures = matches!(
+            path.last()?.as_str(),
+            "length" | "listLength" | "len" | "mapLength"
+        );
+        measures.then(|| args.first().copied()).flatten()
+    }
+
+    fn names(&self, node: &Value) -> Vec<String> {
+        match text(node, "kind") {
+            "Identifier" | "Path" => path(node),
+            "MethodCall" => vec![text(node, "method").to_owned()],
+            "FieldAccess" => vec![text(node, "field").to_owned()],
+            _ => Vec::new(),
+        }
+    }
+
+    fn is_standard(&self, name: &str) -> bool {
+        matches!(
+            name,
+            "length" | "listLength" | "len" | "toString" | "str" | "abs"
+        )
+    }
 }
+
+/// The language's own tests, where `expect(1 + 2 * 3, 7)` asks the compiler something.
+const LANGUAGE_TESTS: &str = "src/osprey/tests/";
 
 struct Reader {
     lines: Vec<String>,
     out: Source,
     testing: bool,
+    of_language: bool,
     /// Whether the file is the testing library's, whose functions tests ask through.
     supports: bool,
 }
@@ -166,7 +197,7 @@ impl Reader {
     fn function(&mut self, node: &Value, body: &Value, first: usize, end: usize) {
         let name = text(node, "name");
         self.out.measure(name, self.length(first, end));
-        let steps = Flow::default().lower(body);
+        let steps = Flow::of(self.of_language).lower(body);
         if self.testing || self.supports {
             self.out.helper(name, steps);
         }
@@ -189,7 +220,7 @@ impl Reader {
         if let Some((name, _)) = test(field(node, "value")) {
             self.out.measure(&name, self.length(first, end));
         } else if self.testing {
-            let steps = Flow::default().lower(node);
+            let steps = Flow::of(self.of_language).lower(node);
             self.out
                 .note(Rule::HollowAssertion, "the file", flow::hollow(&steps));
         }
@@ -199,7 +230,7 @@ impl Reader {
     /// Every test that `node` declares, wherever it stands.
     fn calls(&mut self, node: &Value) {
         if let Some((name, body)) = test(node) {
-            let steps = Flow::default().lower(body);
+            let steps = Flow::of(self.of_language).lower(body);
             self.out
                 .note(Rule::HollowAssertion, &name, flow::hollow(&steps));
             self.out.note(Rule::SkippedTest, &name, skipped(body));

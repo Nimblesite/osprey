@@ -52,8 +52,13 @@ test('a changed, a new and a deleted trusted module are refused without a new te
   refused(without, 'spare.ospml')
 })
 
+test('fewer or renamed tests do not count as new ones', () => {
+  refused({ ...kernel, 'src/reduce.ospml': capped, 'tests/cases.ospml': tests([one]) }, 'reduce.ospml')
+  refused({ ...kernel, 'src/reduce.ospml': capped, 'tests/cases.ospml': tests([one, ['other', one[1]]]) }, 'reduce.ospml')
+})
+
 test('tests that pass on the kernel as it was say nothing about the change, however many there are', () => {
-  for (const cases of [[one], [one, ['other', one[1]]], [one, two, beside], [one, two, ['more', 'expect (1, 1)'], beside]]) {
+  for (const cases of [[one, two, beside], [one, two, ['more', 'expect (1, 1)'], beside]]) {
     refused({ ...kernel, 'src/reduce.ospml': capped, 'tests/cases.ospml': tests(cases) }, 'reduce.ospml')
   }
 })
@@ -70,7 +75,7 @@ test('a change of what a function takes is held to the kernel as it was, and a t
   refused({ ...kernel, 'src/reduce.ospml': wider, 'tests/cases.ospml': tests([two, ['wider', 'expect (Reduce::step (1, 2), 2)']]) }, 'reduce.ospml')
 })
 
-test('the same change passes with a test that the kernel as it was fails', () => {
+test('the same change passes with a new test', () => {
   accepted({ ...kernel, 'src/reduce.ospml': capped, 'tests/cases.ospml': tests([one, two, attack]) })
 })
 

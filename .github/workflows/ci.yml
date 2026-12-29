@@ -149,6 +149,9 @@ jobs:
       - name: Build the proof coverage tools
         run: make _proof_coverage_tools
 
+      - name: Build the check of the code rules
+        run: make _code_rules_tool
+
       - name: Upload compiler artifacts
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:

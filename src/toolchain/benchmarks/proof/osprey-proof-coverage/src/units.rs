@@ -3,7 +3,8 @@
 
 use crate::gates::{read, Gate, Target};
 use crate::report::{Function, Kind, Report};
-use crate::{c_source, generated, ir, rust_source};
+use crate::{generated, ir, rust_source};
+use osprey_code_rules::c_source;
 use std::fs;
 use std::path::{Path, PathBuf};
 

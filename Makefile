@@ -234,7 +234,7 @@ _ci-contracts:
 # them, so a compiler that this change breaks can't hide a violation. The planted violations come first.
 # A compiler links the runtime of the checkout it runs in, so a built runtime needs the compiler that was built with it.
 RULES_OSPREY ?= $(if $(and $(wildcard $(BIN)),$(wildcard src/toolchain/compiler/bin/libfiber_runtime_gc.a)),$(abspath $(BIN)),$(firstword $(shell command -v osprey-release || command -v osprey) $(abspath $(BIN))))
-.PHONY: _repo-rules _code-rules _rules-base
+.PHONY: _repo-rules _code-rules _code_rules_tool _rules-base
 _repo-rules: _rules-base
 	OSPREY_BIN="$(RULES_OSPREY)" "$(RULES_OSPREY)" scripts/ci/repo-rules-test.py --run --quiet | tee target/repo-rules-test.log | tail -n 60; tail -1 target/repo-rules-test.log | grep -q ', 0 failed$$'
 	RULE=test "$(RULES_OSPREY)" scripts/ci/release-signed.py --run --quiet | tee target/release-signed.log; tail -1 target/release-signed.log | grep -q ', 0 failed$$'
@@ -242,9 +242,12 @@ _repo-rules: _rules-base
 
 # _code-rules: the rules that only a parser can hold: skipped, hollow and deleted tests, code that judges source by its
 # text, functions of 20 lines or more. Fails on what is new or worse than on the base [CI-CODE-RULES].
-_code-rules: _rules-base _proof_coverage_tools
+_code-rules: _rules-base _code_rules_tool
 	mkdir -p target/code-rules && git ls-files > target/code-rules/files
 	base=target/rules-base/$$(cat target/rules-base/commit) && git diff -M --diff-filter=R --name-status $$(cat target/rules-base/commit) HEAD > target/code-rules/moved && target/release/code-rules $$base $$base.files . target/code-rules/files target/code-rules/moved
+
+_code_rules_tool:
+	$(if $(OSPREY_PREBUILT),test -x target/release/code-rules,cargo build --manifest-path src/toolchain/Cargo.toml --release -p osprey-code-rules)
 
 # _rules-base: lays the tree that old debt is measured against in target/rules-base, in a folder named after its commit
 # [CI-RULE-DEBT]: where this branch left main, or while main has no such check, the commit that brought it.

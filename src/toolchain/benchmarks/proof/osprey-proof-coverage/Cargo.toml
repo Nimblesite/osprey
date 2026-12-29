@@ -11,13 +11,10 @@ workspace = true
 
 [dependencies]
 osprey-ast = { workspace = true }
+osprey-code-rules = { path = "../../../crates/osprey-code-rules" }
 osprey-lean = { workspace = true }
 osprey-syntax = { workspace = true }
 osprey-types = { workspace = true }
-oxc_allocator = "=0.161.0"
-oxc_ast = { version = "=0.161.0", features = ["serialize"] }
-oxc_parser = "=0.161.0"
-oxc_span = "=0.161.0"
 quote = { version = "1", default-features = false }
 serde.workspace = true
 serde_json.workspace = true

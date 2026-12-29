@@ -1,0 +1,209 @@
+//! Tests of the base that are gone, ask less, or stand where no compiler sees them.
+
+use crate::kit::{check, check_one, compare, BASE};
+
+const GONE: &str = "this test is gone. Never delete a test";
+const LESS: &str = "Never weaken a test";
+
+/// Each file of the base with a test that goes with it.
+const TESTS: [(&str, &str); 3] = [
+    ("tests/old.rs", "sound"),
+    ("test/old.test.ts", "it: takes"),
+    ("tests/old.test.osp", "test: adds"),
+];
+
+#[test]
+fn a_deleted_test_is_refused_by_its_name() {
+    for (file, name) in TESTS {
+        let (report, held) = check(&[], &[file], "");
+        assert!(!held, "{file}\n{report}");
+        let said = format!("FAIL {file}: {name}: {GONE}");
+        assert!(report.contains(&said), "{said}\n{report}");
+    }
+}
+
+const STRONG: &str = "#[test]\nfn strong() { assert_eq!(f(1), 2); assert_eq!(f(2), 3); assert!(f(9) > 9); }\n#[test]\nfn other() { assert_eq!(f(5), 6); }\n";
+const MANIFEST: (&str, &str) = ("c/Cargo.toml", "[package]\nname = \"c\"\n");
+
+/// What becomes of the two tests of [`STRONG`], and what the report says.
+fn becomes(now: &[(&str, &str)], moved: &str) -> (String, bool) {
+    let base = [MANIFEST, ("c/tests/kept.rs", STRONG)];
+    compare(&base, now, moved)
+}
+
+const WEAKER: &[(&str, &str)] = &[
+    (
+        "#[test]\nfn strong() { assert!(f(9) > 9); }\n#[test]\nfn other() { assert_eq!(f(5), 6); }\n",
+        "strong: this test asked 3 things and pinned 2 values down, now 1 and 0",
+    ),
+    (
+        "#[test]\nfn strong() { assert!(f(1) > 1); assert!(f(2) > 2); assert!(f(9) > 9); }\n#[test]\nfn other() { assert_eq!(f(5), 6); }\n",
+        LESS,
+    ),
+    (
+        "#[test]\nfn strong() { assert!(f(9) > 9); assert!(f(9) > 9); assert!(f(9) > 9); }\n#[test]\nfn other() { assert_eq!(f(5), 6); }\n",
+        LESS,
+    ),
+    (
+        "#[test]\nfn strong() { assert_eq!(f(1), 2); assert_eq!(f(2), 3); assert!(f(9) > 9); }\n#[test]\nfn filler() { assert_eq!(f(7), 8); }\n",
+        "other: this test is gone",
+    ),
+    (
+        "#[test]\nfn strong() { assert_eq!(f(1), 2); assert_eq!(f(2), 3); assert!(f(9) > 9); }\n",
+        "other: this test is gone",
+    ),
+];
+
+#[test]
+fn a_test_that_asks_less_or_was_swapped_is_refused() {
+    for (source, said) in WEAKER {
+        let (report, held) = becomes(&[MANIFEST, ("c/tests/kept.rs", source)], "");
+        assert!(!held && report.contains(said), "{source}\n{said}\n{report}");
+        assert!(report.contains("FAIL c/tests/kept.rs"), "{report}");
+    }
+    let weak = "it('adds', () => { expect(add(1, 1)).toBeDefined(); });\nit('takes', () => { expect(take(2, 1)).toBe(1); });\n";
+    let (report, held) = check_one("test/old.test.ts", weak);
+    assert!(!held && report.contains(LESS), "{report}");
+}
+
+#[test]
+fn a_test_may_grow_move_split_or_get_another_name() {
+    let grown = STRONG.replace("assert!(f(9)", "assert_eq!(f(3), 4); assert!(f(9)");
+    let named = STRONG.replace("fn other", "fn five_gives_six");
+    let split = "#[test]\nfn one() { assert_eq!(f(1), 2); assert_eq!(f(2), 3); }\n#[test]\nfn nine() { assert!(f(9) > 9); }\n#[test]\nfn other() { assert_eq!(f(5), 6); }\n";
+    for source in [grown.as_str(), &named, split] {
+        let (report, held) = becomes(&[MANIFEST, ("c/tests/kept.rs", source)], "");
+        assert!(held, "{source}\n{report}");
+    }
+    let elsewhere = [MANIFEST, ("c/tests/new.rs", STRONG)];
+    for moved in ["", "R100\tc/tests/kept.rs\tc/tests/new.rs\n"] {
+        let (report, held) = becomes(&elsewhere, moved);
+        assert!(held, "{report}");
+        assert!(report.contains("Rust: 2"), "{report}");
+    }
+}
+
+const LIB: (&str, &str) = ("c/src/lib.rs", "pub fn f(x: i64) -> i64 { x + 1 }\n");
+const REST: (&str, &str) = ("d/src/lib.rs", "pub fn g() {}\n");
+
+#[test]
+fn a_package_goes_with_its_tests_but_does_not_lose_them_by_a_new_name() {
+    let base = [MANIFEST, LIB, ("c/tests/kept.rs", STRONG), REST];
+    let (report, held) = compare(&base, &[REST], "");
+    assert!(held, "the package and all it had is gone:\n{report}");
+    let (report, held) = compare(&base, &[MANIFEST, LIB, REST], "");
+    assert!(
+        !held && report.contains(GONE),
+        "only the tests went:\n{report}"
+    );
+    let named = [("e/Cargo.toml", MANIFEST.1), ("e/src/lib.rs", LIB.1), REST];
+    let (report, held) = compare(&base, &named, "R100\tc/src/lib.rs\te/src/lib.rs\n");
+    assert!(
+        !held && report.contains("strong: this test is gone"),
+        "{report}"
+    );
+    assert!(report.contains("other: this test is gone"), "{report}");
+}
+
+/// Files that Cargo never compiles, or whose tests it never runs.
+const UNSEEN: &[(&str, &str, &str)] = &[
+    (
+        "[package]\nname = \"c\"\nautotests = false\n",
+        "c/tests/kept.rs",
+        "",
+    ),
+    (
+        "[package]\nname = \"c\"\n[[test]]\nname = \"kept\"\ntest = false\n",
+        "c/tests/kept.rs",
+        "",
+    ),
+    (
+        "[package]\nname = \"c\"\n[[test]]\nname = \"kept\"\nharness = false\n",
+        "c/tests/kept.rs",
+        "",
+    ),
+    (
+        "[package]\nname = \"c\"\n",
+        "c/tests/kept/tests.rs",
+        "// mod tests;\n",
+    ),
+    (
+        "[package]\nname = \"c\"\n",
+        "c/src/kept.rs",
+        "// mod kept;\n",
+    ),
+    (
+        "[package]\nname = \"c\"\n[lib]\ntest = false\n",
+        "c/src/lib.rs",
+        "",
+    ),
+    (
+        "[package]\nname = \"c\"\n",
+        "c/src/kept.rs",
+        "#[cfg(any())]\nmod kept;\n",
+    ),
+    ("[package\n", "c/src/kept.rs", ""),
+];
+
+/// The report on [`STRONG`] at `file`, beside a root that only talks about it.
+fn unseen(manifest: &str, file: &str, root: &str) -> (String, bool) {
+    let main = if file.contains("tests/") {
+        "c/tests/kept/main.rs"
+    } else {
+        "c/src/lib.rs"
+    };
+    let now = [("c/Cargo.toml", manifest), (file, STRONG), (main, root)];
+    let now = now.iter().filter(|(_, text)| !text.is_empty());
+    let moved = format!("R100\tc/tests/kept.rs\t{file}\n");
+    becomes(&now.copied().collect::<Vec<_>>(), &moved)
+}
+
+#[test]
+fn a_test_that_no_crate_compiles_is_gone() {
+    for (manifest, file, root) in UNSEEN {
+        let (report, held) = unseen(manifest, file, root);
+        assert!(!held, "{manifest}{file}\n{root}\n{report}");
+        for name in ["strong", "other"] {
+            let said = format!("FAIL {file}: {name}: {GONE}");
+            assert!(report.contains(&said), "{said}\n{report}");
+        }
+    }
+}
+
+/// A root, what it says, and where the tests stand that it reaches.
+const SEEN: &[(&str, &str, &str)] = &[
+    ("c/src/lib.rs", "mod kept;", "c/src/kept.rs"),
+    ("c/src/lib.rs", "mod kept;", "c/src/kept/mod.rs"),
+    ("c/src/lib.rs", "mod a { mod kept; }", "c/src/a/kept.rs"),
+    (
+        "c/src/main.rs",
+        "#[path = \"../far/kept.rs\"]\nmod kept;",
+        "c/far/kept.rs",
+    ),
+    (
+        "c/tests/all.rs",
+        "#[path = \"all/kept.rs\"]\nmod kept;",
+        "c/tests/all/kept.rs",
+    ),
+    ("c/tests/all/main.rs", "mod kept;", "c/tests/all/kept.rs"),
+    (
+        "c/tests/all.rs",
+        "include!(\"kept.inc.rs\");",
+        "c/tests/kept.inc.rs",
+    ),
+];
+
+#[test]
+fn a_test_that_a_root_reaches_counts() {
+    for (root, says, file) in SEEN {
+        let now = [MANIFEST, (*root, *says), (*file, STRONG)];
+        let (report, held) = becomes(&now, "");
+        assert!(held, "{root}: {says}\n{report}");
+        assert!(report.contains("Rust: 2"), "{report}");
+    }
+    let [_, (_, tests), ..] = BASE;
+    let named =
+        "[package]\nname = \"c\"\nautotests = false\n[[test]]\nname = \"far\"\npath = \"far.rs\"\n";
+    let (report, held) = becomes(&[("c/Cargo.toml", named), ("c/far.rs", STRONG)], "");
+    assert!(held, "{tests}\n{report}");
+}

@@ -5,88 +5,18 @@
     reason = "a fixture that can't be written must fail the test at once"
 )]
 
-use std::path::Path;
-use std::process::{Command, Output};
-use std::sync::atomic::{AtomicUsize, Ordering};
+#[path = "code_rules/attacks.rs"]
+mod attacks;
+#[path = "code_rules/kept.rs"]
+mod kept;
+#[path = "code_rules/kit.rs"]
+mod kit;
 
-static NEXT: AtomicUsize = AtomicUsize::new(0);
+use kit::{accepted, check, check_one, code_rules, refused, BASE};
 
-/// What the base owes: a long function, a skipped test and a hollow one, which may stay but not spread.
-const BASE: [(&str, &str); 4] = [
-    ("src/old.rs", "fn long() {\n1;\n2;\n3;\n4;\n5;\n6;\n7;\n8;\n9;\n10;\n11;\n12;\n13;\n14;\n15;\n16;\n17;\n18;\n19;\n}\n"),
-    ("tests/old.rs", "#[test]\n#[ignore = \"slow\"]\nfn skipped() { assert_eq!(f(1), 2); }\n#[test]\nfn hollow() { f(1); }\n#[test]\nfn sound() { assert_eq!(f(1), 2); }\n"),
-    ("test/old.test.ts", "it('adds', () => { assert.equal(add(1, 1), 2); });\nit('takes', () => { expect(take(2, 1)).toBe(1); });\n"),
-    ("tests/old.test.osp", "test(\"adds\", fn() => expect(1 + 1, 2))\n"),
-];
-
-fn write(root: &Path, files: &[(&str, &str)]) {
-    for (path, text) in files {
-        let file = root.join(path);
-        std::fs::create_dir_all(file.parent().expect("a folder")).expect("make the folder");
-        std::fs::write(file, text).expect("write the file");
-    }
-}
-
-fn listed(files: &[(&str, &str)]) -> String {
-    let paths: Vec<&str> = files.iter().map(|(path, _)| *path).collect();
-    paths.join("\n")
-}
-
-/// The report on `changed`, laid over the base, and whether it held. `moved` is what git says about moved files.
-fn check(changed: &[(&str, &str)], gone: &[&str], moved: &str) -> (String, bool) {
-    let kept = BASE
-        .iter()
-        .filter(|(path, _)| !gone.contains(path) && changed.iter().all(|(new, _)| new != path));
-    let now: Vec<(&str, &str)> = kept.chain(changed).copied().collect();
-    let at = NEXT.fetch_add(1, Ordering::SeqCst);
-    let name = format!("code-rules-{}-{at}", std::process::id());
-    let root = std::env::temp_dir().join(name);
-    write(&root.join("base"), &BASE);
-    write(&root.join("now"), &now);
-    write(&root, &[("base.files", &listed(&BASE)), ("moved", moved)]);
-    write(&root, &[("now.files", &listed(&now))]);
-    let output = code_rules(&root, &["base", "base.files", "now", "now.files", "moved"]);
-    std::fs::remove_dir_all(&root).expect("take the fixture away");
-    let report = String::from_utf8_lossy(&output.stdout).into_owned();
-    (report, output.status.success())
-}
-
-fn code_rules(dir: &Path, args: &[&str]) -> Output {
-    let mut command = Command::new(env!("CARGO_BIN_EXE_code-rules"));
-    command
-        .current_dir(dir)
-        .args(args)
-        .output()
-        .expect("run code-rules")
-}
-
-/// Each source is refused, and the report has every one of its texts.
-fn refused(file: &str, sources: &[(&str, &str)]) {
-    for (source, wanted) in sources {
-        let (report, held) = check(&[(file, source)], &[], "");
-        assert!(!held, "{source}\npassed:\n{report}");
-        assert!(
-            report.contains(wanted),
-            "{source}\nshould say `{wanted}`:\n{report}"
-        );
-        assert!(!report.contains(", 0 failed"), "{source}\n{report}");
-    }
-}
-
-fn accepted(file: &str, sources: &[&str]) {
-    for source in sources {
-        let (report, held) = check(&[(file, source)], &[], "");
-        assert!(held, "{source}\nwas refused:\n{report}");
-        assert!(
-            report.ends_with("code rules: 0 broken, 0 failed\n"),
-            "{report}"
-        );
-    }
-}
-
-const PROBE: &str = "ask the syntax tree, never the text of the source";
-const HOLLOW: &str = "nothing in this test can fail";
-const SKIPPED: &str = "a test always runs";
+pub(crate) const PROBE: &str = "ask the syntax tree, never the text of the source";
+pub(crate) const HOLLOW: &str = "nothing in this test can fail";
+pub(crate) const SKIPPED: &str = "a test always runs";
 
 const HOLLOW_RUST: &[(&str, &str)] = &[
     (
@@ -281,7 +211,7 @@ const HOLLOW_OSPREY: &[(&str, &str)] = &[
             ("fn f(x) = x + 1\ntest(\"a\", fn() => {\n  let a = f(1)\n  let b = f(1)\n  expect(a, b)\n})\n", HOLLOW),
             ("test(\"a\", fn() => print(\"done\"))\n", HOLLOW),
             ("test(\"a\", fn() => expectTrue(true))\n", HOLLOW),
-            ("test(\"a\", fn() => {\n  expect(true, true)\n  expect(1 + 1, 2)\n})\n", "test: a (1): this assertion holds whatever the code does"),
+            ("test(\"a\", fn() => {\n  expect(true, true)\n  expect(1 + 1, 2)\n})\n", "test: a (2): this assertion holds whatever the code does"),
             ("type Verdict = Pass | Fail { reason: string } | Skip { why: string }\ntest(\"a\", fn() => Skip { why: \"later\" })\n", SKIPPED),
 ];
 
@@ -315,10 +245,6 @@ fn a_ported_check_that_asks_nothing_is_refused() {
             "{check}\n{report}"
         );
     }
-}
-
-fn check_one(file: &str, source: &str) -> (String, bool) {
-    check(&[(file, source)], &[], "")
 }
 
 const TEXT_PROBES: &[(&str, &str)] = &[
@@ -446,23 +372,6 @@ fn old_debt_may_not_grow() {
         !held && report.contains("sound (1): nothing in this test"),
         "{report}"
     );
-}
-
-/// Each file of the base with the tests that go with it.
-const TESTS: [(&str, &str); 3] = [
-    ("tests/old.rs", "Rust: 3 tests"),
-    ("test/old.test.ts", "Script: 2 tests"),
-    ("tests/old.test.osp", "Osprey: 1 tests"),
-];
-
-#[test]
-fn a_deleted_test_is_refused() {
-    for (file, lost) in TESTS {
-        let (report, held) = check(&[], &[file], "");
-        assert!(!held, "{file}\n{report}");
-        let said = format!("FAIL {lost} on the base, now 0. Never delete a test");
-        assert!(report.contains(&said), "{report}");
-    }
 }
 
 const BROKEN_RUST: &[(&str, &str)] = &[

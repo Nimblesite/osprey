@@ -2,23 +2,31 @@
 //! cannot fail, no code that judges source by its text, and no function of 20 lines or more. Each file is parsed with
 //! its own language's parser, here and in the base tree, and a finding that is new or grew fails [CI-RULE-DEBT].
 
+pub mod c_source;
 pub mod cli;
 pub(crate) mod compare;
+mod crates;
 pub(crate) mod flow;
+pub mod lines;
 mod osprey;
 mod osprey_flow;
 mod probes;
 mod rust;
+mod rust_cfg;
 mod rust_flow;
+mod rust_sizes;
 mod rust_term;
 mod script;
 mod script_flow;
 pub(crate) mod term;
+mod tests_kept;
 mod tree;
 mod tree_flow;
 
-use flow::Step;
-use std::collections::BTreeMap;
+use crates::{Crates, Module};
+use flow::{Asked, Step};
+use std::collections::{BTreeMap, BTreeSet};
+use tests_kept::Tests;
 
 /// AGENTS.md: functions stay under this many lines of code.
 pub(crate) const FUNCTION_LINES: u64 = 20;
@@ -70,6 +78,18 @@ pub(crate) struct Finding {
     pub size: u64,
 }
 
+impl Finding {
+    fn of(file: &str, (rule, name, size): (Rule, String, u64)) -> Self {
+        let file = file.to_owned();
+        Self {
+            rule,
+            file,
+            name,
+            size,
+        }
+    }
+}
+
 /// A function or a test, as its steps.
 #[derive(Debug, Clone)]
 pub(crate) struct Body {
@@ -88,6 +108,12 @@ pub(crate) struct Source {
     pub helpers: Vec<Body>,
     /// Its tests.
     pub tests: Vec<Body>,
+    /// The Rust files it hands on to.
+    pub modules: Vec<Module>,
+    /// The pieces of code in its constants, by their names.
+    pub constants: BTreeMap<String, u64>,
+    /// Functions that search a text for a constant of another file, and the constant.
+    pub borrowed: Vec<(String, String)>,
 }
 
 impl Source {
@@ -173,57 +199,134 @@ pub(crate) fn read(path: &str, source: &str) -> Source {
 
 fn c(source: &str) -> Source {
     let mut found = Source::default();
-    for one in crate::c_source::definitions(source) {
+    for one in c_source::definitions(source) {
         found.measure(&one.name, one.lines);
     }
     found.probes("the file", probes::in_c(source));
     found
 }
 
-/// Every finding of a tree, and how many tests each language has.
+/// Every finding of a tree, and its tests.
 #[derive(Debug, Default)]
 pub(crate) struct Tree {
     /// Its findings, by file.
     pub findings: Vec<Finding>,
-    /// Its tests that run.
-    pub tests: BTreeMap<Language, usize>,
+    /// How many tests of each language run.
+    pub counts: BTreeMap<Language, usize>,
+    /// What each of them asks.
+    pub tests: Tests,
+    /// The packages of its Rust files.
+    pub homes: BTreeMap<String, String>,
 }
 
 /// The findings of `files`, each a path, its source and what [`read`] made of it.
 #[must_use]
-pub(crate) fn judge(files: &[(String, Language, Source)]) -> Tree {
+pub(crate) fn judge(files: &[(String, Language, Source)], crates: &Crates) -> Tree {
     let mut tree = Tree::default();
-    for language in [
-        Language::Rust,
-        Language::Script,
-        Language::Osprey,
-        Language::C,
-    ] {
-        let own: Vec<_> = files.iter().filter(|(_, of, _)| *of == language).collect();
-        let askers = flow::askers(&own.iter().flat_map(|(_, _, source)| &source.helpers));
-        for (path, _, source) in &own {
-            tree.findings.extend(findings(path, source, &askers));
+    let of = |language: Language| {
+        let own = files.iter().filter(move |(_, of, _)| *of == language);
+        own.map(|(path, _, source)| (&**path, source))
+            .collect::<Files<'_>>()
+    };
+    for language in [Language::Script, Language::Osprey, Language::C] {
+        let own = of(language);
+        let known = Known::of(own.values().copied());
+        for path in own.keys() {
+            tree.add(language, &own, path, &known, true);
         }
-        let count = own.iter().map(|(_, _, source)| source.tests.len()).sum();
-        tree.tests.extend([(language, count)]);
     }
+    tree.rust(&of(Language::Rust), crates);
     tree
 }
 
-fn findings<'a>(
-    path: &'a str,
-    source: &'a Source,
-    askers: &'a flow::Askers,
-) -> impl Iterator<Item = Finding> + 'a {
-    let tests = source.tests.iter();
-    let hollow = tests
-        .filter(|test| !flow::can_fail(&test.steps, askers))
-        .map(|test| (Rule::HollowTest, test.name.clone(), 1));
-    let all = source.found.iter().cloned().chain(hollow);
-    all.map(|(rule, name, size)| Finding {
-        rule,
-        file: path.to_owned(),
-        name,
-        size,
+/// Files by their paths.
+type Files<'f> = BTreeMap<&'f str, &'f Source>;
+
+/// Whether the file is of a package that exists for tests, whose functions every other package may ask through.
+fn supports(file: &str, crates: &Crates) -> bool {
+    crates.of(file).is_some_and(|package| {
+        package
+            .rsplit('/')
+            .next()
+            .is_some_and(|own| own.split('-').any(|word| word.starts_with("test")))
     })
+}
+
+impl Tree {
+    /// Adds the Rust files. The functions a test may ask through are those of its own package, of the files that the
+    /// package takes in, and of the packages made for tests.
+    fn rust(&mut self, files: &Files<'_>, crates: &Crates) {
+        self.homes = homes(files, crates);
+        let compiled = crates.compiled(files);
+        let runs: BTreeSet<&String> = compiled.values().flatten().collect();
+        for (package, reached) in &compiled {
+            let own = |path: &str| crates.of(path) == *package;
+            let near = |path: &str| {
+                own(path) || reached.contains(path) || (package.is_some() && supports(path, crates))
+            };
+            let around = files.iter().filter(|(path, _)| near(path));
+            let known = Known::of(around.map(|(_, source)| *source));
+            for path in files.keys().filter(|path| own(path)) {
+                let ran = runs.contains(&(*path).to_owned());
+                self.add(Language::Rust, files, path, &known, ran);
+            }
+        }
+    }
+
+    /// Adds the findings of a file, and its tests when they run.
+    fn add(
+        &mut self,
+        language: Language,
+        files: &Files<'_>,
+        path: &str,
+        known: &Known<'_>,
+        ran: bool,
+    ) {
+        let Some(source) = files.get(path) else {
+            return;
+        };
+        self.findings.extend(known.findings(path, source));
+        for test in source.tests.iter().filter(|_| ran) {
+            *self.counts.entry(language).or_insert(0) += 1;
+            let asked = Asked::by(&test.steps, &known.askers);
+            let key = (path.to_owned(), test.name.clone());
+            self.tests.entry(key).or_default().add(&asked);
+        }
+    }
+}
+
+/// The package of each file that has one.
+fn homes(files: &Files<'_>, crates: &Crates) -> BTreeMap<String, String> {
+    let home = |path: &&str| Some(((*path).to_owned(), crates.of(path)?.to_owned()));
+    files.keys().filter_map(home).collect()
+}
+
+/// What the files of a package know of each other.
+struct Known<'f> {
+    askers: flow::Askers,
+    constants: BTreeMap<&'f str, u64>,
+}
+
+impl<'f> Known<'f> {
+    fn of(files: impl Iterator<Item = &'f Source>) -> Self {
+        let files: Vec<_> = files.collect();
+        let constants = files.iter().flat_map(|source| &source.constants);
+        Self {
+            askers: flow::askers(&files.iter().flat_map(|source| &source.helpers)),
+            constants: constants.map(|(name, pieces)| (&**name, *pieces)).collect(),
+        }
+    }
+
+    fn findings(&self, path: &str, source: &Source) -> Vec<Finding> {
+        let hollow = source.tests.iter();
+        let hollow = hollow.filter(|test| !flow::can_fail(&test.steps, &self.askers));
+        let hollow = hollow.map(|test| (Rule::HollowTest, test.name.clone(), 1));
+        let borrowed = source.borrowed.iter();
+        let borrowed = borrowed.filter_map(|(name, constant)| {
+            let pieces = *self.constants.get(constant.as_str())?;
+            (pieces > 0).then(|| (Rule::TextProbe, name.clone(), pieces))
+        });
+        let all = source.found.iter().cloned().chain(hollow).chain(borrowed);
+        all.map(|found| Finding::of(path, found)).collect()
+    }
 }

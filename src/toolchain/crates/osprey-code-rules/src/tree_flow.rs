@@ -1,9 +1,9 @@
 //! [CI-CODE-RULES] The steps that calls and assertions of a JSON syntax tree stand for.
 
-use super::flow::Step;
-use super::probes::{is_code, SEARCHES};
-use super::term::Term;
-use super::tree::{children, Dialect};
+use crate::flow::Step;
+use crate::probes::{is_code, SEARCHES};
+use crate::term::Term;
+use crate::tree::{children, Dialect};
 use serde_json::Value;
 
 /// How often `node` searches a text for code, functions inside it included.

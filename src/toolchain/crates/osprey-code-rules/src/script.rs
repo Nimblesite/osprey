@@ -1,11 +1,11 @@
 //! [CI-CODE-RULES] JavaScript and TypeScript, read by oxc as an `ESTree`.
 
-use super::flow::Step;
-use super::script_flow::body;
-use super::term::Term;
-use super::tree::{children, list, text, Dialect};
-use super::{tree_flow, Rule, Source};
-use crate::report::code_lines;
+use crate::flow::Step;
+use crate::lines::code_lines;
+use crate::script_flow::body;
+use crate::term::Term;
+use crate::tree::{children, list, text, Dialect};
+use crate::{tree_flow, Rule, Source};
 use serde_json::Value;
 
 pub(super) struct Script;
@@ -20,6 +20,9 @@ const TESTS: [&str; 5] = ["it", "test", "specify", "xit", "fit"];
 const MODIFIERS: [&str; 8] = [
     "skip", "only", "todo", "fixme", "skipIf", "runIf", "failing", "fails",
 ];
+
+/// What keeps a test from running wherever it stands.
+const SWITCHES: [&str; 4] = ["skip", "only", "todo", "fixme"];
 
 /// What `source`, the file at `path`, holds.
 pub(super) fn read(path: &str, source: &str) -> Result<Source, String> {
@@ -160,7 +163,40 @@ impl Dialect for Script {
         (kind(node) == "UnaryExpression" && text(node, "operator") == "!")
             .then(|| field(node, "argument"))
     }
+
+    fn measured<'v>(&self, node: &'v Value) -> Option<&'v Value> {
+        (kind(node) == "MemberExpression" && property(field(node, "property")) == "length")
+            .then(|| field(node, "object"))
+    }
+
+    fn names(&self, node: &Value) -> Vec<String> {
+        self.name(node).map(str::to_owned).into_iter().collect()
+    }
+
+    fn is_standard(&self, name: &str) -> bool {
+        STANDARD.contains(&name)
+    }
 }
+
+/// What the language itself brings along.
+const STANDARD: [&str; 16] = [
+    "String",
+    "Number",
+    "Boolean",
+    "Array",
+    "Object",
+    "Math",
+    "JSON",
+    "Map",
+    "Set",
+    "Date",
+    "undefined",
+    "NaN",
+    "length",
+    "toString",
+    "stringify",
+    "parse",
+];
 
 struct Reader {
     code: String,
@@ -175,6 +211,11 @@ impl Reader {
             self.function(node, name);
         } else if let (true, Some((path, args))) = (self.testing, Script.call(node)) {
             self.call(node, &path, &args);
+        } else if self.testing && is_switch(node) {
+            self.out.note(Rule::SkippedTest, &path(node).join("."), 1);
+        } else if self.testing && takes_switch(node) {
+            self.out
+                .note(Rule::SkippedTest, "a modifier under another name", 1);
         }
         let named = declared(node);
         let title = title(node);
@@ -248,6 +289,29 @@ impl Reader {
             _ => {}
         }
     }
+}
+
+/// `it.skip`, wherever it stands: also as a value that is called under another name.
+fn is_switch(node: &Value) -> bool {
+    let whole = path(node);
+    let named =
+        |all: &[&str], name: Option<&String>| name.is_some_and(|name| all.contains(&name.as_str()));
+    kind(node) == "MemberExpression"
+        && (named(&TESTS, whole.first()) || named(&SUITES, whole.first()))
+        && named(&SWITCHES, whole.last())
+}
+
+/// `const { skip } = it;`
+fn takes_switch(node: &Value) -> bool {
+    let from = path_name(field(node, "init"));
+    let keys = list(field(node, "id"), "properties").iter();
+    kind(node) == "VariableDeclarator"
+        && [&TESTS, &SUITES]
+            .iter()
+            .any(|all| all.contains(&from.as_str()))
+        && keys
+            .map(|one| property(field(one, "key")))
+            .any(|key| SWITCHES.contains(&key.as_str()))
 }
 
 /// The name that `node` gives to what stands in it.

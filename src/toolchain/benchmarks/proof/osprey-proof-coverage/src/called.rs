@@ -113,25 +113,25 @@ struct RustCalls<'a>(&'a mut Calls);
 
 impl<'ast> Visit<'ast> for RustCalls<'_> {
     fn visit_item_fn(&mut self, item: &'ast syn::ItemFn) {
-        if !crate::rust_source::is_test(&item.attrs) {
+        if !osprey_code_rules::lines::is_test(&item.attrs) {
             syn::visit::visit_item_fn(self, item);
         }
     }
 
     fn visit_item_mod(&mut self, item: &'ast syn::ItemMod) {
-        if !crate::rust_source::is_test(&item.attrs) {
+        if !osprey_code_rules::lines::is_test(&item.attrs) {
             syn::visit::visit_item_mod(self, item);
         }
     }
 
     fn visit_item_impl(&mut self, item: &'ast syn::ItemImpl) {
-        if !crate::rust_source::is_test(&item.attrs) {
+        if !osprey_code_rules::lines::is_test(&item.attrs) {
             syn::visit::visit_item_impl(self, item);
         }
     }
 
     fn visit_impl_item_fn(&mut self, item: &'ast syn::ImplItemFn) {
-        if !crate::rust_source::is_test(&item.attrs) {
+        if !osprey_code_rules::lines::is_test(&item.attrs) {
             syn::visit::visit_impl_item_fn(self, item);
         }
     }

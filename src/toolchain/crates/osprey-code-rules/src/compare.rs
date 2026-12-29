@@ -1,6 +1,6 @@
 //! [CI-RULE-DEBT] What is new or worse than in the base tree.
 
-use super::{Finding, Language, Rule, Tree};
+use crate::{Finding, Rule, Tree};
 use std::collections::BTreeMap;
 
 /// The name that the base has for each file that moved.
@@ -41,17 +41,6 @@ fn paid(owed: Option<&mut Vec<u64>>, size: u64) -> bool {
         let at = sizes.iter().position(|old| *old >= size);
         at.map(|at| sizes.swap_remove(at)).is_some()
     })
-}
-
-/// The languages that lost tests: how many the base has, and how many are left.
-#[must_use]
-pub(crate) fn lost(before: &Tree, now: &Tree) -> Vec<(Language, usize, usize)> {
-    let left = |language| now.tests.get(language).copied().unwrap_or(0);
-    let compared = before
-        .tests
-        .iter()
-        .map(|(language, count)| (*language, *count, left(language)));
-    compared.filter(|(_, count, left)| left < count).collect()
 }
 
 /// How often each rule is broken.

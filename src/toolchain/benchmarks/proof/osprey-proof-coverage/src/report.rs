@@ -223,12 +223,3 @@ pub fn parse_percent(text: &str) -> Result<u64, String> {
         Ok(points)
     }
 }
-
-/// Code lines among `lines`: not blank and not only a `//` comment.
-pub fn code_lines<'a>(lines: impl Iterator<Item = &'a str>) -> u64 {
-    let counted = lines.filter(|line| {
-        let trimmed = line.trim();
-        !trimmed.is_empty() && !trimmed.starts_with("//")
-    });
-    u64::try_from(counted.count()).unwrap_or(u64::MAX)
-}
