@@ -108,7 +108,7 @@ fn return_fiber_value(cg: &mut Codegen, v: Value) {
 pub(crate) fn gen_await(cg: &mut Codegen, e: &Expr) -> Result<Value> {
     let mut f = gen_expr(cg, e)?;
     resolve_handle_elem(cg, &mut f);
-    let awaited = crate::arc::versions::take_awaited(cg, f.clone());
+    let fiber = f.clone();
     // Same rule as `recv`, and for the same reason: see `gen_recv` below. A
     // fiber whose result type did not reach here cannot be unboxed, and
     // guessing the wire word answers a wrong value in silence. The runtime
@@ -123,6 +123,9 @@ pub(crate) fn gen_await(cg: &mut Codegen, e: &Expr) -> Result<Value> {
          a field or structure whose declared type is a type variable, which \
          carries no result type. Give the field the fiber's concrete type",
     )?;
+    // Only now: an awaiting fiber whose own deadline passed leaves above, and
+    // the unwinding frees the handle its owner still holds.
+    let awaited = crate::arc::versions::take_awaited(cg, fiber);
     crate::arc::versions::release_source(cg, &awaited);
     Ok(result)
 }

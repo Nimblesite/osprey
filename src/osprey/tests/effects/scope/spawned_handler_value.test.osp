@@ -1,5 +1,5 @@
-// [EFFECTS-HANDLER-VALUE-STATE] [CONCURRENCY-SPAWN-AWAIT] (#987) A handler value that keeps its state in a local `mut`
-// is applied inside `spawn`: the fiber writes the same state that the spawner reads after `await`.
+/// [EFFECTS-HANDLER-VALUE-STATE] [CONCURRENCY-SPAWN-AWAIT] (#987) A handler value that keeps its state in a local `mut`
+/// is applied inside `spawn`: the fiber writes the same state that the spawner reads after `await`.
 effect Tally {
     add: fn(int) -> int
 }
