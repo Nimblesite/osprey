@@ -37,7 +37,7 @@ So [the spec decides](#proof-against-code-the-spec-decides-proof-guard-spec-deci
 
 ## Rules [PROOF-GUARD-RULES]
 
-**The proof is the spec. Code that doesn't match it has a bug.** Two categories prove shipped code, and both stay:
+Two categories prove shipped code, and both stay:
 
 - **Correct by construction:** the code is generated from the proof. Always preferred.
 - **Emitted IR:** the proof is about the IR that's really emitted, from the compiler or the C runtime, translated to Lean on every run ([IR to Lean](IrToLean.md)). One that fails the three checks below doesn't count, and isn't deleted.
@@ -45,7 +45,7 @@ So [the spec decides](#proof-against-code-the-spec-decides-proof-guard-spec-deci
 Every other proof, such as one about a handwritten model:
 
 1. **Its code can be generated:** generate it.
-2. **Code doesn't match, and the proof is right:** log the bug, list it in the [plan index](../../plans/README.md), note it beside the proof, and fix the code. The proof stays.
+2. **Code doesn't match, and the proof matches the spec:** log the bug, list it in the [plan index](../../plans/README.md), note it beside the proof, and fix the code. The proof stays.
 3. **Nothing that ships is generated from it or checked against it:** delete it with its make target, manifest line and every reference. Where its formula helps a reader, write it in a comment on the function.
 
 ### Proof against code: the spec decides [PROOF-GUARD-SPEC-DECIDES]
@@ -56,7 +56,7 @@ Before anyone deletes a proof, or leaves one deleted, for not matching the code:
 
 1. Read the spec rule the theorem names, as it stood when the proof was written and as it stands today.
 2. Read what the shipped code does, then run the shipped compiler on a program that would show the difference. Reading is not enough.
-3. Check what the tests of that code expect against the spec. A test that guards a bug is corrected to what the spec says, with the reason recorded.
+3. Check what the tests of that code expect against the spec. A test that guards a bug is corrected to what the spec says: it asks at least as much as before, and has its spec sentence beside it.
 
 What comes of it:
 
@@ -340,6 +340,8 @@ Deleting a fake leaves a hole where people thought there was a proof. [`owed.txt
 A proof is the best answer. Where no straightforward proof about the shipped code can be written yet, a test can answer.
 
 ## Tests that stand in for proofs [PROOF-GUARD-TESTED]
+
+A check that runs a model beside real code is a test, never a score. Keep it only if it runs on what the compiler really does and catches a bug ordinary tests miss.
 
 A test shows many cases, not every case, so its line is counted as tested and never as proved. It counts at all because it is known to fail when the code is wrong:
 
