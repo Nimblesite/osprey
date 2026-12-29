@@ -190,7 +190,7 @@ fn no_rust_crate_is_proved_and_this_crate_counts_its_own_code() {
         "cli::total",
         "main",
         "report::Report::new",
-        "c_source::definitions",
+        "rust_source::parse",
         "gates::theorems",
     ] {
         assert!(names.iter().any(|n| n == name), "{name} in {names:?}");

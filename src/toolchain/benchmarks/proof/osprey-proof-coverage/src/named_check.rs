@@ -3,8 +3,9 @@
 //! word in a comment or a call of the function is no such thing.
 
 use crate::gates::read;
-use crate::{c_source, rust_source};
+use crate::rust_source;
 use osprey_ast::{walk_program, AstVisitor, Stmt};
+use osprey_code_rules::c_source;
 use std::path::{Component, Path};
 
 /// The folders of code that ships in nothing.

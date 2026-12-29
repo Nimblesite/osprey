@@ -1,0 +1,33 @@
+[package]
+name = "osprey-code-rules"
+description = "Holds the rules of AGENTS.md that only a parser can: no skipped, hollow or deleted test, no search of source for code, no long function [CI-CODE-RULES]"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[lints]
+workspace = true
+
+[[bin]]
+name = "code-rules"
+path = "src/main.rs"
+
+[dependencies]
+osprey-ast = { workspace = true }
+osprey-syntax = { workspace = true }
+oxc_allocator = "=0.161.0"
+oxc_ast = { version = "=0.161.0", features = ["serialize"] }
+oxc_parser = "=0.161.0"
+oxc_span = "=0.161.0"
+toml = { version = "1", default-features = false, features = ["parse", "serde", "std"] }
+quote = { version = "1", default-features = false }
+serde_json.workspace = true
+# Already in the lockfile; `full` parses whole Rust files, `span-locations`
+# gives each function's line range.
+syn = { version = "3", default-features = false, features = ["full", "parsing", "printing", "visit"] }
+proc-macro2 = { version = "1", default-features = false, features = ["span-locations"] }
+
+# proc-macro2 is listed only to switch on `span-locations` for syn's spans.
+[package.metadata.cargo-machete]
+ignored = ["proc-macro2"]

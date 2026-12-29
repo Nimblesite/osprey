@@ -1,19 +1,31 @@
 //! [CI-CODE-RULES] The steps of a Rust function.
 
-use super::flow::Step;
-use super::rust_term::Lets;
-use super::term::{differ, holds, same};
+use crate::flow::Step;
+use crate::rust_cfg::may_hold;
+use crate::rust_sizes::{times, Sizes};
+use crate::rust_term::{plain_name, Lets};
+use crate::term::{differ, holds, same};
+use quote::ToTokens;
+use std::collections::HashMap;
 use syn::punctuated::Punctuated;
 use syn::visit::{self, Visit};
 use syn::{Block, Expr, Stmt, Token};
 
 type Arguments = Punctuated<Expr, Token![,]>;
 
-/// The steps of `body`, in order.
-pub(super) fn steps(body: &Block) -> Vec<Step> {
-    let mut flow = Flow::default();
+/// The steps of `body`, in order. `sizes` has the lists of its file.
+pub(super) fn steps(body: &Block, sizes: &Sizes) -> Vec<Step> {
+    let mut flow = Flow {
+        sizes: sizes.clone(),
+        ..Flow::default()
+    };
     flow.visit_block(body);
     flow.steps
+}
+
+/// The name a method is known by among the functions that ask: `worker.run()` is no call of a function `run`.
+pub(super) fn method_name(name: &str) -> String {
+    format!(".{name}")
 }
 
 /// The name a macro is known by among the functions that ask.
@@ -25,6 +37,11 @@ pub(super) fn macro_name(name: &str) -> String {
 struct Flow {
     steps: Vec<Step>,
     lets: Lets,
+    sizes: Sizes,
+    /// Closures by the names they were given. Nothing in them runs until the name is used.
+    closures: HashMap<String, Vec<Step>>,
+    /// Whether the steps stand in a closure, whose errors go to who calls it.
+    closed: bool,
 }
 
 impl Flow {
@@ -42,9 +59,37 @@ impl Flow {
             (Some(a), Some(b)) if name.ends_with("_eq") => same(&a, &b),
             (Some(a), Some(b)) if name.ends_with("_ne") => differ(&a, &b),
             (Some(a), _) if matches!(name, "assert" | "debug_assert" | "prop_assert") => holds(&a),
-            _ => Step::Assert(true),
+            _ => holds(&self.lets.text(args.to_token_stream())),
         };
         self.steps.push(step);
+        for arg in args {
+            let _called = self.lets.ran(arg);
+        }
+    }
+
+    /// The steps of a closure's body.
+    fn closure(&mut self, body: &Expr) -> Step {
+        let outer = std::mem::replace(&mut self.closed, true);
+        let inner = self.within(|flow| flow.visit_expr(body));
+        self.closed = outer;
+        Step::Closure(inner)
+    }
+
+    fn repeated(&mut self, times: u64, body: &Block) {
+        let inner = self.within(|flow| flow.visit_block(body));
+        self.steps.push(Step::Loop(times, inner));
+    }
+
+    /// Binds what is no closure to its name.
+    fn bind(&mut self, pattern: &syn::Pat, value: &Expr) {
+        if let Some(name) = plain_name(pattern) {
+            drop(self.closures.remove(&name));
+            let _old = match times(value, &self.sizes) {
+                Some(size) => self.sizes.insert(name, size),
+                None => self.sizes.remove(&name),
+            };
+        }
+        self.lets.bind(pattern, value);
     }
 
     fn caught(&mut self, call: &syn::ExprCall) {
@@ -55,14 +100,30 @@ impl Flow {
 
 fn callee(call: &syn::ExprCall) -> Option<String> {
     match &*call.func {
-        Expr::Path(path) => Some(path.path.segments.last()?.ident.to_string()),
+        Expr::Path(path) => called(&path.path),
         _ => None,
     }
 }
 
+/// `run` for `run` and `module::run`, and `.run` for `Worker::run`.
+fn called(path: &syn::Path) -> Option<String> {
+    let mut names = path.segments.iter().rev().map(|s| s.ident.to_string());
+    let name = names.next()?;
+    let of_type = names
+        .next()
+        .is_some_and(|of| of.starts_with(char::is_uppercase));
+    Some(if of_type { method_name(&name) } else { name })
+}
+
+/// `std::process::exit(…)`, after which no test asks anything.
+fn exits(call: &syn::ExprCall) -> bool {
+    matches!(&*call.func, Expr::Path(path) if path.path.segments.len() > 1 && path.path.segments.last().is_some_and(|name| name.ident == "exit"))
+}
+
 /// `if false`, whose body never runs.
 fn never(condition: &Expr, lets: &Lets) -> bool {
-    super::term::Term::Not(Box::new(lets.term(condition))).holds()
+    let off = matches!(condition, Expr::Macro(own) if own.mac.path.is_ident("cfg") && !may_hold(&own.mac.tokens));
+    off || lets.term(condition).negated().holds()
 }
 
 impl<'ast> Visit<'ast> for Flow {
@@ -78,12 +139,27 @@ impl<'ast> Visit<'ast> for Flow {
 
     fn visit_local(&mut self, local: &'ast syn::Local) {
         let Some(init) = &local.init else { return };
+        if let (Expr::Closure(own), Some(name)) = (&*init.expr, plain_name(&local.pat)) {
+            let steps = vec![self.closure(&own.body)];
+            drop(self.closures.insert(name, steps));
+            return;
+        }
         self.visit_expr(&init.expr);
         if let Some((_, otherwise)) = &init.diverge {
             let inner = self.within(|flow| flow.visit_expr(otherwise));
             self.steps.push(Step::When(inner));
         }
-        self.lets.bind(&local.pat, &init.expr);
+        self.bind(&local.pat, &init.expr);
+    }
+
+    fn visit_expr_for_loop(&mut self, e: &'ast syn::ExprForLoop) {
+        self.visit_expr(&e.expr);
+        self.repeated(times(&e.expr, &self.sizes).unwrap_or(1), &e.body);
+    }
+
+    fn visit_expr_while(&mut self, e: &'ast syn::ExprWhile) {
+        self.visit_expr(&e.cond);
+        self.repeated(u64::from(!never(&e.cond, &self.lets)), &e.body);
     }
 
     fn visit_expr_if(&mut self, e: &'ast syn::ExprIf) {
@@ -114,28 +190,29 @@ impl<'ast> Visit<'ast> for Flow {
     fn visit_expr_return(&mut self, e: &'ast syn::ExprReturn) {
         visit::visit_expr_return(self, e);
         let error = matches!(e.expr.as_deref(), Some(Expr::Call(call)) if callee(call).is_some_and(|name| name == "Err"));
+        let fails = error && !self.closed;
         self.steps
-            .push(if error { Step::Throw } else { Step::Exit });
+            .push(if fails { Step::Throw } else { Step::Exit });
     }
 
     /// A function that is handed on is called by who gets it: `cases.for_each(asks)`.
     fn visit_expr_path(&mut self, e: &'ast syn::ExprPath) {
-        self.steps.extend(
-            e.path
-                .segments
-                .last()
-                .map(|name| Step::Call(name.ident.to_string())),
-        );
+        let name = called(&e.path);
+        match name.as_ref().and_then(|name| self.closures.get(name)) {
+            Some(steps) => self.steps.extend(steps.clone()),
+            None => self.steps.extend(name.map(Step::Call)),
+        }
     }
 
     fn visit_expr_closure(&mut self, e: &'ast syn::ExprClosure) {
-        let inner = self.within(|flow| flow.visit_expr(&e.body));
-        self.steps.push(Step::Closure(inner));
+        let step = self.closure(&e.body);
+        self.steps.push(step);
     }
 
     fn visit_expr_call(&mut self, call: &'ast syn::ExprCall) {
         match callee(call) {
             Some(name) if name == "catch_unwind" => self.caught(call),
+            Some(_) if exits(call) => self.steps.push(Step::Exit),
             _ => {
                 call.args.iter().for_each(|arg| self.visit_expr(arg));
                 self.visit_expr(&call.func);
@@ -145,7 +222,8 @@ impl<'ast> Visit<'ast> for Flow {
 
     fn visit_expr_method_call(&mut self, call: &'ast syn::ExprMethodCall) {
         visit::visit_expr_method_call(self, call);
-        self.steps.push(Step::Call(call.method.to_string()));
+        self.steps
+            .push(Step::Call(method_name(&call.method.to_string())));
     }
 
     fn visit_macro(&mut self, mac: &'ast syn::Macro) {

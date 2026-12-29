@@ -4,11 +4,10 @@
 //! functions and closures count as part of the function that holds them. What
 //! stands outside every function, such as types and constants, is counted too.
 
-use crate::report::code_lines;
-use syn::punctuated::Punctuated;
+use osprey_code_rules::lines::{code_lines, is_test};
 use syn::spanned::Spanned;
 use syn::visit::{self, Visit};
-use syn::{Attribute, ImplItem, Item, Token, TraitItem};
+use syn::{Attribute, ImplItem, Item, TraitItem};
 
 /// One Rust function definition.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -233,25 +232,5 @@ fn measure(prefix: &str, sig: &syn::Signature, body: &syn::Block, lines: &[&str]
     Definition {
         name: format!("{prefix}{ident}"),
         lines: code_lines(body.iter().copied()),
-    }
-}
-
-/// Whether `attrs` mark test-only code: `#[test]`, or a `cfg` that holds only
-/// under `test` (`test`, or `all(..)` with such a member).
-pub(crate) fn is_test(attrs: &[Attribute]) -> bool {
-    attrs.iter().any(|attr| {
-        let path = attr.path();
-        path.is_ident("test")
-            || (path.is_ident("cfg") && attr.parse_args::<syn::Meta>().is_ok_and(|m| test_only(&m)))
-    })
-}
-
-fn test_only(predicate: &syn::Meta) -> bool {
-    match predicate {
-        syn::Meta::Path(path) => path.is_ident("test"),
-        syn::Meta::List(list) if list.path.is_ident("all") => list
-            .parse_args_with(Punctuated::<syn::Meta, Token![,]>::parse_terminated)
-            .is_ok_and(|members| members.iter().any(test_only)),
-        syn::Meta::List(_) | syn::Meta::NameValue(_) => false,
     }
 }

@@ -604,7 +604,7 @@ _proof_coverage_record: _proof_coverage_reports
 	python3 scripts/proof/record-proof-floors.py target/proof/projects.json $(PROOF_COVERAGE_FLOOR)
 
 _proof_coverage_tools:
-	$(if $(OSPREY_PREBUILT),test -x target/release/proof-coverage && test -x target/release/proof-coverage-sum && test -x target/release/code-rules,cargo build --manifest-path src/toolchain/Cargo.toml --release -p osprey-proof-coverage)
+	$(if $(OSPREY_PREBUILT),test -x target/release/proof-coverage && test -x target/release/proof-coverage-sum,cargo build --manifest-path src/toolchain/Cargo.toml --release -p osprey-proof-coverage)
 
 _test_proof_batch_gc _test_proof_batch_arc: _test_proof_batch_%:
 	@$(MKDIR) target/proof/openai

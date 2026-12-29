@@ -1005,6 +1005,23 @@ dependencies = [
 ]
 
 [[package]]
+name = "osprey-code-rules"
+version = "0.0.0-dev"
+dependencies = [
+ "osprey-ast",
+ "osprey-syntax",
+ "oxc_allocator",
+ "oxc_ast",
+ "oxc_parser",
+ "oxc_span",
+ "proc-macro2",
+ "quote",
+ "serde_json",
+ "syn 3.0.10",
+ "toml",
+]
+
+[[package]]
 name = "osprey-codegen"
 version = "0.0.0-dev"
 dependencies = [
@@ -1094,13 +1111,10 @@ name = "osprey-proof-coverage"
 version = "0.0.0-dev"
 dependencies = [
  "osprey-ast",
+ "osprey-code-rules",
  "osprey-lean",
  "osprey-syntax",
  "osprey-types",
- "oxc_allocator",
- "oxc_ast",
- "oxc_parser",
- "oxc_span",
  "proc-macro2",
  "quote",
  "serde",

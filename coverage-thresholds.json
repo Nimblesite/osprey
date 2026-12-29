@@ -49,7 +49,7 @@
         "formal_verification": {
           "correct_by_construction": {
             "proven": 61,
-            "total": 195380,
+            "total": 198743,
             "percent": 0.03,
             "of": "lines"
           }
@@ -286,6 +286,19 @@
           }
         }
       },
+      "osprey-code-rules": {
+        "threshold": 97,
+        "language": "rust",
+        "functions": 97,
+        "formal_verification": {
+          "correct_by_construction": {
+            "proven": 0,
+            "total": 3426,
+            "percent": 0,
+            "of": "lines"
+          }
+        }
+      },
       "osprey-proof-coverage": {
         "threshold": 96,
         "language": "rust",
@@ -293,7 +306,7 @@
         "formal_verification": {
           "correct_by_construction": {
             "proven": 0,
-            "total": 7131,
+            "total": 7068,
             "percent": 0,
             "of": "lines"
           }

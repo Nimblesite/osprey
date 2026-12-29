@@ -3,7 +3,7 @@
 //! so line numbers hold); then every `{` at file scope whose head ends in a
 //! parameter list and holds no `=` opens a function body.
 
-use crate::report::code_lines;
+use crate::lines::code_lines;
 
 /// One C function definition.
 #[derive(Debug, Clone, PartialEq, Eq)]

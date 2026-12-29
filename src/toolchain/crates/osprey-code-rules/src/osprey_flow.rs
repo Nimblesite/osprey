@@ -1,18 +1,24 @@
 //! [CI-CODE-RULES] The steps of an Osprey function, in every flavor.
 
-use super::flow::Step;
-use super::osprey::{field, path, Osprey};
-use super::term::{holds, same, Term};
-use super::tree::{children, list, text, Dialect, Lets};
-use super::tree_flow;
+use crate::flow::{Claim, Step};
+use crate::osprey::{field, path, Osprey};
+use crate::term::{holds, same, Term};
+use crate::tree::{children, list, text, Dialect, Lets};
+use crate::tree_flow;
 use serde_json::Value;
 
-#[derive(Default)]
 pub(super) struct Flow {
     lets: Lets,
 }
 
 impl Flow {
+    /// `of_language`: whether the code stands among the language's own tests.
+    pub(super) fn of(of_language: bool) -> Self {
+        Self {
+            lets: Lets::of(of_language),
+        }
+    }
+
     pub(super) fn lower(&mut self, node: &Value) -> Vec<Step> {
         match text(node, "kind") {
             "Function" => Vec::new(),
@@ -46,7 +52,10 @@ impl Flow {
     /// A statement that asks nothing may change what the next call answers.
     fn expression(&mut self, node: &Value) -> Vec<Step> {
         let steps = self.lower(field(node, "value"));
-        if !matches!(steps.last(), Some(Step::Assert(_) | Step::Throw)) {
+        if !matches!(
+            steps.last(),
+            Some(Step::Asks(_) | Step::Hollow | Step::Throw)
+        ) {
             self.lets.act();
         }
         steps
@@ -65,12 +74,40 @@ impl Flow {
         let Some((path, args)) = Osprey.call(node) else {
             return Vec::new();
         };
+        if walks_nothing(&path, &args) {
+            return Vec::new();
+        }
         let target = std::iter::once(field(node, "target"));
         let mut steps = tree_flow::all(args.iter().copied().chain(target), |arg| self.lower(arg));
         let terms = args.iter().map(|arg| self.lets.term(&Osprey, arg));
         steps.push(asked(&path, &terms.collect::<Vec<_>>()));
+        self.lets.ran_all(&Osprey, args);
         steps
     }
+}
+
+/// What calls a function once for each thing in a list.
+const WALKS: [&str; 6] = [
+    "forEach",
+    "forEachList",
+    "map",
+    "mapList",
+    "filterList",
+    "foldList",
+];
+
+fn walks_nothing(path: &[String], args: &[&Value]) -> bool {
+    let walks = path
+        .last()
+        .is_some_and(|name| WALKS.contains(&name.as_str()));
+    walks && args.iter().any(|arg| is_empty_list(arg))
+}
+
+fn is_empty_list(node: &Value) -> bool {
+    text(node, "kind") == "List"
+        && ["elements", "_0", "items"]
+            .iter()
+            .all(|key| list(node, key).is_empty())
 }
 
 /// What a call asks: Osprey's own assertions, and the ones of the testing package's module `Check`.
@@ -87,7 +124,9 @@ fn asked(path: &[String], terms: &[Term]) -> Step {
             same(a, b)
         }
         ("expect" | "check", [.., a, b]) => same(a, b),
-        ("expectAll" | "checkAll" | "expectError", _) => Step::Assert(true),
+        ("expectAll" | "checkAll" | "expectError", _) => {
+            Step::Asks(Claim::of(&terms.iter().collect::<Vec<_>>(), false))
+        }
         _ => Step::Call(name.to_owned()),
     }
 }

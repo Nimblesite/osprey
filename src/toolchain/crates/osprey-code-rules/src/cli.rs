@@ -1,7 +1,8 @@
 //! [CI-CODE-RULES] The command `code-rules`: reads the base tree and this one, and says what is new or worse.
 
-use super::compare::{self, Moved};
-use super::{judge, language, read, Finding, Language, Source, Tree};
+use crate::compare::{self, Moved};
+use crate::crates::Crates;
+use crate::{judge, language, read, tests_kept, Finding, Language, Source, Tree};
 use std::collections::BTreeMap;
 use std::path::Path;
 
@@ -29,15 +30,18 @@ pub fn run(args: &[String]) -> Result<(String, bool), String> {
     let [base, base_files, tree, files, moved] = args else {
         return Err(USAGE.to_owned());
     };
-    let now = sources(Path::new(tree), &listed(files)?)?;
-    let before = sources(Path::new(base), &listed(base_files)?)?;
+    let (now, crates) = sources(Path::new(tree), &listed(files)?)?;
+    let (before, old_crates) = sources(Path::new(base), &listed(base_files)?)?;
     let read = read_all(&now, &BTreeMap::new())?;
     let mut texts: BTreeMap<String, String> = now.into_iter().collect();
     let known = read
         .iter()
         .filter_map(|(path, _, source)| Some((texts.remove_entry(path)?, source.clone())))
         .collect();
-    let (before, now) = (judge(&read_all(&before, &known)?), judge(&read));
+    let (before, now) = (
+        judge(&read_all(&before, &known)?, &old_crates),
+        judge(&read, &crates),
+    );
     Ok(report(&before, &now, &moves(moved)?))
 }
 
@@ -62,8 +66,8 @@ fn moves(list: &str) -> Result<Moved, String> {
         .collect())
 }
 
-/// Every file of the tree that some rule reads, with its text.
-fn sources(root: &Path, files: &[String]) -> Result<Vec<(String, String)>, String> {
+/// Every file of the tree that some rule reads, with its text, and its Rust packages.
+fn sources(root: &Path, files: &[String]) -> Result<(Vec<(String, String)>, Crates), String> {
     let mut found = Vec::new();
     for file in files.iter().filter(|file| !is_left_out(file)) {
         let path = root.join(file);
@@ -77,8 +81,18 @@ fn sources(root: &Path, files: &[String]) -> Result<Vec<(String, String)>, Strin
     if found.is_empty() {
         Err(format!("{}: no source to check", root.display()))
     } else {
-        Ok(found)
+        Ok((found, crates(root, files)?))
     }
+}
+
+fn crates(root: &Path, files: &[String]) -> Result<Crates, String> {
+    let manifests = files
+        .iter()
+        .filter(|file| file.rsplit('/').next() == Some("Cargo.toml"));
+    let read: Result<Vec<_>, String> = manifests
+        .map(|file| Ok((file.clone(), text(&root.join(file))?)))
+        .collect();
+    Ok(Crates::read(&read?))
 }
 
 type Known = BTreeMap<(String, String), Source>;
@@ -110,19 +124,15 @@ fn one(file: &(String, String), known: &Known) -> Option<(String, Language, Sour
 
 fn report(before: &Tree, now: &Tree, moved: &Moved) -> (String, bool) {
     let grown = compare::grown(before, now, moved).into_iter().map(failed);
-    let lost = compare::lost(before, now).into_iter().map(deleted);
+    let lost = tests_kept::lost(before, now, moved);
     let mut lines: Vec<String> = grown.chain(lost).collect();
     let broken = lines.len();
     lines.extend([
-        format!("tests: {:?}", now.tests),
+        format!("tests: {:?}", now.counts),
         format!("what the code still owes: {:?}", compare::totals(now)),
         format!("code rules: {broken} broken, {broken} failed\n"),
     ]);
     (lines.join("\n"), broken == 0)
-}
-
-fn deleted((language, count, left): (Language, usize, usize)) -> String {
-    format!("FAIL {language:?}: {count} tests on the base, now {left}. Never delete a test [CI-CODE-RULES]")
 }
 
 fn failed(one: &Finding) -> String {
