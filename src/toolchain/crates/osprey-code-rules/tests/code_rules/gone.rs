@@ -66,36 +66,36 @@ fn a_function_beside_a_new_one_has_only_another_name() {
 /// A function of the tests that asks two things about `check` and one about `guard`, and tests that ask through it.
 const HOLDS: &str = "fn holds(x: u8, want: bool) { assert_eq!(check(x), want); assert_eq!(!check(x), !want); assert!(guard(x)); }\n#[test]\nfn refuses() { holds(1, true); holds(10, false); holds(200, false); assert_eq!(check(9), false); }\n#[test]\nfn guards() { assert!(guard(1)); holds(2, true); }\n";
 
+/// What goes from `HOLDS`, of what it asks about `check` too, and what the report says.
+const LESS: [(&str, &str); 5] = [
+    ("", ""),
+    (
+        " holds(1, true); holds(10, false); holds(200, false);",
+        "refuses: this test asked",
+    ),
+    (" holds(200, false);", "refuses: this test asked"),
+    (" assert_eq!(!check(x), !want);", "holds: this test asked"),
+    (
+        "#[test]\nfn guards() { holds(2, true); }\n",
+        "guards: this test is gone",
+    ),
+];
+
 #[test]
 fn a_function_of_the_tests_keeps_its_questions_about_what_stays() {
     let gone = GUARDED.replace("guard(x) }\npub fn guard(x: u8) -> bool { ", "");
     let rest = HOLDS
         .replace(" assert!(guard(x));", "")
         .replace("assert!(guard(1)); ", "");
-    for (tests, wrong) in [
-        (rest.clone(), ""),
-        (
-            rest.replace(" holds(1, true); holds(10, false); holds(200, false);", ""),
-            "refuses: this test asked",
-        ),
-        (
-            rest.replace(" holds(200, false);", ""),
-            "refuses: this test asked",
-        ),
-        (
-            rest.replace(" assert_eq!(!check(x), !want);", ""),
-            "holds: this test asked",
-        ),
-        (
-            rest.replace("#[test]\nfn guards() { holds(2, true); }\n", ""),
-            "guards: this test is gone",
-        ),
-    ] {
-        let (report, held) = compare(&package(GUARDED, HOLDS), &package(&gone, &tests), "");
+    for (less, wrong) in LESS {
+        let tests = rest.replace(less, "");
         assert!(
-            held == wrong.is_empty() && report.contains(wrong),
-            "{tests}\n{report}"
+            less.is_empty() || tests != rest,
+            "nothing to change: {less}"
         );
+        let (report, held) = compare(&package(GUARDED, HOLDS), &package(&gone, &tests), "");
+        let right = held == wrong.is_empty() && report.contains(wrong);
+        assert!(right, "{tests}\n{report}");
     }
 }
 
@@ -105,28 +105,36 @@ const TOUCHED: &str = "pub fn other() -> u8 { 7 }\npub fn twice(n: u8) -> u8 { n
 const UNLIKE: &str =
     "pub fn other() -> u8 { 7 }\npub fn title(of: &Song) -> String { of.name.trim().to_owned() }\n";
 
+/// The other package and its tests once `lone` has left, and whether that is right.
+const MOVES: [(&str, &str, bool); 5] = [
+    (TOUCHED, "", false),
+    (TOUCHED, WEAK, false),
+    (TOUCHED, ADDS, true),
+    (UNLIKE, "", true),
+    (OTHER, "", true),
+];
+
+type Files<'f> = Vec<(&'f str, &'f str)>;
+
+/// The package `c` with its tests, and beside it `d`.
+fn two<'f>(code: &'f str, tests: &'f str, other: &'f str, others: &'f str) -> Files<'f> {
+    vec![
+        MANIFEST,
+        ("c/src/lib.rs", code),
+        ("c/tests/k.rs", tests),
+        ("d/Cargo.toml", "[package]\nname = \"d\"\n"),
+        ("d/src/lib.rs", other),
+        ("d/tests/k.rs", others),
+    ]
+}
+
 #[test]
 fn a_function_that_moves_to_another_package_under_another_name_keeps_its_tests() {
     let left = GUARDED.replace("pub fn lone(x: u8) -> u8 { x * 2 }\n", "");
-    let there = ("d/Cargo.toml", "[package]\nname = \"d\"\n");
     let all = [REFUSES, DOUBLES].concat();
-    let files = |code, tests, other, others| {
-        let own = [MANIFEST, ("c/src/lib.rs", code), ("c/tests/k.rs", tests)];
-        [
-            &own[..],
-            &[there, ("d/src/lib.rs", other), ("d/tests/k.rs", others)],
-        ]
-        .concat()
-    };
-    for (other, others, right) in [
-        (TOUCHED, "", false),
-        (TOUCHED, WEAK, false),
-        (TOUCHED, ADDS, true),
-        (UNLIKE, "", true),
-        (OTHER, "", true),
-    ] {
-        let base = files(GUARDED, &all, OTHER, "");
-        let (report, held) = compare(&base, &files(&left, REFUSES, other, others), "");
+    for (other, others, right) in MOVES {
+        let base = two(GUARDED, &all, OTHER, "");
+        let (report, held) = compare(&base, &two(&left, REFUSES, other, others), "");
         let said = report.contains("doubles: this test is gone");
         assert!(held == right && said != right, "{other}{others}\n{report}");
     }

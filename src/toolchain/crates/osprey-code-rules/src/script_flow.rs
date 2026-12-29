@@ -190,20 +190,20 @@ impl Flow {
         let given = tree_flow::all(args.iter().copied(), |arg| self.lower(arg));
         match path.last().map_or("", String::as_str) {
             "exit" if path.len() > 1 => return vec![Step::Exit],
-            "catch" if !flow::can_fail(&given, &flow::Askers::new()) => {
-                return vec![Step::Dropped(steps)]
-            }
+            "catch" if is_quiet(&given) => return vec![Step::Dropped(steps)],
             name if TIMERS.contains(&name) => return vec![Step::Dropped(given)],
-            name if WALKS.contains(&name) => {
-                let cases = self.cases(field(field(node, "callee"), "object"));
-                steps.push(Step::Loop(cases, given));
-            }
+            name if WALKS.contains(&name) => steps.push(Step::Loop(self.walked(node), given)),
             "then" => steps.extend(given),
             _ => steps.extend(tree_flow::handed(given)),
         }
         steps.extend(self.passes(node, &args));
         steps.extend(self.asked(node, &path, &args));
         steps
+    }
+
+    /// How many things the list has that a method goes over.
+    fn walked(&self, call: &Value) -> Option<u64> {
+        self.cases(field(field(call, "callee"), "object"))
     }
 
     /// What a method is given ends up in its object, and all of it in what the functions among it take.
@@ -252,6 +252,11 @@ impl Flow {
             Step::Call(name.to_owned())
         }
     }
+}
+
+/// Whether nothing in the steps can fail by itself.
+fn is_quiet(steps: &[Step]) -> bool {
+    !flow::can_fail(steps, &flow::Askers::new())
 }
 
 /// What a function's answer is made of.

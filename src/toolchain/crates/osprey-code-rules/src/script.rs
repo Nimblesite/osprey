@@ -211,11 +211,8 @@ impl Reader {
             self.function(node, name);
         } else if let (true, Some((path, args))) = (self.testing, Script.call(node)) {
             self.call(node, &path, &args);
-        } else if self.testing && is_switch(node) {
-            self.out.note(Rule::SkippedTest, &path(node).join("."), 1);
-        } else if self.testing && takes_switch(node) {
-            self.out
-                .note(Rule::SkippedTest, "a modifier under another name", 1);
+        } else if self.testing {
+            self.switches(node);
         }
         let named = declared(node);
         self.value(&named, field(node, "init"));
@@ -226,6 +223,17 @@ impl Reader {
         for child in children(node) {
             self.visit_child(child, title.as_deref(), &named);
         }
+    }
+
+    /// Notes a switch that keeps tests from running.
+    fn switches(&mut self, node: &Value) {
+        let name = if is_switch(node) {
+            path(node).join(".")
+        } else {
+            "a modifier under another name".to_owned()
+        };
+        let count = u64::from(is_switch(node) || takes_switch(node));
+        self.out.note(Rule::SkippedTest, &name, count);
     }
 
     /// Notes the value that a file of tests gives a name.

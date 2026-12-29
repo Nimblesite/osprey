@@ -77,33 +77,25 @@ static void t_nul_reasons(void) {
   expect_reason("\\u0000 is not supported in a string");
 }
 
+static void expect_refused(int64_t got, int64_t want, const char *needle) {
+  CHECK(got == want);
+  expect_reason(needle);
+}
+
 static void t_reasons(void) {
-  CHECK(json_parse("[1,") == ERR_MALFORMED);
-  expect_reason("jsonParse: byte 3: unexpected end of text");
-  CHECK(json_parse("[1 2]") == ERR_MALFORMED);
-  expect_reason("byte 3: expected ',' or ']' in array");
-  CHECK(json_parse("{\"a\" 1}") == ERR_MALFORMED);
-  expect_reason("expected ':' after a member name");
-  CHECK(json_parse("{\"a\":1 \"b\":2}") == ERR_MALFORMED);
-  expect_reason("expected ',' or '}' in object");
-  CHECK(json_parse("{1:2}") == ERR_MALFORMED);
-  expect_reason("byte 1: expected a string");
-  CHECK(json_parse("\"a\\qb\"") == ERR_MALFORMED);
-  expect_reason("invalid character or escape in string");
-  CHECK(json_parse("\"a\\u000g\"") == ERR_MALFORMED);
-  expect_reason("invalid character or escape in string");
-  CHECK(json_parse("\"open") == ERR_MALFORMED);
-  expect_reason("unterminated string");
-  CHECK(json_parse("1.") == ERR_MALFORMED);
-  expect_reason("byte 0: invalid number");
-  CHECK(json_parse("nul") == ERR_MALFORMED);
-  expect_reason("unexpected character");
-  CHECK(json_parse("  ") == ERR_MALFORMED);
-  expect_reason("byte 2: unexpected end of text");
-  CHECK(json_parse("1 2") == ERR_TRAILING);
-  expect_reason("byte 2: trailing text after the value");
-  CHECK(json_parse(NULL) == ERR_NULL);
-  expect_reason("jsonParse: document: no text");
+  expect_refused(json_parse("[1,"), ERR_MALFORMED, "jsonParse: byte 3: unexpected end of text");
+  expect_refused(json_parse("[1 2]"), ERR_MALFORMED, "byte 3: expected ',' or ']' in array");
+  expect_refused(json_parse("{\"a\" 1}"), ERR_MALFORMED, "expected ':' after a member name");
+  expect_refused(json_parse("{\"a\":1 \"b\":2}"), ERR_MALFORMED, "expected ',' or '}' in object");
+  expect_refused(json_parse("{1:2}"), ERR_MALFORMED, "byte 1: expected a string");
+  expect_refused(json_parse("\"a\\qb\""), ERR_MALFORMED, "invalid character or escape in string");
+  expect_refused(json_parse("\"a\\u000g\""), ERR_MALFORMED, "invalid character or escape in string");
+  expect_refused(json_parse("\"open"), ERR_MALFORMED, "unterminated string");
+  expect_refused(json_parse("1."), ERR_MALFORMED, "byte 0: invalid number");
+  expect_refused(json_parse("nul"), ERR_MALFORMED, "unexpected character");
+  expect_refused(json_parse("  "), ERR_MALFORMED, "byte 2: unexpected end of text");
+  expect_refused(json_parse("1 2"), ERR_TRAILING, "byte 2: trailing text after the value");
+  expect_refused(json_parse(NULL), ERR_NULL, "jsonParse: document: no text");
 }
 
 // Slot 0 is the root, and each container's children are one run of slots

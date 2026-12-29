@@ -1,8 +1,8 @@
 //! Tests that still say what they said, where nobody hears the answer, or about something else than the shipped code.
 
 use crate::gutted::{
-    all, Edit, COPY, LOOSER, MANIFEST, NINE, OSPREY, OSPREY_TESTS, RUST, RUST_TESTS, SCRIPT,
-    SCRIPT_TESTS, SURE,
+    all, Edit, COPY, LOOSER, MANIFEST, NINE, OSPREY, OSPREY_NINE, OSPREY_TESTS, RUST, RUST_TESTS,
+    SCRIPT, SCRIPT_NINE, SCRIPT_TESTS, SURE,
 };
 use crate::kit::compare;
 use crate::HOLLOW;
@@ -35,8 +35,6 @@ const RUST_HANDED: &[Edit] = &[
     ),
 ];
 
-const SCRIPT_NINE: &str = "  assert.equal(check(9), 10);";
-
 const SCRIPT_HANDED: &[Edit] = &[
     (
         SCRIPT_NINE,
@@ -49,8 +47,6 @@ const SCRIPT_HANDED: &[Edit] = &[
         SURE,
     ),
 ];
-
-const OSPREY_NINE: &str = "  expect(check(9), 10)";
 
 const OSPREY_HANDED: &[Edit] = &[
     (OSPREY_NINE, "  later(fn() => expect(check(9), 10))", SURE),
@@ -162,7 +158,7 @@ fn copied(now: &str) {
 }
 
 #[test]
-fn a_copy_taken_in_whole_is_refused_in_every_language() {
+fn a_copy_that_a_script_takes_in_whole_is_refused() {
     let copy = "export function check(x: number) { return x + 1; }\n";
     let import = "import { check, half } from '../src/own.ts';";
     let other = "import { half } from '../src/own.ts';\nimport * as own from './copy.ts';";
@@ -177,6 +173,10 @@ fn a_copy_taken_in_whole_is_refused_in_every_language() {
     ];
     let (report, held) = compare(&base, &tree, "");
     assert!(!held && report.contains(COPY), "{report}");
+}
+
+#[test]
+fn a_copy_that_an_osprey_test_imports_is_refused() {
     let now = format!("import copy\n{OSPREY_TESTS}");
     let base = [OSPREY, ("q/tests/own.test.osp", OSPREY_TESTS)];
     let copy = ("q/tests/copy.osp", "fn check(x) = x + 1\n");
@@ -219,6 +219,10 @@ fn a_test_that_calls_the_shipped_code_for_show_is_refused() {
         let (report, held) = compare(&base, &[MANIFEST, RUST, ("c/tests/k.rs", &now)], "");
         assert!(!held && report.contains(says), "{new}\n{report}");
     }
+}
+
+#[test]
+fn a_script_or_osprey_test_that_calls_the_shipped_code_for_show_is_refused() {
     let script: &[Edit] = &[(
         "  assert.equal(check(9), 10);\n  assert.equal(check(10), 11);",
         "  check(0);\n  const copy = (x: number) => x + 1;\n  assert.equal(copy(9), 10);\n  assert.equal(copy(10), 11);",

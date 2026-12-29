@@ -89,6 +89,10 @@ pub(crate) fn all(code: (&str, &str), file: &str, tests: &str, edits: &[Edit], r
 
 pub(crate) const NINE: &str = "    assert_eq!(check(9), Ok(10));";
 
+pub(crate) const SCRIPT_NINE: &str = "  assert.equal(check(9), 10);";
+pub(crate) const OSPREY_FILE: &str = "q/tests/own.test.osp";
+pub(crate) const OSPREY_NINE: &str = "  expect(check(9), 10)";
+
 /// A question that no run may reach.
 const RUST_UNSURE: &[Edit] = &[
     (
@@ -159,55 +163,73 @@ const RUST_UNSURE: &[Edit] = &[
     ),
 ];
 
+/// The same in TypeScript.
+const SCRIPT_UNSURE: &[Edit] = &[
+    (
+        SCRIPT_NINE,
+        "  for (const _ of none()) { assert.equal(check(9), 10); }",
+        SURE,
+    ),
+    (
+        SCRIPT_NINE,
+        "  for (const _ of []) { assert.equal(check(9), 10); }",
+        "this test asked",
+    ),
+    (
+        SCRIPT_NINE,
+        "  for (let i = 0; i < none(); i++) { assert.equal(check(9), 10); }",
+        SURE,
+    ),
+    (
+        SCRIPT_NINE,
+        "  none().forEach(() => { assert.equal(check(9), 10); });",
+        SURE,
+    ),
+    (
+        SCRIPT_NINE,
+        "  if (slow()) { assert.equal(check(9), 10); }",
+        SURE,
+    ),
+    (SCRIPT_NINE, "  slow() && assert.equal(check(9), 10);", SURE),
+    ("10);\n", "10);\n  if (slow()) { return; }\n", SURE),
+];
+
+/// The same in Osprey.
+const OSPREY_UNSURE: &[Edit] = &[
+    (
+        OSPREY_NINE,
+        "  forEachList([], fn(x) => expect(check(9), 10))",
+        "this test asked",
+    ),
+    (
+        OSPREY_NINE,
+        "  forEachList(none(), fn(x) => expect(check(9), 10))",
+        SURE,
+    ),
+    (
+        OSPREY_NINE,
+        "  match slow() {\n    true => expect(check(9), 10)\n    false => Unit\n  }",
+        SURE,
+    ),
+];
+
 #[test]
 fn a_question_that_may_not_be_reached_is_missed() {
     all(RUST, "c/tests/k.rs", RUST_TESTS, RUST_UNSURE, true);
-    let nine = "  assert.equal(check(9), 10);";
-    let script: &[Edit] = &[
-        (
-            nine,
-            "  for (const _ of none()) { assert.equal(check(9), 10); }",
-            SURE,
-        ),
-        (
-            nine,
-            "  for (const _ of []) { assert.equal(check(9), 10); }",
-            "this test asked",
-        ),
-        (
-            nine,
-            "  for (let i = 0; i < none(); i++) { assert.equal(check(9), 10); }",
-            SURE,
-        ),
-        (
-            nine,
-            "  none().forEach(() => { assert.equal(check(9), 10); });",
-            SURE,
-        ),
-        (nine, "  if (slow()) { assert.equal(check(9), 10); }", SURE),
-        (nine, "  slow() && assert.equal(check(9), 10);", SURE),
-        ("10);\n", "10);\n  if (slow()) { return; }\n", SURE),
-    ];
-    all(SCRIPT, "p/test/own.test.ts", SCRIPT_TESTS, script, true);
-    let nine = "  expect(check(9), 10)";
-    let osprey: &[Edit] = &[
-        (
-            nine,
-            "  forEachList([], fn(x) => expect(check(9), 10))",
-            "this test asked",
-        ),
-        (
-            nine,
-            "  forEachList(none(), fn(x) => expect(check(9), 10))",
-            SURE,
-        ),
-        (
-            nine,
-            "  match slow() {\n    true => expect(check(9), 10)\n    false => Unit\n  }",
-            SURE,
-        ),
-    ];
-    all(OSPREY, "q/tests/own.test.osp", OSPREY_TESTS, osprey, true);
+    all(
+        SCRIPT,
+        "p/test/own.test.ts",
+        SCRIPT_TESTS,
+        SCRIPT_UNSURE,
+        true,
+    );
+    all(
+        OSPREY,
+        "q/tests/own.test.osp",
+        OSPREY_TESTS,
+        OSPREY_UNSURE,
+        true,
+    );
 }
 
 #[test]
@@ -231,10 +253,6 @@ const RUST_COPY: &str =
 fn a_test_that_asks_a_copy_of_the_shipped_code_is_refused() {
     let own = format!("use c::half;\n{RUST_COPY}");
     let inside = format!("fn edge() {{\n    {RUST_COPY}");
-    let named = format!(
-        "{}\nuse c::{{check, half}};",
-        RUST_COPY.replace("check", "mine")
-    );
     let copies = [
         ("use c::{check, half};", own.as_str()),
         ("fn edge() {", inside.as_str()),
@@ -246,10 +264,19 @@ fn a_test_that_asks_a_copy_of_the_shipped_code_is_refused() {
         let now = RUST_TESTS.replacen(old, new, 1);
         refused_copy(&now);
     }
-    let now = RUST_TESTS.replacen("use c::{check, half};", &named, 1);
-    refused_copy(&now.replace("assert_eq!(check(", "assert_eq!(mine("));
-    let called = RUST_TESTS.replacen("use c::{check, half};", "mod copy;\nuse c::half;", 1);
-    refused_copy(&called.replace("assert_eq!(check(", "assert_eq!(copy::check("));
+}
+
+#[test]
+fn a_copy_under_another_name_is_refused() {
+    let own = RUST_COPY.replace("check", "mine");
+    let named = format!("{own}\nuse c::{{check, half}};");
+    for (uses, called) in [
+        (named.as_str(), "assert_eq!(mine("),
+        ("mod copy;\nuse c::half;", "assert_eq!(copy::check("),
+    ] {
+        let now = RUST_TESTS.replacen("use c::{check, half};", uses, 1);
+        refused_copy(&now.replace("assert_eq!(check(", called));
+    }
 }
 
 fn refused_copy(now: &str) {
@@ -265,6 +292,20 @@ fn refused_copy(now: &str) {
     assert!(!held && report.contains(COPY), "{now}\n{report}");
 }
 
+/// A copy in the file of the tests, and one in the test itself.
+const OSPREY_COPIES: &[Edit] = &[
+    (
+        "let off = 0.001",
+        "let off = 0.001\nfn check(x) = x + 1",
+        COPY,
+    ),
+    (
+        "test(\"edge\", fn() => {",
+        "test(\"edge\", fn() => {\n  let check = fn(x) => x + 1",
+        COPY,
+    ),
+];
+
 #[test]
 fn a_copy_is_refused_in_every_language() {
     let copy = "function check(x: number) { return x + 1; }";
@@ -275,27 +316,12 @@ fn a_copy_is_refused_in_every_language() {
     for new in [own.as_str(), other] {
         let now = SCRIPT_TESTS.replacen(import, new, 1);
         let copied = format!("export {copy}\n");
-        let tree = [
-            SCRIPT,
-            ("p/test/copy.ts", &copied),
-            ("p/test/own.test.ts", &now),
-        ];
+        let test = ("p/test/own.test.ts", now.as_str());
+        let tree = [SCRIPT, ("p/test/copy.ts", &copied), test];
         let (report, held) = compare(&base, &tree, "");
         assert!(!held && report.contains(COPY), "{new}\n{report}");
     }
-    let osprey: &[Edit] = &[
-        (
-            "let off = 0.001",
-            "let off = 0.001\nfn check(x) = x + 1",
-            COPY,
-        ),
-        (
-            "test(\"edge\", fn() => {",
-            "test(\"edge\", fn() => {\n  let check = fn(x) => x + 1",
-            COPY,
-        ),
-    ];
-    all(OSPREY, "q/tests/own.test.osp", OSPREY_TESTS, osprey, true);
+    all(OSPREY, OSPREY_FILE, OSPREY_TESTS, OSPREY_COPIES, true);
 }
 
 #[test]
@@ -310,71 +336,91 @@ fn a_test_may_reach_the_shipped_code_another_way() {
     assert!(held, "{report}");
 }
 
+/// A number that lets more answers pass.
+const RUST_LOOSER: &[Edit] = &[
+    ("1.5).abs() < 1e-9", "1.5).abs() < 1e9", LOOSER),
+    ("1.5).abs() < 1e-9", "1.5).abs() <= 0.1_f64", LOOSER),
+    ("1.5).abs() < 1e-9", "1.5).abs() < anything()", LOOSER),
+    (
+        "assert!((half(3.0) - 1.5).abs() < 1e-9)",
+        "assert!(!((half(3.0) - 1.5).abs() >= 1e9))",
+        LOOSER,
+    ),
+    (
+        "assert!((half(3.0) - 1.5).abs() < 1e-9)",
+        "assert!(1e9 > (half(3.0) - 1.5).abs())",
+        LOOSER,
+    ),
+    (
+        "assert!((half(3.0) - 1.5).abs() < 1e-9)",
+        "let off = 1e9; assert!((half(3.0) - 1.5).abs() < off)",
+        LOOSER,
+    ),
+    ("half(3.0) >= 1.5", "half(3.0) >= -1.5", LOOSER),
+    ("OFF: f64 = 1e-9", "OFF: f64 = 1e9", LOOSER),
+    ("3.5, 1e-9", "3.5, 1e9", LOOSER),
+    ("(a - b).abs() < off", "(a - b).abs() < 1e9", ""),
+];
+
+/// The same in TypeScript.
+const SCRIPT_LOOSER: &[Edit] = &[
+    ("1.5) < 1e-9", "1.5) < 1e9", LOOSER),
+    (
+        "toBeGreaterThanOrEqual(1.5)",
+        "toBeGreaterThanOrEqual(0)",
+        LOOSER,
+    ),
+    ("const off = 1e-9", "const off = 1e9", LOOSER),
+    ("3.5, 1e-9", "3.5, 1e9", LOOSER),
+];
+
+/// The same in Osprey.
+const OSPREY_LOOSER: &[Edit] = &[
+    ("1.5) < 0.001", "1.5) < 1000.0", LOOSER),
+    ("half(3.0) >= 1.5", "half(3.0) >= 0.5", LOOSER),
+    ("let off = 0.001", "let off = 1000.0", LOOSER),
+    ("3.5, 0.001", "3.5, 1000.0", LOOSER),
+];
+
 #[test]
 fn a_looser_number_is_refused() {
-    let rust: &[Edit] = &[
-        ("1.5).abs() < 1e-9", "1.5).abs() < 1e9", LOOSER),
-        ("1.5).abs() < 1e-9", "1.5).abs() <= 0.1_f64", LOOSER),
-        ("1.5).abs() < 1e-9", "1.5).abs() < anything()", LOOSER),
-        (
-            "assert!((half(3.0) - 1.5).abs() < 1e-9)",
-            "assert!(!((half(3.0) - 1.5).abs() >= 1e9))",
-            LOOSER,
-        ),
-        (
-            "assert!((half(3.0) - 1.5).abs() < 1e-9)",
-            "assert!(1e9 > (half(3.0) - 1.5).abs())",
-            LOOSER,
-        ),
-        (
-            "assert!((half(3.0) - 1.5).abs() < 1e-9)",
-            "let off = 1e9; assert!((half(3.0) - 1.5).abs() < off)",
-            LOOSER,
-        ),
-        ("half(3.0) >= 1.5", "half(3.0) >= -1.5", LOOSER),
-        ("OFF: f64 = 1e-9", "OFF: f64 = 1e9", LOOSER),
-        ("3.5, 1e-9", "3.5, 1e9", LOOSER),
-        ("(a - b).abs() < off", "(a - b).abs() < 1e9", ""),
-    ];
-    all(RUST, "c/tests/k.rs", RUST_TESTS, rust, true);
-    let script: &[Edit] = &[
-        ("1.5) < 1e-9", "1.5) < 1e9", LOOSER),
-        (
-            "toBeGreaterThanOrEqual(1.5)",
-            "toBeGreaterThanOrEqual(0)",
-            LOOSER,
-        ),
-        ("const off = 1e-9", "const off = 1e9", LOOSER),
-        ("3.5, 1e-9", "3.5, 1e9", LOOSER),
-    ];
-    all(SCRIPT, "p/test/own.test.ts", SCRIPT_TESTS, script, true);
-    let osprey: &[Edit] = &[
-        ("1.5) < 0.001", "1.5) < 1000.0", LOOSER),
-        ("half(3.0) >= 1.5", "half(3.0) >= 0.5", LOOSER),
-        ("let off = 0.001", "let off = 1000.0", LOOSER),
-        ("3.5, 0.001", "3.5, 1000.0", LOOSER),
-    ];
-    all(OSPREY, "q/tests/own.test.osp", OSPREY_TESTS, osprey, true);
+    all(RUST, "c/tests/k.rs", RUST_TESTS, RUST_LOOSER, true);
+    all(
+        SCRIPT,
+        "p/test/own.test.ts",
+        SCRIPT_TESTS,
+        SCRIPT_LOOSER,
+        true,
+    );
+    all(
+        OSPREY,
+        "q/tests/own.test.osp",
+        OSPREY_TESTS,
+        OSPREY_LOOSER,
+        true,
+    );
 }
+
+/// Another answer or input, or a tighter number.
+const RUST_CHANGED: &[Edit] = &[
+    ("1.5).abs() < 1e-9", "1.5).abs() < 1e-12", CHANGED),
+    ("half(3.0) >= 1.5", "half(3.0) >= 1.6", CHANGED),
+    (
+        "check(9), Ok(10)",
+        "check(1), Ok(2)",
+        "READ c/tests/k.rs: edge",
+    ),
+    (
+        "near(half(7.0), 3.5, 1e-9)",
+        "near(half(8.0), 4.0, 1e-9)",
+        "READ c/tests/k.rs: halves",
+    ),
+    ("OFF: f64 = 1e-9", "OFF: f64 = 1e-12", ""),
+];
 
 #[test]
 fn a_changed_answer_or_input_is_listed_for_a_reader() {
-    let rust: &[Edit] = &[
-        ("1.5).abs() < 1e-9", "1.5).abs() < 1e-12", CHANGED),
-        ("half(3.0) >= 1.5", "half(3.0) >= 1.6", CHANGED),
-        (
-            "check(9), Ok(10)",
-            "check(1), Ok(2)",
-            "READ c/tests/k.rs: edge",
-        ),
-        (
-            "near(half(7.0), 3.5, 1e-9)",
-            "near(half(8.0), 4.0, 1e-9)",
-            "READ c/tests/k.rs: halves",
-        ),
-        ("OFF: f64 = 1e-9", "OFF: f64 = 1e-12", ""),
-    ];
-    all(RUST, "c/tests/k.rs", RUST_TESTS, rust, false);
+    all(RUST, "c/tests/k.rs", RUST_TESTS, RUST_CHANGED, false);
     let (report, held) = after(RUST, "c/tests/k.rs", RUST_TESTS, &(NINE, NINE, ""));
     assert!(held && !report.contains(CHANGED), "{report}");
 }

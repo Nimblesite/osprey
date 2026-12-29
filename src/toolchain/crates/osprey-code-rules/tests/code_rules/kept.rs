@@ -1,6 +1,6 @@
 //! Tests of the base that are gone, ask less, or stand where no compiler sees them.
 
-use crate::kit::{check, check_one, compare, BASE};
+use crate::kit::{beside, check, check_one, compare, listed, BASE};
 
 const GONE: &str = "this test is gone. Never delete a test";
 const LESS: &str = "Never weaken a test";
@@ -392,4 +392,18 @@ fn a_test_that_a_root_reaches_counts() {
         "[package]\nname = \"c\"\nautotests = false\n[[test]]\nname = \"far\"\npath = \"far.rs\"\n";
     let (report, held) = becomes(&[("c/Cargo.toml", named), ("c/far.rs", STRONG)], "");
     assert!(held, "{tests}\n{report}");
+}
+
+/// Without its base, a test that is gone would count as one that never was.
+#[test]
+fn a_base_that_lacks_a_file_is_refused() {
+    for (lost, _) in BASE {
+        let laid: Vec<(&str, &str)> = BASE.into_iter().filter(|(path, _)| *path != lost).collect();
+        let output = beside(&laid, &listed(&BASE), &laid, "");
+        let said = String::from_utf8_lossy(&output.stderr);
+        assert!(!output.status.success(), "{lost}");
+        assert!(said.contains(&format!("base: {lost} is missing")), "{said}");
+        let whole = beside(&laid, &listed(&laid), &laid, "");
+        assert!(whole.status.success(), "{lost}");
+    }
 }

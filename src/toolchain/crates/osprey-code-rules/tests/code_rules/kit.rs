@@ -22,7 +22,7 @@ fn write(root: &Path, files: &[(&str, &str)]) {
     }
 }
 
-fn listed(files: &[(&str, &str)]) -> String {
+pub(crate) fn listed(files: &[(&str, &str)]) -> String {
     let paths: Vec<&str> = files.iter().map(|(path, _)| *path).collect();
     paths.join("\n")
 }
@@ -38,17 +38,28 @@ pub(crate) fn check(changed: &[(&str, &str)], gone: &[&str], moved: &str) -> (St
 
 /// The report on the tree `now` beside the tree `base`, and whether it held.
 pub(crate) fn compare(base: &[(&str, &str)], now: &[(&str, &str)], moved: &str) -> (String, bool) {
+    let output = beside(base, &listed(base), now, moved);
+    let report = String::from_utf8_lossy(&output.stdout).into_owned();
+    (report, output.status.success())
+}
+
+/// What the check does with the two trees. `files` is what git lists in the base.
+pub(crate) fn beside(
+    base: &[(&str, &str)],
+    files: &str,
+    now: &[(&str, &str)],
+    moved: &str,
+) -> Output {
     let at = NEXT.fetch_add(1, Ordering::SeqCst);
     let name = format!("code-rules-{}-{at}", std::process::id());
     let root = std::env::temp_dir().join(name);
     write(&root.join("base"), base);
     write(&root.join("now"), now);
-    write(&root, &[("base.files", &listed(base)), ("moved", moved)]);
+    write(&root, &[("base.files", files), ("moved", moved)]);
     write(&root, &[("now.files", &listed(now))]);
     let output = code_rules(&root, &["base", "base.files", "now", "now.files", "moved"]);
     std::fs::remove_dir_all(&root).expect("take the fixture away");
-    let report = String::from_utf8_lossy(&output.stdout).into_owned();
-    (report, output.status.success())
+    output
 }
 
 pub(crate) fn code_rules(dir: &Path, args: &[&str]) -> Output {

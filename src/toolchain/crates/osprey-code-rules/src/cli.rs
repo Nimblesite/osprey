@@ -32,14 +32,10 @@ pub fn run(args: &[String]) -> Result<(String, bool), String> {
     };
     let (files, base_files) = (listed(files)?, listed(base_files)?);
     let (now, crates) = sources(Path::new(tree), &files)?;
+    all_there(Path::new(base), &base_files)?;
     let (before, old_crates) = sources(Path::new(base), &base_files)?;
     let read = read_all(&now, &BTreeMap::new())?;
-    let mut texts: BTreeMap<String, String> = now.into_iter().collect();
-    let known = read
-        .iter()
-        .filter_map(|(path, _, source)| Some((texts.remove_entry(path)?, source.clone())))
-        .collect();
-    let mut before = judge(&read_all(&before, &known)?, &old_crates);
+    let mut before = judge(&read_all(&before, &known(now, &read))?, &old_crates);
     let mut now = judge(&read, &crates);
     before.files.extend(base_files);
     now.files.extend(files);
@@ -65,6 +61,15 @@ fn moves(list: &str) -> Result<Moved, String> {
             Some((parts.next()?.to_owned(), old))
         })
         .collect())
+}
+
+/// Whether the base is laid out whole. A file that is missing there would say that its tests never were.
+fn all_there(root: &Path, files: &[String]) -> Result<(), String> {
+    let is_gone = |file: &&String| root.join(file).symlink_metadata().is_err();
+    files.iter().find(is_gone).map_or(Ok(()), |file| {
+        let root = root.display();
+        Err(format!("{root}: {file} is missing. Lay the base out again"))
+    })
 }
 
 /// Every file of the tree that some rule reads, with its text, and its Rust packages.
@@ -97,6 +102,14 @@ fn crates(root: &Path, files: &[String]) -> Result<Crates, String> {
 }
 
 type Known = BTreeMap<(String, String), Source>;
+
+/// What was read, by the name and the text of its file.
+fn known(files: Vec<(String, String)>, read: &Files) -> Known {
+    let mut texts: BTreeMap<String, String> = files.into_iter().collect();
+    read.iter()
+        .filter_map(|(path, _, source)| Some((texts.remove_entry(path)?, source.clone())))
+        .collect()
+}
 
 /// Parses the files on every processor, in no order. A file that `known` has with the same text is not parsed again.
 fn read_all(files: &[(String, String)], known: &Known) -> Result<Files, String> {
