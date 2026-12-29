@@ -37,6 +37,32 @@ pub(super) fn host_abi_scoped(
     host_abi_selected(program, types, checked.library_exports(), ir, scope)
 }
 
+/// Every effect an export of `program` leaves to its host, at the function that
+/// leaves it. A C caller installs no handler. [IOS-HOST-ABI] [ANDROID-HOST-ABI]
+pub(crate) fn unhandled_exports(
+    program: &Program,
+    checked: &osprey_types::CheckedProgram,
+    target: &crate::target::Target,
+    scope: &ExportScope,
+) -> Vec<osprey_types::TypeError> {
+    let exports: Vec<_> = program
+        .statements
+        .iter()
+        .filter_map(|statement| function_export(statement, checked.types(), scope))
+        .collect();
+    let symbols: Vec<_> = exports.iter().map(|e| e.symbol.as_str()).collect();
+    let mut errors = checked.library_exports().errors(&symbols);
+    for error in &mut errors {
+        error.message = refusal(target, &error.message);
+    }
+    errors
+}
+
+/// How every refusal of the C boundary starts, so it names the target.
+pub(super) fn refusal(target: &crate::target::Target, reason: &str) -> String {
+    format!("target `{}` C ABI: {reason}", target.name)
+}
+
 pub(super) fn host_abi_selected(
     program: &Program,
     types: &ProgramTypes,
