@@ -88,6 +88,7 @@ src/toolchain/benchmarks/proof/tools/OwnershipRecord.lean | proof | scripts/proo
 src/toolchain/benchmarks/proof/tools/EmittedFiberLifetime.lean | proof | scripts/proof/ownership-runtime-ir-lean.sh | _test_gate_fiber-ir-lean
 src/toolchain/benchmarks/proof/tools/EmittedArcCount.lean | proof | scripts/proof/arc-ir-lean.sh | _test_gate_arc-ir-lean
 src/toolchain/benchmarks/proof/tools/EmittedArcRuntime.lean | proof | scripts/proof/arc-ir-lean.sh | _test_gate_arc-ir-lean
+scripts/proof/arc-breaks/Breaks.lean | tool | runs the compiled reference counting on ordinary inputs and prints which theorems the answers contradict | _test_gate_arc-ir-lean
 src/toolchain/benchmarks/proof/tools/EmittedArcLiveCounters.lean | proof | scripts/proof/arc-ir-lean.sh | _test_gate_arc-ir-lean
 src/toolchain/benchmarks/proof/tools/EmittedArcCodegen.lean | proof | scripts/proof/arc-codegen-ir-lean.sh | _test_gate_arc-codegen-ir-lean
 src/toolchain/benchmarks/proof/tools/EmittedArcCodegenStrings.lean | proof | scripts/proof/arc-codegen-ir-lean.sh | _test_gate_arc-codegen-ir-lean
@@ -129,6 +130,7 @@ src/toolchain/benchmarks/proof/tools/LlvmTable.lean | replays | scripts/proof/ll
 
 # The library every proof of emitted code runs on: the rules of LLVM, of memory and of the runtime calls.
 src/toolchain/benchmarks/proof/tools/LlvmSubset.lean | lemmas | LlvmSubset | _test_gate_llvm-table
+src/toolchain/benchmarks/proof/tools/LlvmSubset/Addresses.lean | lemmas | LlvmSubset.Addresses | _test_gate_llvm-table
 src/toolchain/benchmarks/proof/tools/LlvmSubset/Arithmetic.lean | lemmas | LlvmSubset.Arithmetic | _test_gate_llvm-table
 src/toolchain/benchmarks/proof/tools/LlvmSubset/Blocks.lean | lemmas | LlvmSubset.Blocks | _test_gate_llvm-table
 src/toolchain/benchmarks/proof/tools/LlvmSubset/Compute.lean | lemmas | LlvmSubset.Compute | _test_gate_llvm-table
@@ -144,6 +146,7 @@ src/toolchain/benchmarks/proof/tools/LlvmSubset/ListCursor.lean | lemmas | LlvmS
 src/toolchain/benchmarks/proof/tools/LlvmSubset/Memory.lean | lemmas | LlvmSubset.Memory | _test_gate_llvm-table
 src/toolchain/benchmarks/proof/tools/LlvmSubset/OwnedInsert.lean | lemmas | LlvmSubset.OwnedInsert | _test_gate_llvm-table
 src/toolchain/benchmarks/proof/tools/LlvmSubset/Operators.lean | lemmas | LlvmSubset.Operators | _test_gate_llvm-table
+src/toolchain/benchmarks/proof/tools/LlvmSubset/Placed.lean | lemmas | LlvmSubset.Placed | _test_gate_llvm-table
 src/toolchain/benchmarks/proof/tools/LlvmSubset/Reuse.lean | lemmas | LlvmSubset.Reuse | _test_gate_llvm-table
 src/toolchain/benchmarks/proof/tools/LlvmSubset/Runtime.lean | lemmas | LlvmSubset.Runtime | _test_gate_llvm-table
 src/toolchain/benchmarks/proof/tools/LlvmSubset/RuntimeLedger.lean | lemmas | LlvmSubset.RuntimeLedger | _test_gate_llvm-table
@@ -153,6 +156,8 @@ src/toolchain/benchmarks/proof/tools/LlvmSubset/Syntax.lean | lemmas | LlvmSubse
 src/toolchain/benchmarks/proof/tools/LlvmSubset/Tactic.lean | lemmas | LlvmSubset.Tactic | _test_gate_llvm-table
 src/toolchain/benchmarks/proof/tools/LlvmSubset/Words.lean | lemmas | LlvmSubset.Words | _test_gate_llvm-table
 src/toolchain/benchmarks/proof/tools/OwnershipLedger.lean | lemmas | OwnershipLedger | _test_gate_llvm-table
+src/toolchain/benchmarks/proof/tools/EmittedArcHeap.lean | lemmas | EmittedArcHeap | _test_gate_arc-ir-lean
+src/toolchain/benchmarks/proof/tools/EmittedArcSteps.lean | lemmas | EmittedArcSteps | _test_gate_arc-ir-lean
 src/toolchain/benchmarks/proof/tools/EmittedDeadlineHarness.lean | lemmas | EmittedDeadlineHarness | _test_gate_deadline-ir-lean
 src/toolchain/benchmarks/proof/tools/CompareStops.lean | lemmas | CompareStops | _test_gate_deadline-linux-ir-lean
 src/toolchain/benchmarks/proof/tools/FiberDeadline.lean | lemmas | FiberDeadline | _test_gate_deadline-linux-ir-lean

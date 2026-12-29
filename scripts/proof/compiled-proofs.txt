@@ -23,7 +23,7 @@ result-equality-ir-lean | EmittedResultEqualityMod | src/osprey/examples/proof/s
 operators-ir-lean | EmittedOperatorsMod | src/osprey/examples/proof/safety/operators.osp arc | sameInt otherInt less atMost more atLeast sameBool otherBool both either opposite | EmittedOperators
 operators-wasm-ir-lean | EmittedOperatorsWasmMod | src/osprey/examples/proof/safety/operators.osp arc wasm32 | sameInt otherInt less atMost more atLeast sameBool otherBool both either opposite | EmittedOperatorsWasm
 fiber-ir-lean | EmittedRuntime | bin/fiber_runtime.o | held_hold held_release | EmittedFiberLifetime
-arc-ir-lean | EmittedArc | bin/memory_arc.o | osp_retain osp_retain_body osp_mem_sole_owner tracked_drop arc_drop_hdr osp_mem_set_layout | EmittedArcRuntime
+arc-ir-lean | EmittedArc | bin/memory_arc.o | osp_retain osp_retain_body osp_mem_sole_owner tracked_drop osp_mem_set_layout arc_let_go arc_hold | EmittedArcRuntime
 arc-step | EmittedArcStep | bin/memory_arc.o | arc_let_go arc_hold | EmittedArcCount
 arc-counters | EmittedArcCounters | bin/memory_arc.o | arc_live_inc arc_live_dec | EmittedArcLiveCounters
 ownership-runtime-ir-lean | EmittedOwnRt | bin/memory_ownership.o | tracked_drop osp_retain own_take own_share_handle arc_request | EmittedOwnershipRuntime

@@ -93,8 +93,7 @@ theorem storeInto_preserves (ty : Ty) (v : Val) (b off : Nat) : Preserves (store
   apply Preserves.bind (liveBlk_preserves _ _)
   intro blk; dsimp only; split
   · exact storeAtList_preserves _ _ _ _ _ _
-  · exact storeAtRaw_preserves _ _ _ _ _
-  · exact storeAtRaw_preserves _ _ _ _ _
+  iterate 3 exact storeAtRaw_preserves _ _ _ _ _
   · exact Preserves.fault _
 
 theorem storeAt_preserves (ty : Ty) (v p : Val) : Preserves (storeAt ty v p) := by

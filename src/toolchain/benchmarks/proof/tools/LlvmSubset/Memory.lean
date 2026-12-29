@@ -22,16 +22,16 @@ open OwnershipLedger (Action Run owned dead step)
 inductive Obj where
   /-- Plain words, read and written by the emitted code. -/
   | raw
-  /-- A persistent list: its elements, whether they are managed pointers, and
-      whether a derived version has taken the elements over. -/
+  /-- A persistent list: its elements, whether they are managed, and whether a derived version has taken them over. -/
   | list (elems : List Val) (managed : Bool) (handedOver : Bool)
   /-- A list builder before `osprey_list_builder_seal` consumes it. -/
   | builder (elems : List Val) (managed : Bool)
   /-- A heap-allocated byte string (NUL-terminated in C, exact byte span here). -/
   | str (bytes : List Nat)
-  /-- [IR-LEAN-GLOBALS] The words of a module global, read and written like `raw` ones. It is the one kind of
-      allocation that the number `ir_lean` gives a global is an address of. -/
+  /-- [IR-LEAN-GLOBALS] The words of a module global, read and written like `raw` ones, at `ir_lean`'s number for it. -/
   | global
+  /-- [IR-LEAN-PLACED] Words like `raw` ones, at the number `base`, for code that computes with an address. -/
+  | placed (base : Nat)
   deriving DecidableEq, Repr
 
 structure Blk where
@@ -177,7 +177,7 @@ def liveBlk (dead : Fault) (b : Nat) : M Blk := fun s =>
 /-- Read the immutable rodata table carried by the state. -/
 def currentRodata : M (List (Int × List Nat)) := fun s => .ok (s.rodata, s)
 
-/-- Read the current memory snapshot without mutating the ledger. -/
+/-- The memory as it is. -/
 def currentMem : M Mem := fun s => .ok (s.mem, s)
 
 /-- Read or write through a live allocation: the ledger's `read` by its owner. -/

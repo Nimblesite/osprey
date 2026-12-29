@@ -1,7 +1,7 @@
 /- [IR-LEAN-RUNTIME] The Osprey C runtime as the proofs see it: allocation,
    reference counts, persistent lists and builders. RuntimeTable.lean holds every
    entry point here to the runtime that ships ([IR-LEAN-DIFFERENTIAL]). -/
-import LlvmSubset.Arithmetic
+import LlvmSubset.Addresses
 import LlvmSubset.InPlace
 import LlvmSubset.Reuse
 namespace LlvmSubset
@@ -113,6 +113,7 @@ def childrenOf (mem : Mem) (blk : Blk) : Except Fault (List Val) :=
   | .builder elems managed => .ok (if managed then elems else [])
   | .str _ => .ok []
   | .global => .ok []
+  | .placed _ => .error .unsupported
   | .raw =>
     if Nat.beq blk.layout 0 then .ok []
     else if Nat.beq blk.layout 2 then listHdrChildren mem blk true
@@ -309,28 +310,11 @@ def storeAtList (b off sz : Nat) (v : Val) (blk : Blk) (elems : List Val) : M Un
     else fault .movedFrom
   else fault .outOfBounds
 
-/-- [IR-LEAN-GLOBALS] The allocation behind the address of a module global, and the offset into it. `ir_lean`
-    numbers the globals of a module from 1 and puts them 65536 bytes apart. A state that holds global `g` holds it
-    as allocation `g - 1`, of the kind `Obj.global`, so two globals are never one allocation and nothing else
-    answers to a number. A number that names no such allocation is no address. -/
-def globalAt (mem : Mem) : Int → Option (Nat × Nat)
-  | .ofNat n => forceNat (quotientAt 56 n 65536) fun g =>
-    match g with
-    | 0 => none
-    | b + 1 =>
-      match getBlk mem b with
-      | some blk =>
-        match blk.obj with
-        | .global => some (b, n - (b + 1) * 65536)
-        | _ => none
-      | none => none
-  | .negSucc _ => none
-
 def storeInto (ty : Ty) (v : Val) (b off : Nat) : M Unit := do
   let blk ← liveBlk .useAfterFree b
   match blk.obj with
   | .list elems false false => storeAtList b off ty.size v blk elems
-  | .raw | .global => storeAtRaw b off ty.size v blk
+  | .raw | .global | .placed _ => storeAtRaw b off ty.size v blk
   | _ => fault .badPointer
 
 def storeAt (ty : Ty) (v : Val) : Val → M Unit

@@ -73,6 +73,16 @@ theorem step_leaves {instr : Instr} {r : Except Fault Val} {v : Val} (computes :
     execBody callFn fuel (instr :: rest) env st = execBody callFn fuel rest ((dst, v) :: env) st :=
   step_val computes (answers.trans (by cases leaves <;> rfl))
 
+/-- An instruction that reads or writes memory, or calls, once the proof says what it does. -/
+theorem step_ran {instr : Instr} {env' : Env} {st' : St} (ran : execInstr callFn fuel env instr st = .ok (env', st')) :
+    execBody callFn fuel (instr :: rest) env st = execBody callFn fuel rest env' st' := by
+  have opened : execBody callFn fuel (instr :: rest) env st = (settledWhen instr.changesState (execInstr callFn fuel env instr) >>= fun env =>
+    forcePrefix 1 env fun env => execBody callFn fuel rest env) st := rfl
+  rw [opened, settledWhen_eq]
+  dsimp only [Bind.bind]
+  rw [ran]
+  exact congrFun (forcePrefix_eq 1 env' fun env => execBody callFn fuel rest env) st'
+
 theorem step_const {x : Int} :
     execBody callFn fuel (.const dst x :: rest) env st = execBody callFn fuel rest ((dst, .int x) :: env) st :=
   step_val rfl rfl
@@ -180,7 +190,8 @@ private partial def stepAll (given : List Lean.Term) : TacticM Unit := do
   let answer :: given := given | throwError "run_leaf: no answer given for {instr}"
   evalTactic (← `(tactic| first
     | refine Eq.trans (step_leaves rfl rfl (Leaves.of_eq $answer)) ?_
-    | refine Eq.trans (step_leaves rfl rfl $answer) ?_))
+    | refine Eq.trans (step_leaves rfl rfl $answer) ?_
+    | refine Eq.trans (step_ran $answer) ?_))
   stepAll given
 
 open Lean Elab Tactic in

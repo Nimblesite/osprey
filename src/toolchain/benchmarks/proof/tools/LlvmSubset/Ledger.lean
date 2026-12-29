@@ -65,7 +65,9 @@ theorem execCall_preserves (callFn : CallFn) (called : ∀ index args, Preserves
 
 theorem stayInside_preserves (p q : Val) : Preserves (stayInside p q) := by
   have snapshot := currentMem_preserves
-  cases p <;> cases q <;> (unfold stayInside; preserve)
+  cases p <;> cases q <;> first
+    | exact Preserves.bind snapshot fun _ => Preserves.pure _
+    | (unfold stayInside; preserve)
 
 theorem execInstr_preserves (callFn : CallFn) (called : ∀ index args, Preserves (callFn index args))
     (fuel : Nat) (env : Env) (instr : Instr) : Preserves (execInstr callFn fuel env instr) := by
