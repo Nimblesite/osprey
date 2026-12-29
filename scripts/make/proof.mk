@@ -422,7 +422,7 @@ _test_tictactoe_proof: $(PROOF_BATCH_TARGETS)
 # verification of emitted ownership, Perceus ARC runtime, ARC codegen and checked
 # arithmetic safety code (requires mlir-translate & mlir-opt).
 # One target per gate, so CI splits them over jobs: make _test_gate_arc-ir-lean.
-IR_LEAN_GATES := ir-lean arc-ir-lean ownership-runtime-ir-lean process-rules-ir-lean host-rules-ir-lean ffi-rules-ir-lean list-trie-rules-ir-lean list-flat-rules-ir-lean arc-codegen-ir-lean safety-ir-lean try-finally-ir-lean bounds-phi-ir-lean bounded-intervals-ir-lean deadline-ir-lean deadline-linux-ir-lean deadline-windows-ir-lean tco-inline-ir-lean loop-records-ir-lean list-fusion-ir-lean short-circuit-ir-lean any-inside-ir-lean operators-ir-lean operators-wasm-ir-lean flag-constants-ir-lean flag-constants-wasm-ir-lean flag-pairs-ir-lean flag-pairs-wasm-ir-lean llvm-table runtime-table effect-function
+IR_LEAN_GATES := ir-lean arc-ir-lean ownership-runtime-ir-lean process-rules-ir-lean host-rules-ir-lean ffi-rules-ir-lean list-trie-rules-ir-lean list-flat-rules-ir-lean arc-codegen-ir-lean safety-ir-lean try-finally-ir-lean bounds-phi-ir-lean bounded-intervals-ir-lean fiber-ir-lean deadline-ir-lean deadline-linux-ir-lean deadline-windows-ir-lean tco-inline-ir-lean loop-records-ir-lean list-fusion-ir-lean short-circuit-ir-lean any-inside-ir-lean operators-ir-lean operators-wasm-ir-lean flag-constants-ir-lean flag-constants-wasm-ir-lean flag-pairs-ir-lean flag-pairs-wasm-ir-lean llvm-table runtime-table effect-function
 # The try-finally and deadline gates prove the garbage-collected build of their programs too. Each build is a module of the same
 # name in a folder of its own, and the ARC gate proves a second module, the counters of live objects.
 # The slowest gates refuse their broken compilers in another CI job, so that each job stays under 15 minutes [CI-PHASES].
@@ -445,6 +445,8 @@ _test_gate_ir-lean: $(PROOF_BATCH_TARGETS)
 	IR_LEAN_PART=proofs bash scripts/proof/ir-lean.sh "$(abspath $(BIN))"
 _test_gate_arc-ir-lean: $(PROOF_BATCH_TARGETS)
 	bash scripts/proof/arc-ir-lean.sh "$(abspath $(BIN))"
+_test_gate_fiber-ir-lean: $(PROOF_BATCH_TARGETS)
+	bash scripts/proof/fiber-ir-lean.sh "$(abspath $(BIN))"
 _test_gate_ownership-runtime-ir-lean: $(PROOF_BATCH_TARGETS)
 	bash scripts/proof/ownership-runtime-ir-lean.sh "$(abspath $(BIN))"
 # [IR-LEAN-RELEASE-FLAGS] Each runtime gate compiles its object with the archive's own command, read from
