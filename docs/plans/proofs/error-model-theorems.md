@@ -42,7 +42,7 @@ The specs were stale in two places, now fixed: [STAGE-WASM] and [MULTI-WASM] sai
 
 ## Worth proving on the code that ships
 
-- [ ] `modifierError`: generate `EffectOperation::modifier_error` (`osprey-ast/src/signature.rs`) from it. 48 of 48 inputs agree ([MULTI-DECL]).
+- [x] `modifierError`: `EffectOperation::modifier_error` (`osprey-ast/src/signature.rs`) runs Rust that the build writes from `modifier_rules.lean` ([MULTI-DECL], [MULTI-DEFERRED], [MULTI-AXIS-STATIC]). `ModifierRulesProofs.lean` is right and constructed, but counts for nothing until signed.
 - [ ] `checkGap5Match`: prove for every match that the `implicit-failure` lint reports what the spec says. 112 of 112 matches agree ([ERR-MATCH]).
 - [ ] Recursion: generate the decisions of `termination.rs` and `bounded.rs`, and prove that what they accept ends, together with `positivity.lean` ([ERR-DEADLINE-RECURSION]).
 - [ ] Effect rows: an accepted program has no unhandled effect or fault, and `resume` cannot escape. `effect_rows` decides it by hand ([ARITH-EFFECT-DISCHARGE], [MULTI-HANDLE]).

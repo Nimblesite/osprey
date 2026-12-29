@@ -55,6 +55,7 @@ IntervalMathProofs 796
 LayoutMathProofs 25
 ListCursorMathProofs 11
 ListRulesProofs 153
+ModifierRulesProofs 18
 OwnershipRecord 110
 PositivityProofs 147
 ProcessRulesProofs 12
