@@ -4,8 +4,9 @@
 // POSIX builds use termios + ioctl. The original terminal state is saved on the
 // first raw-mode enable and an atexit handler restores cooked mode and shows the
 // cursor so an uncaught exit never leaves the terminal wedged. Windows builds
-// expose the same symbols as graceful stubs.
+// expose the same symbols, and each one fails with a reason.
 
+#include "io_error.h"
 #include "memory_refused.h"
 
 #include <stdbool.h>
@@ -53,34 +54,29 @@ static void restore_terminal(void) {
 // piling frames into scrollback; term_raw_mode(0) restores cooked mode and the
 // original screen. ISIG stays enabled so Ctrl-C always terminates and the atexit
 // handler can never leave the terminal stuck.
-int64_t term_raw_mode(int64_t on) {
-  if (on) {
-    if (!g_orig_saved) {
-      if (tcgetattr(STDIN_FILENO, &g_orig_termios) != 0) {
-        return -1;
-      }
-      g_orig_saved = true;
-      atexit(restore_terminal);
-    }
-    struct termios raw = g_orig_termios;
-    raw.c_lflag &= ~((tcflag_t)(ICANON | ECHO));
-    raw.c_cc[VMIN] = 1;
-    raw.c_cc[VTIME] = 0;
-    if (tcsetattr(STDIN_FILENO, TCSANOW, &raw) != 0) {
-      return -2;
-    }
-    g_raw_active = true;
-    fputs(ANSI_ALT_SCREEN_ON, stdout);
-    fputs(ANSI_CLEAR, stdout);
-    fflush(stdout);
-    g_alt_screen = true;
-    return 0;
+static int64_t enter_raw_mode(void) {
+  if (!g_orig_saved) {
+    if (tcgetattr(STDIN_FILENO, &g_orig_termios) != 0)
+      return -1;
+    g_orig_saved = true;
+    atexit(restore_terminal);
   }
-  if (g_orig_saved) {
-    if (tcsetattr(STDIN_FILENO, TCSANOW, &g_orig_termios) != 0) {
-      return -2;
-    }
-  }
+  struct termios raw = g_orig_termios;
+  raw.c_lflag &= ~((tcflag_t)(ICANON | ECHO));
+  raw.c_cc[VMIN] = 1;
+  raw.c_cc[VTIME] = 0;
+  if (tcsetattr(STDIN_FILENO, TCSANOW, &raw) != 0)
+    return -2;
+  g_raw_active = true;
+  fputs(ANSI_ALT_SCREEN_ON ANSI_CLEAR, stdout);
+  fflush(stdout);
+  g_alt_screen = true;
+  return 0;
+}
+
+static int64_t leave_raw_mode(void) {
+  if (g_orig_saved && tcsetattr(STDIN_FILENO, TCSANOW, &g_orig_termios) != 0)
+    return -2;
   g_raw_active = false;
   if (g_alt_screen) {
     fputs(ANSI_ALT_SCREEN_OFF, stdout);
@@ -90,16 +86,26 @@ int64_t term_raw_mode(int64_t on) {
   return 0;
 }
 
-static int64_t term_winsize(int which) {
-  struct winsize ws;
-  if (ioctl(STDOUT_FILENO, TIOCGWINSZ, &ws) != 0 || ws.ws_col == 0) {
-    return -1;
-  }
-  return which == 0 ? (int64_t)ws.ws_col : (int64_t)ws.ws_row;
+// Failure number N of termRawMode is RAW_MODE_REASONS[N - 1].
+static const char *const RAW_MODE_REASONS[] = {"standard input is not a terminal",
+                                               "the terminal refused the mode"};
+
+int64_t term_raw_mode(int64_t on) {
+  return OSP_IO_STATUS("termRawMode", "terminal", RAW_MODE_REASONS, on ? enter_raw_mode() : leave_raw_mode());
 }
 
-int64_t term_cols(void) { return term_winsize(0); }
-int64_t term_rows(void) { return term_winsize(1); }
+// One side of the window, or a failure of `op`. A side of 0 is one that the
+// terminal doesn't know.
+static int64_t term_side(const char *op, bool rows) {
+  static const char *const REASONS[] = {"standard output is not a terminal that knows its size"};
+  struct winsize ws;
+  bool sized = ioctl(STDOUT_FILENO, TIOCGWINSZ, &ws) == 0 && ws.ws_col > 0;
+  int64_t side = !sized ? 0 : rows ? ws.ws_row : ws.ws_col;
+  return OSP_IO_STATUS(op, "terminal", REASONS, side > 0 ? side : -1);
+}
+
+int64_t term_cols(void) { return term_side("termCols", false); }
+int64_t term_rows(void) { return term_side("termRows", true); }
 
 // Reads a single byte; returns -1 on EOF/error.
 static int read_one_byte(void) {
@@ -194,15 +200,16 @@ char *term_read_key(void) {
   return key_named(buf);
 }
 
-static int64_t term_write(const char *s) {
-  fputs(s, stdout);
-  fflush(stdout);
-  return 0;
+// Writes `s` for `op`: 0, or -1 once standard output refused it.
+static int64_t term_write(const char *op, const char *s) {
+  static const char *const REASONS[] = {"standard output refused the write"};
+  bool written = fputs(s, stdout) != EOF && fflush(stdout) == 0;
+  return OSP_IO_STATUS(op, "terminal", REASONS, written ? 0 : -1);
 }
 
-int64_t term_clear(void) { return term_write(ANSI_CLEAR); }
-int64_t term_hide_cursor(void) { return term_write(ANSI_HIDE_CURSOR); }
-int64_t term_show_cursor(void) { return term_write(ANSI_SHOW_CURSOR); }
+int64_t term_clear(void) { return term_write("termClear", ANSI_CLEAR); }
+int64_t term_hide_cursor(void) { return term_write("termHideCursor", ANSI_HIDE_CURSOR); }
+int64_t term_show_cursor(void) { return term_write("termShowCursor", ANSI_SHOW_CURSOR); }
 
 int64_t term_move_cursor(int64_t row, int64_t col) {
   if (row < 1) {
@@ -211,27 +218,35 @@ int64_t term_move_cursor(int64_t row, int64_t col) {
   if (col < 1) {
     col = 1;
   }
-  printf("\x1b[%lld;%lldH", (long long)row, (long long)col);
-  fflush(stdout);
-  return 0;
+  char move[64];
+  snprintf(move, sizeof(move), "\x1b[%lld;%lldH", (long long)row, (long long)col);
+  return term_write("termMoveCursor", move);
 }
 
-#else // _WIN32 - graceful stubs so the symbols exist everywhere.
+#else // _WIN32 - the symbols exist everywhere, and each says that it does nothing here.
+
+static int64_t unsupported(const char *op) {
+  osp_io_error_text(op, "terminal", "not supported on Windows");
+  return -1;
+}
 
 int64_t term_raw_mode(int64_t on) {
   (void)on;
-  return -1;
+  return unsupported("termRawMode");
 }
-int64_t term_cols(void) { return -1; }
-int64_t term_rows(void) { return -1; }
-char *term_read_key(void) { return NULL; }
-int64_t term_clear(void) { return -1; }
-int64_t term_hide_cursor(void) { return -1; }
-int64_t term_show_cursor(void) { return -1; }
+int64_t term_cols(void) { return unsupported("termCols"); }
+int64_t term_rows(void) { return unsupported("termRows"); }
+char *term_read_key(void) {
+  (void)unsupported("termReadKey");
+  return NULL;
+}
+int64_t term_clear(void) { return unsupported("termClear"); }
+int64_t term_hide_cursor(void) { return unsupported("termHideCursor"); }
+int64_t term_show_cursor(void) { return unsupported("termShowCursor"); }
 int64_t term_move_cursor(int64_t row, int64_t col) {
   (void)row;
   (void)col;
-  return -1;
+  return unsupported("termMoveCursor");
 }
 
 #endif

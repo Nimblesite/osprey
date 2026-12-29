@@ -60,4 +60,8 @@ const char *osp_io_error(void);
 // copy carries a Perceus header and the Result block's drop releases it.
 char *osp_io_error_take(void);
 
+// What a call answers when it has no status to give and every small number,
+// negative ones too, is a status: a process that signal 1 ended reports -1.
+#define OSP_NO_STATUS INT64_MIN
+
 #endif // OSPREY_IO_ERROR_H

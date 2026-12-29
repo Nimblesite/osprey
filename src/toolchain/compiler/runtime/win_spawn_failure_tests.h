@@ -17,6 +17,7 @@
 #include <string.h>
 #include <windows.h>
 
+#include "io_error.h"
 #include "osprey_thread.h"
 
 extern int64_t spawn_process_with_handler(const char *command,
@@ -164,7 +165,7 @@ static void ws_check_failure(const char *cmd, int *seam, int arm_count, int64_t 
   if (seam != NULL) *seam = arm_count;
   assert(spawn_process_with_handler(cmd, ws_handler) == want_code);
   assert(ws_handle_count() == before);
-  assert(await_process(expected_id) == -1);
+  assert(await_process(expected_id) == OSP_NO_STATUS);
   int64_t after = spawn_process_with_handler("exit /b 0", ws_handler);
   assert(after == expected_id + spend_id && await_process(after) == 0);
   cleanup_process(after);
@@ -250,7 +251,7 @@ static void t_win_end_the_whole_tree(const char *exe, int release) {
   assert(GetTickCount64() - started < 10000);
   assert(ws_job_active(ws_observed_job) == 0);
   assert(ws_exit_events == 1 && ws_exit_code == -9);
-  assert(kill_process(id) == (release ? -1 : 0) && await_process(id) == (release ? -1 : -9));
+  assert(kill_process(id) == (release ? -1 : 0) && await_process(id) == (release ? OSP_NO_STATUS : -9));
   cleanup_process(id);
   assert(kill_process(id) == -1);
   CloseHandle(ws_observed_job);
@@ -289,7 +290,7 @@ static void t_win_spawn_thread_failure(const char *exe) {
   // The seam's duplicate of the job is the test's own handle, not a leak.
   assert(ws_observed_job != NULL && CloseHandle(ws_observed_job));
   ws_observed_job = NULL;
-  assert(ws_handle_count() == before && await_process(spent) == -1);
+  assert(ws_handle_count() == before && await_process(spent) == OSP_NO_STATUS);
 }
 
 // [BUILTIN-PROCESS-RECYCLE] 1200 failed spawns never exhaust the 1000-slot table.
@@ -303,7 +304,7 @@ static void t_win_spawn_failures_never_exhaust_table(void) {
   int64_t id = spawn_process_with_handler("exit /b 0", ws_handler);
   assert(id > 0 && await_process(id) == 0);
   cleanup_process(id);
-  assert(await_process(id) == -1 && ws_handle_count() == before);
+  assert(await_process(id) == OSP_NO_STATUS && ws_handle_count() == before);
 }
 
 static void run_win_spawn_failure_tests(const char *exe) {

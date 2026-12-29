@@ -57,7 +57,7 @@ def sh(script, command):
     """Runs a shell command to completion and returns its exit status."""
     match spawn_sh(script, command):
         case Success(value=pid):
-            code = awaitProcess(pid)
+            code = unwrap_or(awaitProcess(pid), -1)
             cleanupProcess(pid)
             return code
         case Error:
@@ -147,7 +147,7 @@ def serve(l, k, frames, delay, accepts):
 
 def done(pid):
     """Waits for a scripted device to finish."""
-    code = awaitProcess(pid)
+    code = unwrap_or(awaitProcess(pid), -1)
     cleanupProcess(pid)
     return code
 

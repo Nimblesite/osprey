@@ -28,7 +28,7 @@ def run(command):
     """The exit code of `command`, or -1 when it could not be started."""
     match spawnProcess(command, ignore):
         case Success(value=handle):
-            code = awaitProcess(handle)
+            code = unwrap_or(awaitProcess(handle), -1)
             cleanupProcess(handle)
             return code
         case Error:

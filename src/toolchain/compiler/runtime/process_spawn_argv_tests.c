@@ -132,7 +132,7 @@ static void run_spawn_case(const SpawnCase *c) {
   assert(await_process(id) == c->exit_code);
   assert_captured(c->want_out, c->want_err, c->exit_code);
   cleanup_process(id);
-  assert(await_process(id) == -1 && "a released handle is refused");
+  assert(await_process(id) == OSP_NO_STATUS && "a released handle is refused");
   osp_release(stdio);
   if (args != NULL)
     osp_release(args);

@@ -14,7 +14,7 @@ use crate::builder::Codegen;
 use crate::error::Result;
 use crate::expr::gen_expr;
 use crate::llty::{LType, Value};
-use crate::result::{result_from_i64, result_from_nullable};
+use crate::result::{make_result_if_err_because, result_from_nullable};
 use osprey_ast::{Expr, NamedArgument};
 
 mod table;
@@ -247,25 +247,8 @@ fn emit(cg: &mut Codegen, sig: &Sig, ops: &[String]) -> Result<Value> {
             crate::arc::own(cg, &v);
             Ok(v)
         }
-        Ret::ResultInt(err) => {
-            clear_io_error(cg);
-            let r = cg.call("i64", sig.cname, &params, &op_refs);
-            let reason = take_io_error(cg);
-            result_from_i64(cg, &r, err, Some(&reason))
-        }
-        Ret::ResultUnit(err) => {
-            clear_io_error(cg);
-            let r = cg.call("i64", sig.cname, &params, &op_refs);
-            let reason = take_io_error(cg);
-            let failed = cg.emit_reg(format!("icmp slt i64 {r}, 0"));
-            crate::result::make_result_if_err_because(
-                cg,
-                Value::unit(),
-                LType::I64,
-                &failed,
-                err,
-                Some(&reason),
-            )
+        Ret::ResultInt(_) | Ret::ResultStatus | Ret::ResultUnit(_) => {
+            status_result(cg, sig, &params, &op_refs)
         }
         Ret::ResultStr(err) => {
             clear_io_error(cg);
@@ -291,6 +274,26 @@ fn emit(cg: &mut Codegen, sig: &Sig, ops: &[String]) -> Result<Value> {
     }
 }
 
+/// Call for a C status and wrap it: below 0 is a failure, except that a
+/// `ResultStatus` fails on `OSP_NO_STATUS` alone.
+fn status_result(cg: &mut Codegen, sig: &Sig, params: &str, operands: &[&str]) -> Result<Value> {
+    clear_io_error(cg);
+    let status = cg.call("i64", sig.cname, params, operands);
+    let reason = take_io_error(cg);
+    let (failed, fallback) = match sig.ret {
+        Ret::ResultStatus => (format!("icmp eq i64 {status}, {}", i64::MIN), None),
+        Ret::ResultInt(text) | Ret::ResultUnit(text) => (format!("icmp slt i64 {status}, 0"), text),
+        _ => (format!("icmp slt i64 {status}, 0"), None),
+    };
+    let failed = cg.emit_reg(failed);
+    let value = match sig.ret {
+        Ret::ResultUnit(_) => Value::unit(),
+        _ => Value::new(&status, LType::I64),
+    };
+    let reason = Some(reason.as_str());
+    make_result_if_err_because(cg, value, LType::I64, &failed, fallback, reason)
+}
+
 /// Call a runtime producer of a fresh handle tagged `owner` and wrap it:
 /// `Success(handle)`, or `Error(reason)` with the message the producer
 /// recorded, falling back to `fallback` when it recorded none
@@ -311,14 +314,7 @@ pub(crate) fn fallible_handle(
     // one drops at region end (null on the error path — a no-op).
     crate::arc::own(cg, &handle);
     let is_null = cg.emit_reg(format!("icmp eq i8* {raw}, null"));
-    crate::result::make_result_if_err_because(
-        cg,
-        handle,
-        LType::Ptr,
-        &is_null,
-        fallback,
-        Some(&reason),
-    )
+    make_result_if_err_because(cg, handle, LType::Ptr, &is_null, fallback, Some(&reason))
 }
 
 /// Retire any reason the calling thread is holding, so a failure recorded by an

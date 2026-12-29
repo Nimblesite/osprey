@@ -86,7 +86,7 @@ These Python-flavor examples use Osprey built-ins. Start your script with `# osp
 | `makeDir(path: string) -> Result<int, string>` | `created = makeDir("out")` |
 | `spawnProcess(command: string, callback: fn(int, int, string) -> Unit) -> Result<int, string>` | `started = spawnProcess("echo ready", on_event)` |
 | `spawnArgv(program: string, args: List<string>, cwd: string, stdio: List<string>, callback: fn(int, int, string) -> Unit) -> Result<int, string>` | `started = spawnArgv("wc", ["-c", "--", path], "", ["null", "pipe", "pipe"], on_event)` |
-| `awaitProcess(handle: int) -> int` | `status = awaitProcess(handle)` |
+| `awaitProcess(handle: int) -> Result<int, string>` | `status = awaitProcess(handle)` |
 | `cleanupProcess(handle: int) -> Unit` | `cleanupProcess(handle)` |
 | `lines(text: string) -> List<string>` | `parts = lines("a\nb")` |
 | `split(text: string, separator: string) -> Result<List<string>, string>` | `parts = split("a,b", ",")` |
@@ -120,7 +120,7 @@ def on_event(_handle, kind, text):
 def count_file(failed, path):
     match spawnArgv("wc", ["-c", "--", path], "", ["null", "pipe", "pipe"], on_event):
         case Success(value=handle):
-            status = awaitProcess(handle)
+            status = unwrap_or(awaitProcess(handle), -1)
             cleanupProcess(handle)
             if status == 0:
                 return failed

@@ -99,7 +99,7 @@ def launch(command):
 
 
 def settle(handle):
-    code = awaitProcess(handle) if handle >= 0 else -1
+    code = unwrap_or(awaitProcess(handle), -1) if handle >= 0 else -1
     cleanupProcess(handle)
     return code
 

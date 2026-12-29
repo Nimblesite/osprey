@@ -7,6 +7,9 @@
 
 print "=== Async Process Management Demo ==="
 
+(** Stands for a wait that failed: no exit code and no signal gives it. *)
+NO_STATUS = -999
+
 (** A spawned handle paired with the exit code its wait reported. *)
 type WaitedHandle =
     processID : int
@@ -21,7 +24,7 @@ processEventHandler (processID, eventType, data) =
 
 (** Waits for `value`, prints `message`, then releases the handle, in that order. *)
 awaitAndCleanup (value, message) =
-    _exitCode = awaitProcess value
+    _exitCode = awaitProcess value ?: NO_STATUS
     print message
     cleanupProcess value
 
@@ -53,7 +56,7 @@ result4 = spawnProcess "echo Testing toString" processEventHandler
 print "ProcessHandle Result toString: ${toString result4}"
 match result4
     Success value =>
-        _ = awaitProcess value
+        _ = awaitProcess value ?: NO_STATUS
         cleanupProcess value
     Error _message => print "Process 4 failed"
 
@@ -63,7 +66,7 @@ print "=== Async Process Management Demo Complete ===\nNote: Process output appe
 probeExit (command, accept) =
     match spawnProcess command processEventHandler
         Success value =>
-            exitCode = awaitProcess value
+            exitCode = awaitProcess value ?: NO_STATUS
             cleanupProcess value
             accept exitCode
         Error _message => false
@@ -79,11 +82,19 @@ test "async processes report successful and failing exits" asyncProcessLifecycle
 (** Spawns a fresh `exit 0` handle and awaits it, pairing the handle with its exit code. *)
 freshHandle () =
     processID = spawnProcess "exit 0" processEventHandler ?: -1
-    exitCode = awaitProcess processID
+    exitCode = awaitProcess processID ?: NO_STATUS
     WaitedHandle(processID = processID, exitCode = exitCode)
 
-(** Handle numbers only increase, and a released handle answers -1 exactly as
-    one that was never issued does. [BUILTIN-PROCESS-FAILURE] *)
+(** Why the wait for `processID` was refused, or "" when it was not. *)
+awaitRefusal processID = match awaitProcess processID
+    Success _value => ""
+    Error message => message
+
+(** Whether waiting for `processID` is an `Error` that says the handle is dead. *)
+awaitRefused processID = awaitRefusal processID == "awaitProcess: process ${processID}: no such handle: never issued or already released"
+
+(** Handle numbers only increase, and a released handle has no status, exactly as
+    one that was never issued has none. [BUILTIN-PROCESS-FAILURE] [BUILTIN-PROCESS-STATUS] *)
 processHandleCase () =
     first = freshHandle ()
     second = freshHandle ()
@@ -92,8 +103,8 @@ processHandleCase () =
     checkAll "process handles are fresh and released exactly once" [
         first.processID > 0, second.processID > first.processID,
         structuralEquals [first.exitCode, second.exitCode] [0, 0],
-        awaitProcess first.processID == -1, awaitProcess second.processID == -1,
-        awaitProcess 999999 == -1, awaitProcess (-1) == -1, awaitProcess 0 == -1
+        (awaitProcess first.processID ?: -1) == -1, (awaitProcess second.processID ?: -1) == -1,
+        (awaitProcess 999999 ?: -1) == -1, (awaitProcess (-1) ?: -1) == -1, (awaitProcess 0 ?: -1) == -1
     ]
 test "process handles only increase and released handles await to -1" processHandleCase
 
@@ -117,7 +128,7 @@ quietEvent (_processID, eventType, _data) =
 (** Whether one `exit 0` spawns, exits cleanly and is released. *)
 spawnedAndReleased () = match spawnProcess "exit 0" quietEvent
     Success value =>
-        exitCode = awaitProcess value
+        exitCode = awaitProcess value ?: NO_STATUS
         cleanupProcess value
         exitCode == 0
     Error _message => false
@@ -143,7 +154,7 @@ processRecycleCase () =
     cleanupProcess after.processID
     checkAll "released process slots are reused" [
         clean == 1500, quietExits == 1500, after.exitCode == 0, after.processID > before.processID,
-        awaitProcess before.processID == -1, awaitProcess after.processID == -1
+        (awaitProcess before.processID ?: -1) == -1, (awaitProcess after.processID ?: -1) == -1
     ]
 test "released process slots are reused for later spawns" processRecycleCase
 
@@ -211,13 +222,13 @@ processKillCase () =
     sleeper = spawnProcess (sleeperTree ()) quietEvent ?: -1
     deadline = satAdd (monotonicMillis ()) 10000
     firstKill = killed sleeper
-    killedStatus = awaitProcess sleeper
+    killedStatus = awaitProcess sleeper ?: NO_STATUS
     inTime = monotonicMillis () < deadline
     secondKill = killed sleeper
     finished = spawnProcess "exit 3" quietEvent ?: -1
-    naturalStatus = awaitProcess finished
+    naturalStatus = awaitProcess finished ?: NO_STATUS
     lateKill = killed finished
-    keptStatus = awaitProcess finished
+    keptStatus = awaitProcess finished ?: NO_STATUS
     cleanupProcess sleeper
     cleanupProcess finished
     checkAll "killProcess ends a tree and keeps the handle rules" [
@@ -227,3 +238,31 @@ processKillCase () =
         killRefused 0, killRefused (-1), killRefused 999999
     ]
 test "killProcess ends a process tree well inside its timeout" processKillCase
+
+(** Waits for its own process from its exit event, on the thread that a wait joins. *)
+waitsForItself (processID, eventType, _data) = match eventType
+    3 => print (awaitRefusal processID)
+    _ => print ""
+
+(** [BUILTIN-PROCESS-STATUS] A process can't be waited for from its own callback,
+    and the refusal leaves its status for a wait from elsewhere. *)
+ownCallbackCase () =
+    processID = spawnProcess "exit 6" waitsForItself ?: -1
+    status = awaitProcess processID ?: NO_STATUS
+    again = awaitProcess processID ?: NO_STATUS
+    cleanupProcess processID
+    checkAll "a wait from the process's own callback is refused" [
+        status == 6, again == 6, awaitRefused processID
+    ]
+test "a process's own callback can't wait for it" ownCallbackCase
+
+(** [BUILTIN-PROCESS-STATUS] No number stands for a dead handle: each one is an
+    `Error` that names it, however large, small or recently released it is. *)
+deadHandleCase () =
+    released = freshHandle ()
+    cleanupProcess released.processID
+    refusals = mapList [released.processID, 999999, 1000, 0, -1, -1000] awaitRefused
+    checkAll "a dead handle is an Error" [
+        released.exitCode == 0, structuralEquals (refusals, [true, true, true, true, true, true])
+    ]
+test "a wait for a dead handle is an Error that names it" deadHandleCase

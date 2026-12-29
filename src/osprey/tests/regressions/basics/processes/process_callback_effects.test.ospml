@@ -12,7 +12,7 @@ plusExit (seen, kind) = if kind == 3 => wrapAdd (seen, 1) else seen
 exitOf : Result<int, string> -> int
 exitOf spawned = match spawned
     Success value =>
-        code = awaitProcess value
+        code = awaitProcess value ?: -999
         cleanupProcess value
         code
     Error _ => 0 - 1

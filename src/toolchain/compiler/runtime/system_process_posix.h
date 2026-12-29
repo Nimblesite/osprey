@@ -71,9 +71,7 @@ static void poll_process_output(ProcessResult *proc) {
 
 static void report_process_exit(ProcessResult *proc) {
   drain_process_output(proc);
-  char text[32];
-  snprintf(text, sizeof(text), "%lld", (long long)proc->exit_code);
-  process_event(proc, PROCESS_EXIT, text);
+  process_exit_event(proc);
 }
 
 static int64_t process_status_code(const ProcessResult *proc, int status) {
@@ -117,7 +115,7 @@ static void poll_process_exit(ProcessResult *proc) {
   bool done = result > 0 || (result < 0 && errno != EINTR);
   if (done) {
     proc->is_running = false;
-    proc->exit_code = result > 0 ? process_status_code(proc, status) : -1;
+    proc->exit_code = result > 0 ? process_status_code(proc, status) : OSP_NO_STATUS;
     guard_release(proc->pid);
   }
   pthread_mutex_unlock(&proc->mutex);
@@ -207,7 +205,7 @@ static ProcessResult *create_process(int64_t id, ProcessCallback callback) {
   if (!proc)
     return NULL;
   proc->process_id = id;
-  proc->exit_code = -999;
+  proc->exit_code = OSP_NO_STATUS;
   proc->is_running = true;
   proc->plan = &SHELL_PLAN;
   proc->stdout_pipe[0] = proc->stdout_pipe[1] = -1;
