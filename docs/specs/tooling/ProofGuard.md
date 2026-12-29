@@ -169,8 +169,9 @@ A theorem counts only with two lines in [`signatures.txt`](../../../scripts/proo
 - **Hashes:** statement and shipped definitions, for compiled code the two whole files. A change voids it.
 - **Break:** a compiling patch to shipped code only, with the input whose answer changes. All patches for one theorem differ. One input is ordinary: no 0, 1, -1, power of two, type end.
 - **Lazy:** a second break, wrong code inside every limit.
-- **Given:** each [assumption](#assumptions-proof-guard-assumes) and the shipped check behind it, read by the signer.
-- **Proves, valid [PROOF-GUARD-COMMENT]:** the signer's own words, or void: the link to the code, the falsifying break, the junk it catches, what backs each assumption.
+- **Given:** `none`: [nothing may be assumed](#assumptions-proof-guard-assumes).
+- **Reader [PROOF-GUARD-READER]:** a claim about a text that the code writes, such as a line of IR, says what a library reads in it. The signer vouches for that reader: a change to it, or to anything of ours that it stands on, voids the signature.
+- **Proves, valid [PROOF-GUARD-COMMENT]:** the signer's own words, or void: the link to the code, the falsifying break, the junk it catches.
 - Every run reapplies both breaks: the answer changes and the theorem turns false. Not compiling shows nothing.
 - **[PROOF-GUARD-RESTATES]** Closed by unfolding alone → both signatures end `| adds: <what it says beyond the code>`.
 - `# refused:` removes a theorem for good. Its function is unproven.
@@ -183,7 +184,7 @@ A theorem counts only with two lines in [`signatures.txt`](../../../scripts/proo
 
 ### Assumptions [PROOF-GUARD-ASSUMES]
 
-Assuming what shipped code isn't shown to check scores zero. `Given <assumption>: <theorem>` or `<path>#<function>` above the theorem, matching the signature's `given:`, names the check. It fails naming nothing, unshipped code, a theorem not about shipped code, resting on this one or with failing assumptions, or an uncalled rule. Assumptions inside the claim count.
+A theorem that assumes anything about its inputs scores zero, whatever its comment says ([PROVER-GIVEN](https://github.com/Nimblesite/mutantkit/blob/main/docs/specs/proofs.md)). The code answers every input, so the claim says what. Assumptions inside the claim count.
 
 **[PROOF-GUARD-HOLES]** True for every input yet silent about some, or undecidable: a hole.
 

@@ -7,8 +7,8 @@
 # break: a patch in signed-breaks/ that changes shipped code and nothing else, and compiles. All patches for one theorem make different code.
 # input: the arguments for which the break changes the answer, such as `23456 7`. For a claim about calls one after the other: every input of
 #   the claim in order, a number for each field, a flag as 1 or 0, a choice as the number of its constructor from zero, a list as its length and then its items.
-# proves: what holds for the shipped code. valid: what links it to the code, which break falsifies it, which junk code it catches, and what backs each assumption.
-# proof file#theorem | function | signer | proof hash | code hash | break | input | lazy: break input | given: assumption = what makes it true | proves: ... | valid: ..., ...
+# proves: what holds for the shipped code. valid: what links it to the code, which break falsifies it, which junk code it catches.
+# proof file#theorem | function | signer | proof hash | code hash | break | input | lazy: break input | given: none | proves: ... | valid: ..., ...
 # refused: a theorem that says the same as its definition, or enforces nothing useful. Every break of the code makes a mirror false, so a break shows nothing.
 # refused: types.PositivityProofs: owner_is_the_declaration: each of its three parts reads one branch of `owner` back
 # refused: types.PositivityProofs: declared_is_its_own, parameters_are_its_own: the match on `List.lookup`, read back for a name that has an entry and one that has none
