@@ -1,0 +1,18 @@
+// [TYPE-NEVER-BOTTOM]
+// [PROBE-EXPECT] run: 7, -1 1 a
+effect Refuse { control abort refuse: fn(string) -> never }
+fn choose(flag, left, right) = if flag { left } else { right }
+fn recover(fail) = {
+    handle Refuse { refuse _ => -1 }
+    if fail { choose(true, 7, perform Refuse.refuse("missing")) } else { 7 }
+}
+fn both(n) = {
+    handle Refuse { refuse _ => 1 }
+    let xs = [perform Refuse.refuse("x"), n]
+    length(xs)
+}
+fn text(b) = {
+    handle Refuse { refuse s => s }
+    if b { "b" } else { perform Refuse.refuse("a") }
+}
+print("${recover(false)}, ${recover(true)} ${both(3)} ${text(false)}")

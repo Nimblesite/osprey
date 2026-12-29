@@ -1,0 +1,8 @@
+// [MULTI-HANDLE-ONCE] at most one resume on each path
+// [PROBE-EXPECT] reject: resume
+effect Ask { control once ask: fn(int) -> int }
+fn f() = {
+    handle Ask { ask n => wrapAdd(resume(n), resume(n)) }
+    perform Ask.ask(1)
+}
+print("${f()}")

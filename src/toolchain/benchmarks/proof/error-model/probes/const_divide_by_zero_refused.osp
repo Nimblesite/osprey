@@ -1,0 +1,4 @@
+// [ARITH-EFFECT-CONST] a file-scope initializer must fold
+// [PROBE-EXPECT] reject: ivi
+let x = intDiv(1, 0)
+print("${x}")

@@ -1,0 +1,5 @@
+// [BUILTIN-STRING-REPEAT] Error when n < 0, else n copies
+// [PROBE-EXPECT] run: Success(ababab)\nSuccess()\nerror
+fn show(r) = match r { Success { value } => "Success(${value})"
+    Error { message: _ } => "error" }
+print("${show(repeat("ab", 3))}\n${show(repeat("ab", 0))}\n${show(repeat("ab", -1))}")

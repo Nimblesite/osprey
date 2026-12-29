@@ -1,0 +1,4 @@
+// [ERR-DEADLINE-RECURSION] not established total, so a plain spawn is refused
+// [PROBE-EXPECT] reject: deadline
+fn f(n: int) -> int = f(n)
+print("${await(spawn f(1))}")

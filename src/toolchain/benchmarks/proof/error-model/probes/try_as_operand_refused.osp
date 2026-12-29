@@ -1,0 +1,4 @@
+// [ARITH-CHECKED] parenthesize `try` as an operand
+// [PROBE-EXPECT] reject: The types `int` and `Result<int, ArithFault>` do not match
+fn bad(x, y) = x + try y + 1 ?: 0
+print("${bad(1, 2)}")

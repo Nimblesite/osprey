@@ -1,0 +1,8 @@
+// [TYPE-NEVER-BOTTOM] a `never` between two values does not hide their mismatch
+// [PROBE-EXPECT] reject: int
+effect Refuse { control abort refuse: fn(string) -> never }
+fn f() = {
+    handle Refuse { refuse _ => 0 }
+    length([1, perform Refuse.refuse("x"), "s"])
+}
+print("${f()}")

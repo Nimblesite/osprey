@@ -1,0 +1,13 @@
+// [STAGE-HANDLE-STATIC] [STAGE-LOWER] a static handler computes what the runtime handler computes
+// [PROBE-EXPECT] run: 42 42
+effect Scale { by: fn(int) -> int }
+fn work(n) = wrapAdd(perform Scale.by(n), 2)
+fn fast(k) = {
+    handle static Scale { by n => wrapMul(n, k) }
+    work(4)
+}
+fn slow(k) = {
+    handle Scale { by n => wrapMul(n, k) }
+    work(4)
+}
+print("${fast(10)} ${slow(10)}")

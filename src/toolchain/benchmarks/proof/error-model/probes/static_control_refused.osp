@@ -1,0 +1,8 @@
+// [STAGE-HANDLE-STATIC] control operations cannot be installed statically
+// [PROBE-EXPECT] reject: static
+effect Stop { control abort stop: fn(int) -> never }
+fn f() = {
+    handle static Stop { stop n => n }
+    perform Stop.stop(1)
+}
+print("${f()}")

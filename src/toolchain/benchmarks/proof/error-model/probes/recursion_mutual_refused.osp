@@ -1,0 +1,5 @@
+// [ERR-DEADLINE-RECURSION] not established total, so a plain spawn is refused
+// [PROBE-EXPECT] reject: deadline
+fn f(n: int) -> int = if n < 9 { g(wrapAdd(n, 1)) } else { n }
+fn g(n: int) -> int = if n < 9 { f(n) } else { n }
+print("${await(spawn f(1))}")

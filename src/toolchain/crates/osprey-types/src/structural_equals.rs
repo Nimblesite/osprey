@@ -18,6 +18,15 @@ use std::collections::HashMap;
 const STRUCTURAL_EQUALS: &str = "structuralEquals";
 const KEY: &str = "structural structuralEquals";
 
+/// The types whose values are handles of the runtime.
+const HANDLES: [&str; 4] = [names::FIBER, names::CHANNEL, names::PTR, names::GPU_BUFFER];
+
+/// Whether the values of the type have equality, whatever is in them.
+fn has_equality(name: &str) -> bool {
+    let plain = matches!(name, names::STRING | names::BOOL | names::UNIT);
+    plain || crate::numeric::Numeric::of_name(name).is_some()
+}
+
 /// One hop on the path from the compared type to an undecided part, so the
 /// diagnostic can name the offending field, element or value.
 enum Part {
@@ -117,17 +126,14 @@ impl Checker {
         visited: &mut Vec<String>,
     ) -> Option<String> {
         match name {
-            names::STRING | names::BOOL | names::UNIT => None,
-            _ if crate::numeric::Numeric::of_name(name).is_some() => None,
+            _ if has_equality(name) => None,
             names::LIST => self.walk_one(args.first(), Part::Element, parts, visited),
             names::MAP => self.walk_one(args.get(1), Part::MapValue, parts, visited),
             names::ANY => Some("is `any`".to_string()),
             names::RESULT => self
                 .walk_one(args.first(), Part::Success, parts, visited)
                 .or_else(|| self.walk_one(args.get(1), Part::Failure, parts, visited)),
-            names::FIBER | names::CHANNEL | names::PTR | names::GPU_BUFFER => {
-                Some("is a runtime handle".to_string())
-            }
+            _ if HANDLES.contains(&name) => Some("is a runtime handle".to_string()),
             _ => self.undecided_nominal(name, args, parts, visited),
         }
     }

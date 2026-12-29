@@ -1,0 +1,14 @@
+// [PATTERN-RESULT-DEFAULT] [ERR-DROP]
+// [PROBE-EXPECT] run: 3\nfallback ran\n9\nfallback ran\n3\n9\nSome { value: 3 }\nNone
+fn div(a, b) = try intDiv(a, b)
+fn fallback() = {
+    print("fallback ran")
+    9
+}
+fn show(text) = print(text)
+show("${div(9, 3) ?: fallback()}")
+show("${div(9, 0) ?: fallback()}")
+show("${orDefault(div(9, 3), fallback())}")
+show("${orDefault(div(9, 0), 9)}")
+show("${discardError(div(9, 3))}")
+show("${discardError(div(9, 0))}")

@@ -1,0 +1,5 @@
+// [TYPE-LIST] a list literal holds its elements in the order they are written
+// [PROBE-EXPECT] run: [1, 2, 3, 4, 5]\n["a", "b"]\n[]\n[1, 2, 3, 4]
+// [PROBE-EXPECT-OWNERSHIP] reject: needs a second owner
+let none: List<int> = []
+print("${[1, 2, 3, 4, 5]}\n${["a", "b"]}\n${none}\n${listConcat(listConcat([1], [2]), listConcat([3, 4], none))}")

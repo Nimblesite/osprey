@@ -1,0 +1,17 @@
+// [ARITH-CHECKED-MATH] at each width: `intDiv(MIN, -1)` and `abs(MIN)` overflow at int8 too
+// [PROBE-EXPECT] run: fault fault -128 fault 0 4611686014132420609
+fn div8(a, b: int8) = try intDiv(a, b)
+fn abs8(a) = try abs(a)
+fn wrap8(a, b: int8) = wrapAdd(a, b)
+fn add8(a, b) = try a + b
+fn rem8(a, b) = try a % b
+fn wide(a: int32, b: int32) = try toInt(a) * toInt(b) ?: -1
+fn show(r) = match r {
+    Success { value } => "${value}"
+    Error { message: _ } => "fault"
+}
+let low: int8 = -128
+let one: int8 = 1
+let neg: int8 = -1
+let top: int8 = 127
+print("${show(div8(low, neg))} ${show(abs8(low))} ${wrap8(top, one)} ${show(add8(top, one))} ${show(rem8(low, neg))} ${wide(2147483647, 2147483647)}")

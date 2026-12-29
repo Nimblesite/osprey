@@ -1,0 +1,8 @@
+// [TYPE-MATCH-EXHAUSTIVE] a case no arm names is refused, naming it
+// [PROBE-EXPECT] reject: Timeout
+type LoadError = NotFound | Parse | Timeout
+fn d(e: LoadError) = match e {
+    NotFound => "missing"
+    Parse => "parse"
+}
+print(d(Timeout))

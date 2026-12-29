@@ -1,0 +1,28 @@
+// [EFFECTS-FINALIZATION] once, last, inner to outer, on every exit; [ERR-MODEL-GAPS-FINALLY]
+// [PROBE-EXPECT] run: body 2\nclean 2\nSuccess(5)\nbody 0\nclean 0\nError({ kind: DivideByZero })\nbody 9\ninner\nouter\nstopped 9
+effect Stop { control abort stop: fn(int) -> never }
+fn guarded(d) = try {
+    print("body ${d}")
+    intDiv(10, d)
+} finally {
+    print("clean ${d}")
+}
+fn stopping() = {
+    handle Stop { stop n => "stopped ${n}" }
+    let r = try {
+        let s = try {
+            print("body 9")
+            if length("x") == 1 { perform Stop.stop(9) } else { 1 + 1 }
+        } finally {
+            print("inner")
+        }
+        s ?: 0
+    } finally {
+        print("outer")
+    }
+    "${r ?: 0}"
+}
+fn show(text) = print(text)
+show("${guarded(2)}")
+show("${guarded(0)}")
+show(stopping())

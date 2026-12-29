@@ -1,0 +1,15 @@
+// [MULTI-HANDLE-ABORT]
+// [PROBE-EXPECT] run: Some { value: 4 }, Some { value: 6 }, None
+effect Found { control abort hit: fn(int) -> never }
+fn firstPositive(first, second) = {
+    handle Found {
+        hit item => Some { value: item }
+        return _ => None
+    }
+    if first > 0 {
+        perform Found.hit(first)
+    } else if second > 0 {
+        perform Found.hit(second)
+    } else { 0 }
+}
+print("${firstPositive(4, 6)}, ${firstPositive(0, 6)}, ${firstPositive(0, 0)}")

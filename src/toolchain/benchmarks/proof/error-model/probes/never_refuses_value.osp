@@ -1,0 +1,4 @@
+// [TYPE-NEVER-BOTTOM] an expected `never` accepts only `never`
+// [PROBE-EXPECT] reject: never
+fn impossible() -> never = 42
+fn main() = print("x")

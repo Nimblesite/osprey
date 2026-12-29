@@ -1,0 +1,11 @@
+// [MODULES-EFFECTS] an effect that is not exported can't be performed outside its module
+// [PROBE-EXPECT] reject: Secret
+module Vault {
+    effect Secret { ask: fn() -> int }
+    export effect Open { ask: fn() -> int }
+}
+fn f() = {
+    handle Vault::Secret { ask => 1 }
+    perform Vault::Secret.ask()
+}
+print("${f()}")

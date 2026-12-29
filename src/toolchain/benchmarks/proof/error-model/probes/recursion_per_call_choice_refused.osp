@@ -1,0 +1,6 @@
+// [ERR-DEADLINE-RECURSION] not established total, so a plain spawn is refused
+// [PROBE-EXPECT] reject: deadline
+fn f(w: bool, a: List<int>, b: List<int>) -> int = if w { match a { [] => 0
+ [_, ...r] => f(false, r, b) } } else { match b { [] => 0
+ [_, ...r] => f(true, a, r) } }
+print("${await(spawn f(true, [1], [1]))}")
