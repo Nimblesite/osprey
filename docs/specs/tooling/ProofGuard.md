@@ -15,7 +15,7 @@
 
 # Spec, proof, code and test
 
-- Specs state the intent. Definitions generate the code. Theorems state the spec. Proofs enforce it. Tests are critical until the proof is done right, then they're just security theatre.
+- Specs state the intent. Definitions generate the code according to that intent. Theorems state the spec. Proofs enforce it. Tests are critical until the proof is done right, then they're just security theatre.
 - Any can be wrong. Spec and proof agree, code doesn't → most likely the code: [investigate](#when-they-disagree-proof-guard-disagree).
 - Every rule has a spec ID, and its spec, plan, definition, theorem, code and tests all name it.
 - Future plan: [proofs in Osprey](../../plans/proofs/contracts-and-verified-code.md#osprey-first-proof-guard-osprey-first) [PROOF-GUARD-OSPREY-FIRST].
