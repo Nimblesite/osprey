@@ -203,6 +203,7 @@ test('a step gated on a matrix value runs only in the rows that set it', () => {
   assert.ok(!proof.includes('make'), 'the Lean speed gate row runs no bare make')
   const gates = proof.filter((command) => command.startsWith('make _test_gate_'))
   assert.equal(gates.length, 12, 'each emitted-IR part runs its own gates across all three kernel backends')
+  assert.equal(gates.filter((command) => command.split(' ').includes('_test_gate_arc-ir-lean')).length, 1, 'one row runs the ARC gate')
   assert.ok(!proof.some((command) => /_audit_|--audit|_test_score_tool/.test(command)), 'no row runs a judge of proofs that is deleted')
   const targets = gates.flatMap((command) => command.split(' ').slice(1))
   // The Makefile names every proof target, so this fails on one that no part runs, one that two parts run and one nobody defined.
