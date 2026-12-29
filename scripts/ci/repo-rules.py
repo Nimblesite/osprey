@@ -27,15 +27,47 @@ JOINED = ["together", "combined", "overall", "altogether", "average", "in total"
 PROVEN = "\\b(verified|verification|proven|proved|proofs?|theorems?|constructed|correct by construction|certified|scores?)\\b"
 # A share, in figures or in words: `61%`, `sixty-one percent`, `61 of 100`, `half of the compiler`.
 WORDED = "(ten|eleven|twelve|teen|ty|one|two|three|four|five|six|seven|eight|nine|hundred)"
-SHARE = f"([0-9]|\\b[a-z-]*{WORDED}) ?%([^a-z0-9$]|$)|[0-9] ?(of|out of|in|/) ?(every )?(100|a hundred|ten|10)([^0-9.]|[.] |$)|\\b(half|thirds?|quarters?) of (osprey|the|its|all|every)\\b"
+COUNT = "(one|two|three|four|five|six|seven|eight|nine|ten|[0-9]+)"
+PARTS = "(half|halves|thirds?|quarters?|fourths?|(fif|six|seven|eigh|nin|ten|hundred|thousand)ths?)"
+# A share without a percent sign: `the proven share is 0.61`, `three in five`.
+PLAIN = f"\\b(share|fraction|proportion|ratio|scores?|rate)\\b.{{0,60}}[^0-9.a-z-]0?[.][0-9]+([^0-9.]|[.] |[.]?$)|\\b{COUNT} (in|out of) (every )?{COUNT}\\b"
+SHARE = f"([0-9]|\\b[a-z-]*{WORDED}) ?%([^a-z0-9$]|$)|[0-9] ?(of|out of|in|/) ?(every )?(100|a hundred|ten|10)([^0-9.]|[.] |$)|\\b{PARTS} of (osprey|the|its|all|every)\\b|{PLAIN}"
 # The people who may stand beside an author. Everybody else is refused, whatever the name.
 HUMANS = "<([0-9]+[+])?melbournedeveloper@users[.]noreply[.]github[.]com>"
-# How many lines of nothing but base64 or hexadecimal make a file a wrapped program.
-WRAPPED_LINES = 20
+# How much base64, hexadecimal and bare numbers a file holds, when that is 20 lines more than its other lines in one place, or
+# most of the file: a program that was made text, however its lines are cut and whatever stands between them.
+WRAPPED = """
+function out() { if (top >= 20 || (blob >= 1500 && blob > 0.7 * all)) print "wrapped-data | " name " | " blob }
+FNR == 1 { out(); blob = all = score = top = 0; name = FILENAME }
+{ n = split($0, w, /[^A-Za-z0-9+\\/=]+/); mine = line = 0
+  for (i = 1; i <= n; i++) { line += length(w[i])
+    if (w[i] ~ /^(0?[xX])?[0-9a-fA-F]+$/ && w[i] ~ /[0-9]/) mine += length(w[i])
+    else if (length(w[i]) >= 12 && w[i] !~ /\\/.*[a-z][a-z][a-z][a-z].*\\//) { left = w[i]; if (gsub(/[0-9]/, "", left) > 1) mine += length(w[i]) } }
+  blob += mine; all += line
+  if (mine >= 12 && mine > 0.8 * line) score++; else if (score > 0) score--
+  if (score > top) top = score }
+END { out() }"""
+# What a test records is numbers as often as words.
+RECORDED = "[.](expectedoutput|expected)$|/(expected|program)$"
+# A script in another language inside a build file, a workflow or a script: `python3 -c`, `node -e`, `python3 - <<`.
+HOSTS = "[.](sh|bash|zsh|mk|yml|yaml|py|mjs|cjs|js|mts|cts)$|(^|/)(Makefile|Dockerfile|package.json)[^/]*$"
+INLINE = """
+BEGIN { tool = "((python|ruby|perl|php|lua)[0-9.]*|node|deno|bun|[$][({]?(PYTHON|NODE|RUBY|PERL)[A-Z0-9_]*[)}]?)"
+  call = "(^|[^A-Za-z0-9_.-])" tool "([ \\t]+-[A-Za-z0-9_=-]+)*[ \\t]+(-[A-Za-z]*[ceEp]|--eval|--print|-)([^A-Za-z0-9_=-]|$)"
+  fed = "[|][ \\t]*" tool "[ \\t]*$|[|][ \\t]+" tool "[ \\t]*[|;&)]|(^|[^A-Za-z0-9_.-])" tool "[ \\t]*<<" }
+function out() { if (n > 0) print "inline-script | " name " | " n }
+FNR == 1 { out(); n = 0; name = FILENAME; until = ""; open = 0 }
+until != "" { n++; line = $0; gsub(/[ \\t]/, "", line); if (line == until) until = ""; next }
+open { n++; if (gsub(QUOTE, "") % 2 == 1) open = 0; next }
+/^[ \\t]*(#|[/][/]|[*])/ { next }
+$0 ~ call || $0 ~ fed { n++; line = $0
+  if (match(line, /<<-?[ \\t]*[^A-Za-z<]*[A-Za-z_]+/)) { until = substr(line, RSTART, RLENGTH); gsub(/[^A-Za-z_]/, "", until) }
+  else if (gsub(QUOTE, "", line) % 2 == 1) open = 1 }
+END { out() }"""
 # What is no code: prose, data, recorded answers and what a tool writes. Every other text file counts as code.
 NOT_CODE = "[.](md|mdx|mdc|txt|json|jsonl|ndjson|lock|patch|csv|vtt|svg|expectedoutput|expected|expectederror|rejected|tex|bib|yml|yaml)$|^src/osprey/packages/deezl/(languages|src|tests)/.*[.](main|setup|part)$|(^|/)(expected|expectedoutput|program|input|LICENSE[^/]*)$"
-# A script by its ending, anywhere. A .js or .ts file is one unless it belongs to the editor extensions, the website or a grammar.
-SCRIPTS = "[.](py|sh|bash|zsh|fish|ps1|cmd|bat|rb|pl|awk|sed|jq|mjs|cjs|lua|tcl|php)$"
+# A script by its ending, anywhere. A .js, .jsx, .ts or .tsx file is one unless it belongs to the editor extensions, the website or a grammar.
+SCRIPTS = "[.](mts|cts|kts|py|sh|bash|zsh|fish|ps1|cmd|bat|rb|pl|awk|sed|jq|mjs|cjs|lua|tcl|php)$"
 PRODUCT_JS = "^src/toolchain/(vscode-extension/(client|test)|overwatch-vscode/(src|test)|website/(src|tests|lib))/|^src/toolchain/tree-sitter-osprey[^/]*/grammar|^src/osprey/"
 # The programs that a benchmark measures are no scripts.
 MEASURED = "^src/toolchain/benchmarks/cases/"
@@ -107,14 +139,14 @@ def said(rows, message):
 
 
 def build_output():
-    """[REPO-NO-ARTIFACTS] By name, by content (a binary that is no media) and by shape (minified, base64)."""
+    """[REPO-NO-ARTIFACTS] By name, by content (a binary that is no media) by shape (minified, base64) and by .gitignore."""
     named = output("built", f"git ls-files | {{ grep -E '{BUILT}' || true; }}")
     binary = output("binary", f"{{ xargs -d '\\n' env LC_ALL=C grep -laP '\\x00' < {WORK}/regular || [ $? -eq 123 ]; }} | {{ grep -vE '{MEDIA}' || true; }}")
-    wrapped = output("wrapped", f"xargs -d '\\n' env LC_ALL=C awk 'FNR == 1 {{ n = 0 }} length < 40 {{ n = 0; next }} {{ gsub(/^[ \\t\"]+|[ \\t\",\\\\]+$/, \"\") }} length < 40 || /[^A-Za-z0-9+\\/=]/ {{ n = 0; next }} ++n == {WRAPPED_LINES} {{ print FILENAME }}' < {WORK}/regular")
+    ignored = output("ignored", "git ls-files -ci --exclude-standard")
     posing = output("posing", f"git ls-files | {{ grep -E '{MEDIA}' || true; }} | while IFS= read -r f; do [ ! -f \"$f\" ] || head -c 40 \"$f\" | grep -aq '^version https://git-lfs' || {{ [ \"${{f##*.}}\" = safetensors ] && [ \"$(head -c 9 \"$f\" | tail -c 1)\" = '{{' ]; }} || file -b --mime-type \"$f\" | grep -qE '{MEDIA_TYPES}' || echo \"$f\"; done")
     small = output("minified", f"git ls-files -z '*.js' '*.mjs' '*.cjs' '*.css' | xargs -0 awk 'length > {MAX_WEB_LINE} && !seen[FILENAME]++ {{ print FILENAME }}'")
     inline = output("base64", "{ git grep -nIE 'base64,[A-Za-z0-9+/]{2000}|[A-Za-z0-9+/=]{4000}' || true; } | awk -F: '{ text = $0; first = substr($3, 2, 1); gsub(first, \"\", $3); if (length($3) > 1000) print $1 \":\" $2 }'")
-    return said(listConcat(listConcat(listConcat(named, binary), listConcat(posing, wrapped)), listConcat(small, inline)), "build output in git. Generate it while building and gitignore it [REPO-NO-ARTIFACTS]")
+    return said(listConcat(listConcat(listConcat(named, binary), listConcat(posing, ignored)), listConcat(small, inline)), "build output in git. Generate it while building and gitignore it [REPO-NO-ARTIFACTS]")
 
 
 def numbered_ids():
@@ -164,7 +196,7 @@ def co_authors():
     """Only a named person is a commit's co-author. Commits from before this file came in are pushed and stay."""
     since = "start=$(git log --format=%H --diff-filter=A -- scripts/ci/repo-rules.py | tail -1)"
     log = "git log ${start:+^$start} HEAD ^origin/main --format='commit %h%n%B'"
-    trailers = "awk '/^commit [0-9a-f]+$/ { at = $2; next } { line = tolower($0) } line ~ /^[ >]*(co-authored-by|co-author|signed-off-by|assisted-by|generated-by) *:/ { print at \" \" line }'"
+    trailers = "awk '/^commit [0-9a-f]+$/ { at = $2; next } { line = tolower($0) } line ~ /^[ >]*(co[- ]?authored[- ]by|co[- ]?author|signed[- ]off[- ]by|assisted[- ]by|generated[- ]by) *:/ { print at \" \" line }'"
     rows = output("trailers", f"{since}\n{log} | {trailers} | {{ grep -vE '{HUMANS}' || true; }}")
     return said(rows, "only a named person is a co-author of a commit, never an agent: take the trailer out")
 
@@ -209,7 +241,7 @@ def script_language(tree, files):
     """Each script in another language than Osprey is a debt of 1. scripts/ci/check-programs.py compiles every marked file,
     so the marker counts where that check reads it: in the comments that open the file, and nowhere else."""
     marked = "awk 'FNR == 1 { open = 1 } open && /^[ \\t]*(#|$)/ { if ($0 ~ /^# ?osprey: flavor=python/) print FILENAME; next } { open = 0 }'"
-    named = f"{{ grep -E '{SCRIPTS}' {files} || true; grep -E '[.](js|ts)$' {files} | grep -vE '{PRODUCT_JS}' || true; }} | {{ grep -vE '{MEASURED}' || true; }}"
+    named = f"{{ grep -E '{SCRIPTS}' {files} || true; grep -E '[.](jsx?|tsx?)$' {files} | grep -vE '{PRODUCT_JS}' || true; }} | {{ grep -vE '{MEASURED}' || true; }}"
     by_line = f"while IFS= read -r f; do [ ! -f \"$f\" ] || [ -L \"$f\" ] || echo \"$f\"; done < {files} | xargs -d '\\n' env LC_ALL=C awk 'FNR == 1 && /^#! ?[/]/ && !/osprey/ {{ print FILENAME }}' | {{ grep -vE '{MEASURED}' || true; }}"
     osprey = f"{{ grep -E '[.]py$' {files} || true; }} | xargs -r -d '\\n' {marked} | sort"
     rows = output("scripts", f"cd {tree}\n{osprey} > {files}.osprey\n{{ {named}; {by_line}; }} | sort -u | comm -23 - {files}.osprey | sed 's/^/script-language | /; s/$/ | 1/'")
@@ -218,13 +250,20 @@ def script_language(tree, files):
 
 def job_minutes(tree, files):
     """The longest limit of each job that is over the rule's, read as YAML. A job without a plain number has GitHub's limit."""
-    json = "ruby -ryaml -rjson -e 'text = File.read(ARGV[0]); puts JSON.dump(YAML.respond_to?(:unsafe_load) ? YAML.unsafe_load(text) : YAML.load(text))'"
+    # Two programs go by the name yq, and only one of them takes -o.
+    json = "{ yq -o=json . \"$f\" 2> /dev/null || yq . \"$f\"; }"
     of_matrix = "([.strategy.matrix // {} | .. | objects | select(has(\"minutes\")) | .minutes | if type == \"array\" then .[] else . end] | if length == 0 then [\"none\"] else . end)"
     limits = f"if .[\"timeout-minutes\"] == \"${{{{ matrix.minutes }}}}\" then {of_matrix} + ([.strategy.matrix.include // [] | .[] | select(has(\"minutes\") | not) | \"none\"]) else [.[\"timeout-minutes\"]] end"
     minutes = f"if .uses then (if .uses | startswith(\"./\") then 0 else {NO_LIMIT} end) else ({limits} | map(if type == \"number\" then . else {NO_LIMIT} end) | max) end"
     each = f"to_entries[] | .key as $job | (.value | {minutes}) as $n | select($n > {MAX_JOB_MINUTES}) | \"job-minutes | \\($file)#\\($job) | \\($n)\""
-    rows = output("jobs", f"cd {tree}\ngrep -E '^[.]github/workflows/.*[.]ya?ml$' {files} | while IFS= read -r f; do {json} \"$f\" | jq -r --arg file \"$f\" '.jobs | {each}'; done")
+    rows = output("jobs", f"cd {tree}\ngrep -E '^[.]github/workflows/.*[.]ya?ml$' {files} | while IFS= read -r f; do {json} | jq -r --arg file \"$f\" '.jobs | {each}'; done")
     return entries(rows)
+
+
+def awk_debts(name, tree, files, program):
+    """What the awk `program` prints of the regular files that `files` picks."""
+    regular = "while IFS= read -r f; do [ ! -f \"$f\" ] || [ -L \"$f\" ] || echo \"$f\"; done"
+    return entries(output(name, f"cd {tree}\n{{ {files} || true; }} | {regular} | xargs -r -d '\\n' grep -Il '' | LC_ALL=C xargs -r -d '\\n' awk -v QUOTE=\"'\" '{program}'"))
 
 
 def exists(found, holds):
@@ -233,7 +272,9 @@ def exists(found, holds):
 
 def debts(tree, files):
     """`files` lists what `tree` tracks. Its name counts from the root of the file system, and the commands run in `tree`."""
-    return listConcat(listConcat(file_lines(tree, files), script_language(tree, files)), job_minutes(tree, files))
+    wrapped = awk_debts("wrapped", tree, f"grep -vE '{RECORDED}' {files}", WRAPPED)
+    inline = awk_debts("inline", tree, f"grep -E '{HOSTS}' {files} | grep -vE '{MEASURED}'", INLINE)
+    return foldList([script_language(tree, files), job_minutes(tree, files), wrapped, inline], file_lines(tree, files), listConcat)
 
 
 def old_name(moved, e):
@@ -255,11 +296,11 @@ def grown():
     before = debts(base(), f"{root}/{base()}.files")
     now = debts(".", f"{root}/{WORK}/files")
     print(owes(now))
-    return said(mapList(filterList(now, lambda e: is_worse(before, moved, e)), shown), "over the limit, and new or worse than on the base. Split it, port it to Osprey or make it faster [CI-RULE-DEBT]")
+    return said(mapList(filterList(now, lambda e: is_worse(before, moved, e)), shown), "over the limit, and new or worse than on the base. Split it, port it to Osprey, make it faster or generate it while building [CI-RULE-DEBT]")
 
 
 def owes(now):
-    kinds = mapList(["file-lines", "script-language", "job-minutes"], lambda rule: f"{len(filterList(now, lambda e: e.rule == rule))} {rule}")
+    kinds = mapList(["file-lines", "script-language", "job-minutes", "inline-script", "wrapped-data"], lambda rule: f"{len(filterList(now, lambda e: e.rule == rule))} {rule}")
     return f"what the repository still owes: {join(kinds, ', ')}"
 
 

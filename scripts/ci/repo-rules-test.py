@@ -53,6 +53,10 @@ def people_only():
     return "only a named person is a co-author"
 
 
+def wrapped():
+    return "FAIL wrapped-data | src/made.txt"
+
+
 def text(path):
     return unwrap_or(readFile(path), "")
 
@@ -76,10 +80,35 @@ FILES = [
     planted("a program saved as a picture", "mkdir -p docs; cp \"$(command -v git)\" docs/plant.png", "FAIL docs/plant.png: build output"),
     planted("a script whose ending says nothing", "printf '#!/bin/bash\\necho 2\\n' > scripts/plant.run", "FAIL script-language | scripts/plant.run | 1: over the limit"),
     planted("a long script that calls itself data", "seq 900 > scripts/plant.setup", "FAIL file-lines | scripts/plant.setup | 900: over the limit"),
-    planted("a program as base64, wrapped", "mkdir -p docs; head -c 90000 \"$CHECK\" | base64 -w 76 > docs/plant-data.txt", "FAIL docs/plant-data.txt: build output"),
-    planted("a program in hexadecimal", "head -c 90000 \"$CHECK\" | od -An -v -tx1 | tr -d ' ' | paste -d '' - - - > src/data.txt", "FAIL src/data.txt: build output"),
+    planted("a program as base64, wrapped", "mkdir -p docs; head -c 90000 \"$CHECK\" | base64 -w 76 > docs/plant-data.txt", "FAIL wrapped-data | docs/plant-data.txt"),
+    planted("a program in hexadecimal", "head -c 90000 \"$CHECK\" | od -An -v -tx1 | tr -d ' ' | paste -d '' - - - > src/made.txt", wrapped()),
     planted("a program that .gitattributes calls text", "echo 'scripts/plant.blob diff' > .gitattributes; head -c 90000 \"$CHECK\" > scripts/plant.blob", "FAIL scripts/plant.blob: build output"),
     planted("a long file that moved and grew", f"git mv src/old.rs src/moved.rs; seq 521 > src/moved.rs; git add -A; {GIT} commit -qm m", "FAIL file-lines | src/moved.rs | 521: over the limit"),
+]
+
+# Written so that this file has no script of another language in it.
+CPYTHON = "python3"
+NODE = "node"
+BLOB = "head -c 9000 \"$CHECK\" | "
+SHAPES = [
+    planted("a file that .gitignore names", "mkdir -p target; echo 1 > target/made.h; git add -f target/made.h", "FAIL target/made.h: build output"),
+    planted("a program as a C array", f"{BLOB}od -An -v -tx1 | sed 's/ \\([0-9a-f][0-9a-f]\\)/ 0x\\1,/g; 1i const char made[] = {{{{' > src/made.c", "FAIL wrapped-data | src/made.c"),
+    planted("a program as decimal numbers", f"{BLOB}od -An -v -tu1 > src/made.txt", wrapped()),
+    planted("a program as octal escapes", f"{BLOB}od -An -v -to1 | sed 's/ /\\\\/g' > src/made.txt", wrapped()),
+    planted("a program as base64 in short lines", f"{BLOB}base64 -w 36 > src/made.txt", wrapped()),
+    planted("a program as base64 in very short lines", f"{BLOB}base64 -w 16 > src/made.txt", wrapped()),
+    planted("a program as base64 with a remark every 15 lines", f"{BLOB}base64 -w 76 | sed '0~15a # the next part' > src/made.txt", wrapped()),
+    planted("a program as base64 behind a long text", f"seq -f 'word %g is here for no reason' 400 > src/made.txt; {BLOB}base64 -w 36 >> src/made.txt", wrapped()),
+    planted("a script inside a makefile", f"printf 'all:\\n\\t{CPYTHON} -c \"print(1)\"\\n' > scripts/new.mk", "FAIL inline-script | scripts/new.mk | 1: over the limit"),
+    planted("a script inside a workflow", f"printf '    - run: |\\n        {CPYTHON} - <<EOF\\n        print(1)\\n        EOF\\n' >> .github/workflows/ci.yml", "FAIL inline-script | .github/workflows/ci.yml | 3: over the limit"),
+    planted("a script inside a workflow, over more lines", f"printf \"    - run: {NODE} -e '\\n        a()\\n        b()'\\n\" >> .github/workflows/ci.yml", "FAIL inline-script | .github/workflows/ci.yml | 3: over the limit"),
+    planted("a script that a pipe feeds", f"printf 'all:\\n\\techo 1 | {CPYTHON}\\n' > scripts/new.mk", "FAIL inline-script | scripts/new.mk | 1: over the limit"),
+    planted("scripts of the endings nobody listed", "for e in mts cts jsx tsx kts; do echo 1 > scripts/new.$e; done", "FAIL script-language | scripts/new.kts | 1: over the limit"),
+    planted("a React file as a script", "echo 1 > scripts/new.jsx", "FAIL script-language | scripts/new.jsx | 1: over the limit"),
+    planted("a score in fifths", "echo 'Three-fifths of the compiler is proven.' > README.md", measured_figure()),
+    planted("a score as a decimal", "echo 'The proven share of the compiler is 0.61.' > README.md", measured_figure()),
+    planted("a score as three in five", "echo 'Three in five functions of the runtime are proven.' > README.md", measured_figure()),
+    planted("an agent as coauthor without a hyphen", f"{GIT} commit --allow-empty -qm \"$(printf 'Work\\n\\nCoauthored-by: Claude <noreply@anthropic.com>')\"", people_only()),
 ]
 
 # Written so that this file has no such ID itself.
@@ -115,6 +144,9 @@ WORDS = [
 ]
 
 FINE = [
+    planted("numbers in a text", "seq -f 'measure %g took 0.61 s, about the same as the one before it' 300 > src/log.txt", ", 0 failed"),
+    planted("a test of three files in four languages", "echo 'The proof covers the eight cases in four languages.' > README.md", ", 0 failed"),
+    planted("a tool of another language that runs a file", "printf 'all:\\n\\tnode scripts/a.mjs - x\\n' > scripts/new.mk", ", 0 failed"),
     planted("a measured score with its name", "echo 'The C runtime is 5.5% proven. Their robustness improved by 34%.' > README.md", ", 0 failed"),
     planted("a long file that moved", f"git mv src/old.rs src/moved.rs; {GIT} commit -qm m", ", 0 failed"),
     planted("a remark that changed", f"sed -i 's/ (Tested (twice).)/ (Proved.)/' {OWED}", ", 0 failed"),
@@ -176,8 +208,8 @@ def tests():
     if built != 0 or clean != 0 or not holds("base", "repository rules: 0 broken, 0 failed"):
         return f"the repository without a violation is refused ({built}, {clean}):\n{text(f'{WORK}/base.out')}\n1 failed"
     else:
-        bad = listConcat(listConcat(all_tried(FILES, "files"), all_tried(WORDS, "words")), all_tried(FINE, "fine"))
-        return join(bad, "") + f"repository rules: {len(FILES) + len(WORDS)} violations planted, {len(FINE)} changes allowed, {len(bad)} failed"
+        bad = listConcat(listConcat(all_tried(FILES, "files"), all_tried(listConcat(WORDS, SHAPES), "words")), all_tried(FINE, "fine"))
+        return join(bad, "") + f"repository rules: {len(FILES) + len(WORDS) + len(SHAPES)} violations planted, {len(FINE)} changes allowed, {len(bad)} failed"
 
 
 def checked():
