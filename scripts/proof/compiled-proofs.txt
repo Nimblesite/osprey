@@ -21,6 +21,7 @@ short-circuit-ir-lean | EmittedShortCircuitMod | src/osprey/examples/proof/safet
 any-inside-ir-lean | EmittedAnyInsideMod | src/osprey/examples/proof/safety/any_inside.osp arc | erased intOf besideErased written inUnion rightOf leftOf rightOfUnion readBack readLeft readRight readUnion readFlag failureInside failureOf intResult flagResult failedInt failedFlag anyFailure anyResult givenInt givenFlag givenText main | EmittedAnyInside
 operators-ir-lean | EmittedOperatorsMod | src/osprey/examples/proof/safety/operators.osp arc | sameInt otherInt less atMost more atLeast sameBool otherBool both either opposite | EmittedOperators
 operators-wasm-ir-lean | EmittedOperatorsWasmMod | src/osprey/examples/proof/safety/operators.osp arc wasm32 | sameInt otherInt less atMost more atLeast sameBool otherBool both either opposite | EmittedOperatorsWasm
+fiber-ir-lean | EmittedRuntime | bin/fiber_runtime.o | held_hold held_release | EmittedFiberLifetime
 arc-ir-lean | EmittedArc | bin/memory_arc.o | osp_retain osp_retain_body osp_mem_sole_owner tracked_drop arc_drop_hdr osp_mem_set_layout | EmittedArcRuntime
 arc-step | EmittedArcStep | bin/memory_arc.o | arc_let_go arc_hold | EmittedArcCount
 arc-counters | EmittedArcCounters | bin/memory_arc.o | arc_live_inc arc_live_dec | EmittedArcLiveCounters
