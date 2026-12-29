@@ -2,8 +2,8 @@
 # [PACKAGE-HOSTED-PUBLISH-CI] [REPO-SPLIT-DISTRIBUTION]: packages ship only through the registry.
 # Each run signs a release intent for the commit it runs on, with a GitHub OIDC token and a
 # Fulcio/Rekor bundle; the registry accepts it only under the package's workflow grant, which
-# names this file, the registry-release environment (deployable from main only) and refs/heads/main. Two of three @osprey reviewers approve before the
-# scanner publishes. Run: gh workflow run publish-packages.yml -f packages="graphics json"
+# names this file, the registry-release environment (deployable from main only) and refs/heads/main. The
+# scanner then publishes it, with no approval. Run: gh workflow run publish-packages.yml -f packages="graphics json"
 name: Publish packages
 run-name: Publish ${{ inputs.packages }}
 

@@ -4,6 +4,9 @@ The Osprey compiler itself is the Rust workspace in `src/toolchain/crates/` (bui
 `cargo`, binary `target/release/osprey`). See the root [AGENTS.md](../../../AGENTS.md)
 for all build commands, architecture, and development rules.
 
+Pipeline: tree-sitter parse (`osprey-syntax`, grammar in `src/toolchain/tree-sitter-osprey/`) → AST
+(`osprey-ast`) → HM inference (`osprey-types`) → LLVM IR (`osprey-codegen`) → CLI (`osprey-cli`).
+
 This directory contains the C runtime that stayed behind after the Go → Rust
 migration:
 
