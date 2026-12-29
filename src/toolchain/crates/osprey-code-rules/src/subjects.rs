@@ -1,4 +1,4 @@
-//! [CI-CODE-RULES] The shipped functions that a change takes away, and what the tests that called them still owe.
+//! [CI-CODE-RULES] The shipped functions and the files that a change takes away, and what the tests that called them still owe.
 
 use crate::compare::Moved;
 use crate::flow::{Asked, Count};
@@ -13,7 +13,7 @@ pub(crate) enum Owed {
     All,
     /// All but what it asked about functions that are gone.
     Rest([Count; 2]),
-    /// Nothing: every function that it calls is gone.
+    /// Nothing: every function that it calls is gone, or all that it asked about.
     Nothing,
 }
 
@@ -38,7 +38,9 @@ pub(crate) struct Subjects<'t> {
     known: BTreeSet<&'t str>,
     /// Each with the new ones that may be the same under another name.
     gone: BTreeMap<&'t str, BTreeSet<&'t str>>,
-    /// The functions of the tests that ask about one that is gone.
+    /// The files that are gone, and the ones that stay.
+    files: [Vec<&'t str>; 2],
+    /// The functions of the tests that ask about something that is gone.
     helpers: BTreeSet<&'t str>,
 }
 
@@ -48,17 +50,17 @@ impl<'t> Subjects<'t> {
         let went =
             |name: &&str| !now.ships.contains_key(*name) && !is_renamed(before, now, moved, name);
         let gone = known.iter().copied().filter(went);
-        let gone: BTreeMap<_, _> = gone
-            .map(|name| (name, beside(before, now, moved, name)))
-            .collect();
-        let speaks = |asked: &Asked| asked.about(&|name| gone.contains_key(name))[0].0 > 0;
-        let helpers = before.helpers.iter().filter(|(_, asked)| speaks(asked));
-        let helpers = helpers.map(|((_, name), _)| own(name)).collect();
-        Self {
+        let gone = gone.map(|name| (name, beside(before, now, moved, name)));
+        let mut subjects = Self {
+            gone: gone.collect(),
             known,
-            gone,
-            helpers,
-        }
+            files: files(before, now, moved),
+            helpers: BTreeSet::new(),
+        };
+        let speaks = |asked: &Asked| subjects.freed(asked)[0].0 > 0;
+        let helpers = before.helpers.iter().filter(|(_, asked)| speaks(asked));
+        subjects.helpers = helpers.map(|((_, name), _)| own(name)).collect();
+        subjects
     }
 
     /// What `asked` still has to ask. A function that is gone beside one that is new may only have another name: its
@@ -70,10 +72,12 @@ impl<'t> Subjects<'t> {
     ) -> Owed {
         let called = asked.uses().filter(|name| self.known.contains(name));
         let gone: Vec<bool> = called.map(|name| self.gone.contains_key(name)).collect();
-        let all = gone.iter().all(|gone| *gone);
-        let free = if all { asked.asks() } else { self.freed(asked) };
+        let freed = self.freed(asked);
+        let all = (gone.contains(&true) && !gone.contains(&false))
+            || (freed[0].0 > 0 && freed == asked.asks());
+        let free = if all { asked.asks() } else { freed };
         let new = self.others(asked);
-        match (gone.contains(&true), all) {
+        match (free[0].0 > 0 || all, all) {
             (true, _) if !new.is_empty() && !instead(&new, free) => Owed::All,
             (true, true) => Owed::Nothing,
             (true, false) => Owed::Rest(free),
@@ -96,10 +100,32 @@ impl<'t> Subjects<'t> {
         gone.flatten().copied().collect()
     }
 
-    /// What `asked` asks about functions that are gone, by itself and through others.
-    fn freed(&self, asked: &Asked) -> [Count; 2] {
-        asked.about(&|name| self.gone.contains_key(name) || self.helpers.contains(name))
+    /// Whether `name` is the path of a file that is gone, or the end of one, and of none that is still there.
+    fn is_lost(&self, name: &str) -> bool {
+        let ends = |file: &&str| {
+            file.strip_suffix(name)
+                .is_some_and(|folder| folder.is_empty() || folder.ends_with('/'))
+        };
+        let [gone, kept] = &self.files;
+        !name.is_empty() && gone.iter().any(ends) && !kept.iter().any(ends)
     }
+
+    /// What `asked` asks about functions and files that are gone, by itself and through others.
+    fn freed(&self, asked: &Asked) -> [Count; 2] {
+        asked.about(&|name| {
+            self.gone.contains_key(name) || self.helpers.contains(name) || self.is_lost(name)
+        })
+    }
+}
+
+/// The files of the base that are gone, and the ones there are now. One that git says was moved is not gone.
+fn files<'t>(before: &'t Tree, now: &'t Tree, moved: &Moved) -> [Vec<&'t str>; 2] {
+    let lives = |file: &String| now.files.contains(file) || moved.values().any(|old| old == file);
+    let gone = before.files.iter().filter(|file| !lives(file));
+    [
+        gone.map(String::as_str).collect(),
+        now.files.iter().map(String::as_str).collect(),
+    ]
 }
 
 /// The new functions of the places that shipped `name`.

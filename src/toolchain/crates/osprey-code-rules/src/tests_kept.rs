@@ -14,6 +14,7 @@ pub(crate) fn lost(before: &Tree, now: &Tree, moved: &Moved) -> Vec<String> {
     let new: BTreeMap<&str, &str> = moved.iter().map(|(new, old)| (&**old, &**new)).collect();
     let mut fresh = fresh(before, now, moved);
     let subjects = Subjects::of(before, now, moved);
+    let mut twins = twins(before, now, &new, &mut fresh);
     let mut lost: Vec<String> = cut(before, now, moved, &subjects).collect();
     for ((file, name), asked) in &before.tests {
         let place = new.get(file.as_str()).map_or(file.as_str(), |new| *new);
@@ -21,7 +22,7 @@ pub(crate) fn lost(before: &Tree, now: &Tree, moved: &Moved) -> Vec<String> {
             continue;
         }
         let same = now.tests.get(&(place.to_owned(), name.clone()));
-        let left = same.or_else(|| taken(&mut fresh, |_, new, _| own(new) == own(name)));
+        let left = same.or_else(|| twins.remove(&(file, name)));
         let owed = subjects.owed(asked, |new, free| replaced(&mut fresh, new, free));
         lost.extend(kept((place, name), asked, owed, left, &mut fresh));
     }
@@ -29,6 +30,45 @@ pub(crate) fn lost(before: &Tree, now: &Tree, moved: &Moved) -> Vec<String> {
 }
 
 type Name<'t> = (&'t str, &'t str);
+
+/// The tests of the base that don't stand where they stood.
+fn missing<'t>(
+    before: &'t Tree,
+    now: &Tree,
+    new: &BTreeMap<&str, &str>,
+) -> Vec<(&'t (String, String), &'t Asked)> {
+    let stays = |(file, name): &(String, String)| {
+        let place = new.get(file.as_str()).map_or(file.as_str(), |new| *new);
+        now.tests.contains_key(&(place.to_owned(), name.clone()))
+    };
+    before.tests.iter().filter(|(key, _)| !stays(key)).collect()
+}
+
+/// Whether an old test, by its name and what it asks, is a new one.
+type Way = fn(&str, &Asked, &str, &Asked) -> bool;
+
+/// The new test that each lost one has become: of the same name in another place, or else of the same claims.
+fn twins<'t>(
+    before: &'t Tree,
+    now: &'t Tree,
+    new: &BTreeMap<&str, &str>,
+    fresh: &mut Fresh<'t>,
+) -> BTreeMap<(&'t String, &'t String), &'t Asked> {
+    let mut gone = missing(before, now, new);
+    let mut found = BTreeMap::new();
+    let ways: [Way; 2] = [
+        |name, _, new, _| own(new) == own(name),
+        |_, old, _, new| new.says(old),
+    ];
+    for is in ways {
+        gone.retain(|((file, name), asked)| {
+            let twin = taken(fresh, |_, new, other| is(name, asked, new, other));
+            found.extend(twin.map(|twin| ((file, name), twin)));
+            twin.is_none()
+        });
+    }
+    found
+}
 
 /// Why the test isn't there any more with all that it owes.
 fn kept<'t>(

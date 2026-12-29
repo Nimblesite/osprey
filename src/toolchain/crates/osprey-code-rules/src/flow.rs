@@ -22,9 +22,18 @@ impl Claim {
         said.hash(&mut hasher);
         let text = hasher.finish();
         let words = said.split(|sign: char| !sign.is_alphanumeric() && sign != '_');
-        let names = words.map(str::to_owned).collect();
+        let names = words.map(str::to_owned).chain(paths(&said)).collect();
         Self { text, names, exact }
     }
+}
+
+/// The words in the text of a claim, paths whole, with a pattern's `\/` and `\.` read as what they stand for.
+fn paths(said: &str) -> Vec<String> {
+    let plain = said.replace("\\n", " ").replace('\\', "");
+    let within = |sign: char| sign.is_alphanumeric() || matches!(sign, '_' | '-' | '.' | '/');
+    let words = plain.split(|sign| !within(sign));
+    let words = words.map(|word| word.trim_matches(['.', '/']).to_owned());
+    words.collect()
 }
 
 /// One step of a function.
@@ -258,6 +267,11 @@ impl Asked {
         calls.fold([own, own], |[alone, whole], (calls, asks)| {
             [plus(alone, (calls, 0), 1), plus(whole, asks, 1)]
         })
+    }
+
+    /// Whether it makes every claim of `other`, which makes some.
+    pub(crate) fn says(&self, other: &Self) -> bool {
+        !other.claims.is_empty() && other.claims().all(|claim| self.claims.contains_key(&claim))
     }
 
     /// What it says, each claim by its hash.

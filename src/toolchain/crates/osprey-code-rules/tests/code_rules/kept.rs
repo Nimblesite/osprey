@@ -259,6 +259,49 @@ fn a_function_beside_a_new_one_has_only_another_name() {
     }
 }
 
+/// A script test that asks about two files, itself and through a function, and one of the files.
+const READS: &str = "const text = read('scripts/gone.sh');\nfunction graph(made) { assert.match(made, /bash scripts\\/gone\\.sh --all/); assert.match(made, /kept\\.sh/); }\nit('reads', () => { assert.equal(text, 'a'); assert.equal(read('scripts/kept.sh'), 'b'); graph(1); });\nit('only', () => { assert.equal(read('scripts/gone.sh'), 'c'); });\n";
+const LEFT: &str = "function graph(made) { assert.match(made, /kept\\.sh/); }\nit('reads', () => { assert.equal(read('scripts/kept.sh'), 'b'); graph(1); });\n";
+
+/// What the report says when the test file becomes `tests`, and `scripts/gone.sh` goes or doesn't.
+fn reading(tests: &str, goes: bool, moved: &str) -> (String, bool) {
+    let base = [
+        ("scripts/gone.sh", "1"),
+        ("scripts/kept.sh", "2"),
+        ("test/a.test.mjs", READS),
+    ];
+    let now = [
+        ("test/a.test.mjs", tests),
+        ("scripts/kept.sh", "2"),
+        ("scripts/gone.sh", "1"),
+    ];
+    let left = if goes { now.len() - 1 } else { now.len() };
+    compare(&base, now.get(..left).expect("the files"), moved)
+}
+
+#[test]
+fn the_questions_about_a_file_go_with_the_file() {
+    let (report, held) = reading(LEFT, true, "");
+    assert!(held, "what asks about the other file stays:\n{report}");
+    assert!(!reading(LEFT, false, "").1, "the file is still there");
+    let moved = "R090\tscripts/gone.sh\tscripts/new.sh\n";
+    assert!(!reading(LEFT, true, moved).1, "it has another name");
+    for less in [
+        LEFT.replace("assert.match(made, /kept\\.sh/);", ""),
+        LEFT.replace("assert.equal(read('scripts/kept.sh'), 'b');", ""),
+    ] {
+        assert!(!reading(&less, true, "").1, "{less}");
+    }
+}
+
+#[test]
+fn a_test_with_another_name_is_known_by_what_it_says() {
+    let old = "#[test]\nfn a() { assert_eq!(f(1), 2); }\n#[test]\nfn b() { assert_eq!(f(2), 3); assert_eq!(f(3), 4); }\n";
+    let new = old.replace("fn a()", "fn y()").replace("fn b()", "fn x()");
+    assert!(holds(old, &new));
+    assert!(!holds(old, &new.replace(" assert_eq!(f(3), 4);", "")));
+}
+
 /// A test that asks through functions, with what it asks and with less.
 const THROUGH: &str = "#[test]\nfn t() { asks(1); }\nfn asks(x: i64) { assert_eq!(f(x), 2); assert_eq!(f(x + 1), 3); }\n";
 

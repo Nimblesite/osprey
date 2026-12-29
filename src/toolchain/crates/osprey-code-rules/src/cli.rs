@@ -30,18 +30,19 @@ pub fn run(args: &[String]) -> Result<(String, bool), String> {
     let [base, base_files, tree, files, moved] = args else {
         return Err(USAGE.to_owned());
     };
-    let (now, crates) = sources(Path::new(tree), &listed(files)?)?;
-    let (before, old_crates) = sources(Path::new(base), &listed(base_files)?)?;
+    let (files, base_files) = (listed(files)?, listed(base_files)?);
+    let (now, crates) = sources(Path::new(tree), &files)?;
+    let (before, old_crates) = sources(Path::new(base), &base_files)?;
     let read = read_all(&now, &BTreeMap::new())?;
     let mut texts: BTreeMap<String, String> = now.into_iter().collect();
     let known = read
         .iter()
         .filter_map(|(path, _, source)| Some((texts.remove_entry(path)?, source.clone())))
         .collect();
-    let (before, now) = (
-        judge(&read_all(&before, &known)?, &old_crates),
-        judge(&read, &crates),
-    );
+    let mut before = judge(&read_all(&before, &known)?, &old_crates);
+    let mut now = judge(&read, &crates);
+    before.files.extend(base_files);
+    now.files.extend(files);
     Ok(report(&before, &now, &moves(moved)?))
 }
 
