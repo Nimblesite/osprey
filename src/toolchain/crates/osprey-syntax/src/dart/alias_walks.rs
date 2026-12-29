@@ -2,7 +2,7 @@
 //! a loop does ([FLAVOR-DART-CHANGED-WHILE-LOOPING]).
 use super::alias_events::Event;
 use super::alias_frames::Frame;
-use super::alias_resizes::{changed_by, Touch};
+use super::alias_resizes::{changed_by, items_refusal, Touch};
 use super::alias_scan::{Point, Scan};
 use super::alias_things::{Obj, Objs, Part};
 use super::alias_told::{By, Place};
@@ -399,8 +399,7 @@ impl Scan<'_> {
         let Some(walk) = self.loops.walks.last() else {
             return;
         };
-        let live = walk.live.as_ref().map(|(pos, _)| *pos);
-        let (frame, objs, missed) = (walk.frame, walk.objs.clone(), walk.missed());
+        let frame = walk.frame;
         let resizing = Rc::clone(&at.heap.resizing);
         let own = resizing.iter().filter(|((of, ..), _)| *of == frame);
         for ((_, line, column, touch), cause) in own.filter(|_| at.reached) {
@@ -408,16 +407,28 @@ impl Scan<'_> {
                 line: *line,
                 column: *column,
             };
-            match touch {
-                Touch::Live => live.into_iter().for_each(|each| self.lives(each)),
-                Touch::Given(obj) => self.missed_if_given(*obj, &objs),
-                Touch::Items | Touch::Length => {
-                    let why = looping_refusal(missed, *touch == Touch::Items, cause.by());
-                    self.refuse(why, cause.by(), pos);
-                }
-            }
+            self.goes_on_after(*touch, cause.by(), pos);
         }
         at.heap.leave_loops(frame);
+    }
+
+    /// The last loop goes on after the change at `pos`.
+    fn goes_on_after(&mut self, touch: Touch, by: By<'_>, pos: Position) {
+        let Some(walk) = self.loops.walks.last() else {
+            return;
+        };
+        let missed = walk.missed();
+        match touch {
+            Touch::Live => self.lives(walk.live.as_ref().map(|(pos, _)| *pos)),
+            Touch::Given(obj) => {
+                let held = walk.objs.clone();
+                self.missed_if_given(obj, &held);
+            }
+            Touch::Items | Touch::Length => {
+                let why = looping_refusal(missed, touch == Touch::Items, by);
+                self.refuse(why, by, pos);
+            }
+        }
     }
 
     /// Tells whoever calls the functions around that a loop over `held` goes on
@@ -429,8 +440,8 @@ impl Scan<'_> {
     }
 
     /// Notes that the loop at `pos` reads each item as it is by then.
-    fn lives(&mut self, pos: Position) {
-        if let Some(found) = self.refusals() {
+    fn lives(&mut self, pos: Option<Position>) {
+        if let Some((found, pos)) = self.refusals().zip(pos) {
             let _new = found.live.insert((pos.line, pos.column));
         }
     }
@@ -474,17 +485,4 @@ fn looping_refusal(missed: Option<Missed>, by_item: bool, by: By<'_>) -> String 
              changed list, which Osprey can't do yet. Use a `for` loop with an index"
         ),
     }
-}
-
-/// Why another item is refused in a collection that a loop still reads.
-fn items_refusal(by: By<'_>) -> String {
-    let what = match by {
-        By::Call { function, .. } => format!("what `{function}` changes"),
-        _ => changed_by(by),
-    };
-    format!(
-        "{what} may get another item while a loop goes over it. Dart's loop would read the new \
-         item, which Osprey's can't do yet. Use a `for` loop with an index, or go over a copy, \
-         such as `items.toList()`, to read the old one"
-    )
 }

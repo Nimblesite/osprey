@@ -163,22 +163,26 @@ impl Scan<'_> {
         at: &mut Point,
     ) {
         self.tell_touched(objs, Touch::Items, act.by);
-        let is_read = |walk: &&Walk| {
-            let mut index = through.index.iter();
-            walk.reads_items() && !index.any(|index| self.is_past(walk, index))
-        };
-        let walks = self.loops.walks.iter().filter(is_read);
+        let walks = self.loops.walks.iter();
+        let walks = walks.filter(|walk| self.reads_item(walk, through.index));
         let changed = walks.clone().filter(|walk| walk.goes_over(objs));
-        let is_live = |walk: &Walk| self.is_seen_by(walk, through.places);
-        let touch = |walk: &Walk| {
-            if is_live(walk) {
-                Touch::Live
-            } else {
-                Touch::Items
-            }
-        };
+        let touch = |walk: &Walk| self.reset_through(walk, through.places);
         note(changed.map(|walk| (walk.frame, touch(walk))), act, at);
         self.changes_given(walks, objs, act, at);
+    }
+
+    /// What other items, put in `places`, are to `walk`.
+    fn reset_through(&self, walk: &Walk, places: &[Place]) -> Touch {
+        if self.is_seen_by(walk, places) {
+            Touch::Live
+        } else {
+            Touch::Items
+        }
+    }
+
+    /// Whether `walk` still reads the item at `index`, or any where that is not known.
+    fn reads_item(&self, walk: &Walk, index: Option<&DartExpr>) -> bool {
+        walk.reads_items() && !index.is_some_and(|index| self.is_past(walk, index))
     }
 
     /// Notes all that a call has `touched`, which it changed in `places`.
@@ -285,5 +289,18 @@ fn fixed_refusal(by: By<'_>) -> String {
         "{what} may be a list with a fixed length, and Dart throws `Unsupported operation` when \
          an item is added or removed. Make the list with `growable: true`, or start from a copy, \
          such as `[...items]`"
+    )
+}
+
+/// Why another item is refused in a collection that a loop still reads.
+pub(super) fn items_refusal(by: By<'_>) -> String {
+    let what = match by {
+        By::Call { function, .. } => format!("what `{function}` changes"),
+        _ => changed_by(by),
+    };
+    format!(
+        "{what} may get another item while a loop goes over it. Dart's loop would read the new \
+         item, which Osprey's can't do yet. Use a `for` loop with an index, or go over a copy, \
+         such as `items.toList()`, to read the old one"
     )
 }

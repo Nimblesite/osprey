@@ -74,11 +74,7 @@ impl<'p> Scan<'p> {
     }
 
     pub(super) fn block(&mut self, stmts: &'p [DartStmt], mut at: Point) -> Vec<Point> {
-        let hidden = stmts.iter().flat_map(declared_by);
-        let hidden = hidden
-            .filter(|var| !is_copy(var))
-            .map(|var| (var.name.clone(), at.heap.names.remove(&var.name)));
-        let hidden: Vec<_> = hidden.collect();
+        let hidden = hidden_by(stmts, &mut at);
         let mut ways = vec![at];
         for (started, stmt) in (1..).zip(stmts) {
             self.frames.push(Frame::Block(stmts, started));
@@ -248,10 +244,7 @@ impl<'p> Scan<'p> {
     /// Runs the first part of a loop, and answers what the names it declares
     /// hide.
     pub(super) fn starts(&mut self, init: &'p [DartStmt], at: &mut Point) -> Vec<Hidden> {
-        let vars = init.iter().flat_map(declared_by);
-        let hidden = vars
-            .map(|var| (var.name.clone(), at.heap.names.remove(&var.name)))
-            .collect();
+        let hidden = hidden_by(init, at);
         for stmt in init {
             self.leaf(stmt, at);
         }
@@ -424,4 +417,13 @@ pub(super) fn position_of(stmt: &DartStmt) -> Option<Position> {
         | DartStmt::Return(_, pos) => Some(*pos),
         _ => None,
     }
+}
+
+/// Takes away what the names that `stmts` declare stood for before, and answers
+/// that.
+fn hidden_by(stmts: &[DartStmt], at: &mut Point) -> Vec<Hidden> {
+    let vars = stmts.iter().flat_map(declared_by);
+    let vars = vars.filter(|var| !is_copy(var));
+    vars.map(|var| (var.name.clone(), at.heap.names.remove(&var.name)))
+        .collect()
 }
