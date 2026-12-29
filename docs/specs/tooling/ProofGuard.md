@@ -15,7 +15,7 @@
 
 # Spec, proof, code and test
 
-- Specs state the intent. Definitions generate the code. Theorems state the spec. Proofs enforce it. Tests are a security blanket.
+- Specs state the intent. Definitions generate the code. Theorems state the spec. Proofs enforce it. Tests are critical until the proof is done right, then they're just security theatre.
 - Any can be wrong. Spec and proof agree, code doesn't → most likely the code: [investigate](#when-they-disagree-proof-guard-disagree).
 - Every rule has a spec ID, and its spec, plan, definition, theorem, code and tests all name it.
 - Future plan: [proofs in Osprey](../../plans/proofs/contracts-and-verified-code.md#osprey-first-proof-guard-osprey-first) [PROOF-GUARD-OSPREY-FIRST].
@@ -32,7 +32,7 @@
 
 Two kinds prove shipped code. Both stay:
 
-- **Correct by construction:** code generated from the proof. Always preferred.
+- **Correct by construction:** code generated from a proven definition. Always preferred.
 - **Emitted IR:** about the IR really emitted, translated every run ([IR to Lean](IrToLean.md)). Failing ones don't count, and aren't deleted.
 
 Any other proof:
@@ -125,7 +125,7 @@ Every proof starts explanatory. It counts once MutantKit passes it, from zero, a
 
 ### Every input [PROOF-GUARD-ANY-INPUT]
 
-Each argument its own variable, used once, over `Int` or `Bool`. Nothing assumed but `IsInt`. One answer: no "or", no failed run. No parameters → that one run.
+Only a theorem about every input can raise a score: each argument its own variable, used once, over `Int` or `Bool`. Nothing assumed but `IsInt`. One answer: no "or", no failed run. No parameters → that one run.
 
 ### Language features [PROOF-GUARD-FEATURES]
 
@@ -147,7 +147,7 @@ Every code-emitting form in `src/toolchain/schemas/ast.td`, each operator per ty
 
 ### The ratchet [PROOF-GUARD-RATCHET]
 
-`scripts/ci/verify-threshold-ratchet.mjs` fails on a threshold, score, figure past 30 or mutation score below `main`'s, a missing proven name, a dropped figure. It measures nothing. `unsigned_example_proofs` [PROOF-GUARD-UNSIGNED-RECORD]: unsigned history, no score.
+`scripts/ci/verify-threshold-ratchet.mjs` fails on a threshold, score, figure past 30 or mutation score below `main`'s, a missing proven name, a dropped figure. It measures nothing. `unsigned_example_proofs` [PROOF-GUARD-UNSIGNED-RECORD]: unsigned history. It stays unchanged, counts in no score and is never shown as one.
 
 ### Emitters and targets [PROOF-GUARD-EMITTER]
 
