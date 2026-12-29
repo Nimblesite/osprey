@@ -3,7 +3,7 @@
 //! that it stays small.
 use super::alias_heap::Heap;
 use super::alias_scan::{Scan, Summary};
-use super::alias_things::{Held, Made, Obj, Objs, Part, Thing, Things};
+use super::alias_things::{Held, Kind, Made, Obj, Objs, Part, Thing, Things};
 use std::collections::BTreeMap;
 use std::rc::Rc;
 
@@ -95,7 +95,7 @@ impl Scan<'_> {
     fn group(&mut self, alone: &[Obj], several: bool, taken: &mut Taken) {
         for functions in [false, true] {
             let made = alone.iter().filter_map(|obj| match self.things.get(*obj) {
-                Thing::Made(made) if made.function == functions => Some((*obj, *made)),
+                Thing::Made(made) if made.is_function() == functions => Some((*obj, *made)),
                 _ => None,
             });
             let made: Vec<_> = made.collect();
@@ -103,6 +103,7 @@ impl Scan<'_> {
                 let one = self.things.id(Thing::Made(Made {
                     older: several || made.iter().any(|(_, made)| made.older),
                     open: made.iter().any(|(_, made)| made.open),
+                    kind: Kind::one_of(made.iter().map(|(_, made)| made.kind)),
                     ..*first
                 }));
                 taken.extend(made.iter().map(|(obj, _)| (*obj, one)));

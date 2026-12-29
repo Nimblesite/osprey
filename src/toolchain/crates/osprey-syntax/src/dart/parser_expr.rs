@@ -439,11 +439,16 @@ impl Parser {
     }
 
     fn parse_primary(&mut self) -> DartExpr {
+        let expr = self.parse_operand();
+        self.marked(expr)
+    }
+
+    fn parse_operand(&mut self) -> DartExpr {
         let pos = self.pos();
         match self.peek().clone() {
             TokenKind::Const | TokenKind::New => {
-                self.bump();
-                self.parse_postfix()
+                let is_const = self.advance().kind == TokenKind::Const;
+                self.constant(is_const, Self::parse_postfix)
             }
             TokenKind::IntLit(n) => {
                 self.bump();
@@ -570,7 +575,7 @@ impl Parser {
         ty: Option<super::ast::DartType>,
     ) -> DartExpr {
         let items = self.parse_list_literal_in(&TokenKind::LBracket, &TokenKind::RBracket);
-        DartExpr::List(items, pos, ty)
+        DartExpr::List(items, pos.into(), ty)
     }
 
     fn parse_paren_or_lambda(&mut self, pos: osprey_ast::Position) -> DartExpr {

@@ -149,6 +149,10 @@ An undocumented case still hovers as `**Test:** <name>`; the word `test` used
 anywhere else falls through to the ordinary lookup chain, so a user binding
 named `test` keeps hovering as itself.
 
+## Mutation score
+
+Coverage says that a line ran. The [mutation score](ProofGuard.md#mutation-score-per-project-mutation-score) says that a check notices when the line is wrong. Every project has one.
+
 ## Line coverage
 
 **`[TESTING-COVERAGE-CLI]`** `osprey test --coverage` builds each suite with

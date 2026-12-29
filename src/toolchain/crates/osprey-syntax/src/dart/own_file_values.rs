@@ -40,7 +40,7 @@ fn stands_alone(value: &DartExpr, params: &[DartParam]) -> bool {
             DartInterpPart::Expr(value) => alone(value),
         }),
         DartExpr::List(items, _, None) => items.iter().all(alone),
-        DartExpr::Map(entries, None) => entries
+        DartExpr::Map(entries, _, None) => entries
             .iter()
             .all(|(key, value)| alone(key) && alone(value)),
         DartExpr::Unary { operand, .. }

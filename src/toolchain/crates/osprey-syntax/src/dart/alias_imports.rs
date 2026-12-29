@@ -31,13 +31,18 @@ impl Given {
     }
 
     fn slot(&self, slot: &Slot) -> Objs {
+        self.found(slot).cloned().unwrap_or_default()
+    }
+
+    /// What the call gives `slot`, when it gives it anything.
+    pub(super) fn found(&self, slot: &Slot) -> Option<&Objs> {
         let mut args = self.args.iter();
         let found = match slot {
-            Slot::Receiver => return self.of.clone(),
+            Slot::Receiver => return Some(&self.of),
             Slot::At(index) => args.filter(|(label, _)| label.is_none()).nth(*index),
             Slot::Named(name) => args.find(|(label, _)| label.as_ref() == Some(name)),
         };
-        found.map_or_default(|(_, objs)| objs.clone())
+        found.map(|(_, objs)| objs)
     }
 
     /// The same, once `site` has run again.
@@ -245,7 +250,7 @@ impl Scan<'_> {
             Thing::Made(made) => {
                 let next = match import.made.len().saturating_add(1) {
                     // One for all other function literals, one for the rest.
-                    next if next > MOST => MOST.saturating_add(usize::from(made.function)),
+                    next if next > MOST => MOST.saturating_add(usize::from(made.is_function())),
                     next => next,
                 };
                 let nth = *import.made.entry((made.site, made.nth)).or_insert(next);

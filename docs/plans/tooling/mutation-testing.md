@@ -22,7 +22,7 @@ The engine exists: [MutantKit](https://github.com/Nimblesite/mutantkit), written
 - [ ] **Unit tests [MUTATION-TESTING-TESTS]:** finish MutantKit's `osprey-test` runner and the `osprey mutate` preset, and run them on every package here.
 - [ ] **Proofs [MUTATION-TESTING-PROOFS]:** a change is caught only when an input shows that the statement is false. A proof script that stops working, or a check that runs out of time, is reported as undecided and never as caught.
 - [ ] **Changes made together [MUTATION-TESTING-CHANGES]:** several functions made useless at once.
-- [ ] **Report [MUTATION-TESTING-REPORT]:** each change is caught by a test, by a proof, by both or by neither, with its file and line. Tests and proofs get a figure each, never one figure for both.
+- [ ] **Report [MUTATION-TESTING-REPORT]:** each change is caught by a test, by a proof, by both or by neither, with its file and line. One score counts them together ([MUTATION-SCORE](../../specs/tooling/ProofGuard.md#mutation-score-per-project-mutation-score)).
 
 ## What the research says [MUTATION-TESTING-RESEARCH]
 

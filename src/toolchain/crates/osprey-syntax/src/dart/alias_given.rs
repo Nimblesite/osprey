@@ -10,6 +10,7 @@ use super::alias_types::{Value, ITEM_OF, STEPS};
 use super::ast::{DartClass, DartCtor, DartExpr, ParamFormal};
 use super::collection_ops::Kind;
 use super::collection_writes::{named, written_base, MEMBERS};
+use super::constants::outer;
 use osprey_ast::Position;
 
 /// The field without the class a static one is kept under.
@@ -88,6 +89,9 @@ impl<'p> Scan<'p> {
         }
         if let Cell::Field(of, field) = cell {
             let _new = self.rebound.insert(field.clone());
+            if of.iter().any(|of| *self.things.get(*of) == Thing::World) {
+                let _new = self.rebound.insert(outer(field));
+            }
             let lone = op != Some("??") && of.len() == 1;
             for holder in of {
                 let alone = lone && self.things.is_single(*holder);

@@ -377,7 +377,18 @@ The compiler does not run the program, so it also refuses some that are right. I
 
 A field whose type does not say what it holds (`dynamic`, `Object`, a type parameter, or none) is followed by its name, so a collection read through one counts as any that a field of that name may hold. A function of which the compiler knows nothing may answer, or keep, any collection it is given.
 
-One case is still wrong without an error. A loop that puts a new collection in a list each time, as `rows.add(row); row = [];` does, leaves many items that nothing else holds and perhaps one that a local still does. A change to one of them, such as `rows[0].add(1)`, is let through, although Dart would show it in `row` too when that item is the last one.
+One case is still wrong without an error. A loop that puts a new collection in a list each time, as `rows.add(row); row = [];` does, leaves many items that nothing else holds and perhaps one that a local still does. A change to one of them, such as `rows[0].add(1)`, is let through, although Dart would show it in `row` too when that item is the last one. It is let through only when the loop made something that the local may hold. A local that holds any other item of the list still counts, so `var l = g[0];`, a loop of `g.add([6])` and then `g[0].add(1)` are refused when `l` is read later (#969).
+
+### Constant and unmodifiable collections — [FLAVOR-DART-CONSTANT-COLLECTIONS]
+
+In Dart, changing a constant collection, or one that `List.unmodifiable`, `Set.unmodifiable` or `Map.unmodifiable` made, throws `Unsupported operation`. Osprey's collections are values, so the change would go through. The compiler refuses it instead, by the same reasoning about what each name may hold (#969):
+
+- A collection literal is constant after `const`, in the value of a `const` variable or static field, in the arguments of a `const` constructor, and as the default of a parameter. So is every literal inside it.
+- `unmodifiable` makes a collection whose items may still change.
+- A call is refused when the function it runs changes such a collection that it is given, or that a parameter starts as.
+- Where a name may hold a constant collection or another one, a change is refused.
+
+A copy may change: `[...c]`, `c.toList()`, `List.of(c)`. So may a new collection under the same name.
 
 ### Sets — [FLAVOR-DART-SETS]
 

@@ -7,7 +7,7 @@ use super::alias_frames::Frame;
 use super::alias_literals::Literal;
 use super::alias_scan::{Point, Scan};
 use super::alias_telling::Telling;
-use super::alias_things::{Made, Obj, Objs, Part, Thing};
+use super::alias_things::{Kind, Made, Obj, Objs, Part, Thing};
 use super::alias_wording::Missed;
 use super::ast::DartType;
 use super::collection_aliases::note;
@@ -130,10 +130,7 @@ impl Scan<'_> {
             return false;
         }
         let missed = self.who_missed(obj, above, place, act.by, at);
-        missed.is_some_and(|missed| {
-            self.refuse_missed(&missed, obj, place, act, at);
-            true
-        })
+        missed.is_some_and(|missed| self.refuse_missed(&missed, obj, place, act, at))
     }
 
     /// Whether nothing is said of a change of `obj` at `pos`: that was done
@@ -152,11 +149,15 @@ impl Scan<'_> {
         by: By<'_>,
         at: &Point,
     ) -> Option<Missed> {
+        if self.is_fixed(obj) {
+            return Some(Missed::Constant);
+        }
         let missed = self.missed(above, place, by, at);
         missed.or_else(|| self.missed_elsewhere(obj, place, at))
     }
 
-    /// Refuses the change, which something read later would not see.
+    /// Refuses the change, which something read later would not see. Answers
+    /// whether it does: some changes are let through.
     pub(super) fn refuse_missed(
         &mut self,
         missed: &Missed,
@@ -164,17 +165,18 @@ impl Scan<'_> {
         place: &Place,
         act: Act<'_>,
         at: &Point,
-    ) {
+    ) -> bool {
         let Act { by, pos } = act;
-        if self.is_one_of_many(place, by, at) {
+        if self.is_one_of_many(missed, obj, place, by, at) {
             let _new = self.unsure.insert((pos.line, pos.column));
-            return;
+            return false;
         }
         if by.is_sure() && self.refusals().is_some() {
             let _new = self.told.insert(obj, (pos.line, pos.column));
         }
         let message = self.refusal(missed, obj, place, by, at);
         self.refuse(message, by, pos);
+        true
     }
 
     /// Notes that what is told from now on is told at one point.
@@ -184,16 +186,36 @@ impl Scan<'_> {
 
     /// Whether the item written may be one that a loop made earlier and nothing
     /// else holds: after `out.add(row); row = [];`, `out[0]` is most likely
-    /// not `row`. Such a write is let through, which the specification says.
-    fn is_one_of_many(&self, place: &Place, by: By<'_>, at: &Point) -> bool {
-        let is_older = |obj: &Obj| matches!(self.things.get(*obj), Thing::Made(made) if made.older);
-        let mut older = place.objs.iter().filter(|obj| is_older(obj));
-        place.inside
-            && matches!(by, By::Write { .. })
-            && older.any(|obj| {
-                let above = at.heap.cells.above(&self.things, &Objs::from([*obj]));
-                self.missed(&above, place, by, at).is_none()
-            })
+    /// not `row`. Such a write is let through, which the specification says,
+    /// unless who misses it holds nothing that the loop made.
+    fn is_one_of_many(
+        &self,
+        missed: &Missed,
+        obj: Obj,
+        place: &Place,
+        by: By<'_>,
+        at: &Point,
+    ) -> bool {
+        if !place.inside || !matches!(by, By::Write { .. }) {
+            return false;
+        }
+        let older = place.objs.iter().filter(|obj| self.is_older(**obj));
+        let unseen = older.filter(|obj| {
+            let above = at.heap.cells.above(&self.things, &Objs::from([**obj]));
+            self.missed(&above, place, by, at).is_none()
+        });
+        let sites: BTreeSet<_> = unseen
+            .filter_map(|obj| self.things.made_at_any(*obj))
+            .collect();
+        let made_there = |obj: Obj| {
+            let site = self.things.made_at_any(obj);
+            site.is_some_and(|site| sites.contains(&site))
+        };
+        made_there(obj) || missed.held(at).any(made_there)
+    }
+
+    fn is_older(&self, obj: Obj) -> bool {
+        matches!(self.things.get(obj), Thing::Made(made) if made.older)
     }
 
     fn refuse(&mut self, message: String, by: By<'_>, pos: Position) {
@@ -375,7 +397,7 @@ impl Scan<'_> {
                 nth: 0,
                 older,
                 open: false,
-                function: true,
+                kind: Kind::Function,
             }))
         });
         made.into_iter().flatten().collect()

@@ -72,8 +72,29 @@ pub(super) struct Made {
     pub(super) older: bool,
     /// Whether it may hold things the scan did not see it given.
     pub(super) open: bool,
-    /// Whether it is a function literal.
-    pub(super) function: bool,
+    pub(super) kind: Kind,
+}
+
+/// What counts for several things that are taken as one comes first.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub(super) enum Kind {
+    /// A collection that throws when it is changed.
+    Fixed,
+    /// A function literal.
+    Function,
+    Other,
+}
+
+impl Kind {
+    pub(super) fn one_of(kinds: impl Iterator<Item = Self>) -> Self {
+        kinds.min().unwrap_or(Self::Other)
+    }
+}
+
+impl Made {
+    pub(super) fn is_function(&self) -> bool {
+        self.kind == Kind::Function
+    }
 }
 
 /// What a part holds when nothing was seen to put a thing there.

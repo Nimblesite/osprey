@@ -27,6 +27,8 @@ mod collections;
 mod computed_places;
 #[path = "dart_flavor/condition_writes.rs"]
 mod condition_writes;
+#[path = "dart_flavor/constant_collections.rs"]
+mod constant_collections;
 #[path = "dart_flavor/constructor_values.rs"]
 mod constructor_values;
 #[path = "dart_flavor/constructor_writes.rs"]

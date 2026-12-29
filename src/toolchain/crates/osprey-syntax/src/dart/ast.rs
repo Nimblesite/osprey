@@ -1,4 +1,5 @@
 //! Concrete syntax tree for the Dart flavor frontend.
+use super::constants::Written;
 use osprey_ast::Position;
 
 #[derive(Debug, Clone)]
@@ -428,7 +429,7 @@ pub(super) enum DartExpr {
     Str(String),
     Interpolated(Vec<DartInterpPart>),
     Ident(String),
-    List(Vec<DartExpr>, Position, Option<DartType>),
+    List(Vec<DartExpr>, Written, Option<DartType>),
     Record(Vec<DartExpr>),
     /// `(a: 1, b: 2)`: a record with labelled fields, positional ones named
     /// by slot ([FLAVOR-DART-RECORDS]).
@@ -457,9 +458,9 @@ pub(super) enum DartExpr {
     },
     /// `{k: v, …}`, with its written `Map<K, V>` type when the literal names
     /// `<K, V>`.
-    Map(Vec<(DartExpr, DartExpr)>, Option<DartType>),
+    Map(Vec<(DartExpr, DartExpr)>, Written, Option<DartType>),
     /// A map literal with control-flow elements ([FLAVOR-DART-MAP-ELEMENTS]).
-    MapElements(Vec<DartExpr>, Position, Option<DartType>),
+    MapElements(Vec<DartExpr>, Written, Option<DartType>),
     /// One `key: value` element of a map literal.
     MapEntry {
         key: Box<DartExpr>,

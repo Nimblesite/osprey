@@ -4,11 +4,12 @@ use super::alias_flow::{restore, ways_of};
 use super::alias_frames::Frame;
 use super::alias_members::spelled;
 use super::alias_scan::{Point, Scan};
-use super::alias_things::{Made, Obj, Objs, Part, Thing};
+use super::alias_things::{Kind, Made, Obj, Objs, Part, Thing};
 use super::alias_told::{Cell, Place, Stands};
 use super::alias_types::{Value, STEPS};
 use super::ast::{DartExpr, DartSwitchArm};
 use super::collection_writes::named;
+use super::constants::is_constant;
 use super::local_slots::direct_children;
 use super::lower_forms::cascade_steps;
 
@@ -25,7 +26,7 @@ impl<'p> Scan<'p> {
             nth,
             older: false,
             open,
-            function: false,
+            kind: Kind::Other,
         }))
     }
 
@@ -236,13 +237,13 @@ impl<'p> Scan<'p> {
     /// A list, set, map or record literal.
     fn collected(&mut self, node: &'p DartExpr, at: &mut Point) -> Objs {
         let site = self.runs(node, at);
-        let made = self.make(site, 0, false);
+        let made = self.collection(site, is_constant(node));
         match node {
             DartExpr::List(items, ..) | DartExpr::MapElements(items, ..) => {
                 let items: Vec<_> = items.iter().collect();
                 self.elements(made, &items, at);
             }
-            DartExpr::Map(entries, _) => {
+            DartExpr::Map(entries, ..) => {
                 let entries = entries.iter().flat_map(|(key, value)| [key, value]);
                 let _keys = self.in_turn(&entries.collect::<Vec<_>>(), at, |this, it, ran, at| {
                     if ran.len() % 2 == 0 {
