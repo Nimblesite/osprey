@@ -3,7 +3,7 @@
 use super::ast::{DartDecl, DartExpr, DartFile, DartType};
 use super::collection_ops::Kind;
 use super::hierarchy::ProjectIndex;
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 
 type Names = BTreeSet<String>;
 
@@ -54,4 +54,18 @@ pub(super) fn name_of(ty: &DartType) -> Option<String> {
         DartType::Named { name, .. } => Some(name.clone()),
         _ => None,
     }
+}
+
+/// `names`, and all that the `code` of each uses.
+pub(super) fn reached(code: &BTreeMap<String, Names>, names: Names) -> Names {
+    let mut left: Vec<String> = names.iter().cloned().collect();
+    let mut found = names;
+    while let Some(name) = left.pop() {
+        for used in code.get(&name).into_iter().flatten() {
+            if found.insert(used.clone()) {
+                left.push(used.clone());
+            }
+        }
+    }
+    found
 }

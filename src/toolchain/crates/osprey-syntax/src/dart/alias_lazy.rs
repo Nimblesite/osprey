@@ -2,7 +2,7 @@
 //! ([FLAVOR-DART-LAZY-READS]): the function given to a `map` or a `where`, and
 //! the body of a `sync*`, with all that they call. Dart runs them when an item
 //! is asked for, so a variable or field they read must not change before that.
-use super::alias_fields::{collections, functions_kept, name_of, variables};
+use super::alias_fields::{collections, functions_kept, name_of, reached, variables};
 use super::alias_project::{Code, Function};
 use super::alias_texts::read_behind;
 use super::ast::{
@@ -492,18 +492,4 @@ impl Lazy {
     pub(super) fn is_empty(&self) -> bool {
         self.read.is_empty()
     }
-}
-
-/// `names`, and all that the `code` of each uses.
-fn reached(code: &BTreeMap<String, Names>, names: Names) -> Names {
-    let mut left: Vec<String> = names.iter().cloned().collect();
-    let mut found = names;
-    while let Some(name) = left.pop() {
-        for used in code.get(&name).into_iter().flatten() {
-            if found.insert(used.clone()) {
-                left.push(used.clone());
-            }
-        }
-    }
-    found
 }
