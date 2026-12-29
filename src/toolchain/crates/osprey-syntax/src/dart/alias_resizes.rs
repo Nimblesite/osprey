@@ -177,25 +177,28 @@ impl Scan<'_> {
         at: &mut Point,
         run: impl FnOnce(&mut Self, &mut Point) -> T,
     ) -> T {
-        let resizing = Rc::clone(&at.heap.resizing);
-        let walks = name == "forEach";
-        if walks {
+        if name == "forEach" {
             self.walks_over(held, Key::of_callback(args), at);
             self.frames.push(Frame::Next(Vec::new()));
+            let answer = run(self, at);
+            self.walked_all(at);
+            return answer;
         }
+        let resizing = (!RUN.contains(&name)).then(|| Rc::clone(&at.heap.resizing));
         let answer = run(self, at);
-        if walks {
-            let mut ways = std::mem::take(&mut self.forks.ways);
-            for at in &mut ways {
-                self.goes_on(at);
-            }
-            self.forks.ways = ways;
-            self.goes_on(at);
-            let _done = (self.frames.pop(), self.loops.walks.pop());
-        } else if !RUN.contains(&name) {
-            at.heap.resizing = resizing;
-        }
+        at.heap.resizing = resizing.unwrap_or_else(|| Rc::clone(&at.heap.resizing));
         answer
+    }
+
+    /// Leaves the last loop, a call of `forEach`, whose turns end at `at` and at the other ways of the statement.
+    fn walked_all(&mut self, at: &mut Point) {
+        let mut ways = std::mem::take(&mut self.forks.ways);
+        for at in &mut ways {
+            self.goes_on(at);
+        }
+        self.forks.ways = ways;
+        self.goes_on(at);
+        let _done = (self.frames.pop(), self.loops.walks.pop());
     }
 
     /// A view reads what it is made of while the loop runs.

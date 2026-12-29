@@ -4,8 +4,10 @@ use crate::flow::{judged, Names, Step};
 use crate::limits::Given;
 use crate::rust_cfg::may_hold;
 use crate::rust_names::{self, called, handed, macro_name, method_name, parts};
+use crate::rust_shape;
 use crate::rust_sizes::{times, Sizes};
 use crate::rust_term::{plain_name, Lets};
+use crate::shape::{Shapes, Shows};
 use crate::term::{differ, holds, same};
 use quote::ToTokens;
 use std::collections::{HashMap, HashSet};
@@ -41,6 +43,7 @@ pub(super) fn steps(sig: &Signature, body: &Block, sizes: &Sizes) -> Vec<Step> {
     flow.visit_block(body);
     if let Some(Stmt::Expr(last, None)) = body.stmts.last() {
         flow.steps.push(Step::Answers(rust_names::of(last)));
+        flow.yields(last);
     }
     flow.steps
 }
@@ -49,6 +52,7 @@ pub(super) fn steps(sig: &Signature, body: &Block, sizes: &Sizes) -> Vec<Step> {
 struct Flow {
     steps: Vec<Step>,
     lets: Lets,
+    shapes: Shapes,
     sizes: Sizes,
     values: HashSet<String>,
     /// Closures by the names they were given. Nothing in them runs until the name is used.
@@ -71,14 +75,50 @@ impl Flow {
         let step = match (first, second) {
             (Some(a), Some(b)) if name.ends_with("_eq") => same(&a, &b),
             (Some(a), Some(b)) if name.ends_with("_ne") => differ(&a, &b),
-            (Some(a), _) if matches!(name, "assert" | "debug_assert" | "prop_assert") => holds(&a),
+            (Some(a), _) if is_plain(name) => holds(&a),
             _ => holds(&self.lets.text(args.to_token_stream())),
         };
         self.steps.push(Step::Aims(rust_names::of(args)));
+        if matches!(step, Step::Asks(_)) {
+            self.shows(name, args);
+        }
         self.steps.push(step);
         for arg in args {
             let _called = self.lets.ran(arg);
         }
+    }
+
+    /// Notes what an assertion asks about. The text that it fails with is no part of that.
+    fn shows(&mut self, name: &str, args: &Arguments) {
+        let places = if is_plain(name) { 1 } else { 2 };
+        let asked = args.iter().take(places);
+        let shapes = asked.map(|arg| rust_shape::of(&self.shapes, arg));
+        self.steps.push(Step::Shows(Shows::of(shapes)));
+    }
+
+    /// Notes that `to` may be something else from here on, made from `from`.
+    fn changes(&mut self, to: &Expr, from: &Expr) {
+        let shape = rust_shape::of(&self.shapes, from);
+        self.shapes.change(self.held(rust_names::of(to)), &shape);
+    }
+
+    /// The ones of `names` that hold a value here: `got` in `Ok(got)`.
+    fn held(&self, mut names: Names) -> Names {
+        let is_value = |name: &String| !name.starts_with(char::is_uppercase);
+        names.retain(|name| is_value(name) && self.values.contains(name));
+        names
+    }
+
+    /// Notes what the function answers here.
+    fn yields(&mut self, answer: &Expr) {
+        let shape = rust_shape::of(&self.shapes, answer);
+        self.steps.push(Step::Yields(shape));
+    }
+
+    /// Gives the names in `to` a part of what `from` is.
+    fn shapes(&mut self, to: Names, from: &Expr) {
+        let shape = rust_shape::of(&self.shapes, from);
+        self.shapes.bind(self.held(to), &shape);
     }
 
     /// The steps of a closure's body.
@@ -142,6 +182,7 @@ impl Flow {
     fn named(&mut self, name: String, own: &syn::ExprClosure) {
         let steps = vec![self.closure(&own.body)];
         self.sets(Names::from([name.clone()]), &rust_names::of(&own.body));
+        self.shapes(Names::from([name.clone()]), &own.body);
         self.steps.push(Step::Owns(name.clone()));
         drop(self.closures.insert(name, steps));
     }
@@ -168,6 +209,9 @@ impl Flow {
         let Some(name) = name else { return };
         self.steps
             .push(Step::Feeds(name.clone(), rust_names::of(args)));
+        let places = args.iter().map(|arg| rust_shape::of(&self.shapes, arg));
+        let shows = Shows::through(&name, places);
+        self.steps.push(Step::Shows(shows));
         let args = args.iter().map(|arg| self.lets.term(arg)).collect();
         self.steps.push(Step::Gives(Given::of(name, args)));
     }
@@ -176,6 +220,11 @@ impl Flow {
         let inner = self.within(|flow| visit::visit_expr_call(flow, call));
         self.steps.push(Step::Dropped(inner));
     }
+}
+
+/// Whether the assertion asks about its first argument alone.
+fn is_plain(name: &str) -> bool {
+    matches!(name, "assert" | "debug_assert" | "prop_assert")
 }
 
 /// What calls a function once for each thing in a list, or for the one thing in an `Option`.
@@ -242,6 +291,9 @@ impl<'ast> Visit<'ast> for Flow {
     fn visit_stmt(&mut self, stmt: &'ast Stmt) {
         visit::visit_stmt(self, stmt);
         let asks = matches!(stmt, Stmt::Macro(m) if m.mac.path.segments.last().is_some_and(|s| s.ident.to_string().starts_with("assert")));
+        if let Stmt::Expr(Expr::MethodCall(call), Some(_)) = stmt {
+            self.changes(&call.receiver, &call.receiver);
+        }
         if !asks && !matches!(stmt, Stmt::Local(_)) {
             self.lets.act();
         }
@@ -262,11 +314,13 @@ impl<'ast> Visit<'ast> for Flow {
         }
         self.sets(rust_names::of(&local.pat), &rust_names::of(&init.expr));
         self.bind(&local.pat, &init.expr);
+        self.shapes(rust_names::of(&local.pat), &init.expr);
     }
 
     fn visit_expr_for_loop(&mut self, e: &'ast syn::ExprForLoop) {
         self.visit_expr(&e.expr);
         self.sets(rust_names::of(&e.pat), &rust_names::of(&e.expr));
+        self.shapes(rust_names::of(&e.pat), &e.expr);
         self.repeated(times(&e.expr, &self.sizes), &e.body);
     }
 
@@ -308,11 +362,13 @@ impl<'ast> Visit<'ast> for Flow {
     fn visit_expr_let(&mut self, e: &'ast syn::ExprLet) {
         self.visit_expr(&e.expr);
         self.sets(rust_names::of(&e.pat), &rust_names::of(&e.expr));
+        self.shapes(rust_names::of(&e.pat), &e.expr);
     }
 
     fn visit_expr_assign(&mut self, e: &'ast syn::ExprAssign) {
         visit::visit_expr_assign(self, e);
         self.sets(rust_names::of(&e.left), &rust_names::of(&e.right));
+        self.changes(&e.left, &e.right);
     }
 
     /// `sum += value`, among the others.
@@ -320,6 +376,7 @@ impl<'ast> Visit<'ast> for Flow {
         visit::visit_expr_binary(self, e);
         if e.op.to_token_stream().to_string().len() > 1 && !is_question(&e.op) {
             self.sets(rust_names::of(&e.left), &rust_names::of(&e.right));
+            self.changes(&e.left, &e.right);
         }
     }
 
@@ -328,6 +385,7 @@ impl<'ast> Visit<'ast> for Flow {
         let from = rust_names::of(&e.expr);
         for arm in &e.arms {
             self.sets(rust_names::of(&arm.pat), &from);
+            self.shapes(rust_names::of(&arm.pat), &e.expr);
         }
         let arms = e.arms.iter();
         let arms: Vec<_> = arms
@@ -342,6 +400,9 @@ impl<'ast> Visit<'ast> for Flow {
         let error = matches!(e.expr.as_deref(), Some(Expr::Call(call)) if callee(call).is_some_and(|name| name == "Err"));
         let fails = error && !self.closed;
         self.steps.push(Step::Answers(rust_names::of(e)));
+        if let Some(answer) = &e.expr {
+            self.yields(answer);
+        }
         self.steps
             .push(if fails { Step::Throw } else { Step::Exit });
     }

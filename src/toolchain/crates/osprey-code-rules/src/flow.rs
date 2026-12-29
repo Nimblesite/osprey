@@ -1,6 +1,7 @@
 //! [CI-CODE-RULES] What a function does, reduced to what decides whether a test can fail.
 
 use crate::limits::{self, Given, Limit};
+use crate::shape::{Shape, Shows};
 use crate::term::Term;
 use crate::Body;
 use std::collections::BTreeSet;
@@ -103,6 +104,10 @@ pub(crate) enum Step {
     Feeds(String, Names),
     /// The function's answer is made of these.
     Answers(Names),
+    /// What a question is about.
+    Shows(Shows),
+    /// What the function's answer is.
+    Yields(Shape),
 }
 
 /// The name of a function that is called as `module::name`, `.name` or `name`, as it is declared.

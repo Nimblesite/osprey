@@ -3,6 +3,7 @@
 use crate::flow::{bare, can_fail, declared, may_leave, owned, paths, Askers, Claim, Names, Step};
 use crate::helpers::Helpers;
 use crate::limits::{Given, Limit, Limits};
+use crate::shape::{Shape, Shows};
 use crate::trace::Trace;
 use crate::{Body, Source};
 use std::collections::{BTreeMap, BTreeSet};
@@ -133,12 +134,21 @@ pub(crate) struct Asked {
     pub limits: Limits,
     /// The hashes of all that it says, what it hands to the functions that ask for it included.
     pub said: BTreeSet<u64>,
+    /// What each of its questions is about.
+    pub shows: Vec<Shows>,
+    /// What its answer is, where it ends.
+    pub yields: Vec<Shape>,
+    /// Its parameters, by their places.
+    pub params: Vec<String>,
 }
 
 impl Asked {
     /// What a function of `file` asks.
     pub(crate) fn by(body: &Body, file: &str, helpers: &Helpers<'_>) -> Self {
-        let mut asked = Self::default();
+        let mut asked = Self {
+            params: body.params.clone(),
+            ..Self::default()
+        };
         let mut reader = Reader {
             file,
             helpers,
@@ -160,6 +170,21 @@ impl Asked {
         let [about, answers] = trace.ends();
         self.about = about.intersection(&self.runs).cloned().collect();
         self.answers = answers.intersection(&self.runs).cloned().collect();
+        self.shaped(&|shape, own| {
+            shape.only(&|name| own.runs.contains(name) || own.params.contains(name))
+        });
+    }
+
+    /// Changes what is known of its questions and its answer, one value at a time.
+    fn shaped(&mut self, change: &dyn Fn(&Shape, &Self) -> Shape) {
+        let yields = self.yields.iter().map(|shape| change(shape, self));
+        let yields = yields.collect();
+        let shows = self.shows.iter().map(|shows| Shows {
+            through: shows.through.clone(),
+            places: shows.places.iter().map(|one| change(one, self)).collect(),
+        });
+        self.shows = shows.collect();
+        self.yields = yields;
     }
 
     /// Takes in what the names of its claims stand for in its file, and the functions that it calls by other names.
@@ -172,6 +197,7 @@ impl Asked {
         for names in [&mut self.runs, &mut self.about, &mut self.answers] {
             *names = names.iter().map(|name| source.real(name)).collect();
         }
+        self.shaped(&|shape, _| shape.renamed(&|name| source.real(name)));
     }
 
     fn claim(&mut self, claim: &Claim, place: Place) {
@@ -210,6 +236,15 @@ impl Asked {
         self.about.extend(other.about.iter().cloned());
         self.answers.extend(other.answers.iter().cloned());
         self.panics = self.panics.take().or_else(|| other.panics.clone());
+        self.add_shapes(other);
+    }
+
+    fn add_shapes(&mut self, other: &Self) {
+        if self.params.is_empty() {
+            self.params.clone_from(&other.params);
+        }
+        self.shows.extend(other.shows.iter().cloned());
+        self.yields.extend(other.yields.iter().cloned());
     }
 
     /// The names of the functions it calls.
@@ -316,11 +351,19 @@ impl Reader<'_> {
             Step::Sets(to, from) => self.trace.set(to, from),
             Step::Aims(names) => self.trace.aim(names),
             Step::Answers(names) => self.trace.answer(names),
+            Step::Yields(shape) => asked.yields.push(shape.clone()),
+            Step::Shows(shows) if self.is_asked(shows) => asked.shows.push(shows.clone()),
             Step::Feeds(name, names) if self.helpers.count(self.file, name).all > 0 => {
                 self.trace.aim(names);
             }
             _ => {}
         }
+    }
+
+    /// Whether the language asks it, or a function of the tests that can fail.
+    fn is_asked(&self, shows: &Shows) -> bool {
+        let count = |name: &String| self.helpers.count(self.file, name).all;
+        shows.through.as_ref().is_none_or(|name| count(name) > 0)
     }
 
     /// Each arm asks for sure once there is none that lets the test pass without a question.

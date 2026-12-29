@@ -406,11 +406,9 @@ fn a_loop_that_goes_on_after_another_length_is_refused() -> std::io::Result<()> 
         let source = format!("{around}void main() {{ {made} {main} print('$c $m $s'); }}\n");
         let errors = refused_errors(&format!("dart_looped_{name}"), &source)?;
         let told = format!("{told} may get another length while a loop goes over it");
-        assert!(errors.contains(&told), "{name}: {errors}");
-        assert!(
-            errors.contains("Dart throws `Concurrent modification`"),
-            "{name}: {errors}"
-        );
+        for told in [&told, "Dart throws `Concurrent modification`"] {
+            assert!(errors.contains(told), "{name}: {errors}");
+        }
     }
     Ok(())
 }

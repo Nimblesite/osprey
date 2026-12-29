@@ -201,8 +201,9 @@ impl Reader {
     fn function(&mut self, node: &Value, body: &Value, first: usize, end: usize) {
         let name = text(node, "name");
         self.out.measure(name, self.length(first, end));
-        let mut steps = Flow::of(self.of_language).lower(body);
-        steps.push(answers(body));
+        let mut flow = Flow::of(self.of_language);
+        let mut steps = flow.lower(body);
+        steps.extend([answers(body), flow.yields(body)]);
         if !self.testing {
             let own = self.lines.get(first..end).unwrap_or_default().join(" ");
             let own = own.replacen(name, "", 1);
