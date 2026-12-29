@@ -14,28 +14,26 @@ def strangers : List (Heap × Nat) := others [0, 7]
 
 def ends := ended .arc
 
-def called (h : Heap) (calls' : List Call) (wanted : Heap) : Bool :=
-  ends wanted body nothing ((calls h.far body calls' (state .arc h body (alone h) trace)).map fun (_, st) => (nothing, st))
+/-- What the function does to each block of ours, and to each address that is none. -/
+def does (index : Nat) (more : List Val) (leaves : Heap → Heap) : Bool :=
+  ((ours.map (·, body)) ++ strangers).all fun (h, p) => ends (onOurs leaves h p) p nothing (run index (.int p :: more) h p trace)
+
+def called (h : Heap) (p : Nat) (calls' : List Call) : Bool :=
+  ends (onOurs (lifetime calls') h p) p nothing ((calls h.far p calls' (state .arc h p (alone h) trace)).map fun (_, st) => (nothing, st))
 
 def mixed : List Call := [.retain, .drop, .retain, .retain, .drop, .drop, .drop]
+/-- Two owners stay, or leave one, or none, or none long before the last call. -/
+def traces : List (List Call) := [[], mixed, mixed ++ [.drop], mixed ++ .drop :: mixed]
 
 def claims : List (String × Bool) := [
-  ("EmittedArcRuntime.drop_takes_one", ours.all fun h => ends (dropped h) body nothing (run EmittedArc.«tracked_drop» [.int body] h body trace)),
-  ("EmittedArcRuntime.drop_leaves_others", strangers.all fun (h, p) => ends h p nothing (run EmittedArc.«tracked_drop» [.int p] h p trace)),
-  ("EmittedArcRuntime.retain_adds_one", ours.all fun h => ends (retained h) body nothing (run EmittedArc.«osp_retain» [.int body] h body trace)),
-  ("EmittedArcRuntime.retain_leaves_others", strangers.all fun (h, p) => ends h p nothing (run EmittedArc.«osp_retain» [.int p] h p trace)),
-  ("EmittedArcRuntime.retain_body_adds_one", blocks.all fun h => ends (retained h) body nothing (run EmittedArc.«osp_retain_body» [.int body] h body trace)),
-  ("EmittedArcRuntime.retain_body_null", (heaps counts [0, 7] 0).all fun h => ends h 0 nothing (run EmittedArc.«osp_retain_body» [.int 0] h 0 trace)),
+  ("EmittedArcRuntime.drop_does", does EmittedArc.«tracked_drop» [] dropped),
+  ("EmittedArcRuntime.retain_does", does EmittedArc.«osp_retain» [] retained),
+  ("EmittedArcRuntime.retain_body_does", (blocks.all fun h => ends (retained h) body nothing (run EmittedArc.«osp_retain_body» [.int body] h body trace)) &&
+    (heaps counts [0, 7] 0).all fun h => ends h 0 nothing (run EmittedArc.«osp_retain_body» [.int 0] h 0 trace)),
   ("EmittedArcRuntime.sole_owner_says", blocks.all fun h => layouts.all fun layout =>
     ends h body (flag (h.count == 1 && h.layout == layout)) (run EmittedArc.«osp_mem_sole_owner» [.int body, .int layout] h body trace)),
-  ("EmittedArcRuntime.set_layout_writes", ours.all fun h => layouts.all fun layout =>
-    ends (laidOut h layout) body nothing (run EmittedArc.«osp_mem_set_layout» [.int body, .int layout] h body trace)),
-  ("EmittedArcRuntime.set_layout_leaves_others", strangers.all fun (h, p) => layouts.all fun layout =>
-    ends h p nothing (run EmittedArc.«osp_mem_set_layout» [.int p, .int layout] h p trace)),
-  ("EmittedArcRuntime.nobody_brings_it_back", (ours.filter (·.count ≤ 0)).all fun h => called h mixed h),
-  ("EmittedArcRuntime.every_trace", (ours.filter (·.count == 2)).all fun h => called h mixed { h with count := 1 } &&
-    called h (mixed ++ [.drop]) { h with count := 0, handed := h.handed + 1 }),
-  ("EmittedArcRuntime.reclaimed_exactly_once", (ours.filter (·.count == 2)).all fun h =>
-    called h (mixed ++ .drop :: mixed) { h with count := 0, handed := h.handed + 1 })]
+  ("EmittedArcRuntime.set_layout_does", layouts.all fun layout => does EmittedArc.«osp_mem_set_layout» [.int layout] (laidOut · layout)),
+  ("EmittedArcRuntime.lives_until_the_last_release", traces.all fun calls' =>
+    ((ours.map (·, body)) ++ strangers).all fun (h, p) => called h p calls')]
 
 def main : IO Unit := report claims

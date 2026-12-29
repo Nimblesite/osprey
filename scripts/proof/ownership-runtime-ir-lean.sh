@@ -13,7 +13,7 @@ if [ "$1" = --fiber ]; then
   shift
   gate=fiber-ir-lean emitted=EmittedRuntime breaks=fiber-breaks object=bin/fiber_runtime.o
   shipped=(held_init held_hold held_release) modules=(EmittedFiberObject EmittedFiberLifetime) allow=()
-  axiom_free=(EmittedFiberLifetime.made_with_its_holders EmittedFiberLifetime.release_of_nothing)
+  axiom_free=(EmittedFiberLifetime.made_with_its_holders)
 else
   gate=ownership-runtime-ir-lean emitted=EmittedOwnRt breaks=ownership-breaks object=bin/memory_ownership.o
   shipped=(tracked_drop osp_retain osp_retain_body osp_ownership_share osp_mem_snapshot_hold arc_request)

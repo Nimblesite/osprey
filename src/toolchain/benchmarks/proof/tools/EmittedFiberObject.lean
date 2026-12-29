@@ -58,10 +58,11 @@ def seen {α : Type} (ran : Except Fault (α × St)) : Except Fault Seen :=
     | some blk, some cell => ⟨blk.live, blk.cells.lookup 0, blk.cells.lookup 8, blk.cells.lookup 16, cell.cells.lookup 0⟩
     | _, _ => ⟨false, none, none, none, none⟩
 
-/-- One call on the object: one more hold, or one let go. -/
+/-- One call: one more hold on the object, one let go, or a release of nothing (NULL), as after a spawn that was refused. -/
 inductive Call where
   | hold
   | release
+  | nothing
 
 /-- The compiled functions, called in this order on the object. -/
 def calls : List Call → M Unit
@@ -72,17 +73,20 @@ def calls : List Call → M Unit
   | .release :: rest => do
     let _ ← run EmittedRuntime.«held_release» [.ptr 0 0]
     calls rest
+  | .nothing :: rest => do
+    let _ ← run EmittedRuntime.«held_release» [.int 0]
+    calls rest
 
 /-- How many of the calls take a hold. -/
 def holds : List Call → Nat
   | [] => 0
   | .hold :: rest => holds rest + 1
-  | .release :: rest => holds rest
+  | .release :: rest | .nothing :: rest => holds rest
 
 /-- How many of the calls let go. -/
 def releases : List Call → Nat
   | [] => 0
-  | .hold :: rest => releases rest
+  | .hold :: rest | .nothing :: rest => releases rest
   | .release :: rest => releases rest + 1
 
 /-- The holders word after `done`, from `start`: one up for each hold, one down for each release, as a 64-bit word. -/
@@ -93,13 +97,15 @@ def afterTheLast (start : Int) : List Call → Option (List Call)
   | [] => none
   | .hold :: rest => afterTheLast (start + 1) rest
   | .release :: rest => if wrap 64 start = 1 then some rest else afterTheLast (start - 1) rest
+  | .nothing :: rest => afterTheLast start rest
 
 /-- What [CONCURRENCY-FIBER-LIFETIME] asks of any calls: the object stays, only its word counts; or the last holder let go and its own `free`
-    has freed it; or somebody called who was no holder any more, and touches memory that is gone. -/
+    has freed it; or somebody called on it who was no holder any more, and touches memory that is gone. A release of nothing changes nothing. -/
 def lifetime (start : Int) (link : Val) (free : Nat) (trace : List Call) : Except Fault Seen :=
   match afterTheLast start trace with
   | none => .ok ⟨true, some (.int (word start trace)), some link, some (.int free), none⟩
-  | some [] => .ok ⟨false, some (.int 0), some link, some (.int free), some (.int free)⟩
-  | some (_ :: _) => .error .useAfterFree
+  | some late =>
+    if late.all (· matches .nothing) then .ok ⟨false, some (.int 0), some link, some (.int free), some (.int free)⟩
+    else .error .useAfterFree
 
 end EmittedFiberObject

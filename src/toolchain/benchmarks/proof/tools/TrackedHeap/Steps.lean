@@ -254,4 +254,16 @@ macro "asks_registry " fits:term:max : tactic => `(tactic| (
     refine .on (turns (by step_all [calls rfl (asked_far _)]) rfl rfl rfl rfl rfl rfl) ?_
     rw [not_far inside]))
 
+/-- A call says what it does to every address when it says so for a block of ours and for the others. -/
+theorem for_any_address {manager : Manager} {leaves : Heap → Heap} {v : Val} {ran : Except Fault (Val × St)} (fits : Fits h p)
+    (ours : 0 < p → knows h p = true → p = h.base + 16 → Ends manager (leaves h) p (alone h) v ran)
+    (others : p = 0 ∨ knows h p = false → Ends manager h p (alone h) v ran) : Ends manager (onOurs leaves h p) p (alone h) v ran := by
+  unfold onOurs isOurs
+  by_cases some' : 0 < p
+  · cases known : knows h p with
+    | true => rw [decide_eq_true some', Bool.true_and, if_pos rfl]; exact ours some' known (fits.body some' known)
+    | false => rw [Bool.and_false, if_neg Bool.false_ne_true]; exact others (.inr known)
+  · rw [decide_eq_false some', Bool.false_and, if_neg Bool.false_ne_true]
+    exact others (.inl (Nat.eq_zero_of_not_pos some'))
+
 end TrackedHeap.Steps

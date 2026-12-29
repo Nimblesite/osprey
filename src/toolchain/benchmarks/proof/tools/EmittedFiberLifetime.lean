@@ -20,8 +20,8 @@
 
    WHAT IS SHOWN, for any 64-bit holders word, any link and any `free`, with no assumption: a new object has the holders it was
    made with (`made_with_its_holders`); under any calls of the two functions in any order it stays, but for its word, until a release
-   finds the word at one, which frees it through its own `free` (`lives_until_the_last_release`); and a release of nothing does
-   nothing (`release_of_nothing`).
+   finds the word at one, which frees it through its own `free`, and a release of nothing does nothing at any time
+   (`lives_until_the_last_release`).
 
    NOT SHOWN, so do not read it into the theorems:
    - that the callers are holders. Whether spawn, await, send, receive and select each release once for each hold is open
@@ -78,13 +78,6 @@ private theorem release (word : Int) (link : Val) (free : Nat) (log : Log) :
 theorem made_with_its_holders (holders : Int) (free : Nat) (word : Int) (link : Val) (old : Nat) (log : Log) :
     seen (run EmittedRuntime.«held_init» [.ptr 0 0, .int holders, .int free] (object true word link old log))
       = .ok ⟨true, some (.int holders), some (.int 0), some (.int free), none⟩ := by kernel_rfl
-
-/-- [CONCURRENCY-FIBER-LIFETIME] A release of nothing changes nothing, for any object that is there.
-    If false: a spawn or a channel whose creation was refused, and which so holds nothing, crashes the program when its
-    holder lets go, or the release lands on somebody's object. -/
-theorem release_of_nothing (word : Int) (link : Val) (free : Nat) (log : Log) :
-    seen (run EmittedRuntime.«held_release» [.int 0] (object true word link free log))
-      = .ok ⟨true, some (.int word), some link, some (.int free), none⟩ := by kernel_rfl
 
 /-! ### Any calls at all, in any order -/
 
@@ -152,17 +145,34 @@ private theorem release_last (start : Int) (link : Val) (free : Nat) (log : Log)
 private theorem last_leaves_zero {start : Int} (one : wrap 64 start = 1) : wrap 64 (start - 1) = 0 := by
   rw [← wrap_wrap_sub, one]; decide
 
-private theorem gone (call : Call) (rest : List Call) (word : Int) (link : Val) (free : Nat) (log : Log) :
-    calls (call :: rest) (freed word link free log) = .error .useAfterFree := by
-  cases call <;> kernel_rfl
+private theorem word_nothing (start : Int) (rest : List Call) : word start (.nothing :: rest) = word start rest := rfl
+
+private theorem after_nothing (word : Int) (link : Val) (free : Nat) (log : Log) (rest : List Call) :
+    calls (.nothing :: rest) (object true word link free log) = calls rest (object true word link free log) := by kernel_rfl
+
+private theorem late_nothing (rest : List Call) (word : Int) (link : Val) (free : Nat) (log : Log) :
+    calls (.nothing :: rest) (freed word link free log) = calls rest (freed word link free log) := by kernel_rfl
+
+/-- Calls after the last holder let go: releases of nothing do nothing, and any other call touches memory that is gone. -/
+private theorem gone (link : Val) (free : Nat) (late : List Call) : ∀ (word : Int) (log : Log),
+    seen (calls late (freed word link free log)) =
+      if late.all (· matches .nothing) then .ok ⟨false, some (.int word), some link, some (.int free), some (.int free)⟩ else .error .useAfterFree := by
+  induction late with
+  | nil => intro _ _; rfl
+  | cons call rest ih =>
+    intro word log
+    cases call with
+    | nothing => rw [late_nothing, ih]; rfl
+    | hold => kernel_rfl
+    | release => kernel_rfl
 
 /-- [CONCURRENCY-FIBER-LIFETIME] [CONCURRENCY-CHANNEL-LIFETIME] What becomes of an object under any calls of the two functions, in any
     order, from any holders word, with any link and any `free`. While no release has found one holder, every call answers, the object stays
     and nothing in it changes but its word: `start` plus the holds minus the releases. The release that finds one holder calls the function
-    that the object's `free` names, whichever that is, and hands it the object itself. A call after that touches memory that is gone.
+    that the object's `free` names, whichever that is, and hands it the object itself. A call on the object after that touches memory that is gone. A release of nothing never does anything.
     If false: a fiber or a channel is freed while an await, a send or a receive still reads it; or one that nobody holds any more stays in
     memory for ever (#359); or another function than its own frees it; or a hold or a release cuts the list of dead handles, and every
-    handle behind it is never let go. -/
+    handle behind it is never let go; or a spawn that was refused, and so holds nothing, crashes the program when its holder lets go. -/
 theorem lives_until_the_last_release (start : Int) (link : Val) (free : Nat) (trace : List Call) (log : Log) :
     seen (calls trace (object true (wrap 64 start) link free log)) = lifetime start link free trace := by
   induction trace generalizing start log with
@@ -174,9 +184,8 @@ theorem lives_until_the_last_release (start : Int) (link : Val) (free : Nat) (tr
     | release =>
       by_cases one : wrap 64 start = 1
       · rw [after_release (release_last start link free log one), last_leaves_zero one, lifetime, afterTheLast, if_pos one]
-        cases rest with
-        | nil => rfl
-        | cons call rest => rw [gone]; rfl
+        exact gone link free rest 0 _
       · rw [after_release (release_more start link free log one), ih, lifetime, lifetime, afterTheLast, if_neg one, word_release]
+    | nothing => rw [after_nothing, ih, lifetime, lifetime, afterTheLast, word_nothing]
 
 end EmittedFiberLifetime

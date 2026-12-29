@@ -12,7 +12,7 @@ def frees : List Nat := [7, 0, 4198400]
 
 /-- Every list of up to four calls. -/
 def traces : List (List Call) :=
-  let longer := fun shorter => [] :: shorter.flatMap fun trace => [Call.hold :: trace, Call.release :: trace]
+  let longer := fun shorter => [] :: shorter.flatMap fun trace => [Call.hold :: trace, .release :: trace, .nothing :: trace]
   longer (longer (longer (longer [[]])))
 
 def answers (ran claimed : Except Fault Seen) : Bool :=
@@ -28,9 +28,6 @@ def claims : List (String × Bool) := [
   ("EmittedFiberLifetime.made_with_its_holders", objects fun w link free => [1, 2].all fun holders =>
     answers (seen (run EmittedRuntime.«held_init» [.ptr 0 0, .int holders, .int free] (object true w link 5 [])))
       (.ok ⟨true, some (.int holders), some (.int 0), some (.int free), none⟩)),
-  ("EmittedFiberLifetime.release_of_nothing", objects fun w link free =>
-    answers (seen (run EmittedRuntime.«held_release» [.int 0] (object true w link free [])))
-      (.ok ⟨true, some (.int w), some link, some (.int free), none⟩)),
   ("EmittedFiberLifetime.lives_until_the_last_release", objects fun w link free => traces.all fun trace =>
     answers (seen (calls trace (object true w link free []))) (lifetime w link free trace))]
 

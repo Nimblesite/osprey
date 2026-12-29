@@ -76,14 +76,8 @@ local macro "one_sharer_more " fits:term:max ppSpace owned:term:max : tactic => 
 
 /-! ### `tracked_drop` -/
 
-/-- `osp_ownership_free` on a block of ours: the one owner's free asks for the reclaim, a moving block passes to the version that took it, a
-    handle loses one sharer, and a kept, parked or pinned block stays as it is.
-    Given fits: src/toolchain/compiler/runtime/memory_arc_registry.h#arc_window_open (the first page; the other words are C types, and addresses below 2^20 name globals here)
-    Given some': src/toolchain/compiler/runtime/memory_tracked_heap.h#tracked_drop (NULL returns first)
-    Given known: src/toolchain/compiler/runtime/memory_arc_registry.h#arc_holds (it asks; for any other address see `free_leaves_others`)
-    Given body: src/toolchain/compiler/runtime/memory_arc_registry.h#arc_insert (only bodies are entered, 16 bytes past their header)
-    If false: a block is reclaimed under the version that took it or under a sharer, or it leaks. -/
-theorem free_lets_go (fits : Fits h p) (some' : 0 < p) (known : knows h p = true) (body : p = h.base + 16) (log : Trace) :
+/-- `free_does` for a block of ours. -/
+private theorem free_lets_go (fits : Fits h p) (some' : 0 < p) (known : knows h p = true) (body : p = h.base + 16) (log : Trace) :
     Ends .ownership (freed h) p (alone h) (.int 0) (run EmittedOwnRt.«tracked_drop» [.int p] h p log) := by
   asks_about fits some'
   all_goals
@@ -122,13 +116,19 @@ theorem free_lets_go (fits : Fits h p) (some' : 0 < p) (known : knows h p = true
         if_neg fun handle : 16 < h.count => owned (Int.lt_trans (by decide) handle)]
       leaves_nothing h
 
-/-- `osp_ownership_free` on NULL or on an address that the registry doesn't know changes nothing and gives the lock back.
-    Given fits: src/toolchain/compiler/runtime/memory_arc_registry.h#arc_window_open (the first page; the other words are C types, and addresses below 2^20 name globals here)
-    Given other: src/toolchain/compiler/runtime/memory_tracked_heap.h#tracked_drop (it asks; for a block of ours see `free_lets_go`)
-    If false: a literal or a foreign pointer has its bytes changed as if it had a header. -/
-theorem free_leaves_others (fits : Fits h p) (other : p = 0 ∨ knows h p = false) (log : Trace) :
+/-- `free_does` for any other address. -/
+private theorem free_leaves_others (fits : Fits h p) (other : p = 0 ∨ knows h p = false) (log : Trace) :
     Ends .ownership h p (alone h) (.int 0) (run EmittedOwnRt.«tracked_drop» [.int p] h p log) := by
   leaves_others fits other
+
+/-- `osp_ownership_free` on any address. For a block of ours the one owner's free asks for the reclaim, a moving block passes to the
+    version that took it, a handle loses one sharer, and a kept, parked or pinned block stays as it is. On NULL or on an address that the registry doesn't know it changes nothing.
+    Given fits: src/toolchain/compiler/runtime/memory_arc_registry.h#arc_window_open (what `Fits` lists: C types, the first page, and that
+    `arc_insert` enters only bodies; addresses below 2^20 name globals here)
+    If false: a block is reclaimed under the version that took it or under a sharer, or it leaks; or a literal or a foreign pointer has its bytes changed as if it had a header. -/
+theorem free_does (fits : Fits h p) (log : Trace) :
+    Ends .ownership (onOurs freed h p) p (alone h) (.int 0) (run EmittedOwnRt.«tracked_drop» [.int p] h p log) :=
+  for_any_address fits (fun some' known body => free_lets_go fits some' known body log) fun other => free_leaves_others fits other log
 
 /-! ### `osp_retain` and `osp_retain_body` -/
 
@@ -166,54 +166,57 @@ local macro "takes_it " fits:term:max ppSpace body:term:max ppSpace steps:term:m
           rw [if_neg moving]
           leaves_nothing h))
 
-/-- `osp_retain` on a block of ours: an owned block starts moving to the new version, and one that already moves is kept to the end of the
-    run, because no one could tell whose free is the last. A handle gets one sharer more. A parked or pinned block stays as it is.
-    Given fits: src/toolchain/compiler/runtime/memory_arc_registry.h#arc_window_open (the first page; the other words are C types, and addresses below 2^20 name globals here)
-    Given some': src/toolchain/compiler/runtime/memory_ownership.c#osp_retain (NULL returns first)
-    Given known: src/toolchain/compiler/runtime/memory_arc_registry.h#arc_holds (it asks; for any other address see `retain_leaves_others`)
-    Given body: src/toolchain/compiler/runtime/memory_arc_registry.h#arc_insert (only bodies are entered, 16 bytes past their header)
-    If false: the source's free takes the block from under the new version, or two versions free it. -/
-theorem retain_takes (fits : Fits h p) (some' : 0 < p) (known : knows h p = true) (body : p = h.base + 16) (log : Trace) :
+/-- `retain_does` for a block of ours. -/
+private theorem retain_takes (fits : Fits h p) (some' : 0 < p) (known : knows h p = true) (body : p = h.base + 16) (log : Trace) :
     Ends .ownership (taken h) p (alone h) (.int 0) (run EmittedOwnRt.«osp_retain» [.int p] h p log) := by
   asks_about fits some'
   all_goals
     is_ours known
     takes_it fits body (by step_all [to_count fits body rfl rfl, loads rfl (load_count fits)])
 
-/-- `osp_retain` on NULL or on an address that the registry doesn't know changes nothing and gives the lock back.
-    Given fits: src/toolchain/compiler/runtime/memory_arc_registry.h#arc_window_open (the first page; the other words are C types, and addresses below 2^20 name globals here)
-    Given other: src/toolchain/compiler/runtime/memory_ownership.c#osp_retain (it asks; for a block of ours see `retain_takes`)
-    If false: a literal or a foreign pointer has its bytes changed as if it had a header. -/
-theorem retain_leaves_others (fits : Fits h p) (other : p = 0 ∨ knows h p = false) (log : Trace) :
+/-- `retain_does` for any other address. -/
+private theorem retain_leaves_others (fits : Fits h p) (other : p = 0 ∨ knows h p = false) (log : Trace) :
     Ends .ownership h p (alone h) (.int 0) (run EmittedOwnRt.«osp_retain» [.int p] h p log) := by
   leaves_others fits other
 
-/-- `osp_retain_body`, which doesn't ask the registry: on a body it does what `osp_retain` does.
-    Given fits: src/toolchain/compiler/runtime/memory_arc_registry.h#arc_window_open (the first page; the other words are C types, and addresses below 2^20 name globals here)
-    Given body: src/toolchain/compiler/runtime/list_runtime.c#prepend_covered (it and the other callers in the list runtime hand it nodes that `alloc_node` made)
-    If false: a list's node is freed under the new version of the list, or its count is changed without the lock. -/
-theorem retain_body_takes (fits : Fits h p) (body : p = h.base + 16) (log : Trace) :
+/-- `osp_retain` on any address. An owned block of ours starts moving to the new version, and one that already moves is kept to the end of
+    the run, because no one could tell whose free is the last. A handle gets one sharer more. A parked or pinned block stays as it is.
+    On NULL or on an address that the registry doesn't know it changes nothing.
+    Given fits: src/toolchain/compiler/runtime/memory_arc_registry.h#arc_window_open (what `Fits` lists: C types, the first page, and that
+    `arc_insert` enters only bodies; addresses below 2^20 name globals here)
+    If false: the source's free takes the block from under the new version, or two versions free it; or a literal or a foreign pointer has its bytes changed as if it had a header. -/
+theorem retain_does (fits : Fits h p) (log : Trace) :
+    Ends .ownership (onOurs taken h p) p (alone h) (.int 0) (run EmittedOwnRt.«osp_retain» [.int p] h p log) :=
+  for_any_address fits (fun some' known body => retain_takes fits some' known body log) fun other => retain_leaves_others fits other log
+
+/-- `retain_body_does` for a body. -/
+private theorem retain_body_takes (fits : Fits h p) (body : p = h.base + 16) (log : Trace) :
     Ends .ownership (taken h) p (alone h) (.int 0) (run EmittedOwnRt.«osp_retain_body» [.int p] h p log) := by
   refine .on (turns (by step_all []) rfl rfl rfl rfl rfl rfl) ?_
   rw [real_address (body ▸ Nat.succ_pos _) fits, if_neg Bool.false_ne_true]
   refine takes_lock 13 (by step_all [loads rfl load_threads]) rfl rfl rfl rfl rfl rfl rfl rfl rfl fun log j => ?_
   takes_it fits body (by step_all [to_count fits body rfl rfl, loads rfl (load_count fits)])
 
-/-- `osp_retain_body` on NULL reads and changes nothing.
-    If false: a program that copies an absent value crashes. -/
-theorem retain_body_null (log : Trace) : Ends .ownership h 0 (alone h) (.int 0) (run EmittedOwnRt.«osp_retain_body» [.int 0] h 0 log) :=
+/-- `retain_body_does` for NULL. -/
+private theorem retain_body_null (log : Trace) : Ends .ownership h 0 (alone h) (.int 0) (run EmittedOwnRt.«osp_retain_body» [.int 0] h 0 log) :=
   .on (turns (by step_all []) rfl rfl rfl rfl rfl rfl) (.on (answers (by step_all []) rfl) (.now rfl rfl))
+
+/-- `osp_retain_body`, which doesn't ask the registry, does on a body what `osp_retain` does, and nothing on NULL.
+    Given fits: src/toolchain/compiler/runtime/memory_arc_registry.h#arc_window_open (what `Fits` lists: C types, the first page, and that
+    `arc_insert` enters only bodies; addresses below 2^20 name globals here)
+    Given body: src/toolchain/compiler/runtime/list_runtime.c#prepend_covered (it and the other callers in the list runtime hand it nodes that `alloc_node` made)
+    If false: a list's node is freed under the new version of the list, or its count is changed without the lock, or a program that copies
+    an absent value crashes. -/
+theorem retain_body_does (fits : Fits h p) (body : p = 0 ∨ p = h.base + 16) (log : Trace) :
+    Ends .ownership (if p = 0 then h else taken h) p (alone h) (.int 0) (run EmittedOwnRt.«osp_retain_body» [.int p] h p log) := by
+  by_cases null : p = 0
+  · rw [if_pos null]; subst null; exact retain_body_null log
+  · rw [if_neg null]; exact retain_body_takes fits (body.resolve_left null) log
 
 /-! ### `osp_ownership_share` -/
 
-/-- `osp_ownership_share` on a block of ours: a handle gets one sharer more. Any other block is one that the compiler should have refused, so it
-    is kept to the end of the run. A parked or pinned block stays as it is.
-    Given fits: src/toolchain/compiler/runtime/memory_arc_registry.h#arc_window_open (the first page; the other words are C types, and addresses below 2^20 name globals here)
-    Given some': src/toolchain/compiler/runtime/memory_ownership.c#osp_ownership_share (NULL returns first)
-    Given known: src/toolchain/compiler/runtime/memory_arc_registry.h#arc_holds (it asks; for any other address see `share_leaves_others`)
-    Given body: src/toolchain/compiler/runtime/memory_arc_registry.h#arc_insert (only bodies are entered, 16 bytes past their header)
-    If false: a fiber or a channel is freed under a sharer, or a block with two owners is freed twice. -/
-theorem share_adds_sharer (fits : Fits h p) (some' : 0 < p) (known : knows h p = true) (body : p = h.base + 16) (log : Trace) :
+/-- `share_does` for a block of ours. -/
+private theorem share_adds_sharer (fits : Fits h p) (some' : 0 < p) (known : knows h p = true) (body : p = h.base + 16) (log : Trace) :
     Ends .ownership (shared h) p (alone h) (.int 0) (run EmittedOwnRt.«osp_ownership_share» [.int p] h p log) := by
   asks_about fits some'
   all_goals
@@ -243,24 +246,24 @@ theorem share_adds_sharer (fits : Fits h p) (some' : 0 < p) (known : knows h p =
         · rw [decide_eq_false already, if_neg Bool.false_ne_true, if_neg already]
           keeps_it fits
 
-/-- `osp_ownership_share` on NULL or on an address that the registry doesn't know changes nothing and gives the lock back.
-    Given fits: src/toolchain/compiler/runtime/memory_arc_registry.h#arc_window_open (the first page; the other words are C types, and addresses below 2^20 name globals here)
-    Given other: src/toolchain/compiler/runtime/memory_ownership.c#osp_ownership_share (it asks; for a block of ours see `share_adds_sharer`)
-    If false: a literal or a foreign pointer has its bytes changed as if it had a header. -/
-theorem share_leaves_others (fits : Fits h p) (other : p = 0 ∨ knows h p = false) (log : Trace) :
+/-- `share_does` for any other address. -/
+private theorem share_leaves_others (fits : Fits h p) (other : p = 0 ∨ knows h p = false) (log : Trace) :
     Ends .ownership h p (alone h) (.int 0) (run EmittedOwnRt.«osp_ownership_share» [.int p] h p log) := by
   leaves_others fits other
 
+/-- `osp_ownership_share` on any address. A handle of ours gets one sharer more. Any other block is one that the compiler should have
+    refused, so it is kept to the end of the run. A parked or pinned block stays as it is. On NULL or on an address that the registry doesn't know it changes nothing.
+    Given fits: src/toolchain/compiler/runtime/memory_arc_registry.h#arc_window_open (what `Fits` lists: C types, the first page, and that
+    `arc_insert` enters only bodies; addresses below 2^20 name globals here)
+    If false: a fiber or a channel is freed under a sharer, or a block with two owners is freed twice; or a literal or a foreign pointer has its bytes changed as if it had a header. -/
+theorem share_does (fits : Fits h p) (log : Trace) :
+    Ends .ownership (onOurs shared h p) p (alone h) (.int 0) (run EmittedOwnRt.«osp_ownership_share» [.int p] h p log) :=
+  for_any_address fits (fun some' known body => share_adds_sharer fits some' known body log) fun other => share_leaves_others fits other log
+
 /-! ### `osp_mem_snapshot_hold` -/
 
-/-- `osp_mem_snapshot_hold` on a block of ours: an owned block gets its first sharer whatever its layout, one with sharers gets one more, and
-    any other that is neither parked nor pinned is kept to the end of the run.
-    Given fits: src/toolchain/compiler/runtime/memory_arc_registry.h#arc_window_open (the first page; the other words are C types, and addresses below 2^20 name globals here)
-    Given some': src/toolchain/compiler/runtime/memory_ownership.c#osp_mem_snapshot_hold (NULL returns first)
-    Given known: src/toolchain/compiler/runtime/memory_arc_registry.h#arc_holds (it asks; for any other address see `hold_leaves_others`)
-    Given body: src/toolchain/compiler/runtime/memory_arc_registry.h#arc_insert (only bodies are entered, 16 bytes past their header)
-    If false: a handler environment is freed under the fiber that inherited it. -/
-theorem hold_adds_sharer (fits : Fits h p) (some' : 0 < p) (known : knows h p = true) (body : p = h.base + 16) (log : Trace) :
+/-- `hold_does` for a block of ours. -/
+private theorem hold_adds_sharer (fits : Fits h p) (some' : 0 < p) (known : knows h p = true) (body : p = h.base + 16) (log : Trace) :
     Ends .ownership (held h) p (alone h) (.int 0) (run EmittedOwnRt.«osp_mem_snapshot_hold» [.int p] h p log) := by
   asks_about fits some'
   all_goals
@@ -291,13 +294,19 @@ theorem hold_adds_sharer (fits : Fits h p) (some' : 0 < p) (known : knows h p = 
         · rw [decide_eq_false stays, if_neg Bool.false_ne_true, if_neg stays]
           keeps_it fits
 
-/-- `osp_mem_snapshot_hold` on NULL or on an address that the registry doesn't know changes nothing and gives the lock back.
-    Given fits: src/toolchain/compiler/runtime/memory_arc_registry.h#arc_window_open (the first page; the other words are C types, and addresses below 2^20 name globals here)
-    Given other: src/toolchain/compiler/runtime/memory_ownership.c#osp_mem_snapshot_hold (it asks; for a block of ours see `hold_adds_sharer`)
-    If false: a literal or a foreign pointer has its bytes changed as if it had a header. -/
-theorem hold_leaves_others (fits : Fits h p) (other : p = 0 ∨ knows h p = false) (log : Trace) :
+/-- `hold_does` for any other address. -/
+private theorem hold_leaves_others (fits : Fits h p) (other : p = 0 ∨ knows h p = false) (log : Trace) :
     Ends .ownership h p (alone h) (.int 0) (run EmittedOwnRt.«osp_mem_snapshot_hold» [.int p] h p log) := by
   leaves_others fits other
+
+/-- `osp_mem_snapshot_hold` on any address. An owned block of ours gets its first sharer whatever its layout, one with sharers gets one more,
+    and any other that is neither parked nor pinned is kept to the end of the run. On NULL or on an address that the registry doesn't know it changes nothing.
+    Given fits: src/toolchain/compiler/runtime/memory_arc_registry.h#arc_window_open (what `Fits` lists: C types, the first page, and that
+    `arc_insert` enters only bodies; addresses below 2^20 name globals here)
+    If false: a handler environment is freed under the fiber that inherited it; or a literal or a foreign pointer has its bytes changed as if it had a header. -/
+theorem hold_does (fits : Fits h p) (log : Trace) :
+    Ends .ownership (onOurs held h p) p (alone h) (.int 0) (run EmittedOwnRt.«osp_mem_snapshot_hold» [.int p] h p log) :=
+  for_any_address fits (fun some' known body => hold_adds_sharer fits some' known body log) fun other => hold_leaves_others fits other log
 
 /-! ### `arc_request` -/
 

@@ -64,11 +64,14 @@ inductive Call where
   | retain
   | drop
 
-/-- The compiled functions, called in this order on the block with the body `p`. -/
+def Call.function : Call → Nat
+  | .retain => EmittedArc.«osp_retain»
+  | .drop => EmittedArc.«tracked_drop»
+
+/-- The compiled functions, called in this order on the address `p`. -/
 def calls (far : Int) (p : Nat) : List Call → M Unit
   | [] => pure ()
-  | .retain :: rest => do let _ ← call far p EmittedArc.«osp_retain» [.int p]; calls far p rest
-  | .drop :: rest => do let _ ← call far p EmittedArc.«tracked_drop» [.int p]; calls far p rest
+  | what :: rest => do let _ ← call far p what.function [.int p]; calls far p rest
 
 /-! ### What the functions are for -/
 
@@ -83,6 +86,28 @@ def retained (h : Heap) : Heap := { h with count := oneMore h.count }
     string may hold an embedded NUL, unless it is set. -/
 def laidOut (h : Heap) (layout : Int) : Heap :=
   { h with layout, mark := if bitsOf layout % 2 ^ 8 = 7 ∧ asSigned 8 h.mark = 0 then 1 else h.mark }
+
+/-- What one call makes of a block. -/
+def Call.leaves : Call → Heap → Heap
+  | .retain => retained
+  | .drop => dropped
+
+/-- The heap after those calls on a block, one after another. -/
+def after : List Call → Heap → Heap
+  | [], h => h
+  | what :: rest, h => after rest (what.leaves h)
+
+/-- From so many owners, at least one: how many are left after those calls, and how often the last one let go. Then nothing counts any
+    more. One owner more than the count can hold pins the block (-1), and then nothing counts either. -/
+def owners (count : Int) : List Call → Int × Int
+  | [] => (count, 0)
+  | .retain :: rest => if count = 2147483647 then (-1, 0) else owners (count + 1) rest
+  | .drop :: rest => if count = 1 then (0, 1) else owners (count - 1) rest
+
+/-- What [GC-ARC-PERCEUS] asks of any calls on a block: the count is the number of owners left, and the block is handed to the reclaim when
+    the last one lets go, once. A block that nobody owns, parked or pinned, stays as it is. -/
+def lifetime (trace : List Call) (h : Heap) : Heap :=
+  if 0 < h.count then { h with count := (owners h.count trace).1, handed := h.handed + (owners h.count trace).2 } else h
 
 /-! ### ARC's own word, and `g_heap_mt` -/
 

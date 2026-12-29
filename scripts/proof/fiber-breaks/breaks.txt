@@ -28,4 +28,4 @@ blind-hold | handle_lifetime.h | held_hold | s/atomic_fetch_add.*;/atomic_store(
 hold-cuts-list | handle_lifetime.h | held_hold | s/(atomic_fetch_add.*;)/\1 held->dead_next = NULL;/ | lives_until_the_last_release
 
 # A release of nothing that isn't asked about.
-null-is-read | handle_lifetime.h | held_release | s/held && // | release_of_nothing
+null-is-read | handle_lifetime.h | held_release | s/held && // | lives_until_the_last_release
