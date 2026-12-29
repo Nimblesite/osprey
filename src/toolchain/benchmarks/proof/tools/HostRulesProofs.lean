@@ -36,6 +36,24 @@ theorem win_mode_bits_exact (readonly directory : Bool) :
     winModeBits readonly directory &&& 511 = winModeBits readonly directory := by
   cases readonly <;> cases directory <;> decide
 
+/-- The claim above leaves no choice: the three masks together are all nine bits, and it says what is under each. -/
+private theorem win_mode_bits_exact_only (mode : Bool → Bool → Int64)
+    (claim : ∀ readonly directory : Bool,
+      mode readonly directory &&& 146 = (if readonly then 0 else 146) ∧
+      mode readonly directory &&& 292 = 292 ∧
+      mode readonly directory &&& 73 = (if directory then 73 else 0) ∧
+      mode readonly directory &&& 511 = mode readonly directory) : mode = winModeBits := by
+  funext readonly directory
+  have here := claim readonly directory
+  have there := win_mode_bits_exact readonly directory
+  have both : ∀ m n x y : Int64, x &&& m = y &&& m → x &&& n = y &&& n → x &&& (m ||| n) = y &&& (m ||| n) := by
+    intro m n x y one other
+    simp only [← Int64.toBitVec_inj, Int64.toBitVec_and, Int64.toBitVec_or, BitVec.and_or_distrib_left] at *
+    rw [one, other]
+  have all := both _ 73 _ _ (both 146 292 _ _ (here.1.trans there.1.symm) (here.2.1.trans there.2.1.symm))
+    (here.2.2.1.trans there.2.2.1.symm)
+  exact here.2.2.2.symm.trans (all.trans there.2.2.2)
+
 /-- `secureRandomBytes` accepts a count exactly when it is a size of at most 65536 bytes, and the block it then asks
     the allocator for is never empty and otherwise holds exactly the bytes drawn.
     If this is false: a negative count is turned into a huge size and the draw runs past the block, a count above the
