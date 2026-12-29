@@ -26,6 +26,7 @@ pub mod figures;
 pub mod fitted;
 pub mod gates;
 pub mod generated;
+pub mod history;
 pub mod ir;
 pub mod ir_text;
 pub mod kinds;

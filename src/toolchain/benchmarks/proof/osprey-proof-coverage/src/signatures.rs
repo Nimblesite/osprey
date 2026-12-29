@@ -5,6 +5,7 @@
 //! changed proof or changed code voids it, and it brings a break of the shipped
 //! code. Every run applies that break, and the theorem has to become false.
 //!
+//! Who signed and who wrote is held by [`crate::history`], also after a squash merge.
 //! A session id in a commit is only a claim. It stops careless and stale
 //! signatures, and nobody who sets out to lie. The breaks carry the weight.
 
@@ -14,12 +15,11 @@ use crate::breaks;
 use crate::evidence;
 use crate::gates::{self, read, Gate};
 use crate::generated::{stem, without_comments};
+use crate::history::{git, Change, SESSION};
 use crate::manifest::{self, Entry};
 use crate::{refusals, vacuous};
 use std::collections::{BTreeMap, BTreeSet};
-use std::io::Write as _;
 use std::path::Path;
-use std::process::{Command, Stdio};
 
 /// What a signature is, and `| adds: ...` for a theorem that the tool takes for its definition written again.
 const FORM: &str = "proof file#theorem | function | signer | proof hash | code hash | break | input | lazy: break input | given: what makes each assumption true | proves: what it says of the shipped code | valid: why that holds";
@@ -52,8 +52,6 @@ const RESTATES: &str = "the theorem looks like its definition written again, and
 const UNEXPLAINED: &str = "its comment does not say what goes wrong for a user if it is false";
 /// How many agents have to sign.
 const NEEDED: usize = 2;
-/// What a session id starts with, in a commit and in a signature.
-const SESSION: &str = "session_";
 /// What every list of signatures has to say about them.
 pub const LIMIT: &str = "A signer's session id is only a claim: the breaks and the checks of this run carry the weight.";
 
@@ -433,6 +431,30 @@ fn beside(repo: &Path, text: &str) -> Vec<String> {
         .collect()
 }
 
+/// The file that the code of `gate` is compiled from.
+fn gate_source(gate: &Gate) -> &str {
+    match &gate.target {
+        gates::Target::Runtime { file, .. } => file,
+        gates::Target::Program { program, .. } => program,
+    }
+}
+
+/// Every file whose authors may not sign: the proofs, and the code they are about.
+///
+/// # Errors
+/// When the manifest cannot be read.
+pub fn written(repo: &Path, gates: &[Gate]) -> Result<BTreeSet<String>, String> {
+    let mut files = BTreeSet::new();
+    for entry in manifest::load(repo)? {
+        if entry.kind == manifest::PROVES_SOURCE {
+            files.extend([entry.path, entry.evidence]);
+        } else if let Some(gate) = gates.iter().find(|g| g.modules.contains(&entry.path)) {
+            files.extend([entry.path, gate_source(gate).to_owned()]);
+        }
+    }
+    Ok(files)
+}
+
 /// What somebody signs when they sign a theorem of one proof file.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Signed {
@@ -443,8 +465,10 @@ pub struct Signed {
     /// By theorem, the hash of what it says and the hash of the definitions that it
     /// speaks of, as Lean holds them. Nothing beside them in either file counts.
     pub claims: BTreeMap<String, (String, String)>,
-    /// Every session that wrote on the proof or on that code.
-    authors: BTreeSet<String>,
+    /// Every session that wrote on the proof or on that code, or why nobody can say it.
+    authors: Result<BTreeSet<String>, String>,
+    /// What is not on `main` yet.
+    change: Change,
 }
 
 impl Signed {
@@ -470,11 +494,7 @@ impl Signed {
             for file in &gate.emitted {
                 code.push_str(&evidence::read(repo, file)?);
             }
-            let from = match &gate.target {
-                gates::Target::Runtime { file, .. } => file,
-                gates::Target::Program { program, .. } => program,
-            };
-            (from.clone(), code)
+            (gate_source(gate).to_owned(), code)
         };
         let mut proof = String::new();
         let mut files = vec![entry.path.clone()];
@@ -489,16 +509,13 @@ impl Signed {
             }
             proof.push_str(&text);
         }
-        let messages = git(
-            repo,
-            &["log", "--format=%B", "--", &entry.path, &written],
-            "",
-        )?;
+        let change = Change::of(repo)?;
         Ok(Self {
             proof_hash: hash(repo, &proof)?,
             code_hash: hash(repo, &code)?,
             claims: claims(repo, entry)?,
-            authors: sessions(&messages),
+            authors: change.authors(repo, &[&entry.path, &written])?,
+            change,
         })
     }
 
@@ -519,28 +536,17 @@ impl Signed {
         if one.code_hash != self.code_hash && one.code_hash != speaks_of {
             return void("the code has changed since");
         }
-        if self.authors.contains(&one.signer) {
-            return void("the signer wrote on the proof or on the code");
+        match &self.authors {
+            Err(gap) => return void(gap),
+            Ok(authors) if authors.contains(&one.signer) => {
+                return void("the signer wrote on the proof or on the code");
+            }
+            Ok(_) => {}
         }
-        // The oldest commit that brought this very line.
-        let messages = git(
-            repo,
-            &[
-                "log",
-                "--format=%H%n%B%x00",
-                "-S",
-                &one.line,
-                "--",
-                SIGNATURES,
-            ],
-            "",
-        )?;
-        let first = messages
-            .trim_end_matches(['\0', '\n'])
-            .rsplit('\0')
-            .next()
-            .unwrap_or_default();
-        if !sessions(first).contains(&one.signer) {
+        if !self
+            .change
+            .brought(repo, SIGNATURES, &one.line, &one.signer)?
+        {
             return void("another session committed it, or nobody did");
         }
         let path = one.theorem.split_once('#').map_or("", |(path, _)| path);
@@ -594,15 +600,6 @@ fn applied(repo: &Path) -> Result<String, String> {
     }
 }
 
-/// Every session id in the messages of some commits.
-fn sessions(messages: &str) -> BTreeSet<String> {
-    messages
-        .split(|c: char| !c.is_ascii_alphanumeric() && c != '_')
-        .filter(|word| word.starts_with(SESSION))
-        .map(str::to_owned)
-        .collect()
-}
-
 /// Whether a function with parameters of these types takes flags and nothing else.
 /// It has no ordinary input, so its breaks have to change different answers.
 fn only_flags(types: &str) -> bool {
@@ -653,26 +650,4 @@ pub fn hash(repo: &Path, text: &str) -> Result<String, String> {
     let lines = text.lines().map(str::trim_end).filter(|l| !l.is_empty());
     let text: String = lines.flat_map(|l| [l, "\n"]).collect();
     git(repo, &["hash-object", "--stdin"], &text).map(|h| h.trim().to_owned())
-}
-
-fn git(repo: &Path, args: &[&str], input: &str) -> Result<String, String> {
-    let failed = |e: &dyn std::fmt::Display| format!("git {}: {e}", args.join(" "));
-    let mut child = Command::new("git")
-        .arg("-C")
-        .arg(repo)
-        .args(args)
-        .stdin(Stdio::piped())
-        .stdout(Stdio::piped())
-        .stderr(Stdio::piped())
-        .spawn()
-        .map_err(|e| failed(&e))?;
-    if let Some(mut stdin) = child.stdin.take() {
-        stdin.write_all(input.as_bytes()).map_err(|e| failed(&e))?;
-    }
-    let output = child.wait_with_output().map_err(|e| failed(&e))?;
-    if output.status.success() {
-        Ok(String::from_utf8_lossy(&output.stdout).into_owned())
-    } else {
-        Err(failed(&String::from_utf8_lossy(&output.stderr).trim()))
-    }
 }

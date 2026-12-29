@@ -33,6 +33,8 @@ mod rust_crate;
 mod scores;
 #[path = "cases/signatures.rs"]
 mod signatures;
+#[path = "cases/squash.rs"]
+mod squash;
 #[path = "cases/sum.rs"]
 mod sum;
 #[path = "cases/table.rs"]

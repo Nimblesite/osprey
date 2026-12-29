@@ -17,6 +17,9 @@ copy=$(mktemp -d)
 trap 'rm -rf "$copy"' EXIT
 GIT_LFS_SKIP_SMUDGE=1 git clone -q --shared "$root" "$copy/osprey"
 cd "$copy/osprey"
+# What main has was checked before it merged [PROOF-GUARD-AUTHORS]. The copy takes its main from this checkout, not from GitHub.
+git update-ref -d refs/remotes/origin/main
+! git -C "$root" rev-parse -q --verify refs/remotes/origin/main > /dev/null || git update-ref refs/remotes/origin/main "$(git -C "$root" rev-parse refs/remotes/origin/main)"
 mkdir -p target
 ln -s "$root/target/release" target/release
 (cd "$root/$tools" && lake env true)

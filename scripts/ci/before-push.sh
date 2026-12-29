@@ -11,6 +11,8 @@ mkdir -p "$logs"
 
 planted() { bash scripts/proof/proof-guard-tested.sh; }
 guard() { bash scripts/proof/proof-guard.sh; }
+# [PROOF-GUARD-AUTHORS]: a squash merge loses who wrote a proof unless authors.txt says it.
+authors() { cargo run --quiet --release --manifest-path src/toolchain/Cargo.toml -p osprey-proof-coverage --bin proof-coverage -- authors --check; }
 # [CI-SPEC-LINKS]: the website clicks every one of them, thirty minutes later.
 links() { node --test scripts/ci/spec-links.test.mjs && node scripts/ci/spec-links.mjs; }
 format() { cargo fmt --manifest-path src/toolchain/Cargo.toml --all --check; }
@@ -48,7 +50,7 @@ goldens() {
   return "$bad"
 }
 
-checks=(format links planted guard thresholds programs corpus goldens)
+checks=(format links planted guard authors thresholds programs corpus goldens)
 declare -A running
 for check in "${checks[@]}"; do "$check" > "$logs/$check.log" 2>&1 & running[$check]=$!; done
 failed=0
