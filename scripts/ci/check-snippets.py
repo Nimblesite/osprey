@@ -44,7 +44,7 @@ def text(path):
 def run(command):
     match spawnProcess(command, ignore):
         case Success(value=handle):
-            code = awaitProcess(handle)
+            code = unwrap_or(awaitProcess(handle), -1)
             cleanupProcess(handle)
             return code
         case Error:

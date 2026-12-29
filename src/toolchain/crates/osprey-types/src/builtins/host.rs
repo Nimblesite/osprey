@@ -94,26 +94,26 @@ pub(super) fn transport(e: &mut TypeEnv) {
 
 pub(super) fn terminal(e: &mut TypeEnv) {
     mono(e, "termReadKey", vec![], res(s()));
-    mono(e, "termRawMode", vec![i()], u());
-    mono(e, "termCols", vec![], i());
-    mono(e, "termRows", vec![], i());
-    mono(e, "termClear", vec![], i());
-    mono(e, "termMoveCursor", vec![i(), i()], i());
-    mono(e, "termHideCursor", vec![], i());
-    mono(e, "termShowCursor", vec![], i());
+    mono(e, "termRawMode", vec![i()], res(u()));
+    mono(e, "termCols", vec![], res(i()));
+    mono(e, "termRows", vec![], res(i()));
+    mono(e, "termClear", vec![], res(i()));
+    mono(e, "termMoveCursor", vec![i(), i()], res(i()));
+    mono(e, "termHideCursor", vec![], res(i()));
+    mono(e, "termShowCursor", vec![], res(i()));
     processes(e);
 }
 
 fn processes(e: &mut TypeEnv) {
     // External process control [BUILTIN-PROCESS]: spawning can fail before a
-    // handle exists; await and cleanup operate on a successful handle.
+    // handle exists, and await on a handle that is dead or in its own callback.
     mono(
         e,
         "spawnProcess",
         vec![s(), Type::fun(vec![i(), i(), s()], u())],
         res(i()),
     );
-    mono(e, "awaitProcess", vec![i()], i());
+    mono(e, "awaitProcess", vec![i()], res(i()));
     mono(e, "cleanupProcess", vec![i()], u());
     // [BUILTIN-PROCESS-KILL] Ends the process and its whole tree; Error for a
     // handle never issued or already released.

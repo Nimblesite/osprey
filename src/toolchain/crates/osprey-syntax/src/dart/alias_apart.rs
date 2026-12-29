@@ -292,7 +292,7 @@ impl Scan<'_> {
                 Change::Name(name, _) => {
                     let _new = writes.names.insert(name.clone());
                 }
-                Change::Resized(_) => {}
+                Change::Touched(..) => {}
             }
         }
         writes

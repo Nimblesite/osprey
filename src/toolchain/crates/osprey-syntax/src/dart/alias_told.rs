@@ -36,7 +36,7 @@ impl Cell {
         matches!(self, Self::Field(objs, field) if field == name && objs.contains(of))
     }
 
-    fn is_name(&self, name: &str) -> bool {
+    pub(super) fn is_name(&self, name: &str) -> bool {
         matches!(self, Self::Name(known) if known == name)
     }
 }

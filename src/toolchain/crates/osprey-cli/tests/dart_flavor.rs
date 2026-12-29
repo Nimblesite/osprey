@@ -13,6 +13,8 @@ mod calls_in_catch;
 mod casts;
 #[path = "dart_flavor/caught_by_class.rs"]
 mod caught_by_class;
+#[path = "dart_flavor/changed_while_looping.rs"]
+mod changed_while_looping;
 #[path = "dart_flavor/chosen_values.rs"]
 mod chosen_values;
 #[path = "dart_flavor/closure_reads.rs"]
@@ -97,6 +99,10 @@ mod lazy_code;
 mod local_slots;
 #[path = "dart_flavor/long_texts.rs"]
 mod long_texts;
+#[path = "dart_flavor/looped_items.rs"]
+mod looped_items;
+#[path = "dart_flavor/looped_names.rs"]
+mod looped_names;
 #[path = "dart_flavor/map_keys.rs"]
 mod map_keys;
 #[path = "dart_flavor/map_order.rs"]

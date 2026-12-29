@@ -3,6 +3,7 @@
 use super::alias_frames::Frame;
 use super::alias_imports::Given;
 use super::alias_members::{spelled, Member};
+use super::alias_resizes::Through;
 use super::alias_scan::{Point, Scan};
 use super::alias_things::{Obj, Objs, Part, Thing};
 use super::alias_told::{Act, By, Cell, Place};
@@ -140,8 +141,10 @@ impl<'p> Scan<'p> {
                 if own && !matches!(kind, Value::Object(_)) {
                     let objs = self.value(value, at);
                     self.written(&place, target, pos, at);
-                    if field == "length" || self.is_sorting(&place.objs) {
+                    if field == "length" {
                         self.resized_there(&place, target, pos, at);
+                    } else {
+                        self.reset_there(&place, (target, None), pos, at);
                     }
                     self.put_items(&place.objs, &objs, at);
                     return objs;
@@ -192,8 +195,10 @@ impl<'p> Scan<'p> {
         at: &mut Point,
     ) {
         self.written(place, target, pos, at);
-        if self.may_add(target, &place.objs, index) || self.is_sorting(&place.objs) {
+        if self.may_add(target, &place.objs, index) {
             self.resized_there(place, target, pos, at);
+        } else {
+            self.reset_there(place, (target, Some(index)), pos, at);
         }
     }
 
@@ -244,6 +249,21 @@ impl<'p> Scan<'p> {
         if let Some((base, sure, pos)) = self.write_to(place, target, pos) {
             let by = By::Write { base: &base, sure };
             self.resized(&place.objs, Act { by, pos }, at);
+        }
+    }
+
+    /// The same for one that puts other items in place, only the one at `index` where that is known.
+    pub(super) fn reset_there(
+        &mut self,
+        place: &Place,
+        (target, index): (&DartExpr, Option<&DartExpr>),
+        pos: Position,
+        at: &mut Point,
+    ) {
+        if let Some((base, sure, pos)) = self.write_to(place, target, pos) {
+            let by = By::Write { base: &base, sure };
+            let places = std::slice::from_ref(place);
+            self.reset(&place.objs, Through { index, places }, Act { by, pos }, at);
         }
     }
 

@@ -252,6 +252,12 @@ the number of buffered values. A zero, negative or unallocatable capacity is a
 `Error` with the message `Channel capacity must be positive and fit in memory`;
 the runtime does not implement rendezvous channels, and it never aborts.
 
+```osprey
+Channel(capacity: int) -> Result<Channel<T>, string>
+send(channel: Channel<T>, value: T) -> Unit
+recv(channel: Channel<T>) -> T
+```
+
 | Operation | Type | Behavior |
 | --- | --- | --- |
 | `Channel(capacity)` | `int -> Result<Channel<T>, string>` | Create a positive-capacity buffer, or a `Error` for a capacity it cannot honour; `T` is inferred from use. |
@@ -329,6 +335,15 @@ match Channel 3
 
 ## Yield and completion [CONCURRENCY-YIELD]
 
+```osprey
+await(fiber: Fiber<T>) -> T
+yield() -> Unit
+fiber_yield(value: int) -> int
+fiberDone(fiber: Fiber<T>) -> int
+sleep(milliseconds: int) -> Unit
+spawnDaemon(daemon: DaemonToken) -> Unit
+```
+
 `yield value` evaluates `value`, offers the current pthread's remaining time
 slice to the scheduler, and returns the same value with the same type. Bare
 `yield` returns `Unit`. In deterministic mode the scheduler hand-off is skipped,
@@ -336,8 +351,9 @@ but the value is still returned. The legacy `fiber_yield(int) -> int` built-in
 uses the same runtime operation.
 
 `fiberDone(fiber: Fiber<T>) -> int` is a non-blocking completion probe. It
-returns `1` after completion, `0` while a normal threaded fiber is running, and
-the native runtime returns `-1` for an invalid handle.
+returns `1` after completion and `0` while a normal threaded fiber is running. A
+value of type `Fiber<T>` always holds a fiber, so no program sees the `-1` that
+the C function answers for a handle that holds none.
 
 ## Deterministic execution [CONCURRENCY-DETERMINISTIC]
 

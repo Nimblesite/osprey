@@ -1,17 +1,16 @@
-//! Collections that get another length where Dart throws
+//! Collections that change where Dart throws, or where a loop would miss it
 //! ([FLAVOR-DART-FIXED-LENGTH], [FLAVOR-DART-CHANGED-WHILE-LOOPING]): a list
 //! made with a fixed length, and a collection that a loop still goes over.
 use super::alias_events::Cause;
-use super::alias_frames::Frame;
 use super::alias_heap::Heap;
 use super::alias_imports::Import;
 use super::alias_scan::{Change, Point, Scan, Summary};
 use super::alias_things::{Kind, Obj, Objs, Part, Thing};
-use super::alias_told::{Act, By};
+use super::alias_told::{Act, By, Place};
 use super::alias_types::STEPS;
-use super::ast::{DartArg, DartExpr, DartForIn};
+use super::alias_walks::Walk;
+use super::ast::{DartArg, DartExpr};
 use super::collection_ops::{is_mutator, Kind as Collection};
-use osprey_ast::Position;
 use std::collections::BTreeMap;
 use std::rc::Rc;
 
@@ -28,163 +27,45 @@ const KEEP: [&str; 9] = [
     "[]=",
 ];
 
-/// Methods that run the function they are given before they answer. Others keep
-/// it, or run it once somebody reads what they answer.
-const RUN: [&str; 17] = [
-    "any",
-    "every",
-    "firstWhere",
-    "firstWhereOrNull",
-    "fold",
-    "forEach",
-    "indexWhere",
-    "lastIndexWhere",
-    "lastWhere",
-    "putIfAbsent",
-    "reduce",
-    "removeWhere",
-    "retainWhere",
-    "singleWhere",
-    "sort",
-    "update",
-    "updateAll",
-];
+/// What a change does to a collection.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+pub(super) enum Touch {
+    /// It may add an item, or remove one.
+    Length,
+    /// It puts other items where some were.
+    Items,
+    /// The same, through the name that the loop reads its list by.
+    Live,
+    /// It does one of these to this, which the caller may have given for what
+    /// the loop goes over.
+    Given(Obj),
+}
 
-/// Methods that go over the collection as a loop does, each with the answer of
-/// its function that ends the loop at once. Those of the second half give their
-/// function an item once somebody reads theirs, which is a loop too.
-const LOOPS: [(&str, Option<bool>); 22] = [
-    ("any", Some(true)),
-    ("every", Some(false)),
-    ("firstWhere", Some(true)),
-    ("firstWhereOrNull", Some(true)),
-    ("fold", None),
-    ("forEach", None),
-    ("indexWhere", Some(true)),
-    ("lastWhere", Some(true)),
-    ("reduce", None),
-    ("removeWhere", None),
-    ("retainWhere", None),
-    ("singleWhere", None),
-    ("sort", None),
-    ("updateAll", None),
-    ("expand", None),
-    ("map", None),
-    ("mapIndexed", None),
-    ("skipWhile", None),
-    ("takeWhile", Some(false)),
-    ("where", None),
-    ("whereIndexed", None),
-    ("whereNot", None),
-];
+/// What an item is given through: the item, where that is known, and the places
+/// that hold its collection.
+#[derive(Clone, Copy)]
+pub(super) struct Through<'t> {
+    pub(super) index: Option<&'t DartExpr>,
+    pub(super) places: &'t [Place],
+}
 
-/// Views that show the keys of a map they are made of, each by its own name.
-const SOME: [&str; 5] = ["reversed", "skip", "skipWhile", "take", "where"];
+/// What a call changes of the collections that its caller holds.
+#[derive(Default)]
+pub(super) struct Touched {
+    length: Objs,
+    items: Objs,
+}
+
+impl Touched {
+    pub(super) fn extend(&mut self, other: Self) {
+        self.length.extend(other.length);
+        self.items.extend(other.items);
+    }
+}
 
 /// The changes after which a loop must not go on: how many frames are around
 /// that loop, and where each is written.
-pub(super) type Resizing = BTreeMap<(usize, u32, u32), Cause>;
-
-/// A loop over a collection.
-pub(super) struct Walk {
-    /// How many frames are around it.
-    frame: usize,
-    /// What it goes over.
-    objs: Objs,
-    key: Option<Key>,
-    call: Option<Call>,
-}
-
-/// A method that is a loop.
-struct Call {
-    /// How many functions are built around it.
-    building: usize,
-    /// The answer of its function that ends it.
-    ends: Option<bool>,
-    missed: Option<Missed>,
-}
-
-/// A method that Dart lets go on after a change, and that Osprey runs on the
-/// list as it was.
-#[derive(Clone, Copy, PartialEq, Eq)]
-enum Missed {
-    /// It reads the list as it is by then.
-    Index,
-    /// It writes the items in their new order at the end.
-    Sort,
-}
-
-impl Missed {
-    fn by(name: &str) -> Option<Self> {
-        match name {
-            "indexWhere" => Some(Self::Index),
-            "sort" => Some(Self::Sort),
-            _ => None,
-        }
-    }
-}
-
-/// How a loop's body spells a key that the map has.
-enum Key {
-    /// `k`, in `for (final k in m.keys)`.
-    Name(String),
-    /// `e.key`, in `for (final e in m.entries)`.
-    Entry(String),
-}
-
-impl Key {
-    fn of_each(each: &DartForIn) -> Option<Self> {
-        let name = each.variable.name.clone();
-        match shown(&each.iterable)? {
-            "keys" => Some(Self::Name(name)),
-            "entries" => Some(Self::Entry(name)),
-            _ => None,
-        }
-    }
-
-    /// The first parameter of what `forEach` of a map calls.
-    fn of_callback(args: &[DartArg]) -> Option<Self> {
-        match args {
-            [DartArg {
-                value: DartExpr::Lambda { params, .. },
-                ..
-            }] if params.len() == 2 => params.first().map(|key| Self::Name(key.name.clone())),
-            _ => None,
-        }
-    }
-
-    /// The variable that `index` reads, if that spells this key.
-    fn spelled_by<'e>(&self, index: &'e DartExpr) -> Option<&'e str> {
-        match (self, index) {
-            (Self::Name(name), DartExpr::Ident(own)) => (own == name).then_some(own),
-            (Self::Entry(name), DartExpr::Field { target, field }) if field == "key" => {
-                match &**target {
-                    DartExpr::Ident(own) => (own == name).then_some(own),
-                    _ => None,
-                }
-            }
-            _ => None,
-        }
-    }
-}
-
-/// The member of a map that `iterable` shows, all of it or some.
-fn shown(iterable: &DartExpr) -> Option<&str> {
-    match iterable {
-        DartExpr::Field { target, field } if SOME.contains(&field.as_str()) => shown(target),
-        DartExpr::Field { field, .. } => Some(field),
-        DartExpr::Call { callee, .. } => match &**callee {
-            DartExpr::Field { target, field } if SOME.contains(&field.as_str()) => shown(target),
-            _ => None,
-        },
-        _ => None,
-    }
-}
-
-/// Whether the method `name` of a collection goes over it as a loop does.
-pub(super) fn is_loop(name: &str) -> bool {
-    LOOPS.iter().any(|(own, _)| *own == name)
-}
+pub(super) type Resizing = BTreeMap<(usize, u32, u32, Touch), Cause>;
 
 /// Whether `method`, called with `args`, may change how many items there are.
 pub(super) fn resizes(method: &str, args: &[DartArg]) -> bool {
@@ -218,8 +99,9 @@ impl Heap {
     }
 
     /// Forgets the changes in the loop with `outer` frames around it, except those `before`.
-    fn keep_changes(&mut self, outer: usize, before: &Resizing) {
-        let is_new = |place: &(usize, u32, u32)| place.0 == outer && !before.contains_key(place);
+    pub(super) fn keep_changes(&mut self, outer: usize, before: &Resizing) {
+        let is_new =
+            |place: &(usize, u32, u32, Touch)| place.0 == outer && !before.contains_key(place);
         if self.resizing.keys().any(is_new) {
             Rc::make_mut(&mut self.resizing).retain(|place, _| !is_new(place));
         }
@@ -234,154 +116,6 @@ impl Heap {
 }
 
 impl Scan<'_> {
-    /// Notes the loop `each`, which goes over `held`, as the next frame.
-    pub(super) fn walks_each(&mut self, each: &DartForIn, held: &Objs, at: &Point) {
-        self.walks_over(held, Key::of_each(each), None, at);
-    }
-
-    /// `run`, which gives the method `name` of `held` its arguments: one of
-    /// [`LOOPS`] is a loop too.
-    pub(super) fn walked<T>(
-        &mut self,
-        (name, args): (&str, &[DartArg]),
-        held: &Objs,
-        at: &mut Point,
-        run: impl FnOnce(&mut Self, &mut Point) -> T,
-    ) -> T {
-        let resizing = (!RUN.contains(&name)).then(|| Rc::clone(&at.heap.resizing));
-        let call = LOOPS.iter().find(|(own, _)| *own == name);
-        if let Some(call) = call {
-            self.enters(held, Key::of_callback(args), *call, at);
-        }
-        let answer = run(self, at);
-        if call.is_some() {
-            self.walked_all(at);
-        }
-        at.heap.resizing = resizing.unwrap_or_else(|| Rc::clone(&at.heap.resizing));
-        answer
-    }
-
-    /// Notes a call that goes over `held` as the next loop.
-    fn enters(
-        &mut self,
-        held: &Objs,
-        key: Option<Key>,
-        (name, ends): (&str, Option<bool>),
-        at: &Point,
-    ) {
-        let call = Call {
-            building: self.building.len(),
-            ends,
-            missed: Missed::by(name),
-        };
-        self.walks_over(held, key, Some(call), at);
-        self.frames.push(Frame::Next(Vec::new()));
-    }
-
-    /// `run`, which is given to the last loop by name, such as `orElse`: it runs
-    /// once that loop is over.
-    pub(super) fn after_walk<T>(
-        &mut self,
-        at: &mut Point,
-        run: impl FnOnce(&mut Self, &mut Point) -> T,
-    ) -> T {
-        let walk = self.loops.walks.last().filter(|walk| walk.call.is_some());
-        let Some(frame) = walk.map(|walk| walk.frame) else {
-            return run(self, at);
-        };
-        let before = Rc::clone(&at.heap.resizing);
-        let answer = run(self, at);
-        let mut ways = std::mem::take(&mut self.forks.ways);
-        for at in ways.iter_mut().chain([at]) {
-            at.heap.keep_changes(frame, &before);
-        }
-        self.forks.ways = ways;
-        answer
-    }
-
-    /// A function answers `value` at `at`, which may end the loop that calls it.
-    pub(super) fn answers_loop(&self, value: Option<&DartExpr>, at: &mut Point) {
-        let Some(DartExpr::Bool(value)) = value else {
-            return;
-        };
-        let around = self.building.len().checked_sub(1);
-        let is_own = |walk: &&Walk| {
-            let call = walk.call.as_ref();
-            call.is_some_and(|call| Some(call.building) == around && call.ends == Some(*value))
-        };
-        if let Some(walk) = self.loops.walks.iter().rev().find(is_own) {
-            at.heap.leave_loops(walk.frame);
-        }
-    }
-
-    /// Leaves the last loop, a call of a method, whose turns end at `at` and at the other ways of the statement.
-    fn walked_all(&mut self, at: &mut Point) {
-        let mut ways = std::mem::take(&mut self.forks.ways);
-        for at in &mut ways {
-            self.goes_on(at);
-        }
-        self.forks.ways = ways;
-        self.goes_on(at);
-        let _done = (self.frames.pop(), self.loops.walks.pop());
-    }
-
-    /// A view reads what it is made of while the loop runs.
-    fn walks_over(&mut self, held: &Objs, key: Option<Key>, call: Option<Call>, at: &Point) {
-        let mut objs = held.clone();
-        let mut left: Vec<Obj> = held.iter().copied().collect();
-        while let Some(view) = left.pop() {
-            let sources = at.heap.cells.get(&(view, Part::Source));
-            let sources = sources.into_iter().flat_map(|held| held.keys());
-            left.extend(sources.filter(|source| objs.insert(**source)));
-        }
-        let frame = self.frames.len();
-        self.loops.walks.push(Walk {
-            frame,
-            objs,
-            key,
-            call,
-        });
-    }
-
-    /// A turn of the last loop ends at `at`: refuses the changes after which
-    /// Dart throws when it goes on.
-    pub(super) fn goes_on(&mut self, at: &mut Point) {
-        let Some(walk) = self.loops.walks.last() else {
-            return;
-        };
-        let frame = walk.frame;
-        let missed = walk.call.as_ref().and_then(|call| call.missed);
-        let resizing = Rc::clone(&at.heap.resizing);
-        let own = resizing.iter().filter(|((of, ..), _)| *of == frame);
-        for ((_, line, column), cause) in own.filter(|_| at.reached) {
-            let pos = Position {
-                line: *line,
-                column: *column,
-            };
-            self.refuse(looping_refusal(missed, cause.by()), cause.by(), pos);
-        }
-        at.heap.leave_loops(frame);
-    }
-
-    /// Whether `index` is a key that some loop around got from its map.
-    fn has_key(&self, objs: &Objs, index: &DartExpr) -> bool {
-        self.loops.walks.iter().any(|walk| {
-            let key = walk.key.as_ref().and_then(|key| key.spelled_by(index));
-            key.is_some_and(|name| !self.rebound.contains(name))
-                && objs.iter().all(|obj| walk.objs.contains(*obj))
-        })
-    }
-
-    /// Whether a list among `objs` is being sorted, which drops what is written to it.
-    pub(super) fn is_sorting(&self, objs: &Objs) -> bool {
-        let sorts = |walk: &&Walk| {
-            let missed = walk.call.as_ref().and_then(|call| call.missed);
-            missed == Some(Missed::Sort)
-        };
-        let mut sorted = self.loops.walks.iter().filter(sorts);
-        sorted.any(|walk| objs.iter().any(|obj| walk.objs.contains(*obj)))
-    }
-
     /// Whether `target[index] = …` may add a key: only a map takes a new one.
     pub(super) fn may_add(&self, target: &DartExpr, objs: &Objs, index: &DartExpr) -> bool {
         let kind = self
@@ -394,44 +128,113 @@ impl Scan<'_> {
     /// Notes that each of `objs` may get another length, and refuses that for
     /// one whose length is fixed.
     pub(super) fn resized(&mut self, objs: &Objs, act: Act<'_>, at: &mut Point) {
-        self.tell_resized(objs, act.by);
+        self.tell_touched(objs, Touch::Length, act.by);
         let is_fixed = |obj: &Obj| self.is_sized(*obj) && !self.is_told(*obj, act.pos);
         if objs.iter().any(is_fixed) {
             self.refuse(fixed_refusal(act.by), act.by, act.pos);
         }
-        let changed = |walk: &&Walk| objs.iter().any(|obj| walk.objs.contains(*obj));
-        for walk in self.loops.walks.iter().filter(changed) {
-            let place = (walk.frame, act.pos.line, act.pos.column);
-            let resizing = Rc::make_mut(&mut at.heap.resizing);
-            let _known = resizing.entry(place).or_insert_with(|| Cause::of(act.by));
+        let walks = self.loops.walks.iter().filter(|walk| walk.goes_over(objs));
+        note(walks.map(|walk| (walk.frame, Touch::Length)), act, at);
+        self.changes_given(self.loops.walks.iter(), objs, act, at);
+    }
+
+    /// Notes for each of `walks` that a caller may have given it one of `objs`.
+    fn changes_given<'w>(
+        &self,
+        walks: impl Iterator<Item = &'w Walk>,
+        objs: &Objs,
+        act: Act<'_>,
+        at: &mut Point,
+    ) {
+        let given = |obj: &&Obj| self.may_be_given(**obj);
+        for walk in walks.filter(|walk| walk.objs.iter().any(|obj| self.may_be_given(*obj))) {
+            let others = objs.iter().filter(given);
+            let others = others.filter(|obj| !walk.objs.contains(**obj));
+            note(others.map(|obj| (walk.frame, Touch::Given(*obj))), act, at);
         }
     }
 
+    /// Notes that each of `objs` gets other items `through` what is known of that.
+    pub(super) fn reset(
+        &mut self,
+        objs: &Objs,
+        through: Through<'_>,
+        act: Act<'_>,
+        at: &mut Point,
+    ) {
+        self.tell_touched(objs, Touch::Items, act.by);
+        let walks = self.loops.walks.iter();
+        let walks = walks.filter(|walk| self.reads_item(walk, through.index));
+        let changed = walks.clone().filter(|walk| walk.goes_over(objs));
+        let touch = |walk: &Walk| self.reset_through(walk, through.places);
+        note(changed.map(|walk| (walk.frame, touch(walk))), act, at);
+        self.changes_given(walks, objs, act, at);
+    }
+
+    /// What other items, put in `places`, are to `walk`.
+    fn reset_through(&self, walk: &Walk, places: &[Place]) -> Touch {
+        if self.is_seen_by(walk, places) {
+            Touch::Live
+        } else {
+            Touch::Items
+        }
+    }
+
+    /// Whether `walk` still reads the item at `index`, or any where that is not known.
+    fn reads_item(&self, walk: &Walk, index: Option<&DartExpr>) -> bool {
+        walk.reads_items() && !index.is_some_and(|index| self.is_past(walk, index))
+    }
+
+    /// Notes all that a call has `touched`, which it changed in `places`.
+    pub(super) fn touch_all(
+        &mut self,
+        touched: &Touched,
+        places: &[Place],
+        act: Act<'_>,
+        at: &mut Point,
+    ) {
+        self.resized(&touched.length, act, at);
+        let through = Through {
+            index: None,
+            places,
+        };
+        self.reset(&touched.items, through, act, at);
+    }
+
     /// Tells the functions around, unless that may be no collection at all.
-    fn tell_resized(&mut self, objs: &Objs, by: By<'_>) {
+    fn tell_touched(&mut self, objs: &Objs, touch: Touch, by: By<'_>) {
         if matches!(by, By::Write { sure: false, .. }) {
             return;
         }
         for building in &mut self.building {
             let is_seen = |obj: &&Obj| building.scope != 0 || self.things.is_given(**obj);
-            let changes = objs.iter().filter(is_seen).map(|obj| Change::Resized(*obj));
+            let changes = objs
+                .iter()
+                .filter(is_seen)
+                .map(|obj| Change::Touched(*obj, touch));
             building.summary.changes.extend(changes);
         }
     }
 
-    /// What of the caller's gets another length in a call that does `summary`.
-    pub(super) fn resized_by(
+    /// What of the caller's a call changes that does `summary`.
+    pub(super) fn touched_by(
         &mut self,
         summary: &Summary,
         import: &mut Import<'_>,
         at: &Point,
-    ) -> Objs {
-        let resized = summary.changes.iter().filter_map(|change| match change {
-            Change::Resized(obj) if !import.makes(&self.things, *obj) => Some(*obj),
-            _ => None,
+    ) -> Touched {
+        let mut all = [Touch::Length, Touch::Items].map(|touch| {
+            let own = summary.changes.iter().filter_map(|change| match change {
+                Change::Touched(obj, of) if *of == touch => Some(*obj),
+                _ => None,
+            });
+            let own: Vec<_> = own
+                .filter(|obj| !import.makes(&self.things, *obj))
+                .collect();
+            self.all_imported(&own, import, at)
         });
-        let resized: Vec<_> = resized.collect();
-        self.all_imported(&resized, import, at)
+        let [length, items] = all.each_mut().map(std::mem::take);
+        Touched { length, items }
     }
 
     /// Goes on after the function literal `node`. When it was given to code
@@ -462,7 +265,16 @@ impl Scan<'_> {
     }
 }
 
-fn changed_by(by: By<'_>) -> String {
+/// Notes what the change `act` does to each loop, told by the frames around it.
+fn note(loops: impl Iterator<Item = (usize, Touch)>, act: Act<'_>, at: &mut Point) {
+    for (frame, touch) in loops {
+        let place = (frame, act.pos.line, act.pos.column, touch);
+        let resizing = Rc::make_mut(&mut at.heap.resizing);
+        let _known = resizing.entry(place).or_insert_with(|| Cause::of(act.by));
+    }
+}
+
+pub(super) fn changed_by(by: By<'_>) -> String {
     match by {
         By::Write { base, .. } => format!("`{base}`"),
         By::Call { function, .. } => format!("what `{function}` adds to or removes from"),
@@ -480,22 +292,15 @@ fn fixed_refusal(by: By<'_>) -> String {
     )
 }
 
-/// Why a change is refused while a loop goes on after it.
-fn looping_refusal(missed: Option<Missed>, by: By<'_>) -> String {
-    let what = changed_by(by);
-    match missed {
-        None => format!(
-            "{what} may get another length while a loop goes over it, and Dart throws `Concurrent \
-             modification` when the loop goes on. Go over a copy, such as `items.toList()`, or \
-             `break` after the change"
-        ),
-        Some(Missed::Index) => format!(
-            "{what} may get another length while `indexWhere` goes over it. Dart goes on with the \
-             changed list, which Osprey can't do yet. Use a `for` loop with an index"
-        ),
-        Some(Missed::Sort) => format!(
-            "{what} may change while `sort` puts it in order, and the change would be lost. \
-             Change it before or after the call of `sort`"
-        ),
-    }
+/// Why another item is refused in a collection that a loop still reads.
+pub(super) fn items_refusal(by: By<'_>) -> String {
+    let what = match by {
+        By::Call { function, .. } => format!("what `{function}` changes"),
+        _ => changed_by(by),
+    };
+    format!(
+        "{what} may get another item while a loop goes over it. Dart's loop would read the new \
+         item, which Osprey's can't do yet. Use a `for` loop with an index, or go over a copy, \
+         such as `items.toList()`, to read the old one"
+    )
 }

@@ -1,13 +1,11 @@
-//! The specs give a signature for a built-in in a heading or on a line of its
-//! own in a code block. Each is the signature that the compiler checks calls
+//! The specs give the signature of every built-in, in a heading or on a line of
+//! its own in a code block. Each is the signature that the compiler checks calls
 //! against, so a specified `Result` can't ship as a number ([ERR-RESULT],
 //! [FAILURE-EXPLICIT]).
 
-use crate::builtin_docs::{builtin_doc_view, BuiltinDocView};
+use crate::builtin_docs::{builtin_doc_view, builtin_names, BuiltinDocView};
+use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
-
-/// Fewer signatures than this means that the reader below has gone blind.
-const FEWEST_COMPARED: usize = 150;
 
 /// Every page of the specs.
 fn pages(folder: &Path) -> Vec<PathBuf> {
@@ -25,21 +23,29 @@ fn pages(folder: &Path) -> Vec<PathBuf> {
         .collect()
 }
 
-/// The signature that a line gives: a heading's first code span, or the whole
+/// The signatures that a line gives: each code span of a heading, or the whole
 /// line, with no body. The effect row says what performs, not what it answers.
-fn signature(line: &str) -> Option<&str> {
-    let heading = || line.starts_with('#').then(|| line.split('`').nth(1));
-    let text = heading().flatten().unwrap_or(line);
+fn signatures(line: &str) -> Vec<&str> {
+    let texts: Vec<&str> = if line.starts_with('#') {
+        line.split('`').skip(1).step_by(2).collect()
+    } else {
+        vec![line]
+    };
+    texts.into_iter().filter_map(bodiless).collect()
+}
+
+/// `text` when it is `name(params) -> answer` and no more.
+fn bodiless(text: &str) -> Option<&str> {
     let text = text.strip_prefix("fn ").unwrap_or(text);
-    let bodiless = text.contains(") -> ") && !text.contains([';', '=', '{', '`']);
-    bodiless.then(|| text.split(" ! ").next().unwrap_or(text))
+    let whole = !text.contains([';', '=', '`']) && !text.ends_with('{');
+    (whole && text.contains(") -> ")).then(|| text.split(" ! ").next().unwrap_or(text))
 }
 
 /// The parts of `text` at the commas that stand in no bracket.
 fn at_commas(text: &str) -> Vec<&str> {
     let mut depth = 0_i32;
     text.split(|c| {
-        depth += i32::from(matches!(c, '(' | '<')) - i32::from(matches!(c, ')' | '>'));
+        depth += i32::from(matches!(c, '(' | '<' | '{')) - i32::from(matches!(c, ')' | '>' | '}'));
         c == ',' && depth == 0
     })
     .collect()
@@ -125,56 +131,80 @@ fn agrees(view: &BuiltinDocView, params: &[&str], answer: &str) -> bool {
         && (one_of || whole(&theirs, answer) == whole(&ours, &view.return_type))
 }
 
-/// What the comparison answers for a spec line about a built-in: `None` for any
-/// other line, else what the compiler says instead, "" when they agree.
-fn verdict(line: &str) -> Option<String> {
-    let (name, params, answer) = signature(line).and_then(apart)?;
-    let view = builtin_doc_view(name)?;
-    let same = agrees(&view, &params, answer);
-    Some(if same { String::new() } else { view.signature })
+/// The verdict on one signature of a built-in: its name, and what the compiler
+/// says instead, "" when they agree.
+type Verdict = (String, String);
+
+/// The verdict on each signature of a built-in that `line` gives.
+fn verdicts(line: &str) -> Vec<Verdict> {
+    let compared = |text| {
+        let (name, params, answer) = apart(text)?;
+        let view = builtin_doc_view(name)?;
+        let same = agrees(&view, &params, answer);
+        let said = if same { String::new() } else { view.signature };
+        Some((name.to_owned(), said))
+    };
+    signatures(line).into_iter().filter_map(compared).collect()
 }
 
-/// The verdict on each line of `page` that is about a built-in, and where it is.
-fn verdicts(page: &Path) -> Vec<(String, String)> {
-    let text = std::fs::read_to_string(page).expect("a page is text");
-    let lines = text.lines().enumerate();
-    lines
-        .filter_map(|(at, line)| {
-            let place = format!("{}:{}: {line}", page.display(), at + 1);
-            Some((place, verdict(line)?))
-        })
-        .collect()
+/// The built-ins of `names` that no verdict is about.
+fn unspecified(names: &[String], found: &[Verdict]) -> Vec<String> {
+    let specified: BTreeSet<&String> = found.iter().map(|(name, _)| name).collect();
+    let missing = names.iter().filter(|name| !specified.contains(name));
+    missing.cloned().collect()
 }
 
 #[test]
-fn every_signature_in_the_specs_is_the_compilers() {
+fn every_builtin_has_its_signature_in_the_specs() {
     let specs = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../../docs/specs");
-    let compared: Vec<_> = pages(&specs)
-        .iter()
-        .flat_map(|page| verdicts(page))
-        .collect();
-    for (place, compilers) in &compared {
-        assert_eq!(compilers, "", "{place}: the compiler says otherwise");
+    let mut found = Vec::new();
+    for page in pages(&specs) {
+        let text = std::fs::read_to_string(&page).expect("a page is text");
+        for (at, line) in text.lines().enumerate() {
+            for (name, compilers) in verdicts(line) {
+                let place = format!("{}:{}", page.display(), at + 1);
+                assert_eq!(compilers, "", "{place}: the compiler has another `{name}`");
+                found.push((name, compilers));
+            }
+        }
     }
-    assert!(compared.len() >= FEWEST_COMPARED, "{} read", compared.len());
+    let missing = unspecified(&builtin_names(), &found);
+    assert!(
+        missing.is_empty(),
+        "no signature in docs/specs: {missing:?}"
+    );
+}
+
+#[test]
+fn a_builtin_with_no_signature_is_seen() {
+    let names = ["sleep", "send"].map(str::to_owned);
+    let given = verdicts("sleep(milliseconds: int) -> Unit");
+    assert_eq!(unspecified(&names, &given), ["send"]);
+    // Prose about a built-in gives no signature.
+    let prose = verdicts("| `send(channel, value)` | `(Channel<T>, T) -> Unit` | Block. |");
+    assert_eq!(unspecified(&names, &prose), names);
 }
 
 /// Lines that say what the compiler says.
-const RIGHT: [&str; 4] = [
+const RIGHT: [&str; 6] = [
     "fn tlsClose(handle: int) -> Result<int, string>",
     "#### `listGet(list: List<T>, index: int) -> Result<T, IndexOutOfBounds>` [X]",
     "foldList(list: List<T>, initial: U, function: fn(U, T) -> U) -> U",
     "print(value: printable) -> Unit",
+    "### `min(a: T, b: T) -> T` / `max(a: T, b: T) -> T`, for any `T` — [X]",
+    "signalSnapshot(work: fn() -> T) -> { dependencies: List<string>, revision: int, value: T }",
 ];
 
 /// Lines that differ from the compiler in one place each.
-const WRONG: [&str; 6] = [
+const WRONG: [&str; 8] = [
     "fn tlsClose(handle: int) -> int",
     "fn tlsClose(handle: string) -> Result<int, string>",
     "fn tlsClose() -> Result<int, string>",
     "#### `listGet(list: List<T>, index: int) -> Result<U, IndexOutOfBounds>`",
     "foldList(list: List<T>, initial: U, function: fn(T, U) -> U) -> U",
     "print(value: printable) -> int",
+    "### `min(a: T, b: T) -> T` / `max(a: T, b: T) -> int`, for any `T` — [X]",
+    "signalSnapshot(work: fn() -> T) -> { dependencies: List<string>, revision: int, value: int }",
 ];
 
 /// Lines that give no signature of a built-in.
@@ -184,18 +214,26 @@ const OTHER: [&str; 3] = [
     "unknownCall(x: int) -> int",
 ];
 
+/// What the compiler says instead of each signature of `line`.
+fn said(line: &str) -> Vec<String> {
+    let found = verdicts(line).into_iter();
+    found.map(|(_, compilers)| compilers).collect()
+}
+
 #[test]
 fn a_wrong_signature_is_seen() {
     for line in RIGHT {
-        assert_eq!(verdict(line).as_deref(), Some(""), "{line}");
+        let found = said(line);
+        assert!(!found.is_empty(), "{line}");
+        assert!(found.iter().all(String::is_empty), "{line}: {found:?}");
     }
     for line in WRONG {
         assert!(
-            verdict(line).is_some_and(|said| said.contains("->")),
+            said(line).iter().any(|other| other.contains("->")),
             "{line}"
         );
     }
     for line in OTHER {
-        assert_eq!(verdict(line), None, "{line}");
+        assert!(said(line).is_empty(), "{line}");
     }
 }

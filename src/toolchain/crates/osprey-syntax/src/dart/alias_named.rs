@@ -4,10 +4,11 @@ use super::alias_calls::Calls;
 use super::alias_functions::spelled;
 use super::alias_imports::{Given, Import};
 use super::alias_operands::Receiver;
-use super::alias_resizes::is_loop;
-use super::alias_scan::{Point, Scan, Summary};
+use super::alias_resizes::Touched;
+use super::alias_scan::{Point, Scan};
 use super::alias_things::{Obj, Objs, Part, Thing};
 use super::alias_told::{Act, By};
+use super::alias_walks::is_loop;
 use super::ast::{DartArg, DartExpr};
 use std::rc::Rc;
 
@@ -35,7 +36,7 @@ impl<'p> Scan<'p> {
         given
     }
 
-    /// Notes what `functions`, spelled `name`, add to or remove from when the last loop calls them.
+    /// Notes what `functions`, spelled `name`, change when the last loop calls them.
     fn named_run(&mut self, name: &str, functions: &Objs, at: &mut Point) {
         let by = By::Call {
             function: name,
@@ -48,44 +49,33 @@ impl<'p> Scan<'p> {
                 continue;
             };
             let site = made.site;
-            let mut resized = self.literal_resizes(site, at);
-            resized.extend(self.torn_resizes(*function, site, at));
-            self.resized(&resized, act, at);
+            let mut touched = self.literal_touches(site, at);
+            touched.extend(self.torn_touches(*function, site, at));
+            self.touch_all(&touched, &[], act, at);
         }
     }
 
-    /// What gets another length when the loop calls the literal at `site`, if one is there.
-    fn literal_resizes(&mut self, site: usize, at: &Point) -> Objs {
+    /// What changes when the loop calls the literal at `site`, if one is there.
+    fn literal_touches(&mut self, site: usize, at: &Point) -> Touched {
         let Some(literal) = self.literals.get(&site).cloned() else {
-            return Objs::new();
+            return Touched::default();
         };
         let nothing = Given::default();
         let mut import = literal.called_with(&nothing, site, site);
-        self.changed_when_run(&literal.summary, &mut import, at)
+        self.touched_by(&literal.summary, &mut import, at)
     }
 
     /// The same for the declared function that `function`, made at `site`, stands for.
-    fn torn_resizes(&mut self, function: Obj, site: usize, at: &mut Point) -> Objs {
+    fn torn_touches(&mut self, function: Obj, site: usize, at: &mut Point) -> Touched {
         let of = at.heap.held(&mut self.things, function, &Part::Captured);
         let given = Given::to(of.keys().copied().collect(), Vec::new());
-        let mut resized = Objs::new();
+        let mut touched = Touched::default();
         for id in self.torn.get(&site).cloned().unwrap_or_default() {
             if let Some(summary) = self.known.get(id).map(Rc::clone) {
                 let mut import = Import::of_function(&summary.opened, &given, site);
-                resized.extend(self.changed_when_run(&summary, &mut import, at));
+                touched.extend(self.touched_by(&summary, &mut import, at));
             }
         }
-        resized
-    }
-
-    /// What a call that does `summary` gives another length. A sort loses each change to its list.
-    fn changed_when_run(&mut self, summary: &Summary, import: &mut Import<'_>, at: &Point) -> Objs {
-        let mut objs = self.resized_by(summary, import, at);
-        let places = self.places(summary, import, at);
-        let sorted = places
-            .into_iter()
-            .filter(|place| self.is_sorting(&place.objs));
-        objs.extend(sorted.flat_map(|place| place.objs));
-        objs
+        touched
     }
 }

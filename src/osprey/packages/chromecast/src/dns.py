@@ -40,7 +40,7 @@ def run(command):
 """
     match spawnProcess(command, ignore):
         case Success(value=pid):
-            code = awaitProcess(pid)
+            code = unwrap_or(awaitProcess(pid), -1)
             cleanupProcess(pid)
             return code
         case Error:

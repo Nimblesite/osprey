@@ -324,7 +324,7 @@ impl Scan<'_> {
         at: &Point,
     ) -> Option<Place> {
         let (obj, of) = match change {
-            Change::Resized(_) => return None,
+            Change::Touched(..) => return None,
             Change::Name(name, inside) => return Some(self.named_place(name, *inside, at)),
             Change::Lost(obj) => (obj, None),
             Change::In(obj, of, field) => (obj, Some((of, field))),

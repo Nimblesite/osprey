@@ -7,7 +7,7 @@ use super::alias_scan::{Point, Scan};
 use super::alias_things::{Kind, Made, Obj, Objs, Part, Thing};
 use super::alias_told::{Cell, Place, Stands};
 use super::alias_types::{Value, STEPS};
-use super::ast::{DartExpr, DartSwitchArm};
+use super::ast::{DartExpr, DartParam, DartSwitchArm};
 use super::collection_writes::named;
 use super::constants::kind_of;
 use super::local_slots::direct_children;
@@ -322,21 +322,7 @@ impl<'p> Scan<'p> {
                 item,
                 ..
             } => {
-                let held = self.before(vec![item], |this| this.value(iterable, at));
-                self.frames.push(Frame::Rest(vec![item]));
-                self.frames
-                    .push(Frame::Function(std::slice::from_ref(variable)));
-                let ways = self.around(vec![at.clone()], |this, mut at| {
-                    let items = this.items(&held, &at);
-                    let bound = [(variable.name.clone(), items.clone())];
-                    let _item = this.scoped(&bound, &mut at, |this, at| {
-                        this.after_turns(made, &items, at, |this, at| this.element(made, item, at))
-                    });
-                    vec![at]
-                });
-                self.go_on(item, ways, at);
-                let _variable = self.frames.pop();
-                let _item = self.frames.pop();
+                self.collected_each(made, (variable, iterable), item, at);
                 nowhere(self.items(&Objs::from([made]), at))
             }
             DartExpr::CollectionForLoop { parts, item, .. } => {
@@ -362,6 +348,44 @@ impl<'p> Scan<'p> {
         at.heap
             .put(&mut self.things, made, Part::Item, &place.objs, false);
         place
+    }
+
+    /// `for (variable in iterable) item`, in the literal that `made` stands for.
+    fn collected_each(
+        &mut self,
+        made: Obj,
+        (variable, iterable): (&'p DartParam, &'p DartExpr),
+        item: &'p DartExpr,
+        at: &mut Point,
+    ) {
+        let held = self.before(vec![item], |this| this.value(iterable, at));
+        self.walks_part((variable, iterable), &held, at);
+        let outer = self.frames.len();
+        let own = Frame::Function(std::slice::from_ref(variable));
+        self.frames.extend([Frame::Rest(vec![item]), own]);
+        let ways = self.around(vec![at.clone()], |this, at| {
+            this.collected_turn(made, (variable, &held), item, at)
+        });
+        self.go_on(item, ways, at);
+        self.frames.truncate(outer);
+        let _done = self.loops.walks.pop();
+    }
+
+    /// One turn of that, over what `held` stands for.
+    fn collected_turn(
+        &mut self,
+        made: Obj,
+        (variable, held): (&DartParam, &Objs),
+        item: &'p DartExpr,
+        mut at: Point,
+    ) -> Vec<Point> {
+        let items = self.items(held, &at);
+        let bound = [(variable.name.clone(), items.clone())];
+        let _item = self.scoped(&bound, &mut at, |this, at| {
+            this.after_turns(made, &items, at, |this, at| this.element(made, item, at))
+        });
+        self.turn_ends(&mut at);
+        vec![at]
     }
 
     fn collected_loop(

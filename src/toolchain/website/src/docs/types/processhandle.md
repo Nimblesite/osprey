@@ -31,7 +31,7 @@ match spawnProcess "echo hello" onEvent
     Error message => print "Process failed: ${message}"
 ```
 
-The callback prints output and exit events. The final line reports the status returned by `awaitProcess` (`0` to `255` for a normal exit, `-N` for signal `N`, `-1` for a dead handle). Call `cleanupProcess` after waiting. Cleanup of a running handle, `killProcess`, and the death of the Osprey program all end the tracked tree, including descendants that opened a new session or process group. On POSIX a descendant can leave that tree if its parent exits and the system reparents it before cleanup begins, as with a double-forked daemon. After `killProcess`, `awaitProcess` returns `-9`. The ML callback uses a flat three-argument signature to match the runtime slot.
+The callback prints output and exit events. The final line reports the `Result` that `awaitProcess` returns: `Success` with the status (`0` to `255` for a normal exit, `-N` for signal `N`), or `Error` for a dead handle. Call `cleanupProcess` after waiting. Cleanup of a running handle, `killProcess`, and the death of the Osprey program all end the tracked tree, including descendants that opened a new session or process group. On POSIX a descendant can leave that tree if its parent exits and the system reparents it before cleanup begins, as with a double-forked daemon. After `killProcess`, `awaitProcess` returns `Success(-9)`. The ML callback uses a flat three-argument signature to match the runtime slot.
 
 ## Without a shell (`spawnArgv` and `runArgv`)
 

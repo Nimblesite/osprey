@@ -162,6 +162,14 @@ static void process_event(const ProcessResult *proc, int64_t event, char *data) 
   }
 }
 
+// The exit event: the status as text, or "unknown" when there is none.
+static void process_exit_event(const ProcessResult *proc) {
+  char text[32] = "unknown";
+  if (proc->exit_code != OSP_NO_STATUS)
+    snprintf(text, sizeof(text), "%lld", (long long)proc->exit_code);
+  process_event(proc, PROCESS_EXIT, text);
+}
+
 static void free_process(ProcessResult *proc) {
   free(proc->command);
   __osprey_handler_snapshot_free(proc->effects);
