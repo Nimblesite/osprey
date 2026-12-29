@@ -10,8 +10,10 @@ PATH=$(tr ':' '\n' <<< "$PATH" | while IFS= read -r one; do [ -f "$one/ask.sh" ]
 guard="$root/scripts/proof/proof-guard"
 
 # kind FILE: what the manifest calls it: `tool` for a program of the checks, which is no evidence, or `lemmas`, or nothing.
+# An exact copy of a program of the guard, as its tests make, is that program.
 kind() {
   local path=${1#"$root/"} name
+  if [ -n "$1" ] && cmp -s "$1" "$guard/${1##*/}"; then path=${guard#"$root/"}/${1##*/}; fi
   name=$(awk -F' *[|] *' -v file="$path" '$1 == file { print $2; exit }' "$guard/manifest.txt" 2> /dev/null || true)
   case "$name:$path" in tool:* | fixture:scripts/proof/*) echo tool ;; lemmas:*) echo lemmas ;; esac
 }
