@@ -22,7 +22,7 @@ any-inside-ir-lean | EmittedAnyInsideMod | src/osprey/examples/proof/safety/any_
 result-equality-ir-lean | EmittedResultEqualityMod | src/osprey/examples/proof/safety/result_equality.osp arc | osp.seq.Result.int..string. osp.seq.Result.int..int. | EmittedResultEquality
 operators-ir-lean | EmittedOperatorsMod | src/osprey/examples/proof/safety/operators.osp arc | sameInt otherInt less atMost more atLeast sameBool otherBool both either opposite | EmittedOperators
 operators-wasm-ir-lean | EmittedOperatorsWasmMod | src/osprey/examples/proof/safety/operators.osp arc wasm32 | sameInt otherInt less atMost more atLeast sameBool otherBool both either opposite | EmittedOperatorsWasm
-fiber-ir-lean | EmittedRuntime | bin/fiber_runtime.o | held_hold held_release | EmittedFiberLifetime
+fiber-ir-lean | EmittedRuntime | bin/fiber_runtime.o | held_init held_hold held_release | EmittedFiberLifetime
 arc-ir-lean | EmittedArc | bin/memory_arc.o | osp_retain osp_retain_body osp_mem_sole_owner tracked_drop osp_mem_set_layout arc_let_go arc_hold | EmittedArcRuntime
 arc-step | EmittedArcStep | bin/memory_arc.o | arc_let_go arc_hold | EmittedArcCount
 arc-counters | EmittedArcCounters | bin/memory_arc.o | arc_live_inc arc_live_dec | EmittedArcLiveCounters

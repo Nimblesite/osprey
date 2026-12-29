@@ -356,7 +356,7 @@ Programs are probes in [`error-model/probes`](../../../src/toolchain/benchmarks/
 
 ## The models of the tools
 
-These 186 claims were about handwritten models in `src/toolchain/benchmarks/proof/tools/`, judged the same way. Nothing generated code from those files, so none of them comes back as it was. Where the same claim holds of what ships, the row names that theorem; it counts for nothing until two agents sign it.
+These 186 claims were about handwritten models in `src/toolchain/benchmarks/proof/tools/`, judged the same way. Nothing generated code from those files, so none of them comes back as it was. Where the same claim is made about what ships, the row names that file; it counts for nothing until two agents sign it.
 
 ### ArcAnalysis.lean
 
@@ -424,7 +424,7 @@ These 186 claims were about handwritten models in `src/toolchain/benchmarks/proo
 
 | Names | Verdict | Rule | Programs | Why |
 | --- | --- | --- | --- | --- |
-| `step_keeps_known`, `step_keeps_live`, `step_keeps_stuck`, `stuck_for_ever`, `stuck_never_runs`, `reachable_wait_is_live` | right, and the compiler does it | [CONCURRENCY-DEADLOCK] | `fibers_blocked_for_ever_are_named_by_the_collector`, `fiber_runtime_tests` | the argument is sound and the collector follows it: one stuck fiber reported, and one whose channel is still named woken. WORTH REDOING on the loop in `memory_gc_waits.h`, which no theorem reaches |
+| `step_keeps_known`, `step_keeps_live`, `step_keeps_stuck`, `stuck_for_ever`, `stuck_never_runs`, `reachable_wait_is_live` | right, and the compiler does it | [CONCURRENCY-DEADLOCK] | `fibers_blocked_for_ever_are_named_by_the_collector`, `fiber_runtime_tests` | the argument is sound and the collector follows it: one stuck fiber reported, and one whose channel is still named woken. WORTH REDOING on the loop in `memory_gc_waits.h`: still owed |
 
 ### FiberLifetime.lean
 
@@ -433,4 +433,4 @@ These 186 claims were about handwritten models in `src/toolchain/benchmarks/proo
 | `acquire_one`, `release_one`, `run_step`, `occurrences_append`, `held_step`, `pushed_cons`, `drained_pending`, `pushed_drain` | step in a proof |  |  | says nothing about Osprey on its own |
 | `run_valid`, `freed_iff`, `freed_is_final`, `awaits_valid`, `spawn_then_both_release`, `channel_then_handle_release` | right and constructed, but counts for nothing until signed | [CONCURRENCY-FIBER-LIFETIME] | `fiber_runtime_tests` | `EmittedFiberLifetime`, on the IR of `handle_lifetime.h`, for any calls in any order |
 | `share_is_acquire`, `free_is_release`, `free_last_iff` | right and constructed, but counts for nothing until signed | [IR-LEAN-OWNERSHIP-RT] | `ownership-breaks/breaks.txt` | `EmittedOwnershipRuntime.share_adds_sharer` and `free_lets_go`, `EmittedOwnershipLives.freed_by_the_last` |
-| `dead_list_conserves`, `drained_releases_each_once` | right, and the compiler does it | [CONCURRENCY-FIBER-LIFETIME] | `fiber_runtime_tests`: 50,000 fibers dropped | WORTH REDOING on the emitted IR of the list that finalizers fill: no theorem reaches it |
+| `dead_list_conserves`, `drained_releases_each_once` | right, and the compiler does it | [CONCURRENCY-FIBER-LIFETIME] | `fiber_runtime_tests`: 50,000 fibers dropped | WORTH REDOING on the emitted IR of the list that finalizers fill: still owed |

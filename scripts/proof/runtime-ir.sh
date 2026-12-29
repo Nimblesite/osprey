@@ -73,7 +73,9 @@ functions() {
 }
 
 # answers <folder> <breaks>: whether the compiled code in the folder does on ordinary inputs what each theorem claims, a line for each.
-answers() { LEAN_PATH="$1:$lean_path" lean --run "$root/scripts/proof/$2/Breaks.lean" > "$1/answers"; }
+answers() {
+  LEAN_PATH="$1:$lean_path" lean --run "$root/scripts/proof/$2/Breaks.lean" > "$1/answers" || { cat "$1/answers" >&2; return 1; }
+}
 
 # claims_hold <breaks>: the shipped code does what every theorem claims.
 claims_hold() {
@@ -84,12 +86,18 @@ claims_hold() {
   fi
 }
 
-# replay_claims: Osprey's kernel replays those theorems, a batch for each Lean module; the axioms are pinned.
+# replay_claims: Osprey's kernel replays those theorems, a batch for each Lean module. The axioms are pinned: none at all for the theorems in the
+# caller's `axiom_free`, `propext` and `Quot.sound` for the others.
 replay_claims() {
   local module
   for module in $(cut -d. -f1 "$out/emitted/answers" | sort -u); do
     local claims=()
-    while read -r name _; do claims+=("$name=propext, Quot.sound"); done < <(grep "^$module[.]" "$out/emitted/answers")
+    while read -r name _; do
+      case " ${axiom_free[*]-} " in
+        *" $name "*) claims+=("$name=none") ;;
+        *) claims+=("$name=propext, Quot.sound") ;;
+      esac
+    done < <(grep "^$module[.]" "$out/emitted/answers")
     export_and_replay_batch "$out/emitted" "$module" "$module" "${claims[@]}"
   done
 }

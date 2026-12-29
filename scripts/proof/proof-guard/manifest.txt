@@ -94,6 +94,7 @@ src/toolchain/benchmarks/proof/tools/EmittedArcCodegen.lean | proof | scripts/pr
 src/toolchain/benchmarks/proof/tools/EmittedArcCodegenStrings.lean | proof | scripts/proof/arc-codegen-ir-lean.sh | _test_gate_arc-codegen-ir-lean
 src/toolchain/benchmarks/proof/tools/EmittedOwnershipRuntime.lean | proof | scripts/proof/ownership-runtime-ir-lean.sh | _test_gate_ownership-runtime-ir-lean
 src/toolchain/benchmarks/proof/tools/EmittedOwnershipLives.lean | proof | scripts/proof/ownership-runtime-ir-lean.sh | _test_gate_ownership-runtime-ir-lean
+scripts/proof/fiber-breaks/Breaks.lean | tool | runs the compiled holder count on ordinary inputs and prints which theorems the answers contradict | _test_gate_fiber-ir-lean
 scripts/proof/ownership-breaks/Breaks.lean | tool | runs the compiled ownership runtime on ordinary inputs and prints which theorems the answers contradict | _test_gate_ownership-runtime-ir-lean
 src/toolchain/benchmarks/proof/tools/EmittedProcessStatus.lean | proof | scripts/proof/process-rules-ir-lean.sh | _test_gate_process-rules-ir-lean
 src/toolchain/benchmarks/proof/tools/EmittedProcessRules.lean | proof | scripts/proof/process-rules-ir-lean.sh | _test_gate_process-rules-ir-lean
@@ -160,6 +161,7 @@ src/toolchain/benchmarks/proof/tools/LlvmSubset/Words.lean | lemmas | LlvmSubset
 src/toolchain/benchmarks/proof/tools/OwnershipLedger.lean | lemmas | OwnershipLedger | _test_gate_llvm-table
 src/toolchain/benchmarks/proof/tools/EmittedArcHeap.lean | lemmas | EmittedArcHeap | _test_gate_arc-ir-lean
 src/toolchain/benchmarks/proof/tools/EmittedArcSteps.lean | lemmas | EmittedArcSteps | _test_gate_arc-ir-lean
+src/toolchain/benchmarks/proof/tools/EmittedFiberObject.lean | lemmas | EmittedFiberObject | _test_gate_fiber-ir-lean
 src/toolchain/benchmarks/proof/tools/EmittedOwnershipHeap.lean | lemmas | EmittedOwnershipHeap | _test_gate_ownership-runtime-ir-lean
 src/toolchain/benchmarks/proof/tools/EmittedOwnershipSteps.lean | lemmas | EmittedOwnershipSteps | _test_gate_ownership-runtime-ir-lean
 src/toolchain/benchmarks/proof/tools/TrackedHeap.lean | lemmas | TrackedHeap | _test_gate_arc-ir-lean
