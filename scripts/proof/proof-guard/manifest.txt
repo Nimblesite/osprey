@@ -28,6 +28,8 @@ src/toolchain/benchmarks/proof/tools/TypeRulesProofs.lean | proof | src/toolchai
 src/toolchain/crates/osprey-types/src/effect_rows/positivity.lean | source | src/toolchain/crates/osprey-types/src/effect_rows/positivity.rs |
 src/toolchain/benchmarks/proof/tools/PositivityFacts.lean | lemmas | PositivityFacts | _test_positivity_proofs
 src/toolchain/benchmarks/proof/tools/PositivityProofs.lean | proof | src/toolchain/crates/osprey-types/src/effect_rows/positivity.lean | _test_positivity_proofs
+src/toolchain/crates/osprey-types/src/effect_rows/bounded_rules.lean | source | src/toolchain/crates/osprey-types/src/effect_rows/bounded.rs |
+src/toolchain/benchmarks/proof/tools/BoundedRulesProofs.lean | proof | src/toolchain/crates/osprey-types/src/effect_rows/bounded_rules.lean | _test_bounded_rules_proofs
 src/toolchain/compiler/runtime/list_rules.lean | source | src/toolchain/compiler/runtime/list_rules.h |
 src/toolchain/benchmarks/proof/tools/ListRulesProofs.lean | proof | src/toolchain/compiler/runtime/list_rules.lean | _test_list_rules_proofs
 scripts/proof/list-rules-agree/Table.lean | tool | prints what Lean computes for each list rule, for the generated C to contradict | _test_list_rules_proofs
