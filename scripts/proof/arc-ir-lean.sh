@@ -105,11 +105,11 @@ for name in every_trace all_freed_is_where_it_started; do
 done
 await_all
 
-# broken <fault> <file> <edit> <theorem...>: the runtime's C with one edit, compiled as it ships. The compiled code must contradict each
+# broken <fault> <file> <function> <edit> <theorem...>: the runtime's C with one function edited, compiled as it ships. The compiled code must contradict each
 # of these theorems on an ordinary input, and Lean must refuse the proofs. `arc_count.h` is what `arc_count.lean` generates.
 broken() {
-  local fault=$1 file=$2 edit=$3 dir="$out/mutations/$1" tree
-  shift 3
+  local fault=$1 file=$2 edit="/$3\\(/,/^}/ { $4; }" dir="$out/mutations/$1" tree
+  shift 4
   tree="$dir/tree/src/toolchain/compiler/runtime"
   mkdir -p "$tree"
   cp "$runtime"/*.[ch] "$tree/"
@@ -132,7 +132,9 @@ broken() {
     echo "REJECT $fault at $theorem"
   done
 }
-source "$root/scripts/proof/arc-breaks/breaks.sh"
+while IFS='|' read -r fault file function edit theorems; do
+  spawn broken "${fault% }" "${file//[ ]/}" "${function//[ ]/}" "$edit" $theorems
+done < <(grep '^[a-z]' "$root/scripts/proof/arc-breaks/breaks.txt")
 await_all
 
 # LLVM IR mutants of the other two modules: each must lose its theorem in Lean's kernel. `subject` names the compiled functions,
