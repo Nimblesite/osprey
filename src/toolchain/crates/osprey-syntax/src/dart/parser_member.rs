@@ -19,9 +19,17 @@ pub(super) struct Members {
 #[derive(Default, Clone, Copy)]
 struct Modifiers {
     is_static: bool,
-    is_factory: bool,
     is_const: bool,
-    is_late: bool,
+    kind: MemberKind,
+}
+
+/// What `factory` and `late` say; no member has both.
+#[derive(Default, Clone, Copy, PartialEq, Eq)]
+enum MemberKind {
+    #[default]
+    Plain,
+    Factory,
+    Late,
 }
 
 impl Parser {
@@ -49,7 +57,7 @@ impl Parser {
         let pos = self.pos();
         let modifiers = self.eat_member_modifiers();
         let is_final = self.eat(&TokenKind::Final);
-        if modifiers.is_factory {
+        if modifiers.kind == MemberKind::Factory {
             return self.parse_factory(pos, &mut members.constructors);
         }
         if !modifiers.is_static && !is_final && self.at_constructor(class_name) {
@@ -67,9 +75,9 @@ impl Parser {
         loop {
             match self.peek() {
                 TokenKind::Static => modifiers.is_static = true,
-                TokenKind::Factory => modifiers.is_factory = true,
+                TokenKind::Factory => modifiers.kind = MemberKind::Factory,
                 TokenKind::Const => modifiers.is_const = true,
-                TokenKind::Late => modifiers.is_late = true,
+                TokenKind::Late => modifiers.kind = MemberKind::Late,
                 TokenKind::Abstract => {}
                 TokenKind::Ident(word) if matches!(word.as_str(), "external" | "covariant") => {}
                 _ => break,
@@ -249,7 +257,7 @@ impl Parser {
             fields.push(DartField {
                 is_static: modifiers.is_static,
                 is_final,
-                is_late: modifiers.is_late,
+                is_late: modifiers.kind == MemberKind::Late,
                 name,
                 ty,
                 init,
