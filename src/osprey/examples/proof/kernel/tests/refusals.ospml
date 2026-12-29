@@ -1,0 +1,101 @@
+namespace prooftests
+
+import proof::Environment
+import proof::Inductive
+import proof::Naturals
+import proof::Nesting
+import proof::Recursors
+import proof::Reduce
+import proof::Surface
+import proof::Telescope
+import proof::Terms
+import proof
+    Binder Natural FormerSpec Shape Spec Zero Succ Param Sort Const BVar Axiom Definition
+
+(** One case for each check that the kernel makes and nothing else here
+    would miss: each goes red once its check is taken out ([PROOF-KERNEL-ATTACK]). *)
+module RefusalTests
+    (** Runs the cases; the testing built-ins report the TAP lines. *)
+    export run () =
+        annotations ()
+        occurrences ()
+        recursors ()
+        structures ()
+        numbers ()
+        sources ()
+
+    type0 () = Sort (Succ Zero)
+    type1 () = Sort (Succ (Succ Zero))
+    over (domain, body) = Terms::pi ("a", domain, body)
+
+    (** `decls` added one after the other to `env`, unchecked. *)
+    grown (env, decls) = Support::fixture ("the fixture's declarations are added", foldList (decls, Success(value = env), \(so_far, decl) => Terms::upon (so_far, \into => Environment::add (into, decl))))
+
+    defined (name, ty, value) = Support::declWith (name, [], ty, Definition value)
+
+    (** The first binder's type as the recursor would print it, under a
+        definition `name` with the value `value`. *)
+    stripped (name, ty, value, args) = match (Telescope::peel (grown (Environment::empty (), [defined (name, ty, value)]), over (Terms::apps (Const name [], args), Sort Zero))).peeledBinders
+        [first, ..._] => Support::render first.ty
+        [] => "no binder"
+
+    annotations () =
+        test ("a type annotation stands for its first argument only when it returns that one", \() => expectAll [stripped ("optParam", over (type1 (), over (type1 (), type1 ())), Terms::lam ("a", type1 (), Terms::lam ("b", type1 (), BVar 0)), [type0 (), Sort Zero]) == "((optParam Type) Prop)", stripped ("optParam", over (type1 (), over (type1 (), type1 ())), Terms::lam ("a", type1 (), Terms::lam ("b", type1 (), BVar 1)), [type0 (), Sort Zero]) == "Type"])
+
+        test ("a type annotation with an argument too many is left as it is", \() => expect (stripped ("outParam", over (over (type0 (), type0 ()), over (type0 (), type0 ())), Terms::lam ("f", over (type0 (), type0 ()), BVar 0), [Const "f" [], Sort Zero]), "((outParam f) Prop)"))
+
+    (** `Box.{u} : Type → Type`, a container that uses its universe nowhere. *)
+    boxed () = Support::fixture ("the container is declared", Inductive::declare (Environment::empty (), Support::declWith ("Box", ["u"], over (type0 (), type0 ()), Axiom), [Support::declWith ("Box.mk", ["u"], over (type0 (), Terms::pi ("x", BVar 0, Terms::app (Const "Box" [Param "u"], BVar 1))), Axiom)], 1))
+
+    box (level, term) = Terms::app (Const "Box" [level], term)
+    child () = Const "F" []
+
+    (** How many auxiliary families the constructor `first → second → F` needs. *)
+    copies (first, second) = match Nesting::lower (boxed (), [Support::axiomOf ("F", type0 ())], [Support::axiomOf ("F.mk", over (first, over (second, child ())))], 0)
+        Success lowered => toString (listLength lowered.loweredNests)
+        Error message => message
+
+    occurrences () =
+        test ("a container copied once serves the same arguments and universes only", \() => expectAll [copies (box (Zero, child ()), box (Zero, child ())) == "1", copies (box (Zero, child ()), box (Succ Zero, child ())) == "2", copies (box (Zero, child ()), box (Zero, over (Sort Zero, child ()))) == "2"])
+
+    (** The group of `F.{u}` whose one constructor has a field of `F.{level}`. *)
+    fielded level = Spec(specFormers = [FormerSpec(formerName = "F", formerIndices = [], formerRec = "F.rec", formerShapes = [Shape(shapeName = "F.mk", shapeFields = [Binder(name = "x", ty = Const "F" [level])], shapeIndices = [], shapeProofs = [false], shapeOccurs = [1])])], specLevels = [Param "u"], specParams = [], specSort = Succ Zero, specElim = Param "v", specRecParams = ["v", "u"], specRecLevels = [Param "v", Param "u"])
+
+    minors level = match Telescope::peel (Environment::empty (), Recursors::recursorType (Environment::empty (), fielded level, 0))
+        peeled => join (mapList (peeled.peeledBinders, \binder => Support::render binder.ty), "; ")
+
+    recursors () =
+        test ("a field is an induction hypothesis only at the group's own universes", \() => expectAll [minors (Param "u") == "(F.{u} → Sort v); (∀ (x : F.{u}), ((#1 x) → (#2 (F.mk.{u} x)))); F.{u}", minors (Zero) == "(F.{u} → Sort v); (∀ (x : F.{0}), (#1 (F.mk.{u} x))); F.{u}"])
+
+        test ("the recursor's own universe has a name that nobody took", \() => expectAll [Recursors::freshElim ([], "") == "u", Recursors::freshElim (["u"], "") == "u_1", Recursors::freshElim (["u", "u_1"], "u") == "u_2", Recursors::freshElim (["u"], "w") == "w"])
+
+    (** `name` with one constructor `name.mk` of type `ctor`. *)
+    structure (name, ty, ctor, params) = Support::fixture ("the structure is declared", Inductive::declare (Environment::empty (), Support::axiomOf (name, ty), [Support::axiomOf ("${name}.mk", ctor)], params))
+
+    (** Whether a variable of type `ty` equals `term` by the rules of `env`. *)
+    same (env, ty, term) = Reduce::conversion (env, [Binder(name = "x", ty = ty)], BVar 0, term, false)
+
+    structures () =
+        test ("a family with an index is no structure, so its one value isn't every value", \() => expect (same (structure ("Ix", over (type0 (), type0 ()), Terms::app (Const "Ix" [], Sort Zero), 0), Terms::app (Const "Ix" [], Sort Zero), Const "Ix.mk" []), false))
+
+        test ("a constructor without its arguments isn't every function of its type", \() => expect (same (packed (), making (), Const "Packed.mk" []), false))
+
+        test ("a structure of no fields has one value", \() => expect (same (structure ("One", type0 (), Const "One" [], 0), Const "One" [], Const "One.mk" []), true))
+
+    packed () = Support::fixture ("the pair is declared", Support::packedIn (Environment::empty ()))
+    making () = over (type0 (), Terms::pi ("x", BVar 0, Const "Packed" []))
+
+    canonical limbs = Naturals::canonical (Natural(naturalLimbs = limbs))
+    parsed text = Support::messageOf (Naturals::parse text)
+
+    numbers () =
+        test ("every limb of a number is below the base and not negative", \() => expectAll [canonical [999999999, 1], canonical [0, 1], !canonical [1000000000, 1], !canonical [-1, 1], !canonical [0]])
+
+        test ("a number that isn't one is refused with all of its text", \() => forEachList (["1-12345678", "1+12345678", "123456789:", "x123456789", "1x3456789012", "12345678901x", ""], \text => expect (parsed text, "not a natural literal: \"${text}\"")))
+
+    stated text = match Surface::theorem text
+        Success read => Support::render read.statement
+        Error message => "refused: ${message}"
+
+    sources () =
+        test ("binders end in their own sign, brackets close, and both arrows are one", \() => expectAll [stated "theorem t : ∀ (x : A) => B := p" == "refused: expected `,` after the binders", stated "theorem t : fun (x : A) , B := p" == "refused: expected `=>` after the binders", stated "theorem t : A -> B := p" == stated "theorem t : A → B := p", stated "theorem t : A -> B := p" == "(A → B)", stated "theorem t : f ( a , b := p" == "refused: expected `)`"])
