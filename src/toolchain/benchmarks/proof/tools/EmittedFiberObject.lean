@@ -88,4 +88,18 @@ def releases : List Call → Nat
 /-- The holders word after `done`, from `start`: one up for each hold, one down for each release, as a 64-bit word. -/
 def word (start : Int) (done : List Call) : Int := wrap 64 (start + holds done - releases done)
 
+/-- The calls that come after the last holder has let go, which is the first release that finds one holder; `none` if none does. -/
+def afterTheLast (start : Int) : List Call → Option (List Call)
+  | [] => none
+  | .hold :: rest => afterTheLast (start + 1) rest
+  | .release :: rest => if wrap 64 start = 1 then some rest else afterTheLast (start - 1) rest
+
+/-- What [CONCURRENCY-FIBER-LIFETIME] asks of any calls: the object stays, only its word counts; or the last holder let go and its own `free`
+    has freed it; or somebody called who was no holder any more, and touches memory that is gone. -/
+def lifetime (start : Int) (link : Val) (free : Nat) (trace : List Call) : Except Fault Seen :=
+  match afterTheLast start trace with
+  | none => .ok ⟨true, some (.int (word start trace)), some link, some (.int free), none⟩
+  | some [] => .ok ⟨false, some (.int 0), some link, some (.int free), some (.int free)⟩
+  | some (_ :: _) => .error .useAfterFree
+
 end EmittedFiberObject

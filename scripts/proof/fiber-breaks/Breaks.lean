@@ -15,16 +15,11 @@ def traces : List (List Call) :=
   let longer := fun shorter => [] :: shorter.flatMap fun trace => [Call.hold :: trace, Call.release :: trace]
   longer (longer (longer (longer [[]])))
 
-/-- Whether no release of the calls finds the word at one. -/
-def noneFrees (start : Int) (trace : List Call) : Bool :=
-  (List.range trace.length).all fun i => match trace.drop i with
-    | .release :: _ => word start (trace.take i) != 1
-    | _ => true
-
-def answers (ran : Except Fault Seen) (claimed : Seen) : Bool :=
-  match ran with
-  | .ok left => decide (left = claimed)
-  | .error _ => false
+def answers (ran claimed : Except Fault Seen) : Bool :=
+  match ran, claimed with
+  | .ok left, .ok right => decide (left = right)
+  | .error .useAfterFree, .error .useAfterFree => true
+  | _, _ => false
 
 /-- What the claim says of each object. -/
 def objects (claim : Int → Val → Nat → Bool) : Bool := words.all fun w => links.all fun link => frees.all fun free => claim w link free
@@ -32,12 +27,11 @@ def objects (claim : Int → Val → Nat → Bool) : Bool := words.all fun w => 
 def claims : List (String × Bool) := [
   ("EmittedFiberLifetime.made_with_its_holders", objects fun w link free => [1, 2].all fun holders =>
     answers (seen (run EmittedRuntime.«held_init» [.ptr 0 0, .int holders, .int free] (object true w link 5 [])))
-      ⟨true, some (.int holders), some (.int 0), some (.int free), none⟩),
+      (.ok ⟨true, some (.int holders), some (.int 0), some (.int free), none⟩)),
   ("EmittedFiberLifetime.release_of_nothing", objects fun w link free =>
-    answers (seen (run EmittedRuntime.«held_release» [.int 0] (object true w link free []))) ⟨true, some (.int w), some link, some (.int free), none⟩),
-  ("EmittedFiberLifetime.stays_while_held", objects fun w link free => (traces.filter (noneFrees w)).all fun trace =>
-    answers (seen (calls trace (object true w link free []))) ⟨true, some (.int (word w trace)), some link, some (.int free), none⟩),
-  ("EmittedFiberLifetime.last_release_frees", objects fun w link free => (traces.filter fun t => noneFrees w t && word w t == 1).all fun before =>
-    answers (seen (calls (before ++ [.release]) (object true w link free []))) ⟨false, some (.int 0), some link, some (.int free), some (.int free)⟩)]
+    answers (seen (run EmittedRuntime.«held_release» [.int 0] (object true w link free [])))
+      (.ok ⟨true, some (.int w), some link, some (.int free), none⟩)),
+  ("EmittedFiberLifetime.lives_until_the_last_release", objects fun w link free => traces.all fun trace =>
+    answers (seen (calls trace (object true w link free []))) (lifetime w link free trace))]
 
 def main : IO Unit := TrackedHeap.Samples.report claims

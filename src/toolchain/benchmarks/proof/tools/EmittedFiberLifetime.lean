@@ -18,15 +18,15 @@
    writes down which function was called. Memory faults on every read, write or free of a freed object, so a run that
    answers made none.
 
-   WHAT IS SHOWN, for any 64-bit holders word, any link and any `free`: a new object has the holders it was made with
-   (`made_with_its_holders`); under any calls of the two functions in any order it stays while no release has found the word
-   at one, and nothing but its word changes (`stays_while_held`); the release that finds it at one frees it, through its own
-   `free` (`last_release_frees`); and a release of nothing does nothing (`release_of_nothing`).
+   WHAT IS SHOWN, for any 64-bit holders word, any link and any `free`, with no assumption: a new object has the holders it was
+   made with (`made_with_its_holders`); under any calls of the two functions in any order it stays, but for its word, until a release
+   finds the word at one, which frees it through its own `free` (`lives_until_the_last_release`); and a release of nothing does
+   nothing (`release_of_nothing`).
 
    NOT SHOWN, so do not read it into the theorems:
    - that the callers are holders. Whether spawn, await, send, receive and select each release once for each hold is open
      (docs/plans/safety/memory-safety-and-compile-time-ownership.md);
-   - what a call after the last release does: it reads memory that is gone, which the model refuses;
+   - that nobody calls after the last release. The theorem says that such a call touches memory that is gone, not that there is none;
    - threads. Calls run one after another here. Each function changes the word through one `atomicrmw`, so calls made at
      once make those steps in some order, but the model has no memory orders: a release whose order is weakened from
      `acq_rel` to `relaxed` leaves every theorem true;
@@ -51,7 +51,7 @@ def afterRelease (word : Int) (link : Val) (free : Nat) (last : Bool) (log : Log
     ((1, .read 1) :: (0, .free 0) :: (0, .read 0) :: (0, .read 0) :: (0, .read 0) :: log))
   else .ok (.int 0, object true next link free ((0, .read 0) :: (0, .read 0) :: log))
 
-/-- A step, not a claim: `held_release` read back for one call. `last_release_frees` and `stays_while_held` say
+/-- A step, not a claim: `held_release` read back for one call. `lives_until_the_last_release` says
     what it is for. -/
 private theorem release (word : Int) (link : Val) (free : Nat) (log : Log) :
     run EmittedRuntime.«held_release» [.ptr 0 0] (object true word link free log)
@@ -88,10 +88,6 @@ theorem release_of_nothing (word : Int) (link : Val) (free : Nat) (log : Log) :
 
 /-! ### Any calls at all, in any order -/
 
-/-- No call of `trace` is a release that finds the holders word at one. -/
-def NoneFrees (start : Int) (trace : List Call) : Prop :=
-  ∀ before after, trace = before ++ .release :: after → word start before ≠ 1
-
 private theorem wrap_wrap_add (a b : Int) : wrap 64 (wrap 64 a + b) = wrap 64 (a + b) := by
   rw [wrap_eq_bmod 64 (by decide), wrap_eq_bmod 64 (by decide), wrap_eq_bmod 64 (by decide), Int.bmod_add_bmod]
 
@@ -99,40 +95,19 @@ private theorem wrap_wrap (a : Int) : wrap 64 (wrap 64 a) = wrap 64 a := by
   have h := wrap_wrap_add a 0
   rwa [Int.add_zero, Int.add_zero] at h
 
-private theorem word_hold (start : Int) (rest : List Call) :
-    word start (.hold :: rest) = word (wrap 64 (start + 1)) rest := by
+private theorem word_hold (start : Int) (rest : List Call) : word start (.hold :: rest) = word (start + 1) rest := by
   unfold word
-  rw [Int.add_sub_assoc (wrap 64 (start + 1)), wrap_wrap_add]
   congr 1
-  simp only [holds, releases, Int.natCast_add, Int.natCast_one, Int.sub_eq_add_neg, Int.add_assoc, Int.add_comm,
-    Int.add_left_comm]
+  simp only [holds, releases, Int.natCast_add, Int.natCast_one, Int.sub_eq_add_neg, Int.add_comm, Int.add_left_comm]
 
-private theorem word_release (start : Int) (rest : List Call) :
-    word start (.release :: rest) = word (wrap 64 (start - 1)) rest := by
+private theorem word_release (start : Int) (rest : List Call) : word start (.release :: rest) = word (start - 1) rest := by
   unfold word
-  rw [Int.add_sub_assoc (wrap 64 (start - 1)), wrap_wrap_add]
   congr 1
-  simp only [holds, releases, Int.natCast_add, Int.natCast_one, Int.sub_eq_add_neg, Int.neg_add, Int.add_assoc,
-    Int.add_comm, Int.add_left_comm]
+  simp only [holds, releases, Int.natCast_add, Int.natCast_one, Int.sub_eq_add_neg, Int.neg_add, Int.add_assoc, Int.add_comm, Int.add_left_comm]
 
 private theorem word_nil (start : Int) : word start [] = wrap 64 start := by
   unfold word holds releases
   rw [Int.natCast_zero, Int.add_zero, Int.sub_zero]
-
-private theorem none_after_hold {start : Int} {rest : List Call} (none : NoneFrees start (.hold :: rest)) :
-    NoneFrees (wrap 64 (start + 1)) rest := by
-  intro before after split
-  rw [← word_hold]
-  exact none (.hold :: before) after (by rw [split]; rfl)
-
-private theorem none_after_release {start : Int} {rest : List Call} (none : NoneFrees start (.release :: rest)) :
-    wrap 64 start ≠ 1 ∧ NoneFrees (wrap 64 (start - 1)) rest := by
-  refine ⟨?_, ?_⟩
-  · rw [← word_nil]
-    exact none [] rest rfl
-  · intro before after split
-    rw [← word_release]
-    exact none (.release :: before) after (by rw [split]; rfl)
 
 private theorem after_hold (word : Int) (link : Val) (free : Nat) (log : Log) (rest : List Call) :
     calls (.hold :: rest) (object true word link free log)
@@ -177,83 +152,31 @@ private theorem release_last (start : Int) (link : Val) (free : Nat) (log : Log)
 private theorem last_leaves_zero {start : Int} (one : wrap 64 start = 1) : wrap 64 (start - 1) = 0 := by
   rw [← wrap_wrap_sub, one]; decide
 
-/-- Calls of which none frees: every one answers, the object stays, and only its word has changed. -/
-private theorem counted (link : Val) (free : Nat) (trace : List Call) : ∀ (start : Int) (log : Log),
-    NoneFrees start trace →
-    ∃ log', calls trace (object true (wrap 64 start) link free log)
-      = .ok ((), object true (word start trace) link free log') := by
-  induction trace with
-  | nil => intro start log _; exact ⟨log, by rw [word_nil]; rfl⟩
-  | cons call rest ih =>
-    intro start log none
-    cases call with
-    | hold =>
-      have ⟨log', ran⟩ := ih (wrap 64 (start + 1)) ((0, .read 0) :: (0, .read 0) :: log) (none_after_hold none)
-      refine ⟨log', ?_⟩
-      rw [after_hold, signedAddFast_eq_add, wrap_wrap_add, word_hold, ← ran, wrap_wrap]
-    | release =>
-      have ⟨other, more⟩ := none_after_release none
-      have ⟨log', ran⟩ := ih (wrap 64 (start - 1)) ((0, .read 0) :: (0, .read 0) :: log) more
-      refine ⟨log', ?_⟩
-      rw [after_release (release_more start link free log other), word_release, ← ran, wrap_wrap]
+private theorem gone (call : Call) (rest : List Call) (word : Int) (link : Val) (free : Nat) (log : Log) :
+    calls (call :: rest) (freed word link free log) = .error .useAfterFree := by
+  cases call <;> kernel_rfl
 
-private theorem calls_append (first second : List Call) (start next : St)
-    (ran : calls first start = .ok ((), next)) : calls (first ++ second) start = calls second next := by
-  induction first generalizing start with
-  | nil => cases ran; rfl
+/-- [CONCURRENCY-FIBER-LIFETIME] [CONCURRENCY-CHANNEL-LIFETIME] What becomes of an object under any calls of the two functions, in any
+    order, from any holders word, with any link and any `free`. While no release has found one holder, every call answers, the object stays
+    and nothing in it changes but its word: `start` plus the holds minus the releases. The release that finds one holder calls the function
+    that the object's `free` names, whichever that is, and hands it the object itself. A call after that touches memory that is gone.
+    If false: a fiber or a channel is freed while an await, a send or a receive still reads it; or one that nobody holds any more stays in
+    memory for ever (#359); or another function than its own frees it; or a hold or a release cuts the list of dead handles, and every
+    handle behind it is never let go. -/
+theorem lives_until_the_last_release (start : Int) (link : Val) (free : Nat) (trace : List Call) (log : Log) :
+    seen (calls trace (object true (wrap 64 start) link free log)) = lifetime start link free trace := by
+  induction trace generalizing start log with
+  | nil => rw [lifetime, afterTheLast, word_nil]; rfl
   | cons call rest ih =>
     cases call with
     | hold =>
-      have unfolded : ∀ more : List Call, calls (.hold :: more) start
-          = (match run EmittedRuntime.«held_hold» [.ptr 0 0] start with
-            | .ok (_, s) => calls more s
-            | .error e => .error e) := fun _ => by kernel_rfl
-      rw [List.cons_append, unfolded]
-      rw [unfolded] at ran
-      cases stepped : run EmittedRuntime.«held_hold» [.ptr 0 0] start with
-      | error e => rw [stepped] at ran; cases ran
-      | ok pair => rw [stepped] at ran; exact ih _ ran
+      rw [after_hold, signedAddFast_eq_add, wrap_wrap_add, ih, lifetime, lifetime, afterTheLast, word_hold]
     | release =>
-      have unfolded : ∀ more : List Call, calls (.release :: more) start
-          = (match run EmittedRuntime.«held_release» [.ptr 0 0] start with
-            | .ok (_, s) => calls more s
-            | .error e => .error e) := fun _ => by kernel_rfl
-      rw [List.cons_append, unfolded]
-      rw [unfolded] at ran
-      cases stepped : run EmittedRuntime.«held_release» [.ptr 0 0] start with
-      | error e => rw [stepped] at ran; cases ran
-      | ok pair => rw [stepped] at ran; exact ih _ ran
-
-/-- [CONCURRENCY-FIBER-LIFETIME] [CONCURRENCY-CHANNEL-LIFETIME] An object stays while it is held: under any calls in any order,
-    of which no release finds the word at one, every call answers, the object is not freed and its `free` is not called. Its
-    word is `start` plus the holds minus the releases, and nothing else in it changes.
-    Given none: src/toolchain/compiler/runtime/handle_lifetime.h#held_release (it asks; for the release that finds one see `last_release_frees`)
-    If false: a fiber or a channel is freed while an await, a send or a receive still reads it; or its count of holders is
-    wrong, so it is freed too early or never; or a hold or a release cuts the list of dead handles, and every handle behind
-    it is never let go. -/
-theorem stays_while_held (start : Int) (link : Val) (free : Nat) (trace : List Call) (log : Log)
-    (none : NoneFrees start trace) :
-    seen (calls trace (object true (wrap 64 start) link free log))
-      = .ok ⟨true, some (.int (word start trace)), some link, some (.int free), Option.none⟩ := by
-  have ⟨log', ran⟩ := counted link free trace start log none
-  rw [ran]; rfl
-
-/-- [CONCURRENCY-FIBER-LIFETIME] [CONCURRENCY-CHANNEL-LIFETIME] The release that finds the word at one frees the object: it calls
-    the function that the object's `free` names, whichever that is, and hands it the object itself. This holds after any
-    calls in any order, from any word, with any link.
-    Given none: src/toolchain/compiler/runtime/handle_lifetime.h#held_release (it asks; until then see `stays_while_held`)
-    Given one: src/toolchain/compiler/runtime/handle_lifetime.h#held_release (it asks)
-    If false: a fiber or a channel that nobody holds any more stays in memory for ever (#359), also when it sits in the list
-    of dead handles with another behind it; or another function than its own frees it. -/
-theorem last_release_frees (start : Int) (link : Val) (free : Nat) (before : List Call) (log : Log)
-    (none : NoneFrees start before) (one : word start before = 1) :
-    seen (calls (before ++ [.release]) (object true (wrap 64 start) link free log))
-      = .ok ⟨false, some (.int 0), some link, some (.int free), some (.int free)⟩ := by
-  have ⟨log', ran⟩ := counted link free before start log none
-  rw [calls_append _ _ _ _ ran]
-  have same : word start before = wrap 64 (word start before) := by unfold word; rw [wrap_wrap]
-  rw [same, after_release (release_last _ link free log' (by rw [← same]; exact one)),
-    last_leaves_zero (by rw [← same]; exact one)]
-  rfl
+      by_cases one : wrap 64 start = 1
+      · rw [after_release (release_last start link free log one), last_leaves_zero one, lifetime, afterTheLast, if_pos one]
+        cases rest with
+        | nil => rfl
+        | cons call rest => rw [gone]; rfl
+      · rw [after_release (release_more start link free log one), ih, lifetime, lifetime, afterTheLast, if_neg one, word_release]
 
 end EmittedFiberLifetime
