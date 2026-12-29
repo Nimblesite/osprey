@@ -520,7 +520,7 @@ impl Lowerer<'_> {
                 pos,
             } => self.lower_assign_expr(target, op.as_deref(), value, *postfix, *pos),
             DartExpr::Ident(name) => self.lower_ident(name),
-            DartExpr::List(items, pos, ty) => self.lower_list(items, *pos, ty.as_ref()),
+            DartExpr::List(items, at, ty) => self.lower_list(items, at.pos, ty.as_ref()),
             DartExpr::Record(values) => self.lower_record(values),
             DartExpr::NamedRecord(fields) => self.lower_named_record(fields),
             DartExpr::Spread { pos, .. } => self.unlowered("spread outside a list", *pos),
@@ -529,11 +529,11 @@ impl Lowerer<'_> {
             | DartExpr::CollectionForLoop { pos, .. } => {
                 self.unlowered("control-flow element outside a list", *pos)
             }
-            DartExpr::MapElements(items, pos, ty) => {
-                self.lower_map_elements(items, *pos, ty.as_ref())
+            DartExpr::MapElements(items, at, ty) => {
+                self.lower_map_elements(items, at.pos, ty.as_ref())
             }
             DartExpr::MapEntry { key, value } => self.lower_map_entry(key, value),
-            DartExpr::Map(entries, ty) => self.lower_map(entries, ty.as_ref()),
+            DartExpr::Map(entries, _, ty) => self.lower_map(entries, ty.as_ref()),
             DartExpr::Unary { op, operand } => self.lower_unary(op, operand),
             DartExpr::Binary {
                 op,

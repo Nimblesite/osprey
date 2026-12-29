@@ -98,7 +98,7 @@ impl Scan<'_> {
         let _new = self.replays.refused.insert(Rc::clone(event));
         for pos in places {
             if !self.is_told(*obj, pos) {
-                self.refuse_missed(&missed, *obj, place, Act { by, pos }, at);
+                let _refused = self.refuse_missed(&missed, *obj, place, Act { by, pos }, at);
             }
         }
     }

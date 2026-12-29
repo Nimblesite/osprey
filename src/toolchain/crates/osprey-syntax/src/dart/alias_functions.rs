@@ -84,7 +84,8 @@ impl<'p> Scan<'p> {
             let literal = made.and_then(|made| self.literals.get(&made).cloned());
             let torn = made.and_then(|made| self.torn.get(&made).cloned());
             if let (Some(scope), Some(literal)) = (made, literal) {
-                let import = literal.called_with(given, scope, site);
+                let given = self.with_defaults(literal.params, given);
+                let import = literal.called_with(&given, scope, site);
                 let by = By::Call {
                     function: name,
                     sure: true,
@@ -232,7 +233,8 @@ impl<'p> Scan<'p> {
         let Some(literal) = self.literals.get(&site).cloned() else {
             return;
         };
-        let mut import = literal.called_with(given, site, site);
+        let given = self.with_defaults(literal.params, given);
+        let mut import = literal.called_with(&given, site, site);
         let is_own =
             |obj: Obj| matches!(self.things.root(obj), Thing::Param(scope, _) if *scope == site);
         let changes = literal.summary.changes.iter();

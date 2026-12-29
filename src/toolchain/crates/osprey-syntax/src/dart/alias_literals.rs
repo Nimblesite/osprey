@@ -6,7 +6,7 @@ use super::alias_frames::Frame;
 use super::alias_heap::Heap;
 use super::alias_imports::Given;
 use super::alias_scan::{Building, Point, Scan, Summary};
-use super::alias_things::{Made, Obj, Objs, Part, Thing};
+use super::alias_things::{Kind, Made, Obj, Objs, Part, Thing};
 use super::alias_types::Value;
 use super::ast::{DartExpr, DartFnBody, DartParam};
 use super::static_cells::mentions_in;
@@ -135,7 +135,7 @@ impl<'p> Scan<'p> {
             nth: 0,
             older: false,
             open: false,
-            function: true,
+            kind: Kind::Function,
         }))
     }
 
@@ -300,6 +300,7 @@ impl<'p> Scan<'p> {
         let Some(literal) = self.literals.get(&site).cloned() else {
             return Objs::new();
         };
+        let given = self.with_defaults(literal.params, given);
         self.inlined = self.inlined.saturating_add(1);
         let start = at.clone();
         let mut entry = at.clone();

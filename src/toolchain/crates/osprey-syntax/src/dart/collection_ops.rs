@@ -225,7 +225,7 @@ impl Held<'_> {
     }
 
     fn list(&self, items: Vec<DartExpr>) -> DartExpr {
-        DartExpr::List(items, self.pos, self.element().cloned().map(list_of))
+        DartExpr::List(items, self.pos.into(), self.element().cloned().map(list_of))
     }
 }
 
@@ -386,7 +386,7 @@ impl Lowerer<'_> {
         let map = Expr::Identifier(held.name.to_owned());
         match (method, args) {
             ("clear", []) => {
-                Some(self.lower_expr(&DartExpr::Map(Vec::new(), Some(held.ty.clone()))))
+                Some(self.lower_expr(&super::constants::map_of(Vec::new(), Some(held.ty.clone()))))
             }
             ("remove", [key]) => {
                 let key = self.lower_map_key(key, held.key());

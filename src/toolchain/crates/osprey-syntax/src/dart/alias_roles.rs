@@ -5,7 +5,7 @@
 use super::alias_heap::{add, Heap};
 use super::alias_outliving::{rename_opened, Taken};
 use super::alias_scan::{Scan, Summary};
-use super::alias_things::{Made, Obj, Objs, Part, Thing};
+use super::alias_things::{Kind, Made, Obj, Objs, Part, Thing};
 use std::collections::{BTreeMap, BTreeSet};
 
 /// How many new things of a summary are told apart by what makes them.
@@ -91,7 +91,7 @@ impl Scan<'_> {
             }
         }
         for (obj, role) in &mut roles {
-            if matches!(self.things.get(*obj), Thing::Made(made) if made.function) {
+            if matches!(self.things.get(*obj), Thing::Made(made) if made.is_function()) {
                 role.what = What::Function;
             }
         }
@@ -112,7 +112,7 @@ impl Scan<'_> {
             nth,
             older: !single || made.iter().any(|made| made.older),
             open: made.iter().any(|made| made.open),
-            function: role.what == What::Function,
+            kind: Kind::one_of(made.iter().map(|made| made.kind)),
         }))
     }
 
