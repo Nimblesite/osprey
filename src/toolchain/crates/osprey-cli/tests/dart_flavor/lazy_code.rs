@@ -74,9 +74,7 @@ fn code_that_shows_when_it_runs_early_is_refused() -> std::io::Result<()> {
 }
 
 /// Each runs for every item in order, or only computes.
-#[test]
-fn code_that_runs_as_in_dart_is_kept() {
-    let body = "print(xs.map(g).toList());
+const AS_IN_DART: &str = "print(xs.map(g).toList());
   print(xs.map(f).map(pure).toList());
   print([...xs.map(f), 4]);
   print(List.of(xs.map(f)).length);
@@ -87,10 +85,13 @@ fn code_that_runs_as_in_dart_is_kept() {
   final sums = xs.map((x) { var s = 0; s += x; return s; }); print(sums.length);
   final made = xs.map((x) => Tool()); print(made.length);
   final m = {1: 2}.map((a, b) { print(a); return MapEntry(a, b); }); print(m);";
+
+#[test]
+fn code_that_runs_as_in_dart_is_kept() {
     assert_flavored_output(
         "dart_late_code_kept",
         "dart",
-        &program(body),
+        &program(AS_IN_DART),
         "f1\nf2\nf3\n[2, 3, 4]\nf1\nf2\nf3\n[2, 4, 6]\nf1\nf2\nf3\n[1, 2, 3, 4]\nf1\nf2\nf3\n3\n\
          y0\ny1\n[0, 1]\n0\n2\n4\n6\n2\n4\n3\n3\n1\n{1: 2}\n",
     );

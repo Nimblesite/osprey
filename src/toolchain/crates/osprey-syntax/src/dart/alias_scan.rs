@@ -16,7 +16,7 @@ use super::alias_telling::Telling;
 use super::alias_things::{Obj, Objs, Slot, Thing, Things};
 use super::alias_told::{Cell, Place, Stands};
 use super::alias_types::Value;
-use super::ast::{DartClass, DartExpr, DartFnBody, DartParam, DartType, DartVar};
+use super::ast::{DartClass, DartExpr, DartFile, DartFnBody, DartParam, DartType, DartVar};
 use super::collection_aliases::Refused;
 use osprey_ast::Position;
 use std::collections::{BTreeMap, BTreeSet};
@@ -112,6 +112,23 @@ pub(super) struct Point {
     pub(super) reached: bool,
 }
 
+/// What happened since the function started.
+#[derive(Default)]
+pub(super) struct Since {
+    /// The calls whose summaries were applied.
+    pub(super) applied: BTreeSet<usize>,
+    /// The sites that ran.
+    pub(super) ran: BTreeSet<usize>,
+}
+
+/// The call, or the function literal, that may leave more than one way on, and
+/// those ways but the first.
+#[derive(Default)]
+pub(super) struct Forks {
+    pub(super) at: Option<usize>,
+    pub(super) ways: Vec<Point>,
+}
+
 pub(super) struct Scan<'p> {
     pub(super) project: &'p Project<'p>,
     pub(super) things: Things,
@@ -149,16 +166,10 @@ pub(super) struct Scan<'p> {
     pub(super) unsure: BTreeSet<(u32, u32)>,
     /// The functions each expression that names one as a value may be.
     pub(super) torn: BTreeMap<usize, Vec<usize>>,
-    /// The calls whose summaries were applied since the function started.
-    pub(super) applied: BTreeSet<usize>,
-    /// The sites that ran since the function started.
-    pub(super) ran: BTreeSet<usize>,
+    pub(super) since: Since,
     /// What things held where each `break` or `continue` left a loop.
     pub(super) jumps: Vec<Point>,
-    /// The call, or the function literal, that may leave more than one way on,
-    /// and those ways but the first.
-    pub(super) forking: Option<usize>,
-    pub(super) forks: Vec<Point>,
+    pub(super) forks: Forks,
     /// The local functions the scan is following from a call.
     pub(super) active: Vec<Active>,
     /// The function literals it runs as code elsewhere may.
@@ -211,11 +222,9 @@ impl<'p> Scan<'p> {
             told: BTreeMap::new(),
             unsure: BTreeSet::new(),
             torn: BTreeMap::new(),
-            applied: BTreeSet::new(),
-            ran: BTreeSet::new(),
+            since: Since::default(),
             jumps: Vec::new(),
-            forking: None,
-            forks: Vec::new(),
+            forks: Forks::default(),
             active: Vec::new(),
             replaying: Vec::new(),
             inlined: 0,
@@ -275,8 +284,8 @@ impl<'p> Scan<'p> {
         self.told.clear();
         self.object_params = Objs::new();
         self.torn.clear();
-        self.applied.clear();
-        self.ran.clear();
+        self.since.applied.clear();
+        self.since.ran.clear();
         self.replays = Replays::default();
         self.inlined = 0;
     }
@@ -297,14 +306,16 @@ impl<'p> Scan<'p> {
                 self.fields_start(class, &mut at);
                 self.left(at);
             }
-            Code::TopLevel(file) => {
-                let world = self.things.id(Thing::World);
-                for var in top_level_variables(file) {
-                    self.field_starts(world, &var.name, var.init.as_ref(), var.pos, &mut at);
-                }
-                self.left(at);
-            }
+            Code::TopLevel(file) => self.top_level(file, at),
         }
+    }
+
+    fn top_level(&mut self, file: &'p DartFile, mut at: Point) {
+        let world = self.things.id(Thing::World);
+        for var in top_level_variables(file) {
+            self.field_starts(world, &var.name, var.init.as_ref(), var.pos, &mut at);
+        }
+        self.left(at);
     }
 
     /// What the parameter `index` of the function `scope` holds.

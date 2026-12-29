@@ -421,8 +421,24 @@ static int crowd_held(int note) {
   return held;
 }
 
-#define GIVEN_ROUNDS 4
 #define KEPT_RUN 200 // blocks side by side, about one page, that live or die together
+static void drop_most_of_the_crowd(void) {
+  for (int i = 0; i < CROWD; i++) {
+    g_crowd[i] = i / KEPT_RUN % 10 ? NULL : g_crowd[i];
+  }
+  scrub_stack();
+  osp_collect();
+  osp_collect();
+}
+
+static void the_rest_is_whole(void) {
+  for (int i = 0; i < CROWD; i++) {
+    const unsigned char *body = g_crowd[i];
+    CHECK(!body || (body[0] == (i & 0x7F) && body[CROWD_BYTES - 1] == (i & 0x7F)));
+  }
+}
+
+#define GIVEN_ROUNDS 4
 void pages_given_back_child(void) {
   const char *page = getenv("OSPREY_TEST_OS_PAGE");
   g_test_os_page = page ? (size_t)strtoul(page, NULL, 10) : 0;
@@ -433,19 +449,11 @@ void pages_given_back_child(void) {
     before = before ? before : map_count();
     size_t full = osp_gc_pages();
     CHECK(crowd_held(1) == CROWD);
-    for (int i = 0; i < CROWD; i++) {
-      g_crowd[i] = i / KEPT_RUN % 10 ? NULL : g_crowd[i];
-    }
-    scrub_stack();
-    osp_collect();
-    osp_collect();
+    drop_most_of_the_crowd();
     CHECK(osp_gc_pages() < full / 2);
     int held = crowd_held(0);
     CHECK(gives ? held < CROWD / 2 : held == CROWD);
-    for (int i = 0; i < CROWD; i++) {
-      const unsigned char *body = g_crowd[i];
-      CHECK(!body || (body[0] == (i & 0x7F) && body[CROWD_BYTES - 1] == (i & 0x7F)));
-    }
+    the_rest_is_whole();
   }
   CHECK(map_count() <= before + 8); // every page unmapped alone left dozens more
   g_test_os_page = 0;

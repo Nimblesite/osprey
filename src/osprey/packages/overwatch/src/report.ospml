@@ -108,7 +108,16 @@ module Report
         JsonObject [
         JsonMember "root" (JsonString report.root),
         JsonMember "stats" (statsToJson report.stats),
-        JsonMember "judge" (JsonObject [
+        JsonMember "judge" (judgeToJson report),
+        JsonMember "standings" (JsonObject (mapList (Types::standings (), \s => JsonMember (Types::standingLabel s) (JsonInt (Types::countAt (report.ledger, s)))))),
+        JsonMember "turnedKnobs" (JsonArray (mapList (Knobs::away report.knobs, \k => JsonString k))),
+        JsonMember "skipped" (JsonArray (mapList (report.skipped, \s => JsonObject [JsonMember "path" (JsonString s.path), JsonMember "reason" (JsonString s.reason)]))),
+        JsonMember "findings" (JsonArray (mapList (report.findings, findingToJson))),
+        JsonMember "undecided" (JsonArray (mapList (report.undecided, findingToJson)))
+        ]
+
+    judgeToJson (report : Types::ScanReport) =
+        JsonObject [
         JsonMember "provider" (JsonString report.judge),
         JsonMember "fresh" (JsonInt report.judgeCalls.fresh),
         JsonMember "cached" (JsonInt report.judgeCalls.cached),
@@ -116,12 +125,6 @@ module Report
         JsonMember "tokensIn" (JsonInt report.judgeCalls.tokensIn),
         JsonMember "tokensOut" (JsonInt report.judgeCalls.tokensOut),
         JsonMember "lastError" (JsonString report.judgeCalls.lastError)
-        ]),
-        JsonMember "standings" (JsonObject (mapList (Types::standings (), \s => JsonMember (Types::standingLabel s) (JsonInt (Types::countAt (report.ledger, s)))))),
-        JsonMember "turnedKnobs" (JsonArray (mapList (Knobs::away report.knobs, \k => JsonString k))),
-        JsonMember "skipped" (JsonArray (mapList (report.skipped, \s => JsonObject [JsonMember "path" (JsonString s.path), JsonMember "reason" (JsonString s.reason)]))),
-        JsonMember "findings" (JsonArray (mapList (report.findings, findingToJson))),
-        JsonMember "undecided" (JsonArray (mapList (report.undecided, findingToJson)))
         ]
 
     (** The counts of one pass as JSON. *)

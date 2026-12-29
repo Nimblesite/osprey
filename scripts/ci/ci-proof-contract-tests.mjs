@@ -95,6 +95,7 @@ function assertProofGraph(proof) {
   assert.match(readFileSync('.github/workflows/ci.yml', 'utf8'), /node scripts\/ci\/verify-threshold-ratchet\.mjs FETCH_HEAD/)
   // Every IR-to-Lean gate runs in exactly one part of the proof job.
   const gates = graph.match(/^IR_LEAN_GATES := (.+)$/m)[1].split(' ')
+  assert.deepEqual([...new Set(gates)], gates, 'no gate is listed twice')
   // [PROOF-GUARD-MUTANTKIT] MutantKit alone judges proofs. The auditor of the proof guard and the score tool stay deleted.
   const workflow = readFileSync('.github/workflows/ci.yml', 'utf8')
   for (const [name, text] of [['proof.mk', graph], ['ci.yml', workflow], ['proof-guard.sh', readFileSync('scripts/proof/proof-guard.sh', 'utf8')]]) {

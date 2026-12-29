@@ -223,10 +223,9 @@ export function activate(context: ExtensionContext): OspreyExtensionApi {
       fileEvents: [
         workspace.createFileSystemWatcher("**/*.osp{,ml}"),
         workspace.createFileSystemWatcher("**/osprey.toml"),
-        workspace.createFileSystemWatcher("**/*.py"),
-        workspace.createFileSystemWatcher("**/*.ts"),
-        workspace.createFileSystemWatcher("**/*.dart"),
-        workspace.createFileSystemWatcher("**/*.clj"),
+        ...["py", "ts", "dart", "clj"].map((extension) =>
+          workspace.createFileSystemWatcher(`**/*.${extension}`),
+        ),
       ],
     },
     outputChannelName: "Osprey Language Server",

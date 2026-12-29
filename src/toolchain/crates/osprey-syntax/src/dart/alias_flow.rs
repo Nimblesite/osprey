@@ -66,8 +66,8 @@ impl<'p> Scan<'p> {
             return;
         };
         *at = first;
-        if self.forking == Some(std::ptr::from_ref(node).addr()) {
-            self.forks.extend(ways);
+        if self.forks.at == Some(std::ptr::from_ref(node).addr()) {
+            self.forks.ways.extend(ways);
             return;
         }
         at.heap.join(&mut self.things, ways.map(|way| way.heap));
@@ -134,12 +134,12 @@ impl<'p> Scan<'p> {
             DartStmt::Loop(lp) => self.repeated(lp, at),
             DartStmt::Try(t) => self.tried(t, at),
             DartStmt::Expr(value, _) => {
-                let before = self.forking.replace(forking(value));
-                let forks = std::mem::take(&mut self.forks);
+                let before = self.forks.at.replace(forking(value));
+                let forks = std::mem::take(&mut self.forks.ways);
                 let _unused = self.value(value, &mut at);
-                self.forking = before;
+                self.forks.at = before;
                 at.reached &= !matches!(value, DartExpr::Throw(_));
-                let mut ways = std::mem::replace(&mut self.forks, forks);
+                let mut ways = std::mem::replace(&mut self.forks.ways, forks);
                 ways.push(at);
                 ways
             }

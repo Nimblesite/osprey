@@ -259,10 +259,9 @@ fn a_project_refusal_names_the_entry_file() -> std::io::Result<()> {
     let refused = source.compile("android-arm64", &["--llvm"])?;
     assert_eq!(text(&refused.stderr), expected);
     assert_eq!(text(&refused.stdout), "");
-    Ok(())
+    a_project_exports_only_its_entry_file()
 }
 
-#[test]
 fn a_project_exports_only_its_entry_file() -> std::io::Result<()> {
     let entry = "\n\nfn area(a: int, b: int) = try internal(a, b) ?: 0\n";
     let (source, _) = project("project_handled", entry)?;

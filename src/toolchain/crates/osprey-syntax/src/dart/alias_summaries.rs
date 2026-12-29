@@ -5,7 +5,7 @@
 use super::alias_elsewhere::Away;
 use super::alias_events::Event;
 use super::alias_heap::{add, Heap};
-use super::alias_imports::{Given, Import, Known, Meant};
+use super::alias_imports::{Given, Import, Meant};
 use super::alias_scan::{Point, Scan, Summary};
 use super::alias_seen::{Looked, Seen};
 use super::alias_things::{Obj, Objs, Part, Thing, Things};
@@ -111,6 +111,27 @@ impl<'a> Found<'a> {
             (at, Looked::default())
         })
     }
+
+    /// What things hold before the call, or, if it `ages` what it made before,
+    /// by then; and what is known of them.
+    fn looks(&mut self, things: &mut Things, site: usize, ages: bool) -> (&Point, &mut Looked) {
+        if ages {
+            let (at, looked) = self.aged(things, site);
+            (at, looked)
+        } else {
+            (self.at, &mut self.looked)
+        }
+    }
+}
+
+impl Effect {
+    /// Notes what the call saw, by which it is known again.
+    fn saw(&mut self, found: &Found<'_>) {
+        self.seen = Seen::of(&found.looked, &found.at.heap.cells);
+        if let Some((at, looked)) = &found.aged {
+            self.seen_aged = Seen::of(looked, &at.heap.cells);
+        }
+    }
 }
 
 impl Scan<'_> {
@@ -125,7 +146,7 @@ impl Scan<'_> {
         found: &mut Found<'_>,
     ) -> (Objs, Vec<Point>) {
         let site = import.site;
-        let again = !self.applied.insert(site);
+        let again = !self.since.applied.insert(site);
         let key = function.filter(|_| found.few).map(|id| (site, id));
         let effects = key.and_then(|key| self.memo.effects.remove(&key));
         let mut effects = effects.unwrap_or_default();
@@ -197,65 +218,93 @@ impl Scan<'_> {
         again: bool,
         found: &mut Found<'_>,
     ) -> (Effect, Vec<Point>) {
-        let at = found.at;
-        let site = import.site;
         import.looked = std::mem::take(&mut found.looked);
-        let mut effect = Effect {
+        let mut effect = self.call_changes(summary, &mut import, again, found.at);
+        found.looked = std::mem::take(&mut import.looked);
+        let ways = self.call_leaves(&mut effect, import, found);
+        if found.few {
+            effect.saw(found);
+        }
+        (effect, ways)
+    }
+
+    /// What a call changes, before any way on from it is known.
+    fn call_changes(
+        &mut self,
+        summary: &Rc<Summary>,
+        import: &mut Import<'_>,
+        again: bool,
+        at: &Point,
+    ) -> Effect {
+        Effect {
             summary: Rc::clone(summary),
             given: import.given.clone(),
             again,
             seen: Seen::default(),
             seen_aged: Seen::default(),
-            places: self.places(summary, &mut import, at),
-            apart: self.apart(summary, &mut import, at),
+            places: self.places(summary, import, at),
+            apart: self.apart(summary, import, at),
             answers: Objs::new(),
             ways: Vec::new(),
-        };
-        let mut answered = summary.answers.iter();
-        let answers_new = answered.any(|obj| import.makes(&self.things, *obj));
+        }
+    }
+
+    /// Adds each way on from the call to `effect`, and answers what things hold
+    /// after it.
+    fn call_leaves(
+        &mut self,
+        effect: &mut Effect,
+        mut import: Import<'_>,
+        found: &mut Found<'_>,
+    ) -> Vec<Point> {
+        let summary = Rc::clone(&effect.summary);
+        let mut answers = summary.answers.iter();
+        let is_new = answers.any(|obj| import.makes(&self.things, *obj));
         // What it makes is told from what an earlier call made there.
         let older = found.older.take();
-        let older = older.unwrap_or_else(|| import.given.aged(&mut self.things, site));
-        found.looked = std::mem::take(&mut import.looked);
+        let older = older.unwrap_or_else(|| import.given.aged(&mut self.things, import.site));
         let mut ways = Vec::new();
         for heap in &summary.heaps {
-            let ages = again && (answers_new || import.makes_any(&self.things, heap));
-            let (at, looked) = if ages {
-                let (at, looked) = found.aged(&mut self.things, site);
-                (&*at, looked)
-            } else {
-                (at, &mut found.looked)
-            };
-            let mut import = Import {
-                made: std::mem::take(&mut import.made),
-                looked: std::mem::take(looked),
-                new: Known::default(),
-                given: if ages { &older } else { import.given },
-                ..import
-            };
-            let answers = self.all_imported(&summary.answers, &mut import, at);
-            effect.answers.extend(answers);
-            let mut left = at.clone();
-            let mut way = Way {
-                ages,
-                stores: self.stores(heap, &mut import, at),
-                ..Way::default()
-            };
-            self.put_all(&way.stores, &mut left.heap);
-            self.names_left(heap, &mut way, &mut import, at);
-            way.add_to(&self.things, &mut left.heap);
-            *looked = import.looked;
-            ways.push(left);
-            effect.ways.push(way);
+            let ages = effect.again && (is_new || import.makes_any(&self.things, heap));
+            let mut own = import.anew();
+            own.made = std::mem::take(&mut import.made);
+            own.given = if ages { &older } else { import.given };
+            ways.push(self.way(effect, (heap, ages), own, found));
         }
         found.older = Some(older);
-        if found.few {
-            effect.seen = Seen::of(&found.looked, &found.at.heap.cells);
-            if let Some((at, looked)) = &found.aged {
-                effect.seen_aged = Seen::of(looked, &at.heap.cells);
-            }
-        }
-        (effect, ways)
+        ways
+    }
+
+    /// Adds the way on that leaves `heap`, and `ages` what an earlier call made.
+    fn way(
+        &mut self,
+        effect: &mut Effect,
+        (heap, ages): (&Heap, bool),
+        mut import: Import<'_>,
+        found: &mut Found<'_>,
+    ) -> Point {
+        let (at, looked) = found.looks(&mut self.things, import.site, ages);
+        import.looked = std::mem::take(looked);
+        let answers = self.all_imported(&effect.summary.answers, &mut import, at);
+        effect.answers.extend(answers);
+        let (left, mut way) = self.way_left(heap, &mut import, at);
+        way.ages = ages;
+        effect.ways.push(way);
+        *looked = import.looked;
+        left
+    }
+
+    /// What things hold on the way that leaves `heap`.
+    fn way_left(&mut self, heap: &Heap, import: &mut Import<'_>, at: &Point) -> (Point, Way) {
+        let mut left = at.clone();
+        let mut way = Way {
+            stores: self.stores(heap, import, at),
+            ..Way::default()
+        };
+        self.put_all(&way.stores, &mut left.heap);
+        self.names_left(heap, &mut way, import, at);
+        way.add_to(&self.things, &mut left.heap);
+        (left, way)
     }
 
     /// What a call that left things as `heap` puts in the parts of things.
@@ -338,33 +387,23 @@ impl Scan<'_> {
     /// Refuses a call that gives a function one collection twice, when the
     /// function changes it through one and reads it through the other.
     fn tell_apart(&mut self, apart: &Apart, by: By<'_>, at: &Point) {
-        let Some(read) = apart.read.as_ref() else {
+        let read = apart.read.as_ref();
+        let Some(read) = read.filter(|_| self.asks_what_is_read(&apart.changed)) else {
             return;
         };
-        if !self.asks_what_is_read(&apart.changed) {
-            return;
-        }
         if let By::Call { function, .. } = by
             && self.reporting
             && self.may_meet(&apart.changed, read, at)
         {
-            let message = given_refusal(function, "another name it reads");
-            self.refuse_call(message, self.near);
+            self.refuse_call(given_refusal(function, "another name it reads"), self.near);
         }
-        let changed = apart.changed.iter();
-        let given: Vec<Obj> = changed
-            .filter(|obj| self.things.is_given(**obj))
-            .copied()
-            .collect();
-        if given.is_empty() {
-            return;
+        let is_given = |obj: &Obj| self.things.is_given(*obj);
+        let given: Vec<_> = apart.changed.iter().copied().filter(is_given).collect();
+        let is_read = |obj: &Obj| self.may_be_given(*obj);
+        let read: Objs = read.iter().copied().filter(is_read).collect();
+        if !given.is_empty() && !read.is_empty() {
+            self.happened(Event::Apart(given, read), None);
         }
-        let read = read.iter().copied();
-        let read: Objs = read.filter(|obj| self.may_be_given(*obj)).collect();
-        if read.is_empty() {
-            return;
-        }
-        self.happened(Event::Apart(given, read), None);
     }
 
     /// Whether one of `some` may be one of `others`, for all that is known.

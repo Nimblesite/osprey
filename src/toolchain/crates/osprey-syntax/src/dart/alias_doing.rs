@@ -1,7 +1,7 @@
 //! What function literals do where others may run them
 //! ([FLAVOR-DART-COLLECTION-ALIASES]).
 use super::alias_events::{Event, Written};
-use super::alias_heap::Heap;
+use super::alias_heap::{Heap, Names};
 use super::alias_replays::World;
 use super::alias_scan::{Point, Scan};
 use super::alias_things::{Obj, Objs, Things};
@@ -23,13 +23,7 @@ impl Scan<'_> {
         let own = self.replaying.last().copied();
         let events = world.events.iter().filter(|(site, _)| Some(**site) != own);
         let events: Vec<_> = events.flat_map(|(_, events)| events).collect();
-        // Whoever reads later what they change may be told where they run only.
-        let mut either = at.heap.names.clone();
-        if !events.is_empty() {
-            for (name, left) in &anew {
-                either.entry(name.clone()).or_default().extend(left);
-            }
-        }
+        let either = names_either(at, &anew, !events.is_empty());
         at.heap.names.extend(anew);
         self.leave(world, at);
         let names = std::mem::replace(&mut at.heap.names, either);
@@ -56,21 +50,16 @@ impl Scan<'_> {
         let literals = sites.iter().filter_map(|site| self.literals.get(site));
         let literals: Vec<_> = literals.cloned().collect();
         let others = self.aged_beside(world);
-        let aged = |made: usize| others.contains(&made);
         let is_made = |made: usize| literals.iter().any(|one| one.own.contains(&made));
-        let mut anew = Vec::new();
-        for (name, held) in at.heap.names.iter() {
-            let left = if used.contains(name) {
-                world.state.names.get(name).cloned()
-            } else {
-                self.aged_held(held, aged, is_made)
+        let one = |(name, held): (&String, &Objs)| {
+            let after = || world.state.names.get(name).cloned();
+            let left = match used.get(name) {
+                Some(_) => after(),
+                None => self.aged_held(held, |made| others.contains(&made), is_made),
             };
-            anew.extend(
-                left.filter(|left| left != held)
-                    .map(|left| (name.clone(), left)),
-            );
-        }
-        anew
+            Some((name.clone(), left.filter(|left| left != held)?))
+        };
+        at.heap.names.iter().filter_map(one).collect()
     }
 
     /// Leaves in `at` what things may hold once the literals of `world` ran.
@@ -100,13 +89,9 @@ impl Scan<'_> {
         if !events.is_empty() || world.gives {
             self.tell_here();
         }
-        let given = if world.gives {
-            self.given_later(at)
-        } else {
-            Vec::new()
-        };
+        let given = world.gives.then(|| self.given_later(at));
         let count = self.building.len();
-        self.replays.has_told = self.replays.tells(world, count, given);
+        self.replays.has_told = self.replays.tells(world, count, given.unwrap_or_default());
         let is_known = self.replays.has_told == count;
         let later = !events.is_empty() && self.refusals().is_some();
         let later = later.then(|| self.later(at));
@@ -134,13 +119,19 @@ impl Scan<'_> {
         let mut older = Objs::new();
         for obj in held {
             let site = anew(&self.things, obj);
-            if site.is_none_or(|site| !is_made(site)) {
-                let _new = older.insert(*obj);
-            }
-            if let Some(site) = site {
-                let _new = older.insert(self.things.aged(*obj, site));
-            }
+            older.extend(site.is_none_or(|site| !is_made(site)).then_some(*obj));
+            older.extend(site.map(|site| self.things.aged(*obj, site)));
         }
         Some(older)
     }
+}
+
+/// The names at `at`, which with `is_changing` may hold what they hold `anew`
+/// too: whoever reads later what changes may be told where that runs only.
+fn names_either(at: &Point, anew: &[(String, Objs)], is_changing: bool) -> Names {
+    let mut either = at.heap.names.clone();
+    for (name, left) in anew.iter().filter(|_| is_changing) {
+        either.entry(name.clone()).or_default().extend(left);
+    }
+    either
 }

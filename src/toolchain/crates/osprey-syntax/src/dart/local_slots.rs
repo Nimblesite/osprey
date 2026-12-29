@@ -273,13 +273,10 @@ fn slot_class(name: &str, ty: &DartType, pos: Position) -> DartClass {
         pos,
     };
     let field = DartField {
-        is_static: false,
-        is_final: false,
-        is_late: false,
         name: FIELD.to_owned(),
         ty: Some(ty.clone()),
-        init: None,
         pos,
+        ..DartField::default()
     };
     plain_class(name, vec![field], vec![constructor], pos)
 }
@@ -292,20 +289,11 @@ pub(super) fn plain_class(
     pos: Position,
 ) -> DartClass {
     DartClass {
-        is_sealed: false,
-        is_abstract: false,
         name: name.to_owned(),
-        type_params: Vec::new(),
-        superclass: None,
-        mixins: Vec::new(),
-        interfaces: Vec::new(),
-        is_mixin: false,
-        constraints: Vec::new(),
         fields,
         constructors,
-        methods: Vec::new(),
         pos,
-        start: 0,
+        ..DartClass::default()
     }
 }
 

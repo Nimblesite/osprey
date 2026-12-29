@@ -5,11 +5,9 @@ use osprey_ast::Position;
 #[derive(Debug, Clone)]
 pub(super) struct DartFile {
     pub(super) decls: Vec<DartDecl>,
-    /// Every class named by an `is`, `as` or `on` test in the file
-    /// ([FLAVOR-DART-RUNTIME-TAG]).
+    /// Every class that an `is`, `as` or `on` test names ([FLAVOR-DART-RUNTIME-TAG]).
     pub(super) tested_types: Vec<String>,
-    /// The classes added for locals a kept closure writes
-    /// ([FLAVOR-DART-LOCAL-SLOTS]).
+    /// The classes added for locals a kept closure writes ([FLAVOR-DART-LOCAL-SLOTS]).
     pub(super) slots: super::local_slots::SlotClasses,
 }
 
@@ -81,7 +79,7 @@ pub(super) enum ExportCombinator {
     Hide(Vec<String>),
 }
 
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, Default)]
 pub(super) struct DartClass {
     pub(super) is_sealed: bool,
     pub(super) is_abstract: bool,
@@ -107,12 +105,11 @@ impl DartClass {
     }
 }
 
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, Default)]
 pub(super) struct DartField {
     pub(super) is_static: bool,
     pub(super) is_final: bool,
-    /// Written `late`: its initializer waits for the first read
-    /// ([FLAVOR-DART-LATE-MEMBERS]).
+    /// Its initializer waits for the first read ([FLAVOR-DART-LATE-MEMBERS]).
     pub(super) is_late: bool,
     pub(super) name: String,
     pub(super) ty: Option<DartType>,
@@ -120,7 +117,7 @@ pub(super) struct DartField {
     pub(super) pos: Position,
 }
 
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, Default)]
 pub(super) struct DartCtor {
     pub(super) named: Option<String>,
     pub(super) is_factory: bool,

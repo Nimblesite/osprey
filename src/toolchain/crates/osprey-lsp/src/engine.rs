@@ -76,9 +76,6 @@ impl OspreyEngine {
 
     /// Compute the report for `query` against current document state.
     fn answer(&self, query: Query) -> Report {
-        if let Some(nothing) = self.unknown_names(&query) {
-            return nothing;
-        }
         let enc = self.encoding();
         match query {
             // An open document gets the redundancy proof; a closed file the sweep
@@ -259,7 +256,8 @@ impl EngineApi for OspreyEngine {
             return Err(EngineError::ShuttingDown);
         }
         let generation = self.session.generation();
-        let report = self.answer(query);
+        let report = self.unknown_names(&query);
+        let report = report.unwrap_or_else(|| self.answer(query));
         if self.shutdown.load(Ordering::SeqCst) {
             return Err(EngineError::ShuttingDown);
         }
