@@ -14,10 +14,6 @@ use osprey_ast::fast_hash::{FastMap, FastSet};
 use std::collections::{BTreeMap, BTreeSet};
 use std::rc::Rc;
 
-/// How many times the literals run from anew before what things held the last
-/// time counts too, so that the next time is soon covered.
-const APART: usize = 1;
-
 /// The changes seen since a literal started, to tell where it may run, and where
 /// each is written.
 type Events = FastMap<Rc<Event>, Written>;
@@ -54,6 +50,21 @@ pub(super) struct World {
 }
 
 impl World {
+    /// Adds what the literals of `other` did.
+    fn take_done(&mut self, other: &Self) {
+        self.gives |= other.gives;
+        self.log.extend(other.log.iter().cloned());
+        for (site, events) in &other.events {
+            let known = self.events.entry(*site).or_default();
+            for (event, places) in events {
+                known.entry(Rc::clone(event)).or_default().extend(places);
+            }
+        }
+        for (site, aged) in &other.aged {
+            self.aged.entry(*site).or_default().extend(aged);
+        }
+    }
+
     pub(super) fn has_run(&self, site: usize) -> bool {
         self.ran.contains_key(&site)
     }
@@ -105,6 +116,8 @@ pub(super) struct Replays {
     pub(super) has_told: usize,
     /// The same where no literal runs.
     outside: Option<Outside>,
+    /// How much things held after what code can't come to was last left out.
+    pub(super) swept: usize,
     /// The names that some literal uses.
     pub(super) used: BTreeSet<String>,
     /// How often a literal was found to do something else.
@@ -114,6 +127,26 @@ pub(super) struct Replays {
 /// A world, how many functions around were told of it, and what of the things
 /// given to a function was read later then.
 type Outside = (Rc<World>, usize, Vec<(String, Objs)>);
+
+impl World {
+    /// Where one of its literals starts: from all that things may hold. Names
+    /// that no literal uses hold what they do `here`.
+    fn entered(&self, here: &Heap) -> Point {
+        let mut names = here.names.clone();
+        for (name, held) in self.state.names.iter() {
+            if here.names.contains_key(name) {
+                let _before = names.insert(name.clone(), held.clone());
+            }
+        }
+        Point {
+            heap: Heap {
+                names,
+                ..self.state.clone()
+            },
+            reached: true,
+        }
+    }
+}
 
 impl Replays {
     /// Notes that the literal that runs changed something itself.
@@ -154,19 +187,33 @@ impl Replays {
         count: usize,
         given: Vec<(String, Objs)>,
     ) -> usize {
-        let log = world.log.len();
         let known = if let Some(open) = self.open.last_mut() {
-            let (before, told) = std::mem::replace(&mut open.told, (log, count));
-            let was_given = std::mem::replace(&mut open.given, given);
-            (before == log && was_given == open.given).then_some(told)
+            let log = world.log.len();
+            let is_same = open.told.0 == log && open.given == given;
+            let (_, told) = std::mem::replace(&mut open.told, (log, count));
+            open.given = given;
+            is_same.then_some(told)
         } else {
-            let before = self.outside.replace((Rc::clone(world), count, given));
-            before.and_then(|(before, told, was_given)| {
-                let (_, _, given) = self.outside.as_ref()?;
-                (Rc::ptr_eq(&before, world) && was_given == *given).then_some(told)
-            })
+            let known = self.outside.as_ref().filter(|(known, _, known_given)| {
+                Rc::ptr_eq(known, world) && *known_given == given
+            });
+            let told = known.map(|(_, told, _)| *told);
+            self.outside = Some((Rc::clone(world), count, given));
+            told
         };
         known.unwrap_or(0)
+    }
+
+    /// The world to run the literals at `sites` in: the last in which most of
+    /// them ran, or a new one.
+    fn start(&self, sites: &[usize]) -> World {
+        let ran = |world: &World| sites.iter().filter(|site| world.has_run(**site)).count();
+        let last = self.worlds_of(sites).max_by_key(|world| ran(world));
+        let new = || World {
+            quiet: true,
+            ..World::default()
+        };
+        last.map_or_else(new, |last| World::clone(last))
     }
 
     /// Where some of the literals at `sites` ran, the last one last.
@@ -206,28 +253,32 @@ impl Scan<'_> {
     /// elsewhere runs them in any order, as often as it likes.
     pub(super) fn run_elsewhere(&mut self, sites: &[usize], at: &mut Point) {
         if self.replays.is_running() {
-            if self.is_as_left(sites, at) {
-                return;
-            }
-            let by = self.replaying.last().copied();
-            self.meet(&at.heap, by);
-            let _ran = self.run_each(sites, &at.heap);
-            let mut world = std::mem::take(&mut self.replays.world);
-            self.hold(&mut world, at);
-            let used = std::mem::take(&mut self.replays.used);
-            let world = Rc::new(world);
-            self.do_as(&world, sites, &used, at);
-            self.replays.used = used;
-            self.replays.world = Rc::unwrap_or_clone(world);
-            if let Some(open) = self.replays.open.last_mut() {
-                open.left = at.heap.clone();
-                open.sites = sites.to_vec();
+            if !self.is_as_left(sites, at) {
+                self.run_inside(sites, at);
             }
             return;
         }
         let (worlds, names) = self.run_apart(sites, &at.heap);
         let world = self.beside(worlds);
         self.do_as(&world, sites, &names, at);
+    }
+
+    /// The same where a literal runs already.
+    fn run_inside(&mut self, sites: &[usize], at: &mut Point) {
+        let by = self.replaying.last().copied();
+        self.meet(&at.heap, by);
+        let _ran = self.run_each(sites, &at.heap);
+        let mut world = std::mem::take(&mut self.replays.world);
+        self.hold(&mut world, at);
+        let used = std::mem::take(&mut self.replays.used);
+        let world = Rc::new(world);
+        self.do_as(&world, sites, &used, at);
+        self.replays.used = used;
+        self.replays.world = Rc::unwrap_or_clone(world);
+        if let Some(open) = self.replays.open.last_mut() {
+            open.left = at.heap.clone();
+            open.sites = sites.to_vec();
+        }
     }
 
     /// Runs the literals at `sites`, which use `names`, from `heap` until none
@@ -239,17 +290,7 @@ impl Scan<'_> {
         names: &BTreeSet<String>,
         common: &FastSet<Obj>,
     ) -> Rc<World> {
-        let known = self.replays.worlds_of(sites);
-        let ran = |world: &World| sites.iter().filter(|site| world.has_run(**site)).count();
-        let count = known.clone().count();
-        let last = known.max_by_key(|world| ran(world)).cloned();
-        self.replays.world = last.filter(|_| count >= APART).map_or_else(
-            || World {
-                quiet: true,
-                ..World::default()
-            },
-            |last| World::clone(&last),
-        );
+        self.replays.world = self.replays.start(sites);
         let used = std::mem::replace(&mut self.replays.used, names.clone());
         loop {
             self.replays.world.turn.clear();
@@ -262,7 +303,17 @@ impl Scan<'_> {
         }
         self.replays.used.extend(used);
         let mut world = std::mem::take(&mut self.replays.world);
-        world.writes = self.writes(&world, heap, common);
+        self.look_over(&mut world, heap, common);
+        let world = Rc::new(world);
+        self.things.anew.clear();
+        self.replays.settled.push(Rc::clone(&world));
+        world
+    }
+
+    /// Finds what the literals of `world`, which started from `heap`, write and
+    /// see.
+    fn look_over(&self, world: &mut World, heap: &Heap, common: &FastSet<Obj>) {
+        world.writes = self.writes(world, heap, common);
         let held: Objs = world.held.values().flatten().copied().collect();
         let cells = world.state.cells.keys().filter_map(|(_, part)| part.name());
         world.sees = self.sees(&held, cells.collect(), common);
@@ -270,37 +321,23 @@ impl Scan<'_> {
         let own = cells.filter(|((of, _), _)| !self.is_seen(*of, common));
         let own = own.flat_map(|(_, held)| held.keys().copied());
         self.sees_held(&mut world.sees, own, common);
-        let world = Rc::new(world);
-        self.things.anew.clear();
-        self.replays.settled.push(Rc::clone(&world));
-        world
     }
 
     /// All that is done in one of `worlds`, of which none sees another.
     fn beside(&mut self, worlds: Vec<Rc<World>>) -> Rc<World> {
+        let is_same = |known: &[Rc<World>]| {
+            let mut both = known.iter().zip(&worlds);
+            known.len() == worlds.len() && both.all(|(one, other)| Rc::ptr_eq(one, other))
+        };
         if let Some((known, world)) = &self.replays.beside
-            && known.len() == worlds.len()
-            && known
-                .iter()
-                .zip(&worlds)
-                .all(|(one, other)| Rc::ptr_eq(one, other))
+            && is_same(known)
         {
             return Rc::clone(world);
         }
         let mut all = World::default();
         for world in &worlds {
             all.state.join(&mut self.things, [world.state.clone()]);
-            all.gives |= world.gives;
-            all.log.extend(world.log.iter().cloned());
-            for (site, events) in &world.events {
-                let known = all.events.entry(*site).or_default();
-                for (event, places) in events {
-                    known.entry(Rc::clone(event)).or_default().extend(places);
-                }
-            }
-            for (site, aged) in &world.aged {
-                all.aged.entry(*site).or_default().extend(aged);
-            }
+            all.take_done(world);
         }
         let changed = all.events.values().flat_map(|events| events.keys());
         let changed: Objs = changed.flat_map(|event| event.changed()).collect();
@@ -393,48 +430,39 @@ impl Scan<'_> {
     /// Runs the literal at `site` from all that things may hold. Names that no
     /// literal uses hold what they do `here`.
     fn run_from_all(&mut self, site: usize, here: &Heap) {
-        let world = &self.replays.world;
-        let mut names = here.names.clone();
-        for (name, held) in world.state.names.iter() {
-            if here.names.contains_key(name) {
-                let _before = names.insert(name.clone(), held.clone());
-            }
-        }
-        let mut at = Point {
-            heap: Heap {
-                names,
-                ..world.state.clone()
-            },
-            reached: true,
-        };
-        let quiet = usize::from(world.quiet);
-        let (frames, aged) = (self.frames.len(), self.things.anew.len());
+        #[cfg(test)]
+        self.memo.work.runs.push(site);
+        let mut at = self.replays.world.entered(here);
+        let quiet = usize::from(self.replays.world.quiet);
+        let aged = self.things.anew.len();
         let active = std::mem::take(&mut self.active);
         let was_quiet = std::mem::replace(&mut self.quiet, quiet);
-        self.thrown.push((frames, at.clone()));
+        self.thrown.push((self.frames.len(), at.clone()));
         self.replays.open.push(Open {
             site,
             tries: self.thrown.len(),
             around: here.names.clone(),
             ..Open::default()
         });
-        #[cfg(test)]
-        self.work.runs.push(site);
         self.run_often(site, &mut at);
+        self.has_run(site, &at, aged);
+        self.quiet = was_quiet;
+        self.active = active;
+    }
+
+    /// Notes what the literal at `site` did, which ended at `at`. What is new
+    /// after the first `aged` things that are is its own.
+    fn has_run(&mut self, site: usize, at: &Point, aged: usize) {
         let open = self.replays.open.pop().unwrap_or_default();
-        let events = open
-            .events
-            .into_iter()
-            .map(|(event, places)| (Event::since(event, frames), places))
-            .collect();
+        let frames = self.frames.len();
+        let events = open.events.into_iter();
+        let events = events.map(|(event, places)| (Event::since(event, frames), places));
         self.meet(&at.heap, Some(site));
         if let Some((_, thrown)) = self.thrown.pop() {
             self.meet(&thrown.heap, Some(site));
         }
-        self.quiet = was_quiet;
-        self.active = active;
         let anew = self.things.anew.split_off(aged);
-        self.did(site, events, anew);
+        self.did(site, events.collect(), anew);
     }
 
     fn run_often(&mut self, site: usize, at: &mut Point) {

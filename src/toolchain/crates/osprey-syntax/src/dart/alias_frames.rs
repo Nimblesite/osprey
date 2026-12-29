@@ -100,17 +100,8 @@ impl<'p> Frame<'p> {
         let used = |stmts: &[DartStmt]| mentions_but(stmts, name, cache);
         // What stands behind `name = value;` reads another value.
         let read = |stmts: &[DartStmt]| {
-            let anew = stmts.iter().enumerate().find_map(|(at, stmt)| match stmt {
-                DartStmt::Assign {
-                    name: to,
-                    op: None,
-                    value,
-                    ..
-                } if to == name => Some((stmts.get(..at)?, value)),
-                _ => None,
-            });
             let before = |(before, value)| used(before) || used(&[evaluated(value)]);
-            used(stmts) && anew.is_none_or(before)
+            used(stmts) && given_anew(stmts, name).is_none_or(before)
         };
         match self {
             Self::Block(stmts, started) => read(stmts.get(*started..).unwrap_or(&[])),
@@ -121,6 +112,19 @@ impl<'p> Frame<'p> {
             Self::Next(bodies) => bodies.iter().any(|body| read(body)),
         }
     }
+}
+
+/// The value that the first of `stmts` to do so gives `name`, and those before.
+fn given_anew<'s>(stmts: &'s [DartStmt], name: &str) -> Option<(&'s [DartStmt], &'s DartExpr)> {
+    stmts.iter().enumerate().find_map(|(at, stmt)| match stmt {
+        DartStmt::Assign {
+            name: to,
+            op: None,
+            value,
+            ..
+        } if to == name => Some((stmts.get(..at)?, value)),
+        _ => None,
+    })
 }
 
 fn evaluated(expr: &DartExpr) -> DartStmt {

@@ -127,7 +127,7 @@ impl Scan<'_> {
         let site = import.site;
         let again = !self.applied.insert(site);
         let key = function.filter(|_| found.few).map(|id| (site, id));
-        let effects = key.and_then(|key| self.effects.remove(&key));
+        let effects = key.and_then(|key| self.memo.effects.remove(&key));
         let mut effects = effects.unwrap_or_default();
         effects.retain(|effect| Rc::ptr_eq(&effect.summary, summary));
         let known = effects.iter_mut().position(|effect| {
@@ -149,7 +149,7 @@ impl Scan<'_> {
         if let Some(key) = key {
             effects.truncate(REMEMBERED.saturating_sub(1));
             effects.insert(0, effect);
-            let _none = self.effects.insert(key, effects);
+            let _none = self.memo.effects.insert(key, effects);
         }
         (answers, ways)
     }
@@ -418,9 +418,7 @@ impl Scan<'_> {
             return (Objs::new(), vec![found.at.clone()]);
         };
         let summary = Rc::clone(summary);
-        if let Some(callers) = self.callers.get_mut(id) {
-            let _new = callers.insert(self.current);
-        }
+        self.called_here(id);
         let given = self.with_defaults(function.params, given);
         let import = Import::of_function(&summary.opened, &given, site);
         let by = By::Call {

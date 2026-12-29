@@ -499,7 +499,7 @@ impl Parser {
         })
     }
 
-    fn parse_local_declarators(
+    pub(super) fn parse_local_declarators(
         &mut self,
         ty: Option<&DartType>,
         pos: Position,
@@ -691,9 +691,7 @@ impl Parser {
             TokenKind::Final | TokenKind::Const | TokenKind::Var => {
                 let token = self.advance();
                 let ty = self.try_parse_type_before_ident();
-                self.constant(token.kind == TokenKind::Const, |parser| {
-                    parser.parse_local_declarators(ty.as_ref(), token.pos, token.start)
-                })
+                self.parse_after(&token, ty.as_ref())
             }
             TokenKind::Return => self.parse_return_stmt(),
             TokenKind::If => self.parse_if_stmt(),

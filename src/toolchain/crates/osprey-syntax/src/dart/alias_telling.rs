@@ -60,6 +60,22 @@ impl Scan<'_> {
         later: Option<&Later>,
         at: &Point,
     ) {
+        if let Event::Apart(..) = &**event
+            && is_known
+        {
+            return;
+        }
+        let (like, is_first) = self.told_again(event);
+        if !is_known && is_first {
+            self.summarize_again(event, at);
+        }
+        if later.is_some_and(|later| self.may_miss(event, later)) {
+            self.refuse_again(event, places, like, at);
+        }
+    }
+
+    /// Tells the functions around of `event`, which another literal made.
+    fn summarize_again(&mut self, event: &Event, at: &Point) {
         let Event::Change {
             obj,
             above,
@@ -67,23 +83,26 @@ impl Scan<'_> {
             cause,
             declared,
             ..
+        } = event
+        else {
+            self.happened(event.clone(), None);
+            return;
+        };
+        let is_local = *declared == Some(usize::MAX);
+        let (by, pos) = (cause.by(), Position::default());
+        self.summarize(*obj, above, place, Act { by, pos }, is_local, at);
+    }
+
+    /// Refuses the change `event`, which was told as the one at `like`, at each
+    /// of `places` if something read later would not see it.
+    fn refuse_again(&mut self, event: &Rc<Event>, places: &Written, like: usize, at: &Point) {
+        let Event::Change {
+            obj, place, cause, ..
         } = &**event
         else {
-            if !is_known && self.told_again(event).1 {
-                self.happened(Event::clone(event), None);
-            }
             return;
         };
         let by = cause.by();
-        let is_local = *declared == Some(usize::MAX);
-        let (like, is_first) = self.told_again(event);
-        if !is_known && is_first {
-            let pos = Position::default();
-            self.summarize(*obj, above, place, Act { by, pos }, is_local, at);
-        }
-        if !later.is_some_and(|later| self.may_miss(event, later)) {
-            return;
-        }
         let places = places.iter().map(|(line, column)| Position {
             line: *line,
             column: *column,
@@ -116,14 +135,12 @@ impl Scan<'_> {
         if let Some(missed) = known.missed.get().filter(|_| is_same) {
             return missed.clone();
         }
-        let event = Rc::clone(&known.event);
-        let Event::Change {
-            obj, above, place, ..
-        } = &*event
-        else {
-            return None;
+        let missed = match &*Rc::clone(&known.event) {
+            Event::Change {
+                obj, above, place, ..
+            } => self.who_missed(*obj, above, place, by, at),
+            Event::Apart(..) => None,
         };
-        let missed = self.who_missed(*obj, above, place, by, at);
         if is_same {
             let known = self.telling.as_ref()?.again.get(like)?;
             let _set = known.missed.set(missed.clone());

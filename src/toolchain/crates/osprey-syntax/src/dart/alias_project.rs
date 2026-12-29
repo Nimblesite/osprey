@@ -78,8 +78,7 @@ impl<'p> Project<'p> {
                     _ => {}
                 }
             }
-            let variables = top_level_variables(file).map(|var| var.name.as_str());
-            project.variables.extend(variables);
+            project.variables.extend(names_of_variables(file));
             let _id = project.add(at, ("", None), "", &[], Code::TopLevel(file));
         }
         project
@@ -226,4 +225,8 @@ pub(super) fn top_level_variables(file: &DartFile) -> impl Iterator<Item = &Dart
         DartDecl::Var(var) => Some(var),
         _ => None,
     })
+}
+
+fn names_of_variables(file: &DartFile) -> impl Iterator<Item = &str> {
+    top_level_variables(file).map(|var| var.name.as_str())
 }

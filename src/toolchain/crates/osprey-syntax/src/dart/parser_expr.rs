@@ -241,7 +241,7 @@ impl Parser {
     }
 
     fn parse_postfix(&mut self) -> DartExpr {
-        let primary = self.parse_primary();
+        let primary = self.parse_marked();
         self.parse_postfix_chain(primary)
     }
 
@@ -438,12 +438,7 @@ impl Parser {
         args
     }
 
-    fn parse_primary(&mut self) -> DartExpr {
-        let expr = self.parse_operand();
-        self.marked(expr)
-    }
-
-    fn parse_operand(&mut self) -> DartExpr {
+    pub(super) fn parse_primary(&mut self) -> DartExpr {
         let pos = self.pos();
         match self.peek().clone() {
             TokenKind::Const | TokenKind::New => {

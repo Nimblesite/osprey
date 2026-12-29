@@ -74,18 +74,14 @@ impl<'p> Scan<'p> {
     }
 
     pub(super) fn block(&mut self, stmts: &'p [DartStmt], mut at: Point) -> Vec<Point> {
-        let hidden: Vec<_> = stmts.iter().flat_map(declared_by).collect();
-        let hidden: Vec<_> = hidden
-            .into_iter()
-            .map(|var| (var.name.clone(), at.heap.names.remove(&var.name)))
-            .collect();
+        let hidden = stmts.iter().flat_map(declared_by);
+        let hidden = hidden.map(|var| (var.name.clone(), at.heap.names.remove(&var.name)));
+        let hidden: Vec<_> = hidden.collect();
         let mut ways = vec![at];
         for (started, stmt) in (1..).zip(stmts) {
             self.frames.push(Frame::Block(stmts, started));
-            let next: Vec<_> = ways
-                .into_iter()
-                .flat_map(|at| self.stmt(stmt, at))
-                .collect();
+            let next = ways.into_iter().flat_map(|at| self.stmt(stmt, at));
+            let next = next.collect();
             let _done = self.frames.pop();
             ways = self.ways(next);
             if hidden.iter().all(|(_, held)| held.is_none()) {

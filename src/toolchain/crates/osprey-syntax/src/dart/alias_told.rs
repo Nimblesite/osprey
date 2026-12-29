@@ -5,9 +5,10 @@ use super::alias_elsewhere::Away;
 use super::alias_events::{Cause, Event};
 use super::alias_frames::Frame;
 use super::alias_literals::Literal;
+use super::alias_missed::Changed;
 use super::alias_scan::{Point, Scan};
 use super::alias_telling::Telling;
-use super::alias_things::{Kind, Made, Obj, Objs, Part, Thing};
+use super::alias_things::{Kind, Made, Obj, Objs, Thing};
 use super::alias_wording::Missed;
 use super::ast::DartType;
 use super::collection_aliases::note;
@@ -31,7 +32,7 @@ pub(super) enum Cell {
 }
 
 impl Cell {
-    fn is_field(&self, of: Obj, name: &str) -> bool {
+    pub(super) fn is_field(&self, of: Obj, name: &str) -> bool {
         matches!(self, Self::Field(objs, field) if field == name && objs.contains(of))
     }
 
@@ -152,7 +153,7 @@ impl Scan<'_> {
         if self.is_fixed(obj) {
             return Some(Missed::Constant);
         }
-        let missed = self.missed(above, place, by, at);
+        let missed = self.missed(&Changed { above, place, by }, at);
         missed.or_else(|| self.missed_elsewhere(obj, place, at))
     }
 
@@ -167,15 +168,14 @@ impl Scan<'_> {
         at: &Point,
     ) -> bool {
         let Act { by, pos } = act;
-        if self.is_one_of_many(missed, obj, place, by, at) {
+        if self.is_one_of_many(missed, obj, place, act, at) {
             let _new = self.unsure.insert((pos.line, pos.column));
             return false;
         }
         if by.is_sure() && self.refusals().is_some() {
             let _new = self.told.insert(obj, (pos.line, pos.column));
         }
-        let message = self.refusal(missed, obj, place, by, at);
-        self.refuse(message, by, pos);
+        self.refuse(self.refusal(missed, obj, place, by, at), by, pos);
         true
     }
 
@@ -193,25 +193,32 @@ impl Scan<'_> {
         missed: &Missed,
         obj: Obj,
         place: &Place,
-        by: By<'_>,
+        act: Act<'_>,
         at: &Point,
     ) -> bool {
-        if !place.inside || !matches!(by, By::Write { .. }) {
+        if !place.inside || !matches!(act.by, By::Write { .. }) {
             return false;
         }
-        let older = place.objs.iter().filter(|obj| self.is_older(**obj));
-        let unseen = older.filter(|obj| {
-            let above = at.heap.cells.above(&self.things, &Objs::from([**obj]));
-            self.missed(&above, place, by, at).is_none()
-        });
-        let sites: BTreeSet<_> = unseen
-            .filter_map(|obj| self.things.made_at_any(*obj))
-            .collect();
+        let sites = self.unmissed_sites(place, act.by, at);
         let made_there = |obj: Obj| {
             let site = self.things.made_at_any(obj);
             site.is_some_and(|site| sites.contains(&site))
         };
         made_there(obj) || missed.held(at).any(made_there)
+    }
+
+    /// The sites that made an item of `place` in an earlier turn of a loop, a
+    /// change to which nobody would miss.
+    fn unmissed_sites(&self, place: &Place, by: By<'_>, at: &Point) -> BTreeSet<usize> {
+        let older = place.objs.iter().filter(|obj| self.is_older(**obj));
+        let unmissed = older.filter(|obj| {
+            let above = at.heap.cells.above(&self.things, &Objs::from([**obj]));
+            let above = &above;
+            self.missed(&Changed { above, place, by }, at).is_none()
+        });
+        unmissed
+            .filter_map(|obj| self.things.made_at_any(*obj))
+            .collect()
     }
 
     fn is_older(&self, obj: Obj) -> bool {
@@ -298,73 +305,6 @@ impl Scan<'_> {
         self.replays.heard(event, pos);
     }
 
-    /// Who holds one of `above` and would not see a change through `place`.
-    fn missed(&self, above: &Objs, place: &Place, by: By<'_>, at: &Point) -> Option<Missed> {
-        let heap = &at.heap;
-        let sees = |cell: &Cell| cell == &place.cell || Some(cell) == self.rebinding.as_ref();
-        let names = heap.names.iter();
-        let mut names = names.filter(|(name, held)| {
-            !held.is_disjoint(above)
-                && !sees(&Cell::Name((*name).clone()))
-                && !self.is_read_from(name, &place.cell)
-                && !self.stands_for.contains_key(*name)
-        });
-        let used =
-            |name: &str| self.read_later_but(name, by.cache()) || self.called_later(name, at);
-        if let Some((name, _)) = names.find(|(name, _)| used(name)) {
-            return Some(Missed::Name(name.clone()));
-        }
-        let field_sees = |of: Obj, field: &str| {
-            let rebinding = self.rebinding.as_ref();
-            place.cell.is_field(of, field) || rebinding.is_some_and(|cell| cell.is_field(of, field))
-        };
-        let mut homes = heap.homes(&self.things, above).into_iter();
-        let is_there = |of: Obj| {
-            let root = self.things.root_of(of);
-            self.things.is_given(root) || root == of || self.is_alive(root, at)
-        };
-        if let Some((_, field)) = homes.find(|(of, field)| !field_sees(*of, field) && is_there(*of))
-        {
-            return Some(Missed::Field(field));
-        }
-        // The first of them, in the order of the cells.
-        let holders = above.iter().flat_map(|obj| heap.cells.holders(*obj));
-        let fields: BTreeSet<_> = holders.collect();
-        for (of, part) in fields {
-            if let Part::Field(field) = part
-                && !field_sees(*of, field)
-                && self.is_alive(*of, at)
-            {
-                return Some(Missed::Field(field.to_string()));
-            }
-        }
-        let told = |scope: usize| {
-            let mut buildings = self.building.iter();
-            buildings.any(|building| building.scope == scope && building.by_name)
-        };
-        let unsure = matches!(by, By::Write { sure: false, .. });
-        let untold = |obj: &Obj| match self.things.get(*obj) {
-            Thing::Param(scope, _) => unsure || !told(*scope),
-            _ => false,
-        };
-        if above.iter().any(untold) {
-            return Some(Missed::Caller);
-        }
-        let base = match &place.cell {
-            Cell::Name(name) => heap.names.get(name).cloned(),
-            Cell::Field(of, field) => {
-                let part = Part::field(field);
-                let held = of
-                    .iter()
-                    .filter_map(|of| heap.cells.get(&(*of, part.clone())));
-                Some(held.flat_map(|held| held.keys().copied()).collect())
-            }
-            Cell::Nowhere => None,
-        };
-        base.is_some_and(|base| heap.repeats(&base, above))
-            .then_some(Missed::Twice)
-    }
-
     /// The same for what may hold `obj` by a way that is not followed.
     fn missed_elsewhere(&self, obj: Obj, place: &Place, at: &Point) -> Option<Missed> {
         if !matches!(place.cell, Cell::Field(..)) {
@@ -404,10 +344,10 @@ impl Scan<'_> {
     }
 
     /// Whether a function literal that reads `name` may still be called.
-    fn called_later(&self, name: &str, at: &Point) -> bool {
+    pub(super) fn called_later(&self, name: &str, at: &Point) -> bool {
         let reads = |literal: &Literal<'_>| {
             !literal.params.iter().any(|param| param.name == name)
-                && self.uses.in_body(literal.body, name)
+                && self.memo.uses.in_body(literal.body, name)
         };
         if let Some(telling) = &self.telling {
             let sites = || self.literals.keys().copied();
@@ -427,7 +367,7 @@ impl Scan<'_> {
     }
 
     /// Whether anything that may still run can reach `obj`.
-    fn is_alive(&self, obj: Obj, at: &Point) -> bool {
+    pub(super) fn is_alive(&self, obj: Obj, at: &Point) -> bool {
         self.is_held(obj, at, |name| self.used_later(name, at))
     }
 

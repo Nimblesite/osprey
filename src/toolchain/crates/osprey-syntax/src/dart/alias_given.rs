@@ -88,10 +88,7 @@ impl<'p> Scan<'p> {
             };
         }
         if let Cell::Field(of, field) = cell {
-            let _new = self.rebound.insert(field.clone());
-            if of.iter().any(|of| *self.things.get(*of) == Thing::World) {
-                let _new = self.rebound.insert(outer(field));
-            }
+            self.gets_another(of, field);
             let lone = op != Some("??") && of.len() == 1;
             for holder in of {
                 let alone = lone && self.things.is_single(*holder);
@@ -99,6 +96,14 @@ impl<'p> Scan<'p> {
             }
         }
         objs
+    }
+
+    /// Notes that the field `field` of `of` is given another value.
+    fn gets_another(&mut self, of: &Objs, field: &str) {
+        let _new = self.rebound.insert(field.to_owned());
+        if of.iter().any(|of| *self.things.get(*of) == Thing::World) {
+            let _new = self.rebound.insert(outer(field));
+        }
     }
 
     /// Puts `objs` in the field `field` of `of`.

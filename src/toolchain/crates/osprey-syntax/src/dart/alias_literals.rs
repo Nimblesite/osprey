@@ -49,6 +49,16 @@ pub(super) struct Active {
     recursive: bool,
 }
 
+/// The code of a function literal.
+#[derive(Clone, Copy)]
+struct Code<'p> {
+    site: usize,
+    params: &'p [DartParam],
+    body: &'p DartFnBody,
+    /// Whether each call of it can be told.
+    by_name: bool,
+}
+
 /// How many times a call may run a function literal it is given.
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub(super) enum Runs {
@@ -73,59 +83,102 @@ impl<'p> Scan<'p> {
         let site = self.runs(node, at);
         let made = self.function_at(site);
         self.age_own(site, at);
-        let captures = self.captures(params, body, at);
-        let may_hold = |name: &&String| {
-            let kind = self.value_of(&DartExpr::Ident((*name).clone()));
-            !matches!(kind, Value::Object(_))
+        let code = Code {
+            site,
+            params,
+            body,
+            by_name,
         };
-        let holding: Vec<_> = captures.iter().filter(may_hold).cloned().collect();
+        let captures = self.captures(params, body, at);
         // One that uses what is around it is followed from each call instead.
         let followed = usize::from(by_name && !captures.is_empty());
-        let (given, runs) = match calls {
-            Some((given, runs)) => (given.to_vec(), runs),
-            None => (self.unknown(site, params), Runs::Once),
-        };
         self.quiet = self.quiet.saturating_add(followed);
-        let ways = loop {
-            let ran = self.ran.clone();
-            self.building.push(Building {
-                around: Some(at.heap.names.clone()),
-                ..Building::of(site, by_name, self.frames.len())
-            });
-            let ways = self.turns(params, &given, body, runs, at);
-            let building = self.building.last_mut();
-            let holds = building.map(|own| std::mem::take(&mut own.holds));
-            let (summary, _) = self.built();
-            let literal = Literal {
-                body,
-                params,
-                summary: Rc::new(summary),
-                own: self.ran.difference(&ran).copied().collect(),
-                captures: captures.clone(),
-                held: holding.clone(),
-                outer: self.scopes(),
-                holds: holds.unwrap_or_default(),
-                changed: 0,
-            };
-            let same = self.met(site, literal, &ways);
-            if same || !by_name {
-                break ways;
-            }
-        };
+        let ways = self.literal_turns(code, calls, &captures, at);
         self.quiet = self.quiet.saturating_sub(followed);
         if followed == 0 {
             self.go_on(node, ways, at);
         }
         let answers = self.literals.get(&site);
         let answers = answers.map(|literal| literal.summary.answers.clone());
-        at.heap.put(
-            &mut self.things,
-            made,
-            Part::Answer,
-            &answers.unwrap_or_default(),
-            true,
-        );
+        let answers = answers.unwrap_or_default();
+        let heap = &mut at.heap;
+        heap.put(&mut self.things, made, Part::Answer, &answers, true);
         Objs::from([made])
+    }
+
+    /// Runs the literal `code` until what it does is known.
+    fn literal_turns(
+        &mut self,
+        code: Code<'p>,
+        calls: Option<(&[Objs], Runs)>,
+        captures: &[String],
+        at: &Point,
+    ) -> Vec<Point> {
+        let unknown = calls
+            .is_none()
+            .then(|| self.unknown(code.site, code.params));
+        let unknown = unknown.unwrap_or_default();
+        let (given, runs) = calls.unwrap_or((&unknown, Runs::Once));
+        loop {
+            let (literal, ways) = self.literal_turn(code, given, runs, captures, at);
+            let same = self.met(code.site, literal, &ways);
+            if same || !code.by_name {
+                return ways;
+            }
+        }
+    }
+
+    /// Runs the literal `code`, which uses the names `captures`, and answers what
+    /// it does.
+    fn literal_turn(
+        &mut self,
+        code: Code<'p>,
+        given: &[Objs],
+        runs: Runs,
+        captures: &[String],
+        at: &Point,
+    ) -> (Literal<'p>, Vec<Point>) {
+        let ran = self.ran.clone();
+        self.building.push(Building {
+            around: Some(at.heap.names.clone()),
+            ..Building::of(code.site, code.by_name, self.frames.len())
+        });
+        let ways = self.turns(code.params, given, code.body, runs, at);
+        let own = self.ran.difference(&ran).copied().collect();
+        (self.literal_built(code, own, captures), ways)
+    }
+
+    /// What was built of the literal `code`, which runs what is at the sites
+    /// `own`.
+    fn literal_built(
+        &mut self,
+        code: Code<'p>,
+        own: BTreeSet<usize>,
+        captures: &[String],
+    ) -> Literal<'p> {
+        let building = self.building.last_mut();
+        let holds = building.map(|own| std::mem::take(&mut own.holds));
+        let (summary, _) = self.built();
+        Literal {
+            body: code.body,
+            params: code.params,
+            summary: Rc::new(summary),
+            own,
+            captures: captures.to_vec(),
+            held: self.holding(captures),
+            outer: self.scopes(),
+            holds: holds.unwrap_or_default(),
+            changed: 0,
+        }
+    }
+
+    /// Those of `names` that may hold a collection itself.
+    fn holding(&self, names: &[String]) -> Vec<String> {
+        let may_hold = |name: &&String| {
+            let kind = self.value_of(&DartExpr::Ident((*name).clone()));
+            !matches!(kind, Value::Object(_))
+        };
+        names.iter().filter(may_hold).cloned().collect()
     }
 
     /// The function the literal at `site` makes.
@@ -209,9 +262,15 @@ impl<'p> Scan<'p> {
         exits
     }
 
-    /// Keeps what the literal at `site` does; answers whether that was known.
-    fn met(&mut self, site: usize, mut literal: Literal<'p>, ways: &[Point]) -> bool {
-        let known = self.literals.get(&site);
+    /// Adds what was `known` of the literal at `site` to what it does now, and
+    /// what it left on its `ways`.
+    fn keep_known(
+        &mut self,
+        site: usize,
+        literal: &mut Literal<'p>,
+        known: Option<&Literal<'p>>,
+        ways: &[Point],
+    ) {
         if let Some(known) = known {
             literal.own.extend(&known.own);
             literal.holds.extend(&known.holds);
@@ -219,14 +278,20 @@ impl<'p> Scan<'p> {
         let mut heap = Heap::default();
         heap.join(&mut self.things, ways.iter().map(|way| way.heap.clone()));
         let heap = self.touched(&heap, site, &literal.own);
-        Rc::make_mut(&mut literal.summary).heaps = vec![heap];
-        let known = self.literals.get(&site).cloned();
-        if let Some(known) = &known {
+        let summary = Rc::make_mut(&mut literal.summary);
+        summary.heaps = vec![heap];
+        if let Some(known) = known {
             literal.changed = known.changed;
             if known.changed > SETTLING {
-                Rc::make_mut(&mut literal.summary).join(self, &known.summary);
+                summary.join(self, &known.summary);
             }
         }
+    }
+
+    /// Keeps what the literal at `site` does; answers whether that was known.
+    fn met(&mut self, site: usize, mut literal: Literal<'p>, ways: &[Point]) -> bool {
+        let known = self.literals.get(&site).cloned();
+        self.keep_known(site, &mut literal, known.as_deref(), ways);
         let is_known = known.is_some();
         let same = known.is_some_and(|known| known.summary == literal.summary);
         self.replays.used.extend(literal.captures.iter().cloned());
@@ -300,16 +365,9 @@ impl<'p> Scan<'p> {
         let Some(literal) = self.literals.get(&site).cloned() else {
             return Objs::new();
         };
-        let given = self.with_defaults(literal.params, given);
         self.inlined = self.inlined.saturating_add(1);
         let start = at.clone();
-        let mut entry = at.clone();
-        for index in 0..literal.params.len() {
-            let held = given.param(literal.params, index);
-            if let Some(param) = literal.params.get(index) {
-                let _hidden = entry.heap.names.insert(param.name.clone(), held);
-            }
-        }
+        let entry = self.entry_of(&literal, given, at);
         let known = self.active.iter().position(|active| active.site == site);
         let (answers, mut ways) = match known {
             Some(known) => self.entered(known, entry),
@@ -321,6 +379,17 @@ impl<'p> Scan<'p> {
         at.reached &= !ways.is_empty();
         self.go_on(node, ways, at);
         answers
+    }
+
+    /// What names hold where a call of `literal` with `given` starts.
+    fn entry_of(&mut self, literal: &Literal<'_>, given: &Given, at: &Point) -> Point {
+        let given = self.with_defaults(literal.params, given);
+        let mut entry = at.clone();
+        for (index, param) in literal.params.iter().enumerate() {
+            let held = given.param(literal.params, index);
+            let _hidden = entry.heap.names.insert(param.name.clone(), held);
+        }
+        entry
     }
 
     /// A call of a function from itself: its ways on are those found so far.

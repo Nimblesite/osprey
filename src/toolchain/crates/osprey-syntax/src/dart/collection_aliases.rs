@@ -154,16 +154,22 @@ impl Aliases {
     }
 }
 
+/// Scans every function of `project` once, and answers how many calls each has.
+fn scanned_once<'p>(files: &[&'p DartFile], project: &'p Project<'p>) -> (Scan<'p>, Vec<usize>) {
+    let mut first = Scan::new(project);
+    first.things = Things::with(project.fields(files, &BTreeSet::new()));
+    let sizes = (0..project.functions.len()).map(|id| {
+        let _first = first.function(id);
+        first.applied.len()
+    });
+    let sizes = sizes.collect();
+    (first, sizes)
+}
+
 /// Scans every function of `project` until nothing new is found.
 pub(super) fn scanned<'p>(files: &[&'p DartFile], project: &'p Project<'p>) -> Scan<'p> {
     // What it changes in place says which fields have to be followed.
-    let mut first = Scan::new(project);
-    first.things = Things::with(project.fields(files, &BTreeSet::new()));
-    let mut sizes = Vec::new();
-    for id in 0..project.functions.len() {
-        let _first = first.function(id);
-        sizes.push(first.applied.len());
-    }
+    let (first, mut sizes) = scanned_once(files, project);
     let grown = first.grown.iter().map(|(_, field, _)| field.as_str());
     let fields = project.fields(files, &grown.collect());
     let mut scan = Scan::new(project);
@@ -192,29 +198,38 @@ fn settle(scan: &mut Scan<'_>, ranks: &[usize], sizes: &mut [usize]) {
     let mut scans = vec![0_usize; count];
     let mut waiting: BTreeSet<_> = (0..count).map(|id| place(&scans, sizes, id)).collect();
     while let Some((.., id)) = waiting.pop_first() {
-        let mut summary = scan.function(id);
+        let times = scans.get_mut(id).map_or(0, |times| {
+            *times = times.saturating_add(1);
+            *times
+        });
+        let is_new = scan.learns(id, times);
         if let Some(size) = sizes.get_mut(id) {
             // One that waits keeps the place it waits in.
             *size = (*size).max(scan.applied.len());
         }
-        let Some(known) = scan.known.get(id).cloned() else {
-            continue;
+        if is_new {
+            let callers = scan.callers.get(id).into_iter().flatten();
+            waiting.extend(callers.map(|caller| place(&scans, sizes, *caller)));
+        }
+    }
+}
+
+impl Scan<'_> {
+    /// Scans the function `id`, which makes that many `times`. Answers whether it
+    /// does something that was not known.
+    fn learns(&mut self, id: usize, times: usize) -> bool {
+        let mut summary = self.function(id);
+        let Some(known) = self.known.get(id).cloned() else {
+            return false;
         };
-        if let Some(times) = scans.get_mut(id) {
-            *times = times.saturating_add(1);
-            if *times > SETTLING {
-                summary.join(scan, &known);
-            }
+        if times > SETTLING {
+            summary.join(self, &known);
         }
-        if summary == *known {
-            continue;
-        }
-        if let Some(known) = scan.known.get_mut(id) {
+        let is_new = summary != *known;
+        if let Some(known) = self.known.get_mut(id).filter(|_| is_new) {
             *known = Rc::new(summary);
         }
-        let callers = scan.callers.get(id).cloned().unwrap_or_default();
-        let callers = callers.into_iter();
-        waiting.extend(callers.map(|caller| place(&scans, sizes, caller)));
+        is_new
     }
 }
 
