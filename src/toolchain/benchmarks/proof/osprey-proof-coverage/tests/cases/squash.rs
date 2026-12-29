@@ -179,7 +179,9 @@ fn an_author_never_signs_whatever_the_squash_dropped() {
     assert_void(signs, WROTE);
     // It takes itself off the record.
     let forget = |repo: &Path| {
-        edit(repo, AUTHORS, |t| t.replace("session_author", "none"));
+        edit(repo, AUTHORS, |t| {
+            t.replace("session_author", "session_other")
+        });
         commit_all(repo, "session_author");
     };
     assert_all_void(
@@ -220,13 +222,76 @@ fn an_author_never_signs_whatever_the_squash_dropped() {
     );
 }
 
+/// A commit on `main` that names its session is read, whatever the record says.
+#[test]
+fn an_author_named_by_a_commit_on_main_never_signs() {
+    let named = |repo: &Path| {
+        squash(repo);
+        edit(repo, PROOFS, |t| format!("/- a note -/\n{t}"));
+        commit_all(repo, "session_c");
+        git(repo, &["update-ref", MAIN, "HEAD"]);
+    };
+    let signs = |repo: &Path| {
+        named(repo);
+        sign_as(repo, "session_c", "session_c");
+    };
+    assert_void(
+        signs,
+        &format!("the signature of session_c is void: {WROTE}"),
+    );
+    // Others may, and the record takes the name up.
+    let (right, text) = state(named);
+    assert!(right, "{text}");
+    let repo = super::signatures::signed_fixture();
+    named(&repo);
+    record(&repo);
+    let text = fs::read_to_string(repo.join(AUTHORS)).expect("read the record");
+    let proof = text.lines().find(|l| l.starts_with(PROOFS));
+    assert!(proof.is_some_and(|l| l.contains("session_c")), "{text}");
+}
+
+/// Nobody can show that a signer did not write a file whose author no commit names.
+#[test]
+fn a_file_that_nobody_is_known_to_have_written_holds_up_no_signature() {
+    let unnamed = |repo: &Path| {
+        fs::remove_dir_all(repo.join(".git")).expect("drop the history");
+        git(repo, &["init", "-q"]);
+        git(repo, &["add", "-A"]);
+        git(repo, &["commit", "-qm", "All of it"]);
+        git(repo, &["update-ref", MAIN, "HEAD"]);
+        record(repo);
+        git(repo, &["add", "-A"]);
+        git(repo, &["commit", "-qm", "Nobody"]);
+        git(repo, &["update-ref", MAIN, "HEAD"]);
+    };
+    assert_all_void(unnamed, "nobody knows who wrote");
+    let repo = super::signatures::signed_fixture();
+    unnamed(&repo);
+    let (right, text) = check(&repo);
+    assert!(right, "{text}");
+    assert!(
+        text.contains(&format!("nobody knows who wrote {PROOFS}")),
+        "{text}"
+    );
+    // A later author does not make the earlier ones known.
+    assert_all_void(
+        |repo| {
+            unnamed(repo);
+            edit(repo, PROOFS, |t| format!("/- a note -/\n{t}"));
+            commit_all(repo, "session_d");
+            record(repo);
+        },
+        "nobody knows who wrote",
+    );
+}
+
 #[test]
 fn a_change_that_a_squash_would_lose_an_author_of_fails() {
     let repo = super::signatures::signed_fixture();
     squash(&repo);
     let (right, text) = check(&repo);
     assert!(right, "{text}");
-    assert!(text.contains("every author"), "{text}");
+    assert!(text.contains("loses no author"), "{text}");
     edit(&repo, PROOFS, |t| format!("/- a note -/\n{t}"));
     commit_all(&repo, "session_d");
     let (right, text) = check(&repo);
