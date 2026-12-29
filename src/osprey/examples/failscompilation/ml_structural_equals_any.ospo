@@ -1,10 +1,17 @@
 // osprey: flavor=ml
 // [BUILTIN-STRUCTURAL-EQUALS] The ML half of `structural_equals_any.ospo`:
-// `any` is erased and a `Result` carries an error channel, so neither has a
-// decided equality in this flavor either.
+// `any` is erased, so it has no decided equality in this flavor either, at the
+// top level, inside a list, or on either side of a `Result`. "`Result<T, E>` |
+// both are `Success` with equal values or both are `Error` with equal errors":
+// a `Result` is refused only for a part with no equality, named in the diagnostic.
 viaAny (a : any, b : any) = structuralEquals(a, b)
 viaAnyElement (a : any, b : any) = structuralEquals([a], [b])
-viaResult () = structuralEquals(Success(value = 1), Success(value = 2))
-viaResultField () = structuralEquals({ load = Success(value = 1) }, { load = Success(value = 2) })
+loaded : any -> Result any string
+loaded (x) = Success(value = x)
+failed : any -> Result int any
+failed (x) = Error(message = x)
+viaResult () = structuralEquals(loaded (1), loaded (2))
+viaResultError () = structuralEquals(failed (1), failed (2))
+viaResultField () = structuralEquals({ load = [loaded (1)] }, { load = [loaded (2)] })
 
-print "${toString (viaAny (1, 2))} ${toString (viaAnyElement (1, 2))} ${toString (viaResult ())} ${toString (viaResultField ())}"
+print "${toString (viaAny (1, 2))} ${toString (viaAnyElement (1, 2))} ${toString (viaResult ())} ${toString (viaResultError ())} ${toString (viaResultField ())}"
