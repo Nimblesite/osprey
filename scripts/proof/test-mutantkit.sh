@@ -11,21 +11,31 @@ path=$tools/$proof.lean
 code=src/toolchain/crates/osprey-codegen/src/list_cursor/cursor_math.lean
 theorem=hit_iff_held
 box=$(mktemp -d)
-[ -n "${KEEP_BOX:-}" ] && echo $box || trap 'rm -rf "$box"' EXIT
+[ -n "${KEEP_BOX:-}" ] && echo $box || trap 'rm -rf "$box" "$box.cases"' EXIT
 export PROOF_ROOT=$box GIT_CONFIG_GLOBAL=/dev/null GIT_AUTHOR_NAME=test GIT_AUTHOR_EMAIL=test@localhost GIT_COMMITTER_NAME=test GIT_COMMITTER_EMAIL=test@localhost
-checks=0 failed=0
+jobs=$(getconf _NPROCESSORS_ONLN)
+mkdir -p "$box.cases"
 
 judge() { bash "$here/mutantkit.sh" /nowhere "$@" > "$box/judged.log" 2>&1 || { cat "$box/judged.log"; echo "test-mutantkit: MutantKit did not run"; exit 1; }; }
-save() { git -C "$box" add -A . ':!target' ':!*.log' && git -C "$box" commit -qm "$1"; }
+# save WHAT [SESSION]: commits what changed, as that session.
+save() { git -C "$box" add -A . ':!target' ':!*.log' && git -C "$box" commit -qm "$1" -m "${2:+Claude-Session: https://claude.ai/code/$2}"; }
 # again: the honest state, with what MutantKit found out about it.
-again() { git -C "$box" reset -q --hard honest; rm -rf "$box/target/proof/mutantkit"; cp -R "$box/target/kept" "$box/target/proof/mutantkit"; }
-# red WHAT REASON: the verdict fails, and says so.
+again() { git -C "$box" reset -q --hard honest; git -C "$box" clean -qfd -e target -e '*.log'; rm -rf "$box/target/proof/mutantkit"; cp -R "$box/target/kept" "$box/target/proof/mutantkit"; }
+# red WHAT REASON: the verdict fails, and says so. Each case runs in a copy of its own, beside the others.
 red() {
-  checks=$((checks + 1))
-  if bash "$here/mutantkit.sh" --verdict > "$box/said.log" 2>&1; then echo "NOT RED: $1"; failed=$((failed + 1))
-  elif ! grep -F -- "$2" "$box/said.log" > /dev/null; then echo "RED FOR ANOTHER REASON: $1, not '$2':"; grep -v '^void' "$box/said.log" | cut -c1-300; failed=$((failed + 1))
+  local case
+  case="$box.cases/$((checks += 1))"
+  cp -R "$box" "$case"
+  while [ "$(jobs -rp | wc -l)" -ge "$jobs" ]; do wait -n || true; done
+  PROOF_ROOT=$case ask "$1" "$2" > "$case.said" 2>&1 &
+}
+ask() {
+  local log=$PROOF_ROOT/said.log
+  if bash "$here/mutantkit.sh" --verdict > "$log" 2>&1; then echo "NOT RED: $1"
+  elif ! grep -F -- "$2" "$log" > /dev/null; then echo "RED FOR ANOTHER REASON: $1, not '$2':"; cut -c1-300 "$log"
   else echo "red: $1"; fi
 }
+checks=0
 
 git init -q "$box"
 mkdir -p "$box/$guard" "$box/$tools" "$box/$(dirname "$code")" "$box/target/proof"
@@ -52,7 +62,7 @@ signers=()
 while read -r line; do
   signers+=("$(awk -F' [|] ' '{ print $3 }' <<< "$line")")
   echo "$line" >> "$box/$guard/signatures.txt"
-  save "Signed, ${signers[-1]}"
+  save Signed "${signers[-1]}"
 done < "$box/signatures.log"
 [ ${#signers[@]} = 2 ] || { echo "test-mutantkit: $proof does not have two signatures"; exit 1; }
 git -C "$box" tag honest
@@ -64,31 +74,59 @@ bash "$here/mutantkit.sh" --verdict > "$box/said.log" 2>&1 || { cat "$box/said.l
 echo "green: a real proof with two signatures"
 
 # Signatures [PROOF-GUARD-SIGNED]. Each change is committed by the signer whose line it is, unless the case is about that.
-sign() { sed -i "$1" "$box/$guard/signatures.txt"; save "Signed, ${2:-${signers[1]}}"; }
+sign() { sed -i "$1" "$box/$guard/signatures.txt"; save Signed "${2:-${signers[1]}}"; }
+# signed AWK: both lines again, changed by this awk program, each committed by its signer.
+signed() {
+  local at
+  again
+  : > "$box/$guard/signatures.txt"
+  save "No signatures" "${signers[0]}"
+  for at in 1 2; do
+    awk -F' [|] ' -v OFS=' | ' -v at="$at" -v other="$(sed -n "$((3 - at))p" "$box/signatures.log")" "BEGIN { split(other, o, / [|] /) } $1 NR == at" "$box/signatures.log" >> "$box/$guard/signatures.txt"
+    save Signed "${signers[at - 1]}"
+  done
+}
 again; sign 2d; red "one signature" "1 of 2 agents have signed it"
 again; sign 1,2d; red "no signature" "nobody signed it"
-again; sign "2{h;s/${signers[1]}/${signers[0]}/}" "${signers[0]}"; red "two signatures by one agent" "1 of 2 agents have signed it"
-again; sed -i "s/$/, ${signers[0]}, ${signers[1]}/" "$box/$guard/authors.txt"; save x; red "both signers wrote the proof" "the signer wrote on the proof or on the code"
-again; sed -i "1s/$/, ${signers[1]}/" "$box/$guard/authors.txt"; save x; red "one signer wrote the proof" "the signer wrote on the proof or on the code"
-again; echo >> "$box/$path"; save "Change, ${signers[1]}"; red "a signer's commit on the proof that authors.txt leaves out" "authors.txt leaves out ${signers[1]}"
-again; echo >> "$box/$code"; save "Change, session_01Another"; red "somebody's commit on the code that authors.txt leaves out" "authors.txt leaves out session_01Another"
-again; sed -i "1s/session_[^,]*, //" "$box/$guard/authors.txt"; save x; red "an author whom main names is gone" "authors.txt leaves out session_"
-again; sed -i 's/$/ /' "$box/$guard/signatures.txt"; save "Signed, session_01Another"; red "signatures that somebody else brought" "another session committed it"
-again; sign '2s/ | [0-9a-f]\{40\} | / | 0000000000000000000000000000000000000000 | /'; red "a signature for another theorem" "the theorem has changed since"
-again; sign '2s/\( | [0-9a-f]\{40\}\) | [0-9a-f]\{40\} | /\1 | 0000000000000000000000000000000000000000 | /'; red "a signature for other code" "the code has changed since"
-patch=$(awk -F' [|] ' 'NR == 1 { print $6 }' "$box/signatures.log") input=$(awk -F' [|] ' 'NR == 1 { print $7 }' "$box/signatures.log")
-again; awk -F' [|] ' -v OFS=' | ' -v patch="$patch" -v input="$input" 'NR == 2 { $6 = patch; $7 = input } 1' "$box/signatures.log" > "$box/$guard/signatures.txt"; save "Signed, ${signers[1]}, ${signers[0]}"
-red "the other signer's break" "makes the same code as another one"
-again; awk -F' [|] ' -v OFS=' | ' 'NR == 2 { $8 = "lazy: " $6 " " $7 } 1' "$box/signatures.log" > "$box/$guard/signatures.txt"; save "Signed, ${signers[1]}, ${signers[0]}"
-red "one patch as break and as lazy code" "makes the same code as another one"
-again; : > "$box/$patch"; save "Signed, ${signers[0]}"; red "a break that breaks nothing" "its break"
-again; echo "# refused: x: $theorem: it repeats the code" >> "$box/$guard/signatures.txt"; save x; red "a theorem that an auditor refused" "an auditor refused the theorem"
+signed 'NR == 2 { $3 = o[3] }'; red "two signatures by one agent" "1 of 2 agents have signed it"
+again; sed -i "s/$/, ${signers[0]}, ${signers[1]}/" "$box/$guard/authors.txt"; save x "${signers[0]}"; red "both signers wrote the proof" "the signer wrote on the proof or on the code"
+again; sed -i "1s/$/, ${signers[1]}/" "$box/$guard/authors.txt"; save x "${signers[1]}"; red "one signer wrote the proof" "the signer wrote on the proof or on the code"
+again; echo >> "$box/$path"; save Change "${signers[1]}"; red "a signer's commit on the proof that authors.txt leaves out" "authors.txt leaves out ${signers[1]}"
+again; echo >> "$box/$code"; save Change session_01Another; red "somebody's commit on the code that authors.txt leaves out" "authors.txt leaves out session_01Another"
+again; echo >> "$box/$path"; save Change; red "a commit on the proof that names no session" "authors.txt leaves out unknown"
+again; echo >> "$box/$path"; save "Change, Claude-Session: ${signers[1]}"; red "a commit on the proof that names a session in passing only" "authors.txt leaves out"
+again; echo >> "$box/$path"; save Change; sed -i 's/$/, unknown/' "$box/$guard/authors.txt"; save x session_01Another; red "a proof that nobody knows the author of" "authors.txt does not say who wrote"
+again; sed -i "1s/session_[^,]*, //" "$box/$guard/authors.txt"; save x session_01Another; red "an author whom main names is gone" "authors.txt leaves out session_"
+again; echo >> "$box/$path"; save Change "${signers[1]}"; mkdir "$box/moved"; git -C "$box" mv "$path" "moved/$proof.lean"
+sed -i "s#$path#moved/$proof.lean#" "$box/$guard/manifest.txt" "$box/$guard/authors.txt" "$box/$guard/signatures.txt"; save Moved session_01Another
+red "a signer wrote on the proof before somebody else moved it" "${signers[1]}, who wrote on moved/$proof.lean"
+again; sed -i 's/$/ /' "$box/$guard/signatures.txt"; save Signed session_01Another; red "signatures that somebody else brought" "another session committed it"
+again; sed -i 's/$/ /' "$box/$guard/signatures.txt"; save "The signatures of ${signers[0]} and ${signers[1]}" session_01Another; red "signatures that somebody else brought, naming both signers" "another session committed it"
+again; sed -i 's/$/ /' "$box/$guard/signatures.txt"; save Signed "${signers[0]}
+Claude-Session: https://claude.ai/code/${signers[1]}"; red "signatures of two sessions in one commit" "another session committed it"
+signed '{ $4 = "0000000000000000000000000000000000000000" }'; red "a signature for another theorem" "the theorem has changed since"
+signed '{ $5 = "0000000000000000000000000000000000000000" }'; red "a signature for other code" "the code has changed since"
+signed 'NR == 2 { $6 = o[6]; $7 = o[7] }'; red "the other signer's break" "two of its breaks are the same"
+signed 'NR == 2 { $8 = "lazy: " $6 " " $7 }'; red "one patch as break and as lazy code" "two of its breaks are the same"
+patch=$(awk -F' [|] ' 'NR == 1 { print $6 }' "$box/signatures.log")
+again; : > "$box/$patch"; save Signed "${signers[0]}"; red "a break that breaks nothing" "its break"
+# alike FILE CODE: a break that puts CODE in the place of the rule.
+alike() { sed -i "s/if index - first < count then false else true/$2/" "$box/$code"; git -C "$box" diff -- "$code" > "$box/$guard/signed-breaks/$1.patch"; git -C "$box" checkout -q -- "$code"; }
+signed 'NR == 1 { $6 = "'"$guard"'/signed-breaks/a.patch"; $7 = "12 5 7"; $8 = "lazy: '"$guard"'/signed-breaks/b.patch 9 4 3" } NR == 2 { $6 = "'"$guard"'/signed-breaks/c.patch"; $7 = "12 5 7"; $8 = "lazy: '"$guard"'/signed-breaks/d.patch 9 4 3" }'
+alike a 'if index - first ≤ count then false else true'; alike b false; alike c 'if count ≥ index  - first then (false) else true'; alike d '(!true)'; save Breaks session_01Another
+red "the other signer's breaks in other words" "two of its breaks are the same"
+signed 'NR == 1 { $7 = "1 0 1"; sub(/patch .*/, "patch 0 1 0", $8) } NR == 2 { $7 = "1 1 1"; sub(/patch .*/, "patch 0 0 1", $8) }'; red "inputs of only 0 and 1" "no break changes the answer for an ordinary input"
+signed 'NR == 1 { $7 = "true false true"; sub(/patch .*/, "patch false true false", $8) } NR == 2 { $7 = "true true true"; sub(/patch .*/, "patch false false true", $8) }'
+red "0 and 1 written as flags" "no break changes the answer for an ordinary input"
+signed 'NR == 1 { $7 = "1_6 0 1_6" } NR == 2 { $7 = "1 1 1" }'; red "a power of two written 1_6" "does not answer for 1_6 0 1_6"
+signed 'NR == 2 { $10 = o[10]; $11 = o[11] " Indeed." }'; red "the other signer's words with one more" "has the words of another one"
+again; echo "# refused: x: $theorem: it repeats the code" >> "$box/$guard/signatures.txt"; save x session_01Another; red "a theorem that an auditor refused" "an auditor refused the theorem"
 
 # What MutantKit found out.
 again; rm "$box/target/proof/mutantkit/$proof.log"; red "a proof that MutantKit did not judge" "MutantKit gave no verdict on $proof"
 again; rm -rf "$box/target/proof/mutantkit"; mkdir "$box/target/proof/mutantkit"; red "an empty run" "MutantKit gave no verdict on $proof"
 again; sed -i 's/^\([0-9]*\)\t[01]\t/\1\t2\t/' "$box"/target/proof/mutantkit/times*; red "a run of MutantKit that broke off" "MutantKit gave no verdict on $proof"
-again; sed -i '1s/^/-- CONSTRUCTED, NOT YET PROVEN\n/' "$box/$path"; save x; red "no proof that counts" "no theorem counts, so this run showed nothing"
+again; sed -i '1s/^/-- CONSTRUCTED, NOT YET PROVEN\n/' "$box/$path"; save x session_01Another; red "no proof that counts" "no theorem counts, so this run showed nothing"
 again; sed -i 's/^\(PROOF\t[^\t]*'"$theorem"'\t\)[0-9]*\t[0-9]*/\10\t0/' "$box/target/proof/mutantkit/$proof.log"; red "a theorem that no break was tried on" "$theorem does not hold up"
 again; echo "  LETS codegen.$proof.$theorem: outside, + for -, caught by codegen.$proof.nobodys" >> "$box/target/proof/mutantkit/$proof.log"
 red "a theorem that leans on an unsigned one" "it leaves a change to nobodys, which does not count: nobody signed it"
@@ -154,13 +192,30 @@ theorem forging (order : demo.Fees.Order) : demo.Fees.Fair order (demo.Fees.cost
 LEAN
 listed ForgingLib lemmas
 for one in Itself Picked Assumes Forging; do listed "${one}Proofs" proof; done
-save "Fakes"
-judge ItselfProofs PickedProofs AssumesProofs ForgingProofs
+plant TwinProofs <<LEAN
+$(sed "s/^    Given .*//" "$box/$path" | awk '/^theorem|^private|^\/--/ && !done { done = 1; print "/-- FAKE: another claim under the name of a signed one. -/\ntheorem '"$theorem"' (index first count : BitVec 64) : codegen.CursorMath.outside index first count = !decide (index - first < count) := by\n  unfold codegen.CursorMath.outside; split <;> simp [*]" } !done')
+end codegen.ListCursorMathProofs
+LEAN
+echo "$tools/TwinProofs.lean | proof | $code | test" >> "$box/$guard/manifest.txt"
+plant SpacedProofs < "$box/$tools/ItselfProofs.lean"
+echo "  $tools/SpacedProofs.lean  |  proof  |	$tools/fees.lean  |  test" >> "$box/$guard/manifest.txt"
+save Fakes session_01Another
+judge ItselfProofs PickedProofs AssumesProofs ForgingProofs SpacedProofs TwinProofs
 cp -R "$box"/target/kept/. "$box/target/proof/mutantkit/"
 red "x = x" "ItselfProofs counts, and its itself does not hold up: stays true for useless code"
 red "chosen inputs" "PickedProofs counts, and its picked does not hold up: it only runs inputs that somebody chose"
 red "an assumption that nothing backs" "and its comment names nothing in the code that makes that true"
 red "a tactic that forges what the judge runs" "ForgingProofs counts, and its forging does not hold up: stays true for useless code"
 
-echo "$checks faults tried, $((checks - failed)) red for the right reason"
-[ "$failed" = 0 ]
+red "a theorem that shares its name with a signed one in another file" "TwinProofs counts, and its $theorem does not hold up"
+red "x = x on a line of the manifest with other spaces" "SpacedProofs counts, and its itself does not hold up: stays true for useless code"
+again; mkdir "$box/other"; printf 'import cursor_math\ntheorem itself (a b c : BitVec 64) : codegen.CursorMath.outside a b c = codegen.CursorMath.outside a b c := rfl\n' > "$box/other/$proof.lean"
+echo "other/$proof.lean | proof | $code | test" >> "$box/$guard/manifest.txt"; save x session_01Another; red "a second proof file of the same name" "two proof files are called $proof.lean"
+again; printf 'import cursor_math\ntheorem itself (a b c : BitVec 64) : codegen.CursorMath.outside a b c = codegen.CursorMath.outside a b c := rfl\n' > "$box/$tools/ToldProofs.lean"
+echo "$tools/ToldProofs.lean | proof | docs/told.md | test" >> "$box/$guard/manifest.txt"; save x session_01Another; red "a proof held against a document" "is held against a document"
+
+wait
+for ((at = 1; at <= checks; at++)); do cat "$box.cases/$at.said"; done
+good=$(cat "$box.cases"/*.said | grep -c '^red: ' || true)
+echo "$checks faults tried, $good red for the right reason"
+[ "$good" = "$checks" ]

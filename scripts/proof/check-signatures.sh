@@ -1,9 +1,9 @@
 #!/usr/bin/env bash
 # [PROOF-GUARD-SIGNED] Whether two agents vouch for each theorem that counts. Nobody's word is taken: for each signature in signatures.txt this
 # run breaks the shipped code with the signer's two patches again, and the theorem has to be false on both.
-#   check-signatures.sh     prints `signed<TAB>theorem<TAB>good`, or in place of `good` why it isn't signed twice, for each theorem that somebody signed;
-#                           `private<TAB>theorem` for each step that stands in a counted file. On stderr, why a signature is void.
-#                           `authors<TAB>file<TAB>sessions` where authors.txt leaves out who wrote on a proof file or its code.
+#   check-signatures.sh     prints `signed<TAB>proof<TAB>theorem<TAB>good`, or in place of `good` why it isn't signed twice, for each theorem that somebody signed;
+#                           `private<TAB>proof<TAB>theorem` for each step that stands in a counted file. On stderr, why a signature is void.
+#                           `authors<TAB>file<TAB>sessions` where authors.txt leaves out somebody who wrote on a proof file or its code.
 #   check-signatures.sh --one NUMBER   the signature on that line of signatures.txt: `ok<TAB>hash<TAB>hash<TAB>ordinary|flags|chosen<TAB>lazy input`, or why it is void
 # It runs after mutantkit.sh has judged the proofs, on what that run found out: it needs their .answer files and .clean modules, and the history of the branch.
 set -euo pipefail
@@ -26,14 +26,35 @@ without_comments() {
     printf "%s", out }' "$1"
 }
 sessions() { grep -oE 'session_[A-Za-z0-9]+' | sort -u; }
+# by COMMIT: the session that made it, from its Claude-Session line. Nothing when it has none or names two. Any other mention of a session says nothing.
+by() { git -C "$root" log -1 --format='%(trailers:key=Claude-Session,valueonly)' "$1" | sessions | awk '{ one = $0 } END { if (NR == 1) print one }'; }
+# changes: `commit<TAB>file<TAB>earlier name` for every file that each commit of this branch changed, a merge only where it differs from all its parents.
+changes() {
+  git -C "$root" log -M -c --name-status --format=@%H "$base..HEAD" |
+    awk -F'\t' '/^@/ { commit = substr($1, 2); next } NF { print commit "\t" $NF "\t" ($1 ~ /^R/ ? $2 : "") }'
+}
+# names FILE: the file, and every earlier name of it on this branch.
+names() {
+  awk -F'\t' -v file="$1" '$3 != "" { was[$2] = was[$2] "\t" $3 } END { list[n = 1] = file; seen[file]
+    for (i = 1; i <= n; i++) { print list[i]; m = split(was[list[i]], old, "\t"); for (j = 2; j <= m; j++) if (!(old[j] in seen)) { seen[old[j]]; list[++n] = old[j] } } }' "$signed/changes"
+}
+# touched FILE: every commit of this branch on it, under any of its names.
+touched() { awk -F'\t' 'NR == FNR { on[$1]; next } $2 in on { print $1 }' <(names "$1") "$signed/changes" | sort -u; }
 # listed_for FILE < authors.txt: the sessions it names for the file, one on a line. `unknown` is one of them.
-listed_for() { awk -F' [|] ' -v file="$1" '$1 == file { gsub(/[ ,]+/, "\n", $2); print $2; exit }' | sort -u; }
+listed_for() { rows - | awk -F' [|] ' -v file="$1" '$1 == file { gsub(/[ ,]+/, "\n", $2); print $2 }' | sort -u; }
 # left_out FILE: every session that main's authors.txt names for the file, or that a commit of this branch on it names, and that authors.txt doesn't.
+# A commit that does not say which one session made it was made by `unknown`, and with that nobody can sign.
 # After the squash those commits are gone, so this has to be asked while the pull request is open [PROOF-GUARD-AUTHORS].
 left_out() {
-  comm -13 <(listed_for "$1" < "$guard/authors.txt") \
-    <({ { git -C "$root" show "$base:scripts/proof/proof-guard/authors.txt" 2> /dev/null || true; } | listed_for "$1"
-        git -C "$root" log --format=%B "$base..HEAD" -- "$1" | sessions || true; } | sort -u)
+  local commit commits name
+  commits=$(touched "$1")
+  comm -13 <(listed_for "$1" < "$guard/authors.txt") <({
+    while read -r name; do { git -C "$root" show "$base:scripts/proof/proof-guard/authors.txt" 2> /dev/null || true; } | listed_for "$name"; done < <(names "$1")
+    while read -r commit; do
+      [ -n "$commit" ] || continue
+      git -C "$root" log -1 --format=%B "$commit" | sessions || true
+      [ -n "$(by "$commit")" ] || echo unknown
+    done <<< "$commits"; } | sort -u)
 }
 # wrote FILE: every session that wrote on it. Fails with the reason when that is not known.
 wrote() {
@@ -46,21 +67,24 @@ wrote() {
 }
 # authors: `authors<TAB>file<TAB>who is left out` for every proof file and its code where authors.txt leaves somebody out.
 authors() {
-  local path gone
-  { proof_files; awk -F' [|] ' '!/^#/ && $2 == "proof" && $3 !~ /\.md$/ { print $3 }' "$guard/manifest.txt"; } | tr ',' '\n' | sed 's/^ *//; s/[ #].*//' | sort -u | while read -r path; do
-    [ -f "$root/$path" ] || continue
-    gone=$(left_out "$path")
-    [ -z "$gone" ] || printf 'authors\t%s\t%s\n' "$path" "${gone//$'\n'/, }"
-  done
+  { proof_files; rows "$guard/manifest.txt" | awk -F' [|] ' '$2 == "proof" && $3 !~ /\.md$/ { print $3 }' | tr ',' '\n' | sed 's/^ *//; s/[ #].*//'; } | sort -u |
+    xargs -r -P "$(fitting 1)" -I{} bash "$here/check-signatures.sh" --authors {}
 }
-# ordinary INPUT: whether it has no number that rules turn on: 0, 1, -1, a power of two or the end of a type.
+# ordinary INPUT: whether it is numbers only, and none that rules turn on: 0, 1, -1, a power of two or the end of a type. A flag is 0 or 1.
 ordinary() {
   local word size
+  [ -n "$1" ] || return 1
   for word in $1; do
-    [[ $word =~ ^-?[0-9]+$ ]] || continue
+    [[ $word =~ ^-?[0-9]+$ ]] || return 1
     size=${word#-}
     [ "$(BC_LINE_LENGTH=0 bc <<< "n = $size; p = 1; while (p < n) p = p * 2; r = 1; if (n < 2) r = 0; if (p == n) r = 0; if (n > 100) if (p == n + 1) r = 0; r")" = 1 ] || return 1
   done
+}
+# only_flags FUNCTION CODE: whether everything that the function takes is a flag, as Lean holds its type in the code of the claim.
+only_flags() {
+  local type=${2#*"$1 : "}
+  [ "$type" != "$2" ] || return 1
+  [[ ${type%% := *} =~ ^(Bool\ -\>\ )+[^\>]+$ ]]
 }
 asks() { LEAN_SYSROOT=$sysroot LD_LIBRARY_PATH=$sysroot/lib/lean LEAN_PATH="$1:$kit/lib" "$kit/bin/breaks" "${@:2}"; }
 
@@ -87,15 +111,16 @@ broken() {
 }
 
 one() {
-  local line claim dir gave authors code lazy_code kind other
-  line=$(sed -n "$1p" "$list")
-  [ "$(awk -F' [|] ' '{ print NF }' <<< "$line")" -ge 11 ] || void "its line does not have every field"
-  IFS=$'\t' read -r name function signer proof_hash code_hash patch input lazy given proves valid adds < <(sed 's/ | /\t/g; s/\t\t/\t \t/g' <<< "$line")
+  local line fields claim dir gave authors code lazy_code kind other
+  line=$(sed -n "$1p" "$list") fields=$(rows - <<< "$line")
+  [ "$(awk -F' [|] ' '{ print NF }' <<< "$fields")" -ge 11 ] || void "its line does not have every field"
+  IFS=$'\t' read -r name function signer proof_hash code_hash patch input lazy given proves valid adds < <(sed 's/ | /\t/g; s/\t\t/\t \t/g' <<< "$fields")
   input=$(xargs <<< "$input")
   proof=${name%%#*} theorem=${name#*#} proof_name=$(basename "${name%%#*}" .lean) dir="$signed/$1"
   answer="$verdicts/$proof_name.answer"
   [[ $signer =~ ^session_[A-Za-z0-9]+$ ]] || void "its signer is no session"
-  ! grep -E '^# refused:' "$list" | grep -wF -- "${theorem##*.}" > /dev/null || void "an auditor refused the theorem"
+  ! grep -E '^[[:space:]]*#[[:space:]]*refused:' "$list" | grep -wF -- "${theorem##*.}" > /dev/null || void "an auditor refused the theorem"
+  [ "$proof" = "$(path_of "$proof_name" 1)" ] || void "the manifest has no proof file $proof"
   [ -s "$answer" ] || void "MutantKit did not judge $proof_name in this run"
   claim=$(awk -F'\t' -v t="$theorem" '$1 == "claim" && $2 == t { print; exit }' "$answer")
   [ -n "$claim" ] || void "the proof file has no such theorem"
@@ -114,47 +139,107 @@ one() {
   [[ "$authors $other" != *"$signer"* ]] || void "the signer wrote on the proof or on the code"
   # Who brought the line: what main has was checked before it merged.
   git -C "$root" show "$base:scripts/proof/proof-guard/signatures.txt" 2> /dev/null | grep -xF -- "$line" > /dev/null \
-    || git -C "$root" log --reverse --format=%B%x00 -S "$line" "$base..HEAD" -- scripts/proof/proof-guard/signatures.txt | { head -z -n 1; cat > /dev/null; } | tr -d '\0' | sessions | grep -xF "$signer" > /dev/null \
+    || [ "$(by "$(git -C "$root" log --reverse --format=%H -S "$line" "$base..HEAD" -- scripts/proof/proof-guard/signatures.txt | awk 'NR == 1')")" = "$signer" ] \
     || void "another session committed it, or nobody did"
-  sysroot=$(lean --print-prefix)
   ulimit -s 512000 2> /dev/null || true
-  rm -rf "$dir"
+  rm -rf "${dir:?}"
   mkdir -p "$dir"
+  basename "$source" .lean > "$dir/module"
   mapfile -t beside < <(reached=""; stands_on "$root/$source")
   shipped="$verdicts/$proof_name.clean"
   code=$(broken "$patch" "$input" "$dir/break") || void "$code"
   lazy=${lazy#lazy: }
   lazy_code=$(broken "${lazy%% *}" "$([[ $lazy != *' '* ]] || echo "${lazy#* }")" "$dir/lazy") || void "its lazy code: $lazy_code"
   # No number is ordinary for a function of flags alone: its breaks have to change different answers, counting the lazy ones.
-  if [[ $input =~ ^((true|false)\ ?)+$ ]]; then kind=flags; elif ordinary "$input"; then kind=ordinary; else kind=chosen; fi
+  if only_flags "$function" "$(cut -f4 <<< "$claim")"; then kind=flags; elif ordinary "$input"; then kind=ordinary; else kind=chosen; fi
   printf 'ok\t%s\t%s\t%s\t%s\n' "$code" "$lazy_code" "$kind" "$([[ $lazy != *' '* ]] || xargs <<< "${lazy#* }")"
 }
 
-if [ "${1:-}" = --one ]; then one "$2"; exit; fi
+# said BUILD FUNCTION INPUT: what the broken code BUILD (`LINE/break` or `LINE/lazy`) answers.
+said() { asks "$signed/$1/on" --answer "$3" "$(cat "$signed/${1%/*}/module")" "$2" 2> /dev/null || echo "no answer"; }
+# around INPUT: the input, and then the same with one of its numbers replaced by a neighbour, a small number or a large one.
+around() {
+  local words at other
+  read -ra words <<< "$1"
+  echo "$1"
+  for at in "${!words[@]}"; do for other in 0 1 23 100003 $([[ ! ${words[at]} =~ ^[0-9]{1,17}$ ]] || echo $((words[at] + 1))); do
+    echo "${words[*]:0:at} $other ${words[*]:at+1}" | xargs
+  done; done
+}
+# twins LINE...: the good signatures of one theorem. Two of their broken codes are one break written twice, whatever their text looks like, when they give
+# the same answers to every input that a signer names and to the ones around those, which are asked last. Prints each such pair.
+twins() {
+  local one function input lazy builds=() first second
+  for one in "$@"; do
+    IFS=$'\t' read -r function input lazy < <(sed -n "${one}p" "$list" | rows - | awk -F' [|] ' -v OFS='\t' '{ sub(/^lazy: */, "", $8); sub(/^[^ ]+ */, "", $8); print $2, $7, $8 }')
+    for input in "$(xargs <<< "$input")" "$(xargs <<< "$lazy")"; do around "$input" | sed "1s/^/1\t$function\t/; 2,\$s/^/2\t$function\t/"; done
+  done | sort -s -t$'\t' -k1,1n | cut -f2- | awk '!seen[$0]++' > "$signed/$1/cells"
+  for one in "$@"; do builds+=("$one/break" "$one/lazy"); done
+  for first in "${!builds[@]}"; do for ((second = first + 1; second < ${#builds[@]}; second++)); do
+    while IFS=$'\t' read -r function input; do
+      [ "$(remembered "${builds[first]}" "$function" "$input")" = "$(remembered "${builds[second]}" "$function" "$input")" ] || continue 2
+    done < "$signed/$1/cells"
+    echo "${builds[first]} ${builds[second]}"
+  done; done
+}
+# remembered BUILD FUNCTION INPUT: said, asked once.
+remembered() {
+  local kept
+  kept="$signed/$1/answers/$2 $3"
+  mkdir -p "$signed/$1/answers"
+  [ -f "$kept" ] || said "$@" > "$kept"
+  cat "$kept"
+}
+# copied LINE LINE: whether one signature has the words of the other: more than three in ten runs of three words are the same.
+copied() {
+  local one
+  for one in "$1" "$2"; do sed -n "${one}p" "$list" | rows - | awk -F' [|] ' '{ print tolower($10 " " $11 " " $12) }' | sed 's/proves:\|valid:\|adds://g' | grep -oE '[[:alnum:]]+' | awk 'NR > 2 { print a, b, $0 } { a = b; b = $0 }' | sort -u; echo =; done |
+    awk '$0 == "=" { part++; next } { count[part + 0]++; if (part) { if ($0 in seen) same++ } else seen[$0] } END { least = count[0] < count[1] ? count[0] : count[1]; exit !(least == 0 || same * 10 > least * 3) }'
+}
+
+mkdir -p "$signed"
+sysroot=$(lean --print-prefix)
+[ -z "${1:-}" ] || [ -f "$signed/changes" ] || changes > "$signed/changes"
+case "${1:-}" in
+  --one) one "$2"; exit ;;
+  --authors) [ ! -f "$root/$2" ] || { gone=$(left_out "$2"); [ -z "$gone" ] || printf 'authors\t%s\t%s\n' "$2" "${gone//$'\n'/, }"; }; exit ;;
+  --twins) twins "${@:2}"; exit ;;
+esac
 rm -rf "${signed:?}"
 mkdir -p "$signed"
-{ grep -nE '^[^#[:space:]]' "$list" || true; } | cut -d: -f1 > "$signed/lines"
+changes > "$signed/changes"
+{ grep -nE '^[[:space:]]*[^#[:space:]]' "$list" || true; } | cut -d: -f1 > "$signed/lines"
 xargs -r -P "$(fitting 3)" -I{} bash -c '"$0" --one {} > "$1/{}.said" 2> "$1/{}.err" || echo "the check of it broke off: $(tail -1 "$1/{}.err")" > "$1/{}.said"' "$here/check-signatures.sh" "$signed" < "$signed/lines"
 while read -r number; do
-  IFS='|' read -r name _ signer _ _ _ input _ _ proves valid < <(sed -n "${number}p" "$list" | sed 's/ | /|/g')
-  printf '%s\t%s\t%s\t%s\t%s\n' "${name#*#}" "$signer" "$(xargs <<< "$input")" "$proves $valid" "$(cat "$signed/$number.said")"
+  IFS=$'\t' read -r name signer input < <(sed -n "${number}p" "$list" | rows - | awk -F' [|] ' -v OFS='\t' '{ print $1, $3, $7 }')
+  path=${name%%#*} said=$(cat "$signed/$number.said")
+  [ "${said%%$'\t'*}" = ok ] || echo "void: ${name#*#} by $signer: $said" >&2
+  printf '%s\t%s\t%s\t%s\t%s\t%s\n' "$(basename "$path" .lean)" "${name#*#}" "$number" "$signer" "$(xargs <<< "$input")" "$said"
 done < "$signed/lines" > "$signed/all"
-awk -F'\t' '
-  { theorem = $1; if (!(theorem in at)) { at[theorem] = ++count; name[count] = theorem } }
-  $5 != "ok" { print "void: " $1 " by " $2 ": " $5 > "/dev/stderr"; why[theorem] = why[theorem] "; the signature of " $2 " is void: " $5; next }
-  (theorem, $4) in words { why[theorem] = why[theorem] "; the signature of " $2 " has the words of another one"; next }
-  (theorem, $2) in signer { next }
-  ((theorem, $6) in code) || ((theorem, $7) in code) || $6 == $7 { why[theorem] = why[theorem] "; a break of " $2 " makes the same code as another one"; next }
-  { words[theorem, $4]; signer[theorem, $2]; code[theorem, $6]; code[theorem, $7]; good[theorem]++
-    if ($8 == "ordinary") ordinary[theorem] = 1
-    if ($8 == "flags") for (i = 3; i <= 9; i += 6) if (!((theorem, $i) in input)) { input[theorem, $i]; inputs[theorem]++ } }
-  END { for (i = 1; i <= count; i++) { theorem = name[i]
-      if (good[theorem] < 2) said = good[theorem] + 0 " of 2 agents have signed it" why[theorem]
-      else if (!ordinary[theorem] && inputs[theorem] < 2) said = "no break changes the answer for an ordinary input"
-      else said = "good"
-      print "signed\t" theorem "\t" said } }' "$signed/all"
+
+# vouched PROOF THEOREM: `good`, or why no two agents vouch for it.
+vouched() {
+  local proof theorem number signer input said code lazy_code kind lazy_input why="" good=() signers=" " ordinary="" inputs one
+  while IFS=$'\t' read -r proof theorem number signer input said code lazy_code kind lazy_input; do
+    if [ "$said" != ok ]; then why="$why; the signature of $signer is void: $said"; continue; fi
+    [[ $signers != *" $signer "* ]] || continue
+    for one in ${good[@]+"${good[@]}"}; do
+      if copied "$one" "$number"; then why="$why; the signature of $signer has the words of another one"; continue 2; fi
+    done
+    signers="$signers$signer " good+=("$number")
+    [ "$kind" != ordinary ] || ordinary=yes
+    [ "$kind" != flags ] || inputs="${inputs:-}$input"$'\n'"$lazy_input"$'\n'
+  done < <(awk -F'\t' -v proof="$1" -v theorem="$2" '$1 == proof && $2 == theorem' "$signed/all")
+  if [ ${#good[@]} -lt 2 ]; then echo "${#good[@]} of 2 agents have signed it$why"
+  elif [ -n "$("$BASH" "$here/check-signatures.sh" --twins "${good[@]}")" ]; then echo "two of its breaks are the same: the broken codes answer alike for every input that was tried"
+  elif [ -z "$ordinary" ] && [ "$(sort -u <<< "${inputs:-}" | grep -c .)" -lt 2 ]; then echo "no break changes the answer for an ordinary input"
+  else echo good; fi
+}
+export -f vouched copied rows
+export signed here list
+cut -f1,2 "$signed/all" | awk '!seen[$0]++' | tr '\t' '\n' | xargs -r -d '\n' -n 2 -P "$(fitting 2)" bash -c 'printf "signed\t%s\t%s\t%s\n" "$1" "$2" "$(vouched "$1" "$2")"' vouched
 proof_files | while read -r path; do
   proof=$(basename "$path" .lean)
-  if counted_file "$proof" && [ -s "$verdicts/$proof.answer" ]; then sed -n 's/^private\t/private\t/p' "$verdicts/$proof.answer"; fi
+  if counts "$path" && [ -s "$verdicts/$proof.answer" ]; then sed -n "s/^private\t/private\t$proof\t/p" "$verdicts/$proof.answer"; fi
 done
 authors

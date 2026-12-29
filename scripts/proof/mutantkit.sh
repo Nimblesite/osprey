@@ -23,7 +23,7 @@ listed() {
 }
 
 # gate_of PROOF: the line of compiled-proofs.txt that holds a proof about compiled code; empty for one about a Lean source.
-gate_of() { awk -F' [|] ' -v proof="$1" '!/^#/ { n = split($5, one, " "); for (i = 1; i <= n; i++) if (one[i] == proof) { print $1 "\t" $2; exit } }' "$gates"; }
+gate_of() { rows "$gates" | awk -F' [|] ' -v proof="$1" '{ n = split($5, one, " "); for (i = 1; i <= n; i++) if (one[i] == proof && !seen++) print $1 "\t" $2 }'; }
 
 # row PROOF: its line for MutantKit's judge-list.sh.
 row() {
@@ -73,18 +73,18 @@ said() {
   sed -n 's/^PROOF\t//p' "$log"
 }
 
-# signed_or_why THEOREM: `good`, or why no two agents vouch for it.
-signed_or_why() { awk -F'\t' -v t="$1" '$1 == "signed" && $2 == t { print $3; found = 1; exit } END { if (!found) print "nobody signed it" }' "$work/signed"; }
+# signed_or_why PROOF THEOREM: `good`, or why no two agents vouch for it.
+signed_or_why() { awk -F'\t' -v proof="$1" -v t="$2" '$1 == "signed" && $2 == proof && $3 == t && !found++ { print $4 } END { if (!found) print "nobody signed it" }' "$work/signed"; }
 
-# holds THEOREM LOG: empty when two agents vouch for it, and for each theorem that has to catch a small change in its place; else the reason.
+# holds PROOF THEOREM: empty when two agents vouch for it, and for each theorem that has to catch a small change in its place; else the reason.
 holds() {
   local why other
-  why=$(signed_or_why "$1")
+  why=$(signed_or_why "$1" "$2")
   [ "$why" = good ] || { echo "$why"; return; }
   while read -r other; do
-    why=$(signed_or_why "${1%.*}.${other##*.}")
+    why=$(signed_or_why "$1" "${2%.*}.${other##*.}")
     [ "$why" = good ] || { echo "it leaves a change to ${other##*.}, which does not count: $why"; return; }
-  done < <(sed -n "s/^  LETS \(.*[.]\)\{0,1\}${1##*.}: .*, caught by //p" "$2" | sort -u)
+  done < <(sed -n "s/^  LETS \(.*[.]\)\{0,1\}${2##*.}: .*, caught by //p" "$verdicts/$1.log" | sort -u)
 }
 
 verdict() {
@@ -95,6 +95,13 @@ verdict() {
     echo "::error::authors.txt leaves out $why, who wrote on $path"
     failed=1
   done < <(grep '^authors' "$work/signed" || true)
+  while read -r proof; do
+    echo "::error::two proof files are called $proof, so nobody can tell which one a verdict is about"
+    failed=1
+  done < <(alike)
+  while read -r path; do
+    ! counts "$path" || { echo "::error::$path is held against a document, so it says nothing about code, and its first lines do not say that it does not count"; failed=1; }
+  done < <(rows "$guard/manifest.txt" | awk -F' [|] ' '$2 == "proof" && $3 ~ /\.md$/ && $1 ~ /\.lean$/ { print $1 }')
   printf '%-28s %-46s %7s %7s  %-9s %s\n' FILE THEOREM BREAKS CAUGHT SMALL VERDICT
   while read -r proof; do
     said "$proof" > "$work/said"
@@ -106,9 +113,9 @@ verdict() {
       why=""
       if [ "$answer" = "lemma, names no code" ]; then answer="a step, it names no code"
       elif [ "$answer" != pass ] || [ "$made" = 0 ] || [ "$made" != "$caught" ]; then why="$answer"
-      elif [ "$counts" = yes ] && awk -F'\t' -v t="$theorem" '$1 == "private" && $2 == t { found = 1 } END { exit !found }' "$work/signed"; then answer="pass, a step"
+      elif [ "$counts" = yes ] && awk -F'\t' -v proof="$proof" -v t="$theorem" '$1 == "private" && $2 == proof && $3 == t { found = 1 } END { exit !found }' "$work/signed"; then answer="pass, a step"
       elif [ "$counts" = yes ]; then
-        why=$(holds "$theorem" "$verdicts/$proof.log")
+        why=$(holds "$proof" "$theorem")
         if [ -z "$why" ]; then answer="COUNTS"; counted=$((counted + 1)); fi
       fi
       if [ -n "$why" ] && [ "$counts" = yes ]; then echo "::error::$proof counts, and its ${theorem##*.} does not hold up: $why"; failed=1; fi
