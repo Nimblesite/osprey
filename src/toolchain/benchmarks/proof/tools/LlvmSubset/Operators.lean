@@ -15,6 +15,53 @@ def IsInt (v : Int) : Prop := Int.negOfNat (2 ^ 63) ≤ v ∧ v < Int.ofNat (2 ^
 
 instance (v : Int) : Decidable (IsInt v) := inferInstanceAs (Decidable (_ ∧ _))
 
+/-- Every 64-bit word read as signed is a number an `int` can hold. -/
+theorem int64_is_int (a : Int64) : IsInt a.toInt := by
+  have hlt : a.toBitVec.toFin.val < 2 ^ 64 := a.toBitVec.toFin.isLt
+  show IsInt (if 2 * a.toBitVec.toFin.val < 2 ^ 64 then (a.toBitVec.toFin.val : Int) else (a.toBitVec.toFin.val : Int) - (2 ^ 64 : Nat))
+  split
+  case isTrue h =>
+    have hlt63 : a.toBitVec.toFin.val < 2 ^ 63 := by
+      cases Nat.lt_or_ge a.toBitVec.toFin.val (2 ^ 63) with
+      | inl hsmall => exact hsmall
+      | inr hbig => exact absurd h (Nat.not_lt.mpr (Nat.mul_le_mul_left 2 hbig))
+    exact ⟨Int.le_trans (by decide) (Int.natCast_nonneg _), Int.ofNat_lt.mpr hlt63⟩
+  case isFalse h =>
+    have hge : 2 ^ 63 ≤ a.toBitVec.toFin.val := by
+      cases Nat.lt_or_ge a.toBitVec.toFin.val (2 ^ 63) with
+      | inl hsmall => exact absurd (Nat.mul_lt_mul_of_pos_left hsmall (by decide : 0 < 2)) h
+      | inr hbig => exact hbig
+    have sub_lt : (a.toBitVec.toFin.val : Int) - (2 ^ 64 : Nat) < 0 := by
+      have h1 : (a.toBitVec.toFin.val : Int) < (2 ^ 64 : Nat) := Int.ofNat_lt.mpr hlt
+      rw [← Int.sub_self (2 ^ 64 : Int)]
+      exact Int.sub_lt_sub_right h1 _
+    have sub_ge : Int.negOfNat (2 ^ 63) ≤ (a.toBitVec.toFin.val : Int) - (2 ^ 64 : Nat) := by
+      have h1 : (2 ^ 63 : Int) ≤ (a.toBitVec.toFin.val : Int) := Int.ofNat_le.mpr hge
+      have h2 : Int.negOfNat (2 ^ 63) = (2 ^ 63 : Int) - (2 ^ 64 : Nat) := by decide
+      rw [h2]
+      exact Int.sub_le_sub_right h1 _
+    exact ⟨sub_ge, Int.lt_trans sub_lt (by decide)⟩
+
+/-- Two words that read as the same number are the same word. `Int64.toInt_inj` says it through `omega`, whose proofs
+    Osprey's kernel does not replay. -/
+theorem int64_inj {a b : Int64} (same : a.toInt = b.toInt) : a = b := by
+  have low (x : Int64) : (x.toBitVec.toFin.val : Int) - (2 ^ 64 : Nat) < 0 := by
+    rw [← Int.sub_self ((2 ^ 64 : Nat) : Int)]
+    exact Int.sub_lt_sub_right (Int.ofNat_lt.mpr x.toBitVec.toFin.isLt) _
+  have mixed {x y : Int64} (h : (x.toBitVec.toFin.val : Int) = (y.toBitVec.toFin.val : Int) - (2 ^ 64 : Nat)) : False :=
+    absurd (h ▸ low y) (Int.not_lt.mpr (Int.natCast_nonneg _))
+  have bits : a.toBitVec.toFin.val = b.toBitVec.toFin.val := by
+    change (if 2 * a.toBitVec.toFin.val < 2 ^ 64 then (a.toBitVec.toFin.val : Int) else (a.toBitVec.toFin.val : Int) - (2 ^ 64 : Nat)) =
+      (if 2 * b.toBitVec.toFin.val < 2 ^ 64 then (b.toBitVec.toFin.val : Int) else (b.toBitVec.toFin.val : Int) - (2 ^ 64 : Nat)) at same
+    split at same <;> split at same
+    · exact Int.ofNat.inj same
+    · exact (mixed same).elim
+    · exact (mixed same.symm).elim
+    · have back := congrArg (· + ((2 ^ 64 : Nat) : Int)) same
+      simp only [Int.sub_add_cancel] at back
+      exact Int.ofNat.inj back
+  exact Int64.toBitVec_inj.mp (BitVec.eq_of_toNat_eq bits)
+
 theorem kept {v : Int} (h : IsInt v) : wrap 64 v = v := wrap_64_kept v h.1 h.2
 
 theorem fits_iff (v : Int) : fitsSigned 64 v = decide (IsInt v) := by

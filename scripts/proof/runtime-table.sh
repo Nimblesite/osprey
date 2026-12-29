@@ -143,7 +143,7 @@ spawn reject address-outlives-fill Runtime.lean 's/\[(movesKey, .int (Int.ofNat 
 # 8c. A full run of slots filled in place.
 spawn reject full-run-in-place Runtime.lean 's/ \&\& Nat.blt elems.length blk.layout))/ \&\& true))/' arc long 'the answer: the model says'
 # 9. A comparison that answers one instead of the difference.
-spawn reject compare-answers-one StringRuntime.lean 's/  | \[\], b :: _ => -Int.ofNat b/  | [], _ :: _ => -1/' arc strings 'the answer: the model says -1'
+spawn reject compare-answers-one StringRuntime.lean 's/  | \[\], b :: _ => if .*/  | [], _ :: _ => -1/' arc strings 'the answer: the model says -1'
 # 10. Plain memory that starts as zeros.
 spawn reject raw-block-zeroed Runtime.lean 's/(if Nat.beq (layoutMask ly \* 256) ly then \[\] else zeroed sz)/(zeroed sz)/' arc tagged 'the answer: the model says 0'
 # 11. A block dropped before its children were stored.
@@ -165,7 +165,7 @@ spawn reject mixed-elements Runtime.lean 's/if kind == managed || elems.isEmpty 
 # 19. An index equal to the length, in bounds.
 spawn reject length-in-bounds Runtime.lean '/^def inBoundsOf /,/^$/ s/intLt idx elems.length/intLe idx elems.length/' arc numbers 'the answer: the model says 1, the runtime 0'
 # 20. A text that goes on after its zero byte.
-spawn reject text-past-zero StringRuntime.lean 's/if Nat.beq b 0 then \[\] else b :: untilZero rest/b :: untilZero rest/' arc strings 'the answer: the model says 3, the runtime 1'
+spawn reject text-past-zero StringRuntime.lean 's/if Nat.beq b 0 then \[\] else b :: untilZero rest/b :: untilZero rest/' arc strings 'the answer: the model says -1, the runtime 0'
 # 21. Words that survive a store over a part of them.
 spawn reject overlap-ignored Runtime.lean '/^def rangesOverlap /,/^$/ s/  !(Nat.ble/  false \&\& !(Nat.ble/' arc tagged 'the answer: the model says'
 # 22. An append in place to a loop's own list that has a second owner.

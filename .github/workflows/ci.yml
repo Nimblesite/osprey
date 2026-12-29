@@ -835,8 +835,8 @@ jobs:
             gates: _test_gate_tco-inline-ir-lean
           - part: emitted IR (loop record split)
             gates: _test_gate_loop-records-ir-lean
-          - part: emitted IR (list fusion, short-circuit, any inside a value, operators)
-            gates: _test_gate_list-fusion-ir-lean _test_gate_short-circuit-ir-lean _test_gate_any-inside-ir-lean _test_gate_operators-ir-lean _test_gate_operators-wasm-ir-lean _test_gate_flag-constants-ir-lean _test_gate_flag-constants-wasm-ir-lean _test_gate_flag-pairs-ir-lean _test_gate_flag-pairs-wasm-ir-lean
+          - part: emitted IR (list fusion, short-circuit, any inside a value, equal results, operators)
+            gates: _test_gate_list-fusion-ir-lean _test_gate_short-circuit-ir-lean _test_gate_any-inside-ir-lean _test_gate_result-equality-ir-lean _test_gate_operators-ir-lean _test_gate_operators-wasm-ir-lean _test_gate_flag-constants-ir-lean _test_gate_flag-constants-wasm-ir-lean _test_gate_flag-pairs-ir-lean _test_gate_flag-pairs-wasm-ir-lean
           - part: emitted IR (the rules of LLVM and the runtime, broken versions of tail calls)
             gates: _test_gate_llvm-table _test_gate_runtime-table _test_mutants_tco-inline-ir-lean
     steps:
