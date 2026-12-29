@@ -273,7 +273,7 @@ fn network_builtins_match_the_runtime_status_abi() {
             "httpKeepAlive",
             "httpKeepAlive : (int) -> Result<int, string>",
         ),
-        ("websocketClose", "websocketClose : (int) -> int"),
+        ("websocketClose", "websocketClose : (int) -> Result<int, string>"),
         ("jsonFree", "jsonFree : (int) -> Result<int, string>"),
     ];
     assert_signatures(&expected);

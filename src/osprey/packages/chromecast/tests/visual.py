@@ -36,10 +36,10 @@ def refused(song, reason):
     return f"mediaRender: {song}: {reason}"
 
 
-def rendered(song, made, reason, port):
+def rendered(song, made, reason, unserved):
     """`media_url` where the render gives a folder when `made`, else `reason`.
-    The port says which path was shared; a `port` below 1 is a server that
-    could not start."""
+    The port says which path was shared; `unserved` is why the server could
+    not start, "" when it did."""
     @handler(Wire.Wire)
     class scripted:
         def route(_host):
@@ -47,8 +47,9 @@ def rendered(song, made, reason, port):
         def render(audio):
             return Success(value=FOLDER) if made else Error(message=refused(audio, reason))
         def serve(path, _content_type, _address):
-            shared = FOLDER_PORT if path == FOLDER else AUDIO_PORT if path == song else -9
-            return shared if port > 0 else port
+            shared = FOLDER_PORT if path == FOLDER else AUDIO_PORT
+            named = Success(value=shared) if path == FOLDER or path == song else Error(message=f"fileServerStart: {path}: neither the song nor its render")
+            return named if unserved == "" else Error(message=f"fileServerStart: {path}: {unserved}")
         def unrender(_folder):
             return 0
 
@@ -57,17 +58,17 @@ def rendered(song, made, reason, port):
 
 def song_cases(song, i):
     """One song: its video, and its audio with each reason carried whole."""
-    audio = mapList(REASONS, lambda reason: Check.equal(f"visual.audio.{i}", rendered(song, False, reason, 1), f"http://{HOST}:8002/media 8002 [] audio/mpeg [mediaRender: {song}: {reason}]"))
-    video = Check.equal(f"visual.video.{i}", rendered(song, True, "", 1), f"http://{HOST}:8001/media.m3u8 8001 [/tmp/render-1] application/x-mpegURL []")
+    audio = mapList(REASONS, lambda reason: Check.equal(f"visual.audio.{i}", rendered(song, False, reason, ""), f"http://{HOST}:8002/media 8002 [] audio/mpeg [mediaRender: {song}: {reason}]"))
+    video = Check.equal(f"visual.video.{i}", rendered(song, True, "", ""), f"http://{HOST}:8001/media.m3u8 8001 [/tmp/render-1] application/x-mpegURL []")
     return listConcat([video], audio)
 
 
 def unserved_cases():
-    """A server that cannot start is the failure, with a video or without."""
-    codes = [-1, -2, -3, -4, 0]
-    want = ["Cannot start audio sharing. Try again.", "Cannot open Blue Monday.mp3. Choose the file again.", "Audio sharing is busy. Stop and retry.", "Cannot share audio on this network.", "Cannot start audio sharing. Try again."]
+    """A server that cannot start is the failure, with a video or without. It
+    names the song and the reason, never the private folder."""
+    reasons = ["an argument is missing", "not a file or a folder that can be read", "all 16 servers are in use", "the address cannot be bound", "no accept thread"]
     song = "/m/Blue Monday.mp3"
-    return each([True, False], lambda made: mapList(toList(range(0, len(codes))), lambda i: Check.equal(f"visual.unserved.{made}.{i}", rendered(song, made, NO_FFMPEG, unwrap_or(listGet(codes, i), 9)), "error " + unwrap_or(listGet(want, i), "?"))))
+    return each([True, False], lambda made: mapList(toList(range(0, len(reasons))), lambda i: Check.equal(f"visual.unserved.{made}.{i}", rendered(song, made, NO_FFMPEG, unwrap_or(listGet(reasons, i), "?")), "error Cannot share Blue Monday.mp3: " + unwrap_or(listGet(reasons, i), "??"))))
 
 
 def player_case():

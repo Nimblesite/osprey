@@ -139,8 +139,8 @@ Uses the same accepted types and formatting as `print`, without writing output.
 
 ```osprey
 test(name: string, body: fn() -> a) -> Unit
-expect(actual: any, expected: any) -> Unit
-check(label: string, expected: any, actual: any) -> Unit
+expect(actual: T, expected: T) -> Unit
+check(label: string, expected: T, actual: T) -> Unit
 ```
 
 Their behavior, shadowing rule, TAP output, filtering, discovery, coverage, and

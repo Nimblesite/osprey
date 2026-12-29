@@ -1,4 +1,5 @@
 #include "http_server_internal.h"
+#include "io_error_tests.h"
 #include "http_shared.h"
 #include "test_alloc.h"
 #include <assert.h>
@@ -171,8 +172,8 @@ void test_socket_interrupted(void) {
 // Response handles: invalid and freed handles are rejected with -1/NULL, and
 // a slot frees exactly once.
 void test_response_handle_rejection(void) {
-  assert(http_response_status(-1) == -1);
-  assert(http_response_status(999999) == -1);
+  assert(OSP_REFUSED(http_response_status(-1), -1, "httpResponseStatus", "no response with that handle"));
+  assert(OSP_REFUSED(http_response_status(999999), -1, "httpResponseStatus", "no response with that handle"));
   assert(http_response_body(-1) == NULL);
   assert(http_response_body_bytes(-1) == NULL);
   assert(http_response_body_bytes(999999) == NULL);

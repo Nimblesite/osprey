@@ -31,7 +31,7 @@ Before you call a claim wrong, or leave a deleted one deleted:
 The code was wrong in these places:
 
 - `structuralEquals` refused two `Result`s, and its tests held that in place. Fixed (#982). `EmittedResultEquality.lean` states it of the emitted IR and counts for nothing until two agents sign it.
-- Sixteen builtins answer a failure as a number or a text where their specs say `Result`, and a JSON test holds that in place: [#986](https://github.com/Nimblesite/osprey/issues/986).
+- Sixteen builtins answered a failure as a number or a text where their specs say `Result`, and a JSON test held that in place. Fixed ([#986](https://github.com/Nimblesite/osprey/issues/986)). `builtin_spec_tests.rs` now compares each signature in the specs with the compiler's own.
 - `spawn` of a handler value that changes a local `mut` does not build: [#987](https://github.com/Nimblesite/osprey/issues/987).
 - Awaiting a fiber twice leaks its value under ownership: [#988](https://github.com/Nimblesite/osprey/issues/988).
 - A lint tells you to remove a `-> None` that changes the output: [#989](https://github.com/Nimblesite/osprey/issues/989).
@@ -59,7 +59,7 @@ The specs were stale in two places, now fixed: [STAGE-WASM] and [MULTI-WASM] sai
 
 ## Every claim
 
-Programs are probes in [`error-model/probes`](../../../src/toolchain/benchmarks/proof/error-model/probes) unless the row says otherwise. `gap.py` is a script that compared `checkGap5Match` with the compiler on 112 matches. `failure_is_no_number` is the program in #986 and joins the probes with its fix.
+Programs are probes in [`error-model/probes`](../../../src/toolchain/benchmarks/proof/error-model/probes) unless the row says otherwise. `gap.py` is a script that compared `checkGap5Match` with the compiler on 112 matches.
 
 ### DocAuditProofs.lean
 
@@ -84,9 +84,9 @@ Programs are probes in [`error-model/probes`](../../../src/toolchain/benchmarks/
 | `private_effect_hidden_outside_module`, `exported_effect_visible_outside_module` | right, and the compiler does it | [MODULES-EFFECTS] | private_effect_hidden, exported_effect_visible | as the spec says |
 | `list_index_is_structured_string_and_map_are_text` | right, and the compiler does it | [BUILTIN-LIST-GET] | index_kinds | a list index fails with the index and the length, a text index with a text |
 | `meta_eval_agrees_with_runtime_arith` | right and constructed, but counts for nothing until signed | [ARITH-EFFECT-CONST] | meta_same_as_runtime, const_overflow_refused, const_divide_by_zero_refused | `FoldMathProofs`: the folding code is generated |
-| `dropHandle_clears_target` | spec and claim right, compiler wrong | [BUILTIN-JSON] | handles, failure_is_no_number | `jsonGet` refuses a released handle, `jsonLength` answers `-1` as a success (#986) |
+| `dropHandle_clears_target` | spec and claim right, compiler wrong | [BUILTIN-JSON] | handles, failure_is_no_number | `jsonGet` refused a released handle, `jsonLength` answered `-1` as a success. FIXED (#986) |
 | `strict_double_free_returns_failure` | right, and the compiler does it | [BUILTIN-JSON] | handles | a second `jsonFree` fails |
-| `idempotent_double_close_succeeds` | right, and the compiler does it | [BUILTIN-WEBSOCKET] | failure_is_no_number, line 5 | closing twice is `Success(0)`, though the type is still `int` (#986) |
+| `idempotent_double_close_succeeds` | right, and the compiler does it | [BUILTIN-WEBSOCKET] | failure_is_no_number, line 5 | closing twice is `Success(0)` |
 | `arith_trace_preserves_fault_equality` | right, and the compiler does it | [ARITH-EFFECT-OPS] | arith_kinds | two faults of a kind are equal |
 | `admissible_finalizer_never_suspends`, `admissible_finalizer_is_total` | right, and the compiler does it | [EFFECTS-FINALLY-TOTAL] | finally_refuses_control, finally_refuses_div | refused |
 | `spawn_rejects_every_control_op`, `admissible_finalizer_may_be_spawned` | right, and the compiler does it | [ERR-FIBER] | fiber_control_refused, fiber_once_refused, fiber_fault_refused | refused |
@@ -272,8 +272,8 @@ Programs are probes in [`error-model/probes`](../../../src/toolchain/benchmarks/
 | `eq_rejects_result` | right, and the compiler does it | [ERR-RESULT] | equals_on_result_refused | refused |
 | `seqRes_sound`, `seqRes_refl`, `seqRes_success_failure` | spec and claim right, compiler wrong | [BUILTIN-STRUCTURAL-EQUALS] | structural_equals_result (language test) | the compiler refused to compare two `Result`s and its tests held that in place. FIXED in 97cee3fb (#982). Back as `EmittedResultEquality.sameText_every` and `sameNumber_every`, on the emitted IR; it counts for nothing until signed |
 | `try_fault_forgets_site`, `same_kind_faults_equal` | right, and the compiler does it | [ARITH-EFFECT-OPS] | arith_kinds | faults of a kind are equal |
-| `open_then_use_succeeds`, `use_after_close_fails`, `failure_is_no_integer` | spec and claim right, compiler wrong | [ERR-RESULT], [BUILTIN-JSON], [BUILTIN-WEBSOCKET] | failure_is_no_number | sixteen builtins answer a failure as a number, against their specs, and a JSON test holds it in place: #986 |
-| `close_is_idempotent` | spec and claim right, compiler wrong | [BUILTIN-WEBSOCKET] | failure_is_no_number | closing twice does nothing, as it should; using the closed handle answers a number (#986) |
+| `open_then_use_succeeds`, `use_after_close_fails`, `failure_is_no_integer` | spec and claim right, compiler wrong | [ERR-RESULT], [BUILTIN-JSON], [BUILTIN-WEBSOCKET] | failure_is_no_number | sixteen builtins answered a failure as a number, against their specs, and a JSON test held it in place. FIXED (#986) |
+| `close_is_idempotent` | spec and claim right, compiler wrong | [BUILTIN-WEBSOCKET] | failure_is_no_number | closing twice does nothing, as it should; using the closed handle answered a number. FIXED (#986) |
 | `input_lines_then_none`, `input_none_only_at_eof`, `input_empty_line_distinct_from_eof` | right, and the compiler does it | [BUILTIN-INPUT] | input_eof | an empty line is `Some`, the end is `None` |
 | `evalK_eq_bind`, `abort_needs_no_continuation`, `handler_passes_other_abort`, `handler_catches_own_abort` | right, and the compiler does it | [MULTI-HANDLE-ABORT] | abort_skips_return_clause, user_abort_passes_try, wasm32 abort run | an abort needs no continuation: it runs on wasm32 |
 | `dead_wait_diverges`, `dead_wait_reaches_deadline`, `dead_wait_not_early` | right, and the compiler does it | [ERR-DEADLINE] | wait_nobody_wakes | the wait ends at the deadline. Arithmetic of it: `WaitRulesProofs`; it counts for nothing until signed |

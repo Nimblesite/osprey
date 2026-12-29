@@ -62,7 +62,7 @@ fn fetch(port: int, path: string) -> string = {
         Success { value: client } => {
             let out = match httpGetResponse(client, path, "") {
                 Success { value: resp } => {
-                    let st = httpResponseStatus(resp)
+                    let st = httpResponseStatus(resp) ?: -1
                     let body = httpResponseBody(resp) ?: "err"
                     let _ = httpResponseFree(resp) ?: 0
                     "${st}:${body}"
@@ -143,7 +143,7 @@ fetch (port, path) = match httpCreateClient ("http://127.0.0.1:${port}", 5000)
     Success client =>
         out = match httpGetResponse (client, path, "")
             Success resp =>
-                st = httpResponseStatus resp
+                st = httpResponseStatus resp ?: -1
                 body = httpResponseBody resp ?: "err"
                 _ = httpResponseFree resp ?: 0
                 "${st}:${body}"

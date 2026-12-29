@@ -169,6 +169,7 @@ int64_t json_length(int64_t handle, char *path) {
   const JNode *n = lookup(handle, path, &doc);
   bool counted = n && (n->type == J_ARR || n->type == J_OBJ);
   int64_t len = counted ? (int64_t)n->count : -1;
+  if (!counted) osp_io_error_text("jsonLength", path, n ? "the value is not an object or an array" : no_scalar(doc, n));
   json_table_unlock();
   return len;
 }

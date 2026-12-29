@@ -96,10 +96,10 @@ fn websocket_builtins_lower_to_the_c_runtime_abi() {
     // [BUILTIN-WEBSOCKET] Camel-case language names must not escape into
     // LLVM: the archive exports snake-case C symbols.
     let parsed = osprey_syntax::parse_program(
-        "let s = websocketCreateServer(8080, \"127.0.0.1\", \"/chat\")\n\
+        "let s = websocketCreateServer(8080, \"127.0.0.1\", \"/chat\") ?: -1\n\
          let listening = websocketServerListen(s)\n\
          let sent = websocketServerBroadcast(s, \"hello\")\n\
-         let c = websocketConnect(\"ws://127.0.0.1:8080/chat\")\n\
+         let c = websocketConnect(\"ws://127.0.0.1:8080/chat\") ?: -1\n\
          let wrote = websocketSend(c, \"hello\")\n\
          let closed = websocketClose(c)\n\
          websocketKeepAlive()\n",

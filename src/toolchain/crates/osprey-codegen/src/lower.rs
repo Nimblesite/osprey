@@ -3,12 +3,14 @@
 //! inference), then synthesize `main` from either a user `main` or the trailing
 //! top-level statements.
 
-use crate::builder::{Codegen, CodegenOptions, Linkage, ParamSig};
+use crate::builder::{Codegen, CodegenOptions, Linkage};
 use crate::error::{CodegenError, Result};
 use crate::llty::{LType, Value};
 use osprey_ast::{Expr, Parameter, Position, Program, Stmt};
 
 mod entrypoints;
+mod functions;
+mod main_entry;
 #[cfg(test)]
 mod reuse_tests;
 pub use entrypoints::{
@@ -17,6 +19,8 @@ pub use entrypoints::{
     compile_program_symbolic, compile_wasm_library, compile_wasm_program,
     compile_wasm_program_arith_trace,
 };
+use functions::gen_function;
+use main_entry::{arm_test_exit, emit_main_boot, lower_file_statement};
 
 /// `options` with the GPU kernel lowering resolved from the environment. The
 /// lowering is an environment switch so the corpus harness can compile the same
@@ -417,273 +421,6 @@ fn record_declarations(cg: &mut Codegen, program: &Program) {
             _ => {}
         }
     }
-}
-
-/// The first anchor every `main` starts with.
-const FIRST_BOOT: &str = "call void @osp_prof_boot()";
-
-/// Fail a test program that exits before its plan [TESTING-EXIT]. Whether the
-/// program tests anything is known only once `main` is lowered, so the call
-/// goes back in at the top. Exit handlers run last-armed first: ahead of every
-/// other boot call, this one ends the process after the leak report and the
-/// coverage dump are out.
-fn arm_test_exit(cg: &mut Codegen) -> Result<()> {
-    cg.add_extern("declare void @osp_test_arm()");
-    cg.emit_before(FIRST_BOOT, "call void @osp_test_arm()")
-}
-
-/// Lower the file-scope statement `stmt`, followed by `rest` and a declared
-/// main's body `entry`. Publishing and releasing a file binding belong to that
-/// statement, not to main's first source line [DEBUGGER-BINDING-LIFETIME].
-fn lower_file_statement(
-    cg: &mut Codegen,
-    stmt: &Stmt,
-    rest: &[&Stmt],
-    entry: Option<&Expr>,
-) -> Result<()> {
-    let _ = cg.set_debug_position(crate::stmt::stmt_position(stmt));
-    crate::arc::begin_file_statement(cg, stmt, rest, entry);
-    let lowered = crate::stmt::gen_local_stmt(cg, stmt);
-    crate::arc::end_moves(cg);
-    lowered?;
-    crate::stmt::publish_binding(cg, stmt)?;
-    crate::arc::release_dead_after(cg, rest, entry);
-    Ok(())
-}
-
-/// The runtime anchors `main` starts with, before any user code runs.
-fn emit_main_boot(cg: &mut Codegen) {
-    // Anchor the profiler into the link and give it a deterministic activation
-    // point: static archives only extract referenced objects, so without this
-    // call a fiber-less program would link no profiler at all. A no-op unless
-    // OSPREY_PROFILE is set [PROF-ACTIVATE-ENV], docs/specs/tooling/0028-Profiler.md.
-    cg.add_extern("declare void @osp_prof_boot()");
-    cg.emit(FIRST_BOOT);
-    // Anchor the MEMORY backend the same way: an allocation-free program
-    // would otherwise extract no backend object from the archive, and the ARC
-    // leak sentinel (armed by OSPREY_ARC_DEBUG) must print even for a program
-    // that never allocates — the differential harness requires the sentinel
-    // for every passing arc run, so its absence must mean "broken", never
-    // "small program" [MEM-BACKENDS].
-    cg.add_extern("declare void @osp_mem_boot()");
-    cg.emit("call void @osp_mem_boot()");
-    // Register every coverable line's counter before user code runs; the
-    // init body is rendered after all lowering [TESTING-COVERAGE-CODEGEN].
-    cg.cov_emit_boot();
-}
-
-fn gen_function(
-    cg: &mut Codegen,
-    name: &str,
-    parameters: &[Parameter],
-    body: &Expr,
-    position: Option<Position>,
-) -> Result<()> {
-    let param_sig = cg.fn_param_sig(name).unwrap_or_else(|| {
-        vec![
-            (
-                ParamSig {
-                    ty: LType::I64,
-                    result_inner: None,
-                    fiber: None,
-                    inferred_type: None,
-                },
-                None,
-            );
-            parameters.len()
-        ]
-    });
-
-    cg.begin_function(name, position);
-    // The function's own name scopes every position-keyed type lookup inside
-    // it, and only inside it: file-scope statements lowered afterwards look
-    // their types up at file scope again.
-    cg.within_source_function(name, |cg| {
-        emit_function_body(cg, name, parameters, body, position, &param_sig)
-    })
-}
-
-fn emit_function_body(
-    cg: &mut Codegen,
-    name: &str,
-    parameters: &[Parameter],
-    body: &Expr,
-    position: Option<Position>,
-    param_sig: &[(ParamSig, Option<String>)],
-) -> Result<()> {
-    let abort_abi = crate::effects::user_fn_abort_abi(cg, name);
-    let decl_ret = crate::effects::declared_user_ret_spelling(cg, name);
-    cg.abort.set_abi(abort_abi, Some(decl_ret));
-    let emit_name = crate::effects::callee_symbol(cg, name);
-    // Record any function-typed parameters so a call through one lowers to an
-    // indirect call (the higher-order `f(x)` in `fn apply(f, x) = f(x)`).
-    let fn_ptr_params: Vec<(String, osprey_types::Type)> =
-        cg.prog.param_types(name).map_or_default(|ptys| {
-            parameters
-                .iter()
-                .zip(ptys)
-                .filter(|(_, t)| matches!(t, osprey_types::Type::Fun { .. }))
-                .map(|(p, t)| (p.name.clone(), t.clone()))
-                .collect()
-        });
-    for (n, t) in fn_ptr_params {
-        cg.bind_fn_local(&n, t);
-    }
-    let mut params = Vec::new();
-    for (i, (p, (pty, owner))) in parameters.iter().zip(param_sig.iter()).enumerate() {
-        let reg = crate::llty::param_register(i);
-        let mut v = crate::cast::incoming_param(cg, format!("%{reg}"), pty.clone(), owner.clone());
-        v.inferred_type = cg
-            .prog
-            .param_types(name)
-            .and_then(|types| types.get(i))
-            .cloned();
-        cg.emit_debug_param(&p.name, &v, i);
-        crate::arc::own_parameter(cg, name, i, &p.name, &v);
-        cg.bind(p.name.clone(), v);
-        params.push((pty.ty, reg));
-    }
-    // A `-> Unit` function discards its body's value, so a body that is a
-    // `match` over side-effecting arms needs no common arm type
-    // ([`crate::pattern::finish_phi`]).
-    cg.value_discarded = cg.fn_ret_is_unit(name);
-    cg.cell_vars = crate::effects::captured_mut_vars(body);
-    // The definition line counts as covered when the body executes
-    // [TESTING-COVERAGE-CODEGEN].
-    cg.cov_hit(position);
-    if crate::tco::try_emit_checked_add_tco(cg, name, parameters, body, param_sig, &params)? {
-        return Ok(());
-    }
-    let pure_cell = cg.ownership.pure_cell_fns.contains(name);
-    let tco_in = crate::tco::SelfTcoInput {
-        name,
-        parameters,
-        body,
-        param_sig,
-        llvm_params: &params,
-    };
-    match crate::tco::try_lower_self_tco(
-        cg,
-        &tco_in,
-        |cg, expr| {
-            crate::arc::with_elided_cell_pin(cg, pure_cell, |cg| gen_fn_body(cg, name, expr))
-        },
-        |cg, val| finish_return_value(cg, name, val),
-    )? {
-        crate::tco::SelfTcoOutcome::FastSpan(ret_ty) => {
-            let ret_ty = ret_ty.unwrap_or_else(|| fallback_ret_ty(cg, name));
-            cg.finish_function(&ret_ty, &emit_name, &params);
-            if emit_name != name {
-                crate::effects::emit_library_wrapper(cg, &ret_ty, name, &params);
-            }
-            return Ok(());
-        }
-        crate::tco::SelfTcoOutcome::NotTco if crate::effects::fn_needs_deadline_poll(cg, name) => {
-            crate::effects::emit_deadline_poll(cg);
-        }
-        _ => {}
-    }
-    cg.tail.position = true;
-    let body_val =
-        crate::arc::with_elided_cell_pin(cg, pure_cell, |cg| gen_fn_body(cg, name, body))?;
-    let jumped_all = cg.tail.jumped;
-    if !jumped_all && !body_val.is_never() {
-        crate::tco::accumulator::flush_self_tco_deferred(cg);
-    }
-    cg.tail = crate::tco::TailState::default();
-    if jumped_all || body_val.is_never() {
-        cg.emit("unreachable");
-        let ret_ty = fallback_ret_ty(cg, name);
-        cg.finish_function(&ret_ty, &emit_name, &params);
-        if emit_name != name {
-            crate::effects::emit_library_wrapper(cg, &ret_ty, name, &params);
-        }
-        return Ok(());
-    }
-    let ret_ty = finish_return_value(cg, name, body_val)?;
-    cg.finish_function(&ret_ty, &emit_name, &params);
-    if emit_name != name {
-        crate::effects::emit_library_wrapper(cg, &ret_ty, name, &params);
-    }
-    Ok(())
-}
-
-fn finish_return_value(cg: &mut Codegen, name: &str, body_val: Value) -> Result<String> {
-    crate::iter::reject_escape(cg, &body_val)?;
-    let ret = coerce_return(cg, name, body_val)?;
-    // Returns transfer +1; everything else the function owned drops here
-    // [GC-ARC-PERCEUS].
-    crate::arc::epilogue(cg, Some(&ret));
-    let ret_ty = ret.llvm_ty();
-    crate::effects::emit_fn_return(cg, &ret_ty, &ret.operand);
-    Ok(ret_ty)
-}
-
-fn fallback_ret_ty(cg: &Codegen, name: &str) -> String {
-    cg.prog.return_type(name).map_or_else(
-        || {
-            cg.fn_ret_ltype(name)
-                .unwrap_or(LType::I64)
-                .as_str()
-                .to_owned()
-        },
-        |ty| {
-            let sig = ParamSig::of(&cg.prog, ty);
-            match sig.result_inner {
-                Some(inner) => Value::result(String::new(), inner).llvm_ty(),
-                None => sig.ty.as_str().to_owned(),
-            }
-        },
-    )
-}
-
-/// Lower a function body. A body that IS a lambda (`fn makeAdder(n) = fn(x) =>
-/// x + n`) becomes a closure cell typed by the function's declared/inferred
-/// return type — the same signature its callers will use — so maker and caller
-/// agree on the ABI.
-fn gen_fn_body(cg: &mut Codegen, name: &str, body: &Expr) -> Result<Value> {
-    if let Expr::Lambda {
-        parameters,
-        body: lbody,
-        position,
-        ..
-    } = body
-        && let Some(sig) = cg
-            .prog
-            .return_type(name)
-            .and_then(|t| Codegen::fn_value_sig(&cg.prog, t))
-    {
-        // The closure is the body's tail: nothing is read after it, so
-        // an owned parameter it captures moves into its cell.
-        crate::arc::scope_parameters(cg);
-        crate::arc::begin_moves(cg, body, &std::collections::BTreeSet::new());
-        let cell = crate::closure::emit_closure(cg, parameters, lbody, &sig, *position);
-        crate::arc::end_moves(cg);
-        return Ok(cell);
-    }
-    crate::expr::gen_body(cg, body)
-}
-
-/// Coerce a function body value to its declared return type. A `Result<T, E>`
-/// return wraps a bare body into a Success block (or passes an existing Result
-/// through); everything else coerces to the inferred scalar return type.
-fn coerce_return(cg: &mut Codegen, name: &str, body: Value) -> Result<Value> {
-    // A returned list literal leaves the only scope that knows it is the flat
-    // layout — callers see `List<T>` [`crate::listlit::escaping`].
-    let body = crate::listlit::escaping(cg, body);
-    if let Some(ty) = cg.prog.return_type(name).cloned() {
-        let signature = ParamSig::of(&cg.prog, &ty);
-        return crate::cast::coerce_semantic_param(cg, body, &signature);
-    }
-    let ret_ty = cg.fn_ret_ltype(name).unwrap_or(LType::I64);
-    // This cast never RECOVERS anything: a body of type `any` returned through
-    // a concrete annotation is rejected by inference before emission
-    // ([TYPE-ANY], `unify_assignable`), so the surviving `i64 -> i8*` direction
-    // is only the uniform collection/fiber element ABI, whose element type the
-    // owner tag still names — and no ownership crosses it. An `any` return is
-    // the OTHER direction: `coerce_to` boxes it with its shape descriptor
-    // ([`crate::anybox`]), which is where the erasing transfer happens (#208).
-    crate::cast::coerce_to(cg, body, ret_ty)
 }
 
 /// A `many` arm must reach the backend as closures ([MULTI-HANDLE-MANY]). A

@@ -11,34 +11,39 @@ instead, which can play a whole Cast device in memory: it sees every frame
 the sender writes and decides every byte the sender reads.
 """
 
-__all__ = ["Wire", "Native"]
+__all__ = ["Wire", "Native", "reason_of"]
 
 
+def reason_of(failure):
+    """The reason at the end of a runtime failure, without the call and the
+    subject before it.
 
-
-
-
-
-
-
-
+    # Examples
+    ```osprey
+    print(reason_of("tlsConnect: 192.168.1.20: host does not resolve"))
+    ```
+    ```output
+    host does not resolve
+    ```
+    """
+    parts = unwrap_or(split(failure, ": "), [failure])
+    return unwrap_or(listGet(listReverse(parts), 0), failure)
 
 
 @effect
 class Wire:
-    """The sender's I/O. `dial` returns a session handle of at least 1, or a
-    negative reason; `write` sends hex bytes and returns 0 or a negative code;
-    `read` returns exactly `count` bytes as hex, or "" when they did not
-    arrive within `timeout_ms`; `status` says why the last read or write on
-    a handle ended (0 ok, 1 timed out, 2 closed, 3 failed, -1 unknown);
-    `close` ends a session. `route` is the local address that reaches a host,
-    "" if none; `serve` serves a file at `/media`, or a folder's files by
-    name, on that address and returns its port or a negative reason;
-    `unserve` stops it (0, or -1). `render` turns an audio file into a
-    visualiser video as HLS and returns the folder holding `media.m3u8`, or an
-    `Error` saying why it cannot ([FFI-MEDIA-RENDER]); `unrender` stops that render and
-    deletes the folder (0, or -1)."""
-    def dial(host: str, port: int, timeout_ms: int) -> int:
+    """The sender's I/O. Every operation that can fail answers a `Result` whose
+    `Error` names the reason. `dial` returns a session handle of at least 1;
+    `write` sends hex bytes and returns 0; `read` returns exactly `count` bytes
+    as hex, and fails when they did not arrive within `timeout_ms`; `status`
+    says why the last read or write on a handle ended (0 ok, 1 timed out,
+    2 closed, 3 failed); `close` ends a session. `route` is the local address
+    that reaches a host; `serve` serves a file at `/media`, or a folder's files
+    by name, on that address and returns its port; `unserve` stops it. `render`
+    turns an audio file into a visualiser video as HLS and returns the folder
+    holding `media.m3u8` ([FFI-MEDIA-RENDER]); `unrender` stops that render and
+    deletes the folder."""
+    def dial(host: str, port: int, timeout_ms: int) -> Result[int, str]:
         """Dials `host` on `port` for a TLS session, giving up after `timeout_ms`.
 
         # Examples
@@ -47,7 +52,7 @@ class Wire:
             @handler(Wire)
             class lab:
                 def dial(host, _port, _timeout_ms):
-                    return 1 if host == "192.168.1.20" else -2
+                    return Success(value=1) if host == "192.168.1.20" else Error(message="host does not resolve")
 
             tv = lab(lambda: perform(Wire.dial("192.168.1.20", 8009, 10000)))
             gone = lab(lambda: perform(Wire.dial("no-such-host.invalid", 8009, 10000)))
@@ -59,12 +64,12 @@ class Wire:
                 print(e)
         ```
         ```output
-        1 -2
+        Success(1) Error(host does not resolve)
         ```
         """
         ...
 
-    def write(handle: int, hex: str) -> int:
+    def write(handle: int, hex: str) -> Result[int, str]:
         """Sends the bytes `hex` spells on session `handle`.
 
         # Examples
@@ -74,7 +79,7 @@ class Wire:
             class lab:
                 def write(handle, hex):
                     print(f"sending {hex}")
-                    return 0 if handle == 1 else -1
+                    return Success(value=0) if handle == 1 else Error(message="no session with that handle")
 
             sent = lab(lambda: perform(Wire.write(1, "0800")))
             refused = lab(lambda: perform(Wire.write(9, "0800")))
@@ -88,12 +93,12 @@ class Wire:
         ```output
         sending 0800
         sending 0800
-        0 -1
+        Success(0) Error(no session with that handle)
         ```
         """
         ...
 
-    def read(handle: int, count: int, timeout_ms: int) -> str:
+    def read(handle: int, count: int, timeout_ms: int) -> Result[str, str]:
         """Reads exactly `count` bytes on session `handle`, waiting at most `timeout_ms`.
 
         # Examples
@@ -102,7 +107,7 @@ class Wire:
             @handler(Wire)
             class lab:
                 def read(handle, count, _timeout_ms):
-                    return take("00000055", 2 * count) if handle == 1 else ""
+                    return Success(value=take("00000055", 2 * count)) if handle == 1 else Error(message="the bytes did not arrive in time")
 
                 def status(handle):
                     return 0 if handle == 1 else 1
@@ -110,7 +115,7 @@ class Wire:
             header = lab(lambda: perform(Wire.read(1, 4, 1000)))
             late = lab(lambda: perform(Wire.read(9, 4, 1000)))
             why = lab(lambda: perform(Wire.status(9)))
-            print(f"[{header}] [{late}] {why}")
+            print(f"{header} {late} {why}")
         match attempt(show):
             case Success(_):
                 pass
@@ -118,12 +123,12 @@ class Wire:
                 print(e)
         ```
         ```output
-        [00000055] [] 1
+        Success(00000055) Error(the bytes did not arrive in time) Success(1)
         ```
         """
         ...
 
-    def status(handle: int) -> int:
+    def status(handle: int) -> Result[int, str]:
         """Why the last read or write on `handle` ended.
 
         # Examples
@@ -132,7 +137,7 @@ class Wire:
             @handler(Wire)
             class lab:
                 def status(handle):
-                    return unwrap_or(listGet([0, 1, 2, 3, -1], handle), -1)
+                    return Success(value=handle) if handle < 4 else Error(message="no session with that handle")
 
             ok = lab(lambda: perform(Wire.status(0)))
             closed = lab(lambda: perform(Wire.status(2)))
@@ -145,12 +150,12 @@ class Wire:
                 print(e)
         ```
         ```output
-        0 2 -1
+        Success(0) Success(2) Error(no session with that handle)
         ```
         """
         ...
 
-    def close(handle: int) -> int:
+    def close(handle: int) -> Result[int, str]:
         """Ends session `handle`.
 
         # Examples
@@ -159,7 +164,7 @@ class Wire:
             @handler(Wire)
             class lab:
                 def close(handle):
-                    return 0 if handle >= 1 else -1
+                    return Success(value=0) if handle >= 1 else Error(message="no session with that handle")
 
             closed = lab(lambda: perform(Wire.close(1)))
             stale = lab(lambda: perform(Wire.close(0)))
@@ -171,12 +176,12 @@ class Wire:
                 print(e)
         ```
         ```output
-        0 -1
+        Success(0) Error(no session with that handle)
         ```
         """
         ...
 
-    def route(host: str) -> str:
+    def route(host: str) -> Result[str, str]:
         """The local address that reaches `host`.
 
         # Examples
@@ -185,11 +190,11 @@ class Wire:
             @handler(Wire)
             class lab:
                 def route(host):
-                    return "" if host == "10.0.0.5" else "192.168.1.20"
+                    return Error(message="no local address routes to the host") if host == "10.0.0.5" else Success(value="192.168.1.20")
 
             tv = lab(lambda: perform(Wire.route("192.168.1.20")))
             remote = lab(lambda: perform(Wire.route("10.0.0.5")))
-            print(f"[{tv}] [{remote}]")
+            print(f"{tv} {remote}")
         match attempt(show):
             case Success(_):
                 pass
@@ -197,13 +202,13 @@ class Wire:
                 print(e)
         ```
         ```output
-        [192.168.1.20] []
+        Success(192.168.1.20) Error(no local address routes to the host)
         ```
         """
         ...
 
-    def serve(path: str, content_type: str, address: str) -> int:
-        """Serves `path` as `content_type` on `address`; the port, or a negative reason.
+    def serve(path: str, content_type: str, address: str) -> Result[int, str]:
+        """Serves `path` as `content_type` on `address`; the port, or why not.
 
         # Examples
         ```osprey
@@ -212,7 +217,7 @@ class Wire:
             class lab:
                 def serve(path, content_type, address):
                     print(f"sharing [{path}] as {content_type} on {address}")
-                    return 5123 if path != "" else -2
+                    return Success(value=5123) if path != "" else Error(message="not a file or a folder that can be read")
 
             song = lab(lambda: perform(Wire.serve("/Users/me/Music/Blue Monday.mp3", "audio/mpeg", "192.168.1.20")))
             nothing = lab(lambda: perform(Wire.serve("", "audio/mpeg", "192.168.1.20")))
@@ -226,13 +231,13 @@ class Wire:
         ```output
         sharing [/Users/me/Music/Blue Monday.mp3] as audio/mpeg on 192.168.1.20
         sharing [] as audio/mpeg on 192.168.1.20
-        5123 -2
+        Success(5123) Error(not a file or a folder that can be read)
         ```
         """
         ...
 
-    def unserve(port: int) -> int:
-        """Stops the server on `port`: 0, or -1.
+    def unserve(port: int) -> Result[int, str]:
+        """Stops the server on `port`.
 
         # Examples
         ```osprey
@@ -240,7 +245,7 @@ class Wire:
             @handler(Wire)
             class lab:
                 def unserve(port):
-                    return 0 if port == 5123 else -1
+                    return Success(value=0) if port == 5123 else Error(message="no server runs on that port")
 
             stopped = lab(lambda: perform(Wire.unserve(5123)))
             stale = lab(lambda: perform(Wire.unserve(0)))
@@ -252,7 +257,7 @@ class Wire:
                 print(e)
         ```
         ```output
-        0 -1
+        Success(0) Error(no server runs on that port)
         ```
         """
         ...
@@ -291,8 +296,8 @@ class Wire:
         """
         ...
 
-    def unrender(folder: str) -> int:
-        """Stops the render in `folder` and deletes it: 0, or -1.
+    def unrender(folder: str) -> Result[int, str]:
+        """Stops the render in `folder` and deletes it.
 
         # Examples
         ```osprey
@@ -300,7 +305,7 @@ class Wire:
             @handler(Wire)
             class lab:
                 def unrender(folder):
-                    return 0 if folder != "" else -1
+                    return Success(value=0) if folder != "" else Error(message="no render in that folder")
 
             dropped = lab(lambda: perform(Wire.unrender("/tmp/render-1")))
             stale = lab(lambda: perform(Wire.unrender("")))
@@ -312,7 +317,7 @@ class Wire:
                 print(e)
         ```
         ```output
-        0 -1
+        Success(0) Error(no render in that folder)
         ```
         """
         ...
@@ -373,8 +378,4 @@ class Native:
         return mediaRender(audio)
 
     def unrender(folder):
-        match mediaUnrender(folder):
-            case Success(value):
-                return value
-            case Error(message=_):
-                return -1
+        return mediaUnrender(folder)

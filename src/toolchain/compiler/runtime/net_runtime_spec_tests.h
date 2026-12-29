@@ -47,7 +47,7 @@ static void check_connect_case(char *host, int64_t port, int64_t timeout_ms, int
   unsigned resolutions = nowhere_calls - before;
   assert(got == expected && "the reason the spec names");
   assert(resolutions == (expected == -2 ? 1u : 0u) && "-1 comes before resolution; -2 is the resolution");
-  assert(osprey_tls_close(got > 0 ? got : 1) == -1 && "a refused dial leaves no session behind");
+  assert(OSP_REFUSED(osprey_tls_close(got > 0 ? got : 1), -1, "tlsClose", "no session with that handle") && "a refused dial leaves no session behind");
 }
 
 // A valid argument at each edge reaches the connection: the port this test
@@ -63,12 +63,12 @@ static void check_connect_edges(void) {
     check_connect_case(CONNECT_CASES[i].host, port, CONNECT_CASES[i].timeout_ms, CONNECT_CASES[i].expected);
   }
   for (size_t i = 0; i < sizeof CONNECT_EDGES / sizeof CONNECT_EDGES[0]; i++) {
-    assert(osprey_tls_connect(LOOPBACK, CONNECT_EDGES[i].port, CONNECT_EDGES[i].timeout_ms) == -4);
+    assert(OSP_REFUSED(osprey_tls_connect(LOOPBACK, CONNECT_EDGES[i].port, CONNECT_EDGES[i].timeout_ms), -4, "tlsConnect", "connection refused or timed out"));
   }
 }
 
 // "Bytes cross the boundary as lowercase hex text, two characters per byte"
-// and "tlsSendHex returns 0, -1 for an unknown handle, -2 for text that is not
+// and "tlsSendHex returns 0, or Error for an unknown handle, text that is not
 // hex": every shape of text, and an unknown handle of every magnitude. A
 // refused text never wrote, so the session's status is the one before it.
 // What the accepted rows echo back, in order.
@@ -92,12 +92,11 @@ static void check_hex_cases(int64_t h) {
   }
   assert(exchange(h, NULL, (sizeof(HEX_ECHO) - 1) / 2, 2000, HEX_ECHO) == 0 && "the accepted rows echoed, in order");
   for (size_t i = 0; i < sizeof UNKNOWN_HANDLES / sizeof UNKNOWN_HANDLES[0]; i++) {
-    assert(osprey_tls_send_hex(UNKNOWN_HANDLES[i], (char *)"ab") == -1);
-    assert(osprey_tls_send_hex(UNKNOWN_HANDLES[i], NULL) == -1);
-    assert(osprey_tls_status(UNKNOWN_HANDLES[i]) == -1);
-    assert(osprey_tls_close(UNKNOWN_HANDLES[i]) == -1);
-    char *got = osprey_tls_recv_hex(UNKNOWN_HANDLES[i], 1, 100);
-    assert(strcmp(got, "") == 0 && "an unknown session reads nothing");
+    assert(OSP_REFUSED(osprey_tls_send_hex(UNKNOWN_HANDLES[i], (char *)"ab"), -1, "tlsSendHex", "no session with that handle"));
+    assert(OSP_REFUSED(osprey_tls_send_hex(UNKNOWN_HANDLES[i], NULL), -1, "tlsSendHex", "no session with that handle"));
+    assert(OSP_REFUSED(osprey_tls_status(UNKNOWN_HANDLES[i]), -1, "tlsStatus", "no session with that handle"));
+    assert(OSP_REFUSED(osprey_tls_close(UNKNOWN_HANDLES[i]), -1, "tlsClose", "no session with that handle"));
+    assert(OSP_REFUSED(osprey_tls_recv_hex(UNKNOWN_HANDLES[i], 1, 100), NULL, "tlsRecvHex", "no session with that handle"));
   }
 }
 
@@ -116,18 +115,18 @@ static void check_every_byte_value(int64_t h) {
   assert(osprey_tls_status(h) == 0);
 }
 
-// "tlsRecvHex returns exactly count bytes, or "" when they did not all arrive
+// "tlsRecvHex returns exactly count bytes, or Error when they did not all arrive
 // in time": a count outside 1..TLS_MAX_READ is refused as failed, the largest
 // count is a read that times out with nothing pending.
 static const int64_t REFUSED_COUNTS[] = {0, -1, INT64_MIN, (INT64_C(1) << 24) + 1, INT64_MAX};
 
 static void check_count_bounds(int64_t h) {
   for (size_t i = 0; i < sizeof REFUSED_COUNTS / sizeof REFUSED_COUNTS[0]; i++) {
-    char *got = osprey_tls_recv_hex(h, REFUSED_COUNTS[i], 100);
-    assert(strcmp(got, "") == 0 && osprey_tls_status(h) == 3 && "a refused count is a failed read");
+    assert(OSP_REFUSED(osprey_tls_recv_hex(h, REFUSED_COUNTS[i], 100), NULL, "tlsRecvHex", "the byte count is not valid"));
+    assert(osprey_tls_status(h) == 3 && "a refused count is a failed read");
   }
-  char *got = osprey_tls_recv_hex(h, INT64_C(1) << 24, 100);
-  assert(strcmp(got, "") == 0 && osprey_tls_status(h) == 1 && "the largest count is a read");
+  assert(OSP_REFUSED(osprey_tls_recv_hex(h, INT64_C(1) << 24, 100), NULL, "tlsRecvHex", "the bytes did not arrive in time"));
+  assert(osprey_tls_status(h) == 1 && "the largest count is a read");
 }
 
 // "A timed-out read keeps the bytes it has, so the next read of the same count
@@ -151,10 +150,10 @@ static void check_split_case(int64_t h, int64_t first, int64_t whole) {
   hex_of_bytes(part, 0x10, (size_t)first);
   hex_of_bytes(frame, 0x10, (size_t)whole);
   assert(osprey_tls_send_hex(h, part) == 0);
-  char *got = osprey_tls_recv_hex(h, whole, 200);
-  assert(strcmp(got, "") == 0 && osprey_tls_status(h) == 1 && "a short frame times out");
+  assert(OSP_REFUSED(osprey_tls_recv_hex(h, whole, 200), NULL, "tlsRecvHex", "the bytes did not arrive in time"));
+  assert(osprey_tls_status(h) == 1 && "a short frame times out");
   assert(osprey_tls_send_hex(h, frame + first * 2) == 0);
-  got = osprey_tls_recv_hex(h, whole, 2000);
+  char *got = osprey_tls_recv_hex(h, whole, 2000);
   assert(strcmp(got, frame) == 0 && "the next read of the same count resumes the frame");
   assert(osprey_tls_status(h) == 0);
 }
@@ -164,29 +163,30 @@ static void check_partial_reads_resume(int64_t h) {
     check_split_case(h, SPLIT_CASES[i].first, SPLIT_CASES[i].whole);
   }
   assert(osprey_tls_send_hex(h, "010203") == 0);
-  assert(strcmp(osprey_tls_recv_hex(h, 5, 200), "") == 0 && osprey_tls_status(h) == 1);
-  assert(strcmp(osprey_tls_recv_hex(h, 2, 100), "") == 0 && "another count starts over");
+  assert(osprey_tls_recv_hex(h, 5, 200) == NULL && osprey_tls_status(h) == 1);
+  assert(osprey_tls_recv_hex(h, 2, 100) == NULL && "another count starts over");
   assert(osprey_tls_send_hex(h, "0405") == 0);
   char *got = osprey_tls_recv_hex(h, 2, 2000);
   assert(strcmp(got, "0405") == 0 && "the three kept bytes went with the old count");
 }
 
-// "netLocalAddress names the local IPv4 interface that routes to a host, or "":
+// "netLocalAddress names the local IPv4 interface that routes to a host, or returns Error":
 // every invalid port and unresolvable host, and the port edges on loopback.
 static const struct {
   char *host;
   int64_t port;
   const char *expected;
 } LOCAL_CASES[] = {
-    {NULL, 9, ""},     {"", 9, ""},         {NOWHERE, 9, ""},   {LOOPBACK, 0, ""},    {LOOPBACK, -1, ""},
-    {LOOPBACK, 65536, ""}, {LOOPBACK, INT64_MIN, ""}, {LOOPBACK, INT64_MAX, ""},
+    {NULL, 9, NULL},     {"", 9, NULL},         {NOWHERE, 9, NULL},   {LOOPBACK, 0, NULL},    {LOOPBACK, -1, NULL},
+    {LOOPBACK, 65536, NULL}, {LOOPBACK, INT64_MIN, NULL}, {LOOPBACK, INT64_MAX, NULL},
     {LOOPBACK, 1, LOOPBACK}, {LOOPBACK, 65535, LOOPBACK}, {LOOPBACK, 9, LOOPBACK},
 };
 
 static void check_local_address_cases(void) {
   for (size_t i = 0; i < sizeof LOCAL_CASES / sizeof LOCAL_CASES[0]; i++) {
     char *got = osprey_net_local_address(LOCAL_CASES[i].host, LOCAL_CASES[i].port);
-    assert(got != NULL && strcmp(got, LOCAL_CASES[i].expected) == 0);
+    const char *want = LOCAL_CASES[i].expected;
+    assert(want ? got != NULL && strcmp(got, want) == 0 : got == NULL && osp_io_error() != NULL);
   }
 }
 

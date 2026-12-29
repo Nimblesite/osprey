@@ -4,7 +4,7 @@
 extern websocket_stop_server (serverId: int) -> int
 
 awaitRecipients (server, want, polls) =
-    reached = websocketServerBroadcast server "ping"
+    reached = websocketServerBroadcast server "ping" ?: -1
     match reached == want
         true => reached
         false => match polls
@@ -15,38 +15,38 @@ awaitRecipients (server, want, polls) =
 
 dialAll (url, remaining, last) = match remaining
     0 => last
-    _ => dialAll (url, wrapSub remaining 1, websocketConnect url)
+    _ => dialAll (url, wrapSub remaining 1, websocketConnect url ?: -1)
 
 closedConnectionsStopCounting () =
     port = testPort 5
-    server = websocketCreateServer port "127.0.0.1" "/live"
-    check "listens" "0" "${websocketServerListen server}"
+    server = websocketCreateServer port "127.0.0.1" "/live" ?: -1
+    check "listens" "Success(0)" "${websocketServerListen server}"
     url = "ws://127.0.0.1:${port}/live"
-    first = websocketConnect url
-    second = websocketConnect url
+    first = websocketConnect url ?: -1
+    second = websocketConnect url ?: -1
     check "both counted" "2" "${awaitRecipients (server, 2, 100)}"
-    check "closes the first" "0" "${websocketClose first}"
+    check "closes the first" "Success(0)" "${websocketClose first}"
     check "only the second counted" "1" "${awaitRecipients (server, 1, 100)}"
-    check "the second still sends" "0" "${websocketSend second "hi"}"
-    check "closes the second" "0" "${websocketClose second}"
+    check "the second still sends" "Success(0)" "${websocketSend second "hi"}"
+    check "closes the second" "Success(0)" "${websocketClose second}"
     check "none counted" "0" "${awaitRecipients (server, 0, 100)}"
-    third = websocketConnect url
+    third = websocketConnect url ?: -1
     check "a new one counted" "1" "${awaitRecipients (server, 1, 100)}"
-    check "closes the third" "0" "${websocketClose third}"
+    check "closes the third" "Success(0)" "${websocketClose third}"
     check "stops" "0" "${websocket_stop_server server}"
 
 stopEndsLiveConnections () =
     port = testPort 6
-    server = websocketCreateServer port "127.0.0.1" "/live"
-    check "listens" "0" "${websocketServerListen server}"
+    server = websocketCreateServer port "127.0.0.1" "/live" ?: -1
+    check "listens" "Success(0)" "${websocketServerListen server}"
     url = "ws://127.0.0.1:${port}/live"
     live = dialAll (url, 5, 0)
     check "all counted" "5" "${awaitRecipients (server, 5, 100)}"
     check "stops with them connected" "0" "${websocket_stop_server server}"
-    check "a stopped server broadcasts to nobody" "-2" "${websocketServerBroadcast server "x"}"
-    check "the last client closes" "0" "${websocketClose live}"
-    again = websocketCreateServer port "127.0.0.1" "/live"
-    check "the port serves again" "0" "${websocketServerListen again}"
+    check "a stopped server broadcasts to nobody" "Error(websocketServerBroadcast: server: no server with that handle)" "${websocketServerBroadcast server "x"}"
+    check "the last client closes" "Success(0)" "${websocketClose live}"
+    again = websocketCreateServer port "127.0.0.1" "/live" ?: -1
+    check "the port serves again" "Success(0)" "${websocketServerListen again}"
     check "stops again" "0" "${websocket_stop_server again}"
 
 testCases [

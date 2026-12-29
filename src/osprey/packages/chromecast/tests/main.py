@@ -51,10 +51,10 @@ def handler_frame_cases():
     sent = in_memory_cast(lambda: perform(Wire.Wire.write(1, Protocol.varint(-1))))
     want_sent = length("ffffffffffffffffff01") + length(Protocol.frame("receiver-0", "media", "{}")) + length(Protocol.frame("receiver-0", "receiver", Protocol.launch(1)))
     received_hex = in_memory_cast(lambda: perform(Wire.Wire.read(1, 0, 0)))
-    parsed = Protocol.parse(drop(received_hex, 8))
+    parsed = Protocol.parse(drop(unwrap_or(received_hex, ""), 8))
     return [
         Check.equal("handler.varint_max", Protocol.varint(-1), "ffffffffffffffffff01"),
-        Check.equal("handler.frame_write", toString(sent), toString(want_sent)),
+        Check.equal("handler.frame_write", toString(unwrap_or(sent, -1)), toString(want_sent)),
         Check.equal("handler.frame_read", parsed.payload, Protocol.quote("Café 😀")),
     ]
 

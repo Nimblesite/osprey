@@ -35,6 +35,8 @@ mod builtin_docs_native;
 mod builtin_docs_signals;
 mod builtin_docs_sys;
 mod builtin_docs_transport;
+#[cfg(test)]
+mod builtin_spec_tests;
 mod builtin_type_names;
 mod builtin_values;
 mod builtins;
