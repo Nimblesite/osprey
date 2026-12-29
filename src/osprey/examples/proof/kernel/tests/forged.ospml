@@ -30,6 +30,7 @@ module ForgedTests
         lifting ()
         subsingletons ()
         structures ()
+        loners ()
 
     // A name that no genuine declaration uses.
     other = "other"
@@ -202,3 +203,13 @@ module ForgedTests
         env = checkedOf ("the recorded PUnit checks", Fixtures::punitRec ())
         test ("a value of a structure becomes its constructor only when the family is a structure", \() => stays (env, "PUnit", listConcat (counted, shaped), valued, "#8"))
         test ("a value of a structure becomes only a constructor of its own", \() => stays (env, "PUnit.unit", ["family", "parameters", "no fields"], valued, "#8"))
+
+    // The kernel makes families, constructors and recursors itself, from a whole block: none of them comes alone.
+    loners () =
+        env = checkedOf ("the recorded And, Eq and Iff check", Fixtures::andSwap ())
+        test ("an inductive constant outside its block is refused, whatever it says of itself", \() => expect (join (filterList (["Eq", "Eq.refl", "Eq.rec", "And", "And.intro"], \name => aloneAs (env, name) != "`copy` is an inductive constant outside its block"), ", "), ""))
+
+    // The recorded declaration `name`, offered by itself under a new name.
+    aloneAs (env, name) = match Environment::find (env, name)
+        Success decl => Support::messageOf (Checked::declare (env, decl(name = "copy")))
+        Error message => message

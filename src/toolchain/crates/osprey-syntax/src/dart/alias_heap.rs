@@ -287,21 +287,21 @@ impl Heap {
         }
         for objs in [&mut self.many, &mut self.escaped, &mut self.kept] {
             if ages(objs) {
-                let aged = objs.iter().map(|obj| things.aged(*obj, site));
-                *objs = Rc::new(aged.collect());
+                let told = objs.iter().map(|obj| things.aged(*obj, site));
+                *objs = Rc::new(told.collect());
             }
         }
         for ((of, part), held) in self.cells.take_about(&fresh) {
             let key = (things.aged(of, site), part);
             let items = key.1 == Part::Item;
-            let aged = held.iter();
-            let aged = aged.map(|(obj, twice)| (things.aged(*obj, site), *twice));
-            let aged: Held = aged.collect();
+            let told = held.iter();
+            let told = told.map(|(obj, twice)| (things.aged(*obj, site), *twice));
+            let told: Held = told.collect();
             let known = self.cells.get(&key).cloned().unwrap_or_default();
             let both = |obj| known.contains_key(obj) && items && self.many.contains(obj);
-            let older = aged.iter();
+            let older = told.iter();
             let older = older.map(|(obj, twice)| (*obj, *twice || both(*obj)));
-            self.cells.add(key, older.collect());
+            self.cells.add(key, &older.collect());
         }
     }
 }

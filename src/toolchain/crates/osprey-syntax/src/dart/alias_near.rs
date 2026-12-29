@@ -299,7 +299,7 @@ impl Heap {
             for (obj, twice) in held.iter() {
                 anew.hold(*obj, *twice);
             }
-            older.cells.add((of.unwrap_or(key.0), key.1.clone()), anew);
+            older.cells.add((of.unwrap_or(key.0), key.1.clone()), &anew);
         }
         for (own, more) in [
             (&self.many, &mut older.many),

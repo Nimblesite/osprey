@@ -28,7 +28,7 @@ pub(super) struct Telling {
 struct Again {
     event: Rc<Event>,
     /// Who would not see it, once that was asked.
-    missed: Option<Option<Missed>>,
+    missed: OnceCell<Option<Missed>>,
 }
 
 impl Telling {
@@ -42,7 +42,7 @@ impl Telling {
         let index = known.count();
         self.again.push(Again {
             event: Rc::clone(event),
-            missed: None,
+            missed: OnceCell::new(),
         });
         (index, true)
     }
@@ -113,7 +113,7 @@ impl Scan<'_> {
     fn who_missed_again(&mut self, like: usize, by: By<'_>, at: &Point) -> Option<Missed> {
         let known = self.telling.as_ref()?.again.get(like)?;
         let is_same = by.cache().is_none() && by.is_sure();
-        if let Some(missed) = known.missed.as_ref().filter(|_| is_same) {
+        if let Some(missed) = known.missed.get().filter(|_| is_same) {
             return missed.clone();
         }
         let event = Rc::clone(&known.event);
@@ -125,8 +125,8 @@ impl Scan<'_> {
         };
         let missed = self.who_missed(*obj, above, place, by, at);
         if is_same {
-            let known = self.telling.as_mut()?.again.get_mut(like)?;
-            known.missed = Some(missed.clone());
+            let known = self.telling.as_ref()?.again.get(like)?;
+            let _set = known.missed.set(missed.clone());
         }
         missed
     }

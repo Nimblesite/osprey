@@ -367,7 +367,10 @@ async function answered({ files, ways = [files] }) {
 async function every(list) {
   const answers = new Map()
   const queue = [...list]
-  const worker = async () => { for (let one = queue.shift(); one; one = queue.shift()) answers.set(one.what, await answered(one)) }
+  const worker = async () => { for (let one = queue.shift(); one; one = queue.shift()) {
+    answers.set(one.what, await answered(one))
+    if (before === '--each') console.error(`${answers.size} of ${list.length}: ${answers.get(one.what)} ${one.what}`)
+  } }
   await Promise.all(Array.from({ length: Math.min(queue.length, Math.max(1, availableParallelism() >> 1)) }, worker))
   return answers
 }
