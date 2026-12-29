@@ -345,7 +345,7 @@ print(g.toList()); // Dart: [13, 11, 12]
 
 Osprey has run the function by then, with the old `n`. So a change to anything that lazy code still reads is refused, until nothing can ask it for an item any more. This holds for a local, a field, a top-level or static variable, and a collection in any of them. It holds for the functions in the list above and the body of a `sync*`, with its parameters, and for all that they call: project functions and methods, local functions, and functions handed on to them as arguments or kept in a field. A loop over a lazy collection asks for an item each turn, so its body can't make such a change and go on. `.toList()` right behind the lazy call reads everything there, and what comes after may change it.
 
-A field is judged by its name: a change to `n` of one object is refused while lazy code may read `n` of another. The variable of a `for` with `i++` is a new one each turn, as in Dart, so stepping it is no change. Not seen: what a function reads that lazy code calls out of a collection. Tested under GC and ARC in `dart_flavor/lazy_reads.rs`.
+A field is judged by its name: a change to `n` of one object is refused while lazy code may read `n` of another. The variable of a `for` with `i++` is a new one each turn, as in Dart, so stepping it is no change. A function that can't be followed may read anything that some function of the project reads: one taken out of a collection, the answer of a call, or one in a field of an object that can't be told. A change to any of that is refused while lazy code may still call it. Tested under GC and ARC in `dart_flavor/lazy_reads.rs`.
 
 ### Assignments and early exits in branches — [FLAVOR-DART-IMPERATIVE]
 

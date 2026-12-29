@@ -145,6 +145,7 @@ const GIVEN: Cases<6> = [
 const KEPT: &str = "class V { int Function(int) f; V(this.f); \
     Iterable<int> g(List<int> l) => l.map(f); \
     Iterable<int> h(List<int> l) => l.map((e) => f(e) * 2); \
+    int go(int e) => f(e); \
     Iterable<int> gen() sync* { yield f(1); } }";
 
 const FROM_FIELDS: Cases<7> = [
@@ -155,6 +156,37 @@ const FROM_FIELDS: Cases<7> = [
     (LAZY, KEPT, "var n = 0; final v = V((e) => e + n); final g = c.map((e) => v.f(e)); n = 3; print(g.toList());"),
     (LAZY, KEPT, "var n = 0; final v = V((e) => e); v.f = (e) => e * n; final g = v.g(c); n = 3; print(g.toList());"),
     (LAZY, KEPT, "final v = V((e) => e); final g = v.g(c); v.f = (e) => 7; print(g.toList());"),
+];
+
+const LISTED: &str =
+    "Iterable<int> ap(List<int> l, List<int Function(int)> fs) => l.map((e) => fs[0](e)); \
+    Iterable<int> gen(List<int Function(int)> fs) sync* { for (final f in fs) { yield f(3); } } \
+    int Function(int) pick(int Function(int) f) => f; \
+    class B { final List<int Function(int)> fs; B(this.fs); \
+    Iterable<int> g(List<int> l) => l.map((e) => fs[0](e)); }";
+const USE: &str = "void use(Iterable<int> i, void Function() f) { f(); print(i.toList()); }";
+
+const NOT_FOLLOWED: Cases<20> = [
+    (LAZY, "", "var n = 0; final fs = [(int e) => e + n]; final g = c.map((e) => fs[0](e)); n = 10; print(g.toList());"),
+    (LAZY, "", "var n = 0; final fs = {'a': (int e) => e + n}; final g = c.map((e) => fs['a']!(e)); n = 10; print(g.toList());"),
+    (LAZY, "", "var n = 0; final fs = [(int e) => e + n]; final f = fs[0]; final g = c.map((e) => f(e)); n = 10; print(g.toList());"),
+    (LAZY, "", "var n = 0; final fs = [(int e) => e + n]; final g = c.map((e) { final f = fs[0]; return f(e); }); n = 10; print(g.toList());"),
+    (LAZY, "", "var n = 0; final fs = [(int e) => e + n]; final g = fs.map((f) => f(3)); print(c); n = 10; print(g.toList());"),
+    (LAZY, "", "var n = 0; final fs = [(int e) => e > n]; final g = c.where((e) => fs[0](e)); n = 10; print(g.toList());"),
+    (LAZY, "", "var n = 0; final fs = [[(int e) => e + n]]; final g = c.map((e) => fs[0][0](e)); n = 10; print(g.toList());"),
+    (LAZY, "", "var n = 0; final fs = <int Function(int)>[]; fs.add((e) => e + n); final g = c.map((e) => fs[0](e)); n = 10; print(g.toList());"),
+    (LAZY, "", "var n = 0; final fs = [(int e) => e + n]; void put() { n = 10; } final g = c.map((e) => fs[0](e)); put(); print(g.toList());"),
+    (LAZY, "", "var n = 0; final fs = [(int e) => e + n]; for (final x in c.map((e) => fs[0](e))) { n = 10; print(x); }"),
+    (LAZY, "", "final o = [1]; final fs = [(int e) => e + o[0]]; final g = c.map((e) => fs[0](e)); o[0] = 5; print(g.toList());"),
+    (LAZY, LISTED, "var n = 0; final g = ap(c, [(e) => e + n]); n = 10; print(g.toList());"),
+    (LAZY, LISTED, "var n = 0; final g = gen([(e) => e + n]); print(c); n = 10; print(g.toList());"),
+    (LAZY, LISTED, "var n = 0; final h = pick((x) => x + n); final g = c.map((e) => h(e)); n = 10; print(g.toList());"),
+    (LAZY, LISTED, "var n = 0; final g = B([(e) => e + n]).g(c); n = 10; print(g.toList());"),
+    (LAZY, KEPT, "var n = 0; final vs = [V((e) => e + n)]; final g = c.map((e) => vs[0].f(e)); n = 10; print(g.toList());"),
+    (LAZY, KEPT, "var n = 0; final vs = [V((e) => e + n)]; final g = vs.map((v) => v.f(3)); print(c); n = 10; print(g.toList());"),
+    (LAZY, KEPT, "var n = 0; final vs = [V((e) => e + n)]; final g = c.map((e) => vs[0].go(e)); n = 10; print(g.toList());"),
+    (LAZY, USE, "var n = 0; use(c.map((e) => e + n), () { n = 10; });"),
+    (LAZY, USE, "var n = 0; final fs = [(int e) => e + n]; use(c.map((e) => fs[0](e)), () { n = 10; });"),
 ];
 
 fn refuses<const N: usize>(name: &str, cases: Cases<N>) -> std::io::Result<()> {
@@ -194,6 +226,11 @@ fn a_function_handed_on_to_lazy_code_counts_as_its_own() -> std::io::Result<()> 
 #[test]
 fn a_function_that_lazy_code_calls_from_a_field_is_followed() -> std::io::Result<()> {
     refuses("kept", FROM_FIELDS)
+}
+
+#[test]
+fn a_function_that_can_not_be_followed_may_read_anything() -> std::io::Result<()> {
+    refuses("unknown", NOT_FOLLOWED)
 }
 
 const RUNS: &str = r"
@@ -243,6 +280,17 @@ void main() {
   print('${held.toList()} $other');
   n = 3;
   print(v.g([1]).toList());
+  final fs = [(int e) => e + n];
+  final now = c.map((e) => fs[0](e)).toList();
+  final later = c.map((e) => fs[0](e));
+  other = 5;
+  print('${later.toList()} $other');
+  n = 1;
+  print('$now ${c.map((e) => fs[0](e)).toList()}');
+  var turns = 0;
+  final out = <int>[];
+  for (final x in c.map((e) => fs[0](e))) { turns++; out.add(x); }
+  print('$out $turns');
 }
 ";
 
@@ -265,6 +313,9 @@ const RUNS_SAY: &str = "\
 2
 [6] 4
 [4]
+[6, 4, 8] 5
+[6, 4, 8] [4, 2, 6]
+[4, 2, 6] 3
 ";
 
 #[test]
