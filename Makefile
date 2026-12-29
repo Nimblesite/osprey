@@ -248,10 +248,10 @@ _code_rules_tool:
 	$(if $(OSPREY_PREBUILT),test -x target/release/code-rules,cargo build --manifest-path src/toolchain/Cargo.toml --release -p osprey-code-rules)
 
 # _rules-base: lays the tree that old debt is measured against in target/rules-base, in a folder named after its commit
-# [CI-RULE-DEBT]: where this branch left main, or while main has no such check, the commit that brought it.
+# [CI-RULE-DEBT]: where this branch left main, so nothing that the branch itself brought counts as old.
 _rules-base:
 	mkdir -p target/rules-base
-	if git cat-file -e origin/main:scripts/ci/repo-rules.py 2>/dev/null; then git merge-base origin/main HEAD; else git log --format=%H --diff-filter=A HEAD ^origin/main -- scripts/ci/repo-rules.py | tail -1; fi > target/rules-base/commit
+	git merge-base origin/main HEAD > target/rules-base/commit
 	base=$$(cat target/rules-base/commit) && mkdir -p target/rules-base/$$base && GIT_LFS_SKIP_SMUDGE=1 git archive $$base | tar -x -C target/rules-base/$$base && git ls-tree -r --name-only $$base > target/rules-base/$$base.files
 
 _runtime_wasm _runtime_wasm_direct _test_wasm_goldens _test_wasm_doctests: export PATH := $(WASM_PATH_PREFIX)$(PATH)

@@ -4,9 +4,9 @@ each on every pull request. `make _repo-rules` runs it with the pinned release o
 switch it off, after repo-rules-test.py has planted a violation of each rule.
 
 The repository already breaks some of them: files over 500 lines, scripts in other languages, jobs over 15 minutes.
-Each such debt is measured twice, here and in the tree that `make _rules-base` lays in target/rules-base: main, or
-until main has this file the commit that brought it. A debt that is new or grew fails, wherever it stands. So there is
-no list of exceptions, and nothing to record.
+Each such debt is measured twice, here and in the tree that `make _rules-base` lays in target/rules-base: where the
+branch left main. A debt that is new or grew fails, wherever it stands. So there is no list of exceptions, and nothing
+to record.
 
 Run: make _repo-rules. It needs origin/main and the whole history. Its last line ends in `, 0 failed`, or CI fails.
 """
