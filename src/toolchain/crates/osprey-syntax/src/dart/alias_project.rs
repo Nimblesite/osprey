@@ -4,6 +4,7 @@ use super::alias_lazy::Lazy;
 use super::ast::{DartClass, DartCtor, DartDecl, DartFile, DartFn, DartParam, DartType, DartVar};
 use super::constants::Constants;
 use super::hierarchy::ProjectIndex;
+use super::implied_calls::dart_name;
 use std::collections::{BTreeMap, BTreeSet};
 
 pub(super) enum Code<'p> {
@@ -46,6 +47,13 @@ pub(super) struct Project<'p> {
 
 impl<'p> Project<'p> {
     pub(super) fn of(files: &[&'p DartFile], index: &'p ProjectIndex) -> Self {
+        let mut project = Self::without_lazy(files, index);
+        project.lazy = Lazy::of(files, &project.functions, index);
+        project
+    }
+
+    /// The project before anything is known of its lazy code.
+    pub(super) fn without_lazy(files: &[&'p DartFile], index: &'p ProjectIndex) -> Self {
         let mut project = Self {
             index,
             functions: Vec::new(),
@@ -57,23 +65,26 @@ impl<'p> Project<'p> {
             lazy: Lazy::default(),
         };
         for (at, file) in files.iter().enumerate() {
-            for decl in &file.decls {
-                match decl {
-                    DartDecl::Class(class) => project.add_class(at, class),
-                    DartDecl::Enum { name, methods, .. } => {
-                        for method in methods {
-                            project.add_member(at, name, None, method);
-                        }
-                    }
-                    DartDecl::Function(function) => project.add_top_level(at, function),
-                    _ => {}
-                }
-            }
-            project.variables.extend(names_of_variables(file));
-            let _id = project.add(at, ("", None), "", &[], Code::TopLevel(file));
+            project.add_file(at, file);
         }
-        project.lazy = Lazy::of(files, &project.functions, index);
         project
+    }
+
+    fn add_file(&mut self, at: usize, file: &'p DartFile) {
+        for decl in &file.decls {
+            match decl {
+                DartDecl::Class(class) => self.add_class(at, class),
+                DartDecl::Enum { name, methods, .. } => {
+                    for method in methods {
+                        self.add_member(at, name, None, method);
+                    }
+                }
+                DartDecl::Function(function) => self.add_top_level(at, function),
+                _ => {}
+            }
+        }
+        self.variables.extend(names_of_variables(file));
+        let _id = self.add(at, ("", None), "", &[], Code::TopLevel(file));
     }
 
     fn add_top_level(&mut self, at: usize, function: &'p DartFn) {
@@ -133,17 +144,15 @@ impl<'p> Project<'p> {
         class: Option<&'p DartClass>,
         method: &'p DartFn,
     ) {
+        let name = dart_name(&method.name);
         let id = self.add(
             file,
             (owner, class),
-            &method.name,
+            name,
             &method.params,
             Code::Function(method),
         );
-        self.members
-            .entry(method.name.clone())
-            .or_default()
-            .push(id);
+        self.members.entry(name.to_owned()).or_default().push(id);
     }
 
     pub(super) fn top_level(&self, name: &str) -> &[usize] {

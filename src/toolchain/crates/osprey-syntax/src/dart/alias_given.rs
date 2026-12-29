@@ -1,17 +1,19 @@
 //! What a Dart program gives a field or an item, and what a new object starts
 //! as ([FLAVOR-DART-COLLECTION-ALIASES]).
 use super::alias_frames::Frame;
+use super::alias_implied::Asks;
 use super::alias_imports::Given;
 use super::alias_members::{spelled, Member};
 use super::alias_resizes::Through;
 use super::alias_scan::{Point, Scan};
 use super::alias_things::{Obj, Objs, Part, Thing};
 use super::alias_told::{Act, By, Cell, Place};
-use super::alias_types::{Value, ITEM_OF, STEPS};
-use super::ast::{DartClass, DartCtor, DartExpr, DartVar, ParamFormal};
+use super::alias_types::{item_type, Value, ITEM_OF, STEPS};
+use super::ast::{DartClass, DartCtor, DartExpr, DartType, DartVar, ParamFormal};
 use super::collection_ops::Kind;
 use super::collection_writes::{named, written_base, MEMBERS};
 use super::constants::outer;
+use super::implied_calls::SET;
 use osprey_ast::Position;
 
 /// The field without the class a static one is kept under.
@@ -53,10 +55,24 @@ impl<'p> Scan<'p> {
         match op {
             None => {}
             Some("??") => objs.extend(known),
-            Some(_) => objs = self.combined(value, &[known, objs], at),
+            Some(_) => objs = self.compounded_or_joined((op, name), value, [known, objs], at),
         }
         self.local_holds(name, &objs, at);
         objs
+    }
+
+    /// The value that `name op= value` gives, where `known` is what `name` held
+    /// and `objs` what `value` answered.
+    fn compounded_or_joined(
+        &mut self,
+        (op, name): (Option<&str>, &str),
+        value: &DartExpr,
+        [known, objs]: [Objs; 2],
+        at: &mut Point,
+    ) -> Objs {
+        let held = Asks::new(&known, self.name_type(name, STEPS));
+        let own = self.compounded(value, op, held, &objs, at);
+        own.unwrap_or_else(|| self.combined(value, &[known, objs], at))
     }
 
     fn local_holds(&mut self, name: &str, objs: &Objs, at: &mut Point) {
@@ -92,7 +108,7 @@ impl<'p> Scan<'p> {
             }
             _ => Cell::Field(self.world(), name.to_owned()),
         };
-        self.field_given(&cell, op, value, at)
+        self.field_given(&cell, (op, self.name_type(name, STEPS)), value, at)
     }
 
     /// Runs the setter `name` of `of`.
@@ -115,7 +131,7 @@ impl<'p> Scan<'p> {
     fn field_given(
         &mut self,
         cell: &Cell,
-        op: Option<&str>,
+        (op, ty): (Option<&str>, Option<DartType>),
         value: &'p DartExpr,
         at: &mut Point,
     ) -> Objs {
@@ -123,9 +139,12 @@ impl<'p> Scan<'p> {
         let before = std::mem::replace(&mut self.rebinding, exempt);
         let mut objs = self.value(value, at);
         self.rebinding = before;
-        if let Some(op) = op.filter(|op| *op != "??") {
+        if let Some(sign) = op.filter(|op| *op != "??") {
             let known = self.cell_place(cell.clone(), at).objs;
-            objs = match op {
+            let held = Asks::new(&known, ty);
+            let own = self.compounded(value, op, held, &objs, at);
+            objs = match sign {
+                _ if own.is_some() => own.unwrap_or_default(),
                 "+" if self.value_of(value) != Value::Plain => {
                     self.combined(value, &[known, objs], at)
                 }
@@ -174,16 +193,17 @@ impl<'p> Scan<'p> {
         pos: Position,
         at: &mut Point,
     ) -> Objs {
+        let ty = self.type_of(target, STEPS);
         match target {
             DartExpr::NullCheck(inner, _) => self.member_given(inner, op, value, pos, at),
             DartExpr::Index { target, index, .. } => {
-                self.index_given(target, index, (value, pos), at)
+                self.index_given((target, index), op, (value, pos), at)
             }
             DartExpr::Field { target, field } => {
                 if let Some(owner) = self.static_owner(target).map(str::to_owned) {
                     let world = self.world();
                     let cell = self.field_cell(&world, &owner, true, field);
-                    return self.field_given(&cell, op, value, at);
+                    return self.field_given(&cell, (op, ty), value, at);
                 }
                 let kind = self.value_of(target);
                 let place = self.before(vec![value], |this| this.place(target, at));
@@ -209,31 +229,62 @@ impl<'p> Scan<'p> {
                     return self.set(place.objs, class, field, value, at);
                 }
                 let cell = self.cell_of(&place.objs, field);
-                self.field_given(&cell, op, value, at)
+                self.field_given(&cell, (op, ty), value, at)
             }
             _ => self.value(value, at),
         }
     }
 
-    /// `target[index] = value`, at `pos`.
+    /// `target[index] op= value`, at `pos`.
     fn index_given(
         &mut self,
-        target: &'p DartExpr,
-        index: &'p DartExpr,
+        (target, index): (&'p DartExpr, &'p DartExpr),
+        op: Option<&str>,
         (value, pos): (&'p DartExpr, Position),
         at: &mut Point,
     ) -> Objs {
         let place = self.before(vec![index, value], |this| this.place(target, at));
         let key = self.before(vec![value], |this| this.value(index, at));
-        let objs = self.before(self.read_by_write(target), |this| this.value(value, at));
-        if let Value::Object(class) = self.value_of(target) {
-            let given = Given::to(place.objs, vec![key, objs.clone()]);
-            self.item_set(&class, &given, value, at);
-        } else {
+        let mut objs = self.before(self.read_by_write(target), |this| this.value(value, at));
+        if op.is_some() {
+            objs = self.item_compounded((target, &place), (op, value), (&key, objs), at);
+        }
+        if !self.item_set((target, &place), [&key, &objs], value, at) {
             self.item_written(&place, (target, index), pos, at);
             self.put_items(&place.objs, &objs, at);
         }
         objs
+    }
+
+    /// The operator `[]=` of `target`, and whether that is an object, which has
+    /// no items of its own.
+    fn item_set(
+        &mut self,
+        (target, place): (&DartExpr, &Place),
+        [key, objs]: [&Objs; 2],
+        node: &DartExpr,
+        at: &mut Point,
+    ) -> bool {
+        let ty = self.type_of(target, STEPS);
+        let given = Given::to(place.objs.clone(), vec![key.clone(), objs.clone()]);
+        let _nothing = self.operated(node, (SET, ty.as_ref()), &given, at);
+        matches!(self.value_of_type(ty.as_ref()), Value::Object(_))
+    }
+
+    /// The value that `target[key] op= value` gives, once `value` answered `objs`.
+    fn item_compounded(
+        &mut self,
+        (target, place): (&DartExpr, &Place),
+        (op, value): (Option<&str>, &DartExpr),
+        (key, objs): (&Objs, Objs),
+        at: &mut Point,
+    ) -> Objs {
+        let given = Given::to(place.objs.clone(), vec![key.clone()]);
+        let got = self.item_got(target, target, &given, at);
+        let known = got.unwrap_or_else(|| self.items(&place.objs, at));
+        let ty = self.type_of(target, STEPS).as_ref().and_then(item_type);
+        let own = self.compounded(value, op, Asks::new(&known, ty), &objs, at);
+        own.unwrap_or(objs)
     }
 
     /// Notes the write to the item `index` of `target` at `pos`.
@@ -258,12 +309,6 @@ impl<'p> Scan<'p> {
         let kind = self.type_of(target, STEPS).as_ref().and_then(Kind::of);
         let is_map = kind == Some(Kind::Map);
         (!is_map).then_some(target).into_iter().collect()
-    }
-
-    /// The operator `[]=` that `class` declares.
-    fn item_set(&mut self, class: &str, given: &Given, node: &DartExpr, at: &mut Point) {
-        let run = self.project.members(Some(class), "[]=");
-        let _nothing = self.run_any(&run, given, node, true, at);
     }
 
     /// Puts `objs` among the items of each collection of `into`.

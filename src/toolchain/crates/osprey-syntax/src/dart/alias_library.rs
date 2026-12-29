@@ -40,6 +40,7 @@ impl<'p> Scan<'p> {
         ) {
             return None;
         }
+        self.type_callbacks(target, name, args);
         let site = self.runs(node, at);
         let made = self.collection(site, made_as(kind, name, args));
         let into = Objs::from([made]);

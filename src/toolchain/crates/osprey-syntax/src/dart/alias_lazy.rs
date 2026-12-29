@@ -4,14 +4,15 @@
 //! is asked for, so a variable or field they read must not change before that.
 use super::alias_project::{Code, Function};
 use super::ast::{
-    DartArg, DartClass, DartCtor, DartDecl, DartExpr, DartFile, DartFnBody, DartParam, DartStmt,
-    DartType,
+    DartArg, DartClass, DartCtor, DartDecl, DartExpr, DartFile, DartFn, DartFnBody, DartParam,
+    DartStmt, DartType,
 };
 use super::branch_effects::own_values;
 use super::collection_ops::{is_mutator, Kind};
 use super::hierarchy::ProjectIndex;
 use super::lazy_code::{declared, is_generator, LAZY};
 use super::local_slots::direct_children;
+use super::operator_calls::OperatorCalls;
 use std::collections::{BTreeMap, BTreeSet};
 
 type Names = BTreeSet<String>;
@@ -26,8 +27,9 @@ fn far(field: &str) -> String {
 }
 
 /// What code spells.
-#[derive(Default)]
-pub(super) struct Spelled {
+pub(super) struct Spelled<'o> {
+    /// The operators and texts that run code of the project.
+    operators: &'o OperatorCalls,
     /// The names it uses and does not declare.
     pub(super) used: Names,
     /// The members it reads or calls, operators included.
@@ -46,28 +48,48 @@ pub(super) struct Spelled {
     values: Names,
 }
 
-impl Spelled {
-    pub(super) fn of(params: &[DartParam], body: &DartFnBody) -> Self {
+impl<'o> Spelled<'o> {
+    fn new(operators: &'o OperatorCalls) -> Self {
+        Self {
+            operators,
+            used: Names::new(),
+            members: Names::new(),
+            changed: Names::new(),
+            lazy: Names::new(),
+            of_names: BTreeSet::new(),
+            called: Names::new(),
+            literals: Names::new(),
+            values: Names::new(),
+        }
+    }
+
+    pub(super) fn of(
+        operators: &'o OperatorCalls,
+        params: &[DartParam],
+        body: &DartFnBody,
+    ) -> Self {
         let mut found = match body {
-            DartFnBody::Expr(value) => Self::in_code(&[], &[value]),
-            DartFnBody::Block(stmts, _) => Self::in_code(stmts, &[]),
+            DartFnBody::Expr(value) => Self::in_code(operators, &[], &[value]),
+            DartFnBody::Block(stmts, _) => Self::in_code(operators, stmts, &[]),
         };
         found.declares(&names_of(params));
         found
     }
 
-    pub(super) fn in_code(stmts: &[DartStmt], values: &[&DartExpr]) -> Self {
-        let mut found = Self::default();
+    pub(super) fn in_code(
+        operators: &'o OperatorCalls,
+        stmts: &[DartStmt],
+        values: &[&DartExpr],
+    ) -> Self {
+        let mut found = Self::new(operators);
         for stmt in stmts {
             found.stmt(stmt);
         }
         for value in values {
             found.expr(value);
         }
-        if is_generator(stmts) {
-            let all: Names = found.all().collect();
-            found.lazy.extend(all);
-        }
+        let late: Names = found.all().filter(|_| is_generator(stmts)).collect();
+        found.lazy.extend(late);
         let mut own = Names::new();
         declared(stmts.iter(), &mut own);
         found.declares(&own);
@@ -88,23 +110,36 @@ impl Spelled {
     }
 
     /// A constructor without a body calls that of the parent.
-    fn of_parent(class: &DartClass) -> Self {
+    fn of_parent(operators: &'o OperatorCalls, class: &DartClass) -> Self {
         Self {
             used: class.superclass.iter().filter_map(name_of).collect(),
-            ..Self::default()
+            ..Self::new(operators)
         }
     }
 
-    fn of_constructor(class: &DartClass, ctor: &DartCtor) -> Self {
-        let mut found = Self::of_parent(class);
+    fn of_constructor(operators: &'o OperatorCalls, class: &DartClass, ctor: &DartCtor) -> Self {
+        let mut found = Self::of_parent(operators, class);
         if let Some(body) = &ctor.body {
-            found.take(Self::of(&ctor.params, body));
+            found.take(Self::of(operators, &ctor.params, body));
         }
         let set: Vec<_> = ctor.initializers.iter().collect();
-        let mut set = Self::in_code(&[], &set);
+        let mut set = Self::in_code(operators, &[], &set);
         set.declares(&names_of(&ctor.params));
         found.take(set);
         found
+    }
+
+    fn in_function(operators: &'o OperatorCalls, function: &Function<'_>) -> Self {
+        match &function.code {
+            Code::Function(DartFn {
+                params,
+                body: Some(body),
+                ..
+            }) => Self::of(operators, params, body),
+            Code::Constructor(class, ctor) => Self::of_constructor(operators, class, ctor),
+            Code::Implicit(class) => Self::of_parent(operators, class),
+            Code::Function(_) | Code::TopLevel(_) => Self::new(operators),
+        }
     }
 
     /// Every name in it.
@@ -123,6 +158,7 @@ impl Spelled {
     }
 
     fn stmt(&mut self, stmt: &DartStmt) {
+        self.members.extend(self.operators.in_stmt(stmt));
         match stmt {
             DartStmt::Assign { name, .. } => self.changed.extend([name.clone()]),
             DartStmt::MemberAssign { target, .. } => self.changes(target),
@@ -144,12 +180,10 @@ impl Spelled {
         if let DartExpr::Ident(name) | DartExpr::Field { field: name, .. } = expr {
             self.values.extend([name.clone()]);
         }
+        self.members.extend(self.operators.in_expr(expr));
         match expr {
             DartExpr::Ident(name) => self.used.extend([name.clone()]),
             DartExpr::Field { target, field } => self.member(target, field),
-            DartExpr::Binary { op, .. } => self.members.extend([op.clone()]),
-            DartExpr::Index { .. } => self.members.extend(["[]".to_owned()]),
-            DartExpr::Interpolated(_) => self.members.extend(["toString".to_owned()]),
             DartExpr::Lambda { params, body, .. } => return self.literal(params, body),
             DartExpr::Assign { target, .. } => self.changes(target),
             DartExpr::Call { callee, args, .. } => return self.call(callee, args),
@@ -161,7 +195,7 @@ impl Spelled {
     }
 
     fn literal(&mut self, params: &[DartParam], body: &DartFnBody) {
-        let inner = Self::of(params, body);
+        let inner = Self::of(self.operators, params, body);
         self.literals.extend(inner.all());
         self.take(inner);
     }
@@ -183,7 +217,7 @@ impl Spelled {
                 self.changes(target);
             }
             if is_lazy(field) {
-                self.lazy.extend(Self::in_lazy(args).all());
+                self.lazy.extend(Self::in_lazy(self.operators, args).all());
             }
         }
         for value in given {
@@ -192,9 +226,9 @@ impl Spelled {
     }
 
     /// The lazy code that is given as `args`: the function comes last.
-    pub(super) fn in_lazy(args: &[DartArg]) -> Self {
+    pub(super) fn in_lazy(operators: &'o OperatorCalls, args: &[DartArg]) -> Self {
         let given: Vec<_> = args.iter().map(|arg| &arg.value).collect();
-        let mut found = Self::in_code(&[], &given);
+        let mut found = Self::in_code(operators, &[], &given);
         let function = args.iter().rfind(|arg| arg.name.is_none());
         if let Some(function) = function {
             found.calls(&function.value);
@@ -274,9 +308,10 @@ impl Lazy {
         index: &ProjectIndex,
     ) -> Self {
         let mut found = Self::default();
-        let mut all = Spelled::default();
+        let operators = &index.shows.operators;
+        let mut all = Spelled::new(operators);
         for function in functions {
-            all.take(found.function(function));
+            all.take(found.function(operators, function));
         }
         found.names_extensions(index);
         found.functions = functions_kept(files, index);
@@ -288,7 +323,7 @@ impl Lazy {
     }
 
     /// What the functions read that are used as values in `all`.
-    fn read_by_any(&self, functions: &[Function<'_>], all: &Spelled) -> Names {
+    fn read_by_any(&self, functions: &[Function<'_>], all: &Spelled<'_>) -> Names {
         let names = functions.iter().map(|function| function.name.clone());
         let values = &names.collect() & &all.values;
         reached(&self.code, &values | &all.literals)
@@ -344,14 +379,15 @@ impl Lazy {
     }
 
     /// Notes what `function` uses, for whoever calls it.
-    fn function(&mut self, function: &Function<'_>) -> Spelled {
-        let spelled = match &function.code {
-            Code::Function(own) => own.body.as_ref().map(|body| Spelled::of(&own.params, body)),
-            Code::Constructor(class, ctor) => Some(Spelled::of_constructor(class, ctor)),
-            Code::Implicit(class) => Some(Spelled::of_parent(class)),
-            Code::TopLevel(file) => return self.values(file),
-        };
-        let spelled = spelled.unwrap_or_default();
+    fn function<'o>(
+        &mut self,
+        operators: &'o OperatorCalls,
+        function: &Function<'_>,
+    ) -> Spelled<'o> {
+        if let Code::TopLevel(file) = function.code {
+            return self.values(operators, file);
+        }
+        let spelled = Spelled::in_function(operators, function);
         let class = function
             .class
             .filter(|_| !matches!(function.code, Code::Function(_)));
@@ -362,11 +398,11 @@ impl Lazy {
 
     /// Notes what the variables and fields of `file` start as. One that is
     /// `late`, static or outside a class does when it is first read.
-    fn values(&mut self, file: &DartFile) -> Spelled {
-        let mut all = Spelled::default();
+    fn values<'o>(&mut self, operators: &'o OperatorCalls, file: &DartFile) -> Spelled<'o> {
+        let mut all = Spelled::new(operators);
         for (name, _, init) in file.decls.iter().flat_map(variables) {
             let init: Vec<_> = init.iter().collect();
-            let spelled = Spelled::in_code(&[], &init);
+            let spelled = Spelled::in_code(operators, &[], &init);
             self.uses(name, spelled.all());
             all.take(spelled);
         }
