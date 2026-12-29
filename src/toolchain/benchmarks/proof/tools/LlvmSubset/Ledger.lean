@@ -23,6 +23,8 @@ theorem callExt_preserves (fuel : Nat) (name : Ext) (args : List Val) :
   have reused := reuseVal_preserves fuel
   have appended := appendTo_preserves
   have grows := grownRun_preserves
+  have fills := fillsInPlace_preserves
+  have filled := fillInPlace_preserves
   have owned := extListAppendTakeOwned_preserves fuel
   have ownedCursor := extListAppendTakeOwnedCursor_preserves fuel
   have chunk := extListReadChunk_preserves

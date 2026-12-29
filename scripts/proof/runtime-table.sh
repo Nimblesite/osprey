@@ -133,8 +133,15 @@ spawn reject retain-uncounted Runtime.lean 's/forceNat (blk.rc + 1)/forceNat blk
 spawn reject borrow-uncounted Runtime.lean 's/if retainElem && nextManaged then retainVal v else pure ()/pure ()/' arc builders 'a reference count: the model says 1, the runtime 2'
 # 7. A list that keeps the elements it handed over.
 spawn reject elements-not-handed-over Runtime.lean 's/(.list elems managed true)/(.list elems managed false)/' arc managed 'a reference count: the model says 1, the runtime 2'
-# 8. An append in place to a list with two owners, because `made` holds an old address.
-spawn reject stale-made OwnedInsert.lean 's/pure (!blk.live)/pure (!blk.live \&\& false)/' ownership numbers 'a reference count: the model says 1, the runtime 2'
+# 8. A list with one owner that is freed and made again, where the runtime fills it in place
+#    ([BUILTIN-LIST-APPEND]). The mistake the model had until the table told a new block from a kept one.
+spawn reject freed-and-made-again Runtime.lean 's/pure (blk.heap \&\& !blk.immortal \&\& Nat.ble blk.rc 1/pure (false \&\& Nat.ble blk.rc 1/' arc numbers 'a new block, where the runtime kept block'
+# 8a. A trie that always has room in place, also when it has to grow a level.
+spawn reject trie-always-room Runtime.lean 's/ \&\& trieHasRoom elems.length//' arc long 'the answer: the model says'
+# 8b. An address among a list's elements that outlives a fill in place, which may move them.
+spawn reject address-outlives-fill Runtime.lean 's/\[(movesKey, .int (Int.ofNat (movesOf blk + 1)))\]/blk.cells/' arc long 'heap-use-after-free'
+# 8c. A full run of slots filled in place.
+spawn reject full-run-in-place Runtime.lean 's/ \&\& Nat.blt elems.length blk.layout))/ \&\& true))/' arc long 'the answer: the model says'
 # 9. A comparison that answers one instead of the difference.
 spawn reject compare-answers-one StringRuntime.lean 's/  | \[\], b :: _ => -Int.ofNat b/  | [], _ :: _ => -1/' arc strings 'the answer: the model says -1'
 # 10. Plain memory that starts as zeros.
@@ -162,7 +169,7 @@ spawn reject text-past-zero StringRuntime.lean 's/if Nat.beq b 0 then \[\] else 
 # 21. Words that survive a store over a part of them.
 spawn reject overlap-ignored Runtime.lean '/^def rangesOverlap /,/^$/ s/  !(Nat.ble/  false \&\& !(Nat.ble/' arc tagged 'the answer: the model says'
 # 22. An append in place to a loop's own list that has a second owner.
-spawn reject append-beside-owner OwnedInsert.lean 's/if Nat.ble blk.rc 1 then pure () else fault .movedFrom/if Nat.ble blk.rc 1 then pure () else pure ()/' arc loop 'a reference count: the model says 1, the runtime 2'
+spawn reject append-beside-owner OwnedInsert.lean 's/if Nat.ble blk.rc 1 then pure () else fault .movedFrom/if Nat.ble blk.rc 1 then pure () else pure ()/' arc loop 'a new block, where the runtime kept block'
 # 23. A read cursor that calls the words of a list bytes.
 spawn reject words-called-bytes ListCursor.lean 's/storeAt (.int 64) (.int 0) (.ptr c packedOff)/storeAt (.int 64) (.int 1) (.ptr c packedOff)/' arc numbers 'the answer: the model says 1, the runtime 0'
 # 24. A block with two owners handed back to be written in place [MEM-REUSE-RULE].

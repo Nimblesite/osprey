@@ -354,8 +354,16 @@ theorem soleWhenMade_preserves (source made : Val) : Preserves (soleWhenMade sou
   have named := mayName_preserves
   unfold soleWhenMade; preserve
 
+theorem fillsInPlace_preserves (source : Nat) (managed : Bool) : Preserves (fillsInPlace source managed) := by
+  unfold fillsInPlace; preserve
+
+theorem fillInPlace_preserves (source : Nat) (v : Val) : Preserves (fillInPlace source v) := by
+  unfold fillInPlace; preserve
+
 theorem extListAppendTake_preserves (fuel : Nat) (args : List Val) :
     Preserves (extListAppendTake fuel args) := by
+  have fills := fillsInPlace_preserves
+  have filled := fillInPlace_preserves
   have made := allocated_preserves
   have appended := appendTo_preserves
   have grows := grownRun_preserves

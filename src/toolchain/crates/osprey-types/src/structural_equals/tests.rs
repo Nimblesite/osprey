@@ -8,7 +8,11 @@ const FN_ELEMENT: &str = "`List<(_) -> _>` cannot be compared with `structuralEq
 const FN_VALUE: &str = "`Map<string, (_) -> _>` cannot be compared with `structuralEquals`, because a map value is a function, which has no equality. Compare the fields that do have equality instead.";
 const HANDLE: &str = ">` cannot be compared with `structuralEquals`, because it is a runtime handle, which has no equality. Compare the fields that do have equality instead.";
 const ANY: &str = "`any` cannot be compared with `structuralEquals`, because it is `any`, which has no equality. Compare the fields that do have equality instead.";
-const RESULT: &str = "`Result<int, _>` cannot be compared with `structuralEquals`, because it is a `Result`, which has no equality. Compare the fields that do have equality instead.";
+// [BUILTIN-STRUCTURAL-EQUALS]: "`Result<T, E>` | both are `Success` with equal values or both are `Error`
+// with equal errors". A `Result` is refused only for a part with no equality, and the diagnostic names it.
+const RESULT_VALUE: &str = "`Result<(int) -> int, string>` cannot be compared with `structuralEquals`, because the success value is a function, which has no equality. Compare the fields that do have equality instead.";
+const RESULT_ERROR: &str = "`Result<int, any>` cannot be compared with `structuralEquals`, because the error is `any`, which has no equality. Compare the fields that do have equality instead.";
+const RESULT_FIELD: &str = "`{ load: Result<List<any>, string> }` cannot be compared with `structuralEquals`, because a list element inside the success value inside the field `load` is `any`, which has no equality. Compare the fields that do have equality instead.";
 
 #[test]
 fn scalars_have_decided_equality() {
@@ -125,11 +129,44 @@ fn any_is_rejected() {
 }
 
 #[test]
-fn a_result_is_rejected() {
+fn a_result_has_decided_equality_when_both_sides_do() {
+    ok("fn half(x: int) -> Result<int, string> = match x {\n    4 => Success { value: 2 }\n    _ => Error { message: \"odd\" }\n}\n\
+        type Fault = Low | High { by: int }\n\
+        fn gauge(x: int) -> Result<List<int>, Fault> = match x {\n    0 => Error { message: High { by: 1 } }\n    _ => Success { value: [x] }\n}\n\
+        let a = structuralEquals(half(4), half(3))\n\
+        let b = structuralEquals(gauge(0), gauge(1))\n\
+        let c = structuralEquals([half(4)], [half(4)])\n\
+        let d = structuralEquals({ load: half(4) }, { load: half(3) })\n\
+        let e = structuralEquals(try 1 + 2, try 2 + 1)\n");
+}
+
+#[test]
+fn a_result_of_a_function_is_rejected() {
     bad_with(
-        "let a = Success { value: 1 }\nlet b = Success { value: 2 }\n\
-         let x = structuralEquals(a, b)\n",
-        RESULT,
+        "fn up(n: int) -> int = n + 1\n\
+         fn pick(x: int) -> Result<fn(int) -> int, string> = match x {\n    0 => Error { message: \"none\" }\n    _ => Success { value: up }\n}\n\
+         let x = structuralEquals(pick(1), pick(1))\n",
+        RESULT_VALUE,
+    );
+}
+
+#[test]
+fn a_result_with_an_erased_error_is_rejected() {
+    bad_with(
+        "fn erased() -> any = 1\n\
+         fn load(x: int) -> Result<int, any> = match x {\n    0 => Error { message: erased() }\n    _ => Success { value: x }\n}\n\
+         let x = structuralEquals(load(1), load(1))\n",
+        RESULT_ERROR,
+    );
+}
+
+#[test]
+fn the_diagnostic_names_the_path_into_a_result() {
+    bad_with(
+        "fn erased() -> any = 1\n\
+         fn load(x: int) -> Result<List<any>, string> = match x {\n    0 => Error { message: \"none\" }\n    _ => Success { value: [erased()] }\n}\n\
+         let x = structuralEquals({ load: load(1) }, { load: load(1) })\n",
+        RESULT_FIELD,
     );
 }
 

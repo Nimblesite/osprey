@@ -60,10 +60,9 @@ fn mxAlone(principal, store, ask) = TodoHarness::request(principal, 1, store, as
 fn mxAuthzProbe(principal, store, ask) = TodoHarness::probed(principal, store, WhoMayRun { request: ask })
 fn mxAdminProbe(store, question) = TodoHarness::probed(TodoHarness::admin(), store, question)
 
-/// Two values render alike. `structuralEquals` does not decide a `Result`, and
-/// every answer here is one, so the matrix compares renderings as `expect`
-/// does ([TESTING-EQUALITY]).
-fn mxSame(left, right) = toString(left) == toString(right)
+/// Two answers are equal: both `Success` with equal values or both `Error`
+/// with equal errors ([BUILTIN-STRUCTURAL-EQUALS]).
+fn mxSame(left, right) = structuralEquals(left, right)
 
 /// What branch `at` of `probe` answered. A branch that never answered is a
 /// fault no request gives, so it agrees with nothing. A nested

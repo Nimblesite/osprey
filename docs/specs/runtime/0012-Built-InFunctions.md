@@ -620,8 +620,8 @@ let differ = structuralEquals([1, 2], [1, 2, 3])                                
 ```
 
 The Default/ML twins `src/osprey/tests/regressions/basics/operators/structural_equals.test.*`
-pin every row; `src/osprey/examples/failscompilation/structural_equals_*.ospo` pin the
-rejected types.
+pin every row but the last; `structural_equals_result.test.*` beside them pin the `Result`
+row. `src/osprey/examples/failscompilation/structural_equals_*.ospo` pin the rejected types.
 
 ## Result Functions — [BUILTIN-RESULT]
 

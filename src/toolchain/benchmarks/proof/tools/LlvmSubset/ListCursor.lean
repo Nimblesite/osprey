@@ -7,9 +7,6 @@
 import LlvmSubset.Runtime
 namespace LlvmSubset
 
-/-- Where a list block's elements start: `sizeof(OspreyList)`. -/
-def elemsBase : Nat := 56
-
 /-- The trie's chunk width: `OSPREY_LIST_BRANCH` (32 slots). -/
 def chunkBranch : Nat := 32
 
@@ -20,7 +17,7 @@ def slotAt (at' : Nat) : List Val → Nat → Option Val
 
 /-- Load the element at byte `off` of the list block `b`. -/
 def loadSlot (b off : Nat) (blk : Blk) (elems : List Val) : M Val :=
-  match slotAt off elems elemsBase with
+  match slotAt off elems (elemsStart blk) with
   | some v => do
     touch b blk.cells blk.obj
     pure v
@@ -43,7 +40,7 @@ def fillCursor (source c off idx : Nat) : M Unit := do
   forceNat (off + 8) fun countOff =>
     forceNat (off + 16) fun slotsOff =>
       forceNat (off + 24) fun packedOff =>
-      forceNat (elemsBase + 8 * first) fun start => do
+      forceNat (elemsStart blk + 8 * first) fun start => do
         storeAt (.int 64) (.int (Int.ofNat first)) (.ptr c off)
         storeAt (.int 64) (.int (Int.ofNat count)) (.ptr c countOff)
         storeAt .ptr (.ptr source start) (.ptr c slotsOff)
