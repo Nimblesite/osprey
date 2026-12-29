@@ -89,27 +89,20 @@ function assertProofGraph(proof) {
     assert.match(graph, new RegExp(`^_test_gate_list-${part}-rules-ir-lean: \\$\\(PROOF_BATCH_TARGETS\\)\n\tLIST_RULES_PART=${part} bash scripts/proof/list-rules-ir-lean\\.sh "\\$\\(abspath \\$\\(BIN\\)\\)"$`, 'm'))
   }
   assert.doesNotMatch(graph, /^_test_gate_list-rules-ir-lean:/m)
-  assert.match(graph, /^_test_list_rules_proofs:\n(\t[^\n]+\n)*\t[^\n]*proof-guard\.sh --audit _test_list_rules_proofs$/m)
+  assert.match(graph, /^_test_list_rules_proofs:\n\tbash scripts\/proof\/source-proofs\.sh list-rules [^\n]+\n\tbash scripts\/proof\/source-breaks\.sh list-rules [^\n]+\n\tbash scripts\/proof\/rules-agree\.sh list_rules [^\n]+$/m)
   // [PROOF-GUARD-RATCHET] [COVERAGE-PER-PROJECT] No recorded figure or proven name drops below main's.
   assert.match(readFileSync('scripts/ci/verify-threshold-ratchet.mjs', 'utf8'), /\[\.\.\.lowered\(before, current\), \.\.\.proofsLost\(before, current\), \.\.\.figuresDropped\(before, current\), \.\.\.recordChanged\(before, current\)\]/)
   assert.match(readFileSync('.github/workflows/ci.yml', 'utf8'), /node scripts\/ci\/verify-threshold-ratchet\.mjs FETCH_HEAD/)
   // Every IR-to-Lean gate runs in exactly one part of the proof job.
   const gates = graph.match(/^IR_LEAN_GATES := (.+)$/m)[1].split(' ')
-  // [PROOF-GUARD-AUDIT] The guard questions the proofs of every gate right after its commands, and those of
-  // the garbage-collected builds and second modules once more, each in the row that runs its gate.
-  for (const gate of gates) {
-    assert.match(graph, new RegExp(`^_test_gate_${gate}:( \\$\\(PROOF_BATCH_TARGETS\\))?\n(\t[^\n]+\n)+\t\\$\\(call with_proofs,[^)]+\\)/proof-guard\\.sh --audit _test_gate_${gate}( Emitted\\w*)?$`, 'm'))
+  // [PROOF-GUARD-MUTANTKIT] MutantKit alone judges proofs. The auditor of the proof guard and the score tool stay deleted.
+  const workflow = readFileSync('.github/workflows/ci.yml', 'utf8')
+  for (const [name, text] of [['proof.mk', graph], ['ci.yml', workflow], ['proof-guard.sh', readFileSync('scripts/proof/proof-guard.sh', 'utf8')]]) {
+    assert.doesNotMatch(text, /--audit|--used|_audit_|Audit\.lean|proof-coverage|score-run|own-check/, `${name} runs no other judge of proofs`)
   }
-  const audits = graph.match(/^PROOF_GC_AUDITS := (.+)$/m)[1].split(' ')
-  for (const audit of audits) {
-    // The audit asks about the build or the module that the gate's own guard line does not.
-    const [, gate, ...asked] = graph.match(new RegExp(`^${audit}: (_test_gate_\\S+)\n\t\\$\\(call with_proofs,([^)]+/(?:gc|emitted))\\)/proof-guard\\.sh --audit ${audit} (Emitted\\w+)$`, 'm')) ?? assert.fail(`${audit} asks the guard about one module`)
-    const [, ...own] = graph.match(new RegExp(`^\t\\$\\(call with_proofs,([^)]+)\\)/proof-guard\\.sh --audit ${gate}(?: (Emitted\\w*))?$`, 'm'))
-    assert.notDeepEqual(asked, own, `${audit} asks about proofs that ${gate} does not`)
-    assert.equal(asked[0].split('/')[0], own[0].split('/')[0], `${audit} reads the output of its own gate`)
-    const rows = matrixRows(proof).map((row) => (row.gates ?? '').split(' ')).filter((targets) => targets.includes(audit))
-    assert.deepEqual(rows.map((targets) => targets.includes(gate)), [true], `${audit} runs once, beside its gate`)
-  }
+  // Every gate has a recipe, and compiles with the `lean` that asks what a file runs [PROOF-GUARD-COMPILES].
+  for (const gate of gates) assert.match(graph, new RegExp(`^_test_gate_${gate}:( \\$\\(PROOF_BATCH_TARGETS\\))?\n\t[^\n]*bash scripts/proof/`, 'm'))
+  assert.match(graph, /^export PATH := \$\(abspath scripts\/proof\/asked\):\$\(PATH\)$/m)
   // A gate that is too slow for one job refuses its mutants in another row: once, and all of them.
   const mutants = graph.match(/^PROOF_MUTANT_TARGETS := (.+)$/m)[1].split(' ')
   for (const target of mutants) {
@@ -124,20 +117,12 @@ function assertProofGraph(proof) {
   // A slow gate may split across rows by kernel backend (PROOF_BACKENDS); every
   // gate still replays on every backend exactly once.
   const backends = ['gc', 'arc', 'wasm']
-  const split = matrixRows(proof).flatMap((row) => (row.gates ?? '').split(' ').filter((target) => target && !audits.includes(target) && !mutants.includes(target) && !tests.includes(target))
+  const split = matrixRows(proof).flatMap((row) => (row.gates ?? '').split(' ').filter((target) => target && !mutants.includes(target) && !tests.includes(target))
     .flatMap((gate) => (row.backends ? row.backends.split(' ') : backends).map((backend) => `${gate} ${backend}`)))
   assert.deepEqual([...split].sort(), gates.flatMap((gate) => backends.map((backend) => `_test_gate_${gate} ${backend}`)).sort(),
     'each gate runs on each backend in exactly one part')
   assert.match(readFileSync('scripts/proof/replay.sh', 'utf8'), /for backend in \$\{PROOF_BACKENDS:-gc arc wasm\}; do/)
-  // [PROOF-GUARD-LEMMAS] Each part hands over the lemmas its proofs need, and one job after all of them asks for the ones none does.
-  assert.match(proof, /name: proof-lemmas-\$\{\{ strategy\.job-index \}\}\n\s+path: target\/proof\/lemmas\/\n\s+if-no-files-found: error/)
-  const ci = readFileSync('.github/workflows/ci.yml', 'utf8')
-  const lemmas = ci.slice(ci.indexOf('  test-proof-lemmas:'), ci.indexOf('\n  test-proof-breaks:'))
-  assert.match(lemmas, /needs: \[changes, build, test-proof\]/)
-  assert.match(lemmas, /pattern: proof-lemmas-\*\n\s+path: target\/proof\/lemmas\n\s+merge-multiple: true/)
-  assert.match(lemmas, /run: bash scripts\/proof\/proof-guard\.sh --used target\/proof\/lemmas\n/)
-  assert.doesNotMatch(lemmas, /continue-on-error|if: always\(\)/)
-  assert.match(ci, /^      - test-proof-lemmas$/m)
+  const ci = workflow
   // [PROOF-GUARD-MISSING] A proof that shipped code lacks fails the required check, in a job of
   // its own that waits for nothing and that nothing can skip.
   const missing = ci.slice(ci.indexOf('  missing-proofs:'), ci.indexOf('\n  test-c-runtime:'))

@@ -4,7 +4,7 @@
 use super::alias_things::Obj;
 use std::fmt::{self, Debug, Formatter};
 
-#[derive(Clone, Default, PartialEq, Eq)]
+#[derive(Clone, Default, PartialEq, Eq, Hash)]
 pub(super) struct Objs(Vec<Obj>);
 
 /// What a part of a thing holds, and whether it holds it more than once.

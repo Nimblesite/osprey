@@ -6,11 +6,47 @@ use super::alias_cells::Cells;
 use super::alias_things::{Held, Obj, Objs, Part, Thing, Things};
 use osprey_ast::fast_hash::FastSet;
 use std::collections::{BTreeMap, BTreeSet};
+use std::ops::{Deref, DerefMut};
 use std::rc::Rc;
+
+/// What names hold. A copy shares it until one of the two changes.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub(super) struct Names(Rc<BTreeMap<String, Objs>>);
+
+impl Deref for Names {
+    type Target = BTreeMap<String, Objs>;
+
+    fn deref(&self) -> &Self::Target {
+        &self.0
+    }
+}
+
+impl Names {
+    /// Makes `name` hold `objs`, and answers what it held.
+    pub(super) fn insert(&mut self, name: String, objs: Objs) -> Option<Objs> {
+        if self.0.get(&name) == Some(&objs) {
+            return Some(objs);
+        }
+        Rc::make_mut(&mut self.0).insert(name, objs)
+    }
+
+    pub(super) fn remove(&mut self, name: &str) -> Option<Objs> {
+        if !self.0.contains_key(name) {
+            return None;
+        }
+        Rc::make_mut(&mut self.0).remove(name)
+    }
+}
+
+impl DerefMut for Names {
+    fn deref_mut(&mut self) -> &mut Self::Target {
+        Rc::make_mut(&mut self.0)
+    }
+}
 
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub(super) struct Heap {
-    pub(super) names: BTreeMap<String, Objs>,
+    pub(super) names: Names,
     pub(super) cells: Cells,
     /// The things with a place in two collections, or two places in one.
     pub(super) many: Rc<Objs>,
@@ -148,10 +184,7 @@ impl Heap {
     ) {
         if things.is_unfollowed(&part) {
             let known = |obj: &&Obj| !matches!(things.root(**obj), Thing::World | Thing::This);
-            add(
-                &mut self.kept,
-                &objs.iter().filter(known).copied().collect(),
-            );
+            self.keep(things, &objs.iter().filter(known).copied().collect());
             return;
         }
         let holder = things.holder(of, &part);
@@ -191,8 +224,10 @@ impl Heap {
     pub(super) fn join(&mut self, things: &mut Things, others: impl IntoIterator<Item = Self>) {
         let mut cells = Vec::new();
         for other in others {
-            for (name, objs) in other.names {
-                self.names.entry(name).or_default().extend(objs);
+            for (name, objs) in other.names.iter() {
+                if !self.names.get(name).is_some_and(|own| own.has_all(objs)) {
+                    self.names.entry(name.clone()).or_default().extend(objs);
+                }
             }
             cells.push(other.cells);
             add(&mut self.many, &other.many);
@@ -242,41 +277,31 @@ impl Heap {
     /// Tells what `site` made before from what it is about to make. Most of a
     /// heap is about other sites, and stays as it is.
     pub(super) fn age(&mut self, things: &mut Things, site: usize) {
-        for objs in self.names.values_mut() {
-            if objs.iter().any(|obj| things.ages(*obj, site)) {
+        things.anew.push(site);
+        let fresh = things.fresh_at(site).to_vec();
+        let ages = |objs: &Objs| fresh.iter().any(|obj| objs.contains(*obj));
+        if self.names.values().any(ages) {
+            for objs in self.names.values_mut() {
                 *objs = objs.iter().map(|obj| things.aged(*obj, site)).collect();
             }
         }
         for objs in [&mut self.many, &mut self.escaped, &mut self.kept] {
-            if objs.iter().any(|obj| things.ages(*obj, site)) {
+            if ages(objs) {
                 let aged = objs.iter().map(|obj| things.aged(*obj, site));
                 *objs = Rc::new(aged.collect());
             }
         }
-        let cells = self.cells.iter().filter(|((of, _), held)| {
-            things.ages(*of, site) || held.keys().any(|obj| things.ages(*obj, site))
-        });
-        let ageing: Vec<_> = cells.map(|(key, _)| key.clone()).collect();
-        if ageing.is_empty() {
-            return;
-        }
-        let cells = self.cells.change();
-        let ageing: Vec<_> = ageing
-            .into_iter()
-            .filter_map(|key| cells.remove_entry(&key))
-            .collect();
-        for ((of, part), held) in ageing {
-            let mut older = Held::default();
-            for (obj, twice) in held.iter() {
-                older.hold(things.aged(*obj, site), *twice);
-            }
+        for ((of, part), held) in self.cells.take_about(&fresh) {
             let key = (things.aged(of, site), part);
             let items = key.1 == Part::Item;
-            let known = Rc::make_mut(cells.entry(key).or_default());
-            for (obj, twice) in older.iter() {
-                let both = known.contains_key(*obj) && items && self.many.contains(*obj);
-                known.hold(*obj, *twice || both);
-            }
+            let aged = held.iter();
+            let aged = aged.map(|(obj, twice)| (things.aged(*obj, site), *twice));
+            let aged: Held = aged.collect();
+            let known = self.cells.get(&key).cloned().unwrap_or_default();
+            let both = |obj| known.contains_key(obj) && items && self.many.contains(obj);
+            let older = aged.iter();
+            let older = older.map(|(obj, twice)| (*obj, *twice || both(*obj)));
+            self.cells.add(key, older.collect());
         }
     }
 }
@@ -285,5 +310,32 @@ impl Heap {
 fn hold(held: &mut Rc<Held>, obj: Obj, twice: bool) {
     if held.get(obj).is_none_or(|known| twice && !known) {
         Rc::make_mut(held).hold(obj, twice);
+    }
+}
+
+impl Heap {
+    /// Whether something holds `obj`.
+    pub(super) fn knows(&self, obj: Obj) -> bool {
+        let sets = [&*self.many, &*self.escaped, &*self.kept];
+        sets.into_iter()
+            .chain(self.names.values())
+            .any(|objs| objs.contains(obj))
+            || self.cells.values().any(|held| held.contains_key(obj))
+    }
+
+    /// Whether everything holds at most the same in `other`. Of the names, only
+    /// `used` count.
+    pub(super) fn has_all(&self, things: &Things, other: &Self, used: &BTreeSet<String>) -> bool {
+        let has = |own: &Objs, objs: &Objs| own.has_all(objs);
+        let named = |name: &String| match (self.names.get(name), other.names.get(name)) {
+            (Some(own), Some(objs)) => has(own, objs),
+            (None, Some(objs)) => objs.is_empty(),
+            (_, None) => true,
+        };
+        used.iter().all(named)
+            && has(&self.many, &other.many)
+            && has(&self.escaped, &other.escaped)
+            && has(&self.kept, &other.kept)
+            && self.cells.is_known_with(things, &other.cells, true)
     }
 }

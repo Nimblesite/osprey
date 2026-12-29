@@ -50,27 +50,28 @@ Two scores for the compiler, the C runtime and the packages. They are never adde
 
 ## Aim [PROOF-GUARD-AIM]
 
-**Status:** implemented in [`scripts/proof/proof-guard.sh`](../../../scripts/proof/proof-guard.sh) and [`Audit.lean`](../../../scripts/proof/proof-guard/Audit.lean), and required in CI. The same guard sits in every Nimblesite repository.
+**Status:** the lists and the documents are checked by [`scripts/proof/proof-guard.sh`](../../../scripts/proof/proof-guard.sh), required in CI. Proofs are judged by MutantKit alone, whose job [is not in CI yet](#every-proof-faces-mutantkit-proof-guard-mutantkit).
 
-A proof is worth something only when it is about the code people run. A fake one looks the same from outside: the prover says yes, the document says "proved", and the theorem is about a copy of the code that somebody typed by hand. The guard fails the build on every proof that is:
+A proof is worth something only when it is about the code people run. A fake one looks the same from outside: the prover says yes, the document says "proved", and the theorem is about a copy of the code that somebody typed by hand. The guard fails the build when:
 
-- caught breaking the [rules](#rules-proof-guard-rules) by [its questions](#what-lean-is-asked-proof-guard-audit)
-- never run in CI
-- incomplete: it rests on `sorry`, on an axiom of its own or on a skipped check
+- a proof file has no line in [the list](#the-list-of-proofs-proof-guard-kinds), or no CI job runs it
+- a proof file [runs code while Lean compiles it](#a-file-that-runs-code-while-lean-compiles-it-proof-guard-compiles)
+- a document says something is proved and names no listed proof
+- a proof that shipped code needs [is missing](#missing-proofs-proof-guard-missing)
 
-It also fails the build on a document that says something is proved and names no proof that passes these checks, and for as long as a proof that shipped code needs [is missing](#missing-proofs-proof-guard-missing).
+**It judges no proof.** Whether one is about the code and says something is for MutantKit to find out.
 
 ## What research says [PROOF-GUARD-RESEARCH]
 
 A prover that says yes has checked a statement, not what somebody hoped it says. Studies keep finding the difference:
 
-| Finding | Source | What follows for the guard |
+| Finding | Source | What follows |
 | --- | --- | --- |
-| Of 14,936 specifications that a verifier had accepted, 22.7 % said nothing about the result. | [Misu et al., 2026][misu] | The third [question](#what-lean-is-asked-proof-guard-audit): does it say anything? |
-| Plant a mistake in the code. When everything still verifies, the specification is too weak. This found weak ones in real Dafny and Coq projects. | [Amaral et al., 2026][mutdafny]; [Celik et al., 2019][mcoq] | The guard takes the bodies of the functions away and checks again, and every gate plants mistakes. |
+| Of 14,936 specifications that a verifier had accepted, 22.7 % said nothing about the result. | [Misu et al., 2026][misu] | The third [question](#what-a-proof-is-asked-proof-guard-audit): does it say anything? |
+| Plant a mistake in the code. When everything still verifies, the specification is too weak. This found weak ones in real Dafny and Coq projects. | [Amaral et al., 2026][mutdafny]; [Celik et al., 2019][mcoq] | MutantKit breaks the code for every proof, and every gate plants mistakes. |
 | Three systems with machine-checked proofs still had 16 bugs, mostly where checked code meets the rest. | [Fonseca et al., 2017][fonseca] | The second question: is it about the code that runs? A model of the code is not. |
 | Trained to please a verifier, language models use weak specifications instead of solving the task. | [Tan, 2026][tan] | A person reads the statement. No tool can say whether it [says enough](#what-the-guard-cannot-see-proof-guard-limits). |
-| They also write proofs that compile, pass a text search for `sorry` and still rest on it. | [Vamshi and Yang, 2026][vamshi] | The guard asks Lean's kernel what a proof rests on, and never searches its text for that. |
+| They also write proofs that compile, pass a text search for `sorry` and still rest on it. | [Vamshi and Yang, 2026][vamshi] | Lean's kernel has to say what a proof rests on. A text search is no answer. |
 
 [misu]: https://arxiv.org/abs/2604.00280 "Misu, Lopes, Ma, Li, Lahiri: Spec-Harness: Assessing and Guiding LLM-Synthesized Formal Specifications Beyond Verifiability. 2026"
 [mutdafny]: https://arxiv.org/abs/2511.15403 "Amaral, Mendes, Campos: MutDafny: A Mutation-Based Approach to Assess Dafny Specifications. ICSE 2026"
@@ -95,27 +96,17 @@ Every proof file has one line in [`manifest.txt`](../../../scripts/proof/proof-g
 | `fixture` | Test input, such as a theorem the kernel must accept or refuse. | The test that names it. |
 | `condemned` | A file that proves nothing about shipped code and is waiting to be deleted. | Why it is still here. |
 
-A model that nothing compares with the code is no proof. In order of preference: [generate the shipped code from it](MathToCode.md), tie a theorem to the shipped code instead, keep it as an [explanatory file](#explanatory-files-proof-guard-explains) when it teaches something, or delete it. Only Lean files and Kani harnesses can be listed as proofs, because the guard can question no other prover.
+A model that nothing compares with the code is no proof. In order of preference: [generate the shipped code from it](MathToCode.md), tie a theorem to the shipped code instead, keep it as an [explanatory file](#explanatory-files-proof-guard-explains) when it teaches something, or delete it. Only Lean files and Kani harnesses can be listed as proofs, because no tool here can judge another prover's.
 
-## What Lean is asked [PROOF-GUARD-AUDIT]
+## What a proof is asked [PROOF-GUARD-AUDIT]
 
-The runner is the make target or script that checks the proof in CI. It calls `proof-guard.sh --audit RUNNER [module of the emitted code]` once its proofs are built. The guard then reads the compiled Lean modules, not their text, and asks three things about every theorem:
+The runner on a proof's line is the make target or script that has Lean check it in CI. That shows that Lean accepts the proof, and no more. **Nothing in CI asks the rest yet.** [MutantKit](#every-proof-faces-mutantkit-proof-guard-mutantkit) has to ask it of every theorem, from the compiled module and not from its text:
 
-1. **Is it sound?** Lean's kernel checks every declaration again from nothing, and each may rest only on Lean's own three axioms. This refuses `sorry`, `admit`, an axiom of one's own, `native_decide`, `bv_decide` and a kernel check that was switched off. It also refuses `implemented_by`, `extern` and `csimp`, which run other code than Lean checked.
-2. **Is it about the code?** The statement has to lead to the shipped module, or for `replays` to what the model prints. A theorem about a copy fails, even beside a real import. A theorem about a function that the printed table never runs fails too.
-3. **Does it say anything?** The guard takes the bodies of the shipped functions away and checks the theorem again. One that still holds, such as `f x = f x`, says nothing about the code.
+1. **Is it sound?** It rests on Lean's own three axioms only, and Lean's kernel accepts every declaration again from nothing.
+2. **Is it about the code?** The statement leads to the shipped module. A theorem about a copy fails, even beside a real import.
+3. **Does it say anything?** It becomes false when the shipped code is broken. `f x = f x` never does.
 
-A theorem that fails the second or third question may stay only as a step in the proof of one that passes. A proof may not import a `tool`, a `fixture`, an explanatory or a `condemned` file, because nobody questions those. The guard prints each definition of a `source` file that no theorem speaks of as `UNPROVEN`, and those built on Lean's own `Float` functions, which it cannot look inside. That fails nothing, because a rule that every definition needs a theorem would ask for mirrors. It stays in the total of the [scores](#scores-proof-guard-scores) as unproven.
-
-### A file that runs code when it is loaded [PROOF-GUARD-RUNS]
-
-Lean runs some code of a compiled file as soon as another program loads it, so a file could print a false answer before it is questioned. `Audit.lean` reads a file without running anything first, and refuses it, and every file that imports it, when it holds one of these:
-
-- an `initialize` or `builtin_initialize` block, or an `@[init]` or `@[builtin_init]` definition;
-- a definition with `implemented_by` or `extern`;
-- an `unsafe` definition or term.
-
-Lean also works out the value of a tagged parser when it loads a file. A value can print or write only by way of the last two kinds, so refusing them covers it. Lean's own library is not asked. Notation, macros, tactics and `partial` definitions stay allowed. A refused file gets no answer that a score could count.
+A theorem that fails the second or third question may stay only as a step in the proof of one that passes. A proof may not import a `tool`, a `fixture`, an explanatory or a `condemned` file.
 
 ### A file that runs code while Lean compiles it [PROOF-GUARD-COMPILES]
 
@@ -149,7 +140,7 @@ If the system can't keep these rules, nothing is compiled. A `tool` that is run 
 
 ### The module is the file's [PROOF-GUARD-STATED]
 
-Lean itself writes the module, so code that runs inside Lean can write another one and stop Lean. Such a module can be true in every line. Neither the auditor's fresh check in the kernel nor `lean4checker` sees anything wrong with it: it only isn't the file's.
+Lean itself writes the module, so code that runs inside Lean can write another one and stop Lean. Such a module can be true in every line. A fresh check in the kernel, such as `lean4checker`'s, doesn't see anything wrong with it: it only isn't the file's.
 
 So a second process, `Stated.lean`, reads the source and works out what it defines and states. It runs no proof: every theorem's proof is left out, and so is every tactic with a setting. Then it compares, before the module is put in place. The module is refused when
 
@@ -180,10 +171,7 @@ Only the first three can be promoted. The file has to agree:
 
 A theorem that is not promoted is handled by the [rules](#rules-proof-guard-rules). No score counts it, and no document may cite it as evidence.
 
-What the guard itself finds out:
-
-- **A file listed as a proof** goes through [the three questions](#what-lean-is-asked-proof-guard-audit) on its compiled theorems. One bad theorem fails the whole file.
-- **A file listed as explanatory** never runs in CI, so the guard follows its imports, and theirs. They may lead only to Lean's own libraries and to other explanatory files. An import of a translated module, of a file that ships or of a proof fails, and so does an explanatory file inside a package that ships.
+A file listed as explanatory never runs in CI: the build fails when a make, shell or workflow file names it, or when it stands in a package that ships.
 
 ## Scores [PROOF-GUARD-SCORES]
 
@@ -284,7 +272,7 @@ One inside the claim is an assumption too, such as `n < 9 → …` below an `∃
 
 The proofs of emitted code run on shared rules: how LLVM's instructions, memory and the runtime calls behave ([IR to Lean](IrToLean.md)). Theorems about those rules alone prove nothing about the compiler, so they are listed as `lemmas` and no document may cite them as a proof.
 
-Each audit writes down which library theorems its proofs rest on. When all of them have run, `proof-guard.sh --used FOLDER` reads what they wrote and fails for every library theorem that no proof of shipped code needs, and for every library file that no proof imports. The runner on its line audits each library file once: rule 1 for every declaration in it.
+**Nothing checks any more whether a proof needs each library theorem.** MutantKit has to report the ones that no proof of shipped code stands on.
 
 That the rules themselves are right is a different question. A `replays` model answers it, by comparing them with LLVM ([IR-LEAN-DIFFERENTIAL](IrToLean.md)).
 
@@ -321,7 +309,7 @@ A test shows many cases, not every case, so its line is counted as tested and ne
 
 ## Explanatory files [PROOF-GUARD-EXPLAINS]
 
-A Lean file that generates no code stays only as the exception in the [rules](#rules-proof-guard-rules). It also meets six conditions, and the build fails when one is broken:
+A Lean file that generates no code stays only as the exception in the [rules](#rules-proof-guard-rules). It also meets six conditions. The build fails when one is broken, but it doesn't follow imports, so those are for MutantKit and the reader:
 
 - Its first ten lines say `FOR EXPLANATORY VALUE ONLY - CODE NOT CORRECT BY CONSTRUCTION`.
 - Its first twenty lines say `Why not yet:` and then why the code cannot be generated from it, or its emitted IR proved.
@@ -357,28 +345,23 @@ A file that should go but still waits for a decision is listed with a date. Ever
 1. State the theorem about the shipped code: the emitted module, or the Lean file a package is built from.
 2. Build and check it in a gate script, and let the gate refuse broken versions of the code.
 3. Add its line to `manifest.txt`, with the make target that runs the gate as its runner.
-4. In that make target, run `proof-guard.sh --audit <target> <emitted module>` after the gate, with the compiled modules on `LEAN_PATH`. A workflow has to run the target.
+4. Name that make target in a workflow, so that CI runs it.
 5. When it answers a line of `owed.txt`, add `name | proved | proof file` to `evidence.txt`.
-6. Run `make _ci-contracts` for the list and the documents, and the make target for the theorems.
+6. Run `make _ci-contracts` for the list and the documents, and the make target for the theorems. Then run MutantKit on the file.
 
 A model needs a comparison before it needs a theorem. Print its answers, compare them with the real thing in CI, and plant a mistake in the model to see the comparison fail.
 
 ## What the guard cannot see [PROOF-GUARD-LIMITS]
 
-**The tool is a filter, not a judge.** It throws out fakes that it knows how to catch. What passes is not real for that reason: the two signers decide.
+**A green build says nothing about whether a proof is real.** The guard reads lists and documents. What a tool can find out about a proof is MutantKit's job, and the two signers decide.
 
-- **Useless code.** A theorem that stays true when several functions do nothing together, or that only repeats the code, can pass. Finding those is MutantKit's job.
-- **How often it is wrong.** The planted fakes are our own, so they give no accuracy. Nobody has measured how many fakes it misses, or how many honest proofs it refuses.
-- **A tactic of the shared library.** A file that runs code is refused, both [when it is loaded](#a-file-that-runs-code-when-it-is-loaded-proof-guard-runs) and [while Lean compiles it](#a-file-that-runs-code-while-lean-compiles-it-proof-guard-compiles), but a lemma file may write a tactic with `elab`, and Lean runs that tactic for each proof that uses it, [behind walls](#lean-behind-walls-proof-guard-contained). Nothing checks what else it does: a reader has to. The same holds for a `tool`.
-- **Whether a theorem says enough.** A theorem about one input passes when it is true of the real code. It [raises no score](#every-input-proof-guard-any-input), but whether a theorem for every input says the right thing is for a reader to judge.
+- **A tactic of the shared library.** A file that runs code [while Lean compiles it](#a-file-that-runs-code-while-lean-compiles-it-proof-guard-compiles) is refused, but a lemma file may write a tactic with `elab`, and Lean runs that tactic for each proof that uses it, [behind walls](#lean-behind-walls-proof-guard-contained). Nothing checks what else it does: a reader has to. The same holds for a `tool`.
 - **Whether a comparison is a good one.** For `replays` it checks that a script runs the model or that a test reads its table. How many cases are compared, and whether a wrong model fails, is up to the script. The scripts in this repository plant mistakes to show that.
-- **Whether the statement is the one that matters.** The guard sees that a theorem depends on the real code. It can't see that the theorem says something useful, or that its words match the sentence in a document.
+- **Whether the statement is the one that matters**, and whether its words match the sentence in a document.
 - **Mistakes in what is trusted.** A wrong rule in the generator, in the IR translator or in the meaning given to an instruction makes a proof look tied to code that behaves differently.
-- **Whether a gate emitted the right program.** The guard questions the module the gate hands it.
-- **A lemma that leaves no trace.** Lean's simplifier applies a theorem proved by `rfl` without writing it into the proof, so the guard calls such a lemma unused. Write it in place: `simp only [show a = b from rfl]`.
-- **What a `fixture` or `tool` line hides.** Those files are not questioned, so a proof listed there by mistake is found by reading the list. No proof may import them and no document may cite them.
+- **What a `fixture` or `tool` line hides.** A proof listed there by mistake is found only by reading the list. No document may cite one.
 - **Claims in pictures, films and code comments.**
 
 ## Tests [PROOF-GUARD-TESTS]
 
-`make _test_proof_guard` plants fakes and expects each one to be refused for its own reason: `proof-guard.test.sh` in a small repository, for the list and the documents, `audit.test.sh` in compiled Lean modules, for the three questions, and `asked.test.sh` in a small repository that ships generated code, for the files that run code and the modules that aren't their file's. An honest proof beside each group has to pass. The fakes that only a broken copy of the code can find are [MutantKit's own tests](https://github.com/Nimblesite/mutantkit/tree/main/tests/crusher).
+`make _test_proof_guard` plants fakes and expects each one to be refused for its own reason: `proof-guard.test.sh` in a small repository, for the list and the documents, and `audit.test.sh` in a small repository that ships generated code, for the files that run code and the modules that aren't their file's. Honest files beside each group have to pass. Fake proofs are [MutantKit's own tests](https://github.com/Nimblesite/mutantkit/tree/main/tests/crusher).

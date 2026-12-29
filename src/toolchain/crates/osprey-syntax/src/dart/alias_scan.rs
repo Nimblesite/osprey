@@ -5,12 +5,15 @@
 //! summary changes, and once more for what to refuse.
 use super::alias_caches::Cache;
 use super::alias_frames::{Declared, Frame};
-use super::alias_heap::Heap;
+use super::alias_heap::{Heap, Names};
+use super::alias_later::Uses;
 use super::alias_literals::{Active, Literal};
 use super::alias_operands::{is_operands, Waiting};
 use super::alias_project::{top_level_variables, Code, Project};
+use super::alias_replays::Replays;
 use super::alias_roles::Role;
 use super::alias_summaries::Effects;
+use super::alias_telling::Telling;
 use super::alias_things::{Obj, Objs, Slot, Thing, Things};
 use super::alias_told::{Cell, Place, Stands};
 use super::alias_types::Value;
@@ -71,6 +74,10 @@ pub(super) struct Building {
     pub(super) summary: Summary,
     /// What things held at each place it ends.
     pub(super) exits: Vec<Point>,
+    /// What names hold around a literal that is met, and what its own do where
+    /// it calls something.
+    pub(super) around: Option<Names>,
+    pub(super) holds: Objs,
 }
 
 impl Building {
@@ -81,6 +88,20 @@ impl Building {
             outer,
             summary: Summary::default(),
             exits: Vec::new(),
+            around: None,
+            holds: Objs::new(),
+        }
+    }
+
+    /// Notes what the names of the literal hold where it calls something.
+    pub(super) fn calls(&mut self, names: &Names) {
+        let Some(around) = &self.around else {
+            return;
+        };
+        for (name, held) in names.iter() {
+            if around.get(name) != Some(held) && !self.holds.has_all(held) {
+                self.holds.extend(held);
+            }
         }
     }
 }
@@ -92,6 +113,15 @@ pub(super) struct Point {
     pub(super) reached: bool,
 }
 
+/// The work of a scan: each function scanned and each literal run, in order.
+#[cfg(test)]
+#[derive(Debug, Default)]
+pub(super) struct Work {
+    pub(super) scans: Vec<usize>,
+    /// By the site of the literal.
+    pub(super) runs: Vec<usize>,
+}
+
 pub(super) struct Scan<'p> {
     pub(super) project: &'p Project<'p>,
     pub(super) things: Things,
@@ -99,7 +129,7 @@ pub(super) struct Scan<'p> {
     /// The functions that call each function.
     pub(super) callers: Vec<BTreeSet<usize>>,
     pub(super) current: usize,
-    /// Whether the summaries are settled, so that this scan says what to refuse.
+    /// Whether it says what to refuse, not only which fields are changed.
     pub(super) reporting: bool,
     pub(super) refused: Vec<Refused>,
     /// Names given another value after their first.
@@ -112,6 +142,8 @@ pub(super) struct Scan<'p> {
     pub(super) building: Vec<Building>,
     pub(super) literals: BTreeMap<usize, Rc<Literal<'p>>>,
     pub(super) frames: Vec<Frame<'p>>,
+    /// How much things held after what code can't come to was last left out.
+    pub(super) swept: usize,
     /// The name an assignment is about to give another value.
     pub(super) rebinding: Option<Cell>,
     /// What waits for the rest of the expressions around.
@@ -151,8 +183,11 @@ pub(super) struct Scan<'p> {
     pub(super) quiet: usize,
     /// The type a collection gives each untyped parameter of a callback.
     pub(super) given_types: BTreeMap<usize, DartType>,
-    /// What things held once each function literal had run elsewhere.
-    pub(super) replayed: BTreeMap<usize, Heap>,
+    /// What function literals did when they ran elsewhere.
+    pub(super) replays: Replays,
+    /// What it did so far, for the test that nothing is done twice.
+    #[cfg(test)]
+    pub(super) work: Work,
     /// For each `try` body around: how many frames are around it, and what
     /// things may hold where a `throw` leaves it.
     pub(super) thrown: Vec<(usize, Point)>,
@@ -160,12 +195,16 @@ pub(super) struct Scan<'p> {
     pub(super) object_params: Objs,
     /// The number of each role a new thing has had in a summary.
     pub(super) roles: BTreeMap<Role, usize>,
+    /// Which names each piece of the program uses.
+    pub(super) uses: Uses,
+    /// What is known while changes that others make are told.
+    pub(super) telling: Option<Telling>,
     /// The last call or statement the scan came to.
     pub(super) near: Position,
 }
 
 impl<'p> Scan<'p> {
-    pub(super) fn new(project: &'p Project<'p>, files: usize) -> Self {
+    pub(super) fn new(project: &'p Project<'p>) -> Self {
         let functions = project.functions.len();
         Self {
             project,
@@ -174,13 +213,14 @@ impl<'p> Scan<'p> {
             callers: vec![BTreeSet::new(); functions],
             current: 0,
             reporting: false,
-            refused: (0..files).map(|_| Refused::default()).collect(),
+            refused: (0..functions).map(|_| Refused::default()).collect(),
             rebound: BTreeSet::new(),
             grown: BTreeSet::new(),
             class: None,
             building: Vec::new(),
             literals: BTreeMap::new(),
             frames: Vec::new(),
+            swept: 0,
             rebinding: None,
             waiting: Vec::new(),
             stands_for: BTreeMap::new(),
@@ -201,10 +241,14 @@ impl<'p> Scan<'p> {
             inlined: 0,
             quiet: 0,
             given_types: BTreeMap::new(),
-            replayed: BTreeMap::new(),
+            replays: Replays::default(),
+            #[cfg(test)]
+            work: Work::default(),
             thrown: Vec::new(),
             object_params: Objs::new(),
             roles: BTreeMap::new(),
+            uses: Uses::default(),
+            telling: None,
             near: Position::default(),
         }
     }
@@ -212,8 +256,7 @@ impl<'p> Scan<'p> {
     /// What the file of the function the scan is in is refused, once the
     /// summaries are settled.
     pub(super) fn refusals(&mut self) -> Option<&mut Refused> {
-        let function = self.project.functions.get(self.current)?;
-        let refused = self.refused.get_mut(function.file);
+        let refused = self.refused.get_mut(self.current);
         refused.filter(|_| self.reporting && self.quiet == 0)
     }
 
@@ -228,6 +271,11 @@ impl<'p> Scan<'p> {
             return Summary::default();
         };
         self.current = id;
+        #[cfg(test)]
+        self.work.scans.push(id);
+        if let Some(refused) = self.refused.get_mut(id) {
+            *refused = Refused::default();
+        }
         self.class = function.class;
         self.literals.clear();
         self.stored.clear();
@@ -236,7 +284,8 @@ impl<'p> Scan<'p> {
         self.torn.clear();
         self.applied.clear();
         self.ran.clear();
-        self.replayed.clear();
+        self.replays = Replays::default();
+        self.swept = 0;
         self.inlined = 0;
         // An assignment or an operator gives its argument without a call.
         let name = &function.name;
@@ -360,6 +409,7 @@ impl<'p> Scan<'p> {
     /// The function the scan was in, and what things held where it ended.
     pub(super) fn built(&mut self) -> (Summary, Vec<Point>) {
         let building = self.building.pop();
+        self.replays.left_in(self.building.len());
         building.map_or_else(Default::default, |building| {
             (building.summary, building.exits)
         })
@@ -420,7 +470,7 @@ impl<'p> Scan<'p> {
             return self.waits(name);
         }
         for frame in self.frames.iter().rev() {
-            if frame.uses(name, cache) {
+            if frame.uses(name, cache, &self.uses) {
                 return true;
             }
             if frame.declares(name).is_some() {

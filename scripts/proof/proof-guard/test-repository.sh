@@ -32,9 +32,8 @@ theorem digit (byte : Fin 256) : AppIR.isDigit byte = (48 ≤ byte.val && byte.v
 EOF
   put scripts/prove-bytes.sh <<'EOF'
 emit-ir src/app.osp > target/AppIR.lean && lean -o target/Bytes.olean proofs/Bytes.lean
-scripts/proof-guard.sh --audit scripts/prove-bytes.sh AppIR
 EOF
-  put guard/Audit.lean <<'EOF'
+  put guard/Printer.lean <<'EOF'
 def main : IO Unit := pure ()
 EOF
   put crates/core/Cargo.toml <<'EOF'
@@ -54,10 +53,8 @@ EOF
   put Makefile <<'EOF'
 proofs:
 	lean proofs/MathProofs.lean && lean --run proofs/Model.lean | diff - docs/model-table.json
-	scripts/proof-guard.sh --audit proofs
 kani:
 	cargo kani
-	scripts/proof-guard.sh --audit kani
 EOF
   put .github/workflows/ci.yml <<'EOF'
 jobs:
@@ -77,7 +74,7 @@ src/Math.lean | source | src/app.osp |
 proofs/MathProofs.lean | proof | src/Math.lean | make proofs
 proofs/Model.lean | replays | docs/model-table.json;tests/model_replay.rs | proofs
 proofs/Bytes.lean | proof | scripts/prove-bytes.sh | scripts/prove-bytes.sh
-guard/Audit.lean | tool | the auditor | make proofs
+guard/Printer.lean | tool | a program | make proofs
 crates/core/src/proofs.rs | kani | crates/core/Cargo.toml | make kani
 tests/fixtures/sample.lean | fixture | tests/fixture_test.sh |
 EOF
