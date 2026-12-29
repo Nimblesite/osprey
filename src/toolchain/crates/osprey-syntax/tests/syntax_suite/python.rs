@@ -503,5 +503,8 @@ fn python_rejects_unsupported_semantics_at_original_source_positions() {
     ]);
 }
 
+#[path = "python/keywords.rs"]
+mod keywords;
+
 #[path = "python/lowering.rs"]
 mod lowering;
