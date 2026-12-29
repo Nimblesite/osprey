@@ -14,10 +14,10 @@
 
 ## ♻ Code
 
-- 🐛 Duplication, dead code, unused imports and stale comments = bugs. Fix on sight
-- 🔎 [deslop](https://deslop.live/docs/for-ai/): `find-similar` before writing, `top-offenders` after. Stay 0.1 points under `max_duplication_percent` in `.deslop.toml`; used up → remove duplication in the same commit ([DESLOP-HEADROOM])
+- 🐛 Duplication, dead code and stale comments = bugs. Fix on sight
+- 🔎 [deslop](https://deslop.live/docs/for-ai/): `find-similar` before writing, `top-offenders` after. Stay ≥ 0.1 points under `max_duplication_percent` in `.deslop.toml`; used up → remove duplication in the same commit ([DESLOP-HEADROOM])
 - ✂ Files < 500 LOC, functions < 20 LOC. Pure functions, named constants, ❌ placeholders
-- 🚨 Important lints = errors
+- 🚨 Lint warnings = errors. Read them, fix them all, ❌ suppress
 - 💥 Refactors: violent, immediate, no back-compat
 - 📦 Few third-party dependencies: delete unused, add none without need
 - 🐍 Scripts = Python flavor: `.py` starting with `# osprey: flavor=python`, run with `osprey`, math in Lean ([MATH-CODE](docs/specs/tooling/MathToCode.md#math-to-code-math-code)). CPython only where Osprey can't, such as a package oracle in a throwaway virtualenv
@@ -33,7 +33,8 @@
 
 - 🚨 Before writing, signing, scoring or reporting one: [what makes a proof real](docs/specs/tooling/ProofGuard.md#-invariant-what-makes-a-proof-real-)
 - 📜 The proof is the spec: code that doesn't match it has a bug. [Which proofs stay and which go](docs/specs/tooling/ProofGuard.md#rules-proof-guard-rules)
-- 🏭 Whatever can be generated from a definition proven with Osprey's proof kernel MUST be, even if it takes longer ([CORRECT-BY-CONSTRUCTION](docs/specs/tooling/MathToCode.md#correct-by-construction-correct-by-construction))
+- 🧬 EVERY proof is exposed to [MutantKit](https://github.com/Nimblesite/mutantkit), no exceptions: fails or can't be decided → out ([PROOF-GUARD-MUTANTKIT](docs/specs/tooling/ProofGuard.md#every-proof-faces-mutantkit-proof-guard-mutantkit))
+- 🏭 Whatever Osprey's proof kernel can verify MUST be verified, even if it takes longer: generated from a proven definition where possible, else proven on the emitted IR ([CORRECT-BY-CONSTRUCTION](docs/specs/tooling/MathToCode.md#correct-by-construction-correct-by-construction))
 - 🧮 Always name the [score](docs/specs/tooling/ProofCoverage.md#the-two-scores-proof-coverage-scores). ❌ Add or average scores, ❌ count one example program's proof in any
 - ✍️ A proof counts only when the tool passes it and [two agents have signed it](docs/specs/tooling/ProofGuard.md#two-signatures-proof-guard-signed)
 - 📈 Scores are measured, never typed, and [only go up](docs/specs/tooling/ProofCoverage.md#the-ratchet-proof-coverage-ratchet). Added a proof → `make -C src/osprey/examples/proof proof-coverage-record`. Counts must [match the gates' runs](docs/specs/tooling/ProofCoverage.md#accuracy-the-measure-agrees-with-the-proof-runs-proof-coverage-crosscheck)
@@ -51,8 +52,8 @@
 
 ## 📈 Quality, docs, cost
 
-- 📈 Leave the software better every session: less code, stricter analysis, current tools and packages, more coverage, mutants killed and proofs
-- 🏁 Finish the unfinished: UI defects, GitHub issues, disagreeing specs, plans, tests, code and docs
+- 📈 Leave the software better every session: less code, reshaped to these rules, stricter analysis, current tools and packages, more coverage, proofs and killed mutants (assertions, input permutations)
+- 🏁 Finish the unfinished: UI/UX defects, user sentiment in GitHub issues, disagreeing specs, plans, tests, code and docs
 - 📣 Website docs: simpler, sharper, SEO tuned to Google Trends, page metadata current
 - 💰 Minimize spend: profile hot paths, shorten CI, cut cloud, Supabase, GitHub and AI bills
 - 🪙 Tokens: check file size first, grep before reading, smallest diff
@@ -62,16 +63,16 @@
 
 ## 🗂 Repositories
 
-- 🧰 `make help` first: entry points are commented [`Makefile`](Makefile) targets
-- 📖 Read `.agents/rules/<area>.md` for the files you touch. Changed a skill → `node scripts/ci/link-skills.mjs`
-- 🏗 `src/osprey/` = Osprey, `src/toolchain/` = Rust, C, TypeScript and their build ([REPO-ROOT-LAYOUT])
-- 🔐 Locked root: ❌ new files or logs
-- 🦀 Cargo runs in `src/toolchain`; artifacts stay in root `target/`
-- 📦 ❌ Build output in git: binaries, `.wasm`, archives, bundles, minified or inlined scripts, base64 builds, `build/`, `dist/`. Gitignore, share as CI artifacts, delete on sight ([REPO-NO-ARTIFACTS])
-- 🪓 [Split repositories](docs/specs/ecosystem/RepoSplit.md): only CI tests depend on them
-- 🐤 Broke a canary → fix that repository's `main` first. Can't → trip it in [`canary-breaker.txt`](scripts/ci/canary-breaker.txt), with its issue ([REPO-SPLIT-CANARY-BREAKER])
-- 🪟 Native apps live in [osprey-native](https://github.com/Nimblesite/osprey-native) with their tests ([REPO-SPLIT-NATIVE-APPS]). Here: two smoke journeys each (`make canaries`)
-- 🚚 Move an app → all its tests join its new required CI, same change
+- 🧰 `make help` first, also for usage questions: entry points = commented [`Makefile`](Makefile) targets
+- 📖 Read your files' `.agents/rules/<area>.md`. Changed `.agents/skills/` → `node scripts/ci/link-skills.mjs`
+- 🏗 `src/osprey/` = Osprey and packages, `src/toolchain/` = Rust, C, TypeScript, their build ([REPO-ROOT-LAYOUT])
+- 🔐 Root holds only docs, `Makefile`, `coverage-thresholds.json`: ❌ new files, logs
+- 🦀 Cargo: `src/toolchain` or `--manifest-path`; artifacts in root `target/`
+- 📦 ❌ Build output in git: binaries, `.wasm`, archives, bundles, minified or inlined scripts, base64 builds, `build/`, `dist/`. Generate while building, gitignore, share as CI artifacts, delete on sight ([REPO-NO-ARTIFACTS])
+- 🪓 [Split repositories](docs/specs/ecosystem/RepoSplit.md): only CI tests need them
+- 🐤 Broke a canary → fix its `main` first. Red there, unfixable here → [`canary-breaker.txt`](scripts/ci/canary-breaker.txt), with issue ([REPO-SPLIT-CANARY-BREAKER])
+- 🪟 Native apps, tests, CI: [osprey-native](https://github.com/Nimblesite/osprey-native) ([REPO-SPLIT-NATIVE-APPS]). Here: two smoke journeys per app per platform (`make canaries`)
+- 🚚 Moved app → all its tests join its new required CI, same change
 - 🧩 ❌ Workbench code here, only its bundling scripts, suspended ([#561](https://github.com/Nimblesite/osprey/issues/561), [EDITOR-VSIX-WORKBENCH](docs/specs/tooling/EditorIntegration.md#workbench-in-the-vsix-editor-vsix-workbench))
 
 ## 🚥 Git, CI, releases
@@ -85,13 +86,13 @@
 
 ## 🤝 Other agents and the user [TMC-SYNC]
 
-- 🏷 Name = repo + harness + number: `OspreyClaude1`. Delete a pi's when it exits
-- 🔄 Read Too Many Cooks (TMC) every turn, at least every 5 minutes
-- 🧑‍✈️ Captain holds lock `captain:osprey` (factory: `factory:<F>`). Its `plan` lists step and `open:` jobs
+- 🏷 Name = repo + harness + number: `OspreyClaude1`; delete exited pis'
+- 🔄 Read Too Many Cooks (TMC) every turn, ≤ 5 minutes, also while waiting
+- 🧑‍✈️ Captain holds lock `captain:osprey` (factory: `factory:<F>`); its `plan` lists step, `open:` jobs
 - 🙋 Claim a job first: `STEP <skill>/<step> <name> CLAIM <job>`. Finished → `PASS|FAIL|DONE @ <SHA>`
-- 🚦 Next step only on its `GO <skill>/<step> @ <SHA>`
-- 🥧 Simple work → pi, always `zai/glm-5.4`. Review every line, own its breaks
+- 🚦 Next step only on its `GO <skill>/<step> @ <SHA>`, sent once all agents reported
+- 🥧 Simple work → pi, always `zai/glm-5.4`. Review every line, fix its breaks
 - 🔎 Read-only research → pi: `pi -p --no-session --model zai/glm-5.4 --tools read,grep,find,ls "<question>"`
-- 📱 User = last resort, only for what no agent can do: passkey, new registry package or project, genuine decision. One iMessage with exact link and step, ❌ chat reply. Keep working ([USER-ACTION-IMESSAGE])
-- 🔬 First prove it works: open the link, check every step
+- 📱 User = last resort, only for what no agent can do: passkey, new registry package or project, genuine decision. One iMessage at once: exact link, step. ❌ Chat reply. Keep working ([USER-ACTION-IMESSAGE])
+- 🔬 ❌ Ask before you opened the link and proved every step
 - 💬 Replies ≤ 2 sentences

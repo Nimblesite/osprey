@@ -19,7 +19,7 @@ argument-hint: "easy | hard"
 1. **Find loose work:** `git status --short`, `git stash list`, `git branch --no-merged HEAD`, `git branch -r --no-merged HEAD`, and open PRs from `gh pr list --author @me`.
 2. **Pick the branch:** the current feature branch; on `main`, create one (`git switch -c <topic>`).
 3. **Merge it all in:** commit uncommitted files (explicit paths; another agent's files only after its TMC owner commits them or ignores a 10-minute deadline), `git stash pop` each stash and commit it, `git merge` each unmerged branch. Resolve conflicts by keeping both changes' intent; build after each merge.
-4. **Push and prune:** the captain pushes ([CI-PUSH-LOCK]), then delete every branch now merged into it, local and remote (`git branch -d`, `git push origin --delete`), and close their superseded PRs with a comment naming the branch that carries them.
+4. **Push and prune:** push, or during a freeze let the captain push ([CI-PUSH-LOCK](../../../docs/plans/delivery/ci-reliability.md)), then delete every branch now merged into it, local and remote (`git branch -d`, `git push origin --delete`), and close their superseded PRs with a comment naming the branch that carries them.
 
 ## 1. Gather candidates
 
