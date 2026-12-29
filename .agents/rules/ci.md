@@ -25,5 +25,5 @@ paths:
 - 🌿 ❌ Delete, retarget or change `dependabot-upgrades` unless the user says so ([GITHUB-DEPENDABOT])
 - 🧮 [Proof scores and ratchet](../../docs/specs/tooling/ProofCoverage.md#the-ratchet-proof-coverage-ratchet): `make _test_proof_coverage` after every IR-to-Lean gate. ❌ Skip, reorder, soft-fail or loosen it, ❌ delete an `ir_proved` entry
 - 📖 ❌ Explanatory proofs in CI
-- 🧾 The rules of `AGENTS.md` that files, workflows and commits show are held by `make _repo-rules` ([CI-REPO-RULES]). Old debt is counted in [`rule-debt.txt`](../../scripts/ci/rule-debt.txt): it only shrinks. Paid some off → `make _rules-record`. ❌ Record a debt that grew: CI compares with `main`
+- 🧾 The rules of `AGENTS.md` that files, workflows and commits show are held by `make _repo-rules` ([CI-REPO-RULES]). Old debt (long files, scripts in other languages, slow jobs) is measured here and on `main`: new or worse debt fails, and there is no list to put it on ([CI-RULE-DEBT])
 - 🎯 New feature → its command and expected result in the [`Makefile`](../../Makefile)

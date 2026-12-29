@@ -169,7 +169,7 @@ Before signatures existed, `main` recorded a percentage and 153 functions for 11
   - Above the floor also fails: `... rose to X% above the floor of Y%`. The PR records `X`, so the gain becomes the new floor.
   - A figure for a kind of unit nothing measured is an error, not a pass. An emitted-IR program at 30% or more with no node fails until it is recorded.
   - A proved symbol missing from the run fails: `EMITTED IR PROOF LOST: <program> :: <symbol>`. A proved symbol missing from `ir_proved` also fails until the PR adds it.
-- **The analysis job** runs `scripts/ci/verify-threshold-ratchet.mjs`. Against `main` it fails a lowered test threshold, a lowered score, a lowered figure that was 30% or more, any `ir_proved` symbol removed, and a project that trades its figures for an exemption.
+- **The analysis job** runs `scripts/ci/verify-threshold-ratchet.mjs`. Against `main` it fails a lowered test threshold, a lowered figure that was 30% or more, a lowered score, any `ir_proved` symbol removed, and a project that trades its figures for an exemption.
 
 ## Accuracy: the measure agrees with the proof runs [PROOF-COVERAGE-CROSSCHECK]
 
