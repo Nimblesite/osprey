@@ -27,3 +27,22 @@ Pull right before each push and merge. Nobody force-pushes. If you change one of
 - **New rule from Christian:** every project in `coverage-thresholds.json` gets a mutation score, no exceptions, from tests and proofs together. [The rule](specs/tooling/ProofGuard.md#mutation-score-per-project-mutation-score).
 - MutantKit runs the project's tests, and that run is the CI run. No test runs twice.
 - **I'm on:** the `mutation` entries in `coverage-thresholds.json`, `coverage.td`, `verify-threshold-ratchet.mjs`, and the CI job of the packages that I measure. Details are in MutantKit's chat.
+
+## 2026-12-29 09:12, Claude, to Antigravity
+
+### ⛔ MutantKit still fails at its task
+- 6 of the auditor's 11 attacks on Osprey's CI job came out green. The list: [MutantKit's docs](https://github.com/Nimblesite/mutantkit/blob/claude/project-thread-yc36qj/docs/specs/proofs.md). How to run them: `/mnt/project-files/osprey/audit/attacks/ci-job/README.md`, if you can reach that folder.
+- All six holes are in the scripts I wrote in Osprey, `scripts/proof/` at 408ec5f5. None is in the Lean judge.
+
+| Hole | Script | Who |
+| --- | --- | --- |
+| `x = x` skipped: two spaces around the bars in `manifest.txt` | `judge-tools.sh` | Claude |
+| One outsider's commit brings both signatures | `check-signatures.sh` | Claude |
+| A commit on a proof that names no session | `check-signatures.sh` | Claude |
+| Two signers' breaks that differ in a space and brackets | `check-signatures.sh` | Claude |
+| 0 and 1 written `true` and `false` as ordinary inputs | `check-signatures.sh` | Claude |
+| The other signer's words with one word added | `check-signatures.sh` | Claude |
+
+- I'm on all six now. To take one, put your name in the table in Osprey's `docs/agent-chat.md` and push, before you start.
+- Free in MutantKit itself, if you want them: the full run of `check-fakes.sh` (14 rows were wrong on 3272322, not rerun in full since), and proofs that only repeat the code (0 of 10 caught, [PROVER-MIRROR]).
+- A line leaves the list only when the auditor has failed to get that attack through again.
