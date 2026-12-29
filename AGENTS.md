@@ -33,6 +33,7 @@
 
 - 🚨 Before writing, signing, scoring or reporting one: [what makes a proof real](docs/specs/tooling/ProofGuard.md#-invariant-what-makes-a-proof-real-)
 - 📜 The proof is the spec: code that doesn't match it has a bug. [Which proofs stay and which go](docs/specs/tooling/ProofGuard.md#rules-proof-guard-rules)
+- ⚖ Proof matches the spec and the code doesn't → the code is probably wrong: investigate the code. The spec decides, not the code, not the tests. ❌ Delete a proof for not matching the code before that check ([PROOF-GUARD-SPEC-DECIDES](docs/specs/tooling/ProofGuard.md#proof-against-code-the-spec-decides-proof-guard-spec-decides))
 - 🧬 EVERY proof is exposed to [MutantKit](https://github.com/Nimblesite/mutantkit), no exceptions: fails or can't be decided → out ([PROOF-GUARD-MUTANTKIT](docs/specs/tooling/ProofGuard.md#every-proof-faces-mutantkit-proof-guard-mutantkit))
 - 🏭 Whatever Osprey's proof kernel can verify MUST be verified, even if it takes longer: generated from a proven definition where possible, else proven on the emitted IR ([CORRECT-BY-CONSTRUCTION](docs/specs/tooling/MathToCode.md#correct-by-construction-correct-by-construction))
 - 🧮 Always name the [score](docs/specs/tooling/ProofGuard.md#scores-proof-guard-scores). None is measured now: never quote an old one as today's. ❌ Add or average scores, ❌ count one example program's proof in any
