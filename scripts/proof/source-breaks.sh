@@ -161,6 +161,8 @@ again; echo >> "$box/$path"; save Change "${signers[1]}"; mkdir "$box/moved"; gi
 sed -i "s#$path#moved/$proof.lean#" "$box/$guard/manifest.txt" "$box/$guard/authors.txt" "$box/$guard/signatures.txt"; save Moved session_01Another
 red "a signer wrote on the proof before somebody else moved it" "${signers[1]}, who wrote on moved/$proof.lean"
 again; sed -i 's/$/ /' "$box/$guard/signatures.txt"; save Signed session_01Another; red "signatures that somebody else brought" "another session committed it"
+again; git -C "$box" update-ref refs/remotes/origin/main honest; sed -i "/${signers[0]}/d" "$box/$guard/signatures.txt"; save "Taken back" "${signers[0]}"
+cp "$box/signatures.log" "$box/$guard/signatures.txt"; save x session_01Another; red "a signature on main that its signer took back, put back by somebody else" "another session committed it"
 again; sed -i 's/$/ /' "$box/$guard/signatures.txt"; save "The signatures of ${signers[0]} and ${signers[1]}" session_01Another; red "signatures that somebody else brought, naming both signers" "another session committed it"
 again; sed -i 's/$/ /' "$box/$guard/signatures.txt"; save Signed "${signers[0]}
 Claude-Session: https://claude.ai/code/${signers[1]}"; red "signatures of two sessions in one commit" "another session committed it"

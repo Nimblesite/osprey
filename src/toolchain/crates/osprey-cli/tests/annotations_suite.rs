@@ -10,6 +10,8 @@ mod outlined;
 #[path = "../../testkit.rs"]
 mod testkit;
 
+#[path = "annotations_suite/python_none_annotations.rs"]
+mod python_none_annotations;
 #[path = "annotations_suite/redundant_annotations.rs"]
 mod redundant_annotations;
 #[path = "annotations_suite/redundant_parameter_annotations.rs"]

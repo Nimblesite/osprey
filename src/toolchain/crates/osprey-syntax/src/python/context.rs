@@ -18,6 +18,8 @@ pub(super) struct Lowerer<'s> {
     pub(super) exports: BTreeMap<String, Position>,
     /// The first `callable(x)` of the file, if it has one.
     pub(super) callable_question: Option<Position>,
+    /// Whether a `return None` of the current `def` read its `-> None`.
+    pub(super) none_was_read: bool,
 }
 
 #[derive(Default)]
@@ -90,6 +92,7 @@ impl<'s> Lowerer<'s> {
             annotations: Vec::new(),
             exports: BTreeMap::new(),
             callable_question: None,
+            none_was_read: false,
         }
     }
 

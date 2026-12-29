@@ -1439,6 +1439,11 @@ the types it published for the untouched program, up to renaming of bound type
 variables. Equal ⇒ redundant. Different, or no solution ⇒ the annotations were
 constraining something and are kept.
 
+A flavor's frontend can read an annotation before inference. In Python flavor,
+`return None` is `Unit` under `-> None` and `Option.None` without it, so the body
+that inference sees already depends on it. Such an annotation is kept. A `-> None`
+that no `return None` reads is judged like any other.
+
 The comparison includes local, lambda, and list types, declared binders,
 operation and handler instantiations, and generalized field or callable
 constraints. It also preserves each dotted call's selected field, free

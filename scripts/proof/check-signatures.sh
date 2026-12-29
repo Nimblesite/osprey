@@ -135,7 +135,7 @@ broken() {
 }
 
 one() {
-  local line fields claim dir gave authors code lazy_code kind other
+  local line fields claim dir gave authors code lazy_code kind other brought
   line=$(sed -n "$1p" "$list") fields=$(rows - <<< "$line")
   [ "$(awk -F' [|] ' '{ print NF }' <<< "$fields")" -ge 11 ] || void "its line does not have every field"
   IFS=$'\t' read -r name function signer proof_hash code_hash patch input lazy given proves valid adds < <(sed 's/ | /\t/g; s/\t\t/\t \t/g' <<< "$fields")
@@ -161,10 +161,10 @@ one() {
   authors=$(wrote "$proof") || void "$authors"
   other=$(wrote "$source") || void "$other"
   [[ "$authors $other" != *"$signer"* ]] || void "the signer wrote on the proof or on the code"
-  # Who brought the line: what main has was checked before it merged.
-  git -C "$root" show "$base:scripts/proof/proof-guard/signatures.txt" 2> /dev/null | grep -xF -- "$line" > /dev/null \
-    || [ "$(by "$(turns "$line" | head -1)")" = "$signer" ] \
-    || void "another session committed it, or nobody did"
+  # Who brought the line: the newest commit of this branch that did, or else main, where that was checked before it merged.
+  brought=$(turns "$line" | head -1)
+  if [ -n "$brought" ]; then [ "$(by "$brought")" = "$signer" ] || void "another session committed it"
+  else git -C "$root" show "$base:$signatures" 2> /dev/null | grep -xF -- "$line" > /dev/null || void "nobody committed it"; fi
   ulimit -s 512000 2> /dev/null || true
   rm -rf "${dir:?}"
   mkdir -p "$dir"

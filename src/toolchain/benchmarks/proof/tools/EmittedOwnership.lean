@@ -52,9 +52,12 @@ def holding : List (Nat × Obj) → St → St
   | (size, obj) :: rest, s =>
     holding rest (s.allocated true size 0 [] obj)
 
-/-- Memory holding one list the caller owns, at allocation 0. -/
-def oneList (xs : List Val) (managed : Bool) : St :=
-  holding [(0, .list xs managed false)] St.empty
+/-- Memory holding one list of scalars, at allocation 0, which the caller alone owns. `room` is how the runtime
+    stores it: `0` for a trie, or else flat, in one run of slots with room for that many elements. -/
+def oneList (xs : List Val) (room : Nat) : St := St.empty.allocated true 0 room [] (.list xs false false)
+
+theorem oneList_good (xs : List Val) (room : Nat) : Good (oneList xs room) :=
+  St.allocated_good St.empty_good true 0 room [] _
 
 theorem holding_good (objs : List (Nat × Obj)) : ∀ {s : St}, Good s → Good (holding objs s) := by
   induction objs with
@@ -68,46 +71,56 @@ def Answers (fuel index : Nat) (args : List Val) (start : St) (result : Seen) : 
   ∃ v next, runFn Emitted.module fuel index args start = .ok (v, next) ∧ seen (v, next) = result ∧
     OwnershipLedger.Clean next.log
 
-/-- Whether the runtime writes one more element into the list `xs` itself: it is a list with one owner, not
-    empty, and its trie has room ([BUILTIN-LIST-APPEND], [MEM-OWNERSHIP-STATIC-SHARING]). If not, the list is
-    copied into a longer one and freed. -/
-def fits (xs : List Val) : Bool := !xs.isEmpty && trieHasRoom xs.length
+/-- Whether the runtime writes one more element into the list `xs` itself, given that the caller alone owns it
+    ([BUILTIN-LIST-APPEND], [MEM-OWNERSHIP-STATIC-SHARING]). A trie must hold an element already and have room; a
+    flat list must have a free slot. If not, the list is copied into a longer one and freed. -/
+def fits (xs : List Val) (room : Nat) : Bool :=
+  if Nat.beq room 0 then !xs.isEmpty && trieHasRoom xs.length else Nat.blt xs.length room
 
-/-- `fn grow(xs, x) = listAppend(xs, x)` over scalars, for every list and every element: the caller sees the
-    longer list and nothing else alive. The old list became it, or was freed exactly once.
+/-- `fn grow(xs, x) = listAppend(xs, x)` over scalars, for every list that the caller alone owns, kept as a trie
+    or flat with any room, and every element: the caller sees the longer list and nothing else alive. The old list
+    became it, or was freed exactly once.
     If false: an append leaks the list it was given, frees it twice, or frees the one it returns. -/
-theorem growScalar (xs : List Val) (x : Int) :
-    Answers 4 Emitted.«grow(ptr,i64)» [.ptr 0 0, .int x] (oneList xs false)
-      ⟨some (.list (xs ++ [.int x]) false false), [.list (xs ++ [.int x]) false false], if fits xs then 0 else 1⟩ :=
-  answers_by_ledger seen (holding_good _ St.empty_good) (by
-    cases xs with
-    | nil => kernel_rfl
-    | cons first rest => kernel_split (fits (first :: rest)))
+theorem growScalar (xs : List Val) (room : Nat) (x : Int) :
+    Answers 4 Emitted.«grow(ptr,i64)» [.ptr 0 0, .int x] (oneList xs room)
+      ⟨some (.list (xs ++ [.int x]) false false), [.list (xs ++ [.int x]) false false],
+        if fits xs room then 0 else 1⟩ :=
+  answers_by_ledger seen (oneList_good xs room) (by
+    cases room with
+    | succ slots => kernel_split (fits xs slots.succ)
+    | zero =>
+      cases xs with
+      | nil => kernel_rfl
+      | cons first rest => kernel_split (fits (first :: rest) 0))
 
-/-- The same function over managed elements: the element moves into the longer list and is not freed with the
-    old one. Of two live blocks, the one made last is seen last. -/
+/-- The same function over managed elements, for every list of them that the caller alone owns. The runtime keeps
+    such a list as a trie, never flat. The element moves into the longer list and is not freed with the old one.
+    Of two live blocks, the one made last is seen last. -/
 theorem growManaged (xs : List Val) :
     Answers 4 Emitted.«grow(ptr,ptr)» [.ptr 0 0, .ptr 1 0] (holding [(0, .list xs true false), (8, .raw)] St.empty)
-      (if fits xs then ⟨some (.list (xs ++ [.ptr 1 0]) true false), [.list (xs ++ [.ptr 1 0]) true false, .raw], 0⟩
+      (if fits xs 0 then ⟨some (.list (xs ++ [.ptr 1 0]) true false), [.list (xs ++ [.ptr 1 0]) true false, .raw], 0⟩
         else ⟨some (.list (xs ++ [.ptr 1 0]) true false), [.raw, .list (xs ++ [.ptr 1 0]) true false], 1⟩) :=
   answers_by_ledger seen (holding_good _ St.empty_good) (by
     cases xs with
     | nil => kernel_rfl
-    | cons first rest => kernel_split (fits (first :: rest)))
+    | cons first rest => kernel_split (fits (first :: rest) 0))
 
-/-- `growWhen(xs, x, enabled)`: on the growing path the caller sees what `growScalar` says; on the other path
-    the list comes back untouched and nothing is freed. -/
-theorem growWhen (xs : List Val) (x : Int) (enabled : Bool) :
-    Answers 16 Emitted.«growWhen(ptr,i64,i1)» [.ptr 0 0, .int x, .int (if enabled then 1 else 0)] (oneList xs false)
+/-- `growWhen(xs, x, enabled)`, for the same lists as `growScalar`: on the growing path the caller sees what
+    `growScalar` says; on the other path the list comes back untouched and nothing is freed. -/
+theorem growWhen (xs : List Val) (room : Nat) (x : Int) (enabled : Bool) :
+    Answers 16 Emitted.«growWhen(ptr,i64,i1)» [.ptr 0 0, .int x, .int (if enabled then 1 else 0)] (oneList xs room)
       (if enabled then ⟨some (.list (xs ++ [.int x]) false false), [.list (xs ++ [.int x]) false false],
-          if fits xs then 0 else 1⟩
+          if fits xs room then 0 else 1⟩
         else ⟨some (.list xs false false), [.list xs false false], 0⟩) := by
   cases enabled with
-  | false => exact answers_by_ledger seen (holding_good _ St.empty_good) (by kernel_rfl)
+  | false => exact answers_by_ledger seen (oneList_good xs room) (by kernel_rfl)
   | true =>
-    refine answers_by_ledger seen (holding_good _ St.empty_good) ?_
-    cases xs with
-    | nil => kernel_rfl
-    | cons first rest => kernel_split (fits (first :: rest))
+    refine answers_by_ledger seen (oneList_good xs room) ?_
+    cases room with
+    | succ slots => kernel_split (fits xs slots.succ)
+    | zero =>
+      cases xs with
+      | nil => kernel_rfl
+      | cons first rest => kernel_split (fits (first :: rest) 0)
 
 end EmittedOwnership
