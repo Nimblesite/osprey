@@ -62,6 +62,9 @@ i = identity 42          // identity<int>
 s = identity "hello"     // identity<string>
 ```
 
+A lambda that a `let` binds is polymorphic in the same way, also inside a
+generic function: each call gives it the type of that call.
+
 `[TYPE-BINDING-ORDER]` Source order does not decide what generalizes. Each top-level
 function is checked after the functions it calls, so a caller defined above
 its helper still uses the caller at several types. Functions that call each

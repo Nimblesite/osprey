@@ -29,6 +29,7 @@ impl Checker {
             list_tys: Vec::new(),
             arm_tys: Vec::new(),
             instantiations: HashMap::new(),
+            let_vars: HashSet::new(),
             methods: crate::methods::Targets::default(),
             resolved_deferred_methods: HashMap::new(),
             application_tys: Vec::new(),

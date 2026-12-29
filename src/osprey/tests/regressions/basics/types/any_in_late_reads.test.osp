@@ -15,6 +15,7 @@ type Held = { maybe: Option<int>, named: Map<string, int> }
 type Makes = { make: fn(int) -> List<int>, rows: fn() -> List<int> }
 
 fn oneToThree() = "int 1, int 2, int 3"
+fn xThenY() = "text x, text y"
 
 let job = Job { prompt: [1, 2, 3], tag: "t" }
 let said = Said { prompt: ["x", "y"] }
@@ -29,9 +30,9 @@ fn kind(x: any) = match x {
     _ => "other"
 }
 
-fn spelled(ids: List<any>) = join(mapList(ids, kind), ", ")
+fn spelled(ids) = join(mapList(ids, kind), ", ")
 fn unwritten(ids) = join(mapList(ids, toString), " ")
-fn total(ids: List<int>) = foldList(ids, 0, max)
+fn total(ids) = foldList(ids, 0, max)
 fn same(x) = x
 
 fn answered(j) = spelled(j.prompt)
@@ -45,7 +46,7 @@ fn shared(j) = {
 test("a list field goes into a slot of List<any>", fn() => {
     let lambda = fn(j) => spelled(j.prompt)
     check("written", oneToThree(), answered(job))
-    check("strings", "text x, text y", answered(said))
+    check("strings", xThenY(), answered(said))
     check("boxes", "int 1, text a", answered(Boxed { prompt: [erased(1), erased("a")] }))
     check("lambda", oneToThree(), lambda(job))
     check("unwritten", "1 2 3", (fn(j) => unwritten(j.prompt))(job))
@@ -55,6 +56,21 @@ test("a list field goes into a slot of List<any>", fn() => {
 test("the same field is still a plain list elsewhere", fn() => {
     check("two reads", "int 1, int 2, int 3; 3", twice(job))
     check("one read", "3; int 1, int 2, int 3; 3", shared(job))
+})
+
+type Rows = { rows: List<List<int>> }
+type Reads = { read: fn(any) -> string }
+
+let rows = Rows { rows: [[1, 2], [3]] }
+
+fn eachRow(r) = join(mapList(r.rows, spelled), "; ")
+fn totals(r) = "${eachRow(r)} ${mapList(r.rows, total)}"
+fn through(j, by: Reads) = join(mapList(j.prompt, by.read), ", ")
+
+test("a callback of List<any> takes the elements of a late field", fn() => {
+    check("callback", "int 1, int 2; int 3", eachRow(rows))
+    check("and a plain one", "int 1, int 2; int 3 [2, 3]", totals(rows))
+    check("from a field", xThenY(), through(said, Reads { read: kind }))
 })
 
 fn deep(n) = spelled(n.job.prompt)
@@ -78,7 +94,7 @@ fn maybe(x: Option<any>) = match x {
     Some { value } => kind(value)
     None => "none"
 }
-fn values(m: Map<string, any>) = spelled(mapValues(m))
+fn values(m) = spelled(mapValues(m))
 fn applied(f: fn(int) -> List<any>) = spelled(f(9))
 fn stored(j) = Box { held: j.prompt }
 fn bound(j) = {
@@ -91,7 +107,7 @@ test("every written slot converts what it is given", fn() => {
     check("map", "int 5", (fn(h) => values(h.named))(held))
     check("function", "int 9, int 9", (fn(m) => applied(m.make))(makes))
     check("field", oneToThree(), spelled(stored(job).held))
-    check("binding", "text x, text y", bound(said))
+    check("binding", xThenY(), bound(said))
 })
 
 fn given(j) -> List<any> = j.prompt
@@ -127,10 +143,10 @@ fn noNumber(_x) -> Result<int, string> = perform Refuse.refuse("a number")
 fn number(_x) -> Result<int, string> = 3
 
 fn aThing(some) -> any = match some { true => anything(0) false => noThing(0) }
-fn aList(some) -> List<any> = match some { true => literal(0) false => noList(0) }
-fn anOption(some) -> Option<any> = match some { true => optional(0) false => noOption(0) }
-fn aMap(some) -> Map<string, any> = match some { true => mapped(0) false => noMap(0) }
-fn aResult(some) -> Result<List<any>, string> = match some { true => worked(0) false => noResult(0) }
+fn aList(some) = match some { true => literal(0) false => noList(0) }
+fn anOption(some) = match some { true => optional(0) false => noOption(0) }
+fn aMap(some) = match some { true => mapped(0) false => noMap(0) }
+fn aResult(some) = match some { true => worked(0) false => noResult(0) }
 fn aNumber(some) = match some { true => number(0) false => noNumber(0) }
 
 fn told(shown) = {

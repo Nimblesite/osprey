@@ -1,0 +1,7 @@
+ok 1 - a lambda returns what each call gives it
+ok 2 - a lambda reads the fields and elements of each argument
+ok 3 - a lambda inside a lambda does the same
+ok 4 - a lambda that is passed on keeps each type
+ok 5 - a fiber, a handler and a recursive call do the same
+1..5
+# tests=5 passed=5 failed=0 skipped=0

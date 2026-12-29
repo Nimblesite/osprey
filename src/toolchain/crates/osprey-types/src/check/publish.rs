@@ -129,7 +129,7 @@ pub(super) fn publish_program(
 ) -> crate::info::ProgramTypes {
     use crate::info::ProgramTypes;
     let call_bindings = if applications {
-        crate::applications::collect(program, &checker.instantiations, &mut checker.ctx)
+        crate::applications::collect(program, &mut checker)
     } else {
         HashMap::new()
     };

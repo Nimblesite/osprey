@@ -207,6 +207,8 @@ pub(crate) struct Checker {
     pub(crate) arm_tys: Vec<(Site, Type)>,
     /// Fresh substitutions at value uses, retained for the effect proof.
     pub(crate) instantiations: HashMap<usize, HashMap<VarId, Type>>,
+    /// The variables that a `let` generalizes: its uses share one value.
+    pub(crate) let_vars: HashSet<VarId>,
     /// Dotted call identity: a field name, or receiver-first function dispatch.
     pub(crate) methods: crate::methods::Targets,
     /// Deferred dotted call sites resolved at one or more instantiations:

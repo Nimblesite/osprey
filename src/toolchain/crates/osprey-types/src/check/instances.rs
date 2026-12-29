@@ -22,7 +22,7 @@ pub(super) fn resolved_instantiations(
             )
         })
         .collect();
-    let mentions = crate::applications::Mentions::of(&substitutions);
+    let mentions = crate::applications::Mentions::of(&substitutions, &checker.let_vars);
     substitutions
         .iter()
         .map(|(site, bindings)| (*site, crate::applications::expanded(bindings, &mentions)))

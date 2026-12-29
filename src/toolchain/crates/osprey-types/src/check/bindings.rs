@@ -93,6 +93,7 @@ impl Checker {
             self.ctx.free_vars(binding_ty, &mut pinned);
         }
         scheme.vars.retain(|v| !pinned.contains(v));
+        self.let_vars.extend(&scheme.vars);
         scheme
     }
 

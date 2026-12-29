@@ -63,19 +63,78 @@ fn record_agreements(
 /// a site's bindings can only rewrite the origin bindings that mention one of
 /// them, so composing through this index visits those alone instead of every
 /// binding of every site.
-pub(crate) struct Mentions<'a>(HashMap<VarId, Vec<(usize, VarId, &'a Type)>>);
+pub(crate) struct Mentions<'a> {
+    origins: HashMap<VarId, Vec<(VarId, &'a Type)>>,
+    /// The different types the uses of a `let` bind each of its variables to.
+    uses: HashMap<VarId, Vec<&'a Type>>,
+    /// Every variable that some use binds.
+    bound: HashSet<VarId>,
+}
 
 impl<'a> Mentions<'a> {
-    pub(crate) fn of(origins: &'a HashMap<usize, Bindings>) -> Self {
-        let mut index: HashMap<VarId, Vec<(usize, VarId, &'a Type)>> = HashMap::new();
-        for (site, origin) in origins {
-            for (var, ty) in origin {
-                for v in crate::ty::vars_of(ty) {
-                    index.entry(v).or_default().push((*site, *var, ty));
+    /// The index of `origins`, where the variables in `lets` belong to `let`
+    /// bindings.
+    pub(crate) fn of(origins: &'a HashMap<usize, Bindings>, lets: &HashSet<VarId>) -> Self {
+        let mut index = Mentions {
+            origins: HashMap::new(),
+            uses: HashMap::new(),
+            bound: origins.values().flat_map(HashMap::keys).copied().collect(),
+        };
+        for (var, ty) in origins.values().flatten() {
+            for v in crate::ty::vars_of(ty) {
+                index.origins.entry(v).or_default().push((*var, ty));
+            }
+            if lets.contains(var) {
+                let uses = index.uses.entry(*var).or_default();
+                if !uses.contains(&ty) {
+                    uses.push(ty);
                 }
             }
         }
-        Mentions(index)
+        index
+    }
+
+    /// Whether `ty` is what every use of a `let` binds its variable `var` to
+    /// under `result`. A lambda called at `string` and at `int` in one instance
+    /// of its function has no single type, also where only the `string` comes
+    /// from that instance ([TYPE-GENERICS-FN]). A function's own variable is
+    /// bound by one call at a time, so its other calls say nothing.
+    fn agree(&self, var: VarId, ty: &Type, result: &Bindings) -> bool {
+        self.uses.get(&var).is_none_or(|uses| {
+            uses.iter()
+                .all(|other| self.fits(&crate::env::subst_vars(other, result), ty))
+        })
+    }
+
+    /// Whether `used` is `ty`, but for variables that nothing binds: the
+    /// element of an empty list that nobody fills is of every type.
+    fn fits(&self, used: &Type, ty: &Type) -> bool {
+        let all = |used: &[Type], tys: &[Type]| {
+            used.len() == tys.len() && used.iter().zip(tys).all(|(used, ty)| self.fits(used, ty))
+        };
+        match (used, ty) {
+            (Type::Var(open), _) if !self.bound.contains(open) => true,
+            (
+                Type::Con { name, args },
+                Type::Con {
+                    name: other,
+                    args: given,
+                },
+            ) => name == other && all(args, given),
+            (
+                Type::Fun { params, ret },
+                Type::Fun {
+                    params: given,
+                    ret: answer,
+                },
+            ) => all(params, given) && self.fits(ret, answer),
+            // A declared record is also written by its name alone.
+            (Type::Con { name, args }, Type::Record { name: other, .. })
+            | (Type::Record { name: other, .. }, Type::Con { name, args }) => {
+                args.is_empty() && name == other
+            }
+            _ => used == ty,
+        }
     }
 }
 
@@ -101,11 +160,10 @@ pub(crate) fn expanded(bindings: &Bindings, mentions: &Mentions<'_>) -> Bindings
 /// when two origins disagree. An origin binding mentioning none of `result`'s
 /// variables is unchanged by it, so only the indexed ones are tried.
 fn replacements(result: &Bindings, mentions: &Mentions<'_>) -> HashMap<VarId, Option<Type>> {
-    let mut tried = HashSet::new();
     let mut candidates: HashMap<VarId, Option<Type>> = HashMap::new();
     for key in result.keys() {
-        for &(site, var, ty) in mentions.0.get(key).into_iter().flatten() {
-            if result.contains_key(&var) || !tried.insert((site, var)) {
+        for &(var, ty) in mentions.origins.get(key).into_iter().flatten() {
+            if result.contains_key(&var) {
                 continue;
             }
             let replacement = crate::env::subst_vars(ty, result);
@@ -119,7 +177,11 @@ fn replacements(result: &Bindings, mentions: &Mentions<'_>) -> HashMap<VarId, Op
                         *candidate = None;
                     }
                 })
-                .or_insert(Some(replacement));
+                .or_insert_with(|| {
+                    mentions
+                        .agree(var, &replacement, result)
+                        .then_some(replacement)
+                });
         }
     }
     candidates
@@ -127,11 +189,11 @@ fn replacements(result: &Bindings, mentions: &Mentions<'_>) -> HashMap<VarId, Op
 
 pub(crate) fn collect(
     program: &Program,
-    sites: &HashMap<usize, Bindings>,
-    ctx: &mut InferCtx,
+    checker: &mut crate::check::Checker,
 ) -> HashMap<usize, Bindings> {
     struct Collector<'a> {
         sites: &'a HashMap<usize, Bindings>,
+        lets: &'a HashSet<VarId>,
         ctx: &'a mut InferCtx,
         index: usize,
         calls: HashMap<usize, Bindings>,
@@ -158,7 +220,9 @@ pub(crate) fn collect(
                     .map(|(v, t)| (*v, self.ctx.apply(t)))
                     .collect();
                 let standalone = matches!(expression, Expr::Identifier(_) | Expr::Path(_));
-                if !standalone || bindings.values().all(|ty| !crate::has_type_var(ty)) {
+                let kept =
+                    |var: &VarId, ty: &Type| self.lets.contains(var) || !crate::has_type_var(ty);
+                if !standalone || bindings.iter().all(|(var, ty)| kept(var, ty)) {
                     drop(self.calls.insert(self.index, bindings));
                 }
             }
@@ -166,13 +230,15 @@ pub(crate) fn collect(
         }
     }
     let mut collector = Collector {
-        sites,
-        ctx,
+        sites: &checker.instantiations,
+        lets: &checker.let_vars,
+        ctx: &mut checker.ctx,
         index: 0,
         calls: HashMap::new(),
     };
     walk_program(program, &mut collector);
-    let origins: HashMap<_, _> = sites
+    let origins: HashMap<_, _> = collector
+        .sites
         .iter()
         .map(|(site, bindings)| {
             (
@@ -184,7 +250,7 @@ pub(crate) fn collect(
             )
         })
         .collect();
-    let mentions = Mentions::of(&origins);
+    let mentions = Mentions::of(&origins, collector.lets);
     collector
         .calls
         .into_iter()

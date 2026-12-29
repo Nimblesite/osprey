@@ -114,3 +114,37 @@ fn a_use_inside_a_generic_function_never_pins_the_lambda() {
         "the shared lambda must stay generic: {lambda:?}"
     );
 }
+
+/// Each instance of `both` calls `same` at its own type and at `int`, so the
+/// lambda has no single type in it ([TYPE-GENERICS-FN]). It was published as
+/// `(string) -> string` for `both("w")`, and read the 3 as an address (#995).
+#[test]
+fn a_lambda_used_at_two_types_in_one_instance_has_neither() {
+    let program = |calls: &str| {
+        published(&format!(
+            "fn both(a) = {{\n    let same = fn(x) => x\n    \"{calls}\"\n}}\nprint(both(\"w\"))\n"
+        ))
+    };
+    let instance = |types: &crate::info::ProgramTypes| {
+        let bindings = types.call_bindings.values();
+        let mut found: Vec<_> = bindings
+            .map(|call| types.specialized(call, Some("both")))
+            .flat_map(|types| site_types(&types.lambdas, (2, 15)))
+            .collect();
+        found.sort();
+        found.dedup();
+        found
+    };
+    assert_eq!(
+        instance(&program("${same(a)}")).first().map(String::as_str),
+        Some("(string) -> string"),
+        "one type is the lambda's own"
+    );
+    for calls in ["${same(a)} ${same(3)}", "${same(3)} ${same(a)}"] {
+        let found = instance(&program(calls));
+        assert!(
+            !found.is_empty() && found.iter().all(|ty| ty != "(string) -> string"),
+            "{calls}: {found:?}"
+        );
+    }
+}
