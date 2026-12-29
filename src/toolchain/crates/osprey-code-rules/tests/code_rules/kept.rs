@@ -180,10 +180,15 @@ fn a_function_with_a_new_name_and_a_new_body_keeps_its_tests() {
     assert!(after(&renamed, &CALLERS.replace("old", "fresh")).1);
 }
 
+/// The shipped functions once `old` has gone.
+fn without_old() -> String {
+    let less = CALLS.replace("old(kept(n))", "kept(n)");
+    less.replace("pub fn old(n: i64) -> i64 { n + 1 }\n", "")
+}
+
 #[test]
 fn a_test_goes_only_when_every_function_it_calls_is_gone() {
-    let less = CALLS.replace("old(kept(n))", "kept(n)");
-    let less = less.replace("pub fn old(n: i64) -> i64 { n + 1 }\n", "");
+    let less = without_old();
     let (report, held) = after(&less, "");
     assert!(
         !held && report.contains("both: this test is gone"),
@@ -205,28 +210,40 @@ fn a_test_goes_only_when_every_function_it_calls_is_gone() {
 /// A test that asks through functions, with what it asks and with less.
 const THROUGH: &str = "#[test]\nfn t() { asks(1); }\nfn asks(x: i64) { assert_eq!(f(x), 2); assert_eq!(f(x + 1), 3); }\n";
 
+/// The same questions, asked by the test itself.
+const DIRECT: &str = "#[test]\nfn t() { assert_eq!(f(1), 2); assert_eq!(f(1 + 1), 3); }\n";
+
+/// The same questions, the second one asked by a function that `asks` calls.
+fn nested() -> String {
+    let all = format!("{THROUGH}fn deep(x: i64) {{ assert_eq!(f(x + 1), 3); }}\n");
+    all.replacen("assert_eq!(f(x + 1), 3);", "deep(x);", 1)
+}
+
+/// Is `new` as good a test file as `old`?
+fn holds(old: &str, new: &str) -> bool {
+    let files = |tests| [MANIFEST, ("c/tests/own.rs", tests)];
+    compare(&files(old), &files(new), "").1
+}
+
+#[test]
+fn a_question_may_move_into_a_function_and_back() {
+    for new in [THROUGH, DIRECT, &nested()] {
+        assert!(holds(THROUGH, new) && holds(DIRECT, new), "{new}");
+    }
+}
+
 #[test]
 fn a_function_that_tests_ask_through_keeps_its_questions() {
-    let holds = |old: &str, new: &str| {
-        let files = |tests| [MANIFEST, ("c/tests/own.rs", tests)];
-        compare(&files(old), &files(new), "").1
-    };
-    let direct = "#[test]\nfn t() { assert_eq!(f(1), 2); assert_eq!(f(1 + 1), 3); }\n";
-    let nested = format!("{THROUGH}fn deep(x: i64) {{ assert_eq!(f(x + 1), 3); }}\n");
-    let nested = nested.replacen("assert_eq!(f(x + 1), 3);", "deep(x);", 1);
-    for new in [THROUGH, direct, &nested] {
-        assert!(holds(THROUGH, new) && holds(direct, new), "{new}");
-    }
     let cut = [
         THROUGH.replace(" assert_eq!(f(x + 1), 3);", ""),
         THROUGH.replace("f(x + 1), 3", "f(x + 1) > 2, true"),
-        nested.replace("assert_eq!(f(x + 1), 3)", "drop(f(x + 1))"),
+        nested().replace("assert_eq!(f(x + 1), 3)", "drop(f(x + 1))"),
     ];
     for new in &cut {
         assert!(!holds(THROUGH, new), "{new}");
     }
     assert!(!holds(
-        direct,
+        DIRECT,
         "#[test]\nfn t() { let e = f(1); assert_eq!(e.is_empty(), false); assert_eq!(f(2), 3); }\n"
     ));
 }

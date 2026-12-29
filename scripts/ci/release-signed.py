@@ -114,8 +114,8 @@ def two():
     return codex("PASS", "2")
 
 
-def cases():
-    line = f"SIGN-OFF release OspreyPi1 PASS @ {SHA}"
+def counted():
+    """How many agents signed, and what the third one says."""
     return [
         case("two agents signed", [one(), two()], True),
         case("nobody signed", [], False),
@@ -125,6 +125,13 @@ def cases():
         case("one blocks it", [one(), two(), signed("OspreyPi1", "BLOCK", "3")], False),
         case("one took it back", [one(), two(), codex("FAIL", "3")], False),
         case("the one who blocked it signed", [codex("BLOCK", "0"), one(), two()], True),
+    ]
+
+
+def unsigned():
+    """Lines that look like a signature and are none."""
+    line = f"SIGN-OFF release OspreyPi1 PASS @ {SHA}"
+    return [
         case("a signature of another commit", [one(), comment(f"SIGN-OFF release OspreyPi1 PASS @ 9{SHA}", "MEMBER", "2", "2")], False),
         case("a signature of a short SHA", [one(), comment("SIGN-OFF release OspreyPi1 PASS @ 12345678", "MEMBER", "2", "2")], False),
         case("a stranger's signature", [one(), comment(line, "NONE", "2", "2")], False),
@@ -141,10 +148,10 @@ def pi(body):
     return comment(body, "MEMBER", "3", "3")
 
 
-def attacks():
-    """Blocks that are not written as the rule says, and signatures that are not what they look like."""
+def blocks():
+    """Blocks that are not written as the rule says."""
     block = f"SIGN-OFF release OspreyPi1 BLOCK @ {SHA}"
-    blocks = [
+    return [
         case("a block that was edited afterwards", [comment(block, "MEMBER", "3", "4")], False),
         case("a block with a reason after it", [pi(f"{block}: memory bug")], False),
         case("a block with its reason in place of the commit", [pi("SIGN-OFF release OspreyPi1 BLOCK: memory bug")], False),
@@ -156,21 +163,38 @@ def attacks():
         case("a block without a name", [pi(f"SIGN-OFF release BLOCK @ {SHA}")], False),
         case("a line that says neither", [pi("SIGN-OFF release OspreyPi1 not yet")], False),
         case("a third agent under a wrong number", [pi(f"SIGN-OFF release OspreyPi01 PASS @ {SHA}")], False),
+    ]
+
+
+def lifted():
+    """A block and the same name's signature, in both orders."""
+    block = f"SIGN-OFF release OspreyPi1 BLOCK @ {SHA}"
+    return [
         case("a block after its lifting", [signed("OspreyPi1", "PASS", "3"), comment(block, "MEMBER", "1", "4")], False),
         case("a block and its lifting at once", [signed("OspreyPi1", "PASS", "3"), pi(block)], False),
         case("a block that was lifted", [pi(f"{block}: memory bug"), signed("OspreyPi1", "PASS", "4")], True),
         case("a lower-case block that was lifted", [pi("sign-off release ospreypi1 block"), signed("OspreyPi1", "PASS", "4")], True),
     ]
-    two_names = comment(f"SIGN-OFF release OspreyClaude1 PASS @ {SHA}\\nSIGN-OFF release OspreyCodex1 PASS @ {SHA}", "MEMBER", "1", "1")
-    return listConcat(mapList(blocks, lambda c: Case(name=c.name, comments=listConcat([one(), two()], c.comments), released=c.released)), [
+
+
+def one_agent():
+    """One agent who looks like two."""
+    two_names = f"SIGN-OFF release OspreyClaude1 PASS @ {SHA}\\nSIGN-OFF release OspreyCodex1 PASS @ {SHA}"
+    return [
         case("one agent under two numbers", [one(), signed("OspreyClaude01", "PASS", "2")], False),
         case("one agent in two spellings", [one(), signed("OspreyCLAUDE1", "PASS", "2")], False),
-        case("one comment for two names", [two_names], False),
-    ])
+        case("one comment for two names", [comment(two_names, "MEMBER", "1", "1")], False),
+    ]
+
+
+def beside_two(c):
+    """The case, with the signatures of two other agents."""
+    return Case(name=c.name, comments=listConcat([one(), two()], c.comments), released=c.released)
 
 
 def every_case():
-    return listConcat(cases(), attacks())
+    planted = mapList(listConcat(blocks(), lifted()), beside_two)
+    return foldList([unsigned(), one_agent(), planted], counted(), listConcat)
 
 
 def is_right(c):
