@@ -48,6 +48,7 @@ enum TokenType {
   TYPE_APPLICATION_AHEAD,
   STRING_START, STRING_END, INTERPOLATION_START, INTERPOLATION_END,
   STRING_CONTENT, ESCAPE_SEQUENCE, INTERPOLATION_SPACE,
+  SIGNED_ARM_START,
 };
 
 // String scopes distinguish raw outer quotes from quotes escaped for the
@@ -328,6 +329,50 @@ static bool scan_statement_break(TSLexer *lexer, bool interpolation) {
   }
 }
 
+// Look through trivia without moving the zero-width token's end. Ordinary
+// comments are extras, but doc comments belong to declarations.
+static bool arm_trivia(TSLexer *lexer) {
+  for (;;) {
+    while (lexer->lookahead == ' ' || lexer->lookahead == '\t' ||
+           lexer->lookahead == '\n' || lexer->lookahead == '\r')
+      lexer->advance(lexer, false);
+    if (lexer->lookahead != '/') return true;
+    lexer->advance(lexer, false);
+    if (lexer->lookahead != '/') return false;
+    lexer->advance(lexer, false);
+    if (lexer->lookahead == '/' || lexer->lookahead == '!') return false;
+    while (!lexer->eof(lexer) && lexer->lookahead != '\n' && lexer->lookahead != '\r')
+      lexer->advance(lexer, false);
+  }
+}
+
+static bool digits(TSLexer *lexer) {
+  if (lexer->lookahead < '0' || lexer->lookahead > '9') return false;
+  do { lexer->advance(lexer, false); }
+  while (lexer->lookahead >= '0' && lexer->lookahead <= '9');
+  return true;
+}
+
+// [PATTERN-SIGNED-LITERAL] Only an arrow or a single bar identifies the next
+// pattern. Leave the sign and the number to the ordinary grammar, retaining
+// their source positions. A line break alone cannot disambiguate subtraction.
+static bool signed_arm_start(TSLexer *lexer) {
+  lexer->mark_end(lexer);
+  lexer->result_symbol = SIGNED_ARM_START;
+  lexer->advance(lexer, false);
+  if (!arm_trivia(lexer) || !digits(lexer)) return false;
+  if (lexer->lookahead == '.') {
+    lexer->advance(lexer, false);
+    if (!digits(lexer)) return false;
+  }
+  if (!arm_trivia(lexer)) return false;
+  int32_t first = lexer->lookahead;
+  if (first != '=' && first != '|') return false;
+  lexer->advance(lexer, false);
+  return first == '=' ? lexer->lookahead == '>' :
+         lexer->lookahead != '|' && lexer->lookahead != '>';
+}
+
 // CALL_OPEN_GAP is tried first, and only its failure can end a statement: where
 // both markers are legal — a bare callee in statement position — `f (x)` on one
 // line is the call, and a `(` on the next line is a new statement.
@@ -340,6 +385,8 @@ static bool expression_string(Scanner *scanner, TSLexer *lexer, const bool *vali
     }
     if (lexer->lookahead == '\\') return interpolation_slash(scanner, lexer, valid);
   }
+  if (valid[SIGNED_ARM_START] && (lexer->lookahead == '+' || lexer->lookahead == '-'))
+    return signed_arm_start(lexer);
   return valid[STRING_START] && lexer->lookahead == '"' && string_start(scanner, lexer);
 }
 

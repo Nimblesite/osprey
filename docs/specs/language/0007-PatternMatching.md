@@ -6,6 +6,8 @@ to the same `Expr::Match` and `Pattern` nodes.
 
 ## Literal and binding patterns
 
+**[PATTERN-SIGNED-LITERAL]** In Default, a signed integer or decimal followed by `=>` or the single `|` of an alternative starts a pattern at a match arm boundary. The sign belongs to that literal even when the previous arm ends in a number. For example, `0 => 5 -1 => 7` has two arms. In `0 => 5 - 1 _ => 7` the first body subtracts one. A line break alone does not distinguish these cases.
+
 A scalar literal compares with the scrutinee. A lower-case name binds the
 scrutinee and is therefore a catch-all.
 

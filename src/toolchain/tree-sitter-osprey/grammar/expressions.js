@@ -28,7 +28,7 @@ module.exports = {
   match_expression: ($) =>
     prec.dynamic(2, seq('match', field('value', $.expression), '{', repeat($.match_arm), '}')),
 
-  match_arm: ($) => seq(field('pattern', $.pattern), '=>', field('body', $.expression)),
+  match_arm: ($) => seq(optional($._signed_arm_start), field('pattern', $.pattern), '=>', field('body', $.expression)),
 
   // [ARITH-CHECKED] Capture arithmetic under comparisons but leave `?:` outside.
   try_expression: ($) => prec.right(PREC.try, seq('try', choice(
