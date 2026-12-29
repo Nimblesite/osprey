@@ -1,0 +1,9 @@
+// [EFFECTS-FINALLY-TOTAL]
+// [PROBE-EXPECT] reject: The `finally` clause performs
+effect Stop { control abort stop: fn(int) -> never }
+fn f() = {
+    handle Stop { stop n => n }
+    try { intDiv(1, 1) } finally { perform Stop.stop(1) }
+    3
+}
+print("${f()}")

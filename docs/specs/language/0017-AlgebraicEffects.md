@@ -522,11 +522,11 @@ Source validation evidence, mutation authority and replay-relevant operation and
 
 ## WebAssembly — [STAGE-WASM]
 
-`[STAGE-WASM]` Static discharge requires no runtime continuation and is portable when the resulting ordinary program is supported. Dynamic value handlers likewise need no captured continuation. Under the [target error model](../../plans/safety/error-model.md), `control abort -> never` (and `try`) lower without capturing a continuation and run on every target; only `once` depends on a target's one-shot capability (shipped wasm32 and mobile builds still reject `abort` until Draft 7 lands).
+`[STAGE-WASM]` Static discharge requires no runtime continuation and is portable when the resulting ordinary program is supported. Dynamic value handlers likewise need no captured continuation. Under the [target error model](../../plans/safety/error-model.md), `control abort -> never` (and `try`) lower without capturing a continuation and run on every target; only `once` depends on a target's one-shot capability.
 
 ### Multiplicity on wasm32 — [MULTI-WASM]
 
-`[MULTI-WASM]` Continuation semantics are independent of the target. A backend without the one-shot capability a `once` continuation needs (and shipped `abort` until Draft 7 lands) MUST reject the program before linking, naming the effect, operation and capability. Host-native pthread support does not imply support in a native mobile library.
+`[MULTI-WASM]` Continuation semantics are independent of the target. A backend without the one-shot capability a `once` continuation needs MUST reject the program before linking, naming the effect, operation and capability. Host-native pthread support does not imply support in a native mobile library.
 
 | Operation shape | Backend obligation |
 |---|---|

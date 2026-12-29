@@ -1,0 +1,8 @@
+// [ARITH-CHECKED] every flavor lowers `try` and `?:` to the same thing
+// [PROBE-EXPECT] run: 5 -1 DivideByZero 6
+share (a, b) = try intDiv (a, b)
+kind r = match r
+    Success value => "${value}"
+    Error message => "${message.kind}"
+bump (a, b) = (try a + b) ?: -1
+print "${share (10, 2) ?: -1} ${share (10, 0) ?: -1} ${kind (share (1, 0))} ${bump (3, 3)}"

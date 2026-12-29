@@ -1,0 +1,9 @@
+// [MULTI-DEFERRED] removes the modifier only
+// [PROBE-EXPECT] run: 3
+effect Count { many: fn(int) -> int }
+fn f() = {
+    handle Count { many n => wrapAdd(n, 1) }
+    let many = perform Count.many(2)
+    many
+}
+print("${f()}")

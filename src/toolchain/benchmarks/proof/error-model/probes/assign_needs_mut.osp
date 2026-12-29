@@ -1,0 +1,8 @@
+// [EFFECTS-HANDLER-STATE] a statement cannot assign to an immutable binding
+// [PROBE-EXPECT] reject: n
+fn f() = {
+    let n = 1
+    n = 2
+    n
+}
+print("${f()}")

@@ -1,0 +1,4 @@
+// [ERR-FIBER] a callback handed to C may leave no operation unhandled
+// [PROBE-EXPECT] reject: Arith
+extern fn apply(n: int, cb: fn(int) -> int) -> int ![]
+print("${apply(1, fn(x) => x + 1)}")

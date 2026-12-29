@@ -1,0 +1,7 @@
+// [ERR-RESULT] andThen stops at the first failure, mapError changes only the failure
+// [PROBE-EXPECT] run: Error(first)\nSuccess(4)\nError(first!?)\nSuccess(3)
+fn start(ok) = if ok { Success { value: 3 } } else { Error { message: "first" } }
+fn next(v) = {
+    if v == 3 { Success { value: 4 } } else { Error { message: "second" } }
+}
+print("${andThen(start(false), next)}\n${andThen(start(true), next)}\n${"${mapError(mapError(start(false), fn(e) => "${e}!"), fn(e) => "${e}?")}"}\n${"${mapError(start(true), fn(e) => "${e}!")}"}")

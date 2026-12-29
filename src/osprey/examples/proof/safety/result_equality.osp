@@ -1,0 +1,16 @@
+/// [IR-LEAN-RESULT-EQUALITY] [BUILTIN-STRUCTURAL-EQUALS] (#982)
+/// `structuralEquals` on a `Result` whose error is a text, and on one whose
+/// error is an `int`, which travels in a box. EmittedResultEquality.lean proves
+/// what the comparators the compiler emits for these two types answer.
+fn sameText(a: Result<int, string>, b: Result<int, string>) -> bool = structuralEquals(a, b)
+fn sameTyped(a: Result<int, int>, b: Result<int, int>) -> bool = structuralEquals(a, b)
+
+fn half(x: int) -> Result<int, string> = match x {
+    4 => Success { value: 2 }
+    _ => Error { message: "odd" }
+}
+fn taken(x: int) -> Result<int, int> = match x {
+    0 => Error { message: x }
+    _ => Success { value: x }
+}
+print("${toString(sameText(half(4), half(5)))} ${toString(sameTyped(taken(1), taken(1)))}")

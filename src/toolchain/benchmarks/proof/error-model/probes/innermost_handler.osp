@@ -1,0 +1,20 @@
+// [STAGE-LOWER-ORDER] the innermost handler of that effect answers, another effect's handler never does
+// [PROBE-EXPECT] run: inner 1\nouter 1\nA from A
+effect Ask { ask: fn(int) -> string }
+effect Other { ask: fn(int) -> string }
+fn q() = perform Ask.ask(1)
+fn inner() = {
+    handle Ask { ask n => "outer ${n}" }
+    let a = {
+        handle Ask { ask n => "inner ${n}" }
+        q()
+    }
+    print(a)
+    q()
+}
+fn cross() = {
+    handle Ask { ask _n => "A from A" }
+    handle Other { ask _n => "A from Other" }
+    q()
+}
+print("${inner()}\n${cross()}")

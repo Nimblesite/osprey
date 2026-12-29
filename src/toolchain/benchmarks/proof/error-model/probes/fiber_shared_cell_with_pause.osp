@@ -1,0 +1,23 @@
+// [EFFECTS-FIBER-PERFORM] an arm that reads, waits and writes a shared cell loses no update
+// [PROBE-EXPECT] run: true 800
+effect Gift {
+    add: fn(int) -> int
+}
+fn rounds(i, n, good) = match i < n {
+    true => rounds(wrapAdd(i, 1), n, good && perform Gift.add(i) == i)
+    false => good
+}
+fn main() = {
+    mut count = 0
+    handle Gift {
+        add who => {
+            let seen = count
+            sleep(0)
+            count = wrapAdd(seen, 1)
+            who
+        }
+    }
+    let tasks = mapList([1, 2, 3, 4], fn(_) => spawn rounds(0, 200, true))
+    let good = foldList(tasks, true, fn(ok, t) => await(t) && ok)
+    print("${good} ${count}")
+}

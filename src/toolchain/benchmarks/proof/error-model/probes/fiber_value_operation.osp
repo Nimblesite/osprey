@@ -1,0 +1,15 @@
+// [ERR-FIBER] a spawn body may perform value operations; the caller's own handler is back afterwards
+// [PROBE-EXPECT] run: 13 5 13
+effect Ask { ask: fn(int) -> int }
+fn work(n) = perform Ask.ask(n)
+fn own(n) = {
+    handle Ask { ask n => wrapAdd(n, 2) }
+    perform Ask.ask(n)
+}
+fn f() = {
+    handle Ask { ask n => wrapAdd(n, 10) }
+    let a = await(spawn work(3))
+    let b = await(spawn own(3))
+    "${a} ${b} ${work(3)}"
+}
+print(f())

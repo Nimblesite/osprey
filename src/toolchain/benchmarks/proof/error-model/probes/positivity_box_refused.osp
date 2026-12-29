@@ -1,0 +1,6 @@
+// [ERR-DEADLINE] the same knot inside a type argument
+// [PROBE-EXPECT] reject: deadline
+type Box<T> = Box { item: T }
+type Fix = Roll { u: Box<fn(Fix) -> int> }
+fn run(f: Fix) -> int = match f { Roll { u } => match u { Box { item } => item(f) } }
+print("${await(spawn run(Roll { u: Box { item: run } }))}")

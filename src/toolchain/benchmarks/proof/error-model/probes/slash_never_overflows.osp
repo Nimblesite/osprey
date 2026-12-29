@@ -1,0 +1,12 @@
+// [ARITH-EFFECT] `/` may abort DivideByZero, never Overflow; it answers float
+// [PROBE-EXPECT] run: 9.223372036854776e+18\nDivideByZero
+fn over(a, b) = try a / b
+fn show(r) = match r {
+    Success { value } => "${value}"
+    Error { message: fault } => match fault.kind {
+        DivideByZero => "DivideByZero"
+        Overflow => "Overflow"
+        RemainderByZero => "RemainderByZero"
+    }
+}
+print("${show(over(-9223372036854775808, -1))}\n${show(over(1, 0))}")

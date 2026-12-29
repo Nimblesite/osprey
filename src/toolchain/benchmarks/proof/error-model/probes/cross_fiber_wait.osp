@@ -1,0 +1,17 @@
+// [EFFECTS-FIBER-PERFORM] a nested perform in an arm must not deadlock
+// [PROBE-EXPECT] run: 9 9
+effect Log { put: fn(int) -> int }
+effect Deep { go: fn(int) -> int }
+fn body() = perform Deep.go(3)
+fn f(split) = {
+    mut seen = 0
+    handle Log {
+        put n => {
+            seen = wrapAdd(seen, n)
+            seen
+        }
+    }
+    handle Deep { go n => perform Log.put(wrapAdd(perform Log.put(n), n)) }
+    if split { await(spawn body()) } else { body() }
+}
+print("${f(false)} ${f(true)}")

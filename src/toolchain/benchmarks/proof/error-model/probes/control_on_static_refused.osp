@@ -1,0 +1,4 @@
+// [STAGE-DECL] static operations use value mode
+// [PROBE-EXPECT] reject: static
+static effect Ask { control ask: fn(int) -> int }
+print("x")

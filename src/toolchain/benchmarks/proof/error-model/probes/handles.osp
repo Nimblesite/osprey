@@ -1,0 +1,12 @@
+// [BUILTIN-JSON] a released handle and a second release fail, and another handle keeps working
+// [PROBE-EXPECT] run: ok ok gone gone ok ok
+fn mark(r) = match r { Success { value: _ } => "ok"
+    Error { message: _ } => "gone" }
+fn go(a, b) = "${mark(jsonGet(a, "[0]"))} ${mark(jsonFree(a))} ${mark(jsonGet(a, "[0]"))} ${mark(jsonFree(a))} ${mark(jsonGet(b, "[0]"))} ${mark(jsonFree(b))}"
+print(match jsonParse("[1,2]") {
+    Success { value: a } => match jsonParse("[3]") {
+        Success { value: b } => go(a, b)
+        Error { message } => message
+    }
+    Error { message } => message
+})

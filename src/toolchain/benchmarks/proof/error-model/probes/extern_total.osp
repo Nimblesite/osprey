@@ -1,0 +1,6 @@
+// [ERR-MODEL-GAPS-EXTERN] `![]` declares termination
+// [PROBE-EXPECT] run: 3
+// [PROBE-EXPECT-WASM32] reject: does not support foreign C import
+extern fn labs(n: int) -> int ![]
+fn wrap(n) = labs(n)
+print("${await(spawn wrap(-3))}")

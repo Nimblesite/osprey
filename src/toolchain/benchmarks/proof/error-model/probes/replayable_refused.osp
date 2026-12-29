@@ -1,0 +1,4 @@
+// [MULTI-DEFERRED]
+// [PROBE-EXPECT] reject: replayable
+effect Pick { replayable pick: fn() -> bool }
+print("x")

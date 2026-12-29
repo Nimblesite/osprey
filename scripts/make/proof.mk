@@ -422,7 +422,7 @@ _test_tictactoe_proof: $(PROOF_BATCH_TARGETS)
 # verification of emitted ownership, Perceus ARC runtime, ARC codegen and checked
 # arithmetic safety code (requires mlir-translate & mlir-opt).
 # One target per gate, so CI splits them over jobs: make _test_gate_arc-ir-lean.
-IR_LEAN_GATES := ir-lean arc-ir-lean ownership-runtime-ir-lean process-rules-ir-lean host-rules-ir-lean ffi-rules-ir-lean list-trie-rules-ir-lean list-flat-rules-ir-lean arc-codegen-ir-lean safety-ir-lean try-finally-ir-lean bounds-phi-ir-lean bounded-intervals-ir-lean fiber-ir-lean deadline-ir-lean deadline-linux-ir-lean deadline-windows-ir-lean tco-inline-ir-lean loop-records-ir-lean list-fusion-ir-lean short-circuit-ir-lean any-inside-ir-lean operators-ir-lean operators-wasm-ir-lean flag-constants-ir-lean flag-constants-wasm-ir-lean flag-pairs-ir-lean flag-pairs-wasm-ir-lean llvm-table runtime-table effect-function
+IR_LEAN_GATES := ir-lean arc-ir-lean ownership-runtime-ir-lean process-rules-ir-lean host-rules-ir-lean ffi-rules-ir-lean list-trie-rules-ir-lean list-flat-rules-ir-lean arc-codegen-ir-lean safety-ir-lean try-finally-ir-lean bounds-phi-ir-lean bounded-intervals-ir-lean fiber-ir-lean deadline-ir-lean deadline-linux-ir-lean deadline-windows-ir-lean tco-inline-ir-lean loop-records-ir-lean list-fusion-ir-lean short-circuit-ir-lean any-inside-ir-lean result-equality-ir-lean operators-ir-lean operators-wasm-ir-lean flag-constants-ir-lean flag-constants-wasm-ir-lean flag-pairs-ir-lean flag-pairs-wasm-ir-lean llvm-table runtime-table effect-function
 # The try-finally and deadline gates prove the garbage-collected build of their programs too. Each build is a module of the same
 # name in a folder of its own, and the ARC gate proves a second module, the counters of live objects.
 # The slowest gates refuse their broken compilers in another CI job, so that each job stays under 15 minutes [CI-PHASES].
@@ -446,7 +446,7 @@ _test_gate_ir-lean: $(PROOF_BATCH_TARGETS)
 _test_gate_arc-ir-lean: $(PROOF_BATCH_TARGETS)
 	bash scripts/proof/arc-ir-lean.sh "$(abspath $(BIN))"
 _test_gate_fiber-ir-lean: $(PROOF_BATCH_TARGETS)
-	bash scripts/proof/fiber-ir-lean.sh "$(abspath $(BIN))"
+	bash scripts/proof/ownership-runtime-ir-lean.sh --fiber "$(abspath $(BIN))"
 _test_gate_ownership-runtime-ir-lean: $(PROOF_BATCH_TARGETS)
 	bash scripts/proof/ownership-runtime-ir-lean.sh "$(abspath $(BIN))"
 # [IR-LEAN-RELEASE-FLAGS] Each runtime gate compiles its object with the archive's own command, read from
@@ -482,6 +482,8 @@ _test_gate_short-circuit-ir-lean: $(PROOF_BATCH_TARGETS)
 	bash scripts/proof/short-circuit-ir-lean.sh "$(abspath $(BIN))"
 _test_gate_any-inside-ir-lean: $(PROOF_BATCH_TARGETS)
 	bash scripts/proof/any-inside-ir-lean.sh "$(abspath $(BIN))"
+_test_gate_result-equality-ir-lean: $(PROOF_BATCH_TARGETS)
+	bash scripts/proof/result-equality-ir-lean.sh "$(abspath $(BIN))"
 _test_gate_flag-constants-ir-lean: $(PROOF_BATCH_TARGETS)
 	bash scripts/proof/operators-ir-lean.sh "$(abspath $(BIN))" flags
 _test_gate_flag-constants-wasm-ir-lean: $(PROOF_BATCH_TARGETS)
@@ -595,16 +597,16 @@ _check_error_model_probes:
 	OSPREY_BIN="$(abspath $(BIN))" bash src/toolchain/benchmarks/proof/error-model/probes/cross_module_exhaustiveness.sh
 	OSPREY_BIN="$(abspath $(BIN))" bash src/toolchain/benchmarks/proof/error-model/differential/run.sh
 
-# The folder that build-mutantkit.sh filled.
+# The folder that `compiled-proofs.sh --build` filled.
 MUTANTKIT ?= $(CURDIR)/target/proof/kit
 
 # _mutantkit: MutantKit judges every proof, or the share PART=2/6 of them, from scratch [PROOF-GUARD-MUTANTKIT]. _mutantkit_verdict reads what all shares found out and says which theorems count.
 _mutantkit:
-	MUTANTKIT="$(MUTANTKIT)" bash scripts/proof/mutantkit.sh ./$(BIN) $(or $(PART),1/1)
+	MUTANTKIT="$(MUTANTKIT)" bash scripts/proof/compiled-proofs.sh --judge ./$(BIN) $(or $(PART),1/1)
 
 _mutantkit_verdict:
-	MUTANTKIT="$(MUTANTKIT)" bash scripts/proof/mutantkit.sh --verdict
+	MUTANTKIT="$(MUTANTKIT)" bash scripts/proof/compiled-proofs.sh --verdict
 
 # _test_mutantkit: the same verdict goes red on planted fakes, on missing, stale, copied and self-made signatures, and on an empty run.
 _test_mutantkit:
-	MUTANTKIT="$(MUTANTKIT)" bash scripts/proof/test-mutantkit.sh
+	MUTANTKIT="$(MUTANTKIT)" bash scripts/proof/source-breaks.sh --verdict

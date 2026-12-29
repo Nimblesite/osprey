@@ -1,0 +1,4 @@
+// [MULTI-DECL] multiplicity only on control operations
+// [PROBE-EXPECT] reject: cannot read the code near `ask`
+effect Ask { once ask: fn(int) -> int }
+print("x")

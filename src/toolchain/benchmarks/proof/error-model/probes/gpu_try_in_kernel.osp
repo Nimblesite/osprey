@@ -1,0 +1,20 @@
+// [ARITH-DEVICE-RECOVERY] `try` and `?:` in a kernel mean what they mean outside it
+// [PROBE-EXPECT] run: 4,5,4,17
+fn lane(x) = {
+    let a = try intDiv(10, x) ?: 4
+    let b = try { fold(range(0, 3), 0, fn(s, i) => s + intDiv(x, i)) } ?: 0
+    if x == 7 { 17 } else { wrapAdd(a, b) }
+}
+fn main() = {
+    handle GpuBackend { fail f => print("backend ${f.operation}") }
+    match toGpu([0, 2, 0, 7]) {
+        Success { value } => match gpuMap(value, lane) {
+            Success { value: out } => match fromGpu(out) {
+                Success { value: xs } => print(join(mapList(xs, toString), ","))
+                Error { message } => print(message)
+            }
+            Error { message: _ } => print("fault")
+        }
+        Error { message } => print(message)
+    }
+}

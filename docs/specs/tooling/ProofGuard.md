@@ -48,7 +48,7 @@ Any other proof:
 
 - Before changing or deleting a proof, or leaving one deleted: read the spec rule (then and now), run the shipped compiler on a program showing the difference, check the tests' expectations against the spec.
 - Spec and proof agree → rule 2. A test holding the bug is corrected: it asks at least as much, spec sentence beside it. All agree → prove it on what ships.
-- Proof empty or against the spec → rule 3, reason recorded. Spec wrong or silent → fix it, say why.
+- Proof empty or against the spec → rule 3, reason recorded. Spec wrong or silent → fix it, say why. How it was done for PR #879: [688 theorems, judged one by one](../../plans/proofs/error-model-theorems.md).
 
 ## Constructed and proven [PROOF-GUARD-CONSTRUCTED]
 
@@ -86,7 +86,7 @@ The runner shows only that Lean accepts it. MutantKit asks, from the compiled mo
 
 ### A file that runs code while Lean compiles it [PROOF-GUARD-COMPILES]
 
-Every gate's `lean` (`scripts/proof/asked/`) parses each file first and refuses what [`Compiles.lean`](../../../scripts/proof/proof-guard/Compiles.lean) lists: code run on the spot, attributes and commands off its plain list (a new plain one needs its reason in the commit), computing macros, non-literal tactic settings, instances off its class list, `axiom`, `class`, own tactics outside a [lemma file](#the-library-under-the-proofs-proof-guard-lemmas), unparseable files. Not asked: a `tool`, a `fixture` in `scripts/proof/`, `target/`, a hand-started `lean`.
+Every gate's `lean` (`scripts/proof/asked/`, a link to `proof-guard.sh`) parses each file first and refuses what [`Compiles.lean`](../../../scripts/proof/proof-guard/Compiles.lean) lists: code run on the spot, attributes and commands off its plain list (a new plain one needs its reason in the commit), computing macros, non-literal tactic settings, instances off its class list, `axiom`, `class`, own tactics outside a [lemma file](#the-library-under-the-proofs-proof-guard-lemmas), unparseable files. Not asked: a `tool`, a `fixture` in `scripts/proof/`, `target/`, a hand-started `lean`.
 
 ### Lean behind walls [PROOF-GUARD-CONTAINED]
 

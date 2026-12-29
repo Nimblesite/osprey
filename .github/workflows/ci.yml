@@ -835,8 +835,8 @@ jobs:
             gates: _test_gate_tco-inline-ir-lean
           - part: emitted IR (loop record split)
             gates: _test_gate_loop-records-ir-lean
-          - part: emitted IR (list fusion, short-circuit, any inside a value, operators)
-            gates: _test_gate_list-fusion-ir-lean _test_gate_short-circuit-ir-lean _test_gate_any-inside-ir-lean _test_gate_operators-ir-lean _test_gate_operators-wasm-ir-lean _test_gate_flag-constants-ir-lean _test_gate_flag-constants-wasm-ir-lean _test_gate_flag-pairs-ir-lean _test_gate_flag-pairs-wasm-ir-lean
+          - part: emitted IR (list fusion, short-circuit, any inside a value, equal results, operators)
+            gates: _test_gate_list-fusion-ir-lean _test_gate_short-circuit-ir-lean _test_gate_any-inside-ir-lean _test_gate_result-equality-ir-lean _test_gate_operators-ir-lean _test_gate_operators-wasm-ir-lean _test_gate_flag-constants-ir-lean _test_gate_flag-constants-wasm-ir-lean _test_gate_flag-pairs-ir-lean _test_gate_flag-pairs-wasm-ir-lean
           - part: emitted IR (the rules of LLVM and the runtime, broken versions of tail calls)
             gates: _test_gate_llvm-table _test_gate_runtime-table _test_mutants_tco-inline-ir-lean
     steps:
@@ -962,7 +962,7 @@ jobs:
         run: make -j3 _test_proof_ci
 
       # Every error-model probe behaves as its [PROBE-EXPECT] line says on GC,
-      # ARC, ownership and wasm32 (144 checks, under a minute).
+      # ARC, ownership and wasm32 (700 checks, about a minute).
       - name: Error-model probes on every backend
         if: ${{ matrix.part == 'error model and tic-tac-toe' }}
         run: make _check_error_model_probes
@@ -1093,7 +1093,7 @@ jobs:
       - name: Install Lean (elan, pinned toolchain)
         run: bash scripts/ci/install-tools.sh lean
       - name: Build it from the pinned commit
-        run: bash scripts/proof/build-mutantkit.sh target/proof/kit && tar -C target/proof -czf target/proof/kit.tar.gz kit
+        run: bash scripts/proof/compiled-proofs.sh --build target/proof/kit && tar -C target/proof -czf target/proof/kit.tar.gz kit
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: mutantkit

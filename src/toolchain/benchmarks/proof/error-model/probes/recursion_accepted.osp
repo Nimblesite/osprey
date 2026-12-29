@@ -1,0 +1,22 @@
+// [ERR-DEADLINE-RECURSION] [ERR-DEADLINE-RECURSION-BOUNDED] these are total, so a plain spawn takes them
+// [PROBE-EXPECT] run: 3 5 2 7
+// [PROBE-EXPECT-OWNERSHIP] reject: needs a second owner
+type Tree = Leaf | Node { l: Tree, r: Tree }
+fn size(items: List<int>) = match items {
+    [] => 0
+    [_, ...rest] => wrapAdd(1, size(rest))
+}
+fn up(i, n) = match i < n {
+    true => up(wrapAdd(i, 1), n)
+    false => i
+}
+fn down(i, n) = match i > n {
+    true => down(satSub(i, 1), n)
+    false => i
+}
+fn nodes(t) = match t {
+    Leaf => 1
+    Node { l, r } => wrapAdd(1, wrapAdd(nodes(l), nodes(r)))
+}
+let tree = Node { l: Node { l: Leaf, r: Leaf }, r: Node { l: Leaf, r: Leaf } }
+print("${await(spawn size([1, 2, 3]))} ${await(spawn up(0, 5))} ${await(spawn down(9, 2))} ${await(spawn nodes(tree))}")

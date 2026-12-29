@@ -1,0 +1,42 @@
+// [BLOCK-USE] the rest of the block is the call's last argument; its resource is released once on each exit
+// [PROBE-EXPECT] run: open a\nbody 1\nclose a\n1\nopen a\nclose a\ngone\nopen a\nclose a\nfault\nopen a\nbody 1\nclose a\n1
+effect Stop { control abort stop: fn() -> never }
+fn with(name, body) = {
+    print("open ${name}")
+    try_(name, body)
+}
+effect Bracket { mark: fn() -> Unit }
+fn try_(name, body) = {
+    handle Bracket {
+        mark => {}
+        finally => print("close ${name}")
+    }
+    body(1)
+}
+fn plain() = {
+    use n <- with("a")
+    print("body ${n}")
+    n
+}
+fn explicit() = with("a", fn(n) => {
+    print("body ${n}")
+    n
+})
+fn stopped() = {
+    handle Stop { stop => "gone" }
+    use _n <- with("a")
+    if length("x") == 1 { perform Stop.stop() } else { "stayed" }
+}
+fn faulted() = {
+    let r = try {
+        use n <- with("a")
+        intDiv(n, 0)
+    }
+    match r { Success { value } => "${value}"
+        Error { message: _ } => "fault" }
+}
+fn show(text) = print(text)
+show("${plain()}")
+show(stopped())
+show(faulted())
+show("${explicit()}")

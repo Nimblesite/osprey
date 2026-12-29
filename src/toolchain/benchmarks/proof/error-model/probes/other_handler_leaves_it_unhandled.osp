@@ -1,0 +1,9 @@
+// [STAGE-LOWER-ORDER] an effect answers only for its own declaration
+// [PROBE-EXPECT] reject: Nothing handles `Ask.ask`
+effect Ask { ask: fn(int) -> string }
+effect Other { ask: fn(int) -> string }
+fn cross() = {
+    handle Other { ask _n => "wrong" }
+    perform Ask.ask(1)
+}
+fn main() = print(cross())

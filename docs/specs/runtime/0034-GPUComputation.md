@@ -409,7 +409,7 @@ Verified on 2026-11-04, Apple M4 Max / Metal: both GPT-2 syntax flavors compute 
 
 #### Faults — [GPU-DEVICE-FAULT]
 
-A kernel fault becomes the combinator's `Error` on every backend ([ARITH-DEVICE-RECOVERY](../language/0037-ArithmeticEffects.md#gpu-kernels--arith-device-recovery)). Today's runtime instead aborts after a device fault (`gpu_device_lib.metal`); that is a bug the [error-model plan](../../plans/safety/error-model.md) fixes.
+A kernel fault becomes the combinator's `Error` on every backend ([ARITH-DEVICE-RECOVERY](../language/0037-ArithmeticEffects.md#gpu-kernels--arith-device-recovery)).
 
 `gpuIota`, `toGpu`, `gpuLoad` and `gpuLoadTensor` build their buffers on the host; from the first launch that reads one, the buffer is resident on the device ([GPU-BUFFER-RESIDENT]). The kernel-to-kernel fusion the host backend also lacks remains roadmap work in [the targets plan](../../plans/targets/compile-targets-and-code-generation.md). Backend selection must satisfy [GPU-BACKEND-PORTABILITY]; the Metal and OpenCL adapters are the two that exist, and SPIR-V and WebGPU adapters implement the same dispatch contract over the same dialect.
 
