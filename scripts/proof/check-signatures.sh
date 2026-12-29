@@ -79,21 +79,44 @@ on_main() {
 touched() { awk -F'\t' 'NR == FNR { on[$1]; next } $2 in on { print $1 }' <(names "$1") "$signed/changes" | sort -u; }
 # listed_for FILE < authors.txt: the sessions it names for the file, one on a line. `unknown` and `unknown before <time>` are such lines too.
 listed_for() { rows - | awk -F' [|] ' -v file="$1" '$1 == file { gsub(/ *, */, "\n", $2); print $2 }' | sort -u; }
-# writers FILE: who authors.txt has to name for the file: every session that a commit of this branch on it names, and those that main's authors.txt has.
-# A commit that does not say which one session made it was made by `unknown`, and with that nobody can sign. After the squash those commits are gone, so
-# this has to be asked while the pull request is open [PROOF-GUARD-AUTHORS]. On main the time of the last change to the file closes what is unknown.
+# told COMMIT: every session that a commit of this branch names, and `unknown` when it does not say which one made it.
+told() {
+  git -C "$root" log -1 --format=%B "$1" | sessions || true
+  [ -n "$(by "$1")" ] || echo unknown
+}
+# from_main FILE: who wrote on it before this branch: those that main's authors.txt has. On main the time of the last change closes what is unknown.
 # A file that main's authors.txt does not have was never asked about, so all commits of main on it are. Such a commit is a merged pull request. Whom it
 # names wrote on it, and who else did is unknown: its trailer tells who merged.
-writers() {
-  local commit name listed
-  while read -r commit; do
-    [ -n "$commit" ] || continue
-    git -C "$root" log -1 --format=%B "$commit" | sessions || true
-    [ -n "$(by "$commit")" ] || echo unknown
-  done < <(touched "$1")
+from_main() {
+  local name listed
   listed=$(while read -r name; do { git -C "$root" show "$base:scripts/proof/proof-guard/authors.txt" 2> /dev/null || true; } | listed_for "$name"; done < <(names "$1"))
   if [ -n "$listed" ]; then sed "s/^unknown\$/$(on_main "$1" | awk -F'\t' '{ last = $1 } END { print "unknown" (NR ? " before " last : "") }')/" <<< "$listed"
   else on_main "$1" | awk -F'\t' '{ last = $1; n = split($2, named, ","); for (i = 1; i <= n; i++) print named[i] } END { if (last) print "unknown before " last }'; fi
+}
+# everywhere: the lines that ten proof files of main have, such as the options at their top. Whoever puts one into a file takes nothing from anybody.
+everywhere() {
+  { git -C "$root" grep -h '[[:alnum:]]' "$base" -- src/toolchain/benchmarks/proof/tools || true; } | sed 's/[[:space:]]*$//' | sort | uniq -c | awk '$1 >= 10 { sub(/^ *[0-9]+ /, ""); print }'
+}
+# lines_of_others FILE: `commit<TAB>file` for each commit that wrote lines of it in another file, `-` for main, and `*` in place
+# of the commit for each file that ten of its lines come from. A file that is moved and padded, split or copied keeps the authors of its lines, and with ten
+# lines all authors of the file they come from: who took something out or put it in other words wrote there too [PROOF-GUARD-AUTHORS]. git finds the lines, wherever in the tree they stood before.
+lines_of_others() {
+  [ -f "$root/$1" ] && [ -n "$(touched "$1")" ] || return 0
+  git -C "$root" blame -w -C -C -C --line-porcelain "$base..HEAD" -- "$1" | awk '
+    FILENAME == ARGV[1] { own[$0]; next } FILENAME == ARGV[2] { common[$0]; next }
+    /^\t/ { line = substr($0, 2); sub(/[ \t\r]+$/, "", line); if (line ~ /[[:alnum:]]/ && !(file in own) && !(line in common)) { print (old ? "-" : commit) "\t" file; if (++from[file] == 10) print "*\t" file }; start = 1; next }
+    start || !commit { commit = $1; old = start = 0; next } $1 == "boundary" { old = 1 } $1 == "filename" { file = substr($0, 10) }' <(names "$1") "$signed/everywhere" - | sort -u
+}
+# writers FILE: who authors.txt has to name for the file: every session that a commit of this branch on it names, and those that main's authors.txt has.
+# A commit that does not say which one session made it was made by `unknown`, and with that nobody can sign. After the squash those commits are gone, so
+# this has to be asked while the pull request is open [PROOF-GUARD-AUTHORS].
+writers() {
+  local commit file
+  { printf '*\t%s\n' "$1"; lines_of_others "$1"; } | while IFS=$'\t' read -r commit file; do
+    case "$commit" in '*') touched "$file" | sed 's/$/\t/'; echo -$'\t'"$file" ;; *) echo "$commit"$'\t'"$file" ;; esac
+  done | sort -u | while IFS=$'\t' read -r commit file; do
+    if [ "$commit" = - ]; then from_main "$file"; elif [ -n "$commit" ]; then told "$commit"; fi
+  done
 }
 # left_out FILE: which of them authors.txt leaves out. A later time covers an earlier one, and `unknown` covers every time.
 left_out() {
@@ -310,7 +333,7 @@ copied() {
 mkdir -p "$signed"
 sysroot=$(lean --print-prefix)
 # gather: what all the checks read of git's history.
-gather() { changes > "$signed/changes"; main_changes > "$signed/main"; history "$created" > "$signed/created"; history "$signatures" > "$signed/history"; }
+gather() { changes > "$signed/changes"; main_changes > "$signed/main"; everywhere > "$signed/everywhere"; history "$created" > "$signed/created"; history "$signatures" > "$signed/history"; }
 [ -z "${1:-}" ] || [ -f "$signed/history" ] || gather
 case "${1:-}" in
   --one) one "$2"; exit ;;

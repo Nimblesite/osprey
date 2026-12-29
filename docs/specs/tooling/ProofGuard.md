@@ -185,6 +185,8 @@ A theorem counts only with two lines in [`signatures.txt`](../../../scripts/proo
 
 [`authors.txt`](../../../scripts/proof/proof-guard/authors.txt): every session that wrote a proof or its code. Add yourself, remove nobody. A pull request's text names authors of all of it, and its opener can't sign. CI checks the commits of the pull request against it. For a file that `main`'s copy doesn't have, CI reads the file's whole history on `main`.
 
+Lines keep their authors. Move, split or copy a file, and whoever wrote its lines is an author of the new one too. Take ten lines from a file, and all its authors come along. Lines that ten proof files on `main` share are nobody's.
+
 A commit that names no session is `unknown`. Then nobody can sign.
 
 ### Nobody writes before they exist [PROOF-GUARD-CREATED]

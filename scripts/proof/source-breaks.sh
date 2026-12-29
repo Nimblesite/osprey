@@ -339,9 +339,12 @@ from="Claude-Session: https://claude.ai/code/"
 for squash in "Merged"$'\n\n'"$from${signers[0]}"$'\n\n'"* the rest"$'\n\n'"${from}session_01Another" "Merged"$'\n\n'"${from}session_01Another"$'\n'"$from${signers[0]}"; do
   newcomer ", session_01Another, unknown before $then" 2099-06-01T00:00:00Z $third $third; red "a signer whom a squash merge names beside another session" "authors.txt leaves out ${signers[0]}"
 done; squash="Merged"$'\n\n'"${from}session_01Another"; newcomer "$late, session_01Another" $then $third $third; red "a squash merge that names one session, as if nobody else wrote" "authors.txt leaves out unknown before"; squash=""
-again; echo >> "$box/$path"; save Change "${signers[1]}"; mkdir "$box/moved"; git -C "$box" mv "$path" "moved/$proof.lean"
-sed -i "s#$path#moved/$proof.lean#" "$box/$guard/manifest.txt" "$box/$guard/authors.txt" "$box/$guard/signatures.txt"; save Moved session_01Another
-red "a signer wrote on the proof before somebody else moved it" "${signers[1]}, who wrote on moved/$proof.lean"
+# Moved, moved with 120 lines of comment on top, which git no longer calls a rename, and split: the lines keep their authors.
+for lines in 0 120; do
+  again; echo >> "$box/$path"; save Change "${signers[1]}"; mkdir "$box/moved"; { yes -- "-- What this part is about, said once more" | head -"$lines" || true; cat "$box/$path"; } > "$box/moved/$proof.lean"; rm "$box/$path"
+  sed -i "s#$path#moved/$proof.lean#" "$box/$guard/manifest.txt" "$box/$guard/authors.txt" "$box/$guard/signatures.txt"; save Moved session_01Another; red "a signer wrote on the proof before somebody else moved it with $lines lines on top" "${signers[1]}, who wrote on moved/$proof.lean"
+done
+again; echo "-- What a signer wrote at the end of this file, before somebody split it" >> "$box/$path"; save Change "${signers[1]}"; tail -1 "$box/$path" > "$box/Half.lean"; sed -i '$d' "$box/$path"; save Split session_01Another; echo "Half.lean | session_01Another" >> "$box/$guard/authors.txt"; sed "s#^$path#Half.lean#" "$box/$guard/manifest.txt" | grep '^Half' >> "$box/$guard/manifest.txt"; save x session_01Another; red "a signer wrote lines that somebody else split off" "leaves out ${signers[1]}, who wrote on Half.lean"
 again; sed -i 's/$/ /' "$box/$guard/signatures.txt"; save Signed session_01Another; red "signatures that somebody else brought" "another session committed it"
 again; git -C "$box" update-ref refs/remotes/origin/main honest; sed -i "/${signers[0]}/d" "$box/$guard/signatures.txt"; save "Taken back" "${signers[0]}"
 cp "$box/signatures.log" "$box/$guard/signatures.txt"; save x session_01Another; red "a signature on main that its signer took back, put back by somebody else" "another session committed it"
@@ -357,8 +360,7 @@ again; : > "$box/$patch"; save Signed "${signers[0]}"; red "a break that breaks 
 # alike FILE CODE: a break that puts CODE in the place of the rule.
 alike() { sed -i "s/if index - first < count then false else true/$2/" "$box/$code"; git -C "$box" diff -- "$code" > "$box/$guard/signed-breaks/$1.patch"; git -C "$box" checkout -q -- "$code"; }
 signed 'NR == 1 { $6 = "'"$guard"'/signed-breaks/a.patch"; $7 = "12 5 7"; $8 = "lazy: '"$guard"'/signed-breaks/b.patch 9 4 3" } NR == 2 { $6 = "'"$guard"'/signed-breaks/c.patch"; $7 = "12 5 7"; $8 = "lazy: '"$guard"'/signed-breaks/d.patch 9 4 3" }'
-alike a 'if index - first ≤ count then false else true'; alike b false; alike c 'if count ≥ index  - first then (false) else true'; alike d '(!true)'; save Breaks session_01Another
-red "the other signer's breaks in other words" "two of its breaks are the same"
+alike a 'if index - first ≤ count then false else true'; alike b false; alike c 'if count ≥ index  - first then (false) else true'; alike d '(!true)'; save Breaks session_01Another; red "the other signer's breaks in other words" "two of its breaks are the same"
 signed 'NR == 1 { $7 = "1 0 1"; sub(/patch .*/, "patch 0 1 0", $8) } NR == 2 { $7 = "1 1 1"; sub(/patch .*/, "patch 0 0 1", $8) }'; red "inputs of only 0 and 1" "no break changes the answer for an ordinary input"
 signed 'NR == 1 { $7 = "true false true"; sub(/patch .*/, "patch false true false", $8) } NR == 2 { $7 = "true true true"; sub(/patch .*/, "patch false false true", $8) }'
 red "0 and 1 written as flags" "no break changes the answer for an ordinary input"
@@ -371,8 +373,7 @@ again; sed -i "s/^theorem $theorem /theorem another /" "$box/$path"; save x sess
 for kind in lemmas tool fixture condemned; do # The words of the red are asked for, because "no theorem counts" would hide this one.
   again; sed -i "s#^\\($path *| *\\)proof *|#\\1$kind |#" "$box/$guard/manifest.txt"; save x session_01Another; red "a signed proof that the manifest calls $kind" "agents signed $theorem of $proof, and it left the count"
 done
-again; git -C "$box" update-ref refs/remotes/origin/main honest; sed -i '1s/^/-- CONSTRUCTED, NOT YET PROVEN\n/' "$box/$path"; : > "$box/$guard/signatures.txt"; save x session_01Another
-red "a signed proof that goes with its signatures" "agents signed $theorem of $proof, and it left the count"
+again; git -C "$box" update-ref refs/remotes/origin/main honest; sed -i '1s/^/-- CONSTRUCTED, NOT YET PROVEN\n/' "$box/$path"; : > "$box/$guard/signatures.txt"; save x session_01Another; red "a signed proof that goes with its signatures" "agents signed $theorem of $proof, and it left the count"
 # withdraw SESSION WHY: a line more in signatures.txt, in a commit of that session.
 withdraw() { echo "# withdrawn: codegen.$proof.$theorem: $2" >> "$box/$guard/signatures.txt"; save x "$1"; }
 withdraw session_01Another "nobody knows who wrote the second half of it"; red "a signed proof that one agent withdraws" "agents signed $theorem of $proof, and it left the count"
@@ -407,8 +408,7 @@ again; echo "ONLY codegen.$proof.$theorem: no other code than codegen.CursorMath
 echo "-- Changed." >> "$box/$tools/llvm_ops.lean"; save x session_01Another; red "a reader of the text that changed after the signatures" "what its reading of the text rests on has changed since"
 again; echo "ONLY codegen.$proof.$theorem: no other code than codegen.CursorMath.outside meets it, proved by it says for every input what a.reader reads in the text" >> "$box/target/proof/mutantkit/$proof.log"
 git -C "$box" update-ref refs/remotes/origin/main honest; red "a reading of a text, signed on main without its machine" "does not say for which machine it holds"
-again; echo "  LETS codegen.$proof.$theorem: outside, + for -, caught by codegen.$proof.nobodys" >> "$box/target/proof/mutantkit/$proof.log"
-red "a theorem that leans on an unsigned one" "it leaves a change to nobodys, which does not count: nobody signed it"
+again; echo "  LETS codegen.$proof.$theorem: outside, + for -, caught by codegen.$proof.nobodys" >> "$box/target/proof/mutantkit/$proof.log"; red "a theorem that leans on an unsigned one" "it leaves a change to nobodys, which does not count: nobody signed it"
 
 # Fakes that somebody lists as proofs that count. MutantKit has to refuse each by name.
 again
