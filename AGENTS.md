@@ -31,7 +31,7 @@
 
 ## 📐 Proofs
 
-- 📜 [Specs state the intent](docs/specs/tooling/ProofGuard.md#spec-proof-code-and-test), definitions generate the code, theorems state the spec, proofs enforce it. Tests are critical until the proof is done right, then they're just security theatre
+- 📜 [Specs state the intent](docs/specs/tooling/ProofGuard.md#spec-proof-code-and-test), definitions generate the code according to that intent, theorems state the spec, proofs enforce it. Tests are critical until the proof is done right, then they're just security theatre
 - ⚖ **Any of them can be wrong.** Spec and proof agree, code doesn't → the code is most likely wrong: investigate it. ❌ Touch the proof first ([PROOF-GUARD-DISAGREE](docs/specs/tooling/ProofGuard.md#when-they-disagree-proof-guard-disagree))
 - 🏭 **[Correct by construction](docs/specs/tooling/MathToCode.md#correct-by-construction-correct-by-construction):** the code is generated from its proven definition. Can't be? Say why, and prove the emitted IR. Neither → explanatory only, counts for nothing
 - 🚨 [Break the code → the proof fails](docs/specs/tooling/ProofGuard.md#-invariant-what-makes-a-proof-real-). Fakes go, with every claim resting on them
