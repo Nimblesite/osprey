@@ -1,21 +1,44 @@
 #!/usr/bin/env bash
 # [PROOF-GUARD-COMPILES] Code in a Lean file can run while Lean compiles it, so the file is asked before that. This folder stands
-# first on the PATH of every gate and of the score tool: its `lean` and `lake` ask Compiles.lean about a file, and only then hand it
-# to the real ones. Source it: it takes the folder off the PATH again.
+# first on the PATH of every gate, of the guard and of the score tool: its `lean` asks Compiles.lean about a file and only then has
+# the real one compile it, contained, and its `lake` has every module built by that `lean`. Source it: it takes the folder off the
+# PATH again.
 root=$(cd "$(dirname "${BASH_SOURCE[0]}")/../../.." && pwd -P)
-PATH=$(tr ':' '\n' <<< "$PATH" | grep -vxF -e "$root/scripts/proof/asked" | paste -sd: -)
+asked="$root/scripts/proof/asked"
+PATH=$(tr ':' '\n' <<< "$PATH" | grep -vxF -e "$asked" | paste -sd: -)
 guard="$root/scripts/proof/proof-guard"
 
-# ask FILE: fails, and says why, when compiling the file runs code of its own. A `tool` of the manifest, and a
-# fixture in scripts/proof, is a program of the checks and no evidence. Files in target/ are what a gate made: broken copies of files that were asked, and what the translator wrote.
+# kind FILE: what the manifest calls it: `tool` for a program of the checks, which is no evidence, or `lemmas`, or nothing.
+kind() {
+  local path=${1#"$root/"} name
+  name=$(awk -F' *[|] *' -v file="$path" '$1 == file { print $2; exit }' "$guard/manifest.txt" 2> /dev/null || true)
+  case "$name:$path" in tool:* | fixture:scripts/proof/*) echo tool ;; lemmas:*) echo lemmas ;; esac
+}
+
+# ask FILE KIND: fails, and says why, when compiling the file runs code of its own. Files in target/ are what a gate made: broken
+# copies of files that were asked, and what the translator wrote. Lake's own packages are pinned, and no evidence.
 ask() {
-  local file kind
-  file="$(cd "$(dirname "$1")" 2> /dev/null && pwd -P)/$(basename "$1")"
-  case "$file" in "$root/target/"*) return 0 ;; "$root/"*) ;; *) return 0 ;; esac
-  kind=$(awk -F' *[|] *' -v file="${file#"$root/"}" '$1 == file { print $2; exit }' "$guard/manifest.txt")
-  case "$kind:${file#"$root/"}" in
-    tool:* | fixture:scripts/proof/*) ;;
-    lemmas:*) lean --run "$guard/Compiles.lean" --library "$file" ;;
-    *) lean --run "$guard/Compiles.lean" "$file" ;;
+  case "$1" in "$root/target/"* | */.lake/*) return 0 ;; "$root/"*) ;; *) return 0 ;; esac
+  case "$2" in
+    tool) ;;
+    lemmas) lean --run "$guard/Compiles.lean" --library "$1" ;;
+    *) lean --run "$guard/Compiles.lean" "$1" ;;
+  esac
+}
+
+# [PROOF-GUARD-CONTAINED] contained FOLDER COMMAND…: runs it so that it writes only in FOLDER and starts no process, or not at all.
+contained() {
+  local folder=$1 program="$root/target/proof/contain"
+  case "$(uname -s)" in
+    Darwin)
+      sandbox-exec -D "folder=$(cd "$folder" && pwd -P)" -p '(version 1) (allow default) (deny file-write*) (deny process-fork)
+        (deny network*) (deny signal (target others))
+        (allow file-write* (subpath (param "folder")) (literal "/dev/null") (literal "/dev/dtracehelper"))' "${@:2}" ;;
+    *)
+      if [ ! "$program" -nt "$asked/contain.c" ]; then
+        mkdir -p "${program%/*}"
+        cc -std=gnu17 -Wall -Wextra -Werror -O2 -o "$program.$$" "$asked/contain.c" && mv "$program.$$" "$program" || return
+      fi
+      "$program" "$@" ;;
   esac
 }

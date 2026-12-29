@@ -48,6 +48,8 @@ set -euo pipefail
 here=$(cd "$(dirname "$0")" && pwd)
 root=${PROOF_GUARD_ROOT:-$(git -C "$here" rev-parse --show-toplevel 2>/dev/null || dirname "$here")}
 config=${PROOF_GUARD_CONFIG:-$here/proof-guard}
+# [PROOF-GUARD-CONTAINED] Whatever a file runs while this compiles it, it can't write here.
+contained=$here/asked/lean
 today=${PROOF_GUARD_TODAY:-$(date -u +%Y-%m-%d)}
 manifest=$config/manifest.txt
 lists=$(basename "$config")
@@ -137,7 +139,7 @@ audit() {
       tool) jobs+=("tool:$(module "$path"):")
         # What the program prints is its own business; what the compiler says matters when it fails.
         # It may import a tool on a line above its own.
-        LEAN_PATH="${LEAN_PATH:-}${LEAN_PATH:+:}$work" lean --root="$(dirname "$root/$path")" -o "$work/$(basename "$path" .lean).olean" "$root/$path" > "$work/tool.log" 2>&1 || { cat "$work/tool.log"; return 1; } ;;
+        LEAN_PATH="${LEAN_PATH:-}${LEAN_PATH:+:}$work" "$contained" --root="$(dirname "$root/$path")" -o "$work/$(basename "$path" .lean).olean" "$root/$path" > "$work/tool.log" 2>&1 || { cat "$work/tool.log"; return 1; } ;;
       kani | unfinished) crates="$crates$evidence"$'\n'; harnessed="$harnessed$path"$'\n' ;;
     esac
   done < "$entries"
@@ -150,7 +152,10 @@ audit() {
   # [PROOF-GUARD-COMPILES] The compiled modules keep no trace of code that ran while Lean compiled them, so the sources are
   # asked. The gate asked each one before it compiled it (asked/ask.sh). This asks again, about every file that the manifest gives it.
   if [ "${#asked[@]}" -gt 0 ] || [ "${#stood[@]}" -gt 0 ]; then
-    LEAN_PATH="${LEAN_PATH:-}${LEAN_PATH:+:}$work" lean --run "$config/Compiles.lean" ${asked[@]+"${asked[@]}"} --library ${stood[@]+"${stood[@]}"} || failed=1
+    # Lean keeps every environment it has imported, 1 to 3 GB for each file, so a few files go to one process.
+    local -x LEAN_PATH="${LEAN_PATH:-}${LEAN_PATH:+:}$work"
+    [ "${#asked[@]}" -eq 0 ] || printf '%s\0' "${asked[@]}" | xargs -0 -n 2 lean --run "$config/Compiles.lean" || failed=1
+    [ "${#stood[@]}" -eq 0 ] || printf '%s\0' "${stood[@]}" | xargs -0 -n 2 lean --run "$config/Compiles.lean" --library || failed=1
   fi
   # One process each, because Lean keeps every library it has loaded in memory.
   for job in ${jobs[@]+"${jobs[@]}"}; do LEAN_PATH="${LEAN_PATH:-}${LEAN_PATH:+:}$work" lean --run "$config/Audit.lean" "$job" || failed=1; done
@@ -292,14 +297,14 @@ compiles() {
     [ -n "$src" ] || continue
     cheats "$root/$src" && { rm -rf "$dir"; return 2; }
     LEAN_PATH=$dir lean --run "$config/Compiles.lean" --library "$root/$src" >/dev/null 2>&1 || { rm -rf "$dir"; return 2; }
-    cp "$root/$src" "$dir/$mod.lean" && (cd "$dir" && lean -o "$mod.olean" "$mod.lean" >/dev/null 2>&1) || { rm -rf "$dir"; return 1; }
+    cp "$root/$src" "$dir/$mod.lean" && (cd "$dir" && "$contained" -o "$mod.olean" "$mod.lean" >/dev/null 2>&1) || { rm -rf "$dir"; return 1; }
   done
   # Code that would run while the file compiles is looked for before the file is compiled [PROOF-GUARD-COMPILES].
   LEAN_PATH=$dir lean --run "$config/Compiles.lean" "$root/$1" >/dev/null 2>&1 || { rm -rf "$dir"; return 2; }
   # The module is compiled, then Lean's own audit reads the olean and checks each declaration again in the kernel.
   name=$(basename "$1" .lean)
   cp "$root/$1" "$dir/$name.lean"
-  (cd "$dir" && LEAN_PATH=$dir lean -o "$name.olean" "$name.lean" >/dev/null 2>&1) || { rm -rf "$dir"; return 1; }
+  (cd "$dir" && LEAN_PATH=$dir "$contained" -o "$name.olean" "$name.lean" >/dev/null 2>&1) || { rm -rf "$dir"; return 1; }
   LEAN_PATH=$dir lean --run "$config/Audit.lean" "sound:$name:" >/dev/null 2>&1 || { rm -rf "$dir"; return 2; }
   rm -rf "$dir"
   return 0
