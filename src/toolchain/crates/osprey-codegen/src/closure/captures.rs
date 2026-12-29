@@ -8,8 +8,7 @@ use std::collections::BTreeSet;
 
 /// The free identifiers of `body` (minus the lambda's own parameters) that are
 /// bound to a value in the enclosing scope — the closure's captures, in stable
-/// (sorted) order. Also used by `fiber::gen_spawn` (a spawn body is a
-/// zero-parameter closure).
+/// (sorted) order. A captured cell is left out: a kernel has no host state.
 pub(crate) fn capture_list(cg: &Codegen, parameters: &[Parameter], body: &Expr) -> Vec<Capture> {
     reaching_names(cg, parameters, body)
         .into_iter()
@@ -23,9 +22,10 @@ pub(crate) fn capture_list(cg: &Codegen, parameters: &[Parameter], body: &Expr) 
         .collect()
 }
 
-/// Retain handler-owned state when its handler is bound, passed or returned.
+/// [`capture_list`] with the cells: retain handler-owned state when its handler
+/// is bound, passed, returned or applied in a `spawn`.
 /// Implements [EFFECTS-HANDLER-VALUE-STATE].
-pub(super) fn closure_captures(
+pub(crate) fn closure_captures(
     cg: &mut Codegen,
     parameters: &[Parameter],
     body: &Expr,

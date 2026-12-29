@@ -83,8 +83,7 @@ Under compile-time ownership
 ([MEM-OWNERSHIP-STATIC](#compile-time-ownership-mem-ownership-static)) this
 runtime co-ownership is replaced: ownership transfers to exactly one side and
 a second `await` of a managed result is refused
-([MEM-OWNERSHIP-STATIC-FIBERS]). The checking mode doesn't enforce the
-`await` rule yet.
+([MEM-OWNERSHIP-STATIC-FIBERS]).
 
 ## Values on Several Cores [MEM-MULTICORE]
 
@@ -686,14 +685,17 @@ refused"; the rest are the contract the remaining phases build.
 - **Fibers and channels [MEM-OWNERSHIP-STATIC-FIBERS].** Ownership transfers to
   exactly one side. `spawn` moves the managed values its body captures into the
   fiber. `await` moves the result to the awaiting side, so a fiber whose result
-  is managed is awaited once and a second `await` is refused. `send` moves a
+  is managed is awaited once and a second `await` is refused: `await` takes the
+  handle, at its last use, and a function that awaits its parameter owns that
+  parameter ([MEM-OWNERSHIP-STATIC-PARAMETERS]). `send` moves a
   value into the channel and `recv` moves it out. This replaces the runtime
   co-ownership of [MEM-FIBER-ISOLATION] under this backend. The sender must
   have no surviving local borrow that outlives the handoff. Pony's isolated
   capability provides a precedent for reasoning about aliases when a value
   crosses a concurrency boundary. [Deny Capabilities for Safe, Fast Actors (AGERE! 2015)](https://soft.vub.ac.be/AGERE15/papers/AGERE_2015_paper_10.pdf)
-- **Handles [MEM-OWNERSHIP-STATIC-HANDLES].** A `Fiber<T>` or `Channel<T>`
-  handle is the one value a program may share. A fiber exists to be awaited
+- **Handles [MEM-OWNERSHIP-STATIC-HANDLES].** A `Channel<T>` handle,
+  or a `Fiber<T>` handle whose result isn't managed, is the one value a program
+  may share. A fiber exists to be awaited
   from somewhere else and a channel to be used by several fibers, so the
   ledger does not refuse a handle's second owner: it emits
   `osp_ownership_share`, and each owner still frees the handle once. The

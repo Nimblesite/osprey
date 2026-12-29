@@ -23,7 +23,7 @@ pub(crate) fn gen_spawn(cg: &mut Codegen, e: &Expr, deadline: Option<&Expr>) -> 
     let budget = deadline.map(|d| gen_expr(cg, d)).transpose()?;
     let id = cg.next_lambda_id();
     let thunk = format!("__fiber_thunk_{id}");
-    let caps = crate::closure::capture_list(cg, &[], e);
+    let caps = crate::closure::closure_captures(cg, &[], e);
     let cell_ty = crate::closure::cell_struct_ty(&caps);
     let saved = cg.enter_nested_body(e);
     crate::closure::reload_captures(cg, &cell_ty, &caps);
@@ -106,21 +106,25 @@ fn return_fiber_value(cg: &mut Codegen, v: Value) {
 /// unbox its `i64` result back to the fiber's element type (a string/handle
 /// result is a pointer, recovered via `inttoptr`).
 pub(crate) fn gen_await(cg: &mut Codegen, e: &Expr) -> Result<Value> {
-    let f = gen_expr(cg, e)?;
+    let mut f = gen_expr(cg, e)?;
+    resolve_handle_elem(cg, &mut f);
+    let awaited = crate::arc::versions::take_awaited(cg, f.clone());
     // Same rule as `recv`, and for the same reason: see `gen_recv` below. A
     // fiber whose result type did not reach here cannot be unboxed, and
     // guessing the wire word answers a wrong value in silence. The runtime
     // retains a fresh caller reference on every await and keeps, then later
     // drops, its separate completed-result root.
     let wire = handle_word(cg, &f);
-    adopt_from_runtime(
+    let result = adopt_from_runtime(
         cg,
         f,
         ("fiber_await", "i8*", &wire),
         "this fiber's result type did not reach `await`: it was read out of \
          a field or structure whose declared type is a type variable, which \
          carries no result type. Give the field the fiber's concrete type",
-    )
+    )?;
+    crate::arc::versions::release_source(cg, &awaited);
+    Ok(result)
 }
 
 /// A fiber's spawn number, what interpolating it shows.

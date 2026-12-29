@@ -1,0 +1,8 @@
+ok 1 - two fibers awaited in one statement
+ok 2 - fibers held in a record
+ok 3 - a fiber awaited once on each path
+ok 4 - a fiber handed to a function that awaits it
+ok 5 - a fiber of a number is awaited twice
+ok 6 - a fiber awaited at file scope
+1..6
+# tests=6 passed=6 failed=0 skipped=0

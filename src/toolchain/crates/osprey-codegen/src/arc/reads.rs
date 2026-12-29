@@ -162,7 +162,7 @@ impl<'ctx> Reads<'ctx> {
                 Some((root, path)) => self.add_part(root, path),
                 None => self.visit(target),
             },
-            Expr::Unary { operand, .. } => self.visit(operand),
+            Expr::Unary { operand, .. } | Expr::Await(operand) => self.visit(operand),
             Expr::TypeConstructor { name, fields, .. } => {
                 let rebuilt = |cg| crate::aggregate::rebuilt_record(cg, name, fields);
                 if let Some((record, changed)) = self.cg.and_then(rebuilt) {

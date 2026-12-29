@@ -95,6 +95,8 @@ regressions/basics/games/space_trader.test.osp
 regressions/basics/games/space_trader.test.ospml
 regressions/basics/loops/fold_filter_fusion.test.osp
 regressions/basics/loops/fold_lift_file_scope_shadow.test.osp
+regressions/basics/loops/loop_record_folds.test.osp
+regressions/basics/loops/loop_record_folds.test.ospml
 regressions/basics/loops/loop_record_spellings.test.osp
 regressions/basics/loops/loop_record_spellings.test.ospml
 regressions/basics/loops/tail_call_behind_logic.test.osp
@@ -149,6 +151,8 @@ regressions/basics/website/website_examples.test.osp
 regressions/basics/website/website_examples.test.ospml
 regressions/effects/static_discharge.test.osp
 regressions/effects/static_discharge.test.ospml
+regressions/fiber/await_moves_result.test.osp
+regressions/fiber/await_moves_result.test.ospml
 regressions/fiber/cpu_profiling_demo.test.osp
 regressions/fiber/daemon_worker.test.osp
 regressions/fiber/daemon_worker.test.ospml

@@ -32,8 +32,8 @@ mod phi;
 mod reads;
 mod reread;
 pub(crate) use moves::{
-    begin as begin_moves, begin_statement as begin_statement_moves, end as end_moves,
-    sealed as sealed_moves,
+    begin as begin_moves, begin_file_statement, begin_statement as begin_statement_moves,
+    end as end_moves, sealed as sealed_moves,
 };
 pub(crate) use ownership::{
     is_gc_mode, is_requested as is_ownership_mode, reuses, second_owner, second_owner_of,

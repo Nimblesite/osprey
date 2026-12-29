@@ -54,9 +54,22 @@ fn is_named(e: &Expr, name: &str) -> bool {
     matches!(e, Expr::Identifier(found) if found == name)
 }
 
+/// Whether a call of `function` derives a collection that keeps `name`, one of
+/// its `arguments`.
+fn derives(function: &Expr, arguments: &[Expr], name: &str) -> bool {
+    // Every argument is kept by the new version but a removed key.
+    let kept = match named_callee(function) {
+        Some(Expr::Identifier(callee)) if callee == "mapRemove" => 1,
+        Some(Expr::Identifier(callee)) if DERIVING.contains(&callee.as_str()) => arguments.len(),
+        _ => 0,
+    };
+    let mut kept = arguments.iter().take(kept);
+    kept.any(|argument| is_named(argument, name))
+}
+
 /// Whether the function body under `node` hands the binding `name` itself to a
 /// value it builds: a field of a record or object, or the source, element, key
-/// or value of a derived collection. Like a parameter it returns, such a parameter is taken by move
+/// or value of a derived collection, or awaits it. Like a parameter it returns, such a parameter is taken by move
 /// [MEM-OWNERSHIP-STATIC-PARAMETERS]. A nested closure is a function of its own.
 /// With `parts`, the base of an updated copy counts too: see [`infer`].
 fn stores(node: AstNode<'_>, name: &str, parts: bool) -> bool {
@@ -65,6 +78,9 @@ fn stores(node: AstNode<'_>, name: &str, parts: bool) -> bool {
         AstNode::Expression(Expr::TypeConstructor { fields, .. } | Expr::Object(fields)) => {
             fields.iter().any(|field| is_named(&field.value, name))
         }
+        // Under ownership an `await` takes the fiber's managed result, so it
+        // takes the fiber [MEM-OWNERSHIP-STATIC-FIBERS].
+        AstNode::Expression(Expr::Await(fiber)) => parts && is_named(fiber, name),
         // An updated copy takes the fields it keeps out of its base.
         AstNode::Expression(Expr::Update { record, fields }) => {
             (parts && record == name) || fields.iter().any(|field| is_named(&field.value, name))
@@ -73,20 +89,7 @@ fn stores(node: AstNode<'_>, name: &str, parts: bool) -> bool {
             function,
             arguments,
             ..
-        }) => {
-            // Every argument is kept by the new version but a removed key.
-            let kept = match named_callee(function) {
-                Some(Expr::Identifier(callee)) if callee == "mapRemove" => 1,
-                Some(Expr::Identifier(callee)) if DERIVING.contains(&callee.as_str()) => {
-                    arguments.len()
-                }
-                _ => 0,
-            };
-            arguments
-                .iter()
-                .take(kept)
-                .any(|argument| is_named(argument, name))
-        }
+        }) => derives(function, arguments, name),
         _ => false,
     };
     let mut below = false;

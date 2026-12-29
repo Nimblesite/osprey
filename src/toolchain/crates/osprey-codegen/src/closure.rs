@@ -22,8 +22,7 @@ mod environment;
 pub(crate) use adapt::{adapt_to, argument as adapted_argument};
 mod source;
 
-use captures::closure_captures;
-pub(crate) use captures::{capture_list, free_names, reload_captures};
+pub(crate) use captures::{capture_list, closure_captures, free_names, reload_captures};
 pub(crate) use environment::{
     aliases, capture, is_alias, of_values, reach, within, within_env, Environment,
 };

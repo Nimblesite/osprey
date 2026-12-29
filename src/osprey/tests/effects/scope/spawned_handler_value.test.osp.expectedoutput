@@ -1,0 +1,4 @@
+ok 1 - a fiber writes the counter of the handler value it applies
+ok 2 - a fiber grows the text of the handler value it applies
+1..2
+# tests=2 passed=2 failed=0 skipped=0

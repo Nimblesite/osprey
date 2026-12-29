@@ -1,0 +1,33 @@
+// [EFFECTS-HANDLER-VALUE-STATE] [CONCURRENCY-SPAWN-AWAIT] (#987) A handler value that keeps its state in a local `mut`
+// is applied inside `spawn`: the fiber writes the same state that the spawner reads after `await`.
+effect Tally {
+    add: fn(int) -> int
+}
+
+fn work() = perform Tally.add(1)
+fn thrice() = wrapAdd(perform Tally.add(2), wrapAdd(perform Tally.add(3), perform Tally.add(4)))
+
+fn counterCase() = {
+    mut count = 0
+    let shared = handler Tally { add n => {
+        count = wrapAdd(count, n)
+        count
+    } }
+    let first = await(spawn shared(work))
+    let afterFirst = count
+    let second = await(spawn shared(thrice))
+    checkAll("a counter in a fiber", [first == 1, afterFirst == 1, second == 19, count == 10])
+}
+test("a fiber writes the counter of the handler value it applies", counterCase)
+
+fn textCase() = {
+    mut log = "log"
+    let suffix = "!"
+    let shared = handler Tally { add n => {
+        log = "${log} ${n}${suffix}"
+        n
+    } }
+    let answers = [await(spawn shared(work)), await(spawn shared(thrice)), shared(work)]
+    checkAll("a text in a fiber", [structuralEquals(answers, [1, 9, 1]), log == "log 1! 2! 3! 4! 1!"])
+}
+test("a fiber grows the text of the handler value it applies", textCase)

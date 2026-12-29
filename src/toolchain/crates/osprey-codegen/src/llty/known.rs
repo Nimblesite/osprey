@@ -11,6 +11,21 @@ impl Value {
         container_element(self.inferred_type.as_ref()?, container)
     }
 
+    /// Whether this is the handle of a fiber whose result is managed: under
+    /// ownership one `await` takes that result [MEM-OWNERSHIP-STATIC-FIBERS].
+    pub(crate) fn awaited_once(&self) -> bool {
+        let channel = names::CHANNEL;
+        self.fiber_elem.is_some_and(LType::is_managed_ptr)
+            && self.element_type(channel).is_none()
+            && self.reified_element_type(channel).is_none()
+    }
+
+    /// Whether this is a handle that a program may share under ownership
+    /// [MEM-OWNERSHIP-STATIC-HANDLES].
+    pub(crate) fn shared_handle(&self) -> bool {
+        self.fiber_elem.is_some() && !self.awaited_once()
+    }
+
     /// The checker's type of this value, else the one it was built at.
     pub(crate) fn known_type(&self) -> Option<&Type> {
         self.inferred_type.as_ref().or_else(|| self.exact())

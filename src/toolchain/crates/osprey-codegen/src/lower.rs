@@ -292,15 +292,9 @@ fn lower_module(
     // reaches this loop in that case [MODULES-ENTRYPOINT].
     cg.cell_vars = top_level_cells;
     for (i, stmt) in top_level.iter().enumerate() {
-        // Publishing and releasing a file binding belong to that statement,
-        // not to main's first source line [DEBUGGER-BINDING-LIFETIME].
-        let _ = cg.set_debug_position(crate::stmt::stmt_position(stmt));
-        crate::stmt::gen_local_stmt(&mut cg, stmt)?;
-        crate::stmt::publish_binding(&mut cg, stmt)?;
         let rest = top_level.get(i + 1..).unwrap_or(&[]);
         // A declared `main` runs after them all, so it is still to read them.
-        let entry = user_main.map(|(body, _)| body);
-        crate::arc::release_dead_after(&mut cg, rest, entry);
+        lower_file_statement(&mut cg, stmt, rest, user_main.map(|(body, _)| body))?;
     }
     let mut exit_status = None;
     if let Some((body, position)) = user_main {
@@ -436,6 +430,25 @@ const FIRST_BOOT: &str = "call void @osp_prof_boot()";
 fn arm_test_exit(cg: &mut Codegen) -> Result<()> {
     cg.add_extern("declare void @osp_test_arm()");
     cg.emit_before(FIRST_BOOT, "call void @osp_test_arm()")
+}
+
+/// Lower the file-scope statement `stmt`, followed by `rest` and a declared
+/// main's body `entry`. Publishing and releasing a file binding belong to that
+/// statement, not to main's first source line [DEBUGGER-BINDING-LIFETIME].
+fn lower_file_statement(
+    cg: &mut Codegen,
+    stmt: &Stmt,
+    rest: &[&Stmt],
+    entry: Option<&Expr>,
+) -> Result<()> {
+    let _ = cg.set_debug_position(crate::stmt::stmt_position(stmt));
+    crate::arc::begin_file_statement(cg, stmt, rest, entry);
+    let lowered = crate::stmt::gen_local_stmt(cg, stmt);
+    crate::arc::end_moves(cg);
+    lowered?;
+    crate::stmt::publish_binding(cg, stmt)?;
+    crate::arc::release_dead_after(cg, rest, entry);
+    Ok(())
 }
 
 /// The runtime anchors `main` starts with, before any user code runs.

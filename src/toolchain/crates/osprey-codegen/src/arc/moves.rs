@@ -78,34 +78,18 @@ fn kept(reads: &Reads<'_>, live: &BTreeSet<String>) -> BTreeMap<String, OtherUse
 /// The enclosing statement's state waits on a stack for [`end`] to put back.
 pub(crate) fn begin(cg: &mut Codegen, value: &Expr, live: &BTreeSet<String>) {
     super::lends::note_lent_closures(cg, value);
+    note_movable(cg, value, live);
+}
+
+/// [`begin`] without the closures and list literals `value` only lends.
+fn note_movable(cg: &mut Codegen, value: &Expr, live: &BTreeSet<String>) {
     let reads = reads_of(cg, value);
     // What the enclosing statement knows about a binding still holds inside it.
     let mut known = cg.arc.movable.kept.clone();
     if cg.ownership.on {
         known.extend(kept(&reads, live));
     }
-    let names: BTreeSet<String> = reads
-        .counted()
-        .filter(|(name, many)| !many && !live.contains(*name))
-        .map(|(name, _)| name.clone())
-        .collect();
-    let inner = Movable {
-        sometimes: names
-            .iter()
-            .filter(|name| reads.sometimes(name))
-            .cloned()
-            .collect(),
-        names,
-        split: reads
-            .split()
-            .filter(|name| !live.contains(*name) && !cg.arc.movable.kept.contains_key(*name))
-            .cloned()
-            .collect(),
-        scope: cg.scope_id(),
-        depth: cg.arc.frames.len(),
-        paths: cg.arc.paths.depth(),
-        kept: known,
-    };
+    let inner = Movable::of(cg, &reads, live, known);
     let outer = std::mem::replace(&mut cg.arc.movable, inner);
     cg.arc.enclosing.push(outer);
 }
@@ -137,6 +121,30 @@ pub(crate) fn begin_statement<S: std::borrow::Borrow<Stmt>>(
         osprey_ast::freevars::free_idents(value, &mut read);
         place_reads(cg, &read, at);
     }
+}
+
+/// [`begin_statement`] for a file-scope statement under ownership, followed by
+/// `rest` and a declared main's body `entry`. A binding the functions read has
+/// its reference in module storage, so no statement may move it. A file-scope
+/// list literal owns its elements, never lends them. Reference counting drops a
+/// file-scope binding after its last use instead.
+pub(crate) fn begin_file_statement(
+    cg: &mut Codegen,
+    stmt: &Stmt,
+    rest: &[&Stmt],
+    entry: Option<&Expr>,
+) {
+    let Some(value) = statement_value(stmt).filter(|_| cg.ownership.on) else {
+        let outer = std::mem::take(&mut cg.arc.movable);
+        cg.arc.enclosing.push(outer);
+        return;
+    };
+    let live = super::last_use::live_after(cg, rest, entry);
+    note_movable(cg, value, &live);
+    place_later_reads(cg, rest);
+    let (movable, globals) = (&mut cg.arc.movable, &cg.module_globals);
+    movable.names.retain(|name| !globals.contains_key(name));
+    movable.split.retain(|name| !globals.contains_key(name));
 }
 
 /// Give each binding read later the position of the first statement of `rest`
@@ -179,7 +187,46 @@ pub(crate) fn end(cg: &mut Codegen) {
     cg.arc.ended = std::mem::replace(&mut cg.arc.movable, outer);
 }
 
+/// The names `reads` mentions on no path twice, and which nothing reads after.
+fn read_last(reads: &Reads<'_>, live: &BTreeSet<String>) -> BTreeSet<String> {
+    let once = reads.counted().filter(|(_, many)| !many);
+    once.filter(|(name, _)| !live.contains(*name))
+        .map(|(name, _)| name.clone())
+        .collect()
+}
+
+/// The names `reads` mentions only through separate fields, and which neither
+/// this statement's continuation nor an enclosing statement reads again.
+fn split_last(cg: &Codegen, reads: &Reads<'_>, live: &BTreeSet<String>) -> BTreeSet<String> {
+    let split = reads.split().filter(|name| !live.contains(*name));
+    split
+        .filter(|name| !cg.arc.movable.kept.contains_key(*name))
+        .cloned()
+        .collect()
+}
+
 impl Movable {
+    /// What a statement that starts here and makes `reads` may move, with `live`
+    /// read after it; `kept` says why the others stay.
+    fn of(
+        cg: &Codegen,
+        reads: &Reads<'_>,
+        live: &BTreeSet<String>,
+        kept: BTreeMap<String, OtherUse>,
+    ) -> Movable {
+        let names = read_last(reads, live);
+        let sometimes = names.iter().filter(|name| reads.sometimes(name));
+        Movable {
+            sometimes: sometimes.cloned().collect(),
+            names,
+            split: split_last(cg, reads, live),
+            scope: cg.scope_id(),
+            depth: cg.arc.frames.len(),
+            paths: cg.arc.paths.depth(),
+            kept,
+        }
+    }
+
     /// Whether this statement may move the binding `name`.
     pub(super) fn names_it(&self, name: &str) -> bool {
         self.names.contains(name)
