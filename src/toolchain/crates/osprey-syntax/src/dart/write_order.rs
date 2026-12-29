@@ -6,7 +6,9 @@ use super::ast::{DartArg, DartExpr, DartStmt, DartType, DartVar};
 use super::chosen::{is_null, only_if, written};
 use super::collection_ops::Kind;
 use super::collection_writes::{with_parameter_types, Write};
+use super::implied_calls::implied;
 use super::lower::Lowerer;
+use super::operand_order::is_core_value;
 use osprey_ast::{Position, Stmt};
 use std::collections::BTreeSet;
 
@@ -218,10 +220,28 @@ impl Lowerer<'_> {
             Some(DartType::Named { name, .. }) => self.building_runs_code(&name),
             _ => is_call(expr) || self.reads_running_getter(expr),
         };
+        let itself = itself || self.implies_acts(expr);
         itself
             || super::local_slots::direct_children(expr)
                 .into_iter()
                 .any(|child| self.calls(child))
+    }
+
+    /// Whether an operator or a text in `expr` itself runs code of the program
+    /// that writes, prints or throws.
+    pub(super) fn implies_acts(&self, expr: &DartExpr) -> bool {
+        let Some(project) = self.project else {
+            return false;
+        };
+        let calls = implied(expr).into_iter();
+        let mut calls = calls.filter(|call| !call.on.is_some_and(|on| self.is_plain(on)));
+        calls.any(|call| project.shows.implies(&[call.method]))
+    }
+
+    /// Whether `expr` is a number, a text or a truth value.
+    fn is_plain(&self, expr: &DartExpr) -> bool {
+        let ty = self.expression_type_hint(expr);
+        ty.is_some_and(|ty| is_core_value(&ty) && Kind::of(ty.non_nullable()).is_none())
     }
 
     /// Whether `expr` names a getter that runs code: `c.tick`, `C.tick`, or
@@ -260,7 +280,7 @@ impl Lowerer<'_> {
             if bodies
                 .clone()
                 .any(|ctor| ctor.is_factory || ctor.body.is_some())
-                || set.chain(fields).any(holds_call)
+                || set.chain(fields).any(|value| self.holds_call(value))
             {
                 return true;
             }
@@ -270,6 +290,13 @@ impl Lowerer<'_> {
             };
         }
         false
+    }
+
+    fn holds_call(&self, expr: &DartExpr) -> bool {
+        let children = super::local_slots::direct_children(expr);
+        is_call(expr)
+            || self.implies_acts(expr)
+            || children.into_iter().any(|child| self.holds_call(child))
     }
 
     /// `expr`, or a local that `out` binds to it when it is not the same
@@ -356,11 +383,6 @@ pub(super) fn is_call(expr: &DartExpr) -> bool {
             | DartExpr::NullAware { .. }
             | DartExpr::SwitchExpr { .. }
     )
-}
-
-fn holds_call(expr: &DartExpr) -> bool {
-    let children = super::local_slots::direct_children(expr);
-    is_call(expr) || children.into_iter().any(holds_call)
 }
 
 fn assigns(expr: &DartExpr) -> bool {

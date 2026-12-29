@@ -347,6 +347,24 @@ Osprey has run the function by then, with the old `n`. So a change to anything t
 
 A field is judged by its name: a change to `n` of one object is refused while lazy code may read `n` of another. The variable of a `for` with `i++` is a new one each turn, as in Dart, so stepping it is no change. A function that can't be followed may read anything that some function of the project reads: one taken out of a collection, the answer of a call, or one in a field of an object that can't be told. A change to any of that is refused while lazy code may still call it. Tested under GC and ARC in `dart_flavor/lazy_reads.rs`.
 
+### Operators and texts are calls — [FLAVOR-DART-OPERATOR-CALLS]
+
+An operator is a method of the object on its left, and a text asks each object in it for its `toString()`. So the program calls its own code where it writes no call:
+
+```dart
+final g = [3].map((e) => v == w); // reads whatever `operator ==` reads
+v.n = 10;
+print(g.toList());
+```
+
+Every rule about calls holds for these too: what lazy code runs and reads ([FLAVOR-DART-LAZY-CODE], [FLAVOR-DART-LAZY-READS]), what changes a collection that another name or a loop still reads ([FLAVOR-DART-COLLECTION-ALIASES], [FLAVOR-DART-CHANGED-WHILE-LOOPING]), and the order things run in ([FLAVOR-DART-IMPERATIVE]). They are:
+
+- `==`, `!=` (which calls `==`), `<`, `<=`, `>`, `>=`, the other operators a class can declare, `[]`, `[]=` and both for `v[i] += x`. A comparison with `null` calls nothing.
+- `toString`, for each object in `'$v'`, and for what `print`, `join` and a `StringBuffer` are given. A collection asks each of its items.
+- `==` and `hashCode`, for the library's members that look for a value (`contains`, `indexOf`, `remove`, `toSet` and the like), for the items of a set and for the keys of a map. `compareTo`, for `sort()`.
+
+`implied_calls.rs` lists them, for every check. The type of the object decides which method runs. A number, a text or a class without the method runs none, and an object that can't be told may run any method of that name. Dart works out every value of a text before it asks the first for its own, so `'$v $n'` shows the `n` from before `v.toString()`. Tested under GC and ARC in `dart_flavor/operator_calls.rs`.
+
 ### Assignments and early exits in branches — [FLAVOR-DART-IMPERATIVE]
 
 A Dart local lowers to a binding that is never changed, so an assignment makes a new binding of the same name. A branch, loop or `try` body that assigns a local declared outside it, or leaves early with `return`, `break` or `continue`, evaluates to an outcome record: each such local's last value, how the code left and what it returned. The code after it takes the locals from that record. A loop is a function that calls itself with them.

@@ -116,9 +116,11 @@ pub(super) fn synthetic_type(mut ty: osprey_ast::TypeExpr) -> osprey_ast::TypeEx
 pub(super) fn synthetic_named(name: impl Into<String>) -> osprey_ast::TypeExpr {
     synthetic_type(osprey_ast::TypeExpr::named(name))
 }
+mod alias_implied;
 mod finally_lower;
 mod forwarding_factory;
 mod function_values;
+mod implied_calls;
 mod iterables;
 mod kept_cells;
 mod lambda_answers;
@@ -149,6 +151,7 @@ mod mutable_store;
 mod nullable;
 mod open_fallbacks;
 mod operand_order;
+mod operator_calls;
 mod operators;
 mod ordering;
 mod own_file_values;

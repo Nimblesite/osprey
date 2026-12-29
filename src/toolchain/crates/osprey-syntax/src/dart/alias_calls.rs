@@ -1,15 +1,18 @@
 //! The code a call may run in a Dart project ([FLAVOR-DART-COLLECTION-ALIASES]).
 use super::alias_heap::add;
+use super::alias_implied::Asks;
 use super::alias_imports::Given;
 use super::alias_literals::Runs;
 use super::alias_members::Member;
 use super::alias_operands::Receiver;
 use super::alias_scan::{Point, Scan};
 use super::alias_things::{Obj, Objs, Part, Thing};
+use super::alias_told::Place;
 use super::alias_told::GIVEN;
 use super::alias_types::Value;
 use super::alias_values::nowhere;
 use super::ast::{DartArg, DartExpr};
+use super::implied_calls::is_shown_by;
 use osprey_ast::Position;
 use std::rc::Rc;
 
@@ -189,7 +192,22 @@ impl<'p> Scan<'p> {
             self.elsewhere(&given, at);
             return self.run_value(&function, name, &given, node, at);
         }
+        self.library_function(node, name, args, at)
+    }
+
+    /// A call of the function or class `name` of the library.
+    fn library_function(
+        &mut self,
+        node: &'p DartExpr,
+        name: &str,
+        args: &'p [DartArg],
+        at: &mut Point,
+    ) -> Objs {
         let given = self.given(Objs::new(), args, at);
+        if is_shown_by(name) {
+            let of = Asks::default();
+            self.library_asks(node, (of, "write"), args, &given, at);
+        }
         match name {
             "MapEntry" => given.at(1),
             "UnmodifiableListView" => self.view(node, &[&given.at(0)], None, at),
@@ -281,22 +299,11 @@ impl<'p> Scan<'p> {
         let place = self.before(values_of(args), |this| this.place(target, at));
         self.near = near;
         if let Value::Object(class) = &kind {
-            let receiver = Receiver {
-                spelled: target,
-                place: &place,
-                changes: false,
-            };
-            let given = self.given_to(Some(receiver), place.objs.clone(), args, None, at);
-            self.elsewhere(&given, at);
-            let ids = self.project.members(Some(class), name);
-            if ids.is_empty() || !matches!(self.member(class, name), Some(Member::Method) | None) {
-                let field = Part::field(name);
-                let function = at.heap.read(&mut self.things, &given.of, &field);
-                return self.run_value(&function, name, &given, node, at);
-            }
-            return self.run_any(&ids, &given, node, true, at);
+            return self.object_called(node, (class, name), (target, &place), args, at);
         }
         let (mut answers, given) = self.library_called(node, (target, &place), name, args, at);
+        let of = self.asks(target, place.objs);
+        self.library_asks(node, (of, name), args, &given, at);
         self.near = near;
         let ids = match kind {
             Value::Unknown => self.project.members(None, name),
@@ -307,6 +314,45 @@ impl<'p> Scan<'p> {
             answers.extend(self.run_any(&ids, &given, node, false, at));
         }
         answers
+    }
+
+    /// The method, or the function in the field, `name` of `target`, which is an
+    /// object of `class` and answered `place`.
+    fn object_called(
+        &mut self,
+        node: &'p DartExpr,
+        (class, name): (&str, &str),
+        (target, place): (&'p DartExpr, &Place),
+        args: &'p [DartArg],
+        at: &mut Point,
+    ) -> Objs {
+        let receiver = Receiver {
+            spelled: target,
+            place,
+            changes: false,
+        };
+        let given = self.given_to(Some(receiver), place.objs.clone(), args, None, at);
+        self.elsewhere(&given, at);
+        let of = self.asks(target, Objs::new());
+        self.library_asks(node, (of, name), args, &given, at);
+        self.object_runs(node, (class, name), &given, at)
+    }
+
+    fn object_runs(
+        &mut self,
+        node: &'p DartExpr,
+        (class, name): (&str, &str),
+        given: &Given,
+        at: &mut Point,
+    ) -> Objs {
+        let ids = self.project.members(Some(class), name);
+        if ids.is_empty() || !matches!(self.member(class, name), Some(Member::Method) | None) {
+            let function = at
+                .heap
+                .read(&mut self.things, &given.of, &Part::field(name));
+            return self.run_value(&function, name, given, node, at);
+        }
+        self.run_any(&ids, given, node, true, at)
     }
 }
 

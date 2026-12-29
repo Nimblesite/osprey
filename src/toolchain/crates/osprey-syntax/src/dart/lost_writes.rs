@@ -183,6 +183,7 @@ impl Lowerer<'_> {
             _ => false,
         };
         itself
+            || self.implies_acts(expr)
             || direct_children(expr)
                 .into_iter()
                 .any(|child| self.may_throw(child))

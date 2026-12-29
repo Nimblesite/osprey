@@ -9,7 +9,9 @@ use super::alias_scan::Scan;
 use super::ast::{DartArg, DartExpr, DartType};
 use super::collection_ops::Kind;
 use super::collection_writes::named;
+use super::implied_calls::{operator, unary};
 use super::lower_context::named_dart_type;
+use super::operators::INDEX_GET;
 use osprey_ast::Position;
 
 /// How many steps a type is looked for: a variable's initial value may read
@@ -141,6 +143,9 @@ pub(super) fn item_type(ty: &DartType) -> Option<DartType> {
     }
 }
 
+/// The operators that answer a truth value.
+const TESTS: [&str; 8] = ["&&", "||", "==", "!=", "<", ">", "<=", ">="];
+
 const ENTRY: &str = "MapEntry";
 
 /// The type of the entries of a map of type `map`.
@@ -224,15 +229,32 @@ impl Scan<'_> {
             } => self.either(one, other, steps),
             DartExpr::Binary {
                 op, left, right, ..
-            } => match op.as_str() {
-                "??" => self.either(left, right, steps),
-                "&&" | "||" | "==" | "!=" | "<" | ">" | "<=" | ">=" => Some(plain("bool")),
-                _ => self.type_of(left, steps),
-            },
+            } if op == "??" => self.either(left, right, steps),
+            DartExpr::Binary { .. } | DartExpr::Unary { .. } | DartExpr::Index { .. } => {
+                self.type_by_operator(expr, steps)
+            }
             DartExpr::Field { target, field } => self.member_type(target, field, steps),
-            DartExpr::Index { target, .. } => item_type(&self.type_of(target, steps)?),
             DartExpr::Call { callee, args, .. } => self.call_type(callee, args, steps),
             _ => None,
+        }
+    }
+
+    /// The type of `expr`, which an operator answers.
+    fn type_by_operator(&self, expr: &DartExpr, steps: u8) -> Option<DartType> {
+        let (on, method) = match expr {
+            DartExpr::Binary { op, .. } if TESTS.contains(&op.as_str()) => {
+                return Some(plain("bool"))
+            }
+            DartExpr::Binary { op, left, .. } => (left, operator(op)),
+            DartExpr::Unary { op, operand } => (operand, unary(op).map(str::to_owned)),
+            DartExpr::Index { target, .. } => (target, Some(INDEX_GET.to_owned())),
+            _ => return None,
+        };
+        let ty = self.type_of(on, steps);
+        match self.value_of_type(ty.as_ref()) {
+            Value::Object(class) if method.is_some() => self.method_type(&class, &method?),
+            _ if matches!(expr, DartExpr::Index { .. }) => item_type(&ty?),
+            _ => ty,
         }
     }
 
@@ -245,7 +267,7 @@ impl Scan<'_> {
         }
     }
 
-    fn name_type(&self, name: &str, steps: u8) -> Option<DartType> {
+    pub(super) fn name_type(&self, name: &str, steps: u8) -> Option<DartType> {
         if let Some(known) = self.stands_for.get(name) {
             return known.ty.clone();
         }
