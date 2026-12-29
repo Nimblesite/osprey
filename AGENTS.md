@@ -8,7 +8,7 @@
 - 🛡 A red test is correct. ❌ Weaken, skip or delete it, ❌ drop assertions
 - 💥 No test that cannot fail: break the code it checks and see it go red first, as the `IR_LEAN_GATES` do on every run
 - 🔍 No behaviour keyed on a name, a literal or a test's input to make a check pass ([NO-NAME-SEARCH-OVERFIT]). `make _test_kernel_guards` holds the proof kernel to it, and each change to an attack test
-- 🚫 Delete on sight: code that searches source text for calls by name (`contains(`, `strcmp(`, `todo!(`), and rules, axioms or denylists shaped to the corpus
+- 🚫 Delete on sight: code that judges source by its text (`contains(`, `strcmp(`, `is_ascii_uppercase`, `.len() ==`, `todo!(`), such as a search for calls by name, and rules, axioms or denylists shaped to the corpus
 - ⏳ Run tests and checks after large batches of work, not small changes
 - 🖥 ❌ Open VSIX or browser test windows on the screen where the user is typing
 
@@ -44,7 +44,7 @@
 ## 🧬 Language and ports
 
 - 🧊 Stabilization mode: harden existing features until tests prove them complete. ❌ New features unless the user asks for one
-- 🌳 ❌ Change the AST for a flavor (subtyping, mutability…): desugar
+- 🌳 ❌ Change the AST for a flavor, ❌ add subtyping, mutability or the like to it: desugar
 - 🪞 Identical public API, logic as close to the original as possible
 - 📜 Obey the original license to the letter and beyond: credit authors generously, in the spirit of their license and codebase, and link their repo in docs
 - 🧪 Ported tests: exact same scenarios, exact same assertions
@@ -62,17 +62,17 @@
 
 ## 🗂 Repositories
 
-- 🧰 `make help` first, also for usage questions: every entry point is a commented target in the [`Makefile`](Makefile)
-- 📖 Read the `.agents/rules/<area>.md` for the files you touch. Skills: `.agents/skills/<name>/SKILL.md`; after a change, `node scripts/ci/link-skills.mjs`
-- 🏗 `src/osprey/` = Osprey code and packages. `src/toolchain/` = Rust, C, TypeScript and what builds them ([REPO-ROOT-LAYOUT])
-- 🔐 Locked root: ❌ new files or logs. It holds the docs, `Makefile` and `coverage-thresholds.json`
-- 🦀 Cargo: `cd src/toolchain && cargo ...` or `--manifest-path src/toolchain/Cargo.toml`. Artifacts stay in the root `target/`
-- 📦 ❌ Build output in git: binaries, `.wasm`, archives, bundles, minified or inlined scripts, base64 builds, `build/`, `dist/`. Generate, gitignore, pass between CI jobs as artifacts. Found some → delete now ([REPO-NO-ARTIFACTS])
-- 🪓 [Own repositories](docs/specs/ecosystem/RepoSplit.md): package manager, Perception, Native, AI, Flutter, examples ([REPO-SPLIT]). Only CI tests depend on them; the release bundles one pinned workbench
-- 🐤 Change breaks a canary → fix that repository's `main` first. Red there for a reason we can't fix → trip it in [`canary-breaker.txt`](scripts/ci/canary-breaker.txt) with its issue ([REPO-SPLIT-CANARY-BREAKER])
-- 🪟 Native apps, their tests and CI live in [osprey-native](https://github.com/Nimblesite/osprey-native) ([REPO-SPLIT-NATIVE-APPS]). Here: two smoke journeys per app and platform (`make canaries`)
-- 🚚 Moving an app out moves all its tests into that repository's required CI, same change
-- 🧩 ❌ Workbench code here, only its bundling scripts. Suspended until `@osprey/workbench` ships for the new error model ([#561](https://github.com/Nimblesite/osprey/issues/561), [EDITOR-VSIX-WORKBENCH](docs/specs/tooling/EditorIntegration.md#workbench-in-the-vsix-editor-vsix-workbench))
+- 🧰 `make help` first: entry points are commented [`Makefile`](Makefile) targets
+- 📖 Read `.agents/rules/<area>.md` for the files you touch. Changed a skill → `node scripts/ci/link-skills.mjs`
+- 🏗 `src/osprey/` = Osprey, `src/toolchain/` = Rust, C, TypeScript and their build ([REPO-ROOT-LAYOUT])
+- 🔐 Locked root: ❌ new files or logs
+- 🦀 Cargo runs in `src/toolchain`; artifacts stay in root `target/`
+- 📦 ❌ Build output in git: binaries, `.wasm`, archives, bundles, minified or inlined scripts, base64 builds, `build/`, `dist/`. Gitignore, share as CI artifacts, delete on sight ([REPO-NO-ARTIFACTS])
+- 🪓 [Split repositories](docs/specs/ecosystem/RepoSplit.md): only CI tests depend on them
+- 🐤 Broke a canary → fix that repository's `main` first. Can't → trip it in [`canary-breaker.txt`](scripts/ci/canary-breaker.txt), with its issue ([REPO-SPLIT-CANARY-BREAKER])
+- 🪟 Native apps live in [osprey-native](https://github.com/Nimblesite/osprey-native) with their tests ([REPO-SPLIT-NATIVE-APPS]). Here: two smoke journeys each (`make canaries`)
+- 🚚 Move an app → all its tests join its new required CI, same change
+- 🧩 ❌ Workbench code here, only its bundling scripts, suspended ([#561](https://github.com/Nimblesite/osprey/issues/561), [EDITOR-VSIX-WORKBENCH](docs/specs/tooling/EditorIntegration.md#workbench-in-the-vsix-editor-vsix-workbench))
 
 ## 🚥 Git, CI, releases
 
@@ -85,13 +85,13 @@
 
 ## 🤝 Other agents and the user [TMC-SYNC]
 
-- 🏷 Name = repo + harness + number: `OspreyClaude1`, `OspreyPi1`. Delete a pi's identity when it exits
-- 🔄 Read Too Many Cooks (TMC) every turn and at least every 5 minutes
-- 🧑‍✈️ Captain = holder of the lock `captain:osprey` (`factory:<F>` in a factory loop). Its `plan` lists the step and the `open:` jobs
-- 🙋 Claim an `open:` job before starting: `STEP <skill>/<step> <name> CLAIM <job>`. Finished → `PASS|FAIL|DONE @ <SHA>`
-- 🚦 Next step only on the captain's `GO <skill>/<step> @ <SHA>`
-- 🥧 Simple work → pi, always `zai/glm-5.4`. You own its output: review every line, fix its breaks
-- 🔎 Read-only research → always pi: `pi -p --no-session --model zai/glm-5.4 --tools read,grep,find,ls "<question>"`
-- 📱 Contact the user as a last resort, only for what no agent can do: passkey, new registry package or project, genuine decision. One iMessage with the exact link and step, then keep working. ❌ Ask in a chat reply, ❌ wait idle ([USER-ACTION-IMESSAGE])
-- 🔬 First prove the user can do it: open that link, check every step works now. ❌ Ask for anything untested or broken
+- 🏷 Name = repo + harness + number: `OspreyClaude1`. Delete a pi's when it exits
+- 🔄 Read Too Many Cooks (TMC) every turn, at least every 5 minutes
+- 🧑‍✈️ Captain holds lock `captain:osprey` (factory: `factory:<F>`). Its `plan` lists step and `open:` jobs
+- 🙋 Claim a job first: `STEP <skill>/<step> <name> CLAIM <job>`. Finished → `PASS|FAIL|DONE @ <SHA>`
+- 🚦 Next step only on its `GO <skill>/<step> @ <SHA>`
+- 🥧 Simple work → pi, always `zai/glm-5.4`. Review every line, own its breaks
+- 🔎 Read-only research → pi: `pi -p --no-session --model zai/glm-5.4 --tools read,grep,find,ls "<question>"`
+- 📱 User = last resort, only for what no agent can do: passkey, new registry package or project, genuine decision. One iMessage with exact link and step, ❌ chat reply. Keep working ([USER-ACTION-IMESSAGE])
+- 🔬 First prove it works: open the link, check every step
 - 💬 Replies ≤ 2 sentences

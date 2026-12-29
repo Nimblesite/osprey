@@ -12,7 +12,7 @@ paths:
 # Writing Osprey
 
 - 🚨 [What makes a proof real](../../docs/specs/tooling/ProofGuard.md#-invariant-what-makes-a-proof-real-)
-- 🛑 No panics anywhere, tests and generated code included ([FAILURE-EXPLICIT]): ❌ panicking builtins, ❌ `extern` to `abort`/`exit`/`osprey_*_panic`. Removing one is always in scope
+- 🛑 No panics anywhere, tests and generated code included ([FAILURE-EXPLICIT]): ❌ panicking builtins, prelude or runtime entry points, ❌ `extern` to `abort`/`exit`/`osprey_*_panic`. Removing one is always in scope
 - 🎭 ❌ Fake zero or empty values. Silent failure → typed error
 - 🧊 Immutable types, expressions over statements, effects for abstraction, few brackets. Best function = one pure expression
 - 🖨 One interpolated print, ❌ consecutive prints
