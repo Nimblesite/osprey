@@ -179,7 +179,7 @@ impl Lowerer<'_> {
             .chain(values.zip(arguments.into_iter().map(calls)))
             .filter_map(|(value, calls)| calls.then_some(value))
             .collect();
-        drop(calling.pop());
+        let _ = calling.pop();
         for value in calling {
             let name = self.fresh("argument");
             let answer = std::mem::replace(value, Expr::Identifier(name.clone()));
@@ -216,8 +216,8 @@ pub(super) fn after(ran: Vec<Stmt>, value: Expr, node: Node<'_>) -> Expr {
 
 /// Whether the names of a call follow its positional arguments in the order of
 /// the parameters.
-fn in_order(names: &[String], (positional, named): &Arguments) -> bool {
-    let rest = names.iter().skip(positional.len());
+fn in_order(parameters: &[String], (positional, named): &Arguments) -> bool {
+    let rest = parameters.iter().skip(positional.len());
     rest.zip(named)
         .all(|(name, argument)| *name == argument.name)
 }
@@ -226,10 +226,10 @@ fn in_order(names: &[String], (positional, named): &Arguments) -> bool {
 fn in_place(
     node: Node<'_>,
     function: &str,
-    names: &[String],
+    parameters: &[String],
     (mut positional, mut named): Arguments,
 ) -> Result<Arguments> {
-    let filled = names.iter().take(positional.len());
+    let filled = parameters.iter().take(positional.len());
     if let Some(twice) = filled
         .into_iter()
         .find(|name| named.iter().any(|a| a.name == **name))
@@ -239,7 +239,7 @@ fn in_place(
             format!("This call passes `{twice}` to `{function}` twice. Pass it once."),
         ));
     }
-    for name in names.iter().skip(positional.len()) {
+    for name in parameters.iter().skip(positional.len()) {
         let Some(at) = named.iter().position(|argument| argument.name == *name) else {
             return Err(Lowerer::error(
                 node,
@@ -255,7 +255,7 @@ fn in_place(
             format!(
                 "`{function}` has no parameter `{}`. Its parameters are {}.",
                 extra.name,
-                names
+                parameters
                     .iter()
                     .map(|name| format!("`{name}`"))
                     .collect::<Vec<_>>()

@@ -473,7 +473,10 @@ fn python_binds_keywords_of_a_lambda_by_name_or_refuses_them() {
     ] {
         let program =
             |call: &str| format!("def go() -> None:\n    f = lambda a, b: a\n    print({call})\n");
-        super::same_ast(&parsed(&program(call)).program, &parsed(&program(by_place)).program);
+        super::same_ast(
+            &parsed(&program(call)).program,
+            &parsed(&program(by_place)).program,
+        );
     }
     let local = "def go() -> None:\n    f = lambda a, b: a\n    print(";
     for (source, message) in [
