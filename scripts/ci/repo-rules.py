@@ -165,7 +165,7 @@ def build_output():
     ignored = output("ignored", "git ls-files -ci --exclude-standard")
     posing = output("posing", f"git ls-files | {{ grep -E '{MEDIA}' || true; }} | while IFS= read -r f; do [ ! -f \"$f\" ] || head -c 40 \"$f\" | grep -aq '^version https://git-lfs' || {{ [ \"${{f##*.}}\" = safetensors ] && [ \"$(head -c 9 \"$f\" | tail -c 1)\" = '{{' ]; }} || file -b --mime-type \"$f\" | grep -qE '{MEDIA_TYPES}' || echo \"$f\"; done")
     small = output("minified", f"git ls-files -z '*.js' '*.mjs' '*.cjs' '*.css' | xargs -0 awk 'length > {MAX_WEB_LINE} && !seen[FILENAME]++ {{ print FILENAME }}'")
-    inline = output("base64", "{ git grep -nIE 'base64,[A-Za-z0-9+/]{2000}|[A-Za-z0-9+/=]{4000}' || true; } | awk -F: '{ text = $0; first = substr($3, 2, 1); gsub(first, \"\", $3); if (length($3) > 1000) print $1 \":\" $2 }'")
+    inline = output("base64", "{ LC_ALL=C git grep -nIE 'base64,[A-Za-z0-9+/]{2000}|[A-Za-z0-9+/=]{4000}' || true; } | awk -F: '{ text = $0; first = substr($3, 2, 1); gsub(first, \"\", $3); if (length($3) > 1000) print $1 \":\" $2 }'")
     return said(listConcat(listConcat(listConcat(named, binary), listConcat(posing, ignored)), listConcat(small, inline)), "build output in git. Generate it while building and gitignore it [REPO-NO-ARTIFACTS]")
 
 
