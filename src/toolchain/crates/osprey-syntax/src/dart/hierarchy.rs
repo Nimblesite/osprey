@@ -342,11 +342,11 @@ pub(super) fn written_type(mut expr: &DartExpr, at: osprey_ast::Position) -> Opt
         DartExpr::Bool(_) => ("bool".to_owned(), Vec::new(), at),
         DartExpr::Str(_) | DartExpr::Interpolated(_) => ("String".to_owned(), Vec::new(), at),
         DartExpr::List(_, _, Some(ty))
-        | DartExpr::Map(_, Some(ty))
+        | DartExpr::Map(_, _, Some(ty))
         | DartExpr::MapElements(_, _, Some(ty)) => return Some(ty.clone()),
-        DartExpr::List(items, pos, None) => {
-            let elem = written_type(items.first()?, *pos)?;
-            ("List".to_owned(), vec![elem], *pos)
+        DartExpr::List(items, at, None) => {
+            let elem = written_type(items.first()?, at.pos)?;
+            ("List".to_owned(), vec![elem], at.pos)
         }
         DartExpr::Map(..) | DartExpr::MapElements(..) => ("Map".to_owned(), Vec::new(), at),
         DartExpr::Call {

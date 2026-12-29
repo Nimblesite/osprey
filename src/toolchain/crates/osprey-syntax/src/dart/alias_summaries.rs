@@ -421,7 +421,8 @@ impl Scan<'_> {
         if let Some(callers) = self.callers.get_mut(id) {
             let _new = callers.insert(self.current);
         }
-        let import = Import::of_function(&summary.opened, given, site);
+        let given = self.with_defaults(function.params, given);
+        let import = Import::of_function(&summary.opened, &given, site);
         let by = By::Call {
             function: &function.name,
             sure,

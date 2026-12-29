@@ -149,7 +149,7 @@ impl Lowerer<'_> {
                 binder,
                 rest,
             } => self.null_aware_type(target, binder, rest),
-            DartExpr::List(items, pos, untyped) => {
+            DartExpr::List(items, super::constants::Written { pos, .. }, untyped) => {
                 let element = self.literal_element(items);
                 Some(match untyped {
                     Some(_) => super::collection_sets::set_of(element, *pos),
@@ -224,7 +224,7 @@ impl Lowerer<'_> {
         if let Some(ty) = &field.ty {
             return Some(ty.clone());
         }
-        if let Some(DartExpr::List(_, pos, _)) = &field.init {
+        if let Some(DartExpr::List(_, super::constants::Written { pos, .. }, _)) = &field.init {
             return Some(DartType::Named {
                 name: "List".to_owned(),
                 args: vec![DartType::Named {
@@ -1248,7 +1248,7 @@ pub(super) fn void_callback(callback: &DartExpr) -> std::borrow::Cow<'_, DartExp
 /// The collection literal `value`, or the one a cascade starts from, with the
 /// type declared for it, `ty`, when it names none of its own (#725).
 pub(super) fn typed_literal(value: &DartExpr, ty: &DartType) -> Option<DartExpr> {
-    let DartType::Named { name, args, pos } = ty else {
+    let DartType::Named { name, args, .. } = ty else {
         return None;
     };
     match value {
@@ -1267,14 +1267,14 @@ pub(super) fn typed_literal(value: &DartExpr, ty: &DartType) -> Option<DartExpr>
         DartExpr::List(items, pos, Some(set))
             if !has_arguments(set) && matches!(name.as_str(), "Set" | "Iterable") =>
         {
-            let set = super::collection_sets::set_of(args.first().cloned(), *pos);
+            let set = super::collection_sets::set_of(args.first().cloned(), pos.pos);
             Some(DartExpr::List(items.clone(), *pos, Some(set)))
         }
-        DartExpr::Map(entries, None) if entries.is_empty() && name == "Set" => {
-            Some(DartExpr::List(Vec::new(), *pos, Some(ty.clone())))
+        DartExpr::Map(entries, at, None) if entries.is_empty() && name == "Set" => {
+            Some(DartExpr::List(Vec::new(), *at, Some(ty.clone())))
         }
-        DartExpr::Map(entries, None) if super::map_keys::key_type(ty).is_some() => {
-            Some(DartExpr::Map(entries.clone(), Some(ty.clone())))
+        DartExpr::Map(entries, at, None) if super::map_keys::key_type(ty).is_some() => {
+            Some(DartExpr::Map(entries.clone(), *at, Some(ty.clone())))
         }
         DartExpr::MapElements(items, pos, None) if super::map_keys::key_type(ty).is_some() => {
             let ty = Some(ty.clone());

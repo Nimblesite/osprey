@@ -201,7 +201,7 @@ impl Scan<'_> {
             DartExpr::List(items, _, ty) => ty
                 .clone()
                 .or_else(|| Some(with_item("List", self.items_type(items, steps)))),
-            DartExpr::Map(entries, ty) => ty.clone().or_else(|| {
+            DartExpr::Map(entries, _, ty) => ty.clone().or_else(|| {
                 let values = entries.iter().map(|(_, value)| value);
                 Some(map_of(self.items_type(values, steps)))
             }),

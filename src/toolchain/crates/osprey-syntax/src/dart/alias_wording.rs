@@ -15,6 +15,8 @@ pub(super) enum Missed {
     Caller,
     /// The same collection, in a second place.
     Twice,
+    /// Nobody: it is constant, and throws when it is changed.
+    Constant,
 }
 
 impl Missed {
@@ -25,7 +27,23 @@ impl Missed {
             Self::Name(name) | Self::Field(name) => format!("`{name}`"),
             Self::Caller => "the caller's collection".to_owned(),
             Self::Twice => "the other place that holds it".to_owned(),
+            Self::Constant => "the program".to_owned(),
         }
+    }
+}
+
+impl Missed {
+    /// What they hold.
+    pub(super) fn held<'a>(&'a self, at: &'a Point) -> impl Iterator<Item = Obj> + 'a {
+        let named = match self {
+            Self::Name(name) => at.heap.names.get(name),
+            _ => None,
+        };
+        let is_field = move |part: &Part| matches!((self, part), (Self::Field(name), Part::Field(field)) if **name == **field);
+        let cells = at.heap.cells.iter();
+        let fields = cells.filter(move |((_, part), _)| is_field(part));
+        let fields = fields.flat_map(|(_, held)| held.keys().copied());
+        named.into_iter().flatten().copied().chain(fields)
     }
 }
 
@@ -39,6 +57,7 @@ impl Scan<'_> {
         at: &Point,
     ) -> String {
         match (by, missed) {
+            (by, Missed::Constant) => constant_refusal(by, &place.cell),
             (By::Write { base, .. }, Missed::Caller) => Shared::Caller.refusal(base),
             (By::Write { base, .. }, Missed::Twice) => Shared::Twice.refusal(base),
             (By::Write { base, .. }, Missed::Name(name) | Missed::Field(name)) => {
@@ -144,5 +163,21 @@ pub(super) fn given_refusal(function: &str, other: &str) -> String {
     format!(
         "`{function}` changes a collection it is given, and {other} would not see that, as it \
          does in Dart. Give `{function}` a copy, or let it return the new collection"
+    )
+}
+
+/// Why changing a collection that Dart does not let a program change is refused.
+fn constant_refusal(by: By<'_>, cell: &Cell) -> String {
+    let what = match (by, cell) {
+        (By::Write { base, .. }, _) => format!("`{base}`"),
+        (By::Call { function, .. }, Cell::Field(_, field)) => {
+            format!("`{field}`, which `{function}` changes,")
+        }
+        (By::Call { function, .. }, _) => format!("what `{function}` is given and changes"),
+        (By::Other, _) => "what a function given to other code changes".to_owned(),
+    };
+    format!(
+        "{what} may be a constant or unmodifiable collection, and Dart throws `Unsupported \
+         operation` when one is changed. Start from a copy, such as `[...items]`"
     )
 }

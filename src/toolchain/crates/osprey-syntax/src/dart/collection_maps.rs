@@ -32,7 +32,7 @@ impl Parser {
         let pos = self.pos();
         self.expect(&TokenKind::LBrace, "`{`");
         if self.eat(&TokenKind::RBrace) {
-            return DartExpr::Map(Vec::new(), None);
+            return DartExpr::Map(Vec::new(), pos.into(), None);
         }
         let saved = (self.idx, self.errors.len());
         let items = self.with_map_elements(true, |parser| parser.parse_items(&TokenKind::RBrace));
@@ -42,7 +42,7 @@ impl Parser {
             let items = self.with_map_elements(false, |p| p.parse_items(&TokenKind::RBrace));
             self.expect(&TokenKind::RBrace, "`}`");
             let set = super::collection_sets::set_of(None, pos);
-            return DartExpr::List(items, pos, Some(set));
+            return DartExpr::List(items, pos.into(), Some(set));
         }
         self.expect(&TokenKind::RBrace, "`}`");
         if !items.iter().all(is_map_item) {
@@ -51,8 +51,8 @@ impl Parser {
                 pos,
             };
         }
-        plain_entries(&items).map_or(DartExpr::MapElements(items, pos, None), |entries| {
-            DartExpr::Map(entries, None)
+        plain_entries(&items).map_or(DartExpr::MapElements(items, pos.into(), None), |entries| {
+            DartExpr::Map(entries, pos.into(), None)
         })
     }
 
@@ -93,7 +93,7 @@ impl Parser {
 /// holds, for walkers that visit every subexpression; none for anything else.
 pub(super) fn literal_children(expr: &DartExpr) -> Vec<&DartExpr> {
     match expr {
-        DartExpr::Map(entries, _) => entries
+        DartExpr::Map(entries, ..) => entries
             .iter()
             .flat_map(|(key, value)| [key, value])
             .collect(),
@@ -142,7 +142,7 @@ fn map_part(item: &DartExpr, map: &DartType) -> DartExpr {
     match item {
         DartExpr::MapEntry { key, value } => {
             let entry = (*key.clone(), *value.clone());
-            DartExpr::Map(vec![entry], Some(map.clone()))
+            super::constants::map_of(vec![entry], Some(map.clone()))
         }
         DartExpr::Spread {
             value,
@@ -153,7 +153,7 @@ fn map_part(item: &DartExpr, map: &DartType) -> DartExpr {
             true => DartExpr::Binary {
                 op: "??".to_owned(),
                 left: value.clone(),
-                right: Box::new(DartExpr::Map(Vec::new(), None)),
+                right: Box::new(super::constants::map_of(Vec::new(), None)),
                 pos: *pos,
             },
         },
@@ -304,15 +304,15 @@ impl Lowerer<'_> {
     /// A map literal's type, and a `Map` index read's `V?`.
     pub(super) fn map_type_hint(&self, expression: &DartExpr) -> Option<DartType> {
         match expression {
-            DartExpr::Map(_, Some(ty)) | DartExpr::MapElements(_, _, Some(ty)) => Some(ty.clone()),
-            DartExpr::Map(entries, None) => {
+            DartExpr::Map(.., Some(ty)) | DartExpr::MapElements(.., Some(ty)) => Some(ty.clone()),
+            DartExpr::Map(entries, _, None) => {
                 let none = Given::new();
                 let sides = entries
                     .iter()
                     .map(|(key, value)| [key, value].map(|side| self.side_type(side, &none)));
                 Some(map_of(sides.collect(), Position { line: 1, column: 1 }))
             }
-            DartExpr::MapElements(items, pos, None) => Some(self.elements_type(items, *pos)),
+            DartExpr::MapElements(items, at, None) => Some(self.elements_type(items, at.pos)),
             DartExpr::Index { target, index, pos } if self.reads_untyped_map(target, index) => {
                 let held = named_dart_type("dynamic", *pos);
                 Some(DartType::Nullable(Box::new(held)))
@@ -394,7 +394,7 @@ impl Lowerer<'_> {
         let entries: Vec<_> = entries.iter().map(read).collect();
         let joined = match ty {
             Some(_) => None,
-            None => self.map_type_hint(&DartExpr::Map(entries.clone(), None)),
+            None => self.map_type_hint(&super::constants::map_of(entries.clone(), None)),
         };
         let held = ty
             .or(joined.as_ref())

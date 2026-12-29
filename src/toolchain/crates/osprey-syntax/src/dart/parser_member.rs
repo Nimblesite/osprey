@@ -246,7 +246,7 @@ impl Parser {
                 .take()
                 .unwrap_or_else(|| self.expect_ident("field name"));
             let init = if self.eat(&TokenKind::Eq) {
-                Some(self.parse_expr())
+                Some(self.constant(modifiers.is_const, Self::parse_expr))
             } else {
                 None
             };

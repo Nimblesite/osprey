@@ -391,7 +391,7 @@ pub(super) fn operands_mut(expr: &mut DartExpr) -> Vec<&mut DartExpr> {
             items.iter_mut().filter_map(element_mut).collect()
         }
         DartExpr::NamedRecord(fields) => fields.iter_mut().map(|(_, value)| value).collect(),
-        DartExpr::Map(entries, _) => entries
+        DartExpr::Map(entries, ..) => entries
             .iter_mut()
             .flat_map(|(key, value)| [key, value])
             .collect(),
@@ -440,9 +440,9 @@ pub(super) fn position_of(expr: &DartExpr) -> Position {
         | DartExpr::Cascade { pos, .. }
         | DartExpr::Cast { pos, .. }
         | DartExpr::NullCheck(_, pos)
-        | DartExpr::List(_, pos, _)
         | DartExpr::Lambda { pos, .. }
         | DartExpr::SwitchExpr { pos, .. } => *pos,
+        DartExpr::List(_, at, _) => at.pos,
         _ => direct_children(expr)
             .into_iter()
             .map(position_of)

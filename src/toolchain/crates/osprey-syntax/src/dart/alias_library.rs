@@ -40,7 +40,7 @@ impl<'p> Scan<'p> {
             return None;
         }
         let site = self.runs(node, at);
-        let made = self.make(site, 0, false);
+        let made = self.collection(site, name == "unmodifiable");
         let into = Objs::from([made]);
         let plain = |_: usize, count: usize, _: &[_]| vec![Objs::new(); count];
         let calls = Calls {

@@ -1,6 +1,7 @@
 //! The functions of a Dart project, by the names a call has for them
 //! ([FLAVOR-DART-COLLECTION-ALIASES]).
 use super::ast::{DartClass, DartCtor, DartDecl, DartFile, DartFn, DartParam, DartType, DartVar};
+use super::constants::Constants;
 use super::hierarchy::ProjectIndex;
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -36,6 +37,8 @@ pub(super) struct Project<'p> {
     constructors: BTreeMap<String, Vec<usize>>,
     /// The top-level variables.
     variables: BTreeSet<&'p str>,
+    /// The outer variables that hold a collection no program may change.
+    pub(super) constants: Constants,
 }
 
 impl<'p> Project<'p> {
@@ -47,6 +50,7 @@ impl<'p> Project<'p> {
             members: BTreeMap::new(),
             constructors: BTreeMap::new(),
             variables: BTreeSet::new(),
+            constants: Constants::of(files),
         };
         for (at, file) in files.iter().enumerate() {
             for decl in &file.decls {

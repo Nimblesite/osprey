@@ -235,7 +235,7 @@ impl Scan<'_> {
                     continue;
                 }
                 if let Thing::Made(made) = things.get(root)
-                    && made.function
+                    && made.is_function()
                 {
                     literals.push(made.site);
                 }

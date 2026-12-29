@@ -102,15 +102,15 @@ impl Parser {
                     pos,
                 });
                 Some(match self.parse_map_literal() {
-                    DartExpr::Map(entries, _) => DartExpr::Map(entries, ty),
-                    DartExpr::MapElements(items, pos, _) => DartExpr::MapElements(items, pos, ty),
+                    DartExpr::Map(entries, at, _) => DartExpr::Map(entries, at, ty),
+                    DartExpr::MapElements(items, at, _) => DartExpr::MapElements(items, at, ty),
                     other => other,
                 })
             }
             (TokenKind::LBrace, 1) => {
                 let ty = super::collection_sets::set_of(args.into_iter().next(), pos);
                 let items = self.parse_list_literal_in(&TokenKind::LBrace, &TokenKind::RBrace);
-                Some(DartExpr::List(items, pos, Some(ty)))
+                Some(DartExpr::List(items, pos.into(), Some(ty)))
             }
             _ => {
                 self.idx = saved;
