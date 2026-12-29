@@ -134,6 +134,8 @@ pub(super) struct Loops {
     pub(super) walks: Vec<Walk>,
     /// Whether a `for` goes on to its next turn.
     pub(super) stepping: bool,
+    /// Why the text that asks a value now is to be refused, and where.
+    pub(super) told: Vec<(String, Position)>,
 }
 
 /// The call, or the function literal, that may leave more than one way on, and

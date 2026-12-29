@@ -111,8 +111,13 @@ impl<'p> Scan<'p> {
                 }
             } else {
                 answers.extend(self.answer_of(*obj, node, given, at));
-                ways.push(at.clone());
+                let mut way = at.clone();
+                self.may_change_any(&mut way);
+                ways.push(way);
             }
+        }
+        if objs.is_empty() {
+            self.may_change_any(at);
         }
         self.go_on(node, ways, at);
         if answers.is_empty() {

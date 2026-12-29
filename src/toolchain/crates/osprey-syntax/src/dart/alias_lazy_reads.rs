@@ -18,6 +18,7 @@ use super::collection_ops::Kind;
 use super::operator_calls::OperatorCalls;
 use super::parser::YIELD_ACC;
 use std::collections::BTreeSet;
+use std::rc::Rc;
 
 /// The function of a `Thing::State` that any function with a name like that may
 /// read, for lazy code that calls one which can't be followed.
@@ -87,7 +88,7 @@ impl<'p> Scan<'p> {
         Some(read)
     }
 
-    const fn operators(&self) -> &'p OperatorCalls {
+    pub(super) const fn operators(&self) -> &'p OperatorCalls {
         &self.project.index.shows.operators
     }
 
@@ -99,7 +100,7 @@ impl<'p> Scan<'p> {
     }
 
     /// What code reads that spells `code`.
-    fn read_in(&mut self, code: Spelled<'p>, at: &Point) -> Objs {
+    pub(super) fn read_in(&mut self, code: Spelled<'p>, at: &Point) -> Objs {
         self.read_with(Found::default(), vec![code], at)
     }
 
@@ -329,12 +330,44 @@ impl<'p> Scan<'p> {
             return;
         }
         self.tell_touched(states, Touch::State, act.by);
+        let states = &self.with_changed(states, at);
         self.reads_change(states, act, at);
         self.changes_given(self.loops.walks.iter(), states, act, at);
         self.tell_later(states, at);
         if self.reporting && self.is_read_later(&self.with_any(states), at) {
             self.refuse_call(lazy_refusal(act.by), act.pos);
         }
+    }
+
+    /// Notes that a function runs which can't be followed, and may change what any
+    /// function does that is used as a value. Whoever calls this one is told, as
+    /// it may be about a local there.
+    pub(super) fn may_change_any(&mut self, at: &mut Point) {
+        if self.project.lazy.changes_any {
+            let any = Objs::from([self.things.id(Thing::State(UNKNOWN.to_owned(), 0))]);
+            let act = Act {
+                by: By::Other,
+                pos: self.near,
+            };
+            self.states_change(&any, act, at);
+        }
+    }
+
+    /// `states`, and, when a function that can't be followed is among what they
+    /// stand for, all that it may change. It may be any that code elsewhere has.
+    fn with_changed(&mut self, states: &Objs, at: &mut Point) -> Objs {
+        let any = self.things.find(&Thing::State(UNKNOWN.to_owned(), 0));
+        let mut all = states.clone();
+        let Some(any) = any.filter(|any| states.contains(*any)) else {
+            return all;
+        };
+        for name in &self.project.lazy.changed_by_any {
+            all.extend(self.things.find(&self.local_state(name)));
+            all.extend(self.things.find(&Thing::State(name.clone(), 0)));
+        }
+        let escaped = Rc::clone(&at.heap.escaped);
+        self.may_run_each(&escaped, any, at);
+        all
     }
 
     /// Tells whoever calls the functions around what is read after `states` changed.

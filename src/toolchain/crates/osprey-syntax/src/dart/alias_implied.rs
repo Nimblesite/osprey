@@ -6,10 +6,10 @@ use super::alias_things::Objs;
 use super::alias_told::Place;
 use super::alias_types::{item_type, Value, STEPS};
 use super::alias_values::nowhere;
-use super::ast::{DartArg, DartExpr, DartInterpPart, DartType};
+use super::ast::{DartArg, DartExpr, DartType};
 use super::collection_ops::Kind;
 use super::implied_calls::{
-    by_library, implied, operator, unary, Asked, Implied, EQUAL, GET, SAME, TEXT,
+    by_library, implied, operator, unary, Asked, Implied, EQUAL, GET, SAME,
 };
 use super::map_keys::type_arguments;
 use std::collections::BTreeSet;
@@ -183,6 +183,13 @@ impl<'p> Scan<'p> {
         (run.into_iter().collect(), sure)
     }
 
+    /// Whether the types say what may be asked in `expr`.
+    pub(super) fn is_type_known(&self, expr: &DartExpr) -> bool {
+        let kinds = self.kinds(self.type_of(expr, STEPS).as_ref(), DEEP);
+        let mut kinds = kinds.iter();
+        kinds.all(|kind| self.value_of_type(kind.as_ref()) != Value::Unknown)
+    }
+
     /// What `all` are, and what is in them.
     fn all_in(&mut self, all: &[Asks], at: &Point) -> Objs {
         let mut inside: Objs = all.iter().flat_map(|it| &it.objs).copied().collect();
@@ -211,21 +218,6 @@ impl<'p> Scan<'p> {
             .iter()
             .flat_map(|item| self.kinds(item.as_ref(), deep))
             .collect()
-    }
-
-    /// Asks each value of a text for its own.
-    pub(super) fn interpolated(&mut self, parts: &'p [DartInterpPart], at: &mut Point) -> Objs {
-        let shown = parts.iter().filter_map(|part| match part {
-            DartInterpPart::Expr(shown) => Some(shown),
-            DartInterpPart::Text(_) => None,
-        });
-        let shown: Vec<_> = shown.collect();
-        let held = self.operands(&shown, at);
-        for (shown, objs) in shown.into_iter().zip(held) {
-            let asks = self.asks(shown, objs);
-            self.asked(shown, &[TEXT], &[asks], at);
-        }
-        Objs::new()
     }
 
     /// The collection that the literal `node` makes. A set asks its items, and a

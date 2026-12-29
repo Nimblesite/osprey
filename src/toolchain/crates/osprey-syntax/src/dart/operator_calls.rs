@@ -28,6 +28,9 @@ use std::collections::BTreeSet;
 pub(super) struct OperatorCalls {
     exprs: FastMap<usize, Vec<String>>,
     stmts: FastMap<usize, Vec<String>>,
+    /// Whether some `toString` of the project may write, print or throw, itself or
+    /// by a function that a field holds.
+    pub(super) texts_act: bool,
 }
 
 fn place_of<T>(node: &T) -> usize {

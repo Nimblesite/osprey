@@ -87,6 +87,8 @@ mod held_nulls;
 mod imperative;
 #[path = "dart_flavor/interpolated_code.rs"]
 mod interpolated_code;
+#[path = "dart_flavor/kept_calls.rs"]
+mod kept_calls;
 #[path = "dart_flavor/late_initializers.rs"]
 mod late_initializers;
 #[path = "dart_flavor/late_locals.rs"]
@@ -167,6 +169,8 @@ mod super_calls;
 mod super_values;
 #[path = "dart_flavor/text_escapes.rs"]
 mod text_escapes;
+#[path = "dart_flavor/text_order.rs"]
+mod text_order;
 #[path = "dart_flavor/text_units.rs"]
 mod text_units;
 #[path = "dart_flavor/thrown.rs"]

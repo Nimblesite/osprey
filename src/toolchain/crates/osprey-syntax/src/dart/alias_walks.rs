@@ -2,13 +2,14 @@
 //! a loop does ([FLAVOR-DART-CHANGED-WHILE-LOOPING]).
 use super::alias_events::Event;
 use super::alias_frames::Frame;
+use super::alias_keys::{goes_by_keys, Key};
 use super::alias_lazy_reads::read_by;
 use super::alias_resizes::{changed_by, items_refusal, Touch};
 use super::alias_scan::{Point, Scan};
 use super::alias_things::{Obj, Objs, Part};
 use super::alias_told::{By, Place};
 use super::alias_types::STEPS;
-use super::alias_wording::lazy_refusal;
+use super::alias_wording::{lazy_refusal, text_refusal};
 use super::ast::{DartArg, DartExpr, DartForIn, DartParam};
 use super::collection_ops::Kind as Collection;
 use osprey_ast::Position;
@@ -64,9 +65,6 @@ const LOOPS: [(&str, Option<bool>); 22] = [
     ("whereNot", None),
 ];
 
-/// Views that show the keys of a map they are made of, each by its own name.
-const SOME: [&str; 5] = ["reversed", "skip", "skipWhile", "take", "where"];
-
 /// A loop over a collection.
 pub(super) struct Walk {
     /// How many frames are around it.
@@ -82,9 +80,25 @@ pub(super) struct Walk {
     /// What is written through that name, the loop reads.
     live: Option<(Position, String)>,
     call: Option<Call>,
+    /// Whether it is no loop: what is `read` is what the later values of a text do.
+    is_text: bool,
 }
 
 impl Walk {
+    /// The later values of a text, which read `read`.
+    pub(super) fn of_text(frame: usize, read: Objs) -> Self {
+        Self {
+            frame,
+            objs: Objs::new(),
+            read,
+            key: None,
+            by_keys: true,
+            live: None,
+            call: None,
+            is_text: true,
+        }
+    }
+
     /// Whether the loop sees the items of what it goes over.
     pub(super) const fn reads_items(&self) -> bool {
         !self.by_keys
@@ -140,77 +154,6 @@ impl Missed {
             _ => None,
         }
     }
-}
-
-/// How a loop's body spells a key that the map has, or the index of the item it is at.
-enum Key {
-    /// `k`, in `for (final k in m.keys)`.
-    Name(String),
-    /// `e.key`, in `for (final e in m.entries)`.
-    Entry(String),
-}
-
-impl Key {
-    fn of_each(each: &DartForIn) -> Option<Self> {
-        match &each.index {
-            Some(index) => Some(Self::Name(index.name.clone())),
-            None => Self::of_item(&each.variable, &each.iterable),
-        }
-    }
-
-    /// The same where `variable` is each item of `iterable`.
-    fn of_item(variable: &DartParam, iterable: &DartExpr) -> Option<Self> {
-        let name = variable.name.clone();
-        match shown(iterable)? {
-            "keys" => Some(Self::Name(name)),
-            "entries" => Some(Self::Entry(name)),
-            _ => None,
-        }
-    }
-
-    /// The first parameter of what `forEach` of a map calls. Those of `reduce` and `sort` are items.
-    fn of_callback(name: &str, args: &[DartArg]) -> Option<Self> {
-        match args {
-            _ if matches!(name, "reduce" | "sort") => None,
-            [DartArg {
-                value: DartExpr::Lambda { params, .. },
-                ..
-            }] if params.len() == 2 => params.first().map(|key| Self::Name(key.name.clone())),
-            _ => None,
-        }
-    }
-
-    /// The variable that `index` reads, if that spells this key.
-    fn spelled_by<'e>(&self, index: &'e DartExpr) -> Option<&'e str> {
-        match (self, index) {
-            (Self::Name(name), DartExpr::Ident(own)) => (own == name).then_some(own),
-            (Self::Entry(name), DartExpr::Field { target, field }) if field == "key" => {
-                match &**target {
-                    DartExpr::Ident(own) => (own == name).then_some(own),
-                    _ => None,
-                }
-            }
-            _ => None,
-        }
-    }
-}
-
-/// The member of a map that `iterable` shows, all of it or some.
-fn shown(iterable: &DartExpr) -> Option<&str> {
-    match iterable {
-        DartExpr::Field { target, field } if SOME.contains(&field.as_str()) => shown(target),
-        DartExpr::Field { field, .. } => Some(field),
-        DartExpr::Call { callee, .. } => match &**callee {
-            DartExpr::Field { target, field } if SOME.contains(&field.as_str()) => shown(target),
-            _ => None,
-        },
-        _ => None,
-    }
-}
-
-/// Whether a loop over `iterable` goes over the keys of a map.
-fn goes_by_keys(iterable: &DartExpr) -> bool {
-    shown(iterable) == Some("keys")
 }
 
 /// `held`, and all that the views among it are made of.
@@ -391,15 +334,15 @@ impl Scan<'_> {
         at: &Point,
     ) {
         let objs = with_sources(held, at);
-        let frame = self.frames.len();
         self.loops.walks.push(Walk {
-            frame,
+            frame: self.frames.len(),
             read: read_by(&objs, at),
             objs,
             key,
             by_keys,
             live: None,
             call,
+            is_text: false,
         });
     }
 
@@ -434,6 +377,7 @@ impl Scan<'_> {
                 let held = walk.held().collect();
                 self.missed_if_given(obj, &held);
             }
+            Touch::State if walk.is_text => self.loops.told.push((text_refusal(by), pos)),
             Touch::State => self.refuse_call(lazy_refusal(by), pos),
             Touch::Items | Touch::Length => {
                 let why = looping_refusal(missed, touch == Touch::Items, by);

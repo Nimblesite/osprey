@@ -7,12 +7,13 @@
 //! `xs.map(f).toList()`. Any other call is refused by name.
 mod drained;
 
+use super::alias_fields::functions_kept;
 use super::ast::{
     DartArg, DartClass, DartDecl, DartExpr, DartFile, DartFn, DartFnBody, DartStmt, DartType,
 };
 use super::branch_effects::{own_values, Effects};
 use super::hierarchy::ProjectIndex;
-use super::implied_calls::dart_name;
+use super::implied_calls::{dart_name, TEXT};
 use super::local_slots::direct_children;
 use super::lower::Lowerer;
 use super::operator_calls::OperatorCalls;
@@ -79,6 +80,7 @@ impl Shows {
             ..Shows::default()
         };
         shows.settle(&decls);
+        shows.operators.texts_act = shows.answers(TEXT) || !functions_kept(files, index).is_empty();
         shows
     }
 

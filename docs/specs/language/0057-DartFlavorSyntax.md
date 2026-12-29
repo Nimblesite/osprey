@@ -345,7 +345,7 @@ print(g.toList()); // Dart: [13, 11, 12]
 
 Osprey has run the function by then, with the old `n`. So a change to anything that lazy code still reads is refused, until nothing can ask it for an item any more. This holds for a local, a field, a top-level or static variable, and a collection in any of them. It holds for the functions in the list above and the body of a `sync*`, with its parameters, and for all that they call: project functions and methods, local functions, and functions handed on to them as arguments or kept in a field. A loop over a lazy collection asks for an item each turn, so its body can't make such a change and go on. `.toList()` right behind the lazy call reads everything there, and what comes after may change it.
 
-A field is judged by its name: a change to `n` of one object is refused while lazy code may read `n` of another. The variable of a `for` with `i++` is a new one each turn, as in Dart, so stepping it is no change. A function that can't be followed may read anything that some function of the project reads: one taken out of a collection, the answer of a call, or one in a field of an object that can't be told. A change to any of that is refused while lazy code may still call it. Tested under GC and ARC in `dart_flavor/lazy_reads.rs`.
+A field is judged by its name: a change to `n` of one object is refused while lazy code may read `n` of another. The variable of a `for` with `i++` is a new one each turn, as in Dart, so stepping it is no change. A function that can't be followed may read anything that some function of the project reads: one taken out of a collection, the answer of a call, or one in a field of an object that can't be told. A change to any of that is refused while lazy code may still call it. Such a function may also change whatever a function does that the project uses as a value, so calling one is refused while lazy code reads any of that. Tested under GC and ARC in `dart_flavor/lazy_reads.rs`.
 
 ### Operators and texts are calls — [FLAVOR-DART-OPERATOR-CALLS]
 
@@ -363,7 +363,24 @@ Every rule about calls holds for these too: what lazy code runs and reads ([FLAV
 - `toString`, for each object in `'$v'`, and for what `print`, `join` and a `StringBuffer` are given. A collection asks each of its items.
 - `==` and `hashCode`, for the library's members that look for a value (`contains`, `indexOf`, `remove`, `toSet` and the like), for the items of a set and for the keys of a map. `compareTo`, for `sort()`.
 
-`implied_calls.rs` lists them, for every check. The type of the object decides which method runs. A number, a text or a class without the method runs none, and an object that can't be told may run any method of that name. Dart works out every value of a text before it asks the first for its own, so `'$v $n'` shows the `n` from before `v.toString()`. Tested under GC and ARC in `dart_flavor/operator_calls.rs`.
+`implied_calls.rs` lists them, for every check. The type of the object decides which method runs. A number, a text or a class without the method runs none, and an object that can't be told may run any method of that name. When a text asks each of its values is in [FLAVOR-DART-TEXT-ORDER]. Tested under GC and ARC in `dart_flavor/operator_calls.rs`.
+
+### When a text asks its values — [FLAVOR-DART-TEXT-ORDER]
+
+Dart's own sources disagree on when `'$v $n'` calls `v.toString()`:
+
+- The [language specification](https://github.com/dart-lang/language/blob/main/specification/dartLangSpec.tex), under "String Interpolation", works each expression out into a string, in the order they occur: `v.toString()` runs before `n` is read.
+- The [library of Dart's VM](https://github.com/dart-lang/sdk/blob/main/sdk/lib/_internal/vm/lib/string_patch.dart), in `_interpolate`, is given all the values and then asks each: `n` is read first.
+
+Osprey works out every value first, as the VM does. It refuses a text in which a `toString()` changes what a later value reads, since the two print different texts there:
+
+```dart
+int n = 1;
+class V { String toString() { n = 2; return 'v'; } }
+print('${V()} $n'); // "v 2" by the specification, "v 1" in the VM: refused
+```
+
+A text whose values are of no known class is not refused: showing an object of such a type fails when it runs, so its `toString()` never does. A later value that only names a collection or an object is no such read: by both, its text shows what is in it by then. The other way around, a later value that changes what an earlier one shows is not refused, and Osprey follows the VM: `'$xs ${xs.removeLast()}'` shows what the removal left ([FLAVOR-DART-COLLECTION-WRITES]), where the specification shows the list as it was. The same holds for the order in which a `toString()` and a later value print. Tested under GC and ARC in `dart_flavor/text_order.rs`, from the text of the two sources: no Dart was run.
 
 ### Assignments and early exits in branches — [FLAVOR-DART-IMPERATIVE]
 
@@ -448,7 +465,7 @@ In Dart, a `for`-`in` loop and the methods that go over a collection, such as `f
 - `for (final x in c.where(…))`, `m.keys`, `m.entries`, `m.values` and other views go over what they are made of. `c.toList()` and `[...c]` are copies.
 - `m[k] = v` is refused in a loop over `m`, since it may add a key, unless `k` is the key the loop got from `m`.
 - A change that may leave the length as it was is refused too, such as adding an item and removing another, or `remove` of an item that is not there.
-- What a function does that was given to other code, and runs later, is not followed.
+- A function given to other code, or kept in a field, a list or a parameter, counts as run wherever something is called that can't be followed: `f.go()`, whose body calls a field, may run each function that this code gave away. One made elsewhere in the project that changes a list in a field or a top-level variable is not followed there. Tested in `dart_flavor/kept_calls.rs`.
 
 ### Sets — [FLAVOR-DART-SETS]
 

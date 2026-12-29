@@ -56,6 +56,25 @@ const PLAIN_MEMBERS: [(&str, &str); 14] = [
     ("toString", "String"),
 ];
 
+/// Members of a number or a text that answer a plain value.
+const VALUE_MEMBERS: [(&str, &str); 15] = [
+    ("abs", "num"),
+    ("ceil", "int"),
+    ("compareTo", "int"),
+    ("floor", "int"),
+    ("padLeft", "String"),
+    ("padRight", "String"),
+    ("replaceAll", "String"),
+    ("round", "int"),
+    ("substring", "String"),
+    ("toDouble", "double"),
+    ("toInt", "int"),
+    ("toLowerCase", "String"),
+    ("toStringAsFixed", "String"),
+    ("toUpperCase", "String"),
+    ("trim", "String"),
+];
+
 /// Members that answer one item of their receiver.
 pub(super) const ITEM_OF: [&str; 17] = [
     "elementAt",
@@ -362,23 +381,15 @@ impl Scan<'_> {
         if matches!(self.value_of_type(owner), Value::Object(_)) {
             return None;
         }
-        if let Some((_, ty)) = PLAIN_MEMBERS.iter().find(|(name, _)| *name == member) {
+        let of_value: &[_] = match self.value_of_type(owner) {
+            Value::Plain => &VALUE_MEMBERS,
+            _ => &[],
+        };
+        let mut answers = PLAIN_MEMBERS.iter().chain(of_value);
+        if let Some((_, ty)) = answers.find(|(name, _)| *name == member) {
             return Some(plain(ty));
         }
-        let owner = owner?;
-        let item = || item_type(owner);
-        match member {
-            "entries" => Some(with_item("Iterable", entry_of(owner))),
-            "value" => entry_value(owner),
-            "keys" | "map" | "expand" | "indexed" => Some(with_item("Iterable", None)),
-            "toList" | "sublist" => Some(with_item("List", item())),
-            "toSet" => Some(with_item("Set", item())),
-            _ if COPIES.contains(&member) => Some(owner.clone()),
-            _ if VIEWS.contains(&member) => Some(with_item("Iterable", item())),
-            "remove" if Kind::of(owner) != Some(Kind::Map) => Some(plain("bool")),
-            _ if ITEM_OF.contains(&member) => item(),
-            _ => None,
-        }
+        collection_member(owner?, member)
     }
 
     fn call_type(&self, callee: &DartExpr, args: &[DartArg], steps: u8) -> Option<DartType> {
@@ -453,5 +464,22 @@ impl Scan<'_> {
                 index.classes.contains_key(*name) || index.enum_members.contains_key(*name);
             declared && self.declaration(name).is_none()
         })
+    }
+}
+
+/// The type that a member of `owner`, a collection, answers.
+fn collection_member(owner: &DartType, member: &str) -> Option<DartType> {
+    let item = || item_type(owner);
+    match member {
+        "entries" => Some(with_item("Iterable", entry_of(owner))),
+        "value" => entry_value(owner),
+        "keys" | "map" | "expand" | "indexed" => Some(with_item("Iterable", None)),
+        "toList" | "sublist" => Some(with_item("List", item())),
+        "toSet" => Some(with_item("Set", item())),
+        _ if COPIES.contains(&member) => Some(owner.clone()),
+        _ if VIEWS.contains(&member) => Some(with_item("Iterable", item())),
+        "remove" if Kind::of(owner) != Some(Kind::Map) => Some(plain("bool")),
+        _ if ITEM_OF.contains(&member) => item(),
+        _ => None,
     }
 }
