@@ -6,7 +6,7 @@ use super::alias_heap::Heap;
 use super::alias_imports::Import;
 use super::alias_scan::{Change, Point, Scan, Summary};
 use super::alias_things::{Kind, Obj, Objs, Part, Thing};
-use super::alias_told::{Act, By};
+use super::alias_told::{Act, By, Place};
 use super::alias_types::STEPS;
 use super::alias_walks::Walk;
 use super::ast::{DartArg, DartExpr};
@@ -34,6 +34,19 @@ pub(super) enum Touch {
     Length,
     /// It puts other items where some were.
     Items,
+    /// The same, through the name that the loop reads its list by.
+    Live,
+    /// It does one of these to this, which the caller may have given for what
+    /// the loop goes over.
+    Given(Obj),
+}
+
+/// What an item is given through: the item, where that is known, and the places
+/// that hold its collection.
+#[derive(Clone, Copy)]
+pub(super) struct Through<'t> {
+    pub(super) index: Option<&'t DartExpr>,
+    pub(super) places: &'t [Place],
 }
 
 /// What a call changes of the collections that its caller holds.
@@ -120,32 +133,68 @@ impl Scan<'_> {
         if objs.iter().any(is_fixed) {
             self.refuse(fixed_refusal(act.by), act.by, act.pos);
         }
-        let changed = |walk: &&Walk| objs.iter().any(|obj| walk.objs.contains(*obj));
-        let walks = self.loops.walks.iter().filter(changed);
-        note(walks.map(|walk| walk.frame), Touch::Length, act, at);
+        let walks = self.loops.walks.iter().filter(|walk| walk.goes_over(objs));
+        note(walks.map(|walk| (walk.frame, Touch::Length)), act, at);
+        self.changes_given(self.loops.walks.iter(), objs, act, at);
     }
 
-    /// Notes that each of `objs` gets other items, the one at `index` where that is known.
+    /// Notes for each of `walks` that a caller may have given it one of `objs`.
+    fn changes_given<'w>(
+        &self,
+        walks: impl Iterator<Item = &'w Walk>,
+        objs: &Objs,
+        act: Act<'_>,
+        at: &mut Point,
+    ) {
+        let given = |obj: &&Obj| self.may_be_given(**obj);
+        for walk in walks.filter(|walk| walk.objs.iter().any(|obj| self.may_be_given(*obj))) {
+            let others = objs.iter().filter(given);
+            let others = others.filter(|obj| !walk.objs.contains(**obj));
+            note(others.map(|obj| (walk.frame, Touch::Given(*obj))), act, at);
+        }
+    }
+
+    /// Notes that each of `objs` gets other items `through` what is known of that.
     pub(super) fn reset(
         &mut self,
         objs: &Objs,
-        index: Option<&DartExpr>,
+        through: Through<'_>,
         act: Act<'_>,
         at: &mut Point,
     ) {
         self.tell_touched(objs, Touch::Items, act.by);
-        let missed = |walk: &&Walk| {
-            let is_past = index.is_some_and(|index| self.is_past(walk, index));
-            walk.reads_items() && !is_past && objs.iter().any(|obj| walk.objs.contains(*obj))
+        let is_read = |walk: &&Walk| {
+            let mut index = through.index.iter();
+            walk.reads_items() && !index.any(|index| self.is_past(walk, index))
         };
-        let walks = self.loops.walks.iter().filter(missed);
-        note(walks.map(|walk| walk.frame), Touch::Items, act, at);
+        let walks = self.loops.walks.iter().filter(is_read);
+        let changed = walks.clone().filter(|walk| walk.goes_over(objs));
+        let is_live = |walk: &Walk| self.is_seen_by(walk, through.places);
+        let touch = |walk: &Walk| {
+            if is_live(walk) {
+                Touch::Live
+            } else {
+                Touch::Items
+            }
+        };
+        note(changed.map(|walk| (walk.frame, touch(walk))), act, at);
+        self.changes_given(walks, objs, act, at);
     }
 
-    /// Notes all that a call has `touched`.
-    pub(super) fn touch_all(&mut self, touched: &Touched, act: Act<'_>, at: &mut Point) {
+    /// Notes all that a call has `touched`, which it changed in `places`.
+    pub(super) fn touch_all(
+        &mut self,
+        touched: &Touched,
+        places: &[Place],
+        act: Act<'_>,
+        at: &mut Point,
+    ) {
         self.resized(&touched.length, act, at);
-        self.reset(&touched.items, None, act, at);
+        let through = Through {
+            index: None,
+            places,
+        };
+        self.reset(&touched.items, through, act, at);
     }
 
     /// Tells the functions around, unless that may be no collection at all.
@@ -212,9 +261,9 @@ impl Scan<'_> {
     }
 }
 
-/// Notes the change `act` for the loop that each of `frames` is.
-fn note(frames: impl Iterator<Item = usize>, touch: Touch, act: Act<'_>, at: &mut Point) {
-    for frame in frames {
+/// Notes what the change `act` does to each loop, told by the frames around it.
+fn note(loops: impl Iterator<Item = (usize, Touch)>, act: Act<'_>, at: &mut Point) {
+    for (frame, touch) in loops {
         let place = (frame, act.pos.line, act.pos.column, touch);
         let resizing = Rc::make_mut(&mut at.heap.resizing);
         let _known = resizing.entry(place).or_insert_with(|| Cause::of(act.by));

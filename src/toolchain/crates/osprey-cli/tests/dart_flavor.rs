@@ -101,6 +101,8 @@ mod local_slots;
 mod long_texts;
 #[path = "dart_flavor/looped_items.rs"]
 mod looped_items;
+#[path = "dart_flavor/looped_names.rs"]
+mod looped_names;
 #[path = "dart_flavor/map_keys.rs"]
 mod map_keys;
 #[path = "dart_flavor/map_order.rs"]

@@ -1,12 +1,13 @@
 //! Loops over a collection, and the methods of Dart's library that go over one as
 //! a loop does ([FLAVOR-DART-CHANGED-WHILE-LOOPING]).
+use super::alias_events::Event;
 use super::alias_frames::Frame;
 use super::alias_resizes::{changed_by, Touch};
 use super::alias_scan::{Point, Scan};
 use super::alias_things::{Obj, Objs, Part};
-use super::alias_told::By;
+use super::alias_told::{By, Place};
 use super::alias_types::STEPS;
-use super::ast::{DartArg, DartExpr, DartForIn};
+use super::ast::{DartArg, DartExpr, DartForIn, DartParam};
 use super::collection_ops::Kind as Collection;
 use osprey_ast::Position;
 use std::rc::Rc;
@@ -73,9 +74,9 @@ pub(super) struct Walk {
     key: Option<Key>,
     /// Whether it goes over the keys of a map, whatever they stand for.
     by_keys: bool,
-    /// Where it stands, for a `for`-`in` loop over a local list that never becomes another one. That reads the items as
-    /// they are by then.
-    live: Option<Position>,
+    /// Where it stands and what it goes over, for a `for`-`in` loop over a local list that never becomes another one.
+    /// What is written through that name, the loop reads.
+    live: Option<(Position, String)>,
     call: Option<Call>,
 }
 
@@ -83,6 +84,11 @@ impl Walk {
     /// Whether the loop sees the items of what it goes over.
     pub(super) const fn reads_items(&self) -> bool {
         !self.by_keys
+    }
+
+    /// Whether it may go over one of `objs`.
+    pub(super) fn goes_over(&self, objs: &Objs) -> bool {
+        !self.objs.is_disjoint(objs)
     }
 
     fn missed(&self) -> Option<Missed> {
@@ -137,11 +143,16 @@ enum Key {
 
 impl Key {
     fn of_each(each: &DartForIn) -> Option<Self> {
-        if let Some(index) = &each.index {
-            return Some(Self::Name(index.name.clone()));
+        match &each.index {
+            Some(index) => Some(Self::Name(index.name.clone())),
+            None => Self::of_item(&each.variable, &each.iterable),
         }
-        let name = each.variable.name.clone();
-        match shown(&each.iterable)? {
+    }
+
+    /// The same where `variable` is each item of `iterable`.
+    fn of_item(variable: &DartParam, iterable: &DartExpr) -> Option<Self> {
+        let name = variable.name.clone();
+        match shown(iterable)? {
             "keys" => Some(Self::Name(name)),
             "entries" => Some(Self::Entry(name)),
             _ => None,
@@ -215,23 +226,57 @@ impl Scan<'_> {
     pub(super) fn walks_each(&mut self, each: &DartForIn, held: &Objs, at: &Point) {
         let by_keys = goes_by_keys(&each.iterable);
         self.walks_over(held, (Key::of_each(each), by_keys), None, at);
-        let live = self.reads_live(each, at).then_some(each.pos);
+        let live = self.reads_live(each, at);
         if let Some(walk) = self.loops.walks.last_mut() {
-            walk.live = live;
+            walk.live = live.map(|name| (each.pos, name.to_owned()));
         }
     }
 
-    /// Whether `each` goes over a local list under the one name that its changes are written to.
-    fn reads_live(&self, each: &DartForIn, at: &Point) -> bool {
+    /// Notes the `for` of a literal, where `variable` is each item of `iterable`,
+    /// which `held` stands for. It goes over the items as they were.
+    pub(super) fn walks_part(
+        &mut self,
+        (variable, iterable): (&DartParam, &DartExpr),
+        held: &Objs,
+        at: &Point,
+    ) {
+        let key = Key::of_item(variable, iterable);
+        self.walks_over(held, (key, goes_by_keys(iterable)), None, at);
+    }
+
+    /// The local list that `each` goes over, if its name stands for that all along.
+    fn reads_live<'e>(&self, each: &'e DartForIn, at: &Point) -> Option<&'e str> {
         let DartExpr::Ident(name) = &each.iterable else {
-            return false;
+            return None;
         };
         let mut own = each.index.iter().map(|index| &index.name);
         let hidden = each.variable.name == *name || own.any(|index| index == name);
         let kind = self.type_of(&each.iterable, STEPS);
         let is_list = kind.as_ref().and_then(Collection::of) == Some(Collection::List);
         let is_local = at.heap.names.contains_key(name);
-        is_list && is_local && !hidden && !self.rebound.contains(name)
+        let is_one = self.declared_since(0, name) == 1 && !self.rebound.contains(name);
+        (is_list && is_local && !hidden && is_one).then_some(name)
+    }
+
+    /// How many of the frames after the first `outer` declare `name`.
+    fn declared_since(&self, outer: usize, name: &str) -> usize {
+        let frames = self.frames.iter().skip(outer);
+        frames
+            .filter(|frame| frame.declares(name).is_some())
+            .count()
+    }
+
+    /// Whether `walk` reads the items by the name of each of `places` that holds
+    /// what it goes over. Another name for the list has a copy of its own.
+    pub(super) fn is_seen_by(&self, walk: &Walk, places: &[Place]) -> bool {
+        let Some((_, name)) = &walk.live else {
+            return false;
+        };
+        let mut written = places.iter().filter(|place| walk.goes_over(&place.objs));
+        let is_own = |place: &Place| !place.inside && place.cell.is_name(name);
+        written.clone().next().is_some()
+            && written.all(is_own)
+            && self.declared_since(walk.frame, name) == 0
     }
 
     /// `run`, which gives the method `name` of `held` its arguments: one of
@@ -314,13 +359,18 @@ impl Scan<'_> {
 
     /// Leaves the last loop, a call of a method, whose turns end at `at` and at the other ways of the statement.
     fn walked_all(&mut self, at: &mut Point) {
+        self.turn_ends(at);
+        let _done = (self.frames.pop(), self.loops.walks.pop());
+    }
+
+    /// A turn of the last loop, which an expression is, ends at `at` and at the other ways of the statement.
+    pub(super) fn turn_ends(&mut self, at: &mut Point) {
         let mut ways = std::mem::take(&mut self.forks.ways);
         for at in &mut ways {
             self.goes_on(at);
         }
         self.forks.ways = ways;
         self.goes_on(at);
-        let _done = (self.frames.pop(), self.loops.walks.pop());
     }
 
     /// A view reads what it is made of while the loop runs.
@@ -349,19 +399,33 @@ impl Scan<'_> {
         let Some(walk) = self.loops.walks.last() else {
             return;
         };
-        let (frame, each, missed) = (walk.frame, walk.live, walk.missed());
+        let live = walk.live.as_ref().map(|(pos, _)| *pos);
+        let (frame, objs, missed) = (walk.frame, walk.objs.clone(), walk.missed());
         let resizing = Rc::clone(&at.heap.resizing);
         let own = resizing.iter().filter(|((of, ..), _)| *of == frame);
         for ((_, line, column, touch), cause) in own.filter(|_| at.reached) {
-            let (line, column) = (*line, *column);
-            if let Some(each) = each.filter(|_| *touch == Touch::Items) {
-                self.lives(each);
-            } else {
-                let why = looping_refusal(missed, *touch, cause.by());
-                self.refuse(why, cause.by(), Position { line, column });
+            let pos = Position {
+                line: *line,
+                column: *column,
+            };
+            match touch {
+                Touch::Live => live.into_iter().for_each(|each| self.lives(each)),
+                Touch::Given(obj) => self.missed_if_given(*obj, &objs),
+                Touch::Items | Touch::Length => {
+                    let why = looping_refusal(missed, *touch == Touch::Items, cause.by());
+                    self.refuse(why, cause.by(), pos);
+                }
             }
         }
         at.heap.leave_loops(frame);
+    }
+
+    /// Tells whoever calls the functions around that a loop over `held` goes on
+    /// after `obj` changed, which misses that if both are one collection.
+    fn missed_if_given(&mut self, obj: Obj, held: &Objs) {
+        let read = held.iter().copied().filter(|held| self.may_be_given(*held));
+        let read = read.collect();
+        self.happened(Event::Apart(vec![obj], read), None);
     }
 
     /// Notes that the loop at `pos` reads each item as it is by then.
@@ -392,20 +456,20 @@ impl Scan<'_> {
 }
 
 /// Why a change is refused while a loop goes on after it.
-fn looping_refusal(missed: Option<Missed>, touch: Touch, by: By<'_>) -> String {
+fn looping_refusal(missed: Option<Missed>, by_item: bool, by: By<'_>) -> String {
     let what = changed_by(by);
-    match (missed, touch) {
+    match (missed, by_item) {
         (Some(Missed::Sort), _) => format!(
             "{what} may change while `sort` puts it in order, and the change would be lost. \
              Change it before or after the call of `sort`"
         ),
-        (_, Touch::Items) => items_refusal(by),
-        (None | Some(Missed::Pick), Touch::Length) => format!(
+        (_, true) => items_refusal(by),
+        (None | Some(Missed::Pick), false) => format!(
             "{what} may get another length while a loop goes over it, and Dart throws `Concurrent \
              modification` when the loop goes on. Go over a copy, such as `items.toList()`, or \
              `break` after the change"
         ),
-        (Some(Missed::Index), Touch::Length) => format!(
+        (Some(Missed::Index), false) => format!(
             "{what} may get another length while `indexWhere` goes over it. Dart goes on with the \
              changed list, which Osprey can't do yet. Use a `for` loop with an index"
         ),

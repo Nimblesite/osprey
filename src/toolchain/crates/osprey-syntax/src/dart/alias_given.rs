@@ -3,6 +3,7 @@
 use super::alias_frames::Frame;
 use super::alias_imports::Given;
 use super::alias_members::{spelled, Member};
+use super::alias_resizes::Through;
 use super::alias_scan::{Point, Scan};
 use super::alias_things::{Obj, Objs, Part, Thing};
 use super::alias_told::{Act, By, Cell, Place};
@@ -261,7 +262,8 @@ impl<'p> Scan<'p> {
     ) {
         if let Some((base, sure, pos)) = self.write_to(place, target, pos) {
             let by = By::Write { base: &base, sure };
-            self.reset(&place.objs, index, Act { by, pos }, at);
+            let places = std::slice::from_ref(place);
+            self.reset(&place.objs, Through { index, places }, Act { by, pos }, at);
         }
     }
 
