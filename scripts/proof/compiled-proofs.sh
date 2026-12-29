@@ -149,10 +149,12 @@ shipped() {
   fi
 }
 
-# listed [N/M]: the longest file goes first, each to the share with the fewest lines so far.
+# listed [N/M]: the file that takes longest goes first, each to the share with the least work so far.
 listed() {
   local part=${1:-1/1} path
-  proof_files | while read -r path; do printf '%s\t%s\n' "$(basename "$path" .lean)" "$(wc -l < "$root/$path")"; done | sort -t$'\t' -k2,2nr -k1,1 | awk -F'\t' -v part="${part%/*}" -v parts="${part#*/}" '
+  proof_files | while read -r path; do basename "$path" .lean; done | { cat "$guard/seconds.txt" 2> /dev/null || true; echo files; cat; } | awk '
+    /^#/ { next } $1 == "files" && NF == 1 { files = 1; next } !files { took[$1] = $2; next } { print $1 "\t" ($1 in took ? took[$1] : 200) }' |
+    sort -t$'\t' -k2,2nr -k1,1 | awk -F'\t' -v part="${part%/*}" -v parts="${part#*/}" '
     { least = 1; for (i = 2; i <= parts; i++) if (load[i] < load[least]) least = i
       load[least] += $2; if (least == part) print $1 }'
 }
