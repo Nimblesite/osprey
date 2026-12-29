@@ -90,7 +90,7 @@ effect handler arm; the handled computation remains ordinary client code.
 
 `[FLAVOR-ML-FN]` A signature precedes its binding. Function arrows associate to the right. Arithmetic follows [Arithmetic Effects](0037-ArithmeticEffects.md); `try e` handles sealed `Arith` and binds above `?:` and below every other binary operator (`try intDiv (a, b) ?: 0`), and indented `try` / `finally` blocks desugar to the sealed `Arith` handler with its `finally` clause ([ARITH-CHECKED](0037-ArithmeticEffects.md#try--arith-checked)). Handler forms follow [Algebraic Effects](0017-AlgebraicEffects.md).
 
-```osprey-ml
+```osprey-ml warns=redundant-annotation
 inc : int -> int
 inc x = x + 1
 
@@ -153,7 +153,7 @@ Written type arguments do not change which of the two a callee is
 ([TYPE-GENERICS-APPLY](0004-TypeSystem.md#generics-and-variance)). They pin the
 callee's binders and leave its parameter shape exactly as declared:
 
-```osprey-ml
+```osprey-ml warns=unused-parameter
 pick<T, U> : (T, U) -> T
 pick (first, second) = first
 

@@ -257,7 +257,7 @@ effect Accounts {
     find: fn(int) -> string
 }
 
-fn greeting(id) -> Result<string, string> !Accounts =
+fn greeting(id) !Accounts =
     match perform Accounts.find(id) {
         ""   => Error { message: "user ${id} was not found" }
         name => Success { value: "Hello, ${name}" }

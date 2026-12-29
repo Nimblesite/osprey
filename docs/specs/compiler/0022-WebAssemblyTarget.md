@@ -139,8 +139,8 @@ message synchronously; each Osprey wrapper returns status `0`.
 
 A program may define the event entry point:
 
-```osprey
-fn osprey_web_dispatch(message: string) -> int = 0
+```osprey warns=unused-parameter
+fn osprey_web_dispatch(message: string) = 0
 ```
 
 The linker always exports `osp_alloc` and `osp_release`. When the dispatcher exists, it also

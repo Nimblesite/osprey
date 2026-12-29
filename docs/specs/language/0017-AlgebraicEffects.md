@@ -212,7 +212,7 @@ effect ParseFail { control abort die: fn(ParseError) -> never }
 
 type IntPair = { first: int, second: int }
 
-fn parsePair(a: string, b: string) -> Result<IntPair, ParseError> = {
+fn parsePair(a, b) -> Result<IntPair, ParseError> = {
     handle ParseFail as cap {
         die err => Error { message: err }
         return pair => Success { value: pair }
@@ -220,7 +220,7 @@ fn parsePair(a: string, b: string) -> Result<IntPair, ParseError> = {
     IntPair { first: parseWith(cap, a), second: parseWith(cap, b) }
 }
 
-fn parseWith(cap: instance ParseFail, raw: string) -> int ! ParseFail = match parseInt(raw) {
+fn parseWith(cap: instance ParseFail, raw) ! ParseFail = match parseInt(raw) {
     Success { value } => value
     Error { message: _ } => perform cap.die(BadSyntax { offset: 0 })
 }

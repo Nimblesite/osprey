@@ -699,7 +699,7 @@ _check_programs:
 	$(call RUST_MODEL_JSON,src/toolchain/schemas/ast.td) | diff - $(AST_MODEL_JSON)
 	$(call RUST_MODEL,src/toolchain/schemas/discipline.td) | diff - $(DISCIPLINE_MODEL)
 	$(call RUST_MODEL,src/toolchain/schemas/coverage.td) | diff - $(COVERAGE_MODEL)
-	set -o pipefail && $(BIN) scripts/ci/check-programs.py --run --quiet --no-warnings | awk '{print; last = $$0} END {exit last !~ / 0 failed$$/}'
+	set -o pipefail; for one in check-snippets-test check-snippets check-programs; do $(BIN) scripts/ci/$$one.py --run --quiet --no-warnings | awk '{print; last = $$0} END {exit last !~ / 0 failed$$/}' || exit 1; done
 
 # [PKG-COVERAGE-GATE] One report per package, never averaged. _test_packages
 # reruns all src/osprey/packages/<name>/tests suites concurrently with --coverage-json

@@ -57,7 +57,7 @@ The distinction belongs to the source call site. Learning a function value's run
 
 These two callbacks have the same function type despite their different formal names. The field calls both pass `20` in the first slot and `10` in the second:
 
-```osprey
+```osprey warns=unused-parameter
 type Picker = { choose: (int, int) -> int }
 fn first(first: int, second: int) = first
 fn last(second: int, first: int) = first

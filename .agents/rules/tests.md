@@ -19,4 +19,4 @@ paths:
 - 💯 Aim for full coverage of each package and project. `coverage-thresholds.json` only goes up
 - 🏃 `run_test_corpus.sh` runs `src/osprey/tests/` under GC, ARC, [ownership](../../docs/specs/compiler/0018-MemoryManagement.md) and wasm32: output = `.expectedoutput`, byte for byte. ML twins share the golden
 - 🔑 Ownership: passes and is in `OWNERSHIP_ACCEPTED.txt`, or is refused by name
-- 🟥 `failscompilation/` must be rejected; only the editor hides it. Every other tracked program compiles in CI ([CI-PROGRAMS-COMPILE])
+- 🟥 `failscompilation/` must be rejected; only the editor hides it. Every other tracked program compiles in CI ([CI-PROGRAMS-COMPILE]), and Osprey code in Markdown has no warning, or names it: ` ```osprey warns=unused-private ` ([CI-SNIPPETS-LINT])

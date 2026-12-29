@@ -54,13 +54,13 @@ print (Report(code = 1, why = "empty", tags = [1, 2], cause = Overflow(by = 3)))
 // { code: 1, why: "empty", tags: [1, 2], cause: Overflow { by: 3 } }
 ```
 
-```osprey
+```osprey warns=consecutive-print
 print("Hello World")
 print(42)
 print(true)
 ```
 
-```osprey-ml
+```osprey-ml warns=consecutive-print
 print "Hello World"
 print 42
 print true
@@ -841,7 +841,7 @@ match split("a,b,c", ",") {
 ```osprey-ml
 match split ("a,b,c", ",")
     Success value   => forEachList (value, print)   // "a" "b" "c"
-    Error error   => print "split error"
+    Error _   => print "split error"
 ```
 
 #### `join(parts: List<string>, separator: string) -> string` — [BUILTIN-STRING-JOIN]
@@ -1083,7 +1083,7 @@ same command string does not behave identically across operating systems. For
 portable file, path, clock, temp-directory and `PATH` operations, use the
 shell-free built-ins documented above instead of shelling out.
 
-```osprey
+```osprey warns=unused-parameter,unused-result
 fn processEventHandler(processID, eventType, data) = match eventType {
     1 => print("[STDOUT] ${data}")
     2 => print("[STDERR] ${data}")
