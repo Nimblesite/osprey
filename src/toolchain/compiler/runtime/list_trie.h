@@ -228,7 +228,7 @@ static inline void osp_list_set_own(OspreyList *l, int64_t own) {
 }
 
 /* Any operation that aliases `l` or its nodes revokes in-place ownership via
- * the proved rule so no later take_owned can mutate shared state (#617). */
+ * the generated rule so no later take_owned can mutate shared state (#617). */
 static inline void osp_list_share_spine(OspreyList *l) {
   if (l != NULL) {
     int64_t own = osp_list_get_own(l);

@@ -33,7 +33,7 @@
 // The count decisions are generated from their Lean definitions
 // (arc_count.lean); only the load and the store are written here, in two
 // functions that are never inlined: the archives hold each one's own code,
-// which EmittedArcCount.lean proves for every count. An uncounted header
+// which EmittedArcCount.lean is about. An uncounted header
 // (parked or immortal) is never written.
 #include <stdbool.h>
 #include <stdint.h>

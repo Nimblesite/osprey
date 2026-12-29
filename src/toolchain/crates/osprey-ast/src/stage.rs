@@ -410,8 +410,8 @@ fn missing_arms(
 /// continuation to give away, so a `control` operation cannot be one:
 /// [STAGE-STATIC-TAIL] pins static arms at exactly-once-in-tail-position.
 /// Implements [MULTI-AXIS-STATIC], [STAGE-STATIC-TOTAL].
-/// The modifier defect of every declared operation, by the one rule the type
-/// checker applies too ([`crate::EffectOperation::modifier_error`]).
+/// Every rule that a declared operation's modifiers break, by the one definition the type
+/// checker applies too ([`crate::EffectOperation::modifier_errors`]).
 fn modifier_errors(program: &Program) -> Vec<StageError> {
     #[derive(Default)]
     struct Modifiers(Vec<StageError>);
@@ -427,10 +427,10 @@ fn modifier_errors(program: &Program) -> Vec<StageError> {
             else {
                 return;
             };
-            self.0.extend(operations.iter().filter_map(|operation| {
-                operation
-                    .modifier_error(name, *stage)
-                    .map(|message| StageError::new(message, operation.position.or(*position)))
+            self.0.extend(operations.iter().flat_map(|operation| {
+                let place = operation.position.or(*position);
+                let messages = operation.modifier_errors(name, *stage).into_iter();
+                messages.map(move |message| StageError::new(message, place))
             }));
         }
     }
