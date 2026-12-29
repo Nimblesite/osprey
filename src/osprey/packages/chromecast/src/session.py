@@ -176,9 +176,15 @@ def greeted(session) -> Result[Session, str]:
 def chunk(session, count, timeout_ms) -> Chunk:
     match perform(Wire.Wire.read(session.handle, count, timeout_ms)):
         case Success(value=hex):
-            return Chunk(hex=hex, status=0)
+            return Chunk(hex=hex, status=0) if length(hex) == count + count else missing(session)
         case Error(message=_):
-            return Chunk(hex="", status=unwrap_or(perform(Wire.Wire.status(session.handle)), 3))
+            return missing(session)
+
+
+def missing(session):
+    """A read that didn't bring its bytes: why, and never that it went well."""
+    why = unwrap_or(perform(Wire.Wire.status(session.handle)), 0)
+    return Chunk(hex="", status=3 if why == 0 else why)
 
 
 def heartbeat(session, payload):

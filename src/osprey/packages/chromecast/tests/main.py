@@ -7,7 +7,7 @@ device cases in `chromecast_tests.Device` then drive the whole sender over
 real TLS against a scripted device. Everything runs through
 `testing.Check.strictly`, so an integer fault stops the suite.
 """
-from chromecast import Discovery, Dns, Hex, Media, Protocol, Wire
+from chromecast import Discovery, Dns, Hex, Media, Protocol, Session, Wire
 from chromecast_expected import Expected
 from chromecast_tests import Device, Visual
 from testing import Check
@@ -57,6 +57,34 @@ def handler_frame_cases():
         Check.equal("handler.frame_write", toString(unwrap_or(sent, -1)), toString(want_sent)),
         Check.equal("handler.frame_read", parsed.payload, Protocol.quote("Café 😀")),
     ]
+
+
+def short_read_cases():
+    """A `Wire` that answers fewer bytes than asked sent nothing the sender can use:
+    the poll ends with what `status` says, and never waits for the rest."""
+    answers = lambda status: polled_short("", status) + "; " + polled_short("0000", status)
+    return [
+        Check.equal("short.quiet", answers(1), "ok 0; ok 0"),
+        Check.equal("short.closed", answers(2), "error device closed the connection; error device closed the connection"),
+        Check.equal("short.no_reason", answers(0), "error read failed; error read failed"),
+    ]
+
+
+def polled_short(hex, code):
+    """What a poll says when every read answers `hex` and every status `code`."""
+    @handler(Wire.Wire)
+    class short:
+        def read(_handle, _count, _timeout_ms):
+            return hex
+
+        def status(_handle):
+            return code
+
+    match short(lambda: Session.poll(Session.Session(handle=1), 16)):
+        case Success(value=messages):
+            return f"ok {length(messages)}"
+        case Error(message=message):
+            return f"error {message}"
 
 
 def built():
@@ -208,7 +236,7 @@ def depth_cases():
 
 def all_cases():
     """Every suite case, in a fixed order for the golden."""
-    pure = listConcat(listConcat(listConcat(varint_cases(), message_cases()), parse_cases()), reading_cases())
+    pure = listConcat(listConcat(listConcat(varint_cases(), message_cases()), parse_cases()), listConcat(reading_cases(), short_read_cases()))
     more = listConcat(listConcat(listConcat(listConcat(media_cases(), browse_cases()), title_cases()), hex_cases()), depth_cases())
     return listConcat(listConcat(listConcat(pure, more), Visual.cases()), Device.cases())
 
