@@ -30,7 +30,19 @@ impl Checker {
     /// Directional assignment-site unification, recording failures with the
     /// position of the expression being inferred. This may wrap a bare value
     /// in Success but never erase a Result error channel.
+    ///
+    /// A value that a relation still has to decide is assigned once it has
+    /// ([`Self::assigned_late`]).
     pub(crate) fn push_assign(&mut self, expected: &Type, actual: &Type) {
+        if self.assigned_late(expected, actual) {
+            return;
+        }
+        let callback = self.callback_taking(expected, actual);
+        self.assign_now(expected, callback.as_ref().unwrap_or(actual));
+    }
+
+    /// [`Self::push_assign`] whatever is known of `actual`.
+    pub(crate) fn assign_now(&mut self, expected: &Type, actual: &Type) {
         let outcome = unify_assignable(&mut self.ctx, expected, actual);
         self.record_unify(outcome);
     }
@@ -39,6 +51,10 @@ impl Checker {
     /// as [`Self::push_assign`] does. `written` tells that the constructor's
     /// type arguments are.
     pub(crate) fn push_stored(&mut self, field: &Type, value: &Type, written: bool) {
+        // A constructor does not convert what a function in its field takes.
+        if !crate::late_slots::holds_function(field) && self.assigned_late(field, value) {
+            return;
+        }
         let unify = if written {
             crate::unify::unify_written
         } else {

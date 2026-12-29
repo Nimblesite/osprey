@@ -1,0 +1,7 @@
+ok 1 - a list field goes into a slot of List<any>
+ok 2 - the same field is still a plain list elsewhere
+ok 3 - a read through another read, a call or a match
+ok 4 - every written slot converts what it is given
+ok 5 - a generic function returns what it says
+1..5
+# tests=5 passed=5 failed=0 skipped=0

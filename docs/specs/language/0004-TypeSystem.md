@@ -1126,7 +1126,11 @@ one type parameter joins. Each is a compile error. A value is converted
 where its slot has a written type: an annotated binding, a parameter, a return
 type, a field, or a `mut` variable that a handler's arm writes. A field of a
 type parameter counts as written where its type argument is, as in
-`Held<any> { items: [1] }`. A fiber makes its value later and a channel passes
+`Held<any> { items: [1] }`. A generic function
+returns its return type, so its `List<int>` becomes the `List<any>` it says. A
+value read from a record that is not known yet is converted once a call says
+what it is: in `fn f(j) = spelled(j.prompt)`, where `spelled` takes a
+`List<any>`, `j` may hold a `List<int>`. A fiber makes its value later and a channel passes
 on what it was sent, so nothing converts what they hold: a `Fiber<List<int>>` is
 never a `Fiber<List<any>>`. Nothing converts what is inside a failure either: a
 `Result<int, List<int>>` is never a `Result<int, List<any>>`, and a
