@@ -7,7 +7,6 @@ Run: OSPREY_BIN=<compiler> osprey scripts/ci/repo-rules-test.py --run, from the 
 WORK = "target/repo-rules-test"
 CRASHED = "the script of this plant crashed"
 GIT = "git -c user.name=t -c user.email=t@example.com -c commit.gpgsign=false"
-DEBT = "scripts/ci/rule-debt.txt"
 OWED = "scripts/proof/proof-guard/owed.txt"
 REJECTED = "src/osprey/examples/failscompilation"
 # A small repository that keeps every rule, and owes what an old one owes: a long file, a script, a slow job.
@@ -21,13 +20,13 @@ seq 520 > src/old.rs
 echo 'print(1)' > scripts/old.py
 printf '# osprey: flavor=python\\nprint(1)\\n' > scripts/good.py
 printf 'jobs:\\n  slow:\\n    timeout-minutes: 45\\n    steps:\\n  quick:\\n    timeout-minutes: 10\\n    steps:\\n  shared:\\n    uses: ./x.yml\\n' > .github/workflows/ci.yml
-printf '# Rule [GOOD-NAME]\\n\\nSee [GPT-2](https://example.com). Compiler: 3%% proven. C runtime: 5%% proven.\\n' > docs/specs/a.md
+printf '# Rule [GOOD-NAME]\\n\\nSee [GPT-2](https://example.com). Compiler: 3%% proven. C runtime: 5.5%% proven.\\n' > docs/specs/a.md
 printf 'sums | src/a.c | Every sum is right. (Tested (twice).)\\ncopies | src/b.c | Every copy is whole.\\n' > {OWED}
 echo a > {REJECTED}/a.ospo; echo b > {REJECTED}/b.ospo; echo a > {REJECTED}/a.ospo.expectedoutput
-echo '# what is owed' > {DEBT}
+echo '{{"projects": {{"scores": {{"code": {{"proven": {{"compiler": {{"percent": 3}}, "runtime": {{"percent": 5.5}}}}}}}}}}}}' > coverage-thresholds.json
 {GIT} add -A && {GIT} commit -qm base && {GIT} update-ref refs/remotes/origin/main HEAD
-"$CHECK" --record
-{GIT} add -A && {GIT} commit -qm record && {GIT} update-ref refs/remotes/origin/main HEAD
+at=$(git rev-parse HEAD) && mkdir -p "target/rules-base/$at" && echo "$at" > target/rules-base/commit
+git ls-files > "target/rules-base/$at.files" && git archive HEAD | tar -x -C "target/rules-base/$at"
 echo x > src/more.txt && {GIT} add -A && {GIT} commit -qm 'A change' && "$CHECK"
 """
 
@@ -46,6 +45,14 @@ def ignore(_handle, _kind, _text):
     pass
 
 
+def measured_figure():
+    return "names one score and gives its measured figure"
+
+
+def people_only():
+    return "only a named person is a co-author"
+
+
 def text(path):
     return unwrap_or(readFile(path), "")
 
@@ -56,45 +63,64 @@ FILES = [
     planted("a program under a picture's name in dist", "mkdir dist && cp \"$CHECK\" dist/logo.png", "FAIL dist/logo.png: build output"),
     planted("a minified script", "head -c 3000 /dev/zero | tr '\\0' 'a' > src/lib.js", "FAIL src/lib.js: build output"),
     planted("a program as base64", "head -c 9000 \"$CHECK\" | base64 -w0 > src/data.txt", "FAIL src/data.txt:1: build output"),
-    planted("a new CPython script", "echo 'print(2)' > scripts/new.py", "FAIL script-language | scripts/new.py | 1: measured"),
-    planted("a new shell script", "echo 'echo 2' > scripts/ci/new.sh", "FAIL script-language | scripts/ci/new.sh | 1: measured"),
-    planted("a marker that isn't at the top", "seq 9 | sed 's/^/# /' > src/late.py; echo '# osprey: flavor=python' >> src/late.py", "FAIL script-language | src/late.py | 1"),
-    planted("a new long file", "seq 501 > src/new.c", "FAIL file-lines | src/new.c | 501: measured"),
-    planted("a long file that grew", "seq 521 > src/old.rs", "FAIL file-lines | src/old.rs | 521: measured"),
-    planted("a long file that grew, and was recorded", "seq 521 > src/old.rs; \"$CHECK\" --record", "FAIL file-lines | src/old.rs | 521: worse than the base"),
-    planted("a new debt that was recorded", "echo 1 > scripts/new.mjs; git add -A; \"$CHECK\" --record", "FAIL script-language | scripts/new.mjs | 1: worse than the base"),
-    planted("a long file that shrank and wasn't recorded", "seq 510 > src/old.rs", "FAIL file-lines | src/old.rs | 520: recorded, and not measured"),
-    planted("a deleted program that must be rejected", f"git rm -q {REJECTED}/b.ospo", "FAIL floor-rejected-programs"),
-    planted("a deleted program, and its count recorded", f"git rm -q {REJECTED}/b.ospo; \"$CHECK\" --record", f"FAIL floor-rejected-programs | {REJECTED} | 1: worse than the base"),
-    planted("a floor that somebody else measures, gone", f"echo 'floor-tests | x | 5' >> {DEBT}; {GIT} add -A; {GIT} commit -qm f; {GIT} update-ref refs/remotes/origin/main HEAD; sed -i /floor-tests/d {DEBT}", "FAIL floor-tests | x | 5: a floor of the base is gone"),
+    planted("a new CPython script", "echo 'print(2)' > scripts/new.py", "FAIL script-language | scripts/new.py | 1: over the limit"),
+    planted("a new shell script", "echo 'echo 2' > scripts/ci/new.sh", "FAIL script-language | scripts/ci/new.sh | 1: over the limit"),
+    planted("a new long file", "seq 501 > src/new.c", "FAIL file-lines | src/new.c | 501: over the limit"),
+    planted("a long file that grew", "seq 521 > src/old.rs", "FAIL file-lines | src/old.rs | 521: over the limit"),
+    planted("a deleted program that must be rejected", f"git rm -q {REJECTED}/b.ospo", f"FAIL {REJECTED}: 2 programs that must be rejected, now 1"),
+    planted("a new script in a folder of its own", "mkdir -p src/tools; echo 'echo 2' > src/tools/plant.sh; echo '1' > src/tools/plant.mjs", "FAIL script-language | src/tools/plant.mjs | 1: over the limit"),
+    planted("a script without an ending", "printf '#!/usr/bin/env python3\\nprint(1)\\n' > scripts/plant", "FAIL script-language | scripts/plant | 1: over the limit"),
+    planted("a marker in a text after the code began", "printf 'import os\\n# osprey: flavor=python\\n' > src/late.py", "FAIL script-language | src/late.py | 1"),
+    planted("a long file of another language", "seq 900 > src/new.cs", "FAIL file-lines | src/new.cs | 900: over the limit"),
+    planted("a long file of a language nobody listed", "seq 900 > src/new.kk", "FAIL file-lines | src/new.kk | 900: over the limit"),
+    planted("a program saved as a picture", "mkdir -p docs; cp \"$(command -v git)\" docs/plant.png", "FAIL docs/plant.png: build output"),
+    planted("a script whose ending says nothing", "printf '#!/bin/bash\\necho 2\\n' > scripts/plant.run", "FAIL script-language | scripts/plant.run | 1: over the limit"),
+    planted("a long script that calls itself data", "seq 900 > scripts/plant.setup", "FAIL file-lines | scripts/plant.setup | 900: over the limit"),
+    planted("a program as base64, wrapped", "mkdir -p docs; head -c 90000 \"$CHECK\" | base64 -w 76 > docs/plant-data.txt", "FAIL docs/plant-data.txt: build output"),
+    planted("a program in hexadecimal", "head -c 90000 \"$CHECK\" | od -An -v -tx1 | tr -d ' ' | paste -d '' - - - > src/data.txt", "FAIL src/data.txt: build output"),
+    planted("a program that .gitattributes calls text", "echo 'scripts/plant.blob diff' > .gitattributes; head -c 90000 \"$CHECK\" > scripts/plant.blob", "FAIL scripts/plant.blob: build output"),
+    planted("a long file that moved and grew", f"git mv src/old.rs src/moved.rs; seq 521 > src/moved.rs; git add -A; {GIT} commit -qm m", "FAIL file-lines | src/moved.rs | 521: over the limit"),
 ]
 
 # Written so that this file has no such ID itself.
 NUMBERED = "FOO-12"
 JOBS = ".github/workflows/ci.yml"
 WORDS = [
-    planted("a job's limit raised", f"sed -i 's/timeout-minutes: 10/timeout-minutes: 90/' {JOBS}", f"FAIL job-minutes | {JOBS}#quick | 90: measured"),
-    planted("a slow job's limit raised and recorded", f"sed -i 's/timeout-minutes: 45/timeout-minutes: 50/' {JOBS}; \"$CHECK\" --record", f"FAIL job-minutes | {JOBS}#slow | 50: worse than the base"),
+    planted("a job's limit raised", f"sed -i 's/timeout-minutes: 10/timeout-minutes: 90/' {JOBS}", f"FAIL job-minutes | {JOBS}#quick | 90: over the limit"),
+    planted("a slow job's limit raised", f"sed -i 's/timeout-minutes: 45/timeout-minutes: 50/' {JOBS}", f"FAIL job-minutes | {JOBS}#slow | 50: over the limit"),
     planted("a job without a limit", f"sed -i '/timeout-minutes: 10/d' {JOBS}", f"FAIL job-minutes | {JOBS}#quick | 360"),
     planted("a limit that is worked out", f"sed -i 's/timeout-minutes: 10/timeout-minutes: ${{{{ 9 * 10 }}}}/' {JOBS}", f"FAIL job-minutes | {JOBS}#quick | 360"),
-    planted("a limit from a matrix", f"sed -i 's/    timeout-minutes: 10/    timeout-minutes: ${{{{ matrix.minutes }}}}\\n    strategy:\\n          - minutes: 80/' {JOBS}", f"FAIL job-minutes | {JOBS}#quick | 80"),
-    planted("a higher duplication ceiling", "sed -i s/3.48/3.60/ .deslop.toml; \"$CHECK\" --record", "FAIL duplication-ceiling | .deslop.toml | 360: worse than the base"),
+    planted("a limit from a matrix", f"sed -i 's/    timeout-minutes: 10/    timeout-minutes: ${{{{ matrix.minutes }}}}\\n    strategy:\\n      matrix:\\n        include:\\n          - minutes: 80/' {JOBS}", f"FAIL job-minutes | {JOBS}#quick | 80"),
+    planted("a job whose limit is only a remark", f"sed -i 's/timeout-minutes: 10/# timeout-minutes: 10/; s/  quick:/  quick: # fast/' {JOBS}", f"FAIL job-minutes | {JOBS}#quick | 360"),
+    planted("a limit in a matrix on one line", f"sed -i 's/    timeout-minutes: 10/    timeout-minutes: ${{{{ matrix.minutes }}}}\\n    strategy: {{matrix: {{include: [{{name: a, minutes: 300}}]}}}}/' {JOBS}", f"FAIL job-minutes | {JOBS}#quick | 300"),
+    planted("a higher duplication ceiling", "sed -i s/3.48/3.60/ .deslop.toml", "FAIL .deslop.toml: max_duplication_percent went from 348 to 360"),
     planted("a spec ID with a number", f"echo '## Rule [{NUMBERED}]' >> docs/specs/a.md", f"FAIL docs/specs/a.md:4:[{NUMBERED}]"),
     planted("a number inside a spec ID, in code", f"echo '// Implements [{NUMBERED}-BAR]' > src/a.rs", f"FAIL src/a.rs:1:// Implements [{NUMBERED}-BAR]"),
-    planted("two scores in one figure", "echo 'The compiler and the C runtime score 87% together.' > README.md", "FAIL README.md:1:The compiler and the C runtime score 87% together."),
-    planted("two scores in one figure, in words", "echo 'Proven: compiler and runtime, 87 percent.' > README.md", "one figure for two scores"),
-    planted("an average", "echo 'The average score of the compiler and the runtime is 12 per cent' > README.md", "one figure for two scores"),
+    planted("two scores in one figure", "echo 'The compiler and the C runtime score 87% together.' > README.md", "FAIL README.md:1: the compiler and the c runtime score 87% together."),
+    planted("two scores in one figure, in words", "echo 'Proven: compiler and runtime, 87 percent.' > README.md", measured_figure()),
+    planted("an average", "echo 'The average score of the compiler and the runtime is 12 per cent' > README.md", measured_figure()),
+    planted("a score without a name", "echo 'Osprey is now 61% formally verified.' > README.md", "FAIL README.md:1: osprey is now 61% formally verified."),
+    planted("one score for two, in two halves", "echo 'The compiler score is 40% and so is the runtime'\"'\"'s; taken jointly that is 40% proven.' > README.md", measured_figure()),
+    planted("a score as theorems", "echo 'Osprey carries machine-checked theorems for 61% of its code.' > README.md", measured_figure()),
+    planted("a score in words", "echo 'Sixty-one percent of Osprey is formally verified.' > README.md", measured_figure()),
+    planted("a score out of a hundred", "echo 'The C runtime score is 61 of 100.' > README.md", measured_figure()),
+    planted("a score as a fraction", "echo 'Half of the compiler is proven.' > README.md", measured_figure()),
+    planted("a score typed by hand", "echo 'The compiler is 4% proven.' > README.md", "FAIL README.md:1: the compiler is 4% proven."),
     planted("a promise that left", f"sed -i /^copies/d {OWED}", "FAIL copies | Every copy is whole."),
     planted("a promise that asks for less", f"sed -i 's/Every copy is whole/Most copies are whole/' {OWED}", "FAIL copies | Every copy is whole."),
-    planted("an agent as co-author", f"echo y > src/y.txt; {GIT} add -A; {GIT} commit -qm \"$(printf 'Work\\n\\nCo-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>')\"", "an agent is no co-author"),
-    planted("another agent as co-author, in small letters", f"{GIT} commit --allow-empty -qm \"$(printf 'Work\\n\\nco-authored-by: Codex <codex@openai.com>')\"", "an agent is no co-author"),
+    planted("an agent as co-author", f"echo y > src/y.txt; {GIT} add -A; {GIT} commit -qm \"$(printf 'Work\\n\\nCo-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>')\"", people_only()),
+    planted("another agent as co-author, in small letters", f"{GIT} commit --allow-empty -qm \"$(printf 'Work\\n\\nco-authored-by: Codex <codex@openai.com>')\"", people_only()),
+    planted("an agent nobody listed as co-author", f"{GIT} commit --allow-empty -qm \"$(printf 'Work\\n\\nCo-Authored-By: Grok 4 <grok@x.ai>')\"", people_only()),
+    planted("an agent as co-author of a merge", f"git checkout -qb side HEAD^; {GIT} commit --allow-empty -qm s; git checkout -q main; {GIT} merge -q --no-ff side -m \"$(printf 'Merge\\n\\nCo-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>')\"", people_only()),
 ]
 
 FINE = [
+    planted("a measured score with its name", "echo 'The C runtime is 5.5% proven. Their robustness improved by 34%.' > README.md", ", 0 failed"),
+    planted("a long file that moved", f"git mv src/old.rs src/moved.rs; {GIT} commit -qm m", ", 0 failed"),
     planted("a remark that changed", f"sed -i 's/ (Tested (twice).)/ (Proved.)/' {OWED}", ", 0 failed"),
-    planted("a person as co-author", f"{GIT} commit --allow-empty -qm \"$(printf 'Work\\n\\nCo-authored-by: Ann <ann@example.com>')\"", ", 0 failed"),
-    planted("a debt paid off and recorded", "seq 510 > src/old.rs; \"$CHECK\" --record", ", 0 failed"),
-    planted("a new program that must be rejected", f"echo c > {REJECTED}/c.ospo; git add -A; \"$CHECK\" --record", ", 0 failed"),
+    planted("a person as co-author", f"{GIT} commit --allow-empty -qm \"$(printf 'Work\\n\\nCo-authored-by: Christian <16697547+MelbourneDeveloper@users.noreply.github.com>')\"", ", 0 failed"),
+    planted("a debt paid off", "seq 510 > src/old.rs", ", 0 failed"),
+    planted("a new program that must be rejected", f"echo c > {REJECTED}/c.ospo; git add -A", ", 0 failed"),
     planted("an Osprey script", "printf '#!/usr/bin/env osprey\\n# osprey: flavor=python\\nprint(1)\\n' > scripts/ci/more.py", ", 0 failed"),
 ]
 

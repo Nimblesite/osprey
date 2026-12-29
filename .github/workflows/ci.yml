@@ -114,11 +114,10 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
-      # The rules about commits and about lists that only shrink read the history, without the old files.
+      # The rules about commits and about lists that only shrink read the history, and old debt is measured on its base.
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
-          filter: blob:none
 
       # The proof guard has Lean check the definitions that wait to generate code, and the last release of
       # Osprey runs the checks of the repository's rules [CI-REPO-RULES].

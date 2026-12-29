@@ -1,21 +1,18 @@
 # osprey: flavor=python
 """[CI-REPO-RULES] The rules of AGENTS.md that a look at the tracked files, the workflows and the commits can hold,
-each on every pull request. `make _ci-contracts` runs it with the pinned release of Osprey, so a broken compiler
-can't switch it off, and repo-rules-test.py plants a violation of each rule first.
+each on every pull request. `make _repo-rules` runs it with the pinned release of Osprey, so a broken compiler can't
+switch it off, after repo-rules-test.py has planted a violation of each rule.
 
-What the repository already breaks is counted in rule-debt.txt, `rule | where | number`:
-  a debt    the number only falls, and a place that isn't listed owes nothing
-  a floor   (`floor-…`) the number only rises
-The count of each must be the measured one, so what was paid off can't come back. `--record` writes it, and the check
-against the base refuses a worse number, whoever recorded it. The base is main's list. Until main has one it is the
-list as its first commit wrote it.
+The repository already breaks some of them: files over 500 lines, scripts in other languages, jobs over 15 minutes.
+Each such debt is measured twice, here and in the tree that `make _rules-base` lays in target/rules-base: main, or
+until main has this file the commit that brought it. A debt that is new or grew fails, wherever it stands. So there is
+no list of exceptions, and nothing to record.
 
-Run: osprey scripts/ci/repo-rules.py --run [-- --record]. It needs origin/main and the commits since.
-Its last line ends in `, 0 failed`, or CI fails.
+Run: make _repo-rules. It needs origin/main and the whole history. Its last line ends in `, 0 failed`, or CI fails.
 """
 
 WORK = "target/repo-rules"
-DEBT = "scripts/ci/rule-debt.txt"
+BASE = "target/rules-base"
 NEWLINE = "\n"
 OWED = "scripts/proof/proof-guard/owed.txt"
 REJECTED = "src/osprey/examples/failscompilation"
@@ -24,17 +21,29 @@ MAX_JOB_MINUTES = 15
 # GitHub's own limit for a job that states none.
 NO_LIMIT = 360
 MAX_WEB_LINE = 2000
-# The rules measured here. The others in rule-debt.txt belong to osprey-rules, which reads syntax trees.
-OWN = ["duplication-ceiling", "file-lines", "script-language", "job-minutes", "floor-rejected-programs"]
-SCOPES = ["compiler", "runtime", " ir ", "packages", "editor"]
-SCORE_WORDS = ["score", "proven", "proved", "verified", "verification", "constructed", "correct by construction"]
-JOINED = ["together", "combined", "overall", "altogether", "average", "in total", "as a whole", "summed"]
-CODE = "'*.rs' '*.c' '*.h' '*.m' '*.metal' '*.osp' '*.ospml' '*.ospo' '*.py' '*.ts' '*.tsx' '*.js' '*.mjs' '*.cjs' '*.sh' '*.lean' '*.swift' '*.kt' '*.css' '*.mk' '*.clj'"
-SCRIPTS = "'*.py' 'scripts/*.sh' 'scripts/*.mjs' 'scripts/*.js' 'scripts/*.cjs' 'scripts/*.ts' 'scripts/*.rb' 'scripts/*.pl' 'scripts/*.awk'"
+SCOPES = ["compiler", "runtime", " ir ", "language feature", "packages", "editor"]
+JOINED = ["together", "combined", "overall", "altogether", "average", "in total", "as a whole", "summed", "joint", " sum ", "both"]
+# A sentence that gives a share of proven code: `61% formally verified`, `score 87%`, `proven: 3%`.
+PROVEN = "\\b(verified|verification|proven|proved|proofs?|theorems?|constructed|correct by construction|certified|scores?)\\b"
+# A share, in figures or in words: `61%`, `sixty-one percent`, `61 of 100`, `half of the compiler`.
+WORDED = "(ten|eleven|twelve|teen|ty|one|two|three|four|five|six|seven|eight|nine|hundred)"
+SHARE = f"([0-9]|\\b[a-z-]*{WORDED}) ?%([^a-z0-9$]|$)|[0-9] ?(of|out of|in|/) ?(every )?(100|a hundred|ten|10)([^0-9.]|[.] |$)|\\b(half|thirds?|quarters?) of (osprey|the|its|all|every)\\b"
+# The people who may stand beside an author. Everybody else is refused, whatever the name.
+HUMANS = "<([0-9]+[+])?melbournedeveloper@users[.]noreply[.]github[.]com>"
+# How many lines of nothing but base64 or hexadecimal make a file a wrapped program.
+WRAPPED_LINES = 20
+# What is no code: prose, data, recorded answers and what a tool writes. Every other text file counts as code.
+NOT_CODE = "[.](md|mdx|mdc|txt|json|jsonl|ndjson|lock|patch|csv|vtt|svg|expectedoutput|expected|expectederror|rejected|tex|bib|yml|yaml)$|^src/osprey/packages/deezl/(languages|src|tests)/.*[.](main|setup|part)$|(^|/)(expected|expectedoutput|program|input|LICENSE[^/]*)$"
+# A script by its ending, anywhere. A .js or .ts file is one unless it belongs to the editor extensions, the website or a grammar.
+SCRIPTS = "[.](py|sh|bash|zsh|fish|ps1|cmd|bat|rb|pl|awk|sed|jq|mjs|cjs|lua|tcl|php)$"
+PRODUCT_JS = "^src/toolchain/(vscode-extension/(client|test)|overwatch-vscode/(src|test)|website/(src|tests|lib))/|^src/toolchain/tree-sitter-osprey[^/]*/grammar|^src/osprey/"
+# The programs that a benchmark measures are no scripts.
+MEASURED = "^src/toolchain/benchmarks/cases/"
 BUILT = "\\.(wasm|a|o|obj|so|dylib|dll|exe|lib|rlib|olean|class|jar|vsix|crate|whl|tgz|tar|gz|xz|zip|bz2|7z|zst|bc|pyc|node|map)$|\\.min\\.(js|css|mjs)$|(^|/)(build|dist|node_modules|__pycache__)/"
 MEDIA = "\\.(png|jpe?g|gif|webp|mov|mp4|webm|m4v|ico|icns|woff2?|ttf|otf|pdf|wav|mp3|ogg|safetensors)$"
+MEDIA_TYPES = "^(image|video|audio|font)/|^application/(pdf|vnd.ms-opentype|vnd.microsoft.icon|font-)"
 # tree-sitter writes these from the grammar beside them, and .deslop.toml leaves them out as well.
-GENERATED = " src/toolchain/tree-sitter-osprey[^/]*/src/(parser\\.c|tree_sitter/)"
+GENERATED = "^src/toolchain/tree-sitter-osprey[^/]*/src/(parser\\.c|tree_sitter/)"
 SPEC_ID = "\\[[A-Z][A-Z0-9]+(-[A-Z0-9]+)*-[0-9]+(-[A-Z0-9]+)*\\]"
 
 
@@ -42,12 +51,6 @@ class Entry:
     rule: str
     where: str
     number: int
-
-
-class Reading:
-    job: str
-    timed: bool
-    found: list[Entry]
 
 
 def ignore(_handle, _kind, _text):
@@ -106,75 +109,81 @@ def said(rows, message):
 def build_output():
     """[REPO-NO-ARTIFACTS] By name, by content (a binary that is no media) and by shape (minified, base64)."""
     named = output("built", f"git ls-files | {{ grep -E '{BUILT}' || true; }}")
-    binary = output("binary", f"git grep -I --name-only -e '' | sort > {WORK}/texts; git ls-files | while IFS= read -r f; do [ ! -s \"$f\" ] || [ -L \"$f\" ] || echo \"$f\"; done | sort | comm -23 - {WORK}/texts | {{ grep -vE '{MEDIA}' || true; }}")
+    binary = output("binary", f"{{ xargs -d '\\n' env LC_ALL=C grep -laP '\\x00' < {WORK}/regular || [ $? -eq 123 ]; }} | {{ grep -vE '{MEDIA}' || true; }}")
+    wrapped = output("wrapped", f"xargs -d '\\n' env LC_ALL=C awk 'FNR == 1 {{ n = 0 }} length < 40 {{ n = 0; next }} {{ gsub(/^[ \\t\"]+|[ \\t\",\\\\]+$/, \"\") }} length < 40 || /[^A-Za-z0-9+\\/=]/ {{ n = 0; next }} ++n == {WRAPPED_LINES} {{ print FILENAME }}' < {WORK}/regular")
+    posing = output("posing", f"git ls-files | {{ grep -E '{MEDIA}' || true; }} | while IFS= read -r f; do [ ! -f \"$f\" ] || head -c 40 \"$f\" | grep -aq '^version https://git-lfs' || {{ [ \"${{f##*.}}\" = safetensors ] && [ \"$(head -c 9 \"$f\" | tail -c 1)\" = '{{' ]; }} || file -b --mime-type \"$f\" | grep -qE '{MEDIA_TYPES}' || echo \"$f\"; done")
     small = output("minified", f"git ls-files -z '*.js' '*.mjs' '*.cjs' '*.css' | xargs -0 awk 'length > {MAX_WEB_LINE} && !seen[FILENAME]++ {{ print FILENAME }}'")
     inline = output("base64", "{ git grep -nIE 'base64,[A-Za-z0-9+/]{2000}|[A-Za-z0-9+/=]{4000}' || true; } | awk -F: '{ text = $0; first = substr($3, 2, 1); gsub(first, \"\", $3); if (length($3) > 1000) print $1 \":\" $2 }'")
-    return said(listConcat(listConcat(named, binary), listConcat(small, inline)), "build output in git. Generate it while building and gitignore it [REPO-NO-ARTIFACTS]")
+    return said(listConcat(listConcat(listConcat(named, binary), listConcat(posing, wrapped)), listConcat(small, inline)), "build output in git. Generate it while building and gitignore it [REPO-NO-ARTIFACTS]")
 
 
 def numbered_ids():
     """A bracketed ID in a document, or in a comment, whose name is a number. The text of a link is no ID."""
     documents = output("ids", f"git grep -nIoE '{SPEC_ID}([^(:[]|$)' -- '*.md' '*.mdx' '*.njk' || [ $? -eq 1 ]")
-    comments = output("comment-ids", f"git grep -nIE '(//|#|\\*|--|;;|\"\"\").*{SPEC_ID}([^(:[]|$)' -- {CODE} '*.yml' 'Makefile' '*.toml' '*.ll' || [ $? -eq 1 ]")
+    comments = output("comment-ids", f"git grep -nIE '(//|#|\\*|--|;;|\"\"\").*{SPEC_ID}([^(:[]|$)' -- ':!*.md' ':!*.mdx' ':!*.njk' ':!*.json' || [ $? -eq 1 ]")
     return said(mapList(listConcat(documents, comments), lambda row: take(row, 160)), "a spec ID says what it is about, never a number")
 
 
-def is_combined(sentence, line):
-    """One percentage for more than one score, or for a score that it doesn't name."""
-    figures = len(unwrap_or(split(sentence, "%"), [])) - 1
-    if figures < 1:
-        return False
-    elif any_of(JOINED, sentence):
-        return any_of(SCORE_WORDS, line) and any_of(SCOPES, line)
-    else:
-        return any_of(SCORE_WORDS, sentence) and count_of(SCOPES, sentence) > figures
+def figures_of(sentence):
+    """The percentages of a sentence, as they are written."""
+    rows = unwrap_or(split(sentence, "%"), [])
+    return mapList(toList(map(range(0, len(rows) - 1), lambda i: last_word(unwrap_or(listGet(rows, i), "")))), trim)
 
 
-def prose(row):
-    """What the line says, without the `path:number:` that git puts before it."""
-    return join(drop_first(unwrap_or(split(toLowerCase(row), ":"), []), 2), ":")
+def last_word(words):
+    return unwrap_or(listGet(listReverse(unwrap_or(split(trim(words), " "), [])), 0), "")
+
+
+def is_combined(sentence, recorded):
+    """A figure that joins scores, that names none, or that the last measurement didn't give."""
+    figures = figures_of(sentence)
+    scopes = count_of(SCOPES, sentence)
+    typed = filterList(figures, lambda figure: not listContains(recorded, figure))
+    return scopes == 0 or scopes > len(figures) or any_of(JOINED, sentence) or len(typed) > 0
+
+
+def without_place(row):
+    """What the line says, without the `path:number:` that stands before it."""
+    return join(drop_first(unwrap_or(split(row, ":"), []), 2), ":")
 
 
 def drop_first(items, n):
     return toList(map(range(n, len(items)), lambda i: unwrap_or(listGet(items, i), "")))
 
 
-def combined_in(row):
-    said_there = prose(row)
-    spelled = unwrap_or(replace(unwrap_or(replace(said_there, " per cent", "%"), said_there), " percent", "%"), said_there)
-    sentences = unwrap_or(split(spelled, ". "), [])
-    return len(filterList(sentences, lambda sentence: is_combined(f" {sentence} ", spelled))) > 0
-
-
-def combined_scores():
-    """[PROOF-COVERAGE-SCORES] The scores are never added or averaged, so no sentence gives one figure for two."""
-    rows = output("figures", "git grep -nIiE '[0-9] ?(%|per ?cent)' -- '*.md' '*.mdx' '*.njk' '*.html' ':!docs/plans' || [ $? -eq 1 ]")
-    return said(mapList(filterList(rows, combined_in), lambda row: take(row, 200)), "one figure for two scores: give each its own and name it [PROOF-COVERAGE-SCORES]")
+def scores():
+    """[PROOF-COVERAGE-SCORES] A published share of proven code names its one score and is the measured figure of it."""
+    recorded = output("recorded", "jq -r '.projects.scores[][][].percent' coverage-thresholds.json")
+    sentences = "awk -F: '{ place = $1 \":\" $2 \":\"; line = tolower(substr($0, length(place) + 1)); gsub(/https?:[^ )>]*/, \"\", line); gsub(/ ?per ?cent/, \"%\", line); gsub(/[*_`]/, \"\", line); n = split(line, part, /[.;] /); for (i = 1; i <= n; i++) print place \" \" part[i] \" \" }'"
+    rows = output("figures", f"git grep -nI -e '' -- '*.md' '*.mdx' '*.njk' '*.html' ':!docs/plans' | {sentences} | {{ grep -E '{SHARE}' || true; }} | {{ grep -E '{PROVEN}' || true; }}")
+    bad = filterList(rows, lambda row: is_combined(without_place(row), recorded))
+    return said(mapList(bad, lambda row: take(row, 220)), "a share of proven code names one score and gives its measured figure. No sum, no average, no figure typed by hand [PROOF-COVERAGE-SCORES]")
 
 
 def co_authors():
-    """No agent is a commit's co-author. Commits from before this file came in are pushed and stay."""
+    """Only a named person is a commit's co-author. Commits from before this file came in are pushed and stay."""
     since = "start=$(git log --format=%H --diff-filter=A -- scripts/ci/repo-rules.py | tail -1)"
-    log = "git log ${start:+^$start} HEAD ^origin/main --no-merges --format='%h %(trailers:key=Co-authored-by,valueonly,separator=%x3B)%x20%(trailers:key=Signed-off-by,valueonly,separator=%x3B)'"
-    rows = output("trailers", f"{since}\n{log} | {{ grep -iE '^[0-9a-f]+ .*(claude (opus|sonnet|haiku|fable|code)|anthropic|codex|openai|gpt|gemini|copilot|cursor|devin|glm|kimi|deepseek|\\[bot\\]| agent|osprey[a-z]+[0-9])' || true; }}")
-    return said(rows, "an agent is no co-author of a commit: take the trailer out")
+    log = "git log ${start:+^$start} HEAD ^origin/main --format='commit %h%n%B'"
+    trailers = "awk '/^commit [0-9a-f]+$/ { at = $2; next } { line = tolower($0) } line ~ /^[ >]*(co-authored-by|co-author|signed-off-by|assisted-by|generated-by) *:/ { print at \" \" line }'"
+    rows = output("trailers", f"{since}\n{log} | {trailers} | {{ grep -vE '{HUMANS}' || true; }}")
+    return said(rows, "only a named person is a co-author of a commit, never an agent: take the trailer out")
 
 
 def owed_lines(name, command):
     """`name | file | promise` of each line, without the remark in brackets at its end."""
-    return output(name, f"{command} | awk -F' *[|] *' '/^#/ || NF < 3 {{ next }} {{ sub(/ \\([^()]*(\\([^()]*\\)[^()]*)*\\)$/, \"\", $3); print $1 \" | \" $3 }}'")
+    return output(name, f"{{ {command}; }} | awk -F' *[|] *' '/^#/ || NF < 3 {{ next }} {{ sub(/ \\([^()]*(\\([^()]*\\)[^()]*)*\\)$/, \"\", $3); print $1 \" | \" $3 }}'")
 
 
 def owed_goes():
     """[PROOF-GUARD-MISSING] What the base owes is still owed, in the same words."""
     now = owed_lines("owed-now", f"cat {OWED}")
-    before = owed_lines("owed-before", f"{{ git show origin/main:{OWED}; {first_copy(OWED)}; }}")
+    before = owed_lines("owed-before", f"cat {base()}/{OWED} && git show origin/main:{OWED}")
     return said(filterList(before, lambda row: not listContains(now, row)), f"left {OWED} or asks for something else now. A line never leaves and never asks for less")
 
 
-def first_copy(path):
-    """Prints `path` as the commit that added it on this branch wrote it, and nothing when main has it."""
-    return f"git cat-file -e origin/main:{path} 2> /dev/null || git show $(git log --format=%H --diff-filter=A origin/main..HEAD -- {path} | tail -1):{path}"
+def base():
+    """The folder of the tree that old debt is measured against. Its list of files stands beside it, as `.files`."""
+    return f"{BASE}/{trim(text(f'{BASE}/commit'))}"
 
 
 def entry(row):
@@ -189,150 +198,102 @@ def shown(e):
     return f"{e.rule} | {e.where} | {e.number}"
 
 
-def is_floor(e):
-    return startsWith(e.rule, "floor-")
+def file_lines(tree, files):
+    counted = f"grep -vE '{NOT_CODE}' {files} | grep -vE '{GENERATED}' | while IFS= read -r f; do [ ! -f \"$f\" ] || [ -L \"$f\" ] || echo \"$f\"; done > {files}.code"
+    long = f"{{ n[FILENAME]++ }} END {{ for (f in n) if (n[f] > {MAX_FILE_LINES}) print \"file-lines | \" f \" | \" n[f] }}"
+    texts = f"xargs -d '\\n' grep -Il '' < {files}.code"
+    return entries(output("long", f"cd {tree}\n{counted}\n{texts} | xargs -d '\\n' awk '{long}' | sort"))
 
 
-def file_lines():
-    rows = output("long", f"git ls-files -z {CODE} | xargs -0 awk 'FNR == 1 {{ if (n > {MAX_FILE_LINES}) print \"file-lines | \" f \" | \" n; f = FILENAME }} {{ n = FNR }} END {{ if (n > {MAX_FILE_LINES}) print \"file-lines | \" f \" | \" n }}' | {{ grep -vE '{GENERATED}' || true; }}")
+def script_language(tree, files):
+    """Each script in another language than Osprey is a debt of 1. scripts/ci/check-programs.py compiles every marked file,
+    so the marker counts where that check reads it: in the comments that open the file, and nowhere else."""
+    marked = "awk 'FNR == 1 { open = 1 } open && /^[ \\t]*(#|$)/ { if ($0 ~ /^# ?osprey: flavor=python/) print FILENAME; next } { open = 0 }'"
+    named = f"{{ grep -E '{SCRIPTS}' {files} || true; grep -E '[.](js|ts)$' {files} | grep -vE '{PRODUCT_JS}' || true; }} | {{ grep -vE '{MEASURED}' || true; }}"
+    by_line = f"while IFS= read -r f; do [ ! -f \"$f\" ] || [ -L \"$f\" ] || echo \"$f\"; done < {files} | xargs -d '\\n' env LC_ALL=C awk 'FNR == 1 && /^#! ?[/]/ && !/osprey/ {{ print FILENAME }}' | {{ grep -vE '{MEASURED}' || true; }}"
+    osprey = f"{{ grep -E '[.]py$' {files} || true; }} | xargs -r -d '\\n' {marked} | sort"
+    rows = output("scripts", f"cd {tree}\n{osprey} > {files}.osprey\n{{ {named}; {by_line}; }} | sort -u | comm -23 - {files}.osprey | sed 's/^/script-language | /; s/$/ | 1/'")
     return entries(rows)
 
 
-def script_language():
-    """Each script in another language than Osprey is a debt of 1, so a new one has no line."""
-    osprey = "awk 'FNR <= 5 && /^# ?osprey: flavor=python/ { print FILENAME }'"
-    rows = output("scripts", f"git ls-files {SCRIPTS} | sort > {WORK}/all-scripts; git ls-files -z '*.py' | xargs -0 {osprey} | sort | comm -23 {WORK}/all-scripts - | awk '{{ print \"script-language | \" $0 \" | 1\" }}'")
+def job_minutes(tree, files):
+    """The longest limit of each job that is over the rule's, read as YAML. A job without a plain number has GitHub's limit."""
+    json = "ruby -ryaml -rjson -e 'text = File.read(ARGV[0]); puts JSON.dump(YAML.respond_to?(:unsafe_load) ? YAML.unsafe_load(text) : YAML.load(text))'"
+    of_matrix = "([.strategy.matrix // {} | .. | objects | select(has(\"minutes\")) | .minutes | if type == \"array\" then .[] else . end] | if length == 0 then [\"none\"] else . end)"
+    limits = f"if .[\"timeout-minutes\"] == \"${{{{ matrix.minutes }}}}\" then {of_matrix} + ([.strategy.matrix.include // [] | .[] | select(has(\"minutes\") | not) | \"none\"]) else [.[\"timeout-minutes\"]] end"
+    minutes = f"if .uses then (if .uses | startswith(\"./\") then 0 else {NO_LIMIT} end) else ({limits} | map(if type == \"number\" then . else {NO_LIMIT} end) | max) end"
+    each = f"to_entries[] | .key as $job | (.value | {minutes}) as $n | select($n > {MAX_JOB_MINUTES}) | \"job-minutes | \\($file)#\\($job) | \\($n)\""
+    rows = output("jobs", f"cd {tree}\ngrep -E '^[.]github/workflows/.*[.]ya?ml$' {files} | while IFS= read -r f; do {json} \"$f\" | jq -r --arg file \"$f\" '.jobs | {each}'; done")
     return entries(rows)
-
-
-def rejected_programs():
-    rows = output("rejected", f"git ls-files '{REJECTED}/*.osp*' | grep -cv expectedoutput")
-    return mapList(rows, lambda row: Entry(rule="floor-rejected-programs", where=REJECTED, number=number(row)))
-
-
-def duplication_ceiling():
-    """The ceiling of the duplication gate in hundredths of a percent. It only goes down [DESLOP-HEADROOM]."""
-    rows = output("ceiling", "awk -F= '/^max_duplication_percent *=/ { printf \"%d\\n\", $2 * 100 + 0.5 }' .deslop.toml")
-    return mapList(rows, lambda row: Entry(rule="duplication-ceiling", where=".deslop.toml", number=number(row)))
-
-
-def job_name(row):
-    return take(trim(row), len(trim(row)) - 1)
-
-
-def limit(row):
-    """The minutes of `timeout-minutes: 15 # why`. What is no plain number counts as no limit."""
-    minutes = number(part(part(row, ":", 1), "#", 0))
-    return minutes if minutes >= 0 else NO_LIMIT
-
-
-def closed(reading, workflow):
-    """A job that ended without a limit has GitHub's."""
-    if reading.job == "" or reading.timed:
-        return reading.found
-    else:
-        return listAppend(reading.found, Entry(rule="job-minutes", where=f"{workflow}#{reading.job}", number=NO_LIMIT))
-
-
-def timed(reading, workflow, row):
-    found = Entry(rule="job-minutes", where=f"{workflow}#{reading.job}", number=limit(row))
-    return Reading(job=reading.job, timed=True, found=listAppend(reading.found, found))
-
-
-def read_row(reading, workflow, row):
-    """One line of the jobs: their names stand two spaces in, their keys four."""
-    if startsWith(row, "  ") and not startsWith(row, "   ") and endsWith(trim(row), ":") and not startsWith(trim(row), "#"):
-        return Reading(job=job_name(row), timed=False, found=closed(reading, workflow))
-    elif startsWith(row, "    uses:") or startsWith(row, "    timeout-minutes: ${{ matrix.minutes }}"):
-        return Reading(job=reading.job, timed=True, found=reading.found)
-    elif startsWith(row, "    timeout-minutes:") or startsWith(trim(row), "minutes:") or startsWith(trim(row), "- minutes:"):
-        return timed(reading, workflow, row)
-    else:
-        return reading
-
-
-def workflow_minutes(path):
-    rows = output("jobs", f"awk 'inside {{ print }} /^[^ #]/ {{ inside = /^jobs:/ }}' '{path}'")
-    last = foldList(rows, Reading(job="", timed=False, found=[]), lambda reading, row: read_row(reading, path, row))
-    return closed(last, path)
-
-
-def longest(found):
-    """One entry for each job: its longest limit, when that is over the rule's."""
-    return filterList(found, lambda e: e.number > MAX_JOB_MINUTES and not exists(found, lambda o: o.where == e.where and o.number > e.number))
 
 
 def exists(found, holds):
     return foldList(found, False, lambda yes, e: yes or holds(e))
 
 
-def unique(rows):
-    return foldList(rows, [], lambda kept, row: kept if listContains(kept, row) else listAppend(kept, row))
+def debts(tree, files):
+    """`files` lists what `tree` tracks. Its name counts from the root of the file system, and the commands run in `tree`."""
+    return listConcat(listConcat(file_lines(tree, files), script_language(tree, files)), job_minutes(tree, files))
 
 
-def job_minutes():
-    workflows = output("workflows", "git ls-files '.github/workflows/*.yml' '.github/workflows/*.yaml'")
-    return entries(unique(mapList(longest(foldList(workflows, [], lambda all, path: listConcat(all, workflow_minutes(path)))), shown)))
+def old_name(moved, e):
+    """What the base calls the file of this entry."""
+    rows = filterList(moved, lambda row: part(row, "\t", 2) == part(e.where, "#", 0))
+    path = part(unwrap_or(listGet(rows, 0), ""), "\t", 1)
+    return e.where if path == "" else unwrap_or(replace(e.where, part(e.where, "#", 0), path), e.where)
 
 
-def measured():
-    return listConcat(listConcat(file_lines(), script_language()), listConcat(job_minutes(), listConcat(rejected_programs(), duplication_ceiling())))
+def is_worse(before, moved, e):
+    """An entry without a number is a command that failed, and nothing excuses that."""
+    return e.number < 0 or not exists(before, lambda o: o.rule == e.rule and o.where == old_name(moved, e) and o.number >= e.number)
 
 
-def recorded(rows):
-    return filterList(rows, lambda row: listContains(OWN, part(row, "|", 0)))
+def grown():
+    """[CI-RULE-DEBT] No debt is new, and none is worse than the base's."""
+    root = trim(text(f"{WORK}/root"))
+    moved = output("moved", f"git diff -M --diff-filter=R --name-status $(cat {BASE}/commit) HEAD")
+    before = debts(base(), f"{root}/{base()}.files")
+    now = debts(".", f"{root}/{WORK}/files")
+    print(owes(now))
+    return said(mapList(filterList(now, lambda e: is_worse(before, moved, e)), shown), "over the limit, and new or worse than on the base. Split it, port it to Osprey or make it faster [CI-RULE-DEBT]")
 
 
-def worse(now, before):
-    """The base's number for the same thing is better, or a debt is new."""
-    same = filterList(before, lambda e: e.rule == now.rule and e.where == now.where)
-    if is_floor(now):
-        return exists(same, lambda e: e.number > now.number)
-    else:
-        return not exists(same, lambda e: e.number >= now.number)
+def owes(now):
+    kinds = mapList(["file-lines", "script-language", "job-minutes"], lambda rule: f"{len(filterList(now, lambda e: e.rule == rule))} {rule}")
+    return f"what the repository still owes: {join(kinds, ', ')}"
 
 
-def against_base(rows):
-    """The whole list, the entries of osprey-rules too, is no worse than the base's."""
-    before = entries(output("base", f"git show origin/main:{DEBT} 2> /dev/null || {first_copy(DEBT)}"))
-    now = entries(rows)
-    lost = filterList(before, lambda e: is_floor(e) and not exists(now, lambda o: o.rule == e.rule and o.where == e.where))
-    return listConcat(
-        said(mapList(filterList(now, lambda e: worse(e, before)), shown), "worse than the base. Nobody records a debt that grew: pay it off"),
-        said(mapList(lost, shown), "a floor of the base is gone"))
+def counted(name, command):
+    return number(unwrap_or(listGet(output(name, command), 0), ""))
 
 
-def ledger():
-    """The list says what is measured, line for line."""
-    rows = filterList(filled(lines(text(DEBT))), lambda row: not startsWith(row, "#"))
-    now = mapList(measured(), shown)
-    own = recorded(rows)
-    grown = said(filterList(now, lambda row: not listContains(own, row)), f"measured, and {DEBT} doesn't have it. Longer, new or worse → fix it. Better → make _rules-record")
-    stale = said(filterList(own, lambda row: not listContains(now, row)), "recorded, and not measured any more: make _rules-record")
-    return listConcat(listConcat(grown, stale), against_base(rows))
+def loosened():
+    """The ceiling of the duplication gate, in hundredths of a percent, only goes down [DESLOP-HEADROOM]."""
+    ceiling = "awk -F= '/^max_duplication_percent *=/ { printf \"%d\\n\", $2 * 100 + 0.5 }'"
+    before = counted("ceiling-before", f"{ceiling} {base()}/.deslop.toml")
+    now = counted("ceiling", f"{ceiling} .deslop.toml")
+    fine = 0 < now and now <= before
+    return [] if fine else [f".deslop.toml: max_duplication_percent went from {before} to {now} hundredths. It only goes down"]
 
 
-def record():
-    rows = lines(text(DEBT))
-    kept = filterList(filled(rows), lambda row: not listContains(OWN, part(row, "|", 0)))
-    body = output("sorted", f"cat <<'END' | LC_ALL=C sort\n{join(listConcat(mapList(measured(), shown), filterList(kept, lambda row: not startsWith(row, '#'))), NEWLINE)}\nEND")
-    match writeFile(DEBT, join(listConcat(filterList(kept, lambda row: startsWith(row, "#")), body), NEWLINE) + NEWLINE):
-        case Success():
-            return f"{DEBT}: {len(body)} lines, 0 failed"
-        case Error:
-            return f"{DEBT} could not be written, 1 failed"
+def rejected_programs():
+    """Programs that the compiler must reject. Each one of the base is still here, or another took its place."""
+    count = f"awk 'index($0, \"{REJECTED}/\") == 1 && /[.]osp[a-z]*$/ {{ n++ }} END {{ print n + 0 }}'"
+    before = counted("rejected-before", f"{count} {base()}.files")
+    now = counted("rejected", f"{count} {WORK}/files")
+    fine = now >= before and before > 0
+    return [] if fine else [f"{REJECTED}: {before} programs that must be rejected, now {now}. Never delete one"]
 
 
 def check():
-    found = foldList([build_output(), numbered_ids(), combined_scores(), co_authors(), owed_goes(), ledger()], [], listConcat)
+    found = foldList([build_output(), numbered_ids(), scores(), co_authors(), owed_goes(), rejected_programs(), loosened(), grown()], [], listConcat)
     return join(mapList(found, lambda row: f"FAIL {row}\n"), "") + f"repository rules: {len(found)} broken, {len(found)} failed"
 
 
 def answer():
-    if run(f"mkdir -p {WORK} && git rev-parse --verify --quiet origin/main > /dev/null") != 0:
-        return "origin/main is unknown: git fetch origin main, 1 failed"
-    elif listContains(args(), "--record"):
-        return record()
+    ready = f"mkdir -p {WORK} && git rev-parse --verify --quiet origin/main > /dev/null && git ls-files > {WORK}/files && while IFS= read -r f; do [ ! -f \"$f\" ] || [ -L \"$f\" ] || echo \"$f\"; done < {WORK}/files > {WORK}/regular && pwd > {WORK}/root"
+    if run(f"{ready} && [ -s \"{base()}.files\" ]") != 0:
+        return "origin/main or target/rules-base is missing: git fetch origin main && make _rules-base, 1 failed"
     else:
         return check()
 
