@@ -5,6 +5,8 @@ def classify(n):
     match n:
         case 0:
             return "zero"
+        case -2 | -3:
+            return "negative"
         case 1:
             return "one"
         case _:
@@ -13,6 +15,7 @@ def classify(n):
 def literal_case():
     return checkAll("literal and wildcard arms", [
         answersHold(classify, [0, 1, 2, 9, -1, 100], ["zero", "one", "many", "many", "many", "many"]),
+        answersHold(classify, [-3, -2, 2, 3], ["negative", "negative", "many", "many"]),
         classify(0) != classify(1)
     ])
 

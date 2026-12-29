@@ -88,7 +88,17 @@ impl Lowerer<'_> {
     }
 
     fn literal_pattern(&mut self, node: Node<'_>) -> Result<Pattern> {
-        let expr = self.expr(node)?;
+        // Python puts the optional minus beside the numeric token, not inside
+        // it. Named-child traversal alone silently matches the positive value.
+        let negative = matches!(node.kind(), "integer" | "float")
+            && std::iter::successors(node.prev_sibling(), Node::prev_sibling)
+                .find(|token| !token.is_extra())
+                .is_some_and(|token| token.kind() == "-");
+        let expr = if negative {
+            self.negated_operand(node)?
+        } else {
+            self.expr(node)?
+        };
         if !matches!(
             expr,
             Expr::Integer(_) | Expr::Float(_) | Expr::Bool(_) | Expr::Str(_)

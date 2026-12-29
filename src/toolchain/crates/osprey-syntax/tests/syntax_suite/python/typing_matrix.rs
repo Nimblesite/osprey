@@ -212,3 +212,18 @@ fn typed_declarations_match_default_and_ml_contracts() {
         assert_eq!(canonical(python, Flavor::Python), expected, "{python}");
     }
 }
+
+/// [FLAVOR-PYTHON-TYPING] Only the negative minimum gets the extra magnitude.
+#[test]
+fn signed_python_pattern_range_errors_point_to_the_magnitude() {
+    for (number, magnitude, column) in [
+        ("9223372036854775808", "9223372036854775808", 13),
+        ("-9223372036854775809", "9223372036854775809", 14),
+    ] {
+        one_diagnostic(
+            &format!("def f(n):\n    match n:\n        case {number}:\n            return 0\n"),
+            &format!("The integer literal `{magnitude}` does not fit in a 64-bit `int`. Use a value in its range."),
+            (3, column),
+        );
+    }
+}
