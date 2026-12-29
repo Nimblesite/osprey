@@ -1,6 +1,13 @@
 # [PROOF-GUARD] What ties each proof file to the code users run: `path | kind | evidence | runner`.
 # Nobody types in what a proof is. Every `proof` is explanatory until MutantKit passes its theorems and
-# two agents have signed them. scripts/proof/proof-guard.sh explains the lines and docs/specs/tooling/ProofGuard.md how to add a proof.
+# two agents have signed them. scripts/proof/proof-guard.sh explains the lines.
+# Adding a proof [PROOF-GUARD-ADD]:
+# 1. State the theorem about the shipped code: the emitted module, or the Lean file a package is built from.
+# 2. Build and check it in a gate script, and let the gate refuse broken versions of the code.
+# 3. Add its line here, with the make target that runs the gate as its runner.
+# 4. Name that make target in a workflow, so that CI runs it.
+# 5. When it answers a line of owed.txt, add `name | proved | proof file` to evidence.txt.
+# 6. Run `make _ci-contracts` for the list and the documents, and the make target for the theorems. Then run MutantKit on the file.
 
 # Lean that ships: `osprey math` compiles these files into the packages, and the theorems about them.
 src/osprey/packages/math/src/AffineMap.lean | source | src/osprey/packages/math/tests/main.ospml |

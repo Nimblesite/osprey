@@ -1,6 +1,8 @@
 # [PROOF-GUARD-AUTHORS] Every session that wrote on a proof file or on the code it is about. None of them may sign it.
 # A squash merge drops the commits that say so. Whoever changes one of these files adds their session, and takes none away.
 # unknown: no commit named who wrote it, so nobody can sign.
+# MutantKit's job has to check, while the pull request is open: a signature line that `main` doesn't have was brought by a commit of its signer,
+# every session with a commit on a proof or its code is here, and nobody whom `main` had here is gone.
 # file | session, session
 src/osprey/examples/proof/safety/any_inside.osp | session_01Rmp6ZFV4Pg7VfAwTj2J25J
 src/osprey/examples/proof/safety/bounded_intervals | unknown
