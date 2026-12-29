@@ -1,0 +1,8 @@
+// [EFFECTS-HANDLER-STATE] assignment belongs to handler arms
+// [PROBE-EXPECT] reject: assign
+fn f() = {
+    mut n = 1
+    n = 2
+    n
+}
+print("${f()}")

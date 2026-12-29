@@ -48,7 +48,7 @@ Any other proof:
 
 - Before changing or deleting a proof, or leaving one deleted: read the spec rule (then and now), run the shipped compiler on a program showing the difference, check the tests' expectations against the spec.
 - Spec and proof agree → rule 2. A test holding the bug is corrected: it asks at least as much, spec sentence beside it. All agree → prove it on what ships.
-- Proof empty or against the spec → rule 3, reason recorded. Spec wrong or silent → fix it, say why.
+- Proof empty or against the spec → rule 3, reason recorded. Spec wrong or silent → fix it, say why. How it was done for PR #879: [688 theorems, judged one by one](../../plans/proofs/error-model-theorems.md).
 
 ## Constructed and proven [PROOF-GUARD-CONSTRUCTED]
 

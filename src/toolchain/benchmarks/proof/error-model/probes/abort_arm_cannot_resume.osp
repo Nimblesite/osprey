@@ -1,0 +1,8 @@
+// [MULTI-HANDLE-ABORT] an abort arm must not resume
+// [PROBE-EXPECT] reject: resume
+effect Stop { control abort stop: fn(int) -> never }
+fn f() = {
+    handle Stop { stop n => resume(n) }
+    perform Stop.stop(1)
+}
+print("${f()}")

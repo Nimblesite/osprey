@@ -1,0 +1,19 @@
+// [ERR-RESULT] [ERR-PAYLOAD] a record, a union and a Result travel in Error unchanged
+// [PROBE-EXPECT] run: at 7\n{ kind: DivideByZero }\nSuccess(3)\nParse { at: 4 }
+// [PROBE-EXPECT-OWNERSHIP] reject: needs a second owner
+type LoadError = Arith { fault: ArithFault } | Parse { at: int }
+fn parse(n) = if n < 0 { Error { message: Parse { at: 7 } } } else { mapError(try intDiv(10, n), fn(f) => Arith { fault: f }) }
+fn show(r: Result<int, LoadError>) = match r {
+    Success { value } => "Success(${value})"
+    Error { message: Arith { fault } } => "${fault}"
+    Error { message: Parse { at } } => "at ${at}"
+}
+print("${show(parse(-7))}\n${show(parse(0))}\n${show(parse(3))}")
+let nested: Result<int, Result<int, LoadError>> = Error { message: Error { message: Parse { at: 4 } } }
+print(match nested {
+    Success { value: _ } => "no"
+    Error { message: inner } => match inner {
+        Success { value: _ } => "no"
+        Error { message } => "${message}"
+    }
+})

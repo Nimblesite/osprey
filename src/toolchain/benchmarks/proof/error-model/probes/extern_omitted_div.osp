@@ -1,0 +1,5 @@
+// [ERR-MODEL-GAPS-EXTERN] omitting `![]` makes callers `div`
+// [PROBE-EXPECT] reject: deadline
+extern fn labs(n: int) -> int
+fn wrap(n: int) -> int = labs(n)
+print("${await(spawn wrap(-3))}")

@@ -1,0 +1,13 @@
+// [ERR-DEADLINE] [STAGE-GPU-LEGAL] kernels reject `div`
+// [PROBE-EXPECT] reject: Osprey cannot prove that this GPU kernel terminates
+fn spin(n: int) -> int = spin(n)
+fn main() = {
+    handle GpuBackend { fail _f => print("backend") }
+    match toGpu([1]) {
+        Success { value } => match gpuMap(value, spin) {
+            Success { value: _ } => print("ok")
+            Error { message: _ } => print("fault")
+        }
+        Error { message } => print(message)
+    }
+}

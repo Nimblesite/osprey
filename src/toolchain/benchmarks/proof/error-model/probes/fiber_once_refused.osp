@@ -1,0 +1,9 @@
+// [ERR-FIBER] no `once` operation crosses `spawn`
+// [PROBE-EXPECT] reject: Ask.ask
+effect Ask { control once ask: fn(int) -> int }
+fn work(n) = perform Ask.ask(n)
+fn f() = {
+    handle Ask { ask n => resume(wrapAdd(n, 1)) }
+    await(spawn work(3))
+}
+print("${f()}")

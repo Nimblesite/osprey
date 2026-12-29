@@ -1,0 +1,5 @@
+// [GPU-IOTA] a negative count is a failure, never an empty buffer
+// [PROBE-EXPECT] run: refused\n0\n3
+fn show(r) = match r { Success { value } => "${gpuLength(value)}"
+    Error { message: _ } => "refused" }
+print("${show(gpuIota(-1))}\n${show(gpuIota(0))}\n${show(gpuIota(3))}")

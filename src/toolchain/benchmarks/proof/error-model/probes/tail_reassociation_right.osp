@@ -1,0 +1,7 @@
+// [ARITH-CHECKED-MATH] worked: 1 + -5 = -4, then MAX + -4 = MAX - 4: no fault. Summing from the left would fault at MAX + 1
+// [PROBE-EXPECT] run: 9223372036854775803
+fn sum(items) = match items {
+    [] => 0
+    [x, ...rest] => x + sum(rest)
+}
+print("${try sum([9223372036854775807, 1, -5]) ?: -1}")

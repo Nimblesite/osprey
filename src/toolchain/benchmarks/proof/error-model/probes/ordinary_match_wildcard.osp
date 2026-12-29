@@ -1,0 +1,8 @@
+// [TYPE-MATCH-EXHAUSTIVE] a wildcard covers the rest of a union
+// [PROBE-EXPECT] run: missing other
+type LoadError = NotFound | Parse | Timeout
+fn d(e) = match e {
+    NotFound => "missing"
+    _ => "other"
+}
+print("${d(NotFound)} ${d(Timeout)}")

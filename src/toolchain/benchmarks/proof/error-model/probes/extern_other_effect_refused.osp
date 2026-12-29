@@ -1,0 +1,5 @@
+// [ERR-MODEL-GAPS-EXTERN] an extern row admits nothing but `![]`
+// [PROBE-EXPECT] reject: extern
+effect Ask { ask: fn(int) -> int }
+extern fn labs(n: int) -> int !Ask
+print("${labs(-3)}")

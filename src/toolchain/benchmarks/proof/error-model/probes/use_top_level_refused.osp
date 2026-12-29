@@ -1,0 +1,5 @@
+// [BLOCK-USE-REJECT]
+// [PROBE-EXPECT] reject: use
+fn outer(k) = k(1)
+use x <- outer()
+print("${x}")

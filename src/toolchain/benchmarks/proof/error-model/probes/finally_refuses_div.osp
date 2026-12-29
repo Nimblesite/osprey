@@ -1,0 +1,5 @@
+// [EFFECTS-FINALLY-TOTAL] [ERR-DEADLINE]
+// [PROBE-EXPECT] reject: may run forever
+fn spin(n: int) -> int = spin(n)
+fn f() = try { intDiv(1, 1) } finally { let _x = spin(1) }
+print("${f() ?: 0}")
