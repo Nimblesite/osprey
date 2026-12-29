@@ -146,11 +146,9 @@ def walkEnds (bits : Nat) (signed : Bool) (mode : ArithMode) (inGuard : Int → 
       | none => false
       | some next => walkEnds bits signed mode inGuard adds commuted delta fuel next
 
-private theorem pow_pos (n : Nat) : (0 : Int) < 2 ^ n :=
-  Int.pow_pos (by decide : (0 : Int) < 2)
-
 private theorem pow_split {bits : Nat} (hb : 1 ≤ bits) :
-    (2 ^ bits : Int) = 2 * (2 ^ (bits - 1) : Int) := by
+    (0 : Int) < 2 ^ (bits - 1) ∧ (2 ^ bits : Int) = 2 * (2 ^ (bits - 1) : Int) := by
+  refine ⟨Int.pow_pos (by decide), ?_⟩
   have h : bits = (bits - 1) + 1 := by omega
   conv => lhs; rw [h]
   rw [Int.pow_succ]
@@ -158,11 +156,9 @@ private theorem pow_split {bits : Nat} (hb : 1 ≤ bits) :
 
 private theorem wrapWidth_inWidth {bits : Nat} (hb : 1 ≤ bits) (signed : Bool) (n : Int) :
     InWidth bits signed (wrapWidth bits signed n) := by
-  have hm : (0 : Int) < 2 ^ bits := pow_pos bits
-  have hh : (0 : Int) < 2 ^ (bits - 1) := pow_pos (bits - 1)
-  have hsp : (2 ^ bits : Int) = 2 * (2 ^ (bits - 1) : Int) := pow_split hb
+  have ⟨hh, hsp⟩ := pow_split hb
   have hlo : 0 ≤ n % (2 ^ bits : Int) := Int.emod_nonneg n (by omega)
-  have hhi : n % (2 ^ bits : Int) < (2 ^ bits : Int) := Int.emod_lt_of_pos n hm
+  have hhi : n % (2 ^ bits : Int) < (2 ^ bits : Int) := Int.emod_lt_of_pos n (by omega)
   unfold wrapWidth InWidth lowBound highBound
   cases signed with
   | false =>
@@ -176,9 +172,7 @@ private theorem wrapWidth_inWidth {bits : Nat} (hb : 1 ≤ bits) (signed : Bool)
 
 private theorem wrapWidth_eq_of_inWidth {bits : Nat} (hb : 1 ≤ bits) (signed : Bool) {x : Int}
     (hx : InWidth bits signed x) : wrapWidth bits signed x = x := by
-  have hm : (0 : Int) < 2 ^ bits := pow_pos bits
-  have hh : (0 : Int) < 2 ^ (bits - 1) := pow_pos (bits - 1)
-  have hsp : (2 ^ bits : Int) = 2 * (2 ^ (bits - 1) : Int) := pow_split hb
+  have ⟨hh, hsp⟩ := pow_split hb
   unfold InWidth lowBound highBound at hx
   unfold wrapWidth
   cases signed with
@@ -210,6 +204,17 @@ private theorem satWidth_eq_of_inWidth {bits : Nat} (signed : Bool) {x : Int}
 private theorem width_bits_ge_two (w : Width) : 2 ≤ w.bits := by
   cases w <;> decide
 
+/-- A step whose exact answer fits is that answer in every mode. -/
+private theorem evalStep_fits {bits : Nat} (hb : 1 ≤ bits) {signed : Bool} {mode : ArithMode}
+    {adds commuted : Bool} {p delta next : Int}
+    (exact : (if adds then (if commuted then delta else p) + (if commuted then p else delta)
+      else (if commuted then delta else p) - (if commuted then p else delta)) = next)
+    (hin : InWidth bits signed next) : evalStep bits signed mode adds commuted p delta = some next := by
+  unfold evalStep
+  dsimp only
+  rw [exact]
+  cases mode <;> simp [hin, wrapWidth_eq_of_inWidth hb signed hin, satWidth_eq_of_inWidth signed hin]
+
 private theorem evalStep_unit_up {bits : Nat} (hb : 1 ≤ bits) (signed : Bool)
     (mode : ArithMode) (commuted : Bool) {p b : Int}
     (hp : InWidth bits signed p) (hbIn : InWidth bits signed b) (hlt : p < b) :
@@ -218,14 +223,7 @@ private theorem evalStep_unit_up {bits : Nat} (hb : 1 ≤ bits) (signed : Bool)
     unfold InWidth at hp hbIn ⊢; omega
   have hsum : (if commuted then (1 : Int) else p) + (if commuted then p else 1) = p + 1 := by
     cases commuted <;> simp <;> omega
-  refine ⟨?_, hnext⟩
-  unfold evalStep
-  dsimp only
-  simp only [↓reduceIte, hsum]
-  cases mode with
-  | checked => simp [hnext]
-  | wrapping => simp [wrapWidth_eq_of_inWidth hb signed hnext]
-  | saturating => simp [satWidth_eq_of_inWidth signed hnext]
+  exact ⟨evalStep_fits hb hsum hnext, hnext⟩
 
 private theorem evalStep_unit_down {bits : Nat} (hb : 1 ≤ bits) (signed : Bool)
     (mode : ArithMode) {p b : Int}
@@ -233,56 +231,48 @@ private theorem evalStep_unit_down {bits : Nat} (hb : 1 ≤ bits) (signed : Bool
     evalStep bits signed mode false false p 1 = some (p - 1) ∧ InWidth bits signed (p - 1) := by
   have hnext : InWidth bits signed (p - 1) := by
     unfold InWidth at hp hbIn ⊢; omega
-  refine ⟨?_, hnext⟩
-  unfold evalStep
-  dsimp only
-  simp only [Bool.false_eq_true, ↓reduceIte]
-  cases mode with
-  | checked => simp [hnext]
-  | wrapping => simp [wrapWidth_eq_of_inWidth hb signed hnext]
-  | saturating => simp [satWidth_eq_of_inWidth signed hnext]
+  exact ⟨evalStep_fits hb rfl hnext, hnext⟩
+
+/-- A walk whose every step gets nearer to `b` ends within the distance to it. -/
+private theorem walk_reaches {bits : Nat} {signed : Bool} {mode : ArithMode} {adds commuted : Bool}
+    {delta b : Int} {inGuard : Int → Bool}
+    (nearer : ∀ p, InWidth bits signed p → inGuard p = true →
+      ∃ q, evalStep bits signed mode adds commuted p delta = some q ∧ InWidth bits signed q ∧
+        (b - q).natAbs < (b - p).natAbs) :
+    ∀ (fuel : Nat) (p : Int), InWidth bits signed p → (b - p).natAbs ≤ fuel →
+      walkEnds bits signed mode inGuard adds commuted delta fuel p = true := by
+  intro fuel
+  induction fuel with
+  | zero =>
+    intro p hp hdist
+    cases hg : inGuard p with
+    | false => simp [walkEnds, hg]
+    | true => obtain ⟨q, _, _, hq⟩ := nearer p hp hg; omega
+  | succ k ih =>
+    intro p hp hdist
+    cases hg : inGuard p with
+    | false => simp [walkEnds, hg]
+    | true =>
+      obtain ⟨q, hstep, hin, hq⟩ := nearer p hp hg
+      simpa [walkEnds, hg, hstep] using ih q hin (by omega)
 
 private theorem walk_reaches_up {bits : Nat} (hb : 1 ≤ bits) (signed : Bool)
     (mode : ArithMode) (commuted : Bool) {b : Int} (hbIn : InWidth bits signed b) :
     ∀ (fuel : Nat) (p : Int), InWidth bits signed p → (b - p).natAbs ≤ fuel →
-      walkEnds bits signed mode (fun x => decide (x < b)) true commuted 1 fuel p = true := by
-  intro fuel
-  induction fuel with
-  | zero =>
-    intro p _ hdist
-    unfold walkEnds
-    have : ¬ (p < b) := by omega
-    simp [this]
-  | succ k ih =>
-    intro p hp hdist
-    unfold walkEnds
-    by_cases hlt : p < b
-    · simp only [decide_eq_true hlt, Bool.not_true, Bool.false_eq_true, ↓reduceIte]
-      have ⟨hstep, hnext⟩ := evalStep_unit_up hb signed mode commuted hp hbIn hlt
-      rw [hstep]
-      exact ih (p + 1) hnext (by omega)
-    · simp [hlt]
+      walkEnds bits signed mode (fun x => decide (x < b)) true commuted 1 fuel p = true :=
+  walk_reaches fun p hp hg =>
+    have hlt : p < b := of_decide_eq_true hg
+    have h := evalStep_unit_up hb signed mode commuted hp hbIn hlt
+    ⟨p + 1, h.1, h.2, by omega⟩
 
 private theorem walk_reaches_down {bits : Nat} (hb : 1 ≤ bits) (signed : Bool)
     (mode : ArithMode) {b : Int} (hbIn : InWidth bits signed b) :
     ∀ (fuel : Nat) (p : Int), InWidth bits signed p → (b - p).natAbs ≤ fuel →
-      walkEnds bits signed mode (fun x => decide (b < x)) false false 1 fuel p = true := by
-  intro fuel
-  induction fuel with
-  | zero =>
-    intro p _ hdist
-    unfold walkEnds
-    have : ¬ (b < p) := by omega
-    simp [this]
-  | succ k ih =>
-    intro p hp hdist
-    unfold walkEnds
-    by_cases hgt : b < p
-    · simp only [decide_eq_true hgt, Bool.not_true, Bool.false_eq_true, ↓reduceIte]
-      have ⟨hstep, hnext⟩ := evalStep_unit_down hb signed mode hp hbIn hgt
-      rw [hstep]
-      exact ih (p - 1) hnext (by omega)
-    · simp [hgt]
+      walkEnds bits signed mode (fun x => decide (b < x)) false false 1 fuel p = true :=
+  walk_reaches fun p hp hg =>
+    have hgt : b < p := of_decide_eq_true hg
+    have h := evalStep_unit_down hb signed mode hp hbIn hgt
+    ⟨p - 1, h.1, h.2, by omega⟩
 
 private theorem in66_small {x : Int} (hlo : -(2 ^ 65 : Int) ≤ x) (hhi : x ≤ (2 ^ 65 : Int) - 1) :
     InWidth 66 true x := by
@@ -302,9 +292,20 @@ private theorem evalStep_66_exact (adds commuted : Bool) (delta : Int64) (p : In
       (if adds then (if commuted then delta.toInt else p) + (if commuted then p else delta.toInt)
        else (if commuted then delta.toInt else p) - (if commuted then p else delta.toInt)) := by
     cases adds <;> cases commuted <;> simp only [↓reduceIte, Bool.false_eq_true] <;> apply in66_small <;> omega
-  unfold evalStep
-  dsimp only
-  simp [hraw]
+  exact evalStep_fits (by decide) rfl hraw
+
+private theorem never {p q r s : Prop} (hp : ¬p) (hr : ¬r) : p ∧ q ↔ r ∧ s :=
+  ⟨fun h => absurd h.1 hp, fun h => absurd h.1 hr⟩
+
+/-- What an allowed step looks like: by one, and toward the bound. -/
+private theorem allowed_step {up adds commuted : Bool} {delta : Int64}
+    (hok : stepAllowed up adds commuted delta = true) :
+    delta = 1 ∧ if up then adds = true else adds = false ∧ commuted = false := by
+  unfold stepAllowed at hok
+  by_cases h : delta == 1
+  · refine ⟨beq_iff_eq.mp h, ?_⟩
+    cases up <;> simpa [h] using hok
+  · simp [h] at hok
 
 /-- [ERR-DEADLINE-RECURSION-BOUNDED] `guardRelation op holds` answers `1` exactly when `op` evaluating
     to `holds` is logically equivalent to strict `<` over all integers, `2` exactly when it is
@@ -330,45 +331,37 @@ theorem guard_relation_exact (op a b : Int64) (holds other : Bool) :
         have : (decide ((0 : Int) < 1) == false) = false := by decide
         have hlt : ¬ b.toInt ≤ a.toInt ↔ a.toInt < b.toInt := by omega
         simp [hlt]
-      · refine ⟨fun h => absurd h.1 (by decide), fun h => absurd h.1 (by decide)⟩
+      · exact never (by decide) (by decide)
     · by_cases c2 : op == 2
       · have h2 : op = 2 := beq_iff_eq.mp c2; subst h2
         refine ⟨by decide, by decide, .inr (.inr rfl), ?_, ?_⟩
-        · refine ⟨fun h => absurd h.1 (by decide), fun h => absurd h.1 (by decide)⟩
+        · exact never (by decide) (by decide)
         · simp only [Bool.false_eq_true, ↓reduceIte, beq_self_eq_true, true_and, decide_eq_false_iff_not]
           have hgt : ¬ a.toInt ≤ b.toInt ↔ b.toInt < a.toInt := by omega
           simp [hgt]
       · by_cases c1 : op == 1
-        · have h1 : op = 1 := beq_iff_eq.mp c1; subst h1
-          refine ⟨by decide, by decide, .inl rfl,
-            ⟨fun h => absurd h.1 (by decide), fun h => absurd h.1 (by decide)⟩,
-            ⟨fun h => absurd h.1 (by decide), fun h => absurd h.1 (by decide)⟩⟩
+        · obtain rfl : op = 1 := beq_iff_eq.mp c1
+          exact ⟨by decide, by decide, .inl rfl, never (by decide) (by decide), never (by decide) (by decide)⟩
         by_cases c3 : op == 3
-        · have h3 : op = 3 := beq_iff_eq.mp c3; subst h3
-          refine ⟨by decide, by decide, .inl rfl,
-            ⟨fun h => absurd h.1 (by decide), fun h => absurd h.1 (by decide)⟩,
-            ⟨fun h => absurd h.1 (by decide), fun h => absurd h.1 (by decide)⟩⟩
+        · obtain rfl : op = 3 := beq_iff_eq.mp c3
+          exact ⟨by decide, by decide, .inl rfl, never (by decide) (by decide), never (by decide) (by decide)⟩
         simp [c1, c2, c3, c4]
   · by_cases c1 : op == 1
     · have h1 : op = 1 := beq_iff_eq.mp c1; subst h1
       refine ⟨by decide, by decide, .inr (.inl rfl), ?_, ?_⟩
       · simp
-      · refine ⟨fun h => absurd h.1 (by decide), fun h => absurd h.1 (by decide)⟩
+      · exact never (by decide) (by decide)
     · by_cases c3 : op == 3
       · have h3 : op = 3 := beq_iff_eq.mp c3; subst h3
         refine ⟨by decide, by decide, .inr (.inr rfl), ?_, ?_⟩
-        · refine ⟨fun h => absurd h.1 (by decide), fun h => absurd h.1 (by decide)⟩
+        · exact never (by decide) (by decide)
         · simp
       · by_cases c2 : op == 2
-        · have h2 : op = 2 := beq_iff_eq.mp c2; subst h2
-          refine ⟨by decide, by decide, .inl rfl,
-            ⟨fun h => absurd h.1 (by decide), fun h => absurd h.1 (by decide)⟩,
-            ⟨fun h => absurd h.1 (by decide), fun h => absurd h.1 (by decide)⟩⟩
+        · obtain rfl : op = 2 := beq_iff_eq.mp c2
+          exact ⟨by decide, by decide, .inl rfl, never (by decide) (by decide), never (by decide) (by decide)⟩
         by_cases c4 : op == 4
-        · have h4 : op = 4 := beq_iff_eq.mp c4; subst h4
-          refine ⟨by decide, by decide, .inl rfl,
-            ⟨fun h => absurd h.1 (by decide), fun h => absurd h.1 (by decide)⟩,
-            ⟨fun h => absurd h.1 (by decide), fun h => absurd h.1 (by decide)⟩⟩
+        · obtain rfl : op = 4 := beq_iff_eq.mp c4
+          exact ⟨by decide, by decide, .inl rfl, never (by decide) (by decide), never (by decide) (by decide)⟩
         simp [c1, c2, c3, c4]
 
 /-- [ERR-DEADLINE-RECURSION-BOUNDED] `stepAllowed up adds commuted delta` holds if and only if
@@ -410,58 +403,25 @@ theorem step_reaches_bound
           adds commuted delta.toInt (b8 - p8).natAbs p8 = true ∧
         walkEnds 8 signed .saturating (if up then fun x => decide (x < b8) else fun x => decide (b8 < x))
           adds commuted delta.toInt (b8 - p8).natAbs p8 = true)) := by
+  intro p b p8 b8 witnessesOk
   have hw : 1 ≤ w.bits := Nat.le_trans (by decide : 1 ≤ 2) (width_bits_ge_two w)
   have h8 : 1 ≤ 8 := by decide
-  have hp : InWidth w.bits signed (wrapWidth w.bits signed pRaw.toInt) := wrapWidth_inWidth hw signed _
-  have hb : InWidth w.bits signed (wrapWidth w.bits signed bRaw.toInt) := wrapWidth_inWidth hw signed _
-  have hp8 : InWidth 8 signed (wrapWidth 8 signed pRaw.toInt) := wrapWidth_inWidth h8 signed _
-  have hb8 : InWidth 8 signed (wrapWidth 8 signed bRaw.toInt) := wrapWidth_inWidth h8 signed _
+  have hp : InWidth w.bits signed p := wrapWidth_inWidth hw signed _
+  have hb : InWidth w.bits signed b := wrapWidth_inWidth hw signed _
+  have hp8 : InWidth 8 signed p8 := wrapWidth_inWidth h8 signed _
+  have hb8 : InWidth 8 signed b8 := wrapWidth_inWidth h8 signed _
   have hdelta := Int64Facts.fits delta
   unfold Fits at hdelta
   have h1 : (1 : Int64).toInt = 1 := by decide
-  have hiff :
-      stepAllowed up adds commuted delta = true ↔
-        0 < delta.toInt ∧
-        if up then
-          shrinksAt 66 true .checked adds commuted delta.toInt 0 1 = true ∧
-          shrinksAt 66 true .checked adds commuted delta.toInt 2 3 = true
-        else
-          shrinksAt 66 true .checked adds commuted delta.toInt 1 0 = true ∧
-          shrinksAt 66 true .checked adds commuted delta.toInt (delta.toInt + 3) (delta.toInt + 2) = true := by
+  have hiff : stepAllowed up adds commuted delta = true ↔ witnessesOk := by
     constructor
     · intro hok
-      unfold stepAllowed at hok
-      have hd1 : delta = 1 := by
-        by_cases h : delta == 1
-        · exact beq_iff_eq.mp h
-        · simp [h] at hok
-      subst hd1
-      simp only [beq_self_eq_true, ↓reduceIte] at hok
-      have hdir := hok
-      refine ⟨by rw [h1]; omega, ?_⟩
+      obtain ⟨rfl, hdir⟩ := allowed_step hok
       cases up
-      · simp only [Bool.false_eq_true, ↓reduceIte, Bool.and_eq_true, Bool.not_eq_true'] at hdir ⊢
-        obtain ⟨rfl, rfl⟩ := hdir
-        constructor
-        · unfold shrinksAt
-          have ⟨he, hi⟩ := evalStep_unit_down (by decide : 1 ≤ 66) true .checked
-            (p := 1) (b := 0) (in66_small (by omega) (by omega)) (in66_small (by omega) (by omega)) (by omega)
-          rw [h1, he]; simp; exact hi
-        · unfold shrinksAt
-          have ⟨he, hi⟩ := evalStep_unit_down (by decide : 1 ≤ 66) true .checked
-            (p := 4) (b := 3) (in66_small (by omega) (by omega)) (in66_small (by omega) (by omega)) (by omega)
-          rw [h1, show (1 : Int) + 3 = 4 by decide, show (1 : Int) + 2 = 3 by decide, he]; simp; exact hi
-      · simp only [↓reduceIte] at hdir ⊢
-        subst hdir
-        constructor
-        · unfold shrinksAt
-          have ⟨he, hi⟩ := evalStep_unit_up (by decide : 1 ≤ 66) true .checked commuted
-            (p := 0) (b := 1) (in66_small (by omega) (by omega)) (in66_small (by omega) (by omega)) (by omega)
-          rw [h1, he]; simp; exact hi
-        · unfold shrinksAt
-          have ⟨he, hi⟩ := evalStep_unit_up (by decide : 1 ≤ 66) true .checked commuted
-            (p := 2) (b := 3) (in66_small (by omega) (by omega)) (in66_small (by omega) (by omega)) (by omega)
-          rw [h1, he]; simp; exact hi
+      · obtain ⟨rfl, rfl⟩ := hdir
+        decide
+      · obtain rfl : adds = true := hdir
+        cases commuted <;> decide
     · rintro ⟨hpos, hs⟩
       cases up
       · simp only [Bool.false_eq_true, ↓reduceIte] at hs
@@ -470,56 +430,45 @@ theorem step_reaches_bound
         rw [evalStep_66_exact adds commuted delta 1 (by omega)] at hs1
         rw [evalStep_66_exact adds commuted delta (delta.toInt + 3) (by omega)] at hsd
         simp only [Bool.and_eq_true, decide_eq_true_eq] at hs1 hsd
-        cases adds <;> cases commuted <;> simp at hs1 hsd
-        · have hd1 : delta = 1 := Int64Facts.eq_toInt.mpr (by omega)
-          subst hd1; decide
-        · omega
-        · omega
-        · omega
+        cases adds <;> cases commuted <;> simp at hs1 hsd <;>
+          first
+          | omega
+          | obtain rfl : delta = 1 := Int64Facts.eq_toInt.mpr (by omega)
+            decide
       · simp only [↓reduceIte] at hs
         obtain ⟨hs0, hs2⟩ := hs
         unfold shrinksAt at hs0 hs2
         rw [evalStep_66_exact adds commuted delta 0 (by omega)] at hs0
         rw [evalStep_66_exact adds commuted delta 2 (by omega)] at hs2
         simp only [Bool.and_eq_true, decide_eq_true_eq] at hs0 hs2
-        cases adds <;> cases commuted <;> simp at hs0 hs2
-        · omega
-        · omega
-        · have hd1 : delta = 1 := Int64Facts.eq_toInt.mpr (by omega)
-          subst hd1; decide
-        · have hd1 : delta = 1 := Int64Facts.eq_toInt.mpr (by omega)
-          subst hd1; decide
+        cases adds <;> cases commuted <;> simp at hs0 hs2 <;>
+          first
+          | omega
+          | obtain rfl : delta = 1 := Int64Facts.eq_toInt.mpr (by omega)
+            decide
   refine ⟨hiff, ?_, ?_⟩
   · constructor
     · rintro ⟨hok, hord⟩
       refine ⟨hiff.mp hok, hord, ?_⟩
-      unfold stepAllowed at hok
-      have hd1 : delta = 1 := by
-        by_cases h : delta == 1
-        · exact beq_iff_eq.mp h
-        · simp [h] at hok
-      subst hd1
-      simp only [beq_self_eq_true, ↓reduceIte] at hok
+      obtain ⟨rfl, hdir⟩ := allowed_step hok
       cases up
-      · simp only [Bool.false_eq_true, ↓reduceIte, Bool.and_eq_true, Bool.not_eq_true'] at hok hord ⊢
-        obtain ⟨rfl, rfl⟩ := hok
+      · simp only [Bool.false_eq_true, ↓reduceIte] at hdir hord ⊢
+        obtain ⟨rfl, rfl⟩ := hdir
         rw [h1]
         have ⟨ec, ic⟩ := evalStep_unit_down hw signed .checked hp hb hord
         have ⟨ew, _⟩ := evalStep_unit_down hw signed .wrapping hp hb hord
         have ⟨es, _⟩ := evalStep_unit_down hw signed .saturating hp hb hord
-        have hshr : (wrapWidth w.bits signed bRaw.toInt - (wrapWidth w.bits signed pRaw.toInt - 1)).natAbs <
-            (wrapWidth w.bits signed bRaw.toInt - wrapWidth w.bits signed pRaw.toInt).natAbs := by omega
+        have hshr : (b - (p - 1)).natAbs < (b - p).natAbs := by omega
         unfold allModesStep shrinksAt
         rw [ec, ew, es]
         simp [ic, hshr]
-      · simp only [↓reduceIte] at hok hord ⊢
-        subst hok
+      · simp only [↓reduceIte] at hdir hord ⊢
+        subst hdir
         rw [h1]
         have ⟨ec, ic⟩ := evalStep_unit_up hw signed .checked commuted hp hb hord
         have ⟨ew, _⟩ := evalStep_unit_up hw signed .wrapping commuted hp hb hord
         have ⟨es, _⟩ := evalStep_unit_up hw signed .saturating commuted hp hb hord
-        have hshr : (wrapWidth w.bits signed bRaw.toInt - (wrapWidth w.bits signed pRaw.toInt + 1)).natAbs <
-            (wrapWidth w.bits signed bRaw.toInt - wrapWidth w.bits signed pRaw.toInt).natAbs := by omega
+        have hshr : (b - (p + 1)).natAbs < (b - p).natAbs := by omega
         unfold allModesStep shrinksAt
         rw [ec, ew, es]
         simp [ic, hshr]
@@ -528,22 +477,16 @@ theorem step_reaches_bound
   · constructor
     · intro hok
       refine ⟨hiff.mp hok, ?_⟩
-      unfold stepAllowed at hok
-      have hd1 : delta = 1 := by
-        by_cases h : delta == 1
-        · exact beq_iff_eq.mp h
-        · simp [h] at hok
-      subst hd1
-      simp only [beq_self_eq_true, ↓reduceIte] at hok
+      obtain ⟨rfl, hdir⟩ := allowed_step hok
       cases up
-      · simp only [Bool.false_eq_true, ↓reduceIte, Bool.and_eq_true, Bool.not_eq_true'] at hok ⊢
-        obtain ⟨rfl, rfl⟩ := hok
+      · simp only [Bool.false_eq_true, ↓reduceIte] at hdir ⊢
+        obtain ⟨rfl, rfl⟩ := hdir
         rw [h1]
         exact ⟨walk_reaches_down h8 signed .checked hb8 _ _ hp8 (Nat.le_refl _),
                walk_reaches_down h8 signed .wrapping hb8 _ _ hp8 (Nat.le_refl _),
                walk_reaches_down h8 signed .saturating hb8 _ _ hp8 (Nat.le_refl _)⟩
-      · simp only [↓reduceIte] at hok ⊢
-        subst hok
+      · simp only [↓reduceIte] at hdir ⊢
+        subst hdir
         rw [h1]
         exact ⟨walk_reaches_up h8 signed .checked commuted hb8 _ _ hp8 (Nat.le_refl _),
                walk_reaches_up h8 signed .wrapping commuted hb8 _ _ hp8 (Nat.le_refl _),
