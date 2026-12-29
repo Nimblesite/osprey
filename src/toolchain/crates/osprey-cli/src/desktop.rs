@@ -39,7 +39,8 @@ pub(crate) fn on_host(target: &Target, os: &str, arch: &str) -> Result<(), Strin
     }
 }
 
-/// The application's C ABI and LLVM implementation.
+/// The application's C ABI and LLVM implementation, for Android as for a desktop.
+// AAPCS64 leaves bool extension to the callee; x86-64 requires zeroext.
 pub(crate) fn source(
     program: &Program,
     path: &str,

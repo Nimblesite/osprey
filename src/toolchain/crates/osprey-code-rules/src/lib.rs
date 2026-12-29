@@ -7,6 +7,7 @@ pub mod cli;
 pub(crate) mod compare;
 mod crates;
 pub(crate) mod flow;
+mod helpers;
 pub mod lines;
 mod osprey;
 mod osprey_flow;
@@ -25,6 +26,7 @@ mod tree_flow;
 
 use crates::{Crates, Module};
 use flow::{Asked, Step};
+use helpers::Helpers;
 use std::collections::{BTreeMap, BTreeSet};
 use std::hash::{DefaultHasher, Hash, Hasher};
 use tests_kept::Tests;
@@ -100,6 +102,15 @@ pub(crate) struct Body {
     pub steps: Vec<Step>,
 }
 
+/// A function that is no part of a test.
+#[derive(Debug, Clone)]
+pub(crate) struct Shipped {
+    name: String,
+    /// The hash of what it does.
+    body: u64,
+    calls: BTreeSet<String>,
+}
+
 /// What one file holds.
 #[derive(Debug, Clone, Default)]
 pub(crate) struct Source {
@@ -115,8 +126,8 @@ pub(crate) struct Source {
     pub constants: BTreeMap<String, u64>,
     /// Functions that search a text for a constant of another file, and the constant.
     pub borrowed: Vec<(String, String)>,
-    /// The functions that are no part of a test, and the hash of what each does.
-    pub ships: Vec<(String, u64)>,
+    /// The functions that are no part of a test.
+    pub ships: Vec<Shipped>,
 }
 
 impl Source {
@@ -132,13 +143,17 @@ impl Source {
         self.note(Rule::TextProbe, name, count);
     }
 
-    /// Notes a function that is no part of a test, with the text of its body.
-    pub(crate) fn ship(&mut self, name: &str, body: &str) {
+    /// Notes a function that is no part of a test, with the text of its body and its steps.
+    pub(crate) fn ship(&mut self, name: &str, body: &str, steps: &[Step]) {
         let mut hasher = DefaultHasher::new();
         for word in body.split_whitespace() {
             word.hash(&mut hasher);
         }
-        self.ships.push((name.to_owned(), hasher.finish()));
+        self.ships.push(Shipped {
+            name: name.to_owned(),
+            body: hasher.finish(),
+            calls: flow::called(steps),
+        });
     }
 
     /// Notes a function that is too long.
@@ -227,8 +242,12 @@ pub(crate) struct Tree {
     pub counts: BTreeMap<Language, usize>,
     /// What each of them asks.
     pub tests: Tests,
+    /// What each function asks that they ask through.
+    pub helpers: Tests,
     /// The functions it ships, each with the hashes of its bodies.
     pub ships: BTreeMap<String, BTreeSet<u64>>,
+    /// The functions that each of them calls, by its file and its name.
+    pub calls: BTreeMap<(String, String), BTreeSet<String>>,
     /// The packages of its Rust files.
     pub homes: BTreeMap<String, String>,
 }
@@ -244,7 +263,7 @@ pub(crate) fn judge(files: &[(String, Language, Source)], crates: &Crates) -> Tr
     };
     for language in [Language::Script, Language::Osprey, Language::C] {
         let own = of(language);
-        let known = Known::of(own.values().copied());
+        let known = Known::of(own.iter().map(|(path, source)| (*path, *source)));
         for (path, source) in own {
             tree.add(language, (path, source), &known, true);
         }
@@ -279,7 +298,7 @@ impl Tree {
                 own(path) || reached.contains(path) || (package.is_some() && supports(path, crates))
             };
             let around = files.iter().filter(|(path, _)| near(path));
-            let known = Known::of(around.map(|(_, source)| *source));
+            let known = Known::of(around.map(|(path, source)| (*path, *source)));
             for (path, source) in files.iter().filter(|(path, _)| own(path)) {
                 let ran = runs.contains(&(*path).to_owned());
                 self.add(Language::Rust, (path, source), &known, ran);
@@ -287,9 +306,12 @@ impl Tree {
         }
     }
 
-    fn own(&mut self, source: &Source) {
-        for (name, body) in &source.ships {
-            self.ships.entry(name.clone()).or_default().extend([*body]);
+    fn own(&mut self, path: &str, source: &Source) {
+        for one in &source.ships {
+            let bodies = self.ships.entry(one.name.clone()).or_default();
+            bodies.extend([one.body]);
+            let calls = self.calls.entry((path.to_owned(), one.name.clone()));
+            calls.or_default().extend(one.calls.iter().cloned());
         }
     }
 
@@ -301,14 +323,22 @@ impl Tree {
         known: &Known<'_>,
         ran: bool,
     ) {
-        self.own(source);
+        self.own(path, source);
         self.findings.extend(known.findings(path, source));
-        for test in source.tests.iter().filter(|_| ran) {
-            *self.counts.entry(language).or_insert(0) += 1;
-            let asked = Asked::by(&test.steps, &known.askers);
-            let key = (path.to_owned(), test.name.clone());
-            self.tests.entry(key).or_default().add(&asked);
+        keep(&mut self.helpers, path, &source.helpers, known);
+        if ran {
+            *self.counts.entry(language).or_insert(0) += source.tests.len();
+            keep(&mut self.tests, path, &source.tests, known);
         }
+    }
+}
+
+/// Adds what each of `bodies` asks.
+fn keep(tests: &mut Tests, path: &str, bodies: &[Body], known: &Known<'_>) {
+    for body in bodies {
+        let asked = Asked::by(&body.steps, path, &known.helpers);
+        let key = (path.to_owned(), body.name.clone());
+        tests.entry(key).or_default().add(&asked);
     }
 }
 
@@ -320,23 +350,23 @@ fn homes(files: &Files<'_>, crates: &Crates) -> BTreeMap<String, String> {
 
 /// What the files of a package know of each other.
 struct Known<'f> {
-    askers: flow::Askers,
+    helpers: Helpers<'f>,
     constants: BTreeMap<&'f str, u64>,
 }
 
 impl<'f> Known<'f> {
-    fn of(files: impl Iterator<Item = &'f Source>) -> Self {
+    fn of(files: impl Iterator<Item = (&'f str, &'f Source)>) -> Self {
         let files: Vec<_> = files.collect();
-        let constants = files.iter().flat_map(|source| &source.constants);
+        let constants = files.iter().flat_map(|(_, source)| &source.constants);
         Self {
-            askers: flow::askers(&files.iter().flat_map(|source| &source.helpers)),
+            helpers: Helpers::of(&files),
             constants: constants.map(|(name, pieces)| (&**name, *pieces)).collect(),
         }
     }
 
     fn findings(&self, path: &str, source: &Source) -> Vec<Finding> {
         let hollow = source.tests.iter();
-        let hollow = hollow.filter(|test| !flow::can_fail(&test.steps, &self.askers));
+        let hollow = hollow.filter(|test| !flow::can_fail(&test.steps, &self.helpers.askers));
         let hollow = hollow.map(|test| (Rule::HollowTest, test.name.clone(), 1));
         let borrowed = source.borrowed.iter();
         let borrowed = borrowed.filter_map(|(name, constant)| {

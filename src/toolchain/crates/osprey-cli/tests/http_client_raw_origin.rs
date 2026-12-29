@@ -12,6 +12,8 @@
 #[path = "common/repo_root.rs"]
 mod repo_root;
 use repo_root::repo_root;
+#[path = "common/answer.rs"]
+mod answer;
 #[path = "../../testkit.rs"]
 mod testkit;
 
@@ -239,11 +241,7 @@ fn run_client(source: &str, syntax: &str, memory: &str) -> (Option<i32>, String,
         .current_dir(repo_root())
         .output();
     let (code, stdout, stderr) = match spawned {
-        Ok(output) => (
-            output.status.code(),
-            String::from_utf8_lossy(&output.stdout).into_owned(),
-            String::from_utf8_lossy(&output.stderr).into_owned(),
-        ),
+        Ok(output) => answer::answer(&output),
         Err(error) => (None, String::new(), format!("spawn failed: {error}")),
     };
     let took = started.elapsed();

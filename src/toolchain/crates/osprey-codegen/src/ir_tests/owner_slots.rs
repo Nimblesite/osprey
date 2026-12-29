@@ -42,7 +42,10 @@ fn a_binding_leaves_its_slot_after_its_last_use() {
 fn bindings_that_live_on_keep_a_slot_each() {
     let bind = |at| format!("let text{at} = f({at}, 1)");
     let slots_of = |count| {
-        let uses: String = (0..count).map(|at| format!("${{text{at}}}")).collect();
+        let uses = (0..count)
+            .map(|at| format!("${{text{at}}}"))
+            .collect::<Vec<_>>()
+            .concat();
         let print = format!("print(\"{uses}\")");
         slots(TWICE, bind, &print, "define i32 @main(", count)
     };

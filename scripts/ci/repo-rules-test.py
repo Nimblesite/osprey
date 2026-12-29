@@ -53,6 +53,11 @@ def people_only():
     return "only a named person is a co-author"
 
 
+def one_line():
+    """The refusal of a workflow that gains one line in another language."""
+    return "FAIL inline-script | .github/workflows/ci.yml | 1: over the limit"
+
+
 def wrapped():
     return "FAIL wrapped-data | src/made.txt"
 
@@ -103,6 +108,9 @@ SHAPES = [
     planted("a script inside a workflow", f"printf '    - run: |\\n        {CPYTHON} - <<EOF\\n        print(1)\\n        EOF\\n' >> .github/workflows/ci.yml", "FAIL inline-script | .github/workflows/ci.yml | 3: over the limit"),
     planted("a script inside a workflow, over more lines", f"printf \"    - run: {NODE} -e '\\n        a()\\n        b()'\\n\" >> .github/workflows/ci.yml", "FAIL inline-script | .github/workflows/ci.yml | 3: over the limit"),
     planted("a script that a pipe feeds", f"printf 'all:\\n\\techo 1 | {CPYTHON}\\n' > scripts/new.mk", "FAIL inline-script | scripts/new.mk | 1: over the limit"),
+    planted("a workflow step in another language", f"printf '    - shell: {CPYTHON}\\n      run: print(1)\\n' >> .github/workflows/ci.yml", one_line()),
+    planted("a workflow's scripts all in another language", f"printf 'defaults: {{ run: {{ shell: \"/usr/bin/{CPYTHON} {{0}}\" }} }}\\n' >> .github/workflows/ci.yml", one_line()),
+    planted("a script that calls itself text", f"printf '    - run: /usr/bin/{CPYTHON} -u scripts/steps.txt\\n' >> .github/workflows/ci.yml", one_line()),
     planted("scripts of the endings nobody listed", "for e in mts cts jsx tsx kts; do echo 1 > scripts/new.$e; done", "FAIL script-language | scripts/new.kts | 1: over the limit"),
     planted("a React file as a script", "echo 1 > scripts/new.jsx", "FAIL script-language | scripts/new.jsx | 1: over the limit"),
     planted("a score in fifths", "echo 'Three-fifths of the compiler is proven.' > README.md", measured_figure()),

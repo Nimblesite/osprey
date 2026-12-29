@@ -153,6 +153,84 @@ fn a_test_goes_only_with_the_function_it_is_about() {
     }
 }
 
+/// A package whose shipped `top` calls `old` and `kept`, and tests that call one of them or both.
+const CALLS: &str =
+    "pub fn old(n: i64) -> i64 { n + 1 }\npub fn kept(n: i64) -> i64 { n }\npub fn top(n: i64) -> i64 { old(kept(n)) }\n";
+const CALLERS: &str = "#[test]\nfn one() { assert_eq!(old(1), 2); }\n#[test]\nfn both() { assert_eq!(old(1), 2); assert_eq!(kept(1), 1); }\n";
+
+/// What the report says when the package has the code `code` and the tests `tests`.
+fn after(code: &str, tests: &str) -> (String, bool) {
+    let files = |code, tests| [MANIFEST, ("c/src/lib.rs", code), ("c/tests/own.rs", tests)];
+    compare(&files(CALLS, CALLERS), &files(code, tests), "")
+}
+
+#[test]
+fn a_function_with_a_new_name_and_a_new_body_keeps_its_tests() {
+    let renamed = CALLS.replace(
+        "old(n: i64) -> i64 { n",
+        "fresh(n: i64) -> i64 { let n = n; n",
+    );
+    let renamed = renamed.replace("old(kept", "fresh(kept");
+    let (report, held) = after(&renamed, "");
+    assert!(
+        !held && report.contains("one: this test is gone"),
+        "{report}"
+    );
+    assert!(report.contains("both: this test is gone"), "{report}");
+    assert!(after(&renamed, &CALLERS.replace("old", "fresh")).1);
+}
+
+#[test]
+fn a_test_goes_only_when_every_function_it_calls_is_gone() {
+    let less = CALLS.replace("old(kept(n))", "kept(n)");
+    let less = less.replace("pub fn old(n: i64) -> i64 { n + 1 }\n", "");
+    let (report, held) = after(&less, "");
+    assert!(
+        !held && report.contains("both: this test is gone"),
+        "{report}"
+    );
+    assert!(!report.contains("one: this test is gone"), "{report}");
+    let half = "#[test]\nfn both() { assert_eq!(kept(1), 1); }\n";
+    for name in ["both", "the_rest"] {
+        let (report, held) = after(&less, &half.replace("both", name));
+        assert!(held, "{name}: what is left stays\n{report}");
+    }
+    let (report, held) = after(&less, "#[test]\nfn both() { panic!(); }\n");
+    assert!(
+        !held && report.contains("both: this test is gone"),
+        "{report}"
+    );
+}
+
+/// A test that asks through functions, with what it asks and with less.
+const THROUGH: &str = "#[test]\nfn t() { asks(1); }\nfn asks(x: i64) { assert_eq!(f(x), 2); assert_eq!(f(x + 1), 3); }\n";
+
+#[test]
+fn a_function_that_tests_ask_through_keeps_its_questions() {
+    let holds = |old: &str, new: &str| {
+        let files = |tests| [MANIFEST, ("c/tests/own.rs", tests)];
+        compare(&files(old), &files(new), "").1
+    };
+    let direct = "#[test]\nfn t() { assert_eq!(f(1), 2); assert_eq!(f(1 + 1), 3); }\n";
+    let nested = format!("{THROUGH}fn deep(x: i64) {{ assert_eq!(f(x + 1), 3); }}\n");
+    let nested = nested.replacen("assert_eq!(f(x + 1), 3);", "deep(x);", 1);
+    for new in [THROUGH, direct, &nested] {
+        assert!(holds(THROUGH, new) && holds(direct, new), "{new}");
+    }
+    let cut = [
+        THROUGH.replace(" assert_eq!(f(x + 1), 3);", ""),
+        THROUGH.replace("f(x + 1), 3", "f(x + 1) > 2, true"),
+        nested.replace("assert_eq!(f(x + 1), 3)", "drop(f(x + 1))"),
+    ];
+    for new in &cut {
+        assert!(!holds(THROUGH, new), "{new}");
+    }
+    assert!(!holds(
+        direct,
+        "#[test]\nfn t() { let e = f(1); assert_eq!(e.is_empty(), false); assert_eq!(f(2), 3); }\n"
+    ));
+}
+
 /// Files that Cargo never compiles, or whose tests it never runs.
 const UNSEEN: &[(&str, &str, &str)] = &[
     (

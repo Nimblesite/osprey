@@ -198,12 +198,12 @@ impl Reader {
         let name = text(node, "name");
         self.out.measure(name, self.length(first, end));
         let steps = Flow::of(self.of_language).lower(body);
-        if self.testing || self.supports {
-            self.out.helper(name, steps);
-        }
         if !self.testing {
             let own = self.lines.get(first..end).unwrap_or_default().join(" ");
-            self.out.ship(name, &own.replacen(name, "", 1));
+            self.out.ship(name, &own.replacen(name, "", 1), &steps);
+        }
+        if self.testing || self.supports {
+            self.out.helper(name, steps);
         }
         self.calls(body);
     }

@@ -1,5 +1,6 @@
 //! Android app-logic archives, lowered with the NDK. [ANDROID-TARGET]
 
+use crate::desktop::source;
 use crate::target::Target;
 use crate::toolchain::{fail, publish, run_tool, write, Scratch};
 use crate::{find_runtime_lib, ios_abi, Cli};
@@ -13,23 +14,6 @@ pub(crate) fn validate(cli: &Cli) -> Result<(), ExitCode> {
         cli,
         "Android",
         Some("an Osprey Native Android host (https://ospreynative.dev/)"),
-    )
-}
-
-pub(crate) fn source(
-    program: &Program,
-    path: &str,
-    target: &Target,
-    scope: &ios_abi::ExportScope,
-) -> Result<(String, String), String> {
-    // AAPCS64 leaves bool extension to the callee; x86-64 requires zeroext.
-    ios_abi::source(
-        program,
-        path,
-        target,
-        target.zero_extends_bool(),
-        scope,
-        None,
     )
 }
 

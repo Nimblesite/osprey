@@ -1,5 +1,7 @@
 //! Consolidated `modes_suite` integration tests for osprey-cli.
 
+#[path = "common/answer.rs"]
+mod answer;
 #[path = "common/effect_execution.rs"]
 mod effect_execution;
 #[path = "common/repo_root.rs"]

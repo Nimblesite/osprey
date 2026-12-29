@@ -9,8 +9,12 @@
 //! - Negative control: assigning to a `final` field on a class without a setter produces
 //!   a clear class/field diagnostic even when another class declares `set index`.
 
-#[path = "common/repo_root.rs"]
-mod repo_root;
+#[path = "common/dart_target.rs"]
+mod dart_target;
+#[path = "common/launcher.rs"]
+mod launcher;
+#[path = "common/runtime_output.rs"]
+mod runtime_output;
 
 use std::error::Error;
 use std::fs;
@@ -20,7 +24,7 @@ use std::process::{Command, Output};
 type Checked<T = ()> = Result<T, Box<dyn Error>>;
 
 fn temp_dir(name: &str) -> Checked<PathBuf> {
-    let dir = repo_root::repo_root().join(format!(
+    let dir = launcher::repo_root().join(format!(
         "target/dart-setter-tests/{}-{name}",
         std::process::id()
     ));
@@ -29,26 +33,12 @@ fn temp_dir(name: &str) -> Checked<PathBuf> {
     Ok(dir)
 }
 
-fn run_dart(source: &str, name: &str, memory: &str) -> Checked<Output> {
-    let dir = temp_dir(&format!("{name}-{memory}"))?;
-    let file = dir.join("main.dart");
-    fs::write(&file, source)?;
-    let out = Command::new(env!("CARGO_BIN_EXE_osprey"))
-        .current_dir(repo_root::repo_root())
-        .arg(&file)
-        .args(["--run", "--quiet", &format!("--memory={memory}")])
-        .env("OSPREY_ARC_DEBUG", "1")
-        .output()?;
-    drop(fs::remove_dir_all(&dir));
-    Ok(out)
-}
-
 fn check_dart(source: &str, name: &str) -> Checked<Output> {
     let dir = temp_dir(&format!("{name}-check"))?;
     let file = dir.join("main.dart");
     fs::write(&file, source)?;
     let out = Command::new(env!("CARGO_BIN_EXE_osprey"))
-        .current_dir(repo_root::repo_root())
+        .current_dir(launcher::repo_root())
         .arg(&file)
         .arg("--check")
         .output()?;
@@ -58,23 +48,11 @@ fn check_dart(source: &str, name: &str) -> Checked<Output> {
 
 /// Runs `source` under GC and ARC: both print `expected`, and ARC frees every object.
 fn assert_prints_under_gc_and_arc(source: &str, name: &str, expected: &str) -> Checked {
-    for memory in ["gc", "arc"] {
-        let out = run_dart(source, name, memory)?;
-        let stdout = String::from_utf8_lossy(&out.stdout);
-        let stderr = String::from_utf8_lossy(&out.stderr);
-        assert!(
-            out.status.success(),
-            "{memory} failed:\nstdout:\n{stdout}\nstderr:\n{stderr}"
-        );
-        assert_eq!(stdout.trim(), expected, "{memory} output mismatch");
-        if memory == "arc" {
-            assert!(
-                stderr.contains("0 live objects"),
-                "ARC leaked objects:\n{stderr}"
-            );
-        }
-    }
-    Ok(())
+    let dir = temp_dir(name)?;
+    let file = dir.join("main.dart");
+    fs::write(&file, source)?;
+    dart_target::assert_prints(&file, expected, name)?;
+    Ok(fs::remove_dir_all(&dir)?)
 }
 
 #[test]

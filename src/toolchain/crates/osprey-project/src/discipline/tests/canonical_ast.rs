@@ -2,6 +2,10 @@
 //! one tree for every flavor, positions and comments beside it, and nothing
 //! at all when the module is written in the checker's own language.
 
+#[path = "../../../../placeless.rs"]
+mod placeless;
+use placeless::placeless;
+
 use super::super::protocol::Request;
 use super::temp_project;
 use crate::SourceFile;
@@ -55,28 +59,6 @@ fn requested(flavor: Flavor, path: &str, text: &str) -> Value {
     let parsed: Value = serde_json::from_str(&line).expect("one JSON object");
     assert_eq!(parsed["version"], 3, "{line}");
     parsed["module"].clone()
-}
-
-/// `tree` with every source coordinate dropped, so trees written at
-/// different places compare equal exactly when they mean the same.
-fn placeless(tree: &Value) -> Value {
-    match tree {
-        Value::Object(fields)
-            if fields.len() == 2
-                && fields.contains_key("line")
-                && fields.contains_key("column") =>
-        {
-            Value::Null
-        }
-        Value::Object(fields) => Value::Object(
-            fields
-                .iter()
-                .map(|(key, value)| (key.clone(), placeless(value)))
-                .collect(),
-        ),
-        Value::Array(items) => Value::Array(items.iter().map(placeless).collect()),
-        other => other.clone(),
-    }
 }
 
 #[test]

@@ -121,6 +121,15 @@ impl Term {
         }
     }
 
+    /// Whether a value is pinned down when this condition is `held`: `(f(4) > 0) == true` leaves many.
+    fn says(&self, held: bool) -> bool {
+        if held {
+            self.is_exact()
+        } else {
+            matches!(self, Self::Differ(..))
+        }
+    }
+
     /// Whether it pins a value down instead of ruling some out.
     fn is_exact(&self) -> bool {
         match self {
@@ -147,7 +156,16 @@ pub(crate) fn holds(term: &Term) -> Step {
 /// stands in either.
 #[must_use]
 pub(crate) fn same(a: &Term, b: &Term) -> Step {
-    settled(a == b, written_out(a, b), &[a, b], Claim::of(&[a, b], true))
+    let exact = match (a, b) {
+        (Term::Bool(held), asked) | (asked, Term::Bool(held)) => asked.says(*held),
+        _ => true,
+    };
+    settled(
+        a == b,
+        written_out(a, b),
+        &[a, b],
+        Claim::of(&[a, b], exact),
+    )
 }
 
 /// What asserting that both differ amounts to.

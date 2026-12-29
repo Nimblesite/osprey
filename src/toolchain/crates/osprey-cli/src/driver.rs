@@ -222,7 +222,7 @@ impl Driver for Android {
     }
 
     fn text(&self, cli: &Cli, input: &CompilationInput) -> Result<String, String> {
-        target_ir(cli, input, android::source)
+        target_ir(cli, input, desktop::source)
     }
 
     fn build(&self, cli: &Cli, input: &CompilationInput, out: &Path) -> Result<(), ExitCode> {

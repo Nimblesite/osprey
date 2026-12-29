@@ -94,15 +94,14 @@ impl<'s> Reader<'s> {
         let own = sig.ident.to_string();
         let name = self.full_name(&own);
         self.out.measure(&name, self.length(sig, body));
-        let steps = rust_flow::steps(body, &self.sizes);
+        let steps = rust_flow::steps(sig, body, &self.sizes);
         let testing = self.place.testing || is_test(attrs);
         if runs_as_test(attrs) {
-            self.out
-                .note(Rule::HollowAssertion, &name, flow::hollow(&steps));
             return self.test(attrs, name, steps);
         }
         if !testing {
-            self.out.ship(&own, &body.to_token_stream().to_string());
+            self.out
+                .ship(&own, &body.to_token_stream().to_string(), &steps);
             self.search(&name, body);
         }
         if testing || self.supports {
@@ -129,6 +128,8 @@ impl<'s> Reader<'s> {
     }
 
     fn test(&mut self, attrs: &[Attribute], name: String, mut steps: Vec<Step>) {
+        self.out
+            .note(Rule::HollowAssertion, &name, flow::hollow(&steps));
         let panics = attrs
             .iter()
             .any(|attr| attr.path().is_ident("should_panic"));
