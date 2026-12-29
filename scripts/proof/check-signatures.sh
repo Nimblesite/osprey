@@ -135,7 +135,7 @@ broken() {
 }
 
 one() {
-  local line fields claim dir gave authors code lazy_code kind other brought
+  local line fields claim dir reader authors code lazy_code kind other brought
   line=$(sed -n "$1p" "$list") fields=$(rows - <<< "$line")
   [ "$(awk -F' [|] ' '{ print NF }' <<< "$fields")" -ge 11 ] || void "its line does not have every field"
   IFS=$'\t' read -r name function signer proof_hash code_hash patch input lazy given proves valid adds < <(sed 's/ | /\t/g; s/\t\t/\t \t/g' <<< "$fields")
@@ -152,9 +152,7 @@ one() {
   [ "$code_hash" = "$(hash "$(cut -f4 <<< "$claim")")" ] || void "the code has changed since"
   ! grep -qxF "unexplained"$'\t'"$theorem"$'\t' "$answer" || void "the comment of the theorem does not say what goes wrong for a user if it is false"
   ! grep -qxF "restates"$'\t'"$theorem"$'\t' "$answer" || [[ $adds == adds:?* ]] || void "the theorem looks like its definition written again, and the signature does not say what it adds"
-  given=${given#given:} given=$(tr ',' '\n' <<< "${given// /}" | sed '/^$/d; /^none$/d' | sort)
-  gave=$(awk -F'\t' -v t="$theorem" '$1 == "assumes" && $2 == t { split($6, by, " "); print $3 "=" by[1] }' "$answer" | tr -d ' ' | sort)
-  [ "$given" = "$gave" ] || void "it does not name what makes each assumption true"
+  [ "$(xargs <<< "${given#given:}")" = none ] || void "it names something that the theorem assumes, and a theorem that counts assumes nothing"
   [ "$(wc -w <<< "${proves#proves:}")" -ge 8 ] && [ "$(wc -w <<< "${valid#valid:}")" -ge 8 ] || void "its comment explains nothing"
   source=$(path_of "$proof_name" 3)
   [[ $source == *.lean ]] || void "nothing here can break compiled code again yet, so no signature about it holds"
@@ -165,6 +163,12 @@ one() {
   brought=$(turns "$line" | head -1)
   if [ -n "$brought" ]; then [ "$(by "$brought")" = "$signer" ] || void "another session committed it"
   else git -C "$root" show "$base:$signatures" 2> /dev/null | grep -xF -- "$line" > /dev/null || void "nobody committed it"; fi
+  # A claim about a text that the code writes says what a library reads in it. The signer vouches for that reader as it was then [PROOF-GUARD-READER].
+  if grep "^ONLY $theorem: .* reads in the text$" "$verdicts/$proof_name.log" > /dev/null; then
+    while IFS='=' read -r _ reader; do
+      [ "$reader" = "$root/$source" ] || git -C "$root" diff --quiet "${brought:-$base}" -- "$reader" || void "${reader#"$root/"}, on which its reading of the text rests, has changed since"
+    done < <(reached=""; stands_on "$root/$proof")
+  fi
   ulimit -s 512000 2> /dev/null || true
   rm -rf "${dir:?}"
   mkdir -p "$dir"
