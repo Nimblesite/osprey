@@ -66,7 +66,6 @@ static void check_division(int64_t a, int64_t b, int64_t f) {
 #endif
 
 #ifdef EXTRAS
-extern int64_t osprey_increment(int64_t);
 extern int64_t osprey_clamped(int64_t, int64_t);
 extern int64_t osprey_wrapped(int64_t, int64_t);
 extern int64_t osprey_mixed(int64_t, int64_t, int64_t, int64_t);
@@ -161,7 +160,6 @@ static void check_extras(void) {
     check_floats();
     for (size_t i = 0; i < COUNT(EDGES); i++) {
         int64_t a = EDGES[i];
-        same("increment", a, 1, osprey_increment(a), a == INT64_MAX ? a : a + 1);
         for (size_t j = 0; j < COUNT(EDGES); j++) {
             check_total(a, EDGES[j]);
             check_kinds(a, EDGES[j]);

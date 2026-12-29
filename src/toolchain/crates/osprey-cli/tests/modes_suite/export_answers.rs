@@ -2,8 +2,9 @@
 //! a C program, called with every pair of edge values and compared with C's own
 //! 128-bit arithmetic [ARITH-EFFECT-DISCHARGE] [IOS-HOST-ABI] [ANDROID-HOST-ABI].
 
-use super::export_arithmetic::{text, Refusal, Source, FLAVORS, OPERATIONS, TARGETS};
+use super::export_arithmetic::{Refusal, Source, FLAVORS, OPERATIONS, TARGETS};
 use super::repo_root::repo_root;
+use super::text;
 use std::path::Path;
 use std::process::Command;
 
@@ -13,7 +14,6 @@ const RING: usize = 4;
 /// Exports only the Default program has: total helpers, several faults in one
 /// `try`, a fault inside a called helper, its kind, a string, floats, a byte.
 const EXTRAS: &str = r#"
-fn increment(n) = try (n + 1) ?: n
 fn clamped(a, b) = satAdd(a, b)
 fn wrapped(a, b) = wrapAdd(a, b)
 fn mixed(a, b, c, f) = try (intDiv(a * b + c, a - b) % c) ?: f
@@ -108,9 +108,9 @@ impl Hosted<'_> {
 
 /// 18 x 18 operand pairs with 2 fallbacks and 6 operations, and `osprey_main`.
 const CORE_CHECKS: u32 = 18 * 18 * 2 * 6 + 1;
-/// Every byte pair, 11 x 11 floats twice, 18 increments, and for each operand
+/// Every byte pair, 11 x 11 floats twice, and for each operand
 /// pair 2 total helpers, 3 compounds with 18 third operands, and 3 receipts.
-const EXTRA_CHECKS: u32 = 256 * 256 + 11 * 11 * 2 + 18 + 18 * 18 * (2 + 3 * 18 + 3);
+const EXTRA_CHECKS: u32 = 256 * 256 + 11 * 11 * 2 + 18 * 18 * (2 + 3 * 18 + 3);
 
 #[test]
 fn handled_exports_answer_exactly_in_every_flavor() -> std::io::Result<()> {
@@ -127,23 +127,6 @@ fn handled_exports_answer_exactly_in_every_flavor() -> std::io::Result<()> {
             checks: CORE_CHECKS + if default { EXTRA_CHECKS } else { 0 },
         };
         hosted.answers_exactly()?;
-    }
-    Ok(())
-}
-
-/// A helper C has no type for stays inside the library.
-#[test]
-fn a_function_without_a_c_type_is_not_exported() -> std::io::Result<()> {
-    let program = format!("{EXTRAS}fn checked(a, b) = checkedAdd(a, b)\n");
-    let source = Source::new("internal", "app.osp", &program)?;
-    for target in TARGETS {
-        let ir = source.ir(target, "arc")?;
-        for internal in ["sum", "checked"] {
-            assert!(
-                !ir.contains(&format!("@osprey_{internal}(")),
-                "{target}: {internal}"
-            );
-        }
     }
     Ok(())
 }

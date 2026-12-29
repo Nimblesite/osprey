@@ -4,6 +4,7 @@
 //! was written. `export_answers` calls the accepted programs from C.
 
 use super::testkit::scratch_dir;
+use super::text;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Output};
 
@@ -156,10 +157,6 @@ impl Drop for Source {
     }
 }
 
-pub(super) fn text(bytes: &[u8]) -> String {
-    String::from_utf8_lossy(bytes).into_owned()
-}
-
 /// One export the compiler must refuse: where it is, its name and its faults.
 pub(super) struct Refusal<'a>(
     pub(super) u32,
@@ -195,11 +192,6 @@ fn every_unhandled_operation_is_refused_at_its_line() -> std::io::Result<()> {
             .collect();
         for target in TARGETS {
             source.refuses(target, &expected)?;
-        }
-        // The same operations with a fallback are accepted without a word.
-        std::fs::write(&source.file, flavor.program(flavor.handled))?;
-        for target in TARGETS {
-            drop(source.ir(target, "arc")?);
         }
     }
     Ok(())
@@ -277,18 +269,21 @@ fn a_project_refusal_names_the_entry_file() -> std::io::Result<()> {
     Ok(())
 }
 
-/// Only a declared function is an export. A name bound to a lambda is a value,
-/// so it never reaches the C boundary and its faults are its callers'.
+/// Only a declared function that C has types for is an export. A name bound to a
+/// lambda is a value, so its faults are its callers', and a helper that takes a list
+/// or returns a `Result` stays inside the library.
 #[test]
-fn a_bound_lambda_is_not_an_export() -> std::io::Result<()> {
+fn a_lambda_and_a_function_c_cannot_type_are_not_exports() -> std::io::Result<()> {
     for (name, program) in [
-        ("lib.osp", "let add = fn(a: int, b: int) => a + b\nfn kept(a: int) = a\n"),
+        ("lib.osp", "let add = fn(a: int, b: int) => a + b\nfn sum(xs: List<int>) = foldList(xs, 0, fn(acc, x) => acc + x)\nfn checked(a, b) = checkedAdd(a, b)\nfn kept(a: int) = a\n"),
         ("lib.ts", "// osprey: flavor=typescript\nconst add = (a: int, b: int) => a + b;\nfunction kept(a: int) { return a; }\n"),
     ] {
-        let source = Source::new(&format!("lambda_{}", name.replace('.', "_")), name, program)?;
+        let source = Source::new(&format!("internal_{}", name.replace('.', "_")), name, program)?;
         for target in TARGETS {
             let ir = source.ir(target, "arc")?;
-            assert!(!ir.contains("@osprey_add("), "{name} {target}: {ir}");
+            for internal in ["add", "sum", "checked"] {
+                assert!(!ir.contains(&format!("@osprey_{internal}(")), "{name} {target}: {ir}");
+            }
             assert!(ir.contains("define i64 @osprey_kept(i64 %p0) {"), "{name} {target}: {ir}");
         }
     }

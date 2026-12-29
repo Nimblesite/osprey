@@ -41,3 +41,7 @@ mod signature_mode;
 mod static_selection;
 #[path = "modes_suite/target_capabilities.rs"]
 mod target_capabilities;
+
+fn text(bytes: &[u8]) -> String {
+    String::from_utf8_lossy(bytes).into_owned()
+}
