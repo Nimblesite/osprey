@@ -35,6 +35,7 @@ The code was wrong in these places:
 - `spawn` of a handler value that changes a local `mut` does not build: [#987](https://github.com/Nimblesite/osprey/issues/987).
 - Awaiting a fiber twice leaks its value under ownership: [#988](https://github.com/Nimblesite/osprey/issues/988).
 - A lint tells you to remove a `-> None` that changes the output: [#989](https://github.com/Nimblesite/osprey/issues/989).
+- A result that was ready before its deadline is lost when its `finally` ends after it: [#992](https://github.com/Nimblesite/osprey/issues/992). Open: the spec's table says that it survives.
 - A shared handler lost updates between fibers, against [EFFECTS-FIBER-PERFORM]. It was fixed before the claims were deleted, and `LogicalTurn.lean` describes the fix.
 
 The specs were stale in two places, now fixed: [STAGE-WASM] and [MULTI-WASM] said that `abort` does not build for wasm32 and the library targets, and [GPU-DEVICE-FAULT] said that the program aborts after a fault on a device.
@@ -369,9 +370,9 @@ These 186 claims were about handwritten models in `src/toolchain/benchmarks/proo
 
 | Names | Verdict | Rule | Programs | Why |
 | --- | --- | --- | --- | --- |
-| `parked_is_absorbing`, `parked_never_reclaims`, `immortal_is_absorbing`, `immortal_never_reclaims`, `no_double_reclaim`, `immortal_forever` | right and constructed, but counts for nothing until signed | [IR-LEAN-ARC] | `arc-breaks/breaks.txt` | `EmittedArcRuntime.nobody_brings_it_back`, for every address, layout and order of calls |
-| `reclaim_iff_last_release`, `retain_at_max_saturates`, `retain_release_pair` | right and constructed, but counts for nothing until signed | [IR-LEAN-ARC] | `arc-breaks/breaks.txt` | `EmittedArcRuntime.drop_takes_one` and `retain_adds_one`, for every count |
-| `run_balanced`, `run_append`, `alloc_balanced_release_reclaims_once` | right and constructed, but counts for nothing until signed | [IR-LEAN-ARC] | `arc-breaks/breaks.txt` | `EmittedArcRuntime.every_trace` and `reclaimed_exactly_once`, for calls in any order, not only in pairs |
+| `parked_is_absorbing`, `parked_never_reclaims`, `immortal_is_absorbing`, `immortal_never_reclaims`, `no_double_reclaim`, `immortal_forever` | right and constructed, but counts for nothing until signed | [IR-LEAN-ARC] | `arc-breaks/breaks.txt` | `EmittedArcRuntime.lives_until_the_last_release`, for every address, count, layout and order of calls |
+| `reclaim_iff_last_release`, `retain_at_max_saturates`, `retain_release_pair` | right and constructed, but counts for nothing until signed | [IR-LEAN-ARC] | `arc-breaks/breaks.txt` | `EmittedArcRuntime.drop_does` and `retain_does`, for every address and count |
+| `run_balanced`, `run_append`, `alloc_balanced_release_reclaims_once` | right and constructed, but counts for nothing until signed | [IR-LEAN-ARC] | `arc-breaks/breaks.txt` | `EmittedArcRuntime.lives_until_the_last_release`, for calls in any order, not only in pairs |
 
 ### BoundedIntervals.lean
 
@@ -418,7 +419,7 @@ These 186 claims were about handwritten models in `src/toolchain/benchmarks/proo
 | `active_service_preserves_single_copy`, `single_resume_deadline_service_bound` | about a design that is not in force | [MULTI-DEFERRED] | many_refused | about copies of a continuation |
 | `expired_wait_is_zero`, `clamped_wait_within_remaining`, `clamped_wake_bounded_by_deadline`, `unclamped_wait_exceeds_bound` | right, and the compiler does it | [ERR-DEADLINE] | deadline_in_cleanup, wait_nobody_wakes | a wait of 20 s with 60 ms left ends at the deadline. `wait_rules.lean` generates the length of a wait |
 | `expired_finishes_within_service_bound`, `runtime_single_resume_service_bound`, `expired_can_starve` | assumes what the code doesn't check | [ERR-DEADLINE] |  | each bounds the time if every step takes at most a given time. Nothing checks that, and the spec promises no such bound |
-| `committed_return_service_bound` | the spec could be read two ways | [ERR-DEADLINE], [CANCEL-FINALLY] | deadline_in_cleanup | the claim: a value that was ready in time survives a `finally` that ends late. The compiler answers `DeadlineExceeded`. [CANCEL-FINALLY] decides it: a cleanup only holds a deadline back, and the worker returns after its cleanup. [ERR-DEADLINE] said "cleanup" for the release of memory too, and now tells them apart |
+| `committed_return_service_bound` | open: spec and claim agree, the compiler doesn't | [ERR-DEADLINE] | deadline_in_cleanup | the claim: a value that was ready in time survives finalizers that end late, as the table in [ERR-DEADLINE] says. The compiler commits after the `finally` and answers `DeadlineExceeded`. [CANCEL-FINALLY] shields a cleanup and doesn't say when the value is committed. OPEN BUG ([#992](https://github.com/Nimblesite/osprey/issues/992)): the owner decides which one is meant |
 
 ### FiberDeadlock.lean
 
@@ -432,5 +433,5 @@ These 186 claims were about handwritten models in `src/toolchain/benchmarks/proo
 | --- | --- | --- | --- | --- |
 | `acquire_one`, `release_one`, `run_step`, `occurrences_append`, `held_step`, `pushed_cons`, `drained_pending`, `pushed_drain` | step in a proof |  |  | says nothing about Osprey on its own |
 | `run_valid`, `freed_iff`, `freed_is_final`, `awaits_valid`, `spawn_then_both_release`, `channel_then_handle_release` | right and constructed, but counts for nothing until signed | [CONCURRENCY-FIBER-LIFETIME] | `fiber_runtime_tests` | `EmittedFiberLifetime`, on the IR of `handle_lifetime.h`, for any calls in any order |
-| `share_is_acquire`, `free_is_release`, `free_last_iff` | right and constructed, but counts for nothing until signed | [IR-LEAN-OWNERSHIP-RT] | `ownership-breaks/breaks.txt` | `EmittedOwnershipRuntime.share_adds_sharer` and `free_lets_go`, `EmittedOwnershipLives.freed_by_the_last` |
+| `share_is_acquire`, `free_is_release`, `free_last_iff` | right and constructed, but counts for nothing until signed | [IR-LEAN-OWNERSHIP-RT] | `ownership-breaks/breaks.txt` | `EmittedOwnershipRuntime.share_does` and `free_does`, `EmittedOwnershipLives.any_calls` |
 | `dead_list_conserves`, `drained_releases_each_once` | right, and the compiler does it | [CONCURRENCY-FIBER-LIFETIME] | `fiber_runtime_tests`: 50,000 fibers dropped | WORTH REDOING on the emitted IR of the list that finalizers fill: still owed |

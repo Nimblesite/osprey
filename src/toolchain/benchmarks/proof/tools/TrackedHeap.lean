@@ -73,7 +73,14 @@ def memory (manager : Manager) (h : Heap) (p : Nat) (mayTouch layoutLast : Bool)
 def state (manager : Manager) (h : Heap) (p : Nat) (mayTouch : Bool) (log : Trace) : St :=
   { St.empty with mem := memory manager h p mayTouch log.layoutLast, log := log.log }
 
-/-- What holds of those words in every run. -/
+/-- Whether the registry knows the address `p`. The window answers for the pages it reaches: the address must be a
+    multiple of 8 and its bit must be set in the registry's word. `arc_holds_far` answers for the others. -/
+def knows (h : Heap) (p : Nat) : Bool :=
+  if 0 ≤ slot h p ∧ slot h p ≤ (4095 : Nat) then decide (p % 2 ^ 3 = 0) && bitSet (bitsOf h.word) (p / 2 ^ 3 % 2 ^ 6)
+  else !intEq (asSigned 32 h.far) (asSigned 32 0)
+
+/-- What holds of those words in every run: each fits its C type, the window starts at a page, blocks lie above the numbers that name
+    globals here, and the registry knows the bodies of blocks and nothing else (`arc_insert` enters no other address). -/
 structure Fits (h : Heap) (p : Nat) : Prop where
   address : p < 2 ^ 63
   page_low : -4097 ≤ h.page
@@ -84,6 +91,7 @@ structure Fits (h : Heap) (p : Nat) : Prop where
   layout : IsInt h.layout
   count_low : -2147483648 ≤ h.count
   count_high : h.count < 2147483648
+  body : 0 < p → knows h p = true → p = h.base + 16
 
 /-- Another count that fits its word changes nothing of that. -/
 theorem Fits.counts {h : Heap} {p : Nat} (fits : Fits h p) {count : Int} (word : -2147483648 ≤ count ∧ count < 2147483648) :
@@ -112,11 +120,11 @@ def holdsFar (far : Int) (p : Nat) (q : Int) : M Val := do
   let _ ← loadAt (.int 64) (.int 196608)
   if intEq q p then pure (.int far) else fault .badArguments
 
-/-- Whether the registry knows the address `p`. The window answers for the pages it reaches: the address must be a
-    multiple of 8 and its bit must be set in the registry's word. `arc_holds_far` answers for the others. -/
-def knows (h : Heap) (p : Nat) : Bool :=
-  if 0 ≤ slot h p ∧ slot h p ≤ (4095 : Nat) then decide (p % 2 ^ 3 = 0) && bitSet (bitsOf h.word) (p / 2 ^ 3 % 2 ^ 6)
-  else !intEq (asSigned 32 h.far) (asSigned 32 0)
+/-- Whether a call on the address `p` is about a block of ours: it isn't NULL and the registry knows it. The code asks both. -/
+def isOurs (h : Heap) (p : Nat) : Bool := decide (0 < p) && knows h p
+
+/-- What a call that does `leaves` to a block makes of the heap: any other address leaves it as it is. -/
+def onOurs (leaves : Heap → Heap) (h : Heap) (p : Nat) : Heap := if isOurs h p then leaves h else h
 
 /-! ### What each load and store does -/
 

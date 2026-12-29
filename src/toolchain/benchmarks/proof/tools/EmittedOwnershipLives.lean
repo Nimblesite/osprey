@@ -60,41 +60,65 @@ private theorem still_ours (fits : Fits h p) (what : Call) : ∃ count mark hand
         · exact same
         · exact good
 
-private theorem one_call (what : Call) (fits : Fits h p) (some' : 0 < p) (known : knows h p = true) (body : p = h.base + 16) (log : Trace) :
-    Ends .ownership (what.leaves h) p (alone h) (.int 0) (run what.function [.int p] h p log) := by
+private theorem one_call (what : Call) (fits : Fits h p) (log : Trace) :
+    Ends .ownership (onOurs what.leaves h p) p (alone h) (.int 0) (run what.function [.int p] h p log) := by
   cases what with
-  | take => exact retain_takes fits some' known body log
-  | free => exact free_lets_go fits some' known body log
-  | share => exact share_adds_sharer fits some' known body log
-  | hold => exact hold_adds_sharer fits some' known body log
+  | take => exact retain_does fits log
+  | free => exact free_does fits log
+  | share => exact share_does fits log
+  | hold => exact hold_does fits log
 
-/-- Calls on one block, any number in any order: each finds what the one before it left. -/
-theorem calls_in_turn (trace : List Call) : ∀ {h : Heap}, Fits h p → 0 < p → knows h p = true → p = h.base + 16 → ∀ log,
-    ∃ log', calls h.far p trace (state .ownership h p (alone h) log) = .ok ((), state .ownership (after trace h) p (alone h) log') := by
+/-- What becomes of the heap under any calls, in any order, on any address: each call finds what the one before it left, and an address that is
+    no block of ours changes nothing.
+    Given fits: src/toolchain/compiler/runtime/memory_arc_registry.h#arc_window_open (what `Fits` lists: C types, the first page, and that
+    `arc_insert` enters only bodies; addresses below 2^20 name globals here)
+    If false: a call on a block undoes what an earlier one did, or the count of a block that was shared, held, taken or freed is wrong. -/
+theorem any_calls (trace : List Call) : ∀ {h : Heap}, Fits h p → ∀ log,
+    ∃ log', calls h.far p trace (state .ownership h p (alone h) log) = .ok ((), state .ownership (onOurs (after trace) h p) p (alone h) log') := by
   induction trace with
-  | nil => exact fun _ _ _ _ log => ⟨log, rfl⟩
+  | nil => intro h _ log; exact ⟨log, by rw [onOurs]; split <;> rfl⟩
   | cons what rest next =>
-    intro h fits some' known body log
-    obtain ⟨left, ran⟩ := one_call what fits some' known body log
+    intro h fits log
+    obtain ⟨left, ran⟩ := one_call what fits log
     obtain ⟨count, mark, handed, is, word⟩ := still_ours fits what
-    have on := next (h := { h with count, mark, handed }) { fits.counts word with } some' known body left
-    obtain ⟨last, on⟩ := on
-    refine ⟨last, ?_⟩
-    show (do let _ ← call noMemory h.far p what.function [.int p]; calls h.far p rest : M Unit) _ = _
+    obtain ⟨last, on⟩ := next (h := { h with count, mark, handed }) { fits.counts word with } left
+    obtain ⟨last', on'⟩ := next fits left
+    show ∃ log', (do let _ ← call noMemory h.far p what.function [.int p]; calls h.far p rest : M Unit) _ = _
     dsimp only [Bind.bind]
     rw [show call noMemory h.far p what.function [.int p] (state .ownership h p (alone h) log) = _ from ran]
-    show calls h.far p rest (state .ownership (what.leaves h) p (alone h) left) = .ok ((), state .ownership (after rest (what.leaves h)) p (alone h) last)
-    rw [is]
-    exact on
+    show ∃ log', calls h.far p rest (state .ownership (onOurs what.leaves h p) p (alone h) left) = _
+    have answer : isOurs { h with count, mark, handed } p = isOurs h p := rfl
+    unfold onOurs at on on' ⊢
+    rw [answer] at on
+    cases mine : isOurs h p with
+    | true =>
+      rw [mine, if_pos rfl] at on
+      rw [if_pos rfl, if_pos rfl, after, is]
+      exact ⟨last, on⟩
+    | false =>
+      rw [mine, if_neg Bool.false_ne_true] at on'
+      rw [if_neg Bool.false_ne_true, if_neg Bool.false_ne_true]
+      exact ⟨last', on'⟩
+
+/-! ### What that means for one block
+
+Each of these assumes which block it is about, so none of them can ever count ([PROOF-GUARD-ASSUMES]). They are for explanatory value only: they
+follow from `any_calls` and say in the words of the spec what its `after` comes to. -/
+
+private theorem calls_in_turn (trace : List Call) (fits : Fits h p) (some' : 0 < p) (known : knows h p = true) (log : Trace) :
+    ∃ log', calls h.far p trace (state .ownership h p (alone h) log) = .ok ((), state .ownership (after trace h) p (alone h) log') := by
+  have ran := any_calls trace fits log
+  unfold onOurs isOurs at ran
+  rwa [decide_eq_true some', known, Bool.true_and, if_pos rfl] at ran
 
 /-- A block that is parked (0) or pinned (negative) stays so whatever is called on it, and its reclaim isn't asked for.
-    Given fits: src/toolchain/compiler/runtime/memory_arc_registry.h#arc_window_open (the first page; the other words are C types, and addresses below 2^20 name globals here)
+    Given fits: src/toolchain/compiler/runtime/memory_arc_registry.h#arc_window_open (what `Fits` lists: C types, the first page, and that
+    `arc_insert` enters only bodies; addresses below 2^20 name globals here)
     Given some': src/toolchain/compiler/runtime/memory_tracked_heap.h#tracked_drop (NULL returns first)
-    Given known: src/toolchain/compiler/runtime/memory_arc_registry.h#arc_holds (it asks; for any other address see `free_leaves_others`)
-    Given body: src/toolchain/compiler/runtime/memory_arc_registry.h#arc_insert (only bodies are entered, 16 bytes past their header)
+    Given known: src/toolchain/compiler/runtime/memory_arc_registry.h#arc_holds (it asks; for any other address see `free_does`)
     Given nobody: src/toolchain/compiler/runtime/memory_ownership.c#own_share_handle (it asks; for an owned block see `handover`, for a handle `freed_by_the_last`)
     If false: a value that lives as long as the program is reclaimed. -/
-theorem nobody_frees_it (trace : List Call) (fits : Fits h p) (some' : 0 < p) (known : knows h p = true) (body : p = h.base + 16)
+theorem nobody_frees_it (trace : List Call) (fits : Fits h p) (some' : 0 < p) (known : knows h p = true)
     (nobody : h.count ≤ 0) (log : Trace) :
     ∃ log', calls h.far p trace (state .ownership h p (alone h) log) = .ok ((), state .ownership h p (alone h) log') := by
   have none' : h.count < 1 := Int.lt_add_one_of_le nobody
@@ -111,19 +135,19 @@ theorem nobody_frees_it (trace : List Call) (fits : Fits h p) (some' : 0 < p) (k
     induction trace with
     | nil => rfl
     | cons what rest next => rw [after, stays, next]
-  have ran := calls_in_turn trace fits some' known body log
+  have ran := calls_in_turn trace fits some' known log
   rwa [all] at ran
 
 /-- The handover: a new version takes a block from its one owner, the owner's free follows, and the block has one owner again. Its reclaim
     isn't asked for.
-    Given fits: src/toolchain/compiler/runtime/memory_arc_registry.h#arc_window_open (the first page; the other words are C types, and addresses below 2^20 name globals here)
+    Given fits: src/toolchain/compiler/runtime/memory_arc_registry.h#arc_window_open (what `Fits` lists: C types, the first page, and that
+    `arc_insert` enters only bodies; addresses below 2^20 name globals here)
     Given some': src/toolchain/compiler/runtime/memory_tracked_heap.h#tracked_drop (NULL returns first)
-    Given known: src/toolchain/compiler/runtime/memory_arc_registry.h#arc_holds (it asks; for any other address see `free_leaves_others`)
-    Given body: src/toolchain/compiler/runtime/memory_arc_registry.h#arc_insert (only bodies are entered, 16 bytes past their header)
+    Given known: src/toolchain/compiler/runtime/memory_arc_registry.h#arc_holds (it asks; for any other address see `free_does`)
     Given owned: src/toolchain/compiler/runtime/memory_ownership.c#own_take (it asks; for a block that already moves see `taken_twice_is_kept`)
     Given plain: src/toolchain/compiler/runtime/memory_ownership.c#own_share_handle (it asks; for a handle see `freed_by_the_last`)
     If false: the new version of a list holds a node that is gone, or one that nobody frees. -/
-theorem handover (fits : Fits h p) (some' : 0 < p) (known : knows h p = true) (body : p = h.base + 16) (owned : h.count = 1)
+theorem handover (fits : Fits h p) (some' : 0 < p) (known : knows h p = true) (owned : h.count = 1)
     (plain : isHandle h.layout = false) (log : Trace) :
     ∃ log', calls h.far p [.take, .free] (state .ownership h p (alone h) log) = .ok ((), state .ownership h p (alone h) log') := by
   have back : after [.take, .free] h = h := by
@@ -131,19 +155,19 @@ theorem handover (fits : Fits h p) (some' : 0 < p) (known : knows h p = true) (b
     rw [taken, owned, if_neg (by decide), plain, if_neg Bool.false_ne_true, if_pos rfl]
     show ({ h with count := 1 } : Heap) = h
     rw [← owned]
-  have ran := calls_in_turn [.take, .free] fits some' known body log
+  have ran := calls_in_turn [.take, .free] fits some' known log
   rwa [back] at ran
 
 /-- A block that is taken twice before the handover has two owners, which the compiler should have refused: it is kept to the end of the run,
     counted once in the exit report, and no later call asks for its reclaim.
-    Given fits: src/toolchain/compiler/runtime/memory_arc_registry.h#arc_window_open (the first page; the other words are C types, and addresses below 2^20 name globals here)
+    Given fits: src/toolchain/compiler/runtime/memory_arc_registry.h#arc_window_open (what `Fits` lists: C types, the first page, and that
+    `arc_insert` enters only bodies; addresses below 2^20 name globals here)
     Given some': src/toolchain/compiler/runtime/memory_tracked_heap.h#tracked_drop (NULL returns first)
-    Given known: src/toolchain/compiler/runtime/memory_arc_registry.h#arc_holds (it asks; for any other address see `free_leaves_others`)
-    Given body: src/toolchain/compiler/runtime/memory_arc_registry.h#arc_insert (only bodies are entered, 16 bytes past their header)
+    Given known: src/toolchain/compiler/runtime/memory_arc_registry.h#arc_holds (it asks; for any other address see `free_does`)
     Given owned: src/toolchain/compiler/runtime/memory_ownership.c#own_take (it asks)
     Given plain: src/toolchain/compiler/runtime/memory_ownership.c#own_share_handle (it asks; for a handle see `freed_by_the_last`)
     If false: one of two owners reads memory that the other one freed. -/
-theorem taken_twice_is_kept (more : List Call) (fits : Fits h p) (some' : 0 < p) (known : knows h p = true) (body : p = h.base + 16)
+theorem taken_twice_is_kept (more : List Call) (fits : Fits h p) (some' : 0 < p) (known : knows h p = true)
     (owned : h.count = 1) (plain : isHandle h.layout = false) (log : Trace) :
     ∃ log', calls h.far p (.take :: .take :: more) (state .ownership h p (alone h) log) =
       .ok ((), state .ownership (keptForGood h) p (alone h) log') := by
@@ -166,7 +190,7 @@ theorem taken_twice_is_kept (more : List Call) (fits : Fits h p) (some' : 0 < p)
     induction more with
     | nil => rfl
     | cons what rest next => rw [after, stays, next]
-  have ran := calls_in_turn (.take :: .take :: more) fits some' known body log
+  have ran := calls_in_turn (.take :: .take :: more) fits some' known log
   rwa [all] at ran
 
 /-- `ByOwners k trace j`: from `k` owners of a handle, only an owner calls, every call but a free adds an owner, each free is by one that is
@@ -236,17 +260,17 @@ private theorem owners_left {k j : Nat} {trace : List Call} (byOwners : ByOwners
 /-- Whatever a handle's owners do and in whatever order, its reclaim is asked for when the last one frees it, once, and not before.
     Given byOwners: src/toolchain/crates/osprey-codegen/src/arc.rs#release_operand (the calls that the compiler emits; that they are one for each owner is not proved here)
     Given shared': src/toolchain/compiler/runtime/memory_arc_alloc.h#arc_init_body (a new block has one owner)
-    Given fits: src/toolchain/compiler/runtime/memory_arc_registry.h#arc_window_open (the first page; the other words are C types, and addresses below 2^20 name globals here)
+    Given fits: src/toolchain/compiler/runtime/memory_arc_registry.h#arc_window_open (what `Fits` lists: C types, the first page, and that
+    `arc_insert` enters only bodies; addresses below 2^20 name globals here)
     Given some': src/toolchain/compiler/runtime/memory_tracked_heap.h#tracked_drop (NULL returns first)
-    Given known: src/toolchain/compiler/runtime/memory_arc_registry.h#arc_holds (it asks; for any other address see `free_leaves_others`)
-    Given body: src/toolchain/compiler/runtime/memory_arc_registry.h#arc_insert (only bodies are entered, 16 bytes past their header)
+    Given known: src/toolchain/compiler/runtime/memory_arc_registry.h#arc_holds (it asks; for any other address see `free_does`)
     Given handle: src/toolchain/compiler/runtime/memory_ownership.c#own_share_handle (it asks; for any other block see `handover`)
     Given count: src/toolchain/compiler/runtime/memory_arc_alloc.h#arc_init_body (it starts at 1)
     If false: a fiber or a channel is freed while somebody can still await it, or it leaks. -/
 theorem freed_by_the_last {k j : Nat} {trace : List Call} (byOwners : ByOwners k trace j) (shared' : 0 < k) (fits : Fits h p) (some' : 0 < p)
-    (known : knows h p = true) (body : p = h.base + 16) (handle : isHandle h.layout = true) (count : h.count = countOf k) (log : Trace) :
+    (known : knows h p = true) (handle : isHandle h.layout = true) (count : h.count = countOf k) (log : Trace) :
     ∃ log', calls h.far p trace (state .ownership h p (alone h) log) = .ok ((), state .ownership (owned h j) p (alone h) log') := by
-  have ran := calls_in_turn trace fits some' known body log
+  have ran := calls_in_turn trace fits some' known log
   have same : h = owned h k := by rw [owned, if_neg (Nat.ne_of_gt shared'), ← count]
   have left : after trace h = owned h j := (congrArg (after trace) same).trans (owners_left byOwners handle)
   rwa [left] at ran
