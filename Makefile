@@ -234,16 +234,22 @@ _ci-contracts:
 # them, so a compiler that this change breaks can't hide a violation. The planted violations come first.
 # A compiler links the runtime of the checkout it runs in, so a built runtime needs the compiler that was built with it.
 RULES_OSPREY ?= $(if $(and $(wildcard $(BIN)),$(wildcard src/toolchain/compiler/bin/libfiber_runtime_gc.a)),$(abspath $(BIN)),$(firstword $(shell command -v osprey-release || command -v osprey) $(abspath $(BIN))))
-.PHONY: _repo-rules _rules-base
+.PHONY: _repo-rules _code-rules _rules-base
 _repo-rules: _rules-base
 	OSPREY_BIN="$(RULES_OSPREY)" "$(RULES_OSPREY)" scripts/ci/repo-rules-test.py --run --quiet | tee target/repo-rules-test.log | tail -n 60; tail -1 target/repo-rules-test.log | grep -q ', 0 failed$$'
 	"$(RULES_OSPREY)" scripts/ci/repo-rules.py --run --quiet | tee target/repo-rules.log | tail -n 200; tail -1 target/repo-rules.log | grep -q ', 0 failed$$'
 
+# _code-rules: the rules that only a parser can hold: skipped, hollow and deleted tests, code that judges source by its
+# text, functions of 20 lines or more. Fails on what is new or worse than on the base [CI-CODE-RULES].
+_code-rules: _rules-base _proof_coverage_tools
+	mkdir -p target/code-rules && git ls-files > target/code-rules/files
+	base=target/rules-base/$$(cat target/rules-base/commit) && git diff -M --diff-filter=R --name-status $$(cat target/rules-base/commit) HEAD > target/code-rules/moved && target/release/code-rules $$base $$base.files . target/code-rules/files target/code-rules/moved
+
 # _rules-base: lays the tree that old debt is measured against in target/rules-base, in a folder named after its commit
-# [CI-RULE-DEBT]: main, or while main has no such check, the commit that brought it.
+# [CI-RULE-DEBT]: where this branch left main, or while main has no such check, the commit that brought it.
 _rules-base:
 	mkdir -p target/rules-base
-	if git cat-file -e origin/main:scripts/ci/repo-rules.py 2>/dev/null; then git rev-parse origin/main; else git log --format=%H --diff-filter=A HEAD ^origin/main -- scripts/ci/repo-rules.py | tail -1; fi > target/rules-base/commit
+	if git cat-file -e origin/main:scripts/ci/repo-rules.py 2>/dev/null; then git merge-base origin/main HEAD; else git log --format=%H --diff-filter=A HEAD ^origin/main -- scripts/ci/repo-rules.py | tail -1; fi > target/rules-base/commit
 	base=$$(cat target/rules-base/commit) && mkdir -p target/rules-base/$$base && GIT_LFS_SKIP_SMUDGE=1 git archive $$base | tar -x -C target/rules-base/$$base && git ls-tree -r --name-only $$base > target/rules-base/$$base.files
 
 _runtime_wasm _runtime_wasm_direct _test_wasm_goldens _test_wasm_doctests: export PATH := $(WASM_PATH_PREFIX)$(PATH)

@@ -1,0 +1,131 @@
+//! [CI-CODE-RULES] The command `code-rules`: reads the base tree and this one, and says what is new or worse.
+
+use super::compare::{self, Moved};
+use super::{judge, language, read, Finding, Language, Source, Tree};
+use std::collections::BTreeMap;
+use std::path::Path;
+
+/// How the command is called.
+pub const USAGE: &str = "code-rules <base tree> <its files> <tree> <its files> <moved files, as git diff --name-status>";
+
+/// Trees that no rule reads: programs that must not compile, what a benchmark measures, and generated parsers.
+fn is_left_out(file: &str) -> bool {
+    file.starts_with("src/osprey/examples/failscompilation")
+        || file.starts_with("src/toolchain/benchmarks/cases/")
+        || (file.starts_with("src/toolchain/tree-sitter-osprey")
+            && (file.ends_with("/src/parser.c") || file.contains("/src/tree_sitter/")))
+}
+
+/// A deep syntax tree needs a deep stack.
+const STACK: usize = 256 << 20;
+
+type Files = Vec<(String, Language, Source)>;
+
+/// Compares the two trees. The answer is the report and whether nothing is new or worse.
+///
+/// # Errors
+/// When a tree or a list can't be read.
+pub fn run(args: &[String]) -> Result<(String, bool), String> {
+    let [base, base_files, tree, files, moved] = args else {
+        return Err(USAGE.to_owned());
+    };
+    let now = sources(Path::new(tree), &listed(files)?)?;
+    let before = sources(Path::new(base), &listed(base_files)?)?;
+    let read = read_all(&now, &BTreeMap::new())?;
+    let mut texts: BTreeMap<String, String> = now.into_iter().collect();
+    let known = read
+        .iter()
+        .filter_map(|(path, _, source)| Some((texts.remove_entry(path)?, source.clone())))
+        .collect();
+    let (before, now) = (judge(&read_all(&before, &known)?), judge(&read));
+    Ok(report(&before, &now, &moves(moved)?))
+}
+
+fn text(path: &Path) -> Result<String, String> {
+    std::fs::read_to_string(path).map_err(|e| format!("{}: {e}", path.display()))
+}
+
+fn listed(list: &str) -> Result<Vec<String>, String> {
+    Ok(text(Path::new(list))?.lines().map(str::to_owned).collect())
+}
+
+/// `R097<tab>old<tab>new`, by the new name.
+fn moves(list: &str) -> Result<Moved, String> {
+    let rows = listed(list)?;
+    Ok(rows
+        .iter()
+        .filter_map(|row| {
+            let mut parts = row.split('\t').skip(1);
+            let old = parts.next()?.to_owned();
+            Some((parts.next()?.to_owned(), old))
+        })
+        .collect())
+}
+
+/// Every file of the tree that some rule reads, with its text.
+fn sources(root: &Path, files: &[String]) -> Result<Vec<(String, String)>, String> {
+    let mut found = Vec::new();
+    for file in files.iter().filter(|file| !is_left_out(file)) {
+        let path = root.join(file);
+        if path.is_file()
+            && let Ok(text) = std::fs::read_to_string(&path)
+            && language(file, &text).is_some()
+        {
+            found.push((file.clone(), text));
+        }
+    }
+    if found.is_empty() {
+        Err(format!("{}: no source to check", root.display()))
+    } else {
+        Ok(found)
+    }
+}
+
+type Known = BTreeMap<(String, String), Source>;
+
+/// Parses the files on every processor, in no order. A file that `known` has with the same text is not parsed again.
+fn read_all(files: &[(String, String)], known: &Known) -> Result<Files, String> {
+    let workers = std::thread::available_parallelism().map_or(1, std::num::NonZero::get);
+    std::thread::scope(|scope| {
+        let start = |at| {
+            let mine = files.iter().skip(at).step_by(workers);
+            let work = move || mine.filter_map(|file| one(file, known)).collect::<Files>();
+            let thread = std::thread::Builder::new().stack_size(STACK);
+            thread.spawn_scoped(scope, work)
+        };
+        let started: Result<Vec<_>, _> = (0..workers).map(start).collect();
+        let started = started.map_err(|e| e.to_string())?.into_iter();
+        let ended = started.map(std::thread::ScopedJoinHandle::join);
+        let all: Result<Vec<_>, _> = ended.collect();
+        all.map_err(|why| format!("a parser stopped: {why:?}"))
+    })
+    .map(|all| all.concat())
+}
+
+fn one(file: &(String, String), known: &Known) -> Option<(String, Language, Source)> {
+    let (path, text) = file;
+    let source = known.get(file).cloned().unwrap_or_else(|| read(path, text));
+    Some((path.clone(), language(path, text)?, source))
+}
+
+fn report(before: &Tree, now: &Tree, moved: &Moved) -> (String, bool) {
+    let grown = compare::grown(before, now, moved).into_iter().map(failed);
+    let lost = compare::lost(before, now).into_iter().map(deleted);
+    let mut lines: Vec<String> = grown.chain(lost).collect();
+    let broken = lines.len();
+    lines.extend([
+        format!("tests: {:?}", now.tests),
+        format!("what the code still owes: {:?}", compare::totals(now)),
+        format!("code rules: {broken} broken, {broken} failed\n"),
+    ]);
+    (lines.join("\n"), broken == 0)
+}
+
+fn deleted((language, count, left): (Language, usize, usize)) -> String {
+    format!("FAIL {language:?}: {count} tests on the base, now {left}. Never delete a test [CI-CODE-RULES]")
+}
+
+fn failed(one: &Finding) -> String {
+    let (file, name, size, says) = (&one.file, &one.name, one.size, one.rule.says());
+    format!("FAIL {file}: {name} ({size}): {says} [CI-CODE-RULES]")
+}

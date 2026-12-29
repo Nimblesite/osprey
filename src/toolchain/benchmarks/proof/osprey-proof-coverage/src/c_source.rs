@@ -33,10 +33,16 @@ enum Lexeme {
 /// with an opening parenthesis after it, outside comments and literals.
 #[must_use]
 pub fn calls(source: &str) -> Vec<String> {
-    let clean = sanitize(source);
-    clean
-        .match_indices('(')
-        .filter_map(|(open, _)| identifier_before(&clean, open))
+    let sites = call_sites(&sanitize(source)).into_iter();
+    sites.map(|(_, name)| name).collect()
+}
+
+/// Every call in sanitized source: where its parenthesis opens, and the name before it.
+#[must_use]
+pub(crate) fn call_sites(clean: &str) -> Vec<(usize, String)> {
+    let opened = clean.match_indices('(');
+    opened
+        .filter_map(|(open, _)| Some((open, identifier_before(clean, open)?)))
         .collect()
 }
 

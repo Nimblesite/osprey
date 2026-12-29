@@ -36,6 +36,7 @@ pub mod projects;
 pub mod refusals;
 pub mod release;
 pub mod report;
+pub mod rules;
 pub mod rust_source;
 pub mod signature_check;
 pub mod signatures;

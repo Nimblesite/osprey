@@ -1,0 +1,286 @@
+//! [CI-CODE-RULES] JavaScript and TypeScript, read by oxc as an `ESTree`.
+
+use super::flow::Step;
+use super::script_flow::body;
+use super::term::Term;
+use super::tree::{children, list, text, Dialect};
+use super::{tree_flow, Rule, Source};
+use crate::report::code_lines;
+use serde_json::Value;
+
+pub(super) struct Script;
+
+const FUNCTIONS: [&str; 3] = [
+    "FunctionDeclaration",
+    "FunctionExpression",
+    "ArrowFunctionExpression",
+];
+const SUITES: [&str; 5] = ["describe", "suite", "context", "xdescribe", "fdescribe"];
+const TESTS: [&str; 5] = ["it", "test", "specify", "xit", "fit"];
+const MODIFIERS: [&str; 8] = [
+    "skip", "only", "todo", "fixme", "skipIf", "runIf", "failing", "fails",
+];
+
+/// What `source`, the file at `path`, holds.
+pub(super) fn read(path: &str, source: &str) -> Result<Source, String> {
+    let (tree, code) = parse(path, source)?;
+    let mut reader = Reader {
+        code,
+        testing: is_test_file(path),
+        out: Source::default(),
+    };
+    reader.visit(&tree, "");
+    if !reader.testing {
+        let probes = tree_flow::probes(&Script, &tree);
+        reader.out.probes("the file", probes);
+    }
+    Ok(reader.out)
+}
+
+/// The tree of `source` and its text without comments.
+fn parse(path: &str, source: &str) -> Result<(Value, String), String> {
+    let allocator = oxc_allocator::Allocator::default();
+    let kind = oxc_span::SourceType::from_path(path).map_err(|e| e.to_string())?;
+    let parsed = oxc_parser::Parser::new(&allocator, source, kind).parse();
+    if let Some(error) = parsed.diagnostics.errors().next() {
+        return Err(error.to_string());
+    }
+    let json = parsed.program.to_estree_json(false, false);
+    let tree = serde_json::from_str(&json).map_err(|e| e.to_string())?;
+    let place = |at: u32| usize::try_from(at).unwrap_or(usize::MAX);
+    let comments = parsed.program.comments.iter();
+    let spans = comments.map(|c| place(c.span.start)..place(c.span.end));
+    Ok((tree, without(source, spans)))
+}
+
+fn is_test_file(path: &str) -> bool {
+    path.split(['/', '.', '-', '_'])
+        .any(|part| matches!(part, "test" | "tests" | "spec" | "e2e"))
+}
+
+/// The source with its comments blanked, line by line and byte by byte.
+fn without(source: &str, comments: impl Iterator<Item = std::ops::Range<usize>>) -> String {
+    let mut bytes = source.as_bytes().to_vec();
+    for span in comments {
+        for byte in bytes.get_mut(span).unwrap_or_default() {
+            if *byte != b'\n' {
+                *byte = b' ';
+            }
+        }
+    }
+    String::from_utf8_lossy(&bytes).into_owned()
+}
+
+pub(super) fn kind(node: &Value) -> &str {
+    text(node, "type")
+}
+
+pub(super) fn field<'v>(node: &'v Value, key: &str) -> &'v Value {
+    node.get(key).unwrap_or(&Value::Null)
+}
+
+pub(super) fn is_function(node: &Value) -> bool {
+    FUNCTIONS.contains(&kind(node))
+}
+
+/// `a.b(c).d` as `["a", "b", "d"]`.
+fn path(node: &Value) -> Vec<String> {
+    match kind(node) {
+        "Identifier" => vec![text(node, "name").to_owned()],
+        "ThisExpression" => vec!["this".to_owned()],
+        "ChainExpression" | "TSNonNullExpression" | "ParenthesizedExpression" => {
+            path(field(node, "expression"))
+        }
+        "AwaitExpression" => path(field(node, "argument")),
+        "CallExpression" => path(field(node, "callee")),
+        "MemberExpression" => {
+            let mut whole = path(field(node, "object"));
+            whole.push(property(field(node, "property")));
+            whole
+        }
+        _ => vec![String::new()],
+    }
+}
+
+fn path_name(node: &Value) -> String {
+    path(node).pop().unwrap_or_default()
+}
+
+fn property(node: &Value) -> String {
+    let name = text(node, "name");
+    if name.is_empty() {
+        text(node, "value").to_owned()
+    } else {
+        name.to_owned()
+    }
+}
+
+impl Dialect for Script {
+    fn call<'v>(&self, node: &'v Value) -> Option<(Vec<String>, Vec<&'v Value>)> {
+        (kind(node) == "CallExpression").then(|| {
+            (
+                path(field(node, "callee")),
+                list(node, "arguments").iter().collect(),
+            )
+        })
+    }
+
+    fn name<'v>(&self, node: &'v Value) -> Option<&'v str> {
+        (kind(node) == "Identifier").then(|| text(node, "name"))
+    }
+
+    fn literal(&self, node: &Value) -> Option<Term> {
+        match (kind(node), field(node, "value")) {
+            ("Literal", Value::Bool(value)) => Some(Term::Bool(*value)),
+            ("Literal", Value::String(value)) => Some(Term::Literal(value.clone())),
+            ("Literal", other) if node.get("regex").is_none() => {
+                Some(Term::Literal(other.to_string()))
+            }
+            ("TemplateLiteral", _) if list(node, "expressions").is_empty() => Some(Term::Literal(
+                field(node, "quasis")
+                    .pointer("/0/value/raw")
+                    .and_then(Value::as_str)?
+                    .to_owned(),
+            )),
+            _ => None,
+        }
+    }
+
+    fn binary<'v>(&self, node: &'v Value) -> Option<(&'v str, &'v Value, &'v Value)> {
+        matches!(kind(node), "BinaryExpression" | "LogicalExpression").then(|| {
+            (
+                text(node, "operator"),
+                field(node, "left"),
+                field(node, "right"),
+            )
+        })
+    }
+
+    fn negated<'v>(&self, node: &'v Value) -> Option<&'v Value> {
+        (kind(node) == "UnaryExpression" && text(node, "operator") == "!")
+            .then(|| field(node, "argument"))
+    }
+}
+
+struct Reader {
+    code: String,
+    testing: bool,
+    out: Source,
+}
+
+impl Reader {
+    /// Visits `node`, which the code around it calls `name`.
+    fn visit(&mut self, node: &Value, name: &str) {
+        if is_function(node) {
+            self.function(node, name);
+        } else if let (true, Some((path, args))) = (self.testing, Script.call(node)) {
+            self.call(node, &path, &args);
+        }
+        let named = declared(node);
+        let title = title(node);
+        for child in children(node) {
+            self.visit_child(child, title.as_deref(), &named);
+        }
+    }
+
+    /// The arguments of `it("adds", …)` carry its title.
+    fn visit_child(&mut self, child: &Value, title: Option<&str>, named: &str) {
+        match (child, title) {
+            (Value::Array(items), Some(title)) => {
+                for item in items {
+                    self.visit(item, title);
+                }
+            }
+            _ => self.visit(child, named),
+        }
+    }
+
+    fn function(&mut self, node: &Value, name: &str) {
+        let own = property(field(node, "id"));
+        let name = if own.is_empty() { name } else { &own };
+        let suite = |suite: &&str| name.starts_with(&format!("{suite}: "));
+        if name.is_empty() || SUITES.iter().any(suite) {
+            return;
+        }
+        self.out.measure(name, self.length(node));
+        if self.testing {
+            self.out.helper(name, body(node));
+        }
+    }
+
+    fn length(&self, node: &Value) -> u64 {
+        let at = |key: &str| field(node, key).as_u64().map(usize::try_from);
+        let place = |key: &str| at(key).and_then(Result::ok).unwrap_or(0);
+        let own = self.code.get(place("start")..place("end"));
+        code_lines(own.unwrap_or_default().lines())
+    }
+
+    fn call(&mut self, node: &Value, path: &[String], args: &[&Value]) {
+        let Some((root, rest)) = path.split_first() else {
+            return;
+        };
+        let root = root.as_str();
+        let title = title(node).unwrap_or_else(|| path.join("."));
+        let known = TESTS.contains(&root)
+            || SUITES.contains(&root)
+            || matches!(root, "this" | "t" | "ctx" | "context");
+        let modified = rest.iter().any(|part| MODIFIERS.contains(&part.as_str()));
+        let off = matches!(root, "xit" | "fit" | "xdescribe" | "fdescribe");
+        if known && (modified || off || args.iter().any(|arg| switched_off(arg))) {
+            self.out.note(Rule::SkippedTest, &title, 1);
+        }
+        let plain = |part: &String| MODIFIERS.contains(&part.as_str()) || part == "each";
+        if TESTS.contains(&root) && rest.iter().all(plain) {
+            self.test(title, args, rest.is_empty());
+        }
+    }
+
+    /// `it("adds", body)`, or `it("adds")`, which is a promise and no test.
+    fn test(&mut self, title: String, args: &[&Value], bare: bool) {
+        let own = args.iter().rev().find(|arg| is_function(arg));
+        match (own, args) {
+            (Some(own), _) => self.out.test(title, body(own)),
+            (None, [_, .., handed]) => {
+                let handed = path_name(handed);
+                self.out.test(title, vec![Step::Call(handed)]);
+            }
+            (None, [_]) if bare => self.out.note(Rule::SkippedTest, &title, 1),
+            _ => {}
+        }
+    }
+}
+
+/// The name that `node` gives to what stands in it.
+fn declared(node: &Value) -> String {
+    match kind(node) {
+        "VariableDeclarator" => property(field(node, "id")),
+        "Property" | "MethodDefinition" | "PropertyDefinition" => property(field(node, "key")),
+        _ => String::new(),
+    }
+}
+
+/// `it("adds", …)` as `it: adds`, or none for any other node.
+fn title(node: &Value) -> Option<String> {
+    let (path, args) = Script.call(node)?;
+    let root = path.first()?.as_str();
+    let first = args.first()?;
+    let known = TESTS.contains(&root) || SUITES.contains(&root);
+    let said = match Script.literal(first) {
+        Some(Term::Literal(said)) => said,
+        _ => list(first, "quasis")
+            .iter()
+            .filter_map(|part| part.pointer("/value/raw")?.as_str())
+            .collect::<Vec<_>>()
+            .join("…"),
+    };
+    known.then(|| format!("{root}: {said}"))
+}
+
+/// `{ skip: true }`, `{ only: … }` or `{ todo: "later" }`.
+fn switched_off(arg: &Value) -> bool {
+    kind(arg) == "ObjectExpression"
+        && list(arg, "properties").iter().any(|one| {
+            let off = MODIFIERS.contains(&property(field(one, "key")).as_str());
+            off && Script.literal(field(one, "value")) != Some(Term::Bool(false))
+        })
+}
