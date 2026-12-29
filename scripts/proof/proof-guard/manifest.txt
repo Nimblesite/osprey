@@ -159,6 +159,7 @@ src/toolchain/benchmarks/proof/tools/LlvmSubset/Steps.lean | lemmas | LlvmSubset
 src/toolchain/benchmarks/proof/tools/LlvmSubset/StringRuntime.lean | lemmas | LlvmSubset.StringRuntime | _test_gate_llvm-table
 src/toolchain/benchmarks/proof/tools/LlvmSubset/Syntax.lean | lemmas | LlvmSubset.Syntax | _test_gate_llvm-table
 src/toolchain/benchmarks/proof/tools/LlvmSubset/Tactic.lean | lemmas | LlvmSubset.Tactic | _test_gate_llvm-table
+src/toolchain/benchmarks/proof/tools/LlvmSubset/Given.lean | lemmas | LlvmSubset.Given | _test_gate_llvm-table
 src/toolchain/benchmarks/proof/tools/LlvmSubset/Words.lean | lemmas | LlvmSubset.Words | _test_gate_llvm-table
 src/toolchain/benchmarks/proof/tools/OwnershipLedger.lean | lemmas | OwnershipLedger | _test_gate_llvm-table
 src/toolchain/benchmarks/proof/tools/EmittedArcHeap.lean | lemmas | EmittedArcHeap | _test_gate_arc-ir-lean
