@@ -183,6 +183,7 @@ impl Asked {
         let shows = self.shows.iter().map(|shows| Shows {
             through: shows.through.clone(),
             places: shows.places.iter().map(|one| change(one, self)).collect(),
+            direct: shows.direct,
         });
         self.shows = shows.collect();
         self.yields = yields;
@@ -333,21 +334,40 @@ impl Reader<'_> {
             Step::Closure(inner) => self.read(asked, inner, place),
             Step::Handed(inner) => self.read(asked, inner, place.handed()),
             Step::Loop(times, inner) => self.read(asked, inner, place.over(*times)),
+            Step::Shows(shows) if self.is_asked(shows) => {
+                asked.shows.push(self.shown(shows, place));
+            }
             Step::Either(arms) => self.arms(asked, arms, place),
             other => self.noted(asked, other),
         }
     }
 
     fn call(&mut self, asked: &mut Asked, name: &str, place: Place) {
-        let awaited = self.awaited.take_if(|awaited| awaited == name).is_some();
-        let place = if awaited || !self.helpers.is_later(self.file, name) {
-            place
-        } else {
-            place.handed()
-        };
+        let place = self.reached(name, place);
+        let _awaited = self.awaited.take_if(|awaited| awaited == name);
         let asks = self.helpers.count(self.file, name).at(place);
         let calls = [Count::plain(1).at(place), asks];
         asked.call(declared(name), calls, place.times);
+    }
+
+    /// Where the function `name` runs that is called in `place`: one that nobody waits for may never do so.
+    fn reached(&self, name: &str, place: Place) -> Place {
+        let awaited = self.awaited.as_deref() == Some(name);
+        if awaited || !self.helpers.is_later(self.file, name) {
+            place
+        } else {
+            place.handed()
+        }
+    }
+
+    /// What a question in `place` is about.
+    fn shown(&self, shows: &Shows, place: Place) -> Shows {
+        let through = shows.through.as_ref();
+        let place = through.map_or(place, |name| self.reached(name, place));
+        Shows {
+            direct: place.is_direct(),
+            ..shows.clone()
+        }
     }
 
     fn claim(&self, asked: &mut Asked, claim: &Claim, place: Place) {
@@ -364,7 +384,6 @@ impl Reader<'_> {
             Step::Aims(names) => self.trace.aim(names),
             Step::Answers(names) => self.trace.answer(names),
             Step::Yields(shape) => asked.yields.push(shape.clone()),
-            Step::Shows(shows) if self.is_asked(shows) => asked.shows.push(shows.clone()),
             Step::Feeds(name, names) if self.helpers.count(self.file, name).all > 0 => {
                 self.trace.aim(names);
             }

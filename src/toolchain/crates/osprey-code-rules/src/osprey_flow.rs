@@ -10,21 +10,25 @@ use crate::tree::{children, list, names, text, Dialect, Lets};
 use crate::tree_flow::{self, all_names};
 use serde_json::Value;
 use std::collections::BTreeMap;
+use std::rc::Rc;
 
 pub(super) struct Flow {
     lets: Lets,
     shapes: Shapes,
     /// The lengths of the lists that names stand for.
     sizes: BTreeMap<String, u64>,
+    /// The names that the file makes itself.
+    own: Rc<Names>,
 }
 
 impl Flow {
-    /// `of_language`: whether the code stands among the language's own tests.
-    pub(super) fn of(of_language: bool) -> Self {
+    /// `of_language`: whether the code stands among the language's own tests. `own`: the names that its file makes.
+    pub(super) fn of(of_language: bool, own: &Rc<Names>) -> Self {
         Self {
             lets: Lets::of(of_language),
             shapes: Shapes::default(),
             sizes: BTreeMap::new(),
+            own: Rc::clone(own),
         }
     }
 
@@ -114,7 +118,7 @@ impl Flow {
         let mut steps = self.given(node, &path, &args);
         let terms = self.terms(&args);
         let about = all_names(&Osprey, args.iter().copied());
-        let step = asked(&path, &terms);
+        let step = self.asks(&path, &terms);
         steps.extend(self.shown(&step, &args));
         if let Step::Call(name) = &step {
             steps.push(Step::Feeds(name.clone(), about));
@@ -125,6 +129,15 @@ impl Flow {
         steps.push(step);
         self.lets.ran_all(&Osprey, args);
         steps
+    }
+
+    /// What the call by `path` is: one of a function of the file's own, or of the language's.
+    fn asks(&self, path: &[String], terms: &[Term]) -> Step {
+        let is_own = path.first().is_some_and(|name| self.own.contains(name));
+        match path.last() {
+            Some(name) if is_own => Step::Call(name.clone()),
+            _ => asked(path, terms),
+        }
     }
 
     fn terms(&self, args: &[&Value]) -> Vec<Term> {
@@ -176,6 +189,20 @@ fn called(node: &Value) -> String {
 fn named(node: &Value) -> Step {
     let from = names(&Osprey, field(node, "value"));
     Step::Sets(Names::from([called(node)]), from)
+}
+
+/// The names of the functions, values, parameters, types and modules that `node` makes.
+pub(super) fn made(node: &Value) -> Names {
+    let makes = matches!(text(node, "kind"), "Function" | "Let" | "Type");
+    let params = list(node, "parameters").iter().map(called);
+    let inner = children(node).flat_map(made);
+    let own = makes.then(|| called(node));
+    let path = texts(field(node, "path"));
+    own.into_iter()
+        .chain(path)
+        .chain(params)
+        .chain(inner)
+        .collect()
 }
 
 /// Every text in a pattern: the names that it gives to what it takes are among them.

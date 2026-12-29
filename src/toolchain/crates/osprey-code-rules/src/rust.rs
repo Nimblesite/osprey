@@ -4,10 +4,12 @@ use crate::flow::{self, Step};
 use crate::lines::{code_lines, is_test};
 use crate::rust_cfg::skipped;
 use crate::{
-    limits, probes, rust_flow, rust_names, rust_sizes, rust_term, Body, Module, Rule, Source,
+    limits, probes, rust_flow, rust_names, rust_own, rust_sizes, rust_term, Body, Module, Rule,
+    Source,
 };
 use proc_macro2::{TokenStream, TokenTree};
 use quote::ToTokens;
+use std::rc::Rc;
 use syn::spanned::Spanned;
 use syn::visit::{self, Visit};
 use syn::{Attribute, Block, Signature};
@@ -17,6 +19,9 @@ pub(super) fn read(path: &str, source: &str) -> Result<Source, String> {
     let file = syn::parse_file(source).map_err(|e| format!("{e}"))?;
     let mut reader = Reader::of(path, source, &file);
     reader.visit_file(&file);
+    for name in &reader.own.made {
+        reader.out.note(Rule::HollowAssertion, name, 1);
+    }
     reader.out.constants = reader.constants;
     Ok(reader.out)
 }
@@ -48,6 +53,7 @@ struct Reader<'s> {
     lines: Vec<&'s str>,
     constants: probes::Constants,
     sizes: rust_sizes::Sizes,
+    own: Rc<rust_own::Own>,
     names: Vec<String>,
     place: Place,
     /// Whether the file may hold helpers of tests, by its name: a parent decides whether it is compiled for them only.
@@ -63,6 +69,7 @@ impl<'s> Reader<'s> {
             lines: source.lines().collect(),
             constants: probes::constants(file),
             sizes: rust_sizes::of_constants(file),
+            own: Rc::new(rust_own::Own::of(file)),
             names: Vec::new(),
             place: Place {
                 testing: is_test_file(path) || is_test(&file.attrs),
@@ -97,7 +104,7 @@ impl<'s> Reader<'s> {
         let own = sig.ident.to_string();
         let name = self.full_name(&own);
         self.out.measure(&name, self.length(sig, body));
-        let steps = rust_flow::steps(sig, body, &self.sizes);
+        let steps = rust_flow::steps(sig, body, &self.sizes, &self.own);
         let testing = self.place.testing || is_test(attrs);
         if runs_as_test(attrs) {
             return self.test(attrs, name, steps);
@@ -336,11 +343,9 @@ impl<'ast> Visit<'ast> for Reader<'_> {
         if item.mac.path.is_ident("include") {
             self.out.modules.extend(Module::included(&item.mac));
         }
-        let text = item.mac.tokens.to_string();
         if let Some(name) = &item.ident
-            && text
-                .split(|c: char| !c.is_alphanumeric() && c != '_')
-                .any(|w| w == "panic" || w.starts_with("assert"))
+            && !rust_own::is_assertion(&name.to_string())
+            && may_fail(&item.mac.tokens.to_string())
         {
             let name = rust_names::macro_name(&name.to_string());
             self.out.helpers.push(Body {
@@ -350,4 +355,10 @@ impl<'ast> Visit<'ast> for Reader<'_> {
             });
         }
     }
+}
+
+/// Whether a macro of these tokens holds an assertion or a panic.
+fn may_fail(text: &str) -> bool {
+    let mut words = text.split(|c: char| !c.is_alphanumeric() && c != '_');
+    words.any(|word| word == "panic" || word.starts_with("assert"))
 }

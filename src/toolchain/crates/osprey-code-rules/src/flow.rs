@@ -122,6 +122,27 @@ pub(crate) fn declared(called: &str) -> &str {
 /// The names of the functions that ask something themselves.
 pub(crate) type Askers = BTreeSet<String>;
 
+/// Whether the steps may leave what stands around them: the function, or a turn of a loop.
+pub(crate) fn leaves(steps: &[Step]) -> bool {
+    steps.iter().any(|step| match step {
+        Step::Exit | Step::Next => true,
+        Step::When(inner) => leaves(inner),
+        Step::Either(ways) => ways.iter().any(|way| leaves(way)),
+        Step::Loop(_, inner) => exits(inner),
+        _ => false,
+    })
+}
+
+/// Whether the steps may leave the function.
+fn exits(steps: &[Step]) -> bool {
+    steps.iter().any(|step| match step {
+        Step::Exit => true,
+        Step::When(inner) | Step::Loop(_, inner) => exits(inner),
+        Step::Either(ways) => ways.iter().any(|way| exits(way)),
+        _ => false,
+    })
+}
+
 /// Whether some step can fail on every way through.
 #[must_use]
 pub(crate) fn can_fail(steps: &[Step], askers: &Askers) -> bool {

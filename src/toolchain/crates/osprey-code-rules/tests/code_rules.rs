@@ -17,6 +17,8 @@ mod gutted;
 mod kept;
 #[path = "code_rules/kit.rs"]
 mod kit;
+#[path = "code_rules/own.rs"]
+mod own;
 #[path = "code_rules/unasked.rs"]
 mod unasked;
 #[path = "code_rules/unrun.rs"]
