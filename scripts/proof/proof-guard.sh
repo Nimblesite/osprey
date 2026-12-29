@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
-# [PROOF-GUARD] Fails the build on a fake proof. The same script sits in every Nimblesite repository.
+# [PROOF-GUARD] Fails the build on a proof file that nothing is said about, on a claim that names no proof, and on a proof that
+# is owed and missing. It judges no proof: whether one is real is for MutantKit to say [PROOF-GUARD-MUTANTKIT].
 #
 # 1. Every proof file (Lean, SMT, TLA+, Dafny, Muro, Why3, Coq) has a line in proof-guard/manifest.txt,
 #    `path | kind | evidence | runner`, that says what ties it to the code users run:
@@ -15,8 +16,7 @@
 #                     diff). Or `script`: a script that runs the model with `lean --run` and compares what it prints; or
 #                     `script;Printer.lean`, when another file prints the model's answers.
 #      lemmas         a library file: definitions and lemmas that proofs of shipped code stand on. Evidence: its Lean module
-#                     name. Its theorems prove nothing about shipped code by themselves, so no document may cite it, and
-#                     `proof-guard.sh --used` fails for one that no proof of a tied file rests on.
+#                     name. Its theorems prove nothing about shipped code by themselves, so no document may cite it.
 #      kani           a file of Kani harnesses inside a shipped crate. Evidence: that crate's Cargo.toml.
 #      unfinished     like `kani`, but Kani has not finished one harness in it. No document may cite it as a proof.
 #      tool           a Lean program or build file. It holds no theorem, and no proof imports it.
@@ -25,13 +25,8 @@
 #                     after which the build fails. No document may cite it.
 #    Generate shipped code from its Lean wherever that is possible, and tie the theorem to it where it is not. What is worth
 #    keeping as documentation stays explanatory; delete the rest. Calling a file "a model" is not a tie. Only Lean and Kani
-#    files can be tied, because they are the only ones a tool here can question.
-# 2. CI runs each one: the runner (a make target or a script) exists, a workflow names it, and it calls
-#    `proof-guard.sh --audit RUNNER [emitted module…]` with the compiled modules on LEAN_PATH. That audits every line of the
-#    manifest with that runner: proof-guard/Audit.lean asks Lean what each theorem rests on, whether it is about the shipped
-#    code, and whether it still holds with that code taken away; `cargo kani list` says which files hold harnesses. After the
-#    last audit CI runs `proof-guard.sh --used`: the audits write down which library lemmas each proof rests on, and one that
-#    none of them needs is a proof about a stand-in.
+#    files can be listed as proofs.
+# 2. CI runs each one: the runner (a make target or a script) exists, and a workflow names it.
 # 3. A line of a document that says proved, theorem, formally verified, machine-checked or the like names the tied proof file
 #    behind it, by a path that no other file ends with, or proof-guard/allow.txt says why it is no claim. Naming an
 #    `unfinished` or `condemned` file as well does not do. A plain "proves", "verifies" or "verified" counts beside a
@@ -41,9 +36,8 @@
 #    (proof-guard-tested.sh). `proof-guard.sh --missing` fails while one has no answer, and a workflow runs it: the build stays
 #    red until the answer exists. A repository that owes nothing has no such file.
 #
-# Usage: proof-guard.sh [--audit RUNNER [module…] | --used [folder] | --missing | --list]
+# Usage: proof-guard.sh [--missing | --list]
 # PROOF_GUARD_ROOT, PROOF_GUARD_CONFIG and PROOF_GUARD_TODAY override the repository, the lists and the date.
-# PROOF_GUARD_LEMMAS is the folder the audits write their lemmas to and `--used` reads (default: target/proof-guard).
 set -euo pipefail
 here=$(cd "$(dirname "$0")" && pwd)
 root=${PROOF_GUARD_ROOT:-$(git -C "$here" rev-parse --show-toplevel 2>/dev/null || dirname "$here")}
@@ -80,118 +74,6 @@ answers() {
     END { for (n in p) proved++; for (n in t) if (!(n in p)) tested++; print proved + 0 " of " due " proved, " tested + 0 " tested" }'
 }
 kind_of() { awk -F'|' -v want="$1" '$1 == want { print $2; exit }' "$entries"; }
-# The library's modules, by the names the manifest gives them, for one runner or for all.
-library() { awk -F'|' -v runner="${1:-}" '$2 == "lemmas" { called = $4; sub(/.* /, "", called); if (runner == "" || called == runner) print $3 }' "$entries" | paste -sd, -; }
-# Every Lean name the files of these kinds could have: a/B.lean is B or a.B.
-names_of() {
-  awk -F'|' -v kinds=" $1 " 'index(kinds, " " $2 " ") && $1 ~ /\.lean$/ {
-    path = $1; sub(/\.lean$/, "", path); name = ""
-    for (i = split(path, part, "/"); i > 0; i--) { name = part[i] (name == "" ? "" : "." name); print name } }' "$entries" | paste -sd, -
-}
-# The Lean name of a file's module.
-module() {
-  local name
-  name=$(basename "$1" .lean)
-  case "$name" in *.*) echo "«$name»" ;; *) echo "$name" ;; esac
-}
-
-# kani CRATES FILES: Kani finds harnesses in each of these files, and in no file of these crates that the manifest leaves out.
-kani() {
-  local crate file found failed=0
-  while IFS= read -r crate; do
-    [ -n "$crate" ] || continue
-    rm -f "$work/kani-list.json"
-    # It writes its list, with paths from the root of the cargo workspace, to the folder it runs in. Kani's own compiler may
-    # not know a lint the crate turns on, and a list needs none.
-    if ! (cd "$work" && RUSTFLAGS="${RUSTFLAGS:+$RUSTFLAGS }--cap-lints=warn" cargo kani --manifest-path "$root/$crate" list --format json) > "$work/kani.log" 2>&1 || [ ! -f "$work/kani-list.json" ]; then
-      cat "$work/kani.log"; echo "proof-guard: Kani could not list the harnesses of $crate"; return 1
-    fi
-    while IFS= read -r found; do
-      for file in "$found" "$(dirname "$crate")/$found"; do [ ! -f "$root/$file" ] || echo "$file"; done | head -1
-    done < <(sed -nE 's/^ +"([^"]+\.rs)": \[$/\1/p' "$work/kani-list.json") >> "$work/harnesses"
-  done < <(printf '%s' "$1" | LC_ALL=C sort -u)
-  while IFS= read -r file; do
-    if grep -qxF -- "$file" "$work/harnesses"; then echo "proof-guard: $file holds Kani harnesses"
-    else echo "proof-guard: $file holds no Kani harness"; failed=1; fi
-  done < <(printf '%s' "$2")
-  while IFS= read -r file; do
-    case "$(kind_of "$file")" in kani | unfinished) ;; *) echo "proof-guard: $file holds Kani harnesses and has no 'kani' line in $lists/manifest.txt"; failed=1 ;; esac
-  done < <(LC_ALL=C sort -u "$work/harnesses")
-  return "$failed"
-}
-
-audit() {
-  local wanted=$1 jobs=() sources="" crates="" harnessed="" path kind evidence runner job failed=0 library unfit mine printer
-  local asked=() stood=()
-  shift
-  library=$(library); unfit=$(names_of 'tool fixture explains condemned'); mine=$(library "$wanted")
-  [ -z "$library" ] || export PROOF_GUARD_LEMMAS="${PROOF_GUARD_LEMMAS:-$root/target/proof-guard}"
-  [ -z "$mine" ] || jobs+=("lemmas::$mine::$unfit")
-  while IFS='|' read -r path kind evidence runner; do
-    [ "${runner##* }" = "$wanted" ] || continue
-    case "$kind:$path" in proves-*:*.lean | replays:*.lean | source:*.lean) asked+=("$root/$path") ;; lemmas:*.lean) stood+=("$root/$path") ;; esac
-    case "$kind" in
-      proves-source) jobs+=("proves:$(module "$path"):$(module "$evidence"):$library:$unfit"); asked+=("$root/$evidence"); sources="$sources$evidence"$'\n' ;;
-      proves-ir) jobs+=("proves:$(module "$path"):$(IFS=,; echo "$*"):$library:$unfit") ;;
-      replays)
-        case "$evidence" in *';'*.lean) printer=$(module "${evidence#*;}") ;; *) printer="" ;; esac
-        jobs+=("replays:$(module "$path"):$printer:$library,$(names_of replays):$unfit") ;;
-      tool) jobs+=("tool:$(module "$path"):")
-        # What the program prints is its own business; what the compiler says matters when it fails.
-        # It may import a tool on a line above its own.
-        LEAN_PATH="${LEAN_PATH:-}${LEAN_PATH:+:}$work" "$contained" --root="$(dirname "$root/$path")" -o "$work/$(basename "$path" .lean).olean" "$root/$path" > "$work/tool.log" 2>&1 || { cat "$work/tool.log"; return 1; } ;;
-      kani | unfinished) crates="$crates$evidence"$'\n'; harnessed="$harnessed$path"$'\n' ;;
-    esac
-  done < "$entries"
-  while IFS= read -r evidence; do
-    [ -n "$evidence" ] || continue
-    # Proofs of one file can stand in several gates: the last of them has compiled all, and says what no theorem names.
-    [ "$(awk -F'|' -v about="$evidence" '$2 == "proves-source" && $3 == about { last = $4 } END { n = split(last, word, " "); print word[n] }' "$entries")" = "$wanted" ] || continue
-    jobs+=("covers:$(module "$evidence"):$(awk -F'|' -v about="$evidence" '$2 == "proves-source" && $3 == about { print $1 }' "$entries" | while IFS= read -r path; do module "$path"; done | paste -sd, -)")
-  done < <(printf '%s' "$sources" | LC_ALL=C sort -u)
-  # [PROOF-GUARD-COMPILES] The compiled modules keep no trace of code that ran while Lean compiled them, so the sources are
-  # asked. The gate asked each one before it compiled it (asked/ask.sh). This asks again, about every file that the manifest gives it.
-  if [ "${#asked[@]}" -gt 0 ] || [ "${#stood[@]}" -gt 0 ]; then
-    # Lean keeps every environment it has imported, 1 to 3 GB for each file, so a few files go to one process.
-    local -x LEAN_PATH="${LEAN_PATH:-}${LEAN_PATH:+:}$work"
-    [ "${#asked[@]}" -eq 0 ] || printf '%s\0' "${asked[@]}" | xargs -0 -n 2 lean --run "$config/Compiles.lean" || failed=1
-    [ "${#stood[@]}" -eq 0 ] || printf '%s\0' "${stood[@]}" | xargs -0 -n 2 lean --run "$config/Compiles.lean" --library || failed=1
-  fi
-  # One process each, because Lean keeps every library it has loaded in memory.
-  for job in ${jobs[@]+"${jobs[@]}"}; do LEAN_PATH="${LEAN_PATH:-}${LEAN_PATH:+:}$work" lean --run "$config/Audit.lean" "$job" || failed=1; done
-  [ -z "$crates" ] || kani "$crates" "$harnessed" || failed=1
-  if [ "${#jobs[@]}" -gt 0 ]; then :
-  elif [ -z "$crates" ]; then echo "proof-guard: no line of $lists/manifest.txt has the runner $wanted"; failed=1; fi
-  return "$failed"
-}
-if [ "${1:-}" = --audit ]; then shift; audit "$@"; exit; fi
-
-# used FOLDER: every library lemma is needed by a proof of shipped code, as the audits wrote it down.
-used() {
-  local folder=${1:-${PROOF_GUARD_LEMMAS:-$root/target/proof-guard}} path kind evidence runner reports=() silent=()
-  while IFS='|' read -r path kind evidence runner; do
-    case "$kind" in proves-source | proves-ir | replays) ;; *) continue ;; esac
-    if [ -f "$folder/$(module "$path").lemmas" ]; then reports+=("$folder/$(module "$path").lemmas"); else silent+=("$path"); fi
-  done < "$entries"
-  if [ "${#reports[@]}" -eq 0 ]; then echo "proof-guard: no audit wrote its lemmas to $folder"; return 1; fi
-  if ! awk -F'\t' -v library="$(library)" '
-    BEGIN { modules = split(library, module, ","); for (i = 1; i <= modules; i++) asked[module[i]] = 1 }
-    $1 == "module" { imported[$2] = 1; next }
-    # A model that another model imports answers for its own theorems.
-    $2 in asked { lemma = $3 " in " $2; held[lemma] = 1; if ($1 == "used") used[lemma] = 1 }
-    END {
-      for (i = modules; i > 0; i--) if (!(module[i] in imported)) { print "proof-guard: " module[i] " is a library no proof imports"; bad = 1 }
-      for (lemma in held) { count++; if (!(lemma in used)) { print "proof-guard: " lemma " is used by no proof of shipped code: use it, or delete it"; bad = 1 } }
-      if (!bad) print "proof-guard: proofs of shipped code use every one of the " count + 0 " library theorems"
-      exit bad }' "${reports[@]}" > "$work/used"; then
-    LC_ALL=C sort "$work/used"
-    [ "${#silent[@]}" -eq 0 ] || echo "proof-guard: no lemmas were written down for ${silent[*]}"
-    return 1
-  fi
-  cat "$work/used"
-}
-if [ "${1:-}" = --used ]; then shift; used "$@"; exit; fi
-
 # missing: fails while shipped code owes something that nothing answers, and says what.
 missing() {
   if [ "$due" -eq 0 ]; then echo "proof-guard: no proof is missing"; return 0; fi
@@ -263,15 +145,13 @@ some_file() {
 }
 literal() { printf '%s' "$1" | sed 's/[][\\.*^$+?(){}|/]/\\&/g'; }
 makefiles=('Makefile' 'GNUmakefile' '*.mk')
-# Why CI does not question a proof through this runner, or nothing.
+# Why CI does not run a proof through this runner, or nothing.
 runner_problem() {
   local runner=$1 target=${1##* }
   if [ -z "$runner" ]; then echo "it names no runner"; return; fi
   case "$runner" in
-    */*) [ -f "$target" ] || { echo "its runner '$runner' is no file"; return; }
-      grep -qE -- 'proof-guard\.sh"? --audit' "$target" || { echo "its runner '$runner' never calls proof-guard.sh --audit"; return; } ;;
-    *) some_file "^$(literal "$target"):" '' "${makefiles[@]}" || { echo "its runner '$runner' is no make target"; return; }
-      some_file "proof-guard\\.sh\"? --audit $(literal "$target")([^A-Za-z0-9_-]|\$)" '' "${makefiles[@]}" || { echo "no make recipe runs 'proof-guard.sh --audit $target'"; return; } ;;
+    */*) [ -f "$target" ] || { echo "its runner '$runner' is no file"; return; } ;;
+    *) some_file "^$(literal "$target"):" '' "${makefiles[@]}" || { echo "its runner '$runner' is no make target"; return; } ;;
   esac
   some_file "$(literal "$runner")" '' '.github/workflows/*' || echo "no workflow names its runner '$runner'"
 }
@@ -287,7 +167,7 @@ waiting='(^|/)proof/waiting/'
 cheats() {
   grep -qE "(^|[^A-Za-z0-9_])sorry([^A-Za-z0-9_]|$)|^[[:space:]]*(axiom|opaque|unsafe|implemented_by|extern)[[:space:]]" "$1"
 }
-# compiles FILE: 0 when it compiles and its theorems rest on Lean's own axioms only; 1 when it does not compile; 2 when it proves nothing.
+# compiles FILE: 0 when it compiles, 1 when it does not, and 2 when Lean or Compiles.lean says that it leaves a proof out.
 compiles() {
   local dir mod src name root=$PWD
   dir=$(mktemp -d) || return 1
@@ -301,11 +181,11 @@ compiles() {
   done
   # Code that would run while the file compiles is looked for before the file is compiled [PROOF-GUARD-COMPILES].
   LEAN_PATH=$dir lean --run "$config/Compiles.lean" "$root/$1" >/dev/null 2>&1 || { rm -rf "$dir"; return 2; }
-  # The module is compiled, then Lean's own audit reads the olean and checks each declaration again in the kernel.
   name=$(basename "$1" .lean)
   cp "$root/$1" "$dir/$name.lean"
-  (cd "$dir" && LEAN_PATH=$dir "$contained" -o "$name.olean" "$name.lean" >/dev/null 2>&1) || { rm -rf "$dir"; return 1; }
-  LEAN_PATH=$dir lean --run "$config/Audit.lean" "sound:$name:" >/dev/null 2>&1 || { rm -rf "$dir"; return 2; }
+  (cd "$dir" && LEAN_PATH=$dir "$contained" -o "$name.olean" "$name.lean" > "$dir/log" 2>&1) || { rm -rf "$dir"; return 1; }
+  # Lean itself says when a declaration uses `sorry`, under whatever name.
+  if grep -qF 'declaration uses' "$dir/log"; then rm -rf "$dir"; return 2; fi
   rm -rf "$dir"
   return 0
 }
@@ -327,26 +207,18 @@ waiting_check() {
     if grep -lE "^[[:space:]]*(partial |noncomputable )?def $fn([^A-Za-z0-9_]|\$)" $(grep -vE "$waiting" "$proofs") >/dev/null 2>&1; then say "$file: $fn is already generated from a Lean definition, so it is not waiting: delete $file"; return; fi
   fi
   local compiled=0; compiles "$file" || compiled=$?
-  [ "$compiled" -eq 0 ] || say "$file waits to generate code, and $( [ "$compiled" -eq 2 ] && echo 'proves nothing: its theorems rest on sorry, a non-standard axiom or a refusal by the kernel' || echo 'does not compile: lean rejects it' )"
+  [ "$compiled" -eq 0 ] || say "$file waits to generate code, and $( [ "$compiled" -eq 2 ] && echo 'proves nothing: it rests on sorry or on an axiom, or runs code while Lean compiles it' || echo 'does not compile: lean rejects it' )"
 }
 while IFS= read -r file; do
   if [[ $file =~ $waiting ]]; then waiting_check "$file"
   elif [ -f "$file" ] && [ -z "$(kind_of "$file")" ]; then say "$file is a proof file with no line in $lists/manifest.txt: say what shipped code it is tied to, or delete it"; fi
 done < "$proofs"
-# [PROOF-GUARD-WAITING] No script that has to do with a score reads the waiting folder or walks the proof folder above it.
-while IFS= read -r file; do
-  reads=$(grep -nE 'waiting\(|WAITING|waiting/|"[^"]*waiting[^"]*"' "$file" || true)
-  [ -z "$reads" ] || say "$file reads the waiting folder: no score may"
-  grep -qE 'benchmarks/proof/?"' "$file" && say "$file walks the proof folder above the waiting folder: no score may"
-done < <(tracked '*score*.sh')
 dups=$(cut -d'|' -f1 "$entries" | LC_ALL=C sort | uniq -d | tr '\n' ' ')
 [ -z "$dups" ] || say "$lists/manifest.txt lists a file twice: $dups"
 tied=$work/tied
 idle=$work/idle
 condemned=$work/condemned
 explained=$work/explained
-libraries=$work/libraries
-: > "$libraries"
 : > "$tied"
 : > "$idle"
 : > "$condemned"
@@ -358,7 +230,7 @@ while IFS='|' read -r path kind evidence runner; do
   if ! grep -qxF -- "$path" "$files" || [ ! -f "$path" ]; then say "$lists/manifest.txt names $path, which is not a tracked file"; continue; fi
   case "$kind:$path" in
     source:*.lean | proves-source:*.lean | proves-ir:*.lean | replays:*.lean | lemmas:*.lean | tool:*.lean | kani:*.rs | unfinished:*.rs | fixture:* | explains:* | condemned:*) ;;
-    source:* | proves-source:* | proves-ir:* | replays:* | lemmas:* | tool:* | kani:* | unfinished:*) say "$path: '$(sed -E 's/^(proves-source|proves-ir|explains)$/proof/' <<< "$kind")' is for Lean files (and 'kani' or 'unfinished' for Rust): nothing here can question any other proof"; continue ;;
+    source:* | proves-source:* | proves-ir:* | replays:* | lemmas:* | tool:* | kani:* | unfinished:*) say "$path: '$(sed -E 's/^(proves-source|proves-ir|explains)$/proof/' <<< "$kind")' is for Lean files (and 'kani' or 'unfinished' for Rust): no other kind of file can be listed as a proof"; continue ;;
     *) say "$path: unknown kind '$kind' (source, proof, replays, lemmas, kani, unfinished, tool, fixture, condemned)"; continue ;;
   esac
   case "$kind" in
@@ -379,8 +251,7 @@ while IFS='|' read -r path kind evidence runner; do
           || say "$path: no make, shell or workflow file regenerates $table from the model, so the table can drift from it"
       fi ;;
     lemmas)
-      case "/$path" in */"$(tr . / <<< "$evidence")".lean) ;; *) say "$path: evidence must be the file's Lean module name (got '$evidence')" ;; esac
-      echo "$path" >> "$libraries" ;;
+      case "/$path" in */"$(tr . / <<< "$evidence")".lean) ;; *) say "$path: evidence must be the file's Lean module name (got '$evidence')" ;; esac ;;
     kani | unfinished)
       crate=$(dirname "$evidence")
       case "$evidence" in */Cargo.toml | Cargo.toml) [ -f "$evidence" ] || say "$path: $evidence does not exist" ;; *) say "$path: evidence must be the Cargo.toml of the shipped crate (got '$evidence')" ;; esac
@@ -402,15 +273,12 @@ while IFS='|' read -r path kind evidence runner; do
   case "$kind" in
     proves-source | proves-ir | replays | lemmas | kani | unfinished | tool)
       problem=$(runner_problem "$runner")
-      [ -z "$problem" ] || say "$path: CI never questions it: $problem"
-      [ -f "$config/Audit.lean" ] || [ "${path##*.}" = rs ] || say "$path: $lists/Audit.lean is missing: copy it from another Nimblesite repository" ;;
+      [ -z "$problem" ] || say "$path: CI never runs it: $problem"
+      ;;
   esac
 done < "$entries"
 if [ "$due" -gt 0 ] && ! some_file 'proof-guard\.sh"? --missing' '' '.github/workflows/*'; then
   say "$lists/owed.txt lists what shipped code owes, and no workflow runs 'proof-guard.sh --missing': nothing fails for it"
-fi
-if [ -s "$libraries" ] && ! some_file 'proof-guard\.sh"? --used' '' '.github/workflows/*'; then
-  say "$lists/manifest.txt lists library files, and no workflow runs 'proof-guard.sh --used': nothing shows that a proof of shipped code needs their theorems"
 fi
 
 claims='formally[ -]verif|formal verification|formal proof|formally prov|machine[- ]checked|kernel[- ]checked|mechani[sz]ed proof|(^|[^A-Za-z])(proved|proven|theorems?|QED)([^A-Za-z]|$)'

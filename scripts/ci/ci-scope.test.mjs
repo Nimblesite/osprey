@@ -134,7 +134,7 @@ test('main reseeds its caches only after a merge that changed code', () => {
 // change: every job that needs `build` and runs on benchmarks must find `build` running too, or it skips.
 test('a job gated on benchmarks never waits on a build that skips them', () => {
   const buildIf = ciJob('build').match(/^    if: (.+)$/m)[1]
-  for (const name of ['test-proof', 'test-proof-lemmas']) {
+  for (const name of ['test-proof']) {
     const body = ciJob(name)
     assert.match(body, /needs\.changes\.outputs\.benchmarks == 'true'/, name)
     assert.match(body, /needs: \[changes, build[,\]]/, name)

@@ -7,8 +7,8 @@
 # marker function before the import, and anything else that would be lost stops
 # the gate. The calling gate has set mlir_bin.
 
-# read_functions GATE: `functions`, the ones that compiled-proofs.txt names for the gate. The gate proves those and the score
-# counts them, so there is one list. The gate has set root.
+# read_functions GATE: `functions`, the ones that compiled-proofs.txt names for the gate. The gate proves those, and
+# MutantKit is to judge the same ones, so there is one list. The gate has set root.
 read_functions() {
   read -ra functions <<< "$(awk -F' [|] ' -v gate="$1" '$1 == gate {print $4}' "$root/scripts/proof/compiled-proofs.txt")"
   [ ${#functions[@]} -gt 0 ] || { echo "compiled-proofs.txt names no functions for $1" >&2; return 1; }
