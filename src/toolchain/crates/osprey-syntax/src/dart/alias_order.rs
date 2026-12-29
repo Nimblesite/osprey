@@ -1,0 +1,102 @@
+//! In which order the functions of a project are scanned
+//! ([FLAVOR-DART-COLLECTION-ALIASES]). A function comes after all it calls, so
+//! that one scan is enough unless it calls itself in the end.
+use std::collections::BTreeSet;
+
+/// For each function, whom it comes after: those with a smaller number, and
+/// maybe those with the same, which call each other.
+pub(super) fn ranks(callers: &[BTreeSet<usize>]) -> Vec<usize> {
+    let mut callees = vec![Vec::new(); callers.len()];
+    for (callee, callers) in callers.iter().enumerate() {
+        for caller in callers {
+            if let Some(callees) = callees.get_mut(*caller) {
+                callees.push(callee);
+            }
+        }
+    }
+    let callers: Vec<Vec<usize>> = callers
+        .iter()
+        .map(|own| own.iter().copied().collect())
+        .collect();
+    let mut seen = vec![false; callers.len()];
+    let mut left = Vec::new();
+    for function in 0..callers.len() {
+        left.extend(reached(function, &callers, &mut seen));
+    }
+    let mut ranks = vec![0; callers.len()];
+    let mut seen = vec![false; callers.len()];
+    for (rank, function) in left.into_iter().rev().enumerate() {
+        for one in reached(function, &callees, &mut seen) {
+            if let Some(own) = ranks.get_mut(one) {
+                *own = rank;
+            }
+        }
+    }
+    ranks
+}
+
+/// What can be come to from `start` by `next` and was not `seen` before, each
+/// after all that can be come to from it.
+fn reached(start: usize, next: &[Vec<usize>], seen: &mut [bool]) -> Vec<usize> {
+    let mut done = Vec::new();
+    let mut open = Vec::new();
+    let mut enter = |one: usize, open: &mut Vec<(usize, usize)>| {
+        if let Some(seen) = seen.get_mut(one).filter(|seen| !**seen) {
+            *seen = true;
+            open.push((one, 0));
+        }
+    };
+    enter(start, &mut open);
+    while let Some((one, index)) = open.last_mut() {
+        let following = next.get(*one).and_then(|next| next.get(*index)).copied();
+        *index = index.saturating_add(1);
+        match following {
+            Some(following) => enter(following, &mut open),
+            None => done.extend(open.pop().map(|(one, _)| one)),
+        }
+    }
+    done
+}
+
+#[cfg(test)]
+mod tests {
+    use super::ranks;
+    use std::collections::BTreeSet;
+
+    /// The ranks where each of `calls` is a caller and what it calls.
+    fn of(count: usize, calls: &[(usize, usize)]) -> Vec<usize> {
+        let mut callers = vec![BTreeSet::new(); count];
+        for (caller, callee) in calls {
+            let _new = callers[*callee].insert(*caller);
+        }
+        ranks(&callers)
+    }
+
+    #[test]
+    fn a_function_comes_after_all_it_calls() {
+        for calls in [
+            vec![(0, 1), (1, 2), (2, 3), (3, 4)],
+            vec![(4, 3), (3, 2), (2, 1), (1, 0)],
+            vec![(0, 1), (0, 2), (1, 3), (2, 3), (4, 0), (4, 3)],
+            vec![],
+        ] {
+            let ranks = of(5, &calls);
+            for (caller, callee) in &calls {
+                assert!(ranks[*caller] > ranks[*callee], "{calls:?} {ranks:?}");
+            }
+            let different: BTreeSet<_> = ranks.iter().collect();
+            assert_eq!(different.len(), 5, "{calls:?} {ranks:?}");
+        }
+    }
+
+    #[test]
+    fn functions_that_call_each_other_come_together() {
+        // 1, 2 and 3 call each other, 0 calls them, and they call 4. 5 calls
+        // itself only.
+        let ranks = of(6, &[(0, 2), (1, 2), (2, 3), (3, 1), (3, 4), (5, 5)]);
+        assert_eq!((ranks[1], ranks[2]), (ranks[2], ranks[3]));
+        assert!(ranks[0] > ranks[1] && ranks[1] > ranks[4], "{ranks:?}");
+        let different: BTreeSet<_> = ranks.iter().collect();
+        assert_eq!(different.len(), 4, "{ranks:?}");
+    }
+}

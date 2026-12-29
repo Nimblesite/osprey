@@ -1,0 +1,169 @@
+//! [CI-CODE-RULES] The shipped functions and the files that a change takes away, and what the tests that called them still owe.
+
+use crate::compare::Moved;
+use crate::flow::{Asked, Count};
+use crate::tests_kept::own;
+use crate::Tree;
+use std::collections::{BTreeMap, BTreeSet};
+
+/// What a test of the base still has to ask.
+#[derive(Clone, Copy)]
+pub(crate) enum Owed {
+    /// All that it asked.
+    All,
+    /// All but what it asked about functions that are gone.
+    Rest([Count; 2]),
+    /// Nothing: every function that it calls is gone, or all that it asked about.
+    Nothing,
+}
+
+impl Owed {
+    /// What is left of the questions of `asked`: one at least, if it had any.
+    pub(crate) fn of(self, asked: &Asked) -> [Count; 2] {
+        let [alone, whole] = asked.asks();
+        let less = |all: Count, free: Count| {
+            let left = all.0.saturating_sub(free.0).max(all.0.min(1));
+            (left, all.1.saturating_sub(free.1))
+        };
+        match self {
+            Self::All => [alone, whole],
+            Self::Rest([own, all]) => [less(alone, own), less(whole, all)],
+            Self::Nothing => [(0, 0); 2],
+        }
+    }
+}
+
+/// The shipped functions of the base, and the ones that are gone.
+pub(crate) struct Subjects<'t> {
+    known: BTreeSet<&'t str>,
+    /// Each with the new ones that may be the same under another name.
+    gone: BTreeMap<&'t str, BTreeSet<&'t str>>,
+    /// The files that are gone, and the ones that stay.
+    files: [Vec<&'t str>; 2],
+    /// The functions of the tests that ask about something that is gone.
+    helpers: BTreeSet<&'t str>,
+}
+
+impl<'t> Subjects<'t> {
+    pub(crate) fn of(before: &'t Tree, now: &'t Tree, moved: &Moved) -> Self {
+        let known: BTreeSet<&str> = before.ships.keys().map(String::as_str).collect();
+        let went =
+            |name: &&str| !now.ships.contains_key(*name) && !is_renamed(before, now, moved, name);
+        let gone = known.iter().copied().filter(went);
+        let gone = gone.map(|name| (name, beside(before, now, moved, name)));
+        let mut subjects = Self {
+            gone: gone.collect(),
+            known,
+            files: files(before, now, moved),
+            helpers: BTreeSet::new(),
+        };
+        let speaks = |asked: &Asked| subjects.freed(asked)[0].0 > 0;
+        let helpers = before.helpers.iter().filter(|(_, asked)| speaks(asked));
+        subjects.helpers = helpers.map(|((_, name), _)| own(name)).collect();
+        subjects
+    }
+
+    /// What `asked` still has to ask. A function that is gone beside one that is new may only have another name: its
+    /// questions go once a new test asks as much `instead`, about the new one.
+    pub(crate) fn owed(
+        &self,
+        asked: &Asked,
+        instead: impl FnOnce(&BTreeSet<&str>, [Count; 2]) -> bool,
+    ) -> Owed {
+        let called = asked.uses().filter(|name| self.known.contains(name));
+        let gone: Vec<bool> = called.map(|name| self.gone.contains_key(name)).collect();
+        let freed = self.freed(asked);
+        let all = (gone.contains(&true) && !gone.contains(&false))
+            || (freed[0].0 > 0 && freed == asked.asks());
+        let free = if all { asked.asks() } else { freed };
+        let new = self.others(asked);
+        match (free[0].0 > 0 || all, all) {
+            (true, _) if !new.is_empty() && !instead(&new, free) => Owed::All,
+            (true, true) => Owed::Nothing,
+            (true, false) => Owed::Rest(free),
+            (false, _) => Owed::All,
+        }
+    }
+
+    /// What a function of the tests, which asked `asked`, still has to ask.
+    pub(crate) fn rest(&self, asked: &Asked) -> Owed {
+        if self.others(asked).is_empty() {
+            Owed::Rest(self.freed(asked))
+        } else {
+            Owed::All
+        }
+    }
+
+    /// The new names that the functions which `asked` calls may have.
+    fn others(&self, asked: &Asked) -> BTreeSet<&'t str> {
+        let gone = asked.uses().filter_map(|name| self.gone.get(name));
+        gone.flatten().copied().collect()
+    }
+
+    /// Whether `name` is the path of a file that is gone, or the end of one, and of none that is still there.
+    fn is_lost(&self, name: &str) -> bool {
+        let ends = |file: &&str| {
+            file.strip_suffix(name)
+                .is_some_and(|folder| folder.is_empty() || folder.ends_with('/'))
+        };
+        let [gone, kept] = &self.files;
+        !name.is_empty() && gone.iter().any(ends) && !kept.iter().any(ends)
+    }
+
+    /// What `asked` asks about functions and files that are gone, by itself and through others.
+    fn freed(&self, asked: &Asked) -> [Count; 2] {
+        asked.about(&|name| {
+            self.gone.contains_key(name) || self.helpers.contains(name) || self.is_lost(name)
+        })
+    }
+}
+
+/// The files of the base that are gone, and the ones there are now. One that git says was moved is not gone.
+fn files<'t>(before: &'t Tree, now: &'t Tree, moved: &Moved) -> [Vec<&'t str>; 2] {
+    let lives = |file: &String| now.files.contains(file) || moved.values().any(|old| old == file);
+    let gone = before.files.iter().filter(|file| !lives(file));
+    [
+        gone.map(String::as_str).collect(),
+        now.files.iter().map(String::as_str).collect(),
+    ]
+}
+
+/// The new functions of the places that shipped `name`.
+fn beside<'t>(before: &Tree, now: &'t Tree, moved: &Moved, name: &str) -> BTreeSet<&'t str> {
+    let shipped = before.calls.keys().filter(|(_, other)| other == name);
+    let files: Vec<&str> = shipped.map(|(file, _)| file.as_str()).collect();
+    let near = |new: &str| {
+        let old = moved.get(new).map_or(new, String::as_str);
+        files.iter().any(|file| is_near(before, now, file, old))
+    };
+    let fresh = now.calls.keys();
+    let fresh = fresh.filter(|(file, new)| !before.ships.contains_key(new) && near(file));
+    fresh.map(|(_, new)| new.as_str()).collect()
+}
+
+/// Whether a function that leaves `file` may turn up in `other`: of its package, or where it has none the file itself,
+/// and once that is gone too any of its folder.
+fn is_near(before: &Tree, now: &Tree, file: &str, other: &str) -> bool {
+    let home = |tree: &Tree, file: &str| tree.homes.get(file).cloned();
+    let folder = |file: &str| file.rsplit_once('/').map(|(folder, _)| folder.to_owned());
+    match home(before, file) {
+        Some(package) => home(before, other).or_else(|| home(now, other)) == Some(package),
+        None if now.calls.keys().any(|(kept, _)| kept == file) => file == other,
+        None => folder(file) == folder(other),
+    }
+}
+
+/// Whether the function `name` of the base lives on under a new name: with its body, or in a function that called it
+/// and calls a new one now.
+fn is_renamed(before: &Tree, now: &Tree, moved: &Moved, name: &str) -> bool {
+    let is_new = |name: &String| now.ships.contains_key(name) && !before.ships.contains_key(name);
+    let bodies = before.ships.get(name);
+    let same =
+        |(new, own): (&String, _)| is_new(new) && bodies.is_some_and(|old| !old.is_disjoint(own));
+    let called = |((file, caller), calls): (&(String, String), &BTreeSet<String>)| {
+        let old = moved.get(file).unwrap_or(file).clone();
+        let was = before.calls.get(&(old, caller.clone()));
+        was.is_some_and(|was| was.contains(name)) && calls.iter().any(is_new)
+    };
+    now.ships.iter().any(same) || now.calls.iter().any(called)
+}

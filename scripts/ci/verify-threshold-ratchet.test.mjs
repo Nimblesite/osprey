@@ -1,6 +1,9 @@
 import assert from 'node:assert/strict'
-import { readFileSync } from 'node:fs'
+import { spawnSync } from 'node:child_process'
+import { readFileSync, writeFileSync } from 'node:fs'
+import { join } from 'node:path'
 import { test } from 'node:test'
+import { withTempDir } from './ci-bundle-fixture.mjs'
 import {
   baseline, drops, figuresDropped, lowered, proofsLost, RECORD, recordChanged, THRESHOLDS,
 } from './verify-threshold-ratchet.mjs'
@@ -81,10 +84,19 @@ test('[PROOF-GUARD-UNSIGNED-RECORD] the old figures for the example programs sta
 })
 
 test('main\'s thresholds are read as they are, and a missing baseline fails closed', () => {
-  assert.deepEqual(baseline((path) => (path === THRESHOLDS ? JSON.stringify(before) : null)), before)
-  for (const [text, why] of [[null, /the baseline has no coverage-thresholds.json/], ['not json', SyntaxError], ['', SyntaxError]]) {
+  const main = baseline((path) => (path === THRESHOLDS ? JSON.stringify(before) : null))
+  assert.deepEqual(main, before)
+  assert.deepEqual(drops(main, structuredClone(main)), [], 'unchanged thresholds pass')
+  const lower = structuredClone(main)
+  const [name] = Object.keys(main.projects.c_runtime).filter((name) => main.projects.c_runtime[name].threshold > 1)
+  const { threshold } = main.projects.c_runtime[name]
+  lower.projects.c_runtime[name].threshold = threshold - 1
+  assert.deepEqual(drops(main, lower), [`projects.c_runtime.${name}.threshold: ${threshold} -> ${threshold - 1}`], 'what was read is what is held')
+  assert.deepEqual(drops(lower, main), [], 'a raised one passes')
+  for (const [text, why] of [[null, /the baseline has no coverage-thresholds.json/], ['not json', SyntaxError], ['', SyntaxError], ['{', SyntaxError], ['{"projects":', SyntaxError]]) {
     assert.throws(() => baseline(() => text), why, 'a missing or malformed baseline is an error, never an empty pass')
   }
+  assert.throws(() => baseline((path) => (path === THRESHOLDS ? null : JSON.stringify(before))), /has no coverage-thresholds.json/, 'another file is no baseline')
 })
 
 /** The Rust crates tests.mk cannot measure (`RUST_COV_EXEMPT`); each keeps a node for its exemption. */
@@ -126,4 +138,38 @@ test('the committed thresholds parse and every project states its figures', () =
   const recorded = Object.values(current[RECORD].programs).flatMap((figures) => figures.ir_proved)
   assert.ok(recorded.length >= 149, 'every function that main recorded is still listed under its program')
   assert.match(current[RECORD]._doc, /nobody signed/, 'the record says what it is')
+})
+
+test('merged Rust shards keep function records, hit when any shard called them', () => withTempDir('merge-lcov', (root) => {
+  const shard = (name, body) => { writeFileSync(join(root, name), body); return join(root, name) }
+  const first = shard('a.info', 'SF:/x/lib.rs\nFN:3,alpha\nFN:9,beta\nFNDA:2,alpha\nFNDA:0,beta\nFN:20,_RINvC1x1gpEB2_\nFNDA:0,_RINvC1x1gpEB2_\nFN:30,_RINvC1x1hpEB2_\nFNDA:0,_RINvC1x1hpEB2_\nDA:3,2\nDA:9,0\nend_of_record\n')
+  const second = shard('b.info', 'SF:/x/lib.rs\nFN:3,alpha\nFN:9,beta\nFN:14,gamma\nFNDA:0,alpha\nFNDA:1,beta\nFNDA:0,gamma\nFN:20,_RINvC1x1glEB2_\nFNDA:1,_RINvC1x1glEB2_\nDA:3,0\nDA:9,1\nend_of_record\n')
+  const merged = spawnSync('python3', ['scripts/ci/merge_lcov.py', first, second], { encoding: 'utf8' })
+  assert.equal(merged.status, 0, merged.stderr)
+  assert.match(merged.stdout, /FN:30,_RINvC1x1hpEB2_\nFNDA:1,_RINvC1x1glEB2_\nFNDA:0,_RINvC1x1hpEB2_\nFNDA:2,alpha\nFNDA:1,beta\nFNDA:0,gamma\nFNF:5\nFNH:3\n/)
+  assert.match(merged.stdout, /DA:3,2\nDA:9,1\nLH:2\nLF:2\n/)
+}))
+
+/** What the merge keeps of functions on one line, each a mangled name with its calls. */
+const keptOnOneLine = (functions) => withTempDir('merge-lcov-line', (root) => {
+  const rows = functions.map(([name, calls]) => `FN:3,${name}\nFNDA:${calls},${name}\n`).join('')
+  writeFileSync(join(root, 'one.info'), `SF:/x/lib.rs\n${rows}end_of_record\n`)
+  const merged = spawnSync('python3', ['scripts/ci/merge_lcov.py', join(root, 'one.info')], { encoding: 'utf8' })
+  assert.equal(merged.status, 0, merged.stderr)
+  return [...merged.stdout.matchAll(/^FN:3,(.*)$/gm)].map(([, name]) => name)
+})
+
+test('a function that nobody calls counts beside every other one, and only an empty copy of a called one does not', () => {
+  const real = '_RINvC1x1ghEB2_'
+  const shells = ['_RINvC1x1gpEB2_', '_RINvC1x1gApj3_EB2_', '_RINvC1x1gTphEEB2_', '_RINvC1x1gRpEB2_']
+  for (const shell of shells) assert.deepEqual(keptOnOneLine([[real, 1], [shell, 0]]), [real], `${shell} is a copy of g`)
+  for (const [beside, why] of [
+    ['_RINvC1x1hpEB2_', 'h stands on the same line'],
+    ['_RINvNtC1x1m1gpEB2_', 'the g of another module'],
+    ['_RNvC1x1p', 'a function with the name p'],
+    ['_RINvC1x1gARej3_EB2_', 'an array of three texts leaves nothing open'],
+    ['_RINvC1x1gpEB2', 'a name that is cut off'],
+  ]) assert.deepEqual(keptOnOneLine([[real, 1], [beside, 0]]).sort(), [real, beside].sort(), why)
+  assert.deepEqual(keptOnOneLine([['_RNvC1x4used', 1], ['_RINvC1x12never_calledpEB2_', 0]]).length, 2, 'two functions of one macro')
+  assert.deepEqual(keptOnOneLine([[shells[0], 0]]), [shells[0]], 'a generic that nothing uses')
 })

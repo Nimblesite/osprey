@@ -1,0 +1,323 @@
+//! The part of a heap that function literals can reach when code elsewhere runs
+//! them ([FLAVOR-DART-COLLECTION-ALIASES]). Nothing else changes what they do,
+//! so it is left out, and stays as it is while they run.
+use super::alias_cells::Key;
+use super::alias_heap::{add, Heap};
+use super::alias_scan::Scan;
+use super::alias_things::{Held, Obj, Objs, Part, Thing, Things};
+use osprey_ast::fast_hash::{FastMap, FastSet};
+use std::collections::{BTreeMap, BTreeSet};
+use std::rc::Rc;
+
+/// What a function literal can come to, each thing by what it is a part of.
+#[derive(Clone, Default)]
+pub(super) struct Reach {
+    pub(super) within: FastSet<Obj>,
+    pub(super) names: BTreeSet<String>,
+    literals: BTreeSet<usize>,
+}
+
+impl Reach {
+    pub(super) fn add(&mut self, other: &Self) {
+        self.within.extend(&other.within);
+        self.names.extend(other.names.iter().cloned());
+        self.literals.extend(&other.literals);
+    }
+}
+
+/// How the things in a heap hold each other.
+pub(super) struct Near<'h> {
+    pub(super) heap: &'h Heap,
+    /// The parts of each thing, and what holds one of its parts.
+    parts: FastMap<Obj, Vec<(&'h Key, &'h Rc<Held>)>>,
+    holders: FastMap<Obj, Vec<Obj>>,
+    /// What each function is given that something was put in, by its site.
+    given: BTreeMap<usize, Vec<Obj>>,
+    /// The things that code may come to without a literal's locals.
+    pub(super) common: FastSet<Obj>,
+}
+
+impl<'h> Near<'h> {
+    /// How they do in `heap`, where the functions at `literals` may run.
+    pub(super) fn of(heap: &'h Heap, things: &Things, literals: &BTreeSet<usize>) -> Self {
+        let mut near = Self {
+            heap,
+            parts: FastMap::default(),
+            holders: FastMap::default(),
+            given: BTreeMap::new(),
+            common: FastSet::default(),
+        };
+        for (key, held) in heap.cells.iter() {
+            let of = things.root_of(key.0);
+            near.parts.entry(of).or_default().push((key, held));
+            for obj in held.keys() {
+                near.holders
+                    .entry(things.root_of(*obj))
+                    .or_default()
+                    .push(of);
+            }
+        }
+        let mut common = Vec::new();
+        for root in near.parts.keys().copied() {
+            match things.get(root) {
+                Thing::Param(scope, _) if literals.contains(scope) => {
+                    near.given.entry(*scope).or_default().push(root);
+                }
+                Thing::Made(_) => {}
+                _ => common.push(root),
+            }
+        }
+        while let Some(root) = common.pop() {
+            if near.common.insert(root) {
+                common.extend(near.held_by(things, root));
+            }
+        }
+        near
+    }
+
+    /// What the parts of `root` hold, by what that is a part of.
+    fn held_by<'n>(&'n self, things: &'n Things, root: Obj) -> impl Iterator<Item = Obj> + 'n {
+        let parts = self.parts.get(&root).into_iter().flatten();
+        let held = parts.flat_map(|(_, held)| held.keys());
+        held.map(|obj| things.root_of(*obj))
+    }
+
+    /// The fields of the things in `within`.
+    pub(super) fn fields_in(&self, within: &FastSet<Obj>) -> BTreeSet<String> {
+        let parts = within.iter().filter_map(|root| self.parts.get(root));
+        let parts = parts.flatten().filter_map(|((_, part), _)| part.name());
+        parts.collect()
+    }
+
+    /// What the parts of the things in `within` hold.
+    pub(super) fn held_in_all<'n>(
+        &'n self,
+        within: &'n FastSet<Obj>,
+    ) -> impl Iterator<Item = Obj> + 'n {
+        let parts = within.iter().filter_map(|root| self.parts.get(root));
+        parts.flatten().flat_map(|(_, held)| held.keys().copied())
+    }
+
+    /// What the `fields` hold, and what is in that.
+    pub(super) fn held_in(&self, things: &Things, fields: &BTreeSet<String>) -> FastSet<Obj> {
+        let is_asked =
+            |part: &Part| matches!(part, Part::Field(field) if fields.contains(&**field));
+        let cells = self
+            .heap
+            .cells
+            .iter()
+            .filter(|((_, part), _)| is_asked(part));
+        let held = cells.flat_map(|(_, held)| held.keys());
+        let mut left: Vec<Obj> = held.map(|obj| things.root_of(*obj)).collect();
+        let mut found = FastSet::default();
+        while let Some(root) = left.pop() {
+            if found.insert(root) {
+                left.extend(self.held_by(things, root));
+            }
+        }
+        found
+    }
+
+    /// What holds one of `roots`, and what holds that.
+    fn around(&self, roots: Vec<Obj>, within: &FastSet<Obj>) -> FastSet<Obj> {
+        let mut around = FastSet::default();
+        let mut left = roots;
+        while let Some(root) = left.pop() {
+            for holder in self.holders.get(&root).into_iter().flatten() {
+                let is_known = within.contains(holder) || self.common.contains(holder);
+                if !is_known && around.insert(*holder) {
+                    left.push(*holder);
+                }
+            }
+        }
+        around
+    }
+
+    /// The part of the heap in `reach`, and what holds the things in it that
+    /// are `written`. Of the functions, only those at `running` may run.
+    pub(super) fn part(
+        &self,
+        things: &Things,
+        reach: &Reach,
+        written: &FastSet<Obj>,
+        running: &BTreeSet<usize>,
+    ) -> Heap {
+        let is_whole = |root: &Obj| reach.within.contains(root) || self.common.contains(root);
+        let written = written.iter().copied().filter(is_whole).collect();
+        let around = self.around(written, &reach.within);
+        let has = |obj: &Obj| {
+            let root = things.root_of(*obj);
+            is_whole(&root) || around.contains(&root)
+        };
+        let mut cells: Vec<(Key, Rc<Held>)> = Vec::new();
+        for root in reach.within.iter().chain(&self.common).chain(&around) {
+            for (key, held) in self.parts.get(root).into_iter().flatten() {
+                if is_whole(root) {
+                    cells.push(((*key).clone(), Rc::clone(held)));
+                    continue;
+                }
+                let near = held.iter().filter(|(obj, _)| has(obj));
+                let near: Held = near.map(|(obj, twice)| (*obj, *twice)).collect();
+                if !near.is_empty() {
+                    cells.push(((*key).clone(), Rc::new(near)));
+                }
+            }
+        }
+        let all = |objs: &Objs| -> Rc<Objs> { Rc::new(objs.iter().copied().filter(has).collect()) };
+        let runs = |obj: &Obj| {
+            let site = things.made_at_any(*obj);
+            site.is_none_or(|site| running.contains(&site))
+        };
+        let escaped = self.heap.escaped.iter().copied().filter(runs);
+        Heap {
+            names: self.heap.names.clone(),
+            cells: cells.into_iter().collect(),
+            many: all(&self.heap.many),
+            escaped: Rc::new(escaped.collect()),
+            kept: all(&self.heap.kept),
+        }
+    }
+}
+
+impl Scan<'_> {
+    /// The literals at `sites`, and those that code elsewhere has in `heap` and
+    /// that may do something.
+    pub(super) fn running(&self, sites: &[usize], heap: &Heap) -> BTreeSet<usize> {
+        let does = |site: &usize| {
+            let literal = self.literals.get(site);
+            literal.is_some_and(|one| !one.captures.is_empty() || !one.summary.changes.is_empty())
+        };
+        let escaped = heap.escaped.iter();
+        let escaped = escaped.filter_map(|obj| self.things.made_at_any(*obj));
+        escaped.filter(does).chain(sites.iter().copied()).collect()
+    }
+
+    /// Whether the function around the literal at `site` is over, so that it uses
+    /// what its locals held then.
+    pub(super) fn is_over(&self, site: usize) -> bool {
+        let literal = self.literals.get(&site);
+        literal.is_some_and(|literal| self.frames.len() < literal.outer)
+    }
+
+    /// What the literal at `site` can come to.
+    pub(super) fn reach(&self, near: &Near<'_>, site: usize) -> Reach {
+        self.reach_from(near, vec![site], Vec::new())
+    }
+
+    /// What code can come to that has `held`.
+    pub(super) fn reach_held(&self, near: &Near<'_>, held: &Objs) -> Reach {
+        let roots = held.iter().map(|obj| self.things.root_of(*obj));
+        self.reach_from(near, Vec::new(), roots.collect())
+    }
+
+    /// What the literals at `running` and code that has `roots` can come to.
+    pub(super) fn reach_all(
+        &self,
+        near: &Near<'_>,
+        running: &BTreeSet<usize>,
+        roots: FastSet<Obj>,
+    ) -> Reach {
+        let running = running.iter().copied().collect();
+        self.reach_from(near, running, roots.into_iter().collect())
+    }
+
+    fn reach_from(&self, near: &Near<'_>, literals: Vec<usize>, roots: Vec<Obj>) -> Reach {
+        let things = &self.things;
+        let mut reach = Reach::default();
+        let (mut literals, mut left) = (literals, roots);
+        loop {
+            if let Some(site) = literals.pop() {
+                if reach.literals.insert(site) {
+                    self.reach_captured(near, site, &mut reach, &mut left);
+                }
+            } else if let Some(root) = left.pop() {
+                if near.common.contains(&root) || !reach.within.insert(root) {
+                    continue;
+                }
+                if let Thing::Made(made) = things.get(root)
+                    && made.function
+                {
+                    literals.push(made.site);
+                }
+                left.extend(near.held_by(things, root));
+            } else {
+                return reach;
+            }
+        }
+    }
+
+    /// Adds the names that the literal at `site` uses, and to `left` what they
+    /// hold.
+    fn reach_captured(&self, near: &Near<'_>, site: usize, reach: &mut Reach, left: &mut Vec<Obj>) {
+        left.extend(near.given.get(&site).into_iter().flatten());
+        left.extend(self.functions_at(site));
+        if self.is_over(site) {
+            return;
+        }
+        let captures = self.literals.get(&site).map(|literal| &literal.captures);
+        for name in captures.into_iter().flatten() {
+            if let Some(held) = near.heap.names.get(name) {
+                left.extend(held.iter().map(|obj| self.things.root_of(*obj)));
+                let _new = reach.names.insert(name.clone());
+            }
+        }
+    }
+}
+
+impl Heap {
+    /// Adds what literals left of the part of this that they can reach, and may
+    /// have made anew what only the rest holds, if its site is `aged`.
+    pub(super) fn beside(
+        &mut self,
+        things: &mut Things,
+        left: &Self,
+        aged: impl Fn(usize) -> bool,
+    ) {
+        let again = |things: &mut Things, obj: Obj| {
+            let site = things.made_at(obj).filter(|site| aged(*site))?;
+            Some(things.aged(obj, site))
+        };
+        let mut older = Self::default();
+        for (key, held) in self.cells.iter() {
+            if left
+                .cells
+                .get(key)
+                .is_some_and(|known| Rc::ptr_eq(known, held))
+            {
+                continue;
+            }
+            let of = again(things, key.0);
+            let mut anew = Held::default();
+            for (obj, twice) in held.iter() {
+                if let Some(obj) = again(things, *obj) {
+                    anew.hold(obj, *twice);
+                }
+            }
+            if of.is_none() && anew.is_empty() {
+                continue;
+            }
+            for (obj, twice) in held.iter() {
+                anew.hold(*obj, *twice);
+            }
+            older.cells.add((of.unwrap_or(key.0), key.1.clone()), anew);
+        }
+        for (own, more) in [
+            (&self.many, &mut older.many),
+            (&self.escaped, &mut older.escaped),
+            (&self.kept, &mut older.kept),
+        ] {
+            let anew: Objs = own.iter().filter_map(|obj| again(things, *obj)).collect();
+            add(more, &anew);
+        }
+        self.take_all(&older);
+        self.take_all(left);
+    }
+
+    /// Adds all that `other` says something holds, but for names.
+    fn take_all(&mut self, other: &Self) {
+        self.cells.take_all(&other.cells);
+        add(&mut self.many, &other.many);
+        add(&mut self.escaped, &other.escaped);
+        add(&mut self.kept, &other.kept);
+    }
+}

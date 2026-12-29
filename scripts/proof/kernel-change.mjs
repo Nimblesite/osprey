@@ -1,12 +1,14 @@
 // [PROOF-KERNEL-ATTACK] A change to the trusted code of the proof kernel comes with a test that attacks it.
 // Compares two copies of kernel/ by the compiler's syntax trees, so comments, layout, the order of the conditions around
-// one `&&` or `||`, and a piece of a function that moved into a function of its own are no change. Then it puts each part
-// of a changed declaration back by itself, every condition that went or came included, compiles the kernel's own tests
-// against that, and asks for one that fails: a test that can't tell the part from what it replaced says nothing about it,
-// however many there are.
+// one `&&` or `||`, another name for the same function, and a piece of a function that moved into a function of its own are
+// no change. Then it puts each part of a changed declaration back by itself, every condition that went or came included,
+// takes each check out of a new declaration, compiles the kernel's own tests against that, and asks for one that fails: a
+// test that can't tell the part from what it replaced says nothing about it, however many there are. A part that doesn't
+// compile alone goes back with the fewest others that it needs, never with all that changed.
 // Usage: node scripts/proof/kernel-change.mjs COMPILER BEFORE AFTER
-//        node scripts/proof/kernel-change.mjs COMPILER --each KERNEL [MODULE...]
-// The second form takes every condition and every refusal out of the kernel once, and names those that no test misses.
+//        node scripts/proof/kernel-change.mjs COMPILER --each KERNEL [FILE...]
+// The second form takes every condition and every refusal out of the kernel once, and names those that no test misses and
+// those that it found no way to take out.
 import { execFile, execFileSync } from 'node:child_process'
 import { cpSync, existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { availableParallelism, tmpdir } from 'node:os'
@@ -26,17 +28,23 @@ const sources = folder => existsSync(folder) ? readdirSync(folder).filter(name =
 const code = node => JSON.stringify(node, (key, value) => NOT_CODE.has(key) ? undefined : value)
 const parsed = file => JSON.parse(execFileSync(compiler, ['--ast-json', file], { encoding: 'utf8', maxBuffer: 1 << 28, stdio: 'pipe' }))
 
-/** The declarations of a module by name, each with the lines it stands on. */
-function read(folder, name) {
-  if (!sources(folder).includes(name)) return undefined
-  const file = join(folder, name)
-  const tree = parsed(file)
-  const lines = readFileSync(file, 'utf8').split('\n')
-  const all = declarations(tree.program).sort((a, b) => a.from - b.from)
-  all.forEach((one, at) => { one.to = all[at + 1]?.from ?? lines.length })
-  const named = Map.groupBy(all, one => one.name)
-  return { code: code(tree), lines, named, rest: code(around(tree)) }
+/** The declarations of a kernel by module and name, each with the lines it stands on. */
+function read(folder) {
+  const kernel = { files: new Map(), named: new Map(), rest: new Map() }
+  for (const file of sources(join(folder, 'src')).filter(name => !UNTRUSTED.has(name))) {
+    const tree = parsed(join(folder, 'src', file))
+    const lines = readFileSync(join(folder, 'src', file), 'utf8').split('\n')
+    kernel.files.set(file, lines)
+    kernel.rest.set(file, code(around(tree)))
+    const all = declarations(tree.program).sort((a, b) => a.from - b.from)
+    all.forEach((one, at) => { one.to = all[at + 1]?.from ?? lines.length; one.file = file })
+    for (const one of all.filter(one => one.name)) kernel.named.set(keyOf(one), [...kernel.named.get(keyOf(one)) ?? [], one])
+  }
+  return kernel
 }
+const keyOf = one => `${one.module}::${one.name}`
+const nameOf = key => key.slice(key.lastIndexOf('::') + 2)
+const moduleOf = key => key.slice(0, key.lastIndexOf('::'))
 
 /** A function, a constant or a type of a module, by its name. */
 const declared = node => {
@@ -48,10 +56,13 @@ const declared = node => {
 const around = node => Array.isArray(node) ? node.filter(one => !declared(one)).map(around)
   : node && typeof node === 'object' ? Object.fromEntries(Object.entries(node).map(([key, value]) => [key, around(value)])) : node
 
-function declarations(node) {
+/** The declarations of a tree, and without a name the line on which each module begins. */
+function declarations(node, module = '') {
   if (!node || typeof node !== 'object') return []
   const own = declared(node)
-  return own ? [{ name: own.name, from: own.position.line - 1, node }] : Object.values(node).flatMap(declarations)
+  if (own) return [{ name: own.name, module, from: own.position.line - 1, node }]
+  const within = node.kind === 'Module' ? node.path.segments.map(one => one._0 ?? one).join('::') : module
+  return [...node.kind === 'Module' ? [{ module: within, from: node.position.line - 1 }] : [], ...Object.values(node).flatMap(one => declarations(one, within))]
 }
 
 const inside = node => node && typeof node === 'object' ? [node, ...Object.values(node).flatMap(inside)] : []
@@ -74,11 +85,11 @@ const BINDS = new Set(['Lambda', 'Let', 'Binding', 'Constructor', 'List', 'Block
 
 /** The functions of `own` that `other` doesn't have and that a call can be replaced by: no recursion, and no name bound
  * inside that an argument could mean something else by. */
-function movedOut(own, other) {
+function movedOut(own, other, module) {
   const found = new Map()
-  for (const [name, all] of own?.named ?? []) {
-    const value = all[0].node.declaration
-    if (all.length > 1 || other?.named.has(name) || value?.kind !== 'Function' || !value.parameters.length) continue
+  for (const [key, all] of [...own.named].filter(([key]) => moduleOf(key) === module)) {
+    const [name, value] = [nameOf(key), all[0].node.declaration]
+    if (all.length > 1 || other.named.has(key) || value?.kind !== 'Function' || !value.parameters.length) continue
     const nodes = inside(value.body)
     if (nodes.some(node => BINDS.has(node.kind) || isName(node, new Set([name])))) continue
     const parameters = value.parameters.map(one => one.name)
@@ -110,31 +121,88 @@ const ordered = node => isChain(node) ? { op: node.op, all: chain(node, node.op)
   : Array.isArray(node) ? node.map(ordered)
     : node && typeof node === 'object' ? Object.fromEntries(Object.entries(node).map(([key, value]) => [key, ordered(value)])) : node
 
-/** Whether the declarations `a` of `old` and `b` of `now` say the same. */
-function same(a, b, moved) {
+/** Whether both kernels say the same under `key`. */
+function same(old, now, key) {
   const said = (all, own) => all.map(one => meaning(one.node, own)).join()
-  return a && b && (said(a, NONE) === said(b, NONE) || said(a, moved.old) === said(b, moved.now))
+  const [a, b] = [old.named.get(key), now.named.get(key)]
+  return said(a, NONE) === said(b, NONE) || said(a, movedOut(old, now, moduleOf(key))) === said(b, movedOut(now, old, moduleOf(key)))
 }
 const NONE = new Map()
 
+// The same function under another name --------------------------------------------------------------------------------
+
+const wordsOf = source => source.match(/\w+|[^\w\s]/g) ?? []
+/** How much of two texts is the same words, from 0 to 1. */
+function alike(a, b) {
+  const left = Map.groupBy(wordsOf(b), word => word)
+  const shared = wordsOf(a).filter(word => left.get(word)?.pop() !== undefined)
+  return 2 * shared.length / (wordsOf(a).length + wordsOf(b).length)
+}
+
+/** The functions that went, each with the one of its module that came and says the most of what it said. */
+function renamed(old, now) {
+  const only = (own, other) => [...own.named.keys()].filter(key => !other.named.has(key))
+  const pairs = only(old, now).flatMap(gone => only(now, old).filter(came => moduleOf(came) === moduleOf(gone))
+    .map(came => ({ gone, came, share: alike(text(old, gone), text(now, came)) }))).filter(pair => pair.share > SAME_FUNCTION).sort((a, b) => b.share - a.share)
+  const taken = new Set()
+  return pairs.filter(({ gone, came }) => !taken.has(gone) && !taken.has(came) && taken.add(gone) && taken.add(came))
+}
+const SAME_FUNCTION = 0.5
+
+/** The kernel in `folder` with the names that `now` has for the same functions. */
+function underNewNames(folder, now) {
+  const old = read(folder)
+  const pairs = renamed(old, now)
+  if (pairs.length === 0) return old
+  const copy = join(trial, 'before')
+  cpSync(join(folder, 'src'), join(copy, 'src'), { recursive: true })
+  for (const [file, lines] of old.files) writeFileSync(join(copy, 'src', file), pairs.reduce((source, pair) => withName(source, old, file, pair), lines.join('\n')))
+  return read(copy)
+}
+
+function withName(source, old, file, { gone, came }) {
+  const elsewhere = source.replaceAll(new RegExp(`\\b${gone}\\b`, 'g'), came)
+  return old.named.get(gone)[0].file === file ? elsewhere.replaceAll(new RegExp(`(?<!::)\\b${nameOf(gone)}\\b`, 'g'), nameOf(came)) : elsewhere
+}
+
 // Putting one part back -----------------------------------------------------------------------------------------------
 
-const text = (module, all) => all.map(one => module.lines.slice(one.from, one.to).join('\n')).join('\n')
+const text = (kernel, key) => kernel.named.get(key).map(one => kernel.files.get(one.file).slice(one.from, one.to).join('\n')).join('\n')
 
-/** The module `now` with other text for its declaration `name`. */
-function withText(now, name, source) {
-  const [first, ...others] = now.named.get(name)
-  const gone = new Set([first, ...others].flatMap(one => Array.from({ length: one.to - one.from }, (_, at) => one.from + at)))
-  return now.lines.map((line, at) => at === first.from ? source : gone.has(at) ? undefined : line).filter(line => line !== undefined).join('\n')
+/** The files of `now` with other text for the declarations that `changes` names. One that `now` lacks goes to the top of
+ * its module, and its whole file comes back when no module of that name is left. */
+function withTexts(now, changes, old) {
+  const files = new Map([...now.files].map(([file, lines]) => [file, [...lines]]))
+  for (const key of changes.keys()) for (const one of now.named.get(key) ?? []) files.get(one.file).fill(undefined, one.from, one.to)
+  const order = [...changes].sort(([a], [b]) => now.named.has(b) - now.named.has(a))
+  for (const [key, source] of order) {
+    const at = (now.named.get(key) ?? topOf(now, moduleOf(key)))?.[0]
+    if (!at) { files.set(`gone_${old.named.get(key)[0].file}`, old.files.get(old.named.get(key)[0].file)); continue }
+    const lines = files.get(at.file)
+    lines[at.from] = now.named.has(key) ? source : [source, lines[at.from]].filter(line => line !== undefined).join('\n')
+    if (old?.named.has(key)) lines[0] = withImports(lines[0], now.files.get(at.file), old.files.get(old.named.get(key)[0].file))
+  }
+  return [...files].map(([file, lines]) => [file, lines.filter(line => line !== undefined).join('\n')])
 }
+const topOf = (kernel, module) => [...kernel.named].filter(([key]) => moduleOf(key) === module).map(([, all]) => all).sort(([a], [b]) => a.from - b.from)[0]
+
+/** What a file imports, one name each. */
+const imports = lines => lines.flatMap((line, at) => {
+  const from = /^import (\S+)$/.exec(line)?.[1]
+  const names = lines.slice(at + 1, lines.findIndex((next, to) => to > at && !/^\s+\S/.test(next))).join(' ').trim()
+  return !from ? [] : names ? names.split(/\s+/).map(name => `import ${from}\n    ${name}`) : [`import ${from}`]
+})
+/** The first line of a file followed by the imports that it had and lost. */
+const withImports = (line, now, old) => [line, ...imports(old).filter(one => !imports(now).includes(one) && !line.includes(one))].join('\n')
 
 /** Reads modules that may not parse. */
 const trial = mkdtempSync(join(tmpdir(), 'osprey-kernel-part-'))
 process.on('exit', () => rmSync(trial, { recursive: true, force: true }))
-function understood(source, name) {
+/** The tree of a declaration with `source` for its text. */
+function understood(kernel, key, source) {
   const file = join(trial, 'part.ospml')
-  writeFileSync(file, source)
-  try { return declarations(parsed(file).program).filter(one => one.name === name).map(one => code(one.node)).join() } catch { return undefined }
+  writeFileSync(file, new Map(withTexts(kernel, new Map([[key, source]]))).get(kernel.named.get(key)[0].file))
+  try { return declarations(parsed(file).program).filter(one => one.name && keyOf(one) === key).map(one => code(one.node)).join() } catch { return undefined }
 }
 
 /** Where a word or a sign begins or ends in `source`. */
@@ -145,17 +213,17 @@ const first = (list, attempt) => { for (const one of list) { const found = attem
 
 /** The conditions of a declaration that stand beside another one: each with its text, and the declaration without it.
  * The parser says where a condition ends: the tree without that text lacks the condition and nothing else. */
-function conditions(module, name) {
-  const [one, ...others] = module.named.get(name)
+function conditions(kernel, key) {
+  const [one, ...others] = kernel.named.get(key)
   if (others.length > 0) return []
-  const own = text(module, [one])
+  const own = text(kernel, key)
   const line = own.split('\n').reduce((all, line) => [...all, all.at(-1) + line.length + 1], [0])
   return inside(one.node).filter(isChain).flatMap(node => {
     const sign = line[node.position.line - 1 - one.from] + node.position.column
     const without = side => code(rebuilt(one.node, own => code(own) === code(node) ? own[side] : undefined))
     const cut = (start, end, kept, value, condition) => {
       const source = own.slice(0, start) + own.slice(end)
-      return understood(withText(module, name, source), name) === without(kept) ? { op: node.op, code: code(condition), value: value.trim(), source } : undefined
+      return understood(kernel, key, source) === without(kept) ? { op: node.op, code: code(condition), value: value.trim(), source } : undefined
     }
     return [first(edges(own).filter(end => end > sign + 2), end => cut(sign, end, 'left', own.slice(sign + 2, end), node.right)),
       first(edges(own).filter(start => start < sign).reverse(), start => cut(start, sign + 2, 'right', own.slice(start, sign), node.left))].filter(Boolean)
@@ -173,19 +241,19 @@ const putAt = (tree, [key, ...rest], value) => key === undefined ? value
   : Array.isArray(tree) ? tree.map((one, at) => String(at) === key ? putAt(one, rest, value) : one) : { ...tree, [key]: putAt(tree[key], rest, value) }
 
 /** The declaration with a condition that it lost, beside the ones that took its place. */
-function regained(old, now, name, lost) {
-  const [one] = now.named.get(name)
-  const path = place(old.named.get(name)[0].node, lost.code)
+function regained(old, now, key, lost) {
+  const [one] = now.named.get(key)
+  const path = place(old.named.get(key)[0].node, lost.code)
   const held = path && node(one.node, path)
   if (!held) return undefined
-  const own = text(now, [one])
+  const own = text(now, key)
   const wanted = code(putAt(one.node, path, { kind: 'Binary', op: lost.op, left: held, right: JSON.parse(lost.code) }))
   const marks = [...new Set(edges(own))]
   const ends = marks.filter(at => own[at] === '\n' || at === own.trimEnd().length)
   const pairs = [...ends, ...marks].flatMap(end => marks.filter(start => start < end).map(start => [start, end]))
   return first(pairs, ([start, end]) => {
     const source = `${own.slice(0, start)}(${own.slice(start, end)}) ${lost.op} (${lost.value})${own.slice(end)}`
-    return understood(withText(now, name, source), name) === wanted ? source : undefined
+    return understood(now, key, source) === wanted ? source : undefined
   })
 }
 
@@ -208,117 +276,210 @@ function differences(old, now) {
 const run = (command, args) => new Promise(done => execFile(command, args, { encoding: 'utf8', maxBuffer: 1 << 28, timeout: TOO_LONG },
   (error, stdout) => done({ failed: error !== null, stdout })))
 
-/** Whether a test of the new kernel fails once `files` replace the new sources. Undefined when they don't compile together. */
-async function noticed(files) {
+/** What `ask` says about the new kernel and its tests with `files` for its sources. */
+async function tried(files, ask) {
   const root = mkdtempSync(join(tmpdir(), 'osprey-kernel-old-'))
   try {
     for (const folder of ['src', 'tests']) cpSync(join(after, folder), join(root, folder), { recursive: true })
+    for (const name of files.length > 0 ? sources(join(root, 'src')).filter(name => !UNTRUSTED.has(name)) : []) rmSync(join(root, 'src', name))
     for (const [name, source] of files) writeFileSync(join(root, 'src', name), source)
-    const built = await run(compiler, [join(root, 'tests'), '--compile', '-o', join(root, 'suite')])
-    if (built.failed) return undefined
-    return /^not ok /m.test((await run(join(root, 'suite'), [])).stdout)
+    return await ask(root)
   } finally { rmSync(root, { recursive: true, force: true }) }
 }
 
+/** Whether a test of the new kernel fails once `files` replace the new sources. Undefined when they don't compile together. */
+const noticed = files => tried(files, async root => {
+  const built = await run(compiler, [join(root, 'tests'), '--compile', '-o', join(root, 'suite')])
+  return built.failed ? undefined : /^not ok /m.test((await run(join(root, 'suite'), [])).stdout)
+})
+const compiles = files => tried(files, async root => !(await run(compiler, [join(root, 'tests'), '--check'])).failed)
+
+/** The declarations that went and that `source`, in the module of `key`, can't do without. */
+function needed(old, now, key, source, found = new Map()) {
+  for (const gone of [...old.named.keys()].filter(gone => !now.named.has(gone) && !found.has(gone) && speaksOf(source, moduleOf(key), gone))) {
+    found.set(gone, text(old, gone))
+    needed(old, now, gone, text(old, gone), found)
+  }
+  return found
+}
+const speaksOf = (source, module, key) => new RegExp(['', module].includes(moduleOf(key)) ? `\\b${nameOf(key)}\\b` : `\\b${key}\\b`).test(source)
+const withPart = (old, now, key, source) => withTexts(now, new Map([[key, source], ...needed(old, now, key, source)]), old)
+
 /** The parts of a changed declaration, each put back by itself. */
-function pieces(name, old, now, key) {
-  const what = `${name}: ${key}`
-  const put = (part, source) => ({ what: `${what}${part}`, name, now, key, files: [[name, withText(now, key, source)]] })
+function pieces(old, now, key) {
+  const what = shown(now, key)
+  const put = (part, source) => ({ what: `${what}${part}`, key, files: withPart(old, now, key, source) })
   const [was, is] = [conditions(old, key), conditions(now, key)]
   const has = (all, one) => all.some(other => other.code === one.code)
   const standing = new Set(inside(now.named.get(key)[0].node).map(one => code(one)))
   const lost = was.filter(one => !has(is, one) && !standing.has(one.code)).map(one => [one, regained(old, now, key, one)])
   const gained = is.filter(one => !has(was, one)).map(one => put(` without \`${one.value}\``, one.source))
-  const runs = differences(text(old, old.named.get(key)), text(now, now.named.get(key)))
-  const back = ats => runs.map(([a, b], at) => ats.includes(at) ? a : b).join('')
-  const meant = source => understood(withText(now, key, source), key)
-  const own = now.named.get(key).map(one => code(one.node)).join()
-  const words = runs.map(([a, b], at) => a === b || meant(back([at])) === own ? -1 : at).filter(at => at >= 0)
-  const each = words.map(at => ({ ...put(` with \`${runs[at][0].trim()}\` for \`${runs[at][1].trim()}\``, back([at])), at, back }))
-  return [put('', text(old, old.named.get(key))), ...lost.filter(([, source]) => source).map(([one, source]) => put(` with \`${one.value}\``, source)),
-    ...gained, ...(words.length > 1 ? each : [])]
+  return [{ ...put('', text(old, key)), whole: true }, ...lost.filter(([, source]) => source).map(([one, source]) => put(` with \`${one.value}\``, source)),
+    ...gained, ...wordings(old, now, key, put)]
 }
 
-/** What each declaration that stands in both kernels, and differs, was. */
-function parts([name, old, now]) {
-  if (!old || !now) return []
-  const moved = { old: movedOut(old, now), now: movedOut(now, old) }
-  const both = [...now.named.keys()].filter(key => old.named.has(key) && !same(old.named.get(key), now.named.get(key), moved))
-  return both.flatMap(key => pieces(name, old, now, key))
+/** The places where the words of a changed declaration differ, each put back by itself. */
+function wordings(old, now, key, put) {
+  const runs = differences(text(old, key), text(now, key))
+  const back = ats => runs.map(([a, b], at) => ats.includes(at) ? a : b).join('')
+  const own = now.named.get(key).map(one => code(one.node)).join()
+  const words = runs.map(([a, b], at) => a === b || understood(now, key, back([at])) === own ? -1 : at).filter(at => at >= 0)
+  const each = words.map(at => ({ ...put(` with \`${runs[at][0].trim()}\` for \`${runs[at][1].trim()}\``, back([at])), at, back, put }))
+  return words.length > 1 ? each : []
+}
+
+/** A declaration as its file and its name say, with its module where the file has several. */
+function shown(kernel, key) {
+  const [{ file }] = kernel.named.get(key)
+  const modules = new Set([...kernel.named].filter(([, [one]]) => one.file === file).map(([key]) => moduleOf(key)).filter(Boolean))
+  return `${file}: ${modules.size > 1 ? key : nameOf(key)}`
 }
 
 /** The parts of a declaration that don't compile by themselves, put back together. */
 function together(list, answers) {
-  const tried = [...Map.groupBy(list.filter(one => one.back), one => `${one.name}: ${one.key}`)]
-  const left = tried.map(([what, all]) => [what, all, all.filter(one => answers.get(one.what) === undefined)])
-  return left.filter(([, all, some]) => some.length > 0 && some.length < all.length).map(([what, , all]) => {
-    const [{ name, now, key, back }] = all
-    return { what: `${what} with its parts that need each other`, files: [[name, withText(now, key, back(all.map(one => one.at)))]] }
-  })
+  const tried = [...Map.groupBy(list.filter(one => one.back), one => one.key).values()]
+  const left = tried.map(all => [all, all.filter(one => answers.get(one.what) === undefined)])
+  return left.filter(([all, some]) => some.length > 0 && some.length < all.length)
+    .map(([, all]) => all[0].put(' with its parts that need each other', all[0].back(all.map(one => one.at))))
+}
+
+/** The answer for a declaration that doesn't compile as it was among the new ones: it goes back with the fewest of the
+ * other changed ones that make it compile. */
+async function withFewest(old, now, key, changed) {
+  const back = keys => withTexts(now, new Map(keys.flatMap(one => [[one, text(old, one)], ...needed(old, now, one, text(old, one))])), old)
+  if (!await compiles(back(changed))) return undefined
+  let kept = changed
+  for (const one of changed.filter(one => one !== key)) {
+    const fewer = kept.filter(other => other !== one)
+    if (await compiles(back(fewer))) kept = fewer
+  }
+  return noticed(back(kept))
+}
+
+/** The answer for the first way of taking a part out that compiles. */
+async function answered({ files, ways = [files] }) {
+  for (const way of ways) {
+    const answer = await noticed(way)
+    if (answer !== undefined) return answer
+  }
 }
 
 async function every(list) {
   const answers = new Map()
   const queue = [...list]
-  const worker = async () => { for (let one = queue.shift(); one; one = queue.shift()) answers.set(one.what, await noticed(one.files)) }
+  const worker = async () => { for (let one = queue.shift(); one; one = queue.shift()) answers.set(one.what, await answered(one)) }
   await Promise.all(Array.from({ length: Math.min(queue.length, Math.max(1, availableParallelism() >> 1)) }, worker))
   return answers
 }
 
-/** Whether every function that is only in one of the kernels is a piece of one that is in both. */
-const onlyMoved = ([, old, now]) => old && now && [[old, now, movedOut(old, now)], [now, old, movedOut(now, old)]]
-  .every(([own, other, moved]) => [...own.named.keys()].every(key => other.named.has(key) || moved.has(key)))
-
-async function compared() {
-  const modules = [...new Set([...sources(join(before, 'src')), ...sources(join(after, 'src'))])].filter(name => !UNTRUSTED.has(name))
-  const changed = modules.map(name => [name, read(join(before, 'src'), name), read(join(after, 'src'), name)]).filter(([, old, now]) => old?.code !== now?.code)
-  const list = changed.flatMap(parts)
-  // Modules that changed around their declarations, or that came or went, are left to the whole kernel's answer.
-  const beyond = changed.some(one => !onlyMoved(one) || one[1].rest !== one[2].rest)
-  if (list.length === 0 && !beyond) return console.log(`kernel change: ${changed.length === 0 ? 'no trusted module changed' : 'the trusted modules say what they said'}`)
-  const whole = { what: 'the kernel as it was', files: changed.filter(([, old]) => old).map(([name, old]) => [name, old.lines.join('\n')]) }
-  const alone = await every([...list, whole])
-  const answers = new Map([...alone, ...await every(together(list, alone))])
-  judge(changed.map(([name]) => name).join(', '), answers, whole.what, beyond)
+/** The declarations that came and are not a piece of one that says what it said. */
+function came(old, now, changed) {
+  const fresh = [...now.named.keys()].filter(key => !old.named.has(key))
+  const uses = (from, key) => from !== key && speaksOf(text(now, from), moduleOf(from), key)
+  const callers = key => [...now.named.keys()].filter(from => uses(from, key))
+  const piece = key => movedOut(now, old, moduleOf(key)).has(nameOf(key)) && !callers(key).some(from => changed.includes(from) || fresh.includes(from))
+  const entry = existsSync(join(before, 'src/main.ospml')) ? readFileSync(join(before, 'src/main.ospml'), 'utf8') : ''
+  const entered = [...old.named.keys()].filter(key => !now.named.has(key) && speaksOf(entry, undefined, key))
+  return { fresh: fresh.filter(key => !piece(key)), uncalled: [...entered, ...fresh.filter(key => callers(key).length === 0)] }
 }
 
-function judge(names, answers, whole, beyond) {
-  const missed = [...answers].filter(([what, answer]) => answer === false && what !== whole).map(([what]) => what)
-  const undecided = beyond || [...answers.values()].includes(undefined)
-  if (missed.length === 0 && (!undecided || answers.get(whole) === true)) return console.log(`kernel change: ${names} changed, and the tests refuse what was there before (${answers.size} parts)`)
-  const why = missed.length > 0 ? `no test fails with ${missed.join(' or ')} as it was` : 'no test that compiles against the kernel as it was fails on it'
+async function compared() {
+  const now = read(after)
+  const old = underNewNames(before, now)
+  const changed = [...now.named.keys()].filter(key => old.named.has(key) && !same(old, now, key))
+  const { fresh, uncalled } = came(old, now, changed)
+  const files = [...new Set([...old.rest.keys(), ...now.rest.keys()])].sort()
+  const around = files.filter(file => old.rest.get(file) !== now.rest.get(file))
+  const names = [...new Set([...[...changed, ...fresh].map(key => now.named.get(key)[0].file), ...around])].sort().join(', ')
+  if (!names) return console.log('kernel change: the trusted modules say what they said')
+  const list = [...changed.flatMap(key => pieces(old, now, key)), ...fresh.flatMap(key => weaker(now, key))]
+  // What stands around the declarations, and a new one that no trusted code calls or a gone one that
+  // the entry called, are left to the whole kernel's answer.
+  const whole = around.length > 0 || uncalled.length > 0 ? [{ what: `${names} all together`, files: [...old.files].map(([file, lines]) => [file, lines.join('\n')]), whole: true }] : []
+  const alone = await every([...list, ...whole])
+  for (const one of list.filter(one => one.whole && alone.get(one.what) === undefined)) alone.set(one.what, await withFewest(old, now, one.key, changed))
+  judge(names, new Map([...alone, ...await every(together(list, alone))]), [...list, ...whole].filter(one => one.whole).map(one => one.what))
+}
+
+/** Every part needs a test that misses it, and every declaration needs an answer. */
+function judge(names, answers, wholes) {
+  const missed = [...answers].filter(([, answer]) => answer === false).map(([what]) => what)
+  const open = wholes.filter(what => answers.get(what) === undefined)
+  if (missed.length + open.length === 0) return console.log(`kernel change: ${names} changed, and the tests refuse what was there before (${answers.size} parts)`)
+  const why = missed.length > 0 ? `no test fails with ${missed.join(' or ')} as it was` : `the tests don't compile with ${open.join(' or ')} as it was, so none of them can tell the two apart`
   console.error(`FAIL: ${names} changed in the trusted kernel, and ${why}. ${HOW}`)
   process.exitCode = 1
 }
 
-/** What takes one check out of a declaration: a condition gone, or a refusal whose condition always holds. */
-function weaker(name, module, key) {
-  const [one] = module.named.get(key)
-  const own = text(module, [one])
-  const refusals = inside(one.node).filter(refuses).flatMap(match => {
-    const holds = match.arms.find(arm => !isError(arm.body)).pattern._0._0
-    const wanted = code(rebuilt(one.node, node => code(node) === code(match) ? { ...match, value: { kind: 'Bool', _0: holds } } : undefined))
-    const marks = [...own.matchAll(/\bmatch\b/g)].map(found => found.index + 5)
-    const always = first(marks, start => first(edges(own).filter(end => end > start), end => {
-      const source = `${own.slice(0, start)} ${holds}${own.slice(end)}`
-      return understood(withText(module, key, source), key) === wanted ? { value: own.slice(start, end).trim(), source } : undefined
-    }))
-    return always ? [{ value: `the refusal unless \`${always.value}\` is ${holds}`, source: always.source }] : []
-  })
-  const all = [...conditions(module, key).map(one => ({ value: `\`${one.value}\``, source: one.source })), ...refusals]
-  return all.map(({ value, source }) => ({ what: `${name}: ${key} without ${value}`, files: [[name, withText(module, key, source)]] }))
+/** What takes one check out of a declaration: a condition gone, a refusal whose condition always holds, or a branch that
+ * refuses and now accepts. */
+function weaker(kernel, key) {
+  const put = source => withTexts(kernel, new Map([[key, source]]))
+  const single = [...conditions(kernel, key).map(one => ({ value: `\`${one.value}\``, source: one.source })), ...always(kernel, key)]
+  return [...single.map(({ value, source }) => ({ what: `${shown(kernel, key)} without ${value}`, files: put(source) })),
+    ...branches(kernel, key).map(({ value, texts }) => ({ what: `${shown(kernel, key)} without ${value}`, ways: texts.map(put) }))]
 }
 const isError = node => node?.kind === 'TypeConstructor' && node.name === 'Error'
 const refuses = node => node.kind === 'Match' && node.arms.length === 2 && node.arms.every(arm => arm.pattern?._0?.kind === 'Bool') && node.arms.filter(arm => isError(arm.body)).length === 1
 
+/** Where a declaration refuses unless something holds: by a match, or by a call of a function that does nothing else. */
+function always(kernel, key) {
+  const [{ node: tree }] = kernel.named.get(key)
+  const own = text(kernel, key)
+  const matches = inside(tree).filter(refuses).map(match => ({ match, holds: match.arms.find(arm => !isError(arm.body)).pattern._0._0, held: match.value, field: 'value', sign: /\bmatch\b/g }))
+  const calls = inside(tree).filter(node => node.kind === 'Call' && gates(kernel).has(node.function?._0) && node.arguments[0]?.kind !== 'Bool')
+    .map(match => ({ match, holds: true, held: match.arguments[0], sign: new RegExp(`\\b${match.function._0}\\s*\\(`, 'g') }))
+  return [...matches, ...calls].flatMap(({ match, holds, field, sign }) => {
+    const constant = { kind: 'Bool', _0: holds }
+    const changed = field ? { ...match, value: constant } : { ...match, arguments: [constant, ...match.arguments.slice(1)] }
+    const wanted = code(rebuilt(tree, node => code(node) === code(match) ? changed : undefined))
+    const starts = [...own.matchAll(sign)].map(found => found.index + found[0].length)
+    const found = first(starts, start => first(edges(own).filter(end => end > start), end => {
+      const source = `${own.slice(0, start)} ${holds}${own.slice(end)}`
+      return understood(kernel, key, source) === wanted ? { value: `the refusal unless \`${own.slice(start, end).trim()}\` is ${holds}`, source } : undefined
+    }))
+    return found ? [found] : []
+  })
+}
+
+/** The functions that refuse unless their first argument holds. */
+const gates = kernel => new Set([...kernel.named].filter(([, [one]]) => refuses(one.node.declaration?.body ?? {}) &&
+  one.node.declaration.body.value._0 === one.node.declaration.parameters?.[0]?.name).map(([key]) => nameOf(key)))
+
+const ARM = /^(\s*)(.*?=>)\s*(.+)$/
+/** The branches that refuse, each with texts in which it accepts: with what another branch answers, or with anything that
+ * the declaration has at hand. One that hands on a refusal it was given is judged where that refusal is made. */
+function branches(kernel, key) {
+  const lines = text(kernel, key).split('\n')
+  const names = kernel.named.get(key)[0].node.declaration?.parameters?.map(one => one.name) ?? []
+  const wins = [...new Set(lines.flatMap(line => line.match(/Success ?\(value = .*\)/) ?? []))]
+  return lines.flatMap((line, at) => {
+    const [, indent, head, body] = ARM.exec(line) ?? []
+    const refused = /^Error ?\(/.test(body)
+    if (!(refused && !/^(Error|true|false)\b/.test(head)) && body !== 'false') return []
+    const answers = refused ? [...siblings(lines, at, indent), ...wins, ...names.map(name => `Success(value = ${name})`)] : ['true']
+    return [{ value: `the refusal in \`${line.trim()}\``, texts: answers.map(answer => lines.with(at, `${indent}${head} ${answer}`).join('\n')) }]
+  })
+}
+
+/** What the branches of the same match answer on their own line, other than a refusal. */
+function siblings(lines, at, indent) {
+  const outside = line => line.trim() !== '' && line.search(/\S/) < indent.length
+  const from = lines.findLastIndex((line, to) => to < at && outside(line))
+  const to = lines.findIndex((line, to) => to > at && outside(line))
+  const arms = lines.slice(from + 1, to < 0 ? undefined : to).map(line => ARM.exec(line)).filter(arm => arm?.[1] === indent)
+  return arms.map(arm => arm[3]).filter(body => !/^Error ?\(/.test(body))
+}
+
 async function dropped() {
   if (await noticed([]) !== false) throw new Error('the kernel\'s own tests must compile and pass before a check is taken out')
-  const names = sources(join(after, 'src')).filter(name => !UNTRUSTED.has(name) && (only.length === 0 || only.includes(name)))
-  const list = names.flatMap(name => { const module = read(join(after, 'src'), name); return [...module.named.keys()].flatMap(key => weaker(name, module, key)) })
+  const kernel = read(after)
+  const list = [...kernel.named.keys()].filter(key => only.length === 0 || only.includes(kernel.named.get(key)[0].file)).flatMap(key => weaker(kernel, key))
   const answers = [...await every(list)]
-  const missed = answers.filter(([, answer]) => answer === false).map(([what]) => what)
-  console.log([...missed.map(what => `no test fails: ${what}`), `${answers.length} checks taken out, ${missed.length} not missed, ${answers.filter(([, answer]) => answer === undefined).length} don't compile`].join('\n'))
-  process.exitCode = missed.length > 0 ? 1 : 0
+  const those = answer => answers.filter(one => one[1] === answer).map(([what]) => what)
+  console.log([...those(false).map(what => `no test fails: ${what}`), ...those(undefined).map(what => `can't be taken out: ${what}`),
+    `${answers.length} checks taken out, ${those(false).length} not missed, ${those(undefined).length} don't compile`].join('\n'))
+  process.exitCode = those(false).length > 0 ? 1 : 0
 }
 
 await (before === '--each' ? dropped() : compared())

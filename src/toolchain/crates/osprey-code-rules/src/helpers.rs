@@ -34,7 +34,7 @@ impl<'f> Helpers<'f> {
         let mut counts = Counts::new();
         for (file, body) in bodies {
             if self.askers.contains(&body.name) {
-                let (all, exact) = Asked::by(&body.steps, file, &self).whole();
+                let [_, (all, exact)] = Asked::by(&body.steps, file, &self).asks();
                 let own = counts.entry(body.name.as_str()).or_default();
                 own.push((*file, (all.max(1), exact)));
             }

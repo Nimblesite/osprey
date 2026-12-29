@@ -88,6 +88,9 @@ impl<'p> Scan<'p> {
                 .collect();
             let _done = self.frames.pop();
             ways = self.ways(next);
+            if hidden.iter().all(|(_, held)| held.is_none()) {
+                self.sweep_after_statement(&mut ways);
+            }
         }
         for way in &mut ways {
             restore(&hidden, way);
@@ -299,7 +302,7 @@ impl<'p> Scan<'p> {
     }
 
     /// Notes that the `try` around here may be left with things as at `at`.
-    fn may_throw(&mut self, at: &Point) {
+    pub(super) fn may_throw(&mut self, at: &Point) {
         let Some(outer) = self.thrown.last().map(|(outer, _)| *outer) else {
             return;
         };
@@ -370,7 +373,7 @@ pub(super) fn restore(hidden: &[Hidden], at: &mut Point) {
 
 /// Gives back the names of `before` that code since then had others for.
 pub(super) fn unhidden(before: &Point, at: &mut Point) {
-    for (name, objs) in &before.heap.names {
+    for (name, objs) in before.heap.names.iter() {
         if !at.heap.names.contains_key(name) {
             let _none = at.heap.names.insert(name.clone(), objs.clone());
         }

@@ -19,6 +19,7 @@ mod rust_sizes;
 mod rust_term;
 mod script;
 mod script_flow;
+mod subjects;
 pub(crate) mod term;
 mod tests_kept;
 mod tree;
@@ -248,6 +249,8 @@ pub(crate) struct Tree {
     pub ships: BTreeMap<String, BTreeSet<u64>>,
     /// The functions that each of them calls, by its file and its name.
     pub calls: BTreeMap<(String, String), BTreeSet<String>>,
+    /// Every file it has, whatever its language.
+    pub files: BTreeSet<String>,
     /// The packages of its Rust files.
     pub homes: BTreeMap<String, String>,
 }

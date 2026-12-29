@@ -207,6 +207,101 @@ fn a_test_goes_only_when_every_function_it_calls_is_gone() {
     );
 }
 
+/// `check` asks `guard`, `lone` is called by tests alone, and `refuses` asks much about `check` and one thing about `guard`.
+const GUARDED: &str = "pub fn check(x: u8) -> bool { guard(x) }\npub fn guard(x: u8) -> bool { x < 9 }\npub fn lone(x: u8) -> u8 { x * 2 }\n";
+const REFUSES: &str = "#[test]\nfn refuses() { assert_eq!(check(1), Ok(2)); assert_eq!(check(10), Err(3)); assert_eq!(check(9), Ok(10)); let held = guard(3); assert!(held.is_ok()); }\n";
+const DOUBLES: &str = "#[test]\nfn doubles() { assert_eq!(lone(3), 6); assert_eq!(lone(0), 0); }\n";
+
+/// What the report says when a change of `GUARDED` leaves `code` and `tests`.
+fn guarded(code: &str, tests: &[&str]) -> (String, bool) {
+    let files = |code, tests| [MANIFEST, ("c/src/lib.rs", code), ("c/tests/k.rs", tests)];
+    let base = [REFUSES, DOUBLES].concat();
+    compare(&files(GUARDED, &base), &files(code, &tests.concat()), "")
+}
+
+#[test]
+fn a_test_keeps_every_question_about_a_function_that_stays() {
+    let gone = "pub fn check(x: u8) -> bool { x < 9 }\npub fn lone(x: u8) -> u8 { x * 2 }\n";
+    let rest = REFUSES.replace(" let held = guard(3); assert!(held.is_ok());", "");
+    let (report, held) = guarded(gone, &[&rest, DOUBLES]);
+    assert!(held, "only the question about `guard` went:\n{report}");
+    for less in [
+        "#[test]\nfn refuses() { assert!(check(1).is_ok()); }\n".to_owned(),
+        rest.replace(" assert_eq!(check(9), Ok(10));", ""),
+        rest.replace("assert_eq!(check(9), Ok(10))", "assert!(check(9).is_ok())"),
+    ] {
+        let (report, held) = guarded(gone, &[&less, DOUBLES]);
+        let named = report.contains("refuses: this test asked 3 things");
+        assert!(!held && named, "{less}\n{report}");
+    }
+}
+
+/// `GUARDED` with `twice` where `lone` was, and new tests about it: one that asks little, and one that asks as much.
+const TWICE: &str = "pub fn check(x: u8) -> bool { guard(x) }\npub fn guard(x: u8) -> bool { x < 9 }\npub fn twice(x: u8) -> u8 { x + x + 1 }\n";
+const WEAK: &str = "#[test]\nfn adds() { assert!(twice(3) > 6); }\n";
+const ADDS: &str = "#[test]\nfn adds() { assert_eq!(twice(3), 7); assert_eq!(twice(0), 1); }\n";
+const BESIDE: &str = "#[test]\nfn again() { assert_eq!(check(3), 7); assert_eq!(check(0), 1); }\n";
+
+#[test]
+fn a_function_beside_a_new_one_has_only_another_name() {
+    let same = DOUBLES.replace("lone", "twice");
+    let cases = [
+        ("", false),
+        (WEAK, false),
+        (BESIDE, false),
+        (ADDS, true),
+        (&same, true),
+    ];
+    for (tests, right) in cases {
+        let (report, held) = guarded(TWICE, &[REFUSES, tests]);
+        let said = report.contains("doubles: this test is gone");
+        assert!(held == right && said != right, "{tests}\n{report}");
+    }
+}
+
+/// A script test that asks about two files, itself and through a function, and one of the files.
+const READS: &str = "const text = read('scripts/gone.sh');\nfunction graph(made) { assert.match(made, /bash scripts\\/gone\\.sh --all/); assert.match(made, /kept\\.sh/); }\nit('reads', () => { assert.equal(text, 'a'); assert.equal(read('scripts/kept.sh'), 'b'); graph(1); });\nit('only', () => { assert.equal(read('scripts/gone.sh'), 'c'); });\n";
+const LEFT: &str = "function graph(made) { assert.match(made, /kept\\.sh/); }\nit('reads', () => { assert.equal(read('scripts/kept.sh'), 'b'); graph(1); });\n";
+
+/// What the report says when the test file becomes `tests`, and `scripts/gone.sh` goes or doesn't.
+fn reading(tests: &str, goes: bool, moved: &str) -> (String, bool) {
+    let base = [
+        ("scripts/gone.sh", "1"),
+        ("scripts/kept.sh", "2"),
+        ("test/a.test.mjs", READS),
+    ];
+    let now = [
+        ("test/a.test.mjs", tests),
+        ("scripts/kept.sh", "2"),
+        ("scripts/gone.sh", "1"),
+    ];
+    let left = if goes { now.len() - 1 } else { now.len() };
+    compare(&base, now.get(..left).expect("the files"), moved)
+}
+
+#[test]
+fn the_questions_about_a_file_go_with_the_file() {
+    let (report, held) = reading(LEFT, true, "");
+    assert!(held, "what asks about the other file stays:\n{report}");
+    assert!(!reading(LEFT, false, "").1, "the file is still there");
+    let moved = "R090\tscripts/gone.sh\tscripts/new.sh\n";
+    assert!(!reading(LEFT, true, moved).1, "it has another name");
+    for less in [
+        LEFT.replace("assert.match(made, /kept\\.sh/);", ""),
+        LEFT.replace("assert.equal(read('scripts/kept.sh'), 'b');", ""),
+    ] {
+        assert!(!reading(&less, true, "").1, "{less}");
+    }
+}
+
+#[test]
+fn a_test_with_another_name_is_known_by_what_it_says() {
+    let old = "#[test]\nfn a() { assert_eq!(f(1), 2); }\n#[test]\nfn b() { assert_eq!(f(2), 3); assert_eq!(f(3), 4); }\n";
+    let new = old.replace("fn a()", "fn y()").replace("fn b()", "fn x()");
+    assert!(holds(old, &new));
+    assert!(!holds(old, &new.replace(" assert_eq!(f(3), 4);", "")));
+}
+
 /// A test that asks through functions, with what it asks and with less.
 const THROUGH: &str = "#[test]\nfn t() { asks(1); }\nfn asks(x: i64) { assert_eq!(f(x), 2); assert_eq!(f(x + 1), 3); }\n";
 

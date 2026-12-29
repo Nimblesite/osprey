@@ -1,6 +1,6 @@
 //! Function literals in a Dart function ([FLAVOR-DART-COLLECTION-ALIASES]). One
 //! may run at once, later or never, and sees the locals around it change.
-use super::alias_flow::{unhidden, ways_of};
+use super::alias_flow::unhidden;
 use super::alias_frames::Declared;
 use super::alias_frames::Frame;
 use super::alias_heap::Heap;
@@ -16,6 +16,9 @@ use std::rc::Rc;
 /// How many calls of local functions one function's scan follows.
 const FOLLOWED: usize = 400;
 
+/// How often what a literal does may change before what it did also counts.
+const SETTLING: usize = 1;
+
 /// A function literal the scan has met.
 pub(super) struct Literal<'p> {
     pub(super) body: &'p DartFnBody,
@@ -30,11 +33,15 @@ pub(super) struct Literal<'p> {
     held: Vec<String>,
     /// How many frames are around it.
     pub(super) outer: usize,
+    /// What its names hold where it calls something.
+    pub(super) holds: Objs,
+    /// How often it was found to do something else than before.
+    changed: usize,
 }
 
 /// A local function the scan follows from its calls.
 pub(super) struct Active {
-    site: usize,
+    pub(super) site: usize,
     /// What things held where it was entered, and where it was left.
     entered: Vec<Point>,
     left: Vec<Point>,
@@ -81,9 +88,13 @@ impl<'p> Scan<'p> {
         self.quiet = self.quiet.saturating_add(followed);
         let ways = loop {
             let ran = self.ran.clone();
-            let building = Building::of(site, by_name, self.frames.len());
-            self.building.push(building);
+            self.building.push(Building {
+                around: Some(at.heap.names.clone()),
+                ..Building::of(site, by_name, self.frames.len())
+            });
             let ways = self.turns(params, &given, body, runs, at);
+            let building = self.building.last_mut();
+            let holds = building.map(|own| std::mem::take(&mut own.holds));
             let (summary, _) = self.built();
             let literal = Literal {
                 body,
@@ -92,7 +103,9 @@ impl<'p> Scan<'p> {
                 own: self.ran.difference(&ran).copied().collect(),
                 captures: captures.clone(),
                 held: holding.clone(),
-                outer: self.frames.len(),
+                outer: self.scopes(),
+                holds: holds.unwrap_or_default(),
+                changed: 0,
             };
             let same = self.met(site, literal, &ways);
             if same || !by_name {
@@ -137,7 +150,7 @@ impl<'p> Scan<'p> {
     }
 
     /// What each of `params` holds when nothing is known of the calls.
-    fn unknown(&mut self, site: usize, params: &[DartParam]) -> Vec<Objs> {
+    pub(super) fn unknown(&mut self, site: usize, params: &[DartParam]) -> Vec<Objs> {
         let indexes = 0..params.len();
         indexes
             .map(|index| self.param(site, params, index))
@@ -157,7 +170,7 @@ impl<'p> Scan<'p> {
 
     /// Runs `body` from `at` once or, when it runs often, until another turn
     /// leaves nothing new. It may not run at all.
-    fn turns(
+    pub(super) fn turns(
         &mut self,
         params: &'p [DartParam],
         given: &[Objs],
@@ -199,15 +212,30 @@ impl<'p> Scan<'p> {
     /// Keeps what the literal at `site` does; answers whether that was known.
     fn met(&mut self, site: usize, mut literal: Literal<'p>, ways: &[Point]) -> bool {
         let known = self.literals.get(&site);
-        let own = known.into_iter().flat_map(|known| &known.own);
-        literal.own.extend(own);
+        if let Some(known) = known {
+            literal.own.extend(&known.own);
+            literal.holds.extend(&known.holds);
+        }
         let mut heap = Heap::default();
         heap.join(&mut self.things, ways.iter().map(|way| way.heap.clone()));
         let heap = self.touched(&heap, site, &literal.own);
         Rc::make_mut(&mut literal.summary).heaps = vec![heap];
-        let known = self.literals.get(&site);
+        let known = self.literals.get(&site).cloned();
+        if let Some(known) = &known {
+            literal.changed = known.changed;
+            if known.changed > SETTLING {
+                Rc::make_mut(&mut literal.summary).join(self, &known.summary);
+            }
+        }
+        let is_known = known.is_some();
         let same = known.is_some_and(|known| known.summary == literal.summary);
+        self.replays.used.extend(literal.captures.iter().cloned());
+        literal.changed = literal.changed.saturating_add(usize::from(!same));
         let _before = self.literals.insert(site, Rc::new(literal));
+        // Nothing ran one that was not known yet.
+        if is_known && !same {
+            self.does_more(site);
+        }
         same
     }
 
@@ -220,7 +248,7 @@ impl<'p> Scan<'p> {
             _ => false,
         };
         let mut touched = Heap::default();
-        for (name, objs) in &heap.names {
+        for (name, objs) in heap.names.iter() {
             let its: Objs = objs.iter().copied().filter(is_its).collect();
             if !its.is_empty() {
                 let _new = touched.names.insert(name.clone(), its);
@@ -350,32 +378,26 @@ impl<'p> Scan<'p> {
         done.map_or_else(Default::default, |done| (done.answers, done.left))
     }
 
-    /// Runs the literal at `site` as code elsewhere may, now or never.
-    pub(super) fn may_run(&mut self, site: usize, at: &mut Point) {
-        let Some(literal) = self.literals.get(&site).cloned() else {
-            return;
+    /// How many frames there are up to the last that declares names. What the
+    /// expression around a literal reads next is over long before the literal.
+    fn scopes(&self) -> usize {
+        let last = self.frames.iter().rposition(Frame::is_scope);
+        last.map_or(0, |last| last.saturating_add(1))
+    }
+
+    /// Whether code elsewhere may run the literal at `site` here, and that may
+    /// do something: some of the locals it uses hold something.
+    pub(super) fn may_run(&self, site: usize, at: &Point) -> bool {
+        let Some(literal) = self.literals.get(&site) else {
+            return false;
         };
-        let idle = |name: &String| at.heap.names.get(name).is_none_or(Objs::is_empty);
-        let active = self.active.iter().any(|active| active.site == site);
-        if active
-            || self.replaying.contains(&site)
-            || self.frames.len() < literal.outer
-            || literal.captures.iter().all(idle)
-            || self.replayed.get(&site) == Some(&at.heap)
-            || self.hidden_from(site).is_some()
-        {
-            return;
-        }
-        self.age_own(site, at);
-        let given = self.unknown(site, literal.params);
-        self.building
-            .push(Building::of(site, false, self.frames.len()));
-        self.replaying.push(site);
-        let ways = self.turns(literal.params, &given, literal.body, Runs::Often, at);
-        let _done = self.replaying.pop();
-        let _own = self.built();
-        *at = ways_of(ways, &mut self.things).unwrap_or_else(|| at.clone());
-        let _before = self.replayed.insert(site, at.heap.clone());
+        let names = &at.heap.names;
+        let holds = |name: &String| names.get(name).is_some_and(|held| !held.is_empty());
+        literal.captures.iter().any(holds)
+            && !self.active.iter().any(|active| active.site == site)
+            && self.replaying.last() != Some(&site)
+            && self.frames.len() >= literal.outer
+            && self.hidden_from(site).is_none()
     }
 
     /// Keeps, for whoever gets one of the function literals made here, what the

@@ -6,10 +6,11 @@ use crate::Body;
 use std::collections::{BTreeMap, BTreeSet};
 use std::hash::{DefaultHasher, Hash, Hasher};
 
-/// What an assertion asks: the hash of what it says, and whether it pins a value down.
+/// What an assertion asks: the hash of what it says, the names in it, and whether it pins a value down.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct Claim {
     text: u64,
+    names: BTreeSet<String>,
     exact: bool,
 }
 
@@ -17,10 +18,22 @@ impl Claim {
     /// The claim about `terms`.
     pub(crate) fn of(terms: &[&Term], exact: bool) -> Self {
         let mut hasher = DefaultHasher::new();
-        format!("{terms:?}").hash(&mut hasher);
+        let said = format!("{terms:?}");
+        said.hash(&mut hasher);
         let text = hasher.finish();
-        Self { text, exact }
+        let words = said.split(|sign: char| !sign.is_alphanumeric() && sign != '_');
+        let names = words.map(str::to_owned).chain(paths(&said)).collect();
+        Self { text, names, exact }
     }
+}
+
+/// The words in the text of a claim, paths whole, with a pattern's `\/` and `\.` read as what they stand for.
+fn paths(said: &str) -> Vec<String> {
+    let plain = said.replace("\\n", " ").replace('\\', "");
+    let within = |sign: char| sign.is_alphanumeric() || matches!(sign, '_' | '-' | '.' | '/');
+    let words = plain.split(|sign| !within(sign));
+    let words = words.map(|word| word.trim_matches(['.', '/']).to_owned());
+    words.collect()
 }
 
 /// One step of a function.
@@ -171,9 +184,10 @@ fn plus(a: Count, b: Count, times: u64) -> Count {
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub(crate) struct Asked {
     claims: BTreeMap<u64, (bool, u64)>,
-    /// Its calls of functions that ask, and what those ask in all.
-    calls: u64,
-    helped: Count,
+    /// The names in each claim.
+    names: BTreeMap<u64, BTreeSet<String>>,
+    /// The functions that it asks through, each with how often it calls it and what that asks in all.
+    through: BTreeMap<String, (u64, Count)>,
     uses: BTreeSet<String>,
 }
 
@@ -190,10 +204,11 @@ impl Asked {
         for step in steps {
             match step {
                 Step::Asks(claim) => {
+                    drop(self.names.insert(claim.text, claim.names.clone()));
                     let known = self.claims.entry(claim.text).or_insert((claim.exact, 0));
                     known.1 = known.1.max(times);
                 }
-                Step::Call(name) => self.call(helped(name), times),
+                Step::Call(name) => self.call(declared(name), (1, helped(name)), times),
                 Step::When(inner) | Step::Closure(inner) => self.read(inner, helped, times),
                 Step::Loop(more, inner) => {
                     self.read(inner, helped, times.saturating_mul(*more));
@@ -204,16 +219,21 @@ impl Asked {
         }
     }
 
-    fn call(&mut self, asks: Count, times: u64) {
-        self.helped = plus(self.helped, asks, times);
-        self.calls = plus((self.calls, 0), (asks.0.min(1), 0), times).0;
+    fn call(&mut self, name: &str, (calls, asks): (u64, Count), times: u64) {
+        if asks.0 > 0 {
+            let known = self.through.entry(name.to_owned()).or_default();
+            known.0 = plus((known.0, 0), (calls, 0), times).0;
+            known.1 = plus(known.1, asks, times);
+        }
     }
 
     /// Adds what another test of the same name asks.
     pub(crate) fn add(&mut self, other: &Self) {
-        self.calls = self.calls.saturating_add(other.calls);
-        self.helped = plus(self.helped, other.helped, 1);
+        for (name, asks) in &other.through {
+            self.call(name, *asks, 1);
+        }
         self.claims.extend(&other.claims);
+        self.names.extend(other.names.clone());
         self.uses.extend(other.uses.iter().cloned());
     }
 
@@ -222,22 +242,36 @@ impl Asked {
         self.uses.iter().map(String::as_str)
     }
 
-    /// How much it asks by itself, where a call of a function that asks is one question.
-    pub(crate) fn alone(&self) -> Count {
-        plus(self.own(), (self.calls, 0), 1)
+    /// How much it asks by itself, where a call of a function that asks is one question, and how much together with the
+    /// functions that it calls.
+    pub(crate) fn asks(&self) -> [Count; 2] {
+        self.about(&|_| true)
     }
 
-    /// How much it asks together with the functions that it calls.
-    pub(crate) fn whole(&self) -> Count {
-        plus(self.own(), self.helped, 1)
-    }
-
-    fn own(&self) -> Count {
-        let sum = |exact: bool| {
-            let claims = self.claims.values().filter(|(own, _)| *own || !exact);
-            claims.map(|(_, times)| *times).sum::<u64>()
+    /// The same, of the questions that hold a name for which `subject` is true.
+    pub(crate) fn about(&self, subject: &dyn Fn(&str) -> bool) -> [Count; 2] {
+        let speaks = |text: &u64| {
+            self.names
+                .get(text)
+                .is_some_and(|names| names.iter().any(|name| subject(name)))
         };
-        (sum(false), sum(true))
+        let claims = self.claims.iter().filter(|(text, _)| speaks(text));
+        let own = claims.fold((0, 0), |sum, (_, (exact, times))| {
+            plus(sum, (1, u64::from(*exact)), *times)
+        });
+        let calls = self
+            .through
+            .iter()
+            .filter(|(name, _)| subject(name))
+            .map(|(_, asks)| *asks);
+        calls.fold([own, own], |[alone, whole], (calls, asks)| {
+            [plus(alone, (calls, 0), 1), plus(whole, asks, 1)]
+        })
+    }
+
+    /// Whether it makes every claim of `other`, which makes some.
+    pub(crate) fn says(&self, other: &Self) -> bool {
+        !other.claims.is_empty() && other.claims().all(|claim| self.claims.contains_key(&claim))
     }
 
     /// What it says, each claim by its hash.

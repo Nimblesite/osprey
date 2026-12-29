@@ -52,20 +52,30 @@ RECORDED = "[.](expectedoutput|expected)$|/(expected|program)$"
 # The endings of prose, data, recorded answers and what a tool writes.
 DATA = "md|mdx|mdc|txt|json|jsonl|ndjson|lock|patch|csv|vtt|svg|expectedoutput|expected|expectederror|rejected|tex|bib|yml|yaml"
 # A script in another language inside a build file, a workflow or a script: `python3 -c`, `node -e`, `python3 - <<`,
-# `shell: python`, and a script that calls itself data: `python3 steps.txt`.
+# `shell: python`, and a script that calls itself data: `python3 steps.txt`, `python3 < steps`. A command counts as one
+# however its lines are split, quoted, or named by a variable of the same file (`P=python3`).
 HOSTS = "[.](sh|bash|zsh|mk|yml|yaml|py|mjs|cjs|js|mts|cts)$|(^|/)(Makefile|Dockerfile|package.json)[^/]*$"
 INLINE = """
 BEGIN { tool = "((python|ruby|perl|php|lua)[0-9.]*|node|deno|bun|[$][({]?(PYTHON|NODE|RUBY|PERL)[A-Z0-9_]*[)}]?)"
   call = "(^|[^A-Za-z0-9_.-])" tool "([ \\t]+-[A-Za-z0-9_=-]+)*[ \\t]+(-[A-Za-z]*[ceEp]|--eval|--print|-)([^A-Za-z0-9_=-]|$)"
   fed = "[|][ \\t]*" tool "[ \\t]*$|[|][ \\t]+" tool "[ \\t]*[|;&)]|(^|[^A-Za-z0-9_.-])" tool "[ \\t]*<<"
   posing = "(^|[^A-Za-z0-9_.-])(" tool "|bash|zsh|sh|dash)([ \\t]+-[A-Za-z0-9_=-]+)*[ \\t]+[^ \\t|;&<>()]+[.](" DATA ")([^A-Za-z0-9_.-]|$)"
-  hosted = "(^|[^A-Za-z0-9_.-])shell[^A-Za-z0-9 ]?[ \\t]*:[^,}]*" tool "([^A-Za-z0-9_-]|$)" }
+  hosted = "(^|[^A-Za-z0-9_.-])shell[^A-Za-z0-9 ]?[ \\t]*:[^,}]*" tool "([^A-Za-z0-9_-]|$)"
+  given = "(^|[^A-Za-z0-9_.-])" tool "([ \\t]+-[A-Za-z0-9_=-]+)*[ \\t]*<[ \\t]*[^<(& \\t]"
+  named = "(^|[^A-Za-z0-9_])[A-Za-z_][A-Za-z0-9_]*=[^ \\t;&|=]*" tool "([ \\t;&|)]|$)" }
+function plain(text) { gsub("[" QUOTE "\\"]", "", text)
+  if (match(text, named)) { alias = substr(text, RSTART, RLENGTH); sub(/=.*/, "", alias); gsub(/[^A-Za-z0-9_]/, "", alias); known[alias] = 1 }
+  for (alias in known) gsub("[$][({]?" alias "[)}]?([^A-Za-z0-9_]|$)", "python ", text)
+  return text }
 function out() { if (n > 0) print "inline-script | " name " | " n }
-FNR == 1 { out(); n = 0; name = FILENAME; until = ""; open = 0 }
+FNR == 1 { out(); n = 0; name = FILENAME; until = ""; open = 0; held = ""; split("", known) }
 until != "" { n++; line = $0; gsub(/[ \\t]/, "", line); if (line == until) until = ""; next }
 open { n++; if (gsub(QUOTE, "") % 2 == 1) open = 0; next }
 /^[ \\t]*(#|[/][/]|[*])/ { next }
-$0 ~ call || $0 ~ fed || $0 ~ posing || $0 ~ hosted { n++; line = $0
+{ $0 = held $0; held = "" }
+/[\\\\]$/ { held = substr($0, 1, length($0) - 1) " "; next }
+{ seen = plain($0) }
+seen ~ call || seen ~ fed || seen ~ posing || seen ~ hosted || seen ~ given { n++; line = $0
   if (match(line, /<<-?[ \\t]*[^A-Za-z<]*[A-Za-z_]+/)) { until = substr(line, RSTART, RLENGTH); gsub(/[^A-Za-z_]/, "", until) }
   else if (gsub(QUOTE, "", line) % 2 == 1) open = 1 }
 END { out() }"""

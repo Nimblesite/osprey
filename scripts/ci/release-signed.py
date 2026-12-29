@@ -3,8 +3,8 @@
 
 A sign-off is a comment on that commit, one line of it by itself: `SIGN-OFF release <name> PASS @ <the whole SHA>`.
 It counts only just like that, one for each comment, from people who may write to the repository, and never from a comment
-that was edited afterwards. Every other line that starts with SIGN-OFF stops the release, whoever wrote it and however:
-FAIL or BLOCK until the same name says PASS after it, and a line that nobody can read until its comment is gone.
+that was edited afterwards. Every other line that signs, fails or blocks a release stops it, whoever wrote it and however
+they spell it: FAIL or BLOCK until the same name says PASS after it, and a line that nobody can read until its comment is gone.
 The names are taken on trust: all agents write from one account, so nothing here shows that two of them are two agents.
 
 Run: osprey-release scripts/ci/release-signed.py --run, with COMMIT, the comments as GitHub's API gives them in the file
@@ -16,6 +16,9 @@ NEEDED = 2
 WRITERS = "\"OWNER\", \"MEMBER\", \"COLLABORATOR\""
 # An agent's name in this repository: Osprey, its harness and its number.
 AGENT = "Osprey[A-Z][A-Za-z]*[1-9][0-9]*"
+# The words however they are joined: SIGN OFF, SIGNOFF, or with another dash.
+GAP = "[^A-Za-z0-9]"
+SIGN_OFF = f"SIGN{GAP}*OFF"
 SHA = "1234567890abcdef1234567890abcdef12345678"
 
 
@@ -50,9 +53,10 @@ def read(line; alone): . as $comment
   | if (line | test("^SIGN-OFF release {AGENT} PASS @ " + $commit + "$")) and alone then
       select(.created_at == .updated_at and ([.author_association] | inside([{WRITERS}])))
       | {{at: .created_at, name: (line | split(" ")[2]), verdict: "PASS"}}
-    else (line | capture("^[^A-Za-z]*SIGN-OFF +release +(?<name>{AGENT}) +(FAIL|BLOCK)"; "i") // {{name: ("nobody can read: " + line)}}) as $said
+    else (line | capture("{SIGN_OFF}{GAP}+release{GAP}+(?<name>{AGENT}){GAP}+(FAIL|BLOCK)"; "i") // {{name: ("nobody can read: " + line)}}) as $said
       | $comment | stops($said.name) end;
-[.[][] | [.body | split("\\n")[] | rtrimstr("\\r") | select(test("^[^A-Za-z>]*SIGN-OFF"; "i"))] as $lines
+[.[][] | [.body | split("\\n")[] | rtrimstr("\\r") | select(test("^{GAP}*>") | not)
+    | select(test("^{GAP}*{SIGN_OFF}|{SIGN_OFF}{GAP}+release"; "i") or test("(FAIL|BLOCK){GAP}+release|release.*(FAIL|BLOCK)"))] as $lines
   | read($lines[]; ($lines | length) == 1)]
 | group_by(.name | ascii_downcase)[] | sort_by([.at, .verdict != "PASS"]) | last | .name + " " + .verdict
 """
@@ -166,6 +170,18 @@ def blocks():
     ]
 
 
+def spelled():
+    """Blocks in other spellings."""
+    block = f"SIGN-OFF release OspreyPi1 BLOCK @ {SHA}"
+    return [
+        case("a block after other words", [pi(f"Verdict: {block}")], False),
+        case("a block without its dash", [pi(f"SIGN OFF release OspreyPi1 BLOCK @ {SHA}")], False),
+        case("a block in one word", [pi(f"SIGNOFF release OspreyPi1 BLOCK @ {SHA}")], False),
+        case("a block with another dash", [pi(f"SIGN\\u2011OFF release OspreyPi1 BLOCK @ {SHA}")], False),
+        case("a block and nothing about signing", [pi(f"BLOCK release OspreyPi1 @ {SHA}")], False),
+    ]
+
+
 def lifted():
     """A block and the same name's signature, in both orders."""
     block = f"SIGN-OFF release OspreyPi1 BLOCK @ {SHA}"
@@ -173,6 +189,7 @@ def lifted():
         case("a block after its lifting", [signed("OspreyPi1", "PASS", "3"), comment(block, "MEMBER", "1", "4")], False),
         case("a block and its lifting at once", [signed("OspreyPi1", "PASS", "3"), pi(block)], False),
         case("a block that was lifted", [pi(f"{block}: memory bug"), signed("OspreyPi1", "PASS", "4")], True),
+        case("a block after other words that was lifted", [pi(f"Verdict: {block}"), signed("OspreyPi1", "PASS", "4")], True),
         case("a lower-case block that was lifted", [pi("sign-off release ospreypi1 block"), signed("OspreyPi1", "PASS", "4")], True),
     ]
 
@@ -193,7 +210,7 @@ def beside_two(c):
 
 
 def every_case():
-    planted = mapList(listConcat(blocks(), lifted()), beside_two)
+    planted = mapList(listConcat(blocks(), listConcat(spelled(), lifted())), beside_two)
     return foldList([unsigned(), one_agent(), planted], counted(), listConcat)
 
 
