@@ -234,7 +234,7 @@ The report is a diagnostic: the exit status and the program's output do not chan
 
 A report is never a false alarm. Scanning conservatively only adds references, so a fiber that could be woken is always connected; one that is stuck may go unreported. A fiber waiting in `select`, or awaiting a fiber that is itself stuck, is not counted.
 
-No theorem covers this rule. [What is owed](../../plans/proofs/error-model-theorems.md#worth-proving-on-the-code-that-ships) is listed. The C loop that computes the fixpoint is checked by `fiber_runtime_tests` (40 stuck fibers found, each once; 40 whose channel the program still names never counted, then woken), also under AddressSanitizer, and end to end by `fibers_blocked_for_ever_are_named_by_the_collector`.
+No theorem covers this rule. The C loop that computes the fixpoint is checked by `fiber_runtime_tests` (40 stuck fibers found, each once; 40 whose channel the program still names never counted, then woken), also under AddressSanitizer, and end to end by `fibers_blocked_for_ever_are_named_by_the_collector`.
 
 ## Fibers on wasm32 [CONCURRENCY-WASM]
 
