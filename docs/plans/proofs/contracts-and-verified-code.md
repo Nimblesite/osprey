@@ -243,7 +243,7 @@ An author writes an ordinary contract and no proof: the checker finds the proof,
 ### Acceptance Gate
 
 - Automatic solving ships in a release on its own, once 4.10 to 4.12 are green and before the rest of the phase.
-- All accepted examples pass and all mutation twins reject with AGENTS.md-compliant diagnostics + minimal shrunk counterexamples under GC, ARC, Ownership, and Wasm32 (`0 live objects`).
+- All accepted examples pass and all mutation twins reject with diagnostics that follow [the error message rules](../../specs/tooling/ErrorMessages.md) + minimal shrunk counterexamples under GC, ARC, Ownership, and Wasm32 (`0 live objects`).
 - `grep` confirms zero hand-written kernel definitions of any user function; `discipline_purity.rs` green.
 
 ---

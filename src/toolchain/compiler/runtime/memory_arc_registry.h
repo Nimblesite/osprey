@@ -145,7 +145,7 @@ static void arc_each_body(void (*visit)(void *, void *), void *env) {
   for (size_t i = 0; i < ARC_NODE_SLOTS; i++) {
     for (size_t j = 0; g_arc_root[i] && j < ARC_NODE_SLOTS; j++) {
       if (g_arc_root[i]->leaves[j]) {
-        uint64_t base = (((uint64_t)i << ARC_NODE_SHIFT) | j) << ARC_LEAF_SHIFT;
+        uint64_t base = ((uint64_t)g_arc_above[i] << ARC_TABLE_BITS) | (((uint64_t)i << ARC_NODE_SHIFT | j) << ARC_LEAF_SHIFT);
         arc_each_in_leaf(g_arc_root[i]->leaves[j], (uintptr_t)base, visit, env);
       }
     }

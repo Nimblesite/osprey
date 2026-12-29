@@ -12,10 +12,13 @@
 
 // Whether the caller's reference is the only one to a block of this shape. The
 // decision is `reusable` of arc_count.lean, generated into arc_count.h: only
-// the header load is written here. A foreign address has no header to ask.
-static int arc_reusable(const void *body, int64_t size, int64_t meta) {
+// the header load is written here. A foreign address has no header to ask, so
+// its size is the one the compiler gives. `*held` is how many of the wanted
+// bytes the old block has: a copy reads no further, and NULL has none.
+static int arc_reusable(const void *body, int64_t size, int64_t meta, size_t *held) {
   heap_lock();
   const OspArcHdr *h = arc_lookup_body((uintptr_t)body);
+  *held = body == NULL ? 0 : h != NULL && h->size < (size_t)size ? h->size : (size_t)size;
   int sole = h && osp_count_reusable((int64_t)h->rc, h->meta, (int64_t)h->size, meta, size);
   g_reused += (size_t)(sole && g_arc_track);
   heap_unlock();
@@ -38,11 +41,15 @@ static void arc_hold_children(char *body, int64_t size, int64_t meta) {
 }
 
 void *osp_reuse(void *body, int64_t size, int64_t meta) {
-  if (arc_reusable(body, size, meta)) {
+  size_t held = 0;
+  if (arc_reusable(body, size, meta, &held)) {
     return body;
   }
   char *copy = (char *)osp_alloc_tagged_noinit(size, meta);
-  memcpy(copy, body, (size_t)size);
+  if (held > 0) {
+    memcpy(copy, body, held);
+  }
+  memset(copy + held, 0, (size_t)size - held);
   arc_hold_children(copy, size, meta);
   osp_release(body);
   return copy;

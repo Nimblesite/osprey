@@ -104,7 +104,7 @@ Each architectural choice is settled by a short, measured spike recorded here wi
 
 ### Acceptance Gate S3
 - All four hook granularities (expression, function, lexical region, project-wide type/op pattern) work identically across Default, ML, Python, TypeScript, and Dart flavors.
-- Ambiguous hooks, hygiene collisions, malformed target quasiquotes, and unreceipted fact injection all fail cleanly with AGENTS.md-compliant diagnostics.
+- Ambiguous hooks, hygiene collisions, malformed target quasiquotes, and unreceipted fact injection all fail cleanly with diagnostics that follow [the error message rules](../../specs/tooling/ErrorMessages.md).
 
 ---
 

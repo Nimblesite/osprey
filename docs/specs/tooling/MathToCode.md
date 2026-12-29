@@ -183,7 +183,7 @@ The generator is tested. A test in `osprey-codegen` compiles the IR it wrote wit
 
 ## Refusals [MATH-CODE-REFUSALS]
 
-A refusal names the 1-based line, the column in Unicode scalar values and the shortest change that would make the source readable. It is reported at the `.lean` path. A source with any refusal generates nothing, and the project does not build ([COMPILER-RED-FAILS](../../../AGENTS.md)).
+A refusal names the 1-based line, the column in Unicode scalar values and the shortest change that would make the source readable. It is reported at the `.lean` path. A source with any refusal generates nothing, and the project does not build ([COMPILER-RED-FAILS](ErrorMessages.md#errors-stop-the-build-compiler-red-fails)).
 
 The vocabulary is closed, and each code has a test with a minimal near-miss: `UnsupportedCommand`, `UnsupportedTerm`, `UnsupportedType`, `UnsupportedFunction`, `UnsupportedLiteral`, `LiteralOutOfRange`, `UnknownName`, `ReservedName`, `ShadowedName`, `DuplicateName`, `ArityMismatch`, `TypeMismatch`, `NestedConditional`, `MultilineApplication`, `NamespaceShape`, `UnexpectedToken`.
 
