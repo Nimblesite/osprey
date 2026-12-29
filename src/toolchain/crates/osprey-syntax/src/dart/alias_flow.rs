@@ -1,7 +1,7 @@
 //! The ways through the statements of a Dart function
 //! ([FLAVOR-DART-COLLECTION-ALIASES]). Each way keeps its own account of what
 //! names hold, as long as there are few.
-use super::alias_frames::{declared_by, Frame};
+use super::alias_frames::{declared_by, is_copy, Frame};
 use super::alias_scan::{Point, Scan};
 use super::alias_things::{Objs, Things};
 use super::ast::{DartExpr, DartForIn, DartLoop, DartStmt, DartTry};
@@ -75,7 +75,9 @@ impl<'p> Scan<'p> {
 
     pub(super) fn block(&mut self, stmts: &'p [DartStmt], mut at: Point) -> Vec<Point> {
         let hidden = stmts.iter().flat_map(declared_by);
-        let hidden = hidden.map(|var| (var.name.clone(), at.heap.names.remove(&var.name)));
+        let hidden = hidden
+            .filter(|var| !is_copy(var))
+            .map(|var| (var.name.clone(), at.heap.names.remove(&var.name)));
         let hidden: Vec<_> = hidden.collect();
         let mut ways = vec![at];
         for (started, stmt) in (1..).zip(stmts) {

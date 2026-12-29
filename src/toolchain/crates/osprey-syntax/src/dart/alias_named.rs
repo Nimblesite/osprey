@@ -51,7 +51,7 @@ impl<'p> Scan<'p> {
             let site = made.site;
             let mut touched = self.literal_touches(site, at);
             touched.extend(self.torn_touches(*function, site, at));
-            self.touch_all(&touched, act, at);
+            self.touch_all(&touched, &[], act, at);
         }
     }
 

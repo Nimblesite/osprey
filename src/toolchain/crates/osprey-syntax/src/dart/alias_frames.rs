@@ -50,7 +50,7 @@ impl<'p> Frame<'p> {
     pub(super) fn declares(&self, name: &str) -> Option<Declared<'p>> {
         let declared = |stmts: &'p [DartStmt]| {
             let vars = stmts.iter().flat_map(declared_by);
-            let mut vars = vars.filter(|var| var.name == name);
+            let mut vars = vars.filter(|var| var.name == name && !is_copy(var));
             vars.next_back().map(Declared::Var)
         };
         match self {
@@ -129,6 +129,13 @@ fn given_anew<'s>(stmts: &'s [DartStmt], name: &str) -> Option<(&'s [DartStmt], 
 
 fn evaluated(expr: &DartExpr) -> DartStmt {
     DartStmt::Expr(expr.clone(), Position::default())
+}
+
+/// Whether `var` is the copy of a parameter that a function starts with when a
+/// closure writes that. It is the parameter under its own name: a program can't
+/// start a local from itself.
+pub(super) fn is_copy(var: &DartVar) -> bool {
+    matches!(&var.init, Some(DartExpr::Ident(from)) if *from == var.name)
 }
 
 pub(super) fn declared_by(stmt: &DartStmt) -> &[DartVar] {

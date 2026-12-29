@@ -172,7 +172,7 @@ impl Scan<'_> {
         self.tell(&effect, by, found.at);
         let act = Act { by, pos: self.near };
         for at in &mut ways {
-            self.touch_all(&effect.touched, act, at);
+            self.touch_all(&effect.touched, &effect.places, act, at);
         }
         let answers = effect.answers.clone();
         if let Some(key) = key {
