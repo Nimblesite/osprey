@@ -2,8 +2,12 @@
 
 use crate::flow::{judged, Names, Step};
 use crate::limits::Given;
-use crate::rust_cfg::may_hold;
-use crate::rust_names::{self, called, handed, macro_name, method_name, parts};
+use crate::rust_calls::{
+    bare, callee, exits, function, is_optional, is_plain, is_question, never, Values, DRIVES, LAZY,
+    WALKS,
+};
+use crate::rust_cfg::{is_partial, of_statement, skipped};
+use crate::rust_names::{self, handed, macro_name, method_name, parts};
 use crate::rust_shape;
 use crate::rust_sizes::{times, Sizes};
 use crate::rust_term::{plain_name, Lets};
@@ -17,29 +21,17 @@ use syn::{Block, Expr, Signature, Stmt, Token};
 
 type Arguments = Punctuated<Expr, Token![,]>;
 
-/// The names that hold a value inside a function, so that they are no function themselves.
-#[derive(Default)]
-struct Values(HashSet<String>);
-
-impl<'ast> Visit<'ast> for Values {
-    fn visit_item(&mut self, _: &'ast syn::Item) {}
-
-    fn visit_pat_ident(&mut self, own: &'ast syn::PatIdent) {
-        let _new = self.0.insert(own.ident.to_string());
-        visit::visit_pat_ident(self, own);
-    }
-}
-
 /// The steps of a function, in order. `sizes` has the lists of its file.
 pub(super) fn steps(sig: &Signature, body: &Block, sizes: &Sizes) -> Vec<Step> {
-    let mut values = Values::default();
-    values.visit_signature(sig);
-    values.visit_block(body);
     let mut flow = Flow {
-        values: values.0,
+        values: Values::of(sig, body),
         sizes: sizes.clone(),
+        closed: is_optional(sig),
         ..Flow::default()
     };
+    if sig.asyncness.is_some() {
+        flow.steps.push(Step::Later);
+    }
     flow.visit_block(body);
     if let Some(Stmt::Expr(last, None)) = body.stmts.last() {
         flow.steps.push(Step::Answers(rust_names::of(last)));
@@ -59,6 +51,10 @@ struct Flow {
     closures: HashMap<String, Vec<Step>>,
     /// Whether the steps stand in a closure, whose errors go to who calls it.
     closed: bool,
+    /// Whether somebody awaits the call or the block that comes next.
+    awaited: bool,
+    /// Whether somebody takes every item of the iterator that comes next.
+    driven: bool,
 }
 
 impl Flow {
@@ -69,20 +65,29 @@ impl Flow {
         std::mem::replace(&mut self.steps, outer)
     }
 
-    fn assertion(&mut self, name: &str, args: &Arguments) {
+    /// What the assertion `name` asks. The build of a release leaves out what is asked for debugging.
+    fn asks(&self, name: &str, args: &Arguments) -> Step {
         let mut terms = args.iter().map(|arg| self.lets.term(arg));
         let (first, second) = (terms.next(), terms.next());
-        let step = match (first, second) {
+        match (first, second) {
             (Some(a), Some(b)) if name.ends_with("_eq") => same(&a, &b),
             (Some(a), Some(b)) if name.ends_with("_ne") => differ(&a, &b),
             (Some(a), _) if is_plain(name) => holds(&a),
             _ => holds(&self.lets.text(args.to_token_stream())),
-        };
+        }
+    }
+
+    fn assertion(&mut self, name: &str, args: &Arguments) {
+        let step = self.asks(name, args);
         self.steps.push(Step::Aims(rust_names::of(args)));
         if matches!(step, Step::Asks(_)) {
             self.shows(name, args);
         }
-        self.steps.push(step);
+        self.steps.push(if name.starts_with("debug_") {
+            Step::Loop(None, vec![step])
+        } else {
+            step
+        });
         for arg in args {
             let _called = self.lets.ran(arg);
         }
@@ -138,6 +143,30 @@ impl Flow {
         } else {
             self.steps.extend(inner);
         }
+    }
+
+    /// The steps of the arguments of the function `name`.
+    fn arguments(&mut self, name: &str, args: &Arguments) {
+        for arg in args {
+            self.awaited = name.trim_start_matches('.') == "block_on";
+            self.argument(arg);
+            self.awaited = false;
+        }
+    }
+
+    /// The steps of what a method is called on.
+    fn receiver(&mut self, call: &syn::ExprMethodCall, driven: bool) {
+        self.driven = driven || DRIVES.iter().any(|name| call.method == name);
+        self.visit_expr(&call.receiver);
+        self.driven = false;
+    }
+
+    /// How often a method runs what it is given for each thing in its receiver. An iterator does so only for who takes
+    /// its items.
+    fn cases(&self, call: &syn::ExprMethodCall, driven: bool) -> Option<u64> {
+        let lazy = LAZY.iter().any(|name| call.method == name);
+        let runs = driven || !lazy || matches!(bare(&call.receiver), Expr::Array(_));
+        runs.then(|| times(&call.receiver, &self.sizes)).flatten()
     }
 
     /// Notes that the names in `to` get a value that is made of `from`.
@@ -216,68 +245,15 @@ impl Flow {
         self.steps.push(Step::Gives(Given::of(name, args)));
     }
 
+    fn awaits(&mut self, awaited: bool, name: Option<String>) {
+        self.steps
+            .extend(name.filter(|_| awaited).map(Step::Awaits));
+    }
+
     fn caught(&mut self, call: &syn::ExprCall) {
         let inner = self.within(|flow| visit::visit_expr_call(flow, call));
         self.steps.push(Step::Dropped(inner));
     }
-}
-
-/// Whether the assertion asks about its first argument alone.
-fn is_plain(name: &str) -> bool {
-    matches!(name, "assert" | "debug_assert" | "prop_assert")
-}
-
-/// What calls a function once for each thing in a list, or for the one thing in an `Option`.
-const WALKS: [&str; 12] = [
-    "for_each",
-    "try_for_each",
-    "map",
-    "filter",
-    "filter_map",
-    "flat_map",
-    "inspect",
-    "fold",
-    "all",
-    "any",
-    "and_then",
-    "is_some_and",
-];
-
-fn callee(call: &syn::ExprCall) -> Option<String> {
-    match &*call.func {
-        Expr::Path(path) => called(&parts(&path.path)),
-        _ => None,
-    }
-}
-
-/// The expression without what stands around it and changes nothing.
-fn bare(arg: &Expr) -> &Expr {
-    match arg {
-        Expr::Paren(own) => bare(&own.expr),
-        Expr::Group(own) => bare(&own.expr),
-        Expr::Reference(own) if own.mutability.is_none() => bare(&own.expr),
-        own => own,
-    }
-}
-
-/// Whether the operator compares two values.
-const fn is_question(op: &syn::BinOp) -> bool {
-    use syn::BinOp::{And, Eq, Ge, Le, Ne, Or, Shl, Shr};
-    matches!(
-        op,
-        And(_) | Eq(_) | Ge(_) | Le(_) | Ne(_) | Or(_) | Shl(_) | Shr(_)
-    )
-}
-
-/// `std::process::exit(…)`, after which no test asks anything.
-fn exits(call: &syn::ExprCall) -> bool {
-    matches!(&*call.func, Expr::Path(path) if path.path.segments.len() > 1 && path.path.segments.last().is_some_and(|name| name.ident == "exit"))
-}
-
-/// `if false`, whose body never runs.
-fn never(condition: &Expr, lets: &Lets) -> bool {
-    let off = matches!(condition, Expr::Macro(own) if own.mac.path.is_ident("cfg") && !may_hold(&own.mac.tokens));
-    off || lets.term(condition).negated().holds()
 }
 
 impl<'ast> Visit<'ast> for Flow {
@@ -288,8 +264,18 @@ impl<'ast> Visit<'ast> for Flow {
         }
     }
 
+    /// What the build leaves out is no part of the function, and what some builds leave out is asked in some.
     fn visit_stmt(&mut self, stmt: &'ast Stmt) {
-        visit::visit_stmt(self, stmt);
+        let attrs = of_statement(stmt);
+        if skipped(&attrs) {
+            return;
+        }
+        let steps = self.within(|flow| visit::visit_stmt(flow, stmt));
+        if is_partial(&attrs) {
+            self.steps.push(Step::When(steps));
+        } else {
+            self.steps.extend(steps);
+        }
         let asks = matches!(stmt, Stmt::Macro(m) if m.mac.path.segments.last().is_some_and(|s| s.ident.to_string().starts_with("assert")));
         if let Stmt::Expr(Expr::MethodCall(call), Some(_)) = stmt {
             self.changes(&call.receiver, &call.receiver);
@@ -318,7 +304,9 @@ impl<'ast> Visit<'ast> for Flow {
     }
 
     fn visit_expr_for_loop(&mut self, e: &'ast syn::ExprForLoop) {
+        self.driven = true;
         self.visit_expr(&e.expr);
+        self.driven = false;
         self.sets(rust_names::of(&e.pat), &rust_names::of(&e.expr));
         self.shapes(rust_names::of(&e.pat), &e.expr);
         self.repeated(times(&e.expr, &self.sizes), &e.body);
@@ -419,17 +407,52 @@ impl<'ast> Visit<'ast> for Flow {
 
     fn visit_expr_closure(&mut self, e: &'ast syn::ExprClosure) {
         let step = self.closure(&e.body);
-        self.steps.push(step);
+        self.steps.push(match e.asyncness {
+            Some(_) => Step::Handed(vec![step]),
+            None => step,
+        });
+    }
+
+    fn visit_expr_await(&mut self, e: &'ast syn::ExprAwait) {
+        self.awaited = true;
+        self.visit_expr(&e.base);
+        self.awaited = false;
+    }
+
+    /// Nothing in the block runs until somebody awaits it.
+    fn visit_expr_async(&mut self, e: &'ast syn::ExprAsync) {
+        let awaited = std::mem::take(&mut self.awaited);
+        let outer = std::mem::replace(&mut self.closed, true);
+        let inner = vec![Step::Closure(
+            self.within(|flow| flow.visit_block(&e.block)),
+        )];
+        self.closed = outer;
+        self.steps.push(if awaited {
+            Step::Closure(inner)
+        } else {
+            Step::Handed(inner)
+        });
+    }
+
+    /// `check(9)?` leaves a closure without a word where the answer is an error.
+    fn visit_expr_try(&mut self, e: &'ast syn::ExprTry) {
+        self.visit_expr(&e.expr);
+        if self.closed {
+            self.steps.push(Step::When(vec![Step::Exit]));
+        }
     }
 
     fn visit_expr_call(&mut self, call: &'ast syn::ExprCall) {
+        let awaited = std::mem::take(&mut self.awaited);
+        self.driven = false;
         match callee(call) {
             Some(name) if name == "catch_unwind" => self.caught(call),
             Some(_) if exits(call) => self.steps.push(Step::Exit),
             name => {
-                call.args.iter().for_each(|arg| self.argument(arg));
+                self.arguments(name.as_deref().unwrap_or_default(), &call.args);
                 self.mixes(&call.args, &rust_names::of(call));
                 self.gives(name, &call.args);
+                self.awaits(awaited, function(call));
                 self.visit_expr(&call.func);
             }
         }
@@ -437,16 +460,19 @@ impl<'ast> Visit<'ast> for Flow {
 
     fn visit_expr_method_call(&mut self, call: &'ast syn::ExprMethodCall) {
         let method = call.method.to_string();
-        self.visit_expr(&call.receiver);
+        let awaited = std::mem::take(&mut self.awaited);
+        let driven = std::mem::take(&mut self.driven);
+        self.receiver(call, driven);
         if WALKS.contains(&method.as_str()) {
             let given = self.within(|flow| call.args.iter().for_each(|arg| flow.visit_expr(arg)));
-            let cases = times(&call.receiver, &self.sizes);
+            let cases = self.cases(call, driven);
             self.steps.push(Step::Loop(cases, given));
         } else {
-            call.args.iter().for_each(|arg| self.argument(arg));
+            self.arguments(&method, &call.args);
         }
         self.passes(call);
         self.gives(Some(method_name(&method)), &call.args);
+        self.awaits(awaited, Some(method_name(&method)));
         self.steps.push(Step::Call(method_name(&method)));
     }
 

@@ -54,7 +54,8 @@ fn binary(operator: &str, sides: [Shape; 2]) -> Shape {
             let [a, b] = sides;
             Shape::gap(a, b)
         }
-        "==" | "===" | "!=" | "!==" | "<" | "<=" | ">" | ">=" | "&&" => Shape::all(sides),
+        "==" | "===" | "!=" | "!==" | "<" | "<=" | ">" | ">=" => Shape::compared(sides.into()),
+        "&&" => Shape::all(sides),
         _ => Shape::all(sides).mixed(),
     }
 }

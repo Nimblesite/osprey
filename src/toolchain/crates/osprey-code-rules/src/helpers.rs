@@ -24,6 +24,16 @@ pub(crate) struct Helpers<'f> {
     counts: Counts<'f>,
     limited: BTreeMap<(&'f str, &'f str), Places>,
     numbers: BTreeMap<&'f str, &'f Numbers>,
+    /// Every function by its file and its name, and whether it does nothing until its answer is awaited.
+    later: BTreeMap<(&'f str, &'f str), bool>,
+}
+
+fn later<'f>(bodies: &[(&'f str, &'f Body)]) -> BTreeMap<(&'f str, &'f str), bool> {
+    let one = |(file, body): &(&'f str, &'f Body)| {
+        let waits = body.steps.first() == Some(&Step::Later);
+        ((*file, body.name.as_str()), waits)
+    };
+    bodies.iter().map(one).collect()
 }
 
 impl<'f> Helpers<'f> {
@@ -33,11 +43,11 @@ impl<'f> Helpers<'f> {
             .flat_map(|(file, source)| source.helpers.iter().map(move |body| (*file, body)))
             .collect();
         let askers = flow::askers(&bodies.iter().map(|(_, body)| *body));
-        let counts = Counts::new();
         let numbers = files.iter().map(|(file, source)| (*file, &source.numbers));
         let start = Self {
+            later: later(&bodies),
             askers,
-            counts,
+            counts: Counts::new(),
             limited: BTreeMap::new(),
             numbers: numbers.collect(),
         };
@@ -105,6 +115,14 @@ impl<'f> Helpers<'f> {
         let mut others = self.numbers.values().filter_map(|other| other.get(name));
         own.or_else(|| others.next().filter(|_| others.next().is_none()))
             .copied()
+    }
+
+    /// Whether the function `called` of `file`, or else some one of its name, does nothing until its answer is awaited.
+    pub(crate) fn is_later(&self, file: &str, called: &str) -> bool {
+        let name = flow::declared(called);
+        let mut others = self.later.iter().filter(|((_, own), _)| *own == name);
+        let known = self.later.get(&(file, name)).copied();
+        known.unwrap_or_else(|| others.any(|(_, waits)| *waits))
     }
 
     /// How much the function asks that `file` calls: the one of the module it is called through, or of `file` itself, or

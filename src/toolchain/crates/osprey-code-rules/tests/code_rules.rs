@@ -19,6 +19,8 @@ mod kept;
 mod kit;
 #[path = "code_rules/unasked.rs"]
 mod unasked;
+#[path = "code_rules/unrun.rs"]
+mod unrun;
 #[path = "code_rules/wrapped.rs"]
 mod wrapped;
 

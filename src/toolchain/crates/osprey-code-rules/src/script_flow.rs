@@ -15,7 +15,11 @@ use std::collections::HashMap;
 pub(super) fn body(function: &Value) -> Vec<Step> {
     let own = field(function, "body");
     let mut flow = Flow::default();
-    let mut steps = flow.lower(own);
+    let mut steps = Vec::new();
+    if is_generator(function) {
+        steps.push(Step::Later);
+    }
+    steps.extend(flow.awaiting(kind(own) != "BlockStatement", own));
     if kind(own) != "BlockStatement" {
         steps.push(Step::Answers(names(&Script, own)));
         steps.push(Step::Yields(script_shape::of(&flow.shapes, own)));
@@ -31,6 +35,8 @@ struct Flow {
     sizes: HashMap<String, u64>,
     /// Whether the names that are declared here keep their values.
     constant: bool,
+    /// Whether the test waits for the call that comes next.
+    awaited: bool,
 }
 
 impl Flow {
@@ -38,9 +44,8 @@ impl Flow {
         match kind(node) {
             "FunctionDeclaration" => vec![Step::Owns(property(field(node, "id")))],
             "ClassDeclaration" => Vec::new(),
-            "FunctionExpression" | "ArrowFunctionExpression" => {
-                vec![Step::Closure(self.lower(field(node, "body")))]
-            }
+            "FunctionExpression" | "ArrowFunctionExpression" => vec![self.function(node)],
+            "AwaitExpression" => self.waited(node),
             "IfStatement" | "ConditionalExpression" => self.branch(node),
             "LogicalExpression" => self.connective(node),
             "BreakStatement" | "ContinueStatement" => vec![Step::Next],
@@ -51,6 +56,16 @@ impl Flow {
             "VariableDeclarator" => self.bind(node),
             "AssignmentExpression" => self.assign(node),
             _ => self.leave(node),
+        }
+    }
+
+    fn function(&mut self, node: &Value) -> Step {
+        self.awaited = false;
+        let inner = self.lower(field(node, "body"));
+        if is_generator(node) {
+            Step::Handed(inner)
+        } else {
+            Step::Closure(inner)
         }
     }
 
@@ -113,8 +128,21 @@ impl Flow {
         tree_flow::all(children(node), |child| self.lower(child))
     }
 
+    /// The steps of what `await` or `return` stands before.
+    fn waited(&mut self, node: &Value) -> Vec<Step> {
+        self.awaiting(true, field(node, "argument"))
+    }
+
+    /// The steps of `node`, whose call the test waits for where it is `awaited`.
+    fn awaiting(&mut self, awaited: bool, node: &Value) -> Vec<Step> {
+        self.awaited = awaited;
+        let steps = self.lower(node);
+        self.awaited = false;
+        steps
+    }
+
     fn returned(&mut self, node: &Value) -> Vec<Step> {
-        let inner = self.inside(node);
+        let inner = self.waited(node);
         let shape = script_shape::of(&self.shapes, field(node, "argument"));
         let ends = [answers(node), Step::Yields(shape), Step::Exit];
         inner.into_iter().chain(ends).collect()
@@ -209,14 +237,17 @@ impl Flow {
 
     fn call(&mut self, node: &Value) -> Vec<Step> {
         let (path, args) = Script.call(node).unwrap_or_default();
-        let mut steps = self.lower(field(node, "callee"));
-        let given = tree_flow::all(args.iter().copied(), |arg| self.lower(arg));
-        match path.last().map_or("", String::as_str) {
+        let name = path.last().map_or("", String::as_str);
+        let awaited = std::mem::take(&mut self.awaited);
+        let mut steps = self.awaiting(awaited && CHAINS.contains(&name), field(node, "callee"));
+        let every = awaited && path == ["Promise", "all"];
+        let given = tree_flow::all(args.iter().copied(), |arg| self.awaiting(every, arg));
+        match name {
             "exit" if path.len() > 1 => return vec![Step::Exit],
             "catch" if is_quiet(&given) => return vec![Step::Dropped(steps)],
             name if TIMERS.contains(&name) => return vec![Step::Dropped(given)],
             name if WALKS.contains(&name) => steps.push(Step::Loop(self.walked(node), given)),
-            "then" => steps.extend(given),
+            "then" if awaited => steps.extend(settled(given, args.len())),
             _ => steps.extend(tree_flow::handed(given)),
         }
         steps.extend(self.passes(node, &args));
@@ -282,8 +313,10 @@ impl Flow {
             2
         };
         let asked = expected_of(node).into_iter().chain(args.iter().copied());
-        let shape = script_shape::all(&self.shapes, asked.take(places));
-        Step::Shows(Shows::of([shape]))
+        let shapes = asked.take(places);
+        Step::Shows(Shows::of(
+            shapes.map(|one| script_shape::of(&self.shapes, one)),
+        ))
     }
 
     fn asks(&self, node: &Value, path: &[String], args: &[&Value]) -> Step {
@@ -301,6 +334,23 @@ impl Flow {
         }
     }
 }
+
+/// The steps of what an awaited `then` is given. With a second function for the error, only one of the two runs.
+fn settled(given: Vec<Step>, functions: usize) -> Vec<Step> {
+    if functions > 1 {
+        vec![Step::When(given)]
+    } else {
+        given
+    }
+}
+
+/// Whether nothing in the function runs until somebody takes its items.
+fn is_generator(node: &Value) -> bool {
+    field(node, "generator") == &Value::Bool(true)
+}
+
+/// Methods of a promise whose answer waits for it.
+const CHAINS: [&str; 3] = ["then", "catch", "finally"];
 
 /// Whether nothing in the steps can fail by itself.
 fn is_quiet(steps: &[Step]) -> bool {

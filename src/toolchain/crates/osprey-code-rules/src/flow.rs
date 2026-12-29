@@ -102,6 +102,10 @@ pub(crate) enum Step {
     Aims(Names),
     /// What a call hands to the function of this name, for a question in it.
     Feeds(String, Names),
+    /// The function that starts here does nothing until somebody awaits or drives what it answers.
+    Later,
+    /// The next call of the function of this name is awaited.
+    Awaits(String),
     /// The function's answer is made of these.
     Answers(Names),
     /// What a question is about.

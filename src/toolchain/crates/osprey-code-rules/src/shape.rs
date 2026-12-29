@@ -13,6 +13,8 @@ pub(crate) struct Shape {
     pub made: Names,
     /// The value is the difference between answers of these. How far apart they are is asked about them.
     gap: Names,
+    /// The names on the two sides of each comparison in it.
+    pub against: Vec<[Names; 2]>,
 }
 
 impl Shape {
@@ -30,18 +32,32 @@ impl Shape {
             all.own.extend(one.own);
             all.made.extend(one.made);
             all.made.extend(one.gap);
+            all.against.extend(one.against);
             all
         })
     }
 
     /// `a - b`.
     pub(crate) fn gap(a: Self, b: Self) -> Self {
-        let Self { own, made, .. } = Self::all([a, b]);
+        let whole = Self::compared(vec![a, b]);
         Self {
             own: Names::new(),
-            made,
-            gap: own,
+            gap: whole.own,
+            ..whole
         }
+    }
+
+    /// Values that are compared with each other.
+    pub(crate) fn compared(sides: Vec<Self>) -> Self {
+        let names: Vec<Names> = sides.iter().map(|side| side.clone().names()).collect();
+        let pairs = names.iter().enumerate().flat_map(|(at, one)| {
+            let others = names.iter().skip(at.saturating_add(1));
+            others.map(|other| [one.clone(), other.clone()])
+        });
+        let pairs: Vec<[Names; 2]> = pairs.collect();
+        let mut whole = Self::all(sides);
+        whole.against.extend(pairs);
+        whole
     }
 
     /// `abs(self)`, which is small only where the two answers are near each other.
@@ -51,8 +67,8 @@ impl Shape {
         }
         Self {
             own: self.gap,
-            made: self.made,
             gap: Names::new(),
+            ..self
         }
     }
 
@@ -76,6 +92,11 @@ impl Shape {
             own: kept(&self.own),
             made: kept(&self.made),
             gap: kept(&self.gap),
+            against: self
+                .against
+                .iter()
+                .map(|pair| pair.each_ref().map(kept))
+                .collect(),
         }
     }
 
@@ -86,6 +107,11 @@ impl Shape {
             own: named(&self.own),
             made: named(&self.made),
             gap: named(&self.gap),
+            against: self
+                .against
+                .iter()
+                .map(|pair| pair.each_ref().map(named))
+                .collect(),
         }
     }
 }
@@ -166,7 +192,7 @@ impl Shows {
     pub(crate) fn of(shapes: impl IntoIterator<Item = Shape>) -> Self {
         Self {
             through: None,
-            places: vec![Shape::all(shapes)],
+            places: vec![Shape::compared(shapes.into_iter().collect())],
         }
     }
 }
