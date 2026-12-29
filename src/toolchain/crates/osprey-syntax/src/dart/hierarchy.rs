@@ -63,6 +63,8 @@ pub(super) struct ProjectIndex {
     pub(super) getters: BTreeSet<String>,
     /// Those of any kind whose reading runs code ([FLAVOR-DART-IMPERATIVE]).
     pub(super) running_getters: BTreeSet<String>,
+    /// What shows when it runs ([FLAVOR-DART-LAZY-CODE]).
+    pub(super) shows: super::lazy_code::Shows,
     /// Top-level Dart getters and runtime-initialized top-level variables (`foo` -> `foo()`).
     pub(super) top_getters: BTreeSet<String>,
     /// Top-level Dart setter property names (`foo = v` -> `set_foo(v)`).
@@ -151,6 +153,7 @@ impl ProjectIndex {
         }
         let all: Vec<_> = files.iter().map(|(file, _)| *file).collect();
         index.lent_names = index.lent_names(&all);
+        index.shows = super::lazy_code::Shows::of(all.iter().copied());
         index.running_getters = super::running_getters::running(all.iter().copied());
         index.collect_enums(files, libraries);
         index.collect_top_getters(files, libraries);

@@ -43,7 +43,25 @@ const READY: &str = "ready";
 /// Rewrites every late field whose initializer shows when it runs, and says so
 /// of one whose type nothing here tells.
 pub(super) fn settle(files: &mut [SyntaxFile], errors: &mut [Vec<SyntaxError>]) {
-    let plain: BTreeSet<String> = files
+    let plain = plain_classes(files);
+    for (number, (file, errors)) in files.iter_mut().zip(errors).enumerate() {
+        let Some((file, _)) = file else {
+            continue;
+        };
+        let mut holders = Holders::new(number);
+        for decl in &mut file.decls {
+            if let DartDecl::Class(class) = decl {
+                settle_class(class, &plain, &mut holders, errors);
+            }
+        }
+        let made = holders.made.into_iter().map(DartDecl::Class);
+        file.decls.extend(made);
+    }
+}
+
+/// The names of the classes without type parameters.
+fn plain_classes(files: &[SyntaxFile]) -> BTreeSet<String> {
+    files
         .iter()
         .flatten()
         .flat_map(|(file, _)| &file.decls)
@@ -51,62 +69,79 @@ pub(super) fn settle(files: &mut [SyntaxFile], errors: &mut [Vec<SyntaxError>]) 
             DartDecl::Class(class) if class.type_params.is_empty() => Some(class.name.clone()),
             _ => None,
         })
-        .collect();
-    for (number, (file, errors)) in files.iter_mut().zip(errors).enumerate() {
-        let Some((file, _)) = file else {
-            continue;
-        };
-        let mut holders = Vec::new();
-        for decl in &mut file.decls {
-            if let DartDecl::Class(class) = decl {
-                settle_class(class, &plain, number, &mut holders, errors);
-            }
-        }
-        file.decls.extend(holders.into_iter().map(DartDecl::Class));
-    }
+        .collect()
 }
 
 fn settle_class(
     class: &mut DartClass,
     plain: &BTreeSet<String>,
-    file: usize,
-    holders: &mut Vec<DartClass>,
+    holders: &mut Holders,
     errors: &mut Vec<SyntaxError>,
 ) {
-    let mut fields = Vec::with_capacity(class.fields.len());
     for field in std::mem::take(&mut class.fields) {
-        let Some(init) = waits(class, &field) else {
-            fields.push(field);
-            continue;
-        };
-        let ty = field
-            .ty
-            .clone()
-            .or_else(|| type_of(&init, plain, field.pos));
-        let held = ty.ok_or(UNTYPED).and_then(|ty| {
-            let open = class.type_params.iter().any(|param| names_type(&ty, param));
-            let known = (!open).then_some(ty);
-            known.ok_or(OPEN)
-        });
-        match held {
-            Ok(ty) => {
-                let holder = format!("LateMember{file}_{}", holders.len());
-                let cell = Cell::of(holder, &field, ty, init);
-                holders.push(cell.holder(&field));
-                fields.push(cell.field(&field));
-                class.methods.push(cell.getter(&field));
-                // A list is written in place by a write of the field.
-                if !field.is_final || cell.holds_collection() {
-                    class.methods.push(cell.setter(&field));
-                }
-            }
-            Err(why) => {
+        let waiting =
+            waits(class, &field).map(|init| (type_held(class, &field, &init, plain), init));
+        let kept = match waiting {
+            Some((Ok(ty), init)) => holders.put_off(class, &field, ty, init),
+            Some((Err(why), _)) => {
                 errors.push(refused(&field, why));
-                fields.push(field);
+                field
             }
-        }
+            None => field,
+        };
+        class.fields.push(kept);
     }
-    class.fields = fields;
+}
+
+/// The type of what a late field holds, or why its initializer can't wait.
+fn type_held(
+    class: &DartClass,
+    field: &DartField,
+    init: &DartExpr,
+    plain: &BTreeSet<String>,
+) -> Result<DartType, (&'static str, &'static str)> {
+    let written = field.ty.clone();
+    let ty = written
+        .or_else(|| type_of(init, plain, field.pos))
+        .ok_or(UNTYPED)?;
+    let open = class.type_params.iter().any(|param| names_type(&ty, param));
+    if open {
+        Err(OPEN)
+    } else {
+        Ok(ty)
+    }
+}
+
+/// The classes made for the late fields of one file.
+struct Holders {
+    file: usize,
+    made: Vec<DartClass>,
+}
+
+impl Holders {
+    fn new(file: usize) -> Holders {
+        let made = Vec::new();
+        Holders { file, made }
+    }
+
+    /// Gives `class` the accessors of `field`, and answers what it holds instead.
+    fn put_off(
+        &mut self,
+        class: &mut DartClass,
+        field: &DartField,
+        ty: DartType,
+        init: DartExpr,
+    ) -> DartField {
+        let holder = format!("LateMember{}_{}", self.file, self.made.len());
+        let cell = Cell::of(holder, field, ty, init);
+        self.made.push(cell.holder(field));
+        class.methods.push(cell.getter(field));
+        // A list is written in place by a write of the field.
+        if !field.is_final || cell.holds_collection() {
+            class.methods.push(cell.setter(field));
+        }
+        cell.field(field)
+    }
 }
 
 /// The initializer of `field`, when its first read runs it.
@@ -189,23 +224,15 @@ impl Cell {
 
     /// `class LateMember { T? value; }`.
     fn holder(&self, field: &DartField) -> DartClass {
-        let slot = |name: &str, ty: DartType, init| DartField {
-            is_final: false,
-            is_late: false,
-            name: name.to_owned(),
-            ty: Some(ty),
-            init: Some(init),
-            ..field.clone()
-        };
+        let ready = plain_type("bool", field.pos);
+        let maybe = DartType::Nullable(Box::new(self.ty.clone()));
         let fields = if self.flagged {
-            let ready = plain_type("bool", field.pos);
             vec![
-                slot(VALUE, self.ty.clone(), DartExpr::Null),
-                slot(READY, ready, DartExpr::Bool(false)),
+                slot(VALUE, self.ty.clone(), DartExpr::Null, field),
+                slot(READY, ready, DartExpr::Bool(false), field),
             ]
         } else {
-            let maybe = DartType::Nullable(Box::new(self.ty.clone()));
-            vec![slot(VALUE, maybe, DartExpr::Null)]
+            vec![slot(VALUE, maybe, DartExpr::Null, field)]
         };
         super::local_slots::plain_class(&self.holder, fields, Vec::new(), field.pos)
     }
@@ -225,71 +252,65 @@ impl Cell {
 
     fn getter(&self, field: &DartField) -> DartFn {
         let held = self.part(VALUE);
-        let (missing, value) = if self.flagged {
+        let (cond, value) = if self.flagged {
             (not(self.part(READY)), held)
         } else {
             let missing = binary("==", held.clone(), DartExpr::Null);
             (missing, DartExpr::NullCheck(Box::new(held), field.pos))
         };
         let fill = DartStmt::If {
-            cond: missing,
+            cond,
             then_branch: self.given(self.init.clone(), field),
             else_branch: None,
             pos: field.pos,
         };
         let body = vec![fill, DartStmt::Return(Some(value), field.pos)];
-        DartFn {
-            is_getter: true,
-            ..accessor(&field.name, Vec::new(), Some(self.ty.clone()), body, field)
-        }
+        let mut getter = accessor(&field.name, body, field);
+        getter.is_getter = true;
+        getter.return_type = Some(self.ty.clone());
+        getter
     }
 
     fn setter(&self, field: &DartField) -> DartFn {
-        let param = DartParam {
+        // Inference keys a function by where it is, and the getter is at `field`.
+        let mut after = field.clone();
+        after.pos.column = after.pos.column.saturating_add(1);
+        let body = self.given(ident(NEXT), &after);
+        let mut setter = accessor(&format!("set_{}", field.name), body, &after);
+        setter.is_setter = true;
+        setter.params.push(DartParam {
             name: NEXT.to_owned(),
             ty: Some(self.ty.clone()),
             is_named: false,
             is_optional: false,
             formal: ParamFormal::Plain,
             default: None,
-        };
-        // Inference keys a function by where it is, and the getter is at `field`.
-        let after = DartField {
-            pos: Position {
-                column: field.pos.column.saturating_add(1),
-                ..field.pos
-            },
-            ..field.clone()
-        };
-        let body = self.given(ident(NEXT), &after);
-        DartFn {
-            is_setter: true,
-            ..accessor(
-                &format!("set_{}", field.name),
-                vec![param],
-                None,
-                body,
-                &after,
-            )
-        }
+        });
+        setter
     }
 }
 
-fn accessor(
-    name: &str,
-    params: Vec<DartParam>,
-    return_type: Option<DartType>,
-    body: Vec<DartStmt>,
-    field: &DartField,
-) -> DartFn {
+/// The field `name` of a holder.
+fn slot(name: &str, ty: DartType, init: DartExpr, field: &DartField) -> DartField {
+    DartField {
+        is_final: false,
+        is_late: false,
+        name: name.to_owned(),
+        ty: Some(ty),
+        init: Some(init),
+        ..field.clone()
+    }
+}
+
+fn accessor(name: &str, body: Vec<DartStmt>, field: &DartField) -> DartFn {
     DartFn {
         is_static: false,
         is_getter: false,
         is_setter: false,
         name: name.to_owned(),
         type_params: Vec::new(),
-        params,
-        return_type,
+        params: Vec::new(),
+        return_type: None,
         body: Some(DartFnBody::Block(body, field.pos)),
         receiver_tests: Vec::new(),
         pos: field.pos,

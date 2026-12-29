@@ -30,6 +30,7 @@ pub(super) fn lower_with_index<'a>(
     let mut lowerer = Lowerer::new(comments, project);
     lowerer.library = library;
     lowerer.slots.clone_from(&file.slots);
+    lowerer.drained = project.map_or_default(|project| project.shows.drained(file));
     let program = lowerer.lower_file(file);
     LowerOutput {
         program,
@@ -100,6 +101,8 @@ pub(super) struct Lowerer<'a> {
     pub(super) slot_cells: BTreeMap<String, super::local_slots::LocalCell>,
     /// What another name for the same collection would miss.
     pub(super) unseen: super::collection_aliases::Refused,
+    /// The lazy calls that something asks for every item of at once.
+    pub(super) drained: BTreeSet<super::lazy_code::Site>,
     /// For each `try` around this point, the locals its clauses bind anew.
     pub(super) thrown_past: Vec<Vec<(String, DartType)>>,
     /// The file's slot classes ([FLAVOR-DART-LOCAL-SLOTS]).
@@ -164,6 +167,7 @@ impl<'a> Lowerer<'a> {
             local_cells: BTreeMap::new(),
             slot_cells: BTreeMap::new(),
             unseen: super::collection_aliases::Refused::default(),
+            drained: BTreeSet::new(),
             thrown_past: Vec::new(),
             slots: BTreeMap::new(),
             missing_slots: BTreeMap::new(),

@@ -326,6 +326,12 @@ Dart accepts a non-nullable field that neither its initializer nor any construct
 
 The field lowers to a getter, a setter and a final field that holds an object of a small class made for it: the value, which may be missing, and for a type that takes `null` a `bool` that says whether there is one. The class of the field therefore needs no mutable store, which an abstract class can't have. An initializer that calls nothing and reads nothing runs when the object is made, because nobody can tell. A field whose type is neither written nor clear from its initializer (a text or a new object of a class without type parameters) is refused, and so is one whose type names a type parameter of its class. Tested under GC and ARC in `dart_flavor/late_members.rs`.
 
+### Code that Dart runs item by item — [FLAVOR-DART-LAZY-CODE]
+
+An `Iterable` is an Osprey list, built where the call stands. Dart runs the function of a `map`, `where`, `expand`, `takeWhile`, `skipWhile` or `Iterable.generate`, and the body of a `sync*`, only when an item is asked for (#963). Both give the same when that code only computes. When it prints, writes outside itself, throws or never ends, directly or through what it calls, the call is refused with an error that names it, unless something asks for every item right there: `toList`, `toSet`, `join`, `forEach`, `fold`, `reduce`, `List.of` and the like, a spread, or a `for`-`in` whose body does nothing of the kind and never leaves early. Two such functions in one chain take turns in Dart, so they are refused too.
+
+A method is judged by its name, over every class that has one of that name. Not seen: a failing `!`, cast or index in the function, a function that comes in as a parameter, and a variable or list that the function reads and that changes before the items are asked for. Tested under GC and ARC in `dart_flavor/lazy_code.rs`.
+
 ### Assignments and early exits in branches — [FLAVOR-DART-IMPERATIVE]
 
 A Dart local lowers to a binding that is never changed, so an assignment makes a new binding of the same name. A branch, loop or `try` body that assigns a local declared outside it, or leaves early with `return`, `break` or `continue`, evaluates to an outcome record: each such local's last value, how the code left and what it returned. The code after it takes the locals from that record. A loop is a function that calls itself with them.

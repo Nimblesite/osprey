@@ -100,6 +100,7 @@ mod late_fields;
 mod late_locals;
 mod late_members;
 mod lazy_cells;
+mod lazy_code;
 mod library_parts;
 mod local_cells;
 mod local_slots;

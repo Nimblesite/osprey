@@ -1590,6 +1590,9 @@ impl Lowerer<'_> {
         if let Some(refused) = self.refuse_unseen_call(callee, pos) {
             return refused;
         }
+        if let Some(refused) = self.refuse_early_code(callee, args, pos) {
+            return refused;
+        }
         if matches!(callee, DartExpr::Ident(name) if name == "attempt" && !self.is_local(name)) {
             return self.lower_attempt(args, pos);
         }
