@@ -1,9 +1,10 @@
 //! What outlives a Dart function ([FLAVOR-DART-COLLECTION-ALIASES]): the
 //! summary its callers read. It leaves out what no caller could tell apart, so
 //! that it stays small.
+use super::alias_cells::{Cells, Key};
 use super::alias_heap::Heap;
 use super::alias_scan::{Scan, Summary};
-use super::alias_things::{Held, Kind, Made, Obj, Objs, Part, Thing, Things};
+use super::alias_things::{Held, Kind, Made, Obj, Objs, Part, Thing};
 use std::collections::BTreeMap;
 use std::rc::Rc;
 
@@ -134,48 +135,54 @@ impl Scan<'_> {
     /// `heap`, where each of `taken` is the thing it is taken as.
     pub(super) fn renamed(&mut self, heap: &Heap, taken: &Taken) -> Heap {
         let mut known = BTreeMap::new();
-        let mut renamed = Heap::default();
-        // How many of those taken as each thing may hold what was not seen.
-        let is_open =
-            |things: &Things, obj: Obj| matches!(things.get(obj), Thing::Made(made) if made.open);
-        let mut open: BTreeMap<Obj, usize> = BTreeMap::new();
-        for (_, one) in taken.iter().filter(|(obj, _)| is_open(&self.things, **obj)) {
-            let count = open.entry(*one).or_insert(0);
-            *count = count.saturating_add(1);
-        }
-        let mut seen: BTreeMap<(Obj, Part), usize> = BTreeMap::new();
-        let mut cells: BTreeMap<(Obj, Part), Held> = BTreeMap::new();
-        for ((from, part), held) in heap.cells.iter() {
-            let of = self.taken_as(*from, taken, &mut known);
-            let key = (of, part.clone());
-            if is_open(&self.things, *from) {
-                let count = seen.entry(key.clone()).or_insert(0);
-                *count = count.saturating_add(1);
-            }
-            let cell = cells.entry(key).or_default();
-            for (obj, twice) in held.iter() {
-                let one = self.taken_as(*obj, taken, &mut known);
-                cell.hold(one, *twice);
-            }
-        }
-        for ((of, part), held) in &mut cells {
-            let count = seen.get(&(*of, part.clone())).copied().unwrap_or(0);
-            if count < open.get(of).copied().unwrap_or(0)
-                && let Some(obj) = self.things.unseen(*of, part)
-            {
-                held.hold(obj, false);
-            }
-        }
-        renamed.cells = cells.into_iter().collect();
+        let cells = self.renamed_cells(heap, taken, &mut known);
         let mut all = |objs: &Objs| -> Rc<Objs> {
             let objs = objs.iter();
             let objs = objs.map(|obj| self.taken_as(*obj, taken, &mut known));
             Rc::new(objs.collect())
         };
-        renamed.many = all(&heap.many);
-        renamed.escaped = all(&heap.escaped);
-        renamed.kept = all(&heap.kept);
-        renamed
+        Heap {
+            cells,
+            many: all(&heap.many),
+            escaped: all(&heap.escaped),
+            kept: all(&heap.kept),
+            ..Heap::default()
+        }
+    }
+
+    /// The cells of `heap`, where each of `taken` is the thing it is taken as.
+    fn renamed_cells(&mut self, heap: &Heap, taken: &Taken, known: &mut Taken) -> Cells {
+        let mut seen: Seen = BTreeMap::new();
+        let mut cells: BTreeMap<Key, Held> = BTreeMap::new();
+        for ((from, part), held) in heap.cells.iter() {
+            let key = (self.taken_as(*from, taken, known), part.clone());
+            if self.things.is_open(*from) {
+                count(&mut seen, key.clone());
+            }
+            let cell = cells.entry(key).or_default();
+            for (obj, twice) in held.iter() {
+                cell.hold(self.taken_as(*obj, taken, known), *twice);
+            }
+        }
+        self.hold_unseen(taken, &seen, &mut cells);
+        cells.into_iter().collect()
+    }
+
+    /// Where not all that are taken as one thing have a cell that was `seen`,
+    /// the cell may hold what was not.
+    fn hold_unseen(&mut self, taken: &Taken, seen: &Seen, cells: &mut BTreeMap<Key, Held>) {
+        let mut open: BTreeMap<Obj, usize> = BTreeMap::new();
+        for (_, one) in taken.iter().filter(|(obj, _)| self.things.is_open(**obj)) {
+            count(&mut open, *one);
+        }
+        for (key, held) in cells {
+            let met = seen.get(key).copied().unwrap_or(0);
+            if met < open.get(&key.0).copied().unwrap_or(0)
+                && let Some(obj) = self.things.unseen(key.0, &key.1)
+            {
+                held.hold(obj, false);
+            }
+        }
     }
 
     fn taken_as(&mut self, obj: Obj, taken: &Taken, known: &mut Taken) -> Obj {
@@ -187,16 +194,11 @@ impl Scan<'_> {
             return *one;
         }
         let one = match self.things.get(obj).clone() {
-            Thing::Part(of, part) => {
-                let of = self.taken_as(of, taken, known);
-                self.things.id(Thing::Part(of, part))
-            }
-            Thing::Inside(of) => {
-                let of = self.taken_as(of, taken, known);
-                self.things.id(Thing::Inside(of))
-            }
-            _ => obj,
+            Thing::Part(of, part) => Thing::Part(self.taken_as(of, taken, known), part),
+            Thing::Inside(of) => Thing::Inside(self.taken_as(of, taken, known)),
+            own => own,
         };
+        let one = self.things.id(one);
         let _new = known.insert(obj, one);
         one
     }
@@ -256,4 +258,13 @@ pub(super) fn rename_opened(summary: &mut Summary, taken: &Taken) {
     let opened = summary.opened.iter().filter_map(|obj| taken.get(obj));
     let opened: Objs = opened.copied().collect();
     summary.opened.extend(opened);
+}
+
+/// How many of the things taken as another had each of its cells.
+type Seen = BTreeMap<Key, usize>;
+
+/// Counts one more of `key`.
+fn count<K: Ord>(counts: &mut BTreeMap<K, usize>, key: K) {
+    let count = counts.entry(key).or_insert(0);
+    *count = count.saturating_add(1);
 }

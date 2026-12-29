@@ -160,7 +160,7 @@ fn scanned_once<'p>(files: &[&'p DartFile], project: &'p Project<'p>) -> (Scan<'
     first.things = Things::with(project.fields(files, &BTreeSet::new()));
     let sizes = (0..project.functions.len()).map(|id| {
         let _first = first.function(id);
-        first.applied.len()
+        first.since.applied.len()
     });
     let sizes = sizes.collect();
     (first, sizes)
@@ -205,7 +205,7 @@ fn settle(scan: &mut Scan<'_>, ranks: &[usize], sizes: &mut [usize]) {
         let is_new = scan.learns(id, times);
         if let Some(size) = sizes.get_mut(id) {
             // One that waits keeps the place it waits in.
-            *size = (*size).max(scan.applied.len());
+            *size = (*size).max(scan.since.applied.len());
         }
         if is_new {
             let callers = scan.callers.get(id).into_iter().flatten();

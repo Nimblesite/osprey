@@ -33,7 +33,7 @@ impl<'p> Scan<'p> {
     /// The site of `node`, which is about to run once more.
     pub(super) fn runs(&mut self, node: &DartExpr, at: &mut Point) -> usize {
         let site = self.things.site(node);
-        if !self.ran.insert(site) {
+        if !self.since.ran.insert(site) {
             at.heap.age(&mut self.things, site);
         }
         site
@@ -43,7 +43,7 @@ impl<'p> Scan<'p> {
     /// by itself.
     pub(super) fn ran_at(&mut self, node: &DartExpr) -> usize {
         let site = self.things.site(node);
-        let _new = self.ran.insert(site);
+        let _new = self.since.ran.insert(site);
         site
     }
 

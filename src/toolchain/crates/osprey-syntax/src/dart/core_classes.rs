@@ -10,8 +10,9 @@ use super::lower::Lowerer;
 use super::private_names::Renames;
 use super::show::interpolate;
 use crate::Parsed;
-use osprey_ast::Position;
+use osprey_ast::{Position, Stmt};
 use std::collections::BTreeSet;
+use std::sync::LazyLock;
 
 /// The module the classes are in, as a program would import it.
 const URI: &str = "package:dart_core/classes.dart";
@@ -182,4 +183,32 @@ impl Lowerer<'_> {
 
 fn is_text(value: &DartExpr) -> bool {
     matches!(value, DartExpr::Str(_) | DartExpr::Interpolated(_))
+}
+
+/// Emit `dart_core::Core` once into the batch so every Dart library can import it.
+pub(super) fn install_core_lib(outputs: &mut [Parsed]) {
+    /// Each file of a project is parsed by itself too, and this is the same for all.
+    static CORE: LazyLock<Vec<Stmt>> = LazyLock::new(core_lib);
+    let Some(first) = outputs.first_mut() else {
+        return;
+    };
+    first.program.statements.extend(CORE.iter().cloned());
+}
+
+fn core_lib() -> Vec<Stmt> {
+    let source = format!(
+        "{}{}{}{}}}\n",
+        super::core_lib::CORE_LIB_SOURCE,
+        super::core_errors::core_errors_source(),
+        super::error_factories::FACTORIES_SOURCE,
+        super::core_strings::STRINGS_SOURCE
+    );
+    let mut parsed = crate::parse_program_with_flavor(&source, crate::Flavor::Default);
+    super::core_errors::tag_core_errors(&mut parsed.program.statements);
+    debug_assert!(
+        parsed.errors.is_empty(),
+        "dart_core::Core parse errors: {:?}",
+        parsed.errors
+    );
+    parsed.program.statements
 }

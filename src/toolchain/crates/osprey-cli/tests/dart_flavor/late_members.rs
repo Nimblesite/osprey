@@ -136,20 +136,21 @@ void main() { final f = F(1); print(f.f()); print(f.h(3)); f.h = (x) => x * 2; p
     );
 }
 
+const CANNOT_WAIT: [(&str, &str); 2] = [
+    (
+        "late final n = load();",
+        "The `late` field `n` has no written type, so its initializer can't wait for the first read. Write its type before its name.",
+    ),
+    (
+        "late final T n = same();",
+        "The `late` field `n` has a type that names a type parameter of its class, so its initializer can't wait for the first read. Compute it in a getter.",
+    ),
+];
+
 /// A field that can't wait says so instead of running early.
 #[test]
 fn a_late_field_that_cannot_wait_is_refused() -> std::io::Result<()> {
-    let refused = [
-        (
-            "late final n = load();",
-            "The `late` field `n` has no written type, so its initializer can't wait for the first read. Write its type before its name.",
-        ),
-        (
-            "late final T n = same();",
-            "The `late` field `n` has a type that names a type parameter of its class, so its initializer can't wait for the first read. Compute it in a getter.",
-        ),
-    ];
-    for (at, (field, text)) in refused.iter().enumerate() {
+    for (at, (field, text)) in CANNOT_WAIT.iter().enumerate() {
         let source = format!(
             "int load() => 7;
 class A<T> {{ final T v; A(this.v); {field} T same() => v; }}
