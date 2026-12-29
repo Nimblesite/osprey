@@ -12,6 +12,7 @@ mod effects;
 mod expressions;
 mod intrinsics;
 mod joins;
+mod keywords;
 mod modules;
 mod patterns;
 mod statements;

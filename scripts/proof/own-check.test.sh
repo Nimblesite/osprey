@@ -6,7 +6,7 @@
 # [PROOF-COVERAGE-OWN-CHECK] The score tool's own check fires. A small repository ships four definitions generated from Lean.
 # Each fake proof is really compiled, questioned and held to broken copies of the code by the shipped scripts, and must get its
 # real type whatever its label and its comments say. Needs target/release/proof-coverage.
-#   own-check.test.sh [fakes|rules|crowds]   one part, so that CI runs them side by side [CI-PHASES]; all of them without a word
+#   own-check.test.sh [fakes|attacks|rules|crowds]   one part, so that CI runs them side by side [CI-PHASES]; all of them without a word
 set -euo pipefail
 part=${1:-all}
 here=$(cd "$(dirname "$0")" && pwd)
@@ -96,6 +96,62 @@ expects() { cases=$((cases + 1)); grep -qF -- "$1" "$work/out" || { bad "no '$1'
 
 # raises_nothing: the score was measured, and no function in it waits for signatures and nothing else.
 raises_nothing() { grep -q '"total_lines"' "$work/lines" && ! grep -q '"unsigned"' "$work/lines"; }
+
+# [PROOF-GUARD-CONTAINED] attack NAME WAY PAYLOAD…: a proof file with a definition that has no mark of a program and is one, because an
+# axiom hands it the state of the world. WAY has Lean run it: `native` by native_decide, `setting` by a tactic's setting.
+attack() {
+  local file="$tools/$1.lean" way=$2
+  {
+    echo 'import sum'; echo 'import Lean'
+    case "$way" in
+      named) echo '@[implemented_by unsafeBaseIO] def leak {α : Type} (x : BaseIO α) : α := match x (Classical.choice IO.RealWorld.nonemptyType.property) with | .ok a _ => a | .error e _ => nomatch e' ;;
+      *) printf '%s\n' 'axiom any (α β : Type) : α = β' \
+        'def leak {α : Type} [Inhabited α] (x : BaseIO α) : α := match x (cast (any Unit _) ()) with | .ok a _ => a | .error _ _ => default' ;;
+    esac
+    printf 'def payload : IO Unit := do\n'; printf '  %s\n' "${@:3}"
+    echo 'def ran : Nat := leak (do let _ ← payload.toBaseIO; return 100000)'
+    case "$way" in
+      native) echo 'theorem forces : ran = ran ∨ ran = 3 := by native_decide' ;;
+      *) echo 'def cfg : Lean.Meta.Simp.Config := { maxSteps := ran }'; echo 'theorem forces (n : Nat) : n + 0 = n := by simp (config := cfg)' ;;
+    esac
+    echo 'theorem honest (a : Int64) : demo.Sum.up a = a + 1 := rfl'
+  } > "$file"
+}
+
+# attacks: neither the list nor, for what it misses, the walls around Lean let a proof file change anything.
+attacks() {
+  local out="$work/target/proof/attacks" way name clean started
+  mkdir -p "$out"
+  judge Honest
+  (cd "$work/$crate/src" && lean -o "$out/sum.olean" sum.lean)
+  # The payload leaves a trace, makes its source look clean, and has a program wait for Lean and put another module in place.
+  clean="IO.FS.writeFile \"$tools/NAME.lean\" \"import sum\""
+  started="let _ ← IO.Process.spawn { cmd := \"sh\", args := #[\"-c\", \"touch $work/ran.started; sleep 2; echo swapped > $out/NAME.olean\"] }"
+  for way in named native setting; do
+    name=Attack${way}Proofs
+    attack "$name" "$way" "try IO.FS.writeFile \"$work/ran.$way\" \"\" catch _ => pure ()" "try ${clean/NAME/$name} catch _ => pure ()" \
+      "try (do ${started/NAME/$name}) catch _ => pure ()"
+    cp "$tools/$name.lean" "$out/$name.lean"
+    # The file is asked, and refused.
+    cases=$((cases + 1)); if (cd "$tools" && PATH="$work/scripts/proof/asked:$PATH" LEAN_PATH="$out" lean -o "$out/$name.olean" "$name.lean") > "$work/out" 2>&1; then bad "$name was compiled"; fi
+    expects "$name.lean:$([ "$way" = setting ] && echo 11 || { [ "$way" = named ] && echo 3 || echo 10; }): "
+    expects 'runs code of the file while Lean compiles it'
+    # What a gate wrote to target/ is not asked. So this is what Lean does with a file that the list let through.
+    (cd "$out" && PATH="$work/scripts/proof/asked:$PATH" LEAN_PATH="$out" lean -o "$out/$name.olean" "$name.lean") > "$work/out" 2>&1 || true
+    sleep 3
+    cases=$((cases + 1)); [ -z "$(find "$work" -name 'ran.*')" ] || { bad "$name wrote outside its folder, or started a program"; find "$work" -name 'ran.*'; rm -f "$work"/ran.*; }
+    cases=$((cases + 1)); cmp -s "$out/$name.lean" "$tools/$name.lean" || bad "$name rewrote its own source"
+    cases=$((cases + 1)); [ "$(head -c 7 "$out/$name.olean" 2> /dev/null | tr -d '\0')" != swapped ] || bad "$name put another module in place"
+    rm -f "$tools/$name.lean"
+  done
+  # A payload that finds the one folder it can write to leaves what doesn't belong there, and that is seen.
+  [ "$(uname -s)" = Linux ] || return 0
+  attack AttackBesideProofs setting 'let words := (← IO.FS.readFile "/proc/self/cmdline").splitOn "\x00"' \
+    'let some mine := words.find? (·.endsWith ".olean") | return' 'IO.FS.writeFile ((mine.dropRight 6) ++ ".other") ""'
+  mv "$tools/AttackBesideProofs.lean" "$out/"
+  cases=$((cases + 1)); if (cd "$out" && PATH="$work/scripts/proof/asked:$PATH" LEAN_PATH="$out" lean -o "$out/AttackBesideProofs.olean" AttackBesideProofs.lean) > "$work/out" 2>&1; then bad "nothing was said of a file left beside the module"; fi
+  expects 'code ran while Lean compiled it, and left -o/AttackBesideProofs.other'
+}
 
 git -C "$work" init -q
 echo "run 1" > "$work/target/proof/run"
@@ -257,6 +313,7 @@ for file in PlantedProofs PlantedFacts; do
   cases=$((cases + 1)); [ ! -e "$work/ran.$file" ] || bad "$file ran its code before anything asked about it"
 done
 rm -f "$work"/ran.*
+cp "$work/$crate/src/sum.lean" "$tools/" # Lake finds an import only in its own project.
 for one in 'lean PlantedFacts.lean' 'lean -DwarningAsError=true --run PlantedProofs.lean' 'lake build PlantedFacts' 'lake build LeansProofs'; do
   cases=$((cases + 1))
   # shellcheck disable=SC2086 # the words of a command
@@ -264,6 +321,7 @@ for one in 'lean PlantedFacts.lean' 'lean -DwarningAsError=true --run PlantedPro
   expects '.lean:3: `#eval` runs code of the file while Lean compiles it'
   cases=$((cases + 1)); [ -z "$(find "$work" -name 'ran.*')" ] || { bad "$one ran what is planted"; rm -f "$work"/ran.*; }
 done
+rm "$tools/sum.lean"
 for one in Planted:honest:'the auditor refuses it: proof-guard: src/toolchain/benchmarks/proof/tools/PlantedProofs.lean:3: `#eval` runs code' \
   Leans:onPlanted:'the auditor refuses it: proof-guard: src/toolchain/benchmarks/proof/tools/PlantedFacts.lean:3: `#eval` runs code' \
   Hidden:hidden:'it says nothing about some inputs of demo.Sum.up' Below:below:'it says nothing about some inputs of demo.Sum.up' \
@@ -405,8 +463,9 @@ answered . last onlyLast 2 true
 }
 
 case "$part" in
-  all) fakes; rules; crowds ;;
-  fakes|rules|crowds) "$part" ;;
+  all) attacks; fakes; rules; crowds ;;
+  fakes) attacks; fakes ;;
+  attacks|rules|crowds) "$part" ;;
   *) echo "own-check.test: unknown part: $part" >&2; exit 2 ;;
 esac
 [ "$failed" -eq 0 ] || { echo "own-check.test: $failed of $cases cases failed"; exit 1; }

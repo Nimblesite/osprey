@@ -132,6 +132,12 @@ static void check_integers(void) {
     // Checked arithmetic still yields its `?:` default across the boundary
     // rather than wrapping or trapping.
     assert(osprey_overflowDefault() == -1);
+    // The host supplies the operand, so no compiler can fold the check away.
+    assert(osprey_increment(41) == 42);
+    assert(osprey_increment(-1) == 0);
+    assert(osprey_increment(INT64_MIN) == INT64_MIN + 1);
+    assert(osprey_increment(INT64_MAX - 1) == INT64_MAX);
+    assert(osprey_increment(INT64_MAX) == INT64_MAX);
 }
 
 static void check_doubles(void) {

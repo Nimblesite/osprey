@@ -70,6 +70,7 @@ fn both(left, right) = left && right
 fn big() = 9223372036854775807
 fn small() = 0 - 9223372036854775807 - 1
 fn overflowDefault() = try (big() + 1) ?: -1
+fn increment(n) = try (n + 1) ?: n
 fn negate(value) = wrapSub(0, value)
 fn scale(value: float) = value * 1.5
 fn half(value: float) = value / 2.0

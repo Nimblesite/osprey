@@ -123,10 +123,11 @@ The operator fixes the kind, on every backend and operand type. The fault never 
 
 ## Static discharge — [ARITH-EFFECT-DISCHARGE]
 
-A fallible site puts `Arith` in the row, exactly like `perform`. Rows propagate through calls, lambdas and higher-order functions. Program entry, a `spawn` body and a C callback must have no `Arith` left.
+A fallible site puts `Arith` in the row, exactly like `perform`. Rows propagate through calls, lambdas and higher-order functions. Program entry, a `spawn` body, a C callback and a function that a library exports to C ([IOS-HOST-ABI](../compiler/iOSCodegen.md#c-function-boundary-ios-host-abi)) must have no `Arith` left.
 
 ```text
 main.osp:3:4: Nothing handles `Arith.divideByZero` at program entry. Wrap the arithmetic in `try` (or `attempt(() => ...)`) and handle the `Result`.
+app.osp:1:3: target `android-arm64` C ABI: Nothing handles `Arith.overflow` at library export `increment`. Wrap the arithmetic in `try` (or `attempt(() => ...)`) and handle the `Result`.
 ```
 
 ### Constant folding — [ARITH-EFFECT-CONST]

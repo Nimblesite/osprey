@@ -251,8 +251,33 @@ fn dispatch_codegen(cli: &Cli, input: &CompilationInput) -> ExitCode {
 /// The one whole-program solve of this invocation, retained for every target
 /// boundary and codegen after it. [TYPE-EFFECT-PROOF-COUNT]
 fn gated(cli: &Cli, input: &CompilationInput) -> Result<(), ExitCode> {
-    offer_checked(cli, input, gate(cli, input)?);
-    target_error(cli, input).map_or(Ok(()), |_| Err(ExitCode::FAILURE))
+    let checked = gate(cli, input)?;
+    let unhandled = unhandled_exports(cli, input, &checked);
+    offer_checked(cli, input, checked);
+    if target_error(cli, input).is_some() || report_errors(&unhandled, input) > 0 {
+        return Err(ExitCode::FAILURE);
+    }
+    // `--check` alone lowers a library's C ABI and reports a failure as a
+    // diagnostic, so no other mode pays for it.
+    if cli.target.is_library() && cli.mode == "--check" {
+        let lowered = target_ir(cli, input).map(drop);
+        return lowered.map_err(|error| toolchain::fail(&error));
+    }
+    Ok(())
+}
+
+/// The effects a library's exports leave to their host, found by the gate's
+/// solve so each is reported where it was written. [IOS-HOST-ABI]
+fn unhandled_exports(
+    cli: &Cli,
+    input: &CompilationInput,
+    checked: &osprey_types::CheckedProgram,
+) -> Vec<osprey_types::TypeError> {
+    if !cli.target.is_library() {
+        return Vec::new();
+    }
+    let scope = input.export_scope(cli.exports.entry_only());
+    crate::ios_abi::unhandled_exports(input.program(), checked, cli.target, &scope)
 }
 
 fn offer_checked(cli: &Cli, input: &CompilationInput, checked: osprey_types::CheckedProgram) {
@@ -277,7 +302,7 @@ fn reuse_eligible(cli: &Cli, input: &CompilationInput) -> bool {
 
 pub(super) fn run_check(cli: &Cli, input: &CompilationInput) -> ExitCode {
     let verdict = gated(cli, input).and_then(|()| {
-        // Library checks already lower their ABI in target_error. Native and
+        // Library checks already lower their ABI in `gated`. Native and
         // WASI need lowering here to check the ownership ledger before linking.
         if cli.memory == crate::invocation::OWNERSHIP && !cli.target.is_library() {
             return target_ir(cli, input).map(drop).map_err(|error| {
@@ -310,17 +335,7 @@ pub(super) fn target_error(cli: &Cli, input: &CompilationInput) -> Option<ExitCo
         eprintln!("{}: {error}", input.display_path());
         return Some(ExitCode::FAILURE);
     }
-    // A library's options are refused first; `--check` alone then lowers its C
-    // ABI and reports a failure as a diagnostic, so no other mode pays for it.
-    if let Err(code) = driver::of(cli.target).options(cli) {
-        return Some(code);
-    }
-    if cli.target.is_library() && cli.mode == "--check" {
-        return target_ir(cli, input)
-            .err()
-            .map(|error| toolchain::fail(&error));
-    }
-    None
+    driver::of(cli.target).options(cli).err()
 }
 
 /// The text form of the target's emitter [TARGET-MODEL-TEXT].

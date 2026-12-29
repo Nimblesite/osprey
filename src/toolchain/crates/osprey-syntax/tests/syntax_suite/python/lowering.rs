@@ -2,7 +2,10 @@
 //! Implements [FLAVOR-PYTHON-CST] and [FLAVOR-PYTHON-FUNCTIONS].
 use osprey_ast::{Expr, Stmt};
 
-use super::{equal, parse, parsed, rejects, rejects_containing};
+use super::{equal, parse, parsed, rejects, rejects_containing, same_ast};
+
+#[path = "keywords.rs"]
+mod keywords;
 
 #[test]
 fn python_reports_malformed_indentation_and_incomplete_cst_nodes() {
