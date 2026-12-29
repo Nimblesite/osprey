@@ -4,6 +4,7 @@
 #   check-signatures.sh     prints `signed<TAB>proof<TAB>theorem<TAB>good`, or in place of `good` why it isn't signed twice, for each theorem that somebody signed;
 #                           `private<TAB>proof<TAB>theorem` for each step that stands in a counted file. On stderr, why a signature is void.
 #                           `authors<TAB>file<TAB>sessions` where authors.txt leaves out somebody who wrote on a proof file or its code.
+#                           `session<TAB>session<TAB>why` for a line of sessions.txt that nobody can rely on.
 #   check-signatures.sh --one NUMBER   the signature on that line of signatures.txt: `ok<TAB>hash<TAB>hash<TAB>ordinary|flags|chosen<TAB>lazy input`, or why it is void
 #                           `owed<TAB>proof<TAB>theorem` for each theorem that two agents signed and no two agents withdrew: the verdict has to count it.
 # It runs after compiled-proofs.sh has judged the proofs, on what that run found out: it needs their .answer files and .clean modules, and the history of the branch.
@@ -11,7 +12,7 @@ set -euo pipefail
 root=${PROOF_ROOT:-$(cd "$(dirname "$0")/../.." && pwd)}
 here=$(cd "$(dirname "$0")" && pwd)
 source "$here/compiled-proofs.sh"
-signatures=scripts/proof/proof-guard/signatures.txt list="$guard/signatures.txt" signed="$work/signatures"
+signatures=scripts/proof/proof-guard/signatures.txt created=scripts/proof/proof-guard/sessions.txt list="$guard/signatures.txt" signed="$work/signatures"
 base=$(git -C "$root" merge-base refs/remotes/origin/main HEAD) || { echo "check-signatures: without origin/main nobody can tell who signed" >&2; exit 2; }
 
 void() { echo "$1"; exit 0; }
@@ -29,19 +30,19 @@ without_comments() {
 sessions() { grep -oE 'session_[A-Za-z0-9]+' | sort -u; }
 # by COMMIT: the session that made it, from its Claude-Session line. Nothing when it has none or names two. Any other mention of a session says nothing.
 by() { git -C "$root" log -1 --format='%(trailers:key=Claude-Session,valueonly)' "$1" | sessions | awk '{ one = $0 } END { if (NR == 1) print one }'; }
-# history: every commit of this branch on signatures.txt, oldest first, as `@commit parents`, and under it the lines that the file has there, each after a
+# history FILE: every commit of this branch on signatures.txt or sessions.txt, oldest first, as `@commit parents`, and under it the lines that the file has there, each after a
 # space. The commits that the branch started from come first, as `@- commit`.
 history() {
   local commit parents order
-  order=$(git -C "$root" rev-list --reverse --topo-order --full-history --parents "$base..HEAD" -- "$signatures")
+  order=$(git -C "$root" rev-list --reverse --topo-order --full-history --parents "$base..HEAD" -- "$1")
   { echo "- $base"; awk 'NF { own[$1]; for (i = 2; i <= NF; i++) all[$i] } END { for (one in all) if (!(one in own)) print "- " one }' <<< "$order"; echo "$order"; } |
     while read -r commit parents; do
       [ -n "$commit" ] || continue
       echo "@$commit $parents"
-      { git -C "$root" show "$([ "$commit" = - ] && echo "$parents" || echo "$commit"):$signatures" 2> /dev/null || true; } | sed 's/^/ /'
+      { git -C "$root" show "$([ "$commit" = - ] && echo "$parents" || echo "$commit"):$1" 2> /dev/null || true; } | sed 's/^/ /'
     done
 }
-# turns LINE: every commit of this branch that brought the line into signatures.txt, newest first. A merge brought it when no parent has it, and also when
+# turns LINE [HISTORY]: every commit of this branch that brought the line into signatures.txt, or into the file of that history, newest first. A merge brought it when no parent has it, and also when
 # a parent lacks it that had it before: that agent put back what was taken out.
 turns() {
   line=" $1" awk '
@@ -50,44 +51,90 @@ turns() {
       if (id in has) { had[id]; if (first == 2 && (!kept || back)) print id } }
     /^@/ { if (n) brought(); n = split(substr($0, 2), parent, " "); first = 2; id = parent[1]; if (id == "-") { id = parent[2]; first = n + 1 }; next }
     $0 == ENVIRON["line"] { has[id] }
-    END { brought() }' "$signed/history" | tac
+    END { brought() }' "${2:-$signed/history}" | tac
 }
 # changes: `commit<TAB>file<TAB>earlier name` for every file that each commit of this branch changed, a merge only where it differs from all its parents.
 changes() {
   git -C "$root" log -M -c --name-status --format=@%H "$base..HEAD" |
     awk -F'\t' '/^@/ { commit = substr($1, 2); next } NF { print commit "\t" $NF "\t" ($1 ~ /^R/ ? $2 : "") }'
 }
-# names FILE: the file, and every earlier name of it on this branch.
+# main_changes: the same for every commit of main itself, and after each its time there and the session that it names.
+main_changes() {
+  TZ=UTC git -C "$root" log --first-parent -m -M --name-status --date=format-local:%Y-%m-%dT%H:%M:%SZ --format='@%H%x09%cd%x09%(trailers:key=Claude-Session,valueonly,separator=%x20)' "$base" |
+    awk -F'\t' '/^@/ { commit = substr($1, 2); time = $2; session = match($3, /session_[A-Za-z0-9]+/) ? substr($3, RSTART, RLENGTH) : ""; next } NF { print commit "\t" $NF "\t" ($1 ~ /^R/ ? $2 : "") "\t" time "\t" session }'
+}
+# names FILE [CHANGES]: the file, and every earlier name of it on this branch, or in the changes of main.
 names() {
   awk -F'\t' -v file="$1" '$3 != "" { was[$2] = was[$2] "\t" $3 } END { list[n = 1] = file; seen[file]
-    for (i = 1; i <= n; i++) { print list[i]; m = split(was[list[i]], old, "\t"); for (j = 2; j <= m; j++) if (!(old[j] in seen)) { seen[old[j]]; list[++n] = old[j] } } }' "$signed/changes"
+    for (i = 1; i <= n; i++) { print list[i]; m = split(was[list[i]], old, "\t"); for (j = 2; j <= m; j++) if (!(old[j] in seen)) { seen[old[j]]; list[++n] = old[j] } } }' "${2:-$signed/changes}"
+}
+# on_main FILE: `time<TAB>session` for every commit of main on it, under any of its names.
+on_main() {
+  local name
+  awk -F'\t' 'NR == FNR { on[$1]; next } $2 in on { print $4 "\t" $5 }' <(names "$1" | while read -r name; do names "$name" "$signed/main"; done) "$signed/main" | sort -u
 }
 # touched FILE: every commit of this branch on it, under any of its names.
 touched() { awk -F'\t' 'NR == FNR { on[$1]; next } $2 in on { print $1 }' <(names "$1") "$signed/changes" | sort -u; }
-# listed_for FILE < authors.txt: the sessions it names for the file, one on a line. `unknown` is one of them.
-listed_for() { rows - | awk -F' [|] ' -v file="$1" '$1 == file { gsub(/[ ,]+/, "\n", $2); print $2 }' | sort -u; }
-# left_out FILE: every session that main's authors.txt names for the file, or that a commit of this branch on it names, and that authors.txt doesn't.
-# A commit that does not say which one session made it was made by `unknown`, and with that nobody can sign.
-# After the squash those commits are gone, so this has to be asked while the pull request is open [PROOF-GUARD-AUTHORS].
-left_out() {
-  local commit commits name
-  commits=$(touched "$1")
-  comm -13 <(listed_for "$1" < "$guard/authors.txt") <({
-    while read -r name; do { git -C "$root" show "$base:scripts/proof/proof-guard/authors.txt" 2> /dev/null || true; } | listed_for "$name"; done < <(names "$1")
-    while read -r commit; do
-      [ -n "$commit" ] || continue
-      git -C "$root" log -1 --format=%B "$commit" | sessions || true
-      [ -n "$(by "$commit")" ] || echo unknown
-    done <<< "$commits"; } | sort -u)
+# listed_for FILE < authors.txt: the sessions it names for the file, one on a line. `unknown` and `unknown before <time>` are such lines too.
+listed_for() { rows - | awk -F' [|] ' -v file="$1" '$1 == file { gsub(/ *, */, "\n", $2); print $2 }' | sort -u; }
+# writers FILE: who authors.txt has to name for the file: every session that a commit of this branch on it names, and those that main's authors.txt has.
+# A commit that does not say which one session made it was made by `unknown`, and with that nobody can sign. After the squash those commits are gone, so
+# this has to be asked while the pull request is open [PROOF-GUARD-AUTHORS]. On main the time of the last change to the file closes what is unknown.
+# A file that main's authors.txt does not have was never asked about, so all commits of main on it are.
+writers() {
+  local commit name listed
+  while read -r commit; do
+    [ -n "$commit" ] || continue
+    git -C "$root" log -1 --format=%B "$commit" | sessions || true
+    [ -n "$(by "$commit")" ] || echo unknown
+  done < <(touched "$1")
+  listed=$(while read -r name; do { git -C "$root" show "$base:scripts/proof/proof-guard/authors.txt" 2> /dev/null || true; } | listed_for "$name"; done < <(names "$1"))
+  if [ -n "$listed" ]; then sed "s/^unknown\$/$(on_main "$1" | awk -F'\t' '{ last = $1 } END { print "unknown" (NR ? " before " last : "") }')/" <<< "$listed"
+  else on_main "$1" | awk -F'\t' '$2 != "" { print $2; next } { last = $1 } END { if (last) print "unknown before " last }'; fi
 }
-# wrote FILE: every session that wrote on it. Fails with the reason when that is not known.
+# left_out FILE: which of them authors.txt leaves out. A later time covers an earlier one, and `unknown` covers every time.
+left_out() {
+  { listed_for "$1" < "$guard/authors.txt"; echo; writers "$1" | sort -u; } | awk '
+    !asked && $0 == "" { asked = 1; next } !asked { known[$0]; if (sub(/^unknown before /, "") && $0 > last) last = $0; next } $0 in known { next }
+    /^unknown before / && ("unknown" in known || substr($0, 16) <= last) { next } $0 != "" { print }'
+}
+# wrote FILE SIGNER: every session that wrote on it. Fails with the reason when that is not known, unless nobody unknown wrote after the signer was created.
 wrote() {
-  local known gone
+  local known gone last start
   known=$(listed_for "$1" < "$guard/authors.txt")
-  [ -n "$known" ] && [[ $known != *unknown* ]] || { echo "authors.txt does not say who wrote $1"; return 1; }
+  [ -n "$known" ] && ! grep -qx unknown <<< "$known" || { echo "authors.txt does not say who wrote $1"; return 1; }
   gone=$(left_out "$1")
   [ -z "$gone" ] || { echo "authors.txt leaves out ${gone//$'\n'/, }, who wrote on $1"; return 1; }
+  last=$(sed -n 's/^unknown before //p' <<< "$known" | sort | tail -1)
+  if [ -n "$last" ]; then
+    start=$(rows "$root/$created" | awk -F' [|] ' -v session="$2" '$1 == session { print $2 }')
+    [ -n "$start" ] || { echo "nobody knows who wrote on $1 before $last, and sessions.txt does not say when the signer was created"; return 1; }
+    [[ $start > $last ]] || { echo "nobody knows who wrote on $1 before $last, and the signer was there by then"; return 1; }
+    start=$(unsure "$2")
+    [ -z "$start" ] || { echo "$start"; return 1; }
+  fi
   echo "$known"
+}
+# unsure SESSION: why its line in sessions.txt shows nothing [PROOF-GUARD-CREATED]. Empty when a third session brought it.
+unsure() {
+  local line start finder brought
+  line=$(awk -F'|' -v session="$1" '/^[ \t]*#/ { next } { one = $1; gsub(/[ \t]/, "", one) } one == session' "$root/$created")
+  [ "$(wc -l <<< "$line")" = 1 ] || { echo "sessions.txt has two lines for $1"; return; }
+  IFS=$'\t' read -r start finder < <(rows - <<< "$line" | awk -F' [|] ' '{ print $2 "\t" $3 }')
+  [[ $start =~ ^20[0-9]{2}-[01][0-9]-[0-3][0-9]T[0-2][0-9]:[0-5][0-9]:[0-5][0-9]Z$ ]] || { echo "sessions.txt gives no time for $1"; return; }
+  [[ $finder =~ ^session_[A-Za-z0-9]+$ && $finder != "$1" ]] || { echo "no other session looked up when $1 was created"; return; }
+  ! rows "$list" | awk -F' [|] ' -v finder="$finder" '$3 == finder { found = 1 } END { exit !found }' || { echo "$finder, who looked up when $1 was created, signs theorems too"; return; }
+  brought=$(turns "$line" "$signed/created" | head -1)
+  if [ -n "$brought" ]; then [ "$(by "$brought")" = "$finder" ] || echo "another session than $finder committed when $1 was created"
+  else git -C "$root" show "$base:$created" 2> /dev/null | grep -xF -- "$line" > /dev/null || echo "nobody committed when $1 was created"; fi
+}
+# created_lines: `session<TAB>session<TAB>why` for each line of sessions.txt that nobody can rely on. Red, so that it never gets to main.
+created_lines() {
+  local one why
+  rows "$root/$created" | cut -d' ' -f1 | sort -u | while read -r one; do
+    why=$(unsure "$one")
+    [ -z "$why" ] || printf 'session\t%s\t%s\n' "$one" "$why"
+  done
 }
 # authors: `authors<TAB>file<TAB>who is left out` for every proof file and its code where authors.txt leaves somebody out.
 authors() {
@@ -181,9 +228,9 @@ one() {
     module=$(basename "$source" .lean)
   fi
   [ ${#sources[@]} -gt 0 ] || void "nothing here says which source its code comes from"
-  authors=$(wrote "$proof") || void "$authors"
+  authors=$(wrote "$proof" "$signer") || void "$authors"
   for other in "${sources[@]}"; do
-    other=$(wrote "$other") || void "$other"
+    other=$(wrote "$other" "$signer") || void "$other"
     authors="$authors $other"
   done
   [[ $authors != *"$signer"* ]] || void "the signer wrote on the proof or on the code"
@@ -259,7 +306,9 @@ copied() {
 
 mkdir -p "$signed"
 sysroot=$(lean --print-prefix)
-[ -z "${1:-}" ] || [ -f "$signed/history" ] || { changes > "$signed/changes"; history > "$signed/history"; }
+# gather: what all the checks read of git's history.
+gather() { changes > "$signed/changes"; main_changes > "$signed/main"; history "$created" > "$signed/created"; history "$signatures" > "$signed/history"; }
+[ -z "${1:-}" ] || [ -f "$signed/history" ] || gather
 case "${1:-}" in
   --one) one "$2"; exit ;;
   --authors) [ ! -f "$root/$2" ] || { gone=$(left_out "$2"); [ -z "$gone" ] || printf 'authors\t%s\t%s\n' "$2" "${gone//$'\n'/, }"; }; exit ;;
@@ -267,8 +316,7 @@ case "${1:-}" in
 esac
 rm -rf "${signed:?}"
 mkdir -p "$signed"
-changes > "$signed/changes"
-history > "$signed/history"
+gather
 { grep -nE '^[[:space:]]*[^#[:space:]]' "$list" || true; } | cut -d: -f1 > "$signed/lines"
 xargs -r -P "$(fitting 3)" -I{} bash -c '"$0" --one {} > "$1/{}.said" 2> "$1/{}.err" || echo "the check of it broke off: $(tail -1 "$1/{}.err")" > "$1/{}.said"' "$here/check-signatures.sh" "$signed" < "$signed/lines"
 while read -r number; do
@@ -328,4 +376,5 @@ proof_files | while read -r path; do
   if counts "$path" && [ -s "$verdicts/$proof.answer" ]; then sed -n "s/^private\t/private\t$proof\t/p" "$verdicts/$proof.answer"; fi
 done
 authors
+created_lines
 owed

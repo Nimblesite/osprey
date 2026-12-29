@@ -319,6 +319,10 @@ verdict() {
     echo "::error::authors.txt leaves out $why, who wrote on $path"
     failed=1
   done < <(grep '^authors' "$work/signed" || true)
+  while IFS=$'\t' read -r _ _ why; do
+    echo "::error::$why"
+    failed=1
+  done < <(grep '^session' "$work/signed" || true)
   while read -r proof; do
     echo "::error::two proof files are called $proof, so nobody can tell which one a verdict is about"
     failed=1
