@@ -9,10 +9,11 @@
 //        node scripts/proof/kernel-change.mjs COMPILER --each KERNEL [FILE...]
 // The second form takes every condition and every refusal out of the kernel once, and names those that no test misses and
 // those that it found no way to take out.
-import { execFile, execFileSync } from 'node:child_process'
+import { execFile, execFileSync, spawn } from 'node:child_process'
 import { cpSync, existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { availableParallelism, tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { createInterface } from 'node:readline'
 
 // The example's entry and the recorded exports; every other module of kernel/src decides what is proved.
 const UNTRUSTED = new Set(['main.ospml', 'fixtures.ospml'])
@@ -289,8 +290,17 @@ async function tried(files, ask) {
 
 /** Whether a test of the new kernel fails once `files` replace the new sources. Undefined when they don't compile together. */
 const noticed = files => tried(files, async root => {
-  const built = await run(compiler, [join(root, 'tests'), '--compile', '-o', join(root, 'suite')])
-  return built.failed ? undefined : /^not ok /m.test((await run(join(root, 'suite'), [])).stdout)
+  const built = await run(compiler, [join(root, 'tests'), '--compile', ...QUICKLY, '-o', join(root, 'suite')])
+  return built.failed ? undefined : fails(join(root, 'suite'))
+})
+// Most of a compilation is optimisation, and it doesn't pay for a program that runs once.
+const QUICKLY = ['--debug', '--debug-info=none', '--debug-opt=none', '--debug-memory=off']
+
+/** Whether a suite fails. The first failed test ends it. */
+const fails = suite => new Promise(done => {
+  const running = spawn(suite, [], { stdio: ['ignore', 'pipe', 'ignore'], timeout: TOO_LONG })
+  createInterface({ input: running.stdout }).on('line', line => { if (line.startsWith('not ok ')) running.kill() })
+  running.on('close', status => done(status !== 0))
 })
 const compiles = files => tried(files, async root => !(await run(compiler, [join(root, 'tests'), '--check'])).failed)
 
@@ -367,11 +377,9 @@ async function answered({ files, ways = [files] }) {
 async function every(list) {
   const answers = new Map()
   const queue = [...list]
-  const worker = async () => { for (let one = queue.shift(); one; one = queue.shift()) {
-    answers.set(one.what, await answered(one))
-    if (before === '--each') console.error(`${answers.size} of ${list.length}: ${answers.get(one.what)} ${one.what}`)
-  } }
-  await Promise.all(Array.from({ length: Math.min(queue.length, Math.max(1, availableParallelism() >> 1)) }, worker))
+  const told = one => before === '--each' && console.error(`${answers.size} of ${list.length}: ${answers.get(one.what)} ${one.what}`)
+  const worker = async () => { for (let one = queue.shift(); one; one = queue.shift()) { answers.set(one.what, await answered(one)); told(one) } }
+  await Promise.all(Array.from({ length: Math.min(queue.length, Math.max(1, before === '--each' ? availableParallelism() : availableParallelism() >> 1)) }, worker))
   return answers
 }
 
