@@ -35,8 +35,9 @@ def operand (side : Expr) (held : String) : String :=
 /-- The line that puts into `register` whether `left op right` holds. -/
 def compareSides (op : String) (left right : Expr) (register held : String) : Option String :=
   let code := predicate op
-  let numbers := literal left ++ literal right
-  if code.isEmpty || numbers.isEmpty then none
+  let first := literal left
+  let second := literal right
+  if code.isEmpty || (first.isEmpty && second.isEmpty) then none
   else some (register ++ " = icmp " ++ code ++ " i64 " ++ operand left held ++ ", " ++ operand right held)
 
 /-- The line that puts into `register` whether the comparison `node` holds. Nothing when `node` is no comparison or names no
