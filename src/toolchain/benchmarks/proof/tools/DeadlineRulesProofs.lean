@@ -1,3 +1,8 @@
+/- ⚠️⚠️⚠️ CONSTRUCTED, NOT YET PROVEN ⚠️⚠️⚠️
+
+   Nothing in this file counts as a proof of Osprey, and nothing may cite it as one.
+   Why not yet: a theorem counts only when MutantKit passes it and two agents who did not write it have signed it
+   ([PROOF-GUARD-SIGNED]). A commit on this file names no session, so nobody knows who wrote it. -/
 import deadline_rules
 import Int64Facts
 

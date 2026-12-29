@@ -86,7 +86,7 @@ The runner shows only that Lean accepts it. MutantKit asks, from the compiled mo
 
 ### A file that runs code while Lean compiles it [PROOF-GUARD-COMPILES]
 
-Every gate's `lean` (`scripts/proof/asked/`) parses each file first and refuses what [`Compiles.lean`](../../../scripts/proof/proof-guard/Compiles.lean) lists: code run on the spot, attributes and commands off its plain list (a new plain one needs its reason in the commit), computing macros, non-literal tactic settings, instances off its class list, `axiom`, `class`, own tactics outside a [lemma file](#the-library-under-the-proofs-proof-guard-lemmas), unparseable files. Not asked: a `tool`, a `fixture` in `scripts/proof/`, `target/`, a hand-started `lean`.
+Every gate's `lean` (`scripts/proof/asked/`, a link to `proof-guard.sh`) parses each file first and refuses what [`Compiles.lean`](../../../scripts/proof/proof-guard/Compiles.lean) lists: code run on the spot, attributes and commands off its plain list (a new plain one needs its reason in the commit), computing macros, non-literal tactic settings, instances off its class list, `axiom`, `class`, own tactics outside a [lemma file](#the-library-under-the-proofs-proof-guard-lemmas), unparseable files. Not asked: a `tool`, a `fixture` in `scripts/proof/`, `target/`, a hand-started `lean`.
 
 ### Lean behind walls [PROOF-GUARD-CONTAINED]
 

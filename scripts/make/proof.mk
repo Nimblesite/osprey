@@ -446,7 +446,7 @@ _test_gate_ir-lean: $(PROOF_BATCH_TARGETS)
 _test_gate_arc-ir-lean: $(PROOF_BATCH_TARGETS)
 	bash scripts/proof/arc-ir-lean.sh "$(abspath $(BIN))"
 _test_gate_fiber-ir-lean: $(PROOF_BATCH_TARGETS)
-	bash scripts/proof/fiber-ir-lean.sh "$(abspath $(BIN))"
+	bash scripts/proof/ownership-runtime-ir-lean.sh --fiber "$(abspath $(BIN))"
 _test_gate_ownership-runtime-ir-lean: $(PROOF_BATCH_TARGETS)
 	bash scripts/proof/ownership-runtime-ir-lean.sh "$(abspath $(BIN))"
 # [IR-LEAN-RELEASE-FLAGS] Each runtime gate compiles its object with the archive's own command, read from
@@ -597,16 +597,16 @@ _check_error_model_probes:
 	OSPREY_BIN="$(abspath $(BIN))" bash src/toolchain/benchmarks/proof/error-model/probes/cross_module_exhaustiveness.sh
 	OSPREY_BIN="$(abspath $(BIN))" bash src/toolchain/benchmarks/proof/error-model/differential/run.sh
 
-# The folder that build-mutantkit.sh filled.
+# The folder that `compiled-proofs.sh --build` filled.
 MUTANTKIT ?= $(CURDIR)/target/proof/kit
 
 # _mutantkit: MutantKit judges every proof, or the share PART=2/6 of them, from scratch [PROOF-GUARD-MUTANTKIT]. _mutantkit_verdict reads what all shares found out and says which theorems count.
 _mutantkit:
-	MUTANTKIT="$(MUTANTKIT)" bash scripts/proof/mutantkit.sh ./$(BIN) $(or $(PART),1/1)
+	MUTANTKIT="$(MUTANTKIT)" bash scripts/proof/compiled-proofs.sh --judge ./$(BIN) $(or $(PART),1/1)
 
 _mutantkit_verdict:
-	MUTANTKIT="$(MUTANTKIT)" bash scripts/proof/mutantkit.sh --verdict
+	MUTANTKIT="$(MUTANTKIT)" bash scripts/proof/compiled-proofs.sh --verdict
 
 # _test_mutantkit: the same verdict goes red on planted fakes, on missing, stale, copied and self-made signatures, and on an empty run.
 _test_mutantkit:
-	MUTANTKIT="$(MUTANTKIT)" bash scripts/proof/test-mutantkit.sh
+	MUTANTKIT="$(MUTANTKIT)" bash scripts/proof/source-breaks.sh --verdict

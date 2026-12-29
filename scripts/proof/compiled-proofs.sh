@@ -1,21 +1,104 @@
 #!/usr/bin/env bash
-# [PROOF-GUARD-MUTANTKIT] The compiled code that the proofs of compiled-proofs.txt are about: for each of its lines it compiles the
-# shipped code and translates the IR to Lean, into target/proof/compiled/GATE. mutantkit.sh judges the proofs beside that.
-#   compiled-proofs.sh --shipped OSPREY IR_LEAN GATE...
-#   compiled-proofs.sh --translate IR_LEAN GATE IR FOLDER   the gate's functions in this IR, for signed-breaks-compiled.sh
-# Code that cannot be translated leaves the reason in emitted/untranslated, and its proofs fail with it.
+# [PROOF-GUARD-MUTANTKIT] Every proof of the manifest faces MutantKit, from scratch: it breaks the shipped code in every way it knows, and
+# each theorem has to notice. The work comes from manifest.txt on every run. No list of files that may stay out, no pass kept from another run.
+#   compiled-proofs.sh --judge OSPREY [N/M | PROOF...]   judges every proof file, one share of them, or these. target/proof/mutantkit gets for
+#                      each PROOF.log (all that MutantKit said) and PROOF.answer (what each theorem says and speaks of)
+#   compiled-proofs.sh --list [N/M]     the proof files of a share
+#   compiled-proofs.sh --verdict        after every share: names what does not count and why, and fails when a proof that counts is refused or
+#                      undecided, lacks two good signatures (check-signatures.sh), or when MutantKit did not judge a file
+#   compiled-proofs.sh --build FOLDER   MutantKit's judge of proofs, from the one commit that mutantkit-commit names, until 0.5.0 is out
+#   compiled-proofs.sh --shipped OSPREY IR_LEAN GATE...  the code that the proofs of compiled-proofs.txt are about: for each of its lines the shipped
+#                      code, compiled, and its IR translated to Lean, in target/proof/compiled/GATE. Code that cannot be translated
+#                      leaves the reason in emitted/untranslated, and its proofs fail with it.
+# A proof file counts until its first lines say that it doesn't [PROOF-GUARD-KIND]. No other document may call that one proved.
+# MUTANTKIT is the folder that --build filled. Other scripts source this one for the helpers at its top.
 set -euo pipefail
-root=$(cd "$(dirname "$0")/../.." && pwd)
-source "$root/scripts/proof/judge-tools.sh"
-source "$root/scripts/proof/release-ir.sh"
-source "$root/scripts/proof/ir-import.sh"
-table="$root/scripts/proof/compiled-proofs.txt"
-mlir_bin=${MLIR_BIN:?the LLVM tools}
+root=${PROOF_ROOT:-$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)}
+here=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
+tools="$root/src/toolchain/benchmarks/proof/tools"
+guard="$root/scripts/proof/proof-guard"
+work="$root/target/proof/compiled"
+verdicts="$root/target/proof/mutantkit"
+kit=${MUTANTKIT:-/opt/mutantkit}
+ELAN_TOOLCHAIN=$(cat "$tools/lean-toolchain")
+export ELAN_TOOLCHAIN
+
+# rows FILE: the lines of a list, each field without the spaces around it, joined by ` | `. No comments. Every list is read through this, so that no
+# way of writing a line hides it.
+rows() { awk -F'|' '/^[ \t]*(#|$)/ { next } { line = ""; for (i = 1; i <= NF; i++) { gsub(/^[ \t\r]+|[ \t\r]+$/, "", $i); line = line (i > 1 ? " | " : "") $i } print line }' "$1"; }
+
+# proof_files: the path of every proof file in the manifest that is held against code. One held against a document counts for nothing, and says so itself.
+proof_files() { rows "$guard/manifest.txt" | awk -F' [|] ' '$2 == "proof" && $3 !~ /\.md$/ { print $1 }'; }
+
+# path_of PROOF FIELD: that field of the proof file's line in the manifest: 1 its path, 3 what it is held against. No two proof files share a name (alike).
+path_of() { rows "$guard/manifest.txt" | awk -F' [|] ' -v proof="/$1.lean" -v field="$2" '$2 == "proof" && substr("/" $1, length($1) + 2 - length(proof)) == proof && !seen++ { print $field }'; }
+
+# alike: each file name that two proof files have. MutantKit and the signatures know a proof by its name.
+alike() { proof_files | sed 's|.*/||' | sort | uniq -d; }
+
+# module_file MODULE: the file of a module of ours; empty for one of Lean's.
+module_file() {
+  local file=${1//.//}.lean
+  if [ -f "$tools/$file" ]; then echo "${tools#"$root/"}/$file"; return; fi
+  rows "$guard/manifest.txt" | awk -F' [|] ' -v file="/$file" '($2 == "source" || $2 == "lemmas") && substr($1, length($1) - length(file) + 1) == file && !seen++ { print $1 }'
+}
+
+# stands_on FILE: `module=file` for everything of ours that a file imports, each after what it imports itself.
+stands_on() {
+  local import file
+  while read -r import; do
+    file=$(module_file "$import")
+    if [ -z "$file" ] || [[ " ${reached:-} " == *" $import "* ]]; then continue; fi
+    reached="${reached:-} $import"
+    stands_on "$root/$file"
+    echo "$import=$root/$file"
+  done < <(sed -nE 's/^(public )?import +([^ ]+).*/\2/p' "$1")
+}
+
+# counts FILE: whether a proof file claims to count [PROOF-GUARD-KIND].
+counts() { ! head -10 "$root/$1" | grep -E 'FOR EXPLANATORY VALUE ONLY|CONSTRUCTED, NOT YET PROVEN|IR PROOF, NOT COUNTED YET' > /dev/null; }
+counted_file() { counts "$(path_of "$1" 1)"; }
+
+# fitting GIGABYTES: how many checks that each take so much memory this machine has room for, and never more than its cores.
+fitting() {
+  local cores fit
+  cores=$(getconf _NPROCESSORS_ONLN)
+  fit=$(awk -v each="$1" '/^MemAvailable:/ { print int($2 / 1000000 / each) }' /proc/meminfo 2> /dev/null || true)
+  [ "${fit:-$cores}" -ge 1 ] || fit=1
+  echo $((${fit:-$cores} < cores ? ${fit:-$cores} : cores))
+}
+
+# emit OSPREY OUT PROGRAM MEMORY [wasm32]: the IR a compiler makes of an Osprey program, for this machine or for wasm32.
+emit() { "$1" "$root/$3" --llvm "--memory=$4" "--target=${5:-native}" > "$2"; }
+
+# why LOG: the first complaint in it, on one line.
+why() { (grep -m1 -E 'error|REFUSED|FAILED' "$1" || tail -1 "$1") | sed "s|$root/||g"; }
+
+[ "${BASH_SOURCE[0]}" = "$0" ] || return 0
+source "$here/release-ir.sh"
+source "$here/ir-import.sh"
+gates="$root/scripts/proof/compiled-proofs.txt" ir_lean="$work/ir_lean" mlir_bin=${MLIR_BIN:-}
+
+# build FOLDER
+build() {
+  local folder commit from
+  mkdir -p "$1"
+  folder=$(cd "$1" && pwd) commit=$(cat "$here/mutantkit-commit") from=$(mktemp -d)
+  # shellcheck disable=SC2064 # the folder of now
+  trap "rm -rf '$from'" EXIT
+  git init -q "$from"
+  git -C "$from" fetch -q --depth=1 https://github.com/Nimblesite/mutantkit "$commit"
+  git -C "$from" checkout -q FETCH_HEAD
+  [ "$(git -C "$from" rev-parse HEAD)" = "$commit" ] || { echo "compiled-proofs: got another commit than $commit" >&2; exit 1; }
+  bash "$from/scripts/build-crusher.sh" "$folder"
+  cp "$from"/scripts/{crush,rebuild,judge-list}.sh "$folder/"
+  echo "$commit" > "$folder/COMMIT"
+}
 
 # field GATE NUMBER: one field of a gate's line.
-field() { awk -F' [|] ' -v gate="$1" -v number="$2" '$1 == gate {print $number; found = 1} END {exit !found}' "$table"; }
+field() { awk -F' [|] ' -v gate="$1" -v number="$2" '$1 == gate {print $number; found = 1} END {exit !found}' "$gates"; }
 
-# compiled GATE: the shipped IR, whole, in shipped.ll.
+# compiled SUBJECT FOLDER: the shipped IR, whole, in shipped.ll.
 compiled() {
   local subject=$1 out=$2 words
   read -ra words <<< "$subject"
@@ -48,7 +131,7 @@ subject() {
   done > "$dir/absent"
   [ ${#held[@]} -gt 0 ] || { echo "none of its functions is in the release build: each is inlined away" >&2; return 1; }
   # What may alias, and how long a slot of the stack is used, are hints: neither changes an answer [IR-LEAN-POISON].
-  "$mlir_bin/llvm-extract" -S "${held[@]}" "$ir" \
+  "${mlir_bin:?MLIR_BIN is not set}/llvm-extract" -S "${held[@]}" "$ir" \
     | sed -E '/call void @llvm\.lifetime\.(start|end)\./d; s/, !tbaa(\.struct)? ![0-9]+//' > "$dir/subject.ll"
   translate "$dir/subject.ll" "$dir" "$module" --allow-declared
 }
@@ -66,12 +149,133 @@ shipped() {
   fi
 }
 
+# listed [N/M]: the longest file goes first, each to the share with the fewest lines so far.
+listed() {
+  local part=${1:-1/1} path
+  proof_files | while read -r path; do printf '%s\t%s\n' "$(basename "$path" .lean)" "$(wc -l < "$root/$path")"; done | sort -t$'\t' -k2,2nr -k1,1 | awk -F'\t' -v part="${part%/*}" -v parts="${part#*/}" '
+    { least = 1; for (i = 2; i <= parts; i++) if (load[i] < load[least]) least = i
+      load[least] += $2; if (least == part) print $1 }'
+}
+
+# gate_of PROOF: the line of compiled-proofs.txt that holds a proof about compiled code; empty for one about a Lean source.
+gate_of() { rows "$gates" | awk -F' [|] ' -v proof="$1" '{ n = split($5, one, " "); for (i = 1; i <= n; i++) if (one[i] == proof && !seen++) print $1 "\t" $2 }'; }
+
+# row PROOF: its line for MutantKit's judge-list.sh.
+row() {
+  local path gate source code library reached=""
+  path=$(path_of "$1" 1) gate=$(gate_of "$1")
+  if [ -n "$gate" ]; then
+    source="$work/${gate%%$'\t'*}/emitted/${gate#*$'\t'}.lean" code="${gate#*$'\t'}=$source"
+    if [ ! -s "$source" ]; then
+      # Judged all the same: a proof about code that is not in the release says nothing about what ships.
+      printf 'SOURCE\t%s\tits code is not there to break: %s\n' "$1" "$(head -1 "$work/${gate%%$'\t'*}/emitted/untranslated" 2> /dev/null || echo "it was not translated")" > "$verdicts/$1.log"
+      printf '0\t1\t%s\n' "$1" >> "$verdicts/times.untranslated.$1"
+      return
+    fi
+  else
+    source=$(path_of "$1" 3)
+    code="$(basename "$source" .lean)=$root/$source"
+  fi
+  library=$( { stands_on "$root/$path"; stands_on "${code#*=}"; } | awk -v code="$code" '$0 != code && !seen[$0]++' | paste -sd, -)
+  printf '%s\t%s\t%s\t%s\n' "$1" "$root/$path" "$code" "${library:--}"
+}
+
+judge() {
+  local osprey=$1 proofs compiled
+  shift
+  if [ $# -eq 0 ] || [[ $1 == */* ]]; then mapfile -t proofs < <(listed "${1:-}"); else proofs=("$@"); fi
+  [ ${#proofs[@]} -gt 0 ] || { echo "mutantkit: no proof to judge" >&2; exit 1; }
+  [ -x "$kit/judge-list.sh" ] || { echo "mutantkit: $kit/judge-list.sh is not there: bash scripts/proof/compiled-proofs.sh --build target/proof/kit" >&2; exit 1; }
+  rm -rf "${verdicts:?}"
+  mkdir -p "$verdicts" "$work"
+  mapfile -t compiled < <(for proof in "${proofs[@]}"; do gate_of "$proof" | cut -f1; done | sort -u)
+  if [ ${#compiled[@]} -gt 0 ]; then
+    "$osprey" "$root/src/osprey/examples/proof/ir_lean" --compile --quiet --no-warnings -o "$ir_lean"
+    bash "$0" --shipped "$osprey" "$ir_lean" "${compiled[@]}"
+  fi
+  for proof in "${proofs[@]}"; do row "$proof"; done > "$work/rows"
+  [ -s "$work/rows" ] || return 0
+  (cd "$root" && MUTANTKIT_CRUSH="$kit/crush.sh" ANSWERS="$verdicts" bash "$kit/judge-list.sh" "$work/rows" "$verdicts" "$(fitting 4)")
+  mv "$verdicts/times" "$verdicts/times.${proofs[0]}"
+}
+
+# said PROOF: `theorem<TAB>made<TAB>caught<TAB>verdict<TAB>small changes` for each theorem of a file, or `SOURCE` and why MutantKit refuses it whole.
+# Nothing when it gave no verdict.
+said() {
+  local log="$verdicts/$1.log"
+  [ -s "$log" ] && awk -F'\t' -v proof="$1" '$3 == proof && ($2 == 0 || $2 == 1) { found = 1 } END { exit !found }' "$verdicts"/times* || return 0
+  sed -n 's/^SOURCE\t[^\t]*\t/SOURCE\t0\t0\t/p' "$log"
+  sed -n 's/^PROOF\t//p' "$log"
+}
+
+# signed_or_why PROOF THEOREM: `good`, or why no two agents vouch for it.
+signed_or_why() { awk -F'\t' -v proof="$1" -v t="$2" '$1 == "signed" && $2 == proof && $3 == t && !found++ { print $4 } END { if (!found) print "nobody signed it" }' "$work/signed"; }
+
+# holds PROOF THEOREM: empty when two agents vouch for it, and for each theorem that has to catch a small change in its place; else the reason.
+holds() {
+  local why other
+  why=$(signed_or_why "$1" "$2")
+  [ "$why" = good ] || { echo "$why"; return; }
+  while read -r other; do
+    why=$(signed_or_why "$1" "${2%.*}.${other##*.}")
+    [ "$why" = good ] || { echo "it leaves a change to ${other##*.}, which does not count: $why"; return; }
+  done < <(sed -n "s/^  LETS \(.*[.]\)\{0,1\}${2##*.}: .*, caught by //p" "$verdicts/$1.log" | sort -u)
+}
+
+verdict() {
+  local proof path counts failed=0 judged=0 counted=0 passed=0 why
+  mkdir -p "$work"
+  bash "$here/check-signatures.sh" > "$work/signed" || { echo "::error::the signatures were not checked"; exit 1; }
+  while IFS=$'\t' read -r _ path why; do
+    echo "::error::authors.txt leaves out $why, who wrote on $path"
+    failed=1
+  done < <(grep '^authors' "$work/signed" || true)
+  while IFS=$'\t' read -r _ proof why; do
+    echo "::error::two agents signed ${why##*.} of $proof, and it left the count without its signature lines going and a line \`# withdrawn: $why: why\` in signatures.txt"
+    failed=1
+  done < <(grep '^gone' "$work/signed" || true)
+  while read -r proof; do
+    echo "::error::two proof files are called $proof, so nobody can tell which one a verdict is about"
+    failed=1
+  done < <(alike)
+  while read -r path; do
+    ! counts "$path" || { echo "::error::$path is held against a document, so it says nothing about code, and its first lines do not say that it does not count"; failed=1; }
+  done < <(rows "$guard/manifest.txt" | awk -F' [|] ' '$2 == "proof" && $3 ~ /\.md$/ && $1 ~ /\.lean$/ { print $1 }')
+  printf '%-28s %-46s %7s %7s  %-9s %s\n' FILE THEOREM BREAKS CAUGHT SMALL VERDICT
+  while read -r proof; do
+    said "$proof" > "$work/said"
+    if [ ! -s "$work/said" ]; then echo "::error::MutantKit gave no verdict on $proof"; failed=1; continue; fi
+    judged=$((judged + 1))
+    counts=no
+    ! counted_file "$proof" || counts=yes
+    while IFS=$'\t' read -r theorem made caught answer small; do
+      why=""
+      if [ "$answer" = "lemma, names no code" ]; then answer="a step, it names no code"
+      elif [ "$answer" != pass ] || [ "$made" = 0 ] || [ "$made" != "$caught" ]; then why="$answer"
+      elif [ "$counts" = yes ] && awk -F'\t' -v proof="$proof" -v t="$theorem" '$1 == "private" && $2 == proof && $3 == t { found = 1 } END { exit !found }' "$work/signed"; then answer="pass, a step"
+      elif [ "$counts" = yes ]; then
+        why=$(holds "$proof" "$theorem")
+        if [ -z "$why" ]; then answer="COUNTS"; counted=$((counted + 1)); fi
+      fi
+      if [ -n "$why" ] && [ "$counts" = yes ]; then echo "::error::$proof counts, and its ${theorem##*.} does not hold up: $why"; failed=1; fi
+      if [ "$answer" = pass ] && [ "$counts" = no ]; then passed=$((passed + 1)); answer="pass, not counted yet"; fi
+      printf '%-28s %-46s %7s %7s  %-9s %s\n' "$proof" "${theorem##*.}" "$made" "$caught" "${small:--}" "${why:+does not count: }${why:-$answer}"
+    done < "$work/said"
+  done < <(listed)
+  echo "MutantKit judged $judged of $(listed | wc -l) proof files. $counted theorems count: it passes them, and two agents have signed. $passed more pass it and wait for that."
+  [ "$counted" -gt 0 ] || { echo "::error::no theorem counts, so this run showed nothing"; failed=1; }
+  [ "$failed" = 0 ] || exit 1
+}
+
 case "${1:-}" in
+  --judge) judge "${@:2}" ;;
+  --list) listed "${2:-}" ;;
+  --verdict) verdict ;;
+  --build) build "$2" ;;
   --one) osprey=$2 ir_lean=$3; shipped "$4" ;;
   --shipped)
     osprey=$2 ir_lean=$3
     shift 3
     printf '%s\n' "$@" | xargs -P "$(fitting 3)" -I{} bash "$0" --one "$osprey" "$ir_lean" {} ;;
-  --translate) ir_lean=$2; subject "$3" "$4" "$5" ;;
-  *) sed -n '2,8s/^# *//p' "$0" >&2; exit 2 ;;
+  *) sed -n '2,16s/^# *//p' "$0" >&2; exit 2 ;;
 esac

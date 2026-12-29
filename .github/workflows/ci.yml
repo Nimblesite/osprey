@@ -1093,7 +1093,7 @@ jobs:
       - name: Install Lean (elan, pinned toolchain)
         run: bash scripts/ci/install-tools.sh lean
       - name: Build it from the pinned commit
-        run: bash scripts/proof/build-mutantkit.sh target/proof/kit && tar -C target/proof -czf target/proof/kit.tar.gz kit
+        run: bash scripts/proof/compiled-proofs.sh --build target/proof/kit && tar -C target/proof -czf target/proof/kit.tar.gz kit
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: mutantkit
