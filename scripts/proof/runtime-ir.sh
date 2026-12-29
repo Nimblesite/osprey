@@ -63,7 +63,8 @@ runtime_ir() {
 }
 
 # What the gates of the tracked heaps share [IR-LEAN-ARC] [IR-LEAN-OWNERSHIP-RT]. The caller sets `cc`, `mlir_bin`, `out` (with the shipped module in
-# `$out/emitted`), `lean_path`, and has two functions: `translate <ir> <folder>` and `prove_shipped <folder>`.
+# `$out/emitted`), `lean_path`, `proofs`
+# (the Lean files whose theorems are claims), and has two functions: `translate <ir> <folder>` and `prove_shipped <folder>`.
 
 # functions <ir> <function...>: those functions alone, without the type hints that `ir_lean` has no use for.
 functions() {
@@ -77,12 +78,19 @@ answers() {
   LEAN_PATH="$1:$lean_path" lean --run "$root/scripts/proof/$2/Breaks.lean" > "$1/answers" || { cat "$1/answers" >&2; return 1; }
 }
 
-# claims_hold <breaks>: the shipped code does what every theorem claims, and no theorem of those files that isn't private goes unasked.
+# public_theorems <file>: the names of its theorems that aren't private.
+public_theorems() {
+  sed -nE 's/^ *(@\[[^]]*\] *|protected |nonrec )*(theorem|lemma) ([^ :({]+).*/\3/p' "$root/src/toolchain/benchmarks/proof/tools/$1.lean"
+}
+
+# claims_hold <breaks>: the shipped code does what every theorem claims, and no theorem of the caller's `proofs` that isn't private goes unasked.
 claims_hold() {
-  local module name
+  local module name names
   answers "$out/emitted" "$1"
-  for module in $(cut -d. -f1 "$out/emitted/answers" | sort -u); do
-    for name in $(sed -nE 's/^theorem ([A-Za-z_0-9'"'"']+).*/\1/p' "$root/src/toolchain/benchmarks/proof/tools/$module.lean"); do
+  for module in "${proofs[@]}"; do
+    names=$(public_theorems "$module")
+    [ -n "$names" ] || { echo "$module has no theorem to ask about" >&2; return 1; }
+    for name in $names; do
       grep -q "^$module[.]$name " "$out/emitted/answers" || { echo "$1/Breaks.lean does not ask about $module.$name" >&2; return 1; }
     done
   done
@@ -96,7 +104,7 @@ claims_hold() {
 # caller's `axiom_free`, `propext` and `Quot.sound` for the others.
 replay_claims() {
   local module
-  for module in $(cut -d. -f1 "$out/emitted/answers" | sort -u); do
+  for module in "${proofs[@]}"; do
     local claims=()
     while read -r name _; do
       case " ${axiom_free[*]-} " in

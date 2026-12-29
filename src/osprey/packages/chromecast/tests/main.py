@@ -194,7 +194,7 @@ def title_cases():
 
 
 def hex_cases():
-    """UTF-8 through hex and back, every sequence width, and JSON quoting."""
+    """UTF-8 through hex and back, every sequence width, JSON quoting and the reason in a failure."""
     text = "Aé☕😀\x01"
     return [
         Check.equal("hex.of_text", Hex.of_text(text), "41c3a9e29895f09f988001"),
@@ -208,6 +208,7 @@ def hex_cases():
         Check.ints_equal("varint.truncated.next", mapList(["ff", "8080", "", "ac02"], lambda hex: Protocol.read_varint(hex, 0).next), [2, 3, 1, 2]),
         Check.equal("parse.truncated", mapList(["ff", "22", "0a05", ""], lambda body: Protocol.parse(body).namespace + "|" + Protocol.parse(body).payload), ["|", "|", "|", "|"]),
         Check.equal("hex.truncated", Hex.to_text("41e2"), "A" + unwrap_or(fromCodePoint(8192), "")),
+        Check.equal("wire.reason_of", mapList(["tlsConnect: 192.168.1.20: host does not resolve", "tcpWrite: closed", "timed out", ""], Wire.reason_of), ["host does not resolve", "closed", "timed out", ""]),
     ]
 
 
