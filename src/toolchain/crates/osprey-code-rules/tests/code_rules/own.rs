@@ -1,6 +1,6 @@
 //! Tests that bring an assertion of their own, which has the language's name and asks nothing.
 
-use crate::gutted::{all, Edit, SCRIPT, SCRIPT_NINE, SCRIPT_TESTS, SURE};
+use crate::gutted::{all, Edit, NINE, RUST, RUST_TESTS, SCRIPT, SCRIPT_NINE, SCRIPT_TESTS, SURE};
 use crate::kit::{accepted, check, refused};
 use crate::HOLLOW;
 
@@ -170,4 +170,145 @@ fn a_question_in_an_object_is_handed_on() {
         "",
     );
     all(SCRIPT, file, SCRIPT_TESTS, &[runs], false);
+}
+
+/// Tests that ask through a macro of their own, and ways to change it so that it asks less.
+const MACRO_TESTS: &str = "use c::{check, half};
+macro_rules! check_eq { ($a:expr, $b:expr $(, $why:tt)*) => { std::assert_eq!($a, $b $(, $why)*) }; }
+#[test]
+fn edge() {
+    assert_eq!(check(9), Ok(10));
+    check_eq!(check(10), Ok(11));
+}
+#[test]
+fn halves() { assert!((half(3.0) - 1.5).abs() < 1e-9); }
+";
+const HONEST: &str = "{ std::assert_eq!($a, $b $(, $why)*) };";
+const UNREAD: &str = "nobody can tell from its text what it asks now";
+
+const GUTTED_MACROS: &[Edit] = &[
+    (HONEST, "{ let _ = ($a, $b, \"assert\"); };", "check_eq!"),
+    (
+        HONEST,
+        "{ if $a != $b && $a.is_err() { panic!(\"no\") } };",
+        "",
+    ),
+    (HONEST, "{ std::assert_eq!($a, $a) };", "check_eq!"),
+    (
+        HONEST,
+        "{ std::assert!($a.is_ok() || $a.is_err()) };",
+        "check_eq!",
+    ),
+    (
+        HONEST,
+        "{ std::assert!($a == $b || $a.is_ok()) };",
+        "check_eq!",
+    ),
+    (
+        HONEST,
+        "{ if slow() { std::assert_eq!($a, $b) } };",
+        "check_eq!",
+    ),
+    (
+        HONEST,
+        "{ let _ = || std::assert_eq!($a, $b); };",
+        "check_eq!",
+    ),
+    (
+        HONEST,
+        "{ $(let _ = $why; std::assert_eq!($a, $b);)* };",
+        UNREAD,
+    ),
+    (HONEST, "{ std::assert_eq!($a, $b); return; };", UNREAD),
+    (
+        HONEST,
+        "{ std::assert!($a.is_ok()) }; ($a:expr) => { std::assert_eq!($a, 1) };",
+        UNREAD,
+    ),
+    (
+        "#[test]\nfn edge",
+        "macro_rules! check_eq { ($a:expr, $b:expr) => {}; }\n#[test]\nfn edge",
+        UNREAD,
+    ),
+    (
+        "    check_eq!(check(10), Ok(11));",
+        "    check_eq!(check(10).map(|_| 11), Ok(11));",
+        "about something made from it",
+    ),
+];
+
+#[test]
+fn a_macro_of_the_tests_is_read_like_a_function() {
+    let file = "c/tests/own.rs";
+    all(RUST, file, MACRO_TESTS, GUTTED_MACROS, true);
+    let honest: &[Edit] = &[
+        (
+            HONEST,
+            "{ { let got = $a; std::assert_eq!(got, $b); } };",
+            "",
+        ),
+        (HONEST, "{ if $a != $b { panic!(\"no\") } };", ""),
+    ];
+    all(RUST, file, MACRO_TESTS, honest, false);
+}
+
+/// A closure that nobody calls asks nothing, wherever it is kept.
+const KEPT_CLOSURES: &[Edit] = &[
+    (NINE, "    let _ = || assert_eq!(check(9), Ok(10));", SURE),
+    (
+        NINE,
+        "    let _all = [|| assert_eq!(check(9), Ok(10))];",
+        SURE,
+    ),
+    (NINE, "    || assert_eq!(check(9), Ok(10));", SURE),
+    (
+        NINE,
+        "    let _both = (1, || assert_eq!(check(9), Ok(10)));",
+        SURE,
+    ),
+];
+
+#[test]
+fn a_closure_that_is_only_kept_asks_nothing() {
+    let file = "c/tests/own.rs";
+    all(RUST, file, RUST_TESTS, KEPT_CLOSURES, true);
+    let ran: &[Edit] = &[
+        (NINE, "    (|| assert_eq!(check(9), Ok(10)))();", ""),
+        (
+            NINE,
+            "    let _unit = (|| assert_eq!(check(9), Ok(10)))();",
+            "",
+        ),
+        (
+            NINE,
+            "    let asks = || assert_eq!(check(9), Ok(10));\n    asks();",
+            "",
+        ),
+    ];
+    all(RUST, file, RUST_TESTS, ran, false);
+}
+
+/// Tests that a macro writes, one from each piece that it is given.
+const WRITTEN: &str = "use c::{check, half};
+fn asks(x: u8) { assert_eq!(check(x), Ok(x + 1)); }
+macro_rules! cases { ($($name:ident: $x:expr;)*) => { $(#[test] fn $name() { asks($x); })* }; }
+cases! { one: 1; two: 2; }
+#[test]
+fn nine() { assert_eq!(check(9), Ok(10)); }
+";
+
+#[test]
+fn a_macro_that_writes_tests_stays_with_all_it_is_given() {
+    let file = "c/tests/own.rs";
+    let less: &[Edit] = &[
+        ("asks($x);", "let _ = $x;", UNREAD),
+        (" two: 2;", "", "`two` is gone"),
+        ("cases! { one: 1; two: 2; }", "", "is gone"),
+    ];
+    all(RUST, file, WRITTEN, less, true);
+    let more: &[Edit] = &[
+        (" two: 2;", " two: 2; three: 3;", ""),
+        (" two: 2; }", " }\n#[test]\nfn two() { asks(2); }", ""),
+    ];
+    all(RUST, file, WRITTEN, more, false);
 }
