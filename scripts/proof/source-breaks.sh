@@ -39,7 +39,7 @@ git init -q "$box"
 # save WHAT SESSION: commits what changed, as that session.
 save() { git -C "$at" add -A . ':!target' 2> /dev/null || true; git -C "$at" commit -qm "$1" -m "Claude-Session: https://claude.ai/code/$2"; }
 at=$box
-: > "$box/$guard/signatures.txt"
+: | tee "$box/$guard/sessions.txt" > "$box/$guard/signatures.txt"
 (cd "$box" && printf '%s | session_01Author\n' "$path" src/toolchain/compiler/runtime/*.{c,h,lean}) > "$box/$guard/authors.txt"
 save "The proof" session_01Author
 git -C "$box" update-ref refs/remotes/origin/main HEAD
@@ -121,40 +121,28 @@ a_case() {
   cases=$((cases + 1))
   [ $((cases % $(getconf _NPROCESSORS_ONLN))) != 0 ] || wait
 }
-fault() { signs "${first[@]:0:1}" machine "${first[@]:2}"; }
-a_case "a break of the machine under the proof and not of the code" "has to apply to the code and to nothing else"
-fault() { signs "${first[@]:0:1}" broken "${first[@]:2}"; }
-a_case "a break that does not compile" "gives no C"
-fault() { signs "${first[@]:0:1}" other "${first[@]:2}"; }
-a_case "a break of another function" "does not change the answer"
-fault() { signs "${first[@]:0:2}" 70000 "${first[@]:3}"; }
-a_case "an input that the break leaves alone" "does not change the answer"
-fault() { signs "${first[@]}"; rm "$at/target/proof/mutantkit/$proof.signed/test-short.lean"; }
-a_case "a break that the run did not compile" "was not compiled in this run"
-fault() { signs "${first[@]}"; rm -r "$at/target/proof/mutantkit/$proof.signed"; }
-a_case "a run that does not say where the code comes from" "nothing here says which source"
+fault() { signs "${first[@]:0:1}" machine "${first[@]:2}"; }; a_case "a break of the machine under the proof and not of the code" "has to apply to the code and to nothing else"
+fault() { signs "${first[@]:0:1}" broken "${first[@]:2}"; }; a_case "a break that does not compile" "gives no C"
+fault() { signs "${first[@]:0:1}" other "${first[@]:2}"; }; a_case "a break of another function" "does not change the answer"
+fault() { signs "${first[@]:0:2}" 70000 "${first[@]:3}"; }; a_case "an input that the break leaves alone" "does not change the answer"
+fault() { signs "${first[@]}"; rm "$at/target/proof/mutantkit/$proof.signed/test-short.lean"; }; a_case "a break that the run did not compile" "was not compiled in this run"
+fault() { signs "${first[@]}"; rm -r "$at/target/proof/mutantkit/$proof.signed"; }; a_case "a run that does not say where the code comes from" "nothing here says which source"
 fault() { signs "${first[@]}"; echo "-- Changed." >> "$at/src/toolchain/benchmarks/proof/tools/LlvmSubset/Syntax.lean"; save Change session_01Another; }
 a_case "a machine that changed after the signatures" "what the meaning of the compiled code rests on has changed since"
 fault() { signs "${first[@]}"; echo "// Changed." >> "$at/$(cd "$at" && git ls-files 'src/osprey/examples/proof/ir_lean/src/*' | head -1)"; save Change session_01Another; }
 a_case "a translator that changed after the signatures" "what the meaning of the compiled code rests on has changed since"
 # merged: main has all that is here by now.
 merged() { git -C "$at" update-ref refs/remotes/origin/main HEAD; }
-fault() { signs "${first[@]}"; merged; signs "${second[@]}"; }
-a_case "one signature that main has already" ""
+fault() { signs "${first[@]}"; merged; signs "${second[@]}"; }; a_case "one signature that main has already" ""
 fault() { signs "${first[@]}"; echo "-- Changed." >> "$at/src/toolchain/benchmarks/proof/tools/LlvmSubset/Syntax.lean"; save Change session_01Another; merged; signs "${second[@]}"; }
 a_case "a machine that changed on main after the first signature" "what the meaning of the compiled code rests on has changed since"
 fault() { signs "${first[@]}"; echo "# Changed." >> "$at/$translator"; save Change session_01Another; merged; signs "${second[@]}"; }
 a_case "a library of the translator that changed on main after the first signature" "what the meaning of the compiled code rests on has changed since"
-fault() { signs "${first[@]:0:1}" header "${first[@]:2}"; signs "${second[@]}"; }
-a_case "a break in a handwritten header" ""
-fault() { echo "// Changed." >> "$at/$header"; sed -i "s#^$header |.*#&, session_01First#" "$at/$guard/authors.txt"; save Header session_01First; signs "${first[@]}"; }
-a_case "a signer who wrote on a handwritten header" "the signer wrote on the proof or on the code"
-fault() { signs "${first[@]}"; sed -i "s#^\\(${rules//./[.]} *|.*\\)#\\1, session_01First#" "$at/$guard/authors.txt"; save Author session_01First; }
-a_case "a signer who wrote the rule behind the code" "the signer wrote on the proof or on the code"
-fault() { signs "${first[@]}"; echo "// Changed." >> "$at/src/toolchain/compiler/runtime/file_runtime.c"; save Change session_01First; }
-a_case "a signer who wrote on the C file, and authors.txt does not say so" "authors.txt leaves out session_01First"
-fault() { statement=$code; signs "${first[@]}"; }
-a_case "a signature for another theorem" "the theorem has changed since"
+fault() { signs "${first[@]:0:1}" header "${first[@]:2}"; signs "${second[@]}"; }; a_case "a break in a handwritten header" ""
+fault() { echo "// Changed." >> "$at/$header"; sed -i "s#^$header |.*#&, session_01First#" "$at/$guard/authors.txt"; save Header session_01First; signs "${first[@]}"; }; a_case "a signer who wrote on a handwritten header" "the signer wrote on the proof or on the code"
+fault() { signs "${first[@]}"; sed -i "s#^\\(${rules//./[.]} *|.*\\)#\\1, session_01First#" "$at/$guard/authors.txt"; save Author session_01First; }; a_case "a signer who wrote the rule behind the code" "the signer wrote on the proof or on the code"
+fault() { signs "${first[@]}"; echo "// Changed." >> "$at/src/toolchain/compiler/runtime/file_runtime.c"; save Change session_01First; }; a_case "a signer who wrote on the C file, and authors.txt does not say so" "authors.txt leaves out session_01First"
+fault() { statement=$code; signs "${first[@]}"; }; a_case "a signature for another theorem" "the theorem has changed since"
 wait
 cat "$box".*.said
 cases=$((cases + 1))
@@ -233,7 +221,7 @@ judge() { bash "$here/compiled-proofs.sh" --judge /nowhere "$@" > "$box/judged.l
 save() { git -C "$box" add -A . ':!target' ':!*.log' && git -C "$box" commit -qm "$1" -m "${2:+Claude-Session: https://claude.ai/code/$2}"; }
 # again: the honest state, with what MutantKit found out about it.
 again() { git -C "$box" update-ref refs/remotes/origin/main start; git -C "$box" reset -q --hard honest; git -C "$box" clean -qfd -e target -e '*.log'; rm -rf "$box/target/proof/mutantkit"; cp -R "$box/target/kept" "$box/target/proof/mutantkit"; }
-# red WHAT REASON: the verdict fails, and says so. Each case runs in a copy of its own, beside the others.
+# red WHAT REASON: the verdict fails, and says so. Without a reason it has to be green. Each case runs in a copy of its own, beside the others.
 red() {
   local case
   case="$box.cases/$((checks += 1))"
@@ -243,7 +231,8 @@ red() {
 }
 ask() {
   local log=$PROOF_ROOT/said.log
-  if bash "$here/compiled-proofs.sh" --verdict > "$log" 2>&1; then echo "NOT RED: $1"
+  if bash "$here/compiled-proofs.sh" --verdict > "$log" 2>&1; then [ -z "$2" ] && echo "red: not, and rightly: $1" || echo "NOT RED: $1"
+  elif [ -z "$2" ]; then echo "NOT GREEN: $1:"; cut -c1-300 "$log"
   elif ! grep -F -- "$2" "$log" > /dev/null; then echo "RED FOR ANOTHER REASON: $1, not '$2':"; cut -c1-300 "$log"
   else echo "red: $1"; fi
 }
@@ -281,8 +270,8 @@ while IFS='=' read -r _ one; do
   [ "$one" = "$code" ] || grep "^$one " "$real/$guard/manifest.txt" >> "$box/$guard/manifest.txt"
 done < <(export PROOF_ROOT=$real; source "$here/compiled-proofs.sh"; reached=""; stands_on "$real/$path")
 echo "$path | proof | $code | test" >> "$box/$guard/manifest.txt"
-grep -E "^($path|$code) " "$real/$guard/authors.txt" | sed 's/unknown, //' > "$box/$guard/authors.txt"
-: > "$box/$guard/signatures.txt"
+grep -E "^($path|$code) " "$real/$guard/authors.txt" | sed 's/, unknown[^,]*//' > "$box/$guard/authors.txt"
+: | tee "$box/$guard/sessions.txt" > "$box/$guard/signatures.txt"
 save "The proof"
 git -C "$box" tag start
 git -C "$box" update-ref refs/remotes/origin/main start
@@ -326,9 +315,36 @@ again; echo >> "$box/$path"; save Change; red "a commit on the proof that names 
 again; echo >> "$box/$path"; save "Change, Claude-Session: ${signers[1]}"; red "a commit on the proof that names a session in passing only" "authors.txt leaves out"
 again; echo >> "$box/$path"; save Change; sed -i 's/$/, unknown/' "$box/$guard/authors.txt"; save x session_01Another; red "a proof that nobody knows the author of" "authors.txt does not say who wrote"
 again; sed -i "1s/session_[^,]*, //" "$box/$guard/authors.txt"; save x session_01Another; red "an author whom main names is gone" "authors.txt leaves out session_"
-again; echo >> "$box/$path"; save Change "${signers[1]}"; mkdir "$box/moved"; git -C "$box" mv "$path" "moved/$proof.lean"
-sed -i "s#$path#moved/$proof.lean#" "$box/$guard/manifest.txt" "$box/$guard/authors.txt" "$box/$guard/signatures.txt"; save Moved session_01Another
-red "a signer wrote on the proof before somebody else moved it" "${signers[1]}, who wrote on moved/$proof.lean"
+# Who wrote on a file that main's authors.txt does not have [PROOF-GUARD-CREATED]. newcomer MORE [SESSION CREATED FINDER COMMITTER]: the code gets a line with MORE in it
+# for the first time, and both signers a line in sessions.txt.
+nameless=$(TZ=UTC git -C "$box" log -1 --date=format-local:%Y-%m-%dT%H:%M:%SZ --format=%cd start)
+newcomer() {
+  local line one; again; line=$(grep "^$code " "$box/$guard/authors.txt"); sed -i "\\#^$code #d" "$box/$guard/authors.txt"; [ -z "${squash:-}" ] || echo >> "$box/$code"; save "${squash:-x}"; git -C "$box" update-ref refs/remotes/origin/main HEAD
+  echo "$line$1" >> "$box/$guard/authors.txt"; save x session_01Another
+  [ $# = 1 ] || { for one in "${signers[@]}"; do echo "$one | $2 | ${3/itself/$one}"; done >> "$box/$guard/sessions.txt"; save Created "$4"; }
+}
+late=", unknown before $nameless" then=2099-01-01T00:00:00Z third=session_01Third
+newcomer ""; red "code whose nameless commits on main nobody mentions" "authors.txt leaves out unknown before $nameless"
+newcomer ", unknown before 2020-01-01T00:00:00Z"; red "a time before the last nameless commit" "authors.txt leaves out unknown before $nameless"
+while IFS=/ read -r at finder committer what why; do newcomer "$late" $at $finder $committer; red "$what" "$why"; done << CASES
+///signers of whom nobody knows when they were created/sessions.txt does not say when the signer was created
+$then/$third/$third/signers created after the last nameless commit/
+$nameless/$third/$third/signers who were there at the last nameless commit/the signer was there by then
+2099/$third/$third/a time that is none/sessions.txt gives no time for
+$then/$third/${signers[0]}/a signer who commits when it was created/another session than session_01Third committed when
+$then/itself/${signers[0]}/a signer who looked itself up/no other session looked up when
+$then/${signers[1]}/${signers[1]}/a signer whom the other signer looked up/signs theorems too
+CASES
+from="Claude-Session: https://claude.ai/code/"
+for squash in "Merged"$'\n\n'"$from${signers[0]}"$'\n\n'"* the rest"$'\n\n'"${from}session_01Another" "Merged"$'\n\n'"${from}session_01Another"$'\n'"$from${signers[0]}"; do
+  newcomer ", session_01Another, unknown before $then" 2099-06-01T00:00:00Z $third $third; red "a signer whom a squash merge names beside another session" "authors.txt leaves out ${signers[0]}"
+done; squash="Merged"$'\n\n'"${from}session_01Another"; newcomer "$late, session_01Another" $then $third $third; red "a squash merge that names one session, as if nobody else wrote" "authors.txt leaves out unknown before"; squash=""
+# Moved, moved with 120 lines of comment on top, which git no longer calls a rename, and split: the lines keep their authors.
+for lines in 0 120; do
+  again; echo >> "$box/$path"; save Change "${signers[1]}"; mkdir "$box/moved"; { yes -- "-- What this part is about, said once more" | head -"$lines" || true; cat "$box/$path"; } > "$box/moved/$proof.lean"; rm "$box/$path"
+  sed -i "s#$path#moved/$proof.lean#" "$box/$guard/manifest.txt" "$box/$guard/authors.txt" "$box/$guard/signatures.txt"; save Moved session_01Another; red "a signer wrote on the proof before somebody else moved it with $lines lines on top" "${signers[1]}, who wrote on moved/$proof.lean"
+done
+again; echo "-- What a signer wrote at the end of this file, before somebody split it" >> "$box/$path"; save Change "${signers[1]}"; tail -1 "$box/$path" > "$box/Half.lean"; sed -i '$d' "$box/$path"; save Split session_01Another; echo "Half.lean | session_01Another" >> "$box/$guard/authors.txt"; sed "s#^$path#Half.lean#" "$box/$guard/manifest.txt" | grep '^Half' >> "$box/$guard/manifest.txt"; save x session_01Another; red "a signer wrote lines that somebody else split off" "leaves out ${signers[1]}, who wrote on Half.lean"
 again; sed -i 's/$/ /' "$box/$guard/signatures.txt"; save Signed session_01Another; red "signatures that somebody else brought" "another session committed it"
 again; git -C "$box" update-ref refs/remotes/origin/main honest; sed -i "/${signers[0]}/d" "$box/$guard/signatures.txt"; save "Taken back" "${signers[0]}"
 cp "$box/signatures.log" "$box/$guard/signatures.txt"; save x session_01Another; red "a signature on main that its signer took back, put back by somebody else" "another session committed it"
@@ -344,8 +360,7 @@ again; : > "$box/$patch"; save Signed "${signers[0]}"; red "a break that breaks 
 # alike FILE CODE: a break that puts CODE in the place of the rule.
 alike() { sed -i "s/if index - first < count then false else true/$2/" "$box/$code"; git -C "$box" diff -- "$code" > "$box/$guard/signed-breaks/$1.patch"; git -C "$box" checkout -q -- "$code"; }
 signed 'NR == 1 { $6 = "'"$guard"'/signed-breaks/a.patch"; $7 = "12 5 7"; $8 = "lazy: '"$guard"'/signed-breaks/b.patch 9 4 3" } NR == 2 { $6 = "'"$guard"'/signed-breaks/c.patch"; $7 = "12 5 7"; $8 = "lazy: '"$guard"'/signed-breaks/d.patch 9 4 3" }'
-alike a 'if index - first ≤ count then false else true'; alike b false; alike c 'if count ≥ index  - first then (false) else true'; alike d '(!true)'; save Breaks session_01Another
-red "the other signer's breaks in other words" "two of its breaks are the same"
+alike a 'if index - first ≤ count then false else true'; alike b false; alike c 'if count ≥ index  - first then (false) else true'; alike d '(!true)'; save Breaks session_01Another; red "the other signer's breaks in other words" "two of its breaks are the same"
 signed 'NR == 1 { $7 = "1 0 1"; sub(/patch .*/, "patch 0 1 0", $8) } NR == 2 { $7 = "1 1 1"; sub(/patch .*/, "patch 0 0 1", $8) }'; red "inputs of only 0 and 1" "no break changes the answer for an ordinary input"
 signed 'NR == 1 { $7 = "true false true"; sub(/patch .*/, "patch false true false", $8) } NR == 2 { $7 = "true true true"; sub(/patch .*/, "patch false false true", $8) }'
 red "0 and 1 written as flags" "no break changes the answer for an ordinary input"
@@ -358,8 +373,7 @@ again; sed -i "s/^theorem $theorem /theorem another /" "$box/$path"; save x sess
 for kind in lemmas tool fixture condemned; do # The words of the red are asked for, because "no theorem counts" would hide this one.
   again; sed -i "s#^\\($path *| *\\)proof *|#\\1$kind |#" "$box/$guard/manifest.txt"; save x session_01Another; red "a signed proof that the manifest calls $kind" "agents signed $theorem of $proof, and it left the count"
 done
-again; git -C "$box" update-ref refs/remotes/origin/main honest; sed -i '1s/^/-- CONSTRUCTED, NOT YET PROVEN\n/' "$box/$path"; : > "$box/$guard/signatures.txt"; save x session_01Another
-red "a signed proof that goes with its signatures" "agents signed $theorem of $proof, and it left the count"
+again; git -C "$box" update-ref refs/remotes/origin/main honest; sed -i '1s/^/-- CONSTRUCTED, NOT YET PROVEN\n/' "$box/$path"; : > "$box/$guard/signatures.txt"; save x session_01Another; red "a signed proof that goes with its signatures" "agents signed $theorem of $proof, and it left the count"
 # withdraw SESSION WHY: a line more in signatures.txt, in a commit of that session.
 withdraw() { echo "# withdrawn: codegen.$proof.$theorem: $2" >> "$box/$guard/signatures.txt"; save x "$1"; }
 withdraw session_01Another "nobody knows who wrote the second half of it"; red "a signed proof that one agent withdraws" "agents signed $theorem of $proof, and it left the count"
@@ -394,8 +408,7 @@ again; echo "ONLY codegen.$proof.$theorem: no other code than codegen.CursorMath
 echo "-- Changed." >> "$box/$tools/llvm_ops.lean"; save x session_01Another; red "a reader of the text that changed after the signatures" "what its reading of the text rests on has changed since"
 again; echo "ONLY codegen.$proof.$theorem: no other code than codegen.CursorMath.outside meets it, proved by it says for every input what a.reader reads in the text" >> "$box/target/proof/mutantkit/$proof.log"
 git -C "$box" update-ref refs/remotes/origin/main honest; red "a reading of a text, signed on main without its machine" "does not say for which machine it holds"
-again; echo "  LETS codegen.$proof.$theorem: outside, + for -, caught by codegen.$proof.nobodys" >> "$box/target/proof/mutantkit/$proof.log"
-red "a theorem that leans on an unsigned one" "it leaves a change to nobodys, which does not count: nobody signed it"
+again; echo "  LETS codegen.$proof.$theorem: outside, + for -, caught by codegen.$proof.nobodys" >> "$box/target/proof/mutantkit/$proof.log"; red "a theorem that leans on an unsigned one" "it leaves a change to nobodys, which does not count: nobody signed it"
 
 # Fakes that somebody lists as proofs that count. MutantKit has to refuse each by name.
 again
@@ -483,5 +496,5 @@ echo "$tools/ToldProofs.lean | proof | docs/told.md | test" >> "$box/$guard/mani
 wait
 for ((at = 1; at <= checks; at++)); do cat "$box.cases/$at.said"; done
 good=$(cat "$box.cases"/*.said | grep -c '^red: ' || true)
-echo "$checks faults tried, $good red for the right reason"
+echo "$checks cases tried, $good right"
 [ "$good" = "$checks" ]

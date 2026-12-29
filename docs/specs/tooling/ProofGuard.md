@@ -183,7 +183,19 @@ A theorem counts only with two lines in [`signatures.txt`](../../../scripts/proo
 
 ### Authors and squash merges [PROOF-GUARD-AUTHORS]
 
-[`authors.txt`](../../../scripts/proof/proof-guard/authors.txt): every session that wrote a proof or its code. Add yourself, remove nobody. `unknown` stays and voids signatures. A pull request's text names authors of all of it, and its opener can't sign. CI checks the commits of the pull request against it.
+[`authors.txt`](../../../scripts/proof/proof-guard/authors.txt): every session that wrote a proof or its code. Add yourself, remove nobody. A pull request's text names authors of all of it, and its opener can't sign. CI checks the commits of the pull request against it. For a file that `main`'s copy doesn't have, CI reads the file's whole history on `main`.
+
+Lines keep their authors. Move, split or copy a file, and whoever wrote its lines is an author of the new one too. Take ten lines from a file, and all its authors come along. Lines that ten proof files on `main` share are nobody's.
+
+A commit that names no session is `unknown`. Then nobody can sign.
+
+### Nobody writes before they exist [PROOF-GUARD-CREATED]
+
+- Once `main` has the nameless commit, `unknown` becomes `unknown before <time>`: the time of that commit on `main`, or later.
+- A merged pull request always counts as nameless: its trailer says who merged, not who wrote. Everyone its message names is an author as well.
+- Only a session created after that time can sign. [`sessions.txt`](../../../scripts/proof/proof-guard/sessions.txt) has to say when it was created.
+- A third session looks the time up in the session's own record and commits the line. It is no signer. Without such a line: no signature.
+- A line that somebody else committed, or that gives no time, fails CI, so it never gets to `main`.
 
 ### Assumptions [PROOF-GUARD-ASSUMES]
 

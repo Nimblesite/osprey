@@ -3,82 +3,101 @@
 # unknown: a commit on it named no session, so nobody knows who wrote that, and nobody can sign. In PR 879 those were 83e99123 (WideMathProofs),
 #   6b1d70fb (DeadlineRulesProofs), b8fe0746 (WaitRulesProofs) and 06aa59de (ListCursorMathProofs), all of 2026-12-27, 11:26 to 12:31 UTC. Both agents who had
 #   signed those files had started at 11:08 that day, so each of them could have made the commits.
+# unknown before <time>: the same, and main had the last such change by then. Only a session created later may sign, and sessions.txt has to say so. The time is
+#   that of the commit on main. `unknown` gets one when the pull request with the nameless commit has merged. A file that comes in here for the first time has the
+#   time of main's last commit on it, and everyone whom such a commit names [PROOF-GUARD-CREATED].
 # CI checks, while the pull request is open: a signature line that `main` doesn't have was brought by a commit of its signer,
 # every session with a commit on a proof or its code is here, and nobody whom `main` had here is gone.
 # file | session, session
-scripts/proof/any-inside-ir-lean.sh | unknown, session_01Rmp6ZJ1N6UuVbAgU6GsKEz
-scripts/proof/arc-ir-lean.sh | unknown, session_01Rmp6ZJ1N6UuVbAgU6GsKEz
-scripts/proof/ownership-runtime-ir-lean.sh | unknown, session_01Rmp6ZGcwgbyXr2EpkG41AF, session_01Rmp6ZJ1N6UuVbAgU6GsKEz
+scripts/proof/any-inside-ir-lean.sh | session_01Rmp6ZJ1N6UuVbAgU6GsKEz, unknown
+scripts/proof/arc-codegen-ir-lean.sh | session_01Rmp6ZFV4Pg7VfAwTj2J25J, unknown before 2026-12-28T23:21:45Z
+scripts/proof/arc-ir-lean.sh | session_01Rmp6ZJ1N6UuVbAgU6GsKEz, unknown before 2026-12-28T23:21:45Z
+scripts/proof/bounded-intervals-ir-lean.sh | unknown before 2026-12-28T23:21:45Z
+scripts/proof/bounds-phi-ir-lean.sh | unknown before 2026-12-28T23:21:45Z
+scripts/proof/deadline-ir-lean.sh | unknown before 2026-12-28T23:21:45Z
+scripts/proof/deadline-release-ir-lean.sh | unknown before 2026-12-28T23:21:45Z
+scripts/proof/host-rules-ir-lean.sh | unknown before 2026-12-28T23:21:45Z
+scripts/proof/ir-lean.sh | session_01Rmp6ZFV4Pg7VfAwTj2J25J, unknown before 2026-12-28T23:21:45Z
+scripts/proof/list-fusion-ir-lean.sh | unknown before 2026-12-28T23:21:45Z
+scripts/proof/list-rules-ir-lean.sh | unknown before 2026-12-28T23:21:45Z
+scripts/proof/loop-records-ir-lean.sh | unknown before 2026-12-28T23:21:45Z
+scripts/proof/operators-ir-lean.sh | unknown before 2026-12-28T23:21:45Z
+scripts/proof/ownership-runtime-ir-lean.sh | session_01Rmp6ZGcwgbyXr2EpkG41AF, session_01Rmp6ZJ1N6UuVbAgU6GsKEz, unknown before 2026-12-28T23:21:45Z
+scripts/proof/process-rules-ir-lean.sh | unknown before 2026-12-28T23:21:45Z
+scripts/proof/safety-ir-lean.sh | unknown before 2026-12-28T23:21:45Z
+scripts/proof/short-circuit-ir-lean.sh | unknown before 2026-12-28T23:21:45Z
+scripts/proof/tco-inline-ir-lean.sh | unknown before 2026-12-28T23:21:45Z
+scripts/proof/try-finally-ir-lean.sh | unknown before 2026-12-28T23:21:45Z
 src/osprey/examples/proof/safety/any_inside.osp | session_01Rmp6ZFV4Pg7VfAwTj2J25J
 src/osprey/examples/proof/safety/bounded_intervals | unknown
-src/osprey/examples/proof/safety/bounded_intervals/main.ospml | unknown
-src/osprey/examples/proof/safety/bounded_intervals/osprey.toml | unknown
-src/osprey/examples/proof/safety/bounds_and_phi.osp | unknown
-src/osprey/examples/proof/safety/checked_arith.osp | session_01Rmp6ZGxxTWFkH46zC8RvGj
-src/osprey/examples/proof/safety/deadline_poll.osp | unknown
+src/osprey/examples/proof/safety/bounded_intervals/main.ospml | unknown before 2026-12-14T21:02:12Z
+src/osprey/examples/proof/safety/bounded_intervals/osprey.toml | unknown before 2026-12-28T23:21:45Z
+src/osprey/examples/proof/safety/bounds_and_phi.osp | unknown before 2026-12-13T20:56:08Z
+src/osprey/examples/proof/safety/checked_arith.osp | session_01Rmp6ZGxxTWFkH46zC8RvGj, unknown before 2026-12-13T20:56:08Z
+src/osprey/examples/proof/safety/deadline_poll.osp | unknown before 2026-12-13T20:56:08Z
 src/osprey/examples/proof/safety/flag_constants.osp | session_01Rmp6ZFvJBkAMtNCAJjuH4e
 src/osprey/examples/proof/safety/flag_pairs.osp | session_01Rmp6ZFdyRNwHuakXuD8myG
-src/osprey/examples/proof/safety/list_fusion.osp | unknown
-src/osprey/examples/proof/safety/loop_records.osp | unknown
+src/osprey/examples/proof/safety/list_fusion.osp | unknown before 2026-12-20T22:09:17Z
+src/osprey/examples/proof/safety/loop_records.osp | unknown before 2026-12-20T22:09:17Z
 src/osprey/examples/proof/safety/operators.osp | session_01Rmp6ZEtchykXKdj6ZDddG3, session_01Rmp6ZFvJBkAMtNCAJjuH4e
 src/osprey/examples/proof/safety/result_equality.osp | session_01Rmp6ZJ1N6UuVbAgU6GsKEz, unknown
-src/osprey/examples/proof/safety/short_circuit.osp | session_01Rmp6ZJshFvSEk1Ya64xf8t
-src/osprey/examples/proof/safety/tco_and_inline.osp | unknown
-src/osprey/examples/proof/safety/try_finally.osp | unknown
-src/osprey/packages/bounded/src/bounds.ospml | session_01Rmp6ZEfH24CTw1CSJxdUXF, session_01Rmp6ZGzAtGv1KpxjKo5Z8Q, unknown
+src/osprey/examples/proof/safety/short_circuit.osp | session_01Rmp6ZJshFvSEk1Ya64xf8t, unknown before 2026-12-20T22:09:17Z
+src/osprey/examples/proof/safety/tco_and_inline.osp | unknown before 2026-12-20T22:09:17Z
+src/osprey/examples/proof/safety/try_finally.osp | unknown before 2026-12-13T20:56:08Z
+src/osprey/packages/bounded/src/bounds.ospml | session_01Rmp6ZEfH24CTw1CSJxdUXF, session_01Rmp6ZGzAtGv1KpxjKo5Z8Q, unknown before 2026-12-28T23:21:45Z
 src/osprey/packages/bounded/src/interval_hull.lean | session_01Rmp6ZEWjKXxtgdBX8NaX5b, session_01Rmp6ZFMunXMJzD1FpzG6i6, session_01Rmp6ZJ1N6UuVbAgU6GsKEz
-src/osprey/packages/bounded/src/interval_math.lean | session_01Rmp6ZEWjKXxtgdBX8NaX5b, unknown, session_01Rmp6ZGcwgbyXr2EpkG41AF
-src/osprey/packages/bounded/src/words.ospml | session_01Rmp6ZJshFvSEk1Ya64xf8t, unknown
+src/osprey/packages/bounded/src/interval_math.lean | session_01Rmp6ZEWjKXxtgdBX8NaX5b, session_01Rmp6ZGcwgbyXr2EpkG41AF, unknown before 2026-12-28T23:21:45Z
+src/osprey/packages/bounded/src/words.ospml | session_01Rmp6ZJshFvSEk1Ya64xf8t, unknown before 2026-12-28T23:21:45Z
 src/osprey/packages/overwatch/src/score_math.lean | session_01Rmp6ZGBUFgK8nmT2Tu9KXv, session_01Rmp6ZJshFvSEk1Ya64xf8t
-src/osprey/tests/regressions/ownership/single_owner.test.osp | session_01Rmp6ZFV4Pg7VfAwTj2J25J, unknown
+src/osprey/tests/regressions/ownership/single_owner.test.osp | session_01Rmp6ZFV4Pg7VfAwTj2J25J, unknown before 2026-12-23T03:34:42Z
 src/toolchain/benchmarks/proof/tools/ArcCountProofs.lean | session_01Rmp6ZEReEbRzScioogkXyV, session_01Rmp6ZEWjKXxtgdBX8NaX5b, session_01Rmp6ZFEw5SkahYmaPi5Aqu, session_01Rmp6ZFJFWYrUoG3Gqpztwh, session_01Rmp6ZFN9RPfXLJuwhUyeRf, session_01Rmp6ZGcwgbyXr2EpkG41AF
-src/toolchain/benchmarks/proof/tools/BoundedRulesProofs.lean | session_AntigravityEbfc2abd, session_01Rmp6ZGgTGzVXPMMXjSXvnr
+src/toolchain/benchmarks/proof/tools/BoundedRulesProofs.lean | session_01Rmp6ZGgTGzVXPMMXjSXvnr, session_AntigravityEbfc2abd, session_01Rmp6ZGcwgbyXr2EpkG41AF
 src/toolchain/benchmarks/proof/tools/ChannelRulesProofs.lean | session_01Rmp6ZEWjKXxtgdBX8NaX5b, session_01Rmp6ZEfH24CTw1CSJxdUXF, session_01Rmp6ZEoLCqbc6JEazeoyuy, session_01Rmp6ZFN9RPfXLJuwhUyeRf, session_01Rmp6ZGcwgbyXr2EpkG41AF
 src/toolchain/benchmarks/proof/tools/CheckedMathProofs.lean | session_01Rmp6ZEWjKXxtgdBX8NaX5b, session_01Rmp6ZEoLCqbc6JEazeoyuy, session_01Rmp6ZGE8EwBjeknrJ26BPm, session_01Rmp6ZGcwgbyXr2EpkG41AF
 src/toolchain/benchmarks/proof/tools/CompareCodeProofs.lean | session_01Rmp6ZEWjKXxtgdBX8NaX5b, session_01Rmp6ZFdyRNwHuakXuD8myG, session_01Rmp6ZGcwgbyXr2EpkG41AF, session_01Rmp6ZH4yrAn74eLXYiC274
-src/toolchain/benchmarks/proof/tools/DeadlineRulesProofs.lean | unknown, session_01Rmp6ZEWjKXxtgdBX8NaX5b, session_01Rmp6ZEoLCqbc6JEazeoyuy, session_01Rmp6ZFdyRNwHuakXuD8myG, session_01Rmp6ZGE8EwBjeknrJ26BPm, session_01Rmp6ZGcwgbyXr2EpkG41AF
+src/toolchain/benchmarks/proof/tools/DeadlineRulesProofs.lean | session_01Rmp6ZEWjKXxtgdBX8NaX5b, session_01Rmp6ZEoLCqbc6JEazeoyuy, session_01Rmp6ZFdyRNwHuakXuD8myG, session_01Rmp6ZGE8EwBjeknrJ26BPm, session_01Rmp6ZGcwgbyXr2EpkG41AF, unknown before 2026-12-28T23:21:45Z
 src/toolchain/benchmarks/proof/tools/DivisorMathProofs.lean | session_01Rmp6ZEWjKXxtgdBX8NaX5b, session_01Rmp6ZEoLCqbc6JEazeoyuy, session_01Rmp6ZFMunXMJzD1FpzG6i6, session_01Rmp6ZGE8EwBjeknrJ26BPm, session_01Rmp6ZGcwgbyXr2EpkG41AF
 src/toolchain/benchmarks/proof/tools/EmittedAnyInside.lean | session_01Rmp6ZEoLCqbc6JEazeoyuy, session_01Rmp6ZFV4Pg7VfAwTj2J25J, session_01Rmp6ZGUfMqPQUKmwGVzMnr, session_01Rmp6ZGcwgbyXr2EpkG41AF, session_01Rmp6ZJW5VZaMtV61igqJi8
-src/toolchain/benchmarks/proof/tools/EmittedArcCodegen.lean | session_01Rmp6ZEoLCqbc6JEazeoyuy, session_01Rmp6ZFJFWYrUoG3Gqpztwh, session_01Rmp6ZFN9RPfXLJuwhUyeRf, session_01Rmp6ZFV4Pg7VfAwTj2J25J, session_01Rmp6ZGUfMqPQUKmwGVzMnr, session_01Rmp6ZGcwgbyXr2EpkG41AF, session_01Rmp6ZJW5VZaMtV61igqJi8
-src/toolchain/benchmarks/proof/tools/EmittedArcCodegenStrings.lean | session_01Rmp6ZEoLCqbc6JEazeoyuy, session_01Rmp6ZFN9RPfXLJuwhUyeRf, session_01Rmp6ZFV4Pg7VfAwTj2J25J, session_01Rmp6ZGUfMqPQUKmwGVzMnr, session_01Rmp6ZGcwgbyXr2EpkG41AF, session_01Rmp6ZJW5VZaMtV61igqJi8
+src/toolchain/benchmarks/proof/tools/EmittedArcCodegen.lean | session_01Rmp6ZEoLCqbc6JEazeoyuy, session_01Rmp6ZFJFWYrUoG3Gqpztwh, session_01Rmp6ZFN9RPfXLJuwhUyeRf, session_01Rmp6ZFV4Pg7VfAwTj2J25J, session_01Rmp6ZGUfMqPQUKmwGVzMnr, session_01Rmp6ZGcwgbyXr2EpkG41AF, session_01Rmp6ZJW5VZaMtV61igqJi8, unknown before 2026-12-23T03:34:42Z
+src/toolchain/benchmarks/proof/tools/EmittedArcCodegenStrings.lean | session_01Rmp6ZEoLCqbc6JEazeoyuy, session_01Rmp6ZFN9RPfXLJuwhUyeRf, session_01Rmp6ZFV4Pg7VfAwTj2J25J, session_01Rmp6ZGUfMqPQUKmwGVzMnr, session_01Rmp6ZGcwgbyXr2EpkG41AF, session_01Rmp6ZJW5VZaMtV61igqJi8, unknown before 2026-12-23T03:34:42Z
 src/toolchain/benchmarks/proof/tools/EmittedArcCount.lean | session_01Rmp6ZEReEbRzScioogkXyV, session_01Rmp6ZEWjKXxtgdBX8NaX5b, session_01Rmp6ZFN9RPfXLJuwhUyeRf, session_01Rmp6ZGcwgbyXr2EpkG41AF
 src/toolchain/benchmarks/proof/tools/EmittedArcLiveCounters.lean | session_01Rmp6ZEoLCqbc6JEazeoyuy, session_01Rmp6ZGUfMqPQUKmwGVzMnr, session_01Rmp6ZGcwgbyXr2EpkG41AF, session_01Rmp6ZJW5VZaMtV61igqJi8, session_01Rmp6ZJXovBhKxbcqZZxwre
-src/toolchain/benchmarks/proof/tools/EmittedArcRuntime.lean | session_01Rmp6ZEReEbRzScioogkXyV, session_01Rmp6ZEoLCqbc6JEazeoyuy, session_01Rmp6ZFN9RPfXLJuwhUyeRf, session_01Rmp6ZGUfMqPQUKmwGVzMnr, session_01Rmp6ZGcwgbyXr2EpkG41AF, session_01Rmp6ZJW5VZaMtV61igqJi8, session_01Rmp6ZJshFvSEk1Ya64xf8t, session_01Rmp6ZJ1N6UuVbAgU6GsKEz
+src/toolchain/benchmarks/proof/tools/EmittedArcRuntime.lean | session_01Rmp6ZEReEbRzScioogkXyV, session_01Rmp6ZEoLCqbc6JEazeoyuy, session_01Rmp6ZFN9RPfXLJuwhUyeRf, session_01Rmp6ZGUfMqPQUKmwGVzMnr, session_01Rmp6ZGcwgbyXr2EpkG41AF, session_01Rmp6ZJ1N6UuVbAgU6GsKEz, session_01Rmp6ZJW5VZaMtV61igqJi8, session_01Rmp6ZJshFvSEk1Ya64xf8t, unknown before 2026-12-13T20:56:08Z
 src/toolchain/benchmarks/proof/tools/EmittedArithmeticExact.lean | session_01Rmp6ZFN9RPfXLJuwhUyeRf, session_01Rmp6ZGE8EwBjeknrJ26BPm, session_01Rmp6ZGUfMqPQUKmwGVzMnr, session_01Rmp6ZGcwgbyXr2EpkG41AF, session_01Rmp6ZGxxTWFkH46zC8RvGj, session_01Rmp6ZJW5VZaMtV61igqJi8, session_01Rmp6ZJyWW157s217cszarK
-src/toolchain/benchmarks/proof/tools/EmittedBoundedIntervals.lean | session_01Rmp6ZEWjKXxtgdBX8NaX5b, session_01Rmp6ZEoLCqbc6JEazeoyuy, session_01Rmp6ZFN9RPfXLJuwhUyeRf, session_01Rmp6ZGUfMqPQUKmwGVzMnr, session_01Rmp6ZGcwgbyXr2EpkG41AF, session_01Rmp6ZJW5VZaMtV61igqJi8
-src/toolchain/benchmarks/proof/tools/EmittedBoundsAndPhi.lean | session_01Rmp6ZEoLCqbc6JEazeoyuy, session_01Rmp6ZFN9RPfXLJuwhUyeRf, session_01Rmp6ZGUfMqPQUKmwGVzMnr, session_01Rmp6ZGcwgbyXr2EpkG41AF, session_01Rmp6ZJ1N6UuVbAgU6GsKEz, session_01Rmp6ZJW5VZaMtV61igqJi8
-src/toolchain/benchmarks/proof/tools/EmittedDeadlineChecks.lean | session_01Rmp6ZEoLCqbc6JEazeoyuy, session_01Rmp6ZFN9RPfXLJuwhUyeRf, session_01Rmp6ZFdyRNwHuakXuD8myG, session_01Rmp6ZGUfMqPQUKmwGVzMnr, session_01Rmp6ZGcwgbyXr2EpkG41AF, session_01Rmp6ZJW5VZaMtV61igqJi8
-src/toolchain/benchmarks/proof/tools/EmittedDeadlineGcChecks.lean | session_01Rmp6ZEoLCqbc6JEazeoyuy, session_01Rmp6ZFN9RPfXLJuwhUyeRf, session_01Rmp6ZFdyRNwHuakXuD8myG, session_01Rmp6ZGUfMqPQUKmwGVzMnr, session_01Rmp6ZGcwgbyXr2EpkG41AF, session_01Rmp6ZJW5VZaMtV61igqJi8
+src/toolchain/benchmarks/proof/tools/EmittedBoundedIntervals.lean | session_01Rmp6ZEWjKXxtgdBX8NaX5b, session_01Rmp6ZEoLCqbc6JEazeoyuy, session_01Rmp6ZFN9RPfXLJuwhUyeRf, session_01Rmp6ZGUfMqPQUKmwGVzMnr, session_01Rmp6ZGcwgbyXr2EpkG41AF, session_01Rmp6ZJW5VZaMtV61igqJi8, unknown before 2026-12-21T06:55:03Z
+src/toolchain/benchmarks/proof/tools/EmittedBoundsAndPhi.lean | session_01Rmp6ZEoLCqbc6JEazeoyuy, session_01Rmp6ZFN9RPfXLJuwhUyeRf, session_01Rmp6ZGUfMqPQUKmwGVzMnr, session_01Rmp6ZGcwgbyXr2EpkG41AF, session_01Rmp6ZJ1N6UuVbAgU6GsKEz, session_01Rmp6ZJW5VZaMtV61igqJi8, unknown before 2026-12-15T11:59:52Z
+src/toolchain/benchmarks/proof/tools/EmittedDeadlineChecks.lean | session_01Rmp6ZEoLCqbc6JEazeoyuy, session_01Rmp6ZFN9RPfXLJuwhUyeRf, session_01Rmp6ZFdyRNwHuakXuD8myG, session_01Rmp6ZGUfMqPQUKmwGVzMnr, session_01Rmp6ZGcwgbyXr2EpkG41AF, session_01Rmp6ZJW5VZaMtV61igqJi8, unknown before 2026-12-13T20:56:08Z
+src/toolchain/benchmarks/proof/tools/EmittedDeadlineGcChecks.lean | session_01Rmp6ZEoLCqbc6JEazeoyuy, session_01Rmp6ZFN9RPfXLJuwhUyeRf, session_01Rmp6ZFdyRNwHuakXuD8myG, session_01Rmp6ZGUfMqPQUKmwGVzMnr, session_01Rmp6ZGcwgbyXr2EpkG41AF, session_01Rmp6ZJW5VZaMtV61igqJi8, unknown before 2026-12-13T20:56:08Z
 src/toolchain/benchmarks/proof/tools/EmittedFfiRules.lean | session_01Rmp6ZEoLCqbc6JEazeoyuy, session_01Rmp6ZFN9RPfXLJuwhUyeRf, session_01Rmp6ZFvJBkAMtNCAJjuH4e, session_01Rmp6ZGcwgbyXr2EpkG41AF, session_01Rmp6ZHaNRosjUS3wm9kVJM
-src/toolchain/benchmarks/proof/tools/EmittedFiberLifetime.lean | unknown, session_01Rmp6ZGcwgbyXr2EpkG41AF, session_01Rmp6ZJ1N6UuVbAgU6GsKEz
-src/toolchain/benchmarks/proof/tools/EmittedFiberObject.lean | session_01Rmp6ZJ1N6UuVbAgU6GsKEz
+src/toolchain/benchmarks/proof/tools/EmittedFiberLifetime.lean | session_01Rmp6ZGcwgbyXr2EpkG41AF, session_01Rmp6ZJ1N6UuVbAgU6GsKEz, unknown before 2026-12-28T23:21:45Z
+src/toolchain/benchmarks/proof/tools/EmittedFiberObject.lean | session_01Rmp6ZJ1N6UuVbAgU6GsKEz, session_01Rmp6ZGcwgbyXr2EpkG41AF, unknown before 2026-12-28T23:21:45Z
 src/toolchain/benchmarks/proof/tools/EmittedFlagConstants.lean | session_01Rmp6ZEWjKXxtgdBX8NaX5b, session_01Rmp6ZFvJBkAMtNCAJjuH4e, session_01Rmp6ZGcwgbyXr2EpkG41AF
 src/toolchain/benchmarks/proof/tools/EmittedFlagConstantsWasm.lean | session_01Rmp6ZEWjKXxtgdBX8NaX5b, session_01Rmp6ZFvJBkAMtNCAJjuH4e, session_01Rmp6ZGcwgbyXr2EpkG41AF
 src/toolchain/benchmarks/proof/tools/EmittedFlagPairs.lean | session_01Rmp6ZEWjKXxtgdBX8NaX5b, session_01Rmp6ZFdyRNwHuakXuD8myG, session_01Rmp6ZGcwgbyXr2EpkG41AF
 src/toolchain/benchmarks/proof/tools/EmittedFlagPairsWasm.lean | session_01Rmp6ZEWjKXxtgdBX8NaX5b, session_01Rmp6ZFdyRNwHuakXuD8myG, session_01Rmp6ZGcwgbyXr2EpkG41AF
 src/toolchain/benchmarks/proof/tools/EmittedFlatListGrowth.lean | session_01Rmp6ZEWjKXxtgdBX8NaX5b, session_01Rmp6ZFN9RPfXLJuwhUyeRf, session_01Rmp6ZGcwgbyXr2EpkG41AF, session_01Rmp6ZHaNRosjUS3wm9kVJM, session_01Rmp6ZJW5VZaMtV61igqJi8, session_01Rmp6ZJXovBhKxbcqZZxwre, session_01Rmp6ZJshFvSEk1Ya64xf8t
-src/toolchain/benchmarks/proof/tools/EmittedFlatListRules.lean | session_01Rmp6ZEWjKXxtgdBX8NaX5b, session_01Rmp6ZFN9RPfXLJuwhUyeRf, session_01Rmp6ZGcwgbyXr2EpkG41AF, session_01Rmp6ZHaNRosjUS3wm9kVJM, session_01Rmp6ZJW5VZaMtV61igqJi8, session_01Rmp6ZJshFvSEk1Ya64xf8t
-src/toolchain/benchmarks/proof/tools/EmittedHostRules.lean | session_01Rmp6ZEoLCqbc6JEazeoyuy, session_01Rmp6ZFvJBkAMtNCAJjuH4e, session_01Rmp6ZGUfMqPQUKmwGVzMnr, session_01Rmp6ZGcwgbyXr2EpkG41AF, session_01Rmp6ZHaNRosjUS3wm9kVJM, session_01Rmp6ZJW5VZaMtV61igqJi8, session_01Rmp6ZJshFvSEk1Ya64xf8t
+src/toolchain/benchmarks/proof/tools/EmittedFlatListRules.lean | session_01Rmp6ZEWjKXxtgdBX8NaX5b, session_01Rmp6ZFN9RPfXLJuwhUyeRf, session_01Rmp6ZGcwgbyXr2EpkG41AF, session_01Rmp6ZHaNRosjUS3wm9kVJM, session_01Rmp6ZJW5VZaMtV61igqJi8, session_01Rmp6ZJshFvSEk1Ya64xf8t, unknown before 2026-12-20T22:09:17Z
+src/toolchain/benchmarks/proof/tools/EmittedHostRules.lean | session_01Rmp6ZEoLCqbc6JEazeoyuy, session_01Rmp6ZFvJBkAMtNCAJjuH4e, session_01Rmp6ZGUfMqPQUKmwGVzMnr, session_01Rmp6ZGcwgbyXr2EpkG41AF, session_01Rmp6ZHaNRosjUS3wm9kVJM, session_01Rmp6ZJW5VZaMtV61igqJi8, session_01Rmp6ZJshFvSEk1Ya64xf8t, unknown before 2026-12-20T06:18:55Z
 src/toolchain/benchmarks/proof/tools/EmittedLinuxDeadline.lean | session_01Rmp6ZFdyRNwHuakXuD8myG, session_01Rmp6ZGcwgbyXr2EpkG41AF
-src/toolchain/benchmarks/proof/tools/EmittedListFusion.lean | session_01Rmp6ZEoLCqbc6JEazeoyuy, session_01Rmp6ZFN9RPfXLJuwhUyeRf, session_01Rmp6ZFdyRNwHuakXuD8myG, session_01Rmp6ZGUfMqPQUKmwGVzMnr, session_01Rmp6ZGcwgbyXr2EpkG41AF, session_01Rmp6ZJW5VZaMtV61igqJi8
-src/toolchain/benchmarks/proof/tools/EmittedListRules.lean | session_01Rmp6ZEWjKXxtgdBX8NaX5b, session_01Rmp6ZFN9RPfXLJuwhUyeRf, session_01Rmp6ZGcwgbyXr2EpkG41AF, session_01Rmp6ZHaNRosjUS3wm9kVJM, session_01Rmp6ZJW5VZaMtV61igqJi8, session_01Rmp6ZJshFvSEk1Ya64xf8t
-src/toolchain/benchmarks/proof/tools/EmittedLoopRecords.lean | session_01Rmp6ZEeVPofKu5ji8gh2uY, session_01Rmp6ZEoLCqbc6JEazeoyuy, session_01Rmp6ZFN9RPfXLJuwhUyeRf, session_01Rmp6ZFdyRNwHuakXuD8myG, session_01Rmp6ZGUfMqPQUKmwGVzMnr, session_01Rmp6ZGcwgbyXr2EpkG41AF, session_01Rmp6ZJW5VZaMtV61igqJi8
-src/toolchain/benchmarks/proof/tools/EmittedOperators.lean | unknown, session_01Rmp6ZEWjKXxtgdBX8NaX5b, session_01Rmp6ZEoLCqbc6JEazeoyuy, session_01Rmp6ZFvJBkAMtNCAJjuH4e, session_01Rmp6ZGcwgbyXr2EpkG41AF
-src/toolchain/benchmarks/proof/tools/EmittedOperatorsWasm.lean | unknown, session_01Rmp6ZEoLCqbc6JEazeoyuy, session_01Rmp6ZFvJBkAMtNCAJjuH4e, session_01Rmp6ZGcwgbyXr2EpkG41AF
-src/toolchain/benchmarks/proof/tools/EmittedOwnership.lean | session_01Rmp6ZEoLCqbc6JEazeoyuy, session_01Rmp6ZGUfMqPQUKmwGVzMnr, session_01Rmp6ZGcwgbyXr2EpkG41AF, session_01Rmp6ZHaNRosjUS3wm9kVJM, session_01Rmp6ZJ1N6UuVbAgU6GsKEz, session_01Rmp6ZJW5VZaMtV61igqJi8, session_01Rmp6ZJshFvSEk1Ya64xf8t
-src/toolchain/benchmarks/proof/tools/EmittedOwnershipLives.lean | session_01Rmp6ZJ1N6UuVbAgU6GsKEz
-src/toolchain/benchmarks/proof/tools/EmittedOwnershipRuntime.lean | session_01Rmp6ZEoLCqbc6JEazeoyuy, session_01Rmp6ZFN9RPfXLJuwhUyeRf, session_01Rmp6ZGUfMqPQUKmwGVzMnr, session_01Rmp6ZGcwgbyXr2EpkG41AF, session_01Rmp6ZJW5VZaMtV61igqJi8, session_01Rmp6ZJ1N6UuVbAgU6GsKEz
-src/toolchain/benchmarks/proof/tools/EmittedOwnershipStrings.lean | session_01Rmp6ZEoLCqbc6JEazeoyuy, session_01Rmp6ZFN9RPfXLJuwhUyeRf, session_01Rmp6ZFV4Pg7VfAwTj2J25J, session_01Rmp6ZGUfMqPQUKmwGVzMnr, session_01Rmp6ZGcwgbyXr2EpkG41AF, session_01Rmp6ZJW5VZaMtV61igqJi8
-src/toolchain/benchmarks/proof/tools/EmittedProcessRules.lean | session_01Rmp6ZEWjKXxtgdBX8NaX5b, session_01Rmp6ZEoLCqbc6JEazeoyuy, session_01Rmp6ZFN9RPfXLJuwhUyeRf, session_01Rmp6ZFvJBkAMtNCAJjuH4e, session_01Rmp6ZGUfMqPQUKmwGVzMnr, session_01Rmp6ZGcwgbyXr2EpkG41AF, session_01Rmp6ZHaNRosjUS3wm9kVJM, session_01Rmp6ZJW5VZaMtV61igqJi8, session_01Rmp6ZJshFvSEk1Ya64xf8t
+src/toolchain/benchmarks/proof/tools/EmittedListFusion.lean | session_01Rmp6ZEoLCqbc6JEazeoyuy, session_01Rmp6ZFN9RPfXLJuwhUyeRf, session_01Rmp6ZFdyRNwHuakXuD8myG, session_01Rmp6ZGUfMqPQUKmwGVzMnr, session_01Rmp6ZGcwgbyXr2EpkG41AF, session_01Rmp6ZJW5VZaMtV61igqJi8, unknown before 2026-12-20T22:09:17Z
+src/toolchain/benchmarks/proof/tools/EmittedListRules.lean | session_01Rmp6ZEWjKXxtgdBX8NaX5b, session_01Rmp6ZFN9RPfXLJuwhUyeRf, session_01Rmp6ZGcwgbyXr2EpkG41AF, session_01Rmp6ZHaNRosjUS3wm9kVJM, session_01Rmp6ZJW5VZaMtV61igqJi8, session_01Rmp6ZJshFvSEk1Ya64xf8t, unknown before 2026-12-20T06:18:55Z
+src/toolchain/benchmarks/proof/tools/EmittedLoopRecords.lean | session_01Rmp6ZEeVPofKu5ji8gh2uY, session_01Rmp6ZEoLCqbc6JEazeoyuy, session_01Rmp6ZFN9RPfXLJuwhUyeRf, session_01Rmp6ZFdyRNwHuakXuD8myG, session_01Rmp6ZGUfMqPQUKmwGVzMnr, session_01Rmp6ZGcwgbyXr2EpkG41AF, session_01Rmp6ZJW5VZaMtV61igqJi8, unknown before 2026-12-20T22:09:17Z
+src/toolchain/benchmarks/proof/tools/EmittedOperators.lean | session_01Rmp6ZEWjKXxtgdBX8NaX5b, session_01Rmp6ZEoLCqbc6JEazeoyuy, session_01Rmp6ZFvJBkAMtNCAJjuH4e, session_01Rmp6ZGcwgbyXr2EpkG41AF, unknown
+src/toolchain/benchmarks/proof/tools/EmittedOperatorsWasm.lean | session_01Rmp6ZEoLCqbc6JEazeoyuy, session_01Rmp6ZFvJBkAMtNCAJjuH4e, session_01Rmp6ZGcwgbyXr2EpkG41AF, unknown
+src/toolchain/benchmarks/proof/tools/EmittedOwnership.lean | session_01Rmp6ZEoLCqbc6JEazeoyuy, session_01Rmp6ZGUfMqPQUKmwGVzMnr, session_01Rmp6ZGcwgbyXr2EpkG41AF, session_01Rmp6ZHaNRosjUS3wm9kVJM, session_01Rmp6ZJ1N6UuVbAgU6GsKEz, session_01Rmp6ZJW5VZaMtV61igqJi8, session_01Rmp6ZJshFvSEk1Ya64xf8t, unknown before 2026-11-25T04:51:36Z
+src/toolchain/benchmarks/proof/tools/EmittedOwnershipLives.lean | session_01Rmp6ZJ1N6UuVbAgU6GsKEz, session_01Rmp6ZEReEbRzScioogkXyV, session_01Rmp6ZEoLCqbc6JEazeoyuy, session_01Rmp6ZFN9RPfXLJuwhUyeRf, session_01Rmp6ZGUfMqPQUKmwGVzMnr, session_01Rmp6ZGcwgbyXr2EpkG41AF, session_01Rmp6ZJW5VZaMtV61igqJi8, session_01Rmp6ZJshFvSEk1Ya64xf8t
+src/toolchain/benchmarks/proof/tools/EmittedOwnershipRuntime.lean | session_01Rmp6ZEoLCqbc6JEazeoyuy, session_01Rmp6ZFN9RPfXLJuwhUyeRf, session_01Rmp6ZGUfMqPQUKmwGVzMnr, session_01Rmp6ZGcwgbyXr2EpkG41AF, session_01Rmp6ZJ1N6UuVbAgU6GsKEz, session_01Rmp6ZJW5VZaMtV61igqJi8, session_01Rmp6ZEReEbRzScioogkXyV, session_01Rmp6ZJshFvSEk1Ya64xf8t, unknown before 2026-12-13T20:56:08Z
+src/toolchain/benchmarks/proof/tools/EmittedOwnershipStrings.lean | session_01Rmp6ZEoLCqbc6JEazeoyuy, session_01Rmp6ZFN9RPfXLJuwhUyeRf, session_01Rmp6ZFV4Pg7VfAwTj2J25J, session_01Rmp6ZGUfMqPQUKmwGVzMnr, session_01Rmp6ZGcwgbyXr2EpkG41AF, session_01Rmp6ZJW5VZaMtV61igqJi8, unknown before 2026-12-23T03:34:42Z
+src/toolchain/benchmarks/proof/tools/EmittedProcessRules.lean | session_01Rmp6ZEWjKXxtgdBX8NaX5b, session_01Rmp6ZEoLCqbc6JEazeoyuy, session_01Rmp6ZFN9RPfXLJuwhUyeRf, session_01Rmp6ZFvJBkAMtNCAJjuH4e, session_01Rmp6ZGUfMqPQUKmwGVzMnr, session_01Rmp6ZGcwgbyXr2EpkG41AF, session_01Rmp6ZHaNRosjUS3wm9kVJM, session_01Rmp6ZJW5VZaMtV61igqJi8, session_01Rmp6ZJshFvSEk1Ya64xf8t, unknown before 2026-12-20T06:18:55Z
 src/toolchain/benchmarks/proof/tools/EmittedProcessStatus.lean | session_01Rmp6ZEWjKXxtgdBX8NaX5b, session_01Rmp6ZEoLCqbc6JEazeoyuy, session_01Rmp6ZFvJBkAMtNCAJjuH4e, session_01Rmp6ZGUfMqPQUKmwGVzMnr, session_01Rmp6ZGcwgbyXr2EpkG41AF, session_01Rmp6ZHaNRosjUS3wm9kVJM, session_01Rmp6ZJW5VZaMtV61igqJi8, session_01Rmp6ZJshFvSEk1Ya64xf8t
-src/toolchain/benchmarks/proof/tools/EmittedResultEquality.lean | unknown, session_01Rmp6ZJ1N6UuVbAgU6GsKEz
-src/toolchain/benchmarks/proof/tools/EmittedSafetyChecks.lean | session_01Rmp6ZEoLCqbc6JEazeoyuy, session_01Rmp6ZFN9RPfXLJuwhUyeRf, session_01Rmp6ZGE8EwBjeknrJ26BPm, session_01Rmp6ZGUfMqPQUKmwGVzMnr, session_01Rmp6ZGcwgbyXr2EpkG41AF, session_01Rmp6ZGxxTWFkH46zC8RvGj, session_01Rmp6ZJW5VZaMtV61igqJi8
+src/toolchain/benchmarks/proof/tools/EmittedResultEquality.lean | session_01Rmp6ZJ1N6UuVbAgU6GsKEz, session_01Rmp6ZEoLCqbc6JEazeoyuy, session_01Rmp6ZFN9RPfXLJuwhUyeRf, session_01Rmp6ZFdyRNwHuakXuD8myG, session_01Rmp6ZGUfMqPQUKmwGVzMnr, session_01Rmp6ZGcwgbyXr2EpkG41AF, session_01Rmp6ZJW5VZaMtV61igqJi8, session_01Rmp6ZJshFvSEk1Ya64xf8t, unknown
+src/toolchain/benchmarks/proof/tools/EmittedSafetyChecks.lean | session_01Rmp6ZEoLCqbc6JEazeoyuy, session_01Rmp6ZFN9RPfXLJuwhUyeRf, session_01Rmp6ZGE8EwBjeknrJ26BPm, session_01Rmp6ZGUfMqPQUKmwGVzMnr, session_01Rmp6ZGcwgbyXr2EpkG41AF, session_01Rmp6ZGxxTWFkH46zC8RvGj, session_01Rmp6ZJW5VZaMtV61igqJi8, unknown before 2026-12-20T06:18:55Z
 src/toolchain/benchmarks/proof/tools/EmittedSafetySeen.lean | session_01Rmp6ZEoLCqbc6JEazeoyuy, session_01Rmp6ZFN9RPfXLJuwhUyeRf, session_01Rmp6ZGUfMqPQUKmwGVzMnr, session_01Rmp6ZGcwgbyXr2EpkG41AF, session_01Rmp6ZGxxTWFkH46zC8RvGj, session_01Rmp6ZJW5VZaMtV61igqJi8
-src/toolchain/benchmarks/proof/tools/EmittedShortCircuit.lean | session_01Rmp6ZEoLCqbc6JEazeoyuy, session_01Rmp6ZFN9RPfXLJuwhUyeRf, session_01Rmp6ZFdyRNwHuakXuD8myG, session_01Rmp6ZGUfMqPQUKmwGVzMnr, session_01Rmp6ZGcwgbyXr2EpkG41AF, session_01Rmp6ZJW5VZaMtV61igqJi8
-src/toolchain/benchmarks/proof/tools/EmittedTailSumList.lean | unknown, session_01Rmp6ZEoLCqbc6JEazeoyuy, session_01Rmp6ZFJ6qfq6mZLGav7hVa, session_01Rmp6ZFdyRNwHuakXuD8myG, session_01Rmp6ZGcwgbyXr2EpkG41AF
-src/toolchain/benchmarks/proof/tools/EmittedTcoAndInline.lean | unknown, session_01Rmp6ZEoLCqbc6JEazeoyuy, session_01Rmp6ZFN9RPfXLJuwhUyeRf, session_01Rmp6ZGUfMqPQUKmwGVzMnr, session_01Rmp6ZGcwgbyXr2EpkG41AF, session_01Rmp6ZJW5VZaMtV61igqJi8, session_01Rmp6ZJshFvSEk1Ya64xf8t
-src/toolchain/benchmarks/proof/tools/EmittedTryFinallyChecks.lean | session_01Rmp6ZEoLCqbc6JEazeoyuy, session_01Rmp6ZFN9RPfXLJuwhUyeRf, session_01Rmp6ZFdyRNwHuakXuD8myG, session_01Rmp6ZGUfMqPQUKmwGVzMnr, session_01Rmp6ZGcwgbyXr2EpkG41AF, session_01Rmp6ZJW5VZaMtV61igqJi8
-src/toolchain/benchmarks/proof/tools/EmittedTryFinallyGcChecks.lean | session_01Rmp6ZEoLCqbc6JEazeoyuy, session_01Rmp6ZFN9RPfXLJuwhUyeRf, session_01Rmp6ZFdyRNwHuakXuD8myG, session_01Rmp6ZGUfMqPQUKmwGVzMnr, session_01Rmp6ZGcwgbyXr2EpkG41AF, session_01Rmp6ZJW5VZaMtV61igqJi8
+src/toolchain/benchmarks/proof/tools/EmittedShortCircuit.lean | session_01Rmp6ZEoLCqbc6JEazeoyuy, session_01Rmp6ZFN9RPfXLJuwhUyeRf, session_01Rmp6ZFdyRNwHuakXuD8myG, session_01Rmp6ZGUfMqPQUKmwGVzMnr, session_01Rmp6ZGcwgbyXr2EpkG41AF, session_01Rmp6ZJW5VZaMtV61igqJi8, unknown before 2026-12-20T22:09:17Z
+src/toolchain/benchmarks/proof/tools/EmittedTailSumList.lean | session_01Rmp6ZEoLCqbc6JEazeoyuy, session_01Rmp6ZFJ6qfq6mZLGav7hVa, session_01Rmp6ZFdyRNwHuakXuD8myG, session_01Rmp6ZGcwgbyXr2EpkG41AF, unknown
+src/toolchain/benchmarks/proof/tools/EmittedTcoAndInline.lean | session_01Rmp6ZEoLCqbc6JEazeoyuy, session_01Rmp6ZFN9RPfXLJuwhUyeRf, session_01Rmp6ZGUfMqPQUKmwGVzMnr, session_01Rmp6ZGcwgbyXr2EpkG41AF, session_01Rmp6ZJW5VZaMtV61igqJi8, session_01Rmp6ZJshFvSEk1Ya64xf8t, unknown
+src/toolchain/benchmarks/proof/tools/EmittedTryFinallyChecks.lean | session_01Rmp6ZEoLCqbc6JEazeoyuy, session_01Rmp6ZFN9RPfXLJuwhUyeRf, session_01Rmp6ZFdyRNwHuakXuD8myG, session_01Rmp6ZGUfMqPQUKmwGVzMnr, session_01Rmp6ZGcwgbyXr2EpkG41AF, session_01Rmp6ZJW5VZaMtV61igqJi8, unknown before 2026-12-13T20:56:08Z
+src/toolchain/benchmarks/proof/tools/EmittedTryFinallyGcChecks.lean | session_01Rmp6ZEoLCqbc6JEazeoyuy, session_01Rmp6ZFN9RPfXLJuwhUyeRf, session_01Rmp6ZFdyRNwHuakXuD8myG, session_01Rmp6ZGUfMqPQUKmwGVzMnr, session_01Rmp6ZGcwgbyXr2EpkG41AF, session_01Rmp6ZJW5VZaMtV61igqJi8, unknown before 2026-12-13T20:56:08Z
 src/toolchain/benchmarks/proof/tools/EmittedWindowsDeadline.lean | session_01Rmp6ZFdyRNwHuakXuD8myG, session_01Rmp6ZGcwgbyXr2EpkG41AF
 src/toolchain/benchmarks/proof/tools/ExactArithmeticProofs.lean | session_01Rmp6ZEWjKXxtgdBX8NaX5b, session_01Rmp6ZEoLCqbc6JEazeoyuy, session_01Rmp6ZGE8EwBjeknrJ26BPm, session_01Rmp6ZGcwgbyXr2EpkG41AF
 src/toolchain/benchmarks/proof/tools/FoldMathProofs.lean | session_01Rmp6ZEWjKXxtgdBX8NaX5b, session_01Rmp6ZEoLCqbc6JEazeoyuy, session_01Rmp6ZGUfMqPQUKmwGVzMnr, session_01Rmp6ZGcwgbyXr2EpkG41AF, session_01Rmp6ZJW5VZaMtV61igqJi8
@@ -87,85 +106,85 @@ src/toolchain/benchmarks/proof/tools/HostRulesProofs.lean | session_01Rmp6ZEWjKX
 src/toolchain/benchmarks/proof/tools/IntervalHullProofs.lean | session_01Rmp6ZEWjKXxtgdBX8NaX5b, session_01Rmp6ZEoLCqbc6JEazeoyuy, session_01Rmp6ZFMunXMJzD1FpzG6i6, session_01Rmp6ZGcwgbyXr2EpkG41AF
 src/toolchain/benchmarks/proof/tools/IntervalMathProofs.lean | session_01Rmp6ZEWjKXxtgdBX8NaX5b, session_01Rmp6ZEfH24CTw1CSJxdUXF, session_01Rmp6ZEoLCqbc6JEazeoyuy, session_01Rmp6ZFN9RPfXLJuwhUyeRf, session_01Rmp6ZGUfMqPQUKmwGVzMnr, session_01Rmp6ZGcwgbyXr2EpkG41AF, session_01Rmp6ZJW5VZaMtV61igqJi8
 src/toolchain/benchmarks/proof/tools/LayoutMathProofs.lean | session_01Rmp6ZEWjKXxtgdBX8NaX5b, session_01Rmp6ZEoLCqbc6JEazeoyuy, session_01Rmp6ZFN9RPfXLJuwhUyeRf, session_01Rmp6ZGUfMqPQUKmwGVzMnr, session_01Rmp6ZGcwgbyXr2EpkG41AF, session_01Rmp6ZJW5VZaMtV61igqJi8
-src/toolchain/benchmarks/proof/tools/ListCursorMathProofs.lean | unknown, session_01Rmp6ZEWjKXxtgdBX8NaX5b, session_01Rmp6ZEoLCqbc6JEazeoyuy, session_01Rmp6ZFJ6qfq6mZLGav7hVa, session_01Rmp6ZGcwgbyXr2EpkG41AF
+src/toolchain/benchmarks/proof/tools/ListCursorMathProofs.lean | session_01Rmp6ZEWjKXxtgdBX8NaX5b, session_01Rmp6ZEoLCqbc6JEazeoyuy, session_01Rmp6ZFJ6qfq6mZLGav7hVa, session_01Rmp6ZGcwgbyXr2EpkG41AF, unknown before 2026-12-28T23:21:45Z
 src/toolchain/benchmarks/proof/tools/ListRulesProofs.lean | session_01Rmp6ZEWjKXxtgdBX8NaX5b, session_01Rmp6ZFJ6qfq6mZLGav7hVa, session_01Rmp6ZFN9RPfXLJuwhUyeRf, session_01Rmp6ZGcwgbyXr2EpkG41AF, session_01Rmp6ZJW5VZaMtV61igqJi8
-src/toolchain/benchmarks/proof/tools/ModifierRulesProofs.lean | session_01Rmp6ZJ1N6UuVbAgU6GsKEz
-src/toolchain/benchmarks/proof/tools/OwnershipRecord.lean | session_01Rmp6ZEoLCqbc6JEazeoyuy, session_01Rmp6ZFN9RPfXLJuwhUyeRf, session_01Rmp6ZGUfMqPQUKmwGVzMnr, session_01Rmp6ZGcwgbyXr2EpkG41AF, session_01Rmp6ZJW5VZaMtV61igqJi8
+src/toolchain/benchmarks/proof/tools/ModifierRulesProofs.lean | session_01Rmp6ZJ1N6UuVbAgU6GsKEz, session_01Rmp6ZGcwgbyXr2EpkG41AF
+src/toolchain/benchmarks/proof/tools/OwnershipRecord.lean | session_01Rmp6ZEoLCqbc6JEazeoyuy, session_01Rmp6ZFN9RPfXLJuwhUyeRf, session_01Rmp6ZGUfMqPQUKmwGVzMnr, session_01Rmp6ZGcwgbyXr2EpkG41AF, session_01Rmp6ZJW5VZaMtV61igqJi8, unknown before 2026-12-10T22:58:54Z
 src/toolchain/benchmarks/proof/tools/PositivityProofs.lean | session_01Rmp6ZEWjKXxtgdBX8NaX5b, session_01Rmp6ZEoLCqbc6JEazeoyuy, session_01Rmp6ZFMunXMJzD1FpzG6i6, session_01Rmp6ZGcwgbyXr2EpkG41AF
 src/toolchain/benchmarks/proof/tools/ProcessRulesProofs.lean | session_01Rmp6ZEWjKXxtgdBX8NaX5b, session_01Rmp6ZGcwgbyXr2EpkG41AF, session_01Rmp6ZJW5VZaMtV61igqJi8
 src/toolchain/benchmarks/proof/tools/ProcessTableProofs.lean | session_01Rmp6ZEWjKXxtgdBX8NaX5b, session_01Rmp6ZEfH24CTw1CSJxdUXF, session_01Rmp6ZEoLCqbc6JEazeoyuy, session_01Rmp6ZFN9RPfXLJuwhUyeRf, session_01Rmp6ZGcwgbyXr2EpkG41AF, session_01Rmp6ZJW5VZaMtV61igqJi8
 src/toolchain/benchmarks/proof/tools/ScoreMathProofs.lean | session_01Rmp6ZEWjKXxtgdBX8NaX5b, session_01Rmp6ZEoLCqbc6JEazeoyuy, session_01Rmp6ZFN9RPfXLJuwhUyeRf, session_01Rmp6ZGBUFgK8nmT2Tu9KXv, session_01Rmp6ZGUfMqPQUKmwGVzMnr, session_01Rmp6ZGcwgbyXr2EpkG41AF, session_01Rmp6ZJW5VZaMtV61igqJi8, session_01Rmp6ZJshFvSEk1Ya64xf8t
 src/toolchain/benchmarks/proof/tools/TypeRulesProofs.lean | session_01Rmp6ZEWjKXxtgdBX8NaX5b, session_01Rmp6ZEoLCqbc6JEazeoyuy, session_01Rmp6ZFMunXMJzD1FpzG6i6, session_01Rmp6ZGcwgbyXr2EpkG41AF
-src/toolchain/benchmarks/proof/tools/WaitRulesProofs.lean | unknown, session_01Rmp6ZEWjKXxtgdBX8NaX5b, session_01Rmp6ZEoLCqbc6JEazeoyuy, session_01Rmp6ZFMunXMJzD1FpzG6i6, session_01Rmp6ZGcwgbyXr2EpkG41AF
-src/toolchain/benchmarks/proof/tools/WideMathProofs.lean | unknown, session_01Rmp6ZEWjKXxtgdBX8NaX5b, session_01Rmp6ZEoLCqbc6JEazeoyuy, session_01Rmp6ZEtchykXKdj6ZDddG3, session_01Rmp6ZGcwgbyXr2EpkG41AF
+src/toolchain/benchmarks/proof/tools/WaitRulesProofs.lean | session_01Rmp6ZEWjKXxtgdBX8NaX5b, session_01Rmp6ZEoLCqbc6JEazeoyuy, session_01Rmp6ZFMunXMJzD1FpzG6i6, session_01Rmp6ZGcwgbyXr2EpkG41AF, unknown before 2026-12-28T23:21:45Z
+src/toolchain/benchmarks/proof/tools/WideMathProofs.lean | session_01Rmp6ZEWjKXxtgdBX8NaX5b, session_01Rmp6ZEoLCqbc6JEazeoyuy, session_01Rmp6ZEtchykXKdj6ZDddG3, session_01Rmp6ZGcwgbyXr2EpkG41AF, unknown before 2026-12-28T23:21:45Z
 src/toolchain/compiler/runtime/arc_count.lean | session_01Rmp6ZEReEbRzScioogkXyV, session_01Rmp6ZEWjKXxtgdBX8NaX5b, session_01Rmp6ZFJFWYrUoG3Gqpztwh
-src/toolchain/compiler/runtime/channel_rules.h | session_01Rmp6ZEfH24CTw1CSJxdUXF
+src/toolchain/compiler/runtime/channel_rules.h | session_01Rmp6ZEfH24CTw1CSJxdUXF, unknown before 2026-12-28T23:21:45Z
 src/toolchain/compiler/runtime/channel_rules.lean | session_01Rmp6ZEfH24CTw1CSJxdUXF, session_01Rmp6ZJ1N6UuVbAgU6GsKEz
-src/toolchain/compiler/runtime/collection_runtime.h | session_01Rmp6ZEeVPofKu5ji8gh2uY, session_01Rmp6ZFaejn8VjPb26ZUKut, session_01Rmp6ZGSZ6pL95tRtWnfYhn
-src/toolchain/compiler/runtime/deadline_rules.h | session_01Rmp6ZGE8EwBjeknrJ26BPm
+src/toolchain/compiler/runtime/collection_runtime.h | session_01Rmp6ZEeVPofKu5ji8gh2uY, session_01Rmp6ZFaejn8VjPb26ZUKut, session_01Rmp6ZGSZ6pL95tRtWnfYhn, unknown before 2026-12-28T23:21:45Z
+src/toolchain/compiler/runtime/deadline_rules.h | session_01Rmp6ZGE8EwBjeknrJ26BPm, unknown before 2026-12-28T23:21:45Z
 src/toolchain/compiler/runtime/deadline_rules.lean | session_01Rmp6ZGE8EwBjeknrJ26BPm
-src/toolchain/compiler/runtime/effects_runtime.h | session_01Rmp6ZFaejn8VjPb26ZUKut, session_01Rmp6ZGxxTWFkH46zC8RvGj
-src/toolchain/compiler/runtime/ffi_runtime.c | unknown
-src/toolchain/compiler/runtime/ffi_runtime.h | unknown
-src/toolchain/compiler/runtime/fiber_api.h | session_01Rmp6ZFMunXMJzD1FpzG6i6, session_01Rmp6ZFaejn8VjPb26ZUKut, session_01Rmp6ZGxxTWFkH46zC8RvGj
-src/toolchain/compiler/runtime/fiber_channels.h | session_01Rmp6ZEfH24CTw1CSJxdUXF, session_01Rmp6ZGE8EwBjeknrJ26BPm, session_01Rmp6ZJ1N6UuVbAgU6GsKEz
-src/toolchain/compiler/runtime/fiber_deadline.h | session_01Rmp6ZFMunXMJzD1FpzG6i6, session_01Rmp6ZFaejn8VjPb26ZUKut, session_01Rmp6ZGE8EwBjeknrJ26BPm, session_01Rmp6ZGxxTWFkH46zC8RvGj
-src/toolchain/compiler/runtime/fiber_poll.h | session_01Rmp6ZFdyRNwHuakXuD8myG, session_01Rmp6ZGE8EwBjeknrJ26BPm, session_01Rmp6ZGxxTWFkH46zC8RvGj
-src/toolchain/compiler/runtime/fiber_runtime.c | session_01Rmp6ZEfH24CTw1CSJxdUXF, session_01Rmp6ZFdyRNwHuakXuD8myG, session_01Rmp6ZGE8EwBjeknrJ26BPm, session_01Rmp6ZGxxTWFkH46zC8RvGj
-src/toolchain/compiler/runtime/fiber_turn.h | unknown
-src/toolchain/compiler/runtime/fiber_waits.h | session_01Rmp6ZFMunXMJzD1FpzG6i6
-src/toolchain/compiler/runtime/file_paths_posix.h | session_01Rmp6ZEfH24CTw1CSJxdUXF
-src/toolchain/compiler/runtime/file_runtime.c | session_01Rmp6ZEeVPofKu5ji8gh2uY, session_01Rmp6ZJW5VZaMtV61igqJi8, session_01Rmp6ZJ1N6UuVbAgU6GsKEz, unknown
-src/toolchain/compiler/runtime/gpu_buffer.h | session_01Rmp6ZEMHntRDCQa9ssrk7A
+src/toolchain/compiler/runtime/effects_runtime.h | session_01Rmp6ZFaejn8VjPb26ZUKut, session_01Rmp6ZGxxTWFkH46zC8RvGj, unknown before 2026-12-28T23:21:45Z
+src/toolchain/compiler/runtime/ffi_runtime.c | unknown before 2026-12-20T06:18:55Z
+src/toolchain/compiler/runtime/ffi_runtime.h | unknown before 2026-12-20T06:18:55Z
+src/toolchain/compiler/runtime/fiber_api.h | session_01Rmp6ZFMunXMJzD1FpzG6i6, session_01Rmp6ZFaejn8VjPb26ZUKut, session_01Rmp6ZGxxTWFkH46zC8RvGj, unknown before 2026-12-28T23:21:45Z
+src/toolchain/compiler/runtime/fiber_channels.h | session_01Rmp6ZEfH24CTw1CSJxdUXF, session_01Rmp6ZGE8EwBjeknrJ26BPm, session_01Rmp6ZJ1N6UuVbAgU6GsKEz, unknown before 2026-12-28T23:21:45Z
+src/toolchain/compiler/runtime/fiber_deadline.h | session_01Rmp6ZFMunXMJzD1FpzG6i6, session_01Rmp6ZFaejn8VjPb26ZUKut, session_01Rmp6ZGE8EwBjeknrJ26BPm, session_01Rmp6ZGxxTWFkH46zC8RvGj, unknown before 2026-12-28T23:21:45Z
+src/toolchain/compiler/runtime/fiber_poll.h | session_01Rmp6ZFdyRNwHuakXuD8myG, session_01Rmp6ZGE8EwBjeknrJ26BPm, session_01Rmp6ZGxxTWFkH46zC8RvGj, unknown before 2026-12-28T23:21:45Z
+src/toolchain/compiler/runtime/fiber_runtime.c | session_01Rmp6ZEfH24CTw1CSJxdUXF, session_01Rmp6ZFdyRNwHuakXuD8myG, session_01Rmp6ZGE8EwBjeknrJ26BPm, session_01Rmp6ZGxxTWFkH46zC8RvGj, unknown before 2026-12-17T10:03:47Z
+src/toolchain/compiler/runtime/fiber_turn.h | unknown before 2026-12-17T10:03:47Z
+src/toolchain/compiler/runtime/fiber_waits.h | session_01Rmp6ZFMunXMJzD1FpzG6i6, unknown before 2026-12-28T23:21:45Z
+src/toolchain/compiler/runtime/file_paths_posix.h | session_01Rmp6ZEfH24CTw1CSJxdUXF, unknown before 2026-12-28T23:21:45Z
+src/toolchain/compiler/runtime/file_runtime.c | session_01Rmp6ZEeVPofKu5ji8gh2uY, session_01Rmp6ZJ1N6UuVbAgU6GsKEz, session_01Rmp6ZJW5VZaMtV61igqJi8, unknown before 2026-12-28T23:21:45Z
+src/toolchain/compiler/runtime/gpu_buffer.h | session_01Rmp6ZEMHntRDCQa9ssrk7A, unknown before 2026-12-28T23:21:45Z
 src/toolchain/compiler/runtime/gpu_fault_rules.lean | session_01Rmp6ZHaNRosjUS3wm9kVJM
-src/toolchain/compiler/runtime/handle_lifetime.h | session_01Rmp6ZEWjKXxtgdBX8NaX5b, session_01Rmp6ZFaejn8VjPb26ZUKut, session_01Rmp6ZJW5VZaMtV61igqJi8, session_01Rmp6ZJshFvSEk1Ya64xf8t
-src/toolchain/compiler/runtime/heap_lock.h | session_01Rmp6ZEeVPofKu5ji8gh2uY
-src/toolchain/compiler/runtime/host_info.h | session_01Rmp6ZEfH24CTw1CSJxdUXF, unknown
-src/toolchain/compiler/runtime/host_rules.h | session_01Rmp6ZEfH24CTw1CSJxdUXF, session_01Rmp6ZHaNRosjUS3wm9kVJM, session_01Rmp6ZJ1N6UuVbAgU6GsKEz, session_01Rmp6ZJW5VZaMtV61igqJi8
+src/toolchain/compiler/runtime/handle_lifetime.h | session_01Rmp6ZEWjKXxtgdBX8NaX5b, session_01Rmp6ZFaejn8VjPb26ZUKut, session_01Rmp6ZJW5VZaMtV61igqJi8, session_01Rmp6ZJshFvSEk1Ya64xf8t, unknown before 2026-12-28T23:21:45Z
+src/toolchain/compiler/runtime/heap_lock.h | session_01Rmp6ZEeVPofKu5ji8gh2uY, unknown before 2026-12-28T23:21:45Z
+src/toolchain/compiler/runtime/host_info.h | session_01Rmp6ZEfH24CTw1CSJxdUXF, unknown before 2026-12-28T23:21:45Z
+src/toolchain/compiler/runtime/host_rules.h | session_01Rmp6ZEfH24CTw1CSJxdUXF, session_01Rmp6ZHaNRosjUS3wm9kVJM, session_01Rmp6ZJ1N6UuVbAgU6GsKEz, session_01Rmp6ZJW5VZaMtV61igqJi8, unknown before 2026-12-28T23:21:45Z
 src/toolchain/compiler/runtime/host_rules.lean | session_01Rmp6ZEWjKXxtgdBX8NaX5b, session_01Rmp6ZEfH24CTw1CSJxdUXF, session_01Rmp6ZJW5VZaMtV61igqJi8
-src/toolchain/compiler/runtime/io_error.h | session_01Rmp6ZJ1N6UuVbAgU6GsKEz
-src/toolchain/compiler/runtime/list_flat.h | session_01Rmp6ZJW5VZaMtV61igqJi8
-src/toolchain/compiler/runtime/list_rules.h | session_01Rmp6ZHaNRosjUS3wm9kVJM, session_01Rmp6ZJ1N6UuVbAgU6GsKEz, session_01Rmp6ZJW5VZaMtV61igqJi8
+src/toolchain/compiler/runtime/io_error.h | session_01Rmp6ZJ1N6UuVbAgU6GsKEz, unknown before 2026-11-06T05:19:25Z
+src/toolchain/compiler/runtime/list_flat.h | session_01Rmp6ZJW5VZaMtV61igqJi8, unknown before 2026-12-28T23:21:45Z
+src/toolchain/compiler/runtime/list_rules.h | session_01Rmp6ZHaNRosjUS3wm9kVJM, session_01Rmp6ZJ1N6UuVbAgU6GsKEz, session_01Rmp6ZJW5VZaMtV61igqJi8, unknown before 2026-12-28T23:21:45Z
 src/toolchain/compiler/runtime/list_rules.lean | session_01Rmp6ZEWjKXxtgdBX8NaX5b, session_01Rmp6ZFJ6qfq6mZLGav7hVa, session_01Rmp6ZJW5VZaMtV61igqJi8
-src/toolchain/compiler/runtime/list_runtime.c | session_01Rmp6ZEeVPofKu5ji8gh2uY, session_01Rmp6ZJW5VZaMtV61igqJi8
-src/toolchain/compiler/runtime/list_trie.h | session_01Rmp6ZEeVPofKu5ji8gh2uY, session_01Rmp6ZFJ6qfq6mZLGav7hVa, session_01Rmp6ZJ1N6UuVbAgU6GsKEz, session_01Rmp6ZJW5VZaMtV61igqJi8
-src/toolchain/compiler/runtime/memory_arc.c | session_01Rmp6ZEReEbRzScioogkXyV, session_01Rmp6ZFJFWYrUoG3Gqpztwh, session_01Rmp6ZJ1N6UuVbAgU6GsKEz
-src/toolchain/compiler/runtime/memory_arc_alloc.h | session_01Rmp6ZEeVPofKu5ji8gh2uY, session_01Rmp6ZFJFWYrUoG3Gqpztwh
-src/toolchain/compiler/runtime/memory_arc_drop.h | unknown
-src/toolchain/compiler/runtime/memory_arc_registry.h | session_01Rmp6ZEeVPofKu5ji8gh2uY, session_01Rmp6ZGZPNYXo4E8YXWhQVm, session_01Rmp6ZGqL52kEVoYPyyT7qe, unknown
-src/toolchain/compiler/runtime/memory_arc_reuse.h | session_01Rmp6ZFJFWYrUoG3Gqpztwh, session_01Rmp6ZGqL52kEVoYPyyT7qe
-src/toolchain/compiler/runtime/memory_baton_passthrough.h | unknown
-src/toolchain/compiler/runtime/memory_calloc.h | unknown
-src/toolchain/compiler/runtime/memory_finalizers.h | unknown
-src/toolchain/compiler/runtime/memory_heap_limit.h | session_01Rmp6ZEeVPofKu5ji8gh2uY, session_01Rmp6ZFzcPuyhMHoyzyD6sr, session_01Rmp6ZGcMxQ2WJiqkH2iK4u
-src/toolchain/compiler/runtime/memory_hooks.h | session_01Rmp6ZEeVPofKu5ji8gh2uY, session_01Rmp6ZFJFWYrUoG3Gqpztwh, session_01Rmp6ZFaejn8VjPb26ZUKut, session_01Rmp6ZJW5VZaMtV61igqJi8
-src/toolchain/compiler/runtime/memory_ownership.c | unknown
-src/toolchain/compiler/runtime/memory_parked_wait.h | unknown
-src/toolchain/compiler/runtime/memory_pool.h | unknown
-src/toolchain/compiler/runtime/memory_refused.h | session_01Rmp6ZGcMxQ2WJiqkH2iK4u, session_01Rmp6ZJW5VZaMtV61igqJi8
-src/toolchain/compiler/runtime/memory_tracked_heap.h | session_01Rmp6ZEeVPofKu5ji8gh2uY, session_01Rmp6ZFJFWYrUoG3Gqpztwh, session_01Rmp6ZJW5VZaMtV61igqJi8
-src/toolchain/compiler/runtime/osprey_path.h | unknown
-src/toolchain/compiler/runtime/osprey_thread.h | unknown
-src/toolchain/compiler/runtime/ownership_mark.h | session_01Rmp6ZFaejn8VjPb26ZUKut
-src/toolchain/compiler/runtime/process_await.h | session_01Rmp6ZJ1N6UuVbAgU6GsKEz
-src/toolchain/compiler/runtime/process_capture.h | unknown
-src/toolchain/compiler/runtime/process_capture_posix.h | session_01Rmp6ZEWjKXxtgdBX8NaX5b
-src/toolchain/compiler/runtime/process_guard.h | unknown
-src/toolchain/compiler/runtime/process_rules.h | session_01Rmp6ZEWjKXxtgdBX8NaX5b, session_01Rmp6ZHaNRosjUS3wm9kVJM, session_01Rmp6ZJ1N6UuVbAgU6GsKEz, session_01Rmp6ZJW5VZaMtV61igqJi8
+src/toolchain/compiler/runtime/list_runtime.c | session_01Rmp6ZEeVPofKu5ji8gh2uY, session_01Rmp6ZJW5VZaMtV61igqJi8, unknown before 2026-12-20T22:09:17Z
+src/toolchain/compiler/runtime/list_trie.h | session_01Rmp6ZEeVPofKu5ji8gh2uY, session_01Rmp6ZFJ6qfq6mZLGav7hVa, session_01Rmp6ZJ1N6UuVbAgU6GsKEz, session_01Rmp6ZJW5VZaMtV61igqJi8, unknown before 2026-12-28T23:21:45Z
+src/toolchain/compiler/runtime/memory_arc.c | session_01Rmp6ZEReEbRzScioogkXyV, session_01Rmp6ZFJFWYrUoG3Gqpztwh, session_01Rmp6ZJ1N6UuVbAgU6GsKEz, unknown before 2026-12-13T20:56:08Z
+src/toolchain/compiler/runtime/memory_arc_alloc.h | session_01Rmp6ZEeVPofKu5ji8gh2uY, session_01Rmp6ZFJFWYrUoG3Gqpztwh, unknown before 2026-12-28T23:21:45Z
+src/toolchain/compiler/runtime/memory_arc_drop.h | unknown before 2026-12-28T23:21:45Z
+src/toolchain/compiler/runtime/memory_arc_registry.h | session_01Rmp6ZEeVPofKu5ji8gh2uY, session_01Rmp6ZGZPNYXo4E8YXWhQVm, session_01Rmp6ZGqL52kEVoYPyyT7qe, unknown before 2026-12-28T23:21:45Z
+src/toolchain/compiler/runtime/memory_arc_reuse.h | session_01Rmp6ZFJFWYrUoG3Gqpztwh, session_01Rmp6ZGqL52kEVoYPyyT7qe, unknown before 2026-12-28T23:21:45Z
+src/toolchain/compiler/runtime/memory_baton_passthrough.h | unknown before 2026-11-26T22:09:50Z
+src/toolchain/compiler/runtime/memory_calloc.h | unknown before 2026-11-25T04:51:36Z
+src/toolchain/compiler/runtime/memory_finalizers.h | unknown before 2026-11-26T22:09:50Z
+src/toolchain/compiler/runtime/memory_heap_limit.h | session_01Rmp6ZEeVPofKu5ji8gh2uY, session_01Rmp6ZFzcPuyhMHoyzyD6sr, session_01Rmp6ZGcMxQ2WJiqkH2iK4u, unknown before 2026-12-28T23:21:45Z
+src/toolchain/compiler/runtime/memory_hooks.h | session_01Rmp6ZEeVPofKu5ji8gh2uY, session_01Rmp6ZFJFWYrUoG3Gqpztwh, session_01Rmp6ZFaejn8VjPb26ZUKut, session_01Rmp6ZJW5VZaMtV61igqJi8, unknown before 2026-12-28T23:21:45Z
+src/toolchain/compiler/runtime/memory_ownership.c | unknown before 2026-12-13T20:56:08Z
+src/toolchain/compiler/runtime/memory_parked_wait.h | unknown before 2026-12-13T20:56:08Z
+src/toolchain/compiler/runtime/memory_pool.h | unknown before 2026-11-06T05:19:25Z
+src/toolchain/compiler/runtime/memory_refused.h | session_01Rmp6ZGcMxQ2WJiqkH2iK4u, session_01Rmp6ZJW5VZaMtV61igqJi8, unknown before 2026-12-28T23:21:45Z
+src/toolchain/compiler/runtime/memory_tracked_heap.h | session_01Rmp6ZEeVPofKu5ji8gh2uY, session_01Rmp6ZFJFWYrUoG3Gqpztwh, session_01Rmp6ZJW5VZaMtV61igqJi8, unknown before 2026-12-28T23:21:45Z
+src/toolchain/compiler/runtime/osprey_path.h | unknown before 2026-11-07T11:37:18Z
+src/toolchain/compiler/runtime/osprey_thread.h | unknown before 2026-11-26T22:09:50Z
+src/toolchain/compiler/runtime/ownership_mark.h | session_01Rmp6ZFaejn8VjPb26ZUKut, unknown before 2026-12-28T23:21:45Z
+src/toolchain/compiler/runtime/process_await.h | session_01Rmp6ZJ1N6UuVbAgU6GsKEz, session_01Rmp6ZEfH24CTw1CSJxdUXF, session_01Rmp6ZGxxTWFkH46zC8RvGj, session_01Rmp6ZJW5VZaMtV61igqJi8
+src/toolchain/compiler/runtime/process_capture.h | unknown before 2026-12-20T06:18:55Z
+src/toolchain/compiler/runtime/process_capture_posix.h | session_01Rmp6ZEWjKXxtgdBX8NaX5b, unknown before 2026-12-28T23:21:45Z
+src/toolchain/compiler/runtime/process_guard.h | unknown before 2026-12-20T06:18:55Z
+src/toolchain/compiler/runtime/process_rules.h | session_01Rmp6ZEWjKXxtgdBX8NaX5b, session_01Rmp6ZHaNRosjUS3wm9kVJM, session_01Rmp6ZJ1N6UuVbAgU6GsKEz, session_01Rmp6ZJW5VZaMtV61igqJi8, unknown before 2026-12-28T23:21:45Z
 src/toolchain/compiler/runtime/process_rules.lean | session_01Rmp6ZEWjKXxtgdBX8NaX5b, session_01Rmp6ZJW5VZaMtV61igqJi8
-src/toolchain/compiler/runtime/process_spawn_argv.h | unknown
-src/toolchain/compiler/runtime/process_table.lean | session_01Rmp6ZEfH24CTw1CSJxdUXF, session_01Rmp6ZJW5VZaMtV61igqJi8, session_01Rmp6ZJ1N6UuVbAgU6GsKEz
-src/toolchain/compiler/runtime/process_tree_posix.h | unknown
-src/toolchain/compiler/runtime/profiler_runtime.h | session_01Rmp6ZEeVPofKu5ji8gh2uY
-src/toolchain/compiler/runtime/random_runtime.h | unknown
-src/toolchain/compiler/runtime/run_parent_watch.h | unknown
-src/toolchain/compiler/runtime/stack_bounds.h | session_01Rmp6ZEeVPofKu5ji8gh2uY, session_01Rmp6ZFV4Pg7VfAwTj2J25J, session_01Rmp6ZFzcPuyhMHoyzyD6sr
-src/toolchain/compiler/runtime/stack_guard.h | session_01Rmp6ZEeVPofKu5ji8gh2uY
-src/toolchain/compiler/runtime/string_runtime.h | session_01Rmp6ZFV4Pg7VfAwTj2J25J, unknown
-src/toolchain/compiler/runtime/system_process_posix.h | session_01Rmp6ZEfH24CTw1CSJxdUXF, session_01Rmp6ZGxxTWFkH46zC8RvGj, session_01Rmp6ZJ1N6UuVbAgU6GsKEz, session_01Rmp6ZJW5VZaMtV61igqJi8
-src/toolchain/compiler/runtime/system_process_records.h | session_01Rmp6ZEfH24CTw1CSJxdUXF, session_01Rmp6ZGxxTWFkH46zC8RvGj, session_01Rmp6ZJ1N6UuVbAgU6GsKEz, session_01Rmp6ZJW5VZaMtV61igqJi8
-src/toolchain/compiler/runtime/system_runtime.c | session_01Rmp6ZEfH24CTw1CSJxdUXF, session_01Rmp6ZGxxTWFkH46zC8RvGj, session_01Rmp6ZJW5VZaMtV61igqJi8, session_01Rmp6ZJ1N6UuVbAgU6GsKEz
-src/toolchain/compiler/runtime/wait_rules.h | session_01Rmp6ZFMunXMJzD1FpzG6i6
+src/toolchain/compiler/runtime/process_spawn_argv.h | unknown before 2026-12-20T06:18:55Z
+src/toolchain/compiler/runtime/process_table.lean | session_01Rmp6ZEfH24CTw1CSJxdUXF, session_01Rmp6ZJ1N6UuVbAgU6GsKEz, session_01Rmp6ZJW5VZaMtV61igqJi8
+src/toolchain/compiler/runtime/process_tree_posix.h | unknown before 2026-12-20T06:18:55Z
+src/toolchain/compiler/runtime/profiler_runtime.h | session_01Rmp6ZEeVPofKu5ji8gh2uY, unknown before 2026-12-28T23:21:45Z
+src/toolchain/compiler/runtime/random_runtime.h | unknown before 2026-12-13T20:56:08Z
+src/toolchain/compiler/runtime/run_parent_watch.h | unknown before 2026-12-17T10:03:47Z
+src/toolchain/compiler/runtime/stack_bounds.h | session_01Rmp6ZEeVPofKu5ji8gh2uY, session_01Rmp6ZFV4Pg7VfAwTj2J25J, session_01Rmp6ZFzcPuyhMHoyzyD6sr, unknown before 2026-12-28T23:21:45Z
+src/toolchain/compiler/runtime/stack_guard.h | session_01Rmp6ZEeVPofKu5ji8gh2uY, unknown before 2026-12-28T23:21:45Z
+src/toolchain/compiler/runtime/string_runtime.h | session_01Rmp6ZFV4Pg7VfAwTj2J25J, unknown before 2026-12-28T23:21:45Z
+src/toolchain/compiler/runtime/system_process_posix.h | session_01Rmp6ZEfH24CTw1CSJxdUXF, session_01Rmp6ZGxxTWFkH46zC8RvGj, session_01Rmp6ZJ1N6UuVbAgU6GsKEz, session_01Rmp6ZJW5VZaMtV61igqJi8, unknown before 2026-12-28T23:21:45Z
+src/toolchain/compiler/runtime/system_process_records.h | session_01Rmp6ZEfH24CTw1CSJxdUXF, session_01Rmp6ZGxxTWFkH46zC8RvGj, session_01Rmp6ZJ1N6UuVbAgU6GsKEz, session_01Rmp6ZJW5VZaMtV61igqJi8, unknown before 2026-12-28T23:21:45Z
+src/toolchain/compiler/runtime/system_runtime.c | session_01Rmp6ZEfH24CTw1CSJxdUXF, session_01Rmp6ZGxxTWFkH46zC8RvGj, session_01Rmp6ZJ1N6UuVbAgU6GsKEz, session_01Rmp6ZJW5VZaMtV61igqJi8, unknown before 2026-12-20T06:18:55Z
+src/toolchain/compiler/runtime/wait_rules.h | session_01Rmp6ZFMunXMJzD1FpzG6i6, unknown before 2026-12-28T23:21:45Z
 src/toolchain/compiler/runtime/wait_rules.lean | session_01Rmp6ZFMunXMJzD1FpzG6i6
 src/toolchain/crates/osprey-ast/src/modifier_rules.lean | session_01Rmp6ZJ1N6UuVbAgU6GsKEz
 src/toolchain/crates/osprey-codegen/src/arithmetic/checked_math.lean | session_01Rmp6ZGE8EwBjeknrJ26BPm, session_01Rmp6ZJ1N6UuVbAgU6GsKEz
@@ -174,7 +193,7 @@ src/toolchain/crates/osprey-codegen/src/arithmetic/wide_math.lean | session_01Rm
 src/toolchain/crates/osprey-codegen/src/c_struct/layout_math.lean | session_01Rmp6ZJW5VZaMtV61igqJi8
 src/toolchain/crates/osprey-codegen/src/expr/compare_code.lean | session_01Rmp6ZFdyRNwHuakXuD8myG, session_01Rmp6ZGcwgbyXr2EpkG41AF, session_01Rmp6ZH4yrAn74eLXYiC274
 src/toolchain/crates/osprey-codegen/src/list_cursor/cursor_math.lean | session_01Rmp6ZFJ6qfq6mZLGav7hVa, session_01Rmp6ZJ1N6UuVbAgU6GsKEz
-src/toolchain/crates/osprey-types/src/arithmetic/fold_math.lean | session_01Rmp6ZJW5VZaMtV61igqJi8, session_01Rmp6ZJ1N6UuVbAgU6GsKEz
+src/toolchain/crates/osprey-types/src/arithmetic/fold_math.lean | session_01Rmp6ZJ1N6UuVbAgU6GsKEz, session_01Rmp6ZJW5VZaMtV61igqJi8
 src/toolchain/crates/osprey-types/src/effect_rows/bounded_rules.lean | session_AntigravityEbfc2abd
 src/toolchain/crates/osprey-types/src/effect_rows/positivity.lean | session_01Rmp6ZFMunXMJzD1FpzG6i6
 src/toolchain/crates/osprey-types/src/type_rules.lean | session_01Rmp6ZFMunXMJzD1FpzG6i6

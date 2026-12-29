@@ -1,0 +1,4 @@
+# [PROOF-GUARD-CREATED] When a session was created. Nobody writes before they exist: where authors.txt says `unknown before <time>`, a session that was
+# created after that may sign. Without a line here it may not.
+# A third session looks the time up in the session's own record and commits the line itself. It is not the session, and it signs no theorem.
+# session | created, such as 2026-12-29T23:05:00Z | the session that looked it up
