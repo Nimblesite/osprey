@@ -140,11 +140,27 @@ pub(crate) fn askers<'a>(bodies: &(impl Iterator<Item = &'a Body> + Clone)) -> A
     }
 }
 
+/// Adds the name of every function that `steps` call.
+fn called(steps: &[Step], names: &mut BTreeSet<String>) {
+    for step in steps {
+        match step {
+            Step::Call(name) => drop(names.insert(name.clone())),
+            Step::When(inner)
+            | Step::Closure(inner)
+            | Step::Loop(_, inner)
+            | Step::Dropped(inner) => called(inner, names),
+            Step::Either(arms) => arms.iter().for_each(|arm| called(arm, names)),
+            _ => {}
+        }
+    }
+}
+
 /// How much a test asks: each claim once, with the cases it is asked for, and its calls of functions that ask.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub(crate) struct Asked {
     claims: BTreeMap<u64, (bool, u64)>,
     calls: u64,
+    uses: BTreeSet<String>,
 }
 
 impl Asked {
@@ -152,6 +168,7 @@ impl Asked {
     pub(crate) fn by(steps: &[Step], askers: &Askers) -> Self {
         let mut asked = Self::default();
         asked.read(steps, askers, 1);
+        called(steps, &mut asked.uses);
         asked
     }
 
@@ -179,6 +196,12 @@ impl Asked {
     pub(crate) fn add(&mut self, other: &Self) {
         self.calls = self.calls.saturating_add(other.calls);
         self.claims.extend(&other.claims);
+        self.uses.extend(other.uses.iter().cloned());
+    }
+
+    /// The names of the functions it calls.
+    pub(crate) fn uses(&self) -> impl Iterator<Item = &str> {
+        self.uses.iter().map(|name| name.trim_start_matches('.'))
     }
 
     /// How many things it asks, and how many of them pin a value down.

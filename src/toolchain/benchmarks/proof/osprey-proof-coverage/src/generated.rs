@@ -15,8 +15,7 @@ use crate::report::{Function, Kind, Report};
 use crate::rust_source;
 use crate::signatures::{Counted, Flaw};
 use crate::units::{relative, sorted_entries};
-use osprey_code_rules::c_source;
-use osprey_code_rules::lines::code_lines;
+use osprey_code_rules::{c_source, lines::code_lines};
 use std::path::{Path, PathBuf};
 
 /// Where the packages live.

@@ -201,6 +201,10 @@ impl Reader {
         if self.testing || self.supports {
             self.out.helper(name, steps);
         }
+        if !self.testing {
+            let own = self.lines.get(first..end).unwrap_or_default().join(" ");
+            self.out.ship(name, &own.replacen(name, "", 1));
+        }
         self.calls(body);
     }
 

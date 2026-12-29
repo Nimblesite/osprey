@@ -105,6 +105,54 @@ fn a_package_goes_with_its_tests_but_does_not_lose_them_by_a_new_name() {
     assert!(report.contains("other: this test is gone"), "{report}");
 }
 
+/// A shipped function `old` with its test beside a kept one, in each language: the code, the test's file, both tests.
+const ABOUT: &[(&str, &str, &str, &str)] = &[
+    (
+        "src/own.ts",
+        "export function old(n: number) { return n + 1; }\nexport const kept = (n: number) => n;\n",
+        "test/own.test.ts",
+        "it('old', () => { assert.equal(old(1), 2); });\nit('kept', () => { assert.equal(kept(1), 1); });\n",
+    ),
+    (
+        "src/own.rs",
+        "pub fn old(n: i64) -> i64 { n + 1 }\npub fn kept(n: i64) -> i64 { n }\n",
+        "tests/own.rs",
+        "#[test] fn t() { assert_eq!(old(1), 2); }\n#[test] fn k() { assert_eq!(kept(1), 1); }\n",
+    ),
+    (
+        "src/own.osp",
+        "fn old(n) = n + 1\nfn kept(n) = n\n",
+        "tests/own.test.osp",
+        "test(\"old\", fn() => expect(old(1), 2))\ntest(\"kept\", fn() => expect(kept(1), 1))\n",
+    ),
+];
+
+/// The text without the lines that hold `name`.
+fn without(text: &str, name: &str) -> String {
+    let left = text.lines().filter(|line| !line.contains(name));
+    left.flat_map(|line| [line, "\n"]).collect()
+}
+
+#[test]
+fn a_test_goes_only_with_the_function_it_is_about() {
+    for (code, source, file, tests) in ABOUT {
+        let base = [(*code, *source), (*file, *tests)];
+        let holds = |now: &str, tests: &str| compare(&base, &[(code, now), (file, tests)], "").1;
+        let (less, fewer) = (without(source, "old"), without(tests, "old(1)"));
+        let renamed = source.replace("old", "renamed");
+        assert!(
+            holds(&less, &fewer),
+            "{code}: the function went, and its test"
+        );
+        assert!(
+            !holds(source, &fewer),
+            "{code}: the function is still there"
+        );
+        assert!(!holds(&renamed, &fewer), "{code}: it has another name");
+        assert!(!holds(&less, ""), "{code}: the other test was not about it");
+    }
+}
+
 /// Files that Cargo never compiles, or whose tests it never runs.
 const UNSEEN: &[(&str, &str, &str)] = &[
     (

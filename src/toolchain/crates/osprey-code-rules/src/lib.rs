@@ -26,6 +26,7 @@ mod tree_flow;
 use crates::{Crates, Module};
 use flow::{Asked, Step};
 use std::collections::{BTreeMap, BTreeSet};
+use std::hash::{DefaultHasher, Hash, Hasher};
 use tests_kept::Tests;
 
 /// AGENTS.md: functions stay under this many lines of code.
@@ -114,6 +115,8 @@ pub(crate) struct Source {
     pub constants: BTreeMap<String, u64>,
     /// Functions that search a text for a constant of another file, and the constant.
     pub borrowed: Vec<(String, String)>,
+    /// The functions that are no part of a test, and the hash of what each does.
+    pub ships: Vec<(String, u64)>,
 }
 
 impl Source {
@@ -127,6 +130,15 @@ impl Source {
     /// Notes where source is judged by its text.
     pub(crate) fn probes(&mut self, name: &str, count: u64) {
         self.note(Rule::TextProbe, name, count);
+    }
+
+    /// Notes a function that is no part of a test, with the text of its body.
+    pub(crate) fn ship(&mut self, name: &str, body: &str) {
+        let mut hasher = DefaultHasher::new();
+        for word in body.split_whitespace() {
+            word.hash(&mut hasher);
+        }
+        self.ships.push((name.to_owned(), hasher.finish()));
     }
 
     /// Notes a function that is too long.
@@ -215,6 +227,8 @@ pub(crate) struct Tree {
     pub counts: BTreeMap<Language, usize>,
     /// What each of them asks.
     pub tests: Tests,
+    /// The functions it ships, each with the hashes of its bodies.
+    pub ships: BTreeMap<String, BTreeSet<u64>>,
     /// The packages of its Rust files.
     pub homes: BTreeMap<String, String>,
 }
@@ -231,8 +245,8 @@ pub(crate) fn judge(files: &[(String, Language, Source)], crates: &Crates) -> Tr
     for language in [Language::Script, Language::Osprey, Language::C] {
         let own = of(language);
         let known = Known::of(own.values().copied());
-        for path in own.keys() {
-            tree.add(language, &own, path, &known, true);
+        for (path, source) in own {
+            tree.add(language, (path, source), &known, true);
         }
     }
     tree.rust(&of(Language::Rust), crates);
@@ -266,10 +280,16 @@ impl Tree {
             };
             let around = files.iter().filter(|(path, _)| near(path));
             let known = Known::of(around.map(|(_, source)| *source));
-            for path in files.keys().filter(|path| own(path)) {
+            for (path, source) in files.iter().filter(|(path, _)| own(path)) {
                 let ran = runs.contains(&(*path).to_owned());
-                self.add(Language::Rust, files, path, &known, ran);
+                self.add(Language::Rust, (path, source), &known, ran);
             }
+        }
+    }
+
+    fn own(&mut self, source: &Source) {
+        for (name, body) in &source.ships {
+            self.ships.entry(name.clone()).or_default().extend([*body]);
         }
     }
 
@@ -277,14 +297,11 @@ impl Tree {
     fn add(
         &mut self,
         language: Language,
-        files: &Files<'_>,
-        path: &str,
+        (path, source): (&str, &Source),
         known: &Known<'_>,
         ran: bool,
     ) {
-        let Some(source) = files.get(path) else {
-            return;
-        };
+        self.own(source);
         self.findings.extend(known.findings(path, source));
         for test in source.tests.iter().filter(|_| ran) {
             *self.counts.entry(language).or_insert(0) += 1;

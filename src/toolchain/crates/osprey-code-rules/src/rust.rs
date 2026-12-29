@@ -102,6 +102,7 @@ impl<'s> Reader<'s> {
             return self.test(attrs, name, steps);
         }
         if !testing {
+            self.out.ship(&own, &body.to_token_stream().to_string());
             self.search(&name, body);
         }
         if testing || self.supports {

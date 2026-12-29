@@ -7,6 +7,8 @@
 
 #[path = "code_rules/attacks.rs"]
 mod attacks;
+#[path = "code_rules/forms.rs"]
+mod forms;
 #[path = "code_rules/kept.rs"]
 mod kept;
 #[path = "code_rules/kit.rs"]

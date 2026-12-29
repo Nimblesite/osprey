@@ -246,14 +246,22 @@ impl Reader {
         self.out.measure(name, self.length(node));
         if self.testing {
             self.out.helper(name, body(node));
+        } else {
+            let own = self.text(field(node, "body")).to_owned();
+            self.out.ship(name, &own);
         }
     }
 
     fn length(&self, node: &Value) -> u64 {
+        code_lines(self.text(node).lines())
+    }
+
+    fn text(&self, node: &Value) -> &str {
         let at = |key: &str| field(node, key).as_u64().map(usize::try_from);
         let place = |key: &str| at(key).and_then(Result::ok).unwrap_or(0);
-        let own = self.code.get(place("start")..place("end"));
-        code_lines(own.unwrap_or_default().lines())
+        self.code
+            .get(place("start")..place("end"))
+            .unwrap_or_default()
     }
 
     fn call(&mut self, node: &Value, path: &[String], args: &[&Value]) {

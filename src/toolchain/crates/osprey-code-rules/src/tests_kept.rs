@@ -16,7 +16,7 @@ pub(crate) fn lost(before: &Tree, now: &Tree, moved: &Moved) -> Vec<String> {
     for ((file, name), asked) in &before.tests {
         let place = old.get(file.as_str()).map_or(file.as_str(), |new| *new);
         let same = now.tests.get(&(place.to_owned(), name.clone()));
-        if went(before, now, moved, file) {
+        if went(before, now, moved, file) || is_about_nothing(before, now, asked) {
             continue;
         }
         match same.or_else(|| taken(&mut fresh, name)) {
@@ -39,6 +39,27 @@ fn went(before: &Tree, now: &Tree, moved: &Moved, file: &str) -> bool {
         .clone()
         .filter(|(file, _)| moved.values().any(|old| old == *file));
     !now.homes.values().any(|home| home == package) && kept.count().saturating_mul(2) < own.count()
+}
+
+/// Whether the test calls a function that the base ships and this tree doesn't: not by that name, and not with that
+/// body under another. A function that is there has its tests.
+fn is_about_nothing(before: &Tree, now: &Tree, asked: &Asked) -> bool {
+    let lives = |body: &u64| {
+        let new = now
+            .ships
+            .iter()
+            .filter(|(name, _)| !before.ships.contains_key(*name));
+        new.map(|(_, bodies)| bodies)
+            .any(|bodies| bodies.contains(body))
+    };
+    let gone = |name: &str| {
+        let bodies = before
+            .ships
+            .get(name)
+            .filter(|_| !now.ships.contains_key(name));
+        bodies.is_some_and(|bodies| !bodies.iter().any(lives))
+    };
+    asked.uses().any(gone)
 }
 
 /// The tests that the base doesn't have, each once.

@@ -95,7 +95,7 @@ impl Lowerer<'_> {
                     .get(name)
                     .cloned()
                     .or_else(|| self.callee_bound_to(name));
-                here.map_or(Callee::Declared(None), Callee::as_value)
+                here.map_or(Callee::Declared(None), Callee::into_value)
             }
             Some(value) if value.kind() == "lambda" => Callee::Value(self.parameter_names(value)),
             _ => Callee::Value(None),
@@ -238,7 +238,7 @@ fn in_order(parameters: &[String], (positional, named): &Arguments) -> bool {
 }
 
 impl Callee {
-    fn as_value(self) -> Self {
+    fn into_value(self) -> Self {
         let (Self::Declared(names) | Self::Value(names)) = self;
         Self::Value(names)
     }
