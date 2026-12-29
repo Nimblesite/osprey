@@ -12,7 +12,12 @@ use std::rc::Rc;
 
 impl Literal<'_> {
     /// How the things of a call at `site` are those of the literal at `scope`.
-    fn called_with<'s>(&'s self, given: &'s Given, scope: usize, site: usize) -> Import<'s> {
+    pub(super) fn called_with<'s>(
+        &'s self,
+        given: &'s Given,
+        scope: usize,
+        site: usize,
+    ) -> Import<'s> {
         Import::of_literal(scope, &self.own, &self.summary.opened, given, site)
     }
 }
@@ -315,6 +320,14 @@ impl<'p> Scan<'p> {
         if self.reporting && lost {
             self.refuse_call(direct_only(name), self.near);
         }
+    }
+}
+
+/// How a message names the function that `function` is.
+pub(super) fn spelled(function: &DartExpr) -> &str {
+    match function {
+        DartExpr::Ident(name) | DartExpr::Field { field: name, .. } => name,
+        _ => "the function",
     }
 }
 

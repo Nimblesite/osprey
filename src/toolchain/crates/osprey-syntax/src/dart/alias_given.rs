@@ -140,7 +140,7 @@ impl<'p> Scan<'p> {
                 if own && !matches!(kind, Value::Object(_)) {
                     let objs = self.value(value, at);
                     self.written(&place, target, pos, at);
-                    if field == "length" {
+                    if field == "length" || self.is_sorting(&place.objs) {
                         self.resized_there(&place, target, pos, at);
                     }
                     self.put_items(&place.objs, &objs, at);
@@ -192,7 +192,7 @@ impl<'p> Scan<'p> {
         at: &mut Point,
     ) {
         self.written(place, target, pos, at);
-        if self.may_add(target, &place.objs, index) {
+        if self.may_add(target, &place.objs, index) || self.is_sorting(&place.objs) {
             self.resized_there(place, target, pos, at);
         }
     }
