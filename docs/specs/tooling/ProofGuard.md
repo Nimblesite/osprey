@@ -166,8 +166,11 @@ Not built ([plan](../../plans/targets/compile-targets-and-code-generation.md#tar
 A theorem counts only with two lines in [`signatures.txt`](../../../scripts/proof/proof-guard/signatures.txt), which defines the fields.
 
 - **Signer:** no session that wrote on the proof file or the code. Commits its own line.
-- **Hashes:** statement and shipped definitions, for compiled code the two whole files. A change voids it.
+- **Hashes:** statement and shipped definitions, for compiled code the whole translated module. A change voids it.
 - **Break:** a compiling patch to shipped code only, with the input whose answer changes. All patches for one theorem differ. One input is ordinary: no 0, 1, -1, power of two, type end.
+- **Compiled code [PROOF-GUARD-SIGNED-IR]:** the patch changes the source of the code: the program, or for the C runtime the object's C file and the Lean files that its headers are generated from. No signer wrote on any of them. Each run compiles the patched source by the release's command and translates it. The compiler that emits a program's code has too many authors for this rule: who signs says so in `valid`.
+- **Machine [PROOF-GUARD-MACHINE]:** a change to `LlvmSubset`, to anything of ours under it or to the translator voids every signature on compiled code.
+- **Addresses:** a function that gets or answers one [can't be signed yet](https://github.com/Nimblesite/mutantkit/blob/main/docs/specs/proofs.md): no input can be written down for it.
 - **Lazy:** a second break, wrong code inside every limit.
 - **Given:** `none`: [nothing may be assumed](#assumptions-proof-guard-assumes).
 - **Reader [PROOF-GUARD-READER]:** a claim about a text that the code writes, such as a line of IR, says what a library reads in it. The signer vouches for that reader: a change to it, or to anything of ours that it stands on, voids the signature.

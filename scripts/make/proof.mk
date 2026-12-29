@@ -608,6 +608,8 @@ MUTANTKIT ?= $(CURDIR)/target/proof/kit
 # _mutantkit: MutantKit judges every proof, or the share PART=2/6 of them, from scratch [PROOF-GUARD-MUTANTKIT]. _mutantkit_verdict reads what all shares found out and says which theorems count.
 _mutantkit:
 	MUTANTKIT="$(MUTANTKIT)" bash scripts/proof/compiled-proofs.sh --judge ./$(BIN) $(or $(PART),1/1)
+	@# The share with the host rules also shows that bad signatures on compiled code are refused: only here are the compiler and that proof's verdict together.
+	@! test -s target/proof/mutantkit/EmittedHostRules.answer || MUTANTKIT="$(MUTANTKIT)" bash scripts/proof/source-breaks.sh --signed ./$(BIN)
 
 _mutantkit_verdict:
 	MUTANTKIT="$(MUTANTKIT)" bash scripts/proof/compiled-proofs.sh --verdict

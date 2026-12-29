@@ -10,6 +10,7 @@
 RUNTIME_GENERATED_STAMP := src/toolchain/compiler/bin/.runtime-generated.mk
 RUNTIME_LEAN_TO_C := cargo run --quiet --manifest-path src/toolchain/Cargo.toml -p osprey-lean --example c --
 # Each entry: the Lean file's name, the prefix of its C names, the qualifier of its functions.
+RUNTIME_ARC_COUNT := osp_count_ 'static inline __attribute__((always_inline))'
 RUNTIME_RULES := list_rules:osp_list_:OSP_LIST_RULE process_rules:osp_:OSP_PROCESS_RULE process_table:osp_:OSP_PROCESS_RULE host_rules:osp_:OSP_HOST_RULE deadline_rules:osp_deadline_:OSP_DEADLINE_RULE channel_rules:osp_channel_:OSP_CHANNEL_RULE gpu_fault_rules:osp_gpu_fault_:OSP_GPU_FAULT_RULE wait_rules:osp_wait_:OSP_WAIT_RULE
 $(RUNTIME_GENERATED_STAMP): scripts/make/runtime.mk $(foreach rule,$(RUNTIME_RULES),src/toolchain/compiler/runtime/$(firstword $(subst :, ,$(rule))).lean) $(wildcard src/toolchain/crates/osprey-lean/src/*.rs) src/toolchain/crates/osprey-lean/examples/c.rs
 	@$(MKDIR) src/toolchain/compiler/bin
@@ -87,8 +88,13 @@ OSPREY_LEAN_SRC := $(wildcard src/toolchain/crates/osprey-lean/src/*.rs) src/too
 $(ARC_COUNT_H): src/toolchain/compiler/runtime/arc_count.lean $(OSPREY_LEAN_SRC)
 	@echo "==> generating $@ from $<"
 	@set -e; tmp="$@.tmp.$$$$"; trap 'rm -f "$$tmp"' EXIT; \
-	  cargo run --quiet --manifest-path src/toolchain/Cargo.toml -p osprey-lean --example c -- $< osp_count_ 'static inline __attribute__((always_inline))' "$$tmp"; \
+	  $(RUNTIME_LEAN_TO_C) $< $(RUNTIME_ARC_COUNT) "$$tmp"; \
 	  mv -f "$$tmp" $@
+
+# _runtime_header: the header of a changed copy FROM of one of these Lean files, written beside it as the build writes it [PROOF-GUARD-SIGNED].
+_runtime_header: name = $(basename $(notdir $(FROM)))
+_runtime_header:
+	@$(RUNTIME_LEAN_TO_C) $(FROM) $(if $(filter arc_count,$(name)),$(RUNTIME_ARC_COUNT) $(dir $(FROM))$(name).h,$(patsubst $(name):%,%,$(subst :, ,$(patsubst $(name):%,%,$(filter $(name):%,$(RUNTIME_RULES))))) $(dir $(FROM))$(name)_gen.h)
 
 src/toolchain/compiler/bin/gpu_shader_source.h: $(GPU_SHADER_SRC) scripts/make/embed_gpu_shader.awk
 	@$(MKDIR) src/toolchain/compiler/bin
