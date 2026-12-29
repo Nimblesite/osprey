@@ -2,6 +2,12 @@
 # MutantKit counts only with two good signatures here. Neither signer wrote the proof or the code, and each brings a break of
 # its own, a patch in signed-breaks/ that changes the code and nothing else. The theorem has to become false on both. No run
 # applies them until MutantKit's job is in CI. The signer commits its own line.
+# signer: the id of the signing session, the same as on the commit that adds the line. No session that wrote on the proof file or on the code may sign.
+# hashes: what the theorem says, and every shipped definition it speaks of, both as Lean holds them. For compiled code: the two whole files.
+# break: a patch in signed-breaks/ that changes shipped code and nothing else, and compiles. All patches for one theorem make different code.
+# input: the arguments for which the break changes the answer, such as `23456 7`. For a claim about calls one after the other: every input of
+#   the claim in order, a number for each field, a flag as 1 or 0, a choice as the number of its constructor from zero, a list as its length and then its items.
+# proves: what holds for the shipped code. valid: what links it to the code, which break falsifies it, which junk code it catches, and what backs each assumption.
 # proof file#theorem | function | signer | proof hash | code hash | break | input | lazy: break input | given: assumption = what makes it true | proves: ... | valid: ..., ...
 # refused: a theorem that says the same as its definition, or enforces nothing useful. Every break of the code makes a mirror false, so a break shows nothing.
 # refused: types.PositivityProofs: owner_is_the_declaration: each of its three parts reads one branch of `owner` back

@@ -7,6 +7,10 @@
 
 > **Stabilization override.** The user authorizes this work despite stabilization mode in AGENTS.md. Every other AGENTS.md rule still applies (test-first, no panics, typed `Result`, files < 500 LOC, functions < 20 LOC, zero theory in `src/toolchain/crates/`, no AST changes for flavors or verification, deslop headroom, the emitted IR score ratchet-only, zero new third-party dependencies without strict justification).
 
+## Osprey first [PROOF-GUARD-OSPREY-FIRST]
+
+- [ ] **The next big step after this release:** link theorems written in Osprey to the code that ships, on every build, so that definitions, theorems and proofs can live in Osprey and count ([spec, proof, code and test](../../specs/tooling/ProofGuard.md#spec-proof-code-and-test)). Today Osprey's kernel checks them, but nothing ties them to the shipped code, so the proofs that count go through Lean.
+
 ---
 
 ## Verified Baseline & Dependencies
