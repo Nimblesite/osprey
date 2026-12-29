@@ -98,7 +98,7 @@ module ExportTests
         test ("out-of-range numeric names remain an explicit decoder refusal", \() =>
             expect (readFailureContains ("{\"in\":1,\"num\":{\"pre\":0,\"i\":9223372036854775808}}", "integer outside the 64-bit range"), true))
         test ("NUL in a name remains an explicit decoder refusal", \() =>
-            expect (readFailureContains ("{\"in\":1,\"str\":{\"pre\":0,\"str\":\"a\\u0000b\"}}", "invalid character or escape in string"), true))
+            expect (readFailureContains ("{\"in\":1,\"str\":{\"pre\":0,\"str\":\"a\\u0000b\"}}", "\\u0000 is not supported in a string"), true))
         test ("unsafe axioms are refused before declarations enter the kernel", \() =>
             expect (boundaryMessage ("\"isUnsafe\":false", "\"isUnsafe\":true"), "line 8: unsafe declarations are refused"))
         test ("unsafe theorem flags are refused", \() =>
