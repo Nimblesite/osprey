@@ -202,6 +202,14 @@ cp "$box/withdrawn" "$box/$guard/signatures.txt"; save x session_01Another; red 
 again; git -C "$box" update-ref refs/remotes/origin/main honest; sed -i '1s/^/-- CONSTRUCTED, NOT YET PROVEN\n/' "$box/$path"; echo "# withdrawn: codegen.$proof.$theorem: a commit on it names no session at all is no reason" > "$box/$guard/signatures.txt"; save x "${signers[1]}"
 : > "$box/$guard/signatures.txt"; withdraw session_01Another "nobody knows who wrote the second half of it"; withdraw session_01Another "a commit on it names no session at all"
 red "a withdrawal that quotes a piece of another agent's line" "agents signed $theorem of $proof, and it left the count"
+again; git -C "$box" update-ref refs/remotes/origin/main honest; withdraw "${signers[1]}" "a commit on it names no session at all"; cp "$box/$guard/signatures.txt" "$box/withdrawn"
+cp "$box/signatures.log" "$box/$guard/signatures.txt"; save "Taken back" "${signers[1]}"
+git -C "$box" checkout -q -b aside HEAD^; echo "# aside" >> "$box/$guard/signatures.txt"; save x session_01Another; git -C "$box" checkout -q -
+git -C "$box" merge -q --no-commit -s ours aside; { grep '^#' "$box/withdrawn"; echo "# withdrawn: codegen.$proof.$theorem: nobody knows who wrote the second half of it"; } > "$box/$guard/signatures.txt"
+sed -i '1s/^/-- CONSTRUCTED, NOT YET PROVEN\n/' "$box/$path"; save x session_01Another; git -C "$box" branch -qD aside; red "a withdrawal that its author took back, put back by a merge" "agents signed $theorem of $proof, and it left the count"
+again; git -C "$box" update-ref refs/remotes/origin/main honest; withdraw session_01Another "nobody knows who wrote the second half of it"; withdraw "${signers[1]}" "a commit on it names no session at all"
+sed "s/${signers[0]}/session_01Fourth/" "$box/signatures.log" | grep session_01Fourth >> "$box/$guard/signatures.txt"; save "Signed once more" session_01Fourth
+sed -i '1s/^/-- CONSTRUCTED, NOT YET PROVEN\n/' "$box/$path"; sed -i '/^#/!d' "$box/$guard/signatures.txt"; save x session_01Another; red "a signature later than the withdrawals, gone with the others" "agents signed $theorem of $proof, and it left the count"
 again; sed -i "s/^theorem $theorem /private &/" "$box/$path"; : > "$box/$guard/signatures.txt"; save x session_01Another; judge "$proof"; red "a proof signed on the branch only that goes with its signatures" "agents signed $theorem of $proof, and it left the count"
 again; git -C "$box" update-ref refs/remotes/origin/main honest; git -C "$box" rm -q "$path"; : > "$box/$guard/manifest.txt"; save x session_01Another; red "a signed proof that is deleted" "agents signed $theorem of $proof, and it left the count"
 
