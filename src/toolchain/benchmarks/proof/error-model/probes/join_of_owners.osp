@@ -1,0 +1,20 @@
+// [GC-ARC-PERCEUS] a match whose arms are a literal, a fresh text and a parameter gives one owner, whichever arm ran:
+// nothing is freed twice, read after its free or left
+// [PROBE-EXPECT] run: none given 1 given! | none kept 1 kept!
+fn pick(n, given) = match n {
+    0 => "none"
+    1 => given
+    _ => "${given}!"
+}
+fn row(word) = "${pick(0, "${word}")} ${pick(1, "${word} 1")} ${pick(2, "${word}")}"
+fn inner(n, word) = {
+    let made = "${word}"
+    let got = match n {
+        0 => "none"
+        1 => match length(made) > 3 { true => "${made} 1"
+            false => "short" }
+        _ => "${made}!"
+    }
+    got
+}
+print("${row("given")} | ${inner(0, "kept")} ${inner(1, "kept")} ${inner(2, "kept")}")

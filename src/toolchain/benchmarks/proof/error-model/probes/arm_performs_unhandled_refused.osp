@@ -1,0 +1,7 @@
+// [EFFECTS-ARM-SCOPE] the same arm with nothing around it: its effect is not handled by its own handler
+// [PROBE-EXPECT] reject: Nothing handles `Ask.ask`
+effect Ask { ask: fn(int) -> string }
+fn main() = {
+    handle Ask { ask n => "${perform Ask.ask(n)} inner" }
+    print(perform Ask.ask(3))
+}

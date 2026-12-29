@@ -66,7 +66,7 @@ A function carries `div` when the checker cannot establish termination of a loop
 - `d: int` is a budget in milliseconds from spawn (e.g. `spawn(deadline: 50) e`). The caller evaluates `d` once before scheduling the body; the runtime samples `now` from the monotonic millisecond clock and stores `satAdd(now, d)`, with nonpositive budgets (`d <= 0`) expiring at the first poll.
 - `DeadlineExceeded` is an ordinary prelude type with one payload-free constructor (`type DeadlineExceeded = DeadlineExceeded`). A timed worker using `try` returns `Fiber<Result<Result<T, ArithFault>, DeadlineExceeded>>`.
 - `DaemonToken` is an opaque prelude type supplied only through an optional parameter `main(daemon: DaemonToken)`. Code may forward the token to helpers and cannot construct one. A daemon awaits to `T` and never expires.
-- A timed fiber polls a monotonic clock at `div` loop back-edges, calls and result commit. At or after expiry the sealed deadline abort runs pending `finally` clauses, bypasses any inner `try`, and ends the fiber. A result committed before expiry survives cleanup. A body that a `control once` handler suspends runs for the fiber that entered the `handle` and has its deadline. A running `finally` has none ([CANCEL-FINALLY](0036-StructuredConcurrency.md#finalizers--cancel-finally)).
+- A timed fiber polls a monotonic clock at `div` loop back-edges, calls and result commit. At or after expiry the sealed deadline abort runs pending `finally` clauses, bypasses any inner `try`, and ends the fiber. A worker commits its result when it returns, after its own `finally` clauses, so a deadline that passes inside one ends it afterwards ([CANCEL-FINALLY](0036-StructuredConcurrency.md#finalizers--cancel-finally)). A result committed before expiry survives the release of what the worker held. A body that a `control once` handler suspends runs for the fiber that entered the `handle` and has its deadline. A running `finally` has none ([CANCEL-FINALLY](0036-StructuredConcurrency.md#finalizers--cancel-finally)).
 - Blocking Osprey primitives wake at the deadline. Opaque C calls that cannot be interrupted are outside the wall-clock bound.
 - Resuming a continuation spends the fiber's poll budget and requires time strictly before its deadline. Future cloning follows the same rule and cleanup releases each copy once ([MULTI-DEFERRED](0017-AlgebraicEffects.md#multiplicity--multi-axis)).
 - Handler arms, `finally`, C callbacks and GPU kernels reject `div`. The resumed body's `div` belongs to the `handle` expression.
@@ -89,7 +89,8 @@ fn boundedSearch(grid: Grid) -> Result<Result<int, ArithFault>, DeadlineExceeded
 | `spawnDaemon(daemon) serve()` with `daemon: DaemonToken` from `main` | `Fiber<T>`, untimed, never expires |
 | Resume a saved copy at tick 9, deadline 10 | Resumes |
 | Resume it at tick 10 with one step of budget left | Rejected; the fiber starts cleanup |
-| Commit a normal return at tick 9, finish cleanup at tick 10 | The result survives cleanup |
+| Commit a normal return at tick 9, finish releasing what the worker held at tick 10 | The result survives |
+| Reach the end of a `try` at tick 9, finish its `finally` at tick 10, then return | `DeadlineExceeded`; the `finally` ran whole |
 | A timed worker commits a normal return at tick 10 | `DeadlineExceeded` |
 | An untimed worker resumes a copy at the same clock reading | Resumes on its ordinary budget |
 | An unbounded loop in a handler arm or its cleanup | Rejected |
@@ -233,7 +234,7 @@ The report is a diagnostic: the exit status and the program's output do not chan
 
 A report is never a false alarm. Scanning conservatively only adds references, so a fiber that could be woken is always connected; one that is stuck may go unreported. A fiber waiting in `select`, or awaiting a fiber that is itself stuck, is not counted.
 
-No theorem covers this rule. The C loop that computes the fixpoint is checked by `fiber_runtime_tests` (40 stuck fibers found, each once; 40 whose channel the program still names never counted, then woken), also under AddressSanitizer, and end to end by `fibers_blocked_for_ever_are_named_by_the_collector`.
+No theorem covers this rule ([what is owed](../../plans/proofs/error-model-theorems.md#worth-proving-on-the-code-that-ships)). The C loop that computes the fixpoint is checked by `fiber_runtime_tests` (40 stuck fibers found, each once; 40 whose channel the program still names never counted, then woken), also under AddressSanitizer, and end to end by `fibers_blocked_for_ever_are_named_by_the_collector`.
 
 ## Fibers on wasm32 [CONCURRENCY-WASM]
 

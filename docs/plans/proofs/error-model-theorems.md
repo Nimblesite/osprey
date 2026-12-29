@@ -48,6 +48,9 @@ The specs were stale in two places, now fixed: [STAGE-WASM] and [MULTI-WASM] sai
 - [ ] Emitted IR of `blend.osp`, for every input: it ends, with the right answer and nothing left or freed twice. The deleted form was also true of code that always crashes ([GC-ARC-PERCEUS]).
 - [ ] Emitted IR of cleanup on an abort, for every body ([EFFECTS-FINALIZATION]).
 - [ ] Emitted GPU kernels, by translating them ([ARITH-DEVICE-RECOVERY]).
+- [ ] Which recursive sums become a loop: generate the decision of `tco.rs` ([ARITH-EFFECT-OPS]).
+- [ ] Emitted IR of `memory_gc_waits.h`: a fiber that is reported can never be woken ([CONCURRENCY-DEADLOCK]).
+- [ ] Emitted IR of the list that handle finalizers fill: no handle is lost or let go twice ([CONCURRENCY-FIBER-LIFETIME]).
 
 **In Osprey itself?** The rules of the `Result` helpers, the total arithmetic helpers and the resilience library are about ordinary Osprey functions, so they can be stated and shown in Osprey ([0055](../../specs/language/0055-ProofKernelAndLeanBridge.md)). They would not count today: nothing links such a proof to the code that ships ([0058](../../specs/language/0058-ContractsAndVerifiedCode.md)). The rest is about the compiler and the runtime, which are not written in Osprey.
 
@@ -55,7 +58,7 @@ The specs were stale in two places, now fixed: [STAGE-WASM] and [MULTI-WASM] sai
 
 - The GPU programs ran on the host only. No Metal or OpenCL device was at hand.
 - `abort` ran on native and wasm32. For the library targets only the check of the target's capabilities ran, because their toolchains were missing; the Python library was built, not loaded.
-- The 633 other claims of PR #879 are not in this table. 186 of them, about ARC, bounded loops and fiber deadlines, still need a program each.
+- The other claims of PR #879 are not in the count above. 186 of them, about ARC, bounded loops, effect rows and fibers, are judged [below](#the-models-of-the-tools). The rest are about emitted code or the model of LLVM.
 
 ## Every claim
 
@@ -350,3 +353,84 @@ Programs are probes in [`error-model/probes`](../../../src/toolchain/benchmarks/
 | Names | Verdict | Rule | Programs | Why |
 | --- | --- | --- | --- | --- |
 | `resume_at_expiry_rejected` | right, and the compiler does it | [ERR-DEADLINE] | deadline_table | the row "resume at tick 10" of the table in spec 0011. Belongs in `wait_rules.lean` |
+
+## The models of the tools
+
+These 186 claims were about handwritten models in `src/toolchain/benchmarks/proof/tools/`, judged the same way. Nothing generated code from those files, so none of them comes back as it was. Where the same claim holds of what ships, the row names that theorem; it counts for nothing until two agents sign it.
+
+### ArcAnalysis.lean
+
+| Names | Verdict | Rule | Programs | Why |
+| --- | --- | --- | --- | --- |
+| `rebound_never_lends`, `dead_never_lends`, `rebound_has_no_borrower`, `borrow_read_is_live` | right, and the compiler does it | [MEM-OWNERSHIP-STATIC-BORROWS] | borrow_from_mut, borrow_from_let | a `mut` lends to nobody: refused. A borrower keeps its owner alive: 0 live objects, right text |
+| `rodata_never_promoted`, `arm_owned_never_promoted`, `promoted_join_counted_arms_own`, `ownership_refuses_unmovable_arm`, `mark_gate_protects_outer`, `named_never_taken_by_phi`, `lent_never_taken_by_phi` | right, and the compiler does it | [GC-ARC-PERCEUS] | join_of_owners | one owner whichever arm ran: right text and 0 live objects under `arc` and `ownership`. The model was a copy of `arc/phi.rs`, so breaking that file did not break it |
+
+### ArcLifetime.lean
+
+| Names | Verdict | Rule | Programs | Why |
+| --- | --- | --- | --- | --- |
+| `parked_is_absorbing`, `parked_never_reclaims`, `immortal_is_absorbing`, `immortal_never_reclaims`, `no_double_reclaim`, `immortal_forever` | right and constructed, but counts for nothing until signed | [IR-LEAN-ARC] | `arc-breaks/breaks.txt` | `EmittedArcRuntime.nobody_brings_it_back`, for every address, layout and order of calls |
+| `reclaim_iff_last_release`, `retain_at_max_saturates`, `retain_release_pair` | right and constructed, but counts for nothing until signed | [IR-LEAN-ARC] | `arc-breaks/breaks.txt` | `EmittedArcRuntime.drop_takes_one` and `retain_adds_one`, for every count |
+| `run_balanced`, `run_append`, `alloc_balanced_release_reclaims_once` | right and constructed, but counts for nothing until signed | [IR-LEAN-ARC] | `arc-breaks/breaks.txt` | `EmittedArcRuntime.every_trace` and `reclaimed_exactly_once`, for calls in any order, not only in pairs |
+
+### BoundedIntervals.lean
+
+| Names | Verdict | Rule | Programs | Why |
+| --- | --- | --- | --- | --- |
+| `inInt64Bool_eq_true`, `int_in_range_of_bounds`, `checkedOp_some_iff`, `checkedMul_some_iff`, `span_sound`, `min_le_both`, `le_max_both`, `min4_le_1`, `le_max4_1`, `min4_inInt64`, `max4_inInt64`, `mul_between_left`, `mul_between_right`, `mul_in_four_corners`, `my_min_self`, `my_max_self`, `my_min_assoc`, `my_max_assoc`, `int64Min_le_max`, `clampInt64_mono`, `clampInt64_min`, `clampInt64_max`, `int_ofNat_le_negSucc_absurd`, `int_negSucc_le_negSucc`, `tdiv_mono_left`, `tdiv_anti_right_nonneg`, `tdiv_mono_right_nonpos`, `bitAndN_le_right`, `bitAndN_comm`, `bitAndW_nonneg_right`, `bitAndW_comm`, `fdiv_nonneg_eq_nat`, `toNat_le_toNat_of_le` | step in a proof |  |  | says nothing about Osprey on its own |
+| `multiply_listFold_eq_multiply`, `multiplyListFold_sound` | about a prototype, not the compiler |  |  | a second way to write the product rule, which nothing ships |
+| `add_sound`, `subtract_sound`, `multiply_sound`, `multiply_overflow_rejects`, `satAdd_sound`, `satSub_sound`, `satMul_sound`, `clampInt64_inInt64` | right and constructed, but counts for nothing until signed | [TYPES-DISCIPLINE-REFERENCE] | `bounded/tests/rules.ospml` | `IntervalMathProofs`: `sum_range`, `sum_known`, `difference_range`, `difference_known`, `product_exact`, `product_known` and the three `capped…_held` |
+| `covers_refl`, `covers_trans`, `covers_sound`, `literal_sound`, `length_sound` | right and constructed, but counts for nothing until signed | [TYPES-DISCIPLINE-REFERENCE] | `bounded/tests/rules.ospml` | `IntervalMathProofs.covers_iff`; the range of a literal and of a length are read off, and the tests hold them |
+| `intDiv_sound`, `rem_nonneg_sound`, `bitAnd_one_sound`, `bitAnd_both_sound` | right and constructed, but counts for nothing until signed | [TYPES-DISCIPLINE-REFERENCE] | `bounded/tests/rules.ospml` | `IntervalMathProofs`: `quotient_exact`, `remainder_exact`, `mask_known`, `mask_exact` |
+| `min_sound`, `max_sound`, `min_unknown_sound`, `max_unknown_sound`, `clamp_unknown_sound`, `join_sound`, `intersect_sound`, `shiftRight_tight_sound`, `shiftRight_nonneg_sound` | right and constructed, but counts for nothing until signed | [TYPES-DISCIPLINE-REFERENCE] | `bounded/tests/rules.ospml` | `IntervalHullProofs`: `hull_is_least`, `both_iff`, `an_overlap_has_a_number`, `shift_reached` |
+| `effect_handle_sound` | right, and the compiler does it | [VERIFY-EFFECTS-CALLER], [VERIFY-EFFECTS-HANDLER] | `bounded/tests/effect_cases.ospml` | WORTH REDOING on the checker itself, which is handwritten Osprey |
+
+### CheckedAddTco.lean
+
+| Names | Verdict | Rule | Programs | Why |
+| --- | --- | --- | --- | --- |
+| `checkedAdd_assoc`, `foldR_spec`, `foldAcc_spec` | step in a proof |  |  | says nothing about Osprey on its own |
+| `tco_checked_add_sound`, `tco_checked_add_zero_base_signed` | right, and the compiler does it | [ARITH-EFFECT-OPS] | tail_sum_edges, tail_reassociation, tail_reassociation_right | the loop gives the value and the fault of the recursion, to the last number that fits. WORTH REDOING: which sums become a loop is decided by hand in `tco.rs` |
+
+### EffectRows.lean
+
+| Names | Verdict | Rule | Programs | Why |
+| --- | --- | --- | --- | --- |
+| `mem_append`, `mem_union_left`, `mem_union_right`, `mem_filter`, `subsumes_refl`, `subsumes_trans`, `discharge_subsumes`, `discharge_complete` | step in a proof |  |  | says nothing about Osprey on its own |
+| `discharge_removes`, `handle_discharges_body`, `entry_valid_handle_complete` | right, and the compiler does it | [EFFECTS-ARM-SCOPE] | arm_performs_outward, innermost_handler | a handled effect does not escape, and the program is accepted |
+| `handle_arm_effects_escape`, `entry_valid_no_unhandled` | right, and the compiler does it | [EFFECTS-ARM-SCOPE] | arm_performs_outward, arm_performs_unhandled_refused, other_handler_leaves_it_unhandled | an arm performs outside its own handler: the one around it answers, and without one the program is refused |
+
+### FiberDeadline.lean
+
+| Names | Verdict | Rule | Programs | Why |
+| --- | --- | --- | --- | --- |
+| `tree_accessible`, `no_chain_from`, `tick_keeps_settled`, `algebraic_running`, `fiber_step_keeps_settled`, `two_more`, `one_more`, `work_burns`, `clone_burns`, `resume_burns`, `cleanup_fits`, `fiber_step_burns_fuel`, `tick_keeps_fuel`, `steps_bounded`, `fuel_at_most`, `no_fuel_is_done`, `nothing_left`, `fiber_step_keeps_stopped`, `run_keeps_stopped`, `spent_one`, `still_running_spent`, `active_run_to_run` | step in a proof |  |  | says nothing about Osprey on its own |
+| `forever_is_not_algebraic`, `algebraic_needs_no_deadline`, `untimed_cannot_expire` | right, and the compiler does it | [ERR-DEADLINE] | undated_div_spawn_refused, recursion_accepted, daemon | a body that may not end needs a deadline or a daemon; one that ends needs neither, and never expires |
+| `terminal_within_bound`, `expired_can_cancel`, `not_done_can_step`, `done_is_final`, `diverging_unbounded_before_deadline`, `cancellation_delivered`, `expired_step_preserves_deadline_path`, `expired_run_preserves_deadline_path` | right, and the compiler does it | [ERR-DEADLINE] | deadline_table, kill_deadline_unpolled_loop, deadline_passes_try | work that never ends is ended at its deadline, its cleanup runs, and no inner `try` takes the abort. The bound in steps was the model's: it assumed that every loop polls |
+| `expired_return_rejected` | right, and the compiler does it | [ERR-DEADLINE] | deadline_table, deadline_in_cleanup | a budget of 0 has expired: equality belongs to expiry. The rule ships from `deadline_rules.lean` |
+| `done_holds_no_copies`, `expired_copies_frozen`, `active_step_preserves_single_copy`, `active_run_preserves_single_copy` | about a design that is not in force | [MULTI-DEFERRED] | many_refused | a continuation that is resumed more than once is refused, so there is no copy |
+
+### FiberDeadlineService.lean
+
+| Names | Verdict | Rule | Programs | Why |
+| --- | --- | --- | --- | --- |
+| `service_elapsed`, `service_finishes`, `minNat_zero_right`, `minNat_le_left`, `minNat_le_right`, `active_service_to_service`, `active_service_to_run`, `sub_eq_zero_of_le_pure`, `add_sub_of_le_pure`, `service_done_stays` | step in a proof |  |  | says nothing about Osprey on its own |
+| `active_service_preserves_single_copy`, `single_resume_deadline_service_bound` | about a design that is not in force | [MULTI-DEFERRED] | many_refused | about copies of a continuation |
+| `expired_wait_is_zero`, `clamped_wait_within_remaining`, `clamped_wake_bounded_by_deadline`, `unclamped_wait_exceeds_bound` | right, and the compiler does it | [ERR-DEADLINE] | deadline_in_cleanup, wait_nobody_wakes | a wait of 20 s with 60 ms left ends at the deadline. `wait_rules.lean` generates the length of a wait |
+| `expired_finishes_within_service_bound`, `runtime_single_resume_service_bound`, `expired_can_starve` | assumes what the code doesn't check | [ERR-DEADLINE] |  | each bounds the time if every step takes at most a given time. Nothing checks that, and the spec promises no such bound |
+| `committed_return_service_bound` | the spec could be read two ways | [ERR-DEADLINE], [CANCEL-FINALLY] | deadline_in_cleanup | the claim: a value that was ready in time survives a `finally` that ends late. The compiler answers `DeadlineExceeded`. [CANCEL-FINALLY] decides it: a cleanup only holds a deadline back, and the worker returns after its cleanup. [ERR-DEADLINE] said "cleanup" for the release of memory too, and now tells them apart |
+
+### FiberDeadlock.lean
+
+| Names | Verdict | Rule | Programs | Why |
+| --- | --- | --- | --- | --- |
+| `step_keeps_known`, `step_keeps_live`, `step_keeps_stuck`, `stuck_for_ever`, `stuck_never_runs`, `reachable_wait_is_live` | right, and the compiler does it | [CONCURRENCY-DEADLOCK] | `fibers_blocked_for_ever_are_named_by_the_collector`, `fiber_runtime_tests` | the argument is sound and the collector follows it: one stuck fiber reported, and one whose channel is still named woken. WORTH REDOING on the loop in `memory_gc_waits.h`, which no theorem reaches |
+
+### FiberLifetime.lean
+
+| Names | Verdict | Rule | Programs | Why |
+| --- | --- | --- | --- | --- |
+| `acquire_one`, `release_one`, `run_step`, `occurrences_append`, `held_step`, `pushed_cons`, `drained_pending`, `pushed_drain` | step in a proof |  |  | says nothing about Osprey on its own |
+| `run_valid`, `freed_iff`, `freed_is_final`, `awaits_valid`, `spawn_then_both_release`, `channel_then_handle_release` | right and constructed, but counts for nothing until signed | [CONCURRENCY-FIBER-LIFETIME] | `fiber_runtime_tests` | `EmittedFiberLifetime`, on the IR of `handle_lifetime.h`, for any calls in any order |
+| `share_is_acquire`, `free_is_release`, `free_last_iff` | right and constructed, but counts for nothing until signed | [IR-LEAN-OWNERSHIP-RT] | `ownership-breaks/breaks.txt` | `EmittedOwnershipRuntime.share_adds_sharer` and `free_lets_go`, `EmittedOwnershipLives.freed_by_the_last` |
+| `dead_list_conserves`, `drained_releases_each_once` | right, and the compiler does it | [CONCURRENCY-FIBER-LIFETIME] | `fiber_runtime_tests`: 50,000 fibers dropped | WORTH REDOING on the emitted IR of the list that finalizers fill: no theorem reaches it |

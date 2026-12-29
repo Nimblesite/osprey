@@ -1,0 +1,13 @@
+// [EFFECTS-ARM-SCOPE] an arm runs outside its own handler: what it performs goes to the handler around it
+// [PROBE-EXPECT] run: outer 3 inner
+effect Ask { ask: fn(int) -> string }
+fn body() = perform Ask.ask(3)
+fn main() = {
+    handle Ask { ask n => "outer ${n}" }
+    let got = nested()
+    print(got)
+}
+fn nested() = {
+    handle Ask { ask n => "${perform Ask.ask(n)} inner" }
+    body()
+}
