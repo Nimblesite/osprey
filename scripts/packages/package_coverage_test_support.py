@@ -283,6 +283,15 @@ class CoverageTestCase(unittest.TestCase):
         self.assertIn(problem, result.stdout)
         self.assertIsNone(fixture.result("demo")["percentage"])
 
+    def assert_ml_counters(self, source, lines, missing=None):
+        fixture = self.simple_fixture(source=source, relative="src/lib.ospml")
+        counters = {"lines": {str(line): 1 for line in lines}}
+        fixture.write_report("demo", {"files": {"src/osprey/packages/demo/src/lib.ospml": counters}})
+        if missing:
+            self.assert_invalid(fixture, missing)
+        else:
+            self.assert_exit(fixture.check(), 0)
+
     def assert_measurement(self, fixture, name, counts):
         row = fixture.measurements()["packages"][name]
         self.assertEqual(tuple(row[key] for key in ("covered", "total", "percentage")), counts)
