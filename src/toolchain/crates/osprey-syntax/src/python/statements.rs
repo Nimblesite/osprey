@@ -198,8 +198,10 @@ impl Lowerer<'_> {
     fn function_body(&mut self, node: Node<'_>) -> Result<Stmt> {
         self.with_owner(position(node), |lowerer| {
             let parameters = lowerer.parameters(node)?;
-            let return_type = lowerer.return_annotation(node)?;
+            let annotated = lowerer.return_annotation(node)?;
+            lowerer.none_was_read = false;
             let body = lowerer.suite(Self::field(node, "body")?, true)?;
+            let return_type = annotated.map(|ty| lowerer.judged_unless_read(ty));
             let doc = lowerer.docstring(Self::field(node, "body")?, osprey_ast::DocScope::Outer)?;
             Ok(Stmt::Function {
                 name: lowerer.text(Self::field(node, "name")?).into(),
@@ -265,8 +267,23 @@ impl Lowerer<'_> {
 
     fn returned(&mut self, node: Node<'_>) -> Result<Expr> {
         match children(node).into_iter().next() {
-            Some(value) if value.kind() != "none" || !self.returns_none(node) => self.expr(value),
-            _ => Ok(unit()),
+            None => Ok(unit()),
+            Some(value) if value.kind() == "none" && self.returns_none(node) => {
+                self.none_was_read = true;
+                Ok(unit())
+            }
+            Some(value) => self.expr(value),
+        }
+    }
+
+    /// `ty` as the return type of the `def` just lowered. When a `return None`
+    /// read it, the body is `Unit` because of `ty`, so inferring `Unit` from
+    /// that body doesn't show that `ty` can go ([TYPE-ANNOTATION-REDUNDANT]).
+    fn judged_unless_read(&self, ty: osprey_ast::TypeExpr) -> osprey_ast::TypeExpr {
+        if self.none_was_read {
+            ty.as_contract_annotation()
+        } else {
+            ty
         }
     }
 
