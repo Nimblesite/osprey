@@ -57,7 +57,7 @@
 # refused: runtime.ProcessRulesProofs: exit_status_signal: the if/else of the code with toInt around it. Its first and last answers are `exit_status_exited` and `exit_status_fallback`, which are refused above
 # refused: runtime.DeadlineRulesProofs: skipping_clock_agrees_and_rejects_expired: its second half is `acceptsResult` of `isOver` simplified by hand, and the bundle would credit it. The first half deserves a theorem of its own
 # refused: runtime.WaitRulesProofs: sleep_ends_by_the_deadline: the if/else of the code as min and max
-# withdrawn: a theorem that two agents had signed and that no longer counts, and why. Its signature lines go with it.
+# withdrawn: a theorem that two agents had signed and that no longer counts, and why. Two agents, each with a line of their own. Its signature lines go with it.
 # withdrawn: codegen.ListCursorMathProofs.hit_iff_held: commit 06aa59de on its proof file names no session, so either signer may have written it
 # withdrawn: codegen.WideMathProofs.mulWide_exact: commit 83e99123 on its proof file names no session, so either signer may have written it
 # withdrawn: runtime.WaitRulesProofs.cutoff_never_wraps: commit b8fe0746 on its proof file names no session, so either signer may have written it

@@ -263,7 +263,7 @@ verdict() {
   done < <(listed)
   echo "MutantKit judged $judged of $(listed | wc -l) proof files. $counted theorems count: it passes them, and two agents have signed. $passed more pass it and wait for that."
   while IFS=$'\t' read -r _ proof why; do
-    echo "::error::two agents signed ${why##*.} of $proof, and it left the count without its signature lines going and a line \`# withdrawn: $why: why\` in signatures.txt"
+    echo "::error::two agents signed ${why##*.} of $proof, and it left the count without two agents withdrawing it, each with a line \`# withdrawn: $why: why\` of their own in signatures.txt"
     failed=1
   done < <(grep '^owed' "$work/signed" | grep -vxFf "$work/counted" || true)
   [ "$counted" -gt 0 ] || { echo "::error::no theorem counts, so this run showed nothing"; failed=1; }
