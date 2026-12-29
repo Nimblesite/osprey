@@ -171,8 +171,8 @@ module Promises
             Error _ => acc(definitions = listConcat (acc.definitions, mapList (names, \spelling => definition (spelling, entry))))
 
     // A range whose low end is above its high end holds no number, and the
-    // range rules are proved only for ranges that hold one (`aLo <= aHi` in
-    // IntervalMathProofs.lean). Such an import promises nothing.
+    // range rules answer only for ranges that hold one: they take
+    // `aLo <= aHi` as given and do not test it. Such an import promises nothing.
     readBound (obj) = Bounds::ranged (true, number (obj, "lo"), number (obj, "hi"))
 
     definition (spelling, function) =
