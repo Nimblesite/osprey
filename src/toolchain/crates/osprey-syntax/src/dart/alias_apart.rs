@@ -153,7 +153,7 @@ impl Scan<'_> {
     /// Links those of `reaches` that do not run at the call, but may in another,
     /// to all that can come to the same, and those that write what others use.
     fn link_waiting(&mut self, sites: &[usize], reaches: &BTreeMap<usize, Reach>, near: &Near<'_>) {
-        let by = Reached::of(reaches);
+        let by = Comers::of(reaches);
         for (site, reach) in reaches {
             let summed = self.writes_summed(*site, near);
             let writes = if sites.contains(site) {
@@ -177,7 +177,7 @@ impl Scan<'_> {
         reaches: &BTreeMap<usize, Reach>,
         near: &Near<'_>,
     ) -> bool {
-        let by = Reached::of(reaches);
+        let by = Comers::of(reaches);
         let mut is_new = false;
         for world in worlds {
             let Some(site) = world.sites().next() else {
@@ -429,26 +429,26 @@ impl Cells {
 }
 
 /// Which literals can come to each thing.
-struct Reached<'r> {
+struct Comers<'r> {
     things: FastMap<Obj, Vec<usize>>,
     names: BTreeMap<&'r str, Vec<usize>>,
 }
 
-impl<'r> Reached<'r> {
+impl<'r> Comers<'r> {
     fn of(reaches: &'r BTreeMap<usize, Reach>) -> Self {
-        let mut reached = Self {
+        let mut comers = Self {
             things: FastMap::default(),
             names: BTreeMap::new(),
         };
         for (site, reach) in reaches {
             for root in &reach.within {
-                reached.things.entry(*root).or_default().push(*site);
+                comers.things.entry(*root).or_default().push(*site);
             }
             for name in &reach.names {
-                reached.names.entry(name).or_default().push(*site);
+                comers.names.entry(name).or_default().push(*site);
             }
         }
-        reached
+        comers
     }
 
     /// Links the literal at `site`, which `writes` that, to all that can come to

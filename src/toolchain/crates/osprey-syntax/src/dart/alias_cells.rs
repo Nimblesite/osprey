@@ -205,7 +205,7 @@ impl Cells {
     }
 
     /// Makes `key` hold `held` too.
-    pub(super) fn add(&mut self, key: Key, held: Held) {
+    pub(super) fn add(&mut self, key: Key, held: &Held) {
         let known = Rc::make_mut(self.put(&key).entry(key).or_default());
         for (obj, twice) in held.iter() {
             known.hold(*obj, *twice);

@@ -30,7 +30,7 @@ impl Scan<'_> {
             let left = if used.contains(name) {
                 world.state.names.get(name).cloned()
             } else {
-                self.aged_held(held, &aged, &is_made)
+                self.aged_held(held, aged, is_made)
             };
             anew.extend(
                 left.filter(|left| left != held)
@@ -57,7 +57,7 @@ impl Scan<'_> {
                 ..world.state.clone()
             };
         } else {
-            at.heap.beside(&mut self.things, &world.state, &aged);
+            at.heap.beside(&mut self.things, &world.state, aged);
         }
         // What a run leaves where it throws is part of what it leaves.
         let own_tries = self.replays.open.last().map_or(0, |open| open.tries);
