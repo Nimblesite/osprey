@@ -16,6 +16,7 @@
 #   daw       ffmpeg and xxd, which Perception's renderer test calls
 #   lean      elan with the pinned Lean toolchain
 #   wasmtime, llvm-cov, osv-scanner   the pinned release binaries
+#   released-osprey   the last release of Osprey, which runs the checks of the repository's own rules [CI-REPO-RULES]
 # and what only the split repositories' CI needs, since all of them share the image [CI-LINUX-SHARED-IMAGE]:
 #   registry  PostgreSQL 16, PgBouncer, HAProxy, LLVM 18 and .NET (osprey-packages)
 #   terraform the registry's infrastructure check (osprey-packages)
@@ -30,11 +31,12 @@ WASI_SDK_VERSION=25
 WASI_SYSROOT_SHA256=d09c62c18efcddffe4b2fdd8c5830109cc8e36130cdbc9acdc0bd1b204c942bb
 WASMTIME_VERSION=27.0.0
 OSV_SCANNER_VERSION=2.7.1
+RELEASED_OSPREY_VERSION=0.51.2
 TERRAFORM_VERSION=1.5.7
 UV_VERSION=0.11.3
 LLVM_VERSION=21
 WASI_SYSROOT=/opt/wasi-sdk/share/wasi-sysroot
-SETS=(shell compiler wasm proof lldb display website deezl ferroui valgrind profiler daw lean wasmtime llvm-cov osv-scanner registry terraform native uv)
+SETS=(shell compiler wasm proof lldb display website deezl ferroui valgrind profiler daw lean wasmtime llvm-cov osv-scanner released-osprey registry terraform native uv)
 APT_LISTS_READ=/var/lib/apt/lists/osprey-updated
 
 fetch() { bash scripts/ci/fetch.sh "$1" "$2"; }
@@ -106,7 +108,7 @@ packages() {
     registry) echo postgresql-16 pgbouncer haproxy shellcheck llvm-18 llvm-18-tools mlir-18-tools dotnet-sdk-10.0 zlib1g-dev libdigest-sha-perl xxd libpq-dev ;;
     native) echo binaryen z3 openjdk-25-jdk-headless sdkmanager ;;
     lean) echo zstd ;;
-    wasmtime | llvm-cov | osv-scanner | terraform | uv) ;;
+    wasmtime | llvm-cov | osv-scanner | released-osprey | terraform | uv) ;;
     *) echo "install-tools: unknown tool set $1" >&2; return 1 ;;
   esac
 }
@@ -185,6 +187,18 @@ finish_osv-scanner() {
   echo "$sha  $binary" | sha256sum --check
   sudo install -m 0755 "$binary" /usr/local/bin/osv-scanner
   rm -f "$binary"
+}
+
+finish_released-osprey() {
+  local archive=/tmp/osprey.tar.gz folder=/opt/osprey-release
+  # No release is built for Linux on arm64, where the dev container builds the compiler itself.
+  if [ "$(uname -m)" != x86_64 ]; then echo "install-tools: no Osprey release for $(uname -m)"; return 0; fi
+  fetch "$archive" "https://github.com/Nimblesite/osprey/releases/download/v$RELEASED_OSPREY_VERSION/osprey-$RELEASED_OSPREY_VERSION-linux-x64.tar.gz"
+  echo "f3219d8115cd94eda5b01cd39731a626d0b4f7060ad6ce4d460d9277ae059bc0  $archive" | sha256sum --check
+  sudo mkdir -p "$folder"
+  sudo tar -xzf "$archive" -C "$folder"
+  sudo ln -sfn "$(find "$folder" -name osprey -type f -perm -u+x | head -1)" /usr/local/bin/osprey-release
+  rm -f "$archive"
 }
 
 # The JDK's folder names the architecture, which one JAVA_HOME for every image cannot.

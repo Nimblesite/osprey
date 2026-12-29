@@ -114,11 +114,16 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
+      # The rules about commits and about lists that only shrink read the history, without the old files.
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          filter: blob:none
 
-      # The proof guard has Lean check the definitions that wait to generate code.
-      - name: Install Lean
-        run: bash scripts/ci/install-tools.sh lean
+      # The proof guard has Lean check the definitions that wait to generate code, and the last release of
+      # Osprey runs the checks of the repository's rules [CI-REPO-RULES].
+      - name: Install Lean and the released Osprey
+        run: bash scripts/ci/install-tools.sh lean released-osprey
 
       - name: CI contracts
         run: make _ci-contracts
@@ -416,7 +421,7 @@ jobs:
     needs: [changes, build]
     if: ${{ needs.changes.outputs.code == 'true' || needs.changes.outputs.programs == 'true' }}
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: Setup Osprey toolchain (no rebuild)
@@ -527,7 +532,7 @@ jobs:
     needs: [changes, build]
     if: ${{ needs.changes.outputs.code == 'true' }}
     runs-on: ubuntu-latest
-    timeout-minutes: 25
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: Setup Osprey toolchain (no rebuild)
@@ -594,7 +599,7 @@ jobs:
     needs: [changes, build]
     if: ${{ needs.changes.outputs.code == 'true' }}
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: Lay Osprey Native (Nimblesite/osprey-native)
@@ -1215,7 +1220,7 @@ jobs:
     # It drives a real VS Code and spawns lldb-dap per debug-adapter case, which
     # is minutes slower on a runner than locally. 20 leaves headroom over its 12
     # without hiding a hang.
-    timeout-minutes: 20
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       # `pretest` compiles the extension, which copies its icon from this
@@ -1549,7 +1554,7 @@ jobs:
     needs: [changes, build]
     if: ${{ needs.changes.outputs.code == 'true' }}
     runs-on: ubuntu-latest
-    timeout-minutes: 18
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0

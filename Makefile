@@ -224,7 +224,25 @@ _invalidate_ci_stamp:
 _ci-contracts:
 	bash scripts/proof/proof-guard.sh
 	bash scripts/proof/ir-import.test.sh
+	node --test scripts/ci/root-layout.test.mjs scripts/ci/spec-links.test.mjs
+	node scripts/ci/root-layout.mjs
+	node scripts/ci/spec-links.mjs
+	$(MAKE) _repo-rules
 	node --test scripts/ci/apt-prefetch.test.mjs scripts/ci/fetch.test.mjs scripts/ci/ci-scope.test.mjs scripts/ci/preflight.test.mjs scripts/ci/verify-threshold-ratchet.test.mjs scripts/ci/proof-spawn.test.mjs scripts/ci/workflow-supply-chain.test.mjs scripts/ci/vsix-bundle-replace.test.mjs scripts/ci/test-editor-parity.test.mjs scripts/ci/release-smoke.test.mjs scripts/ci/publish-vsix.test.mjs scripts/ci/package-source.test.mjs scripts/ci/package-live.test.mjs scripts/ci/main-artifact.test.mjs scripts/ci/devcontainer.test.mjs
+
+# [CI-REPO-RULES] The rules that the files, the workflows and the commits themselves show. The last release of Osprey runs
+# them, so a compiler that this change breaks can't hide a violation. The planted violations come first.
+RULES_OSPREY ?= $(firstword $(shell command -v osprey-release || command -v osprey) $(abspath $(BIN)))
+.PHONY: _repo-rules _rules-record
+_repo-rules:
+	mkdir -p target
+	OSPREY_BIN="$(RULES_OSPREY)" "$(RULES_OSPREY)" scripts/ci/repo-rules-test.py --run --quiet | tee target/repo-rules-test.log | tail -n 60; tail -1 target/repo-rules-test.log | grep -q ', 0 failed$$'
+	"$(RULES_OSPREY)" scripts/ci/repo-rules.py --run --quiet | tee target/repo-rules.log | tail -n 200; tail -1 target/repo-rules.log | grep -q ', 0 failed$$'
+
+# _rules-record: writes what the repository still owes to its rules into scripts/ci/rule-debt.txt. A debt that grew stays
+# red whoever records it.
+_rules-record:
+	"$(RULES_OSPREY)" scripts/ci/repo-rules.py --run --quiet -- --record
 
 _runtime_wasm _runtime_wasm_direct _test_wasm_goldens _test_wasm_doctests: export PATH := $(WASM_PATH_PREFIX)$(PATH)
 
