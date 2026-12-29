@@ -38,7 +38,7 @@ result1 = spawnProcess "echo Hello from callback!" processEventHandler
 match result1
     Success value =>
         print "✓ Process spawned with ID: ${toString value}"
-        exitCode = awaitProcess value
+        exitCode = awaitProcess value ?: -999
         print "✓ Process finished with exit code: ${toString exitCode}"
         cleanupProcess value
         print "✓ Process cleaned up"
@@ -50,7 +50,7 @@ result2 = spawnProcess "printf 'Line 1\\nLine 2\\nLine 3\\n'" processEventHandle
 match result2
     Success value =>
         print "✓ Multi-line process spawned with ID: ${toString value}"
-        _exitCode = awaitProcess value
+        _exitCode = awaitProcess value ?: -999
         print "✓ Multi-line process finished"
         cleanupProcess value
     Error _message => print "✗ Failed to spawn multi-line process"
@@ -60,7 +60,7 @@ result3 = spawnProcess "echo Expected failure 1>&2 && exit 1" processEventHandle
 match result3
     Success value =>
         print "✓ Error process spawned with ID: ${toString value}"
-        exitCode = awaitProcess value
+        exitCode = awaitProcess value ?: -999
         print "✓ Error process finished with exit code: ${toString exitCode}"
         cleanupProcess value
     Error _message => print "✗ Failed to spawn error process"
@@ -75,7 +75,7 @@ processEventHandler (99, 3, "0")
 (** Whether [probe] spawns, is awaited and cleaned up, exiting with [expected]. *)
 exitedCleanly (probe, expected) = match probe
     Success value =>
-        exitCode = awaitProcess value
+        exitCode = awaitProcess value ?: -999
         cleanupProcess value
         exitCode == expected
     Error _message => false

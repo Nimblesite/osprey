@@ -168,10 +168,15 @@ FINE = [
 ]
 
 
+def status_of(ended: Result[int, str]):
+    """The exit status, or -1 for none. Osprey 0.51.2 answers a bare int, which this parameter takes too."""
+    return unwrap_or(ended, -1)
+
+
 def run(command):
     match spawnProcess(command, ignore):
         case Success(value=handle):
-            code = awaitProcess(handle)
+            code = status_of(awaitProcess(handle))
             cleanupProcess(handle)
             return code
         case Error:

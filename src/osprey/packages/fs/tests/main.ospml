@@ -74,7 +74,7 @@ shapeOf p = match p
     _ => "|"
 
 shell command = match spawnProcess (command) quiet
-    Success pid => awaitProcess pid
+    Success pid => awaitProcess pid ?: -1
     Error _ => -1
 
 quiet (_pid, _event, _data) = cleanupProcess 0

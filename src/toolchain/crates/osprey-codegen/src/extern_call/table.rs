@@ -2,6 +2,8 @@
 //! each lowers to.
 use crate::llty::LType;
 
+mod json_and_term;
+
 /// How a runtime builtin's raw C return becomes an Osprey value.
 #[derive(Clone, Copy)]
 pub(super) enum Ret {
@@ -24,6 +26,9 @@ pub(super) enum Ret {
     /// `Result<int, _>`: the C `i64` is the success value; `< 0` ⇒ Error,
     /// with the same fallback rule as `ResultStr`.
     ResultInt(Option<&'static str>),
+    /// `Result<int, string>`: a C `i64` that may be negative on success, so
+    /// only `OSP_NO_STATUS` (`io_error.h`) ⇒ Error, with the recorded reason.
+    ResultStatus,
     /// `Result<Unit, _>`: a C `i64` status, `< 0` ⇒ Error, with the same
     /// fallback rule as `ResultStr`.
     ResultUnit(Option<&'static str>),
@@ -149,7 +154,7 @@ pub(super) fn lookup(name: &str) -> Option<Sig> {
             &[Str, Ptr],
             Ret::ResultInt(None),
         ),
-        "awaitProcess" => sig("fiber_await_process", &[I64], Ret::Int),
+        "awaitProcess" => sig("fiber_await_process", &[I64], Ret::ResultStatus),
         "cleanupProcess" => sig("fiber_cleanup_process", &[I64], Ret::Unit),
         "killProcess" => sig(
             "fiber_kill_process",
@@ -341,56 +346,10 @@ const HTTP_AND_WS: &[Row] = &[
 ];
 
 fn http_and_ws_lookup(name: &str) -> Option<Sig> {
-    row_of(HTTP_AND_WS, name).or_else(|| json_and_term_lookup(name))
-}
-
-/// JSON handles/codec (`json_*.c`) and terminal control (`term_runtime.c`).
-fn json_and_term_lookup(name: &str) -> Option<Sig> {
-    use LType::Str;
-    const DOUBLE: LType = LType::F64;
-    let sig = |cname, params, ret| Sig { cname, params, ret };
-    Some(match name {
-        // --- UTF-16 counts of the Dart flavor (string_utf16.c) [FLAVOR-DART-STRINGS] ---
-        "__utf16Length" => sig("osp_string_utf16_length", &[Str, I64], Ret::Int),
-        "__utf16Offset" => sig("osp_string_utf16_offset", &[Str, I64], Ret::Int),
-        "__utf16Substring" => sig(
-            "osp_string_utf16_substring",
-            &[Str, I64, I64],
-            Ret::ResultStr(Some("substring: index out of range")),
-        ),
-        // --- JSON document handles (json_runtime.c) ---
-        "jsonParse" => sig("json_parse", &[Str], Ret::ResultInt(None)),
-        "jsonGet" => sig("json_get", &[I64, Str], Ret::ResultStr(None)),
-        "jsonLength" => sig("json_length", &[I64, Str], Ret::ResultInt(None)),
-        "jsonFree" => sig("json_free", &[I64], Ret::ResultInt(None)),
-        // --- Json prelude primitives (json_codec.c) [BUILTIN-JSON-TYPED] ---
-        "__jsonDecodeOpen" => sig("json_decode_open", &[Str], Ret::ResultInt(None)),
-        "__jsonDecodePythonOpen" => sig("json_decode_python_open", &[Str], Ret::ResultInt(None)),
-        "__jsonDecodeClose" => sig("json_decode_close", &[I64], Ret::ResultInt(None)),
-        "__jsonNodeKind" => sig("json_node_kind", &[I64, I64], Ret::Int),
-        "__jsonNodeFirst" => sig("json_node_first", &[I64, I64], Ret::Int),
-        "__jsonNodeEnd" => sig("json_node_end", &[I64, I64], Ret::Int),
-        "__jsonNodeKey" => sig("json_node_key", &[I64, I64], Ret::Str),
-        "__jsonNodeText" => sig("json_node_text", &[I64, I64], Ret::Str),
-        "__jsonNodeInt" => sig("json_node_int", &[I64, I64], Ret::Int),
-        "__jsonNodeFloat" => sig("json_node_float", &[I64, I64], Ret::Float),
-        "__jsonWriterOpen" => sig("json_writer_open", &[], Ret::ResultInt(None)),
-        "__jsonWriteRaw" => sig("json_write_raw", &[I64, Str], Ret::StatusUnit),
-        "__jsonWriteString" => sig("json_write_string", &[I64, Str], Ret::StatusUnit),
-        "__jsonWriteInt" => sig("json_write_int", &[I64, I64], Ret::StatusUnit),
-        "__jsonWriteFloat" => sig("json_write_float", &[I64, DOUBLE], Ret::StatusUnit),
-        "__jsonWriterClose" => sig("json_writer_close", &[I64], Ret::ResultStr(None)),
-        // --- terminal control (term_runtime.c) [BUILTIN-TERM] ---
-        "termRawMode" => sig("term_raw_mode", &[I64], Ret::StatusUnit),
-        "termCols" => sig("term_cols", &[], Ret::Int),
-        "termRows" => sig("term_rows", &[], Ret::Int),
-        "termReadKey" => sig("term_read_key", &[], Ret::ResultStr(None)),
-        "termClear" => sig("term_clear", &[], Ret::Int),
-        "termMoveCursor" => sig("term_move_cursor", &[I64, I64], Ret::Int),
-        "termHideCursor" => sig("term_hide_cursor", &[], Ret::Int),
-        "termShowCursor" => sig("term_show_cursor", &[], Ret::Int),
-        _ => return native_lookup(name),
-    })
+    row_of(HTTP_AND_WS, name)
+        .or_else(|| row_of(json_and_term::JSON, name))
+        .or_else(|| row_of(json_and_term::TERMINAL, name))
+        .or_else(|| native_lookup(name))
 }
 
 /// The cast transport (`tls_client_runtime.c`, `file_server_runtime.c`, `media_render.c`).

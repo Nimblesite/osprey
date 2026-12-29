@@ -35,7 +35,9 @@ const STATUS_PROBE_SOURCE: &str = include_str!("fixtures/status_probe.osp");
 const STATUS_PROBE_ML_SOURCE: &str = include_str!("fixtures/status_probe.ospml");
 
 const EXIT_CODES: [i32; 6] = [0, 1, 2, 127, 139, 255];
-const SIGNALS: [(&str, i32); 7] = [
+// Signal 1 reports -1, which was also the answer for a dead handle (#990).
+const SIGNALS: [(&str, i32); 8] = [
+    ("HUP", 1),
     ("ILL", 4),
     ("TRAP", 5),
     ("ABRT", 6),
@@ -74,11 +76,11 @@ fn status_program(flavor: &str) -> String {
     }
     if ml {
         program.push_str(
-            "    print \"kill=${probeKill ()}\"\n    print \"unknown=${awaitProcess (-100)}\"\n",
+            "    print \"kill=${probeKill ()}\"\n    print \"unknown=${awaited (-100)}\"\n",
         );
     } else {
         program.push_str(
-            "    print(\"kill=${probeKill()}\")\n    print(\"unknown=${awaitProcess(-100)}\")\n}\n",
+            "    print(\"kill=${probeKill()}\")\n    print(\"unknown=${awaited(-100)}\")\n}\n",
         );
     }
     program
@@ -96,7 +98,7 @@ fn check_status_output(stdout: &str, memory: &str) -> Result<(), String> {
             );
             assert_eq!(
                 lines.next(),
-                Some(format!("{api}={code}|-1").as_str()),
+                Some(format!("{api}={code}|refused").as_str()),
                 "{memory} {command}"
             );
         }
@@ -104,7 +106,7 @@ fn check_status_output(stdout: &str, memory: &str) -> Result<(), String> {
     }
     assert_eq!(
         lines.collect::<Vec<_>>(),
-        ["event=3,-9", "kill=ok|-9|ok|-1", "unknown=-1"],
+        ["event=3,-9", "kill=ok|-9|ok|refused", "unknown=refused"],
         "{memory}"
     );
     Ok(())
@@ -158,7 +160,7 @@ fn main() = {{
     let p1 = spawnArgv("cat", [], "", ["<{inp}", ">{outf}", "null"], onEvent)
     let c1 = match p1 {{
         Success {{ value: h }} => {{
-            let st = awaitProcess(h)
+            let st = awaitProcess(h) ?: -999
             cleanupProcess(h)
             st
         }}
@@ -169,7 +171,7 @@ fn main() = {{
     }}
     let excl = match spawnArgv("echo", ["overwrite"], "", ["null", ">{outf}", "null"], onEvent) {{
         Success {{ value: h }} => {{
-            let _ = awaitProcess(h)
+            let _ = awaitProcess(h) ?: -999
             cleanupProcess(h)
             "unexpected-success"
         }}
@@ -178,7 +180,7 @@ fn main() = {{
     let p2 = spawnArgv("sh", ["-c", "echo err-line >&2"], "", ["null", "null", ">{errf}"], onEvent)
     let c2 = match p2 {{
         Success {{ value: h }} => {{
-            let st = awaitProcess(h)
+            let st = awaitProcess(h) ?: -999
             cleanupProcess(h)
             st
         }}
@@ -187,7 +189,7 @@ fn main() = {{
     let p3 = spawnArgv("pwd", [], "{cwd}", ["null", "pipe", "null"], onEvent)
     let c3 = match p3 {{
         Success {{ value: h }} => {{
-            let st = awaitProcess(h)
+            let st = awaitProcess(h) ?: -999
             cleanupProcess(h)
             st
         }}
@@ -195,7 +197,7 @@ fn main() = {{
     }}
     let bad = match spawnArgv("echo", ["x"], "", ["pipe", "null", "null"], onEvent) {{
         Success {{ value: h }} => {{
-            let _ = awaitProcess(h)
+            let _ = awaitProcess(h) ?: -999
             cleanupProcess(h)
             "unexpected"
         }}
@@ -204,7 +206,7 @@ fn main() = {{
     let killed = match spawnArgv("sleep", ["30"], "", ["null", "null", "null"], onEvent) {{
         Success {{ value: h }} => {{
             let _ = match killProcess(h) {{ Success => 0 Error {{ message: _ }} => -1 }}
-            let st = awaitProcess(h)
+            let st = awaitProcess(h) ?: -999
             cleanupProcess(h)
             st
         }}
@@ -277,7 +279,7 @@ fn probe(cwd: string, modes: List<string>) = match spawnArgv(
     "sh", ["-c", "cat; printf OUT; printf ERR >&2"], cwd, modes, event
 ) {
     Success { value: h } => {
-        let code = awaitProcess(h)
+        let code = awaitProcess(h) ?: -999
         cleanupProcess(h)
         print("status=${code}")
     }
@@ -291,7 +293,7 @@ event (_pid, kind, data) = print "${kind}=${data}"
 probe (cwd, modes) =
     match spawnArgv ("sh", ["-c", "cat; printf OUT; printf ERR >&2"], cwd, modes, event)
         Success h =>
-            code = awaitProcess h
+            code = awaitProcess h ?: -999
             cleanupProcess h
             print "status=${code}"
         Error m => print "ERROR=${m}"

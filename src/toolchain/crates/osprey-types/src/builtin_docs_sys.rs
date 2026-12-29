@@ -22,7 +22,7 @@ const SPAWN_ARGV_EXAMPLE: &str = "fn onEvent(_pid, kind, data) = print(\"${kind}
 
 const HTTP_CLIENT_EXAMPLE: &str = "let port = testPort(2)\nprint(match httpCreateClient(\"http://127.0.0.1:${port}\", 1000) {\n    Success { value } => \"closed: ${httpCloseClient(value) ?: -1}\"\n    Error { message: error } => \"client error: ${error}\"\n})";
 
-const RAW_KEY_EXAMPLE: &str = "// Run in an interactive terminal; raw mode is restored before printing.\ntermRawMode(1)\nlet key = termReadKey()\ntermRawMode(0)\nprint(key)";
+const RAW_KEY_EXAMPLE: &str = "// Run in an interactive terminal; raw mode is restored before printing.\nfn read() = {\n    let key = termReadKey() ?: \"no key\"\n    match termRawMode(0) {\n        Success { value: _ } => key\n        Error { message } => message\n    }\n}\nmatch termRawMode(1) {\n    Success { value: _ } => print(read())\n    Error { message } => print(message)\n}";
 
 const CURSOR_EXAMPLE: &str = "let hidden = termHideCursor()\nlet moved = termMoveCursor(1, 1)\nlet shown = termShowCursor()\nprint(\"hide=${hidden}; move=${moved}; show=${shown}\")";
 
@@ -541,49 +541,49 @@ pub(crate) static WEBSOCKET: &[BuiltinDoc] = &[
 pub(crate) static TERMINAL: &[BuiltinDoc] = &[
     builtin_doc!(
         "termReadKey",
-        "Reads a single keypress from the terminal and returns it as a string.",
+        "Reads a single keypress from the terminal and returns it as a string, or an `Error` once the input has ended.",
         [],
         RAW_KEY_EXAMPLE,
     ),
     builtin_doc!(
         "termRawMode",
-        "Enables (1) or disables (0) raw terminal input mode, so keypresses arrive unbuffered.",
+        "Enables (1) or disables (0) raw terminal input mode, so keypresses arrive unbuffered. An `Error` says why the terminal refused, such as input that is a file or a pipe.",
         ["enabled" => "1 to enable raw mode, 0 to restore cooked mode"],
         RAW_KEY_EXAMPLE,
     ),
     builtin_doc!(
         "termCols",
-        "Returns the terminal width in columns, or -1 when unavailable.",
+        "Returns the terminal width in columns, or an `Error` when the output is not a terminal that knows its size.",
         [],
-        "let width = termCols()",
+        "print(\"width: ${termCols() ?: 80}\")",
     ),
     builtin_doc!(
         "termRows",
-        "Returns the terminal height in rows, or -1 when unavailable.",
+        "Returns the terminal height in rows, or an `Error` when the output is not a terminal that knows its size.",
         [],
-        "let height = termRows()",
+        "print(\"height: ${termRows() ?: 24}\")",
     ),
     builtin_doc!(
         "termClear",
-        "Clears the terminal screen.",
+        "Clears the terminal screen. `Success(0)`, or an `Error` when the output refused the write.",
         [],
         "let cleared = termClear()\nprint(\"clear status: ${cleared}\")",
     ),
     builtin_doc!(
         "termMoveCursor",
-        "Moves the terminal cursor to the given row and column.",
+        "Moves the terminal cursor to the given row and column. `Success(0)`, or an `Error` when the output refused the write.",
         ["row" => "Target row (1-based)", "col" => "Target column (1-based)"],
         CURSOR_EXAMPLE,
     ),
     builtin_doc!(
         "termHideCursor",
-        "Hides the terminal cursor.",
+        "Hides the terminal cursor. `Success(0)`, or an `Error` when the output refused the write.",
         [],
         CURSOR_EXAMPLE,
     ),
     builtin_doc!(
         "termShowCursor",
-        "Shows the terminal cursor.",
+        "Shows the terminal cursor. `Success(0)`, or an `Error` when the output refused the write.",
         [],
         CURSOR_EXAMPLE,
     ),
@@ -601,7 +601,7 @@ pub(crate) static TERMINAL: &[BuiltinDoc] = &[
     ),
     builtin_doc!(
         "awaitProcess",
-        "Waits for a spawned process to complete and returns its status: `0`..`255` for a normal exit, `-N` when POSIX signal `N` ended it (e.g. `-11` for `SIGSEGV`, `-6` for `SIGABRT`, `-9` for `SIGKILL`), `-9` when `killProcess` ended it on any platform, and `-1` for an unknown or released handle.",
+        "Waits for a spawned process to complete. Returns `Result<int, string>`: `Success` with its status, `0`..`255` for a normal exit, `-N` when POSIX signal `N` ended it (e.g. `-11` for `SIGSEGV`, `-6` for `SIGABRT`, `-9` for `SIGKILL`), `-9` when `killProcess` ended it on any platform; `Error` for a handle never issued or already released by cleanupProcess, for a process that the host reaped first, or when called from the process's own callback.",
         ["handle" => "Process ID from spawnProcess or spawnArgv"],
         PROCESS_EXAMPLE,
     ),

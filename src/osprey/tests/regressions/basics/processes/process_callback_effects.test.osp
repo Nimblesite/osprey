@@ -12,7 +12,7 @@ fn plusExit(seen, kind) = if kind == 3 { wrapAdd(seen, 1) } else { seen }
 
 fn exitOf(spawned: Result<int, string>) = match spawned {
     Success { value } => {
-        let code = awaitProcess(value)
+        let code = awaitProcess(value) ?: -999
         cleanupProcess(value)
         code
     }

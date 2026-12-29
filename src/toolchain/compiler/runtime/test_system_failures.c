@@ -130,7 +130,7 @@ static void test_full_table_reports_capacity_then_recovers(void) {
   cleanup_process(released);
   int64_t reused = spawn_process_with_handler("true", capture_handler);
   assert(reused > held[count - 1] && "handle numbers only increase");
-  assert(await_process(reused) == 0 && await_process(released) == -1);
+  assert(await_process(reused) == 0 && await_process(released) == OSP_NO_STATUS);
   assert(spawn_process_with_handler("true", capture_handler) == -2 &&
          "one release frees exactly one slot");
   cleanup_process(reused);
@@ -192,7 +192,7 @@ static void test_unguarded_child_is_ended(void) {
   assert(lowest_free_descriptor() == before && "the refusal returns every descriptor");
   int64_t guarded = spawn_process_with_handler("true", capture_handler);
   assert(guarded > 1 && await_process(guarded) == 0);
-  assert(await_process(guarded - 1) == -1 && "the refused handle's slot stayed empty");
+  assert(await_process(guarded - 1) == OSP_NO_STATUS && "the refused handle's slot stayed empty");
   cleanup_process(guarded);
 }
 
@@ -223,9 +223,9 @@ static void test_fork_failure_releases_everything_it_took(void) {
   cleanup_process(recovered);
   assert(lowest_free_descriptor() == before &&
          "and the recovered spawn returns its descriptors too");
-  assert(await_process(recovered) == -1 &&
+  assert(await_process(recovered) == OSP_NO_STATUS &&
          "the table slot it used is free again, not permanently occupied");
-  assert(await_process(attempted) == -1 &&
+  assert(await_process(attempted) == OSP_NO_STATUS &&
          "and neither refusal left a record behind in the slot it skipped");
 }
 
@@ -306,7 +306,7 @@ static void test_mutex_initialisation_failure_is_reported(void) {
   osp_mutex_init_allow();
 
   assert(osp_alloc_live() == live_before && "and the record is freed");
-  assert(await_process(attempted) == -1 &&
+  assert(await_process(attempted) == OSP_NO_STATUS &&
          "the slot it would have used is empty");
   assert(next_handle_number() == attempted + 2 &&
          "exactly one handle number was consumed by the refusal");
@@ -349,7 +349,7 @@ static void test_thread_failure_reaps_the_child_it_started(void) {
 
   assert(lowest_free_descriptor() == before &&
          "both pipes come back from the -5 path too");
-  assert(await_process(attempted) == -1 &&
+  assert(await_process(attempted) == OSP_NO_STATUS &&
          "the slot it would have used is empty, not a freed record");
   // Nothing left to reap. A child kept alive here would outlive the program it
   // was spawned for, still holding the pipes it was given.
@@ -370,7 +370,7 @@ static int unknown_exit_events;
 static void capture_unknown_exit(int64_t process_id, int64_t event_type, char *data) {
   assert(process_id > 0);
   if (event_type == 3) {
-    assert(strcmp(data, "-1") == 0 && "an unavailable child status is not success");
+    assert(strcmp(data, "unknown") == 0 && "an unavailable child status is no number");
     unknown_exit_events++;
   }
 }
@@ -383,7 +383,8 @@ static void test_auto_reaped_child_reports_unknown_exit(void) {
   alarm(SPAWN_STALL_BUDGET_SECONDS);
   int64_t process_id = spawn_process_with_handler("true", capture_unknown_exit);
   assert(process_id > 0);
-  assert(await_process(process_id) == -1 && "an auto-reaped child must not hang");
+  assert(await_process(process_id) == OSP_NO_STATUS && "an auto-reaped child must not hang");
+  assert(strstr(osp_io_error(), "how it ended is lost") && "nor pass for one that a signal ended");
   alarm(0);
   cleanup_process(process_id);
   assert(unknown_exit_events == 1 && "unknown status emits exactly one exit event");

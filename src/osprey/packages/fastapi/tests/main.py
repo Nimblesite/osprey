@@ -468,7 +468,7 @@ def acceptance_client(command):
         case Error(message=message):
             return check("CORS HTTP client", "success", message)
         case Success(value=pid):
-            status = awaitProcess(pid)
+            status = unwrap_or(awaitProcess(pid), -1)
             cleanupProcess(pid)
             return expect(status, 0)
 

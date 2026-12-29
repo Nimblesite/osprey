@@ -113,7 +113,7 @@ fn a_second_name_for_a_process_runs_it_and_its_callback() {
     let scratch = Scratch::new("builtin_process");
     let source = "let run = spawnProcess\nfn show(id, kind, text) = print(\"${kind} ${text}\")\n\
                   match run(\"echo hi\", show) {\n\
-                  Success { value } => print(\"exit ${awaitProcess(value)}\")\n\
+                  Success { value } => print(\"exit ${awaitProcess(value) ?: -999}\")\n\
                   Error { message } => print(message)\n}\n";
     let direct = source.replace("let run = spawnProcess\n", "");
     let direct = direct.replace("run(\"echo", "spawnProcess(\"echo");

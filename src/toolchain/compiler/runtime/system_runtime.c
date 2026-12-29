@@ -217,13 +217,10 @@ static void *process_monitor_thread(void *arg) {
       (void)TerminateJobObject(proc->job, 1);
       pthread_mutex_lock(&proc->mutex);
       proc->is_running = false;
-      proc->exit_code = osp_process_exit_status(!proc->killed, (int64_t)code, proc->killed, 9, -1);
+      proc->exit_code = osp_process_exit_status(!proc->killed, (int64_t)code, proc->killed, 9, OSP_NO_STATUS);
       pthread_mutex_unlock(&proc->mutex);
 
-      char exit_code_str[32];
-      snprintf(exit_code_str, sizeof(exit_code_str), "%lld",
-               (long long)proc->exit_code);
-      process_event(proc, PROCESS_EXIT, exit_code_str);
+      process_exit_event(proc);
       break;
     }
   }
@@ -290,7 +287,7 @@ static int64_t spawn_process(const char *command, ProcessCallback callback,
   }
 
   proc->process_id = process_id;
-  proc->exit_code = -999;
+  proc->exit_code = OSP_NO_STATUS;
   proc->is_running = true;
   if (OSP_WIN_MUTEX_INIT(&proc->mutex, NULL) != 0) {
     free(proc);
@@ -476,19 +473,7 @@ void cleanup_process(int64_t process_id) {
   process_unlock();
 }
 
-// The exit status; -1 for a dead handle or from the record's own callback.
-int64_t await_process(int64_t process_id) {
-  process_lock();
-  ProcessResult *proc = process_use(process_id);
-  int64_t code = -1;
-  if (proc && !on_own_monitor(proc)) {
-    join_monitor(proc);
-    code = proc->exit_code;
-  }
-  process_unuse(proc);
-  process_unlock();
-  return code;
-}
+#include "process_await.h"
 
 #ifndef OSP_SYMBOLIC
 // runArgv: argv with no shell, captured to completion (#519).

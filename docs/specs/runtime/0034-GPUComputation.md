@@ -114,7 +114,7 @@ The five combinators handle their kernel's `Arith` row and return `Result<_, Ari
 
 Backend failures — forced-backend decline, initialization, compilation, allocation, dispatch and readback failure — abort through `effect GpuBackend { control abort fail: fn(GpuBackendFault) -> never }` carrying the calling operation and its backend diagnostic, with no silent host retry under a selected device. The selecting handler returns `Result<R, GpuBackendFault>` for a body returning `R`. `GpuBackend.fail` crosses `try` untouched, runs pending `finally` cleanup, and obeys `[ERR-FIBER]` and the ordinary effect-boundary checks.
 
-### `gpuMap` — [GPU-MAP]
+### `gpuMap(buffer: GpuBuffer<T>, kernel: fn(T) -> U) -> Result<GpuBuffer<U>, ArithFault>` — [GPU-MAP]
 
 Maps each element independently and returns `Result<GpuBuffer<U>, ArithFault> ! GpuBackend`. `U` must satisfy [GPU-BUFFER-ELEM].
 
@@ -126,7 +126,7 @@ fn squares(buf) = gpuMap(buf, fn(x) => x * x)
 squares buf = gpuMap (buf, \x => x * x)
 ```
 
-### `gpuFold` — [GPU-FOLD]
+### `gpuFold(buffer: GpuBuffer<T>, initial: U, combine: fn(U, T) -> U) -> Result<U, ArithFault>` — [GPU-FOLD]
 
 Reduces a buffer into a scalar accumulator `U` and returns `Result<U, ArithFault> ! GpuBackend`. `combine` runs left to right. A device may reassociate only when it preserves the exact host outcome, including the first fault.
 
@@ -138,7 +138,7 @@ fn total(buf) = gpuFold(buf, 0, fn(sum, x) => sum + x)
 total buf = gpuFold (buf, 0, \(sum, x) => sum + x)
 ```
 
-### `gpuZipWith` — [GPU-ZIPWITH]
+### `gpuZipWith(a: GpuBuffer<T>, b: GpuBuffer<U>, kernel: fn(T, U) -> V) -> Result<GpuBuffer<V>, ArithFault>` — [GPU-ZIPWITH]
 
 Combines corresponding elements through a binary kernel and returns `Result<GpuBuffer<V>, ArithFault> ! GpuBackend`. The output length is the shorter input length.
 
@@ -422,6 +422,10 @@ A buffer has one copy on the selected device, created from its words the first t
 A buffer is immutable at the language surface, so the two copies never diverge; the one write path, the runtime's own fill of a fresh buffer, forgets the device copy, which a later launch recreates. The device copy belongs to the buffer: when the memory backend reclaims the buffer, its finalizer releases the device object ([MEM-BACKENDS-CUSTOM](../compiler/0018-MemoryManagement.md#backend-hook-abi-mem-backends-custom)), so under ARC a device buffer dies at the last release and under the tracing GC at the sweep that reclaims its owner. A failed download returns Error naming the device.
 
 ### Device selection — [GPU-DEVICE]
+
+```osprey
+gpuDevice() -> string
+```
 
 `gpuDevice() -> string` names the active execution backend. The host backend reports `"host"`; device backends report device names (`"metal:0"`, `"opencl:0"`, and planned `"vulkan:0"`/`"webgpu:0"`; optional CUDA interoperability may report `"cuda:0"`). The `"auto"` selection resolves an available compute device by capability rather than vendor; `gpuDevice()` reports the resolved backend, never `"auto"`. A program can branch on it, and a benchmark can record which backend produced its numbers.
 

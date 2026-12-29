@@ -3,6 +3,7 @@
 // env-carrying spawn forms, and the process bridge — plus the pthread
 // transition in [MEM-FIBER-ISOLATION].
 // Spec: docs/specs/language/0011-LightweightFibersAndConcurrency.md.
+#include "io_error.h"
 #include "test_death.h"
 
 #include <assert.h>
@@ -424,11 +425,11 @@ static int64_t await_exit_code(const char *command, int64_t expected) {
 // The fiber-side process bridge forwards to the process runtime: exact exit
 // codes come back, invalid ids are rejected, and cleanup makes an id unknown.
 void test_fiber_process_bridge(void) {
-  assert(fiber_await_process(-1) == -1);
-  assert(fiber_await_process(0) == -1);
-  assert(fiber_await_process(999999) == -1);
+  assert(fiber_await_process(-1) == OSP_NO_STATUS);
+  assert(fiber_await_process(0) == OSP_NO_STATUS);
+  assert(fiber_await_process(999999) == OSP_NO_STATUS);
   int64_t ok = await_exit_code("true", 0);
-  assert(fiber_await_process(ok) == -1); // cleaned up: id no longer resolves
+  assert(fiber_await_process(ok) == OSP_NO_STATUS); // cleaned up: id no longer resolves
   assert(fiber_kill_process(ok) == -1 && fiber_kill_process(-1) == -1);
   (void)await_exit_code("sh -c 'exit 5'", 5);
   // [BUILTIN-PROCESS-KILL] [BUILTIN-PROCESS-STATUS] through the bridge: the

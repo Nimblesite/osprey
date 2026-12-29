@@ -110,17 +110,17 @@ fn killing_program(flavor: &str, sleeper: &str, end: End) -> String {
     if flavor == "ospml" {
         let action = match end {
             End::Cleanup => {
-                "cleanupProcess shell\n            print \"cleanup await=${awaitProcess shell}\""
+                "cleanupProcess shell\n            print \"cleanup await=${awaitProcess shell ?: -999}\""
             }
-            _ => "ended = match killProcess shell\n                Success _ => \"ok\"\n                Error e => e\n            print \"kill=${ended} await=${awaitProcess shell}\"\n            cleanupProcess shell",
+            _ => "ended = match killProcess shell\n                Success _ => \"ok\"\n                Error e => e\n            print \"kill=${ended} await=${awaitProcess shell ?: -999}\"\n            cleanupProcess shell",
         };
         return format!(
             "onEvent (_pid, kind, data) = print \"${{kind}}=${{data}}\"\nwaitFor shell = match readFile \"PIDS\"\n    Success _ => shell\n    Error _ =>\n        sleep 10\n        waitFor shell\nmain () =\n    match spawnProcess (\"{script}\", onEvent)\n        Success value =>\n            shell = waitFor value\n            sleep 20\n            {action}\n        Error message => print message\n"
         );
     }
     let action = match end {
-        End::Cleanup => "cleanupProcess(shell)\n    print(\"cleanup await=${awaitProcess(shell)}\")",
-        _ => "let ended = match killProcess(shell) {\n      Success { value: _ } => \"ok\"\n      Error { message: e } => e\n    }\n    print(\"kill=${ended} await=${awaitProcess(shell)}\")\n    cleanupProcess(shell)",
+        End::Cleanup => "cleanupProcess(shell)\n    print(\"cleanup await=${awaitProcess(shell) ?: -999}\")",
+        _ => "let ended = match killProcess(shell) {\n      Success { value: _ } => \"ok\"\n      Error { message: e } => e\n    }\n    print(\"kill=${ended} await=${awaitProcess(shell) ?: -999}\")\n    cleanupProcess(shell)",
     };
     format!(
         "fn onEvent(_pid, kind, data) = print(\"${{kind}}=${{data}}\")\nfn waitFor(shell) = match readFile(\"PIDS\") {{\n  Success {{ value: _ }} => shell\n  Error {{ message: _ }} => {{\n    sleep(10)\n    waitFor(shell)\n  }}\n}}\nmatch spawnProcess(\"{script}\", onEvent) {{\n  Success {{ value }} => {{\n    let shell = waitFor(value)\n    sleep(20)\n    {action}\n  }}\n  Error {{ message: message }} => print(message)\n}}\n"
@@ -133,10 +133,10 @@ fn program(flavor: &str, builtin: &str, sleeper: &str) -> String {
     if flavor == "ospml" {
         return match builtin {
             "spawnProcess" => format!(
-                "onEvent (_pid, _kind, _data) = print \"\"\nmain () = match spawnProcess (\"{script}\", onEvent)\n    Success value => print \"${{awaitProcess value}}\"\n    Error message => print message\n"
+                "onEvent (_pid, _kind, _data) = print \"\"\nmain () = match spawnProcess (\"{script}\", onEvent)\n    Success value => print \"${{awaitProcess value ?: -999}}\"\n    Error message => print message\n"
             ),
             "spawnArgv" => format!(
-                "onEvent (_pid, _kind, _data) = print \"\"\nmain () = match spawnArgv (\"sh\", [\"-c\", \"{script}\"], \"\", [\"null\", \"pipe\", \"pipe\"], onEvent)\n    Success value => print \"${{awaitProcess value}}\"\n    Error message => print message\n"
+                "onEvent (_pid, _kind, _data) = print \"\"\nmain () = match spawnArgv (\"sh\", [\"-c\", \"{script}\"], \"\", [\"null\", \"pipe\", \"pipe\"], onEvent)\n    Success value => print \"${{awaitProcess value ?: -999}}\"\n    Error message => print message\n"
             ),
             _ => format!(
                 "main () = match runArgv (\"sh\", [\"-c\", \"{script}\"], \"\")\n    Success value => print \"${{value}}\"\n    Error message => print message\n"
@@ -145,11 +145,11 @@ fn program(flavor: &str, builtin: &str, sleeper: &str) -> String {
     }
     match builtin {
         "spawnProcess" => format!(
-            "fn onEvent(_pid, _kind, _data) = print(\"\")\nmatch spawnProcess(\"{script}\", onEvent) {{\n  Success {{ value }} => print(\"${{awaitProcess(value)}}\")\n  Error {{ message: message }} => print(message)\n}}\n"
+            "fn onEvent(_pid, _kind, _data) = print(\"\")\nmatch spawnProcess(\"{script}\", onEvent) {{\n  Success {{ value }} => print(\"${{awaitProcess(value) ?: -999}}\")\n  Error {{ message: message }} => print(message)\n}}\n"
         ),
         // [BUILTIN-PROCESS-SPAWN-ARGV] argv, no shell, file stdio, same events.
         "spawnArgv" => format!(
-            "fn onEvent(_pid, _kind, _data) = print(\"\")\nmatch spawnArgv(\"sh\", [\"-c\", \"{script}\"], \"\", [\"null\", \"pipe\", \"pipe\"], onEvent) {{\n  Success {{ value }} => print(\"${{awaitProcess(value)}}\")\n  Error {{ message: message }} => print(message)\n}}\n"
+            "fn onEvent(_pid, _kind, _data) = print(\"\")\nmatch spawnArgv(\"sh\", [\"-c\", \"{script}\"], \"\", [\"null\", \"pipe\", \"pipe\"], onEvent) {{\n  Success {{ value }} => print(\"${{awaitProcess(value) ?: -999}}\")\n  Error {{ message: message }} => print(message)\n}}\n"
         ),
         _ => format!(
             "match runArgv(\"sh\", [\"-c\", \"{script}\"], \"\") {{\n  Success {{ value }} => print(\"${{value}}\")\n  Error {{ message: message }} => print(message)\n}}\n"
@@ -220,7 +220,7 @@ fn kill_and_watch(parent: &mut Child, pids: &Path, end: End) -> io::Result<Optio
     let expected = match end {
         End::Signal(_) => None,
         End::Kill => Some("3=-9\nkill=ok await=-9\n"),
-        End::Cleanup => Some("3=-9\ncleanup await=-1\n"),
+        End::Cleanup => Some("3=-9\ncleanup await=-999\n"),
     };
     if let Some(expected) = expected {
         let actual = std::fs::read_to_string(pids.with_file_name("stdout"))?;
