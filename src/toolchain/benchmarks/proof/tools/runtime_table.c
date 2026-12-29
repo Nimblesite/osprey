@@ -26,10 +26,13 @@ typedef struct {
 } Held;
 
 static char *blocks[BLOCKS]; // the address the runtime gave block B of the model
-static char *slots[BLOCKS];  // where list B keeps its elements, less a header
+// Where list B keeps its elements, less the offset the model gives the first. The model moves that offset on
+// by a window each time the list is filled in place, so this is a number, which may wrap, and no pointer.
+static uintptr_t slots[BLOCKS];
 static char *texts[TEXTS];
 static void *stacks[WORDS];
 static size_t stack_count;
+static long named_count; // one more than the highest block the script has named
 static Held live[WORDS];
 static size_t live_count;
 // A constant block as the compiler lays it out in a module: it never dies.
@@ -68,9 +71,20 @@ static int64_t word(const char *token) {
   if (token[0] == 'c') return (int64_t)constant.words;
   long named = number(&at);
   if (token[0] == 't') return (int64_t)texts[named];
-  char *start = token[0] == 's' ? slots[named] : blocks[named];
-  if (!start) differ("a block without an address", named, 0);
-  return (int64_t)(start + number(&at));
+  if (token[0] == 's') return (int64_t)(slots[named] + (uintptr_t)number(&at));
+  if (!blocks[named]) differ("a block without an address", named, 0);
+  return (int64_t)(blocks[named] + number(&at));
+}
+
+// A block the model calls new is one the runtime made: freed blocks stay with the
+// sanitizer, so no new one gets the address of a block the script named before.
+// A list filled in place keeps its address, and the model has to keep its name.
+static void fresh(long named, char *address) {
+  for (long other = 0; other < named_count; other++) {
+    if (blocks[other] == address) differ("a new block, where the runtime kept block", named, other);
+  }
+  blocks[named] = address;
+  if (named >= named_count) named_count = named + 1;
 }
 
 // The runtime answered `got`. A block seen for the first time gets its address
@@ -79,9 +93,9 @@ static void answer(const char *token, int64_t got) {
   if (token[0] == 'p' || token[0] == 's') {
     const char *at = token + 2;
     long named = number(&at);
-    char **start = token[0] == 's' ? &slots[named] : &blocks[named];
     if (!got) differ("a null pointer for block", named, 0);
-    if (!*start || token[0] == 's') *start = (char *)got - number(&at);
+    if (token[0] == 's') slots[named] = (uintptr_t)got - (uintptr_t)number(&at);
+    else if (!blocks[named]) fresh(named, (char *)got - number(&at));
   }
   if (word(token) != got) differ("the answer", word(token), got);
 }
@@ -206,6 +220,7 @@ static void take_stack(void) {
   if (!memory || stack_count == WORDS) differ("room for a stack slot", size, 0);
   fill(memory, size);
   stacks[stack_count++] = blocks[named] = memory;
+  if (named >= named_count) named_count = named + 1;
 }
 
 // Two hexadecimal digits a byte, as `bytes` and `text` lines give a string.
@@ -252,7 +267,7 @@ static size_t find(const Held *held, size_t count, const char *address) {
 static void check_dead(const Held *now, size_t now_count) {
   for (size_t i = 0; i < live_count; i++) {
     const char *address = blocks[live[i].block];
-    if (find(now, now_count, address) < now_count) continue;
+    if (find(now, now_count, address) < now_count) continue; // the same block, still live
     if (!__asan_address_is_poisoned(address)) differ("the count of a freed block", 0, count_of(address));
   }
 }
@@ -278,6 +293,7 @@ static void check_live(void) {
 static void begin(void) {
   strncpy(script, strtok(NULL, "\n"), sizeof script - 1);
   memset(blocks, 0, sizeof blocks);
+  named_count = 0;
   memset(slots, 0, sizeof slots);
   live_count = 0;
   base = osp_arc_live_objects();
