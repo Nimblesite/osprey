@@ -431,7 +431,7 @@ cd "$words"
 { LEAN_PATH=. lean -o words.olean words.lean && LEAN_PATH=. lean -o WordsProofs.olean WordsProofs.lean \
   && LEAN_PATH=. lean -o Sampling.olean Sampling.lean && LEAN_PATH=. lean -o Useless.olean Useless.lean && (cd broken && lean -o words.olean words.lean); } > "$work/log" 2>&1 || { cat "$work/log"; exit 1; }
 for one in ".|true	asked" "broken:.|false	asked"; do
-  LEAN_PATH=${one%|*} lean --run "$work/scripts/proof/proof-guard/Breaks.lean" WordsProofs demo.Words.shown asked > "$work/out" 2>&1 || true
+  LEAN_PATH=${one%|*} "$work/scripts/proof/asked/lean" --run "$work/scripts/proof/proof-guard/Breaks.lean" WordsProofs demo.Words.shown asked > "$work/out" 2>&1 || true
   expects "${one#*|}"
 done
 
@@ -445,7 +445,7 @@ sed "s/s.open' - 1 }/0 }/" calls.lean > broken/calls.lean
   && (cd broken && lean -o calls.olean calls.lean); } > "$work/log" 2>&1 || { cat "$work/log"; exit 1; }
 # asked FOLDER INPUT ANSWER: what the tool says of the theorem for this input, laid out in order.
 asked() {
-  LEAN_PATH=$1 lean --run "$work/scripts/proof/proof-guard/Breaks.lean" --near "$2" CallsProofs demo.Calls.step paused > "$work/out" 2>&1 || true
+  LEAN_PATH=$1 "$work/scripts/proof/asked/lean" --run "$work/scripts/proof/proof-guard/Breaks.lean" --near "$2" CallsProofs demo.Calls.step paused > "$work/out" 2>&1 || true
   expects "$3	paused"
 }
 asked broken:. "1 0 7 3 0 5 0 5 1 5 9" false
@@ -463,7 +463,7 @@ sed 's/max 0 (min i size)/min i size/; s/count == 1/count == 2/' answers.lean > 
   && (cd broken && lean -o answers.olean answers.lean); } > "$work/log" 2>&1 || { cat "$work/log"; exit 1; }
 # answered FOLDER DEFINITION THEOREM INPUT ANSWER
 answered() {
-  LEAN_PATH=$1 lean --run "$work/scripts/proof/proof-guard/Breaks.lean" --near "$4" AnswersProofs "demo.Answers.$2" "$3" > "$work/out" 2>&1 || true
+  LEAN_PATH=$1 "$work/scripts/proof/asked/lean" --run "$work/scripts/proof/proof-guard/Breaks.lean" --near "$4" AnswersProofs "demo.Answers.$2" "$3" > "$work/out" 2>&1 || true
   expects "$5	$3"
 }
 answered broken:. bound inside "-3 5" false
