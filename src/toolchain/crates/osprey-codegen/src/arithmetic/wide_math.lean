@@ -4,7 +4,7 @@ import llvm_ops
 [ARITH-CHECKED-MATH] [CORRECT-BY-CONSTRUCTION] [MATH-CODE-LLVM] The 128-bit multiplication of a WebAssembly program.
 
 WebAssembly multiplies 64 bits. LLVM still multiplies 128 where a program divides a product back to test it, and calls
-`__multi3` for that. `osprey-codegen`'s build writes the function's IR from this file. `WideMathProofs.lean` proves it for
+`__multi3` for that. `osprey-codegen`'s build writes the function's IR from this file. `WideMathProofs.lean` is about it, for
 every pair of operands.
 -/
 

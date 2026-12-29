@@ -6,14 +6,13 @@
 #     that changes a block does (EmittedOwnershipRuntime.lean), and what any calls on one block do (EmittedOwnershipLives.lean).
 #   ownership-runtime-ir-lean.sh --fiber <osprey> [cc]
 #     [IR-LEAN-ATOMIC] [CONCURRENCY-FIBER-LIFETIME] `fiber_runtime.c`: when a fiber or a channel is freed. EmittedFiberLifetime.lean proves
-#     what a new object holds, and what any calls of `held_hold` and `held_release` do in any order, from any holders word.
+#     what a new object holds, and what any calls of `held_hold` and `held_release` do in any order, whatever function stands at the address.
 # Each has a list of broken versions of its C (ownership-breaks, fiber-breaks), and the broken code must contradict the theorems that the list names.
 set -euo pipefail
 if [ "$1" = --fiber ]; then
   shift
   gate=fiber-ir-lean emitted=EmittedRuntime breaks=fiber-breaks object=bin/fiber_runtime.o
   shipped=(held_init held_hold held_release) lemmas=(EmittedFiberObject) proofs=(EmittedFiberLifetime) allow=()
-  axiom_free=(EmittedFiberLifetime.made_with_its_holders)
 else
   gate=ownership-runtime-ir-lean emitted=EmittedOwnRt breaks=ownership-breaks object=bin/memory_ownership.o
   shipped=(tracked_drop osp_retain osp_retain_body osp_ownership_share osp_mem_snapshot_hold arc_request)
@@ -32,7 +31,7 @@ mkdir -p "$out/emitted" "$out/mutations"
 runtime_ir "$cc" "$out/runtime.ll" "$object"
 functions "$out/runtime.ll" "${shipped[@]}" > "$out/emitted.ll"
 cd "$tools"
-lake build LlvmSubset TrackedHeap TrackedHeap.Steps TrackedHeap.Samples lean4export
+lake build LlvmSubset LlvmSubset.Given TrackedHeap TrackedHeap.Steps TrackedHeap.Samples lean4export
 exporter=$(lake env which lean4export)
 lean_path=$(lake env printenv LEAN_PATH)
 

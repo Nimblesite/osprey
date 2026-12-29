@@ -9,7 +9,7 @@ record, the new buffer, and `put`, `take` and `front` whole, with the read and
 the write of the cell ([MATH-CODE-CELLS]). `fiber_channels.h` holds a channel's
 buffer as that record and changes it only by assigning what `put` and `take`
 answer. A put with no room and a take with nothing buffered change nothing, so
-no order of puts and takes is left to the C. `ChannelRulesProofs.lean` proves
+no order of puts and takes is left to the C. `ChannelRulesProofs.lean` states
 that every sequence of them answers as a first-in, first-out queue does.
 
 Not proved: the generator that writes the C (`osprey-lean`), the C compiler,

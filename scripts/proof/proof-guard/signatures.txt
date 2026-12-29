@@ -3,8 +3,8 @@
 # its own, a patch in signed-breaks/ that changes the code and nothing else. The theorem has to become false on both, on
 # every run of CI. The signer commits its own line.
 # signer: the id of the signing session, the same as on the commit that adds the line. No session that wrote on the proof file or on the code may sign.
-# hashes: what the theorem says, and every shipped definition it speaks of, both as Lean holds them. For compiled code: the two whole files.
-# break: a patch in signed-breaks/ that changes shipped code and nothing else, and compiles. All patches for one theorem make different code.
+# hashes: what the theorem says, and every shipped definition it speaks of, both as Lean holds them. For compiled code: the whole translated module.
+# break: a patch in signed-breaks/ that changes shipped code and nothing else, and compiles. For compiled code: its source [PROOF-GUARD-SIGNED-IR]. All patches for one theorem make different code.
 # input: the arguments for which the break changes the answer, such as `23456 7`. For a claim about calls one after the other: every input of
 #   the claim in order, a number for each field, a flag as 1 or 0, a choice as the number of its constructor from zero, a list as its length and then its items.
 # proves: what holds for the shipped code. valid: what links it to the code, which break falsifies it, which junk code it catches.

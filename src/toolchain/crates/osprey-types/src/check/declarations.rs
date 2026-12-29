@@ -180,10 +180,11 @@ impl Checker {
         }
         // Implements [MULTI-DECL].
         for operation in operations {
-            let message = operation
-                .modifier_error(name, stage)
-                .or_else(|| abort_result_error(name, operation));
-            if let Some(message) = message {
+            let mut messages = operation.modifier_errors(name, stage);
+            if messages.is_empty() {
+                messages.extend(abort_result_error(name, operation));
+            }
+            for message in messages {
                 self.record_err(TypeError::new(message), operation.position.or(position));
             }
         }

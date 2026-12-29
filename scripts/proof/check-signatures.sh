@@ -12,6 +12,7 @@ root=${PROOF_ROOT:-$(cd "$(dirname "$0")/../.." && pwd)}
 here=$(cd "$(dirname "$0")" && pwd)
 source "$here/compiled-proofs.sh"
 signatures=scripts/proof/proof-guard/signatures.txt list="$guard/signatures.txt" signed="$work/signatures"
+translator=src/osprey/examples/proof/ir_lean
 base=$(git -C "$root" merge-base refs/remotes/origin/main HEAD) || { echo "check-signatures: without origin/main nobody can tell who signed" >&2; exit 2; }
 
 void() { echo "$1"; exit 0; }
@@ -104,38 +105,40 @@ ordinary() {
     [ "$(BC_LINE_LENGTH=0 bc <<< "n = $size; p = 1; while (p < n) p = p * 2; r = 1; if (n < 2) r = 0; if (p == n) r = 0; if (n > 100) if (p == n + 1) r = 0; r")" = 1 ] || return 1
   done
 }
-# only_flags FUNCTION CODE: whether everything that the function takes is a flag, as Lean holds its type in the code of the claim.
-only_flags() {
-  local type=${2#*"$1 : "}
-  [ "$type" != "$2" ] || return 1
-  [[ ${type%% := *} =~ ^(Bool\ -\>\ )+[^\>]+$ ]]
-}
 asks() { LEAN_SYSROOT=$sysroot LD_LIBRARY_PATH=$sysroot/lib/lean LEAN_PATH="$1:$kit/lib" "$kit/bin/breaks" "${@:2}"; }
 
-# broken PATCH INPUT FOLDER: the shipped source with the patch, compiled behind walls beside the proof. Prints the hash of that code; fails with the reason.
+# broken PATCH INPUT FOLDER: the shipped code with the patch, compiled behind walls beside the proof. Prints the hash of that code; fails with the reason.
+# Compiled code comes from signed_code in compiled-proofs.sh, which had the compiler: the patched source, compiled as the release is and translated.
 broken() {
-  local patch=$1 input=$2 dir=$3 module before after said
-  module=$(basename "$source" .lean)
+  local patch=$1 input=$2 dir=$3 code="$3/tree/$source" before after said
   case "$patch" in scripts/proof/proof-guard/signed-breaks/*..*) ;; scripts/proof/proof-guard/signed-breaks/*.patch) said=yes ;; esac
   [ "${said:-}" = yes ] && [ -f "$root/$patch" ] || { echo "its break is no patch in signed-breaks/"; return 1; }
   mkdir -p "$dir/tree/$(dirname "$source")"
-  cp "$root/$source" "$dir/tree/$source"
-  [ "$(git -C "$root" apply --numstat "$root/$patch" 2> /dev/null | cut -f3)" = "$source" ] || { echo "its break has to apply to $source and to nothing else"; return 1; }
-  (cd "$dir/tree" && patch -sp1 -F0 < "$root/$patch") > "$dir/log" 2>&1 || { echo "its break does not apply to the code as it is"; return 1; }
-  "$kit/rebuild.sh" "$dir/built" 1 "$module=$dir/tree/$source" "${beside[@]}" > "$dir/modules" 2> "$dir/log" || { echo "the broken code does not compile"; return 1; }
+  if [ -n "$gate" ]; then
+    said="$verdicts/$proof_name.signed/$(basename "$patch" .patch)" code="$dir/tree/$module.lean"
+    [ -s "$said.lean" ] || { cat "$said.why" 2> /dev/null || echo "its break was not compiled in this run"; return 1; }
+    cp "$said.lean" "$code"
+  else
+    cp "$root/$source" "$code"
+    [ "$(git -C "$root" apply --numstat "$root/$patch" 2> /dev/null | cut -f3)" = "$source" ] || { echo "its break has to apply to $source and to nothing else"; return 1; }
+    (cd "$dir/tree" && patch -sp1 -F0 < "$root/$patch") > "$dir/log" 2>&1 || { echo "its break does not apply to the code as it is"; return 1; }
+  fi
+  "$kit/rebuild.sh" "$work/rebuilt" 1 "$module=$code" "${beside[@]}" > "$dir/modules" 2> "$dir/log" || { echo "the broken code does not compile"; return 1; }
   # The proof as its source says it, over the broken code: the theorem is asked again, not proved again.
   cp -R "$shipped" "$dir/on"
   cp --remove-destination "$(awk -F'\t' -v module="$module" '$1 == module { print $2 }' "$dir/modules")" "$dir/on/${module//.//}.olean"
   before=$(asks "$shipped" --answer "$input" "$module" "$function" 2> "$dir/log") || { echo "$function does not answer for $input"; return 1; }
+  cut -f1 <<< "$before" > "$dir/types"
   after=$(asks "$dir/on" --answer "$input" "$module" "$function" 2> "$dir/log") || { echo "the broken $function does not answer for $input"; return 1; }
   [ "$before" != "$after" ] || { echo "its break does not change the answer of $function for $input"; return 1; }
   said=$(asks "$dir/on" ${input:+--near "$input"} "$proof_name" "$function" "$theorem" 2> "$dir/log") || { echo "Lean cannot work out the theorem on the broken code: $(tail -1 "$dir/log")"; return 1; }
+  [ -n "$said" ] || { echo "the theorem does not name $function"; return 1; }
   [ "${said%%$'\t'*}" = false ] || { echo "the theorem stays true on the broken code for the signature's own input $input"; return 1; }
-  hash "$(without_comments "$dir/tree/$source")"
+  hash "$(without_comments "$code")"
 }
 
 one() {
-  local line fields claim dir reader authors code lazy_code kind other brought
+  local line fields claim dir reader authors code lazy_code kind other brought gate module sources=()
   line=$(sed -n "$1p" "$list") fields=$(rows - <<< "$line")
   [ "$(awk -F' [|] ' '{ print NF }' <<< "$fields")" -ge 11 ] || void "its line does not have every field"
   IFS=$'\t' read -r name function signer proof_hash code_hash patch input lazy given proves valid adds < <(sed 's/ | /\t/g; s/\t\t/\t \t/g' <<< "$fields")
@@ -154,11 +157,23 @@ one() {
   ! grep -qxF "restates"$'\t'"$theorem"$'\t' "$answer" || [[ $adds == adds:?* ]] || void "the theorem looks like its definition written again, and the signature does not say what it adds"
   [ "$(xargs <<< "${given#given:}")" = none ] || void "it names something that the theorem assumes, and a theorem that counts assumes nothing"
   [ "$(wc -w <<< "${proves#proves:}")" -ge 8 ] && [ "$(wc -w <<< "${valid#valid:}")" -ge 8 ] || void "its comment explains nothing"
-  source=$(path_of "$proof_name" 3)
-  [[ $source == *.lean ]] || void "nothing here can break compiled code again yet, so no signature about it holds"
+  gate=$(gate_of "$proof_name")
+  if [ -n "$gate" ]; then
+    module=${gate#*$'\t'}
+    [ ! -s "$verdicts/$proof_name.signed/sources" ] || mapfile -t sources < "$verdicts/$proof_name.signed/sources"
+    source=${sources[0]:-}
+  else
+    source=$(path_of "$proof_name" 3)
+    [[ $source != *.lean ]] || sources=("$source")
+    module=$(basename "$source" .lean)
+  fi
+  [ ${#sources[@]} -gt 0 ] || void "nothing here says which source its code comes from"
   authors=$(wrote "$proof") || void "$authors"
-  other=$(wrote "$source") || void "$other"
-  [[ "$authors $other" != *"$signer"* ]] || void "the signer wrote on the proof or on the code"
+  for other in "${sources[@]}"; do
+    other=$(wrote "$other") || void "$other"
+    authors="$authors $other"
+  done
+  [[ $authors != *"$signer"* ]] || void "the signer wrote on the proof or on the code"
   # Who brought the line: the newest commit of this branch that did, or else main, where that was checked before it merged.
   brought=$(turns "$line" | head -1)
   if [ -n "$brought" ]; then [ "$(by "$brought")" = "$signer" ] || void "another session committed it"
@@ -169,17 +184,24 @@ one() {
       [ "$reader" = "$root/$source" ] || git -C "$root" diff --quiet "${brought:-$base}" -- "$reader" || void "${reader#"$root/"}, on which its reading of the text rests, has changed since"
     done < <(reached=""; stands_on "$root/$proof")
   fi
+  # What compiled code means is what the library under the proof says each instruction does, and what the translator makes of it. The signer vouched for both
+  # as they were then [PROOF-GUARD-MACHINE].
+  if [ -n "$gate" ]; then
+    mapfile -t beside < <(reached=""; stands_on "$verdicts/$proof_name.signed/$(basename "$patch" .patch).lean" 2> /dev/null)
+    while IFS= read -r reader; do
+      git -C "$root" diff --quiet "${brought:-$base}" -- "$reader" || void "${reader#"$root/"}, on which the meaning of the compiled code rests, has changed since"
+    done < <(printf '%s\n' "${beside[@]#*=}" "$root/$translator" | grep .)
+  else mapfile -t beside < <(reached=""; stands_on "$root/$source"); fi
   ulimit -s 512000 2> /dev/null || true
   rm -rf "${dir:?}"
   mkdir -p "$dir"
-  basename "$source" .lean > "$dir/module"
-  mapfile -t beside < <(reached=""; stands_on "$root/$source")
+  echo "$module" > "$dir/module"
   shipped="$verdicts/$proof_name.clean"
   code=$(broken "$patch" "$input" "$dir/break") || void "$code"
   lazy=${lazy#lazy: }
   lazy_code=$(broken "${lazy%% *}" "$([[ $lazy != *' '* ]] || echo "${lazy#* }")" "$dir/lazy") || void "its lazy code: $lazy_code"
   # No number is ordinary for a function of flags alone: its breaks have to change different answers, counting the lazy ones.
-  if only_flags "$function" "$(cut -f4 <<< "$claim")"; then kind=flags; elif ordinary "$input"; then kind=ordinary; else kind=chosen; fi
+  if [[ $(cat "$dir/break/types") =~ ^(Bool|i1)( (Bool|i1))*$ ]]; then kind=flags; elif ordinary "$input"; then kind=ordinary; else kind=chosen; fi
   printf 'ok\t%s\t%s\t%s\t%s\n' "$code" "$lazy_code" "$kind" "$([[ $lazy != *' '* ]] || xargs <<< "${lazy#* }")"
 }
 

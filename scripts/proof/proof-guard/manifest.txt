@@ -21,6 +21,8 @@ src/toolchain/crates/osprey-codegen/src/c_struct/layout_math.lean | source | src
 src/toolchain/benchmarks/proof/tools/LayoutMathProofs.lean | proof | src/toolchain/crates/osprey-codegen/src/c_struct/layout_math.lean | _test_layout_proofs
 src/toolchain/crates/osprey-types/src/arithmetic/fold_math.lean | source | src/toolchain/crates/osprey-types/src/arithmetic.rs |
 src/toolchain/benchmarks/proof/tools/FoldMathProofs.lean | proof | src/toolchain/crates/osprey-types/src/arithmetic/fold_math.lean | _test_fold_proofs
+src/toolchain/crates/osprey-ast/src/modifier_rules.lean | source | src/toolchain/crates/osprey-ast/src/signature.rs |
+src/toolchain/benchmarks/proof/tools/ModifierRulesProofs.lean | proof | src/toolchain/crates/osprey-ast/src/modifier_rules.lean | _test_modifier_rules_proofs
 src/toolchain/crates/osprey-types/src/type_rules.lean | source | src/toolchain/crates/osprey-types/src/ty.rs |
 src/toolchain/crates/osprey-lean/src/sorted_map.lean | lemmas | sorted_map | _test_type_rules_proofs
 src/toolchain/benchmarks/proof/tools/TypeFacts.lean | lemmas | TypeFacts | _test_type_rules_proofs
@@ -157,6 +159,7 @@ src/toolchain/benchmarks/proof/tools/LlvmSubset/Steps.lean | lemmas | LlvmSubset
 src/toolchain/benchmarks/proof/tools/LlvmSubset/StringRuntime.lean | lemmas | LlvmSubset.StringRuntime | _test_gate_llvm-table
 src/toolchain/benchmarks/proof/tools/LlvmSubset/Syntax.lean | lemmas | LlvmSubset.Syntax | _test_gate_llvm-table
 src/toolchain/benchmarks/proof/tools/LlvmSubset/Tactic.lean | lemmas | LlvmSubset.Tactic | _test_gate_llvm-table
+src/toolchain/benchmarks/proof/tools/LlvmSubset/Given.lean | lemmas | LlvmSubset.Given | _test_gate_llvm-table
 src/toolchain/benchmarks/proof/tools/LlvmSubset/Words.lean | lemmas | LlvmSubset.Words | _test_gate_llvm-table
 src/toolchain/benchmarks/proof/tools/OwnershipLedger.lean | lemmas | OwnershipLedger | _test_gate_llvm-table
 src/toolchain/benchmarks/proof/tools/EmittedArcHeap.lean | lemmas | EmittedArcHeap | _test_gate_arc-ir-lean

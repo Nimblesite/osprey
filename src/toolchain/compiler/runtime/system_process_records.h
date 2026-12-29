@@ -7,7 +7,7 @@
 
 // The one lock of the process table [BUILTIN-PROCESS-LOCK]. Clang checks every
 // path (-Werror=thread-safety): a function that reads or writes the table
-// without holding `process_mutex` does not compile, so the proved steps run one
+// without holding `process_mutex` does not compile, so the generated steps run one
 // at a time.
 #if defined(__clang__)
 #pragma clang diagnostic error "-Wthread-safety-analysis"
@@ -53,9 +53,9 @@ enum { MONITOR_RUNNING, MONITOR_JOINING, MONITOR_JOINED };
 // [MATH-CODE-CELLS]: a lookup, a claim, a place and a release, with every read
 // and write of a slot. `process_at`, `claim_process_id`, `place_process` and
 // `release_handle` only keep what the steps answer; nothing else writes the table.
-// `ProcessTableProofs.lean` proves that no order of claims, places and releases
+// `ProcessTableProofs.lean` states that no order of claims, places and releases
 // lets a released handle reach a record again.
-_Static_assert(MAX_PROCESSES == OSP_TABLE_SLOTS, "the proved table size is the runtime's");
+_Static_assert(MAX_PROCESSES == OSP_TABLE_SLOTS, "the table size of process_table.lean is the runtime's");
 
 // Only for a handle of 1 or more: a lower number has no slot.
 static size_t process_slot(int64_t process_id) {

@@ -317,7 +317,7 @@ _test_proof_guard:
 # interval rules of `@osprey/bounded`, and the compiler's own C record arithmetic and constant folding ([MATH-CODE-RUST]), and the
 # checked arithmetic of every program ([MATH-CODE-LLVM]). Each imports the file
 # that the shipped code is generated from.
-.PHONY: _test_overwatch_proofs _test_interval_proofs _test_interval_hull_proofs _test_layout_proofs _test_type_rules_proofs _test_positivity_proofs _test_fold_proofs _test_list_cursor_math_proofs _test_checked_math_proofs _test_exact_arithmetic_proofs _test_divisor_math_proofs _test_compare_code_proofs _test_wide_math_proofs _test_arc_count_proofs _test_list_rules_proofs _test_process_rules_proofs _test_process_table_proofs _test_host_rules_proofs _test_deadline_rules_proofs _test_wait_rules_proofs _test_channel_rules_proofs _test_gpu_fault_rules_proofs
+.PHONY: _test_overwatch_proofs _test_interval_proofs _test_interval_hull_proofs _test_layout_proofs _test_modifier_rules_proofs _test_type_rules_proofs _test_positivity_proofs _test_fold_proofs _test_list_cursor_math_proofs _test_checked_math_proofs _test_exact_arithmetic_proofs _test_divisor_math_proofs _test_compare_code_proofs _test_wide_math_proofs _test_arc_count_proofs _test_list_rules_proofs _test_process_rules_proofs _test_process_table_proofs _test_host_rules_proofs _test_deadline_rules_proofs _test_wait_rules_proofs _test_channel_rules_proofs _test_gpu_fault_rules_proofs
 _test_overwatch_proofs:
 	bash scripts/proof/source-proofs.sh overwatch src/osprey/packages/overwatch/src/score_math.lean ScoreMathProofs.lean
 # The list runtime's ownership and bounds rules: the theorems, 45 wrong rules that each have
@@ -365,6 +365,8 @@ _test_interval_proofs:
 	bash scripts/proof/source-proofs.sh intervals src/osprey/packages/bounded/src/interval_math.lean IntervalMathProofs.lean Int64Facts.lean
 _test_interval_hull_proofs:
 	bash scripts/proof/source-proofs.sh interval-hull src/osprey/packages/bounded/src/interval_hull.lean IntervalHullProofs.lean Int64Facts.lean
+_test_modifier_rules_proofs:
+	bash scripts/proof/source-proofs.sh modifier-rules src/toolchain/crates/osprey-ast/src/modifier_rules.lean ModifierRulesProofs.lean
 _test_type_rules_proofs:
 	bash scripts/proof/source-proofs.sh type-rules src/toolchain/crates/osprey-types/src/type_rules.lean TypeRulesProofs.lean src/toolchain/crates/osprey-lean/src/sorted_map.lean TypeFacts.lean
 _test_positivity_proofs:
@@ -558,7 +560,7 @@ _test_rust_agrees_with_lean:
 _test_c_agrees_with_lean:
 	SOURCE=src/toolchain/crates/osprey-lean/tests/c_cases.lean bash scripts/proof/rules-agree.sh c_cases t_ static 880
 
-# [MATH-CODE-TREE-AGREES] The same for the sources over types, lists and maps: the checker's own two, then the shapes and
+# [MATH-CODE-TREE-AGREES] The same for the sources over types, lists and maps: the checker's own two, the rules for operation modifiers, the shapes and
 # reading traps in tree_cases.lean, then each shape that once came out wrong. A planted change has to fail.
 CHECKER_TREES := src/toolchain/crates/osprey-types/src
 COMPARE_CODE := src/toolchain/crates/osprey-codegen/src/expr
@@ -569,6 +571,7 @@ _test_trees_agree_with_lean:
 	  bash scripts/proof/trees-agree-with-lean.sh agree-positivity Ty=Type $(CHECKER_TREES)/effect_rows/positivity.lean $(CHECKER_TREES)/type_rules.lean; \
 	  bash scripts/proof/trees-agree-with-lean.sh agree-tree-cases - src/toolchain/crates/osprey-lean/tests/tree_cases.lean; \
 	done
+	bash scripts/proof/trees-agree-with-lean.sh agree-modifier-rules - src/toolchain/crates/osprey-ast/src/modifier_rules.lean
 	bash scripts/proof/trees-agree-with-lean.sh agree-compare-code - $(COMPARE_CODE)/compare_code.lean $(COMPARE_CODE)/ast_node.lean
 	bash scripts/proof/tree-holes.sh
 	@if PLANT='s/any\(\|/all(|/' bash scripts/proof/trees-agree-with-lean.sh agree-tree-plant Ty=Type $(CHECKER_TREES)/type_rules.lean 2>&1 | grep -q "does not answer what Lean answers"; then \
@@ -605,6 +608,8 @@ MUTANTKIT ?= $(CURDIR)/target/proof/kit
 # _mutantkit: MutantKit judges every proof, or the share PART=2/6 of them, from scratch [PROOF-GUARD-MUTANTKIT]. _mutantkit_verdict reads what all shares found out and says which theorems count.
 _mutantkit:
 	MUTANTKIT="$(MUTANTKIT)" bash scripts/proof/compiled-proofs.sh --judge ./$(BIN) $(or $(PART),1/1)
+	@# The share with the host rules also shows that bad signatures on compiled code are refused: only here are the compiler and that proof's verdict together.
+	@! test -s target/proof/mutantkit/EmittedHostRules.answer || MUTANTKIT="$(MUTANTKIT)" bash scripts/proof/source-breaks.sh --signed ./$(BIN)
 
 _mutantkit_verdict:
 	MUTANTKIT="$(MUTANTKIT)" bash scripts/proof/compiled-proofs.sh --verdict

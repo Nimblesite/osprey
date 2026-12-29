@@ -3,7 +3,7 @@
 
 For `x / 8` the compiler leaves out the branch to a fault that cannot happen. It
 asks these definitions, written into `osprey-codegen` by its build, and leaves a
-branch out only where the answer is false. `DivisorMathProofs.lean` proves that a branch
+branch out only where the answer is false. `DivisorMathProofs.lean` states that a branch
 is left out exactly when no 64-bit dividend can reach it. Narrower divisions keep theirs.
 -/
 

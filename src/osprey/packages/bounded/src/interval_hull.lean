@@ -2,7 +2,7 @@
   The rules of `@osprey/bounded` for the numbers two intervals hold together, and for
   `min`, `max` and `shiftRight` ([CORRECT-BY-CONSTRUCTION], [MATH-CODE]). `osprey math`
   compiles this file into `bounded::IntervalHull`; the checker runs no other copy.
-  `src/toolchain/benchmarks/proof/tools/IntervalHullProofs.lean` proves what each rule
+  `src/toolchain/benchmarks/proof/tools/IntervalHullProofs.lean` states what each rule
   answers, for every `int`. An interval is its two ends, both included.
 -/
 

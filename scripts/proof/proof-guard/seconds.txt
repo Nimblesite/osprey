@@ -1,5 +1,6 @@
 # How long MutantKit took over each proof file on one of GitHub's machines, in seconds. It only shares the files out over the jobs, so an old figure
 # makes a job longer and changes no verdict. A file that is not here is taken for 200. The figures are in `times.*` of the artifacts `mutantkit-part-*`.
+# EmittedHostRules has 150 more for source-breaks.sh --signed, which runs beside it.
 ArcCountProofs 32
 BoundedRulesProofs 25
 ChannelRulesProofs 161
@@ -25,7 +26,7 @@ EmittedFlagPairs 119
 EmittedFlagPairsWasm 165
 EmittedFlatListGrowth 85
 EmittedFlatListRules 77
-EmittedHostRules 57
+EmittedHostRules 207
 EmittedLinuxDeadline 104
 EmittedListFusion 99
 EmittedListRules 106
@@ -55,6 +56,7 @@ IntervalMathProofs 796
 LayoutMathProofs 25
 ListCursorMathProofs 11
 ListRulesProofs 153
+ModifierRulesProofs 18
 OwnershipRecord 110
 PositivityProofs 147
 ProcessRulesProofs 12

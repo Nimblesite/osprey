@@ -6,7 +6,7 @@
 //! refuses what it knows it cannot translate. The translation itself is not
 //! proved: `make _test_rust_agrees_with_lean` runs Lean and the generated Rust
 //! on the same chosen inputs and compares every answer. It depends on no
-//! compiler crate, so every compiler crate can build its proven code with it.
+//! compiler crate, so every compiler crate can build its generated code with it.
 
 mod agree;
 mod c;

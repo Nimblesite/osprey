@@ -19,6 +19,7 @@ tools="$root/src/toolchain/benchmarks/proof/tools"
 guard="$root/scripts/proof/proof-guard"
 work="$root/target/proof/compiled"
 verdicts="$root/target/proof/mutantkit"
+gates="$root/scripts/proof/compiled-proofs.txt"
 kit=${MUTANTKIT:-/opt/mutantkit}
 ELAN_TOOLCHAIN=$(cat "$tools/lean-toolchain")
 export ELAN_TOOLCHAIN
@@ -68,8 +69,11 @@ fitting() {
   echo $((${fit:-$cores} < cores ? ${fit:-$cores} : cores))
 }
 
-# emit OSPREY OUT PROGRAM MEMORY [wasm32]: the IR a compiler makes of an Osprey program, for this machine or for wasm32.
-emit() { "$1" "$root/$3" --llvm "--memory=$4" "--target=${5:-native}" > "$2"; }
+# emit OSPREY OUT PROGRAM MEMORY [wasm32]: the IR a compiler makes of an Osprey program, for this machine or for wasm32. TREE is a broken copy to take it from.
+emit() { "$1" "${TREE:-$root}/$3" --llvm "--memory=$4" "--target=${5:-native}" > "$2"; }
+
+# gate_of PROOF: the line of compiled-proofs.txt that holds a proof about compiled code; empty for one about a Lean source.
+gate_of() { rows "$gates" | awk -F' [|] ' -v proof="$1" '{ n = split($5, one, " "); for (i = 1; i <= n; i++) if (one[i] == proof && !seen++) print $1 "\t" $2 }'; }
 
 # why LOG: the first complaint in it, on one line.
 why() { (grep -m1 -E 'error|REFUSED|FAILED' "$1" || tail -1 "$1") | sed "s|$root/||g"; }
@@ -77,7 +81,7 @@ why() { (grep -m1 -E 'error|REFUSED|FAILED' "$1" || tail -1 "$1") | sed "s|$root
 [ "${BASH_SOURCE[0]}" = "$0" ] || return 0
 source "$here/release-ir.sh"
 source "$here/ir-import.sh"
-gates="$root/scripts/proof/compiled-proofs.txt" ir_lean="$work/ir_lean" mlir_bin=${MLIR_BIN:-}
+ir_lean="$work/ir_lean" mlir_bin=${MLIR_BIN:-}
 
 # build FOLDER
 build() {
@@ -103,7 +107,7 @@ compiled() {
   local subject=$1 out=$2 words
   read -ra words <<< "$subject"
   if [[ ${words[0]} == bin/* ]]; then
-    subject_ir "$out/shipped.ll" "$subject"
+    subject_ir "$out/shipped.ll" "$subject" "${TREE:-$root}"
   else
     emit "$osprey" "$out/shipped.ll" "${words[@]}"
   fi
@@ -149,6 +153,54 @@ shipped() {
   fi
 }
 
+# sources SUBJECT: the files of ours that hold the code of a gate: the program, or the C file of the object and each Lean file that a header under it is
+# generated from [MATH-CODE-C]. Who wrote on one of them can't sign, and a signer's break changes these and nothing else.
+sources() {
+  local words folder=src/toolchain/compiler name
+  read -ra words <<< "$1"
+  if [[ ${words[0]} != bin/* ]]; then git -C "$root" ls-files -- "${words[0]}"; return; fi
+  mapfile -t words < <(runtime_object_command "${words[0]}")
+  echo "$folder/${words[-1]}"
+  (cd "$root/$folder" && "${OSPREY_PROOF_CLANG:-cc}" -MM "${words[@]}") | tr -s ' \\' '\n' | sed -nE 's#^(.*/)?([^/]+)\.h$#\2#p' | while read -r name; do
+    name="$folder/runtime/${name%_gen}.lean"
+    [ ! -f "$root/$name" ] || echo "$name"
+  done | sort -u
+}
+
+# rebroken GATE PATCH FOLDER: the code of a gate once more, from sources with a signer's patch, compiled by the same command and translated. Fails with the reason.
+rebroken() {
+  local gate=$1 patch=$2 out=$3 subject changed file runtime=src/toolchain/compiler/runtime
+  subject=$(field "$gate" 3)
+  mkdir -p "$out/tree" "$out/emitted"
+  changed=$(git -C "$root" apply --numstat "$root/$patch" 2> /dev/null | cut -f3)
+  if [ -z "$changed" ] || grep -vxFf <(sources "$subject") <<< "$changed" > /dev/null; then echo "its break has to apply to the code and to nothing else: $(sources "$subject" | paste -sd' ')"; return 1; fi
+  { sources "$subject"; [[ $subject != bin/* ]] || (cd "$root" && printf '%s\n' "$runtime"/*.[ch]); } | while read -r file; do
+    mkdir -p "$out/tree/$(dirname "$file")"
+    cp "$root/$file" "$out/tree/$file"
+  done
+  (cd "$out/tree" && patch -sp1 -F0 < "$root/$patch") > "$out/log" 2>&1 || { echo "its break does not apply to the code as it is"; return 1; }
+  while read -r file; do
+    [[ $file != *.lean ]] || make -s --no-print-directory -C "$root" _runtime_header FROM="$out/tree/$file" >> "$out/log" 2>&1 || { echo "the broken $file gives no C: $(why "$out/log")"; return 1; }
+  done <<< "$changed"
+  (TREE="$out/tree"; compiled "$subject" "$out") >> "$out/log" 2>&1 || { echo "the broken code does not compile"; return 1; }
+  (subject "$gate" "$out/shipped.ll" "$out/emitted") >> "$out/log" 2>&1 || { echo "the broken code cannot be translated: $(why "$out/log")"; return 1; }
+}
+
+# signed_code PROOF: what check-signatures.sh needs of a proof about compiled code, in PROOF.signed, while the compiler is at hand: `sources`, the files that
+# hold the code, and for each patch NAME.patch that a signature brings NAME.lean, the broken code translated, or NAME.why.
+signed_code() {
+  local gate patch out="$verdicts/$1.signed" module name said
+  gate=$(gate_of "$1") module=${gate#*$'\t'} gate=${gate%%$'\t'*}
+  [ -n "$gate" ] || return 0
+  mkdir -p "$out"
+  sources "$(field "$gate" 3)" > "$out/sources"
+  rows "$guard/signatures.txt" | awk -F' [|] ' -v proof="$(path_of "$1" 1)#" 'index($1, proof) == 1 { print $6; sub(/^lazy: */, "", $8); sub(/ .*/, "", $8); print $8 }' | sort -u | while read -r patch; do
+    name=$(basename "$patch" .patch)
+    [ "$patch" = "scripts/proof/proof-guard/signed-breaks/$name.patch" ] && [ -f "$root/$patch" ] || continue
+    if said=$(rebroken "$gate" "$patch" "$work/signed-code/$1/$name"); then cp "$work/signed-code/$1/$name/emitted/$module.lean" "$out/$name.lean"; else echo "$said" > "$out/$name.why"; fi
+  done
+}
+
 # listed [N/M]: the file that takes longest goes first, each to the share with the least work so far.
 listed() {
   local part=${1:-1/1} path
@@ -158,9 +210,6 @@ listed() {
     { least = 1; for (i = 2; i <= parts; i++) if (load[i] < load[least]) least = i
       load[least] += $2; if (least == part) print $1 }'
 }
-
-# gate_of PROOF: the line of compiled-proofs.txt that holds a proof about compiled code; empty for one about a Lean source.
-gate_of() { rows "$gates" | awk -F' [|] ' -v proof="$1" '{ n = split($5, one, " "); for (i = 1; i <= n; i++) if (one[i] == proof && !seen++) print $1 "\t" $2 }'; }
 
 # row PROOF: its line for MutantKit's judge-list.sh.
 row() {
@@ -195,6 +244,8 @@ judge() {
     "$osprey" "$root/src/osprey/examples/proof/ir_lean" --compile --quiet --no-warnings -o "$ir_lean"
     bash "$0" --shipped "$osprey" "$ir_lean" "${compiled[@]}"
   fi
+  rm -rf "${work:?}/signed-code"
+  printf '%s\n' "${proofs[@]}" | xargs -P "$(fitting 3)" -I{} bash "$0" --signed "$osprey" "$ir_lean" {}
   for proof in "${proofs[@]}"; do row "$proof"; done > "$work/rows"
   [ -s "$work/rows" ] || return 0
   (cd "$root" && MUTANTKIT_CRUSH="$kit/crush.sh" ANSWERS="$verdicts" bash "$kit/judge-list.sh" "$work/rows" "$verdicts" "$(fitting 4)")
@@ -280,6 +331,7 @@ case "${1:-}" in
   --verdict) verdict ;;
   --build) build "$2" ;;
   --one) osprey=$2 ir_lean=$3; shipped "$4" ;;
+  --signed) osprey=$2 ir_lean=$3; signed_code "$4" ;;
   --shipped)
     osprey=$2 ir_lean=$3
     shift 3
