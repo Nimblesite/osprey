@@ -7,6 +7,8 @@ work="$root/target/proof/compiled"
 answers="$root/target/proof/answers"
 ELAN_TOOLCHAIN=$(cat "$tools/lean-toolchain")
 export ELAN_TOOLCHAIN
+# [PROOF-GUARD-COMPILES] From here on `lean` and `lake` ask what a file of ours runs before they compile it.
+PATH="$root/scripts/proof/asked:$PATH"
 lean_path=$(cd "$tools" && lake env printenv LEAN_PATH)
 
 # fitting GIGABYTES: how many checks that each take so much memory this machine has room for, and never more than its cores. The
@@ -69,13 +71,7 @@ question() {
   library=$(modules lemmas) unfit=$(modules 'tool fixture condemned explanatory')
   prove "$proof" "$dir" > "$dir/$proof.log" 2>&1 || status=$?
   [ "$status" -le 128 ] || killed "$proof"
-  if [ "$status" -ne 0 ]; then
-    unproven "$proof" "Lean does not accept it for the shipped code: $(why "$dir/$proof.log")$note"
-    return
-  fi
-  LEAN_PATH="$dir:$lean_path" lean --run "$guard/Compiles.lean" "$tools/$proof.lean" > "$dir/$proof.audit" 2>&1 || status=$?
-  [ "$status" -le 128 ] || killed "$proof"
-  if [ "$status" -ne 0 ]; then unproven "$proof" "the auditor refuses it: $(head -1 "$dir/$proof.audit")"; return; fi
+  if [ "$status" -ne 0 ]; then unproven "$proof" "$(refusal "$dir/$proof.log" "Lean does not accept it for the shipped code")$note"; return; fi
   LEAN_PATH="$dir:$lean_path" PROOF_GUARD_LEMMAS="$answers" lean --run "$guard/Audit.lean" \
     "proves:$proof:$module:$library:$unfit" > "$dir/$proof.audit" 2>&1 || status=$?
   [ "$status" -le 128 ] || killed "$proof"
@@ -87,6 +83,9 @@ killed() { echo "own-check: Lean was stopped while it checked $1, so this run sa
 
 # why LOG: the first complaint in it, on one line.
 why() { (grep -m1 -E 'error|none of its|REFUSED|FAILED' "$1" || tail -1 "$1") | sed "s|$root/||g"; }
+
+# refusal LOG REASON: why nothing was compiled: a file of ours runs code of its own while Lean compiles it, or else the reason.
+refusal() { if grep -q '^proof-guard: ' "$1"; then echo "the auditor refuses it: $(grep -m1 '^proof-guard: ' "$1" | sed "s|$root/||g")"; else echo "$2: $(why "$1")"; fi; }
 
 # asked PROOF: the theorems that the auditor found sound and about the code.
 asked() { sed -n 's/^about\t\([^\t]*\).*/\1/p' "$answers/$1.answer" | paste -sd' ' -; }

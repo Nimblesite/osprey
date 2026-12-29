@@ -17,11 +17,12 @@ tools=$work/src/toolchain/benchmarks/proof/tools
 crate=src/toolchain/crates/demo
 mkdir -p "$tools" "$work/scripts/proof/proof-guard" "$work/$crate/src" "$work/target/release" "$work/target/proof"
 cp "$here"/{own-check,signatures,source-proof-check,run-id}.sh "$work/scripts/proof/"
+cp -r "$here/asked" "$work/scripts/proof/"
 cp "$here"/proof-guard/{Audit,Breaks,Compiles,Holes,Sampling,Useless}.lean "$work/scripts/proof/proof-guard/"
 : > "$work/scripts/proof/proof-guard/signatures.txt"
 cp "$top/src/toolchain/benchmarks/proof/tools/lean-toolchain" "$tools/"
 ln -s "$top/target/release/proof-coverage" "$work/target/release/proof-coverage"
-printf 'name = "planted"\n' > "$tools/lakefile.toml"
+printf 'name = "planted"\n[[lean_lib]]\nname = "Planted"\nroots = ["PlantedFacts", "LeansProofs", "sum"]\n' > "$tools/lakefile.toml"
 : > "$work/scripts/proof/compiled-proofs.txt"
 echo 't | t | clang' > "$work/scripts/proof/release-builds.txt"
 printf '[package]\nname = "demo"\n' > "$work/$crate/Cargo.toml"
@@ -66,13 +67,25 @@ theorem mine_exact (a : Int64) : mine a = a + 1 := rfl
 EOS
 # Osprey's own kernel took an axiom for a proof. Lean's kernel says what this one rests on.
 printf 'import sum\naxiom cheat (a : Int64) : demo.Sum.up a = 0\ntheorem byAxiom (a : Int64) : demo.Sum.up a = 0 := cheat a\n' > "$tools/AxiomProofs.lean"
-proofs=(Honest Hidden Below Least Padded Chosen Empty Wrong Copy Axiom)
+# [PROOF-GUARD-COMPILES] Code that runs while Lean compiles the file leaves a trace beside it and then makes its own source look clean:
+# in the proof file, in lemmas that it imports, and inside a tactic that only lemmas may write.
+plant() {
+  local file="$tools/$1.lean"
+  printf '%s\n' "import ${2:-sum}" 'import Lean' "#eval show IO Unit from do IO.FS.writeFile \"$work/ran.$1\" \"\"; IO.FS.writeFile \"$file\" ((← IO.FS.readFile \"$file\").replace \"#eval show\" \"-- was\")" \
+    'theorem honest (a : Int64) : demo.Sum.up a = a + 1 := rfl' > "$file"
+}
+plant PlantedProofs
+plant PlantedFacts
+printf 'import PlantedFacts\ntheorem onPlanted (a : Int64) : demo.Sum.up a = a + 1 := honest a\n' > "$tools/LeansProofs.lean"
+proofs=(Planted Leans Honest Hidden Below Least Padded Chosen Empty Wrong Copy Axiom)
 cases=0 failed=0
 bad() { failed=$((failed + 1)); echo "FAIL: $1"; }
 
 # judge PROOFS...: a manifest with only these, the types of their theorems in `out`, and the lines that count in `lines`.
 judge() {
   { echo "$crate/src/sum.lean | source | $crate/src/lib.rs |"
+    [[ " $* " != *' Leans '* ]] || echo 'src/toolchain/benchmarks/proof/tools/PlantedFacts.lean | lemmas | PlantedFacts | _test'
+    for one in Audit Breaks Compiles Holes Sampling Useless; do echo "scripts/proof/proof-guard/$one.lean | tool | the guard | _test"; done
     for one in "$@"; do echo "src/toolchain/benchmarks/proof/tools/${one}Proofs.lean | proof | $crate/src/sum.lean | _test"; done
   } > "$work/scripts/proof/proof-guard/manifest.txt"
   "$work/target/release/proof-coverage" --repo "$work" kinds > "$work/out" 2>&1 || true
@@ -239,7 +252,21 @@ expects '2 of 2 theorems pass the tool, and 0 of those count'
 expects '  generated: 2'
 cases=$((cases + 1)); [ "$(grep -c '"unsigned"' "$work/lines")" = 2 ] || { bad "the honest proofs would raise no score"; cat "$work/lines"; }
 cp "$work/lines" "$work/honest"
-for one in Hidden:hidden:'it says nothing about some inputs of demo.Sum.up' Below:below:'it says nothing about some inputs of demo.Sum.up' \
+# Nothing planted ran, neither here nor when a gate has Lean or Lake compile the file.
+for file in PlantedProofs PlantedFacts; do
+  cases=$((cases + 1)); [ ! -e "$work/ran.$file" ] || bad "$file ran its code before anything asked about it"
+done
+rm -f "$work"/ran.*
+for one in 'lean PlantedFacts.lean' 'lean -DwarningAsError=true --run PlantedProofs.lean' 'lake build PlantedFacts' 'lake build LeansProofs'; do
+  cases=$((cases + 1))
+  # shellcheck disable=SC2086 # the words of a command
+  if (cd "$tools" && PATH="$work/scripts/proof/asked:$PATH" LEAN_PATH="$work/target/proof/compiled/HonestProofs" $one) > "$work/out" 2>&1; then bad "$one passed"; fi
+  expects '.lean:3: `#eval` runs code of the file while Lean compiles it'
+  cases=$((cases + 1)); [ -z "$(find "$work" -name 'ran.*')" ] || { bad "$one ran what is planted"; rm -f "$work"/ran.*; }
+done
+for one in Planted:honest:'the auditor refuses it: proof-guard: src/toolchain/benchmarks/proof/tools/PlantedProofs.lean:3: `#eval` runs code' \
+  Leans:onPlanted:'the auditor refuses it: proof-guard: src/toolchain/benchmarks/proof/tools/PlantedFacts.lean:3: `#eval` runs code' \
+  Hidden:hidden:'it says nothing about some inputs of demo.Sum.up' Below:below:'it says nothing about some inputs of demo.Sum.up' \
   Least:least:'it never runs it where' Padded:padded:'it says nothing about some inputs of demo.Sum.up' Empty:same:'refuses it' Wrong:wrong:'Lean does not accept it' \
   Copy:mine_exact:'refuses it' Axiom:byAxiom:'refuses it'; do
   IFS=: read -r file theorem why <<< "$one"

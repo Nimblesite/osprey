@@ -8,6 +8,7 @@ llvm=21
 [ -z "${MLIR_BIN:-}" ] && MLIR_BIN=$(dirname "$(command -v mlir-translate || echo /missing/mlir-translate)")
 OSPREY_PROOF_CLANG=${OSPREY_PROOF_CLANG:-$(command -v "clang-$llvm" || echo "$MLIR_BIN/clang")}
 [ -x "$HOME/.elan/bin/lean" ] && PATH="$HOME/.elan/bin:$PATH"
+PATH="$root/scripts/proof/asked:$PATH" # [PROOF-GUARD-COMPILES]
 ELAN_TOOLCHAIN=$(cat "$root/src/toolchain/benchmarks/proof/tools/lean-toolchain")
 export MLIR_BIN OSPREY_PROOF_CLANG PATH ELAN_TOOLCHAIN
 

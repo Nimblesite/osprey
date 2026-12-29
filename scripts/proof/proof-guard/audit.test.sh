@@ -409,7 +409,10 @@ partial def counted (e : Expr) : Nat := match e with | .app f a => counted f + c
 partial def firsts : List Nat → Nat | [] => 0 | x :: xs => x + firsts xs
 elab "count_then_halve" : tactic => do
   if counted (← getMainTarget) > 0 then evalTactic (← `(tactic| halve))
+open Lean Elab Tactic in
+elab "just_halve" : tactic => do evalTactic (← `(tactic| halve))
 theorem tactic_even (n : Nat) : (twice n) % 2 = 0 := by count_then_halve
+theorem tactic_even_again (n : Nat) : (twice n) % 2 = 0 := by just_halve
 EOF
 export LEAN_PATH=$work
 compile() { lean -o "$1.olean" "$1.lean" > "$1.log" 2>&1 || { cat "$1.log"; echo "audit.test: $1.lean does not compile"; exit 1; }; }
@@ -434,7 +437,7 @@ audit proves:Honest:Shipped proves:Chosen:Shipped proves:Mirrors:Rules32 proves:
   || { bad "honest proofs were refused"; cat out; }
 for words in 'Honest: 3 theorems about [Shipped], 1 lemmas under them' 'theorems name 2 of 2 shipped definitions' \
   'Shipped: half is UNPROVEN: no theorem is about it' 'theorems name 1 of 2 shipped definitions' 'Model: 4 theorems about the table it prints' \
-  'the library holds 2 theorems in 1 modules, all checked again' 'Stands: 1 theorems about [Shipped]' 'Through: 1 theorems about [Shipped]' 'Tactics: 1 theorems about [Shipped]' 'Apart: 1 theorems about the table' 'Rules: 1 theorems about the table'; do
+  'the library holds 2 theorems in 1 modules, all checked again' 'Stands: 1 theorems about [Shipped]' 'Through: 1 theorems about [Shipped]' 'Tactics: 2 theorems about [Shipped]' 'Apart: 1 theorems about the table' 'Rules: 1 theorems about the table'; do
   cases=$((cases + 1)); grep -qF -- "$words" out || { bad "no '$words'"; cat out; }
 done
 # What each proof needs of the library is written down for proof-guard.sh --used.

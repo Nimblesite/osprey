@@ -1,0 +1,23 @@
+#!/usr/bin/env bash
+# [PROOF-GUARD-COMPILES] The `lake` of the proof checks: see ask.sh. `lake build` compiles a module with everything it imports, so
+# here each module of ours that is not built yet is asked and built after those it imports.
+set -euo pipefail
+source "$(dirname "${BASH_SOURCE[0]}")/ask.sh"
+seen=" "
+
+# build MODULE
+build() {
+  local module=$1 file="${1//.//}.lean" import
+  [[ $seen != *" $module "* ]] || return 0
+  seen+="$module "
+  [ -f "$file" ] || return 0
+  ! lake build --no-build "$module" > /dev/null 2>&1 || return 0
+  while read -r import; do build "$import" || return; done < <(sed -nE 's/^(public )?(meta )?import +(all +)?([^ ]+).*/\4/p' "$file")
+  LEAN_PATH="$(lake env printenv LEAN_PATH)" ask "$file" >&2 || return
+  lake build "+$module"
+}
+
+if [ "${1:-}" = build ]; then
+  for word in "${@:2}"; do case "$word" in -*) ;; *) build "$word" ;; esac; done
+fi
+exec lake "$@"

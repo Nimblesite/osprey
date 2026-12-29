@@ -59,7 +59,7 @@ prepare() {
   : > "$out/list"
   if only_explains "$proofs"; then return; fi
   if ! prove "$name" "$out" > "$out/source.log" 2>&1; then
-    unproven "$proofs" "Lean does not accept the source: $(why "$out/source.log")"
+    unproven "$proofs" "$(refusal "$out/source.log" "Lean does not accept the source")"
   else
     PROOF_GUARD_CLAIMS=1 question "$proofs" "$out" "$name"
     inputs_of "$proofs" "$out"

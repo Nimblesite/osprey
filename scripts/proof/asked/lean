@@ -1,0 +1,9 @@
+#!/usr/bin/env bash
+# [PROOF-GUARD-COMPILES] The `lean` of the proof checks: see ask.sh.
+set -euo pipefail
+source "$(dirname "${BASH_SOURCE[0]}")/ask.sh"
+for word in "$@"; do
+  # What follows the file is for the program that `--run` starts.
+  case "$word" in -*) ;; *.lean) ask "$word" >&2 || exit; break ;; esac
+done
+exec lean "$@"

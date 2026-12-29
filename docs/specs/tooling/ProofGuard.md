@@ -119,13 +119,15 @@ Lean also works out the value of a tagged parser when it loads a file. A value c
 
 ### A file that runs code while Lean compiles it [PROOF-GUARD-COMPILES]
 
-A `run_cmd` runs while Lean compiles the file and leaves nothing in the compiled one, so it could rewrite a file that a gate reads and no question would show it. `Compiles.lean` therefore reads the source of every file that is asked about, with Lean's own parser and without compiling it, before a gate compiles a waiting file and before `Audit.lean` is asked. It refuses:
+A `run_cmd` runs while Lean compiles the file and leaves nothing in the compiled one. It could make its own source look clean, or change an answer, a signature or the guard. So the question comes first: `Compiles.lean` reads a file with Lean's own parser, runs none of it, and only then is the file compiled. In every gate and in the score tool, the `lean` and `lake` on the `PATH` are those in `scripts/proof/asked/`, which ask about each of our files right before the real ones compile it, imports first. It refuses:
 
 - in every file, `run_cmd`, `run_elab`, `run_meta`, `run_tac`, `by_elab`, `#eval`, `#eval!`, `initialize`, `builtin_initialize` and `unsafe`, also inside a macro;
 - in a proof file, a command, term or tactic of its own (`elab`, `elab_rules`, `simproc`, `@[command_elab]` and the like). A [lemma file](#the-library-under-the-proofs-proof-guard-lemmas) may have one: some of the shared tactics are written that way;
 - a file that Lean can't parse, or whose imports are missing: nothing knows what such a file runs.
 
 The names in a comment or a text are not refused. Notation and macros stay allowed.
+
+Two kinds of file are not asked. A `tool`, and a `fixture` in `scripts/proof/`, is a program of the checks and no evidence. What stands in `target/` was made by a gate: broken copies of files that were asked, and the translator's Lean. A `lean` that somebody starts by hand is the real one and asks nothing.
 
 ## What a proof is really about [PROOF-GUARD-KIND]
 
@@ -314,7 +316,7 @@ A model needs a comparison before it needs a theorem. Print its answers, compare
 - **Useless code that nobody thought of.** It tries the kinds of [useless code](#useless-code-proof-guard-vacuous) on its list and no others.
 - **A mirror in other words.** It flags a claim that restates the code, and a signer then says what it adds. A mirror that needs one more lemma isn't flagged at all.
 - **How often it is wrong.** The planted fakes are our own, so they give no accuracy. Nobody has measured how many fakes it misses, or how many honest proofs it refuses.
-- **A tactic of the shared library.** A file that runs code is refused, both [when it is loaded](#a-file-that-runs-code-when-it-is-loaded-proof-guard-runs) and [while Lean compiles it](#a-file-that-runs-code-while-lean-compiles-it-proof-guard-compiles), but a lemma file may write a tactic with `elab`, and Lean runs that tactic for each proof that uses it. A reader has to see that it does nothing else.
+- **A tactic of the shared library.** A file that runs code is refused, both [when it is loaded](#a-file-that-runs-code-when-it-is-loaded-proof-guard-runs) and [while Lean compiles it](#a-file-that-runs-code-while-lean-compiles-it-proof-guard-compiles), but a lemma file may write a tactic with `elab`, and Lean runs that tactic for each proof that uses it. Nothing checks what else it does: a reader has to. The same holds for a `tool`.
 - **Emitted IR.** The copies that are taken from the code (one side of a branch, the code's own answer to a sample) and the search for left-out inputs are only made for proofs about a Lean source.
 - **What a score run skips.** A file without two signatures on one claim isn't checked there, and the table then says that its file couldn't be checked.
 - **Whether a theorem says enough.** A theorem about one input passes when it is true of the real code. [The emitted IR score](ProofCoverage.md#every-input-proof-coverage-any-input) refuses it, but whether a theorem for every input says the right thing is for a reader to judge.

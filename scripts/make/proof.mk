@@ -303,6 +303,8 @@ _test_dependent_in_lean:
 # [PROOF-GUARD-AUDIT] Once a gate has passed, the guard asks Lean what each of its theorems rests on and whether it is about
 # the code the gate compiled: `$(call with_proofs,FOLDER)/proof-guard.sh --audit TARGET EMITTED-MODULE`. It runs where Lean is
 # pinned, with the modules in target/proof/FOLDER first, and writes down which library lemmas each proof needs.
+# [PROOF-GUARD-COMPILES] In every gate `lean` and `lake` first ask what a proof file runs while it is compiled.
+export PATH := $(abspath scripts/proof/asked):$(PATH)
 PROOF_TOOLS := src/toolchain/benchmarks/proof/tools
 PROOF_LEMMAS := target/proof/lemmas
 with_proofs = cd $(PROOF_TOOLS) && PROOF_GUARD_LEMMAS="$(abspath $(PROOF_LEMMAS))" LEAN_PATH="$(abspath target/proof/$(1)):$$(lake env printenv LEAN_PATH)" bash $(abspath scripts/proof)

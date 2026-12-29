@@ -26,6 +26,10 @@ def forParsing : List Name := [``Command.namespace, ``Command.section, ``Command
   ``Command.syntax, ``Command.syntaxAbbrev, ``Command.syntaxCat, ``Command.notation, ``Command.mixfix, ``Command.macro,
   ``Command.macro_rules, ``Command.elab]
 
+/-- Whether a later line may need `stx`, which can stand after `open … in`. -/
+partial def parses (stx : Syntax) : Bool :=
+  if stx.getKind == ``Command.in then parses stx[2] else forParsing.contains stx.getKind
+
 /-- The first thing in `stx` that runs code of the file, with the place it stands at. -/
 partial def runs? (library : Bool) (stx : Syntax) : Option (String × Option String.Pos.Raw) :=
   let words := if library then onTheSpot else onTheSpot ++ handsOver
@@ -52,7 +56,7 @@ partial def problem (library : Bool) (file : String) : IO (Option String) := do
     if let some (what, place) := runs? library stx then
       return some s!"{at_ place}: {what} runs code of the file while Lean compiles it. Delete it, or do its work outside the proof files."
     if isTerminalCommand stx then return none
-    unless forParsing.contains stx.getKind do return ← next state command
+    unless parses stx do return ← next state command
     let context := { fileName := file, fileMap := input.fileMap, snap? := none, cancelTk? := none }
     let (_, command) ← (Command.elabCommand stx context |>.run command).toIO fun _ => IO.userError s!"{file}: Lean stopped"
     next state command

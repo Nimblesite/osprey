@@ -147,7 +147,8 @@ audit() {
     [ "$(awk -F'|' -v about="$evidence" '$2 == "proves-source" && $3 == about { last = $4 } END { n = split(last, word, " "); print word[n] }' "$entries")" = "$wanted" ] || continue
     jobs+=("covers:$(module "$evidence"):$(awk -F'|' -v about="$evidence" '$2 == "proves-source" && $3 == about { print $1 }' "$entries" | while IFS= read -r path; do module "$path"; done | paste -sd, -)")
   done < <(printf '%s' "$sources" | LC_ALL=C sort -u)
-  # [PROOF-GUARD-COMPILES] The compiled modules keep no trace of code that ran while Lean compiled them, so the sources are asked.
+  # [PROOF-GUARD-COMPILES] The compiled modules keep no trace of code that ran while Lean compiled them, so the sources are
+  # asked. The gate asked each one before it compiled it (asked/ask.sh). This asks again, about every file that the manifest gives it.
   if [ "${#asked[@]}" -gt 0 ] || [ "${#stood[@]}" -gt 0 ]; then
     LEAN_PATH="${LEAN_PATH:-}${LEAN_PATH:+:}$work" lean --run "$config/Compiles.lean" ${asked[@]+"${asked[@]}"} --library ${stood[@]+"${stood[@]}"} || failed=1
   fi
@@ -290,6 +291,7 @@ compiles() {
     src=$(grep -m1 -E "(^|/)$mod\.lean\$" "$proofs")
     [ -n "$src" ] || continue
     cheats "$root/$src" && { rm -rf "$dir"; return 2; }
+    LEAN_PATH=$dir lean --run "$config/Compiles.lean" --library "$root/$src" >/dev/null 2>&1 || { rm -rf "$dir"; return 2; }
     cp "$root/$src" "$dir/$mod.lean" && (cd "$dir" && lean -o "$mod.olean" "$mod.lean" >/dev/null 2>&1) || { rm -rf "$dir"; return 1; }
   done
   # Code that would run while the file compiles is looked for before the file is compiled [PROOF-GUARD-COMPILES].

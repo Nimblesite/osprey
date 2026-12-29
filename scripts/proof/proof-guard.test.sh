@@ -545,6 +545,10 @@ theorem ok : 1 + 1 = 2 := rfl
 LEAN
 } | put proof/waiting/Later.lean
 fails "a waiting file that runs a program while it compiles" "proof/waiting/Later.lean waits to generate code, and proves nothing"
+fresh; real_audit; put proof/helper.lean <<< "#eval IO.FS.writeFile \"$work/ran\" \"\""
+{ banner_for; printf 'import helper\ntheorem ok : 1 + 1 = 2 := rfl\n'; } | put proof/waiting/Later.lean
+fails "a waiting file that imports one that runs a program" "proof/waiting/Later.lean waits to generate code, and proves nothing"
+[ ! -e "$work/ran" ] || { echo "FAIL: the imported file ran its program before anything asked about it"; exit 1; }
 # audits: the audit of the runner `proofs`, on modules that Lean compiled from the files as they are.
 audits() {
   local file

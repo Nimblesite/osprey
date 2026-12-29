@@ -1038,7 +1038,7 @@ jobs:
           key: proof-tools-${{ runner.os }}-${{ hashFiles('src/toolchain/benchmarks/proof/tools/lake-manifest.json', 'src/toolchain/benchmarks/proof/tools/lean-toolchain', 'src/toolchain/benchmarks/proof/tools/lakefile.toml') }}
 
       - name: Build the Lean library of the proofs
-        run: cd src/toolchain/benchmarks/proof/tools && lake build LlvmSubset
+        run: cd src/toolchain/benchmarks/proof/tools && PATH="$GITHUB_WORKSPACE/scripts/proof/asked:$PATH" lake build LlvmSubset
 
       - name: Check and break this part's proofs
         run: bash scripts/proof/score-run.sh --part ${{ matrix.part }}
