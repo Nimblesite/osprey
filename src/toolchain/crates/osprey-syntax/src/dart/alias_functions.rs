@@ -4,10 +4,11 @@ use super::alias_imports::{Given, Import};
 use super::alias_literals::Literal;
 use super::alias_scan::{Change, Point, Scan, Summary};
 use super::alias_summaries::Found;
-use super::alias_things::{Obj, Objs, Part, Thing};
+use super::alias_things::{Made, Obj, Objs, Part, Thing};
 use super::alias_told::By;
 use super::alias_types::Value;
 use super::ast::DartExpr;
+use std::rc::Rc;
 
 impl Literal<'_> {
     /// How the things of a call at `site` are those of the literal at `scope`.
@@ -194,19 +195,35 @@ impl<'p> Scan<'p> {
 
     /// Does what `functions`, which code elsewhere has, may do now.
     pub(super) fn replay(&mut self, functions: &Objs, at: &mut Point) {
+        // It finds no other write than those of the literals themselves.
+        if !self.reporting {
+            return;
+        }
+        for building in &mut self.building {
+            building.calls(&at.heap.names);
+        }
         let nothing = Given::default();
+        let mut sites = Vec::new();
+        let mut places = Vec::new();
         for obj in functions {
-            let Thing::Made(made) = self.things.get(*obj).clone() else {
+            let Thing::Made(Made { site, .. }) = *self.things.get(*obj) else {
                 continue;
             };
-            let Some(literal) = self.literals.get(&made.site).cloned() else {
+            let Some(literal) = self.literals.get(&site) else {
                 continue;
             };
-            let mut import = literal.called_with(&nothing, made.site, made.site);
-            for place in self.places(&literal.summary, &mut import, at) {
-                self.changes(&place, By::Other, self.near, at);
+            if !literal.summary.changes.is_empty() {
+                let literal = Rc::clone(literal);
+                let mut import = literal.called_with(&nothing, site, site);
+                places.extend(self.places(&literal.summary, &mut import, at));
             }
-            self.may_run(made.site, at);
+            if self.may_run(site, at) && !sites.contains(&site) {
+                sites.push(site);
+            }
+        }
+        self.changes_all(&places, By::Other, at);
+        if !sites.is_empty() {
+            self.run_elsewhere(&sites, at);
         }
     }
 
@@ -229,9 +246,8 @@ impl<'p> Scan<'p> {
             sure: true,
             cache: None,
         };
-        for place in self.places(&own, &mut import, at) {
-            self.changes(&place, by, self.near, at);
-        }
+        let places = self.places(&own, &mut import, at);
+        self.changes_all(&places, by, at);
     }
 
     /// Refuses a function that changes what it is given as a value: what calls

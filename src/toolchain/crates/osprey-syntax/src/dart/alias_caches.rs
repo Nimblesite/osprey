@@ -17,7 +17,16 @@ pub(super) struct Cache<'c> {
     map: usize,
 }
 
-impl Cache<'_> {
+impl<'c> Cache<'c> {
+    pub(super) fn new(function: &'c str, map: usize) -> Self {
+        Self { function, map }
+    }
+
+    /// Its function, and which of the parameters is the map.
+    pub(super) fn parts(self) -> (&'c str, usize) {
+        (self.function, self.map)
+    }
+
     /// Which argument of the call of `callee` is only the map of this one.
     pub(super) fn map_of(self, callee: &DartExpr, args: &[DartArg]) -> Option<usize> {
         let is_called = matches!(callee, DartExpr::Ident(name) if name == self.function);

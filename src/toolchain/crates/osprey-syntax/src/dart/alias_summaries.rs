@@ -2,12 +2,15 @@
 //! ([FLAVOR-DART-COLLECTION-ALIASES]): its summary, as things of the call. Loops
 //! in loops come to one call again and again, so what it does is worked out once
 //! and then only repeated, as long as what that depends on is held the same.
+use super::alias_elsewhere::Away;
+use super::alias_events::Event;
 use super::alias_heap::{add, Heap};
 use super::alias_imports::{Given, Import, Known, Meant};
 use super::alias_scan::{Point, Scan, Summary};
 use super::alias_seen::{Looked, Seen};
 use super::alias_things::{Obj, Objs, Part, Thing, Things};
-use super::alias_told::{given_refusal, By, Place};
+use super::alias_told::{By, Place};
+use super::alias_wording::given_refusal;
 use super::ast::DartExpr;
 use osprey_ast::fast_hash::FastMap;
 use std::rc::Rc;
@@ -45,7 +48,7 @@ struct Way {
 }
 
 impl Way {
-    fn add_to(&self, heap: &mut Heap) {
+    fn add_to(&self, things: &Things, heap: &mut Heap) {
         for (name, objs) in &self.names {
             if let Some(held) = heap.names.get_mut(name) {
                 held.extend(objs);
@@ -53,7 +56,7 @@ impl Way {
         }
         add(&mut heap.many, &self.many);
         add(&mut heap.escaped, &self.escaped);
-        add(&mut heap.kept, &self.kept);
+        heap.keep(things, &self.kept);
     }
 }
 
@@ -183,9 +186,7 @@ impl Scan<'_> {
         for apart in &effect.apart {
             self.tell_apart(apart, by, at);
         }
-        for place in &effect.places {
-            self.changes(place, by, self.near, at);
-        }
+        self.changes_all(&effect.places, by, at);
     }
 
     /// Works out what a call does, and what things hold after each way.
@@ -242,7 +243,7 @@ impl Scan<'_> {
             };
             self.put_all(&way.stores, &mut left.heap);
             self.names_left(heap, &mut way, &mut import, at);
-            way.add_to(&mut left.heap);
+            way.add_to(&self.things, &mut left.heap);
             *looked = import.looked;
             ways.push(left);
             effect.ways.push(way);
@@ -279,7 +280,7 @@ impl Scan<'_> {
 
     /// What it adds to what names hold, and to what outlives the caller.
     fn names_left(&mut self, heap: &Heap, way: &mut Way, import: &mut Import<'_>, at: &Point) {
-        for (name, objs) in &heap.names {
+        for (name, objs) in heap.names.iter() {
             let objs = self.all_imported(objs, import, at);
             way.names.push((name.clone(), objs));
         }
@@ -296,7 +297,7 @@ impl Scan<'_> {
             found.at.clone()
         };
         self.put_all(&way.stores, &mut left.heap);
-        way.add_to(&mut left.heap);
+        way.add_to(&self.things, &mut left.heap);
         left
     }
 
@@ -345,7 +346,7 @@ impl Scan<'_> {
         }
         if let By::Call { function, .. } = by
             && self.reporting
-            && at.heap.meeting(&self.things, &apart.changed).is_with(read)
+            && self.may_meet(&apart.changed, read, at)
         {
             let message = given_refusal(function, "another name it reads");
             self.refuse_call(message, self.near);
@@ -363,12 +364,13 @@ impl Scan<'_> {
         if read.is_empty() {
             return;
         }
-        for one in given {
-            for building in &mut self.building {
-                let known = building.summary.apart.entry(one).or_default();
-                known.extend(&read);
-            }
-        }
+        self.happened(Event::Apart(given, read), None);
+    }
+
+    /// Whether one of `some` may be one of `others`, for all that is known.
+    fn may_meet(&self, some: &Objs, others: &Objs, at: &Point) -> bool {
+        let away = Away::default();
+        at.heap.meeting(&self.things, &away, some).is_with(others)
     }
 
     /// Whether `obj` may be a collection the caller has.

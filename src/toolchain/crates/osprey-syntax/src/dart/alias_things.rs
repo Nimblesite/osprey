@@ -1,8 +1,10 @@
 //! The things a Dart scan tells apart ([FLAVOR-DART-COLLECTION-ALIASES]). A
 //! `Thing` stands for the objects one expression makes, for what a caller
 //! gives, or for a part of another thing.
+use super::alias_cells::Compared;
 use super::alias_followed::{is_in, Fields};
 use osprey_ast::fast_hash::FastMap;
+use std::cell::RefCell;
 use std::collections::BTreeMap;
 use std::rc::Rc;
 
@@ -102,8 +104,13 @@ struct Met {
 /// Every thing the scan has met.
 #[derive(Debug, Default)]
 pub(super) struct Things {
+    /// The sites that made something anew, in the order they did.
+    pub(super) anew: Vec<usize>,
+    pub(super) compared: RefCell<Compared>,
     all: Vec<Met>,
     ids: FastMap<Thing, Obj>,
+    /// What each site made the last time it ran, and the parts of that.
+    fresh: FastMap<usize, Vec<Obj>>,
     sites: BTreeMap<usize, usize>,
     fields: Fields,
 }
@@ -149,7 +156,15 @@ impl Things {
             unseen,
         });
         let _new = self.ids.insert(thing, id);
+        if let Some(site) = self.made_at(id) {
+            self.fresh.entry(site).or_default().push(id);
+        }
         id
+    }
+
+    /// The things that are older once `site` has run again.
+    pub(super) fn fresh_at(&self, site: usize) -> &[Obj] {
+        self.fresh.get(&site).map_or(&[], Vec::as_slice)
     }
 
     /// What `obj` is a part of, when it is what that part holds until something
@@ -270,6 +285,22 @@ impl Things {
         matches!(self.root(obj), Thing::Made(made) if made.site == site && !made.older)
     }
 
+    /// The site that made `obj`, or what it is a part of, the last time it ran.
+    pub(super) fn made_at(&self, obj: Obj) -> Option<usize> {
+        match self.root(obj) {
+            Thing::Made(made) if !made.older => Some(made.site),
+            _ => None,
+        }
+    }
+
+    /// The site that made `obj`, or what it is a part of, at any time.
+    pub(super) fn made_at_any(&self, obj: Obj) -> Option<usize> {
+        match self.root(obj) {
+            Thing::Made(made) => Some(made.site),
+            _ => None,
+        }
+    }
+
     /// `obj` once `site` has run again.
     pub(super) fn aged(&mut self, obj: Obj, site: usize) -> Obj {
         if !self.ages(obj, site) {
@@ -289,6 +320,15 @@ impl Things {
                 self.id(Thing::Inside(of))
             }
             _ => obj,
+        }
+    }
+}
+
+impl Part {
+    pub(super) fn name(&self) -> Option<String> {
+        match self {
+            Self::Field(field) => Some(field.to_string()),
+            _ => None,
         }
     }
 }

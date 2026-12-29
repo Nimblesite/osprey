@@ -1,0 +1,133 @@
+//! What other function literals changed, told where they may run
+//! ([FLAVOR-DART-COLLECTION-ALIASES]): each change once per point, whichever of
+//! them made it.
+use super::alias_elsewhere::Away;
+use super::alias_events::{Event, Written};
+use super::alias_later::Later;
+use super::alias_scan::{Point, Scan};
+use super::alias_things::Objs;
+use super::alias_told::{Act, By};
+use super::alias_wording::Missed;
+use osprey_ast::Position;
+use std::cell::OnceCell;
+use std::rc::Rc;
+
+/// What is known of a point while the changes that others make there are told.
+#[derive(Default)]
+pub(super) struct Telling {
+    /// The literals that may still be called.
+    pub(super) callable: OnceCell<Vec<usize>>,
+    /// The names read later that hold what a function is given, and that.
+    pub(super) given: OnceCell<Vec<(String, Objs)>>,
+    pub(super) away: Away,
+    /// What other literals change that was told, and who would not see it.
+    again: Vec<Again>,
+}
+
+/// A change that others make, as it is told at one point.
+struct Again {
+    event: Rc<Event>,
+    /// Who would not see it, once that was asked.
+    missed: Option<Option<Missed>>,
+}
+
+impl Telling {
+    /// Which of the changes told `event` is like but for what makes it, and
+    /// whether it is the first.
+    fn again(&mut self, event: &Rc<Event>) -> (usize, bool) {
+        let known = self.again.iter();
+        if let Some(index) = known.clone().position(|known| known.event.is_like(event)) {
+            return (index, false);
+        }
+        let index = known.count();
+        self.again.push(Again {
+            event: Rc::clone(event),
+            missed: None,
+        });
+        (index, true)
+    }
+}
+
+impl Scan<'_> {
+    /// The same for one that was seen at `places` when a function literal ran
+    /// elsewhere, which it may do at `at`. The functions around may know it
+    /// already, and it may be that nothing read `later` can miss it.
+    pub(super) fn tell_again(
+        &mut self,
+        event: &Rc<Event>,
+        places: &Written,
+        is_known: bool,
+        later: Option<&Later>,
+        at: &Point,
+    ) {
+        let Event::Change {
+            obj,
+            above,
+            place,
+            cause,
+            declared,
+            ..
+        } = &**event
+        else {
+            if !is_known && self.told_again(event).1 {
+                self.happened(Event::clone(event), None);
+            }
+            return;
+        };
+        let by = cause.by();
+        let is_local = *declared == Some(usize::MAX);
+        let (like, is_first) = self.told_again(event);
+        if !is_known && is_first {
+            let pos = Position::default();
+            self.summarize(*obj, above, place, Act { by, pos }, is_local, at);
+        }
+        if !later.is_some_and(|later| self.may_miss(event, later)) {
+            return;
+        }
+        let places = places.iter().map(|(line, column)| Position {
+            line: *line,
+            column: *column,
+        });
+        let places: Vec<_> = places.filter(|pos| !self.is_told(*obj, *pos)).collect();
+        if places.is_empty() {
+            return;
+        }
+        let Some(missed) = self.who_missed_again(like, by, at) else {
+            return;
+        };
+        let _new = self.replays.refused.insert(Rc::clone(event));
+        for pos in places {
+            if !self.is_told(*obj, pos) {
+                self.refuse_missed(&missed, *obj, place, Act { by, pos }, at);
+            }
+        }
+    }
+
+    fn told_again(&mut self, event: &Rc<Event>) -> (usize, bool) {
+        let telling = self.telling.get_or_insert_default();
+        telling.again(event)
+    }
+
+    /// Who would not see the change that was told as the one at `like`, when
+    /// this makes it. That is asked once, unless it depends on what makes it.
+    fn who_missed_again(&mut self, like: usize, by: By<'_>, at: &Point) -> Option<Missed> {
+        let known = self.telling.as_ref()?.again.get(like)?;
+        let is_same = by.cache().is_none() && by.is_sure();
+        if let Some(missed) = known.missed.as_ref().filter(|_| is_same) {
+            return missed.clone();
+        }
+        let event = Rc::clone(&known.event);
+        let Event::Change {
+            obj, above, place, ..
+        } = &*event
+        else {
+            return None;
+        };
+        let missed = self.who_missed(*obj, above, place, by, at);
+        if is_same {
+            let known = self.telling.as_mut()?.again.get_mut(like)?;
+            known.missed = Some(missed.clone());
+        }
+        missed
+    }
+}

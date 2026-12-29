@@ -1,6 +1,7 @@
 //! The code around a point of a program that may still run after it
 //! ([FLAVOR-DART-COLLECTION-ALIASES]): what it declares, and what it reads.
 use super::alias_caches::Cache;
+use super::alias_later::{of_expr, Uses};
 use super::ast::{DartExpr, DartFnBody, DartForIn, DartLoop, DartParam, DartStmt, DartVar};
 use super::static_cells::mentions_but;
 use osprey_ast::Position;
@@ -40,6 +41,11 @@ impl<'p> Frame<'p> {
         }
     }
 
+    /// Whether this may declare names.
+    pub(super) fn is_scope(&self) -> bool {
+        !matches!(self, Self::Rest(_) | Self::Next(_))
+    }
+
     /// What this declares `name` as.
     pub(super) fn declares(&self, name: &str) -> Option<Declared<'p>> {
         let declared = |stmts: &'p [DartStmt]| {
@@ -74,7 +80,23 @@ impl<'p> Frame<'p> {
 
     /// Whether what may still run of this uses `name`, but as the map of
     /// `cache`.
-    pub(super) fn uses(&self, name: &str, cache: Option<Cache<'_>>) -> bool {
+    pub(super) fn uses(&self, name: &str, cache: Option<Cache<'_>>, known: &Uses) -> bool {
+        if cache.is_some() {
+            return self.finds(name, cache);
+        }
+        let find = || self.finds(name, None);
+        match self {
+            Self::Block(stmts, started) => known.of((stmts.as_ptr().addr(), *started), name, find),
+            Self::Rest(exprs) => exprs.iter().any(|expr| {
+                known.of(of_expr(expr), name, || {
+                    Self::Rest(vec![expr]).finds(name, None)
+                })
+            }),
+            _ => find(),
+        }
+    }
+
+    fn finds(&self, name: &str, cache: Option<Cache<'_>>) -> bool {
         let used = |stmts: &[DartStmt]| mentions_but(stmts, name, cache);
         // What stands behind `name = value;` reads another value.
         let read = |stmts: &[DartStmt]| {
