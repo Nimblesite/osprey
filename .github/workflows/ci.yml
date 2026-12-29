@@ -962,7 +962,7 @@ jobs:
         run: make -j3 _test_proof_ci
 
       # Every error-model probe behaves as its [PROBE-EXPECT] line says on GC,
-      # ARC, ownership and wasm32 (700 checks, about a minute).
+      # ARC, ownership and wasm32 (about a minute).
       - name: Error-model probes on every backend
         if: ${{ matrix.part == 'error model and tic-tac-toe' }}
         run: make _check_error_model_probes
