@@ -95,6 +95,8 @@ mod late_locals;
 mod late_members;
 #[path = "dart_flavor/lazy_code.rs"]
 mod lazy_code;
+#[path = "dart_flavor/lazy_reads.rs"]
+mod lazy_reads;
 #[path = "dart_flavor/local_slots.rs"]
 mod local_slots;
 #[path = "dart_flavor/long_texts.rs"]

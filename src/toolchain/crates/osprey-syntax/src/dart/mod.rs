@@ -21,6 +21,8 @@ mod alias_heap;
 mod alias_imports;
 mod alias_items;
 mod alias_later;
+mod alias_lazy;
+mod alias_lazy_reads;
 mod alias_library;
 mod alias_literals;
 mod alias_members;

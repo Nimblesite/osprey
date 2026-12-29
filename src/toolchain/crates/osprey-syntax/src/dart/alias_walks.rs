@@ -2,11 +2,13 @@
 //! a loop does ([FLAVOR-DART-CHANGED-WHILE-LOOPING]).
 use super::alias_events::Event;
 use super::alias_frames::Frame;
+use super::alias_lazy_reads::read_by;
 use super::alias_resizes::{changed_by, items_refusal, Touch};
 use super::alias_scan::{Point, Scan};
 use super::alias_things::{Obj, Objs, Part};
 use super::alias_told::{By, Place};
 use super::alias_types::STEPS;
+use super::alias_wording::lazy_refusal;
 use super::ast::{DartArg, DartExpr, DartForIn, DartParam};
 use super::collection_ops::Kind as Collection;
 use osprey_ast::Position;
@@ -71,6 +73,8 @@ pub(super) struct Walk {
     pub(super) frame: usize,
     /// What it goes over.
     pub(super) objs: Objs,
+    /// What the lazy code that makes its items reads.
+    pub(super) read: Objs,
     key: Option<Key>,
     /// Whether it goes over the keys of a map, whatever they stand for.
     by_keys: bool,
@@ -84,6 +88,11 @@ impl Walk {
     /// Whether the loop sees the items of what it goes over.
     pub(super) const fn reads_items(&self) -> bool {
         !self.by_keys
+    }
+
+    /// What it goes over and what that reads.
+    pub(super) fn held(&self) -> impl Iterator<Item = Obj> + '_ {
+        self.objs.iter().chain(&self.read).copied()
     }
 
     /// Whether it may go over one of `objs`.
@@ -385,6 +394,7 @@ impl Scan<'_> {
         let frame = self.frames.len();
         self.loops.walks.push(Walk {
             frame,
+            read: read_by(&objs, at),
             objs,
             key,
             by_keys,
@@ -421,9 +431,10 @@ impl Scan<'_> {
         match touch {
             Touch::Live => self.lives(walk.live.as_ref().map(|(pos, _)| *pos)),
             Touch::Given(obj) => {
-                let held = walk.objs.clone();
+                let held = walk.held().collect();
                 self.missed_if_given(obj, &held);
             }
+            Touch::State => self.refuse_call(lazy_refusal(by), pos),
             Touch::Items | Touch::Length => {
                 let why = looping_refusal(missed, touch == Touch::Items, by);
                 self.refuse(why, by, pos);

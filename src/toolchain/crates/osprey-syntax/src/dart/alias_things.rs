@@ -40,6 +40,8 @@ pub(super) enum Part {
     Item,
     /// The collection a lazy one reads its items from.
     Source,
+    /// What the code of a lazy collection reads for each item.
+    Reads,
     /// What a function that is over left its function literal.
     Captured,
     /// What calling a function answers.
@@ -50,7 +52,10 @@ pub(super) enum Part {
 impl Part {
     /// Whether what it holds is inside the thing it is a part of.
     pub(super) fn is_inside(&self) -> bool {
-        matches!(self, Self::Item | Self::Source | Self::Captured)
+        matches!(
+            self,
+            Self::Item | Self::Source | Self::Reads | Self::Captured
+        )
     }
 
     pub(super) fn field(name: &str) -> Self {
@@ -70,6 +75,9 @@ pub(super) enum Thing {
     /// What the parts of this thing that are deeper than `DEEPEST` are in.
     Inside(Obj),
     Made(Made),
+    /// A variable or field by its name, for lazy code that reads it: one of the
+    /// function with this number, or, with 0, any other.
+    State(String, usize),
 }
 
 /// What the expression at `site` makes.
@@ -256,7 +264,7 @@ impl Things {
 
     /// Whether the function did not make it, so its caller may know it.
     pub(super) fn is_given(&self, obj: Obj) -> bool {
-        !matches!(self.root(obj), Thing::Made(_))
+        !matches!(self.root(obj), Thing::Made(_) | Thing::State(_, 1..))
     }
 
     /// Whether `obj` stands for one object, not for several.
@@ -265,7 +273,7 @@ impl Things {
             Thing::Made(made) => !made.older,
             Thing::Part(of, Part::Field(_)) => self.is_single(*of),
             Thing::Part(..) | Thing::Inside(_) => false,
-            Thing::World | Thing::This | Thing::Param(..) => true,
+            Thing::World | Thing::This | Thing::Param(..) | Thing::State(..) => true,
         }
     }
 
@@ -314,7 +322,7 @@ impl Things {
             _ => true,
         };
         let unknown = open || self.is_unfollowed(part) || self.is_wild(of);
-        if !unknown || matches!(part, Part::Source | Part::Captured) {
+        if !unknown || matches!(part, Part::Source | Part::Reads | Part::Captured) {
             return Unseen::Nothing;
         }
         if matches!(self.get(of), Thing::Part(_, Part::Item)) && self.depth(of) > DEEPEST {

@@ -1,8 +1,9 @@
 //! [FLAVOR-DART-LAZY-CODE] Where running a lazy iterable at once would show
 //! (#963). Dart runs the function of a `map` or `where`, and the body of a
 //! `sync*`, item by item as something asks for one. Osprey builds a list where
-//! the call stands. Both give the same when the function only computes, or when
-//! the call that asks for every item follows at once, as in
+//! the call stands. Both give the same when the function only computes and what
+//! it reads stays the same ([FLAVOR-DART-LAZY-READS], in `alias_lazy_reads.rs`),
+//! or when the call that asks for every item follows at once, as in
 //! `xs.map(f).toList()`. Any other call is refused by name.
 mod drained;
 
@@ -18,7 +19,7 @@ use osprey_ast::{Expr, Position};
 use std::collections::BTreeSet;
 
 /// The members that hand each item to a function when one asks for it.
-const LAZY: [&str; 5] = ["map", "where", "expand", "takeWhile", "skipWhile"];
+pub(super) const LAZY: [&str; 5] = ["map", "where", "expand", "takeWhile", "skipWhile"];
 /// The members that change a collection in place, or write a text out.
 const WRITES: [&str; 20] = [
     "add",
@@ -246,7 +247,7 @@ fn is_own(target: &DartExpr, own: &BTreeSet<String>) -> bool {
 }
 
 /// Every name `stmts` declare, nested ones included.
-fn declared<'s>(stmts: impl Iterator<Item = &'s DartStmt>, own: &mut BTreeSet<String>) {
+pub(super) fn declared<'s>(stmts: impl Iterator<Item = &'s DartStmt>, own: &mut BTreeSet<String>) {
     for stmt in stmts {
         match stmt {
             DartStmt::Vars(vars) => own.extend(vars.iter().map(|var| var.name.clone())),
@@ -268,9 +269,13 @@ fn generates(function: &DartFn, body: &DartFnBody) -> bool {
         Some(DartType::Named { name, .. }) => answers(name),
         ty => ty.is_none(),
     };
-    let collects = matches!(body, DartFnBody::Block(stmts, _)
-        if matches!(stmts.first(), Some(DartStmt::Vars(vars)) if vars.iter().any(|var| var.name == YIELD_ACC)));
-    lazy && collects
+    lazy && matches!(body, DartFnBody::Block(stmts, _) if is_generator(stmts))
+}
+
+/// Whether `stmts` are the body of a `sync*` or an `async*`, which starts with
+/// the list of what it yields.
+pub(super) fn is_generator(stmts: &[DartStmt]) -> bool {
+    matches!(stmts.first(), Some(DartStmt::Vars(vars)) if vars.iter().any(|var| var.name == YIELD_ACC))
 }
 
 /// Whether `body` holds a loop with no end of its own.

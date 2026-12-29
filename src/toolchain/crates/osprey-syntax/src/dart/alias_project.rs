@@ -1,5 +1,6 @@
 //! The functions of a Dart project, by the names a call has for them
 //! ([FLAVOR-DART-COLLECTION-ALIASES]).
+use super::alias_lazy::Lazy;
 use super::ast::{DartClass, DartCtor, DartDecl, DartFile, DartFn, DartParam, DartType, DartVar};
 use super::constants::Constants;
 use super::hierarchy::ProjectIndex;
@@ -39,6 +40,8 @@ pub(super) struct Project<'p> {
     variables: BTreeSet<&'p str>,
     /// The outer variables that hold a collection no program may change.
     pub(super) constants: Constants,
+    /// What its lazy code reads.
+    pub(super) lazy: Lazy,
 }
 
 impl<'p> Project<'p> {
@@ -51,6 +54,7 @@ impl<'p> Project<'p> {
             constructors: BTreeMap::new(),
             variables: BTreeSet::new(),
             constants: Constants::of(files),
+            lazy: Lazy::default(),
         };
         for (at, file) in files.iter().enumerate() {
             for decl in &file.decls {
@@ -61,27 +65,22 @@ impl<'p> Project<'p> {
                             project.add_member(at, name, None, method);
                         }
                     }
-                    DartDecl::Function(function) => {
-                        let id = project.add(
-                            at,
-                            ("", None),
-                            &function.name,
-                            &function.params,
-                            Code::Function(function),
-                        );
-                        project
-                            .top_level
-                            .entry(function.name.clone())
-                            .or_default()
-                            .push(id);
-                    }
+                    DartDecl::Function(function) => project.add_top_level(at, function),
                     _ => {}
                 }
             }
             project.variables.extend(names_of_variables(file));
             let _id = project.add(at, ("", None), "", &[], Code::TopLevel(file));
         }
+        project.lazy = Lazy::of(files, &project.functions, index);
         project
+    }
+
+    fn add_top_level(&mut self, at: usize, function: &'p DartFn) {
+        let code = Code::Function(function);
+        let id = self.add(at, ("", None), &function.name, &function.params, code);
+        let named = self.top_level.entry(function.name.clone());
+        named.or_default().push(id);
     }
 
     fn add(

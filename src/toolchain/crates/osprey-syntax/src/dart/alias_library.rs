@@ -49,22 +49,22 @@ impl<'p> Scan<'p> {
             runs: Runs::Often,
         };
         let given = self.given_to(None, Objs::new(), args, Some(calls), at);
-        match name {
-            "filled" => {
-                let item = given.at(1);
-                self.put_items(&into, &item, at);
-                self.put_items(&into, &item, at);
-            }
-            "generate" => {
-                let answers = at.heap.read(&mut self.things, &given.at(1), &Part::Answer);
-                self.put_items(&into, &answers, at);
-            }
-            _ => {
-                let items = self.items(&given.all(), at);
-                self.put_items(&into, &items, at);
-            }
-        }
+        self.made_with(&into, name, &given, at);
+        self.reads_later(&into, (target, name, args), at);
         Some(into)
+    }
+
+    /// Puts in the new collection `into` what its constructor `name` was `given`.
+    fn made_with(&mut self, into: &Objs, name: &str, given: &Given, at: &mut Point) {
+        let items = match name {
+            "filled" => given.at(1),
+            "generate" => at.heap.read(&mut self.things, &given.at(1), &Part::Answer),
+            _ => self.items(&given.all(), at),
+        };
+        self.put_items(into, &items, at);
+        if name == "filled" {
+            self.put_items(into, &items, at);
+        }
     }
 
     /// The method `name` of `place`, which `target` spells, as far as it is one
@@ -99,11 +99,7 @@ impl<'p> Scan<'p> {
         }
         let known = library.then_some(Calls {
             gives: &items_of,
-            runs: if ONCE.contains(&name) {
-                Runs::Once
-            } else {
-                Runs::Often
-            },
+            runs: runs_of(name),
         });
         let receiver = Receiver {
             spelled: target,
@@ -115,7 +111,9 @@ impl<'p> Scan<'p> {
         });
         self.near = pos;
         self.changed_there((name, args), place, target, at);
-        (self.library_answer(node, place, name, &given, at), given)
+        let answer = self.library_answer(node, place, name, &given, at);
+        self.reads_later(&answer, (target, name, args), at);
+        (answer, given)
     }
 
     /// What the method `name` of `target`, which was called just now, changes there.
@@ -276,4 +274,12 @@ fn is_library(name: &str) -> bool {
             name,
             "fold" | "forEach" | "any" | "every" | "contains" | "join" | "indexWhere"
         )
+}
+
+fn runs_of(name: &str) -> Runs {
+    if ONCE.contains(&name) {
+        Runs::Once
+    } else {
+        Runs::Often
+    }
 }

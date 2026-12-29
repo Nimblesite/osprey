@@ -128,6 +128,17 @@ impl Cells {
         keys.into_iter()
     }
 
+    /// Takes `obj` out of all that holds it.
+    pub(super) fn forget(&mut self, obj: Obj) {
+        let holders: Vec<Key> = self.holders(obj).cloned().collect();
+        for key in holders {
+            let held = self.get(&key).into_iter().flat_map(|held| held.iter());
+            let left = held.filter(|(own, _)| **own != obj);
+            let left: Held = left.map(|(own, twice)| (*own, *twice)).collect();
+            self.set(key, Rc::new(left));
+        }
+    }
+
     /// What the parts of `obj` hold.
     pub(super) fn of(&self, obj: Obj) -> impl Iterator<Item = (&Key, &Rc<Held>)> {
         let first = (obj, Part::Item);
