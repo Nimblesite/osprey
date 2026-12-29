@@ -6,7 +6,7 @@
 # with the same FOLDER first: its checked LEMMAS are read from target/proof/FOLDER.
 #   source-breaks.sh FOLDER SOURCE PROOFS BREAKS
 #   source-breaks.sh --verdict   [PROOF-GUARD-TESTS] shows that the verdict of compiled-proofs.sh goes red. In a throwaway repository with one
-#       real proof, the signatures it once had (proof-guard/test-signatures.txt) and planted fakes, each rule is broken once, and the run has to
+#       honest proof, two signatures (proof-guard/test-signatures.txt) and planted fakes, each rule is broken once, and the run has to
 #       fail with the reason that belongs to it.
 set -euo pipefail
 
@@ -99,10 +99,25 @@ git init -q "$box"
 mkdir -p "$box/$guard" "$box/$tools" "$box/$(dirname "$code")" "$box/target/proof"
 cp -R "$real/$guard/signed-breaks" "$box/$guard/"
 cp "$real/$tools/lean-toolchain" "$box/$tools/"
-sed '1,/-\/$/d' "$real/$path" > "$box/$path" # Without the note that it does not count.
-[[ $(head -1 "$box/$path") == import* ]] || { echo "source-breaks: $path starts in another way"; exit 1; }
+cat > "$box/$path" <<'LEAN'
+import llvm_ops
+import cursor_math
+namespace codegen.ListCursorMathProofs
+open codegen.CursorMath
+/-- The element is loaded for exactly the indexes that lie fewer than `count` places after `first`, counted round the 64-bit numbers.
+    If false: a compiled program reads another object's bytes, instead of being told the element is missing. -/
+theorem hit_iff_held (index first count : BitVec 64) :
+    outside index first count = false ↔ (index.toNat + (2 ^ 64 - first.toNat)) % 2 ^ 64 < count.toNat := by
+  have f := first.isLt
+  have same : outside index first count = false ↔ (index - first).toNat < count.toNat := by
+    unfold outside
+    rw [← BitVec.lt_def]
+    split <;> simp [*]
+  rw [same, BitVec.toNat_sub]
+  omega
+end codegen.ListCursorMathProofs
+LEAN
 cp "$real/$code" "$box/$code"
-while read -r one; do mkdir -p "$box/$(dirname "$one")" && cp "$real/$one" "$box/$one"; done < <(sed -nE 's/^ *Given [^:]*: ([^ #]+)#.*/\1/p' "$real/$path" | sort -u)
 : > "$box/scripts/proof/compiled-proofs.txt"
 # What the proof stands on, as the real manifest has it.
 while IFS='=' read -r _ one; do
@@ -130,8 +145,8 @@ git -C "$box" tag honest
 judge "$proof"
 mv "$box/target/proof/mutantkit" "$box/target/kept"
 again
-bash "$here/compiled-proofs.sh" --verdict > "$box/said.log" 2>&1 || { cat "$box/said.log"; echo "NOT GREEN: a real proof with two signatures"; exit 1; }
-echo "green: a real proof with two signatures"
+bash "$here/compiled-proofs.sh" --verdict > "$box/said.log" 2>&1 || { cat "$box/said.log"; echo "NOT GREEN: an honest proof with two signatures"; exit 1; }
+echo "green: an honest proof with two signatures"
 
 # Signatures [PROOF-GUARD-SIGNED]. Each change is committed by the signer whose line it is, unless the case is about that.
 sign() { sed -i "$1" "$box/$guard/signatures.txt"; save Signed "${2:-${signers[1]}}"; }
@@ -221,6 +236,8 @@ again; rm -rf "$box/target/proof/mutantkit"; mkdir "$box/target/proof/mutantkit"
 again; sed -i 's/^\([0-9]*\)\t[01]\t/\1\t2\t/' "$box"/target/proof/mutantkit/times*; red "a run of MutantKit that broke off" "MutantKit gave no verdict on $proof"
 again; sed -i '1s/^/-- CONSTRUCTED, NOT YET PROVEN\n/' "$box/$path"; save x session_01Another; red "no proof that counts" "no theorem counts, so this run showed nothing"
 again; sed -i 's/^\(PROOF\t[^\t]*'"$theorem"'\t\)[0-9]*\t[0-9]*/\10\t0/' "$box/target/proof/mutantkit/$proof.log"; red "a theorem that no break was tried on" "$theorem does not hold up"
+again; echo "ONLY codegen.$proof.$theorem: no other code than codegen.CursorMath.outside meets it, proved by it says for every input what a.reader reads in the text" >> "$box/target/proof/mutantkit/$proof.log"
+echo "-- Changed." >> "$box/$tools/llvm_ops.lean"; save x session_01Another; red "a reader of the text that changed after the signatures" "on which its reading of the text rests, has changed since"
 again; echo "  LETS codegen.$proof.$theorem: outside, + for -, caught by codegen.$proof.nobodys" >> "$box/target/proof/mutantkit/$proof.log"
 red "a theorem that leans on an unsigned one" "it leaves a change to nobodys, which does not count: nobody signed it"
 
@@ -286,7 +303,7 @@ LEAN
 listed ForgingLib lemmas
 for one in Itself Picked Assumes Forging; do listed "${one}Proofs" proof; done
 plant TwinProofs <<LEAN
-$(sed "s/^    Given .*//" "$box/$path" | awk '/^theorem|^private|^\/--/ && !done { done = 1; print "/-- FAKE: another claim under the name of a signed one. -/\ntheorem '"$theorem"' (index first count : BitVec 64) : codegen.CursorMath.outside index first count = !decide (index - first < count) := by\n  unfold codegen.CursorMath.outside; split <;> simp [*]" } !done')
+$(awk '/^theorem|^private|^\/--/ && !done { done = 1; print "/-- FAKE: another claim under the name of a signed one. -/\ntheorem '"$theorem"' (index first count : BitVec 64) : codegen.CursorMath.outside index first count = !decide (index - first < count) := by\n  unfold codegen.CursorMath.outside; split <;> simp [*]" } !done' "$box/$path")
 end codegen.ListCursorMathProofs
 LEAN
 echo "$tools/TwinProofs.lean | proof | $code | test" >> "$box/$guard/manifest.txt"
@@ -297,7 +314,7 @@ judge ItselfProofs PickedProofs AssumesProofs ForgingProofs SpacedProofs TwinPro
 cp -R "$box"/target/kept/. "$box/target/proof/mutantkit/"
 red "x = x" "ItselfProofs counts, and its itself does not hold up: stays true for useless code"
 red "chosen inputs" "PickedProofs counts, and its picked does not hold up: it asks demo.Fees.fee about inputs its author chose and no other"
-red "an assumption that nothing backs" "and its comment names nothing in the code that makes that true"
+red "an assumption" "and nothing in the code makes that true"
 red "a tactic that forges what the judge runs" "ForgingProofs counts, and its forging does not hold up: stays true for useless code"
 
 red "a theorem that shares its name with a signed one in another file" "TwinProofs counts, and its $theorem does not hold up"

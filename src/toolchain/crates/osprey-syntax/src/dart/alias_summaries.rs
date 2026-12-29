@@ -418,7 +418,8 @@ impl Scan<'_> {
     /// Whether one of `some` may be one of `others`, for all that is known.
     fn may_meet(&self, some: &Objs, others: &Objs, at: &Point) -> bool {
         let away = Away::default();
-        at.heap.meeting(&self.things, &away, some).is_with(others)
+        let some = self.with_any(some);
+        at.heap.meeting(&self.things, &away, &some).is_with(others)
     }
 
     /// Whether `obj` may be a collection the caller has.

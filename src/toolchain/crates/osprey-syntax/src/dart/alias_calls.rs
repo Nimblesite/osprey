@@ -123,7 +123,7 @@ impl<'p> Scan<'p> {
         if !functions.is_empty() {
             // What is given along with them may be read once they have run.
             let bound = [(GIVEN.to_owned(), others)];
-            self.scoped(&bound, at, |this, at| this.replay(&functions, at));
+            self.scoped(&bound, at, |this, at| this.run_as_given(&functions, at));
             add(&mut at.heap.escaped, &functions);
         }
         let escaped = Rc::clone(&at.heap.escaped);

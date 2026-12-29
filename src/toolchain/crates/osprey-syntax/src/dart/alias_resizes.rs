@@ -56,7 +56,7 @@ pub(super) struct Through<'t> {
 pub(super) struct Touched {
     length: Objs,
     items: Objs,
-    states: Objs,
+    pub(super) states: Objs,
 }
 
 impl Touched {
@@ -192,7 +192,8 @@ impl Scan<'_> {
     /// Notes that `objs` change, for each loop over what lazy code makes of them.
     pub(super) fn reads_change(&self, objs: &Objs, act: Act<'_>, at: &mut Point) {
         let walks = self.loops.walks.iter();
-        let read = walks.clone().filter(|walk| !walk.read.is_disjoint(objs));
+        let objs = self.with_any(objs);
+        let read = walks.clone().filter(|walk| !walk.read.is_disjoint(&objs));
         note(read.map(|walk| (walk.frame, Touch::State)), act, at);
     }
 
