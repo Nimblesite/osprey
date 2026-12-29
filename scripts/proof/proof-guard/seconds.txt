@@ -1,6 +1,7 @@
 # How long MutantKit took over each proof file on one of GitHub's machines, in seconds. It only shares the files out over the jobs, so an old figure
 # makes a job longer and changes no verdict. A file that is not here is taken for 200. The figures are in `times.*` of the artifacts `mutantkit-part-*`.
 ArcCountProofs 18
+BoundedRulesProofs 40
 ChannelRulesProofs 93
 CheckedMathProofs 71
 CompareCodeProofs 51
