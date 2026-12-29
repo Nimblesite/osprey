@@ -12,13 +12,7 @@ pub struct Definition {
     pub name: String,
     /// Code lines from its signature to its closing brace.
     pub lines: u64,
-    /// Its parameters as they are declared (`int64_t a`); none for `(void)`.
-    pub params: Vec<String>,
 }
-
-/// The parameters of a macro or of a function that returns a function pointer:
-/// no input covers them, so no theorem settles either.
-const UNKNOWN: &str = "*";
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Lexeme {
@@ -130,7 +124,6 @@ fn code_macros(source: &str) -> Vec<Definition> {
             found.push(Definition {
                 name: format!("#define {name}"),
                 lines: code_lines(text.lines()),
-                params: vec![UNKNOWN.to_owned()],
             });
         }
     }
@@ -157,7 +150,7 @@ fn functions(source: &str) -> Vec<Definition> {
     let mut head = String::new();
     let mut head_start = 0;
     let mut depth = 0_usize;
-    let mut open: Option<(Head, usize)> = None;
+    let mut open: Option<(String, usize)> = None;
     for (offset, c) in clean.char_indices() {
         if depth == 0 && head.trim().is_empty() && !c.is_whitespace() {
             head_start = offset;
@@ -186,17 +179,13 @@ fn functions(source: &str) -> Vec<Definition> {
     found
 }
 
-/// A function's name and its parameters.
-type Head = (String, Vec<String>);
-
-fn close(clean: &str, (name, params): Head, start: usize, end: usize) -> Definition {
+fn close(clean: &str, name: String, start: usize, end: usize) -> Definition {
     let body = clean
         .get(line_start(clean, start)..=end)
         .unwrap_or_default();
     Definition {
         name,
         lines: code_lines(body.lines()),
-        params,
     }
 }
 
@@ -209,7 +198,7 @@ fn line_start(text: &str, offset: usize) -> usize {
 /// The function a file-scope head declares: the identifier before its last
 /// parenthesised group that is not an attribute, when the head ends in that
 /// group (or in attribute macros after it) and assigns nothing.
-fn declared(head: &str) -> Option<Head> {
+fn declared(head: &str) -> Option<String> {
     if head.contains('=') {
         return None;
     }
@@ -225,24 +214,9 @@ fn declared(head: &str) -> Option<Head> {
     }
     groups.iter().rev().find_map(|&(open, close)| {
         let group = head.get(open..close)?;
-        let (name, params) = match pointer_declarator(group) {
-            Some(name) => (name, vec![UNKNOWN.to_owned()]),
-            None => (identifier_before(head, open)?, parameters(group)),
-        };
-        (!matches!(name.as_str(), "__attribute__" | "__declspec" | "__asm__"))
-            .then_some((name, params))
+        let name = pointer_declarator(group).or_else(|| identifier_before(head, open))?;
+        (!matches!(name.as_str(), "__attribute__" | "__declspec" | "__asm__")).then_some(name)
     })
-}
-
-/// The parameters in `(int64_t a, bool b)`; none in `()` and `(void)`. A
-/// parameter that holds a comma of its own is split, and neither part of a
-/// function pointer reads as an integer.
-fn parameters(group: &str) -> Vec<String> {
-    let inner = group.trim_start_matches('(').trim_end_matches(')').trim();
-    if inner.is_empty() || inner == "void" {
-        return Vec::new();
-    }
-    inner.split(',').map(|p| p.trim().to_owned()).collect()
 }
 
 /// The name inside a declarator group such as `(*pick(void))`, the shape of a
