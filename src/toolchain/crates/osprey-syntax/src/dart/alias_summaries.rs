@@ -11,7 +11,6 @@ use super::alias_scan::{Point, Scan, Summary};
 use super::alias_seen::{Looked, Seen};
 use super::alias_things::{Obj, Objs, Part, Thing, Things};
 use super::alias_told::{Act, By, Place};
-use super::alias_wording::given_refusal;
 use super::ast::DartExpr;
 use osprey_ast::fast_hash::FastMap;
 use std::rc::Rc;
@@ -327,11 +326,12 @@ impl Scan<'_> {
                     && matches!(self.things.get(*obj), Thing::Part(from, Part::Item) if from == of)
             };
             let new: Vec<Obj> = held.keys().filter(|obj| !start(obj)).copied().collect();
-            stores.push(Store {
-                into,
-                part: part.clone(),
-                objs: self.all_imported(&new, import, at),
-            });
+            let mut objs = self.all_imported(&new, import, at);
+            if *part == Part::Reads {
+                objs = self.read_through(&objs, at);
+            }
+            let part = part.clone();
+            stores.push(Store { into, part, objs });
         }
         stores
     }
@@ -404,7 +404,7 @@ impl Scan<'_> {
             && self.reporting
             && self.may_meet(&apart.changed, read, at)
         {
-            self.refuse_call(given_refusal(function, "another name it reads"), self.near);
+            self.refuse_call(self.apart_refusal(&apart.changed, function, by), self.near);
         }
         let is_given = |obj: &Obj| self.things.is_given(*obj);
         let given: Vec<_> = apart.changed.iter().copied().filter(is_given).collect();

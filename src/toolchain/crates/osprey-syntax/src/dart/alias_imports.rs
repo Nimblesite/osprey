@@ -231,7 +231,7 @@ impl<'s> Import<'s> {
     /// function and for the call.
     fn is_same(&self, things: &Things, obj: Obj) -> bool {
         match things.get(obj) {
-            Thing::World => true,
+            Thing::World | Thing::State(..) => true,
             Thing::This => self.scope != 0,
             Thing::Param(scope, _) => *scope != self.scope,
             Thing::Made(made) => self.own.is_some_and(|own| !own.contains(&made.site)),
@@ -274,7 +274,6 @@ impl Scan<'_> {
         let found = match self.things.get(obj).clone() {
             Thing::This if import.scope == 0 => import.given.of.clone(),
             Thing::Param(scope, slot) if scope == import.scope => import.given.slot(&slot),
-            Thing::World | Thing::This | Thing::Param(..) => return Meant::Same(obj),
             Thing::Part(of, part) => {
                 let holder = self.imported(of, import, at);
                 let seen = |of| import.looked.at.extend([of]);
@@ -286,6 +285,7 @@ impl Scan<'_> {
                 at.heap.within(&mut self.things, &of.objs(), seen)
             }
             Thing::Made(made) => self.made(Thing::Made(import.made_here(obj, made))),
+            _ => return Meant::Same(obj),
         };
         Meant::of(obj, found)
     }

@@ -161,7 +161,9 @@ impl<'p> Scan<'p> {
     /// `return value;`
     fn returned(&mut self, value: Option<&'p DartExpr>, mut at: Point) {
         let answers = value.map(|value| self.value(value, &mut at));
-        self.answered(answers.unwrap_or_default());
+        let answers = answers.unwrap_or_default();
+        self.yields(value, &answers, &mut at);
+        self.answered(answers);
         self.answers_loop(value, &mut at);
         self.left(at);
     }
@@ -227,11 +229,7 @@ impl<'p> Scan<'p> {
                 let _test = this.value(test, &mut at);
             }
             let mut ways = this.block(&lp.body, at);
-            for at in &mut ways {
-                for update in &lp.updates {
-                    let _unused = this.value(update, at);
-                }
-            }
+            this.steps_on(&lp.updates, &mut ways);
             ways
         });
         for way in &mut ways {
@@ -239,6 +237,17 @@ impl<'p> Scan<'p> {
         }
         let _done = self.frames.pop();
         ways
+    }
+
+    /// A `for` goes on to its next turn from each of `ways`.
+    fn steps_on(&mut self, updates: &'p [DartExpr], ways: &mut [Point]) {
+        self.loops.stepping = true;
+        for at in ways {
+            for update in updates {
+                let _unused = self.value(update, at);
+            }
+        }
+        self.loops.stepping = false;
     }
 
     /// Runs the first part of a loop, and answers what the names it declares

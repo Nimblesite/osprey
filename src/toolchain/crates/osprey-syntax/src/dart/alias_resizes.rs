@@ -36,6 +36,8 @@ pub(super) enum Touch {
     Items,
     /// The same, through the name that the loop reads its list by.
     Live,
+    /// Another value for what lazy code reads, or a change in that.
+    State,
     /// It does one of these to this, which the caller may have given for what
     /// the loop goes over.
     Given(Obj),
@@ -54,12 +56,14 @@ pub(super) struct Through<'t> {
 pub(super) struct Touched {
     length: Objs,
     items: Objs,
+    states: Objs,
 }
 
 impl Touched {
     pub(super) fn extend(&mut self, other: Self) {
         self.length.extend(other.length);
         self.items.extend(other.items);
+        self.states.extend(other.states);
     }
 }
 
@@ -87,6 +91,16 @@ pub(super) fn made_as(kind: &str, name: &str, args: &[DartArg]) -> Kind {
         "unmodifiable" => Kind::Fixed,
         _ if kind == "List" && is_fixed => Kind::Sized,
         _ => Kind::Other,
+    }
+}
+
+impl Summary {
+    /// What the function touches in this way.
+    fn touched(&self, touch: Touch) -> impl Iterator<Item = Obj> + '_ {
+        self.changes.iter().filter_map(move |change| match change {
+            Change::Touched(obj, of) if *of == touch => Some(*obj),
+            _ => None,
+        })
     }
 }
 
@@ -136,10 +150,12 @@ impl Scan<'_> {
         let walks = self.loops.walks.iter().filter(|walk| walk.goes_over(objs));
         note(walks.map(|walk| (walk.frame, Touch::Length)), act, at);
         self.changes_given(self.loops.walks.iter(), objs, act, at);
+        self.reads_change(objs, act, at);
+        self.holders_change(objs, act, at);
     }
 
     /// Notes for each of `walks` that a caller may have given it one of `objs`.
-    fn changes_given<'w>(
+    pub(super) fn changes_given<'w>(
         &self,
         walks: impl Iterator<Item = &'w Walk>,
         objs: &Objs,
@@ -147,9 +163,9 @@ impl Scan<'_> {
         at: &mut Point,
     ) {
         let given = |obj: &&Obj| self.may_be_given(**obj);
-        for walk in walks.filter(|walk| walk.objs.iter().any(|obj| self.may_be_given(*obj))) {
+        for walk in walks.filter(|walk| walk.held().any(|obj| self.may_be_given(obj))) {
             let others = objs.iter().filter(given);
-            let others = others.filter(|obj| !walk.objs.contains(**obj));
+            let others = others.filter(|obj| walk.held().all(|own| own != **obj));
             note(others.map(|obj| (walk.frame, Touch::Given(*obj))), act, at);
         }
     }
@@ -169,6 +185,15 @@ impl Scan<'_> {
         let touch = |walk: &Walk| self.reset_through(walk, through.places);
         note(changed.map(|walk| (walk.frame, touch(walk))), act, at);
         self.changes_given(walks, objs, act, at);
+        self.reads_change(objs, act, at);
+        self.holders_change(objs, act, at);
+    }
+
+    /// Notes that `objs` change, for each loop over what lazy code makes of them.
+    pub(super) fn reads_change(&self, objs: &Objs, act: Act<'_>, at: &mut Point) {
+        let walks = self.loops.walks.iter();
+        let read = walks.clone().filter(|walk| !walk.read.is_disjoint(objs));
+        note(read.map(|walk| (walk.frame, Touch::State)), act, at);
     }
 
     /// What other items, put in `places`, are to `walk`.
@@ -199,10 +224,11 @@ impl Scan<'_> {
             places,
         };
         self.reset(&touched.items, through, act, at);
+        self.states_change(&touched.states, act, at);
     }
 
     /// Tells the functions around, unless that may be no collection at all.
-    fn tell_touched(&mut self, objs: &Objs, touch: Touch, by: By<'_>) {
+    pub(super) fn tell_touched(&mut self, objs: &Objs, touch: Touch, by: By<'_>) {
         if matches!(by, By::Write { sure: false, .. }) {
             return;
         }
@@ -223,18 +249,17 @@ impl Scan<'_> {
         import: &mut Import<'_>,
         at: &Point,
     ) -> Touched {
-        let mut all = [Touch::Length, Touch::Items].map(|touch| {
-            let own = summary.changes.iter().filter_map(|change| match change {
-                Change::Touched(obj, of) if *of == touch => Some(*obj),
-                _ => None,
-            });
-            let own: Vec<_> = own
-                .filter(|obj| !import.makes(&self.things, *obj))
-                .collect();
+        let mut all = [Touch::Length, Touch::Items, Touch::State].map(|touch| {
+            let mut own: Vec<_> = summary.touched(touch).collect();
+            own.retain(|obj| !import.makes(&self.things, *obj));
             self.all_imported(&own, import, at)
         });
-        let [length, items] = all.each_mut().map(std::mem::take);
-        Touched { length, items }
+        let [length, items, states] = all.each_mut().map(std::mem::take);
+        Touched {
+            length,
+            items,
+            states,
+        }
     }
 
     /// Goes on after the function literal `node`. When it was given to code

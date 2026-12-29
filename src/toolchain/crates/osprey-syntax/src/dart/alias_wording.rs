@@ -164,6 +164,21 @@ pub(super) fn given_refusal(function: &str, other: &str) -> String {
     )
 }
 
+/// Why a change to what lazy code still reads is refused.
+pub(super) fn lazy_refusal(by: By<'_>) -> String {
+    let what = match by {
+        By::Write { base, .. } => format!("`{base}` changes"),
+        By::Call { function, .. } => format!("`{function}` changes something"),
+        By::Other => "a function given to other code changes something".to_owned(),
+    };
+    format!(
+        "{what} while lazy code may still read it. Dart runs the function of a `map` or a \
+         `where`, and the body of a `sync*`, each time an item is asked for, so it would see the \
+         change. Osprey has run it already. Put `.toList()` right behind that call, or make the \
+         change once its items were read"
+    )
+}
+
 /// Why changing a collection that Dart does not let a program change is refused.
 fn constant_refusal(by: By<'_>, cell: &Cell) -> String {
     let what = match (by, cell) {

@@ -18,7 +18,7 @@ use super::alias_things::{Obj, Objs, Slot, Thing, Things};
 use super::alias_told::{Cell, Place, Stands};
 use super::alias_types::Value;
 use super::alias_walks::Walk;
-use super::ast::{DartClass, DartExpr, DartFile, DartFnBody, DartParam, DartType, DartVar};
+use super::ast::{DartClass, DartExpr, DartFile, DartFnBody, DartParam, DartType};
 use super::collection_aliases::Refused;
 use osprey_ast::Position;
 use std::collections::{BTreeMap, BTreeSet};
@@ -132,6 +132,8 @@ pub(super) struct Loops {
     pub(super) jumps: Vec<Point>,
     /// Those that go over a collection, and which one.
     pub(super) walks: Vec<Walk>,
+    /// Whether a `for` goes on to its next turn.
+    pub(super) stepping: bool,
 }
 
 /// The call, or the function literal, that may leave more than one way on, and
@@ -420,44 +422,6 @@ impl<'p> Scan<'p> {
         building.map_or_else(Default::default, |building| {
             (building.summary, building.exits)
         })
-    }
-
-    pub(super) fn declared(&mut self, var: &'p DartVar, at: &mut Point) {
-        self.near = var.pos;
-        let objs = match &var.init {
-            Some(init @ DartExpr::Lambda { .. }) => self.literal(init, None, true, at),
-            Some(init) => self.value(init, at),
-            None => Objs::new(),
-        };
-        let plain = self.value_of_type(var.ty.as_ref()) == Value::Plain;
-        let objs = if plain { Objs::new() } else { objs };
-        let _before = at.heap.names.insert(var.name.clone(), objs);
-    }
-
-    /// `name = value`, or `name op= value`.
-    pub(super) fn assigned(
-        &mut self,
-        name: &'p str,
-        op: Option<&str>,
-        value: &'p DartExpr,
-        at: &mut Point,
-    ) -> Objs {
-        let _new = self.rebound.insert(name.to_owned());
-        if self.declaration(name).is_none() && !at.heap.names.contains_key(name) {
-            return self.outer_given(name, op, value, at);
-        }
-        let exempt = (op.is_none() && self.thrown.is_empty()).then(|| Cell::Name(name.to_owned()));
-        let before = std::mem::replace(&mut self.rebinding, exempt);
-        let mut objs = self.value(value, at);
-        self.rebinding = before;
-        let known = at.heap.names.get(name).cloned().unwrap_or_default();
-        match op {
-            None => {}
-            Some("??") => objs.extend(known),
-            Some(_) => objs = self.combined(value, &[known, objs], at),
-        }
-        let _before = at.heap.names.insert(name.to_owned(), objs.clone());
-        objs
     }
 
     /// What declares `name` in the functions around here.

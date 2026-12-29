@@ -8,7 +8,7 @@ use super::alias_scan::{Point, Scan};
 use super::alias_things::{Obj, Objs, Part, Thing};
 use super::alias_told::{Act, By, Cell, Place};
 use super::alias_types::{Value, ITEM_OF, STEPS};
-use super::ast::{DartClass, DartCtor, DartExpr, ParamFormal};
+use super::ast::{DartClass, DartCtor, DartExpr, DartVar, ParamFormal};
 use super::collection_ops::Kind;
 use super::collection_writes::{named, written_base, MEMBERS};
 use super::constants::outer;
@@ -20,6 +20,50 @@ pub(super) fn plain(field: &str) -> &str {
 }
 
 impl<'p> Scan<'p> {
+    pub(super) fn declared(&mut self, var: &'p DartVar, at: &mut Point) {
+        self.near = var.pos;
+        let objs = match &var.init {
+            Some(init @ DartExpr::Lambda { .. }) => self.literal(init, None, true, at),
+            Some(init) => self.value(init, at),
+            None => Objs::new(),
+        };
+        let plain = self.value_of_type(var.ty.as_ref()) == Value::Plain;
+        let objs = if plain { Objs::new() } else { objs };
+        self.starts_anew(&var.name, at);
+        let _before = at.heap.names.insert(var.name.clone(), objs);
+    }
+
+    /// `name = value`, or `name op= value`.
+    pub(super) fn assigned(
+        &mut self,
+        name: &'p str,
+        op: Option<&str>,
+        value: &'p DartExpr,
+        at: &mut Point,
+    ) -> Objs {
+        let _new = self.rebound.insert(name.to_owned());
+        if self.declaration(name).is_none() && !at.heap.names.contains_key(name) {
+            return self.outer_given(name, op, value, at);
+        }
+        let exempt = (op.is_none() && self.thrown.is_empty()).then(|| Cell::Name(name.to_owned()));
+        let before = std::mem::replace(&mut self.rebinding, exempt);
+        let mut objs = self.value(value, at);
+        self.rebinding = before;
+        let known = at.heap.names.get(name).cloned().unwrap_or_default();
+        match op {
+            None => {}
+            Some("??") => objs.extend(known),
+            Some(_) => objs = self.combined(value, &[known, objs], at),
+        }
+        self.local_holds(name, &objs, at);
+        objs
+    }
+
+    fn local_holds(&mut self, name: &str, objs: &Objs, at: &mut Point) {
+        let _before = at.heap.names.insert(name.to_owned(), objs.clone());
+        self.local_changes(name, at);
+    }
+
     /// Gives `name`, which is no local, what `value` answers.
     pub(super) fn outer_given(
         &mut self,
@@ -88,15 +132,21 @@ impl<'p> Scan<'p> {
                 _ => Objs::new(),
             };
         }
+        self.field_holds(cell, &objs, op != Some("??"), at);
+        objs
+    }
+
+    /// Puts `objs` in the field `cell`, in place of what is there if it is `sure`.
+    fn field_holds(&mut self, cell: &Cell, objs: &Objs, sure: bool, at: &mut Point) {
         if let Cell::Field(of, field) = cell {
             self.gets_another(of, field);
-            let lone = op != Some("??") && of.len() == 1;
+            let lone = sure && of.len() == 1;
             for holder in of {
                 let alone = lone && self.things.is_single(*holder);
-                self.store(*holder, field, &objs, alone, at);
+                self.store(*holder, field, objs, alone, at);
             }
         }
-        objs
+        self.field_changes(cell, at);
     }
 
     /// Notes that the field `field` of `of` is given another value.

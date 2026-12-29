@@ -328,9 +328,24 @@ The field lowers to a getter, a setter and a final field that holds an object of
 
 ### Code that Dart runs item by item — [FLAVOR-DART-LAZY-CODE]
 
-An `Iterable` is an Osprey list, built where the call stands. Dart runs the function of a `map`, `where`, `expand`, `takeWhile`, `skipWhile` or `Iterable.generate`, and the body of a `sync*`, only when an item is asked for (#963). Both give the same when that code only computes. When it prints, writes outside itself, throws or never ends, directly or through what it calls, the call is refused with an error that names it, unless something asks for every item right there: `toList`, `toSet`, `join`, `forEach`, `fold`, `reduce`, `List.of` and the like, a spread, or a `for`-`in` whose body does nothing of the kind and never leaves early. Two such functions in one chain take turns in Dart, so they are refused too.
+An `Iterable` is an Osprey list, built where the call stands. Dart runs the function of a `map`, `where`, `expand`, `takeWhile`, `skipWhile` or `Iterable.generate`, and the body of a `sync*`, only when an item is asked for (#963). Both give the same when that code only computes and nothing that it reads changes before the last item was asked for ([FLAVOR-DART-LAZY-READS]). When it prints, writes outside itself, throws or never ends, directly or through what it calls, the call is refused with an error that names it, unless something asks for every item right there: `toList`, `toSet`, `join`, `forEach`, `fold`, `reduce`, `List.of` and the like, a spread, or a `for`-`in` whose body does nothing of the kind and never leaves early. Two such functions in one chain take turns in Dart, so they are refused too.
 
-A method is judged by its name, over every class that has one of that name. Not seen: a failing `!`, cast or index in the function, a function that comes in as a parameter, and a variable or list that the function reads and that changes before the items are asked for. Tested under GC and ARC in `dart_flavor/lazy_code.rs`.
+A method is judged by its name, over every class that has one of that name. Not seen: a failing `!`, cast or index in the function, and a function that comes in as a parameter. Tested under GC and ARC in `dart_flavor/lazy_code.rs`.
+
+### What lazy code reads — [FLAVOR-DART-LAZY-READS]
+
+Lazy code reads its variables, fields and collections when it runs, not where it is written:
+
+```dart
+var n = 0;
+final g = [3, 1, 2].map((e) => e + n);
+n = 10;
+print(g.toList()); // Dart: [13, 11, 12]
+```
+
+Osprey has run the function by then, with the old `n`. So a change to anything that lazy code still reads is refused, until nothing can ask it for an item any more. This holds for a local, a field, a top-level or static variable, and a collection in any of them. It holds for the functions in the list above and the body of a `sync*`, with its parameters, and for all that they call: project functions and methods, local functions, and functions handed on to them as arguments or kept in a field. A loop over a lazy collection asks for an item each turn, so its body can't make such a change and go on. `.toList()` right behind the lazy call reads everything there, and what comes after may change it.
+
+A field is judged by its name: a change to `n` of one object is refused while lazy code may read `n` of another. The variable of a `for` with `i++` is a new one each turn, as in Dart, so stepping it is no change. Not seen: what a function reads that lazy code calls out of a collection. Tested under GC and ARC in `dart_flavor/lazy_reads.rs`.
 
 ### Assignments and early exits in branches — [FLAVOR-DART-IMPERATIVE]
 
@@ -362,7 +377,7 @@ Refused, each at the place that makes the change:
 - A change to an item that is in its collection twice, such as `[row, row]` or `List.filled(2, row)`.
 - A call that changes a collection it is given, unless the caller does not read that collection again or gives it the answer (`a = grown(a)`). This includes what a constructor or a method changes later through a field that keeps it.
 - Two fields that share a collection when the program changes one of them in place.
-- A change to a collection that a lazy one (`map`, `where`, `keys`, `values`, `reversed` and the like) still reads.
+- A change to a collection that a lazy one (`map`, `where`, `keys`, `values`, `reversed`, a `sync*` and the like) still reads, also in its function or body ([FLAVOR-DART-LAZY-READS]).
 - A function literal that other code may run at any time and that changes a collection some other name still reads.
 - A function that changes its parameter, used as a value, and a local function called where a name it uses means another variable.
 - A condition, a `switch` value, the items of a `for`, or the body of a `try` that calls a function to change a collection which the code after it reads: `if (put(a, 2)) print(a);`. The same holds for the elements of `[if (…) …]` and `[for (…) …]`. What the code after it gives a new collection first is not read: `if (put(a, 2)) { a = [7]; print(a); }` is allowed.
