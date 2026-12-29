@@ -97,7 +97,7 @@ fn only_add(line: &str, change: impl Fn(&str) -> String) -> String {
     }
 }
 
-fn each(text: &str, change: impl Fn(&str) -> String) -> String {
+pub(super) fn each(text: &str, change: impl Fn(&str) -> String) -> String {
     text.lines().map(|l| only_add(l, &change) + "\n").collect()
 }
 
