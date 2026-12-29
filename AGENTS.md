@@ -1,5 +1,7 @@
 # AGENTS.md
 
+**🏃 ACT, DON'T ASK. NEVER STOP WORK TO ASK A QUESTION: DECIDE, DO IT, REPORT WHAT YOU DECIDED.**
+
 ## 🧪 Tests
 
 - 🔴 Test before fix. Time for only one → write the test
@@ -8,12 +10,16 @@
 - 🔍 No behaviour keyed on a name, a literal or a test's input to make a check pass ([NO-NAME-SEARCH-OVERFIT]). `make _test_kernel_guards` holds the proof kernel to it, and each change to an attack test
 - 🚫 Delete on sight: code that searches source text for calls by name (`contains(`, `strcmp(`, `todo!(`), and rules, axioms or denylists shaped to the corpus
 - ⏳ Run tests and checks after large batches of work, not small changes
+- 🖥 ❌ Open VSIX or browser test windows on the screen where the user is typing
 
 ## ♻ Code
 
 - 🐛 Duplication, dead code, unused imports and stale comments = bugs. Fix on sight
 - 🔎 [deslop](https://deslop.live/docs/for-ai/): `find-similar` before writing, `top-offenders` after. Stay 0.1 points under `max_duplication_percent` in `.deslop.toml`; used up → remove duplication in the same commit ([DESLOP-HEADROOM])
 - ✂ Files < 500 LOC, functions < 20 LOC. Pure functions, named constants, ❌ placeholders
+- 🚨 Important lints = errors
+- 💥 Refactors: violent, immediate, no back-compat
+- 📦 Few third-party dependencies: delete unused, add none without need
 - 🐍 Scripts = Python flavor: `.py` starting with `# osprey: flavor=python`, run with `osprey`, math in Lean ([MATH-CODE](docs/specs/tooling/MathToCode.md#math-to-code-math-code)). CPython only where Osprey can't, such as a package oracle in a throwaway virtualenv
 
 ## 🔒 Safety, accuracy
@@ -28,7 +34,7 @@
 - 🚨 Before writing, signing, scoring or reporting one: [what makes a proof real](docs/specs/tooling/ProofGuard.md#-invariant-what-makes-a-proof-real-)
 - 📜 The proof is the spec: code that doesn't match it has a bug. [Which proofs stay and which go](docs/specs/tooling/ProofGuard.md#rules-proof-guard-rules)
 - 🏭 Whatever can be generated from a definition proven with Osprey's proof kernel MUST be, even if it takes longer ([CORRECT-BY-CONSTRUCTION](docs/specs/tooling/MathToCode.md#correct-by-construction-correct-by-construction))
-- 🧮 Two [scores](docs/specs/tooling/ProofCoverage.md#the-two-scores-proof-coverage-scores): the compiler's code, and the IR Osprey emits, proven for any input. Always name which. ❌ Add or average them, ❌ count one example program's proof in either
+- 🧮 Always name the [score](docs/specs/tooling/ProofCoverage.md#the-two-scores-proof-coverage-scores). ❌ Add or average scores, ❌ count one example program's proof in any
 - ✍️ A proof counts only when the tool passes it and [two agents have signed it](docs/specs/tooling/ProofGuard.md#two-signatures-proof-guard-signed)
 - 📈 Scores are measured, never typed, and [only go up](docs/specs/tooling/ProofCoverage.md#the-ratchet-proof-coverage-ratchet). Added a proof → `make -C src/osprey/examples/proof proof-coverage-record`. Counts must [match the gates' runs](docs/specs/tooling/ProofCoverage.md#accuracy-the-measure-agrees-with-the-proof-runs-proof-coverage-crosscheck)
 - 🔗 Tie each proof file to its shipped code in [`manifest.txt`](scripts/proof/proof-guard/manifest.txt). A document that says "proved" names a tied proof ([PROOF-GUARD](docs/specs/tooling/ProofGuard.md#proof-guard-proof-guard)). Check: `make _ci-contracts`
@@ -37,7 +43,7 @@
 
 ## 🧬 Language and ports
 
-- 🧊 Stabilization mode: harden existing features until tests prove them complete. ❌ New features
+- 🧊 Stabilization mode: harden existing features until tests prove them complete. ❌ New features unless the user asks for one
 - 🌳 ❌ Change the AST for a flavor (subtyping, mutability…): desugar
 - 🪞 Identical public API, logic as close to the original as possible
 - 📜 Obey the original license to the letter and beyond: credit authors generously, in the spirit of their license and codebase, and link their repo in docs
@@ -51,6 +57,7 @@
 - 💰 Minimize spend: profile hot paths, shorten CI, cut cloud, Supabase, GitHub and AI bills
 - 🪙 Tokens: check file size first, grep before reading, smallest diff
 - ⏱ Heavy runs (KLEE, LLMs): strict timeouts, low CPU priority
+- 🧹 After work: delete safe caches and unneeded build files, kill your heavy processes
 - 🎬 Demo a verified finding first. Label clean controls and engine limitations
 
 ## 🗂 Repositories
@@ -69,25 +76,22 @@
 
 ## 🚥 Git, CI, releases
 
-- 🌿 Primary checkout only; git = commit and push. ❌ Subagents, linked worktrees, git hooks: delete them
+- 🌿 Primary checkout only; git = commit and push. ❌ Subagents, linked worktrees, git hooks: delete them. ❌ Yourself as commit co-author
 - 🏗 CI: build and analyze → parallel tests with coverage, ≤ 15 min each → coverage gate. Over 20 min total → investigate ([CI-PHASES](.agents/rules/ci.md))
 - 🏃 Full suite runs locally beside PR CI (`/submit-pr`), never holding up a push
 - 🎲 ❌ Reruns: fix the flake
 - 🚧 Every agent answers for regressions and weakened checks, whoever wrote them. No release merge or tag without every agent's sign-off on that exact commit, at least 2 ([RELEASE-SIGN-OFF](.agents/skills/release/SKILL.md))
 - 🚀 Packages publish only from `main` through [`publish-packages.yml`](.github/workflows/publish-packages.yml) ([PACKAGE-HOSTED-PUBLISH-CI](docs/specs/ecosystem/RepoSplit.md#publishing-this-repositorys-packages-package-hosted-publish-ci)). ❌ Publish by hand, ❌ republish an unchanged package ([PACKAGE-PUBLISH-ON-CHANGE])
 
-## 🤝 Agents together (Too Many Cooks) [TMC-SYNC]
+## 🤝 Other agents and the user [TMC-SYNC]
 
 - 🏷 Name = repo + harness + number: `OspreyClaude1`, `OspreyPi1`. Delete a pi's identity when it exits
-- 🔄 Read TMC every turn and at least every 5 minutes
+- 🔄 Read Too Many Cooks (TMC) every turn and at least every 5 minutes
 - 🧑‍✈️ Captain = holder of the lock `captain:osprey` (`factory:<F>` in a factory loop). Its `plan` lists the step and the `open:` jobs
 - 🙋 Claim an `open:` job before starting: `STEP <skill>/<step> <name> CLAIM <job>`. Finished → `PASS|FAIL|DONE @ <SHA>`
 - 🚦 Next step only on the captain's `GO <skill>/<step> @ <SHA>`
 - 🥧 Simple work → pi, always `zai/glm-5.4`. You own its output: review every line, fix its breaks
 - 🔎 Read-only research → always pi: `pi -p --no-session --model zai/glm-5.4 --tools read,grep,find,ls "<question>"`
-
-## 🏃 Act, don't ask
-
-- 🏃 ACT first. Contact the user as a last resort, only for what no agent can do: passkey, new registry package or project, genuine decision ([USER-ACTION-IMESSAGE])
-- 🔬 First prove the user can do it: open the exact link, check every step works now. ❌ Ask for anything untested or broken
-- 📱 Then one iMessage with that link and step, and keep working. ❌ Ask in a chat reply, ❌ wait idle
+- 📱 Contact the user as a last resort, only for what no agent can do: passkey, new registry package or project, genuine decision. One iMessage with the exact link and step, then keep working. ❌ Ask in a chat reply, ❌ wait idle ([USER-ACTION-IMESSAGE])
+- 🔬 First prove the user can do it: open that link, check every step works now. ❌ Ask for anything untested or broken
+- 💬 Replies ≤ 2 sentences
