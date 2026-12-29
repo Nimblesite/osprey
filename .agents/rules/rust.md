@@ -12,9 +12,7 @@ paths:
 # Rust, C runtime and the compiler pipeline
 
 - 🗺 [Pipeline, runtime and its build flags](../../src/toolchain/compiler/CLAUDE.md). Perf-critical code stays C
-- 🛑 ❌ `panic!`/`unwrap()` outside quarantine: `Result` + match
-- 🔇 Silent failure → commented panic as quarantine, never surfacing in Osprey, a failing test, then the fix
+- 🔇 Silent failure → commented panic as quarantine (the only place for one), never surfacing in Osprey, a failing test, then the fix
 - 🧹 Let clippy auto-fix
-- 👁 Every `pub` item is reachable or `pub(crate)` ([LINTS-DEADCODE-REACH])
 - 🧬 Language change → whole pipeline, a regression in `src/osprey/tests/regressions/`, a rejection in `failscompilation/`
-- 🧠 Memory = GC and ARC. ❌ Build, test or bench `none`; remove it where you touch it ([its replacement](../../docs/plans/safety/memory-safety-and-compile-time-ownership.md))
+- 🧠 Memory = GC and ARC. ❌ Build, test or bench `none`; remove it where you touch it ([its replacement, not in active work](../../docs/plans/safety/memory-safety-and-compile-time-ownership.md))

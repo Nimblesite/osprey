@@ -145,6 +145,11 @@ const FLAVORS: [Flavor; 5] = [
             ("TRIM('a', 'b')", TWO_OF_ONE),
             ("TAKE('a')", ONE_OF_TWO),
             ("TAKE('a', 1, 2)", THREE_OF_TWO),
+            ("TRIM(text: 'a')", NO_TEXT),
+            ("TAKE(s: 'a', count: 1)", NO_COUNT),
+            ("TAKE('a', count: 1)", NO_COUNT),
+            ("TAKE('a', 1, n: 2)", N_TWICE),
+            ("TAKE('a', n: 'b')", INT_TEXT),
         ],
     },
 ];
@@ -274,6 +279,63 @@ fn a_call_names_each_parameter_of_a_declaration_once() {
     let dart = "int pick(int a, {required int b}) => b;\nvoid main() {\n  print(pick(1, b: 1, b: 2));\n}\n";
     let twice = "3:22: This call passes `b` twice. Pass it once.".to_owned();
     assert_refuses(&scratch, "names.dart", dart, &[twice]);
+}
+
+/// A Dart call of a declared function, a method and a named constructor, each
+/// with one argument that nothing takes (#961).
+#[test]
+fn dart_names_the_argument_that_no_parameter_takes() {
+    let scratch = Scratch::new("dart_unknown_names");
+    let calls = [
+        (
+            "pick(1, q: 2)",
+            "`pick` has no parameter `q`. Its parameters are `a`, `b`.",
+        ),
+        (
+            "tail(1, q: 2)",
+            "`tail` has no parameter `q`. Its parameters are `a`, `z`.",
+        ),
+        (
+            "P.still(1, q: 2)",
+            "`P_still` has no parameter `q`. Its parameters are `a`, `w`.",
+        ),
+        (
+            "P.named(q: 2).x",
+            "`P_named` has no parameter `q`. Its parameter is `k`.",
+        ),
+        (
+            "pick(1, 2, b: 2)",
+            "This call passes 3 arguments, but the function takes 2. Pass exactly 2.",
+        ),
+        (
+            "pick(1, 2, 3, b: 2)",
+            "This call passes 4 arguments, but the function takes 2. Pass exactly 2.",
+        ),
+    ];
+    let mut source = "class P {
+  final int x;
+  P.named({int k = 1}) : x = k;
+  static int still(int a, {int w = 0}) => a + w;
+}
+int pick(int a, {required int b}) => a + b;
+int tail(int a, {int z = 1}) => a + z;
+void main() {
+"
+    .to_owned();
+    let library = scratch.0.file_name().map(|name| name.to_string_lossy());
+    let library = library.unwrap_or_default().replace('-', "_");
+    let mut errors = Vec::new();
+    for (call, text) in calls {
+        // The first name in the text is the function's, in its library.
+        let text = match text.strip_prefix('`') {
+            Some(text) => format!("`{library}::{text}"),
+            None => text.to_owned(),
+        };
+        errors.push(format!("{}:2: {text}", source.lines().count() + 1));
+        source = [&source, "  print(", call, ");\n"].concat();
+    }
+    source.push_str("}\n");
+    assert_refuses(&scratch, "unknown.dart", &source, &errors);
 }
 
 #[test]

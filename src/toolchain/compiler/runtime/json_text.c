@@ -68,6 +68,10 @@ static bool simple_escape(char ch, char *out) {
   }
 }
 
+static bool string_rejected(Cursor *c, const char *why) {
+  json_reject(c, why);
+  return false;
+}
 
 // Decode one `\uXXXX` escape with the cursor on its `u`, leaving the cursor on
 // the last consumed character. False for every malformed spelling.
@@ -77,7 +81,7 @@ static bool decode_unicode_escape(Cursor *c, char *buf, size_t *n) {
     return false;
   }
   if (cp == 0 && !c->python) {
-    return false; // Strict JSON keeps its existing NUL policy.
+    return string_rejected(c, "\\u0000 is not supported in a string");
   }
   if (is_low_surrogate(cp)) {
     return false; // a low half with no high half in front of it
@@ -99,12 +103,6 @@ static bool decode_unicode_escape(Cursor *c, char *buf, size_t *n) {
   return true;
 }
 
-
-
-static bool string_rejected(Cursor *c, const char *why) {
-  json_reject(c, why);
-  return false;
-}
 
 // Printable ASCII other than the quote and the backslash stands for itself.
 static bool plain_ascii(unsigned char byte) {

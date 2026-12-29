@@ -68,6 +68,6 @@ It must print nothing. For each number it prints: delete the issue from `docs/pl
 
 ## Rules
 
-- One branch, one worktree. Commit every step; only the captain pushes. ❌ kill VS Code processes.
+- One branch, one worktree. Commit every step; in the freeze only the captain pushes. ❌ kill VS Code processes.
 - Pi: ALWAYS `zai/glm-5.4`. You launched it, you own its output: review every line and fix whatever it breaks.
 - Report: captain, sign-offs (name, SHA), PR, pushes (count, why), merge commit, review verdict, tag, release URL, issues verified, closed issues removed from the plan index (the step 6 check printing nothing).

@@ -216,12 +216,26 @@ impl Lowerer<'_> {
     pub(super) fn calls(&self, expr: &DartExpr) -> bool {
         let itself = match self.constructor_type(expr) {
             Some(DartType::Named { name, .. }) => self.building_runs_code(&name),
-            _ => is_call(expr),
+            _ => is_call(expr) || self.reads_running_getter(expr),
         };
         itself
             || super::local_slots::direct_children(expr)
                 .into_iter()
                 .any(|child| self.calls(child))
+    }
+
+    /// Whether `expr` names a getter that runs code: `c.tick`, `C.tick`, or
+    /// `tick` where no local hides it.
+    fn reads_running_getter(&self, expr: &DartExpr) -> bool {
+        let running = |name: &str| {
+            self.project
+                .is_some_and(|project| project.running_getters.contains(name))
+        };
+        match expr {
+            DartExpr::Field { target, field } => running(field) && !self.is_core(target),
+            DartExpr::Ident(name) => running(name) && !self.is_local(name),
+            _ => false,
+        }
     }
 
     /// Whether reading `expr` twice is not the same as reading it once: it
@@ -334,7 +348,7 @@ impl Lowerer<'_> {
     }
 }
 
-fn is_call(expr: &DartExpr) -> bool {
+pub(super) fn is_call(expr: &DartExpr) -> bool {
     matches!(
         expr,
         DartExpr::Call { .. }

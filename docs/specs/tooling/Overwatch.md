@@ -646,7 +646,7 @@ The extension writes two files, each only when a person asks for it: the editor'
 
 ### Proofs `[OVERWATCH-MATH]`
 
-`osprey math` compiles [`src/score_math.lean`](../../../src/osprey/packages/overwatch/src/score_math.lean) into the module that Overwatch runs. Lean theorems about that very file say what follows (`make _test_overwatch_proofs`). They are explanatory until they are signed ([the rule](../../../AGENTS.md#agentsmd)), so today this code counts as tested:
+`osprey math` compiles [`src/score_math.lean`](../../../src/osprey/packages/overwatch/src/score_math.lean) into the module that Overwatch runs. Lean theorems about that very file say what follows (`make _test_overwatch_proofs`). They are explanatory until they are signed ([the rule](../../../AGENTS.md#-proofs)), so today this code counts as tested:
 
 - `nearer` and `isClose`, which order the tests of a function and cut them off. The order has no circles, tests that are as near as each other form groups, a test that is nearer than a close one is close too, and for vectors of the same length both go by the product exactly, as the cosine does: no product overflows and nothing is rounded.
 - `markOf` and `componentOf`, which write and read a vector. What was written is what is read, and a number beyond the ends is read back as the nearest end.

@@ -1318,7 +1318,9 @@ Inside a string the accepted grammar is RFC 8259's, with no extensions:
   overlong form, a surrogate spelled in UTF-8, a code point past U+10FFFF, a
   truncated sequence, or a continuation byte with no lead — is a rejection,
   exactly as the equivalent `\u` escape is; and
-- `\u0000` is rejected outright, escaped or not. Every scalar is delivered as a
+- `\u0000` is rejected outright, escaped or not, with an error that says it is
+  not supported in a string. `osprey --ast-json` writes it for a source text
+  that holds `\0`, so a program that reads that output meets this error. Every scalar is delivered as a
   NUL-terminated string, so a decoded U+0000 would not embed a NUL — it would
   truncate the value, and `"a\u0000b"` would read back as `a` with nothing
   reporting the loss.

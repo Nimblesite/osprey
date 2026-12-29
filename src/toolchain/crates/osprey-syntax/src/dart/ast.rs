@@ -110,6 +110,9 @@ impl DartClass {
 pub(super) struct DartField {
     pub(super) is_static: bool,
     pub(super) is_final: bool,
+    /// Written `late`: its initializer waits for the first read
+    /// ([FLAVOR-DART-LATE-MEMBERS]).
+    pub(super) is_late: bool,
     pub(super) name: String,
     pub(super) ty: Option<DartType>,
     pub(super) init: Option<DartExpr>,

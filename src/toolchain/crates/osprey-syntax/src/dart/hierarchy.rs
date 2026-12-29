@@ -61,6 +61,8 @@ pub(super) struct ProjectIndex {
     pub(super) sealed_parents: BTreeMap<String, String>,
     /// Getter names declared across project classes (`target.foo` -> `target.foo()`).
     pub(super) getters: BTreeSet<String>,
+    /// Those of any kind whose reading runs code ([FLAVOR-DART-IMPERATIVE]).
+    pub(super) running_getters: BTreeSet<String>,
     /// Top-level Dart getters and runtime-initialized top-level variables (`foo` -> `foo()`).
     pub(super) top_getters: BTreeSet<String>,
     /// Top-level Dart setter property names (`foo = v` -> `set_foo(v)`).
@@ -149,6 +151,7 @@ impl ProjectIndex {
         }
         let all: Vec<_> = files.iter().map(|(file, _)| *file).collect();
         index.lent_names = index.lent_names(&all);
+        index.running_getters = super::running_getters::running(all.iter().copied());
         index.collect_enums(files, libraries);
         index.collect_top_getters(files, libraries);
         index.collect_exports(files, libraries);

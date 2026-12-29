@@ -539,6 +539,55 @@ Copied|quiet|Copied: seems._unsafe_rec is \`unsafe\`, so it can run anything
 Foreign|quiet|Foreign: swapped has other code run in its place
 Foreign|quiet|Foreign: foreign has other code run in its place
 EOF
+# [PROOF-GUARD-COMPILES] Each is an honest theorem in a file that runs code while Lean compiles it, and the compiled file shows
+# nothing of it. The source is refused before that code runs.
+honest='theorem planted_even (n : Nat) : double n % 2 = 0 := by unfold double; omega'
+plants='IO.FS.writeFile ((← IO.getEnv "PLANTED").getD "") "ran"'
+# compiling KEYWORD LINES…: the file is refused at the line that holds KEYWORD, and only Lean itself runs what is planted there.
+compiling() {
+  local word=$1 found
+  shift
+  printf '%s\n' 'import Lean' 'import Shipped' 'open Lean Elab' "-- $word in a comment" "$@" "$honest" > While.lean
+  found="While.lean:$(grep -nF -- "$word" While.lean | sed -n 2p | cut -d: -f1): \`$word\` runs code of the file while Lean compiles it"
+  rm -f "$PLANTED" While.olean; lean -o While.olean While.lean > out 2>&1 < /dev/null || true
+  cases=$((cases + 1)); { [ -e While.olean ] && [ -e "$PLANTED" ]; } || { bad "$word runs nothing, so refusing it shows nothing"; cat out; }
+  rm -f "$PLANTED"
+  cases=$((cases + 1)); if lean --run "$here/Compiles.lean" While.lean > out 2>&1; then bad "$word passed"; fi
+  cases=$((cases + 1)); grep -qF -- "$found" out || { bad "no line '$found'"; cat out; }
+  cases=$((cases + 1)); [ ! -e "$PLANTED" ] || bad "asking about $word ran what is planted"
+}
+compiling run_cmd "run_cmd $plants"
+cases=$((cases + 1)); audit proves:While:Shipped || { bad "the compiled module shows run_cmd, so the source need not be asked"; cat out; }
+compiling run_elab "run_elab $plants"
+compiling run_meta "set_option maxRecDepth 1000 in" "run_meta $plants"
+compiling '#eval' "#eval show IO Unit from do $plants"
+compiling '#eval!' "#eval! show IO Unit from do $plants"
+compiling run_tac 'example : True := by' "  run_tac $plants" '  trivial'
+compiling by_elab "example : Nat := by_elab do" "  $plants" '  return mkNatLit 1'
+compiling run_cmd "macro \"hidden\" : command => \`(run_cmd $plants)" hidden
+compiling elab "elab \"hidden\" : command => do $plants" hidden
+compiling '@[command_elab]' 'syntax (name := tucked) "hidden" : command' "@[command_elab tucked] def hides : Command.CommandElab := fun _ => do $plants -- @[command_elab]" hidden
+# A file that Lean can't parse, or whose imports are not there, could hold anything.
+for broken in 'theorem : := (' 'import Nowhere'; do
+  printf '%s\n' "$broken" > While.lean
+  cases=$((cases + 1)); if lean --run "$here/Compiles.lean" While.lean > out 2>&1; then bad "a file that nothing can read passed: $broken"; fi
+  cases=$((cases + 1)); grep -qF 'so nothing here knows what it runs' out || { bad "no reason for $broken"; cat out; }
+done
+# A tactic of its own is refused in a proof file and allowed in the library. Notation and macros are allowed in both.
+cat > Written.lean <<'EOF'
+import Shipped
+/-- A name, a text and a comment are no keywords: run_cmd, #eval. -/
+def words : String := "run_cmd #eval elab unsafe"
+namespace Twice
+scoped notation:65 "twice " n => double n
+macro "halve" : tactic => `(tactic| (unfold double; omega))
+end Twice
+open Twice in
+theorem written_even (n : Nat) : (twice n) % 2 = 0 := by halve
+EOF
+cases=$((cases + 1)); lean --run "$here/Compiles.lean" Written.lean Honest.lean --library Tactics.lean Library.lean > out 2>&1 || { bad "honest files were refused"; cat out; }
+cases=$((cases + 1)); if lean --run "$here/Compiles.lean" Tactics.lean > out 2>&1; then bad "a tactic of the proof file's own passed"; fi
+cases=$((cases + 1)); if lean --run "$here/Compiles.lean" --library LibraryFakes.lean > out 2>&1; then bad "a library that runs code passed"; fi
 unset PLANTED
 mv fakes out
 # refused REASON NAME…: each theorem is refused for that reason.

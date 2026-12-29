@@ -104,6 +104,6 @@ Update a claim when its implementation and verification change.
 
 ## Proofs
 
-**Today nothing in Osprey counts as proven.** Call its code tested, and call a theorem about it explanatory. Never quote a score in prose. What a proof has to do before you may say otherwise: [AGENTS.md](../../AGENTS.md#agentsmd).
+**Only a few lines of the compiler and a few functions of the C runtime count as proven, all generated from Lean. No emitted IR does.** Call all other code tested, and any other theorem explanatory. Never quote a score in prose. What a proof has to do before you may say otherwise: [AGENTS.md](../../AGENTS.md#-proofs).
 
 A proof has to be about real code, never a model of it ([CORRECT-BY-CONSTRUCTION](../specs/tooling/MathToCode.md#correct-by-construction-correct-by-construction)). Correct by construction: the code that ships is generated from the proven definition. IR to Lean: the theorem is about the IR that the compiler really emits, and it proves that IR and nothing else. Only these two may be called verified, and only they count in the formal verification score ([proof coverage](../specs/tooling/ProofCoverage.md)). Always say which code a figure covers, and never say that Osprey proves its compiler. A model only explains a design and is evidence for nothing. Formulas written in Lean compile to Osprey. Lean is a trusted reference that Osprey checks itself against, never a rival.

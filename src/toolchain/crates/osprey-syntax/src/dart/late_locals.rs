@@ -44,7 +44,7 @@ impl Names {
 }
 
 /// Whether nobody can tell when `init` runs: it calls nothing and reads nothing.
-fn runs_unseen(init: &DartExpr) -> bool {
+pub(super) fn runs_unseen(init: &DartExpr) -> bool {
     match init {
         DartExpr::Int(_)
         | DartExpr::Float(_)

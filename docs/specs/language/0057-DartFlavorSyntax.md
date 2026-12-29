@@ -207,7 +207,7 @@ A named factory can forward positional and named arguments to a supported constr
 
 ### Functions as values — [FLAVOR-DART-FUNCTION-VALUES]
 
-A closure, a local function, a function kept in a variable or a field, and one passed as an argument all take named arguments by name. Osprey calls a function value by the place of each argument, so the frontend puts the named parameters of every function type, closure, local function and tear-off in the order of their names, and the named arguments of every call of one too. `f(b: 1, a: 2)` and `f(a: 2, b: 1)` are then the same call, also when the function lists `b` first. A tear-off of a function that lists them in another order is a closure that calls it by name. A call that leaves out an optional argument of a function value does not compile yet.
+A closure, a local function, a function kept in a variable or a field, and one passed as an argument all take named arguments by name. Osprey calls a function value by the place of each argument, so the frontend puts the named parameters of every function type, closure, local function and tear-off in the order of their names, and the named arguments of every call of one too. `f(b: 1, a: 2)` and `f(a: 2, b: 1)` are then the same call, also when the function lists `b` first. A tear-off of a function that lists them in another order is a closure that calls it by name. A local that only names a function from outside the program, such as `final snip = trim;`, takes the names that function has: `snip(text: 'a')` is refused as `trim(text: 'a')` is (#961). A call that leaves out an optional argument of a function value does not compile yet.
 
 ### Unnamed constructor tear-offs — [FLAVOR-DART-CONSTRUCTOR-TEAR-OFF]
 
@@ -319,6 +319,12 @@ A top-level variable or static field whose initializer is more than plain data (
 ### `late` fields — [FLAVOR-DART-LATE-FIELDS]
 
 Dart accepts a non-nullable field that neither its initializer nor any constructor sets only when it is `late`, so a mutable class treats such a field as `late` (#704). Its store slot holds `T?` and starts `null`. Every write, from a method, a constructor body or a `List` write such as `add` or `clear`, stores the value. The getter returns it, so the field still reads as `T`; a read before the first write raises Dart's `LateInitializationError: Field 'name' has not been initialized.`
+
+### `late` fields with an initializer — [FLAVOR-DART-LATE-MEMBERS]
+
+`late final int n = load();` in a class calls `load` at the first read of `n`, once, and never when nothing reads it or a write comes first (#962). The initializer may read other fields and call methods. One that throws leaves the field empty, so the next read runs it again. The field works through a superclass, a mixin and `?.`, and a list, set or map in it can be written in place.
+
+The field lowers to a getter, a setter and a final field that holds an object of a small class made for it: the value, which may be missing, and for a type that takes `null` a `bool` that says whether there is one. The class of the field therefore needs no mutable store, which an abstract class can't have. An initializer that calls nothing and reads nothing runs when the object is made, because nobody can tell. A field whose type is neither written nor clear from its initializer (a text or a new object of a class without type parameters) is refused, and so is one whose type names a type parameter of its class. Tested under GC and ARC in `dart_flavor/late_members.rs`.
 
 ### Assignments and early exits in branches — [FLAVOR-DART-IMPERATIVE]
 
