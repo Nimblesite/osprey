@@ -6,6 +6,7 @@
 use super::alias_project::{Code, Function, Project};
 use super::alias_types::Value;
 use super::ast::{DartArg, DartExpr, DartFnBody, DartParam, DartStmt, DartType};
+use super::implied_calls::operator;
 use super::local_slots::direct_children;
 use super::map_keys::{key_type, one_value_each, type_arguments};
 
@@ -68,7 +69,7 @@ impl Project<'_> {
         let own = match value {
             DartExpr::Ident(name) => *name == key.name,
             DartExpr::Field { field, .. } => is_core(field),
-            DartExpr::Binary { op, .. } => is_core(op),
+            DartExpr::Binary { op, .. } => operator(op).is_none_or(|method| is_core(&method)),
             DartExpr::Int(_)
             | DartExpr::Float(_)
             | DartExpr::Bool(_)

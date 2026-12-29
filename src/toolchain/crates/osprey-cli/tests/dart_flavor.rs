@@ -131,6 +131,8 @@ mod nullable_text;
 mod number_texts;
 #[path = "dart_flavor/operand_writes.rs"]
 mod operand_writes;
+#[path = "dart_flavor/operator_calls.rs"]
+mod operator_calls;
 #[path = "dart_flavor/ordering.rs"]
 mod ordering;
 #[path = "dart_flavor/own_core_names.rs"]

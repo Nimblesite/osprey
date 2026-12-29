@@ -21,6 +21,7 @@ cc=${2:-${OSPREY_PROOF_CLANG:-cc}}
 mlir_bin=${MLIR_BIN:-$(dirname "$(command -v mlir-translate || echo /opt/homebrew/opt/llvm/bin/mlir-translate)")}
 mkdir -p "$out/emitted" "$out/mutations"
 "$1" "$root/src/osprey/examples/proof/ir_lean" --compile --quiet --no-warnings -o "$out/ir_lean"
+proofs=(EmittedArcRuntime)
 shipped=(osp_retain osp_retain_body osp_mem_sole_owner tracked_drop osp_mem_set_layout arc_let_go arc_hold)
 runtime_ir "$cc" "$out/shipped.ll" bin/memory_arc.o
 functions "$out/shipped.ll" "${shipped[@]}" > "$out/emitted.ll"

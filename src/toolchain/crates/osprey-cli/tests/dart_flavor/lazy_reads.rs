@@ -4,11 +4,11 @@
 //! change. What each running program prints is Dart's by its language rules.
 use super::{assert_flavored_output, refused_errors};
 
-const LAZY: &str = "while lazy code may still read it";
+pub(super) const LAZY: &str = "while lazy code may still read it";
 const HELD: &str = "as it does in Dart";
 
 /// What is refused, what stands ahead of `main`, and `main`.
-type Cases<const N: usize> = [(&'static str, &'static str, &'static str); N];
+pub(super) type Cases<const N: usize> = [(&'static str, &'static str, &'static str); N];
 
 const SCALARS: Cases<17> = [
     (LAZY, "", "var n = 0; final g = c.map((e) => e + n); n = 10; print(g.toList());"),
@@ -189,7 +189,7 @@ const NOT_FOLLOWED: Cases<20> = [
     (LAZY, USE, "var n = 0; final fs = [(int e) => e + n]; use(c.map((e) => fs[0](e)), () { n = 10; });"),
 ];
 
-fn refuses<const N: usize>(name: &str, cases: Cases<N>) -> std::io::Result<()> {
+pub(super) fn refuses<const N: usize>(name: &str, cases: Cases<N>) -> std::io::Result<()> {
     for (at, (told, ahead, main)) in cases.into_iter().enumerate() {
         let list = if main.contains("var c =") {
             ""

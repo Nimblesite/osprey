@@ -88,5 +88,26 @@ while IFS= read -r script; do
   grep -qF -- '-emit-llvm' "$script" && fail "$(basename "$script") compiles C to IR without runtime-ir.sh"
 done < <(find "$root/scripts/proof" -maxdepth 1 -name '*.sh')
 
+# 6. A theorem that nobody asks about fails the gate: one alone, a whole file of them, and a file that has none.
+asked="$work/asked"
+mkdir -p "$asked/src/toolchain/benchmarks/proof/tools" "$work/emitted"
+printf 'theorem a : True := trivial\n@[simp] theorem b : True := trivial\nprivate theorem hidden : True := trivial\n' \
+  > "$asked/src/toolchain/benchmarks/proof/tools/One.lean"
+printf 'theorem c : True := trivial\n' > "$asked/src/toolchain/benchmarks/proof/tools/Two.lean"
+printf 'def nothing := 0\n' > "$asked/src/toolchain/benchmarks/proof/tools/Three.lean"
+# asked_about <answers> <file...>: claims_hold over these files, when the breaks give these answers.
+asked_about() (
+  root=$asked out=$work given=$1
+  shift
+  proofs=("$@")
+  answers() { printf '%b' "$given" > "$1/answers"; }
+  claims_hold breaks 2> /dev/null
+)
+asked_about 'One.a true\nOne.b true\nTwo.c true\n' One Two || fail "claims_hold refuses files whose theorems are all asked about"
+asked_about 'One.a true\nTwo.c true\n' One Two && fail "claims_hold lets a theorem through that nobody asks about"
+asked_about 'One.a true\nOne.b true\n' One Two && fail "claims_hold lets a whole file through that nobody asks about"
+asked_about 'One.a true\nOne.b true\nTwo.c false\n' One Two && fail "claims_hold lets a false answer through"
+asked_about 'One.a true\nOne.b true\n' One Three && fail "claims_hold lets a file without theorems through"
+
 [ "$failed" = 0 ] && echo "ok runtime-ir: each runtime proof gate compiles its object as the archive does"
 exit "$failed"

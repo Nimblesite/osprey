@@ -152,8 +152,6 @@ impl ProjectIndex {
         }
         let all: Vec<_> = files.iter().map(|(file, _)| *file).collect();
         index.lent_names = index.lent_names(&all);
-        index.shows = super::lazy_code::Shows::of(all.iter().copied());
-        index.running_getters = super::running_getters::running(all.iter().copied());
         index.collect_enums(files, libraries);
         index.collect_top_getters(files, libraries);
         index.collect_exports(files, libraries);
@@ -194,6 +192,8 @@ impl ProjectIndex {
         index.collect_receiver_witnesses();
         index.collect_runtime_tags(files);
         index.collect_record_typedefs(files);
+        index.shows = super::lazy_code::Shows::of(&all, &index);
+        index.running_getters = super::running_getters::running(all.iter().copied(), &index.shows);
         index
     }
 

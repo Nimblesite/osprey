@@ -12,6 +12,7 @@ use super::collection_writes::named;
 use super::constants::kind_of;
 use super::local_slots::direct_children;
 use super::lower_forms::cascade_steps;
+use osprey_ast::Position;
 
 impl<'p> Scan<'p> {
     pub(super) fn items(&mut self, of: &Objs, at: &Point) -> Objs {
@@ -75,15 +76,17 @@ impl<'p> Scan<'p> {
             | DartExpr::Field { .. }
             | DartExpr::Index { .. }
             | DartExpr::CascadeReceiver(_) => self.place(expr, at).objs,
-            DartExpr::NullCheck(inner, _)
-            | DartExpr::Cast { expr: inner, .. }
-            | DartExpr::Unary { operand: inner, .. } => self.value(inner, at),
+            DartExpr::NullCheck(inner, _) | DartExpr::Cast { expr: inner, .. } => {
+                self.value(inner, at)
+            }
+            DartExpr::Unary { op, operand } => self.negated(expr, op, operand, at),
+            DartExpr::Interpolated(parts) => self.interpolated(parts, at),
             DartExpr::Lambda { .. } => self.literal(expr, None, false, at),
             DartExpr::List(..)
             | DartExpr::Map(..)
             | DartExpr::MapElements(..)
             | DartExpr::Record(_)
-            | DartExpr::NamedRecord(_) => self.collected(expr, at),
+            | DartExpr::NamedRecord(_) => self.collection_made(expr, at),
             DartExpr::Ternary {
                 cond,
                 then_expr,
@@ -112,20 +115,7 @@ impl<'p> Scan<'p> {
                 Some(name) => self.assigned(name, op.as_deref(), value, at),
                 None => self.member_given(target, op.as_deref(), value, *pos, at),
             },
-            DartExpr::Cascade { pos, .. } => {
-                let (receiver, sections) = cascade_steps(expr);
-                let rest: Vec<_> = sections.iter().map(|(section, _)| *section).collect();
-                let place = self.before(rest.clone(), |this| this.place(receiver, at));
-                self.receivers.push((place.clone(), *pos, receiver));
-                for index in 0..rest.len() {
-                    let later = rest.get(index.saturating_add(1)..).unwrap_or(&[]);
-                    if let Some(section) = rest.get(index) {
-                        let _unused = self.before(later.to_vec(), |this| this.value(section, at));
-                    }
-                }
-                let _done = self.receivers.pop();
-                place.objs
-            }
+            DartExpr::Cascade { pos, .. } => self.cascaded(expr, *pos, at),
             DartExpr::NullAware {
                 target,
                 binder,
@@ -152,6 +142,19 @@ impl<'p> Scan<'p> {
                 Objs::new()
             }
         }
+    }
+
+    fn cascaded(&mut self, expr: &'p DartExpr, pos: Position, at: &mut Point) -> Objs {
+        let (receiver, sections) = cascade_steps(expr);
+        let rest: Vec<_> = sections.iter().map(|(section, _)| *section).collect();
+        let place = self.before(rest.clone(), |this| this.place(receiver, at));
+        self.receivers.push((place.clone(), pos, receiver));
+        for (next, section) in (1..).zip(&rest) {
+            let later = rest.get(next..).unwrap_or(&[]);
+            let _unused = self.before(later.to_vec(), |this| this.value(section, at));
+        }
+        let _done = self.receivers.pop();
+        place.objs
     }
 
     /// The value of a `switch` over `scrutinee`: that of any of its `arms`.
@@ -193,23 +196,35 @@ impl<'p> Scan<'p> {
         at: &mut Point,
     ) -> Objs {
         if matches!(op, "??" | "&&" | "||") {
-            let mut objs = self.before(vec![right], |this| this.value(left, at));
-            let mut otherwise = at.clone();
-            let other = self.value(right, &mut otherwise);
-            self.join(at, otherwise);
-            if op != "??" {
-                return Objs::new();
-            }
-            objs.extend(other);
-            return objs;
+            return self.either_value(op, (left, right), at);
         }
         let both = self.operands(&[left, right], at);
+        if let Some(objs) = self.operator_called(node, op, (left, right), &both, at) {
+            return objs;
+        }
         match self.value_of(left) {
             Value::Object(_) => Objs::from([self.site_open(node, at)]),
-            Value::Plain => Objs::new(),
-            _ if op == "+" => self.combined(node, &both, at),
+            Value::Unknown | Value::Collection if op == "+" => self.combined(node, &both, at),
             _ => Objs::new(),
         }
+    }
+
+    /// `left op right`, which may leave `right` out.
+    fn either_value(
+        &mut self,
+        op: &str,
+        (left, right): (&'p DartExpr, &'p DartExpr),
+        at: &mut Point,
+    ) -> Objs {
+        let mut objs = self.before(vec![right], |this| this.value(left, at));
+        let mut otherwise = at.clone();
+        let other = self.value(right, &mut otherwise);
+        self.join(at, otherwise);
+        if op != "??" {
+            return Objs::new();
+        }
+        objs.extend(other);
+        objs
     }
 
     /// A thing nothing is known of, made at `node`.
@@ -235,7 +250,7 @@ impl<'p> Scan<'p> {
     }
 
     /// A list, set, map or record literal.
-    fn collected(&mut self, node: &'p DartExpr, at: &mut Point) -> Objs {
+    pub(super) fn collected(&mut self, node: &'p DartExpr, at: &mut Point) -> Objs {
         let site = self.runs(node, at);
         let made = self.collection(site, kind_of(node));
         match node {
@@ -429,23 +444,7 @@ impl<'p> Scan<'p> {
             },
             DartExpr::Ident(name) => self.name_place(expr, name, at),
             DartExpr::Field { target, field } => self.member_place(expr, target, field, at),
-            DartExpr::Index { target, index, .. } => {
-                let kind = self.value_of(target);
-                let place = self.before(vec![index], |this| this.place(target, at));
-                let key = self.after((target, &place), &[index], at, |this, at| {
-                    this.value(index, at)
-                });
-                if let Value::Object(class) = &kind {
-                    let run = self.project.members(Some(class), "[]");
-                    let given = super::alias_imports::Given::to(place.objs, vec![key]);
-                    return nowhere(self.run_any(&run, &given, expr, true, at));
-                }
-                Place {
-                    objs: self.items(&place.objs, at),
-                    inside: true,
-                    ..place
-                }
-            }
+            DartExpr::Index { target, index, .. } => self.item_place(expr, target, index, at),
             // `(m[k] ??= []).add(v)` and `m.putIfAbsent(k, () => []).add(v)`.
             DartExpr::Assign { target, .. } if !matches!(target.as_ref(), DartExpr::Ident(_)) => {
                 let objs = self.value(expr, at);

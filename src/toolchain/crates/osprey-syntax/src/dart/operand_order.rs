@@ -150,15 +150,29 @@ impl Lowerer<'_> {
         let assigned = self.assigned_locals(expr);
         let mut ordered = expr.clone();
         let mut shown = operands_mut(&mut ordered);
-        let last = shown.iter().rposition(|value| self.changes_shared(value))?;
-        let mut earlier = shown.iter().take(last);
-        earlier.any(|value| self.shows_state(value)).then_some(())?;
+        let acts = self.implies_acts(expr);
+        let last = self.last_ahead(&shown, acts)?;
+        let mut keeps = false;
         for value in shown.iter_mut().take(last + 1) {
-            if self.tells(value, &assigned) {
+            // A collection is one object, whose text shows what is in it by then.
+            let is_live = acts && self.names_collection(value);
+            if !is_live && self.tells(value, &assigned) {
                 **value = self.kept_in_turn(value, None, ran);
+                keeps = true;
             }
         }
-        Some(ordered)
+        keeps.then_some(ordered)
+    }
+
+    /// The last value of a text that has to be there before the first is `shown`:
+    /// it may change one ahead of it, or, when the text of one `acts`, read what
+    /// that changes.
+    fn last_ahead(&self, shown: &[&mut DartExpr], acts: bool) -> Option<usize> {
+        let changing = shown.iter().rposition(|value| self.changes_shared(value));
+        let reading = shown.iter().rposition(|value| self.reads_shared(value));
+        let last = changing.max(reading.filter(|_| acts))?;
+        let mut earlier = shown.iter().take(last);
+        earlier.any(|value| self.shows_state(value)).then_some(last)
     }
 
     /// Whether the text of `expr` may change while the value stays the same: it
@@ -303,10 +317,10 @@ impl Lowerer<'_> {
                     _ => false,
                 };
                 let given_code = |arg: &DartArg| matches!(arg.value, DartExpr::Lambda { .. });
-                let own = !core && self.calls(expr);
+                let own = !core && self.calls(expr) || self.implies_acts(expr);
                 own || written_by(expr).is_some() || args.iter().any(given_code) || inside()
             }
-            _ => written_by(expr).is_some() || inside(),
+            _ => written_by(expr).is_some() || self.implies_acts(expr) || inside(),
         }
     }
 }

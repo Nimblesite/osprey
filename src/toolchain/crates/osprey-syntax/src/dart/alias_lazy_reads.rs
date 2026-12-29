@@ -15,6 +15,7 @@ use super::alias_types::Value;
 use super::alias_wording::{given_refusal, lazy_refusal};
 use super::ast::{DartArg, DartExpr};
 use super::collection_ops::Kind;
+use super::operator_calls::OperatorCalls;
 use super::parser::YIELD_ACC;
 use std::collections::BTreeSet;
 
@@ -41,7 +42,7 @@ pub(super) fn read_by(views: &Objs, at: &Point) -> Objs {
     held.flat_map(|held| held.keys().copied()).collect()
 }
 
-impl Scan<'_> {
+impl<'p> Scan<'p> {
     /// Notes what the function among `args` reads each time that something asks
     /// for an item of `views`, which the method `name` of `target` made.
     pub(super) fn reads_later(
@@ -53,7 +54,7 @@ impl Scan<'_> {
         let kind = self.type_of(target, super::alias_types::STEPS);
         let is_map = kind.as_ref().and_then(Kind::of) == Some(Kind::Map);
         if is_lazy(name) && !is_map && !views.is_empty() {
-            let read = self.read_in(Spelled::in_lazy(args), at);
+            let read = self.read_in(Spelled::in_lazy(self.operators(), args), at);
             self.hold_read(views, &read, at);
         }
     }
@@ -76,7 +77,7 @@ impl Scan<'_> {
         let [Frame::Function(params), Frame::Block(stmts, _), ..] = *self.frames.get(own..)? else {
             return None;
         };
-        let mut read = self.read_in(Spelled::in_code(stmts, &[]), at);
+        let mut read = self.read_in(Spelled::in_code(self.operators(), stmts, &[]), at);
         let scope = self.building.last().map_or(0, |building| building.scope);
         for index in 0..params.len() {
             let given = self.param(scope, params, index);
@@ -84,6 +85,10 @@ impl Scan<'_> {
             read.extend(given.iter().filter(is_read));
         }
         Some(read)
+    }
+
+    const fn operators(&self) -> &'p OperatorCalls {
+        &self.project.index.shows.operators
     }
 
     fn hold_read(&mut self, views: &Objs, read: &Objs, at: &mut Point) {
@@ -94,7 +99,7 @@ impl Scan<'_> {
     }
 
     /// What code reads that spells `code`.
-    fn read_in(&mut self, code: Spelled, at: &Point) -> Objs {
+    fn read_in(&mut self, code: Spelled<'p>, at: &Point) -> Objs {
         self.read_with(Found::default(), vec![code], at)
     }
 
@@ -109,7 +114,7 @@ impl Scan<'_> {
         read
     }
 
-    fn read_with(&mut self, mut found: Found, mut left: Vec<Spelled>, at: &Point) -> Objs {
+    fn read_with(&mut self, mut found: Found, mut left: Vec<Spelled<'p>>, at: &Point) -> Objs {
         if self.class.is_some() {
             found.objects = self.this(at);
         }
@@ -123,7 +128,7 @@ impl Scan<'_> {
     }
 
     /// Notes what `code` reads, and answers the code of the functions it calls.
-    fn read_code(&mut self, code: Spelled, found: &mut Found, at: &Point) -> Vec<Spelled> {
+    fn read_code(&mut self, code: Spelled<'p>, found: &mut Found, at: &Point) -> Vec<Spelled<'p>> {
         let is_local = |name: &str| at.heap.names.contains_key(name);
         found.outer.extend(code.far_from(is_local));
         found.outer.extend(code.members);
@@ -158,7 +163,7 @@ impl Scan<'_> {
 
     /// Notes what the fields it reads hold, and answers the code of the functions
     /// among that.
-    fn read_kept(&mut self, found: &mut Found, at: &Point) -> Vec<Spelled> {
+    fn read_kept(&mut self, found: &mut Found, at: &Point) -> Vec<Spelled<'p>> {
         let mut code = Vec::new();
         for field in self.project.lazy.functions_in(&found.outer) {
             let heap = &at.heap;
@@ -177,7 +182,7 @@ impl Scan<'_> {
         is_called: bool,
         found: &mut Found,
         at: &Point,
-    ) -> Vec<Spelled> {
+    ) -> Vec<Spelled<'p>> {
         let held = at.heap.names.get(name).cloned().unwrap_or_default();
         let kind = self.value_of(&DartExpr::Ident(name.to_owned()));
         if matches!(kind, Value::Object(_)) {
@@ -202,7 +207,7 @@ impl Scan<'_> {
         }
     }
 
-    fn read_held(&self, held: &Objs, found: &mut Found) -> Vec<Spelled> {
+    fn read_held(&self, held: &Objs, found: &mut Found) -> Vec<Spelled<'p>> {
         let is_read = |obj: &&Obj| self.things.function_site(**obj).is_none();
         found.objs.extend(held.iter().filter(is_read));
         let functions = held.iter().map(|obj| self.function_code(*obj, found));
@@ -210,7 +215,7 @@ impl Scan<'_> {
     }
 
     /// The code of `obj`, if that is a function which was not `found` yet.
-    fn function_code(&self, obj: Obj, found: &mut Found) -> Option<Spelled> {
+    fn function_code(&self, obj: Obj, found: &mut Found) -> Option<Spelled<'p>> {
         let site = self.things.function_site(obj)?;
         if !found.met.insert(site) {
             return None;
@@ -221,7 +226,7 @@ impl Scan<'_> {
             .outer
             .extend(torn.map(|function| function.name.clone()));
         let literal = self.literals.get(&site)?;
-        Some(Spelled::of(literal.params, literal.body))
+        Some(Spelled::of(self.operators(), literal.params, literal.body))
     }
 
     /// The variable `name` of the function that is scanned.

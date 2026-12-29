@@ -11,8 +11,11 @@ use super::ast::{
     DartArg, DartClass, DartDecl, DartExpr, DartFile, DartFn, DartFnBody, DartStmt, DartType,
 };
 use super::branch_effects::{own_values, Effects};
+use super::hierarchy::ProjectIndex;
+use super::implied_calls::dart_name;
 use super::local_slots::direct_children;
 use super::lower::Lowerer;
+use super::operator_calls::OperatorCalls;
 use super::parser::YIELD_ACC;
 use super::stdlib_methods::list_element_of;
 use osprey_ast::{Expr, Position};
@@ -58,25 +61,33 @@ pub(super) struct Shows {
     /// `sync*` functions whose body shows, or never ends.
     generators: BTreeSet<String>,
     classes: BTreeSet<String>,
+    /// The operators and texts that run code of the project.
+    pub(super) operators: OperatorCalls,
 }
 
 impl Shows {
     /// Goes over `files` until a round adds no name.
-    pub(super) fn of<'f>(files: impl Iterator<Item = &'f DartFile>) -> Shows {
-        let decls: Vec<&DartDecl> = files.flat_map(|file| &file.decls).collect();
-        let mut shows = Shows::default();
-        for decl in &decls {
-            if let DartDecl::Class(class) = decl {
-                let _new = shows.classes.insert(class.name.clone());
-            }
-        }
-        loop {
-            let before = shows.size();
-            for decl in &decls {
-                shows.add(decl);
-            }
-            if shows.size() == before {
-                return shows;
+    pub(super) fn of(files: &[&DartFile], index: &ProjectIndex) -> Shows {
+        let decls: Vec<&DartDecl> = files.iter().flat_map(|file| &file.decls).collect();
+        let classes = decls.iter().filter_map(|decl| match decl {
+            DartDecl::Class(class) => Some(class.name.clone()),
+            _ => None,
+        });
+        let mut shows = Shows {
+            classes: classes.collect(),
+            operators: OperatorCalls::of(files, index),
+            ..Shows::default()
+        };
+        shows.settle(&decls);
+        shows
+    }
+
+    fn settle(&mut self, decls: &[&DartDecl]) {
+        let mut before = None;
+        while before != Some(self.size()) {
+            before = Some(self.size());
+            for decl in decls {
+                self.add(decl);
             }
         }
     }
@@ -117,7 +128,7 @@ impl Shows {
             (false, false) => &mut self.calls,
         };
         if shows || (generates(function, body) && never_ends(body)) {
-            let _new = names.insert(function.name.clone());
+            let _new = names.insert(dart_name(&function.name).to_owned());
         }
     }
 
@@ -177,6 +188,7 @@ impl Shows {
         };
         let (values, inner) = (own_values(stmt), stmt.nested_statements());
         itself
+            || self.implies(&self.operators.in_stmt(stmt))
             || values.into_iter().any(|value| self.expr(value, own))
             || inner.into_iter().any(|inner| self.stmt(inner, own))
     }
@@ -191,9 +203,16 @@ impl Shows {
             _ => false,
         };
         itself
+            || self.implies(&self.operators.in_expr(expr))
             || direct_children(expr)
                 .into_iter()
                 .any(|child| self.expr(child, own))
+    }
+
+    /// Whether one of the `methods` that operators and texts call does.
+    pub(super) fn implies(&self, methods: &[String]) -> bool {
+        let mut methods = methods.iter();
+        methods.any(|method| self.answers(method) || self.reads.contains(method))
     }
 
     fn call(&self, callee: &DartExpr, args: &[DartArg], own: &BTreeSet<String>) -> bool {
