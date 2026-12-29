@@ -1,0 +1,13 @@
+diff --git a/src/toolchain/crates/osprey-codegen/src/expr/compare_code.lean b/src/toolchain/crates/osprey-codegen/src/expr/compare_code.lean
+index 7b5c7a150..3a07febbe 100644
+--- a/src/toolchain/crates/osprey-codegen/src/expr/compare_code.lean
++++ b/src/toolchain/crates/osprey-codegen/src/expr/compare_code.lean
+@@ -24,7 +24,7 @@ def predicate (op : String) : String :=
+ /-- The number that the program writes on this side, as the text of LLVM IR. Nothing when it writes none there. -/
+ def literal (side : Expr) : String :=
+   match side with
+-  | .integer value => decimal value
++  | .integer value => String.mk (decimal value).data.reverse
+   | _ => ""
+ 
+ /-- One side of the comparison: the number written there, or the register `held`, whose name has no `%` here. -/
