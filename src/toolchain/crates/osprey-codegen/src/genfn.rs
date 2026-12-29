@@ -283,7 +283,8 @@ fn inline_body(
     groups.restore(cg);
     crate::arc::let_go(cg, &held);
     result.and_then(|value| {
-        if cg.tail.jumped {
+        // A body that never returns has no value to convert ([MULTI-DECL-ABORT-RESULT]).
+        if cg.tail.jumped || value.is_never() {
             Ok(value)
         } else {
             returned::inline_result(cg, name, value, rest.len())
