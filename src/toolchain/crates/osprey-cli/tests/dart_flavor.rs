@@ -27,8 +27,6 @@ mod collections;
 mod computed_places;
 #[path = "dart_flavor/condition_writes.rs"]
 mod condition_writes;
-#[path = "dart_flavor/constant_collections.rs"]
-mod constant_collections;
 #[path = "dart_flavor/constructor_values.rs"]
 mod constructor_values;
 #[path = "dart_flavor/constructor_writes.rs"]
@@ -87,8 +85,6 @@ mod held_nulls;
 mod imperative;
 #[path = "dart_flavor/interpolated_code.rs"]
 mod interpolated_code;
-#[path = "dart_flavor/kept_functions.rs"]
-mod kept_functions;
 #[path = "dart_flavor/late_initializers.rs"]
 mod late_initializers;
 #[path = "dart_flavor/late_locals.rs"]

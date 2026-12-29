@@ -456,8 +456,7 @@ pub(super) enum DartExpr {
         item: Box<DartExpr>,
         pos: Position,
     },
-    /// `{k: v, …}`, with its written `Map<K, V>` type when the literal names
-    /// `<K, V>`.
+    /// `{k: v, …}`, with its `Map<K, V>` type when the literal names `<K, V>`.
     Map(Vec<(DartExpr, DartExpr)>, Written, Option<DartType>),
     /// A map literal with control-flow elements ([FLAVOR-DART-MAP-ELEMENTS]).
     MapElements(Vec<DartExpr>, Written, Option<DartType>),

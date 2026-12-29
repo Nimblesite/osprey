@@ -24,7 +24,7 @@ docs/specs/language/README.md | 2 lines | index entries for specs 0058 and 0059,
 # Specs of the proof tools.
 docs/specs/tooling/README.md | 1 lines | the index entry for the spec of the emitted-code proofs
 docs/specs/tooling/IrToLean.md | 21 lines | how emitted code gets a meaning in Lean and what a theorem about it can and cannot say; claims about shipped code cite their proof files
-docs/specs/tooling/ProofGuard.md | 53 lines | says what the guard asks of a proof and claims none itself
+docs/specs/tooling/ProofGuard.md | 54 lines | says what the guard asks of a proof and claims none itself
 docs/papers/README.md | 2 lines | the title of a paper and what it can prove, on paper, about detectors in general; nothing about Osprey's code
 docs/specs/tooling/MathToCode.md | 9 lines | rules for formulas and their proofs: the kinds of proof and which count, where theorems live, and what a proof build has to do
 docs/specs/language/0049-DependentTypesAndProofs.md | 6 lines | theorems that users write or import, which the kernel checks; the spec says nothing checks that code is what a theorem is about

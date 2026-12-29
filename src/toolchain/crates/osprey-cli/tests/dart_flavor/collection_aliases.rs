@@ -3,6 +3,9 @@
 //! refuses the change and says how to write it.
 use super::{assert_flavored_output, refused_errors};
 
+#[path = "kept_functions.rs"]
+mod kept_functions;
+
 const LONE_NAMES: &str = r"
 class Box { List<int> items; Box(this.items); }
 void main() {
