@@ -401,9 +401,11 @@ In Dart, `List.filled` makes a list with a fixed length: adding an item or remov
 
 ### Changing what a loop goes over — [FLAVOR-DART-CHANGED-WHILE-LOOPING]
 
-In Dart, a `for`-`in` loop and `forEach` throw `Concurrent modification` when they go on after their collection got another length. Osprey's loop goes over the collection as it was, so the change would go through. The compiler refuses the change instead, in the loop itself and in a function it calls.
+In Dart, a `for`-`in` loop and the methods that go over a collection, such as `forEach`, throw `Concurrent modification` when they go on after their collection got another length. Osprey's loop goes over the collection as it was, so the change would go through. The compiler refuses the change instead, in the loop itself and in a function it calls.
 
-- A change after which the loop does not go on is no error: `if (x == 2) { c.remove(x); break; }`.
+- `any`, `every`, `firstWhere`, `lastWhere`, `singleWhere`, `fold`, `reduce`, `removeWhere` and `retainWhere` are loops too: Dart's library compares the length after each call of the function.
+- `map`, `where`, `expand`, `takeWhile`, `skipWhile` and their like call their function when somebody reads their items, and reading them is the loop that throws. A function given to them that changes the length of what they go over is refused where it stands, read or not.
+- A change after which the loop does not go on is no error: `if (x == 2) { c.remove(x); break; }`. Neither is one before the `return true` that ends an `any`, a `firstWhere` or a `lastWhere`, or the `return false` that ends an `every` or a `takeWhile`. Any other answer than those literals counts as going on. `orElse` runs after the loop.
 - `for (final x in c.where(…))`, `m.keys`, `m.entries`, `m.values` and other views go over what they are made of. `c.toList()` and `[...c]` are copies.
 - `m[k] = v` is refused in a loop over `m`, since it may add a key, unless `k` is the key the loop got from `m`.
 - A change that may leave the length as it was is refused too, such as adding an item and removing another, or `remove` of an item that is not there.

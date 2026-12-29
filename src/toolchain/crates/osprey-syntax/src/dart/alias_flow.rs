@@ -144,9 +144,7 @@ impl<'p> Scan<'p> {
                 ways
             }
             DartStmt::Return(value, _) => {
-                let answers = value.as_ref().map(|value| self.value(value, &mut at));
-                self.answered(answers.unwrap_or_default());
-                self.left(at);
+                self.returned(value.as_ref(), at);
                 Vec::new()
             }
             DartStmt::Break(_) | DartStmt::Continue(_) => {
@@ -160,6 +158,14 @@ impl<'p> Scan<'p> {
                 vec![at]
             }
         }
+    }
+
+    /// `return value;`
+    fn returned(&mut self, value: Option<&'p DartExpr>, mut at: Point) {
+        let answers = value.map(|value| self.value(value, &mut at));
+        self.answered(answers.unwrap_or_default());
+        self.answers_loop(value, &mut at);
+        self.left(at);
     }
 
     /// A statement with one way on.

@@ -50,6 +50,31 @@ const RUN: [&str; 17] = [
     "updateAll",
 ];
 
+/// Methods that go over the collection as a loop does, each with the answer of
+/// its function that ends the loop at once. Those of the second half give their
+/// function an item once somebody reads theirs, which is a loop too.
+const LOOPS: [(&str, Option<bool>); 19] = [
+    ("any", Some(true)),
+    ("every", Some(false)),
+    ("firstWhere", Some(true)),
+    ("firstWhereOrNull", Some(true)),
+    ("fold", None),
+    ("forEach", None),
+    ("lastWhere", Some(true)),
+    ("reduce", None),
+    ("removeWhere", None),
+    ("retainWhere", None),
+    ("singleWhere", None),
+    ("expand", None),
+    ("map", None),
+    ("mapIndexed", None),
+    ("skipWhile", None),
+    ("takeWhile", Some(false)),
+    ("where", None),
+    ("whereIndexed", None),
+    ("whereNot", None),
+];
+
 /// Views that show the keys of a map they are made of, each by its own name.
 const SOME: [&str; 5] = ["reversed", "skip", "skipWhile", "take", "where"];
 
@@ -64,6 +89,15 @@ pub(super) struct Walk {
     /// What it goes over.
     objs: Objs,
     key: Option<Key>,
+    call: Option<Call>,
+}
+
+/// A method that is a loop.
+struct Call {
+    /// How many functions are built around it.
+    building: usize,
+    /// The answer of its function that ends it.
+    ends: Option<bool>,
 }
 
 /// How a loop's body spells a key that the map has.
@@ -154,6 +188,14 @@ impl Heap {
         }
     }
 
+    /// Forgets the changes in the loop with `outer` frames around it, except those `before`.
+    fn keep_changes(&mut self, outer: usize, before: &Resizing) {
+        let is_new = |place: &(usize, u32, u32)| place.0 == outer && !before.contains_key(place);
+        if self.resizing.keys().any(is_new) {
+            Rc::make_mut(&mut self.resizing).retain(|place, _| !is_new(place));
+        }
+    }
+
     pub(super) fn join_resizing(&mut self, other: &Rc<Resizing>) {
         if !Rc::ptr_eq(&self.resizing, other) && !other.is_empty() {
             let more = other.iter().map(|(at, cause)| (*at, cause.clone()));
@@ -165,11 +207,11 @@ impl Heap {
 impl Scan<'_> {
     /// Notes the loop `each`, which goes over `held`, as the next frame.
     pub(super) fn walks_each(&mut self, each: &DartForIn, held: &Objs, at: &Point) {
-        self.walks_over(held, Key::of_each(each), at);
+        self.walks_over(held, Key::of_each(each), None, at);
     }
 
-    /// `run`, which gives the method `name` of `held` its arguments: `forEach`
-    /// is a loop too.
+    /// `run`, which gives the method `name` of `held` its arguments: one of
+    /// [`LOOPS`] is a loop too.
     pub(super) fn walked<T>(
         &mut self,
         (name, args): (&str, &[DartArg]),
@@ -177,20 +219,63 @@ impl Scan<'_> {
         at: &mut Point,
         run: impl FnOnce(&mut Self, &mut Point) -> T,
     ) -> T {
-        if name == "forEach" {
-            self.walks_over(held, Key::of_callback(args), at);
-            self.frames.push(Frame::Next(Vec::new()));
-            let answer = run(self, at);
-            self.walked_all(at);
-            return answer;
-        }
         let resizing = (!RUN.contains(&name)).then(|| Rc::clone(&at.heap.resizing));
+        let call = LOOPS.iter().find(|(own, _)| *own == name);
+        if let Some((_, ends)) = call {
+            self.enters(held, Key::of_callback(args), *ends, at);
+        }
         let answer = run(self, at);
+        if call.is_some() {
+            self.walked_all(at);
+        }
         at.heap.resizing = resizing.unwrap_or_else(|| Rc::clone(&at.heap.resizing));
         answer
     }
 
-    /// Leaves the last loop, a call of `forEach`, whose turns end at `at` and at the other ways of the statement.
+    /// Notes a call that goes over `held` as the next loop.
+    fn enters(&mut self, held: &Objs, key: Option<Key>, ends: Option<bool>, at: &Point) {
+        let building = self.building.len();
+        self.walks_over(held, key, Some(Call { building, ends }), at);
+        self.frames.push(Frame::Next(Vec::new()));
+    }
+
+    /// `run`, which is given to the last loop by name, such as `orElse`: it runs
+    /// once that loop is over.
+    pub(super) fn after_walk<T>(
+        &mut self,
+        at: &mut Point,
+        run: impl FnOnce(&mut Self, &mut Point) -> T,
+    ) -> T {
+        let walk = self.loops.walks.last().filter(|walk| walk.call.is_some());
+        let Some(frame) = walk.map(|walk| walk.frame) else {
+            return run(self, at);
+        };
+        let before = Rc::clone(&at.heap.resizing);
+        let answer = run(self, at);
+        let mut ways = std::mem::take(&mut self.forks.ways);
+        for at in ways.iter_mut().chain([at]) {
+            at.heap.keep_changes(frame, &before);
+        }
+        self.forks.ways = ways;
+        answer
+    }
+
+    /// A function answers `value` at `at`, which may end the loop that calls it.
+    pub(super) fn answers_loop(&self, value: Option<&DartExpr>, at: &mut Point) {
+        let Some(DartExpr::Bool(value)) = value else {
+            return;
+        };
+        let around = self.building.len().checked_sub(1);
+        let is_own = |walk: &&Walk| {
+            let call = walk.call.as_ref();
+            call.is_some_and(|call| Some(call.building) == around && call.ends == Some(*value))
+        };
+        if let Some(walk) = self.loops.walks.iter().rev().find(is_own) {
+            at.heap.leave_loops(walk.frame);
+        }
+    }
+
+    /// Leaves the last loop, a call of a method, whose turns end at `at` and at the other ways of the statement.
     fn walked_all(&mut self, at: &mut Point) {
         let mut ways = std::mem::take(&mut self.forks.ways);
         for at in &mut ways {
@@ -202,7 +287,7 @@ impl Scan<'_> {
     }
 
     /// A view reads what it is made of while the loop runs.
-    fn walks_over(&mut self, held: &Objs, key: Option<Key>, at: &Point) {
+    fn walks_over(&mut self, held: &Objs, key: Option<Key>, call: Option<Call>, at: &Point) {
         let mut objs = held.clone();
         let mut left: Vec<Obj> = held.iter().copied().collect();
         while let Some(view) = left.pop() {
@@ -211,7 +296,12 @@ impl Scan<'_> {
             left.extend(sources.filter(|source| objs.insert(**source)));
         }
         let frame = self.frames.len();
-        self.loops.walks.push(Walk { frame, objs, key });
+        self.loops.walks.push(Walk {
+            frame,
+            objs,
+            key,
+            call,
+        });
     }
 
     /// A turn of the last loop ends at `at`: refuses the changes after which
