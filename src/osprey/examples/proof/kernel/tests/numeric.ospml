@@ -7,6 +7,7 @@ import proof::Numeric
 import proof::NumericCanonical
 import proof::Infer
 import proof::Reduce
+import proof::Limits
 import proof
     Const App Lam BVar NatLit Natural NumericReduced NumericHeld NoNumericRule Definition Constructor Ctor Recursor Env Succ Zero
 
@@ -28,6 +29,8 @@ module NumericTests
     runLoaded (env) =
         positives env
         disabled env
+        hidden env
+        impostors env
         forgeries env
         products env
         differentials env
@@ -165,6 +168,43 @@ module NumericTests
         refusedLeft (env, "a successor of a variable is not a literal", successor (BVar 0))
         refusedLeft (env, "a malformed wrapped successor is refused", successor (identity (limbs [0])))
 
+    (** Two, computed by a function that throws `term` away. *)
+    ignoring (term) = Terms::app (Terms::lam ("n", Const "Nat" [], small 2), term)
+
+    (** Operands that reduce to a numeral and still are none: Lean asks for
+        closed and well-formed terms before it computes. *)
+    hidden (env) =
+        allowed (env, "a function that throws a numeral away is a numeral", ignoring (small 1), ignoring (small 1), "true")
+        refusedLeft (env, "a variable thrown away on the left", ignoring (BVar 0))
+        refused (env, "a variable thrown away on the right", ble (small 3, ignoring (BVar 0)))
+        refusedLeft (env, "a malformed literal thrown away on the left", ignoring (limbs [0]))
+        refused (env, "a malformed literal thrown away on the right", ble (small 3, ignoring (limbs [0])))
+        refusedLeft (withBody (env, limbs [2000000000]), "a constant that unfolds to a malformed literal", Const "Forged" [])
+        allowed (withBody (env, small 2), "a constant that unfolds to a literal", Const "Forged" [], small 3, "true")
+
+    (** `env` with a definition `Forged` that nothing has checked. *)
+    withBody (env, body) = Support::fixture ("the definition is added", Environment::add (env, Support::declWith ("Forged", [], Const "Nat" [], Definition body)))
+
+    (** Constants and applications that only look like `Nat.zero` and `Nat.succ`. *)
+    impostors (env) =
+        other = Support::fixture ("the axioms are added", Terms::upon (Environment::add (env, Support::axiomOf ("n", Const "Nat" [])), \one => Environment::add (one, Support::axiomOf ("next", Terms::pi ("n", Const "Nat" [], Const "Nat" [])))))
+        refusedLeft (other, "an axiom of type Nat is no zero", Const "n" [])
+        refusedLeft (other, "an axiom from Nat to Nat is no successor", Terms::app (Const "next" [], small 1))
+        refusedLeft (env, "zero at a universe", Const "Nat.zero" [Zero])
+        refusedLeft (env, "zero applied to a number", Terms::app (Const "Nat.zero" [], small 1))
+        refusedLeft (env, "a successor at a universe", Terms::app (Const "Nat.succ" [Zero], small 1))
+        refusedLeft (env, "a successor of two numbers", Terms::apps (Const "Nat.succ" [], [small 1, small 2]))
+        refused (deepest (Environment::empty (), Limits::nesting ()), "no rule is held when nothing is pinned", ble (small 0, small 1))
+        test ("a declaration stored under another name is not the one expected", \() => expectAll [Numeric::declared (renamed "other", numbered "c") == false, Numeric::declared (renamed "c", numbered "c")])
+
+    renamed name = Environment::withPins (mapSet (Map(), "c", numbered name), ["c"])
+
+    numbered name = Support::declWith (name, [], Const "Nat" [], Definition (small 1))
+
+    deepest (env, left) = match left == 0
+        true => env
+        false => deepest (Environment::deeper env, satSub left 1)
+
     forgeries (env) =
         refused (Environment::empty (), "missing canonical declarations", ble (small 0, small 1))
         forgedBle (mutated (env, "Nat.brecOn", Definition (Const "Nat.zero" [])), "forged helper body")
@@ -298,6 +338,7 @@ module NumericTests
         checkedOr (exportedEmpty (Fixtures::natLiterals ()), "independent power/beq closure loads", independentPowerBeq)
 
     independentPowerBeq (env) =
+        forged (mutated (env, "Nat.mul", Definition (zeroFunction ())), "forged Nat.mul disables Nat.pow", literalPower (2, 3))
         beqOnly = without (env, ["Nat.ble"])
         powOnly = without (env, ["Nat.ble", "Bool"])
         test ("Nat.beq fires without Nat.ble while Nat.ble stays disabled", \() => expectAll [Numeric::pinned beqOnly == false, outcome (beqOnly, ble (small 1, small 2)) == "disabled", outcome (beqOnly, beq (bigB (), bigB ())) == reducedTrue])

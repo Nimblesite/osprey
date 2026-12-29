@@ -262,17 +262,13 @@ module Terms
     (** Whether `BVar index` occurs free in `term`. *)
     export mentions (term, index) = match loose term <= index
         true => false
-        false => mentioned (term, index, false)
-
-    mentioned (term, index, above) = match loose term <= index
-        true => false
         false => match term
-            BVar found => found == index || (above && found > index)
-            App head arg _ => mentioned (head, index, above) || mentioned (arg, index, above)
-            Lam _ domain body _ => mentioned (domain, index, above) || mentioned (body, satAdd index 1, above)
-            Pi _ domain body _ => mentioned (domain, index, above) || mentioned (body, satAdd index 1, above)
-            Proj _ _ target _ => mentioned (target, index, above)
-            Let _ ty value body _ => mentioned (ty, index, above) || mentioned (value, index, above) || mentioned (body, satAdd index 1, above)
+            BVar found => found == index
+            App head arg _ => mentions (head, index) || mentions (arg, index)
+            Lam _ domain body _ => mentions (domain, index) || mentions (body, satAdd index 1)
+            Pi _ domain body _ => mentions (domain, index) || mentions (body, satAdd index 1)
+            Proj _ _ target _ => mentions (target, index)
+            Let _ ty value body _ => mentions (ty, index) || mentions (value, index) || mentions (body, satAdd index 1)
             _ => false
 
     (** Print with the binder names in scope, innermost first. A constant

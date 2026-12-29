@@ -1,0 +1,93 @@
+namespace prooftests
+
+import proof::Environment
+import proof::Export
+import proof::Inductive
+import proof::Nesting
+import proof::Terms
+import proof
+    Decl Block Group Single Definition Theorem Zero Succ Param Sort Const BVar Axiom
+
+(** Mutual groups and constructors that break one rule each of
+    [PROOF-KERNEL-THEORY], built as terms and given to `Inductive::derive`:
+    every case names the one refusal that its fault must meet, so another
+    refusal further on can't stand in for it. *)
+module FamilyTests
+    // What `Support::messageOf` answers for a declaration that the kernel takes.
+    fits = "unexpected success"
+
+    (** Runs the group cases; the testing built-ins report the TAP lines. *)
+    export run () =
+        parameters ()
+        shared ()
+        constructors ()
+        occurrences ()
+        elimination ()
+        claims ()
+
+    type0 () = Sort (Succ Zero)
+    type1 () = Sort (Succ (Succ Zero))
+    over (domain, body) = Terms::pi ("a", domain, body)
+
+    (** The refusal of `formers` and `ctors` with `params` shared parameters. *)
+    refusal (formers, ctors, params) = Support::messageOf (Inductive::derive (Environment::empty (), formers, ctors, params, ""))
+
+    family ty = Support::axiomOf ("F", ty)
+    maker ty = Support::axiomOf ("F.mk", ty)
+    applied args = Terms::apps (Const "F" [], args)
+
+    parameters () =
+        test ("a family has at least the parameters that it shares", \() => expectAll [refusal ([family (type0 ())], [], 1) == "`F` has fewer than 1 parameters", refusal ([family (type0 ())], [], -1) == "`F` has fewer than -1 parameters", refusal ([family (over (type0 (), type0 ()))], [], 1) == fits])
+
+        test ("a block claiming more parameters than its family has is refused before it is lowered", \() => expectAll [lowered 1 == "`F` has fewer than 1 parameters", lowered (-1) == "`F` has fewer than -1 parameters", lowered 0 == fits])
+
+    lowered params = Support::messageOf (Nesting::lower (Environment::empty (), [family (type0 ())], [], params))
+
+    (** Two families of two parameters whose second one differs. *)
+    secondParameter () = refusal ([family (over (type0 (), over (type0 (), type0 ()))), Support::axiomOf ("G", over (type0 (), over (Sort Zero, type0 ())))], [], 2)
+
+    (** A second family `G` beside `F : Type → Type`. *)
+    beside (params, ty) = refusal ([family (over (type0 (), type0 ())), Support::declWith ("G", params, ty, Axiom)], [], 1)
+
+    shared () =
+        test ("every family of a group takes the first one's universe parameters and parameters", \() => expectAll [beside (["u"], over (type0 (), type0 ())) == unfit (), beside ([], type0 ()) == unfit (), beside ([], over (type0 (), type0 ())) == fits])
+
+        test ("every family of a group has the first one's parameter types and universe", \() => expect (Shapes::views [beside ([], over (Sort Zero, type0 ())), beside ([], over (type0 (), type1 ())), beside ([], over (type0 (), Sort Zero)), secondParameter ()], Shapes::views [apart (), apart (), apart (), apart ()]))
+
+    unfit () = "`G` must take the universe parameters and the parameters of `F`"
+    apart () = "`G` does not share `F`'s parameters and result universe"
+
+    constructors () =
+        test ("a constructor opens with the parameters of its family", \() => expectAll [refusal ([family (over (type1 (), type1 ()))], [maker (applied [type0 ()])], 1) == unopened (), refusal ([family (over (type1 (), type1 ()))], [maker (over (Sort Zero, applied [type0 ()]))], 1) == unopened (), refusal ([family (over (type1 (), type1 ()))], [maker (over (type1 (), applied [BVar 0]))], 1) == fits])
+
+    unopened () = "constructor `F.mk` must open with the parameters of `F`"
+
+    occurrences () =
+        test ("an index of a constructor's result may not mention the family", \() => expect (refusal ([family (over (type1 (), type0 ()))], [maker (applied [over (applied [type0 ()], type0 ())])], 0), "constructor `F.mk` must end in `F` applied to its parameters: an index mentions the family"))
+
+        test ("a field holds the family at the group's own universe arguments", \() => expect (refusal ([Support::declWith ("F", ["u"], Sort (Succ (Succ (Param "u"))), Axiom)], [Support::declWith ("F.mk", ["u"], over (Const "F" [Zero], Const "F" [Param "u"]), Axiom)], 0), "invalid occurrence of `F` in constructor `F.mk`: not the family at its universe parameters and full arity"))
+
+    (** The universe parameters of the recursor that `F.mk` gives the
+        proposition family `F : Type → Type → Prop`: one more than none when
+        it eliminates into every sort. *)
+    eliminated ctor = match Inductive::derive (Environment::empty (), [family (over (type0 (), over (type0 (), Sort Zero)))], [maker ctor], 0, "")
+        Success spec => toString (listLength spec.specRecParams)
+        Error message => message
+
+    elimination () =
+        test ("a proposition eliminates into every sort only when the index names each of its data fields", \() => expectAll [eliminated (over (type0 (), over (type0 (), applied [BVar 1, BVar 0]))) == "1", eliminated (over (type0 (), over (type0 (), applied [BVar 1, BVar 1]))) == "0", eliminated (over (type0 (), over (type0 (), applied [BVar 0, BVar 0]))) == "0"])
+
+    claims () =
+        test ("a block may not claim one recursor in place of two", \() => expect (twiceClaimed (), "the block claims one name twice"))
+
+    (** The refusal of a genuine mutual group with its first recursor claimed
+        a second time in place of the second one. *)
+    twiceClaimed () = match Export::read (ExportTests::recursorCases ())
+        Success items => foldList (items, "no group of two families", \(found, item) => refusedTwice (found, item))
+        Error message => message
+
+    refusedTwice (found, item) = match item
+        Group block => match listLength block.recursors == 2 && listLength block.formers == 2 && startsWith (found, "no group")
+            true => Support::messageOf (Inductive::add (Environment::empty (), block(recursors = mapList (block.recursors, \_ => listGet (block.recursors, 0) ?: Support::axiomOf ("?", Sort Zero)))))
+            false => found
+        Single _ => found

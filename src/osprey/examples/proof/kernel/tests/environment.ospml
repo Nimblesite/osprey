@@ -7,6 +7,9 @@ import proof
 
 (** Declaration order, duplicate rejection and opaque bodies. *)
 module EnvironmentTests
+    // What `Support::messageOf` answers for a declaration that the kernel takes.
+    fits = "unexpected success"
+
     closed () = Sort (Succ Zero)
 
     (** Runs the environment cases: declaration order, duplicate rejection and opaque bodies; the testing built-ins report the TAP lines. *)
@@ -23,7 +26,7 @@ module EnvironmentTests
 
         test ("a body may not use a universe parameter that its declaration does not name", \() => expectAll [adding (["v"], Definition (open ())) == refusal (), adding (["v"], Theorem (Terms::lam ("x", open (), closed ()))) == refusal (), adding (["v"], Opaque (open ())) == refusal (), adding (["v"], Recursor (rules [closed (), open ()])) == refusal (), adding (["v"], Recursor (rules [open (), closed ()])) == refusal ()])
 
-        test ("a body may use each universe parameter that its declaration names", \() => expectAll [adding (["v", "u"], Definition (open ())) == "unexpected success", adding (["v", "u"], Theorem (open ())) == "unexpected success", adding (["v", "u"], Opaque (open ())) == "unexpected success", adding (["v", "u"], Recursor (rules [closed (), open ()])) == "unexpected success"])
+        test ("a body may use each universe parameter that its declaration names", \() => expectAll [adding (["v", "u"], Definition (open ())) == fits, adding (["v", "u"], Theorem (open ())) == fits, adding (["v", "u"], Opaque (open ())) == fits, adding (["v", "u"], Recursor (rules [closed (), open ()])) == fits])
 
     open () = Sort (Param "u")
 

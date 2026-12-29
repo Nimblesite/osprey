@@ -312,6 +312,7 @@ const isError = node => node?.kind === 'TypeConstructor' && node.name === 'Error
 const refuses = node => node.kind === 'Match' && node.arms.length === 2 && node.arms.every(arm => arm.pattern?._0?.kind === 'Bool') && node.arms.filter(arm => isError(arm.body)).length === 1
 
 async function dropped() {
+  if (await noticed([]) !== false) throw new Error('the kernel\'s own tests must compile and pass before a check is taken out')
   const names = sources(join(after, 'src')).filter(name => !UNTRUSTED.has(name) && (only.length === 0 || only.includes(name)))
   const list = names.flatMap(name => { const module = read(join(after, 'src'), name); return [...module.named.keys()].flatMap(key => weaker(name, module, key)) })
   const answers = [...await every(list)]

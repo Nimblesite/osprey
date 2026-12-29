@@ -1,0 +1,204 @@
+namespace prooftests
+
+import proof::Axioms
+import proof::Checked
+import proof::Environment
+import proof::DeclarationBodies
+import proof::Fixtures
+import proof::Infer
+import proof::Naturals
+import proof::Quotients
+import proof::Reduce
+import proof::Terms
+import proof
+    Decl TypeFormer Constructor Recursor Definition Axiom Quotient QuotType NatLit Zero Succ Param Sort Const BVar Binder
+
+(** One recorded fact of a genuine declaration changed at a time
+    ([PROOF-KERNEL-ATTACK]). The kernel gives a few declarations a meaning of
+    their own, `Nat`, `Eq`, `Iff`, `Nonempty` and the quotient primitives, and
+    computes with every recursor and constructor by what it recorded, so each
+    fact that makes one genuine has to be asked for. *)
+module ForgedTests
+    (** Runs the cases; the testing built-ins report the TAP lines. *)
+    export run () =
+        bodies ()
+        numerals ()
+        extensionality ()
+        choice ()
+        quotients ()
+        projections ()
+        lifting ()
+        subsingletons ()
+        structures ()
+
+    // A name that no genuine declaration uses.
+    other = "other"
+
+    // The facts of a declaration, a family, a constructor and a recursor.
+    stated = ["universes", "type"]
+    counted = ["parameters", "indices", "constructors"]
+    shaped = ["recursive", "reflexive"]
+    grouped = ["group", "nested"]
+    built = ["family", "index", "parameters", "fields"]
+    eliminating = ["family", "parameters", "indices", "minors", "motives", "group", "k", "rule", "rule fields", "rules"]
+
+    (** `decl` with the one fact changed; "nothing" changes none. *)
+    changed (decl, fact) = match fact
+        "universes" => decl(params = ["w"])
+        "type" => decl(ty = Sort (Succ (Succ (Succ Zero))))
+        _ => decl(body = bodied (decl.body, fact))
+
+    bodied (body, fact) = match body
+        TypeFormer info => TypeFormer (family (info, fact))
+        Constructor info => Constructor (maker (info, fact))
+        Recursor info => Recursor (eliminator (info, fact))
+        other => other
+
+    family (info, fact) = match fact
+        "parameters" => info(familyParams = satAdd info.familyParams 1)
+        "indices" => info(familyIndices = satAdd info.familyIndices 1)
+        "constructors" => info(familyCtors = [other])
+        "recursive" => info(familyRecursive = !info.familyRecursive)
+        "reflexive" => info(familyReflexive = !info.familyReflexive)
+        "group" => info(familyAll = [other])
+        "nested" => info(familyNested = satAdd info.familyNested 1)
+        _ => info
+
+    maker (info, fact) = match fact
+        "family" => info(ctorFamily = other)
+        "index" => info(ctorIndex = satAdd info.ctorIndex 1)
+        "parameters" => info(ctorParams = satAdd info.ctorParams 1)
+        "fields" => info(ctorFields = satAdd info.ctorFields 1)
+        "no fields" => info(ctorFields = -1)
+        _ => info
+
+    eliminator (info, fact) = match fact
+        "family" => info(elimFamily = other)
+        "parameters" => info(elimParams = satAdd info.elimParams 1)
+        "indices" => info(elimIndices = satAdd info.elimIndices 1)
+        "minors" => info(elimMinors = satAdd info.elimMinors 1)
+        "motives" => info(elimMotives = satAdd info.elimMotives 1)
+        "group" => info(elimAll = [other])
+        "k" => info(elimK = !info.elimK)
+        "rule" => info(elimRules = mapList (info.elimRules, \rule => rule(ruleCtor = other)))
+        "rule fields" => info(elimRules = mapList (info.elimRules, \rule => rule(ruleFields = satAdd rule.ruleFields 1)))
+        "rules" => info(elimRules = [])
+        _ => info
+
+    (** `env` with `name` declared as `edit` makes it, unchecked. *)
+    export edited (env, name, edit) = match Environment::find (env, name)
+        Success decl => Environment::withPins (mapSet (env.decls, name, edit decl), env.order)
+        Error message =>
+            check "the genuine declaration is there" name message
+            env
+
+    forged (env, name, fact) = edited (env, name, \decl => changed (decl, fact))
+
+    checkedOf (label, text) = Support::fixture (label, Checked::exported (Environment::empty (), text))
+
+    (** Every fact of `name` whose change `verdict` doesn't answer with `refusal`. *)
+    unasked (env, name, facts, verdict, refusal) = join (filterList (facts, \fact => verdict (forged (env, name, fact)) != refusal), ", ")
+
+    // The fact that isn't one: the declaration stays genuine.
+    unchanged = ["nothing"]
+
+    (** `verdict` accepts the genuine `name` and answers each changed fact with `refusal`. *)
+    asks (env, name, facts, verdict, refusal) =
+        expect (unasked (env, name, facts, verdict, refusal), "")
+        expect (unasked (env, name, unchanged, verdict, refusal), "nothing")
+
+    bodies () =
+        env = checkedOf ("the recorded And, Eq and Iff check", Fixtures::andSwap ())
+        forEachList ([["Eq", "family"], ["Eq.refl", "constructor"], ["Eq.rec", "recursor"]], \row => test ("two bodies are the same only when every fact of the ${listGet (row, 1) ?: ""} is", \() => bodyFacts (env, listGet (row, 0) ?: "")))
+
+    bodyFacts (env, name) =
+        genuine = bodyOf (env, name)
+        facts = match genuine
+            TypeFormer _ => listConcat (listConcat (counted, shaped), grouped)
+            Constructor _ => built
+            _ => eliminating
+        expect (join (filterList (facts, \fact => DeclarationBodies::equal (genuine, bodied (genuine, fact)) || DeclarationBodies::metadata (genuine, bodied (genuine, fact))), ", "), "")
+        expectAll [DeclarationBodies::equal (genuine, genuine), DeclarationBodies::metadata (genuine, genuine)]
+
+    bodyOf (env, name) = match Environment::find (env, name)
+        Success decl => decl.body
+        Error _ => Axiom
+
+    numerals () =
+        env = checkedOf ("the recorded Nat checks", Fixtures::natAddComm ())
+        forEachList ([["Nat", "f"], ["Nat.zero", "c"], ["Nat.succ", "c"]], \row => test ("a literal is a number only over the genuine ${listGet (row, 0) ?: ""}", \() => asks (env, listGet (row, 0) ?: "", listConcat (stated, numeralFacts (listGet (row, 1) ?: "")), literalType, "invalid natural literal or Nat declaration")))
+
+    numeralFacts kind = match kind
+        "f" => counted
+        _ => built
+
+    literalType env = Support::messageOf (Infer::infer (env, [], NatLit (Naturals::one ())))
+
+    extensionality () =
+        env = checkedOf ("the recorded And, Eq and Iff check", Fixtures::andSwap ())
+        refusal = "`propext` does not have the signature of propositional extensionality over the genuine `Iff` and `Eq`"
+        test ("propext needs the genuine Iff", \() => asks (env, "Iff", listConcat (listConcat (stated, counted), ["recursive"]), extensional, refusal))
+        test ("propext needs the genuine Iff.intro", \() => asks (env, "Iff.intro", listConcat (stated, built), extensional, refusal))
+        test ("propext needs the genuine Eq", \() => asks (env, "Eq", listConcat (stated, counted), extensional, refusal))
+        test ("propext needs the genuine Eq.refl", \() => asks (env, "Eq.refl", listConcat (stated, built), extensional, refusal))
+
+    extensional env =
+        both = Terms::apps (Const "Iff" [], [BVar 1, BVar 0])
+        same = Terms::apps (Const "Eq" [Succ Zero], [Sort Zero, BVar 2, BVar 1])
+        Support::messageOf (Quotients::declare (env, Support::axiomOf ("propext", Terms::pi ("a", Sort Zero, Terms::pi ("b", Sort Zero, Terms::pi ("h", both, same))))))
+
+    chosen env = match Environment::find (env, "Classical.choice")
+        Success decl => Support::messageOf (Axioms::declare (env, decl))
+        Error message => message
+
+    choice () =
+        env = checkedOf ("the recorded choice checks", Fixtures::choiceCases ())
+        refusal = "`Classical.choice` does not have its derived choice signature over the genuine `Nonempty` family"
+        test ("choice needs the genuine Nonempty", \() => asks (env, "Nonempty", listConcat (listConcat (stated, counted), listConcat (shaped, grouped)), chosen, refusal))
+        test ("choice needs the genuine Nonempty.intro", \() => asks (env, "Nonempty.intro", listConcat (stated, built), chosen, refusal))
+
+    (** The recorded declaration `name` offered to `env` under another name. *)
+    renamed (env, name, into) = match Environment::find (env, name)
+        Success decl => Support::messageOf (Quotients::declare (env, decl(name = into)))
+        Error message => message
+
+    quotients () =
+        env = checkedOf ("the recorded quotient export checks", Fixtures::quotients ())
+        test ("a quotient primitive goes by its own name only", \() => expectAll [renamed (env, "Quot", "Quot.mk") == "invalid quotient primitive `Quot.mk` or initialization order", renamed (env, "Quot.sound", "Quot.lift") == "invalid quotient soundness axiom `Quot.lift`"])
+
+    shown (env, index, args) = Support::render (Reduce::whnf (env, Terms::proj ("And", index, Terms::apps (Const "And.intro" [], args))))
+
+    projections () =
+        env = checkedOf ("the recorded And checks", Fixtures::andSwap ())
+        test ("a projection reduces only at a field of a whole constructor", \() => expectAll [shown (env, 0, vars 4) == "#2", shown (env, 1, vars 4) == "#3", startsWith (shown (env, -1, vars 4), "#") == false, startsWith (shown (env, 2, vars 4), "#") == false, startsWith (shown (env, 0, vars 3), "#") == false, startsWith (shown (env, 0, vars 5), "#") == false])
+
+    (** The variables `#0`, `#1`, … as arguments. *)
+    vars count = mapList (listReverse (Terms::vars (0, count)), \term => term)
+
+    lifted (env, parts) = Support::render (Reduce::whnf (env, Terms::apps (Const "Quot.lift" [Zero, Zero], [BVar 0, BVar 1, BVar 2, BVar 3, BVar 4, Terms::apps (Const "Quot.mk" [Zero], parts)])))
+
+    lifting () =
+        env = checkedOf ("the recorded quotient export checks", Fixtures::quotients ())
+        test ("a lifted function reaches the value only of a whole Quot.mk of its own relation", \() => expectAll [lifted (env, [BVar 0, BVar 1, BVar 9]) == "(#3 #9)", lifted (env, [BVar 7, BVar 1, BVar 9]) != "(#3 #9)", lifted (env, [BVar 0, BVar 7, BVar 9]) != "(#3 #9)", lifted (env, [BVar 0, BVar 1, BVar 9, BVar 8]) != "(#3 #9)"])
+
+    replaced env = Support::render (Reduce::whnf (env, Terms::apps (Const "Eq.rec" [Zero, Zero], [BVar 0, BVar 1, BVar 2, BVar 3, BVar 1, BVar 5])))
+
+    subsingletons () =
+        env = checkedOf ("the recorded Eq checks", Fixtures::andSwap ())
+        test ("K needs the constructor's own family, parameters and lack of fields", \() => stays (env, "Eq.refl", ["family", "parameters", "fields"], replaced, "#3"))
+        test ("K needs a constructor whose type ends in the family with all its arguments", \() => expectAll [replaced (edited (env, "Eq.refl", \decl => decl(ty = equation (Const other [], 2)))) != "#3", replaced (edited (env, "Eq.refl", \decl => decl(ty = equation (Const "Eq" [Param "u_1"], 3)))) != "#3", replaced (edited (env, "Eq.refl", \decl => decl(ty = equation (Const "Eq" [Param "u_1"], 2)))) == "#3"])
+
+    (** `∀ α a, head α a … a`, with `a` given `times` times. *)
+    equation (head, times) = Terms::pi ("α", Sort (Param "u_1"), Terms::pi ("a", BVar 0, Terms::apps (Terms::app (head, BVar 1), mapList (Terms::vars (0, times), \_ => BVar 0))))
+
+    (** `verdict` is `result` for the genuine `name` and for none of its changes. *)
+    stays (env, name, facts, verdict, result) =
+        expect (join (filterList (facts, \fact => verdict (forged (env, name, fact)) == result), ", "), "")
+        expect (verdict env, result)
+
+    valued env = Support::render (Reduce::contextual (env, [Binder(name = "x", ty = Const "PUnit" [Succ Zero])], Terms::apps (Const "PUnit.rec" [Zero, Succ Zero], [BVar 7, BVar 8, BVar 0])))
+
+    structures () =
+        env = checkedOf ("the recorded PUnit checks", Fixtures::punitRec ())
+        test ("a value of a structure becomes its constructor only when the family is a structure", \() => stays (env, "PUnit", listConcat (counted, shaped), valued, "#8"))
+        test ("a value of a structure becomes only a constructor of its own", \() => stays (env, "PUnit.unit", ["family", "parameters", "no fields"], valued, "#8"))
