@@ -834,6 +834,8 @@ The compiler resolves the heap strategy once for both linting and code generatio
 | `memory-manual-share` | ownership | warn | An extern exposes `osp_ownership_share`. Its fallback keeps an ordinary allocation presented as a shareable handle. |
 | `memory-unbounded-growth` | gc, arc, ownership | warn | An unconditional direct recursive call carries a string parameter plus a nonempty string literal into the same parameter's next activation. |
 
+`memory-manual-retain` and `memory-manual-unique-release` reported externs of `osp_retain`, `osp_retain_body` and `osp_release_unique`. The compiler refuses those declarations, so the two rules have nothing left to report. A manifest may still set them to `warn` or `deny`.
+
 ### Evidence for retention [MEM-LINT-GROWTH]
 
 “Object reachability does not necessarily imply usability, as an object may be obsolete and still reachable.” A permanent root can therefore retain obsolete data even under tracing GC. The extern diagnostic identifies the capability at the declaration. Only a call can actually pin an object. [Can self-healing software cope with loitering?, ESEC/FSE 2007](https://research.ibm.com/publications/can-self-healing-software-cope-with-loitering)

@@ -58,6 +58,11 @@ pub const LINT_RULES: [&str; 20] = [
     UNUSED_IMPORT,
 ];
 
+/// Memory safety lints of v0.51.2 whose declarations no program may write any
+/// more. A manifest that sets one to `warn` or `deny` gets at least that, so it
+/// still reads ([MEM-LINT-SELECTION]).
+const ALWAYS_REFUSED: [&str; 2] = ["memory-manual-retain", "memory-manual-unique-release"];
+
 /// How loudly a rule reports its findings.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum LintLevel {
@@ -106,6 +111,7 @@ impl LintLevels {
         crate::MEMORY_SAFETY_LINTS
             .iter()
             .any(|lint| lint.rule == rule)
+            || ALWAYS_REFUSED.contains(&rule)
     }
 
     /// Whether a rule can be configured in a manifest.
