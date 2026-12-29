@@ -13,6 +13,15 @@
 
 **THIS HOLDS FOR EVERY PROOF, EVERY AGENT, EVERY COMMIT. CHECK IT BEFORE YOU WRITE, SIGN, SCORE OR REPORT A PROOF. PASS OFF A FAKE AND CI FAILS, AND IT GETS THROWN OUT.**
 
+# Who decides
+
+- **Specs** specify the intended behavior.
+- **The theorem** produces the correct by construction code.
+- **The proof** enforces the behavior specified in the spec.
+- **The tests** are a security blanket on top.
+
+So [the spec decides](#proof-against-code-the-spec-decides-proof-guard-spec-decides): a proof that matches the spec while the code doesn't points at a bug in the code.
+
 # Proof guard [PROOF-GUARD]
 
 ## Every proof faces MutantKit [PROOF-GUARD-MUTANTKIT]
@@ -34,6 +43,23 @@ Every other proof, such as one about a handwritten model:
 1. **Its code can be generated:** generate it.
 2. **Code doesn't match, and the proof is right:** log the bug, list it in the [plan index](../../plans/README.md), note it beside the proof, and fix the code. The proof stays.
 3. **Nothing that ships is generated from it or checked against it:** delete it with its make target, manifest line and every reference. Where its formula helps a reader, write it in a comment on the function.
+
+### Proof against code: the spec decides [PROOF-GUARD-SPEC-DECIDES]
+
+**A proof that matches the written spec while the code doesn't: the code is probably wrong. Investigate the code.** The spec decides. Not the code, and not the tests: a passing test may expect the wrong answer.
+
+Before anyone deletes a proof, or leaves one deleted, for not matching the code:
+
+1. Read the spec rule the theorem names, as it stood when the proof was written and as it stands today.
+2. Read what the shipped code does, then run the shipped compiler on a program that would show the difference. Reading is not enough.
+3. Check what the tests of that code expect against the spec. A test that guards a bug is corrected to what the spec says, with the reason recorded.
+
+What comes of it:
+
+- **Proof matches the spec, code doesn't:** rule 2. Log the bug with the program that shows it, fix the code, then prove the rule on what ships.
+- **All three agree:** a rule the code keeps and nothing guards. Prove it on what ships.
+- **Proof doesn't match the spec, or says nothing:** rule 3, with the reason written down.
+- **The spec is silent or contradicts itself:** say so, and fix the spec first.
 
 A proof in neither category stays only under rule 2: a rare exception, analysed until it is shown to be more correct than the code. Beside it: what stops the generation, and exactly how the code falls short.
 
