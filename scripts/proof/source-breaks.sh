@@ -139,12 +139,9 @@ a_case "a machine that changed on main after the first signature" "what the mean
 fault() { signs "${first[@]}"; echo "# Changed." >> "$at/$translator"; save Change session_01Another; merged; signs "${second[@]}"; }
 a_case "a library of the translator that changed on main after the first signature" "what the meaning of the compiled code rests on has changed since"
 fault() { signs "${first[@]:0:1}" header "${first[@]:2}"; signs "${second[@]}"; }; a_case "a break in a handwritten header" ""
-fault() { echo "// Changed." >> "$at/$header"; sed -i "s#^$header |.*#&, session_01First#" "$at/$guard/authors.txt"; save Header session_01First; signs "${first[@]}"; }
-a_case "a signer who wrote on a handwritten header" "the signer wrote on the proof or on the code"
-fault() { signs "${first[@]}"; sed -i "s#^\\(${rules//./[.]} *|.*\\)#\\1, session_01First#" "$at/$guard/authors.txt"; save Author session_01First; }
-a_case "a signer who wrote the rule behind the code" "the signer wrote on the proof or on the code"
-fault() { signs "${first[@]}"; echo "// Changed." >> "$at/src/toolchain/compiler/runtime/file_runtime.c"; save Change session_01First; }
-a_case "a signer who wrote on the C file, and authors.txt does not say so" "authors.txt leaves out session_01First"
+fault() { echo "// Changed." >> "$at/$header"; sed -i "s#^$header |.*#&, session_01First#" "$at/$guard/authors.txt"; save Header session_01First; signs "${first[@]}"; }; a_case "a signer who wrote on a handwritten header" "the signer wrote on the proof or on the code"
+fault() { signs "${first[@]}"; sed -i "s#^\\(${rules//./[.]} *|.*\\)#\\1, session_01First#" "$at/$guard/authors.txt"; save Author session_01First; }; a_case "a signer who wrote the rule behind the code" "the signer wrote on the proof or on the code"
+fault() { signs "${first[@]}"; echo "// Changed." >> "$at/src/toolchain/compiler/runtime/file_runtime.c"; save Change session_01First; }; a_case "a signer who wrote on the C file, and authors.txt does not say so" "authors.txt leaves out session_01First"
 fault() { statement=$code; signs "${first[@]}"; }; a_case "a signature for another theorem" "the theorem has changed since"
 wait
 cat "$box".*.said
@@ -322,7 +319,7 @@ again; sed -i "1s/session_[^,]*, //" "$box/$guard/authors.txt"; save x session_0
 # for the first time, and both signers a line in sessions.txt.
 nameless=$(TZ=UTC git -C "$box" log -1 --date=format-local:%Y-%m-%dT%H:%M:%SZ --format=%cd start)
 newcomer() {
-  local line one; again; line=$(grep "^$code " "$box/$guard/authors.txt"); sed -i "\\#^$code #d" "$box/$guard/authors.txt"; save x; git -C "$box" update-ref refs/remotes/origin/main HEAD
+  local line one; again; line=$(grep "^$code " "$box/$guard/authors.txt"); sed -i "\\#^$code #d" "$box/$guard/authors.txt"; [ -z "${squash:-}" ] || echo >> "$box/$code"; save "${squash:-x}"; git -C "$box" update-ref refs/remotes/origin/main HEAD
   echo "$line$1" >> "$box/$guard/authors.txt"; save x session_01Another
   [ $# = 1 ] || { for one in "${signers[@]}"; do echo "$one | $2 | ${3/itself/$one}"; done >> "$box/$guard/sessions.txt"; save Created "$4"; }
 }
@@ -338,6 +335,10 @@ $then/$third/${signers[0]}/a signer who commits when it was created/another sess
 $then/itself/${signers[0]}/a signer who looked itself up/no other session looked up when
 $then/${signers[1]}/${signers[1]}/a signer whom the other signer looked up/signs theorems too
 CASES
+from="Claude-Session: https://claude.ai/code/"
+for squash in "Merged"$'\n\n'"$from${signers[0]}"$'\n\n'"* the rest"$'\n\n'"${from}session_01Another" "Merged"$'\n\n'"${from}session_01Another"$'\n'"$from${signers[0]}"; do
+  newcomer ", session_01Another, unknown before $then" 2099-06-01T00:00:00Z $third $third; red "a signer whom a squash merge names beside another session" "authors.txt leaves out ${signers[0]}"
+done; squash="Merged"$'\n\n'"${from}session_01Another"; newcomer "$late, session_01Another" $then $third $third; red "a squash merge that names one session, as if nobody else wrote" "authors.txt leaves out unknown before"; squash=""
 again; echo >> "$box/$path"; save Change "${signers[1]}"; mkdir "$box/moved"; git -C "$box" mv "$path" "moved/$proof.lean"
 sed -i "s#$path#moved/$proof.lean#" "$box/$guard/manifest.txt" "$box/$guard/authors.txt" "$box/$guard/signatures.txt"; save Moved session_01Another
 red "a signer wrote on the proof before somebody else moved it" "${signers[1]}, who wrote on moved/$proof.lean"

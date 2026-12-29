@@ -58,17 +58,19 @@ changes() {
   git -C "$root" log -M -c --name-status --format=@%H "$base..HEAD" |
     awk -F'\t' '/^@/ { commit = substr($1, 2); next } NF { print commit "\t" $NF "\t" ($1 ~ /^R/ ? $2 : "") }'
 }
-# main_changes: the same for every commit of main itself, and after each its time there and the session that it names.
+# main_changes: the same for every commit of main itself, and after each its time there and all sessions that its message names, joined by commas.
 main_changes() {
-  TZ=UTC git -C "$root" log --first-parent -m -M --name-status --date=format-local:%Y-%m-%dT%H:%M:%SZ --format='@%H%x09%cd%x09%(trailers:key=Claude-Session,valueonly,separator=%x20)' "$base" |
-    awk -F'\t' '/^@/ { commit = substr($1, 2); time = $2; session = match($3, /session_[A-Za-z0-9]+/) ? substr($3, RSTART, RLENGTH) : ""; next } NF { print commit "\t" $NF "\t" ($1 ~ /^R/ ? $2 : "") "\t" time "\t" session }'
+  { git -C "$root" log --first-parent --format='@%H%n%B' "$base" | awk '/^@[0-9a-f]+$/ { commit = $0; next } { while (match($0, /session_[A-Za-z0-9]+/)) { print "=" substr(commit, 2) "\t" substr($0, RSTART, RLENGTH); $0 = substr($0, RSTART + RLENGTH) } }'
+    TZ=UTC git -C "$root" log --first-parent -m -M --name-status --date=format-local:%Y-%m-%dT%H:%M:%SZ --format='@%H%x09%cd' "$base"; } |
+    awk -F'\t' '/^=/ { one = substr($1, 2); if (!told[one, $2]++) named[one] = (named[one] == "" ? "" : named[one] ",") $2; next }
+      /^@/ { commit = substr($1, 2); time = $2; next } NF { print commit "\t" $NF "\t" ($1 ~ /^R/ ? $2 : "") "\t" time "\t" named[commit] }'
 }
 # names FILE [CHANGES]: the file, and every earlier name of it on this branch, or in the changes of main.
 names() {
   awk -F'\t' -v file="$1" '$3 != "" { was[$2] = was[$2] "\t" $3 } END { list[n = 1] = file; seen[file]
     for (i = 1; i <= n; i++) { print list[i]; m = split(was[list[i]], old, "\t"); for (j = 2; j <= m; j++) if (!(old[j] in seen)) { seen[old[j]]; list[++n] = old[j] } } }' "${2:-$signed/changes}"
 }
-# on_main FILE: `time<TAB>session` for every commit of main on it, under any of its names.
+# on_main FILE: `time<TAB>sessions` for every commit of main on it, under any of its names.
 on_main() {
   local name
   awk -F'\t' 'NR == FNR { on[$1]; next } $2 in on { print $4 "\t" $5 }' <(names "$1" | while read -r name; do names "$name" "$signed/main"; done) "$signed/main" | sort -u
@@ -80,7 +82,8 @@ listed_for() { rows - | awk -F' [|] ' -v file="$1" '$1 == file { gsub(/ *, */, "
 # writers FILE: who authors.txt has to name for the file: every session that a commit of this branch on it names, and those that main's authors.txt has.
 # A commit that does not say which one session made it was made by `unknown`, and with that nobody can sign. After the squash those commits are gone, so
 # this has to be asked while the pull request is open [PROOF-GUARD-AUTHORS]. On main the time of the last change to the file closes what is unknown.
-# A file that main's authors.txt does not have was never asked about, so all commits of main on it are.
+# A file that main's authors.txt does not have was never asked about, so all commits of main on it are. Such a commit is a merged pull request. Whom it
+# names wrote on it, and who else did is unknown: its trailer tells who merged.
 writers() {
   local commit name listed
   while read -r commit; do
@@ -90,7 +93,7 @@ writers() {
   done < <(touched "$1")
   listed=$(while read -r name; do { git -C "$root" show "$base:scripts/proof/proof-guard/authors.txt" 2> /dev/null || true; } | listed_for "$name"; done < <(names "$1"))
   if [ -n "$listed" ]; then sed "s/^unknown\$/$(on_main "$1" | awk -F'\t' '{ last = $1 } END { print "unknown" (NR ? " before " last : "") }')/" <<< "$listed"
-  else on_main "$1" | awk -F'\t' '$2 != "" { print $2; next } { last = $1 } END { if (last) print "unknown before " last }'; fi
+  else on_main "$1" | awk -F'\t' '{ last = $1; n = split($2, named, ","); for (i = 1; i <= n; i++) print named[i] } END { if (last) print "unknown before " last }'; fi
 }
 # left_out FILE: which of them authors.txt leaves out. A later time covers an earlier one, and `unknown` covers every time.
 left_out() {
