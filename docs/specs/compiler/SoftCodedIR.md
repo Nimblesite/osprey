@@ -694,7 +694,7 @@ Extending `[EXPAND-CACHE]` ([Mokhov, Mitchell and Peyton Jones 2018]):
 
 ## 9. Developer Experience, Diagnostics, and Tooling `[SOFT-IR-TOOLING]`
 
-Extending [MacroTooling.md](../tooling/MacroTooling.md) (`[LSP-MACRO]`) and obeying `AGENTS.md` diagnostic standards (short plain-English summary naming concrete symbols + concrete remediation + optional `[AI: ...]` context at the end, uniform across all flavors):
+Extending [MacroTooling.md](../tooling/MacroTooling.md) (`[LSP-MACRO]`) and obeying the [error message rules](../tooling/ErrorMessages.md) (short plain-English summary naming concrete symbols + concrete remediation + optional `[AI: ...]` context at the end, uniform across all flavors):
 
 - **`[SOFT-IR-CLI]` CLI inspection & verification commands:**
   - `osprey expand --ir --target=<T> [--unit=<fn>] [--json] <file>`: prints `CoreIR`, every applied lowering hook, the emitted target IR, origin links, and the `EmissionCertificate` tier per unit.

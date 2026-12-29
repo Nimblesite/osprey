@@ -16,9 +16,8 @@
 
 - 🥇 Memory safety and security come before everything else. Zero tolerance: attack first
 - 🛑 Osprey never panics, aborts or exits: every failure is `Result<T, E>` or a handled effect ([FAILURE-EXPLICIT]; [Osprey](.agents/rules/osprey-code.md), [Rust](.agents/rules/rust.md))
-- 🎯 Found a false positive or false negative → stop and tell the user
-- 🙈 Hide an incomplete screen: listing items without their security warnings is the worst false negative
-- 🟥 A compile error stops the compiler: it never builds, emits or runs a program with red. Only `failscompilation/` programs may have it ([COMPILER-RED-FAILS]). Planned error modes: [#371](https://github.com/Nimblesite/osprey/issues/371)
+- 🎯 False positive or false negative → fix it now, ❌ stop. In a release? Log the bug first
+- 💬 [Error messages](docs/specs/tooling/ErrorMessages.md): wording, flavors, and why a program with an error never builds ([COMPILER-RED-FAILS])
 
 ## 🧪 Tests
 
@@ -33,15 +32,6 @@
 
 - 🧊 Stabilization mode: harden existing features until tests prove them complete. ❌ New features
 - 🌳 ❌ Change the AST to add a flavor, ❌ add subtyping, mutability or the like to it. Desugar instead
-
-## 💬 Compiler and analyzer messages
-
-- 🗣 Short, plain English, with everything a person needs to understand the problem
-- 🧾 Format: issue naming the symbols, then the fix, then details for AI. "The variable 'value' is never used. Remove it. [optional AI context]"
-- 🟰 Same message in every flavor, except where a flavor really needs its own wording
-- 🔬 Test messages heavily in all flavors
-- 🖥 The LSP reports diagnostics for all flavors, Python and TypeScript included
-- 💥 Change any message that falls short: no backwards compatibility
 
 ## 📚 Library ports
 
@@ -80,7 +70,9 @@
 - 🏁 Finish what is unfinished: UI defects, GitHub issues, and specs, plans, tests, code and docs that disagree
 - 📣 Website docs: simpler, sharper, SEO tuned to Google Trends, page metadata current
 - 💰 Minimize spend: profile hot paths, shorten CI, cut cloud, Supabase, GitHub and AI bills
-- 📱 Only the user can act (passkey, new registry package or project, a genuine decision) → send one iMessage with the exact link and step, then keep working. ❌ Ask in a chat reply, ❌ wait idle ([USER-ACTION-IMESSAGE])
+- 🏃 ACT first. Contacting the user is the last resort, only for what no agent can do: a passkey, a new registry package or project, a genuine decision ([USER-ACTION-IMESSAGE])
+- 🔬 Before asking, prove the user can do it: open the exact link and check that every step works now. ❌ Ask for anything untested or broken
+- 📱 Then send one iMessage with that link and step, and keep working. ❌ Ask in a chat reply, ❌ wait idle
 - 🌿 Primary checkout only; git = commit and push. ❌ Subagents, linked worktrees, git hooks: delete them
 - 🥧 Offload simple work to pi: always `zai/glm-5.4`. You own its output: review every line, fix what it breaks
 - 🔎 Read-only research always goes to pi: `pi -p --no-session --model zai/glm-5.4 --tools read,grep,find,ls "<question>"`

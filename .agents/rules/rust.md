@@ -16,6 +16,6 @@ paths:
 - The root Cargo workspace is `src/toolchain/Cargo.toml`: run `cd src/toolchain && cargo ...` or pass `--manifest-path`; artifacts stay in root `target/`
 - ❌ `panic!`/`unwrap()` outside quarantine → `Result` + match. Run `make ci` often; let clippy auto-fix
 - Every `pub` item stays reachable or becomes `pub(crate)` so `dead_code` sees it ([LINTS-DEADCODE-REACH])
-- **Silent failures:** in the Rust/C compiler and runtime → commented panic as quarantine, never surfacing in Osprey. Add a failing test; report it
+- **Silent failures:** in the Rust/C compiler and runtime → commented panic as quarantine, never surfacing in Osprey. Add a failing test, then fix it
 - Language change → same pipeline, plus a regression in `src/osprey/tests/regressions/` and a rejection in `src/osprey/examples/failscompilation/`
 - **Memory:** pluggable; GC and ARC implemented. Compile-time ownership ([the memory safety plan](../../docs/plans/safety/memory-safety-and-compile-time-ownership.md)) will replace `none` — not in active work. ❌ build, test or bench `none`; remove it from tests/benches as you touch them

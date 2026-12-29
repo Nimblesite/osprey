@@ -18,7 +18,7 @@ one branch → join the factory (shared deadline) → loop { choose → do → c
 ## 🛑 Rules
 
 - 🔄 **[TMC-SYNC](../../../AGENTS.md):** read TMC every 5 minutes in a loop; joining mid-way → read the captain's plan, claim an `open:` job, start now; report each step to the captain, move only on its `GO`.
-- **Never stop, never ask.** A failed item is parked; only the deadline ends the loop. Physically blocked → iMessage the user, keep going.
+- **Never stop, never ask.** A failed item is parked; only the deadline ends the loop. Only the user can act → [USER-ACTION-IMESSAGE](../../../AGENTS.md), keep going.
 - **One pusher.** During the loop only the factory captain (holder of `factory:<F>`) pushes; during a PR or release only the holder of `captain:osprey`.
 - **No full suite mid-loop.** ❌ `make ci`, `make test`, whole suites: they run in `/submit-pr`, alongside CI.
 - **One deadline, one factory.** `<F>` = `printf '%s@%s' "$(git rev-parse --show-toplevel)" "$(git branch --show-current)" | shasum | cut -c1-8`. Factory messages start `FACTORY[<F>]` and go only to agents named `*-<F>`; ❌ `*` broadcasts; ignore every other tag.

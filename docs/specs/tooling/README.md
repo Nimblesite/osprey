@@ -6,6 +6,7 @@ Language server, editor, documentation and test tools.
 
 
 - [Language Server & Editor Integrations](0020-LanguageServerAndEditors.md)
+- [Error messages [ERROR-MESSAGES]](ErrorMessages.md): how a message is worded, the same in every flavor, and why a program with an error never builds.
 - [Debugger](0021-Debugger.md)
 - [CPU Profiler](0028-Profiler.md)
 - [Documentation tools](DocumentationTools.md)
