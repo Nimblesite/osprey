@@ -1,0 +1,42 @@
+# [IR-LEAN-OWNERSHIP-RT] One wrong rule of C at a time, and the theorems of `EmittedOwnershipRuntime.lean` and `EmittedOwnershipLives.lean` that it
+# makes false. `ownership-runtime-ir-lean.sh` reads this. Every theorem has a break here.
+# break | file | function | edit of that function | theorems
+
+# A free: of a block that moves, of one that is kept, of a handle that has a sharer left, and one that nobody notices.
+frees-moving | memory_ownership.c | OSP_HEAP_DROP_LAST | s/(MOVING && \(\(h\)->rc = OSP_OWN_OWNED, )0/\11/ | free_lets_go handover
+frees-kept | memory_ownership.c | OSP_HEAP_DROP_LAST | s/\(\(h\)->rc == OSP_OWN_OWNED /((h)->rc % 2 == 1 \&\& (h)->rc < 4 / | free_lets_go taken_twice_is_kept
+frees-shared | memory_ownership.c | OSP_HEAP_DROP_LAST | s/OSP_OWN_HELD \+ 1 \?/OSP_OWN_HELD + 2 ?/ | free_lets_go freed_by_the_last
+never-frees | memory_ownership.c | OSP_HEAP_DROP_LAST | s/\(\(h\)->rc == OSP_OWN_OWNED /((h)->rc == 9 / | free_lets_go freed_by_the_last
+
+# A take: that doesn't move the block, that lets it move twice, and a kept block that the exit report misses.
+moves-nothing | memory_ownership.c | own_take | s/h->rc = OSP_OWN_MOVING/h->rc = OSP_OWN_OWNED/ | retain_takes retain_body_takes handover taken_twice_is_kept
+moves-twice | memory_ownership.c | own_take | s/own_keep\(h\)/(void)0/ | retain_takes retain_body_takes taken_twice_is_kept
+kept-uncounted | memory_ownership.c | own_keep | s/g_own_shared\+\+;// | retain_takes share_adds_sharer hold_adds_sharer taken_twice_is_kept
+
+# A sharer: counted twice, pinned one early, given to a pinned block, and a fiber's handle that isn't seen as one.
+first-sharer-is-two | memory_ownership.c | own_share_handle | s/OSP_OWN_HELD \+ 1/OSP_OWN_HELD + 2/ | retain_takes share_adds_sharer freed_by_the_last
+pins-early | memory_ownership.c | own_share_handle | s/== INT32_MAX/>= INT32_MAX - 1/ | retain_takes share_adds_sharer
+unpins | memory_ownership.c | own_share_handle | s/h->rc <= 0 .. // | retain_takes share_adds_sharer nobody_frees_it
+fiber-is-no-handle | memory_ownership.c | own_share_handle | s/SUBTYPE\(h->meta\) </SUBTYPE(h->meta) <=/ | retain_takes share_adds_sharer freed_by_the_last
+snapshot-counts-two | memory_ownership.c | osp_mem_snapshot_hold | s/OSP_OWN_HELD \+ 1/OSP_OWN_HELD + 2/ | hold_adds_sharer freed_by_the_last
+
+# The registry: its no ignored, and asked about the neighbour's bit. The broken `tracked_drop` is one that clang would inline everywhere, so it
+# is told to keep it.
+free-ignores-registry | memory_tracked_heap.h | tracked_drop | s/(arc_lookup_body\(\(uintptr_t\)body\))/\1 ?: arc_hdr(body)/; s/^static void/static __attribute__((noinline)) void/ | free_leaves_others
+retain-ignores-registry | memory_ownership.c | osp_retain | s/(arc_lookup_body\(\(uintptr_t\)o\))/\1 ?: arc_hdr(o)/ | retain_leaves_others
+share-ignores-registry | memory_ownership.c | osp_ownership_share | s/(arc_lookup_body\(\(uintptr_t\)o\))/\1 ?: arc_hdr(o)/ | share_leaves_others
+hold-ignores-registry | memory_ownership.c | osp_mem_snapshot_hold | s/(arc_lookup_body\(\(uintptr_t\)env\))/\1 ?: arc_hdr(env)/ | hold_leaves_others
+wrong-bit | memory_arc_registry.h | arc_bit | s/\(grain \& 63\)/((grain + 1) \& 63)/ | free_lets_go retain_takes share_adds_sharer hold_adds_sharer
+
+# NULL: read as if it were a block.
+null-is-read | memory_ownership.c | osp_retain_body | s/!o\b/!((char *)o + 16)/ | retain_body_null
+
+# The lock: not taken, not given back. An `arc_request` without it is one that clang would inline, so it is told to keep it.
+no-lock | memory_ownership.c | osp_retain_body | s/heap_(un)?lock\(\);// | retain_body_takes
+lock-kept | memory_ownership.c | osp_ownership_share | s/heap_unlock\(\);// | share_adds_sharer share_leaves_others
+allocates-unlocked | memory_tracked_heap.h | arc_request | s/heap_(un)?lock\(\);//; s/^static /static __attribute__((noinline)) / | request_answers
+
+# A request: over 32 bits, a string without a byte, a negative size.
+oversize-allowed | memory_tracked_heap.h | arc_request | s/> OSP_ARC_MAX_BODY/> 2 * (uint64_t)OSP_ARC_MAX_BODY/ | request_answers
+empty-string-allowed | memory_tracked_heap.h | arc_request | s/size < 1/size < 0/ | request_answers
+negative-size | memory_tracked_heap.h | arc_request | s/size > 0 \? \(size_t\)size : 0/(size_t)size/ | request_answers

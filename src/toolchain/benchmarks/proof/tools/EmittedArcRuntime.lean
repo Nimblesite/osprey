@@ -9,7 +9,7 @@
    `src/toolchain/compiler/runtime/memory_arc.c`, compiled as the release archives are, inlining on.
 
    Every theorem holds for any address, any count that fits the header's word, any layout word, any registry word, and with
-   or without a second thread (`EmittedArcHeap.lean` holds the memory). A run that touches the heap without the lock once a
+   or without a second thread (`TrackedHeap.lean` holds the memory). A run that touches the heap without the lock once a
    second thread has existed, takes it twice or doesn't give it back ends in a fault or another state, so each theorem also
    says that the lock is taken before anything is touched, and given back.
 
@@ -19,19 +19,19 @@
    The Linux and Windows archives are built with this clang and the macOS ones with Apple's: nothing here is about those. -/
 import EmittedArcSteps
 namespace EmittedArcRuntime
-open LlvmSubset LlvmSubset.Placed EmittedArcHeap EmittedArcSteps
+open LlvmSubset LlvmSubset.Placed TrackedHeap TrackedHeap.Steps EmittedArcHeap EmittedArcSteps
 
 variable {h : Heap} {p : Nat}
 
 /-- The way out of a function that answers nothing, from the heap `heap`. -/
 local macro "leaves_nothing " heap:term : tactic => `(tactic|
-  exact gives_back (h := $heap) (fun _ => ⟨_, by step_all [loads rfl load_threads]⟩) rfl rfl rfl rfl rfl rfl rfl rfl (fun _ => rfl) rfl)
+  exact gives_back (h := $heap) (fun _ => ⟨_, by step_all [loads rfl load_threads]⟩) rfl rfl rfl rfl rfl rfl rfl rfl rfl (fun _ => rfl) rfl)
 
 /-- The way in, up to the registry's answer: NULL is refused, the lock is taken, the registry is asked. -/
 local macro "asks_about " fits:term:max ppSpace some':term:max ppSpace blocks:num : tactic => `(tactic| (
   refine .on (turns (by step_all []) rfl rfl rfl rfl rfl rfl) ?_
   rw [real_address $some' $fits, if_neg Bool.false_ne_true]
-  refine takes_lock $blocks (by step_all [loads rfl load_threads]) rfl rfl rfl rfl rfl rfl rfl rfl fun log j => ?_
+  refine takes_lock $blocks (by step_all [loads rfl load_threads]) rfl rfl rfl rfl rfl rfl rfl rfl rfl fun log j => ?_
   asks_registry $fits))
 
 /-! ### `tracked_drop` -/
@@ -44,7 +44,7 @@ local macro "asks_about " fits:term:max ppSpace some':term:max ppSpace blocks:nu
     Given body: src/toolchain/compiler/runtime/memory_arc_registry.h#arc_insert (only bodies are entered, 16 bytes past their header)
     If false: a block is reclaimed under an owner, is never reclaimed, or its lock is never given back. -/
 theorem drop_takes_one (fits : Fits h p) (some' : 0 < p) (known : knows h p = true) (body : p = h.base + 16) (log : Trace) :
-    Ends (dropped h) p (alone h) (.int 0) (run EmittedArc.«tracked_drop» [.int p] h p log) := by
+    Ends .arc (dropped h) p (alone h) (.int 0) (run EmittedArc.«tracked_drop» [.int p] h p log) := by
   asks_about fits some' 9
   all_goals
     rw [known, Bool.not_true, if_neg Bool.false_ne_true, dropped]
@@ -58,7 +58,7 @@ theorem drop_takes_one (fits : Fits h p) (some' : 0 < p) (known : knows h p = tr
       · rw [decide_eq_true last, if_pos rfl, if_pos last]
         have parked : oneLess h.count = 0 := by rw [last]; rfl
         refine .on (jumps (by step_all [calls rfl (reclaims (fits.counts (oneLess_fits fits)) body parked _)]) rfl) ?_
-        leaves_nothing { h with count := oneLess h.count, reclaimed := h.reclaimed + 1 }
+        leaves_nothing { h with count := oneLess h.count, handed := h.handed + 1 }
       · rw [decide_eq_false last, if_neg Bool.false_ne_true, if_neg last]
         leaves_nothing { h with count := oneLess h.count }
     · rw [decide_eq_false owned, if_neg Bool.false_ne_true, if_neg fun one : h.count = 1 => owned (one ▸ by decide), oneLess, if_neg owned]
@@ -69,7 +69,7 @@ theorem drop_takes_one (fits : Fits h p) (some' : 0 < p) (known : knows h p = tr
     Given other: src/toolchain/compiler/runtime/memory_tracked_heap.h#tracked_drop (it asks; for a block of ours see `drop_takes_one`)
     If false: a literal or a foreign pointer has its bytes changed as if it had a header. -/
 theorem drop_leaves_others (fits : Fits h p) (other : p = 0 ∨ knows h p = false) (log : Trace) :
-    Ends h p (alone h) (.int 0) (run EmittedArc.«tracked_drop» [.int p] h p log) := by
+    Ends .arc h p (alone h) (.int 0) (run EmittedArc.«tracked_drop» [.int p] h p log) := by
   by_cases null : p = 0
   · subst null
     exact .on (turns (by step_all []) rfl rfl rfl rfl rfl rfl) (.on (answers (by step_all []) rfl) (.now rfl rfl))
@@ -88,7 +88,7 @@ theorem drop_leaves_others (fits : Fits h p) (other : p = 0 ∨ knows h p = fals
     Given body: src/toolchain/compiler/runtime/memory_arc_registry.h#arc_insert (only bodies are entered, 16 bytes past their header)
     If false: a new owner isn't counted, so the block is reclaimed under it, or a reclaimed block comes back. -/
 theorem retain_adds_one (fits : Fits h p) (some' : 0 < p) (known : knows h p = true) (body : p = h.base + 16) (log : Trace) :
-    Ends (retained h) p (alone h) (.int 0) (run EmittedArc.«osp_retain» [.int p] h p log) := by
+    Ends .arc (retained h) p (alone h) (.int 0) (run EmittedArc.«osp_retain» [.int p] h p log) := by
   asks_about fits some' 9
   all_goals
     rw [known, Bool.not_true, if_neg Bool.false_ne_true]
@@ -101,7 +101,7 @@ theorem retain_adds_one (fits : Fits h p) (some' : 0 < p) (known : knows h p = t
     Given other: src/toolchain/compiler/runtime/memory_arc.c#osp_retain (it asks; for a block of ours see `retain_adds_one`)
     If false: a literal or a foreign pointer has its bytes changed as if it had a header. -/
 theorem retain_leaves_others (fits : Fits h p) (other : p = 0 ∨ knows h p = false) (log : Trace) :
-    Ends h p (alone h) (.int 0) (run EmittedArc.«osp_retain» [.int p] h p log) := by
+    Ends .arc h p (alone h) (.int 0) (run EmittedArc.«osp_retain» [.int p] h p log) := by
   by_cases null : p = 0
   · subst null
     exact .on (turns (by step_all []) rfl rfl rfl rfl rfl rfl) (.on (answers (by step_all []) rfl) (.now rfl rfl))
@@ -117,16 +117,16 @@ theorem retain_leaves_others (fits : Fits h p) (other : p = 0 ∨ knows h p = fa
     Given body: src/toolchain/compiler/runtime/list_runtime.c#prepend_covered (it and the other callers in the list runtime hand it nodes that `alloc_node` made)
     If false: a new owner isn't counted, or the count is changed without the lock. -/
 theorem retain_body_adds_one (fits : Fits h p) (body : p = h.base + 16) (log : Trace) :
-    Ends (retained h) p (alone h) (.int 0) (run EmittedArc.«osp_retain_body» [.int p] h p log) := by
+    Ends .arc (retained h) p (alone h) (.int 0) (run EmittedArc.«osp_retain_body» [.int p] h p log) := by
   refine .on (turns (by step_all []) rfl rfl rfl rfl rfl rfl) ?_
   rw [real_address (body ▸ Nat.succ_pos _) fits, if_neg Bool.false_ne_true]
-  refine takes_lock 4 (by step_all [loads rfl load_threads]) rfl rfl rfl rfl rfl rfl rfl rfl fun log j => ?_
+  refine takes_lock 4 (by step_all [loads rfl load_threads]) rfl rfl rfl rfl rfl rfl rfl rfl rfl fun log j => ?_
   exact gives_back (h := retained h) (fun log => (hold_adds fits log).elim fun _ ran =>
-    ⟨_, by step_all [to_count fits body rfl rfl, calls rfl ran, loads rfl load_threads]⟩) rfl rfl rfl rfl rfl rfl rfl rfl (fun _ => rfl) rfl
+    ⟨_, by step_all [to_count fits body rfl rfl, calls rfl ran, loads rfl load_threads]⟩) rfl rfl rfl rfl rfl rfl rfl rfl rfl (fun _ => rfl) rfl
 
 /-- `osp_retain_body` on NULL reads and changes nothing.
     If false: a program that copies an absent value crashes. -/
-theorem retain_body_null (log : Trace) : Ends h 0 (alone h) (.int 0) (run EmittedArc.«osp_retain_body» [.int 0] h 0 log) :=
+theorem retain_body_null (log : Trace) : Ends .arc h 0 (alone h) (.int 0) (run EmittedArc.«osp_retain_body» [.int 0] h 0 log) :=
   .on (turns (by step_all []) rfl rfl rfl rfl rfl rfl) (.on (answers (by step_all []) rfl) (.now rfl rfl))
 
 /-! ### `osp_mem_sole_owner` -/
@@ -137,8 +137,8 @@ theorem retain_body_null (log : Trace) : Ends h 0 (alone h) (.int 0) (run Emitte
     Given word: src/toolchain/compiler/runtime/memory_tracked_heap.h#osp_mem_sole_owner (the layout is an `int64_t`)
     If false: a value that somebody else still reads is changed in place. -/
 theorem sole_owner_says (fits : Fits h p) (body : p = h.base + 16) {layout : Int} (word : IsInt layout) (log : Trace) :
-    Ends h p (alone h) (flag (decide (h.count = 1 ∧ h.layout = layout))) (run EmittedArc.«osp_mem_sole_owner» [.int p, .int layout] h p log) := by
-  refine takes_lock 6 (by step_all [loads rfl load_threads]) rfl rfl rfl rfl rfl rfl rfl rfl fun log j => ?_
+    Ends .arc h p (alone h) (flag (decide (h.count = 1 ∧ h.layout = layout))) (run EmittedArc.«osp_mem_sole_owner» [.int p, .int layout] h p log) := by
+  refine takes_lock 6 (by step_all [loads rfl load_threads]) rfl rfl rfl rfl rfl rfl rfl rfl rfl fun log j => ?_
   refine .on (forks (by step_all [to_count fits body rfl rfl, loads rfl (load_count fits)]) rfl rfl rfl rfl rfl rfl rfl) ?_
   rw [count_is fits 1 (by kernel_rfl)]
   by_cases one : h.count = 1
@@ -146,9 +146,9 @@ theorem sole_owner_says (fits : Fits h p) (body : p = h.base + 16) {layout : Int
     refine .on (jumps (by step_all [to_layout fits body rfl rfl, loads rfl (load_layout fits), flag_widens _]) rfl) ?_
     rw [words_equal fits.layout word, show decide (h.count = 1 ∧ h.layout = layout) = decide (h.layout = layout) from
       decide_eq_decide.mpr ⟨And.right, And.intro one⟩]
-    exact gives_back (h := h) (fun _ => ⟨_, by step_all [loads rfl load_threads]⟩) rfl rfl rfl rfl rfl rfl rfl rfl (fun _ => by step_all []) rfl
+    exact gives_back (h := h) (fun _ => ⟨_, by step_all [loads rfl load_threads]⟩) rfl rfl rfl rfl rfl rfl rfl rfl rfl (fun _ => by step_all []) rfl
   · rw [decide_eq_false one, if_neg Bool.false_ne_true, decide_eq_false fun both : _ ∧ _ => one both.1]
-    exact gives_back (h := h) (fun _ => ⟨_, by step_all [loads rfl load_threads]⟩) rfl rfl rfl rfl rfl rfl rfl rfl (fun _ => by step_all []) rfl
+    exact gives_back (h := h) (fun _ => ⟨_, by step_all [loads rfl load_threads]⟩) rfl rfl rfl rfl rfl rfl rfl rfl rfl (fun _ => by step_all []) rfl
 
 /-! ### `osp_mem_set_layout` -/
 
@@ -162,7 +162,7 @@ theorem sole_owner_says (fits : Fits h p) (body : p = h.base + 16) {layout : Int
     If false: the reclaim follows words that are no pointers, or a string with a NUL is compared as if it ended there. -/
 theorem set_layout_writes (fits : Fits h p) (some' : 0 < p) (known : knows h p = true) (body : p = h.base + 16)
     {layout : Int} (word : IsInt layout) (log : Trace) :
-    Ends (laidOut h layout) p (alone h) (.int 0) (run EmittedArc.«osp_mem_set_layout» [.int p, .int layout] h p log) := by
+    Ends .arc (laidOut h layout) p (alone h) (.int 0) (run EmittedArc.«osp_mem_set_layout» [.int p, .int layout] h p log) := by
   asks_about fits some' 10
   all_goals
     rw [known, Bool.not_true, if_neg Bool.false_ne_true, laidOut]
@@ -171,12 +171,12 @@ theorem set_layout_writes (fits : Fits h p) (some' : 0 < p) (known : knows h p =
     by_cases string : bitsOf layout % 2 ^ 8 = 7
     · rw [decide_eq_true (show ((bitsOf layout % 2 ^ 8 : Nat) : Int) = 7 from congrArg Nat.cast string), if_pos rfl]
       refine .on (turns (by step_all [loads rfl load_nul]) rfl rfl rfl rfl rfl rfl) ?_
-      rw [eq_decides, show asSigned (Ty.int 8).bits 0 = 0 by kernel_rfl, show asSigned (Ty.int 8).bits h.nul = asSigned 8 h.nul from rfl]
-      by_cases unmarked : asSigned 8 h.nul = 0
+      rw [eq_decides, show asSigned (Ty.int 8).bits 0 = 0 by kernel_rfl, show asSigned (Ty.int 8).bits h.mark = asSigned 8 h.mark from rfl]
+      by_cases unmarked : asSigned 8 h.mark = 0
       · rw [decide_eq_true unmarked, if_pos rfl, if_pos ⟨string, unmarked⟩]
         refine .on (jumps (by step_all [stores rfl rfl (store_nul 1)]) rfl) ?_
         refine .on (jumps (by step_all [stores rfl rfl (store_layout (fits.marked 1) layout)]) rfl) ?_
-        leaves_nothing { h with nul := 1, layout }
+        leaves_nothing { h with mark := 1, layout }
       · rw [decide_eq_false unmarked, if_neg Bool.false_ne_true, if_neg fun both : _ ∧ _ => unmarked both.2]
         refine .on (jumps (by step_all [stores rfl rfl (store_layout fits layout)]) rfl) ?_
         leaves_nothing { h with layout }
@@ -189,7 +189,7 @@ theorem set_layout_writes (fits : Fits h p) (some' : 0 < p) (known : knows h p =
     Given other: src/toolchain/compiler/runtime/memory_tracked_heap.h#osp_mem_set_layout (it asks; for a block of ours see `set_layout_writes`)
     If false: 8 bytes before a foreign pointer are overwritten. -/
 theorem set_layout_leaves_others (fits : Fits h p) (other : p = 0 ∨ knows h p = false) (layout : Int) (log : Trace) :
-    Ends h p (alone h) (.int 0) (run EmittedArc.«osp_mem_set_layout» [.int p, .int layout] h p log) := by
+    Ends .arc h p (alone h) (.int 0) (run EmittedArc.«osp_mem_set_layout» [.int p, .int layout] h p log) := by
   by_cases null : p = 0
   · subst null
     exact .on (turns (by step_all []) rfl rfl rfl rfl rfl rfl) (.on (answers (by step_all []) rfl) (.now rfl rfl))
@@ -214,7 +214,7 @@ private theorem then_rest {far : Int} {index : Nat} {rest : List Call} {st next 
 
 /-- Retains and releases of one block, any number in any order: each finds what the one before it left. -/
 theorem calls_in_turn (trace : List Call) : ∀ {h : Heap}, Fits h p → 0 < p → knows h p = true → p = h.base + 16 → ∀ log,
-    ∃ log', calls h.far p trace (state h p (alone h) log) = .ok ((), state (after trace h) p (alone h) log') := by
+    ∃ log', calls h.far p trace (state .arc h p (alone h) log) = .ok ((), state .arc (after trace h) p (alone h) log') := by
   induction trace with
   | nil => exact fun _ _ _ _ log => ⟨log, rfl⟩
   | cons what rest next =>
@@ -250,7 +250,7 @@ private theorem stays (trace : List Call) {h : Heap} (nobody : h.count ≤ 0) : 
     If false: a value that lives as long as the program is reclaimed, or a block is reclaimed twice. -/
 theorem nobody_brings_it_back (trace : List Call) (fits : Fits h p) (some' : 0 < p) (known : knows h p = true) (body : p = h.base + 16)
     (nobody : h.count ≤ 0) (log : Trace) :
-    ∃ log', calls h.far p trace (state h p (alone h) log) = .ok ((), state h p (alone h) log') := by
+    ∃ log', calls h.far p trace (state .arc h p (alone h) log) = .ok ((), state .arc h p (alone h) log') := by
   have ran := calls_in_turn trace fits some' known body log
   rwa [stays trace nobody] at ran
 
@@ -263,7 +263,7 @@ inductive ByOwners : Nat → List Call → Nat → Prop
   | drop {k j : Nat} {rest : List Call} : ByOwners k rest j → ByOwners (k + 1) (.drop :: rest) j
 
 /-- The heap with `left` of the block's owners left. The last one to go hands it to the reclaim. -/
-def owned (h : Heap) (left : Nat) : Heap := { h with count := left, reclaimed := if left = 0 then h.reclaimed + 1 else h.reclaimed }
+def owned (h : Heap) (left : Nat) : Heap := { h with count := left, handed := if left = 0 then h.handed + 1 else h.handed }
 
 private theorem owners_left {k j : Nat} {trace : List Call} (byOwners : ByOwners k trace j) : ∀ {h : Heap}, after trace (owned h k) = owned h j := by
   induction byOwners with
@@ -280,7 +280,7 @@ private theorem owners_left {k j : Nat} {trace : List Call} (byOwners : ByOwners
     intro h
     have less : dropped (owned h (k + 1)) = owned h k := by
       have some' : (0 : Int) < (k + 1 : Nat) := Int.ofNat_lt.mpr (Nat.succ_pos k)
-      show { owned h (k + 1) with count := oneLess (k + 1 : Nat), reclaimed := if ((k + 1 : Nat) : Int) = 1 then h.reclaimed + 1 else h.reclaimed } = _
+      show { owned h (k + 1) with count := oneLess (k + 1 : Nat), handed := if ((k + 1 : Nat) : Int) = 1 then h.handed + 1 else h.handed } = _
       have fewer : ((k + 1 : Nat) : Int) - 1 = k := Int.add_sub_cancel (k : Int) 1
       rw [oneLess, if_pos some', fewer, owned, owned]
       cases k with
@@ -300,7 +300,7 @@ private theorem owners_left {k j : Nat} {trace : List Call} (byOwners : ByOwners
     If false: a block is reclaimed while somebody still owns it, or it leaks. -/
 theorem every_trace {k j : Nat} {trace : List Call} (byOwners : ByOwners k trace j) (some' : 0 < k) (fits : Fits h p) (address : 0 < p)
     (known : knows h p = true) (body : p = h.base + 16) (count : h.count = k) (log : Trace) :
-    ∃ log', calls h.far p trace (state h p (alone h) log) = .ok ((), state (owned h j) p (alone h) log') := by
+    ∃ log', calls h.far p trace (state .arc h p (alone h) log) = .ok ((), state .arc (owned h j) p (alone h) log') := by
   have ran := calls_in_turn trace fits address known body log
   have same : h = owned h k := by rw [owned, if_neg (Nat.ne_of_gt some'), ← count]
   have left : after trace h = owned h j := (congrArg (after trace) same).trans (owners_left byOwners)
@@ -316,8 +316,8 @@ private theorem after_append (first second : List Call) : ∀ {h : Heap}, after 
     If false: a block is reclaimed twice. -/
 theorem reclaimed_exactly_once {k : Nat} {trace : List Call} (byOwners : ByOwners k trace 0) (more : List Call) (some' : 0 < k) (fits : Fits h p)
     (address : 0 < p) (known : knows h p = true) (body : p = h.base + 16) (count : h.count = k) (log : Trace) :
-    ∃ log', calls h.far p (trace ++ more) (state h p (alone h) log) =
-      .ok ((), state { h with count := 0, reclaimed := h.reclaimed + 1 } p (alone h) log') := by
+    ∃ log', calls h.far p (trace ++ more) (state .arc h p (alone h) log) =
+      .ok ((), state .arc { h with count := 0, handed := h.handed + 1 } p (alone h) log') := by
   have ran := calls_in_turn (trace ++ more) fits address known body log
   have same : h = owned h k := by rw [owned, if_neg (Nat.ne_of_gt some'), ← count]
   have left : after (trace ++ more) h = owned h 0 := by

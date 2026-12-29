@@ -72,6 +72,10 @@ name = "OwnershipLedger"
 [[lean_lib]]
 name = "LlvmSubset"
 
+# [IR-LEAN-ARC] [IR-LEAN-OWNERSHIP-RT] The heap that the compiled ARC and ownership runtimes share.
+[[lean_lib]]
+name = "TrackedHeap"
+
 # [PROOF-TICTACTOE] A tic-tac-toe strategy that never loses (Osprey proof films).
 [[lean_lib]]
 name = "TicTacToe"

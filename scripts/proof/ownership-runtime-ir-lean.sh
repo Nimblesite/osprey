@@ -3,8 +3,8 @@
 # functions cut out by name, nothing rewritten by hand. Every theorem is replayed in Osprey's proof kernel under each backend, and each
 # broken version of the compiled code must lose its theorems in Lean's kernel.
 #   ownership-runtime-ir-lean.sh <osprey> [cc]
-#     [IR-LEAN-OWNERSHIP-RT] [MEM-OWNERSHIP-STATIC] [FAILURE-EXPLICIT] `memory_ownership.c`: `tracked_drop`, `osp_retain`, `own_take`,
-#     `own_share_handle` and `arc_request`, in EmittedOwnershipRuntime.lean.
+#     [IR-LEAN-OWNERSHIP-RT] [MEM-OWNERSHIP-STATIC] [FAILURE-EXPLICIT] `memory_ownership.c` as it ships, inlining on: what each of its functions
+#     that changes a block does (EmittedOwnershipRuntime.lean), and what any calls on one block do (EmittedOwnershipLives.lean).
 #   ownership-runtime-ir-lean.sh --fiber <osprey> [cc]
 #     [IR-LEAN-ATOMIC] [CONCURRENCY-FIBER-LIFETIME] `fiber_runtime.c`: when a fiber or a channel is freed. EmittedFiberLifetime.lean proves
 #     what any calls of `held_hold` and `held_release` do in any order, from any holders word.
@@ -29,14 +29,12 @@ if [ "$gate" = fiber-ir-lean ]; then
   runtime_ir "$cc" "$out/runtime.ll" bin/fiber_runtime.o
   "$mlir_bin/llvm-extract" -S --func=held_hold --func=held_release "$out/runtime.ll" -o "$out/emitted.ll"
 else
-  # Inlining is off, so this is NOT the IR of the archive: there `own_share_handle` and `own_take` have no IR of
-  # their own, and `arc_request`, `osp_retain` and `tracked_drop` carry copies of their callees.
-  runtime_ir "$cc" "$out/runtime.ll" bin/memory_ownership.o "$RUNTIME_IR_INLINING_OFF"
-  "$mlir_bin/llvm-extract" -S --func=tracked_drop --func=osp_retain --func=own_take --func=own_share_handle --func=arc_request "$out/runtime.ll" \
-    | sed -E 's/, !tbaa ![0-9]+//' > "$out/emitted.ll"
+  shipped=(tracked_drop osp_retain osp_retain_body osp_ownership_share osp_mem_snapshot_hold arc_request)
+  runtime_ir "$cc" "$out/runtime.ll" bin/memory_ownership.o
+  functions "$out/runtime.ll" "${shipped[@]}" > "$out/emitted.ll"
 fi
 cd "$tools"
-lake build LlvmSubset lean4export
+lake build LlvmSubset TrackedHeap TrackedHeap.Steps TrackedHeap.Samples lean4export
 exporter=$(lake env which lean4export)
 lean_path=$(lake env printenv LEAN_PATH)
 
@@ -53,7 +51,13 @@ translate() {
   lake env lean -DwarningAsError=true --root="$dir" -o "$dir/$emitted.olean" "$dir/$emitted.lean"
 }
 
-prove_module() { LEAN_PATH="$1:$lean_path" lean -DwarningAsError=true -o "$1/$proofs.olean" "$proofs.lean"; }
+# prove_module <folder> [module]: the theorems of that file, about the code in the folder.
+prove_module() { LEAN_PATH="$1:$lean_path" lean -DwarningAsError=true -o "$1/${2:-$proofs}.olean" "${2:-$proofs}.lean"; }
+
+# prove_shipped <folder>: both files of theorems about `memory_ownership.c`, and the two under them.
+prove_shipped() {
+  prove_module "$1" EmittedOwnershipHeap && prove_module "$1" EmittedOwnershipSteps && prove_module "$1" && prove_module "$1" EmittedOwnershipLives
+}
 
 translate "$out/emitted.ll" "$out/emitted"
 # Each mutant is valid LLVM IR in the supported subset. It must reach its theorem and be refused there by Lean's kernel.
@@ -108,29 +112,8 @@ if [ "$gate" = fiber-ir-lean ]; then
   exit
 fi
 
-grep -m1 'Translated 5 of 5' "$out/emitted/EmittedOwnRt.lean"
-prove_module "$out/emitted"
-
-export_and_replay() {
-  local name=$1 axioms=${2:-propext}
-  LEAN_PATH="$out/emitted:$lean_path" "$exporter" EmittedOwnershipRuntime -- "EmittedOwnershipRuntime.$name" > "$out/emitted/$name.ndjson"
-  replay "$name.ndjson" "EmittedOwnershipRuntime.$name" "$axioms" "$out/emitted"
-}
-
-for name in drop_owned drop_moving_handover drop_shared_quarantined \
-            drop_held_to_owned drop_held_decrement drop_parked drop_immortal_any \
-            retain_owned_moves retain_moving_quarantines share_handle_rejects_raw \
-            request_string_zero_rejected request_string_neg_rejected request_string_one_accepted \
-            request_oversize_rejected request_neg_raw_clamps_to_zero request_valid_raw_allocates; do
-  spawn export_and_replay "$name" "none"
-done
-await_all
-
-# 1. Oversize truncation bug (`size > UINT32_MAX` flipped to `slt`).
-reject oversize-allowed 's/icmp sgt i64 %0, 4294967295/icmp slt i64 %0, 4294967295/' request_oversize_rejected request_valid_raw_allocates
-# 2. Zero-length string bug (`size < 1` flipped to `sgt`).
-reject string-zero-allowed 's/icmp slt i64 %0, 1/icmp sgt i64 %0, 1/' request_string_zero_rejected request_string_neg_rejected
-# 3. Moving handover broken (leaves `rc = 2` instead of `1` on drop).
-reject broken-handover 's/store i32 1, ptr %8/store i32 2, ptr %8/' drop_moving_handover
-# 4. Handle saturation broken (`phi [ -1, ... ]` replaced by `[ 0, ... ]` parks handle on overflow).
-reject broken-handle-sat 's/\[ -1,/[ 0,/' share_handle_saturates
+grep -m1 'Translated 6 of 6' "$out/emitted/EmittedOwnRt.lean"
+prove_shipped "$out/emitted"
+claims_hold ownership-breaks
+replay_claims
+refuse_breaks ownership-breaks bin/memory_ownership.o "${shipped[@]}"

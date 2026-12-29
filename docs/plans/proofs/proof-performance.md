@@ -44,7 +44,7 @@ All 8 proof jobs started concurrently at `06:31:05Z` on 4-vCPU `ubuntu-latest` r
 - [ ] **[PROOF-PERF-BATCH-ENV] Incremental shared-environment replay per gate module.**
   - Extend `src/osprey/examples/proof/batch` (reusing the incremental-environment pattern already proven in `src/osprey/examples/proof/ledger`) so one `check-batch.{gc,arc,wasm}` process checks a gate's shared transitive dependencies (`Init` / `Std` / `LlvmSubset` / `Emitted*`) **once** per backend and verifies all target theorems of the module on top of that checked environment.
   - Update `scripts/proof/replay.sh` to feed all theorems of a gate to one `check-batch` invocation per backend (preserving per-theorem `PASS <theorem> | axioms: <exact-set>` output and exact axiom verification).
-  - Acceptance: `EmittedOwnershipRuntime` (not counted yet) (16 theorems) and `EmittedSafetyChecks` (13 theorems) each parse and check `LlvmSubset` once per backend instead of 16×/13×; wall time for `_test_gate_ownership-runtime-ir-lean` + `_test_gate_safety-ir-lean` drops by ≥50%, and all positive + corrupted-certificate tests pass across `gc`, `arc`, and `wasm32`.
+  - Acceptance: `EmittedOwnershipRuntime` (not counted yet) (11 theorems) and `EmittedSafetyChecks` (13 theorems) each parse and check `LlvmSubset` once per backend instead of 11×/13×; wall time for `_test_gate_ownership-runtime-ir-lean` + `_test_gate_safety-ir-lean` drops by ≥50%, and all positive + corrupted-certificate tests pass across `gc`, `arc`, and `wasm32`.
 
 - [ ] **[PROOF-PERF-EXPORT-ONCE] Single `lean4export` pass per gate module.**
   - Export all target theorems of a gate module in a single `lean4export` invocation (deduplicating shared declarations into one NDJSON stream or a shared base + thin per-theorem delta), removing 29 separate `.olean` loads in `ownership-runtime-ir-lean.sh` and `safety-ir-lean.sh` and applying the same helper across all 7 `scripts/proof/*-ir-lean.sh` gates.
@@ -70,7 +70,7 @@ All 8 proof jobs started concurrently at `06:31:05Z` on 4-vCPU `ubuntu-latest` r
 ### Phase 2 — Profile and optimize the Osprey proof kernel & compiler output (3×–10× faster per theorem)
 
 - [ ] **[PROOF-PERF-PROFILE] Establish a reproducible CPU & allocation profile of `check-batch`.**
-  - Profile `check-batch.gc`, `check-batch.arc`, and `check-batch.wasm` on the top 3 slowest proofs (`EmittedBoundsPhi.growWhen`, `EmittedBoundsPhi.safeGet`, `EmittedOwnershipRuntime.drop_moving_handover` (not counted yet)) using `osprey --profile` and native profiler (`samply` / `perf`), plus instrument reduction counts (WHNF steps, `defEq` calls, `env` lookups, NDJSON parse time, ARC retain/release traffic).
+  - Profile `check-batch.gc`, `check-batch.arc`, and `check-batch.wasm` on the top 3 slowest proofs (`EmittedBoundsPhi.growWhen`, `EmittedBoundsPhi.safeGet`, `EmittedOwnershipRuntime.free_lets_go` (not counted yet)) using `osprey --profile` and native profiler (`samply` / `perf`), plus instrument reduction counts (WHNF steps, `defEq` calls, `env` lookups, NDJSON parse time, ARC retain/release traffic).
   - Commit a benchmark harness script (`# osprey: flavor=python`, run with `osprey`) under `scripts/proof/` printing a per-phase breakdown table (parse / env-load / infer / defEq / WHNF / total).
   - Acceptance: Profile report names the top 5 functions accounting for ≥80% of CPU time and explains the `arc` vs `gc` gap (`15m36s` vs `10m34s` on `bounds`).
 
