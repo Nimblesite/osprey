@@ -347,7 +347,7 @@ impl Scan<'_> {
     pub(super) fn called_later(&self, name: &str, at: &Point) -> bool {
         let reads = |literal: &Literal<'_>| {
             !literal.params.iter().any(|param| param.name == name)
-                && self.uses.in_body(literal.body, name)
+                && self.memo.uses.in_body(literal.body, name)
         };
         if let Some(telling) = &self.telling {
             let sites = || self.literals.keys().copied();

@@ -21,11 +21,11 @@ impl Scan<'_> {
             return;
         }
         let count = |ways: &[Point]| ways.iter().map(|at| at.heap.cells.len()).sum::<usize>();
-        if count(ways) > self.swept.saturating_mul(2).max(FEW) {
+        if count(ways) > self.replays.swept.saturating_mul(2).max(FEW) {
             for at in &mut *ways {
                 at.heap = self.swept(&at.heap, &BTreeSet::new(), &Objs::new());
             }
-            self.swept = count(ways);
+            self.replays.swept = count(ways);
         }
     }
 
@@ -39,18 +39,22 @@ impl Scan<'_> {
         let named = heap.names.values().flatten().chain(more);
         let mut roots: FastSet<Obj> = named.map(|obj| self.things.root_of(*obj)).collect();
         roots.extend(self.not_made(heap));
-        let none = FastSet::default();
         for site in &running {
             roots.extend(self.writes_summed(*site, &near).things);
         }
-        for event in self.replays.events() {
-            let mut writes = Writes::default();
-            self.wrote_in(&mut writes, event, &none);
-            roots.extend(writes.things);
-        }
+        roots.extend(self.known_changed());
         let reach = self.reach_all(&near, &running, roots);
         let written = reach.within.union(&near.common).copied().collect();
         near.part(&self.things, &reach, &written, &running)
+    }
+
+    /// What literals were found to change.
+    fn known_changed(&self) -> FastSet<Obj> {
+        let mut writes = Writes::default();
+        for event in self.replays.events() {
+            self.wrote_in(&mut writes, event, &FastSet::default());
+        }
+        writes.things
     }
 
     /// What `heap` holds that the function did not make, by what it is a part

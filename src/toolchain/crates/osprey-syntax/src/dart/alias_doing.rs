@@ -1,5 +1,6 @@
 //! What function literals do where others may run them
 //! ([FLAVOR-DART-COLLECTION-ALIASES]).
+use super::alias_events::{Event, Written};
 use super::alias_heap::Heap;
 use super::alias_replays::World;
 use super::alias_scan::{Point, Scan};
@@ -18,11 +19,43 @@ impl Scan<'_> {
         used: &BTreeSet<String>,
         at: &mut Point,
     ) {
+        let anew = self.names_anew(world, sites, used, at);
         let own = self.replaying.last().copied();
+        let events = world.events.iter().filter(|(site, _)| Some(**site) != own);
+        let events: Vec<_> = events.flat_map(|(_, events)| events).collect();
+        // Whoever reads later what they change may be told where they run only.
+        let mut either = at.heap.names.clone();
+        if !events.is_empty() {
+            for (name, left) in &anew {
+                either.entry(name.clone()).or_default().extend(left);
+            }
+        }
+        at.heap.names.extend(anew);
+        self.leave(world, at);
+        let names = std::mem::replace(&mut at.heap.names, either);
+        self.tell_events(world, &events, at);
+        at.heap.names = names;
+    }
+
+    /// The sites whose things the literals of `world` make anew, but for the
+    /// one that runs.
+    fn aged_beside(&self, world: &World) -> FastSet<usize> {
+        let own = self.replaying.last().copied();
+        let others = world.aged.iter().filter(|(site, _)| Some(**site) != own);
+        others.flat_map(|(_, aged)| aged).copied().collect()
+    }
+
+    /// The names that hold something else once the literals of `world` ran.
+    fn names_anew(
+        &mut self,
+        world: &World,
+        sites: &[usize],
+        used: &BTreeSet<String>,
+        at: &Point,
+    ) -> Vec<(String, Objs)> {
         let literals = sites.iter().filter_map(|site| self.literals.get(site));
         let literals: Vec<_> = literals.cloned().collect();
-        let others = world.aged.iter().filter(|(site, _)| Some(**site) != own);
-        let others: FastSet<usize> = others.flat_map(|(_, aged)| aged).copied().collect();
+        let others = self.aged_beside(world);
         let aged = |made: usize| others.contains(&made);
         let is_made = |made: usize| literals.iter().any(|one| one.own.contains(&made));
         let mut anew = Vec::new();
@@ -37,18 +70,11 @@ impl Scan<'_> {
                     .map(|left| (name.clone(), left)),
             );
         }
-        let events = world.events.iter().filter(|(site, _)| Some(**site) != own);
-        let mut events = events.flat_map(|(_, events)| events).peekable();
-        // Whoever reads later what they change may be told where they run only.
-        let mut either = at.heap.names.clone();
-        if events.peek().is_some() {
-            for (name, left) in &anew {
-                either.entry(name.clone()).or_default().extend(left);
-            }
-        }
-        for (name, left) in anew {
-            let _before = at.heap.names.insert(name, left);
-        }
+        anew
+    }
+
+    /// Leaves in `at` what things may hold once the literals of `world` ran.
+    fn leave(&mut self, world: &World, at: &mut Point) {
         if self.replays.is_running() {
             world.state.cells.index();
             let names = std::mem::take(&mut at.heap.names);
@@ -57,6 +83,8 @@ impl Scan<'_> {
                 ..world.state.clone()
             };
         } else {
+            let others = self.aged_beside(world);
+            let aged = |made: usize| others.contains(&made);
             at.heap.beside(&mut self.things, &world.state, aged);
         }
         // What a run leaves where it throws is part of what it leaves.
@@ -64,8 +92,12 @@ impl Scan<'_> {
         if self.thrown.len() > own_tries {
             self.may_throw(at);
         }
-        let names = std::mem::replace(&mut at.heap.names, either);
-        if events.peek().is_some() || world.gives {
+    }
+
+    /// Tells the functions around what `events` change, and refuses what is read
+    /// later.
+    fn tell_events(&mut self, world: &Rc<World>, events: &[(&Rc<Event>, &Written)], at: &Point) {
+        if !events.is_empty() || world.gives {
             self.tell_here();
         }
         let given = if world.gives {
@@ -76,7 +108,7 @@ impl Scan<'_> {
         let count = self.building.len();
         self.replays.has_told = self.replays.tells(world, count, given);
         let is_known = self.replays.has_told == count;
-        let later = events.peek().is_some() && self.refusals().is_some();
+        let later = !events.is_empty() && self.refusals().is_some();
         let later = later.then(|| self.later(at));
         self.replays.is_telling = true;
         if !is_known || later.is_some() {
@@ -86,7 +118,6 @@ impl Scan<'_> {
         }
         self.replays.is_telling = false;
         self.telling = None;
-        at.heap.names = names;
     }
 
     /// `held` once the sites that are `aged` made some of it anew, if they did.
@@ -97,13 +128,9 @@ impl Scan<'_> {
         aged: impl Fn(usize) -> bool,
         is_made: impl Fn(usize) -> bool,
     ) -> Option<Objs> {
-        let anew = |things: &Things, obj: &Obj| {
-            let site = things.made_at(*obj);
-            site.filter(|site| aged(*site))
-        };
-        if !held.iter().any(|obj| anew(&self.things, obj).is_some()) {
-            return None;
-        }
+        let anew = |things: &Things, obj: &Obj| things.made_at(*obj).filter(|site| aged(*site));
+        let mut anew_at = held.iter().map(|obj| anew(&self.things, obj));
+        let _first = anew_at.find(Option::is_some)?;
         let mut older = Objs::new();
         for obj in held {
             let site = anew(&self.things, obj);

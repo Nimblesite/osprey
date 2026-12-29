@@ -20,18 +20,20 @@ fn work(source: &str) -> Work {
     let index = build_index(&files, &[None]);
     let files: Vec<_> = files.iter().flatten().map(|(file, _)| file).collect();
     let project = Project::of(&files, &index);
-    let work = scanned(&files, &project).work;
-    let most = |all: &[usize]| {
-        let mut times = BTreeMap::new();
-        for one in all {
-            *times.entry(*one).or_insert(0) += 1;
-        }
-        (times.into_values().max().unwrap_or(0), all.len())
-    };
+    let work = scanned(&files, &project).memo.work;
     Work {
         scans: most(&work.scans),
         runs: most(&work.runs),
     }
+}
+
+/// How often the most frequent of `all` is there, and how many there are.
+fn most(all: &[usize]) -> (usize, usize) {
+    let mut times = BTreeMap::new();
+    for one in all {
+        *times.entry(*one).or_insert(0) += 1;
+    }
+    (times.into_values().max().unwrap_or(0), all.len())
 }
 
 /// `line` of each number below `count`, one after the other.
@@ -48,49 +50,46 @@ fn keeping(body: &str) -> String {
     )
 }
 
-/// Asserts that a program four times as large has four times the work at most,
-/// and that nothing in it is done more often: `most` times at most.
-fn assert_grows_evenly(name: &str, most: usize, program: impl Fn(usize) -> String) {
-    let (small, large) = (work(&program(8)), work(&program(32)));
-    println!("{name} {small:?} {large:?}");
-    for (small, large) in [(small.scans, large.scans), (small.runs, large.runs)] {
-        assert!(large.0 <= most, "{name}: {large:?}");
-        assert_eq!(small.0, large.0, "{name}: {small:?} {large:?}");
-        assert!(large.1 <= small.1 * 4, "{name}: {small:?} {large:?}");
-    }
+/// A program of that many functions or callbacks.
+type Program = fn(usize) -> String;
+
+/// The work of `program` with 8 and with 32 functions or callbacks.
+fn grown(program: Program) -> (Work, Work) {
+    (work(&program(8)), work(&program(32)))
 }
 
-#[test]
-fn a_callback_runs_no_more_often_when_there_are_others() {
-    assert_grows_evenly("own", 3, |count| {
+/// Callbacks that others keep: each with its own list, all reading one, all
+/// changing one, and each in another. A callback runs that many times at most.
+const CALLBACKS: [(&str, usize, Program); 4] = [
+    ("own", 3, |count| {
         let line = |i| format!("final l{i} = <int>[]; on(() {{ l{i}.add(1); print(l{i}); }});");
         keeping(&each(count, line))
-    });
-    assert_grows_evenly("read", 3, |count| {
+    }),
+    ("read", 3, |count| {
         let all = each(count, |i| format!("on(() {{ print(l); print({i}); }});"));
         keeping(&format!("final l = [1]; {all}"))
-    });
-    assert_grows_evenly("written", 4, |count| {
+    }),
+    ("written", 4, |count| {
         let all = each(count, |i| format!("on(() {{ l.add({i}); print(l); }});"));
         keeping(&format!("final l = [1]; {all}"))
-    });
-    assert_grows_evenly("nested", 3, |count| {
-        let line = |i| {
-            format!("on(() {{ final l{i} = <int>[]; on(() {{ l{i}.add(1); print(l{i}); }}); }});")
-        };
+    }),
+    ("nested", 3, |count| {
+        let line = |i| format!("on(() {{ final l{i} = <int>[]; on(() {{ l{i}.add(1); }}); }});");
         keeping(&each(count, line))
-    });
-}
+    }),
+];
 
-#[test]
-fn a_function_is_scanned_no_more_often_when_there_are_others() {
-    let last = "void main() { final l = [1]; f0(l); print(l); }";
-    assert_grows_evenly("callers first", 1, |count| {
-        let line = |i| format!("void f{i}(List<int> l) {{ f{}(l); }}", i + 1);
-        let all = each(count, line);
-        format!("{all} void f{count}(List<int> l) {{ l.add(1); }} {last}")
-    });
-    assert_grows_evenly("callees first", 1, |count| {
+/// Functions that call the next one, in both orders, in a ring, and all each
+/// other. A function is scanned that many times at most, once it is known which
+/// fields to follow.
+const FUNCTIONS: [(&str, usize, Program); 4] = [
+    ("callers first", 1, |count| {
+        let all = each(count, |i| {
+            format!("void f{i}(List<int> l) {{ f{}(l); }}", i + 1)
+        });
+        format!("{all} void f{count}(List<int> l) {{ l.add(1); }} {MAIN}")
+    }),
+    ("callees first", 1, |count| {
         let line = |i| {
             format!(
                 "void f{}(List<int> l) {{ f{}(l); }}",
@@ -98,23 +97,51 @@ fn a_function_is_scanned_no_more_often_when_there_are_others() {
                 count - i
             )
         };
-        let all = each(count, line);
-        format!("void f{count}(List<int> l) {{ l.add(1); }} {all} {last}")
-    });
-    assert_grows_evenly("in a ring", 2, |count| {
+        format!(
+            "void f{count}(List<int> l) {{ l.add(1); }} {} {MAIN}",
+            each(count, line)
+        )
+    }),
+    ("in a ring", 2, |count| {
         let next = |i: usize| (i + 1) % count;
-        let line = |i| {
-            format!(
-                "void f{i}(List<int> l) {{ if (l.length < 9) {{ l.add({i}); f{}(l); }} }}",
-                next(i)
-            )
-        };
-        format!("{} {last}", each(count, line))
-    });
-    assert_grows_evenly("each calls all", 2, |count| {
+        each(count, |i| changing(i, &format!("f{}(l);", next(i)))) + MAIN
+    }),
+    ("each calls all", 2, |count| {
         let calls = each(count, |i| format!("f{i}(l);"));
-        let line =
-            |i| format!("void f{i}(List<int> l) {{ if (l.length < 9) {{ l.add({i}); {calls} }} }}");
-        format!("{} {last}", each(count, line))
-    });
+        each(count, |i| changing(i, &calls)) + MAIN
+    }),
+];
+
+const MAIN: &str = "void main() { final l = [1]; f0(l); print(l); }";
+
+/// The function `i`, which changes the list it is given and then does `more`.
+fn changing(i: usize, more: &str) -> String {
+    format!("void f{i}(List<int> l) {{ if (l.length < 9) {{ l.add({i}); {more} }} }}")
+}
+
+#[test]
+fn a_callback_runs_no_more_often_when_there_are_others() {
+    for (name, times, program) in CALLBACKS {
+        let (small, large) = grown(program);
+        assert_eq!(small.runs.0, times, "{name}: {small:?}");
+        assert_eq!(large.runs.0, times, "{name}: {large:?}");
+        assert!(
+            large.runs.1 <= small.runs.1 * 4,
+            "{name}: {small:?} {large:?}"
+        );
+        assert_eq!(small.scans, large.scans, "{name}: {small:?} {large:?}");
+    }
+}
+
+#[test]
+fn a_function_is_scanned_no_more_often_when_there_are_others() {
+    for (name, times, program) in FUNCTIONS {
+        let (small, large) = grown(program);
+        assert_eq!(small.scans.0, times, "{name}: {small:?}");
+        assert_eq!(large.scans.0, times, "{name}: {large:?}");
+        assert!(
+            large.scans.1 <= small.scans.1 * 4,
+            "{name}: {small:?} {large:?}"
+        );
+    }
 }

@@ -314,10 +314,16 @@ fn hold(held: &mut Rc<Held>, obj: Obj, twice: bool) {
 }
 
 impl Heap {
+    /// The things in a second place, those that code elsewhere has, and those
+    /// that outlive the function.
+    pub(super) fn sets(&self) -> [&Objs; 3] {
+        [&*self.many, &*self.escaped, &*self.kept]
+    }
+
     /// Whether something holds `obj`.
     pub(super) fn knows(&self, obj: Obj) -> bool {
-        let sets = [&*self.many, &*self.escaped, &*self.kept];
-        sets.into_iter()
+        self.sets()
+            .into_iter()
             .chain(self.names.values())
             .any(|objs| objs.contains(obj))
             || self.cells.values().any(|held| held.contains_key(obj))

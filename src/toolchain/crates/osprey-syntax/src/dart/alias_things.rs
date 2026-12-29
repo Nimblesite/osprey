@@ -159,6 +159,17 @@ impl Things {
             return *id;
         }
         let id = self.all.len();
+        let met = self.met(id, thing.clone());
+        self.all.push(met);
+        let _new = self.ids.insert(thing, id);
+        if let Some(site) = self.made_at(id) {
+            self.fresh.entry(site).or_default().push(id);
+        }
+        id
+    }
+
+    /// What is known of `thing`, which is new and gets `id`.
+    fn met(&self, id: Obj, thing: Thing) -> Met {
         let above = |of: Obj| self.all.get(of).map(|met| (met.root, met.depth, met.wild));
         let (root, depth, wild) = match &thing {
             Thing::Part(of, part) => {
@@ -166,31 +177,21 @@ impl Things {
                 let wild = wild || self.is_unfollowed(part);
                 (root, depth.saturating_add(1), wild)
             }
-            Thing::Inside(of) => (
-                *of,
-                DEEPEST.saturating_sub(1),
-                !self.fields.unfollowed.is_empty(),
-            ),
+            Thing::Inside(of) => {
+                let wild = !self.fields.unfollowed.is_empty();
+                (*of, DEEPEST.saturating_sub(1), wild)
+            }
             _ => (id, 0, false),
         };
-        let unseen = match &thing {
-            Thing::Part(of, part) => {
-                self.is_holder(*of, part) && self.unseen_in(*of, part) == Unseen::Part
-            }
-            _ => false,
-        };
-        self.all.push(Met {
-            thing: thing.clone(),
+        let unseen = matches!(&thing, Thing::Part(of, part)
+            if self.is_holder(*of, part) && self.unseen_in(*of, part) == Unseen::Part);
+        Met {
+            thing,
             root,
             depth,
             wild,
             unseen,
-        });
-        let _new = self.ids.insert(thing, id);
-        if let Some(site) = self.made_at(id) {
-            self.fresh.entry(site).or_default().push(id);
         }
-        id
     }
 
     /// The things that are older once `site` has run again.
@@ -328,6 +329,14 @@ impl Things {
     pub(super) fn made_at_any(&self, obj: Obj) -> Option<usize> {
         match self.root(obj) {
             Thing::Made(made) => Some(made.site),
+            _ => None,
+        }
+    }
+
+    /// The site of the function literal that `obj` is, if it is one.
+    pub(super) fn function_site(&self, obj: Obj) -> Option<usize> {
+        match self.get(obj) {
+            Thing::Made(made) if made.is_function() => Some(made.site),
             _ => None,
         }
     }

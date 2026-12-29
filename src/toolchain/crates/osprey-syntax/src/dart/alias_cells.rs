@@ -230,22 +230,18 @@ impl Cells {
         let address = |cells: &Self| Rc::as_ptr(&cells.known).addr();
         let key = (address(self), address(other), is_many);
         let mut compared = things.compared.borrow_mut();
-        if let Some((known, ..)) = compared.get(&key) {
-            return *known;
-        }
-        let known = if is_many {
-            self.has_all(things, other)
-        } else {
-            self.known == other.known
-        };
-        if compared.len() >= COMPARED {
+        if !compared.contains_key(&key) && compared.len() >= COMPARED {
             compared.clear();
         }
-        let _none = compared.insert(
-            key,
-            (known, Rc::clone(&self.known), Rc::clone(&other.known)),
-        );
-        known
+        let compare = || {
+            let known = if is_many {
+                self.has_all(things, other)
+            } else {
+                self.known == other.known
+            };
+            (known, Rc::clone(&self.known), Rc::clone(&other.known))
+        };
+        compared.entry(key).or_insert_with(compare).0
     }
 
     /// Whether each part holds all here that it holds in `other`.
