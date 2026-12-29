@@ -133,6 +133,8 @@ mod own_errors;
 mod private_names;
 #[path = "dart_flavor/read_order.rs"]
 mod read_order;
+#[path = "dart_flavor/resized_collections.rs"]
+mod resized_collections;
 #[path = "dart_flavor/set_adds.rs"]
 mod set_adds;
 #[path = "dart_flavor/shadowed_locals.rs"]

@@ -5,7 +5,7 @@ use super::alias_imports::Given;
 use super::alias_members::{spelled, Member};
 use super::alias_scan::{Point, Scan};
 use super::alias_things::{Obj, Objs, Part, Thing};
-use super::alias_told::{By, Cell, Place};
+use super::alias_told::{Act, By, Cell, Place};
 use super::alias_types::{Value, ITEM_OF, STEPS};
 use super::ast::{DartClass, DartCtor, DartExpr, ParamFormal};
 use super::collection_ops::Kind;
@@ -126,28 +126,7 @@ impl<'p> Scan<'p> {
         match target {
             DartExpr::NullCheck(inner, _) => self.member_given(inner, op, value, pos, at),
             DartExpr::Index { target, index, .. } => {
-                let kind = self.value_of(target);
-                let place = self.before(vec![index, value], |this| this.place(target, at));
-                let key = self.before(vec![value], |this| this.value(index, at));
-                // A place past the end is an error, so the write reads how long
-                // the list is by then. Any key of a map can be written.
-                let is_map =
-                    self.type_of(target, STEPS).as_ref().and_then(Kind::of) == Some(Kind::Map);
-                let read = if is_map {
-                    vec![]
-                } else {
-                    vec![target.as_ref()]
-                };
-                let objs = self.before(read, |this| this.value(value, at));
-                if let Value::Object(class) = &kind {
-                    let run = self.project.members(Some(class), "[]=");
-                    let given = Given::to(place.objs, vec![key, objs.clone()]);
-                    let _nothing = self.run_any(&run, &given, value, true, at);
-                    return objs;
-                }
-                self.written(&place, target, pos, at);
-                self.put_items(&place.objs, &objs, at);
-                objs
+                self.index_given(target, index, (value, pos), at)
             }
             DartExpr::Field { target, field } => {
                 if let Some(owner) = self.static_owner(target).map(str::to_owned) {
@@ -161,6 +140,9 @@ impl<'p> Scan<'p> {
                 if own && !matches!(kind, Value::Object(_)) {
                     let objs = self.value(value, at);
                     self.written(&place, target, pos, at);
+                    if field == "length" {
+                        self.resized_there(&place, target, pos, at);
+                    }
                     self.put_items(&place.objs, &objs, at);
                     return objs;
                 }
@@ -180,6 +162,55 @@ impl<'p> Scan<'p> {
         }
     }
 
+    /// `target[index] = value`, at `pos`.
+    fn index_given(
+        &mut self,
+        target: &'p DartExpr,
+        index: &'p DartExpr,
+        (value, pos): (&'p DartExpr, Position),
+        at: &mut Point,
+    ) -> Objs {
+        let place = self.before(vec![index, value], |this| this.place(target, at));
+        let key = self.before(vec![value], |this| this.value(index, at));
+        let objs = self.before(self.read_by_write(target), |this| this.value(value, at));
+        if let Value::Object(class) = self.value_of(target) {
+            let given = Given::to(place.objs, vec![key, objs.clone()]);
+            self.item_set(&class, &given, value, at);
+        } else {
+            self.item_written(&place, (target, index), pos, at);
+            self.put_items(&place.objs, &objs, at);
+        }
+        objs
+    }
+
+    /// Notes the write to the item `index` of `target` at `pos`.
+    fn item_written(
+        &mut self,
+        place: &Place,
+        (target, index): (&DartExpr, &DartExpr),
+        pos: Position,
+        at: &mut Point,
+    ) {
+        self.written(place, target, pos, at);
+        if self.may_add(target, &place.objs, index) {
+            self.resized_there(place, target, pos, at);
+        }
+    }
+
+    /// What a write to an item of `target` reads. A place past the end is an error,
+    /// so it reads how long the list is by then. Any key of a map can be written.
+    fn read_by_write(&self, target: &'p DartExpr) -> Vec<&'p DartExpr> {
+        let kind = self.type_of(target, STEPS).as_ref().and_then(Kind::of);
+        let is_map = kind == Some(Kind::Map);
+        (!is_map).then_some(target).into_iter().collect()
+    }
+
+    /// The operator `[]=` that `class` declares.
+    fn item_set(&mut self, class: &str, given: &Given, node: &DartExpr, at: &mut Point) {
+        let run = self.project.members(Some(class), "[]=");
+        let _nothing = self.run_any(&run, given, node, true, at);
+    }
+
     /// Puts `objs` among the items of each collection of `into`.
     pub(super) fn put_items(&mut self, into: &Objs, objs: &Objs, at: &mut Point) {
         for obj in into {
@@ -189,14 +220,8 @@ impl<'p> Scan<'p> {
 
     /// Notes the in-place write to `place`, which `target` spells.
     pub(super) fn written(&mut self, place: &Place, target: &DartExpr, pos: Position, at: &Point) {
-        let kind = self.value_of(target);
-        let sure = kind == Value::Collection;
-        if matches!(kind, Value::Object(_) | Value::Plain) {
+        let Some((base, sure, pos)) = self.write_to(place, target, pos) else {
             return;
-        }
-        let pos = match (target, self.receivers.last()) {
-            (DartExpr::CascadeReceiver(_), Some((_, cascade, _))) => *cascade,
-            _ => pos,
         };
         if let Cell::Field(_, field) = &place.cell {
             let owner = self.owner_of(target);
@@ -204,22 +229,48 @@ impl<'p> Scan<'p> {
                 .grown
                 .insert((owner, plain(field).to_owned(), place.inside));
         }
-        let base = match (target, self.receivers.last()) {
-            (DartExpr::CascadeReceiver(_), Some((_, _, receiver))) => spelled(receiver),
-            (DartExpr::Field { target, field }, _)
-                if place.inside && ITEM_OF.contains(&field.as_str()) =>
-            {
-                spelled(target)
-            }
-            _ => spelled(target),
-        };
-        let known = self
-            .stands_for
-            .get(&base)
-            .map(|known| known.spelled.clone());
-        let base = known.unwrap_or(base);
         let by = By::Write { base: &base, sure };
         self.changes(place, by, pos, at);
+    }
+
+    /// The same for one that may change how many items there are.
+    pub(super) fn resized_there(
+        &mut self,
+        place: &Place,
+        target: &DartExpr,
+        pos: Position,
+        at: &mut Point,
+    ) {
+        if let Some((base, sure, pos)) = self.write_to(place, target, pos) {
+            let by = By::Write { base: &base, sure };
+            self.resized(&place.objs, Act { by, pos }, at);
+        }
+    }
+
+    /// How the write at `pos` to `place` names `target`, whether that is surely a
+    /// collection, and where it is told. Nothing for a target that is none.
+    fn write_to(
+        &self,
+        place: &Place,
+        target: &DartExpr,
+        pos: Position,
+    ) -> Option<(String, bool, Position)> {
+        let kind = self.value_of(target);
+        if matches!(kind, Value::Object(_) | Value::Plain) {
+            return None;
+        }
+        let (named, pos) = match (target, self.receivers.last()) {
+            (DartExpr::CascadeReceiver(_), Some((_, cascade, receiver))) => (*receiver, *cascade),
+            _ => (item_owner(place, target), pos),
+        };
+        Some((self.known_as(named), kind == Value::Collection, pos))
+    }
+
+    /// How a message names `target`.
+    fn known_as(&self, target: &DartExpr) -> String {
+        let name = spelled(target);
+        let known = self.stands_for.get(&name);
+        known.map_or(name, |known| known.spelled.clone())
     }
 
     /// The class that declares the field `target` names, or an empty name.
@@ -312,5 +363,16 @@ fn field_name(target: &DartExpr) -> Option<&str> {
     match target {
         DartExpr::Field { target, field } if named(target) == Some("this") => Some(field),
         _ => named(target),
+    }
+}
+
+/// What a message names for a write at `place`: the collection itself, where
+/// `target` is one of its items, such as `list.first`.
+fn item_owner<'e>(place: &Place, target: &'e DartExpr) -> &'e DartExpr {
+    match target {
+        DartExpr::Field { target, field } if place.inside && ITEM_OF.contains(&field.as_str()) => {
+            target
+        }
+        _ => target,
     }
 }

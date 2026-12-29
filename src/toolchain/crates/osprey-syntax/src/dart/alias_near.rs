@@ -1,7 +1,7 @@
 //! The part of a heap that function literals can reach when code elsewhere runs
 //! them ([FLAVOR-DART-COLLECTION-ALIASES]). Nothing else changes what they do,
 //! so it is left out, and stays as it is while they run.
-use super::alias_cells::Key;
+use super::alias_cells::{Cells, Key};
 use super::alias_heap::{add, Heap};
 use super::alias_scan::Scan;
 use super::alias_things::{Held, Obj, Objs, Part, Thing, Things};
@@ -188,13 +188,25 @@ impl<'h> Near<'h> {
         let has = |obj: &Obj| is_near(things.root_of(*obj));
         let whole = reach.within.iter().chain(&self.common);
         let cells = self.whole_cells(whole).chain(self.cells_with(&around, has));
+        self.with_cells(cells.collect(), has, things, running)
+    }
+
+    /// The same heap with only these `cells`, and with only the marks of the things that it `has`.
+    fn with_cells(
+        &self,
+        cells: Cells,
+        has: impl Fn(&Obj) -> bool + Copy,
+        things: &Things,
+        running: &BTreeSet<usize>,
+    ) -> Heap {
         let all = |objs: &Objs| -> Rc<Objs> { Rc::new(objs.iter().copied().filter(has).collect()) };
         Heap {
             names: self.heap.names.clone(),
-            cells: cells.collect(),
+            cells,
             many: all(&self.heap.many),
             escaped: Rc::new(self.escaped_at(things, running)),
             kept: all(&self.heap.kept),
+            ..Heap::default()
         }
     }
 }

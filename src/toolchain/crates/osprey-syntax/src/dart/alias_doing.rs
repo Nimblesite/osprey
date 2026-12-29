@@ -39,6 +39,12 @@ impl Scan<'_> {
         others.flat_map(|(_, aged)| aged).copied().collect()
     }
 
+    /// The sites in the literals at `sites`.
+    fn own_of(&self, sites: &[usize]) -> BTreeSet<usize> {
+        let literals = sites.iter().filter_map(|site| self.literals.get(site));
+        literals.flat_map(|one| one.own.iter().copied()).collect()
+    }
+
     /// The names that hold something else once the literals of `world` ran.
     fn names_anew(
         &mut self,
@@ -47,15 +53,13 @@ impl Scan<'_> {
         used: &BTreeSet<String>,
         at: &Point,
     ) -> Vec<(String, Objs)> {
-        let literals = sites.iter().filter_map(|site| self.literals.get(site));
-        let literals: Vec<_> = literals.cloned().collect();
-        let others = self.aged_beside(world);
-        let is_made = |made: usize| literals.iter().any(|one| one.own.contains(&made));
+        let (own, others) = (self.own_of(sites), self.aged_beside(world));
+        let (is_other, is_own) = (|made| others.contains(&made), |made| own.contains(&made));
         let one = |(name, held): (&String, &Objs)| {
-            let after = || world.state.names.get(name).cloned();
-            let left = match used.get(name) {
-                Some(_) => after(),
-                None => self.aged_held(held, |made| others.contains(&made), is_made),
+            let left = if used.contains(name) {
+                world.state.names.get(name).cloned()
+            } else {
+                self.aged_held(held, is_other, is_own)
             };
             Some((name.clone(), left.filter(|left| left != held)?))
         };
@@ -66,9 +70,10 @@ impl Scan<'_> {
     fn leave(&mut self, world: &World, at: &mut Point) {
         if self.replays.is_running() {
             world.state.cells.index();
-            let names = std::mem::take(&mut at.heap.names);
+            let here = std::mem::take(&mut at.heap);
             at.heap = Heap {
-                names,
+                names: here.names,
+                resizing: here.resizing,
                 ..world.state.clone()
             };
         } else {

@@ -2,9 +2,11 @@
 //! ([FLAVOR-DART-CONSTANT-COLLECTIONS]): the literals of a constant expression,
 //! and what `List.unmodifiable` and its like answer.
 use super::alias_imports::Given;
+use super::alias_resizes::made_as;
 use super::alias_scan::{slot_of, Scan};
 use super::alias_things::{Kind, Made, Obj, Objs, Part, Thing};
-use super::ast::{DartDecl, DartExpr, DartFile, DartParam, DartStmt, DartType};
+use super::ast::{DartArg, DartDecl, DartExpr, DartFile, DartParam, DartStmt, DartType};
+use super::collection_writes::named;
 use super::parser::Parser;
 use super::token::{Token, TokenKind};
 use osprey_ast::Position;
@@ -69,6 +71,8 @@ enum Start {
     Constant,
     /// An unmodifiable one, whose items may change.
     Unmodifiable,
+    /// A list with a fixed length.
+    Sized,
     Other,
 }
 
@@ -76,7 +80,21 @@ impl Start {
     fn of(init: &DartExpr) -> Self {
         match init {
             _ if is_constant(init) => Self::Constant,
-            DartExpr::Call { callee, .. } if is_unmodifiable(callee) => Self::Unmodifiable,
+            DartExpr::Call { callee, args, .. } => Self::made_by(callee, args),
+            _ => Self::Other,
+        }
+    }
+
+    fn made_by(callee: &DartExpr, args: &[DartArg]) -> Self {
+        let kind = match callee {
+            DartExpr::Field { target, field } => {
+                named(target).map(|kind| made_as(kind, field, args))
+            }
+            _ => None,
+        };
+        match kind {
+            Some(Kind::Fixed) => Self::Unmodifiable,
+            Some(Kind::Sized) => Self::Sized,
             _ => Self::Other,
         }
     }
@@ -164,14 +182,14 @@ pub(super) fn outer(name: &str) -> String {
 }
 
 impl Scan<'_> {
-    /// The new collection of `site`, `fixed` when no program may change it.
-    pub(super) fn collection(&mut self, site: usize, fixed: bool) -> Obj {
+    /// The new collection of `site`.
+    pub(super) fn collection(&mut self, site: usize, kind: Kind) -> Obj {
         self.things.id(Thing::Made(Made {
             site,
             nth: 0,
             older: false,
             open: false,
-            kind: if fixed { Kind::Fixed } else { Kind::Other },
+            kind,
         }))
     }
 
@@ -183,13 +201,23 @@ impl Scan<'_> {
                 Thing::Made(made) => return at == obj && made.kind == Kind::Fixed,
                 Thing::Part(of, Part::Field(name)) if *self.things.get(*of) == Thing::World => {
                     let start = self.project.constants.0.get(&**name);
-                    let holds = start.is_some_and(|start| at == obj || *start == Start::Constant);
+                    let holds = start.is_some_and(|start| match start {
+                        Start::Constant => true,
+                        Start::Unmodifiable => at == obj,
+                        Start::Sized | Start::Other => false,
+                    });
                     return holds && !self.rebound.contains(&outer(name));
                 }
                 Thing::Part(of, _) => at = *of,
                 _ => return false,
             }
         }
+    }
+
+    /// Whether the outer variable `name` holds a list with a fixed length.
+    pub(super) fn starts_sized(&self, name: &str) -> bool {
+        let start = self.project.constants.0.get(name);
+        start == Some(&Start::Sized) && !self.rebound.contains(&outer(name))
     }
 
     /// `given`, and the constant collections that the parameters it says
@@ -216,7 +244,7 @@ impl Scan<'_> {
     fn started(&mut self, param: &DartParam) -> Objs {
         let made = constant_default(param).map(|default| {
             let site = self.things.site(default);
-            self.collection(site, true)
+            self.collection(site, Kind::Fixed)
         });
         made.into_iter().collect()
     }
@@ -230,6 +258,15 @@ fn constant_default(param: &DartParam) -> Option<&DartExpr> {
         .filter(|default| is_constant(default))
 }
 
+/// What the collection literal `expr` makes.
+pub(super) fn kind_of(expr: &DartExpr) -> Kind {
+    if is_constant(expr) {
+        Kind::Fixed
+    } else {
+        Kind::Other
+    }
+}
+
 /// Whether `expr` is a constant collection literal.
 pub(super) fn is_constant(expr: &DartExpr) -> bool {
     matches!(
@@ -237,10 +274,4 @@ pub(super) fn is_constant(expr: &DartExpr) -> bool {
         DartExpr::List(_, at, _) | DartExpr::Map(_, at, _) | DartExpr::MapElements(_, at, _)
             if at.constant
     )
-}
-
-/// Whether `callee` is `List.unmodifiable`, or the same of a set or a map.
-fn is_unmodifiable(callee: &DartExpr) -> bool {
-    matches!(callee, DartExpr::Field { target, field }
-        if field == "unmodifiable" && matches!(&**target, DartExpr::Ident(_)))
 }
