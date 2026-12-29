@@ -1,10 +1,13 @@
 //! [CI-CODE-RULES] The shipped functions and the files that a change takes away, and what the tests that called them still owe.
 
 use crate::compare::Moved;
-use crate::flow::{Asked, Count};
+use crate::flow::{plus, Asked, Calls, Count};
 use crate::tests_kept::own;
 use crate::Tree;
 use std::collections::{BTreeMap, BTreeSet};
+
+/// How many functions deep the questions of a test are followed.
+const DEPTH: usize = 4;
 
 /// What a test of the base still has to ask.
 #[derive(Clone, Copy)]
@@ -40,8 +43,10 @@ pub(crate) struct Subjects<'t> {
     gone: BTreeMap<&'t str, BTreeSet<&'t str>>,
     /// The files that are gone, and the ones that stay.
     files: [Vec<&'t str>; 2],
-    /// The functions of the tests that ask about something that is gone.
-    helpers: BTreeSet<&'t str>,
+    /// What each function of the tests asks in all, and how much of it about something that is gone.
+    helpers: BTreeMap<&'t str, Vec<[Count; 2]>>,
+    /// The functions of the tests that call one that stays, by themselves or through others.
+    keeps: BTreeSet<&'t str>,
 }
 
 impl<'t> Subjects<'t> {
@@ -55,12 +60,37 @@ impl<'t> Subjects<'t> {
             gone: gone.collect(),
             known,
             files: files(before, now, moved),
-            helpers: BTreeSet::new(),
+            helpers: BTreeMap::new(),
+            keeps: BTreeSet::new(),
         };
-        let speaks = |asked: &Asked| subjects.freed(asked)[0].0 > 0;
-        let helpers = before.helpers.iter().filter(|(_, asked)| speaks(asked));
-        subjects.helpers = helpers.map(|((_, name), _)| own(name)).collect();
+        for _ in 0..DEPTH {
+            subjects.helpers = subjects.shares(before);
+            subjects.keeps = subjects.keeping(before);
+        }
         subjects
+    }
+
+    /// What the functions of the tests ask, and how much of it is free, by what is known of the ones they ask through.
+    fn shares(&self, before: &'t Tree) -> BTreeMap<&'t str, Vec<[Count; 2]>> {
+        let mut shares: BTreeMap<&str, Vec<[Count; 2]>> = BTreeMap::new();
+        for ((_, name), asked) in &before.helpers {
+            let share = [asked.asks()[1], self.freed(asked)[1]];
+            shares.entry(own(name)).or_default().push(share);
+        }
+        shares
+    }
+
+    fn keeping(&self, before: &'t Tree) -> BTreeSet<&'t str> {
+        let keep = before.helpers.iter().filter(|(_, asked)| self.stays(asked));
+        keep.map(|((_, name), _)| own(name)).collect()
+    }
+
+    /// Whether `asked` calls a shipped function that is still there, itself or through a function of the tests.
+    fn stays(&self, asked: &Asked) -> bool {
+        let kept = |name: &str| self.known.contains(name) && !self.gone.contains_key(name);
+        asked
+            .uses()
+            .any(|name| kept(name) || self.keeps.contains(name))
     }
 
     /// What `asked` still has to ask. A function that is gone beside one that is new may only have another name: its
@@ -70,14 +100,12 @@ impl<'t> Subjects<'t> {
         asked: &Asked,
         instead: impl FnOnce(&BTreeSet<&str>, [Count; 2]) -> bool,
     ) -> Owed {
-        let called = asked.uses().filter(|name| self.known.contains(name));
-        let gone: Vec<bool> = called.map(|name| self.gone.contains_key(name)).collect();
         let freed = self.freed(asked);
-        let all = (gone.contains(&true) && !gone.contains(&false))
-            || (freed[0].0 > 0 && freed == asked.asks());
+        let calls_gone = asked.uses().any(|name| self.gone.contains_key(name));
+        let all = (calls_gone && !self.stays(asked)) || (freed[0].0 > 0 && freed == asked.asks());
         let free = if all { asked.asks() } else { freed };
         let new = self.others(asked);
-        match (free[0].0 > 0 || all, all) {
+        match (free[1].0 > 0 || all, all) {
             (true, _) if !new.is_empty() && !instead(&new, free) => Owed::All,
             (true, true) => Owed::Nothing,
             (true, false) => Owed::Rest(free),
@@ -112,9 +140,21 @@ impl<'t> Subjects<'t> {
 
     /// What `asked` asks about functions and files that are gone, by itself and through others.
     fn freed(&self, asked: &Asked) -> [Count; 2] {
-        asked.about(&|name| {
-            self.gone.contains_key(name) || self.helpers.contains(name) || self.is_lost(name)
-        })
+        let gone = |name: &str| self.gone.contains_key(name) || self.is_lost(name);
+        asked.about(&gone, &|name, asks| self.share(name, asks))
+    }
+
+    /// How much is free of `calls` calls of the function `name`, which ask `asks` in all: its questions about what is
+    /// gone, each time, and the calls only if it asks nothing else. Of several of its name, the one that keeps most.
+    fn share(&self, name: &str, (calls, asks): Calls) -> [Count; 2] {
+        if self.gone.contains_key(name) {
+            return [(calls, 0), asks];
+        }
+        let known = self.helpers.get(name).into_iter().flatten();
+        let once = |one: &&[Count; 2]| plus((0, 0), one[0], calls) == asks;
+        let free = known.filter(once).map(|[_, free]| *free).min();
+        let free = plus((0, 0), free.unwrap_or_default(), calls);
+        [if free == asks { (calls, 0) } else { (0, 0) }, free]
     }
 }
 
@@ -128,8 +168,8 @@ fn files<'t>(before: &'t Tree, now: &'t Tree, moved: &Moved) -> [Vec<&'t str>; 2
     ]
 }
 
-/// The new functions of the places that shipped `name`.
-fn beside<'t>(before: &Tree, now: &'t Tree, moved: &Moved, name: &str) -> BTreeSet<&'t str> {
+/// The new functions that may be `name`: any of the places that shipped it, and of the others the ones like it.
+fn beside<'t>(before: &'t Tree, now: &'t Tree, moved: &Moved, name: &str) -> BTreeSet<&'t str> {
     let shipped = before.calls.keys().filter(|(_, other)| other == name);
     let files: Vec<&str> = shipped.map(|(file, _)| file.as_str()).collect();
     let near = |new: &str| {
@@ -137,7 +177,12 @@ fn beside<'t>(before: &Tree, now: &'t Tree, moved: &Moved, name: &str) -> BTreeS
         files.iter().any(|file| is_near(before, now, file, old))
     };
     let fresh = now.calls.keys();
-    let fresh = fresh.filter(|(file, new)| !before.ships.contains_key(new) && near(file));
+    let like = |new: &String| {
+        let words = |tree: &'t Tree, name: &str| tree.words.get(name).into_iter().flatten();
+        words(before, name).any(|old| words(now, new).any(|new| old.is_like(new)))
+    };
+    let fresh =
+        fresh.filter(|(file, new)| !before.ships.contains_key(new) && (near(file) || like(new)));
     fresh.map(|(_, new)| new.as_str()).collect()
 }
 

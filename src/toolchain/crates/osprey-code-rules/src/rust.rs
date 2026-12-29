@@ -100,8 +100,10 @@ impl<'s> Reader<'s> {
             return self.test(attrs, name, steps);
         }
         if !testing {
-            self.out
-                .ship(&own, &body.to_token_stream().to_string(), &steps);
+            let (inputs, output) = (&sig.inputs, &sig.output);
+            let head = quote::quote!(#inputs #output).to_string();
+            let own_body = body.to_token_stream().to_string();
+            self.out.ship(&own, (&head, &own_body), &steps);
             self.search(&name, body);
         }
         if testing || self.supports {

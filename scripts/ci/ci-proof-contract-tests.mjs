@@ -144,4 +144,18 @@ function assertProofGraph(proof) {
   assert.match(breaks, /run: \$\{\{ matrix\.breaks \}\}\n/)
   assert.doesNotMatch(breaks, /continue-on-error|\|\|/)
   assert.match(ci, /^      - test-proof-breaks$/m)
+  assertProofRows(proof, graph)
+  assert.match(ci, /^      - test-proof$/m)
+}
+
+/** Each part of the proof job is there once and does something, and each step and each target that is named is there. */
+function assertProofRows(proof, graph) {
+  const rows = matrixRows(proof)
+  const parts = rows.map((row) => row.part)
+  assert.deepEqual([...new Set(parts)], parts, 'no two rows go by one name')
+  const asked = [...proof.matchAll(/if: \$\{\{ matrix\.part == '([^']+)' \}\}/g)].map(([, part]) => part)
+  assert.deepEqual(asked.filter((part) => !parts.includes(part)), [], 'a step waits for a part that no row has')
+  assert.deepEqual(rows.filter((row) => !row.gates && !asked.includes(row.part)).map((row) => row.part), [], 'a row runs nothing of its own')
+  const targets = rows.flatMap((row) => (row.gates ?? '').split(' ').filter(Boolean))
+  assert.deepEqual(targets.filter((target) => !graph.includes(`\n${target}:`)), [], 'a row runs a target that has no recipe')
 }
