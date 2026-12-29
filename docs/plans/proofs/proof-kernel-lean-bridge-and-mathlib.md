@@ -42,7 +42,7 @@ Every item meets one rule of [TYPES-DISCIPLINE-PRINCIPLES](../../specs/language/
 
 ## Proofs about the compiler's output [IR-LEAN]
 
-**Today no proof here counts** ([the rule](../../../AGENTS.md#agentsmd)). Existing theorems about compiled code are explanatory.
+**Today no proof here counts** ([the rule](../../../AGENTS.md#-proofs)). Existing theorems about compiled code are explanatory.
 
 The translators that read the IR as text are deleted. What only they covered stands on [the list of what shipped code owes](../../../scripts/proof/proof-guard/owed.txt), and CI is red until every line has a proof, or a test that fails when the code is broken ([PROOF-GUARD-MISSING](../../specs/tooling/ProofGuard.md#missing-proofs-proof-guard-missing)).
 

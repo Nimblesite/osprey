@@ -503,13 +503,13 @@ is discarded, as well as ordinary returns and successful resumption.
 
 #### The ledger [MEM-OWNERSHIP-STATIC-MODEL]
 
-The Lean runs of compiled code keep a ledger beside them ([IR-LEAN-MEMORY](../tooling/IrToLean.md#memory-model-ir-lean-memory)). The ledger holds one entry per allocation: live with one owner, or dead with none. An allocation needs a dead entry and opens it. A read or a write needs a live one. A free needs a live one and closes it. The run stops with a fault at the first action its entry refuses. It is a model of memory: what it shows about a compiled function is explanatory ([the rule](../../../AGENTS.md#agentsmd)).
+The Lean runs of compiled code keep a ledger beside them ([IR-LEAN-MEMORY](../tooling/IrToLean.md#memory-model-ir-lean-memory)). The ledger holds one entry per allocation: live with one owner, or dead with none. An allocation needs a dead entry and opens it. A read or a write needs a live one. A free needs a live one and closes it. The run stops with a fault at the first action its entry refuses. It is a model of memory: what it shows about a compiled function is explanatory ([the rule](../../../AGENTS.md#-proofs)).
 
 **Scope.** No theorem covers the compiler's borrow and move rules below (`src/toolchain/crates/osprey-codegen/src/arc/`). Tests cover them: the corpus run builds and runs every program the ownership backend accepts and requires every other one to be refused by name (`corpus_ownership.sh`), and the programs in `src/osprey/examples/failscompilation/ownership` must be refused with their recorded message. Proving them of the shipped checker is open.
 
 #### Proofs of compiled ownership code [MEM-OWNERSHIP-STATIC-VERIFICATION-COMPILER]
 
-None counts today. The Lean theorems about the LLVM IR of `single_owner.test.osp` and about `memory_ownership.c` are explanatory ([the rule](../../../AGENTS.md#agentsmd)): they rest on a description of the runtime that differs from the real one, the C they read is compiled with inlining off, and most run on chosen inputs ([what is missing](../tooling/IrToLean.md)). Tests check this code.
+None counts today. The Lean theorems about the LLVM IR of `single_owner.test.osp` and about `memory_ownership.c` are explanatory ([the rule](../../../AGENTS.md#-proofs)): they rest on a description of the runtime that differs from the real one, the C they read is compiled with inlining off, and most run on chosen inputs ([what is missing](../tooling/IrToLean.md)). Tests check this code.
 
 **Missing.** The C helpers for lists, maps, strings and the list of values to free have no proof. What stood here followed a few paths that scripts picked out of the IR by the names of functions, and it is deleted. [The list of what shipped code owes](../../../scripts/proof/proof-guard/owed.txt) says what to prove in its place. Until then tests answer for it, and CI breaks the helpers on every run to see those tests fail ([PROOF-GUARD-TESTED](../tooling/ProofGuard.md#tests-that-stand-in-for-proofs-proof-guard-tested)).
 
