@@ -110,6 +110,16 @@ Lean runs some code of a compiled file as soon as another program loads it, so a
 
 Lean also works out the value of a tagged parser when it loads a file. A value can print or write only by way of the last two kinds, so refusing them covers it. Lean's own library is not asked. Notation, macros, tactics and `partial` definitions stay allowed. A refused file gets no answer that a score could count.
 
+### A file that runs code while Lean compiles it [PROOF-GUARD-COMPILES]
+
+A `run_cmd` runs while Lean compiles the file and leaves nothing in the compiled one, so it could rewrite a file that a gate reads and no question would show it. `Compiles.lean` therefore reads the source of every file that is asked about, with Lean's own parser and without compiling it, before a gate compiles a waiting file and before `Audit.lean` is asked. It refuses:
+
+- in every file, `run_cmd`, `run_elab`, `run_meta`, `run_tac`, `by_elab`, `#eval`, `#eval!`, `initialize`, `builtin_initialize` and `unsafe`, also inside a macro;
+- in a proof file, a command, term or tactic of its own (`elab`, `elab_rules`, `simproc`, `@[command_elab]` and the like). A [lemma file](#the-library-under-the-proofs-proof-guard-lemmas) may have one: some of the shared tactics are written that way;
+- a file that Lean can't parse, or whose imports are missing: nothing knows what such a file runs.
+
+The names in a comment or a text are not refused. Notation and macros stay allowed.
+
 ## What a proof is really about [PROOF-GUARD-KIND]
 
 **Every proof starts as explanatory. It counts only when the tool passes it, from zero, on every run, and [two agents have signed it](#two-signatures-proof-guard-signed).** Nobody types in what a proof is: there is no word for it in `manifest.txt`, and a line that has one fails. `proof-coverage kinds` reads the compiled theorems of the run and gives each one a type:
@@ -297,7 +307,7 @@ A model needs a comparison before it needs a theorem. Print its answers, compare
 - **Useless code that nobody thought of.** It tries the kinds of [useless code](#useless-code-proof-guard-vacuous) on its list and no others.
 - **A mirror in other words.** It flags a claim that restates the code, and a signer then says what it adds. A mirror that needs one more lemma isn't flagged at all.
 - **How often it is wrong.** The planted fakes are our own, so they give no accuracy. Nobody has measured how many fakes it misses, or how many honest proofs it refuses.
-- **A file that runs code while Lean compiles it.** What runs when a compiled file is loaded is refused [PROOF-GUARD-RUNS](#a-file-that-runs-code-when-it-is-loaded-proof-guard-runs). A `run_cmd` or `#eval` still runs while Lean compiles the file, and nothing refuses one. No fake is known to have reached a score that way.
+- **A tactic of the shared library.** A file that runs code is refused, both [when it is loaded](#a-file-that-runs-code-when-it-is-loaded-proof-guard-runs) and [while Lean compiles it](#a-file-that-runs-code-while-lean-compiles-it-proof-guard-compiles), but a lemma file may write a tactic with `elab`, and Lean runs that tactic for each proof that uses it. A reader has to see that it does nothing else.
 - **Emitted IR.** The copies that are taken from the code (one side of a branch, the code's own answer to a sample) and the search for left-out inputs are only made for proofs about a Lean source.
 - **What a score run skips.** A file without two signatures on one claim isn't checked there, and the table then says that its file couldn't be checked.
 - **Whether a theorem says enough.** A theorem about one input passes when it is true of the real code. [The emitted IR score](ProofCoverage.md#every-input-proof-coverage-any-input) refuses it, but whether a theorem for every input says the right thing is for a reader to judge.

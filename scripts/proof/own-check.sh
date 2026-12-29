@@ -73,6 +73,9 @@ question() {
     unproven "$proof" "Lean does not accept it for the shipped code: $(why "$dir/$proof.log")$note"
     return
   fi
+  LEAN_PATH="$dir:$lean_path" lean --run "$guard/Compiles.lean" "$tools/$proof.lean" > "$dir/$proof.audit" 2>&1 || status=$?
+  [ "$status" -le 128 ] || killed "$proof"
+  if [ "$status" -ne 0 ]; then unproven "$proof" "the auditor refuses it: $(head -1 "$dir/$proof.audit")"; return; fi
   LEAN_PATH="$dir:$lean_path" PROOF_GUARD_LEMMAS="$answers" lean --run "$guard/Audit.lean" \
     "proves:$proof:$module:$library:$unfit" > "$dir/$proof.audit" 2>&1 || status=$?
   [ "$status" -le 128 ] || killed "$proof"

@@ -8,7 +8,7 @@ use super::built::ident;
 use super::lower::Lowerer;
 use super::numbers::{as_double, takes_double};
 use super::operand_order::position_of;
-use osprey_ast::Expr;
+use osprey_ast::{Expr, NamedArgument};
 
 /// `params` with the named ones in the order of their names.
 pub(super) fn in_name_order(mut params: Vec<DartParam>) -> Vec<DartParam> {
@@ -19,7 +19,59 @@ pub(super) fn in_name_order(mut params: Vec<DartParam>) -> Vec<DartParam> {
     params
 }
 
+/// The binding that says the local `name` only names a function from outside
+/// the project. It leaves scope with its block, as every binding does.
+fn second_name(name: &str) -> String {
+    format!("__dart#second_name_{name}")
+}
+
 impl Lowerer<'_> {
+    /// The local `name` was declared as `init` and never changes: when that is
+    /// a function from outside the project, a call of `name` is a call of it,
+    /// and the names it gives its arguments have to be right (#961).
+    pub(super) fn note_second_name(&mut self, name: &str, init: &DartExpr) {
+        let DartExpr::Ident(first) = init else {
+            return;
+        };
+        if self.bindings.contains_key(&second_name(first)) || self.is_from_outside(first) {
+            drop(self.bindings.insert(second_name(name), None));
+        }
+    }
+
+    /// Another local called `name` hides the one that names a function.
+    pub(super) fn forget_second_name(&mut self, name: &str) {
+        drop(self.bindings.remove(&second_name(name)));
+    }
+
+    /// Whether nothing in the project answers `name`.
+    fn is_from_outside(&self, name: &str) -> bool {
+        let of_project = |project: &super::hierarchy::ProjectIndex| {
+            project.static_sigs.contains_key(name)
+                || project.classes.values().any(|(_, class)| {
+                    class.methods.iter().any(|method| method.name == name)
+                        || class.fields.iter().any(|field| field.name == name)
+                })
+        };
+        !self.is_local(name)
+            && self.expression_type_hint(&ident(name)).is_none()
+            && !self.project.is_some_and(of_project)
+    }
+
+    /// The arguments of a call of the local or value `callee`: as they are
+    /// written for a second name, else by place.
+    pub(super) fn lower_args_of_value(
+        &mut self,
+        callee: &DartExpr,
+        args: &[DartArg],
+    ) -> (Vec<Expr>, Vec<NamedArgument>) {
+        match callee {
+            DartExpr::Ident(name) if self.bindings.contains_key(&second_name(name)) => {
+                self.lower_args(args)
+            }
+            _ => (self.lower_args_by_place(callee, args), Vec::new()),
+        }
+    }
+
     /// The arguments of a call of the function value `callee`: by place, then
     /// by name, each int literal a double where the function takes one.
     pub(super) fn lower_args_by_place(&mut self, callee: &DartExpr, args: &[DartArg]) -> Vec<Expr> {

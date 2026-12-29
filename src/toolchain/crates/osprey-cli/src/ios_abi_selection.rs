@@ -114,7 +114,9 @@ fn function_export(statement: &Stmt, types: &ProgramTypes, scope: &ExportScope) 
     else {
         return None;
     };
-    if !scope.publishes(*position) || name == SOURCE_MAIN {
+    // What a flavor bundles into a program is declared in the compiler's own
+    // source, whatever line of it a position names.
+    if !scope.publishes(*position) || name == SOURCE_MAIN || osprey_types::is_bundled(name) {
         return None;
     }
     let names = parameters.iter().map(|p| p.name.as_str());

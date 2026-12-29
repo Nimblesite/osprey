@@ -474,7 +474,7 @@ put guard/evidence.txt <<< 'queue-order | proved | proofs/Queue.lean'; line .git
 fails "an explanatory file that answers for shipped code" "queue-order: proofs/Queue.lean says that it only explains, so it answers for nothing"
 
 # The waiting tests run the real Audit.lean, so the sound job is checked; the fixture stub does nothing.
-real_audit() { cp "$here/proof-guard/Audit.lean" "$repo/guard/Audit.lean"; }
+real_audit() { cp "$here/proof-guard/"{Audit,Compiles}.lean "$repo/guard/"; line guard/manifest.txt 'guard/Compiles.lean | tool | the auditor | make proofs'; }
 # [PROOF-GUARD-WAITING] What code can still be generated from waits in one folder that no list names.
 wait_for_code() { fresh; real_audit; put src/later.c <<< 'int later(void) { return 0; }'; put proof/waiting/Later.lean <<< "/- $banner"$'\n'"   Would generate: src/later.c#later -/"$'\n''theorem later : True := trivial'; }
 wait_for_code
@@ -537,6 +537,25 @@ set_option debug.skipKernelTC true in
 LEAN
 } | put proof/waiting/Later.lean
 fails "a waiting file that adds a false theorem with the kernel check skipped" "proof/waiting/Later.lean waits to generate code, and proves nothing"
+# [PROOF-GUARD-COMPILES] The compiled module shows nothing of a program that ran while Lean compiled it.
+fresh; real_audit; { banner_for; cat <<'LEAN'
+import Lean
+run_cmd pure ()
+theorem ok : 1 + 1 = 2 := rfl
+LEAN
+} | put proof/waiting/Later.lean
+fails "a waiting file that runs a program while it compiles" "proof/waiting/Later.lean waits to generate code, and proves nothing"
+# audits: the audit of the runner `proofs`, on modules that Lean compiled from the files as they are.
+audits() {
+  local file
+  mkdir -p "$work/modules"
+  for file in src/Math proofs/MathProofs proofs/Model; do LEAN_PATH=$work/modules lean --root="$repo" -o "$work/modules/${file##*/}.olean" "$repo/$file.lean" > /dev/null 2>&1 || return; done
+  LEAN_PATH=$work/modules PROOF_GUARD_LEMMAS=$work/written run --audit proofs
+}
+fresh; real_audit; cases=$((cases + 1)); audits || bad "the audit of honest proofs"
+{ echo 'import Lean'; cat "$repo/proofs/MathProofs.lean"; echo 'run_cmd pure ()'; } > "$work/with"; cp "$work/with" "$repo/proofs/MathProofs.lean"
+cases=$((cases + 1)); if audits; then bad "the audit passed a proof that runs a program while it compiles"; fi
+cases=$((cases + 1)); grep -qF 'MathProofs.lean:' "$work/out" && grep -qF '`run_cmd` runs code of the file while Lean compiles it' "$work/out" || bad "the audit gave no reason for run_cmd"
 fresh; real_audit; { banner_for; cat <<'LEAN'
 theorem ok : 1 + 1 = 2 := rfl
 LEAN

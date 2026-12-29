@@ -264,7 +264,11 @@ impl Lowerer<'_> {
             .clone()
             .or_else(|| self.expression_type_hint(receiver));
         // What is assigned to it later may be a list.
-        let later = super::branch_effects::assigns(rest, &var.name).then_some(None);
+        let changes = super::branch_effects::assigns(rest, &var.name);
+        if !changes {
+            self.note_second_name(&var.name, init);
+        }
+        let later = changes.then_some(None);
         let receiver_type = receiver_type.map(|ty| super::iterables::among(ty, later));
         drop(self.bindings.insert(var.name.clone(), receiver_type));
         out.push(Stmt::Let {

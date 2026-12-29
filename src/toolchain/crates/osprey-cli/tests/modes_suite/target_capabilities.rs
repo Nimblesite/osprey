@@ -23,28 +23,68 @@ fn compile_file(path: &Path, target: &str) -> std::io::Result<Output> {
 }
 
 fn compile(source: &str, target: &str) -> std::io::Result<Output> {
+    compile_as("check.osp", source, target)
+}
+
+/// Compiles `source`, in a file named `file`, whose ending says its flavor.
+fn compile_as(file: &str, source: &str, target: &str) -> std::io::Result<Output> {
     let directory = std::env::temp_dir().join(format!(
-        "osprey_target_caps_{}_{:?}",
+        "osprey_target_caps_{}_{}",
         std::process::id(),
-        std::thread::current().id()
+        // A Dart file's namespace is its folder's name, so digits only.
+        format!("{:?}", std::thread::current().id()).replace(|c: char| !c.is_ascii_digit(), "")
     ));
     std::fs::create_dir_all(&directory)?;
-    let input = directory.join("check.osp");
+    let input = directory.join(file);
     std::fs::write(&input, source)?;
     let output = compile_file(&input, target);
     std::fs::remove_dir_all(directory)?;
     output
 }
 
+/// [IOS-HOST-ABI] [ANDROID-HOST-ABI] A library publishes what its entry file
+/// declares. The runtime that a Clojure or Dart file is bundled with is
+/// declared in the compiler's own source.
+#[test]
+fn bundled_runtime_functions_never_cross_the_boundary() -> std::io::Result<()> {
+    let clojure = "(defn scale [n] (* n 3))\n(println (scale 2))\n";
+    let dart = "int scale(int n) => n * 3;\nvoid main() { print(scale(2)); }\n";
+    let osprey = "fn scale(n: int) -> int = wrapMul(n, 3)\nprint(scale(2))\n";
+    for target in RESTRICTED_TARGETS.iter().filter(|name| **name != "wasm32") {
+        for (file, source, own) in [
+            ("scale.clj", clojure, &[][..]),
+            ("scale.dart", dart, &["scale"][..]),
+            ("scale.osp", osprey, &["scale"][..]),
+        ] {
+            let ir = succeeded(&compile_as(file, source, target)?);
+            let exports: Vec<&str> = ir
+                .lines()
+                .filter(|line| line.starts_with("define "))
+                .filter_map(|line| line.split_once(" @osprey_")?.1.split_once('('))
+                .map(|(name, _)| name)
+                .filter(|name| !["host_abi_version", "release_string", "main"].contains(name))
+                .collect();
+            let agree = |(export, own): (&&str, &&str)| export.ends_with(own);
+            assert!(
+                exports.len() == own.len() && exports.iter().zip(own).all(agree),
+                "{file} on {target}: {exports:?}"
+            );
+            assert!(ir.contains(" @osprey_main("), "{file} on {target}");
+        }
+    }
+    Ok(())
+}
+
 /// Compiles `source` for `target`, asserting success and returning its stdout.
 fn accepts(source: &str, target: &str) -> std::io::Result<String> {
-    let output = compile(source, target)?;
-    assert!(
-        output.status.success(),
-        "{}",
-        String::from_utf8_lossy(&output.stderr)
-    );
-    Ok(String::from_utf8_lossy(&output.stdout).into_owned())
+    Ok(succeeded(&compile(source, target)?))
+}
+
+/// The stdout of a compile that must have succeeded.
+fn succeeded(output: &Output) -> String {
+    let error = String::from_utf8_lossy(&output.stderr);
+    assert!(output.status.success(), "{error}");
+    String::from_utf8_lossy(&output.stdout).into_owned()
 }
 
 /// Asserts the compile failed on `feature` with no IR emitted; returns stderr.

@@ -82,6 +82,13 @@ static void t_reasons(void) {
   expect_reason("byte 1: expected a string");
   CHECK(json_parse("\"a\\qb\"") == ERR_MALFORMED);
   expect_reason("invalid character or escape in string");
+  // A NUL is a character of JSON and no character of an Osprey string.
+  CHECK(json_parse("{\"k\": \"a\\u0000b\"}") == ERR_MALFORMED);
+  expect_reason("\\u0000 is not supported in a string");
+  CHECK(json_parse("{\"a\\u0000\": 1}") == ERR_MALFORMED);
+  expect_reason("\\u0000 is not supported in a string");
+  CHECK(json_parse("\"a\\u000g\"") == ERR_MALFORMED);
+  expect_reason("invalid character or escape in string");
   CHECK(json_parse("\"open") == ERR_MALFORMED);
   expect_reason("unterminated string");
   CHECK(json_parse("1.") == ERR_MALFORMED);

@@ -77,6 +77,7 @@ impl Cells {
         kept.push(DartField {
             is_static: false,
             is_final: true,
+            is_late: false,
             name: CELLS_FIELD.to_owned(),
             ty: Some(DartType::Named {
                 name: name.clone(),

@@ -47,6 +47,7 @@ impl ProjectIndex {
             .map(|(slot, _)| DartField {
                 is_static: false,
                 is_final: true,
+                is_late: false,
                 name: witness_field(slot),
                 ty: Some(named_type("bool", &[], class.pos)),
                 init: None,

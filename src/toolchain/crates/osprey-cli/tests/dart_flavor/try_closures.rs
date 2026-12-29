@@ -202,6 +202,41 @@ fn a_write_a_throw_would_lose_is_refused() -> std::io::Result<()> {
     Ok(())
 }
 
+/// What a number throws for: bounds in the wrong order, a value no `int` is,
+/// a shift by a negative number and a digit count out of range (#969).
+#[test]
+fn a_number_that_throws_after_a_write_is_refused() -> std::io::Result<()> {
+    let throwing = [
+        "5.clamp(9, n)",
+        "nan.floor()",
+        "nan.ceil()",
+        "nan.truncate()",
+        "nan.round()",
+        "nan.toInt()",
+        "1 << n",
+        "1 >> n",
+        "1 >>> n",
+        "5.remainder(n + 1)",
+        "5.toRadixString(n)",
+        "1.5.toStringAsFixed(n)",
+        "[1].take(n)",
+    ];
+    for (at, value) in throwing.iter().enumerate() {
+        let source = format!(
+            "void main() {{
+  int Function() work = () => 1;
+  final n = -1; final nan = 0.0 / 0.0;
+  try {{ work = () => 2; print({value}); }} catch (e) {{ print('caught $nan $n'); }}
+  print(work());
+}}"
+        );
+        let said = refused_errors(&format!("dart_number_throws_{at}"), &source)?;
+        let wanted = "a `throw` in this `try` would lose the change it makes to `work`";
+        assert!(said.contains(wanted), "{value}: {said}");
+    }
+    Ok(())
+}
+
 /// Nothing can throw after the write, or nothing reads the local after a throw.
 #[test]
 fn a_write_no_throw_can_lose_is_kept() {
@@ -214,7 +249,7 @@ T pick<T>(T first, T Function() next) {
 }
 void main() {
   final later = <int Function()>[];
-  try { same(1); later.add(() => 2); print(later.length); } catch (e) { print('never'); }
+  try { same(1); later.add(() => 2); print(later.length << 1 >> 1); } catch (e) { print('never'); }
   print(later[0]());
   final unread = <int Function()>[];
   try { unread.add(() => 2); fail(1); } catch (e) { print('caught'); }

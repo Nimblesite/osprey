@@ -169,6 +169,7 @@ pub use builtins::{
     arith_checked, builtin_callback_type, builtin_function_type, builtin_signature,
     c_callback_slot, list_read,
 };
+pub use bundled::is_bundled;
 pub use callback::redundant_callbacks;
 pub(crate) use callback::REDUNDANT_CALLBACK;
 pub use check::{

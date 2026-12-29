@@ -120,14 +120,16 @@ kani() {
 
 audit() {
   local wanted=$1 jobs=() sources="" crates="" harnessed="" path kind evidence runner job failed=0 library unfit mine printer
+  local asked=() stood=()
   shift
   library=$(library); unfit=$(names_of 'tool fixture explains condemned'); mine=$(library "$wanted")
   [ -z "$library" ] || export PROOF_GUARD_LEMMAS="${PROOF_GUARD_LEMMAS:-$root/target/proof-guard}"
   [ -z "$mine" ] || jobs+=("lemmas::$mine::$unfit")
   while IFS='|' read -r path kind evidence runner; do
     [ "${runner##* }" = "$wanted" ] || continue
+    case "$kind:$path" in proves-*:*.lean | replays:*.lean | source:*.lean) asked+=("$root/$path") ;; lemmas:*.lean) stood+=("$root/$path") ;; esac
     case "$kind" in
-      proves-source) jobs+=("proves:$(module "$path"):$(module "$evidence"):$library:$unfit"); sources="$sources$evidence"$'\n' ;;
+      proves-source) jobs+=("proves:$(module "$path"):$(module "$evidence"):$library:$unfit"); asked+=("$root/$evidence"); sources="$sources$evidence"$'\n' ;;
       proves-ir) jobs+=("proves:$(module "$path"):$(IFS=,; echo "$*"):$library:$unfit") ;;
       replays)
         case "$evidence" in *';'*.lean) printer=$(module "${evidence#*;}") ;; *) printer="" ;; esac
@@ -145,6 +147,10 @@ audit() {
     [ "$(awk -F'|' -v about="$evidence" '$2 == "proves-source" && $3 == about { last = $4 } END { n = split(last, word, " "); print word[n] }' "$entries")" = "$wanted" ] || continue
     jobs+=("covers:$(module "$evidence"):$(awk -F'|' -v about="$evidence" '$2 == "proves-source" && $3 == about { print $1 }' "$entries" | while IFS= read -r path; do module "$path"; done | paste -sd, -)")
   done < <(printf '%s' "$sources" | LC_ALL=C sort -u)
+  # [PROOF-GUARD-COMPILES] The compiled modules keep no trace of code that ran while Lean compiled them, so the sources are asked.
+  if [ "${#asked[@]}" -gt 0 ] || [ "${#stood[@]}" -gt 0 ]; then
+    LEAN_PATH="${LEAN_PATH:-}${LEAN_PATH:+:}$work" lean --run "$config/Compiles.lean" ${asked[@]+"${asked[@]}"} --library ${stood[@]+"${stood[@]}"} || failed=1
+  fi
   # One process each, because Lean keeps every library it has loaded in memory.
   for job in ${jobs[@]+"${jobs[@]}"}; do LEAN_PATH="${LEAN_PATH:-}${LEAN_PATH:+:}$work" lean --run "$config/Audit.lean" "$job" || failed=1; done
   [ -z "$crates" ] || kani "$crates" "$harnessed" || failed=1
@@ -286,6 +292,8 @@ compiles() {
     cheats "$root/$src" && { rm -rf "$dir"; return 2; }
     cp "$root/$src" "$dir/$mod.lean" && (cd "$dir" && lean -o "$mod.olean" "$mod.lean" >/dev/null 2>&1) || { rm -rf "$dir"; return 1; }
   done
+  # Code that would run while the file compiles is looked for before the file is compiled [PROOF-GUARD-COMPILES].
+  LEAN_PATH=$dir lean --run "$config/Compiles.lean" "$root/$1" >/dev/null 2>&1 || { rm -rf "$dir"; return 2; }
   # The module is compiled, then Lean's own audit reads the olean and checks each declaration again in the kernel.
   name=$(basename "$1" .lean)
   cp "$root/$1" "$dir/$name.lean"

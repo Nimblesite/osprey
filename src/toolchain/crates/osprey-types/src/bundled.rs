@@ -7,7 +7,8 @@ use std::borrow::Cow;
 
 /// Whether `symbol`, mangled or written `a::b::c`, is declared in a namespace
 /// the compiler bundles.
-pub(crate) fn is_bundled(symbol: &str) -> bool {
+#[must_use]
+pub fn is_bundled(symbol: &str) -> bool {
     let source = osprey_ast::symbol::demangle(symbol).unwrap_or_else(|| symbol.to_owned());
     source
         .split_once("::")

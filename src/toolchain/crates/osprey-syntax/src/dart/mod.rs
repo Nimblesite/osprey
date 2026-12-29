@@ -98,6 +98,7 @@ mod kept_cells;
 mod lambda_answers;
 mod late_fields;
 mod late_locals;
+mod late_members;
 mod lazy_cells;
 mod library_parts;
 mod local_cells;
@@ -137,6 +138,7 @@ mod private_names;
 mod reachability;
 mod receiver_witness;
 mod record_patterns;
+mod running_getters;
 mod runtime_tag;
 mod sealed;
 mod show;
@@ -230,6 +232,7 @@ fn parse_sources(
         all_libraries.push(None);
     }
     core_errors::errors_as_interfaces(&mut parsed_files);
+    late_members::settle(&mut parsed_files, &mut pre_errors);
     equality_overrides::settle(&mut parsed_files);
     inherit_concrete::copy_inherited_members(&mut parsed_files);
     let (index, outputs) = lower_with_slots(&mut parsed_files, &all_libraries, shared);

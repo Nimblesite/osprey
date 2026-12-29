@@ -208,3 +208,29 @@ fn named_arguments_run_as_they_are_written() {
 fn function_values_take_arguments_by_name() {
     assert_flavored_output("dart_named_function_values", "dart", VALUES, VALUES_PRINTS);
 }
+
+/// Names that are right stay right through a second name, a shadowed one and a
+/// function value, whatever order the call gives them in.
+#[test]
+fn dart_passes_right_names_through_any_name() {
+    let source = "String pad(String s, {int by = 0}) => '$s$by';
+String each(String Function(String) snip) => snip(' b ');
+void main() {
+  final snip = trim; final again = snip; final grab = take;
+  print('[${snip(s: ' a ')}${again(s: ' c ')}]');
+  print(grab(n: 2, s: 'hello') + grab('hello', n: 1));
+  print(each((s) => again(s: s)));
+  final f = ({int b = 0, required int a}) => a - b;
+  print(f(b: 1, a: 3));
+  { final snip = pad; print(snip('x', by: 3)); }
+  var last = trim; print(last(' d ')); last = pad2; print(last('e'));
+}
+String pad2(String s) => '$s!';
+";
+    assert_flavored_output(
+        "dart_right_names",
+        "dart",
+        source,
+        "[ac]\nheh\nb\n2\nx3\nd\ne!\n",
+    );
+}

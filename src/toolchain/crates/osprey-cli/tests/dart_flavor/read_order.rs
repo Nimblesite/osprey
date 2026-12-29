@@ -338,3 +338,46 @@ fn a_write_answers_the_value_written() {
         "7\n7\n3\n3\n3\n5\n6\n6\n6\n",
     );
 }
+
+const RUNNING_GETTERS: &str = r"
+class C {
+  int k = 0;
+  int get tick { k = k + 1; return k; }
+  int get twice => tick * 2;
+  int get called => bump();
+  int get plain => k;
+  int bump() { k += 10; return k; }
+  static int shared = 0;
+  static int get next { shared++; return shared; }
+  int inside() { var a = 0; return tick + (a = tick * 10) + a; }
+}
+int top = 0;
+int get turn { top = top + 1; return top; }
+void main() {
+  final c = C(); var a = 5;
+  print(c.tick + (a = c.tick * 10) + a);
+  print(c.twice + (a = c.tick) + a);
+  print(c.called + (a = c.plain) + a);
+  print(c.plain + (a = c.tick) + a);
+  print(C.next + (a = C.next * 10) + a);
+  print(turn + (a = turn * 10) + a);
+  print(C().inside());
+  print([c.plain, a = c.tick, c.plain, a]);
+  print('${c.tick} ${a = c.tick} ${c.plain}');
+  final list = [1, 2]; list.add(list.length + (a = list.length) + a);
+  print(list);
+}
+";
+
+/// A getter that runs code runs in its turn beside an assignment (#969): each
+/// answer is worked out from left to right, as Dart does.
+#[test]
+fn a_getter_that_runs_code_runs_in_turn() {
+    assert_flavored_output(
+        "dart_running_getters",
+        "dart",
+        RUNNING_GETTERS,
+        // 1+20+20, 6+4+4, 14+14+14, 14+15+15, 1+20+20, 1+20+20, 1+20+20
+        "41\n14\n42\n44\n41\n41\n41\n[15, 16, 16, 16]\n17 18 18\n[1, 2, 6]\n",
+    );
+}

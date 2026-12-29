@@ -14,13 +14,14 @@ pub(super) struct Members {
     pub(super) methods: Vec<DartFn>,
 }
 
-/// Modifiers before a member; `external`, `abstract`, `covariant` and `late`
+/// Modifiers before a member; `external`, `abstract`, and `covariant`
 /// only change checks Dart makes elsewhere.
-#[derive(Default)]
+#[derive(Default, Clone, Copy)]
 struct Modifiers {
     is_static: bool,
     is_factory: bool,
     is_const: bool,
+    is_late: bool,
 }
 
 impl Parser {
@@ -56,15 +57,9 @@ impl Parser {
         }
         if is_final || modifiers.is_const {
             let ty = self.try_parse_type_before_ident();
-            return self.parse_field_list(
-                modifiers.is_static,
-                true,
-                ty.as_ref(),
-                None,
-                &mut members.fields,
-            );
+            return self.parse_field_list(modifiers, true, ty.as_ref(), None, &mut members.fields);
         }
-        self.parse_method_or_field(modifiers.is_static, pos, start, members);
+        self.parse_method_or_field(modifiers, pos, start, members);
     }
 
     fn eat_member_modifiers(&mut self) -> Modifiers {
@@ -74,7 +69,8 @@ impl Parser {
                 TokenKind::Static => modifiers.is_static = true,
                 TokenKind::Factory => modifiers.is_factory = true,
                 TokenKind::Const => modifiers.is_const = true,
-                TokenKind::Abstract | TokenKind::Late => {}
+                TokenKind::Late => modifiers.is_late = true,
+                TokenKind::Abstract => {}
                 TokenKind::Ident(word) if matches!(word.as_str(), "external" | "covariant") => {}
                 _ => break,
             }
@@ -160,11 +156,12 @@ impl Parser {
 
     fn parse_method_or_field(
         &mut self,
-        is_static: bool,
+        modifiers: Modifiers,
         pos: Position,
         start: usize,
         members: &mut Members,
     ) {
+        let is_static = modifiers.is_static;
         let (return_type, is_getter, setter_decl) = self.parse_accessor_prefix();
         let name = self
             .parse_operator_name()
@@ -210,7 +207,7 @@ impl Parser {
             return;
         }
         self.parse_field_list(
-            is_static,
+            modifiers,
             false,
             return_type.as_ref(),
             Some(name),
@@ -228,7 +225,7 @@ impl Parser {
     /// declarator's name already read.
     fn parse_field_list(
         &mut self,
-        is_static: bool,
+        modifiers: Modifiers,
         is_final: bool,
         ty: Option<&DartType>,
         first: Option<String>,
@@ -250,8 +247,9 @@ impl Parser {
                 _ => None,
             });
             fields.push(DartField {
-                is_static,
+                is_static: modifiers.is_static,
                 is_final,
+                is_late: modifiers.is_late,
                 name,
                 ty,
                 init,

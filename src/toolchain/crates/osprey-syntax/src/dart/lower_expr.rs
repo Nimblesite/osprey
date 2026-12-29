@@ -1418,6 +1418,7 @@ impl Lowerer<'_> {
     ) -> (Vec<Expr>, Vec<NamedArgument>) {
         let mut by_name: std::collections::BTreeMap<String, Expr> =
             std::collections::BTreeMap::new();
+        let mut extra = Vec::new();
         let mut pos_idx = 0;
         for arg in args {
             let (pname, param_ty) = if let Some(n) = &arg.name {
@@ -1427,12 +1428,12 @@ impl Lowerer<'_> {
                 pos_idx += 1;
                 (pn.clone(), ty.clone())
             } else {
-                pos_idx += 1;
-                (format!("_{pos_idx}"), None)
+                extra.push(bind(self.lower_expr(&arg.value)));
+                continue;
             };
             let raw = self.lower_typed_value(&arg.value, param_ty.as_ref());
             let val = bind(raw);
-            drop(by_name.insert(pname, val));
+            extra.extend(by_name.insert(pname, val));
         }
         let mut ordered = Vec::with_capacity(params.len());
         for (pname, default, param_ty) in params {
@@ -1443,7 +1444,11 @@ impl Lowerer<'_> {
                 ordered.push(val);
             }
         }
-        (ordered, Vec::new())
+        // What no parameter takes stays in the call, for the checker to refuse.
+        ordered.append(&mut extra);
+        let unknown = by_name.into_iter();
+        let unknown = unknown.map(|(name, value)| NamedArgument { name, value });
+        (ordered, unknown.collect())
     }
 
     fn lower_default_arg(&mut self, def: &DartExpr, param_ty: Option<&DartType>) -> Expr {
@@ -1633,8 +1638,8 @@ impl Lowerer<'_> {
                 (placed, named, self.lower_ident(name))
             }
             _ => {
-                let placed = self.lower_args_by_place(callee, args);
-                (placed, Vec::new(), self.lower_expr(callee))
+                let (placed, named) = self.lower_args_of_value(callee, args);
+                (placed, named, self.lower_expr(callee))
             }
         };
         let func = self.apply_type_args(lowered_callee, type_args, pos);
