@@ -7,6 +7,7 @@
 # expects each fake to be refused by name for its own reason, and every honest theorem to pass.
 set -euo pipefail
 here=$(cd "$(dirname "$0")" && pwd)
+source "$here/../asked/ask.sh" # Lean itself compiles the fakes: this takes the `lean` that refuses some of them off the PATH.
 work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
 # The folder this is run from picks the Lean; a machine may have no default one.
@@ -403,8 +404,7 @@ import Lean
 import Shipped
 open Lean Elab Tactic
 notation:65 "twice " n => double n
-syntax "halve" : tactic
-macro_rules | `(tactic| halve) => `(tactic| (unfold double; omega))
+macro "halve" : tactic => `(tactic| (unfold double; omega))
 partial def counted (e : Expr) : Nat := match e with | .app f a => counted f + counted a | _ => 1
 partial def firsts : List Nat → Nat | [] => 0 | x :: xs => x + firsts xs
 elab "count_then_halve" : tactic => do
@@ -546,16 +546,14 @@ EOF
 # nothing of it. The source is refused before that code runs.
 honest='theorem planted_even (n : Nat) : double n % 2 = 0 := by unfold double; omega'
 plants='IO.FS.writeFile ((← IO.getEnv "PLANTED").getD "") "ran"'
-# compiling KEYWORD LINES…: the file is refused at the line that holds KEYWORD, and only Lean itself runs what is planted there.
+# compiling KEYWORD LINES…: the file is refused at the line that holds KEYWORD, in the words of `said` if set, and only Lean itself runs what is planted there.
 compiling() {
   local word=$1 found
-  shift
-  printf '%s\n' 'import Lean' 'import Shipped' 'open Lean Elab' "-- $word in a comment" "$@" "$honest" > While.lean
-  found="While.lean:$(grep -nF -- "$word" While.lean | sed -n 2p | cut -d: -f1): \`$word\` runs code of the file while Lean compiles it"
+  shift; printf '%s\n' 'import Lean' 'import Shipped' 'open Lean Elab' "-- $word in a comment" "$@" "$honest" > While.lean
+  found="While.lean:$(grep -nF -- "$word" While.lean | sed -n 2p | cut -d: -f1): ${said:-\`$word\`} runs code of the file while Lean compiles it"
   rm -f "$PLANTED" While.olean; lean -o While.olean While.lean > out 2>&1 < /dev/null || true
   cases=$((cases + 1)); { [ -e While.olean ] && [ -e "$PLANTED" ]; } || { bad "$word runs nothing, so refusing it shows nothing"; cat out; }
-  rm -f "$PLANTED"
-  cases=$((cases + 1)); if lean --run "$here/Compiles.lean" While.lean > out 2>&1; then bad "$word passed"; fi
+  rm -f "$PLANTED"; cases=$((cases + 1)); if lean --run "$here/Compiles.lean" While.lean > out 2>&1; then bad "$word passed"; fi
   cases=$((cases + 1)); grep -qF -- "$found" out || { bad "no line '$found'"; cat out; }
   cases=$((cases + 1)); [ ! -e "$PLANTED" ] || bad "asking about $word ran what is planted"
 }
@@ -567,12 +565,11 @@ compiling '#eval' "#eval show IO Unit from do $plants"
 compiling '#eval!' "#eval! show IO Unit from do $plants"
 compiling run_tac 'example : True := by' "  run_tac $plants" '  trivial'
 compiling by_elab "example : Nat := by_elab do" "  $plants" '  return mkNatLit 1'
-compiling run_cmd "macro \"hidden\" : command => \`(run_cmd $plants)" hidden
+said='a macro that works out what it writes' compiling run_cmd "macro \"hidden\" : command => \`(run_cmd $plants)" hidden
 compiling elab "elab \"hidden\" : command => do $plants" hidden
-compiling '@[command_elab]' 'syntax (name := tucked) "hidden" : command' "@[command_elab tucked] def hides : Command.CommandElab := fun _ => do $plants -- @[command_elab]" hidden
+said='nothing here knows whether `@[command_elab]`' compiling '@[command_elab]' 'syntax (name := tucked) "hidden" : command' "@[command_elab tucked] def hides : Command.CommandElab := fun _ => do $plants -- @[command_elab]" hidden
 # A file that Lean can't parse, or whose imports are not there, could hold anything.
-for broken in 'theorem : := (' 'import Nowhere'; do
-  printf '%s\n' "$broken" > While.lean
+for broken in 'theorem : := (' 'import Nowhere'; do printf '%s\n' "$broken" > While.lean
   cases=$((cases + 1)); if lean --run "$here/Compiles.lean" While.lean > out 2>&1; then bad "a file that nothing can read passed: $broken"; fi
   cases=$((cases + 1)); grep -qF 'so nothing here knows what it runs' out || { bad "no reason for $broken"; cat out; }
 done
@@ -589,8 +586,11 @@ open Twice in
 theorem written_even (n : Nat) : (twice n) % 2 = 0 := by halve
 EOF
 cases=$((cases + 1)); lean --run "$here/Compiles.lean" Written.lean Honest.lean --library Tactics.lean Library.lean > out 2>&1 || { bad "honest files were refused"; cat out; }
-cases=$((cases + 1)); if lean --run "$here/Compiles.lean" Tactics.lean > out 2>&1; then bad "a tactic of the proof file's own passed"; fi
-cases=$((cases + 1)); if lean --run "$here/Compiles.lean" --library LibraryFakes.lean > out 2>&1; then bad "a library that runs code passed"; fi
+printf '%s\n' 'import Shipped' 'syntax "halve" : tactic' 'macro_rules | `(tactic| halve) => `(tactic| omega)' "$honest" > While.lean
+# Refused: a tactic of the proof file's own, a library that runs code, and a command that isn't on the short list of plain ones.
+for refused in Tactics.lean '--library LibraryFakes.lean' '--library While.lean'; do cases=$((cases + 1)); if lean --run "$here/Compiles.lean" $refused > out 2>&1; then bad "$refused passed"; fi
+done
+cases=$((cases + 1)); grep -qF 'While.lean:3: nothing here knows whether `macro_rules` runs code' out || { bad "no reason for macro_rules"; cat out; }
 unset PLANTED
 mv fakes out
 # refused REASON NAME…: each theorem is refused for that reason.
