@@ -36,7 +36,7 @@
 - 🏭 **[Correct by construction](docs/specs/tooling/MathToCode.md#correct-by-construction-correct-by-construction):** the code is generated from its proven definition. Can't be? Say why, and prove the emitted IR. Neither → explanatory only, counts for nothing
 - 🚨 [Break the code → the proof fails](docs/specs/tooling/ProofGuard.md#-invariant-what-makes-a-proof-real-). Fakes go, with every claim resting on them
 - 🧵 One spec ID threads spec, plan, definition, theorem, code, test
-- 🧬 Counts only if [MutantKit](docs/specs/tooling/ProofGuard.md#every-proof-faces-mutantkit-proof-guard-mutantkit) passes it and [two non-authors sign it](docs/specs/tooling/ProofGuard.md#two-signatures-proof-guard-signed). CI doesn't check this yet
+- 🧬 Counts only if [MutantKit](docs/specs/tooling/ProofGuard.md#every-proof-faces-mutantkit-proof-guard-mutantkit) passes it and [two non-authors sign it](docs/specs/tooling/ProofGuard.md#two-signatures-proof-guard-signed): CI's `proof-verdict` job, on every run
 - 📈 [Scores](docs/specs/tooling/ProofGuard.md#scores-proof-guard-scores): measured, never typed, [only go up](docs/specs/tooling/ProofGuard.md#the-ratchet-proof-guard-ratchet). ❌ Add or average. Every project has a [mutation score](docs/specs/tooling/ProofGuard.md#mutation-score-per-project-mutation-score)
 - 🔗 Tie each proof to its code in [`manifest.txt`](scripts/proof/proof-guard/manifest.txt). ❌ Write "proved" without one. Check: `make _ci-contracts`
 - 🔭 [Future plan](docs/plans/proofs/contracts-and-verified-code.md#osprey-first-proof-guard-osprey-first): proofs written in Osprey. Until they're linked to the code that ships, Lean

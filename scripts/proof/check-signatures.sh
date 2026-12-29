@@ -238,14 +238,16 @@ vouched() {
 }
 # twice_signed < signatures.txt: `path<TAB>theorem` of each theorem with the lines of two agents.
 twice_signed() { rows - | awk -F' [|] ' '!seen[$1, $3]++ && ++n[$1] == 2 { sub(/#/, "\t", $1); print $1 }'; }
-# gone: what two agents signed, on main or here, does not leave the count because a comment in the proof file says so, or because the proof
-# file or its lines went. Its signature lines go, and `# withdrawn: THEOREM: why`, in at least eight words, takes their place.
+# listed_proof PATH: whether the manifest calls the file a proof that is held against code. Under any other name nobody judges it.
+listed_proof() { proof_files | grep -xF -- "$1" > /dev/null; }
+# gone: what two agents signed, on main or here, does not leave the count because a comment in the proof file says so, because the manifest
+# calls the file something else, or because the proof file or its lines went. Its signature lines go, and `# withdrawn: THEOREM: why`, in at least eight words, takes their place.
 gone() {
   local path theorem
   { git -C "$root" show "$base:scripts/proof/proof-guard/signatures.txt" 2> /dev/null | twice_signed || true; twice_signed < "$list"; } | sort -u |
     while IFS=$'\t' read -r path theorem; do
       if rows "$list" | awk -F' [|] ' -v name="$path#$theorem" '$1 == name { found = 1 } END { exit !found }'; then
-        [ -f "$root/$path" ] && counts "$path" && continue
+        [ -f "$root/$path" ] && listed_proof "$path" && counts "$path" && continue
       elif awk -v name="$theorem" '$1 == "#" && $2 == "withdrawn:" && $3 == name ":" && NF >= 11 { found = 1 } END { exit !found }' "$list"; then continue; fi
       printf 'gone\t%s\t%s\n' "$(basename "$path" .lean)" "$theorem"
     done
