@@ -1,6 +1,6 @@
 # @osprey/ir-lean
 
-IR to Lean ([IR-LEAN-TRANSLATE]): turns MLIR's LLVM dialect, as `mlir-translate --import-llvm | mlir-opt --mlir-print-op-generic` prints the compiler's own IR, into a Lean `LlvmSubset.Module`. Lean can then check theorems about that module. The translation is tested, not proven, and a theorem says nothing about code that a later compiler pass changes. No such theorem counts as a proof today ([the rule](../../../../AGENTS.md#agentsmd)).
+IR to Lean ([IR-LEAN-TRANSLATE]): turns MLIR's LLVM dialect, as `mlir-translate --import-llvm | mlir-opt --mlir-print-op-generic` prints the compiler's own IR, into a Lean `LlvmSubset.Module`. Lean can then check theorems about that module. The translation is tested, not proven, and a theorem says nothing about code that a later compiler pass changes. No such theorem counts as a proof today ([the rule](../../../../AGENTS.md#-proofs)).
 
 | Function | What it gives |
 | --- | --- |

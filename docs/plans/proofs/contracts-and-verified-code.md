@@ -33,7 +33,7 @@ The [specification](../../specs/tooling/ProofCoverage.md#figures-per-project-cov
 
 ### Critical projects first: the IR the compiler emits
 
-**Today no proof here counts** ([the rule](../../../AGENTS.md#agentsmd)). Existing theorems about compiled code are explanatory. Everything below is ordered by what a wrong answer costs: miscompiled IR and runtime memory corruption reach every Osprey program. Each item records its gain with `make -C src/osprey/examples/proof proof-coverage-record`, so the ratchet holds it from 30% up.
+**Today no proof here counts** ([the rule](../../../AGENTS.md#-proofs)). Existing theorems about compiled code are explanatory. Everything below is ordered by what a wrong answer costs: miscompiled IR and runtime memory corruption reach every Osprey program. Each item records its gain with `make -C src/osprey/examples/proof proof-coverage-record`, so the ratchet holds it from 30% up.
 
 - [ ] **CPP.5 Every codegen pass lands with its IR proof:** a PR that adds or changes a lowering in `osprey-codegen` (loop rewrites, fusion, flat lists, record splits, tail calls, inlining) adds the program that exercises it under `src/osprey/examples/proof/safety/` and its `ir_lean` gate in the same PR, so the new IR is in `projects.emitted_ir` before it ships. `/release-review` treats an unproved new lowering as a BLOCK.
 - [ ] **CPP.6 Emitted IR of every language feature:** prove one feature after another for every input and tie it in `scripts/proof/ir-features.txt` ([PROOF-COVERAGE-FEATURES](../../specs/tooling/ProofCoverage.md#language-features-proof-coverage-features)). Another example program does not raise the score. Target: 60% of features, then 80%.
