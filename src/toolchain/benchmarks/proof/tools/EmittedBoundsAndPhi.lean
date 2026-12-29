@@ -11,7 +11,7 @@
       `Result.Error` (tag `2`, `IndexOutOfBounds`); index `0` of the empty list does too.
       No other list or index is covered.
    2. `safeIf(xs, x, cond)`: conditional ARC branch/phi join — on `true`, appends
-      and releases the old list exactly once; on `false`, transfers `xs` without
+      in place, or copies and releases the old list exactly once; on `false`, transfers `xs` without
       releasing it (zero leaks, zero UAF on both paths for ALL `xs` and `x`).
    3. `main()`: end-to-end list builder + `safeIf` + `safeGet` returns `10` with
       zero live heap blocks after ARC teardown.
@@ -97,18 +97,28 @@ def observeIf (xs : List Val) (x : Int) (cond : Bool) : Except Fault IfSeen :=
       | _ => none
     ⟨res, (heap.filter (·.live)).map fun b => (b.obj, b.rc), (heap.filter (!·.live)).length⟩
 
-/-- For EVERY list `xs`, EVERY scalar `x`, and BOTH branches of `cond`, the compiler's
-    `--memory=arc` IR returns the right list with `rc = 1` and exact freed count (1 on
-    `true`, 0 on `false`) — zero leaks and zero premature frees. -/
+/-- Whether the runtime writes one more element into the list `xs` itself: it is a list with one owner, not
+    empty, and its trie has room ([BUILTIN-LIST-APPEND]). If not, the list is copied into a longer one and freed. -/
+def fits (xs : List Val) : Bool := !xs.isEmpty && trieHasRoom xs.length
+
+/-- For EVERY list `xs`, EVERY scalar `x`, and BOTH branches of `cond`, the compiler's `--memory=arc` IR returns
+    the right list with `rc = 1` and nothing else alive. On `true` the old list became it, or was freed exactly
+    once; on `false` nothing is freed.
+    If false: one branch leaks the list, frees it twice, or frees the one it returns. -/
 theorem safeIf_both_branches (xs : List Val) (x : Int) (cond : Bool) :
     observeIf xs x cond =
       .ok (if cond then
           ⟨some (.list (xs ++ [.int x]) false false),
-           [(.list (xs ++ [.int x]) false false, 1)], 1⟩
+           [(.list (xs ++ [.int x]) false false, 1)], if fits xs then 0 else 1⟩
         else
           ⟨some (.list xs false false),
            [(.list xs false false, 1)], 0⟩) := by
-  cases cond <;> kernel_rfl
+  cases cond with
+  | false => kernel_rfl
+  | true =>
+    cases xs with
+    | nil => kernel_rfl
+    | cons first rest => kernel_split (fits (first :: rest))
 
 /-! ### 3. `main()` (end-to-end list builder + `safeIf` + `safeGet` + ARC teardown) -/
 

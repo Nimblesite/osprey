@@ -68,34 +68,46 @@ def Answers (fuel index : Nat) (args : List Val) (start : St) (result : Seen) : 
   ∃ v next, runFn Emitted.module fuel index args start = .ok (v, next) ∧ seen (v, next) = result ∧
     OwnershipLedger.Clean next.log
 
-/-- `fn grow(xs, x) = listAppend(xs, x)` over scalars: for every list and
-    every element, the emitted code returns the longer list, frees the old
-    one exactly once, and leaves nothing else alive.
-    FOR EXPLANATORY VALUE ONLY - CODE NOT CORRECT BY CONSTRUCTION. THE MODEL IS WRONG HERE, NOT THE RUNTIME.
-    `extListAppendTake` (LlvmSubset/Runtime.lean) always makes a new list and frees the old one.
-    `osprey_list_append_take` appends in place to a list with one owner, as [MEM-OWNERSHIP-STATIC-SHARING] allows, and
-    copies a list with two, leaving the old one as it was. So "frees the old one once" asks for less than the code does: the model has to follow the C. -/
+/-- Whether the runtime writes one more element into the list `xs` itself: it is a list with one owner, not
+    empty, and its trie has room ([BUILTIN-LIST-APPEND], [MEM-OWNERSHIP-STATIC-SHARING]). If not, the list is
+    copied into a longer one and freed. -/
+def fits (xs : List Val) : Bool := !xs.isEmpty && trieHasRoom xs.length
+
+/-- `fn grow(xs, x) = listAppend(xs, x)` over scalars, for every list and every element: the caller sees the
+    longer list and nothing else alive. The old list became it, or was freed exactly once.
+    If false: an append leaks the list it was given, frees it twice, or frees the one it returns. -/
 theorem growScalar (xs : List Val) (x : Int) :
     Answers 4 Emitted.«grow(ptr,i64)» [.ptr 0 0, .int x] (oneList xs false)
-      ⟨some (.list (xs ++ [.int x]) false false), [.list (xs ++ [.int x]) false false], 1⟩ :=
-  answers_by_ledger seen (holding_good _ St.empty_good) (by kernel_rfl)
+      ⟨some (.list (xs ++ [.int x]) false false), [.list (xs ++ [.int x]) false false], if fits xs then 0 else 1⟩ :=
+  answers_by_ledger seen (holding_good _ St.empty_good) (by
+    cases xs with
+    | nil => kernel_rfl
+    | cons first rest => kernel_split (fits (first :: rest)))
 
-/-- The same function over managed elements: the element moves into the new
-    list and is not freed with the old one.
-    FOR EXPLANATORY VALUE ONLY - CODE NOT CORRECT BY CONSTRUCTION. For the reason above `growScalar`. -/
+/-- The same function over managed elements: the element moves into the longer list and is not freed with the
+    old one. Of two live blocks, the one made last is seen last. -/
 theorem growManaged (xs : List Val) :
     Answers 4 Emitted.«grow(ptr,ptr)» [.ptr 0 0, .ptr 1 0] (holding [(0, .list xs true false), (8, .raw)] St.empty)
-      ⟨some (.list (xs ++ [.ptr 1 0]) true false), [.raw, .list (xs ++ [.ptr 1 0]) true false], 1⟩ :=
-  answers_by_ledger seen (holding_good _ St.empty_good) (by kernel_rfl)
+      (if fits xs then ⟨some (.list (xs ++ [.ptr 1 0]) true false), [.list (xs ++ [.ptr 1 0]) true false, .raw], 0⟩
+        else ⟨some (.list (xs ++ [.ptr 1 0]) true false), [.raw, .list (xs ++ [.ptr 1 0]) true false], 1⟩) :=
+  answers_by_ledger seen (holding_good _ St.empty_good) (by
+    cases xs with
+    | nil => kernel_rfl
+    | cons first rest => kernel_split (fits (first :: rest)))
 
-/-- `growWhen(xs, x, enabled)`: on the growing path the old list is freed
-    once and the new one returned; on the other path the list comes back
-    untouched and nothing is freed.
-    FOR EXPLANATORY VALUE ONLY - CODE NOT CORRECT BY CONSTRUCTION. For the reason above `growScalar`. -/
+/-- `growWhen(xs, x, enabled)`: on the growing path the caller sees what `growScalar` says; on the other path
+    the list comes back untouched and nothing is freed. -/
 theorem growWhen (xs : List Val) (x : Int) (enabled : Bool) :
     Answers 16 Emitted.«growWhen(ptr,i64,i1)» [.ptr 0 0, .int x, .int (if enabled then 1 else 0)] (oneList xs false)
-      (if enabled then ⟨some (.list (xs ++ [.int x]) false false), [.list (xs ++ [.int x]) false false], 1⟩
+      (if enabled then ⟨some (.list (xs ++ [.int x]) false false), [.list (xs ++ [.int x]) false false],
+          if fits xs then 0 else 1⟩
         else ⟨some (.list xs false false), [.list xs false false], 0⟩) := by
-  cases enabled <;> exact answers_by_ledger seen (holding_good _ St.empty_good) (by kernel_rfl)
+  cases enabled with
+  | false => exact answers_by_ledger seen (holding_good _ St.empty_good) (by kernel_rfl)
+  | true =>
+    refine answers_by_ledger seen (holding_good _ St.empty_good) ?_
+    cases xs with
+    | nil => kernel_rfl
+    | cons first rest => kernel_split (fits (first :: rest))
 
 end EmittedOwnership
