@@ -11,6 +11,12 @@ mod testkit;
 mod ast_json_mode;
 #[path = "modes_suite/discipline_projects.rs"]
 mod discipline_projects;
+// Its C host needs `__int128` and the Unix runtime archives.
+#[cfg(any(target_os = "linux", target_os = "macos"))]
+#[path = "modes_suite/export_answers.rs"]
+mod export_answers;
+#[path = "modes_suite/export_arithmetic.rs"]
+mod export_arithmetic;
 #[path = "modes_suite/lowering_growth.rs"]
 mod lowering_growth;
 #[path = "modes_suite/math_command.rs"]
@@ -35,3 +41,7 @@ mod signature_mode;
 mod static_selection;
 #[path = "modes_suite/target_capabilities.rs"]
 mod target_capabilities;
+
+fn text(bytes: &[u8]) -> String {
+    String::from_utf8_lossy(bytes).into_owned()
+}

@@ -37,6 +37,40 @@ pub(super) fn host_abi_scoped(
     host_abi_selected(program, types, checked.library_exports(), ir, scope)
 }
 
+/// Every effect an export of `program` leaves to its host, at the function that
+/// leaves it. A C caller installs no handler. [IOS-HOST-ABI] [ANDROID-HOST-ABI]
+pub(crate) fn unhandled_exports(
+    program: &Program,
+    checked: &osprey_types::CheckedProgram,
+    target: &crate::target::Target,
+    scope: &ExportScope,
+) -> Vec<osprey_types::TypeError> {
+    let exports: Vec<_> = program
+        .statements
+        .iter()
+        .filter_map(|statement| function_export(statement, checked.types(), scope))
+        .collect();
+    let mut errors = left_to_host(checked.library_exports(), &exports);
+    for error in &mut errors {
+        error.message = refusal(target, &error.message);
+    }
+    errors
+}
+
+/// The effects `proof` found unhandled in `exports`.
+fn left_to_host(
+    proof: &osprey_types::LibraryExports,
+    exports: &[Export],
+) -> Vec<osprey_types::TypeError> {
+    let symbols: Vec<_> = exports.iter().map(|e| e.symbol.as_str()).collect();
+    proof.errors(&symbols)
+}
+
+/// How every refusal of the C boundary starts, so it names the target.
+pub(super) fn refusal(target: &crate::target::Target, reason: &str) -> String {
+    format!("target `{}` C ABI: {reason}", target.name)
+}
+
 pub(super) fn host_abi_selected(
     program: &Program,
     types: &ProgramTypes,
@@ -60,8 +94,7 @@ pub(super) fn host_abi_selected(
         .collect();
     let abi = HostAbi { exports, imports };
     reject_clashes(&abi, program, ir)?;
-    let symbols: Vec<_> = abi.exports.iter().map(|e| e.symbol.as_str()).collect();
-    let errors = proof.errors(&symbols);
+    let errors = left_to_host(proof, &abi.exports);
     if errors.is_empty() {
         Ok(abi)
     } else {
@@ -79,14 +112,12 @@ fn reject_undefined(
     if undefined.is_empty() {
         return Ok(());
     }
-    let symbols: Vec<_> = undefined.iter().map(|e| e.symbol.as_str()).collect();
-    let mut reasons: Vec<String> = proof
-        .errors(&symbols)
+    let mut reasons: Vec<String> = left_to_host(proof, undefined)
         .into_iter()
         .map(|error| error.message)
         .collect();
-    for symbol in symbols {
-        let named = format!("library export `{symbol}`");
+    for export in undefined {
+        let named = format!("library export `{}`", export.symbol);
         if !reasons.iter().any(|reason| reason.contains(&named)) {
             reasons.push(format!(
                 "{named} has a C signature but codegen emitted no definition for it"

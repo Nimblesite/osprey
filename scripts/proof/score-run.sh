@@ -107,6 +107,8 @@ packs=${2:-}
 trap 'rm -f "$runner"' EXIT
 trap 'exit 1' INT TERM
 step build build || exit 1
+# [PROOF-GUARD-AUTHORS] The squash merge drops who wrote what, so the files say it first.
+step authors "$release/proof-coverage" --repo "$root" authors --check || exit 1
 if [ "${1:-}" = --part ]; then part "$2"; exit; fi
 trap 'rm -f "$runner"; table' EXIT
 compiled=1

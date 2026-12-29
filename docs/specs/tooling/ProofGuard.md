@@ -141,7 +141,7 @@ A theorem that passes the tool counts only when two agents have signed that it p
 
 `proof file#theorem | function | signer | proof hash | code hash | break | input | lazy: break input | given: assumption = what makes it true, ... | proves: ... | valid: ...`
 
-- **Signer:** the id of the session that signs. The commit that adds the line has the same id. No session with a commit on the proof file or on the code may sign.
+- **Signer:** the id of the session that signs. The commit that adds the line has the same id, which is checked [while the pull request is open](#authors-and-squash-merges-proof-guard-authors). No session that wrote on the proof file or on the code may sign.
 - **Hashes:** what was signed. After a run of the check, `proof-coverage hashes` prints two for each theorem about a Lean source: of what the theorem says, and of every shipped definition it speaks of, both as Lean holds them. The signature is void once either changes, and nothing beside them voids it. The hashes of the two whole files do as well, and are the only ones for compiled code. A comment changes no hash.
 - **Break:** a patch in `signed-breaks/` that changes the shipped code and nothing else. The broken code has to compile. In a Lean source the patch belongs to the definition that it changes, wherever that stands: of the lines around the change only those of the same definition have to fit.
 - **Input:** the arguments for which the break changes the answer, such as `23456 7`. Where the claim is about calls one after the other, no sample hits a state and a list of calls, so the signature lays out every input of the claim in order: a number for each field, a flag as 1 or 0, a choice as the number of its constructor from zero, and a list as its length and then its items.
@@ -150,6 +150,24 @@ A theorem that passes the tool counts only when two agents have signed that it p
 - **Proves and valid ([PROOF-GUARD-COMMENT]):** the signer's comment, in their own words. `proves:` says what holds for the shipped code. `valid:` says why: what links it to the code, which break falsifies it, which junk code it catches, and what backs each assumption. A signature without them, or in the words of the other signer, is void.
 
 A line without one of these fields stops the run. A check that can't be decided has failed.
+
+### Authors and squash merges [PROOF-GUARD-AUTHORS]
+
+Every pull request is squashed, so none of its commits is on `main` afterwards. No signature here needs one from before a squash. What has to last is in two files on `main`:
+
+- `signatures.txt` has the hashes, the signer, the breaks and the comment of each signature.
+- [`authors.txt`](../../../scripts/proof/proof-guard/authors.txt) has every session that wrote on a proof file or on the code it is about. `proof-coverage authors` writes it from the commits of the open pull request. It adds sessions and never takes one away. `unknown` stands there for a file that no commit named a session for, and it stays when somebody writes on the file later: nobody can show then that a signer didn't write it, so no signature about it counts.
+
+| When | What is checked |
+| --- | --- |
+| Every run, on `main` too | The hashes fit the proof and the code. Every break is applied again, and the signature is void unless it still falsifies what was signed. The signer is not in `authors.txt` for the proof or its code, and no commit on `main` or in the change that touched them names the signer. A signature about a file that `authors.txt` leaves out is void. |
+| While the pull request is open | A line that `main` doesn't have was brought by a commit of its signer. Changing one character of an old line makes it a new line. Every session with a commit on a proof or its code is in `authors.txt`, and nobody whom `main` had there is gone. Otherwise the check fails, and the change doesn't merge. |
+
+**What `main` alone can't show after the squash:** that the signer's own session committed the line, and that `authors.txt` is complete for a commit whose squash named nobody. Both rest on the check that the pull request had to pass, because the commits that showed it are gone. Whoever can push to `main` without that check can forge both. The hashes and the breaks rest on nothing of the kind, because every run works them out again. A session id was only ever a claim.
+
+The message of a squash merge is the text of the pull request, so a session that the text names is an author of every file in it. Whoever opens a pull request that changes a proof or its code can't sign for it.
+
+When `origin/main` is unknown, no line is taken as checked before, and every one needs a commit of its signer.
 
 ## Useless code [PROOF-GUARD-VACUOUS]
 

@@ -5,8 +5,8 @@ use crate::gates::{self, read};
 use crate::release::{self, Release};
 use crate::report::{Function, Report};
 use crate::{
-    answers, break_ir, breaks, compiled, evidence, features, fitted, generated, kinds, manifest,
-    projects, signature_check, signatures, sum, table, units,
+    answers, break_ir, breaks, compiled, evidence, features, fitted, generated, history, kinds,
+    manifest, projects, signature_check, signatures, sum, table, units,
 };
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -24,6 +24,7 @@ usage: proof-coverage [--repo DIR] rust <crate-dir>
        proof-coverage [--repo DIR] kinds [--generated]
        proof-coverage [--repo DIR] to-sign
        proof-coverage [--repo DIR] hashes
+       proof-coverage [--repo DIR] authors [--check]
        proof-coverage [--repo DIR] code-hash <file.lean>
        proof-coverage [--repo DIR] check-signatures <lines.txt>
        proof-coverage [--repo DIR] apply-break <source.lean> <patch> <function>
@@ -37,7 +38,8 @@ mlir-translate, mlir-opt and ir_lean itself. It counts a theorem only when the
 proof guard answered that it is about the function (target/proof/lemmas), then fails unless every proved function agrees with the gates' own runs, which
 `crosscheck` checks again for saved reports. `generated` measures only the code that a build
 writes from Lean, and `kinds --generated` only the theorems about it: no theorem about
-compiled code is in either.";
+compiled code is in either. `authors` records who wrote on each proof and its code, because a
+squash merge drops the commits that say so, and `--check` fails when that is not up to date.";
 
 /// `proof-coverage-sum` usage.
 pub const SUM_USAGE: &str = "\
@@ -133,6 +135,8 @@ pub fn measure(args: &[String]) -> Result<String, String> {
             &read(&repo.join(patch))?,
             function,
         ),
+        [command] if command == "authors" => history::record(&repo),
+        [command, check] if command == "authors" && check == "--check" => history::check(&repo),
         [command] if command == "hashes" => kinds::hashes(&repo),
         [command] if command == "to-sign" => {
             let gates = gates::load(&repo)?;

@@ -5,6 +5,7 @@
 //! is the leak check. Each claim the walkthrough makes about them is held
 //! here against this build's compiler, so the docs cannot drift from it.
 
+use super::text;
 use std::io;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Output};
@@ -20,10 +21,6 @@ fn osprey(args: &[&str], env: &[(&str, &str)]) -> io::Result<Output> {
         .args(args)
         .envs(env.iter().copied())
         .output()
-}
-
-fn text(bytes: &[u8]) -> String {
-    String::from_utf8_lossy(bytes).into_owned()
 }
 
 #[test]
