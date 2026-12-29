@@ -4,8 +4,8 @@ use super::alias_flow::{unhidden, ways_of};
 use super::alias_frames::Declared;
 use super::alias_frames::Frame;
 use super::alias_heap::Heap;
+use super::alias_imports::Given;
 use super::alias_scan::{Building, Point, Scan, Summary};
-use super::alias_summaries::Given;
 use super::alias_things::{Made, Obj, Objs, Part, Thing};
 use super::alias_types::Value;
 use super::ast::{DartExpr, DartFnBody, DartParam};
@@ -17,7 +17,6 @@ use std::rc::Rc;
 const FOLLOWED: usize = 400;
 
 /// A function literal the scan has met.
-#[derive(Clone)]
 pub(super) struct Literal<'p> {
     pub(super) body: &'p DartFnBody,
     pub(super) params: &'p [DartParam],
@@ -208,7 +207,7 @@ impl<'p> Scan<'p> {
         Rc::make_mut(&mut literal.summary).heaps = vec![heap];
         let known = self.literals.get(&site);
         let same = known.is_some_and(|known| known.summary == literal.summary);
-        let _before = self.literals.insert(site, literal);
+        let _before = self.literals.insert(site, Rc::new(literal));
         same
     }
 
@@ -227,12 +226,12 @@ impl<'p> Scan<'p> {
                 let _new = touched.names.insert(name.clone(), its);
             }
         }
-        for (key, held) in &heap.cells {
+        for (key, held) in heap.cells.iter() {
             let whole = is_its(&key.0);
             let its = held.iter().filter(|(obj, _)| whole || is_its(obj));
             let its: super::alias_things::Held = its.map(|(obj, twice)| (*obj, *twice)).collect();
             if !its.is_empty() {
-                let _new = touched.cells.insert(key.clone(), its);
+                touched.cells.set(key.clone(), Rc::new(its));
             }
         }
         touched

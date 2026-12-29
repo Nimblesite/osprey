@@ -2,13 +2,14 @@
 //!
 //! Avoids SipHash-1-3 overhead on hot `usize` AST-site and scope-name lookups
 //! without adding any third-party dependency.
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::hash::{BuildHasherDefault, Hasher};
 
 const FX_SEED: u64 = 0x517c_c1b7_2722_0a95;
 
-#[derive(Default)]
-pub(crate) struct FastHasher(u64);
+/// Mixes each word it is given into one.
+#[derive(Debug, Default)]
+pub struct FastHasher(u64);
 
 impl FastHasher {
     #[inline]
@@ -48,4 +49,8 @@ impl Hasher for FastHasher {
     }
 }
 
-pub(crate) type FastMap<K, V> = HashMap<K, V, BuildHasherDefault<FastHasher>>;
+/// A map for keys the compiler makes itself.
+pub type FastMap<K, V> = HashMap<K, V, BuildHasherDefault<FastHasher>>;
+
+/// A set of such keys.
+pub type FastSet<K> = HashSet<K, BuildHasherDefault<FastHasher>>;

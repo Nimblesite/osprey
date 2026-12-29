@@ -1,8 +1,8 @@
 //! What the names a Dart pattern binds may hold
 //! ([FLAVOR-DART-COLLECTION-ALIASES]).
+use super::alias_imports::Given;
 use super::alias_members::Member;
 use super::alias_scan::{Point, Scan};
-use super::alias_summaries::Given;
 use super::alias_things::{Objs, Part};
 use super::alias_types::{plain, Value};
 use super::ast::{DartExpr, DartPattern};

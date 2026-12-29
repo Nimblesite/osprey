@@ -14,7 +14,7 @@ impl Checker {
             function_effects: HashMap::new(),
             library_exports: crate::effect_rows::LibraryExports::default(),
             deferred_gpu_kernel: false,
-            expression_types: Some(crate::fast_hash::FastMap::default()),
+            expression_types: Some(osprey_ast::fast_hash::FastMap::default()),
             constants: Vec::new(),
             union_variants: HashMap::new(),
             capability_carriers: std::cell::RefCell::new(HashMap::new()),

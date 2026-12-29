@@ -182,7 +182,7 @@ fn tag_capabilities(checker: &Checker, instances: &mut crate::effect_rows::Insta
 /// Implements [ARITH-EFFECT-DISCHARGE].
 pub(super) fn resolved_expression_types(
     checker: &mut Checker,
-) -> crate::fast_hash::FastMap<usize, Type> {
+) -> osprey_ast::fast_hash::FastMap<usize, Type> {
     checker
         .expression_types
         .iter()

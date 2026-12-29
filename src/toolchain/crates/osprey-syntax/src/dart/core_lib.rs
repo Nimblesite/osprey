@@ -10,6 +10,7 @@ use osprey_ast::{
     Stmt, SymbolPath,
 };
 use std::collections::BTreeMap;
+use std::sync::LazyLock;
 
 /// Osprey module providing core `dart:core` and `dart:async` types/functions
 /// emitted once per multi-file Dart batch.
@@ -643,9 +644,15 @@ module Core {
 
 /// Emit `dart_core::Core` once into the batch so every Dart library can import it.
 pub(super) fn install_core_lib(outputs: &mut [Parsed]) {
+    /// Each file of a project is parsed by itself too, and this is the same for all.
+    static CORE: LazyLock<Vec<Stmt>> = LazyLock::new(core_lib);
     let Some(first) = outputs.first_mut() else {
         return;
     };
+    first.program.statements.extend(CORE.iter().cloned());
+}
+
+fn core_lib() -> Vec<Stmt> {
     let source = format!(
         "{CORE_LIB_SOURCE}{}{}{}}}\n",
         super::core_errors::core_errors_source(),
@@ -659,7 +666,7 @@ pub(super) fn install_core_lib(outputs: &mut [Parsed]) {
         "dart_core::Core parse errors: {:?}",
         parsed.errors
     );
-    first.program.statements.extend(parsed.program.statements);
+    parsed.program.statements
 }
 
 /// Wildcard import `import dart_core::Core::*;` injected into each multi-file Dart library.

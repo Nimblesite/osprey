@@ -1,7 +1,7 @@
 //! What a name or a member stands for in a Dart project, and what is given to
 //! a field ([FLAVOR-DART-COLLECTION-ALIASES]).
+use super::alias_imports::Given;
 use super::alias_scan::{Point, Scan};
-use super::alias_summaries::Given;
 use super::alias_things::{Objs, Part, Thing};
 use super::alias_told::{Cell, Place};
 use super::alias_types::{Value, ITEM_OF, VIEWS};

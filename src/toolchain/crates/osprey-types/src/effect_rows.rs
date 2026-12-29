@@ -105,7 +105,7 @@ pub(crate) struct Instances {
     pub(crate) owner_substitutions: std::cell::Cell<usize>,
     pub(crate) signatures: HashMap<String, (Vec<crate::ty::Type>, crate::ty::Type)>,
     pub(crate) signal_queries: RefCell<HashMap<usize, crate::EffectRequirements>>,
-    pub(crate) expression_types: RefCell<crate::fast_hash::FastMap<usize, crate::ty::Type>>,
+    pub(crate) expression_types: RefCell<osprey_ast::fast_hash::FastMap<usize, crate::ty::Type>>,
     /// Declared types no value of which can hold a function, with their field
     /// names ([`data_shapes::data_types`]).
     pub(crate) data_types: data_shapes::DataTypes,
@@ -131,7 +131,7 @@ pub(crate) struct Instances {
     /// Candidate instantiations required by each handler's body after calls
     /// and callbacks have propagated through the closed-program summary.
     pub(crate) handler_inference: RefCell<HandlerCandidates>,
-    pub(crate) instantiations: crate::fast_hash::FastMap<usize, HashMap<String, String>>,
+    pub(crate) instantiations: osprey_ast::fast_hash::FastMap<usize, HashMap<String, String>>,
     pub(crate) instantiation_types: HashMap<usize, HashMap<crate::ty::VarId, crate::ty::Type>>,
     pub(crate) binders: HashMap<String, HashMap<String, String>>,
 }

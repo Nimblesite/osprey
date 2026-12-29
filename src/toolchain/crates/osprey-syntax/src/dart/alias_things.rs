@@ -2,14 +2,13 @@
 //! `Thing` stands for the objects one expression makes, for what a caller
 //! gives, or for a part of another thing.
 use super::alias_followed::{is_in, Fields};
-use std::collections::{BTreeMap, BTreeSet, HashMap};
+use osprey_ast::fast_hash::FastMap;
+use std::collections::BTreeMap;
 use std::rc::Rc;
 
 /// A thing, by its place in `Things`.
 pub(super) type Obj = usize;
-pub(super) type Objs = BTreeSet<Obj>;
-/// What a part of a thing holds, and whether it holds it more than once.
-pub(super) type Held = BTreeMap<Obj, bool>;
+pub(super) use super::alias_sets::{Held, Objs};
 
 /// Parts of parts deeper than this are not told apart by what they are in.
 pub(super) const DEEPEST: usize = 2;
@@ -37,6 +36,11 @@ pub(super) enum Part {
 }
 
 impl Part {
+    /// Whether what it holds is inside the thing it is a part of.
+    pub(super) fn is_inside(&self) -> bool {
+        matches!(self, Self::Item | Self::Source | Self::Captured)
+    }
+
     pub(super) fn field(name: &str) -> Self {
         Self::Field(name.into())
     }
@@ -70,6 +74,16 @@ pub(super) struct Made {
     pub(super) function: bool,
 }
 
+/// What a part holds when nothing was seen to put a thing there.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(super) enum Unseen {
+    Nothing,
+    /// The thing it is a part of, which stands for its own parts.
+    Whole,
+    /// The part, as a thing.
+    Part,
+}
+
 /// A thing, and what is asked of it all the time.
 #[derive(Debug)]
 struct Met {
@@ -80,13 +94,16 @@ struct Met {
     depth: usize,
     /// Whether the way to it goes through a field that is not followed.
     wild: bool,
+    /// Whether it is what a part holds until something is put there, and so is
+    /// each thing that is a part of.
+    unseen: bool,
 }
 
 /// Every thing the scan has met.
 #[derive(Debug, Default)]
 pub(super) struct Things {
     all: Vec<Met>,
-    ids: HashMap<Thing, Obj>,
+    ids: FastMap<Thing, Obj>,
     sites: BTreeMap<usize, usize>,
     fields: Fields,
 }
@@ -118,14 +135,34 @@ impl Things {
             ),
             _ => (id, 0, false),
         };
+        let unseen = match &thing {
+            Thing::Part(of, part) => {
+                self.is_holder(*of, part) && self.unseen_in(*of, part) == Unseen::Part
+            }
+            _ => false,
+        };
         self.all.push(Met {
             thing: thing.clone(),
             root,
             depth,
             wild,
+            unseen,
         });
         let _new = self.ids.insert(thing, id);
         id
+    }
+
+    /// What `obj` is a part of, when it is what that part holds until something
+    /// is put there.
+    pub(super) fn unseen_part_of(&self, obj: Obj) -> Option<Obj> {
+        match self.all.get(obj) {
+            Some(Met {
+                thing: Thing::Part(of, _),
+                unseen: true,
+                ..
+            }) => Some(*of),
+            _ => None,
+        }
     }
 
     pub(super) fn find(&self, thing: &Thing) -> Option<Obj> {
@@ -190,27 +227,41 @@ impl Things {
     /// The thing that has `part` for `of`: deep in another, one thing has it for
     /// all of them.
     pub(super) fn holder(&mut self, of: Obj, part: &Part) -> Obj {
-        if matches!(part, Part::Field(_) | Part::Answer) && self.depth(of) >= DEEPEST {
+        if !self.is_holder(of, part) {
             let root = self.root_of(of);
             return self.id(Thing::Inside(root));
         }
         of
     }
 
+    /// Whether `of` has `part` itself, as `holder` answers.
+    pub(super) fn is_holder(&self, of: Obj, part: &Part) -> bool {
+        !matches!(part, Part::Field(_) | Part::Answer) || self.depth(of) < DEEPEST
+    }
+
     /// What a part of `of` holds when nothing was seen to put a thing there.
     pub(super) fn unseen(&mut self, of: Obj, part: &Part) -> Option<Obj> {
+        match self.unseen_in(of, part) {
+            Unseen::Nothing => None,
+            Unseen::Whole => Some(of),
+            Unseen::Part => Some(self.id(Thing::Part(of, part.clone()))),
+        }
+    }
+
+    /// The same, for whoever knows the part of `of` as a thing.
+    pub(super) fn unseen_in(&self, of: Obj, part: &Part) -> Unseen {
         let open = match self.root(of) {
             Thing::Made(made) => made.open && *part != Part::Answer,
             _ => true,
         };
         let unknown = open || self.is_unfollowed(part) || self.is_wild(of);
         if !unknown || matches!(part, Part::Source | Part::Captured) {
-            return None;
+            return Unseen::Nothing;
         }
         if matches!(self.get(of), Thing::Part(_, Part::Item)) && self.depth(of) > DEEPEST {
-            return Some(of);
+            return Unseen::Whole;
         }
-        Some(self.id(Thing::Part(of, part.clone())))
+        Unseen::Part
     }
 
     /// Whether `obj` is another thing once `site` has run again: what `site`

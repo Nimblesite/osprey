@@ -5,6 +5,7 @@ use super::alias_heap::Heap;
 use super::alias_scan::{Scan, Summary};
 use super::alias_things::{Held, Made, Obj, Objs, Part, Thing, Things};
 use std::collections::BTreeMap;
+use std::rc::Rc;
 
 /// The things taken as another one.
 pub(super) type Taken = BTreeMap<Obj, Obj>;
@@ -40,26 +41,22 @@ impl Scan<'_> {
     pub(super) fn outliving(&self, mut heap: Heap, answers: &Objs) -> Heap {
         let mut kept = answers.clone();
         let names = heap.names.values().flatten();
-        kept.extend(names.chain(&heap.escaped).chain(&heap.kept));
-        loop {
-            let count = kept.len();
-            for ((of, _), held) in &heap.cells {
-                if self.things.is_given(*of) || kept.contains(of) {
-                    let _new = kept.insert(*of);
-                    kept.extend(held.keys());
-                }
-            }
-            if kept.len() == count {
-                break;
+        kept.extend(names.chain(&*heap.escaped).chain(&*heap.kept));
+        let owners = heap.cells.keys().map(|(of, _)| *of);
+        kept.extend(owners.filter(|of| self.things.is_given(*of)));
+        let mut left: Vec<Obj> = kept.iter().copied().collect();
+        while let Some(obj) = left.pop() {
+            for (_, held) in heap.cells.of(obj) {
+                left.extend(held.keys().filter(|held| kept.insert(**held)));
             }
         }
         let things = &self.things;
-        heap.cells.retain(|(of, part), held| {
+        heap.cells.change().retain(|(of, part), held| {
             let same = |obj: &Obj| matches!(things.get(*obj), Thing::Part(from, own) if from == of && own == part);
             let unchanged = held.len() == 1 && held.keys().all(same);
-            kept.contains(of) && !unchanged
+            kept.contains(*of) && !unchanged
         });
-        heap.many.retain(|obj| kept.contains(obj));
+        Rc::make_mut(&mut heap.many).retain(|obj| kept.contains(*obj));
         heap
     }
 
@@ -72,12 +69,12 @@ impl Scan<'_> {
     fn answer_as_one(&mut self, summary: &mut Summary) {
         let heaps = summary.heaps.iter();
         let held: Objs = heaps
-            .flat_map(|heap| heap.cells.values().flat_map(Held::keys))
+            .flat_map(|heap| heap.cells.values().flat_map(|held| held.keys()))
             .copied()
             .collect();
         let alone = summary.answers.iter().copied();
         let alone: Vec<_> = alone
-            .filter(|obj| self.is_new(*obj) && !held.contains(obj))
+            .filter(|obj| self.is_new(*obj) && !held.contains(*obj))
             .collect();
         let mut taken = Taken::new();
         self.group(&alone, false, &mut taken);
@@ -85,7 +82,7 @@ impl Scan<'_> {
             return;
         }
         let heaps = std::mem::take(&mut summary.heaps).into_iter();
-        summary.heaps = heaps.map(|heap| self.renamed(heap, &taken)).collect();
+        summary.heaps = heaps.map(|heap| self.renamed(&heap, &taken)).collect();
         let answers = std::mem::take(&mut summary.answers).into_iter();
         summary.answers = answers
             .map(|obj| taken.get(&obj).copied().unwrap_or(obj))
@@ -118,7 +115,7 @@ impl Scan<'_> {
     fn take_as_one(&mut self, heap: &mut Heap, summary: &mut Summary) -> bool {
         let places = places(heap, summary);
         let mut taken = Taken::new();
-        for ((_, part), held) in &heap.cells {
+        for ((_, part), held) in heap.cells.iter() {
             let alone = held.keys().copied();
             let alone: Vec<_> = alone
                 .filter(|obj| self.is_new(*obj) && places.get(obj) == Some(&1))
@@ -128,13 +125,13 @@ impl Scan<'_> {
         if taken.is_empty() {
             return false;
         }
-        *heap = self.renamed(std::mem::take(heap), &taken);
+        *heap = self.renamed(heap, &taken);
         rename_opened(summary, &taken);
         true
     }
 
     /// `heap`, where each of `taken` is the thing it is taken as.
-    pub(super) fn renamed(&mut self, heap: Heap, taken: &Taken) -> Heap {
+    pub(super) fn renamed(&mut self, heap: &Heap, taken: &Taken) -> Heap {
         let mut known = BTreeMap::new();
         let mut renamed = Heap::default();
         // How many of those taken as each thing may hold what was not seen.
@@ -146,31 +143,33 @@ impl Scan<'_> {
             *count = count.saturating_add(1);
         }
         let mut seen: BTreeMap<(Obj, Part), usize> = BTreeMap::new();
-        for ((from, part), held) in heap.cells {
-            let of = self.taken_as(from, taken, &mut known);
-            let key = (of, part);
-            if is_open(&self.things, from) {
+        let mut cells: BTreeMap<(Obj, Part), Held> = BTreeMap::new();
+        for ((from, part), held) in heap.cells.iter() {
+            let of = self.taken_as(*from, taken, &mut known);
+            let key = (of, part.clone());
+            if is_open(&self.things, *from) {
                 let count = seen.entry(key.clone()).or_insert(0);
                 *count = count.saturating_add(1);
             }
-            let cell = renamed.cells.entry(key).or_default();
-            for (obj, twice) in held {
-                let one = self.taken_as(obj, taken, &mut known);
-                *cell.entry(one).or_insert(false) |= twice;
+            let cell = cells.entry(key).or_default();
+            for (obj, twice) in held.iter() {
+                let one = self.taken_as(*obj, taken, &mut known);
+                cell.hold(one, *twice);
             }
         }
-        for ((of, part), held) in &mut renamed.cells {
+        for ((of, part), held) in &mut cells {
             let count = seen.get(&(*of, part.clone())).copied().unwrap_or(0);
             if count < open.get(of).copied().unwrap_or(0)
                 && let Some(obj) = self.things.unseen(*of, part)
             {
-                let _known = held.entry(obj).or_insert(false);
+                held.hold(obj, false);
             }
         }
-        let mut all = |objs: &Objs| -> Objs {
+        renamed.cells = cells.into_iter().collect();
+        let mut all = |objs: &Objs| -> Rc<Objs> {
             let objs = objs.iter();
-            objs.map(|obj| self.taken_as(*obj, taken, &mut known))
-                .collect()
+            let objs = objs.map(|obj| self.taken_as(*obj, taken, &mut known));
+            Rc::new(objs.collect())
         };
         renamed.many = all(&heap.many);
         renamed.escaped = all(&heap.escaped);
@@ -179,6 +178,10 @@ impl Scan<'_> {
     }
 
     fn taken_as(&mut self, obj: Obj, taken: &Taken, known: &mut Taken) -> Obj {
+        // A thing taken as another is no part of one.
+        if !taken.contains_key(&self.things.root_of(obj)) {
+            return obj;
+        }
         if let Some(one) = taken.get(&obj).or_else(|| known.get(&obj)) {
             return *one;
         }
@@ -204,10 +207,10 @@ impl Scan<'_> {
         loop {
             let owners = owners(heap);
             let is_alone = |obj: &Obj| {
-                self.is_new(*obj) && places.get(obj) == Some(&1) && !owners.contains(obj)
+                self.is_new(*obj) && places.get(obj) == Some(&1) && !owners.contains(*obj)
             };
             let count = heap.cells.len();
-            heap.cells.retain(|(of, part), held| {
+            heap.cells.change().retain(|(of, part), held| {
                 let inner = matches!(part, Part::Item | Part::Field(_));
                 let new = matches!(self.things.root(*of), Thing::Made(_));
                 let alone = inner && new && held.keys().all(is_alone);
@@ -221,9 +224,9 @@ impl Scan<'_> {
             }
         }
         let owners = owners(heap);
-        heap.kept
-            .retain(|obj| owners.contains(obj) || self.things.is_given(*obj));
-        heap.escaped.retain(|obj| owners.contains(obj));
+        Rc::make_mut(&mut heap.kept)
+            .retain(|obj| owners.contains(*obj) || self.things.is_given(*obj));
+        Rc::make_mut(&mut heap.escaped).retain(|obj| owners.contains(*obj));
     }
 }
 
@@ -238,11 +241,11 @@ fn places(heap: &Heap, summary: &Summary) -> BTreeMap<Obj, usize> {
         let known: &mut usize = places.entry(obj).or_insert(0);
         *known = known.saturating_add(count);
     };
-    for (obj, twice) in heap.cells.values().flatten() {
-        let twice = *twice || heap.many.contains(obj);
+    for (obj, twice) in heap.cells.values().flat_map(|held| held.iter()) {
+        let twice = *twice || heap.many.contains(*obj);
         hold(*obj, if twice { 2 } else { 1 });
     }
-    for obj in summary.answers.iter().chain(&heap.escaped) {
+    for obj in summary.answers.iter().chain(&*heap.escaped) {
         hold(*obj, 1);
     }
     places

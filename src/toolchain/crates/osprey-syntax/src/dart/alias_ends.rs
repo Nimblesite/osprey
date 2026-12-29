@@ -6,56 +6,27 @@ use super::alias_members::Member;
 use super::alias_scan::Scan;
 use super::alias_things::{Obj, Objs, Part, Thing, Things, DEEPEST};
 use super::collection_aliases::note;
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::BTreeSet;
 
 /// A field of a thing.
 type Field = (Obj, String);
 
-/// What holds each thing of a heap.
-#[derive(Default)]
-struct Holders<'h> {
-    /// The collections it is an item of, and the like.
-    around: BTreeMap<Obj, Vec<Obj>>,
-    fields: BTreeMap<Obj, Vec<(Obj, &'h str)>>,
-}
-
-impl<'h> Holders<'h> {
-    fn of(heap: &'h Heap) -> Self {
-        let mut holders = Self::default();
-        for ((of, part), held) in &heap.cells {
-            for obj in held.keys() {
-                match part {
-                    Part::Field(name) => {
-                        let fields = holders.fields.entry(*obj).or_default();
-                        fields.push((*of, name.as_ref()));
-                    }
-                    Part::Item | Part::Source | Part::Captured => {
-                        holders.around.entry(*obj).or_default().push(*of);
-                    }
-                    Part::Answer => {}
-                }
-            }
-        }
-        holders
-    }
-
-    /// The fields that hold one of `goals`, or a collection it is in.
-    fn fields(&self, heap: &Heap, things: &Things, goals: &Objs) -> BTreeSet<Field> {
-        let above = heap.above_by(things, goals, |obj| {
-            self.around.get(&obj).cloned().unwrap_or_default()
-        });
-        let mut fields = heap.homes(things, &above);
-        let held = above.iter().filter_map(|obj| self.fields.get(obj));
-        fields.extend(held.flatten().map(|(of, name)| (*of, (*name).to_owned())));
-        fields
-    }
+/// The fields that hold one of `goals`, or a collection it is in.
+fn fields_with(heap: &Heap, things: &Things, goals: &Objs) -> BTreeSet<Field> {
+    let above = heap.cells.above(things, goals);
+    let mut fields = heap.homes(things, &above);
+    let holders = above.iter().flat_map(|obj| heap.cells.holders(*obj));
+    fields.extend(holders.filter_map(|(of, part)| match part {
+        Part::Field(name) => Some((*of, name.to_string())),
+        _ => None,
+    }));
+    fields
 }
 
 impl Scan<'_> {
     /// Refuses a field that shares a collection with another from now on, when
     /// the program changes that collection in place through one of them.
     pub(super) fn refuse_shared(&mut self, heap: &Heap) {
-        let holders = Holders::of(heap);
         let mut fields: BTreeSet<Field> = self.stored.keys().cloned().collect();
         for (of, part) in heap.cells.keys() {
             if let Part::Field(name) = part {
@@ -69,7 +40,7 @@ impl Scan<'_> {
             if goals.is_empty() {
                 continue;
             }
-            let sharing = holders.fields(heap, &self.things, &goals);
+            let sharing = fields_with(heap, &self.things, &goals);
             for missing in sharing.iter().filter(|field| **field != changed) {
                 let message = shared_refusal(plain(&changed.1), plain(&missing.1));
                 let stored = [&changed, missing].map(|field| self.stored.get(field).copied());
