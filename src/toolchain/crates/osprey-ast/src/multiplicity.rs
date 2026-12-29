@@ -207,27 +207,30 @@ mod tests {
         assert_eq!(table.mode_of("Choice<int>", "pick"), OperationMode::Control);
     }
 
-    /// The verdict [MULTI-DEFERRED] gives one declaration, first match wins.
-    /// `Kernel` is compile-time like `Static`.
+    /// What [MULTI-DECL], [MULTI-DEFERRED] and [MULTI-AXIS-STATIC] find wrong with one
+    /// declaration: all of it. `Kernel` is compile-time like `Static`.
     fn specified_verdict(
         mode: OperationMode,
         declared: Option<Multiplicity>,
         replayable: bool,
         stage: Stage,
-    ) -> Option<&'static str> {
-        match (mode, declared, replayable, stage.is_compile_time()) {
-            (_, Some(Multiplicity::Many), _, _) => Some("is declared `many`"),
-            (_, _, true, _) => Some("is marked `replayable`"),
-            (OperationMode::Control, _, _, true) => Some("of a `static effect`"),
-            (OperationMode::Value, Some(_), _, _) => Some("on value operation"),
-            _ => None,
-        }
+    ) -> Vec<&'static str> {
+        let control = mode.is_control();
+        [
+            (declared == Some(Multiplicity::Many), "is declared `many`"),
+            (replayable, "is marked `replayable`"),
+            (control && stage.is_compile_time(), "of a `static effect`"),
+            (!control && declared.is_some(), "on value operation"),
+        ]
+        .into_iter()
+        .filter_map(|(broken, fragment)| broken.then_some(fragment))
+        .collect()
     }
 
     /// [MULTI-DEFERRED] Every mode, written multiplicity, replay marker and
     /// stage, 48 inputs: the rule's whole domain.
     #[test]
-    fn modifier_error_is_specified_for_every_declaration() {
+    fn modifier_errors_are_specified_for_every_declaration() {
         let mut checked = 0;
         for mode in [OperationMode::Value, OperationMode::Control] {
             for declared in [
@@ -249,19 +252,17 @@ mod tests {
                             doc: None,
                             position: None,
                         };
-                        let actual = operation.modifier_error("Choice", stage);
+                        let actual = operation.modifier_errors("Choice", stage);
                         let case =
                             format!("{mode:?} {declared:?} replayable={replayable} {stage:?}");
-                        match specified_verdict(mode, declared, replayable, stage) {
-                            None => assert_eq!(actual, None, "{case}"),
-                            Some(fragment) => {
-                                let message = actual.unwrap_or_default();
-                                assert!(message.contains(fragment), "{case}: {message}");
-                                assert!(
-                                    message.contains("Choice.pick") || message.contains("`pick`"),
-                                    "{case}: {message}"
-                                );
-                            }
+                        let wanted = specified_verdict(mode, declared, replayable, stage);
+                        assert_eq!(actual.len(), wanted.len(), "{case}: {actual:?}");
+                        for (message, fragment) in actual.iter().zip(wanted) {
+                            assert!(message.contains(fragment), "{case}: {message}");
+                            assert!(
+                                message.contains("Choice.pick") || message.contains("`pick`"),
+                                "{case}: {message}"
+                            );
                         }
                         checked += 1;
                     }

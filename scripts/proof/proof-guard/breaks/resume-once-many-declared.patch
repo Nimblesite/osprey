@@ -7,4 +7,4 @@
 +            Some(Multiplicity::Many) if self.mode.is_control() => Written::Once,
              Some(Multiplicity::Many) => Written::Many,
          };
-         rules::modifier_defect(&mode, &written, self.replayable, stage.is_compile_time())
+         rules::broken_rules(&mode, &written, self.replayable, stage.is_compile_time())

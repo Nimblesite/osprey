@@ -1,7 +1,7 @@
 // host_rules_tests.h — [BUILTIN-FILE-RULES] the host builtins' pure decisions,
 // checked as compiled on THIS host (MSVC/MinGW on Windows, gcc/clang on POSIX).
-// HostRulesProofs.lean proves the definitions these functions are generated from
-// on clang's IR; this pins every other compiler to the same answers.
+// HostRulesProofs.lean is about the definitions these functions are generated from,
+// EmittedHostRules.lean about clang's IR; this pins every other compiler to the same answers.
 #ifndef OSPREY_HOST_RULES_TESTS_H
 #define OSPREY_HOST_RULES_TESTS_H
 

@@ -135,7 +135,7 @@ module Nearest
             false => hits
             true => counted (hits, Hit(test = satAdd (columns.first, c), dot = floatToInt (toFloat dot) ?: 0, size = listGet (columns.sizes, c) ?: 1), b.size, limits.least)
 
-    // `ScoreMathProofs.lean` proves `isClose` and `nearer` exact only for a length
+    // `ScoreMathProofs.lean` has `isClose` and `nearer` exact only for a length
     // above 0, numbers up to WIDEST and a closeness from 0 to 1. A vector without
     // a direction has no cosine, and no two kept vectors give a greater product,
     // so anything else is no test of the function and never reaches the rules.

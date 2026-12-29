@@ -589,7 +589,7 @@ A value arm returns the operation result and implicitly continues on normal retu
 
 ## Declaring multiplicity — [MULTI-DECL]
 
-`[MULTI-DECL]` The [operation grammar](#effect-declarations) permits multiplicity only on control operations, which default to `once`. A value operation's normal return supplies one answer. An operation that breaks several rules gets one diagnostic, for the first of these: `many`, `replayable`, `control` on an effect that is answered at compile time, a multiplicity on a value operation. In the deferred design, `replayable` on a value or control operation would permit replay of that operation by an enclosing continuation.
+`[MULTI-DECL]` The [operation grammar](#effect-declarations) permits multiplicity only on control operations, which default to `once`. A value operation's normal return supplies one answer. An operation that breaks several of these rules gets a diagnostic for each: `many`, `replayable`, `control` on an effect that is answered at compile time, a multiplicity on a value operation. They come in that order, so that a program always prints the same text. In the deferred design, `replayable` on a value or control operation would permit replay of that operation by an enclosing continuation.
 
 `[MULTI-DECL-ABORT-RESULT]` A `control abort` operation accepts any payload type and requires a [`never` result](0004-TypeSystem.md#the-never-type--type-never-bottom). Any other result is a compile error naming the operation and its declared result type. The call has no returning edge. For example, `effect Refuse { control abort refuse: fn(string) -> int }` is rejected. `abort_result_rule_covers_every_modifier_and_result` checks it.
 

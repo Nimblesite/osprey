@@ -2,7 +2,7 @@
 [MATH-CODE-RUST] [CORRECT-BY-CONSTRUCTION] [ARITH-EFFECT-CONST] Constant arithmetic on `int`.
 
 `osprey-types`'s build writes its Rust from this file, and the type checker folds
-`1 + 2` by calling these definitions. `FoldMathProofs.lean` proves them for every
+`1 + 2` by calling these definitions. `FoldMathProofs.lean` says of them, for every
 pair of `int`s: each "fits" test is true exactly when the exact answer is an `int`,
 and then the answer is that exact one. Where a test is false the answer wraps
 modulo `2 ^ 64`.

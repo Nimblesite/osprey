@@ -24,7 +24,7 @@ impl EffectOperation {
         self.declared_multiplicity.unwrap_or_default()
     }
 
-    /// The defect in this operation's written modifiers under `stage`, if any.
+    /// Every rule that this operation's written modifiers break under `stage`, each in its own words.
     ///
     /// Multiplicity counts resumptions of a captured continuation, so it says
     /// nothing about a value operation — whose normal return supplies the one
@@ -32,14 +32,15 @@ impl EffectOperation {
     /// where there is no continuation to hand over, so `control` and `static`
     /// are a contradiction rather than a narrowing. Multishot is a non-goal: its
     /// two keywords are rejected in every flavor, and bare `control` means
-    /// `once`. Which defect it is comes from `modifier_rules.lean`; here it gets
-    /// its words. Implements [MULTI-DECL], [MULTI-DEFERRED], [MULTI-AXIS-STATIC].
+    /// `once`. Which rules are broken comes from `modifier_rules.lean`; here they get
+    /// their words. Implements [MULTI-DECL], [MULTI-DEFERRED], [MULTI-AXIS-STATIC].
     #[must_use]
-    pub fn modifier_error(&self, effect: &str, stage: Stage) -> Option<String> {
+    pub fn modifier_errors(&self, effect: &str, stage: Stage) -> Vec<String> {
         let name = &self.name;
-        Some(match self.modifier_defect(stage)? {
+        let words = |defect: &Defect| {
+            match defect {
             Defect::Many => format!(
-                "Operation `{effect}.{name}` is declared `many`, but multishot continuations are not supported. Declare it `{CONTROL_KEYWORD}` instead."
+                "Operation `{effect}.{name}` is declared `many`, but multishot continuations are not supported. Remove `many`."
             ),
             Defect::Replayable => format!(
                 "Operation `{effect}.{name}` is marked `replayable`, but replay applies only to multishot continuations, which are not supported. Remove `replayable`."
@@ -51,11 +52,13 @@ impl EffectOperation {
                 "`{}` on value operation `{name}`; multiplicity counts resumptions, so it is legal only on a `{CONTROL_KEYWORD}` operation",
                 self.multiplicity().as_str()
             ),
-        })
+        }
+        };
+        self.broken_rules(stage).iter().map(words).collect()
     }
 
-    /// The first rule this declaration breaks, asked of the proven definition.
-    fn modifier_defect(&self, stage: Stage) -> Option<Defect> {
+    /// The rules that this declaration breaks, asked of the generated definition.
+    fn broken_rules(&self, stage: Stage) -> Vec<Defect> {
         let mode = match self.mode {
             OperationMode::Value => Mode::Value,
             OperationMode::Control => Mode::Control,
@@ -66,6 +69,6 @@ impl EffectOperation {
             Some(Multiplicity::Once) => Written::Once,
             Some(Multiplicity::Many) => Written::Many,
         };
-        rules::modifier_defect(&mode, &written, self.replayable, stage.is_compile_time())
+        rules::broken_rules(&mode, &written, self.replayable, stage.is_compile_time())
     }
 }

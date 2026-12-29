@@ -2,7 +2,7 @@
 # Internal helpers — NOT public targets, NOT in .PHONY
 # ---------------------------------------------------------------------------
 
-# [MATH-CODE-C] The runtime's proved rules are written as C from their Lean
+# [MATH-CODE-C] The runtime's rules are written as C from their Lean
 # definitions; no generated file is in git. Make remakes an included file
 # before it does anything else, so every target that compiles the runtime, on
 # every platform, finds the header current. A header that did not change is

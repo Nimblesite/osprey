@@ -1,7 +1,7 @@
 /-!
 [CORRECT-BY-CONSTRUCTION] [MATH-CODE-TREE] [MULTI-DECL] [MULTI-DEFERRED] [MULTI-AXIS-STATIC] Which modifiers an effect
 operation may be declared with, and what is wrong with a declaration that may not. `build.rs` compiles this file into the
-module that `signature.rs` holds, and `EffectOperation::modifier_error` asks it for every declared operation;
+module that `signature.rs` holds, and `EffectOperation::modifier_errors` asks it for every declared operation;
 `src/toolchain/benchmarks/proof/tools/ModifierRulesProofs.lean` is about this definition.
 -/
 
@@ -36,15 +36,24 @@ inductive Defect where
   /-- It is a value operation with a multiplicity. -/
   | valueTimes
 
-/-- The first rule that an operation breaks, if any, with what is `written` on it, whether or not its effect is answered at
-    compile time. -/
-def modifierDefect (mode : Mode) (written : Written) (replayable compileTime : Bool) : Option Defect :=
+/-- The rule that `written` breaks wherever it stands. -/
+def ruled (written : Written) : List Defect :=
   match written with
-  | .many => some .many
-  | _ => if replayable then some .replayable else match mode with
-    | .control => if compileTime then some .staticControl else none
-    | .value => match written with
-      | .nothing => none
-      | _ => some .valueTimes
+  | .many => [.many]
+  | _ => []
+
+/-- The rule that `control` or a multiplicity breaks where it stands. -/
+def placed (mode : Mode) (written : Written) (compileTime : Bool) : List Defect :=
+  match mode with
+  | .control => if compileTime then [.staticControl] else []
+  | .value => match written with
+    | .nothing => []
+    | _ => [.valueTimes]
+
+/-- Every rule that an operation breaks, each once, with what is `written` on it, whether or not its effect is answered at
+    compile time. -/
+def brokenRules (mode : Mode) (written : Written) (replayable compileTime : Bool) : List Defect :=
+  if replayable then ruled written ++ [.replayable] ++ placed mode written compileTime
+  else ruled written ++ placed mode written compileTime
 
 end ast.ModifierRules
