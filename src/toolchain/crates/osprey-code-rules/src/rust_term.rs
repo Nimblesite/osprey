@@ -108,6 +108,10 @@ impl Lets {
             "is_none" => asks("is_some").negated(),
             name @ ("is_ok" | "is_some") => asks(name),
             "clone" | "to_owned" | "as_ref" | "borrow" => self.term(&e.receiver),
+            "abs" => self
+                .term(&e.receiver)
+                .size()
+                .unwrap_or_else(|| self.text(e.to_token_stream())),
             "len" | "count" => match receiver() {
                 Term::Text(text) => Term::Size(text),
                 closed => closed,
@@ -136,6 +140,9 @@ impl Lets {
             BinOp::Ge(_) => ">=",
             BinOp::And(_) => "&&",
             BinOp::Or(_) => "||",
+            BinOp::Sub(_) => "-",
+            BinOp::Mul(_) => "*",
+            BinOp::Div(_) => "/",
             _ => "",
         };
         Term::between(op, self.term(&e.left), self.term(&e.right))

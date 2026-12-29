@@ -9,42 +9,49 @@ use std::collections::{BTreeMap, BTreeSet};
 
 type Name<'t> = (&'t str, &'t str);
 
+/// Functions of the tests, each with its file.
+type Known<'t> = Vec<(&'t str, &'t Asked)>;
+
 /// What a name means where it is called.
 enum Meaning<'t> {
     /// A function that both trees ship.
     Shipped(&'t str),
-    /// Functions of the tests, each with its file.
-    Tests(Vec<(&'t str, &'t Asked)>),
+    /// Functions of the tests.
+    Tests(Known<'t>),
 }
+
+/// The shipped functions that a test runs, and the ones of these that its questions are about.
+#[derive(Default)]
+struct Runs<'t> {
+    all: BTreeSet<&'t str>,
+    asked: BTreeSet<&'t str>,
+}
+
+/// A function that a test of a file runs, by its file and the name that it calls it, and whether a question is about
+/// its answer.
+type Called = (String, String, bool);
 
 /// A tree, as far as it says what a name means.
 struct Names<'t> {
     tree: &'t Tree,
     /// The functions that both trees ship, each with its files.
     ships: BTreeMap<&'t str, Vec<&'t str>>,
-    /// The functions of the tests, by their names, each with its file. None of them ships.
-    helpers: BTreeMap<&'t str, Vec<(&'t str, &'t Asked)>>,
+    /// The functions of the tests, by their names. None of them ships.
+    helpers: BTreeMap<&'t str, Known<'t>>,
 }
 
 impl<'t> Names<'t> {
     fn of(tree: &'t Tree, other: &Tree) -> Self {
-        let mut ships: BTreeMap<&str, Vec<&str>> = BTreeMap::new();
         let both = |name: &str| other.ships.contains_key(name);
-        for (file, name) in tree.calls.keys().filter(|(_, name)| both(name)) {
-            ships.entry(name).or_default().push(file);
-        }
-        let mut helpers: BTreeMap<&str, Vec<(&str, &Asked)>> = BTreeMap::new();
-        let own = tree
-            .helpers
-            .iter()
-            .filter(|(key, _)| !tree.calls.contains_key(*key));
-        for ((file, name), asked) in own {
-            helpers.entry(name).or_default().push((file, asked));
-        }
+        let ships = tree.calls.keys().filter(|(_, name)| both(name));
+        let ships = ships.map(|(file, name)| (name.as_str(), file.as_str()));
+        let own = tree.helpers.iter();
+        let own = own.filter(|(key, _)| !tree.calls.contains_key(*key));
+        let own = own.map(|((file, name), asked)| (name.as_str(), (file.as_str(), asked)));
         Self {
             tree,
-            ships,
-            helpers,
+            ships: by_name(ships),
+            helpers: by_name(own),
         }
     }
 
@@ -54,26 +61,33 @@ impl<'t> Names<'t> {
         let name = declared(called);
         let module = called.rsplit_once("::").map(|(module, _)| module);
         let known = self.helpers.get(name).map_or(&[][..], Vec::as_slice);
-        let near = |place: &str| module.map_or(place == file, |own| is_module(place, own));
-        let own: Vec<_> = known
-            .iter()
-            .filter(|(place, _)| near(place))
-            .copied()
-            .collect();
+        let of = |is: &dyn Fn(&str) -> bool| {
+            let own = known.iter().filter(|(place, _)| is(place));
+            own.copied().collect::<Vec<_>>()
+        };
+        let own = of(&|place| self.is_near(file, place, called));
         let beside = |other: &str| self.is_beside(file, other);
-        let of_module = |other: &str| module.is_some_and(|own| self.is_of(other, own));
+        let ships = |place: &&str| beside(place) || module.is_some_and(|m| self.is_of(place, m));
         match self.ships.get_key_value(name) {
             _ if !own.is_empty() => Meaning::Tests(own),
-            Some((shipped, files)) if files.iter().any(|own| beside(own) || of_module(own)) => {
-                Meaning::Shipped(shipped)
+            Some((shipped, files)) if files.iter().any(ships) => Meaning::Shipped(shipped),
+            _ => Meaning::Tests(of(&beside)),
+        }
+    }
+
+    /// Whether `file` means a function of `place` by `called`: one of its own, or of a module that it takes in whole or
+    /// calls it through.
+    fn is_near(&self, file: &str, place: &str, called: &str) -> bool {
+        let scopes = |file: &str| self.tree.scopes.get(file);
+        match called.rsplit_once("::") {
+            Some((module, _)) => {
+                let holds = scopes(place).is_some_and(|own| own.inner.contains(called));
+                holds || is_module(place, module)
             }
-            _ => Meaning::Tests(
-                known
-                    .iter()
-                    .filter(|(place, _)| beside(place))
-                    .copied()
-                    .collect(),
-            ),
+            None => {
+                let whole = scopes(file).into_iter().flat_map(|own| &own.whole);
+                place == file || whole.into_iter().any(|module| is_module(place, module))
+            }
         }
     }
 
@@ -89,30 +103,49 @@ impl<'t> Names<'t> {
         is_module(file, name) || package.replace('-', "_") == name
     }
 
-    /// The shipped functions that the test `asked` of `file` runs.
-    fn run(&self, file: &str, asked: &Asked) -> BTreeSet<&'t str> {
-        let mut shipped = BTreeSet::new();
-        let mut known: BTreeSet<(String, String)> = BTreeSet::new();
-        let calls = |file: &str, asked: &Asked| -> Vec<(String, String)> {
-            asked
-                .runs()
-                .map(|name| (file.to_owned(), name.to_owned()))
-                .collect()
-        };
+    /// The shipped functions that the test `asked` of `file` runs, by itself or through the functions of the tests.
+    fn run(&self, file: &str, asked: &Asked) -> Runs<'t> {
+        let mut runs = Runs::default();
+        let mut known: BTreeSet<Called> = BTreeSet::new();
         let mut next = calls(file, asked);
-        while let Some((file, called)) = next.pop() {
-            if !known.insert((file.clone(), called.clone())) {
+        while let Some(call) = next.pop() {
+            if known.contains(&call) {
                 continue;
             }
-            match self.meaning(&file, &called) {
-                Meaning::Shipped(name) => drop(shipped.insert(name).then_some(name)),
+            let (file, called, is_asked) = &call;
+            let behind = if *is_asked { answers } else { calls };
+            match self.meaning(file, called) {
+                Meaning::Shipped(name) if *is_asked => drop(runs.asked.replace(name)),
+                Meaning::Shipped(name) => drop(runs.all.replace(name)),
                 Meaning::Tests(all) => {
-                    next.extend(all.iter().flat_map(|(file, asked)| calls(file, asked)));
+                    next.extend(all.iter().flat_map(|(at, own)| behind(at, own)))
                 }
             }
+            let _new = known.insert(call);
         }
-        shipped
+        runs
     }
+}
+
+fn by_name<'t, T>(all: impl Iterator<Item = (&'t str, T)>) -> BTreeMap<&'t str, Vec<T>> {
+    let mut found: BTreeMap<&str, Vec<T>> = BTreeMap::new();
+    for (name, one) in all {
+        found.entry(name).or_default().push(one);
+    }
+    found
+}
+
+/// What a function of `file` calls, and what it asks about.
+fn calls(file: &str, asked: &Asked) -> Vec<Called> {
+    let one = |is_asked| move |name: &String| (file.to_owned(), name.clone(), is_asked);
+    let runs = asked.runs.iter().map(one(false));
+    runs.chain(asked.about.iter().map(one(true))).collect()
+}
+
+/// What the answer of a function of `file` is made of.
+fn answers(file: &str, asked: &Asked) -> Vec<Called> {
+    let one = |name: &String| (file.to_owned(), name.clone(), true);
+    asked.answers.iter().map(one).collect()
 }
 
 /// The language of a file, by its name. Osprey's flavors are one.
@@ -168,18 +201,26 @@ impl<'t> Reach<'t> {
         }
     }
 
-    /// Why the test `now` of `file` doesn't run all the shipped functions that it ran as `old`.
+    /// Why the test `now` of `file` doesn't run all the shipped functions that it ran as `old`, or asks nothing about
+    /// one that it asked about.
     pub(crate) fn lost(&self, (file, name): Name<'_>, old: &Asked, now: &Asked) -> Option<String> {
         let was = self.moved.get(file).map_or(file, String::as_str);
-        let runs = self.now.run(file, now);
-        let ran = self.before.run(was, old);
-        let gone: Vec<&str> = ran
-            .into_iter()
-            .filter(|name| !runs.contains(name))
-            .collect();
-        (!gone.is_empty()).then(|| {
-            let gone = gone.join(", ");
-            format!("FAIL {file}: {name}: this test ran the shipped {gone}, and doesn't now. A test asks the shipped code, no copy of it [CI-CODE-RULES]")
-        })
+        let [ran, runs] = [self.before.run(was, old), self.now.run(file, now)];
+        let gone: Vec<&str> = ran.all.difference(&runs.all).copied().collect();
+        let shown: Vec<&str> = ran.asked.difference(&runs.asked).copied().collect();
+        let why = match (gone.as_slice(), shown.as_slice()) {
+            ([], []) => return None,
+            ([], shown) => format!(
+                "asked about the shipped {}, and only calls it now. Ask about its answer",
+                shown.join(", ")
+            ),
+            (gone, _) => format!(
+                "ran the shipped {}, and doesn't now. A test asks the shipped code, no copy of it",
+                gone.join(", ")
+            ),
+        };
+        Some(format!(
+            "FAIL {file}: {name}: this test {why} [CI-CODE-RULES]"
+        ))
     }
 }

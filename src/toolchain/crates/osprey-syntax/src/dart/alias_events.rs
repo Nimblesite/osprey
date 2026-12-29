@@ -141,24 +141,23 @@ impl Event {
 impl Building {
     pub(super) fn hear(&mut self, event: &Event, things: &Things) {
         match event {
-            Event::Change {
-                obj, apart, cause, ..
-            } => {
-                if !cause.is_told() {
-                    return;
-                }
+            Event::Change { cause, .. } if !cause.is_told() => {}
+            Event::Change { obj, apart, .. } => {
                 self.hear_change(event, things);
-                if !apart.is_empty() {
-                    let known = self.summary.apart.entry(*obj).or_default();
-                    known.extend(apart);
-                }
+                self.hear_apart(std::slice::from_ref(obj), &apart.iter());
             }
-            Event::Apart(given, read) => {
-                for one in given {
-                    let known = self.summary.apart.entry(*one).or_default();
-                    known.extend(read);
-                }
-            }
+            Event::Apart(given, read) => self.hear_apart(given, &read.iter()),
+        }
+    }
+
+    /// Notes that what is `read` later was changed as one of `given`.
+    fn hear_apart<'o>(&mut self, given: &[Obj], read: &(impl Iterator<Item = &'o Obj> + Clone)) {
+        if read.clone().next().is_none() {
+            return;
+        }
+        for one in given {
+            let known = self.summary.apart.entry(*one).or_default();
+            known.extend(read.clone());
         }
     }
 

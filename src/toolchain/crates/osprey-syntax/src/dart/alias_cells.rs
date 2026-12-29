@@ -193,14 +193,19 @@ impl Cells {
             self.put_all(more);
         }
         for key in missing {
-            let Some(obj) = things.unseen(key.0, &key.1) else {
-                continue;
-            };
-            let known = self.get(&key);
-            if known.is_some_and(|held| !held.contains_key(obj)) {
-                let held = self.put(&key).entry(key).or_default();
-                Rc::make_mut(held).hold(obj, false);
-            }
+            self.hold_unseen(things, key);
+        }
+    }
+
+    /// The cell `key` may hold what was there before anybody looked.
+    fn hold_unseen(&mut self, things: &mut Things, key: Key) {
+        let Some(obj) = things.unseen(key.0, &key.1) else {
+            return;
+        };
+        let known = self.get(&key);
+        if known.is_some_and(|held| !held.contains_key(obj)) {
+            let held = self.put(&key).entry(key).or_default();
+            Rc::make_mut(held).hold(obj, false);
         }
     }
 
@@ -233,14 +238,9 @@ impl Cells {
         if !compared.contains_key(&key) && compared.len() >= COMPARED {
             compared.clear();
         }
-        let compare = || {
-            let known = if is_many {
-                self.has_all(things, other)
-            } else {
-                self.known == other.known
-            };
-            (known, Rc::clone(&self.known), Rc::clone(&other.known))
-        };
+        let is_same = || !is_many && self.known == other.known;
+        let is_known = || is_same() || (is_many && self.has_all(things, other));
+        let compare = || (is_known(), Rc::clone(&self.known), Rc::clone(&other.known));
         compared.entry(key).or_insert_with(compare).0
     }
 
@@ -274,15 +274,11 @@ impl Cells {
             while let Some((before, _)) = own.next_if(|(own, _)| *own < key) {
                 let _new = missing.insert(before.clone());
             }
-            match own.next_if(|(own, _)| *own == key) {
-                None => {
-                    let _new = missing.insert(key.clone());
-                    more.push((key.clone(), Rc::clone(held)));
-                }
-                Some((_, known)) => {
-                    more.extend(both(known, held).map(|both| (key.clone(), both)));
-                }
-            }
+            let known = own.next_if(|(own, _)| *own == key);
+            missing.extend(known.is_none().then(|| key.clone()));
+            let all = || Some(Rc::clone(held));
+            let held = known.map_or_else(all, |(_, known)| both(known, held));
+            more.extend(held.map(|held| (key.clone(), held)));
         }
         missing.extend(own.map(|(key, _)| key.clone()));
         more

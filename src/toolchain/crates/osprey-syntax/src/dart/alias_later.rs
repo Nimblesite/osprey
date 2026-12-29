@@ -65,16 +65,8 @@ impl Scan<'_> {
         for ((of, _), held) in at.heap.cells.iter() {
             parts.entry(things.root_of(*of)).or_default().push(held);
         }
-        let mut roots = FastSet::default();
-        let mut left: Vec<Obj> = read.iter().map(|obj| things.root_of(*obj)).collect();
-        while let Some(root) = left.pop() {
-            if roots.insert(root) {
-                let held = parts.get(&root).into_iter().flatten();
-                let held = held.flat_map(|held| held.keys());
-                left.extend(held.map(|obj| things.root_of(*obj)));
-            }
-        }
         let wild = read.iter().any(|obj| things.is_wild(*obj));
+        let roots = all_roots(things, &parts, &read);
         Later { roots, wild }
     }
 
@@ -90,4 +82,23 @@ impl Scan<'_> {
             || later.roots.contains(&things.root_of(*obj))
             || above.iter().any(is_param)
     }
+}
+
+/// The roots of `read` and of all that they hold, by what the `parts` of each
+/// root hold.
+fn all_roots(
+    things: &super::alias_things::Things,
+    parts: &FastMap<Obj, Vec<&Held>>,
+    read: &Objs,
+) -> FastSet<Obj> {
+    let mut roots = FastSet::default();
+    let mut left: Vec<Obj> = read.iter().map(|obj| things.root_of(*obj)).collect();
+    while let Some(root) = left.pop() {
+        if roots.insert(root) {
+            let held = parts.get(&root).into_iter().flatten();
+            let held = held.flat_map(|held| held.keys());
+            left.extend(held.map(|obj| things.root_of(*obj)));
+        }
+    }
+    roots
 }

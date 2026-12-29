@@ -110,19 +110,14 @@ impl Shows {
         };
         let params = function.params.iter().map(|param| param.name.clone());
         let shows = self.body(body, params.collect());
-        let names = if generates(function, body) {
-            if !shows && !never_ends(body) {
-                return;
-            }
-            &mut self.generators
-        } else if !shows {
-            return;
-        } else if function.is_getter {
-            &mut self.reads
-        } else {
-            &mut self.calls
+        let names = match (generates(function, body), function.is_getter) {
+            (true, _) => &mut self.generators,
+            (false, true) => &mut self.reads,
+            (false, false) => &mut self.calls,
         };
-        let _new = names.insert(function.name.clone());
+        if shows || (generates(function, body) && never_ends(body)) {
+            let _new = names.insert(function.name.clone());
+        }
     }
 
     /// Whether making a `class` does.
@@ -179,14 +174,10 @@ impl Shows {
             }
             _ => false,
         };
+        let (values, inner) = (own_values(stmt), stmt.nested_statements());
         itself
-            || own_values(stmt)
-                .into_iter()
-                .any(|value| self.expr(value, own))
-            || stmt
-                .nested_statements()
-                .into_iter()
-                .any(|inner| self.stmt(inner, own))
+            || values.into_iter().any(|value| self.expr(value, own))
+            || inner.into_iter().any(|inner| self.stmt(inner, own))
     }
 
     fn expr(&self, expr: &DartExpr, own: &BTreeSet<String>) -> bool {

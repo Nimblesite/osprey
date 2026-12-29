@@ -46,6 +46,9 @@ fn named(text: &str) -> &str {
     }
 }
 
+/// The number that a name stands for, where it has one.
+type Constants<'n> = &'n dyn Fn(&str) -> Option<f64>;
+
 /// One side of a condition: how large what it asks `about` may be, or how small.
 #[derive(Debug, Clone, PartialEq)]
 pub(crate) struct Limit {
@@ -68,6 +71,16 @@ impl Limit {
         }
     }
 
+    /// The limit where something beside it may let an answer pass: it holds only there, and by itself it is endless.
+    fn let_off(self) -> [Self; 2] {
+        let beside = Self {
+            about: self.about.wrapping_add(1),
+            ..self.clone()
+        };
+        let amount = Amount::Unsaid;
+        [beside, Self { amount, ..self }]
+    }
+
     /// The parameter among `known` that sets the limit, by its place, and whether it is an upper one.
     pub(crate) fn set_by(&self, known: &[String]) -> Option<(usize, bool)> {
         let Amount::Named(name) = &self.amount else {
@@ -79,20 +92,15 @@ impl Limit {
 
     /// Adds it to the ones of its function, with the constants of the file. One that is `given` to the function is as
     /// tight as its callers make it, which no number written out in its place is.
-    pub(crate) fn join(
-        &self,
-        limits: &mut Limits,
-        numbers: &dyn Fn(&str) -> Option<f64>,
-        given: &[String],
-    ) {
-        let [tightest, loosest] = if self.upper {
-            [f64::NEG_INFINITY, f64::INFINITY]
+    pub(crate) fn join(&self, limits: &mut Limits, numbers: Constants<'_>, given: &[String]) {
+        let loosest = if self.upper {
+            f64::INFINITY
         } else {
-            [f64::INFINITY, f64::NEG_INFINITY]
+            f64::NEG_INFINITY
         };
         let amount = match &self.amount {
             Amount::Number(number) => Some(*number),
-            Amount::Named(name) if given.contains(name) => Some(tightest),
+            Amount::Named(name) if given.contains(name) => Some(-loosest),
             Amount::Named(name) => numbers(name),
             Amount::Unsaid => None,
         };
@@ -105,7 +113,15 @@ impl Limit {
 pub(crate) fn of(term: &Term, held: bool) -> Vec<Limit> {
     match term {
         Term::Not(inner) => of(inner, !held),
-        Term::And(a, b) | Term::Or(a, b) => [of(a, held), of(b, held)].concat(),
+        Term::And(a, b) | Term::Or(a, b) => {
+            let sides = [of(a, held), of(b, held)].concat();
+            let both = matches!(term, Term::And(..)) == held;
+            if both {
+                sides
+            } else {
+                sides.into_iter().flat_map(Limit::let_off).collect()
+            }
+        }
         Term::AtMost(a, b) | Term::Less(a, b) => {
             let sides = [(a, held, b), (b, !held, a)].into_iter();
             let asked = sides.filter(|(about, ..)| !about.is_literal());

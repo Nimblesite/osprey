@@ -1,17 +1,22 @@
 //! [CI-CODE-RULES] The steps of a JavaScript or TypeScript function.
 
-use crate::flow::{self, Claim, Step};
+use crate::flow::{self, judged, Claim, Step};
 use crate::limits::Given;
 use crate::script::{field, is_function, kind, property, Script};
 use crate::term::{differ, holds, same, Term};
-use crate::tree::{children, list, Dialect, Lets};
-use crate::tree_flow;
+use crate::tree::{children, list, names, text, Dialect, Lets};
+use crate::tree_flow::{self, all_names, sets};
 use serde_json::Value;
 use std::collections::HashMap;
 
 /// The steps of a function's body.
 pub(super) fn body(function: &Value) -> Vec<Step> {
-    Flow::default().lower(field(function, "body"))
+    let own = field(function, "body");
+    let mut steps = Flow::default().lower(own);
+    if kind(own) != "BlockStatement" {
+        steps.push(Step::Answers(names(&Script, own)));
+    }
+    steps
 }
 
 #[derive(Default)]
@@ -19,6 +24,8 @@ struct Flow {
     lets: Lets,
     /// The lengths of the lists that names stand for.
     sizes: HashMap<String, u64>,
+    /// Whether the names that are declared here keep their values.
+    constant: bool,
 }
 
 impl Flow {
@@ -31,17 +38,26 @@ impl Flow {
             }
             "IfStatement" | "ConditionalExpression" => self.branch(node),
             "LogicalExpression" => self.connective(node),
-            "ReturnStatement" => self.then(node, Step::Exit),
-            "ThrowStatement" => self.then(node, Step::Throw),
-            "TryStatement" => self.attempt(node),
-            "SwitchStatement" => self.switch(node),
-            "VariableDeclarator" => self.bind(node),
-            "ExpressionStatement" => self.statement(node),
-            "CallExpression" => self.call(node),
             "BreakStatement" | "ContinueStatement" => vec![Step::Next],
             "ForOfStatement" | "ForInStatement" | "WhileStatement" | "ForStatement" => {
                 self.repeated(node)
             }
+            "VariableDeclaration" => self.declare(node),
+            "VariableDeclarator" => self.bind(node),
+            "AssignmentExpression" => self.assign(node),
+            _ => self.leave(node),
+        }
+    }
+
+    /// The steps of what calls a function, leaves this one, or is nothing special.
+    fn leave(&mut self, node: &Value) -> Vec<Step> {
+        match kind(node) {
+            "ReturnStatement" => self.then(node, vec![answers(node), Step::Exit]),
+            "ThrowStatement" => self.then(node, vec![Step::Throw]),
+            "TryStatement" => self.attempt(node),
+            "SwitchStatement" => self.switch(node),
+            "ExpressionStatement" => self.statement(node),
+            "CallExpression" => self.call(node),
             _ => self.inside(node),
         }
     }
@@ -57,12 +73,9 @@ impl Flow {
             "WhileStatement" | "ForStatement" => self.never(node).then_some(0),
             _ => self.cases(field(node, "right")),
         };
-        let mut steps = tree_flow::all(
-            ["init", "right", "test"]
-                .map(|key| field(node, key))
-                .into_iter(),
-            |own| self.lower(own),
-        );
+        let head = ["init", "right", "test"].map(|key| field(node, key));
+        let mut steps = tree_flow::all(head.into_iter(), |own| self.lower(own));
+        steps.push(sets(&Script, field(node, "left"), field(node, "right")));
         steps.push(Step::Loop(times, self.lower(field(node, "body"))));
         steps
     }
@@ -85,16 +98,18 @@ impl Flow {
 
     fn switch(&mut self, node: &Value) -> Vec<Step> {
         let cases = list(node, "cases").iter();
-        vec![Step::Either(cases.map(|case| self.inside(case)).collect())]
+        let ways: Vec<_> = cases.map(|case| self.inside(case)).collect();
+        let asked = judged(names(&Script, field(node, "discriminant")), &ways);
+        asked.into_iter().chain([Step::Either(ways)]).collect()
     }
 
     fn inside(&mut self, node: &Value) -> Vec<Step> {
         tree_flow::all(children(node), |child| self.lower(child))
     }
 
-    fn then(&mut self, node: &Value, last: Step) -> Vec<Step> {
+    fn then(&mut self, node: &Value, last: Vec<Step>) -> Vec<Step> {
         let mut steps = self.inside(node);
-        steps.push(last);
+        steps.extend(last);
         steps
     }
 
@@ -115,10 +130,12 @@ impl Flow {
         if self.never(node) {
             return steps;
         }
-        let then = self.lower(field(node, "consequent"));
+        let ways = ["consequent", "alternate"].map(|key| self.lower(field(node, key)));
+        steps.extend(judged(names(&Script, field(node, "test")), &ways));
+        let [then, other] = ways;
         steps.push(match field(node, "alternate") {
             Value::Null => Step::When(then),
-            other => Step::Either(vec![then, self.lower(other)]),
+            _ => Step::Either(vec![then, other]),
         });
         steps
     }
@@ -139,14 +156,27 @@ impl Flow {
         steps
     }
 
+    fn declare(&mut self, node: &Value) -> Vec<Step> {
+        self.constant = text(node, "kind") == "const";
+        self.inside(node)
+    }
+
+    fn assign(&mut self, node: &Value) -> Vec<Step> {
+        let own = field(node, "left");
+        self.lets.forget(&names(&Script, own));
+        self.then(node, vec![sets(&Script, own, field(node, "right"))])
+    }
+
     /// A named function is no step: calling it is.
     fn bind(&mut self, node: &Value) -> Vec<Step> {
         let value = field(node, "init");
+        let made = sets(&Script, field(node, "id"), value);
         if is_function(value) {
-            return vec![Step::Owns(property(field(node, "id")))];
+            return vec![made, Step::Owns(property(field(node, "id")))];
         }
-        let steps = self.lower(value);
-        if let (Some(name), true) = (Script.name(field(node, "id")), value.is_object()) {
+        let constant = self.constant && value.is_object();
+        let steps = self.lower(value).into_iter().chain([made]).collect();
+        if let (Some(name), true) = (Script.name(field(node, "id")), constant) {
             self.lets.bind(&Script, name, value);
             self.sizes
                 .extend(written(value).map(|size| (name.to_owned(), size)));
@@ -156,39 +186,54 @@ impl Flow {
 
     fn call(&mut self, node: &Value) -> Vec<Step> {
         let (path, args) = Script.call(node).unwrap_or_default();
-        let list = field(field(node, "callee"), "object");
         let mut steps = self.lower(field(node, "callee"));
         let given = tree_flow::all(args.iter().copied(), |arg| self.lower(arg));
-        let quiet = || !flow::can_fail(&given, &flow::Askers::new());
         match path.last().map_or("", String::as_str) {
             "exit" if path.len() > 1 => return vec![Step::Exit],
-            "catch" if quiet() => return vec![Step::Dropped(steps)],
+            "catch" if !flow::can_fail(&given, &flow::Askers::new()) => {
+                return vec![Step::Dropped(steps)]
+            }
             name if TIMERS.contains(&name) => return vec![Step::Dropped(given)],
             name if WALKS.contains(&name) => {
-                steps.push(Step::Loop(self.cases(list), given));
+                let cases = self.cases(field(field(node, "callee"), "object"));
+                steps.push(Step::Loop(cases, given));
             }
-            _ => steps.extend(given),
+            "then" => steps.extend(given),
+            _ => steps.extend(tree_flow::handed(given)),
         }
+        steps.extend(self.passes(node, &args));
         steps.extend(self.asked(node, &path, &args));
         steps
     }
 
+    /// What a method is given ends up in its object, and all of it in what the functions among it take.
+    fn passes(&mut self, node: &Value, args: &[&Value]) -> Vec<Step> {
+        let callee = field(node, "callee");
+        let name = property(field(callee, "property"));
+        let object = names(&Script, field(callee, "object"));
+        if CHANGES.contains(&name.as_str()) {
+            self.lets.forget(&object);
+        }
+        let from = names(&Script, node);
+        let taken = args.iter().filter(|arg| is_function(arg));
+        let taken = taken.map(|arg| all_names(&Script, list(arg, "params")));
+        let to = taken.chain([object]).filter(|to| !to.is_empty());
+        to.map(|to| Step::Sets(to, from.clone())).collect()
+    }
+
     fn asked(&mut self, node: &Value, path: &[String], args: &[&Value]) -> Vec<Step> {
         let step = self.asks(node, path, args);
-        let given = |name: &String| {
-            let args = args.iter().map(|arg| self.lets.term(&Script, arg));
-            Step::Gives(Given::of(name.clone(), args.collect()))
+        let values: Vec<&Value> = args.iter().copied().chain(expected_of(node)).collect();
+        let about = all_names(&Script, values.iter().copied());
+        let mut steps = match &step {
+            Step::Call(name) => {
+                let args = args.iter().map(|arg| self.lets.term(&Script, arg));
+                let given = Given::of(name.clone(), args.collect());
+                vec![Step::Feeds(name.clone(), about), Step::Gives(given)]
+            }
+            _ => vec![Step::Aims(about)],
         };
-        let called = [&step].into_iter().filter_map(|step| match step {
-            Step::Call(name) => Some(given(name)),
-            _ => None,
-        });
-        let steps = called
-            .collect::<Vec<_>>()
-            .into_iter()
-            .chain([step.clone()])
-            .collect();
-        let values = args.iter().copied().chain(expected_of(node));
+        steps.push(step);
         self.lets.ran_all(&Script, values);
         steps
     }
@@ -208,6 +253,28 @@ impl Flow {
         }
     }
 }
+
+/// What a function's answer is made of.
+fn answers(node: &Value) -> Step {
+    Step::Answers(names(&Script, node))
+}
+
+/// What changes the object that it is called on.
+const CHANGES: [&str; 13] = [
+    "push",
+    "unshift",
+    "splice",
+    "pop",
+    "shift",
+    "sort",
+    "reverse",
+    "fill",
+    "set",
+    "add",
+    "delete",
+    "clear",
+    "copyWithin",
+];
 
 /// What runs after the test is over.
 const TIMERS: [&str; 5] = [

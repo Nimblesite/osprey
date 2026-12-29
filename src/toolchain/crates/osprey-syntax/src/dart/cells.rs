@@ -8,10 +8,11 @@
 //! closure captures one) sees the same field. Fields the methods never
 //! assign stay in the record. A generic class, and a field the vtable base
 //! declares, are left as they were.
-use super::ast::{DartClass, DartCtor, DartField, DartParam, DartType, ParamFormal};
+use super::ast::{DartClass, DartCtor, DartField, DartParam, ParamFormal};
 use super::hierarchy::ProjectIndex;
+use super::local_slots::plain_type;
 use super::mutable_store::MutableOwner;
-use osprey_ast::{Expr, FieldAssignment};
+use osprey_ast::{Expr, FieldAssignment, Position};
 use std::collections::{BTreeMap, BTreeSet};
 
 /// The record field holding a class's cell store handle.
@@ -23,7 +24,7 @@ pub(super) fn cells_class_name(class: &str) -> String {
 }
 
 /// Each vtable subclass's own fields that its methods assign.
-pub(super) fn collect_cells(index: &ProjectIndex) -> BTreeMap<String, BTreeSet<String>> {
+fn collect_cells(index: &ProjectIndex) -> BTreeMap<String, BTreeSet<String>> {
     index
         .classes
         .iter()
@@ -74,43 +75,19 @@ impl Cells {
         let name = cells_class_name(&class.name);
         let (stored, mut kept): (Vec<_>, Vec<_>) =
             fields.iter().cloned().partition(|f| held.contains(&f.name));
-        kept.push(DartField {
-            is_static: false,
-            is_final: true,
-            is_late: false,
-            name: CELLS_FIELD.to_owned(),
-            ty: Some(DartType::Named {
-                name: name.clone(),
-                args: Vec::new(),
-                pos: class.pos,
-            }),
-            init: None,
+        kept.push(handle_field(&name, class.pos));
+        let constructor = DartCtor {
+            params: stored.iter().map(field_param).collect(),
             pos: class.pos,
-        });
-        let params = stored.iter().map(field_param).collect();
+            ..DartCtor::default()
+        };
         let store = DartClass {
             name,
             fields: stored,
-            constructors: vec![DartCtor {
-                named: None,
-                is_factory: false,
-                params,
-                body: None,
-                initializers: Vec::new(),
-                redirect: None,
-                pos: class.pos,
-            }],
-            methods: Vec::new(),
-            is_sealed: false,
-            is_abstract: false,
-            type_params: Vec::new(),
-            superclass: None,
-            mixins: Vec::new(),
-            interfaces: Vec::new(),
-            is_mixin: false,
-            constraints: Vec::new(),
+            constructors: vec![constructor],
             pos: class.pos,
             start: class.start,
+            ..DartClass::default()
         };
         Some(Self {
             class: store,
@@ -158,4 +135,23 @@ fn field_param(field: &DartField) -> DartParam {
         formal: ParamFormal::This,
         default: None,
     }
+}
+
+/// The field of a record that holds its store, an object of `class`.
+fn handle_field(class: &str, pos: Position) -> DartField {
+    DartField {
+        is_final: true,
+        name: CELLS_FIELD.to_owned(),
+        ty: Some(plain_type(class, pos)),
+        pos,
+        ..DartField::default()
+    }
+}
+
+/// Finds the fields that live in stores, and notes the stores as classes whose
+/// objects change.
+pub(super) fn note_cells(index: &mut ProjectIndex) {
+    index.cells = collect_cells(index);
+    let stores = index.cells.keys().map(|name| cells_class_name(name));
+    index.mutable_classes.extend(stores);
 }

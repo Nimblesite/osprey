@@ -176,14 +176,19 @@ static size_t g_os_page = 0;  // bytes in a page of the system's
 static uintptr_t g_uncut = 0; // the next page of the last map
 static uintptr_t g_uncut_end = 0;
 
+// A page that was given back; there has to be one.
+static OspGcPage *gc_page_idle(void) {
+  OspGcIdle *idle = g_idle;
+  if (idle->count > 0) {
+    return idle->pages[--idle->count];
+  }
+  g_idle = idle->next;
+  return (OspGcPage *)idle;
+}
+
 static OspGcPage *gc_page_map(void) {
   if (g_idle != NULL) {
-    OspGcIdle *idle = g_idle;
-    if (idle->count > 0) {
-      return idle->pages[--idle->count];
-    }
-    g_idle = idle->next;
-    return (OspGcPage *)idle;
+    return gc_page_idle();
   }
   if (g_uncut == g_uncut_end) {
     size_t bytes = (OSP_GC_PAGE_BATCH + 1) * OSP_GC_PAGE_BYTES;

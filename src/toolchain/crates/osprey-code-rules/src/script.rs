@@ -218,13 +218,7 @@ impl Reader {
                 .note(Rule::SkippedTest, "a modifier under another name", 1);
         }
         let named = declared(node);
-        let value = field(node, "init");
-        if self.testing && !named.is_empty() && value.is_object() && !is_function(value) {
-            let text = self.text(value).to_owned();
-            self.out.value(named.clone(), &text);
-            let number = limits::number(&text).map(|number| (named.clone(), number));
-            self.out.numbers.extend(number);
-        }
+        self.value(&named, field(node, "init"));
         if kind(node) == "ImportDeclaration" {
             self.takes(node);
         }
@@ -234,12 +228,25 @@ impl Reader {
         }
     }
 
+    /// Notes the value that a file of tests gives a name.
+    fn value(&mut self, named: &str, value: &Value) {
+        if self.testing && !named.is_empty() && value.is_object() && !is_function(value) {
+            let text = self.text(value).to_owned();
+            self.out.value(named.to_owned(), &text);
+            let number = limits::number(&text).map(|number| (named.to_owned(), number));
+            self.out.numbers.extend(number);
+        }
+    }
+
     /// Notes what the names stand for that `import { adds as own } from "./sums.ts"` takes in.
     fn takes(&mut self, node: &Value) {
         let from = property(field(node, "source"));
         let from = from.rsplit('/').next().unwrap_or_default();
         let from = from.split('.').next().unwrap_or_default();
         for one in list(node, "specifiers") {
+            if kind(one) == "ImportNamespaceSpecifier" {
+                drop(self.out.scopes.whole.replace(from.to_owned()));
+            }
             let [new, old] = ["local", "imported"].map(|key| property(field(one, key)));
             let old = if old.is_empty() { new.clone() } else { old };
             drop(self.out.aliases.insert(new, format!("{from}::{old}")));

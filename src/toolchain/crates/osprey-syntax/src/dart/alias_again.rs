@@ -4,9 +4,10 @@
 use super::alias_apart::{Sees, Writes};
 use super::alias_events::{Event, Written};
 use super::alias_heap::Heap;
+use super::alias_literals::Runs;
 use super::alias_near::{Near, Reach};
 use super::alias_replays::World;
-use super::alias_scan::Scan;
+use super::alias_scan::{Building, Point, Scan};
 use super::alias_things::Objs;
 use std::cell::OnceCell;
 use std::collections::BTreeSet;
@@ -39,6 +40,24 @@ struct Comes {
 }
 
 impl Scan<'_> {
+    /// Runs the literal at `site`, any number of times, from what it may be given.
+    pub(super) fn run_often(&mut self, site: usize, at: &mut Point) {
+        let Some(literal) = self.literals.get(&site).cloned() else {
+            return;
+        };
+        self.age_own(site, at);
+        let given = self.unknown(site, literal.params);
+        self.building
+            .push(Building::of(site, false, self.frames.len()));
+        self.replaying.push(site);
+        let ways = self.turns(literal.params, &given, literal.body, Runs::Often, at);
+        let _done = self.replaying.pop();
+        let _own = self.built();
+        if let Some(left) = super::alias_flow::ways_of(ways, &mut self.things) {
+            *at = left;
+        }
+    }
+
     /// The first of `sites` that did not run since anything became new that
     /// matters to it, but for those that ran in this turn.
     pub(super) fn next_to_run(&mut self, sites: &[usize]) -> Option<usize> {
@@ -187,9 +206,7 @@ impl Scan<'_> {
         event: &Rc<Event>,
         places: &Written,
     ) -> Option<Whom> {
-        let doing = world.events.iter();
-        let doing = doing.filter_map(|(site, events)| Some((*site, events.get(event)?)));
-        let doing: Vec<(usize, &Written)> = doing.collect();
+        let doing = who_does(world, event);
         let own = doing.iter().find(|(other, _)| *other == site);
         let is_place_known = own.is_some_and(|(_, written)| written.is_superset(places));
         // Where it is written matters only to a refusal.
@@ -197,10 +214,16 @@ impl Scan<'_> {
             return Some(Whom::All);
         }
         match doing.as_slice() {
-            _ if own.is_some() => None,
             [] => Some(Whom::All),
-            [(other, _)] => Some(Whom::One(*other)),
+            [(other, _)] if own.is_none() => Some(Whom::One(*other)),
             _ => None,
         }
     }
+}
+
+/// The literals of `world` that do `event`, each with where.
+fn who_does<'w>(world: &'w World, event: &Rc<Event>) -> Vec<(usize, &'w Written)> {
+    let doing = world.events.iter();
+    let doing = doing.filter_map(|(site, events)| Some((*site, events.get(event)?)));
+    doing.collect()
 }

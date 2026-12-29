@@ -12,10 +12,6 @@ namespace runtime.DeadlineRulesProofs
 open runtime.DeadlineRules
 open Int64Facts
 
--- WEAK: stays true when `shieldsAfterEnter` and `shieldsAfterLeave` just hand back `shields`.
-private theorem shields_restored (shields : Int64) : shieldsAfterLeave (shieldsAfterEnter shields) = shields :=
-  Int64.add_sub_cancel shields 1
-
 /-- Once one more `finally` clause has begun no deadline can end the work, however many were open before. Once that clause
     has ended the count is what it was before, so clauses inside each other close one by one, and a deadline can end the work
     exactly when no other clause is open, the work has a deadline and it has no result yet.
@@ -39,8 +35,9 @@ theorem enter_finally_shields (timed committed : Bool) (shields : Int64) (counte
     · rw [toInt_add (by unfold Fits; omega), one] at number; omega
     · rw [Int64.toInt_add, one, show shields.toInt = 2 ^ 63 - 1 by omega] at number
       revert number; decide
-  refine ⟨by simp [canExpire, open'], shields_restored shields, ?_⟩
-  rw [shields_restored shields]
+  have restored : shieldsAfterLeave (shieldsAfterEnter shields) = shields := Int64.add_sub_cancel shields 1
+  refine ⟨by simp [canExpire, open'], restored, ?_⟩
+  rw [restored]
   simp [canExpire, eq_toInt, zero_toInt, and_assoc]
 
 /-- A deadline ends the work exactly when it can end it at all and the work expired before or its time is past, also though

@@ -6,7 +6,7 @@
 //! as Dart checks a `late` local: only a read of a missing value throws.
 use super::ast::{DartExpr, DartStmt, DartType, DartVar};
 use super::lower::Lowerer;
-use osprey_ast::Expr;
+use osprey_ast::{Expr, Stmt};
 
 /// What `LateInitializationError` says of a read of the local `name` with no value yet.
 pub(super) fn unset_message(name: &str) -> String {
@@ -42,6 +42,32 @@ fn position(ty: &DartType) -> osprey_ast::Position {
 }
 
 impl Lowerer<'_> {
+    /// `T x;`, with `rest` still to run in its block.
+    pub(super) fn lower_unset(&mut self, var: &DartVar, rest: &[DartStmt], out: &mut Vec<Stmt>) {
+        let needs = needs_stand_in(rest, &var.name);
+        let unset = starts_null(var).filter(|_| needs);
+        if let Some(unset) = &unset {
+            self.mark_unset(unset);
+        }
+        let var = unset.as_ref().unwrap_or(var);
+        drop(self.bindings.insert(var.name.clone(), var.ty.clone()));
+        out.extend(needs.then(|| self.stand_in(var)));
+    }
+
+    /// The local `var` with a value to start from.
+    fn stand_in(&mut self, var: &DartVar) -> Stmt {
+        let value = self.ctor_default_for_type(var.ty.as_ref(), var.pos);
+        let ty = var.ty.as_ref().map(|ty| self.lower_type(ty));
+        Stmt::Let {
+            name: var.name.clone(),
+            mutable: false,
+            ty: ty.map(super::synthetic_type),
+            value,
+            doc: None,
+            position: Some(var.pos),
+        }
+    }
+
     /// From here on `var`, made by [`starts_null`], may have no value.
     pub(super) fn mark_unset(&mut self, var: &DartVar) {
         let declared = var.ty.as_ref().map(|ty| ty.non_nullable().clone());

@@ -280,38 +280,34 @@ fn a_call_names_each_parameter_of_a_declaration_once() {
     assert_refuses(&scratch, "names.dart", dart, &[twice]);
 }
 
-/// A Dart call of a declared function, a method and a named constructor, each
-/// with one argument that nothing takes (#961).
-#[test]
-fn dart_names_the_argument_that_no_parameter_takes() {
-    let scratch = Scratch::new("dart_unknown_names");
-    let calls = [
-        (
-            "pick(1, q: 2)",
-            "`pick` has no parameter `q`. Its parameters are `a`, `b`.",
-        ),
-        (
-            "tail(1, q: 2)",
-            "`tail` has no parameter `q`. Its parameters are `a`, `z`.",
-        ),
-        (
-            "P.still(1, q: 2)",
-            "`P_still` has no parameter `q`. Its parameters are `a`, `w`.",
-        ),
-        (
-            "P.named(q: 2).x",
-            "`P_named` has no parameter `q`. Its parameter is `k`.",
-        ),
-        (
-            "pick(1, 2, b: 2)",
-            "This call passes 3 arguments, but the function takes 2. Pass exactly 2.",
-        ),
-        (
-            "pick(1, 2, 3, b: 2)",
-            "This call passes 4 arguments, but the function takes 2. Pass exactly 2.",
-        ),
-    ];
-    let mut source = "class P {
+/// Each call, and what is said of it.
+const UNTAKEN: [(&str, &str); 6] = [
+    (
+        "pick(1, q: 2)",
+        "`pick` has no parameter `q`. Its parameters are `a`, `b`.",
+    ),
+    (
+        "tail(1, q: 2)",
+        "`tail` has no parameter `q`. Its parameters are `a`, `z`.",
+    ),
+    (
+        "P.still(1, q: 2)",
+        "`P_still` has no parameter `q`. Its parameters are `a`, `w`.",
+    ),
+    (
+        "P.named(q: 2).x",
+        "`P_named` has no parameter `q`. Its parameter is `k`.",
+    ),
+    (
+        "pick(1, 2, b: 2)",
+        "This call passes 3 arguments, but the function takes 2. Pass exactly 2.",
+    ),
+    (
+        "pick(1, 2, 3, b: 2)",
+        "This call passes 4 arguments, but the function takes 2. Pass exactly 2.",
+    ),
+];
+const UNTAKEN_IN: &str = "class P {
   final int x;
   P.named({int k = 1}) : x = k;
   static int still(int a, {int w = 0}) => a + w;
@@ -319,12 +315,18 @@ fn dart_names_the_argument_that_no_parameter_takes() {
 int pick(int a, {required int b}) => a + b;
 int tail(int a, {int z = 1}) => a + z;
 void main() {
-"
-    .to_owned();
+";
+
+/// A Dart call of a declared function, a method and a named constructor, each
+/// with one argument that nothing takes (#961).
+#[test]
+fn dart_names_the_argument_that_no_parameter_takes() {
+    let scratch = Scratch::new("dart_unknown_names");
+    let mut source = UNTAKEN_IN.to_owned();
     let library = scratch.0.file_name().map(|name| name.to_string_lossy());
     let library = library.unwrap_or_default().replace('-', "_");
     let mut errors = Vec::new();
-    for (call, text) in calls {
+    for (call, text) in UNTAKEN {
         // The first name in the text is the function's, in its library.
         let text = match text.strip_prefix('`') {
             Some(text) => format!("`{library}::{text}"),

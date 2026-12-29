@@ -3,7 +3,10 @@
 use crate::flow::{self, Step};
 use crate::lines::{code_lines, is_test};
 use crate::rust_cfg::skipped;
-use crate::{limits, probes, rust_flow, rust_sizes, rust_term, Body, Module, Rule, Source};
+use crate::{
+    limits, probes, rust_flow, rust_names, rust_sizes, rust_term, Body, Module, Rule, Source,
+};
+use proc_macro2::{TokenStream, TokenTree};
 use quote::ToTokens;
 use syn::spanned::Spanned;
 use syn::visit::{self, Visit};
@@ -100,16 +103,26 @@ impl<'s> Reader<'s> {
             return self.test(attrs, name, steps);
         }
         if !testing {
-            let (inputs, output) = (&sig.inputs, &sig.output);
-            let head = quote::quote!(#inputs #output).to_string();
-            let own_body = body.to_token_stream().to_string();
-            self.out.ship(&own, (&head, &own_body), &steps);
+            self.ship(sig, body, &steps);
             self.search(&name, body);
         }
         if testing || self.supports {
-            let params = sig.inputs.iter().filter_map(parameter).collect();
-            self.out.helper(&self.known_as(own), params, steps);
+            self.help(sig, own, steps);
         }
+    }
+
+    fn help(&mut self, sig: &Signature, own: String, steps: Vec<Step>) {
+        let params = sig.inputs.iter().filter_map(parameter).collect();
+        let inner = self.names.last().map(|module| format!("{module}::{own}"));
+        self.out.scopes.inner.extend(inner);
+        self.out.helper(&self.known_as(own), params, steps);
+    }
+
+    fn ship(&mut self, sig: &Signature, body: &Block, steps: &[Step]) {
+        let (inputs, output) = (&sig.inputs, &sig.output);
+        let head = quote::quote!(#inputs #output).to_string();
+        let own = body.to_token_stream().to_string();
+        self.out.ship(&sig.ident.to_string(), (&head, &own), steps);
     }
 
     fn search(&mut self, name: &str, body: &Block) {
@@ -124,7 +137,7 @@ impl<'s> Reader<'s> {
     /// The name that a call of the function goes by: a method's starts with a dot.
     fn known_as(&self, own: String) -> String {
         if self.of_type {
-            rust_flow::method_name(&own)
+            rust_names::method_name(&own)
         } else {
             own
         }
@@ -133,13 +146,13 @@ impl<'s> Reader<'s> {
     fn test(&mut self, attrs: &[Attribute], name: String, mut steps: Vec<Step>) {
         self.out
             .note(Rule::HollowAssertion, &name, flow::hollow(&steps));
-        let panics = attrs
-            .iter()
-            .any(|attr| attr.path().is_ident("should_panic"));
-        if panics && !steps.contains(&Step::Throw) {
-            steps.insert(0, Step::Throw);
-        } else if panics {
-            steps.clear();
+        if let Some(how) = panics(attrs) {
+            if steps.contains(&Step::Throw) {
+                steps.clear();
+            } else {
+                steps.insert(0, Step::Throw);
+            }
+            steps.insert(0, Step::Panics(how));
         }
         if self.place.skipped || skipped(attrs) {
             self.out.note(Rule::SkippedTest, &name, 1);
@@ -187,13 +200,13 @@ impl<'s> Reader<'s> {
             syn::UseTree::Name(own) => take(&own.ident, &own.ident),
             syn::UseTree::Rename(own) => take(&own.rename, &own.ident),
             syn::UseTree::Group(all) => all.items.iter().for_each(|one| self.takes(from, one)),
-            syn::UseTree::Glob(_) => {}
+            syn::UseTree::Glob(_) => drop(self.out.scopes.whole.replace(from.to_owned())),
         }
     }
 
     /// Every `fn name(…) { … }` that a macro writes.
-    fn written(&mut self, tokens: proc_macro2::TokenStream) {
-        use proc_macro2::TokenTree::{Group, Ident};
+    fn written(&mut self, tokens: TokenStream) {
+        use TokenTree::{Group, Ident};
         let all: Vec<_> = tokens.into_iter().collect();
         for (at, token) in all.iter().enumerate() {
             let rest = all.get(at..).unwrap_or_default();
@@ -210,6 +223,31 @@ impl<'s> Reader<'s> {
     }
 }
 
+/// What the attributes say about how a test panics, where that is what passes.
+fn panics(attrs: &[Attribute]) -> Option<String> {
+    let mut said = attrs.iter().map(|attr| attr.meta.to_token_stream());
+    said.find_map(panicking)
+}
+
+/// What follows `should_panic`, wherever it stands: also in `cfg_attr(unix, should_panic)`.
+fn panicking(tokens: TokenStream) -> Option<String> {
+    let mut tokens = tokens.into_iter();
+    while let Some(token) = tokens.next() {
+        match token {
+            TokenTree::Ident(name) if name == "should_panic" => {
+                return Some(tokens.collect::<TokenStream>().to_string());
+            }
+            TokenTree::Group(inner) => {
+                if let Some(said) = panicking(inner.stream()) {
+                    return Some(said);
+                }
+            }
+            _ => {}
+        }
+    }
+    None
+}
+
 /// The name of a parameter, empty where it has none, or nothing for `self`.
 fn parameter(input: &syn::FnArg) -> Option<String> {
     match input {
@@ -219,11 +257,9 @@ fn parameter(input: &syn::FnArg) -> Option<String> {
 }
 
 /// The line that closes the next block in braces.
-fn last_line(tokens: &[proc_macro2::TokenTree]) -> Option<usize> {
+fn last_line(tokens: &[TokenTree]) -> Option<usize> {
     tokens.iter().find_map(|token| match token {
-        proc_macro2::TokenTree::Group(body)
-            if body.delimiter() == proc_macro2::Delimiter::Brace =>
-        {
+        TokenTree::Group(body) if body.delimiter() == proc_macro2::Delimiter::Brace => {
             Some(body.span_close().end().line)
         }
         _ => None,
@@ -233,7 +269,11 @@ fn last_line(tokens: &[proc_macro2::TokenTree]) -> Option<usize> {
 impl<'ast> Visit<'ast> for Reader<'_> {
     fn visit_item_mod(&mut self, item: &'ast syn::ItemMod) {
         if item.content.is_none() && !skipped(&item.attrs) && !self.place.skipped {
-            self.out.modules.push(Module::of(item, &self.names));
+            let module = Module::of(item, &self.names);
+            let file = module.stem().map(|file| format!("::{file}"));
+            let known = file.map(|file| (item.ident.to_string(), file));
+            self.out.aliases.extend(known);
+            self.out.modules.push(module);
         }
         self.inside(item.ident.to_string(), &item.attrs, |reader| {
             visit::visit_item_mod(reader, item);
@@ -302,7 +342,7 @@ impl<'ast> Visit<'ast> for Reader<'_> {
                 .split(|c: char| !c.is_alphanumeric() && c != '_')
                 .any(|w| w == "panic" || w.starts_with("assert"))
         {
-            let name = rust_flow::macro_name(&name.to_string());
+            let name = rust_names::macro_name(&name.to_string());
             self.out.helpers.push(Body {
                 name,
                 steps: vec![Step::Throw],

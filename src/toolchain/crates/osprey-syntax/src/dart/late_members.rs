@@ -79,17 +79,12 @@ fn settle_class(
     errors: &mut Vec<SyntaxError>,
 ) {
     for field in std::mem::take(&mut class.fields) {
-        let waiting =
-            waits(class, &field).map(|init| (type_held(class, &field, &init, plain), init));
-        let kept = match waiting {
-            Some((Ok(ty), init)) => holders.put_off(class, &field, ty, init),
-            Some((Err(why), _)) => {
-                errors.push(refused(&field, why));
-                field
-            }
-            None => field,
-        };
-        class.fields.push(kept);
+        let kept = waits(class, &field).and_then(|init| {
+            let ty = type_held(class, &field, &init, plain);
+            let ty = ty.map_err(|why| errors.push(refused(&field, why)));
+            Some(holders.put_off(class, &field, ty.ok()?, init))
+        });
+        class.fields.push(kept.unwrap_or(field));
     }
 }
 
@@ -252,11 +247,12 @@ impl Cell {
 
     fn getter(&self, field: &DartField) -> DartFn {
         let held = self.part(VALUE);
+        let missing = binary("==", held.clone(), DartExpr::Null);
+        let there = DartExpr::NullCheck(Box::new(held.clone()), field.pos);
         let (cond, value) = if self.flagged {
             (not(self.part(READY)), held)
         } else {
-            let missing = binary("==", held.clone(), DartExpr::Null);
-            (missing, DartExpr::NullCheck(Box::new(held), field.pos))
+            (missing, there)
         };
         let fill = DartStmt::If {
             cond,

@@ -59,6 +59,9 @@ fn whole_paths(said: &str) -> Vec<String> {
     words.collect()
 }
 
+/// Names of values and functions, each as it is written where it stands.
+pub(crate) type Names = BTreeSet<String>;
+
 /// One step of a function.
 #[derive(Debug, Clone, PartialEq)]
 pub(crate) enum Step {
@@ -84,10 +87,22 @@ pub(crate) enum Step {
     Either(Vec<Vec<Step>>),
     /// The body of a closure: an exit in it leaves only the closure.
     Closure(Vec<Step>),
+    /// A function that is handed on: nobody can say whether it is called, or who hears that it failed.
+    Handed(Vec<Step>),
     /// Steps that run once for each of so many cases; none when nobody can say how many, or whether there is one.
     Loop(Option<u64>, Vec<Step>),
     /// Steps whose failure is caught and dropped.
     Dropped(Vec<Step>),
+    /// The test passes when it panics, with this said about how.
+    Panics(String),
+    /// These names get a value that is made of those.
+    Sets(Names, Names),
+    /// What stands here is asked about.
+    Aims(Names),
+    /// What a call hands to the function of this name, for a question in it.
+    Feeds(String, Names),
+    /// The function's answer is made of these.
+    Answers(Names),
 }
 
 /// The name of a function that is called as `module::name`, `.name` or `name`, as it is declared.
@@ -120,7 +135,7 @@ fn fails(step: &Step, askers: &Askers) -> bool {
             arms.iter().any(|arm| throws(arm))
                 || (!arms.is_empty() && arms.iter().all(|arm| can_fail(arm, askers)))
         }
-        Step::Closure(steps) => can_fail(steps, askers),
+        Step::Closure(steps) | Step::Handed(steps) => can_fail(steps, askers),
         Step::Loop(times, steps) => *times != Some(0) && can_fail(steps, askers),
         _ => false,
     }
@@ -133,10 +148,20 @@ pub(crate) fn throws(steps: &[Step]) -> bool {
         .take_while(|step| **step != Step::Exit)
         .any(|step| match step {
             Step::Throw => true,
-            Step::When(inner) | Step::Closure(inner) | Step::Loop(_, inner) => throws(inner),
+            Step::When(inner)
+            | Step::Closure(inner)
+            | Step::Handed(inner)
+            | Step::Loop(_, inner) => throws(inner),
             Step::Either(arms) => arms.iter().any(|arm| throws(arm)),
             _ => false,
         })
+}
+
+/// The steps after a value of the names `asked` was looked at, for the ways that it may lead: it is asked about where one
+/// of them fails.
+pub(crate) fn judged(asked: Names, ways: &[Vec<Step>]) -> Option<Step> {
+    let fails = ways.iter().any(|way| throws(way));
+    fails.then_some(Step::Aims(asked))
 }
 
 /// How often a test gives up before it has asked anything: `if no_tool() { return; }`.
@@ -164,6 +189,7 @@ pub(crate) fn hollow(steps: &[Step]) -> u64 {
             Step::Hollow => 1,
             Step::When(inner)
             | Step::Closure(inner)
+            | Step::Handed(inner)
             | Step::Loop(_, inner)
             | Step::Dropped(inner) => hollow(inner),
             Step::Either(arms) => arms.iter().map(|arm| hollow(arm)).sum(),
@@ -218,9 +244,11 @@ pub(crate) fn owned(steps: &[Step]) -> BTreeSet<String> {
 /// The name that `one` finds in each of the steps, and in the ones inside them.
 fn named(steps: &[Step], one: &dyn Fn(&Step) -> Option<&String>) -> BTreeSet<String> {
     let of = |step: &Step| match step {
-        Step::When(inner) | Step::Closure(inner) | Step::Loop(_, inner) | Step::Dropped(inner) => {
-            named(inner, one)
-        }
+        Step::When(inner)
+        | Step::Closure(inner)
+        | Step::Handed(inner)
+        | Step::Loop(_, inner)
+        | Step::Dropped(inner) => named(inner, one),
         Step::Either(arms) => arms.iter().flat_map(|arm| named(arm, one)).collect(),
         step => one(step).into_iter().cloned().collect(),
     };

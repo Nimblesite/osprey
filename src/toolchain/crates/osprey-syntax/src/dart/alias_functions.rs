@@ -178,7 +178,7 @@ impl<'p> Scan<'p> {
                 _ => usize::MAX,
             };
             // What it makes now is told from what it made for an earlier call.
-            let again = !self.applied.insert(site);
+            let again = !self.since.applied.insert(site);
             if again {
                 self.age_own(site, at);
             }
@@ -210,6 +210,15 @@ impl<'p> Scan<'p> {
         })
     }
 
+    /// Where the things among `objs` were made that the code makes itself.
+    fn made_sites(&self, objs: &Objs) -> Vec<usize> {
+        let site = |obj: &Obj| match *self.things.get(*obj) {
+            Thing::Made(Made { site, .. }) => Some(site),
+            _ => None,
+        };
+        objs.iter().filter_map(site).collect()
+    }
+
     /// Does what `functions`, which code elsewhere has, may do now.
     pub(super) fn replay(&mut self, functions: &Objs, at: &mut Point) {
         // It finds no other write than those of the literals themselves.
@@ -219,12 +228,8 @@ impl<'p> Scan<'p> {
         for building in &mut self.building {
             building.calls(&at.heap.names);
         }
-        let mut sites = Vec::new();
-        let mut places = Vec::new();
-        for obj in functions {
-            let Thing::Made(Made { site, .. }) = *self.things.get(*obj) else {
-                continue;
-            };
+        let (mut sites, mut places) = (Vec::new(), Vec::new());
+        for site in self.made_sites(functions) {
             places.extend(self.changed_by(site, at));
             if self.may_run(site, at) && !sites.contains(&site) {
                 sites.push(site);

@@ -114,16 +114,20 @@ impl Heap {
         part: &Part,
         mut seen: impl FnMut(Obj),
     ) -> Objs {
-        if *part != Part::Item {
-            let mut found = Vec::new();
-            for obj in of.iter().rev() {
-                seen(things.holder(*obj, part));
-                self.read_one(things, *obj, part, |obj| found.push(obj));
-            }
-            return found.into_iter().collect();
+        if *part == Part::Item {
+            return self.look_at_items(things, of, seen);
         }
-        let mut found = Objs::new();
-        let mut met = Objs::new();
+        let mut found = Vec::new();
+        for obj in of.iter().rev() {
+            seen(things.holder(*obj, part));
+            self.read_one(things, *obj, part, |obj| found.push(obj));
+        }
+        found.into_iter().collect()
+    }
+
+    /// What the items of `of` are, those included that they take from others.
+    fn look_at_items(&self, things: &mut Things, of: &Objs, mut seen: impl FnMut(Obj)) -> Objs {
+        let (mut found, mut met) = (Objs::new(), Objs::new());
         let mut left: Vec<Obj> = of.iter().copied().collect();
         while let Some(obj) = left.pop() {
             if !met.insert(obj) {
@@ -134,11 +138,9 @@ impl Heap {
             let sources = || self.cells.get(&(obj, Part::Source));
             if let Some(sources) = (!own).then(sources).flatten() {
                 left.extend(sources.keys());
-                continue;
+            } else {
+                self.read_one(things, obj, &Part::Item, |obj| found.extend([obj]));
             }
-            self.read_one(things, obj, part, |obj| {
-                let _new = found.insert(obj);
-            });
         }
         found
     }

@@ -69,6 +69,14 @@ static void t_duplicate_members(void) {
   CHECK(json_parse("{\"ab\":1,\"a\\u0062\":2}") == ERR_MALFORMED);
 }
 
+// A NUL is a character of JSON and no character of an Osprey string.
+static void t_nul_reasons(void) {
+  CHECK(json_parse("{\"k\": \"a\\u0000b\"}") == ERR_MALFORMED);
+  expect_reason("\\u0000 is not supported in a string");
+  CHECK(json_parse("{\"a\\u0000\": 1}") == ERR_MALFORMED);
+  expect_reason("\\u0000 is not supported in a string");
+}
+
 static void t_reasons(void) {
   CHECK(json_parse("[1,") == ERR_MALFORMED);
   expect_reason("jsonParse: byte 3: unexpected end of text");
@@ -82,11 +90,6 @@ static void t_reasons(void) {
   expect_reason("byte 1: expected a string");
   CHECK(json_parse("\"a\\qb\"") == ERR_MALFORMED);
   expect_reason("invalid character or escape in string");
-  // A NUL is a character of JSON and no character of an Osprey string.
-  CHECK(json_parse("{\"k\": \"a\\u0000b\"}") == ERR_MALFORMED);
-  expect_reason("\\u0000 is not supported in a string");
-  CHECK(json_parse("{\"a\\u0000\": 1}") == ERR_MALFORMED);
-  expect_reason("\\u0000 is not supported in a string");
   CHECK(json_parse("\"a\\u000g\"") == ERR_MALFORMED);
   expect_reason("invalid character or escape in string");
   CHECK(json_parse("\"open") == ERR_MALFORMED);
@@ -275,6 +278,7 @@ void t_codec(void) {
   t_depth_limit();
   t_duplicate_members();
   t_reasons();
+  t_nul_reasons();
   t_decode_slots();
   t_decode_capacity();
   t_decode_numbers();
