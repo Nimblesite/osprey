@@ -31,10 +31,10 @@
 
 ## 📐 Proofs
 
-- 📜 **[The spec decides](docs/specs/tooling/ProofGuard.md#who-decides).** Definitions generate the code, theorems state the spec, proofs enforce it, tests are a security blanket
+- 📜 [Specs state the intent](docs/specs/tooling/ProofGuard.md#who-decides), definitions generate the code, theorems state the spec, proofs enforce it, tests are a security blanket
+- ⚖ **Any of them can be wrong.** Spec and proof agree, code doesn't → the code is most likely wrong: investigate it. ❌ Touch the proof first ([PROOF-GUARD-SPEC-DECIDES](docs/specs/tooling/ProofGuard.md#proof-against-code-the-spec-decides-proof-guard-spec-decides))
 - 🏭 **[Correct by construction](docs/specs/tooling/MathToCode.md#correct-by-construction-correct-by-construction):** the code is generated from its proven definition. Can't be? Say why, and prove the emitted IR. Neither → explanatory only, counts for nothing
 - 🚨 [Break the code → the proof fails](docs/specs/tooling/ProofGuard.md#-invariant-what-makes-a-proof-real-). Fakes go, with every claim resting on them
-- ⚖ Proof matches the spec, code doesn't → investigate the code. ❌ Touch the proof first ([PROOF-GUARD-SPEC-DECIDES](docs/specs/tooling/ProofGuard.md#proof-against-code-the-spec-decides-proof-guard-spec-decides))
 - 🧵 One spec ID threads spec, plan, definition, theorem, code, test
 - 🧬 Counts only if [MutantKit](docs/specs/tooling/ProofGuard.md#every-proof-faces-mutantkit-proof-guard-mutantkit) passes it and [two non-authors sign it](docs/specs/tooling/ProofGuard.md#two-signatures-proof-guard-signed). CI doesn't check this yet
 - 📈 [Scores](docs/specs/tooling/ProofGuard.md#scores-proof-guard-scores): measured, never typed, [only go up](docs/specs/tooling/ProofGuard.md#the-ratchet-proof-guard-ratchet). ❌ Add or average. Every project has a [mutation score](docs/specs/tooling/ProofGuard.md#mutation-score-per-project-mutation-score)
