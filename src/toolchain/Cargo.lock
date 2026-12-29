@@ -98,6 +98,9 @@ name = "bitflags"
 version = "2.13.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "3ded4057c258ba199e2d26386d3af3780957ecaee6c4ef4041c6b4b8b97c0b06"
+dependencies = [
+ "serde_core",
+]
 
 [[package]]
 name = "bumpalo"
@@ -157,6 +160,7 @@ dependencies = [
  "castaway",
  "cfg-if",
  "itoa",
+ "serde",
  "static_assertions",
  "zmij",
 ]
@@ -1093,7 +1097,12 @@ dependencies = [
  "osprey-lean",
  "osprey-syntax",
  "osprey-types",
+ "oxc_allocator",
+ "oxc_ast",
+ "oxc_parser",
+ "oxc_span",
  "proc-macro2",
+ "quote",
  "serde",
  "serde_json",
  "syn 3.0.10",
@@ -1149,7 +1158,9 @@ dependencies = [
  "allocator-api2",
  "hashbrown 0.17.2",
  "oxc_data_structures",
+ "oxc_estree",
  "rustc-hash",
+ "serde",
 ]
 
 [[package]]
@@ -1242,6 +1253,11 @@ name = "oxc_estree"
 version = "0.161.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "4e2c5adae30b653eafa2493a7bd70e87bac1bb6b66f988a215b30bd67d8f7f0d"
+dependencies = [
+ "itoa",
+ "oxc_data_structures",
+ "zmij_ecma",
+]
 
 [[package]]
 name = "oxc_index"
@@ -1304,6 +1320,7 @@ dependencies = [
  "oxc_allocator",
  "oxc_ast_macros",
  "oxc_estree",
+ "serde",
 ]
 
 [[package]]
@@ -1318,6 +1335,7 @@ dependencies = [
  "oxc_allocator",
  "oxc_estree",
  "oxc_span",
+ "serde",
 ]
 
 [[package]]
@@ -1336,6 +1354,7 @@ dependencies = [
  "oxc_span",
  "oxc_str",
  "phf",
+ "serde",
  "unicode-id-start",
  "zmij_ecma",
 ]

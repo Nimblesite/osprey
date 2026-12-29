@@ -159,6 +159,7 @@ jobs:
             target/release/osprey
             target/release/proof-coverage
             target/release/proof-coverage-sum
+            target/release/code-rules
             src/toolchain/compiler/lib/
             src/toolchain/compiler/bin/*.a
           retention-days: 7
@@ -423,6 +424,8 @@ jobs:
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0 # the code is compared with the tree it came from
       - name: Setup Osprey toolchain (no rebuild)
         uses: ./.github/actions/setup-osprey-compiler
         with:
@@ -432,9 +435,14 @@ jobs:
         with:
           name: osprey-build
       - name: Restore artifact permissions
-        run: chmod +x target/release/osprey
+        run: chmod +x target/release/osprey target/release/proof-coverage target/release/proof-coverage-sum target/release/code-rules
       - name: Every Osprey program compiles
         run: make _check_programs
+      # [CI-CODE-RULES] No skipped, hollow or deleted test, no code that judges source by its text, no long function.
+      - name: The code keeps its rules
+        run: make _code-rules
+        env:
+          OSPREY_PREBUILT: "1"
 
   # The Rust workspace, run ONCE under llvm-cov, in four shards the coverage job
   # merges back into one report. There is no separate plain `cargo test` run: an
@@ -862,7 +870,7 @@ jobs:
         with:
           name: osprey-build
       - name: Restore artifact permissions
-        run: chmod +x target/release/osprey target/release/proof-coverage target/release/proof-coverage-sum
+        run: chmod +x target/release/osprey target/release/proof-coverage target/release/proof-coverage-sum target/release/code-rules
 
       - name: Build the wasm runtime archive
         run: make _runtime_wasm
@@ -1032,7 +1040,7 @@ jobs:
         with:
           name: osprey-build
       - name: Restore artifact permissions
-        run: chmod +x target/release/osprey target/release/proof-coverage target/release/proof-coverage-sum
+        run: chmod +x target/release/osprey target/release/proof-coverage target/release/proof-coverage-sum target/release/code-rules
 
       - name: Restore the Lean proof tools
         id: proof-tools
@@ -1083,7 +1091,7 @@ jobs:
         with:
           name: osprey-build
       - name: Restore artifact permissions
-        run: chmod +x target/release/osprey target/release/proof-coverage target/release/proof-coverage-sum
+        run: chmod +x target/release/osprey target/release/proof-coverage target/release/proof-coverage-sum target/release/code-rules
 
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:

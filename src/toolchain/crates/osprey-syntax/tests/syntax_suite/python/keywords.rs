@@ -3,44 +3,54 @@
 use super::{parsed, rejects_containing, same_ast};
 
 /// [FLAVOR-PYTHON-FUNCTIONS] A lambda's keywords go to the parameters they name.
-/// Where nothing says what a function value's parameters are called, a keyword
-/// is refused: Osprey would pass it by place (#913).
 #[test]
-fn python_binds_keywords_of_a_lambda_by_name_or_refuses_them() {
+fn python_binds_keywords_of_a_lambda_by_name() {
     for (call, by_place) in [
         ("f(b=1, a=2)", "f(2, 1)"),
         ("f(a=1, b=2)", "f(1, 2)"),
         ("f(1, b=2)", "f(1, 2)"),
     ] {
-        let program =
-            |call: &str| format!("def go() -> None:\n    f = lambda a, b: a\n    print({call})\n");
-        same_ast(
-            &parsed(&program(call)).program,
-            &parsed(&program(by_place)).program,
-        );
+        let [named, placed] = [call, by_place].map(|call| {
+            let program = format!("def go() -> None:\n    f = lambda a, b: a\n    print({call})\n");
+            parsed(&program).program
+        });
+        same_ast(&named, &placed);
     }
-    let local = "def go() -> None:\n    f = lambda a, b: a\n    print(";
-    for (source, message) in [
-        (format!("{local}f(b=1, c=2))\n"), "passes no `a` to `f`"),
-        (format!("{local}f(1, a=2))\n"), "passes `a` to `f` twice"),
-        (
-            format!("{local}f(1, 2, z=3))\n"),
-            "`f` has no parameter `z`. Its parameters are `a`, `b`.",
-        ),
-        (
-            "def go(f) -> str:\n    return f(b=1, a=2)\n".to_owned(),
-            "`f` is a function value",
-        ),
-        (
-            "f = lambda a: a\nf = lambda b: b\nprint(f(b=1))\n".to_owned(),
-            "`f` is a function value",
-        ),
-        (
-            "print(make()(b=1))\n".to_owned(),
-            "`make()` is a function value",
-        ),
-    ] {
+}
+
+/// Calls of the lambda `f(a, b)` that name a wrong set of its parameters.
+const WRONG_NAMES: [(&str, &str); 3] = [
+    ("f(b=1, c=2)", "passes no `a` to `f`"),
+    ("f(1, a=2)", "passes `a` to `f` twice"),
+    (
+        "f(1, 2, z=3)",
+        "`f` has no parameter `z`. Its parameters are `a`, `b`.",
+    ),
+];
+
+/// Calls where nothing says what the parameters are called.
+const NO_NAMES: [(&str, &str); 3] = [
+    (
+        "def go(f) -> str:\n    return f(b=1, a=2)\n",
+        "`f` is a function value",
+    ),
+    (
+        "f = lambda a: a\nf = lambda b: b\nprint(f(b=1))\n",
+        "`f` is a function value",
+    ),
+    ("print(make()(b=1))\n", "`make()` is a function value"),
+];
+
+/// [FLAVOR-PYTHON-FUNCTIONS] Where nothing says what a function value's
+/// parameters are called, a keyword is refused: Osprey would pass it by place (#913).
+#[test]
+fn python_refuses_keywords_that_name_no_parameter() {
+    for (call, message) in WRONG_NAMES {
+        let source = format!("def go() -> None:\n    f = lambda a, b: a\n    print({call})\n");
         rejects_containing(message, &[&source]);
+    }
+    for (source, message) in NO_NAMES {
+        rejects_containing(message, &[source]);
     }
 }
 

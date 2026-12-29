@@ -183,7 +183,7 @@ impl Lowerer<'_> {
         let mut callee = self.call_alias(function)?;
         let mut ran = Vec::new();
         let (arguments, named_arguments) =
-            self.keywords(node, &mut callee, (arguments, named_arguments), &mut ran)?;
+            self.keywords((node, &mut callee), (arguments, named_arguments), &mut ran)?;
         let call = self.construct_or_call(node, callee, arguments, named_arguments)?;
         Ok(after(ran, call, node))
     }
