@@ -4,7 +4,7 @@
 //! the layers beneath it and owns only the names bound since.
 
 use super::{BTreeSet, Value};
-use crate::fast_hash::FastMap as HashMap;
+use osprey_ast::fast_hash::FastMap as HashMap;
 use std::sync::Arc;
 
 /// A value map whose copies share everything bound before they were made.

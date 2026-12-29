@@ -2,7 +2,7 @@
 //! ([FLAVOR-DART-COLLECTION-ALIASES]). Past `TOLD_APART` new things, those with
 //! the same role count as one. A role says what holds a thing: which fields,
 //! whether a collection, whether the function answers it.
-use super::alias_heap::Heap;
+use super::alias_heap::{add, Heap};
 use super::alias_outliving::{rename_opened, Taken};
 use super::alias_scan::{Scan, Summary};
 use super::alias_things::{Made, Obj, Objs, Part, Thing};
@@ -51,7 +51,7 @@ impl Scan<'_> {
             taken.extend(objs.into_iter().map(|obj| (obj, one)));
         }
         let shared = Self::shared(&roles, &taken);
-        *heap = self.renamed(std::mem::take(heap), &taken);
+        *heap = self.renamed(heap, &taken);
         self.hold_elsewhere(heap, shared);
         let answers = std::mem::take(&mut summary.answers).into_iter();
         summary.answers = answers
@@ -64,7 +64,7 @@ impl Scan<'_> {
     fn roles_in(&self, heap: &Heap, answers: &Objs) -> BTreeMap<Obj, Role> {
         let mut roles: BTreeMap<Obj, Role> = BTreeMap::new();
         let is_new = |obj: &Obj| matches!(self.things.get(*obj), Thing::Made(_));
-        for ((of, part), held) in &heap.cells {
+        for ((of, part), held) in heap.cells.iter() {
             if is_new(of) {
                 let _role = roles.entry(*of).or_default();
             }
@@ -77,7 +77,7 @@ impl Scan<'_> {
             for (obj, twice) in held.iter().filter(|(obj, _)| is_new(obj)) {
                 let role = roles.entry(*obj).or_default();
                 let new = role.held_as.insert(part.clone());
-                if !new || *twice || *part == Part::Item && heap.many.contains(obj) {
+                if !new || *twice || *part == Part::Item && heap.many.contains(*obj) {
                     let _new = role.shared_as.insert(part.clone());
                 }
             }
@@ -85,7 +85,7 @@ impl Scan<'_> {
         for obj in answers.iter().filter(|obj| is_new(obj)) {
             roles.entry(*obj).or_default().is_answered = true;
         }
-        for obj in heap.kept.iter().chain(&heap.escaped) {
+        for obj in heap.kept.iter().chain(&*heap.escaped) {
             if let Some(role) = roles.get_mut(obj) {
                 role.is_kept = true;
             }
@@ -141,7 +141,7 @@ impl Scan<'_> {
             ..Role::default()
         };
         let other = self.in_role(&role, &[], false);
-        let _new = heap.kept.insert(other);
+        add(&mut heap.kept, &Objs::from([other]));
         for (part, objs) in shared {
             heap.put(&mut self.things, other, part, &objs, false);
         }

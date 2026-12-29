@@ -1,10 +1,10 @@
 //! What the methods of Dart's own collections change, keep and answer
 //! ([FLAVOR-DART-COLLECTION-ALIASES]).
 use super::alias_calls::Calls;
+use super::alias_imports::Given;
 use super::alias_literals::Runs;
 use super::alias_operands::Receiver;
 use super::alias_scan::{Point, Scan};
-use super::alias_summaries::Given;
 use super::alias_things::{Objs, Part};
 use super::alias_told::Place;
 use super::alias_types::{Value, COPIES, ITEM_OF, VIEWS};
@@ -233,7 +233,7 @@ impl<'p> Scan<'p> {
         let named = at.heap.names.values().any(held);
         let mut cells = at.heap.cells.iter();
         let kept = cells.any(|((of, _), held)| {
-            !place.objs.contains(of) && held.keys().any(|obj| items.contains(obj))
+            !place.objs.contains(*of) && held.keys().any(|obj| items.contains(*obj))
         });
         if named || kept {
             return items;

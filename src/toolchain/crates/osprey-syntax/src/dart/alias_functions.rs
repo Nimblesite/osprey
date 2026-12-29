@@ -1,8 +1,9 @@
 //! Functions as values ([FLAVOR-DART-COLLECTION-ALIASES]): what calling one may
 //! do and answer, by what is known of it.
+use super::alias_imports::{Given, Import};
 use super::alias_literals::Literal;
 use super::alias_scan::{Change, Point, Scan, Summary};
-use super::alias_summaries::{Found, Given, Import};
+use super::alias_summaries::Found;
 use super::alias_things::{Obj, Objs, Part, Thing};
 use super::alias_told::By;
 use super::alias_types::Value;
@@ -89,16 +90,16 @@ impl<'p> Scan<'p> {
                     cache: None,
                 };
                 let (objs, left) =
-                    self.apply(&literal.summary, import, by, self.near, &mut Found::at(at));
+                    self.apply(None, &literal.summary, import, by, &mut Found::at(at, 1));
                 answers.extend(objs);
                 ways.extend(left);
             } else if let Some(ids) = torn {
                 let of = at.heap.held(&mut self.things, *obj, &Part::Captured);
                 let given = Given {
-                    of: of.into_keys().collect(),
+                    of: of.keys().copied().collect(),
                     args: given.args.clone(),
                 };
-                let mut found = Found::at(at);
+                let mut found = Found::at(at, ids.len());
                 for id in ids {
                     let (objs, left) = self.run(id, &given, site, true, &mut found);
                     answers.extend(objs);

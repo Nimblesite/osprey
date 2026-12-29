@@ -1,9 +1,9 @@
 //! What a Dart program gives a field or an item, and what a new object starts
 //! as ([FLAVOR-DART-COLLECTION-ALIASES]).
 use super::alias_frames::Frame;
+use super::alias_imports::Given;
 use super::alias_members::{spelled, Member};
 use super::alias_scan::{Point, Scan};
-use super::alias_summaries::Given;
 use super::alias_things::{Obj, Objs, Part, Thing};
 use super::alias_told::{By, Cell, Place};
 use super::alias_types::{Value, ITEM_OF, STEPS};

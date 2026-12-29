@@ -15,6 +15,13 @@
 
 # Proof guard [PROOF-GUARD]
 
+## Every proof faces MutantKit [PROOF-GUARD-MUTANTKIT]
+
+🧬 **EVERY proof is exposed to [MutantKit](https://github.com/Nimblesite/mutantkit). No exceptions.** It changes the shipped code, and the proof has to fail. A proof that doesn't notice, or that can't be decided, is out until it is rewritten.
+
+- **The proof kernel stays the truth.** MutantKit fits [its spec](../language/0055-ProofKernelAndLeanBridge.md), [contracts](../language/0058-ContractsAndVerifiedCode.md) and [Datalog facts](../language/0059-CertifiedDatalogFacts.md), and never replaces or contradicts them.
+- **Not enforced yet:** CI runs MutantKit on no proof. This repository's own tools [break the code](#two-signatures-proof-guard-signed) of the signed ones. [What is missing](../../plans/tooling/mutation-testing.md).
+
 ## Rules [PROOF-GUARD-RULES]
 
 **The proof is the spec. Code that doesn't match it has a bug.** Two categories prove shipped code, and both stay:

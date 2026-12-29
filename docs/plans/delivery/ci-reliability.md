@@ -16,10 +16,10 @@ Goal: one exact, fully verified commit reaches each branch push, no parallel age
 
 ## Push protocol
 
-- **[CI-PUSH-LOCK]** Only the agent holding the TMC lock `captain:osprey` (`factory:<F>` in a factory loop) pushes; every other agent commits locally and messages the holder which commits to include.
+- **[CI-PUSH-LOCK]** During a FREEZE (a PR race or a release) only the holder of the TMC lock `captain:osprey` pushes, in a factory loop only the holder of `factory:<F>`; every other agent commits locally and sends the holder its commits. Otherwise each agent merges the branch's newest commits and pushes its own.
 - **[CI-PUSH-GREEN]** A push follows a `make ci` pass on the exact commit being pushed: `target/ci-green` equals `git rev-parse HEAD`. CI checks for a clean checkout at both ends of the run, verifies that HEAD still names the starting commit before writing approval, and finishes source validation and the dependency audit before lint and test even with parallel Make.
 - **[CI-PUSH-ONE-RUN]** No push while a CI run on the branch is queued or in progress; the only exception is the fix for that run's red, pushed after it finishes.
-- **[CI-PUSH-RED-OWNER]** The lock holder owns the run to green: on red, fix locally, run `make ci` again and push once with `git push origin "$tested:refs/heads/$branch"`.
+- **[CI-PUSH-RED-OWNER]** The lock holder, or without one whoever pushed, owns the run to green: on red, fix locally, run `make ci` again and push once with `git push origin "$tested:refs/heads/$branch"`.
 - **[CI-COMMIT-OWN-PATHS]** Commit with `git commit -- <own paths>` after checking `git diff --cached --stat`; never `add -A`, `add .` or `commit -a`, which sweep up other agents' unchecked work.
 - **[CI-SWEEP-GATES]** A lint sweep or rule change runs every gate it can affect before committing (`make _conformance-ownership`, the package's `--doctests`, `make _check_programs`, the rule's Rust tests), updates those tests in the same commit and names the passing command in the message. Goldens print values that are identical on every platform.
 - `cancel-in-progress: false` stays in `ci.yml` and in every workflow it calls (`ci-windows.yml`, `gpui.yml`, `winui.yml`).

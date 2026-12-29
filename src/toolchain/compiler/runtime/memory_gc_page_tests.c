@@ -336,11 +336,12 @@ void t_pages_stay_spread(void) {
   puts("pages spread");
 }
 
-// [MEM-BACKENDS-GC-HEAP] A page given back leaves its neighbours alone, whatever the
-// size of the system's own pages, and does not cut its map in two: Linux ends a process
-// at 65530 maps. OSPREY_TEST_OS_PAGE makes this binary act like a kernel with pages of
-// that size, which takes the whole page of its own that a call touches: 64 KiB on some
-// arm64 and POWER systems, where a 16 KiB page took three live neighbours with it.
+// [MEM-BACKENDS-GC-HEAP] A page given back takes its memory with it, unless the system's
+// own pages are larger. It leaves its neighbours alone whatever their size, and does not
+// cut its map in two: Linux ends a process at 65530 maps. OSPREY_TEST_OS_PAGE makes this
+// binary act like a kernel with pages of that size, which takes the whole page of its own
+// that a call touches: 64 KiB on some arm64 and POWER systems, where a 16 KiB page took
+// three live neighbours with it.
 static size_t g_test_os_page = 0; // 0: this system's own
 #if !defined(_WIN32)
 #include <sys/mman.h>
@@ -395,16 +396,43 @@ static int map_count(void) {
   return lines;
 }
 
+// Whether the system still holds memory for the page at `at`.
+static int page_held(uintptr_t at) {
+#if defined(__linux__)
+  unsigned char core = 0;
+  uintptr_t whole = at & ~((uintptr_t)getpagesize() - 1); // the real size, whatever the case acts like
+  CHECK(mincore((void *)whole, 1, &core) == 0);
+  return core & 1;
+#else // a page that went reads as zero, and one that stays starts with a header or a list
+  const volatile uint64_t *start = (const volatile uint64_t *)at;
+  return start[0] != 0 || start[1] != 0;
+#endif
+}
+
+// How many blocks of the crowd lie, or lay, in a page the system holds memory for.
+// The first call of a round notes the pages; their addresses keep no block alive.
+static uintptr_t g_crowd_page[CROWD];
+static int crowd_held(int note) {
+  int held = 0;
+  for (int i = 0; i < CROWD; i++) {
+    g_crowd_page[i] = note ? (uintptr_t)g_crowd[i] & ~(((uintptr_t)1 << 14) - 1) : g_crowd_page[i];
+    held += page_held(g_crowd_page[i]);
+  }
+  return held;
+}
+
 #define GIVEN_ROUNDS 4
 #define KEPT_RUN 200 // blocks side by side, about one page, that live or die together
 void pages_given_back_child(void) {
   const char *page = getenv("OSPREY_TEST_OS_PAGE");
   g_test_os_page = page ? (size_t)strtoul(page, NULL, 10) : 0;
+  int gives = sysconf(_SC_PAGESIZE) <= 1 << 14; // to a system with larger pages, none goes back
   int before = 0;
   for (int round = 0; round < GIVEN_ROUNDS; round++) {
     fill_crowd(1);
     before = before ? before : map_count();
     size_t full = osp_gc_pages();
+    CHECK(crowd_held(1) == CROWD);
     for (int i = 0; i < CROWD; i++) {
       g_crowd[i] = i / KEPT_RUN % 10 ? NULL : g_crowd[i];
     }
@@ -412,6 +440,8 @@ void pages_given_back_child(void) {
     osp_collect();
     osp_collect();
     CHECK(osp_gc_pages() < full / 2);
+    int held = crowd_held(0);
+    CHECK(gives ? held < CROWD / 2 : held == CROWD);
     for (int i = 0; i < CROWD; i++) {
       const unsigned char *body = g_crowd[i];
       CHECK(!body || (body[0] == (i & 0x7F) && body[CROWD_BYTES - 1] == (i & 0x7F)));

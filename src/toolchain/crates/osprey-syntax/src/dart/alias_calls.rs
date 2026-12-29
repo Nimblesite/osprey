@@ -1,15 +1,17 @@
 //! The code a call may run in a Dart project ([FLAVOR-DART-COLLECTION-ALIASES]).
+use super::alias_heap::add;
+use super::alias_imports::Given;
 use super::alias_literals::Runs;
 use super::alias_members::Member;
 use super::alias_operands::Receiver;
 use super::alias_scan::{Point, Scan};
-use super::alias_summaries::Given;
 use super::alias_things::{Obj, Objs, Part, Thing};
 use super::alias_told::GIVEN;
 use super::alias_types::Value;
 use super::alias_values::nowhere;
 use super::ast::{DartArg, DartExpr};
 use osprey_ast::Position;
+use std::rc::Rc;
 
 /// What a library method gives the parameters of a function literal: for the
 /// argument the literal is, how many parameters it has, and the arguments
@@ -106,9 +108,9 @@ impl<'p> Scan<'p> {
             // What is given along with them may be read once they have run.
             let bound = [(GIVEN.to_owned(), others)];
             self.scoped(&bound, at, |this, at| this.replay(&functions, at));
-            at.heap.escaped.extend(functions);
+            add(&mut at.heap.escaped, &functions);
         }
-        let escaped = at.heap.escaped.clone();
+        let escaped = Rc::clone(&at.heap.escaped);
         self.replay(&escaped, at);
     }
 
