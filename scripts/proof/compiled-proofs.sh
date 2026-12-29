@@ -232,10 +232,6 @@ verdict() {
     echo "::error::authors.txt leaves out $why, who wrote on $path"
     failed=1
   done < <(grep '^authors' "$work/signed" || true)
-  while IFS=$'\t' read -r _ proof why; do
-    echo "::error::two agents signed ${why##*.} of $proof, and it left the count without its signature lines going and a line \`# withdrawn: $why: why\` in signatures.txt"
-    failed=1
-  done < <(grep '^gone' "$work/signed" || true)
   while read -r proof; do
     echo "::error::two proof files are called $proof, so nobody can tell which one a verdict is about"
     failed=1
@@ -243,6 +239,7 @@ verdict() {
   while read -r path; do
     ! counts "$path" || { echo "::error::$path is held against a document, so it says nothing about code, and its first lines do not say that it does not count"; failed=1; }
   done < <(rows "$guard/manifest.txt" | awk -F' [|] ' '$2 == "proof" && $3 ~ /\.md$/ && $1 ~ /\.lean$/ { print $1 }')
+  : > "$work/counted"
   printf '%-28s %-46s %7s %7s  %-9s %s\n' FILE THEOREM BREAKS CAUGHT SMALL VERDICT
   while read -r proof; do
     said "$proof" > "$work/said"
@@ -257,7 +254,7 @@ verdict() {
       elif [ "$counts" = yes ] && awk -F'\t' -v proof="$proof" -v t="$theorem" '$1 == "private" && $2 == proof && $3 == t { found = 1 } END { exit !found }' "$work/signed"; then answer="pass, a step"
       elif [ "$counts" = yes ]; then
         why=$(holds "$proof" "$theorem")
-        if [ -z "$why" ]; then answer="COUNTS"; counted=$((counted + 1)); fi
+        if [ -z "$why" ]; then answer="COUNTS"; counted=$((counted + 1)); printf 'owed\t%s\t%s\n' "$proof" "$theorem" >> "$work/counted"; fi
       fi
       if [ -n "$why" ] && [ "$counts" = yes ]; then echo "::error::$proof counts, and its ${theorem##*.} does not hold up: $why"; failed=1; fi
       if [ "$answer" = pass ] && [ "$counts" = no ]; then passed=$((passed + 1)); answer="pass, not counted yet"; fi
@@ -265,6 +262,10 @@ verdict() {
     done < "$work/said"
   done < <(listed)
   echo "MutantKit judged $judged of $(listed | wc -l) proof files. $counted theorems count: it passes them, and two agents have signed. $passed more pass it and wait for that."
+  while IFS=$'\t' read -r _ proof why; do
+    echo "::error::two agents signed ${why##*.} of $proof, and it left the count without its signature lines going and a line \`# withdrawn: $why: why\` in signatures.txt"
+    failed=1
+  done < <(grep '^owed' "$work/signed" | grep -vxFf "$work/counted" || true)
   [ "$counted" -gt 0 ] || { echo "::error::no theorem counts, so this run showed nothing"; failed=1; }
   [ "$failed" = 0 ] || exit 1
 }

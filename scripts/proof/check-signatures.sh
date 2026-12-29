@@ -5,7 +5,7 @@
 #                           `private<TAB>proof<TAB>theorem` for each step that stands in a counted file. On stderr, why a signature is void.
 #                           `authors<TAB>file<TAB>sessions` where authors.txt leaves out somebody who wrote on a proof file or its code.
 #   check-signatures.sh --one NUMBER   the signature on that line of signatures.txt: `ok<TAB>hash<TAB>hash<TAB>ordinary|flags|chosen<TAB>lazy input`, or why it is void
-#                           `gone<TAB>proof<TAB>theorem` where two agents had signed and the theorem left the count without a word.
+#                           `owed<TAB>proof<TAB>theorem` for each theorem that two agents signed and nobody withdrew: the verdict has to count it.
 # It runs after compiled-proofs.sh has judged the proofs, on what that run found out: it needs their .answer files and .clean modules, and the history of the branch.
 set -euo pipefail
 root=${PROOF_ROOT:-$(cd "$(dirname "$0")/../.." && pwd)}
@@ -238,18 +238,16 @@ vouched() {
 }
 # twice_signed < signatures.txt: `path<TAB>theorem` of each theorem with the lines of two agents.
 twice_signed() { rows - | awk -F' [|] ' '!seen[$1, $3]++ && ++n[$1] == 2 { sub(/#/, "\t", $1); print $1 }'; }
-# listed_proof PATH: whether the manifest calls the file a proof that is held against code. Under any other name nobody judges it.
-listed_proof() { proof_files | grep -xF -- "$1" > /dev/null; }
-# gone: what two agents signed, on main or here, does not leave the count because a comment in the proof file says so, because the manifest
-# calls the file something else, or because the proof file or its lines went. Its signature lines go, and `# withdrawn: THEOREM: why`, in at least eight words, takes their place.
-gone() {
+# owed: each theorem that two agents signed, on main or here, and that nobody withdrew. It has to count in this run: whatever takes it out, a
+# comment, the manifest, `private`, a deletion or a lost line, is red until `# withdrawn: THEOREM: why`, in at least eight words, takes the place
+# of its signature lines.
+owed() {
   local path theorem
   { git -C "$root" show "$base:scripts/proof/proof-guard/signatures.txt" 2> /dev/null | twice_signed || true; twice_signed < "$list"; } | sort -u |
     while IFS=$'\t' read -r path theorem; do
-      if rows "$list" | awk -F' [|] ' -v name="$path#$theorem" '$1 == name { found = 1 } END { exit !found }'; then
-        [ -f "$root/$path" ] && listed_proof "$path" && counts "$path" && continue
-      elif awk -v name="$theorem" '$1 == "#" && $2 == "withdrawn:" && $3 == name ":" && NF >= 11 { found = 1 } END { exit !found }' "$list"; then continue; fi
-      printf 'gone\t%s\t%s\n' "$(basename "$path" .lean)" "$theorem"
+      if ! rows "$list" | awk -F' [|] ' -v name="$path#$theorem" '$1 == name { found = 1 } END { exit !found }' &&
+        awk -v name="$theorem" '$1 == "#" && $2 == "withdrawn:" && $3 == name ":" && NF >= 11 { found = 1 } END { exit !found }' "$list"; then continue; fi
+      printf 'owed\t%s\t%s\n' "$(basename "$path" .lean)" "$theorem"
     done
 }
 export -f vouched copied rows
@@ -260,4 +258,4 @@ proof_files | while read -r path; do
   if counts "$path" && [ -s "$verdicts/$proof.answer" ]; then sed -n "s/^private\t/private\t$proof\t/p" "$verdicts/$proof.answer"; fi
 done
 authors
-gone
+owed

@@ -174,7 +174,7 @@ A theorem counts only with two lines in [`signatures.txt`](../../../scripts/proo
 - Every run reapplies both breaks: the answer changes and the theorem turns false. Not compiling shows nothing.
 - **[PROOF-GUARD-RESTATES]** Closed by unfolding alone → both signatures end `| adds: <what it says beyond the code>`.
 - `# refused:` removes a theorem for good. Its function is unproven.
-- **Taking a signed theorem out:** delete its lines and write `# withdrawn: <theorem>: <why, eight words or more>`. Without that, CI fails, whether a comment, the manifest or a deletion took it out.
+- **Taking a signed theorem out:** delete its lines and write `# withdrawn: <theorem>: <why, eight words or more>`. Without that, CI fails, whether a comment, `private`, the manifest or a deletion took it out.
 - A session id is only a claim. The breaks carry the weight.
 
 ### Authors and squash merges [PROOF-GUARD-AUTHORS]
