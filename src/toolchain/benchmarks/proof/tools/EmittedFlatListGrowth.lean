@@ -101,15 +101,15 @@ section Run
 attribute [local irreducible] asSigned unsigned keeps wrap signedAddFast signedSubFast intLt intLe
 /-- Rewrite the word the run waits for, then run on. -/
 local macro "word " h:term : tactic =>
-  `(tactic| (rw (config := { transparency := .default }) [$h:term]; run_to_word))
+  `(tactic| (erw [$h:term]; run_to_word))
 /-- Nothing or less: 64, and nothing is multiplied. -/
 private theorem nothing_yet (cap : Int) (h : intLt (asSigned 64 cap) 1 = true)
     : run EmittedListRt.«osp_list_flat_next_cap» [.int cap] = .ok (.int 64) := by
   run_to_word
-  rw (config := { transparency := .default }) [show asSigned (Ty.int 64).bits 1 = 1 from by kernel_rfl]
+  erw [show asSigned (Ty.int 64).bits 1 = 1 from by kernel_rfl]
   word h
   word (show intLt 0 2147483647 = true from by kernel_rfl)
-  rw (config := { transparency := .default }) [show asSigned (Ty.int 64).bits 64 = 64 from by kernel_rfl]
+  erw [show asSigned (Ty.int 64).bits 64 = 64 from by kernel_rfl]
   word (show intLe 0 64 = true from by kernel_rfl)
   word (show intLt 64 2147483647 = true from by kernel_rfl)
   rfl
@@ -117,26 +117,26 @@ private theorem nothing_yet (cap : Int) (h : intLt (asSigned 64 cap) 1 = true)
 private theorem quadruples (cap : Int) (h : intLt (asSigned 64 cap) 1 = false) (h2 : intLt (asSigned 64 cap) 4096 = true)
     : run EmittedListRt.«osp_list_flat_next_cap» [.int cap] = .ok (.int (asSigned 64 cap * 4)) := by
   run_to_word
-  rw (config := { transparency := .default }) [show asSigned (Ty.int 64).bits 1 = 1 from by kernel_rfl]
+  erw [show asSigned (Ty.int 64).bits 1 = 1 from by kernel_rfl]
   word h
   obtain ⟨h0, nonneg⟩ := not_negative cap h
   word h0
   word (show intLt (asSigned (Ty.int 64).bits 4096) 0 = false from by kernel_rfl)
-  rw (config := { transparency := .default }) [unsigned_of_signed cap nonneg]
-  rw (config := { transparency := .default }) [show unsigned (Ty.int 64).bits 4096 = 4096 from by kernel_rfl]
+  erw [unsigned_of_signed cap nonneg]
+  erw [show unsigned (Ty.int 64).bits 4096 = 4096 from by kernel_rfl]
   word h2
   have small : asSigned 64 cap < 1073741824 := Int.lt_trans ((intLt_iff _ _).mp h2) (by decide)
   have kept := (shift_keeps cap nonneg small).1
   word kept.1
-  rw (config := { transparency := .default }) [unsigned_of_signed cap nonneg]
+  erw [unsigned_of_signed cap nonneg]
   word kept.2
   word (show intLt (unsigned (Ty.int 64).bits 2) 0 = false from by kernel_rfl)
   word (show intLe (Int.ofNat (Ty.int 64).bits) (unsigned (Ty.int 64).bits 2) = false from by kernel_rfl)
   have word4 := (shifted cap nonneg small).1
-  rw (config := { transparency := .default }) [word4.1]
+  erw [word4.1]
   run_to_word
   word (show intLt 0 2147483647 = true from by kernel_rfl)
-  rw (config := { transparency := .default }) [word4.2]
+  erw [word4.2]
   have ranged := (answer_in_range cap nonneg).1 ((intLt_iff _ _).mp h2)
   word ranged.1
   word ranged.2
@@ -145,18 +145,18 @@ private theorem quadruples (cap : Int) (h : intLt (asSigned 64 cap) 1 = false) (
 private theorem doubles (cap : Int) (h : intLt (asSigned 64 cap) 1 = false) (h2 : intLt (asSigned 64 cap) 4096 = false) (h3 : intLt (asSigned 64 cap) 1073741824 = true)
     : run EmittedListRt.«osp_list_flat_next_cap» [.int cap] = .ok (.int (asSigned 64 cap * 2)) := by
   run_to_word
-  rw (config := { transparency := .default }) [show asSigned (Ty.int 64).bits 1 = 1 from by kernel_rfl]
+  erw [show asSigned (Ty.int 64).bits 1 = 1 from by kernel_rfl]
   word h
   obtain ⟨h0, nonneg⟩ := not_negative cap h
   word h0
   word (show intLt (asSigned (Ty.int 64).bits 4096) 0 = false from by kernel_rfl)
-  rw (config := { transparency := .default }) [unsigned_of_signed cap nonneg]
-  rw (config := { transparency := .default }) [show unsigned (Ty.int 64).bits 4096 = 4096 from by kernel_rfl]
+  erw [unsigned_of_signed cap nonneg]
+  erw [show unsigned (Ty.int 64).bits 4096 = 4096 from by kernel_rfl]
   word h2
   word h0
   word (show intLt (asSigned (Ty.int 64).bits 1073741824) 0 = false from by kernel_rfl)
-  rw (config := { transparency := .default }) [unsigned_of_signed cap nonneg]
-  rw (config := { transparency := .default }) [show unsigned (Ty.int 64).bits 1073741824 = 1073741824 from by kernel_rfl]
+  erw [unsigned_of_signed cap nonneg]
+  erw [show unsigned (Ty.int 64).bits 1073741824 = 1073741824 from by kernel_rfl]
   word h3
   have small := (intLt_iff _ _).mp h3
   have kept := (shift_keeps cap nonneg small).2
@@ -165,10 +165,10 @@ private theorem doubles (cap : Int) (h : intLt (asSigned 64 cap) 1 = false) (h2 
   word (show intLt (unsigned (Ty.int 64).bits 1) 0 = false from by kernel_rfl)
   word (show intLe (Int.ofNat (Ty.int 64).bits) (unsigned (Ty.int 64).bits 1) = false from by kernel_rfl)
   have word2 := (shifted cap nonneg small).2
-  rw (config := { transparency := .default }) [word2.1]
+  erw [word2.1]
   run_to_word
   word (show intLt 0 2147483647 = true from by kernel_rfl)
-  rw (config := { transparency := .default }) [word2.2]
+  erw [word2.2]
   have ranged := (answer_in_range cap nonneg).2 small
   word ranged.1
   word ranged.2
@@ -178,18 +178,18 @@ private theorem doubles (cap : Int) (h : intLt (asSigned 64 cap) 1 = false) (h2 
 private theorem refuses (cap : Int) (h : intLt (asSigned 64 cap) 1 = false) (h2 : intLt (asSigned 64 cap) 4096 = false) (h3 : intLt (asSigned 64 cap) 1073741824 = false)
     : run EmittedListRt.«osp_list_flat_next_cap» [.int cap] = .ok (.int 0) := by
   run_to_word
-  rw (config := { transparency := .default }) [show asSigned (Ty.int 64).bits 1 = 1 from by kernel_rfl]
+  erw [show asSigned (Ty.int 64).bits 1 = 1 from by kernel_rfl]
   word h
   obtain ⟨h0, nonneg⟩ := not_negative cap h
   word h0
   word (show intLt (asSigned (Ty.int 64).bits 4096) 0 = false from by kernel_rfl)
-  rw (config := { transparency := .default }) [unsigned_of_signed cap nonneg]
-  rw (config := { transparency := .default }) [show unsigned (Ty.int 64).bits 4096 = 4096 from by kernel_rfl]
+  erw [unsigned_of_signed cap nonneg]
+  erw [show unsigned (Ty.int 64).bits 4096 = 4096 from by kernel_rfl]
   word h2
   word h0
   word (show intLt (asSigned (Ty.int 64).bits 1073741824) 0 = false from by kernel_rfl)
-  rw (config := { transparency := .default }) [show unsigned (Ty.int 64).bits 1073741824 = 1073741824 from by kernel_rfl]
-  rw (config := { transparency := .default }) [unsigned_of_signed cap nonneg, h3]
+  erw [show unsigned (Ty.int 64).bits 1073741824 = 1073741824 from by kernel_rfl]
+  erw [unsigned_of_signed cap nonneg, h3]
   generalize keeps BinOp.shl (Ty.int 64).bits fitsSigned (asSigned (Ty.int 64).bits cap) (asSigned (Ty.int 64).bits 1)
     = signedKept
   generalize keeps BinOp.shl (Ty.int 64).bits fitsUnsigned (asSigned 64 cap) (unsigned (Ty.int 64).bits 1)

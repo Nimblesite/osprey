@@ -5,7 +5,8 @@
 # PATH again.
 root=$(cd "$(dirname "${BASH_SOURCE[0]}")/../../.." && pwd -P)
 asked="$root/scripts/proof/asked"
-PATH=$(tr ':' '\n' <<< "$PATH" | grep -vxF -e "$asked" | paste -sd: -)
+# Every such folder comes off: a copy of this repository, as the tests make, would find this one's `lean` for the real one.
+PATH=$(tr ':' '\n' <<< "$PATH" | while IFS= read -r one; do [ -f "$one/ask.sh" ] || echo "$one"; done | paste -sd: -)
 guard="$root/scripts/proof/proof-guard"
 
 # kind FILE: what the manifest calls it: `tool` for a program of the checks, which is no evidence, or `lemmas`, or nothing.
@@ -24,6 +25,12 @@ ask() {
     lemmas) lean --run "$guard/Compiles.lean" --library "$1" ;;
     *) lean --run "$guard/Compiles.lean" "$1" ;;
   esac
+}
+
+# [PROOF-GUARD-STATED] stated FILE KIND MODULE ROOT: fails when the module that Lean wrote doesn't define and state what the file
+# does. What a gate wrote to target/ is held to it too: a broken copy that ran code would answer for the break.
+stated() {
+  case "$2:$1" in tool:* | *:*/.lake/*) ;; *) lean --run "$guard/Stated.lean" "$1" "$3" ${4:+"$4"} ;; esac
 }
 
 # [PROOF-GUARD-CONTAINED] contained FOLDER COMMAND…: runs it so that it writes only in FOLDER and starts no process, or not at all.

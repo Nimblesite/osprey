@@ -153,6 +153,7 @@ src/toolchain/benchmarks/proof/tools/WindowsDeadlineSteps.lean | lemmas | Window
 # Programs written in Lean. They prove nothing.
 scripts/proof/proof-guard/Audit.lean | tool | the auditor itself | _test_tictactoe_proof
 scripts/proof/proof-guard/Compiles.lean | tool | refuses proof files that run code while Lean compiles them | _test_tictactoe_proof
+scripts/proof/proof-guard/Stated.lean | tool | refuses a compiled module that is not its source's | _test_tictactoe_proof
 scripts/proof/proof-guard/Sampling.lean | tool | the values that Breaks.lean and Holes.lean try | _test_tictactoe_proof
 scripts/proof/proof-guard/Useless.lean | tool | the useless copies of code that Breaks.lean tries | _test_tictactoe_proof
 scripts/proof/proof-guard/Breaks.lean | tool | looks for numbers that make a theorem false on broken code | _test_tictactoe_proof

@@ -3,7 +3,7 @@
 # folder, the only one that Lean can write to, and moved from there once Lean has stopped.
 set -euo pipefail
 source "$(dirname "${BASH_SOURCE[0]}")/ask.sh"
-file="" runs="" words=() names=() places=()
+file="" runs="" base="" words=() names=() places=()
 new=$(mktemp -d)
 trap 'rm -rf "$new"' EXIT
 while [ $# -gt 0 ]; do
@@ -14,6 +14,7 @@ while [ $# -gt 0 ]; do
       words+=("$1" "$new/$1/$(basename "$2")")
       shift ;;
     --run) runs=yes words+=("$1") ;;
+    --root=*) base=${1#--root=} words+=("$1") ;;
     -*) words+=("$1") ;;
     *.lean)
       file="$(cd "$(dirname "$1")" 2> /dev/null && pwd -P)/$(basename "$1")"
@@ -28,6 +29,9 @@ kind=$(kind "$file")
 [ -z "$file" ] || ask "$file" "$kind" >&2
 if [ -n "$runs" ] && [ "$kind" = tool ]; then rm -rf "$new"; exec lean "${words[@]}"; fi
 contained "$new" lean ${words[@]+"${words[@]}"}
+for name in ${names[@]+"${names[@]}"}; do
+  case "$name" in -o/*) stated "$file" "$kind" "$new/$name" "$base" >&2 ;; esac
+done
 # Lean writes the module, and beside it `.private`, `.server` and `.ir` parts. Nothing else belongs there.
 at=0
 for name in ${names[@]+"${names[@]}"}; do

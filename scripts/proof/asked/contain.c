@@ -13,6 +13,7 @@
 #include <stddef.h>
 #include <stdio.h>
 #include <string.h>
+#include <sys/ioctl.h>
 #include <sys/prctl.h>
 #include <sys/syscall.h>
 #include <unistd.h>
@@ -58,43 +59,62 @@ static int only_writes_in(const char *folder) {
 
 #define LOAD(field) BPF_STMT(BPF_LD | BPF_W | BPF_ABS, offsetof(struct seccomp_data, field))
 #define ANSWER(value) BPF_STMT(BPF_RET | BPF_K, value)
-#define REFUSE(call) BPF_JUMP(BPF_JMP | BPF_JEQ | BPF_K, call, 0, 1), ANSWER(SECCOMP_RET_ERRNO | EPERM)
+#define REFUSED (SECCOMP_RET_ERRNO | EPERM)
+/* The C library takes this for an old kernel and does without the call, as it does with clone3, whose flags a filter can't see. */
+#define UNKNOWN (SECCOMP_RET_ERRNO | ENOSYS)
+/* The rest of the filter is for the call, when it is this one. */
+#define SKIP_UNLESS(value, steps) BPF_JUMP(BPF_JMP | BPF_JEQ | BPF_K, value, 0, steps)
+#define ALLOW(call) SKIP_UNLESS(call, 1), ANSWER(SECCOMP_RET_ALLOW)
+/* Allowed when the low half of an argument is one of the two values. The kernel reads no more than that half of any of these. */
+#define ALLOW_WITH(call, at, one, other)                                                                                       \
+  SKIP_UNLESS(call, 5), LOAD(args[at]), BPF_JUMP(BPF_JMP | BPF_JEQ | BPF_K, (__u32)(one), 1, 0),                               \
+      SKIP_UNLESS((__u32)(other), 1), ANSWER(SECCOMP_RET_ALLOW), ANSWER(REFUSED)
 
-/* The machine is asked first, so that no call goes by another machine's number. A thread is a clone that shares its process. clone3
-   hides its flags from a filter, so it is missing here and the C library uses clone. */
-static int starts_and_signals_nothing(void) {
+/* What Lean and the C library need, and no other call: a list of the harmful ones misses the next. None of these changes anything
+   that Landlock doesn't watch, but for the process itself. The machine is asked first, so that no call goes by another machine's
+   number. A thread is a clone that shares its process. */
+static int does_nothing_else(void) {
+  const __u32 mine = (__u32)getpid();
   struct sock_filter program[] = {
       LOAD(arch),
       BPF_JUMP(BPF_JMP | BPF_JEQ | BPF_K, MACHINE, 1, 0),
       ANSWER(SECCOMP_RET_KILL_PROCESS),
       LOAD(nr),
+      /* Files, which Landlock watches. */
+      ALLOW(SYS_read), ALLOW(SYS_write), ALLOW(SYS_readv), ALLOW(SYS_writev), ALLOW(SYS_pread64), ALLOW(SYS_pwrite64),
+      ALLOW(SYS_openat), ALLOW(SYS_close), ALLOW(SYS_lseek), ALLOW(SYS_fstat), ALLOW(SYS_newfstatat), ALLOW(SYS_statx),
+      ALLOW(SYS_faccessat), ALLOW(SYS_readlinkat), ALLOW(SYS_getdents64), ALLOW(SYS_getcwd), ALLOW(SYS_chdir), ALLOW(SYS_dup),
+      ALLOW(SYS_dup3), ALLOW(SYS_flock), ALLOW(SYS_fsync), ALLOW(SYS_ftruncate), ALLOW(SYS_mkdirat),
+      ALLOW(SYS_unlinkat), ALLOW(SYS_renameat2), ALLOW(SYS_statfs), ALLOW(SYS_fstatfs),
+      /* Whether it is a terminal, and closing on exec. The others can change a file that is open for reading only. */
+      ALLOW_WITH(SYS_ioctl, 1, TCGETS, FIOCLEX),
+      /* All but a request that the kernel signals another process. */
+      SKIP_UNLESS(SYS_fcntl, 5), LOAD(args[1]), BPF_JUMP(BPF_JMP | BPF_JEQ | BPF_K, F_SETOWN, 1, 0), SKIP_UNLESS(F_SETOWN_EX, 1),
+      ANSWER(REFUSED), ANSWER(SECCOMP_RET_ALLOW),
+      /* Memory. */
+      ALLOW(SYS_mmap), ALLOW(SYS_munmap), ALLOW(SYS_mprotect), ALLOW(SYS_mremap), ALLOW(SYS_madvise), ALLOW(SYS_brk),
+      /* Threads, and waiting. */
+      SKIP_UNLESS(SYS_clone, 4), LOAD(args[0]), BPF_JUMP(BPF_JMP | BPF_JSET | BPF_K, CLONE_THREAD, 0, 1), ANSWER(SECCOMP_RET_ALLOW),
+      ANSWER(REFUSED),
+      ALLOW(SYS_futex), ALLOW(SYS_set_robust_list), ALLOW(SYS_rseq), ALLOW(SYS_set_tid_address), ALLOW(SYS_sched_yield),
+      ALLOW(SYS_nanosleep), ALLOW(SYS_clock_nanosleep), ALLOW(SYS_pipe2), ALLOW(SYS_eventfd2), ALLOW(SYS_epoll_create1),
+      ALLOW(SYS_epoll_ctl), ALLOW(SYS_epoll_pwait), ALLOW(SYS_ppoll), ALLOW(SYS_restart_syscall),
+      /* Signals to itself. */
+      ALLOW(SYS_rt_sigaction), ALLOW(SYS_rt_sigprocmask), ALLOW(SYS_rt_sigreturn), ALLOW(SYS_sigaltstack),
+      ALLOW_WITH(SYS_tgkill, 0, mine, mine),
+      /* Questions about the machine and itself. */
+      ALLOW(SYS_getpid), ALLOW(SYS_getppid), ALLOW(SYS_gettid), ALLOW(SYS_getuid), ALLOW(SYS_geteuid), ALLOW(SYS_getgid),
+      ALLOW(SYS_getegid), ALLOW(SYS_getrandom), ALLOW(SYS_uname), ALLOW(SYS_sysinfo), ALLOW(SYS_getrusage),
+      ALLOW(SYS_sched_getaffinity), ALLOW(SYS_clock_gettime), ALLOW(SYS_clock_getres), ALLOW(SYS_gettimeofday),
+      ALLOW_WITH(SYS_prlimit64, 0, 0, mine),
+      /* It becomes the program it was given, and ends. */
+      ALLOW(SYS_execve), ALLOW(SYS_exit), ALLOW(SYS_exit_group),
 #if defined(__x86_64__)
-      BPF_JUMP(BPF_JMP | BPF_JGE | BPF_K, 0x40000000, 0, 1),
-      ANSWER(SECCOMP_RET_KILL_PROCESS),
-      REFUSE(SYS_fork),
-      REFUSE(SYS_vfork),
-      REFUSE(SYS_chmod),
-      REFUSE(SYS_chown),
-      REFUSE(SYS_lchown),
+      ALLOW(SYS_open), ALLOW(SYS_stat), ALLOW(SYS_lstat), ALLOW(SYS_access), ALLOW(SYS_readlink), ALLOW(SYS_dup2),
+      ALLOW(SYS_pipe), ALLOW(SYS_poll), ALLOW(SYS_select), ALLOW(SYS_mkdir), ALLOW(SYS_unlink), ALLOW(SYS_rmdir),
+      ALLOW(SYS_rename), ALLOW(SYS_arch_prctl), ALLOW(SYS_epoll_wait),
 #endif
-      REFUSE(SYS_fchmod),
-      REFUSE(SYS_fchmodat),
-      REFUSE(SYS_fchown),
-      REFUSE(SYS_fchownat),
-      REFUSE(SYS_kill),
-      REFUSE(SYS_pidfd_send_signal),
-      REFUSE(SYS_rt_sigqueueinfo),
-      REFUSE(SYS_ptrace),
-      REFUSE(SYS_process_vm_writev),
-      REFUSE(SYS_socket),
-      REFUSE(SYS_io_uring_setup),
-      BPF_JUMP(BPF_JMP | BPF_JEQ | BPF_K, SYS_clone3, 0, 1),
-      ANSWER(SECCOMP_RET_ERRNO | ENOSYS),
-      BPF_JUMP(BPF_JMP | BPF_JEQ | BPF_K, SYS_clone, 0, 3),
-      LOAD(args[0]),
-      BPF_JUMP(BPF_JMP | BPF_JSET | BPF_K, CLONE_THREAD, 1, 0),
-      ANSWER(SECCOMP_RET_ERRNO | EPERM),
-      ANSWER(SECCOMP_RET_ALLOW),
+      ANSWER(UNKNOWN),
   };
   const struct sock_fprog filter = {.len = sizeof program / sizeof *program, .filter = program};
   return prctl(PR_SET_SECCOMP, SECCOMP_MODE_FILTER, &filter);
@@ -108,7 +128,7 @@ int main(int count, char **words) {
   if (close_range(3, ~0U, 0) != 0) return fails("open files can't be closed");
   if (prctl(PR_SET_NO_NEW_PRIVS, 1, 0, 0, 0) != 0) return fails("privileges can't be given up");
   if (only_writes_in(words[1]) != 0) return fails("Linux can't keep it from writing elsewhere (Landlock, Linux 6.2)");
-  if (starts_and_signals_nothing() != 0) return fails("Linux can't keep it from starting a process (seccomp)");
+  if (does_nothing_else() != 0) return fails("Linux can't keep it to the calls that Lean needs (seccomp)");
   execvp(words[2], words + 2);
   return fails(words[2]);
 }

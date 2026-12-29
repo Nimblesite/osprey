@@ -2,7 +2,7 @@ import Lean
 import sorted_map
 /-! [MATH-CODE-TREE-AGREES] Writes the Rust program that asks the Rust generated from a tree source what Lean answers.
 
-`#tree_agree MODULE to FILE renaming "Lean=Rust,…"` samples inputs for every definition of MODULE, has Lean compute each
+`#tree_agree MODULE renaming "Lean=Rust,…"` samples inputs for every definition of MODULE, has Lean compute each
 answer, and writes a `main` that calls the generated function on the same inputs and compares. Types, constructors and
 parameters come from Lean's environment, never from the generator's own reading of the source: where the two differ, the
 Rust does not compile or does not agree.
@@ -295,10 +295,10 @@ unsafe def program (cfg : Cfg) (module : Name) (samples : Nat) : MetaM String :=
     logInfo m!"Lean refuses {refused} samples: no `Map` holds names in that order"
   return out ++ s!"fn main() -> std::process::ExitCode \{\n  let mut asked = Asked::default();\n{calls}  asked.answer()\n}\n"
 
-syntax (name := treeAgree) "#tree_agree " ident ident num " to " str " renaming " str : command
+syntax (name := treeAgree) "#tree_agree " ident ident num " renaming " str : command
 
 @[command_elab treeAgree] unsafe def elabTreeAgree : CommandElab
-  | `(#tree_agree $module $keys $samples to $file renaming $pairs) => do
+  | `(#tree_agree $module $keys $samples renaming $pairs) => do
     let env ← getEnv
     -- Every inductive type outside Lean's own that the module may speak of learns to show its values.
     for (_, data) in env.header.moduleNames.zip env.header.moduleData do
@@ -317,7 +317,7 @@ syntax (name := treeAgree) "#tree_agree " ident ident num " to " str " renaming 
       | `repeated => pure Keys.repeated
       | other => throwError "keys are sorted, unsorted or repeated, not {other}"
     let text ← liftTermElabM (program ⟨keys, names⟩ module.getId samples.getNat)
-    IO.FS.writeFile file.getString text
+    logInfo text
   | _ => throwUnsupportedSyntax
 where
   /-- Whether `data` is one of the sources: it holds the module asked for, or the module imports it and it is not Lean's. -/
