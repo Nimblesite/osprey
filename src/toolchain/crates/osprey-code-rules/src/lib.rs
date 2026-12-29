@@ -2,6 +2,7 @@
 //! cannot fail, no code that judges source by its text, and no function of 20 lines or more. Each file is parsed with
 //! its own language's parser, here and in the base tree, and a finding that is new or grew fails [CI-RULE-DEBT].
 
+pub(crate) mod asked;
 pub mod c_source;
 pub mod cli;
 pub(crate) mod compare;
@@ -9,10 +10,12 @@ mod crates;
 pub(crate) mod flow;
 mod helpers;
 mod likeness;
+mod limits;
 pub mod lines;
 mod osprey;
 mod osprey_flow;
 mod probes;
+mod reach;
 mod rust;
 mod rust_cfg;
 mod rust_flow;
@@ -26,10 +29,12 @@ mod tests_kept;
 mod tree;
 mod tree_flow;
 
+use asked::Asked;
 use crates::{Crates, Module};
-use flow::{Asked, Step};
+use flow::Step;
 use helpers::Helpers;
 use likeness::Words;
+use limits::Numbers;
 use std::collections::{BTreeMap, BTreeSet};
 use std::hash::{DefaultHasher, Hash, Hasher};
 use tests_kept::Tests;
@@ -103,6 +108,8 @@ pub(crate) struct Body {
     pub name: String,
     /// What it does, as far as the rules ask.
     pub steps: Vec<Step>,
+    /// Its parameters by their places; empty where one has no name.
+    pub params: Vec<String>,
 }
 
 /// A function that is no part of a test.
@@ -130,6 +137,10 @@ pub(crate) struct Source {
     pub constants: BTreeMap<String, u64>,
     /// The words that stand in the value of each name, or none where the file gives a name twice.
     pub values: BTreeMap<String, BTreeSet<String>>,
+    /// The numbers that its constants stand for.
+    pub numbers: Numbers,
+    /// What it takes in from modules, as `module::name`, by the names it has here.
+    pub aliases: BTreeMap<String, String>,
     /// Functions that search a text for a constant of another file, and the constant.
     pub borrowed: Vec<(String, String)>,
     /// The functions that are no part of a test.
@@ -181,16 +192,25 @@ impl Source {
     }
 
     /// Keeps a function that tests may ask through, and notes its assertions that ask nothing.
-    pub(crate) fn helper(&mut self, name: &str, steps: Vec<Step>) {
+    pub(crate) fn helper(&mut self, name: &str, params: Vec<String>, steps: Vec<Step>) {
         self.note(Rule::HollowAssertion, name, flow::hollow(&steps));
         let name = name.to_owned();
-        self.helpers.push(Body { name, steps });
+        self.helpers.push(Body {
+            name,
+            steps,
+            params,
+        });
     }
 
     /// Notes what a test's steps give away, and keeps them.
     pub(crate) fn test(&mut self, name: String, steps: Vec<Step>) {
         self.note(Rule::SkippedTest, &name, flow::skips(&steps));
-        self.tests.push(Body { name, steps });
+        let params = Vec::new();
+        self.tests.push(Body {
+            name,
+            steps,
+            params,
+        });
     }
 }
 
@@ -359,8 +379,8 @@ impl Tree {
 /// Adds what each of `bodies` asks.
 fn keep(tests: &mut Tests, (path, source): (&str, &Source), bodies: &[Body], known: &Known<'_>) {
     for body in bodies {
-        let mut asked = Asked::by(&body.steps, path, &known.helpers);
-        asked.know(&source.values);
+        let mut asked = Asked::by(body, path, &known.helpers);
+        asked.know(source);
         let key = (path.to_owned(), body.name.clone());
         tests.entry(key).or_default().add(&asked);
     }

@@ -1,7 +1,8 @@
 //! [CI-CODE-RULES] The steps of a JavaScript or TypeScript function.
 
 use crate::flow::{self, Claim, Step};
-use crate::script::{field, is_function, kind, Script};
+use crate::limits::Given;
+use crate::script::{field, is_function, kind, property, Script};
 use crate::term::{differ, holds, same, Term};
 use crate::tree::{children, list, Dialect, Lets};
 use crate::tree_flow;
@@ -23,7 +24,8 @@ struct Flow {
 impl Flow {
     fn lower(&mut self, node: &Value) -> Vec<Step> {
         match kind(node) {
-            "FunctionDeclaration" | "ClassDeclaration" => Vec::new(),
+            "FunctionDeclaration" => vec![Step::Owns(property(field(node, "id")))],
+            "ClassDeclaration" => Vec::new(),
             "FunctionExpression" | "ArrowFunctionExpression" => {
                 vec![Step::Closure(self.lower(field(node, "body")))]
             }
@@ -36,7 +38,10 @@ impl Flow {
             "VariableDeclarator" => self.bind(node),
             "ExpressionStatement" => self.statement(node),
             "CallExpression" => self.call(node),
-            "ForOfStatement" | "ForInStatement" | "WhileStatement" => self.repeated(node),
+            "BreakStatement" | "ContinueStatement" => vec![Step::Next],
+            "ForOfStatement" | "ForInStatement" | "WhileStatement" | "ForStatement" => {
+                self.repeated(node)
+            }
             _ => self.inside(node),
         }
     }
@@ -49,24 +54,26 @@ impl Flow {
 
     fn repeated(&mut self, node: &Value) -> Vec<Step> {
         let times = match kind(node) {
-            "WhileStatement" => u64::from(!self.never(node)),
+            "WhileStatement" | "ForStatement" => self.never(node).then_some(0),
             _ => self.cases(field(node, "right")),
         };
         let mut steps = tree_flow::all(
-            ["right", "test"].map(|key| field(node, key)).into_iter(),
+            ["init", "right", "test"]
+                .map(|key| field(node, key))
+                .into_iter(),
             |own| self.lower(own),
         );
         steps.push(Step::Loop(times, self.lower(field(node, "body"))));
         steps
     }
 
-    /// How many things a list written out has, or 1 when nobody can say.
-    fn cases(&self, list_of: &Value) -> u64 {
+    /// How many things a list written out has, or none when nobody can say.
+    fn cases(&self, list_of: &Value) -> Option<u64> {
         let known = Script
             .name(list_of)
             .and_then(|name| self.sizes.get(name))
             .copied();
-        known.or_else(|| written(list_of)).unwrap_or(1)
+        known.or_else(|| written(list_of))
     }
 
     fn never(&self, node: &Value) -> bool {
@@ -136,7 +143,7 @@ impl Flow {
     fn bind(&mut self, node: &Value) -> Vec<Step> {
         let value = field(node, "init");
         if is_function(value) {
-            return Vec::new();
+            return vec![Step::Owns(property(field(node, "id")))];
         }
         let steps = self.lower(value);
         if let (Some(name), true) = (Script.name(field(node, "id")), value.is_object()) {
@@ -162,15 +169,28 @@ impl Flow {
             }
             _ => steps.extend(given),
         }
-        steps.push(self.asked(node, &path, &args));
+        steps.extend(self.asked(node, &path, &args));
         steps
     }
 
-    fn asked(&mut self, node: &Value, path: &[String], args: &[&Value]) -> Step {
+    fn asked(&mut self, node: &Value, path: &[String], args: &[&Value]) -> Vec<Step> {
         let step = self.asks(node, path, args);
+        let given = |name: &String| {
+            let args = args.iter().map(|arg| self.lets.term(&Script, arg));
+            Step::Gives(Given::of(name.clone(), args.collect()))
+        };
+        let called = [&step].into_iter().filter_map(|step| match step {
+            Step::Call(name) => Some(given(name)),
+            _ => None,
+        });
+        let steps = called
+            .collect::<Vec<_>>()
+            .into_iter()
+            .chain([step.clone()])
+            .collect();
         let values = args.iter().copied().chain(expected_of(node));
         self.lets.ran_all(&Script, values);
-        step
+        steps
     }
 
     fn asks(&self, node: &Value, path: &[String], args: &[&Value]) -> Step {
@@ -222,6 +242,9 @@ fn asserted(name: &str, terms: &[Term]) -> Step {
         ("fail", _) => Step::Throw,
         ("ok" | "assert" | "isTrue", [first, ..]) if truthy(first) => Step::Hollow,
         ("ok" | "assert" | "isTrue", [first, ..]) => holds(first),
+        ("closeTo" | "approximately", [a, b, off, ..]) => {
+            Step::Asks(Claim::of(&[a, b, off], true).within(a, true, off))
+        }
         (name, [a, b, ..]) if name.starts_with("not") => differ(a, b),
         (_, [a, b, ..]) => same(a, b),
         _ => Step::Asks(Claim::of(&terms.iter().collect::<Vec<_>>(), false)),
@@ -247,6 +270,17 @@ fn expected_of(node: &Value) -> Option<&Value> {
     }
 }
 
+/// The operator that a matcher stands for.
+fn compared(matcher: &str) -> Option<&'static str> {
+    match matcher {
+        "toBeLessThan" => Some("<"),
+        "toBeLessThanOrEqual" => Some("<="),
+        "toBeGreaterThan" => Some(">"),
+        "toBeGreaterThanOrEqual" => Some(">="),
+        _ => None,
+    }
+}
+
 /// What `expect(actual).matcher(wanted)` asks.
 fn matched(matcher: &str, negated: bool, actual: &Term, wanted: Option<&Term>) -> Step {
     match wanted {
@@ -255,6 +289,11 @@ fn matched(matcher: &str, negated: bool, actual: &Term, wanted: Option<&Term>) -
             same(actual, wanted)
         }
         _ if actual.is_closed() || actual.holds() => Step::Hollow,
+        Some(wanted) if compared(matcher).is_some() => {
+            let sides = (actual.clone(), wanted.clone());
+            let term = compared(matcher).and_then(|op| Term::between(op, sides.0, sides.1));
+            holds(&term.unwrap_or(Term::Bool(false)))
+        }
         _ => {
             let matcher = Term::Literal(matcher.to_owned());
             let all: Vec<&Term> = [actual, &matcher].into_iter().chain(wanted).collect();

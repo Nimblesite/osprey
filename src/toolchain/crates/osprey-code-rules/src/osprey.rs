@@ -5,7 +5,7 @@ use crate::lines::code_lines;
 use crate::osprey_flow::Flow;
 use crate::term::Term;
 use crate::tree::{children, list, text, Dialect};
-use crate::{tree_flow, Rule, Source};
+use crate::{limits, tree_flow, Rule, Source};
 use osprey_ast::to_json::rendered;
 use serde_json::Value;
 
@@ -190,7 +190,10 @@ impl Reader {
                 self.function(node, field(node, "value"), first, end);
             }
             "Namespace" | "Module" => self.statements(list(node, "body"), end),
-            _ => self.expression(node, first, end),
+            _ => {
+                self.constant(node);
+                self.expression(node, first, end);
+            }
         }
     }
 
@@ -205,9 +208,20 @@ impl Reader {
             self.out.ship(name, parts, &steps);
         }
         if self.testing || self.supports {
-            self.out.helper(name, steps);
+            let given = [list(node, "parameters"), list(body, "parameters")].concat();
+            let params = given.iter().map(|one| text(one, "name").to_owned());
+            self.out.helper(name, params.collect(), steps);
         }
         self.calls(body);
+    }
+
+    /// `let tolerance = 0.001` at the top of a file.
+    fn constant(&mut self, node: &Value) {
+        if let Some(Term::Literal(value)) = Osprey.literal(field(node, "value")) {
+            let number = limits::number(&value);
+            let name = text(node, "name").to_owned();
+            self.out.numbers.extend(number.map(|number| (name, number)));
+        }
     }
 
     /// The lines from `first` on that hold code, without the braces that close what stands around them.

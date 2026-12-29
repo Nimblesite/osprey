@@ -1,9 +1,10 @@
 //! [CI-CODE-RULES] Every test of the base is still there, by its name, and asks as much as it did.
 
+use crate::asked::{Asked, Count};
 use crate::compare::Moved;
-use crate::flow::{Asked, Count};
+use crate::reach::Reach;
 use crate::subjects::{Owed, Subjects};
-use crate::Tree;
+use crate::{limits, Tree};
 use std::collections::{BTreeMap, BTreeSet};
 
 /// What each test asks, by its file and its name. Tests that share both count as one.
@@ -14,6 +15,7 @@ pub(crate) fn lost(before: &Tree, now: &Tree, moved: &Moved) -> Vec<String> {
     let new: BTreeMap<&str, &str> = moved.iter().map(|(new, old)| (&**old, &**new)).collect();
     let mut fresh = fresh(before, now, moved);
     let subjects = Subjects::of(before, now, moved);
+    let reach = Reach::of(before, now, moved);
     let mut twins = twins(missing(before, now, &new), &mut fresh);
     let mut lost: Vec<String> = cut(before, now, moved, &subjects).collect();
     for ((file, name), asked) in &before.tests {
@@ -24,6 +26,8 @@ pub(crate) fn lost(before: &Tree, now: &Tree, moved: &Moved) -> Vec<String> {
         let same = now.tests.get(&(place.to_owned(), name.clone()));
         let left = same.or_else(|| twins.remove(&(file, name)));
         let owed = subjects.owed(asked, |new, free| replaced(&mut fresh, new, free));
+        lost.extend(left.and_then(|left| looser(place, name, asked, left)));
+        lost.extend(left.and_then(|left| reach.lost((place, name), asked, left)));
         lost.extend(kept((place, name), asked, owed, left, &mut fresh));
     }
     lost
@@ -100,7 +104,7 @@ fn rest<'t>(
         })
     })
     .or_else(|| taken(fresh, |place, _, _| place == file))
-    .filter(|left| left.asks()[0].0 > 0)
+    .filter(|left| left.asks()[0].all > 0)
 }
 
 fn gone(file: &str, name: &str) -> String {
@@ -160,7 +164,7 @@ fn spread(asked: &Asked, fresh: &Fresh<'_>) -> bool {
             .iter()
             .any(|(_, new)| new.claims().any(|other| other == claim))
     };
-    asked.asks()[0].0 > 0 && asked.claims().count() > 0 && asked.claims().all(said)
+    asked.asks()[0].all > 0 && asked.claims().count() > 0 && asked.claims().all(said)
 }
 
 /// The functions of the tests that ask less than they did, by themselves and with what they call.
@@ -174,21 +178,49 @@ fn cut<'t>(
         let old = moved.get(file).unwrap_or(file).clone();
         let asked = before.helpers.get(&(old, name.clone()))?;
         let owed = subjects.rest(asked);
-        weaker(file, name, owed.of(asked), left)
+        weaker(file, name, owed.of(asked), left).or_else(|| looser(file, name, asked, left))
     })
 }
 
 /// Whether `now` asks as much as `owed`. A question may move into a function that the test calls, or out of it: only one
 /// that is lost both by itself and with those functions is lost.
 fn enough(owed: [Count; 2], now: &Asked) -> bool {
-    let held = |(old, left): (Count, Count)| left.0 >= old.0 && left.1 >= old.1;
+    let held = |(old, left): (Count, Count)| left.holds(old);
     owed.into_iter().zip(now.asks()).any(held)
 }
 
 fn weaker(file: &str, name: &str, owed: [Count; 2], now: &Asked) -> Option<String> {
     let [_, old] = owed;
     let [_, left] = now.asks();
-    (!enough(owed, now)).then(|| {
-        format!("FAIL {file}: {name}: this test asked {} things and pinned {} values down, now {} and {}. Never weaken a test [CI-CODE-RULES]", old.0, old.1, left.0, left.1)
-    })
+    let why = if left.all >= old.all && left.exact >= old.exact {
+        format!("{} of its questions were asked whatever happens, now {}: the others stand under a condition, or in a loop that may meet nothing. Ask them outside it", old.sure, left.sure)
+    } else {
+        format!(
+            "this test asked {} things and pinned {} values down, now {} and {}",
+            old.all, old.exact, left.all, left.exact
+        )
+    };
+    (!enough(owed, now)).then(|| failed(file, name, &why))
+}
+
+fn failed(file: &str, name: &str, why: &str) -> String {
+    format!("FAIL {file}: {name}: {why}. Never weaken a test [CI-CODE-RULES]")
+}
+
+/// The tests that say something else than they did, by their files, for a reader to judge: no parser knows whether a new
+/// answer is the right one, or whether another input is as hard.
+pub(crate) fn changed(before: &Tree, now: &Tree, moved: &Moved) -> Vec<String> {
+    let differs = |((file, name), asked): (&(String, String), &Asked)| {
+        let was = moved.get(file).unwrap_or(file).clone();
+        let old = before.tests.get(&(was, name.clone()))?;
+        let gone = old.said.difference(&asked.said).count();
+        (gone > 0).then(|| format!("READ {file}: {name}: {gone} of its {} questions have another answer or input than on the base. A reader decides whether that is right [CI-CODE-RULES]", old.said.len()))
+    };
+    now.tests.iter().filter_map(differs).collect()
+}
+
+/// Whether an answer may be further off than before.
+fn looser(file: &str, name: &str, old: &Asked, now: &Asked) -> Option<String> {
+    let why = "an answer that this test refused passes it now: a number that it compares with is looser, or no longer written out";
+    limits::looser(&old.limits, &now.limits).then(|| failed(file, name, why))
 }

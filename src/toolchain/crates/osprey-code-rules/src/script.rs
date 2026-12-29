@@ -5,7 +5,7 @@ use crate::lines::code_lines;
 use crate::script_flow::body;
 use crate::term::Term;
 use crate::tree::{children, list, text, Dialect};
-use crate::{tree_flow, Rule, Source};
+use crate::{limits, tree_flow, Rule, Source};
 use serde_json::Value;
 
 pub(super) struct Script;
@@ -109,7 +109,7 @@ fn path_name(node: &Value) -> String {
     path(node).pop().unwrap_or_default()
 }
 
-fn property(node: &Value) -> String {
+pub(super) fn property(node: &Value) -> String {
     let name = text(node, "name");
     if name.is_empty() {
         text(node, "value").to_owned()
@@ -222,10 +222,27 @@ impl Reader {
         if self.testing && !named.is_empty() && value.is_object() && !is_function(value) {
             let text = self.text(value).to_owned();
             self.out.value(named.clone(), &text);
+            let number = limits::number(&text).map(|number| (named.clone(), number));
+            self.out.numbers.extend(number);
+        }
+        if kind(node) == "ImportDeclaration" {
+            self.takes(node);
         }
         let title = title(node);
         for child in children(node) {
             self.visit_child(child, title.as_deref(), &named);
+        }
+    }
+
+    /// Notes what the names stand for that `import { adds as own } from "./sums.ts"` takes in.
+    fn takes(&mut self, node: &Value) {
+        let from = property(field(node, "source"));
+        let from = from.rsplit('/').next().unwrap_or_default();
+        let from = from.split('.').next().unwrap_or_default();
+        for one in list(node, "specifiers") {
+            let [new, old] = ["local", "imported"].map(|key| property(field(one, key)));
+            let old = if old.is_empty() { new.clone() } else { old };
+            drop(self.out.aliases.insert(new, format!("{from}::{old}")));
         }
     }
 
@@ -251,7 +268,8 @@ impl Reader {
         self.out.measure(name, self.length(node));
         let steps = body(node);
         if self.testing {
-            self.out.helper(name, steps);
+            let params = list(node, "params").iter().map(property).collect();
+            self.out.helper(name, params, steps);
         } else {
             let own = self.text(field(node, "body")).to_owned();
             let head = self.text(node).strip_suffix(&own).unwrap_or_default();
