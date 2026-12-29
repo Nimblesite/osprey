@@ -90,15 +90,11 @@
 
 ## 🤝 Agents together (Too Many Cooks) [TMC-SYNC]
 
-- 🏷 Name = repo + harness + number: `OspreyClaude1`, `OspreyCodex1`, `OspreyPi1`. Register each pi, and delete its identity when it exits
-- 🔄 Read TMC every turn and at least every 5 minutes, also while you wait on CI or a long command
-- 🗒 Your `plan`: `<skill> <step>: <what> @ <SHA>`. Step finished → tell the captain `STEP <skill>/<step> <name> PASS|FAIL|DONE @ <SHA>`
-- 🧑‍✈️ Captain = holder of the lock `captain:osprey` (`factory:<F>` in a factory loop). No captain → take the lock and set the plan
-- 🚢 Only the captain pushes; everyone else commits locally and sends the SHA ([CI-PUSH-LOCK])
-- 🧭 The captain's `plan` is the process state: `goal` = `<skill> PR #<n> @ <SHA>`, `current_task` = `<step> | open: <unclaimed jobs> | next: <step>`
-- 🙋 Joining midway → `status`, read the captain's plan and last `GO`, claim an `open:` job with `STEP <skill>/<step> <name> CLAIM <job>` and start. Nothing open → ACK, and the captain gives you a job within 5 minutes
-- 🚦 Only the captain moves the group on, with `GO <skill>/<step> @ <SHA>` once every agent has reported. ❌ Run ahead, ❌ lag. Silent for 15 minutes → one ping, then the work is reassigned
-- 📨 Need something from another repository's agent → keep demanding it on TMC until you have it
+- 🏷 Name = repo + harness + number: `OspreyClaude1`, `OspreyPi1`. Delete a pi's identity when it exits
+- 🔄 Read TMC every turn and at least every 5 minutes
+- 🧑‍✈️ Captain = holder of the lock `captain:osprey` (`factory:<F>` in a factory loop). Its `plan` lists the step and the `open:` jobs
+- 🙋 Claim an `open:` job before you start it: `STEP <skill>/<step> <name> CLAIM <job>`. Finished → `PASS|FAIL|DONE @ <SHA>`
+- 🚦 Next step only on the captain's `GO <skill>/<step> @ <SHA>`
 
 ## 🚥 CI and releases
 
