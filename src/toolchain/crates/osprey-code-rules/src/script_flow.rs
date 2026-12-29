@@ -1,20 +1,26 @@
 //! [CI-CODE-RULES] The steps of a JavaScript or TypeScript function.
 
-use crate::flow::{self, judged, Claim, Step};
+use crate::flow::{self, judged, Step};
 use crate::limits::Given;
 use crate::script::{field, is_function, kind, property, Script};
+use crate::script_asks::{asserted, expected_of, matched};
+use crate::script_own::{bare, Own};
 use crate::script_shape;
 use crate::shape::{Shape, Shapes, Shows};
-use crate::term::{differ, holds, same, Term};
+use crate::term::Term;
 use crate::tree::{children, list, names, text, Dialect, Lets};
 use crate::tree_flow::{self, all_names, sets};
 use serde_json::Value;
 use std::collections::HashMap;
+use std::rc::Rc;
 
-/// The steps of a function's body.
-pub(super) fn body(function: &Value) -> Vec<Step> {
+/// The steps of a function's body, in a file that has names of its `own`.
+pub(super) fn body(function: &Value, own: &Rc<Own>) -> Vec<Step> {
+    let mut flow = Flow {
+        own: Rc::clone(own),
+        ..Flow::default()
+    };
     let own = field(function, "body");
-    let mut flow = Flow::default();
     let mut steps = Vec::new();
     if is_generator(function) {
         steps.push(Step::Later);
@@ -29,6 +35,7 @@ pub(super) fn body(function: &Value) -> Vec<Step> {
 
 #[derive(Default)]
 struct Flow {
+    own: Rc<Own>,
     lets: Lets,
     shapes: Shapes,
     /// The lengths of the lists that names stand for.
@@ -44,11 +51,12 @@ impl Flow {
         match kind(node) {
             "FunctionDeclaration" => vec![Step::Owns(property(field(node, "id")))],
             "ClassDeclaration" => Vec::new(),
-            "FunctionExpression" | "ArrowFunctionExpression" => vec![self.function(node)],
+            "FunctionExpression" | "ArrowFunctionExpression" => {
+                tree_flow::handed(vec![self.function(node)])
+            }
             "AwaitExpression" => self.waited(node),
             "IfStatement" | "ConditionalExpression" => self.branch(node),
             "LogicalExpression" => self.connective(node),
-            "BreakStatement" | "ContinueStatement" => vec![Step::Next],
             "ForOfStatement" | "ForInStatement" | "WhileStatement" | "ForStatement" => {
                 self.repeated(node)
             }
@@ -74,10 +82,12 @@ impl Flow {
         match kind(node) {
             "ReturnStatement" => self.returned(node),
             "ThrowStatement" => self.then(node, vec![Step::Throw]),
+            "BreakStatement" | "ContinueStatement" => vec![Step::Next],
             "TryStatement" => self.attempt(node),
             "SwitchStatement" => self.switch(node),
             "ExpressionStatement" => self.statement(node),
             "CallExpression" => self.call(node),
+            "NewExpression" => self.make(node),
             _ => self.inside(node),
         }
     }
@@ -136,7 +146,10 @@ impl Flow {
     /// The steps of `node`, whose call the test waits for where it is `awaited`.
     fn awaiting(&mut self, awaited: bool, node: &Value) -> Vec<Step> {
         self.awaited = awaited;
-        let steps = self.lower(node);
+        let steps = match bare(node) {
+            own if is_function(own) => vec![self.function(own)],
+            _ => self.lower(node),
+        };
         self.awaited = false;
         steps
     }
@@ -187,7 +200,7 @@ impl Flow {
         steps
     }
 
-    /// A `catch` that neither throws nor asserts drops what the block found.
+    /// A `catch` that neither throws nor asserts drops what the block found, and so does a `finally` that leaves.
     fn attempt(&mut self, node: &Value) -> Vec<Step> {
         let tried = self.lower(field(node, "block"));
         let handler = self.lower(field(node, "handler"));
@@ -199,8 +212,29 @@ impl Flow {
             vec![Step::Closure(tried)]
         };
         steps.push(Step::When(handler));
-        steps.extend(self.lower(field(node, "finalizer")));
+        let last = self.lower(field(node, "finalizer"));
+        if flow::leaves(&last) {
+            steps = vec![Step::Dropped(steps)];
+        }
+        steps.extend(last);
         steps
+    }
+
+    /// `new Promise(…)` runs its function at once. What another class does with one is its own business.
+    fn make(&mut self, node: &Value) -> Vec<Step> {
+        let args = list(node, "arguments").iter();
+        let given = tree_flow::all(args, |arg| self.awaiting(false, arg));
+        if text(field(node, "callee"), "name") == "Promise" {
+            given
+        } else {
+            tree_flow::handed(given)
+        }
+    }
+
+    /// The value inside `expect(value).not.toBe(…)`.
+    fn expected<'v>(&self, node: &'v Value) -> Option<&'v Value> {
+        let (path, _) = Script.call(node)?;
+        expected_of(node).filter(|_| self.own.expects(&path))
     }
 
     fn declare(&mut self, node: &Value) -> Vec<Step> {
@@ -278,7 +312,7 @@ impl Flow {
 
     fn asked(&mut self, node: &Value, path: &[String], args: &[&Value]) -> Vec<Step> {
         let step = self.asks(node, path, args);
-        let values: Vec<&Value> = args.iter().copied().chain(expected_of(node)).collect();
+        let values: Vec<&Value> = args.iter().copied().chain(self.expected(node)).collect();
         let about = all_names(&Script, values.iter().copied());
         let mut steps = match &step {
             Step::Call(name) => {
@@ -307,12 +341,12 @@ impl Flow {
     /// What an assertion of the language asks about. The text that it fails with is no part of that.
     fn shown(&self, node: &Value, path: &[String], args: &[&Value]) -> Step {
         let name = path.last().map_or("", String::as_str);
-        let places = if expected_of(node).is_none() && ALONE.contains(&name) {
+        let places = if self.expected(node).is_none() && ALONE.contains(&name) {
             1
         } else {
             2
         };
-        let asked = expected_of(node).into_iter().chain(args.iter().copied());
+        let asked = self.expected(node).into_iter().chain(args.iter().copied());
         let shapes = asked.take(places);
         Step::Shows(Shows::of(
             shapes.map(|one| script_shape::of(&self.shapes, one)),
@@ -323,11 +357,11 @@ impl Flow {
         let name = path.last().map_or("", String::as_str);
         let term = |value: &Value| self.lets.term(&Script, value);
         let terms: Vec<Term> = args.iter().map(|arg| term(arg)).collect();
-        if let Some(actual) = expected_of(node) {
+        if let Some(actual) = self.expected(node) {
             let negated = path.iter().any(|part| part == "not");
             return matched(name, negated, &term(actual), terms.first());
         }
-        if path.iter().any(|part| part.starts_with("assert")) {
+        if self.own.asserts(path) {
             asserted(name, &terms)
         } else {
             Step::Call(name.to_owned())
@@ -407,70 +441,4 @@ fn is_unawaited(node: &Value) -> bool {
 fn written(node: &Value) -> Option<u64> {
     (kind(node) == "ArrayExpression")
         .then(|| u64::try_from(list(node, "elements").len()).unwrap_or(u64::MAX))
-}
-
-/// What `assert.name(…)` asks.
-fn asserted(name: &str, terms: &[Term]) -> Step {
-    match (name, terms) {
-        ("fail", _) => Step::Throw,
-        ("ok" | "assert" | "isTrue", [first, ..]) if truthy(first) => Step::Hollow,
-        ("ok" | "assert" | "isTrue", [first, ..]) => holds(first),
-        ("closeTo" | "approximately", [a, b, off, ..]) => {
-            Step::Asks(Claim::of(&[a, b, off], true).within(a, true, off))
-        }
-        (name, [a, b, ..]) if name.starts_with("not") => differ(a, b),
-        (_, [a, b, ..]) => same(a, b),
-        _ => Step::Asks(Claim::of(&terms.iter().collect::<Vec<_>>(), false)),
-    }
-}
-
-fn truthy(term: &Term) -> bool {
-    matches!(term, Term::Literal(text) if !matches!(text.as_str(), "" | "0" | "null"))
-}
-
-/// The value inside `expect(value).not.toBe(…)`; none for `expect(value)` alone, which asks nothing.
-fn expected_of(node: &Value) -> Option<&Value> {
-    let mut object = field(field(node, "callee"), "object");
-    while kind(object) == "MemberExpression" {
-        object = field(object, "object");
-    }
-    let (path, args) = Script.call(object)?;
-    let expects = path.first().is_some_and(|name| name.starts_with("expect"));
-    if expects {
-        args.first().copied()
-    } else {
-        expected_of(object)
-    }
-}
-
-/// The operator that a matcher stands for.
-fn compared(matcher: &str) -> Option<&'static str> {
-    match matcher {
-        "toBeLessThan" => Some("<"),
-        "toBeLessThanOrEqual" => Some("<="),
-        "toBeGreaterThan" => Some(">"),
-        "toBeGreaterThanOrEqual" => Some(">="),
-        _ => None,
-    }
-}
-
-/// What `expect(actual).matcher(wanted)` asks.
-fn matched(matcher: &str, negated: bool, actual: &Term, wanted: Option<&Term>) -> Step {
-    match wanted {
-        Some(wanted) if negated => differ(actual, wanted),
-        Some(wanted) if matches!(matcher, "toBe" | "toEqual" | "toStrictEqual") => {
-            same(actual, wanted)
-        }
-        _ if actual.is_closed() || actual.holds() => Step::Hollow,
-        Some(wanted) if compared(matcher).is_some() => {
-            let sides = (actual.clone(), wanted.clone());
-            let term = compared(matcher).and_then(|op| Term::between(op, sides.0, sides.1));
-            holds(&term.unwrap_or(Term::Bool(false)))
-        }
-        _ => {
-            let matcher = Term::Literal(matcher.to_owned());
-            let all: Vec<&Term> = [actual, &matcher].into_iter().chain(wanted).collect();
-            Step::Asks(Claim::of(&all, false))
-        }
-    }
 }

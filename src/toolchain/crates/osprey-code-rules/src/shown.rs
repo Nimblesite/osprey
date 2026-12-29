@@ -16,24 +16,44 @@ const DEPTH: usize = 4;
 struct Shown {
     own: u64,
     made: u64,
+    /// How many of all these are asked whatever happens.
+    direct: u64,
+    /// The ones of these that are about the answer itself.
+    direct_own: u64,
 }
 
 impl Shown {
-    fn add(&mut self, own: bool) {
+    fn add(&mut self, own: bool, direct: bool) {
         let count = if own { &mut self.own } else { &mut self.made };
         *count = count.saturating_add(1);
+        self.direct = self.direct.saturating_add(u64::from(direct));
+        self.direct_own = self.direct_own.saturating_add(u64::from(direct && own));
+    }
+
+    const fn all(self) -> u64 {
+        self.own.saturating_add(self.made)
+    }
+
+    /// Why `self` asks less about the function `name` than `old` did.
+    fn less(self, old: Self, name: &str) -> Option<String> {
+        if self.own < old.own && self.made > old.made {
+            return Some(format!("asked about the answer of the shipped {name} itself, and now about something made from it or from another answer of {name}, which may be right where the answer is wrong. Compare the answer with the right one, written out"));
+        }
+        let own_hidden = self.own >= old.own && self.direct_own < old.direct_own;
+        let hidden = self.all() >= old.all() && self.direct < old.direct;
+        (own_hidden || hidden).then(|| format!("asked about the shipped {name} whatever happens, and now under a condition, in a loop that may meet nothing, or in a function that nobody may call. Ask it outside that"))
     }
 }
 
-/// The shipped function that `now` asks less about than `old` did, and more about what is made from its answer.
-pub(crate) fn wrapped<'t>(
+/// Why `after` asks less about a shipped function than `before` did, with as many questions.
+pub(crate) fn less<'t>(
     before: (&Names<'t>, &str, &Asked),
     after: (&Names<'t>, &str, &Asked),
-) -> Option<&'t str> {
+) -> Option<String> {
     let [old, new] = [before, after].map(|(names, file, asked)| Tally::of(names, file, asked));
     old.into_iter().find_map(|(name, was)| {
         let is = new.get(name).copied().unwrap_or_default();
-        (is.own < was.own && is.made > was.made).then_some(name)
+        is.less(was, name)
     })
 }
 
@@ -43,6 +63,8 @@ struct Tally<'n, 't> {
     found: BTreeMap<&'t str, Shown>,
     /// The functions whose answers stand on both sides of the question that is read.
     itself: BTreeSet<&'t str>,
+    /// Whether it is asked whatever happens.
+    direct: bool,
 }
 
 impl<'n, 't> Tally<'n, 't> {
@@ -51,18 +73,23 @@ impl<'n, 't> Tally<'n, 't> {
             names,
             found: BTreeMap::new(),
             itself: BTreeSet::new(),
+            direct: true,
         };
         tally.questions(file, asked, DEPTH);
         tally.found
     }
 
     fn questions(&mut self, file: &str, asked: &Asked, depth: usize) {
+        let outer = self.direct;
         for shows in &asked.shows {
+            let shows = without_params(shows, asked);
+            self.direct = outer && shows.direct;
             match &shows.through {
                 None => self.ask(file, &shows.places, depth),
-                Some(name) => self.through(file, (name, shows), depth),
+                Some(name) => self.through(file, (name, &shows), depth),
             }
         }
+        self.direct = outer;
     }
 
     /// The questions that a function of the tests asks, about what it is given and by itself.
@@ -73,14 +100,11 @@ impl<'n, 't> Tally<'n, 't> {
         let Some(depth) = depth.checked_sub(1) else {
             return;
         };
-        let places = shows.places.iter().zip(&helper.params);
-        let asked = places.filter_map(|(shape, param)| {
-            let own = asks_about(self.names, (place, helper), param, depth)?;
-            let shape = shape.clone();
-            Some(if own { shape } else { shape.mixed() })
-        });
-        let whole = Shape::compared(asked.collect());
+        let (whole, direct) = handed_over(self.names, (place, helper), shows, depth);
+        let outer = self.direct;
+        self.direct = outer && direct;
         self.ask(file, &[whole], depth);
+        self.direct = outer;
         self.questions(place, helper, depth);
     }
 
@@ -117,7 +141,7 @@ impl<'n, 't> Tally<'n, 't> {
         match self.names.meaning(file, name) {
             Meaning::Shipped(name) => {
                 let own = own && !self.itself.contains(name);
-                self.found.entry(name).or_default().add(own);
+                self.found.entry(name).or_default().add(own, self.direct);
             }
             Meaning::Tests(all) => {
                 let Some(depth) = depth.checked_sub(1) else {
@@ -125,12 +149,44 @@ impl<'n, 't> Tally<'n, 't> {
                 };
                 for (place, helper) in all {
                     for shape in &helper.yields {
-                        self.count(place, shape, own, depth);
+                        let shape = shape.only(&|name| !helper.params.contains(name));
+                        self.count(place, &shape, own, depth);
                     }
                 }
             }
         }
     }
+}
+
+/// What a function asks about by itself. Its parameters are what it is given, and no functions of their names.
+fn without_params(shows: &Shows, asked: &Asked) -> Shows {
+    let own = |name: &String| !asked.params.contains(name);
+    Shows {
+        places: shows.places.iter().map(|shape| shape.only(&own)).collect(),
+        ..shows.clone()
+    }
+}
+
+/// What the function `inner` of the tests asks about of all that `shows` hands to it, and whether it does so whatever
+/// happens.
+fn handed_over(
+    names: &Names<'_>,
+    inner: (&str, &Asked),
+    shows: &Shows,
+    depth: usize,
+) -> (Shape, bool) {
+    let places = shows.places.iter().zip(&inner.1.params);
+    let asked = places.filter_map(|(shape, param)| {
+        let about = asks_about(names, inner, param, depth)?;
+        let shape = shape.clone();
+        let shape = if about.own { shape } else { shape.mixed() };
+        Some((shape, about.direct))
+    });
+    let (shapes, direct): (Vec<Shape>, Vec<bool>) = asked.unzip();
+    (
+        Shape::compared(shapes),
+        direct.into_iter().all(|direct| direct),
+    )
 }
 
 /// The shipped functions whose answers a value of `names` is or is made from.
@@ -159,23 +215,52 @@ fn helper<'t>(names: &Names<'t>, file: &str, name: &str) -> Option<(&'t str, &'t
     }
 }
 
-/// Whether `asked` asks about its parameter `param` itself, or only about something made from it; none where it asks
-/// nothing about it.
+/// How a function of the tests asks about what it is given.
+#[derive(Debug, Clone, Copy)]
+struct About {
+    /// About that itself, and not only about something made from it.
+    own: bool,
+    /// Whatever happens.
+    direct: bool,
+}
+
+impl About {
+    /// Both together. One about the thing itself says more than one about something made from it.
+    const fn or(self, other: Self) -> Self {
+        match (self.own, other.own) {
+            (true, false) => self,
+            (false, true) => other,
+            (own, _) => Self {
+                own,
+                direct: self.direct || other.direct,
+            },
+        }
+    }
+}
+
+/// How `asked` asks about its parameter `param`; none where it asks nothing about it.
 fn asks_about(
     names: &Names<'_>,
     (file, asked): (&str, &Asked),
     param: &str,
     depth: usize,
-) -> Option<bool> {
-    let each = asked.shows.iter().filter_map(|shows| match &shows.through {
-        None => shows
-            .places
-            .iter()
-            .filter_map(|shape| holds(shape, param))
-            .max(),
-        Some(name) => hands_on(names, helper(names, file, name)?, (shows, param), depth),
+) -> Option<About> {
+    let each = asked.shows.iter().filter_map(|shows| {
+        let about = match &shows.through {
+            None => itself(shows, param)?,
+            Some(name) => hands_on(names, helper(names, file, name)?, (shows, param), depth)?,
+        };
+        let direct = about.direct && shows.direct;
+        Some(About { direct, ..about })
     });
-    each.max()
+    each.reduce(About::or)
+}
+
+/// How a question that the language asks is about `param`.
+fn itself(shows: &Shows, param: &str) -> Option<About> {
+    let places = shows.places.iter();
+    let own = places.filter_map(|shape| holds(shape, param)).max()?;
+    Some(About { own, direct: true })
 }
 
 /// The same of the function `inner` of the tests, which is given what `shows` says.
@@ -184,14 +269,15 @@ fn hands_on(
     inner: (&str, &Asked),
     (shows, param): (&Shows, &str),
     depth: usize,
-) -> Option<bool> {
+) -> Option<About> {
     let depth = depth.checked_sub(1)?;
     let places = shows.places.iter().zip(&inner.1.params);
     let asks = places.filter_map(|(shape, own)| {
         let asks = asks_about(names, inner, own, depth)?;
-        Some(holds(shape, param)? && asks)
+        let own = holds(shape, param)? && asks.own;
+        Some(About { own, ..asks })
     });
-    asks.max()
+    asks.reduce(About::or)
 }
 
 /// Whether `shape` is the value `name` itself; none where it isn't made from it either.

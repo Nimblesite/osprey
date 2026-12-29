@@ -8,6 +8,7 @@ use crate::rust_calls::{
 };
 use crate::rust_cfg::{is_partial, of_statement, skipped};
 use crate::rust_names::{self, handed, macro_name, method_name, parts};
+use crate::rust_own::Own;
 use crate::rust_shape;
 use crate::rust_sizes::{times, Sizes};
 use crate::rust_term::{plain_name, Lets};
@@ -15,17 +16,19 @@ use crate::shape::{Shapes, Shows};
 use crate::term::{differ, holds, same};
 use quote::ToTokens;
 use std::collections::{HashMap, HashSet};
+use std::rc::Rc;
 use syn::punctuated::Punctuated;
 use syn::visit::{self, Visit};
 use syn::{Block, Expr, Signature, Stmt, Token};
 
 type Arguments = Punctuated<Expr, Token![,]>;
 
-/// The steps of a function, in order. `sizes` has the lists of its file.
-pub(super) fn steps(sig: &Signature, body: &Block, sizes: &Sizes) -> Vec<Step> {
+/// The steps of a function, in order. `sizes` has the lists of its file, and `own` its macros.
+pub(super) fn steps(sig: &Signature, body: &Block, sizes: &Sizes, own: &Rc<Own>) -> Vec<Step> {
     let mut flow = Flow {
         values: Values::of(sig, body),
         sizes: sizes.clone(),
+        own: Rc::clone(own),
         closed: is_optional(sig),
         ..Flow::default()
     };
@@ -46,6 +49,7 @@ struct Flow {
     lets: Lets,
     shapes: Shapes,
     sizes: Sizes,
+    own: Rc<Own>,
     values: HashSet<String>,
     /// Closures by the names they were given. Nothing in them runs until the name is used.
     closures: HashMap<String, Vec<Step>>,
@@ -276,7 +280,7 @@ impl<'ast> Visit<'ast> for Flow {
         } else {
             self.steps.extend(steps);
         }
-        let asks = matches!(stmt, Stmt::Macro(m) if m.mac.path.segments.last().is_some_and(|s| s.ident.to_string().starts_with("assert")));
+        let asks = matches!(stmt, Stmt::Macro(m) if self.own.asserts(&m.mac.path));
         if let Stmt::Expr(Expr::MethodCall(call), Some(_)) = stmt {
             self.changes(&call.receiver, &call.receiver);
         }
@@ -451,8 +455,8 @@ impl<'ast> Visit<'ast> for Flow {
             name => {
                 self.arguments(name.as_deref().unwrap_or_default(), &call.args);
                 self.mixes(&call.args, &rust_names::of(call));
-                self.gives(name, &call.args);
                 self.awaits(awaited, function(call));
+                self.gives(name, &call.args);
                 self.visit_expr(&call.func);
             }
         }
@@ -471,8 +475,8 @@ impl<'ast> Visit<'ast> for Flow {
             self.arguments(&method, &call.args);
         }
         self.passes(call);
-        self.gives(Some(method_name(&method)), &call.args);
         self.awaits(awaited, Some(method_name(&method)));
+        self.gives(Some(method_name(&method)), &call.args);
         self.steps.push(Step::Call(method_name(&method)));
     }
 
@@ -488,7 +492,7 @@ impl<'ast> Visit<'ast> for Flow {
             "panic" | "unreachable" | "todo" | "unimplemented" | "bail" => {
                 self.steps.push(Step::Throw);
             }
-            name if name.split('_').any(|word| word == "assert") => self.assertion(name, &args),
+            name if self.own.asserts(&mac.path) => self.assertion(name, &args),
             _ => self.writes(&macro_name(&name), &args),
         }
     }
