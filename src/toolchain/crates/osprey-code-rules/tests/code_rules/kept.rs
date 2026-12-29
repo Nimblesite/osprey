@@ -207,6 +207,58 @@ fn a_test_goes_only_when_every_function_it_calls_is_gone() {
     );
 }
 
+/// `check` asks `guard`, `lone` is called by tests alone, and `refuses` asks much about `check` and one thing about `guard`.
+const GUARDED: &str = "pub fn check(x: u8) -> bool { guard(x) }\npub fn guard(x: u8) -> bool { x < 9 }\npub fn lone(x: u8) -> u8 { x * 2 }\n";
+const REFUSES: &str = "#[test]\nfn refuses() { assert_eq!(check(1), Ok(2)); assert_eq!(check(10), Err(3)); assert_eq!(check(9), Ok(10)); let held = guard(3); assert!(held.is_ok()); }\n";
+const DOUBLES: &str = "#[test]\nfn doubles() { assert_eq!(lone(3), 6); assert_eq!(lone(0), 0); }\n";
+
+/// What the report says when a change of `GUARDED` leaves `code` and `tests`.
+fn guarded(code: &str, tests: &[&str]) -> (String, bool) {
+    let files = |code, tests| [MANIFEST, ("c/src/lib.rs", code), ("c/tests/k.rs", tests)];
+    let base = [REFUSES, DOUBLES].concat();
+    compare(&files(GUARDED, &base), &files(code, &tests.concat()), "")
+}
+
+#[test]
+fn a_test_keeps_every_question_about_a_function_that_stays() {
+    let gone = "pub fn check(x: u8) -> bool { x < 9 }\npub fn lone(x: u8) -> u8 { x * 2 }\n";
+    let rest = REFUSES.replace(" let held = guard(3); assert!(held.is_ok());", "");
+    let (report, held) = guarded(gone, &[&rest, DOUBLES]);
+    assert!(held, "only the question about `guard` went:\n{report}");
+    for less in [
+        "#[test]\nfn refuses() { assert!(check(1).is_ok()); }\n".to_owned(),
+        rest.replace(" assert_eq!(check(9), Ok(10));", ""),
+        rest.replace("assert_eq!(check(9), Ok(10))", "assert!(check(9).is_ok())"),
+    ] {
+        let (report, held) = guarded(gone, &[&less, DOUBLES]);
+        let named = report.contains("refuses: this test asked 3 things");
+        assert!(!held && named, "{less}\n{report}");
+    }
+}
+
+/// `GUARDED` with `twice` where `lone` was, and new tests about it: one that asks little, and one that asks as much.
+const TWICE: &str = "pub fn check(x: u8) -> bool { guard(x) }\npub fn guard(x: u8) -> bool { x < 9 }\npub fn twice(x: u8) -> u8 { x + x + 1 }\n";
+const WEAK: &str = "#[test]\nfn adds() { assert!(twice(3) > 6); }\n";
+const ADDS: &str = "#[test]\nfn adds() { assert_eq!(twice(3), 7); assert_eq!(twice(0), 1); }\n";
+const BESIDE: &str = "#[test]\nfn again() { assert_eq!(check(3), 7); assert_eq!(check(0), 1); }\n";
+
+#[test]
+fn a_function_beside_a_new_one_has_only_another_name() {
+    let same = DOUBLES.replace("lone", "twice");
+    let cases = [
+        ("", false),
+        (WEAK, false),
+        (BESIDE, false),
+        (ADDS, true),
+        (&same, true),
+    ];
+    for (tests, right) in cases {
+        let (report, held) = guarded(TWICE, &[REFUSES, tests]);
+        let said = report.contains("doubles: this test is gone");
+        assert!(held == right && said != right, "{tests}\n{report}");
+    }
+}
+
 /// A test that asks through functions, with what it asks and with less.
 const THROUGH: &str = "#[test]\nfn t() { asks(1); }\nfn asks(x: i64) { assert_eq!(f(x), 2); assert_eq!(f(x + 1), 3); }\n";
 

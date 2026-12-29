@@ -62,7 +62,7 @@ test('[PROOF-COVERAGE-RATCHET] no proven name disappears and no project hides a 
   assert.deepEqual(figuresDropped(hidden, before), [], 'a project gaining a figure is the ratchet working')
 })
 
-test('[PROOF-COVERAGE-UNSIGNED-RECORD] the old figures for the example programs stay whole, and nothing in them may change', () => {
+test('[PROOF-COVERAGE-UNSIGNED-RECORD] main\'s old figures for the example programs stay whole, and nothing in them may change', () => {
   const recorded = { p: { ir: 50, ir_proved: BOTH }, q: { ir: 75, ir_proved: ['zero'] } }
   const now = { ...structuredClone(before), [RECORD]: { programs: recorded } }
   assert.deepEqual(drops(now, structuredClone(now)), [])
@@ -81,10 +81,19 @@ test('[PROOF-COVERAGE-UNSIGNED-RECORD] the old figures for the example programs 
 })
 
 test('main\'s thresholds are read as they are, and a missing baseline fails closed', () => {
-  assert.deepEqual(baseline((path) => (path === THRESHOLDS ? JSON.stringify(before) : null)), before)
-  for (const [text, why] of [[null, /the baseline has no coverage-thresholds.json/], ['not json', SyntaxError], ['', SyntaxError]]) {
+  const main = baseline((path) => (path === THRESHOLDS ? JSON.stringify(before) : null))
+  assert.deepEqual(main, before)
+  assert.deepEqual(drops(main, structuredClone(main)), [], 'unchanged thresholds pass')
+  const lower = structuredClone(main)
+  const [name] = Object.keys(main.projects.c_runtime).filter((name) => main.projects.c_runtime[name].threshold > 1)
+  const { threshold } = main.projects.c_runtime[name]
+  lower.projects.c_runtime[name].threshold = threshold - 1
+  assert.deepEqual(drops(main, lower), [`projects.c_runtime.${name}.threshold: ${threshold} -> ${threshold - 1}`], 'what was read is what is held')
+  assert.deepEqual(drops(lower, main), [], 'a raised one passes')
+  for (const [text, why] of [[null, /the baseline has no coverage-thresholds.json/], ['not json', SyntaxError], ['', SyntaxError], ['{', SyntaxError], ['{"projects":', SyntaxError]]) {
     assert.throws(() => baseline(() => text), why, 'a missing or malformed baseline is an error, never an empty pass')
   }
+  assert.throws(() => baseline((path) => (path === THRESHOLDS ? null : JSON.stringify(before))), /has no coverage-thresholds.json/, 'another file is no baseline')
 })
 
 /** The Rust crates tests.mk cannot measure (`RUST_COV_EXEMPT`); each keeps a node for its exemption. */

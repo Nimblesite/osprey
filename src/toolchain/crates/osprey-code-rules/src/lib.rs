@@ -19,6 +19,7 @@ mod rust_sizes;
 mod rust_term;
 mod script;
 mod script_flow;
+mod subjects;
 pub(crate) mod term;
 mod tests_kept;
 mod tree;

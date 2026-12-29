@@ -126,6 +126,56 @@ test('a change of what a function takes is held to the kernel as it was, and a t
   refused({ ...kernel, 'src/reduce.ospml': wider, 'tests/cases.ospml': tests([two, ['wider', 'expect (Reduce::step (1, 2), 2)']]) }, 'reduce.ospml')
 })
 
+// A function that refuses what it doesn't know, and one beside it whose change has a test.
+const known = (name, answer, other = 'n') => `namespace proof\n\nmodule Reduce\n    export step (n) = ${name} n\n\n    ${name} n = match n\n        1 => Success(value = n)\n        2 => Success(value = 2)\n        _ => ${answer}\n\n    export other (n) = ${other}\n`
+const REFUSAL = 'Error(message = "${toString n} is not known")'
+const knows = ['one is known', 'expect (Reduce::step (1) ?: 0, 1)']
+const strict = { ...kernel, 'src/reduce.ospml': known('ordinary', REFUSAL), 'tests/cases.ospml': tests([knows, two]) }
+const capped_ = 'match n > 9\n        true => 9\n        false => n'
+const ten = ['ten is nine', 'expect (Reduce::other (10), 9)']
+const nine = ['nine is not known', 'expect (Reduce::step (9) ?: 0, 0)']
+const changed = (source, cases) => ({ ...strict, 'src/reduce.ospml': source, 'tests/cases.ospml': tests([knows, two, ...cases]) })
+
+test('a function that changes under another name is judged by itself, whatever tested change stands beside it', () => {
+  for (const name of ['plain', 'ordinary']) {
+    const run = verdict(changed(known(name, 'Success(value = 0)', capped_), [ten]), strict)
+    assert.equal(run.status, 1, name)
+    assert.match(run.stderr, new RegExp(`no test fails with reduce\\.ospml: ${name} as it was`))
+  }
+  const run = verdict(changed(known('plain', 'Success(value = 0)', capped_), [ten, ['nine is zero', 'expect (Reduce::step (9) ?: 7, 0)']]), strict)
+  assert.equal(run.status, 0, run.stderr)
+})
+
+test('another name alone is no change', () => {
+  const run = verdict(changed(known('plain', REFUSAL), []), strict)
+  assert.equal(run.status, 0, run.stderr)
+  assert.match(run.stdout, /the trusted modules say what they said/)
+})
+
+test('a new function needs a test for each branch in which it refuses', () => {
+  const source = known('ordinary', REFUSAL, 'fresh n ?: 0\n\n    fresh n = match n\n        7 => Error(message = "seven")\n        _ => Success(value = n)')
+  const alone = verdict(changed(source, [ten, nine].slice(1)), strict)
+  assert.equal(alone.status, 1)
+  assert.match(alone.stderr, /fresh without the refusal in `7 => Error/)
+  const run = verdict(changed(source, [['seven is refused', 'expect (Reduce::other (7), 0)']]), strict)
+  assert.equal(run.status, 0, run.stderr)
+})
+
+test('a branch that refuses is taken out of the kernel as every other check is', () => {
+  const each = cases => {
+    const root = mkdtempSync(join(tmpdir(), 'osprey-kernel-each-'))
+    try {
+      laid(root, changed(known('ordinary', REFUSAL), cases))
+      return spawnSync('node', ['scripts/proof/kernel-change.mjs', COMPILER, '--each', root], { encoding: 'utf8' })
+    } finally { rmSync(root, { recursive: true, force: true }) }
+  }
+  const missing = each([])
+  assert.equal(missing.status, 1, missing.stderr)
+  assert.match(missing.stdout, /no test fails: reduce\.ospml: ordinary without the refusal in `_ => Error/)
+  assert.match(each([nine]).stdout, /1 checks taken out, 0 not missed, 0 don't compile/)
+  assert.match(each([['red', 'expect (Reduce::step (9) ?: 0, 1)']]).stderr, /own tests must compile and pass/)
+})
+
 test('the same change passes with a new test', () => {
   accepted({ ...kernel, 'src/reduce.ospml': capped, 'tests/cases.ospml': tests([one, two, attack]) })
 })
