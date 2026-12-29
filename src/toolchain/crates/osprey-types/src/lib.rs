@@ -78,7 +78,6 @@ mod entry_position_tests;
 mod env;
 mod error;
 mod expr;
-mod fast_hash;
 mod fields;
 #[cfg(test)]
 mod generic_effects_tests;

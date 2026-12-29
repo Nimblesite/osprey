@@ -10,6 +10,7 @@ use super::alias_literals::{Active, Literal};
 use super::alias_operands::{is_operands, Waiting};
 use super::alias_project::{top_level_variables, Code, Project};
 use super::alias_roles::Role;
+use super::alias_summaries::Effects;
 use super::alias_things::{Obj, Objs, Slot, Thing, Things};
 use super::alias_told::{Cell, Place, Stands};
 use super::alias_types::Value;
@@ -109,7 +110,7 @@ pub(super) struct Scan<'p> {
     /// The class whose member the scan is in.
     pub(super) class: Option<&'p DartClass>,
     pub(super) building: Vec<Building>,
-    pub(super) literals: BTreeMap<usize, Literal<'p>>,
+    pub(super) literals: BTreeMap<usize, Rc<Literal<'p>>>,
     pub(super) frames: Vec<Frame<'p>>,
     /// The name an assignment is about to give another value.
     pub(super) rebinding: Option<Cell>,
@@ -130,6 +131,8 @@ pub(super) struct Scan<'p> {
     pub(super) torn: BTreeMap<usize, Vec<usize>>,
     /// The calls whose summaries were applied since the function started.
     pub(super) applied: BTreeSet<usize>,
+    /// What the last calls did, for when things are held the same way again.
+    pub(super) effects: Effects,
     /// The sites that ran since the function started.
     pub(super) ran: BTreeSet<usize>,
     /// What things held where each `break` or `continue` left a loop.
@@ -188,6 +191,7 @@ impl<'p> Scan<'p> {
             unsure: BTreeSet::new(),
             torn: BTreeMap::new(),
             applied: BTreeSet::new(),
+            effects: Effects::default(),
             ran: BTreeSet::new(),
             jumps: Vec::new(),
             forking: None,
@@ -228,7 +232,7 @@ impl<'p> Scan<'p> {
         self.literals.clear();
         self.stored.clear();
         self.told.clear();
-        self.object_params.clear();
+        self.object_params = Objs::new();
         self.torn.clear();
         self.applied.clear();
         self.ran.clear();

@@ -40,6 +40,75 @@ void main() {
 }
 ";
 
+/// `make` ends in two ways, each with new lists beside `y`. `LAST` is the last
+/// list of the second way.
+const TWO_WAYS_OUT: &str = r"
+class Box { List<int> a, b, c, d; Box(this.a, this.b, this.c, this.d); }
+Box make(bool early) {
+  final y = [1];
+  if (early) { return Box(y, [2], [3], [4]); }
+  return Box(y, [5], [6], LAST);
+}
+void main() {
+  for (final early in [false, true]) {
+    final box = make(early);
+    box.a.add(9);
+    print(box.a); print(box.b); print(box.c); print(box.d);
+  }
+}
+";
+
+/// The new lists of one way out are not taken for those of another.
+#[test]
+fn new_lists_of_two_ways_out_are_told_apart() -> std::io::Result<()> {
+    assert_flavored_output(
+        "dart_two_ways_out",
+        "dart",
+        &TWO_WAYS_OUT.replace("LAST", "[7]"),
+        "[1, 9]\n[5]\n[6]\n[7]\n[1, 9]\n[2]\n[3]\n[4]\n",
+    );
+    let twice = TWO_WAYS_OUT.replace("LAST", "y");
+    let said = refused_errors("dart_two_ways_out_twice", &twice)?;
+    assert!(
+        said.contains("`a` is changed in place, and `d` would not see that"),
+        "{said}"
+    );
+    assert!(said.contains("changing `a` here"), "{said}");
+    assert_eq!(said.matches("Dart flavor:").count(), 2, "{said}");
+    Ok(())
+}
+
+/// Each round changes the list `make` answers, then keeps it.
+const KEPT_EACH_ROUND: &str = r"
+class Bag { List<List<int>> rows = []; List<int> last = [0]; }
+List<int> make() { return [1]; }
+List<int> logged(Bag bag) { final row = [1]; bag.rows.add([...row]); return row; }
+void main() {
+  final all = <List<int>>[];
+  for (var i = 0; i < 3; i++) { final row = make(); row.add(i); all.add(row); }
+  print(all);
+  final bag = Bag();
+  for (var i = 0; i < 3; i++) { final row = make(); row.add(i); print(bag.last); bag.last = row; }
+  for (var i = 5; i < 7; i++) { final row = logged(bag); row.add(i); bag.last = row; }
+  print(bag.last); print(bag.rows);
+  final named = <String, List<int>>{};
+  List<int> local() => [1];
+  for (final name in ['a', 'b']) { final row = local(); row.add(2); named[name] = row; }
+  print(named);
+}
+";
+
+/// What a call makes is not what the same call made a round before.
+#[test]
+fn a_list_kept_in_an_earlier_round_is_another_list() {
+    assert_flavored_output(
+        "dart_kept_each_round",
+        "dart",
+        KEPT_EACH_ROUND,
+        "[[1, 0], [1, 1], [1, 2]]\n[0]\n[1, 0]\n[1, 1]\n[1, 6]\n[[1], [1]]\n{a: [1, 2], b: [1, 2]}\n",
+    );
+}
+
 /// Changes nothing else could miss are allowed.
 #[test]
 fn lone_names_run_as_in_dart() {

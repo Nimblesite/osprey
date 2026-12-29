@@ -25,7 +25,7 @@ pub(super) enum Cell {
 
 impl Cell {
     fn is_field(&self, of: Obj, name: &str) -> bool {
-        matches!(self, Self::Field(objs, field) if field == name && objs.contains(&of))
+        matches!(self, Self::Field(objs, field) if field == name && objs.contains(of))
     }
 
     fn is_name(&self, name: &str) -> bool {
@@ -110,7 +110,7 @@ impl Scan<'_> {
     /// something read later would not see it.
     pub(super) fn changes(&mut self, place: &Place, by: By<'_>, pos: Position, at: &Point) {
         for obj in &place.objs {
-            let above = at.heap.above(&self.things, &Objs::from([*obj]));
+            let above = at.heap.cells.above(&self.things, &Objs::from([*obj]));
             if by.is_sure() || matches!(by, By::Call { .. }) {
                 self.summarize(*obj, &above, place, at);
             }
@@ -143,7 +143,7 @@ impl Scan<'_> {
         place.inside
             && matches!(by, By::Write { .. })
             && older.any(|obj| {
-                let above = at.heap.above(&self.things, &Objs::from([*obj]));
+                let above = at.heap.cells.above(&self.things, &Objs::from([*obj]));
                 self.missed(&above, place, by, at).is_none()
             })
     }
@@ -247,9 +247,10 @@ impl Scan<'_> {
         {
             return Some(Missed::Field(field));
         }
-        for ((of, part), held) in &heap.cells {
+        // The first of them, in the order of the cells.
+        for ((of, part), held) in heap.cells.iter() {
             if let Part::Field(field) = part
-                && held.keys().any(|obj| above.contains(obj))
+                && held.keys().any(|obj| above.contains(*obj))
                 && !field_sees(*of, field)
                 && self.is_alive(*of, at)
             {
@@ -288,12 +289,12 @@ impl Scan<'_> {
         if !matches!(place.cell, Cell::Field(..)) {
             return None;
         }
-        let changed = Objs::from([obj]);
+        let meeting = at.heap.meeting(&self.things, &Objs::from([obj]));
         let mut names = at.heap.names.iter();
         let name = names.find(|(name, held)| {
             !self.stands_for.contains_key(*name)
-                && !held.contains(&obj)
-                && at.heap.may_meet(&self.things, &changed, held)
+                && !held.contains(obj)
+                && meeting.is_with(held)
                 && self.used_later(name, at)
         });
         name.map(|(name, _)| Missed::Name(name.clone()))
@@ -330,26 +331,11 @@ impl Scan<'_> {
 
     /// Whether `obj` outlives the function, or a name that is `read` holds it.
     fn is_held(&self, obj: Obj, at: &Point, read: impl Fn(&str) -> bool) -> bool {
-        let mut seen = Objs::from([obj]);
-        let mut left = vec![obj];
-        while let Some(obj) = left.pop() {
-            if self.things.is_given(obj)
-                || at.heap.escaped.contains(&obj)
-                || at.heap.kept.contains(&obj)
-            {
-                return true;
-            }
+        at.heap.cells.leads_out(obj, |obj| {
             let mut names = at.heap.names.iter();
-            if names.any(|(name, held)| held.contains(&obj) && read(name)) {
-                return true;
-            }
-            for ((of, _), held) in &at.heap.cells {
-                if held.contains_key(&obj) && seen.insert(*of) {
-                    left.push(*of);
-                }
-            }
-        }
-        false
+            at.heap.outlives(&self.things, obj)
+                || names.any(|(name, held)| held.contains(obj) && read(name))
+        })
     }
 
     fn refusal(&self, missed: &Missed, obj: Obj, place: &Place, by: By<'_>, at: &Point) -> String {
@@ -395,7 +381,7 @@ impl Scan<'_> {
             _ => None,
         };
         let own = match self.things.get(obj) {
-            Thing::Part(of, _) => holders.contains(of),
+            Thing::Part(of, _) => holders.contains(*of),
             Thing::Made(made) => holders
                 .iter()
                 .any(|holder| site(*holder) == Some(made.site)),
@@ -420,11 +406,11 @@ impl Scan<'_> {
     fn is_view(&self, name: &str, obj: Obj, at: &Point) -> bool {
         let held = at.heap.names.get(name).into_iter().flatten();
         let sources = held.filter_map(|view| at.heap.cells.get(&(*view, Part::Source)));
-        let above = at.heap.above(&self.things, &Objs::from([obj]));
+        let above = at.heap.cells.above(&self.things, &Objs::from([obj]));
         sources
             .into_iter()
-            .flatten()
-            .any(|(source, _)| above.contains(source))
+            .flat_map(|held| held.keys())
+            .any(|source| above.contains(*source))
     }
 }
 

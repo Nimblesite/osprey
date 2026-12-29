@@ -11,6 +11,7 @@ mod doc;
 mod documented;
 pub mod effect_name;
 mod expr;
+pub mod fast_hash;
 pub mod freevars;
 mod generics;
 mod handler_value;

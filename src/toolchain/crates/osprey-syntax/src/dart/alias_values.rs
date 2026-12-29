@@ -412,7 +412,7 @@ impl<'p> Scan<'p> {
                 });
                 if let Value::Object(class) = &kind {
                     let run = self.project.members(Some(class), "[]");
-                    let given = super::alias_summaries::Given::to(place.objs, vec![key]);
+                    let given = super::alias_imports::Given::to(place.objs, vec![key]);
                     return nowhere(self.run_any(&run, &given, expr, true, at));
                 }
                 Place {
