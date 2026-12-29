@@ -173,16 +173,13 @@ async fn diagnostic_scope_initial_roots_unsaved_python_and_workspace_changes(
             && p.pointer("/diagnostics/0/severity") == Some(&json!(2))),
         "unopened warning: {reports:?}"
     );
-    assert!(
-        reports.iter().any(|p| p["uri"] == python_uri
-            && p.pointer("/diagnostics/0/code") == Some(&json!("type-error"))),
-        "Python flavor: {reports:?}"
-    );
-    assert!(
-        reports.iter().any(|p| p["uri"] == typescript_uri
-            && p.pointer("/diagnostics/0/code") == Some(&json!("type-error"))),
-        "TypeScript flavor: {reports:?}"
-    );
+    for (flavor, file) in [("Python", &python_uri), ("TypeScript", &typescript_uri)] {
+        assert!(
+            reports.iter().any(|p| p["uri"] == **file
+                && p.pointer("/diagnostics/0/code") == Some(&json!("type-error"))),
+            "{flavor} flavor: {reports:?}"
+        );
+    }
     assert!(
         reports
             .iter()

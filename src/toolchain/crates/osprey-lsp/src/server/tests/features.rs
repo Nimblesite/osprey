@@ -159,8 +159,11 @@ async fn a_clojure_file_gets_no_answer_about_osprey_names() {
     ];
     for (id, method) in (40..).zip(methods) {
         for column in [10, 14] {
-            let mut params = position_params(uri, 1, column);
-            params["context"] = json!({ "includeDeclaration": true });
+            let params = json!({
+                "textDocument": { "uri": uri },
+                "position": { "line": 1, "character": column },
+                "context": { "includeDeclaration": true },
+            });
             let answer = h
                 .request(
                     id * 10 + i64::from(column % 10),
