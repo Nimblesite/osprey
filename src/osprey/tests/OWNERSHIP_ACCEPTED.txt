@@ -113,6 +113,8 @@ regressions/basics/operators/equality_domain.test.osp
 regressions/basics/operators/equality_domain.test.ospml
 regressions/basics/operators/structural_equals.test.osp
 regressions/basics/operators/structural_equals.test.ospml
+regressions/basics/operators/structural_equals_result.test.osp
+regressions/basics/operators/structural_equals_result.test.ospml
 regressions/basics/osprey_mega_showcase.test.osp
 regressions/basics/osprey_mega_showcase.test.ospml
 regressions/basics/osprey_mega_showcase.test.py

@@ -15,21 +15,18 @@ type Job =
     name : string
     load : Result int string
 
-half : int -> Result int string
 half (x) = match x
     4 => Success(value = 2)
     6 => Success(value = 3)
     3 => Error(message = "odd")
     _ => Error(message = "other")
 
-gauge : int -> Result (List int) Fault
 gauge (x) = match x
     0 => Error(message = Low)
     1 => Error(message = High(by = 1))
     2 => Error(message = High(by = 2))
     _ => Success(value = [x, x])
 
-nested : int -> Result (Result int string) string
 nested (x) = match x
     0 => Error(message = "outer")
     _ => Success(value = half (x))
