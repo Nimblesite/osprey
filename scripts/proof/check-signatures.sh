@@ -11,7 +11,7 @@ set -euo pipefail
 root=${PROOF_ROOT:-$(cd "$(dirname "$0")/../.." && pwd)}
 here=$(cd "$(dirname "$0")" && pwd)
 source "$here/compiled-proofs.sh"
-list="$guard/signatures.txt" signed="$work/signatures"
+signatures=scripts/proof/proof-guard/signatures.txt list="$guard/signatures.txt" signed="$work/signatures"
 base=$(git -C "$root" merge-base refs/remotes/origin/main HEAD) || { echo "check-signatures: without origin/main nobody can tell who signed" >&2; exit 2; }
 
 void() { echo "$1"; exit 0; }
@@ -29,20 +29,29 @@ without_comments() {
 sessions() { grep -oE 'session_[A-Za-z0-9]+' | sort -u; }
 # by COMMIT: the session that made it, from its Claude-Session line. Nothing when it has none or names two. Any other mention of a session says nothing.
 by() { git -C "$root" log -1 --format='%(trailers:key=Claude-Session,valueonly)' "$1" | sessions | awk '{ one = $0 } END { if (NR == 1) print one }'; }
-# turned PROGRAM...: the newest commit of this branch after which signatures.txt passes the program, and before which, in every parent, it didn't.
-# Nothing when there is none. The program reads the file on its input.
-turned() {
-  local commit parent
-  git -C "$root" rev-list --topo-order --full-history --parents "$base..HEAD" -- scripts/proof/proof-guard/signatures.txt | cut -d' ' -f1 | while read -r commit; do
-    list_at "$commit" | "$@" || continue
-    for parent in $(git -C "$root" rev-parse "$commit^@"); do ! list_at "$parent" | "$@" || continue 2; done
-    echo "$commit"
-    break
-  done
+# history: every commit of this branch on signatures.txt, oldest first, as `@commit parents`, and under it the lines that the file has there, each after a
+# space. The commits that the branch started from come first, as `@- commit`.
+history() {
+  local commit parents order
+  order=$(git -C "$root" rev-list --reverse --topo-order --full-history --parents "$base..HEAD" -- "$signatures")
+  { echo "- $base"; awk 'NF { own[$1]; for (i = 2; i <= NF; i++) all[$i] } END { for (one in all) if (!(one in own)) print "- " one }' <<< "$order"; echo "$order"; } |
+    while read -r commit parents; do
+      [ -n "$commit" ] || continue
+      echo "@$commit $parents"
+      { git -C "$root" show "$([ "$commit" = - ] && echo "$parents" || echo "$commit"):$signatures" 2> /dev/null || true; } | sed 's/^/ /'
+    done
 }
-list_at() { git -C "$root" show "$1:scripts/proof/proof-guard/signatures.txt" 2> /dev/null || true; }
-has_line() { grep -xF -- "$1" > /dev/null; }
-signed_twice() { twice_signed | has_line "$1"; }
+# turns LINE: every commit of this branch that brought the line into signatures.txt, newest first. A merge brought it when no parent has it, and also when
+# a parent lacks it that had it before: that agent put back what was taken out.
+turns() {
+  line=" $1" awk '
+    function brought(  i, kept, back) {
+      for (i = first; i <= n; i++) { if (parent[i] in has) kept = 1; else if (parent[i] in had) back = 1; if (parent[i] in had) had[id] }
+      if (id in has) { had[id]; if (first == 2 && (!kept || back)) print id } }
+    /^@/ { if (n) brought(); n = split(substr($0, 2), parent, " "); first = 2; id = parent[1]; if (id == "-") { id = parent[2]; first = n + 1 }; next }
+    $0 == ENVIRON["line"] { has[id] }
+    END { brought() }' "$signed/history" | tac
+}
 # changes: `commit<TAB>file<TAB>earlier name` for every file that each commit of this branch changed, a merge only where it differs from all its parents.
 changes() {
   git -C "$root" log -M -c --name-status --format=@%H "$base..HEAD" |
@@ -154,7 +163,7 @@ one() {
   [[ "$authors $other" != *"$signer"* ]] || void "the signer wrote on the proof or on the code"
   # Who brought the line: what main has was checked before it merged.
   git -C "$root" show "$base:scripts/proof/proof-guard/signatures.txt" 2> /dev/null | grep -xF -- "$line" > /dev/null \
-    || [ "$(by "$(turned has_line "$line")")" = "$signer" ] \
+    || [ "$(by "$(turns "$line" | head -1)")" = "$signer" ] \
     || void "another session committed it, or nobody did"
   ulimit -s 512000 2> /dev/null || true
   rm -rf "${dir:?}"
@@ -214,7 +223,7 @@ copied() {
 
 mkdir -p "$signed"
 sysroot=$(lean --print-prefix)
-[ -z "${1:-}" ] || [ -f "$signed/changes" ] || changes > "$signed/changes"
+[ -z "${1:-}" ] || [ -f "$signed/history" ] || { changes > "$signed/changes"; history > "$signed/history"; }
 case "${1:-}" in
   --one) one "$2"; exit ;;
   --authors) [ ! -f "$root/$2" ] || { gone=$(left_out "$2"); [ -z "$gone" ] || printf 'authors\t%s\t%s\n' "$2" "${gone//$'\n'/, }"; }; exit ;;
@@ -223,6 +232,7 @@ esac
 rm -rf "${signed:?}"
 mkdir -p "$signed"
 changes > "$signed/changes"
+history > "$signed/history"
 { grep -nE '^[[:space:]]*[^#[:space:]]' "$list" || true; } | cut -d: -f1 > "$signed/lines"
 xargs -r -P "$(fitting 3)" -I{} bash -c '"$0" --one {} > "$1/{}.said" 2> "$1/{}.err" || echo "the check of it broke off: $(tail -1 "$1/{}.err")" > "$1/{}.said"' "$here/check-signatures.sh" "$signed" < "$signed/lines"
 while read -r number; do
@@ -250,28 +260,25 @@ vouched() {
   elif [ -z "$ordinary" ] && [ "$(sort -u <<< "${inputs:-}" | grep -c .)" -lt 2 ]; then echo "no break changes the answer for an ordinary input"
   else echo good; fi
 }
-# twice_signed < signatures.txt: `path<TAB>theorem` of each theorem with the lines of two agents.
-twice_signed() { rows - | awk -F' [|] ' '!seen[$1, $3]++ && ++n[$1] == 2 { sub(/#/, "\t", $1); print $1 }'; }
 # withdrawn PATH THEOREM: whether two sessions took it out, each in a commit of its own with a line `# withdrawn: THEOREM: why` in at least eight
-# different words. Two agents signed, so one agent does not undo it. Such a line answers only for signatures that were there before it.
+# different words. Two agents signed, so one agent does not undo it. Such a line answers only for signatures older than itself: one more signature,
+# whatever became of it, and both have to withdraw anew.
 withdrawn() {
-  local line signed_in commit
-  signed_in=$(turned signed_twice "$1"$'\t'"$2")
+  local line commit signing signings
+  signings=$(sed -n 's/^ //p' "$signed/history" | awk -F'|' -v name="$1#$2" '{ first = $1; gsub(/^[ \t]+|[ \t]+$/, "", first) } first == name && !seen[$0]++' | while IFS= read -r line; do turns "$line"; done)
   [ "$({ grep -F "# withdrawn: $2: " "$list" || true; } | while IFS= read -r line; do
     [ "$(tr -cs '[:alnum:]' '\n' <<< "${line#"# withdrawn: $2: "}" | sort -fu | grep -c .)" -ge 8 ] || continue
-    commit=$(turned has_line "$line")
-    [ -n "$commit" ] && [ "$commit" != "$signed_in" ] && git -C "$root" merge-base --is-ancestor "${signed_in:-$base}" "$commit" || continue
+    commit=$(turns "$line" | head -1)
+    [ -n "$commit" ] || continue
+    for signing in $signings; do [ "$commit" != "$signing" ] && git -C "$root" merge-base --is-ancestor "$signing" "$commit" || continue 2; done
     by "$commit"
   done | sort -u | grep -c .)" -ge 2 ]
 }
 # owed: each theorem that two agents signed, on main, here, or in any commit in between. It has to count in this run: whatever takes it out, a
 # comment, the manifest, `private`, a deletion or a lost line, is red until two agents withdraw it and its signature lines are gone.
 owed() {
-  local path theorem commit
-  { twice_signed < "$list"
-    { echo "$base"; git -C "$root" rev-list --full-history "$base..HEAD" -- scripts/proof/proof-guard/signatures.txt; } | while read -r commit; do
-      { git -C "$root" show "$commit:scripts/proof/proof-guard/signatures.txt" 2> /dev/null || true; } | twice_signed
-    done; } | sort -u |
+  local path theorem
+  { cat "$signed/history"; echo "@"; cat "$list"; } | rows - | awk -F' [|] ' '/^@/ { commit++ } NF > 2 { if (!seen[commit, $1, $3]++ && ++n[commit, $1] == 2 && !told[$1]++) { sub(/#/, "\t", $1); print $1 } }' | sort |
     while IFS=$'\t' read -r path theorem; do
       ! rows "$list" | awk -F' [|] ' -v name="$path#$theorem" '$1 == name { found = 1 } END { exit !found }' || { printf 'owed\t%s\t%s\n' "$(basename "$path" .lean)" "$theorem"; continue; }
       withdrawn "$path" "$theorem" || printf 'owed\t%s\t%s\n' "$(basename "$path" .lean)" "$theorem"
