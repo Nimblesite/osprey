@@ -1,4 +1,5 @@
 //! Source identities and lexical scope owned exclusively by the Python frontend.
+use super::keywords::Callee;
 use crate::{BindingKind, BindingRange, SyntaxError};
 use osprey_ast::{Expr, Parameter, Position, Stmt, TypeExpr};
 use std::collections::{BTreeMap, BTreeSet};
@@ -19,6 +20,7 @@ pub(super) struct Lowerer<'s> {
     pub(super) callable_question: Option<Position>,
 }
 
+#[derive(Default)]
 struct Scope {
     bindings: BTreeMap<String, bool>,
     mutable: BTreeSet<String>,
@@ -27,19 +29,15 @@ struct Scope {
     typing_names: BTreeMap<String, String>,
     constructors: BTreeSet<String>,
     imports: BTreeSet<String>,
+    callees: BTreeMap<String, Callee>,
     function_boundary: bool,
 }
 
 impl Scope {
     fn new(function_boundary: bool) -> Self {
         Self {
-            bindings: BTreeMap::new(),
-            mutable: BTreeSet::new(),
-            assigned: BTreeSet::new(),
-            typing_names: BTreeMap::new(),
-            constructors: BTreeSet::new(),
-            imports: BTreeSet::new(),
             function_boundary,
+            ..Self::default()
         }
     }
 }
@@ -238,7 +236,9 @@ impl<'s> Lowerer<'s> {
         for child in children(node) {
             self.count_writes(child, &mut counts);
         }
+        let callees = self.callees(node, &counts);
         if let Some(scope) = self.scopes.last_mut() {
+            scope.callees.extend(callees);
             scope.assigned.extend(counts.keys().cloned());
             scope.mutable.extend(
                 counts
@@ -246,6 +246,25 @@ impl<'s> Lowerer<'s> {
                     .filter_map(|(name, count)| (count > 1).then_some(name)),
             );
         }
+    }
+
+    /// What `name` stands for when it is called here. A name that no scope of
+    /// the file binds is a builtin's, and what a function binds is a value.
+    pub(super) fn callee_named(&self, name: &str) -> Callee {
+        for (depth, scope) in self.scopes.iter().enumerate().rev() {
+            if let Some(callee) = scope.callees.get(name) {
+                return callee.clone();
+            }
+            if scope.bindings.contains_key(name) {
+                let value = depth > 0 && !scope.imports.contains(name);
+                return if value {
+                    Callee::Value(None)
+                } else {
+                    Callee::Declared(None)
+                };
+            }
+        }
+        Callee::Declared(None)
     }
 
     /// A read of `name` the function it is in assigns but has not bound yet.

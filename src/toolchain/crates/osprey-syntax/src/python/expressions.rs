@@ -1,5 +1,6 @@
 //! Python expressions lower directly to canonical expression nodes.
 use super::context::{children, position, Lowerer, Result};
+use super::keywords::after;
 use crate::SyntaxError;
 use osprey_ast::{Expr, FieldAssignment, MapEntry, NamedArgument, Parameter};
 use tree_sitter::Node;
@@ -173,13 +174,18 @@ impl Lowerer<'_> {
         if let Some(value) = self.intrinsic(node, function)? {
             return Ok(value);
         }
-        let (mut arguments, named_arguments) = self.arguments(Self::field(node, "arguments")?)?;
+        let given = Self::field(node, "arguments")?;
+        let (mut arguments, named_arguments) = self.arguments(given)?;
         let raw = self.text(function);
         if raw == "range" && self.lookup(raw).is_none() && arguments.len() == 1 {
             arguments.insert(0, Expr::Integer(0));
         }
-        let callee = self.call_alias(function)?;
-        self.construct_or_call(node, callee, arguments, named_arguments)
+        let mut callee = self.call_alias(function)?;
+        let mut ran = Vec::new();
+        let (arguments, named_arguments) =
+            self.keywords(node, &mut callee, (arguments, named_arguments), &mut ran)?;
+        let call = self.construct_or_call(node, callee, arguments, named_arguments)?;
+        Ok(after(ran, call, node))
     }
 
     fn call_alias(&mut self, node: Node<'_>) -> Result<Expr> {
