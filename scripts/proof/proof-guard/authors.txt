@@ -10,8 +10,24 @@
 # every session with a commit on a proof or its code is here, and nobody whom `main` had here is gone.
 # file | session, session
 scripts/proof/any-inside-ir-lean.sh | session_01Rmp6ZJ1N6UuVbAgU6GsKEz, unknown
+scripts/proof/arc-codegen-ir-lean.sh | session_01Rmp6ZFV4Pg7VfAwTj2J25J, unknown before 2026-12-28T23:21:45Z
 scripts/proof/arc-ir-lean.sh | session_01Rmp6ZJ1N6UuVbAgU6GsKEz, unknown before 2026-12-28T23:21:45Z
+scripts/proof/bounded-intervals-ir-lean.sh | unknown before 2026-12-28T23:21:45Z
+scripts/proof/bounds-phi-ir-lean.sh | unknown before 2026-12-28T23:21:45Z
+scripts/proof/deadline-ir-lean.sh | unknown before 2026-12-28T23:21:45Z
+scripts/proof/deadline-release-ir-lean.sh | unknown before 2026-12-28T23:21:45Z
+scripts/proof/host-rules-ir-lean.sh | unknown before 2026-12-28T23:21:45Z
+scripts/proof/ir-lean.sh | session_01Rmp6ZFV4Pg7VfAwTj2J25J, unknown before 2026-12-28T23:21:45Z
+scripts/proof/list-fusion-ir-lean.sh | unknown before 2026-12-28T23:21:45Z
+scripts/proof/list-rules-ir-lean.sh | unknown before 2026-12-28T23:21:45Z
+scripts/proof/loop-records-ir-lean.sh | unknown before 2026-12-28T23:21:45Z
+scripts/proof/operators-ir-lean.sh | unknown before 2026-12-28T23:21:45Z
 scripts/proof/ownership-runtime-ir-lean.sh | session_01Rmp6ZGcwgbyXr2EpkG41AF, session_01Rmp6ZJ1N6UuVbAgU6GsKEz, unknown before 2026-12-28T23:21:45Z
+scripts/proof/process-rules-ir-lean.sh | unknown before 2026-12-28T23:21:45Z
+scripts/proof/safety-ir-lean.sh | unknown before 2026-12-28T23:21:45Z
+scripts/proof/short-circuit-ir-lean.sh | unknown before 2026-12-28T23:21:45Z
+scripts/proof/tco-inline-ir-lean.sh | unknown before 2026-12-28T23:21:45Z
+scripts/proof/try-finally-ir-lean.sh | unknown before 2026-12-28T23:21:45Z
 src/osprey/examples/proof/safety/any_inside.osp | session_01Rmp6ZFV4Pg7VfAwTj2J25J
 src/osprey/examples/proof/safety/bounded_intervals | unknown
 src/osprey/examples/proof/safety/bounded_intervals/main.ospml | unknown before 2026-12-14T21:02:12Z
