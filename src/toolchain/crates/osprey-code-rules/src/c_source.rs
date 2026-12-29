@@ -29,14 +29,6 @@ enum Lexeme {
     Directive,
 }
 
-/// Every name that C source calls, or passes to a macro as a call: an identifier
-/// with an opening parenthesis after it, outside comments and literals.
-#[must_use]
-pub fn calls(source: &str) -> Vec<String> {
-    let sites = call_sites(&sanitize(source)).into_iter();
-    sites.map(|(_, name)| name).collect()
-}
-
 /// Every call in sanitized source: where its parenthesis opens, and the name before it.
 #[must_use]
 pub(crate) fn call_sites(clean: &str) -> Vec<(usize, String)> {
