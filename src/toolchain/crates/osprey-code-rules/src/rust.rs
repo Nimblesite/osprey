@@ -3,7 +3,7 @@
 use crate::flow::{self, Step};
 use crate::lines::{code_lines, is_test};
 use crate::rust_cfg::skipped;
-use crate::{probes, rust_flow, rust_sizes, Body, Module, Rule, Source};
+use crate::{limits, probes, rust_flow, rust_sizes, rust_term, Body, Module, Rule, Source};
 use quote::ToTokens;
 use syn::spanned::Spanned;
 use syn::visit::{self, Visit};
@@ -107,7 +107,8 @@ impl<'s> Reader<'s> {
             self.search(&name, body);
         }
         if testing || self.supports {
-            self.out.helper(&self.known_as(own), steps);
+            let params = sig.inputs.iter().filter_map(parameter).collect();
+            self.out.helper(&self.known_as(own), params, steps);
         }
     }
 
@@ -166,6 +167,28 @@ impl<'s> Reader<'s> {
             self.out
                 .measure(&name.to_string(), self.lines_of(first, last));
         }
+        let number = limits::number(&value.to_token_stream().to_string());
+        self.out
+            .numbers
+            .extend(number.map(|number| (name.to_string(), number)));
+    }
+
+    /// Notes what the names stand for that `tree` takes in from the module `from`.
+    fn takes(&mut self, from: &str, tree: &syn::UseTree) {
+        let mut take = |new: &syn::Ident, old: &syn::Ident| {
+            drop(
+                self.out
+                    .aliases
+                    .insert(new.to_string(), format!("{from}::{old}")),
+            );
+        };
+        match tree {
+            syn::UseTree::Path(path) => self.takes(&path.ident.to_string(), &path.tree),
+            syn::UseTree::Name(own) => take(&own.ident, &own.ident),
+            syn::UseTree::Rename(own) => take(&own.rename, &own.ident),
+            syn::UseTree::Group(all) => all.items.iter().for_each(|one| self.takes(from, one)),
+            syn::UseTree::Glob(_) => {}
+        }
     }
 
     /// Every `fn name(…) { … }` that a macro writes.
@@ -184,6 +207,14 @@ impl<'s> Reader<'s> {
                 _ => {}
             }
         }
+    }
+}
+
+/// The name of a parameter, empty where it has none, or nothing for `self`.
+fn parameter(input: &syn::FnArg) -> Option<String> {
+    match input {
+        syn::FnArg::Receiver(_) => None,
+        syn::FnArg::Typed(own) => Some(rust_term::plain_name(&own.pat).unwrap_or_default()),
     }
 }
 
@@ -248,6 +279,10 @@ impl<'ast> Visit<'ast> for Reader<'_> {
         }
     }
 
+    fn visit_item_use(&mut self, item: &'ast syn::ItemUse) {
+        self.takes("", &item.tree);
+    }
+
     fn visit_item_const(&mut self, item: &'ast syn::ItemConst) {
         self.value(&item.ident, &item.expr);
     }
@@ -271,6 +306,7 @@ impl<'ast> Visit<'ast> for Reader<'_> {
             self.out.helpers.push(Body {
                 name,
                 steps: vec![Step::Throw],
+                params: Vec::new(),
             });
         }
     }

@@ -128,7 +128,11 @@ fn report(before: &Tree, now: &Tree, moved: &Moved) -> (String, bool) {
     let lost = tests_kept::lost(before, now, moved);
     let mut lines: Vec<String> = grown.chain(lost).collect();
     let broken = lines.len();
+    let read = tests_kept::changed(before, now, moved);
+    let to_read = format!("tests for a reader: {}", read.len());
+    lines.extend(read);
     lines.extend([
+        to_read,
         format!("tests: {:?}", now.counts),
         format!("what the code still owes: {:?}", compare::totals(now)),
         format!("code rules: {broken} broken, {broken} failed\n"),

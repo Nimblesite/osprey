@@ -45,6 +45,12 @@ pub(super) fn times(cases: &Expr, known: &Sizes) -> Option<u64> {
         Expr::Reference(e) => times(&e.expr, known),
         Expr::Paren(e) => times(&e.expr, known),
         Expr::Array(list) => u64::try_from(list.elems.len()).ok(),
+        Expr::Repeat(list) => number(&list.len),
+        Expr::Call(call) => is_new(&call.func).then_some(0),
+        Expr::Lit(lit) => match &lit.lit {
+            Lit::Str(text) => u64::try_from(text.value().chars().count()).ok(),
+            _ => None,
+        },
         Expr::Path(path) => known
             .get(&path.path.segments.last()?.ident.to_string())
             .copied(),
@@ -60,11 +66,40 @@ pub(super) fn times(cases: &Expr, known: &Sizes) -> Option<u64> {
     }
 }
 
+/// `Vec::new()`, `iter::empty()`: a list that nothing was put into.
+fn is_new(made: &Expr) -> bool {
+    let named = |path: &syn::Path| {
+        let mut names = path
+            .segments
+            .iter()
+            .rev()
+            .map(|part| part.ident.to_string());
+        let own = names.next().unwrap_or_default();
+        let of = names.next().unwrap_or_default();
+        matches!(
+            (of.as_str(), own.as_str()),
+            (
+                "Vec" | "VecDeque" | "HashMap" | "HashSet" | "BTreeMap" | "BTreeSet" | "String",
+                "new" | "default"
+            ) | ("iter", "empty")
+        )
+    };
+    matches!(made, Expr::Path(own) if named(&own.path))
+}
+
 /// `list.iter().enumerate()` meets as many things as `list`.
 fn adapted(call: &syn::ExprMethodCall, known: &Sizes) -> Option<u64> {
     match call.method.to_string().as_str() {
-        "iter" | "into_iter" | "enumerate" | "copied" | "cloned" | "rev" => {
-            times(&call.receiver, known)
+        "iter" | "into_iter" | "iter_mut" | "enumerate" | "copied" | "cloned" | "rev"
+        | "to_vec" | "map" | "chars" | "collect" | "peekable" => times(&call.receiver, known),
+        "take" | "skip" => {
+            let (all, some) = (times(&call.receiver, known), number(call.args.first()?));
+            let taken = call.method == "take";
+            match (all, some?) {
+                (_, 0) if taken => Some(0),
+                (all, some) if taken => all.map(|all| all.min(some)),
+                (all, some) => all.map(|all| all.saturating_sub(some)),
+            }
         }
         "zip" => {
             let other = call.args.first().and_then(|other| times(other, known));

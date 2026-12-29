@@ -1,17 +1,22 @@
 //! [CI-CODE-RULES] What a function does, reduced to what decides whether a test can fail.
 
-use crate::helpers::Helpers;
+use crate::limits::{self, Given, Limit};
 use crate::term::Term;
 use crate::Body;
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::BTreeSet;
 use std::hash::{DefaultHasher, Hash, Hasher};
 
-/// What an assertion asks: the hash of what it says, the names in it, and whether it pins a value down.
-#[derive(Debug, Clone, PartialEq, Eq)]
+/// What an assertion asks.
+#[derive(Debug, Clone, PartialEq)]
 pub(crate) struct Claim {
-    text: u64,
-    names: BTreeSet<String>,
-    exact: bool,
+    /// The hash of what it says.
+    pub text: u64,
+    /// The names in it.
+    pub names: BTreeSet<String>,
+    /// Whether it pins a value down.
+    pub exact: bool,
+    /// How far off the answer may be.
+    pub limits: Vec<Limit>,
 }
 
 impl Claim {
@@ -22,18 +27,31 @@ impl Claim {
         said.hash(&mut hasher);
         let text = hasher.finish();
         let names = words(&said);
-        Self { text, names, exact }
+        let held = !terms.contains(&&Term::Bool(false));
+        let limits = terms.iter().flat_map(|term| limits::of(term, held));
+        Self {
+            text,
+            names,
+            exact,
+            limits: limits.collect(),
+        }
+    }
+
+    /// The claim with one more limit: `amount` says how far off what it asks `about` may be.
+    pub(crate) fn within(mut self, about: &Term, upper: bool, amount: &Term) -> Self {
+        self.limits.push(Limit::new(&about.shown(), upper, amount));
+        self
     }
 }
 
 /// The names and the paths in a text.
 pub(crate) fn words(said: &str) -> BTreeSet<String> {
     let words = said.split(|sign: char| !sign.is_alphanumeric() && sign != '_');
-    words.map(str::to_owned).chain(paths(said)).collect()
+    words.map(str::to_owned).chain(whole_paths(said)).collect()
 }
 
 /// The words in the text of a claim, paths whole, with a pattern's `\/` and `\.` read as what they stand for.
-fn paths(said: &str) -> Vec<String> {
+fn whole_paths(said: &str) -> Vec<String> {
     let plain = said.replace("\\n", " ").replace('\\', "");
     let within = |sign: char| sign.is_alphanumeric() || matches!(sign, '_' | '-' | '.' | '/');
     let words = plain.split(|sign| !within(sign));
@@ -42,7 +60,7 @@ fn paths(said: &str) -> Vec<String> {
 }
 
 /// One step of a function.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq)]
 pub(crate) enum Step {
     /// An assertion that the code can fail.
     Asks(Claim),
@@ -52,16 +70,22 @@ pub(crate) enum Step {
     Throw,
     /// A call of a function that may ask in its place.
     Call(String),
+    /// What a call hands to the function it calls.
+    Gives(Given),
+    /// The function makes one of this name for itself.
+    Owns(String),
     /// The function ends here.
     Exit,
+    /// The turn of the loop ends here: `break`, `continue`.
+    Next,
     /// Steps that run only under a condition, with nothing to say otherwise.
     When(Vec<Step>),
     /// One of these runs.
     Either(Vec<Vec<Step>>),
     /// The body of a closure: an exit in it leaves only the closure.
     Closure(Vec<Step>),
-    /// Steps that run once for each of so many cases; 1 when nobody can say.
-    Loop(u64, Vec<Step>),
+    /// Steps that run once for each of so many cases; none when nobody can say how many, or whether there is one.
+    Loop(Option<u64>, Vec<Step>),
     /// Steps whose failure is caught and dropped.
     Dropped(Vec<Step>),
 }
@@ -79,7 +103,7 @@ pub(crate) type Askers = BTreeSet<String>;
 pub(crate) fn can_fail(steps: &[Step], askers: &Askers) -> bool {
     for step in steps {
         match step {
-            Step::Exit => return false,
+            Step::Exit | Step::Next => return false,
             step if fails(step, askers) => return true,
             _ => {}
         }
@@ -97,13 +121,13 @@ fn fails(step: &Step, askers: &Askers) -> bool {
                 || (!arms.is_empty() && arms.iter().all(|arm| can_fail(arm, askers)))
         }
         Step::Closure(steps) => can_fail(steps, askers),
-        Step::Loop(times, steps) => *times > 0 && can_fail(steps, askers),
-        Step::Hollow | Step::Exit | Step::Dropped(_) => false,
+        Step::Loop(times, steps) => *times != Some(0) && can_fail(steps, askers),
+        _ => false,
     }
 }
 
 /// Whether the steps end in a failure of their own, which makes the condition around them the question.
-fn throws(steps: &[Step]) -> bool {
+pub(crate) fn throws(steps: &[Step]) -> bool {
     steps
         .iter()
         .take_while(|step| **step != Step::Exit)
@@ -143,7 +167,7 @@ pub(crate) fn hollow(steps: &[Step]) -> u64 {
             | Step::Loop(_, inner)
             | Step::Dropped(inner) => hollow(inner),
             Step::Either(arms) => arms.iter().map(|arm| hollow(arm)).sum(),
-            Step::Asks(_) | Step::Throw | Step::Call(_) | Step::Exit => 0,
+            _ => 0,
         })
         .sum()
 }
@@ -164,136 +188,68 @@ pub(crate) fn askers<'a>(bodies: &(impl Iterator<Item = &'a Body> + Clone)) -> A
     }
 }
 
+/// The name of a called function, without its module and the dot of a method.
+pub(crate) fn bare(called: &str) -> &str {
+    declared(called).trim_start_matches('.')
+}
+
 /// The names of the functions that `steps` call.
 pub(crate) fn called(steps: &[Step]) -> BTreeSet<String> {
+    let paths = paths(steps);
+    paths.iter().map(|path| bare(path).to_owned()).collect()
+}
+
+/// What `steps` call, each as it is called: `name`, `module::name` or `.name`.
+pub(crate) fn paths(steps: &[Step]) -> BTreeSet<String> {
+    named(steps, &|step| match step {
+        Step::Call(name) => Some(name),
+        _ => None,
+    })
+}
+
+/// The names of the functions that `steps` make for themselves.
+pub(crate) fn owned(steps: &[Step]) -> BTreeSet<String> {
+    named(steps, &|step| match step {
+        Step::Owns(name) => Some(name),
+        _ => None,
+    })
+}
+
+/// The name that `one` finds in each of the steps, and in the ones inside them.
+fn named(steps: &[Step], one: &dyn Fn(&Step) -> Option<&String>) -> BTreeSet<String> {
     let of = |step: &Step| match step {
-        Step::Call(name) => BTreeSet::from([declared(name).trim_start_matches('.').to_owned()]),
         Step::When(inner) | Step::Closure(inner) | Step::Loop(_, inner) | Step::Dropped(inner) => {
-            called(inner)
+            named(inner, one)
         }
-        Step::Either(arms) => arms.iter().flat_map(|arm| called(arm)).collect(),
-        _ => BTreeSet::new(),
+        Step::Either(arms) => arms.iter().flat_map(|arm| named(arm, one)).collect(),
+        step => one(step).into_iter().cloned().collect(),
     };
     steps.iter().flat_map(of).collect()
 }
 
-/// How many things are asked, and how many of them pin a value down.
-pub(crate) type Count = (u64, u64);
-
-/// How often a function that asks is called, and what these calls ask in all.
-pub(crate) type Calls = (u64, Count);
-
-pub(crate) fn plus(a: Count, b: Count, times: u64) -> Count {
-    let sum = |a: u64, b: u64| a.saturating_add(b.saturating_mul(times));
-    (sum(a.0, b.0), sum(a.1, b.1))
+/// Whether the steps after `step` may be left out: it leaves the function, or the turn of the loop, on some way and
+/// says nothing.
+pub(crate) fn may_leave(step: &Step) -> bool {
+    let quiet = |steps: &Vec<Step>| !throws(steps) && steps.iter().any(may_leave);
+    match step {
+        Step::Exit | Step::Next => true,
+        Step::When(inner) => quiet(inner),
+        Step::Either(arms) => arms.iter().any(quiet),
+        Step::Loop(_, inner) => inner.iter().any(leaves_the_function),
+        _ => false,
+    }
 }
 
-/// How much a test asks: each claim once, with the cases it is asked for, and what the functions that it calls ask.
-#[derive(Debug, Clone, Default, PartialEq, Eq)]
-pub(crate) struct Asked {
-    claims: BTreeMap<u64, (bool, u64)>,
-    /// The names in each claim.
-    names: BTreeMap<u64, BTreeSet<String>>,
-    /// The functions that it asks through, each with how often it calls it and what that asks in all.
-    through: BTreeMap<String, Calls>,
-    uses: BTreeSet<String>,
-}
-
-impl Asked {
-    /// What `steps` of `file` ask.
-    pub(crate) fn by(steps: &[Step], file: &str, helpers: &Helpers<'_>) -> Self {
-        let mut asked = Self::default();
-        asked.read(steps, &|name| helpers.count(file, name), 1);
-        asked.uses = called(steps);
-        asked
-    }
-
-    /// Takes in what the names of its claims stand for.
-    pub(crate) fn know(&mut self, values: &BTreeMap<String, BTreeSet<String>>) {
-        for names in self.names.values_mut() {
-            let known = names.iter().filter_map(|name| values.get(name));
-            let more: BTreeSet<String> = known.flatten().cloned().collect();
-            names.extend(more);
+fn leaves_the_function(step: &Step) -> bool {
+    match step {
+        Step::Exit => true,
+        Step::When(inner) | Step::Loop(_, inner) => {
+            !throws(inner) && inner.iter().any(leaves_the_function)
         }
-    }
-
-    fn read(&mut self, steps: &[Step], helped: &dyn Fn(&str) -> Count, times: u64) {
-        for step in steps {
-            match step {
-                Step::Asks(claim) => {
-                    drop(self.names.insert(claim.text, claim.names.clone()));
-                    let known = self.claims.entry(claim.text).or_insert((claim.exact, 0));
-                    known.1 = known.1.max(times);
-                }
-                Step::Call(name) => self.call(declared(name), (1, helped(name)), times),
-                Step::When(inner) | Step::Closure(inner) => self.read(inner, helped, times),
-                Step::Loop(more, inner) => {
-                    self.read(inner, helped, times.saturating_mul(*more));
-                }
-                Step::Either(arms) => arms.iter().for_each(|arm| self.read(arm, helped, times)),
-                _ => {}
-            }
+        Step::Either(arms) => {
+            let quiet = |arm: &Vec<Step>| !throws(arm) && arm.iter().any(leaves_the_function);
+            arms.iter().any(quiet)
         }
-    }
-
-    fn call(&mut self, name: &str, (calls, asks): (u64, Count), times: u64) {
-        if asks.0 > 0 {
-            let known = self.through.entry(name.to_owned()).or_default();
-            known.0 = plus((known.0, 0), (calls, 0), times).0;
-            known.1 = plus(known.1, asks, times);
-        }
-    }
-
-    /// Adds what another test of the same name asks.
-    pub(crate) fn add(&mut self, other: &Self) {
-        for (name, asks) in &other.through {
-            self.call(name, *asks, 1);
-        }
-        self.claims.extend(&other.claims);
-        self.names.extend(other.names.clone());
-        self.uses.extend(other.uses.iter().cloned());
-    }
-
-    /// The names of the functions it calls.
-    pub(crate) fn uses(&self) -> impl Iterator<Item = &str> {
-        self.uses.iter().map(String::as_str)
-    }
-
-    /// How much it asks by itself, where a call of a function that asks is one question, and how much together with the
-    /// functions that it calls.
-    pub(crate) fn asks(&self) -> [Count; 2] {
-        self.about(&|_| true, &|_, (calls, asks)| [(calls, 0), asks])
-    }
-
-    /// The same, of the questions that hold a name for which `subject` is true, and what `through` says of the calls of
-    /// each function that asks: how many there are, and what they ask in all.
-    pub(crate) fn about(
-        &self,
-        subject: &dyn Fn(&str) -> bool,
-        through: &dyn Fn(&str, Calls) -> [Count; 2],
-    ) -> [Count; 2] {
-        let speaks = |text: &u64| {
-            self.names
-                .get(text)
-                .is_some_and(|names| names.iter().any(|name| subject(name)))
-        };
-        let claims = self.claims.iter().filter(|(text, _)| speaks(text));
-        let own = claims.fold((0, 0), |sum, (_, (exact, times))| {
-            plus(sum, (1, u64::from(*exact)), *times)
-        });
-        let calls = self.through.iter().map(|(name, asks)| through(name, *asks));
-        calls.fold([own, own], |[alone, whole], [calls, asks]| {
-            [plus(alone, calls, 1), plus(whole, asks, 1)]
-        })
-    }
-
-    /// Whether it makes every claim of `other`, which makes some.
-    pub(crate) fn says(&self, other: &Self) -> bool {
-        !other.claims.is_empty() && other.claims().all(|claim| self.claims.contains_key(&claim))
-    }
-
-    /// What it says, each claim by its hash.
-    pub(crate) fn claims(&self) -> impl Iterator<Item = u64> + '_ {
-        self.claims.keys().copied()
+        _ => false,
     }
 }

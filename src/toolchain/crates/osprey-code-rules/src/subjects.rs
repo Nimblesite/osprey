@@ -1,7 +1,7 @@
 //! [CI-CODE-RULES] The shipped functions and the files that a change takes away, and what the tests that called them still owe.
 
+use crate::asked::{Asked, Calls, Count};
 use crate::compare::Moved;
-use crate::flow::{plus, Asked, Calls, Count};
 use crate::tests_kept::own;
 use crate::Tree;
 use std::collections::{BTreeMap, BTreeSet};
@@ -24,14 +24,15 @@ impl Owed {
     /// What is left of the questions of `asked`: one at least, if it had any.
     pub(crate) fn of(self, asked: &Asked) -> [Count; 2] {
         let [alone, whole] = asked.asks();
-        let less = |all: Count, free: Count| {
-            let left = all.0.saturating_sub(free.0).max(all.0.min(1));
-            (left, all.1.saturating_sub(free.1))
+        let less = |asks: Count, free: Count| {
+            let left = asks.less(free);
+            let all = left.all.max(asks.all.min(1));
+            Count { all, ..left }
         };
         match self {
             Self::All => [alone, whole],
             Self::Rest([own, all]) => [less(alone, own), less(whole, all)],
-            Self::Nothing => [(0, 0); 2],
+            Self::Nothing => [Count::default(); 2],
         }
     }
 }
@@ -102,10 +103,10 @@ impl<'t> Subjects<'t> {
     ) -> Owed {
         let freed = self.freed(asked);
         let calls_gone = asked.uses().any(|name| self.gone.contains_key(name));
-        let all = (calls_gone && !self.stays(asked)) || (freed[0].0 > 0 && freed == asked.asks());
+        let all = (calls_gone && !self.stays(asked)) || (freed[0].all > 0 && freed == asked.asks());
         let free = if all { asked.asks() } else { freed };
         let new = self.others(asked);
-        match (free[1].0 > 0 || all, all) {
+        match (free[1].all > 0 || all, all) {
             (true, _) if !new.is_empty() && !instead(&new, free) => Owed::All,
             (true, true) => Owed::Nothing,
             (true, false) => Owed::Rest(free),
@@ -141,20 +142,24 @@ impl<'t> Subjects<'t> {
     /// What `asked` asks about functions and files that are gone, by itself and through others.
     fn freed(&self, asked: &Asked) -> [Count; 2] {
         let gone = |name: &str| self.gone.contains_key(name) || self.is_lost(name);
-        asked.about(&gone, &|name, asks| self.share(name, asks))
+        asked.about(&gone, &|name, calls| self.share(name, calls))
     }
 
-    /// How much is free of `calls` calls of the function `name`, which ask `asks` in all: its questions about what is
+    /// How much is free of the `calls` of the function `name`, which ask `asks` in all: its questions about what is
     /// gone, each time, and the calls only if it asks nothing else. Of several of its name, the one that keeps most.
-    fn share(&self, name: &str, (calls, asks): Calls) -> [Count; 2] {
+    fn share(&self, name: &str, [calls, asks]: Calls) -> [Count; 2] {
         if self.gone.contains_key(name) {
-            return [(calls, 0), asks];
+            return [calls, asks];
         }
+        let times = |one: Count| Count::default().plus(one, calls.all);
         let known = self.helpers.get(name).into_iter().flatten();
-        let once = |one: &&[Count; 2]| plus((0, 0), one[0], calls) == asks;
-        let free = known.filter(once).map(|[_, free]| *free).min();
-        let free = plus((0, 0), free.unwrap_or_default(), calls);
-        [if free == asks { (calls, 0) } else { (0, 0) }, free]
+        let once = known.filter(|one| {
+            let whole = times(one[0]);
+            (whole.all, whole.exact) == (asks.all, asks.exact)
+        });
+        let free = times(once.map(|[_, free]| *free).min().unwrap_or_default());
+        let all = (free.all, free.exact) == (asks.all, asks.exact);
+        [if all { calls } else { Count::default() }, free]
     }
 }
 

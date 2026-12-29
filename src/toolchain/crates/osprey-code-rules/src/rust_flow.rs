@@ -1,6 +1,7 @@
 //! [CI-CODE-RULES] The steps of a Rust function.
 
 use crate::flow::Step;
+use crate::limits::Given;
 use crate::rust_cfg::may_hold;
 use crate::rust_sizes::{times, Sizes};
 use crate::rust_term::{plain_name, Lets};
@@ -93,7 +94,7 @@ impl Flow {
         Step::Closure(inner)
     }
 
-    fn repeated(&mut self, times: u64, body: &Block) {
+    fn repeated(&mut self, times: Option<u64>, body: &Block) {
         let inner = self.within(|flow| flow.visit_block(body));
         self.steps.push(Step::Loop(times, inner));
     }
@@ -110,11 +111,34 @@ impl Flow {
         self.lets.bind(pattern, value);
     }
 
+    /// Notes what a call hands over, for a function that asks in the test's place.
+    fn gives(&mut self, name: Option<String>, args: &Arguments) {
+        let args = args.iter().map(|arg| self.lets.term(arg)).collect();
+        let given = name.map(|name| Step::Gives(Given::of(name, args)));
+        self.steps.extend(given);
+    }
+
     fn caught(&mut self, call: &syn::ExprCall) {
         let inner = self.within(|flow| visit::visit_expr_call(flow, call));
         self.steps.push(Step::Dropped(inner));
     }
 }
+
+/// What calls a function once for each thing in a list, or for the one thing in an `Option`.
+const WALKS: [&str; 12] = [
+    "for_each",
+    "try_for_each",
+    "map",
+    "filter",
+    "filter_map",
+    "flat_map",
+    "inspect",
+    "fold",
+    "all",
+    "any",
+    "and_then",
+    "is_some_and",
+];
 
 fn callee(call: &syn::ExprCall) -> Option<String> {
     match &*call.func {
@@ -162,7 +186,12 @@ fn never(condition: &Expr, lets: &Lets) -> bool {
 }
 
 impl<'ast> Visit<'ast> for Flow {
-    fn visit_item(&mut self, _: &'ast syn::Item) {}
+    /// A function inside this one is no part of it until it is called.
+    fn visit_item(&mut self, item: &'ast syn::Item) {
+        if let syn::Item::Fn(own) = item {
+            self.steps.push(Step::Owns(own.sig.ident.to_string()));
+        }
+    }
 
     fn visit_stmt(&mut self, stmt: &'ast Stmt) {
         visit::visit_stmt(self, stmt);
@@ -176,6 +205,7 @@ impl<'ast> Visit<'ast> for Flow {
         let Some(init) = &local.init else { return };
         if let (Expr::Closure(own), Some(name)) = (&*init.expr, plain_name(&local.pat)) {
             let steps = vec![self.closure(&own.body)];
+            self.steps.push(Step::Owns(name.clone()));
             drop(self.closures.insert(name, steps));
             return;
         }
@@ -189,12 +219,26 @@ impl<'ast> Visit<'ast> for Flow {
 
     fn visit_expr_for_loop(&mut self, e: &'ast syn::ExprForLoop) {
         self.visit_expr(&e.expr);
-        self.repeated(times(&e.expr, &self.sizes).unwrap_or(1), &e.body);
+        self.repeated(times(&e.expr, &self.sizes), &e.body);
     }
 
     fn visit_expr_while(&mut self, e: &'ast syn::ExprWhile) {
         self.visit_expr(&e.cond);
-        self.repeated(u64::from(!never(&e.cond, &self.lets)), &e.body);
+        let runs = never(&e.cond, &self.lets).then_some(0);
+        self.repeated(runs, &e.body);
+    }
+
+    fn visit_expr_loop(&mut self, e: &'ast syn::ExprLoop) {
+        self.repeated(Some(1), &e.body);
+    }
+
+    fn visit_expr_break(&mut self, e: &'ast syn::ExprBreak) {
+        visit::visit_expr_break(self, e);
+        self.steps.push(Step::Next);
+    }
+
+    fn visit_expr_continue(&mut self, _: &'ast syn::ExprContinue) {
+        self.steps.push(Step::Next);
     }
 
     fn visit_expr_if(&mut self, e: &'ast syn::ExprIf) {
@@ -249,17 +293,26 @@ impl<'ast> Visit<'ast> for Flow {
         match callee(call) {
             Some(name) if name == "catch_unwind" => self.caught(call),
             Some(_) if exits(call) => self.steps.push(Step::Exit),
-            _ => {
+            name => {
                 call.args.iter().for_each(|arg| self.visit_expr(arg));
+                self.gives(name, &call.args);
                 self.visit_expr(&call.func);
             }
         }
     }
 
     fn visit_expr_method_call(&mut self, call: &'ast syn::ExprMethodCall) {
-        visit::visit_expr_method_call(self, call);
-        self.steps
-            .push(Step::Call(method_name(&call.method.to_string())));
+        let method = call.method.to_string();
+        self.visit_expr(&call.receiver);
+        let given = self.within(|flow| call.args.iter().for_each(|arg| flow.visit_expr(arg)));
+        if WALKS.contains(&method.as_str()) {
+            let cases = times(&call.receiver, &self.sizes);
+            self.steps.push(Step::Loop(cases, given));
+        } else {
+            self.steps.extend(given);
+        }
+        self.gives(Some(method_name(&method)), &call.args);
+        self.steps.push(Step::Call(method_name(&method)));
     }
 
     fn visit_macro(&mut self, mac: &'ast syn::Macro) {

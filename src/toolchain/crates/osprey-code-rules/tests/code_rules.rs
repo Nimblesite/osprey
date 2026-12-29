@@ -11,6 +11,8 @@ mod attacks;
 mod forms;
 #[path = "code_rules/gone.rs"]
 mod gone;
+#[path = "code_rules/gutted.rs"]
+mod gutted;
 #[path = "code_rules/kept.rs"]
 mod kept;
 #[path = "code_rules/kit.rs"]

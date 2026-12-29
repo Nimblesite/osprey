@@ -1,7 +1,10 @@
 //! [CI-CODE-RULES] The functions that tests ask through, and how much each of them asks. An assertion moved into one of
 //! them still counts, and one taken out of it is missed in every test that calls it.
 
-use crate::flow::{self, Asked, Askers, Count};
+use crate::asked::{Asked, Count};
+use crate::flow::{self, Askers, Step};
+use crate::limits::{Limit, Numbers};
+use crate::reach::is_module;
 use crate::{Body, Source};
 use std::collections::BTreeMap;
 
@@ -11,11 +14,16 @@ const DEPTH: usize = 4;
 /// Functions by their names, each with its file and what it asks.
 type Counts<'f> = BTreeMap<&'f str, Vec<(&'f str, Count)>>;
 
+/// The parameters of a function that say how far off an answer may be, by their places, and which are upper limits.
+type Places = Vec<(usize, bool)>;
+
 /// The functions that the tests of a package may ask through.
 pub(crate) struct Helpers<'f> {
     /// The ones that can fail.
     pub askers: Askers,
     counts: Counts<'f>,
+    limited: BTreeMap<(&'f str, &'f str), Places>,
+    numbers: BTreeMap<&'f str, &'f Numbers>,
 }
 
 impl<'f> Helpers<'f> {
@@ -26,20 +34,76 @@ impl<'f> Helpers<'f> {
             .collect();
         let askers = flow::askers(&bodies.iter().map(|(_, body)| *body));
         let counts = Counts::new();
-        let start = Self { askers, counts };
+        let numbers = files.iter().map(|(file, source)| (*file, &source.numbers));
+        let start = Self {
+            askers,
+            counts,
+            limited: BTreeMap::new(),
+            numbers: numbers.collect(),
+        };
         (0..DEPTH).fold(start, |known, _| known.deeper(&bodies))
     }
 
     fn deeper(self, bodies: &[(&'f str, &'f Body)]) -> Self {
         let mut counts = Counts::new();
+        let limited = self.limiting(bodies);
         for (file, body) in bodies {
             if self.askers.contains(&body.name) {
-                let [_, (all, exact)] = Asked::by(&body.steps, file, &self).asks();
+                let [_, asks] = Asked::by(body, file, &self).asks();
+                let asks = if asks.all == 0 { Count::plain(1) } else { asks };
                 let own = counts.entry(body.name.as_str()).or_default();
-                own.push((*file, (all.max(1), exact)));
+                own.push((*file, asks));
             }
         }
-        Self { counts, ..self }
+        Self {
+            counts,
+            limited,
+            ..self
+        }
+    }
+
+    fn limiting(&self, bodies: &[(&'f str, &'f Body)]) -> BTreeMap<(&'f str, &'f str), Places> {
+        let one = |(file, body): &(&'f str, &'f Body)| {
+            let limits = self.limits(file, &body.steps);
+            let places: Places = limits
+                .iter()
+                .filter_map(|limit| limit.set_by(&body.params))
+                .collect();
+            (!places.is_empty()).then_some(((*file, body.name.as_str()), places))
+        };
+        bodies.iter().filter_map(one).collect()
+    }
+
+    /// Every limit that the steps of a function of `file` set.
+    fn limits(&self, file: &str, steps: &[Step]) -> Vec<Limit> {
+        let of = |step: &Step| match step {
+            Step::Asks(claim) => claim.limits.clone(),
+            Step::Gives(given) => given.limits(self.limited(file, &given.name)),
+            Step::When(inner) | Step::Closure(inner) | Step::Loop(_, inner) => {
+                self.limits(file, inner)
+            }
+            Step::Either(arms) => arms.iter().flat_map(|arm| self.limits(file, arm)).collect(),
+            _ => Vec::new(),
+        };
+        steps.iter().flat_map(of).collect()
+    }
+
+    /// The parameters of the function `called` that are limits: of the one in `file`, or else of the first of its name.
+    pub(crate) fn limited<'s>(&'s self, file: &'s str, called: &'s str) -> &'s [(usize, bool)] {
+        let name = flow::declared(called);
+        let mut others = self.limited.iter().filter(|((_, own), _)| *own == name);
+        let known = self.limited.get(&(file, name));
+        known
+            .or_else(|| others.next().map(|(_, places)| places))
+            .map_or(&[], Vec::as_slice)
+    }
+
+    /// The number that `name` stands for in `file`, or in the only other file that has one of that name.
+    pub(crate) fn number(&self, file: &str, name: &str) -> Option<f64> {
+        let own = self.numbers.get(file).and_then(|own| own.get(name));
+        let mut others = self.numbers.values().filter_map(|other| other.get(name));
+        own.or_else(|| others.next().filter(|_| others.next().is_none()))
+            .copied()
     }
 
     /// How much the function asks that `file` calls: the one of the module it is called through, or of `file` itself, or
@@ -52,15 +116,9 @@ impl<'f> Helpers<'f> {
         let own = known.iter().filter(|(place, _)| near(place));
         match (own.map(|(_, count)| *count).max(), known) {
             (Some(own), _) => own,
-            (None, []) => (0, 0),
+            (None, []) => Count::default(),
             (None, [(_, only)]) if !called.starts_with('.') => *only,
-            (None, _) => (1, 0),
+            (None, _) => Count::plain(1),
         }
     }
-}
-
-/// Whether `file` is the module `name`: `name.rs`, or `mod.rs` in a folder of that name.
-fn is_module(file: &str, name: &str) -> bool {
-    let path = file.trim_end_matches(".rs").trim_end_matches("/mod");
-    path.rsplit('/').next() == Some(name)
 }
