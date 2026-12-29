@@ -151,25 +151,34 @@ pub(super) fn steps(
     bounded_rules::step_allowed(guard.direction == Direction::Up, adds, commuted, delta)
 }
 
-fn step_parts<'a>(
-    argument: &'a Expr,
-    builtin: &impl Fn(&str) -> bool,
-) -> Option<(bool, &'a Expr, &'a Expr)> {
+/// Whether a step adds, and its two sides.
+type Step<'a> = (bool, &'a Expr, &'a Expr);
+
+fn step_parts<'a>(argument: &'a Expr, builtin: &impl Fn(&str) -> bool) -> Option<Step<'a>> {
     match argument {
         Expr::Binary {
             op, left, right, ..
-        } if op == "+" => Some((true, left, right)),
-        Expr::Binary {
-            op, left, right, ..
-        } if op == "-" => Some((false, left, right)),
+        } => match op.as_str() {
+            "+" => Some((true, left, right)),
+            "-" => Some((false, left, right)),
+            _ => None,
+        },
         Expr::Call {
             function,
             arguments,
             ..
-        } => {
-            let [left, right] = arguments.as_slice() else {
-                return None;
-            };
+        } => called_parts(function, arguments, builtin),
+        _ => None,
+    }
+}
+
+fn called_parts<'a>(
+    function: &Expr,
+    arguments: &'a [Expr],
+    builtin: &impl Fn(&str) -> bool,
+) -> Option<Step<'a>> {
+    match arguments {
+        [left, right] => {
             let called = name(function).filter(|called| builtin(called))?;
             match called {
                 "wrapAdd" | "satAdd" => Some((true, left, right)),
