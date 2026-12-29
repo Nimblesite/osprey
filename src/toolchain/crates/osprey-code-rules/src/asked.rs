@@ -91,6 +91,14 @@ impl Place {
         }
     }
 
+    /// The place in a function that is handed on.
+    const fn handed(self) -> Self {
+        Self {
+            handed: true,
+            ..self
+        }
+    }
+
     /// The place in a loop that runs so many times over, or nobody can say how many.
     fn over(self, times: Option<u64>) -> Self {
         Self {
@@ -280,33 +288,25 @@ impl Reader<'_> {
 
     fn step(&mut self, asked: &mut Asked, step: &Step, place: Place) {
         match step {
-            Step::Asks(claim) => {
-                asked.claim(claim, place);
-                self.limit(asked, &claim.limits);
-            }
+            Step::Asks(claim) => self.claim(asked, claim, place),
             Step::Call(name) => {
                 let asks = self.helpers.count(self.file, name).at(place);
-                asked.call(
-                    declared(name),
-                    [Count::plain(1).at(place), asks],
-                    place.times,
-                );
+                let calls = [Count::plain(1).at(place), asks];
+                asked.call(declared(name), calls, place.times);
             }
             Step::Gives(given) => self.given(asked, given),
             Step::When(inner) => self.read(asked, inner, place.inside(false)),
             Step::Closure(inner) => self.read(asked, inner, place),
-            Step::Handed(inner) => self.read(
-                asked,
-                inner,
-                Place {
-                    handed: true,
-                    ..place
-                },
-            ),
+            Step::Handed(inner) => self.read(asked, inner, place.handed()),
             Step::Loop(times, inner) => self.read(asked, inner, place.over(*times)),
             Step::Either(arms) => self.arms(asked, arms, place),
             other => self.noted(asked, other),
         }
+    }
+
+    fn claim(&self, asked: &mut Asked, claim: &Claim, place: Place) {
+        asked.claim(claim, place);
+        self.limit(asked, &claim.limits);
     }
 
     /// The steps that ask nothing and run nothing.

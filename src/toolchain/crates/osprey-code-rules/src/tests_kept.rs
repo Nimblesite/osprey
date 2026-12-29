@@ -12,24 +12,19 @@ pub(crate) type Tests = BTreeMap<(String, String), Asked>;
 
 /// Why a test is lost: it is gone, or it asks less.
 pub(crate) fn lost(before: &Tree, now: &Tree, moved: &Moved) -> Vec<String> {
-    let new: BTreeMap<&str, &str> = moved.iter().map(|(new, old)| (&**old, &**new)).collect();
+    let new = places(moved);
     let mut fresh = fresh(before, now, moved);
     let subjects = Subjects::of(before, now, moved);
     let reach = Reach::of(before, now, moved);
     let mut twins = twins(missing(before, now, &new), &mut fresh);
     let mut lost: Vec<String> = cut(before, now, moved, &subjects).collect();
-    for ((file, name), asked) in &before.tests {
+    let owing = before.tests.iter();
+    for ((file, name), asked) in owing.filter(|((file, _), _)| !went(before, now, moved, file)) {
         let place = new.get(file.as_str()).map_or(file.as_str(), |new| *new);
-        if went(before, now, moved, file) {
-            continue;
-        }
         let same = now.tests.get(&(place.to_owned(), name.clone()));
         let left = same.or_else(|| twins.remove(&(file, name)));
         let owed = subjects.owed(asked, |new, free| replaced(&mut fresh, new, free));
-        lost.extend(
-            left.into_iter()
-                .flat_map(|left| let_through((place, name), asked, left, &reach)),
-        );
+        lost.extend(let_through((place, name), asked, left, &reach));
         lost.extend(kept((place, name), asked, owed, left, &mut fresh));
     }
     lost
@@ -37,17 +32,23 @@ pub(crate) fn lost(before: &Tree, now: &Tree, moved: &Moved) -> Vec<String> {
 
 type Name<'t> = (&'t str, &'t str);
 
+/// The new name of each file that moved, by its old one.
+fn places(moved: &Moved) -> BTreeMap<&str, &str> {
+    moved.iter().map(|(new, old)| (&**old, &**new)).collect()
+}
+
 /// Why the test `now` passes where it refused as `old`, though it asks as much.
 fn let_through(
     (file, name): Name<'_>,
     old: &Asked,
-    now: &Asked,
+    now: Option<&Asked>,
     reach: &Reach<'_>,
-) -> impl Iterator<Item = String> {
+) -> Vec<String> {
+    let Some(now) = now else { return Vec::new() };
     let looser = looser(file, name, old, now);
     let copy = reach.lost((file, name), old, now);
     let panics = panics(old, now).then(|| failed(file, name, "this test passes now when it panics, whatever its questions find. Ask them in a test that must not panic"));
-    [looser, copy, panics].into_iter().flatten()
+    [looser, copy, panics].into_iter().flatten().collect()
 }
 
 /// Whether panicking passes now where it didn't, or in more ways than it did.

@@ -9,7 +9,7 @@ use crate::{Body, Source};
 use std::collections::BTreeMap;
 
 /// How many calls deep a function that asks is followed.
-const DEPTH: usize = 4;
+const DEPTH: usize = 6;
 
 /// Functions by their names, each with its file and what it asks.
 type Counts<'f> = BTreeMap<&'f str, Vec<(&'f str, Count)>>;

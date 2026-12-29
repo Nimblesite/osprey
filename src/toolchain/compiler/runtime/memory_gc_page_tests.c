@@ -439,9 +439,13 @@ static void the_rest_is_whole(void) {
 }
 
 #define GIVEN_ROUNDS 4
-void pages_given_back_child(void) {
+static void take_the_os_page(void) {
   const char *page = getenv("OSPREY_TEST_OS_PAGE");
   g_test_os_page = page ? (size_t)strtoul(page, NULL, 10) : 0;
+}
+
+void pages_given_back_child(void) {
+  take_the_os_page();
   int gives = sysconf(_SC_PAGESIZE) <= 1 << 14; // to a system with larger pages, none goes back
   int before = 0;
   for (int round = 0; round < GIVEN_ROUNDS; round++) {

@@ -132,10 +132,18 @@ impl Flow {
     /// A macro that asks nothing by itself: `write!(out, "{}", check(9))` puts what it is given into the first.
     fn writes(&mut self, name: &str, args: &Arguments) {
         let from = rust_names::of(args);
-        let first = args.first().map(rust_names::of).unwrap_or_default();
+        let first = args.first().map_or_else(Names::new, rust_names::of);
         self.sets(first, &from);
         self.steps.push(Step::Feeds(name.to_owned(), from));
         self.steps.push(Step::Call(name.to_owned()));
+    }
+
+    /// A closure that gets a name. Nothing in it runs until the name is used.
+    fn named(&mut self, name: String, own: &syn::ExprClosure) {
+        let steps = vec![self.closure(&own.body)];
+        self.sets(Names::from([name.clone()]), &rust_names::of(&own.body));
+        self.steps.push(Step::Owns(name.clone()));
+        drop(self.closures.insert(name, steps));
     }
 
     fn repeated(&mut self, times: Option<u64>, body: &Block) {
@@ -242,11 +250,7 @@ impl<'ast> Visit<'ast> for Flow {
     fn visit_local(&mut self, local: &'ast syn::Local) {
         let Some(init) = &local.init else { return };
         if let (Expr::Closure(own), Some(name)) = (&*init.expr, plain_name(&local.pat)) {
-            let steps = vec![self.closure(&own.body)];
-            self.sets(Names::from([name.clone()]), &rust_names::of(&own.body));
-            self.steps.push(Step::Owns(name.clone()));
-            drop(self.closures.insert(name, steps));
-            return;
+            return self.named(name, own);
         }
         self.visit_expr(&init.expr);
         if let Some((_, otherwise)) = &init.diverge {

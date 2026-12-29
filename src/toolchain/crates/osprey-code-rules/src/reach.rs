@@ -79,15 +79,12 @@ impl<'t> Names<'t> {
     /// calls it through.
     fn is_near(&self, file: &str, place: &str, called: &str) -> bool {
         let scopes = |file: &str| self.tree.scopes.get(file);
-        match called.rsplit_once("::") {
-            Some((module, _)) => {
-                let holds = scopes(place).is_some_and(|own| own.inner.contains(called));
-                holds || is_module(place, module)
-            }
-            None => {
-                let whole = scopes(file).into_iter().flat_map(|own| &own.whole);
-                place == file || whole.into_iter().any(|module| is_module(place, module))
-            }
+        if let Some((module, _)) = called.rsplit_once("::") {
+            let holds = scopes(place).is_some_and(|own| own.inner.contains(called));
+            holds || is_module(place, module)
+        } else {
+            let mut whole = scopes(file).into_iter().flat_map(|own| &own.whole);
+            place == file || whole.any(|module| is_module(place, module))
         }
     }
 
@@ -109,21 +106,28 @@ impl<'t> Names<'t> {
         let mut known: BTreeSet<Called> = BTreeSet::new();
         let mut next = calls(file, asked);
         while let Some(call) = next.pop() {
-            if known.contains(&call) {
-                continue;
+            if !known.contains(&call) {
+                next.extend(self.behind(&call, &mut runs));
+                let _new = known.insert(call);
             }
-            let (file, called, is_asked) = &call;
-            let behind = if *is_asked { answers } else { calls };
-            match self.meaning(file, called) {
-                Meaning::Shipped(name) if *is_asked => drop(runs.asked.replace(name)),
-                Meaning::Shipped(name) => drop(runs.all.replace(name)),
-                Meaning::Tests(all) => {
-                    next.extend(all.iter().flat_map(|(at, own)| behind(at, own)))
-                }
-            }
-            let _new = known.insert(call);
         }
         runs
+    }
+
+    /// Notes the shipped function that is called, or tells what the called helper of the tests calls.
+    fn behind(&self, (file, called, is_asked): &Called, runs: &mut Runs<'t>) -> Vec<Called> {
+        let (own, found): (fn(&str, &Asked) -> Vec<Called>, _) = if *is_asked {
+            (answers, &mut runs.asked)
+        } else {
+            (calls, &mut runs.all)
+        };
+        match self.meaning(file, called) {
+            Meaning::Shipped(name) => {
+                let _new = found.insert(name);
+                Vec::new()
+            }
+            Meaning::Tests(all) => all.iter().flat_map(|(at, asked)| own(at, asked)).collect(),
+        }
     }
 }
 
@@ -206,21 +210,21 @@ impl<'t> Reach<'t> {
     pub(crate) fn lost(&self, (file, name): Name<'_>, old: &Asked, now: &Asked) -> Option<String> {
         let was = self.moved.get(file).map_or(file, String::as_str);
         let [ran, runs] = [self.before.run(was, old), self.now.run(file, now)];
-        let gone: Vec<&str> = ran.all.difference(&runs.all).copied().collect();
-        let shown: Vec<&str> = ran.asked.difference(&runs.asked).copied().collect();
-        let why = match (gone.as_slice(), shown.as_slice()) {
-            ([], []) => return None,
-            ([], shown) => format!(
-                "asked about the shipped {}, and only calls it now. Ask about its answer",
-                shown.join(", ")
-            ),
-            (gone, _) => format!(
-                "ran the shipped {}, and doesn't now. A test asks the shipped code, no copy of it",
-                gone.join(", ")
-            ),
-        };
+        let gone = without(&ran.all, &runs.all).map(|gone| format!("ran the shipped {gone}, and doesn't now. A test asks the shipped code, no copy of it"));
+        let why = gone.or_else(|| {
+            let shown = without(&ran.asked, &runs.asked)?;
+            Some(format!(
+                "asked about the shipped {shown}, and only calls it now. Ask about its answer"
+            ))
+        })?;
         Some(format!(
             "FAIL {file}: {name}: this test {why} [CI-CODE-RULES]"
         ))
     }
+}
+
+/// The names that `now` lacks, or nothing where it has all.
+fn without(before: &BTreeSet<&str>, now: &BTreeSet<&str>) -> Option<String> {
+    let gone: Vec<&str> = before.difference(now).copied().collect();
+    (!gone.is_empty()).then(|| gone.join(", "))
 }
