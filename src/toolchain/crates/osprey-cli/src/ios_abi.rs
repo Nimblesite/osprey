@@ -173,6 +173,7 @@ mod selection;
 #[path = "windows_dll.rs"]
 pub(crate) mod windows_dll;
 use selection::host_abi_selected;
+pub(crate) use selection::unhandled_exports;
 #[cfg(test)]
 use selection::{host_abi, host_abi_scoped};
 
@@ -476,7 +477,7 @@ fn checked_abi<E: std::fmt::Display>(
     compile: impl FnOnce(&Program) -> Result<String, E>,
 ) -> Result<(String, HostAbi), String> {
     crate::target_capabilities::validate(program, target)?;
-    let abi_error = |error: String| format!("{path}: target `{}` C ABI: {error}", target.name);
+    let abi_error = |error: String| format!("{path}: {}", selection::refusal(target, &error));
     let checked = osprey_codegen::retained_check(program)
         .map_err(|errors| abi_error(selection::joined(&errors)))?;
     let types = checked.types().clone();
