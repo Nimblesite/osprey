@@ -117,6 +117,7 @@ fn source_file(path: &Path) -> bool {
         Some("osp" | "ospml") => true,
         Some("py") => osprey_project::opted_in_source(path, "python"),
         Some("ts") => osprey_project::opted_in_source(path, "typescript"),
+        Some("clj") => osprey_project::opted_in_source(path, "clojure"),
         _ => false,
     }
 }

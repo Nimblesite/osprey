@@ -210,7 +210,7 @@ export function activate(context: ExtensionContext): OspreyExtensionApi {
       { scheme: "untitled", language: "osprey" },
       { scheme: "file", language: "osprey-ml" },
       { scheme: "untitled", language: "osprey-ml" },
-      // TypeScript- and Python-flavor files a project opts in, by exact path;
+      // Files of the flavors that share an extension, by exact path;
       // the editor's own services keep serving them. [FLAVOR-TS-VERIFICATION]
       ...flavorSelectors(
         claimedSources(
@@ -226,6 +226,7 @@ export function activate(context: ExtensionContext): OspreyExtensionApi {
         workspace.createFileSystemWatcher("**/*.py"),
         workspace.createFileSystemWatcher("**/*.ts"),
         workspace.createFileSystemWatcher("**/*.dart"),
+        workspace.createFileSystemWatcher("**/*.clj"),
       ],
     },
     outputChannelName: "Osprey Language Server",

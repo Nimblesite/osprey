@@ -154,6 +154,10 @@ async fn diagnostic_scope_initial_roots_unsaved_python_and_workspace_changes(
         "// osprey: flavor=typescript\nfunction broken() {\n  return missing;\n}\n",
     )?;
     std::fs::write(a.join("tool.ts"), "export const x = 1;\n")?;
+    let clojure = b.join("bad.clj");
+    std::fs::write(&clojure, ";; osprey: flavor=clojure\n(println missing)\n")?;
+    std::fs::write(a.join("tool.clj"), "(println missing)\n")?;
+    let clojure_uri = uri(&clojure, "Clojure URI")?;
     let typescript_uri = uri(&typescript, "typescript URI")?;
     let warning_uri = uri(&warning, "warning URI")?;
     let python_uri = uri(&python, "python URI")?;
@@ -179,7 +183,14 @@ async fn diagnostic_scope_initial_roots_unsaved_python_and_workspace_changes(
             && p.pointer("/diagnostics/0/code") == Some(&json!("type-error"))),
         "TypeScript flavor: {reports:?}"
     );
-    for foreign in ["tool.py", "tool.ts"] {
+    assert!(
+        reports
+            .iter()
+            .any(|p| p["uri"] == clojure_uri
+                && p.pointer("/diagnostics/0/severity") == Some(&json!(1))),
+        "Clojure flavor: {reports:?}"
+    );
+    for foreign in ["tool.py", "tool.ts", "tool.clj"] {
         assert!(
             !reports
                 .iter()

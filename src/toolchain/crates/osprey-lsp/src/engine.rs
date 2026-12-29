@@ -76,6 +76,9 @@ impl OspreyEngine {
 
     /// Compute the report for `query` against current document state.
     fn answer(&self, query: Query) -> Report {
+        if let Some(nothing) = self.unknown_names(&query) {
+            return nothing;
+        }
         let enc = self.encoding();
         match query {
             // An open document gets the redundancy proof; a closed file the sweep
@@ -153,6 +156,22 @@ impl OspreyEngine {
                 ))
             }
         }
+    }
+
+    /// The empty answer to a question about a name in a Clojure file: `map` is
+    /// Clojure's there, and the language server only knows Osprey's.
+    fn unknown_names(&self, query: &Query) -> Option<Report> {
+        let (at, nothing) = match query {
+            Query::Hover(at) => (at, Report::Hover(None)),
+            Query::SignatureHelp(at) => (at, Report::Signature(None)),
+            Query::Completion(at) => (at, Report::Completion(Vec::new())),
+            Query::Definition(at) | Query::Implementation(at) | Query::References { at, .. } => {
+                (at, Report::Locations(Vec::new()))
+            }
+            Query::Diagnostics(_) | Query::CodeActions { .. } | Query::Symbols(_) => return None,
+        };
+        let flavor = osprey_syntax::resolve_flavor(None, at.uri.as_str(), &self.text(&at.uri));
+        (flavor == Ok(osprey_syntax::Flavor::Clojure)).then_some(nothing)
     }
 
     /// The view for a feature that displays checked types: the whole project's

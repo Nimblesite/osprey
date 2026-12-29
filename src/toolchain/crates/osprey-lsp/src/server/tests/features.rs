@@ -140,6 +140,54 @@ async fn hover_definition_references_over_open_document() {
     h.shutdown_and_exit().await;
 }
 
+/// Osprey's `map` is not Clojure's: a Clojure file gets its outline and its
+/// errors, and no answer about a name that would be Osprey's.
+#[tokio::test]
+async fn a_clojure_file_gets_no_answer_about_osprey_names() {
+    let uri = "file:///names.clj";
+    let source = "(defn twice [n] (* n 2))\n(println (map twice [1 2]))\n";
+    let mut h = Harness::start();
+    let report = h.open_at(uri, source).await;
+    assert_eq!(diagnostics(&report), Some(&json!([])), "{report:?}");
+    let methods = [
+        "hover",
+        "definition",
+        "implementation",
+        "references",
+        "signatureHelp",
+        "completion",
+    ];
+    for (id, method) in (40..).zip(methods) {
+        for column in [10, 14] {
+            let mut params = position_params(uri, 1, column);
+            params["context"] = json!({ "includeDeclaration": true });
+            let answer = h
+                .request(
+                    id * 10 + i64::from(column % 10),
+                    &format!("textDocument/{method}"),
+                    params,
+                )
+                .await;
+            let nothing = match &answer.result {
+                None | Some(Value::Null) => true,
+                Some(Value::Array(items)) => items.is_empty(),
+                Some(list) => list.pointer("/items") == Some(&json!([])),
+            };
+            assert!(answer.error.is_none() && nothing, "{method}: {answer:?}");
+        }
+    }
+    let outline = h
+        .request(
+            39,
+            "textDocument/documentSymbol",
+            json!({ "textDocument": { "uri": uri } }),
+        )
+        .await;
+    let symbols = array_result(&outline, "outline");
+    assert_at(symbols.first().expect("one symbol"), "/name", "twice");
+    h.shutdown_and_exit().await;
+}
+
 #[tokio::test]
 async fn effect_operation_implementation_request_returns_matching_handler_arms() {
     let src = concat!(

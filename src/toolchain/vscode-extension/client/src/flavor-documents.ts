@@ -1,7 +1,7 @@
-// Which TypeScript-, Python- and Dart-flavor files the Osprey language server
-// claims. `.ts`, `.py` and `.dart` are common extensions, so a file is Osprey
-// only when a project manifest lists it or its leading comments carry an Osprey
-// header; any other `.ts`, `.py` or `.dart` file stays the editor's own. The
+// Which TypeScript-, Python-, Dart- and Clojure-flavor files the Osprey language
+// server claims. Other languages own `.ts`, `.py`, `.dart` and `.clj`, so a file
+// is Osprey only when a project manifest lists it or its leading comments carry
+// an Osprey header; any other such file stays the editor's own. The
 // editor's own services keep serving a claimed file too, so both sets of
 // diagnostics appear together. Implements [FLAVOR-TS-SELECT],
 // [FLAVOR-TS-VERIFICATION] and [FLAVOR-PYTHON-SELECT].
@@ -10,7 +10,7 @@ import * as fs from "fs";
 import * as path from "path";
 
 /** A syntax flavor whose files share an extension with another language. */
-export type SharedFlavor = "typescript" | "python" | "dart";
+export type SharedFlavor = "typescript" | "python" | "dart" | "clojure";
 
 /** A file a project opts into Osprey, by the editor's language id. */
 export interface FlavorSource {
@@ -75,7 +75,13 @@ function sharedFlavor(file: string): SharedFlavor | undefined {
   if (file.endsWith(".ts")) return "typescript";
   if (file.endsWith(".py")) return "python";
   if (file.endsWith(".dart")) return "dart";
+  if (file.endsWith(".clj")) return "clojure";
   return undefined;
+}
+
+/** A line that ends the comments a header can stand in, as the compiler reads it. */
+function endsHeader(line: string): boolean {
+  return line !== "" && !/^(#|\/\/|;;)/.test(line);
 }
 
 /** Match the compiler's leading-comment flavor markers. */
@@ -86,7 +92,8 @@ export function markedFlavor(text: string): SharedFlavor | undefined {
     if (/^\/\/\s*osprey:\s*flavor\s*=\s*typescript$/.test(trimmed))
       return "typescript";
     if (/^\/\/\s*osprey:\s*flavor\s*=\s*dart$/.test(trimmed)) return "dart";
-    if (trimmed && !/^(#|\/\/)/.test(trimmed)) break;
+    if (/^;; osprey: flavor=\s*clojure$/.test(trimmed)) return "clojure";
+    if (endsHeader(trimmed)) break;
   }
   return undefined;
 }
@@ -96,7 +103,7 @@ function hasOspreyHeader(text: string, comment: "#" | "//"): boolean {
   for (const line of text.replace(/^\uFEFF/, "").split("\n")) {
     const trimmed = line.trim();
     if (pattern.test(trimmed)) return true;
-    if (trimmed && !/^(#|\/\/)/.test(trimmed)) break;
+    if (endsHeader(trimmed)) break;
   }
   return false;
 }
