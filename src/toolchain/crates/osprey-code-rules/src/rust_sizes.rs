@@ -47,23 +47,29 @@ pub(super) fn times(cases: &Expr, known: &Sizes) -> Option<u64> {
         Expr::Array(list) => u64::try_from(list.elems.len()).ok(),
         Expr::Repeat(list) => number(&list.len),
         Expr::Call(call) => is_new(&call.func).then_some(0),
-        Expr::Lit(lit) => match &lit.lit {
-            Lit::Str(text) => u64::try_from(text.value().chars().count()).ok(),
-            _ => None,
-        },
+        Expr::Lit(lit) => signs(&lit.lit),
         Expr::Path(path) => known
             .get(&path.path.segments.last()?.ident.to_string())
             .copied(),
         Expr::Range(range) => between(range),
         Expr::MethodCall(call) => adapted(call, known),
-        Expr::Macro(e) if e.mac.path.is_ident("vec") => {
-            let items = e
-                .mac
-                .parse_body_with(Punctuated::<Expr, Token![,]>::parse_terminated);
-            u64::try_from(items.ok()?.len()).ok()
-        }
+        Expr::Macro(e) if e.mac.path.is_ident("vec") => items(&e.mac),
         _ => None,
     }
+}
+
+/// How many characters a text has.
+fn signs(text: &Lit) -> Option<u64> {
+    match text {
+        Lit::Str(text) => u64::try_from(text.value().chars().count()).ok(),
+        _ => None,
+    }
+}
+
+/// How many items `vec![…]` lists.
+fn items(list: &syn::Macro) -> Option<u64> {
+    let items = list.parse_body_with(Punctuated::<Expr, Token![,]>::parse_terminated);
+    u64::try_from(items.ok()?.len()).ok()
 }
 
 /// `Vec::new()`, `iter::empty()`: a list that nothing was put into.
@@ -93,19 +99,23 @@ fn adapted(call: &syn::ExprMethodCall, known: &Sizes) -> Option<u64> {
         "iter" | "into_iter" | "iter_mut" | "enumerate" | "copied" | "cloned" | "rev"
         | "to_vec" | "map" | "chars" | "collect" | "peekable" => times(&call.receiver, known),
         "take" | "skip" => {
-            let (all, some) = (times(&call.receiver, known), number(call.args.first()?));
-            let taken = call.method == "take";
-            match (all, some?) {
-                (_, 0) if taken => Some(0),
-                (all, some) if taken => all.map(|all| all.min(some)),
-                (all, some) => all.map(|all| all.saturating_sub(some)),
-            }
+            let all = times(&call.receiver, known);
+            part(all, number(call.args.first()?)?, call.method == "take")
         }
         "zip" => {
             let other = call.args.first().and_then(|other| times(other, known));
             times(&call.receiver, known).or(other)
         }
         _ => None,
+    }
+}
+
+/// How many of `all` things are left where `some` are taken, or all but these.
+fn part(all: Option<u64>, some: u64, taken: bool) -> Option<u64> {
+    match all {
+        _ if taken && some == 0 => Some(0),
+        Some(all) if taken => Some(all.min(some)),
+        all => all.map(|all| all.saturating_sub(some)),
     }
 }
 

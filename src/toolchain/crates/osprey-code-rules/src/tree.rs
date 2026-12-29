@@ -1,5 +1,6 @@
 //! [CI-CODE-RULES] A syntax tree as JSON, which JavaScript's and Osprey's parsers both write.
 
+use crate::flow::Names;
 use crate::term::Term;
 use serde_json::Value;
 use std::collections::HashMap;
@@ -45,6 +46,12 @@ pub(super) fn children(node: &Value) -> Box<dyn Iterator<Item = &Value> + '_> {
     }
 }
 
+/// Every name in `node`, of values and of functions.
+pub(super) fn names(dialect: &impl Dialect, node: &Value) -> Names {
+    let inner = children(node).flat_map(|child| names(dialect, child));
+    dialect.names(node).into_iter().chain(inner).collect()
+}
+
 /// The immutable names of a test and what they stand for, as in `rust_term`.
 #[derive(Debug, Default)]
 pub(super) struct Lets {
@@ -64,6 +71,11 @@ impl Lets {
     /// Something happened that may change what a call answers.
     pub(super) fn act(&mut self) {
         self.known.retain(|_, (_, called)| !*called);
+    }
+
+    /// The names may stand for something else from here on.
+    pub(super) fn forget(&mut self, names: &Names) {
+        self.known.retain(|name, _| !names.contains(name));
     }
 
     /// The value was worked out, as in `rust_term`.
@@ -106,12 +118,21 @@ impl Lets {
         let size = || Some(Term::Size(self.written(dialect, dialect.measured(node)?)));
         dialect
             .literal(node)
+            .or_else(|| self.distance(dialect, node))
             .or_else(negated)
             .or_else(known)
             .or_else(binary)
             .or_else(|| self.closed(dialect, node))
             .or_else(size)
             .unwrap_or_else(|| Term::Text(self.written(dialect, node)))
+    }
+
+    /// `abs(x)`, which is `x` where that is a number that is not below zero.
+    fn distance(&self, dialect: &impl Dialect, node: &Value) -> Option<Term> {
+        let (path, args) = dialect.call(node)?;
+        let own = path.last().is_some_and(|name| name == "abs");
+        own.then(|| self.term(dialect, args.first()?).size())
+            .flatten()
     }
 
     fn closed(&self, dialect: &impl Dialect, node: &Value) -> Option<Term> {

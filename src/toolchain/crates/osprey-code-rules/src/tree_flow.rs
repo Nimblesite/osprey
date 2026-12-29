@@ -1,9 +1,9 @@
 //! [CI-CODE-RULES] The steps that calls and assertions of a JSON syntax tree stand for.
 
-use crate::flow::Step;
+use crate::flow::{Names, Step};
 use crate::probes::{is_code, SEARCHES};
 use crate::term::Term;
-use crate::tree::{children, Dialect};
+use crate::tree::{children, names, Dialect};
 use serde_json::Value;
 
 /// How often `node` searches a text for code, functions inside it included.
@@ -39,4 +39,27 @@ pub(super) fn all<'v>(
     lower: impl FnMut(&'v Value) -> Vec<Step>,
 ) -> Vec<Step> {
     nodes.flat_map(lower).collect()
+}
+
+/// The step that gives the names in `to` a value made of the ones in `from`.
+pub(super) fn sets(dialect: &impl Dialect, to: &Value, from: &Value) -> Step {
+    Step::Sets(names(dialect, to), names(dialect, from))
+}
+
+/// The names in all of `nodes`.
+pub(super) fn all_names<'v>(
+    dialect: &impl Dialect,
+    nodes: impl IntoIterator<Item = &'v Value>,
+) -> Names {
+    let nodes = nodes.into_iter();
+    nodes.flat_map(|node| names(dialect, node)).collect()
+}
+
+/// The steps of what a call is given, where a function in it is only handed on.
+pub(super) fn handed(steps: Vec<Step>) -> Vec<Step> {
+    let one = |step| match step {
+        Step::Closure(inner) => Step::Handed(inner),
+        other => other,
+    };
+    steps.into_iter().map(one).collect()
 }

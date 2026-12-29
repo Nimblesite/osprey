@@ -1,11 +1,11 @@
 //! [CI-CODE-RULES] The steps of an Osprey function, in every flavor.
 
-use crate::flow::{Claim, Step};
+use crate::flow::{judged, Claim, Names, Step};
 use crate::limits::Given;
 use crate::osprey::{field, path, Osprey};
 use crate::term::{holds, same, Term};
-use crate::tree::{children, list, text, Dialect, Lets};
-use crate::tree_flow;
+use crate::tree::{children, list, names, text, Dialect, Lets};
+use crate::tree_flow::{self, all_names};
 use serde_json::Value;
 use std::collections::BTreeMap;
 
@@ -30,6 +30,7 @@ impl Flow {
             "Lambda" => vec![Step::Closure(self.lower(field(node, "body")))],
             "Match" => self.choose(node),
             "Let" => self.bind(node),
+            "Assignment" => self.assign(node),
             "Expr" => self.expression(node),
             "TypeConstructor" if text(node, "name") == "Fail" => vec![Step::Throw],
             "Call" | "MethodCall" => self.call(node),
@@ -45,12 +46,19 @@ impl Flow {
         if self.lets.term(&Osprey, field(node, "value")).is_literal() {
             return steps;
         }
-        steps.push(Step::Either(
-            list(node, "arms")
-                .iter()
-                .map(|arm| self.lower(field(arm, "body")))
-                .collect(),
-        ));
+        let from = names(&Osprey, field(node, "value"));
+        let arms = list(node, "arms").iter();
+        let taken = arms.clone().map(|arm| texts(field(arm, "pattern")));
+        steps.extend(taken.map(|to| Step::Sets(to, from.clone())));
+        let ways: Vec<_> = arms.map(|arm| self.lower(field(arm, "body"))).collect();
+        steps.extend(judged(from, &ways));
+        steps.push(Step::Either(ways));
+        steps
+    }
+
+    fn assign(&mut self, node: &Value) -> Vec<Step> {
+        let mut steps = self.lower(field(node, "value"));
+        steps.push(named(node));
         steps
     }
 
@@ -68,7 +76,8 @@ impl Flow {
 
     fn bind(&mut self, node: &Value) -> Vec<Step> {
         let value = field(node, "value");
-        let mut steps = self.lower(value);
+        let mut steps = tree_flow::handed(self.lower(value));
+        steps.push(named(node));
         let name = text(node, "name");
         if text(value, "kind") == "Lambda" {
             steps.push(Step::Owns(name.to_owned()));
@@ -85,27 +94,39 @@ impl Flow {
         let Some((path, args)) = Osprey.call(node) else {
             return Vec::new();
         };
-        let target = std::iter::once(field(node, "target"));
-        let mut steps = tree_flow::all(args.iter().copied().chain(target), |arg| self.lower(arg));
-        if path
-            .last()
-            .is_some_and(|name| WALKS.contains(&name.as_str()))
-        {
-            let cases = args.iter().copied().chain([field(node, "target")]);
-            let mut cases = cases.filter(|arg| text(arg, "kind") != "Lambda");
-            steps = vec![Step::Loop(cases.find_map(|arg| self.cases(arg)), steps)];
-        }
-        let terms: Vec<Term> = args
-            .iter()
-            .map(|arg| self.lets.term(&Osprey, arg))
-            .collect();
+        let mut steps = self.given(node, &path, &args);
+        let terms = args.iter().map(|arg| self.lets.term(&Osprey, arg));
+        let terms: Vec<Term> = terms.collect();
+        let about = all_names(&Osprey, args.iter().copied());
         let step = asked(&path, &terms);
         if let Step::Call(name) = &step {
+            steps.push(Step::Feeds(name.clone(), about));
             steps.push(Step::Gives(Given::of(name.clone(), terms)));
+        } else {
+            steps.push(Step::Aims(about));
         }
         steps.push(step);
         self.lets.ran_all(&Osprey, args);
         steps
+    }
+
+    /// The steps of what a call is given. A function in it runs for each thing in a list, or is only handed on.
+    fn given(&mut self, node: &Value, path: &[String], args: &[&Value]) -> Vec<Step> {
+        let target = field(node, "target");
+        let all = || args.iter().copied().chain([target]);
+        let steps = tree_flow::all(all(), |arg| self.lower(arg));
+        let lambdas = args.iter().filter(|arg| text(arg, "kind") == "Lambda");
+        let from = names(&Osprey, node);
+        let taken = lambdas.map(|own| list(own, "parameters").iter().map(called).collect());
+        let taken = taken.map(|to| Step::Sets(to, from.clone()));
+        let walks = path.last().is_some_and(|own| WALKS.contains(&&**own));
+        let steps = if walks {
+            let mut cases = all().filter(|arg| text(arg, "kind") != "Lambda");
+            vec![Step::Loop(cases.find_map(|arg| self.cases(arg)), steps)]
+        } else {
+            tree_flow::handed(steps)
+        };
+        taken.chain(steps).collect()
     }
 
     /// How many things a list has that is written out, or none when nobody can say.
@@ -113,6 +134,30 @@ impl Flow {
         let known = Osprey.name(node).and_then(|name| self.sizes.get(name));
         known.copied().or_else(|| written(node))
     }
+}
+
+fn called(node: &Value) -> String {
+    text(node, "name").to_owned()
+}
+
+/// What the name that `node` declares or changes is made of.
+fn named(node: &Value) -> Step {
+    let from = names(&Osprey, field(node, "value"));
+    Step::Sets(Names::from([called(node)]), from)
+}
+
+/// Every text in a pattern: the names that it gives to what it takes are among them.
+pub(super) fn texts(pattern: &Value) -> Names {
+    let own = pattern.as_str().map(str::to_owned);
+    let inner = children(pattern).flat_map(texts);
+    own.into_iter().chain(inner).collect()
+}
+
+/// The names in what a function ends with.
+pub(super) fn answers(body: &Value) -> Step {
+    let last = field(body, "value");
+    let own = if last.is_object() { last } else { body };
+    Step::Answers(names(&Osprey, own))
 }
 
 /// What calls a function once for each thing in a list.
@@ -134,6 +179,9 @@ fn written(node: &Value) -> Option<u64> {
         .then(|| u64::try_from(items.max().unwrap_or(0)).unwrap_or(u64::MAX))
 }
 
+/// What the module `Check` compares two answers with.
+const PAIRS: [&str; 5] = ["equal", "close", "close_all", "ints_equal", "near"];
+
 /// What a call asks: Osprey's own assertions, and the ones of the testing package's module `Check`.
 fn asked(path: &[String], terms: &[Term]) -> Step {
     let mut names = path.iter().rev().map(String::as_str);
@@ -144,11 +192,7 @@ fn asked(path: &[String], terms: &[Term]) -> Step {
         ("truth", [_, held, ..]) if checks => holds(held),
         ("expectTrue" | "checkTrue", [.., held]) => holds(held),
         ("expectFalse" | "checkFalse", [.., held]) => holds(&Term::Not(Box::new(held.clone()))),
-        ("equal" | "close" | "close_all" | "ints_equal" | "near", [_, a, b, off @ ..])
-            if checks =>
-        {
-            near(a, b, off)
-        }
+        (name, [_, a, b, off @ ..]) if checks && PAIRS.contains(&name) => near(a, b, off),
         ("expect" | "check", [.., a, b]) => same(a, b),
         ("expectAll" | "checkAll" | "expectError", _) => {
             Step::Asks(Claim::of(&terms.iter().collect::<Vec<_>>(), false))

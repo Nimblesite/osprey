@@ -1,6 +1,7 @@
 //! [CI-CODE-RULES] Conditions, as far as it takes to see that one holds whatever the code does.
 
 use crate::flow::{Claim, Step};
+use crate::limits::number;
 
 /// A condition or a value in it.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -35,6 +36,9 @@ impl Term {
     /// The operator `op` between two terms, or none of the known ones.
     #[must_use]
     pub(crate) fn between(op: &str, left: Self, right: Self) -> Option<Self> {
+        if let Some(sum) = Self::worked_out(op, &left, &right) {
+            return Some(sum);
+        }
         let (left, right) = (Box::new(left), Box::new(right));
         match op {
             "==" | "===" => Some(Self::Same(left, right)),
@@ -47,6 +51,23 @@ impl Term {
             "||" | "or" => Some(Self::Or(left, right)),
             _ => None,
         }
+    }
+
+    /// The sum whose answer no code can change: `x - x`, `x / x` and `x * 0`.
+    fn worked_out(op: &str, left: &Self, right: &Self) -> Option<Self> {
+        let answer = match op {
+            "-" if left == right => "0",
+            "/" if left == right => "1",
+            "*" if left.is_zero() || right.is_zero() => "0",
+            _ => return None,
+        };
+        Some(Self::Literal(answer.to_owned()))
+    }
+
+    /// How far a term is from zero, where it is zero or one itself.
+    pub(crate) fn size(self) -> Option<Self> {
+        let plain = |text: &str| number(text).is_some_and(|number| number >= 0.0);
+        matches!(&self, Self::Literal(text) if plain(text)).then_some(self)
     }
 
     /// The term `not condition`.
@@ -87,7 +108,7 @@ impl Term {
     }
 
     fn is_zero(&self) -> bool {
-        matches!(self, Self::Literal(text) if text.trim_end_matches(|c: char| c.is_alphabetic()) == "0")
+        matches!(self, Self::Literal(text) if number(text) == Some(0.0))
     }
 
     /// Whether it always holds.

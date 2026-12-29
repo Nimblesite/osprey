@@ -79,9 +79,10 @@ impl<'f> Helpers<'f> {
         let of = |step: &Step| match step {
             Step::Asks(claim) => claim.limits.clone(),
             Step::Gives(given) => given.limits(self.limited(file, &given.name)),
-            Step::When(inner) | Step::Closure(inner) | Step::Loop(_, inner) => {
-                self.limits(file, inner)
-            }
+            Step::When(inner)
+            | Step::Closure(inner)
+            | Step::Handed(inner)
+            | Step::Loop(_, inner) => self.limits(file, inner),
             Step::Either(arms) => arms.iter().flat_map(|arm| self.limits(file, arm)).collect(),
             _ => Vec::new(),
         };

@@ -17,6 +17,8 @@ mod gutted;
 mod kept;
 #[path = "code_rules/kit.rs"]
 mod kit;
+#[path = "code_rules/unasked.rs"]
+mod unasked;
 
 use kit::{accepted, check, check_one, code_rules, refused, BASE};
 

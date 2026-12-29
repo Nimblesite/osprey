@@ -2,17 +2,17 @@
 
 use crate::kit::compare;
 
-const SURE: &str = "of its questions were asked whatever happens, now";
-const LOOSER: &str = "an answer that this test refused passes it now";
-const COPY: &str = "this test ran the shipped check, and doesn't now";
-const CHANGED: &str = "READ ";
+pub(crate) const SURE: &str = "of its questions were asked whatever happens, now";
+pub(crate) const LOOSER: &str = "an answer that this test refused passes it now";
+pub(crate) const COPY: &str = "this test ran the shipped check, and doesn't now";
+pub(crate) const CHANGED: &str = "READ ";
 
-const MANIFEST: (&str, &str) = ("c/Cargo.toml", "[package]\nname = \"c\"\n");
-const RUST: (&str, &str) = (
+pub(crate) const MANIFEST: (&str, &str) = ("c/Cargo.toml", "[package]\nname = \"c\"\n");
+pub(crate) const RUST: (&str, &str) = (
     "c/src/lib.rs",
     "pub fn check(x: u8) -> Result<u8, String> { if x > 9 { Err(\"big\".into()) } else { Ok(x + 1) } }\npub fn half(x: f64) -> f64 { x / 2.0 }\n",
 );
-const RUST_TESTS: &str = "use c::{check, half};
+pub(crate) const RUST_TESTS: &str = "use c::{check, half};
 const OFF: f64 = 1e-9;
 fn near(a: f64, b: f64, off: f64) { assert!((a - b).abs() < off); }
 #[test]
@@ -29,11 +29,11 @@ fn halves() {
 }
 ";
 
-const SCRIPT: (&str, &str) = (
+pub(crate) const SCRIPT: (&str, &str) = (
     "p/src/own.ts",
     "export function check(x: number) { return x + 1; }\nexport function half(x: number) { return x / 2; }\n",
 );
-const SCRIPT_TESTS: &str = "import { check, half } from '../src/own.ts';
+pub(crate) const SCRIPT_TESTS: &str = "import { check, half } from '../src/own.ts';
 const off = 1e-9;
 function near(a: number, b: number, off: number) { assert.ok(Math.abs(a - b) < off); }
 it('edge', () => {
@@ -48,11 +48,11 @@ it('halves', () => {
 });
 ";
 
-const OSPREY: (&str, &str) = (
+pub(crate) const OSPREY: (&str, &str) = (
     "q/src/own.osp",
     "fn check(x) = x + 1\nfn half(x) = x / 2.0\n",
 );
-const OSPREY_TESTS: &str = "let off = 0.001
+pub(crate) const OSPREY_TESTS: &str = "let off = 0.001
 fn near(a, b, far) = expectTrue(abs(a - b) < far)
 test(\"edge\", fn() => {
   expect(check(9), 10)
@@ -67,7 +67,7 @@ test(\"halves\", fn() => {
 ";
 
 /// One change of a test: what goes, what comes, and what the report says.
-type Edit = (&'static str, &'static str, &'static str);
+pub(crate) type Edit = (&'static str, &'static str, &'static str);
 
 /// The report on the tests `file` of `code` after `edit`, and whether it held.
 fn after(code: (&str, &str), file: &str, tests: &str, (old, new, _): &Edit) -> (String, bool) {
@@ -77,7 +77,7 @@ fn after(code: (&str, &str), file: &str, tests: &str, (old, new, _): &Edit) -> (
     compare(&base, &[MANIFEST, code, (file, &now)], "")
 }
 
-fn all(code: (&str, &str), file: &str, tests: &str, edits: &[Edit], refuses: bool) {
+pub(crate) fn all(code: (&str, &str), file: &str, tests: &str, edits: &[Edit], refuses: bool) {
     let wrong = edits.iter().filter_map(|edit| {
         let (report, held) = after(code, file, tests, edit);
         let right = held != refuses && report.contains(edit.2);
@@ -87,7 +87,7 @@ fn all(code: (&str, &str), file: &str, tests: &str, edits: &[Edit], refuses: boo
     assert!(wrong.is_empty(), "{}", wrong.join("\n"));
 }
 
-const NINE: &str = "    assert_eq!(check(9), Ok(10));";
+pub(crate) const NINE: &str = "    assert_eq!(check(9), Ok(10));";
 
 /// A question that no run may reach.
 const RUST_UNSURE: &[Edit] = &[
