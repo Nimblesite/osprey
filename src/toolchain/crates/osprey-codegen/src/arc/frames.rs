@@ -38,8 +38,7 @@ pub(crate) fn detach_or_retain(cg: &mut Codegen, v: &crate::llty::Value) {
 pub(crate) fn pop_frame(cg: &mut Codegen) {
     let _ = cg.arc.kinds.pop();
     if let Some(frame) = cg.arc.frames.pop() {
-        release_entries(cg, &frame);
-        super::spares::give_back(cg, &frame);
+        retire(cg, &frame);
     }
 }
 
@@ -178,9 +177,15 @@ pub(super) fn release_exit_entries(cg: &mut Codegen, entries: &[Entry]) {
     release_exit_slots(cg, &slots);
 }
 
+/// Release `entries` for good: their slots are free for the owners to come.
+pub(super) fn retire(cg: &mut Codegen, entries: &[Entry]) {
+    release_entries(cg, entries);
+    super::spares::give_back(cg, entries);
+}
+
 /// Emit slot-based drops for `entries`, newest first, re-nulling each slot
 /// (loop bodies reuse slots across iterations).
-pub(super) fn release_entries(cg: &mut Codegen, entries: &[Entry]) {
+fn release_entries(cg: &mut Codegen, entries: &[Entry]) {
     for e in entries.iter().rev() {
         release_slot_straight(cg, &e.slot);
     }

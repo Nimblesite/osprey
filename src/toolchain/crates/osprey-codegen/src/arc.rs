@@ -59,7 +59,7 @@ const RELEASE_UNIQUE_DECL: &str = "declare void @osp_release_unique(i8* allocptr
 
 /// The per-function ownership ledger: a stack of frames (function body,
 /// statements, loop bodies). Swapped wholesale across `enter_nested_fn`.
-#[derive(Clone)]
+#[derive(Clone, Default)]
 pub(crate) struct ArcLedger {
     frames: Vec<Vec<Entry>>,
     /// What each frame in `frames` delimits, kept in step with it.
@@ -108,27 +108,12 @@ pub(crate) struct ArcLedger {
 }
 
 impl ArcLedger {
+    /// The ledger of a function none of which is lowered: its body is a scope.
     pub(crate) fn new() -> ArcLedger {
         ArcLedger {
             frames: vec![Vec::new()],
             kinds: vec![FrameKind::Scope],
-            cond_floors: Vec::new(),
-            spares: spares::Spares::default(),
-            paths: paths::Paths::default(),
-            movable: moves::Movable::default(),
-            enclosing: Vec::new(),
-            ended: moves::Movable::default(),
-            unscoped_parameters: Vec::new(),
-            lending: false,
-            lent_capture: false,
-            may_lend_captures: false,
-            lending_name: None,
-            lent_names: std::collections::HashMap::new(),
-            aliases: std::collections::HashMap::new(),
-            borrows: borrows::Borrows::default(),
-            fields: takes::FieldReads::new(),
-            mixed: std::collections::HashSet::new(),
-            cell_pin_elide_depth: 0,
+            ..ArcLedger::default()
         }
     }
     pub(crate) fn frame_depth(&self) -> usize {
@@ -136,12 +121,6 @@ impl ArcLedger {
     }
     pub(crate) fn elide_cell_pin(&self) -> bool {
         self.cell_pin_elide_depth > 0
-    }
-}
-
-impl Default for ArcLedger {
-    fn default() -> Self {
-        ArcLedger::new()
     }
 }
 
@@ -490,7 +469,7 @@ pub(crate) use frames::{
     detach_or_retain, drop_fn_symbol, drop_frame_inline, leave_scope_preserving, pop_frame,
     push_frame, release_frames_from, release_named_slots, release_slot_range, FrameKind,
 };
-use frames::{release_entries, release_exit_entries};
+use frames::{release_exit_entries, retire};
 pub(crate) use last_use::release_dead_after;
 pub(crate) use lends::{
     allow_lent_captures, hold_capture, hold_field, hold_temporary, is_lent, lends, lends_list,

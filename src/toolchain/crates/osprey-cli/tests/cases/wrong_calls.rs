@@ -179,7 +179,7 @@ fn a_wrong_call_reads_the_same_through_a_second_name_in_every_flavor() {
 
 /// [CALL-ARGUMENTS]: a call of a function, a method call, an extern and a
 /// module's function, each with one thing wrong at the line shown.
-const DECLARED: [(&str, &str, &str); 19] = [
+const DECLARED: [(&str, &str, &str); 18] = [
     (
         "osp",
         "pick(z: 1, b: 2)",
@@ -253,7 +253,6 @@ const DECLARED: [(&str, &str, &str); 19] = [
     ),
     ("py", "pick(1, b=\"x\")", INT_TEXT),
     ("py", "most(1, c=2)", TWO_OF_THREE),
-    ("py", "held(1, b=2)", SOME),
     ("py", "pick(a=1)", ONE_OF_TWO),
 ];
 
@@ -261,7 +260,7 @@ const DECLARED: [(&str, &str, &str); 19] = [
 fn a_call_names_each_parameter_of_a_declaration_once() {
     let scratch = Scratch::new("wrong_names");
     let osp = "extern fn labs(n: int) -> int\nfn pick(a: int, b: int) -> int = b\nfn one(a: int) -> int = a\nfn none() -> int = 0\n";
-    let py = "# osprey: flavor=python\ndef pick(a: int, b: int) -> int:\n    return b\n\ndef most(a: int, b: int, c: int) -> int:\n    return c\n\nheld = lambda a, b: a\n";
+    let py = "# osprey: flavor=python\ndef pick(a: int, b: int) -> int:\n    return b\n\ndef most(a: int, b: int, c: int) -> int:\n    return c\n\n";
     for (extension, declared) in [("osp", osp), ("py", py)] {
         let calls = DECLARED.iter().filter(|(own, ..)| *own == extension);
         let (mut source, mut errors) = (declared.to_owned(), Vec::new());
@@ -402,7 +401,8 @@ fn arguments_by_place_then_by_name_fill_the_parameters_that_are_left() {
         def say(a: str, b: str, c: str) -> str:\n    return f\"{a}{b}{c}\"\n\n\
         def show(a: str, b: str):\n    print(f\"{a}-{b}\")\n\n\
         def count(a: str, b: str) -> str:\n    return \"!\" if a == b else count(a, b=a)\n\n\
-        def same[T](a: T, b: T) -> T:\n    return b\n\n";
+        def same[T](a: T, b: T) -> T:\n    return b\n\n\
+        held = lambda a, b: a + b\nagain = say\n";
     let calls = [
         ("print(say(\"x\", \"y\", c=\"z\"))", "xyz"),
         ("print(say(\"x\", b=\"y\", c=\"z\"))", "xyz"),
@@ -412,6 +412,9 @@ fn arguments_by_place_then_by_name_fill_the_parameters_that_are_left() {
             "print(say(\"x\", c=say(\"1\", c=\"3\", b=\"2\"), b=\"y\"))",
             "xy123",
         ),
+        ("print(held(b=\"2\", a=\"1\"))", "12"),
+        ("print(held(\"1\", b=\"2\"))", "12"),
+        ("print(again(c=\"z\", b=\"y\", a=\"x\"))", "xyz"),
         ("show(\"l\", b=\"r\")", "l-r"),
         ("print(count(\"p\", b=\"q\"))", "!"),
         ("print(same(1, b=2))", "2"),

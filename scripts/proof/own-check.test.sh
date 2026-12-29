@@ -439,40 +439,8 @@ done
 # The broken copy ends a pause with the first `leave`. One `leave` too few shows nothing of that, and neither does a list cut short.
 mkdir -p "$work/calls/broken"
 cd "$work/calls"
-cp "$words/"{Sampling,Useless}.olean .
-cat > calls.lean <<'EOS'
-namespace demo.Calls
-inductive Op | enter | leave
-structure State where
-  timed : Bool
-  open' : Int
-  cutoff : Int
-deriving DecidableEq
-def step (s : State) : Op → State
-  | .enter => { s with open' := s.open' + 1 }
-  | .leave => { s with open' := s.open' - 1 }
-def ends (s : State) (now : Int) : Bool := s.timed && s.open' == 0 && s.cutoff ≤ now
-def opened : List (Op × Int) → Int
-  | [] => 0
-  | (.enter, _) :: rest => opened rest + 1
-  | (.leave, _) :: rest => opened rest - 1
-end demo.Calls
-EOS
+cp "$words/"{Sampling,Useless}.olean "$here/own-check/"{calls,CallsProofs}.lean .
 sed "s/s.open' - 1 }/0 }/" calls.lean > broken/calls.lean
-cat > CallsProofs.lean <<'EOS'
-import calls
-open demo.Calls
-theorem paused (s : State) (free : s.open' = 0) (calls : List (Op × Int)) (inside : 0 < opened calls) (now : Int) :
-    ends (calls.foldl (fun s call => step s call.1) s) now = false := by
-  have counts : ∀ (calls : List (Op × Int)) (s : State),
-      (calls.foldl (fun s call => step s call.1) s).open' = s.open' + opened calls := by
-    intro calls
-    induction calls with
-    | nil => intro s; simp [opened]
-    | cons call rest ih => intro s; obtain ⟨_ | _, _⟩ := call <;> rw [List.foldl_cons, ih] <;> simp only [step, opened] <;> omega
-  have : (calls.foldl (fun s call => step s call.1) s).open' ≠ 0 := by rw [counts]; omega
-  simp [ends, this]
-EOS
 { LEAN_PATH=. lean -o calls.olean calls.lean && LEAN_PATH=. lean -o CallsProofs.olean CallsProofs.lean \
   && (cd broken && lean -o calls.olean calls.lean); } > "$work/log" 2>&1 || { cat "$work/log"; exit 1; }
 # asked FOLDER INPUT ANSWER: what the tool says of the theorem for this input, laid out in order.
@@ -489,25 +457,8 @@ asked broken:. "1 0 7 3 0 5 0 5 1 5" true
 # So is `for some rest` of a pair. A run that fails gives no answer at all.
 mkdir -p "$work/runs/broken"
 cd "$work/runs"
-cp "$words/"{Sampling,Useless}.olean .
-cat > answers.lean <<'EOS'
-inductive LlvmSubset.Val | int (v : Int) | ptr (block off : Nat) | pair (value : Int) (flags : List Bool) | poison
-deriving DecidableEq
-namespace demo.Answers
-open LlvmSubset
-def bound (i size : Int) : Except String Val := if size < 0 then .error "size" else .ok (.int (max 0 (min i size)))
-def last (count : Int) : Except String (Bool × Int) := .ok (count == 1, count - 1)
-end demo.Answers
-EOS
+cp "$words/"{Sampling,Useless}.olean "$here/own-check/"{answers,AnswersProofs}.lean .
 sed 's/max 0 (min i size)/min i size/; s/count == 1/count == 2/' answers.lean > broken/answers.lean
-cat > AnswersProofs.lean <<'EOS'
-import answers
-open demo.Answers LlvmSubset
-theorem inside (i size : Int) (some : 0 ≤ size) : ∃ v : Int, bound i size = .ok (.int v) ∧ 0 ≤ v ∧ v ≤ size := by
-  refine ⟨max 0 (min i size), ?_, by omega, by omega⟩
-  rw [bound, if_neg (by omega)]
-theorem onlyLast (count : Int) : (∃ left, last count = .ok (true, left)) ↔ count = 1 := by simp [last]
-EOS
 { LEAN_PATH=. lean -o answers.olean answers.lean && LEAN_PATH=. lean -o AnswersProofs.olean AnswersProofs.lean \
   && (cd broken && lean -o answers.olean answers.lean); } > "$work/log" 2>&1 || { cat "$work/log"; exit 1; }
 # answered FOLDER DEFINITION THEOREM INPUT ANSWER

@@ -1,5 +1,5 @@
 //! Scope-aware last-use drops.
-use super::{release_entries, Codegen};
+use super::{retire, Codegen};
 use osprey_ast::{Expr, Stmt};
 
 /// Drop owners introduced in the current lexical scope when that scope's
@@ -56,8 +56,7 @@ pub(super) fn release_dead(cg: &mut Codegen, live: &std::collections::BTreeSet<S
         }
         *frame = kept;
     }
-    release_entries(cg, &dead);
-    super::spares::give_back(cg, &dead);
+    retire(cg, &dead);
 }
 
 #[cfg(test)]

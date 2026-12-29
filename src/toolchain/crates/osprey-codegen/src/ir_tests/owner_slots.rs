@@ -3,7 +3,13 @@
 use super::*;
 
 /// The owner slots of `header` once `count` of `statement` stand in its body.
-fn slots(head: &str, statement: impl Fn(usize) -> String, tail: &str, header: &str, count: usize) -> usize {
+fn slots(
+    head: &str,
+    statement: impl Fn(usize) -> String,
+    tail: &str,
+    header: &str,
+    count: usize,
+) -> usize {
     let lines: Vec<String> = (0..count).map(statement).collect();
     let ir = module(&format!("{head}\n{}\n{tail}\n", lines.join("\n")));
     function_body(&ir, header).matches("= alloca i8*\n").count()
@@ -17,7 +23,8 @@ fn slots_stay(head: &str, statement: impl Fn(usize) -> String, tail: &str, heade
     assert_eq!(few, many, "20 statements take more owner slots than 5");
 }
 
-const TWICE: &str = "fn twice(work) = \"${work()} ${work()}\"\nfn f(a: int, b: int) = toString(wrapAdd(a, b))";
+const TWICE: &str =
+    "fn twice(work) = \"${work()} ${work()}\"\nfn f(a: int, b: int) = toString(wrapAdd(a, b))";
 
 #[test]
 fn a_later_statement_takes_the_slots_an_earlier_one_emptied() {
@@ -35,7 +42,22 @@ fn a_binding_leaves_its_slot_after_its_last_use() {
 fn bindings_that_live_on_keep_a_slot_each() {
     let bind = |at| format!("let text{at} = f({at}, 1)");
     let uses: Vec<String> = (0..20).map(|at| format!("${{text{at}}}")).collect();
-    let few = slots(TWICE, bind, &format!("print(\"{}\")", uses[..5].join("")), "define i32 @main(", 5);
-    let many = slots(TWICE, bind, &format!("print(\"{}\")", uses.join("")), "define i32 @main(", 20);
-    assert!(many >= few + 15, "{many} slots for 20 texts alive at once, {few} for 5");
+    let few = slots(
+        TWICE,
+        bind,
+        &format!("print(\"{}\")", uses[..5].join("")),
+        "define i32 @main(",
+        5,
+    );
+    let many = slots(
+        TWICE,
+        bind,
+        &format!("print(\"{}\")", uses.join("")),
+        "define i32 @main(",
+        20,
+    );
+    assert!(
+        many >= few + 15,
+        "{many} slots for 20 texts alive at once, {few} for 5"
+    );
 }

@@ -51,8 +51,10 @@ pub(super) fn slot_for_owner(cg: &mut Codegen) -> usize {
     })
 }
 
-/// The exit that releases `slots` is emitted later: no owner made before it may
-/// take one of them.
-pub(crate) fn seal_slots(cg: &mut Codegen, slots: &Range<usize>) {
-    cg.arc.spares.seal(slots);
+/// The slots from `first` up, which an exit that is emitted later releases: no
+/// owner made before it may take one of them.
+pub(crate) fn seal_slots(cg: &mut Codegen, first: usize) -> Range<usize> {
+    let slots = first..cg.arc_slot_count;
+    cg.arc.spares.seal(&slots);
+    slots
 }
