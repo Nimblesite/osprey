@@ -3,6 +3,8 @@
 use crate::flow::{judged, Claim, Names, Step};
 use crate::limits::Given;
 use crate::osprey::{field, path, Osprey};
+use crate::osprey_shape;
+use crate::shape::{Shapes, Shows};
 use crate::term::{holds, same, Term};
 use crate::tree::{children, list, names, text, Dialect, Lets};
 use crate::tree_flow::{self, all_names};
@@ -11,6 +13,7 @@ use std::collections::BTreeMap;
 
 pub(super) struct Flow {
     lets: Lets,
+    shapes: Shapes,
     /// The lengths of the lists that names stand for.
     sizes: BTreeMap<String, u64>,
 }
@@ -20,8 +23,14 @@ impl Flow {
     pub(super) fn of(of_language: bool) -> Self {
         Self {
             lets: Lets::of(of_language),
+            shapes: Shapes::default(),
             sizes: BTreeMap::new(),
         }
+    }
+
+    /// What a function ends with, once its steps are known.
+    pub(super) fn yields(&self, body: &Value) -> Step {
+        Step::Yields(osprey_shape::of(&self.shapes, last(body)))
     }
 
     pub(super) fn lower(&mut self, node: &Value) -> Vec<Step> {
@@ -50,6 +59,10 @@ impl Flow {
         let arms = list(node, "arms").iter();
         let taken = arms.clone().map(|arm| texts(field(arm, "pattern")));
         steps.extend(taken.map(|to| Step::Sets(to, from.clone())));
+        let shape = osprey_shape::of(&self.shapes, field(node, "value"));
+        for arm in arms.clone() {
+            self.shapes.bind(texts(field(arm, "pattern")), &shape);
+        }
         let ways: Vec<_> = arms.map(|arm| self.lower(field(arm, "body"))).collect();
         steps.extend(judged(from, &ways));
         steps.push(Step::Either(ways));
@@ -59,6 +72,8 @@ impl Flow {
     fn assign(&mut self, node: &Value) -> Vec<Step> {
         let mut steps = self.lower(field(node, "value"));
         steps.push(named(node));
+        let shape = osprey_shape::of(&self.shapes, field(node, "value"));
+        self.shapes.change(Names::from([called(node)]), &shape);
         steps
     }
 
@@ -79,6 +94,8 @@ impl Flow {
         let mut steps = tree_flow::handed(self.lower(value));
         steps.push(named(node));
         let name = text(node, "name");
+        let shape = osprey_shape::of(&self.shapes, value);
+        self.shapes.bind(Names::from([called(node)]), &shape);
         if text(value, "kind") == "Lambda" {
             steps.push(Step::Owns(name.to_owned()));
         }
@@ -95,10 +112,10 @@ impl Flow {
             return Vec::new();
         };
         let mut steps = self.given(node, &path, &args);
-        let terms = args.iter().map(|arg| self.lets.term(&Osprey, arg));
-        let terms: Vec<Term> = terms.collect();
+        let terms = self.terms(&args);
         let about = all_names(&Osprey, args.iter().copied());
         let step = asked(&path, &terms);
+        steps.extend(self.shown(&step, &args));
         if let Step::Call(name) = &step {
             steps.push(Step::Feeds(name.clone(), about));
             steps.push(Step::Gives(Given::of(name.clone(), terms)));
@@ -108,6 +125,21 @@ impl Flow {
         steps.push(step);
         self.lets.ran_all(&Osprey, args);
         steps
+    }
+
+    fn terms(&self, args: &[&Value]) -> Vec<Term> {
+        let terms = args.iter().map(|arg| self.lets.term(&Osprey, arg));
+        terms.collect()
+    }
+
+    /// What the call that `step` stands for asks about.
+    fn shown(&self, step: &Step, args: &[&Value]) -> Option<Step> {
+        let places = args.iter().map(|arg| osprey_shape::of(&self.shapes, arg));
+        match step {
+            Step::Call(name) => Some(Step::Shows(Shows::through(name, places))),
+            Step::Asks(_) => Some(Step::Shows(Shows::of(places))),
+            _ => None,
+        }
     }
 
     /// The steps of what a call is given. A function in it runs for each thing in a list, or is only handed on.
@@ -155,9 +187,16 @@ pub(super) fn texts(pattern: &Value) -> Names {
 
 /// The names in what a function ends with.
 pub(super) fn answers(body: &Value) -> Step {
+    Step::Answers(names(&Osprey, last(body)))
+}
+
+fn last(body: &Value) -> &Value {
     let last = field(body, "value");
-    let own = if last.is_object() { last } else { body };
-    Step::Answers(names(&Osprey, own))
+    if last.is_object() {
+        last
+    } else {
+        body
+    }
 }
 
 /// What calls a function once for each thing in a list.

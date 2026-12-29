@@ -19,6 +19,8 @@ mod kept;
 mod kit;
 #[path = "code_rules/unasked.rs"]
 mod unasked;
+#[path = "code_rules/wrapped.rs"]
+mod wrapped;
 
 use kit::{accepted, check, check_one, code_rules, refused, BASE};
 
