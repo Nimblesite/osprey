@@ -1,41 +1,41 @@
-# The deleted error-model theorems, judged one by one
+# The deleted error-model claims, judged one by one
 
-PR #879 deleted 688 theorems about the error model from `src/toolchain/benchmarks/proof/error-model/`. They were called dead because they did not match the code. That is no reason: the code can be the wrong side ([PROOF-GUARD-DISAGREE](../../specs/tooling/ProofGuard.md#when-they-disagree-proof-guard-disagree)). So each was judged again, against the spec and against a program that ran on the shipped compiler.
+PR #879 deleted 688 claims about the error model from `src/toolchain/benchmarks/proof/error-model/`. They were called dead because they did not match the code. That is no reason: the code can be the wrong side ([PROOF-GUARD-DISAGREE](../../specs/tooling/ProofGuard.md#when-they-disagree-proof-guard-disagree)). So each was judged again, against the spec and against a program that ran on the shipped compiler.
 
-No verdict here makes a theorem count. "The compiler does it" means that the programs named beside it gave the answer worked out from the spec, not that it is proved for every input.
+No verdict here makes a claim count. "The compiler does it" means that the programs named beside it gave the answer worked out from the spec, not that it holds for every input.
 
-## Was the theorem wrong, or the code?
+## Was the claim wrong, or the code?
 
-Before you call a theorem wrong, or leave a deleted one deleted:
+Before you call a claim wrong, or leave a deleted one deleted:
 
 1. Find the spec rule, as it was then and as it is now. No rule → the spec is silent: fix the spec first.
 2. Work out from the rule, not from the compiler, what a program must print.
 3. Run that program on the shipped compiler, under `gc` and `arc`. It becomes a probe in `error-model/probes`.
 4. Program and rule disagree → the code is most likely wrong. Log it and fix it. A test that holds the wrong answer is corrected, with the spec sentence beside it.
 5. All agree → prove it on what ships: generate the code, or prove the emitted IR.
-6. Only a theorem that says nothing, or contradicts today's spec, stays deleted, with the reason written here.
+6. Only a claim that says nothing, or contradicts today's spec, stays deleted, with the reason written here.
 
 ## What the check found
 
-| Verdict | Theorems |
+| Verdict | Claims |
 | --- | --- |
 | right, and the compiler does it | 343 |
 | step in a proof | 118 |
-| right, and proved today on shipped code | 73 |
+| right and constructed, but counts for nothing until signed | 73 |
 | about a prototype, not the compiler | 54 |
 | about a design that is not in force | 48 |
 | about an old mistake or a rejected choice | 35 |
 | the rule has changed since | 9 |
-| spec and theorem right, compiler wrong | 8 |
+| spec and claim right, compiler wrong | 8 |
 
 The code was wrong in these places:
 
-- `structuralEquals` refused two `Result`s, and its tests held that in place. Fixed (#982). `EmittedResultEquality.lean` states it of the emitted IR and waits for two signatures.
+- `structuralEquals` refused two `Result`s, and its tests held that in place. Fixed (#982). `EmittedResultEquality.lean` states it of the emitted IR and counts for nothing until two agents sign it.
 - Sixteen builtins answer a failure as a number or a text where their specs say `Result`, and a JSON test holds that in place: [#986](https://github.com/Nimblesite/osprey/issues/986).
 - `spawn` of a handler value that changes a local `mut` does not build: [#987](https://github.com/Nimblesite/osprey/issues/987).
 - Awaiting a fiber twice leaks its value under ownership: [#988](https://github.com/Nimblesite/osprey/issues/988).
 - A lint tells you to remove a `-> None` that changes the output: [#989](https://github.com/Nimblesite/osprey/issues/989).
-- A shared handler lost updates between fibers, against [EFFECTS-FIBER-PERFORM]. It was fixed before the theorems were deleted, and `LogicalTurn.lean` describes the fix.
+- A shared handler lost updates between fibers, against [EFFECTS-FIBER-PERFORM]. It was fixed before the claims were deleted, and `LogicalTurn.lean` describes the fix.
 
 The specs were stale in two places, now fixed: [STAGE-WASM] and [MULTI-WASM] said that `abort` does not build for wasm32 and the library targets, and [GPU-DEVICE-FAULT] said that the program aborts after a fault on a device.
 
@@ -49,15 +49,15 @@ The specs were stale in two places, now fixed: [STAGE-WASM] and [MULTI-WASM] sai
 - [ ] Emitted IR of cleanup on an abort, for every body ([EFFECTS-FINALIZATION]).
 - [ ] Emitted GPU kernels, by translating them ([ARITH-DEVICE-RECOVERY]).
 
-**In Osprey itself?** The rules of the `Result` helpers, the total arithmetic helpers and the resilience library are about ordinary Osprey functions, so they can be stated and proved in Osprey ([0055](../../specs/language/0055-ProofKernelAndLeanBridge.md)). They would not count today: nothing links such a proof to the code that ships ([0058](../../specs/language/0058-ContractsAndVerifiedCode.md)). The rest is about the compiler and the runtime, which are not written in Osprey.
+**In Osprey itself?** The rules of the `Result` helpers, the total arithmetic helpers and the resilience library are about ordinary Osprey functions, so they can be stated and shown in Osprey ([0055](../../specs/language/0055-ProofKernelAndLeanBridge.md)). They would not count today: nothing links such a proof to the code that ships ([0058](../../specs/language/0058-ContractsAndVerifiedCode.md)). The rest is about the compiler and the runtime, which are not written in Osprey.
 
 ## Limits of this check
 
 - The GPU programs ran on the host only. No Metal or OpenCL device was at hand.
 - `abort` ran on native and wasm32. For the library targets only the check of the target's capabilities ran, because their toolchains were missing; the Python library was built, not loaded.
-- The 633 other theorems of PR #879 are not in this table. 186 of them, about ARC, bounded loops and fiber deadlines, still need a program each.
+- The 633 other claims of PR #879 are not in this table. 186 of them, about ARC, bounded loops and fiber deadlines, still need a program each.
 
-## Every theorem
+## Every claim
 
 Programs are probes in [`error-model/probes`](../../../src/toolchain/benchmarks/proof/error-model/probes) unless the row says otherwise. `gap.py` is a script that compared `checkGap5Match` with the compiler on 112 matches. `failure_is_no_number` is the program in #986 and joins the probes with its fix.
 
@@ -66,7 +66,7 @@ Programs are probes in [`error-model/probes`](../../../src/toolchain/benchmarks/
 | Names | Verdict | Rule | Programs | Why |
 | --- | --- | --- | --- | --- |
 | `nat_beq_refl`, `nat_beq_false_of_ne` | step in a proof |  |  | says nothing about Osprey on its own |
-| `orDefault_keeps_success`, `orDefault_uses_default_on_failure`, `discardError_none_iff_failure`, `discardError_some_means_success`, `andThen_short_circuits_failure`, `mapError_comp` | right, and the compiler does it | [ERR-DROP], [ERR-RESULT] | result_default, result_helpers | they are ordinary Osprey functions: could be proved in Osprey itself (0055), once linked to shipped code |
+| `orDefault_keeps_success`, `orDefault_uses_default_on_failure`, `discardError_none_iff_failure`, `discardError_some_means_success`, `andThen_short_circuits_failure`, `mapError_comp` | right, and the compiler does it | [ERR-DROP], [ERR-RESULT] | result_default, result_helpers | they are ordinary Osprey functions: could be shown in Osprey itself (0055), once linked to shipped code |
 | `orFail_catches_own_tag`, `orFail_isolates_distinct_user_tags` | right, and the compiler does it | [BLOCK-USE-RESULT] | user_abort_passes_try, innermost_handler | a user-written `orFail` is an abort; only its own handler takes it |
 | `static_only_admits_value`, `control_once_never_suggested_static`, `static_hint_requires_value_mode` | right, and the compiler does it | [STAGE-HANDLE-STATIC] | static_effect, static_control_refused | only value operations |
 | `every_target_rejects_many` | about a design that is not in force | [MULTI-DEFERRED] | many_refused, replayable_refused | multishot is a non-goal; the compiler refuses `many`, as the spec says |
@@ -83,8 +83,8 @@ Programs are probes in [`error-model/probes`](../../../src/toolchain/benchmarks/
 | `c_callback_rejects_control_and_div`, `admissible_c_callback_may_be_spawned` | right, and the compiler does it | [ERR-FIBER] | c_callback_control_refused | refused |
 | `private_effect_hidden_outside_module`, `exported_effect_visible_outside_module` | right, and the compiler does it | [MODULES-EFFECTS] | private_effect_hidden, exported_effect_visible | as the spec says |
 | `list_index_is_structured_string_and_map_are_text` | right, and the compiler does it | [BUILTIN-LIST-GET] | index_kinds | a list index fails with the index and the length, a text index with a text |
-| `meta_eval_agrees_with_runtime_arith` | right, and proved today on shipped code | [ARITH-EFFECT-CONST] | meta_same_as_runtime, const_overflow_refused, const_divide_by_zero_refused | `FoldMathProofs`: the folding code is generated |
-| `dropHandle_clears_target` | spec and theorem right, compiler wrong | [BUILTIN-JSON] | handles, failure_is_no_number | `jsonGet` refuses a released handle, `jsonLength` answers `-1` as a success (#986) |
+| `meta_eval_agrees_with_runtime_arith` | right and constructed, but counts for nothing until signed | [ARITH-EFFECT-CONST] | meta_same_as_runtime, const_overflow_refused, const_divide_by_zero_refused | `FoldMathProofs`: the folding code is generated |
+| `dropHandle_clears_target` | spec and claim right, compiler wrong | [BUILTIN-JSON] | handles, failure_is_no_number | `jsonGet` refuses a released handle, `jsonLength` answers `-1` as a success (#986) |
 | `strict_double_free_returns_failure` | right, and the compiler does it | [BUILTIN-JSON] | handles | a second `jsonFree` fails |
 | `idempotent_double_close_succeeds` | right, and the compiler does it | [BUILTIN-WEBSOCKET] | failure_is_no_number, line 5 | closing twice is `Success(0)`, though the type is still `int` (#986) |
 | `arith_trace_preserves_fault_equality` | right, and the compiler does it | [ARITH-EFFECT-OPS] | arith_kinds | two faults of a kind are equal |
@@ -101,7 +101,7 @@ Programs are probes in [`error-model/probes`](../../../src/toolchain/benchmarks/
 | `once_abandon_body_finally_abort_forwarded` | right, and the compiler does it | [MULTI-COST-ABORT] | once_suspended | cleanup runs once |
 | `many_post_arm_drop_skips_on_abort`, `many_pre_arm_guard_exact_once`, `many_finally_skips_on_abort_without_hook`, `many_finally_runs_exact_once_with_abort_hook`, `many_reinstalled_abort_bypasses_return_clause`, `many_outer_abort_stops_later_branches` | about a design that is not in force | [MULTI-DEFERRED] | many_refused, replayable_refused | multishot is a non-goal; the compiler refuses `many`, as the spec says |
 | `rule7_value_check_rejects_iff_unwritten_failure_reachable`, `rule7_accepted_match_forbids_unwritten_failure_drop` | the rule has changed since | [ERR-MATCH] | gap.py: 112 of 112 | then: refused. Today: a warning. The condition itself agrees |
-| `gpu_lowest_failing_index_host_eq_device`, `gpu_two_lane_div0_overflow_gives_div0` | right, and proved today on shipped code | [GPU-KERNEL-FAILURE] | gpu_faults | `GpuFaultRulesProofs.first_failing_lane_wins` |
+| `gpu_lowest_failing_index_host_eq_device`, `gpu_two_lane_div0_overflow_gives_div0` | right and constructed, but counts for nothing until signed | [GPU-KERNEL-FAILURE] | gpu_faults | `GpuFaultRulesProofs.first_failing_lane_wins` |
 
 ### EffectRowSoundness.lean
 
@@ -112,16 +112,16 @@ Programs are probes in [`error-model/probes`](../../../src/toolchain/benchmarks/
 | `nothing_crosses_a_fiber_boundary`, `nothing_crosses_a_c_call`, `registrar_with_present_callback_checks_it`, `registrar_with_missing_callback_does_not_invoke_it`, `faulting_fiber_body_is_rejected` | right, and the compiler does it | [ERR-FIBER] | fiber_fault_refused, fiber_control_refused, c_callback_control_refused | refused |
 | `fiber_body_cannot_use_spawners_choice`, `each_branch_gets_its_own_result`, `both_is_accepted`, `both_keeps_the_failure_and_the_value`, `sweep_is_accepted`, `sweep_value`, `abort_in_branch_is_accepted`, `abort_in_branch_stops_the_later_branch` | about a design that is not in force | [MULTI-DEFERRED] | many_refused, replayable_refused | multishot is a non-goal; the compiler refuses `many`, as the spec says |
 | `try_passes_user_abort`, `abort_runs_the_arm` | right, and the compiler does it | [MULTI-HANDLE-ABORT] | user_abort_passes_try, abort_skips_return_clause | an abort passes `try` and runs its arm |
-| `wrapAdd_in_range`, `wrapAdd_exact_when_it_fits`, `satAdd_in_range`, `satAdd_exact_when_it_fits`, `checkedAdd_never_faults`, `checkedAdd_is_try_add` | right, and proved today on shipped code | [ARITH-EFFECT-TOTAL-HELPERS] | total_helpers | every pair of operands, at every width: `CheckedMathProofs`, `DivisorMathProofs`; the code is generated from their definitions |
+| `wrapAdd_in_range`, `wrapAdd_exact_when_it_fits`, `satAdd_in_range`, `satAdd_exact_when_it_fits`, `checkedAdd_never_faults`, `checkedAdd_is_try_add` | right and constructed, but counts for nothing until signed | [ARITH-EFFECT-TOTAL-HELPERS] | total_helpers | every pair of operands, at every width: `CheckedMathProofs`, `DivisorMathProofs`; the code is generated from their definitions |
 
 ### ErrorModelKernelProofs.lean
 
 | Names | Verdict | Rule | Programs | Why |
 | --- | --- | --- | --- | --- |
 | `decode_faultCode`, `faultCode_ne_zero`, `faultCode_lt_four`, `natMin_comm`, `natMin_assoc`, `natMin_le_left`, `minOpt_comm`, `minOpt_assoc`, `ble_succ_self_false`, `ble_refl_true` | step in a proof |  |  | says nothing about Osprey on its own |
-| `safeDivisor_never_zero`, `min_rem_neg_one_is_zero_no_fault`, `min_div_neg_one_is_overflow`, `div_zero_is_divideByZero`, `rem_zero_is_remainderByZero` | right, and proved today on shipped code | [ARITH-CHECKED-MATH] | arith_kinds, blend, narrow_widths | every pair of operands, at every width: `CheckedMathProofs`, `DivisorMathProofs`; the code is generated from their definitions |
+| `safeDivisor_never_zero`, `min_rem_neg_one_is_zero_no_fault`, `min_div_neg_one_is_overflow`, `div_zero_is_divideByZero`, `rem_zero_is_remainderByZero` | right and constructed, but counts for nothing until signed | [ARITH-CHECKED-MATH] | arith_kinds, blend, narrow_widths | every pair of operands, at every width: `CheckedMathProofs`, `DivisorMathProofs`; the code is generated from their definitions |
 | `stickySet_preserves_first_arith`, `stickySet_preserves_first_abort`, `evalGpuFold_eq_host`, `gpu_sticky_try_eq_host`, `gpu_try_elvis_isolates_arith`, `gpu_try_preserves_user_abort` | right, and the compiler does it | [ARITH-DEVICE-RECOVERY] | gpu_faults, gpu_try_in_kernel, user_abort_passes_try | seen on the host. NOT RUN on a Metal or OpenCL device here |
-| `pack_strictly_monotone`, `minOpt_picks_lowest_lane`, `mergeChunks_append` | right, and proved today on shipped code | [GPU-KERNEL-FAILURE] | gpu_faults | `GpuFaultRulesProofs.first_failing_lane_wins`, on the generated rule |
+| `pack_strictly_monotone`, `minOpt_picks_lowest_lane`, `mergeChunks_append` | right and constructed, but counts for nothing until signed | [GPU-KERNEL-FAILURE] | gpu_faults | `GpuFaultRulesProofs.first_failing_lane_wins`, on the generated rule |
 | `try_never_swallows_deadline`, `try_never_swallows_user_abort`, `deadline_inside_try_escapes_and_runs_finally` | right, and the compiler does it | [ERR-DEADLINE] | deadline_passes_try, user_abort_passes_try, deadline_table | neither a deadline nor a user's abort is swallowed |
 | `handler_rejects_div_arm`, `handler_rejects_div_finally` | right, and the compiler does it | [ERR-DEADLINE] | arm_refuses_div, finally_refuses_div | refused |
 | `undated_div_spawn_rejected`, `algebraic_spawn_no_deadline_tax`, `daemon_never_sees_deadline_exceeded` | right, and the compiler does it | [ERR-DEADLINE] | undated_div_spawn_refused, recursion_accepted, daemon | as the table in spec 0011 |
@@ -137,14 +137,14 @@ Programs are probes in [`error-model/probes`](../../../src/toolchain/benchmarks/
 | `not_add_pos_le`, `not_pos_add_le`, `I64_MIN_le_nat`, `natAbs_le_of_bounds`, `bounds_of_natAbs_le`, `payload_over`, `wrap_fits`, `wrap_under`, `mutualRun_step`, `mutualRun_above`, `bind_ok`, `bind_over`, `site_over` | step in a proof |  |  | says nothing about Osprey on its own |
 | `checkedAdd_payload_breaks_tco`, `checkedAdd_site_breaks_tco` | right, and the compiler does it | [ARITH-EFFECT-OPS] | tail_reassociation, tail_reassociation_right | sums must not be rearranged when a fault can say where it came from; the compiler doesn't rearrange them |
 | `proved_total_i8_unsound` | right, and the compiler does it | [ARITH-CHECKED-MATH] | narrow_widths | found a compiler bug at the time. Fixed: `int8` faults on -128 / -1 and abs(-128) |
-| `widening_i32_mul_total` | right, and proved today on shipped code | [ARITH-CHECKED-MATH] | narrow_widths | every pair of operands, at every width: `CheckedMathProofs`, `DivisorMathProofs`; the code is generated from their definitions |
+| `widening_i32_mul_total` | right and constructed, but counts for nothing until signed | [ARITH-CHECKED-MATH] | narrow_widths | every pair of operands, at every width: `CheckedMathProofs`, `DivisorMathProofs`; the code is generated from their definitions |
 | `nonzero_not_closed_and_still_overflows`, `lossy_syntactic_bypass`, `lossy_semantic_overtaint`, `total_arith_div_zero_collapses`, `rule3_laundering_bypass_unmarked`, `rule3_cons_nil_discard_collapses`, `rule3_http_response_false_positive`, `rule3_unit_empty_catch_silences_effect` | about an old mistake or a rejected choice | [ERR-RESULT] | result_default, discard_refused | argues against a rule or a helper that was dropped |
 | `injective_result_to_T_no_collapse` | right, and the compiler does it | [ERR-RESULT] | result_format | `Success` and `Error` never meet |
 | `sticky_polled_mutual_runs_past_fault` | right, and the compiler does it | [ARITH-DEVICE-RECOVERY] | gpu_faults, gpu_local_try (probe) | why nothing may run on after a fault; loops stop |
 | `tunneling_captures_monomorphic_arith`, `target_id_respects_mask`, `target_id_respects_instance`, `reflect_shared_string_accidental_capture`, `generative_decl_no_capture` | right, and the compiler does it | [STAGE-LOWER-ORDER] | innermost_handler, handler_masks, other_handler_leaves_it_unhandled | the innermost handler of that declaration answers |
 | `reflecting_vs_sealed_observational_diff`, `standard_abort_types_both_result_and_early_exit` | right, and the compiler does it | [MULTI-HANDLE-ABORT], [ARITH-EFFECT-OPS] | abort_skips_return_clause, blend | an abort answers for the region; the first fault wins |
 | `abort_never_no_resume` | right, and the compiler does it | [MULTI-HANDLE-ABORT] | abort_arm_cannot_resume | an abort can't be resumed |
-| `abort_exit_zero_leaks_exact_frees`, `abort_exit_zero_double_frees` | right, and the compiler does it | [EFFECTS-FINALIZATION] | every abort program ends with 0 live objects under arc | WORTH REDOING on the emitted IR; `EmittedTryFinallyChecks` holds it for one program |
+| `abort_exit_zero_leaks_exact_frees`, `abort_exit_zero_double_frees` | right, and the compiler does it | [EFFECTS-FINALIZATION] | every abort program ends with 0 live objects under arc | WORTH REDOING on the emitted IR; `EmittedTryFinallyChecks` holds it for one program; it counts for nothing until signed |
 | `fiber_row_at_spawn_unsound` | right, and the compiler does it | [ERR-FIBER] | fiber_control_refused, fiber_once_refused, fiber_value_operation | why no control operation crosses `spawn`; the compiler refuses it |
 
 ### FailurePatternProofs.lean
@@ -152,7 +152,7 @@ Programs are probes in [`error-model/probes`](../../../src/toolchain/benchmarks/
 | Names | Verdict | Rule | Programs | Why |
 | --- | --- | --- | --- | --- |
 | `whole_failure_discard_accepted`, `explicit_exhaustive_failure_accepted`, `separate_ordinary_match_allows_wildcard`, `wildcard_only_match_is_inactive`, `whole_result_forwarding_accepted` | right, and the compiler does it | [ERR-MATCH] | failure_all_named, ordinary_match_wildcard; gap.py | accepted |
-| `partial_failure_wildcard_rejected`, `top_level_wildcard_reaching_failure_rejected`, `success_arm_activates_failure_check`, `failure_arm_activates_failure_check`, `every_named_case_activates_sibling_wildcard_rejection` | right, and the compiler does it | [ERR-MATCH] | the Auditor's gap.py: 112 of 112 matches | the compiler gives the `implicit-failure` lint. The definition `checkGap5Match` agrees with it everywhere: DESERVES A THEOREM for every match |
+| `partial_failure_wildcard_rejected`, `top_level_wildcard_reaching_failure_rejected`, `success_arm_activates_failure_check`, `failure_arm_activates_failure_check`, `every_named_case_activates_sibling_wildcard_rejection` | right, and the compiler does it | [ERR-MATCH] | the Auditor's gap.py: 112 of 112 matches | the compiler gives the `implicit-failure` lint. The definition `checkGap5Match` agrees with it everywhere: DESERVES A REAL PROOF for every match |
 | `adding_timeout_breaks_missing_arm`, `every_unnamed_case_rejects_missing_arm` | right, and the compiler does it | [ERR-MATCH] | failure_uncovered_refused, missing_case_refused | refused, naming the case |
 
 ### GapResolutionProofs.lean
@@ -164,8 +164,8 @@ Programs are probes in [`error-model/probes`](../../../src/toolchain/benchmarks/
 | `extern_rejects_other_effects` | right, and the compiler does it | [ERR-MODEL-GAPS-EXTERN] | extern_other_effect_refused | refused |
 | `total_flavors_lower_to_closed_empty`, `omitted_flavors_carry_div` | right, and the compiler does it | [ERR-MODEL-GAPS-EXTERN] | extern_omitted_div, extern_total | run in Default only |
 | `natLt_irrefl`, `natLe_refl`, `natLe_succ_right`, `natLe_add_right`, `natLt_succ_self`, `natLt_succ_right`, `natLt_add_pos` | step in a proof |  |  | says nothing about Osprey on its own |
-| `nonpos_budget_expires_at_first_poll`, `pos_budget_never_wraps_below_now`, `pos_budget_under_cap_allows_initial_poll`, `wrapping_add_counterexample`, `no_time_remains_at_or_after_cutoff`, `remaining_time_is_positive_before_cutoff` | right, and proved today on shipped code | [ERR-MODEL-GAPS-CLOCK] | deadline_table | `WaitRulesProofs.cutoff_never_wraps` and `wait_ends_with_its_budget`, on the generated rule |
-| `deadline_equality_expires_on_commit`, `before_deadline_commit_succeeds` | right, and the compiler does it | [ERR-DEADLINE] | deadline_table | the emitted IR for chosen ticks: `EmittedDeadlineChecks.thunk_boxed_tie_expires_and_frees_box` |
+| `nonpos_budget_expires_at_first_poll`, `pos_budget_never_wraps_below_now`, `pos_budget_under_cap_allows_initial_poll`, `wrapping_add_counterexample`, `no_time_remains_at_or_after_cutoff`, `remaining_time_is_positive_before_cutoff` | right and constructed, but counts for nothing until signed | [ERR-MODEL-GAPS-CLOCK] | deadline_table | `WaitRulesProofs.cutoff_never_wraps` and `wait_ends_with_its_budget`, on the generated rule |
+| `deadline_equality_expires_on_commit`, `before_deadline_commit_succeeds` | right, and the compiler does it | [ERR-DEADLINE] | deadline_table | the emitted IR for chosen ticks: `EmittedDeadlineChecks.thunk_boxed_tie_expires_and_frees_box`; it counts for nothing until signed |
 | `forged_daemon_token_rejected`, `omitted_daemon_token_rejected` | right, and the compiler does it | [ERR-MODEL-GAPS-DAEMON] | daemon_token_cannot_be_made | refused |
 | `main_daemon_token_accepted_awaits_plain`, `daemon_cannot_expire` | right, and the compiler does it | [ERR-MODEL-GAPS-DAEMON] | daemon | awaits to the plain value |
 | `undated_div_rejected` | right, and the compiler does it | [ERR-DEADLINE] | undated_div_spawn_refused | refused |
@@ -179,7 +179,7 @@ Programs are probes in [`error-model/probes`](../../../src/toolchain/benchmarks/
 
 | Names | Verdict | Rule | Programs | Why |
 | --- | --- | --- | --- | --- |
-| `launch_status_preserves_arith_kind`, `launch_status_disjoint_from_success_and_backend_failure`, `unpack_pack_roundtrip`, `pack_strictly_monotone_in_lane`, `u32_pack_wraps_without_bound`, `u32_pack_toNat_eq`, `u32_pack_lt_sentinel`, `u32_pack_strictly_monotone`, `u32_unpack_pack_roundtrip` | right, and proved today on shipped code | [GPU-KERNEL-FAILURE] | gpu_faults | `GpuFaultRulesProofs`, on the generated `gpu_fault_rules_gen.h` |
+| `launch_status_preserves_arith_kind`, `launch_status_disjoint_from_success_and_backend_failure`, `unpack_pack_roundtrip`, `pack_strictly_monotone_in_lane`, `u32_pack_wraps_without_bound`, `u32_pack_toNat_eq`, `u32_pack_lt_sentinel`, `u32_pack_strictly_monotone`, `u32_unpack_pack_roundtrip` | right and constructed, but counts for nothing until signed | [GPU-KERNEL-FAILURE] | gpu_faults | `GpuFaultRulesProofs`, on the generated `gpu_fault_rules_gen.h` |
 | `ArithKind.code_bounds`, `ArithKind.code_injective`, `evalGpu_aborted_arith`, `evalGpu_aborted_user`, `pack_before_next_lane`, `first_word_le_pack`, `first_word_increases`, `atomicMin_comm`, `atomicMin_assoc`, `atomicMin_idem`, `atomicMin_none_left`, `atomicMin_none_right`, `reduceAtomicMin_append`, `reduceAtomicMin_swap`, `gpuMapDispatchAux_bound`, `or_even_low_bit`, `nat_mul4_lor_lt4`, `u32_pack_as_nat`, `u32ChunkAux_bound` | step in a proof |  |  | says nothing about Osprey on its own |
 | `gpu_8edccd8f6_nonsticky_overwrites_first_fault`, `gpu_8edccd8f6_unshortcircuited_loop_enters_on_fake_zero` | about an old mistake or a rejected choice | [ARITH-DEVICE-RECOVERY] | gpu_try_in_kernel | the two faults of an old commit; the program they broke now answers right |
 | `runGpuFold_eq_runHostFold`, `gpu_try_exact_host_equivalence`, `gpu_try_elvis_contains_arith_locally`, `gpu_try_never_swallows_user_abort`, `runLaneGpu_eq_runLaneHost`, `gpuMapDispatchAux_eq_hostMapLoop`, `gpu_atomic_min_dispatch_eq_host_sequential`, `u32ChunkAux_eq_hostMapLoop`, `u32_chunk_dispatch_eq_hostMapLoop`, `hostMapLoop_append`, `u32_chunked_dispatch_eq_host_sequential`, `runFoldStepGpu_eq_host`, `gpuFold_with_break_eq_hostFold`, `gpuScan_with_break_eq_hostScan`, `gpuFilter_with_break_eq_hostFilter` | right, and the compiler does it | [ARITH-DEVICE-RECOVERY] | gpu_faults, gpu_try_in_kernel | host and device agree: run on the host only, NOT on a Metal or OpenCL device here. WORTH REDOING on the emitted kernel, by translating it |
@@ -190,7 +190,7 @@ Programs are probes in [`error-model/probes`](../../../src/toolchain/benchmarks/
 | Names | Verdict | Rule | Programs | Why |
 | --- | --- | --- | --- | --- |
 | `all_of_forall` | step in a proof |  |  | says nothing about Osprey on its own |
-| `cell_free_returns`, `self_knot_loops`, `relay_knot_loops`, `knots_are_flagged` | right, and proved today on shipped code | [ERR-DEADLINE] | positivity_knot_refused, positivity_mutual_refused | `PositivityProofs.call_knots_iff` states it of the generated `positivity.rs` |
+| `cell_free_returns`, `self_knot_loops`, `relay_knot_loops`, `knots_are_flagged` | right and constructed, but counts for nothing until signed | [ERR-DEADLINE] | positivity_knot_refused, positivity_mutual_refused | `PositivityProofs.call_knots_iff` states it of the generated `positivity.rs` |
 
 ### LiteralCopyProofs.lean
 
@@ -234,9 +234,9 @@ Programs are probes in [`error-model/probes`](../../../src/toolchain/benchmarks/
 
 | Names | Verdict | Rule | Programs | Why |
 | --- | --- | --- | --- | --- |
-| `fix_rejected`, `fix_value_call_carries_div`, `fix_named_call_unchanged`, `alias_knot_rejected`, `alias_itself_rejected`, `generic_value_call_at_fix_carries_div`, `mutual_a_rejected`, `mutual_b_rejected`, `type_argument_rejected`, `two_argument_negative_rejected`, `any_holder_rejected`, `any_crate_rejected`, `knot_never_returns`, `self_edge_has_no_rank` | right, and proved today on shipped code | [ERR-DEADLINE] | positivity_knot_refused, positivity_generic_refused, positivity_mutual_refused, positivity_box_refused | the compiler refuses each knot. `PositivityProofs.knots_iff_hands_itself` proves it for every type table |
+| `fix_rejected`, `fix_value_call_carries_div`, `fix_named_call_unchanged`, `alias_knot_rejected`, `alias_itself_rejected`, `generic_value_call_at_fix_carries_div`, `mutual_a_rejected`, `mutual_b_rejected`, `type_argument_rejected`, `two_argument_negative_rejected`, `any_holder_rejected`, `any_crate_rejected`, `knot_never_returns`, `self_edge_has_no_rank` | right and constructed, but counts for nothing until signed | [ERR-DEADLINE] | positivity_knot_refused, positivity_generic_refused, positivity_mutual_refused, positivity_box_refused | the compiler refuses each knot. `PositivityProofs.knots_iff_hands_itself` proves it for every type table |
 | `generic_value_call_judged_generically_misses` | about an old mistake or a rejected choice | [ERR-DEADLINE] | positivity_generic_refused | shows what goes wrong if a generic call is judged once; the compiler judges each use |
-| `generic_value_call_at_int_total`, `tree_accepted`, `two_argument_head_accepted`, `callback_accepted`, `callback_value_call_total`, `unrelated_arrow_accepted`, `any_int_field_accepted` | right, and proved today on shipped code | [ERR-DEADLINE] | positive_types_accepted | `PositivityProofs.knots_iff_hands_itself`, in the direction "nothing else is refused" |
+| `generic_value_call_at_int_total`, `tree_accepted`, `two_argument_head_accepted`, `callback_accepted`, `callback_value_call_total`, `unrelated_arrow_accepted`, `any_int_field_accepted` | right and constructed, but counts for nothing until signed | [ERR-DEADLINE] | positive_types_accepted | `PositivityProofs.knots_iff_hands_itself`, in the direction "nothing else is refused" |
 | `list_accepted`, `bool_or_eq_true`, `bool_or_inl`, `bool_or_inr`, `list_any_true_of_mem`, `list_mem_of_any_true`, `list_mem_append_left`, `list_mem_append_right`, `list_mem_flatMap`, `list_mem_filterMap`, `natRange_length`, `mem_natRange`, `range_loop_mem`, `nat_beq_self`, `nat_beq_eq`, `gReach_refl`, `gReach_mono`, `gReach_step`, `walk_to_gReach`, `gReach_to_walk`, `walk_verts_lt`, `eraseOne_length`, `mem_eraseOne`, `nodup_length_le`, `walk_drop_from_nodup`, `walk_shorten`, `gReach_bounded`, `filter_length_le`, `filter_length_lt`, `graphRank_le`, `lex_lt_of_fst` | step in a proof |  |  | says nothing about Osprey on its own |
 | `ranked_chain_bounded`, `total_calls_bounded`, `edge_outside_scc_lowers_rank`, `acyclic_named_call_lowers_callRank`, `value_call_field_dom_lowers_typeRank`, `checker_establishes_rank`, `checker_bounds_total_calls`, `unrelated_value_call_drops_typeRank` | right, and the compiler does it | [ERR-DEADLINE] | positive_types_accepted, recursion_accepted | WORTH REDOING: what the compiler accepts as total ends. No proof today joins `positivity.lean` to termination |
 
@@ -260,31 +260,31 @@ Programs are probes in [`error-model/probes`](../../../src/toolchain/benchmarks/
 | `expired_request_answers_unavailable`, `awaited_timed_worker_bounded`, `service_widen`, `expired_request_within_blocking_bound`, `unavailable_is_not_handler`, `handoff_run_is_serve`, `handoff_widen`, `expired_request_answers_within_bounded_handoff` | right, and the compiler does it | [ERR-FIBER-SERVER-DEADLINE] | server_timed | the 503 arrives. The number of steps is about the model's own clock |
 | `total_handler_never_unavailable` | right, and the compiler does it | [ERR-FIBER-SERVER-DEADLINE] | server_total, server_untimed_refused | a total handler is never answered 503 |
 | `one_quantum_is_insufficient`, `sending_after_completion_can_be_delayed` | about an old mistake or a rejected choice | [ERR-FIBER-SERVER-DEADLINE] | server_timed | shows which time bound can't be promised; the spec promises none |
-| `response_write_valid`, `response_budget_decreases`, `response_poll_stays_within_budget`, `response_retry_never_extends_budget`, `response_refuses_write_on_or_after_expiry`, `response_progress_skips_poll`, `response_blocked_wait_expires` | right, and proved today on shipped code | [ERR-FIBER-SERVER-DEADLINE] | server_timed | `WaitRulesProofs.response_gets_its_limit` and `wait_ends_with_its_budget`, on the generated `wait_rules.h` |
+| `response_write_valid`, `response_budget_decreases`, `response_poll_stays_within_budget`, `response_retry_never_extends_budget`, `response_refuses_write_on_or_after_expiry`, `response_progress_skips_poll`, `response_blocked_wait_expires` | right and constructed, but counts for nothing until signed | [ERR-FIBER-SERVER-DEADLINE] | server_timed | `WaitRulesProofs.response_gets_its_limit` and `wait_ends_with_its_budget`, on the generated `wait_rules.h` |
 
 ### SpecConsistencyProofs.lean
 
 | Names | Verdict | Rule | Programs | Why |
 | --- | --- | --- | --- | --- |
 | `append_single_cancel`, `nat_beq_refl`, `nat_beq_false_of_ne`, `never_has_no_value`, `either_reachable_arm_supplies_value`, `joining_two_never_arms_is_uninhabited` | step in a proof |  |  | says nothing about Osprey on its own |
-| `render_injective` | right, and the compiler does it | [ERR-RESULT-FORMAT] | result_format, stack_of_failures | different values print differently. For every value: not proved |
+| `render_injective` | right, and the compiler does it | [ERR-RESULT-FORMAT] | result_format, stack_of_failures | different values print differently. For every value: nothing shows it |
 | `expect_bare_is_success` | right, and the compiler does it | [TYPE-VARIANCE-COERCION] | stack_of_failures | a bare value becomes a `Success` |
 | `eq_rejects_result` | right, and the compiler does it | [ERR-RESULT] | equals_on_result_refused | refused |
-| `seqRes_sound`, `seqRes_refl`, `seqRes_success_failure` | spec and theorem right, compiler wrong | [BUILTIN-STRUCTURAL-EQUALS] | structural_equals_result (language test) | the compiler refused to compare two `Result`s and its tests held that in place. FIXED in 97cee3fb (#982). Back as `EmittedResultEquality.sameText_every` and `sameNumber_every`, on the emitted IR |
+| `seqRes_sound`, `seqRes_refl`, `seqRes_success_failure` | spec and claim right, compiler wrong | [BUILTIN-STRUCTURAL-EQUALS] | structural_equals_result (language test) | the compiler refused to compare two `Result`s and its tests held that in place. FIXED in 97cee3fb (#982). Back as `EmittedResultEquality.sameText_every` and `sameNumber_every`, on the emitted IR; it counts for nothing until signed |
 | `try_fault_forgets_site`, `same_kind_faults_equal` | right, and the compiler does it | [ARITH-EFFECT-OPS] | arith_kinds | faults of a kind are equal |
-| `open_then_use_succeeds`, `use_after_close_fails`, `failure_is_no_integer` | spec and theorem right, compiler wrong | [ERR-RESULT], [BUILTIN-JSON], [BUILTIN-WEBSOCKET] | failure_is_no_number | sixteen builtins answer a failure as a number, against their specs, and a JSON test holds it in place: #986 |
-| `close_is_idempotent` | spec and theorem right, compiler wrong | [BUILTIN-WEBSOCKET] | failure_is_no_number | closing twice does nothing, as it should; using the closed handle answers a number (#986) |
+| `open_then_use_succeeds`, `use_after_close_fails`, `failure_is_no_integer` | spec and claim right, compiler wrong | [ERR-RESULT], [BUILTIN-JSON], [BUILTIN-WEBSOCKET] | failure_is_no_number | sixteen builtins answer a failure as a number, against their specs, and a JSON test holds it in place: #986 |
+| `close_is_idempotent` | spec and claim right, compiler wrong | [BUILTIN-WEBSOCKET] | failure_is_no_number | closing twice does nothing, as it should; using the closed handle answers a number (#986) |
 | `input_lines_then_none`, `input_none_only_at_eof`, `input_empty_line_distinct_from_eof` | right, and the compiler does it | [BUILTIN-INPUT] | input_eof | an empty line is `Some`, the end is `None` |
 | `evalK_eq_bind`, `abort_needs_no_continuation`, `handler_passes_other_abort`, `handler_catches_own_abort` | right, and the compiler does it | [MULTI-HANDLE-ABORT] | abort_skips_return_clause, user_abort_passes_try, wasm32 abort run | an abort needs no continuation: it runs on wasm32 |
-| `dead_wait_diverges`, `dead_wait_reaches_deadline`, `dead_wait_not_early` | right, and the compiler does it | [ERR-DEADLINE] | wait_nobody_wakes | the wait ends at the deadline. Arithmetic of it: `WaitRulesProofs` |
+| `dead_wait_diverges`, `dead_wait_reaches_deadline`, `dead_wait_not_early` | right, and the compiler does it | [ERR-DEADLINE] | wait_nobody_wakes | the wait ends at the deadline. Arithmetic of it: `WaitRulesProofs`; it counts for nothing until signed |
 | `discarded_result_rejected`, `unused_result_binding_warns` | right, and the compiler does it | [ERR-LINT-UNUSED], [ERROR-RESULT-DISCARD] | lint run; discard_refused | warned; refused |
 | `cancel_reaches_main`, `done_reaches_main` | about a design that is not in force | [CANCEL-JOIN] |  | the spec marks cancellation as not built |
 | `option_covariant_keeps_variant`, `option_coerce_id` | right, and the compiler does it | [TYPE-VARIANCE-COERCION] | abort_skips_return_clause, input_eof | an `Option` keeps its case |
 | `repeat_zero_is_empty`, `repeat_negative_fails` | right, and the compiler does it | [BUILTIN-STRING-REPEAT] | repeat | as the spec says |
 | `slash_never_overflows` | right, and the compiler does it | [ARITH-EFFECT] | slash_never_overflows | `/` never overflows |
-| `intDiv_min_neg_one_overflows` | right, and proved today on shipped code | [ARITH-CHECKED-MATH] | arith_kinds, blend, narrow_widths | every pair of operands, at every width: `CheckedMathProofs`, `DivisorMathProofs`; the code is generated from their definitions |
+| `intDiv_min_neg_one_overflows` | right and constructed, but counts for nothing until signed | [ARITH-CHECKED-MATH] | arith_kinds, blend, narrow_widths | every pair of operands, at every width: `CheckedMathProofs`, `DivisorMathProofs`; the code is generated from their definitions |
 | `port_unport`, `unport_port`, `port_preserves_match` | about an old mistake or a rejected choice | [ERR-RESULT] |  | about renaming `Error` in an old migration; finished |
-| `queued_worker_cannot_access_caller_cleanup_stacks`, `queued_worker_restores_caller_evidence`, `snapshot_holds_environment_after_activation_exits`, `snapshot_release_balances_all_copied_references` | right, and the compiler does it | [ERR-FIBER] | fiber_value_operation, fiber_shared_state, fiber_await_twice (#988) | the caller's handlers are back after the fiber, nothing is left live. The counting is `arc_count` (`ArcCountProofs`) |
+| `queued_worker_cannot_access_caller_cleanup_stacks`, `queued_worker_restores_caller_evidence`, `snapshot_holds_environment_after_activation_exits`, `snapshot_release_balances_all_copied_references` | right, and the compiler does it | [ERR-FIBER] | fiber_value_operation, fiber_shared_state, fiber_await_twice (#988) | the caller's handlers are back after the fiber, nothing is left live. The counting is `arc_count` (`ArcCountProofs`); it counts for nothing until signed |
 | `orDefault_success`, `orDefault_failure`, `discardError_success`, `discardError_failure`, `mapError_id`, `mapError_comp`, `discardError_mapError` | right, and the compiler does it | [ERR-DROP], [ERR-RESULT] | result_default, result_helpers | as the spec says; stated twice, also in DocAudit |
 | `python_none_and_unit_match_default`, `python_none_expr_distinct_from_unit`, `python_return_none_under_none_is_unit` | right, and the compiler does it | [FLAVOR-PYTHON-FUNCTIONS] | python_none, python_unit_is_not_none | `None` and Unit stay apart |
 
@@ -299,15 +299,15 @@ Programs are probes in [`error-model/probes`](../../../src/toolchain/benchmarks/
 | Names | Verdict | Rule | Programs | Why |
 | --- | --- | --- | --- | --- |
 | `steps_have_no_cleanup`, `cleanups_append_one`, `lastEv_append_one` | step in a proof |  |  | says nothing about Osprey on its own |
-| `cleanup_exactly_once`, `success_answers_success`, `arith_answers_failure`, `other_abort_passes_through`, `cleanup_runs_last`, `no_finally_is_plain_try` | right, and the compiler does it | [EFFECTS-FINALIZATION] | finally_order, nested_finally_first_fault, finally_ml | for one program on the emitted IR: `EmittedTryFinallyChecks`. For every body: not proved |
+| `cleanup_exactly_once`, `success_answers_success`, `arith_answers_failure`, `other_abort_passes_through`, `cleanup_runs_last`, `no_finally_is_plain_try` | right, and the compiler does it | [EFFECTS-FINALIZATION] | finally_order, nested_finally_first_fault, finally_ml | for one program on the emitted IR: `EmittedTryFinallyChecks`. For every body: nothing shows it; it counts for nothing until signed |
 | `wasm_empty_frame_tail_return`, `wasm_split_reads_same_target`, `wasm_split_writes_same_target`, `wasm_split_restores_parent_record`, `wasm_guarded_primitive`, `wasm_unguarded_primitive_preserves_pending`, `wasm_remainder_clear_loop`, `wasm_remainder_guard_first_taken` | about an old mistake or a rejected choice | [MULTI-WASM] | abort and finally on wasm32: `clean clean 5 -9` as native | justified single optimisations of the wasm back end, about a model of them; the program behaves |
 
 ### TrySurfaceProofs.lean
 
 | Names | Verdict | Rule | Programs | Why |
 | --- | --- | --- | --- | --- |
-| `try_reifies_fault`, `try_reifies_value`, `try_never_faults`, `try_passes_user_abort`, `try_fault_is_not_a_success`, `elvis_lazy`, `elvis_failure_is_fallback`, `try_elvis_literal_never_faults`, `try_elvis_passes_user_abort` | right, and the compiler does it | [ARITH-CHECKED], [PATTERN-RESULT-DEFAULT] | user_abort_passes_try, result_default, try_binds | for every body: not proved about emitted IR. `EmittedSafetyChecks` holds chosen inputs |
-| `div_zero_is_divideByZero`, `rem_zero_is_remainderByZero`, `checked_overflow_of_gt`, `min_div_neg_one_is_overflow`, `min_rem_neg_one_is_zero`, `max_plus_one_is_overflow`, `price_division_guard` | right, and proved today on shipped code | [ARITH-CHECKED-MATH] | arith_kinds, blend, narrow_widths | every pair of operands, at every width: `CheckedMathProofs`, `DivisorMathProofs`; the code is generated from their definitions |
+| `try_reifies_fault`, `try_reifies_value`, `try_never_faults`, `try_passes_user_abort`, `try_fault_is_not_a_success`, `elvis_lazy`, `elvis_failure_is_fallback`, `try_elvis_literal_never_faults`, `try_elvis_passes_user_abort` | right, and the compiler does it | [ARITH-CHECKED], [PATTERN-RESULT-DEFAULT] | user_abort_passes_try, result_default, try_binds | for every body: nothing says it of the emitted IR. `EmittedSafetyChecks` holds chosen inputs; it counts for nothing until signed |
+| `div_zero_is_divideByZero`, `rem_zero_is_remainderByZero`, `checked_overflow_of_gt`, `min_div_neg_one_is_overflow`, `min_rem_neg_one_is_zero`, `max_plus_one_is_overflow`, `price_division_guard` | right and constructed, but counts for nothing until signed | [ARITH-CHECKED-MATH] | arith_kinds, blend, narrow_widths | every pair of operands, at every width: `CheckedMathProofs`, `DivisorMathProofs`; the code is generated from their definitions |
 | `neg_one_ne_zero`, `not_succ_ofNat_le`, `not_add_one_le`, `binVal_add_eq`, `div_neg_one_aux`, `rem_neg_one_aux`, `natAbs_gt_one`, `natAbs_le_of_bounds`, `bounds_of_natAbs_lt`, `neg_in_bounds_iff`, `division_guard_aux` | step in a proof |  |  | says nothing about Osprey on its own |
 | `first_fault_wins`, `two_sites_one_value` | right, and the compiler does it | [ARITH-EFFECT-OPS] | arith_kinds, blend | the first from the left, with no site |
 | `binVal_sound`, `sound`, `accepted_program_returns_a_value`, `bare_arithmetic_is_rejected` | right, and the compiler does it | [ARITH-EFFECT-DISCHARGE] | bare_arithmetic_refused | WORTH REDOING: an accepted program never ends in an unhandled fault. `effect_rows` decides it by hand |
@@ -323,17 +323,17 @@ Programs are probes in [`error-model/probes`](../../../src/toolchain/benchmarks/
 | --- | --- | --- | --- | --- |
 | `first_ticket_owns_probe`, `second_ticket_cannot_take_probe`, `foreign_ticket_cannot_settle_probe`, `stale_generation_cannot_settle_probe`, `discarded_grant_still_reopens`, `healthy_probe_survives_finalization`, `exhausted_generation_fails_closed`, `exhausted_ticket_is_not_reused`, `failure_at_deadline_times_out`, `attempt_limit_stops_retry`, `backoff_at_deadline_stops_retry`, `terminal_and_rejected_do_not_retry` | right, and the compiler does it | [RESILIENCE-BREAKER], [RESILIENCE-RETRY] | resilient_call_workflow (language test, 4 of 4) | about the example library, not the compiler. Its rules are Osprey code: a candidate for a proof written in Osprey (0058), waiting for the link to shipped code |
 
-### compare/EmittedDeadlineChecks.lean
+### compare/EmittedDeadlineChecks.lean, deleted, counts for nothing
 
 | Names | Verdict | Rule | Programs | Why |
 | --- | --- | --- | --- | --- |
-| `poll_at_deadline`, `poll_after_deadline`, `poll_before_deadline`, `commit_at_deadline_without_loop`, `commit_before_deadline_without_loop`, `poll_compares_ticks_as_unsigned`, `every_cycle_checks_deadline`, `every_return_checks_deadline_after_work` | about a prototype, not the compiler | [ERR-DEADLINE] | deadline_table, deadline_passes_try | the IR of a prototype. The same claims about the emitted IR are `EmittedDeadlineChecks` today |
+| `poll_at_deadline`, `poll_after_deadline`, `poll_before_deadline`, `commit_at_deadline_without_loop`, `commit_before_deadline_without_loop`, `poll_compares_ticks_as_unsigned`, `every_cycle_checks_deadline`, `every_return_checks_deadline_after_work` | about a prototype, not the compiler | [ERR-DEADLINE] | deadline_table, deadline_passes_try | the IR of a prototype. The same claims about the emitted IR are `EmittedDeadlineChecks` today; it counts for nothing until signed |
 
 ### compare/EmittedPriceChecks.lean
 
 | Names | Verdict | Rule | Programs | Why |
 | --- | --- | --- | --- | --- |
-| `divides_toward_zero`, `handles_zero_divisor`, `handles_division_overflow`, `handles_multiplication_overflow`, `handles_addition_overflow`, `accepts_minimum_quotient`, `accepts_half_minimum` | about a prototype, not the compiler | [ARITH-CHECKED] | arith_kinds, blend | the IR of a prototype. The emitted IR is held by `EmittedSafetyChecks` today |
+| `divides_toward_zero`, `handles_zero_divisor`, `handles_division_overflow`, `handles_multiplication_overflow`, `handles_addition_overflow`, `accepts_minimum_quotient`, `accepts_half_minimum` | about a prototype, not the compiler | [ARITH-CHECKED] | arith_kinds, blend | the IR of a prototype. The emitted IR is held by `EmittedSafetyChecks` today; it counts for nothing until signed |
 
 ### compare/PlannedChecks.lean
 
@@ -343,7 +343,7 @@ Programs are probes in [`error-model/probes`](../../../src/toolchain/benchmarks/
 | `or_zero_success`, `or_zero_failure`, `report_success`, `report_overflow`, `report_divide_by_zero`, `report_remainder_by_zero` | about a prototype, not the compiler | [PATTERN-RESULT-DEFAULT] | blend, result_default | the IR of a prototype; the compiler gives the same answers |
 | `blend_ledger`, `report_ledger`, `describe_ledger` | about a prototype, not the compiler | [GC-ARC-PERCEUS] | blend, stack_of_failures | a claim for every input, but about the IR of a prototype, and also true of code that always crashes. WORTH REDOING on the emitted IR of `blend.osp`: nothing is freed twice or left |
 | `load_passes_success_through`, `load_parse_keeps_position`, `load_wraps_divide_by_zero`, `describe_success`, `describe_divide_by_zero`, `describe_parse` | about a prototype, not the compiler | [ERR-PAYLOAD] | stack_of_failures | the IR of a prototype; the compiler keeps each payload whole |
-| `collatz_two_before_deadline`, `collatz_four_before_deadline`, `collatz_one_is_done`, `collatz_at_deadline`, `collatz_past_deadline`, `every_cycle_polls` | about a prototype, not the compiler | [ERR-DEADLINE] | deadline_table | the IR of a prototype. `EmittedDeadlineChecks.spin_every_cycle_polls` says it of the emitted IR |
+| `collatz_two_before_deadline`, `collatz_four_before_deadline`, `collatz_one_is_done`, `collatz_at_deadline`, `collatz_past_deadline`, `every_cycle_polls` | about a prototype, not the compiler | [ERR-DEADLINE] | deadline_table | the IR of a prototype. `EmittedDeadlineChecks.spin_every_cycle_polls` says it of the emitted IR; it counts for nothing until signed |
 
 ### probes/ResumeAtDeadline.lean
 

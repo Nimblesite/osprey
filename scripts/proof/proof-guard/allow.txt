@@ -94,7 +94,7 @@ src/toolchain/benchmarks/proof/README.md | 3 lines | which Lean files the kernel
 # Lines that say a theorem is explanatory or that nothing is proven.
 docs/messaging/overwatch.md | 1 lines | says that Overwatch is not proven
 docs/plans/tooling/overwatch.md | with explanatory theorems | says that the theorems are explanatory
-docs/plans/proofs/error-model-theorems.md | 37 lines | verdicts on deleted theorems and a list of what is still to be proved; it says itself that no verdict makes a theorem count
+docs/plans/proofs/error-model-theorems.md | `proved_total_i8_unsound` | the name of a deleted theorem, not a claim
 docs/specs/compiler/0018-MemoryManagement.md | The Lean theorems about the LLVM IR of `single_owner.test.osp` | says that they are explanatory
 docs/specs/compiler/0018-MemoryManagement.md | #theorems-about-emitted-code-ir-lean-emitted | a link beside the sentence that says it is explanatory
 docs/specs/tooling/Overwatch.md | 3 lines | a section that opens by saying its theorems are explanatory
