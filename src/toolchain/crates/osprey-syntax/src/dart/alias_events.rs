@@ -36,10 +36,7 @@ impl Cause {
             } => Self::Call {
                 function: function.to_owned(),
                 sure,
-                cache: cache.map(|cache| {
-                    let (function, map) = cache.parts();
-                    (function.to_owned(), map)
-                }),
+                cache: cache.map(Cache::parts).map(owned),
             },
             By::Other => Self::Other,
         }
@@ -67,6 +64,10 @@ impl Cause {
     fn is_told(&self) -> bool {
         !matches!(self, Self::Write { sure: false, .. })
     }
+}
+
+fn owned((function, map): (&str, usize)) -> (String, usize) {
+    (function.to_owned(), map)
 }
 
 /// The lines and columns where an event is written.
@@ -99,33 +100,24 @@ impl Event {
     /// Whether it is the same as `other` but for where it is told and what
     /// makes it.
     pub(super) fn is_like(&self, other: &Self) -> bool {
-        match (self, other) {
-            (
-                Self::Change {
-                    obj,
-                    above,
-                    place,
-                    declared,
-                    cause,
-                    ..
-                },
-                Self::Change {
-                    obj: changed,
-                    above: around,
-                    place: written,
-                    declared: frame,
-                    cause: by,
-                    ..
-                },
-            ) => {
-                let is_told = cause.is_told() == by.is_told();
-                obj == changed
-                    && is_told
-                    && declared == frame
-                    && place == written
-                    && above == around
-            }
+        match (self.told(), other.told()) {
+            (Some(own), Some(other)) => own == other,
             _ => self == other,
+        }
+    }
+
+    /// What is told of a change, but for where and what makes it.
+    fn told(&self) -> Option<(bool, Obj, Option<usize>, &Place, &Objs)> {
+        match self {
+            Self::Change {
+                obj,
+                above,
+                place,
+                declared,
+                cause,
+                ..
+            } => Some((cause.is_told(), *obj, *declared, place, above)),
+            Self::Apart(..) => None,
         }
     }
 
@@ -150,26 +142,12 @@ impl Building {
     pub(super) fn hear(&mut self, event: &Event, things: &Things) {
         match event {
             Event::Change {
-                obj,
-                above,
-                place,
-                apart,
-                declared,
-                cause,
-                ..
+                obj, apart, cause, ..
             } => {
                 if !cause.is_told() {
                     return;
                 }
-                let is_own = declared.is_some_and(|declared| declared >= self.outer);
-                self.changed(*obj, place, is_own, things);
-                let given = things.is_given(*obj);
-                let is_its = |param: &&Obj| matches!(things.get(**param), Thing::Param(scope, _) if *scope == self.scope);
-                if self.by_name {
-                    let params = above.iter().filter(is_its);
-                    let lost = params.map(|param| Change::Lost(if given { *obj } else { *param }));
-                    self.summary.changes.extend(lost);
-                }
+                self.hear_change(event, things);
                 if !apart.is_empty() {
                     let known = self.summary.apart.entry(*obj).or_default();
                     known.extend(apart);
@@ -181,6 +159,23 @@ impl Building {
                     known.extend(read);
                 }
             }
+        }
+    }
+
+    fn hear_change(&mut self, event: &Event, things: &Things) {
+        let Some((_, obj, declared, place, above)) = event.told() else {
+            return;
+        };
+        let is_own = declared.is_some_and(|declared| declared >= self.outer);
+        self.changed(obj, place, is_own, things);
+        if self.by_name {
+            let scope = self.scope;
+            let is_its =
+                |param: &&Obj| matches!(things.get(**param), Thing::Param(of, _) if *of == scope);
+            let given = things.is_given(obj);
+            let params = above.iter().filter(is_its);
+            let lost = params.map(|param| Change::Lost(if given { obj } else { *param }));
+            self.summary.changes.extend(lost);
         }
     }
 

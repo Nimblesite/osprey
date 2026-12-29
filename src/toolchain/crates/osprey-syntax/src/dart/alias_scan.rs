@@ -6,13 +6,12 @@
 use super::alias_caches::Cache;
 use super::alias_frames::{Declared, Frame};
 use super::alias_heap::{Heap, Names};
-use super::alias_later::Uses;
 use super::alias_literals::{Active, Literal};
+use super::alias_memo::Memo;
 use super::alias_operands::{is_operands, Waiting};
 use super::alias_project::{top_level_variables, Code, Project};
 use super::alias_replays::Replays;
 use super::alias_roles::Role;
-use super::alias_summaries::Effects;
 use super::alias_telling::Telling;
 use super::alias_things::{Obj, Objs, Slot, Thing, Things};
 use super::alias_told::{Cell, Place, Stands};
@@ -113,15 +112,6 @@ pub(super) struct Point {
     pub(super) reached: bool,
 }
 
-/// The work of a scan: each function scanned and each literal run, in order.
-#[cfg(test)]
-#[derive(Debug, Default)]
-pub(super) struct Work {
-    pub(super) scans: Vec<usize>,
-    /// By the site of the literal.
-    pub(super) runs: Vec<usize>,
-}
-
 pub(super) struct Scan<'p> {
     pub(super) project: &'p Project<'p>,
     pub(super) things: Things,
@@ -142,8 +132,6 @@ pub(super) struct Scan<'p> {
     pub(super) building: Vec<Building>,
     pub(super) literals: BTreeMap<usize, Rc<Literal<'p>>>,
     pub(super) frames: Vec<Frame<'p>>,
-    /// How much things held after what code can't come to was last left out.
-    pub(super) swept: usize,
     /// The name an assignment is about to give another value.
     pub(super) rebinding: Option<Cell>,
     /// What waits for the rest of the expressions around.
@@ -163,8 +151,6 @@ pub(super) struct Scan<'p> {
     pub(super) torn: BTreeMap<usize, Vec<usize>>,
     /// The calls whose summaries were applied since the function started.
     pub(super) applied: BTreeSet<usize>,
-    /// What the last calls did, for when things are held the same way again.
-    pub(super) effects: Effects,
     /// The sites that ran since the function started.
     pub(super) ran: BTreeSet<usize>,
     /// What things held where each `break` or `continue` left a loop.
@@ -185,9 +171,6 @@ pub(super) struct Scan<'p> {
     pub(super) given_types: BTreeMap<usize, DartType>,
     /// What function literals did when they ran elsewhere.
     pub(super) replays: Replays,
-    /// What it did so far, for the test that nothing is done twice.
-    #[cfg(test)]
-    pub(super) work: Work,
     /// For each `try` body around: how many frames are around it, and what
     /// things may hold where a `throw` leaves it.
     pub(super) thrown: Vec<(usize, Point)>,
@@ -195,8 +178,7 @@ pub(super) struct Scan<'p> {
     pub(super) object_params: Objs,
     /// The number of each role a new thing has had in a summary.
     pub(super) roles: BTreeMap<Role, usize>,
-    /// Which names each piece of the program uses.
-    pub(super) uses: Uses,
+    pub(super) memo: Memo,
     /// What is known while changes that others make are told.
     pub(super) telling: Option<Telling>,
     /// The last call or statement the scan came to.
@@ -220,7 +202,6 @@ impl<'p> Scan<'p> {
             building: Vec::new(),
             literals: BTreeMap::new(),
             frames: Vec::new(),
-            swept: 0,
             rebinding: None,
             waiting: Vec::new(),
             stands_for: BTreeMap::new(),
@@ -231,7 +212,6 @@ impl<'p> Scan<'p> {
             unsure: BTreeSet::new(),
             torn: BTreeMap::new(),
             applied: BTreeSet::new(),
-            effects: Effects::default(),
             ran: BTreeSet::new(),
             jumps: Vec::new(),
             forking: None,
@@ -242,12 +222,10 @@ impl<'p> Scan<'p> {
             quiet: 0,
             given_types: BTreeMap::new(),
             replays: Replays::default(),
-            #[cfg(test)]
-            work: Work::default(),
             thrown: Vec::new(),
             object_params: Objs::new(),
             roles: BTreeMap::new(),
-            uses: Uses::default(),
+            memo: Memo::default(),
             telling: None,
             near: Position::default(),
         }
@@ -270,13 +248,28 @@ impl<'p> Scan<'p> {
         let Some(function) = project.functions.get(id) else {
             return Summary::default();
         };
+        self.start(id, function.class);
+        // An assignment or an operator gives its argument without a call.
+        let mut named = function.name.chars();
+        let called = named.all(|c| c.is_alphanumeric() || "_$.".contains(c));
+        self.building.push(Building::of(0, called, 0));
+        let held: Vec<_> = (0..function.params.len())
+            .map(|index| self.param(0, function.params, index))
+            .collect();
+        self.code(&function.code, &held);
+        self.finished()
+    }
+
+    /// Forgets what the scan of another function found, to scan `id`, a member
+    /// of `class` if it is one.
+    fn start(&mut self, id: usize, class: Option<&'p DartClass>) {
         self.current = id;
         #[cfg(test)]
-        self.work.scans.push(id);
+        self.memo.work.scans.push(id);
         if let Some(refused) = self.refused.get_mut(id) {
             *refused = Refused::default();
         }
-        self.class = function.class;
+        self.class = class;
         self.literals.clear();
         self.stored.clear();
         self.told.clear();
@@ -285,27 +278,21 @@ impl<'p> Scan<'p> {
         self.applied.clear();
         self.ran.clear();
         self.replays = Replays::default();
-        self.swept = 0;
         self.inlined = 0;
-        // An assignment or an operator gives its argument without a call.
-        let name = &function.name;
-        let called = name
-            .chars()
-            .all(|c| c.is_alphanumeric() || "_$.".contains(c));
-        self.building.push(Building::of(0, called, 0));
+    }
+
+    /// Runs `code`, whose parameters hold `held`.
+    fn code(&mut self, code: &Code<'p>, held: &[Objs]) {
         let mut at = Point {
             heap: Heap::default(),
             reached: true,
         };
-        let held: Vec<_> = (0..function.params.len())
-            .map(|index| self.param(0, function.params, index))
-            .collect();
-        match &function.code {
+        match code {
             Code::Function(function) => match &function.body {
-                Some(body) => self.body(&function.params, &held, body, at),
+                Some(body) => self.body(&function.params, held, body, at),
                 None => self.left(at),
             },
-            Code::Constructor(class, ctor) => self.constructor(class, ctor, &held, at),
+            Code::Constructor(class, ctor) => self.constructor(class, ctor, held, at),
             Code::Implicit(class) => {
                 self.fields_start(class, &mut at);
                 self.left(at);
@@ -318,7 +305,6 @@ impl<'p> Scan<'p> {
                 self.left(at);
             }
         }
-        self.finished()
     }
 
     /// What the parameter `index` of the function `scope` holds.
@@ -470,7 +456,7 @@ impl<'p> Scan<'p> {
             return self.waits(name);
         }
         for frame in self.frames.iter().rev() {
-            if frame.uses(name, cache, &self.uses) {
+            if frame.uses(name, cache, &self.memo.uses) {
                 return true;
             }
             if frame.declares(name).is_some() {

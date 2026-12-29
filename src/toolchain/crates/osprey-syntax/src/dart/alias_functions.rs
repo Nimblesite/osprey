@@ -5,7 +5,7 @@ use super::alias_literals::Literal;
 use super::alias_scan::{Change, Point, Scan, Summary};
 use super::alias_summaries::Found;
 use super::alias_things::{Made, Obj, Objs, Part, Thing};
-use super::alias_told::By;
+use super::alias_told::{By, Place};
 use super::alias_types::Value;
 use super::ast::DartExpr;
 use std::rc::Rc;
@@ -219,21 +219,13 @@ impl<'p> Scan<'p> {
         for building in &mut self.building {
             building.calls(&at.heap.names);
         }
-        let nothing = Given::default();
         let mut sites = Vec::new();
         let mut places = Vec::new();
         for obj in functions {
             let Thing::Made(Made { site, .. }) = *self.things.get(*obj) else {
                 continue;
             };
-            let Some(literal) = self.literals.get(&site) else {
-                continue;
-            };
-            if !literal.summary.changes.is_empty() {
-                let literal = Rc::clone(literal);
-                let mut import = literal.called_with(&nothing, site, site);
-                places.extend(self.places(&literal.summary, &mut import, at));
-            }
+            places.extend(self.changed_by(site, at));
             if self.may_run(site, at) && !sites.contains(&site) {
                 sites.push(site);
             }
@@ -242,6 +234,19 @@ impl<'p> Scan<'p> {
         if !sites.is_empty() {
             self.run_elsewhere(&sites, at);
         }
+    }
+
+    /// What the literal at `site` changes when code that nothing is known of
+    /// calls it.
+    fn changed_by(&mut self, site: usize, at: &Point) -> Vec<Place> {
+        let literal = self.literals.get(&site);
+        let Some(literal) = literal.filter(|literal| !literal.summary.changes.is_empty()) else {
+            return Vec::new();
+        };
+        let literal = Rc::clone(literal);
+        let nothing = Given::default();
+        let mut import = literal.called_with(&nothing, site, site);
+        self.places(&literal.summary, &mut import, at)
     }
 
     /// Says what the local function at `site` changes of what a call gives it.

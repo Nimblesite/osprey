@@ -21,10 +21,15 @@ impl Claim {
         let said = format!("{terms:?}");
         said.hash(&mut hasher);
         let text = hasher.finish();
-        let words = said.split(|sign: char| !sign.is_alphanumeric() && sign != '_');
-        let names = words.map(str::to_owned).chain(paths(&said)).collect();
+        let names = words(&said);
         Self { text, names, exact }
     }
+}
+
+/// The names and the paths in a text.
+pub(crate) fn words(said: &str) -> BTreeSet<String> {
+    let words = said.split(|sign: char| !sign.is_alphanumeric() && sign != '_');
+    words.map(str::to_owned).chain(paths(said)).collect()
 }
 
 /// The words in the text of a claim, paths whole, with a pattern's `\/` and `\.` read as what they stand for.
@@ -175,7 +180,10 @@ pub(crate) fn called(steps: &[Step]) -> BTreeSet<String> {
 /// How many things are asked, and how many of them pin a value down.
 pub(crate) type Count = (u64, u64);
 
-fn plus(a: Count, b: Count, times: u64) -> Count {
+/// How often a function that asks is called, and what these calls ask in all.
+pub(crate) type Calls = (u64, Count);
+
+pub(crate) fn plus(a: Count, b: Count, times: u64) -> Count {
     let sum = |a: u64, b: u64| a.saturating_add(b.saturating_mul(times));
     (sum(a.0, b.0), sum(a.1, b.1))
 }
@@ -187,7 +195,7 @@ pub(crate) struct Asked {
     /// The names in each claim.
     names: BTreeMap<u64, BTreeSet<String>>,
     /// The functions that it asks through, each with how often it calls it and what that asks in all.
-    through: BTreeMap<String, (u64, Count)>,
+    through: BTreeMap<String, Calls>,
     uses: BTreeSet<String>,
 }
 
@@ -198,6 +206,15 @@ impl Asked {
         asked.read(steps, &|name| helpers.count(file, name), 1);
         asked.uses = called(steps);
         asked
+    }
+
+    /// Takes in what the names of its claims stand for.
+    pub(crate) fn know(&mut self, values: &BTreeMap<String, BTreeSet<String>>) {
+        for names in self.names.values_mut() {
+            let known = names.iter().filter_map(|name| values.get(name));
+            let more: BTreeSet<String> = known.flatten().cloned().collect();
+            names.extend(more);
+        }
     }
 
     fn read(&mut self, steps: &[Step], helped: &dyn Fn(&str) -> Count, times: u64) {
@@ -245,11 +262,16 @@ impl Asked {
     /// How much it asks by itself, where a call of a function that asks is one question, and how much together with the
     /// functions that it calls.
     pub(crate) fn asks(&self) -> [Count; 2] {
-        self.about(&|_| true)
+        self.about(&|_| true, &|_, (calls, asks)| [(calls, 0), asks])
     }
 
-    /// The same, of the questions that hold a name for which `subject` is true.
-    pub(crate) fn about(&self, subject: &dyn Fn(&str) -> bool) -> [Count; 2] {
+    /// The same, of the questions that hold a name for which `subject` is true, and what `through` says of the calls of
+    /// each function that asks: how many there are, and what they ask in all.
+    pub(crate) fn about(
+        &self,
+        subject: &dyn Fn(&str) -> bool,
+        through: &dyn Fn(&str, Calls) -> [Count; 2],
+    ) -> [Count; 2] {
         let speaks = |text: &u64| {
             self.names
                 .get(text)
@@ -259,13 +281,9 @@ impl Asked {
         let own = claims.fold((0, 0), |sum, (_, (exact, times))| {
             plus(sum, (1, u64::from(*exact)), *times)
         });
-        let calls = self
-            .through
-            .iter()
-            .filter(|(name, _)| subject(name))
-            .map(|(_, asks)| *asks);
-        calls.fold([own, own], |[alone, whole], (calls, asks)| {
-            [plus(alone, (calls, 0), 1), plus(whole, asks, 1)]
+        let calls = self.through.iter().map(|(name, asks)| through(name, *asks));
+        calls.fold([own, own], |[alone, whole], [calls, asks]| {
+            [plus(alone, calls, 1), plus(whole, asks, 1)]
         })
     }
 

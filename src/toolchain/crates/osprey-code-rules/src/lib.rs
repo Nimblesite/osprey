@@ -8,6 +8,7 @@ pub(crate) mod compare;
 mod crates;
 pub(crate) mod flow;
 mod helpers;
+mod likeness;
 pub mod lines;
 mod osprey;
 mod osprey_flow;
@@ -28,6 +29,7 @@ mod tree_flow;
 use crates::{Crates, Module};
 use flow::{Asked, Step};
 use helpers::Helpers;
+use likeness::Words;
 use std::collections::{BTreeMap, BTreeSet};
 use std::hash::{DefaultHasher, Hash, Hasher};
 use tests_kept::Tests;
@@ -109,6 +111,7 @@ pub(crate) struct Shipped {
     name: String,
     /// The hash of what it does.
     body: u64,
+    words: Words,
     calls: BTreeSet<String>,
 }
 
@@ -125,6 +128,8 @@ pub(crate) struct Source {
     pub modules: Vec<Module>,
     /// The pieces of code in its constants, by their names.
     pub constants: BTreeMap<String, u64>,
+    /// The words that stand in the value of each name, or none where the file gives a name twice.
+    pub values: BTreeMap<String, BTreeSet<String>>,
     /// Functions that search a text for a constant of another file, and the constant.
     pub borrowed: Vec<(String, String)>,
     /// The functions that are no part of a test.
@@ -144,8 +149,8 @@ impl Source {
         self.note(Rule::TextProbe, name, count);
     }
 
-    /// Notes a function that is no part of a test, with the text of its body and its steps.
-    pub(crate) fn ship(&mut self, name: &str, body: &str, steps: &[Step]) {
+    /// Notes a function that is no part of a test, with the texts of its head and its body, and its steps.
+    pub(crate) fn ship(&mut self, name: &str, (head, body): (&str, &str), steps: &[Step]) {
         let mut hasher = DefaultHasher::new();
         for word in body.split_whitespace() {
             word.hash(&mut hasher);
@@ -153,8 +158,19 @@ impl Source {
         self.ships.push(Shipped {
             name: name.to_owned(),
             body: hasher.finish(),
+            words: Words::of(head, body),
             calls: flow::called(steps),
         });
+    }
+
+    /// Notes the text of the value that a file gives `name`.
+    pub(crate) fn value(&mut self, name: String, text: &str) {
+        let mut words = flow::words(text);
+        let known = words.iter().filter_map(|word| self.values.get(word));
+        let more: BTreeSet<String> = known.flatten().cloned().collect();
+        words.extend(more);
+        let value = self.values.entry(name);
+        let _: &mut BTreeSet<_> = value.and_modify(BTreeSet::clear).or_insert(words);
     }
 
     /// Notes a function that is too long.
@@ -247,6 +263,8 @@ pub(crate) struct Tree {
     pub helpers: Tests,
     /// The functions it ships, each with the hashes of its bodies.
     pub ships: BTreeMap<String, BTreeSet<u64>>,
+    /// The words of each of them.
+    pub words: BTreeMap<String, Vec<Words>>,
     /// The functions that each of them calls, by its file and its name.
     pub calls: BTreeMap<(String, String), BTreeSet<String>>,
     /// Every file it has, whatever its language.
@@ -313,6 +331,8 @@ impl Tree {
         for one in &source.ships {
             let bodies = self.ships.entry(one.name.clone()).or_default();
             bodies.extend([one.body]);
+            let words = self.words.entry(one.name.clone()).or_default();
+            words.push(one.words.clone());
             let calls = self.calls.entry((path.to_owned(), one.name.clone()));
             calls.or_default().extend(one.calls.iter().cloned());
         }
@@ -328,18 +348,19 @@ impl Tree {
     ) {
         self.own(path, source);
         self.findings.extend(known.findings(path, source));
-        keep(&mut self.helpers, path, &source.helpers, known);
+        keep(&mut self.helpers, (path, source), &source.helpers, known);
         if ran {
             *self.counts.entry(language).or_insert(0) += source.tests.len();
-            keep(&mut self.tests, path, &source.tests, known);
+            keep(&mut self.tests, (path, source), &source.tests, known);
         }
     }
 }
 
 /// Adds what each of `bodies` asks.
-fn keep(tests: &mut Tests, path: &str, bodies: &[Body], known: &Known<'_>) {
+fn keep(tests: &mut Tests, (path, source): (&str, &Source), bodies: &[Body], known: &Known<'_>) {
     for body in bodies {
-        let asked = Asked::by(&body.steps, path, &known.helpers);
+        let mut asked = Asked::by(&body.steps, path, &known.helpers);
+        asked.know(&source.values);
         let key = (path.to_owned(), body.name.clone());
         tests.entry(key).or_default().add(&asked);
     }

@@ -51,28 +51,32 @@ impl<'h> Near<'h> {
             let of = things.root_of(key.0);
             near.parts.entry(of).or_default().push((key, held));
             for obj in held.keys() {
-                near.holders
-                    .entry(things.root_of(*obj))
-                    .or_default()
-                    .push(of);
+                let holders = near.holders.entry(things.root_of(*obj));
+                holders.or_default().push(of);
             }
         }
+        near.find_common(things, literals);
+        near
+    }
+
+    /// Finds what the functions at `literals` are given, and what code may come
+    /// to without a literal's locals.
+    fn find_common(&mut self, things: &Things, literals: &BTreeSet<usize>) {
         let mut common = Vec::new();
-        for root in near.parts.keys().copied() {
+        for root in self.parts.keys().copied() {
             match things.get(root) {
                 Thing::Param(scope, _) if literals.contains(scope) => {
-                    near.given.entry(*scope).or_default().push(root);
+                    self.given.entry(*scope).or_default().push(root);
                 }
                 Thing::Made(_) => {}
                 _ => common.push(root),
             }
         }
         while let Some(root) = common.pop() {
-            if near.common.insert(root) {
-                common.extend(near.held_by(things, root));
+            if self.common.insert(root) {
+                common.extend(self.held_by(things, root));
             }
         }
-        near
     }
 
     /// What the parts of `root` hold, by what that is a part of.
@@ -133,6 +137,11 @@ impl<'h> Near<'h> {
         around
     }
 
+    /// What the parts of `root` hold, by the part.
+    fn cells_of(&self, root: Obj) -> impl Iterator<Item = &(&'h Key, &'h Rc<Held>)> {
+        self.parts.get(&root).into_iter().flatten()
+    }
+
     /// The part of the heap in `reach`, and what holds the things in it that
     /// are `written`. Of the functions, only those at `running` may run.
     pub(super) fn part(
@@ -149,29 +158,22 @@ impl<'h> Near<'h> {
             let root = things.root_of(*obj);
             is_whole(&root) || around.contains(&root)
         };
-        let mut cells: Vec<(Key, Rc<Held>)> = Vec::new();
-        for root in reach.within.iter().chain(&self.common).chain(&around) {
-            for (key, held) in self.parts.get(root).into_iter().flatten() {
-                if is_whole(root) {
-                    cells.push(((*key).clone(), Rc::clone(held)));
-                    continue;
-                }
-                let near = held.iter().filter(|(obj, _)| has(obj));
-                let near: Held = near.map(|(obj, twice)| (*obj, *twice)).collect();
-                if !near.is_empty() {
-                    cells.push(((*key).clone(), Rc::new(near)));
-                }
-            }
-        }
+        let whole = reach.within.iter().chain(&self.common);
+        let whole = whole.flat_map(|root| self.cells_of(*root));
+        let whole = whole.map(|(key, held)| ((*key).clone(), Rc::clone(held)));
+        let beside = around.iter().flat_map(|root| self.cells_of(*root));
+        let beside = beside.filter_map(|(key, held)| {
+            let near = held.iter().filter(|(obj, _)| has(obj));
+            let near: Held = near.map(|(obj, twice)| (*obj, *twice)).collect();
+            (!near.is_empty()).then(|| ((*key).clone(), Rc::new(near)))
+        });
         let all = |objs: &Objs| -> Rc<Objs> { Rc::new(objs.iter().copied().filter(has).collect()) };
-        let runs = |obj: &Obj| {
-            let site = things.made_at_any(*obj);
-            site.is_none_or(|site| running.contains(&site))
-        };
+        let site = |obj: &Obj| things.made_at_any(*obj);
+        let runs = |obj: &Obj| site(obj).is_none_or(|site| running.contains(&site));
         let escaped = self.heap.escaped.iter().copied().filter(runs);
         Heap {
             names: self.heap.names.clone(),
-            cells: cells.into_iter().collect(),
+            cells: whole.chain(beside).collect(),
             many: all(&self.heap.many),
             escaped: Rc::new(escaped.collect()),
             kept: all(&self.heap.kept),
@@ -234,11 +236,7 @@ impl Scan<'_> {
                 if near.common.contains(&root) || !reach.within.insert(root) {
                     continue;
                 }
-                if let Thing::Made(made) = things.get(root)
-                    && made.is_function()
-                {
-                    literals.push(made.site);
-                }
+                literals.extend(things.function_site(root));
                 left.extend(near.held_by(things, root));
             } else {
                 return reach;
@@ -264,6 +262,25 @@ impl Scan<'_> {
     }
 }
 
+impl Held {
+    /// The same with what `again` makes of some of it, if of any.
+    fn with_again(&self, mut again: impl FnMut(Obj) -> Option<Obj>) -> Option<Self> {
+        let mut anew = Self::default();
+        for (obj, twice) in self.iter() {
+            if let Some(obj) = again(*obj) {
+                anew.hold(obj, *twice);
+            }
+        }
+        if anew.is_empty() {
+            return None;
+        }
+        for (obj, twice) in self.iter() {
+            anew.hold(*obj, *twice);
+        }
+        Some(anew)
+    }
+}
+
 impl Heap {
     /// Adds what literals left of the part of this that they can reach, and may
     /// have made anew what only the rest holds, if its site is `aged`.
@@ -279,36 +296,22 @@ impl Heap {
         };
         let mut older = Self::default();
         for (key, held) in self.cells.iter() {
-            if left
-                .cells
-                .get(key)
-                .is_some_and(|known| Rc::ptr_eq(known, held))
-            {
+            let left = left.cells.get(key);
+            if left.is_some_and(|known| Rc::ptr_eq(known, held)) {
                 continue;
             }
             let of = again(things, key.0);
-            let mut anew = Held::default();
-            for (obj, twice) in held.iter() {
-                if let Some(obj) = again(things, *obj) {
-                    anew.hold(obj, *twice);
-                }
+            let anew = held.with_again(|obj| again(things, obj));
+            if of.is_some() || anew.is_some() {
+                let anew = anew.as_ref().unwrap_or(held);
+                older.cells.add((of.unwrap_or(key.0), key.1.clone()), anew);
             }
-            if of.is_none() && anew.is_empty() {
-                continue;
-            }
-            for (obj, twice) in held.iter() {
-                anew.hold(*obj, *twice);
-            }
-            older.cells.add((of.unwrap_or(key.0), key.1.clone()), &anew);
         }
-        for (own, more) in [
-            (&self.many, &mut older.many),
-            (&self.escaped, &mut older.escaped),
-            (&self.kept, &mut older.kept),
-        ] {
-            let anew: Objs = own.iter().filter_map(|obj| again(things, *obj)).collect();
-            add(more, &anew);
-        }
+        let anew = self.sets().map(|own| {
+            let own = own.iter().filter_map(|obj| again(things, *obj));
+            Rc::new(own.collect::<Objs>())
+        });
+        [older.many, older.escaped, older.kept] = anew;
         self.take_all(&older);
         self.take_all(left);
     }

@@ -3,13 +3,14 @@
 //! can come to. The others run by themselves, so that a new one does not make
 //! those before it run again.
 use super::alias_cells::Cells;
+use super::alias_comers::Comers;
 use super::alias_events::Event;
 use super::alias_heap::Heap;
 use super::alias_near::{Near, Reach};
 use super::alias_replays::World;
 use super::alias_scan::{Change, Scan};
 use super::alias_things::{Obj, Objs, Thing, Things};
-use osprey_ast::fast_hash::{FastMap, FastSet};
+use osprey_ast::fast_hash::FastSet;
 use std::collections::{BTreeMap, BTreeSet};
 use std::rc::Rc;
 
@@ -18,8 +19,8 @@ use std::rc::Rc;
 pub(super) struct Writes {
     /// The things, each by what it is a part of.
     pub(super) things: FastSet<Obj>,
-    names: BTreeSet<String>,
-    aged: BTreeSet<usize>,
+    pub(super) names: BTreeSet<String>,
+    pub(super) aged: BTreeSet<usize>,
     /// Whether whoever holds a thing that all may come to may see one of them.
     is_common: bool,
     /// Whether what a top-level variable holds is changed in place. Only whoever
@@ -65,7 +66,7 @@ impl Links {
     }
 
     /// Links the literals at `one` and `other`. Answers whether that is new.
-    fn link(&mut self, one: usize, other: usize) -> bool {
+    pub(super) fn link(&mut self, one: usize, other: usize) -> bool {
         let (one, other) = (self.group(one), self.group(other));
         one != other && self.of.insert(one, other).is_none()
     }
@@ -93,17 +94,27 @@ impl Scan<'_> {
         let reaches: BTreeMap<usize, Reach> = reaches.collect();
         self.link_waiting(sites, &reaches, &near);
         loop {
-            let groups = self.grouped(sites, &reaches);
-            let mut worlds = Vec::new();
-            let mut names = BTreeSet::new();
-            for group in groups {
-                worlds.push(self.run_group(&group, &near));
-                names.extend(group.reach.names);
-            }
+            let (worlds, names) = self.run_groups(sites, &reaches, &near);
             if !self.link_worlds(&worlds, &reaches, &near) {
                 return (worlds, names);
             }
         }
+    }
+
+    /// The same as they are linked now.
+    fn run_groups(
+        &mut self,
+        sites: &[usize],
+        reaches: &BTreeMap<usize, Reach>,
+        near: &Near<'_>,
+    ) -> (Vec<Rc<World>>, BTreeSet<String>) {
+        let mut worlds = Vec::new();
+        let mut names = BTreeSet::new();
+        for group in self.grouped(sites, reaches) {
+            worlds.push(self.run_group(&group, near));
+            names.extend(group.reach.names);
+        }
+        (worlds, names)
     }
 
     /// The literals of `reaches` in groups that are linked, but for groups none
@@ -183,29 +194,47 @@ impl Scan<'_> {
             let Some(site) = world.sites().next() else {
                 continue;
             };
-            let mut writes = world.writes.clone();
-            for site in world.sites() {
-                let summed = self.writes_summed(site, near);
-                writes.is_common |= summed.is_common;
-                writes.is_top_level |= summed.is_top_level;
-                writes.above.extend(&summed.above);
-                writes.wild.extend(summed.wild);
-            }
-            near.meet(&self.things, &mut writes);
+            let writes = self.writes_of(world, near);
             is_new |= by.link(site, &writes, self);
             let is_running = |site: &usize| worlds.iter().any(|world| world.has_run(*site));
             let waiting = reaches.keys().copied();
             let waiting = waiting.filter(|site| !self.is_over(*site) && !is_running(site));
-            let may_be_seen = writes.is_common || writes.is_top_level || !writes.wild.is_empty();
-            let waiting =
-                waiting.filter(|site| may_be_seen && self.waiting_sees(*site, near).meets(&writes));
-            let waiting: Vec<usize> = waiting.collect();
+            let waiting = self.waiting_that_see(waiting, &writes, near);
             let seen = worlds.iter().filter(|other| other.sees.meets(&writes));
             for other in seen.filter_map(|other| other.sites().next()).chain(waiting) {
                 is_new |= self.replays.links.link(site, other);
             }
         }
         is_new
+    }
+
+    /// What the literals of `world` write, there and wherever they are called.
+    fn writes_of(&self, world: &World, near: &Near<'_>) -> Writes {
+        let mut writes = world.writes.clone();
+        for site in world.sites() {
+            let summed = self.writes_summed(site, near);
+            writes.is_common |= summed.is_common;
+            writes.is_top_level |= summed.is_top_level;
+            writes.above.extend(&summed.above);
+            writes.wild.extend(summed.wild);
+        }
+        near.meet(&self.things, &mut writes);
+        writes
+    }
+
+    /// Which of the literals at `waiting`, which do not run at the call, see
+    /// some of what another `writes`.
+    fn waiting_that_see(
+        &self,
+        waiting: impl Iterator<Item = usize>,
+        writes: &Writes,
+        near: &Near<'_>,
+    ) -> Vec<usize> {
+        if !writes.is_common && !writes.is_top_level && writes.wild.is_empty() {
+            return Vec::new();
+        }
+        let sees = |site: &usize| self.waiting_sees(*site, near).meets(writes);
+        waiting.filter(sees).collect()
     }
 
     /// What the literal at `site` sees that does not run at the call.
@@ -279,10 +308,8 @@ impl Scan<'_> {
         // Nothing is given to a function without parameters that is no method.
         let function = self.project.functions.get(self.current);
         let is_called = function.is_none_or(|own| !own.params.is_empty() || own.class.is_some());
-        for obj in held {
-            if !self.is_seen(obj, common) {
-                continue;
-            }
+        let held = held.into_iter();
+        for obj in held.filter(|obj| self.is_seen(*obj, common)) {
             sees.common = true;
             match self.things.get(self.things.root_of(obj)) {
                 Thing::World => {
@@ -338,17 +365,11 @@ impl Scan<'_> {
                 let _new = writes.things.insert(self.things.root_of(key.0));
             }
         }
-        let sets = [
-            (&after.kept, &before.kept),
-            (&after.many, &before.many),
-            (&after.escaped, &before.escaped),
-        ];
-        for (after, before) in sets {
-            let new = after.iter().filter(|obj| !before.contains(**obj));
-            writes
-                .things
-                .extend(new.map(|obj| self.things.root_of(*obj)));
-        }
+        let new = after.sets().into_iter().zip(before.sets());
+        let new =
+            new.flat_map(|(after, before)| after.iter().filter(|obj| !before.contains(**obj)));
+        let new = new.map(|obj| self.things.root_of(*obj));
+        writes.things.extend(new);
         for (name, held) in after.names.iter() {
             if before.names.get(name).is_none_or(|known| known != held) {
                 let _new = writes.names.insert(name.clone());
@@ -425,56 +446,5 @@ impl Cells {
     fn fields_of(&self, objs: &Objs) -> BTreeSet<String> {
         let holders = objs.iter().flat_map(|obj| self.holders(*obj));
         holders.filter_map(|(_, part)| part.name()).collect()
-    }
-}
-
-/// Which literals can come to each thing.
-struct Comers<'r> {
-    things: FastMap<Obj, Vec<usize>>,
-    names: BTreeMap<&'r str, Vec<usize>>,
-}
-
-impl<'r> Comers<'r> {
-    fn of(reaches: &'r BTreeMap<usize, Reach>) -> Self {
-        let mut comers = Self {
-            things: FastMap::default(),
-            names: BTreeMap::new(),
-        };
-        for (site, reach) in reaches {
-            for root in &reach.within {
-                comers.things.entry(*root).or_default().push(*site);
-            }
-            for name in &reach.names {
-                comers.names.entry(name).or_default().push(*site);
-            }
-        }
-        comers
-    }
-
-    /// Links the literal at `site`, which `writes` that, to all that can come to
-    /// it. Answers whether one was not linked before.
-    fn link(&self, site: usize, writes: &Writes, scan: &mut Scan<'_>) -> bool {
-        let links = &mut scan.replays.links;
-        let things = writes
-            .things
-            .iter()
-            .filter_map(|root| self.things.get(root));
-        let names = writes.names.iter();
-        let names = names.filter_map(|name| self.names.get(name.as_str()));
-        let mut is_new = false;
-        for other in things.chain(names).flatten() {
-            is_new |= links.link(site, *other);
-        }
-        if !writes.aged.is_empty() {
-            for (root, others) in &self.things {
-                let made = scan.things.made_at_any(*root);
-                if made.is_some_and(|made| writes.aged.contains(&made)) {
-                    for other in others {
-                        is_new |= links.link(site, *other);
-                    }
-                }
-            }
-        }
-        is_new
     }
 }

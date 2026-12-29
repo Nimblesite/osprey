@@ -65,21 +65,17 @@ impl Scan<'_> {
         for ((of, _), held) in at.heap.cells.iter() {
             parts.entry(things.root_of(*of)).or_default().push(held);
         }
-        let mut later = Later {
-            roots: FastSet::default(),
-            wild: read.iter().any(|obj| things.is_wild(*obj)),
-        };
+        let mut roots = FastSet::default();
         let mut left: Vec<Obj> = read.iter().map(|obj| things.root_of(*obj)).collect();
         while let Some(root) = left.pop() {
-            if later.roots.insert(root) {
+            if roots.insert(root) {
                 let held = parts.get(&root).into_iter().flatten();
-                left.extend(
-                    held.flat_map(|held| held.keys())
-                        .map(|obj| things.root_of(*obj)),
-                );
+                let held = held.flat_map(|held| held.keys());
+                left.extend(held.map(|obj| things.root_of(*obj)));
             }
         }
-        later
+        let wild = read.iter().any(|obj| things.is_wild(*obj));
+        Later { roots, wild }
     }
 
     /// Whether what is read `later` may miss the change `event`.

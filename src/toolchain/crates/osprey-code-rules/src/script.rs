@@ -218,6 +218,11 @@ impl Reader {
                 .note(Rule::SkippedTest, "a modifier under another name", 1);
         }
         let named = declared(node);
+        let value = field(node, "init");
+        if self.testing && !named.is_empty() && value.is_object() && !is_function(value) {
+            let text = self.text(value).to_owned();
+            self.out.value(named.clone(), &text);
+        }
         let title = title(node);
         for child in children(node) {
             self.visit_child(child, title.as_deref(), &named);
@@ -249,7 +254,9 @@ impl Reader {
             self.out.helper(name, steps);
         } else {
             let own = self.text(field(node, "body")).to_owned();
-            self.out.ship(name, &own, &steps);
+            let head = self.text(node).strip_suffix(&own).unwrap_or_default();
+            let head = head.replacen(name, "", 1);
+            self.out.ship(name, (&head, &own), &steps);
         }
     }
 

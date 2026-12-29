@@ -6,18 +6,9 @@ use std::collections::BTreeSet;
 /// For each function, whom it comes after: those with a smaller number, and
 /// maybe those with the same, which call each other.
 pub(super) fn ranks(callers: &[BTreeSet<usize>]) -> Vec<usize> {
-    let mut called = vec![Vec::new(); callers.len()];
-    for (callee, callers) in callers.iter().enumerate() {
-        for caller in callers {
-            if let Some(called) = called.get_mut(*caller) {
-                called.push(callee);
-            }
-        }
-    }
-    let callers: Vec<Vec<usize>> = callers
-        .iter()
-        .map(|own| own.iter().copied().collect())
-        .collect();
+    let called = called_by(callers);
+    let callers = callers.iter().map(|own| own.iter().copied().collect());
+    let callers: Vec<Vec<usize>> = callers.collect();
     let mut seen = vec![false; callers.len()];
     let mut left = Vec::new();
     for function in 0..callers.len() {
@@ -35,6 +26,19 @@ pub(super) fn ranks(callers: &[BTreeSet<usize>]) -> Vec<usize> {
     ranks
 }
 
+/// The functions that each function calls.
+fn called_by(callers: &[BTreeSet<usize>]) -> Vec<Vec<usize>> {
+    let mut called = vec![Vec::new(); callers.len()];
+    for (function, callers) in callers.iter().enumerate() {
+        for caller in callers {
+            if let Some(called) = called.get_mut(*caller) {
+                called.push(function);
+            }
+        }
+    }
+    called
+}
+
 /// What can be come to from `start` by `next` and was not `seen` before, each
 /// after all that can be come to from it.
 fn reached(start: usize, next: &[Vec<usize>], seen: &mut [bool]) -> Vec<usize> {
@@ -50,9 +54,10 @@ fn reached(start: usize, next: &[Vec<usize>], seen: &mut [bool]) -> Vec<usize> {
     while let Some((one, index)) = open.last_mut() {
         let following = next.get(*one).and_then(|next| next.get(*index)).copied();
         *index = index.saturating_add(1);
-        match following {
-            Some(following) => enter(following, &mut open),
-            None => done.extend(open.pop().map(|(one, _)| one)),
+        if let Some(following) = following {
+            enter(following, &mut open);
+        } else {
+            done.extend(open.pop().map(|(one, _)| one));
         }
     }
     done
