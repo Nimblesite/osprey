@@ -140,8 +140,9 @@ fn a_result_has_decided_equality_when_both_sides_do() {
         let e = structuralEquals(try 1 + 2, try 2 + 1)\n");
 }
 
+/// It has equality only where both its sides do ([BUILTIN-STRUCTURAL-EQUALS]).
 #[test]
-fn a_result_of_a_function_is_rejected() {
+fn a_result_is_rejected() {
     bad_with(
         "fn up(n: int) -> int = n + 1\n\
          fn pick(x: int) -> Result<fn(int) -> int, string> = match x {\n    0 => Error { message: \"none\" }\n    _ => Success { value: up }\n}\n\

@@ -32,43 +32,67 @@ fn slot(cg: &mut Codegen, block: &str, index: usize, ty: &str) -> String {
     cg.emit_reg(format!("load {ty}, {ty}* {at}"))
 }
 
+/// The two blocks under comparison, by their pointers.
+type Blocks = (String, String);
+
+/// The same slot of both blocks.
+fn slots(cg: &mut Codegen, blocks: &Blocks, index: usize, ty: &str) -> (String, String) {
+    let first = slot(cg, &blocks.0, index, ty);
+    (first, slot(cg, &blocks.1, index, ty))
+}
+
 /// A `Result`: the same discriminant, then the slot that discriminant fills.
 pub(super) fn compare_result(
     cg: &mut Codegen,
-    success: &Type,
-    failure: &Type,
-    a: &str,
-    b: &str,
+    (success, failure): (&Type, &Type),
+    (a, b): (&str, &str),
 ) -> Result<String> {
-    let blocks = (
-        typed_ptr(cg, a, RESULT_STRUCT),
-        typed_ptr(cg, b, RESULT_STRUCT),
-    );
+    let first = typed_ptr(cg, a, RESULT_STRUCT);
+    let blocks = (first, typed_ptr(cg, b, RESULT_STRUCT));
     let res = true_slot(cg);
     let arms = dispatch(cg, &blocks, &res);
     cg.start_block(&arms.success);
-    let words = (slot(cg, &blocks.0, 0, "i64"), slot(cg, &blocks.1, 0, "i64"));
-    let same = compare_word(cg, success, &words.0, &words.1)?;
+    let same = same_word(cg, success, &blocks)?;
     settle(cg, &res, &same, &arms.join);
-    cg.start_block(&arms.typed);
-    let boxes = (slot(cg, &blocks.0, 2, "i8*"), slot(cg, &blocks.1, 2, "i8*"));
-    let words = (
-        crate::anybox::typed_word(cg, &boxes.0),
-        crate::anybox::typed_word(cg, &boxes.1),
-    );
-    let same = compare_word(cg, failure, &words.0, &words.1)?;
-    settle(cg, &res, &same, &arms.join);
-    cg.start_block(&arms.text);
-    let same = same_text(cg, &blocks);
-    settle(cg, &res, &same, &arms.join);
+    compare_errors(cg, failure, &blocks, (&arms, &res))?;
     cg.start_block(&arms.join);
     Ok(load_slot(cg, &res))
 }
 
+/// The arms of two failures: typed errors, then text ones.
+fn compare_errors(
+    cg: &mut Codegen,
+    failure: &Type,
+    blocks: &Blocks,
+    (arms, res): (&Arms, &str),
+) -> Result<()> {
+    cg.start_block(&arms.typed);
+    let same = same_box(cg, failure, blocks)?;
+    settle(cg, res, &same, &arms.join);
+    cg.start_block(&arms.text);
+    let same = same_text(cg, blocks);
+    settle(cg, res, &same, &arms.join);
+    Ok(())
+}
+
+/// Two successes: equal words in their first slots.
+fn same_word(cg: &mut Codegen, success: &Type, blocks: &Blocks) -> Result<String> {
+    let words = slots(cg, blocks, 0, "i64");
+    compare_word(cg, success, &words.0, &words.1)
+}
+
+/// Two typed errors: equal words in their boxes.
+fn same_box(cg: &mut Codegen, failure: &Type, blocks: &Blocks) -> Result<String> {
+    let boxes = slots(cg, blocks, 2, "i8*");
+    let first = crate::anybox::typed_word(cg, &boxes.0);
+    let second = crate::anybox::typed_word(cg, &boxes.1);
+    compare_word(cg, failure, &first, &second)
+}
+
 /// Branch on the two discriminants: unequal ones write `0` and rejoin, equal
 /// ones enter the arm they name.
-fn dispatch(cg: &mut Codegen, blocks: &(String, String), res: &str) -> Arms {
-    let discs = (slot(cg, &blocks.0, 1, "i8"), slot(cg, &blocks.1, 1, "i8"));
+fn dispatch(cg: &mut Codegen, blocks: &Blocks, res: &str) -> Arms {
+    let discs = slots(cg, blocks, 1, "i8");
     let arms = Arms {
         success: cg.fresh_label(),
         typed: cg.fresh_label(),
@@ -76,23 +100,21 @@ fn dispatch(cg: &mut Codegen, blocks: &(String, String), res: &str) -> Arms {
         join: cg.fresh_label(),
     };
     let (alike, differ, failed) = (cg.fresh_label(), cg.fresh_label(), cg.fresh_label());
-    let same = cg.emit_reg(format!("icmp eq i8 {}, {}", discs.0, discs.1));
-    cg.emit(format!("br i1 {same}, label %{alike}, label %{differ}"));
+    branch(cg, &discs, (&alike, &differ));
     cg.start_block(&differ);
     settle(cg, res, "0", &arms.join);
     cg.start_block(&alike);
-    let succeeded = cg.emit_reg(format!("icmp eq i8 {}, 0", discs.0));
-    cg.emit(format!(
-        "br i1 {succeeded}, label %{}, label %{failed}",
-        arms.success
-    ));
+    let of = |disc: &str| (discs.0.clone(), disc.to_owned());
+    branch(cg, &of("0"), (&arms.success, &failed));
     cg.start_block(&failed);
-    let boxed = cg.emit_reg(format!("icmp eq i8 {}, {TYPED_ERROR}", discs.0));
-    cg.emit(format!(
-        "br i1 {boxed}, label %{}, label %{}",
-        arms.typed, arms.text
-    ));
+    branch(cg, &of(TYPED_ERROR), (&arms.typed, &arms.text));
     arms
+}
+
+/// Go to the first label when both discriminants are the same, or else to the second.
+fn branch(cg: &mut Codegen, discs: &(String, String), (same, other): (&str, &str)) {
+    let equal = cg.emit_reg(format!("icmp eq i8 {}, {}", discs.0, discs.1));
+    cg.emit(format!("br i1 {equal}, label %{same}, label %{other}"));
 }
 
 /// Close an arm: write its answer and rejoin.
@@ -102,7 +124,7 @@ fn settle(cg: &mut Codegen, res: &str, same: &str, join: &str) {
 }
 
 /// Two text errors: equal messages, a missing one reading as [`NO_MESSAGE`].
-fn same_text(cg: &mut Codegen, blocks: &(String, String)) -> String {
+fn same_text(cg: &mut Codegen, blocks: &Blocks) -> String {
     let fallback = cg.string_constant(NO_MESSAGE).operand;
     let [left, right] = [&blocks.0, &blocks.1].map(|block| {
         let raw = slot(cg, block, 2, "i8*");

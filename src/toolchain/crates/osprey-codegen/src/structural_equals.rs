@@ -202,7 +202,7 @@ fn compare_shape(cg: &mut Codegen, ty: &Type, a: &str, b: &str) -> Result<String
         Type::Con { name, args } => match name.as_str() {
             names::LIST => compare_list(cg, arg(args, 0)?, a, b),
             names::MAP => compare_map(cg, arg(args, 1)?, a, b),
-            names::RESULT => result::compare_result(cg, arg(args, 0)?, arg(args, 1)?, a, b),
+            names::RESULT => result::compare_result(cg, (arg(args, 0)?, arg(args, 1)?), (a, b)),
             _ if cg.union_variants(name).is_some() => compare_union(cg, name, args, a, b),
             _ if cg.ctor_layout(name).is_some() => compare_record(cg, ty, a, b),
             _ => Err(rejected_operand(ty)),
