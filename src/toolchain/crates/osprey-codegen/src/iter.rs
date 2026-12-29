@@ -234,10 +234,9 @@ pub(crate) fn acc_init(
     if initial.ty.is_managed_ptr() {
         let ptr = crate::arc::as_i8ptr(cg, &initial);
         let seed = cg.emit_reg(format!("bitcast i8* {ptr} to i8*"));
-        let slot = cg.arc_slot_count;
-        crate::arc::own(cg, &Value::new(seed.clone(), LType::Ptr));
+        let slot = crate::arc::own_in_slot(cg, &Value::new(seed.clone(), LType::Ptr));
         tmpl.operand = seed;
-        return Ok((format!("%arc.s{slot}"), tmpl));
+        return Ok((slot, tmpl));
     }
     let boxed = box_to_i64(cg, initial);
     let acc = cg.hoist_slot("i64");

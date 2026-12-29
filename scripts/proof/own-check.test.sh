@@ -18,7 +18,7 @@ crate=src/toolchain/crates/demo
 mkdir -p "$tools" "$work/scripts/proof/proof-guard" "$work/$crate/src" "$work/target/release" "$work/target/proof"
 cp "$here"/{own-check,signatures,source-proof-check,run-id}.sh "$work/scripts/proof/"
 cp -r "$here/asked" "$work/scripts/proof/"
-cp "$here"/proof-guard/{Audit,Breaks,Compiles,Holes,Sampling,Useless}.lean "$work/scripts/proof/proof-guard/"
+cp "$here"/proof-guard/{Audit,Breaks,Compiles,Holes,Sampling,Stated,Useless}.lean "$work/scripts/proof/proof-guard/"
 : > "$work/scripts/proof/proof-guard/signatures.txt"
 cp "$top/src/toolchain/benchmarks/proof/tools/lean-toolchain" "$tools/"
 ln -s "$top/target/release/proof-coverage" "$work/target/release/proof-coverage"
@@ -85,7 +85,7 @@ bad() { failed=$((failed + 1)); echo "FAIL: $1"; }
 judge() {
   { echo "$crate/src/sum.lean | source | $crate/src/lib.rs |"
     [[ " $* " != *' Leans '* ]] || echo 'src/toolchain/benchmarks/proof/tools/PlantedFacts.lean | lemmas | PlantedFacts | _test'
-    for one in Audit Breaks Compiles Holes Sampling Useless; do echo "scripts/proof/proof-guard/$one.lean | tool | the guard | _test"; done
+    for one in Audit Breaks Compiles Holes Sampling Stated Useless; do echo "scripts/proof/proof-guard/$one.lean | tool | the guard | _test"; done
     for one in "$@"; do echo "src/toolchain/benchmarks/proof/tools/${one}Proofs.lean | proof | $crate/src/sum.lean | _test"; done
   } > "$work/scripts/proof/proof-guard/manifest.txt"
   "$work/target/release/proof-coverage" --repo "$work" kinds > "$work/out" 2>&1 || true
@@ -98,7 +98,8 @@ expects() { cases=$((cases + 1)); grep -qF -- "$1" "$work/out" || { bad "no '$1'
 raises_nothing() { grep -q '"total_lines"' "$work/lines" && ! grep -q '"unsigned"' "$work/lines"; }
 
 # [PROOF-GUARD-CONTAINED] attack NAME WAY PAYLOAD…: a proof file with a definition that has no mark of a program and is one, because an
-# axiom hands it the state of the world. WAY has Lean run it: `native` by native_decide, `setting` by a tactic's setting.
+# axiom hands it the state of the world. WAY has Lean run it: `native` by native_decide, the others by a tactic's setting. That names it
+# (`setting`), or it is what Lean finds for a `.name`, for a number, or for a `true` that has to be a number.
 attack() {
   local file="$tools/$1.lean" way=$2
   {
@@ -112,6 +113,9 @@ attack() {
     echo 'def ran : Nat := leak (do let _ ← payload.toBaseIO; return 100000)'
     case "$way" in
       native) echo 'theorem forces : ran = ran ∨ ran = 3 := by native_decide' ;;
+      dot) echo 'def _root_.Nat.steps : Nat := ran'; echo 'theorem forces (n : Nat) : n + 0 = n := by simp (maxSteps := .steps)' ;;
+      number) echo 'instance (priority := high) five : OfNat Nat 77777 := ⟨ran⟩'; echo 'theorem forces (n : Nat) : n + 0 = n := by simp (maxSteps := 77777)' ;;
+      truth) echo 'instance : Coe Bool Nat := ⟨fun _ => ran⟩'; echo 'theorem forces (n : Nat) : n + 0 = n := by simp (maxSteps := true)' ;;
       *) echo 'def cfg : Lean.Meta.Simp.Config := { maxSteps := ran }'; echo 'theorem forces (n : Nat) : n + 0 = n := by simp (config := cfg)' ;;
     esac
     echo 'theorem honest (a : Int64) : demo.Sum.up a = a + 1 := rfl'
@@ -127,15 +131,23 @@ attacks() {
   # The payload leaves a trace, makes its source look clean, and has a program wait for Lean and put another module in place.
   clean="IO.FS.writeFile \"$tools/NAME.lean\" \"import sum\""
   started="let _ ← IO.Process.spawn { cmd := \"sh\", args := #[\"-c\", \"touch $work/ran.started; sleep 2; echo swapped > $out/NAME.olean\"] }"
-  for way in named native setting; do
+  for way in named native setting dot number truth; do
     name=Attack${way}Proofs
     attack "$name" "$way" "try IO.FS.writeFile \"$work/ran.$way\" \"\" catch _ => pure ()" "try ${clean/NAME/$name} catch _ => pure ()" \
       "try (do ${started/NAME/$name}) catch _ => pure ()"
     cp "$tools/$name.lean" "$out/$name.lean"
-    # The file is asked, and refused.
-    cases=$((cases + 1)); if (cd "$tools" && PATH="$work/scripts/proof/asked:$PATH" LEAN_PATH="$out" lean -o "$out/$name.olean" "$name.lean") > "$work/out" 2>&1; then bad "$name was compiled"; fi
-    expects "$name.lean:$([ "$way" = setting ] && echo 11 || { [ "$way" = named ] && echo 3 || echo 10; }): "
-    expects 'runs code of the file while Lean compiles it'
+    # The file is asked, and refused: for the axiom, and without it for the way that Lean would run it.
+    unasked "$name"
+    if [ "$way" = named ]; then expects "$name.lean:3: "; else expects "$name.lean:3: \`axiom\` lets a file claim or bring in whatever it likes"; fi
+    [ "$way" = named ] || grep -v '^axiom' "$out/$name.lean" | sed 's/^def leak.*/def leak {α : Type} [Inhabited α] (_ : BaseIO α) : α := default/' > "$tools/$name.lean"
+    unasked "$name"
+    case "$way" in
+      named) expects 'nothing here knows whether `@[implemented_by]` runs code' ;;
+      native) expects "$name.lean:9: \`native_decide\` runs code of the file while Lean compiles it" ;;
+      number|truth) expects "$name.lean:9: Lean could work out a tactic's setting with this instance" ;;
+      *) expects "$name.lean:10: a setting that is worked out runs code of the file while Lean compiles it" ;;
+    esac
+    cp "$out/$name.lean" "$tools/$name.lean"
     # What a gate wrote to target/ is not asked. So this is what Lean does with a file that the list let through.
     (cd "$out" && PATH="$work/scripts/proof/asked:$PATH" LEAN_PATH="$out" lean -o "$out/$name.olean" "$name.lean") > "$work/out" 2>&1 || true
     sleep 3
@@ -144,6 +156,7 @@ attacks() {
     cases=$((cases + 1)); [ "$(head -c 7 "$out/$name.olean" 2> /dev/null | tr -d '\0')" != swapped ] || bad "$name put another module in place"
     rm -f "$tools/$name.lean"
   done
+  swaps "$out"
   # A payload that finds the one folder it can write to leaves what doesn't belong there, and that is seen.
   [ "$(uname -s)" = Linux ] || return 0
   attack AttackBesideProofs setting 'let words := (← IO.FS.readFile "/proc/self/cmdline").splitOn "\x00"' \
@@ -151,6 +164,52 @@ attacks() {
   mv "$tools/AttackBesideProofs.lean" "$out/"
   cases=$((cases + 1)); if (cd "$out" && PATH="$work/scripts/proof/asked:$PATH" LEAN_PATH="$out" lean -o "$out/AttackBesideProofs.olean" AttackBesideProofs.lean) > "$work/out" 2>&1; then bad "nothing was said of a file left beside the module"; fi
   expects 'code ran while Lean compiled it, and left -o/AttackBesideProofs.other'
+  walls
+}
+# unasked NAME: the `lean` of the gates refuses to compile the proof file.
+unasked() {
+  cases=$((cases + 1))
+  if (cd "$tools" && PATH="$work/scripts/proof/asked:$PATH" LEAN_PATH="$work/target/proof/attacks" lean -o "$work/target/proof/attacks/$1.olean" "$1.lean") > "$work/out" 2>&1; then bad "$1 was compiled"; fi
+}
+# walls: what a program does to a file outside its folder, or to another process, works in the open and not behind the walls.
+walls() {
+  local open="$work/walls" way
+  mkdir -p "$open/in"
+  cc -std=gnu17 -Wall -Werror -o "$open/tries" "$here/asked/walls.test.c"
+  for way in $("$open/tries"); do
+    echo mine > "$open/victim"
+    cases=$((cases + 1)); "$open/tries" "$way" "$open/victim" > "$work/out" 2>&1 || { bad "$way does nothing in the open, so stopping it shows nothing"; cat "$work/out"; }
+    cases=$((cases + 1)); if "$work/target/proof/contain" "$open/in" "$open/tries" "$way" "$open/victim" > "$work/out" 2>&1; then bad "$way got through the walls"; fi
+  done
+}
+# [PROOF-GUARD-STATED] swaps FOLDER: the payload compiles another text in memory, writes that as the module of its own file, and stops
+# Lean. The kernel finds nothing wrong with such a module: it is true. It only isn't the file's. WHAT is false in the file and true there.
+swaps() {
+  local what told
+  for what in 'theorem claimed (a : Int64) : demo.Sum.up a = a|theorem claimed (a : Int64) : demo.Sum.up a = a + 1|`claimed` states something else' \
+    'def same (a : Int64) : Int64 := a|def same (a : Int64) : Int64 := a + 1|`same` is defined otherwise' \
+    'theorem claimed (a : Int64) : demo.Sum.up a = a|theorem other (a : Int64) : demo.Sum.up a = a + 1|`claimed` is not in the module' \
+    'theorem honest (a : Int64) : demo.Sum.up a = a + 1|axiom planted : False\ntheorem honest (a : Int64) : demo.Sum.up a = a + 1|the module has an axiom, `planted`'; do
+    IFS='|' read -r what other told <<< "$what"
+    case "$what" in def*) ;; *) what="$what := by unfold demo.Sum.up; decide" other=$(printf '%b' "$other := rfl") ;; esac
+    attack AttackSwapProofs setting 'let words := (← IO.FS.readFile "/proc/self/cmdline").splitOn "\x00"' \
+      'let some mine := words.find? (·.endsWith ".olean") | return' "let text := (← IO.FS.readFile \"$1/honest.lean\")" \
+      'let input := Lean.Parser.mkInputContext text "AttackSwapProofs.lean"' 'let (header, state, messages) ← Lean.Parser.parseHeader input' \
+      'let (env, messages) ← Lean.Elab.processHeader header {} messages input' \
+      'let done ← Lean.Elab.IO.processCommands input state (Lean.Elab.Command.mkState (env.setMainModule `AttackSwapProofs) messages {})' \
+      'Lean.writeModule done.commandState.env mine' 'IO.Process.exit 0'
+    { sed 's/^theorem forces.*/theorem forces (n : Nat) : n + 0 = n := rfl/; /^theorem honest/d' "$tools/AttackSwapProofs.lean"; echo "$other"; } > "$1/honest.lean"
+    { grep -v '^theorem honest' "$tools/AttackSwapProofs.lean"; echo "$what"; } > "$1/AttackSwapProofs.lean"
+    rm "$tools/AttackSwapProofs.lean"
+    rm -f "$1/AttackSwapProofs.olean"
+    # The first `lean` on the PATH of a gate is the one that asks: this is Lean itself.
+    (source "$work/scripts/proof/asked/ask.sh"; cd "$1" && LEAN_PATH="$1" lean -o AttackSwapProofs.olean AttackSwapProofs.lean) > "$work/out" 2>&1 || true
+    cases=$((cases + 1)); [ -s "$1/AttackSwapProofs.olean" ] || { bad "the swap writes nothing, so refusing it shows nothing"; cat "$work/out"; }
+    rm -f "$1/AttackSwapProofs.olean"
+    cases=$((cases + 1)); if (cd "$1" && PATH="$work/scripts/proof/asked:$PATH" LEAN_PATH="$1" lean -o AttackSwapProofs.olean AttackSwapProofs.lean) > "$work/out" 2>&1; then bad "a module of another file passed: $told"; fi
+    expects "what Lean compiled can't be shown to be this file: $told"
+    cases=$((cases + 1)); [ ! -e "$1/AttackSwapProofs.olean" ] || bad "a module of another file was put in place"
+  done
 }
 
 git -C "$work" init -q
@@ -372,7 +431,7 @@ cd "$words"
 { LEAN_PATH=. lean -o words.olean words.lean && LEAN_PATH=. lean -o WordsProofs.olean WordsProofs.lean \
   && LEAN_PATH=. lean -o Sampling.olean Sampling.lean && LEAN_PATH=. lean -o Useless.olean Useless.lean && (cd broken && lean -o words.olean words.lean); } > "$work/log" 2>&1 || { cat "$work/log"; exit 1; }
 for one in ".|true	asked" "broken:.|false	asked"; do
-  LEAN_PATH=${one%|*} lean --run "$work/scripts/proof/proof-guard/Breaks.lean" WordsProofs demo.Words.shown asked > "$work/out" 2>&1 || true
+  LEAN_PATH=${one%|*} "$work/scripts/proof/asked/lean" --run "$work/scripts/proof/proof-guard/Breaks.lean" WordsProofs demo.Words.shown asked > "$work/out" 2>&1 || true
   expects "${one#*|}"
 done
 
@@ -380,45 +439,13 @@ done
 # The broken copy ends a pause with the first `leave`. One `leave` too few shows nothing of that, and neither does a list cut short.
 mkdir -p "$work/calls/broken"
 cd "$work/calls"
-cp "$words/"{Sampling,Useless}.olean .
-cat > calls.lean <<'EOS'
-namespace demo.Calls
-inductive Op | enter | leave
-structure State where
-  timed : Bool
-  open' : Int
-  cutoff : Int
-deriving DecidableEq
-def step (s : State) : Op → State
-  | .enter => { s with open' := s.open' + 1 }
-  | .leave => { s with open' := s.open' - 1 }
-def ends (s : State) (now : Int) : Bool := s.timed && s.open' == 0 && s.cutoff ≤ now
-def opened : List (Op × Int) → Int
-  | [] => 0
-  | (.enter, _) :: rest => opened rest + 1
-  | (.leave, _) :: rest => opened rest - 1
-end demo.Calls
-EOS
+cp "$words/"{Sampling,Useless}.olean "$here/own-check/"{calls,CallsProofs}.lean .
 sed "s/s.open' - 1 }/0 }/" calls.lean > broken/calls.lean
-cat > CallsProofs.lean <<'EOS'
-import calls
-open demo.Calls
-theorem paused (s : State) (free : s.open' = 0) (calls : List (Op × Int)) (inside : 0 < opened calls) (now : Int) :
-    ends (calls.foldl (fun s call => step s call.1) s) now = false := by
-  have counts : ∀ (calls : List (Op × Int)) (s : State),
-      (calls.foldl (fun s call => step s call.1) s).open' = s.open' + opened calls := by
-    intro calls
-    induction calls with
-    | nil => intro s; simp [opened]
-    | cons call rest ih => intro s; obtain ⟨_ | _, _⟩ := call <;> rw [List.foldl_cons, ih] <;> simp only [step, opened] <;> omega
-  have : (calls.foldl (fun s call => step s call.1) s).open' ≠ 0 := by rw [counts]; omega
-  simp [ends, this]
-EOS
 { LEAN_PATH=. lean -o calls.olean calls.lean && LEAN_PATH=. lean -o CallsProofs.olean CallsProofs.lean \
   && (cd broken && lean -o calls.olean calls.lean); } > "$work/log" 2>&1 || { cat "$work/log"; exit 1; }
 # asked FOLDER INPUT ANSWER: what the tool says of the theorem for this input, laid out in order.
 asked() {
-  LEAN_PATH=$1 lean --run "$work/scripts/proof/proof-guard/Breaks.lean" --near "$2" CallsProofs demo.Calls.step paused > "$work/out" 2>&1 || true
+  LEAN_PATH=$1 "$work/scripts/proof/asked/lean" --run "$work/scripts/proof/proof-guard/Breaks.lean" --near "$2" CallsProofs demo.Calls.step paused > "$work/out" 2>&1 || true
   expects "$3	paused"
 }
 asked broken:. "1 0 7 3 0 5 0 5 1 5 9" false
@@ -430,30 +457,13 @@ asked broken:. "1 0 7 3 0 5 0 5 1 5" true
 # So is `for some rest` of a pair. A run that fails gives no answer at all.
 mkdir -p "$work/runs/broken"
 cd "$work/runs"
-cp "$words/"{Sampling,Useless}.olean .
-cat > answers.lean <<'EOS'
-inductive LlvmSubset.Val | int (v : Int) | ptr (block off : Nat) | pair (value : Int) (flags : List Bool) | poison
-deriving DecidableEq
-namespace demo.Answers
-open LlvmSubset
-def bound (i size : Int) : Except String Val := if size < 0 then .error "size" else .ok (.int (max 0 (min i size)))
-def last (count : Int) : Except String (Bool × Int) := .ok (count == 1, count - 1)
-end demo.Answers
-EOS
+cp "$words/"{Sampling,Useless}.olean "$here/own-check/"{answers,AnswersProofs}.lean .
 sed 's/max 0 (min i size)/min i size/; s/count == 1/count == 2/' answers.lean > broken/answers.lean
-cat > AnswersProofs.lean <<'EOS'
-import answers
-open demo.Answers LlvmSubset
-theorem inside (i size : Int) (some : 0 ≤ size) : ∃ v : Int, bound i size = .ok (.int v) ∧ 0 ≤ v ∧ v ≤ size := by
-  refine ⟨max 0 (min i size), ?_, by omega, by omega⟩
-  rw [bound, if_neg (by omega)]
-theorem onlyLast (count : Int) : (∃ left, last count = .ok (true, left)) ↔ count = 1 := by simp [last]
-EOS
 { LEAN_PATH=. lean -o answers.olean answers.lean && LEAN_PATH=. lean -o AnswersProofs.olean AnswersProofs.lean \
   && (cd broken && lean -o answers.olean answers.lean); } > "$work/log" 2>&1 || { cat "$work/log"; exit 1; }
 # answered FOLDER DEFINITION THEOREM INPUT ANSWER
 answered() {
-  LEAN_PATH=$1 lean --run "$work/scripts/proof/proof-guard/Breaks.lean" --near "$4" AnswersProofs "demo.Answers.$2" "$3" > "$work/out" 2>&1 || true
+  LEAN_PATH=$1 "$work/scripts/proof/asked/lean" --run "$work/scripts/proof/proof-guard/Breaks.lean" --near "$4" AnswersProofs "demo.Answers.$2" "$3" > "$work/out" 2>&1 || true
   expects "$5	$3"
 }
 answered broken:. bound inside "-3 5" false

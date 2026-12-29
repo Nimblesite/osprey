@@ -95,11 +95,11 @@ theorem inc_exact (live bytes peak n : Int) (log : Log) :
   rw [← signedAddFast_eq_add 65 live 1, ← signedAddFast_eq_add 65 bytes n]
   cases rises : newPeak peak (wrap 64 (signedAddFast 65 bytes n))
   · run_to_word
-    rw (config := { transparency := .default }) [show intLt (unsigned 64 peak)
+    erw [show intLt (unsigned 64 peak)
       (unsigned 64 (wrap 64 (signedAddFast 65 bytes n))) = false from rises]
     kernel_rfl
   · run_to_word
-    rw (config := { transparency := .default }) [show intLt (unsigned 64 peak)
+    erw [show intLt (unsigned 64 peak)
       (unsigned 64 (wrap 64 (signedAddFast 65 bytes n))) = true from rises]
     kernel_rfl
 

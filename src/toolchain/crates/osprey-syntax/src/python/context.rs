@@ -248,23 +248,21 @@ impl<'s> Lowerer<'s> {
         }
     }
 
-    /// What `name` stands for when it is called here. A name that no scope of
-    /// the file binds is a builtin's, and what a function binds is a value.
-    pub(super) fn callee_named(&self, name: &str) -> Callee {
-        for (depth, scope) in self.scopes.iter().enumerate().rev() {
-            if let Some(callee) = scope.callees.get(name) {
-                return callee.clone();
-            }
-            if scope.bindings.contains_key(name) {
+    /// What the file binds `name` to. What a function binds is a value.
+    pub(super) fn callee_bound_to(&self, name: &str) -> Option<Callee> {
+        let mut scopes = self.scopes.iter().enumerate().rev();
+        scopes.find_map(|(depth, scope)| {
+            let bound = || {
                 let value = depth > 0 && !scope.imports.contains(name);
-                return if value {
-                    Callee::Value(None)
+                let callee = if value {
+                    Callee::Value
                 } else {
-                    Callee::Declared(None)
+                    Callee::Declared
                 };
-            }
-        }
-        Callee::Declared(None)
+                scope.bindings.contains_key(name).then(|| callee(None))
+            };
+            scope.callees.get(name).cloned().or_else(bound)
+        })
     }
 
     /// A read of `name` the function it is in assigns but has not bound yet.

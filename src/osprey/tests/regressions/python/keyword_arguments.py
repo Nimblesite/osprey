@@ -7,31 +7,34 @@ class Pair:
     left: str
     right: str
 
-def say(text: str) -> str:
+def say(text):
     print(text)
     return text
 
-def named(y: str, z: str) -> str:
+def show(text):
+    print(text)
+
+def named(y, z):
     return y + "/" + z
 
-def three(a: str, b: str, c: str) -> str:
+def three(a, b, c):
     return a + b + c
 
-def glue(self: str, y: str, z: str) -> str:
+def glue(self, y, z):
     return self + y + z
 
 late = lambda one, two: one + "-" + two
 
-def main() -> None:
-    print(named(z=say("first"), y=say("second")))
-    print(named(y=say("third"), z=say("fourth")))
-    print(three(say("a"), c=say("c"), b=say("b")))
-    print(three("p", c="r", b=say("q")))
+def main():
+    show(named(z=say("first"), y=say("second")))
+    show(named(y=say("third"), z=say("fourth")))
+    show(three(say("a"), c=say("c"), b=say("b")))
+    show(three("p", c="r", b=say("q")))
     f = lambda a, b: a + b
-    print(f(b="1", a="2"))
-    print(f("1", b="2"))
-    print(f(b=say("inner b"), a=say("inner a")))
-    print(late(two=say("two"), one=say("one")))
+    show(f(b="1", a="2"))
+    show(f("1", b="2"))
+    show(f(b=say("inner b"), a=say("inner a")))
+    show(late(two=say("two"), one=say("one")))
     pair = Pair(right=say("right"), left=say("left"))
-    print(pair.left + pair.right)
-    print((lambda p, q: p + q)(q="Q", p="P"))
+    show(pair.left + pair.right)
+    show((lambda p, q: p + q)(q="Q", p="P"))

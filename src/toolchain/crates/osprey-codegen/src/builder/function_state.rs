@@ -160,7 +160,7 @@ impl Codegen {
             resume_ctx: self.resume_ctx.take(),
             local_try: self.local_try.take(),
             abort: std::mem::take(&mut self.abort),
-            arc: std::mem::take(&mut self.arc),
+            arc: std::mem::replace(&mut self.arc, crate::arc::ArcLedger::new()),
             arc_slot_count: self.arc_slot_count,
             open_loops: std::mem::take(&mut self.open_loops),
             tail: std::mem::take(&mut self.tail),

@@ -19,8 +19,8 @@ pub(super) struct Entry {
     /// A closure cell holding borrowed captures [MEM-OWNERSHIP-STATIC-CLOSURES]:
     /// it dies with its statement, so no binding, store or return takes it.
     pub(super) lent: bool,
-    /// How many slots the function had before this one.
-    index: usize,
+    /// The number of `slot`: how many the function had before it.
+    pub(super) index: usize,
     /// The path that fills `slot`; on any other the slot is null.
     made: Option<Path>,
     /// Where the reference in `slot` was given away, which leaves it null.
@@ -32,8 +32,8 @@ impl Entry {
     /// being lowered fills.
     pub(super) fn fill(cg: &mut Codegen, value: &Value) -> Entry {
         let pointer = super::as_i8ptr(cg, value);
-        let index = cg.arc_slot_count;
-        let slot = cg.hoist_arc_slot();
+        let index = super::spares::slot_for_owner(cg);
+        let slot = format!("%arc.s{index}");
         cg.emit(format!("store i8* {pointer}, i8** {slot}"));
         Entry {
             operand: value.operand.clone(),

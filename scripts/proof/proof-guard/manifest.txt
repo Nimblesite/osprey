@@ -153,6 +153,7 @@ src/toolchain/benchmarks/proof/tools/WindowsDeadlineSteps.lean | lemmas | Window
 # Programs written in Lean. They prove nothing.
 scripts/proof/proof-guard/Audit.lean | tool | the auditor itself | _test_tictactoe_proof
 scripts/proof/proof-guard/Compiles.lean | tool | refuses proof files that run code while Lean compiles them | _test_tictactoe_proof
+scripts/proof/proof-guard/Stated.lean | tool | refuses a compiled module that is not its source's | _test_tictactoe_proof
 scripts/proof/proof-guard/Sampling.lean | tool | the values that Breaks.lean and Holes.lean try | _test_tictactoe_proof
 scripts/proof/proof-guard/Useless.lean | tool | the useless copies of code that Breaks.lean tries | _test_tictactoe_proof
 scripts/proof/proof-guard/Breaks.lean | tool | looks for numbers that make a theorem false on broken code | _test_tictactoe_proof
@@ -238,6 +239,10 @@ src/osprey/examples/proof/openai/upstream/Stacks.lean | fixture | src/osprey/exa
 src/osprey/examples/proof/openai/upstream/WordSeedPowerExecution.lean | fixture | src/osprey/examples/proof/openai/corpus.json |
 src/osprey/examples/proof/openai-number-theory/lean/FiveColorOrientation.lean | fixture | src/osprey/examples/proof/openai/corpus.json |
 src/osprey/examples/proof/lean-core/tools/axiom_types.lean | fixture | src/osprey/examples/proof/lean-core/tools/build_corpus.py |
+scripts/proof/own-check/calls.lean | fixture | scripts/proof/own-check.test.sh |
+scripts/proof/own-check/CallsProofs.lean | fixture | scripts/proof/own-check.test.sh |
+scripts/proof/own-check/answers.lean | fixture | scripts/proof/own-check.test.sh |
+scripts/proof/own-check/AnswersProofs.lean | fixture | scripts/proof/own-check.test.sh |
 src/toolchain/benchmarks/proof/tools/TicTacToe.lean | fixture | scripts/proof/tictactoe.sh |
 src/toolchain/crates/osprey-math/tests/fixtures/Kernels.lean | fixture | src/toolchain/crates/osprey-math/tests/generate.rs |
 

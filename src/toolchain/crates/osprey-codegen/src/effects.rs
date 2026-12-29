@@ -68,7 +68,7 @@ pub(crate) use deadline::{
 use drive::emit_drive_fn;
 pub(crate) use landing::{close_landing, first_slot_of_landing, landing_at, open_landing};
 pub(crate) use local_try::{
-    run_local_try_body, try_branch_local_fault, LocalFault, LocalTryTarget,
+    first_slot_of_try, run_local_try_body, try_branch_local_fault, LocalFault, LocalTryTarget,
 };
 pub(crate) use requests::{gen_arithmetic_request, gen_perform};
 pub(crate) use scope::{gen_instance, gen_mask, DEFAULT_INSTANCE};

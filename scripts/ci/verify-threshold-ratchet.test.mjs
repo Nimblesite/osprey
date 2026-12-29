@@ -2,8 +2,7 @@ import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { test } from 'node:test'
 import {
-  baseline, drops, figuresDropped, fromOldFigures, fromOldLayout, lowered, OLD_PROOF_FLOOR, OLD_THRESHOLDS, proofsLost, RECORD,
-  recordChanged, THRESHOLDS,
+  baseline, drops, figuresDropped, lowered, proofsLost, RECORD, recordChanged, THRESHOLDS,
 } from './verify-threshold-ratchet.mjs'
 
 const gate = (rust, c) => ({ projects: { rust, c_runtime: c } })
@@ -63,58 +62,29 @@ test('[PROOF-COVERAGE-RATCHET] no proven name disappears and no project hides a 
   assert.deepEqual(figuresDropped(hidden, before), [], 'a project gaining a figure is the ratchet working')
 })
 
-test('[PROOF-COVERAGE-UNSIGNED-RECORD] main\'s old figures for the example programs stay whole, and nothing in them may change', () => {
+test('[PROOF-COVERAGE-UNSIGNED-RECORD] the old figures for the example programs stay whole, and nothing in them may change', () => {
   const recorded = { p: { ir: 50, ir_proved: BOTH }, q: { ir: 75, ir_proved: ['zero'] } }
-  const old = { projects: {
-    c_runtime: { list: { threshold: 99, formal_verification: { code: 45 } }, io: { threshold: 90, formal_verification_exempt: 'I/O' } },
-    emitted_ir: Object.fromEntries(Object.entries(recorded).map(([name, figures]) => [name, { formal_verification: figures }])),
-  } }
   const now = { ...structuredClone(before), [RECORD]: { programs: recorded } }
-  now.projects.c_runtime.io = { threshold: 90 }
-  assert.deepEqual(drops(fromOldFigures(old), now), [])
+  assert.deepEqual(drops(now, structuredClone(now)), [])
   const changed = (name) => `${RECORD}.programs.${name} is not what the baseline records`
   const lower = { ...now, [RECORD]: { programs: { ...recorded, p: { ir: 49, ir_proved: BOTH } } } }
-  assert.deepEqual(drops(fromOldFigures(old), lower), [`${RECORD}.programs.p.ir: 50 -> 49`, changed('p')], 'a lower percentage')
+  assert.deepEqual(drops(now, lower), [`${RECORD}.programs.p.ir: 50 -> 49`, changed('p')], 'a lower percentage')
   for (const [programs, names, why] of [
     [{ ...recorded, p: { ir: 51, ir_proved: BOTH } }, ['p'], 'a higher percentage, which nobody measured'],
     [{ ...recorded, p: { ir: 50, ir_proved: ['safeAdd'] } }, ['p'], 'a lost name'],
     [{ p: recorded.p }, ['q'], 'a lost program'],
     [{ ...recorded, r: recorded.q }, ['r'], 'an added program'],
     [{}, ['p', 'q'], 'an emptied record'],
-  ]) assert.deepEqual(drops(fromOldFigures(old), { ...now, [RECORD]: { programs } }), names.map(changed), why)
+  ]) assert.deepEqual(drops(now, { ...now, [RECORD]: { programs } }), names.map(changed), why)
   const { [RECORD]: _gone, ...without } = now
   assert.deepEqual(recordChanged(now, without), ['p', 'q'].map(changed), 'the whole record cannot go either')
-  assert.equal(fromOldFigures(before), before, 'the new shape is read as it is')
 })
 
-/** Main before the move: the two old files as text. */
-const oldMain = (thresholds, floor) => (path) =>
-  ({ [OLD_THRESHOLDS]: JSON.stringify(thresholds), [OLD_PROOF_FLOOR]: JSON.stringify(floor) })[path] ?? null
-
-test('[COVERAGE-MOVE] the move is checked against main\'s two old files, and a missing baseline fails closed', () => {
-  const tests = gate({ one: { threshold: 97 } }, { fiber: { threshold: 90 } })
-  const floor = { all: 8.18, ir: 46.03, ir_proved: ['p (--memory=arc) :: safeAdd', 'p (--memory=arc) :: safeSub', 'q (--memory=ownership) :: safeAdd'] }
-  const old = baseline(oldMain(tests, floor))
-  const program = (names) => ({ ir_proved: names })
-  assert.deepEqual(old[RECORD].programs, { 'p (--memory=arc)': program(BOTH), 'q (--memory=ownership)': program(['safeAdd']) },
-    'each old <unit> :: <symbol> lands under its own program')
-  const moved = structuredClone(old)
-  assert.deepEqual(drops(old, moved), [], 'an unchanged move passes')
-  moved.projects.rust.one.threshold = 96
-  moved[RECORD].programs['q (--memory=ownership)'] = program([])
-  assert.deepEqual(drops(old, moved), ['projects.rust.one.threshold: 97 -> 96',
-    `${RECORD}.programs.q (--memory=ownership) is not what the baseline records`])
-  assert.deepEqual(baseline((path) => (path === THRESHOLDS ? JSON.stringify(moved) : null)), moved, 'after the move main is read directly')
-  for (const [read, why] of [
-    [() => null, /neither coverage-thresholds.json nor both/],
-    [(path) => (path === OLD_THRESHOLDS ? JSON.stringify(tests) : null), /neither coverage-thresholds.json nor both/],
-    [oldMain(tests, { all: 8.18, ir: 46.03 }), /has no ir_proved list/],
-    [oldMain(tests, { ir_proved: ['no separator'] }), /is not <unit> :: <symbol>/],
-    [(path) => (path === THRESHOLDS ? 'not json' : null), SyntaxError],
-  ]) {
-    assert.throws(() => baseline(read), why, 'a missing or malformed baseline is an error, never an empty pass')
+test('main\'s thresholds are read as they are, and a missing baseline fails closed', () => {
+  assert.deepEqual(baseline((path) => (path === THRESHOLDS ? JSON.stringify(before) : null)), before)
+  for (const [text, why] of [[null, /the baseline has no coverage-thresholds.json/], ['not json', SyntaxError], ['', SyntaxError]]) {
+    assert.throws(() => baseline(() => text), why, 'a missing or malformed baseline is an error, never an empty pass')
   }
-  assert.throws(() => fromOldLayout(tests, {}), /has no ir_proved list/)
 })
 
 /** The Rust crates tests.mk cannot measure (`RUST_COV_EXEMPT`); each keeps a node for its exemption. */

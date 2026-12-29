@@ -119,14 +119,16 @@ Lean also works out the value of a tagged parser when it loads a file. A value c
 
 ### A file that runs code while Lean compiles it [PROOF-GUARD-COMPILES]
 
-A `run_cmd` runs while Lean compiles the file and leaves nothing in the compiled one. It could make its own source look clean, or change an answer, a signature or the guard. Two things stand against it, and neither is enough alone: the file is read before it is compiled, and [Lean compiles it behind walls](#lean-behind-walls-proof-guard-contained).
+A `run_cmd` runs while Lean compiles the file and leaves nothing in the compiled one. It could make its own source look clean, or change an answer, a signature or the guard. Three things stand against it, and none is enough alone: the file is read before it is compiled, [Lean compiles it behind walls](#lean-behind-walls-proof-guard-contained), and [what comes out is compared with the source](#the-module-is-the-files-proof-guard-stated).
 
 `Compiles.lean` reads the file with Lean's own parser and runs none of it. In every gate and in the score tool, the `lean` and `lake` on the `PATH` are those in `scripts/proof/asked/`, which ask about each of our files right before the real Lean compiles it, imports first. It refuses:
 
 - in every file, what runs on the spot: `run_cmd`, `run_elab`, `run_meta`, `run_tac`, `by_elab`, `#eval`, `#guard`, `#guard_msgs`, `initialize`, `unsafe`, `extern`, `native_decide`, `decide +native`, `bv_decide` and the names behind them (`reduceBool`, `ofReduceBool`, `RealWorld`, `unsafeBaseIO`), also inside a macro;
 - every attribute and every command that isn't on a short list of plain ones. So `@[implemented_by]`, `@[csimp]` and `@[export]` are out, and so is whatever a library adds next. Need another plain one? Add it to `plain` or `commands`, with its reason in the commit;
 - a macro that works out what it writes. One quotation, filled in with what the macro was given, is fine;
-- a tactic's setting that names a definition, such as `simp (config := mine)`: Lean runs `mine` to learn its value;
+- a tactic's setting that is anything but `true`, `false`, a plain number or a `{ … }` of these: Lean runs what stands there to learn its value, and a `.name` too can be the file's own;
+- an instance that Lean could work out such a number or `true` with: only the classes on the list `classes` may have one, and `Coe` only to a type that the file makes. Nothing may take the name `true`, `false` or that of such a class;
+- `axiom` and `class`;
 - in a proof file, a command, term or tactic of its own (`elab`, `simproc` and the like). A [lemma file](#the-library-under-the-proofs-proof-guard-lemmas) may have one: some of the shared tactics are written that way;
 - a file that Lean can't parse, or whose imports are missing: nothing knows what such a file runs.
 
@@ -139,13 +141,26 @@ Two kinds of file are not asked. A `tool`, and a `fixture` in `scripts/proof/`, 
 A list misses the next trick. So whatever Lean compiles in a gate, asked or not, it compiles behind walls that the system keeps (`scripts/proof/asked/contain.c`: Landlock and seccomp on Linux, `sandbox-exec` on macOS). Code that gets by the list:
 
 - writes nowhere but in one new, empty folder. The repository, the guard, the answers and other modules are out of its reach;
-- starts no process, so nothing of it is left when Lean stops. Only then is the compiled module moved out of that folder;
-- opens no socket, and signals and traces no other process;
+- makes only the system calls that Lean needs, on Linux. All others are refused, so no list of harmful ones has to be complete. It starts no process, so nothing of it is left when Lean stops. Only then is the compiled module moved out of that folder;
+- opens no socket, signals and traces no other process, and changes no date, mode, attribute or limit outside it;
 - fails the run when it leaves anything but the module there.
 
-If the system can't keep these rules, nothing is compiled. A `tool` that is run with `lean --run` has no walls.
+If the system can't keep these rules, nothing is compiled. A `tool` that is run with `lean --run` has no walls. **Nobody has run the macOS walls yet**, and they don't refuse system calls by a list of allowed ones: count only on a run on Linux.
 
-**What still gets through:** code that is missed by the list runs inside Lean itself, and Lean has to write the module. So that code could write a false one and stop Lean before it writes its own. The auditor would then read a module that isn't the file's. Only the list, the reader and the two signers stand against that.
+### The module is the file's [PROOF-GUARD-STATED]
+
+Lean itself writes the module, so code that runs inside Lean can write another one and stop Lean. Such a module can be true in every line. Neither the auditor's fresh check in the kernel nor `lean4checker` sees anything wrong with it: it only isn't the file's.
+
+So a second process, `Stated.lean`, reads the source and works out what it defines and states. It runs no proof: every theorem's proof is left out, and so is every tactic with a setting. Then it compares, before the module is put in place. The module is refused when
+
+- a theorem states something else, or is missing;
+- a definition, a type or an instance is different or missing. Two proofs of one statement inside a definition count as the same;
+- it has something that the source doesn't have and Lean doesn't make by itself, or an axiom of its own;
+- it imports something else.
+
+The `lean` of the gates and the score tool does this for every file but a `tool`, broken copies in `target/` included.
+
+**What still gets through:** the comparison reads the module's declarations. What a module hands to later files beside them, such as which lemmas `simp` uses, which instance comes first or what a notation means, is not compared, so code that gets past the list and the walls could still change how a later file is read. That a statement is worth proving is up to the two signers, as ever.
 
 ## What a proof is really about [PROOF-GUARD-KIND]
 

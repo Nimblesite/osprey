@@ -31,7 +31,9 @@ impl Lowerer<'_> {
     ) -> BTreeMap<String, Callee> {
         let mut found = BTreeMap::new();
         for statement in children(body) {
-            let Some((name, callee)) = self.callee_bound(statement) else {
+            let imported = self.names_imported(statement);
+            found.extend(imported.map(|name| (name, Callee::Declared(None))));
+            let Some((name, callee)) = self.callee_bound(statement, &found) else {
                 continue;
             };
             let once = counts.get(&name).is_none_or(|count| *count == 1);
@@ -41,29 +43,63 @@ impl Lowerer<'_> {
         found
     }
 
-    fn callee_bound(&self, statement: Node<'_>) -> Option<(String, Callee)> {
-        let node = match statement.kind() {
-            "decorated_definition" => statement.child_by_field_name("definition")?,
-            "expression_statement" => statement.named_child(0)?,
-            _ => statement,
-        };
+    /// The names that an import `statement` binds.
+    fn names_imported<'s>(&'s self, statement: Node<'s>) -> impl Iterator<Item = String> + 's {
+        let import = statement.kind() == "import_from_statement";
+        let parts = children(statement).into_iter().skip(1);
+        let names = parts.map(|part| part.child_by_field_name("alias").unwrap_or(part));
+        names
+            .filter(move |_| import)
+            .map(|name| self.text(name).to_owned())
+    }
+
+    /// The definition or assignment that `statement` is.
+    fn bare(statement: Node<'_>) -> Option<Node<'_>> {
+        match statement.kind() {
+            "decorated_definition" => statement.child_by_field_name("definition"),
+            "expression_statement" => statement.named_child(0),
+            _ => Some(statement),
+        }
+    }
+
+    /// `above` holds what the statements before this one bind.
+    fn callee_bound(
+        &self,
+        statement: Node<'_>,
+        above: &BTreeMap<String, Callee>,
+    ) -> Option<(String, Callee)> {
+        let node = Self::bare(statement)?;
         let of = |name: &str| node.child_by_field_name(name);
         let (name, callee) = match node.kind() {
             "function_definition" => (of("name")?, Callee::Declared(self.parameter_names(node))),
-            "class_definition" => {
-                let fields = self.field_names(of("body")?);
-                (of("name")?, Callee::Declared(fields))
-            }
-            "assignment" => (of("left")?, self.callee_assigned(of("right"))),
+            "class_definition" => (of("name")?, Callee::Declared(self.field_names(of("body")?))),
+            "assignment" => (of("left")?, self.callee_assigned(of("right"), above)),
             _ => return None,
         };
         (name.kind() == "identifier").then(|| (self.text(name).to_owned(), callee))
     }
 
-    /// The function value `value`, with its parameters when it is a lambda.
-    fn callee_assigned(&self, value: Option<Node<'_>>) -> Callee {
-        let lambda = value.filter(|value| value.kind() == "lambda");
-        Callee::Value(lambda.and_then(|lambda| self.parameter_names(lambda)))
+    /// What `name` stands for when it is called here. A name that no scope of
+    /// the file binds is a builtin's.
+    fn callee_named(&self, name: &str) -> Callee {
+        self.callee_bound_to(name).unwrap_or(Callee::Declared(None))
+    }
+
+    /// What a name given `value` stands for: a builtin under a second name, or
+    /// a function value, with its parameters when this file says them.
+    fn callee_assigned(&self, value: Option<Node<'_>>, above: &BTreeMap<String, Callee>) -> Callee {
+        match value {
+            Some(value) if value.kind() == "identifier" => {
+                let name = self.text(value);
+                let here = above
+                    .get(name)
+                    .cloned()
+                    .or_else(|| self.callee_bound_to(name));
+                here.map_or(Callee::Declared(None), Callee::as_value)
+            }
+            Some(value) if value.kind() == "lambda" => Callee::Value(self.parameter_names(value)),
+            _ => Callee::Value(None),
+        }
     }
 
     /// The names of a function's parameters, or `None` when one has none.
@@ -202,10 +238,17 @@ fn in_order(parameters: &[String], (positional, named): &Arguments) -> bool {
 }
 
 impl Callee {
+    fn as_value(self) -> Self {
+        let (Self::Declared(names) | Self::Value(names)) = self;
+        Self::Value(names)
+    }
+
     /// The arguments as Osprey passes them, or why it can't.
     fn placed(self, function: &str, written: Arguments) -> std::result::Result<Arguments, String> {
         match self {
             Self::Declared(_) => Ok(written),
+            // The checker refuses these: no value takes a part of its arguments by name.
+            Self::Value(None) if !written.0.is_empty() => Ok(written),
             Self::Value(Some(names)) => in_place(function, &names, written),
             Self::Value(None) => Err(format!("`{function}` is a function value, and nothing here says what its parameters are called. Pass its arguments by position.")),
         }
@@ -223,14 +266,14 @@ fn in_place(
     if let Some(name) = twice {
         return Err(passed_twice(name, function));
     }
+    if let Some(extra) = named.iter().find(|one| !parameters.contains(&one.name)) {
+        return Err(no_parameter(function, &extra.name, parameters));
+    }
     for name in open {
         let missing = || format!("This call passes no `{name}` to `{function}`. Pass it.");
         positional.push(named.remove(place(name, &named).ok_or_else(missing)?).value);
     }
-    match named.first() {
-        None => Ok((positional, named)),
-        Some(extra) => Err(no_parameter(function, &extra.name, parameters)),
-    }
+    Ok((positional, named))
 }
 
 /// Where the argument for the parameter `name` is.

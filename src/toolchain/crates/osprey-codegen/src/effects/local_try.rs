@@ -28,6 +28,23 @@ pub(crate) enum LocalFault {
 pub(crate) struct LocalTryTarget {
     fault_label: String,
     edges: Vec<(String, LocalFault)>,
+    /// The first owner slot filled inside, which the fault block releases.
+    first_slot: usize,
+}
+
+impl LocalTryTarget {
+    fn new(fault_label: &str, first_slot: usize) -> Self {
+        LocalTryTarget {
+            fault_label: fault_label.to_owned(),
+            edges: Vec::new(),
+            first_slot,
+        }
+    }
+}
+
+/// The first owner slot that the innermost local `try` releases.
+pub(crate) fn first_slot_of_try(cg: &Codegen) -> usize {
+    cg.local_try.as_ref().map_or(0, |target| target.first_slot)
 }
 
 struct FaultExit<'a> {
@@ -115,15 +132,14 @@ pub(crate) fn run_local_try_body(cg: &mut Codegen, body: &Expr) -> Result<LocalT
     let fault_label = cg.fresh_label();
     crate::arc::push_frame(cg, FrameKind::Scope);
     let first_slot = cg.arc_slot_count;
-    let saved = cg.local_try.replace(LocalTryTarget {
-        fault_label: fault_label.clone(),
-        edges: Vec::new(),
-    });
+    let saved = cg
+        .local_try
+        .replace(LocalTryTarget::new(&fault_label, first_slot));
     let value = crate::expr::gen_body(cg, body);
     let local = cg.local_try.take();
     cg.local_try = saved;
     let value = value?;
-    let slots = first_slot..cg.arc_slot_count;
+    let slots = crate::arc::seal_slots(cg, first_slot);
     let edges = local.map_or_else(Vec::new, |target| target.edges);
     Ok(LocalTryRun {
         value,

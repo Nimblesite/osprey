@@ -18,9 +18,25 @@ fn python_binds_keywords_of_a_lambda_by_name() {
     }
 }
 
+/// [CALL-ARGUMENTS] The value of a function doesn't carry the names of its
+/// parameters, so they are put in place where the file says what they are.
+#[test]
+fn python_binds_keywords_through_a_second_name() {
+    for bound in ["g = f", "h = f\ng = h"] {
+        let [named, placed] = ["g(b=1, a=2)", "g(2, 1)"].map(|call| {
+            let program = format!("def f(a, b) -> int:\n    return a\n{bound}\nprint({call})\n");
+            parsed(&program).program
+        });
+        same_ast(&named, &placed);
+    }
+    let builtin = format!("{:?}", parsed("g = take\nprint(g(n=1, s=x))\n").program);
+    assert!(builtin.contains("NamedArgument { name: \"n\""), "{builtin}");
+}
+
 /// Calls of the lambda `f(a, b)` that name a wrong set of its parameters.
-const WRONG_NAMES: [(&str, &str); 3] = [
-    ("f(b=1, c=2)", "passes no `a` to `f`"),
+const WRONG_NAMES: [(&str, &str); 4] = [
+    ("f(b=1, c=2)", "`f` has no parameter `c`"),
+    ("f(b=1)", "passes no `a` to `f`"),
     ("f(1, a=2)", "passes `a` to `f` twice"),
     (
         "f(1, 2, z=3)",
@@ -29,7 +45,11 @@ const WRONG_NAMES: [(&str, &str); 3] = [
 ];
 
 /// Calls where nothing says what the parameters are called.
-const NO_NAMES: [(&str, &str); 3] = [
+const NO_NAMES: [(&str, &str); 4] = [
+    (
+        "from shapes import area\nf = area\nprint(f(w=1, h=2))\n",
+        "`f` is a function value",
+    ),
     (
         "def go(f) -> str:\n    return f(b=1, a=2)\n",
         "`f` is a function value",
