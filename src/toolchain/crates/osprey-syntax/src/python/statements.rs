@@ -198,10 +198,7 @@ impl Lowerer<'_> {
     fn function_body(&mut self, node: Node<'_>) -> Result<Stmt> {
         self.with_owner(position(node), |lowerer| {
             let parameters = lowerer.parameters(node)?;
-            let annotated = lowerer.return_annotation(node)?;
-            lowerer.none_was_read = false;
-            let body = lowerer.suite(Self::field(node, "body")?, true)?;
-            let return_type = annotated.map(|ty| lowerer.judged_unless_read(ty));
+            let (return_type, body) = lowerer.answer(node)?;
             let doc = lowerer.docstring(Self::field(node, "body")?, osprey_ast::DocScope::Outer)?;
             Ok(Stmt::Function {
                 name: lowerer.text(Self::field(node, "name")?).into(),
@@ -216,6 +213,24 @@ impl Lowerer<'_> {
                 position: Some(position(node)),
             })
         })
+    }
+
+    /// The return type and body of a `def`. When a `return None` read the
+    /// type, the body is `Unit` because of it, so inferring `Unit` from that
+    /// body doesn't show that it can go ([TYPE-ANNOTATION-REDUNDANT]).
+    fn answer(&mut self, node: Node<'_>) -> Result<(Option<osprey_ast::TypeExpr>, Expr)> {
+        let written = self.return_annotation(node)?;
+        self.none_was_read = false;
+        let body = self.suite(Self::field(node, "body")?, true)?;
+        let read = |ty: osprey_ast::TypeExpr| ty.as_contract_annotation();
+        Ok((
+            if self.none_was_read {
+                written.map(read)
+            } else {
+                written
+            },
+            body,
+        ))
     }
 
     fn return_annotation(&mut self, node: Node<'_>) -> Result<Option<osprey_ast::TypeExpr>> {
@@ -273,17 +288,6 @@ impl Lowerer<'_> {
                 Ok(unit())
             }
             Some(value) => self.expr(value),
-        }
-    }
-
-    /// `ty` as the return type of the `def` just lowered. When a `return None`
-    /// read it, the body is `Unit` because of `ty`, so inferring `Unit` from
-    /// that body doesn't show that `ty` can go ([TYPE-ANNOTATION-REDUNDANT]).
-    fn judged_unless_read(&self, ty: osprey_ast::TypeExpr) -> osprey_ast::TypeExpr {
-        if self.none_was_read {
-            ty.as_contract_annotation()
-        } else {
-            ty
         }
     }
 
