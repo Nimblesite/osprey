@@ -15,7 +15,7 @@ import modifier_rules
 
   Not shown here:
   - that `signature.rs` hands over the modifiers as they were declared, and picks the messages that belong to the
-    answer: `modifier_errors_are_specified_for_every_declaration` tests both on every declaration there is;
+    answer: `modifier_error_is_specified_for_every_declaration` tests both on every declaration there is;
   - that the parser of each flavor reads the modifiers right;
   - the generator that writes the Rust (`make _test_trees_agree_with_lean` compares it with Lean).
   Trusted: Lean and the Rust compiler.

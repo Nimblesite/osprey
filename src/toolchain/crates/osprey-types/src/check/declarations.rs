@@ -178,7 +178,17 @@ impl Checker {
         for e in crate::variance::validate_effect_decl(&self.ctx, name, type_params, operations) {
             self.record_err(e, position);
         }
-        // Implements [MULTI-DECL].
+        self.check_modifiers(name, stage, operations, position);
+    }
+
+    /// Reports every rule that the modifiers of `operations` break. Implements [MULTI-DECL].
+    fn check_modifiers(
+        &mut self,
+        name: &str,
+        stage: osprey_ast::Stage,
+        operations: &[EffectOperation],
+        position: Option<Position>,
+    ) {
         for operation in operations {
             let mut messages = operation.modifier_errors(name, stage);
             if messages.is_empty() {

@@ -36,6 +36,7 @@ fn multishot_declarations_rejected_in_all_effect_flavors() {
             &[
                 "many",
                 "multishot continuations are not supported",
+                "Remove `many`",
                 "control",
             ],
         );
