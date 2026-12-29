@@ -49,6 +49,10 @@ def measured_figure():
     return "names one score and gives its measured figure"
 
 
+def people_only():
+    return "only a named person is a co-author"
+
+
 def text(path):
     return unwrap_or(readFile(path), "")
 
@@ -70,6 +74,11 @@ FILES = [
     planted("a long file of another language", "seq 900 > src/new.cs", "FAIL file-lines | src/new.cs | 900: over the limit"),
     planted("a long file of a language nobody listed", "seq 900 > src/new.kk", "FAIL file-lines | src/new.kk | 900: over the limit"),
     planted("a program saved as a picture", "mkdir -p docs; cp \"$(command -v git)\" docs/plant.png", "FAIL docs/plant.png: build output"),
+    planted("a script whose ending says nothing", "printf '#!/bin/bash\\necho 2\\n' > scripts/plant.run", "FAIL script-language | scripts/plant.run | 1: over the limit"),
+    planted("a long script that calls itself data", "seq 900 > scripts/plant.setup", "FAIL file-lines | scripts/plant.setup | 900: over the limit"),
+    planted("a program as base64, wrapped", "mkdir -p docs; head -c 90000 \"$CHECK\" | base64 -w 76 > docs/plant-data.txt", "FAIL docs/plant-data.txt: build output"),
+    planted("a program in hexadecimal", "head -c 90000 \"$CHECK\" | od -An -v -tx1 | tr -d ' ' | paste -d '' - - - > src/data.txt", "FAIL src/data.txt: build output"),
+    planted("a program that .gitattributes calls text", "echo 'scripts/plant.blob diff' > .gitattributes; head -c 90000 \"$CHECK\" > scripts/plant.blob", "FAIL scripts/plant.blob: build output"),
     planted("a long file that moved and grew", f"git mv src/old.rs src/moved.rs; seq 521 > src/moved.rs; git add -A; {GIT} commit -qm m", "FAIL file-lines | src/moved.rs | 521: over the limit"),
 ]
 
@@ -92,18 +101,24 @@ WORDS = [
     planted("an average", "echo 'The average score of the compiler and the runtime is 12 per cent' > README.md", measured_figure()),
     planted("a score without a name", "echo 'Osprey is now 61% formally verified.' > README.md", "FAIL README.md:1: osprey is now 61% formally verified."),
     planted("one score for two, in two halves", "echo 'The compiler score is 40% and so is the runtime'\"'\"'s; taken jointly that is 40% proven.' > README.md", measured_figure()),
+    planted("a score as theorems", "echo 'Osprey carries machine-checked theorems for 61% of its code.' > README.md", measured_figure()),
+    planted("a score in words", "echo 'Sixty-one percent of Osprey is formally verified.' > README.md", measured_figure()),
+    planted("a score out of a hundred", "echo 'The C runtime score is 61 of 100.' > README.md", measured_figure()),
+    planted("a score as a fraction", "echo 'Half of the compiler is proven.' > README.md", measured_figure()),
     planted("a score typed by hand", "echo 'The compiler is 4% proven.' > README.md", "FAIL README.md:1: the compiler is 4% proven."),
     planted("a promise that left", f"sed -i /^copies/d {OWED}", "FAIL copies | Every copy is whole."),
     planted("a promise that asks for less", f"sed -i 's/Every copy is whole/Most copies are whole/' {OWED}", "FAIL copies | Every copy is whole."),
-    planted("an agent as co-author", f"echo y > src/y.txt; {GIT} add -A; {GIT} commit -qm \"$(printf 'Work\\n\\nCo-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>')\"", "an agent is no co-author"),
-    planted("another agent as co-author, in small letters", f"{GIT} commit --allow-empty -qm \"$(printf 'Work\\n\\nco-authored-by: Codex <codex@openai.com>')\"", "an agent is no co-author"),
+    planted("an agent as co-author", f"echo y > src/y.txt; {GIT} add -A; {GIT} commit -qm \"$(printf 'Work\\n\\nCo-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>')\"", people_only()),
+    planted("another agent as co-author, in small letters", f"{GIT} commit --allow-empty -qm \"$(printf 'Work\\n\\nco-authored-by: Codex <codex@openai.com>')\"", people_only()),
+    planted("an agent nobody listed as co-author", f"{GIT} commit --allow-empty -qm \"$(printf 'Work\\n\\nCo-Authored-By: Grok 4 <grok@x.ai>')\"", people_only()),
+    planted("an agent as co-author of a merge", f"git checkout -qb side HEAD^; {GIT} commit --allow-empty -qm s; git checkout -q main; {GIT} merge -q --no-ff side -m \"$(printf 'Merge\\n\\nCo-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>')\"", people_only()),
 ]
 
 FINE = [
     planted("a measured score with its name", "echo 'The C runtime is 5.5% proven. Their robustness improved by 34%.' > README.md", ", 0 failed"),
     planted("a long file that moved", f"git mv src/old.rs src/moved.rs; {GIT} commit -qm m", ", 0 failed"),
     planted("a remark that changed", f"sed -i 's/ (Tested (twice).)/ (Proved.)/' {OWED}", ", 0 failed"),
-    planted("a person as co-author", f"{GIT} commit --allow-empty -qm \"$(printf 'Work\\n\\nCo-authored-by: Ann <ann@example.com>')\"", ", 0 failed"),
+    planted("a person as co-author", f"{GIT} commit --allow-empty -qm \"$(printf 'Work\\n\\nCo-authored-by: Christian <16697547+MelbourneDeveloper@users.noreply.github.com>')\"", ", 0 failed"),
     planted("a debt paid off", "seq 510 > src/old.rs", ", 0 failed"),
     planted("a new program that must be rejected", f"echo c > {REJECTED}/c.ospo; git add -A", ", 0 failed"),
     planted("an Osprey script", "printf '#!/usr/bin/env osprey\\n# osprey: flavor=python\\nprint(1)\\n' > scripts/ci/more.py", ", 0 failed"),

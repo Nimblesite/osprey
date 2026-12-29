@@ -24,10 +24,16 @@ MAX_WEB_LINE = 2000
 SCOPES = ["compiler", "runtime", " ir ", "language feature", "packages", "editor"]
 JOINED = ["together", "combined", "overall", "altogether", "average", "in total", "as a whole", "summed", "joint", " sum ", "both"]
 # A sentence that gives a share of proven code: `61% formally verified`, `score 87%`, `proven: 3%`.
-PROVEN = "(formally verified|verified|verification|proven|proved|proofs?|constructed|correct by construction|certified)\\b"
-CLAIM = f"[0-9.]+ ?% ?(of [^.%]{{0,60}})?(is |are |now |has |have |been |by |a |formal |formally |fully |machine-|mechanically )*{PROVEN}|\\b(scores?\\b|{PROVEN})[^.%]{{0,60}}[^-0-9.][0-9.]+ ?%"
+PROVEN = "\\b(verified|verification|proven|proved|proofs?|theorems?|constructed|correct by construction|certified|scores?)\\b"
+# A share, in figures or in words: `61%`, `sixty-one percent`, `61 of 100`, `half of the compiler`.
+WORDED = "(ten|eleven|twelve|teen|ty|one|two|three|four|five|six|seven|eight|nine|hundred)"
+SHARE = f"([0-9]|\\b[a-z-]*{WORDED}) ?%([^a-z0-9$]|$)|[0-9] ?(of|out of|in|/) ?(every )?(100|a hundred|ten|10)([^0-9.]|[.] |$)|\\b(half|thirds?|quarters?) of (osprey|the|its|all|every)\\b"
+# The people who may stand beside an author. Everybody else is refused, whatever the name.
+HUMANS = "<([0-9]+[+])?melbournedeveloper@users[.]noreply[.]github[.]com>"
+# How many lines of nothing but base64 or hexadecimal make a file a wrapped program.
+WRAPPED_LINES = 20
 # What is no code: prose, data, recorded answers and what a tool writes. Every other text file counts as code.
-NOT_CODE = "[.](md|mdx|mdc|txt|json|jsonl|ndjson|lock|patch|csv|vtt|svg|expectedoutput|expected|expectederror|rejected|tex|bib|yml|yaml|main|setup|part)$|(^|/)(expected|expectedoutput|program|input|LICENSE[^/]*)$"
+NOT_CODE = "[.](md|mdx|mdc|txt|json|jsonl|ndjson|lock|patch|csv|vtt|svg|expectedoutput|expected|expectederror|rejected|tex|bib|yml|yaml)$|^src/osprey/packages/deezl/(languages|src|tests)/.*[.](main|setup|part)$|(^|/)(expected|expectedoutput|program|input|LICENSE[^/]*)$"
 # A script by its ending, anywhere. A .js or .ts file is one unless it belongs to the editor extensions, the website or a grammar.
 SCRIPTS = "[.](py|sh|bash|zsh|fish|ps1|cmd|bat|rb|pl|awk|sed|jq|mjs|cjs|lua|tcl|php)$"
 PRODUCT_JS = "^src/toolchain/(vscode-extension/(client|test)|overwatch-vscode/(src|test)|website/(src|tests|lib))/|^src/toolchain/tree-sitter-osprey[^/]*/grammar|^src/osprey/"
@@ -103,11 +109,12 @@ def said(rows, message):
 def build_output():
     """[REPO-NO-ARTIFACTS] By name, by content (a binary that is no media) and by shape (minified, base64)."""
     named = output("built", f"git ls-files | {{ grep -E '{BUILT}' || true; }}")
-    binary = output("binary", f"git grep -I --name-only -e '' | sort > {WORK}/texts; git ls-files | while IFS= read -r f; do [ ! -s \"$f\" ] || [ -L \"$f\" ] || echo \"$f\"; done | sort | comm -23 - {WORK}/texts | {{ grep -vE '{MEDIA}' || true; }}")
+    binary = output("binary", f"{{ xargs -d '\\n' env LC_ALL=C grep -laP '\\x00' < {WORK}/regular || [ $? -eq 123 ]; }} | {{ grep -vE '{MEDIA}' || true; }}")
+    wrapped = output("wrapped", f"xargs -d '\\n' env LC_ALL=C awk 'FNR == 1 {{ n = 0 }} length < 40 {{ n = 0; next }} {{ gsub(/^[ \\t\"]+|[ \\t\",\\\\]+$/, \"\") }} length < 40 || /[^A-Za-z0-9+\\/=]/ {{ n = 0; next }} ++n == {WRAPPED_LINES} {{ print FILENAME }}' < {WORK}/regular")
     posing = output("posing", f"git ls-files | {{ grep -E '{MEDIA}' || true; }} | while IFS= read -r f; do [ ! -f \"$f\" ] || head -c 40 \"$f\" | grep -aq '^version https://git-lfs' || {{ [ \"${{f##*.}}\" = safetensors ] && [ \"$(head -c 9 \"$f\" | tail -c 1)\" = '{{' ]; }} || file -b --mime-type \"$f\" | grep -qE '{MEDIA_TYPES}' || echo \"$f\"; done")
     small = output("minified", f"git ls-files -z '*.js' '*.mjs' '*.cjs' '*.css' | xargs -0 awk 'length > {MAX_WEB_LINE} && !seen[FILENAME]++ {{ print FILENAME }}'")
     inline = output("base64", "{ git grep -nIE 'base64,[A-Za-z0-9+/]{2000}|[A-Za-z0-9+/=]{4000}' || true; } | awk -F: '{ text = $0; first = substr($3, 2, 1); gsub(first, \"\", $3); if (length($3) > 1000) print $1 \":\" $2 }'")
-    return said(listConcat(listConcat(listConcat(named, binary), posing), listConcat(small, inline)), "build output in git. Generate it while building and gitignore it [REPO-NO-ARTIFACTS]")
+    return said(listConcat(listConcat(listConcat(named, binary), listConcat(posing, wrapped)), listConcat(small, inline)), "build output in git. Generate it while building and gitignore it [REPO-NO-ARTIFACTS]")
 
 
 def numbered_ids():
@@ -147,18 +154,19 @@ def drop_first(items, n):
 def scores():
     """[PROOF-COVERAGE-SCORES] A published share of proven code names its one score and is the measured figure of it."""
     recorded = output("recorded", "jq -r '.projects.scores[][][].percent' coverage-thresholds.json")
-    sentences = "awk -F: '{ place = $1 \":\" $2 \":\"; line = tolower(substr($0, length(place) + 1)); gsub(/ ?per ?cent/, \"%\", line); gsub(/[*_`]/, \"\", line); n = split(line, part, /[.;] /); for (i = 1; i <= n; i++) print place \" \" part[i] \" \" }'"
-    rows = output("figures", f"{{ git grep -nIiE '[0-9] ?(%|per ?cent)' -- '*.md' '*.mdx' '*.njk' '*.html' ':!docs/plans' || [ $? -eq 1 ]; }} | {sentences} | {{ grep -E '{CLAIM}' || true; }}")
+    sentences = "awk -F: '{ place = $1 \":\" $2 \":\"; line = tolower(substr($0, length(place) + 1)); gsub(/https?:[^ )>]*/, \"\", line); gsub(/ ?per ?cent/, \"%\", line); gsub(/[*_`]/, \"\", line); n = split(line, part, /[.;] /); for (i = 1; i <= n; i++) print place \" \" part[i] \" \" }'"
+    rows = output("figures", f"git grep -nI -e '' -- '*.md' '*.mdx' '*.njk' '*.html' ':!docs/plans' | {sentences} | {{ grep -E '{SHARE}' || true; }} | {{ grep -E '{PROVEN}' || true; }}")
     bad = filterList(rows, lambda row: is_combined(without_place(row), recorded))
     return said(mapList(bad, lambda row: take(row, 220)), "a share of proven code names one score and gives its measured figure. No sum, no average, no figure typed by hand [PROOF-COVERAGE-SCORES]")
 
 
 def co_authors():
-    """No agent is a commit's co-author. Commits from before this file came in are pushed and stay."""
+    """Only a named person is a commit's co-author. Commits from before this file came in are pushed and stay."""
     since = "start=$(git log --format=%H --diff-filter=A -- scripts/ci/repo-rules.py | tail -1)"
-    log = "git log ${start:+^$start} HEAD ^origin/main --no-merges --format='%h %(trailers:key=Co-authored-by,valueonly,separator=%x3B)%x20%(trailers:key=Signed-off-by,valueonly,separator=%x3B)'"
-    rows = output("trailers", f"{since}\n{log} | {{ grep -iE '^[0-9a-f]+ .*(claude (opus|sonnet|haiku|fable|code)|anthropic|codex|openai|gpt|gemini|copilot|cursor|devin|glm|kimi|deepseek|\\[bot\\]| agent|osprey[a-z]+[0-9])' || true; }}")
-    return said(rows, "an agent is no co-author of a commit: take the trailer out")
+    log = "git log ${start:+^$start} HEAD ^origin/main --format='commit %h%n%B'"
+    trailers = "awk '/^commit [0-9a-f]+$/ { at = $2; next } { line = tolower($0) } line ~ /^[ >]*(co-authored-by|co-author|signed-off-by|assisted-by|generated-by) *:/ { print at \" \" line }'"
+    rows = output("trailers", f"{since}\n{log} | {trailers} | {{ grep -vE '{HUMANS}' || true; }}")
+    return said(rows, "only a named person is a co-author of a commit, never an agent: take the trailer out")
 
 
 def owed_lines(name, command):
@@ -202,9 +210,9 @@ def script_language(tree, files):
     so the marker counts where that check reads it: in the comments that open the file, and nowhere else."""
     marked = "awk 'FNR == 1 { open = 1 } open && /^[ \\t]*(#|$)/ { if ($0 ~ /^# ?osprey: flavor=python/) print FILENAME; next } { open = 0 }'"
     named = f"{{ grep -E '{SCRIPTS}' {files} || true; grep -E '[.](js|ts)$' {files} | grep -vE '{PRODUCT_JS}' || true; }} | {{ grep -vE '{MEASURED}' || true; }}"
-    unnamed = f"{{ grep -vE '[.][A-Za-z0-9_]+$' {files} | while IFS= read -r f; do [ -f \"$f\" ] && [ \"$(head -c 2 \"$f\" | tr -d '\\0')\" = '#!' ] && echo \"$f\"; done || true; }}"
+    by_line = f"while IFS= read -r f; do [ ! -f \"$f\" ] || [ -L \"$f\" ] || echo \"$f\"; done < {files} | xargs -d '\\n' env LC_ALL=C awk 'FNR == 1 && /^#! ?[/]/ && !/osprey/ {{ print FILENAME }}' | {{ grep -vE '{MEASURED}' || true; }}"
     osprey = f"{{ grep -E '[.]py$' {files} || true; }} | xargs -r -d '\\n' {marked} | sort"
-    rows = output("scripts", f"cd {tree}\n{osprey} > {files}.osprey\n{{ {named}; {unnamed}; }} | sort -u | comm -23 - {files}.osprey | sed 's/^/script-language | /; s/$/ | 1/'")
+    rows = output("scripts", f"cd {tree}\n{osprey} > {files}.osprey\n{{ {named}; {by_line}; }} | sort -u | comm -23 - {files}.osprey | sed 's/^/script-language | /; s/$/ | 1/'")
     return entries(rows)
 
 
@@ -283,7 +291,7 @@ def check():
 
 
 def answer():
-    ready = f"mkdir -p {WORK} && git rev-parse --verify --quiet origin/main > /dev/null && git ls-files > {WORK}/files && pwd > {WORK}/root"
+    ready = f"mkdir -p {WORK} && git rev-parse --verify --quiet origin/main > /dev/null && git ls-files > {WORK}/files && while IFS= read -r f; do [ ! -f \"$f\" ] || [ -L \"$f\" ] || echo \"$f\"; done < {WORK}/files > {WORK}/regular && pwd > {WORK}/root"
     if run(f"{ready} && [ -s \"{base()}.files\" ]") != 0:
         return "origin/main or target/rules-base is missing: git fetch origin main && make _rules-base, 1 failed"
     else:

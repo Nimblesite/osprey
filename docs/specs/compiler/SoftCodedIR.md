@@ -601,7 +601,7 @@ flowchart TD
 
 | Build Mode | CLI Flag | Soft-Coded Emitters & Hooks Allowed | Certificate Requirement | Proof Coverage Credit |
 | :--- | :--- | :--- | :--- | :--- |
-| **Strict Verified (Default for Verified Targets & Safe Hooks)** | *(default)* or `--verify-output=strict` | All compiler-level verified emitters & safe-mode lowering hooks | **Mandatory kernel-checked `EmissionCertificate` (Tier V1, V2, or V3) for 100% of emitted units.** Missing or failing proof → **hard compile error, zero artifact written.** | **Every certified unit counts toward the emitted IR score (`[PROOF-COVERAGE-EMITTER]`).** |
+| **Strict Verified (Default for Verified Targets & Safe Hooks)** | *(default)* or `--verify-output=strict` | All compiler-level verified emitters & safe-mode lowering hooks | **Mandatory kernel-checked `EmissionCertificate` (Tier V1, V2, or V3) for every emitted unit.** Missing or failing proof → **hard compile error, zero artifact written.** | **Every certified unit counts toward the emitted IR score (`[PROOF-COVERAGE-EMITTER]`).** |
 | **Unverified Prototype Target** | `--allow-unverified-target=<T>` | Target `<T>` without `TargetSemantics<T>` (banned in `--sandbox` & release CI) | Lifter/validator check if present; stamped `UNVERIFIED_TARGET` in `trusted.json` + loud warning | **Unverified** (excluded from verified numerator; counted in denominator) |
 | **Legacy Unsafe Raw Hooks** | `--unsafe` | `unsafe`-annotated raw hooks (`[TARGET-UNSAFE]`, banned in `--sandbox` & release CI) | Target syntax + boundary + native verifier only (`[TARGET-HOOK-CHECK]`); stamped `UNVERIFIED_OUTPUT_OVERRIDE` in `trusted.json` | **Unverified** for hooked units (`[TARGET-HOOK-RECORD]`) |
 
