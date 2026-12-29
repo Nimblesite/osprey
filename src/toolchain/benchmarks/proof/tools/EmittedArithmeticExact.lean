@@ -1,8 +1,8 @@
 /- ⚠️⚠️⚠️ IR PROOF, NOT COUNTED YET ⚠️⚠️⚠️
 
    Nothing in this file counts as a proof of Osprey, and nothing may cite it as one.
-   Why not yet: a theorem counts only when the score tool passes it and two agents have signed it
-   ([PROOF-GUARD-SIGNED]). `proof-coverage kinds` says for each theorem what is missing. -/
+   Why not yet: a theorem counts only when MutantKit passes it and two agents have signed it
+   ([PROOF-GUARD-SIGNED]). -/
 /- [IR-LEAN-SAFETY] [FAILURE-EXPLICIT] For every pair of `int` values, the code the compiler emits for `try (a + b)`,
    `try (a - b)`, `try (a * b)`, `try intDiv(a, b)` and `try (a % b)`
    (`src/osprey/examples/proof/safety/checked_arith.osp`) answers the exact number, or the right fault when there is

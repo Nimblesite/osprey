@@ -20,7 +20,7 @@
 🧬 **EVERY proof is exposed to [MutantKit](https://github.com/Nimblesite/mutantkit). No exceptions.** It changes the shipped code, and the proof has to fail. A proof that doesn't notice, or that can't be decided, is out until it is rewritten.
 
 - **The proof kernel stays the truth.** MutantKit fits [its spec](../language/0055-ProofKernelAndLeanBridge.md), [contracts](../language/0058-ContractsAndVerifiedCode.md) and [Datalog facts](../language/0059-CertifiedDatalogFacts.md), and never replaces or contradicts them.
-- **Not enforced yet:** CI runs MutantKit on no proof. This repository's own tools [break the code](#two-signatures-proof-guard-signed) of the signed ones. [What is missing](../../plans/tooling/mutation-testing.md).
+- 🚨 **No check in CI judges a proof yet.** MutantKit's job is not in, and the old score tool is deleted. Lean accepting a proof doesn't show that it is real, so a green build says nothing about any proof. [What is missing](../../plans/tooling/mutation-testing.md).
 
 ## Rules [PROOF-GUARD-RULES]
 
@@ -86,7 +86,7 @@ Every proof file has one line in [`manifest.txt`](../../../scripts/proof/proof-g
 | Kind | What the file is | Evidence |
 | --- | --- | --- |
 | `source` | Lean that ships: a package is built from this very file. | A file that uses it. |
-| `proof` | Theorems. They are explanatory until [a run promotes them](#what-a-proof-is-really-about-proof-guard-kind). | What they are held against: a `source` file, or the script that emits IR and checks them on it. For a file that is held against nothing, [the document that shows it](#explanatory-files-proof-guard-explains). |
+| `proof` | Theorems. They are [explanatory](#what-a-proof-is-really-about-proof-guard-kind) until they count. | What they are held against: a `source` file, or the script that emits IR and checks them on it. For a file that is held against nothing, [the document that shows it](#explanatory-files-proof-guard-explains). |
 | `replays` | A test, and no proof of the code: a model whose answers are compared with the real thing. It enters no score. | `table;test`, the table the model prints and the test that reads it. Or a script that runs the model and compares what it prints. Or `script;Printer.lean`, when another file prints the model's answers. |
 | `lemmas` | A library file: definitions and lemmas that other proofs stand on. | Its Lean module name. |
 | `kani` | Rust proof harnesses inside a shipped crate. | The crate's `Cargo.toml`. |
@@ -105,7 +105,7 @@ The runner is the make target or script that checks the proof in CI. It calls `p
 2. **Is it about the code?** The statement has to lead to the shipped module, or for `replays` to what the model prints. A theorem about a copy fails, even beside a real import. A theorem about a function that the printed table never runs fails too.
 3. **Does it say anything?** The guard takes the bodies of the shipped functions away and checks the theorem again. One that still holds, such as `f x = f x`, says nothing about the code.
 
-A theorem that fails the second or third question may stay only as a step in the proof of one that passes. A proof may not import a `tool`, a `fixture`, an explanatory or a `condemned` file, because nobody questions those. The guard prints each definition of a `source` file that no theorem speaks of as `UNPROVEN`, and those built on Lean's own `Float` functions, which it cannot look inside. That fails nothing, because a rule that every definition needs a theorem would ask for mirrors. The scores keep it in their total as unproven.
+A theorem that fails the second or third question may stay only as a step in the proof of one that passes. A proof may not import a `tool`, a `fixture`, an explanatory or a `condemned` file, because nobody questions those. The guard prints each definition of a `source` file that no theorem speaks of as `UNPROVEN`, and those built on Lean's own `Float` functions, which it cannot look inside. That fails nothing, because a rule that every definition needs a theorem would ask for mirrors. It stays in the total of the [scores](#scores-proof-guard-scores) as unproven.
 
 ### A file that runs code when it is loaded [PROOF-GUARD-RUNS]
 
@@ -121,7 +121,7 @@ Lean also works out the value of a tagged parser when it loads a file. A value c
 
 A `run_cmd` runs while Lean compiles the file and leaves nothing in the compiled one. It could make its own source look clean, or change an answer, a signature or the guard. Three things stand against it, and none is enough alone: the file is read before it is compiled, [Lean compiles it behind walls](#lean-behind-walls-proof-guard-contained), and [what comes out is compared with the source](#the-module-is-the-files-proof-guard-stated).
 
-`Compiles.lean` reads the file with Lean's own parser and runs none of it. In every gate and in the score tool, the `lean` and `lake` on the `PATH` are those in `scripts/proof/asked/`, which ask about each of our files right before the real Lean compiles it, imports first. It refuses:
+`Compiles.lean` reads the file with Lean's own parser and runs none of it. In every gate, the `lean` and `lake` on the `PATH` are those in `scripts/proof/asked/`, which ask about each of our files right before the real Lean compiles it, imports first. It refuses:
 
 - in every file, what runs on the spot: `run_cmd`, `run_elab`, `run_meta`, `run_tac`, `by_elab`, `#eval`, `#guard`, `#guard_msgs`, `initialize`, `unsafe`, `extern`, `native_decide`, `decide +native`, `bv_decide` and the names behind them (`reduceBool`, `ofReduceBool`, `RealWorld`, `unsafeBaseIO`), also inside a macro;
 - every attribute and every command that isn't on a short list of plain ones. So `@[implemented_by]`, `@[csimp]` and `@[export]` are out, and so is whatever a library adds next. Need another plain one? Add it to `plain` or `commands`, with its reason in the commit;
@@ -158,13 +158,13 @@ So a second process, `Stated.lean`, reads the source and works out what it defin
 - it has something that the source doesn't have and Lean doesn't make by itself, or an axiom of its own;
 - it imports something else.
 
-The `lean` of the gates and the score tool does this for every file but a `tool`, broken copies in `target/` included.
+The `lean` of the gates does this for every file but a `tool`, broken copies in `target/` included.
 
 **What still gets through:** the comparison reads the module's declarations. What a module hands to later files beside them, such as which lemmas `simp` uses, which instance comes first or what a notation means, is not compared, so code that gets past the list and the walls could still change how a later file is read. That a statement is worth proving is up to the two signers, as ever.
 
 ## What a proof is really about [PROOF-GUARD-KIND]
 
-**Every proof starts as explanatory. It counts only when the tool passes it, from zero, on every run, and [two agents have signed it](#two-signatures-proof-guard-signed).** Nobody types in what a proof is: there is no word for it in `manifest.txt`, and a line that has one fails. `proof-coverage kinds` reads the compiled theorems of the run and gives each one a type:
+**Every proof starts as explanatory. It counts only when [MutantKit](#every-proof-faces-mutantkit-proof-guard-mutantkit) passes it, from zero, and [two agents have signed it](#two-signatures-proof-guard-signed).** Nobody types in what a proof is: there is no word for it in `manifest.txt`, and a line that has one fails. A theorem is one of these:
 
 - **Generated (correct by construction):** shipped code is generated from the definition that it is about, for every input, and it becomes false when that code is broken.
 - **Real code:** it is about IR that the release really contains, for every input, and it becomes false when that IR is broken. Every function that the code calls is there too, not described.
@@ -172,94 +172,113 @@ The `lean` of the gates and the score tool does this for every file but a `tool`
 - **Real code for chosen inputs only:** it runs the code on inputs that somebody picked. It is a test, and no score counts it.
 - **Explanatory:** everything else, with the reason. A name, a comment or an import changes nothing.
 
-The first three pass the tool. A signed one is promoted, and so is a helper of a signed one. Then the file has to agree, and CI fails when it does not:
+Only the first three can be promoted. The file has to agree:
 
-- A file in which no theorem is promoted opens with a note, the one for what the file is. A proof over a `source` file, whose code is generated, says `CONSTRUCTED, NOT YET PROVEN`. A proof about emitted IR says `IR PROOF, NOT COUNTED YET`. Every other file says `FOR EXPLANATORY VALUE ONLY - CODE NOT CORRECT BY CONSTRUCTION`. A test of the score tool fails on a note that does not fit its file.
-- A file with a promoted theorem has no note. `proof-coverage kinds` puts `FOR EXPLANATORY VALUE ONLY - CODE NOT CORRECT BY CONSTRUCTION` on every theorem that is not promoted, in this file and in every other. No file with a note answers a line of `owed.txt`.
+- A file in which no theorem is promoted opens with a note, the one for what the file is. A proof over a `source` file, whose code is generated, says `CONSTRUCTED, NOT YET PROVEN`. A proof about emitted IR says `IR PROOF, NOT COUNTED YET`. Every other file says `FOR EXPLANATORY VALUE ONLY - CODE NOT CORRECT BY CONSTRUCTION`.
+- In a file with a promoted theorem, `FOR EXPLANATORY VALUE ONLY - CODE NOT CORRECT BY CONSTRUCTION` stands on every theorem that is not. No file with a note answers a line of `owed.txt`.
 - A `source` file and a `tool` hold no theorem at all.
 
 A theorem that is not promoted is handled by the [rules](#rules-proof-guard-rules). No score counts it, and no document may cite it as evidence.
 
-How it finds out:
+What the guard itself finds out:
 
-- **A file listed as a proof** goes through [the three questions](#what-lean-is-asked-proof-guard-audit) on its compiled theorems. When it passes, the guard writes `<Module>.answer` into the folder of the run: one line for each theorem, with the shipped functions it is about. One bad theorem leaves the whole file without an answer.
+- **A file listed as a proof** goes through [the three questions](#what-lean-is-asked-proof-guard-audit) on its compiled theorems. One bad theorem fails the whole file.
 - **A file listed as explanatory** never runs in CI, so the guard follows its imports, and theirs. They may lead only to Lean's own libraries and to other explanatory files. An import of a translated module, of a file that ships or of a proof fails, and so does an explanatory file inside a package that ships.
 
-`make _test_proof_guard` plants the fakes. A copy of the code marked as real gets no answer. Neither does a proof that names the real code and stays true without it, nor a file that hides one fake among good theorems. `cargo test -p osprey-proof-coverage` then shows that a theorem without an answer raises no score.
+## Scores [PROOF-GUARD-SCORES]
+
+🚨 **NOT MEASURED.** The tool that measured the scores is deleted, and nothing has taken over yet. `coverage-thresholds.json` keeps the last figures as floors that nobody may lower. They are no result of today. **Not measured is not 0%, and it is not the old figure either.**
+
+- **COMPILER** (share of its code) and **C RUNTIME** (share of its functions) have two scores each, [constructed and proven](#constructed-and-proven-proof-guard-constructed).
+- **IR** (share of the IR emitted for each [language feature](#language-features-proof-guard-features)) and **C RUNTIME, IR TO LEAN** (share of its functions) count what is proven on the emitted IR, for any input.
+- **The total is everything,** handwritten and special-case IR included. Code without a proof is unproven.
+- **Never add, average or mingle them.** A published figure names its score.
+- **Every run starts from zero.** No stored pass, and no figure typed by hand.
+- **A proof of one example program raises no score.** Neither do proofs for picked inputs, lines of Osprey packages, models and tests. Each has a count of its own.
+
+### Every input [PROOF-GUARD-ANY-INPUT]
+
+Only a theorem about every input can raise a score:
+
+- Every argument is a variable of its own. No argument is a chosen value, and no variable stands twice.
+- An integer argument ranges over `Int`, a flag over `Bool`.
+- Nothing is assumed about them, except that a 64-bit argument is a 64-bit number (`IsInt`).
+- The answer is one value, without "or", and is not a failed run.
+
+A function without parameters has one input, so a theorem about that one run covers it.
+
+### Language features [PROOF-GUARD-FEATURES]
+
+The features come from the compiler's own definitions, so a new one counts as unproven from its first day: every expression, statement, pattern and `select` operation in `src/toolchain/schemas/ast.td` that emits code, each operator once for each type it takes, and every built-in function. [`ir-features.txt`](../../../scripts/proof/ir-features.txt) ties a feature to a function whose emitted IR is that feature and nothing else.
+
+### Figures per project [COVERAGE-PER-PROJECT]
+
+`coverage-thresholds.json` in the root holds one node for each project: its test coverage `threshold`, and its `formal_verification` figures or, with the reason, `formal_verification_exempt`. An emitted-IR program can never be exempt. `projects.scores` holds the scores, each in a node of its own. [`coverage.td`](../../../src/toolchain/schemas/coverage.td) declares the shape.
+
+### The ratchet [PROOF-GUARD-RATCHET]
+
+A score only goes up from PR to PR. `scripts/ci/verify-threshold-ratchet.mjs` compares the file with `main` and fails on a lowered test threshold, a lowered score, a lowered figure once it has reached 30, a proven name that is gone, and a project that drops a figure. **It compares two versions of a file and measures nothing.**
+
+`unsigned_example_proofs` ([PROOF-GUARD-UNSIGNED-RECORD]) is what `main` recorded for 11 example programs before signatures existed: a percentage and 153 functions. Nobody signed the proofs behind it. It counts in no score, stays unchanged for explanatory value only, and is never to be shown as a score.
+
+### Emitters and targets [PROOF-GUARD-EMITTER]
+
+**Status:** specified, not built ([the targets plan](../../plans/targets/compile-targets-and-code-generation.md#target-model-and-emitters-target-plan)). Every emitter ([TARGET-EMIT](../compiler/Targets.md#emitter-contract-target-emit)) has its own IR score and its own floor.
+
+- **The table drives it.** The emitters come from the target table ([TARGET-MODEL-TABLE](../compiler/Targets.md#target-description-target-model)), and none is named in a tool. An external or user emitter ([SOFT-IR-COMPILER](../compiler/SoftCodedIR.md#53-mode-1--compiler-level-soft-coded-target-specification-soft-ir-compiler)) is measured the same way, by its lifter `lift_T` and its `EmissionCertificate` receipts ([TARGET-EXTERNAL-PROOF](../compiler/Targets.md#targets-outside-this-repository-target-external), [SOFT-IR-CERT](../compiler/SoftCodedIR.md#75-the-emissioncertificate-schema-soft-ir-cert)).
+- **One total lifter for each emitter** ([SOFT-IR-SEMANTICS-PKG](../compiler/SoftCodedIR.md#71-decentralized-semantic-contract-per-target-soft-ir-semantics-pkg)) says how large each function is and what it lifted, in the rows of [IR-LEAN-COVERAGE](IrToLean.md#what-was-translated-ir-lean-coverage) with one more field, the emitter.
+- **`[PROOF-GUARD-EMITTER-COMPLETE]` Nothing emitted is left out.** Every unit in the emitter's map must appear in the lifter's rows and in the certificate's `unitReceipts` ([SOFT-IR-CERT-COMPLETE](../compiler/SoftCodedIR.md#75-the-emissioncertificate-schema-soft-ir-cert)). One that is missing is an error.
+- **A proof counts for one emitter.** A proof about a function's LLVM IR says nothing about its WebAssembly or its GPU shader.
+- **Verified hooks count, `--unsafe` ones never do.** A safe-mode hook ([SOFT-IR-HOOK](../compiler/SoftCodedIR.md#55-mode-2--scoped-lowering-hooks-with-full-semantic-context-soft-ir-hook)) that passes the gate and holds a kernel-checked `UnitReceipt` counts. Tier V4 hooks and unverified targets are unproven ([TARGET-HOOK-RECORD](../compiler/Targets.md#output-hooks-target-hook), [SOFT-IR-GATE-MANDATORY](../compiler/SoftCodedIR.md#74-mandatory-gate-policy-soft-ir-gate-mandatory)).
+- **`[PROOF-GUARD-EMITTER-FLOOR]` One floor for each emitter.** The floor file has one scope for each shipped emitter: `ir` for LLVM, `wasm` for the direct emitter. An emitter without a scope is an error.
+- **`[PROOF-GUARD-EMITTER-ENTRY]` A new emitter does not lower the bar.** It lands with a floor equal to its measured figure, at least the lowest floor of the emitters that already exist.
 
 ## Two signatures [PROOF-GUARD-SIGNED]
 
-A theorem that passes the tool counts only when two agents have signed that it passes the three [rules](#rules-proof-guard-rules). Until then it is explanatory, which is no error. A run for the score neither checks nor breaks a file in which no theorem has two signatures, because nothing in it can count. Its own gate still has Lean check it. [`signatures.txt`](../../../scripts/proof/proof-guard/signatures.txt) has one line for each theorem and signer:
+A theorem counts only when two agents have signed that it passes the three [rules](#rules-proof-guard-rules). Until then it is explanatory, which is no error. [`signatures.txt`](../../../scripts/proof/proof-guard/signatures.txt) has one line for each theorem and signer:
 
 `proof file#theorem | function | signer | proof hash | code hash | break | input | lazy: break input | given: assumption = what makes it true, ... | proves: ... | valid: ...`
 
-- **Signer:** the id of the session that signs. The commit that adds the line has the same id, which is checked [while the pull request is open](#authors-and-squash-merges-proof-guard-authors). No session that wrote on the proof file or on the code may sign.
-- **Hashes:** what was signed. After a run of the check, `proof-coverage hashes` prints two for each theorem about a Lean source: of what the theorem says, and of every shipped definition it speaks of, both as Lean holds them. The signature is void once either changes, and nothing beside them voids it. The hashes of the two whole files do as well, and are the only ones for compiled code. A comment changes no hash.
-- **Break:** a patch in `signed-breaks/` that changes the shipped code and nothing else. The broken code has to compile. In a Lean source the patch belongs to the definition that it changes, wherever that stands: of the lines around the change only those of the same definition have to fit.
-- **Input:** the arguments for which the break changes the answer, such as `23456 7`. Where the claim is about calls one after the other, no sample hits a state and a list of calls, so the signature lays out every input of the claim in order: a number for each field, a flag as 1 or 0, a choice as the number of its constructor from zero, and a list as its length and then its items.
-- **Lazy:** a second patch and input: wrong code that stays inside every limit, such as a capacity that is always the largest one. The tool can't guess it, so the signer writes it.
-- **Given:** each [assumption](#assumptions-proof-guard-assumes) and what makes it true, `fits = src/a.c#check`, or `none`. The signer has read that check in the shipped code. It has to be what this run found.
+- **Signer:** the id of the session that signs. The commit that adds the line has the same id. No session that wrote on the proof file or on the code may sign.
+- **Hashes:** what was signed: what the theorem says, and every shipped definition it speaks of, both as Lean holds them. The signature is void once either changes. For compiled code they are the hashes of the two whole files.
+- **Break:** a patch in `signed-breaks/` that changes the shipped code and nothing else. The broken code has to compile. All patches for one theorem make different code, and at least one `break` changes the answer for an ordinary input: no 0, 1, -1, power of two or end of a type.
+- **Input:** the arguments for which the break changes the answer, such as `23456 7`. Where the claim is about calls one after the other, it lays out every input of the claim in order: a number for each field, a flag as 1 or 0, a choice as the number of its constructor from zero, and a list as its length and then its items.
+- **Lazy:** a second patch and input: wrong code that stays inside every limit, such as a capacity that is always the largest one.
+- **Given:** each [assumption](#assumptions-proof-guard-assumes) and what makes it true, `fits = src/a.c#check`, or `none`. The signer has read that check in the shipped code.
 - **Proves and valid ([PROOF-GUARD-COMMENT]):** the signer's comment, in their own words. `proves:` says what holds for the shipped code. `valid:` says why: what links it to the code, which break falsifies it, which junk code it catches, and what backs each assumption. A signature without them, or in the words of the other signer, is void.
 
-A line without one of these fields stops the run. A check that can't be decided has failed.
+**Every run applies both signers' breaks again.** The function has to give another answer for the input, and the theorem has to be false on the broken code. A proof that merely stops compiling shows nothing, because a harmless change does that too. **No run does this yet:** it needs MutantKit's job.
 
-### Authors and squash merges [PROOF-GUARD-AUTHORS]
-
-Every pull request is squashed, so none of its commits is on `main` afterwards. No signature here needs one from before a squash. What has to last is in two files on `main`:
-
-- `signatures.txt` has the hashes, the signer, the breaks and the comment of each signature.
-- [`authors.txt`](../../../scripts/proof/proof-guard/authors.txt) has every session that wrote on a proof file or on the code it is about. `proof-coverage authors` writes it from the commits of the open pull request. It adds sessions and never takes one away. `unknown` stands there for a file that no commit named a session for, and it stays when somebody writes on the file later: nobody can show then that a signer didn't write it, so no signature about it counts.
-
-| When | What is checked |
-| --- | --- |
-| Every run, on `main` too | The hashes fit the proof and the code. Every break is applied again, and the signature is void unless it still falsifies what was signed. The signer is not in `authors.txt` for the proof or its code, and no commit on `main` or in the change that touched them names the signer. A signature about a file that `authors.txt` leaves out is void. |
-| While the pull request is open | A line that `main` doesn't have was brought by a commit of its signer. Changing one character of an old line makes it a new line. Every session with a commit on a proof or its code is in `authors.txt`, and nobody whom `main` had there is gone. Otherwise the check fails, and the change doesn't merge. |
-
-**What `main` alone can't show after the squash:** that the signer's own session committed the line, and that `authors.txt` is complete for a commit whose squash named nobody. Both rest on the check that the pull request had to pass, because the commits that showed it are gone. Whoever can push to `main` without that check can forge both. The hashes and the breaks rest on nothing of the kind, because every run works them out again. A session id was only ever a claim.
-
-The message of a squash merge is the text of the pull request, so a session that the text names is an author of every file in it. Whoever opens a pull request that changes a proof or its code can't sign for it.
-
-When `origin/main` is unknown, no line is taken as checked before, and every one needs a commit of its signer.
-
-## Useless code [PROOF-GUARD-VACUOUS]
-
-Every run makes the shipped functions that a theorem speaks of [useless or deaf](ProofCoverage.md#broken-code-proof-coverage-broken), one at a time and several at once. That includes the ones in its assumptions and the ones behind other definitions. **The theorem has to become false every time, by itself.** What another theorem notices doesn't help it, and neither does a signature. When Lean can't work out one of the answers, it counts for nothing. A theorem that names shipped code inside a type of its proof file counts for nothing, because no useless copy can reach it there. A function that gives one answer by right, such as `x && false`, is made useless only together with others. So a theorem about one such function counts for nothing, and one that joins the cases of an operator can count. For a proof about a Lean source, Lean also tries every mix ([PROOF-GUARD-MIXES]): each shipped function and constant that the statement names, also inside a definition of the proof file, stays as it ships, answers 0, 1, -1, 2147483647, a flag or nothing, hands back what it was given, or answers a number or text that stands in its own body, in the shipped code that it calls or in the statement. It also always takes one side of an `if` or a `match`, always ends in the same place, or always gives an answer that the shipped function gives to one of 24 samples. So `right, or refused` is refused, however the code makes up its refusal: code that always refuses meets it. A copy counts for nothing only when Lean proves that it answers what the shipped function answers. Functions that no part of an `and` names together can't affect each other, so each such group gets every mix there is. Where that is more than 100,000, it gets every mix of the constants and inputs, each copy that is taken from the code with the rest as it ships, and all functions with their answers to one sample. Where even the constants and inputs make more, the theorem counts for nothing. The copies taken from the code are not made for emitted IR yet. So does one whose check runs out of time. Theorems that each say a part of a rule have to become one. `proof-coverage kinds` names each useless copy that one accepts.
-
-## How a signature is checked
-
-A signature is no stored result. [`signed-breaks.sh`](../../../scripts/proof/signed-breaks.sh) applies both patches in every run. The function has to give another answer for the input, and the theorem has to be false on the broken code for the numbers of that same input, in whatever order it takes them. No other input is tried. A proof that merely stops compiling shows nothing, because a harmless change does that too.
-
-All these patches make different code, and at least one `break` changes the answer for an ordinary input: no 0, 1, -1, power of two or end of a type. The width that a function over words takes first is no operand and may be 64. For a function that takes nothing, one ordinary number in the state that it works on is enough. A function that takes only flags has no ordinary input, so its two breaks have to change the answer for different flags. The tool reads the types from the function.
-
-**Likely mirrors ([PROOF-GUARD-RESTATES]):** `Audit.lean` puts the bodies of the code in place of its names and tries to close each theorem by `rfl`, or by nothing but its assumptions and the lemmas that turn a `Bool` into a statement and a machine integer into the number it holds. A theorem that spells out what one function answers to any input gets more: every case of its flags and of its `if`s, and all that `simp` knows. One that closes is flagged. A flagged theorem counts only when both signatures end with `| adds: <what the theorem says that the code does not>`. The flag is a hint, not a verdict: a mirror that needs one more lemma escapes it, so auditors still refuse what they find.
-
-**Before you push:** commit your signatures and run [`check-signatures.sh`](../../../scripts/proof/check-signatures.sh). It does with each new one what a complete run does, and names every one that a run would reject, with the reason.
-
-### Assumptions [PROOF-GUARD-ASSUMES]
-
-A theorem that assumes what the shipped code is not shown to check scores zero, however many have signed it. `Audit.lean` lists each assumption of a theorem, also one behind a definition of the proof files, in one part of an `∧` or anywhere in the type of an argument, such as `Fin 9` or `List (Fin 9)`. A whole map of `sorted_map.lean` is none, because the generated Rust holds it in a `BTreeMap`, whose own type keeps the names in order. One inside the claim is listed under the name `claim`: `n < 9 → …` below an `id`, an `∃` or an `↔`, and every `∨`, `if`, `match` or denied `∧` of which one part speaks of the code and another doesn't. Two with one name are numbered, `claim 1` and `claim 2`, and each needs a line of its own. The author names what makes it true in the comment above the theorem, on a line `Given <assumption>: <theorem>` or `Given <assumption>: <path>#<function>`. Only an assumption that says itself that a rule of the shipped code answers `true` may rest on that rule, and it needs no line. The score tool refuses the theorem when an assumption names:
-
-- nothing
-- a function that the file does not define, or that is in a test or anything else that does not ship
-- a theorem that this run did not find to be about shipped code, that stands on this one, or whose own assumptions fail here
-- a rule that no shipped code calls
-
-The `given:` field of a signature has to say the same, so a `Given` line that changes later voids it. **Not checked:** whether the named check really makes the assumption true. The signers judge it.
-
-**Inputs left out ([PROOF-GUARD-HOLES]):** `(n < 9 ∧ f n = n + 1) ↔ n < 9` and `f (min n 9) = min n 9 + 1` hold for every `n` and say nothing about 10. No list of such shapes is complete, so `Holes.lean` tries it out on every proof about a Lean source. For each input of each definition that a theorem names, it takes one number of every size, from 10 to 2^62. The statement decides which numbers, so nobody can write a theorem around them. The definition then answers wrongly for that one number and for nothing else. When the listed assumptions hold and no wrong answer makes the theorem false, or the theorem never runs the definition on any number of that size, it has a hole:
-
-- A break of that definition no longer counts as noticed by the theorem. A theorem that notices no other break scores zero, and its line says which input it leaves out.
-- A break of a definition that the theorem doesn't name counts only when the theorem has no hole.
-
-The run writes `undecided` when Lean can't work out the claim for such a number, or not within a minute for each definition. **That counts as a hole:** nobody knows what the theorem says there. It writes `elsewhere` when the definition only runs on something that the claim binds itself, such as each cell of a list. That is no refusal, and whoever signs such a theorem has to check by hand that it leaves no input out.
+**Likely mirrors ([PROOF-GUARD-RESTATES]):** a theorem that closes by nothing but putting the code in place of its name probably only repeats it. It counts only when both signatures end with `| adds: <what the theorem says that the code does not>`.
 
 **Refused:** a line `# refused: <namespace>: <theorem>, <theorem>: <why>` in the same file takes a theorem out for good, whoever signs it. An auditor writes one for a theorem that breaks the third [rule](#rules-proof-guard-rules). Every break of the code makes a mirror false, so no break can find it. `tree_add_iff` was one: the code says `(groupInSet || parentInSet) && !isSelf && !alreadyInSet`, and the theorem said that it is true exactly when those same conditions hold. A function whose only theorem is refused is unproven.
 
-**Limits:**
+**A session id in a commit is only a claim.** It stops careless and stale signatures, not somebody who sets out to lie. The breaks carry the weight.
 
-- A session id in a commit is only a claim. It stops careless and stale signatures, not somebody who sets out to lie. The breaks and the tool's own checks carry the weight.
-- The tool applies breaks of code that is generated from Lean, and of the C runtime ([`signed-breaks-compiled.sh`](../../../scripts/proof/signed-breaks-compiled.sh)). A signature under a theorem about one example program is void, because such a theorem raises no score. The one exception is a function that `ir-features.txt` ties to a [language feature](ProofCoverage.md#language-features-proof-coverage-features): there the patch changes one source file of the compiler under `src/toolchain/crates`, the tool builds that broken compiler ([`broken-compiler.sh`](../../../scripts/proof/broken-compiler.sh)), and what it emits for the same program has to make the theorem false. The signature names the function with its types, as `ir-features.txt` does: `less(i64,i64)`.
-- For C, the broken copy is compiled with the release build's own command and this machine's clang. The Linux and Windows release builds use that clang too (`OSPREY_RUNTIME_CC`, set by [`install-tools.sh`](../../../scripts/ci/install-tools.sh)); the Windows archives are built on Linux by `make _runtime_windows`. The macOS build uses Apple's clang, so a theorem about this IR is not yet one about those files. A line of `compiled-proofs.txt` can say `windows`: this clang then compiles the object for that release, with the headers of MSYS2. Such a theorem can be signed, and it adds nothing to the C runtime's score. Which compiler built the published archives is in [`release-builds.txt`](../../../scripts/proof/release-builds.txt).
+### Authors and squash merges [PROOF-GUARD-AUTHORS]
+
+Every pull request is squashed, so none of its commits is on `main` afterwards. What has to last is in two files on `main`: `signatures.txt`, and [`authors.txt`](../../../scripts/proof/proof-guard/authors.txt) with every session that wrote on a proof file or on the code it is about. Whoever changes one of those files adds their session there, and never takes one away. `unknown` stands for a file that no commit named a session for, and it stays: nobody can show then that a signer didn't write it, so no signature about it counts.
+
+The message of a squash merge is the text of the pull request, so a session that the text names is an author of every file in it. Whoever opens a pull request that changes a proof or its code can't sign for it.
+
+**Nothing in CI checks either file yet.** MutantKit's job has to: a line that `main` doesn't have was brought by a commit of its signer, every session with a commit on a proof or its code is in `authors.txt`, and nobody whom `main` had there is gone. After the squash those commits can't be seen any more, so it has to be checked while the pull request is open.
+
+### Assumptions [PROOF-GUARD-ASSUMES]
+
+A theorem that assumes what the shipped code is not shown to check scores zero, however many have signed it. The author names what makes an assumption true in the comment above the theorem, on a line `Given <assumption>: <theorem>` or `Given <assumption>: <path>#<function>`. An assumption fails the theorem when it names:
+
+- nothing
+- a function that the file does not define, or that is in a test or anything else that does not ship
+- a theorem that is not about shipped code, that stands on this one, or whose own assumptions fail
+- a rule that no shipped code calls
+
+One inside the claim is an assumption too, such as `n < 9 → …` below an `∃` or an `↔`. The `given:` field of a signature has to say the same as the `Given` line. Whether the named check really makes the assumption true is for the signers to judge.
+
+**Inputs left out ([PROOF-GUARD-HOLES]):** `(n < 9 ∧ f n = n + 1) ↔ n < 9` and `f (min n 9) = min n 9 + 1` hold for every `n` and say nothing about 10. Such a theorem has a hole, and what can't be decided counts as one.
+
+### Which build a proof is about [PROOF-GUARD-RELEASE]
+
+[`compiled-proofs.txt`](../../../scripts/proof/compiled-proofs.txt) says for each proof about compiled code which object or program is compiled, and which functions of it are translated. For C, that is the release build's own command and this machine's clang. The Linux and Windows release builds use that clang too (`OSPREY_RUNTIME_CC`, set by [`install-tools.sh`](../../../scripts/ci/install-tools.sh)); the Windows archives are built on Linux by `make _runtime_windows`. The macOS build uses Apple's clang, so a theorem about this IR is not yet one about those files. Which compiler built the published archives is in [`release-builds.txt`](../../../scripts/proof/release-builds.txt).
 
 ## The library under the proofs [PROOF-GUARD-LEMMAS]
 
@@ -325,7 +344,7 @@ A weak claim is never signed. If a signed one turns out to be weak, its signatur
 
 ## Waiting files [PROOF-GUARD-WAITING]
 
-A definition that shipped code can still be generated from, but isn't yet, waits in `src/toolchain/benchmarks/proof/waiting/`. Nothing there can count, not even with signatures: the build fails when the manifest lists one, and no score reads the folder. The score table prints how many there are, outside every score.
+A definition that shipped code can still be generated from, but isn't yet, waits in `src/toolchain/benchmarks/proof/waiting/`. Nothing there can count, not even with signatures: the build fails when the manifest lists one, and no score may read the folder.
 
 Each file opens with the explanatory note and says `Would generate: <path>#<function>`. When its code is generated, it moves out.
 
@@ -348,13 +367,10 @@ A model needs a comparison before it needs a theorem. Print its answers, compare
 
 **The tool is a filter, not a judge.** It throws out fakes that it knows how to catch. What passes is not real for that reason: the two signers decide.
 
-- **Useless code that nobody thought of.** It tries the kinds of [useless code](#useless-code-proof-guard-vacuous) on its list and no others.
-- **A mirror in other words.** It flags a claim that restates the code, and a signer then says what it adds. A mirror that needs one more lemma isn't flagged at all.
+- **Useless code.** A theorem that stays true when several functions do nothing together, or that only repeats the code, can pass. Finding those is MutantKit's job.
 - **How often it is wrong.** The planted fakes are our own, so they give no accuracy. Nobody has measured how many fakes it misses, or how many honest proofs it refuses.
 - **A tactic of the shared library.** A file that runs code is refused, both [when it is loaded](#a-file-that-runs-code-when-it-is-loaded-proof-guard-runs) and [while Lean compiles it](#a-file-that-runs-code-while-lean-compiles-it-proof-guard-compiles), but a lemma file may write a tactic with `elab`, and Lean runs that tactic for each proof that uses it, [behind walls](#lean-behind-walls-proof-guard-contained). Nothing checks what else it does: a reader has to. The same holds for a `tool`.
-- **Emitted IR.** The copies that are taken from the code (one side of a branch, the code's own answer to a sample) and the search for left-out inputs are only made for proofs about a Lean source.
-- **What a score run skips.** A file without two signatures on one claim isn't checked there, and the table then says that its file couldn't be checked.
-- **Whether a theorem says enough.** A theorem about one input passes when it is true of the real code. [The emitted IR score](ProofCoverage.md#every-input-proof-coverage-any-input) refuses it, but whether a theorem for every input says the right thing is for a reader to judge.
+- **Whether a theorem says enough.** A theorem about one input passes when it is true of the real code. It [raises no score](#every-input-proof-guard-any-input), but whether a theorem for every input says the right thing is for a reader to judge.
 - **Whether a comparison is a good one.** For `replays` it checks that a script runs the model or that a test reads its table. How many cases are compared, and whether a wrong model fails, is up to the script. The scripts in this repository plant mistakes to show that.
 - **Whether the statement is the one that matters.** The guard sees that a theorem depends on the real code. It can't see that the theorem says something useful, or that its words match the sentence in a document.
 - **Mistakes in what is trusted.** A wrong rule in the generator, in the IR translator or in the meaning given to an instruction makes a proof look tied to code that behaves differently.
@@ -365,4 +381,4 @@ A model needs a comparison before it needs a theorem. Print its answers, compare
 
 ## Tests [PROOF-GUARD-TESTS]
 
-`make _test_proof_guard _test_score_tool` plants fakes and expects each one to be refused for its own reason: `proof-guard.test.sh` in a small repository, for the list and the documents, `audit.test.sh` in compiled Lean modules, for the three questions, and, by the second target, `own-check.test.sh` in a small repository that ships code generated from Lean, for the breaks and the inputs left out. An honest proof beside each group has to pass.
+`make _test_proof_guard` plants fakes and expects each one to be refused for its own reason: `proof-guard.test.sh` in a small repository, for the list and the documents, `audit.test.sh` in compiled Lean modules, for the three questions, and `asked.test.sh` in a small repository that ships generated code, for the files that run code and the modules that aren't their file's. An honest proof beside each group has to pass. The fakes that only a broken copy of the code can find are [MutantKit's own tests](https://github.com/Nimblesite/mutantkit/tree/main/tests/crusher).

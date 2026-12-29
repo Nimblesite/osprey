@@ -35,9 +35,10 @@
 - 📜 The proof is the spec: code that doesn't match it has a bug. [Which proofs stay and which go](docs/specs/tooling/ProofGuard.md#rules-proof-guard-rules)
 - 🧬 EVERY proof is exposed to [MutantKit](https://github.com/Nimblesite/mutantkit), no exceptions: fails or can't be decided → out ([PROOF-GUARD-MUTANTKIT](docs/specs/tooling/ProofGuard.md#every-proof-faces-mutantkit-proof-guard-mutantkit))
 - 🏭 Whatever Osprey's proof kernel can verify MUST be verified, even if it takes longer: generated from a proven definition where possible, else proven on the emitted IR ([CORRECT-BY-CONSTRUCTION](docs/specs/tooling/MathToCode.md#correct-by-construction-correct-by-construction))
-- 🧮 Always name the [score](docs/specs/tooling/ProofCoverage.md#the-two-scores-proof-coverage-scores). ❌ Add or average scores, ❌ count one example program's proof in any
+- 🧮 Always name the [score](docs/specs/tooling/ProofGuard.md#scores-proof-guard-scores). None is measured now: never quote an old one as today's. ❌ Add or average scores, ❌ count one example program's proof in any
 - ✍️ A proof counts only when the tool passes it and [two agents have signed it](docs/specs/tooling/ProofGuard.md#two-signatures-proof-guard-signed)
-- 📈 Scores are measured, never typed, and [only go up](docs/specs/tooling/ProofCoverage.md#the-ratchet-proof-coverage-ratchet). Added a proof → `make -C src/osprey/examples/proof proof-coverage-record`. Counts must [match the gates' runs](docs/specs/tooling/ProofCoverage.md#accuracy-the-measure-agrees-with-the-proof-runs-proof-coverage-crosscheck)
+- 📈 Scores are measured, never typed, and [only go up](docs/specs/tooling/ProofGuard.md#the-ratchet-proof-guard-ratchet). ❌ Lower or delete a recorded one
+- 🚨 [No check in CI judges a proof](docs/specs/tooling/ProofGuard.md#every-proof-faces-mutantkit-proof-guard-mutantkit) until MutantKit's job is in: green says nothing about proofs
 - 🔗 Tie each proof file to its shipped code in [`manifest.txt`](scripts/proof/proof-guard/manifest.txt). A document that says "proved" names a tied proof ([PROOF-GUARD](docs/specs/tooling/ProofGuard.md#proof-guard-proof-guard)). Check: `make _ci-contracts`
 - 🗑 A fake proof goes, with every claim that rested on it
 - ⚖ A check that runs a model beside real code is a test, never a score. Keep it only if it runs on what the compiler really does and catches a bug ordinary tests miss

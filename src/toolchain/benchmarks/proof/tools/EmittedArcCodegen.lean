@@ -1,8 +1,8 @@
 /- ⚠️⚠️⚠️ IR PROOF, NOT COUNTED YET ⚠️⚠️⚠️
 
    Nothing in this file counts as a proof of Osprey, and nothing may cite it as one.
-   Why not yet: a theorem counts only when the score tool passes it and two agents have signed it
-   ([PROOF-GUARD-SIGNED]). `proof-coverage kinds` says for each theorem what is missing. -/
+   Why not yet: a theorem counts only when MutantKit passes it and two agents have signed it
+   ([PROOF-GUARD-SIGNED]). -/
 /- [IR-LEAN-ARC-CODEGEN] [GC-ARC-PERCEUS] Theorems about the LLVM IR the Osprey
    compiler actually emits under `--memory=arc` for `single_owner.test.osp`.
    `EmittedArcCodegenMod` is generated on every run by

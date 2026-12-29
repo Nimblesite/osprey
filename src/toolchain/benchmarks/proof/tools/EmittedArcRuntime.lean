@@ -1,8 +1,8 @@
 /- ⚠️⚠️⚠️ IR PROOF, NOT COUNTED YET ⚠️⚠️⚠️
 
    Nothing in this file counts as a proof of Osprey, and nothing may cite it as one.
-   Why not yet: a theorem counts only when the score tool passes it and two agents have signed it
-   ([PROOF-GUARD-SIGNED]). `proof-coverage kinds` says for each theorem what is missing. -/
+   Why not yet: a theorem counts only when MutantKit passes it and two agents have signed it
+   ([PROOF-GUARD-SIGNED]). -/
 /- [IR-LEAN-ARC] [GC-ARC-PERCEUS] The Perceus ARC runtime, compiled with
    inlining off. `EmittedArc` is generated on every run by `scripts/proof/arc-ir-lean.sh`
    from `src/toolchain/compiler/runtime/memory_arc.c` as clang compiles it

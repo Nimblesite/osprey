@@ -4,11 +4,11 @@
 
 **Priority:** P0 (CI critical path & timeout risk — `Tests: proof kernel and emitted IR (ownership runtime, safety)` in [run 47617749200 / job 145983378898](https://github.com/Nimblesite/osprey/actions/runs/47617749200/job/145983378898) took **23m 28s** against a 25m timeout ceiling).
 **Status:** Plan only (not yet implemented).
-**Contracts:** [spec 0055](../../specs/language/0055-ProofKernelAndLeanBridge.md) · [IR-LEAN](../../specs/tooling/IrToLean.md) · [PROOF-COVERAGE-RATCHET](../../specs/tooling/ProofCoverage.md) · [CI reliability](../delivery/ci-reliability.md).
+**Contracts:** [spec 0055](../../specs/language/0055-ProofKernelAndLeanBridge.md) · [IR-LEAN](../../specs/tooling/IrToLean.md) · [PROOF-GUARD-RATCHET](../../specs/tooling/ProofGuard.md#scores-proof-guard-scores) · [CI reliability](../delivery/ci-reliability.md).
 
 ## Goal
 
-Cut emitted-IR and proof-kernel CI critical-path wall time from **22+ min to ≤5 min** and cut total proof GitHub Actions runner-minutes by **≥70%**, while keeping **100%** of kernel soundness guarantees, all three checker backends (`gc`, `arc`, `wasm32`), all LLVM IR mutation rejections, and the `[PROOF-COVERAGE-RATCHET]` floor intact (zero weakened checks, zero raised timeouts).
+Cut emitted-IR and proof-kernel CI critical-path wall time from **22+ min to ≤5 min** and cut total proof GitHub Actions runner-minutes by **≥70%**, while keeping **100%** of kernel soundness guarantees, all three checker backends (`gc`, `arc`, `wasm32`), all LLVM IR mutation rejections, and the `[PROOF-GUARD-RATCHET]` floor intact (zero weakened checks, zero raised timeouts).
 
 ## Measured Baseline (PR #489, run `47617749200`, 2026-12-06)
 
@@ -63,7 +63,7 @@ All 8 proof jobs started concurrently at `06:31:05Z` on 4-vCPU `ubuntu-latest` r
 - [ ] **[PROOF-PERF-CI-SHARDS] Rebalance `.github/workflows/ci.yml` proof shards by measured p95 runtime.**
   - Split `emitted IR (ownership runtime, safety)` into separate shards (or pack `fiber` + `ARC runtime` together at ~6m and give `ownership-runtime` and `safety` their own shards) so no single proof job exceeds 8–10 min p95 even before kernel optimizations.
   - Lower `timeout-minutes` on proof jobs to `1.5×` the new measured max per [ci-reliability.md](../delivery/ci-reliability.md).
-  - Acceptance: Every proof shard completes in ≤8 min on `ubuntu-latest`, and the proof-coverage cross-check (`Tests: formal verification coverage`) still verifies exact theorem counts against `formal_verification` in `coverage-thresholds.json`.
+  - Acceptance: Every proof shard completes in ≤8 min on `ubuntu-latest`.
 
 ---
 
@@ -88,7 +88,7 @@ All 8 proof jobs started concurrently at `06:31:05Z` on 4-vCPU `ubuntu-latest` r
 
 - [ ] **[PROOF-PERF-BUDGET-GATE] Add deterministic proof-work regression budgets.**
   - Add a deterministic test (in `osprey-cli` or `scripts/proof/`) asserting upper bounds on **work units** (parsed declaration count per gate, WHNF/reduction steps on a representative emitted-IR theorem, and `lean4export` invocations per gate) — never flaky wall-clock assertions.
-  - Verify `make -C src/osprey/examples/proof proof-coverage` matches `formal_verification` in `coverage-thresholds.json` with zero lost proofs (`[PROOF-COVERAGE-RATCHET]`, `[PROOF-COVERAGE-CROSSCHECK]`).
+  - No recorded figure in `coverage-thresholds.json` is lowered (`[PROOF-GUARD-RATCHET]`).
   - Acceptance: CI fails if a future change reintroduces redundant per-theorem environment replays or super-linear reduction blowup, and total PR proof wall time stays ≤5 min.
 
 ## Error-model replay

@@ -14,7 +14,7 @@ pub(crate) fn lost(before: &Tree, now: &Tree, moved: &Moved) -> Vec<String> {
     let new: BTreeMap<&str, &str> = moved.iter().map(|(new, old)| (&**old, &**new)).collect();
     let mut fresh = fresh(before, now, moved);
     let subjects = Subjects::of(before, now, moved);
-    let mut twins = twins(before, now, &new, &mut fresh);
+    let mut twins = twins(missing(before, now, &new), &mut fresh);
     let mut lost: Vec<String> = cut(before, now, moved, &subjects).collect();
     for ((file, name), asked) in &before.tests {
         let place = new.get(file.as_str()).map_or(file.as_str(), |new| *new);
@@ -49,12 +49,9 @@ type Way = fn(&str, &Asked, &str, &Asked) -> bool;
 
 /// The new test that each lost one has become: of the same name in another place, or else of the same claims.
 fn twins<'t>(
-    before: &'t Tree,
-    now: &'t Tree,
-    new: &BTreeMap<&str, &str>,
+    mut gone: Vec<(&'t (String, String), &'t Asked)>,
     fresh: &mut Fresh<'t>,
 ) -> BTreeMap<(&'t String, &'t String), &'t Asked> {
-    let mut gone = missing(before, now, new);
     let mut found = BTreeMap::new();
     let ways: [Way; 2] = [
         |name, _, new, _| own(new) == own(name),
@@ -80,7 +77,7 @@ fn kept<'t>(
 ) -> Option<String> {
     let left = match owed {
         Owed::Nothing => return None,
-        Owed::Rest(_) => rest(file, left, fresh),
+        Owed::Rest(_) => rest(file, owed.of(asked), left, fresh),
         Owed::All => left,
     };
     match left {
@@ -89,10 +86,21 @@ fn kept<'t>(
     }
 }
 
-/// What is left of a test that some of its functions are gone for: it stays, under another name too.
-fn rest<'t>(file: &str, left: Option<&'t Asked>, fresh: &mut Fresh<'t>) -> Option<&'t Asked> {
-    left.or_else(|| taken(fresh, |place, _, _| place == file))
-        .filter(|left| left.asks()[0].0 > 0)
+/// What is left of a test that some of its functions are gone for: it stays, under another name too, and of the new tests
+/// of its file it is the first that asks what it owes.
+fn rest<'t>(
+    file: &str,
+    owed: [Count; 2],
+    left: Option<&'t Asked>,
+    fresh: &mut Fresh<'t>,
+) -> Option<&'t Asked> {
+    left.or_else(|| {
+        taken(fresh, |place, _, asked| {
+            place == file && enough(owed, asked)
+        })
+    })
+    .or_else(|| taken(fresh, |place, _, _| place == file))
+    .filter(|left| left.asks()[0].0 > 0)
 }
 
 fn gone(file: &str, name: &str) -> String {

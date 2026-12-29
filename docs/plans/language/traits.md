@@ -146,7 +146,7 @@ impl Mappable<Result<_, E>> {
   | `number` | `Num` |
 
   `Num` generalizes like any other trait. This removes the rule that a definition using `number` is fixed to one numeric type per program.
-- [TRAIT-EVIDENCE-PROOF] Evidence passing produces ordinary records and calls, which `ir_lean` already translates. Traits add no new construct to the proof kernel. The proof-coverage floor must not drop.
+- [TRAIT-EVIDENCE-PROOF] Evidence passing produces ordinary records and calls, which `ir_lean` already translates. Traits add no new construct to the proof kernel. No recorded score may drop.
 
 ## Effects inside trait operations — [TRAIT-ROWS]
 

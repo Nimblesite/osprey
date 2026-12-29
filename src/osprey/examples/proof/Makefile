@@ -8,20 +8,7 @@ else
 override ROOT := .
 include Makefile
 
-.PHONY: proof math mathlib-manifest mathlib-ledger ir-lean proof-coverage proof-coverage-record
-
-## proof-coverage: How much of Osprey is formally verified (spec PROOF-COVERAGE). One run, from zero: the score
-##                 tool checks every proof itself, breaks the code it is about, and prints one figure
-##                 per kind, never added. Fails when a figure is not its node of coverage-thresholds.json,
-##                 or when the label of a theorem is not its real type.
-proof-coverage: build
-	$(MAKE) _test_proof_coverage
-
-## proof-coverage-record: The same run, then writes each project's
-##                        figures (code, ir, ir_proved) into its node of coverage-thresholds.json
-##                        [COVERAGE-PER-PROJECT]. Expect a git diff of only the figures that moved.
-proof-coverage-record: build
-	$(MAKE) _proof_coverage_record
+.PHONY: proof math mathlib-manifest mathlib-ledger ir-lean
 
 ## math: Math to code against Lean (spec MATH-CODE, needs Lean 4.25.0). Every tracked
 ##       math source is accepted by the pinned Lean, and Lean computes the same bits

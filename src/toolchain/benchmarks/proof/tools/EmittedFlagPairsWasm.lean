@@ -1,8 +1,8 @@
 /- ⚠️⚠️⚠️ IR PROOF, NOT COUNTED YET ⚠️⚠️⚠️
 
    Nothing in this file counts as a proof of Osprey, and nothing may cite it as one.
-   Why not yet: a theorem counts only when the score tool passes it and two agents have signed it
-   ([PROOF-GUARD-SIGNED]). `proof-coverage kinds` says for each theorem what is missing. -/
+   Why not yet: a theorem counts only when MutantKit passes it and two agents have signed it
+   ([PROOF-GUARD-SIGNED]). -/
 /- [IR-LEAN-OPERATORS] The code the compiler emits for wasm32 for each operator of `bool` when the program names both operands. `bool` has two
    constants, so there are four pairs, and all of them stand here. The compiler emits other code for these than for one
    constant beside a variable: a compiler that gets only these wrong passes every theorem about the other forms.

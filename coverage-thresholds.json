@@ -26,11 +26,11 @@
       "Other projects: thresholds only increase. When coverage improves on every supported platform, raise to max(floor, weakest measured percentage minus one)."
     ],
     "formal_verification": [
-      "[PROOF-COVERAGE-SCORES] There are two kinds of score. correct_by_construction: the share generated from a proven definition. ir_to_lean: the share whose really emitted IR is proven for every input. They are never added or averaged, and neither are the compiler, the C runtime and the language features. A proof about a model counts for nothing.",
+      "[PROOF-GUARD-SCORES] There are two kinds of score. correct_by_construction: the share generated from a proven definition. ir_to_lean: the share whose really emitted IR is proven for every input. They are never added or averaged, and neither are the compiler, the C runtime and the language features. A proof about a model counts for nothing.",
       "[COVERAGE-PER-PROJECT] Every project states how much is proven, out of all of it, and the percentage, also when that is 0. Nobody is exempt. projects.scores holds what the projects add up to. A C header belongs to the library of its own name, or to the only library that includes it, or to shared_headers. A kind that ends in _ungated holds code that no test coverage gate measures.",
       "example_programs: the share of one example program's IR that is proven. It raises no total.",
-      "Figures come from the proof gates' own reports: `make -C src/osprey/examples/proof proof-coverage-record` writes them; never type one by hand.",
-      "[PROOF-COVERAGE-RATCHET] `proof-coverage-sum --ratchet` fails when this file and the measurement disagree. No project ever loses a proof. A total, and a project from 30% up, never loses percent either."
+      "NOT MEASURED since 29 December 2026: the tool that measured these figures is deleted, and MutantKit's job is not in CI yet. They are the last ones recorded, kept as floors. They say nothing about today, and none may be lowered or typed by hand.",
+      "[PROOF-GUARD-RATCHET] scripts/ci/verify-threshold-ratchet.mjs compares this file with main. No project ever loses a proof. A total, and a project from 30% up, never loses percent either."
     ]
   },
   "projects": {
@@ -49,7 +49,7 @@
         "formal_verification": {
           "correct_by_construction": {
             "proven": 61,
-            "total": 198743,
+            "total": 191675,
             "percent": 0.03,
             "of": "lines"
           }
@@ -294,19 +294,6 @@
           "correct_by_construction": {
             "proven": 0,
             "total": 3426,
-            "percent": 0,
-            "of": "lines"
-          }
-        }
-      },
-      "osprey-proof-coverage": {
-        "threshold": 96,
-        "language": "rust",
-        "functions": 93,
-        "formal_verification": {
-          "correct_by_construction": {
-            "proven": 0,
-            "total": 7068,
             "percent": 0,
             "of": "lines"
           }
@@ -2234,7 +2221,7 @@
     }
   },
   "unsigned_example_proofs": {
-    "_doc": "FOR EXPLANATORY VALUE ONLY - CODE NOT CORRECT BY CONSTRUCTION. What main recorded of the example programs before proofs were signed, copied unchanged: `ir` is a percentage of the program's emitted IR, `ir_proved` the functions. The proofs behind it are ones nobody signed. It counts in no score, is not measured again, and is never to be shown as proven. What counts is under `projects`. CI fails when it changes [PROOF-COVERAGE-UNSIGNED-RECORD].",
+    "_doc": "FOR EXPLANATORY VALUE ONLY - CODE NOT CORRECT BY CONSTRUCTION. What main recorded of the example programs before proofs were signed, copied unchanged: `ir` is a percentage of the program's emitted IR, `ir_proved` the functions. The proofs behind it are ones nobody signed. It counts in no score, is not measured again, and is never to be shown as proven. What counts is under `projects`. CI fails when it changes [PROOF-GUARD-UNSIGNED-RECORD].",
     "programs": {
       "src/osprey/examples/proof/safety/bounded_intervals (--memory=arc)": {
         "ir": 75.37,

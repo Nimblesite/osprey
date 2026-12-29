@@ -1,8 +1,8 @@
 /- ⚠️⚠️⚠️ IR PROOF, NOT COUNTED YET ⚠️⚠️⚠️
 
    Nothing in this file counts as a proof of Osprey, and nothing may cite it as one.
-   Why not yet: a theorem counts only when the score tool passes it and two agents have signed it
-   ([PROOF-GUARD-SIGNED]). `proof-coverage kinds` says for each theorem what is missing. -/
+   Why not yet: a theorem counts only when MutantKit passes it and two agents have signed it
+   ([PROOF-GUARD-SIGNED]). -/
 /- [IR-LEAN-LIST-RULES] [BUILTIN-LIST-APPEND] (#619)
    What the compiled C of `osp_list_flat_next_cap` (`list_rules_gen.h`), the next capacity of a
    flat list, answers for every 64-bit `cap`: a larger one that fits an `int32_t`, or `0` once there

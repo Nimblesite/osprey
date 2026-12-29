@@ -23,7 +23,7 @@ paths:
 - 🔐 Pin actions to a full commit SHA, version in a comment. Top-level `permissions:` everywhere, only `contents: read` on PRs ([CI-SUPPLY-CHAIN])
 - 🔎 Release needs `make audit` on its exact SHA. Scanner failure = release failure
 - 🌿 ❌ Delete, retarget or change `dependabot-upgrades` unless the user says so ([GITHUB-DEPENDABOT])
-- 🧮 [Proof scores and ratchet](../../docs/specs/tooling/ProofCoverage.md#the-ratchet-proof-coverage-ratchet): `make _test_proof_coverage` after every IR-to-Lean gate. ❌ Skip, reorder, soft-fail or loosen it, ❌ delete an `ir_proved` entry
+- 🧮 [Proof scores and ratchet](../../docs/specs/tooling/ProofGuard.md#the-ratchet-proof-guard-ratchet): nothing measures them until MutantKit's job is in. ❌ Lower or delete a recorded figure or an `ir_proved` entry
 - 📖 ❌ Explanatory proofs in CI
 - 🧾 The rules of `AGENTS.md` that files, workflows and commits show are held by `make _repo-rules` ([CI-REPO-RULES]). Old debt (long files, scripts in other languages and inside build files, slow jobs, data that hides a program) is measured here and on `main`: new or worse debt fails, and there is no list to put it on ([CI-RULE-DEBT])
 - 🔬 Rules about code are held by `make _code-rules` ([CI-CODE-RULES]), which parses Rust, TypeScript, Osprey and C: no skipped, hollow or deleted test, no search of source text for code, no new function of 20 lines or more. Each test is compared with the base by its name: it must still be there, in a file that Cargo compiles, and ask as much, by itself or through its helpers. A test may go only once every shipped function that it calls has gone, not been renamed

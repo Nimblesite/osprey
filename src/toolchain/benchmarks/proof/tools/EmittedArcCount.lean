@@ -1,8 +1,8 @@
 /- ⚠️⚠️⚠️ IR PROOF, NOT COUNTED YET ⚠️⚠️⚠️
 
    Nothing in this file counts as a proof of Osprey, and nothing may cite it as one.
-   Why not yet: a theorem counts only when the score tool passes it and two agents have signed it
-   ([PROOF-GUARD-SIGNED]). `proof-coverage kinds` says for each theorem what is missing. -/
+   Why not yet: a theorem counts only when MutantKit passes it and two agents have signed it
+   ([PROOF-GUARD-SIGNED]). -/
 /- [IR-LEAN-ARC] [GC-ARC-PERCEUS] The two functions that change an ARC block's count, `arc_let_go` and
    `arc_hold` in `src/toolchain/compiler/runtime/memory_arc.c`, on every 32-bit count. `EmittedArcStep` is
    generated on every run by `scripts/proof/arc-ir-lean.sh` from that file compiled with the command that

@@ -30,7 +30,7 @@ RUST_SHARD_ARGS_corpus := --test emitted_ir_is_wellformed --test examples_compil
 # The longest whole test files run in a shard of their own, so that rest stays under 15 minutes [CI-PHASES].
 # rest runs every other test file of the workspace, found on disk, so a new file is in it from the start.
 RUST_SHARD_SUITES := dart_flavor fiber_suite model_suite modes_suite program_suite
-RUST_TEST_FILES := $(sort $(basename $(notdir $(wildcard src/toolchain/crates/*/tests/*.rs src/toolchain/benchmarks/proof/osprey-proof-coverage/tests/*.rs))))
+RUST_TEST_FILES := $(sort $(basename $(notdir $(wildcard src/toolchain/crates/*/tests/*.rs))))
 RUST_SHARD_ARGS_suites := $(addprefix --test ,$(RUST_SHARD_SUITES))
 RUST_SHARD_ARGS_rest := --lib --bins $(addprefix --test ,$(filter-out $(RUST_SHARD_SUITES),$(RUST_TEST_FILES))) -- $(addprefix --skip ,$(RUST_SHARD_PACKAGES) $(RUST_SHARD_FIBERS) $(RUST_SHARD_CORPUS) $(RUST_DOWNSTREAM_TESTS))
 
@@ -698,7 +698,6 @@ _check_programs:
 	$(call RUST_MODEL,src/toolchain/schemas/target.td) | diff - $(TARGET_MODEL)
 	$(call RUST_MODEL_JSON,src/toolchain/schemas/ast.td) | diff - $(AST_MODEL_JSON)
 	$(call RUST_MODEL,src/toolchain/schemas/discipline.td) | diff - $(DISCIPLINE_MODEL)
-	$(call RUST_MODEL,src/toolchain/schemas/coverage.td) | diff - $(COVERAGE_MODEL)
 	set -o pipefail; for one in check-snippets-test check-snippets check-programs; do $(BIN) scripts/ci/$$one.py --run --quiet --no-warnings | awk '{print; last = $$0} END {exit last !~ / 0 failed$$/}' || exit 1; done
 
 # [PKG-COVERAGE-GATE] One report per package, never averaged. _test_packages

@@ -21,7 +21,6 @@ members = [
     "crates/lsp-profiler-osprey",
     "crates/osprey-cli",
     "crates/osprey-code-rules",
-    "benchmarks/proof/osprey-proof-coverage",
     "crates/osprey-wasm",
     "crates/osprey-browser",
 ]

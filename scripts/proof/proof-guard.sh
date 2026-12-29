@@ -4,8 +4,8 @@
 # 1. Every proof file (Lean, SMT, TLA+, Dafny, Muro, Why3, Coq) has a line in proof-guard/manifest.txt,
 #    `path | kind | evidence | runner`, that says what ties it to the code users run:
 #      source         Lean that IS shipped code, built into the product from this very file. Evidence: a file that uses it.
-#      proof          theorems. It is EXPLANATORY until the score tool promotes them, one by one, from zero, on every run
-#                     (`proof-coverage kinds`) [PROOF-GUARD-KIND]. Nobody types in that a proof is correct by construction or
+#      proof          theorems. They are EXPLANATORY until MutantKit passes them and two agents have signed them
+#                     [PROOF-GUARD-KIND]. Nobody types in that a proof is correct by construction or
 #                     about real code. Evidence is what they are held against: a `source` file, the script that emits IR of
 #                     shipped code, or, for a file that is held against nothing, the document that shows it. That one says
 #                     `FOR EXPLANATORY VALUE ONLY - CODE NOT CORRECT BY CONSTRUCTION` in its first lines, as its document
@@ -65,7 +65,7 @@ entries=$work/entries
 # What a proof is held against follows from its evidence. That only says how to question it, never what it is.
 fields "$manifest" 4 | awk -F'|' 'BEGIN { OFS = "|" } $2 == "proof" { $2 = $3 ~ /\.lean$/ ? "proves-source" : $3 ~ /\.md$/ ? "explains" : "proves-ir" } { print }' > "$entries"
 typed=$(fields "$manifest" 2 | awk -F'|' '$2 ~ /^(proves-source|proves-ir|explains)$/ { print $1 }')
-[ -z "$typed" ] || { echo "proof-guard: nobody types in what a proof is, so write 'proof' in $lists/manifest.txt and let the score tool promote it: $typed"; exit 1; }
+[ -z "$typed" ] || { echo "proof-guard: nobody types in what a proof is, so write 'proof' in $lists/manifest.txt and let it count when it passes: $typed"; exit 1; }
 owed=$work/owed
 due=0
 if [ -f "$config/owed.txt" ]; then
@@ -210,8 +210,8 @@ list() {
     awk -F'|' -v kinds=" $kind " -v words="$words" 'index(kinds, " " $2 " ") { files[++n] = $1 }
       END { printf "%s: %d\n", words, n; for (i = 1; i <= n; i++) print "  " files[i] }' "$entries"
   done <<'EOF'
-proves-source|Explanatory until the score tool passes them and two agents have signed them: held against the Lean that shipped code is generated from
-proves-ir|Explanatory until the score tool passes them and two agents have signed them: held against the IR that one gate translates
+proves-source|Explanatory until MutantKit passes them and two agents have signed them: held against the Lean that shipped code is generated from
+proves-ir|Explanatory until MutantKit passes them and two agents have signed them: held against the IR that one gate translates
 kani|Shipped Rust: harnesses that Kani runs on it
 replays|Tests: a model compared with the real thing, in no score
 explains condemned unfinished|Explanatory or unfinished: about no real code, in no score and evidence for nothing
@@ -333,18 +333,12 @@ while IFS= read -r file; do
   if [[ $file =~ $waiting ]]; then waiting_check "$file"
   elif [ -f "$file" ] && [ -z "$(kind_of "$file")" ]; then say "$file is a proof file with no line in $lists/manifest.txt: say what shipped code it is tied to, or delete it"; fi
 done < "$proofs"
-# [PROOF-GUARD-WAITING] No score reads the waiting folder or walks the proof folder above it. Only the score table counts its files, for display.
-manifest_ok='^[0-9]+: *(///.*|pub const WAITING: &str = "src/toolchain/benchmarks/proof/waiting/";|pub fn waiting\(repo: &Path\) -> usize \{|let files = std::fs::read_dir\(repo\.join\(WAITING\)\);|\(Some\(path\), _, _\) if path\.starts_with\(WAITING\) => Err.*)$'
-table_ok='^[0-9]+: *(use crate::manifest::\{waiting, PROVES_SOURCE\};|"In no score: waiting to generate code: \{\} files",|waiting\(repo\)|//.*)$'
+# [PROOF-GUARD-WAITING] No script that has to do with a score reads the waiting folder or walks the proof folder above it.
 while IFS= read -r file; do
-  case "$file" in
-    */osprey-proof-coverage/src/manifest.rs) reads=$(grep -nE 'waiting\(|WAITING|waiting/|"[^"]*waiting[^"]*"' "$file" | grep -vE "$manifest_ok" || true) ;;
-    */osprey-proof-coverage/src/table.rs) reads=$(grep -nE 'waiting\(|WAITING|waiting/|"[^"]*waiting[^"]*"' "$file" | grep -vE "$table_ok" || true) ;;
-    *) reads=$(grep -nE 'waiting\(|WAITING|waiting/|"[^"]*waiting[^"]*"' "$file" || true) ;;
-  esac
-  [ -z "$reads" ] || say "$file reads the waiting folder: no score may, and only the score table may count its files"
+  reads=$(grep -nE 'waiting\(|WAITING|waiting/|"[^"]*waiting[^"]*"' "$file" || true)
+  [ -z "$reads" ] || say "$file reads the waiting folder: no score may"
   grep -qE 'benchmarks/proof/?"' "$file" && say "$file walks the proof folder above the waiting folder: no score may"
-done < <(tracked '*osprey-proof-coverage/src/*.rs' '*score*.sh')
+done < <(tracked '*score*.sh')
 dups=$(cut -d'|' -f1 "$entries" | LC_ALL=C sort | uniq -d | tr '\n' ' ')
 [ -z "$dups" ] || say "$lists/manifest.txt lists a file twice: $dups"
 tied=$work/tied
@@ -400,7 +394,7 @@ while IFS='|' read -r path kind evidence runner; do
       echo "$path (until $runner)" >> "$condemned" ;;
   esac
   case "$kind" in
-    # Nothing in it counts until the score tool passes a theorem and two agents have signed it [PROOF-GUARD-SIGNED].
+    # Nothing in it counts until MutantKit passes a theorem and two agents have signed it [PROOF-GUARD-SIGNED].
     proves-source | proves-ir | replays) if head -10 "$path" | grep -E -- "$uncounted" > /dev/null; then echo "$path" >> "$idle"; echo "$path" >> "$noted"; else echo "$path" >> "$tied"; fi ;;
     kani) echo "$path" >> "$tied" ;;
     unfinished | explains | condemned) echo "$path" >> "$idle" ;;

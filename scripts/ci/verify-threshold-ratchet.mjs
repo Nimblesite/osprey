@@ -1,6 +1,6 @@
 // Coverage thresholds only go up (#232): every number in coverage-thresholds.json
 // is compared with the same path in the baseline (main's copy), and any that
-// dropped fails the check. [PROOF-COVERAGE-RATCHET] In a formal verification
+// dropped fails the check. [PROOF-GUARD-RATCHET] In a formal verification
 // figure, `proven` never drops and no proven name disappears, in any project.
 // `percent` never drops in a total, or in a project from 30%; below that, new
 // unproven code may lower it. `total` is the size of the code and may go either
@@ -66,7 +66,7 @@ export const figuresDropped = (baseline, current) => {
 }
 
 /** Every example program whose old record differs from the baseline's
- * [PROOF-COVERAGE-UNSIGNED-RECORD]. Main wrote it before proofs were signed. It
+ * [PROOF-GUARD-UNSIGNED-RECORD]. Main wrote it before proofs were signed. It
  * is kept as it was, counts in no score, and nothing in it may change. */
 export const recordChanged = (baseline, current) => {
   const [before, now] = [baseline, current].map((file) => file[RECORD]?.programs ?? {})

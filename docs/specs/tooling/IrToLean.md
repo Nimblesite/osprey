@@ -64,6 +64,16 @@ Rules:
 
 The operation table follows xDSL's LLVM dialect: operand order, the property names `elem_type`, `rawConstantIndices`, `predicate` and `callee`, and the `icmp` predicate numbering.
 
+### What was translated [IR-LEAN-COVERAGE]
+
+`ir_lean <module.mlir> <Namespace> <prefix...> --coverage` prints one row for each function the module defines, in place of the Lean, separated by tabs:
+
+1. `IR-LEAN-COVERAGE`
+2. How many instructions it has. MLIR operations count; `llvm.mlir.*` constants and addresses don't.
+3. `1` if this translation covers it, `0` when no prefix selects it or the translation refused it.
+4. Its symbol.
+5. Its name with types, when it has one.
+
 ## Lean syntax [IR-LEAN-SYNTAX]
 
 `src/toolchain/benchmarks/proof/tools/LlvmSubset/Syntax.lean` defines the subset in the shape of MLIR's LLVM dialect: every operand is a value, a constant is an operation, and a branch passes arguments to its target block.

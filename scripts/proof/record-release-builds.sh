@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# [PROOF-COVERAGE-RELEASE] Record which compiler built the C runtime of each target of the newest published release, read
+# [PROOF-GUARD-RELEASE] Record which compiler built the C runtime of each target of the newest published release, read
 # from the archives themselves: every object names its compiler in `.comment`. An archive that names none is recorded as
 # unknown, and one built with several is recorded with all of them; neither ever equals the compiler a proof is about.
 # Run it after every release.
@@ -13,7 +13,7 @@ trap 'rm -rf "$work"' EXIT
 tag=$(curl -fsSLI -o /dev/null -w '%{url_effective}' "$releases/latest")
 tag=${tag##*/}
 {
-  echo "# [PROOF-COVERAGE-RELEASE] target | triple | the compiler that its published C runtime archives name."
+  echo "# [PROOF-GUARD-RELEASE] target | triple | the compiler that its published C runtime archives name."
   echo "# Written from release $tag by scripts/proof/record-release-builds.sh. Never edit it by hand."
   while read -r target triple; do
     mkdir "$work/$target"
