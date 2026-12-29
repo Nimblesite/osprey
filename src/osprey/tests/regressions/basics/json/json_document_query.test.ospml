@@ -91,8 +91,8 @@ test "recursive JSON traversal preserves the nested value" jsonDocumentCase
 noScalar = "<none>"
 notReleased = -1
 
-// [BUILTIN-JSON] `jsonLength` returns "`Error` for an invalid path, handle, or scalar",
-// and never a number that means a failure.
+(** [BUILTIN-JSON] `jsonLength` returns "`Error` for an invalid path, handle, or scalar",
+    and never a number that means a failure. *)
 lengthAt (doc, path) = "${jsonLength doc path}"
 
 (** Read one scalar by path, or a marker when the path names no scalar. *)
