@@ -12,14 +12,21 @@ use std::cell::OnceCell;
 use std::collections::BTreeSet;
 use std::rc::Rc;
 
+/// Which literals something is news for.
+#[derive(Default)]
+enum Whom {
+    #[default]
+    All,
+    One(usize),
+}
+
 /// Something that was not known of a world before.
 #[derive(Default)]
 pub(super) struct News {
     /// The literal that did it, if one did.
     by: Option<usize>,
-    /// The only one that it is news for, if so.
-    to: Option<usize>,
-    /// Whether it is news for all, whatever they can come to.
+    to: Whom,
+    /// Whether it matters to all, whatever they can come to.
     is_all: bool,
     writes: Writes,
 }
@@ -63,7 +70,7 @@ impl Scan<'_> {
         if news.is_all {
             return true;
         }
-        if news.to.is_some_and(|to| to != site) {
+        if matches!(news.to, Whom::One(to) if to != site) {
             return false;
         }
         if news.by == Some(site) {
@@ -111,7 +118,7 @@ impl Scan<'_> {
             by,
             is_all,
             writes,
-            to: None,
+            to: Whom::All,
         }));
     }
 
@@ -153,7 +160,7 @@ impl Scan<'_> {
         site: usize,
         event: &Rc<Event>,
         places: &Written,
-    ) -> Option<Option<usize>> {
+    ) -> Option<Whom> {
         let doing = world.events.iter();
         let doing = doing.filter_map(|(site, events)| Some((*site, events.get(event)?)));
         let doing: Vec<(usize, &Written)> = doing.collect();
@@ -164,12 +171,12 @@ impl Scan<'_> {
         };
         // Where it is written matters only to a refusal.
         if self.replays.refused.contains(event) && is_place_new() {
-            return Some(None);
+            return Some(Whom::All);
         }
         match doing.as_slice() {
             _ if is_known(site) => None,
-            [] => Some(None),
-            [(other, _)] => Some(Some(*other)),
+            [] => Some(Whom::All),
+            [(other, _)] => Some(Whom::One(*other)),
             _ => None,
         }
     }

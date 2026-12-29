@@ -103,14 +103,17 @@ pub(super) struct Replays {
     pub(super) is_telling: bool,
     /// How many functions around were told of it already.
     pub(super) has_told: usize,
-    /// The same where no literal runs, which world that was, and what of the
-    /// things given to a function was read later then.
-    outside: Option<(Rc<World>, usize, Vec<(String, Objs)>)>,
+    /// The same where no literal runs.
+    outside: Option<Outside>,
     /// The names that some literal uses.
     pub(super) used: BTreeSet<String>,
     /// How often a literal was found to do something else.
     pub(super) changed: usize,
 }
+
+/// A world, how many functions around were told of it, and what of the things
+/// given to a function was read later then.
+type Outside = (Rc<World>, usize, Vec<(String, Objs)>);
 
 impl Replays {
     /// Notes that the literal that runs changed something itself.
@@ -183,8 +186,7 @@ impl Replays {
     /// What the literals at `sites` wrote when they last ran.
     pub(super) fn last_of(&self, sites: &[usize]) -> FastSet<Obj> {
         let last = self.worlds_of(sites).last();
-        last.map(|last| last.writes.things.clone())
-            .unwrap_or_default()
+        last.map_or_else(FastSet::default, |last| last.writes.things.clone())
     }
 
     /// The changes that literals were found to make.
@@ -199,7 +201,7 @@ impl Replays {
     }
 }
 
-impl<'p> Scan<'p> {
+impl Scan<'_> {
     /// What the literals at `sites`, which nothing hides, do from `at` when code
     /// elsewhere runs them in any order, as often as it likes.
     pub(super) fn run_elsewhere(&mut self, sites: &[usize], at: &mut Point) {

@@ -6,11 +6,11 @@ use std::collections::BTreeSet;
 /// For each function, whom it comes after: those with a smaller number, and
 /// maybe those with the same, which call each other.
 pub(super) fn ranks(callers: &[BTreeSet<usize>]) -> Vec<usize> {
-    let mut callees = vec![Vec::new(); callers.len()];
+    let mut called = vec![Vec::new(); callers.len()];
     for (callee, callers) in callers.iter().enumerate() {
         for caller in callers {
-            if let Some(callees) = callees.get_mut(*caller) {
-                callees.push(callee);
+            if let Some(called) = called.get_mut(*caller) {
+                called.push(callee);
             }
         }
     }
@@ -26,7 +26,7 @@ pub(super) fn ranks(callers: &[BTreeSet<usize>]) -> Vec<usize> {
     let mut ranks = vec![0; callers.len()];
     let mut seen = vec![false; callers.len()];
     for (rank, function) in left.into_iter().rev().enumerate() {
-        for one in reached(function, &callees, &mut seen) {
+        for one in reached(function, &called, &mut seen) {
             if let Some(own) = ranks.get_mut(one) {
                 *own = rank;
             }
@@ -67,7 +67,10 @@ mod tests {
     fn of(count: usize, calls: &[(usize, usize)]) -> Vec<usize> {
         let mut callers = vec![BTreeSet::new(); count];
         for (caller, callee) in calls {
-            let _new = callers[*callee].insert(*caller);
+            let _new = callers
+                .get_mut(*callee)
+                .expect("a function")
+                .insert(*caller);
         }
         ranks(&callers)
     }
@@ -82,7 +85,10 @@ mod tests {
         ] {
             let ranks = of(5, &calls);
             for (caller, callee) in &calls {
-                assert!(ranks[*caller] > ranks[*callee], "{calls:?} {ranks:?}");
+                assert!(
+                    ranks.get(*caller) > ranks.get(*callee),
+                    "{calls:?} {ranks:?}"
+                );
             }
             let different: BTreeSet<_> = ranks.iter().collect();
             assert_eq!(different.len(), 5, "{calls:?} {ranks:?}");
@@ -94,8 +100,11 @@ mod tests {
         // 1, 2 and 3 call each other, 0 calls them, and they call 4. 5 calls
         // itself only.
         let ranks = of(6, &[(0, 2), (1, 2), (2, 3), (3, 1), (3, 4), (5, 5)]);
-        assert_eq!((ranks[1], ranks[2]), (ranks[2], ranks[3]));
-        assert!(ranks[0] > ranks[1] && ranks[1] > ranks[4], "{ranks:?}");
+        assert_eq!((ranks.get(1), ranks.get(2)), (ranks.get(2), ranks.get(3)));
+        assert!(
+            ranks.first() > ranks.get(1) && ranks.get(1) > ranks.get(4),
+            "{ranks:?}"
+        );
         let different: BTreeSet<_> = ranks.iter().collect();
         assert_eq!(different.len(), 4, "{ranks:?}");
     }

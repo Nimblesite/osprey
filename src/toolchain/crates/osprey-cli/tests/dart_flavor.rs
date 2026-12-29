@@ -85,6 +85,8 @@ mod held_nulls;
 mod imperative;
 #[path = "dart_flavor/interpolated_code.rs"]
 mod interpolated_code;
+#[path = "dart_flavor/kept_functions.rs"]
+mod kept_functions;
 #[path = "dart_flavor/late_initializers.rs"]
 mod late_initializers;
 #[path = "dart_flavor/late_locals.rs"]
