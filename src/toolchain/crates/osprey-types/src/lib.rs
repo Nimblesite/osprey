@@ -100,6 +100,9 @@ mod generics_variance_tests;
 mod handler_scope;
 mod info;
 mod init_order;
+mod late_slots;
+#[cfg(test)]
+mod late_slots_tests;
 mod lint_level;
 #[cfg(test)]
 mod located_corpus_tests;

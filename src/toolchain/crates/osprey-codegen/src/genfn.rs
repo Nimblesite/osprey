@@ -5,6 +5,7 @@
 mod aliases;
 mod inline_lambda;
 mod loop_readers;
+mod returned;
 #[cfg(test)]
 pub(crate) mod tests;
 pub(crate) mod validation;
@@ -285,7 +286,7 @@ fn inline_body(
         if cg.tail.jumped {
             Ok(value)
         } else {
-            inline_result(cg, name, value, rest.is_empty())
+            returned::inline_result(cg, name, value, rest.len())
         }
     })
 }
@@ -309,18 +310,6 @@ fn hold_arguments(
             held.and(crate::arc::hold_argument(cg, body, &parameter.name, values))
         },
     )
-}
-
-fn inline_result(cg: &mut Codegen, name: &str, value: Value, final_group: bool) -> Result<Value> {
-    let returns_result = cg.prog.return_type(name).is_some_and(|ty| {
-        matches!(ty, osprey_types::Type::Con { name, .. } if name == osprey_types::names::RESULT)
-    });
-    if returns_result && final_group && value.result_inner.is_none() {
-        let inner = value.ty;
-        crate::result::make_ok(cg, value, inner)
-    } else {
-        Ok(value)
-    }
 }
 
 /// One inlined-call argument, already lowered in the caller's scope: either the

@@ -66,6 +66,7 @@ fn parse_obligation(name: &str) -> Option<(Use, &str, &str)> {
 pub(crate) fn resolvable(name: &str) -> bool {
     name.starts_with(crate::methods::OBLIGATION)
         || name == INDEX_OBLIGATION
+        || crate::late_slots::is_slot_use(name)
         || Use::ALL.iter().any(|used| name.starts_with(used.prefix()))
 }
 
@@ -190,6 +191,7 @@ impl Checker {
         let reported = self.errors.len();
         let solved = self.resolve_method_use(name, ty)
             || (name == INDEX_OBLIGATION && self.resolve_index_use(ty))
+            || (crate::late_slots::is_slot_use(name) && self.resolve_slot_use(ty))
             || parse_obligation(name)
                 .is_some_and(|(write, site, field)| self.resolve_field_use(write, site, field, ty));
         if self.expr_position.is_none() {
