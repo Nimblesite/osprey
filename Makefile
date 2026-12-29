@@ -232,7 +232,8 @@ _ci-contracts:
 
 # [CI-REPO-RULES] The rules that the files, the workflows and the commits themselves show. The last release of Osprey runs
 # them, so a compiler that this change breaks can't hide a violation. The planted violations come first.
-RULES_OSPREY ?= $(firstword $(shell command -v osprey-release || command -v osprey) $(abspath $(BIN)))
+# A compiler links the runtime of the checkout it runs in, so a built runtime needs the compiler that was built with it.
+RULES_OSPREY ?= $(if $(and $(wildcard $(BIN)),$(wildcard src/toolchain/compiler/bin/libfiber_runtime_gc.a)),$(abspath $(BIN)),$(firstword $(shell command -v osprey-release || command -v osprey) $(abspath $(BIN))))
 .PHONY: _repo-rules _rules-record
 _repo-rules:
 	mkdir -p target

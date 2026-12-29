@@ -69,6 +69,8 @@ FILES = [
     planted("a floor that somebody else measures, gone", f"echo 'floor-tests | x | 5' >> {DEBT}; {GIT} add -A; {GIT} commit -qm f; {GIT} update-ref refs/remotes/origin/main HEAD; sed -i /floor-tests/d {DEBT}", "FAIL floor-tests | x | 5: a floor of the base is gone"),
 ]
 
+# Written so that this file has no such ID itself.
+NUMBERED = "FOO-12"
 JOBS = ".github/workflows/ci.yml"
 WORDS = [
     planted("a job's limit raised", f"sed -i 's/timeout-minutes: 10/timeout-minutes: 90/' {JOBS}", f"FAIL job-minutes | {JOBS}#quick | 90: measured"),
@@ -77,8 +79,8 @@ WORDS = [
     planted("a limit that is worked out", f"sed -i 's/timeout-minutes: 10/timeout-minutes: ${{{{ 9 * 10 }}}}/' {JOBS}", f"FAIL job-minutes | {JOBS}#quick | 360"),
     planted("a limit from a matrix", f"sed -i 's/    timeout-minutes: 10/    timeout-minutes: ${{{{ matrix.minutes }}}}\\n    strategy:\\n          - minutes: 80/' {JOBS}", f"FAIL job-minutes | {JOBS}#quick | 80"),
     planted("a higher duplication ceiling", "sed -i s/3.48/3.60/ .deslop.toml; \"$CHECK\" --record", "FAIL duplication-ceiling | .deslop.toml | 360: worse than the base"),
-    planted("a spec ID with a number", "echo '## Rule [FOO-1]' >> docs/specs/a.md", "FAIL docs/specs/a.md:4:[FOO-1]"),
-    planted("a number inside a spec ID, in code", "echo '// Implements [FOO-12-BAR]' > src/a.rs", "FAIL src/a.rs:1:// Implements [FOO-12-BAR]"),
+    planted("a spec ID with a number", f"echo '## Rule [{NUMBERED}]' >> docs/specs/a.md", f"FAIL docs/specs/a.md:4:[{NUMBERED}]"),
+    planted("a number inside a spec ID, in code", f"echo '// Implements [{NUMBERED}-BAR]' > src/a.rs", f"FAIL src/a.rs:1:// Implements [{NUMBERED}-BAR]"),
     planted("two scores in one figure", "echo 'The compiler and the C runtime score 87% together.' > README.md", "FAIL README.md:1:The compiler and the C runtime score 87% together."),
     planted("two scores in one figure, in words", "echo 'Proven: compiler and runtime, 87 percent.' > README.md", "one figure for two scores"),
     planted("an average", "echo 'The average score of the compiler and the runtime is 12 per cent' > README.md", "one figure for two scores"),
