@@ -5,7 +5,7 @@
 ## 🧪 Tests
 
 - 🔴 Test before fix. Time for only one → write the test
-- 🛡 A red test is correct. ❌ Weaken, skip or delete it, ❌ drop assertions
+- 🛡 A red test stands. ❌ Weaken, skip or delete it, ❌ drop assertions. Only the spec overrules a test: one that expects what the spec forbids is corrected to the spec, asks at least as much as before, and has its spec sentence beside it ([PROOF-GUARD-SPEC-DECIDES](docs/specs/tooling/ProofGuard.md#proof-against-code-the-spec-decides-proof-guard-spec-decides))
 - 💥 No test that cannot fail: break the code it checks and see it go red first, as the `IR_LEAN_GATES` do on every run
 - 🔍 No behaviour keyed on a name, a literal or a test's input to make a check pass ([NO-NAME-SEARCH-OVERFIT]). `make _test_kernel_guards` holds the proof kernel to it, and each change to an attack test
 - 🚫 Delete on sight: code that judges source by its text (`contains(`, `strcmp(`, `is_ascii_uppercase`, `.len() ==`, `todo!(`), such as a search for calls by name, and rules, axioms or denylists shaped to the corpus
@@ -31,19 +31,15 @@
 
 ## 📐 Proofs
 
-- 🚨 Before writing, signing, scoring or reporting one: [what makes a proof real](docs/specs/tooling/ProofGuard.md#-invariant-what-makes-a-proof-real-)
-- 📜 The proof is the spec: code that doesn't match it has a bug. [Which proofs stay and which go](docs/specs/tooling/ProofGuard.md#rules-proof-guard-rules)
-- ⚖ Proof matches the spec and the code doesn't → the code is probably wrong: investigate the code. The spec decides, not the code, not the tests. ❌ Delete a proof for not matching the code before that check ([PROOF-GUARD-SPEC-DECIDES](docs/specs/tooling/ProofGuard.md#proof-against-code-the-spec-decides-proof-guard-spec-decides))
-- 🧬 EVERY proof is exposed to [MutantKit](https://github.com/Nimblesite/mutantkit), no exceptions: fails or can't be decided → out ([PROOF-GUARD-MUTANTKIT](docs/specs/tooling/ProofGuard.md#every-proof-faces-mutantkit-proof-guard-mutantkit))
-- 🏭 Whatever Osprey's proof kernel can verify MUST be verified, even if it takes longer: generated from a proven definition where possible, else proven on the emitted IR ([CORRECT-BY-CONSTRUCTION](docs/specs/tooling/MathToCode.md#correct-by-construction-correct-by-construction))
-- 🧮 Always name the [score](docs/specs/tooling/ProofGuard.md#scores-proof-guard-scores). None is measured now: never quote an old one as today's. ❌ Add or average scores, ❌ count one example program's proof in any
-- 🧪 Every project has a mutation score in `coverage-thresholds.json`, from tests and proofs together, or the reason it has none. It only goes up ([MUTATION-SCORE](docs/specs/tooling/ProofGuard.md#mutation-score-per-project-mutation-score))
-- ✍️ A proof counts only when MutantKit passes it and [two agents have signed it](docs/specs/tooling/ProofGuard.md#two-signatures-proof-guard-signed)
-- 📈 Scores are measured, never typed, and [only go up](docs/specs/tooling/ProofGuard.md#the-ratchet-proof-guard-ratchet). ❌ Lower or delete a recorded one
-- 🚨 [No check in CI judges a proof](docs/specs/tooling/ProofGuard.md#every-proof-faces-mutantkit-proof-guard-mutantkit) until MutantKit's job is in: green says nothing about proofs
+- 📜 **[The spec decides](docs/specs/tooling/ProofGuard.md#who-decides).** Definitions generate the shipped code, theorems state the spec's rules about it, proofs enforce them. Tests are a security blanket on top
+- 🧵 **The spec ID threads it all together:** specs, plans, definitions, theorems, code, tests
+- ⚖ **Proof matches the spec, code doesn't → the code is probably wrong: investigate it.** ❌ Delete a proof before that check ([PROOF-GUARD-SPEC-DECIDES](docs/specs/tooling/ProofGuard.md#proof-against-code-the-spec-decides-proof-guard-spec-decides))
+- 🚨 **Break the shipped code and the proof must fail.** A fake goes, with every claim that rested on it ([what makes a proof real](docs/specs/tooling/ProofGuard.md#-invariant-what-makes-a-proof-real-))
+- 🏭 Whatever Osprey's proof kernel can verify MUST be verified: generated from a proven definition, else proven on the emitted IR ([CORRECT-BY-CONSTRUCTION](docs/specs/tooling/MathToCode.md#correct-by-construction-correct-by-construction))
+- 🧬 A proof counts only when [MutantKit](https://github.com/Nimblesite/mutantkit) passes it and [two agents who didn't write it sign it](docs/specs/tooling/ProofGuard.md#two-signatures-proof-guard-signed). CI doesn't check that yet: green says nothing about proofs ([PROOF-GUARD-MUTANTKIT](docs/specs/tooling/ProofGuard.md#every-proof-faces-mutantkit-proof-guard-mutantkit))
+- 📈 [Scores](docs/specs/tooling/ProofGuard.md#scores-proof-guard-scores) are measured, never typed, and [only go up](docs/specs/tooling/ProofGuard.md#the-ratchet-proof-guard-ratchet). ❌ Add, average, lower or quote an old one. Every project has a mutation score in `coverage-thresholds.json`, or the reason it has none ([MUTATION-SCORE](docs/specs/tooling/ProofGuard.md#mutation-score-per-project-mutation-score))
 - 🔗 Tie each proof file to its shipped code in [`manifest.txt`](scripts/proof/proof-guard/manifest.txt). A document that says "proved" names a tied proof ([PROOF-GUARD](docs/specs/tooling/ProofGuard.md#proof-guard-proof-guard)). Check: `make _ci-contracts`
-- 🗑 A fake proof goes, with every claim that rested on it
-- ⚖ A check that runs a model beside real code is a test, never a score. Keep it only if it runs on what the compiler really does and catches a bug ordinary tests miss
+- 🔭 Future plan, Osprey first: proofs written in Osprey, linked to the code that ships. Until that link exists, they go through Lean ([PROOF-GUARD-OSPREY-FIRST](docs/plans/proofs/contracts-and-verified-code.md#osprey-first-proof-guard-osprey-first))
 
 ## 🧬 Language and ports
 
