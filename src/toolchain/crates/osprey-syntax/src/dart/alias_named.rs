@@ -55,6 +55,21 @@ impl<'p> Scan<'p> {
         }
     }
 
+    /// Notes what the literals `functions` change when code elsewhere calls them.
+    pub(super) fn run_as_given(&mut self, functions: &Objs, at: &mut Point) {
+        self.replay(functions, at);
+        for function in functions {
+            if let Some(site) = self.things.function_site(*function) {
+                let states = self.literal_touches(site, at).states;
+                let act = Act {
+                    by: By::Other,
+                    pos: self.near,
+                };
+                self.states_change(&states, act, at);
+            }
+        }
+    }
+
     /// What changes when the loop calls the literal at `site`, if one is there.
     fn literal_touches(&mut self, site: usize, at: &Point) -> Touched {
         let Some(literal) = self.literals.get(&site).cloned() else {

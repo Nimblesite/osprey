@@ -5,7 +5,7 @@
 use super::alias_project::{Code, Function};
 use super::ast::{
     DartArg, DartClass, DartCtor, DartDecl, DartExpr, DartFile, DartFnBody, DartParam, DartStmt,
-    DartType, DartVar,
+    DartType,
 };
 use super::branch_effects::own_values;
 use super::collection_ops::{is_mutator, Kind};
@@ -15,6 +15,15 @@ use super::local_slots::direct_children;
 use std::collections::{BTreeMap, BTreeSet};
 
 type Names = BTreeSet<String>;
+
+/// What code uses that calls a function which can't be followed from there, such
+/// as an item of a list. That may be any function used as a value.
+pub(super) const UNKNOWN: &str = "?";
+
+/// The member `field` of an object that can't be told.
+fn far(field: &str) -> String {
+    format!("{UNKNOWN}.{field}")
+}
 
 /// What code spells.
 #[derive(Default)]
@@ -27,21 +36,27 @@ pub(super) struct Spelled {
     changed: Names,
     /// What the lazy code in it uses, its own names included.
     lazy: Names,
-    /// What each local function in it uses.
-    local: Vec<(String, Names)>,
-    /// What the arguments of each call of a name use.
-    given: Vec<(String, Names)>,
+    /// The members it uses of each name but `this`.
+    of_names: BTreeSet<(String, String)>,
+    /// The names it calls and does not declare.
+    pub(super) called: Names,
+    /// What the function literals in it use.
+    literals: Names,
+    /// What it names without a call, which may be a function.
+    values: Names,
 }
 
 impl Spelled {
     pub(super) fn of(params: &[DartParam], body: &DartFnBody) -> Self {
-        match body {
-            DartFnBody::Expr(value) => Self::in_code(params, &[], &[value]),
-            DartFnBody::Block(stmts, _) => Self::in_code(params, stmts, &[]),
-        }
+        let mut found = match body {
+            DartFnBody::Expr(value) => Self::in_code(&[], &[value]),
+            DartFnBody::Block(stmts, _) => Self::in_code(stmts, &[]),
+        };
+        found.declares(&names_of(params));
+        found
     }
 
-    pub(super) fn in_code(params: &[DartParam], stmts: &[DartStmt], values: &[&DartExpr]) -> Self {
+    pub(super) fn in_code(stmts: &[DartStmt], values: &[&DartExpr]) -> Self {
         let mut found = Self::default();
         for stmt in stmts {
             found.stmt(stmt);
@@ -53,10 +68,23 @@ impl Spelled {
             let all: Names = found.all().collect();
             found.lazy.extend(all);
         }
-        let mut own: Names = params.iter().map(|param| param.name.clone()).collect();
+        let mut own = Names::new();
         declared(stmts.iter(), &mut own);
-        found.used.retain(|name| !own.contains(name));
+        found.declares(&own);
         found
+    }
+
+    /// The names that are its `own`. What such a one holds can't be told from
+    /// outside, unless it is a function literal.
+    fn declares(&mut self, own: &Names) {
+        if !self.called.is_disjoint(own) {
+            self.members.extend([UNKNOWN.to_owned()]);
+        }
+        let far: Vec<_> = self.far_from(|name| !own.contains(name)).collect();
+        self.members.extend(far);
+        self.of_names.retain(|(name, _)| !own.contains(name));
+        self.used.retain(|name| !own.contains(name));
+        self.called.retain(|name| !own.contains(name));
     }
 
     /// A constructor without a body calls that of the parent.
@@ -73,20 +101,31 @@ impl Spelled {
             found.take(Self::of(&ctor.params, body));
         }
         let set: Vec<_> = ctor.initializers.iter().collect();
-        found.take(Self::in_code(&ctor.params, &[], &set));
+        let mut set = Self::in_code(&[], &set);
+        set.declares(&names_of(&ctor.params));
+        found.take(set);
         found
     }
 
     /// Every name in it.
     fn all(&self) -> impl Iterator<Item = String> + '_ {
-        self.used.iter().chain(&self.members).cloned()
+        let far = self.far_from(|_| false);
+        self.used.iter().chain(&self.members).cloned().chain(far)
+    }
+
+    /// The members it uses of names that are not `known`.
+    pub(super) fn far_from<'s>(
+        &'s self,
+        known: impl Fn(&str) -> bool + 's,
+    ) -> impl Iterator<Item = String> + 's {
+        let unknown = self.of_names.iter().filter(move |(name, _)| !known(name));
+        unknown.map(|(_, field)| far(field))
     }
 
     fn stmt(&mut self, stmt: &DartStmt) {
         match stmt {
-            DartStmt::Vars(vars) => vars.iter().for_each(|var| self.var(var)),
             DartStmt::Assign { name, .. } => self.changed.extend([name.clone()]),
-            DartStmt::MemberAssign { target, value, .. } => self.sets(target, value),
+            DartStmt::MemberAssign { target, .. } => self.changes(target),
             DartStmt::Loop(lp) => {
                 let run = lp.condition.iter().chain(&lp.updates);
                 run.for_each(|value| self.expr(value));
@@ -101,25 +140,19 @@ impl Spelled {
         }
     }
 
-    /// What a local function uses counts where lazy code calls it.
-    fn var(&mut self, var: &DartVar) {
-        if let Some(DartExpr::Lambda { params, body, .. }) = &var.init {
-            let used = Self::of(params, body).all().collect();
-            self.local.push((var.name.clone(), used));
-        }
-    }
-
     fn expr(&mut self, expr: &DartExpr) {
+        if let DartExpr::Ident(name) | DartExpr::Field { field: name, .. } = expr {
+            self.values.extend([name.clone()]);
+        }
         match expr {
             DartExpr::Ident(name) => self.used.extend([name.clone()]),
-            DartExpr::Field { field: name, .. } | DartExpr::Binary { op: name, .. } => {
-                self.members.extend([name.clone()]);
-            }
+            DartExpr::Field { target, field } => self.member(target, field),
+            DartExpr::Binary { op, .. } => self.members.extend([op.clone()]),
             DartExpr::Index { .. } => self.members.extend(["[]".to_owned()]),
             DartExpr::Interpolated(_) => self.members.extend(["toString".to_owned()]),
-            DartExpr::Lambda { params, body, .. } => self.take(Self::of(params, body)),
-            DartExpr::Assign { target, value, .. } => self.sets(target, value),
-            DartExpr::Call { callee, args, .. } => self.call(callee, args),
+            DartExpr::Lambda { params, body, .. } => return self.literal(params, body),
+            DartExpr::Assign { target, .. } => self.changes(target),
+            DartExpr::Call { callee, args, .. } => return self.call(callee, args),
             _ => {}
         }
         for child in direct_children(expr) {
@@ -127,27 +160,66 @@ impl Spelled {
         }
     }
 
-    fn sets(&mut self, place: &DartExpr, value: &DartExpr) {
-        self.changes(place);
-        let used = Self::in_code(&[], &[], &[value]).used;
-        self.given.push((String::new(), used));
+    fn literal(&mut self, params: &[DartParam], body: &DartFnBody) {
+        let inner = Self::of(params, body);
+        self.literals.extend(inner.all());
+        self.take(inner);
+    }
+
+    fn member(&mut self, target: &DartExpr, field: &str) {
+        self.members.extend([field.to_owned()]);
+        match target {
+            DartExpr::Ident(name) if name == "this" || name == "super" => {}
+            DartExpr::Ident(name) => self.of_names.extend([(name.clone(), field.to_owned())]),
+            _ => self.members.extend([far(field)]),
+        }
     }
 
     fn call(&mut self, callee: &DartExpr, args: &[DartArg]) {
-        let (DartExpr::Ident(name) | DartExpr::Field { field: name, .. }) = callee else {
-            return;
-        };
+        self.calls(callee);
         let given: Vec<_> = args.iter().map(|arg| &arg.value).collect();
-        let given = Self::in_code(&[], &[], &given);
-        if let DartExpr::Field { target, .. } = callee {
-            if is_mutator(name) {
+        if let DartExpr::Field { target, field } = callee {
+            if is_mutator(field) {
                 self.changes(target);
             }
-            if is_lazy(name) {
-                self.lazy.extend(given.all());
+            if is_lazy(field) {
+                self.lazy.extend(Self::in_lazy(args).all());
             }
         }
-        self.given.push((name.clone(), given.used));
+        for value in given {
+            self.expr(value);
+        }
+    }
+
+    /// The lazy code that is given as `args`: the function comes last.
+    pub(super) fn in_lazy(args: &[DartArg]) -> Self {
+        let given: Vec<_> = args.iter().map(|arg| &arg.value).collect();
+        let mut found = Self::in_code(&[], &given);
+        let function = args.iter().rfind(|arg| arg.name.is_none());
+        if let Some(function) = function {
+            found.calls(&function.value);
+        }
+        found
+    }
+
+    /// Notes that it calls `function`.
+    fn calls(&mut self, function: &DartExpr) {
+        match function {
+            DartExpr::Ident(name) => {
+                self.used.extend([name.clone()]);
+                self.called.extend([name.clone()]);
+            }
+            DartExpr::Field { target, field } if field == "call" => self.calls(target),
+            DartExpr::Field { target, field } => {
+                self.member(target, field);
+                self.expr(target);
+            }
+            DartExpr::Lambda { .. } => self.expr(function),
+            _ => {
+                self.members.extend([UNKNOWN.to_owned()]);
+                self.expr(function);
+            }
+        }
     }
 
     fn take(&mut self, inner: Self) {
@@ -155,8 +227,10 @@ impl Spelled {
         self.members.extend(inner.members);
         self.changed.extend(inner.changed);
         self.lazy.extend(inner.lazy);
-        self.local.extend(inner.local);
-        self.given.extend(inner.given);
+        self.called.extend(inner.called);
+        self.of_names.extend(inner.of_names);
+        self.literals.extend(inner.literals);
+        self.values.extend(inner.values);
     }
 
     /// Notes every name on the way to the `place` that a write is to.
@@ -167,6 +241,10 @@ impl Spelled {
         let ways = direct_children(place);
         ways.iter().take(1).for_each(|place| self.changes(place));
     }
+}
+
+fn names_of(params: &[DartParam]) -> Names {
+    params.iter().map(|param| param.name.clone()).collect()
 }
 
 /// Whether the member `name` runs the function it is given item by item.
@@ -185,6 +263,8 @@ pub(super) struct Lazy {
     read: Names,
     /// The fields that hold a function.
     functions: Names,
+    /// What a function reads that can't be followed.
+    unknown: Names,
 }
 
 impl Lazy {
@@ -195,17 +275,44 @@ impl Lazy {
     ) -> Self {
         let mut found = Self::default();
         let mut all = Spelled::default();
-        let mut lend = Vec::new();
         for function in functions {
-            let spelled = found.function(function);
-            lend.push(Lends::of(function, &spelled));
-            all.take(spelled);
+            all.take(found.function(function));
         }
         found.names_extensions(index);
         found.functions = functions_kept(files, index);
+        found.follows_no_far_function();
         found.changing = &collections(files) | &all.changed;
-        found.read = found.read_with(all, &lend);
+        found.unknown = found.read_by_any(functions, &all);
+        found.read = &found.read_by(all.lazy) | &found.unknown;
         found
+    }
+
+    /// What the functions read that are used as values in `all`.
+    fn read_by_any(&self, functions: &[Function<'_>], all: &Spelled) -> Names {
+        let names = functions.iter().map(|function| function.name.clone());
+        let values = &names.collect() & &all.values;
+        reached(&self.code, &values | &all.literals)
+    }
+
+    /// What calls a function that a field of its object holds can't be followed
+    /// where that object can't be told.
+    fn follows_no_far_function(&mut self) {
+        let mut calls = self.functions.clone();
+        loop {
+            let code = self.code.iter();
+            let more =
+                code.filter(|(name, used)| !calls.contains(*name) && !used.is_disjoint(&calls));
+            let more: Vec<_> = more.map(|(name, _)| name.clone()).collect();
+            if more.is_empty() {
+                break;
+            }
+            calls.extend(more);
+        }
+        for name in calls {
+            let _new = self
+                .code
+                .insert(far(&name), Names::from([UNKNOWN.to_owned()]));
+        }
     }
 
     /// An extension's method is called by its own name.
@@ -216,20 +323,14 @@ impl Lazy {
         }
     }
 
-    /// What the lazy code among `all` reads that may change.
-    fn read_with(&self, mut all: Spelled, lend: &[Lends]) -> Names {
-        all.lazy.extend(lent(lend, &all.given));
-        let mut code = self.code.clone();
-        for (name, used) in all.local {
-            code.entry(name).or_default().extend(used);
-        }
-        let mut read = reached(&code, all.lazy);
-        if !read.is_disjoint(&self.functions) {
-            let given = all.given.into_iter().flat_map(|(_, used)| used);
-            read = reached(&code, given.chain(read).collect());
-        }
-        read.retain(|name| self.changing.contains(name));
-        read
+    /// What a function reads that can't be followed.
+    pub(super) const fn unknown(&self) -> &Names {
+        &self.unknown
+    }
+
+    /// Whether code that uses `names` calls a function that can't be followed.
+    pub(super) fn is_unknown(&self, names: &Names) -> bool {
+        reached(&self.code, names.clone()).contains(UNKNOWN)
     }
 
     /// The fields among `names`, or that what they call reads, that hold a function.
@@ -265,7 +366,7 @@ impl Lazy {
         let mut all = Spelled::default();
         for (name, _, init) in file.decls.iter().flat_map(variables) {
             let init: Vec<_> = init.iter().collect();
-            let spelled = Spelled::in_code(&[], &[], &init);
+            let spelled = Spelled::in_code(&[], &init);
             self.uses(name, spelled.all());
             all.take(spelled);
         }
@@ -292,53 +393,6 @@ impl Lazy {
     pub(super) fn is_empty(&self) -> bool {
         self.read.is_empty()
     }
-}
-
-/// A function whose parameters may reach lazy code.
-struct Lends {
-    name: String,
-    params: Names,
-    /// What its own lazy code uses.
-    lazy: Names,
-    given: Vec<(String, Names)>,
-}
-
-impl Lends {
-    fn of(function: &Function<'_>, spelled: &Spelled) -> Self {
-        let params = match &function.code {
-            Code::Function(own) => own.params.as_slice(),
-            Code::Constructor(_, ctor) => ctor.params.as_slice(),
-            _ => &[],
-        };
-        Self {
-            name: function.name.clone(),
-            params: params.iter().map(|param| param.name.clone()).collect(),
-            lazy: spelled.lazy.clone(),
-            given: spelled.given.clone(),
-        }
-    }
-
-    /// Whether lazy code may call a parameter, its own or that of one of `others`.
-    fn is_lent(&self, others: &Names) -> bool {
-        let given = self.given.iter().filter(|(to, _)| others.contains(to));
-        let mut used = given.map(|(_, used)| used).chain([&self.lazy]);
-        used.any(|used| !used.is_disjoint(&self.params))
-    }
-}
-
-/// What the arguments among `given` use that a function of `all` hands to lazy code.
-fn lent(all: &[Lends], given: &[(String, Names)]) -> Names {
-    let mut found = Names::new();
-    loop {
-        let lent = all.iter().filter(|own| own.is_lent(&found));
-        let next: Names = lent.map(|own| own.name.clone()).collect();
-        if next.len() == found.len() {
-            break;
-        }
-        found = next;
-    }
-    let given = given.iter().filter(|(to, _)| found.contains(to));
-    given.flat_map(|(_, used)| used.iter().cloned()).collect()
 }
 
 /// `names`, and all that the `code` of each uses.

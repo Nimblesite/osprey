@@ -5,7 +5,7 @@
 use super::alias_events::Event;
 use super::alias_frames::Frame;
 use super::alias_given::plain;
-use super::alias_lazy::{is_lazy, Spelled};
+use super::alias_lazy::{is_lazy, Spelled, UNKNOWN};
 use super::alias_project::Code;
 use super::alias_resizes::Touch;
 use super::alias_scan::{Point, Scan};
@@ -17,6 +17,10 @@ use super::ast::{DartArg, DartExpr};
 use super::collection_ops::Kind;
 use super::parser::YIELD_ACC;
 use std::collections::BTreeSet;
+
+/// The function of a `Thing::State` that any function with a name like that may
+/// read, for lazy code that calls one which can't be followed.
+const ANY: usize = usize::MAX;
 
 /// What lazy code was found to read so far.
 #[derive(Default)]
@@ -49,8 +53,7 @@ impl Scan<'_> {
         let kind = self.type_of(target, super::alias_types::STEPS);
         let is_map = kind.as_ref().and_then(Kind::of) == Some(Kind::Map);
         if is_lazy(name) && !is_map && !views.is_empty() {
-            let given: Vec<_> = args.iter().map(|arg| &arg.value).collect();
-            let read = self.read_in(Spelled::in_code(&[], &[], &given), at);
+            let read = self.read_in(Spelled::in_lazy(args), at);
             self.hold_read(views, &read, at);
         }
     }
@@ -73,7 +76,7 @@ impl Scan<'_> {
         let [Frame::Function(params), Frame::Block(stmts, _), ..] = *self.frames.get(own..)? else {
             return None;
         };
-        let mut read = self.read_in(Spelled::in_code(params, stmts, &[]), at);
+        let mut read = self.read_in(Spelled::in_code(stmts, &[]), at);
         let scope = self.building.last().map_or(0, |building| building.scope);
         for index in 0..params.len() {
             let given = self.param(scope, params, index);
@@ -107,16 +110,11 @@ impl Scan<'_> {
     }
 
     fn read_with(&mut self, mut found: Found, mut left: Vec<Spelled>, at: &Point) -> Objs {
-        found.objects = self.this(at);
+        if self.class.is_some() {
+            found.objects = self.this(at);
+        }
         while let Some(code) = left.pop() {
-            found.outer.extend(code.members);
-            for name in code.used {
-                if at.heap.names.contains_key(&name) {
-                    left.extend(self.read_local(&name, &mut found, at));
-                } else {
-                    let _new = found.outer.insert(name);
-                }
-            }
+            left.extend(self.read_code(code, &mut found, at));
             if left.is_empty() {
                 left = self.read_kept(&mut found, at);
             }
@@ -124,10 +122,35 @@ impl Scan<'_> {
         self.with_states(found)
     }
 
+    /// Notes what `code` reads, and answers the code of the functions it calls.
+    fn read_code(&mut self, code: Spelled, found: &mut Found, at: &Point) -> Vec<Spelled> {
+        let is_local = |name: &str| at.heap.names.contains_key(name);
+        found.outer.extend(code.far_from(is_local));
+        found.outer.extend(code.members);
+        let (own, outer): (Vec<_>, Vec<_>) = code.used.into_iter().partition(|name| is_local(name));
+        found.outer.extend(outer);
+        let mut called = Vec::new();
+        for name in own {
+            if self.project.lazy.is_read(&name) {
+                let state = self.local_state(&name);
+                let _new = found.objs.insert(self.things.id(state));
+            }
+            let is_called = code.called.contains(&name);
+            called.extend(self.read_local(&name, is_called, found, at));
+        }
+        called
+    }
+
     /// What was `found`, and the fields and variables outside among that.
     fn with_states(&mut self, found: Found) -> Objs {
         let mut objs = found.objs;
-        for name in self.project.lazy.read_by(found.outer) {
+        let lazy = &self.project.lazy;
+        if lazy.is_unknown(&found.outer) {
+            for name in lazy.unknown() {
+                let _new = objs.insert(self.things.id(Thing::State(name.clone(), ANY)));
+            }
+        }
+        for name in lazy.read_by(found.outer) {
             let _new = objs.insert(self.things.id(Thing::State(name, 0)));
         }
         objs
@@ -136,28 +159,47 @@ impl Scan<'_> {
     /// Notes what the fields it reads hold, and answers the code of the functions
     /// among that.
     fn read_kept(&mut self, found: &mut Found, at: &Point) -> Vec<Spelled> {
-        let mut held = Objs::new();
+        let mut code = Vec::new();
         for field in self.project.lazy.functions_in(&found.outer) {
             let heap = &at.heap;
-            held.extend(&heap.read(&mut self.things, &found.objects, &Part::field(&field)));
+            let held = heap.read(&mut self.things, &found.objects, &Part::field(&field));
+            self.is_followed(&held, found);
+            code.extend(self.read_held(&held, found));
         }
-        self.read_held(&held, found)
+        code
     }
 
     /// Notes what the local `name` holds, and answers the code of the functions
     /// among that.
-    fn read_local(&mut self, name: &str, found: &mut Found, at: &Point) -> Vec<Spelled> {
+    fn read_local(
+        &mut self,
+        name: &str,
+        is_called: bool,
+        found: &mut Found,
+        at: &Point,
+    ) -> Vec<Spelled> {
         let held = at.heap.names.get(name).cloned().unwrap_or_default();
         let kind = self.value_of(&DartExpr::Ident(name.to_owned()));
-        if self.project.lazy.is_read(name) {
-            let own = self.local_state(name);
-            let _new = found.objs.insert(self.things.id(own));
-        }
         if matches!(kind, Value::Object(_)) {
             found.objects.extend(&held);
             return Vec::new();
         }
+        if is_called {
+            self.is_followed(&held, found);
+        }
         self.read_held(&held, found)
+    }
+
+    /// Notes that what `held` stands for is called, which no function is known for.
+    fn is_followed(&self, held: &Objs, found: &mut Found) {
+        let is_known = |obj: &Obj| {
+            let site = self.things.function_site(*obj);
+            let is_code = |site| self.literals.contains_key(&site) || self.torn.contains_key(&site);
+            site.map_or_else(|| self.things.is_given(*obj), is_code)
+        };
+        if held.is_empty() || !held.iter().all(is_known) {
+            let _new = found.outer.insert(UNKNOWN.to_owned());
+        }
     }
 
     fn read_held(&self, held: &Objs, found: &mut Found) -> Vec<Spelled> {
@@ -247,8 +289,18 @@ impl Scan<'_> {
             .flat_map(|obj| self.fields_of(*obj, at))
             .collect();
         let states = fields.into_iter().map(|field| Thing::State(field, 0));
+        let states = states.chain(self.locals_of(&above, at));
         let states = states.map(|state| self.things.id(state)).collect();
         self.states_change(&states, act, at);
+    }
+
+    /// The locals that hold one of `objs`, as far as a function reads them that
+    /// can't be followed.
+    fn locals_of(&self, objs: &Objs, at: &Point) -> Vec<Thing> {
+        let unknown = self.project.lazy.unknown();
+        let names = at.heap.names.iter();
+        let held = names.filter(|(name, held)| unknown.contains(*name) && !held.is_disjoint(objs));
+        held.map(|(name, _)| self.local_state(name)).collect()
     }
 
     /// The fields that hold `obj`, as far as lazy code reads them.
@@ -275,7 +327,7 @@ impl Scan<'_> {
         self.reads_change(states, act, at);
         self.changes_given(self.loops.walks.iter(), states, act, at);
         self.tell_later(states, at);
-        if self.reporting && self.is_read_later(states, at) {
+        if self.reporting && self.is_read_later(&self.with_any(states), at) {
             self.refuse_call(lazy_refusal(act.by), act.pos);
         }
     }
@@ -300,6 +352,17 @@ impl Scan<'_> {
         } else {
             given_refusal(function, "another name it reads")
         }
+    }
+
+    /// `objs`, and what a function that can't be followed may read of them.
+    pub(super) fn with_any(&self, objs: &Objs) -> Objs {
+        let mut all = objs.clone();
+        for obj in objs {
+            if let Thing::State(name, _) = self.things.get(*obj) {
+                all.extend(self.things.find(&Thing::State(name.clone(), ANY)));
+            }
+        }
+        all
     }
 
     /// Whether a lazy collection that reads one of `states` may still be used.
