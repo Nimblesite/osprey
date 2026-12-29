@@ -169,7 +169,7 @@ A theorem counts only with two lines in [`signatures.txt`](../../../scripts/proo
 - **Hashes:** statement and shipped definitions, for compiled code the two whole files. A change voids it.
 - **Break:** a compiling patch to shipped code only, with the input whose answer changes. All patches for one theorem differ. One input is ordinary: no 0, 1, -1, power of two, type end.
 - **Lazy:** a second break, wrong code inside every limit.
-- **Given:** `none`. A theorem that counts [assumes nothing](#assumptions-proof-guard-assumes).
+- **Given:** `none`: [nothing may be assumed](#assumptions-proof-guard-assumes).
 - **Reader [PROOF-GUARD-READER]:** a claim about a text that the code writes, such as a line of IR, says what a library reads in it. The signer vouches for that reader: a change to it, or to anything of ours that it stands on, voids the signature.
 - **Proves, valid [PROOF-GUARD-COMMENT]:** the signer's own words, or void: the link to the code, the falsifying break, the junk it catches.
 - Every run reapplies both breaks: the answer changes and the theorem turns false. Not compiling shows nothing.
