@@ -97,6 +97,8 @@ module ForgedTests
 
     checkedOf (label, text) = Support::fixture (label, Checked::exported (Environment::empty (), text))
 
+    recorded () = checkedOf ("the recorded And, Eq and Iff check", Fixtures::andSwap ())
+
     (** Every fact of `name` whose change `verdict` doesn't answer with `refusal`. *)
     unasked (env, name, facts, verdict, refusal) = join (filterList (facts, \fact => verdict (forged (env, name, fact)) != refusal), ", ")
 
@@ -109,7 +111,7 @@ module ForgedTests
         expect (unasked (env, name, unchanged, verdict, refusal), "nothing")
 
     bodies () =
-        env = checkedOf ("the recorded And, Eq and Iff check", Fixtures::andSwap ())
+        env = recorded ()
         forEachList ([["Eq", "family"], ["Eq.refl", "constructor"], ["Eq.rec", "recursor"]], \row => test ("two bodies are the same only when every fact of the ${listGet (row, 1) ?: ""} is", \() => bodyFacts (env, listGet (row, 0) ?: "")))
 
     bodyFacts (env, name) =
@@ -136,7 +138,7 @@ module ForgedTests
     literalType env = Support::messageOf (Infer::infer (env, [], NatLit (Naturals::one ())))
 
     extensionality () =
-        env = checkedOf ("the recorded And, Eq and Iff check", Fixtures::andSwap ())
+        env = recorded ()
         refusal = "`propext` does not have the signature of propositional extensionality over the genuine `Iff` and `Eq`"
         test ("propext needs the genuine Iff", \() => asks (env, "Iff", listConcat (listConcat (stated, counted), ["recursive"]), extensional, refusal))
         test ("propext needs the genuine Iff.intro", \() => asks (env, "Iff.intro", listConcat (stated, built), extensional, refusal))
@@ -206,7 +208,7 @@ module ForgedTests
 
     // The kernel makes families, constructors and recursors itself, from a whole block: none of them comes alone.
     loners () =
-        env = checkedOf ("the recorded And, Eq and Iff check", Fixtures::andSwap ())
+        env = recorded ()
         test ("an inductive constant outside its block is refused, whatever it says of itself", \() => expect (join (filterList (["Eq", "Eq.refl", "Eq.rec", "And", "And.intro"], \name => aloneAs (env, name) != "`copy` is an inductive constant outside its block"), ", "), ""))
 
     // The recorded declaration `name`, offered by itself under a new name.

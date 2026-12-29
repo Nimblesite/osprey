@@ -77,7 +77,7 @@ reject() {
   rm -rf "$dir" && mkdir -p "$dir/LlvmSubset"
   ln -s "$tools/.lake/build/lib/lean/LlvmSubset/"*.olean "$dir/LlvmSubset/"
   mutate_lean "LlvmSubset/$file" "$edit" "$dir/LlvmSubset/$file" || { echo "the $fault mutation changed nothing" >&2; return 1; }
-  for module in Runtime OwnedInsert ListCursor StringRuntime Exec; do
+  for module in InPlace Runtime OwnedInsert ListCursor StringRuntime Exec; do
     if [[ $module.lean == "$file" ]]; then from=$dir; elif [[ -n $from ]]; then from=$tools; else continue; fi
     rm "$dir/LlvmSubset/$module.olean"
     LEAN_PATH="$dir:$lean_path" lean --root="$from" -o "$dir/LlvmSubset/$module.olean" "$from/LlvmSubset/$module.lean" > "$dir/$module.log" \
@@ -135,13 +135,13 @@ spawn reject borrow-uncounted Runtime.lean 's/if retainElem && nextManaged then 
 spawn reject elements-not-handed-over Runtime.lean 's/(.list elems managed true)/(.list elems managed false)/' arc managed 'a reference count: the model says 1, the runtime 2'
 # 8. A list with one owner that is freed and made again, where the runtime fills it in place
 #    ([BUILTIN-LIST-APPEND]). The mistake the model had until the table told a new block from a kept one.
-spawn reject freed-and-made-again Runtime.lean 's/pure (blk.heap \&\& !blk.immortal \&\& Nat.ble blk.rc 1/pure (false \&\& Nat.ble blk.rc 1/' arc numbers 'a new block, where the runtime kept block'
+spawn reject freed-and-made-again InPlace.lean 's/pure (blk.heap \&\& !blk.immortal \&\& Nat.ble blk.rc 1/pure (false \&\& Nat.ble blk.rc 1/' arc numbers 'a new block, where the runtime kept block'
 # 8a. A trie that always has room in place, also when it has to grow a level.
-spawn reject trie-always-room Runtime.lean 's/ \&\& trieHasRoom elems.length//' arc long 'the answer: the model says'
+spawn reject trie-always-room InPlace.lean 's/ \&\& trieHasRoom elems.length//' arc long 'the answer: the model says'
 # 8b. An address among a list's elements that outlives a fill in place, which may move them.
-spawn reject address-outlives-fill Runtime.lean 's/\[(movesKey, .int (Int.ofNat (movesOf blk + 1)))\]/blk.cells/' arc long 'heap-use-after-free'
+spawn reject address-outlives-fill InPlace.lean 's/\[(movesKey, .int (Int.ofNat (movesOf blk + 1)))\]/blk.cells/' arc long 'heap-use-after-free'
 # 8c. A full run of slots filled in place.
-spawn reject full-run-in-place Runtime.lean 's/ \&\& Nat.blt elems.length blk.layout))/ \&\& true))/' arc long 'the answer: the model says'
+spawn reject full-run-in-place InPlace.lean 's/ \&\& Nat.blt elems.length blk.layout))/ \&\& true))/' arc long 'the answer: the model says'
 # 9. A comparison that answers one instead of the difference.
 spawn reject compare-answers-one StringRuntime.lean 's/  | \[\], b :: _ => if .*/  | [], _ :: _ => -1/' arc strings 'the answer: the model says -1'
 # 10. Plain memory that starts as zeros.

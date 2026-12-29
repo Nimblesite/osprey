@@ -4,6 +4,7 @@
 # objects on every counted backend (`arc`, `ownership`, `wasm32`, `wasm32-ownership`).
 #   [PROBE-EXPECT] run: <exact stdout, `\n` between lines>   the program builds and prints this
 #   [PROBE-EXPECT] reject: <diagnostic text>                  the compiler refuses it with this text
+#                                                             (`.ospo` when it doesn't even parse)
 #   [PROBE-EXPECT-WASM32] run|reject: ...                     overrides the line above on wasm32
 #   [PROBE-EXPECT-OWNERSHIP] run|reject: ...                  overrides it under --memory=ownership
 #   [PROBE-STDIN] <text, `\n` between lines>                 what the program reads; without it, nothing
@@ -126,7 +127,7 @@ run_one_probe() {
 
 missing=0 probe_idx=0
 pids=()
-for probe in "$here"/*.osp "$here"/*.ospml "$here"/*.py "$here"/*.ts; do
+for probe in "$here"/*.osp "$here"/*.ospo "$here"/*.ospml "$here"/*.py "$root"/src/osprey/tests/flavors/operators/flavor_try.ts; do
   [[ -e $probe ]] || continue
   if ! expectation "$probe" PROBE-EXPECT >/dev/null; then
     echo "FAIL ${probe##*/}: no [PROBE-EXPECT] line" >&2

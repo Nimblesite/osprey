@@ -9,19 +9,19 @@
 type Fault = Low | High { by: int }
 type Job = { name: string, load: Result<int, string> }
 
-fn half(x: int) -> Result<int, string> = match x {
+fn half(x) = match x {
     4 => Success { value: 2 }
     6 => Success { value: 3 }
     3 => Error { message: "odd" }
     _ => Error { message: "other" }
 }
-fn gauge(x: int) -> Result<List<int>, Fault> = match x {
+fn gauge(x) = match x {
     0 => Error { message: Low }
     1 => Error { message: High { by: 1 } }
     2 => Error { message: High { by: 2 } }
     _ => Success { value: [x, x] }
 }
-fn nested(x: int) -> Result<Result<int, string>, string> = match x {
+fn nested(x) = match x {
     0 => Error { message: "outer" }
     _ => Success { value: half(x) }
 }

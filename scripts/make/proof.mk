@@ -369,6 +369,8 @@ _test_type_rules_proofs:
 	bash scripts/proof/source-proofs.sh type-rules src/toolchain/crates/osprey-types/src/type_rules.lean TypeRulesProofs.lean src/toolchain/crates/osprey-lean/src/sorted_map.lean TypeFacts.lean
 _test_positivity_proofs:
 	bash scripts/proof/source-proofs.sh positivity src/toolchain/crates/osprey-types/src/effect_rows/positivity.lean PositivityProofs.lean src/toolchain/crates/osprey-lean/src/sorted_map.lean src/toolchain/crates/osprey-types/src/type_rules.lean TypeFacts.lean PositivityFacts.lean
+_test_bounded_rules_proofs:
+	bash scripts/proof/source-proofs.sh bounded-rules src/toolchain/crates/osprey-types/src/effect_rows/bounded_rules.lean BoundedRulesProofs.lean Int64Facts.lean
 _test_fold_proofs:
 	bash scripts/proof/source-proofs.sh fold src/toolchain/crates/osprey-types/src/arithmetic/fold_math.lean FoldMathProofs.lean Int64Facts.lean
 _test_list_cursor_math_proofs:
@@ -481,9 +483,9 @@ _test_gate_list-fusion-ir-lean: $(PROOF_BATCH_TARGETS)
 _test_gate_short-circuit-ir-lean: $(PROOF_BATCH_TARGETS)
 	bash scripts/proof/short-circuit-ir-lean.sh "$(abspath $(BIN))"
 _test_gate_any-inside-ir-lean: $(PROOF_BATCH_TARGETS)
-	bash scripts/proof/any-inside-ir-lean.sh "$(abspath $(BIN))"
+	bash scripts/proof/any-inside-ir-lean.sh "$(abspath $(BIN))" any-inside
 _test_gate_result-equality-ir-lean: $(PROOF_BATCH_TARGETS)
-	bash scripts/proof/result-equality-ir-lean.sh "$(abspath $(BIN))"
+	bash scripts/proof/any-inside-ir-lean.sh "$(abspath $(BIN))" result-equality
 _test_gate_flag-constants-ir-lean: $(PROOF_BATCH_TARGETS)
 	bash scripts/proof/operators-ir-lean.sh "$(abspath $(BIN))" flags
 _test_gate_flag-constants-wasm-ir-lean: $(PROOF_BATCH_TARGETS)
@@ -543,7 +545,7 @@ _test_proof_unicode:
 # Rust is generated from, the generated Rust runs the same inputs, and each answer must be the same; a file of
 # shapes the target must spell without changing their meaning goes through the same check, and a planted change
 # to the generated Rust must fail it. A test of those inputs, not a proof for all inputs.
-RUST_FROM_LEAN := src/toolchain/crates/osprey-types/src/arithmetic/fold_math.lean src/toolchain/crates/osprey-codegen/src/c_struct/layout_math.lean src/toolchain/crates/osprey-codegen/src/arithmetic/divisor_math.lean src/toolchain/crates/osprey-lean/tests/agree_cases.lean
+RUST_FROM_LEAN := src/toolchain/crates/osprey-types/src/arithmetic/fold_math.lean src/toolchain/crates/osprey-types/src/effect_rows/bounded_rules.lean src/toolchain/crates/osprey-codegen/src/c_struct/layout_math.lean src/toolchain/crates/osprey-codegen/src/arithmetic/divisor_math.lean src/toolchain/crates/osprey-lean/tests/agree_cases.lean
 .PHONY: _test_rust_agrees_with_lean
 _test_rust_agrees_with_lean:
 	@for source in $(RUST_FROM_LEAN); do bash scripts/proof/rust-agrees-with-lean.sh "agree-$$(basename $$source .lean)" $$source || exit 1; done
