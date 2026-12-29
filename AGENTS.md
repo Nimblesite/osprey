@@ -31,15 +31,15 @@
 
 ## 📐 Proofs
 
-- 📜 **[The spec decides](docs/specs/tooling/ProofGuard.md#who-decides).** Definitions generate the shipped code, theorems state the spec's rules about it, proofs enforce them. Tests are a security blanket on top
-- 🧵 **The spec ID threads it all together:** specs, plans, definitions, theorems, code, tests
-- ⚖ **Proof matches the spec, code doesn't → the code is probably wrong: investigate it.** ❌ Delete a proof before that check ([PROOF-GUARD-SPEC-DECIDES](docs/specs/tooling/ProofGuard.md#proof-against-code-the-spec-decides-proof-guard-spec-decides))
-- 🚨 **Break the shipped code and the proof must fail.** A fake goes, with every claim that rested on it ([what makes a proof real](docs/specs/tooling/ProofGuard.md#-invariant-what-makes-a-proof-real-))
-- 🏭 Whatever Osprey's proof kernel can verify MUST be verified: generated from a proven definition, else proven on the emitted IR ([CORRECT-BY-CONSTRUCTION](docs/specs/tooling/MathToCode.md#correct-by-construction-correct-by-construction))
-- 🧬 A proof counts only when [MutantKit](https://github.com/Nimblesite/mutantkit) passes it and [two agents who didn't write it sign it](docs/specs/tooling/ProofGuard.md#two-signatures-proof-guard-signed). CI doesn't check that yet: green says nothing about proofs ([PROOF-GUARD-MUTANTKIT](docs/specs/tooling/ProofGuard.md#every-proof-faces-mutantkit-proof-guard-mutantkit))
-- 📈 [Scores](docs/specs/tooling/ProofGuard.md#scores-proof-guard-scores) are measured, never typed, and [only go up](docs/specs/tooling/ProofGuard.md#the-ratchet-proof-guard-ratchet). ❌ Add, average, lower or quote an old one. Every project has a mutation score in `coverage-thresholds.json`, or the reason it has none ([MUTATION-SCORE](docs/specs/tooling/ProofGuard.md#mutation-score-per-project-mutation-score))
-- 🔗 Tie each proof file to its shipped code in [`manifest.txt`](scripts/proof/proof-guard/manifest.txt). A document that says "proved" names a tied proof ([PROOF-GUARD](docs/specs/tooling/ProofGuard.md#proof-guard-proof-guard)). Check: `make _ci-contracts`
-- 🔭 Future plan, Osprey first: proofs written in Osprey, linked to the code that ships. Until that link exists, they go through Lean ([PROOF-GUARD-OSPREY-FIRST](docs/plans/proofs/contracts-and-verified-code.md#osprey-first-proof-guard-osprey-first))
+- 📜 **[The spec decides](docs/specs/tooling/ProofGuard.md#who-decides).** Definitions generate the code, theorems state the spec, proofs enforce it, tests are a security blanket
+- 🏭 **[Correct by construction](docs/specs/tooling/MathToCode.md#correct-by-construction-correct-by-construction):** the code is generated from its proven definition. Can't be? Say why, and prove the emitted IR. Neither → explanatory only, counts for nothing
+- 🚨 [Break the code → the proof fails](docs/specs/tooling/ProofGuard.md#-invariant-what-makes-a-proof-real-). Fakes go, with every claim resting on them
+- ⚖ Proof matches the spec, code doesn't → investigate the code. ❌ Touch the proof first ([PROOF-GUARD-SPEC-DECIDES](docs/specs/tooling/ProofGuard.md#proof-against-code-the-spec-decides-proof-guard-spec-decides))
+- 🧵 One spec ID threads spec, plan, definition, theorem, code, test
+- 🧬 Counts only if [MutantKit](docs/specs/tooling/ProofGuard.md#every-proof-faces-mutantkit-proof-guard-mutantkit) passes it and [two non-authors sign it](docs/specs/tooling/ProofGuard.md#two-signatures-proof-guard-signed). CI doesn't check this yet
+- 📈 [Scores](docs/specs/tooling/ProofGuard.md#scores-proof-guard-scores): measured, never typed, [only go up](docs/specs/tooling/ProofGuard.md#the-ratchet-proof-guard-ratchet). ❌ Add or average. Every project has a [mutation score](docs/specs/tooling/ProofGuard.md#mutation-score-per-project-mutation-score)
+- 🔗 Tie each proof to its code in [`manifest.txt`](scripts/proof/proof-guard/manifest.txt). ❌ Write "proved" without one. Check: `make _ci-contracts`
+- 🔭 [Future plan](docs/plans/proofs/contracts-and-verified-code.md#osprey-first-proof-guard-osprey-first): proofs written in Osprey. Until they're linked to the code that ships, Lean
 
 ## 🧬 Language and ports
 
