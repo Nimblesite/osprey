@@ -160,7 +160,7 @@ Every pull request is squashed, so none of its commits is on `main` afterwards. 
 
 | When | What is checked |
 | --- | --- |
-| Every run, on `main` too | The hashes fit the proof and the code. Every break makes the theorem false again. The signer is not in `authors.txt` for the proof or its code. A signature about a file that `authors.txt` leaves out is void. |
+| Every run, on `main` too | The hashes fit the proof and the code. Every break is applied again, and the signature is void unless it still falsifies what was signed. The signer is not in `authors.txt` for the proof or its code. A signature about a file that `authors.txt` leaves out is void. |
 | While the pull request is open | A line that `main` doesn't have was brought by a commit of its signer. Changing one character of an old line makes it a new line. Every session with a commit on a proof or its code is in `authors.txt`, and nobody whom `main` had there is gone. Otherwise the check fails, and the change doesn't merge. |
 
 **What `main` alone can't show after the squash:** that the signer's own session committed the line, and that `authors.txt` is complete. Both rest on the check that the pull request had to pass, because the commits that showed it are gone. Whoever can push to `main` without that check can forge both. The hashes and the breaks rest on nothing of the kind, because every run works them out again. A session id was only ever a claim.
