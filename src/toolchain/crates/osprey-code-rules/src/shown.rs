@@ -120,22 +120,35 @@ fn asks_about(
     param: &str,
     depth: usize,
 ) -> Option<bool> {
-    let of = |shape: &Shape| {
-        let own = shape.own.contains(param).then_some(true);
-        own.or_else(|| shape.clone().names().contains(param).then_some(false))
-    };
     let each = asked.shows.iter().filter_map(|shows| match &shows.through {
-        None => shows.places.iter().filter_map(of).max(),
-        Some(name) => {
-            let depth = depth.checked_sub(1)?;
-            let inner = helper(names, file, name)?;
-            let places = shows.places.iter().zip(&inner.1.params);
-            let asks = places.filter_map(|(shape, own)| {
-                let asks = asks_about(names, inner, own, depth)?;
-                Some(of(shape)? && asks)
-            });
-            asks.max()
-        }
+        None => shows
+            .places
+            .iter()
+            .filter_map(|shape| holds(shape, param))
+            .max(),
+        Some(name) => hands_on(names, helper(names, file, name)?, (shows, param), depth),
     });
     each.max()
+}
+
+/// The same of the function `inner` of the tests, which is given what `shows` says.
+fn hands_on(
+    names: &Names<'_>,
+    inner: (&str, &Asked),
+    (shows, param): (&Shows, &str),
+    depth: usize,
+) -> Option<bool> {
+    let depth = depth.checked_sub(1)?;
+    let places = shows.places.iter().zip(&inner.1.params);
+    let asks = places.filter_map(|(shape, own)| {
+        let asks = asks_about(names, inner, own, depth)?;
+        Some(holds(shape, param)? && asks)
+    });
+    asks.max()
+}
+
+/// Whether `shape` is the value `name` itself; none where it isn't made from it either.
+fn holds(shape: &Shape, name: &str) -> Option<bool> {
+    let own = shape.own.contains(name).then_some(true);
+    own.or_else(|| shape.clone().names().contains(name).then_some(false))
 }

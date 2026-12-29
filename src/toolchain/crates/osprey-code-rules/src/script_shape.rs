@@ -8,19 +8,14 @@ use serde_json::Value;
 
 /// What the expression `node` is.
 pub(super) fn of(shapes: &Shapes, node: &Value) -> Shape {
-    let inner = |key: &str| of(shapes, field(node, key));
+    if let Some(same) = same(node) {
+        return of(shapes, same);
+    }
     match kind(node) {
         "Identifier" => shapes.name(text(node, "name")),
-        "ParenthesizedExpression"
-        | "ChainExpression"
-        | "TSNonNullExpression"
-        | "TSAsExpression"
-        | "TSSatisfiesExpression" => inner("expression"),
-        "AwaitExpression" => inner("argument"),
-        "UnaryExpression" if matches!(text(node, "operator"), "!" | "-" | "+") => inner("argument"),
-        "MemberExpression" if property(field(node, "property")) != "length" => inner("object"),
         "BinaryExpression" | "LogicalExpression" => {
-            binary(text(node, "operator"), [inner("left"), inner("right")])
+            let sides = ["left", "right"].map(|key| of(shapes, field(node, key)));
+            binary(text(node, "operator"), sides)
         }
         "ArrayExpression" => all(shapes, list(node, "elements")),
         "ObjectExpression" => {
@@ -28,9 +23,25 @@ pub(super) fn of(shapes: &Shapes, node: &Value) -> Shape {
             all(shapes, values.map(|one| one.get("value").unwrap_or(one)))
         }
         "CallExpression" => call(shapes, node),
-        _ if is_function(node) && kind(field(node, "body")) != "BlockStatement" => inner("body"),
         _ => shapes.mixed(&names(&Script, node)),
     }
+}
+
+/// The expression that `node` answers, or answers a part of.
+fn same(node: &Value) -> Option<&Value> {
+    let key = match kind(node) {
+        "ParenthesizedExpression"
+        | "ChainExpression"
+        | "TSNonNullExpression"
+        | "TSAsExpression"
+        | "TSSatisfiesExpression" => "expression",
+        "AwaitExpression" => "argument",
+        "UnaryExpression" if matches!(text(node, "operator"), "!" | "-" | "+") => "argument",
+        "MemberExpression" if property(field(node, "property")) != "length" => "object",
+        _ if is_function(node) && kind(field(node, "body")) != "BlockStatement" => "body",
+        _ => return None,
+    };
+    Some(field(node, key))
 }
 
 pub(super) fn all<'v>(shapes: &Shapes, nodes: impl IntoIterator<Item = &'v Value>) -> Shape {
@@ -55,17 +66,21 @@ fn call(shapes: &Shapes, node: &Value) -> Shape {
         "Identifier" => shapes.call(text(callee, "name"), [all(shapes, args)]),
         "MemberExpression" => {
             let object = of(shapes, field(callee, "object"));
-            match property(field(callee, "property")).as_str() {
-                "abs" => args.first().map_or(object, |own| of(shapes, own)).size(),
-                "toString" | "valueOf" => object,
-                "map" => {
-                    let params =
-                        all_names(&Script, args.iter().flat_map(|own| list(own, "params")));
-                    shapes.each(object, params, |inner| all(inner, args))
-                }
-                name => shapes.call(name, [object, all(shapes, args)]),
-            }
+            method(shapes, &property(field(callee, "property")), object, args)
         }
         _ => shapes.mixed(&names(&Script, node)),
+    }
+}
+
+/// `object.name(args)`
+fn method(shapes: &Shapes, name: &str, object: Shape, args: &[Value]) -> Shape {
+    match name {
+        "abs" => args.first().map_or(object, |own| of(shapes, own)).size(),
+        "toString" | "valueOf" => object,
+        "map" => {
+            let params = args.iter().flat_map(|own| list(own, "params"));
+            shapes.each(object, all_names(&Script, params), |inner| all(inner, args))
+        }
+        name => shapes.call(name, [object, all(shapes, args)]),
     }
 }
