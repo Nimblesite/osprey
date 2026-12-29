@@ -97,7 +97,7 @@ const NEEDS_ITEM = /^ {6}- ([A-Za-z][A-Za-z0-9_-]*)\s*$/
 const readNeeds = (block) => {
   const at = block.findIndex((line) => /^ {4}needs:/.test(line))
   if (at === -1) return []
-  const inline = block[at].match(/needs:\s*\[(.*)\]/)
+  const inline = block[at].match(/needs:\s*\[(.*)\]/) ?? block[at].match(/needs:\s*([A-Za-z][A-Za-z0-9_-]*)$/)
   if (inline) return inline[1].split(',').map((name) => name.trim()).filter(Boolean)
   return takeWhile(block.slice(at + 1), (line) => NEEDS_ITEM.test(line)).map((line) => line.match(NEEDS_ITEM)[1])
 }
@@ -110,6 +110,15 @@ const unguarded = backstopped
 const phantom = declared
   .filter((name) => !backstopped.includes(name))
   .map((name) => `${RELEASE_WORKFLOW}: \`${GATE_JOB}\` needs \`${name}\`, which is not a job in this workflow`)
+
+// [RELEASE-SIGN-OFF] A job that waits for nothing, or that runs whatever happened, would publish an unsigned commit.
+const SIGNED = 'signed-off'
+const REPORTS_ONLY = [GATE_JOB, 'smoke']
+const runsAnyway = (name) => readJob(name).some((line) => /^ {4}if:.*(always|failure|cancelled)\(\)/.test(line) && !line.includes("needs.audit.result == 'success'"))
+const unsigned = jobNames
+  .filter((name) => name !== SIGNED && (readNeeds(readJob(name)).length === 0 || (runsAnyway(name) && !REPORTS_ONLY.includes(name))))
+  .map((name) => `${RELEASE_WORKFLOW}: job \`${name}\` runs without the sign-off of two agents — it needs \`${SIGNED}\``)
+  .concat(jobNames.includes(SIGNED) && readJob(SIGNED).some((line) => line.includes('scripts/ci/release-signed.py')) ? [] : [`${RELEASE_WORKFLOW}: no \`${SIGNED}\` job reads the signatures`])
 
 const conditionMissing = gateBlock.some((line) => line.trim() === GATE_CONDITION)
   ? []
@@ -161,6 +170,7 @@ const failures = [
   ...unguarded,
   ...phantom,
   ...conditionMissing,
+  ...unsigned,
   ...credentialEnvironmentMissing,
   ...windowsRuntimeDrift,
   ...wasmRuntimeBuildMissing,

@@ -237,6 +237,7 @@ RULES_OSPREY ?= $(if $(and $(wildcard $(BIN)),$(wildcard src/toolchain/compiler/
 .PHONY: _repo-rules _code-rules _rules-base
 _repo-rules: _rules-base
 	OSPREY_BIN="$(RULES_OSPREY)" "$(RULES_OSPREY)" scripts/ci/repo-rules-test.py --run --quiet | tee target/repo-rules-test.log | tail -n 60; tail -1 target/repo-rules-test.log | grep -q ', 0 failed$$'
+	RULE=test "$(RULES_OSPREY)" scripts/ci/release-signed.py --run --quiet | tee target/release-signed.log; tail -1 target/release-signed.log | grep -q ', 0 failed$$'
 	"$(RULES_OSPREY)" scripts/ci/repo-rules.py --run --quiet | tee target/repo-rules.log | tail -n 200; tail -1 target/repo-rules.log | grep -q ', 0 failed$$'
 
 # _code-rules: the rules that only a parser can hold: skipped, hollow and deleted tests, code that judges source by its
