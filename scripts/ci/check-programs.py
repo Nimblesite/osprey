@@ -19,9 +19,9 @@ resolves only through a registry and is built by osprey-packages' _test_registry
 prelude error/fault units (errors.osp, arith_fault.osp), which declare the built-in
 IndexOutOfBounds, ArithKind, and ArithFault types no program may redeclare and are checked
 attached to every program that uses them ([BUILTIN-LIST-GET], [ARITH-EFFECT]), and the error-model
-evidence (src/toolchain/benchmarks/proof/error-model/): its probes must build or be rejected as each one's
-[PROBE-EXPECT] line says (run_probes.sh, make _check_error_model_probes), and
-differential/ is compared with exact arithmetic by its run.sh ([ERR-MODEL-SEVEN]). Only tracked files are programs: the split repositories run this over their own
+probes (src/toolchain/benchmarks/proof/error-model/probes/): run_probes.sh builds each with
+--warnings-as-errors, or has it rejected, as its [PROBE-EXPECT] line says
+(make _check_error_model_probes). Osprey code in Markdown is check-snippets.py's. Only tracked files are programs: the split repositories run this over their own
 files in their CI ([REPO-SPLIT]). The editor hides the same set: keep `osprey.diagnostics.exclude`
 in .vscode/settings.json in step with EXCLUDED.
 Run: OSPREY_BIN=<compiler> osprey scripts/ci/check-programs.py --run
@@ -38,7 +38,7 @@ EXCLUDED = [
     "/fixtures/manifests/",
     "/osprey-types/src/prelude/errors.osp",
     "/osprey-types/src/prelude/arith_fault.osp",
-    "/src/toolchain/benchmarks/proof/error-model/",
+    "/src/toolchain/benchmarks/proof/error-model/probes/",
 ]
 # CIRCUIT BREAKER (#561): these build from a split repository's sources, which CI no longer lays
 # until those repositories build with the new error model. Delete this list when #561 closes.

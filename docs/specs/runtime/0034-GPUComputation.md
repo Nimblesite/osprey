@@ -30,11 +30,11 @@ The restriction has one spelling in the compiler: inference enforces it at the c
 
 Produces a dense buffer from a host `List<T>` — or, per [GPU-BUFFER-FUSE], from an `Iterator<T>`. `T` must satisfy [GPU-BUFFER-ELEM]. The element type comes from the source, whether that source is a literal, a list value returned by a function, or a list built at runtime — a float list copies in as a float buffer, never as raw words, and a `List<float32>`'s 8-byte words pack into a 4-byte-per-element buffer ([TYPE-NUMERIC-WORD](../language/0004-TypeSystem.md#container-words--type-numeric-word)).
 
-```osprey
+```osprey warns=unused-result
 let buf = toGpu([1, 2, 3, 4])
 ```
 
-```osprey-ml
+```osprey-ml warns=unused-result
 buf = toGpu [1, 2, 3, 4]
 ```
 
@@ -72,8 +72,8 @@ Reads `count` little-endian IEEE-754 binary32 values starting at byte `offset` o
 
 Every failure is a `Error` whose message names the operation, the path and the reason, through the channel `readFile` uses ([BUILTIN-FILE-ERRMSG](0012-Built-InFunctions.md#failure-reasons--builtin-file-errmsg)): the operating system's own wording for a file that is missing or unreadable and for a negative `offset` (`Invalid argument`), `a negative element count`, the short-read sentence above, and `read failed` when the stream reports an error mid-way.
 
-```osprey
-let wte: Result<GpuBuffer<float32>, string> = gpuLoad("gpt2_124M.bin", 1024, 50257 * 768)
+```osprey warns=unused-result
+let wte = gpuLoad("gpt2_124M.bin", 1024, 50257 * 768)
 ```
 
 ```osprey-ml
@@ -84,7 +84,7 @@ wte : Result<GpuBuffer<float32>, string> = gpuLoad ("gpt2_124M.bin", 1024, 50257
 
 Maps `count` elements of the file at `path`, starting at byte `offset`, as an immutable buffer of the numeric type `T` the program's use pins. Nothing is read or copied up front: pages load when first touched, and on unified memory the GPU reads those same pages ([LLM-WEIGHTS-MAPPED](https://github.com/Nimblesite/osprey-ai/blob/main/docs/specs/local-coding-model.md)). OpenCL devices upload from the mapping. A negative offset or count, an offset that isn't a multiple of the element width, a region past the end of the file, anything but a regular file and a failed map are each a `Error` naming the reason. WASM has no mapping, so it answers a `Error`. `--no-fs` refuses it. Shortening the file while it's mapped is outside this contract.
 
-```osprey
+```osprey warns=unused-result
 let weights: Result<GpuBuffer<float32>, string> = gpuMapFile("weights.bin", 1024, 50257 * 768)
 ```
 
@@ -96,7 +96,7 @@ The tensor's `shape` is read past but **not returned**: a buffer is rank-1, whic
 
 Errors are a `Error` naming the file or the tensor and one of: `shorter than a safetensors header prefix`, `header length is not plausible for safetensors` (above 100 MiB), `file ends inside the header`, `no tensor of that name in the header`, `dtype is not F64, F32, F16 or BF16`, the dtype mismatch sentence above, `data_offsets are missing or inverted`, `byte span is not a whole number of elements` — plus every reason [GPU-BUFFER-LOAD] reports for reading the bytes themselves.
 
-```osprey
+```osprey warns=unused-result
 let wte: Result<GpuBuffer<float32>, string> = gpuLoadTensor("model.safetensors", "wte.weight")
 ```
 
@@ -119,11 +119,11 @@ Backend failures — forced-backend decline, initialization, compilation, alloca
 Maps each element independently and returns `Result<GpuBuffer<U>, ArithFault> ! GpuBackend`. `U` must satisfy [GPU-BUFFER-ELEM].
 
 ```osprey
-fn squares(buf: GpuBuffer<int>) = gpuMap(buf, fn(x) => x * x)
+fn squares(buf) = gpuMap(buf, fn(x) => x * x)
 ```
 
 ```osprey-ml
-squares (buf : GpuBuffer<int>) = gpuMap (buf, \x => x * x)
+squares buf = gpuMap (buf, \x => x * x)
 ```
 
 ### `gpuFold` — [GPU-FOLD]
@@ -131,11 +131,11 @@ squares (buf : GpuBuffer<int>) = gpuMap (buf, \x => x * x)
 Reduces a buffer into a scalar accumulator `U` and returns `Result<U, ArithFault> ! GpuBackend`. `combine` runs left to right. A device may reassociate only when it preserves the exact host outcome, including the first fault.
 
 ```osprey
-fn total(buf: GpuBuffer<int>) = gpuFold(buf, 0, fn(sum, x) => sum + x)
+fn total(buf) = gpuFold(buf, 0, fn(sum, x) => sum + x)
 ```
 
 ```osprey-ml
-total (buf : GpuBuffer<int>) = gpuFold (buf, 0, \(sum, x) => sum + x)
+total buf = gpuFold (buf, 0, \(sum, x) => sum + x)
 ```
 
 ### `gpuZipWith` — [GPU-ZIPWITH]

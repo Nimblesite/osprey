@@ -1800,6 +1800,18 @@
             "of": "lines"
           }
         }
+      },
+      "overwatch": {
+        "threshold": 95.9,
+        "language": "osprey",
+        "formal_verification": {
+          "correct_by_construction": {
+            "proven": 0,
+            "total": 6904,
+            "percent": 0,
+            "of": "lines"
+          }
+        }
       }
     },
     "ferroui": {
@@ -2036,16 +2048,6 @@
           "correct_by_construction": {
             "proven": 0,
             "total": 1021,
-            "percent": 0,
-            "of": "lines"
-          }
-        }
-      },
-      "overwatch": {
-        "formal_verification": {
-          "correct_by_construction": {
-            "proven": 0,
-            "total": 6904,
             "percent": 0,
             "of": "lines"
           }

@@ -355,8 +355,7 @@ let busy = handler ProjectLock {
 }
 let terminal = handler Console { line text => print(text) }
 
-print(terminal(fn() => free(install)))
-print(terminal(fn() => busy(install)))
+print("${terminal(fn() => free(install))}\n${terminal(fn() => busy(install))}")
 ```
 
 ```text

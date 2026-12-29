@@ -25,13 +25,13 @@ that computation finishes and returns its `T` value. `Fiber<T>` has no public
 record constructor; `spawn` is the construction operation.
 
 ```osprey
-fn work(value: int) -> int = satAdd(value, 1)
+fn work(value) = satAdd(value, 1)
 
 let task = spawn work(41)
 let answer = await(task)
 ```
 
-```osprey-ml
+```osprey-ml warns=redundant-annotation
 work : int -> int
 work value = satAdd value 1
 
@@ -107,16 +107,16 @@ The checker establishes termination of recursion by structural descent on one fi
 - A `div` function stays legal outside a boundary. Calling it from a handler arm, `finally`, a C callback or a GPU kernel is a compile error, and a function with a written row must list `div` ([`div_rejected_in_arms_finally_callbacks.ospo`](../../../src/osprey/examples/failscompilation/div_rejected_in_arms_finally_callbacks.ospo)).
 
 ```osprey
-fn size(items: List<int>) -> int = match items {   // accepted: total
+fn size(items: List<int>) = match items {          // accepted: total
     [] => 0
     [_, ...rest] => wrapAdd(1, size(rest))
 }
 fn spin(n: int) -> int = spin(n)                    // div: whole parameter
-fn countdown(n: int) -> int = match n {             // div: equality guard only
+fn countdown(n) = match n {                         // div: equality guard only
     0 => 0
     _ => countdown(n - 1)
 }
-fn countUp(i: int, n: int) -> int = match i < n {   // accepted: bounded ascent
+fn countUp(i, n) = match i < n {                    // accepted: bounded ascent
     true => countUp(i + 1, n)
     false => i
 }

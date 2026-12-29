@@ -1,11 +1,10 @@
 # Packages that stay in the repository but never publish, and stay out of the
-# package coverage matrix and backend suites.
+# backend suites. `overwatch` has a coverage gate like every other package.
 # - `issue_graph`: internal site-generation CLI for /docs/issue-graph/
 #   ([ISSUE-GRAPH-CI]); not a core library and never published to the registry.
 # - `overwatch`: the tool that finds overfitted functions ([OVERWATCH]), run
 #   from this repository.
-# Read by scripts/ci/release-packages.sh, .github/workflows/publish-packages.yml,
-# scripts/packages/package_coverage_projects.py and
+# Read by scripts/ci/release-packages.sh, .github/workflows/publish-packages.yml and
 # src/toolchain/crates/osprey-cli/tests/python_packages.rs.
 issue_graph
 overwatch

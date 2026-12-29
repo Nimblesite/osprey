@@ -30,8 +30,7 @@ Persistent lists and maps return new values while reusing unchanged structure:
 ```osprey
 let first = listAppend(List(), "Ada")
 let second = listAppend(first, "Grace")
-print(listLength(first))
-print(listLength(second))
+print("${listLength(first)} ${listLength(second)}")
 ```
 
 {% figure "/assets/images/blog/memory-backends-terminal.png", "Terminal running persistent_list.osp under --memory=gc and --memory=arc with OSPREY_ARC_DEBUG=1 reporting 0 live objects at exit, while rejecting the removed --memory=default flag.", "Same Osprey source compiled under tracing GC and Perceus ARC (0 live objects at exit), while --memory=default is explicitly rejected." %}
