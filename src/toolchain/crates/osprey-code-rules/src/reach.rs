@@ -4,6 +4,7 @@
 use crate::asked::Asked;
 use crate::compare::Moved;
 use crate::flow::declared;
+use crate::shown;
 use crate::Tree;
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -13,7 +14,7 @@ type Name<'t> = (&'t str, &'t str);
 type Known<'t> = Vec<(&'t str, &'t Asked)>;
 
 /// What a name means where it is called.
-enum Meaning<'t> {
+pub(crate) enum Meaning<'t> {
     /// A function that both trees ship.
     Shipped(&'t str),
     /// Functions of the tests.
@@ -32,7 +33,7 @@ struct Runs<'t> {
 type Called = (String, String, bool);
 
 /// A tree, as far as it says what a name means.
-struct Names<'t> {
+pub(crate) struct Names<'t> {
     tree: &'t Tree,
     /// The functions that both trees ship, each with its files.
     ships: BTreeMap<&'t str, Vec<&'t str>>,
@@ -57,7 +58,7 @@ impl<'t> Names<'t> {
 
     /// What `called` means in `file`: the function of the tests in the module it is called through, or in the file
     /// itself, before one that the package around ships.
-    fn meaning(&self, file: &str, called: &str) -> Meaning<'t> {
+    pub(crate) fn meaning(&self, file: &str, called: &str) -> Meaning<'t> {
         let name = declared(called);
         let module = called.rsplit_once("::").map(|(module, _)| module);
         let known = self.helpers.get(name).map_or(&[][..], Vec::as_slice);
@@ -216,6 +217,10 @@ impl<'t> Reach<'t> {
             Some(format!(
                 "asked about the shipped {shown}, and only calls it now. Ask about its answer"
             ))
+        });
+        let why = why.or_else(|| {
+            let wrapped = shown::wrapped((&self.before, was, old), (&self.now, file, now))?;
+            Some(format!("asked about the answer of the shipped {wrapped} itself, and now about something made from it, which may be right where the answer is wrong. Ask about the answer"))
         })?;
         Some(format!(
             "FAIL {file}: {name}: this test {why} [CI-CODE-RULES]"

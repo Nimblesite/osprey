@@ -3,6 +3,8 @@
 use crate::flow::{self, judged, Claim, Step};
 use crate::limits::Given;
 use crate::script::{field, is_function, kind, property, Script};
+use crate::script_shape;
+use crate::shape::{Shape, Shapes, Shows};
 use crate::term::{differ, holds, same, Term};
 use crate::tree::{children, list, names, text, Dialect, Lets};
 use crate::tree_flow::{self, all_names, sets};
@@ -12,9 +14,11 @@ use std::collections::HashMap;
 /// The steps of a function's body.
 pub(super) fn body(function: &Value) -> Vec<Step> {
     let own = field(function, "body");
-    let mut steps = Flow::default().lower(own);
+    let mut flow = Flow::default();
+    let mut steps = flow.lower(own);
     if kind(own) != "BlockStatement" {
         steps.push(Step::Answers(names(&Script, own)));
+        steps.push(Step::Yields(script_shape::of(&flow.shapes, own)));
     }
     steps
 }
@@ -22,6 +26,7 @@ pub(super) fn body(function: &Value) -> Vec<Step> {
 #[derive(Default)]
 struct Flow {
     lets: Lets,
+    shapes: Shapes,
     /// The lengths of the lists that names stand for.
     sizes: HashMap<String, u64>,
     /// Whether the names that are declared here keep their values.
@@ -52,7 +57,7 @@ impl Flow {
     /// The steps of what calls a function, leaves this one, or is nothing special.
     fn leave(&mut self, node: &Value) -> Vec<Step> {
         match kind(node) {
-            "ReturnStatement" => self.then(node, vec![answers(node), Step::Exit]),
+            "ReturnStatement" => self.returned(node),
             "ThrowStatement" => self.then(node, vec![Step::Throw]),
             "TryStatement" => self.attempt(node),
             "SwitchStatement" => self.switch(node),
@@ -75,6 +80,7 @@ impl Flow {
         };
         let head = ["init", "right", "test"].map(|key| field(node, key));
         let mut steps = tree_flow::all(head.into_iter(), |own| self.lower(own));
+        self.shape(field(node, "left"), field(node, "right"));
         steps.push(sets(&Script, field(node, "left"), field(node, "right")));
         steps.push(Step::Loop(times, self.lower(field(node, "body"))));
         steps
@@ -105,6 +111,19 @@ impl Flow {
 
     fn inside(&mut self, node: &Value) -> Vec<Step> {
         tree_flow::all(children(node), |child| self.lower(child))
+    }
+
+    fn returned(&mut self, node: &Value) -> Vec<Step> {
+        let inner = self.inside(node);
+        let shape = script_shape::of(&self.shapes, field(node, "argument"));
+        let ends = [answers(node), Step::Yields(shape), Step::Exit];
+        inner.into_iter().chain(ends).collect()
+    }
+
+    /// Gives the names in `to` a part of what `from` is.
+    fn shape(&mut self, to: &Value, from: &Value) {
+        let shape = script_shape::of(&self.shapes, from);
+        self.shapes.bind(names(&Script, to), &shape);
     }
 
     fn then(&mut self, node: &Value, last: Vec<Step>) -> Vec<Step> {
@@ -164,6 +183,8 @@ impl Flow {
     fn assign(&mut self, node: &Value) -> Vec<Step> {
         let own = field(node, "left");
         self.lets.forget(&names(&Script, own));
+        let shape = script_shape::of(&self.shapes, field(node, "right"));
+        self.shapes.change(names(&Script, own), &shape);
         self.then(node, vec![sets(&Script, own, field(node, "right"))])
     }
 
@@ -172,10 +193,12 @@ impl Flow {
         let value = field(node, "init");
         let made = sets(&Script, field(node, "id"), value);
         if is_function(value) {
+            self.shape(field(node, "id"), value);
             return vec![made, Step::Owns(property(field(node, "id")))];
         }
         let constant = self.constant && value.is_object();
         let steps = self.lower(value).into_iter().chain([made]).collect();
+        self.shape(field(node, "id"), value);
         if let (Some(name), true) = (Script.name(field(node, "id")), constant) {
             self.lets.bind(&Script, name, value);
             self.sizes
@@ -213,6 +236,7 @@ impl Flow {
         let object = names(&Script, field(callee, "object"));
         if CHANGES.contains(&name.as_str()) {
             self.lets.forget(&object);
+            self.shapes.change(object.clone(), &Shape::default());
         }
         let from = names(&Script, node);
         let taken = args.iter().filter(|arg| is_function(arg));
@@ -227,15 +251,39 @@ impl Flow {
         let about = all_names(&Script, values.iter().copied());
         let mut steps = match &step {
             Step::Call(name) => {
-                let args = args.iter().map(|arg| self.lets.term(&Script, arg));
-                let given = Given::of(name.clone(), args.collect());
-                vec![Step::Feeds(name.clone(), about), Step::Gives(given)]
+                let [gives, shows] = self.gives(name, args);
+                vec![Step::Feeds(name.clone(), about), gives, shows]
             }
+            Step::Asks(_) => vec![Step::Aims(about), self.shown(node, path, args)],
             _ => vec![Step::Aims(about)],
         };
         steps.push(step);
         self.lets.ran_all(&Script, values);
         steps
+    }
+
+    /// What the function `name` is given, as numbers and as answers.
+    fn gives(&self, name: &str, args: &[&Value]) -> [Step; 2] {
+        let terms = args.iter().map(|arg| self.lets.term(&Script, arg));
+        let given = Given::of(name.to_owned(), terms.collect());
+        let places = args.iter().map(|arg| script_shape::of(&self.shapes, arg));
+        [
+            Step::Gives(given),
+            Step::Shows(Shows::through(name, places)),
+        ]
+    }
+
+    /// What an assertion of the language asks about. The text that it fails with is no part of that.
+    fn shown(&self, node: &Value, path: &[String], args: &[&Value]) -> Step {
+        let name = path.last().map_or("", String::as_str);
+        let places = if expected_of(node).is_none() && ALONE.contains(&name) {
+            1
+        } else {
+            2
+        };
+        let asked = expected_of(node).into_iter().chain(args.iter().copied());
+        let shape = script_shape::all(&self.shapes, asked.take(places));
+        Step::Shows(Shows::of([shape]))
     }
 
     fn asks(&self, node: &Value, path: &[String], args: &[&Value]) -> Step {
@@ -263,6 +311,9 @@ fn is_quiet(steps: &[Step]) -> bool {
 fn answers(node: &Value) -> Step {
     Step::Answers(names(&Script, node))
 }
+
+/// The assertions that ask about their first argument alone.
+const ALONE: [&str; 3] = ["ok", "assert", "isTrue"];
 
 /// What changes the object that it is called on.
 const CHANGES: [&str; 13] = [
