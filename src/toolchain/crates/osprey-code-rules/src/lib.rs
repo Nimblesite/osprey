@@ -18,6 +18,7 @@ mod osprey_shape;
 mod probes;
 mod reach;
 mod rust;
+mod rust_calls;
 mod rust_cfg;
 mod rust_flow;
 mod rust_names;

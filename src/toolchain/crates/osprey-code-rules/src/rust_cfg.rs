@@ -1,7 +1,9 @@
 //! [CI-CODE-RULES] Attributes that keep a test from running: `#[ignore]`, or a `cfg` that no CI run turns on.
 
 use proc_macro2::{TokenStream, TokenTree};
-use syn::{Attribute, Meta};
+use quote::ToTokens;
+use syn::parse::{ParseStream, Parser};
+use syn::{Attribute, Meta, Stmt};
 
 /// The systems that Osprey's CI and its users have.
 const SYSTEMS: [&str; 7] = [
@@ -19,6 +21,28 @@ pub(super) fn skipped(attrs: &[Attribute]) -> bool {
             .any(|part| first(part).is_some_and(|name| name == "ignore")),
         Meta::List(_) => false,
     })
+}
+
+/// Whether what the attributes stand on runs in every build of the tests: some `cfg` of theirs asks more than `test`.
+pub(super) fn is_partial(attrs: &[Attribute]) -> bool {
+    let of = |list: &syn::MetaList| list.path.is_ident("cfg") && list.tokens.to_string() != "test";
+    let mut lists = attrs
+        .iter()
+        .filter_map(|attr| attr.meta.require_list().ok());
+    lists.any(of)
+}
+
+/// The attributes of a statement.
+pub(super) fn of_statement(stmt: &Stmt) -> Vec<Attribute> {
+    let read = |input: ParseStream<'_>| {
+        let attrs = Attribute::parse_outer(input)?;
+        let _rest: TokenStream = input.parse()?;
+        Ok(attrs)
+    };
+    match stmt {
+        Stmt::Item(_) => Vec::new(),
+        own => read.parse2(own.to_token_stream()).unwrap_or_default(),
+    }
 }
 
 /// The parts of a list between its commas.

@@ -220,7 +220,7 @@ impl<'t> Reach<'t> {
         });
         let why = why.or_else(|| {
             let wrapped = shown::wrapped((&self.before, was, old), (&self.now, file, now))?;
-            Some(format!("asked about the answer of the shipped {wrapped} itself, and now about something made from it, which may be right where the answer is wrong. Ask about the answer"))
+            Some(format!("asked about the answer of the shipped {wrapped} itself, and now about something made from it or from another answer of {wrapped}, which may be right where the answer is wrong. Compare the answer with the right one, written out"))
         })?;
         Some(format!(
             "FAIL {file}: {name}: this test {why} [CI-CODE-RULES]"

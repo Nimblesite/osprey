@@ -189,9 +189,20 @@ for kind in lemmas tool fixture condemned; do # The words of the red are asked f
 done
 again; git -C "$box" update-ref refs/remotes/origin/main honest; sed -i '1s/^/-- CONSTRUCTED, NOT YET PROVEN\n/' "$box/$path"; : > "$box/$guard/signatures.txt"; save x session_01Another
 red "a signed proof that goes with its signatures" "agents signed $theorem of $proof, and it left the count"
-echo "# withdrawn: codegen.$proof.$theorem: too short" > "$box/$guard/signatures.txt"; save x session_01Another; red "a signed proof that goes for no reason" "agents signed $theorem of $proof, and it left the count"
-echo "# withdrawn: codegen.$proof.$theorem: nobody knows who wrote the second half of it" > "$box/$guard/signatures.txt"; save x session_01Another
-if bash "$here/check-signatures.sh" 2> /dev/null | grep '^owed'; then echo "a signed proof cannot be withdrawn with a reason"; exit 1; fi
+# withdraw SESSION WHY: a line more in signatures.txt, in a commit of that session.
+withdraw() { echo "# withdrawn: codegen.$proof.$theorem: $2" >> "$box/$guard/signatures.txt"; save x "$1"; }
+withdraw session_01Another "nobody knows who wrote the second half of it"; red "a signed proof that one agent withdraws" "agents signed $theorem of $proof, and it left the count"
+withdraw session_01Another "the first half of it has no known author either"; red "a signed proof that one agent withdraws twice" "agents signed $theorem of $proof, and it left the count"
+withdraw "${signers[0]}" "bla bla bla bla bla bla bla bla bla"; red "a signed proof that goes for no reason" "agents signed $theorem of $proof, and it left the count"
+withdraw "${signers[1]}" "a commit on it names no session at all"
+if bash "$here/check-signatures.sh" 2> /dev/null | grep '^owed'; then echo "two agents cannot withdraw a signed proof"; exit 1; fi
+cp "$box/$guard/signatures.txt" "$box/withdrawn"
+cp "$box/signatures.log" "$box/$guard/signatures.txt"; save "Signed anew" session_01Fourth
+cp "$box/withdrawn" "$box/$guard/signatures.txt"; save x session_01Another; red "a proof signed anew that goes on the withdrawals of before" "agents signed $theorem of $proof, and it left the count"
+again; git -C "$box" update-ref refs/remotes/origin/main honest; sed -i '1s/^/-- CONSTRUCTED, NOT YET PROVEN\n/' "$box/$path"; echo "# withdrawn: codegen.$proof.$theorem: a commit on it names no session at all is no reason" > "$box/$guard/signatures.txt"; save x "${signers[1]}"
+: > "$box/$guard/signatures.txt"; withdraw session_01Another "nobody knows who wrote the second half of it"; withdraw session_01Another "a commit on it names no session at all"
+red "a withdrawal that quotes a piece of another agent's line" "agents signed $theorem of $proof, and it left the count"
+again; sed -i "s/^theorem $theorem /private &/" "$box/$path"; : > "$box/$guard/signatures.txt"; save x session_01Another; judge "$proof"; red "a proof signed on the branch only that goes with its signatures" "agents signed $theorem of $proof, and it left the count"
 again; git -C "$box" update-ref refs/remotes/origin/main honest; git -C "$box" rm -q "$path"; : > "$box/$guard/manifest.txt"; save x session_01Another; red "a signed proof that is deleted" "agents signed $theorem of $proof, and it left the count"
 
 # What MutantKit found out.

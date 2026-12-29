@@ -154,6 +154,7 @@ impl Asked {
             helpers,
             params: &body.params,
             trace: Trace::default(),
+            awaited: None,
         };
         reader.read(&mut asked, &body.steps, START);
         asked.follow(&body.steps, reader.trace);
@@ -310,6 +311,8 @@ struct Reader<'h> {
     helpers: &'h Helpers<'h>,
     params: &'h [String],
     trace: Trace,
+    /// The function whose next call is awaited.
+    awaited: Option<String>,
 }
 
 impl Reader<'_> {
@@ -324,11 +327,7 @@ impl Reader<'_> {
     fn step(&mut self, asked: &mut Asked, step: &Step, place: Place) {
         match step {
             Step::Asks(claim) => self.claim(asked, claim, place),
-            Step::Call(name) => {
-                let asks = self.helpers.count(self.file, name).at(place);
-                let calls = [Count::plain(1).at(place), asks];
-                asked.call(declared(name), calls, place.times);
-            }
+            Step::Call(name) => self.call(asked, name, place),
             Step::Gives(given) => self.given(asked, given),
             Step::When(inner) => self.read(asked, inner, place.inside(false)),
             Step::Closure(inner) => self.read(asked, inner, place),
@@ -339,6 +338,18 @@ impl Reader<'_> {
         }
     }
 
+    fn call(&mut self, asked: &mut Asked, name: &str, place: Place) {
+        let awaited = self.awaited.take_if(|awaited| awaited == name).is_some();
+        let place = if awaited || !self.helpers.is_later(self.file, name) {
+            place
+        } else {
+            place.handed()
+        };
+        let asks = self.helpers.count(self.file, name).at(place);
+        let calls = [Count::plain(1).at(place), asks];
+        asked.call(declared(name), calls, place.times);
+    }
+
     fn claim(&self, asked: &mut Asked, claim: &Claim, place: Place) {
         asked.claim(claim, place);
         self.limit(asked, &claim.limits);
@@ -347,6 +358,7 @@ impl Reader<'_> {
     /// The steps that ask nothing and run nothing.
     fn noted(&mut self, asked: &mut Asked, step: &Step) {
         match step {
+            Step::Awaits(name) => self.awaited = Some(name.clone()),
             Step::Panics(how) => asked.panics = Some(how.clone()),
             Step::Sets(to, from) => self.trace.set(to, from),
             Step::Aims(names) => self.trace.aim(names),

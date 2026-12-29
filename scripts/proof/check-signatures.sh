@@ -5,7 +5,7 @@
 #                           `private<TAB>proof<TAB>theorem` for each step that stands in a counted file. On stderr, why a signature is void.
 #                           `authors<TAB>file<TAB>sessions` where authors.txt leaves out somebody who wrote on a proof file or its code.
 #   check-signatures.sh --one NUMBER   the signature on that line of signatures.txt: `ok<TAB>hash<TAB>hash<TAB>ordinary|flags|chosen<TAB>lazy input`, or why it is void
-#                           `owed<TAB>proof<TAB>theorem` for each theorem that two agents signed and nobody withdrew: the verdict has to count it.
+#                           `owed<TAB>proof<TAB>theorem` for each theorem that two agents signed and no two agents withdrew: the verdict has to count it.
 # It runs after compiled-proofs.sh has judged the proofs, on what that run found out: it needs their .answer files and .clean modules, and the history of the branch.
 set -euo pipefail
 root=${PROOF_ROOT:-$(cd "$(dirname "$0")/../.." && pwd)}
@@ -29,6 +29,20 @@ without_comments() {
 sessions() { grep -oE 'session_[A-Za-z0-9]+' | sort -u; }
 # by COMMIT: the session that made it, from its Claude-Session line. Nothing when it has none or names two. Any other mention of a session says nothing.
 by() { git -C "$root" log -1 --format='%(trailers:key=Claude-Session,valueonly)' "$1" | sessions | awk '{ one = $0 } END { if (NR == 1) print one }'; }
+# turned PROGRAM...: the newest commit of this branch after which signatures.txt passes the program, and before which, in every parent, it didn't.
+# Nothing when there is none. The program reads the file on its input.
+turned() {
+  local commit parent
+  git -C "$root" rev-list --topo-order --full-history --parents "$base..HEAD" -- scripts/proof/proof-guard/signatures.txt | cut -d' ' -f1 | while read -r commit; do
+    list_at "$commit" | "$@" || continue
+    for parent in $(git -C "$root" rev-parse "$commit^@"); do ! list_at "$parent" | "$@" || continue 2; done
+    echo "$commit"
+    break
+  done
+}
+list_at() { git -C "$root" show "$1:scripts/proof/proof-guard/signatures.txt" 2> /dev/null || true; }
+has_line() { grep -xF -- "$1" > /dev/null; }
+signed_twice() { twice_signed | has_line "$1"; }
 # changes: `commit<TAB>file<TAB>earlier name` for every file that each commit of this branch changed, a merge only where it differs from all its parents.
 changes() {
   git -C "$root" log -M -c --name-status --format=@%H "$base..HEAD" |
@@ -140,7 +154,7 @@ one() {
   [[ "$authors $other" != *"$signer"* ]] || void "the signer wrote on the proof or on the code"
   # Who brought the line: what main has was checked before it merged.
   git -C "$root" show "$base:scripts/proof/proof-guard/signatures.txt" 2> /dev/null | grep -xF -- "$line" > /dev/null \
-    || [ "$(by "$(git -C "$root" log --reverse --format=%H -S "$line" "$base..HEAD" -- scripts/proof/proof-guard/signatures.txt | awk 'NR == 1')")" = "$signer" ] \
+    || [ "$(by "$(turned has_line "$line")")" = "$signer" ] \
     || void "another session committed it, or nobody did"
   ulimit -s 512000 2> /dev/null || true
   rm -rf "${dir:?}"
@@ -238,16 +252,29 @@ vouched() {
 }
 # twice_signed < signatures.txt: `path<TAB>theorem` of each theorem with the lines of two agents.
 twice_signed() { rows - | awk -F' [|] ' '!seen[$1, $3]++ && ++n[$1] == 2 { sub(/#/, "\t", $1); print $1 }'; }
-# owed: each theorem that two agents signed, on main or here, and that nobody withdrew. It has to count in this run: whatever takes it out, a
-# comment, the manifest, `private`, a deletion or a lost line, is red until `# withdrawn: THEOREM: why`, in at least eight words, takes the place
-# of its signature lines.
+# withdrawn PATH THEOREM: whether two sessions took it out, each in a commit of its own with a line `# withdrawn: THEOREM: why` in at least eight
+# different words. Two agents signed, so one agent does not undo it. Such a line answers only for signatures that were there before it.
+withdrawn() {
+  local line signed_in commit
+  signed_in=$(turned signed_twice "$1"$'\t'"$2")
+  [ "$({ grep -F "# withdrawn: $2: " "$list" || true; } | while IFS= read -r line; do
+    [ "$(tr -cs '[:alnum:]' '\n' <<< "${line#"# withdrawn: $2: "}" | sort -fu | grep -c .)" -ge 8 ] || continue
+    commit=$(turned has_line "$line")
+    [ -n "$commit" ] && [ "$commit" != "$signed_in" ] && git -C "$root" merge-base --is-ancestor "${signed_in:-$base}" "$commit" || continue
+    by "$commit"
+  done | sort -u | grep -c .)" -ge 2 ]
+}
+# owed: each theorem that two agents signed, on main, here, or in any commit in between. It has to count in this run: whatever takes it out, a
+# comment, the manifest, `private`, a deletion or a lost line, is red until two agents withdraw it and its signature lines are gone.
 owed() {
-  local path theorem
-  { git -C "$root" show "$base:scripts/proof/proof-guard/signatures.txt" 2> /dev/null | twice_signed || true; twice_signed < "$list"; } | sort -u |
+  local path theorem commit
+  { twice_signed < "$list"
+    { echo "$base"; git -C "$root" rev-list --full-history "$base..HEAD" -- scripts/proof/proof-guard/signatures.txt; } | while read -r commit; do
+      { git -C "$root" show "$commit:scripts/proof/proof-guard/signatures.txt" 2> /dev/null || true; } | twice_signed
+    done; } | sort -u |
     while IFS=$'\t' read -r path theorem; do
-      if ! rows "$list" | awk -F' [|] ' -v name="$path#$theorem" '$1 == name { found = 1 } END { exit !found }' &&
-        awk -v name="$theorem" '$1 == "#" && $2 == "withdrawn:" && $3 == name ":" && NF >= 11 { found = 1 } END { exit !found }' "$list"; then continue; fi
-      printf 'owed\t%s\t%s\n' "$(basename "$path" .lean)" "$theorem"
+      ! rows "$list" | awk -F' [|] ' -v name="$path#$theorem" '$1 == name { found = 1 } END { exit !found }' || { printf 'owed\t%s\t%s\n' "$(basename "$path" .lean)" "$theorem"; continue; }
+      withdrawn "$path" "$theorem" || printf 'owed\t%s\t%s\n' "$(basename "$path" .lean)" "$theorem"
     done
 }
 export -f vouched copied rows

@@ -2,18 +2,27 @@
 //! become `check(9).map(|_| 10) == 10`, which holds whatever `check` answers.
 
 use crate::asked::Asked;
+use crate::flow::Names as Known;
 use crate::reach::{Meaning, Names};
 use crate::shape::{Shape, Shows};
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 /// How many functions of the tests deep a question is followed.
 const DEPTH: usize = 4;
 
-/// How many questions are about the answer of a function itself, and how many about something made from it.
+/// How many questions are about the answer of a function itself, and how many about something made from it, or compare
+/// it with another answer of the same function.
 #[derive(Debug, Clone, Copy, Default)]
 struct Shown {
     own: u64,
     made: u64,
+}
+
+impl Shown {
+    fn add(&mut self, own: bool) {
+        let count = if own { &mut self.own } else { &mut self.made };
+        *count = count.saturating_add(1);
+    }
 }
 
 /// The shipped function that `now` asks less about than `old` did, and more about what is made from its answer.
@@ -32,21 +41,25 @@ pub(crate) fn wrapped<'t>(
 struct Tally<'n, 't> {
     names: &'n Names<'t>,
     found: BTreeMap<&'t str, Shown>,
+    /// The functions whose answers stand on both sides of the question that is read.
+    itself: BTreeSet<&'t str>,
 }
 
 impl<'n, 't> Tally<'n, 't> {
     fn of(names: &'n Names<'t>, file: &str, asked: &Asked) -> BTreeMap<&'t str, Shown> {
-        let found = BTreeMap::new();
-        let mut tally = Self { names, found };
+        let mut tally = Self {
+            names,
+            found: BTreeMap::new(),
+            itself: BTreeSet::new(),
+        };
         tally.questions(file, asked, DEPTH);
         tally.found
     }
 
     fn questions(&mut self, file: &str, asked: &Asked, depth: usize) {
         for shows in &asked.shows {
-            let whole = shows.places.iter().map(|shape| (shape, true));
             match &shows.through {
-                None => whole.for_each(|(shape, own)| self.count(file, shape, own, depth)),
+                None => self.ask(file, &shows.places, depth),
                 Some(name) => self.through(file, (name, shows), depth),
             }
         }
@@ -60,12 +73,29 @@ impl<'n, 't> Tally<'n, 't> {
         let Some(depth) = depth.checked_sub(1) else {
             return;
         };
-        for (shape, param) in shows.places.iter().zip(&helper.params) {
-            if let Some(own) = asks_about(self.names, (place, helper), param, depth) {
-                self.count(file, shape, own, depth);
-            }
-        }
+        let places = shows.places.iter().zip(&helper.params);
+        let asked = places.filter_map(|(shape, param)| {
+            let own = asks_about(self.names, (place, helper), param, depth)?;
+            let shape = shape.clone();
+            Some(if own { shape } else { shape.mixed() })
+        });
+        let whole = Shape::compared(asked.collect());
+        self.ask(file, &[whole], depth);
         self.questions(place, helper, depth);
+    }
+
+    /// Counts a question about each of `places`.
+    fn ask(&mut self, file: &str, places: &[Shape], depth: usize) {
+        for shape in places {
+            let pairs = shape.against.iter().flat_map(|sides| {
+                let [one, other] = sides
+                    .each_ref()
+                    .map(|names| behind(self.names, file, names, depth));
+                one.intersection(&other).copied().collect::<Vec<_>>()
+            });
+            self.itself = pairs.collect();
+            self.count(file, shape, true, depth);
+        }
     }
 
     /// Counts a question about `shape`, or where it isn't `own` about something made from that.
@@ -86,9 +116,8 @@ impl<'n, 't> Tally<'n, 't> {
     fn one(&mut self, file: &str, name: &str, own: bool, depth: usize) {
         match self.names.meaning(file, name) {
             Meaning::Shipped(name) => {
-                let known = self.found.entry(name).or_default();
-                let count = if own { &mut known.own } else { &mut known.made };
-                *count = count.saturating_add(1);
+                let own = own && !self.itself.contains(name);
+                self.found.entry(name).or_default().add(own);
             }
             Meaning::Tests(all) => {
                 let Some(depth) = depth.checked_sub(1) else {
@@ -102,6 +131,24 @@ impl<'n, 't> Tally<'n, 't> {
             }
         }
     }
+}
+
+/// The shipped functions whose answers a value of `names` is or is made from.
+fn behind<'t>(names: &Names<'t>, file: &str, own: &Known, depth: usize) -> BTreeSet<&'t str> {
+    let of = |name: &String| match names.meaning(file, name) {
+        Meaning::Shipped(name) => BTreeSet::from([name]),
+        Meaning::Tests(all) => {
+            let depth = depth.checked_sub(1);
+            let yields = all.iter().flat_map(|(place, asked)| {
+                let inner = asked.yields.iter().map(|shape| (*place, shape.clone()));
+                inner.collect::<Vec<_>>()
+            });
+            let deeper = yields
+                .filter_map(|(place, shape)| Some(behind(names, place, &shape.names(), depth?)));
+            deeper.flatten().collect()
+        }
+    };
+    own.iter().flat_map(of).collect()
 }
 
 /// The function of the tests that `name` means in `file`.

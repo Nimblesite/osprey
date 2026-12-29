@@ -82,7 +82,7 @@ impl<'p> Scan<'p> {
             let runs = library.map(|calls| if named { Runs::Once } else { calls.runs });
             let calls = held.as_deref().zip(runs);
             // It runs once the call does, which no longer waits.
-            nowhere(this.resting(waiting, |this| this.literal(arg, calls, false, at)))
+            nowhere(this.resting(waiting, |this| this.literal_of(arg, calls, named, at)))
         });
         self.wait_no_more(waiting, at);
         self.near = near;
@@ -90,6 +90,22 @@ impl<'p> Scan<'p> {
         Given {
             of,
             args: labels.zip(answers).collect(),
+        }
+    }
+
+    /// The function literal `node`, which a call is given. A library method that
+    /// is a loop runs the ones it is given by name, such as `orElse`, after it.
+    fn literal_of(
+        &mut self,
+        node: &'p DartExpr,
+        calls: Option<(&[Objs], Runs)>,
+        named: bool,
+        at: &mut Point,
+    ) -> Objs {
+        if named && calls.is_some() {
+            self.after_walk(at, |this, at| this.literal(node, calls, false, at))
+        } else {
+            self.literal(node, calls, false, at)
         }
     }
 

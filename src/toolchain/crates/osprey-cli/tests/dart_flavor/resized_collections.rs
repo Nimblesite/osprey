@@ -273,6 +273,13 @@ void main() {
   print('${bag.take(2)} ${bag.items}');
   final f = [1, 5];
   print('${firstOver(f, 3)}');
+  final g = [1, 2, 3];
+  final gone = g.any((x) { if (x == 2) { g.remove(x); return true; } return false; });
+  final kept = g.every((x) { if (x == 3) { g.add(4); return false; } return true; });
+  final found = g.firstWhere((x) => x > 9, orElse: () { g.add(9); return g.last; });
+  print('$gone $kept $found $g');
+  final odd = g.where((x) => x.isOdd).map((x) { d.add(x); return x * 2; }).toList();
+  print('$odd ${g.fold(0, (a, b) => a + b)}');
   for (final x in [1, 2]) { final own = [x]; for (final y in own) { print(y); } own.add(x); }
 }
 ";
@@ -290,6 +297,8 @@ fn a_loop_that_ends_or_goes_over_a_copy_may_change_the_collection() {
             "[] 4\n",
             "true [1, 3]\n",
             "5\n",
+            "true false 9 [1, 3, 4, 9]\n",
+            "[2, 6, 18] 17\n",
             "1\n2\n",
         ),
     );
@@ -310,7 +319,7 @@ class Bag {
 ";
 
 /// A loop that goes on after its collection got another length.
-const LOOPED: [(&str, &str, &str); 20] = [
+const LOOPED: [(&str, &str, &str); 36] = [
     (
         "add",
         "for (final x in c) { c.add(x); if (c.length > 6) break; }",
@@ -364,6 +373,74 @@ const LOOPED: [(&str, &str, &str); 20] = [
         "`c`",
     ),
     ("callback", "c.forEach((x) { c.add(x); });", "`c`"),
+    ("any", "c.any((x) { c.add(x); return false; });", "`c`"),
+    ("any_on", "c.any((x) { c.add(x); return x > 1; });", "`c`"),
+    ("every", "c.every((x) { c.add(x); return true; });", "`c`"),
+    (
+        "fold",
+        "c.fold(0, (a, b) { c.add(b); return a + b; });",
+        "`c`",
+    ),
+    (
+        "reduce",
+        "c.reduce((a, b) { c.add(b); return a + b; });",
+        "`c`",
+    ),
+    (
+        "first",
+        "c.firstWhere((x) { c.remove(x); return false; }, orElse: () => 1);",
+        "`c`",
+    ),
+    (
+        "last",
+        "c.lastWhere((x) { c.add(x); return false; }, orElse: () => 1);",
+        "`c`",
+    ),
+    (
+        "single",
+        "c.singleWhere((x) { c.add(x); return true; });",
+        "`c`",
+    ),
+    (
+        "dropped",
+        "c.removeWhere((x) { c.add(x); return true; });",
+        "`c`",
+    ),
+    (
+        "retained",
+        "s.retainWhere((x) { s.add(x + 9); return true; });",
+        "`s`",
+    ),
+    (
+        "map",
+        "print(c.map((x) { c.add(x); return x; }).toList());",
+        "`c`",
+    ),
+    (
+        "where",
+        "print(c.where((x) { c.add(x); return true; }).toList());",
+        "`c`",
+    ),
+    (
+        "expand",
+        "print(c.expand((x) { c.add(x); return [x]; }).toList());",
+        "`c`",
+    ),
+    (
+        "taken",
+        "print(c.takeWhile((x) { c.add(x); return true; }).toList());",
+        "`c`",
+    ),
+    (
+        "chain",
+        "print(c.where((x) => x > 0).map((x) { c.add(x); return x; }).toList());",
+        "`c`",
+    ),
+    (
+        "else_outer",
+        "for (final x in c) { c.firstWhere((y) => y > 9, orElse: () { c.add(x); return x; }); }",
+        "`c`",
+    ),
     ("keys", "for (final k in m.keys) { m['b$k'] = 2; }", "`m`"),
     (
         "entries",

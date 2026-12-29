@@ -80,13 +80,10 @@ fn binary(shapes: &Shapes, e: &syn::ExprBinary) -> Shape {
             let [a, b] = sides;
             Shape::gap(a, b)
         }
-        BinOp::Eq(_)
-        | BinOp::Ne(_)
-        | BinOp::Lt(_)
-        | BinOp::Le(_)
-        | BinOp::Gt(_)
-        | BinOp::Ge(_)
-        | BinOp::And(_) => Shape::all(sides),
+        BinOp::Eq(_) | BinOp::Ne(_) | BinOp::Lt(_) | BinOp::Le(_) | BinOp::Gt(_) | BinOp::Ge(_) => {
+            Shape::compared(sides.into())
+        }
+        BinOp::And(_) => Shape::all(sides),
         _ => Shape::all(sides).mixed(),
     }
 }
