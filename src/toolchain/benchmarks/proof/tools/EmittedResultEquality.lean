@@ -10,8 +10,9 @@
    Theorems about the LLVM IR the Osprey compiler emits under `--memory=arc` for
    `src/osprey/examples/proof/safety/result_equality.osp`: the comparator of `Result<int, string>`, whose error is a text,
    and the one of `Result<int, int>`, whose error is a number in a box. Each answers `true` exactly when the two values
-   are `Same`, for EVERY pair of numbers, EVERY pair of texts, with a message or without one, and it leaves both values as
-   they were: nothing freed, no count changed, no word written.
+   are `Same`, for EVERY pair of numbers, EVERY pair of texts, with a message or without one, whether the two are apart,
+   are one block, or share a message or a box (`Shared`), and it leaves both values as they were: nothing freed, no count
+   changed, no word written. A text in a box, which the compiler doesn't build, is covered too (`InBox`).
 
    WHY IT IS NOT GENERATED FROM A DEFINITION: a comparator is blocks of loads, branches and calls, whose calls depend on
    `T` and `E`. `osprey_lean` writes arithmetic and single lines of IR, not blocks ([CORRECT-BY-CONSTRUCTION]).
@@ -32,16 +33,17 @@ namespace EmittedResultEquality
 open LlvmSubset
 
 /-- A `Result<int, E>` as the compiler lays it out ([ERR-PAYLOAD]): a value, an error with a text, an error that says
-    nothing, or an error with a number, which travels in a box. -/
+    nothing, an error with a number, which travels in a box, or an error with a text in a box. -/
 inductive Outcome where
   | success (value : Int64)
   | text (message : List UInt8)
   | silent
   | number (error : Int64)
+  | boxed (message : List UInt8)
 
 /-- What an error says. One without a message reads as the text `Error` wherever its message is bound ([ERR-PAYLOAD]). -/
 def said : Outcome → List UInt8 ⊕ Int64
-  | .text message => .inl message
+  | .text message | .boxed message => .inl message
   | .number error => .inr error
   | _ => .inl [69, 114, 114, 111, 114]
 
@@ -58,31 +60,77 @@ def OfText : Outcome → Prop
 
 /-- `E` is `int`: an error of the type `Result<int, int>` is a number, or says nothing. -/
 def OfNumber : Outcome → Prop
-  | .text _ => False
+  | .text _ | .boxed _ => False
   | _ => True
+
+/-- Whether the error is a text in a box. The compiler puts no text in one: `make_error`, which builds every `Error`
+    a program writes, stores a `string` as the message itself, and the other builders box only a record of their
+    own (`osprey-codegen/src/result.rs`, `result/typed.rs`). No theorem ties that to the compiler. The comparator has an
+    arm for such a box all the same, so it is covered here. It calls a text in a box and the same text outside one
+    unequal, which is not the rule of [BUILTIN-STRUCTURAL-EQUALS], and would be a bug if the compiler built both. -/
+def InBox : Outcome → Bool
+  | .boxed _ => true
+  | _ => false
+
+/-- What the two `Result`s share: nothing, their whole block, what is beside it (the message or the box), or only the
+    message itself, whether or not a box is around it. -/
+inductive Shared where
+  | nothing
+  | block
+  | beside
+  | message
+
+/-- Which two can share that. -/
+def Shared.fits : Shared → Outcome → Outcome → Prop
+  | .nothing, _, _ => True
+  | .message, .text x, .text y | .message, .text x, .boxed y | .message, .boxed x, .text y
+  | .message, .boxed x, .boxed y => x = y
+  | .message, _, _ => False
+  | _, a, b => a = b
 
 /-- The block of a `Result` whose message or box is block `beside`. -/
 def cells (beside : Nat) : Outcome → List (Nat × Val)
   | .success value => [(0, .int value.toInt), (8, .int 0), (16, .int 0)]
   | .text _ => [(0, .int 0), (8, .int 1), (16, .ptr beside 0)]
   | .silent => [(0, .int 0), (8, .int 1), (16, .int 0)]
-  | .number _ => [(0, .int 0), (8, .int 2), (16, .ptr beside 0)]
+  | .number _ | .boxed _ => [(0, .int 0), (8, .int 2), (16, .ptr beside 0)]
 
-/-- The block beside it: the message, or the box of the number, with the descriptor of an `int`. -/
-def besideIt (s : St) : Outcome → St
-  | .text message => s.allocated true (message.length + 1) 0 [] (.str (message.map UInt8.toNat))
-  | .number error => s.allocated true 16 0 [(0, .int 7), (8, .int error.toInt)] .raw
-  | _ => s.allocated true 16 0 [] .raw
+/-- A message on the heap. -/
+def message (s : St) (bytes : List UInt8) : St :=
+  s.allocated true (bytes.length + 1) 0 [] (.str (bytes.map UInt8.toNat))
 
-/-- Memory holding `a` in block 0 and `b` in block 2. -/
-def holding (a b : Outcome) : St :=
+/-- The two blocks after the one of a `Result`: its message, or its box, with the descriptor of an `int` or a `string`,
+    and the message that a box holds, in block `inside`. -/
+def besideIt (s : St) (inside : Nat) : Outcome → St
+  | .text bytes => (message s bytes).allocated true 16 0 [] .raw
+  | .number error => (s.allocated true 16 0 [(0, .int 7), (8, .int error.toInt)] .raw).allocated true 16 0 [] .raw
+  | .boxed bytes => message (s.allocated true 16 0 [(0, .int 9), (8, .ptr inside 0)] .raw) bytes
+  | _ => (s.allocated true 16 0 [] .raw).allocated true 16 0 [] .raw
+
+/-- The blocks that the second `Result` points at, and that its box points at. The first one's are 1 and 2. -/
+def Shared.places : Shared → Outcome → Outcome → Nat × Nat
+  | .beside, _, _ => (1, 5)
+  | .message, .text _, .text _ => (1, 5)
+  | .message, .text _, .boxed _ => (4, 1)
+  | .message, .boxed _, .text _ => (2, 5)
+  | .message, .boxed _, .boxed _ => (4, 2)
+  | _, _, _ => (4, 5)
+
+/-- Memory holding `a` in blocks 0 to 2 and `b` in blocks 3 to 5, where `b` points into `a` as far as they share. -/
+def holding (shared : Shared) (a b : Outcome) : St :=
   let s := (St.withRodata EmittedResultEqualityMod.rodata).allocated true 24 0 (cells 1 a) .raw
-  let s := (besideIt s a).allocated true 24 0 (cells 3 b) .raw
-  besideIt s b
+  let s := (besideIt s 2 a).allocated true 24 0 (cells (shared.places a b).1 b) .raw
+  besideIt s (shared.places a b).2 b
 
-/-- What the comparator `fn` answers for `a` and `b`, and the four blocks they are made of afterwards. -/
-def compared (fn : Nat) (a b : Outcome) : Except Fault (Val × Mem) :=
-  (runFn EmittedResultEqualityMod.module 24 fn [.ptr 0 0, .ptr 2 0] (holding a b)).map fun (v, s) => (v, s.mem.take 4)
+/-- Where the second `Result` is. -/
+def Shared.second : Shared → Nat
+  | .block => 0
+  | _ => 3
+
+/-- What the comparator `fn` answers for `a` and `b`, and the six blocks they are made of afterwards. -/
+def compared (fn : Nat) (shared : Shared) (a b : Outcome) : Except Fault (Val × Mem) :=
+  (runFn EmittedResultEqualityMod.module 24 fn [.ptr 0 0, .ptr shared.second 0] (holding shared a b)).map
+    fun (v, s) => (v, s.mem.take 6)
 
 /-! ### The answer of the text comparison is zero exactly when the texts are equal -/
 
@@ -156,38 +204,73 @@ private theorem texts (x y : List UInt8) :
 
 /-! ### The two comparators -/
 
-/-- [BUILTIN-STRUCTURAL-EQUALS] If false: two unequal `Result<int, string>`s compare equal, two equal ones do not, or
+/-- The bytes of `Error`. -/
+private abbrev unsaid : List UInt8 := [69, 114, 114, 111, 114]
+
+/-- Whether the text comparison calls two messages the same. -/
+private abbrev alike (x y : List UInt8) : Bool :=
+  intEq (asSigned 32 (cmpBytes (x.map UInt8.toNat) (y.map UInt8.toNat))) 0
+
+private theorem plain {p : Prop} {b : Bool} : p ↔ p ∧ b = b := ⟨fun same => ⟨same, rfl⟩, And.left⟩
+
+private theorem saying {x y : List UInt8} : x = y ↔ (Sum.inl x : List UInt8 ⊕ Int64) = .inl y := ⟨congrArg _, Sum.inl.inj⟩
+
+/-- [BUILTIN-STRUCTURAL-EQUALS] `structuralEquals` on two `Result<int, string>`s, whatever they hold and whatever they
+    share, a value compared with itself included. If false: two unequal ones compare equal, two equal ones do not, or
     comparing them frees or changes one. -/
-theorem sameText_every (a b : Outcome) (ha : OfText a) (hb : OfText b) :
-    ∃ answer : Bool, compared EmittedResultEqualityMod.«osp.seq.Result.int..string.(i64,i64)» a b =
-      .ok (flag answer, (holding a b).mem) ∧ (answer = true ↔ Same a b) := by
-  cases a <;> cases b <;> try contradiction
-  case success.success x y =>
-    exact ⟨intEq (asSigned 64 x.toInt) (asSigned 64 y.toInt), by kernel_rfl, numbers x y⟩
-  case text.text x y =>
-    exact ⟨intEq (asSigned 32 (cmpBytes (x.map UInt8.toNat) (y.map UInt8.toNat))) 0, by kernel_rfl,
-      (texts x y).trans ⟨congrArg _, Sum.inl.inj⟩⟩
-  case text.silent x =>
-    exact ⟨intEq (asSigned 32 (cmpBytes (x.map UInt8.toNat) [69, 114, 114, 111, 114])) 0, by kernel_rfl,
-      (texts x [69, 114, 114, 111, 114]).trans ⟨congrArg _, Sum.inl.inj⟩⟩
-  case silent.text y =>
-    exact ⟨intEq (asSigned 32 (cmpBytes [69, 114, 114, 111, 114] (y.map UInt8.toNat))) 0, by kernel_rfl,
-      (texts [69, 114, 114, 111, 114] y).trans ⟨congrArg _, Sum.inl.inj⟩⟩
-  case silent.silent => exact ⟨true, by kernel_rfl, fun _ => rfl, fun _ => rfl⟩
-  all_goals exact ⟨false, by kernel_rfl, nofun, False.elim⟩
+theorem sameText_every (shared : Shared) (a b : Outcome) (ha : OfText a) (hb : OfText b) (fits : shared.fits a b) :
+    ∃ answer : Bool, compared EmittedResultEqualityMod.«osp.seq.Result.int..string.(i64,i64)» shared a b =
+      .ok (flag answer, (holding shared a b).mem) ∧ (answer = true ↔ Same a b ∧ InBox a = InBox b) := by
+  cases shared
+  case nothing =>
+    cases a <;> cases b <;> try contradiction
+    case success.success x y =>
+      exact ⟨intEq (asSigned 64 x.toInt) (asSigned 64 y.toInt), by kernel_rfl, (numbers x y).trans plain⟩
+    case text.text x y => exact ⟨alike x y, by kernel_rfl, (texts x y).trans (saying.trans plain)⟩
+    case boxed.boxed x y => exact ⟨alike x y, by kernel_rfl, (texts x y).trans (saying.trans plain)⟩
+    case text.silent x => exact ⟨alike x unsaid, by kernel_rfl, (texts x unsaid).trans (saying.trans plain)⟩
+    case silent.text y => exact ⟨alike unsaid y, by kernel_rfl, (texts unsaid y).trans (saying.trans plain)⟩
+    case silent.silent => exact ⟨true, by kernel_rfl, fun _ => ⟨rfl, rfl⟩, fun _ => rfl⟩
+    all_goals exact ⟨false, by kernel_rfl, nofun, fun both => by first | exact False.elim both.1 | cases both.2⟩
+  case message =>
+    cases a <;> cases b <;> cases fits
+    case text.text.refl x => exact ⟨alike x x, by kernel_rfl, (texts x x).trans (saying.trans plain)⟩
+    case boxed.boxed.refl x => exact ⟨alike x x, by kernel_rfl, (texts x x).trans (saying.trans plain)⟩
+    all_goals exact ⟨false, by kernel_rfl, nofun, fun both => by cases both.2⟩
+  all_goals
+    cases a <;> cases b <;> cases fits
+    case success.success.refl x =>
+      exact ⟨intEq (asSigned 64 x.toInt) (asSigned 64 x.toInt), by kernel_rfl, (numbers x x).trans plain⟩
+    case text.text.refl x => exact ⟨alike x x, by kernel_rfl, (texts x x).trans (saying.trans plain)⟩
+    case boxed.boxed.refl x => exact ⟨alike x x, by kernel_rfl, (texts x x).trans (saying.trans plain)⟩
+    case silent.silent.refl => exact ⟨true, by kernel_rfl, fun _ => ⟨rfl, rfl⟩, fun _ => rfl⟩
+    case number.number.refl => contradiction
 
 /-- [BUILTIN-STRUCTURAL-EQUALS] The same of `Result<int, int>`, whose error is in a box. If false: the comparator
     compares the boxes and not the numbers in them, or reads a box where there is none. -/
-theorem sameNumber_every (a b : Outcome) (ha : OfNumber a) (hb : OfNumber b) :
-    ∃ answer : Bool, compared EmittedResultEqualityMod.«osp.seq.Result.int..int.(i64,i64)» a b =
-      .ok (flag answer, (holding a b).mem) ∧ (answer = true ↔ Same a b) := by
-  cases a <;> cases b <;> try contradiction
-  case success.success x y =>
-    exact ⟨intEq (asSigned 64 x.toInt) (asSigned 64 y.toInt), by kernel_rfl, numbers x y⟩
-  case number.number x y =>
-    exact ⟨intEq (asSigned 64 x.toInt) (asSigned 64 y.toInt), by kernel_rfl,
-      (numbers x y).trans ⟨congrArg _, Sum.inr.inj⟩⟩
-  case silent.silent => exact ⟨true, by kernel_rfl, fun _ => rfl, fun _ => rfl⟩
-  all_goals exact ⟨false, by kernel_rfl, nofun, by first | exact False.elim | exact nofun⟩
+theorem sameNumber_every (shared : Shared) (a b : Outcome) (ha : OfNumber a) (hb : OfNumber b)
+    (fits : shared.fits a b) :
+    ∃ answer : Bool, compared EmittedResultEqualityMod.«osp.seq.Result.int..int.(i64,i64)» shared a b =
+      .ok (flag answer, (holding shared a b).mem) ∧ (answer = true ↔ Same a b) := by
+  cases shared
+  case nothing =>
+    cases a <;> cases b <;> try contradiction
+    case success.success x y =>
+      exact ⟨intEq (asSigned 64 x.toInt) (asSigned 64 y.toInt), by kernel_rfl, numbers x y⟩
+    case number.number x y =>
+      exact ⟨intEq (asSigned 64 x.toInt) (asSigned 64 y.toInt), by kernel_rfl,
+        (numbers x y).trans ⟨congrArg _, Sum.inr.inj⟩⟩
+    case silent.silent => exact ⟨true, by kernel_rfl, fun _ => rfl, fun _ => rfl⟩
+    all_goals exact ⟨false, by kernel_rfl, nofun, by first | exact False.elim | exact nofun⟩
+  case message => cases a <;> cases b <;> first | contradiction | cases fits
+  all_goals
+    cases a <;> cases b <;> cases fits
+    case success.success.refl x =>
+      exact ⟨intEq (asSigned 64 x.toInt) (asSigned 64 x.toInt), by kernel_rfl, numbers x x⟩
+    case number.number.refl x =>
+      exact ⟨intEq (asSigned 64 x.toInt) (asSigned 64 x.toInt), by kernel_rfl,
+        (numbers x x).trans ⟨congrArg _, Sum.inr.inj⟩⟩
+    case silent.silent.refl => exact ⟨true, by kernel_rfl, fun _ => rfl, fun _ => rfl⟩
+    all_goals contradiction
 
 end EmittedResultEquality

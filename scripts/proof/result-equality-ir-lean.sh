@@ -79,6 +79,8 @@ reject() {
 #   number-ignored       the numbers in two boxes are not compared
 #   box-not-number       the boxes are compared by what they hold, not by the number
 #   number-as-text       the box of a number is compared as a text
+#   itself-differs       a value is unequal to itself
+#   boxed-text-differs   two texts in boxes count as equal when they differ
 spawn reject outcome-ignored sameText_every 's/(icmp eq i8 (%r[0-9]+)), %r[0-9]+$/\1, \2/'
 spawn reject outcomes-differ sameNumber_every 's/icmp eq (i8 %r[0-9]+, %r[0-9]+)$/icmp ne \1/'
 spawn reject other-kind-equal sameText_every 's/store i1 0,/store i1 1,/'
@@ -91,4 +93,7 @@ spawn reject text-as-box sameText_every 's/icmp eq (i8 %r[0-9]+), 2$/icmp eq \1,
 spawn reject number-ignored sameNumber_every 's/(%r2[0-9] = icmp eq i64 )(%r[0-9]+), %r[0-9]+$/\1\2, \2/'
 spawn reject box-not-number sameNumber_every 's/(\{ i8\*, i64 \}\* %r[0-9]+, i32 0), i32 1$/\1, i32 0/'
 spawn reject number-as-text sameNumber_every 's/icmp eq (i8 %r[0-9]+), 2$/icmp eq \1, 3/'
+spawn reject itself-differs sameText_every 's/^  br i1 %r7, (label %L[0-9]+), (label %L[0-9]+)$/  br i1 %r7, label %itself, \2\nitself:\n  %one = icmp eq i64 %a, %b\n  br i1 %one, \2, \1/'
+spawn reject boxed-text-differs sameText_every '{ /^L1:/,/^  br /s/icmp eq (i32 %r[0-9]+, 0)$/icmp ne \1/
+}'
 await_all
