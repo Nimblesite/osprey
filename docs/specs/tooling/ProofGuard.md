@@ -13,18 +13,12 @@
 
 **THIS HOLDS FOR EVERY PROOF, EVERY AGENT, EVERY COMMIT. CHECK IT BEFORE YOU WRITE, SIGN, SCORE OR REPORT A PROOF. PASS OFF A FAKE AND CI FAILS, AND IT GETS THROWN OUT.**
 
-# Who decides
+# Spec, proof, code and test
 
-1. **Specs** specify the intended behaviour. Every rule has a spec ID.
-2. **Definitions** generate the shipped code, so it's correct by construction.
-3. **Theorems** state the spec's rules about the code that ships. **Proofs** enforce them.
-4. **Tests** are a security blanket on top.
-
-**Future plan, Osprey first [PROOF-GUARD-OSPREY-FIRST]:** definitions, theorems and proofs written in Osprey, and linked to the code that ships on every build. Lean only where Osprey can't express it. Not there yet: Osprey's kernel checks theorems written in Osprey, but nothing links them to the shipped code. Until that link exists, the proofs that count go through Lean ([0058](../language/0058-ContractsAndVerifiedCode.md), [plan](../../plans/proofs/contracts-and-verified-code.md#osprey-first-proof-guard-osprey-first)).
-
-The spec ID threads it all together: the spec, plans, definitions, theorems, code and tests for a rule all name its ID.
-
-So [the spec decides](#proof-against-code-the-spec-decides-proof-guard-spec-decides): a proof that matches the spec while the code doesn't points at a bug in the code.
+- Specs state the intent. Definitions generate the code. Theorems state the spec. Proofs enforce it. Tests are a security blanket.
+- Any of them can be wrong. Spec and proof agree, code doesn't → most likely the code: [investigate](#when-they-disagree-proof-guard-disagree).
+- One spec ID threads them all.
+- Future plan: [proofs in Osprey](../../plans/proofs/contracts-and-verified-code.md#osprey-first-proof-guard-osprey-first) [PROOF-GUARD-OSPREY-FIRST].
 
 # Proof guard [PROOF-GUARD]
 
@@ -48,22 +42,22 @@ Every other proof, such as one about a handwritten model:
 2. **Code doesn't match, and the proof matches the spec:** log the bug, list it in the [plan index](../../plans/README.md), note it beside the proof, and fix the code. The proof stays.
 3. **Nothing that ships is generated from it or checked against it:** delete it with its make target, manifest line and every reference. Where its formula helps a reader, write it in a comment on the function.
 
-### Proof against code: the spec decides [PROOF-GUARD-SPEC-DECIDES]
+### When they disagree [PROOF-GUARD-DISAGREE]
 
-**A proof that matches the written spec while the code doesn't: the code is probably wrong. Investigate the code.** The spec decides. Not the code, and not the tests: a passing test may expect the wrong answer.
+**Any of spec, proof, code and test can be wrong.** Spec and proof agreeing against the code is strong evidence that the code is wrong. A disagreement gets investigated, never settled by rank, and never by touching the proof first.
 
-Before anyone deletes a proof, or leaves one deleted, for not matching the code:
+Before anyone changes or deletes a proof, or leaves one deleted, for not matching the code:
 
 1. Read the spec rule the theorem names, as it stood when the proof was written and as it stands today.
 2. Read what the shipped code does, then run the shipped compiler on a program that would show the difference. Reading is not enough.
-3. Check what the tests of that code expect against the spec. A test that guards a bug is corrected to what the spec says: it asks at least as much as before, and has its spec sentence beside it.
+3. Check what the tests of that code expect. A passing test may expect the wrong answer.
 
 What comes of it:
 
-- **Proof matches the spec, code doesn't:** rule 2. Log the bug with the program that shows it, fix the code, then prove the rule on what ships.
-- **All three agree:** a rule the code keeps and nothing guards. Prove it on what ships.
-- **Proof doesn't match the spec, or says nothing:** rule 3, with the reason written down.
-- **The spec is silent or contradicts itself:** say so, and fix the spec first.
+- **Spec and proof agree, code doesn't:** the code is most likely wrong. Rule 2: log the bug with the program that shows it, fix the code, then prove the rule on what ships. A test that held the bug in place is corrected: it asks at least as much as before, and has its spec sentence beside it.
+- **All agree:** a rule the code keeps and nothing guards. Prove it on what ships.
+- **The proof doesn't match the spec, or says nothing:** rule 3, with the reason written down.
+- **The spec is wrong, silent or contradicts itself:** fix the spec, and say why.
 
 A proof in neither category stays only under rule 2: a rare exception, analysed until it is shown to be more correct than the code. Beside it: what stops the generation, and exactly how the code falls short.
 

@@ -9,7 +9,7 @@
 
 ## Osprey first [PROOF-GUARD-OSPREY-FIRST]
 
-- [ ] **The next big step after this release:** link theorems written in Osprey to the code that ships, on every build, so that definitions, theorems and proofs can live in Osprey and count ([who decides](../../specs/tooling/ProofGuard.md#who-decides)). Today Osprey's kernel checks them, but nothing ties them to the shipped code, so the proofs that count go through Lean.
+- [ ] **The next big step after this release:** link theorems written in Osprey to the code that ships, on every build, so that definitions, theorems and proofs can live in Osprey and count ([spec, proof, code and test](../../specs/tooling/ProofGuard.md#spec-proof-code-and-test)). Today Osprey's kernel checks them, but nothing ties them to the shipped code, so the proofs that count go through Lean.
 
 ---
 

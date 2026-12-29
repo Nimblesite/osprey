@@ -5,7 +5,7 @@
 ## 🧪 Tests
 
 - 🔴 Test before fix. Time for only one → write the test
-- 🛡 A red test stands. ❌ Weaken, skip or delete it, ❌ drop assertions. Only the spec overrules a test: one that expects what the spec forbids is corrected to the spec, asks at least as much as before, and has its spec sentence beside it ([PROOF-GUARD-SPEC-DECIDES](docs/specs/tooling/ProofGuard.md#proof-against-code-the-spec-decides-proof-guard-spec-decides))
+- 🛡 A red test stands. ❌ Weaken, skip or delete it, ❌ drop assertions. A test can be wrong too: one that spec and proof both contradict is investigated, then corrected, asking at least as much as before, with its spec sentence beside it ([PROOF-GUARD-DISAGREE](docs/specs/tooling/ProofGuard.md#when-they-disagree-proof-guard-disagree))
 - 💥 No test that cannot fail: break the code it checks and see it go red first, as the `IR_LEAN_GATES` do on every run
 - 🔍 No behaviour keyed on a name, a literal or a test's input to make a check pass ([NO-NAME-SEARCH-OVERFIT]). `make _test_kernel_guards` holds the proof kernel to it, and each change to an attack test
 - 🚫 Delete on sight: code that judges source by its text (`contains(`, `strcmp(`, `is_ascii_uppercase`, `.len() ==`, `todo!(`), such as a search for calls by name, and rules, axioms or denylists shaped to the corpus
@@ -31,8 +31,8 @@
 
 ## 📐 Proofs
 
-- 📜 [Specs state the intent](docs/specs/tooling/ProofGuard.md#who-decides), definitions generate the code, theorems state the spec, proofs enforce it, tests are a security blanket
-- ⚖ **Any of them can be wrong.** Spec and proof agree, code doesn't → the code is most likely wrong: investigate it. ❌ Touch the proof first ([PROOF-GUARD-SPEC-DECIDES](docs/specs/tooling/ProofGuard.md#proof-against-code-the-spec-decides-proof-guard-spec-decides))
+- 📜 [Specs state the intent](docs/specs/tooling/ProofGuard.md#spec-proof-code-and-test), definitions generate the code, theorems state the spec, proofs enforce it, tests are a security blanket
+- ⚖ **Any of them can be wrong.** Spec and proof agree, code doesn't → the code is most likely wrong: investigate it. ❌ Touch the proof first ([PROOF-GUARD-DISAGREE](docs/specs/tooling/ProofGuard.md#when-they-disagree-proof-guard-disagree))
 - 🏭 **[Correct by construction](docs/specs/tooling/MathToCode.md#correct-by-construction-correct-by-construction):** the code is generated from its proven definition. Can't be? Say why, and prove the emitted IR. Neither → explanatory only, counts for nothing
 - 🚨 [Break the code → the proof fails](docs/specs/tooling/ProofGuard.md#-invariant-what-makes-a-proof-real-). Fakes go, with every claim resting on them
 - 🧵 One spec ID threads spec, plan, definition, theorem, code, test
