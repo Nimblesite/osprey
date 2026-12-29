@@ -7,7 +7,6 @@
 # every session with a commit on a proof or its code is here, and nobody whom `main` had here is gone.
 # file | session, session
 scripts/proof/ownership-runtime-ir-lean.sh | unknown, session_01Rmp6ZGcwgbyXr2EpkG41AF, session_01Rmp6ZJ1N6UuVbAgU6GsKEz
-scripts/proof/result-equality-ir-lean.sh | unknown
 src/osprey/examples/proof/safety/any_inside.osp | session_01Rmp6ZFV4Pg7VfAwTj2J25J
 src/osprey/examples/proof/safety/bounded_intervals | unknown
 src/osprey/examples/proof/safety/bounds_and_phi.osp | unknown

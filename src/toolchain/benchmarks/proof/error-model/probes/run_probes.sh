@@ -127,7 +127,7 @@ run_one_probe() {
 
 missing=0 probe_idx=0
 pids=()
-for probe in "$here"/*.osp "$here"/*.ospo "$here"/*.ospml "$here"/*.py "$here"/*.ts; do
+for probe in "$here"/*.osp "$here"/*.ospo "$here"/*.ospml "$here"/*.py "$root"/src/osprey/tests/flavors/operators/flavor_try.ts; do
   [[ -e $probe ]] || continue
   if ! expectation "$probe" PROBE-EXPECT >/dev/null; then
     echo "FAIL ${probe##*/}: no [PROBE-EXPECT] line" >&2

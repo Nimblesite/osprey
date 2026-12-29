@@ -481,9 +481,9 @@ _test_gate_list-fusion-ir-lean: $(PROOF_BATCH_TARGETS)
 _test_gate_short-circuit-ir-lean: $(PROOF_BATCH_TARGETS)
 	bash scripts/proof/short-circuit-ir-lean.sh "$(abspath $(BIN))"
 _test_gate_any-inside-ir-lean: $(PROOF_BATCH_TARGETS)
-	bash scripts/proof/any-inside-ir-lean.sh "$(abspath $(BIN))"
+	bash scripts/proof/any-inside-ir-lean.sh "$(abspath $(BIN))" any-inside
 _test_gate_result-equality-ir-lean: $(PROOF_BATCH_TARGETS)
-	bash scripts/proof/result-equality-ir-lean.sh "$(abspath $(BIN))"
+	bash scripts/proof/any-inside-ir-lean.sh "$(abspath $(BIN))" result-equality
 _test_gate_flag-constants-ir-lean: $(PROOF_BATCH_TARGETS)
 	bash scripts/proof/operators-ir-lean.sh "$(abspath $(BIN))" flags
 _test_gate_flag-constants-wasm-ir-lean: $(PROOF_BATCH_TARGETS)
