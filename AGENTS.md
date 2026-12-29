@@ -43,15 +43,6 @@
 - 🖥 The LSP reports diagnostics for all flavors, Python and TypeScript included
 - 💥 Change any message that falls short: no backwards compatibility
 
-## 🔭 Overwatch
-
-- 🧭 It works in one way: embed, pick the near tests, report what the source proves, ask the judge about the rest ([OVERWATCH-PIPELINE](docs/specs/tooling/Overwatch.md#1-the-structure-overwatch-pipeline))
-- 🧠 Vectors come from an embedding model. ❌ Count or hash words ([OVERWATCH-EMBED](docs/specs/tooling/Overwatch.md#embed-overwatch-embed))
-- ❌ Look for a function's tests by name, calls or callers, even as a fallback. Delete code that does ([OVERWATCH-NO-NAME-LOOKUP](docs/specs/tooling/Overwatch.md#never-by-name-overwatch-no-name-lookup))
-- 👀 It only detects and reports; a person decides ([OVERWATCH-DETECT-ONLY](docs/specs/tooling/Overwatch.md))
-- 📏 At most one false report for every ten correct ones, counted on real repositories, never on code written to test it ([OVERWATCH-ACCURACY](docs/specs/tooling/Overwatch.md#2-how-accurate-it-has-to-be-overwatch-accuracy))
-- 🚧 It is broken and out of CI ([#958](https://github.com/Nimblesite/osprey/issues/958)). ❌ Trust its results, ❌ tell it to ignore a function
-
 ## 📚 Library ports
 
 - 🪞 Keep the public API identical and the logic as close to the original as possible
