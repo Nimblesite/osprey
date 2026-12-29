@@ -296,6 +296,37 @@ fn emit_abort_dispatch(
     forward_outer_abort(cg, dispatch.ctx_p, dispatch.cleanup)
 }
 
+/// What an arm answers with, or none where it never ends.
+fn arm_answer(
+    cg: &mut Codegen,
+    dispatch: &AbortDispatch<'_>,
+    info: &AbortArmInfo<'_>,
+    answer: &mut Option<AnswerShape>,
+) -> Result<Option<Value>> {
+    let arm_val = run_with_finally_guard(cg, dispatch.cleanup, dispatch.ctx_p, |cg| {
+        let (body, params) = (&info.arm.body, &info.arm.params);
+        crate::arc::holding(cg, body, params, |cg| crate::expr::gen_body(cg, body))
+    })?;
+    if arm_val.is_never() {
+        return Ok(None);
+    }
+    let escaped = crate::listlit::escaping(cg, arm_val);
+    fitted_answer(cg, escaped, answer).map(Some)
+}
+
+/// The value in the shape of the arms before, or as the first one, whose shape the others take.
+fn fitted_answer(
+    cg: &mut Codegen,
+    value: Value,
+    answer: &mut Option<AnswerShape>,
+) -> Result<Value> {
+    if let Some(shape) = answer.as_ref() {
+        return coerce_to_answer(cg, value, shape);
+    }
+    *answer = Some(AnswerShape::of(&value));
+    Ok(value)
+}
+
 fn lower_abort_arm(
     cg: &mut Codegen,
     dispatch: &AbortDispatch<'_>,
@@ -307,26 +338,16 @@ fn lower_abort_arm(
     cg.push_scope();
     crate::arc::push_frame(cg, FrameKind::Scope);
     bind_abort_payload(cg, info, payload)?;
-    let arm_val = run_with_finally_guard(cg, dispatch.cleanup, dispatch.ctx_p, |cg| {
-        let (body, params) = (&info.arm.body, &info.arm.params);
-        crate::arc::holding(cg, body, params, |cg| crate::expr::gen_body(cg, body))
-    })?;
-    if arm_val.is_never() {
-        crate::arc::pop_frame(cg);
-        cg.pop_scope();
-        cg.emit("unreachable");
-        return Ok(());
+    let fitted = arm_answer(cg, dispatch, info, answer)?;
+    if let Some(fitted) = &fitted {
+        crate::arc::detach_or_retain(cg, fitted);
     }
-    let escaped = crate::listlit::escaping(cg, arm_val);
-    let fitted = if let Some(shape) = answer.as_ref() {
-        coerce_to_answer(cg, escaped, shape)?
-    } else {
-        *answer = Some(AnswerShape::of(&escaped));
-        escaped
-    };
-    crate::arc::detach_or_retain(cg, &fitted);
     crate::arc::pop_frame(cg);
     cg.pop_scope();
+    let Some(fitted) = fitted else {
+        cg.emit("unreachable");
+        return Ok(());
+    };
     run_cleanup_guarding(cg, dispatch.cleanup, &fitted)?;
     let from = cg.snapshot_to(dispatch.done);
     edges.push((fitted, from));

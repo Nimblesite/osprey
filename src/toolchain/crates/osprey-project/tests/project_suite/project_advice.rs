@@ -278,6 +278,14 @@ fn retired_lints_keep_the_levels_that_refuse() {
     }
 }
 
+/// The first messages about a table of lints that names three unknown rules, an unknown level and no text.
+const BAD_LINTS: [(usize, &str); 4] = [
+    (0, "unknown lint `undocumented-exports`"),
+    (1, "unknown lint `type-error`"),
+    (2, "unknown lint `test-skipped`"),
+    (3, "unknown lint level `silent`"),
+];
+
 #[test]
 fn a_lints_table_names_only_registered_rules_at_known_levels() -> Result<(), String> {
     // [LINT-LEVELS]: a typo must not silently leave a rule at its default.
@@ -299,16 +307,9 @@ fn a_lints_table_names_only_registered_rules_at_known_levels() -> Result<(), Str
     let lines: Vec<_> = errors.iter().map(|error| error.line).collect();
     assert_eq!(lines, [Some(2), Some(3), Some(4), Some(5), Some(6)]);
     let messages: Vec<_> = errors.iter().map(|error| error.message.as_str()).collect();
-    for (index, start) in [
-        (0, "unknown lint `undocumented-exports`"),
-        (1, "unknown lint `type-error`"),
-        (2, "unknown lint `test-skipped`"),
-        (3, "unknown lint level `silent`"),
-    ] {
-        assert!(
-            messages.get(index).is_some_and(|m| m.starts_with(start)),
-            "{messages:?}"
-        );
+    for (index, start) in BAD_LINTS {
+        let told = messages.get(index);
+        assert!(told.is_some_and(|m| m.starts_with(start)), "{messages:?}");
     }
     Ok(())
 }
