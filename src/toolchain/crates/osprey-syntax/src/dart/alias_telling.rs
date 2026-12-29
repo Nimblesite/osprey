@@ -6,7 +6,7 @@ use super::alias_events::{Event, Written};
 use super::alias_later::Later;
 use super::alias_scan::{Point, Scan};
 use super::alias_things::{Obj, Objs};
-use super::alias_told::{Act, By};
+use super::alias_told::{Act, By, Place};
 use super::alias_wording::Missed;
 use osprey_ast::Position;
 use std::cell::OnceCell;
@@ -109,15 +109,27 @@ impl Scan<'_> {
         };
         let by = cause.by();
         let places = self.untold(*obj, places);
-        let first = places.first();
-        let Some(missed) = first.and_then(|_| self.who_missed_again(like, by, at)) else {
-            return;
-        };
-        let _new = self.replays.refused.insert(Rc::clone(event));
-        for pos in places {
-            if !self.is_told(*obj, pos) {
-                let _refused = self.refuse_missed(&missed, *obj, place, Act { by, pos }, at);
-            }
+        let who = places
+            .first()
+            .and_then(|_| self.who_missed_again(like, by, at));
+        if let Some(missed) = who {
+            let _new = self.replays.refused.insert(Rc::clone(event));
+            let acts = places.iter().map(|&pos| Act { by, pos });
+            acts.for_each(|act| self.refuse_untold(&missed, *obj, place, act, at));
+        }
+    }
+
+    /// Refuses the change unless that is told already.
+    fn refuse_untold(
+        &mut self,
+        missed: &Missed,
+        obj: Obj,
+        place: &Place,
+        act: Act<'_>,
+        at: &Point,
+    ) {
+        if !self.is_told(obj, act.pos) {
+            let _refused = self.refuse_missed(missed, obj, place, act, at);
         }
     }
 

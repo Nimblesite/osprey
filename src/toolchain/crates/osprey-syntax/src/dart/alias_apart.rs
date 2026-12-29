@@ -207,8 +207,7 @@ impl Scan<'_> {
             };
             let writes = self.writes_of(world, near);
             is_new |= by.link(site, &writes, self);
-            let waiting = self.not_running(worlds, reaches);
-            let waiting = self.waiting_that_see(waiting, &writes, near);
+            let waiting = self.waiting_that_see(self.not_running(worlds, reaches), &writes, near);
             is_new |= self.link_seeing(site, worlds, waiting, &writes);
         }
         is_new
@@ -293,6 +292,7 @@ impl Scan<'_> {
                 Change::Name(name, _) => {
                     let _new = writes.names.insert(name.clone());
                 }
+                Change::Resized(_) => {}
             }
         }
         writes

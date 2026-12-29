@@ -9,7 +9,7 @@ use super::alias_imports::{Given, Import, Meant};
 use super::alias_scan::{Point, Scan, Summary};
 use super::alias_seen::{Looked, Seen};
 use super::alias_things::{Obj, Objs, Part, Thing, Things};
-use super::alias_told::{By, Place};
+use super::alias_told::{Act, By, Place};
 use super::alias_wording::given_refusal;
 use super::ast::DartExpr;
 use osprey_ast::fast_hash::FastMap;
@@ -61,6 +61,7 @@ impl Way {
 }
 
 /// What a call of a function does.
+#[derive(Default)]
 pub(super) struct Effect {
     summary: Rc<Summary>,
     given: Given,
@@ -71,6 +72,8 @@ pub(super) struct Effect {
     seen: Seen,
     seen_aged: Seen,
     places: Vec<Place>,
+    /// What may get another length.
+    resized: Objs,
     apart: Vec<Apart>,
     answers: Objs,
     ways: Vec<Way>,
@@ -156,7 +159,7 @@ impl Scan<'_> {
                 && effect.given == *import.given
                 && self.is_same(effect, site, found)
         });
-        let (effect, ways) = match known {
+        let (effect, mut ways) = match known {
             Some(known) => {
                 let effect = effects.remove(known);
                 let ways = effect.ways.iter();
@@ -166,6 +169,10 @@ impl Scan<'_> {
             None => self.effect(summary, import, again, found),
         };
         self.tell(&effect, by, found.at);
+        let act = Act { by, pos: self.near };
+        for at in &mut ways {
+            self.resized(&effect.resized, act, at);
+        }
         let answers = effect.answers.clone();
         if let Some(key) = key {
             effects.truncate(REMEMBERED.saturating_sub(1));
@@ -240,13 +247,17 @@ impl Scan<'_> {
             summary: Rc::clone(summary),
             given: import.given.clone(),
             again,
-            seen: Seen::default(),
-            seen_aged: Seen::default(),
             places: self.places(summary, import, at),
+            resized: self.resized_by(summary, import, at),
             apart: self.apart(summary, import, at),
-            answers: Objs::new(),
-            ways: Vec::new(),
+            ..Effect::default()
         }
+    }
+
+    /// Whether the call may answer with something that it makes.
+    fn answers_anew(&self, answers: &Objs, import: &mut Import<'_>) -> bool {
+        let mut answers = answers.iter();
+        answers.any(|obj| import.makes(&self.things, *obj))
     }
 
     /// Adds each way on from the call to `effect`, and answers what things hold
@@ -258,19 +269,16 @@ impl Scan<'_> {
         found: &mut Found<'_>,
     ) -> Vec<Point> {
         let summary = Rc::clone(&effect.summary);
-        let mut answers = summary.answers.iter();
-        let is_new = answers.any(|obj| import.makes(&self.things, *obj));
+        let is_new = self.answers_anew(&summary.answers, &mut import);
         // What it makes is told from what an earlier call made there.
         let older = found.older.take();
         let older = older.unwrap_or_else(|| import.given.aged(&mut self.things, import.site));
-        let mut ways = Vec::new();
-        for heap in &summary.heaps {
+        let way = |heap| {
             let ages = effect.again && (is_new || import.makes_any(&self.things, heap));
-            let mut own = import.anew();
-            own.made = std::mem::take(&mut import.made);
-            own.given = if ages { &older } else { import.given };
-            ways.push(self.way(effect, (heap, ages), own, found));
-        }
+            let own = import.within(if ages { &older } else { import.given });
+            self.way(effect, (heap, ages), own, found)
+        };
+        let ways = summary.heaps.iter().map(way).collect();
         found.older = Some(older);
         ways
     }

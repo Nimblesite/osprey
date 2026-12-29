@@ -9,7 +9,7 @@ use super::alias_told::{Cell, Place, Stands};
 use super::alias_types::{Value, STEPS};
 use super::ast::{DartExpr, DartSwitchArm};
 use super::collection_writes::named;
-use super::constants::is_constant;
+use super::constants::kind_of;
 use super::local_slots::direct_children;
 use super::lower_forms::cascade_steps;
 
@@ -237,7 +237,7 @@ impl<'p> Scan<'p> {
     /// A list, set, map or record literal.
     fn collected(&mut self, node: &'p DartExpr, at: &mut Point) -> Objs {
         let site = self.runs(node, at);
-        let made = self.collection(site, is_constant(node));
+        let made = self.collection(site, kind_of(node));
         match node {
             DartExpr::List(items, ..) | DartExpr::MapElements(items, ..) => {
                 let items: Vec<_> = items.iter().collect();

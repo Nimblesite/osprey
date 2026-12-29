@@ -140,6 +140,7 @@ impl World {
         Point {
             heap: Heap {
                 names,
+                resizing: Rc::clone(&here.resizing),
                 ..self.state.clone()
             },
             reached: true,

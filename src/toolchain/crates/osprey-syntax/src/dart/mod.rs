@@ -33,6 +33,7 @@ mod alias_outliving;
 mod alias_patterns;
 mod alias_project;
 mod alias_replays;
+mod alias_resizes;
 mod alias_roles;
 mod alias_scan;
 mod alias_seen;

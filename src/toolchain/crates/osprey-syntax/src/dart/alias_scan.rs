@@ -11,6 +11,7 @@ use super::alias_memo::Memo;
 use super::alias_operands::{is_operands, Waiting};
 use super::alias_project::{top_level_variables, Code, Project};
 use super::alias_replays::Replays;
+use super::alias_resizes::Walk;
 use super::alias_roles::Role;
 use super::alias_telling::Telling;
 use super::alias_things::{Obj, Objs, Slot, Thing, Things};
@@ -60,6 +61,8 @@ pub(super) enum Change {
     In(Obj, Obj, String),
     /// What a local around a function literal holds, or an item of that.
     Name(String, bool),
+    /// A collection that may get another length.
+    Resized(Obj),
 }
 
 /// The function, or the function literal, the scan is in.
@@ -121,6 +124,15 @@ pub(super) struct Since {
     pub(super) ran: BTreeSet<usize>,
 }
 
+/// The loops around.
+#[derive(Default)]
+pub(super) struct Loops {
+    /// What things held where each `break` or `continue` left the last one.
+    pub(super) jumps: Vec<Point>,
+    /// Those that go over a collection, and which one.
+    pub(super) walks: Vec<Walk>,
+}
+
 /// The call, or the function literal, that may leave more than one way on, and
 /// those ways but the first.
 #[derive(Default)]
@@ -167,8 +179,7 @@ pub(super) struct Scan<'p> {
     /// The functions each expression that names one as a value may be.
     pub(super) torn: BTreeMap<usize, Vec<usize>>,
     pub(super) since: Since,
-    /// What things held where each `break` or `continue` left a loop.
-    pub(super) jumps: Vec<Point>,
+    pub(super) loops: Loops,
     pub(super) forks: Forks,
     /// The local functions the scan is following from a call.
     pub(super) active: Vec<Active>,
@@ -223,7 +234,7 @@ impl<'p> Scan<'p> {
             unsure: BTreeSet::new(),
             torn: BTreeMap::new(),
             since: Since::default(),
-            jumps: Vec::new(),
+            loops: Loops::default(),
             forks: Forks::default(),
             active: Vec::new(),
             replaying: Vec::new(),
@@ -348,7 +359,7 @@ impl<'p> Scan<'p> {
         for (param, objs) in bound {
             let _hidden = at.heap.names.insert(param.name.clone(), objs.clone());
         }
-        let jumps = std::mem::take(&mut self.jumps);
+        let jumps = std::mem::take(&mut self.loops.jumps);
         self.frames.push(Frame::Function(params));
         let ends = match body {
             DartFnBody::Expr(value) => {
@@ -362,7 +373,7 @@ impl<'p> Scan<'p> {
             self.left(end);
         }
         let _done = self.frames.pop();
-        self.jumps = jumps;
+        self.loops.jumps = jumps;
     }
 
     pub(super) fn answered(&mut self, answers: Objs) {
@@ -377,13 +388,11 @@ impl<'p> Scan<'p> {
         let Some(building) = self.building.last().filter(|_| at.reached) else {
             return;
         };
-        let own = self.frames.get(building.outer..).unwrap_or(&[]).to_vec();
+        let outer = building.outer;
         if building.scope == 0 {
             self.keep_captured(&mut at);
         }
-        at.heap
-            .names
-            .retain(|name, _| !own.iter().any(|frame| frame.declares(name).is_some()));
+        self.forget_since(outer, &mut at);
         if self.building.len() == 1 {
             let answers = self
                 .building
