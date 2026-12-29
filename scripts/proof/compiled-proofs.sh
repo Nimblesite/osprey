@@ -224,6 +224,9 @@ holds() {
   done < <(sed -n "s/^  LETS \(.*[.]\)\{0,1\}${2##*.}: .*, caught by //p" "$verdicts/$1.log" | sort -u)
 }
 
+# a_step PROOF THEOREM: whether it is private, so that nobody counts it and nobody signs it.
+a_step() { awk -F'\t' -v proof="$1" -v t="$2" '$1 == "private" && $2 == proof && $3 == t { found = 1 } END { exit !found }' "$work/signed"; }
+
 verdict() {
   local proof path counts failed=0 judged=0 counted=0 passed=0 why
   mkdir -p "$work"
@@ -250,8 +253,9 @@ verdict() {
     while IFS=$'\t' read -r theorem made caught answer small; do
       why=""
       if [ "$answer" = "lemma, names no code" ]; then answer="a step, it names no code"
+      elif [ "$counts" = yes ] && [[ $answer == "it leaves the code a choice"* ]] && a_step "$proof" "$theorem"; then answer="a step, it counts for nothing"
       elif [ "$answer" != pass ] || [ "$made" = 0 ] || [ "$made" != "$caught" ]; then why="$answer"
-      elif [ "$counts" = yes ] && awk -F'\t' -v proof="$proof" -v t="$theorem" '$1 == "private" && $2 == proof && $3 == t { found = 1 } END { exit !found }' "$work/signed"; then answer="pass, a step"
+      elif [ "$counts" = yes ] && a_step "$proof" "$theorem"; then answer="pass, a step"
       elif [ "$counts" = yes ]; then
         why=$(holds "$proof" "$theorem")
         if [ -z "$why" ]; then answer="COUNTS"; counted=$((counted + 1)); printf 'owed\t%s\t%s\n' "$proof" "$theorem" >> "$work/counted"; fi
