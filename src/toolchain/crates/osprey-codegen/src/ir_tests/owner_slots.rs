@@ -41,21 +41,12 @@ fn a_binding_leaves_its_slot_after_its_last_use() {
 #[test]
 fn bindings_that_live_on_keep_a_slot_each() {
     let bind = |at| format!("let text{at} = f({at}, 1)");
-    let uses: Vec<String> = (0..20).map(|at| format!("${{text{at}}}")).collect();
-    let few = slots(
-        TWICE,
-        bind,
-        &format!("print(\"{}\")", uses[..5].join("")),
-        "define i32 @main(",
-        5,
-    );
-    let many = slots(
-        TWICE,
-        bind,
-        &format!("print(\"{}\")", uses.join("")),
-        "define i32 @main(",
-        20,
-    );
+    let slots_of = |count| {
+        let uses: String = (0..count).map(|at| format!("${{text{at}}}")).collect();
+        let print = format!("print(\"{uses}\")");
+        slots(TWICE, bind, &print, "define i32 @main(", count)
+    };
+    let (few, many) = (slots_of(5), slots_of(20));
     assert!(
         many >= few + 15,
         "{many} slots for 20 texts alive at once, {few} for 5"

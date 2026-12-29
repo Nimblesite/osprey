@@ -53,33 +53,40 @@ impl Lowerer<'_> {
             .map(|name| self.text(name).to_owned())
     }
 
+    /// The definition or assignment that `statement` is.
+    fn bare(statement: Node<'_>) -> Option<Node<'_>> {
+        match statement.kind() {
+            "decorated_definition" => statement.child_by_field_name("definition"),
+            "expression_statement" => statement.named_child(0),
+            _ => Some(statement),
+        }
+    }
+
     /// `above` holds what the statements before this one bind.
     fn callee_bound(
         &self,
         statement: Node<'_>,
         above: &BTreeMap<String, Callee>,
     ) -> Option<(String, Callee)> {
-        let node = match statement.kind() {
-            "decorated_definition" => statement.child_by_field_name("definition")?,
-            "expression_statement" => statement.named_child(0)?,
-            _ => statement,
-        };
+        let node = Self::bare(statement)?;
         let of = |name: &str| node.child_by_field_name(name);
         let (name, callee) = match node.kind() {
             "function_definition" => (of("name")?, Callee::Declared(self.parameter_names(node))),
-            "class_definition" => {
-                let fields = self.field_names(of("body")?);
-                (of("name")?, Callee::Declared(fields))
-            }
+            "class_definition" => (of("name")?, Callee::Declared(self.field_names(of("body")?))),
             "assignment" => (of("left")?, self.callee_assigned(of("right"), above)),
             _ => return None,
         };
         (name.kind() == "identifier").then(|| (self.text(name).to_owned(), callee))
     }
 
+    /// What `name` stands for when it is called here. A name that no scope of
+    /// the file binds is a builtin's.
+    fn callee_named(&self, name: &str) -> Callee {
+        self.callee_bound_to(name).unwrap_or(Callee::Declared(None))
+    }
+
     /// What a name given `value` stands for: a builtin under a second name, or
-    /// a function value, with its parameters when this file says them. The names
-    /// of a function's parameters don't come along with its value.
+    /// a function value, with its parameters when this file says them.
     fn callee_assigned(&self, value: Option<Node<'_>>, above: &BTreeMap<String, Callee>) -> Callee {
         match value {
             Some(value) if value.kind() == "identifier" => {

@@ -391,51 +391,53 @@ fn a_named_argument_reaches_its_parameter_in_every_order() {
     }
 }
 
+const MIXED: &str = "# osprey: flavor=python\ngrab = replace\n\n\
+        def say(a: str, b: str, c: str) -> str:\n    return f\"{a}{b}{c}\"\n\n\
+        def show(a: str, b: str):\n    print(f\"{a}-{b}\")\n\n\
+        def count(a: str, b: str) -> str:\n    return \"!\" if a == b else count(a, b=a)\n\n\
+        def same[T](a: T, b: T) -> T:\n    return b\n\n\
+        held = lambda a, b: a + b\nagain = say\n";
+
+const MIXED_CALLS: [(&str, &str); 16] = [
+    ("print(say(\"x\", \"y\", c=\"z\"))", "xyz"),
+    ("print(say(\"x\", b=\"y\", c=\"z\"))", "xyz"),
+    ("print(say(\"x\", c=\"z\", b=\"y\"))", "xyz"),
+    ("print(say(c=\"z\", a=\"x\", b=\"y\"))", "xyz"),
+    (
+        "print(say(\"x\", c=say(\"1\", c=\"3\", b=\"2\"), b=\"y\"))",
+        "xy123",
+    ),
+    ("print(held(b=\"2\", a=\"1\"))", "12"),
+    ("print(held(\"1\", b=\"2\"))", "12"),
+    ("print(again(c=\"z\", b=\"y\", a=\"x\"))", "xyz"),
+    ("show(\"l\", b=\"r\")", "l-r"),
+    ("print(count(\"p\", b=\"q\"))", "!"),
+    ("print(same(1, b=2))", "2"),
+    ("print(same(\"s\", b=\"t\"))", "t"),
+    ("print(take(\"abc\", n=2))", "ab"),
+    (
+        "print(replace(\"a-b\", replacement=\"+\", needle=\"-\"))",
+        "Success(a+b)",
+    ),
+    (
+        "print(grab(\"a-b\", \"-\", replacement=\"+\"))",
+        "Success(a+b)",
+    ),
+    (
+        "print([say(\"n\", c=f\"{each}\", b=\"-\") for each in range(2)])",
+        "[\"n-0\", \"n-1\"]",
+    ),
+];
+
 /// Python's usual call: the first arguments by place, the rest by name. Every
 /// number given by place, every order of the names and every kind of function
 /// [CALL-ARGUMENTS].
 #[test]
 fn arguments_by_place_then_by_name_fill_the_parameters_that_are_left() {
     let scratch = Scratch::new("mixed_names");
-    let before = "# osprey: flavor=python\ngrab = replace\n\n\
-        def say(a: str, b: str, c: str) -> str:\n    return f\"{a}{b}{c}\"\n\n\
-        def show(a: str, b: str):\n    print(f\"{a}-{b}\")\n\n\
-        def count(a: str, b: str) -> str:\n    return \"!\" if a == b else count(a, b=a)\n\n\
-        def same[T](a: T, b: T) -> T:\n    return b\n\n\
-        held = lambda a, b: a + b\nagain = say\n";
-    let calls = [
-        ("print(say(\"x\", \"y\", c=\"z\"))", "xyz"),
-        ("print(say(\"x\", b=\"y\", c=\"z\"))", "xyz"),
-        ("print(say(\"x\", c=\"z\", b=\"y\"))", "xyz"),
-        ("print(say(c=\"z\", a=\"x\", b=\"y\"))", "xyz"),
-        (
-            "print(say(\"x\", c=say(\"1\", c=\"3\", b=\"2\"), b=\"y\"))",
-            "xy123",
-        ),
-        ("print(held(b=\"2\", a=\"1\"))", "12"),
-        ("print(held(\"1\", b=\"2\"))", "12"),
-        ("print(again(c=\"z\", b=\"y\", a=\"x\"))", "xyz"),
-        ("show(\"l\", b=\"r\")", "l-r"),
-        ("print(count(\"p\", b=\"q\"))", "!"),
-        ("print(same(1, b=2))", "2"),
-        ("print(same(\"s\", b=\"t\"))", "t"),
-        ("print(take(\"abc\", n=2))", "ab"),
-        (
-            "print(replace(\"a-b\", replacement=\"+\", needle=\"-\"))",
-            "Success(a+b)",
-        ),
-        (
-            "print(grab(\"a-b\", \"-\", replacement=\"+\"))",
-            "Success(a+b)",
-        ),
-        (
-            "print([say(\"n\", c=f\"{each}\", b=\"-\") for each in range(2)])",
-            "[\"n-0\", \"n-1\"]",
-        ),
-    ];
-    let mut source = before.to_owned();
-    source.extend(calls.iter().flat_map(|(call, _)| [call, "\n"]));
-    let answers: String = calls
+    let mut source = MIXED.to_owned();
+    source.extend(MIXED_CALLS.iter().flat_map(|(call, _)| [call, "\n"]));
+    let answers: String = MIXED_CALLS
         .iter()
         .flat_map(|(_, answer)| [answer, "\n"])
         .collect();

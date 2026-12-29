@@ -248,12 +248,6 @@ impl<'s> Lowerer<'s> {
         }
     }
 
-    /// What `name` stands for when it is called here. A name that no scope of
-    /// the file binds is a builtin's.
-    pub(super) fn callee_named(&self, name: &str) -> Callee {
-        self.callee_bound_to(name).unwrap_or(Callee::Declared(None))
-    }
-
     /// What the file binds `name` to. What a function binds is a value.
     pub(super) fn callee_bound_to(&self, name: &str) -> Option<Callee> {
         let mut scopes = self.scopes.iter().enumerate().rev();
