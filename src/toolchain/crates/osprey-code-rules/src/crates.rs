@@ -34,6 +34,12 @@ impl Module {
         })
     }
 
+    /// The name that its file has, where that is another one than its own.
+    pub(super) fn stem(&self) -> Option<String> {
+        let file = self.path.as_deref()?.rsplit('/').next()?;
+        Some(file.trim_end_matches(".rs").to_owned())
+    }
+
     /// The files that may hold it, when it stands in `file`, whose own modules are in `folder`.
     fn places(&self, file: &str, folder: &str) -> Vec<String> {
         let inner = std::iter::once(folder).chain(self.inside.iter().map(String::as_str));

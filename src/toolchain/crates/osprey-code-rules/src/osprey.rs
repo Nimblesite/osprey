@@ -2,7 +2,7 @@
 
 use crate::flow::{self, Step};
 use crate::lines::code_lines;
-use crate::osprey_flow::Flow;
+use crate::osprey_flow::{answers, Flow};
 use crate::term::Term;
 use crate::tree::{children, list, text, Dialect};
 use crate::{limits, tree_flow, Rule, Source};
@@ -189,6 +189,7 @@ impl Reader {
             "Let" if text(field(node, "value"), "kind") == "Lambda" => {
                 self.function(node, field(node, "value"), first, end);
             }
+            "Import" => self.takes(node),
             "Namespace" | "Module" => self.statements(list(node, "body"), end),
             _ => {
                 self.constant(node);
@@ -200,7 +201,8 @@ impl Reader {
     fn function(&mut self, node: &Value, body: &Value, first: usize, end: usize) {
         let name = text(node, "name");
         self.out.measure(name, self.length(first, end));
-        let steps = Flow::of(self.of_language).lower(body);
+        let mut steps = Flow::of(self.of_language).lower(body);
+        steps.push(answers(body));
         if !self.testing {
             let own = self.lines.get(first..end).unwrap_or_default().join(" ");
             let own = own.replacen(name, "", 1);
@@ -213,6 +215,12 @@ impl Reader {
             self.out.helper(name, params.collect(), steps);
         }
         self.calls(body);
+    }
+
+    /// `import copy`, whose names the file takes in.
+    fn takes(&mut self, node: &Value) {
+        let modules = crate::osprey_flow::texts(field(field(node, "_0"), "target"));
+        self.out.scopes.whole.extend(modules);
     }
 
     /// `let tolerance = 0.001` at the top of a file.

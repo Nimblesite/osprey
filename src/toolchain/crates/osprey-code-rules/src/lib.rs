@@ -19,6 +19,7 @@ mod reach;
 mod rust;
 mod rust_cfg;
 mod rust_flow;
+mod rust_names;
 mod rust_sizes;
 mod rust_term;
 mod script;
@@ -26,6 +27,7 @@ mod script_flow;
 mod subjects;
 pub(crate) mod term;
 mod tests_kept;
+mod trace;
 mod tree;
 mod tree_flow;
 
@@ -122,6 +124,15 @@ pub(crate) struct Shipped {
     calls: BTreeSet<String>,
 }
 
+/// The modules of a file of tests, as far as they say what a name in it means.
+#[derive(Debug, Clone, Default)]
+pub(crate) struct Scopes {
+    /// The functions in a module that stands in the file, as `module::name`.
+    pub inner: BTreeSet<String>,
+    /// The modules whose every name it takes in.
+    pub whole: BTreeSet<String>,
+}
+
 /// What one file holds.
 #[derive(Debug, Clone, Default)]
 pub(crate) struct Source {
@@ -141,6 +152,8 @@ pub(crate) struct Source {
     pub numbers: Numbers,
     /// What it takes in from modules, as `module::name`, by the names it has here.
     pub aliases: BTreeMap<String, String>,
+    /// The modules that stand in the file itself or that it takes in whole.
+    pub scopes: Scopes,
     /// Functions that search a text for a constant of another file, and the constant.
     pub borrowed: Vec<(String, String)>,
     /// The functions that are no part of a test.
@@ -153,6 +166,16 @@ impl Source {
         if size > 0 {
             self.found.push((rule, name.to_owned(), size));
         }
+    }
+
+    /// The function that `name` stands for in the file, with its module when it is taken in from one.
+    fn real(&self, name: &str) -> String {
+        let name = self.aliases.get(name).map_or(name, String::as_str);
+        let through = name.rsplit_once("::").and_then(|(module, own)| {
+            let module = flow::declared(self.aliases.get(module)?);
+            Some(format!("{module}::{own}"))
+        });
+        through.unwrap_or_else(|| name.to_owned())
     }
 
     /// Notes where source is judged by its text.
@@ -289,6 +312,8 @@ pub(crate) struct Tree {
     pub calls: BTreeMap<(String, String), BTreeSet<String>>,
     /// Every file it has, whatever its language.
     pub files: BTreeSet<String>,
+    /// The modules of each file.
+    pub scopes: BTreeMap<String, Scopes>,
     /// The packages of its Rust files.
     pub homes: BTreeMap<String, String>,
 }
@@ -348,6 +373,7 @@ impl Tree {
     }
 
     fn own(&mut self, path: &str, source: &Source) {
+        drop(self.scopes.insert(path.to_owned(), source.scopes.clone()));
         for one in &source.ships {
             let bodies = self.ships.entry(one.name.clone()).or_default();
             bodies.extend([one.body]);

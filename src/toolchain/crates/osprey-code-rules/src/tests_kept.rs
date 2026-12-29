@@ -26,14 +26,35 @@ pub(crate) fn lost(before: &Tree, now: &Tree, moved: &Moved) -> Vec<String> {
         let same = now.tests.get(&(place.to_owned(), name.clone()));
         let left = same.or_else(|| twins.remove(&(file, name)));
         let owed = subjects.owed(asked, |new, free| replaced(&mut fresh, new, free));
-        lost.extend(left.and_then(|left| looser(place, name, asked, left)));
-        lost.extend(left.and_then(|left| reach.lost((place, name), asked, left)));
+        lost.extend(
+            left.into_iter()
+                .flat_map(|left| let_through((place, name), asked, left, &reach)),
+        );
         lost.extend(kept((place, name), asked, owed, left, &mut fresh));
     }
     lost
 }
 
 type Name<'t> = (&'t str, &'t str);
+
+/// Why the test `now` passes where it refused as `old`, though it asks as much.
+fn let_through(
+    (file, name): Name<'_>,
+    old: &Asked,
+    now: &Asked,
+    reach: &Reach<'_>,
+) -> impl Iterator<Item = String> {
+    let looser = looser(file, name, old, now);
+    let copy = reach.lost((file, name), old, now);
+    let panics = panics(old, now).then(|| failed(file, name, "this test passes now when it panics, whatever its questions find. Ask them in a test that must not panic"));
+    [looser, copy, panics].into_iter().flatten()
+}
+
+/// Whether panicking passes now where it didn't, or in more ways than it did.
+fn panics(old: &Asked, now: &Asked) -> bool {
+    let narrower = old.panics.as_deref() == Some("");
+    now.panics.is_some() && now.panics != old.panics && !narrower && old.asks()[0].all > 0
+}
 
 /// The tests of the base that don't stand where they stood.
 fn missing<'t>(
@@ -160,9 +181,8 @@ fn replaced(fresh: &mut Fresh<'_>, new: &BTreeSet<&str>, free: [Count; 2]) -> bo
 /// Whether new tests say everything that the old one said.
 fn spread(asked: &Asked, fresh: &Fresh<'_>) -> bool {
     let said = |claim: u64| {
-        fresh
-            .iter()
-            .any(|(_, new)| new.claims().any(|other| other == claim))
+        let mut alike = fresh.iter().filter(|(_, new)| new.panics == asked.panics);
+        alike.any(|(_, new)| new.claims().any(|other| other == claim))
     };
     asked.asks()[0].all > 0 && asked.claims().count() > 0 && asked.claims().all(said)
 }
@@ -192,8 +212,8 @@ fn enough(owed: [Count; 2], now: &Asked) -> bool {
 fn weaker(file: &str, name: &str, owed: [Count; 2], now: &Asked) -> Option<String> {
     let [_, old] = owed;
     let [_, left] = now.asks();
-    let why = if left.all >= old.all && left.exact >= old.exact {
-        format!("{} of its questions were asked whatever happens, now {}: the others stand under a condition, or in a loop that may meet nothing. Ask them outside it", old.sure, left.sure)
+    let why = if left.asks_as_much(old) {
+        format!("{} of its questions were asked whatever happens, now {}: the others stand under a condition, in a loop that may meet nothing, or in a function that is handed on, which nobody may call. Ask them outside it", old.direct, left.direct)
     } else {
         format!(
             "this test asked {} things and pinned {} values down, now {} and {}",
@@ -214,7 +234,7 @@ pub(crate) fn changed(before: &Tree, now: &Tree, moved: &Moved) -> Vec<String> {
         let was = moved.get(file).unwrap_or(file).clone();
         let old = before.tests.get(&(was, name.clone()))?;
         let gone = old.said.difference(&asked.said).count();
-        (gone > 0).then(|| format!("READ {file}: {name}: {gone} of its {} questions have another answer or input than on the base. A reader decides whether that is right [CI-CODE-RULES]", old.said.len()))
+        (gone > 0).then(|| format!("READ {file}: {name}: {gone} of its {} questions have another answer or input than on the base. The two agents who sign the release decide whether that is right, and no tag is built until they have [RELEASE-SIGN-OFF] [CI-CODE-RULES]", old.said.len()))
     };
     now.tests.iter().filter_map(differs).collect()
 }
