@@ -102,6 +102,8 @@ mod lowering_4;
 mod lowering_5;
 #[path = "ir_tests/lowering_6.rs"]
 mod lowering_6;
+#[path = "ir_tests/owner_slots.rs"]
+mod owner_slots;
 #[path = "ir_tests/symbolic.rs"]
 mod symbolic;
 #[path = "ir_tests/typed_bindings.rs"]

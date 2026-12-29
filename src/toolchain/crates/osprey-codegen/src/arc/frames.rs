@@ -39,6 +39,7 @@ pub(crate) fn pop_frame(cg: &mut Codegen) {
     let _ = cg.arc.kinds.pop();
     if let Some(frame) = cg.arc.frames.pop() {
         release_entries(cg, &frame);
+        super::spares::give_back(cg, &frame);
     }
 }
 

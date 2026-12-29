@@ -76,12 +76,11 @@ impl WriteCursor {
         copy_scratch(cg, &cur);
         let made = cg.hoist_slot("i8*");
         cg.emit(format!("store i8* {initial}, i8** {made}"));
-        let slot_idx = cg.arc_slot_count;
-        crate::arc::own(
+        let slot = crate::arc::own_in_slot(
             cg,
             &crate::llty::Value::handle(initial, crate::collections::LIST_OWNER),
         );
-        (cur, made, format!("%arc.s{slot_idx}"))
+        (cur, made, slot)
     }
 }
 

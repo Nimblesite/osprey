@@ -44,6 +44,7 @@ pub use ownership::{set_gc_mode, set_ownership_check, Need, OtherUse, SecondOwne
 pub(crate) use ownership::{with_thread_gc_mode, with_thread_ownership};
 pub(crate) use phi::{borrowed_phi_arms, move_phi_owners, promote_phi_arm};
 pub(crate) use reread::{hold_argument, holding, let_go, Reread};
+pub(crate) use spares::seal_slots;
 
 const RETAIN_DECL: &str = "declare void @osp_retain(i8*)";
 const OWNERSHIP_SHARE_DECL: &str = "declare void @osp_ownership_share(i8*)";
@@ -71,6 +72,8 @@ pub(crate) struct ArcLedger {
     /// entry recorded here is the high-water mark of owners that existed BEFORE
     /// the branch — those must survive to region end. [GC-ARC-PERCEUS]
     cond_floors: Vec<(usize, usize)>,
+    /// Slots free for the next owner.
+    spares: spares::Spares,
     /// The paths open where the lowering is.
     paths: paths::Paths,
     /// Bindings the statement being lowered may move at their last use.
@@ -110,6 +113,7 @@ impl ArcLedger {
             frames: vec![Vec::new()],
             kinds: vec![FrameKind::Scope],
             cond_floors: Vec::new(),
+            spares: spares::Spares::default(),
             paths: paths::Paths::default(),
             movable: moves::Movable::default(),
             enclosing: Vec::new(),
@@ -174,6 +178,16 @@ pub(crate) fn as_i8ptr(cg: &mut Codegen, v: &Value) -> String {
 /// container returns, user-call results (callee epilogues transfer +1).
 pub(crate) fn own(cg: &mut Codegen, v: &Value) {
     register(cg, v, false);
+}
+
+/// [`own`], answering the slot that now holds `v`.
+pub(crate) fn own_in_slot(cg: &mut Codegen, v: &Value) -> String {
+    let entry = Entry::fill(cg, v);
+    let slot = entry.slot.clone();
+    if let Some(frame) = cg.arc.frames.last_mut() {
+        frame.push(entry);
+    }
+    slot
 }
 
 /// [`own`], but in the region that OUTLIVES the closing statement. A
@@ -455,6 +469,7 @@ mod last_use;
 mod lends;
 mod paths;
 mod scrutinee;
+mod spares;
 mod takes;
 mod unwind;
 pub(crate) mod versions;

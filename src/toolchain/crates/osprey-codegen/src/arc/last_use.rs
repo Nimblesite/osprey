@@ -57,6 +57,7 @@ pub(super) fn release_dead(cg: &mut Codegen, live: &std::collections::BTreeSet<S
         *frame = kept;
     }
     release_entries(cg, &dead);
+    super::spares::give_back(cg, &dead);
 }
 
 #[cfg(test)]
