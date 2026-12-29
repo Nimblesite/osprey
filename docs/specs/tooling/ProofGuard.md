@@ -15,10 +15,14 @@
 
 # Who decides
 
-- **Specs** specify the intended behavior.
-- **The theorem** produces the correct by construction code.
-- **The proof** enforces the behavior specified in the spec.
-- **The tests** are a security blanket on top.
+1. **Specs** specify the intended behaviour. Every rule has a spec ID.
+2. **Definitions** generate the shipped code, so it's correct by construction.
+3. **Theorems** state the spec's rules about the code that ships. **Proofs** enforce them.
+4. **Tests** are a security blanket on top.
+
+**Future plan, Osprey first [PROOF-GUARD-OSPREY-FIRST]:** definitions, theorems and proofs written in Osprey, and linked to the code that ships on every build. Lean only where Osprey can't express it. Not there yet: Osprey's kernel checks theorems written in Osprey, but nothing links them to the shipped code. Until that link exists, the proofs that count go through Lean ([0058](../language/0058-ContractsAndVerifiedCode.md), [plan](../../plans/proofs/contracts-and-verified-code.md#osprey-first-proof-guard-osprey-first)).
+
+The spec ID threads it all together: the spec, plans, definitions, theorems, code and tests for a rule all name its ID.
 
 So [the spec decides](#proof-against-code-the-spec-decides-proof-guard-spec-decides): a proof that matches the spec while the code doesn't points at a bug in the code.
 

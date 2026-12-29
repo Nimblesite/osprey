@@ -24,7 +24,7 @@ docs/specs/language/README.md | 2 lines | index entries for specs 0058 and 0059,
 # Specs of the proof tools.
 docs/specs/tooling/README.md | 1 lines | the index entry for the spec of the emitted-code proofs
 docs/specs/tooling/IrToLean.md | 21 lines | how emitted code gets a meaning in Lean and what a theorem about it can and cannot say; claims about shipped code cite their proof files
-docs/specs/tooling/ProofGuard.md | 56 lines | says what the guard asks of a proof and claims none itself
+docs/specs/tooling/ProofGuard.md | 58 lines | says what the guard asks of a proof and claims none itself
 docs/papers/README.md | 2 lines | the title of a paper and what it can prove, on paper, about detectors in general; nothing about Osprey's code
 docs/specs/tooling/MathToCode.md | 9 lines | rules for formulas and their proofs: the kinds of proof and which count, where theorems live, and what a proof build has to do
 docs/specs/language/0049-DependentTypesAndProofs.md | 6 lines | theorems that users write or import, which the kernel checks; the spec says nothing checks that code is what a theorem is about
@@ -61,7 +61,7 @@ docs/plans/language/any-type-matching.md | 1 lines | says that completeness is n
 docs/plans/language/compile-time-metaprogramming.md | 3 lines | a plan for things that are not built: how they will be judged
 docs/plans/tooling/mutation-testing.md | 1 lines | the title of a published paper that it cites
 docs/plans/targets/soft-coded-ir-and-verified-emitters.md | 11 lines | a plan for things that are not built: work items and how each will be accepted
-docs/plans/proofs/contracts-and-verified-code.md | 32 lines | open work items with their acceptance, and shares measured on v0.49.0
+docs/plans/proofs/contracts-and-verified-code.md | 33 lines | open work items with their acceptance, and shares measured on v0.49.0
 docs/plans/proofs/proof-performance.md | 14 lines | how long the gates take to check theorems and the work to make that shorter
 docs/plans/proofs/proof-kernel-lean-bridge-and-mathlib.md | 15 lines | open work items with their acceptance
 docs/plans/safety/error-model.md | 3 lines | what was run and measured, one analysis in the compiler, and an item that says no theorem covers the error model's rules
