@@ -11,12 +11,13 @@ use super::alias_memo::Memo;
 use super::alias_operands::{is_operands, Waiting};
 use super::alias_project::{top_level_variables, Code, Project};
 use super::alias_replays::Replays;
-use super::alias_resizes::Walk;
+use super::alias_resizes::Touch;
 use super::alias_roles::Role;
 use super::alias_telling::Telling;
 use super::alias_things::{Obj, Objs, Slot, Thing, Things};
 use super::alias_told::{Cell, Place, Stands};
 use super::alias_types::Value;
+use super::alias_walks::Walk;
 use super::ast::{DartClass, DartExpr, DartFile, DartFnBody, DartParam, DartType, DartVar};
 use super::collection_aliases::Refused;
 use osprey_ast::Position;
@@ -61,8 +62,8 @@ pub(super) enum Change {
     In(Obj, Obj, String),
     /// What a local around a function literal holds, or an item of that.
     Name(String, bool),
-    /// A collection that may get another length.
-    Resized(Obj),
+    /// A collection that may get another length, or other items.
+    Touched(Obj, Touch),
 }
 
 /// The function, or the function literal, the scan is in.

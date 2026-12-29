@@ -6,6 +6,7 @@ use super::alias_elsewhere::Away;
 use super::alias_events::Event;
 use super::alias_heap::{add, Heap};
 use super::alias_imports::{Given, Import, Meant};
+use super::alias_resizes::Touched;
 use super::alias_scan::{Point, Scan, Summary};
 use super::alias_seen::{Looked, Seen};
 use super::alias_things::{Obj, Objs, Part, Thing, Things};
@@ -72,8 +73,8 @@ pub(super) struct Effect {
     seen: Seen,
     seen_aged: Seen,
     places: Vec<Place>,
-    /// What may get another length.
-    resized: Objs,
+    /// What of its caller's collections it changes.
+    touched: Touched,
     apart: Vec<Apart>,
     answers: Objs,
     ways: Vec<Way>,
@@ -171,7 +172,7 @@ impl Scan<'_> {
         self.tell(&effect, by, found.at);
         let act = Act { by, pos: self.near };
         for at in &mut ways {
-            self.resized(&effect.resized, act, at);
+            self.touch_all(&effect.touched, act, at);
         }
         let answers = effect.answers.clone();
         if let Some(key) = key {
@@ -248,7 +249,7 @@ impl Scan<'_> {
             given: import.given.clone(),
             again,
             places: self.places(summary, import, at),
-            resized: self.resized_by(summary, import, at),
+            touched: self.touched_by(summary, import, at),
             apart: self.apart(summary, import, at),
             ..Effect::default()
         }

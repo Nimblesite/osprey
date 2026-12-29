@@ -78,7 +78,7 @@ impl Lowerer<'_> {
             pos: types,
         });
         let element = DartExpr::Index {
-            target: Box::new(ident(EACH_LIST)),
+            target: Box::new(self.read_each(each)),
             index: Box::new(ident(EACH_INDEX)),
             pos: read,
         };
@@ -126,6 +126,16 @@ impl Lowerer<'_> {
             pos: each.pos,
         };
         self.lower_loop(&walk)
+    }
+
+    /// What each turn of the loop `each` reads its item from: the list as it was before the loop, or where the loop
+    /// changes its items, the list as it is by then ([FLAVOR-DART-CHANGED-WHILE-LOOPING]).
+    fn read_each(&self, each: &DartForIn) -> DartExpr {
+        if self.unseen.live.contains(&(each.pos.line, each.pos.column)) {
+            each.iterable.clone()
+        } else {
+            ident(EACH_LIST)
+        }
     }
 
     /// `T` when `items` is statically a `List<T>`, `Iterable<T>` or `Set<T>`.

@@ -46,6 +46,7 @@ mod alias_things;
 mod alias_told;
 mod alias_types;
 mod alias_values;
+mod alias_walks;
 mod alias_wording;
 #[cfg(test)]
 mod alias_work;

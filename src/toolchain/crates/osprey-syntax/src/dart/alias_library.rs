@@ -110,7 +110,7 @@ impl<'p> Scan<'p> {
             place,
             changes: is_mutator(name),
         };
-        let given = self.walked((name, args), &place.objs, at, |this, at| {
+        let given = self.walked((target, name, args), &place.objs, at, |this, at| {
             this.given_to_library(receiver, (name, args), known, at)
         });
         self.near = pos;
@@ -129,8 +129,12 @@ impl<'p> Scan<'p> {
         if is_mutator(name) {
             self.written(place, target, self.near, at);
         }
-        if resizes(name, args) || is_mutator(name) && self.is_sorting(&place.objs) {
+        if resizes(name, args) {
             self.resized_there(place, target, self.near, at);
+        } else if is_mutator(name) {
+            let index = args.first().filter(|_| name == "update");
+            let index = index.map(|index| &index.value);
+            self.reset_there(place, (target, index), self.near, at);
         }
     }
 
