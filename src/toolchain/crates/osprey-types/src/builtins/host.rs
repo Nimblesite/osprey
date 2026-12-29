@@ -21,7 +21,7 @@ fn http_client(e: &mut TypeEnv) {
     // [BUILTIN-HTTP-RESPONSE-BYTES] A binary body, NUL included, as bytes.
     mono(e, "httpResponseBodyBytes", vec![i()], res(Type::list(i())));
     mono(e, "httpResponseFree", vec![i()], res(i()));
-    mono(e, "httpResponseStatus", vec![i()], i());
+    mono(e, "httpResponseStatus", vec![i()], res(i()));
     mono(e, "httpResponseHeader", vec![i(), s()], res(s()));
     // (clientId, path, body, headers) for POST/PUT; (clientId, path, headers) for DELETE.
     mono(e, "httpPost", vec![i(), s(), s(), s()], res(i()));
@@ -50,13 +50,13 @@ fn http_server(e: &mut TypeEnv) {
 }
 
 pub(super) fn websocket(e: &mut TypeEnv) {
-    mono(e, "websocketCreateServer", vec![i(), s(), s()], i());
-    mono(e, "websocketServerListen", vec![i()], i());
-    mono(e, "websocketServerBroadcast", vec![i(), s()], i());
+    mono(e, "websocketCreateServer", vec![i(), s(), s()], res(i()));
+    mono(e, "websocketServerListen", vec![i()], res(i()));
+    mono(e, "websocketServerBroadcast", vec![i(), s()], res(i()));
     mono(e, "websocketKeepAlive", vec![], u());
-    mono(e, "websocketConnect", vec![s()], i());
-    mono(e, "websocketSend", vec![i(), s()], i());
-    mono(e, "websocketClose", vec![i()], i());
+    mono(e, "websocketConnect", vec![s()], res(i()));
+    mono(e, "websocketSend", vec![i(), s()], res(i()));
+    mono(e, "websocketClose", vec![i()], res(i()));
 }
 
 /// The shared-frame writers of `native_scene.c` ([NATIVE-SHM-VIEW],
@@ -80,14 +80,14 @@ pub(super) fn native_frame(e: &mut TypeEnv) {
 /// signatures the compiler fixes, so `@osprey/chromecast` declares no raw
 /// extern and the registry classifies each one [PACKAGE-CAPABILITY-CONFINEMENT].
 pub(super) fn transport(e: &mut TypeEnv) {
-    mono(e, "tlsConnect", vec![s(), i(), i()], i());
-    mono(e, "tlsSendHex", vec![i(), s()], i());
-    mono(e, "tlsRecvHex", vec![i(), i(), i()], s());
-    mono(e, "tlsStatus", vec![i()], i());
-    mono(e, "tlsClose", vec![i()], i());
-    mono(e, "netLocalAddress", vec![s(), i()], s());
-    mono(e, "fileServerStart", vec![s(), s(), s()], i());
-    mono(e, "fileServerStop", vec![i()], i());
+    mono(e, "tlsConnect", vec![s(), i(), i()], res(i()));
+    mono(e, "tlsSendHex", vec![i(), s()], res(i()));
+    mono(e, "tlsRecvHex", vec![i(), i(), i()], res(s()));
+    mono(e, "tlsStatus", vec![i()], res(i()));
+    mono(e, "tlsClose", vec![i()], res(i()));
+    mono(e, "netLocalAddress", vec![s(), i()], res(s()));
+    mono(e, "fileServerStart", vec![s(), s(), s()], res(i()));
+    mono(e, "fileServerStop", vec![i()], res(i()));
     mono(e, "mediaRender", vec![s()], res(s()));
     mono(e, "mediaUnrender", vec![s()], res(i()));
 }

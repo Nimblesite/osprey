@@ -26,7 +26,7 @@ const RAW_KEY_EXAMPLE: &str = "// Run in an interactive terminal; raw mode is re
 
 const CURSOR_EXAMPLE: &str = "let hidden = termHideCursor()\nlet moved = termMoveCursor(1, 1)\nlet shown = termShowCursor()\nprint(\"hide=${hidden}; move=${moved}; show=${shown}\")";
 
-const WEBSOCKET_EXAMPLE: &str = "fn communicate(server, connection) = {\n    let sent = websocketSend(connection, \"Hello\")\n    let broadcast = websocketServerBroadcast(server, \"Welcome\")\n    let closed = websocketClose(connection)\n    \"sent=${sent}; broadcast=${broadcast}; closed=${closed}\"\n}\nfn exchange(server, port) = {\n    let connection = websocketConnect(\"ws://127.0.0.1:${port}/chat\")\n    if connection > 0 { communicate(server, connection) } else { \"connection error: ${connection}\" }\n}\nlet port = testPort(3)\nlet server = websocketCreateServer(port, \"127.0.0.1\", \"/chat\")\nlet listening = if server > 0 { websocketServerListen(server) } else { server }\nprint(if listening == 0 { exchange(server, port) } else { \"server error: ${listening}\" })";
+const WEBSOCKET_EXAMPLE: &str = "fn communicate(server, connection) = {\n    let sent = websocketSend(connection, \"Hello\")\n    let broadcast = websocketServerBroadcast(server, \"Welcome\")\n    let closed = websocketClose(connection)\n    \"sent=${sent}; broadcast=${broadcast}; closed=${closed}\"\n}\nfn exchange(server, port) = match websocketConnect(\"ws://127.0.0.1:${port}/chat\") {\n    Success { value } => communicate(server, value)\n    Error { message: error } => \"connection error: ${error}\"\n}\nfn serve(server, port) = match websocketServerListen(server) {\n    Success { value: _ } => exchange(server, port)\n    Error { message: error } => \"listen error: ${error}\"\n}\nlet port = testPort(3)\nprint(match websocketCreateServer(port, \"127.0.0.1\", \"/chat\") {\n    Success { value } => serve(value, port)\n    Error { message: error } => \"server error: ${error}\"\n})";
 
 const FIBER_EXAMPLE: &str = "fn work() = \"done\"\nlet worker = spawn work()\nlet result = await(worker)\nprint(\"${result}; finished=${fiberDone(worker)}\")";
 
@@ -233,7 +233,7 @@ pub(crate) static HTTP: &[BuiltinDoc] = &[
     ),
     builtin_doc!(
         "httpResponseStatus",
-        "Returns the HTTP status code, or -1 for an invalid or released response handle.",
+        "Returns the HTTP status code, or Error for an invalid or released response handle.",
         ["responseID" => "Handle returned by httpGetResponse"],
         http_response_example!(),
     ),
@@ -310,7 +310,7 @@ pub(crate) static JSON: &[BuiltinDoc] = &[
     ),
     builtin_doc!(
         "jsonLength",
-        "Returns an array length or object member count at the given path, or -1 for an invalid path, handle, or scalar.",
+        "Returns an array length or object member count at the given path, or Error for an invalid path, handle, or scalar.",
         ["document" => "Handle returned by jsonParse", "path" => "Path to an array or object; empty means the root"],
         JSON_DOCUMENT_EXAMPLE,
     ),
@@ -494,19 +494,19 @@ pub(crate) static CONCURRENCY: &[BuiltinDoc] = &[
 pub(crate) static WEBSOCKET: &[BuiltinDoc] = &[
     builtin_doc!(
         "websocketCreateServer",
-        "Creates a WebSocket server and returns its handle, or a negative runtime error.",
+        "Creates a WebSocket server and returns its handle, or Error with the reason.",
         ["port" => "Port number to bind to (1-65535)", "address" => "IP address to bind to (e.g., \"127.0.0.1\", \"0.0.0.0\")", "path" => "WebSocket endpoint path (e.g., \"/chat\", \"/live\")"],
         WEBSOCKET_EXAMPLE,
     ),
     builtin_doc!(
         "websocketServerListen",
-        "Starts the WebSocket server and returns 0 or a negative runtime error.",
+        "Starts the WebSocket server and returns 0, or Error with the reason.",
         ["serverID" => "Server identifier from websocketCreateServer"],
         WEBSOCKET_EXAMPLE,
     ),
     builtin_doc!(
         "websocketServerBroadcast",
-        "Broadcasts one text frame and returns the number of connections written, or a negative error.",
+        "Broadcasts one text frame and returns the number of connections written, or Error for an invalid server handle.",
         ["serverID" => "Server identifier", "message" => "Message to broadcast to all clients"],
         WEBSOCKET_EXAMPLE,
     ),
@@ -514,23 +514,23 @@ pub(crate) static WEBSOCKET: &[BuiltinDoc] = &[
         "websocketKeepAlive",
         "Blocks until SIGINT or SIGTERM so server threads remain alive.",
         [],
-        "// A long-running server; Ctrl+C stops the keep-alive loop.\nlet port = testPort(3)\nlet server = websocketCreateServer(port, \"127.0.0.1\", \"/chat\")\nlet listening = if server > 0 { websocketServerListen(server) } else { server }\nprint(\"listen status: ${listening}\")\nif listening == 0 { websocketKeepAlive() } else { print(\"server could not start\") }",
+        "// A long-running server; Ctrl+C stops the keep-alive loop.\nfn serve(server) = match websocketServerListen(server) {\n    Success { value: _ } => {\n        print(\"listening\")\n        websocketKeepAlive()\n    }\n    Error { message: error } => print(\"listen error: ${error}\")\n}\nmatch websocketCreateServer(testPort(3), \"127.0.0.1\", \"/chat\") {\n    Success { value } => serve(value)\n    Error { message: error } => print(\"server error: ${error}\")\n}",
     ),
     builtin_doc!(
         "websocketConnect",
-        "Connects to a ws:// URL and returns a connection handle, or a negative error. wss:// is rejected; incoming frames have no receive callback.",
+        "Connects to a ws:// URL and returns a connection handle, or Error with the reason. wss:// is rejected; incoming frames have no receive callback.",
         ["url" => "WebSocket URL, e.g. \"ws://localhost:8080/chat\""],
         WEBSOCKET_EXAMPLE,
     ),
     builtin_doc!(
         "websocketSend",
-        "Sends one text frame and returns 0 or a negative runtime error.",
+        "Sends one text frame and returns 0, or Error for a handle with no live connection.",
         ["wsID" => "WebSocket identifier from websocketConnect", "message" => "Message to send"],
         WEBSOCKET_EXAMPLE,
     ),
     builtin_doc!(
         "websocketClose",
-        "Closes the WebSocket connection and returns the runtime status.",
+        "Closes the WebSocket connection and returns 0, also when it is closed already.",
         ["wsID" => "WebSocket identifier to close"],
         WEBSOCKET_EXAMPLE,
     ),

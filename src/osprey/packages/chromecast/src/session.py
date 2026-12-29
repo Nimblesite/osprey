@@ -49,12 +49,6 @@ class Chunk:
     status: int
 
 
-def dial_reason(code):
-    """The words for a negative `Wire.dial` result."""
-    reasons = ["bad host or port", "host does not resolve", "no socket", "connection refused or timed out", "too many sessions", "TLS unavailable", "TLS handshake failed"]
-    return unwrap_or(listGet(reasons, -1 - code), f"connect failed ({code})")
-
-
 def write(session, dst, ns, payload) -> Result[None, str]:
     """Writes one message to `dst` in namespace `ns` (without the
     `urn:x-cast:com.google.cast.` prefix).
@@ -86,7 +80,7 @@ def write(session, dst, ns, payload) -> Result[None, str]:
             def dial(_host, _port, _timeout_ms):
                 return 1
             def write(_handle, _hex):
-                return -1
+                return Error(message="tlsSendHex: handle: no session with that handle")
             def close(_handle):
                 return 0
 
@@ -104,11 +98,14 @@ def write(session, dst, ns, payload) -> Result[None, str]:
     ```output
     handle 1 is sent {"type": "CONNECT"}
     ok written
-    error send failed (-1)
+    error send failed: no session with that handle
     ```
 """
-    code = perform(Wire.Wire.write(session.handle, Protocol.frame(dst, ns, payload)))
-    return Success(value=()) if code == 0 else Error(message=f"send failed ({code})")
+    match perform(Wire.Wire.write(session.handle, Protocol.frame(dst, ns, payload))):
+        case Success():
+            return Success(value=())
+        case Error(message=failure):
+            return Error(message=f"send failed: {Wire.reason_of(failure)}")
 
 
 def open(host, port) -> Result[Session, str]:
@@ -137,7 +134,7 @@ def open(host, port) -> Result[Session, str]:
         @handler(Wire.Wire)
         class refusing:
             def dial(_host, _port, _timeout_ms):
-                return -4
+                return Error(message="tlsConnect: 192.168.1.20: connection refused or timed out")
             def write(_handle, _hex):
                 return 0
             def close(_handle):
@@ -159,22 +156,29 @@ def open(host, port) -> Result[Session, str]:
     error 192.168.1.20:8009: connection refused or timed out
     ```
 """
-    handle = perform(Wire.Wire.dial(host, port, QUIET_MS))
-    if handle < 1:
-        return Error(message=f"{host}:{port}: {dial_reason(handle)}")
-    else:
-        session = Session(handle=handle)
-        match write(session, "receiver-0", "tp.connection", Protocol.connect()):
-            case Success():
-                return Success(value=session)
-            case Error(message=message):
-                _closed = perform(Wire.Wire.close(handle))
-                return Error(message=message)
+    match perform(Wire.Wire.dial(host, port, QUIET_MS)):
+        case Success(value=handle):
+            return greeted(Session(handle=handle))
+        case Error(message=failure):
+            return Error(message=f"{host}:{port}: {Wire.reason_of(failure)}")
+
+
+def greeted(session) -> Result[Session, str]:
+    """The session with the receiver's virtual connection open, else closed."""
+    match write(session, "receiver-0", "tp.connection", Protocol.connect()):
+        case Success():
+            return Success(value=session)
+        case Error(message=failure):
+            _closed = perform(Wire.Wire.close(session.handle))
+            return Error(message=failure)
 
 
 def chunk(session, count, timeout_ms) -> Chunk:
-    hex = perform(Wire.Wire.read(session.handle, count, timeout_ms))
-    return Chunk(hex=hex, status=perform(Wire.Wire.status(session.handle)))
+    match perform(Wire.Wire.read(session.handle, count, timeout_ms)):
+        case Success(value=hex):
+            return Chunk(hex=hex, status=0)
+        case Error(message=_):
+            return Chunk(hex="", status=unwrap_or(perform(Wire.Wire.status(session.handle)), 3))
 
 
 def heartbeat(session, payload):
@@ -267,7 +271,7 @@ def receive(session, quiet_ms) -> Result[Protocol.Message, str]:
             def write(_handle, _hex):
                 return 0
             def read(_handle, _count, _timeout_ms):
-                return ""
+                return Error(message="tlsRecvHex: handle: the bytes did not arrive")
             def status(_handle):
                 return 2
             def close(_handle):
@@ -340,7 +344,7 @@ def poll(session, wait_ms) -> Result[list[Protocol.Message], str]:
             def write(_handle, _hex):
                 return 0
             def read(_handle, _count, _timeout_ms):
-                return ""
+                return Error(message="tlsRecvHex: handle: the bytes did not arrive")
             def status(_handle):
                 return 1
             def close(_handle):
@@ -353,7 +357,7 @@ def poll(session, wait_ms) -> Result[list[Protocol.Message], str]:
             def write(_handle, _hex):
                 return 0
             def read(_handle, _count, _timeout_ms):
-                return ""
+                return Error(message="tlsRecvHex: handle: the bytes did not arrive")
             def status(_handle):
                 return 2
             def close(_handle):
@@ -394,7 +398,7 @@ def close(session):
         @handler(Wire.Wire)
         class lab:
             def close(handle):
-                return 0 if handle >= 1 else -1
+                return Success(value=0) if handle >= 1 else Error(message="tlsClose: handle: no session with that handle")
 
         closed = lab(lambda: close(Session(handle=1)))
         stale = lab(lambda: close(Session(handle=0)))
@@ -406,7 +410,7 @@ def close(session):
             print(e)
     ```
     ```output
-    0 -1
+    Success(0) Error(tlsClose: handle: no session with that handle)
     ```
 """
     return perform(Wire.Wire.close(session.handle))

@@ -91,10 +91,10 @@ static const int64_t NOTHING_RUNNING[] = {0, -1, 65536, INT64_MAX, INT64_MIN};
 static void check_stop_on_nothing(int64_t live) {
   char type[] = "audio/mpeg";
   for (size_t i = 0; i < sizeof NOTHING_RUNNING / sizeof NOTHING_RUNNING[0]; i++) {
-    assert(osprey_file_server_stop(NOTHING_RUNNING[i]) == -1 && "no server runs on that port");
+    assert(OSP_REFUSED(osprey_file_server_stop(NOTHING_RUNNING[i]), -1, "fileServerStop", "no server runs on that port"));
   }
   assert(osprey_file_server_stop(live) == 0);
-  assert(osprey_file_server_stop(live) == -1 && "twice is no server");
+  assert(OSP_REFUSED(osprey_file_server_stop(live), -1, "fileServerStop", "no server runs on that port") && "twice is no server");
   int64_t again = start_server(media_path, type);
   Reply reply;
   fetch((int)again, "GET /media HTTP/1.1\r\nRange: bytes=0-0\r\n\r\n", &reply);

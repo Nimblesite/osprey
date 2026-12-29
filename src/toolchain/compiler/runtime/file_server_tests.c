@@ -16,6 +16,7 @@
 // Last: on Windows it maps close() to closesocket(), which would rename the CRT's
 // own close() in any system header after it.
 #include "file_server_tests.h"
+#include "io_error_tests.h"
 
 enum { MEDIA_BYTES = 200000 };
 
@@ -165,7 +166,7 @@ static void test_file_server_refusals(void) {
   };
   expect_exchanges(port, cases, sizeof cases / sizeof cases[0]);
   assert(osprey_file_server_stop(port) == 0);
-  assert(osprey_file_server_stop(port) == -1);
+  assert(OSP_REFUSED(osprey_file_server_stop(port), -1, "fileServerStop", "no server runs on that port"));
 }
 
 static void test_file_server_start_failures(void) {
@@ -173,18 +174,18 @@ static void test_file_server_start_failures(void) {
   char missing[] = "/tmp/osprey-net-tests-missing.bin";
   char device[] = "/dev/null";
   char bad_address[] = "not-an-address";
-  assert(osprey_file_server_start(NULL, type, LOOPBACK) == -1);
-  assert(osprey_file_server_start(media_path, NULL, LOOPBACK) == -1);
-  assert(osprey_file_server_start(media_path, type, NULL) == -1);
-  assert(osprey_file_server_start(missing, type, LOOPBACK) == -2);
-  assert(osprey_file_server_start(device, type, LOOPBACK) == -2);
-  assert(osprey_file_server_start(media_path, type, bad_address) == -4);
+  assert(OSP_REFUSED(osprey_file_server_start(NULL, type, LOOPBACK), -1, "fileServerStart", "an argument is missing"));
+  assert(OSP_REFUSED(osprey_file_server_start(media_path, NULL, LOOPBACK), -1, "fileServerStart", "an argument is missing"));
+  assert(OSP_REFUSED(osprey_file_server_start(media_path, type, NULL), -1, "fileServerStart", "an argument is missing"));
+  assert(OSP_REFUSED(osprey_file_server_start(missing, type, LOOPBACK), -2, "fileServerStart", "not a file or a folder that can be read"));
+  assert(OSP_REFUSED(osprey_file_server_start(device, type, LOOPBACK), -2, "fileServerStart", "not a file or a folder that can be read"));
+  assert(OSP_REFUSED(osprey_file_server_start(media_path, type, bad_address), -4, "fileServerStart", "the address cannot be bound"));
   int64_t ports[16];
   for (int i = 0; i < 16; i++) {
     ports[i] = osprey_file_server_start(media_path, type, LOOPBACK);
     assert(ports[i] > 0);
   }
-  assert(osprey_file_server_start(media_path, type, LOOPBACK) == -3);
+  assert(OSP_REFUSED(osprey_file_server_start(media_path, type, LOOPBACK), -3, "fileServerStart", "all 16 servers are in use"));
   for (int i = 0; i < 16; i++) {
     assert(osprey_file_server_stop(ports[i]) == 0);
   }

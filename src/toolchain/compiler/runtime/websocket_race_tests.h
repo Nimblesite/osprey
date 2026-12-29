@@ -58,7 +58,7 @@ static void test_send_racing_close(void) {
     ws_race_publish();
     ws_race_run_round(ws_race_sender, websocket_close);
     assert(websockets[WS_RACE_SLOT] == NULL);
-    assert(websocket_send(WS_RACE_SLOT, "after close") == -2);
+    assert(OSP_REFUSED(websocket_send(WS_RACE_SLOT, "after close"), -2, "websocketSend", "no live connection with that handle"));
   }
 }
 
@@ -91,7 +91,7 @@ static void test_broadcast_racing_stop(void) {
     ws_race_publish_server();
     ws_race_run_round(ws_race_broadcaster, websocket_stop_server);
     assert(websocket_servers[WS_RACE_SLOT] == NULL);
-    assert(websocket_server_broadcast(WS_RACE_SLOT, "after stop") == -2);
+    assert(OSP_REFUSED(websocket_server_broadcast(WS_RACE_SLOT, "after stop"), -2, "websocketServerBroadcast", "no server with that handle"));
   }
 }
 
@@ -109,7 +109,7 @@ static void test_listen_racing_stop(void) {
     ws_race_publish_server();
     websocket_servers[WS_RACE_SLOT]->port = test_port(12);
     ws_race_run_round(ws_race_listener, websocket_stop_server);
-    assert(websocket_server_listen(WS_RACE_SLOT) == -1);
+    assert(OSP_REFUSED(websocket_server_listen(WS_RACE_SLOT), -1, "websocketServerListen", "no server with that handle"));
   }
 }
 
