@@ -5,6 +5,6 @@
  /-- The byte after `size` bytes at `offset`; meaningful when `endFits`. -/
  def fieldEnd (offset size : UInt64) : UInt64 :=
 -  offset + size
-+  offset + size / 2
++  offset + size - 1
  
  end codegen.LayoutMath
