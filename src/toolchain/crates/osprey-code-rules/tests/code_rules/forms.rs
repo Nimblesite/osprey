@@ -258,6 +258,9 @@ fn the_main_of_a_script_owns_every_line_that_stands_outside_a_function() {
     let trailing = |lines: usize| format!("{}{}", script(10), "print(\"last\");\n".repeat(lines));
     let (report, held) = check_one("src/osprey/new.ts", &trailing(16));
     assert!(held, "{report}");
+    let two_on_a_line = format!("{}print(1); print(2);\n", trailing(15));
+    let (report, held) = check_one("src/osprey/new.ts", &two_on_a_line);
+    assert!(held, "{report}");
     let (report, held) = check_one("src/osprey/new.ts", &trailing(17));
     let refused = "FAIL src/osprey/new.ts: main (20): a function stays under 20";
     assert!(!held && report.contains(refused), "{report}");

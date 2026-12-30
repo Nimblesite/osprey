@@ -178,7 +178,8 @@ fn line(node: &Value) -> usize {
 /// Where the statements of `node` start when others of the file stand between them, which start at `lines`.
 fn scattered(node: &Value, lines: &[usize]) -> Vec<usize> {
     let body = list(field(bare(node), "body"), "statements");
-    let inner: Vec<usize> = body.iter().map(line).filter(|at| *at > 0).collect();
+    let mut inner: Vec<usize> = body.iter().map(line).filter(|at| *at > 0).collect();
+    inner.dedup();
     let last = inner.iter().max().copied().unwrap_or(0);
     let between = |at: &usize| *at > line(node) && *at < last;
     if lines.iter().any(between) {
