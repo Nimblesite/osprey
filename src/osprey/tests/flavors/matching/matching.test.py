@@ -502,3 +502,95 @@ def or_binding_case():
     ])
 
 test("or-pattern bindings follow order, scope and closures", or_binding_case)
+
+# [PATTERN-LITERAL-SIGN] A minus sign belongs to the number, wherever a pattern
+# can hold one. Every negative pattern stands beside its positive twin.
+def signed_int(n):
+    match n:
+        case 1:
+            return "one"
+        case -1:
+            return "minus one"
+        case 0:
+            return "zero"
+        case -9_223_372_036_854_775_808:
+            return "least"
+        case 9223372036854775807:
+            return "most"
+        case 2 | 3 | 5:
+            return "two, three or five"
+        case -2 | - 3 | 7:
+            return "minus two, minus three or seven"
+        case _:
+            return "other"
+
+def signed_float(x):
+    match x:
+        case -0.0:
+            return "zero"
+        case 1.5 | 2.25:
+            return "up"
+        case -1.5 | -2.25:
+            return "down"
+        case _:
+            return "other"
+
+# Signs inside a constructor, a list, a `Result` and a named field.
+def signed_point(p):
+    match p:
+        case Pt(-3, 2):
+            return 1
+        case Pt(x=3, y=-2):
+            return 2
+        case Pt(-3, -2):
+            return 3
+        case Pt(-1 | 1, _):
+            return 4
+        case _:
+            return 0
+
+def signed_list(xs):
+    match xs:
+        case [-2, 1, -3]:
+            return 1
+        case [2, -  # the sign and its number may stand apart
+              1, 3]:
+            return 2
+        case [-1, *rest]:
+            return wrapAdd(10, len(rest))
+        case _:
+            return 0
+
+def signed_result(r):
+    match r:
+        case Success(value=-4):
+            return "minus four"
+        case Success(value=4):
+            return "four"
+        case _:
+            return "other"
+
+def signed_field(r):
+    match r:
+        case Sized(kind="s", n=-3 | -4):
+            return 1
+        case Sized(kind="s", n=3):
+            return 2
+        case _:
+            return 0
+
+def signed_case():
+    return checkAll("signed literal patterns", [
+        answersHold(signed_int, [-9223372036854775808, -9223372036854775807, 9223372036854775807, 9223372036854775806], ["least", "other", "most", "other"]),
+        answersHold(signed_int, [-1, 0, 1], ["minus one", "zero", "one"]),
+        answersHold(signed_int, [2, 3, 5, -5, 4, -4], ["two, three or five", "two, three or five", "two, three or five", "other", "other", "other"]),
+        answersHold(signed_int, [-2, -3, 7, -7], ["minus two, minus three or seven", "minus two, minus three or seven", "minus two, minus three or seven", "other"]),
+        answersHold(signed_float, [0.0, -0.0, 1.5, -1.5, 2.25, -2.25, 1.25, -1.25], ["zero", "zero", "up", "down", "up", "down", "other", "other"]),
+        answersHold(signed_point, [Pt(x=-3, y=2), Pt(x=3, y=-2), Pt(x=-3, y=-2), Pt(x=3, y=2), Pt(x=-1, y=9), Pt(x=1, y=-9), Pt(x=0, y=0)], [1, 2, 3, 0, 4, 4, 0]),
+        answersHold(signed_list, [[-2, 1, -3], [2, -1, 3], [2, 1, 3], [-2, -1, -3], [-1], [-1, 5, 6], [1, 5, 6], []], [1, 2, 0, 0, 10, 12, 0, 0]),
+        answersHold(signed_result, [Success(value=-4), Success(value=4), Success(value=0), Error(message="-4")], ["minus four", "four", "other", "other"]),
+        signed_field(Sized(kind="s", n=-3)) == 1, signed_field(Sized(kind="s", n=-4)) == 1, signed_field(Sized(kind="s", n=3)) == 2,
+        signed_field(Sized(kind="s", n=4)) == 0, signed_field(Sized(kind="m", n=-3)) == 0,
+    ])
+
+test("signed literals match their own number and never its positive twin", signed_case)

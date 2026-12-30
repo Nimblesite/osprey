@@ -474,6 +474,12 @@ fn signed_python_patterns_match_default_literals() {
         ("[-2, 1, -3]", "[-2, 1, -3]"),
         ("Point(-3, 2)", "Point(-3, 2)"),
         ("Point { x: -3 }", "Point(x=-3)"),
+        (
+            "[-2, 1, -3]",
+            "[-  # two\n              2, 1, -\n              # three\n              3]",
+        ),
+        ("Point(-3, 2.5)", "Point(- # three\n              3, 2.5)"),
+        ("Point { x: -0.5 }", "Point(x=- # half\n              0.5)"),
     ] {
         equal(
             &format!("fn f(n) = match n {{ {default} => 1 _ => 0 }}\n"),

@@ -53,7 +53,7 @@ impl Lowerer<'_> {
                 ),
             )),
             "identifier" => Ok(Expr::Identifier(self.text(node).into())),
-            "integer" => self.integer(node),
+            "integer" => self.integer(node, false),
             "float" => self.float(node),
             "true" | "false" => Ok(Expr::Bool(node.kind() == "true")),
             "none" => Ok(Expr::Identifier("None".into())),
@@ -78,11 +78,8 @@ impl Lowerer<'_> {
             .collect()
     }
 
-    fn integer(&self, node: Node<'_>) -> Result<Expr> {
-        self.text(node)
-            .replace('_', "")
-            .parse::<i64>()
-            .ok()
+    fn integer(&self, node: Node<'_>, negative: bool) -> Result<Expr> {
+        crate::signed_int(negative, &self.text(node).replace('_', ""))
             .map(Expr::Integer)
             .ok_or_else(|| Self::error(node, crate::int_out_of_range(self.text(node))))
     }
@@ -164,12 +161,10 @@ impl Lowerer<'_> {
     }
 
     /// The minimum integer's magnitude fits only with its sign, in expressions
-    /// and in patterns alike. [FLAVOR-PYTHON-EXPRESSIONS]
+    /// and in patterns alike. [FLAVOR-PYTHON-EXPRESSIONS] [ARITH-NEG-LITERAL]
     pub(super) fn negated_operand(&mut self, operand: Node<'_>) -> Result<Expr> {
-        if operand.kind() == "integer"
-            && self.text(operand).replace('_', "") == crate::I64_MIN_MAGNITUDE
-        {
-            return Ok(Expr::Integer(i64::MIN));
+        if operand.kind() == "integer" {
+            return self.integer(operand, true);
         }
         self.expr(operand).map(Expr::negated)
     }
