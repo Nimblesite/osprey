@@ -43,23 +43,33 @@ pub(crate) fn load_input(cli: &Cli) -> Result<CompilationInput, ExitCode> {
         return parse_alone(&cli.path, &source, flavor)
             .map(|program| CompilationInput::script(&cli.path, source, program).in_flavor(flavor));
     }
-    // An editor's outline of a file promises nothing about it.
-    let vouched = !matches!(cli.mode.as_str(), "--symbols" | "--source-graph" | "--ast");
-    let owned = CompilationInput::owned_test_suite(&cli.path).or_else(|| {
-        vouched
-            .then(|| CompilationInput::disciplined(&cli.path, &source))
-            .flatten()
-    });
-    if let Some(input) = owned {
+    if let Some(input) = owned_by_project(cli, &source) {
         return input.map_err(|errors| {
             print_project_errors(&errors, &cli.path);
             ExitCode::FAILURE
         });
     }
-    if vouched && cli.mode != "--deps" {
+    if vouched(cli) && cli.mode != "--deps" {
         crate::red_project::refuse(cli)?;
     }
     load_script(&cli.path, source, flavor)
+}
+
+/// An editor's outline of a file promises nothing about it.
+fn vouched(cli: &Cli) -> bool {
+    !matches!(cli.mode.as_str(), "--symbols" | "--source-graph" | "--ast")
+}
+
+/// The file with the project that its suite or its discipline belongs to.
+fn owned_by_project(
+    cli: &Cli,
+    source: &str,
+) -> Option<Result<CompilationInput, Vec<osprey_project::ProjectError>>> {
+    CompilationInput::owned_test_suite(&cli.path).or_else(|| {
+        vouched(cli)
+            .then(|| CompilationInput::disciplined(&cli.path, source))
+            .flatten()
+    })
 }
 
 /// Discovery reads the file alone, so it lists at the file's own lines even

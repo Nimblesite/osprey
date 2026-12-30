@@ -41,30 +41,21 @@ fn parse_reads_path_filter_and_quiet_and_rejects_junk() {
 fn memory_backend_is_single_mode_and_optional() {
     let default = parse(&[]).expect("compiler default");
     assert!(default.memory.is_none());
-
     for memory in ["ownership", "gc", "arc"] {
         let opts = parse(&[format!("--memory={memory}")]).expect("valid memory backend");
         assert_eq!(opts.memory.as_deref(), Some(memory));
     }
     assert!(parse(&["--memory=bogus".to_string()]).is_err());
 
-    let default_command = suite_command(Path::new("suite.test.osp"), Phase::Run, None, None, None)
-        .expect("default suite command");
-    assert!(!default_command
-        .get_args()
-        .any(|arg| arg.to_string_lossy().starts_with("--memory=")));
+    let suite = Path::new("suite.test.osp");
+    let default_command = suite_command(suite, &default, None).expect("default suite command");
+    let told = |arg: &std::ffi::OsStr| arg.to_string_lossy().starts_with("--memory=");
+    assert!(!default_command.get_args().any(told));
 
-    let gc_command = suite_command(
-        Path::new("suite.test.osp"),
-        Phase::Run,
-        None,
-        None,
-        Some("gc"),
-    )
-    .expect("GC suite command");
-    assert!(gc_command
-        .get_args()
-        .any(|arg| arg == std::ffi::OsStr::new("--memory=gc")));
+    let gc = parse(&["--memory=gc".to_owned()]).expect("GC backend");
+    let gc_command = suite_command(suite, &gc, None).expect("GC suite command");
+    let flag = std::ffi::OsStr::new("--memory=gc");
+    assert!(gc_command.get_args().any(|arg| arg == flag));
 }
 
 // [TESTING-CLI-RUN]: a suite is executed, not reviewed. 169e5496 restored
@@ -74,8 +65,8 @@ fn memory_backend_is_single_mode_and_optional() {
 // and never reach a suite's oracle, so every child skips them.
 #[test]
 fn suite_command_skips_the_warning_pass() {
-    let command = suite_command(Path::new("suite.test.osp"), Phase::Run, None, None, None)
-        .expect("suite command");
+    let command =
+        suite_command(Path::new("suite.test.osp"), &Opts::default(), None).expect("suite command");
     assert!(
         command
             .get_args()

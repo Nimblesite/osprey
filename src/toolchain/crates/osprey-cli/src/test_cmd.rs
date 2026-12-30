@@ -57,6 +57,7 @@ impl Phase {
     }
 }
 
+#[derive(Clone)]
 struct Opts {
     phase: Phase,
     path: String,
@@ -75,7 +76,7 @@ use crate::test_plan::missing_plan;
 use crate::test_skips::{declared_test_names, skip_diagnostics, SKIP_ERROR};
 
 pub(crate) fn run(args: &[String]) -> ExitCode {
-    let mut opts = match parse(args) {
+    let opts = match parse(args) {
         Ok(opts) => opts,
         Err(msg) => return crate::usage_error(&msg),
     };
@@ -88,15 +89,21 @@ pub(crate) fn run(args: &[String]) -> ExitCode {
         Ok(jobs) => jobs,
         Err(message) => return crate::usage_error(&format!("osprey test: {message}")),
     };
-    if files.len() > 1 {
-        opts.phase = Phase::Check;
-        let checked = run_batch(&files.iter().enumerate().collect::<Vec<_>>(), &opts, jobs);
-        if crate::test_compile::refused(&files, checked) {
-            return ExitCode::FAILURE;
-        }
-        opts.phase = Phase::Run;
+    if any_refused(&files, &opts, jobs) {
+        return ExitCode::FAILURE;
     }
     run_suites(&files, &opts, jobs)
+}
+
+/// Whether one of several suites has an error [TESTING-RED-STOPS]. A single
+/// suite finds its own when it runs.
+fn any_refused(files: &[PathBuf], opts: &Opts, jobs: usize) -> bool {
+    let indexed: Vec<(usize, &PathBuf)> = files.iter().enumerate().collect();
+    let check = Opts {
+        phase: Phase::Check,
+        ..opts.clone()
+    };
+    files.len() > 1 && crate::test_compile::refused(files, run_batch(&indexed, &check, jobs))
 }
 
 pub(crate) fn configured_jobs(item_count: usize) -> Result<usize, String> {
@@ -116,16 +123,22 @@ pub(crate) fn configured_jobs(item_count: usize) -> Result<usize, String> {
     Ok(jobs.min(item_count))
 }
 
+impl Default for Opts {
+    fn default() -> Self {
+        Self {
+            phase: Phase::Run,
+            path: String::from("."),
+            filter: None,
+            quiet: false,
+            coverage: false,
+            coverage_json: None,
+            memory: None,
+        }
+    }
+}
+
 fn parse(args: &[String]) -> Result<Opts, String> {
-    let mut opts = Opts {
-        phase: Phase::Run,
-        path: String::from("."),
-        filter: None,
-        quiet: false,
-        coverage: false,
-        coverage_json: None,
-        memory: None,
-    };
+    let mut opts = Opts::default();
     let mut path = None;
     let mut it = args.iter();
     while let Some(a) = it.next() {
@@ -315,13 +328,7 @@ fn run_suite(
         .map_err(|error| {
             std::io::Error::other(format!("cannot create suite working directory: {error:?}"))
         })?;
-    let mut command = suite_command(
-        &source,
-        opts.phase,
-        opts.filter.as_deref(),
-        dump,
-        opts.memory.as_deref(),
-    )?;
+    let mut command = suite_command(&source, opts, dump)?;
     let _ = command.current_dir(scratch.as_ref().map_or_else(
         || crate::project::project_root(&source),
         |directory| directory.path.clone(),
@@ -330,13 +337,7 @@ fn run_suite(
     command.output()
 }
 
-fn suite_command(
-    file: &Path,
-    phase: Phase,
-    filter: Option<&str>,
-    dump: Option<&Path>,
-    memory: Option<&str>,
-) -> std::io::Result<Command> {
+fn suite_command(file: &Path, opts: &Opts, dump: Option<&Path>) -> std::io::Result<Command> {
     let compiler = std::env::current_exe()?;
     let mut command = Command::new(&compiler);
     let cache_dir = std::env::var_os(TEST_CACHE_DIR_ENV)
@@ -344,33 +345,34 @@ fn suite_command(
         .map_or_else(|| std::env::temp_dir().join(TEST_CACHE_DIR), PathBuf::from);
     let _ = command
         .arg(file)
-        .args([phase.mode(), "--quiet", "--no-warnings"])
+        .args([opts.phase.mode(), "--quiet", "--no-warnings"])
         .env(TEST_CACHE_DIR_ENV, std::path::absolute(cache_dir)?);
     crate::toolchain::ends_with_this_process(&mut command);
     let configured = crate::invocation::configured_memory(&file.to_string_lossy())
         .map_err(std::io::Error::other)?;
-    let memory = memory.or(configured.as_deref());
+    let memory = opts.memory.as_deref().or(configured.as_deref());
     if let Some(memory) = memory {
         let _ = command.arg(format!("--memory={memory}"));
     }
     expose_context(&mut command, &compiler, memory);
     close_stdin(&mut command);
-    if let Some(value) = filter {
+    if let Some(value) = &opts.filter {
         let _ = command.env("OSPREY_TEST_FILTER", value);
     }
-    match dump {
-        Some(path) => {
-            let _ = command
-                .env(TEST_COVERAGE_BUILD_ENV, "1")
-                .env("OSPREY_COVERAGE", path);
-        }
-        None => {
-            let _ = command
-                .env_remove(TEST_COVERAGE_BUILD_ENV)
-                .env_remove("OSPREY_COVERAGE");
-        }
-    }
+    measure(&mut command, dump);
     Ok(command)
+}
+
+/// Has the suite dump its coverage at `dump`, or measures nothing.
+fn measure(command: &mut Command, dump: Option<&Path>) {
+    let _ = match dump {
+        Some(path) => command
+            .env(TEST_COVERAGE_BUILD_ENV, "1")
+            .env("OSPREY_COVERAGE", path),
+        None => command
+            .env_remove(TEST_COVERAGE_BUILD_ENV)
+            .env_remove("OSPREY_COVERAGE"),
+    };
 }
 
 /// Implements [TESTING-CLI-RUN-CONTEXT]: a case may launch a compiler of its own, so every child is

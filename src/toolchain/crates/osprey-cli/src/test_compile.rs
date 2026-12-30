@@ -14,14 +14,20 @@ pub(crate) fn refused(files: &[PathBuf], mut checked: Vec<SuiteOutput>) -> bool 
         return false;
     }
     checked.sort_by_key(|output| output.index);
+    report(files, &checked).unwrap_or_default();
+    outln!("# suites: 0 passed, {} failed", checked.len());
+    true
+}
+
+fn report(files: &[PathBuf], checked: &[SuiteOutput]) -> std::io::Result<()> {
     let mut printed = HashSet::new();
     let mut stderr = std::io::stderr().lock();
-    for output in &checked {
+    for output in checked {
         if let Some(file) = files.get(output.index) {
             outln!("# file: {}", file.display());
         }
         if printed.insert(&output.stderr) {
-            drop(stderr.write_all(&output.stderr));
+            stderr.write_all(&output.stderr)?;
         }
     }
     let count = checked.len();
@@ -30,7 +36,4 @@ pub(crate) fn refused(files: &[PathBuf], mut checked: Vec<SuiteOutput>) -> bool 
         "osprey test: {count} of {} suites have errors, so no test ran. Fix the errors first.",
         files.len()
     )
-    .unwrap_or_default();
-    outln!("# suites: 0 passed, {count} failed");
-    true
 }

@@ -66,30 +66,27 @@ fn suite(dir: &Path, path: &str) -> Out {
 fn assert_nothing_runs(dir: &Path, status: i32, error: &str) {
     for file in ["src/main.osp", "tests/a.test.osp"] {
         for mode in RUNNING {
-            let out = on(dir, file, mode);
-            assert_eq!(
-                out.code,
-                Some(status),
-                "{file} {mode}: {}{}",
-                out.stdout,
-                out.stderr
+            assert_refused(
+                &on(dir, file, mode),
+                status,
+                error,
+                &format!("{file} {mode}"),
             );
-            assert!(out.stderr.contains(error), "{file} {mode}: {}", out.stderr);
-            assert_eq!(out.stdout, "", "{file} {mode}");
         }
     }
     assert!(!dir.join("artifact").exists(), "a refused file was built");
     for path in ["tests/a.test.osp", "tests"] {
         let out = suite(dir, path);
-        assert_eq!(out.code, Some(1), "test {path}: {}", out.stdout);
         assert!(out.stderr.contains(error), "test {path}: {}", out.stderr);
-        assert!(
-            out.stdout.contains("# suites: 0 passed, "),
-            "{}",
-            out.stdout
-        );
-        assert!(!out.stdout.contains("ok 1"), "test {path}: {}", out.stdout);
+        out.expect_stdout(1, &["# suites: 0 passed, "], &["ok 1"]);
     }
+}
+
+fn assert_refused(out: &Out, status: i32, error: &str, how: &str) {
+    let said = format!("{how}: {}{}", out.stdout, out.stderr);
+    assert_eq!(out.code, Some(status), "{said}");
+    assert!(out.stderr.contains(error), "{said}");
+    assert_eq!(out.stdout, "", "{how}");
 }
 
 #[test]
@@ -103,58 +100,47 @@ fn two_installed_releases_and_no_lock_stop_every_file() {
     install_release(&dir, "b");
     assert_nothing_runs(&dir, REFUSED, TWO_RELEASES);
 
-    // Two suites share the error of their project, and it is printed once.
-    let both = suite(&dir, "tests");
-    assert_eq!(
-        both.stderr.matches(TWO_RELEASES).count(),
-        1,
-        "{}",
-        both.stderr
-    );
-    both.expect_stdout(
-        1,
-        &["a.test.osp", "b.test.osp", "# suites: 0 passed, 2 failed"],
-        &["ok 1"],
-    );
-    let said = "2 of 2 suites have errors, so no test ran";
-    assert!(both.stderr.contains(said), "{}", both.stderr);
-
     // The lock names one of them, and everything runs again.
-    let digest = "b".repeat(64);
-    let release = format!("{{\"digest\":\"sha256:{digest}\",\"epoch\":1,\"ordinal\":2,\"package\":{{\"name\":\"one\",\"scope\":\"demo\"}}}}");
-    let lock = format!("{{\"format\":0,\"packages\":[{{\"dependencies\":[],\"release\":{release},\"surface\":[]}}]}}\n");
-    drop(place(&dir, "osprey.lock", &lock));
+    lock_release(&dir, "b");
     on(&dir, "src/main.osp", "--run").expect_stdout(0, &["MAIN RAN"], &[]);
 }
 
+fn lock_release(dir: &Path, digit: &str) {
+    let digest = digit.repeat(64);
+    let release = format!("{{\"digest\":\"sha256:{digest}\",\"epoch\":1,\"ordinal\":2,\"package\":{{\"name\":\"one\",\"scope\":\"demo\"}}}}");
+    let lock = format!("{{\"format\":0,\"packages\":[{{\"dependencies\":[],\"release\":{release},\"surface\":[]}}]}}\n");
+    drop(place(dir, "osprey.lock", &lock));
+}
+
+#[test]
+fn an_error_that_two_suites_share_is_printed_once() {
+    let dir = app("red_shared", &format!("{MANIFEST}{DEPENDENCY}"));
+    install_release(&dir, "a");
+    install_release(&dir, "b");
+    let both = suite(&dir, "tests");
+    let said = &both.stderr;
+    assert_eq!(said.matches(TWO_RELEASES).count(), 1, "{said}");
+    let shown = ["a.test.osp", "b.test.osp", "# suites: 0 passed, 2 failed"];
+    both.expect_stdout(1, &shown, &["ok 1"]);
+    let refusal = "2 of 2 suites have errors, so no test ran";
+    assert!(said.contains(refusal), "{said}");
+}
+
+/// A mistake in one file: its name, the file, what it says, and a part of the error.
+const MISTAKES: [(&str, &str, &str, &str); 4] = [
+    ("type", "src/bad.osp", BAD, "do not match"),
+    ("syntax", "src/bad.osp", UNREAD, "bad.osp:2"),
+    ("import", "src/bad.osp", LOST, "gone::Gone"),
+    ("manifest", "osprey.toml", NOWHERE, "nowhere"),
+];
+const BAD: &str = "namespace app;\nmodule Bad { export fn n() -> int = \"no\" }\n";
+const UNREAD: &str = "namespace app;\nfn broken( = 1\n";
+const LOST: &str = "namespace app;\nimport gone::Gone\nmodule Bad { export fn n() = Gone::n() }\n";
+const NOWHERE: &str = "[project]\nname = \"app\"\nsource_roots = [\"nowhere\"]\n";
+
 #[test]
 fn an_error_in_a_sibling_file_or_the_manifest_stops_every_file() {
-    for (name, path, body, error) in [
-        (
-            "type",
-            "src/bad.osp",
-            "namespace app;\nmodule Bad { export fn n() -> int = \"no\" }\n",
-            "do not match",
-        ),
-        (
-            "syntax",
-            "src/bad.osp",
-            "namespace app;\nfn broken( = 1\n",
-            "bad.osp:2",
-        ),
-        (
-            "import",
-            "src/bad.osp",
-            "namespace app;\nimport gone::Gone\nmodule Bad { export fn n() = Gone::n() }\n",
-            "gone::Gone",
-        ),
-        (
-            "manifest",
-            "osprey.toml",
-            "[project]\nname = \"app\"\nsource_roots = [\"nowhere\"]\n",
-            "nowhere",
-        ),
-    ] {
+    for (name, path, body, error) in MISTAKES {
         let dir = app(&format!("red_sibling_{name}"), MANIFEST);
         on(&dir, "tests/a.test.osp", "--run").expect_stdout(0, &["ok 1 - adds"], &[]);
         drop(place(&dir, path, body));
@@ -166,26 +152,31 @@ fn an_error_in_a_sibling_file_or_the_manifest_stops_every_file() {
 /// error stops it, a script beside it and the project's other suite.
 #[test]
 fn an_error_stops_the_suites_and_scripts_of_a_library() {
-    let dir = temp_dir("red_library");
-    let manifest =
-        "[project]\nname = \"kit\"\nsource_roots = [\"src\"]\ndefault_namespace = \"app\"\n";
-    drop(place(&dir, "osprey.toml", manifest));
-    drop(place(&dir, "src/kit.osp", LIBRARY));
-    let imports = "import app::Kit\ntest(\"two\", fn() => expect(Kit::two(), 2))\n";
-    drop(place(&dir, "src/a.test.osp", imports));
-    drop(place(&dir, "src/b.test.osp", PASSING_TESTS));
-    drop(place(&dir, "try.osp", "print(\"SCRIPT RAN\")\n"));
+    let dir = library();
     suite(&dir, "src").expect_stdout(0, &["# suites: 2 passed, 0 failed"], &[]);
     on(&dir, "try.osp", "--run").expect_stdout(0, &["SCRIPT RAN"], &[]);
 
-    let bad = "namespace app;\nmodule Bad { export fn n() -> int = \"no\" }\n";
-    drop(place(&dir, "src/bad.osp", bad));
+    drop(place(&dir, "src/bad.osp", BAD));
     suite(&dir, "src").expect_stdout(1, &["# suites: 0 passed, 2 failed"], &["ok 1"]);
     for file in ["src/a.test.osp", "src/b.test.osp", "try.osp"] {
         let out = on(&dir, file, "--run");
         out.expect_stdout(1, &[], &["ok 1", "SCRIPT RAN"]);
         assert!(out.stderr.contains("bad.osp:2"), "{file}: {}", out.stderr);
     }
+}
+
+/// A project with no app, two suites in its source root and a script beside it.
+fn library() -> PathBuf {
+    let dir = temp_dir("red_library");
+    let manifest =
+        "[project]\nname = \"kit\"\nsource_roots = [\"src\"]\ndefault_namespace = \"app\"\n";
+    let imports = "import app::Kit\ntest(\"two\", fn() => expect(Kit::two(), 2))\n";
+    drop(place(&dir, "osprey.toml", manifest));
+    drop(place(&dir, "src/kit.osp", LIBRARY));
+    drop(place(&dir, "src/a.test.osp", imports));
+    drop(place(&dir, "src/b.test.osp", PASSING_TESTS));
+    drop(place(&dir, "try.osp", "print(\"SCRIPT RAN\")\n"));
+    dir
 }
 
 #[test]
@@ -201,61 +192,52 @@ fn a_warning_or_an_error_outside_the_project_stops_nothing() {
     let warned =
         "namespace app;\nmodule Loud { export fn n(x: int) -> int = { let unused = 3\n x } }\n";
     drop(place(&dir, "src/loud.osp", warned));
-    let checked = on(&dir, "osprey.toml", "--check");
-    assert!(
-        checked.stderr.contains("warning"),
-        "no warning to ignore: {}",
-        checked.stderr
-    );
+    let checked = on(&dir, "osprey.toml", "--check").stderr;
+    assert!(checked.contains("warning"), "nothing to ignore: {checked}");
     on(&dir, "src/main.osp", "--run").expect_stdout(0, &["MAIN RAN"], &[]);
     suite(&dir, "tests").expect_stdout(0, &["# suites: 2 passed, 0 failed"], &[]);
 
-    // The outline of a file promises nothing about it, so the editor still gets it.
-    drop(place(
-        &dir,
-        "src/bad.osp",
-        "namespace app;\nfn broken( = 1\n",
-    ));
-    assert_eq!(on(&dir, "tests/a.test.osp", "--symbols").code, Some(0));
-    assert_eq!(on(&dir, "tests/a.test.osp", "--list-tests").code, Some(0));
-
     // A file no project holds runs, whatever is wrong in the project beside it.
-    let lone = write_in(&temp_dir("red_lone"), "lone.osp", "print(\"LONE RAN\")\n");
-    let out = run_args(&[lone.to_str().expect("UTF-8 path"), "--run"]);
-    out.expect_stdout(0, &["LONE RAN"], &[]);
+    let lone = temp_dir("red_lone");
+    drop(write_in(&lone, "lone.osp", "print(\"LONE RAN\")\n"));
+    on(&lone, "lone.osp", "--run").expect_stdout(0, &["LONE RAN"], &[]);
+}
+
+/// The outline of a file promises nothing about it, so the editor still gets it.
+#[test]
+fn an_error_in_a_sibling_file_leaves_the_editor_its_outline() {
+    let dir = app("red_outline", MANIFEST);
+    drop(place(&dir, "src/bad.osp", UNREAD));
+    for mode in ["--symbols", "--list-tests"] {
+        assert_eq!(on(&dir, "tests/a.test.osp", mode).code, Some(0), "{mode}");
+    }
+}
+
+/// A suite that leaves `marker` behind when it runs.
+fn marking(marker: &Path) -> String {
+    format!(
+        "fn wrote() = match writeFile(\"{}\", \"x\") {{\n  Success _ => true\n  Error {{ message: _ }} => false\n}}\n\
+         test(\"writes\", fn() => expect(wrote(), true))\n",
+        marker.display()
+    )
 }
 
 #[test]
 fn one_suite_with_an_error_stops_the_suites_beside_it() {
     let dir = temp_dir("red_suites");
     let marker = dir.join("ran.txt");
-    let writes = format!(
-        "fn wrote() = match writeFile(\"{}\", \"x\") {{\n  Success _ => true\n  Error {{ message: _ }} => false\n}}\n\
-         test(\"writes\", fn() => expect(wrote(), true))\n",
-        marker.display()
-    );
-    drop(write_in(&dir, "a.test.osp", &writes));
+    drop(write_in(&dir, "a.test.osp", &marking(&marker)));
     suite(&dir, "").expect_stdout(0, &["# suites: 1 passed, 0 failed"], &[]);
     assert!(marker.exists(), "the suite does not show that it ran");
     std::fs::remove_file(&marker).expect("clear the marker");
 
-    drop(write_in(
-        &dir,
-        "typebad.test.osp",
-        "let n: int = \"nope\"\n",
-    ));
+    let typed = "let n: int = \"nope\"\n";
+    drop(write_in(&dir, "typebad.test.osp", typed));
     let red = suite(&dir, "");
-    red.expect_stdout(
-        1,
-        &["typebad.test.osp", "# suites: 0 passed, 1 failed"],
-        &["a.test.osp"],
-    );
+    let shown = ["typebad.test.osp", "# suites: 0 passed, 1 failed"];
+    red.expect_stdout(1, &shown, &["a.test.osp"]);
+    let refusal = "1 of 2 suites have errors, so no test ran";
     assert!(red.stderr.contains("do not match"), "{}", red.stderr);
-    assert!(
-        red.stderr
-            .contains("1 of 2 suites have errors, so no test ran"),
-        "{}",
-        red.stderr
-    );
+    assert!(red.stderr.contains(refusal), "{}", red.stderr);
     assert!(!marker.exists(), "a suite ran beside one with an error");
 }
