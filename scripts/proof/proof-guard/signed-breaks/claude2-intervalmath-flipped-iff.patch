@@ -1,0 +1,11 @@
+--- a/src/osprey/packages/bounded/src/interval_math.lean
++++ b/src/osprey/packages/bounded/src/interval_math.lean
+@@ -112,7 +112,7 @@
+ 
+ /-- The comparison that says the same with its two sides swapped. -/
+ def flipped (relation : Int64) : Int64 :=
+-  if relation == 0 then 2
++  if relation == 0 then 3
+   else if relation == 1 then 3
+   else if relation == 2 then 0
+   else if relation == 3 then 1
