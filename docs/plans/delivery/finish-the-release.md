@@ -140,7 +140,7 @@ The release is stopped: nothing merged, nothing tagged. This page is everything 
 - [ ] **Proof kernel:** take each check out and see a test fail: `node scripts/proof/kernel-change.mjs target/release/osprey --each src/osprey/examples/proof/kernel`. 135 of 574 answered: 19 without a failing test, 16 undefined (`ci-rules`).
 - [ ] **The runtime's proofs on Windows and the Mac:** they are about Clang 21's code. The Windows release uses GCC, and three warnings from MSYS2's headers stop Clang (`windows-runtime`).
 - [ ] **Half-done drafts**, to finish or drop: the source position function (`builder/source-position-function.patch`; it also names a bug to check and log: positions are lost inside `Pattern::Structural` and `TypeField.effects`), generated integer compares (`older/ir-to-lean-compare-code.patch`), fiber lifetimes (`fiber-batch-1`), claims of the deleted waiting files (`builder/README.md`, part 3).
-- [ ] `src/toolchain/benchmarks/proof/tools/ScoreMathProofs.lean`: is it still about shipped code, now that the score tool is gone? If not, delete it.
+- [ ] `src/toolchain/benchmarks/proof/tools/ScoreMathProofs.lean`: is it still about shipped code, now that the score tool is gone? Its note says that it counts for nothing. If it isn't about shipped code, delete it.
 - [ ] `map_tests` failed once in CI on `6ddf9a58` with a changed byte in a map's header; 1,600 runs passed. If it comes back, it is a memory fault, not a flake.
 - [ ] `osprey hunt` was never run for real on a program that calls `input()`: KLEE was missing.
 - [ ] A new corpus test needs lines in `WASM_UNPORTABLE.txt`, `MOBILE_UNPORTABLE.txt` and `OWNERSHIP_ACCEPTED.txt`. A contract test should name a missing one early.
