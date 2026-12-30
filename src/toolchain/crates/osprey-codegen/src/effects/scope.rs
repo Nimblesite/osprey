@@ -57,7 +57,6 @@ pub(crate) fn gen_mask(
     effect: &str,
     body: &Expr,
     position: Option<Position>,
-    last: bool,
 ) -> Result<Value> {
     let target = target(cg, effect, position)?;
     let site = crate::effect_generics::site_handler_ops(cg, position)?;
@@ -95,10 +94,7 @@ pub(crate) fn gen_mask(
         }
     }
     let unwind_lbl = cg.fresh_label();
-    let (value, slots) = super::landing_at(cg, &unwind_lbl, |cg| {
-        cg.tail.position.last = last;
-        gen_expr(cg, body)
-    })?;
+    let (value, slots) = super::landing_at(cg, &unwind_lbl, |cg| gen_expr(cg, body))?;
     restore_mask(cg, saved_abort.as_ref(), runtime_ops.len());
     let done = cg.fresh_label();
     cg.emit(format!("br label %{done}"));

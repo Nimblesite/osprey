@@ -333,9 +333,7 @@ where
     crate::arc::push_frame(cg, crate::arc::FrameKind::Scope);
     let loop_frame_depth = cg.arc.frame_depth();
     let loaded = load_varying_params(cg, &prep.varying);
-    if crate::effects::fn_needs_deadline_poll(cg, &prep.name) {
-        crate::effects::emit_deadline_poll(cg);
-    }
+    crate::effects::poll_on_entry(cg, &prep.name);
     let idx_operand = loaded
         .iter()
         .find(|(idx, _, _)| *idx == plan.idx_index)
@@ -417,9 +415,7 @@ where
     crate::arc::push_frame(cg, crate::arc::FrameKind::Scope);
     let loop_frame_depth = cg.arc.frame_depth();
     drop(load_varying_params(cg, &prep.varying));
-    if crate::effects::fn_needs_deadline_poll(cg, &prep.name) {
-        crate::effects::emit_deadline_poll(cg);
-    }
+    crate::effects::poll_on_entry(cg, &prep.name);
     install_tail_state(cg, prep, &slow_hdr, loop_frame_depth, None);
     cg.tail.position = TailPosition::body(cg);
     let body_val = (emitters.lower_expr)(cg, full_body)?;

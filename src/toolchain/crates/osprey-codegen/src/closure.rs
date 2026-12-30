@@ -334,6 +334,18 @@ pub(crate) fn cell_call(
     let cellp = cg.emit_reg(format!("bitcast i8* {handle} to {{ i8* }}*"));
     let fp8 = crate::aggregate::load_field(cg, "{ i8* }", &cellp, 0, LType::Str);
     let fp = cg.emit_reg(format!("bitcast i8* {fp8} to {ret_spelling} ({plist})*"));
+    let args = cell_args(cg, handle, typed_args);
+    crate::effects::pass_answer_to_value(cg);
+    let r = cg.emit_reg(format!("call {ret_spelling} {fp}({})", args.join(", ")));
+    crate::effects::check_after_call(cg);
+    let v = returned(r, sig);
+    // Closure functions transfer +1 on return (their `ret_as_sig` epilogue).
+    crate::arc::own(cg, &v);
+    v
+}
+
+/// What a closure function is called with: the context, itself, its arguments.
+fn cell_args(cg: &mut Codegen, handle: &str, typed_args: &[String]) -> Vec<String> {
     let mut args = Vec::with_capacity(typed_args.len() + 2);
     if !crate::effects::is_wasm(cg) {
         let ctx = crate::effects::ctx_ptr(cg);
@@ -341,14 +353,7 @@ pub(crate) fn cell_call(
     }
     args.push(format!("i8* {handle}"));
     args.extend_from_slice(typed_args);
-    let place = std::mem::take(&mut cg.tail.position);
-    crate::effects::pass_answer_to_value(cg, place.last);
-    let r = cg.emit_reg(format!("call {ret_spelling} {fp}({})", args.join(", ")));
-    crate::effects::check_after_call(cg);
-    let v = returned(r, sig);
-    // Closure functions transfer +1 on return (their `ret_as_sig` epilogue).
-    crate::arc::own(cg, &v);
-    v
+    args
 }
 
 /// A call's result at the callee's return discipline: a `Result` block pointer

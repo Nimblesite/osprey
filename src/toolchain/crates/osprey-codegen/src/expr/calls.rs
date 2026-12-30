@@ -4,6 +4,7 @@ use super::{
     apply_bound_lambda, apply_lambda, arg_exprs, eval_arg, gen_expr, gen_user_call, has_value_form,
     Codegen, CodegenError, Expr, FnSig, LType, NamedArgument, Position, Result, Value,
 };
+use crate::tco::TailPosition;
 
 /// One runtime-builtin dispatcher: returns `None` when `name` is not its
 /// builtin, so a chain of them falls through to a user call.
@@ -178,13 +179,7 @@ pub(super) fn gen_call(
     arguments: &[Expr],
     named: &[NamedArgument],
 ) -> Result<Value> {
-    gen_call_tail(
-        cg,
-        function,
-        arguments,
-        named,
-        crate::tco::TailPosition::default(),
-    )
+    gen_call_tail(cg, function, arguments, named, TailPosition::default())
 }
 
 pub(super) fn gen_call_tail(
@@ -192,7 +187,7 @@ pub(super) fn gen_call_tail(
     function: &Expr,
     arguments: &[Expr],
     named: &[NamedArgument],
-    is_tail: crate::tco::TailPosition,
+    is_tail: TailPosition,
 ) -> Result<Value> {
     if let Expr::TypeApply {
         function, position, ..
@@ -269,12 +264,7 @@ pub(super) fn gen_call_tail(
     // helper beta-reduces directly without closure allocation (#512).
     if let Some(inline) = cg.inline_lambdas.get(name).cloned() {
         let slots = arg_exprs(arguments, named);
-        let mut values = Vec::with_capacity(slots.len());
-        for arg in slots {
-            let v = gen_expr(cg, arg)?;
-            crate::arc::share_cell_argument(cg, arg, &v);
-            values.push(v);
-        }
+        let values = super::lambdas::shared_values(cg, &slots)?;
         return inline.apply(cg, values, is_tail);
     }
     // A call through a function-typed local (`f(x)` where `f` holds a closure
@@ -290,13 +280,7 @@ pub(super) fn gen_call_tail(
         return apply_bound_lambda(cg, name, &params, &body, position, &slots, is_tail.inside());
     }
     if cg.extern_params.contains_key(name) {
-        return gen_user_call(
-            cg,
-            name,
-            arguments,
-            named,
-            crate::tco::TailPosition::default(),
-        );
+        return gen_user_call(cg, name, arguments, named, TailPosition::default());
     }
     let pure_call = crate::arc::can_elide_cell_pins_for_call(cg, name, arguments, named);
     crate::arc::with_elided_cell_pin(cg, pure_call, |cg| match name {
@@ -390,7 +374,7 @@ fn call_fn_value(
     sig: Option<&FnSig>,
     arguments: &[Expr],
     named: &[NamedArgument],
-    is_tail: crate::tco::TailPosition,
+    is_tail: TailPosition,
 ) -> Result<Value> {
     let handle = gen_expr(cg, callee)?;
     crate::arc::share_cell_argument(cg, callee, &handle);
@@ -403,13 +387,7 @@ fn call_fn_value(
         .as_ref()
         .or(sig)
         .ok_or_else(|| CodegenError::unsupported("indirect / higher-order call"))?;
-    let slots: Vec<_> = match semantic {
-        Some(osprey_types::Type::Fun { params, .. }) => params
-            .iter()
-            .map(|ty| Codegen::fn_value_sig(&cg.prog, ty))
-            .collect(),
-        _ => Vec::new(),
-    };
+    let slots = callback_sigs(cg, semantic);
     let exprs = arg_exprs(arguments, named);
     let values = exprs
         .iter()
@@ -422,6 +400,17 @@ fn call_fn_value(
         result.inferred_type = Some((**ret).clone());
     }
     Ok(result)
+}
+
+/// The signature of each parameter of `callee` that is itself a function.
+fn callback_sigs(cg: &Codegen, callee: Option<&osprey_types::Type>) -> Vec<Option<FnSig>> {
+    match callee {
+        Some(osprey_types::Type::Fun { params, .. }) => params
+            .iter()
+            .map(|ty| Codegen::fn_value_sig(&cg.prog, ty))
+            .collect(),
+        _ => Vec::new(),
+    }
 }
 
 pub(super) fn is_binary_integer_builtin(name: &str) -> bool {

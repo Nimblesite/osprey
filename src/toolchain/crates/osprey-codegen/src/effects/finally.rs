@@ -18,9 +18,9 @@ pub(super) fn guarded(
     cg: &mut Codegen,
     cleanup: &Expr,
     position: Option<Position>,
-    last: bool,
     activation: impl FnOnce(&mut Codegen) -> Result<Value>,
 ) -> Result<Value> {
+    let last = std::mem::take(&mut cg.tail.position).last;
     push_cleanup(cg, cleanup, position)?;
     let unwind = cg.fresh_label();
     crate::arc::push_frame(cg, crate::arc::FrameKind::Scope);
@@ -33,9 +33,7 @@ pub(super) fn guarded(
         cg.start_block(&dead);
         return Ok(Value::never());
     }
-    let escaped = crate::listlit::escaping(cg, answer);
-    crate::arc::detach_or_retain(cg, &escaped);
-    crate::arc::pop_frame(cg);
+    let escaped = kept_answer(cg, answer);
     super::run_cleanup_guarding(cg, super::Cleanup::runtime(last), &escaped)?;
     let done = cg.fresh_label();
     cg.emit(format!("br label %{done}"));
@@ -43,6 +41,14 @@ pub(super) fn guarded(
     cg.start_block(&done);
     crate::arc::own(cg, &escaped);
     Ok(escaped)
+}
+
+/// `answer` outlives the frame of the activation, which ends here.
+fn kept_answer(cg: &mut Codegen, answer: Value) -> Value {
+    let escaped = crate::listlit::escaping(cg, answer);
+    crate::arc::detach_or_retain(cg, &escaped);
+    crate::arc::pop_frame(cg);
+    escaped
 }
 
 fn unwind_guarded(cg: &mut Codegen, unwind: &str, slots: std::ops::Range<usize>) -> Result<()> {

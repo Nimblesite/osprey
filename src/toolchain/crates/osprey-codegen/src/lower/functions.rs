@@ -106,16 +106,11 @@ fn emit_function_body(
     )? {
         crate::tco::SelfTcoOutcome::FastSpan(ret_ty) => {
             let ret_ty = ret_ty.unwrap_or_else(|| fallback_ret_ty(cg, name));
-            cg.finish_function(&ret_ty, &emit_name, &params);
-            if emit_name != name {
-                crate::effects::emit_library_wrapper(cg, &ret_ty, name, &params);
-            }
+            finish_with_wrapper(cg, &ret_ty, [&emit_name, name], &params);
             return Ok(());
         }
-        crate::tco::SelfTcoOutcome::NotTco if crate::effects::fn_needs_deadline_poll(cg, name) => {
-            crate::effects::emit_deadline_poll(cg);
-        }
-        _ => {}
+        crate::tco::SelfTcoOutcome::NotTco => crate::effects::poll_on_entry(cg, name),
+        crate::tco::SelfTcoOutcome::Standard => {}
     }
     cg.tail.position = crate::tco::TailPosition::body(cg);
     let body_val =
@@ -128,18 +123,26 @@ fn emit_function_body(
     if jumped_all || body_val.is_never() {
         cg.emit("unreachable");
         let ret_ty = fallback_ret_ty(cg, name);
-        cg.finish_function(&ret_ty, &emit_name, &params);
-        if emit_name != name {
-            crate::effects::emit_library_wrapper(cg, &ret_ty, name, &params);
-        }
+        finish_with_wrapper(cg, &ret_ty, [&emit_name, name], &params);
         return Ok(());
     }
     let ret_ty = finish_return_value(cg, name, body_val)?;
-    cg.finish_function(&ret_ty, &emit_name, &params);
-    if emit_name != name {
-        crate::effects::emit_library_wrapper(cg, &ret_ty, name, &params);
-    }
+    finish_with_wrapper(cg, &ret_ty, [&emit_name, name], &params);
     Ok(())
+}
+
+/// Close the function emitted as `emitted`, with the wrapper that a library
+/// exports as `name` if the two differ.
+fn finish_with_wrapper(
+    cg: &mut Codegen,
+    ret_ty: &str,
+    [emitted, name]: [&str; 2],
+    params: &[(LType, String)],
+) {
+    cg.finish_function(ret_ty, emitted, params);
+    if emitted != name {
+        crate::effects::emit_library_wrapper(cg, ret_ty, name, params);
+    }
 }
 
 fn finish_return_value(cg: &mut Codegen, name: &str, body_val: Value) -> Result<String> {

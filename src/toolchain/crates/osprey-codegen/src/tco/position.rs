@@ -29,3 +29,11 @@ impl TailPosition {
         }
     }
 }
+
+impl Codegen {
+    /// The builder, about to lower what stands at `position`.
+    pub(crate) fn placed(&mut self, position: TailPosition) -> &mut Self {
+        self.tail.position = position;
+        self
+    }
+}

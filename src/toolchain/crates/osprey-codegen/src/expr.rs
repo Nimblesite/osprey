@@ -139,11 +139,7 @@ fn with_position<T>(
     res
 }
 
-fn gen_handler_expr(
-    cg: &mut Codegen,
-    expr: &Expr,
-    is_tail: crate::tco::TailPosition,
-) -> Result<Value> {
+fn gen_handler_expr(cg: &mut Codegen, expr: &Expr) -> Result<Value> {
     let Expr::Handler {
         effect,
         arms,
@@ -162,11 +158,7 @@ fn gen_handler_expr(
             effect,
             arms,
             body,
-            crate::effects::Clauses {
-                return_clause: return_clause.as_deref(),
-                cleanup: finally.as_deref(),
-                last: is_tail.last,
-            },
+            [return_clause.as_deref(), finally.as_deref()],
             *position,
         )
     })
@@ -247,13 +239,13 @@ fn gen_expr_raw(cg: &mut Codegen, expr: &Expr) -> Result<Value> {
             position,
             ..
         } => crate::effects::gen_perform(cg, effect, operation, arguments, *position),
-        Expr::Handler { .. } => gen_handler_expr(cg, expr, is_tail),
+        Expr::Handler { .. } => gen_handler_expr(cg.placed(is_tail.inside()), expr),
         Expr::Resume(value) => crate::effects::gen_resume(cg, value.as_deref(), is_tail.own),
         Expr::Mask {
             effect,
             body,
             position,
-        } => crate::effects::gen_mask(cg, effect, body, *position, is_tail.last),
+        } => crate::effects::gen_mask(cg.placed(is_tail.inside()), effect, body, *position),
         Expr::Instance { .. } => Ok(crate::effects::gen_instance(cg)),
         // A lambda in plain value position (returned, block tail, stored in a
         // field) becomes a closure cell, typed by inference.

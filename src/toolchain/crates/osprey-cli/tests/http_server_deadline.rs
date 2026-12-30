@@ -220,6 +220,14 @@ fn run_program(name: &str, source: &str, memory: &str) -> std::io::Result<(Strin
     Ok((stdout, stderr))
 }
 
+/// `/ready` has its answer before the deadline, and its `finally` ends after it.
+/// The server still serves the next request.
+fn assert_ready_in_time(lines: &[&str], memory: &str) {
+    assert!(lines.contains(&"ready=200:in-time"), "{memory}: {lines:?}");
+    assert!(lines.contains(&"cleanup:ready"), "{memory}: {lines:?}");
+    assert!(lines.contains(&"after=200:fast:GET"), "{memory}: {lines:?}");
+}
+
 #[test]
 fn timed_http_server_enforces_deadline_cleanup_and_arc_safety_in_default() -> std::io::Result<()> {
     for memory in ["gc", "arc"] {
@@ -243,10 +251,7 @@ fn timed_http_server_enforces_deadline_cleanup_and_arc_safety_in_default() -> st
             lines.contains(&"extern=503:Service Unavailable"),
             "{memory}: {stdout}"
         );
-        // Its answer is ready before the deadline, and the `finally` ends after it.
-        assert!(lines.contains(&"ready=200:in-time"), "{memory}: {stdout}");
-        assert!(lines.contains(&"cleanup:ready"), "{memory}: {stdout}");
-        assert!(lines.contains(&"after=200:fast:GET"), "{memory}: {stdout}");
+        assert_ready_in_time(&lines, memory);
         assert_eq!(
             lines.iter().filter(|&&l| l == "cleanup:spin").count(),
             1,

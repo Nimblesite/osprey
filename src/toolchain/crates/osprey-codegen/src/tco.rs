@@ -419,9 +419,7 @@ pub(crate) fn try_emit_checked_add_tco(
         let loaded = cg.emit_reg(format!("load i64, i64* {slot}"));
         cg.bind(p.name.clone(), Value::new(loaded, LType::I64));
     }
-    if crate::effects::fn_needs_deadline_poll(cg, name) {
-        crate::effects::emit_deadline_poll(cg);
-    }
+    crate::effects::poll_on_entry(cg, name);
     let ctx = LoopCtx {
         name,
         arity: parameters.len(),

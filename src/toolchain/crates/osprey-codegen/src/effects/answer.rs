@@ -16,6 +16,7 @@ const MOD_ANSWERS: u8 = 1 << 6;
 /// The function being lowered is a timed worker's own.
 pub(super) fn always(cg: &mut Codegen) {
     cg.abort.answers = Some(String::from("1"));
+    cg.tail.position.last = true;
 }
 
 /// Learn first thing from the caller whether a timed worker answers with the
@@ -41,11 +42,15 @@ fn declare(cg: &mut Codegen) {
     }
 }
 
-/// The line that tells the handler of a timed request, called next by the C
-/// runtime, that its value answers it [ERR-FIBER-SERVER-DEADLINE].
-pub(super) fn answers_request(cg: &mut Codegen) -> String {
+/// The lines of the call of `%fp`, which the C runtime makes, telling the callee first that
+/// its value answers a timed request, if so [ERR-FIBER-SERVER-DEADLINE].
+pub(super) fn answering_call(cg: &mut Codegen, ret: &str, args: &str, timed: bool) -> String {
+    let call = super::c_bridge::call_instr_for(ret, "%fp", args);
+    if !timed {
+        return call;
+    }
     declare(cg);
-    format!("  store i8 1, i8* {ANSWERS}\n")
+    format!("  store i8 1, i8* {ANSWERS}\n{call}")
 }
 
 /// [`ask`] in the function `name`, if it has a use for the answer.
@@ -58,14 +63,26 @@ pub(crate) fn ask_in(cg: &mut Codegen, name: &str) {
 /// Tell `name`, which is called next, what this function was told, if that call
 /// is the last thing it does.
 pub(crate) fn pass_answer(cg: &mut Codegen, name: &str, last: bool) {
-    pass_answer_to_value(cg, last && cg.abort_mod.asking_fns.contains(name));
+    store(cg, last && cg.abort_mod.asking_fns.contains(name));
 }
 
-/// [`pass_answer`] for a call through a function value, which always asks.
-pub(crate) fn pass_answer_to_value(cg: &mut Codegen, last: bool) {
+/// [`pass_answer`] for a call through a function value, which always asks. The
+/// call stands at `cg.tail.position`.
+pub(crate) fn pass_answer_to_value(cg: &mut Codegen) {
+    let last = std::mem::take(&mut cg.tail.position).last;
+    store(cg, last);
+}
+
+fn store(cg: &mut Codegen, last: bool) {
     if let Some(answers) = cg.abort.answers.clone().filter(|_| last) {
         cg.emit(format!("store i8 {answers}, i8* {ANSWERS}"));
     }
+}
+
+/// Commit the running fiber's result, and answer whether it is in time.
+pub(super) fn commit(cg: &mut Codegen) -> String {
+    let committed = cg.call("i64", "fiber_commit_result", "", &[]);
+    cg.emit_reg(format!("icmp ne i64 {committed}, 0"))
 }
 
 /// The value is ready: commit it if a timed worker answers with it. After the
@@ -76,7 +93,7 @@ pub(super) fn commit_answer(cg: &mut Codegen) {
     };
     let on = cg.emit_reg(format!("icmp ne i8 {answers}, 0"));
     let after = cg.open_guard(&on);
-    drop(cg.call("i64", "fiber_commit_result", "", &[]));
+    drop(commit(cg));
     cg.emit(format!("br label %{after}"));
     cg.start_block(&after);
 }

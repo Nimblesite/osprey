@@ -299,9 +299,7 @@ fn enter_loop_header(cg: &mut Codegen, prep: PreparedSelfTco) -> SelfTailLoop {
     crate::arc::push_frame(cg, crate::arc::FrameKind::Scope);
     let loop_frame_depth = cg.arc.frame_depth();
     drop(load_varying_params(cg, &prep.varying));
-    if crate::effects::fn_needs_deadline_poll(cg, &prep.name) {
-        crate::effects::emit_deadline_poll(cg);
-    }
+    crate::effects::poll_on_entry(cg, &prep.name);
     let state = SelfTailLoop {
         name: prep.name,
         param_names: prep.param_names,

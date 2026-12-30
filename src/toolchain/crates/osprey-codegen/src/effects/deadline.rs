@@ -131,10 +131,7 @@ fn collect_functions(stmt: &Stmt, functions: &mut Functions) {
         ..
     } = stmt
     {
-        let mut reach = Reach::default();
-        scan(AstNode::Expression(body), &mut reach);
-        reach.asks |= parameters.iter().any(|one| reach.calls.contains(&one.name));
-        drop(functions.insert(name.clone(), reach));
+        drop(functions.insert(name.clone(), reach_of(parameters, body)));
         return;
     }
     AstNode::Statement(stmt).for_each_child(|child| {
@@ -144,35 +141,60 @@ fn collect_functions(stmt: &Stmt, functions: &mut Functions) {
     });
 }
 
+fn reach_of(parameters: &[osprey_ast::Parameter], body: &Expr) -> Reach {
+    let mut reach = Reach::default();
+    scan(AstNode::Expression(body), &mut reach);
+    let mut given = parameters.iter();
+    reach.asks |= given.any(|one| reach.calls.contains(&one.name));
+    reach
+}
+
 fn scan(node: AstNode<'_>, reach: &mut Reach) {
-    match node {
-        AstNode::Expression(
-            Expr::Select { .. }
-            | Expr::Await(_)
-            | Expr::Recv(_)
-            | Expr::Send { .. }
-            | Expr::Perform { .. },
-        ) => reach.blocks = true,
-        AstNode::Expression(
-            Expr::Handler {
-                finally: Some(_), ..
-            }
-            | Expr::MethodCall { .. },
-        ) => reach.asks = true,
-        AstNode::Expression(Expr::Call { function, .. }) => {
-            match crate::expr::unapplied(function) {
-                Expr::Identifier(name) => _ = reach.calls.insert(name.clone()),
-                _ => reach.asks = true,
-            }
+    if let AstNode::Expression(expr) = node {
+        reach.blocks |= blocks(expr);
+        reach.asks |= asks(expr);
+        if let Expr::Call { function, .. } = expr
+            && let Expr::Identifier(name) = crate::expr::unapplied(function)
+        {
+            let _ = reach.calls.insert(name.clone());
         }
-        _ => {}
     }
     node.for_each_child(|child| scan(child, reach));
 }
 
+const fn blocks(expr: &Expr) -> bool {
+    matches!(
+        expr,
+        Expr::Select { .. }
+            | Expr::Await(_)
+            | Expr::Recv(_)
+            | Expr::Send { .. }
+            | Expr::Perform { .. }
+    )
+}
+
+/// Whether `expr` has a `finally`, or calls what no name says.
+fn asks(expr: &Expr) -> bool {
+    match expr {
+        Expr::Handler { finally, .. } => finally.is_some(),
+        Expr::MethodCall { .. } => true,
+        Expr::Call { function, .. } => {
+            !matches!(crate::expr::unapplied(function), Expr::Identifier(_))
+        }
+        _ => false,
+    }
+}
+
+/// Poll first thing in `name`, if it needs that.
+pub(crate) fn poll_on_entry(cg: &mut Codegen, name: &str) {
+    if fn_needs_deadline_poll(cg, name) {
+        emit_deadline_poll(cg);
+    }
+}
+
 /// True when `name` may diverge or run a blocking primitive in a program that
 /// spawns timed fibers, so its entry / loop back-edges must poll the deadline.
-pub(crate) fn fn_needs_deadline_poll(cg: &Codegen, name: &str) -> bool {
+fn fn_needs_deadline_poll(cg: &Codegen, name: &str) -> bool {
     if !cg.abort_mod.has_timed_spawn {
         return false;
     }
@@ -337,18 +359,14 @@ pub(crate) fn emit_timed_thunk_body(cg: &mut Codegen, e: &Expr) -> Result<Value>
     let wasm_saved = save_wasm_abort_ctx(cg);
     let abort_lbl = cg.fresh_label();
     super::answer::always(cg);
-    let (v, slots) = landing_at(cg, &abort_lbl, |cg| {
-        cg.tail.position.last = true;
-        crate::expr::gen_body(cg, e)
-    })?;
+    let (v, slots) = landing_at(cg, &abort_lbl, |cg| crate::expr::gen_body(cg, e))?;
     let slots = 0..slots.end;
     if v.is_never() {
         cg.emit("unreachable");
         emit_timed_abort_block(cg, &abort_lbl, slots, wasm_saved.as_ref());
         return Ok(Value::result("0", LType::I64));
     }
-    let committed = cg.call("i64", "fiber_commit_result", "", &[]);
-    let ok = cg.emit_reg(format!("icmp ne i64 {committed}, 0"));
+    let ok = super::answer::commit(cg);
     let ok_lbl = cg.fresh_label();
     let expired_lbl = cg.fresh_label();
     cg.emit(format!("br i1 {ok}, label %{ok_lbl}, label %{expired_lbl}"));

@@ -5,8 +5,7 @@ use super::abort_ctx::{
     abort_target_address, alloc_activation_id, ctx_struct_ptr, field_ptr, ABORT_HANDLER_TY,
 };
 use super::abort_try::{
-    forward_outer_abort, prepare_cleanup, run_cleanup_guarding, run_with_finally_guard, Clauses,
-    Cleanup,
+    forward_outer_abort, prepare_cleanup, run_cleanup_guarding, run_with_finally_guard, Cleanup,
 };
 use super::captures::ValueEnv;
 use super::control::{coerce_to_answer, AnswerShape};
@@ -37,16 +36,12 @@ pub(super) fn gen_abort_handler(
     target: &Target,
     arms: &[HandlerArm],
     body: &Expr,
-    clauses: Clauses<'_>,
+    clauses: [Option<&Expr>; 2],
     position: Option<Position>,
     site_ops: &HandlerSite,
 ) -> Result<Value> {
-    let Clauses {
-        return_clause,
-        cleanup,
-        last,
-    } = clauses;
-    let cleanup = prepare_cleanup(cg, cleanup, position, last)?;
+    let [return_clause, _] = clauses;
+    let cleanup = prepare_cleanup(cg, clauses, position)?;
     let effect = target.effect.as_str();
     let key = crate::effect_generics::runtime_effect_key(cg, effect, &site_ops.effect_args)?;
     let (abort_arms, value_arms) = partition_arms(cg, effect, arms, site_ops)?;
@@ -65,10 +60,7 @@ pub(super) fn gen_abort_handler(
     let outer_mark = crate::arc::frame_mark(cg);
     crate::arc::open_conditional(cg, outer_mark);
     crate::arc::push_frame(cg, FrameKind::Scope);
-    let (body_val, slots) = landing_at(cg, &unwind_lbl, |cg| {
-        cg.tail.position.last = last && return_clause.is_none();
-        crate::expr::gen_body(cg, body)
-    })?;
+    let (body_val, slots) = landing_at(cg, &unwind_lbl, |cg| crate::expr::gen_body(cg, body))?;
 
     let mut answer = initial_answer_shape(cg, &body_val, return_clause, site_ops);
     let done = cg.fresh_label();

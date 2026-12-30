@@ -17,7 +17,8 @@ pub(super) fn gen_user_call(
     is_tail: TailPosition,
 ) -> Result<Value> {
     let args = ordered_args(cg, name, arguments, named)?;
-    call_with_values_tail(cg, name, args, is_tail)
+    crate::effects::pass_answer(cg, name, is_tail.last);
+    call_with_values_tail(cg, name, args, is_tail.own)
 }
 
 pub(super) fn binary_integer_builtin(
@@ -125,14 +126,14 @@ pub(super) fn call_builtin_with_values(
 /// inferred parameter type, declares unknown (runtime) callees, and tags a
 /// `Result`-returning callee's value.
 pub(crate) fn call_with_values(cg: &mut Codegen, name: &str, args: Vec<Value>) -> Result<Value> {
-    call_with_values_tail(cg, name, args, TailPosition::default())
+    call_with_values_tail(cg, name, args, false)
 }
 
 fn call_with_values_tail(
     cg: &mut Codegen,
     name: &str,
     args: Vec<Value>,
-    is_tail: TailPosition,
+    is_tail: bool,
 ) -> Result<Value> {
     // An intrinsic builtin has no emitted `@name` symbol, so one reaching this
     // path as a first-class callback lowers to its value form here.
@@ -164,7 +165,7 @@ fn call_with_values_tail(
     if matches!(
         abi,
         crate::effects::FnAbortAbi::WasmGlobal | crate::effects::FnAbortAbi::ArithTag
-    ) && !is_tail.own
+    ) && !is_tail
         && let Some(value) = crate::effects::wasm_primitive::call(cg, name, &coerced)?
     {
         return Ok(value);
@@ -216,7 +217,7 @@ fn emit_user_call(
     coerced: &[Value],
     typed: &str,
     abi: crate::effects::FnAbortAbi,
-    is_tail: TailPosition,
+    is_tail: bool,
 ) -> Option<String> {
     let is_extern = cg.extern_params.contains_key(name);
     let rty = if is_extern {
@@ -229,16 +230,13 @@ fn emit_user_call(
         cg.add_extern(format!("declare {rty} @{name}({sig})"));
     }
     let callee = crate::effects::callee_symbol(cg, name);
-    if !is_extern {
-        crate::effects::pass_answer(cg, name, is_tail.last);
-    }
     if !is_extern
         && matches!(
             abi,
             crate::effects::FnAbortAbi::ArithTag | crate::effects::FnAbortAbi::SwiftError
         )
     {
-        return crate::effects::call_arith_abi_callee(cg, abi, &callee, &rty, typed, is_tail.own);
+        return crate::effects::call_arith_abi_callee(cg, abi, &callee, &rty, typed, is_tail);
     }
     let typed = if is_extern {
         crate::llty::comma_join(coerced, |value| {
@@ -260,7 +258,7 @@ fn emit_user_call(
             crate::effects::FnAbortAbi::CtxParam | crate::effects::FnAbortAbi::WasmGlobal
         );
     if uses_abort_context
-        && crate::effects::try_ctx_tail_call(cg, abi, &callee, &rty, &typed, is_tail.own)
+        && crate::effects::try_ctx_tail_call(cg, abi, &callee, &rty, &typed, is_tail)
     {
         return None;
     }

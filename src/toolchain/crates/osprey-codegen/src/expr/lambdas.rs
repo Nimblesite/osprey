@@ -21,12 +21,7 @@ pub(super) fn apply_bound_lambda(
     arguments: &[&Expr],
     is_tail: crate::tco::TailPosition,
 ) -> Result<Value> {
-    let mut values = Vec::with_capacity(arguments.len());
-    for a in arguments {
-        let v = gen_expr(cg, a)?;
-        crate::arc::share_cell_argument(cg, a, &v);
-        values.push(v);
-    }
+    let values = shared_values(cg, arguments)?;
     with_lambda_captures(cg, name, |cg| {
         cg.tail.position = is_tail;
         let sig = inline_sig(cg, position);
@@ -120,6 +115,17 @@ fn bind_lambda_prefix(cg: &mut Codegen, prefix: Option<(Vec<Parameter>, Vec<Valu
     }
 }
 
+/// Lower each argument, sharing what a cell may hold on to.
+pub(super) fn shared_values(cg: &mut Codegen, arguments: &[&Expr]) -> Result<Vec<Value>> {
+    let mut values = Vec::with_capacity(arguments.len());
+    for a in arguments {
+        let v = gen_expr(cg, a)?;
+        crate::arc::share_cell_argument(cg, a, &v);
+        values.push(v);
+    }
+    Ok(values)
+}
+
 pub(super) fn apply_lambda(
     cg: &mut Codegen,
     parameters: &[Parameter],
@@ -128,12 +134,7 @@ pub(super) fn apply_lambda(
     arguments: &[&Expr],
     is_tail: crate::tco::TailPosition,
 ) -> Result<Value> {
-    let mut values = Vec::with_capacity(arguments.len());
-    for a in arguments {
-        let v = gen_expr(cg, a)?;
-        crate::arc::share_cell_argument(cg, a, &v);
-        values.push(v);
-    }
+    let values = shared_values(cg, arguments)?;
     cg.tail.position = is_tail;
     let sig = inline_sig(cg, position);
     apply_lambda_values(cg, parameters, body, values, sig.as_ref(), position)

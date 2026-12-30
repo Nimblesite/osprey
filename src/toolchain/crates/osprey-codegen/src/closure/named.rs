@@ -82,6 +82,18 @@ fn selected_type(cg: &Codegen, name: &str) -> Option<osprey_types::Type> {
 /// register and return the cell's global name. The cell exposes the canonical
 /// value ABI ([`Codegen::fn_value_sig`]); inside, the real function is called
 /// with its own emitted ABI and the complete return value preserved.
+/// A forwarder's parameters, its environment first, and their values.
+fn forwarded_params(sig: &FnSig) -> (Vec<(LType, String)>, Vec<Value>) {
+    let mut params = vec![(LType::Ptr, String::from("__env"))];
+    let mut values = Vec::with_capacity(sig.0.len());
+    for (i, t) in sig.0.iter().enumerate() {
+        let reg = crate::llty::param_register(i);
+        values.push(Value::new(format!("%{reg}"), t.ty));
+        params.push((t.ty, reg));
+    }
+    (params, values)
+}
+
 fn emit_forwarder(cg: &mut Codegen, name: &str) -> Result<String> {
     let sig = named_fn_sig(cg, name)
         .ok_or_else(|| CodegenError::invalid(format!("`{name}` has no resolved signature")))?;
@@ -90,13 +102,7 @@ fn emit_forwarder(cg: &mut Codegen, name: &str) -> Result<String> {
     let fwd = format!("__fnval_{name}");
     let saved = cg.enter_nested_fn();
     cg.abort.set_param(!crate::effects::is_wasm(cg));
-    let mut params = vec![(LType::Ptr, String::from("__env"))];
-    let mut arg_vals = Vec::with_capacity(sig.0.len());
-    for (i, t) in sig.0.iter().enumerate() {
-        let reg = crate::llty::param_register(i);
-        arg_vals.push(Value::new(format!("%{reg}"), t.ty));
-        params.push((t.ty, reg));
-    }
+    let (params, arg_vals) = forwarded_params(&sig);
     crate::effects::ask(cg);
     let emitted = match crate::c_struct::emit_extern_call(cg, name, &arg_vals) {
         Ok(Some(rv)) => ret_as_sig(cg, rv, &sig),
@@ -114,6 +120,16 @@ fn emit_forwarder(cg: &mut Codegen, name: &str) -> Result<String> {
     Ok(g)
 }
 
+/// Declare `name`, unless this module defines it.
+fn declare_foreign(cg: &mut Codegen, name: &str, sig: &FnSig, real_ret: &str) {
+    if !cg.fn_params.contains_key(name) {
+        let parameters = crate::llty::comma_join(&sig.0, |slot| {
+            cg.foreign_parameter(name, &Value::new("", slot.ty))
+        });
+        cg.add_extern(format!("declare {real_ret} @{name}({parameters})"));
+    }
+}
+
 fn emit_standard_forwarder_body(
     cg: &mut Codegen,
     name: &str,
@@ -121,12 +137,7 @@ fn emit_standard_forwarder_body(
     real_ret: &str,
     arg_vals: &[Value],
 ) -> Result<()> {
-    if !cg.fn_params.contains_key(name) {
-        let parameters = crate::llty::comma_join(&sig.0, |slot| {
-            cg.foreign_parameter(name, &Value::new("", slot.ty))
-        });
-        cg.add_extern(format!("declare {real_ret} @{name}({parameters})"));
-    }
+    declare_foreign(cg, name, sig, real_ret);
     let abi = crate::effects::user_fn_abort_abi(cg, name);
     let callee = crate::effects::callee_symbol(cg, name);
     let mut typed = Vec::new();

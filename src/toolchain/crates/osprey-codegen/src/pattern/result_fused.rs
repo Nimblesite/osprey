@@ -47,7 +47,7 @@ fn fused_abort_try(
     position: Option<osprey_ast::Position>,
     arms: &[MatchArm],
 ) -> Result<Value> {
-    let cleanup = crate::effects::prepare_cleanup(cg, cleanup, position, false)?;
+    let cleanup = crate::effects::prepare_cleanup(cg, [None, cleanup], position)?;
     let ctx_p = crate::effects::ctx_struct_ptr(cg);
     let id = crate::effects::alloc_activation_id(cg, &ctx_p);
     let arith_p = crate::effects::field_ptr(cg, &ctx_p, 2);
