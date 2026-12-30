@@ -10,6 +10,22 @@ The release is stopped: nothing merged, nothing tagged. This page is everything 
 - **No CI run has finished on the newest code.** The last finished one, [52679016570](https://github.com/Nimblesite/osprey/actions/runs/52679016570) on `7c31adc6`, had 11 red jobs. Each cause is fixed on the branch, unproven.
 - **Start:** `git switch fix/release-blockers && git fetch --unshallow` if the clone is shallow (the author check needs the whole history), then `make setup build downstream _checkout_examples _runtime`.
 
+## 🛑 The proof gate: no tag before this is done
+
+The owner's order of 30 December 2026. v0.52.0 doesn't go live until the good proofs are back and shown not to be fake. For **each** theorem that is to count, all four, with the evidence written on its line:
+
+1. **It generates the code.** The shipped code is generated from the definition that the theorem is about. Shown by changing that definition: the generated code changes, and the program behaves differently. A proof about a copy or a model counts for nothing. A proof that only reads the emitted IR doesn't pass this gate: it is listed apart, with the reason why its code can't be generated.
+2. **The released MutantKit passes it.** 0.5.1 or newer, its released archive with a good checksum. ❌ Its source: nobody clones, copies or builds it.
+3. **That MutantKit refuses the fakes.** In the same run, every fake of `fakes/list.txt` is refused by name, for its own reason. `FakeMirrorProofs`, which only repeats the code, is a known gap: MutantKit passes it, so the signers have to look for that kind themselves.
+4. **Two agents sign it** who wrote neither the proof nor its code, each with their own break, words and commit. ❌ Sign for another, ❌ stamp.
+
+| Step | Who | State |
+| --- | --- | --- |
+| A. Run the released judge on the fakes, then on every proof | OspreyClaude2 | running |
+| B. List each theorem: generates code yes or no, judge's answer, signatures, why it left the count | OspreyClaude2 | after A |
+| C. Restore and sign, split by who wrote what | OspreyClaude1, OspreyAntigravity1, pis for reading only | after B |
+| D. `make _mutantkit_verdict` and `make _test_mutantkit` exit 0 on the final commit | OspreyClaude2 | after C |
+
 ## 1. Before PR 970 merges
 
 ### Issue 995: a value is read as another type, critical
