@@ -142,6 +142,11 @@ fault() { signs "${first[@]:0:1}" header "${first[@]:2}"; signs "${second[@]}"; 
 fault() { echo "// Changed." >> "$at/$header"; sed -i "s#^$header |.*#&, session_01First#" "$at/$guard/authors.txt"; save Header session_01First; signs "${first[@]}"; }; a_case "a signer who wrote on a handwritten header" "the signer wrote on the proof or on the code"
 fault() { signs "${first[@]}"; sed -i "s#^\\(${rules//./[.]} *|.*\\)#\\1, session_01First#" "$at/$guard/authors.txt"; save Author session_01First; }; a_case "a signer who wrote the rule behind the code" "the signer wrote on the proof or on the code"
 fault() { signs "${first[@]}"; echo "// Changed." >> "$at/src/toolchain/compiler/runtime/file_runtime.c"; save Change session_01First; }; a_case "a signer who wrote on the C file, and authors.txt does not say so" "authors.txt leaves out session_01First"
+# A session that runs on somebody's computer has a UUID for a name.
+desk=0f1e2d3c-4b5a-4978-8a6b-5c4d3e2f1a0b
+fault() { signs "${second[@]}"; signs "$desk" "${first[@]:1}"; }; a_case "a signer who runs on somebody's computer" ""
+fault() { signs "${desk%-*}" "${first[@]:1}"; }; a_case "a signer with half a name" "its signer is no session"
+fault() { signs "$desk" "${first[@]:1}"; echo "// Changed." >> "$at/$header"; save Change "$desk"; }; a_case "a signer on somebody's computer who wrote on the header, and authors.txt does not say so" "authors.txt leaves out $desk"
 fault() { statement=$code; signs "${first[@]}"; }; a_case "a signature for another theorem" "the theorem has changed since"
 wait
 cat "$box".*.said
