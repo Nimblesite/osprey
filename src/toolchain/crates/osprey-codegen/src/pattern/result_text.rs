@@ -71,7 +71,7 @@ fn fused_text(
     arguments: &[Expr],
     arms: &[MatchArm],
 ) -> Result<Value> {
-    let saved_tail = std::mem::replace(&mut cg.tail.arm_position, false);
+    let saved_tail = std::mem::take(&mut cg.tail.arm_position);
     let called = crate::strings::nullable_text_call(cg, text.entry, text.parameters, arguments);
     cg.tail.arm_position = saved_tail;
     let answer = Value::new(called?, LType::Str);
@@ -103,7 +103,7 @@ fn fused_cursor(
     arguments: &[Expr],
     arms: &[MatchArm],
 ) -> Result<Value> {
-    let saved_tail = std::mem::replace(&mut cg.tail.arm_position, false);
+    let saved_tail = std::mem::take(&mut cg.tail.arm_position);
     let called = read.call(cg, arguments);
     cg.tail.arm_position = saved_tail;
     let (number, found, message) = called?;

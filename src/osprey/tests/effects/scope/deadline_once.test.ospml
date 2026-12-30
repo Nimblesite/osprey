@@ -61,6 +61,14 @@ waits () = match Channel 1
     Error _ => "no channel"
     Success value => receives value
 
+slowEnd () =
+    handle Pick
+        pick k => resume "${k}!"
+        finally =>
+            sleep 300
+            say "slow end"
+    perform Pick.pick "p"
+
 timed work =
     mut trail = ""
     handle Trail
@@ -78,5 +86,8 @@ checkInTime () =
     expect (timed (\() => held (false, false))) "in time <ok ok first p! last>|arm;body;resumed;after;handle;"
     expect (timed drops) "in time dropped p|body;handle;"
 
+checkReady () = expect (timed slowEnd) "in time p!|slow end;"
+
 test "a deadline ends a body that a handler holds" checkLate
 test "a body that ends in time, or that its arm drops, is not late" checkInTime
+test "an answer that is ready in time survives a finally that ends late" checkReady

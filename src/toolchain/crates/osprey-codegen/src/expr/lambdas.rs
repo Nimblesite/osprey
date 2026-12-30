@@ -19,6 +19,7 @@ pub(super) fn apply_bound_lambda(
     body: &Expr,
     position: Option<Position>,
     arguments: &[&Expr],
+    is_tail: crate::tco::TailPosition,
 ) -> Result<Value> {
     let mut values = Vec::with_capacity(arguments.len());
     for a in arguments {
@@ -27,6 +28,7 @@ pub(super) fn apply_bound_lambda(
         values.push(v);
     }
     with_lambda_captures(cg, name, |cg| {
+        cg.tail.position = is_tail;
         let sig = inline_sig(cg, position);
         apply_lambda_values(cg, params, body, values, sig.as_ref(), position)
     })
@@ -124,7 +126,7 @@ pub(super) fn apply_lambda(
     body: &Expr,
     position: Option<Position>,
     arguments: &[&Expr],
-    is_tail: bool,
+    is_tail: crate::tco::TailPosition,
 ) -> Result<Value> {
     let mut values = Vec::with_capacity(arguments.len());
     for a in arguments {
@@ -267,7 +269,7 @@ fn reduce_lambda_inner(
     let saved_fn_ptrs = cg.fn_ptr_locals.clone();
     let saved_fn_types = cg.fn_value_types.clone();
     let saved_inline = cg.inline_lambdas.clone();
-    let is_tail = std::mem::replace(&mut cg.tail.position, false);
+    let is_tail = std::mem::take(&mut cg.tail.position);
     let lower = |cg: &mut Codegen| {
         bind_lambda_params(
             cg,
@@ -280,7 +282,7 @@ fn reduce_lambda_inner(
         let final_group = rest.is_empty();
         cg.tail.position = is_tail;
         let value = eval_scoped_body(cg, spec.body, rest, spec.own_first)?;
-        cg.tail.position = false;
+        cg.tail.position = crate::tco::TailPosition::default();
         if final_group && !cg.tail.jumped {
             fit_lambda_return(cg, value, spec.sig)
         } else {

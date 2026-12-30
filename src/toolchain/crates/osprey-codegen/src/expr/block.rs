@@ -3,7 +3,7 @@
 use super::{gen_expr, Codegen, Expr, Position, Result, Stmt, Value};
 
 pub(crate) fn gen_body(cg: &mut Codegen, body: &Expr) -> Result<Value> {
-    let is_tail = std::mem::replace(&mut cg.tail.position, false);
+    let is_tail = std::mem::take(&mut cg.tail.position);
     let value = if let Expr::Block {
         statements,
         value,
@@ -22,12 +22,16 @@ pub(crate) fn gen_body(cg: &mut Codegen, body: &Expr) -> Result<Value> {
 }
 
 /// A body that is one expression is its own tail [GC-ARC-PERCEUS].
-fn gen_tail_body(cg: &mut Codegen, body: &Expr, is_tail: bool) -> Result<Value> {
+fn gen_tail_body(
+    cg: &mut Codegen,
+    body: &Expr,
+    is_tail: crate::tco::TailPosition,
+) -> Result<Value> {
     crate::arc::scope_parameters(cg);
     crate::arc::begin_moves(cg, body, &std::collections::BTreeSet::new());
     cg.tail.position = is_tail;
     let value = gen_expr(cg, body);
-    cg.tail.position = false;
+    cg.tail.position = crate::tco::TailPosition::default();
     crate::arc::end_moves(cg);
     value
 }
@@ -37,7 +41,7 @@ pub(super) fn gen_block_tail(
     statements: &[Stmt],
     value: Option<&Expr>,
     position: Option<Position>,
-    is_tail: bool,
+    is_tail: crate::tco::TailPosition,
 ) -> Result<Value> {
     gen_block_with(cg, statements, value, position, |cg, e| {
         cg.tail.position = is_tail;

@@ -1,8 +1,10 @@
 //! Expression arguments lowering.
+use super::calls::is_binary_integer_builtin;
 use super::{
     checked_intrinsic, gen_checked_arith, gen_expr, gen_print, to_string_value, with_application,
     with_lambda_captures, Codegen, CodegenError, Expr, FnSig, LType, NamedArgument, Result, Value,
 };
+use crate::tco::TailPosition;
 
 /// A call to a user-defined or runtime function. Parameter types come from
 /// inference (so a string/float/bool parameter is passed in its real LLVM
@@ -12,26 +14,10 @@ pub(super) fn gen_user_call(
     name: &str,
     arguments: &[Expr],
     named: &[NamedArgument],
-    is_tail: bool,
+    is_tail: TailPosition,
 ) -> Result<Value> {
     let args = ordered_args(cg, name, arguments, named)?;
     call_with_values_tail(cg, name, args, is_tail)
-}
-
-pub(super) fn is_binary_integer_builtin(name: &str) -> bool {
-    matches!(
-        name,
-        "intDiv"
-            | "checkedAdd"
-            | "checkedSub"
-            | "checkedMul"
-            | "wrapAdd"
-            | "wrapSub"
-            | "wrapMul"
-            | "satAdd"
-            | "satSub"
-            | "satMul"
-    )
 }
 
 pub(super) fn binary_integer_builtin(
@@ -139,14 +125,14 @@ pub(super) fn call_builtin_with_values(
 /// inferred parameter type, declares unknown (runtime) callees, and tags a
 /// `Result`-returning callee's value.
 pub(crate) fn call_with_values(cg: &mut Codegen, name: &str, args: Vec<Value>) -> Result<Value> {
-    call_with_values_tail(cg, name, args, false)
+    call_with_values_tail(cg, name, args, TailPosition::default())
 }
 
 fn call_with_values_tail(
     cg: &mut Codegen,
     name: &str,
     args: Vec<Value>,
-    is_tail: bool,
+    is_tail: TailPosition,
 ) -> Result<Value> {
     // An intrinsic builtin has no emitted `@name` symbol, so one reaching this
     // path as a first-class callback lowers to its value form here.
@@ -178,7 +164,7 @@ fn call_with_values_tail(
     if matches!(
         abi,
         crate::effects::FnAbortAbi::WasmGlobal | crate::effects::FnAbortAbi::ArithTag
-    ) && !is_tail
+    ) && !is_tail.own
         && let Some(value) = crate::effects::wasm_primitive::call(cg, name, &coerced)?
     {
         return Ok(value);
@@ -230,7 +216,7 @@ fn emit_user_call(
     coerced: &[Value],
     typed: &str,
     abi: crate::effects::FnAbortAbi,
-    is_tail: bool,
+    is_tail: TailPosition,
 ) -> Option<String> {
     let is_extern = cg.extern_params.contains_key(name);
     let rty = if is_extern {
@@ -243,13 +229,16 @@ fn emit_user_call(
         cg.add_extern(format!("declare {rty} @{name}({sig})"));
     }
     let callee = crate::effects::callee_symbol(cg, name);
+    if !is_extern {
+        crate::effects::pass_answer(cg, name, is_tail.last);
+    }
     if !is_extern
         && matches!(
             abi,
             crate::effects::FnAbortAbi::ArithTag | crate::effects::FnAbortAbi::SwiftError
         )
     {
-        return crate::effects::call_arith_abi_callee(cg, abi, &callee, &rty, typed, is_tail);
+        return crate::effects::call_arith_abi_callee(cg, abi, &callee, &rty, typed, is_tail.own);
     }
     let typed = if is_extern {
         crate::llty::comma_join(coerced, |value| {
@@ -271,7 +260,7 @@ fn emit_user_call(
             crate::effects::FnAbortAbi::CtxParam | crate::effects::FnAbortAbi::WasmGlobal
         );
     if uses_abort_context
-        && crate::effects::try_ctx_tail_call(cg, abi, &callee, &rty, &typed, is_tail)
+        && crate::effects::try_ctx_tail_call(cg, abi, &callee, &rty, &typed, is_tail.own)
     {
         return None;
     }

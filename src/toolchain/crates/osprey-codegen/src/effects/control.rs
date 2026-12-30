@@ -317,7 +317,7 @@ pub(super) fn emit_resuming_arm_fn(
     });
     // An arm's answer and the body's both cross the coroutine boundary as the
     // runtime list, so a literal from either reads alike [EFFECTS-HANDLER-ARMS].
-    cg.tail.position = spec.sig.mode.is_control();
+    cg.tail.position.own = spec.sig.mode.is_control();
     let body_raw = crate::expr::gen_body(cg, &arm.body)?;
     cg.tail = crate::tco::TailState::default();
     let body_raw = crate::listlit::escaping(cg, body_raw);

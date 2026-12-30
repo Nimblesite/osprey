@@ -47,7 +47,7 @@ fn fused_abort_try(
     position: Option<osprey_ast::Position>,
     arms: &[MatchArm],
 ) -> Result<Value> {
-    let cleanup = crate::effects::prepare_cleanup(cg, cleanup, position)?;
+    let cleanup = crate::effects::prepare_cleanup(cg, cleanup, position, false)?;
     let ctx_p = crate::effects::ctx_struct_ptr(cg);
     let id = crate::effects::alloc_activation_id(cg, &ctx_p);
     let arith_p = crate::effects::field_ptr(cg, &ctx_p, 2);
@@ -59,7 +59,7 @@ fn fused_abort_try(
     let mark = match_mark(cg);
     let mut phi_in = Vec::new();
     crate::arc::push_frame(cg, crate::arc::FrameKind::Scope);
-    let saved_tail = std::mem::replace(&mut cg.tail.arm_position, false);
+    let saved_tail = std::mem::take(&mut cg.tail.arm_position);
     let (body_val, slots) =
         crate::effects::landing_at(cg, &unwind_lbl, |cg| crate::expr::gen_body(cg, body))?;
     cg.tail.arm_position = saved_tail;
@@ -112,14 +112,11 @@ fn fused_local_try(
     cleanup: Option<&Expr>,
     arms: &[MatchArm],
 ) -> Result<Value> {
-    let cleanup = cleanup.map_or(
-        crate::effects::Cleanup::None,
-        crate::effects::Cleanup::Inline,
-    );
+    let cleanup = crate::effects::Cleanup::inline(cleanup, false);
     let end = cg.fresh_label();
     let mark = match_mark(cg);
     let mut phi_in = Vec::new();
-    let saved_tail = std::mem::replace(&mut cg.tail.arm_position, false);
+    let saved_tail = std::mem::take(&mut cg.tail.arm_position);
     let run = crate::effects::run_local_try_body(cg, body);
     cg.tail.arm_position = saved_tail;
     let run = run?;

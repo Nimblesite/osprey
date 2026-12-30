@@ -13,6 +13,7 @@ mod analyze;
 pub(super) use analyze::{is_scalar_list_slot, plan};
 
 use super::accumulator::write_cursor::{reserve_exact, MAX_FLAT_PRE_RESERVE};
+use super::position::TailPosition;
 use super::self_loop::{
     load_varying_params, PreparedSelfTco, SelfTailLoop, TailState, WriteCandidate,
 };
@@ -360,7 +361,7 @@ where
     );
 
     cg.start_block(&true_lbl);
-    cg.tail.position = true;
+    cg.tail.position = TailPosition::body(cg);
     let true_val = (emitters.lower_expr)(cg, plan.body_true)?;
     cg.tail.fast_span = None;
     let mut ret = None;
@@ -376,7 +377,7 @@ where
     for (_, name, val) in loaded {
         cg.bind(name, val);
     }
-    cg.tail.position = false;
+    cg.tail.position = TailPosition::body(cg).inside();
     cg.tail.jumped = false;
     cg.tail.fast_span = None;
     cg.start_block(&false_lbl);
@@ -420,7 +421,7 @@ where
         crate::effects::emit_deadline_poll(cg);
     }
     install_tail_state(cg, prep, &slow_hdr, loop_frame_depth, None);
-    cg.tail.position = true;
+    cg.tail.position = TailPosition::body(cg);
     let body_val = (emitters.lower_expr)(cg, full_body)?;
     let ret = if !cg.tail.jumped && !body_val.is_never() {
         super::accumulator::flush_self_tco_deferred(cg);
@@ -454,8 +455,8 @@ fn install_tail_state(
     };
     cg.tail = TailState {
         active: Some(state),
-        position: true,
-        arm_position: false,
+        position: TailPosition::body(cg),
+        arm_position: TailPosition::default(),
         jumped: false,
         owned_inserts: std::mem::take(&mut cg.tail.owned_inserts),
         append_fold: None,

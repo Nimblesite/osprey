@@ -74,14 +74,14 @@ fn close_chain(
 }
 
 pub(crate) fn gen_match(cg: &mut Codegen, value: &Expr, arms: &[MatchArm]) -> Result<Value> {
-    gen_match_tail(cg, value, arms, false)
+    gen_match_tail(cg, value, arms, crate::tco::TailPosition::default())
 }
 
 pub(crate) fn gen_match_tail(
     cg: &mut Codegen,
     value: &Expr,
     arms: &[MatchArm],
-    is_tail: bool,
+    is_tail: crate::tco::TailPosition,
 ) -> Result<Value> {
     let saved = std::mem::replace(&mut cg.tail.arm_position, is_tail);
     let result = gen_match_arms(cg, value, arms, is_tail);
@@ -93,12 +93,12 @@ fn gen_match_arms(
     cg: &mut Codegen,
     value: &Expr,
     arms: &[MatchArm],
-    is_tail: bool,
+    is_tail: crate::tco::TailPosition,
 ) -> Result<Value> {
     if let Some(fused) = result::gen_list_get_match(cg, value, arms)? {
         return Ok(fused);
     }
-    cg.tail.arm_position = false;
+    cg.tail.arm_position = crate::tco::TailPosition::default();
     let disc = cg.discarding(false, |cg| gen_expr(cg, value))?;
     if disc.is_never() {
         // Control never reaches an arm, and there is no value to test.
@@ -154,7 +154,7 @@ fn push_arm(cg: &mut Codegen, arm: &MatchArm, phi_in: &mut Vec<(Value, String)>)
     let raw = crate::arc::holding(cg, &arm.body, &names, |cg| {
         crate::expr::gen_body(cg, &arm.body)
     })?;
-    cg.tail.position = false;
+    cg.tail.position = crate::tco::TailPosition::default();
     if cg.tail.jumped {
         cg.tail.jumped = false;
         crate::arc::jump_away(cg);

@@ -46,6 +46,7 @@ pub(crate) fn try_indirect(
     name: &str,
     args: &[Expr],
     named: &[NamedArgument],
+    is_tail: crate::tco::TailPosition,
 ) -> Result<Option<Value>> {
     // A function value reached through a module global has no entry in this
     // frame's tables; its ABI comes from the global's inferred type instead
@@ -63,5 +64,6 @@ pub(crate) fn try_indirect(
     };
     crate::arc::share_cell_callee(cg, name, &handle);
     let exprs = crate::expr::arg_exprs(args, named);
+    cg.tail.position = is_tail.inside();
     crate::closure::cell_call_exprs(cg, &handle.operand, &sig, &exprs).map(Some)
 }

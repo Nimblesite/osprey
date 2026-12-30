@@ -23,6 +23,7 @@ mod abort_ctx;
 mod abort_handler;
 mod abort_lookup;
 mod abort_try;
+mod answer;
 mod arith_tag;
 mod arith_trace;
 mod arm_scope;
@@ -46,8 +47,9 @@ pub(crate) use abort_ctx::{
 };
 pub(crate) use abort_try::{
     arith_kind_from_tag, branch_to_outer_abort, build_arith_failure, forward_outer_abort,
-    prepare_cleanup, run_cleanup_guarding, Cleanup,
+    prepare_cleanup, run_cleanup_guarding, Clauses, Cleanup,
 };
+pub(crate) use answer::{ask, ask_in, pass_answer, pass_answer_to_value};
 pub(crate) use arith_tag::{
     call_arith_abi_callee, declared_user_ret_spelling, emit_fn_return, is_arith_operation,
     monofn_abort_abi, record_mutual_recursion, try_ctx_tail_call, user_fn_abort_abi, FnAbortAbi,
@@ -322,14 +324,18 @@ pub(crate) fn gen_handler(
     effect: &str,
     arms: &[HandlerArm],
     body: &Expr,
-    clauses: [Option<&Expr>; 2],
+    clauses: Clauses<'_>,
     position: Option<osprey_ast::Position>,
 ) -> Result<Value> {
-    let [return_clause, cleanup] = clauses;
+    let Clauses {
+        return_clause,
+        cleanup,
+        last,
+    } = clauses;
     let target = scope::target(cg, effect, position)?;
     let site_ops = crate::effect_generics::site_handler_ops(cg, position)?;
     if is_sealed_arith_try(&target, return_clause) {
-        return lower_arith_try(cg, body, cleanup, position, &site_ops);
+        return lower_arith_try(cg, body, cleanup, position, &site_ops, last);
     }
     let has_suspending = arms
         .iter()
@@ -339,7 +345,7 @@ pub(crate) fn gen_handler(
             gen_resuming_handler(cg, &target, arms, body, return_clause, &site_ops)
         };
         return match cleanup {
-            Some(cleanup) => finally::guarded(cg, cleanup, position, run),
+            Some(cleanup) => finally::guarded(cg, cleanup, position, last, run),
             None => run(cg),
         };
     }
@@ -392,23 +398,27 @@ fn lower_arith_try(
     cleanup: Option<&Expr>,
     position: Option<osprey_ast::Position>,
     site_ops: &osprey_types::HandlerSite,
+    last: bool,
 ) -> Result<Value> {
     if local_try::can_lower_locally(cg, osprey_ast::ARITH_EFFECT, body, DEFAULT_INSTANCE) {
-        let run = |cg: &mut Codegen| local_try::gen_local_try(cg, body, site_ops);
+        let run = |cg: &mut Codegen| {
+            cg.tail.position.last = last;
+            local_try::gen_local_try(cg, body, site_ops)
+        };
         return match cleanup {
             Some(cleanup)
                 if !local_try::body_has_outer_control(cg, body)
                     && !crate::arc::program_has_control(cg) =>
             {
                 let result = run(cg)?;
-                drop(crate::expr::gen_body(cg, cleanup)?);
+                abort_try::run_after_answer(cg, Cleanup::inline(Some(cleanup), last))?;
                 Ok(result)
             }
-            Some(cleanup) => abort_try::gen_abort_try(cg, body, Some(cleanup), position, site_ops),
+            Some(_) => abort_try::gen_abort_try(cg, body, cleanup, position, site_ops, last),
             None => run(cg),
         };
     }
-    abort_try::gen_abort_try(cg, body, cleanup, position, site_ops)
+    abort_try::gen_abort_try(cg, body, cleanup, position, site_ops, last)
 }
 
 /// Emit the arm with its captured environment followed by the operation's

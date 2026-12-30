@@ -16,32 +16,63 @@ use crate::llty::{LType, Value};
 use osprey_ast::{AstNode, Expr, Program, Stmt};
 use std::collections::{HashMap, HashSet};
 
+/// What a function does by itself, and which functions it calls.
+#[derive(Default)]
+struct Reach {
+    blocks: bool,
+    /// It has a `finally`, or calls a function value, which may have one.
+    asks: bool,
+    calls: HashSet<String>,
+}
+
 /// Scan `program` once before emitting functions: detect any `spawn(deadline: …)`
 /// and, when present, mark every function that can reach a blocking channel or
 /// fiber primitive (`select`, `await`, `recv`, `send`) or a handler turn so
 /// even a bounded wait carries `%__ctx` and aborts on worker deadline expiry.
+/// Marks those that ask whether a timed worker answers with their value too
+/// ([`super::answer`]).
 pub(crate) fn record_deadlines(cg: &mut Codegen, program: &Program) {
     let has_timed = program.statements.iter().any(stmt_has_timed_spawn);
     cg.abort_mod.has_timed_spawn = has_timed;
     if !has_timed {
         return;
     }
-    let mut direct = HashSet::new();
-    let mut callers: HashMap<String, Vec<String>> = HashMap::new();
+    let mut functions = HashMap::new();
     for stmt in &program.statements {
-        collect_fn_blocking(stmt, &mut direct, &mut callers);
+        collect_functions(stmt, &mut functions);
     }
-    let mut stack: Vec<String> = direct.iter().cloned().collect();
+    // Any other name that is called is a parameter's or a local's.
+    let known: HashSet<String> = functions.keys().cloned().collect();
+    for reach in functions.values_mut() {
+        reach.asks |= reach.calls.iter().any(|name| {
+            !known.contains(name) && osprey_types::builtin_function_type(name).is_none()
+        });
+    }
+    cg.abort_mod.blocking_fns = reaching(&functions, |reach| reach.blocks);
+    cg.abort_mod.asking_fns = reaching(&functions, |reach| reach.asks);
+}
+
+type Functions = HashMap<String, Reach>;
+
+/// The functions that do what `does` asks, themselves or through one they call.
+fn reaching(functions: &Functions, does: impl Fn(&Reach) -> bool) -> HashSet<String> {
+    let mut callers: HashMap<&str, Vec<&str>> = HashMap::new();
+    for (name, reach) in functions {
+        for callee in &reach.calls {
+            callers.entry(callee).or_default().push(name);
+        }
+    }
+    let direct = functions.iter().filter(|(_, reach)| does(reach));
+    let mut found: HashSet<String> = direct.map(|(name, _)| name.clone()).collect();
+    let mut stack: Vec<String> = found.iter().cloned().collect();
     while let Some(callee) = stack.pop() {
-        if let Some(parents) = callers.get(&callee) {
-            for parent in parents {
-                if direct.insert(parent.clone()) {
-                    stack.push(parent.clone());
-                }
+        for parent in callers.get(callee.as_str()).into_iter().flatten() {
+            if found.insert((*parent).to_owned()) {
+                stack.push((*parent).to_owned());
             }
         }
     }
-    cg.abort_mod.blocking_fns = direct;
+    found
 }
 
 fn stmt_has_timed_spawn(stmt: &Stmt) -> bool {
@@ -92,57 +123,51 @@ fn expr_has_timed_spawn(expr: &Expr) -> bool {
     found
 }
 
-fn collect_fn_blocking(
-    stmt: &Stmt,
-    direct: &mut HashSet<String>,
-    callers: &mut HashMap<String, Vec<String>>,
-) {
-    if let Stmt::Function { name, body, .. } = stmt {
-        let mut has_blocking = false;
-        let mut calls = HashSet::new();
-        scan_expr_blocking(body, &mut has_blocking, &mut calls);
-        if has_blocking {
-            let _ = direct.insert(name.clone());
-        }
-        for callee in calls {
-            callers.entry(callee).or_default().push(name.clone());
-        }
+fn collect_functions(stmt: &Stmt, functions: &mut Functions) {
+    if let Stmt::Function {
+        name,
+        parameters,
+        body,
+        ..
+    } = stmt
+    {
+        let mut reach = Reach::default();
+        scan(AstNode::Expression(body), &mut reach);
+        reach.asks |= parameters.iter().any(|one| reach.calls.contains(&one.name));
+        drop(functions.insert(name.clone(), reach));
         return;
     }
     AstNode::Statement(stmt).for_each_child(|child| {
         if let AstNode::Statement(inner) = child {
-            collect_fn_blocking(inner, direct, callers);
+            collect_functions(inner, functions);
         }
     });
 }
 
-fn scan_expr_blocking(expr: &Expr, has_blocking: &mut bool, calls: &mut HashSet<String>) {
-    match expr {
-        Expr::Select { .. }
-        | Expr::Await(_)
-        | Expr::Recv(_)
-        | Expr::Send { .. }
-        | Expr::Perform { .. } => {
-            *has_blocking = true;
-        }
-        Expr::Call { function, .. } => {
-            if let Expr::Identifier(name) = function.as_ref() {
-                let _ = calls.insert(name.clone());
+fn scan(node: AstNode<'_>, reach: &mut Reach) {
+    match node {
+        AstNode::Expression(
+            Expr::Select { .. }
+            | Expr::Await(_)
+            | Expr::Recv(_)
+            | Expr::Send { .. }
+            | Expr::Perform { .. },
+        ) => reach.blocks = true,
+        AstNode::Expression(
+            Expr::Handler {
+                finally: Some(_), ..
+            }
+            | Expr::MethodCall { .. },
+        ) => reach.asks = true,
+        AstNode::Expression(Expr::Call { function, .. }) => {
+            match crate::expr::unapplied(function) {
+                Expr::Identifier(name) => _ = reach.calls.insert(name.clone()),
+                _ => reach.asks = true,
             }
         }
         _ => {}
     }
-    AstNode::Expression(expr).for_each_child(|child| match child {
-        AstNode::Expression(e) => scan_expr_blocking(e, has_blocking, calls),
-        AstNode::Statement(s) => scan_stmt_blocking(s, has_blocking, calls),
-    });
-}
-
-fn scan_stmt_blocking(stmt: &Stmt, has_blocking: &mut bool, calls: &mut HashSet<String>) {
-    AstNode::Statement(stmt).for_each_child(|child| match child {
-        AstNode::Expression(e) => scan_expr_blocking(e, has_blocking, calls),
-        AstNode::Statement(s) => scan_stmt_blocking(s, has_blocking, calls),
-    });
+    node.for_each_child(|child| scan(child, reach));
 }
 
 /// True when `name` may diverge or run a blocking primitive in a program that
@@ -311,7 +336,11 @@ fn restore_wasm_abort_ctx(cg: &mut Codegen, saved: Option<&SavedWasmAbortCtx>) {
 pub(crate) fn emit_timed_thunk_body(cg: &mut Codegen, e: &Expr) -> Result<Value> {
     let wasm_saved = save_wasm_abort_ctx(cg);
     let abort_lbl = cg.fresh_label();
-    let (v, slots) = landing_at(cg, &abort_lbl, |cg| crate::expr::gen_body(cg, e))?;
+    super::answer::always(cg);
+    let (v, slots) = landing_at(cg, &abort_lbl, |cg| {
+        cg.tail.position.last = true;
+        crate::expr::gen_body(cg, e)
+    })?;
     let slots = 0..slots.end;
     if v.is_never() {
         cg.emit("unreachable");

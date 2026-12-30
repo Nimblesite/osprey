@@ -7,7 +7,7 @@
 //! ownership, debug (`-O0`), and wasm32. [GC-ARC-PERCEUS]
 
 use super::scan::{callee_ident, match_call_args, scan_self_tail};
-use super::unwrap_block;
+use super::{unwrap_block, TailPosition};
 use crate::builder::{Codegen, ParamSig};
 use crate::error::Result;
 use crate::expr::gen_expr;
@@ -19,8 +19,8 @@ use osprey_ast::{Expr, NamedArgument, Parameter};
 #[derive(Default)]
 pub(crate) struct TailState {
     pub(crate) active: Option<SelfTailLoop>,
-    pub(crate) position: bool,
-    pub(crate) arm_position: bool,
+    pub(crate) position: TailPosition,
+    pub(crate) arm_position: TailPosition,
     pub(crate) jumped: bool,
     pub(crate) owned_inserts: super::accumulator::OwnedInserts,
     pub(crate) append_fold: Option<super::accumulator::AppendFold>,
@@ -314,8 +314,8 @@ fn enter_loop_header(cg: &mut Codegen, prep: PreparedSelfTco) -> SelfTailLoop {
     };
     cg.tail = TailState {
         active: Some(state.clone()),
-        position: true,
-        arm_position: false,
+        position: TailPosition::body(cg),
+        arm_position: TailPosition::default(),
         jumped: false,
         owned_inserts: std::mem::take(&mut cg.tail.owned_inserts),
         append_fold: None,

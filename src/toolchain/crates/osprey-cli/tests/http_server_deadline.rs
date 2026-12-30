@@ -32,8 +32,22 @@ fn reply(status: int, body: string) -> HttpResponse = HttpResponse {
     partialBody: body
 }
 
+effect Stop { control abort stop: fn(string) -> never }
+
+fn ready() -> HttpResponse = {
+    handle Stop {
+        stop why => reply(500, why)
+        finally => {
+            sleep(150)
+            print("cleanup:ready")
+        }
+    }
+    reply(200, "in-time")
+}
+
 fn route(method: string, path: string, _headers: string, _body: string) -> HttpResponse = {
     match path {
+        "/ready" => ready()
         "/ok" => reply(200, "fast:${method}")
         "/app503" => reply(503, "custom-busy")
         "/spin" => {
@@ -100,6 +114,8 @@ fn main() = {
                     print("sleep_ms=${sleepMs}")
                     let r5 = fetch(port, "/extern")
                     print("extern=${r5}")
+                    let r7 = fetch(port, "/ready")
+                    print("ready=${r7}")
                     let r6 = fetch(port, "/ok")
                     print("after=${r6}")
                 }
@@ -227,6 +243,9 @@ fn timed_http_server_enforces_deadline_cleanup_and_arc_safety_in_default() -> st
             lines.contains(&"extern=503:Service Unavailable"),
             "{memory}: {stdout}"
         );
+        // Its answer is ready before the deadline, and the `finally` ends after it.
+        assert!(lines.contains(&"ready=200:in-time"), "{memory}: {stdout}");
+        assert!(lines.contains(&"cleanup:ready"), "{memory}: {stdout}");
         assert!(lines.contains(&"after=200:fast:GET"), "{memory}: {stdout}");
         assert_eq!(
             lines.iter().filter(|&&l| l == "cleanup:spin").count(),

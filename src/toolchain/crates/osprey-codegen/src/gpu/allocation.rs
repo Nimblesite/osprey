@@ -216,7 +216,7 @@ fn emit_combinator_unwind(
     let is_ours = cg.emit_reg(format!("icmp eq i64 {tgt}, {}", op.id));
     let outer_lbl = cg.open_guard(&is_ours);
     cg.emit(format!("store i64 0, {tgt_p}"));
-    let err = build_arith_failure(cg, &op.ctx_p, inner, Cleanup::None)?;
+    let err = build_arith_failure(cg, &op.ctx_p, inner, Cleanup::inline(None, false))?;
     let from_err = cg.snapshot_to(done);
     cg.start_block(&outer_lbl);
     branch_to_outer_abort(cg, &op.ctx_p);

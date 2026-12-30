@@ -32,7 +32,7 @@ pub(crate) fn try_spine(
     function: &Expr,
     arguments: &[Expr],
     named: &[NamedArgument],
-    is_tail: bool,
+    is_tail: crate::tco::TailPosition,
 ) -> Result<Option<Value>> {
     let Some(Spine {
         head,
@@ -133,7 +133,7 @@ pub(crate) fn apply_groups(
     body: &Expr,
     groups: &mut Groups<'_>,
 ) -> Result<Value> {
-    let is_tail = std::mem::replace(&mut cg.tail.position, false);
+    let is_tail = std::mem::take(&mut cg.tail.position);
     if groups.is_empty() {
         cg.tail.position = is_tail;
         return gen_expr(cg, body);
@@ -171,7 +171,7 @@ fn apply_lambda_group(
     body: &Expr,
     position: Option<Position>,
     groups: &mut Groups<'_>,
-    is_tail: bool,
+    is_tail: crate::tco::TailPosition,
 ) -> Result<Value> {
     let Some((group, rest)) = groups.remaining.split_first() else {
         cg.tail.position = is_tail;

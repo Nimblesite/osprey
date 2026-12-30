@@ -284,7 +284,10 @@ pub(crate) fn wrap_c_closure_cell(cg: &mut Codegen, inner: &Value, builtin: &str
             _ => "i8*, i8*, i64, i64, i8*",
         };
         let die = ensure_ctx_die_fn(cg);
-        let call_instr = call_instr_for(inner_ret, "%fp", call_args);
+        let mut call_instr = call_instr_for(inner_ret, "%fp", call_args);
+        if allow_deadline {
+            call_instr.insert_str(0, &super::answer::answers_request(cg));
+        }
         let tail = ctx_checked_return(inner_ret, ret == "void", &call_instr, die, allow_deadline);
         cg.add_global(format!(
             "define internal {ret} @{thunk}({c_params}) #0 {{\n\

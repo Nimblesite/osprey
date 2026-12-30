@@ -97,6 +97,7 @@ fn emit_forwarder(cg: &mut Codegen, name: &str) -> Result<String> {
         arg_vals.push(Value::new(format!("%{reg}"), t.ty));
         params.push((t.ty, reg));
     }
+    crate::effects::ask(cg);
     let emitted = match crate::c_struct::emit_extern_call(cg, name, &arg_vals) {
         Ok(Some(rv)) => ret_as_sig(cg, rv, &sig),
         Ok(None) => emit_standard_forwarder_body(cg, name, &sig, &real_ret, &arg_vals),
@@ -139,6 +140,7 @@ fn emit_standard_forwarder_body(
         abi,
         crate::effects::FnAbortAbi::CtxParam | crate::effects::FnAbortAbi::WasmGlobal
     );
+    crate::effects::pass_answer(cg, name, true);
     let r = if matches!(
         abi,
         crate::effects::FnAbortAbi::ArithTag | crate::effects::FnAbortAbi::SwiftError

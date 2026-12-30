@@ -72,7 +72,7 @@ impl InlineLambda {
         &self,
         cg: &mut Codegen,
         arg_values: Vec<Value>,
-        is_tail: bool,
+        is_tail: crate::tco::TailPosition,
     ) -> Result<Value> {
         let saved_prog = std::mem::replace(&mut cg.prog, self.caller_prog.clone());
         let saved_app = cg.application_caller.take();
@@ -97,7 +97,7 @@ impl InlineLambda {
         &self,
         cg: &mut Codegen,
         arg_values: Vec<Value>,
-        is_tail: bool,
+        is_tail: crate::tco::TailPosition,
     ) -> Result<Value> {
         cg.with_file_scope(|cg| {
             cg.cell_vars = crate::effects::captured_mut_vars(&self.body);
@@ -111,7 +111,7 @@ impl InlineLambda {
                 self.sig.as_ref(),
                 self.position,
             );
-            cg.tail.position = false;
+            cg.tail.position = crate::tco::TailPosition::default();
             out
         })
     }

@@ -90,6 +90,7 @@ pub(crate) fn specialize(
     parameters: &[Parameter],
     body: &Expr,
     args: &[&Expr],
+    last: bool,
 ) -> Result<Value> {
     if parameters.len() != args.len() {
         return Err(CodegenError::invalid(format!(
@@ -109,16 +110,18 @@ pub(crate) fn specialize(
             })
             .collect::<Result<Vec<_>>>()
     })?;
-    specialize_values(cg, name, parameters, body, values)
+    specialize_values(cg, name, parameters, body, values, last)
 }
 
 /// Reuse an instantiation after the caller has normalized its argument values.
+/// `last` says that a timed worker may answer with its value [ERR-DEADLINE].
 pub(crate) fn specialize_values(
     cg: &mut Codegen,
     name: &str,
     parameters: &[Parameter],
     body: &Expr,
     values: Vec<Value>,
+    last: bool,
 ) -> Result<Value> {
     let values = crate::anybox::erased_arguments(cg, parameters, values)?;
     let values = arguments::at_declared(cg, name, values)?;
@@ -133,6 +136,7 @@ pub(crate) fn specialize_values(
         Some(existing) => existing,
         None => emit(cg, name, key, parameters, body, &values)?,
     };
+    crate::effects::pass_answer(cg, name, last);
     call(cg, &target, values)
 }
 
@@ -428,6 +432,7 @@ fn lower_body(
     // and the read after the `handle` sees the initial value
     // ([EFFECTS-HANDLER-STATE]).
     cg.cell_vars = crate::effects::captured_mut_vars(body);
+    crate::effects::ask_in(cg, name);
     let tco_in = crate::tco::SelfTcoInput {
         name,
         parameters,
@@ -451,7 +456,7 @@ fn lower_body(
         }
         _ => {}
     }
-    cg.tail.position = true;
+    cg.tail.position = crate::tco::TailPosition::body(cg);
     let result = crate::closure::lower_fn_body(cg, body, Some(sig));
     cg.tail = crate::tco::TailState::default();
     result

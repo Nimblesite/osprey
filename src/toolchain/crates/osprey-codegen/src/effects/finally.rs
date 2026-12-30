@@ -18,6 +18,7 @@ pub(super) fn guarded(
     cg: &mut Codegen,
     cleanup: &Expr,
     position: Option<Position>,
+    last: bool,
     activation: impl FnOnce(&mut Codegen) -> Result<Value>,
 ) -> Result<Value> {
     push_cleanup(cg, cleanup, position)?;
@@ -35,7 +36,7 @@ pub(super) fn guarded(
     let escaped = crate::listlit::escaping(cg, answer);
     crate::arc::detach_or_retain(cg, &escaped);
     crate::arc::pop_frame(cg);
-    super::run_cleanup_guarding(cg, super::Cleanup::Runtime, &escaped)?;
+    super::run_cleanup_guarding(cg, super::Cleanup::runtime(last), &escaped)?;
     let done = cg.fresh_label();
     cg.emit(format!("br label %{done}"));
     unwind_guarded(cg, &unwind, slots)?;
@@ -48,7 +49,7 @@ fn unwind_guarded(cg: &mut Codegen, unwind: &str, slots: std::ops::Range<usize>)
     cg.start_block(unwind);
     crate::arc::release_slot_range(cg, slots);
     let ctx_p = super::ctx_struct_ptr(cg);
-    super::forward_outer_abort(cg, &ctx_p, super::Cleanup::Runtime)
+    super::forward_outer_abort(cg, &ctx_p, super::Cleanup::runtime(false))
 }
 
 /// Push `cleanup` onto the runtime finalizer stack so coroutine abandonment

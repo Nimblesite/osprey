@@ -389,7 +389,7 @@ fn checked_arith_operands(cg: &mut Codegen, arguments: &[Expr]) -> Result<(Value
             "checked arithmetic expects two operands",
         ));
     };
-    let saved_tail = std::mem::replace(&mut cg.tail.arm_position, false);
+    let saved_tail = std::mem::take(&mut cg.tail.arm_position);
     let pair = (|| {
         let left = crate::expr::gen_expr(cg, left_expr)?;
         let right = crate::expr::gen_expr(cg, right_expr)?;

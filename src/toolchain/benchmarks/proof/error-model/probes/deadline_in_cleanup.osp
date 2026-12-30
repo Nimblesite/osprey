@@ -1,6 +1,6 @@
-// [CANCEL-FINALLY] a cleanup runs whole. The first `late` is what the compiler does today, not what the spec says: by the table in
-// [ERR-DEADLINE] the result survives, so `5` (#992, open). [ERR-DEADLINE] a wait longer than what is left ends at the deadline
-// [PROBE-EXPECT] run: cleaned\nlate\nlate, early
+// [CANCEL-FINALLY] a cleanup runs whole, and [ERR-DEADLINE] a result that was ready before it survives it (#992). A wait
+// longer than what is left ends at the deadline
+// [PROBE-EXPECT] run: cleaned\nSuccess(5)\nlate, early
 fn cleaned(n) = try {
     n
 } finally {

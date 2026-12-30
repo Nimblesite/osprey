@@ -1,0 +1,197 @@
+// A result that is ready before the deadline survives a `finally` that ends
+// after it [ERR-DEADLINE]: "Commit a normal return at tick 9, finish cleanup at
+// tick 10 | The result survives cleanup". Work after the `finally` still has to
+// end in time, and every `finally` runs whole [CANCEL-FINALLY].
+
+effect Trail
+    note : string => Unit
+
+effect Stop
+    control abort stop : string => never
+
+say m = perform Trail.note m
+
+slow name =
+    sleep 300
+    say name
+
+text r = match r
+    Success value => "in time ${value}"
+    Error _ => "late"
+
+typed : int -> Result<int, ArithFault>
+typed n =
+    try
+        n
+    finally
+        slow "typed"
+
+open n =
+    try
+        n
+    finally
+        slow "open"
+
+divides : (int, int) -> Result<int, ArithFault>
+divides (n, by) =
+    try
+        intDiv (n, by)
+    finally
+        slow "divides"
+
+outer n =
+    try
+        typed n
+    finally
+        say "outer"
+
+both n =
+    try
+        divides (n, 0)
+    finally
+        slow "both"
+
+byMatch n = match n
+    0 => typed 10
+    _ =>
+        more = wrapAdd (n, 1)
+        typed more
+
+bySecond n = byMatch n
+
+byRecursion : int -> Result<int, ArithFault>
+byRecursion n = match n
+    0 => typed 7
+    _ => byRecursion (wrapSub (n, 1))
+
+even : int -> Result<int, ArithFault>
+even n = match n
+    0 => typed 1
+    _ => odd (wrapSub (n, 1))
+
+odd : int -> Result<int, ArithFault>
+odd n = match n
+    0 => typed 2
+    _ => even (wrapSub (n, 1))
+
+stops now =
+    handle Stop
+        stop why => "stopped ${why}"
+        finally => slow "handle"
+    if now => perform Stop.stop "early" else "went on"
+
+hears n =
+    handle Trail
+        note m => say "<${m}>"
+        finally => slow "hears"
+    say "${n}"
+    n
+
+within n =
+    handle Trail
+        note m => say "[${m}]"
+    typed n
+
+applied n =
+    run = \m => typed m
+    run n
+
+within200 work = text (await (spawn (deadline: 200) (work ())))
+
+tooSlow n =
+    try
+        sleep 300
+        n
+    finally
+        slow "too slow"
+
+worksOn n =
+    ready = typed n
+    sleep 300
+    say "never"
+    ready
+
+inHandle n =
+    handle Stop
+        stop _why => Success(value = 0)
+        finally => say "handle"
+    ready = typed n
+    sleep 300
+    ready
+
+checkTry () =
+    mut trail = ""
+    handle Trail
+        note m =>
+            trail := "${trail}${m};"
+    expect (text (await (spawn (deadline: 200) (typed 5)))) "in time Success(5)"
+    expect (text (await (spawn (deadline: 200) (open "text")))) "in time Success(text)"
+    expect (text (await (spawn (deadline: 200) (open [1, 2])))) "in time Success([1, 2])"
+    expect trail "typed;open;open;"
+
+checkNested () =
+    mut trail = ""
+    handle Trail
+        note m =>
+            trail := "${trail}${m};"
+    expect (text (await (spawn (deadline: 200) (outer 5)))) "in time Success(Success(5))"
+    expect trail "typed;outer;"
+
+checkFault () =
+    mut trail = ""
+    handle Trail
+        note m =>
+            trail := "${trail}${m};"
+    expect (text (await (spawn (deadline: 200) (divides (6, 2))))) "in time Success(3)"
+    expect (text (await (spawn (deadline: 200) (divides (6, 0))))) "in time Error({ kind: DivideByZero })"
+    expect (text (await (spawn (deadline: 200) (both 6)))) "in time Success(Error({ kind: DivideByZero }))"
+    expect trail "divides;divides;divides;both;"
+
+checkCalls () =
+    mut trail = ""
+    handle Trail
+        note m =>
+            trail := "${trail}${m};"
+    expect (text (await (spawn (deadline: 200) (bySecond 0)))) "in time Success(10)"
+    expect (text (await (spawn (deadline: 200) (bySecond 4)))) "in time Success(5)"
+    expect (text (await (spawn (deadline: 200) (byRecursion 3)))) "in time Success(7)"
+    expect (text (await (spawn (deadline: 200) (even 3)))) "in time Success(2)"
+    expect (text (await (spawn (deadline: 200) (applied 6)))) "in time Success(6)"
+    expect trail "typed;typed;typed;typed;typed;"
+
+checkValues () =
+    mut trail = ""
+    handle Trail
+        note m =>
+            trail := "${trail}${m};"
+    expect (within200 (\() => typed 1)) "in time Success(1)"
+    expect trail "typed;"
+
+checkHandle () =
+    mut trail = ""
+    handle Trail
+        note m =>
+            trail := "${trail}${m};"
+    expect (text (await (spawn (deadline: 200) (stops true)))) "in time stopped early"
+    expect (text (await (spawn (deadline: 200) (stops false)))) "in time went on"
+    expect (text (await (spawn (deadline: 200) (hears 8)))) "in time 8"
+    expect (text (await (spawn (deadline: 200) (within 9)))) "in time Success(9)"
+    expect trail "handle;handle;<8>;hears;[typed];"
+
+checkLate () =
+    mut trail = ""
+    handle Trail
+        note m =>
+            trail := "${trail}${m};"
+    expect (text (await (spawn (deadline: 200) (tooSlow 5)))) "late"
+    expect (text (await (spawn (deadline: 200) (worksOn 5)))) "late"
+    expect (text (await (spawn (deadline: 200) (inHandle 5)))) "late"
+    expect trail "too slow;typed;typed;handle;"
+
+test "a result that a try has ready survives its finally" checkTry
+test "it survives two of them" checkNested
+test "so does a fault that is ready in time" checkFault
+test "a function called last keeps its result too" checkCalls
+test "so does a function value" checkValues
+test "so does a handle with a finally" checkHandle
+test "what ends after the deadline is late" checkLate

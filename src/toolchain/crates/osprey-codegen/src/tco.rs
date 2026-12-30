@@ -8,10 +8,12 @@
 pub(crate) mod accumulator;
 mod arith;
 mod fast_span;
+mod position;
 pub(crate) mod remainder;
 mod scan;
 mod self_loop;
 pub(crate) use arith::{record_arith_summary, unwrap_block, ArithSummaries};
+pub(crate) use position::TailPosition;
 pub(crate) use self_loop::{
     try_emit_self_tail_jump, try_lower_self_tco, SelfTcoInput, SelfTcoOutcome, TailState,
 };

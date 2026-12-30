@@ -114,7 +114,7 @@ fn try_inline_caller(
     name: &str,
     args: &[Expr],
     named: &[NamedArgument],
-    is_tail: bool,
+    is_tail: crate::tco::TailPosition,
 ) -> Result<Option<Value>> {
     let lambdas = lambda_positions(args);
     let recorded = cg.small_fns.callers.get(name).cloned();
@@ -144,7 +144,7 @@ fn lower_in_place(
     (params, body): &Definition,
     args: &[Expr],
     named: &[NamedArgument],
-    is_tail: bool,
+    is_tail: crate::tco::TailPosition,
 ) -> Result<Option<Value>> {
     let lowered = super::lower_inline_args(cg, name, params, body, args, named)?;
     super::inline_body(cg, name, params, body, lowered, &[], is_tail).map(Some)
@@ -157,7 +157,7 @@ pub(crate) fn try_inline(
     name: &str,
     args: &[Expr],
     named: &[NamedArgument],
-    is_tail: bool,
+    is_tail: crate::tco::TailPosition,
 ) -> Result<Option<Value>> {
     if cg.emits_debug_info() || cg.coverage.is_some() || cg.inlining.contains(name) {
         return Ok(None);

@@ -88,6 +88,7 @@ fn emit_function_body(
         return Ok(());
     }
     let pure_cell = cg.ownership.pure_cell_fns.contains(name);
+    crate::effects::ask_in(cg, name);
     let tco_in = crate::tco::SelfTcoInput {
         name,
         parameters,
@@ -116,7 +117,7 @@ fn emit_function_body(
         }
         _ => {}
     }
-    cg.tail.position = true;
+    cg.tail.position = crate::tco::TailPosition::body(cg);
     let body_val =
         crate::arc::with_elided_cell_pin(cg, pure_cell, |cg| gen_fn_body(cg, name, body))?;
     let jumped_all = cg.tail.jumped;

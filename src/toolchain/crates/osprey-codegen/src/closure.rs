@@ -298,12 +298,14 @@ pub(crate) fn cell_call_exprs(
     sig: &FnSig,
     exprs: &[&Expr],
 ) -> Result<Value> {
+    let place = std::mem::take(&mut cg.tail.position);
     let mut vals = Vec::with_capacity(exprs.len());
     for e in exprs {
         let v = gen_expr(cg, e)?;
         crate::arc::share_cell_argument(cg, e, &v);
         vals.push(v);
     }
+    cg.tail.position = place;
     cell_call_values(cg, handle, sig, vals)
 }
 
@@ -339,6 +341,8 @@ pub(crate) fn cell_call(
     }
     args.push(format!("i8* {handle}"));
     args.extend_from_slice(typed_args);
+    let place = std::mem::take(&mut cg.tail.position);
+    crate::effects::pass_answer_to_value(cg, place.last);
     let r = cg.emit_reg(format!("call {ret_spelling} {fp}({})", args.join(", ")));
     crate::effects::check_after_call(cg);
     let v = returned(r, sig);
@@ -399,6 +403,8 @@ fn spelling_with_env(cg: &Codegen, sig: &FnSig) -> (String, String) {
 /// discipline.
 fn closure_return(cg: &mut Codegen, body: &Expr, sig: &FnSig) -> Result<()> {
     let discarded = sig.5.as_ref() == Some(&osprey_types::Type::unit());
+    crate::effects::ask(cg);
+    cg.tail.position = crate::tco::TailPosition::body(cg).inside();
     let bv = cg.discarding(discarded, |cg| crate::expr::gen_body(cg, body))?;
     crate::iter::reject_escape(cg, &bv)?;
     ret_as_sig(cg, bv, sig)

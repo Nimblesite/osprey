@@ -35,7 +35,6 @@ The code was wrong in these places:
 - `spawn` of a handler value that changes a local `mut` does not build: [#987](https://github.com/Nimblesite/osprey/issues/987).
 - Awaiting a fiber twice leaks its value under ownership: [#988](https://github.com/Nimblesite/osprey/issues/988).
 - A lint tells you to remove a `-> None` that changes the output: [#989](https://github.com/Nimblesite/osprey/issues/989).
-- A result that was ready before its deadline is lost when its `finally` ends after it: [#992](https://github.com/Nimblesite/osprey/issues/992). Open: the spec's table says that it survives.
 - A shared handler lost updates between fibers, against [EFFECTS-FIBER-PERFORM]. It was fixed before the claims were deleted, and `LogicalTurn.lean` describes the fix.
 
 The specs were stale in two places, now fixed: [STAGE-WASM] and [MULTI-WASM] said that `abort` does not build for wasm32 and the library targets, and [GPU-DEVICE-FAULT] said that the program aborts after a fault on a device.
@@ -419,7 +418,7 @@ These 186 claims were about handwritten models in `src/toolchain/benchmarks/proo
 | `active_service_preserves_single_copy`, `single_resume_deadline_service_bound` | about a design that is not in force | [MULTI-DEFERRED] | many_refused | about copies of a continuation |
 | `expired_wait_is_zero`, `clamped_wait_within_remaining`, `clamped_wake_bounded_by_deadline`, `unclamped_wait_exceeds_bound` | right, and the compiler does it | [ERR-DEADLINE] | deadline_in_cleanup, wait_nobody_wakes | a wait of 20 s with 60 ms left ends at the deadline. `wait_rules.lean` generates the length of a wait |
 | `expired_finishes_within_service_bound`, `runtime_single_resume_service_bound`, `expired_can_starve` | assumes what the code doesn't check | [ERR-DEADLINE] |  | each bounds the time if every step takes at most a given time. Nothing checks that, and the spec promises no such bound |
-| `committed_return_service_bound` | open: spec and claim agree, the compiler doesn't | [ERR-DEADLINE] | deadline_in_cleanup | the claim: a value that was ready in time survives finalizers that end late, as the table in [ERR-DEADLINE] says. The compiler commits after the `finally` and answers `DeadlineExceeded`. [CANCEL-FINALLY] shields a cleanup and doesn't say when the value is committed. OPEN BUG ([#992](https://github.com/Nimblesite/osprey/issues/992)): the owner decides which one is meant |
+| `committed_return_service_bound` | right, and the compiler does it | [ERR-DEADLINE] | deadline_in_cleanup, `deadline_result_ready.test.osp`, `http_server_deadline` | a value that was ready in time survives finalizers that end late: the compiler commits it before the `finally` ([#992](https://github.com/Nimblesite/osprey/issues/992)). About a model of it: the theorem itself counts for nothing |
 
 ### FiberDeadlock.lean
 
