@@ -2,11 +2,7 @@
 // diagnostic on its test, cleared when it runs again or its file goes away.
 
 import * as vscode from "vscode";
-import {
-  skipReportFor,
-  type LeafOutcome,
-  type SkipReport,
-} from "./test-explorer-parse";
+import { skipReportFor, type LeafOutcome, type SkipReport } from "./test-explorer-parse";
 
 const SKIP_DIAGNOSTIC_CODE = "test-skipped";
 
@@ -60,10 +56,7 @@ function skipWarningDiagnostic(
   return diagnostic;
 }
 
-export function publishSkipState(
-  leaf: vscode.TestItem,
-  outcome: LeafOutcome,
-): void {
+export function publishSkipState(leaf: vscode.TestItem, outcome: LeafOutcome): void {
   const uri = leaf.uri;
   if (uri === undefined) {
     return;

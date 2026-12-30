@@ -11,12 +11,7 @@
 
 import * as assert from "assert";
 import * as vscode from "vscode";
-import {
-  isBreakpointVerified,
-  isSessionLive,
-  lastStop,
-  normDebugPath,
-} from "./dap-tracker";
+import { isBreakpointVerified, isSessionLive, lastStop, normDebugPath } from "./dap-tracker";
 import { testDeadline } from "./osprey-test-env";
 
 /** A source breakpoint: a bare 1-based line, or a line with a hit condition. */
@@ -75,20 +70,14 @@ export async function stopActiveDebugSession(): Promise<void> {
   }
 }
 
-export function setSourceBreakpoints(
-  filePath: string,
-  specs: BreakpointSpec[],
-): void {
+export function setSourceBreakpoints(filePath: string, specs: BreakpointSpec[]): void {
   clearDebugBreakpoints();
   vscode.debug.addBreakpoints(
     specs.map((spec) => {
       const line = typeof spec === "number" ? spec : spec.line;
       const condition = typeof spec === "number" ? undefined : spec.condition;
       return new vscode.SourceBreakpoint(
-        new vscode.Location(
-          vscode.Uri.file(filePath),
-          new vscode.Position(line - 1, 0),
-        ),
+        new vscode.Location(vscode.Uri.file(filePath), new vscode.Position(line - 1, 0)),
         true,
         condition,
       );
@@ -119,8 +108,7 @@ export async function waitForDebugSessionEnd(
   const started = Date.now();
   while (Date.now() - started < timeoutMs) {
     const active = vscode.debug.activeDebugSession;
-    const activeGone =
-      !active || (sessionId !== undefined && active.id !== sessionId);
+    const activeGone = !active || (sessionId !== undefined && active.id !== sessionId);
     const trackerGone = sessionId === undefined || !isSessionLive(sessionId);
     if (activeGone && trackerGone) {
       return;
@@ -145,9 +133,7 @@ export async function getScopes(
   session: vscode.DebugSession,
   frameId: number,
 ): Promise<{ scopes: DapScope[] }> {
-  return session.customRequest("scopes", { frameId }) as Promise<{
-    scopes: DapScope[];
-  }>;
+  return session.customRequest("scopes", { frameId }) as Promise<{ scopes: DapScope[] }>;
 }
 
 export async function getVariables(
@@ -165,29 +151,19 @@ export async function evaluate(
   frameId: number,
   context: "watch" | "repl" | "hover" = "watch",
 ): Promise<{ result: string; type?: string; variablesReference: number }> {
-  return session.customRequest("evaluate", {
-    expression,
-    frameId,
-    context,
-  }) as Promise<{
+  return session.customRequest("evaluate", { expression, frameId, context }) as Promise<{
     result: string;
     type?: string;
     variablesReference: number;
   }>;
 }
 
-export const stepOver = (
-  session: vscode.DebugSession,
-  threadId: number,
-): Thenable<unknown> => session.customRequest("next", { threadId });
-export const stepIn = (
-  session: vscode.DebugSession,
-  threadId: number,
-): Thenable<unknown> => session.customRequest("stepIn", { threadId });
-export const stepOut = (
-  session: vscode.DebugSession,
-  threadId: number,
-): Thenable<unknown> => session.customRequest("stepOut", { threadId });
+export const stepOver = (session: vscode.DebugSession, threadId: number): Thenable<unknown> =>
+  session.customRequest("next", { threadId });
+export const stepIn = (session: vscode.DebugSession, threadId: number): Thenable<unknown> =>
+  session.customRequest("stepIn", { threadId });
+export const stepOut = (session: vscode.DebugSession, threadId: number): Thenable<unknown> =>
+  session.customRequest("stepOut", { threadId });
 export const continueExecution = (
   session: vscode.DebugSession,
   threadId: number,
@@ -211,9 +187,7 @@ export async function findVariable(
   frameId: number,
   name: string,
 ): Promise<DapVariable | undefined> {
-  return (await readFrameVariables(session, frameId)).find(
-    (variable) => variable.name === name,
-  );
+  return (await readFrameVariables(session, frameId)).find((variable) => variable.name === name);
 }
 
 /** Wait until the adapter acknowledges a breakpoint at `filePath:line` as verified. */
@@ -230,9 +204,7 @@ export async function waitForBreakpointVerified(
     }
     await new Promise((resolve) => setTimeout(resolve, POLL_INTERVAL_MS));
   }
-  throw new Error(
-    `Breakpoint at ${filePath}:${line} was not verified within ${timeoutMs}ms`,
-  );
+  throw new Error(`Breakpoint at ${filePath}:${line} was not verified within ${timeoutMs}ms`);
 }
 
 /** Scaled grace for entry/non-source stops before accepting an unresolved frame. */
@@ -241,13 +213,7 @@ const SOURCE_RESOLVE_GRACE_MS = testDeadline(2_000);
 function topFrameResolved(stop: DapStop): boolean {
   const top = stop.stack.stackFrames[0];
   const path = top?.source?.path;
-  return (
-    path !== undefined &&
-    path !== "" &&
-    path !== "." &&
-    top !== undefined &&
-    top.line >= 1
-  );
+  return path !== undefined && path !== "" && path !== "." && top !== undefined && top.line >= 1;
 }
 
 async function stoppedThreadIds(
@@ -263,9 +229,7 @@ async function stoppedThreadIds(
   return (response.threads ?? []).map((thread) => thread.id);
 }
 
-async function readStop(
-  session: vscode.DebugSession,
-): Promise<DapStop | undefined> {
+async function readStop(session: vscode.DebugSession): Promise<DapStop | undefined> {
   const stopped = lastStop(session.id);
   if (!stopped) {
     return undefined;
@@ -298,11 +262,7 @@ export async function waitForStop(
       const reason = lastStop(session.id)?.reason;
       const expectResolved = reason === "breakpoint" || reason === "step";
       unresolved = stop && { stop, since: unresolved?.since ?? Date.now() };
-      if (
-        !expectResolved &&
-        unresolved &&
-        Date.now() - unresolved.since >= SOURCE_RESOLVE_GRACE_MS
-      ) {
+      if (!expectResolved && unresolved && Date.now() - unresolved.since >= SOURCE_RESOLVE_GRACE_MS) {
         return unresolved.stop;
       }
     } catch (error) {
@@ -313,9 +273,7 @@ export async function waitForStop(
   if (unresolved) {
     return unresolved.stop;
   }
-  throw new Error(
-    `Timed out waiting for the debuggee to stop after ${timeoutMs}ms (${lastError})`,
-  );
+  throw new Error(`Timed out waiting for the debuggee to stop after ${timeoutMs}ms (${lastError})`);
 }
 
 /** Accepts a substring, a RegExp, or a predicate to match a rendered value. */
@@ -408,9 +366,7 @@ export function assertCurrentLine(
 ): DapStackFrame {
   const top = stack.stackFrames[0];
   assert.ok(top, "expected at least one stack frame");
-  const frames = stack.stackFrames
-    .map((frame) => `${frame.name}:${frame.line}`)
-    .join(", ");
+  const frames = stack.stackFrames.map((frame) => `${frame.name}:${frame.line}`).join(", ");
   assert.strictEqual(
     top.line,
     expectedLine,

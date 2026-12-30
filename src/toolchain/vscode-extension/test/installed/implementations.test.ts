@@ -46,12 +46,7 @@ const COPIES: [string, string][] = [
   ["tensor_backends/generate", "tensor_backends/generate"],
   ["tensor_backends/train", "tensor_backends/train"],
   ["talon/backend/osprey.toml", "talon/backend/osprey.toml"],
-  ...["main.ospml", "api", "domain", "lib", "store"].map(
-    (part): [string, string] => [
-      `talon/backend/${part}`,
-      `talon/backend/${part}`,
-    ],
-  ),
+  ...["main.ospml", "api", "domain", "lib", "store"].map((part): [string, string] => [`talon/backend/${part}`, `talon/backend/${part}`]),
 ];
 
 const site = (
@@ -331,10 +326,7 @@ async function locationsAt(
           : [item.uri, item.range];
       // Cases name files with `/`, as the repository does on every platform.
       return describe(
-        path
-          .relative(workspace, fs.realpathSync(uri.fsPath))
-          .split(path.sep)
-          .join("/"),
+        path.relative(workspace, fs.realpathSync(uri.fsPath)).split(path.sep).join("/"),
         range,
       );
     })
@@ -423,11 +415,7 @@ suite("Installed VSIX: Go to Implementations on effects and operations", () => {
     assert.strictEqual(Object.keys(TENSOR_PERFORMS).length, 10);
     assert.strictEqual(Object.keys(STORE).length, 8);
     // Exact, so a case that stops matching its source cannot shrink the matrix unnoticed.
-    assert.strictEqual(
-      positive.length,
-      79,
-      `${positive.length} positive cases`,
-    );
+    assert.strictEqual(positive.length, 79, `${positive.length} positive cases`);
   });
 
   // Hover on gpu.osp's `zipWith` arm named `Tensor.zipWith`, but Go to

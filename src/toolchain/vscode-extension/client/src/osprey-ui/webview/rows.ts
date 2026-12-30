@@ -4,36 +4,15 @@
 // float must be finite and every count must stay inside the rows that follow it. A frame that
 // fails any check is refused whole, and the last good view stays (mirrors hosts/gpui/src/rows.rs).
 
-import {
-  SCENE_SHAPE,
-  SCENE_SHAPE_BYTES,
-  VIEW_ROW,
-  VIEW_ROW_BYTES,
-} from "../generated/native-abi.js";
+import { SCENE_SHAPE, SCENE_SHAPE_BYTES, VIEW_ROW, VIEW_ROW_BYTES } from "../generated/native-abi.js";
 
 /** Each `kind` number the frame may carry, by the number `native.td` and `view.ospml` give it. */
 const KIND_ROWS = [
-  [0, "column"],
-  [1, "line"],
-  [2, "label"],
-  [3, "press"],
-  [4, "entry"],
-  [5, "gap"],
-  [6, "scroll"],
-  [7, "layer"],
-  [8, "toggle"],
-  [9, "picker"],
-  [10, "choice"],
-  [11, "rule"],
-  [12, "image"],
-  [13, "canvas"],
-  [14, "editor"],
-  [15, "menu"],
-  [16, "sheet"],
+  [0, "column"], [1, "line"], [2, "label"], [3, "press"], [4, "entry"], [5, "gap"], [6, "scroll"],
+  [7, "layer"], [8, "toggle"], [9, "picker"], [10, "choice"], [11, "rule"], [12, "image"],
+  [13, "canvas"], [14, "editor"], [15, "menu"], [16, "sheet"],
   /** [NATIVE-SHM-NODES] One told value, a record of members and a list of items. */
-  [33, "field"],
-  [34, "record"],
-  [35, "list"],
+  [33, "field"], [34, "record"], [35, "list"],
 ] as const;
 
 /** One control's `kind`, in the order `native.td` and `view.ospml` number them. */
@@ -103,129 +82,35 @@ export type Step =
   | { readonly step: "move"; readonly to: Point }
   | { readonly step: "line"; readonly to: Point }
   | { readonly step: "curve"; readonly to: Point; readonly control: Point }
-  | {
-      readonly step: "cubic";
-      readonly to: Point;
-      readonly first: Point;
-      readonly second: Point;
-    }
-  | {
-      readonly step: "arc";
-      readonly radii: Point;
-      readonly rotation: number;
-      readonly large: boolean;
-      readonly sweep: boolean;
-      readonly to: Point;
-    }
-  | {
-      readonly step: "polygon";
-      readonly corners: readonly Point[];
-      readonly closed: boolean;
-    }
+  | { readonly step: "cubic"; readonly to: Point; readonly first: Point; readonly second: Point }
+  | { readonly step: "arc"; readonly radii: Point; readonly rotation: number; readonly large: boolean; readonly sweep: boolean; readonly to: Point }
+  | { readonly step: "polygon"; readonly corners: readonly Point[]; readonly closed: boolean }
   | { readonly step: "close" };
 
 /** Fill, or stroke with a width, bevel joins and an optional dash pattern. */
 export type Outline =
   | { readonly outline: "fill" }
-  | {
-      readonly outline: "stroke";
-      readonly width: number;
-      readonly bevel: boolean;
-      readonly dashes: readonly number[];
-    };
+  | { readonly outline: "stroke"; readonly width: number; readonly bevel: boolean; readonly dashes: readonly number[] };
 
 /** A float colour in the space the application gave it. */
 export type Tint =
-  | {
-      readonly space: "rgb";
-      readonly channels: readonly [number, number, number, number];
-    }
-  | {
-      readonly space: "hsl";
-      readonly channels: readonly [number, number, number, number];
-    };
+  | { readonly space: "rgb"; readonly channels: readonly [number, number, number, number] }
+  | { readonly space: "hsl"; readonly channels: readonly [number, number, number, number] };
 
 /** A solid tint or a two-stop linear gradient, angle in degrees. */
 export type Paint =
   | { readonly paint: "solid"; readonly tint: Tint }
-  | {
-      readonly paint: "linear";
-      readonly angle: number;
-      readonly from: readonly [Tint, number];
-      readonly to: readonly [Tint, number];
-      readonly oklab: boolean;
-    };
+  | { readonly paint: "linear"; readonly angle: number; readonly from: readonly [Tint, number]; readonly to: readonly [Tint, number]; readonly oklab: boolean };
 
 /** One primitive in scene units. */
 export type Shape =
-  | {
-      readonly shape: "rect";
-      readonly x: number;
-      readonly y: number;
-      readonly w: number;
-      readonly h: number;
-      readonly angle: number;
-      readonly colour: number;
-      readonly depth: number;
-    }
-  | {
-      readonly shape: "disc";
-      readonly x: number;
-      readonly y: number;
-      readonly radius: number;
-      readonly colour: number;
-      readonly depth: number;
-    }
-  | {
-      readonly shape: "strip";
-      readonly points: readonly Point[];
-      readonly colour: number;
-      readonly stroke: number;
-      readonly depth: number;
-    }
-  | {
-      readonly shape: "sprite";
-      readonly atlas: number;
-      readonly x: number;
-      readonly y: number;
-      readonly w: number;
-      readonly h: number;
-      readonly angle: number;
-      readonly tint: number;
-      readonly depth: number;
-    }
-  | {
-      readonly shape: "glyphs";
-      readonly text: string;
-      readonly x: number;
-      readonly y: number;
-      readonly size: number;
-      readonly colour: number;
-      readonly depth: number;
-    }
-  | {
-      readonly shape: "path";
-      readonly steps: readonly Step[];
-      readonly outline: Outline;
-      readonly paint: Paint;
-      readonly transform: {
-        readonly x: number;
-        readonly y: number;
-        readonly scale: number;
-      } | null;
-      readonly depth: number;
-    }
-  | {
-      readonly shape: "lettering";
-      readonly text: string;
-      readonly x: number;
-      readonly y: number;
-      readonly size: number;
-      readonly colour: number;
-      readonly depth: number;
-      readonly anchor: number;
-      readonly weight: number;
-    };
+  | { readonly shape: "rect"; readonly x: number; readonly y: number; readonly w: number; readonly h: number; readonly angle: number; readonly colour: number; readonly depth: number }
+  | { readonly shape: "disc"; readonly x: number; readonly y: number; readonly radius: number; readonly colour: number; readonly depth: number }
+  | { readonly shape: "strip"; readonly points: readonly Point[]; readonly colour: number; readonly stroke: number; readonly depth: number }
+  | { readonly shape: "sprite"; readonly atlas: number; readonly x: number; readonly y: number; readonly w: number; readonly h: number; readonly angle: number; readonly tint: number; readonly depth: number }
+  | { readonly shape: "glyphs"; readonly text: string; readonly x: number; readonly y: number; readonly size: number; readonly colour: number; readonly depth: number }
+  | { readonly shape: "path"; readonly steps: readonly Step[]; readonly outline: Outline; readonly paint: Paint; readonly transform: { readonly x: number; readonly y: number; readonly scale: number } | null; readonly depth: number }
+  | { readonly shape: "lettering"; readonly text: string; readonly x: number; readonly y: number; readonly size: number; readonly colour: number; readonly depth: number; readonly anchor: number; readonly weight: number };
 
 /** One accessible element a scene describes ([UI-MACHINE-A11Y]). */
 export interface Access {
@@ -268,19 +153,12 @@ export interface FrameRuns {
 export { SCENE_SHAPE_BYTES, VIEW_ROW_BYTES };
 
 /** The UTF-8 bytes `offset..offset + length` of the run, checked. */
-export function textAt(
-  run: Uint8Array,
-  offset: number,
-  length: number,
-): string {
+export function textAt(run: Uint8Array, offset: number, length: number): string {
   if (offset < 0) throw new Error("a text offset below zero");
   if (length < 0) throw new Error("a text length below zero");
-  if (offset + length > run.length)
-    throw new Error("a text range outside the frame");
+  if (offset + length > run.length) throw new Error("a text range outside the frame");
   try {
-    return new TextDecoder("utf-8", { fatal: true }).decode(
-      run.subarray(offset, offset + length),
-    );
+    return new TextDecoder("utf-8", { fatal: true }).decode(run.subarray(offset, offset + length));
   } catch {
     throw new Error("text that is not UTF-8");
   }
@@ -289,10 +167,7 @@ export function textAt(
 /** A generated `Int` cell as a JavaScript number, refusing values a double cannot hold exactly. */
 export function whole(view: DataView, offset: number): number {
   const value = view.getBigInt64(offset, true);
-  if (
-    value > BigInt(Number.MAX_SAFE_INTEGER) ||
-    value < BigInt(Number.MIN_SAFE_INTEGER)
-  ) {
+  if (value > BigInt(Number.MAX_SAFE_INTEGER) || value < BigInt(Number.MIN_SAFE_INTEGER)) {
     throw new Error("an integer outside the range this host can read exactly");
   }
   return Number(value);
@@ -300,84 +175,47 @@ export function whole(view: DataView, offset: number): number {
 
 function colour(view: DataView, offset: number): number {
   const value = whole(view, offset);
-  if (value < 0 || value > 0xffffffff)
-    throw new Error("a colour outside 0xRRGGBBAA");
+  if (value < 0 || value > 0xffffffff) throw new Error("a colour outside 0xRRGGBBAA");
   return value;
 }
 
 function extent(view: DataView, offset: number): number {
   const value = view.getFloat64(offset, true);
-  if (!Number.isFinite(value) || value < 0)
-    throw new Error("an extent that is negative or not finite");
+  if (!Number.isFinite(value) || value < 0) throw new Error("an extent that is negative or not finite");
   return value;
 }
 
-function viewText(
-  row: DataView,
-  at: number,
-  offsetField: number,
-  lengthField: number,
-  run: Uint8Array,
-): string {
-  return textAt(
-    run,
-    whole(row, at + offsetField),
-    whole(row, at + lengthField),
-  );
+function viewText(row: DataView, at: number, offsetField: number, lengthField: number, run: Uint8Array): string {
+  return textAt(run, whole(row, at + offsetField), whole(row, at + lengthField));
 }
 
 /** One told row ([NATIVE-SHM-NODES]): its name is its hint, a field's value is its words, its
  * whole number (its `colour`, which is not a colour here) or its real, and its weight says
  * which type it is: 0 text, 1 whole number, 2 real, 3 flag, 4 a negative real. */
-function toldRow(
-  kind: Kind,
-  row: DataView,
-  at: number,
-  index: number,
-  run: Uint8Array,
-): Control {
+function toldRow(kind: Kind, row: DataView, at: number, index: number, run: Uint8Array): Control {
   const weight = whole(row, at + VIEW_ROW.weight);
-  if (weight < 0 || weight > 4)
-    throw new Error(
-      `row ${index} has a told value of an unknown type ${weight}`,
-    );
+  if (weight < 0 || weight > 4) throw new Error(`row ${index} has a told value of an unknown type ${weight}`);
   return {
     kind,
     action: null,
     words: viewText(row, at, VIEW_ROW.textOffset, VIEW_ROW.textLength, run),
     hint: viewText(row, at, VIEW_ROW.hintOffset, VIEW_ROW.hintLength, run),
-    look: {
-      ink: 0,
-      fill: 0,
-      size: extent(row, at + VIEW_ROW.size),
-      padding: 0,
-      spacing: 0,
-      radius: 0,
-      weight,
-    },
+    look: { ink: 0, fill: 0, size: extent(row, at + VIEW_ROW.size), padding: 0, spacing: 0, radius: 0, weight },
     fit: { width: 0, height: 0, grow: 0, flags: 0, border: 0 },
     value: whole(row, at + VIEW_ROW.colour),
     children: [],
   };
 }
 
-function control(
-  row: DataView,
-  at: number,
-  index: number,
-  run: Uint8Array,
-): Control {
+function control(row: DataView, at: number, index: number, run: Uint8Array): Control {
   const code = whole(row, at + VIEW_ROW.kind);
   const kind = KINDS.get(code);
-  if (kind === undefined)
-    throw new Error(`row ${index} has an unknown kind ${code}`);
+  if (kind === undefined) throw new Error(`row ${index} has an unknown kind ${code}`);
   if (told(kind)) return toldRow(kind, row, at, index, run);
   const flags = whole(row, at + VIEW_ROW.flags);
-  if (flags < 0 || flags > 0xffffffff || (flags & ~FLAGS.all) !== 0)
-    throw new Error(`row ${index} has unknown flags ${flags}`);
+  if (flags < 0 || flags > 0xffffffff || (flags & ~FLAGS.all) !== 0) throw new Error(`row ${index} has unknown flags ${flags}`);
   const weight = whole(row, at + VIEW_ROW.weight);
-  if (weight < 100 || weight > 900)
-    throw new Error(`row ${index} has a font weight outside 100 to 900`);
+  if (weight < 100 || weight > 900) throw new Error(`row ${index} has a font weight outside 100 to 900`);
   const action = whole(row, at + VIEW_ROW.action);
   return {
     kind,
@@ -406,12 +244,8 @@ function control(
 }
 
 /** The controls, each child listed under its parent, and the rows with no parent. */
-function controls(
-  run: ArrayBuffer,
-  textRun: Uint8Array,
-): { controls: Control[]; roots: number[] } {
-  if (run.byteLength % VIEW_ROW_BYTES !== 0)
-    throw new Error("the view run is not a whole number of rows");
+function controls(run: ArrayBuffer, textRun: Uint8Array): { controls: Control[]; roots: number[] } {
+  if (run.byteLength % VIEW_ROW_BYTES !== 0) throw new Error("the view run is not a whole number of rows");
   const rows = new DataView(run);
   const all: Control[] = [];
   const roots: number[] = [];
@@ -422,10 +256,7 @@ function controls(
     if (parent === -1) {
       roots.push(index);
     } else {
-      if (parent < 0 || parent >= index)
-        throw new Error(
-          `row ${index} names a parent that is not an earlier row`,
-        );
+      if (parent < 0 || parent >= index) throw new Error(`row ${index} names a parent that is not an earlier row`);
       all[parent]!.children.push(index);
     }
   }
@@ -461,19 +292,14 @@ class Cursor {
 
   take(code: number): SceneRow {
     const row = this.rows[this.index];
-    if (!row || whole(row.view, row.at + SCENE_SHAPE.code) !== code)
-      throw new Error(`scene row ${this.index} should have code ${code}`);
+    if (!row || whole(row.view, row.at + SCENE_SHAPE.code) !== code) throw new Error(`scene row ${this.index} should have code ${code}`);
     finite(row);
     this.index += 1;
     return row;
   }
 
   private count(value: number): number {
-    if (
-      !Number.isSafeInteger(value) ||
-      value < 0 ||
-      value > this.rows.length - this.index
-    ) {
+    if (!Number.isSafeInteger(value) || value < 0 || value > this.rows.length - this.index) {
       throw new Error("a scene count that runs past its rows");
     }
     return value;
@@ -490,11 +316,7 @@ class Cursor {
   }
 
   text(row: SceneRow): string {
-    return textAt(
-      this.run,
-      whole(row.view, row.at + SCENE_SHAPE.textOffset),
-      whole(row.view, row.at + SCENE_SHAPE.textLength),
-    );
+    return textAt(this.run, whole(row.view, row.at + SCENE_SHAPE.textOffset), whole(row.view, row.at + SCENE_SHAPE.textLength));
   }
 }
 
@@ -516,8 +338,7 @@ function f(row: SceneRow, at: number): number {
 
 function finite(row: SceneRow): void {
   for (let at = 0; at < 5; at += 1) {
-    if (!Number.isFinite(f(row, at)))
-      throw new Error("a number that is not finite");
+    if (!Number.isFinite(f(row, at))) throw new Error("a number that is not finite");
   }
 }
 
@@ -539,29 +360,13 @@ function step(rows: Cursor): Step {
   if (index === 2) return { step: "curve", to: at(0, 1), control: at(2, 3) };
   if (index === 3) {
     const last = rows.take(POINT);
-    return {
-      step: "cubic",
-      to: at(0, 1),
-      first: at(2, 3),
-      second: { x: f(row, 4), y: f(last, 0) },
-    };
+    return { step: "cubic", to: at(0, 1), first: at(2, 3), second: { x: f(row, 4), y: f(last, 0) } };
   }
   if (index === 4) {
-    return {
-      step: "arc",
-      radii: at(0, 1),
-      rotation: f(row, 2),
-      large: sceneFlag(row, 1),
-      sweep: sceneFlag(row, 2),
-      to: at(3, 4),
-    };
+    return { step: "arc", radii: at(0, 1), rotation: f(row, 2), large: sceneFlag(row, 1), sweep: sceneFlag(row, 2), to: at(3, 4) };
   }
   if (index === 5) {
-    return {
-      step: "polygon",
-      corners: rows.points(sceneInt(row, SCENE_SHAPE.depth)),
-      closed: sceneFlag(row),
-    };
+    return { step: "polygon", corners: rows.points(sceneInt(row, SCENE_SHAPE.depth)), closed: sceneFlag(row) };
   }
   if (index === 6) return { step: "close" };
   throw new Error("an unknown path step");
@@ -572,14 +377,8 @@ function outline(rows: Cursor): Outline {
   const index = sceneInt(row, SCENE_SHAPE.index);
   if (index === 0) return { outline: "fill" };
   if (index === 1) {
-    return {
-      outline: "stroke",
-      width: f(row, 0),
-      bevel: sceneFlag(row),
-      dashes: rows
-        .points(sceneInt(row, SCENE_SHAPE.depth))
-        .map((point) => point.x),
-    };
+    return { outline: "stroke", width: f(row, 0), bevel: sceneFlag(row),
+      dashes: rows.points(sceneInt(row, SCENE_SHAPE.depth)).map((point) => point.x) };
   }
   throw new Error("an unknown outline");
 }
@@ -589,21 +388,14 @@ function paint(rows: Cursor): Paint {
   const index = sceneInt(row, SCENE_SHAPE.index);
   if (index === 0) return { paint: "solid", tint: tint(rows) };
   if (index === 1) {
-    return {
-      paint: "linear",
-      angle: f(row, 0),
-      from: [tint(rows), f(row, 1)],
-      to: [tint(rows), f(row, 2)],
-      oklab: sceneFlag(row),
-    };
+    return { paint: "linear", angle: f(row, 0), from: [tint(rows), f(row, 1)], to: [tint(rows), f(row, 2)], oklab: sceneFlag(row) };
   }
   throw new Error("an unknown paint");
 }
 
 function path(rows: Cursor, head: SceneRow): Shape {
   const count = sceneInt(head, SCENE_SHAPE.index);
-  if (count < 0 || count > 0x7fffffff)
-    throw new Error("a scene count that runs past its rows");
+  if (count < 0 || count > 0x7fffffff) throw new Error("a scene count that runs past its rows");
   const steps: Step[] = [];
   for (let at = 0; at < count; at += 1) steps.push(step(rows));
   const moved = { x: f(head, 0), y: f(head, 1) };
@@ -613,50 +405,17 @@ function path(rows: Cursor, head: SceneRow): Shape {
     steps,
     outline: outline(rows),
     paint: paint(rows),
-    transform:
-      moved.x !== 0 || moved.y !== 0 || scale !== 1
-        ? { x: moved.x, y: moved.y, scale }
-        : null,
+    transform: moved.x !== 0 || moved.y !== 0 || scale !== 1 ? { x: moved.x, y: moved.y, scale } : null,
     depth: sceneInt(head, SCENE_SHAPE.depth),
   };
 }
 
-function boxFields(head: SceneRow): {
-  x: number;
-  y: number;
-  w: number;
-  h: number;
-  angle: number;
-} {
-  return {
-    x: f(head, 0),
-    y: f(head, 1),
-    w: f(head, 2),
-    h: f(head, 3),
-    angle: f(head, 4),
-  };
+function boxFields(head: SceneRow): { x: number; y: number; w: number; h: number; angle: number } {
+  return { x: f(head, 0), y: f(head, 1), w: f(head, 2), h: f(head, 3), angle: f(head, 4) };
 }
 
-function textShapeFields(
-  rows: Cursor,
-  head: SceneRow,
-  depth: number,
-): {
-  text: string;
-  x: number;
-  y: number;
-  size: number;
-  colour: number;
-  depth: number;
-} {
-  return {
-    text: rows.text(head),
-    x: f(head, 0),
-    y: f(head, 1),
-    size: f(head, 2),
-    colour: sceneColour(head),
-    depth,
-  };
+function textShapeFields(rows: Cursor, head: SceneRow, depth: number): { text: string; x: number; y: number; size: number; colour: number; depth: number } {
+  return { text: rows.text(head), x: f(head, 0), y: f(head, 1), size: f(head, 2), colour: sceneColour(head), depth };
 }
 
 function shape(rows: Cursor, head: SceneRow): Shape {
@@ -664,39 +423,15 @@ function shape(rows: Cursor, head: SceneRow): Shape {
   const depth = sceneInt(head, SCENE_SHAPE.depth);
   switch (code) {
     case 0:
-      return {
-        shape: "rect",
-        ...boxFields(head),
-        colour: sceneColour(head),
-        depth,
-      };
+      return { shape: "rect", ...boxFields(head), colour: sceneColour(head), depth };
     case 1:
-      return {
-        shape: "disc",
-        x: f(head, 0),
-        y: f(head, 1),
-        radius: f(head, 2),
-        colour: sceneColour(head),
-        depth,
-      };
+      return { shape: "disc", x: f(head, 0), y: f(head, 1), radius: f(head, 2), colour: sceneColour(head), depth };
     case 2:
-      return {
-        shape: "strip",
-        points: rows.points(sceneInt(head, SCENE_SHAPE.index)),
-        colour: sceneColour(head),
-        stroke: f(head, 2),
-        depth,
-      };
+      return { shape: "strip", points: rows.points(sceneInt(head, SCENE_SHAPE.index)), colour: sceneColour(head), stroke: f(head, 2), depth };
     case 3: {
       const atlas = sceneInt(head, SCENE_SHAPE.index);
       if (atlas < 0) throw new Error("a sprite index below zero");
-      return {
-        shape: "sprite",
-        atlas,
-        ...boxFields(head),
-        tint: sceneColour(head),
-        depth,
-      };
+      return { shape: "sprite", atlas, ...boxFields(head), tint: sceneColour(head), depth };
     }
     case 4:
       return { shape: "glyphs", ...textShapeFields(rows, head, depth) };
@@ -704,14 +439,8 @@ function shape(rows: Cursor, head: SceneRow): Shape {
       return path(rows, head);
     case 6: {
       const anchor = sceneInt(head, SCENE_SHAPE.index);
-      if (anchor < 0 || anchor > 2)
-        throw new Error("an unknown lettering anchor");
-      return {
-        shape: "lettering",
-        ...textShapeFields(rows, head, depth),
-        anchor,
-        weight: f(head, 3),
-      };
+      if (anchor < 0 || anchor > 2) throw new Error("an unknown lettering anchor");
+      return { shape: "lettering", ...textShapeFields(rows, head, depth), anchor, weight: f(head, 3) };
     }
     default:
       throw new Error(`an unknown scene code ${code}`);
@@ -721,16 +450,7 @@ function shape(rows: Cursor, head: SceneRow): Shape {
 function element(rows: Cursor, head: SceneRow): Access | null {
   const range = rows.take(POINT);
   const index = sceneInt(head, SCENE_SHAPE.index);
-  const role =
-    index === 0 || index === 2
-      ? "button"
-      : index === 1
-        ? "slider"
-        : index === 3
-          ? "menuitem"
-          : index === 4
-            ? null
-            : undefined;
+  const role = index === 0 || index === 2 ? "button" : index === 1 ? "slider" : index === 3 ? "menuitem" : index === 4 ? null : undefined;
   if (role === undefined) throw new Error("an unknown accessible role");
   const label = rows.text(head);
   if (role === null || label === "") return null;
@@ -748,13 +468,8 @@ function element(rows: Cursor, head: SceneRow): Access | null {
   };
 }
 
-function scenes(
-  run: ArrayBuffer,
-  textRun: Uint8Array,
-  canvases: readonly number[],
-): Map<number, Scene> {
-  if (run.byteLength % SCENE_SHAPE_BYTES !== 0)
-    throw new Error("the scene run is not a whole number of rows");
+function scenes(run: ArrayBuffer, textRun: Uint8Array, canvases: readonly number[]): Map<number, Scene> {
+  if (run.byteLength % SCENE_SHAPE_BYTES !== 0) throw new Error("the scene run is not a whole number of rows");
   const all = new Map<number, Scene>();
   const rows: SceneRow[] = [];
   const view = new DataView(run);
@@ -762,27 +477,16 @@ function scenes(
     rows.push({ view, at: index * SCENE_SHAPE_BYTES });
   }
   const cursor = new Cursor(rows, textRun);
-  let current:
-    | {
-        width: number;
-        height: number;
-        zoom: number;
-        atlas: string[];
-        shapes: Shape[];
-        access: Access[];
-      }
-    | undefined;
+  let current: { width: number; height: number; zoom: number; atlas: string[]; shapes: Shape[]; access: Access[] } | undefined;
   while (cursor.more) {
     const head = cursor.head();
     const code = whole(head.view, head.at);
     if (code === 20) {
       const row = whole(head.view, head.at + SCENE_SHAPE.index);
-      if (!canvases.includes(row) || all.has(row))
-        throw new Error("a scene that names no canvas, or one twice");
+      if (!canvases.includes(row) || all.has(row)) throw new Error("a scene that names no canvas, or one twice");
       const width = extent(head.view, head.at + SCENE_SHAPE.x);
       const height = extent(head.view, head.at + SCENE_SHAPE.y);
-      if ((width === 0) !== (height === 0))
-        throw new Error("a window-pixel scene has zero width and zero height");
+      if ((width === 0) !== (height === 0)) throw new Error("a window-pixel scene has zero width and zero height");
       const zoom = head.view.getFloat64(head.at + SCENE_SHAPE.width, true);
       current = { width, height, zoom, atlas: [], shapes: [], access: [] };
       all.set(row, current);
@@ -803,12 +507,6 @@ function scenes(
 export function readFrame(runs: FrameRuns): Shown {
   const textRun = new Uint8Array(runs.text);
   const read = controls(runs.views, textRun);
-  const canvases = read.controls.flatMap((control, index) =>
-    control.kind === "canvas" || control.kind === "record" ? [index] : [],
-  );
-  return {
-    controls: read.controls,
-    roots: read.roots,
-    scenes: scenes(runs.shapes, textRun, canvases),
-  };
+  const canvases = read.controls.flatMap((control, index) => (control.kind === "canvas" || control.kind === "record" ? [index] : []));
+  return { controls: read.controls, roots: read.roots, scenes: scenes(runs.shapes, textRun, canvases) };
 }

@@ -8,10 +8,7 @@ import * as path from "path";
 import * as vscode from "vscode";
 import type { HotLineInfo, ProfileSummary } from "./summary";
 
-import {
-  cpuHeatColor,
-  resolvePalette,
-} from "@nimblesite/lsp-profiler-ui/out/src/palette";
+import { cpuHeatColor, resolvePalette } from "@nimblesite/lsp-profiler-ui/out/src/palette";
 import { OSPREY_PALETTE } from "./palette";
 export const HEAT_HIGH = OSPREY_PALETTE.critical;
 export const HEAT_WARM = OSPREY_PALETTE.hot;
@@ -20,13 +17,8 @@ export const HEAT_MUTED = "#88888899";
 
 /** Use the same validated palette as the shared results panel. */
 export function heatColor(pct: number): string {
-  return cpuHeatColor(
-    pct,
-    resolvePalette(
-      OSPREY_PALETTE,
-      vscode.workspace.getConfiguration("osprey").get("profiler.palette"),
-    ),
-  );
+  return cpuHeatColor(pct, resolvePalette(OSPREY_PALETTE,
+    vscode.workspace.getConfiguration("osprey").get("profiler.palette")));
 }
 
 /** The after-line annotation text: ` ▍ 12.4% · 124 samples`. */

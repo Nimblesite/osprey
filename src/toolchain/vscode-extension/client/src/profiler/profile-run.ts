@@ -134,17 +134,8 @@ async function finishRun(
   }
   output.appendLine(formatSummaryHeader(loaded.value.summary));
   output.appendLine(`Profile artifacts kept in ${tmpDir}`);
-  remember({
-    ...loaded.value,
-    sourcePath,
-    artifacts: artifactPaths(tmpDir, sourcePath),
-  });
-  await showFlamePanel(
-    loaded.value.model,
-    loaded.value.summary,
-    sourcePath,
-    artifactPaths(tmpDir, sourcePath),
-  );
+  remember({ ...loaded.value, sourcePath, artifacts: artifactPaths(tmpDir, sourcePath) });
+  await showFlamePanel(loaded.value.model, loaded.value.summary, sourcePath, artifactPaths(tmpDir, sourcePath));
   heat.apply(loaded.value.summary);
   return true;
 }
@@ -263,12 +254,7 @@ export function registerProfilerCommands(
         );
         return false;
       }
-      await showFlamePanel(
-        lastRun.model,
-        lastRun.summary,
-        lastRun.sourcePath,
-        lastRun.artifacts,
-      );
+      await showFlamePanel(lastRun.model, lastRun.summary, lastRun.sourcePath, lastRun.artifacts);
       return true;
     }),
   );

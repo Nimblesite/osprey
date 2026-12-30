@@ -34,36 +34,16 @@ function heldPath(root: Element, pressed: Element): number[] | null {
   return path;
 }
 
-function compatiblePath(
-  root: Node,
-  next: Node,
-  path: readonly number[],
-  pressed: HTMLButtonElement,
-): boolean {
+function compatiblePath(root: Node, next: Node, path: readonly number[], pressed: HTMLButtonElement): boolean {
   let current: Node | null = root;
   let candidate: Node | null = next;
   for (const index of path) {
-    if (
-      current === null ||
-      candidate === null ||
-      current.childNodes.length !== candidate.childNodes.length
-    )
-      return false;
+    if (current === null || candidate === null || current.childNodes.length !== candidate.childNodes.length) return false;
     current = current.childNodes[index] ?? null;
     candidate = candidate.childNodes[index] ?? null;
-    if (
-      current === null ||
-      candidate === null ||
-      current.nodeType !== candidate.nodeType ||
-      current.nodeName !== candidate.nodeName
-    )
-      return false;
+    if (current === null || candidate === null || current.nodeType !== candidate.nodeType || current.nodeName !== candidate.nodeName) return false;
   }
-  return (
-    candidate instanceof HTMLButtonElement &&
-    !candidate.disabled &&
-    candidate.getAttribute("data-focus") === pressed.getAttribute("data-focus")
-  );
+  return candidate instanceof HTMLButtonElement && !candidate.disabled && candidate.getAttribute("data-focus") === pressed.getAttribute("data-focus");
 }
 
 function patchBranch(current: Node, next: Node, state: ActionState): void {
@@ -71,32 +51,25 @@ function patchBranch(current: Node, next: Node, state: ActionState): void {
     state.pendingPatch = next instanceof HTMLButtonElement ? next : null;
     return;
   }
-  if (current instanceof Element && next instanceof Element)
-    syncAttributes(current, next);
+  if (current instanceof Element && next instanceof Element) syncAttributes(current, next);
   const children = Array.from(current.childNodes);
   const replacements = Array.from(next.childNodes);
   children.forEach((child, index) => {
     const replacement = replacements[index];
     if (replacement === undefined) return;
-    if (state.pressed !== null && child.contains(state.pressed))
-      patchBranch(child, replacement, state);
+    if (state.pressed !== null && child.contains(state.pressed)) patchBranch(child, replacement, state);
     else child.replaceWith(replacement);
   });
 }
 
 /** Try to keep the pressed button's exact node across a re-render; false when it cannot. */
-export function patchHeldAction(
-  root: HTMLElement,
-  html: string,
-  state: ActionState,
-): boolean {
+export function patchHeldAction(root: HTMLElement, html: string, state: ActionState): boolean {
   const pressed = state.pressed;
   if (pressed === null) return false;
   const template = document.createElement("template");
   template.innerHTML = html;
   const path = heldPath(root, pressed);
-  if (path === null || !compatiblePath(root, template.content, path, pressed))
-    return false;
+  if (path === null || !compatiblePath(root, template.content, path, pressed)) return false;
   patchBranch(root, template.content, state);
   return true;
 }
@@ -126,18 +99,8 @@ export function installActions(hooks: ActionHooks): void {
   };
   document.addEventListener("pointerdown", (event) => {
     const button = hooks.held(event.target);
-    if (
-      !event.isPrimary ||
-      event.button !== 0 ||
-      button === null ||
-      button.disabled
-    )
-      return;
-    if (
-      state.pressedPointerId !== null &&
-      event.pointerId !== state.pressedPointerId
-    )
-      return;
+    if (!event.isPrimary || event.button !== 0 || button === null || button.disabled) return;
+    if (state.pressedPointerId !== null && event.pointerId !== state.pressedPointerId) return;
     release(state, hooks);
     state.pressed = button;
     state.pressedPointerId = event.pointerId;
@@ -145,12 +108,7 @@ export function installActions(hooks: ActionHooks): void {
   });
   document.addEventListener("pointerup", (event) => {
     if (state.pressedPointerId !== event.pointerId) return;
-    if (
-      state.pressed !== null &&
-      !state.pressed.contains(
-        document.elementFromPoint(event.clientX, event.clientY),
-      )
-    ) {
+    if (state.pressed !== null && !state.pressed.contains(document.elementFromPoint(event.clientX, event.clientY))) {
       state.cancelled = state.pressed;
     }
     // The release waits for this gesture's click; a later pointer-up supersedes it.
@@ -164,8 +122,7 @@ export function installActions(hooks: ActionHooks): void {
     if (event.pointerId === state.pressedPointerId) cancel();
   });
   document.addEventListener("pointermove", (event) => {
-    if (event.pointerId === state.pressedPointerId && event.buttons === 0)
-      release(state, hooks);
+    if (event.pointerId === state.pressedPointerId && event.buttons === 0) release(state, hooks);
   });
   window.addEventListener("blur", cancel);
 }

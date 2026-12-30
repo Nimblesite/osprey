@@ -57,10 +57,7 @@ suite("flame-model parseSpeedscope", () => {
   test("accepts a valid sampled document", () => {
     const parsed = parseSpeedscope(JSON.stringify(DOC));
     assert.ok(parsed.ok);
-    assert.strictEqual(
-      present(parsed.value.profiles[0], "the sampled profile").samples.length,
-      6,
-    );
+    assert.strictEqual(present(parsed.value.profiles[0], "the sampled profile").samples.length, 6);
   });
 
   test("rejects invalid JSON, missing frames, and missing profiles", () => {
@@ -202,9 +199,7 @@ suite("flame-model frame stats", () => {
 
 suite("flame-model colors", () => {
   const colorsFor = (frames: SpeedscopeFile["shared"]["frames"]) =>
-    buildFlameModel({ shared: { frames }, profiles: [] }).frames.map(
-      (frame) => frame.color,
-    );
+    buildFlameModel({ shared: { frames }, profiles: [] }).frames.map((frame) => frame.color);
   test("triangle wave hits its known points", () => {
     assert.strictEqual(triangle(0), 0);
     assert.strictEqual(triangle(1), 1);
@@ -217,15 +212,10 @@ suite("flame-model colors", () => {
     assert.ok(isOspreySource("/w/a.osp") && isOspreySource("/w/a.ospml"));
     assert.ok(!isOspreySource("/usr/lib/libc.dylib") && !isOspreySource(""));
     assert.strictEqual(
-      present(
-        colorsFor([{ name: "runtime", file: "/usr/lib/libc.dylib" }])[0],
-        "the runtime colour",
-      ),
+      present(colorsFor([{ name: "runtime", file: "/usr/lib/libc.dylib" }])[0], "the runtime colour"),
       "hsl(215, 12%, 58.0%)",
     );
-    assert.ok(
-      present(colorsFor(FRAMES)[1], "the fib colour").startsWith("hsl(80.0,"),
-    );
+    assert.ok(present(colorsFor(FRAMES)[1], "the fib colour").startsWith("hsl(80.0,"));
   });
 
   test("frame colors are deterministic and identity-stable under reordering", () => {
@@ -248,12 +238,7 @@ suite("flame-model colors", () => {
   });
 
   test("frames without a file rank as runtime", () => {
-    assert.ok(
-      present(
-        colorsFor([{ name: "anon" }])[0],
-        "the anonymous frame colour",
-      ).startsWith("hsl(215"),
-    );
+    assert.ok(present(colorsFor([{ name: "anon" }])[0], "the anonymous frame colour").startsWith("hsl(215"));
   });
 
   // Two frames can share a file AND a name -- the same function inlined at two
@@ -304,12 +289,7 @@ suite("flame-model colors", () => {
     // not merely "some three colours".
     assert.deepStrictEqual(
       colors,
-      [0, 1, 2].map((rank) =>
-        colorForRank(
-          { file: "/w/twin.osp", rank, frameCount: 3 },
-          isOspreySource,
-        ),
-      ),
+      [0, 1, 2].map((rank) => colorForRank({ file: "/w/twin.osp", rank, frameCount: 3 }, isOspreySource)),
     );
     // And the three are genuinely different, so the assertion above is a claim
     // about ORDER rather than about three copies of one string.

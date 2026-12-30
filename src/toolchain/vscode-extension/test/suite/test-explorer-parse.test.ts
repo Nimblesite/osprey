@@ -21,11 +21,7 @@ import {
   toTerminalOutput,
   type TestItemLike,
 } from "../../client/src/test-explorer-parse";
-import {
-  coverageCounts,
-  coverageRunArgs,
-  parseCoverageJson,
-} from "../../client/src/test-explorer-runs";
+import { coverageCounts, coverageRunArgs, parseCoverageJson } from "../../client/src/test-explorer-runs";
 import { present } from "./osprey-test-env";
 
 suite("Test Explorer parsing", () => {

@@ -50,16 +50,8 @@ function windowsTrampoline(): string {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "osprey-stub-"));
   const exe = path.join(dir, "trampoline.exe");
   fs.writeFileSync(path.join(dir, "trampoline.c"), TRAMPOLINE);
-  const built = spawnSync(
-    process.env.OSPREY_CC || "clang",
-    ["-O2", "-o", exe, path.join(dir, "trampoline.c")],
-    { encoding: "utf8" },
-  );
-  assert.strictEqual(
-    built.status,
-    0,
-    `compiling the stub trampoline: ${built.error?.message ?? ""}${built.stderr}`,
-  );
+  const built = spawnSync(process.env.OSPREY_CC || "clang", ["-O2", "-o", exe, path.join(dir, "trampoline.c")], { encoding: "utf8" });
+  assert.strictEqual(built.status, 0, `compiling the stub trampoline: ${built.error?.message ?? ""}${built.stderr}`);
   return (trampoline = exe);
 }
 
@@ -201,9 +193,7 @@ export function assertSkipWarningLayout(
 const DEADLINE_SCALE = ((raw: string | undefined): number => {
   const scale = raw === undefined || raw === "" ? 1 : Number(raw);
   if (!Number.isFinite(scale) || scale < 1) {
-    throw new Error(
-      `OSPREY_TEST_DEADLINE_SCALE must be a number >= 1, got ${JSON.stringify(raw)}`,
-    );
+    throw new Error(`OSPREY_TEST_DEADLINE_SCALE must be a number >= 1, got ${JSON.stringify(raw)}`);
   }
   return scale;
 })(process.env.OSPREY_TEST_DEADLINE_SCALE);

@@ -282,9 +282,11 @@ export function activate(context: ExtensionContext): OspreyExtensionApi {
       statusBar.tooltip =
         "Osprey Language Server failed to start — click to view output";
       console.error("Failed to start Osprey language server:", error);
-      void window.showErrorMessage(errorMsg, "Open Output").then((choice) => {
-        if (choice === "Open Output") outputChannel.show(true);
-      });
+      void window
+        .showErrorMessage(errorMsg, "Open Output")
+        .then((choice) => {
+          if (choice === "Open Output") outputChannel.show(true);
+        });
     });
 
   // Register debug adapter

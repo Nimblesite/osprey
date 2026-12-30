@@ -19,10 +19,7 @@ export function editorPath(dir: string, file: string): string {
     return absolute;
   }
   const relative = path.relative(canonical, absolute);
-  const inside =
-    canonical !== dir &&
-    !relative.startsWith("..") &&
-    !path.isAbsolute(relative);
+  const inside = canonical !== dir && !relative.startsWith("..") && !path.isAbsolute(relative);
   return inside ? path.join(dir, relative) : absolute;
 }
 
@@ -40,11 +37,7 @@ export function coverageFiles<T>(
   report: ReadonlyMap<string, T>,
 ): Map<string, T> {
   const [only] = report.values();
-  if (
-    report.size === 1 &&
-    only !== undefined &&
-    path.basename(ranPath) !== "osprey.toml"
-  ) {
+  if (report.size === 1 && only !== undefined && path.basename(ranPath) !== "osprey.toml") {
     return new Map([[ranPath, only]]);
   }
   return new Map(

@@ -25,31 +25,12 @@ export interface FrameResult {
 export type SliceDelta = readonly (readonly [string, string])[];
 
 export type WorkerRequest =
-  | {
-      readonly id: number;
-      readonly call: "open";
-      readonly now: number;
-      readonly offset: number;
-      readonly platform: string;
-      readonly home: string;
-      readonly dark: boolean;
-      readonly arguments: readonly string[];
-      readonly slices: SliceDelta;
-    }
-  | {
-      readonly id: number;
-      readonly call: "event";
-      readonly now: number;
-      readonly kind: number;
-      readonly ordinal: number;
-      readonly words: string;
-      readonly detail: string;
-      readonly x: number;
-      readonly y: number;
-      readonly down: boolean;
-      readonly shift: boolean;
-      readonly slices: SliceDelta;
-    };
+  | { readonly id: number; readonly call: "open"; readonly now: number; readonly offset: number;
+      readonly platform: string; readonly home: string; readonly dark: boolean; readonly arguments: readonly string[];
+      readonly slices: SliceDelta }
+  | { readonly id: number; readonly call: "event"; readonly now: number; readonly kind: number;
+      readonly ordinal: number; readonly words: string; readonly detail: string; readonly x: number;
+      readonly y: number; readonly down: boolean; readonly shift: boolean; readonly slices: SliceDelta };
 
 export interface OpenOptions {
   readonly now: number;
@@ -88,58 +69,26 @@ function isBuffer(value: unknown): value is ArrayBuffer {
 }
 
 function resultOf(reply: unknown): FrameResult {
-  if (!record(reply))
-    throw new Error("The application worker answered with no result");
+  if (!record(reply)) throw new Error("The application worker answered with no result");
   if (typeof reply.error === "string") throw new Error(reply.error);
   const result = reply.result;
-  if (
-    !record(result) ||
-    typeof result.status !== "number" ||
-    typeof result.revision !== "number" ||
-    !record(result.runs)
-  ) {
+  if (!record(result) || typeof result.status !== "number" || typeof result.revision !== "number"
+    || !record(result.runs)) {
     throw new Error("The application worker answered with a malformed result");
   }
   const runs = result.runs;
-  if (
-    !isBuffer(runs.shapes) ||
-    !isBuffer(runs.views) ||
-    !isBuffer(runs.text) ||
-    !isBuffer(runs.asks)
-  ) {
+  if (!isBuffer(runs.shapes) || !isBuffer(runs.views) || !isBuffer(runs.text) || !isBuffer(runs.asks)) {
     throw new Error("The application worker answered with malformed runs");
   }
-  return {
-    status: result.status,
-    revision: result.revision,
-    runs: {
-      shapes: runs.shapes,
-      views: runs.views,
-      text: runs.text,
-      asks: runs.asks,
-    },
-  };
+  return { status: result.status, revision: result.revision,
+    runs: { shapes: runs.shapes, views: runs.views, text: runs.text, asks: runs.asks } };
 }
 
 /** Start the one application instance this runtime owns. */
-export function startNativeRuntime(
-  module: WebAssembly.Module,
-  signal?: AbortSignal,
-): NativeRuntime {
-  if (signal?.aborted)
-    throw new Error("The application was cancelled before it started");
-  const worker = new Worker(path.join(__dirname, "wasi-worker.js"), {
-    execArgv: [],
-    workerData: { module },
-  });
-  const pending = new Map<
-    number,
-    {
-      resolve(result: FrameResult): void;
-      reject(error: Error): void;
-      timer: NodeJS.Timeout;
-    }
-  >();
+export function startNativeRuntime(module: WebAssembly.Module, signal?: AbortSignal): NativeRuntime {
+  if (signal?.aborted) throw new Error("The application was cancelled before it started");
+  const worker = new Worker(path.join(__dirname, "wasi-worker.js"), { execArgv: [], workerData: { module } });
+  const pending = new Map<number, { resolve(result: FrameResult): void; reject(error: Error): void; timer: NodeJS.Timeout }>();
   let nextId = 1;
   let disposed = false;
   /** Why the worker stopped, once it has: every later call is refused with it at once. */
@@ -179,20 +128,19 @@ export function startNativeRuntime(
   signal?.addEventListener("abort", cancel, { once: true });
   if (signal?.aborted) cancel();
 
-  const send = (request: WorkerRequest): Promise<FrameResult> =>
-    new Promise((resolve, reject) => {
-      if (disposed || dead !== undefined) {
-        reject(disposed ? new Error("The application is disposed") : dead);
-        return;
-      }
-      const timer = setTimeout(() => {
-        pending.delete(request.id);
-        reject(new Error("The application did not answer its call in time"));
-        void worker.terminate();
-      }, CALL_TIMEOUT);
-      pending.set(request.id, { resolve, reject, timer });
-      worker.postMessage(request);
-    });
+  const send = (request: WorkerRequest): Promise<FrameResult> => new Promise((resolve, reject) => {
+    if (disposed || dead !== undefined) {
+      reject(disposed ? new Error("The application is disposed") : dead);
+      return;
+    }
+    const timer = setTimeout(() => {
+      pending.delete(request.id);
+      reject(new Error("The application did not answer its call in time"));
+      void worker.terminate();
+    }, CALL_TIMEOUT);
+    pending.set(request.id, { resolve, reject, timer });
+    worker.postMessage(request);
+  });
 
   let held: (readonly [string, string])[] = [];
   const delta = (): SliceDelta => held.splice(0);
@@ -206,13 +154,7 @@ export function startNativeRuntime(
     event(touch) {
       const id = nextId;
       nextId += 1;
-      return send({
-        id,
-        call: "event",
-        now: Math.floor(Date.now() / 1000),
-        ...touch,
-        slices: delta(),
-      });
+      return send({ id, call: "event", now: Math.floor(Date.now() / 1000), ...touch, slices: delta() });
     },
     hold(key, text) {
       held = [...held, [key, text] as const];

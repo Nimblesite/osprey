@@ -42,22 +42,13 @@ suite("coverageFiles", () => {
     fs.symlinkSync(real, link, "dir");
     try {
       const spelled = path.join(link, "src", "main.osp");
-      assert.strictEqual(
-        editorPath(link, path.join(fs.realpathSync(real), "src", "main.osp")),
-        spelled,
-      );
+      assert.strictEqual(editorPath(link, path.join(fs.realpathSync(real), "src", "main.osp")), spelled);
       assert.strictEqual(editorPath(link, "src/main.osp"), spelled);
       const outside = path.resolve(os.tmpdir(), "elsewhere.osp");
       assert.strictEqual(editorPath(link, outside), outside);
-      assert.strictEqual(
-        editorPath(real, "main.osp"),
-        path.join(real, "main.osp"),
-      );
+      assert.strictEqual(editorPath(real, "main.osp"), path.join(real, "main.osp"));
       const missing = path.join(real, "absent");
-      assert.strictEqual(
-        editorPath(missing, "main.osp"),
-        path.join(missing, "main.osp"),
-      );
+      assert.strictEqual(editorPath(missing, "main.osp"), path.join(missing, "main.osp"));
     } finally {
       fs.rmSync(link, { force: true });
       fs.rmSync(real, { recursive: true, force: true });

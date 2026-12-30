@@ -12,15 +12,7 @@ import { ChildProcess, spawn } from "child_process";
 import * as fs from "fs";
 import * as http from "http";
 import * as path from "path";
-import {
-  commands,
-  ExtensionContext,
-  StatusBarAlignment,
-  StatusBarItem,
-  Uri,
-  window,
-  workspace,
-} from "vscode";
+import { commands, ExtensionContext, StatusBarAlignment, StatusBarItem, Uri, window, workspace } from "vscode";
 import { shipwrightPlatform } from "./client-config";
 import { registryUrl } from "./package-api";
 
@@ -73,42 +65,28 @@ export interface LocalRegistryDeps {
 export type RegistryState = "stopped" | "starting" | "running" | "external";
 
 /** A loopback origin and its port, or undefined for a remote registry. */
-export function loopbackOrigin(
-  origin: string,
-): { origin: string; address: string; port: number } | undefined {
+export function loopbackOrigin(origin: string): { origin: string; address: string; port: number } | undefined {
   let url: URL;
   try {
     url = new URL(origin);
   } catch {
     return undefined;
   }
-  if (url.protocol !== "http:" || !loopbackHosts.includes(url.hostname))
-    return undefined;
+  if (url.protocol !== "http:" || !loopbackHosts.includes(url.hostname)) return undefined;
   const port = url.port === "" ? 80 : Number(url.port);
-  const address =
-    url.hostname === "localhost"
-      ? "127.0.0.1"
-      : url.hostname.replace(/^\[|\]$/g, "");
+  const address = url.hostname === "localhost" ? "127.0.0.1" : url.hostname.replace(/^\[|\]$/g, "");
   return { origin: url.origin, address, port };
 }
 
 /** The `registry-server.json` the Osprey server reads from its working directory. */
-export function serverConfig(
-  root: string,
-  address: string,
-  port: number,
-): string {
+export function serverConfig(root: string, address: string, port: number): string {
   return `${JSON.stringify({ root, address, port }, null, 2)}\n`;
 }
 
 /** The server's own words for why it stopped, from its output. */
 export function failureOf(output: string): string {
-  const errors = output
-    .split(/\r?\n/)
-    .filter((line) => line.startsWith("error:"));
-  return errors.length
-    ? errors.join("; ")
-    : "the server exited before it answered";
+  const errors = output.split(/\r?\n/).filter((line) => line.startsWith("error:"));
+  return errors.length ? errors.join("; ") : "the server exited before it answered";
 }
 
 /** Starts, stops and probes the one local registry server this window owns. */
@@ -117,11 +95,7 @@ export class LocalRegistry {
   private starting: Promise<boolean> | undefined;
   private state: RegistryState = "stopped";
 
-  constructor(
-    private readonly deps: LocalRegistryDeps,
-    private readonly readyTimeoutMs = 120_000,
-    private readonly probeMs = 250,
-  ) {}
+  constructor(private readonly deps: LocalRegistryDeps, private readonly readyTimeoutMs = 120_000, private readonly probeMs = 250) {}
 
   get current(): RegistryState {
     return this.state;
@@ -138,32 +112,20 @@ export class LocalRegistry {
     const local = loopbackOrigin(this.deps.registry(resource));
     if (!local) return this.state;
     const up = await this.deps.healthy(local.origin);
-    this.set(
-      up
-        ? this.child
-          ? "running"
-          : "external"
-        : this.child
-          ? "starting"
-          : "stopped",
-    );
+    this.set(up ? (this.child ? "running" : "external") : this.child ? "starting" : "stopped");
     return this.state;
   }
 
   /** Starts the server unless something already answers; true once it answers. */
   start(resource?: Uri): Promise<boolean> {
-    this.starting ??= this.launch(resource).finally(() => {
-      this.starting = undefined;
-    });
+    this.starting ??= this.launch(resource).finally(() => { this.starting = undefined; });
     return this.starting;
   }
 
   private async launch(resource?: Uri): Promise<boolean> {
     const local = loopbackOrigin(this.deps.registry(resource));
     if (!local) {
-      this.deps.info(
-        `Osprey packages come from ${this.deps.registry(resource)}, so no local registry is needed. To use a local one, set osprey.packages.registry to ${LOCAL_REGISTRY}.`,
-      );
+      this.deps.info(`Osprey packages come from ${this.deps.registry(resource)}, so no local registry is needed. To use a local one, set osprey.packages.registry to ${LOCAL_REGISTRY}.`);
       return false;
     }
     if (await this.deps.healthy(local.origin)) {
@@ -171,31 +133,17 @@ export class LocalRegistry {
       return true;
     }
     const layout = this.deps.layout();
-    for (const [what, file] of [
-      ["server", layout.executable],
-      ["package folder", layout.root],
-    ] as const) {
+    for (const [what, file] of [["server", layout.executable], ["package folder", layout.root]] as const) {
       if (!this.deps.exists(file)) {
         // Windows builds do not bundle the server yet: its tree walk shells out to POSIX `find`.
-        const remedy =
-          what === "package folder"
-            ? "Create the folder"
-            : process.platform === "win32"
-              ? "The extension does not include the local registry on Windows yet. Use the official registry"
-              : "Reinstall the extension";
-        this.deps.error(
-          `The local registry ${what} is missing: ${file}. ${remedy}, or set osprey.packages.localRegistry.${what === "server" ? "serverPath" : "root"}.`,
-        );
+        const remedy = what === "package folder" ? "Create the folder" : process.platform === "win32" ? "The extension does not include the local registry on Windows yet. Use the official registry" : "Reinstall the extension";
+        this.deps.error(`The local registry ${what} is missing: ${file}. ${remedy}, or set osprey.packages.localRegistry.${what === "server" ? "serverPath" : "root"}.`);
         return false;
       }
     }
-    const cwd = this.deps.writeConfig(
-      serverConfig(layout.root, local.address, local.port),
-    );
+    const cwd = this.deps.writeConfig(serverConfig(layout.root, local.address, local.port));
     this.set("starting");
-    this.deps.log(
-      `Starting ${layout.executable} on ${local.origin} (root ${layout.root})`,
-    );
+    this.deps.log(`Starting ${layout.executable} on ${local.origin} (root ${layout.root})`);
     const child = this.deps.start(layout.executable, cwd);
     this.child = child;
     let output = "";
@@ -212,25 +160,13 @@ export class LocalRegistry {
         this.set("stopped");
       }
     });
-    return this.awaitReady(
-      local.origin,
-      child,
-      () => exited,
-      () => output,
-    );
+    return this.awaitReady(local.origin, child, () => exited, () => output);
   }
 
-  private async awaitReady(
-    origin: string,
-    child: ServerProcess,
-    exited: () => boolean,
-    output: () => string,
-  ): Promise<boolean> {
+  private async awaitReady(origin: string, child: ServerProcess, exited: () => boolean, output: () => string): Promise<boolean> {
     for (let waited = 0; waited < this.readyTimeoutMs; waited += this.probeMs) {
       if (exited()) {
-        this.deps.error(
-          `The local package registry did not start: ${failureOf(output())}.`,
-        );
+        this.deps.error(`The local package registry did not start: ${failureOf(output())}.`);
         return false;
       }
       if (await this.deps.healthy(origin)) {
@@ -241,9 +177,7 @@ export class LocalRegistry {
       await this.deps.pause(this.probeMs);
     }
     child.kill();
-    this.deps.error(
-      `The local package registry did not answer ${origin}/v1/health within ${Math.round(this.readyTimeoutMs / 1000)} s.`,
-    );
+    this.deps.error(`The local package registry did not answer ${origin}/v1/health within ${Math.round(this.readyTimeoutMs / 1000)} s.`);
     return false;
   }
 
@@ -265,20 +199,14 @@ export class LocalRegistry {
   async ensureRunning(resource?: Uri): Promise<boolean> {
     const origin = this.deps.registry(resource);
     const local = loopbackOrigin(origin);
-    if (!local || (await this.deps.healthy(local.origin))) return true;
-    const answer = await this.deps.ask(
-      `The Osprey package registry at ${local.origin} is not running. Start the local registry?`,
-      START_ACTION,
-    );
+    if (!local || await this.deps.healthy(local.origin)) return true;
+    const answer = await this.deps.ask(`The Osprey package registry at ${local.origin} is not running. Start the local registry?`, START_ACTION);
     return answer === START_ACTION ? this.start(resource) : false;
   }
 }
 
 /** GET /v1/health, bounded; any failure is "not healthy". */
-export function healthCheck(
-  origin: string,
-  timeoutMs = 2_000,
-): Promise<boolean> {
+export function healthCheck(origin: string, timeoutMs = 2_000): Promise<boolean> {
   return new Promise((resolve) => {
     const request = http.get(new URL("/v1/health", origin), (response) => {
       response.resume();
@@ -291,27 +219,17 @@ export function healthCheck(
 
 /** The server as a real child process, its output and exit forwarded. */
 export function spawnServer(executable: string, cwd: string): ServerProcess {
-  const child: ChildProcess = spawn(executable, [], {
-    cwd,
-    stdio: ["ignore", "pipe", "pipe"],
-    windowsHide: true,
-  });
+  const child: ChildProcess = spawn(executable, [], { cwd, stdio: ["ignore", "pipe", "pipe"], windowsHide: true });
   return {
     onOutput: (listener) => {
-      child.stdout?.on("data", (chunk: Buffer) =>
-        listener(chunk.toString("utf8")),
-      );
-      child.stderr?.on("data", (chunk: Buffer) =>
-        listener(chunk.toString("utf8")),
-      );
+      child.stdout?.on("data", (chunk: Buffer) => listener(chunk.toString("utf8")));
+      child.stderr?.on("data", (chunk: Buffer) => listener(chunk.toString("utf8")));
     },
     onExit: (listener) => {
       child.once("exit", (code) => listener(code));
       child.once("error", () => listener(-1));
     },
-    kill: () => {
-      child.kill();
-    },
+    kill: () => { child.kill(); },
   };
 }
 
@@ -321,49 +239,30 @@ export function storedRoot(storage: string): string {
 }
 
 /** The bundled server and the stored folder registry, unless settings name others. */
-export function bundledLayout(
-  extensionPath: string,
-  storage: string,
-  platform = shipwrightPlatform(),
-): ServerLayout {
+export function bundledLayout(extensionPath: string, storage: string, platform = shipwrightPlatform()): ServerLayout {
   const config = workspace.getConfiguration("osprey");
   const dir = path.join(extensionPath, "bin", platform);
-  const executable =
-    process.platform === "win32" ? "osprey-registry.exe" : "osprey-registry";
+  const executable = process.platform === "win32" ? "osprey-registry.exe" : "osprey-registry";
   return {
-    executable:
-      config.get<string>("packages.localRegistry.serverPath") ||
-      path.join(dir, executable),
-    root:
-      config.get<string>("packages.localRegistry.root") || storedRoot(storage),
+    executable: config.get<string>("packages.localRegistry.serverPath") || path.join(dir, executable),
+    root: config.get<string>("packages.localRegistry.root") || storedRoot(storage),
   };
 }
 
-export type RegistryLevel =
-  "workspaceFolderValue" | "workspaceValue" | "globalValue" | "default";
+export type RegistryLevel = "workspaceFolderValue" | "workspaceValue" | "globalValue" | "default";
 
 export interface ResolvedRegistry {
   readonly origin: string;
   readonly level: RegistryLevel;
 }
 
-const REGISTRY_LEVELS = [
-  "workspaceFolderValue",
-  "workspaceValue",
-  "globalValue",
-] as const;
-const LEVEL_NAMES = {
-  workspaceFolderValue: "this folder's settings",
-  workspaceValue: "the workspace settings",
-  globalValue: "your user settings",
-} as const;
+const REGISTRY_LEVELS = ["workspaceFolderValue", "workspaceValue", "globalValue"] as const;
+const LEVEL_NAMES = { workspaceFolderValue: "this folder's settings", workspaceValue: "the workspace settings", globalValue: "your user settings" } as const;
 
 /** Resolve the configured package registry origin and the configuration level that chose it.
  * An invalid value at any active level is refused with a message naming that level (no fallback). */
 export function resolveRegistry(resource?: Uri): ResolvedRegistry {
-  const inspected = workspace
-    .getConfiguration("osprey", resource)
-    .inspect<string>("packages.registry");
+  const inspected = workspace.getConfiguration("osprey", resource).inspect<string>("packages.registry");
   for (const level of REGISTRY_LEVELS) {
     const raw = inspected?.[level];
     if (raw === undefined || raw === "") continue;
@@ -371,9 +270,7 @@ export function resolveRegistry(resource?: Uri): ResolvedRegistry {
       return { origin: registryUrl(raw).origin, level };
     } catch (error) {
       const reason = error instanceof Error ? error.message : String(error);
-      throw new Error(
-        `The osprey.packages.registry address in ${LEVEL_NAMES[level]} is not usable: ${reason}`,
-      );
+      throw new Error(`The osprey.packages.registry address in ${LEVEL_NAMES[level]} is not usable: ${reason}`);
     }
   }
   return { origin: OFFICIAL_REGISTRY, level: "default" };
@@ -385,48 +282,22 @@ export function registryFor(resource?: Uri): string {
 }
 
 /** The first scope (window, then each folder) whose user-configured registry is a loopback origin. */
-export function localRegistryScope():
-  { readonly resource: Uri | undefined } | undefined {
-  const scopes = [
-    undefined,
-    ...(workspace.workspaceFolders ?? []).map((folder) => folder.uri),
-  ];
-  return scopes
-    .map((resource) => ({ resource }))
-    .find(({ resource }) => {
-      try {
-        return loopbackOrigin(registryFor(resource)) !== undefined;
-      } catch {
-        return false; // An invalid value is reported by the operation that needs the registry.
-      }
-    });
+export function localRegistryScope(): { readonly resource: Uri | undefined } | undefined {
+  const scopes = [undefined, ...(workspace.workspaceFolders ?? []).map((folder) => folder.uri)];
+  return scopes.map((resource) => ({ resource })).find(({ resource }) => {
+    try {
+      return loopbackOrigin(registryFor(resource)) !== undefined;
+    } catch {
+      return false; // An invalid value is reported by the operation that needs the registry.
+    }
+  });
 }
 
-const labels: Record<
-  RegistryState,
-  { text: string; tooltip: string; command: string }
-> = {
-  stopped: {
-    text: "$(package) Registry: off",
-    tooltip: "Osprey local package registry is not running. Click to start it.",
-    command: START_COMMAND,
-  },
-  starting: {
-    text: "$(loading~spin) Registry: starting",
-    tooltip: "Osprey local package registry is loading its packages.",
-    command: STOP_COMMAND,
-  },
-  running: {
-    text: "$(package) Registry: on",
-    tooltip: "Osprey local package registry is running. Click to stop it.",
-    command: STOP_COMMAND,
-  },
-  external: {
-    text: "$(package) Registry: on",
-    tooltip:
-      "An Osprey package registry is already answering on the configured origin.",
-    command: START_COMMAND,
-  },
+const labels: Record<RegistryState, { text: string; tooltip: string; command: string }> = {
+  stopped: { text: "$(package) Registry: off", tooltip: "Osprey local package registry is not running. Click to start it.", command: START_COMMAND },
+  starting: { text: "$(loading~spin) Registry: starting", tooltip: "Osprey local package registry is loading its packages.", command: STOP_COMMAND },
+  running: { text: "$(package) Registry: on", tooltip: "Osprey local package registry is running. Click to stop it.", command: STOP_COMMAND },
+  external: { text: "$(package) Registry: on", tooltip: "An Osprey package registry is already answering on the configured origin.", command: START_COMMAND },
 };
 
 /**
@@ -434,11 +305,7 @@ const labels: Record<
  * configured ([EDITOR-PACKAGE-REGISTRY-DEFAULT]). A server this window started stays visible
  * after the setting moves to a remote registry, so it can still be stopped.
  */
-export function showRegistryStatus(
-  item: StatusBarItem,
-  state: RegistryState,
-  offer: (offered: boolean) => void,
-): void {
+export function showRegistryStatus(item: StatusBarItem, state: RegistryState, offer: (offered: boolean) => void): void {
   Object.assign(item, labels[state]);
   const offered = localRegistryScope() !== undefined;
   offer(offered);
@@ -454,24 +321,13 @@ export function logPackageRegistry(line: string): void {
 }
 
 /** Registers the start/stop commands, the status-bar action and process cleanup. */
-export function registerLocalRegistry(
-  context: ExtensionContext,
-): LocalRegistry {
+export function registerLocalRegistry(context: ExtensionContext): LocalRegistry {
   const channel = window.createOutputChannel("Osprey Package Registry");
   registryLog = (line) => channel.appendLine(line);
-  const item = window.createStatusBarItem(
-    "osprey.packages.localRegistry",
-    StatusBarAlignment.Left,
-    0,
-  );
+  const item = window.createStatusBarItem("osprey.packages.localRegistry", StatusBarAlignment.Left, 0);
   item.name = "Osprey Package Registry";
   const show = (state: RegistryState): void =>
-    showRegistryStatus(
-      item,
-      state,
-      (offered) =>
-        void commands.executeCommand("setContext", OFFERED_CONTEXT, offered),
-    );
+    showRegistryStatus(item, state, (offered) => void commands.executeCommand("setContext", OFFERED_CONTEXT, offered));
   const storage = context.globalStorageUri.fsPath;
   const registry = new LocalRegistry({
     registry: registryFor,
@@ -489,8 +345,7 @@ export function registerLocalRegistry(
     start: spawnServer,
     healthy: (origin) => healthCheck(origin),
     log: (line) => channel.appendLine(line),
-    ask: (message, action) =>
-      window.showInformationMessage(message, { modal: true }, action),
+    ask: (message, action) => window.showInformationMessage(message, { modal: true }, action),
     error: (message) => {
       channel.show(true);
       void window.showErrorMessage(message);
@@ -509,23 +364,12 @@ export function registerLocalRegistry(
     channel,
     item,
     workspace.onDidChangeWorkspaceFolders(follow),
-    workspace.onDidChangeConfiguration((change) => {
-      if (change.affectsConfiguration("osprey.packages.registry")) follow();
-    }),
-    commands.registerCommand(START_COMMAND, (resource?: Uri) =>
-      registry.start(resource ?? localRegistryScope()?.resource),
-    ),
+    workspace.onDidChangeConfiguration((change) => { if (change.affectsConfiguration("osprey.packages.registry")) follow(); }),
+    commands.registerCommand(START_COMMAND, (resource?: Uri) => registry.start(resource ?? localRegistryScope()?.resource)),
     commands.registerCommand(STOP_COMMAND, () => {
-      if (!registry.stop())
-        void window.showInformationMessage(
-          "No local package registry was started from this window.",
-        );
+      if (!registry.stop()) void window.showInformationMessage("No local package registry was started from this window.");
     }),
-    {
-      dispose: () => {
-        registry.stop();
-      },
-    },
+    { dispose: () => { registry.stop(); } },
   );
   return registry;
 }

@@ -15,9 +15,7 @@ export interface RenderOptions {
 }
 
 function ink(value: number): string {
-  return value === 0
-    ? "transparent"
-    : `#${value.toString(16).padStart(8, "0")}`;
+  return value === 0 ? "transparent" : `#${value.toString(16).padStart(8, "0")}`;
 }
 
 function pixels(value: number): string {
@@ -37,14 +35,10 @@ function fixed(control: Control): string[] {
     ...(look.spacing > 0 ? [`gap:${pixels(look.spacing)}`] : []),
     ...(look.radius > 0 ? [`border-radius:${pixels(look.radius)}`] : []),
     ...(fit.width > 0 ? [`width:${pixels(fit.width)}`, "flex-shrink:0"] : []),
-    ...(fit.height > 0
-      ? [`height:${pixels(fit.height)}`, "flex-shrink:0"]
-      : []),
+    ...(fit.height > 0 ? [`height:${pixels(fit.height)}`, "flex-shrink:0"] : []),
     ...(fit.grow > 0 ? [`flex-grow:${fit.grow}`, "flex-basis:0"] : []),
     ...(fit.border !== 0 ? [`border:1px solid ${ink(fit.border)}`] : []),
-    ...(fit.flags & FLAGS.fixedWidth
-      ? ["font-family:var(--vscode-editor-font-family,monospace)"]
-      : []),
+    ...(fit.flags & FLAGS.fixedWidth ? ["font-family:var(--vscode-editor-font-family,monospace)"] : []),
     ...(fit.flags & FLAGS.slanted ? ["font-style:italic"] : []),
     ...(fit.flags & FLAGS.centred ? ["text-align:center"] : []),
     ...(fit.flags & FLAGS.disabled ? ["opacity:0.5"] : []),
@@ -65,39 +59,11 @@ function provenance(control: Control, index: number, words: string): string {
 }
 
 const SYMBOLS: Readonly<Record<string, string>> = {
-  add: "+",
-  delete: "×",
-  dismiss: "×",
-  check: "✓",
-  warning: "!",
-  info: "i",
-  question: "?",
-  search: "⌕",
-  settings: "⚙",
-  star: "★",
-  play: "▶",
-  pause: "❚❚",
-  stop: "■",
-  refresh: "↻",
-  folder: "▤",
-  document: "▥",
-  package: "▣",
-  inbox: "▤",
-  globe: "◍",
-  external: "↗",
-  lock: "◉",
-  shield: "⛨",
-  branch: "⑂",
-  tag: "#",
-  clock: "◔",
-  person: "☺",
-  cursor: "➤",
-  chevron: "›",
-  send: "↑",
-  terminal: "▮",
-  edit: "✎",
-  panel: "▯",
-  sparkle: "✦",
+  add: "+", delete: "×", dismiss: "×", check: "✓", warning: "!", info: "i", question: "?",
+  search: "⌕", settings: "⚙", star: "★", play: "▶", pause: "❚❚", stop: "■", refresh: "↻",
+  folder: "▤", document: "▥", package: "▣", inbox: "▤", globe: "◍", external: "↗", lock: "◉",
+  shield: "⛨", branch: "⑂", tag: "#", clock: "◔", person: "☺", cursor: "➤", chevron: "›",
+  send: "↑", terminal: "▮", edit: "✎", panel: "▯", sparkle: "✦",
 };
 
 /** The icon a label or press is led by, when its hint names one. */
@@ -108,8 +74,7 @@ function symbol(name: string): string {
 }
 
 function led(control: Control, body: string): string {
-  return control.hint === ""
-    ? body
+  return control.hint === "" ? body
     : `<span class="osp-view-led">${symbol(control.hint)}${body}</span>`;
 }
 
@@ -117,46 +82,21 @@ function words(control: Control): string {
   return `<span class="osp-view-words">${escapeHtml(control.words)}</span>`;
 }
 
-function children(
-  shown: Shown,
-  control: Control,
-  options: RenderOptions,
-): string {
+function children(shown: Shown, control: Control, options: RenderOptions): string {
   return control.children.map((row) => draw(shown, row, options)).join("");
 }
 
-function container(
-  shown: Shown,
-  control: Control,
-  index: number,
-  direction: string,
-  options: RenderOptions,
-): string {
-  return `<div class="osp-view-control osp-view-${control.kind}" style="${style(
-    [
-      ...fixed(control),
-      "display:flex",
-      `flex-direction:${direction}`,
-      ...(control.kind === "line" ? ["align-items:center"] : []),
-      ...(control.kind === "scroll" ? ["overflow-y:auto", "min-height:0"] : []),
-    ],
-  )}"${focus(index)}>${children(shown, control, options)}</div>`;
+function container(shown: Shown, control: Control, index: number, direction: string, options: RenderOptions): string {
+  return `<div class="osp-view-control osp-view-${control.kind}" style="${style([...fixed(control), "display:flex", `flex-direction:${direction}`,
+    ...(control.kind === "line" ? ["align-items:center"] : []),
+    ...(control.kind === "scroll" ? ["overflow-y:auto", "min-height:0"] : [])])}"${focus(index)}>${children(shown, control, options)}</div>`;
 }
 
-function layered(
-  shown: Shown,
-  control: Control,
-  index: number,
-  options: RenderOptions,
-): string {
-  const inside = control.children
-    .map((row, at) => {
-      const body = draw(shown, row, options);
-      return at === 0
-        ? body
-        : `<div class="osp-view-layer-slot" style="position:absolute;inset:0">${body}</div>`;
-    })
-    .join("");
+function layered(shown: Shown, control: Control, index: number, options: RenderOptions): string {
+  const inside = control.children.map((row, at) => {
+    const body = draw(shown, row, options);
+    return at === 0 ? body : `<div class="osp-view-layer-slot" style="position:absolute;inset:0">${body}</div>`;
+  }).join("");
   return `<div class="osp-view-control osp-view-layer" style="${style([...fixed(control), "display:flex", "flex-direction:column", "position:relative"])}"${focus(index)}>${inside}</div>`;
 }
 
@@ -184,22 +124,13 @@ function toggle(control: Control, index: number): string {
 }
 
 function picker(shown: Shown, control: Control, index: number): string {
-  const choices = control.children
-    .map((row) => {
-      const option = shown.controls[row];
-      if (option === undefined) return "";
-      const chosen = (option.fit.flags & FLAGS.chosen) !== 0;
-      return `<button type="button" class="osp-view-control osp-view-option" style="${style(
-        [
-          ...fixed(option),
-          "display:inline-flex",
-          "align-items:center",
-          "cursor:pointer",
-          ...(chosen ? ["outline:1px solid currentColor"] : []),
-        ],
-      )}"${provenance(control, row, option.hint)}>${words(option)}</button>`;
-    })
-    .join("");
+  const choices = control.children.map((row) => {
+    const option = shown.controls[row];
+    if (option === undefined) return "";
+    const chosen = (option.fit.flags & FLAGS.chosen) !== 0;
+    return `<button type="button" class="osp-view-control osp-view-option" style="${style([...fixed(option), "display:inline-flex", "align-items:center", "cursor:pointer",
+      ...(chosen ? ["outline:1px solid currentColor"] : [])])}"${provenance(control, row, option.hint)}>${words(option)}</button>`;
+  }).join("");
   return `<div class="osp-view-control osp-view-picker" style="${style([...fixed(control), "display:flex", "flex-wrap:wrap", "align-items:center"])}"${focus(index)}>${words(control)}${choices}</div>`;
 }
 
@@ -207,11 +138,7 @@ function rule(control: Control, index: number): string {
   return `<div class="osp-view-control osp-view-rule" role="separator" style="${style([...fixed(control), "height:" + pixels(Math.max(control.look.size, 1)), "width:100%", `background:${ink(control.look.ink)}`])}"${focus(index)}></div>`;
 }
 
-function image(
-  control: Control,
-  index: number,
-  options: RenderOptions,
-): string {
+function image(control: Control, index: number, options: RenderOptions): string {
   const source = options.assets?.get(control.words);
   if (source === undefined) {
     return `<div class="osp-view-control osp-view-image-missing" role="img" aria-label="${escapeHtml(control.words)}" style="${style([...fixed(control), "display:flex", "align-items:center", "justify-content:center", "font-size:12px", "opacity:0.6"])}"${focus(index)}>${escapeHtml(control.words)}</div>`;
@@ -224,16 +151,9 @@ function canvas(control: Control, index: number): string {
   return `<div class="osp-canvas-frame" style="${style([...fixed(control), "display:flex", "min-height:320px"])}"><canvas class="osp-canvas" tabindex="0" role="img" aria-label="Scene" data-scene="${index}" data-ordinal="${ordinal}"${focus(index)} style="width:100%;height:100%;display:block"></canvas></div>`;
 }
 
-function sheet(
-  shown: Shown,
-  control: Control,
-  index: number,
-  options: RenderOptions,
-): string {
-  const dismiss =
-    control.action === null
-      ? ""
-      : `<button type="button" class="osp-view-dismiss" style="align-self:flex-end;cursor:pointer;background:transparent;border:0;color:inherit" data-ordinal="${control.action}" data-words="" aria-label="Dismiss">${symbol("dismiss")}</button>`;
+function sheet(shown: Shown, control: Control, index: number, options: RenderOptions): string {
+  const dismiss = control.action === null ? "" :
+    `<button type="button" class="osp-view-dismiss" style="align-self:flex-end;cursor:pointer;background:transparent;border:0;color:inherit" data-ordinal="${control.action}" data-words="" aria-label="Dismiss">${symbol("dismiss")}</button>`;
   return `<div class="osp-view-control osp-view-sheet" style="${style([...fixed(control), "display:flex", "flex-direction:column", "position:relative"])}"${focus(index)}>${dismiss}${children(shown, control, options)}</div>`;
 }
 

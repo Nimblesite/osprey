@@ -10,10 +10,7 @@ import * as path from "path";
 import * as vscode from "vscode";
 import { fileTestId, leafTestId } from "../../client/src/test-explorer-parse";
 import { COVERAGE_RUN, PLAIN_RUN } from "../../client/src/test-explorer-runs";
-import {
-  executeRunRequest,
-  makeRunHandler,
-} from "../../client/src/test-explorer";
+import { executeRunRequest, makeRunHandler } from "../../client/src/test-explorer";
 import {
   coverageSink,
   detailedCoverageFor,
@@ -697,11 +694,12 @@ suite("Osprey Test Explorer", () => {
     // that never appears in its run's TAP at all (ignored) warns too, and
     // deleting the file drops its warnings.
     test("a case missing from the TAP warns as ignored; removal clears warnings", async function () {
-      const {
-        controller,
-        file,
-        uri: ghostUri,
-      } = await staged(this, "ghost.test.osp", PASS_FIXTURE, 120000);
+      const { controller, file, uri: ghostUri } = await staged(
+        this,
+        "ghost.test.osp",
+        PASS_FIXTURE,
+        120000,
+      );
       assert.strictEqual(file.children.size, 2);
       // Drop one discovered case from the file AFTER discovery: the run's TAP
       // never mentions it, which is an ignored test.
@@ -862,11 +860,12 @@ suite("Osprey Test Explorer", () => {
     // STATIC skip and a DYNAMIC skip. Exactly the two skips warn — a failure
     // is a failure, not a skip, and a pass warns about nothing.
     test("a mixed suite warns for every skip and for nothing else", async function () {
-      const {
-        controller,
-        file,
-        uri: mixedUri,
-      } = await staged(this, "mixed.test.osp", MIXED_FIXTURE, 120000);
+      const { controller, file, uri: mixedUri } = await staged(
+        this,
+        "mixed.test.osp",
+        MIXED_FIXTURE,
+        120000,
+      );
       assert.strictEqual(file.children.size, 4, "all four cases discovered");
       const sink = await runWholeFile(controller, file);
 
@@ -908,8 +907,7 @@ suite("Osprey Test Explorer", () => {
           },
           {
             line: 13,
-            message:
-              "Test 'dynamically parked' was skipped: runtime precondition unmet",
+            message: "Test 'dynamically parked' was skipped: runtime precondition unmet",
           },
         ],
         "warnings land on the two `test(` lines",
@@ -1086,11 +1084,12 @@ suite("Osprey Test Explorer", () => {
     // its own frontend, and a COVERAGE run publishes the same warnings as a
     // plain run — the profile must not change what is reported.
     test("ML suites and coverage runs publish the same skip warnings", async function () {
-      const {
-        controller,
-        file,
-        uri: mlUri,
-      } = await staged(this, "mlskip.test.ospml", ML_SKIP_FIXTURE, 180000);
+      const { controller, file, uri: mlUri } = await staged(
+        this,
+        "mlskip.test.ospml",
+        ML_SKIP_FIXTURE,
+        180000,
+      );
       assert.strictEqual(file.children.size, 2, "ML cases discovered");
 
       const plain = await runWholeFile(controller, file);
@@ -1167,11 +1166,12 @@ suite("Osprey Test Explorer", () => {
     // [TESTING-COVERAGE-VSCODE]: a coverage run maps TAP as usual AND reports
     // per-line hits — the executed `double` covered, the dead `unused` at 0.
     test("a coverage run reports line hits including uncovered lines", async function () {
-      const {
-        controller,
-        file,
-        uri: coverageUri,
-      } = await staged(this, "covered.test.osp", COVERAGE_FIXTURE, 30000);
+      const { controller, file, uri: coverageUri } = await staged(
+        this,
+        "covered.test.osp",
+        COVERAGE_FIXTURE,
+        30000,
+      );
       const sink = await runItems(controller, [file], COVERAGE_RUN);
       assert.strictEqual(sink.ofKind("passed").length, 1);
       const hits = sink.coverage.get(coverageUri.fsPath);
@@ -1223,13 +1223,7 @@ suite("Osprey Test Explorer", () => {
         ]),
       );
       assert.strictEqual(received.length, 1);
-      const fc = assertCoverageCounts(
-        uri,
-        present(received[0], "the FileCoverage"),
-        2,
-        3,
-        "covered lines",
-      );
+      const fc = assertCoverageCounts(uri, present(received[0], "the FileCoverage"), 2, 3, "covered lines");
       assert.deepStrictEqual(
         lineHits(fc),
         [
@@ -1256,68 +1250,32 @@ suite("Osprey Test Explorer", () => {
       const ran = path.join(dir, "ran.test.osp");
       const uri = vscode.Uri.file(ran);
       const report = path.join(dir, "report.json");
-      const project = JSON.stringify({
-        files: {
-          [ran]: { lines: { "1": 1, "3": 0 } },
-          "helper.osp": { lines: { "2": 4 } },
-        },
-      });
+      const project = JSON.stringify({ files: { [ran]: { lines: { "1": 1, "3": 0 } }, "helper.osp": { lines: { "2": 4 } } } });
       const noop = (): void => undefined;
       const plain: TestRunSink = {
-        enqueued: noop,
-        started: noop,
-        passed: noop,
-        failed: noop,
-        errored: noop,
-        skipped: noop,
-        appendOutput: noop,
-        end: noop,
+        enqueued: noop, started: noop, passed: noop, failed: noop, errored: noop, skipped: noop, appendOutput: noop, end: noop,
       };
       fs.writeFileSync(report, project);
       await reportCoverage(uri, report, plain);
-      assert.ok(
-        fs.existsSync(report),
-        "a sink without line coverage never reads or drops the report",
-      );
+      assert.ok(fs.existsSync(report), "a sink without line coverage never reads or drops the report");
 
       const missing = new RecordingSink();
       await reportCoverage(uri, path.join(dir, "absent.json"), missing);
-      assert.strictEqual(
-        missing.coverage.size,
-        0,
-        "a compile failure writes no report and forwards nothing",
-      );
+      assert.strictEqual(missing.coverage.size, 0, "a compile failure writes no report and forwards nothing");
 
       const corrupt = new RecordingSink();
       fs.writeFileSync(report, "{ not json");
       await reportCoverage(uri, report, corrupt);
-      assert.strictEqual(
-        corrupt.coverage.size,
-        0,
-        "a corrupt report forwards nothing",
-      );
+      assert.strictEqual(corrupt.coverage.size, 0, "a corrupt report forwards nothing");
       assert.ok(!fs.existsSync(report), "a corrupt report is still dropped");
 
       const sink = new RecordingSink();
       fs.writeFileSync(report, project);
       await reportCoverage(uri, report, sink);
-      assert.deepStrictEqual(
-        [...sink.coverage.keys()].sort(),
-        [path.join(dir, "helper.osp"), ran].sort(),
-      );
-      assert.deepStrictEqual(
-        [...(sink.coverage.get(ran) ?? [])],
-        [
-          [1, 1],
-          [3, 0],
-        ],
-        "the ran file keeps its hits",
-      );
-      assert.deepStrictEqual(
-        [...(sink.coverage.get(path.join(dir, "helper.osp")) ?? [])],
-        [[2, 4]],
-        "a relative source resolves beside the ran file",
-      );
+      assert.deepStrictEqual([...sink.coverage.keys()].sort(), [path.join(dir, "helper.osp"), ran].sort());
+      assert.deepStrictEqual([...(sink.coverage.get(ran) ?? [])], [[1, 1], [3, 0]], "the ran file keeps its hits");
+      assert.deepStrictEqual([...(sink.coverage.get(path.join(dir, "helper.osp")) ?? [])], [[2, 4]],
+        "a relative source resolves beside the ran file");
       assert.ok(!fs.existsSync(report), "a read report is dropped");
       fs.rmSync(dir, { recursive: true, force: true });
     });
@@ -1328,12 +1286,12 @@ suite("Osprey Test Explorer", () => {
     // function, test registration and assertion (1, 5, 6); unused (3) stays
     // uncovered. Every source line and its hit count must reach the gutter.
     test("the Coverage profile path yields covered=3/total=4 for the fixture", async function () {
-      const {
-        osprey,
-        controller,
-        file,
-        uri: coverageUri,
-      } = await staged(this, "calc-proof.test.osp", COVERAGE_FIXTURE, 30000);
+      const { osprey, controller, file, uri: coverageUri } = await staged(
+        this,
+        "calc-proof.test.osp",
+        COVERAGE_FIXTURE,
+        30000,
+      );
       const received: vscode.FileCoverage[] = [];
       await executeRunRequest(
         controller,
@@ -1451,128 +1409,57 @@ suite("Osprey Test Explorer", () => {
     test("project suites join the tree, run, filter, cover, and follow edits", async function () {
       const osprey = requireCompiler(this, compiler, 120000);
       const root = path.join(fixtures.path, "projects");
-      const manifest = writeInto(
-        path.join(root, "suite"),
-        "osprey.toml",
-        '[project]\nname = "suite"\nsource_roots = ["src"]\ndefault_namespace = "suite"\nentry = "src/main.osp"\n',
-      );
-      const cases = (extra: string) =>
-        "namespace suite;\n\nmodule MathTests {\n    /// Registers the arithmetic cases.\n" +
+      const manifest = writeInto(path.join(root, "suite"), "osprey.toml",
+        '[project]\nname = "suite"\nsource_roots = ["src"]\ndefault_namespace = "suite"\nentry = "src/main.osp"\n');
+      const cases = (extra: string) => "namespace suite;\n\nmodule MathTests {\n    /// Registers the arithmetic cases.\n" +
         `    export fn run() = {\n        test("math: adds", fn() => expect(1 + 1, 2))\n${extra}    }\n}\n`;
-      const math = writeInto(
-        path.join(root, "suite", "src"),
-        "math_tests.osp",
-        cases('        test("math: wrong", fn() => expect(1, 2))\n'),
-      );
-      const main = writeInto(
-        path.join(root, "suite", "src"),
-        "main.osp",
-        'namespace suite;\n\nMathTests::run()\ntest("main: entry case", fn() => expect(3, 3))\n',
-      );
-      const library = writeInto(
-        path.join(root, "library"),
-        "osprey.toml",
-        '[project]\nname = "library"\nsource_roots = ["src"]\ndefault_namespace = "library"\n',
-      );
-      writeInto(
-        path.join(root, "library", "src"),
-        "words.osp",
-        "namespace library;\n\nfn shout(word) = word\n",
-      );
+      const math = writeInto(path.join(root, "suite", "src"), "math_tests.osp",
+        cases('        test("math: wrong", fn() => expect(1, 2))\n'));
+      const main = writeInto(path.join(root, "suite", "src"), "main.osp",
+        'namespace suite;\n\nMathTests::run()\ntest("main: entry case", fn() => expect(3, 3))\n');
+      const library = writeInto(path.join(root, "library"), "osprey.toml",
+        '[project]\nname = "library"\nsource_roots = ["src"]\ndefault_namespace = "library"\n');
+      writeInto(path.join(root, "library", "src"), "words.osp", "namespace library;\n\nfn shout(word) = word\n");
       const controller = newController();
-      const discovery = makeDiscovery(
-        controller,
-        () => osprey,
-        (glob) =>
-          Promise.resolve(
-            glob === PROJECT_SUITE_GLOB ? [manifest, library] : [passUri],
-          ),
-      );
+      const discovery = makeDiscovery(controller, () => osprey, (glob) =>
+        Promise.resolve(glob === PROJECT_SUITE_GLOB ? [manifest, library] : [passUri]));
       await discovery.rescan();
 
-      const suite = present(
-        fileItems(controller.items).find(
-          (item) => item.id === fileTestId(manifest.toString()),
-        ),
-        "the project suite",
-      );
+      const suite = present(fileItems(controller.items).find((item) => item.id === fileTestId(manifest.toString())), "the project suite");
       assert.strictEqual(suite.error, undefined);
-      assert.ok(
-        fileItems(controller.items).some(
-          (item) => item.id === fileTestId(passUri.toString()),
-        ),
-        "file suites stay beside projects",
-      );
-      assert.ok(
-        !fileItems(controller.items).some(
-          (item) => item.uri?.fsPath === library.fsPath,
-        ),
-        "a manifest with no cases is no suite",
-      );
+      assert.ok(fileItems(controller.items).some((item) => item.id === fileTestId(passUri.toString())), "file suites stay beside projects");
+      assert.ok(!fileItems(controller.items).some((item) => item.uri?.fsPath === library.fsPath), "a manifest with no cases is no suite");
       const placed = (name: string) => {
         const leaf = requiredLeaf(suite, manifest, name);
         return [leaf.uri?.fsPath, leaf.range?.start.line];
       };
-      assert.deepStrictEqual(
-        placed("math: adds"),
-        [math.fsPath, 5],
-        "a case sits in its own source at its own line",
-      );
-      assert.deepStrictEqual(
-        placed("math: wrong"),
-        [math.fsPath, 6],
-        "a block's last case keeps its own line",
-      );
+      assert.deepStrictEqual(placed("math: adds"), [math.fsPath, 5], "a case sits in its own source at its own line");
+      assert.deepStrictEqual(placed("math: wrong"), [math.fsPath, 6], "a block's last case keeps its own line");
       assert.deepStrictEqual(placed("main: entry case"), [main.fsPath, 3]);
       assert.strictEqual(suite.children.size, 3);
 
       const whole = await runItems(controller, [suite]);
       const id = (name: string) => leafTestId(manifest.toString(), name);
-      assert.deepStrictEqual(idsOf(whole, "passed").sort(), [
-        id("main: entry case"),
-        id("math: adds"),
-      ]);
+      assert.deepStrictEqual(idsOf(whole, "passed").sort(), [id("main: entry case"), id("math: adds")]);
       assert.deepStrictEqual(idsOf(whole, "failed"), [id("math: wrong")]);
       assert.strictEqual(whole.ofKind("errored").length, 0, whole.output);
 
-      const one = await runItems(controller, [
-        requiredLeaf(suite, manifest, "math: adds"),
-      ]);
+      const one = await runItems(controller, [requiredLeaf(suite, manifest, "math: adds")]);
       assert.deepStrictEqual(idsOf(one, "passed"), [id("math: adds")]);
       assert.ok(one.output.includes("ok 1 - math: adds"), one.output);
-      assert.ok(
-        !one.output.includes("math: wrong") &&
-          !one.output.includes("main: entry case"),
-        one.output,
-      );
+      assert.ok(!one.output.includes("math: wrong") && !one.output.includes("main: entry case"), one.output);
 
       const covered = await runItems(controller, [suite], COVERAGE_RUN);
-      assert.deepStrictEqual(
-        [...covered.coverage.keys()].sort(),
-        [main.fsPath, math.fsPath].sort(),
-        "each source is covered on its own",
-      );
-      assert.ok(
-        (covered.coverage.get(math.fsPath)?.get(6) ?? 0) > 0,
-        "math: adds ran on math_tests.osp's own line 6",
-      );
+      assert.deepStrictEqual([...covered.coverage.keys()].sort(), [main.fsPath, math.fsPath].sort(), "each source is covered on its own");
+      assert.ok((covered.coverage.get(math.fsPath)?.get(6) ?? 0) > 0, "math: adds ran on math_tests.osp's own line 6");
 
       fs.writeFileSync(math.fsPath, cases(""));
       await discovery.changed(math);
-      assert.deepStrictEqual(
-        [...suite.children].map(([, leaf]) => leaf.label).sort(),
-        ["main: entry case", "math: adds"],
-      );
-      fs.writeFileSync(
-        math.fsPath,
-        "namespace suite;\n\nmodule MathTests {\n    export fn run() = 0\n}\n",
-      );
+      assert.deepStrictEqual([...suite.children].map(([, leaf]) => leaf.label).sort(), ["main: entry case", "math: adds"]);
+      fs.writeFileSync(math.fsPath, "namespace suite;\n\nmodule MathTests {\n    export fn run() = 0\n}\n");
       fs.writeFileSync(main.fsPath, "namespace suite;\n\nMathTests::run()\n");
       await discovery.changed(main);
-      assert.ok(
-        !fileItems(controller.items).some((item) => item.id === suite.id),
-        "a project that lists no case leaves the tree",
-      );
+      assert.ok(!fileItems(controller.items).some((item) => item.id === suite.id), "a project that lists no case leaves the tree");
       fs.rmSync(root, { recursive: true, force: true });
     });
 

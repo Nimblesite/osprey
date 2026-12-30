@@ -14,11 +14,7 @@ import {
   testDocOf,
   type TestDoc,
 } from "../../client/src/test-explorer-docs";
-import {
-  discoveryOutcome,
-  parseTestList,
-  type DiscoveredTest,
-} from "../../client/src/test-explorer-parse";
+import { discoveryOutcome, parseTestList, type DiscoveredTest } from "../../client/src/test-explorer-parse";
 import {
   COVERAGE_RUN,
   PLAIN_RUN,
@@ -84,14 +80,8 @@ suite("Test documentation (pure)", () => {
       if (!parsed.ok) {
         return;
       }
-      assert.strictEqual(
-        present(parsed.tests[0], "the documented case").doc,
-        "Adds.\n\n**Since**\n\n0.3",
-      );
-      assert.strictEqual(
-        present(parsed.tests[1], "the bare case").doc,
-        undefined,
-      );
+      assert.strictEqual(present(parsed.tests[0], "the documented case").doc, "Adds.\n\n**Since**\n\n0.3");
+      assert.strictEqual(present(parsed.tests[1], "the bare case").doc, undefined);
     });
 
     test("a non-string summary or doc is rejected as malformed", () => {
@@ -116,10 +106,7 @@ suite("Test documentation (pure)", () => {
       });
       assert.strictEqual(outcome.ok, true);
       if (outcome.ok) {
-        assert.strictEqual(
-          present(outcome.tests[0], "the documented case").doc,
-          RICH_DOC,
-        );
+        assert.strictEqual(present(outcome.tests[0], "the documented case").doc, RICH_DOC);
       }
     });
   });
@@ -332,13 +319,7 @@ suite("Test documentation (pure)", () => {
     test("the profile mode sends its artifacts to its own directory", () => {
       assert.deepStrictEqual(
         runArgsFor(PROFILE_RUN, "/w/s.test.osp", undefined, "one case"),
-        [
-          "/w/s.test.osp",
-          "--run",
-          "--profile",
-          "-o",
-          path.join("/tmp/profile-root", "s.test.osp"),
-        ],
+        ["/w/s.test.osp", "--run", "--profile", "-o", path.join("/tmp/profile-root", "s.test.osp")],
       );
     });
 

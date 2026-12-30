@@ -3,49 +3,20 @@
 // for. Every call's frame is published to the webview before its asks are answered; a completion
 // returns as event kind 8 and draws the application's next frame.
 
-import {
-  diagnostics,
-  readAsks,
-  requests,
-  sliceWrites,
-  type Ask,
-  type Completion,
-} from "./asks";
-import {
-  naturalInteger,
-  record,
-  RegionStore,
-  sourcesOf,
-  toldFrame,
-  type Regions,
-  type ToldFrame,
-} from "./nodes";
+import { diagnostics, readAsks, requests, sliceWrites, type Ask, type Completion } from "./asks";
+import { naturalInteger, record, RegionStore, sourcesOf, toldFrame, type Regions, type ToldFrame } from "./nodes";
 import { readFrame, type Shown } from "./webview/rows";
 import { EVENT, type HostMessage } from "./webview/events";
-import type {
-  FrameResult,
-  NativeRuntime,
-  NativeTouch,
-  OpenOptions,
-} from "./wasi-runner";
+import type { FrameResult, NativeRuntime, NativeTouch, OpenOptions } from "./wasi-runner";
 
-export type {
-  FrameMessage,
-  RenderMessage,
-  BusyMessage,
-  FatalMessage,
-} from "./webview/events";
+export type { FrameMessage, RenderMessage, BusyMessage, FatalMessage } from "./webview/events";
 
 export interface SessionDeps {
   readonly runtime: NativeRuntime;
   send(message: HostMessage): void;
   execute(ask: Ask, slices: ReadonlyMap<string, string>): Promise<Completion>;
   /** Draws a told frame's regions and theme as the markup the webview shows. */
-  draw(
-    frame: ToldFrame,
-    regions: Regions,
-    slices: ReadonlyMap<string, string>,
-  ): string;
+  draw(frame: ToldFrame, regions: Regions, slices: ReadonlyMap<string, string>): string;
   /** Resolves the asset sources a frame names inside the host's approved root. */
   assets?(sources: readonly string[]): Readonly<Record<string, string>>;
   report(error: Error): void;
@@ -61,13 +32,7 @@ export interface WorkspaceSession {
 /** A webview event as the typed host call; an unknown or malformed event is ignored. Completions,
  * phases, frame ticks and appearance changes are the host's alone: the webview cannot forge them. */
 export function parseTouch(raw: unknown): NativeTouch | undefined {
-  if (
-    !record(raw) ||
-    raw.type !== "event" ||
-    !naturalInteger(raw.kind) ||
-    raw.kind > EVENT.lasso
-  )
-    return undefined;
+  if (!record(raw) || raw.type !== "event" || !naturalInteger(raw.kind) || raw.kind > EVENT.lasso) return undefined;
   const ordinal = raw.ordinal === undefined ? 0 : raw.ordinal;
   if (!naturalInteger(ordinal)) return undefined;
   const words = raw.words === undefined ? "" : raw.words;
@@ -77,13 +42,7 @@ export function parseTouch(raw: unknown): NativeTouch | undefined {
   const down = raw.down === undefined ? false : raw.down;
   const shift = raw.shift === undefined ? false : raw.shift;
   if (typeof words !== "string" || typeof detail !== "string") return undefined;
-  if (
-    typeof x !== "number" ||
-    !Number.isFinite(x) ||
-    typeof y !== "number" ||
-    !Number.isFinite(y)
-  )
-    return undefined;
+  if (typeof x !== "number" || !Number.isFinite(x) || typeof y !== "number" || !Number.isFinite(y)) return undefined;
   if (typeof down !== "boolean" || typeof shift !== "boolean") return undefined;
   return { kind: raw.kind, ordinal, words, detail, x, y, down, shift };
 }
@@ -104,8 +63,7 @@ export function createWorkspaceSession(deps: SessionDeps): WorkspaceSession {
   // The `seq` of the last webview event whose call has returned: what every later frame reflects.
   let answered = 0;
 
-  const current = (expected: number): boolean =>
-    !disposed && expected === generation;
+  const current = (expected: number): boolean => !disposed && expected === generation;
 
   const fail = (error: unknown): void => {
     if (disposed) return;
@@ -114,11 +72,7 @@ export function createWorkspaceSession(deps: SessionDeps): WorkspaceSession {
     deps.send({ type: "fatal", message });
   };
 
-  const enqueue = (
-    call: () => Promise<FrameResult>,
-    expected: number,
-    draft = false,
-  ): Promise<void> => {
+  const enqueue = (call: () => Promise<FrameResult>, expected: number, draft = false): Promise<void> => {
     if (!draft) {
       queued += 1;
       if (queued === 1) deps.send({ type: "busy", active: true });
@@ -129,35 +83,22 @@ export function createWorkspaceSession(deps: SessionDeps): WorkspaceSession {
       if (!current(expected)) return;
       publish(result, expected);
     };
-    chain = chain
-      .then(step, step)
-      .catch(fail)
-      .finally(() => {
-        if (!draft) {
-          queued -= 1;
-          if (queued === 0 && !disposed)
-            deps.send({ type: "busy", active: false });
-        }
-      });
+    chain = chain.then(step, step).catch(fail).finally(() => {
+      if (!draft) {
+        queued -= 1;
+        if (queued === 0 && !disposed) deps.send({ type: "busy", active: false });
+      }
+    });
     return chain;
   };
 
   /** The asset sources a frame names: a told frame's media and boards, or a view row's images,
    * and every scene's atlas entries. The resolver skips a source outside the approved root. */
-  const assetsOf = (
-    shown: Shown,
-    frame: ToldFrame | undefined,
-  ): Readonly<Record<string, string>> => {
+  const assetsOf = (shown: Shown, frame: ToldFrame | undefined): Readonly<Record<string, string>> => {
     if (deps.assets === undefined) return {};
-    const sources = new Set<string>(
-      frame === undefined
-        ? shown.controls.flatMap((control) =>
-            control.kind === "image" && control.words !== ""
-              ? [control.words]
-              : [],
-          )
-        : sourcesOf(frame),
-    );
+    const sources = new Set<string>(frame === undefined
+      ? shown.controls.flatMap((control) => (control.kind === "image" && control.words !== "" ? [control.words] : []))
+      : sourcesOf(frame));
     for (const scene of shown.scenes.values()) {
       for (const source of scene.atlas) if (source !== "") sources.add(source);
     }
@@ -176,11 +117,7 @@ export function createWorkspaceSession(deps: SessionDeps): WorkspaceSession {
     for (const write of sliceWrites(asked)) keep(write.key, write.text);
     let shown: Shown;
     try {
-      shown = readFrame({
-        shapes: result.runs.shapes,
-        views: result.runs.views,
-        text: result.runs.text,
-      });
+      shown = readFrame({ shapes: result.runs.shapes, views: result.runs.views, text: result.runs.text });
     } catch (error) {
       fail(error);
       return;
@@ -190,27 +127,12 @@ export function createWorkspaceSession(deps: SessionDeps): WorkspaceSession {
     const assets = assetsOf(shown, told);
     try {
       if (told === undefined) {
-        deps.send({
-          type: "frame",
-          shapes: result.runs.shapes,
-          views: result.runs.views,
-          text: result.runs.text,
-          assets,
-          diagnostics: notice,
-          answers: answered,
-        });
+        deps.send({ type: "frame", shapes: result.runs.shapes, views: result.runs.views,
+          text: result.runs.text, assets, diagnostics: notice, answers: answered });
       } else {
         const html = deps.draw(told, regions.adopt(told), slices);
-        deps.send({
-          type: "render",
-          html,
-          shapes: result.runs.shapes,
-          views: result.runs.views,
-          text: result.runs.text,
-          assets,
-          diagnostics: notice,
-          answers: answered,
-        });
+        deps.send({ type: "render", html, shapes: result.runs.shapes, views: result.runs.views,
+          text: result.runs.text, assets, diagnostics: notice, answers: answered });
       }
     } catch (error) {
       fail(error);
@@ -230,42 +152,16 @@ export function createWorkspaceSession(deps: SessionDeps): WorkspaceSession {
       outcome = await deps.execute(ask, slices);
     } catch (error) {
       outcome = { detail: messageOf(error) };
-      await enqueue(
-        () =>
-          deps.runtime.event(
-            touch(EVENT.completed, 0, ask.ticket, outcome.detail, false),
-          ),
-        expected,
-      );
+      await enqueue(() => deps.runtime.event(touch(EVENT.completed, 0, ask.ticket, outcome.detail, false)), expected);
       return;
     }
     if (!current(expected)) return;
     for (const write of outcome.slices ?? []) keep(write.key, write.text);
-    await enqueue(
-      () =>
-        deps.runtime.event(
-          touch(EVENT.completed, 0, ask.ticket, outcome.detail, true),
-        ),
-      expected,
-    );
+    await enqueue(() => deps.runtime.event(touch(EVENT.completed, 0, ask.ticket, outcome.detail, true)), expected);
   };
 
-  const touch = (
-    kind: number,
-    ordinal: number,
-    words: string,
-    detail: string,
-    down: boolean,
-  ): NativeTouch => ({
-    kind,
-    ordinal,
-    words,
-    detail,
-    x: 0,
-    y: 0,
-    down,
-    shift: false,
-  });
+  const touch = (kind: number, ordinal: number, words: string, detail: string, down: boolean): NativeTouch =>
+    ({ kind, ordinal, words, detail, x: 0, y: 0, down, shift: false });
 
   const start = async (options: OpenOptions): Promise<void> => {
     if (disposed) throw new Error("The native session is disposed");
@@ -286,23 +182,16 @@ export function createWorkspaceSession(deps: SessionDeps): WorkspaceSession {
     }
     const seq = record(raw) && naturalInteger(raw.seq) ? raw.seq : answered;
     const draft = record(raw) && raw.draft === true;
-    void enqueue(
-      async () => {
-        const result = await deps.runtime.event(parsed);
-        answered = seq;
-        return result;
-      },
-      generation,
-      draft,
-    );
+    void enqueue(async () => {
+      const result = await deps.runtime.event(parsed);
+      answered = seq;
+      return result;
+    }, generation, draft);
   };
 
   const appearance = (dark: boolean): void => {
     if (disposed || !started) return;
-    void enqueue(
-      () => deps.runtime.event(touch(EVENT.appearance, 0, "", "", dark)),
-      generation,
-    );
+    void enqueue(() => deps.runtime.event(touch(EVENT.appearance, 0, "", "", dark)), generation);
   };
 
   const dispose = (): void => {

@@ -19,8 +19,7 @@ function stripTrailingSpaces(line: string): string {
   let end = line.length;
   while (end > 0 && line[end - 1] === " ") {
     let slashes = 0;
-    while (end - 2 - slashes >= 0 && line[end - 2 - slashes] === "\\")
-      slashes += 1;
+    while (end - 2 - slashes >= 0 && line[end - 2 - slashes] === "\\") slashes += 1;
     if (slashes % 2 === 1) break;
     end -= 1;
   }
@@ -36,18 +35,10 @@ interface Step {
 
 const any = (): boolean => true;
 const notSlash = (ch: string): boolean => ch !== "/";
-const literal = (wanted: string): Step => ({
-  takes: (ch) => ch === wanted,
-  repeats: false,
-  skip: 0,
-});
+const literal = (wanted: string): Step => ({ takes: (ch) => ch === wanted, repeats: false, skip: 0 });
 const run = (takes: Step["takes"]): Step => ({ takes, repeats: true, skip: 1 });
 /** `**` between slashes: no directory at all, or any number of them. */
-const DIRECTORIES: readonly Step[] = [
-  { takes: any, repeats: false, skip: 3 },
-  run(any),
-  literal("/"),
-];
+const DIRECTORIES: readonly Step[] = [{ takes: any, repeats: false, skip: 3 }, run(any), literal("/")];
 
 /** A class with a backwards range matches nothing, as in git. */
 function classTest(body: string, negate: boolean): Step["takes"] {
@@ -59,10 +50,7 @@ function classTest(body: string, negate: boolean): Step["takes"] {
   }
 }
 
-function readCharClass(
-  pattern: string,
-  start: number,
-): [Step[], number] | undefined {
+function readCharClass(pattern: string, start: number): [Step[], number] | undefined {
   const negate = pattern[start + 1] === "!" || pattern[start + 1] === "^";
   const bodyStart = start + (negate ? 2 : 1);
   let index = bodyStart;
@@ -70,10 +58,7 @@ function readCharClass(
     if (pattern[index] === "\\" && index + 1 < pattern.length) index += 2;
     else if (pattern[index] === "]" && index > bodyStart) {
       const body = pattern.slice(bodyStart, index).replace(/[[\]^]/g, "\\$&");
-      return [
-        [{ takes: classTest(body, negate), repeats: false, skip: 0 }],
-        index + 1,
-      ];
+      return [[{ takes: classTest(body, negate), repeats: false, skip: 0 }], index + 1];
     } else index += 1;
   }
   return undefined;
@@ -91,16 +76,9 @@ function readStars(pattern: string, start: number): [readonly Step[], number] {
 function globToken(pattern: string, index: number): [readonly Step[], number] {
   const ch = pattern[index]!;
   if (ch === "*") return readStars(pattern, index);
-  if (ch === "?")
-    return [[{ takes: notSlash, repeats: false, skip: 0 }], index + 1];
-  if (ch === "\\" && index + 1 < pattern.length)
-    return [[literal(pattern[index + 1]!)], index + 2];
-  return (
-    (ch === "[" ? readCharClass(pattern, index) : undefined) ?? [
-      [literal(ch)],
-      index + 1,
-    ]
-  );
+  if (ch === "?") return [[{ takes: notSlash, repeats: false, skip: 0 }], index + 1];
+  if (ch === "\\" && index + 1 < pattern.length) return [[literal(pattern[index + 1]!)], index + 2];
+  return (ch === "[" ? readCharClass(pattern, index) : undefined) ?? [[literal(ch)], index + 1];
 }
 
 function globSteps(pattern: string): Step[] {
@@ -115,11 +93,7 @@ function globSteps(pattern: string): Step[] {
 }
 
 /** Add `index` to `states`, with every later step reachable from it without taking a character. */
-function enter(
-  steps: readonly Step[],
-  states: Set<number>,
-  index: number,
-): void {
+function enter(steps: readonly Step[], states: Set<number>, index: number): void {
   for (let at = index, skip = 1; skip > 0 && !states.has(at); at += skip) {
     states.add(at);
     skip = steps[at]?.skip ?? 0;
@@ -156,8 +130,7 @@ function parseRule(rawLine: string): IgnoreRule | undefined {
 
 function parseIgnoreFile(filePath: string): IgnoreRule[] {
   try {
-    return fs
-      .readFileSync(filePath, "utf8")
+    return fs.readFileSync(filePath, "utf8")
       .split("\n")
       .map(parseRule)
       .filter((rule): rule is IgnoreRule => rule !== undefined);
@@ -169,16 +142,13 @@ function parseIgnoreFile(filePath: string): IgnoreRule[] {
 function gitInfoExcludePath(repoRoot: string): string | undefined {
   const dotGit = path.join(repoRoot, ".git");
   try {
-    if (fs.statSync(dotGit).isDirectory())
-      return path.join(dotGit, "info", "exclude");
+    if (fs.statSync(dotGit).isDirectory()) return path.join(dotGit, "info", "exclude");
     const match = /^gitdir:\s*(.+)\s*$/m.exec(fs.readFileSync(dotGit, "utf8"));
     if (!match?.[1]) return undefined;
     const gitDir = path.resolve(repoRoot, match[1]);
     // A linked worktree shares the main repository's excludes; a submodule has its own.
     const shared = path.join(gitDir, "commondir");
-    const common = fs.existsSync(shared)
-      ? fs.readFileSync(shared, "utf8").trim()
-      : "";
+    const common = fs.existsSync(shared) ? fs.readFileSync(shared, "utf8").trim() : "";
     return path.resolve(gitDir, common, "info", "exclude");
   } catch {
     return undefined;
@@ -204,16 +174,11 @@ function findRepoRoot(startDir: string, cache: IgnoreCache): string {
   }
 }
 
-function rulesForDir(
-  dir: string,
-  repoRoot: string,
-  cache: IgnoreCache,
-): readonly IgnoreRule[] {
+function rulesForDir(dir: string, repoRoot: string, cache: IgnoreCache): readonly IgnoreRule[] {
   const key = `${repoRoot}\0${dir}`;
   const cached = cache.rules.get(key);
   if (cached !== undefined) return cached;
-  const excludePath =
-    dir === repoRoot ? gitInfoExcludePath(repoRoot) : undefined;
+  const excludePath = dir === repoRoot ? gitInfoExcludePath(repoRoot) : undefined;
   const rules = [
     ...(excludePath ? parseIgnoreFile(excludePath) : []),
     ...parseIgnoreFile(path.join(dir, ".gitignore")),
@@ -239,30 +204,20 @@ function directoryChain(ancestor: string, descendant: string): string[] {
   return chain;
 }
 
-function isEntryIgnored(
-  entryPath: string,
-  isDir: boolean,
-  repoRoot: string,
-  cache: IgnoreCache,
-): boolean {
+function isEntryIgnored(entryPath: string, isDir: boolean, repoRoot: string, cache: IgnoreCache): boolean {
   const name = path.basename(entryPath);
   let ignored = false;
   for (const dir of directoryChain(repoRoot, path.dirname(entryPath))) {
     const rel = posixRelative(dir, entryPath);
     for (const rule of rulesForDir(dir, repoRoot, cache)) {
       if (rule.dirOnly && !isDir) continue;
-      if (matches(rule.steps, rule.anchored ? rel : name))
-        ignored = !rule.negated;
+      if (matches(rule.steps, rule.anchored ? rel : name)) ignored = !rule.negated;
     }
   }
   return ignored;
 }
 
-function isPathIgnored(
-  filePath: string,
-  workspaceRoot: string,
-  cache: IgnoreCache,
-): boolean {
+function isPathIgnored(filePath: string, workspaceRoot: string, cache: IgnoreCache): boolean {
   const resolvedRoot = path.resolve(workspaceRoot);
   const resolvedFile = path.resolve(filePath);
   const rel = posixRelative(resolvedRoot, resolvedFile);

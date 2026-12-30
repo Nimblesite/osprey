@@ -13,11 +13,7 @@ import * as path from "path";
 import * as vscode from "vscode";
 import { executeRunRequest } from "../../client/src/test-explorer";
 import { type TestRunSink } from "../../client/src/test-explorer-report";
-import {
-  documentedTestIds,
-  refreshTestFile,
-  testDocFor,
-} from "../../client/src/test-explorer-items";
+import { documentedTestIds, refreshTestFile, testDocFor } from "../../client/src/test-explorer-items";
 import { leafTestId } from "../../client/src/test-explorer-parse";
 import { PLAIN_RUN, type RunMode } from "../../client/src/test-explorer-runs";
 import { testDocMarkdown } from "../../client/src/test-explorer-docs";
@@ -371,10 +367,7 @@ suite("Osprey test documentation and profiling", () => {
       assert.ok(markdown, "markdown returned");
       assert.strictEqual(shown.length, 1);
       const shownMarkdown = present(shown[0], "the shown markdown");
-      assert.ok(
-        shownMarkdown.startsWith("### documented case\n"),
-        shownMarkdown,
-      );
+      assert.ok(shownMarkdown.startsWith("### documented case\n"), shownMarkdown);
       assert.ok(shownMarkdown.includes("**Parameters**"), shownMarkdown);
       assert.ok(
         shownMarkdown.includes(`Declared at \`${docUri.fsPath}:23\``),
@@ -413,28 +406,13 @@ suite("Osprey test documentation and profiling", () => {
     });
 
     test("the documentation opens rendered, never as Markdown source", async () => {
-      const previews = () =>
-        vscode.window.tabGroups.all
-          .flatMap((group) => group.tabs)
-          .filter(
-            (tab) =>
-              tab.input instanceof vscode.TabInputWebview &&
-              tab.input.viewType.includes("markdown.preview"),
-          );
+      const previews = () => vscode.window.tabGroups.all
+        .flatMap((group) => group.tabs)
+        .filter((tab) => tab.input instanceof vscode.TabInputWebview && tab.input.viewType.includes("markdown.preview"));
       const before = previews().length;
-      previewMarkdown(
-        "### documented case\n\nAdds *two* numbers.",
-        "documented case",
-      );
-      await waitFor(
-        () => previews().length,
-        (count) => count > before,
-        30_000,
-        "the rendered documentation",
-      );
-      const source = vscode.window.visibleTextEditors.filter((editor) =>
-        editor.document.getText().includes("Adds *two* numbers."),
-      );
+      previewMarkdown("### documented case\n\nAdds *two* numbers.", "documented case");
+      await waitFor(() => previews().length, (count) => count > before, 30_000, "the rendered documentation");
+      const source = vscode.window.visibleTextEditors.filter((editor) => editor.document.getText().includes("Adds *two* numbers."));
       assert.deepStrictEqual(source, [], "the raw Markdown is not on screen");
       await vscode.window.tabGroups.close(previews());
     });
@@ -534,18 +512,10 @@ suite("Osprey test documentation and profiling", () => {
         "the markdown backing the preview",
       );
       assert.ok(doc);
-      assert.strictEqual(
-        doc.uri.scheme,
-        "osprey-test-docs",
-        "a read-only document, never an unsaved file",
-      );
+      assert.strictEqual(doc.uri.scheme, "osprey-test-docs", "a read-only document, never an unsaved file");
       assert.deepStrictEqual(
         vscode.workspace.textDocuments
-          .filter(
-            (open) =>
-              !existingDocs.has(open.uri.toString()) &&
-              (open.isDirty || open.isUntitled),
-          )
+          .filter((open) => !existingDocs.has(open.uri.toString()) && (open.isDirty || open.isUntitled))
           .map((open) => open.uri.toString()),
         [],
         "nothing is left to save when the debugger starts or the window closes",
@@ -703,10 +673,7 @@ suite("Osprey test documentation and profiling", () => {
           "flame panel opened",
         );
         assert.strictEqual(applied.length, 1, "heat decorations applied");
-        assert.ok(
-          present(applied[0], "the applied sample count") > 0,
-          "the profile really collected samples",
-        );
+        assert.ok(present(applied[0], "the applied sample count") > 0, "the profile really collected samples");
         assert.ok(outcome.detail.length > 0, "a summary line for the output");
       });
     });
@@ -766,12 +733,7 @@ suite("Osprey test documentation and profiling", () => {
       ]);
       const narration = output.join("");
       assert.ok(narration.includes("ok 1 - x"), narration);
-      assert.ok(
-        narration.includes(
-          `# profiling ${vscode.Uri.file("/w/s.test.osp").fsPath}`,
-        ),
-        narration,
-      );
+      assert.ok(narration.includes(`# profiling ${vscode.Uri.file("/w/s.test.osp").fsPath}`), narration);
       assert.ok(narration.includes("# profile artifacts: /tmp/p/s"), narration);
       assert.ok(narration.includes("12 samples over 0.4s"), narration);
       assert.ok(

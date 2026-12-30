@@ -205,16 +205,9 @@ async function refreshProjectSuite(
 ): Promise<vscode.TestItem | undefined> {
   const listed = await listCases(uri, compiler, token);
   const outcome: TestListParse = listed.ok
-    ? {
-        ok: true,
-        tests: listed.tests.filter(
-          (test) => !isTestFile(caseSource(uri, test)),
-        ),
-      }
+    ? { ok: true, tests: listed.tests.filter((test) => !isTestFile(caseSource(uri, test))) }
     : listed;
-  const known = fileItems(controller.items).some(
-    (item) => item.id === fileTestId(uri.toString()),
-  );
+  const known = fileItems(controller.items).some((item) => item.id === fileTestId(uri.toString()));
   if (outcome.ok ? outcome.tests.length === 0 : !known) {
     removeTestFile(controller, uri);
     return undefined;
@@ -358,13 +351,8 @@ export async function scanWorkspaceTestFiles(
   findFiles: (glob: string) => Thenable<vscode.Uri[]> = (glob) =>
     vscode.workspace.findFiles(glob, BUILD_OUTPUT_GLOB),
 ): Promise<void> {
-  const lists = await Promise.all([
-    findFiles(TEST_FILE_GLOB),
-    findFiles(PROJECT_SUITE_GLOB),
-  ]);
-  const uris = lists
-    .flat()
-    .filter((uri) => !isBuildOutput(uri) && isSuite(uri));
+  const lists = await Promise.all([findFiles(TEST_FILE_GLOB), findFiles(PROJECT_SUITE_GLOB)]);
+  const uris = lists.flat().filter((uri) => !isBuildOutput(uri) && isSuite(uri));
   const found = new Set(uris.map((uri) => fileTestId(uri.toString())));
   for (const item of fileItems(controller.items)) {
     // A file the watcher added mid-scan is absent from `found` but on disk.
@@ -439,8 +427,7 @@ export function makeDiscovery(
         .map((item) => item.uri)
         .filter(
           (file): file is vscode.Uri =>
-            file !== undefined &&
-            (isProjectSuite(file) || projectRootOf(file) === root),
+            file !== undefined && (isProjectSuite(file) || projectRootOf(file) === root),
         ),
     );
   };

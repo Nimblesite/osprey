@@ -4,58 +4,38 @@ const path = require("node:path");
 const { defineConfig } = require("@vscode/test-cli");
 const userDataDir = path.join(os.tmpdir(), `osp-vsix-${process.pid}`);
 
-const fixtureDir = fs.mkdtempSync(
-  path.join(os.tmpdir(), "osp-package-workspace- with spaces-"),
-);
+const fixtureDir = fs.mkdtempSync(path.join(os.tmpdir(), "osp-package-workspace- with spaces-"));
 const fixtureProjects = ["first", "second"].map((name) => {
   const project = path.join(fixtureDir, name);
   fs.mkdirSync(project);
-  fs.writeFileSync(
-    path.join(project, "osprey.toml"),
-    `[project]\nname = "${name}"\nsource_roots = ["src"]\n`,
-  );
+  fs.writeFileSync(path.join(project, "osprey.toml"), `[project]\nname = "${name}"\nsource_roots = ["src"]\n`);
   return { path: project };
 });
 // A type-discipline package with no [project] table: a package, never a Module Explorer project.
 const disciplineOnly = path.join(fixtureProjects[1].path, "discipline");
 fs.mkdirSync(disciplineOnly);
-fs.writeFileSync(
-  path.join(disciplineOnly, "osprey.toml"),
-  '[package]\nname = "@fixture/discipline"\n\n[discipline]\nname = "fixture"\nchecker = "src"\n',
-);
+fs.writeFileSync(path.join(disciplineOnly, "osprey.toml"), '[package]\nname = "@fixture/discipline"\n\n[discipline]\nname = "fixture"\nchecker = "src"\n');
 // A gitignored leftover project with a missing source root: never listed by the Module Explorer (#500).
 fs.writeFileSync(path.join(fixtureProjects[1].path, ".gitignore"), "gpui/\n");
 const ignoredLeftover = path.join(fixtureProjects[1].path, "gpui", "flock");
 fs.mkdirSync(ignoredLeftover, { recursive: true });
-fs.writeFileSync(
-  path.join(ignoredLeftover, "osprey.toml"),
-  '[project]\nname = "flock"\nsource_roots = ["../../../packages/graphics/src"]\n',
-);
+fs.writeFileSync(path.join(ignoredLeftover, "osprey.toml"), '[project]\nname = "flock"\nsource_roots = ["../../../packages/graphics/src"]\n');
 const fixtureWorkspace = path.join(fixtureDir, "packages.code-workspace");
-fs.writeFileSync(
-  fixtureWorkspace,
-  JSON.stringify({ folders: fixtureProjects }),
-);
-process.once("exit", () =>
-  fs.rmSync(fixtureDir, { recursive: true, force: true }),
-);
+fs.writeFileSync(fixtureWorkspace, JSON.stringify({ folders: fixtureProjects }));
+process.once("exit", () => fs.rmSync(fixtureDir, { recursive: true, force: true }));
 
 // CIRCUIT BREAKER (#561): the full titles of the tests that read the split repositories.
-const DOWNSTREAM_TESTS = new RegExp(
-  "^(" +
-    [
-      "native live instance ",
-      "native shared panel lifecycle package registry changes produce a fresh application identity",
-      "extension bundle completeness ",
-      "local package registry server the bundled server serves",
-      "local package registry server the start and stop commands run the bundled server",
-      "package workspace (real host lifecycle|browser|row host E2E)",
-      "package registry setting the package manager refuses every registry",
-      "package registry setting a single-project window opens its only project",
-      "Module Explorer \\[EDITOR-MODULE-EXPLORER\\] the real package client answers per project",
-    ].join("|") +
-    ")",
-);
+const DOWNSTREAM_TESTS = new RegExp("^(" + [
+  "native live instance ",
+  "native shared panel lifecycle package registry changes produce a fresh application identity",
+  "extension bundle completeness ",
+  "local package registry server the bundled server serves",
+  "local package registry server the start and stop commands run the bundled server",
+  "package workspace (real host lifecycle|browser|row host E2E)",
+  "package registry setting the package manager refuses every registry",
+  "package registry setting a single-project window opens its only project",
+  "Module Explorer \\[EDITOR-MODULE-EXPLORER\\] the real package client answers per project",
+].join("|") + ")");
 
 // SHAPE MATTERS. `defineConfig` is the identity function, and the loader only
 // reads a `coverage` block from the TOP LEVEL: a config object without a
@@ -73,8 +53,7 @@ const DOWNSTREAM_TESTS = new RegExp(
 const config = defineConfig({
   tests: [
     {
-      files:
-        "out/test/suite/**/!(package-workspace-project|package-workspace-folders|module-explorer).test.js",
+      files: "out/test/suite/**/!(package-workspace-project|package-workspace-folders|module-explorer).test.js",
       srcDir: "client/src",
       env: { OSPREY_TEST_USER_DATA: userDataDir },
       version: "stable",
@@ -92,12 +71,8 @@ const config = defineConfig({
           ? { grep: process.env.OSPREY_TEST_GREP }
           : { grep: DOWNSTREAM_TESTS.source, invert: true }),
       },
-      launchArgs: [
-        "--disable-extensions",
-        "--disable-workspace-trust",
-        "--remote-debugging-port=0",
-        `--user-data-dir=${userDataDir}`,
-      ],
+      launchArgs: ["--disable-extensions", "--disable-workspace-trust", "--remote-debugging-port=0",
+        `--user-data-dir=${userDataDir}`],
     },
   ],
   coverage: {
@@ -112,8 +87,7 @@ const config = defineConfig({
 
 config.tests.push({
   ...config.tests[0],
-  files:
-    "out/test/suite/{package-workspace-project,package-workspace-folders,module-explorer}.test.js",
+  files: "out/test/suite/{package-workspace-project,package-workspace-folders,module-explorer}.test.js",
   launchArgs: [...config.tests[0].launchArgs, fixtureWorkspace],
 });
 module.exports = config;

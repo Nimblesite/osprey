@@ -155,12 +155,7 @@ function matchesFreshAction(
     return false;
   const changes = action.edit?.documentChanges;
   const change = changes?.length === 1 ? changes[0] : undefined;
-  if (
-    change === undefined ||
-    !("textDocument" in change) ||
-    change.textDocument.uri !== fix.uri ||
-    change.textDocument.version !== fix.version
-  )
+  if (change === undefined || !("textDocument" in change) || change.textDocument.uri !== fix.uri || change.textDocument.version !== fix.version)
     return false;
   // A snippet edit carries no `newText`, so it never matches the offered fix.
   const edits = change.edits.map((edit) => ({

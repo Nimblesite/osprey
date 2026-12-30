@@ -39,11 +39,9 @@ function reportCompileOutput(
     channel.appendLine(`Exit code: ${error.code || "unknown"}`);
     channel.appendLine(`Signal: ${error.signal || "none"}`);
     channel.appendLine(`Error message: ${error.message}`);
-    void window
-      .showErrorMessage(task.failureMessage, "Show Output")
-      .then((choice) => {
-        if (choice === "Show Output") channel.show(true);
-      });
+    void window.showErrorMessage(task.failureMessage, "Show Output").then((choice) => {
+      if (choice === "Show Output") channel.show(true);
+    });
   } else {
     channel.appendLine(task.successHeader);
     window.showInformationMessage(task.successMessage);
@@ -64,7 +62,9 @@ export function withSavedOspreyDocument(
   }
   const document = activeEditor.document;
   if (!isOspreyFile(document.fileName)) {
-    window.showErrorMessage(`Open a .osp or .ospml file to ${fileVerb}.`);
+    window.showErrorMessage(
+      `Open a .osp or .ospml file to ${fileVerb}.`,
+    );
     return;
   }
   document.save().then(() => run(document));

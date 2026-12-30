@@ -343,10 +343,7 @@ export function assertVerdicts(
     events.map((event) => event.id),
     ids,
   );
-  assert.match(
-    String(present(events[0], "the first verdict event").message),
-    message,
-  );
+  assert.match(String(present(events[0], "the first verdict event").message), message);
   return events;
 }
 
@@ -405,10 +402,7 @@ export function stubFixtureWorkspace(root: string): { restore(): void } {
   const asRelativePath = sinon
     .stub(vscode.workspace, "asRelativePath")
     .callsFake((resource: vscode.Uri | string) =>
-      path.relative(
-        root,
-        typeof resource === "string" ? resource : resource.fsPath,
-      ),
+      path.relative(root, typeof resource === "string" ? resource : resource.fsPath),
     );
   return {
     restore(): void {

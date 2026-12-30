@@ -4,13 +4,7 @@
 // (which manifests are projects) lives here too.
 import * as fs from "fs";
 import * as path from "path";
-import {
-  DiagnosticSeverity,
-  languages,
-  RelativePattern,
-  Uri,
-  workspace,
-} from "vscode";
+import { DiagnosticSeverity, languages, RelativePattern, Uri, workspace } from "vscode";
 import type { SortOrder } from "./module-arrange";
 import { claimedFlavorFile } from "./flavor-documents";
 import { filterGitignored } from "./gitignore";
@@ -33,8 +27,7 @@ export interface ManifestSummary {
 const TABLE = /^\s*\[([^\]]+)\]\s*(#.*)?$/;
 const STRING = /"((?:[^"\\]|\\.)*)"|'([^']*)'/g;
 /** A key, bare or quoted, and its value up to a comment; a `#` inside a string is text. */
-const PAIR =
-  /^\s*(["']?)([^"'=\s]+)\1\s*=\s*((?:"(?:[^"\\]|\\.)*"|'[^']*'|[^#"'])+)/;
+const PAIR = /^\s*(["']?)([^"'=\s]+)\1\s*=\s*((?:"(?:[^"\\]|\\.)*"|'[^']*'|[^#"'])+)/;
 
 /** The strings in a TOML value, basic or literal: one for a string, each item for an inline array. */
 function strings(value: string): string[] {
@@ -42,10 +35,7 @@ function strings(value: string): string[] {
 }
 
 /** `line` before its first `#` outside a string, and how many `[` it leaves open. */
-function scanLine(line: string): {
-  readonly code: string;
-  readonly open: number;
-} {
+function scanLine(line: string): { readonly code: string; readonly open: number } {
   let quote = "";
   let open = 0;
   for (let index = 0; index < line.length; index += 1) {
@@ -78,15 +68,12 @@ const CONSTRAINT_PART = /(\w+)\s*=\s*("[^"]*"|\[[^\]]*\]|[^,}\s]+)/g;
 
 /** A dependency entry as words: `{ epoch = 1, min_release = 10 }` reads "epoch 1, release 10 or later". */
 function constraintText(value: string): string {
-  const parts = [...value.matchAll(CONSTRAINT_PART)].flatMap(
-    ([, key = "", raw = ""]) => {
-      const text = raw.replace(/^["']|["']$/g, "");
-      if (key === "epoch") return [`epoch ${text}`];
-      if (key === "min_release")
-        return [text === "0" ? "any release" : `release ${text} or later`];
-      return [];
-    },
-  );
+  const parts = [...value.matchAll(CONSTRAINT_PART)].flatMap(([, key = "", raw = ""]) => {
+    const text = raw.replace(/^["']|["']$/g, "");
+    if (key === "epoch") return [`epoch ${text}`];
+    if (key === "min_release") return [text === "0" ? "any release" : `release ${text} or later`];
+    return [];
+  });
   return parts.length ? parts.join(", ") : strings(value).join(", ");
 }
 
@@ -109,17 +96,15 @@ export function readManifest(text: string): ManifestSummary {
     if (table === "dependencies") {
       dependencies.push(key);
       constraints[key] = constraintText(value);
-    } else if (key === "capability") capabilities.push(...strings(value));
+    }
+    else if (key === "capability") capabilities.push(...strings(value));
     else found[`${table}.${key}`] ??= strings(value);
   }
   const first = (key: string) => found[key]?.[0] || undefined;
   return {
     packageName: first("package.name"),
     projectName: first("project.name"),
-    summary:
-      first("package.summary") ??
-      first("package.description") ??
-      first("project.description"),
+    summary: first("package.summary") ?? first("package.description") ?? first("project.description"),
     version: first("package.version") ?? first("project.version"),
     entry: first("project.entry"),
     sourceRoots: found["project.source_roots"] ?? [],
@@ -140,11 +125,7 @@ export interface ProjectRow {
  * The row for the project at `root`, `relative` being its directory from the workspace folder ("" for the
  * folder itself). The package name names it, else that directory, else the folder's own name.
  */
-export function projectRow(
-  root: string,
-  relative: string,
-  manifest: ManifestSummary,
-): ProjectRow {
+export function projectRow(root: string, relative: string, manifest: ManifestSummary): ProjectRow {
   const where = relative || path.basename(root);
   const label = manifest.packageName ?? where;
   const description = manifest.summary ?? (label === where ? undefined : where);
@@ -153,38 +134,24 @@ export function projectRow(
     manifest.summary,
     `Manifest: \`${path.join(where, "osprey.toml")}\``,
     manifest.entry && `Entry: \`${manifest.entry}\``,
-    manifest.sourceRoots.length
-      ? `Source roots: ${manifest.sourceRoots.map((root) => `\`${root}\``).join(", ")}`
-      : undefined,
+    manifest.sourceRoots.length ? `Source roots: ${manifest.sourceRoots.map((root) => `\`${root}\``).join(", ")}` : undefined,
     `Dependencies: ${manifest.dependencies.length ? manifest.dependencies.map((name) => `\`${name}\``).join(", ") : "none"}`,
-    manifest.capabilities.length
-      ? `Capabilities: ${manifest.capabilities.map((name) => `\`${name}\``).join(", ")}`
-      : undefined,
+    manifest.capabilities.length ? `Capabilities: ${manifest.capabilities.map((name) => `\`${name}\``).join(", ")}` : undefined,
   ];
-  return {
-    label,
-    description,
-    tooltip: lines.filter((line): line is string => !!line).join("\n\n"),
-  };
+  return { label, description, tooltip: lines.filter((line): line is string => !!line).join("\n\n") };
 }
 
 /** Projects by label then path; Source order is the workspace's own path order. */
-export function sortProjects<
-  T extends { readonly label: string; readonly projectRoot: string },
->(projects: readonly T[], order: SortOrder): T[] {
+export function sortProjects<T extends { readonly label: string; readonly projectRoot: string }>(
+  projects: readonly T[], order: SortOrder,
+): T[] {
   const byPath = (a: T, b: T) => a.projectRoot.localeCompare(b.projectRoot);
-  return [...projects].sort(
-    order === "source"
-      ? byPath
-      : (a, b) => a.label.localeCompare(b.label) || byPath(a, b),
-  );
+  return [...projects].sort(order === "source" ? byPath : (a, b) => a.label.localeCompare(b.label) || byPath(a, b));
 }
 
 function within(root: string, file: string): boolean {
   const relative = path.relative(root, file);
-  return (
-    relative !== "" && !relative.startsWith("..") && !path.isAbsolute(relative)
-  );
+  return relative !== "" && !relative.startsWith("..") && !path.isAbsolute(relative);
 }
 
 function sameOrWithin(root: string, file: string): boolean {
@@ -194,21 +161,14 @@ function sameOrWithin(root: string, file: string): boolean {
 }
 
 /** Whether `manifest` at `root` is a project suite (`[TESTING-PROJECT-SUITE]`) that owns `file`. */
-export function manifestOwnsSource(
-  root: string,
-  manifest: ManifestSummary,
-  file: string,
-): boolean {
+export function manifestOwnsSource(root: string, manifest: ManifestSummary, file: string): boolean {
   if (manifest.entry === undefined) return false;
-  const roots =
-    manifest.sourceRoots.length > 0
-      ? manifest.sourceRoots
-      : [fs.existsSync(path.join(root, "src")) ? "src" : "."];
+  const roots = manifest.sourceRoots.length > 0
+    ? manifest.sourceRoots
+    : [fs.existsSync(path.join(root, "src")) ? "src" : "."];
   return (
     sameOrWithin(path.resolve(root, manifest.entry), file) ||
-    roots.some((sourceRoot) =>
-      sameOrWithin(path.resolve(root, sourceRoot), file),
-    )
+    roots.some((sourceRoot) => sameOrWithin(path.resolve(root, sourceRoot), file))
   );
 }
 
@@ -226,9 +186,7 @@ export function orderSources(root: string, files: readonly string[]): string[] {
 /** `root` from its workspace folder; "" when it is the folder itself or in none. */
 function workspaceDirectory(root: string): string {
   const folder = workspace.getWorkspaceFolder(Uri.file(root));
-  return folder
-    ? path.relative(folder.uri.fsPath, root).split(path.sep).join("/")
-    : "";
+  return folder ? path.relative(folder.uri.fsPath, root).split(path.sep).join("/") : "";
 }
 
 function manifestText(root: string): string {
@@ -241,24 +199,17 @@ function manifestText(root: string): string {
 
 /** The row for the project at `root`, from its manifest and where it sits in the workspace. */
 export function describeProject(root: string): ProjectRow {
-  return projectRow(
-    root,
-    workspaceDirectory(root),
-    readManifest(manifestText(root)),
-  );
+  return projectRow(root, workspaceDirectory(root), readManifest(manifestText(root)));
 }
 
 /** What each dependency of the project at `root` asks for, read fresh from its manifest. */
-export function manifestConstraints(
-  root: string,
-): Readonly<Record<string, string>> {
+export function manifestConstraints(root: string): Readonly<Record<string, string>> {
   return readManifest(manifestText(root)).constraints;
 }
 
 /** Whether the language server reports an error on the project's `osprey.toml` ([LSP-DIAGNOSTICS-MANIFEST-ERRORS], #598). */
 export function manifestBroken(root: string): boolean {
-  return languages
-    .getDiagnostics(Uri.file(path.join(root, MANIFEST_FILE)))
+  return languages.getDiagnostics(Uri.file(path.join(root, MANIFEST_FILE)))
     .some((diagnostic) => diagnostic.severity === DiagnosticSeverity.Error);
 }
 
@@ -272,20 +223,11 @@ const GENERATED_GLOB = "{**/node_modules/**,**/.osprey/**,**/target/**}";
 
 /** Files found without running anything, for an untrusted workspace. */
 export async function plainSources(root: string): Promise<string[]> {
-  const files = await workspace.findFiles(
-    new RelativePattern(root, SOURCE_GLOB),
-    GENERATED_GLOB,
-  );
-  const scope =
-    workspace.getWorkspaceFolder(Uri.file(root))?.uri.fsPath ?? root;
+  const files = await workspace.findFiles(new RelativePattern(root, SOURCE_GLOB), GENERATED_GLOB);
+  const scope = workspace.getWorkspaceFolder(Uri.file(root))?.uri.fsPath ?? root;
   const manifest = path.join(root, MANIFEST_FILE);
   // Another tool owns a `.ts`, `.dart` or `.clj` file unless its header or the manifest claims it.
-  const ours = files
-    .map((file) => file.fsPath)
-    .filter(
-      (file) =>
-        !/\.(ts|dart|clj)$/.test(file) || claimedFlavorFile(file, manifest),
-    );
+  const ours = files.map((file) => file.fsPath).filter((file) => !/\.(ts|dart|clj)$/.test(file) || claimedFlavorFile(file, manifest));
   return filterGitignored(ours, () => scope);
 }
 
@@ -294,24 +236,14 @@ const PROJECT_TABLE = /^\s*\[project\]\s*(#.*)?$/m;
 
 /** Every workspace manifest with a `[project]` table, by directory, excluding gitignored paths (#500). */
 export async function workspaceProjects(): Promise<string[]> {
-  const manifests = await workspace.findFiles(
-    `**/${MANIFEST_FILE}`,
-    GENERATED_GLOB,
-  );
+  const manifests = await workspace.findFiles(`**/${MANIFEST_FILE}`, GENERATED_GLOB);
   const kept = filterGitignored(
     manifests.map((manifest) => manifest.fsPath),
     (file) => workspace.getWorkspaceFolder(Uri.file(file))?.uri.fsPath,
   );
-  const texts = await Promise.all(
-    kept.map((file) => workspace.fs.readFile(Uri.file(file))),
-  );
-  return kept
-    .flatMap((file, index) => {
-      const text = texts[index];
-      return text !== undefined &&
-        PROJECT_TABLE.test(Buffer.from(text).toString("utf8"))
-        ? [path.dirname(file)]
-        : [];
-    })
-    .sort();
+  const texts = await Promise.all(kept.map((file) => workspace.fs.readFile(Uri.file(file))));
+  return kept.flatMap((file, index) => {
+    const text = texts[index];
+    return text !== undefined && PROJECT_TABLE.test(Buffer.from(text).toString("utf8")) ? [path.dirname(file)] : [];
+  }).sort();
 }

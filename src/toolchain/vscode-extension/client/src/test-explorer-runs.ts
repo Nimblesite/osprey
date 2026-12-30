@@ -59,13 +59,7 @@ export function runArgsFor(
     return coverageRunArgs(filePath, jsonPath, filter);
   }
   if (mode.kind === "profile") {
-    return [
-      filePath,
-      "--run",
-      "--profile",
-      "-o",
-      path.join(mode.dir, path.basename(filePath)),
-    ];
+    return [filePath, "--run", "--profile", "-o", path.join(mode.dir, path.basename(filePath))];
   }
   return [filePath, "--run"];
 }

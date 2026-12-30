@@ -8,21 +8,14 @@ import * as os from "os";
 import * as path from "path";
 import * as vscode from "vscode";
 import { coverageFiles } from "./coverage-files";
-import {
-  coverageCounts,
-  parseCoverageJson,
-  type LineHits,
-} from "./test-explorer-runs";
+import { coverageCounts, parseCoverageJson, type LineHits } from "./test-explorer-runs";
 
 /**
  * Where one suite's coverage report lands (unique per suite, per session):
  * every project suite is an `osprey.toml`, so its whole path names it.
  */
 export function coverageJsonPath(uri: vscode.Uri): string {
-  const digest = createHash("sha256")
-    .update(uri.fsPath)
-    .digest("hex")
-    .slice(0, 12);
+  const digest = createHash("sha256").update(uri.fsPath).digest("hex").slice(0, 12);
   const stem = `${digest}-${path.basename(uri.fsPath).replace(/[^A-Za-z0-9_.-]/g, "_")}`;
   return path.join(os.tmpdir(), `osprey-cov-${process.pid}-${stem}.json`);
 }
@@ -32,10 +25,7 @@ export function coverageJsonPath(uri: vscode.Uri): string {
  * request cannot overwrite each other's `<stem>.profile.json`
  * ([TESTING-PROFILE]).
  */
-export async function makeProfileDir(
-  root: string,
-  uri: vscode.Uri,
-): Promise<string> {
+export async function makeProfileDir(root: string, uri: vscode.Uri): Promise<string> {
   const stem = path.basename(uri.fsPath).replace(/[^A-Za-z0-9_.-]/g, "_");
   const dir = path.join(root, stem);
   await fs.mkdir(dir, { recursive: true });

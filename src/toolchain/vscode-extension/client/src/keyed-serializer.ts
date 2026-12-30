@@ -5,17 +5,12 @@
  */
 export function createProjectSerializer() {
   const tails = new Map<string, Promise<unknown>>();
-  return function serialize<T>(
-    root: string,
-    task: () => Promise<T>,
-  ): Promise<T> {
+  return function serialize<T>(root: string, task: () => Promise<T>): Promise<T> {
     const tail = tails.get(root) ?? Promise.resolve();
     const next = tail.then(task, task);
     const settled = next.catch(() => undefined);
     tails.set(root, settled);
-    settled.then(() => {
-      if (tails.get(root) === settled) tails.delete(root);
-    });
+    settled.then(() => { if (tails.get(root) === settled) tails.delete(root); });
     return next;
   };
 }

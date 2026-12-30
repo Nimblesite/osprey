@@ -31,17 +31,7 @@ export interface HostEvent {
 }
 
 function event(kind: number): HostEvent {
-  return {
-    type: "event",
-    kind,
-    ordinal: 0,
-    words: "",
-    detail: "",
-    x: 0,
-    y: 0,
-    down: false,
-    shift: false,
-  };
+  return { type: "event", kind, ordinal: 0, words: "", detail: "", x: 0, y: 0, down: false, shift: false };
 }
 
 /** The control numbered `ordinal` delivering `words`. */
@@ -63,11 +53,7 @@ export function pointEvent(x: number, y: number): HostEvent {
 }
 
 /** The stroke on board `ordinal` finished: `width` points wide at `at` milliseconds. */
-export function strokeEvent(
-  ordinal: number,
-  width: number,
-  at: number,
-): HostEvent {
+export function strokeEvent(ordinal: number, width: number, at: number): HostEvent {
   return { ...event(EVENT.stroke), ordinal, x: width, y: at };
 }
 
@@ -82,56 +68,26 @@ export function lassoEvent(ordinal: number): HostEvent {
 }
 
 /** A key going down or up over the scene numbered `ordinal`. */
-export function keyEvent(
-  ordinal: number,
-  name: string,
-  down: boolean,
-): HostEvent | undefined {
+export function keyEvent(ordinal: number, name: string, down: boolean): HostEvent | undefined {
   const admitted = keyName(name);
-  return admitted === undefined
-    ? undefined
-    : { ...event(EVENT.key), ordinal, words: admitted, down };
+  return admitted === undefined ? undefined : { ...event(EVENT.key), ordinal, words: admitted, down };
 }
 
 /** The pointer over the scene numbered `ordinal`, in scene units. */
-export function pointerEvent(
-  ordinal: number,
-  x: number,
-  y: number,
-  down: boolean,
-  shift: boolean,
-): HostEvent {
-  return {
-    ...event(EVENT.pointer),
-    ordinal,
-    x: Number.isFinite(x) ? x : 0,
-    y: Number.isFinite(y) ? y : 0,
-    down,
-    shift,
-  };
+export function pointerEvent(ordinal: number, x: number, y: number, down: boolean, shift: boolean): HostEvent {
+  return { ...event(EVENT.pointer), ordinal, x: Number.isFinite(x) ? x : 0, y: Number.isFinite(y) ? y : 0, down, shift };
 }
 
 /** The scene numbered `ordinal` measured in scene units. */
-export function viewedEvent(
-  ordinal: number,
-  width: number,
-  height: number,
-): HostEvent {
+export function viewedEvent(ordinal: number, width: number, height: number): HostEvent {
   return { ...event(EVENT.viewed), ordinal, x: width, y: height };
 }
 
 /** Admits only the host-neutral key vocabulary in the scene contract. */
 export function keyName(key: string): string | undefined {
   const named: Readonly<Record<string, string>> = {
-    ArrowLeft: "left",
-    ArrowRight: "right",
-    ArrowUp: "up",
-    ArrowDown: "down",
-    " ": "space",
-    Enter: "enter",
-    Escape: "escape",
-    Tab: "tab",
-    Backspace: "backspace",
+    ArrowLeft: "left", ArrowRight: "right", ArrowUp: "up", ArrowDown: "down",
+    " ": "space", Enter: "enter", Escape: "escape", Tab: "tab", Backspace: "backspace",
   };
   if (key in named) return named[key];
   const lowered = key.length === 1 ? key.toLowerCase() : "";
@@ -152,38 +108,16 @@ export interface SceneTransform {
 }
 
 /** The scene's zoom and top-left origin, shared by painting and pointer input. */
-export function sceneTransform(
-  scene: SceneExtent,
-  regionWidth: number,
-  regionHeight: number,
-): SceneTransform {
-  if (scene.width === 0)
-    return { scale: 1, viewedWidth: regionWidth, viewedHeight: regionHeight };
-  const whole = Math.min(
-    regionWidth / scene.width,
-    regionHeight / scene.height,
-  );
-  const scale =
-    scene.zoom < 0
-      ? -scene.zoom
-      : scene.zoom === 0
-        ? whole
-        : Math.min(scene.zoom, whole);
-  if (!(scale > 0) || !Number.isFinite(scale))
-    return { scale: 1, viewedWidth: regionWidth, viewedHeight: regionHeight };
-  return {
-    scale,
-    viewedWidth: regionWidth / scale,
-    viewedHeight: regionHeight / scale,
-  };
+export function sceneTransform(scene: SceneExtent, regionWidth: number, regionHeight: number): SceneTransform {
+  if (scene.width === 0) return { scale: 1, viewedWidth: regionWidth, viewedHeight: regionHeight };
+  const whole = Math.min(regionWidth / scene.width, regionHeight / scene.height);
+  const scale = scene.zoom < 0 ? -scene.zoom : scene.zoom === 0 ? whole : Math.min(scene.zoom, whole);
+  if (!(scale > 0) || !Number.isFinite(scale)) return { scale: 1, viewedWidth: regionWidth, viewedHeight: regionHeight };
+  return { scale, viewedWidth: regionWidth / scale, viewedHeight: regionHeight / scale };
 }
 
 /** One pointer position in scene units, relative to the canvas box. */
-export function scenePoint(
-  transform: SceneTransform,
-  clientX: number,
-  clientY: number,
-): { x: number; y: number } {
+export function scenePoint(transform: SceneTransform, clientX: number, clientY: number): { x: number; y: number } {
   return { x: clientX / transform.scale, y: clientY / transform.scale };
 }
 
@@ -214,5 +148,4 @@ export interface FatalMessage {
   readonly message: string;
 }
 
-export type HostMessage =
-  RenderMessage | FrameMessage | BusyMessage | FatalMessage;
+export type HostMessage = RenderMessage | FrameMessage | BusyMessage | FatalMessage;
