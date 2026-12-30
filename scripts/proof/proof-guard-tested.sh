@@ -29,7 +29,7 @@ restore() { if [ -n "$broken" ]; then git -C "$root" apply -R "$broken"; broken=
 trap 'restore; rm -rf "$work"' EXIT
 trap 'exit 130' INT TERM
 cd "$root"
-fields() { if [ -f "$1" ]; then awk -F'|' -v n="$2" '/^[ \t]*(#|$)/ { next } { for (i = 1; i <= n; i++) { f = $i; gsub(/^[ \t]+|[ \t]+$/, "", f); printf "%s%s", f, i < n ? "|" : "\n" } }' "$1"; fi; }
+fields() { if [ -f "$1" ]; then awk -F'|' -v n="$2" '/^[ \t]*(#|$)/ { next } { for (i = 1; i <= n; i++) { f = $i; gsub(/^[ \t]+|[ \t]+$/, "", f); printf "%s%s", f, (i < n ? "|" : "\n") } }' "$1"; fi; }
 fields "$config/owed.txt" 3 > "$work/owed"
 fields "$config/evidence.txt" 5 > "$work/evidence"
 fields "$config/manifest.txt" 3 > "$work/manifest"
