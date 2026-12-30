@@ -222,7 +222,6 @@ _invalidate_ci_stamp:
 _ci-contracts:
 	bash scripts/proof/proof-guard.sh
 	bash scripts/proof/ir-import.test.sh
-	bash scripts/ci/tag-release.test.sh
 	node --test scripts/ci/root-layout.test.mjs scripts/ci/spec-links.test.mjs
 	node scripts/ci/root-layout.mjs
 	node scripts/ci/spec-links.mjs
@@ -237,6 +236,7 @@ RULES_OSPREY ?= $(if $(and $(wildcard $(BIN)),$(wildcard src/toolchain/compiler/
 _repo-rules: _rules-base
 	OSPREY_BIN="$(RULES_OSPREY)" "$(RULES_OSPREY)" scripts/ci/repo-rules-test.py --run --quiet | tee target/repo-rules-test.log | tail -n 60; tail -1 target/repo-rules-test.log | grep -q ', 0 failed$$'
 	RULE=test "$(RULES_OSPREY)" scripts/ci/release-signed.py --run --quiet | tee target/release-signed.log; tail -1 target/release-signed.log | grep -q ', 0 failed$$'
+	RULE=test "$(RULES_OSPREY)" scripts/ci/tag-release.py --run --quiet | tee target/tag-release.log; tail -1 target/tag-release.log | grep -q ', 0 failed$$'
 	"$(RULES_OSPREY)" scripts/ci/repo-rules.py --run --quiet | tee target/repo-rules.log | tail -n 200; tail -1 target/repo-rules.log | grep -q ', 0 failed$$'
 
 # _code-rules: the rules that only a parser can hold: skipped, hollow and deleted tests, code that judges source by its

@@ -95,7 +95,7 @@ rust() {
 # digest of what was installed, so a rerun replays them and installs only when a version moved.
 ci_tools() {
   local state=$HOME/.cache/osprey/cloud-tools want name value
-  want=$(cat scripts/ci/install-tools.sh scripts/ci/install-cargo-llvm-cov.sh scripts/ci/wasi-sysroot.sh \
+  want=$(cat scripts/ci/install-tools.sh scripts/ci/install-cargo-llvm-cov.sh \
     src/toolchain/benchmarks/proof/tools/lean-toolchain | sha256sum)
   if [ "$(cat "$state/installed" 2>/dev/null)" != "$want" ]; then
     rm -rf "$state" && mkdir -p "$state" && touch "$state/env" "$state/path"

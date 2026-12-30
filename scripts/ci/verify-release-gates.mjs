@@ -15,6 +15,7 @@
 //
 // Like verify-node-deps-guard.mjs this is a script inside an existing job,
 // which the root `ci` job already needs.
+import { isDeepStrictEqual } from 'node:util'
 import { readFileSync, readdirSync } from 'node:fs'
 
 const WORKFLOW_DIR = '.github/workflows'
@@ -86,10 +87,14 @@ const readJob = (name) => {
 }
 // [RELEASE-DISPATCH] The manual start releases nothing: on a branch only, it tags the commit and starts this workflow on
 // the tag, where every rule below holds. A job that does anything else is held to those rules itself.
-const TAGS_ONLY = ["if: github.event_name == 'workflow_dispatch' && github.ref_type == 'branch'", 'run: bash scripts/ci/tag-release.sh']
+const TAGS_ONLY = "if: github.event_name == 'workflow_dispatch' && github.ref_type == 'branch'"
+const TAGS_BY = ['- name: Install the released Osprey', 'run: bash scripts/ci/install-tools.sh released-osprey',
+  '- name: Check, tag and start', 'env:', 'GH_TOKEN: ${{ github.token }}', 'TAG: ${{ inputs.tag }}', 'run: |',
+  'osprey-release scripts/ci/tag-release.py --run --quiet | tee tagged.log', "tail -1 tagged.log | grep -q ', 0 failed$'"]
 const tagsOnly = (name) => {
-  const block = readJob(name).filter((line) => !isComment(line)).map((line) => line.trim())
-  return TAGS_ONLY.every((line) => block.includes(line)) && block.filter((line) => /^(- )?run:/.test(line)).length === 1
+  const block = readJob(name).filter((line) => !isComment(line)).map((line) => line.trim()).filter(Boolean)
+  return block.includes(TAGS_ONLY) && isDeepStrictEqual(block.slice(-TAGS_BY.length), TAGS_BY)
+    && block.filter((line) => /^(- )?(run|uses):/.test(line)).length === 3
 }
 const jobNames = allJobNames.filter((name) => !tagsOnly(name))
 const gateStart = jobStart(GATE_JOB)

@@ -348,7 +348,7 @@ fn fold_body(
     seed.reified = None;
     seed.inferred_type = ty.filter(|ty| seed.known_type() == Some(ty));
     let initial = nth(args, 1)?;
-    callback::with_step(cg, initial, nth(args, 2)?, |cg, function| {
+    callback::with_step(cg, nth(args, 2)?, |cg, function| {
         let combine = callback_of(cg, function)?;
         let tmpl = seed::typed_seed(cg, seed, &combine);
         crate::tco::accumulator::owning_fold(cg, initial, &combine, |cg| {

@@ -27,6 +27,8 @@
 set -euo pipefail
 cd "$(dirname "$0")/../.."
 
+WASI_SDK_VERSION=25
+WASI_SYSROOT_SHA256=d09c62c18efcddffe4b2fdd8c5830109cc8e36130cdbc9acdc0bd1b204c942bb
 WASMTIME_VERSION=27.0.0
 OSV_SCANNER_VERSION=2.7.1
 RELEASED_OSPREY_VERSION=0.51.2
@@ -112,7 +114,16 @@ packages() {
 }
 
 finish_wasm() {
-  sudo bash scripts/ci/wasi-sysroot.sh "$WASI_SYSROOT"
+  if [ ! -d "$WASI_SYSROOT/lib/wasm32-wasip1" ]; then
+    fetch /tmp/wasi-sysroot.tar.gz \
+      "https://github.com/WebAssembly/wasi-sdk/releases/download/wasi-sdk-$WASI_SDK_VERSION/wasi-sysroot-$WASI_SDK_VERSION.0.tar.gz"
+    echo "$WASI_SYSROOT_SHA256  /tmp/wasi-sysroot.tar.gz" | sha256sum --check
+    sudo mkdir -p "$WASI_SYSROOT"
+    # The tarball unpacks to a versioned folder; strip it for a stable path.
+    sudo tar -xzf /tmp/wasi-sysroot.tar.gz -C "$WASI_SYSROOT" --strip-components=1
+    rm -f /tmp/wasi-sysroot.tar.gz
+  fi
+  test -d "$WASI_SYSROOT/lib/wasm32-wasip1"
   export_env OSPREY_WASI_SYSROOT "$WASI_SYSROOT"
   wasm-ld --version
 }

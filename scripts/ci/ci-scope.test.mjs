@@ -166,14 +166,15 @@ test('extension source fixtures have the WASI linker, sysroot and runtime archiv
   assert.match(beforeCoverage, /install-tools\.sh wasm\n/)
   const tools = readFileSync('scripts/ci/install-tools.sh', 'utf8')
   assert.match(tools, /^    wasm\) echo lld /m)
-  assert.match(tools, /^  sudo bash scripts\/ci\/wasi-sysroot\.sh "\$WASI_SYSROOT"$/m)
-  const sysroot = readFileSync('scripts/ci/wasi-sysroot.sh', 'utf8')
-  assert.match(sysroot, /wasi-sysroot-\$version/)
-  assert.match(sysroot, /^test -d .*lib\/wasm32-wasip1/m)
-  for (const file of ['release.yml', 'deploy-pages.yml'].map(name => `.github/workflows/${name}`)) {
-    const workflow = readFileSync(file, 'utf8')
-    assert.match(workflow, /^ +bash scripts\/ci\/wasi-sysroot\.sh "\$sysroot"$/mi, file)
-    assert.doesNotMatch(workflow, /wasi-sdk\/releases/, `${file} checks the hash of what it downloads`)
+  assert.match(tools, /wasi-sysroot-\$WASI_SDK_VERSION/)
+  assert.match(tools, /test -d .*lib\/wasm32-wasip1/)
+  // Whoever downloads the sysroot checks the one hash.
+  const hash = tools.match(/^WASI_SYSROOT_SHA256=([0-9a-f]{64})$/m)?.[1]
+  for (const name of ['release.yml', 'deploy-pages.yml']) {
+    const workflow = readFileSync(`.github/workflows/${name}`, 'utf8')
+    const downloads = workflow.match(/^.*\n.*wasi-sdk\/releases\/download.*\n.*$/gm) ?? []
+    assert.ok(downloads.length > 0 && hash && workflow.includes(hash), name)
+    for (const download of downloads) assert.match(download, /fetch\.sh .*\n.*\n +("\$WASI_SYSROOT_SHA256"|[0-9a-f]{64})$/, name)
   }
   assert.match(tools, /export_env OSPREY_WASI_SYSROOT/)
   assert.match(beforeCoverage, /run: make _runtime_wasm/)

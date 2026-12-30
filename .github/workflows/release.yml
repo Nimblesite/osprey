@@ -52,10 +52,11 @@ env:
   HOMEPAGE: https://ospreylang.dev
   DESCRIPTION: "Osprey — a functional language with algebraic effects, fibers, and compile-time safety"
   WASI_SDK_VERSION: "25"
+  WASI_SYSROOT_SHA256: d09c62c18efcddffe4b2fdd8c5830109cc8e36130cdbc9acdc0bd1b204c942bb
 
 jobs:
   # [RELEASE-DISPATCH] A manual start on main tags its commit, then starts this workflow on the tag, where every other
-  # job runs exactly as it does for a tag that somebody pushes. scripts/ci/tag-release.sh says how, and what it refuses.
+  # job runs exactly as it does for a tag that somebody pushes. scripts/ci/tag-release.py says how, and what it refuses.
   tag:
     name: Tag the commit and start its release
     if: github.event_name == 'workflow_dispatch' && github.ref_type == 'branch'
@@ -69,11 +70,15 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+      - name: Install the released Osprey
+        run: bash scripts/ci/install-tools.sh released-osprey
       - name: Check, tag and start
         env:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ inputs.tag }}
-        run: bash scripts/ci/tag-release.sh
+        run: |
+          osprey-release scripts/ci/tag-release.py --run --quiet | tee tagged.log
+          tail -1 tagged.log | grep -q ', 0 failed$'
 
   # [RELEASE-SIGN-OFF] Two agents signed off the very commit that the tag names, or nothing is released: every
   # other job needs this one, directly or through another. The signatures are comments on that commit.
@@ -283,7 +288,13 @@ jobs:
         run: |
           set -euo pipefail
           sysroot="${RUNNER_TEMP}/wasi-sysroot-${WASI_SDK_VERSION}"
-          bash scripts/ci/wasi-sysroot.sh "$sysroot"
+          if [ ! -d "$sysroot/lib/wasm32-wasip1" ]; then
+            bash scripts/ci/fetch.sh /tmp/wasi-sysroot.tar.gz \
+              "https://github.com/WebAssembly/wasi-sdk/releases/download/wasi-sdk-${WASI_SDK_VERSION}/wasi-sysroot-${WASI_SDK_VERSION}.0.tar.gz" \
+              "$WASI_SYSROOT_SHA256"
+            mkdir -p "$sysroot"
+            tar -xzf /tmp/wasi-sysroot.tar.gz -C "$sysroot" --strip-components=1
+          fi
           export OSPREY_WASI_SYSROOT="$sysroot"
           make _runtime_wasm
 
@@ -295,7 +306,13 @@ jobs:
           sudo apt-get -o Dir::Cache::Archives="$HOME/.cache/osprey-apt" -o APT::Keep-Downloaded-Packages=true install -y lld
           sudo chown -R "$(id -u):$(id -g)" "$HOME/.cache/osprey-apt"
           sysroot="${RUNNER_TEMP}/wasi-sysroot-${WASI_SDK_VERSION}"
-          bash scripts/ci/wasi-sysroot.sh "$sysroot"
+          if [ ! -d "$sysroot/lib/wasm32-wasip1" ]; then
+            bash scripts/ci/fetch.sh /tmp/wasi-sysroot.tar.gz \
+              "https://github.com/WebAssembly/wasi-sdk/releases/download/wasi-sdk-${WASI_SDK_VERSION}/wasi-sysroot-${WASI_SDK_VERSION}.0.tar.gz" \
+              "$WASI_SYSROOT_SHA256"
+            mkdir -p "$sysroot"
+            tar -xzf /tmp/wasi-sysroot.tar.gz -C "$sysroot" --strip-components=1
+          fi
           export OSPREY_WASI_SYSROOT="$sysroot"
           make _runtime_wasm
 
