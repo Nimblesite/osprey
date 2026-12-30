@@ -1145,12 +1145,17 @@ jobs:
 
   # [PROOF-GUARD-SIGNED] The verdict: red when a theorem that counts is refused or undecided, when no two agents who didn't write it vouch
   # for it, when a signer's break no longer makes it false, or when MutantKit did not judge a file. First it has to go red on planted faults.
-  proof-verdict:
-    name: "Every proof that counts passes MutantKit and has two signatures"
+  # The two take minutes each, so they run side by side, and `proof-verdict` is good only when both are.
+  proof-verdict-halves:
+    name: "Proof verdict (${{ matrix.half }})"
     needs: [changes, build-mutantkit, test-proof-mutantkit]
     if: ${{ !cancelled() && (needs.changes.outputs.code == 'true' || needs.changes.outputs.benchmarks == 'true') }}
     runs-on: ubuntu-latest
     timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        half: [_mutantkit_verdict, _test_mutantkit]
     steps:
       # The commits of the branch say who wrote on what and who brought a signature [PROOF-GUARD-AUTHORS].
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -1169,11 +1174,20 @@ jobs:
           merge-multiple: true
       - name: Unpack MutantKit
         run: tar -C target/proof -xzf target/proof/kit.tar.gz
-      - name: Which proofs count
-        run: make _mutantkit_verdict
-      - name: The verdict goes red on fakes, bad signatures and an empty run
-        if: ${{ !cancelled() }}
-        run: make _test_mutantkit
+      - name: Which proofs count, or that the verdict goes red on fakes, bad signatures and an empty run
+        run: make ${{ matrix.half }}
+
+  proof-verdict:
+    name: "Every proof that counts passes MutantKit and has two signatures"
+    needs: [changes, proof-verdict-halves]
+    if: ${{ !cancelled() && (needs.changes.outputs.code == 'true' || needs.changes.outputs.benchmarks == 'true') }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Both halves passed
+        env:
+          HALVES: ${{ needs.proof-verdict-halves.result }}
+        run: test "$HALVES" = success
 
   # The COMPLETE extension suite — unit, integration and the debugger E2E
   # workflows that drive a real VS Code under xvfb and spawn lldb-dap per case.
@@ -1911,6 +1925,7 @@ jobs:
       - test-proof-breaks
       - build-mutantkit
       - test-proof-mutantkit
+      - proof-verdict-halves
       - proof-verdict
       - missing-proofs
       - contracts
@@ -1938,6 +1953,6 @@ jobs:
           NEEDS: ${{ toJSON(needs) }}
         run: |
           failed=$(jq -r '(.changes.outputs | .code == "true" or .benchmarks == "true") as $proofs | to_entries[]
-            | select(.value.result != "success" and (.value.result != "skipped" or ($proofs and (.key | IN("build-mutantkit", "test-proof-mutantkit", "proof-verdict")))))
+            | select(.value.result != "success" and (.value.result != "skipped" or ($proofs and (.key | IN("build-mutantkit", "test-proof-mutantkit", "proof-verdict-halves", "proof-verdict")))))
             | "\(.key): \(.value.result)"' <<< "$NEEDS")
           if [ -n "$failed" ]; then echo "$failed"; exit 1; fi

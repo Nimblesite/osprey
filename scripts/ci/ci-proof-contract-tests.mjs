@@ -99,7 +99,7 @@ function assertProofsNotSkipped() {
   for (const outputs of [{ code: 'true', benchmarks: 'false' }, { code: 'false', benchmarks: 'true' }]) {
     assert.equal(rootJob(outputs, {}).status, 0)
     assert.equal(rootJob(outputs, { analyse: 'skipped' }).status, 0)
-    for (const name of ['build-mutantkit', 'test-proof-mutantkit', 'proof-verdict']) assertRootRed(outputs, name)
+    for (const name of ['build-mutantkit', 'test-proof-mutantkit', 'proof-verdict-halves', 'proof-verdict']) assertRootRed(outputs, name)
   }
   assert.equal(rootJob({ code: 'false', benchmarks: 'false' }, { 'proof-verdict': 'skipped' }).status, 0)
   assert.equal(rootJob({ code: 'false', benchmarks: 'false' }, { 'proof-verdict': 'failure' }).status, 1)
@@ -107,7 +107,7 @@ function assertProofsNotSkipped() {
 
 function rootJob(outputs, results) {
   const command = job('ci', '.github/workflows/ci.yml').match(/^        run: \|\n([\s\S]+)$/m)[1]
-  const done = { analyse: 'success', 'test-proof-mutantkit': 'success', 'proof-verdict': 'success', 'build-mutantkit': 'success', ...results }
+  const done = { analyse: 'success', 'test-proof-mutantkit': 'success', 'proof-verdict-halves': 'success', 'proof-verdict': 'success', 'build-mutantkit': 'success', ...results }
   const jobs = Object.fromEntries(Object.entries(done).map(([name, result]) => [name, { result, outputs: {} }]))
   const NEEDS = JSON.stringify({ changes: { result: 'success', outputs }, ...jobs })
   return spawnSync('bash', ['-e', '-c', command], { env: { ...process.env, NEEDS }, encoding: 'utf8' })
@@ -154,6 +154,22 @@ function assertProofCommands(proof) {
     'node --test scripts/ci/ci-proof-schedule.test.mjs', 'make _test_tictactoe_proof', 'make ${{ matrix.gates }}',
     'make _check_error_model_probes']
   for (const command of required) assert.ok(commands.includes(command), `Missing proof check: ${command}`)
+}
+
+/** Two halves side by side, and one job that is good only when both are. */
+function assertVerdict(ci) {
+  const verdict = ci.slice(ci.indexOf('  proof-verdict:'), ci.indexOf('\n  test-extension:'))
+  const halves = ci.slice(ci.indexOf('  proof-verdict-halves:'), ci.indexOf('\n  proof-verdict:'))
+  assert.match(halves, /needs: \[changes, build-mutantkit, test-proof-mutantkit\]/)
+  assert.match(halves, /fetch-depth: 0/)
+  assert.match(halves, /fail-fast: false\n      matrix:\n        half: \[_mutantkit_verdict, _test_mutantkit\]\n/)
+  assert.match(halves, /      - name: .+\n        run: make \$\{\{ matrix\.half \}\}\n/)
+  assert.match(verdict, /needs: \[changes, proof-verdict-halves\]/)
+  assert.match(verdict, /HALVES: \$\{\{ needs\.proof-verdict-halves\.result \}\}\n        run: test "\$HALVES" = success\n/)
+  for (const half of [halves, verdict]) assert.doesNotMatch(half, /continue-on-error|\|\| true/)
+  // [PROOF-GUARD-PLANTED] release.yml asks for this job by its name, and that name says that both halves passed.
+  const named = /^    name: "(.+)"$/m.exec(verdict)[1]
+  assert.ok(readFileSync('scripts/ci/tag-release.py', 'utf8').includes(`VERDICT = "${encodeURIComponent(named)}"`), named)
 }
 
 function assertProofGraph(proof) {
@@ -261,18 +277,11 @@ function assertProofGraph(proof) {
   assert.doesNotMatch(breaks, /continue-on-error|\|\|/)
   assert.match(ci, /^      - test-proof-breaks$/m)
   // [PROOF-GUARD-MUTANTKIT] Every part of the proof files is judged, and no way round the verdict.
-  const judged = ci.slice(ci.indexOf('  test-proof-mutantkit:'), ci.indexOf('\n  proof-verdict:'))
+  const judged = ci.slice(ci.indexOf('  test-proof-mutantkit:'), ci.indexOf('\n  proof-verdict-halves:'))
   const parts = /part: \[([^\]]+)\]/.exec(judged)[1].split(', ')
   assert.deepEqual(parts, parts.map((_, index) => `${index + 1}/${parts.length}`))
   assert.match(judged, /run: make _mutantkit PART=\$\{\{ matrix\.part \}\}\n/)
-  const verdict = ci.slice(ci.indexOf('  proof-verdict:'), ci.indexOf('\n  test-extension:'))
-  assert.match(verdict, /needs: \[changes, build-mutantkit, test-proof-mutantkit\]/)
-  assert.match(verdict, /fetch-depth: 0/)
-  assert.match(verdict, /run: make _mutantkit_verdict\n/)
-  assert.match(verdict, /if: \$\{\{ !cancelled\(\) \}\}\n        run: make _test_mutantkit\n/)
-  // [PROOF-GUARD-PLANTED] release.yml asks for this job by its name, and there are fakes of both kinds of proof.
-  const named = /^    name: "(.+)"$/m.exec(verdict)[1]
-  assert.ok(readFileSync('scripts/ci/tag-release.py', 'utf8').includes(`VERDICT = "${encodeURIComponent(named)}"`), named)
+  assertVerdict(ci)
   const fakes = readFileSync('scripts/proof/proof-guard/fakes/list.txt', 'utf8').split('\n').filter((line) => line && !line.startsWith('#')).map((line) => line.split(' | '))
   for (const kind of ['generated code', 'emitted code']) {
     for (const what of ['true no matter what', 'survives when the shipped code is broken', 'only chosen inputs', 'an assumption', 'about a copy']) {
@@ -280,8 +289,8 @@ function assertProofGraph(proof) {
     }
   }
   assert.ok(fakes.some(([, , , fake]) => fake === 'generated code: a swapped compiled file'))
-  for (const job of [judged, verdict]) assert.doesNotMatch(job, /continue-on-error|\|\| true/)
-  for (const job of ['build-mutantkit', 'test-proof-mutantkit', 'proof-verdict']) assert.match(ci, new RegExp(`^      - ${job}$`, 'm'))
+  assert.doesNotMatch(judged, /continue-on-error|\|\| true/)
+  for (const job of ['build-mutantkit', 'test-proof-mutantkit', 'proof-verdict-halves', 'proof-verdict']) assert.match(ci, new RegExp(`^      - ${job}$`, 'm'))
   assertProofRows(proof, graph)
   assert.match(ci, /^      - test-proof$/m)
 }
