@@ -32,6 +32,7 @@ impl<'p> Scan<'p> {
         let plain = self.value_of_type(var.ty.as_ref()) == Value::Plain;
         let objs = if plain { Objs::new() } else { objs };
         self.starts_anew(&var.name, at);
+        drop(self.since.narrowed.remove(&var.name));
         let _before = at.heap.names.insert(var.name.clone(), objs);
     }
 
@@ -76,6 +77,7 @@ impl<'p> Scan<'p> {
     }
 
     fn local_holds(&mut self, name: &str, objs: &Objs, at: &mut Point) {
+        drop(self.since.narrowed.remove(name));
         let _before = at.heap.names.insert(name.to_owned(), objs.clone());
         self.local_changes(name, at);
     }

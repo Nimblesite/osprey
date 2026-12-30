@@ -62,7 +62,7 @@ pub(super) struct Heap {
 /// Adds `more` to `objs`, which others share until it changes.
 pub(super) fn add(objs: &mut Rc<Objs>, more: &Objs) {
     if !objs.has_all(more) {
-        Rc::make_mut(objs).extend(more);
+        Rc::make_mut(objs).union_with(more);
     }
 }
 
@@ -105,76 +105,114 @@ impl Heap {
     /// What `part` of any thing of `of` may hold. A lazy collection has the
     /// items of its source.
     pub(super) fn read(&self, things: &mut Things, of: &Objs, part: &Part) -> Objs {
-        self.look(things, of, part, |_| {})
+        self.look(things, of.as_slice(), part, |_| {})
     }
 
     /// The same, which tells `seen` whose parts it looked at.
     pub(super) fn look(
         &self,
         things: &mut Things,
-        of: &Objs,
+        of: &[Obj],
         part: &Part,
         mut seen: impl FnMut(Obj),
     ) -> Objs {
         if *part == Part::Item {
             return self.look_at_items(things, of, seen);
         }
+        if let [single] = of {
+            let holder = things.holder(*single, part);
+            seen(holder);
+            return self.read_holder_objs(things, holder, part);
+        }
+        self.look_many(things, of, part, seen)
+    }
+
+    fn look_many(
+        &self,
+        things: &mut Things,
+        of: &[Obj],
+        part: &Part,
+        mut seen: impl FnMut(Obj),
+    ) -> Objs {
+        let mut holders = FastSet::default();
         let mut found = Vec::new();
         for obj in of.iter().rev() {
-            seen(things.holder(*obj, part));
-            self.read_one(things, *obj, part, |obj| found.push(obj));
+            let holder = things.holder(*obj, part);
+            if holders.insert(holder) {
+                seen(holder);
+                self.read_holder(things, holder, part, |item| found.push(item));
+            }
         }
         found.into_iter().collect()
     }
 
+    fn read_holder_objs(&self, things: &mut Things, holder: Obj, part: &Part) -> Objs {
+        let mut found = Vec::new();
+        self.read_holder(things, holder, part, |item| found.push(item));
+        found.into_iter().collect()
+    }
+
     /// What the items of `of` are, those included that they take from others.
-    fn look_at_items(&self, things: &mut Things, of: &Objs, mut seen: impl FnMut(Obj)) -> Objs {
-        let (mut found, mut met) = (Objs::new(), Objs::new());
-        let mut left: Vec<Obj> = of.iter().copied().collect();
+    fn look_at_items(&self, things: &mut Things, of: &[Obj], mut seen: impl FnMut(Obj)) -> Objs {
+        let (mut found, mut met, mut left) = (FastSet::default(), FastSet::default(), of.to_vec());
         while let Some(obj) = left.pop() {
             if !met.insert(obj) {
                 continue;
             }
             seen(obj);
-            let own = self.cells.contains_key(&(obj, Part::Item));
-            let sources = || self.cells.get(&(obj, Part::Source));
-            if let Some(sources) = (!own).then(sources).flatten() {
+            if let Some(sources) = self.unwritten_sources(obj) {
                 left.extend(sources.keys());
             } else {
-                self.read_one(things, obj, &Part::Item, |obj| found.extend([obj]));
+                let holder = things.holder(obj, &Part::Item);
+                self.read_holder(things, holder, &Part::Item, |i| {
+                    let _new = found.insert(i);
+                });
             }
         }
-        found
+        found.into_iter().collect()
     }
 
-    /// Tells `found` what `part` of `of` holds itself.
-    fn read_one(&self, things: &mut Things, of: Obj, part: &Part, found: impl FnMut(Obj)) {
-        let of = things.holder(of, part);
-        let known = self.cells.has(of).then(|| (of, part.clone()));
+    fn unwritten_sources(&self, obj: Obj) -> Option<&Rc<Held>> {
+        if !self.cells.has(obj) || self.cells.contains_key(&(obj, Part::Item)) {
+            return None;
+        }
+        self.cells.get(&(obj, Part::Source))
+    }
+
+    /// Tells `found` what `part` of resolved `holder` holds itself.
+    fn read_holder(&self, things: &mut Things, holder: Obj, part: &Part, found: impl FnMut(Obj)) {
+        let known = self.cells.has(holder).then(|| (holder, part.clone()));
         match known.and_then(|key| self.cells.get(&key)) {
             Some(held) => held.keys().copied().for_each(found),
-            None => things.unseen(of, part).into_iter().for_each(found),
+            None => things.unseen(holder, part).into_iter().for_each(found),
         }
     }
 
     /// Everything `of` leads to. Tells `seen` whose parts it looked at.
-    pub(super) fn within(&self, things: &mut Things, of: &Objs, mut seen: impl FnMut(Obj)) -> Objs {
-        let mut found = Objs::new();
-        let mut left: Vec<Obj> = of.iter().copied().collect();
-        for obj in of {
-            if things.is_given(*obj) || matches!(things.root(*obj), Thing::Made(made) if made.open)
-            {
-                let root = things.root_of(*obj);
-                let _new = found.insert(things.id(Thing::Inside(root)));
-            }
-        }
+    pub(super) fn within(
+        &self,
+        things: &mut Things,
+        of: &[Obj],
+        mut seen: impl FnMut(Obj),
+    ) -> Objs {
+        let (mut found, mut visited, mut left) =
+            (within_roots(things, of), FastSet::default(), of.to_vec());
         while let Some(obj) = left.pop() {
+            if !visited.insert(obj) {
+                continue;
+            }
             seen(obj);
-            for (_, held) in self.cells.of(obj) {
-                left.extend(held.keys().filter(|held| found.insert(**held)));
+            if self.cells.has(obj) {
+                self.push_children(obj, &mut found, &mut left);
             }
         }
-        found
+        found.into_iter().collect()
+    }
+
+    fn push_children(&self, obj: Obj, found: &mut FastSet<Obj>, left: &mut Vec<Obj>) {
+        for (_, held) in self.cells.of(obj) {
+            left.extend(held.keys().copied().filter(|held| found.insert(*held)));
+        }
     }
 
     /// Puts `objs` in `part` of `of`: `alone`, or beside what it holds.
@@ -206,6 +244,27 @@ impl Heap {
         self.cells.set((of, part), held);
     }
 
+    /// Puts pre-merged `objs` into `part` of `of` (already resolved to its holder).
+    pub(super) fn put_held(
+        &mut self,
+        things: &mut Things,
+        of: Obj,
+        part: Part,
+        objs: &Held,
+        alone: bool,
+    ) {
+        let mut held = if alone {
+            Rc::default()
+        } else {
+            self.held(things, of, &part)
+        };
+        for (obj, repeated) in objs.iter() {
+            let twice = *repeated || (part == Part::Item && self.has_a_place(things, *obj, &held));
+            hold(&mut held, *obj, twice);
+        }
+        self.cells.set((of, part), held);
+    }
+
     /// Whether `held` has the one object `obj`; notes a second place for it.
     fn has_a_place(&mut self, things: &Things, obj: Obj, held: &Held) -> bool {
         if !things.is_single(obj) {
@@ -230,7 +289,7 @@ impl Heap {
         for other in others {
             for (name, objs) in other.names.iter() {
                 if !self.names.get(name).is_some_and(|own| own.has_all(objs)) {
-                    self.names.entry(name.clone()).or_default().extend(objs);
+                    self.names.entry(name.clone()).or_default().union_with(objs);
                 }
             }
             cells.push(other.cells);
@@ -316,6 +375,16 @@ fn hold(held: &mut Rc<Held>, obj: Obj, twice: bool) {
     if held.get(obj).is_none_or(|known| twice && !known) {
         Rc::make_mut(held).hold(obj, twice);
     }
+}
+
+fn within_roots(things: &mut Things, of: &[Obj]) -> FastSet<Obj> {
+    let mut found = FastSet::default();
+    for &obj in of {
+        if things.is_given(obj) || matches!(things.root(obj), Thing::Made(made) if made.open) {
+            let _new = found.insert(things.inside_of(obj));
+        }
+    }
+    found
 }
 
 impl Heap {

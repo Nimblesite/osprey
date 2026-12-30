@@ -20,6 +20,10 @@ impl Objs {
         self.0.iter()
     }
 
+    pub(super) fn as_slice(&self) -> &[Obj] {
+        self.0.as_slice()
+    }
+
     pub(super) fn len(&self) -> usize {
         self.0.len()
     }
@@ -61,6 +65,39 @@ impl Objs {
         };
         !few.iter().any(|obj| many.contains(*obj))
     }
+
+    /// Adds all elements of `other` in sorted order without re-sorting (#973).
+    pub(super) fn union_with(&mut self, other: &Self) {
+        if other.is_empty() || self.has_all(other) {
+            return;
+        }
+        if self.is_empty() {
+            self.0.clone_from(&other.0);
+            return;
+        }
+        self.0 = merge_sorted(&self.0, &other.0);
+    }
+}
+
+/// Linear union of two strictly ascending slices.
+fn merge_sorted(left: &[Obj], right: &[Obj]) -> Vec<Obj> {
+    let mut out = Vec::with_capacity(left.len().saturating_add(right.len()));
+    let (mut a, mut b) = (
+        left.iter().copied().peekable(),
+        right.iter().copied().peekable(),
+    );
+    while let (Some(&x), Some(&y)) = (a.peek(), b.peek()) {
+        if x <= y {
+            out.push(a.next().unwrap_or(x));
+        }
+        if y < x {
+            out.push(b.next().unwrap_or(y));
+        } else if y == x {
+            let _dup = b.next();
+        }
+    }
+    out.extend(a.chain(b));
+    out
 }
 
 impl Debug for Objs {
@@ -88,8 +125,15 @@ impl FromIterator<Obj> for Objs {
 
 impl Extend<Obj> for Objs {
     fn extend<I: IntoIterator<Item = Obj>>(&mut self, objs: I) {
+        let before = self.0.len();
         self.0.extend(objs);
-        if !self.0.is_sorted_by(|before, after| before < after) {
+        if self.0.len() == before.saturating_add(1) {
+            if let Some(one) = self.0.pop() {
+                let _new = self.insert(one);
+            }
+            return;
+        }
+        if !self.0.is_sorted_by(|left, right| left < right) {
             self.0.sort_unstable();
             self.0.dedup();
         }

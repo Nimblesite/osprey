@@ -123,6 +123,8 @@ pub(super) struct Since {
     pub(super) applied: BTreeSet<usize>,
     /// The sites that ran.
     pub(super) ran: BTreeSet<usize>,
+    /// Local variables or parameters narrowed by `is` / `is!` checks (#973).
+    pub(super) narrowed: BTreeMap<String, DartType>,
 }
 
 /// The loops around.
@@ -295,6 +297,7 @@ impl<'p> Scan<'p> {
             *refused = Refused::default();
         }
         self.class = class;
+        self.since.narrowed.clear();
         self.literals.clear();
         self.stored.clear();
         self.told.clear();

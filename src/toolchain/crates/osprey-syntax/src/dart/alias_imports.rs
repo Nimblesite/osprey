@@ -98,16 +98,22 @@ impl Meant {
         }
     }
 
+    pub(super) fn as_slice(&self) -> &[Obj] {
+        match self {
+            Self::Same(obj) => std::slice::from_ref(obj),
+            Self::Others(objs) => objs.as_slice(),
+        }
+    }
+
     pub(super) fn iter(&self) -> impl Iterator<Item = &Obj> {
-        let (same, others) = match self {
-            Self::Same(obj) => (Some(obj), None),
-            Self::Others(objs) => (None, Some(objs.iter())),
-        };
-        same.into_iter().chain(others.into_iter().flatten())
+        self.as_slice().iter()
     }
 
     pub(super) fn objs(&self) -> Objs {
-        self.iter().copied().collect()
+        match self {
+            Self::Same(obj) => Objs::from([*obj]),
+            Self::Others(objs) => (**objs).clone(),
+        }
     }
 
     pub(super) fn is_one(&self) -> bool {
@@ -254,15 +260,17 @@ impl<'s> Import<'s> {
 
 impl Scan<'_> {
     pub(super) fn imported(&mut self, obj: Obj, import: &mut Import<'_>, at: &Point) -> Meant {
-        // Most of what is around both the function and the call.
-        let root = at
-            .heap
-            .is_as_given(&self.things, obj, &mut import.looked.at);
-        if root.is_some_and(|root| import.is_same(&self.things, root)) {
-            return Meant::Same(obj);
-        }
         if let Some(known) = import.known_of(&self.things, obj).get(&obj) {
             return known.clone();
+        }
+        // Most of what is around both the function and the call.
+        if import.is_same(&self.things, self.things.root_of(obj))
+            && at
+                .heap
+                .is_as_given(&self.things, obj, &mut import.looked.at)
+                .is_some_and(|root| import.is_same(&self.things, root))
+        {
+            return Meant::Same(obj);
         }
         let found = self.found(obj, import, at);
         let known = import.known_of(&self.things, obj);
@@ -274,20 +282,31 @@ impl Scan<'_> {
         let found = match self.things.get(obj).clone() {
             Thing::This if import.scope == 0 => import.given.of.clone(),
             Thing::Param(scope, slot) if scope == import.scope => import.given.slot(&slot),
-            Thing::Part(of, part) => {
-                let holder = self.imported(of, import, at);
-                let seen = |of| import.looked.at.extend([of]);
-                at.heap.look(&mut self.things, &holder.objs(), &part, seen)
-            }
-            Thing::Inside(of) => {
-                let of = self.imported(of, import, at);
-                let seen = |of| import.looked.at.extend([of]);
-                at.heap.within(&mut self.things, &of.objs(), seen)
-            }
+            Thing::Part(of, part) => self.import_part(of, &part, import, at),
+            Thing::Inside(of) => self.import_inside(of, import, at),
             Thing::Made(made) => self.made(Thing::Made(import.made_here(obj, made))),
             _ => return Meant::Same(obj),
         };
         Meant::of(obj, found)
+    }
+
+    fn import_part(
+        &mut self,
+        of: Obj,
+        part: &super::alias_things::Part,
+        import: &mut Import<'_>,
+        at: &Point,
+    ) -> Objs {
+        let holder = self.imported(of, import, at);
+        let seen = |o| import.looked.at.extend([o]);
+        at.heap
+            .look(&mut self.things, holder.as_slice(), part, seen)
+    }
+
+    fn import_inside(&mut self, of: Obj, import: &mut Import<'_>, at: &Point) -> Objs {
+        let of = self.imported(of, import, at);
+        let seen = |o| import.looked.at.extend([o]);
+        at.heap.within(&mut self.things, of.as_slice(), seen)
     }
 
     /// `objs` as things of the call.

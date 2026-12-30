@@ -155,8 +155,8 @@ impl<'p> Scan<'p> {
                 let _new = objs.insert(self.things.id(Thing::State(name.clone(), ANY)));
             }
         }
-        for name in lazy.read_by(found.outer) {
-            let _new = objs.insert(self.things.id(Thing::State(name, 0)));
+        for name in lazy.read_by(&found.outer) {
+            let _new = objs.insert(self.things.id(Thing::State(name.to_owned(), 0)));
         }
         objs
     }
@@ -167,7 +167,7 @@ impl<'p> Scan<'p> {
         let mut code = Vec::new();
         for field in self.project.lazy.functions_in(&found.outer) {
             let heap = &at.heap;
-            let held = heap.read(&mut self.things, &found.objects, &Part::field(&field));
+            let held = heap.read(&mut self.things, &found.objects, &Part::field(field));
             self.is_followed(&held, found);
             code.extend(self.read_held(&held, found));
         }
@@ -361,8 +361,12 @@ impl<'p> Scan<'p> {
             return all;
         };
         for name in &self.project.lazy.changed_by_any {
-            all.extend(self.things.find(&self.local_state(name)));
-            all.extend(self.things.find(&Thing::State(name.clone(), 0)));
+            if let Some(id) = self.things.find(&self.local_state(name)) {
+                let _new = all.insert(id);
+            }
+            if let Some(id) = self.things.find(&Thing::State(name.clone(), 0)) {
+                let _new = all.insert(id);
+            }
         }
         let mut functions = self.functions_held(at);
         functions.extend(&*at.heap.escaped);
@@ -373,9 +377,13 @@ impl<'p> Scan<'p> {
     /// The functions that something holds, which code elsewhere may call. An
     /// assignment gives one away as an argument does.
     fn functions_held(&self, at: &Point) -> Objs {
-        let held = at.heap.cells.values().flat_map(|held| held.keys());
-        let all = held.chain(&*at.heap.kept).copied();
-        all.filter(|obj| self.things.function_site(*obj).is_some())
+        if self.literals.is_empty() && self.torn.is_empty() {
+            return Objs::new();
+        }
+        let sites = self.literals.keys().chain(self.torn.keys());
+        let objs = sites.flat_map(|site| self.things.functions_at_site(*site));
+        objs.copied()
+            .filter(|obj| at.heap.kept.contains(*obj) || at.heap.cells.holds_any(*obj))
             .collect()
     }
 
@@ -417,8 +425,10 @@ impl<'p> Scan<'p> {
     pub(super) fn with_any(&self, objs: &Objs) -> Objs {
         let mut all = objs.clone();
         for obj in objs {
-            if let Thing::State(name, _) = self.things.get(*obj) {
-                all.extend(self.things.find(&Thing::State(name.clone(), ANY)));
+            if let Thing::State(name, _) = self.things.get(*obj)
+                && let Some(any) = self.things.find(&Thing::State(name.clone(), ANY))
+            {
+                let _new = all.insert(any);
             }
         }
         all

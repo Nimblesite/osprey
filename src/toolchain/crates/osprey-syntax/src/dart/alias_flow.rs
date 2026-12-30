@@ -75,21 +75,36 @@ impl<'p> Scan<'p> {
 
     pub(super) fn block(&mut self, stmts: &'p [DartStmt], mut at: Point) -> Vec<Point> {
         let hidden = hidden_by(stmts, &mut at);
+        let sweep = hidden.iter().all(|(_, held)| held.is_none());
+        let mut saved_narrow = Vec::new();
         let mut ways = vec![at];
         for (started, stmt) in (1..).zip(stmts) {
-            self.frames.push(Frame::Block(stmts, started));
-            let next = ways.into_iter().flat_map(|at| self.stmt(stmt, at));
-            let next = next.collect();
-            let _done = self.frames.pop();
-            ways = self.ways(next);
-            if hidden.iter().all(|(_, held)| held.is_none()) {
+            ways = self.step_block((stmts, started), stmt, ways);
+            if sweep {
                 self.sweep_after_statement(&mut ways);
             }
+            self.narrow_after_guard(stmt, &mut saved_narrow);
         }
+        self.restore_narrowed(saved_narrow);
         for way in &mut ways {
             restore(&hidden, way);
         }
         ways
+    }
+
+    fn step_block(
+        &mut self,
+        (stmts, started): (&'p [DartStmt], usize),
+        stmt: &'p DartStmt,
+        ways: Vec<Point>,
+    ) -> Vec<Point> {
+        self.frames.push(Frame::Block(stmts, started));
+        let next: Vec<_> = ways
+            .into_iter()
+            .flat_map(|at| self.stmt(stmt, at))
+            .collect();
+        let _done = self.frames.pop();
+        self.ways(next)
     }
 
     /// Scans `stmt`, and answers each way on from it.
@@ -108,8 +123,10 @@ impl<'p> Scan<'p> {
                 let branches = [Some(then_branch), else_branch.as_ref()];
                 let next = branches.into_iter().flatten().map(Vec::as_slice).collect();
                 let _test = self.while_next(next, |this| this.value(cond, &mut at));
-                let mut ways = self.block(then_branch, at.clone());
-                ways.extend(self.block(else_branch.as_deref().unwrap_or(&[]), at));
+                let mut ways =
+                    self.with_narrowed(cond, false, |this| this.block(then_branch, at.clone()));
+                let rest = else_branch.as_deref().unwrap_or(&[]);
+                ways.extend(self.with_narrowed(cond, true, |this| this.block(rest, at)));
                 ways
             }
             DartStmt::Switch {

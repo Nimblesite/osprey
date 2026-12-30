@@ -11,6 +11,9 @@ use std::collections::BTreeMap;
 struct Work {
     scans: (usize, usize),
     runs: (usize, usize),
+    puts: usize,
+    applies: usize,
+    lazy_steps: usize,
 }
 
 fn work(source: &str) -> Work {
@@ -20,10 +23,14 @@ fn work(source: &str) -> Work {
     let index = build_index(&files, &[None]);
     let files: Vec<_> = files.iter().flatten().map(|(file, _)| file).collect();
     let project = Project::of(&files, &index);
-    let work = scanned(&files, &project).memo.work;
+    let scan = scanned(&files, &project);
+    let work = scan.memo.work;
     Work {
         scans: most(&work.scans),
         runs: most(&work.runs),
+        puts: work.puts,
+        applies: work.applies,
+        lazy_steps: project.lazy.query_steps.get(),
     }
 }
 
@@ -144,4 +151,103 @@ fn a_function_is_scanned_no_more_often_when_there_are_others() {
             "{name}: {small:?} {large:?}"
         );
     }
+}
+
+/// Lazy `.map(...)` calls over a chain of `count` functions must not walk the
+/// whole call graph again for every lazy call (#973).
+fn lazy_chain(count: usize) -> String {
+    let chain = each(count, |i| format!("int f{i}(int x) => f{}(x);", i + 1));
+    let maps = each(count, |i| {
+        format!("final m{i} = xs.map((x) => f0(x)); print(m{i}.toList());")
+    });
+    format!(
+        "int g = 0; {chain} int f{count}(int x) => x + g;\
+         void main() {{ final xs = [1, 2]; {maps} }}"
+    )
+}
+
+/// Storing into `count` parameters that all alias the same caller box must
+/// merge duplicate `(holder, part)` stores before putting (#973).
+fn aliased_stores(count: usize) -> String {
+    let params = (0..count)
+        .map(|i| format!("Box b{i}"))
+        .collect::<Vec<_>>()
+        .join(", ");
+    let writes = each(count, |i| format!("b{i}.items = [1];"));
+    let args = (0..count).map(|_| "b").collect::<Vec<_>>().join(", ");
+    format!(
+        "class Box {{ List<int> items = []; }}\
+         void fill({params}) {{ {writes} }}\
+         void main() {{ final b = Box(); fill({args}); print(b.items); }}"
+    )
+}
+
+#[test]
+fn lazy_reads_do_not_walk_the_call_graph_again() {
+    let (small, large) = grown(lazy_chain);
+    assert!(
+        large.lazy_steps <= small.lazy_steps * 4,
+        "quadratic lazy reachability: small={small:?} large={large:?}"
+    );
+}
+
+#[test]
+fn aliased_stores_are_merged_before_putting() {
+    let (small, large) = grown(aliased_stores);
+    assert_eq!(
+        small.puts, large.puts,
+        "duplicate stores were not merged: small={small:?} large={large:?}"
+    );
+}
+
+/// Dynamic dispatch over `count` classes with identical method summaries must
+/// deduplicate targets before calling `apply` (#973).
+fn identical_dynamic_targets(count: usize) -> String {
+    let classes = each(count, |i| {
+        format!("class C{i} {{ void touch(List<int> xs) {{ xs.add(1); }} }}")
+    });
+    format!(
+        "{classes}\
+         void run(dynamic x, List<int> xs) {{ x.touch(xs); x.touch(xs); }}\
+         void main() {{ final xs = <int>[]; run(C0(), xs); print(xs); }}"
+    )
+}
+
+#[test]
+fn identical_dynamic_targets_are_deduplicated() {
+    let (small, large) = grown(identical_dynamic_targets);
+    assert_eq!(
+        small.applies, large.applies,
+        "identical targets were applied repeatedly: small={small:?} large={large:?}"
+    );
+}
+
+/// `other is C` inside `operator ==` must narrow `other` so plain field
+/// comparisons do not dispatch to every class's `operator ==` (#973).
+fn narrowed_equality(count: usize) -> String {
+    let classes = each(count, |i| {
+        format!(
+            "class C{i} {{\
+               int v = {i};\
+               List<int> xs = [];\
+               bool operator ==(Object other) {{\
+                 if (other is! C{i}) return false;\
+                 return other.v == v;\
+               }}\
+             }}"
+        )
+    });
+    format!(
+        "{classes}\
+         void main() {{ final a = C0(); final b = C1(); print(a == b); }}"
+    )
+}
+
+#[test]
+fn is_type_check_narrows_operator_dispatch() {
+    let (small, large) = grown(narrowed_equality);
+    assert_eq!(
+        small.applies, large.applies,
+        "narrowed plain equality dispatched dynamically: small={small:?} large={large:?}"
+    );
 }

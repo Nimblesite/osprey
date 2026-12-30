@@ -2,7 +2,9 @@
 //! ([FLAVOR-DART-LAZY-READS]): the function given to a `map` or a `where`, and
 //! the body of a `sync*`, with all that they call. Dart runs them when an item
 //! is asked for, so a variable or field they read must not change before that.
-use super::alias_fields::{collections, functions_kept, name_of, reached, variables};
+use super::alias_fields::{
+    changed_outside, collections, functions_kept, name_of, names_of, reached, variables, Graph,
+};
 use super::alias_project::{Code, Function};
 use super::alias_texts::read_behind;
 use super::ast::{
@@ -284,19 +286,6 @@ impl<'o> Spelled<'o> {
     }
 }
 
-/// Those of the names `changed` that a function does not declare itself.
-fn changed_outside(changed: &Names, params: &[DartParam], body: &DartFnBody) -> Names {
-    let mut own = names_of(params);
-    if let DartFnBody::Block(stmts, _) = body {
-        declared(stmts.iter(), &mut own);
-    }
-    changed - &own
-}
-
-fn names_of(params: &[DartParam]) -> Names {
-    params.iter().map(|param| param.name.clone()).collect()
-}
-
 /// Whether the member `name` runs the function it is given item by item.
 pub(super) fn is_lazy(name: &str) -> bool {
     LAZY.contains(&name) || name == "generate"
@@ -321,6 +310,9 @@ pub(super) struct Lazy {
     pub(super) changed_by_any: Names,
     /// Whether one may change anything.
     pub(super) changes_any: bool,
+    graph: Graph,
+    #[cfg(test)]
+    pub(super) query_steps: std::cell::Cell<usize>,
 }
 
 impl Lazy {
@@ -336,7 +328,9 @@ impl Lazy {
         found.functions = functions_kept(files, index);
         found.follows_no_far_function();
         found.changing = &collections(files) | &all.changed;
-        found.notes_values(functions, all);
+        found.graph = Graph::build(&found.code, &found.functions, &found.changing, UNKNOWN);
+        found.notes_values(functions, &all);
+        found.code.clear();
         found
     }
 
@@ -354,10 +348,15 @@ impl Lazy {
     }
 
     /// Notes what a function that is a value may read and change, whichever it is.
-    fn notes_values(&mut self, functions: &[Function<'_>], all: Spelled<'_>) {
-        self.unknown = self.reached_by_any(functions, &all);
-        let changed = self.changed_by_values(functions, &all);
-        self.read = &self.read_by(all.lazy) | &self.unknown;
+    fn notes_values(&mut self, functions: &[Function<'_>], all: &Spelled<'_>) {
+        self.unknown = self.reached_by_any(functions, all);
+        let changed = self.changed_by_values(&self.unknown, all);
+        let read: Names = self
+            .read_by(&all.lazy)
+            .into_iter()
+            .map(String::from)
+            .collect();
+        self.read = &read | &self.unknown;
         self.changes_any = !changed.is_empty();
         self.changed_by_any = &changed & &self.read;
     }
@@ -370,8 +369,7 @@ impl Lazy {
     }
 
     /// What the functions change that are used as values in `all`.
-    fn changed_by_values(&self, functions: &[Function<'_>], all: &Spelled<'_>) -> Names {
-        let run = self.reached_by_any(functions, all);
+    fn changed_by_values(&self, run: &Names, all: &Spelled<'_>) -> Names {
         let run = run.iter().filter_map(|name| self.changes.get(name));
         run.flatten().chain(&all.changed_late).cloned().collect()
     }
@@ -412,17 +410,25 @@ impl Lazy {
 
     /// Whether code that uses `names` calls a function that can't be followed.
     pub(super) fn is_unknown(&self, names: &Names) -> bool {
-        reached(&self.code, names.clone()).contains(UNKNOWN)
+        #[cfg(test)]
+        self.count_steps(names.len());
+        self.graph.reaches_unknown(names, UNKNOWN)
     }
 
     /// The fields among `names`, or that what they call reads, that hold a function.
-    pub(super) fn functions_in(&self, names: &Names) -> Names {
+    pub(super) fn functions_in(&self, names: &Names) -> Vec<&str> {
         if self.functions.is_empty() {
-            return Names::new();
+            return Vec::new();
         }
-        let mut found = reached(&self.code, names.clone());
-        found.retain(|name| self.functions.contains(name));
-        found
+        #[cfg(test)]
+        self.count_steps(names.len());
+        self.graph.functions_in(names)
+    }
+
+    #[cfg(test)]
+    fn count_steps(&self, count: usize) {
+        self.query_steps
+            .set(self.query_steps.get().saturating_add(count));
     }
 
     /// Notes what `function` uses, for whoever calls it.
@@ -477,10 +483,10 @@ impl Lazy {
 
     /// The variables and fields that code which uses `names` reads, or what it
     /// calls, as far as they may change.
-    pub(super) fn read_by(&self, names: Names) -> Names {
-        let mut read = reached(&self.code, names);
-        read.retain(|name| self.changing.contains(name));
-        read
+    pub(super) fn read_by(&self, names: &Names) -> Vec<&str> {
+        #[cfg(test)]
+        self.count_steps(names.len());
+        self.graph.changing_in(names)
     }
 
     /// Whether some lazy code may read the variable or field `name`.

@@ -7,26 +7,52 @@ use std::collections::BTreeSet;
 /// maybe those with the same, which call each other.
 pub(super) fn ranks(callers: &[BTreeSet<usize>]) -> Vec<usize> {
     let called = called_by(callers);
-    let callers = callers.iter().map(|own| own.iter().copied().collect());
-    let callers: Vec<Vec<usize>> = callers.collect();
-    let mut seen = vec![false; callers.len()];
-    let mut left = Vec::new();
-    for function in 0..callers.len() {
-        left.extend(reached(function, &callers, &mut seen));
-    }
-    let mut seen = vec![false; callers.len()];
-    let left = left.into_iter().rev();
-    let groups = left.map(|function| reached(function, &called, &mut seen));
-    numbered(groups, callers.len())
+    sccs(&called).0
 }
 
-/// The number of its group for each of `count` functions.
-fn numbered(groups: impl Iterator<Item = Vec<usize>>, count: usize) -> Vec<usize> {
+/// Strongly connected components of `next` (`u -> v` for `v` in `next[u]`),
+/// ordered so every target has a component index <= its source's.
+pub(super) fn sccs(next: &[Vec<usize>]) -> (Vec<usize>, Vec<Vec<usize>>) {
+    let back = reverse_edges(next);
+    let mut seen = vec![false; next.len()];
+    let mut left = Vec::new();
+    for node in 0..next.len() {
+        left.extend(reached(node, &back, &mut seen));
+    }
+    let mut seen = vec![false; next.len()];
+    let groups: Vec<Vec<usize>> = left
+        .into_iter()
+        .rev()
+        .filter_map(|node| {
+            let group = reached(node, next, &mut seen);
+            (!group.is_empty()).then_some(group)
+        })
+        .collect();
+    let ranks = numbered(&groups, next.len());
+    (ranks, groups)
+}
+
+/// Reverse adjacency list of `next`.
+fn reverse_edges(next: &[Vec<usize>]) -> Vec<Vec<usize>> {
+    let mut back = vec![Vec::new(); next.len()];
+    for (src, targets) in next.iter().enumerate() {
+        for &dst in targets {
+            if let Some(into) = back.get_mut(dst) {
+                into.push(src);
+            }
+        }
+    }
+    back
+}
+
+/// The number of its group for each of `count` nodes.
+fn numbered(groups: &[Vec<usize>], count: usize) -> Vec<usize> {
     let mut ranks = vec![0; count];
-    let numbers = groups.enumerate();
-    for (rank, one) in numbers.flat_map(|(rank, all)| all.into_iter().map(move |one| (rank, one))) {
-        if let Some(own) = ranks.get_mut(one) {
-            *own = rank;
+    for (rank, group) in groups.iter().enumerate() {
+        for &one in group {
+            if let Some(own) = ranks.get_mut(one) {
+                *own = rank;
+            }
         }
     }
     ranks

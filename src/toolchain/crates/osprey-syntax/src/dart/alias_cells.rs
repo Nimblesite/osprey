@@ -21,8 +21,36 @@ const COMPARED: usize = 4096;
 const FEW: usize = 4;
 /// How many cells are put or taken out before what holds each thing is found anew.
 const LATE: usize = 32;
-/// Each thing with a part that holds it, in the order of the things.
-type Holders = Vec<(Obj, Key)>;
+/// Flat CSR map of each thing to the parts that hold it, in cell order (#973).
+struct Holders {
+    keys: Vec<Key>,
+    spans: FastMap<Obj, (usize, usize)>,
+}
+
+impl Holders {
+    fn get(&self, obj: Obj) -> &[Key] {
+        let Some(&(start, end)) = self.spans.get(&obj) else {
+            return &[];
+        };
+        self.keys.get(start..end).unwrap_or(&[])
+    }
+}
+
+enum HeldBy<'a> {
+    Slice(std::slice::Iter<'a, Key>),
+    Owned(std::vec::IntoIter<&'a Key>),
+}
+
+impl<'a> Iterator for HeldBy<'a> {
+    type Item = &'a Key;
+
+    fn next(&mut self) -> Option<Self::Item> {
+        match self {
+            Self::Slice(iter) => iter.next(),
+            Self::Owned(iter) => iter.next(),
+        }
+    }
+}
 
 #[derive(Clone, Default)]
 pub(super) struct Cells {
@@ -33,6 +61,8 @@ pub(super) struct Cells {
     owners: OnceCell<Rc<FastSet<Obj>>>,
     /// The cells that were put since those two were found.
     late: Vec<Key>,
+    /// Owners inserted since `owners` was built; cleared whenever `owners` is reset.
+    late_added: Vec<Obj>,
     /// How often [`Cells::above`] went through all cells.
     asked: Cell<usize>,
 }
@@ -80,6 +110,7 @@ impl Cells {
     pub(super) fn change(&mut self) -> &mut Known {
         let _stale = (self.holders.take(), self.owners.take(), self.asked.take());
         self.late.clear();
+        self.late_added.clear();
         Rc::make_mut(&mut self.known)
     }
 
@@ -91,6 +122,9 @@ impl Cells {
         }
         if !self.late.contains(key) {
             self.late.push(key.clone());
+        }
+        if self.owners.get().is_some() && !self.late_added.contains(&key.0) {
+            self.late_added.push(key.0);
         }
         Rc::make_mut(&mut self.known)
     }
@@ -115,17 +149,23 @@ impl Cells {
     pub(super) fn holders(&self, obj: Obj) -> impl Iterator<Item = &Key> {
         // Where only one of the two was found, the other is as of now.
         let holders = self.holders.get_or_init(|| Rc::new(self.find_holders()));
-        let first = holders.partition_point(|(held, _)| *held < obj);
-        let from = holders.get(first..).unwrap_or(&[]).iter();
-        let from = from.take_while(move |(held, _)| *held == obj);
-        let mut keys: Vec<&Key> = from.map(|(_, key)| key).collect();
-        if !self.late.is_empty() {
-            keys.retain(|key| !self.late.contains(*key));
-            let holds = |key: &&Key| self.get(*key).is_some_and(|held| held.contains_key(obj));
-            keys.extend(self.late.iter().filter(holds));
-            keys.sort_unstable();
+        let base = holders.get(obj);
+        if self.late.is_empty() {
+            return HeldBy::Slice(base.iter());
         }
-        keys.into_iter()
+        let mut keys: Vec<&Key> = base.iter().filter(|k| !self.late.contains(*k)).collect();
+        let holds = |key: &&Key| self.get(*key).is_some_and(|held| held.contains_key(obj));
+        keys.extend(self.late.iter().filter(holds));
+        keys.sort_unstable();
+        HeldBy::Owned(keys.into_iter())
+    }
+
+    /// Whether any cell currently holds `obj`, without forcing a holders index build.
+    pub(super) fn holds_any(&self, obj: Obj) -> bool {
+        if self.holders.get().is_some() {
+            return self.holders(obj).next().is_some();
+        }
+        self.values().any(|held| held.contains_key(obj))
     }
 
     /// Takes `obj` out of all that holds it.
@@ -157,20 +197,31 @@ impl Cells {
 
     /// Whether something was put in a part of `obj`.
     pub(super) fn has(&self, obj: Obj) -> bool {
-        if !self.late.is_empty() {
-            return self.of(obj).next().is_some();
-        }
         let find = || Rc::new(self.keys().map(|(of, _)| *of).collect());
-        self.owners.get_or_init(find).contains(&obj)
+        self.owners.get_or_init(find).contains(&obj) || self.late_added.contains(&obj)
     }
 
     fn find_holders(&self) -> Holders {
-        let cells = self.iter();
-        let holders = cells.flat_map(|(key, held)| held.keys().map(move |obj| (*obj, key.clone())));
-        let mut holders: Holders = holders.collect();
-        // Those of one thing stay in the order of the cells.
-        holders.sort_by_key(|(obj, _)| *obj);
-        holders
+        let (counts, total) = self.count_holders();
+        let (spans, mut cursors) = holder_spans(counts);
+        let mut keys = vec![(0, Part::Item); total];
+        for (key, held) in self.iter() {
+            fill_holder_row(&mut keys, &mut cursors, key, held);
+        }
+        Holders { keys, spans }
+    }
+
+    fn count_holders(&self) -> (FastMap<Obj, usize>, usize) {
+        let mut counts: FastMap<Obj, usize> = FastMap::default();
+        let mut total: usize = 0;
+        for held in self.values() {
+            for &obj in held.keys() {
+                let entry = counts.entry(obj).or_insert(0);
+                *entry = entry.saturating_add(1);
+                total = total.saturating_add(1);
+            }
+        }
+        (counts, total)
     }
 
     /// Takes out the cells of `objs`, and those that hold one of them.
@@ -181,8 +232,14 @@ impl Cells {
             keys.extend(self.holders(*obj).cloned());
         }
         let keys = keys.into_iter();
-        keys.filter_map(|key| self.put(&key).remove_entry(&key))
-            .collect()
+        let taken: Vec<_> = keys
+            .filter_map(|key| self.put(&key).remove_entry(&key))
+            .collect();
+        if !taken.is_empty() {
+            let _stale = self.owners.take();
+            self.late_added.clear();
+        }
+        taken
     }
 
     /// Makes `key` hold `held`.
@@ -298,14 +355,18 @@ impl Cells {
     /// `goals`, and each collection one of them is an item of, at any depth, or
     /// a lazy collection reads.
     pub(super) fn above(&self, things: &Things, goals: &Objs) -> Objs {
-        let mut seen = goals.clone();
-        // Finding all holders pays once more than a few ask.
         let asked = self.asked.get();
         if self.holders.get().is_none() && asked < FEW {
             self.asked.set(asked.saturating_add(1));
+            let mut seen = goals.clone();
             while self.adds_around(things, &mut seen) {}
             return seen;
         }
+        self.above_indexed(things, goals)
+    }
+
+    fn above_indexed(&self, things: &Things, goals: &Objs) -> Objs {
+        let mut seen: FastSet<Obj> = goals.iter().copied().collect();
         let mut left: Vec<Obj> = goals.iter().copied().collect();
         while let Some(obj) = left.pop() {
             let holders = self.holders(obj).filter(|(_, part)| part.is_inside());
@@ -314,7 +375,7 @@ impl Cells {
                 .chain(self.unseen_in(things, obj));
             left.extend(around.filter(|of| seen.insert(*of)));
         }
-        seen
+        seen.into_iter().collect()
     }
 
     /// Adds what holds one of `seen` inside, and answers whether that is new.
@@ -341,7 +402,8 @@ impl Cells {
 
     /// Whether `obj`, or something it is in, is one that `is_goal`.
     pub(super) fn leads_out(&self, obj: Obj, is_goal: impl Fn(Obj) -> bool) -> bool {
-        let mut seen = Objs::from([obj]);
+        let mut seen = FastSet::default();
+        let _new = seen.insert(obj);
         let mut left = vec![obj];
         while let Some(obj) = left.pop() {
             if is_goal(obj) {
@@ -369,4 +431,32 @@ fn both(known: &Rc<Held>, more: &Rc<Held>) -> Option<Rc<Held>> {
         held.hold(*obj, *twice);
     }
     Some(both)
+}
+
+type Spans = FastMap<Obj, (usize, usize)>;
+
+fn holder_spans(counts: FastMap<Obj, usize>) -> (Spans, FastMap<Obj, usize>) {
+    let mut spans = FastMap::default();
+    let mut cursors = FastMap::default();
+    spans.reserve(counts.len());
+    cursors.reserve(counts.len());
+    let mut offset: usize = 0;
+    for (obj, count) in counts {
+        let end = offset.saturating_add(count);
+        let _prev = spans.insert(obj, (offset, end));
+        let _prev = cursors.insert(obj, offset);
+        offset = end;
+    }
+    (spans, cursors)
+}
+
+fn fill_holder_row(keys: &mut [Key], cursors: &mut FastMap<Obj, usize>, key: &Key, held: &Held) {
+    for &obj in held.keys() {
+        if let Some(pos) = cursors.get_mut(&obj)
+            && let Some(slot) = keys.get_mut(*pos)
+        {
+            *slot = key.clone();
+            *pos = pos.saturating_add(1);
+        }
+    }
 }

@@ -218,13 +218,27 @@ impl<'p> Scan<'p> {
     ) -> Objs {
         let mut objs = self.before(vec![right], |this| this.value(left, at));
         let mut otherwise = at.clone();
-        let other = self.value(right, &mut otherwise);
+        let other = self.either_rhs(op, left, right, &mut otherwise);
         self.join(at, otherwise);
-        if op != "??" {
-            return Objs::new();
+        if op == "??" {
+            objs.extend(other);
+            return objs;
         }
-        objs.extend(other);
-        objs
+        Objs::new()
+    }
+
+    fn either_rhs(
+        &mut self,
+        op: &str,
+        left: &'p DartExpr,
+        right: &'p DartExpr,
+        at: &mut Point,
+    ) -> Objs {
+        if op == "&&" {
+            self.with_narrowed(left, false, |this| this.value(right, at))
+        } else {
+            self.value(right, at)
+        }
     }
 
     /// A thing nothing is known of, made at `node`.

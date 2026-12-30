@@ -39,11 +39,12 @@ const PLAIN: [&str; 16] = [
 ];
 
 /// Members of a collection or a `String` that answer a plain value.
-const PLAIN_MEMBERS: [(&str, &str); 14] = [
+const PLAIN_MEMBERS: [(&str, &str); 15] = [
     ("length", "int"),
     ("isEmpty", "bool"),
     ("isNotEmpty", "bool"),
     ("hashCode", "int"),
+    ("runtimeType", "Type"),
     ("contains", "bool"),
     ("containsKey", "bool"),
     ("containsValue", "bool"),
@@ -290,29 +291,39 @@ impl Scan<'_> {
         if let Some(known) = self.stands_for.get(name) {
             return known.ty.clone();
         }
+        if let Some(ty) = self.since.narrowed.get(name) {
+            return Some(ty.clone());
+        }
         if let Some(declared) = self.declaration(name) {
-            return match declared {
-                Declared::Param(param) => self.param_type(param).cloned(),
-                Declared::Var(var) => {
-                    let init = || self.type_of(var.init.as_ref()?, steps);
-                    var.ty.clone().or_else(init)
-                }
-                Declared::Each(param, items) => {
-                    let item = || item_type(&self.type_of(items, steps)?);
-                    param.ty.clone().or_else(item)
-                }
-                Declared::Index => Some(plain("int")),
-            };
+            return self.declared_type(declared, steps);
         }
-        if let Some(class) = self.class {
-            if name == "this" {
-                return Some(plain(&class.name));
-            }
-            if let Some(ty) = self.declared_member(&plain(&class.name), name, steps) {
-                return Some(ty);
-            }
+        self.class_member_type(name, steps)
+            .or_else(|| self.project.index.top_var_types.get(name).cloned())
+    }
+
+    fn declared_type(&self, declared: Declared<'_>, steps: u8) -> Option<DartType> {
+        match declared {
+            Declared::Param(param) => self.param_type(param).cloned(),
+            Declared::Var(var) => var
+                .ty
+                .clone()
+                .or_else(|| self.type_of(var.init.as_ref()?, steps)),
+            Declared::Each(param, items) => param
+                .ty
+                .clone()
+                .or_else(|| item_type(&self.type_of(items, steps)?)),
+            Declared::Index => Some(plain("int")),
         }
-        self.project.index.top_var_types.get(name).cloned()
+    }
+
+    fn class_member_type(&self, name: &str, steps: u8) -> Option<DartType> {
+        let class = self.class?;
+        match name {
+            "this" => Some(plain(&class.name)),
+            "runtimeType" => Some(plain("Type")),
+            "hashCode" => Some(plain("int")),
+            _ => self.declared_member(&plain(&class.name), name, steps),
+        }
     }
 
     /// The type of `param`: declared, given by a collection, or of the field it

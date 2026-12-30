@@ -4,15 +4,15 @@
 //! and then only repeated, as long as what that depends on is held the same.
 use super::alias_elsewhere::Away;
 use super::alias_events::Event;
-use super::alias_heap::{add, Heap};
-use super::alias_imports::{Given, Import, Meant};
+use super::alias_heap::Heap;
+use super::alias_imports::{Given, Import};
+use super::alias_memo::{BuiltStores, Store, StoreBuilder, Way};
 use super::alias_resizes::Touched;
 use super::alias_scan::{Point, Scan, Summary};
 use super::alias_seen::{Looked, Seen};
 use super::alias_things::{Obj, Objs, Part, Thing, Things};
 use super::alias_told::{Act, By, Place};
 use super::alias_wording::kept_refusal;
-use super::ast::DartExpr;
 use osprey_ast::fast_hash::FastMap;
 use std::rc::Rc;
 
@@ -27,38 +27,6 @@ struct Apart {
     changed: Objs,
     /// What it reads, once that is asked for.
     read: Option<Objs>,
-}
-
-/// What a function puts in a part of things.
-struct Store {
-    into: Meant,
-    part: Part,
-    objs: Objs,
-}
-
-/// One way a function ends: what it adds to what things hold.
-#[derive(Default)]
-struct Way {
-    /// Whether the call makes what an earlier one there made too.
-    ages: bool,
-    stores: Vec<Store>,
-    names: Vec<(String, Objs)>,
-    many: Objs,
-    escaped: Objs,
-    kept: Objs,
-}
-
-impl Way {
-    fn add_to(&self, things: &Things, heap: &mut Heap) {
-        for (name, objs) in &self.names {
-            if let Some(held) = heap.names.get_mut(name) {
-                held.extend(objs);
-            }
-        }
-        add(&mut heap.many, &self.many);
-        add(&mut heap.escaped, &self.escaped);
-        heap.keep(things, &self.kept);
-    }
 }
 
 /// What a call of a function does.
@@ -86,7 +54,7 @@ pub(super) type Effects = FastMap<(usize, usize), Vec<Effect>>;
 /// Where a call is made, and what each function it may run finds there: the
 /// caller's things are the same for all of them.
 pub(super) struct Found<'a> {
-    at: &'a Point,
+    pub(super) at: &'a Point,
     /// Whether what the functions do is remembered.
     few: bool,
     looked: Looked,
@@ -149,6 +117,10 @@ impl Scan<'_> {
         by: By<'_>,
         found: &mut Found<'_>,
     ) -> (Objs, Vec<Point>) {
+        #[cfg(test)]
+        {
+            self.memo.work.applies = self.memo.work.applies.saturating_add(1);
+        }
         let site = import.site;
         let again = !self.since.applied.insert(site);
         let key = function.filter(|_| found.few).map(|id| (site, id));
@@ -306,35 +278,58 @@ impl Scan<'_> {
     /// What things hold on the way that leaves `heap`.
     fn way_left(&mut self, heap: &Heap, import: &mut Import<'_>, at: &Point) -> (Point, Way) {
         let mut left = at.clone();
+        let built = self.stores(heap, import, at);
         let mut way = Way {
-            stores: self.stores(heap, import, at),
+            stores: built.stores,
+            fields: built.fields,
             ..Way::default()
         };
-        self.put_all(&way.stores, &mut left.heap);
+        self.put_all(&way.stores, &way.fields, &mut left.heap);
         self.names_left(heap, &mut way, import, at);
+        way.kept.union_with(&built.kept);
+        way.many.union_with(&built.many);
         way.add_to(&self.things, &mut left.heap);
         (left, way)
     }
 
-    /// What a call that left things as `heap` puts in the parts of things.
-    fn stores(&mut self, heap: &Heap, import: &mut Import<'_>, at: &Point) -> Vec<Store> {
-        let mut stores = Vec::new();
+    /// What a call that left things as `heap` puts in the parts of things,
+    /// merged by resolved `(holder, part)` (#973).
+    fn stores(&mut self, heap: &Heap, import: &mut Import<'_>, at: &Point) -> BuiltStores {
+        let mut builder = StoreBuilder::default();
         for ((of, part), held) in heap.cells.iter() {
             let into = self.imported(*of, import, at);
-            // What an item of `of` was before is still there.
-            let start = |obj: &Obj| {
-                *part == Part::Item
-                    && matches!(self.things.get(*obj), Thing::Part(from, Part::Item) if from == of)
-            };
-            let new: Vec<Obj> = held.keys().filter(|obj| !start(obj)).copied().collect();
-            let mut objs = self.all_imported(&new, import, at);
-            if *part == Part::Reads {
-                objs = self.read_through(&objs, at);
-            }
-            let part = part.clone();
-            stores.push(Store { into, part, objs });
+            let objs = self.store_values((*of, part), held, import, at);
+            let field_one = matches!(part, Part::Field(_)) && into.is_one();
+            builder.push(
+                &mut self.things,
+                into.iter().copied(),
+                part,
+                &objs,
+                field_one,
+            );
         }
-        stores
+        builder.finish()
+    }
+
+    fn store_values(
+        &mut self,
+        (of, part): (Obj, &Part),
+        held: &super::alias_things::Held,
+        import: &mut Import<'_>,
+        at: &Point,
+    ) -> Objs {
+        // What an item of `of` was before is still there.
+        let start = |obj: &Obj| {
+            *part == Part::Item
+                && matches!(self.things.get(*obj), Thing::Part(from, Part::Item) if *from == of)
+        };
+        let new: Vec<Obj> = held.keys().filter(|obj| !start(obj)).copied().collect();
+        let objs = self.all_imported(&new, import, at);
+        if *part == Part::Reads {
+            self.read_through(&objs, at)
+        } else {
+            objs
+        }
     }
 
     /// What it adds to what names hold, and to what outlives the caller.
@@ -355,22 +350,25 @@ impl Scan<'_> {
         } else {
             found.at.clone()
         };
-        self.put_all(&way.stores, &mut left.heap);
+        self.put_all(&way.stores, &way.fields, &mut left.heap);
         way.add_to(&self.things, &mut left.heap);
         left
     }
 
-    fn put_all(&mut self, stores: &[Store], heap: &mut Heap) {
-        for Store { into, part, objs } in stores {
-            let field = matches!(part, Part::Field(_)) && into.is_one();
-            for of in into.iter() {
-                let alone = field && self.things.is_single(*of);
-                if let Part::Field(name) = part {
-                    let field = (self.things.holder(*of, part), name.to_string());
-                    let _known = self.stored.entry(field).or_insert(self.near);
-                }
-                heap.put(&mut self.things, *of, part.clone(), objs, alone);
+    fn put_all(&mut self, stores: &[Store], fields: &[(Obj, Rc<str>)], heap: &mut Heap) {
+        for (holder, name) in fields {
+            let _known = self
+                .stored
+                .entry((*holder, name.to_string()))
+                .or_insert(self.near);
+        }
+        for store in stores {
+            #[cfg(test)]
+            {
+                self.memo.work.puts = self.memo.work.puts.saturating_add(1);
             }
+            let part = store.part.clone();
+            heap.put_held(&mut self.things, store.of, part, &store.objs, store.alone);
         }
     }
 
@@ -397,20 +395,34 @@ impl Scan<'_> {
     /// Refuses a call that gives a function one collection twice, when the
     /// function changes it through one and reads it through the other.
     fn tell_apart(&mut self, apart: &Apart, by: By<'_>, at: &Point) {
-        let read = apart.read.as_ref();
-        let Some(read) = read.filter(|_| self.asks_what_is_read(&apart.changed)) else {
+        let Some(read) = apart
+            .read
+            .as_ref()
+            .filter(|_| self.asks_what_is_read(&apart.changed))
+        else {
             return;
         };
         if let By::Call { function, .. } = by
             && self.reporting
+            && self.quiet == 0
         {
             self.refuse_apart((&apart.changed, read), function, by, at);
         }
+        self.record_apart(&apart.changed, read);
+    }
+
+    fn record_apart(&mut self, changed: &Objs, read: &Objs) {
         let is_given = |obj: &Obj| self.things.is_given(*obj);
-        let given: Vec<_> = apart.changed.iter().copied().filter(is_given).collect();
-        let is_read = |obj: &Obj| self.may_be_given(*obj);
-        let read: Objs = read.iter().copied().filter(is_read).collect();
-        if !given.is_empty() && !read.is_empty() {
+        let given: Vec<_> = changed.iter().copied().filter(is_given).collect();
+        if given.is_empty() {
+            return;
+        }
+        let read: Objs = read
+            .iter()
+            .copied()
+            .filter(|o| self.may_be_given(*o))
+            .collect();
+        if !read.is_empty() {
             self.happened(Event::Apart(given, read), None);
         }
     }
@@ -435,6 +447,9 @@ impl Scan<'_> {
 
     /// Whether one of `some` may be one of `others`, for all that is known.
     fn may_meet(&self, some: &Objs, others: &Objs, at: &Point) -> bool {
+        if some.is_empty() || others.is_empty() {
+            return false;
+        }
         let away = Away::default();
         let some = self.with_any(some);
         at.heap.meeting(&self.things, &away, &some).is_with(others)
@@ -446,53 +461,5 @@ impl Scan<'_> {
             && !matches!(self.things.get(obj), Thing::World | Thing::This)
             && !self.things.is_object(obj)
             && !self.object_params.contains(obj)
-    }
-
-    /// Runs one of `functions` at `node`; which one cannot be told.
-    pub(super) fn run_any(
-        &mut self,
-        functions: &[usize],
-        given: &Given,
-        node: &DartExpr,
-        sure: bool,
-        at: &mut Point,
-    ) -> Objs {
-        let site = self.ran_at(node);
-        let mut answers = Objs::new();
-        let mut ways = Vec::new();
-        let mut found = Found::at(at, functions.len());
-        for id in functions {
-            let (objs, left) = self.run(*id, given, site, sure, &mut found);
-            answers.extend(objs);
-            ways.extend(left);
-        }
-        at.reached &= functions.is_empty() || !ways.is_empty();
-        self.go_on(node, ways, at);
-        answers
-    }
-
-    pub(super) fn run(
-        &mut self,
-        id: usize,
-        given: &Given,
-        site: usize,
-        sure: bool,
-        found: &mut Found<'_>,
-    ) -> (Objs, Vec<Point>) {
-        let project = self.project;
-        let (Some(function), Some(summary)) = (project.functions.get(id), self.known.get(id))
-        else {
-            return (Objs::new(), vec![found.at.clone()]);
-        };
-        let summary = Rc::clone(summary);
-        self.called_here(id);
-        let given = self.with_defaults(function.params, given);
-        let import = Import::of_function(&summary.opened, &given, site);
-        let by = By::Call {
-            function: &function.name,
-            sure,
-            cache: project.cache(function),
-        };
-        self.apply(Some(id), &summary, import, by, found)
     }
 }
