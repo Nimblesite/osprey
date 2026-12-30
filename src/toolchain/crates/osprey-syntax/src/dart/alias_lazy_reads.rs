@@ -18,7 +18,6 @@ use super::collection_ops::Kind;
 use super::operator_calls::OperatorCalls;
 use super::parser::YIELD_ACC;
 use std::collections::BTreeSet;
-use std::rc::Rc;
 
 /// The function of a `Thing::State` that any function with a name like that may
 /// read, for lazy code that calls one which can't be followed.
@@ -365,9 +364,31 @@ impl<'p> Scan<'p> {
             all.extend(self.things.find(&self.local_state(name)));
             all.extend(self.things.find(&Thing::State(name.clone(), 0)));
         }
-        let escaped = Rc::clone(&at.heap.escaped);
-        self.may_run_each(&escaped, any, at);
+        let mut functions = self.functions_held(at);
+        functions.extend(&*at.heap.escaped);
+        self.may_run_each(&functions, any, at);
         all
+    }
+
+    /// The functions that something holds, which code elsewhere may call. An
+    /// assignment gives one away as an argument does.
+    fn functions_held(&self, at: &Point) -> Objs {
+        let held = at.heap.cells.values().flat_map(|held| held.keys());
+        let all = held.chain(&*at.heap.kept).copied();
+        all.filter(|obj| self.things.function_site(*obj).is_some())
+            .collect()
+    }
+
+    /// The collections that a function changes which can't be followed, if one is
+    /// among what `changed` stands for. One that a call is given is told there.
+    pub(super) fn touched_by_any(&mut self, changed: &Objs, at: &Point) -> Objs {
+        let any = self.things.find(&Thing::State(UNKNOWN.to_owned(), 0));
+        if !any.is_some_and(|any| changed.contains(any)) {
+            return Objs::new();
+        }
+        let functions = self.functions_held(at);
+        let touched = self.touched_by_each(&functions, &mut at.clone());
+        touched.collections()
     }
 
     /// Tells whoever calls the functions around what is read after `states` changed.

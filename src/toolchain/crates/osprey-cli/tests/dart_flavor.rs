@@ -5,6 +5,8 @@
 mod arguments_in_turn;
 #[path = "dart_flavor/arithmetic.rs"]
 mod arithmetic;
+#[path = "dart_flavor/assigned_functions.rs"]
+mod assigned_functions;
 #[path = "dart_flavor/block_scopes.rs"]
 mod block_scopes;
 #[path = "dart_flavor/calls_in_catch.rs"]
@@ -79,6 +81,8 @@ mod finally_exits;
 mod first_match;
 #[path = "dart_flavor/fresh_cascade.rs"]
 mod fresh_cascade;
+#[path = "dart_flavor/function_calls.rs"]
+mod function_calls;
 #[path = "dart_flavor/generic_vtable.rs"]
 mod generic_vtable;
 #[path = "dart_flavor/held_nulls.rs"]

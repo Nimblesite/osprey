@@ -70,10 +70,8 @@ impl Parser {
         let first = if self.peek() == &TokenKind::LBracket {
             receiver
         } else {
-            DartExpr::Field {
-                target: Box::new(receiver),
-                field: self.expect_ident("cascade member name"),
-            }
+            let field = self.expect_ident("cascade member name");
+            self.member_of(receiver, field)
         };
         let target = self.parse_postfix_chain(first);
         self.parse_assignment_tail(target, false)
@@ -279,10 +277,7 @@ impl Parser {
                         pos,
                     }
                 } else {
-                    DartExpr::Field {
-                        target: Box::new(expr),
-                        field,
-                    }
+                    self.member_of(expr, field)
                 };
                 continue;
             }
@@ -343,19 +338,17 @@ impl Parser {
     /// to a binder and short-circuits to `null` ([FLAVOR-DART-NULLABLE]).
     fn parse_null_aware(&mut self, target: DartExpr) -> DartExpr {
         let binder = format!("__nullAware{}", self.idx);
-        let bound = Box::new(DartExpr::Ident(binder.clone()));
+        let bound = DartExpr::Ident(binder.clone());
         let selected = if self.eat(&TokenKind::QuestionDot) {
-            DartExpr::Field {
-                target: bound,
-                field: self.expect_ident("member name"),
-            }
+            let field = self.expect_ident("member name");
+            self.member_of(bound, field)
         } else {
             let pos = self.pos();
             self.bump();
             let index = self.parse_expr();
             self.expect(&TokenKind::RBracket, "`]`");
             DartExpr::Index {
-                target: bound,
+                target: Box::new(bound),
                 index: Box::new(index),
                 pos,
             }

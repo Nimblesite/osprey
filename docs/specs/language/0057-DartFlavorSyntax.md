@@ -165,6 +165,12 @@ A local initializer such as `final value = receiver()..property = rhs();` evalua
 
 Where a callback's result is discarded, an arrow body `=> e` runs as the statement `e;`. That holds for the callback of a list's or map's `forEach` and for a closure passed where the declared function type returns `void`. So `xs.forEach((x) => total = total + x)` assigns `total`, as `{ total = total + x; }` does, and the same goes for a compound write, a field write, an index write and `n++`. A field written only this way still makes its class mutable. Where the function type gives a value back, `() => n = n + 1` returns what it assigns. A closure with a block body that returns nowhere drops the value of its last statement as well: `() { next(1); }` is a `void Function()` whatever `next` answers.
 
+### The `call` of a function — [FLAVOR-DART-FUNCTION-CALL]
+
+`f.call(x)` is `f(x)`, `f?.call(x)` is that call when `f` is not `null`, and `f.call` without arguments is `f` itself, wherever `f` stands: a local, a parameter, a field, an answer. The parser writes it so, so everything after it sees a call: the types, and every rule about what a call changes or reads.
+
+A program that declares a `call` of its own, as a method, a field, an extension's member, a top-level function or a variable, keeps `call` as it is written, and an object's `a.call(x)` runs its method. There, `call` of a value that is no such object is refused, and the message asks for `f()`. Tested in `dart_flavor/function_calls.rs`. [Dart: callable objects](https://dart.dev/language/callable-objects)
+
 ### Calls through a function-typed field — [FLAVOR-DART-FIELD-CALL]
 
 `o.field(a)` where `field` is an instance field of `o`'s class, or of a class it extends, reads the field and calls the function it holds. It is the same call as `final f = o.field; f(a)`, whether the class is `const`, generic or mutable. A method of that name is called as a method. Inside the class, `this.field(a)` is that same call, and `this.field` reads the same field as the bare `field`, also where the class is mutable and its fields live in a store. The field wins over a core library method of the same name: `this.add(v)`, `ops.clear()`, `ops.cancel()` or `ops.map(v)` on a class with a function-typed field `add`, `clear`, `cancel` or `map` calls what the field holds, and is never taken for the `List`, `Timer` or `Stream` method. A real `List` field of a mutable class is still written through the class's store, as `items.add(v)` and as `this.items.add(v)` or `this.items.clear()`.
@@ -274,7 +280,7 @@ A value in a string interpolation, passed to `print` or asked for its `toString(
 
 The items of `xs.map(f)`, `xs.expand(f)`, `List.generate(n, f)`, `m.map(f)` and a collection `for` have the type of what `f`, or the item, answers when its parameters have the types they are given, whatever an outer name of the same spelling is. A function whose `return` is inside a loop, a `switch` or a `try` is not followed, nor is a local function value that is handed over by name.
 
-A value held as `Object` or `dynamic`, or whose type the frontend cannot tell, is shown when the program runs. A number, a text, a boolean, an enum case, `null` and a list of numbers or booleans say what they are. An object, or a collection of anything else, does not say its class there, so the program stops with an `UnimplementedError` that says so. It printed `{ k: 1 }`. The same holds for an object that a function was given as an `Object` and throws, once a `catch (e)`, or the report of an exception nothing catches, asks for its text.
+A value held as `Object` or `dynamic`, or whose type the frontend cannot tell, is shown when the program runs. A number, a text, a boolean, an enum case, `null` and a list of numbers or booleans say what they are. An object, with fields or without, or a collection of anything else, does not say its class there, so the program stops with an `UnimplementedError` that says so. It printed `{ k: 1 }`. The same holds for an object that a function was given as an `Object` and throws, once a `catch (e)`, or the report of an exception nothing catches, asks for its text.
 
 Refused when the program is compiled: the text of an `Iterable` that may be a list, such as a parameter or a local written with that type, since Dart shows a list with other brackets. `toList()` makes it one.
 
@@ -465,7 +471,7 @@ In Dart, a `for`-`in` loop and the methods that go over a collection, such as `f
 - `for (final x in c.where(…))`, `m.keys`, `m.entries`, `m.values` and other views go over what they are made of. `c.toList()` and `[...c]` are copies.
 - `m[k] = v` is refused in a loop over `m`, since it may add a key, unless `k` is the key the loop got from `m`.
 - A change that may leave the length as it was is refused too, such as adding an item and removing another, or `remove` of an item that is not there.
-- A function given to other code, or kept in a field, a list or a parameter, counts as run wherever something is called that can't be followed: `f.go()`, whose body calls a field, may run each function that this code gave away. One made elsewhere in the project that changes a list in a field or a top-level variable is not followed there. Tested in `dart_flavor/kept_calls.rs`.
+- A function given to other code, or kept in a field, a list or a parameter, counts as run wherever something is called that can't be followed: `f.go()`, whose body calls a field, may run each function that this code gave away. An assignment gives a function away as an argument does: to a field, a setter, a `late` or a nullable one with `??=`, in a cascade, or into a list or a map. This holds for a closure, a local function, a method taken as a value and a top-level function, which may change a top-level list. When the loop is in a function that is called, or that function only goes on reading what it was given, the call is refused that gives it both the collection and what holds the function. Tested in `dart_flavor/kept_calls.rs` and `dart_flavor/assigned_functions.rs`.
 
 ### Sets — [FLAVOR-DART-SETS]
 

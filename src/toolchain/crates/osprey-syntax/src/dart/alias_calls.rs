@@ -115,9 +115,9 @@ impl<'p> Scan<'p> {
     /// Code elsewhere may call the function literals of `given` from now on,
     /// and those it has already.
     fn elsewhere(&mut self, given: &Given, at: &mut Point) {
-        let literals = &self.literals;
+        let (literals, torn) = (&self.literals, &self.torn);
         let literal = |obj: &Obj| match self.things.get(*obj) {
-            Thing::Made(made) => literals.contains_key(&made.site),
+            Thing::Made(made) => literals.contains_key(&made.site) || torn.contains_key(&made.site),
             _ => false,
         };
         let all = given.all();
