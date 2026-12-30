@@ -1,0 +1,11 @@
+--- a/src/toolchain/compiler/runtime/wait_rules.lean
++++ b/src/toolchain/compiler/runtime/wait_rules.lean
+@@ -26,7 +26,7 @@
+ /-- How long there is until `cutoff`: nothing once it has passed, and nothing
+     when the clock failed. -/
+ def msLeft (now cutoff : Int64) : Int64 :=
+-  if now < 0 || now >= cutoff then 0 else cutoff - now
++  if now < 0 || now >= cutoff then 0 else (cutoff - now) / 1000 * 1000
+ 
+ /-- How long work that began at `started` and may take `limit` has left:
+     nothing when the clock failed at either moment. -/
