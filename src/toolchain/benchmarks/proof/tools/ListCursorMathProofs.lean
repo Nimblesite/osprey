@@ -18,13 +18,16 @@ namespace codegen.ListCursorMathProofs
 
 open codegen.CursorMath
 
-/-- The load happens for exactly the `count` indexes that begin with `first`, and for no other word: `first`, the next one, and so on.
-    This holds for any three words. A run that reaches the end of a word goes on at 0; the runtime hands out no such run, for
-    `chunkReadable` in `list_rebuild.c` keeps every length and offset below `chunkLimit`. A negative index is a word far above every run.
+/-- The load happens for exactly the `count` indexes that begin with `first`, and for no other word: those from `first` on and below
+    `first + count`, and where that run reaches the end of a word, those it goes on with from 0.
+    This holds for any three words. The runtime hands out no run that goes round, for `chunkReadable` in `list_rebuild.c` keeps
+    every length and offset below `chunkLimit`. A negative index is a word far above every run.
     If false: a compiled program reads a list element at a negative or too large index and gets another object's
     bytes, or crashes, instead of being told the element is missing. -/
 theorem hit_iff_held (index first count : BitVec 64) :
-    outside index first count = false ↔ ∃ step : Nat, step < count.toNat ∧ index.toNat = (first.toNat + step) % 2 ^ 64 := by
+    outside index first count = false ↔
+      (first.toNat ≤ index.toNat ∧ index.toNat < first.toNat + count.toNat) ∨
+      (index.toNat < first.toNat ∧ index.toNat + 2 ^ 64 < first.toNat + count.toNat) := by
   have i := index.isLt
   have f := first.isLt
   have same : outside index first count = false ↔ (index - first).toNat < count.toNat := by
@@ -32,11 +35,6 @@ theorem hit_iff_held (index first count : BitVec 64) :
     rw [← BitVec.lt_def]
     split <;> simp [*]
   rw [same, BitVec.toNat_sub]
-  constructor
-  · intro held
-    exact ⟨_, held, by omega⟩
-  · rintro ⟨step, few, at_step⟩
-    have := count.isLt
-    omega
+  omega
 
 end codegen.ListCursorMathProofs
