@@ -59,18 +59,14 @@ fn offset_callable(statement: &mut Stmt, offset: u32) {
     if let Stmt::Function { return_type, .. } | Stmt::Extern { return_type, .. } = statement {
         optional_type(return_type, offset);
     }
-    if let Stmt::Extern { parameters, .. } = statement {
-        for parameter in parameters {
-            offset_type(&mut parameter.ty, offset);
-        }
-    } else if let Stmt::Function {
-        parameters,
-        effects,
-        body,
-        ..
-    } = statement
-    {
-        offset_params(parameters, offset);
+    match statement {
+        Stmt::Extern { parameters, .. } => parameters
+            .iter_mut()
+            .for_each(|parameter| offset_type(&mut parameter.ty, offset)),
+        Stmt::Function { parameters, .. } => offset_params(parameters, offset),
+        _ => {}
+    }
+    if let Stmt::Function { effects, body, .. } = statement {
         offset_effect_refs(effects, offset);
         offset_expr(body, offset);
     }
@@ -393,25 +389,20 @@ fn offset_arms(arms: &mut [MatchArm], offset: u32) {
 fn offset_pattern(pattern: &mut Pattern, offset: u32) {
     match pattern {
         Pattern::Literal(value) => offset_expr(value, offset),
+        Pattern::Constructor { sub_patterns, .. } => offset_patterns(sub_patterns, offset),
         Pattern::TypeAnnotated { ty, .. } => offset_type(ty, offset),
-        Pattern::Constructor {
-            sub_patterns: patterns,
-            ..
-        }
-        | Pattern::List {
-            elements: patterns, ..
-        }
-        | Pattern::Or(patterns) => {
-            for pattern in patterns {
-                offset_pattern(pattern, offset);
-            }
-        }
+        Pattern::List { elements, .. } => offset_patterns(elements, offset),
+        Pattern::Or(alternatives) => offset_patterns(alternatives, offset),
         Pattern::Structural { fields, .. } => {
-            for (_, slot) in fields {
-                offset_pattern(slot, offset);
-            }
+            offset_patterns(fields.iter_mut().map(|(_, slot)| slot), offset);
         }
         Pattern::Wildcard | Pattern::Binding(_) => {}
+    }
+}
+
+fn offset_patterns<'a>(patterns: impl IntoIterator<Item = &'a mut Pattern>, offset: u32) {
+    for pattern in patterns {
+        offset_pattern(pattern, offset);
     }
 }
 

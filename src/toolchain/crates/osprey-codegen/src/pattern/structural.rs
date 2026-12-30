@@ -1,6 +1,6 @@
 //! Structural pattern lowering.
 use super::{bind_value, emit_arm, finish_phi, match_state, nested, take_catch_all};
-use crate::aggregate::RecordShape;
+use crate::aggregate::{self, RecordShape};
 use crate::builder::Codegen;
 use crate::error::Result;
 use crate::llty::{LType, Value};
@@ -24,11 +24,15 @@ pub(super) fn gen_structural_match(
         return super::erased::gen_erased_match(cg, disc, arms);
     }
     let record = (disc.ty == LType::Ptr)
-        .then(|| crate::aggregate::record_of(cg, disc))
+        .then(|| aggregate::record_of(cg, disc))
         .flatten();
     let (end, mut phi_in, _, mark) = match_state(cg, arms);
     let mut closed = false;
     for arm in arms {
+        if record.is_some() && can_fail(&arm.pattern) {
+            nested::refutable_arm(cg, arm, disc, &mut phi_in)?;
+            continue;
+        }
         closed = structural_arm(cg, disc, record.as_ref(), arm, &mut phi_in)?;
         if closed {
             break;
@@ -40,7 +44,7 @@ pub(super) fn gen_structural_match(
     finish_phi(cg, &phi_in, &end, mark)
 }
 
-/// Emit one arm. Whether it takes every value that reaches it, so no later arm runs.
+/// Emit an arm that cannot fail. Whether it takes every value that reaches it, so no later arm runs.
 fn structural_arm(
     cg: &mut Codegen,
     disc: &Value,
@@ -48,22 +52,17 @@ fn structural_arm(
     arm: &MatchArm,
     phi_in: &mut Vec<(Value, String)>,
 ) -> Result<bool> {
-    match (&arm.pattern, record) {
-        (pattern, Some(_)) if can_fail(pattern) => {
-            nested::refutable_arm(cg, arm, disc, phi_in)?;
-            return Ok(false);
-        }
-        (Pattern::Structural { fields, open }, Some(record))
-            if row_selects(&osprey_ast::row_binders(fields), *open, &record.fields) =>
-        {
-            emit_arm(cg, arm, phi_in, |cg| {
-                bind_row_statically(cg, disc, record, fields);
-            })?;
-        }
-        (Pattern::Structural { .. }, _) => return Ok(false), // can never select
-        _ => take_catch_all(cg, arm, disc, phi_in)?,
+    let Pattern::Structural { fields, open } = &arm.pattern else {
+        return take_catch_all(cg, arm, disc, phi_in).map(|()| true);
+    };
+    let row = osprey_ast::row_binders(fields);
+    let selected = record.filter(|record| row_selects(&row, *open, &record.fields));
+    if let Some(record) = selected {
+        emit_arm(cg, arm, phi_in, |cg| {
+            bind_row_statically(cg, disc, record, fields)
+        })?;
     }
-    Ok(true)
+    Ok(selected.is_some())
 }
 
 /// Whether the next arm can run after this one: a slot tests its field
@@ -113,24 +112,13 @@ pub(super) fn row_field(
     record: &RecordShape,
     fname: &str,
 ) -> Option<Value> {
-    let (idx, fty) = record
-        .fields
-        .iter()
-        .enumerate()
-        .find_map(|(i, (n, t))| (n == fname).then_some((i, *t)))?;
-    let src = cg.emit_reg(format!(
-        "bitcast i8* {} to {}*",
-        disc.operand, record.struct_ty
-    ));
-    let loaded =
-        crate::aggregate::load_record_field(cg, &record.owner, &record.struct_ty, &src, idx, fty);
-    Some(crate::aggregate::read_field(
-        cg,
-        disc,
-        Value::new(loaded, fty),
-        &record.owner,
-        fname,
-    ))
+    let idx = record.fields.iter().position(|(name, _)| name == fname)?;
+    let ty = record.fields.get(idx)?.1;
+    let (owner, block) = (&record.owner, &record.struct_ty);
+    let src = cg.emit_reg(format!("bitcast i8* {} to {block}*", disc.operand));
+    let loaded = aggregate::load_record_field(cg, owner, block, &src, idx, ty);
+    let loaded = Value::new(loaded, ty);
+    Some(aggregate::read_field(cg, disc, loaded, owner, fname))
 }
 
 /// Capture each named field of a matched candidate row: slot index comes from
@@ -154,7 +142,7 @@ pub(super) fn capture_row_children(
         let Some(idx) = row.iter().position(|n| n == fname) else {
             continue;
         };
-        let child = crate::aggregate::load_field(cg, &row_ty, &block, idx, LType::Any);
+        let child = aggregate::load_field(cg, &row_ty, &block, idx, LType::Any);
         captured.extend(nested::capture(
             cg,
             Value::new(child, LType::Any),
