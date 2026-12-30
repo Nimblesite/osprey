@@ -201,7 +201,7 @@ configured_jobs() {
 }
 
 
-[[ $CORPUS_PART == lists ]] || backend_setup
+backend_setup
 
 case $TARGET in
   wasm32|wasm32-direct|ios-sim|macos|android*) MEMORY=${1:-arc} ;;

@@ -127,6 +127,7 @@ run_android() {
 # re-executes the script: doing this at source time would boot a simulator and
 # interrogate adb once per program instead of once per run.
 backend_setup() {
+  [[ $CORPUS_PART == lists ]] && return
   local sdk_root adb_bin serial abi device_target
   # One simulator and one SDK path resolved ONCE, then inherited by every worker.
   # Booting per program would serialize the run behind simctl and make a device
