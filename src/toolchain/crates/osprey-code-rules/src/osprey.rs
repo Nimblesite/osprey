@@ -8,6 +8,7 @@ use crate::tree::{children, list, text, Dialect};
 use crate::{limits, tree_flow, Rule, Source};
 use osprey_ast::to_json::rendered;
 use serde_json::Value;
+use std::ops::Range;
 use std::rc::Rc;
 
 /// Osprey, whose operators and built-in functions say nothing about the code of a package.
@@ -174,41 +175,64 @@ fn line(node: &Value) -> usize {
     at.and_then(|at| usize::try_from(at).ok()).unwrap_or(0)
 }
 
+/// Where the statements of `node` start when others of the file stand between them, which start at `lines`.
+fn scattered(node: &Value, lines: &[usize]) -> Vec<usize> {
+    let body = list(field(bare(node), "body"), "statements");
+    let inner: Vec<usize> = body.iter().map(line).filter(|at| *at > 0).collect();
+    let last = inner.iter().max().copied().unwrap_or(0);
+    let between = |at: &usize| *at > line(node) && *at < last;
+    if lines.iter().any(between) {
+        inner
+    } else {
+        Vec::new()
+    }
+}
+
 impl Reader {
     /// Reads the statements of a file, a module or a block that ends before the line `end`. Each ends where the next
-    /// one below it starts, wherever that stands in the list: the `main` of a script comes last and starts on line 1.
+    /// one below it starts, be it a statement of the `main` that a script's flavor makes of what stands around.
     fn statements(&mut self, all: &[Value], end: usize) {
-        for node in all {
-            let next = all.iter().map(line).filter(|at| *at > line(node)).min();
-            self.statement(bare(node), next.map_or(end, |line| line.saturating_sub(1)));
+        let lines: Vec<usize> = all.iter().map(line).collect();
+        let inner: Vec<Vec<usize>> = all.iter().map(|node| scattered(node, &lines)).collect();
+        let starts = [lines.clone(), inner.concat()].concat();
+        let span = |from: usize| {
+            let next = starts.iter().filter(|at| **at > from).min();
+            from.saturating_sub(1)..next.map_or(end, |next| next.saturating_sub(1))
+        };
+        for ((node, from), inner) in all.iter().zip(&lines).zip(inner) {
+            let whole = if inner.is_empty() { vec![*from] } else { inner };
+            let own: Vec<_> = whole.into_iter().map(span).collect();
+            self.statement(bare(node), &own, end);
         }
     }
 
-    fn statement(&mut self, node: &Value, end: usize) {
-        let first = line(node).saturating_sub(1);
+    fn statement(&mut self, node: &Value, own: &[Range<usize>], end: usize) {
         match text(node, "kind") {
-            "Function" => self.function(node, field(node, "body"), first, end),
+            "Function" => self.function(node, field(node, "body"), own),
             "Let" if text(field(node, "value"), "kind") == "Lambda" => {
-                self.function(node, field(node, "value"), first, end);
+                self.function(node, field(node, "value"), own);
             }
             "Import" => self.takes(node),
-            "Namespace" | "Module" => self.statements(list(node, "body"), end),
+            "Namespace" | "Module" => {
+                let end = own.last().map_or(end, |own| own.end);
+                self.statements(list(node, "body"), end);
+            }
             _ => {
                 self.constant(node);
-                self.expression(node, first, end);
+                self.expression(node, own);
             }
         }
     }
 
-    fn function(&mut self, node: &Value, body: &Value, first: usize, end: usize) {
+    fn function(&mut self, node: &Value, body: &Value, own: &[Range<usize>]) {
         let name = text(node, "name");
-        self.out.measure(name, self.length(first, end));
+        self.out.measure(name, self.length(own));
         let mut flow = Flow::of(self.of_language, &self.own);
         let mut steps = flow.lower(body);
         steps.extend([answers(body), flow.yields(body)]);
         if !self.testing {
-            let own = self.lines.get(first..end).unwrap_or_default().join(" ");
-            let own = own.replacen(name, "", 1);
+            let own: Vec<&str> = self.owned(own).collect();
+            let own = own.join(" ").replacen(name, "", 1);
             let parts = own.split_once('=').unwrap_or(("", &own));
             self.out.ship(name, parts, &steps);
         }
@@ -235,21 +259,20 @@ impl Reader {
         }
     }
 
-    /// The lines from `first` on that hold code, without the braces that close what stands around them.
-    fn length(&self, first: usize, end: usize) -> u64 {
-        code_lines(
-            self.lines
-                .get(first..end)
-                .unwrap_or_default()
-                .iter()
-                .map(String::as_str),
-        )
+    fn owned(&self, own: &[Range<usize>]) -> impl Iterator<Item = &str> {
+        let lines = own.iter().filter_map(|own| self.lines.get(own.clone()));
+        lines.flatten().map(String::as_str)
+    }
+
+    /// The lines of `own` that hold code, without the braces that close what stands around them.
+    fn length(&self, own: &[Range<usize>]) -> u64 {
+        code_lines(self.owned(own))
     }
 
     /// A statement at the top of a file: `test("adds", fn() => { … })`.
-    fn expression(&mut self, node: &Value, first: usize, end: usize) {
+    fn expression(&mut self, node: &Value, own: &[Range<usize>]) {
         if let Some((name, _)) = test(field(node, "value")) {
-            self.out.measure(&name, self.length(first, end));
+            self.out.measure(&name, self.length(own));
         } else if self.testing {
             let steps = Flow::of(self.of_language, &self.own).lower(node);
             self.out

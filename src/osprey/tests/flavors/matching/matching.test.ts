@@ -114,8 +114,6 @@ function matchIntegerCase() {
   ]);
 }
 
-// The shape of each `{ name, work }` registration below.
-// Register the literal-match tour scenario.
 /** [PATTERN-LITERAL-SIGN] A `case` names a `kind`, never a number, so the twin compares the signed literals. */
 function signedInt(n) {
   if (n === -9223372036854775808) {
@@ -138,6 +136,8 @@ function signedCase() {
   ]);
 }
 
+// The shape of each `{ name, work }` registration below.
+// Register the literal-match tour scenario.
 test("literal matching retains every printed arm", matchTourCase);
 test("boolean matching covers thresholds and parity", matchBooleanCase);
 test("integer matching covers literals and wildcard", matchIntegerCase);

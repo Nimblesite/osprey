@@ -245,9 +245,21 @@ fn script(lines: usize) -> String {
 /// line 1. The lines of the functions around it are not its own, and each of those is still measured.
 #[test]
 fn the_main_of_a_script_does_not_own_the_functions_around_it() {
-    let (report, held) = check_one("src/osprey/new.ts", &script(10));
-    assert!(held, "{report}");
     let (report, held) = check_one("src/osprey/new.ts", &script(16));
+    assert!(held, "{report}");
+    let (report, held) = check_one("src/osprey/new.ts", &script(17));
     let refused = "FAIL src/osprey/new.ts: third (20): a function stays under 20";
     assert!(!held && report.contains(refused), "{report}");
+}
+
+/// What stands between and below the functions is `main`'s, all of it, and none of theirs.
+#[test]
+fn the_main_of_a_script_owns_every_line_that_stands_outside_a_function() {
+    let trailing = |lines: usize| format!("{}{}", script(10), "print(\"last\");\n".repeat(lines));
+    let (report, held) = check_one("src/osprey/new.ts", &trailing(16));
+    assert!(held, "{report}");
+    let (report, held) = check_one("src/osprey/new.ts", &trailing(17));
+    let refused = "FAIL src/osprey/new.ts: main (20): a function stays under 20";
+    assert!(!held && report.contains(refused), "{report}");
+    assert!(!report.contains("third"), "{report}");
 }
