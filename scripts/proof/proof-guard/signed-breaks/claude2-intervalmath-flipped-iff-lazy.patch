@@ -9,7 +9,7 @@
 -  else if relation == 2 then 0
 -  else if relation == 3 then 1
 -  else relation
-+  if relation == 0 then 0 else relation
++  if relation == 5 then 5 else 5
  
  /-- The least number of the first interval that can stand in `relation` to one of the second. -/
  def narrowedLow (relation aLo aHi bLo bHi : Int64) : Int64 :=
