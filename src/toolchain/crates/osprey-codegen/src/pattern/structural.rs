@@ -1,5 +1,6 @@
 //! Structural pattern lowering.
 use super::{bind_value, emit_arm, finish_phi, match_state, nested, take_catch_all};
+use crate::aggregate::RecordShape;
 use crate::builder::Codegen;
 use crate::error::Result;
 use crate::llty::{LType, Value};
@@ -22,45 +23,56 @@ pub(super) fn gen_structural_match(
     if disc.ty == LType::Any {
         return super::erased::gen_erased_match(cg, disc, arms);
     }
-    let record = disc
-        .osp_ty
-        .as_deref()
-        .filter(|_| disc.ty == LType::Ptr)
-        .and_then(|o| cg.record_layout(o).map(|(ty, fs)| (o.to_string(), ty, fs)));
+    let record = (disc.ty == LType::Ptr)
+        .then(|| crate::aggregate::record_of(cg, disc))
+        .flatten();
     let (end, mut phi_in, _, mark) = match_state(cg, arms);
     let mut closed = false;
     for arm in arms {
-        match (&arm.pattern, &record) {
-            (Pattern::Structural { .. }, Some(_)) if !nested::is_flat(&arm.pattern) => {
-                // A slot that tests its field can fail: the next arm runs
-                // ([PATTERN-NESTED]).
-                nested::refutable_arm(cg, arm, disc, &mut phi_in)?;
-            }
-            // So can an arm that names the record's constructor (#1010).
-            (Pattern::Constructor { .. }, Some(_)) => {
-                nested::refutable_arm(cg, arm, disc, &mut phi_in)?;
-            }
-            (Pattern::Structural { fields, open }, Some((owner, struct_ty, layout)))
-                if row_selects(&osprey_ast::row_binders(fields), *open, layout) =>
-            {
-                emit_arm(cg, arm, &mut phi_in, |cg| {
-                    bind_row_statically(cg, disc, owner, struct_ty, layout, fields);
-                })?;
-                closed = true;
-                break;
-            }
-            (Pattern::Structural { .. }, _) => {} // can never select — skip
-            _ => {
-                take_catch_all(cg, arm, disc, &mut phi_in)?;
-                closed = true;
-                break;
-            }
+        closed = structural_arm(cg, disc, record.as_ref(), arm, &mut phi_in)?;
+        if closed {
+            break;
         }
     }
     if !closed {
         cg.emit("unreachable");
     }
     finish_phi(cg, &phi_in, &end, mark)
+}
+
+/// Emit one arm. Whether it takes every value that reaches it, so no later arm runs.
+fn structural_arm(
+    cg: &mut Codegen,
+    disc: &Value,
+    record: Option<&RecordShape>,
+    arm: &MatchArm,
+    phi_in: &mut Vec<(Value, String)>,
+) -> Result<bool> {
+    match (&arm.pattern, record) {
+        (pattern, Some(_)) if can_fail(pattern) => {
+            nested::refutable_arm(cg, arm, disc, phi_in)?;
+            return Ok(false);
+        }
+        (Pattern::Structural { fields, open }, Some(record))
+            if row_selects(&osprey_ast::row_binders(fields), *open, &record.fields) =>
+        {
+            emit_arm(cg, arm, phi_in, |cg| {
+                bind_row_statically(cg, disc, record, fields);
+            })?;
+        }
+        (Pattern::Structural { .. }, _) => return Ok(false), // can never select
+        _ => take_catch_all(cg, arm, disc, phi_in)?,
+    }
+    Ok(true)
+}
+
+/// Whether the next arm can run after this one: a slot tests its field
+/// ([PATTERN-NESTED]), or the arm names the record's constructor (#1010).
+fn can_fail(pattern: &Pattern) -> bool {
+    match pattern {
+        Pattern::Structural { .. } => !nested::is_flat(pattern),
+        _ => matches!(pattern, Pattern::Constructor { .. }),
+    }
 }
 
 /// Whether a structural arm selects this concrete layout: an open pattern
@@ -79,56 +91,44 @@ pub(super) fn row_selects(
 pub(super) fn bind_row_statically(
     cg: &mut Codegen,
     disc: &Value,
-    owner: &str,
-    struct_ty: &str,
-    layout: &[(String, LType)],
+    record: &RecordShape,
     fields: &[(String, Pattern)],
 ) {
-    let record = Record {
-        disc,
-        owner,
-        struct_ty,
-        layout,
-    };
     for (fname, slot) in fields {
         let binder = slot.slot_binder();
         if binder.is_empty() {
             continue;
         }
-        if let Some(value) = row_field(cg, record, fname) {
+        if let Some(value) = row_field(cg, disc, record, fname) {
             bind_value(cg, binder.to_owned(), value);
         }
     }
 }
 
-/// A concrete record scrutinee and its layout.
-#[derive(Clone, Copy)]
-pub(super) struct Record<'a> {
-    pub(super) disc: &'a Value,
-    pub(super) owner: &'a str,
-    pub(super) struct_ty: &'a str,
-    pub(super) layout: &'a [(String, LType)],
-}
-
 /// One field of a concrete record, at the type the checker gave it; `None`
 /// when the layout has no such field.
-pub(super) fn row_field(cg: &mut Codegen, record: Record<'_>, fname: &str) -> Option<Value> {
+pub(super) fn row_field(
+    cg: &mut Codegen,
+    disc: &Value,
+    record: &RecordShape,
+    fname: &str,
+) -> Option<Value> {
     let (idx, fty) = record
-        .layout
+        .fields
         .iter()
         .enumerate()
         .find_map(|(i, (n, t))| (n == fname).then_some((i, *t)))?;
     let src = cg.emit_reg(format!(
         "bitcast i8* {} to {}*",
-        record.disc.operand, record.struct_ty
+        disc.operand, record.struct_ty
     ));
     let loaded =
-        crate::aggregate::load_record_field(cg, record.owner, record.struct_ty, &src, idx, fty);
+        crate::aggregate::load_record_field(cg, &record.owner, &record.struct_ty, &src, idx, fty);
     Some(crate::aggregate::read_field(
         cg,
-        record.disc,
+        disc,
         Value::new(loaded, fty),
-        record.owner,
+        &record.owner,
         fname,
     ))
 }

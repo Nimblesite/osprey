@@ -124,6 +124,8 @@ regressions/basics/pattern_matching/cases_in_results.test.osp
 regressions/basics/pattern_matching/cases_in_results.test.ospml
 regressions/basics/pattern_matching/conditional_expressions.test.osp
 regressions/basics/pattern_matching/conditional_expressions.test.ospml
+regressions/basics/pattern_matching/generic_record_arms.test.osp
+regressions/basics/pattern_matching/generic_record_arms.test.ospml
 regressions/basics/pattern_matching/mixed_record_arms.test.osp
 regressions/basics/pattern_matching/mixed_record_arms.test.ospml
 regressions/basics/processes/async_process_management.test.osp

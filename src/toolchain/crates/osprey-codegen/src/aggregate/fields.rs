@@ -79,18 +79,48 @@ pub(crate) fn gen_field_access(cg: &mut Codegen, target: &Expr, field: &str) -> 
 /// [TYPE-FIELD-ACCESS-NON-RECORD] [TYPE-GENERICS-DECL].
 fn field_owner(cg: &mut Codegen, target: &Value, field: &str) -> Result<String> {
     let inferred = target.known_type();
-    let named = inferred.and_then(|ty| crate::types::owner_name(&cg.prog, ty));
-    if let (Some(owner), Some(ty)) = (named.as_deref(), inferred) {
-        drop(super::record_block(cg, owner, Some(ty)));
-        if matches!(ty, Type::Record { name, .. } if name.is_empty()) {
-            return Ok(owner.to_string());
-        }
+    let named = named_owner(cg, target);
+    if let Some(owner) = &named
+        && matches!(inferred, Some(Type::Record { name, .. }) if name.is_empty())
+    {
+        return Ok(owner.clone());
     }
     [target.osp_ty.clone(), named]
         .into_iter()
         .flatten()
         .find(|owner| declares_field(cg, owner, field))
         .map_or_else(|| guessed_field_owner(cg, target, field), Ok)
+}
+
+/// The record that inference named, its layout registered on first sight.
+fn named_owner(cg: &mut Codegen, target: &Value) -> Option<String> {
+    let inferred = target.known_type()?;
+    let owner = crate::types::owner_name(&cg.prog, inferred)?;
+    drop(super::record_block(cg, &owner, Some(inferred)));
+    Some(owner)
+}
+
+/// The block that a record value is: of its own instance when the record is generic,
+/// whose slots have the width of that instance's types ([TYPE-GENERICS-DECL]).
+pub(crate) struct RecordShape {
+    pub(crate) owner: String,
+    pub(crate) struct_ty: String,
+    pub(crate) fields: Vec<(String, LType)>,
+}
+
+pub(crate) fn record_of(cg: &mut Codegen, value: &Value) -> Option<RecordShape> {
+    let named = named_owner(cg, value);
+    [value.osp_ty.clone(), named]
+        .into_iter()
+        .flatten()
+        .find_map(|owner| {
+            let (struct_ty, fields) = cg.record_layout(&owner)?;
+            Some(RecordShape {
+                owner,
+                struct_ty,
+                fields,
+            })
+        })
 }
 
 fn declares_field(cg: &Codegen, owner: &str, field: &str) -> bool {

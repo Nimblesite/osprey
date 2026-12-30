@@ -39,26 +39,17 @@ booked b = match b
     { seat = { taken = true, .. }, name } => "${name} sits"
     Booking (seat = { row, .. }, name = name) => "${name} may have row ${row}"
 
-(** The checks of: a constructor arm beside an open arm tests its fields. *)
-tested () =
+test "a constructor arm beside an open arm tests its fields" (\() =>
     expect (place (Seat (row = 1, taken = true)), "front, taken")
     expect (place (Seat (row = 1, taken = false)), "row 1, free")
     expect (place (Seat (row = 2, taken = true)), "second")
     expect (place (Seat (row = 2, taken = false)), "second")
     expect (place (Seat (row = 3, taken = false)), "row 3, free")
-    expect (place (Seat (row = 3, taken = true)), "row 3, taken true")
-
-(** The checks of: the two kinds of arm cover a record together. *)
-covered () =
+    expect (place (Seat (row = 3, taken = true)), "row 3, taken true"))
+test "the two kinds of arm cover a record together" (\() =>
     expect ([free (Seat (row = 4, taken = true)), free (Seat (row = 4, taken = false))], [4, 7])
-    expect ([openFirst (Seat (row = 5, taken = true)), openFirst (Seat (row = 5, taken = false))], [0, 5])
-
-(** The checks of: both kinds of arm test a record inside a record. *)
-deeper () =
+    expect ([openFirst (Seat (row = 5, taken = true)), openFirst (Seat (row = 5, taken = false))], [0, 5]))
+test "both kinds of arm test a record inside a record" (\() =>
     expect (booked (Booking (seat = Seat (row = 1, taken = false), name = "Ada")), "Ada in front, false")
     expect (booked (Booking (seat = Seat (row = 6, taken = true), name = "Bo")), "Bo sits")
-    expect (booked (Booking (seat = Seat (row = 6, taken = false), name = "Cy")), "Cy may have row 6")
-
-test "a constructor arm beside an open arm tests its fields" (\() => tested ())
-test "the two kinds of arm cover a record together" (\() => covered ())
-test "both kinds of arm test a record inside a record" (\() => deeper ())
+    expect (booked (Booking (seat = Seat (row = 6, taken = false), name = "Cy")), "Cy may have row 6"))

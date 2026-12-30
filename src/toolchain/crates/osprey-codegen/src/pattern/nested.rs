@@ -246,16 +246,12 @@ fn constructor(
     patterns: &[Pattern],
     failed: &str,
 ) -> Result<Vec<Capture>> {
-    let view = cg
-        .ctor_layout(name)
-        .ok_or_else(|| CodegenError::unknown(name))?;
     let value = crate::cast::coerce_to(cg, value, LType::Ptr)?;
+    let (view, struct_ty) =
+        union::variant_block(cg, &value, name).ok_or_else(|| CodegenError::unknown(name))?;
     let tag = union::discriminant(cg, &value, &view.owner);
     let condition = cg.emit_reg(format!("icmp eq i64 {tag}, {}", view.tag));
     guard(cg, &condition, failed);
-    let struct_ty = cg
-        .ctor_struct_ty(name)
-        .ok_or_else(|| CodegenError::invalid("missing nested constructor layout"))?;
     let src = cg.emit_reg(format!("bitcast i8* {} to {struct_ty}*", value.operand));
     crate::arc::same_value(cg, &src, &value.operand);
     constructor_fields(
@@ -362,26 +358,15 @@ fn row(
     if value.ty == LType::Any {
         return erased_row(cg, value, fields, open, failed);
     }
-    let owner = value
-        .osp_ty
-        .as_deref()
-        .ok_or_else(|| CodegenError::invalid("nested row has no owner"))?;
-    let (struct_ty, layout) = cg
-        .record_layout(owner)
+    let record = crate::aggregate::record_of(cg, value)
         .ok_or_else(|| CodegenError::invalid("nested row has no layout"))?;
-    if !structural::row_selects(&osprey_ast::row_binders(fields), open, &layout) {
+    if !structural::row_selects(&osprey_ast::row_binders(fields), open, &record.fields) {
         guard(cg, "false", failed);
         return Ok(Vec::new());
     }
-    let record = structural::Record {
-        disc: value,
-        owner,
-        struct_ty: &struct_ty,
-        layout: &layout,
-    };
     let mut captures = Vec::new();
     for (fname, slot) in fields {
-        let field = structural::row_field(cg, record, fname)
+        let field = structural::row_field(cg, value, &record, fname)
             .ok_or_else(|| CodegenError::invalid("missing nested row field"))?;
         captures.extend(capture(cg, field, slot, failed)?);
     }

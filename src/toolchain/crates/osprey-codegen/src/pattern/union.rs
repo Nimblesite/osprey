@@ -172,15 +172,34 @@ pub(super) fn slot_of(
     }
 }
 
-/// The `{ i64 tag, fields… }` view and LLVM struct type of a variant that has a
-/// payload for this pattern to bind, or `None` when there is nothing to bind.
+/// The view and LLVM struct type of the block that `disc` is as `variant`. A generic
+/// record has the slots of its own instance: read at the declared widths, the field
+/// behind a `bool` lay past the end of the block (#1015).
+pub(super) fn variant_block(
+    cg: &mut Codegen,
+    disc: &Value,
+    variant: &str,
+) -> Option<(CtorView, String)> {
+    let mut view = cg.ctor_layout(variant)?;
+    if view.owner_is_record
+        && let Some(record) = crate::aggregate::record_of(cg, disc)
+        && crate::types::record_owner(&cg.prog, Some(&record.owner)) == Some(variant)
+    {
+        view.fields = record.fields;
+        return Some((view, record.struct_ty));
+    }
+    Some((view, cg.ctor_struct_ty(variant)?))
+}
+
+/// The [`variant_block`] of a variant that has a payload for this pattern to bind,
+/// or `None` when there is nothing to bind.
 fn bindable_layout(
-    cg: &Codegen,
+    cg: &mut Codegen,
+    disc: &Value,
     variant: &str,
     pat_fields: &[String],
 ) -> Option<(CtorView, String)> {
-    let view = cg.ctor_layout(variant)?;
-    let struct_ty = cg.ctor_struct_ty(variant)?;
+    let (view, struct_ty) = variant_block(cg, disc, variant)?;
     let bindable = !view.fields.is_empty() && !pat_fields.is_empty();
     bindable.then_some((view, struct_ty))
 }
@@ -195,7 +214,7 @@ fn bind_variant_fields(
     pat_fields: &[String],
     mode: BindMode,
 ) {
-    let Some((view, struct_ty)) = bindable_layout(cg, variant, pat_fields) else {
+    let Some((view, struct_ty)) = bindable_layout(cg, disc, variant, pat_fields) else {
         return;
     };
     let src = cg.emit_reg(format!("bitcast i8* {} to {struct_ty}*", disc.operand));
