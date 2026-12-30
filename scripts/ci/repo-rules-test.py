@@ -11,7 +11,7 @@ OWED = "scripts/proof/proof-guard/owed.txt"
 REJECTED = "src/osprey/examples/failscompilation"
 # A small repository that keeps every rule, and owes what an old one owes: a long file, a script, a slow job.
 SETUP = f"""
-rm -rf base && git init -q -b main base && cd base
+rm -rf base && git init -q -b main base && cd base && git config maintenance.auto false
 mkdir -p scripts/ci scripts/proof/proof-guard .github/workflows docs/specs src {REJECTED}
 cp "$TOOL" scripts/ci/repo-rules.py
 echo target/ > .gitignore
