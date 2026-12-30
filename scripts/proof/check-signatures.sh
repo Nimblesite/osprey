@@ -113,7 +113,17 @@ lines_of_others() {
 # writers FILE: who authors.txt has to name for the file: every session that a commit of this branch on it names, and those that main's authors.txt has.
 # A commit that does not say which one session made it was made by `unknown`, and with that nobody can sign. After the squash those commits are gone, so
 # this has to be asked while the pull request is open [PROOF-GUARD-AUTHORS].
+# One run asks once for each file: git takes seconds to find where its lines came from, and every signature on it needs the answer.
 writers() {
+  local kept="$signed/writers/$1" mine=$BASHPID
+  if [ ! -f "$kept" ]; then
+    mkdir -p "$(dirname "$kept")"
+    found_writers "$1" | sort -u > "$kept.$mine"
+    mv "$kept.$mine" "$kept"
+  fi
+  cat "$kept"
+}
+found_writers() {
   local commit file
   { printf '*\t%s\n' "$1"; lines_of_others "$1"; } | while IFS=$'\t' read -r commit file; do
     case "$commit" in '*') touched "$file" | sed 's/$/\t/'; echo -$'\t'"$file" ;; *) echo "$commit"$'\t'"$file" ;; esac
@@ -123,7 +133,7 @@ writers() {
 }
 # left_out FILE: which of them authors.txt leaves out. A later time covers an earlier one, and `unknown` covers every time.
 left_out() {
-  { listed_for "$1" < "$guard/authors.txt"; echo; writers "$1" | sort -u; } | awk '
+  { listed_for "$1" < "$guard/authors.txt"; echo; writers "$1"; } | awk '
     !asked && $0 == "" { asked = 1; next } !asked { known[$0]; if (sub(/^unknown before /, "") && $0 > last) last = $0; next } $0 in known { next }
     /^unknown before / && ("unknown" in known || substr($0, 16) <= last) { next } $0 != "" { print }'
 }
@@ -347,6 +357,7 @@ esac
 rm -rf "${signed:?}"
 mkdir -p "$signed"
 gather
+authors > "$signed/authors"
 { grep -nE '^[[:space:]]*[^#[:space:]]' "$list" || true; } | cut -d: -f1 > "$signed/lines"
 xargs -r -P "$(fitting 3)" -I{} bash -c '"$0" --one {} > "$1/{}.said" 2> "$1/{}.err" || echo "the check of it broke off: $(tail -1 "$1/{}.err")" > "$1/{}.said"' "$here/check-signatures.sh" "$signed" < "$signed/lines"
 while read -r number; do
@@ -405,6 +416,6 @@ proof_files | while read -r path; do
   proof=$(basename "$path" .lean)
   if counts "$path" && [ -s "$verdicts/$proof.answer" ]; then sed -n "s/^private\t/private\t$proof\t/p" "$verdicts/$proof.answer"; fi
 done
-authors
+cat "$signed/authors"
 created_lines
 owed
