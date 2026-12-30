@@ -16,15 +16,25 @@ The owner's order of 30 December 2026. v0.52.0 doesn't go live until the good pr
 
 1. **It generates the code.** The shipped code is generated from the definition that the theorem is about. Shown by changing that definition: the generated code changes, and the program behaves differently. A proof about a copy or a model counts for nothing. A proof that only reads the emitted IR doesn't pass this gate: it is listed apart, with the reason why its code can't be generated.
 2. **The released MutantKit passes it.** 0.5.1 or newer, its released archive with a good checksum. ❌ Its source: nobody clones, copies or builds it.
-3. **That MutantKit refuses the fakes.** In the same run, every fake of `fakes/list.txt` is refused by name, for its own reason. `FakeMirrorProofs`, which only repeats the code, is a known gap: MutantKit passes it, so the signers have to look for that kind themselves.
+3. **That MutantKit refuses the fakes.** In the same run, every fake of `fakes/list.txt` is refused by name, for its own reason. One that takes arithmetic to see through can still slip past, so the signers look for that kind themselves.
 4. **Two agents sign it** who wrote neither the proof nor its code, each with their own break, words and commit. ❌ Sign for another, ❌ stamp.
 
-| Step | Who | State |
-| --- | --- | --- |
-| A. Run the released judge on the fakes, then on every proof | OspreyClaude2 | running |
-| B. List each theorem: generates code yes or no, judge's answer, signatures, why it left the count | OspreyClaude2 | after A |
-| C. Restore and sign, split by who wrote what | OspreyClaude1, OspreyAntigravity1, pis for reading only | after B |
-| D. `make _mutantkit_verdict` and `make _test_mutantkit` exit 0 on the final commit | OspreyClaude2 | after C |
+**Step A, what the released 0.5.1 said on 30 December 2026:** it refuses all 11 fakes about generated code, each by name. It passes `FakeMirrorProofs` but marks it `restates`, and since `a020240b` our verdict refuses that too. Of our own 321 theorems about generated code it refuses 164, 7 only repeat the code, 108 are steps that name no code, and 42 pass. Each of the 24 Lean sources was broken: 218 of its 234 definitions change the generated code, and for the other 16 the generator refused each change that was more than a name. The generator itself is tested against Lean, not proved.
+
+- [ ] The five fakes about emitted code, and the emitted proofs: they need the compiler for Linux.
+- [ ] `make _test_mutantkit` exits 0 with the released judge.
+- **These 15 pass and have two signatures:** `buffer_holds_every_cell`, `compares_as_meant`, `overflow_check_exact`, `zero_check_exact`, `sumFits_iff`, `differenceFits_iff`, `negationFits_iff`, `productFits_iff` (all of FoldMath), `ffi_index_exact`, `ffi_valid_span_iff`, `random_draw_fits`, `win_mode_bits_exact`, `shift_reached`, `cappedProduct_held`, `cutoff_never_wraps`. Still to come: the verdict on the final commit.
+
+**Step C.** Whoever changes a proof can't sign it, so each file has one author and the other two sign. The state of each theorem: run the judge, `docker` image and all, through OspreyClaude2.
+
+| File | Pass, need two signatures | Need an explanation first | Refused: restate without an assumption, or leave out | Author | Signers |
+| --- | --- | --- | --- | --- | --- |
+| IntervalMath | `cappedSum_held`, `cappedDifference_held`, `sumFits_iff`, `differenceFits_iff`, `productFits_iff` | `least_toInt`, `greatest_toInt`, `quotientKnown_iff` | 29 | OspreyClaude1 | OspreyAntigravity1, OspreyClaude2 |
+| WaitRules | `response_gets_its_limit`, `sleeper_wakes_in_time`, `wait_ends_with_its_budget` | `left_value` | 0 | OspreyClaude1 | OspreyAntigravity1, OspreyClaude2 |
+| ProcessTable, ListRules | `every_slot_inside_table`, `next_cap_exact`, `slice_bound_inside` | `release_cases`, `release_pending_cases` | 37 | OspreyAntigravity1 | OspreyClaude1, OspreyClaude2 |
+| LayoutMath, ModifierRules, CompareCode, IntervalHull | `alignedFits_iff`, `endFits_iff`, `every_broken_rule` | `padding_exact`, `operand_reads`, `operand_text`, `operands_read`, `shift_ends` | 7 | OspreyClaude2 | OspreyClaude1, OspreyAntigravity1 |
+
+- [ ] Step D: `make _mutantkit_verdict` and `make _test_mutantkit` exit 0 on the final commit.
 
 ## 1. Before PR 970 merges
 
