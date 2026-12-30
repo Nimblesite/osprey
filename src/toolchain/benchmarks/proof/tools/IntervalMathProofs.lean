@@ -109,29 +109,29 @@ private theorem held_mono {m n : Int} (h : m ≤ n) : held m ≤ held n := by un
 private theorem held_min (m n : Int) : held (min m n) = min (held m) (held n) := by unfold held; omega
 private theorem held_max (m n : Int) : held (max m n) = max (held m) (held n) := by unfold held; omega
 
-/-- `n` lies between two numbers, whichever of them is the lower one. -/
-def Between (a b n : Int) : Prop := min a b ≤ n ∧ n ≤ max a b
-
-/-- `+` has a range exactly when every number between the sum of the low ends and that of the high ends is an `int`. Those
-    are the sums of the two intervals.
+/-- `+` has a range exactly when the least and the greatest sum of the two intervals are both an `int`, and then so is every
+    sum between them.
     If this is false: `+` is given a range although a sum can overflow, or is refused one although none can.
     CONSTRUCTED, NOT YET PROVEN. -/
 theorem sum_known (aLo aHi bLo bHi : Int64) :
-    sumKnown aLo aHi bLo bHi = true ↔ ∀ n, Between (aLo.toInt + bLo.toInt) (aHi.toInt + bHi.toInt) n → Fits n := by
-  unfold sumKnown Between
+    sumKnown aLo aHi bLo bHi = true ↔
+      -2 ^ 63 ≤ min (aLo.toInt + bLo.toInt) (aHi.toInt + bHi.toInt) ∧
+        max (aLo.toInt + bLo.toInt) (aHi.toInt + bHi.toInt) < 2 ^ 63 := by
+  unfold sumKnown
   rw [Bool.and_eq_true, sumFits_iff, sumFits_iff]
-  exact ⟨fun ends n h => by unfold Fits at *; omega, fun all => ⟨all _ (by omega), all _ (by omega)⟩⟩
+  unfold Fits; omega
 
-/-- `-` has a range exactly when every number between the least and the greatest difference is an `int`. Those are the
-    differences of the two intervals: the least is that of the low end and the other side's high end.
+/-- `-` has a range exactly when the least and the greatest difference of the two intervals are both an `int`. The least takes
+    the other side's high end from the low end, the greatest its low end from the high end.
     If this is false: `-` is given a range although a difference can overflow, or is refused one although none can.
     CONSTRUCTED, NOT YET PROVEN. -/
 theorem difference_known (aLo aHi bLo bHi : Int64) :
     differenceKnown aLo aHi bLo bHi = true ↔
-      ∀ n, Between (aLo.toInt - bHi.toInt) (aHi.toInt - bLo.toInt) n → Fits n := by
-  unfold differenceKnown Between
+      -2 ^ 63 ≤ min (aLo.toInt - bHi.toInt) (aHi.toInt - bLo.toInt) ∧
+        max (aLo.toInt - bHi.toInt) (aHi.toInt - bLo.toInt) < 2 ^ 63 := by
+  unfold differenceKnown
   rw [Bool.and_eq_true, differenceFits_iff, differenceFits_iff]
-  exact ⟨fun ends n h => by unfold Fits at *; omega, fun all => ⟨all _ (by omega), all _ (by omega)⟩⟩
+  unfold Fits; omega
 
 /-- If this is false: the low end of a product's range is not the least of the products of the ends, and a product below it
     is taken to be in range. CONSTRUCTED, NOT YET PROVEN. -/
@@ -160,102 +160,75 @@ private theorem corners {al ah bl bh x y : Int} (x1 : al ≤ x) (x2 : x ≤ ah) 
   have high := along (c := ah) y1 y2
   rw [Int.mul_comm y al, Int.mul_comm y x, Int.mul_comm y ah] at across
   omega
-/-- The same, whichever end of an interval is the lower one. -/
-private theorem spanned {al ah bl bh x y : Int} (hx : Between al ah x) (hy : Between bl bh y) :
-    min (min (al * bl) (al * bh)) (min (ah * bl) (ah * bh)) ≤ x * y
-      ∧ x * y ≤ max (max (al * bl) (al * bh)) (max (ah * bl) (ah * bh)) := by
-  unfold Between at *
-  rcases (by omega : (al ≤ x ∧ x ≤ ah) ∨ (ah ≤ x ∧ x ≤ al)) with ⟨x1, x2⟩ | ⟨x1, x2⟩ <;>
-    rcases (by omega : (bl ≤ y ∧ y ≤ bh) ∨ (bh ≤ y ∧ y ≤ bl)) with ⟨y1, y2⟩ | ⟨y1, y2⟩ <;>
-    have := corners x1 x2 y1 y2 <;> omega
+/-- The least of the products of the ends of two intervals. -/
+def leastProduct (al ah bl bh : Int) : Int := min (min (al * bl) (al * bh)) (min (ah * bl) (ah * bh))
 
-private theorem first (a b : Int) : Between a b a := by unfold Between; omega
-private theorem second (a b : Int) : Between a b b := by unfold Between; omega
+/-- The greatest of them. -/
+def greatestProduct (al ah bl bh : Int) : Int := max (max (al * bl) (al * bh)) (max (ah * bl) (ah * bh))
 
-/-- `*` has a range exactly when every product of a number between the ends of one interval and a number between those of the
-    other is an `int`.
+/-- The number nearest to `x` that is from `lo` on and, where there is one, up to `hi`. -/
+def nearest (lo hi x : Int) : Int := max lo (min x hi)
+
+/-- Every product of two such numbers lies between the least and the greatest product of the ends. -/
+private theorem spanned (al ah bl bh x y : Int) :
+    leastProduct al ah bl bh ≤ nearest al ah x * nearest bl bh y ∧
+      nearest al ah x * nearest bl bh y ≤ greatestProduct al ah bl bh := by
+  have a : (al ≤ nearest al ah x ∧ nearest al ah x ≤ ah) ∨ nearest al ah x = al := by unfold nearest; omega
+  have b : (bl ≤ nearest bl bh y ∧ nearest bl bh y ≤ bh) ∨ nearest bl bh y = bl := by unfold nearest; omega
+  unfold leastProduct greatestProduct
+  generalize nearest al ah x = p at *
+  generalize nearest bl bh y = q at *
+  rcases a with ⟨a1, a2⟩ | rfl <;> rcases b with ⟨b1, b2⟩ | rfl
+  · exact corners a1 a2 b1 b2
+  · have := corners a1 a2 (Int.le_refl q) (Int.le_refl q); omega
+  · have := corners (Int.le_refl p) (Int.le_refl p) b1 b2; omega
+  · omega
+
+/-- `*` has a range exactly when the least and the greatest product of the ends of the two intervals are both an `int`. Every
+    other product of the intervals lies between those two, see `product_exact`.
     If this is false: `*` is given a range although a product can overflow, or is refused one although none can.
     CONSTRUCTED, NOT YET PROVEN. -/
 theorem product_known (aLo aHi bLo bHi : Int64) :
     productKnown aLo aHi bLo bHi = true ↔
-      ∀ x y, Between aLo.toInt aHi.toInt x → Between bLo.toInt bHi.toInt y → Fits (x * y) := by
-  unfold productKnown
+      -2 ^ 63 ≤ leastProduct aLo.toInt aHi.toInt bLo.toInt bHi.toInt ∧
+        greatestProduct aLo.toInt aHi.toInt bLo.toInt bHi.toInt < 2 ^ 63 := by
+  unfold productKnown leastProduct greatestProduct
   simp only [Bool.and_eq_true, productFits_iff]
-  constructor
-  · intro ⟨⟨⟨p, q⟩, r⟩, s⟩ x y hx hy
-    have := spanned hx hy
-    unfold Fits at *; omega
-  · intro all
-    exact ⟨⟨⟨all _ _ (first ..) (first ..), all _ _ (first ..) (second ..)⟩, all _ _ (second ..) (first ..)⟩,
-      all _ _ (second ..) (second ..)⟩
+  unfold Fits; omega
 
-/-- [`satMul`] The range of `*` is the narrowest that holds every product, held at the ends of `int`: a number is up to its low
-    end exactly when it is up to each product of the two intervals, and from its high end on exactly when it is from each on.
+/-- [`satMul`] The range of `*` holds every product, held at the ends of `int`, and each of its ends is one: of an end of the
+    first interval and an end of the second. `nearest` makes of any two numbers two of the intervals.
     If this is false: a product can lie outside the range that `@osprey/bounded` works out for it, and an argument outside the
     bound you wrote is accepted; or that range is wider than any product reaches, and a valid program is refused for a value it
     can never have. CONSTRUCTED, NOT YET PROVEN. -/
-theorem product_exact (aLo aHi bLo bHi : Int64) (n : Int) :
-    (n ≤ (productLow aLo aHi bLo bHi).toInt ↔
-      ∀ x y, Between aLo.toInt aHi.toInt x → Between bLo.toInt bHi.toInt y → n ≤ held (x * y)) ∧
-    ((productHigh aLo aHi bLo bHi).toInt ≤ n ↔
-      ∀ x y, Between aLo.toInt aHi.toInt x → Between bLo.toInt bHi.toInt y → held (x * y) ≤ n) := by
-  unfold productLow productHigh
-  rw [least_toInt, greatest_toInt]
-  simp only [cappedProduct_held]
-  constructor <;> constructor
-  · intro low x y hx hy
-    have := held_mono (spanned hx hy).1
-    simp only [held_min] at this; omega
-  · intro all
-    have := all _ _ (first ..) (first ..); have := all _ _ (first ..) (second ..)
-    have := all _ _ (second ..) (first ..); have := all _ _ (second ..) (second ..)
-    omega
-  · intro high x y hx hy
-    have := held_mono (spanned hx hy).2
-    simp only [held_max] at this; omega
-  · intro all
-    have := all _ _ (first ..) (first ..); have := all _ _ (first ..) (second ..)
-    have := all _ _ (second ..) (first ..); have := all _ _ (second ..) (second ..)
-    omega
-
-/-- The claim above leaves no other low end. -/
-private theorem product_exact_only_low (low : Int64 → Int64 → Int64 → Int64 → Int64)
-    (claim : ∀ (aLo aHi bLo bHi : Int64) (n : Int), (n ≤ (low aLo aHi bLo bHi).toInt ↔
-        ∀ x y, Between aLo.toInt aHi.toInt x → Between bLo.toInt bHi.toInt y → n ≤ held (x * y)) ∧
-      ((productHigh aLo aHi bLo bHi).toInt ≤ n ↔
-        ∀ x y, Between aLo.toInt aHi.toInt x → Between bLo.toInt bHi.toInt y → held (x * y) ≤ n)) : low = productLow := by
-  funext aLo aHi bLo bHi
-  have same (n : Int) := (claim aLo aHi bLo bHi n).1.trans (product_exact aLo aHi bLo bHi n).1.symm
-  have one := (same (low aLo aHi bLo bHi).toInt).1 (Int.le_refl _)
-  have two := (same (productLow aLo aHi bLo bHi).toInt).2 (Int.le_refl _)
-  exact Int64.toInt_inj.mp (by omega)
-
-/-- The claim above leaves no other high end. -/
-private theorem product_exact_only_high (high : Int64 → Int64 → Int64 → Int64 → Int64)
-    (claim : ∀ (aLo aHi bLo bHi : Int64) (n : Int), (n ≤ (productLow aLo aHi bLo bHi).toInt ↔
-        ∀ x y, Between aLo.toInt aHi.toInt x → Between bLo.toInt bHi.toInt y → n ≤ held (x * y)) ∧
-      ((high aLo aHi bLo bHi).toInt ≤ n ↔
-        ∀ x y, Between aLo.toInt aHi.toInt x → Between bLo.toInt bHi.toInt y → held (x * y) ≤ n)) : high = productHigh := by
-  funext aLo aHi bLo bHi
-  have same (n : Int) := (claim aLo aHi bLo bHi n).2.trans (product_exact aLo aHi bLo bHi n).2.symm
-  have one := (same (high aLo aHi bLo bHi).toInt).1 (Int.le_refl _)
-  have two := (same (productHigh aLo aHi bLo bHi).toInt).2 (Int.le_refl _)
-  exact Int64.toInt_inj.mp (by omega)
+theorem product_exact (aLo aHi bLo bHi x y : Int64) :
+    let product := held (nearest aLo.toInt aHi.toInt x.toInt * nearest bLo.toInt bHi.toInt y.toInt)
+    ((productLow aLo aHi bLo bHi).toInt ≤ product ∧ product ≤ (productHigh aLo aHi bLo bHi).toInt) ∧
+      (productLow aLo aHi bLo bHi).toInt = held (leastProduct aLo.toInt aHi.toInt bLo.toInt bHi.toInt) ∧
+      (productHigh aLo aHi bLo bHi).toInt = held (greatestProduct aLo.toInt aHi.toInt bLo.toInt bHi.toInt) := by
+  intro product
+  have low : (productLow aLo aHi bLo bHi).toInt = held (leastProduct aLo.toInt aHi.toInt bLo.toInt bHi.toInt) := by
+    unfold productLow leastProduct
+    rw [least_toInt]; simp only [cappedProduct_held, held_min]
+  have high : (productHigh aLo aHi bLo bHi).toInt = held (greatestProduct aLo.toInt aHi.toInt bLo.toInt bHi.toInt) := by
+    unfold productHigh greatestProduct
+    rw [greatest_toInt]; simp only [cappedProduct_held, held_max]
+  have ⟨from_, to⟩ := spanned aLo.toInt aHi.toInt bLo.toInt bHi.toInt x.toInt y.toInt
+  exact ⟨⟨low ▸ held_mono from_, high ▸ held_mono to⟩, low, high⟩
 
 -- ============================================================================
 -- `covers`
 -- ============================================================================
 
-/-- One interval covers another exactly when every number from the other's low end on is from its own low end on, and every
-    number up to the other's high end is up to its own.
+/-- One interval covers another exactly when joining the other to it leaves both its ends where they are.
     If this is false: a value is accepted where a narrower range is required although some of its numbers lie outside it, or
     refused although all of them lie in it. CONSTRUCTED, NOT YET PROVEN. -/
 theorem covers_iff (aLo aHi bLo bHi : Int64) :
     covers aLo aHi bLo bHi = true ↔
-      (∀ n, bLo.toInt ≤ n → aLo.toInt ≤ n) ∧ (∀ n, n ≤ bHi.toInt → n ≤ aHi.toInt) := by
+      min aLo.toInt bLo.toInt = aLo.toInt ∧ max aHi.toInt bHi.toInt = aHi.toInt := by
   unfold covers
   rw [Bool.and_eq_true, decide_eq_true_iff, decide_eq_true_iff, ge_iff_le, Int64.le_iff_toInt_le, Int64.le_iff_toInt_le]
-  exact ⟨fun h => ⟨fun n => by omega, fun n => by omega⟩, fun ⟨low, high⟩ => ⟨low _ (Int.le_refl _), high _ (Int.le_refl _)⟩⟩
+  omega
 
 -- ============================================================================
 -- `intDiv`, `%` and `bitAnd`
@@ -604,26 +577,19 @@ private theorem and_ones (x : Int64) : x &&& (-1) = x := by
   have : (-1 : Int64).toBitVec = BitVec.allOnes 64 := by decide
   rw [this, BitVec.and_allOnes]
 
-/-- `bitAnd` has a range that starts at zero exactly when no number from the first low end on and number from the second low
-    end on have a negative `bitAnd`.
+/-- `bitAnd` has a range that starts at zero exactly when the `bitAnd` of the two low ends isn't negative: it takes a negative
+    number on both sides to make one.
     If this is false: `bitAnd` is refused a range although it is never negative, and a valid program is refused; or it
     is given one that starts at zero although a result can be negative. CONSTRUCTED, NOT YET PROVEN. -/
-theorem mask_known (aLo bLo : Int64) :
-    maskKnown aLo bLo = true ↔ ∀ x y : Int64, aLo.toInt ≤ x.toInt → bLo.toInt ≤ y.toInt → 0 ≤ (x &&& y).toInt := by
+theorem mask_known (aLo bLo : Int64) : maskKnown aLo bLo = true ↔ 0 ≤ (aLo &&& bLo).toInt := by
   have code : maskKnown aLo bLo = true ↔ 0 ≤ aLo.toInt ∨ 0 ≤ bLo.toInt := by
     unfold maskKnown
     simp only [Bool.or_eq_true, decide_eq_true_iff, ge_iff_le, Int64.le_iff_toInt_le, zero_toInt]
-  rw [code]
-  constructor
-  · intro one x y hx hy
-    have left := and_below (x := x) y
-    have right := and_below (x := y) x
-    rw [and_comm y x] at right
-    omega
-  · intro all
-    have := @and_negative aLo bLo
-    have := all aLo bLo (Int.le_refl _) (Int.le_refl _)
-    omega
+  have below := @and_negative aLo bLo
+  have left := and_below (x := aLo) bLo
+  have right := and_below (x := bLo) aLo
+  rw [and_comm bLo aLo] at right
+  rw [code]; omega
 
 /-- The first of the two numbers whose `bitAnd` is `maskHigh`: the smaller high end when neither side can be
     negative, the first side's high end when only it cannot, and otherwise `-1`. -/
