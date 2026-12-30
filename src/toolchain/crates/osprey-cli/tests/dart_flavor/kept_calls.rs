@@ -2,6 +2,11 @@
 //! called. What it changes counts there: for what lazy code reads
 //! ([FLAVOR-DART-LAZY-READS]) and for the list a loop goes over
 //! ([FLAVOR-DART-CHANGED-WHILE-LOOPING]).
+#[path = "assigned_functions.rs"]
+mod assigned_functions;
+#[path = "function_calls.rs"]
+mod function_calls;
+
 use super::assert_flavored_output;
 use super::lazy_reads::{refuses, Cases, LAZY};
 

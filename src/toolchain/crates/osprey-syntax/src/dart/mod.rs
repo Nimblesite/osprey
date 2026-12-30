@@ -1,6 +1,7 @@
 //! Dart 3 syntax tree → canonical Osprey AST, with no Dart VM.
 use crate::{Flavor, Parsed};
 use osprey_ast::Program;
+use std::rc::Rc;
 
 mod alias_again;
 mod alias_apart;
@@ -88,6 +89,7 @@ mod extensions;
 mod faults;
 mod field_rows;
 mod fresh_cascade;
+mod function_calls;
 mod generic_hierarchy;
 mod generic_methods;
 mod hierarchy;
@@ -260,14 +262,20 @@ fn parse_sources(
         parsed_files.push(file);
         pre_errors.push(errors);
     }
+    let kept = function_calls::own_names(&parsed_files);
+    if !kept.is_empty() {
+        for (file, (source, _)) in parsed_files.iter_mut().zip(sources) {
+            (*file, _) = parse_source(source, Rc::clone(&kept));
+        }
+    }
     let groups = library_parts::collect_parts(sources, &parsed_files, &mut pre_errors);
-    let joined = join_parts(sources, &groups, &mut parsed_files, &mut pre_errors);
+    let joined = join_parts(sources, &groups, &kept, &mut parsed_files, &mut pre_errors);
     let mut all_libraries: Vec<_> = sources.iter().map(|(_, library)| *library).collect();
     for (at, renames) in private_names::kept_apart(&parsed_files, &all_libraries) {
         let own = sources.get(at).map(|(source, _)| *source);
         let text = joined.get(&at).map(String::as_str).or(own);
         if let (Some(text), Some(file)) = (text, parsed_files.get_mut(at)) {
-            (*file, _) = parse_source(text, renames);
+            (*file, _) = parse_source(text, function_calls::with_own(&renames, &kept));
         }
     }
     reachability::prune(&mut parsed_files, &all_libraries);
@@ -403,6 +411,7 @@ fn parse_source(
 fn join_parts(
     sources: &library_parts::SourceInputs<'_>,
     groups: &library_parts::PartGroups,
+    own: &private_names::Renames,
     files: &mut [library_parts::SyntaxFile],
     errors: &mut [Vec<crate::SyntaxError>],
 ) -> std::collections::BTreeMap<usize, String> {
@@ -411,15 +420,8 @@ fn join_parts(
         let Some((source, _)) = sources.get(owner) else {
             continue;
         };
-        let mut text = source.to_string();
-        for &part in parts {
-            if let (Some((source, _)), Some(file)) = (sources.get(part), files.get_mut(part)) {
-                text.push('\n');
-                text.push_str(source);
-                *file = None;
-            }
-        }
-        let (file, diagnostics) = parse_source(&text, private_names::Renames::default());
+        let text = with_parts(source, parts, sources, files);
+        let (file, diagnostics) = parse_source(&text, Rc::clone(own));
         if let (Some(slot), Some(owner_errors)) = (files.get_mut(owner), errors.get_mut(owner)) {
             *slot = file;
             owner_errors.extend(diagnostics);
@@ -428,6 +430,25 @@ fn join_parts(
     }
     joined
 }
+
+/// `source` followed by its `parts`, which are no files of their own any more.
+fn with_parts(
+    source: &str,
+    parts: &[usize],
+    sources: &library_parts::SourceInputs<'_>,
+    files: &mut [library_parts::SyntaxFile],
+) -> String {
+    let mut text = source.to_owned();
+    for &part in parts {
+        if let (Some((source, _)), Some(file)) = (sources.get(part), files.get_mut(part)) {
+            text.push('\n');
+            text.push_str(source);
+            *file = None;
+        }
+    }
+    text
+}
+
 fn exceeds_nesting(source: &str) -> Option<osprey_ast::Position> {
     let mut depth: usize = 0;
     let mut line: u32 = 1;

@@ -79,7 +79,7 @@ impl<'p> Scan<'p> {
         self.touched_elsewhere(&touched, at);
     }
 
-    fn touched_by_each(&mut self, functions: &Objs, at: &mut Point) -> Touched {
+    pub(super) fn touched_by_each(&mut self, functions: &Objs, at: &mut Point) -> Touched {
         let mut touched = Touched::default();
         for function in functions {
             if let Some(site) = self.things.function_site(*function) {

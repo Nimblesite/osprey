@@ -250,7 +250,6 @@ impl<'o> Spelled<'o> {
                 self.used.extend([name.clone()]);
                 self.called.extend([name.clone()]);
             }
-            DartExpr::Field { target, field } if field == "call" => self.calls(target),
             DartExpr::Field { target, field } => {
                 self.member(target, field);
                 self.expr(target);

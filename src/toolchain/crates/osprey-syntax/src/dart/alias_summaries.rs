@@ -11,6 +11,7 @@ use super::alias_scan::{Point, Scan, Summary};
 use super::alias_seen::{Looked, Seen};
 use super::alias_things::{Obj, Objs, Part, Thing, Things};
 use super::alias_told::{Act, By, Place};
+use super::alias_wording::kept_refusal;
 use super::ast::DartExpr;
 use osprey_ast::fast_hash::FastMap;
 use std::rc::Rc;
@@ -402,9 +403,8 @@ impl Scan<'_> {
         };
         if let By::Call { function, .. } = by
             && self.reporting
-            && self.may_meet(&apart.changed, read, at)
         {
-            self.refuse_call(self.apart_refusal(&apart.changed, function, by), self.near);
+            self.refuse_apart((&apart.changed, read), function, by, at);
         }
         let is_given = |obj: &Obj| self.things.is_given(*obj);
         let given: Vec<_> = apart.changed.iter().copied().filter(is_given).collect();
@@ -412,6 +412,24 @@ impl Scan<'_> {
         let read: Objs = read.iter().copied().filter(is_read).collect();
         if !given.is_empty() && !read.is_empty() {
             self.happened(Event::Apart(given, read), None);
+        }
+    }
+
+    /// Refuses the call of `function` if what it `changed` may be what it `read`.
+    fn refuse_apart(
+        &mut self,
+        (changed, read): (&Objs, &Objs),
+        function: &str,
+        by: By<'_>,
+        at: &Point,
+    ) {
+        if self.may_meet(changed, read, at) {
+            self.refuse_call(self.apart_refusal(changed, function, by), self.near);
+            return;
+        }
+        let touched = self.touched_by_any(changed, at);
+        if self.may_meet(&touched, read, at) {
+            self.refuse_call(kept_refusal(function), self.near);
         }
     }
 

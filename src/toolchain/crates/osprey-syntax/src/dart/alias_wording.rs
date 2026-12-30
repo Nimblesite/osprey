@@ -164,6 +164,16 @@ pub(super) fn given_refusal(function: &str, other: &str) -> String {
     )
 }
 
+/// Why a call of `function` is refused that calls a function kept in a field or
+/// a list, which changes what `function` still reads.
+pub(super) fn kept_refusal(function: &str) -> String {
+    format!(
+        "`{function}` calls a function that something else holds. It may change a collection that \
+         `{function}` still reads, and `{function}` would not see that, as it does in Dart. Give \
+         `{function}` a copy, such as `[...items]`"
+    )
+}
+
 /// What a message says that `by` does.
 fn changing(by: By<'_>) -> String {
     match by {

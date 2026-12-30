@@ -60,6 +60,13 @@ pub(super) struct Touched {
 }
 
 impl Touched {
+    /// The collections among them.
+    pub(super) fn collections(self) -> Objs {
+        let mut all = self.length;
+        all.extend(self.items);
+        all
+    }
+
     pub(super) fn extend(&mut self, other: Self) {
         self.length.extend(other.length);
         self.items.extend(other.items);

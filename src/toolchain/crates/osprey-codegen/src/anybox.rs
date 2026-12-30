@@ -119,7 +119,8 @@ pub(crate) struct AnyState {
 }
 
 /// Seed the match-candidate row table from the declared constructors: every
-/// record (named or positional) contributes its field names in layout order.
+/// record (named or positional) contributes its field names in layout order,
+/// and one without fields the empty row.
 /// Two records with the same names are ONE row — closed-row unification makes
 /// them interchangeable, so their erasures must be indistinguishable too.
 /// `converts_failures` says how a failure is read as an `any` ([`whole`]).
@@ -129,7 +130,7 @@ pub(crate) fn seed_rows(cg: &mut Codegen, converts_failures: bool) {
         .prog
         .ctors
         .values()
-        .filter(|c| c.owner_is_record && !c.fields.is_empty())
+        .filter(|c| c.owner_is_record)
         .map(|c| c.fields.iter().map(|(f, _)| f.clone()).collect())
         .collect();
     rows.sort();
