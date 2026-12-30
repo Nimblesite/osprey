@@ -19,6 +19,8 @@ mod ml_modules;
 mod ml_parser_edges;
 #[path = "syntax_suite/module_equiv.rs"]
 mod module_equiv;
+#[path = "syntax_suite/moved_down.rs"]
+mod moved_down;
 #[path = "syntax_suite/python.rs"]
 mod python;
 #[path = "syntax_suite/scope_syntax.rs"]

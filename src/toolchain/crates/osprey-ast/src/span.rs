@@ -80,6 +80,9 @@ fn offset_stmt(statement: &mut Stmt, offset: u32) {
                     if let Some(constraint) = &mut field.constraint {
                         offset_expr(constraint, offset);
                     }
+                    if let Some(effects) = &mut field.effects {
+                        offset_effect_refs(effects, offset);
+                    }
                 }
             }
         }
@@ -418,7 +421,12 @@ fn offset_pattern(pattern: &mut Pattern, offset: u32) {
                 offset_pattern(alternative, offset);
             }
         }
-        Pattern::Wildcard | Pattern::Structural { .. } | Pattern::Binding(_) => {}
+        Pattern::Structural { fields, .. } => {
+            for (_, slot) in fields {
+                offset_pattern(slot, offset);
+            }
+        }
+        Pattern::Wildcard | Pattern::Binding(_) => {}
     }
 }
 
