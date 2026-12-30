@@ -63,7 +63,7 @@ test('the shared stage is published cleanly and excludes the VS Code test build'
   assert.match(publishWorkflow, /--target shared/)
   const triggers = publishWorkflow.match(/^ {6}- (\S+)$/gm)?.map((line) => line.trim().slice(2)) ?? []
   for (const needed of ['.devcontainer/Dockerfile', '.github/workflows/devcontainer-image.yml', 'scripts/ci/install-tools.sh',
-    'scripts/ci/apt-update.sh', 'scripts/ci/apt-prefetch.sh', 'src/toolchain/website/package-lock.json',
+    'scripts/ci/apt-update.sh', 'scripts/ci/apt-prefetch.sh', 'scripts/ci/wasi-sysroot.sh', 'src/toolchain/website/package-lock.json',
     'src/toolchain/benchmarks/proof/tools/lean-toolchain']) {
     assert.ok(triggers.includes(needed), `devcontainer-image.yml paths missing ${needed}`)
   }

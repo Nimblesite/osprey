@@ -222,6 +222,7 @@ _invalidate_ci_stamp:
 _ci-contracts:
 	bash scripts/proof/proof-guard.sh
 	bash scripts/proof/ir-import.test.sh
+	bash scripts/ci/tag-release.test.sh
 	node --test scripts/ci/root-layout.test.mjs scripts/ci/spec-links.test.mjs
 	node scripts/ci/root-layout.mjs
 	node scripts/ci/spec-links.mjs

@@ -15,6 +15,7 @@ on:
       - scripts/ci/apt-prefetch.sh
       - scripts/ci/apt-update.sh
       - scripts/ci/fetch.sh
+      - scripts/ci/wasi-sysroot.sh
       - scripts/ci/install-tools.sh
       - scripts/ci/install-cargo-llvm-cov.sh
       - src/toolchain/benchmarks/proof/tools/lean-toolchain

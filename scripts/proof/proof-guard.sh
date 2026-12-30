@@ -174,7 +174,7 @@ work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
 trim() { printf '%s' "$1" | sed -e 's/^[[:space:]]*//' -e 's/[[:space:]]*$//'; }
 # fields FILE N: the first N fields of each line, no spaces around them, no comments.
-fields() { awk -F'|' -v n="$2" '/^[ \t]*(#|$)/ { next } { for (i = 1; i <= n; i++) { f = $i; gsub(/^[ \t]+|[ \t]+$/, "", f); printf "%s%s", f, i < n ? "|" : "\n" } }' "$1"; }
+fields() { awk -F'|' -v n="$2" '/^[ \t]*(#|$)/ { next } { for (i = 1; i <= n; i++) { f = $i; gsub(/^[ \t]+|[ \t]+$/, "", f); printf "%s%s", f, (i < n ? "|" : "\n") } }' "$1"; }
 count() { wc -l < "$1" | tr -d ' '; }
 entries=$work/entries
 # What a proof is held against follows from its evidence. That only says how to question it, never what it is.

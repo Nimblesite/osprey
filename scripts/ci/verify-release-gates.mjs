@@ -20,7 +20,7 @@ import { readFileSync, readdirSync } from 'node:fs'
 const WORKFLOW_DIR = '.github/workflows'
 const RELEASE_WORKFLOW = 'release.yml'
 const GATE_JOB = 'release-complete'
-const GATE_CONDITION = 'if: always()'
+const GATE_CONDITION = "if: always() && github.ref_type == 'tag'"
 
 // A run step may not tolerate a failure. One does, for a reason that holds: it
 // is followed by an explicit check that fails loudly on the bad case, so the
@@ -67,7 +67,7 @@ const releaseLines = readWorkflow(RELEASE_WORKFLOW)
 
 const jobsStart = releaseLines.findIndex((line) => line === 'jobs:')
 
-const jobNames = releaseLines
+const allJobNames = releaseLines
   .slice(jobsStart + 1)
   .filter((line) => !isComment(line))
   .map((line) => line.match(/^ {2}([A-Za-z][A-Za-z0-9_-]*):\s*$/))
@@ -84,6 +84,14 @@ const readJob = (name) => {
   const start = jobStart(name)
   return start === -1 ? [] : takeWhile(releaseLines.slice(start + 1), (line) => !/^ {2}[A-Za-z]/.test(line))
 }
+// [RELEASE-DISPATCH] The manual start releases nothing: on a branch only, it tags the commit and starts this workflow on
+// the tag, where every rule below holds. A job that does anything else is held to those rules itself.
+const TAGS_ONLY = ["if: github.event_name == 'workflow_dispatch' && github.ref_type == 'branch'", 'run: bash scripts/ci/tag-release.sh']
+const tagsOnly = (name) => {
+  const block = readJob(name).filter((line) => !isComment(line)).map((line) => line.trim())
+  return TAGS_ONLY.every((line) => block.includes(line)) && block.filter((line) => /^(- )?run:/.test(line)).length === 1
+}
+const jobNames = allJobNames.filter((name) => !tagsOnly(name))
 const gateStart = jobStart(GATE_JOB)
 const gateBlock = readJob(GATE_JOB)
 

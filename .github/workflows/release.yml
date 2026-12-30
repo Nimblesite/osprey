@@ -10,8 +10,9 @@ name: Release
 #   main) -> `smoke`: installs or fetches each channel FROM ITS PUBLIC ENDPOINT and
 #   runs it. A channel counts as shipped only when its smoke test passes.
 #
-# Trigger rules: release ONLY on tag push v*; CI ONLY on PRs to main (ci.yml,
-# ci-windows.yml); a merge to main triggers nothing.
+# Trigger rules: release ONLY on a v* tag, pushed, or made by a manual start of
+# this workflow on main with the new tag [RELEASE-DISPATCH]; CI ONLY on PRs to
+# main (ci.yml, ci-windows.yml); a merge to main triggers nothing.
 #
 # Gates: `signed-off` refuses a commit that two agents haven't signed; `audit` scans the exact tag SHA and every publish depends on it;
 # `preflight` fails on a missing BREW_SCOOP_PAT, OPEN_VSX_PAT, AZURE_CLIENT_ID or
@@ -35,6 +36,12 @@ name: Release
 on:
   push:
     tags: ['v*']
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: The new tag, such as v1.2.3, for the commit this run starts on
+        required: true
+        type: string
 
 permissions:
   contents: write
@@ -47,10 +54,32 @@ env:
   WASI_SDK_VERSION: "25"
 
 jobs:
-  # [RELEASE-SIGN-OFF] Two agents signed off the very commit that the tag names, or nothing here runs: every other
-  # job needs this one, directly or through another. The signatures are comments on that commit.
+  # [RELEASE-DISPATCH] A manual start on main tags its commit, then starts this workflow on the tag, where every other
+  # job runs exactly as it does for a tag that somebody pushes. scripts/ci/tag-release.sh says how, and what it refuses.
+  tag:
+    name: Tag the commit and start its release
+    if: github.event_name == 'workflow_dispatch' && github.ref_type == 'branch'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      actions: write
+      contents: write
+      pull-requests: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Check, tag and start
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ inputs.tag }}
+        run: bash scripts/ci/tag-release.sh
+
+  # [RELEASE-SIGN-OFF] Two agents signed off the very commit that the tag names, or nothing is released: every
+  # other job needs this one, directly or through another. The signatures are comments on that commit.
   signed-off:
     name: Two agents signed this commit off
+    if: github.ref_type == 'tag'
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
@@ -254,12 +283,7 @@ jobs:
         run: |
           set -euo pipefail
           sysroot="${RUNNER_TEMP}/wasi-sysroot-${WASI_SDK_VERSION}"
-          if [ ! -d "$sysroot/lib/wasm32-wasip1" ]; then
-            curl -fsSL -o /tmp/wasi-sysroot.tar.gz \
-              "https://github.com/WebAssembly/wasi-sdk/releases/download/wasi-sdk-${WASI_SDK_VERSION}/wasi-sysroot-${WASI_SDK_VERSION}.0.tar.gz"
-            mkdir -p "$sysroot"
-            tar -xzf /tmp/wasi-sysroot.tar.gz -C "$sysroot" --strip-components=1
-          fi
+          bash scripts/ci/wasi-sysroot.sh "$sysroot"
           export OSPREY_WASI_SYSROOT="$sysroot"
           make _runtime_wasm
 
@@ -271,12 +295,7 @@ jobs:
           sudo apt-get -o Dir::Cache::Archives="$HOME/.cache/osprey-apt" -o APT::Keep-Downloaded-Packages=true install -y lld
           sudo chown -R "$(id -u):$(id -g)" "$HOME/.cache/osprey-apt"
           sysroot="${RUNNER_TEMP}/wasi-sysroot-${WASI_SDK_VERSION}"
-          if [ ! -d "$sysroot/lib/wasm32-wasip1" ]; then
-            curl -fsSL -o /tmp/wasi-sysroot.tar.gz \
-              "https://github.com/WebAssembly/wasi-sdk/releases/download/wasi-sdk-${WASI_SDK_VERSION}/wasi-sysroot-${WASI_SDK_VERSION}.0.tar.gz"
-            mkdir -p "$sysroot"
-            tar -xzf /tmp/wasi-sysroot.tar.gz -C "$sysroot" --strip-components=1
-          fi
+          bash scripts/ci/wasi-sysroot.sh "$sysroot"
           export OSPREY_WASI_SYSROOT="$sysroot"
           make _runtime_wasm
 
@@ -804,7 +823,7 @@ jobs:
     # whose commit SHA was already deployed earlier (hit on v0.42.0), whereas
     # workflow_dispatch always updates the served site.
     needs: [scope, audit, github-release]
-    if: ${{ always() && needs.scope.outputs.website == 'true' && !contains(github.ref_name, '-') && needs.audit.result == 'success' && (needs.github-release.result == 'success' || needs.github-release.result == 'skipped') }}
+    if: ${{ github.ref_type == 'tag' && always() && needs.scope.outputs.website == 'true' && !contains(github.ref_name, '-') && needs.audit.result == 'success' && (needs.github-release.result == 'success' || needs.github-release.result == 'skipped') }}
     runs-on: ubuntu-latest
     timeout-minutes: 40
     permissions:
@@ -847,7 +866,7 @@ jobs:
   smoke:
     name: Smoke every channel
     needs: [scope, version, brew, scoop, publish-marketplace, publish-openvsx, deploy-site, packages]
-    if: ${{ always() && needs.scope.outputs.full == 'true' && !contains(github.ref_name, '-') }}
+    if: ${{ github.ref_type == 'tag' && always() && needs.scope.outputs.full == 'true' && !contains(github.ref_name, '-') }}
     uses: ./.github/workflows/release-smoke.yml
     permissions:
       contents: read
@@ -874,7 +893,7 @@ jobs:
       - publish-marketplace
       - publish-openvsx
       - deploy-site
-    if: always()
+    if: always() && github.ref_type == 'tag'
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:

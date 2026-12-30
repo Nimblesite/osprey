@@ -135,13 +135,7 @@ jobs:
           sudo chown -R "$(id -u):$(id -g)" "$APT_CACHE"
           WASI_VERSION=25
           SYSROOT="$HOME/.cache/wasi-sysroot/wasi-sysroot-${WASI_VERSION}"
-          if [ ! -d "$SYSROOT/lib/wasm32-wasip1" ]; then
-            curl -fsSL -o /tmp/wasi-sysroot.tar.gz \
-              "https://github.com/WebAssembly/wasi-sdk/releases/download/wasi-sdk-${WASI_VERSION}/wasi-sysroot-${WASI_VERSION}.0.tar.gz"
-            mkdir -p "$SYSROOT"
-            tar -xzf /tmp/wasi-sysroot.tar.gz -C "$SYSROOT" --strip-components=1
-          fi
-          test -d "$SYSROOT/lib/wasm32-wasip1"
+          bash scripts/ci/wasi-sysroot.sh "$SYSROOT"
           echo "OSPREY_WASI_SYSROOT=$SYSROOT" >> "$GITHUB_ENV"
           wasm-ld --version
 

@@ -27,8 +27,6 @@
 set -euo pipefail
 cd "$(dirname "$0")/../.."
 
-WASI_SDK_VERSION=25
-WASI_SYSROOT_SHA256=d09c62c18efcddffe4b2fdd8c5830109cc8e36130cdbc9acdc0bd1b204c942bb
 WASMTIME_VERSION=27.0.0
 OSV_SCANNER_VERSION=2.7.1
 RELEASED_OSPREY_VERSION=0.51.2
@@ -114,16 +112,7 @@ packages() {
 }
 
 finish_wasm() {
-  if [ ! -d "$WASI_SYSROOT/lib/wasm32-wasip1" ]; then
-    fetch /tmp/wasi-sysroot.tar.gz \
-      "https://github.com/WebAssembly/wasi-sdk/releases/download/wasi-sdk-$WASI_SDK_VERSION/wasi-sysroot-$WASI_SDK_VERSION.0.tar.gz"
-    echo "$WASI_SYSROOT_SHA256  /tmp/wasi-sysroot.tar.gz" | sha256sum --check
-    sudo mkdir -p "$WASI_SYSROOT"
-    # The tarball unpacks to a versioned folder; strip it for a stable path.
-    sudo tar -xzf /tmp/wasi-sysroot.tar.gz -C "$WASI_SYSROOT" --strip-components=1
-    rm -f /tmp/wasi-sysroot.tar.gz
-  fi
-  test -d "$WASI_SYSROOT/lib/wasm32-wasip1"
+  sudo bash scripts/ci/wasi-sysroot.sh "$WASI_SYSROOT"
   export_env OSPREY_WASI_SYSROOT "$WASI_SYSROOT"
   wasm-ld --version
 }
@@ -215,15 +204,15 @@ finish_terraform() {
 }
 
 finish_deezl() {
-  # Ubuntu has no package of python-chess, and an old one of RDKit. RDKit needs numpy and Pillow. The hashes are for Python 3.12 to 3.14.
+  # Ubuntu has no package of python-chess, and an old one of RDKit. RDKit needs numpy and Pillow. The hashes are for Python 3.12 to 3.14, on x86-64 and ARM.
   # pip cannot remove Ubuntu's own numpy, so the pinned one goes beside it, in the folder Python reads first.
   local folder=/tmp/deezl-wheels
   mkdir -p "$folder"
   cat > "$folder/requirements.txt" <<'PINS'
 chess==2.1.0 --hash=sha256:fbdb9b008e15525d47fd7fbdcd36c78df562899b80a4978439a7c29dc1b0ef39
-rdkit==2026.9.3 --hash=sha256:1c983ae349d85e1947df9dd66a4406177f9a8515bf0f0752f94b39857e910020 --hash=sha256:12543fa43e5aba0188e6bce9275cc9230cc93894fc161de6c50f5d7f31260a8d --hash=sha256:da6635735c00cb015f373cbdeedc6e7075163d0555823db37948f1d347267c53
-numpy==2.5.5 --hash=sha256:704d819265e5d1064d932968e9ee85fff2103ccc78c05b878c06943ba27b8507 --hash=sha256:824025655df929268bfe6b47ed91a00d14209a6f760847cf150be446829e1ce4 --hash=sha256:c48960d420e90cf305cb1fde0d4e6082cc90512cda87a9acf0b6e04e91cf4abe
-pillow==13.0.0 --hash=sha256:42d63be3af4f9b951b199b0a9d23365d37ab14687e6d77b74940432c8515c4ca --hash=sha256:5f56499c1a74d2b862beb0c33b8016f99d095858455df9d21583bbbc1c15b582 --hash=sha256:e91c2b1cbeae768c98752e67e717e283d68dae45717b41f2d91eaee648e37b7d
+rdkit==2026.9.3 --hash=sha256:1c983ae349d85e1947df9dd66a4406177f9a8515bf0f0752f94b39857e910020 --hash=sha256:12543fa43e5aba0188e6bce9275cc9230cc93894fc161de6c50f5d7f31260a8d --hash=sha256:da6635735c00cb015f373cbdeedc6e7075163d0555823db37948f1d347267c53 --hash=sha256:0fa1fa53ed1f9e7e52a4cdac315efee370baa7c924b6421aebcfbe92f57f5656 --hash=sha256:8105e6b304c3efe1828524efa299d1c6b6c7e9ab62e968e796008224c96a3295 --hash=sha256:1e29c17542f074dd5f932c0911da2f8c8f3086ab58ddcbfe669d9c4828107075
+numpy==2.5.5 --hash=sha256:704d819265e5d1064d932968e9ee85fff2103ccc78c05b878c06943ba27b8507 --hash=sha256:824025655df929268bfe6b47ed91a00d14209a6f760847cf150be446829e1ce4 --hash=sha256:c48960d420e90cf305cb1fde0d4e6082cc90512cda87a9acf0b6e04e91cf4abe --hash=sha256:a0750f2156d53446caca85663d0b65d67214e1664b9050454a731ea1418d176a --hash=sha256:ae2b8285d0b4eed24739c3ca9ec0fa424a0247489c01e1d5fe2815a599e11d33 --hash=sha256:cc6eb7502facce90349b4097a26821af224aaa0ab36e78304711cdb544352882
+pillow==13.0.0 --hash=sha256:42d63be3af4f9b951b199b0a9d23365d37ab14687e6d77b74940432c8515c4ca --hash=sha256:5f56499c1a74d2b862beb0c33b8016f99d095858455df9d21583bbbc1c15b582 --hash=sha256:e91c2b1cbeae768c98752e67e717e283d68dae45717b41f2d91eaee648e37b7d --hash=sha256:8bf295fe459343bc6093c8e5e0df60bfa189e0fcb775a22e2c2488fdeccc6c0d --hash=sha256:19b66ca0a4d25cc0200b381ce824c7ea090db61427315e73cfb05dbf1b35c369 --hash=sha256:5933fcea5a5ba64c686f55c886a115cbfd92f2900460784a1e79909fdbafd7b6
 PINS
   sudo python3 -m pip install --break-system-packages --ignore-installed --no-deps --only-binary :all: --require-hashes -r "$folder/requirements.txt"
 }
