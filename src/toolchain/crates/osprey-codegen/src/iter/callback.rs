@@ -113,16 +113,22 @@ fn identifier(cg: &mut Codegen, name: &str, callee: &Expr) -> Result<Callback> {
         return of(cg, &Expr::Identifier(target));
     }
     if let Some(definition) = cg.lambda_def(name).cloned() {
-        if typed_by_use(cg, definition.2) {
-            return Ok(forwarded_lambda(cg, name, definition.0.len(), callee));
-        }
-        return Ok(known_lambda(
-            cg,
-            definition,
-            cg.lambda_envs.get(name).cloned(),
-        ));
+        return Ok(bound_lambda(cg, name, definition, callee));
     }
     module_global(cg, name).unwrap_or_else(|| Ok(named(cg, name, callee)))
+}
+
+/// The lambda that a `let` calls `name`, at the types of this use.
+fn bound_lambda(
+    cg: &mut Codegen,
+    name: &str,
+    definition: crate::builder::LambdaDef,
+    callee: &Expr,
+) -> Callback {
+    if typed_by_use(cg, definition.2) {
+        return forwarded_lambda(cg, name, definition.0.len(), callee);
+    }
+    known_lambda(cg, definition, cg.lambda_envs.get(name).cloned())
 }
 
 /// Whether the lambda at `position` has no single type but the one that this
