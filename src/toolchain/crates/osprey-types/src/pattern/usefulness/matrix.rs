@@ -8,19 +8,11 @@ impl Checker {
     /// constructor, so where an arm names it, `{ x: 1, .. }` is read as `P { x: 1, y: _ }`.
     pub(super) fn aligned(&self, mut matrix: Vec<Row>, vector: &[Space]) -> (Vec<Row>, Row) {
         let mut vector = vector.to_vec();
-        let column = matrix.iter().chain([&vector]);
-        let named = column
-            .filter_map(|row| row.first())
-            .find_map(|head| match head {
-                Space::Ctor(name, ..) => self.ctors.get(name).map(|info| (name.clone(), info)),
-                _ => None,
-            });
-        if let Some((name, info)) = named {
-            let declared: Vec<&str> = info
-                .fields
-                .iter()
-                .map(|(field, _)| field.as_str())
-                .collect();
+        let named = matrix
+            .iter()
+            .chain([&vector])
+            .find_map(|row| self.named_head(row));
+        if let Some((name, declared)) = named {
             let rows = matrix.iter_mut().chain([&mut vector]);
             for head in rows.filter_map(|row| row.first_mut()) {
                 if let Some(slots) = record_slots(head, &declared) {
@@ -29,6 +21,16 @@ impl Checker {
             }
         }
         (matrix, vector)
+    }
+
+    /// The constructor that a row begins with, and its declared fields.
+    fn named_head(&self, row: &Row) -> Option<(String, Vec<&str>)> {
+        let Some(Space::Ctor(name, ..)) = row.first() else {
+            return None;
+        };
+        let fields = &self.ctors.get(name)?.fields;
+        let declared = fields.iter().map(|(field, _)| field.as_str()).collect();
+        Some((name.clone(), declared))
     }
 }
 

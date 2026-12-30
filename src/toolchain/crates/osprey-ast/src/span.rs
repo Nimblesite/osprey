@@ -1,8 +1,9 @@
 //! Position rebasing for collision-free multi-file inference metadata.
 
 use crate::{
-    EffectOperation, EffectRef, Expr, FieldAssignment, InterpolatedPart, MatchArm, NamedArgument,
-    Parameter, Pattern, Position, Program, SignatureItem, SignatureType, Stmt, TypeExpr,
+    EffectOperation, EffectRef, Expr, FieldAssignment, InterpolatedPart, MatchArm, ModuleItem,
+    NamedArgument, Parameter, Pattern, Position, Program, SignatureItem, SignatureType, Stmt,
+    TypeExpr, TypeVariant,
 };
 
 /// Shift every recorded position in `program` down by `line_offset` lines, so
@@ -16,98 +17,85 @@ pub fn offset_program(program: &mut Program, line_offset: u32) {
 }
 
 fn offset_stmt(statement: &mut Stmt, offset: u32) {
+    shift(statement_position(statement), offset);
     match statement {
-        Stmt::Import(import) => shift(&mut import.position, offset),
-        Stmt::Namespace { body, position, .. } => {
-            shift(position, offset);
-            offset_stmts(body, offset);
-        }
-        Stmt::Let {
-            ty,
-            value,
-            position,
-            ..
-        } => {
-            shift(position, offset);
+        Stmt::Import(_) => {}
+        Stmt::Namespace { body, .. } => offset_stmts(body, offset),
+        Stmt::Let { ty, value, .. } => {
             optional_type(ty, offset);
             offset_expr(value, offset);
         }
-        Stmt::Assignment {
-            value, position, ..
-        }
-        | Stmt::Expr {
-            value, position, ..
-        } => {
-            shift(position, offset);
-            offset_expr(value, offset);
-        }
-        Stmt::Function {
-            parameters,
-            return_type,
-            effects,
-            body,
-            position,
-            ..
-        } => {
-            shift(position, offset);
-            offset_params(parameters, offset);
-            optional_type(return_type, offset);
-            offset_effect_refs(effects, offset);
-            offset_expr(body, offset);
-        }
-        Stmt::Extern {
-            parameters,
-            return_type,
-            position,
-            ..
-        } => {
-            shift(position, offset);
-            for parameter in parameters {
-                offset_type(&mut parameter.ty, offset);
-            }
-            optional_type(return_type, offset);
-        }
+        Stmt::Assignment { value, .. } | Stmt::Expr { value, .. } => offset_expr(value, offset),
+        Stmt::Function { .. } | Stmt::Extern { .. } => offset_callable(statement, offset),
         Stmt::Type {
-            variants,
-            alias,
-            position,
-            ..
+            variants, alias, ..
         } => {
-            shift(position, offset);
             optional_type(alias, offset);
-            for variant in variants {
-                for field in &mut variant.fields {
-                    if let Some(constraint) = &mut field.constraint {
-                        offset_expr(constraint, offset);
-                    }
-                    if let Some(effects) = &mut field.effects {
-                        offset_effect_refs(effects, offset);
-                    }
-                }
-            }
+            offset_variants(variants, offset);
         }
-        Stmt::Effect {
-            operations,
-            position,
-            ..
-        } => {
-            shift(position, offset);
-            offset_operations(operations, offset);
+        Stmt::Effect { operations, .. } => offset_operations(operations, offset),
+        Stmt::Module { body, .. } => offset_module(body, offset),
+        Stmt::Signature { items, .. } => offset_signature(items, offset),
+    }
+}
+
+fn statement_position(statement: &mut Stmt) -> &mut Option<Position> {
+    match statement {
+        Stmt::Import(import) => &mut import.position,
+        Stmt::Namespace { position, .. }
+        | Stmt::Let { position, .. }
+        | Stmt::Assignment { position, .. }
+        | Stmt::Expr { position, .. }
+        | Stmt::Function { position, .. }
+        | Stmt::Extern { position, .. }
+        | Stmt::Type { position, .. }
+        | Stmt::Effect { position, .. }
+        | Stmt::Module { position, .. }
+        | Stmt::Signature { position, .. } => position,
+    }
+}
+
+fn offset_callable(statement: &mut Stmt, offset: u32) {
+    if let Stmt::Function { return_type, .. } | Stmt::Extern { return_type, .. } = statement {
+        optional_type(return_type, offset);
+    }
+    if let Stmt::Extern { parameters, .. } = statement {
+        for parameter in parameters {
+            offset_type(&mut parameter.ty, offset);
         }
-        Stmt::Module { body, position, .. } => {
-            shift(position, offset);
-            for item in body {
-                offset_stmt(&mut item.declaration, offset);
-            }
+    } else if let Stmt::Function {
+        parameters,
+        effects,
+        body,
+        ..
+    } = statement
+    {
+        offset_params(parameters, offset);
+        offset_effect_refs(effects, offset);
+        offset_expr(body, offset);
+    }
+}
+
+fn offset_variants(variants: &mut [TypeVariant], offset: u32) {
+    for field in variants.iter_mut().flat_map(|variant| &mut variant.fields) {
+        if let Some(constraint) = &mut field.constraint {
+            offset_expr(constraint, offset);
         }
-        Stmt::Signature {
-            items, position, ..
-        } => {
-            shift(position, offset);
-            for item in items {
-                offset_signature_item(item, offset);
-            }
+        if let Some(effects) = &mut field.effects {
+            offset_effect_refs(effects, offset);
         }
+    }
+}
+
+fn offset_module(body: &mut [ModuleItem], offset: u32) {
+    for item in body {
+        offset_stmt(&mut item.declaration, offset);
+    }
+}
+
+fn offset_signature(items: &mut [SignatureItem], offset: u32) {
+    for item in items {
+        offset_signature_item(item, offset);
     }
 }
 
@@ -405,20 +393,17 @@ fn offset_arms(arms: &mut [MatchArm], offset: u32) {
 fn offset_pattern(pattern: &mut Pattern, offset: u32) {
     match pattern {
         Pattern::Literal(value) => offset_expr(value, offset),
-        Pattern::Constructor { sub_patterns, .. } => {
-            for sub_pattern in sub_patterns {
-                offset_pattern(sub_pattern, offset);
-            }
-        }
         Pattern::TypeAnnotated { ty, .. } => offset_type(ty, offset),
-        Pattern::List { elements, .. } => {
-            for element in elements {
-                offset_pattern(element, offset);
-            }
+        Pattern::Constructor {
+            sub_patterns: patterns,
+            ..
         }
-        Pattern::Or(alternatives) => {
-            for alternative in alternatives {
-                offset_pattern(alternative, offset);
+        | Pattern::List {
+            elements: patterns, ..
+        }
+        | Pattern::Or(patterns) => {
+            for pattern in patterns {
+                offset_pattern(pattern, offset);
             }
         }
         Pattern::Structural { fields, .. } => {
