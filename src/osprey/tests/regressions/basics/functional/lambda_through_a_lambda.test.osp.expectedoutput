@@ -1,0 +1,11 @@
+ok 1 - text beside Bool
+ok 2 - text beside Text
+ok 3 - text beside List
+ok 4 - number beside Bool
+ok 5 - number beside Text
+ok 6 - number beside List
+ok 7 - list beside Bool
+ok 8 - list beside Text
+ok 9 - list beside List
+1..9
+# tests=9 passed=9 failed=0 skipped=0

@@ -113,6 +113,9 @@ fn identifier(cg: &mut Codegen, name: &str, callee: &Expr) -> Result<Callback> {
         return of(cg, &Expr::Identifier(target));
     }
     if let Some(definition) = cg.lambda_def(name).cloned() {
+        if typed_by_use(cg, definition.2) {
+            return Ok(forwarded_lambda(cg, name, definition.0.len(), callee));
+        }
         return Ok(known_lambda(
             cg,
             definition,
@@ -120,6 +123,27 @@ fn identifier(cg: &mut Codegen, name: &str, callee: &Expr) -> Result<Callback> {
         ));
     }
     module_global(cg, name).unwrap_or_else(|| Ok(named(cg, name, callee)))
+}
+
+/// Whether the lambda at `position` has no single type but the one that this
+/// use of it applies.
+fn typed_by_use(cg: &mut Codegen, position: Option<osprey_ast::Position>) -> bool {
+    cg.application_caller.is_some()
+        && cg.with_caller_types(|cg| {
+            cg.prog
+                .lambda_type(cg.source_function.as_deref(), position)
+                .is_some_and(osprey_types::has_type_var)
+        })
+}
+
+/// A lambda whose uses differ in type is called as `fn(a) => callee(a)` would
+/// be, like a generic declaration ([`named`]): its body is lowered after the
+/// applications of this use have ended, and read a `float` as an `int` (#995).
+/// Implements [TYPE-GENERICS-APPLY].
+fn forwarded_lambda(cg: &mut Codegen, name: &str, arity: usize, callee: &Expr) -> Callback {
+    let env = crate::closure::capture(cg, std::iter::once(name.to_owned()).collect());
+    let (parameters, body) = forwarding_body(&format!("{name}$argument"), arity, callee.clone());
+    Callback::Closed(env, parameters, body, None, None)
 }
 
 /// A function-valued module global is called through its closure cell: the
