@@ -29,7 +29,7 @@ fn kind(x: any) = match x {
     _ => "other"
 }
 
-fn spelled(ids: List<any>) = join(mapList(ids, kind), ", ")
+fn spelled(ids) = join(mapList(ids, kind), ", ")
 fn unwritten(ids) = join(mapList(ids, toString), " ")
 fn total(ids) = foldList(ids, 0, max)
 fn same(x) = x
@@ -78,7 +78,7 @@ fn maybe(x: Option<any>) = match x {
     Some { value } => kind(value)
     None => "none"
 }
-fn values(m: Map<string, any>) = spelled(mapValues(m))
+fn values(m) = spelled(mapValues(m))
 fn applied(f: fn(int) -> List<any>) = spelled(f(9))
 fn stored(j) = Box { held: j.prompt }
 fn bound(j) = {
@@ -127,10 +127,10 @@ fn noNumber(_x) -> Result<int, string> = perform Refuse.refuse("a number")
 fn number(_x) -> Result<int, string> = 3
 
 fn aThing(some) -> any = match some { true => anything(0) false => noThing(0) }
-fn aList(some) -> List<any> = match some { true => literal(0) false => noList(0) }
-fn anOption(some) -> Option<any> = match some { true => optional(0) false => noOption(0) }
-fn aMap(some) -> Map<string, any> = match some { true => mapped(0) false => noMap(0) }
-fn aResult(some) -> Result<List<any>, string> = match some { true => worked(0) false => noResult(0) }
+fn aList(some) = match some { true => literal(0) false => noList(0) }
+fn anOption(some) = match some { true => optional(0) false => noOption(0) }
+fn aMap(some) = match some { true => mapped(0) false => noMap(0) }
+fn aResult(some) = match some { true => worked(0) false => noResult(0) }
 fn aNumber(some) = match some { true => number(0) false => noNumber(0) }
 
 fn told(shown) = {
