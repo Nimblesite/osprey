@@ -1,0 +1,9 @@
+effect Reader { name: fn() -> string }
+fn reading(person) = handler Reader { name => person }
+fn greet() = "Hello, " + perform Reader.name() + "!"
+let ada = reading("Ada")
+fn report() = {
+    let helloAda = ada(greet)
+    "${helloAda}\n"
+}
+print(report())

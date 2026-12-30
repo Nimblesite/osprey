@@ -1,0 +1,9 @@
+effect Reader { name: fn() -> string }
+fn reading(person) = handler Reader { name => person }
+let ada = reading("Ada")
+fn half() = 1.5
+fn one() = {
+    let v = ada(half)
+    "${v}"
+}
+print(one())

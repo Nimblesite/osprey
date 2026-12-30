@@ -1,0 +1,5 @@
+type D = L { f: fn(D) -> D } | N
+fn go(a: D, b: D) -> D ![] = match a {
+ L { f } => f(b)
+ N => N
+}

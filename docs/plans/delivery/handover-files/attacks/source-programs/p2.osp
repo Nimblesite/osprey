@@ -1,0 +1,3 @@
+type Result = { value: string, error: int }
+fn mk(n: int) -> Result = Result { value: "a${n}", error: n }
+print("${mk(4096).value} ${mk(4).error}")

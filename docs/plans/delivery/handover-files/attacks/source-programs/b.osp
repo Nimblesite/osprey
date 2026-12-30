@@ -1,0 +1,4 @@
+type Fix = Roll { u: fn(Fix) -> int }
+type Other = Roll { n: int }
+fn run(f: Fix) -> int = f.u(f)
+print("x")

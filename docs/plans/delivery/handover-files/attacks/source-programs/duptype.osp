@@ -1,0 +1,3 @@
+type Fix = { u: fn(Fix) -> int ![] }
+type Fix = { u: fn(int) -> int ![] }
+fn go(f: Fix) -> int ![] = f.u(1)

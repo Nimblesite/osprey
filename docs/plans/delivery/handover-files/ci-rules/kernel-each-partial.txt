@@ -1,0 +1,135 @@
+1 of 574: true env.ospml: Environment::addScoped without `bodyDeclared (decl.body, decl.params)`
+2 of 574: true checked.ospml: ordinaryDeclaration without the refusal in `_ => Error(message = "`${decl.name}` is an inductive constant outside its block")`
+3 of 574: true env.ospml: Environment::add without the refusal unless `mapContains (env.decls, decl.name)` is false
+4 of 574: true env.ospml: Environment::addScoped without `Terms::declared (decl.ty, decl.params)`
+5 of 574: true env.ospml: Environment::addScoped without the refusal unless `distinct decl.params && Terms::declared (decl.ty, decl.params) && bodyDeclared (decl.body, decl.params)` is true
+6 of 574: true env.ospml: Environment::bodyDeclared without `Terms::declared (rule.ruleRhs, params)`
+7 of 574: true env.ospml: Environment::bodyDeclared without `ok`
+8 of 574: true env.ospml: Environment::addScoped without `distinct decl.params`
+9 of 574: true env.ospml: Environment::distinct without `distinct rest`
+10 of 574: undefined env.ospml: Environment::unfoldBody without the refusal in `Theorem _ => Error(message = "theorems are opaque")`
+11 of 574: true env.ospml: Environment::distinct without `!(listContains (rest, first))`
+12 of 574: undefined env.ospml: Environment::unfoldBody without the refusal in `Opaque _ => Error(message = "opaque declarations do not unfold")`
+13 of 574: undefined env.ospml: Environment::unfoldBody without the refusal in `Quotient _ => Error(message = "quotient primitives do not unfold")`
+14 of 574: undefined env.ospml: Environment::unfoldBody without the refusal in `Axiom => Error(message = "axioms do not unfold")`
+15 of 574: undefined env.ospml: Environment::unfoldBody without the refusal in `_ => Error(message = "inductive constants do not unfold")`
+16 of 574: true env.ospml: Environment::instantiated without the refusal unless `listLength levels == listLength decl.params` is true
+17 of 574: false env.ospml: DeclarationBodies::matched without the refusal in `_ => false`
+17 of 574: false env.ospml: DeclarationBodies::matched without the refusal in `_ => false`
+17 of 574: false env.ospml: DeclarationBodies::matched without the refusal in `_ => false`
+17 of 574: false env.ospml: DeclarationBodies::matched without the refusal in `_ => false`
+18 of 574: true env.ospml: DeclarationBodies::formers without `sameNames (left.familyAll, right.familyAll)`
+19 of 574: true env.ospml: DeclarationBodies::formers without `left.familyNested == right.familyNested`
+20 of 574: true env.ospml: DeclarationBodies::formers without `left.familyReflexive == right.familyReflexive`
+20 of 574: false env.ospml: DeclarationBodies::matched without the refusal in `_ => false`
+21 of 574: true env.ospml: DeclarationBodies::formers without `left.familyRecursive == right.familyRecursive`
+22 of 574: true env.ospml: DeclarationBodies::formers without `sameNames (left.familyCtors, right.familyCtors)`
+23 of 574: true env.ospml: DeclarationBodies::formers without `left.familyIndices == right.familyIndices`
+24 of 574: true env.ospml: DeclarationBodies::formers without `left.familyParams == right.familyParams`
+25 of 574: true env.ospml: DeclarationBodies::ctors without `left.ctorParams == right.ctorParams`
+26 of 574: true env.ospml: DeclarationBodies::ctors without `left.ctorFields == right.ctorFields`
+27 of 574: true env.ospml: DeclarationBodies::ctors without `left.ctorIndex == right.ctorIndex`
+28 of 574: true env.ospml: DeclarationBodies::ctors without `left.ctorFamily == right.ctorFamily`
+29 of 574: true env.ospml: DeclarationBodies::eliminators without `rules (left.elimRules, right.elimRules, values)`
+30 of 574: true env.ospml: DeclarationBodies::eliminators without `left.elimK == right.elimK`
+31 of 574: true env.ospml: DeclarationBodies::eliminators without `sameNames (left.elimAll, right.elimAll)`
+32 of 574: true env.ospml: DeclarationBodies::eliminators without `left.elimMotives == right.elimMotives`
+33 of 574: true env.ospml: DeclarationBodies::eliminators without `left.elimMinors == right.elimMinors`
+34 of 574: true env.ospml: DeclarationBodies::eliminators without `left.elimIndices == right.elimIndices`
+35 of 574: true env.ospml: DeclarationBodies::eliminators without `left.elimParams == right.elimParams`
+36 of 574: true env.ospml: DeclarationBodies::eliminators without `left.elimFamily == right.elimFamily`
+37 of 574: true env.ospml: DeclarationBodies::rules without `rules (rest, more, values)`
+38 of 574: true env.ospml: DeclarationBodies::rules without `a.ruleFields == b.ruleFields`
+39 of 574: true env.ospml: DeclarationBodies::rules without `a.ruleCtor == b.ruleCtor`
+40 of 574: true env.ospml: DeclarationBodies::rules without `(!values || Terms::equal (a.ruleRhs, b.ruleRhs))`
+41 of 574: true env.ospml: DeclarationBodies::rules without `Terms::equal (a.ruleRhs, b.ruleRhs)`
+42 of 574: true env.ospml: DeclarationBodies::rules without the refusal in `_ => false`
+43 of 574: true env.ospml: DeclarationBodies::rules without `!values`
+44 of 574: true env.ospml: DeclarationBodies::sameNamesHead without `sameNames (rest, more)`
+45 of 574: true env.ospml: DeclarationBodies::sameNamesHead without `first == other`
+46 of 574: true env.ospml: DeclarationBodies::sameNamesHead without the refusal in `[] => false`
+47 of 574: true export.ospml: versionOk without the refusal unless `version == "3.1.0"` is true
+48 of 574: true export.ospml: indexed without `ExportJson::hasField (json, "ie")`
+49 of 574: true export.ospml: indexed without `ExportJson::hasField (json, "il")`
+50 of 574: true export.ospml: indexed without `ExportJson::hasField (json, "in")`
+51 of 574: false export.ospml: shaped without the refusal in `_ => Error(message = "not an object")`
+52 of 574: true export.ospml: membersFit without the refusal unless `count == wanted` is true
+53 of 574: false export.ospml: kindOf without the refusal in `_ => Error(message = "not an object")`
+54 of 574: true export.ospml: freshIn without the refusal unless `index < first` is false
+55 of 574: false export.ospml: kindScan without the refusal in `[] => Error(message = "no kind")`
+56 of 574: false export.ospml: kindPick without the refusal in `_ => Error(message = "no kind")`
+57 of 574: true export.ospml: unusedIn without the refusal unless `mapContains (table, toString index)` is false
+58 of 574: true export.ospml: setExpr without the refusal unless `Terms::oversized term` is false
+59 of 574: true export.ospml: escapedName without `numericLeaf leaf`
+60 of 574: true export.ospml: escapedName without `dottedLeaf leaf`
+61 of 574: true export.ospml: escapedName without `quoted != "\"${leaf}\""`
+62 of 574: true export.ospml: escapedName without `leaf == ""`
+63 of 574: true export.ospml: dottedLeaf without the refusal in `Error _ => false`
+64 of 574: true export.ospml: numericLeaf without the refusal in `Error _ => false`
+65 of 574: true export.ospml: numericName without the refusal unless `value >= 0` is true
+66 of 574: true export.ospml: pairSides without the refusal unless `listLength sides == 2` is true
+67 of 574: true export.ospml: boundInfo without the refusal unless `listContains (["default", "implicit", "strictImplicit", "instImplicit"], info)` is true
+68 of 574: true export.ospml: quotientCount without the refusal unless `count == 4` is true
+69 of 574: false export.ospml: quotientShape without the refusal in `_ => Error(message = "quotient declaration is not an object")`
+70 of 574: true export.ospml: quotientMembers without the refusal unless `listContains (["kind", "levelParams", "name", "type"], name)` is true
+71 of 574: false export.ospml: quotientMembers without the refusal in `_ => Error(message = "invalid quotient member")`
+72 of 574: true export.ospml: quotientKind without the refusal in `other => Error(message = "unsupported quotient kind: ${other}")`
+73 of 574: true export.ospml: opaqueSafety without the refusal unless `unsafe` is false
+74 of 574: true exportinductive.ospml: nonEmpty without the refusal in `[] => Error(message = "no ${what}")`
+75 of 574: true exportinductive.ospml: clean without the refusal unless `unsafe` is true
+76 of 574: undefined exportinductive.ospml: strict without the refusal in `_ => Error(message = "not an object")`
+77 of 574: true exportinductive.ospml: unsafely without the refusal unless `unsafe` is false
+78 of 574: true exportinductive.ospml: knownMember without the refusal unless `listContains (allowed, name)` is true
+79 of 574: undefined exportjson.ospml: arrayAs without the refusal in `_ => Error(message = "${name} is not an array")`
+80 of 574: true exportjson.ospml: hasField without the refusal in `Error _ => false`
+81 of 574: true exportjson.ospml: declarationName without the refusal unless `index == 0` is false
+82 of 574: false exportinductive.ospml: knownMember without the refusal in `_ => Error(message = "not a member")`
+83 of 574: true exportjson.ospml: safeDeclaration without the refusal unless `safe` is true
+84 of 574: true exportjson.ospml: allNamed without the refusal unless `listContains (names, "")` is false
+85 of 574: true inductive.ospml: anyOf without `holds (x)`
+86 of 574: true inductive.ospml: anyOf without `seen`
+87 of 574: true inductive.ospml: whenHolds without the refusal unless `holds` is true
+88 of 574: undefined inductive.ospml: headOf without the refusal in `[] => Error(message = missing)`
+89 of 574: undefined inductive.ospml: named without the refusal in `[] => Error(message = missing)`
+90 of 574: undefined inductive.ospml: formersFrom without the refusal in `[] => Error(message = "an inductive block with no family")`
+91 of 574: true inductive.ospml: firstSplit without `params >= 0`
+92 of 574: true inductive.ospml: firstSplit without `listLength peeled.peeledBinders >= params`
+93 of 574: true inductive.ospml: firstSplit without the refusal unless `listLength peeled.peeledBinders >= params && params >= 0` is true
+94 of 574: true inductive.ospml: familyFits without `listLength peeled.peeledBinders >= paramCount group`
+95 of 574: true inductive.ospml: familyFits without `sameNames (former.params, first.params)`
+96 of 574: undefined inductive.ospml: firstSorted without the refusal in `_ => Error(message = "not a type former: `${first.name}` does not end in a sort")`
+97 of 574: true inductive.ospml: familyFits without the refusal unless `sameNames (former.params, first.params) && listLength peeled.peeledBinders >= paramCount group` is true
+98 of 574: true inductive.ospml: familyLeveled without `Levels::equal level group.groupFormer.formerSort`
+99 of 574: true inductive.ospml: familyLeveled without `Telescope::sameDomains (env, found, group.groupFormer.formerParams)`
+100 of 574: true inductive.ospml: familyLeveled without the refusal unless `Telescope::sameDomains (env, found, group.groupFormer.formerParams) && Levels::equal level group.groupFormer.formerSort` is true
+101 of 574: undefined inductive.ospml: headSpine without the refusal in `_ => Error(message = "constructor `${ctor.name}` must end in a family of the group applied to its parameters")`
+102 of 574: true inductive.ospml: shapePeeled without `Telescope::sameDomains (env, groupParams (group, peeled), group.groupFormer.formerParams)`
+103 of 574: undefined inductive.ospml: familyLeveled without the refusal in `_ => Error(message = "not a type former: `${former.name}` does not end in a sort")`
+104 of 574: false inductive.ospml: namedHead without the refusal unless `Terms::equalLevels (levels, levelsOf group)` is true
+105 of 574: true inductive.ospml: shapePeeled without the refusal unless `listLength peeled.peeledBinders >= paramCount group && Telescope::sameDomains (env, groupParams (group, peeled), group.groupFormer.formerParams)` is true
+106 of 574: true inductive.ospml: fitting without `Levels::geq group.groupFormer.formerSort level`
+107 of 574: false inductive.ospml: shapePeeled without `listLength peeled.peeledBinders >= paramCount group`
+108 of 574: true inductive.ospml: fitting without `Levels::isZero group.groupFormer.formerSort`
+109 of 574: true inductive.ospml: positivePi without the refusal unless `mentionsGroup (group, domain)` is false
+110 of 574: false inductive.ospml: fitting without the refusal unless `Levels::isZero group.groupFormer.formerSort || Levels::geq group.groupFormer.formerSort level` is true
+111 of 574: undefined inductive.ospml: occurrenceIn without the refusal in `_ => Error(message = "the head is not the family")`
+112 of 574: true inductive.ospml: occurrenceHead without the refusal unless `atLevels && listLength spine.spineArgs == satAdd (paramCount group) (listLength family.readIndices)` is true
+113 of 574: true inductive.ospml: occurrenceHead without `atLevels`
+114 of 574: false inductive.ospml: occurrenceHead without `listLength spine.spineArgs == satAdd (paramCount group) (listLength family.readIndices)`
+115 of 574: false inductive.ospml: occurrenceArgs without the refusal unless `Terms::equalAll (Terms::prefix (args, paramCount group), Terms::vars (satSub depth (paramCount group), paramCount group))` is true
+116 of 574: true inductive.ospml: occurrenceIndices without the refusal unless `anyOf (indices, \index => mentionsGroup (group, index))` is false
+117 of 574: true inductive.ospml: singletonLarge without `subsingles only`
+118 of 574: false inductive.ospml: groupLarge without the refusal in `_ => false`
+119 of 574: true inductive.ospml: singletonLarge without `isEmpty only`
+120 of 574: true inductive.ospml: fieldsDetermined without `fieldsDetermined (shape, satAdd j 1)`
+121 of 574: false inductive.ospml: singletonLarge without the refusal in `_ => false`
+122 of 574: true inductive.ospml: subsingles without the refusal in `_ => false`
+123 of 574: true inductive.ospml: fieldsDetermined without `(proof || indexed (shape.shapeIndices, BVar (satSub (satSub (listLength shape.shapeFields) 1) j)))`
+124 of 574: true inductive.ospml: fieldsDetermined without `proof`
+125 of 574: true inductive.ospml: fieldsDetermined without `indexed (shape.shapeIndices, BVar (satSub (satSub (listLength shape.shapeFields) 1) j))`
+126 of 574: true inductive.ospml: k without `fieldless only.formerShapes`
+127 of 574: true inductive.ospml: k without `Levels::isZero spec.specSort`
+128 of 574: undefined inductive.ospml: firstFamily without the refusal in `[] => Error(message = "an inductive block with no family")`
+129 of 574: true inductive.ospml: k without the refusal in `_ => false`
+130 of 574: undefined inductive.ospml: firstFamily without the refusal in `_ => Error(message = "`${first.name}` is not a type former")`
+131 of 574: true inductive.ospml: fieldless without the refusal in `_ => false`

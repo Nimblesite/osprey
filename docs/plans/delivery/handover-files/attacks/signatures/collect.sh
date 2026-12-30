@@ -1,0 +1,45 @@
+#!/usr/bin/env bash
+# [PROOF-GUARD-SIGNED] Run it before you push signatures. It does with each new one what a complete run does: it reads the line,
+# runs the break on its input, and has the theorem become false. It names every signature that a run would reject, with the
+# reason, and exits 1. A signature has to be committed, because the commit says who signed.
+#   check-signatures.sh            the signatures in HEAD that the branch on GitHub doesn't have
+#   check-signatures.sh --all      every signature
+#   check-signatures.sh BASE       those that the commit BASE doesn't have
+# It works in a copy, so the results of the last complete run stay.
+set -euo pipefail
+root=/tmp/atk/sig
+source "$root/scripts/proof/score-tools.sh"
+bash "$root/scripts/proof/score-tools.sh"
+list=scripts/proof/proof-guard/signatures.txt tools=src/toolchain/benchmarks/proof/tools
+[ -n "${OSPREY_PREBUILT:-}" ] || cargo build --quiet --release --manifest-path "$root/src/toolchain/Cargo.toml" -p osprey-proof-coverage
+base=${1:-$(git -C "$root" rev-parse --abbrev-ref '@{upstream}' 2> /dev/null || echo origin/main)}
+copy=$(mktemp -d)
+echo "COPY $copy"
+GIT_LFS_SKIP_SMUDGE=1 git clone -q --shared "$root" "$copy/osprey"
+cd "$copy/osprey"
+mkdir -p target
+ln -s "$root/target/release" target/release
+(cd "$root/$tools" && lake env true)
+[ ! -d "$root/$tools/.lake" ] || ln -s "$root/$tools/.lake" "$tools/.lake"
+
+known="$copy/known" lines="$copy/lines"
+: > "$known"
+[ "$base" = --all ] || git -C "$root" show "$base:$list" > "$known"
+grep -vE '^ *(#|$)' "$list" | grep -vxFf "$known" > "$lines" || { echo "No new signatures."; exit 0; }
+
+bash scripts/proof/run-id.sh --start
+mapfile -t files < <(cut -d'#' -f1 "$lines" | sort -u)
+sources=() gates=()
+for file in "${files[@]}"; do
+  name=$(basename "$file" .lean)
+  if grep -qE "^$file \| proof \| [^|]*\.lean " scripts/proof/proof-guard/manifest.txt; then sources+=("$name")
+  else gates+=("$(awk -F' [|] ' -v proof="$name" '!/^#/ && index(" " $5 " ", " " proof " ") {print $1; exit}' scripts/proof/compiled-proofs.txt)"); fi
+done
+[ ${#sources[@]} -eq 0 ] || bash scripts/proof/source-proof-check.sh --only-ask "${sources[@]}"
+if [ ${#gates[@]} -gt 0 ]; then
+  mkdir -p target/proof/compiled
+  "$root/target/release/osprey" src/osprey/examples/proof/ir_lean --compile --quiet --no-warnings -o target/proof/compiled/ir_lean
+  # A complete run has this from its own steps; the breaks below ask it.
+  (cd scripts/proof/proof-guard && lean -o "$copy/osprey/target/proof/compiled/Breaks.olean" Breaks.lean)
+  bash scripts/proof/compiled-proofs.sh "$root/target/release/osprey" "$PWD/target/proof/compiled/ir_lean" "${gates[@]}"
+fi

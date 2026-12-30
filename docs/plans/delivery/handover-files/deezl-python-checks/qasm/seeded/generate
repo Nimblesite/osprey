@@ -1,0 +1,158 @@
+#!/usr/bin/env python3
+# generate SEED COUNT FOLDER [DEEZL-SEEDED]
+import os, sys
+here = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, os.path.join(here, "../.."))
+sys.path.insert(0, os.path.join(here, ".."))
+import seeded
+from oracle import answer
+
+# Circuits put together at random: up to three quantum and three classical registers, every gate of the library, gates of their own that
+# use earlier ones, whole registers side by side with single qubits, angles with every operator and function, looks in the
+# middle that a later `if` asks about, resets, barriers, comments. Some then break one rule: an unknown gate, register or angle, a wrong
+# number of angles or qubits, an index outside, a qubit twice, a name twice, registers of different sizes. Others lose or gain a
+# letter anywhere. Qiskit says which circuits there are, and its state vectors give the chances.
+GATES = {name: (int(angles), int(wires)) for name, angles, wires in (one.split(":") for one in """u3:3:1 u2:2:1 u1:1:1 cx:0:2 id:0:1 u0:1:1 u:3:1 p:1:1 x:0:1 y:0:1 z:0:1 h:0:1 s:0:1
+    sdg:0:1 t:0:1 tdg:0:1 rx:1:1 ry:1:1 rz:1:1 sx:0:1 sxdg:0:1 cz:0:2 cy:0:2 swap:0:2 ch:0:2 ccx:0:3 cswap:0:3 crx:1:2 cry:1:2 crz:1:2 cu1:1:2 cp:1:2 cu3:3:2 csx:0:2
+    cu:4:2 rxx:1:2 rzz:1:2 rccx:0:3 rc3x:0:4 c3x:0:4 c3sqrtx:0:4 c4x:0:5""".split())}
+ALWAYS = {"U": (3, 1), "CX": (0, 2)}
+NAMES = ["a", "b", "q", "r0", "anc", "q_1", "wIRE", "c", "out", "ifx", "gatey", "pi2", "m"]
+
+
+def angle(rng, known, depth=0):
+    kind = rng.random()
+    if depth > 3 or kind < 0.35:
+        return rng.choice([str(rng.randint(0, 9)), f"{rng.random() * 7:.4f}", ".5", "3.", "1e-1", "2.5E+0", "0"])
+    if kind < 0.55:
+        return rng.choice(["pi", "pi", *known])
+    if kind < 0.65:
+        return "-" + angle(rng, known, depth + 1)
+    if kind < 0.75:
+        return f"({angle(rng, known, depth + 1)})"
+    if kind < 0.85:
+        of = rng.choice(["sin", "cos", "tan", "exp", "ln", "sqrt"])
+        return f"{of}({rng.choice(['2', '0.3', 'pi/4', '1+1/3'])})" if of in ("ln", "sqrt", "exp", "tan") else f"{of}({angle(rng, known, depth + 1)})"
+    op = rng.choice("+-*/^")
+    right = rng.choice(["2", "3", "pi", "1.5"]) if op in "/^" else angle(rng, known, depth + 1)
+    left = rng.choice(["2", "pi", "0.7", "(1+2)", "2^2", "2*3"]) if op == "^" else angle(rng, known, depth + 1)
+    space = rng.choice(["", " "])
+    return left + space + op + space + right
+
+
+def given(rng, count, known):
+    return f"({', '.join(angle(rng, known) for _ in range(count))})" if count else rng.choice(["", "", "()"])
+
+
+class Circuit:
+    def __init__(self, rng):
+        self.rng, self.gates, names = rng, dict(ALWAYS), rng.sample(NAMES, len(NAMES))
+        self.lines = ["OPENQASM 2.0;"] if rng.random() < 0.95 else [";"]
+        if rng.random() < 0.92:
+            self.lines.append('include "qelib1.inc";')
+            self.gates |= GATES
+        self.own(names)
+        self.quantum = {names.pop(): rng.randint(1, 3) for _ in range(rng.randint(1, 3))}
+        self.classical = {names.pop(): rng.randint(1, 3) for _ in range(rng.choice([0, 1, 1, 2, 3]))}
+        registers = [f"qreg {n}[{s}];" for n, s in self.quantum.items()] + [f"creg {n}[{s}];" for n, s in self.classical.items()]
+        rng.shuffle(registers)
+        self.lines += registers
+        for _ in range(rng.choice([1, 4, 10, 20])):
+            self.lines.append(self.step())
+        if self.classical and rng.random() < 0.7:
+            self.lines += [self.look() for _ in range(3)]
+
+    def own(self, names):
+        rng = self.rng
+        for number in range(rng.choice([0, 0, 1, 2, 4])):
+            name, wires, angles = f"{rng.choice('gmz')}{number}_", rng.sample(["a", "b", "x1", "tgt"], rng.randint(1, 4)), rng.sample(["theta", "phi", "k"], rng.randint(0, 3))
+            body = []
+            for _ in range(rng.randint(0, 5)):
+                fits = [g for g, (_, size) in self.gates.items() if size <= len(wires)]
+                use = rng.choice(fits)
+                body.append(f"{use}{given(rng, self.gates[use][0], angles)} {','.join(rng.sample(wires, self.gates[use][1]))};" if rng.random() < 0.93 else f"barrier {','.join(wires)};")
+            head = f"({','.join(angles)})" if angles else rng.choice(["", "()"])
+            self.lines.append(f"gate {name}{head} {','.join(wires)} {{ {' '.join(body)} }}")
+            self.gates[name] = (len(angles), len(wires))
+        if rng.random() < 0.1:
+            self.lines.append("opaque magic(alpha) a, b;")
+
+    def one(self, registers):
+        name = self.rng.choice(list(registers))
+        return f"{name}[{self.rng.randrange(registers[name])}]"
+
+    def use(self):
+        rng = self.rng
+        every = [f"{n}[{i}]" for n, size in self.quantum.items() for i in range(size)]
+        name = rng.choice([g for g, (_, size) in self.gates.items() if size <= len(every)])
+        angles, count = self.gates[name]
+        wires = rng.sample(every, count)
+        if rng.random() < 0.2:  # whole registers: all of one size, and no single qubit out of them
+            size = rng.choice(list(self.quantum.values()))
+            whole = [n for n, s in self.quantum.items() if s == size]
+            rng.shuffle(whole)
+            whole = whole[:rng.randint(1, count)]
+            singles = [w for w in every if w.split("[")[0] not in whole]
+            if len(whole) + len(singles) >= count:
+                wires = whole + rng.sample(singles, count - len(whole))
+                rng.shuffle(wires)
+        return name + given(rng, angles, []) + " " + rng.choice([",", ", "]).join(wires) + ";"
+
+    def look(self):
+        pairs = [(q, c) for q, n in self.quantum.items() for c, m in self.classical.items() if n == m]
+        if pairs and self.rng.random() < 0.4:
+            return "measure {} -> {};".format(*self.rng.choice(pairs))
+        return f"measure {self.one(self.quantum)} -> {self.one(self.classical)};"
+
+    def step(self):
+        rng, kind = self.rng, self.rng.random()
+        if kind < 0.72 or (kind >= 0.82 and not self.classical):
+            return self.use()
+        if kind < 0.73:
+            q = self.one(self.quantum)
+            return rng.choice([";", "barrier ;", f"barrier {q},{q},;", f"U(2--1,+pi,-2^2,) {q},;", f"U(2^-1,2^3^2/500,1/2*3) {q};", "gate late{0} a, {{ }}".format(rng.randrange(10**9)), f"U(-pi^2,2-1-1,8/2/2) {q};"])
+        if kind < 0.77:
+            return f"reset {rng.choice([self.one(self.quantum), rng.choice(list(self.quantum))])};"
+        if kind < 0.82:
+            return f"barrier {','.join(rng.sample(list(self.quantum), rng.randint(1, len(self.quantum))))};"
+        if kind < 0.9:
+            return self.look()
+        name = rng.choice(list(self.classical))
+        return f"if({name}=={rng.randrange(2 ** self.classical[name] + 1)}) {rng.choice([self.use, self.use, self.look, lambda: f'reset {self.one(self.quantum)};'])()}"
+
+    def broken(self):
+        rng, q = self.rng, self.one(self.quantum)
+        name = q.split("[")[0]
+        gate = rng.choice(list(self.gates))
+        angles, wires = self.gates[gate]
+        return rng.choice([f"nogate {q};", f"U(0,0,0) {name}[{self.quantum[name]}];", f"CX {q},{q};", f"U(0,0) {q};", f"U(1,2,theta) {q};", "U(0,0,0) nowhere[0];", f"qreg {name}[2];",
+                           f"creg {name}[2];", f"measure {q} -> {q};", f"{gate}({','.join(['1'] * (angles + 1))}) {','.join([q] * wires)};", f"CX {name},{name};", f"gate {gate} a {{ }}",
+                           "gate twice a { nogate a; }", "gate twice a { U(0,0,0) b; }", "gate twice a,b { CX a,a; }", "gate twice a { measure a -> a; }", "gate twice a,a { }", f"if({name}==1) U(0,0,0) {q};",
+                           f"if(nothing==1) U(0,0,0) {q};", 'include "other.inc";', "qreg empty[0];", f"U(007,0,0) {q};", "qreg zeros[02];", "gate Big a { }", "qreg _z[1];", f"if({name}==0) barrier {q};",
+                           "gate twice(a) a { }", "gate twice { }", "gate twice a { ; }", 'include "qelib1.inc";', "OPENQASM 2.0;", f"U(1 2,0,0) {q};", f"U(sin 2,0,0) {q};", "opaque CX a;", "barrier nowhere;", "creg pi[1];", f"{gate} ;", "gate self a { self a; }", f"U(1/0,0,0) {q};", f"U(ln(0),0,0) {q};", f"U(0,0,sqrt(-1)) {q};"])
+
+
+def dressed(rng, lines):
+    """The same program with other spaces, line ends and comments."""
+    text = ""
+    for i, line in enumerate(lines):
+        if i and rng.random() < 0.1:
+            text += rng.choice(["// a comment; h q[0];\n", "\n\n", "\t"])
+        text += line + rng.choice(["\n"] * 8 + [" ", "\r\n", " // why\n"])
+    return text
+
+
+def damaged(rng, text):
+    at = rng.randrange(len(text))
+    return text[:at] + rng.choice(["", "(", ")", "[", "]", ";", ",", "1", "-", "q", "}", "\"", "/"]) + text[at + rng.randint(0, 1):]
+
+
+rng, count, folder = seeded.arguments()
+for i in range(count):
+    circuit, kind, name = Circuit(rng), rng.random(), "built"
+    if kind < 0.2:
+        circuit.lines.insert(rng.randint(2, len(circuit.lines)), circuit.broken())
+        name = "broken"
+    text = dressed(rng, circuit.lines)
+    if kind > 0.85:
+        text, name = damaged(rng, text), "damaged"
+    seeded.write(folder, f"{i:04d}-{name}", text, answer(text) + "\n")

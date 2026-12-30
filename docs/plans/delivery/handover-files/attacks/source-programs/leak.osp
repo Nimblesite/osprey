@@ -1,0 +1,4 @@
+type P = { a: string, a: int }
+fn get(p: P) -> int = p.a
+fn show(n: int) -> int = get(P { a: n })
+print("${show(4096)}")

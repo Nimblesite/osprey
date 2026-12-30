@@ -1,0 +1,18 @@
+module M {
+ export type T = Box { v: int } | No
+ export fn mk(n: int) -> T = Box { v: n }
+ export fn sh(t: T) -> string = match t { 
+  Box { v } => "${v}"
+  No => "n"
+ }
+}
+module N {
+ export type T = Box { v: string } | No
+ export fn mk(n: int) -> T = Box { v: "s${n}" }
+ export fn sh(t: T) -> string = match t { 
+  Box { v } => v
+  No => "n"
+ }
+}
+print(M::sh(M::mk(4096)))
+print(N::sh(N::mk(4)))

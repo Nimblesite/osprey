@@ -1,0 +1,8 @@
+type P = { a: string }
+module M {
+ export type P = { a: int }
+ export fn mk(n: int) -> P = P { a: n }
+}
+fn sh(p: P) -> string = p.a
+print("${M::mk(4096).a}")
+print(sh(P { a: "x" }))

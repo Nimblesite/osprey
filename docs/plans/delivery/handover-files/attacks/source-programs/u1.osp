@@ -1,0 +1,7 @@
+type A = Box { v: int } | NoA
+type B = Box { v: string } | NoB
+fn show(b: B) -> string = match b {
+ Box { v } => v
+ NoB => "none"
+}
+print(show(Box { v: 4096 }))

@@ -1,0 +1,7 @@
+type B = A { v: string } | NoB
+type A = { v: int }
+fn mk(n: int) -> B = A { v: "s${n}" }
+print(match mk(4096) { 
+ A { v } => v
+ NoB => "n"
+})

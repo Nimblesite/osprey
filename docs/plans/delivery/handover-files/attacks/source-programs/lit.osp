@@ -1,0 +1,2 @@
+let p = { a: 1, a: "x" }
+print(p.a)

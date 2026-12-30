@@ -1,0 +1,7 @@
+effect E { ask: fn(int) -> int }
+fn go() -> int !E = perform E.ask(3)
+let r = handle E
+ ask x => resume(4)
+ ask x => resume(5)
+in go()
+print("${r}")

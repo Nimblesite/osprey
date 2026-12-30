@@ -1,0 +1,5 @@
+type P = { a: string, a: int }
+fn mk(n: int) -> P = P { a: n }
+fn up(p: P) -> P = p { a: 5 }
+fn get(p: P) -> int = p.a
+print("${get(up(mk(4096)))}")

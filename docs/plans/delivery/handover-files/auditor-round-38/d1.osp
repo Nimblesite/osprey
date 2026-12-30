@@ -1,0 +1,11 @@
+fn cleaned(n) = try {
+    n
+} finally {
+    sleep(120)
+    print("cleaned")
+}
+fn text(r) = match r {
+    Success { value } => "${value}"
+    Error { message: DeadlineExceeded } => "late"
+}
+print(text(await(spawn(deadline: 60) cleaned(5))))

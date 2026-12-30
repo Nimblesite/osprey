@@ -1,0 +1,3 @@
+type P = { a: int, b: string }
+fn f(p: P) -> P = p { b: "x", b: "y" }
+print(f(P { a: 1, b: "z" }).b)

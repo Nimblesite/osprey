@@ -1,0 +1,69 @@
+#!/usr/bin/env python3
+"""batch READER [SEED COUNT]: every check in recorded/ against what jq 1.7.1 said ([DEEZL-RECORDED]), or COUNT new programs against the jq
+that is installed. See oracle.py for where the answers come from.
+
+gaps.json lists the programs that are known to differ, with the reason. One that no longer differs has to leave the list.
+Prints each failure and ends with 1 when there is any.
+"""
+import glob
+import json
+import os
+import re
+import sys
+import tempfile
+from concurrent.futures import ThreadPoolExecutor
+
+here = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, here)
+import programs
+from oracle import REFUSED, answer, told
+
+REFUSAL = re.compile(r"Line \d+(, column|: .* is not defined)|Cannot use .* as object key|Invalid escape")
+SHOWN = 12
+
+
+def ours(reader, folder, number, check):
+    program, given, flags, right = check
+    path = os.path.join(folder, str(number))
+    with open(path, "wb") as file:
+        file.write(program.encode("utf-8", "surrogateescape"))
+    said = told([reader, path, *flags], given)[0]
+    os.remove(path)
+    if said is None:
+        return "it does not end"
+    return REFUSED if right == REFUSED and REFUSAL.match(said) else said
+
+
+def recorded():
+    return [json.loads(line) for path in sorted(glob.glob(os.path.join(here, "recorded", "*.jsonl"))) for line in open(path, encoding="utf-8")]
+
+
+def gaps():
+    with open(os.path.join(here, "gaps.json"), encoding="utf-8") as file:
+        return {program for programs in json.load(file).values() for program in programs}
+
+
+def made(seed, count):
+    """Programs that no one has seen, with what jq says about each now."""
+    every = [(program, given, ["-c"]) for program, given in programs.made(seed, count)]
+    with ThreadPoolExecutor(2) as pool:
+        answers = list(pool.map(lambda one: answer(*one), every))
+    return [(*one, said) for one, said in zip(every, answers) if said is not None]
+
+
+def main():
+    reader = os.path.abspath(sys.argv[1])
+    checks = made(*map(int, sys.argv[2:4])) if len(sys.argv) > 3 else recorded()
+    known = {} if len(sys.argv) > 3 else gaps()
+    with tempfile.TemporaryDirectory() as folder, ThreadPoolExecutor(2) as pool:
+        answers = list(pool.map(lambda pair: ours(reader, folder, *pair), enumerate(checks)))
+    wrong = [(check, said) for check, said in zip(checks, answers) if said != check[3]]
+    failures = [f"{check[0]!r} <- {check[1]!r} {check[2]}\n  jq    {check[3]!r}\n  Deezl {said!r}" for check, said in wrong if check[0] not in known]
+    closed = set(known) - {check[0] for check, _ in wrong}
+    failures += [f"no longer a gap, take it out of gaps.json: {program!r}" for program in sorted(closed)]
+    print("\n".join(failures[:SHOWN]))
+    print(f"{len(checks)} checks, {len(failures)} failed")
+    return 1 if failures or not checks else 0
+
+
+sys.exit(main())

@@ -1,0 +1,3 @@
+fn f(a: int) -> int = a
+fn f(a: int) -> string = "s${a}"
+print("${f(4096)}")

@@ -1,0 +1,3 @@
+fn mk(n: int) = { "a": n }
+fn f(xs: List<{ a: string, a : int }>) -> int = 3
+print("x")

@@ -1,0 +1,563 @@
+diff --git a/.github/workflows/ci.yml b/.github/workflows/ci.yml
+index 34c5a262..1b663d5f 100644
+--- a/.github/workflows/ci.yml
++++ b/.github/workflows/ci.yml
+@@ -965,7 +965,7 @@ jobs:
+           - part: Lean speed gate
+           - part: error model and tic-tac-toe
+           - part: emitted IR (ARC)
+-            gates: _test_gate_arc-ir-lean _audit_arc-counters _audit_arc-step
++            gates: _test_gate_arc-ir-lean _audit_arc-counters _audit_arc-step _audit_arc-reclaim
+           - part: emitted IR (ownership runtime, host rules, safety)
+             gates: _test_gate_ownership-runtime-ir-lean _test_gate_host-rules-ir-lean _test_gate_safety-ir-lean _test_gate_try-finally-ir-lean _audit_try-finally-gc
+           - part: emitted IR (ownership)
+diff --git a/scripts/make/proof.mk b/scripts/make/proof.mk
+index 5b41f4f1..fe8846b3 100644
+--- a/scripts/make/proof.mk
++++ b/scripts/make/proof.mk
+@@ -342,7 +342,7 @@ IR_LEAN_GATES := ir-lean arc-ir-lean ownership-runtime-ir-lean host-rules-ir-lea
+ # The try-finally and deadline gates prove the garbage-collected build of their programs too. Each build is a module of the same
+ # name in a folder of its own, so the guard questions those proofs apart. The ARC gate proves a second module, the
+ # counters of live objects, which the guard questions apart too.
+-PROOF_GC_AUDITS := _audit_try-finally-gc _audit_deadline-gc _audit_arc-counters _audit_arc-step _audit_deadline-release-calls
++PROOF_GC_AUDITS := _audit_try-finally-gc _audit_deadline-gc _audit_arc-counters _audit_arc-step _audit_deadline-release-calls _audit_arc-reclaim
+ # The slowest gates refuse their broken compilers in another CI job, so that each job stays under 15 minutes [CI-PHASES].
+ PROOF_MUTANT_TARGETS := _test_mutants_ir-lean _test_mutants_arc-codegen-ir-lean
+ .PHONY: $(IR_LEAN_GATES:%=_test_gate_%) $(PROOF_GC_AUDITS) $(PROOF_MUTANT_TARGETS)
+@@ -430,6 +430,8 @@ _audit_arc-step: _test_gate_arc-ir-lean
+ 	$(call with_proofs,arc-ir-lean/emitted)/proof-guard.sh --audit _audit_arc-step EmittedArcStep
+ _audit_deadline-release-calls: _test_gate_deadline-release-ir-lean
+ 	$(call with_proofs,deadline-release-ir-lean/emitted)/proof-guard.sh --audit _audit_deadline-release-calls EmittedDeadlineCallsRt
++_audit_arc-reclaim: _test_gate_arc-ir-lean
++	$(call with_proofs,arc-ir-lean/emitted)/proof-guard.sh --audit _audit_arc-reclaim EmittedArcReclaimStep
+ _audit_arc-counters: _test_gate_arc-ir-lean
+ 	$(call with_proofs,arc-ir-lean/emitted)/proof-guard.sh --audit _audit_arc-counters EmittedArcCounters
+ _audit_deadline-gc: _test_gate_deadline-ir-lean
+diff --git a/scripts/proof/arc-ir-lean.sh b/scripts/proof/arc-ir-lean.sh
+index bf14e0fb..e2716799 100755
+--- a/scripts/proof/arc-ir-lean.sh
++++ b/scripts/proof/arc-ir-lean.sh
+@@ -66,6 +66,12 @@ runtime_ir "$cc" "$out/shipped.ll" bin/memory_arc.o
+ translate "$out/step.ll" "$out/emitted" EmittedArcStep
+ grep -m1 'Translated 2 of 2' "$out/emitted/EmittedArcStep.lean"
+ prove_module "$out/emitted" EmittedArcCount
++# [IR-LEAN-ARC] The reclaim AS SHIPPED, from the same IR.
++"$mlir_bin/llvm-extract" -S --func=arc_release_zero_locked "$out/shipped.ll" \
++  | sed -E 's/, !tbaa ![0-9]+//' > "$out/reclaim.ll"
++translate "$out/reclaim.ll" "$out/emitted" EmittedArcReclaimStep
++grep -m1 'Translated 1 of 1' "$out/emitted/EmittedArcReclaimStep.lean"
++prove_module "$out/emitted" EmittedArcReclaim
+ translate "$out/counters.ll" "$out/emitted" EmittedArcCounters
+ grep -m1 'Translated 2 of 2' "$out/emitted/EmittedArcCounters.lean"
+ prove_module "$out/emitted" EmittedArcLiveCounters
+@@ -91,10 +97,10 @@ done
+ for name in retain_shared retain_body_shared retain_body_is_retain drop_shared drop_hdr_shared every_trace; do
+   spawn export_and_replay EmittedArcRuntime "$name" "propext"
+ done
+-for name in let_go_parked let_go_immortal let_go_last hold_parked hold_immortal hold_largest; do
+-  spawn export_and_replay EmittedArcCount "$name" "none"
++for name in raw_freed_once string_freed_once; do
++  spawn export_and_replay EmittedArcReclaim "$name" "none"
+ done
+-for name in let_go_shared hold_counted; do
++for name in every_sequence never_reclaimed_past_the_limit; do
+   spawn export_and_replay EmittedArcCount "$name" "propext"
+ done
+ # The counters, for every word and every order of calls.
+@@ -159,6 +165,11 @@ subject=(step EmittedArcStep EmittedArcCount)
+ reject shipped-frees-early '/define .*@arc_let_go\(/,/^}/ s/icmp eq i32 (%[0-9]+), 1$/icmp eq i32 \1, 2/' let_go_last
+ reject shipped-no-pin 's/select i1 (%[0-9]+), i32 -1, i32 (%[0-9]+)/select i1 \1, i32 \2, i32 -1/' hold_largest
+ 
++# The shipped reclaim: a block handed back although the pool kept it, and one never handed back.
++subject=(reclaim EmittedArcReclaimStep EmittedArcReclaim)
++reject freed-twice '/call fastcc i32 @arc_pool_keep/{n;s/icmp eq i32 (%[0-9]+), 0/icmp ne i32 \1, 2/}' raw_freed_once string_freed_once
++reject never-freed '/call fastcc void @arc_return_block/d' raw_freed_once string_freed_once
++
+ subject=(counters EmittedArcCounters EmittedArcLiveCounters)
+ # 10. Bytes rounded down when a block is freed (the counter of live bytes never returns to zero).
+ reject freed-bytes-rounded 's/= sub i64 (%[0-9]+), %0/= sub i64 \1, 8/' dec_exact
+diff --git a/scripts/proof/ir-import.sh b/scripts/proof/ir-import.sh
+index d255a689..87256ebd 100644
+--- a/scripts/proof/ir-import.sh
++++ b/scripts/proof/ir-import.sh
+@@ -92,7 +92,20 @@ spell_promises() {
+         answers = given[1]; from = given[2]; to = given[3]
+       }
+     }
+-    / call .*[ ]range\(/ || / call range\(/ { refuse("a range on the answer of a call") }
++    # `freeze` answers its word, or some word of its own for a poisoned one. `add 0` answers the same word and stays
++    # poisoned, so a run that would need the choice faults: no theorem can rest on it.
++    / = freeze i[0-9]+ %/ {
++      type = $4; frozen = $5
++      print "  " $1 " = add " type " " frozen ", 0"
++      next
++    }
++    / call .*[ ]range\(/ || / call range\(/ {
++      if ($2 != "=" || $0 !~ /[ ]range\(i[0-9]+ -?[0-9]+, -?[0-9]+\) /) refuse("a range on the answer of a call that is not one pair of integers")
++      match($0, /[ ]range\([^)]*\)/); inner = substr($0, RSTART + 7, RLENGTH - 8); split(inner, given, /,? /)
++      name = $1; kept = "%osprey.called." FNR; sub(/[ ]range\([^)]*\)/, ""); sub(/%[^ ]+ = /, kept " = "); print
++      mark(name, "range", given[1], kept, ", " given[1] " " given[2] ", " given[1] " " given[3])
++      next
++    }
+     /^  ret / && answers != "" {
+       kept = "%osprey.answer." FNR; sub(/,$/, "", $3)
+       mark(kept, "range", answers, $3, ", " answers " " from ", " answers " " to)
+diff --git a/scripts/proof/proof-guard/manifest.txt b/scripts/proof/proof-guard/manifest.txt
+index 193aa116..9d0b59d4 100644
+--- a/scripts/proof/proof-guard/manifest.txt
++++ b/scripts/proof/proof-guard/manifest.txt
+@@ -36,6 +36,7 @@ src/toolchain/benchmarks/proof/tools/EmittedOwnership.lean | proof | scripts/pro
+ src/toolchain/benchmarks/proof/tools/EmittedOwnershipStrings.lean | proof | scripts/proof/ir-lean.sh | _test_gate_ir-lean
+ src/toolchain/benchmarks/proof/tools/OwnershipRecord.lean | proof | scripts/proof/ir-lean.sh | _test_gate_ir-lean
+ src/toolchain/benchmarks/proof/tools/EmittedArcCount.lean | proof | scripts/proof/arc-ir-lean.sh | _audit_arc-step
++src/toolchain/benchmarks/proof/tools/EmittedArcReclaim.lean | proof | scripts/proof/arc-ir-lean.sh | _audit_arc-reclaim
+ src/toolchain/benchmarks/proof/tools/EmittedArcRuntime.lean | proof | scripts/proof/arc-ir-lean.sh | _test_gate_arc-ir-lean
+ src/toolchain/benchmarks/proof/tools/EmittedArcLiveCounters.lean | proof | scripts/proof/arc-ir-lean.sh | _audit_arc-counters
+ src/toolchain/benchmarks/proof/tools/EmittedArcCodegen.lean | proof | scripts/proof/arc-codegen-ir-lean.sh | _test_gate_arc-codegen-ir-lean
+diff --git a/scripts/proof/proof-guard/owed.txt b/scripts/proof/proof-guard/owed.txt
+index 3f0904eb..b7071283 100644
+--- a/scripts/proof/proof-guard/owed.txt
++++ b/scripts/proof/proof-guard/owed.txt
+@@ -56,4 +56,4 @@ interval-builtins | src/osprey/packages/bounded/src/builtins.ospml | For every t
+ interval-narrowing | src/osprey/packages/bounded/src/narrow.ospml | A comparison, true or false, leaves both names every number that can satisfy it.
+ 
+ # The count on an ARC block.
+-arc-count | src/toolchain/compiler/runtime/memory_arc.c | For every number of owners up to 2147483647 and every sequence of retains and drops, the count reclaims the block at exactly the last drop and never writes a parked or immortal one; one owner more pins it for good. (ArcCountProofs.lean covers the generated decisions only: a change to the hand-written C that calls them passes it.)
++arc-count | src/toolchain/compiler/runtime/memory_arc.c | For every number of owners up to 2147483647 and every sequence of retains and drops, the count reclaims the block at exactly the last drop and never writes a parked or immortal one; one owner more pins it for good. (EmittedArcCount.lean: every_sequence, about the compiled count functions.)
+diff --git a/src/toolchain/benchmarks/proof/tools/ArcCountProofs.lean b/src/toolchain/benchmarks/proof/tools/ArcCountProofs.lean
+index 7a3b7d3a..5cfb0298 100644
+--- a/src/toolchain/benchmarks/proof/tools/ArcCountProofs.lean
++++ b/src/toolchain/benchmarks/proof/tools/ArcCountProofs.lean
+@@ -1,98 +1,22 @@
+ import arc_count
+ 
+ /-!
+-  What the ARC count decisions of `src/toolchain/compiler/runtime/arc_count.lean`, the file the runtime's C is
+-  generated from, do over every sequence of retains and drops of one block. Up to `2147483647` owners the block
+-  is reclaimed at exactly the last drop. One owner more and it is pinned: never reclaimed, so never early.
++  The count decisions of `src/toolchain/compiler/runtime/arc_count.lean`, the file the runtime's C is
++  generated from: what they answer fits the header. What the compiled count functions do over any sequence
++  of calls is `EmittedArcCount.lean`'s.
+ 
+-  THEY DO NOT COVER THE C THAT CALLS THE DECISIONS: `real` is this file's own account of that order, and
+-  changing the C leaves every theorem here passing. Not proved here: the C that loads and stores the count, the reclaim, the registry and the lock; the generator
+-  that writes the C (`osprey-lean/tests/c_target.rs` compares it with Lean's meaning on chosen inputs).
++  Not proved here: the C that calls them; the generator that writes the C.
+ -/
+ 
+ namespace runtime.ArcCountProofs
+ open runtime.ArcCount
+ 
+-inductive Op where
+-  | retain
+-  | drop
+-
+-/-- What happens to a block: still owned, reclaimed with these calls left over, or immortal. -/
+-inductive End where
+-  | owned (rc : Int64)
+-  | reclaimed (left : List Op)
+-  | immortal
+-
+-/-- The shipped decisions, one call after another, up to the reclaim. -/
+-def real (rc : Int64) : List Op → End
+-  | [] => if rc < 0 then .immortal else .owned rc
+-  | .retain :: rest => real (dup rc) rest
+-  | .drop :: rest => if frees rc then .reclaimed rest else real (drop rc) rest
+-
+-/-- The claim, on unbounded owners. One owner more than the header can hold pins the block for good. -/
+-def wanted (n : Nat) : List Op → End
+-  | [] => .owned (Int64.ofNat n)
+-  | .retain :: rest => if n = 2147483647 then .immortal else wanted (n + 1) rest
+-  | .drop :: rest => if n = 1 then .reclaimed rest else wanted (n - 1) rest
+-
+-theorem immortal_stays (ops : List Op) : real (-1) ops = .immortal := by
+-  induction ops with
+-  | nil => rfl
+-  | cons op rest ih =>
+-    cases op
+-    · show real (dup (-1)) rest = _
+-      rw [show dup (-1) = -1 by decide]; exact ih
+-    · show (if frees (-1) then _ else real (drop (-1)) rest) = _
+-      rw [show frees (-1) = false by decide, show drop (-1) = -1 by decide]; exact ih
+-
+-private theorem word (n : Nat) (h : n ≤ 2147483647) : (Int64.ofNat n).toInt = (n : Int) := by
+-  rw [← Int64.ofInt_eq_ofNat, Int64.toInt_ofInt_of_le] <;> omega
+-
+-/-- For every number of owners the header can hold and every sequence of retains and drops. -/
+-theorem every_sequence (ops : List Op) : ∀ n : Nat, 1 ≤ n → n ≤ 2147483647 →
+-    real (Int64.ofNat n) ops = wanted n ops := by
+-  induction ops with
+-  | nil =>
+-    intro n h1 h2
+-    have : ¬ Int64.ofNat n < 0 := by
+-      rw [Int64.lt_iff_toInt_lt, word n h2]; simp
+-    simp [real, wanted, this]
+-  | cons op rest ih =>
+-    intro n h1 h2
+-    have pos : ¬ Int64.ofNat n ≤ 0 := by
+-      rw [Int64.le_iff_toInt_le, word n h2]; simp; omega
+-    have top : (Int64.ofNat n = 2147483647) ↔ n = 2147483647 := by
+-      rw [← Int64.toInt_inj, word n h2]
+-      show (n : Int) = 2147483647 ↔ _; omega
+-    have one : (Int64.ofNat n = 1) ↔ n = 1 := by
+-      rw [← Int64.toInt_inj, word n h2]
+-      show (n : Int) = 1 ↔ _; omega
+-    cases op
+-    · show real (dup (Int64.ofNat n)) rest = _
+-      by_cases big : n = 2147483647
+-      · have : dup (Int64.ofNat n) = -1 := by simp [dup, top.mpr big]
+-        rw [this, immortal_stays]; simp [wanted, big]
+-      · have : dup (Int64.ofNat n) = Int64.ofNat (n + 1) := by
+-          simp [dup, pos, mt top.mp big, Int64.ofNat_add]
+-        rw [this, ih (n + 1) (by omega) (by omega)]; simp [wanted, big]
+-    · show (if frees (Int64.ofNat n) then _ else real (drop (Int64.ofNat n)) rest) = _
+-      by_cases last : n = 1
+-      · simp [frees, wanted, last]
+-      · have no : frees (Int64.ofNat n) = false := by simp [frees, mt one.mp last]
+-        have less : drop (Int64.ofNat n) = Int64.ofNat (n - 1) := by
+-          have split : n = (n - 1) + 1 := by omega
+-          have back : Int64.ofNat n = Int64.ofNat (n - 1) + 1 := by
+-            conv => lhs; rw [split, Int64.ofNat_add]
+-            rfl
+-          unfold drop; rw [if_neg pos, back, Int64.add_sub_cancel]
+-        rw [no, less, ih (n - 1) (by omega) (by omega)]; simp [wanted, last]
+-
+-
+ private theorem narrows (y : Int64) (low : -2147483648 ≤ y.toInt) (high : y.toInt < 2147483648) :
+     y.toInt32.toInt64 = y := by
+   rw [← Int64.toInt_inj, Int32.toInt_toInt64, Int64.toInt_toInt32, Int.bmod_eq_of_le] <;> omega
+ 
+-/-- What C stores fits the 32-bit header word, so narrowing it changes nothing. -/
++/-- If this is false, a block with many owners is stored with a garbled count and is freed while something
++    still uses it: every count the decisions answer fits the header's 32-bit word. -/
+ theorem fits_header (rc : Int32) :
+     (dup rc.toInt64).toInt32.toInt64 = dup rc.toInt64 ∧ (drop rc.toInt64).toInt32.toInt64 = drop rc.toInt64 := by
+   have l := Int32.le_toInt rc
+@@ -124,13 +48,4 @@ theorem fits_header (rc : Int32) :
+       rw [Int64.toInt_sub, w, o, Int.bmod_eq_of_le] <;> omega
+     exact narrows _ (by omega) (by omega)
+ 
+-/-- An uncounted block is left exactly as it was, so C need not write it. -/
+-theorem uncounted_untouched (rc : Int64) (h : counted rc = false) :
+-    dup rc = rc ∧ drop rc = rc ∧ frees rc = false := by
+-  have low : rc ≤ 0 := by
+-    simp [counted] at h; exact h
+-  refine ⟨by simp [dup, low], by simp [drop, low], ?_⟩
+-  simp only [frees, beq_eq_false_iff_ne]
+-  intro one; subst one; exact absurd low (by decide)
+-
+ end runtime.ArcCountProofs
+diff --git a/src/toolchain/benchmarks/proof/tools/EmittedArcCount.lean b/src/toolchain/benchmarks/proof/tools/EmittedArcCount.lean
+index a9f1efdb..fa814eb5 100644
+--- a/src/toolchain/benchmarks/proof/tools/EmittedArcCount.lean
++++ b/src/toolchain/benchmarks/proof/tools/EmittedArcCount.lean
+@@ -33,20 +33,20 @@ attribute [local irreducible] asSigned unsigned keeps wrap signedAddFast
+ 
+ /-! ### `arc_let_go`: every count -/
+ 
+-theorem let_go_parked : after EmittedArcStep.«arc_let_go» 0 = .ok (.int 0, some (.int 0)) := by
++private theorem let_go_parked : after EmittedArcStep.«arc_let_go» 0 = .ok (.int 0, some (.int 0)) := by
+   kernel_rfl
+ 
+-theorem let_go_immortal (k : Nat) (hk : Nat.ble k 2147483647 = true) :
++private theorem let_go_immortal (k : Nat) (hk : Nat.ble k 2147483647 = true) :
+     after EmittedArcStep.«arc_let_go» (Int.negSucc k) = .ok (.int 0, some (.int (Int.negSucc k))) := by
+   conv => lhs; unfold after; arg 2; whnf
+   rw [asSigned_32_negSucc k hk]; kernel_rfl
+ 
+ /-- The last owner: the block is to be reclaimed. -/
+-theorem let_go_last : after EmittedArcStep.«arc_let_go» 1 = .ok (.int 1, some (.int 0)) := by
++private theorem let_go_last : after EmittedArcStep.«arc_let_go» 1 = .ok (.int 1, some (.int 0)) := by
+   kernel_rfl
+ 
+ /-- Any other owner left: one owner less and NOT reclaimed. -/
+-theorem let_go_shared {n : Nat} (fits : n + 2 < 2 ^ 31) :
++private theorem let_go_shared {n : Nat} (fits : n + 2 < 2 ^ 31) :
+     after EmittedArcStep.«arc_let_go» (.ofNat (n + 2)) = .ok (.int 0, some (.int (.ofNat (n + 1)))) := by
+   unfold after
+   run_to_word
+@@ -61,18 +61,18 @@ theorem let_go_shared {n : Nat} (fits : n + 2 < 2 ^ 31) :
+ 
+ /-! ### `arc_hold`: every count -/
+ 
+-theorem hold_parked : after EmittedArcStep.«arc_hold» 0 = .ok (.int 0, some (.int 0)) := by kernel_rfl
++private theorem hold_parked : after EmittedArcStep.«arc_hold» 0 = .ok (.int 0, some (.int 0)) := by kernel_rfl
+ 
+-theorem hold_immortal (k : Nat) (hk : Nat.ble k 2147483647 = true) :
++private theorem hold_immortal (k : Nat) (hk : Nat.ble k 2147483647 = true) :
+     after EmittedArcStep.«arc_hold» (Int.negSucc k) = .ok (.int 0, some (.int (Int.negSucc k))) := by
+   conv => lhs; unfold after; arg 2; whnf
+   rw [asSigned_32_negSucc k hk]; kernel_rfl
+ 
+ /-- The largest count pins the block. -/
+-theorem hold_largest : after EmittedArcStep.«arc_hold» 2147483647 = .ok (.int 0, some (.int (-1))) := by
++private theorem hold_largest : after EmittedArcStep.«arc_hold» 2147483647 = .ok (.int 0, some (.int (-1))) := by
+   kernel_rfl
+ 
+-theorem hold_counted {n : Nat} (fits : n + 2 < 2 ^ 31) :
++private theorem hold_counted {n : Nat} (fits : n + 2 < 2 ^ 31) :
+     after EmittedArcStep.«arc_hold» (.ofNat (n + 1)) = .ok (.int 0, some (.int (.ofNat (n + 2)))) := by
+   unfold after
+   run_to_word
+@@ -87,4 +87,115 @@ theorem hold_counted {n : Nat} (fits : n + 2 < 2 ^ 31) :
+   rw [one_more_wraps fits]
+   kernel_rfl
+ 
++/-! ### Any sequence of retains and releases -/
++
++inductive Call where
++  | retain
++  | release
++  deriving DecidableEq
++
++/-- The compiled functions, one call after another on the word the last one left. Every answer of 1 from
++    `arc_let_go` is one reclaim; the second number counts them. -/
++def compiled : List Call → Int → Nat → Option (Int × Nat)
++  | [], rc, reclaims => some (rc, reclaims)
++  | .retain :: rest, rc, reclaims =>
++    match after EmittedArcStep.«arc_hold» rc with
++    | .ok (_, some (.int left)) => compiled rest left reclaims
++    | _ => none
++  | .release :: rest, rc, reclaims =>
++    match after EmittedArcStep.«arc_let_go» rc with
++    | .ok (.int said, some (.int left)) => compiled rest left (if said = 1 then reclaims + 1 else reclaims)
++    | _ => none
++
++/-- Plain counting: somewhere in the sequence the releases have caught up with the `n` owners it started with
++    and every retain so far. -/
++def allLetGo (calls : List Call) (n : Nat) : Bool :=
++  (List.range (calls.length + 1)).any fun upTo =>
++    decide (n + (calls.take upTo).count .retain ≤ (calls.take upTo).count .release)
++
++private theorem gone (calls : List Call) : allLetGo calls 0 = true :=
++  List.any_eq_true.mpr ⟨0, List.mem_range.mpr (Nat.succ_pos _), by simp⟩
++
++private theorem after_call (call : Call) (rest : List Call) (n m : Nat) (held : 0 < n)
++    (step : ∀ r d : Nat, (n + (r + [call].count .retain) ≤ d + [call].count .release) = (m + r ≤ d)) :
++    allLetGo (call :: rest) n = allLetGo rest m := by
++  have first : decide (n + ([] : List Call).count .retain ≤ ([] : List Call).count .release) = false := by
++    simp; omega
++  unfold allLetGo
++  rw [List.length_cons, List.range_succ_eq_map, List.any_cons, List.any_map, List.take_zero, first, Bool.false_or]
++  congr 1
++  funext upTo
++  have split : ∀ c : Call, (call :: rest.take upTo).count c = (rest.take upTo).count c + [call].count c := by
++    intro c; rw [← List.singleton_append, List.count_append, Nat.add_comm]
++  simp only [Function.comp, Nat.succ_eq_add_one, List.take_succ_cons, split, step]
++
++private theorem dead (calls : List Call) : ∀ reclaims, compiled calls 0 reclaims = some (0, reclaims) := by
++  induction calls with
++  | nil => intro _; rfl
++  | cons call rest ih =>
++    intro reclaims
++    cases call
++    · simp only [compiled, hold_parked]; exact ih reclaims
++    · simp only [compiled, let_go_parked]; exact ih reclaims
++
++private theorem pinned (calls : List Call) : ∀ reclaims, compiled calls (-1) reclaims = some (-1, reclaims) := by
++  have hold : after EmittedArcStep.«arc_hold» (-1) = .ok (.int 0, some (.int (-1))) := hold_immortal 0 rfl
++  have letGo : after EmittedArcStep.«arc_let_go» (-1) = .ok (.int 0, some (.int (-1))) := let_go_immortal 0 rfl
++  induction calls with
++  | nil => intro _; rfl
++  | cons call rest ih =>
++    intro reclaims
++    cases call
++    · simp only [compiled, hold]; exact ih reclaims
++    · simp only [compiled, letGo]; exact ih reclaims
++
++private theorem counted (calls : List Call) : ∀ n reclaims : Nat, 0 < n → n + calls.count .retain ≤ 2147483647 →
++    (compiled calls (.ofNat n) reclaims).map Prod.snd
++      = some (reclaims + if allLetGo calls n then 1 else 0) := by
++  induction calls with
++  | nil =>
++    intro n reclaims held _
++    have none : allLetGo [] n = false := by simp [allLetGo]; omega
++    simp [compiled, none]
++  | cons call rest ih =>
++    intro n reclaims held fits
++    obtain ⟨k, rfl⟩ : ∃ k, n = k + 1 := ⟨n - 1, by omega⟩
++    cases call
++    · rw [List.count_cons_self] at fits
++      rw [after_call .retain rest (k + 1) (k + 2) held (by intro r d; simp; omega)]
++      by_cases full : k + 1 = 2147483647
++      · omega
++      · have room : k + 2 < 2 ^ 31 := by omega
++        simp only [compiled, hold_counted room]
++        exact ih (k + 2) reclaims (by omega) (by omega)
++    · rw [List.count_cons_of_ne (by decide)] at fits
++      rw [after_call .release rest (k + 1) k held (by intro r d; simp; omega)]
++      cases k with
++      | zero =>
++        have last : after EmittedArcStep.«arc_let_go» (.ofNat (0 + 1)) = .ok (.int 1, some (.int 0)) := let_go_last
++        simp only [compiled, last, dead, gone, if_true]
++        rfl
++      | succ m =>
++        have room : m + 2 < 2 ^ 31 := by omega
++        have quiet : ¬((0 : Int) = 1) := by decide
++        simp only [compiled, let_go_shared room, if_neg quiet]
++        exact ih (m + 1) reclaims (by omega) (by omega)
++
++/-- If this is false, a value is freed while something still uses it, freed twice, or never freed.
++
++    From `n` owners, for every sequence of retains and releases that never has more than `2147483647`
++    owners: the compiled functions reclaim the block once if the releases ever catch up with `n` plus the
++    retains, and not at all otherwise. It holds for every prefix too, so never before that point. -/
++theorem every_sequence (n : Nat) (calls : List Call) (held : 0 < n)
++    (fits : n + calls.count .retain ≤ 2147483647) :
++    (compiled calls (.ofNat n) 0).map Prod.snd = some (if allLetGo calls n then 1 else 0) := by
++  rw [counted calls n 0 held fits, Nat.zero_add]
++
++/-- If this is false, a value that once had more than `2147483647` owners is freed while still in use: the
++    retain past that many pins it, and no sequence of calls reclaims it afterwards. -/
++theorem never_reclaimed_past_the_limit (calls : List Call) :
++    (compiled (.retain :: calls) 2147483647 0).map Prod.snd = some 0 := by
++  simp only [compiled, hold_largest, pinned]
++  rfl
++
+ end EmittedArcCount
+diff --git a/src/toolchain/benchmarks/proof/tools/EmittedArcReclaim.lean b/src/toolchain/benchmarks/proof/tools/EmittedArcReclaim.lean
+new file mode 100644
+index 00000000..6fd1a69f
+--- /dev/null
++++ b/src/toolchain/benchmarks/proof/tools/EmittedArcReclaim.lean
+@@ -0,0 +1,90 @@
++/- [IR-LEAN-ARC] [GC-ARC-PERCEUS] The reclaim of a block that owns no other block, AS SHIPPED:
++   `arc_release_zero_locked` of `src/toolchain/compiler/runtime/memory_arc.c` compiled with the command that
++   builds `bin/memory_arc.o`, inlining ON. `EmittedArcReclaimStep` is generated on every run by
++   `scripts/proof/arc-ir-lean.sh`.
++
++   Proved, for a raw block and a string (layout words 0 and 7), of any size, with objects counted or not,
++   and whatever the recycling pool answers: the block is offered to the pool exactly once, handed back to the
++   allocator exactly when the pool refuses it (once) and never otherwise, its count is left at 0, and no other
++   block is touched.
++
++   NOT COVERED: every other layout word, so every block that owns blocks; `OSPREY_ARC_DEBUG` scribbling (`g_scribble_frees`); what `arc_pool_keep`
++   and `arc_return_block` do with the block (here they are only counted); who calls the reclaim; threads.
++   The Linux and Windows archives are built with GCC and the macOS ones with Apple clang: nothing here is about
++   those.
++
++   TRUSTED, NOT PROVED: `LlvmSubset` and `ir_lean`, the translator from IR to Lean. -/
++import LlvmSubset
++import LlvmSubset.Counts
++import EmittedArcReclaimStep
++
++namespace EmittedArcReclaim
++open LlvmSubset
++
++/-- One module global: `size` bytes holding `word`. -/
++def held (size : Nat) (word : Val) : Blk := ⟨true, false, size, 0, [(0, word)], .global, 1, false, [(0, size)]⟩
++
++/-- The worklist's block, and the block that counts what the reclaim asks of the pool and the allocator. -/
++def listAt : Nat := 7
++def bodyAt : Nat := 8
++def tally : Nat := 9
++
++/-- The heap when the last owner has let go: the seven globals in `ir_lean`'s order (live, live bytes, scribble,
++    track, worklist top, worklist, worklist capacity), an empty worklist of one slot, the block with header
++    layout `layout`, count 0 and `size`, and the tally at zero. -/
++def dying (track : Bool) (live bytes layout size : Int) : St :=
++  { St.empty with
++    mem :=
++      [held 8 (.int live), held 8 (.int bytes), held 4 (.int 0), held 1 (.int (if track then 1 else 0)),
++       held 8 (.int 0), held 8 (.ptr listAt 0), held 8 (.int 1),
++       ⟨true, true, 8, 0, [], .raw, 1, false, []⟩,
++       ⟨true, true, 32, 0, [(0, .int layout), (8, .int 0), (12, .int size)], .raw, 1, false, [(0, 8), (8, 4), (12, 4)]⟩,
++       ⟨true, true, 16, 0, [(0, .int 0), (8, .int 0)], .raw, 1, false, [(0, 8), (8, 8)]⟩] }
++
++def count (off : Nat) : M Unit := do
++  match (← loadAt (.int 64) (.ptr tally off)) with
++  | .int n => storeAt (.int 64) (.int (n + 1)) (.ptr tally off)
++  | _ => fault .badPointer
++
++/-- The pool answers `kept`; it and the allocator are counted, and only for this block. Nothing else may be
++    called. -/
++def callee (kept : Bool) : CallFn := fun index args =>
++  if index = EmittedArcReclaimStep.«arc_pool_keep» then
++    match args with
++    | [.ptr 8 16, _] => do count 0; pure (.int (if kept then 1 else 0))
++    | _ => fault .badArguments
++  else if index = EmittedArcReclaimStep.«arc_return_block» then
++    match args with
++    | [.ptr 8 16] => do count 8; pure (.int 0)
++    | _ => fault .badArguments
++  else fault .noFunction
++
++def reclaim (kept : Bool) : M Val :=
++  match EmittedArcReclaimStep.module.funcs[EmittedArcReclaimStep.«arc_release_zero_locked»]? with
++  | some ⟨entry :: rest⟩ =>
++    runBlocks (callee kept) 8 ⟨entry :: rest⟩ 16 entry (entry.params.zip [.ptr bodyAt 16])
++  | _ => fault .noFunction
++
++/-- Offers to the pool, hand-backs to the allocator, the block's count and the worklist's length afterwards. -/
++def outcome (kept : Bool) (start : St) : Except Fault (Option Val × Option Val × Option Val × Option Val) :=
++  (reclaim kept start).map fun (_, s) =>
++    ((s.mem[tally]?).bind (·.cells.lookup 0), (s.mem[tally]?).bind (·.cells.lookup 8),
++     (s.mem[bodyAt]?).bind (·.cells.lookup 8), (s.mem[4]?).bind (·.cells.lookup 0))
++
++/-- Once to the pool; to the allocator exactly when the pool refused. -/
++def freedOnce (kept : Bool) : Except Fault (Option Val × Option Val × Option Val × Option Val) :=
++  .ok (some (.int 1), some (.int (if kept then 0 else 1)), some (.int 0), some (.int 0))
++
++attribute [local irreducible] asSigned unsigned keeps wrap signedAddFast signedSubFast
++
++/-- If this is false, a dead block of bytes is freed twice and corrupts the heap, or is never freed and leaks. -/
++theorem raw_freed_once (track kept : Bool) (live bytes size : Int) :
++    outcome kept (dying track live bytes 0 size) = freedOnce kept := by
++  cases track <;> cases kept <;> kernel_rfl
++
++/-- If this is false, a dead string is freed twice and corrupts the heap, or is never freed and leaks. -/
++theorem string_freed_once (track kept : Bool) (live bytes size : Int) :
++    outcome kept (dying track live bytes 7 size) = freedOnce kept := by
++  cases track <;> cases kept <;> kernel_rfl
++
++end EmittedArcReclaim
+diff --git a/src/toolchain/compiler/runtime/memory_arc_drop.h b/src/toolchain/compiler/runtime/memory_arc_drop.h
+index cc2b7e0e..f2ad4095 100644
+--- a/src/toolchain/compiler/runtime/memory_arc_drop.h
++++ b/src/toolchain/compiler/runtime/memory_arc_drop.h
+@@ -1,6 +1,13 @@
+ #ifndef OSPREY_MEMORY_ARC_DROP_H
+ #define OSPREY_MEMORY_ARC_DROP_H
+ 
++// Offers a dead body to the recycling pool; 0 when the pool will not take it.
++// Never inlined, so the reclaim below calls it in the archives' own code, which
++// EmittedArcReclaim.lean proves offers each block once.
++static __attribute__((noinline)) int arc_pool_keep(void *body, uint32_t size) {
++  return osp_pool_push(&g_arc_pool, body, osp_pool_cap(size));
++}
++
+ // Reclaim a dead body: park it on the recycling pool (slot kept, O(1)) when it
+ // fits, else remove it from the registry and hand the block back to libc. The
+ // hot path (small nodes) never probes the registry — the worklist already holds
+@@ -9,7 +16,7 @@ static inline void arc_free_or_recycle(void *body) {
+   OspArcHdr *h = arc_hdr(body);
+   h->rc = 0; // pooled sentinel; the leak report skips parked blocks
+   if (__builtin_expect(!g_arc_track && !g_scribble_frees, 1)) {
+-    if (__builtin_expect(osp_pool_push(&g_arc_pool, body, osp_pool_cap(h->size)), 1)) {
++    if (__builtin_expect(arc_pool_keep(body, h->size), 1)) {
+       return;
+     }
+     arc_return_block(body);
+@@ -23,7 +30,7 @@ static inline void arc_free_or_recycle(void *body) {
+     for (size_t i = 0; i < h->size; i++) {
+       bytes[i] = 0xDD;
+     }
+-  } else if (osp_pool_push(&g_arc_pool, body, osp_pool_cap(h->size))) {
++  } else if (arc_pool_keep(body, h->size)) {
+     return; // slot stays present; recycled in place for the next same-size
+             // alloc
+   }
+@@ -127,8 +134,11 @@ static inline void *arc_load_child(const char *at) {
+ #endif
+ }
+ 
+-static inline void arc_drop_masked(char *body, uint32_t size, uint64_t mask,
+-                                   int direct) {
++// Never inlined, so the reclaim has one call here and the compiled reclaim holds
++// no bit-walking of its own (EmittedArcReclaim.lean).
++static __attribute__((noinline)) void arc_drop_masked(char *body, uint32_t size,
++                                                      uint64_t mask,
++                                                      int direct) {
+   const size_t stride = sizeof(void *);
+   while (mask != 0) {
+     unsigned i = (unsigned)__builtin_ctzll(mask);

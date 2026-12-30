@@ -1,0 +1,8 @@
+type B = Box { v: string } | NoB
+type A = Box { v: int } | NoA
+fn mk(n: int) -> A = Box { v: n }
+fn show(a: A) -> string = match a {
+ Box { v } => "${v}"
+ NoA => "none"
+}
+print(show(mk(4096)))

@@ -1,0 +1,6 @@
+type P = { a: bool, b: int }
+fn f(p: P) = match p {
+  P { a: true, b } => b
+  { a: false, .. } => 7
+}
+print("${f(P { a: false, b: 5 })}")

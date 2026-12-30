@@ -1,0 +1,3 @@
+type P = { a: string, a: int }
+fn mk(n: int) -> P = P { a: n }
+print("${mk(4096)}")

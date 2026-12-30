@@ -1,0 +1,2 @@
+type Fix = Roll { u: fn(Fix) -> int ![] }
+fn go(f: Fix) -> int ![] = f.u(f)

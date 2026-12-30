@@ -1,0 +1,3 @@
+effect E { ask: fn(int) -> int, ask: fn(int) -> string }
+fn go() -> int !E = perform E.ask(3)
+print("x")

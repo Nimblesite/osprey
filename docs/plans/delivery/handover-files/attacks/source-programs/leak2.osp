@@ -1,0 +1,6 @@
+type P = { a: string, a: int }
+fn mk(n: int) -> P = P { a: n }
+let p = mk(4096)
+let q = mk(4096)
+
+print("${p == q}")

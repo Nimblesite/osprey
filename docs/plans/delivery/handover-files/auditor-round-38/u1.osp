@@ -1,0 +1,9 @@
+fn S(a) = {
+    let g = fn(x) => [x]
+    "${g(a)} ${g("s")}"
+}
+fn V(b) = {
+    let r = fn(x) => S([x])
+    "${mapList([b], r)} ${r(true)}"
+}
+print(V(2.5))

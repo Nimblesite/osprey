@@ -1,0 +1,6 @@
+type T = K(int, string) | Z
+fn f(p: T) -> string = match p { 
+ K(x, x) => x
+ Z => "z"
+}
+print(f(K(4096, "ok")))

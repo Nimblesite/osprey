@@ -5,7 +5,7 @@
 The release is stopped: nothing merged, nothing tagged. This page is everything that the agents had left on 30 December 2026. Work goes on locally, top to bottom. Tick an item with its commit, in the same commit.
 
 - **Branch:** `fix/release-blockers`, [PR 970](https://github.com/Nimblesite/osprey/pull/970). All finished work is on it. Code last changed at `ae7c499f`; later commits are only this plan.
-- **Working files, not for merging:** branch `claude/project-thread-l4u4bb` at `89498438`, folder `docs/plans/handover-files`, with a README. A folder named below without a path is in there. Get one: `git fetch origin claude/project-thread-l4u4bb && git show FETCH_HEAD:docs/plans/handover-files/README.md`.
+- **Working files:** [handover-files](handover-files/README.md), beside this page. A folder named below without a path is in there. 🛑 **Delete that folder before PR 970 merges:** it holds CPython and shell scripts and old drafts, which `make _repo-rules` and `bash scripts/proof/proof-guard.sh` are expected to refuse. Move what is still needed after the release somewhere else first.
 - **No CI run has finished on the newest code.** The last finished one, [52679016570](https://github.com/Nimblesite/osprey/actions/runs/52679016570) on `7c31adc6`, had 11 red jobs. Each cause is fixed on the branch, unproven.
 - **Start:** `git switch fix/release-blockers && git fetch --unshallow` if the clone is shallow (the author check needs the whole history), then `make setup build downstream _checkout_examples _runtime`.
 
@@ -148,8 +148,6 @@ The release is stopped: nothing merged, nothing tagged. This page is everything 
 - [ ] Overwatch's gate was red on 26 December on seven undecided functions: `bar`, `Mcp.run`, `refused`, `goldenErrors`, `describe_reason`, `attach`, `resolveDebugConsole`. Check that it wasn't loosened since.
 - [ ] FerroUI: the owner asked for the bug to be logged in its repository and for an upgrade if that brings no regression. Look whether the issue is linked in [osprey-native's plans](https://github.com/Nimblesite/osprey-native/blob/main/docs/plans/README.md).
 - [ ] CI takes 39 to 43 minutes; the rule is 20 ([CI-PHASES]).
-- [ ] The paper about overfitting: two commits on `claude/project-thread-mghbve` (`c6443fa9`, `e61105d4`) change four lines and aren't merged.
-- [ ] Delete the branches `claude/project-thread-*` when nothing above needs them. `1l22r5` and `rhj139` hold nothing new.
 - [ ] **Pull requests that wait for the owner.** ❌ Merge or release them without a word from the owner. [Osprey 1007](https://github.com/Nimblesite/osprey/pull/1007) (the Wonderous film). The manual start of the release workflow: [osprey-packages 274](https://github.com/Nimblesite/osprey-packages/pull/274), [osprey-native 156](https://github.com/Nimblesite/osprey-native/pull/156), [Deslop 730](https://github.com/Nimblesite/Deslop/pull/730), [SharpLsp 771](https://github.com/Nimblesite/SharpLsp/pull/771) and Agent PMO 37, not looked at again. The same change is merged in osprey-ai, osprey-examples, flosprey and perception.
 
 ### Issues without a plan

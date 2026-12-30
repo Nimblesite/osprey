@@ -1,0 +1,2 @@
+fn get(p: { a: int, a: string }) -> string = p.a
+print(get({ a: "x" }))

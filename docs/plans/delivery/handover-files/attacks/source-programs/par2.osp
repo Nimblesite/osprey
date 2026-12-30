@@ -1,0 +1,3 @@
+fn f(a: int, a: string) -> string = a
+print(f(4096, "ok"))
+print(((a: int, a: string) => a)(4096, "ok2"))

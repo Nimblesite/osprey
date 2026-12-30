@@ -1,0 +1,11 @@
+module M {
+ export type P = { a: string }
+ export type P = { a: int }
+ export fn mk(n: int) -> P = P { a: n }
+}
+module N {
+ export type P = { a: string }
+ export fn mk(n: string) -> P = P { a: n }
+}
+print("${M::mk(4096).a}")
+print("${N::mk("q").a}")

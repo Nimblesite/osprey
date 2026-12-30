@@ -1,0 +1,4 @@
+type P = { a: string, a: int }
+fn mk(n: int) -> P = P { a: n }
+fn g(p: P) -> int = match p { { a } => a }
+print("${g(mk(4096))}")

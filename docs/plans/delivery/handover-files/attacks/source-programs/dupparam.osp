@@ -1,0 +1,2 @@
+type Nest<X, X> = { step: fn(X) -> int ![] }
+fn go(n: Nest<int, string>) -> int ![] = n.step(1)

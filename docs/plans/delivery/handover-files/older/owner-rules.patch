@@ -1,0 +1,473 @@
+diff --git a/src/toolchain/benchmarks/proof/tools/OwnerRulesProofs.lean b/src/toolchain/benchmarks/proof/tools/OwnerRulesProofs.lean
+new file mode 100644
+index 00000000..140ec841
+--- /dev/null
++++ b/src/toolchain/benchmarks/proof/tools/OwnerRulesProofs.lean
+@@ -0,0 +1,408 @@
++import owner_rules
++
++namespace codegen.OwnerRulesProofs
++
++open codegen.OwnerRules
++
++/-! What the walk reports of a loop's body. Names are numbers. -/
++
++mutual
++/-- One part of a loop's body, as `accumulator.rs` reports it. -/
++inductive Part
++  | name (v : Nat)
++  /-- Code the walk does not enter, with every name in it. -/
++  | keeper (seen : List Nat)
++  | leave
++  | other (parts : Parts)
++  | insert (source element : Part)
++  | branch (value : Part) (arms : Parts)
++  | again (source : Part) (rest : Parts)
++  /-- A block that opens with `let v = value`. -/
++  | bind (v : Nat) (value rest : Part)
++  /-- A block that opens with any other statement. -/
++  | run (seen : List Nat) (rest : Part)
++/-- Parts beside each other, each with the place it stands in. -/
++inductive Parts
++  | nil
++  | cons (place : Int64) (part : Part) (rest : Parts)
++end
++
++mutual
++/-- Whether a part names one of `names`. -/
++def Part.sees (names : List Nat) : Part → Bool
++  | .name v => names.contains v
++  | .keeper seen => seen.any names.contains
++  | .leave => true
++  | .other parts => parts.sees names
++  | .insert source element => source.sees names || element.sees names
++  | .branch value arms => value.sees names || arms.sees names
++  | .again source rest => source.sees names || rest.sees names
++  | .bind _ value rest => value.sees names || rest.sees names
++  | .run seen rest => seen.any names.contains || rest.sees names
++def Parts.sees (names : List Nat) : Parts → Bool
++  | .nil => false
++  | .cons _ part rest => part.sees names || rest.sees names
++end
++
++mutual
++/-- The walk of `accumulator.rs`: it asks the generated rules about every part. -/
++def Part.walk (names : List Nat) (role : Int64) : Part → Bool
++  | .name v => allowed role (if names.contains v then 1 else 0) (names.contains v)
++  | .keeper seen => allowed role 7 (seen.any names.contains)
++  | .leave => allowed role 6 true
++  | .other parts => allowed role 0 (parts.sees names) && parts.walk names id role 0
++  | .insert source element =>
++    allowed role 2 (source.sees names || element.sees names)
++      && source.walk names (inside role 2 0) && element.walk names (inside role 2 1)
++  | .branch value arms =>
++    allowed role 3 (value.sees names || arms.sees names)
++      && value.walk names (inside role 3 1) && arms.walk names (fun _ => 2) role 3
++  | .again source rest =>
++    allowed role 5 (source.sees names || rest.sees names)
++      && source.walk names (inside role 5 0) && rest.walk names (fun _ => 1) role 5
++  | .bind v value rest =>
++    allowed role 4 (value.sees names || rest.sees names) && !names.contains v
++      && ((value.walk names 0 && rest.walk names (inside role 4 2))
++        || (value.walk names 2 && rest.walk (v :: names) (inside role 4 2)))
++  | .run seen rest =>
++    allowed role 4 (seen.any names.contains || rest.sees names)
++      && allowed (inside role 4 3) 7 (seen.any names.contains) && rest.walk names (inside role 4 2)
++/-- The walk over parts of a part of this kind. -/
++def Parts.walk (names : List Nat) (place : Int64 → Int64) (role kind : Int64) : Parts → Bool
++  | .nil => true
++  | .cons at' part rest => part.walk names (inside role kind (place at')) && rest.walk names place role kind
++end
++
++/-! What running a body does with the lists that the loop makes. Each version gets its own number. -/
++
++/-- A value: the version it is, if it is one, and the versions inside it. -/
++structure Value where
++  self : Option Nat
++  inside : List Nat
++
++/-- Every version that a value reaches. -/
++def Value.reach (a : Value) : List Nat := a.self.toList ++ a.inside
++
++/-- A value that reaches no version. -/
++def nothing : Value := ⟨none, []⟩
++
++abbrev Env := Nat → Value
++
++def Env.put (env : Env) (v : Nat) (a : Value) : Env := fun u => if u = v then a else env u
++
++/-- The versions that some names reach. -/
++def held (env : Env) (seen : List Nat) : List Nat := seen.flatMap fun v => (env v).reach
++
++/-- Another name already reaches a version that `a` reaches. -/
++def Shared (env : Env) (a : Value) : Prop := ∃ u i, i ∈ (env u).reach ∧ i ∈ a.reach
++
++mutual
++/-- `part` can run in `env`, with `n` the first free number, to the value `r`, with `m` the first free number after it.
++    `kept` is every version that gets a holder beside the loop's own names: something the program made or called may
++    hold it, or two names stand for it. Where the walk knows too little, every version in reach counts as kept. -/
++def Part.Runs : Part → Env → Nat → Value → Nat → List Nat → Prop
++  | .name v, env, n, r, m, kept => r = env v ∧ m = n ∧ kept = []
++  | .keeper seen, env, n, r, m, kept => (∀ i ∈ r.reach, i ∈ held env seen) ∧ m = n ∧ kept = held env seen
++  | .leave, _, n, r, m, kept => r = nothing ∧ m = n ∧ kept = []
++  | .other parts, env, n, r, m, kept =>
++    ∃ flow k, parts.RunsAll id env n flow m k ∧ (∀ i ∈ r.reach, i ∈ flow) ∧ kept = flow ++ k
++  | .insert source element, env, n, r, m, kept =>
++    ∃ a n₁ k₁ b n₂ k₂, source.Runs env n a n₁ k₁ ∧ element.Runs env n₁ b n₂ k₂ ∧ m = n₂ + 1 ∧
++      r = ⟨a.self.map fun _ => n₂, a.inside ++ b.reach⟩ ∧ kept = k₁ ++ k₂
++  | .branch value arms, env, n, r, m, kept =>
++    ∃ a n₁ k₁ k₂, value.Runs env n a n₁ k₁ ∧ arms.RunsOne env n₁ r m k₂ ∧ kept = a.reach ++ k₁ ++ k₂
++  | .again source rest, env, n, r, m, kept =>
++    ∃ n₁ k₁ flow k₂, source.Runs env n r n₁ k₁ ∧ rest.RunsAll (fun _ => 1) env n₁ flow m k₂ ∧ kept = flow ++ k₁ ++ k₂
++  | .bind v value rest, env, n, r, m, kept =>
++    ∃ a n₁ k₁ k₂ two, value.Runs env n a n₁ k₁ ∧ rest.Runs (env.put v a) n₁ r m k₂ ∧
++      ((Shared env a ∧ two = a.reach) ∨ (¬Shared env a ∧ two = [])) ∧ kept = two ++ k₁ ++ k₂
++  | .run seen rest, env, n, r, m, kept => ∃ k, rest.Runs env n r m k ∧ kept = held env seen ++ k
++/-- All parts run, one after another. What reaches the whole is `flow`: every value but an argument on loan. -/
++def Parts.RunsAll (place : Int64 → Int64) : Parts → Env → Nat → List Nat → Nat → List Nat → Prop
++  | .nil, _, n, flow, m, kept => flow = [] ∧ m = n ∧ kept = []
++  | .cons at' part rest, env, n, flow, m, kept =>
++    ∃ a n₁ k₁ f k₂, part.Runs env n a n₁ k₁ ∧ rest.RunsAll place env n₁ f m k₂ ∧
++      flow = (if place at' = 4 then [] else a.reach) ++ f ∧ kept = k₁ ++ k₂
++/-- One of the parts runs. -/
++def Parts.RunsOne : Parts → Env → Nat → Value → Nat → List Nat → Prop
++  | .nil, _, _, _, _, _ => False
++  | .cons _ part rest, env, n, r, m, kept => part.Runs env n r m kept ∨ rest.RunsOne env n r m kept
++end
++
++/-! Why the rules are right. -/
++
++/-- Each name in `names` is one version and holds none; no other name reaches a version. -/
++def Clean (names : List Nat) (env : Env) (n : Nat) : Prop :=
++  ∀ v, (v ∈ names → ∃ i, i < n ∧ env v = ⟨some i, []⟩) ∧ (v ∉ names → (env v).reach = [])
++
++/-- What a part of each role gives, when it ran from the numbers `n` to `m`. -/
++def Gives (role : Int64) (r : Value) (n m : Nat) : Prop :=
++  if role = 1 then ∃ i, i < m ∧ r = ⟨some i, []⟩
++  else if role = 2 then ∃ i, n ≤ i ∧ i < m ∧ r = ⟨some i, []⟩
++  else if role = 3 then r = nothing ∨ ∃ i, i < m ∧ r = ⟨some i, []⟩
++  else if role = 5 then True
++  else r.reach = []
++
++def Role (role : Int64) : Prop := role = 0 ∨ role = 1 ∨ role = 2 ∨ role = 3 ∨ role = 4 ∨ role = 5
++
++private theorem clean_later (c : Clean names env n) (le : n ≤ m) : Clean names env m := fun v =>
++  ⟨fun h => let ⟨i, lt, e⟩ := (c v).1 h; ⟨i, by omega, e⟩, (c v).2⟩
++
++private theorem held_nothing (c : Clean names env n) (none : seen.any names.contains = false) : held env seen = [] := by
++  simp only [held, List.flatMap_eq_nil_iff]
++  intro v mem
++  apply (c v).2
++  simp only [List.any_eq_false] at none
++  simpa using none v mem
++
++private theorem reach_one : (⟨some i, []⟩ : Value).reach = [i] := rfl
++
++private theorem empty_of {l k : List Nat} (h : ∀ i ∈ l, i ∈ k) (e : k = []) : l = [] := by
++  subst e; exact List.eq_nil_iff_forall_not_mem.2 fun i m => by simpa using h i m
++
++private theorem inside_role (h : Role role) : Role (inside role kind place) := by
++  unfold inside; unfold Role at *
++  repeat' split
++  all_goals first | exact h | decide
++
++/-- A part whose value goes anywhere, or is on loan, holds no version. -/
++private def Closed (role place : Int64) : Prop := role = 0 ∨ role = 4 ∨ (role = 5 ∧ place = 4)
++
++private theorem closed_role (h : Closed role place) : Role role := by unfold Closed Role at *; grind
++
++private theorem closed_reach (h : Closed role place) (g : Gives role r n m) :
++    (if place = 4 then [] else r.reach) = [] := by
++  split
++  · rfl
++  · next out =>
++    rcases h with rfl | rfl | ⟨_, rfl⟩
++    · simpa [Gives] using g
++    · simpa [Gives] using g
++    · exact absurd rfl out
++
++private theorem gives_later (g : Gives role r k m) (le : n ≤ k) : Gives role r n m := by
++  unfold Gives at *
++  repeat' split at g
++  all_goals simp_all
++  obtain ⟨i, a, b, c⟩ := g
++  exact ⟨i, by omega, b, c⟩
++
++/-- The value of an arm or a block does for the whole what it does for itself. -/
++private theorem gives_tail (ok : Role role) (tail : kind = 3 ∨ kind = 4) (g : Gives (inside role kind 2) r n m) :
++    Gives role r n m := by
++  rcases tail with rfl | rfl <;> rcases ok with rfl | rfl | rfl | rfl | rfl | rfl <;>
++    first | exact trivial | exact g
++
++private theorem clean_put_none (c : Clean names env n) (v : Nat) (out : v ∉ names) (none : a.reach = []) :
++    Clean names (env.put v a) n := fun u => by
++  unfold Env.put
++  split
++  · subst u; exact ⟨fun h => absurd h out, fun _ => none⟩
++  · exact c u
++
++private theorem clean_put_one (c : Clean names env n) (v : Nat) (lt : i < n) :
++    Clean (v :: names) (env.put v ⟨some i, []⟩) n := fun u => by
++  unfold Env.put
++  split
++  · subst u; exact ⟨fun _ => ⟨i, lt, rfl⟩, fun h => absurd (List.mem_cons_self ..) h⟩
++  · next ne => exact ⟨fun h => (c u).1 (by simpa [ne] using h), fun h => (c u).2 (fun g => h (List.mem_cons_of_mem _ g))⟩
++
++private theorem not_shared (c : Clean names env n) (le : n ≤ i) : ¬Shared env ⟨some i, []⟩ := by
++  rintro ⟨u, j, mem, here⟩
++  simp only [reach_one, List.mem_singleton] at here
++  subst here
++  by_cases h : u ∈ names
++  · obtain ⟨k, lt, e⟩ := (c u).1 h
++    rw [e, reach_one, List.mem_singleton] at mem
++    omega
++  · rw [(c u).2 h] at mem; exact absurd mem (List.not_mem_nil)
++
++private theorem reach_nothing : nothing.reach = [] := rfl
++
++private theorem not_shared_none (none : a.reach = []) : ¬Shared env a := by
++  rintro ⟨_, _, _, h⟩; rw [none] at h; exact absurd h (List.not_mem_nil)
++
++mutual
++private theorem part_sound (p : Part) {names env n role r m kept} (c : Clean names env n) (ok : Role role)
++    (w : p.walk names role = true) (runs : p.Runs env n r m kept) : kept = [] ∧ n ≤ m ∧ Gives role r n m := by
++  match p with
++  | .name v =>
++    obtain ⟨rfl, rfl, rfl⟩ := runs
++    refine ⟨rfl, Nat.le_refl _, ?_⟩
++    by_cases h : v ∈ names
++    · have one := (c v).1 h
++      rcases ok with rfl | rfl | rfl | rfl | rfl | rfl <;> simp_all [Part.walk, allowed, Gives]
++    · have none := (c v).2 h
++      rcases ok with rfl | rfl | rfl | rfl | rfl | rfl <;> simp_all [Part.walk, allowed, Gives]
++  | .keeper seen =>
++    obtain ⟨sub, rfl, rfl⟩ := runs
++    have none : seen.any names.contains = false := by
++      rcases ok with rfl | rfl | rfl | rfl | rfl | rfl <;> simp_all [Part.walk, allowed]
++    have e := held_nothing c none
++    refine ⟨e, Nat.le_refl _, ?_⟩
++    have z := empty_of sub e
++    rcases ok with rfl | rfl | rfl | rfl | rfl | rfl <;> simp_all [Part.walk, allowed, Gives]
++  | .leave =>
++    obtain ⟨rfl, rfl, rfl⟩ := runs
++    refine ⟨rfl, Nat.le_refl _, ?_⟩
++    rcases ok with rfl | rfl | rfl | rfl | rfl | rfl <;> simp_all [Part.walk, allowed, Gives, reach_nothing]
++  | .other parts =>
++    obtain ⟨flow, k, all, sub, rfl⟩ := runs
++    simp only [Part.walk, Bool.and_eq_true] at w
++    have low : role = 0 ∨ role = 4 ∨ role = 5 := by
++      rcases ok with rfl | rfl | rfl | rfl | rfl | rfl <;> simp_all [allowed]
++    have kids : ∀ at', Closed (inside role 0 (id at')) (id at') := by
++      intro at'
++      rcases low with rfl | rfl | rfl <;> simp only [id, inside, Closed] <;> grind
++    obtain ⟨rfl, rfl, le⟩ := all_sound parts c kids w.2 all
++    refine ⟨rfl, le, ?_⟩
++    have z := empty_of sub rfl
++    rcases low with rfl | rfl | rfl <;> simp_all [Gives]
++  | .insert source element =>
++    obtain ⟨a, n₁, k₁, b, n₂, k₂, first, second, rfl, rfl, rfl⟩ := runs
++    simp only [Part.walk, Bool.and_eq_true] at w
++    obtain ⟨rfl, le₁, ga⟩ := part_sound source c (inside_role ok) w.1.2 first
++    obtain ⟨rfl, le₂, gb⟩ := part_sound element (clean_later c le₁) (inside_role ok) w.2 second
++    refine ⟨rfl, by omega, ?_⟩
++    have eb : b.reach = [] := by
++      rcases ok with rfl | rfl | rfl | rfl | rfl | rfl <;> simpa [inside, Gives] using gb
++    rcases ok with rfl | rfl | rfl | rfl | rfl | rfl
++    all_goals simp [allowed, inside, Gives, eb] at w ga ⊢
++    · simp_all [Value.reach]
++    · obtain ⟨i, _, rfl⟩ := ga; simp
++    · obtain ⟨i, _, rfl⟩ := ga; simp; omega
++    · simp_all [Value.reach]
++  | .branch value arms =>
++    obtain ⟨a, n₁, k₁, k₂, first, second, rfl⟩ := runs
++    simp only [Part.walk, Bool.and_eq_true] at w
++    obtain ⟨rfl, le₁, ga⟩ := part_sound value c (inside_role ok) w.1.2 first
++    obtain ⟨rfl, le₂, gb⟩ := one_sound arms (clean_later c le₁) (inside_role ok) w.2 second
++    have ea : a.reach = [] := by
++      rcases ok with rfl | rfl | rfl | rfl | rfl | rfl <;> simpa [inside, Gives] using ga
++    refine ⟨by simp [ea], by omega, ?_⟩
++    exact gives_later (gives_tail ok (.inl rfl) gb) le₁
++  | .again source rest =>
++    obtain ⟨n₁, k₁, flow, k₂, first, all, rfl⟩ := runs
++    simp only [Part.walk, Bool.and_eq_true] at w
++    obtain ⟨rfl, le₁, ga⟩ := part_sound source c (inside_role ok) w.1.2 first
++    have kids : ∀ at' : Int64, Closed (inside role 5 ((fun _ => 1) at')) ((fun _ => 1) at') := by
++      intro _
++      rcases ok with rfl | rfl | rfl | rfl | rfl | rfl <;> simp [inside, Closed]
++    obtain ⟨rfl, rfl, le₂⟩ := all_sound rest (clean_later c le₁) kids w.2 all
++    refine ⟨rfl, by omega, ?_⟩
++    rcases ok with rfl | rfl | rfl | rfl | rfl | rfl
++    all_goals simp [allowed, inside, Gives] at w ga ⊢
++    · exact ga
++    · obtain ⟨i, _, rfl⟩ := ga; exact Or.inr ⟨i, by omega, rfl⟩
++    · exact ga
++  | .bind v value rest =>
++    obtain ⟨a, n₁, k₁, k₂, two, first, second, alias, rfl⟩ := runs
++    simp only [Part.walk, Bool.and_eq_true, Bool.or_eq_true, Bool.not_eq_true'] at w
++    have out : v ∉ names := by simpa using w.1.2
++    have last : ∀ {names' : List Nat} {env' : Env}, Clean names' env' n₁ → rest.walk names' (inside role 4 2) = true →
++        rest.Runs env' n₁ r m k₂ → n ≤ n₁ → k₂ = [] ∧ n₁ ≤ m ∧ Gives role r n m := by
++      intro names' env' c' w' run' le
++      obtain ⟨e, le₂, g⟩ := part_sound rest c' (inside_role ok) w' run'
++      exact ⟨e, le₂, gives_later (gives_tail ok (.inr rfl) g) le⟩
++    rcases w.2 with ⟨read, next⟩ | ⟨fresh, next⟩
++    · obtain ⟨rfl, le₁, ga⟩ := part_sound value c (.inl rfl) read first
++      have ea : a.reach = [] := by simpa [Gives] using ga
++      obtain ⟨rfl, le₂, g⟩ := last (clean_put_none (clean_later c le₁) v out ea) next second le₁
++      rcases alias with ⟨shared, _⟩ | ⟨_, rfl⟩
++      · exact absurd shared (not_shared_none ea)
++      · exact ⟨rfl, by omega, g⟩
++    · obtain ⟨rfl, le₁, ga⟩ := part_sound value c (.inr (.inr (.inl rfl))) fresh first
++      obtain ⟨i, low, high, rfl⟩ : ∃ i, n ≤ i ∧ i < n₁ ∧ a = ⟨some i, []⟩ := by simpa [Gives] using ga
++      obtain ⟨rfl, le₂, g⟩ := last (clean_put_one (clean_later c le₁) v high) next second le₁
++      rcases alias with ⟨shared, _⟩ | ⟨_, rfl⟩
++      · exact absurd shared (not_shared c low)
++      · exact ⟨rfl, by omega, g⟩
++  | .run seen rest =>
++    obtain ⟨k, last, rfl⟩ := runs
++    simp only [Part.walk, Bool.and_eq_true] at w
++    have none : seen.any names.contains = false := by
++      have := w.1.2
++      rcases ok with rfl | rfl | rfl | rfl | rfl | rfl <;> simpa [inside, allowed] using this
++    obtain ⟨rfl, le, g⟩ := part_sound rest c (inside_role ok) w.2 last
++    exact ⟨by simp [held_nothing c none], le, gives_tail ok (.inr rfl) g⟩
++private theorem all_sound (ps : Parts) {names env n role kind place flow m kept} (c : Clean names env n)
++    (closed : ∀ at', Closed (inside role kind (place at')) (place at')) (w : ps.walk names place role kind = true)
++    (runs : ps.RunsAll place env n flow m kept) : flow = [] ∧ kept = [] ∧ n ≤ m := by
++  match ps with
++  | .nil => obtain ⟨rfl, rfl, rfl⟩ := runs; exact ⟨rfl, rfl, Nat.le_refl _⟩
++  | .cons at' part rest =>
++    obtain ⟨a, n₁, k₁, f, k₂, first, others, rfl, rfl⟩ := runs
++    simp only [Parts.walk, Bool.and_eq_true] at w
++    obtain ⟨rfl, le₁, g⟩ := part_sound part c (closed_role (closed at')) w.1 first
++    obtain ⟨rfl, rfl, le₂⟩ := all_sound rest (clean_later c le₁) closed w.2 others
++    exact ⟨by rw [closed_reach (closed at') g]; rfl, rfl, by omega⟩
++private theorem one_sound (ps : Parts) {names env n role r m kept} (c : Clean names env n)
++    (ok : Role (inside role 3 2)) (w : ps.walk names (fun _ => 2) role 3 = true)
++    (runs : ps.RunsOne env n r m kept) : kept = [] ∧ n ≤ m ∧ Gives (inside role 3 2) r n m := by
++  match ps with
++  | .nil => exact absurd runs id
++  | .cons _ part rest =>
++    simp only [Parts.walk, Bool.and_eq_true] at w
++    rcases runs with here | there
++    · exact part_sound part c ok w.1 here
++    · exact one_sound rest c ok w.2 there
++end
++
++/-- What the loop's names reach before a round: `out` is the list `i`, and nothing else reaches a version. -/
++def start (out i : Nat) : Env := fun v => if v = out then ⟨some i, []⟩ else nothing
++
++/-- `rounds` rounds of a loop over `body`, from the list 0. Each round starts from the list that the one before it gave.
++    `r` is what the last one gave, and `kept` is every version that got another holder in any round. -/
++def Rounds (body : Part) (out : Nat) : Nat → Value → Nat → List Nat → Prop
++  | 0, r, n, kept => r = ⟨some 0, []⟩ ∧ n = 1 ∧ kept = []
++  | rounds + 1, r, m, kept =>
++    ∃ i n k₁ k₂, Rounds body out rounds ⟨some i, []⟩ n k₁ ∧ body.Runs (start out i) n r m k₂ ∧ kept = k₁ ++ k₂
++
++/-- If this is false: a list you kept while a loop was running changes when the loop appends to its own list.
++
++    Where the walk grants a loop the right to change its list in place, then after any number of rounds no version of the
++    list ever got a holder beside the loop's own names, no two of those names stood for one version, and the last round
++    gave either one version that holds no other, or the end of the loop.
++
++    `role` is 1 for a fold and 3 for a recursive loop. The rules `allowed` and `inside` are the ones that ship.
++
++    ASSUMED, and checked by no code: `accumulator.rs` reports the body as it is, and calls an argument "on loan" only where
++    the callee keeps no part of it. NOT SAID: an older version keeps its name until its block ends, and the loop
++    changes a version in place only at that name's last use, which other code decides. -/
++theorem granted_list_has_one_holder (body : Part) (out rounds : Nat) (role : Int64) (loop : role = 1 ∨ role = 3)
++    (granted : body.walk [out] role = true) (ran : Rounds body out rounds r m kept) :
++    kept = [] ∧ (r = nothing ∨ ∃ i, i < m ∧ r = ⟨some i, []⟩) := by
++  induction rounds generalizing r m kept with
++  | zero => obtain ⟨rfl, rfl, rfl⟩ := ran; exact ⟨rfl, Or.inr ⟨0, by omega, rfl⟩⟩
++  | succ rounds before =>
++    obtain ⟨i, n, k₁, k₂, earlier, now, rfl⟩ := ran
++    obtain ⟨rfl, one⟩ := before earlier
++    have lt : i < n := by
++      rcases one with none | ⟨j, lt, same⟩
++      · exact absurd (congrArg Value.self none) (by simp [nothing])
++      · have := congrArg Value.self same; simp at this; omega
++    have c : Clean [out] (start out i) n := fun v => by
++      unfold start
++      split <;> simp_all [reach_nothing]
++    obtain ⟨rfl, _, g⟩ := part_sound body c (by unfold Role; grind) granted now
++    refine ⟨rfl, ?_⟩
++    rcases loop with rfl | rfl
++    · exact Or.inr (by simpa [Gives] using g)
++    · simpa [Gives] using g
++
++/-! The right is granted for the loops it is meant for, and refused for one that keeps a version. Name 0 is the list. -/
++
++/-- `|out, x| => listAppend(out, x)` -/
++example : (Part.insert (.name 0) (.name 1)).walk [0] 1 = true := by decide
++/-- `|out, x| => { let a = listAppend(out, x)  listAppend(a, length(a)) }` -/
++example : (Part.bind 2 (.insert (.name 0) (.name 1)) (.insert (.name 2) (.other (.cons 4 (.name 2) .nil)))).walk [0] 1 =
++    true := by decide
++/-- `match x { true => out  false => build(listAppend(out, x), x) }` -/
++example : (Part.branch (.name 1) (.cons 2 .leave (.cons 2 (.again (.insert (.name 0) (.name 1))
++    (.cons 1 (.name 1) .nil)) .nil))).walk [0] 3 = true := by decide
++/-- `|out, x| => listAppend(out, keep(out))` -/
++example : (Part.insert (.name 0) (.other (.cons 1 (.name 0) .nil))).walk [0] 1 = false := by decide
++/-- `|out, x| => { let same = out  listAppend(out, x) }` -/
++example : (Part.bind 2 (.name 0) (.insert (.name 0) (.name 1))).walk [0] 1 = false := by decide
++
++end codegen.OwnerRulesProofs
+diff --git a/src/toolchain/crates/osprey-codegen/src/tco/accumulator/owner_rules.lean b/src/toolchain/crates/osprey-codegen/src/tco/accumulator/owner_rules.lean
+new file mode 100644
+index 00000000..b9dd608e
+--- /dev/null
++++ b/src/toolchain/crates/osprey-codegen/src/tco/accumulator/owner_rules.lean
+@@ -0,0 +1,53 @@
++/-!
++[BUILTIN-LIST-APPEND] [CORRECT-BY-CONSTRUCTION] [MATH-CODE-RUST] When a loop may change its list in place.
++
++`osprey-codegen`'s build writes its Rust from this file. `accumulator.rs` walks the body of a loop, reports what kind each
++part is, and asks these rules whether the part is allowed and what the parts inside it may do. The loop gets the right
++only when every answer is yes. `OwnerRulesProofs.lean` proves that nothing but the loop then holds the list.
++
++A part of the body has one of six roles:
++  0 read    its value goes anywhere, so it must not hold a version of the list
++  1 next    its value is the next version
++  2 fresh   its value is the next version, and one that no name has yet
++  3 step    it ends one round of a recursive loop
++  4 hidden  it may not name a version at all
++  5 lent    it is an argument that the callee only reads
++
++The walk reports one of eight kinds:
++  0 other   none of the kinds below
++  1 version the name of a version
++  2 insert  a list builtin that makes the next version of its first argument
++  3 branch  a `match`
++  4 block   a block with statements
++  5 again   the loop's call to itself
++  6 leave   the end of a recursive loop, which does not name the loop's function
++  7 keeper  a part that may run later, or give a name that the walk relies on another meaning
++
++and one of five places for a part inside another:
++  0 source  the list an insert starts from, or the list of the next round
++  1 inner   any other part
++  2 tail    an arm of a `match`, or the value of a block
++  3 plain   code that the walk does not enter: a callee, or a statement that is no `let`
++  4 loan    an argument that the callee only reads
++-/
++
++namespace codegen.OwnerRules
++
++/-- Whether a part of this kind may stand in this role. `names` says whether it names a version anywhere. -/
++def allowed (role kind : Int64) (names : Bool) : Bool :=
++  if role == 0 then !names || (kind != 1 && kind != 7)
++  else if role == 1 then 1 <= kind && kind <= 4
++  else if role == 2 then 2 <= kind && kind <= 4
++  else if role == 3 then 3 <= kind && kind <= 6
++  else if role == 4 then !names
++  else !names || kind != 7
++
++/-- The role of a part at `place` inside a part of this kind. -/
++def inside (role kind place : Int64) : Int64 :=
++  if place == 3 then 4
++  else if place == 4 then 5
++  else if place == 0 && (kind == 2 || kind == 5) && 1 <= role && role <= 3 then 1
++  else if place == 2 && 1 <= role && role <= 3 then role
++  else 0
++
++end codegen.OwnerRules

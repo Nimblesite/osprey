@@ -1,0 +1,25 @@
+Note: switching to '0c0a39dfedf4fd0617d511f90eda5dd9df83fd42'.
+
+You are in 'detached HEAD' state. You can look around, make experimental
+changes and commit them, and you can discard any commits you make in this
+state without impacting any branches by switching back to a branch.
+
+If you want to create a new branch to retain commits you create, you may
+do so (now or later) by using -c with the switch command. Example:
+
+  git switch -c <new-branch-name>
+
+Or undo this operation with:
+
+  git switch -
+
+Turn off this advice by setting config variable advice.detachedHead to false
+
+5 signatures, 3 with a break that kills the theorem
+ok EmittedOperators.less_every
+REJECTED EmittedOperators.less_every: Lean finds no input for which the theorem is false on the broken code
+REJECTED EmittedOperators.less_every: the theorem says nothing of more(i64,i64)
+REJECTED EmittedOperators.less_every: its break makes the same code as another one
+REJECTED EmittedOperators.less_every: the proof has changed since
+
+rc 2

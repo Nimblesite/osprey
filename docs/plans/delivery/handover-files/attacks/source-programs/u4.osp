@@ -1,0 +1,7 @@
+type A = Box { w: int, v: string } | NoA
+type B = Box { v: string, w: int } | NoB
+fn mk(n: int) = Box { v: "s${n}", w: n }
+print("${match mk(4096) {
+ Box { v, w } => v
+ _ => "none"
+}}")
