@@ -1,76 +1,21 @@
 //! Type checking: initialize.
-use super::{names, Checker, CtorInfo, HashMap, HashSet, InferCtx, Variance};
+use super::{names, Checker, CtorInfo, InferCtx, Variance};
 use osprey_ast::contextual_records::{HTTP_RESPONSE, HTTP_RESPONSE_FIELDS};
 
 impl Checker {
     pub(super) fn new() -> Checker {
         let mut c = Checker {
             ctx: InferCtx::new(),
-            errors: Vec::new(),
-            implicit_failures: Vec::new(),
-            ctors: HashMap::new(),
             effects: crate::builtins::builtin_effects(),
-            signal_queries: HashMap::new(),
-            function_effects: HashMap::new(),
-            library_exports: crate::effect_rows::LibraryExports::default(),
-            deferred_gpu_kernel: false,
             expression_types: Some(osprey_ast::fast_hash::FastMap::default()),
-            constants: Vec::new(),
-            union_variants: HashMap::new(),
-            capability_carriers: std::cell::RefCell::new(HashMap::new()),
             fn_params: crate::staging::signal_parameter_names(),
-            condition_params: HashMap::new(),
-            fn_sigs: HashMap::new(),
-            handler_factories: HashSet::new(),
-            lambda_tys: Vec::new(),
-            binder_tys: crate::binders::Binders::default(),
-            let_tys: Vec::new(),
-            top_level_let_tys: Vec::new(),
-            list_tys: Vec::new(),
-            arm_tys: Vec::new(),
-            instantiations: HashMap::new(),
-            let_vars: HashSet::new(),
-            methods: crate::methods::Targets::default(),
-            resolved_deferred_methods: HashMap::new(),
-            application_tys: Vec::new(),
-            builtin_uses: Vec::new(),
-            ground_uses: Vec::new(),
-            field_uses_prefix: None,
-            field_uses_scanned: 0,
-            pending_fields: Vec::new(),
-            opaque_types: HashSet::new(),
-            site: String::new(),
-            use_sites: HashMap::new(),
-            scheme_obligations: HashMap::new(),
-            discards: Vec::new(),
-            pattern_arm: None,
-            failure_binders: Vec::new(),
-            result_patterns: HashSet::new(),
-            erased_patterns: HashSet::new(),
-            builtins: HashSet::new(),
-            source_contracts_validated: false,
-            resume_ctx: Vec::new(),
-            sanctioned_region: None,
-            escapes: Vec::new(),
-            extern_fns: HashSet::new(),
-            escaping_params: HashMap::new(),
-            handler_scopes: Vec::new(),
-            perform_tys: Vec::new(),
-            perform_actual_tys: Vec::new(),
-            handler_tys: Vec::new(),
-            capability_sites: Vec::new(),
-            fn_typarams: HashMap::new(),
-            declared_effect_rows: HashMap::new(),
-            current_fn_typarams: HashMap::new(),
-            current_fn: None,
             defer_arith: true,
-            expr_position: None,
+            ..Checker::default()
         };
         c.register_result_ctors();
         c.register_builtin_variances();
-        // Burn the ids the builtin schemes hand-write as quantified binders so
-        // no live inference variable can collide with them (they stay
-        // permanently unbound). See `builtins::RESERVED_SCHEME_VARS`.
+        // Burn the ids the builtin schemes hand-write as quantified binders, so
+        // no live inference variable collides with them: `RESERVED_SCHEME_VARS`.
         for _ in 0..crate::builtins::RESERVED_SCHEME_VARS {
             drop(c.ctx.fresh());
         }

@@ -63,3 +63,23 @@ fn an_inserted_site_joins_the_shared_sites_of_later_copies() {
         Some(Bindings::from([(4, con("str", vec![]))]))
     );
 }
+
+/// `shown([x])` in an instance of `shown` at `string` is its own instance: the
+/// inner call decides, whatever the outer one bound (#995).
+#[test]
+fn an_inner_call_of_the_same_function_binds_its_own_type() {
+    let string = Bindings::from([(1, con("string", vec![]))]);
+    let list = Bindings::from([(1, con("List", vec![con("string", vec![])]))]);
+    let read = |applications: SiteApplications| applications.get(&(1, 1));
+    let outer = sites().specialized(&string);
+    let inner = outer.specialized(&list);
+    assert_eq!(
+        read(inner.specialized(&string)),
+        read(outer.clone()),
+        "the last call decides"
+    );
+    let nested = con("List", vec![con("List", vec![con("string", vec![])])]);
+    assert_eq!(read(inner), Some(Bindings::from([(0, nested)])));
+    let own = con("List", vec![con("string", vec![])]);
+    assert_eq!(read(outer), Some(Bindings::from([(0, own)])));
+}
