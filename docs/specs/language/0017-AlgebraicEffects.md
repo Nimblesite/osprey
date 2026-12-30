@@ -426,10 +426,13 @@ the return clause runs first.
 
 `[EFFECTS-FINALLY-TOTAL]` The row of a `finally` clause excludes `div`
 and unhandled control operations. A compile error names any unhandled control
-operation. Cleanup can handle arithmetic faults locally with `try`. A handler
+operation. Cleanup can handle arithmetic faults locally with `try`. The arm of a
+value operation that a `finally` performs runs inside the cleanup, so that arm
+may leave no control operation unhandled either, an arithmetic fault included. A handler
 arm also excludes `div`; the resumed body's `div` belongs to the handler
 expression. Checked by
-`finally_admits_only_value_operations`.
+`finally_admits_only_value_operations` and
+[`effects_finally_arm_rejected.ospo`](../../../src/osprey/examples/failscompilation/effects_finally_arm_rejected.ospo).
 
 Nested finalizers execute inner to outer. A compile-time handler discharges its
 cleanup into the program as `let answer = body; cleanup; answer`.

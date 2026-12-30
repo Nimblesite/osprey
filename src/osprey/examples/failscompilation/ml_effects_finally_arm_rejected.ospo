@@ -1,0 +1,25 @@
+// osprey: flavor=ml
+// [EFFECTS-FINALLY-TOTAL] The arm of a value operation that a `finally`
+// performs runs inside the cleanup. One that aborts there would stop it early,
+// so the arm is rejected.
+effect Note
+    note : int => Unit
+
+effect Bail
+    control abort stop : int => never
+
+cleans : int -> Result<int, ArithFault> ! Note
+cleans n =
+    try
+        n
+    finally
+        perform Note.note 9
+
+direct () =
+    handle Bail
+        stop n => n
+    handle Note
+        note n => perform Bail.stop n
+    cleans 1 ?: 0
+
+print "${direct ()}"

@@ -13,6 +13,11 @@ pub(crate) struct TailPosition {
 }
 
 impl TailPosition {
+    /// Inside the function, and its last work or not.
+    pub(crate) const fn within(last: bool) -> Self {
+        TailPosition { own: false, last }
+    }
+
     /// The position of the body of the function being lowered.
     pub(crate) fn body(cg: &Codegen) -> Self {
         TailPosition {
@@ -23,10 +28,7 @@ impl TailPosition {
 
     /// The same place in time, where the function still has work of its own.
     pub(crate) const fn inside(self) -> Self {
-        TailPosition {
-            own: false,
-            last: self.last,
-        }
+        TailPosition::within(self.last)
     }
 }
 
@@ -35,5 +37,16 @@ impl Codegen {
     pub(crate) fn placed(&mut self, position: TailPosition) -> &mut Self {
         self.tail.position = position;
         self
+    }
+
+    /// What `lower` lowers at `position`, which nothing after it inherits.
+    pub(crate) fn standing<T>(
+        &mut self,
+        position: TailPosition,
+        lower: impl FnOnce(&mut Self) -> T,
+    ) -> T {
+        let lowered = lower(self.placed(position));
+        self.tail.position = TailPosition::default();
+        lowered
     }
 }

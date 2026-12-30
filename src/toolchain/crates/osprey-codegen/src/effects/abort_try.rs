@@ -11,6 +11,7 @@ use crate::arc::FrameKind;
 use crate::builder::Codegen;
 use crate::error::Result;
 use crate::llty::{LType, Value, RESULT_STRUCT};
+use crate::tco::TailPosition;
 use osprey_ast::{Expr, HandlerArm, Position};
 use osprey_types::HandlerSite;
 
@@ -366,12 +367,14 @@ fn drop_saved_payload(cg: &mut Codegen, drop_fn: &str, payload: &str) {
     cg.start_block(&skip);
 }
 
+/// `work`, a clause of the handler that ends with its answer, before `cleanup`.
 pub(super) fn run_with_finally_guard(
     cg: &mut Codegen,
     cleanup: Cleanup<'_>,
     ctx_p: &str,
     work: impl FnOnce(&mut Codegen) -> Result<Value>,
 ) -> Result<Value> {
+    let work = |cg: &mut Codegen| cg.standing(TailPosition::within(cleanup.last), work);
     if !cleanup.is_some() {
         return work(cg);
     }
@@ -417,16 +420,15 @@ pub(super) fn gen_value_handler_guarded(
         Value::never()
     } else {
         pop_value_env(cg, arms.len(), &env);
-        let applied = if cleanup.is_some() {
-            let cp = ctx_struct_ptr(cg);
-            let res_val = run_with_finally_guard(cg, cleanup, &cp, |cg| {
-                return_clause::apply(cg, return_clause, val)
-            })?;
-            run_cleanup_guarding(cg, cleanup, &res_val)?;
-            res_val
+        let cp = if cleanup.is_some() {
+            ctx_struct_ptr(cg)
         } else {
-            return_clause::apply(cg, return_clause, val)?
+            String::new()
         };
+        let applied = run_with_finally_guard(cg, cleanup, &cp, |cg| {
+            return_clause::apply(cg, return_clause, val)
+        })?;
+        run_cleanup_guarding(cg, cleanup, &applied)?;
         cg.emit(format!("br label %{done}"));
         applied
     };

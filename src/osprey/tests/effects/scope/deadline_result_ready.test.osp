@@ -124,6 +124,33 @@ fn inHandle(n: int) = {
     ready
 }
 
+fn matched(n: int) = {
+    let ready = try { n } finally { say("matched") }
+    match ready {
+        Success { value } => {
+            sleep(300)
+            value
+        }
+        Error { message: _ } => 0
+    }
+}
+
+fn matchedInHandle(n: int) = {
+    handle Stop {
+        stop _why => 0
+        finally => say("around")
+    }
+    matched(n)
+}
+
+fn clauses(now) = {
+    handle Stop {
+        stop _why => try { 0 } finally { slow("arm") }
+        return n => try { n } finally { slow("return") }
+    }
+    if now { perform Stop.stop("early") } else { 4 }
+}
+
 fn checkTry() = {
     mut trail = ""
     handle Trail { note m => { trail = "${trail}${m};" } }
@@ -183,7 +210,9 @@ fn checkHandle() = {
     expect(text(await(spawn(deadline: 200) within(9))), "in time Success(9)")
     expect(text(await(spawn(deadline: 200) stopsWithin(false))), "in time Success(3)")
     expect(text(await(spawn(deadline: 200) stopsWithin(true))), "in time Success(0)")
-    expect(trail, "handle;handle;<8>;hears;[typed];typed;stopped within;stopped within;")
+    expect(text(await(spawn(deadline: 200) clauses(true))), "in time Success(0)")
+    expect(text(await(spawn(deadline: 200) clauses(false))), "in time Success(4)")
+    expect(trail, "handle;handle;<8>;hears;[typed];typed;stopped within;stopped within;arm;return;")
 }
 
 fn checkLate() = {
@@ -193,7 +222,9 @@ fn checkLate() = {
     expect(text(await(spawn(deadline: 200) worksOn(5))), "late")
     expect(text(await(spawn(deadline: 200) inHandle(5))), "late")
     expect(text(await(spawn(deadline: 200) returns(5))), "late")
-    expect(trail, "too slow;typed;typed;handle;typed;")
+    expect(text(await(spawn(deadline: 200) matched(5))), "late")
+    expect(text(await(spawn(deadline: 200) matchedInHandle(5))), "late")
+    expect(trail, "too slow;typed;typed;handle;typed;matched;matched;around;")
 }
 
 test("a result that a try has ready survives its finally", checkTry)

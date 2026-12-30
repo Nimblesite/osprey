@@ -1,6 +1,6 @@
 //! Effect row specialize.
 use super::{
-    fiber_arms::ArmOnFiber, map_parameter_use_values, map_projection_values, BTreeMap, Callable,
+    fiber_arms::CrossedArm, map_parameter_use_values, map_projection_values, BTreeMap, Callable,
     HashMap, Projection, Requirement, Requirements, Scope, SharedSet, Summary, Value,
 };
 
@@ -70,7 +70,7 @@ fn specialize_requirement(requirement: &mut Requirement, bindings: &HashMap<Stri
     }
 }
 
-fn specialize_arms(arms: &mut SharedSet<ArmOnFiber>, bindings: &HashMap<String, String>) {
+fn specialize_arms(arms: &mut SharedSet<CrossedArm>, bindings: &HashMap<String, String>) {
     if arms.is_empty() {
         return;
     }
@@ -94,8 +94,8 @@ fn specialize_scope(scope: &mut Scope, bindings: &HashMap<String, String>) {
                 *argument = specialize_argument(argument, bindings);
             }
         }
-        Scope::Fiber(None) => {}
-        Scope::Fiber(Some(site)) => specialize_requirement(&mut site.operation, bindings),
+        Scope::Crossed(_, None) => {}
+        Scope::Crossed(_, Some(site)) => specialize_requirement(&mut site.operation, bindings),
         Scope::Arms(arms) => {
             for arm in arms {
                 specialize_requirement(&mut arm.site.operation, bindings);
@@ -109,13 +109,18 @@ fn specialize_scope(scope: &mut Scope, bindings: &HashMap<String, String>) {
     }
 }
 
+fn specialize_requests(summary: &mut Summary, bindings: &HashMap<String, String>) {
+    for requests in summary.requests() {
+        specialize_requirements(requests, bindings);
+    }
+    specialize_arms(&mut summary.crossed_arms, bindings);
+}
+
 pub(super) fn specialize_summary(summary: &mut Summary, bindings: &HashMap<String, String>) {
     if bindings.is_empty() {
         return;
     }
-    specialize_requirements(&mut summary.required, bindings);
-    specialize_requirements(&mut summary.spawned, bindings);
-    specialize_arms(&mut summary.arms_on_fibers, bindings);
+    specialize_requests(summary, bindings);
     if summary.parameter_uses.is_empty() {
         return;
     }

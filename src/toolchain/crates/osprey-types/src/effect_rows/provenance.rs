@@ -479,11 +479,10 @@ fn collect_known_effects(callable: &Callable, summary: &mut Summary) {
     match callable {
         Callable::Known(known) => {
             summary.diverges |= known.summary.diverges;
-            summary.required.merge(known.summary.required.clone());
-            summary.spawned.merge(known.summary.spawned.clone());
+            summary.merge_requests(&known.summary);
             summary
-                .arms_on_fibers
-                .merge(known.summary.arms_on_fibers.clone());
+                .crossed_arms
+                .merge(known.summary.crossed_arms.clone());
             summary
                 .runtime_builtins
                 .merge(known.summary.runtime_builtins.clone());

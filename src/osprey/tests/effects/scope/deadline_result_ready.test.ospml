@@ -119,6 +119,32 @@ inHandle n =
     sleep 300
     ready
 
+matched n =
+    ready =
+        try
+            n
+        finally
+            say "matched"
+    match ready
+        Success value =>
+            sleep 300
+            value
+        Error _ => 0
+
+clauses now =
+    handle Stop
+        stop _why =>
+            try
+                0
+            finally
+                slow "arm"
+        return n =>
+            try
+                n
+            finally
+                slow "return"
+    if now => perform Stop.stop "early" else 4
+
 checkTry () =
     mut trail = ""
     handle Trail
@@ -176,7 +202,9 @@ checkHandle () =
     expect (text (await (spawn (deadline: 200) (stops false)))) "in time went on"
     expect (text (await (spawn (deadline: 200) (hears 8)))) "in time 8"
     expect (text (await (spawn (deadline: 200) (within 9)))) "in time Success(9)"
-    expect trail "handle;handle;<8>;hears;[typed];"
+    expect (text (await (spawn (deadline: 200) (clauses true)))) "in time Success(0)"
+    expect (text (await (spawn (deadline: 200) (clauses false)))) "in time Success(4)"
+    expect trail "handle;handle;<8>;hears;[typed];arm;return;"
 
 checkLate () =
     mut trail = ""
@@ -186,7 +214,8 @@ checkLate () =
     expect (text (await (spawn (deadline: 200) (tooSlow 5)))) "late"
     expect (text (await (spawn (deadline: 200) (worksOn 5)))) "late"
     expect (text (await (spawn (deadline: 200) (inHandle 5)))) "late"
-    expect trail "too slow;typed;typed;handle;"
+    expect (text (await (spawn (deadline: 200) (matched 5)))) "late"
+    expect trail "too slow;typed;typed;handle;matched;"
 
 test "a result that a try has ready survives its finally" checkTry
 test "it survives two of them" checkNested
