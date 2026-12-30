@@ -18,29 +18,29 @@ fn text(r) = match r {
     Error { message: _ } => "late"
 }
 
-fn typed(n: int) -> Result<int, ArithFault> = try { n } finally { slow("typed") }
+fn typed(n) -> Result<int, ArithFault> = try { n } finally { slow("typed") }
 fn open(n) = try { n } finally { slow("open") }
-fn divides(n: int, by: int) = try { intDiv(n, by) } finally { slow("divides") }
-fn outer(n: int) = try { typed(n) } finally { say("outer") }
-fn both(n: int) = try { divides(n, 0) } finally { slow("both") }
+fn divides(n, by: int) = try { intDiv(n, by) } finally { slow("divides") }
+fn outer(n) = try { typed(n) } finally { say("outer") }
+fn both(n) = try { divides(n, 0) } finally { slow("both") }
 
-fn byMatch(n: int) = match n {
+fn byMatch(n) = match n {
     0 => typed(10)
     _ => {
         let more = wrapAdd(n, 1)
         typed(more)
     }
 }
-fn bySecond(n: int) = byMatch(n)
-fn byRecursion(n: int) -> Result<int, ArithFault> = match n {
+fn bySecond(n) = byMatch(n)
+fn byRecursion(n) = match n {
     0 => typed(7)
     _ => byRecursion(wrapSub(n, 1))
 }
-fn even(n: int) -> Result<int, ArithFault> = match n {
+fn even(n) = match n {
     0 => typed(1)
     _ => odd(wrapSub(n, 1))
 }
-fn odd(n: int) -> Result<int, ArithFault> = match n {
+fn odd(n) = match n {
     0 => typed(2)
     _ => even(wrapSub(n, 1))
 }
@@ -62,7 +62,7 @@ fn hears(n: int) = {
     n
 }
 
-fn within(n: int) = {
+fn within(n) = {
     handle Trail { note m => say("[${m}]") }
     typed(n)
 }
@@ -75,7 +75,7 @@ fn stopsWithin(now) = {
     if now { perform Stop.stop("early") } else { typed(3) }
 }
 
-fn returns(n: int) = {
+fn returns(n) = {
     handle Stop {
         stop _why => "stopped"
         return _r => {
@@ -87,13 +87,16 @@ fn returns(n: int) = {
     ready
 }
 
-fn applied(n: int) = {
+fn applied(n) = {
     let run = fn(m) => typed(m)
     run(n)
 }
 
+/// The answer of a fiber that returned 4 in time.
+fn kept() = "in time Success(4)"
+
 fn within200(work) = text(await(spawn(deadline: 200) work()))
-fn callsTyped(work: fn(int) -> Result<int, ArithFault>) -> Result<int, ArithFault> = work(4)
+fn callsTyped(work) -> Result<int, ArithFault> = work(4)
 type Job = { work: fn(int) -> Result<int, ArithFault> }
 fn runs(job: Job) = job.work(8)
 fn worksOnValue(work: fn(int) -> Result<int, ArithFault>) = {
@@ -107,14 +110,14 @@ fn tooSlow(n: int) = try {
     n
 } finally { slow("too slow") }
 
-fn worksOn(n: int) = {
+fn worksOn(n) = {
     let ready = typed(n)
     sleep(300)
     say("never")
     ready
 }
 
-fn inHandle(n: int) = {
+fn inHandle(n) = {
     handle Stop {
         stop _why => Success { value: 0 }
         finally => say("handle")
@@ -124,7 +127,7 @@ fn inHandle(n: int) = {
     ready
 }
 
-fn matched(n: int) = {
+fn matched(n) = {
     let ready = try { n } finally { say("matched") }
     match ready {
         Success { value } => {
@@ -135,7 +138,7 @@ fn matched(n: int) = {
     }
 }
 
-fn matchedInHandle(n: int) = {
+fn matchedInHandle(n) = {
     handle Stop {
         stop _why => 0
         finally => say("around")
@@ -194,8 +197,8 @@ fn checkValues() = {
     expect(within200(fn() => typed(1)), "in time Success(1)")
     expect(within200(fn() => try { 2 } finally { slow("lambda") }), "in time Success(2)")
     expect(text(await(spawn(deadline: 200) runs(Job { work: typed }))), "in time Success(8)")
-    expect(text(await(spawn(deadline: 200) callsTyped(typed))), "in time Success(4)")
-    expect(text(await(spawn(deadline: 200) callsTyped(fn(n) => typed(n)))), "in time Success(4)")
+    expect(text(await(spawn(deadline: 200) callsTyped(typed))), kept())
+    expect(text(await(spawn(deadline: 200) callsTyped(fn(n) => typed(n)))), kept())
     expect(text(await(spawn(deadline: 200) worksOnValue(typed))), "late")
     expect(text(await(spawn(deadline: 200) worksOnValue(fn(n) => typed(n)))), "late")
     expect(trail, "typed;lambda;typed;typed;typed;typed;typed;")
@@ -211,7 +214,7 @@ fn checkHandle() = {
     expect(text(await(spawn(deadline: 200) stopsWithin(false))), "in time Success(3)")
     expect(text(await(spawn(deadline: 200) stopsWithin(true))), "in time Success(0)")
     expect(text(await(spawn(deadline: 200) clauses(true))), "in time Success(0)")
-    expect(text(await(spawn(deadline: 200) clauses(false))), "in time Success(4)")
+    expect(text(await(spawn(deadline: 200) clauses(false))), kept())
     expect(trail, "handle;handle;<8>;hears;[typed];typed;stopped within;stopped within;arm;return;")
 }
 

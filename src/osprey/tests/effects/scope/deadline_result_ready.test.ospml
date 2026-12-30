@@ -59,17 +59,14 @@ byMatch n = match n
 
 bySecond n = byMatch n
 
-byRecursion : int -> Result<int, ArithFault>
 byRecursion n = match n
     0 => typed 7
     _ => byRecursion (wrapSub (n, 1))
 
-even : int -> Result<int, ArithFault>
 even n = match n
     0 => typed 1
     _ => odd (wrapSub (n, 1))
 
-odd : int -> Result<int, ArithFault>
 odd n = match n
     0 => typed 2
     _ => even (wrapSub (n, 1))
