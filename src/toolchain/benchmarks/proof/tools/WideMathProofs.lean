@@ -33,6 +33,9 @@ theorem long_product (base x y u v : Nat) :
 theorem add_nat (a b : BitVec 64) : (a + b).toNat = (a.toNat + b.toNat) % 18446744073709551616 := BitVec.toNat_add a b
 theorem mul_nat (a b : BitVec 64) : (a * b).toNat = a.toNat * b.toNat % 18446744073709551616 := BitVec.toNat_mul a b
 
+private theorem joined (high low : BitVec 64) : (high ++ low).toNat = 2 ^ 64 * high.toNat + low.toNat := by
+  rw [BitVec.toNat_append, ← Nat.shiftLeft_add_eq_or_of_lt low.isLt, Nat.shiftLeft_eq, Nat.mul_comm]
+
 /-- The two words are the whole product: read as one number of 128 bits, they are what the operands multiply to.
 
     If this is false: a program on WebAssembly that divides a product back to see whether it fitted gets the wrong answer, and
@@ -77,8 +80,6 @@ theorem mulWide_exact (aLow aHigh bLow bHigh : BitVec 64) :
     generalize a.toNat % 2 ^ 32 * (b.toNat % 2 ^ 32) = s at *
     omega
   have hal := aLow.isLt; have hbl := bLow.isLt
-  have joined (high low : BitVec 64) : (high ++ low).toNat = 2 ^ 64 * high.toNat + low.toNat := by
-    rw [BitVec.toNat_append, ← Nat.shiftLeft_add_eq_or_of_lt low.isLt, Nat.shiftLeft_eq, Nat.mul_comm]
   apply BitVec.eq_of_toNat_eq
   rw [BitVec.toNat_mul, joined, joined, joined, long_product]
   unfold mulWide
@@ -88,5 +89,17 @@ theorem mulWide_exact (aLow aHigh bLow bHigh : BitVec 64) :
   generalize aLow.toNat * bHigh.toNat = r
   generalize aLow.toNat * bLow.toNat = s
   omega
+
+/-- The claim above leaves no choice: two words that are put together to the same number are the same two words. -/
+private theorem mulWide_exact_only (multiply : BitVec 64 → BitVec 64 → BitVec 64 → BitVec 64 → BitVec 64 × BitVec 64)
+    (claim : ∀ aLow aHigh bLow bHigh : BitVec 64,
+      (multiply aLow aHigh bLow bHigh).2 ++ (multiply aLow aHigh bLow bHigh).1 = (aHigh ++ aLow) * (bHigh ++ bLow)) :
+    multiply = mulWide := by
+  funext aLow aHigh bLow bHigh
+  have same := (claim aLow aHigh bLow bHigh).trans (mulWide_exact aLow aHigh bLow bHigh).symm
+  have number := congrArg BitVec.toNat same
+  rw [joined, joined] at number
+  have one := (multiply aLow aHigh bLow bHigh).1.isLt; have two := (mulWide aLow aHigh bLow bHigh).1.isLt
+  exact Prod.ext (BitVec.eq_of_toNat_eq (by omega)) (BitVec.eq_of_toNat_eq (by omega))
 
 end codegen.WideMathProofs
