@@ -15,7 +15,7 @@
     <tr><td><b><a href="https://github.com/Nimblesite/osprey-packages">osprey-packages</a></b></td><td>The package registry and package manager</td><td><a href="https://packages.ospreylang.dev/">packages.ospreylang.dev</a></td></tr>
     <tr><td><b><a href="https://github.com/Nimblesite/osprey-examples">osprey-examples</a></b></td><td>Showcase apps and the AST map, built against each release</td><td>&mdash;</td></tr>
     <tr><td><b><a href="https://github.com/Nimblesite/osprey-ai">osprey-ai</a></b></td><td>Python-flavor AI/ML packages, GPT-2 and the local coding model</td><td>&mdash;</td></tr>
-    <tr><td><b><a href="https://github.com/Nimblesite/flosprey">flosprey</a></b></td><td>Dart-flavor Flutter port and Flutter example apps</td><td>&mdash;</td></tr>
+    <tr><td><b><a href="https://github.com/Nimblesite/flosprey">flosprey</a></b></td><td>A port of the Flutter™ framework in Dart flavor, and the apps that run on it</td><td><a href="https://flosprey.dev/">flosprey.dev</a></td></tr>
     <tr><td><b><a href="https://github.com/Nimblesite/perception">perception</a></b></td><td>A music studio written in Osprey</td><td><a href="https://perceptionsynth.studio/">perceptionsynth.studio</a></td></tr>
   </tbody>
   <tfoot>
@@ -28,6 +28,16 @@ Osprey is uncompromising: **safe, elegant and fast**, with no trade between them
 Write the logic once and the compiler checks all of it. Handlers decide where it runs: SwiftUI or WinUI, CPU or GPU, the real disk or a test.
 
 Osprey is actively evolving. Try it on your own projects and see how it fits your work.
+
+## A whole Flutter framework app, compiled by Osprey
+
+<table align="center"><tr><td><img src="src/toolchain/website/src/assets/images/wonderous/colosseum.webp" width="160" alt="The Colosseum home screen of our Wonderous port, an illustration with poppies in front"></td><td><img src="src/toolchain/website/src/assets/images/wonderous/article.webp" width="160" alt="The Chichen Itza article, with a photo sliding under the text and a hidden artifact"></td><td><img src="src/toolchain/website/src/assets/images/wonderous/photos.webp" width="160" alt="The photo wall, with one photo of Chichen Itza in focus"></td><td><img src="src/toolchain/website/src/assets/images/wonderous/artifacts.webp" width="160" alt="The artifact carousel, showing a gold ring with a turquoise scarab"></td><td><img src="src/toolchain/website/src/assets/images/wonderous/timeline.webp" width="160" alt="The global timeline of the eight wonders, at 1450 CE"></td></tr></table>
+
+This is our port of [Wonderous by gskinner](https://github.com/gskinnerTeam/flutter-wonderous-app): eight animated wonders, articles whose pictures move as you scroll, a photo wall with artifacts hidden in it, a searchable museum collection and a global timeline, in English and Chinese. **It is Dart-flavor Osprey, compiled to a native iPhone app. No Dart VM and no Flutter engine:** [Flosprey](https://flosprey.dev/) ports the framework to Osprey, and [FerroUI](https://github.com/wieslawsoltes/FerroUI) draws the frames.
+
+**[▶ Watch the film](https://www.ospreylang.dev/docs/apps/#wonderous-a-flutter-framework-app-on-osprey)** · [Source](https://github.com/Nimblesite/flosprey/tree/main/src/osprey/examples/flosprey_wonderous)
+
+<sub>Screens from the iPhone simulator. The port is still in progress. Wonderous is MIT, © 2022 gskinner.com; gskinner did not make or endorse this port. Photography from Unsplash, artwork from The Metropolitan Museum of Art's Open Access collection. Flutter and the related logo are trademarks of Google LLC. We are not endorsed by or affiliated with Google LLC.</sub>
 
 ## Write the logic once; the edge picks the disk
 

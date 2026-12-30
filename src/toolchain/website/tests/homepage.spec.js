@@ -289,6 +289,28 @@ test("the homepage presents Osprey Native in one panel with the showcase film an
   for (const rival of ["Flutter", "React Native", "Compose Multiplatform"]) expect(messaging).toContain(rival);
 });
 
+test("the homepage shows the Wonderous film, with its credits and trademark notice", async ({ page }) => {
+  await page.goto("/");
+  const section = page.locator("section#wonderous");
+  await expect(section.locator("h2")).toContainText("Flutter™ framework");
+  for (const phrase of ["port of Wonderous by gskinner", "still in progress", "gskinner did not make or endorse this port", "Flutter and the related logo are trademarks of Google LLC. We are not endorsed by or affiliated with Google LLC."]) await expect(section).toContainText(phrase);
+  const video = section.locator("#wonderous-video");
+  await video.scrollIntoViewIfNeeded();
+  await video.evaluate((element) => { element.muted = true; return element.play(); });
+  await expect.poll(() => video.evaluate((element) => element.currentTime)).toBeGreaterThan(0.5);
+  await section.getByRole("link", { name: "See the screens" }).click();
+  await expect(page).toHaveURL(/\/docs\/apps\/#wonderous-a-flutter-framework-app-on-osprey$/);
+  const film = page.locator('figure[data-video="wonderous"]');
+  await expect(film.locator(".video-chapters a, li a[data-seek]").first()).toBeVisible();
+  const heading = page.locator("#wonderous-a-flutter-framework-app-on-osprey");
+  await expect(heading).toBeInViewport();
+  for (const name of ["colosseum", "photos"]) {
+    const shot = page.locator(`img[src="/assets/images/wonderous/${name}.webp"]`);
+    await shot.scrollIntoViewIfNeeded();
+    await expect.poll(() => shot.evaluate((image) => image.complete && image.naturalWidth)).toBe(603);
+  }
+});
+
 test("the homepage's effects panel is short and the build panel covers LLMs, maths and bringing Python along", async ({ page }) => {
   await page.goto("/");
   const words = (locator) => locator.evaluate((el) => el.innerText.split(/\s+/).filter(Boolean).length);

@@ -526,5 +526,27 @@
       "continuations"
     ],
     "durationSeconds": 109.148
+  },
+  "wonderous": {
+    "name": "Wonderous on Osprey",
+    "description": "A tour of our port of Wonderous by gskinner, an app about eight wonders of the world, compiled to native code by Osprey: articles, photos, museum artifacts, timelines and Chinese.",
+    "kind": "intro",
+    "content": "/assets/videos/osprey-wonderous.mp4",
+    "poster": "/assets/videos/osprey-wonderous-poster.jpg",
+    "posterAlt": "Three phones running our Wonderous port, beside the Osprey logo and the title Wonderous on Osprey.",
+    "captions": "/assets/videos/osprey-wonderous.en.vtt",
+    "chapters": "/assets/videos/osprey-wonderous.chapters.vtt",
+    "width": 1920,
+    "height": 1080,
+    "uploadDate": "2026-12-30T17:00:00+11:00",
+    "tags": [
+      "Osprey",
+      "Flosprey",
+      "Wonderous",
+      "Dart flavor",
+      "iPhone",
+      "FerroUI"
+    ],
+    "durationSeconds": 97.033008
   }
 }
