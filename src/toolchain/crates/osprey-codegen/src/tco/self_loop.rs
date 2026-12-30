@@ -170,10 +170,11 @@ fn prepare_self_tco(cg: &mut Codegen, input: &SelfTcoInput<'_>) -> Option<Prepar
     }
     let param_names: Vec<String> = parameters.iter().map(|p| p.name.clone()).collect();
     let super::scan::SelfTailScan {
-        varying: is_varying,
+        varying: mut is_varying,
         view_only,
         non_tail_self_ref,
     } = scan_self_tail(cg, name, &param_names, body)?;
+    move_derived(cg, name, param_sig, &param_names, body, &mut is_varying);
     if takes_list_literal(param_sig, &is_varying) {
         return None;
     }
@@ -225,6 +226,28 @@ fn prepare_self_tco(cg: &mut Codegen, input: &SelfTcoInput<'_>) -> Option<Prepar
         write_candidates,
         non_tail_self_ref,
     })
+}
+
+/// Move an owned parameter that every round passes on as it is, when a later
+/// round makes a new version of it [GC-ARC-PERCEUS]: see
+/// [`crate::arc::only_derived_from`].
+fn move_derived(
+    cg: &Codegen,
+    name: &str,
+    param_sig: &[(ParamSig, Option<String>)],
+    param_names: &[String],
+    body: &Expr,
+    is_varying: &mut [bool],
+) {
+    for (index, varies) in is_varying.iter_mut().enumerate() {
+        let managed = param_sig.get(index).is_some_and(|(sig, _)| sig.ty.is_managed_ptr());
+        *varies = *varies
+            || managed
+                && crate::arc::owns_parameter(cg, name, index)
+                && param_names
+                    .get(index)
+                    .is_some_and(|param| crate::arc::only_derived_from(body, param));
+    }
 }
 
 fn record_invariants(

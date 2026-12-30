@@ -99,6 +99,7 @@ isPlain_ code = match code
     Get _ _ => true
     Calc _ _ _ => true
     Apply _ _ => true
+    Finding _ _ _ => true
     Binding _ _ _ _ => true
     _ => false
 isPlaces code = match code

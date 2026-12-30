@@ -14,7 +14,7 @@ stopsHere = -2
 nextInput = "input"
 has_ flag = listContains (args (), flag)
 given = readFile "/dev/stdin" ?: ""
-source_ = sourceOf (if startsWith (given, letterOf 65279) => drop (given, 3) else given)
+source_ = (if startsWith (given, letterOf 65279) => drop (given, 3) else given)
 inputs = readAll (source_, 0, []) |> \all => if has_ "-s" && all.bad < 0 => Feed(all = [Arr all.all], bad = -1) else all
 isGo s = match s
     Go _ _ => true
@@ -137,6 +137,7 @@ direct (code, env, v) = match code
     Fill format parts holes => mapList (holes, \one => direct (one, env, v)) |> \all => match firstOops (listReverse all)
         Success why => why
         Error _ => joinedText (format, parts, all)
+    Finding ask of isTest => then_ (direct (of, env, v), \value => lookedFor (ask, value, isTest))
     Apply name [of, f] => if name == "map" => then_ (direct (of, env, v), \all => mapped (all, \one => direct (f, env, one))) else applied (name, [direct (of, env, v), direct (f, env, v)])
     Apply name args => applied (name, mapList (args, \one => direct (one, env, v)))
     _ => wrong "this gives more than one value"
@@ -206,12 +207,14 @@ partsOf_ code = match code
     Less a => [a]
     Fill _ _ holes => holes
     Apply _ args => args
+    Finding _ of _ => [of]
     _ => []
 built (code, all) = match code
     Calc op _ _ => calc (op, valueAt (all, 0), valueAt (all, 1))
     Less _ => negated (valueAt (all, 0))
     Fill format parts _ => joinedText (format, parts, all)
     Apply name _ => native (name, all)
+    Finding ask _ isTest => lookedFor (ask, valueAt (all, 0), isTest)
     _ => Null
 evalAll (codes, i, env, v, all, s, k) = if i == 0 => k (listReverse all, s) else eval (codeAt (codes, wrapSub (i, 1)), env, v, Off, s, \(value, _, s1) => evalAll (codes, wrapSub (i, 1), env, v, listAppend (all, value), s1, k))
 caughtOr (end, other, env, v, at, k) = match end

@@ -17,7 +17,7 @@ filled_ (so, isText) = if so.isFull => fault (so, "Expected separator between va
 wordFault word = if
     listContains (["true", "false", "null"], word) => ""
     startsWith (word, "t") || startsWith (word, "f") || startsWith (word, "nu") => "Invalid literal"
-    else => readNumber (sourceOf word, 0) |> \read_ => if read_.at == length word => "" else "Invalid numeric literal"
+    else => readNumber (word, 0) |> \read_ => if read_.at == length word => "" else "Invalid numeric literal"
 wordDone (so, text, i) = if so.from < 0 => so else wordFault (slice_ (text, so.from, i)) |> \why => if why == "" => filled_ (so, false) else fault (so, why)
 entering (so, open) = if so.isFull => fault (so, "Expected separator between values") else so(open = listAppend (so.open, open))
 noPairs = "Objects must consist of key:value pairs"
@@ -52,7 +52,7 @@ textFault (bytes, i, end) = byteOf_ (bytes, i) |> \b => if
     b < 32 => "Invalid string: control characters from U+0000 through U+001F must be escaped"
     b == 92 => escapeFault (bytes, i, end) |> \why => if why == "" => textFault (bytes, wrapAdd (i, 2), end) else why
     else => textFault (bytes, wrapAdd (i, 1), end)
-quoteEnd (bytes, i) = if i >= length bytes.bytes => -1 else byteOf_ (bytes, i) |> \b => if b == 34 => i else quoteEnd (bytes, wrapAdd (i, if b == 92 => 2 else 1))
+quoteEnd (bytes, i) = if i >= length bytes => -1 else byteOf_ (bytes, i) |> \b => if b == 34 => i else quoteEnd (bytes, wrapAdd (i, if b == 92 => 2 else 1))
 stepOver (so, b) = if b == 10 => so(line = wrapAdd (so.line, 1), column = 0) else so(column = wrapAdd (so.column, 1))
 movedOver (so, from, i, end) = if i >= end => so else movedOver (stepOver (so, byteOf_ (from, i)), from, wrapAdd (i, 1), end)
 onMark (so, b) = match b
@@ -64,16 +64,16 @@ onMark (so, b) = match b
     125 => onPairsEnd so
     _ => so
 placeOf_ (so, isEnd) = "${so.why}${if isEnd => " at EOF" else ""} at line ${so.line}, column ${so.column}"
-lookOn (so, from, i) = if so.why != "" => placeOf_ (so, false) else if i >= length from.bytes => lookEnd (wordDone (so, from.text, i)) else
+lookOn (so, from, i) = if so.why != "" => placeOf_ (so, false) else if i >= length from => lookEnd (wordDone (so, from, i)) else
     b = byteOf_ (from, i)
     next = stepOver (so, b)
     if
-        b == 34 => lookText (wordDone (next, from.text, i), from, i)
-        b <= 32 && (b == 32 || b == 9 || b == 10 || b == 13) || listContains ([91, 123, 58, 44, 93, 125], b) => wordDone (next, from.text, i) |> \out => lookOn (if out.why == "" => onMark (out, b) else out, from, wrapAdd (i, 1))
+        b == 34 => lookText (wordDone (next, from, i), from, i)
+        b <= 32 && (b == 32 || b == 9 || b == 10 || b == 13) || listContains ([91, 123, 58, 44, 93, 125], b) => wordDone (next, from, i) |> \out => lookOn (if out.why == "" => onMark (out, b) else out, from, wrapAdd (i, 1))
         else => lookOn (if so.from < 0 => next(from = i) else next, from, wrapAdd (i, 1))
 lookText (so, from, i) =
     end = quoteEnd (from, wrapAdd (i, 1))
-    over_ = movedOver (so, from, wrapAdd (i, 1), if end < 0 => length from.bytes else wrapAdd (end, 1))
+    over_ = movedOver (so, from, wrapAdd (i, 1), if end < 0 => length from else wrapAdd (end, 1))
     why = textFault (from, wrapAdd (i, 1), end)
     if so.why != "" => placeOf_ (so, false) else if end < 0 => placeOf_ (fault (over_, "Unfinished string"), true) else lookOn (if why == "" => filled_ (over_, true) else fault (over_, why), from, wrapAdd (end, 1))
 lookEnd so = placeOf_ (if so.why == "" => fault (so, "Unfinished JSON term") else so, true)

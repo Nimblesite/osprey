@@ -251,6 +251,7 @@ insideOf code = match code
     Local _ a b => [a, b]
     Use _ all => all
     Apply _ all => all
+    Finding _ of _ => [of]
     Range_ a b c => [a, b, c]
     Limit a b => [a, b]
     Nth a b => [a, b]
@@ -283,7 +284,7 @@ givenAt (names, flags, i) = match listGet (flags, i)
     Success flag =>
         name = listGet (flags, wrapAdd (i, 1)) ?: ""
         text = listGet (flags, wrapAdd (i, 2)) ?: ""
-        value = if flag == "--argjson" => valueAt ((readAll (sourceOf text, 0, [])).all, 0) else Str text
+        value = if flag == "--argjson" => valueAt ((readAll (text, 0, [])).all, 0) else Str text
         if flag == "--arg" || flag == "--argjson" => givenAt (listAppend (names, Pair(key = "$" + name, value = value)), flags, wrapAdd (i, 3)) else givenAt (names, flags, wrapAdd (i, 1))
 variables = givenAt ([], args (), 1)
 aroundAll = foldList (variables, Outside, \(env, one) => Held one.value env)

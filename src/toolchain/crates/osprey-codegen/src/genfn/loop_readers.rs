@@ -199,7 +199,7 @@ fn visit_reads(node: AstNode<'_>, kept: &BTreeSet<String>, found: &mut bool) {
     }
     if let AstNode::Expression(expr @ Expr::Call { .. }) = node
         && let Some(callee) = crate::expr::callee_name(expr)
-        && (callee == "listGet" || kept.contains(callee))
+        && (callee == "listGet" || callee == "byteAt" || kept.contains(callee))
     {
         *found = true;
         return;

@@ -259,6 +259,7 @@ matchAt (rx, codes, i, spots, k) = match rx
     Seq a b => matchAt (a, codes, i, spots, \(j, more) => matchAt (b, codes, j, more, k))
     Alt a b => matchAt (a, codes, i, spots, k) |> \one => if one.end >= 0 => one else matchAt (b, codes, i, spots, k)
     Group_ n inside => matchAt (inside, codes, i, spots, \(j, more) => k (j, withSpots (more, n, i, j)))
+    Again (One_ spans _) least most 0 => givingBack (codes, spots, wrapAdd (i, least), runTo (spans, codes, i, most), k)
     Again inside least most how => if how == 2 => matchAt (Atomic (Again inside least most 0), codes, i, spots, k) else againAt (inside, codes, i, spots, least, most, how == 1, -1, k)
     Same_ n =>
         from = listGet (spots, wrapMul (n, 2)) ?: -1
@@ -271,6 +272,9 @@ matchAt (rx, codes, i, spots, k) = match rx
         if (one.end >= 0) != isThere => nowhere_ else k (i, if isThere => one.spots else spots)
 ends_ (i, spots) = Here(end = i, spots = spots)
 lookBack (inside, codes, from, to, spots) = if from < 0 => nowhere_ else matchAt (inside, codes, from, spots, \(j, more) => if j == to => Here(end = j, spots = more) else nowhere_) |> \one => if one.end >= 0 => one else lookBack (inside, codes, wrapSub (from, 1), to, spots)
+// letters of one kind are taken in one go, and given back one by one
+runTo (spans, codes, i, most) = if most > 0 && i < length codes && isAmong_ (spans, codeAt_ (codes, i)) => runTo (spans, codes, wrapAdd (i, 1), wrapSub (most, 1)) else i
+givingBack (codes, spots, least, i, k) = if i < least => nowhere_ else k (i, spots) |> \one => if one.end >= 0 => one else givingBack (codes, spots, least, wrapSub (i, 1), k)
 // a round that takes nothing ends the repeating
 againAt (inside, codes, i, spots, least, most, isLazy, was, k) =
     onward = \_ => matchAt (inside, codes, i, spots, \(j, more) => againAt (inside, codes, j, more, max 0 (wrapSub (least, 1)), wrapSub (most, 1), isLazy, i, k))
@@ -283,11 +287,22 @@ againAt (inside, codes, i, spots, least, most, isLazy, was, k) =
 // ---- what jq says about a match
 type Asked =
     rx : Rx
+    starts : List<Span_>
     names : List<string>
     isAll : bool
     skipsEmpty : bool
     why : Val
-askedBad why = Asked(rx = Blank_, names = [], isAll = false, skipsEmpty = false, why = why)
+// the letters that a match can begin with, or none where that is not known
+startsOf rx = match rx
+    One_ spans _ => spans
+    Seq Blank_ b => startsOf b
+    Seq a _ => startsOf a
+    Group_ _ inside => startsOf inside
+    Again inside least _ _ => if least > 0 => startsOf inside else []
+    Alt a b => startsOf a |> \left => startsOf b |> \right => if isEmpty left || isEmpty right => [] else listConcat (left, right)
+    _ => []
+nextStart (starts, codes, i) = if isEmpty starts || i >= length codes || isAmong_ (starts, codeAt_ (codes, i)) => i else nextStart (starts, codes, wrapAdd (i, 1))
+askedBad why = Asked(rx = Blank_, starts = [], names = [], isAll = false, skipsEmpty = false, why = why)
 // a pattern that is given alone may bring its flags with it
 unpacked pattern = match pattern
     Str _ => Arr [pattern, Null]
@@ -301,7 +316,14 @@ asked (pattern, how) = if
         has_ = \flag => contains (textIn how, flag)
         read_ = readAlt (codesOf (textIn pattern), startAt (0, 0, []), Flags (has_ "i") (has_ "p") (has_ "x") false)
         why = if read_.why != "" => read_.why else if read_.at < length (codesOf (textIn pattern)) => "unmatched close parenthesis" else ""
-        if why != "" => askedBad (Str "Regex failure: ${why}") else Asked(rx = read_.rx, names = read_.names, isAll = has_ "g", skipsEmpty = has_ "n", why = Null)
+        if why != "" => askedBad (Str "Regex failure: ${why}") else Asked(rx = read_.rx, starts = startsOf read_.rx, names = read_.names, isAll = has_ "g", skipsEmpty = has_ "n", why = Null)
+// a pattern that the program wrote down is read once
+readied (name, args) = match args
+    [of, Lit pattern] => foundBy (name, of, pattern, Null)
+    [of, Lit pattern, Lit how] => foundBy (name, of, pattern, how)
+    _ => Apply name args
+foundBy (name, of, pattern, how) = if isText pattern && (name == "test" || name == "match") => Finding (asked (pattern, how)) of (name == "test") else Apply name (if rankOf how == 0 => [of, Lit pattern] else [of, Lit pattern, Lit how])
+lookedFor (ask, value, isTest) = if isTest => isFoundIn (value, ask) else matchesIn (value, ask)
 piece_ (codes, from, to) = Str (textFrom (listSlice (codes, from, to)))
 captureOf (codes, spots, name, n) =
     from = listGet (spots, wrapMul (n, 2)) ?: -1
@@ -311,12 +333,15 @@ captureOf (codes, spots, name, n) =
 // what a match of nothing at all captures is nothing at its own place
 emptyCapture (from, name) = Obj (Few [Pair(key = "offset", value = whole from), Pair(key = "string", value = Str ""), Pair(key = "length", value = whole 0), Pair(key = "name", value = if name == "" => Null else Str name)])
 matchOf (ask, codes, from, one) = Obj (Few [Pair(key = "offset", value = whole from), Pair(key = "length", value = whole (wrapSub (one.end, from))), Pair(key = "string", value = piece_ (codes, from, one.end)), Pair(key = "captures", value = Arr (mapList (counting (length ask.names), \n => if one.end == from => emptyCapture (from, listGet (ask.names, n) ?: "") else captureOf (codes, one.spots, listGet (ask.names, n) ?: "", wrapAdd (n, 1)))))])
-matchesFrom (ask, codes, blank, i, all) = if i > length codes => all else matchAt (ask.rx, codes, i, blank, ends_) |> \one => if
+matchesFrom (ask, codes, blank, from, all) = nextStart (ask.starts, codes, from) |> \i => if i > length codes => all else matchAt (ask.rx, codes, i, blank, ends_) |> \one => if
     one.end < 0 || ask.skipsEmpty && one.end == i => matchesFrom (ask, codes, blank, wrapAdd (i, 1), all)
     !ask.isAll => [matchOf (ask, codes, i, one)]
     else => matchesFrom (ask, codes, blank, if one.end == i => wrapAdd (i, 1) else one.end, listAppend (all, matchOf (ask, codes, i, one)))
-matched (value, pattern, how) = if rankOf value != 4 => wrong "${about value} cannot be matched, as it is not a string" else asked (pattern, how) |> \ask => if rankOf ask.why != 0 => Oops ask.why else Arr (matchesFrom (ask, codesOf (textIn value), mapList (counting (wrapAdd (2, wrapMul (2, length ask.names))), \_ => -1), 0, []))
-tested (value, pattern, how) = then_ (matched (value, pattern, how), \all => truth (!(isEmpty (itemsIn all))))
+searched (value, ask, f) = if rankOf value != 4 => wrong "${about value} cannot be matched, as it is not a string" else if rankOf ask.why != 0 => Oops ask.why else f (codesOf (textIn value), mapList (counting (wrapAdd (2, wrapMul (2, length ask.names))), \_ => -1))
+matched (value, pattern, how) = matchesIn (value, asked (pattern, how))
+matchesIn (value, ask) = searched (value, ask, \(codes, blank) => Arr (matchesFrom (ask, codes, blank, 0, [])))
+foundFrom (ask, codes, blank, from) = nextStart (ask.starts, codes, from) |> \i => if i > length codes => false else matchAt (ask.rx, codes, i, blank, ends_) |> \one => if one.end < 0 || ask.skipsEmpty && one.end == i => foundFrom (ask, codes, blank, wrapAdd (i, 1)) else true
+isFoundIn (value, ask) = searched (value, ask, \(codes, blank) => truth (foundFrom (ask, codes, blank, 0)))
 partIn (value, name) = fieldOf (fieldsIn value, name)
 scannedOne one = itemsIn (partIn (one, "captures")) |> \all => if isEmpty all => partIn (one, "string") else Arr (mapList (all, \part => partIn (part, "string")))
 capturedIn one = Obj (foldList (itemsIn (partIn (one, "captures")), noFields, \(all, part) => if rankOf (partIn (part, "name")) == 0 => all else withField (all, textIn (partIn (part, "name")), partIn (part, "string"))))

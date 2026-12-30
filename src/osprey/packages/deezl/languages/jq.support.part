@@ -1,5 +1,5 @@
 // ---- a jq program. A name is looked up once, before the program runs, and `Var` and `Use` say how far away its value is
-type Code = Same | Every | Nowhere | Lit Val | Get Code Code | Slice Code (List<Code>) (List<Code>) | Each Code | Softly Code | Try Code Code | Fill string (List<string>) (List<Code>) | Collect Code | Build (List<Entry>) | Named int string | Call int string (List<Code>) | Reduce Code (List<Shape>) Code Code | Foreach Code (List<Shape>) Code Code (List<Code>) | If Code Code Code | Calc string Code Code | Less Code | Both Code Code | Either_ Code Code | Set string Code Code | Otherwise Code Code | Comma Code Code | Pipe Code Code | Bind Code (List<Shape>) Code | Label string Code | With Define_ Code | One Code | Var int | Use int (List<Code>) | Leave int | Binding Code (List<Shape>) int Code | Itself Code | Local Code Code Code | Several Code | Ready | Apply string (List<Code>) | Range_ Code Code Code | Limit Code Code | Nth Code Code | PathOf Code | GetPath Code | Matching Code Code Code | Unknown string
+type Code = Same | Every | Nowhere | Lit Val | Get Code Code | Slice Code (List<Code>) (List<Code>) | Each Code | Softly Code | Try Code Code | Fill string (List<string>) (List<Code>) | Collect Code | Build (List<Entry>) | Named int string | Call int string (List<Code>) | Reduce Code (List<Shape>) Code Code | Foreach Code (List<Shape>) Code Code (List<Code>) | If Code Code Code | Calc string Code Code | Less Code | Both Code Code | Either_ Code Code | Set string Code Code | Otherwise Code Code | Comma Code Code | Pipe Code Code | Bind Code (List<Shape>) Code | Label string Code | With Define_ Code | One Code | Var int | Use int (List<Code>) | Leave int | Binding Code (List<Shape>) int Code | Itself Code | Local Code Code Code | Several Code | Ready | Apply string (List<Code>) | Range_ Code Code Code | Limit Code Code | Nth Code Code | PathOf Code | GetPath Code | Matching Code Code Code | Finding Asked Code bool | Unknown string
 type Entry = Entry Code Code
 type Shape = Whole string | Items (List<Shape>) | Parts (List<Slot>)
 type Slot = Slot Code (List<Shape>)
@@ -11,8 +11,8 @@ noText = Unknown "Invalid escape"
 said text = match lettersOf text
     Str letters => Lit (Str letters)
     _ => noText
-lettersOf text = (readString (sourceOf (text + "\""), 1, "")).value
-constant text = Lit ((readNumber (sourceOf text, 0)).value)
+lettersOf text = (readString (text + "\"", 1, "")).value
+constant text = Lit ((readNumber (text, 0)).value)
 named text = after text
 formatted (format, texts) = match texts
     [] => Apply format [Same]
@@ -161,7 +161,7 @@ settle (names, code) =
         PathOf a => PathOf (in_ a)
         GetPath a => GetPath (in_ a)
         Matching a b c => Matching (in_ a) (in_ b) (in_ c)
-        Apply name args => all_ args |> \inside => oneWhen (areOne inside, Apply name (barest inside))
+        Apply name args => all_ args |> \inside => oneWhen (areOne inside, readied (name, barest inside))
         _ => code
 barest codes = if areOne codes => mapList (codes, bare_) else codes
 bareEntry entry = match entry

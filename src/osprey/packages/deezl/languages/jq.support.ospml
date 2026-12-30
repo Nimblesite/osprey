@@ -104,23 +104,20 @@ rawText text =
     signText (startsWith (text, "-")) + (if power <= 0 && high >= -6 => plainRaw (digits, wrapSub (0, power)) else scientific (digits, high, false))
 plainRaw (digits, places) = if places == 0 => digits else (padStart (digits, wrapAdd (places, 1), "0") ?: digits) |> \all => take (all, wrapSub (length all, places)) + "." + drop (all, wrapSub (length all, places))
 
-// ---- reading JSON. The bytes say where a value ends, and the text gives the strings
-type Source_ =
-    bytes : List<int>
-    text : string
+// ---- reading JSON
 type Got =
     value : Val
     at : int
 badAt i = Got(value = Null, at = wrapSub (-1, i))
-byteOf_ (from, i) = listGet (from.bytes, i) ?: 0
-partOf (from, i, to) = substring (from.text, i, to) ?: ""
-spaceFrom (bytes, i) = match listGet (bytes, i) ?: 0
+byteOf_ (from, i) = byteAt (from, i) ?: 0
+partOf (from, i, to) = substring (from, i, to) ?: ""
+spaceFrom (bytes, i) = match byteOf_ (bytes, i)
     32 => spaceFrom (bytes, wrapAdd (i, 1))
     10 => spaceFrom (bytes, wrapAdd (i, 1))
     13 => spaceFrom (bytes, wrapAdd (i, 1))
     9 => spaceFrom (bytes, wrapAdd (i, 1))
     _ => i
-spaceEnd (from, i) = if byteOf_ (from, i) > 32 => i else spaceFrom (from.bytes, i)
+spaceEnd (from, i) = if byteOf_ (from, i) > 32 => i else spaceFrom (from, i)
 // how far a number has come: 0 nothing yet, 1 digits, 2 a point behind digits, 3 an "e", 4 its sign, 5 its digits, 6 a point with
 // nothing before it, 7 digits behind the point, 8 no number
 stageAfter (stage, b) = if
@@ -131,9 +128,9 @@ stageAfter (stage, b) = if
     else => -1
 // where a number ends and the stage it is in there, as one number
 numeralFrom (bytes, i, stage) =
-    next = stageAfter (stage, listGet (bytes, i) ?: 0)
+    next = stageAfter (stage, byteOf_ (bytes, i))
     if next < 0 => wrapAdd (wrapMul (i, 16), stage) else if next == 8 => wrapAdd (wrapMul (i, 16), 8) else numeralFrom (bytes, wrapAdd (i, 1), next)
-smallNumber (bytes, i, to, n) = if i >= to => n else smallNumber (bytes, wrapAdd (i, 1), to, wrapAdd (wrapMul (n, 10), wrapSub (listGet (bytes, i) ?: 0, 48)))
+smallNumber (bytes, i, to, n) = if i >= to => n else smallNumber (bytes, wrapAdd (i, 1), to, wrapAdd (wrapMul (n, 10), wrapSub (byteOf_ (bytes, i), 48)))
 huge text = if contains (toLowerCase text, "e-") => 0.0 else if startsWith (text, "-") => -endless else endless
 repaired text = if startsWith (text, ".") => "0" + text else if startsWith (text, "-.") => "-0" + drop (text, 1) else replace (text, ".e", "e") ?: text
 floatFrom text = match parseFloat text
@@ -159,7 +156,7 @@ wordStop (from, i) = byteOf_ (from, i) |> \b => if b >= 65 && b <= 90 || b >= 97
 readNumber (from, i) =
     signed_ = byteOf_ (from, i) == 45
     start = if signed_ => wrapAdd (i, 1) else i
-    seen = numeralFrom (from.bytes, start, 0)
+    seen = numeralFrom (from, start, 0)
     to = shiftRight (seen, 4)
     stage = bitAnd (seen, 15)
     long = wrapSub (to, start)
@@ -168,7 +165,7 @@ readNumber (from, i) =
     plain = !headed && byteOf_ (from, start) != 46 && (stage == 1 || stage == 7) || stage == 7 && byteOf_ (from, wrapAdd (start, 1)) == 46 && (byteOf_ (from, wrapAdd (start, 2)) != 48 || byteOf_ (from, wrapAdd (start, 3)) != 48)
     if
         long == 0 => readWordy (from, i, start, signed_)
-        given == "" => smallNumber (from.bytes, start, to, 0) |> \n => Got(value = if signed_ && n == 0 => Num (-0.0) else whole (if signed_ => wrapSub (0, n) else n), at = to)
+        given == "" => smallNumber (from, start, to, 0) |> \n => Got(value = if signed_ && n == 0 => Num (-0.0) else whole (if signed_ => wrapSub (0, n) else n), at = to)
         stage == 1 || stage == 2 || stage == 5 || stage == 7 => Got(value = Raw (floatFrom given) (if plain => given else if isTidy (from, start, to) => replace (given, "e", "E") ?: given else rawText given), at = to)
         else => badAt to
 hexOf b = if isDigit_ b => wrapSub (b, 48) else if b >= 97 && b <= 102 => wrapSub (b, 87) else if b >= 65 && b <= 70 => wrapSub (b, 55) else -1
@@ -188,11 +185,11 @@ hexLetter (from, i) =
         two >= 56320 && two < 57344 => Letters(text = letterOf (wrapAdd (65536, wrapAdd (wrapMul (wrapSub (one, 55296), 1024), wrapSub (two, 56320)))), next = wrapAdd (i, 10))
         else => Letters(text = if one >= 55296 && one < 57344 => strange else letterOf one, next = wrapAdd (i, 4))
 stringEnd (bytes, i) =
-    b = listGet (bytes, i) ?: 0
+    b = byteOf_ (bytes, i)
     if b == 34 || b == 92 || b < 32 => i else stringEnd (bytes, wrapAdd (i, 1))
-readString : (Source_, int, string) -> Got
+readString : (string, int, string) -> Got
 readString (from, start, all) =
-    i = stringEnd (from.bytes, start)
+    i = stringEnd (from, start)
     b = byteOf_ (from, i)
     part = partOf (from, start, i)
     more = if all == "" => part else all + part
@@ -202,8 +199,8 @@ readString (from, start, all) =
         Error _ => badAt i
 deepest = 10000
 // a word of the text as one number, to compare it without cutting it out
-packedWord (bytes, i, to, all) = if i >= to => all else packedWord (bytes, wrapAdd (i, 1), to, wrapAdd (wrapMul (all, 256), listGet (bytes, i) ?: 0))
-readWord (from, i, long, packed, value) = wrapAdd (i, long) |> \to => if packedWord (from.bytes, i, to, 0) == packed => Got(value = value, at = to) else badAt i
+packedWord (bytes, i, to, all) = if i >= to => all else packedWord (bytes, wrapAdd (i, 1), to, wrapAdd (wrapMul (all, 256), byteOf_ (bytes, i)))
+readWord (from, i, long, packed, value) = wrapAdd (i, long) |> \to => if packedWord (from, i, to, 0) == packed => Got(value = value, at = to) else badAt i
 readValue (from, i, depth) = match byteOf_ (from, i)
     34 => readString (from, wrapAdd (i, 1), "")
     91 => spaceEnd (from, wrapAdd (i, 1)) |> \next => if depth > deepest => badAt i else if byteOf_ (from, next) == 93 => Got(value = Arr [], at = wrapAdd (next, 1)) else readItems (from, next, depth, [])
@@ -212,7 +209,7 @@ readValue (from, i, depth) = match byteOf_ (from, i)
     102 => readWord (from, i, 5, 439721161573, No)
     110 => if byteOf_ (from, wrapAdd (i, 1)) == 97 => readWord (from, i, 3, 7233902, Num noNumber) else readWord (from, i, 4, 1853189228, Null)
     _ => readNumber (from, i)
-readItems : (Source_, int, int, List<Val>) -> Got
+readItems : (string, int, int, List<Val>) -> Got
 readItems (from, i, depth, all) =
     one = readValue (from, i, wrapAdd (depth, 1))
     next = if one.at < 0 => one.at else spaceEnd (from, one.at)
@@ -223,7 +220,7 @@ readItems (from, i, depth, all) =
         b == 93 => Got(value = Arr (listAppend (all, one.value)), at = wrapAdd (next, 1))
         else => badAt next
 // `few` are the pairs while they are few, and all of them are in `many` after that
-readFields : (Source_, int, int, List<Pair>, Fields) -> Got
+readFields : (string, int, int, List<Pair>, Fields) -> Got
 readFields (from, i, depth, few, many) =
     named = if byteOf_ (from, i) == 34 => readString (from, wrapAdd (i, 1), "") else badAt i
     colon = if named.at < 0 => named.at else spaceEnd (from, named.at)
@@ -248,17 +245,16 @@ type Feed =
     bad : int
 // a number or a word outside of everything ends at a space, or where another kind of value begins
 endsWell (first_, next) = first_ == 91 || first_ == 123 || first_ == 34 || next <= 32 || next == 34 || next == 91 || next == 123
-readAll : (Source_, int, List<Val>) -> Feed
+readAll : (string, int, List<Val>) -> Feed
 readAll (from, start, all) =
     i = spaceEnd (from, start)
-    isDone = i >= length from.bytes
+    isDone = i >= length from
     read_ = if isDone => badAt i else readValue (from, i, 1)
     one = if read_.at < 0 || endsWell (byteOf_ (from, i), byteOf_ (from, read_.at)) => read_ else badAt read_.at
     if isDone => Feed(all = all, bad = -1) else if one.at < 0 => Feed(all = all, bad = wrapSub (-1, one.at)) else readAll (from, one.at, listAppend (all, one.value))
 bytesOf_ (text, i, all) = match byteAt (text, i)
     Success b => bytesOf_ (text, wrapAdd (i, 1), listAppend (all, b))
     Error _ => all
-sourceOf text = Source_(bytes = bytesOf_ (text, 0, []), text = text)
 
 // ---- writing JSON
 deleted = letterOf 127

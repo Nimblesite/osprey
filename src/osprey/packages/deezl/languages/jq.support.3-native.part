@@ -20,7 +20,10 @@ childrenOf value = match value
     Arr all => all
     Obj fields => mapList (pairsIn fields, \one => one.value)
     _ => [wrong "Cannot iterate over ${about value}"]
-summed value = foldList (childrenOf value, Null, \(all, one) => if isOops all => all else then_ (one, \next => added (all, next)))
+allFrom (all, test, i) = i >= length all || (test (valueAt (all, i)) && allFrom (all, test, wrapAdd (i, 1)))
+summed value =
+    all = childrenOf value
+    if !(isEmpty all) && allFrom (all, isText, 0) => Str (join (mapList (all, textIn), "")) else foldList (all, Null, \(so, one) => if isOops so => so else then_ (one, \next => added (so, next)))
 flattened_ (all, items, depth) = foldList (items, all, \(so, one) => flatInto (so, one, depth))
 flatInto (all, one, depth) = match one
     Arr inside => if depth > 0.0 => flattened_ (all, inside, depth - 1.0) else listAppend (all, one)
@@ -42,7 +45,11 @@ woven (a, b, i, j, all) = match listGet (a, i)
     Success x => match listGet (b, j)
         Error _ => woven (a, b, wrapAdd (i, 1), j, listAppend (all, x))
         Success y => if order (x.key, y.key) <= 0 => woven (a, b, wrapAdd (i, 1), j, listAppend (all, x)) else woven (a, b, i, wrapAdd (j, 1), listAppend (all, y))
-keyedBy (items, keys) = halved (mapList (counting (length items), \i => Keyed_(key = valueAt (keys, i), value = valueAt (items, i))))
+// Arrays of one item each are in the order of those items.
+bareKeys keys = if allFrom (keys, \one => length (itemsIn one) == 1, 0) => mapList (keys, \one => valueAt (itemsIn one, 0)) else keys
+keyedBy (items, given) =
+    keys = bareKeys given
+    halved (mapList (counting (length items), \i => Keyed_(key = valueAt (keys, i), value = valueAt (items, i))))
 type Groups =
     all : List<List<Val>>
     now : List<Val>
@@ -109,10 +116,10 @@ imploded value = match value
 inLetters (value, text) = if isText value => Str text else wrong "explode input must be a string"
 plainOf value = if isText value => value else Str (textOf_ value)
 readJson text =
-    feed = readAll (sourceOf text, 0, [])
+    feed = readAll (text, 0, [])
     lines_ = "(while parsing '${text}')"
     if
-        feed.bad >= 0 && length feed.all < 2 => wrong (whatIsBad (sourceOf text) + " " + lines_)
+        feed.bad >= 0 && length feed.all < 2 => wrong (whatIsBad text + " " + lines_)
         length feed.all == 1 && feed.bad < 0 => valueAt (feed.all, 0)
         else => wrong ((if isEmpty feed.all => "Expected JSON value " else "Unexpected extra JSON values ") + lines_)
 isWordLike b = b >= 48 && b <= 57 || b >= 65 && b <= 90 || b >= 97 && b <= 122 || b == 45 || b == 43 || b == 46
@@ -122,8 +129,8 @@ asNumber value = match value
     Str text => readJson text |> \read_ => if isOops read_ || rankOf read_ == 3 => read_ else wrong "${about value} cannot be parsed as a number"
     _ => wrong "${about value} cannot be parsed as a number"
 joined_ (value, by) = match value
-    Arr all => if isEmpty all => Str "" else joinedFrom (all, by, 0, Null)
-    Obj fields => if countIn_ fields == 0 => Str "" else joinedFrom (childrenOf value, by, 0, Null)
+    Arr all => joinedParts (mapList (all, asPart), by)
+    Obj _ => joinedParts (mapList (childrenOf value, asPart), by)
     _ => wrong "Cannot iterate over ${about value}"
 asPart value = match value
     Null => Str ""
@@ -132,7 +139,8 @@ asPart value = match value
     Num _ => Str (textOf_ value)
     Raw _ text => Str text
     _ => value
-joinedFrom (all, by, i, so) = if isOops so || i >= length all => so else joinedFrom (all, by, wrapAdd (i, 1), then_ (if i == 0 => Str "" else added (so, by), \head => added (head, asPart (valueAt (all, i)))))
+joinedParts (all, by) = if isEmpty all || (isText by && allFrom (all, isText, 0)) => Str (join (mapList (all, textIn), textIn by)) else joinedFrom (all, by, 0, Null)
+joinedFrom (all, by, i, so) = if isOops so || i >= length all => so else joinedFrom (all, by, wrapAdd (i, 1), then_ (if i == 0 => Str "" else added (so, by), \head => added (head, valueAt (all, i))))
 startsWith_ (value, with, name, test) = if isText value && isText with => truth test else wrong "${name}() requires string inputs"
 trimmed (value, with, test, cut) = if isText value && isText with && test => Str cut else value
 placesIn (value, part) = if
@@ -287,7 +295,7 @@ native1 (name, value, arg) = match name
     "cut step" => match value
         Arr [path, rest] => Arr [Arr (listDrop (itemsIn path, floorInt (floatOf arg))), rest]
         _ => Arr [Arr (listDrop (itemsIn (valueAt (itemsIn value, 0)), floorInt (floatOf arg)))]
-    "test" => then_ (unpacked arg, \both => tested (value, valueAt (itemsIn both, 0), valueAt (itemsIn both, 1)))
+    "test" => then_ (unpacked arg, \both => isFoundIn (value, asked (valueAt (itemsIn both, 0), valueAt (itemsIn both, 1))))
     "match" => then_ (unpacked arg, \both => matched (value, valueAt (itemsIn both, 0), valueAt (itemsIn both, 1)))
     _ => if rankOf value != 3 || rankOf arg != 3 => wrong "${about (if rankOf value != 3 => value else arg)} number required" else Num (numeric2 (name, floatOf value, floatOf arg))
 native (name, args) = match args
@@ -295,7 +303,7 @@ native (name, args) = match args
     [value, arg] => native1 (name, value, arg)
     [value, a, b] => match name
         "setpath" => if rankOf a != 5 => wrong "Path must be specified as an array" else setAlong (value, itemsIn a, 0, \_ => b)
-        "test" => tested (value, a, b)
+        "test" => isFoundIn (value, asked (a, b))
         "match" => matched (value, a, b)
         "cut" => cutBy (value, a, b)
         _ => if rankOf value != 3 || rankOf a != 3 || rankOf b != 3 => wrong "${about value} number required" else Num (floatOf value * floatOf a + floatOf b)
