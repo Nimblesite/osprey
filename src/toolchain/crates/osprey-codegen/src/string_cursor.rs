@@ -81,28 +81,34 @@ fn read_near(
     length: &str,
     far: impl FnOnce(&mut Codegen) -> (String, String),
 ) -> (String, String) {
-    let known = cg.emit_reg(format!("load i64, i64* {length}"));
-    let missed = cg.emit_reg(format!("icmp uge i64 {index}, {known}"));
-    let (miss, hit, joined) = cg.cold_diamond(&missed);
+    let (miss, hit, joined) = branch_outside(cg, index, length);
     cg.start_block(&hit);
     let near = load_byte(cg, text, index);
     let hit = cg.snapshot_to(&joined);
 
     cg.start_block(&miss);
     let (number, message) = far(cg);
-    keep_length(cg, text, length);
-    let miss = cg.snapshot_to(&joined);
+    let miss = keep_length(cg, text, length, &joined);
 
     cg.start_block(&joined);
-    let number = cg.emit_reg(format!("phi i64 [ {near}, %{hit} ], [ {number}, %{miss} ]"));
-    let message = cg.emit_reg(format!("phi i8* [ null, %{hit} ], [ {message}, %{miss} ]"));
-    (number, message)
+    let number = format!("phi i64 [ {near}, %{hit} ], [ {number}, %{miss} ]");
+    let message = format!("phi i8* [ null, %{hit} ], [ {message}, %{miss} ]");
+    (cg.emit_reg(number), cg.emit_reg(message))
 }
 
-/// Store how many bytes `text` has.
-fn keep_length(cg: &mut Codegen, text: &str, length: &str) {
+/// Branch on whether `index` is negative or not before the known length: the
+/// block for that, the one for any other index, and the one after both.
+fn branch_outside(cg: &mut Codegen, index: &str, length: &str) -> (String, String, String) {
+    let known = cg.emit_reg(format!("load i64, i64* {length}"));
+    let missed = cg.emit_reg(format!("icmp uge i64 {index}, {known}"));
+    cg.cold_diamond(&missed)
+}
+
+/// Store how many bytes `text` has and go on to `joined`: the block it was in.
+fn keep_length(cg: &mut Codegen, text: &str, length: &str, joined: &str) -> String {
     let bytes = cg.call("i64", "osp_string_byte_length", "i8*", &[text]);
     cg.emit(format!("store i64 {bytes}, i64* {length}"));
+    cg.snapshot_to(joined)
 }
 
 /// The byte of `text` at `index`, as a number from 0 to 255.
