@@ -4,6 +4,6 @@
      cleanup: Cleanup<'_>,
  ) -> Result<()> {
 -    if cleanup.is_some() {
-+    if matches!(cleanup, Cleanup::Runtime) {
++    if matches!(cleanup.path, CleanupPath::Runtime) {
          run_cleanup_preserving_abort(cg, ctx_p, cleanup)?;
      }
