@@ -420,8 +420,8 @@ while IFS= read -r path; do
   word="(^|[^A-Za-z0-9_])${file%.lean}([^A-Za-z0-9_]|\$)"
   # grep's status is 1 when no line matches, which is the good answer here.
   {
-    tracked "${documents[@]}" | xargs -r -d '\n' grep -snHE -- "$word" || true
-    tracked '*.rs' | xargs -r -d '\n' grep -snHE -- "^[[:space:]]*//[/!].*$word" || true
+    tracked "${documents[@]}" | tr '\n' '\0' | xargs -0 -r grep -snHE -- "$word" || true
+    tracked '*.rs' | tr '\n' '\0' | xargs -0 -r grep -snHE -- "^[[:space:]]*//[/!].*$word" || true
   } | { grep -viE -- "$disclaimed" || true; } | while IFS= read -r line; do
     echo "$line <- names $path, whose note says that it counts for nothing: say so on this line, or do not name it"
   done >> "$fail"

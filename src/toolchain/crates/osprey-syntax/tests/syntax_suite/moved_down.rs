@@ -37,7 +37,8 @@ fn positions_inside_record_patterns_and_field_rows_move_too() {
 
 #[test]
 fn every_position_of_every_source_moves() {
-    let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../../src/osprey/tests");
+    let root =
+        std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../../src/osprey/tests");
     let files = osprey_sources(&root);
     assert!(files.len() >= 400, "scanned {}", files.len());
     let left: Vec<_> = files

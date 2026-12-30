@@ -22,7 +22,7 @@ The owner's order of 30 December 2026. v0.52.0 doesn't go live until the good pr
 **Step A, what the released 0.5.1 said on 30 December 2026:** it refuses all 11 fakes about generated code, each by name. It passes `FakeMirrorProofs` but marks it `restates`, and since `a020240b` our verdict refuses that too. Of our own 321 theorems about generated code it refuses 164, 7 only repeat the code, 108 are steps that name no code, and 42 pass. Each of the 24 Lean sources was broken: 218 of its 234 definitions change the generated code, and for the other 16 the generator refused each change that was more than a name. The generator itself is tested against Lean, not proved.
 
 - [x] The five fakes about emitted code: the released 0.5.1 refuses all five, on the Linux compiler of `b8cedda0`, so all 16 planted fakes are refused.
-- [ ] The other emitted proofs, listed apart with the reason. `EmittedHostRules`: three of four pass, `absent_every` leaves the code a choice.
+- [ ] The other emitted proofs, listed apart with the reason. `EmittedHostRules`: three of four pass, `absent_every` leaves the code a choice, so the file counts for nothing yet.
 - [ ] `make _test_mutantkit` exits 0 with the released judge.
 - **These 15 pass and have two signatures:** `buffer_holds_every_cell`, `compares_as_meant`, `overflow_check_exact`, `zero_check_exact`, `sumFits_iff`, `differenceFits_iff`, `negationFits_iff`, `productFits_iff` (all of FoldMath), `ffi_index_exact`, `ffi_valid_span_iff`, `random_draw_fits`, `win_mode_bits_exact`, `shift_reached`, `cappedProduct_held`, `cutoff_never_wraps`. Still to come: the verdict on the final commit.
 

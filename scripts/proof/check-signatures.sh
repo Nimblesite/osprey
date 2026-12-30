@@ -400,7 +400,7 @@ owed() {
 }
 export -f vouched copied rows
 export signed here list
-cut -f1,2 "$signed/all" | awk '!seen[$0]++' | tr '\t' '\n' | xargs -r -d '\n' -n 2 -P "$(fitting 2)" bash -c 'printf "signed\t%s\t%s\t%s\n" "$1" "$2" "$(vouched "$1" "$2")"' vouched
+cut -f1,2 "$signed/all" | awk '!seen[$0]++' | tr '\t' '\n' | tr '\n' '\0' | xargs -0 -r -n 2 -P "$(fitting 2)" bash -c 'printf "signed\t%s\t%s\t%s\n" "$1" "$2" "$(vouched "$1" "$2")"' vouched
 proof_files | while read -r path; do
   proof=$(basename "$path" .lean)
   if counts "$path" && [ -s "$verdicts/$proof.answer" ]; then sed -n "s/^private\t/private\t$proof\t/p" "$verdicts/$proof.answer"; fi
