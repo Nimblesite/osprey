@@ -154,18 +154,24 @@ impl Lowerer<'_> {
         if !negative && node.kind() != "not_operator" {
             return self.unsupported(node);
         }
-        if negative && self.text(operand).replace('_', "") == crate::I64_MIN_MAGNITUDE {
+        if negative {
+            return self.negated_operand(operand);
+        }
+        Ok(Expr::Unary {
+            op: "!".into(),
+            operand: Box::new(self.expr(operand)?),
+        })
+    }
+
+    /// The minimum integer's magnitude fits only with its sign, in expressions
+    /// and in patterns alike. [FLAVOR-PYTHON-EXPRESSIONS]
+    pub(super) fn negated_operand(&mut self, operand: Node<'_>) -> Result<Expr> {
+        if operand.kind() == "integer"
+            && self.text(operand).replace('_', "") == crate::I64_MIN_MAGNITUDE
+        {
             return Ok(Expr::Integer(i64::MIN));
         }
-        let value = self.expr(operand)?;
-        Ok(if negative {
-            Expr::negated(value)
-        } else {
-            Expr::Unary {
-                op: "!".into(),
-                operand: Box::new(value),
-            }
-        })
+        self.expr(operand).map(Expr::negated)
     }
 
     fn call(&mut self, node: Node<'_>) -> Result<Expr> {
