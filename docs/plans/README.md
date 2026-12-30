@@ -5,7 +5,7 @@ This is the order in which Osprey's open plans and issues get worked. [`/choose-
 Delete plans after you have proven they are complete
 Update this doc every time the set of plans changes
 
-Snapshot: 2026-12-26, v0.51.2 (v0.52.0 cleared, not yet tagged), 241 open issues. Recount with `grep -c '^\s*- \[ \]' docs/plans/*/*.md` and `gh issue list --state open`.
+Snapshot: 2026-12-30, v0.51.2 (v0.52.0 stopped before the merge), 297 open issues. Recount with `grep -c '^\s*- \[ \]' docs/plans/*/*.md` and `gh issue list --state open`.
 
 ## Rules
 
@@ -34,6 +34,7 @@ Take the first open one before anything in the table below. Each was run on 29 r
 
 **Open.** None is a regression: no release got them right.
 
+0. 🛑 **[Finish the release](delivery/finish-the-release.md)**: all that is left of v0.52.0, before anything else on this page. First in it, two bugs: 🔴 [#995](https://github.com/Nimblesite/osprey/issues/995) a value read as another type, and [#992](https://github.com/Nimblesite/osprey/issues/992) a result that was ready in time is lost.
 1. 🚨 [#1003](https://github.com/Nimblesite/osprey/issues/1003) **any error stops everything.** First because it hides every other error here: a file or a test in a project with an error still ran, and passed. Fixed on `fix/release-blockers`: [COMPILER-RED-FILE], [TESTING-RED-STOPS]. Closes once the release is checked.
 2. [#926](https://github.com/Nimblesite/osprey/issues/926) bytes piped to standard input cannot be read.
 3. [#930](https://github.com/Nimblesite/osprey/issues/930) a match arm that can never run is accepted when the match is flat, such as a second `true`. No value is lost.
@@ -51,6 +52,7 @@ Take the first open one before anything in the table below. Each was run on 29 r
 
 | # | Workstream | Why it comes here | Plan | Factory scope |
 | --- | --- | --- | --- | --- |
+| 🛑 | [Finish the release](delivery/finish-the-release.md) | Everything the release agents had left on 30 December 2026. The release waits for it | [finish the release](delivery/finish-the-release.md) | |
 | 0 | [Osprey proves its own code](proofs/proof-kernel-lean-bridge-and-mathlib.md#osprey-proves-its-own-code-proof-self) | User priority: we depend on Lean until it can ([#956](https://github.com/Nimblesite/osprey/issues/956)) | [proof kernel](proofs/proof-kernel-lean-bridge-and-mathlib.md#osprey-proves-its-own-code-proof-self) | `/factory 8 hard docs/plans/proofs/proof-kernel-lean-bridge-and-mathlib.md#osprey-proves-its-own-code-proof-self` |
 | 1 | [Circuit breaker](#1-circuit-breaker) | CI proves nothing about three products; four other plans wait on it | [packages and split repositories](delivery/packages-and-split-repositories.md) | `/factory 4 hard #561` |
 | 2 | [Memory safety and soundness](#2-memory-safety-and-soundness) | Use-after-free, escapes and crashes beat everything (AGENTS.md) | [safety/](safety/) | `/factory 4 hard docs/plans/safety/memory-safety-and-compile-time-ownership.md` |
