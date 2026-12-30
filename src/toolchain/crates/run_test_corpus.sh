@@ -64,6 +64,17 @@ TARGET=${OSPREY_TARGET:-native}
 # RUNNER's use-after-free as every program in the corpus failing.
 NODE=node
 
+# OSPREY_CORPUS_PART lets CI run one corpus as two parallel jobs, each inside its
+# timeout: `programs` runs everything but the documentation examples,
+# `doctests` runs only those, and unset runs both. `lists` runs no program: it
+# only asks the compiler which ones the target or ownership refuses, so a new
+# program that a list lacks is named in seconds, on any host.
+CORPUS_PART=${OSPREY_CORPUS_PART:-all}
+case $CORPUS_PART in
+  all|programs|doctests|lists) ;;
+  *) echo "OSPREY_CORPUS_PART must be programs, doctests or lists, not $CORPUS_PART" >&2; exit 2 ;;
+esac
+
 # Reviewed record of every program a cross target rejects and the reason it
 # gave. Compared EXACTLY after the run. Empty for `native`, which may not
 # reject anything at all.
@@ -129,10 +140,11 @@ source "${0:A:h}/corpus_backends.sh"
 run_worker() {
   local memory=$1 resultdir=$2 index=$3 file=$4
   local errfile=$resultdir/$index.stderr out=$resultdir/$index.stdout run_code
-  case $TARGET in
-    wasm32|wasm32-direct) run_wasm "$file" "$out" "$errfile" "$resultdir/$index.wasm" "$memory" ;;
-    ios-sim|macos) run_apple "$file" "$out" "$errfile" "$resultdir/$index.work" "$memory" ;;
-    android-*) run_android "$file" "$out" "$errfile" "$resultdir/$index.work" "$index" "$memory" ;;
+  case $TARGET:$CORPUS_PART in
+    *:lists) run_check "$file" "$errfile" "$memory" ;;
+    wasm32:*|wasm32-direct:*) run_wasm "$file" "$out" "$errfile" "$resultdir/$index.wasm" "$memory" ;;
+    ios-sim:*|macos:*) run_apple "$file" "$out" "$errfile" "$resultdir/$index.work" "$memory" ;;
+    android-*:*) run_android "$file" "$out" "$errfile" "$resultdir/$index.work" "$index" "$memory" ;;
     *) run_native "$file" "$out" "$errfile" "$resultdir/$index.work" "$memory" ;;
   esac
   run_code=$?
@@ -189,7 +201,7 @@ configured_jobs() {
 }
 
 
-backend_setup
+[[ $CORPUS_PART == lists ]] || backend_setup
 
 case $TARGET in
   wasm32|wasm32-direct|ios-sim|macos|android*) MEMORY=${1:-arc} ;;
@@ -230,14 +242,6 @@ trap 'cleanup_results; exit 130' INT TERM
 
 source "${0:A:h}/corpus_files.sh"
 
-# OSPREY_CORPUS_PART lets CI run one corpus as two parallel jobs, each inside its
-# timeout: `programs` runs everything but the documentation examples,
-# `doctests` runs only those, and unset runs both.
-CORPUS_PART=${OSPREY_CORPUS_PART:-all}
-case $CORPUS_PART in
-  all|programs|doctests) ;;
-  *) echo "OSPREY_CORPUS_PART must be programs or doctests, not $CORPUS_PART" >&2; exit 2 ;;
-esac
 source "${0:A:h}/corpus_doctests.sh"
 if [[ $CORPUS_PART == doctests ]]; then
   run_corpus_doctests
@@ -337,6 +341,7 @@ for (( index = 1; index <= ${#FILES}; index++ )); do
     echo "FAIL $rel ($MEMORY)"
     sed -n '1,8p' "$ERRFILE" | sed 's/^/  /'
   fi
+  [[ $CORPUS_PART == lists ]] && continue
 
   # Golden comparison is independent of the exit status: a program whose
   # assertions all pass can still have stopped printing in the right order.
@@ -371,41 +376,7 @@ done
 
 echo "TEST_CORPUS_PASS=$pass TEST_CORPUS_FAIL=$fail MEMORY=$MEMORY TARGET=$TARGET"
 for item in $FAILED; do echo "  failed: $item"; done
-skips_ok=1
-if [[ -n $MANIFEST ]]; then
-  # The skip set is PINNED, not merely counted. A skip is a hole in coverage;
-  # the only thing that makes one acceptable is that a human agreed to it in
-  # review. src/osprey/tests/WASM_UNPORTABLE.txt records every program rejected for a WASM
-  # capability AND the diagnostic reason, and compares the actual set to it
-  # EXACTLY — in both directions:
-  #
-  #   * a NEW skip fails the build, so nobody can quietly make a program
-  #     unportable, or add one that never runs on this target;
-  #   * a REMOVED skip also fails, forcing the manifest to ratchet DOWN when a
-  #     feature is ported instead of leaving a stale entry as cover;
-  #   * a CHANGED reason fails, so a program cannot start skipping for a
-  #     different — possibly accidental — reason under the same line.
-  #
-  # There is no regeneration flag on purpose. Editing this file is a deliberate,
-  # reviewable act; a `--update` switch would turn every new hole into one
-  # keystroke. [WASM-TARGET-EFFECTS]
-  echo "TEST_CORPUS_SKIPPED=$skipped TARGET=$TARGET (pinned by ${MANIFEST#$ROOT/})"
-  for item in $SKIPPED; do echo "  $TARGET skip: $item"; done
-  actual=${(F)SKIPPED}
-  actual=$(print -r -- "$actual" | LC_ALL=C sort)
-  if [[ -f "$MANIFEST" ]]; then
-    expected=$(grep -vE '^[[:space:]]*(#|$)' "$MANIFEST" | LC_ALL=C sort)
-  else
-    expected=""
-    echo "MISSING $MANIFEST — the skip set is unpinned." >&2
-  fi
-  if [[ "$actual" != "$expected" ]]; then
-    skips_ok=0
-    echo "$TARGET SKIP SET CHANGED. Skips are holes; this set is reviewed, not inferred." >&2
-    echo "Port the feature, or justify the change and edit ${MANIFEST#$ROOT/}:" >&2
-    diff -u <(print -r -- "$expected") <(print -r -- "$actual") | sed -n '3,$p' | sed 's/^/  /' >&2
-  fi
-fi
+source "${0:A:h}/corpus_skips.sh"
 echo "TEST_CORPUS_GOLDEN_PASS=$golden_pass TEST_CORPUS_GOLDEN_FAIL=$golden_fail TEST_CORPUS_GOLDEN_MISSING=$golden_missing (floor $GOLDEN_MIN)"
 for item in $GOLDEN_FAILED; do echo "  golden mismatch: $item"; done
 # Report what is NOT covered, and FAIL on it. A program with no golden is

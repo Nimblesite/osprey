@@ -36,6 +36,19 @@ target_rejection() {
   print -r -- "${reason% near line <->:<->}"
 }
 
+# Ask the compiler alone whether it takes the program, for `lists`.
+run_check() {
+  local file=$1 err=$2 memory=$3
+  local -a target=(--target="$TARGET")
+  case $TARGET in
+    native) target=() ;;
+    ios-sim|macos|android*) target+=(--entry-only) ;;
+  esac
+  $BIN "$file" --check --quiet $target --memory="$memory" >"$err" 2>&1 && return
+  [[ -n $(target_rejection "$err") ]] && return $SKIP_CODE
+  return 1
+}
+
 # Compile and execute under Node's WASI host. Only explicit capability errors
 # may skip execution; the exact program and reason remain pinned below.
 run_wasm() {
