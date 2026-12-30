@@ -1,8 +1,5 @@
-/- ⚠️⚠️⚠️ CONSTRUCTED, NOT YET PROVEN ⚠️⚠️⚠️
-
-   Nothing in this file counts as a proof of Osprey, and nothing may cite it as one.
-   Why not yet: a theorem counts only when MutantKit passes it and two agents who did not write it have signed it
-   ([PROOF-GUARD-SIGNED]). A commit on this file names no session, so nobody knows who wrote it. -/
+/- A theorem here counts once MutantKit passes it and two agents who did not write it have signed it
+   ([PROOF-GUARD-SIGNED]). A theorem that does not count yet says so in its own comment ([PROOF-GUARD-KIND]). -/
 import wait_rules
 import Int64Facts
 
@@ -39,7 +36,8 @@ theorem cutoff_never_wraps (now budget : Int64) :
     · rw [highest_toInt]; omega
     · rw [toInt_add (by unfold Fits; omega)]; omega
 
-/-- What is left at `now` until any cutoff, in exact numbers. -/
+/-- What is left at `now` until any cutoff, in exact numbers.
+    CONSTRUCTED, NOT YET PROVEN. -/
 private theorem left_value (now cutoff : Int64) : (msLeft now cutoff).toInt =
     if now.toInt < 0 then 0 else max 0 (cutoff.toInt - now.toInt) := by
   have := fits now; have := fits cutoff
@@ -55,7 +53,8 @@ private theorem left_value (now cutoff : Int64) : (msLeft now cutoff).toInt =
     is none, an end past the last moment a clock can show is that moment, and a clock that failed at either moment leaves
     nothing.
     If this is false: a deadline ends work before its time, lets it run on after it, or never ends it because the sum of
-    a late clock and a long budget wrapped around. -/
+    a late clock and a long budget wrapped around.
+    CONSTRUCTED, NOT YET PROVEN. -/
 theorem wait_ends_with_its_budget (started now budget : Int64) :
     (let cutoff := cutoffMs started budget
      (msLeft now cutoff).toInt) =
@@ -70,7 +69,8 @@ theorem wait_ends_with_its_budget (started now budget : Int64) :
 /-- What is left for a response is zero when the clock failed, went backwards, or has no positive limit, and otherwise
     the exact time remaining until `started + limit` (clamped to the last moment a clock can show).
     If this is false: a slow client holds a server's thread longer than the limit, a response is cut off before its time,
-    or a client gets a wait that does not fit the `int` that `poll` takes. -/
+    or a client gets a wait that does not fit the `int` that `poll` takes.
+    CONSTRUCTED, NOT YET PROVEN. -/
 theorem response_gets_its_limit (started now limit : Int64) :
     (windowLeft started now limit).toInt =
       if started.toInt ≤ 0 ∨ now.toInt < started.toInt ∨ limit.toInt ≤ 0 then 0
@@ -98,7 +98,8 @@ theorem response_gets_its_limit (started now limit : Int64) :
     sleep at all once the deadline has passed or the clock failed. One without a deadline, which is what a number below
     zero for `limit` says, sleeps for as long as it asked.
     If this is false: a sleeping fiber overruns its deadline and its caller waits on, it wakes before both, or a sleep
-    outside every deadline is cut short. -/
+    outside every deadline is cut short.
+    CONSTRUCTED, NOT YET PROVEN. -/
 theorem sleeper_wakes_in_time (wanted now cutoff limit : Int64) :
     (let left := msLeft now cutoff
      now.toInt + (sleepMs wanted left).toInt) =

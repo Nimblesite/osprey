@@ -185,7 +185,6 @@ planted() {
 
 # One break, planted by the run below.
 if [[ $# -gt 4 ]]; then planted "$5" "$6"; exit; fi
-
 rm -rf "$OUT" && mkdir -p "$OUT"
 list="$OUT/breaks"
 while IFS='|' read -r name program; do
@@ -231,7 +230,7 @@ red() {
 }
 ask() {
   local log=$PROOF_ROOT/said.log
-  if bash "$here/compiled-proofs.sh" --verdict > "$log" 2>&1; then [ -z "$2" ] && echo "red: not, and rightly: $1" || echo "NOT RED: $1"
+  if bash "$here/compiled-proofs.sh" --verdict > "$log" 2>&1; then [ -z "$2" ] && grep -F " 1 theorems count:" "$log" > /dev/null && echo "red: not, and rightly: $1" || echo "NOT RED, or another count: $1"
   elif [ -z "$2" ]; then echo "NOT GREEN: $1:"; cut -c1-300 "$log"
   elif ! grep -F -- "$2" "$log" > /dev/null; then echo "RED FOR ANOTHER REASON: $1, not '$2':"; cut -c1-300 "$log"
   else echo "red: $1"; fi
@@ -290,7 +289,6 @@ mv "$box/target/proof/mutantkit" "$box/target/kept"
 again
 bash "$here/compiled-proofs.sh" --verdict > "$box/said.log" 2>&1 || { cat "$box/said.log"; echo "NOT GREEN: an honest proof with two signatures"; exit 1; }
 echo "green: an honest proof with two signatures"
-
 # Signatures [PROOF-GUARD-SIGNED]. Each change is committed by the signer whose line it is, unless the case is about that.
 sign() { sed -i "$1" "$box/$guard/signatures.txt"; save Signed "${2:-${signers[1]}}"; }
 # signed AWK: both lines again, changed by this awk program, each committed by its signer.
@@ -368,6 +366,11 @@ signed 'NR == 1 { $7 = "1_6 0 1_6" } NR == 2 { $7 = "1 1 1" }'; red "a power of 
 signed 'NR == 2 { $10 = o[10]; $11 = o[11] " Indeed." }'; red "the other signer's words with one more" "has the words of another one"
 again; echo "# refused: x: $theorem: it repeats the code" >> "$box/$guard/signatures.txt"; save x session_01Another; red "a theorem that an auditor refused" "an auditor refused the theorem"
 again; sed -i '1s/^/-- CONSTRUCTED, NOT YET PROVEN\n/' "$box/$path"; save x session_01Another; red "a signed proof that a comment takes out" "agents signed $theorem of $proof, and it left the count"
+again; sed -i '0,/ -\/$/s// CONSTRUCTED, NOT YET PROVEN. -\//' "$box/$path"; save x session_01Another; red "a signed theorem whose own comment says that it does not count" "agents signed $theorem of $proof, and it left the count"
+# beside NOTE WHAT REASON: a second theorem in the file of the signed one, which MutantKit passes and nobody signed. Its comment holds the note [PROOF-GUARD-KIND].
+beside() { again; printf '/-- Another one. %s -/\ntheorem beside : True := trivial\n' "$1" >> "$box/$path"; echo "PROOF	codegen.$proof.beside	9	9	pass	9 of 9" >> "$box/target/proof/mutantkit/$proof.log"; save x session_01Another; red "$2" "$3"; }
+beside "" "an unsigned theorem beside a signed one, without a note" "$proof counts, and its beside does not hold up: nobody signed it"; beside "CONSTRUCTED, NOT YET PROVEN." "an unsigned theorem with its note beside a signed one, which alone counts" ""
+beside "-/"$'\n'"theorem noted : True := trivial"$'\n'"/-- CONSTRUCTED, NOT YET PROVEN. -/"$'\n'"def between := 1"$'\n'"/-- Mine." "a note that stands on something else" "$proof counts, and its beside does not hold up: nobody signed it"
 again; sed -i "s/^theorem $theorem /private &/" "$box/$path"; save x session_01Another; judge "$proof"; red "a signed theorem made private" "agents signed $theorem of $proof, and it left the count"
 again; sed -i "s/^theorem $theorem /theorem another /" "$box/$path"; save x session_01Another; judge "$proof"; red "a signed theorem deleted, and another one in its place" "agents signed $theorem of $proof, and it left the count"
 for kind in lemmas tool fixture condemned; do # The words of the red are asked for, because "no theorem counts" would hide this one.
@@ -411,7 +414,6 @@ git -C "$box" update-ref refs/remotes/origin/main honest; red "a reading of a te
 again; echo "  LETS codegen.$proof.$theorem: outside, + for -, caught by codegen.$proof.nobodys" >> "$box/target/proof/mutantkit/$proof.log"; red "a theorem that leans on an unsigned one" "it leaves a change to nobodys, which does not count: nobody signed it"
 
 again; sed -i "/^PROOF\t[^\t]*$theorem\t/d" "$box/target/proof/mutantkit/$proof.log"; echo "PROOF	another	0	0	lemma, names no code	-" >> "$box/target/proof/mutantkit/$proof.log"; red "a signed theorem that MutantKit left out" "agents signed $theorem of $proof, and it left the count"
-
 # Fakes that somebody lists as proofs that count. MutantKit has to refuse each by name.
 planted=scripts/proof/proof-guard/fakes
 again
@@ -434,7 +436,6 @@ again; mkdir "$box/other"; printf 'import cursor_math\ntheorem itself (a b c : B
 echo "other/$proof.lean | proof | $code | test" >> "$box/$guard/manifest.txt"; save x session_01Another; red "a second proof file of the same name" "two proof files are called $proof.lean"
 again; printf 'import cursor_math\ntheorem itself (a b c : BitVec 64) : codegen.CursorMath.outside a b c = codegen.CursorMath.outside a b c := rfl\n' > "$box/$tools/ToldProofs.lean"
 echo "$tools/ToldProofs.lean | proof | docs/told.md | test" >> "$box/$guard/manifest.txt"; save x session_01Another; red "a proof held against a document" "is held against a document"
-
 # [PROOF-GUARD-PLANTED] The fakes about Osprey's shipped code. `--judge` had MutantKit look at each in the run of the real proofs. Here somebody lists them as proofs that
 # count, and the verdict has to refuse each by name. A fake that was not judged is not refused either.
 rules=src/toolchain/compiler/runtime/host_rules.lean
@@ -490,7 +491,6 @@ broken silent "a MutantKit that says nothing and ends well" "MutantKit gave no v
 broken gone "a MutantKit that is not there" "judge-list.sh is not there" < /dev/null
 : > "$box/$guard/manifest.txt"
 if bash "$here/compiled-proofs.sh" --judge /nowhere > "$box/judged.log" 2>&1; then echo "NOT RED: a run on no proofs"; else echo "red: a run on no proofs"; fi > "$box.cases/none.said"
-
 wait
 gap > "$box.cases/gap.said"
 checks=$((checks + $(grep -vcE '^#|[|] GAP$' "$real/$planted/list.txt") + 5))

@@ -387,7 +387,7 @@ while IFS='|' read -r path kind evidence runner; do
   esac
   case "$kind" in
     # Nothing in it counts until MutantKit passes a theorem and two agents have signed it [PROOF-GUARD-SIGNED].
-    proves-source | proves-ir | replays) if head -10 "$path" | grep -E -- "$uncounted" > /dev/null; then echo "$path" >> "$idle"; echo "$path" >> "$noted"; else echo "$path" >> "$tied"; fi ;;
+    proves-source | proves-ir | replays) if grep -E -- "$uncounted" "$path" > /dev/null; then echo "$path" >> "$idle"; echo "$path" >> "$noted"; else echo "$path" >> "$tied"; fi ;;
     kani) echo "$path" >> "$tied" ;;
     unfinished | explains | condemned) echo "$path" >> "$idle" ;;
   esac

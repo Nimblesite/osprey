@@ -60,8 +60,14 @@ stands_on() {
 }
 
 # counts FILE: whether a proof file claims to count [PROOF-GUARD-KIND].
-counts() { ! head -10 "$root/$1" | grep -E 'FOR EXPLANATORY VALUE ONLY|CONSTRUCTED, NOT YET PROVEN|IR PROOF, NOT COUNTED YET' > /dev/null; }
+uncounted='FOR EXPLANATORY VALUE ONLY|CONSTRUCTED, NOT YET PROVEN|IR PROOF, NOT COUNTED YET'
+counts() { ! head -10 "$root/$1" | grep -E "$uncounted" > /dev/null; }
 counted_file() { counts "$(path_of "$1" 1)"; }
+# noted FILE: the theorems of a proof file whose own comment says that they do not count.
+noted() {
+  awk -v note="$uncounted" '/^\/--/ { doc = ""; open = 1 } open { doc = doc $0; if (/-\/ *$/) open = 0; next }
+    match($0, /^((private|protected) )?theorem [^ ({:\[]+/) { name = substr($0, 1, RLENGTH); sub(/.*[ .]/, "", name); if (doc ~ note) print name } !/^@\[/ { doc = "" }' "$root/$1"
+}
 
 # fitting GIGABYTES: how many checks that each take so much memory this machine has room for, and never more than its cores.
 fitting() {
@@ -336,7 +342,7 @@ holds() {
 a_step() { awk -F'\t' -v proof="$1" -v t="$2" '$1 == "private" && $2 == proof && $3 == t { found = 1 } END { exit !found }' "$work/signed"; }
 
 verdict() {
-  local proof path counts failed=0 judged=0 counted=0 passed=0 why
+  local proof path file_counts counts failed=0 judged=0 counted=0 passed=0 why
   mkdir -p "$work"
   bash "$here/check-signatures.sh" > "$work/signed" || { echo "::error::the signatures were not checked"; exit 1; }
   while IFS=$'\t' read -r _ path why; do
@@ -360,10 +366,12 @@ verdict() {
     said "$proof" > "$work/said"
     if [ ! -s "$work/said" ]; then echo "::error::MutantKit gave no verdict on $proof"; failed=1; continue; fi
     judged=$((judged + 1))
-    counts=no
-    ! counted_file "$proof" || counts=yes
+    file_counts=no
+    ! counted_file "$proof" || file_counts=yes
+    noted "$(path_of "$proof" 1)" > "$work/noted"
     while IFS=$'\t' read -r theorem made caught answer small; do
-      why=""
+      why="" counts=$file_counts
+      ! grep -qxF -- "${theorem##*.}" "$work/noted" || counts=no
       if [ "$answer" = "lemma, names no code" ]; then answer="a step, it names no code"
       elif [ "$counts" = yes ] && [[ $answer == "it leaves the code a choice"* ]] && a_step "$proof" "$theorem"; then answer="a step, it counts for nothing"
       elif [ "$answer" != pass ] || [ "$made" = 0 ] || [ "$made" != "$caught" ]; then why="$answer"

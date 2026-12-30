@@ -1,8 +1,5 @@
-/- ⚠️⚠️⚠️ CONSTRUCTED, NOT YET PROVEN ⚠️⚠️⚠️
-
-   Nothing in this file counts as a proof of Osprey, and nothing may cite it as one.
-   Why not yet: a theorem counts only when MutantKit passes it and two agents have signed it
-   ([PROOF-GUARD-SIGNED]). -/
+/- A theorem here counts once MutantKit passes it and two agents who did not write it have signed it
+   ([PROOF-GUARD-SIGNED]). A theorem that does not count yet says so in its own comment ([PROOF-GUARD-KIND]). -/
 import interval_hull
 import Int64Facts
 
@@ -39,7 +36,8 @@ private theorem most_toInt : (63 : Int64).toInt = 63 := by decide
 
 /-- If this is false: the range that `@osprey/bounded` gives a value coming from either branch of a `match` leaves out
     a number one branch returns, so a value outside the bound you wrote is accepted, or it is wider than both branches
-    need, and a value inside the bound is refused. -/
+    need, and a value inside the bound is refused.
+    CONSTRUCTED, NOT YET PROVEN. -/
 theorem hull_is_least (aLo aHi bLo bHi lo hi : Int64) :
     (lo.toInt ≤ (hullLow aLo bLo).toInt ∧ (hullHigh aHi bHi).toInt ≤ hi.toInt)
       ↔ (lo.toInt ≤ aLo.toInt ∧ aHi.toInt ≤ hi.toInt) ∧ (lo.toInt ≤ bLo.toInt ∧ bHi.toInt ≤ hi.toInt) := by
@@ -47,7 +45,8 @@ theorem hull_is_least (aLo aHi bLo bHi lo hi : Int64) :
   rw [min_toInt, max_toInt]; omega
 
 /-- If this is false: when two bounds hold for one value, `@osprey/bounded` keeps a range that leaves out a number the
-    value can be, or one with a number that breaks one of the two bounds. -/
+    value can be, or one with a number that breaks one of the two bounds.
+    CONSTRUCTED, NOT YET PROVEN. -/
 theorem both_iff (aLo aHi bLo bHi x : Int64) :
     Inside (upperLow aLo bLo) (lowerHigh aHi bHi) x ↔ Inside aLo aHi x ∧ Inside bLo bHi x := by
   unfold Inside upperLow lowerHigh
@@ -57,7 +56,8 @@ theorem both_iff (aLo aHi bLo bHi x : Int64) :
     range meets both. When it takes them for a range there is such a number, and the lower end is one. Otherwise it says
     that they contradict each other.
     If this is false: two bounds on one value that no number meets pass for a range, and `@osprey/bounded` misses the
-    contradiction, or it finds one that isn't there and refuses correct code. -/
+    contradiction, or it finds one that isn't there and refuses correct code.
+    CONSTRUCTED, NOT YET PROVEN. -/
 theorem an_overlap_has_a_number (aLo aHi bLo bHi x : Int64) :
     ((Inside aLo aHi x ∧ Inside bLo bHi x) ↔
       (overlaps aLo aHi bLo bHi = true ∧ Inside (upperLow aLo bLo) (lowerHigh aHi bHi) x)) ∧
@@ -143,6 +143,7 @@ private theorem shift_between (x : Int) {m n c : Int} (low : 0 ≤ m) (from_ : m
   · have := first.2 sign; have := second.2 sign; omega
   · have := first.1 (by omega); have := second.1 (by omega); omega
 
+/-- CONSTRUCTED, NOT YET PROVEN. -/
 private theorem shift_ends (aLo aHi cLo cHi : Int64) :
     ((shiftedLow aLo cLo cHi).toInt =
       if 0 ≤ cLo.toInt ∧ cLo.toInt ≤ cHi.toInt ∧ cHi.toInt < 64 then min (shiftedRight aLo.toInt cLo.toInt) (shiftedRight aLo.toInt cHi.toInt)

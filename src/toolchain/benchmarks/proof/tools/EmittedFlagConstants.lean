@@ -1,8 +1,5 @@
-/- ⚠️⚠️⚠️ IR PROOF, NOT COUNTED YET ⚠️⚠️⚠️
-
-   Nothing in this file counts as a proof of Osprey, and nothing may cite it as one.
-   Why not yet: a theorem counts only when MutantKit passes it and two agents have signed it
-   ([PROOF-GUARD-SIGNED]). -/
+/- A theorem here counts once MutantKit passes it and two agents who did not write it have signed it
+   ([PROOF-GUARD-SIGNED]). A theorem that does not count yet says so in its own comment ([PROOF-GUARD-KIND]). -/
 /- [IR-LEAN-OPERATORS] For every truth value, the code the compiler emits for each operator of `bool` answers what the
    operator means when the program names the other operand. `bool` has two constants, and both stand here on either side.
 
@@ -50,7 +47,8 @@ theorem or_every (a : Bool) :
     run EmittedFlagConstantsMod.«falseOr(i1)» [flag a] = .ok (flag (false || a)) := by
   refine ⟨?_, ?_, ?_, ?_⟩ <;> cases a <;> kernel_rfl
 
-/-- If false: `!` answers the value it was given. -/
+/-- If false: `!` answers the value it was given.
+    IR PROOF, NOT COUNTED YET. -/
 theorem not_every : run EmittedFlagConstantsMod.«notTrue()» [] = .ok (flag false) ∧ run EmittedFlagConstantsMod.«notFalse()» [] = .ok (flag true) := by
   exact ⟨by kernel_rfl, by kernel_rfl⟩
 

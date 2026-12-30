@@ -118,8 +118,8 @@ Every proof starts explanatory. It counts once MutantKit passes it, from zero, a
 | Chosen inputs | a test | no |
 | Explanatory | the rest, with the reason | no |
 
-- No promoted theorem → the file opens with `CONSTRUCTED, NOT YET PROVEN` (over a `source`), `IR PROOF, NOT COUNTED YET` (emitted IR), else `FOR EXPLANATORY VALUE ONLY - CODE NOT CORRECT BY CONSTRUCTION`. Otherwise that last note stands on each unpromoted theorem.
-- A noted file answers no `owed.txt` line. A `source` or `tool` holds no theorem.
+- No promoted theorem → the file opens with `CONSTRUCTED, NOT YET PROVEN` (over a `source`), `IR PROOF, NOT COUNTED YET` (emitted IR), else `FOR EXPLANATORY VALUE ONLY - CODE NOT CORRECT BY CONSTRUCTION`. Otherwise the note that fits stands in the comment of each unpromoted theorem that names code: without it, or on a theorem that two agents signed, CI fails. A file with any note answers no `owed.txt` line.
+- A `source` or `tool` holds no theorem.
 - Unpromoted: no score, no citation. Explanatory files never run in CI or ship.
 
 ## Scores [PROOF-GUARD-SCORES]

@@ -1,8 +1,5 @@
-/- ⚠️⚠️⚠️ CONSTRUCTED, NOT YET PROVEN ⚠️⚠️⚠️
-
-   Nothing in this file counts as a proof of Osprey, and nothing may cite it as one.
-   Why not yet: a theorem counts only when MutantKit passes it and two agents have signed it
-   ([PROOF-GUARD-SIGNED]). -/
+/- A theorem here counts once MutantKit passes it and two agents who did not write it have signed it
+   ([PROOF-GUARD-SIGNED]). A theorem that does not count yet says so in its own comment ([PROOF-GUARD-KIND]). -/
 import channel_rules
 import Int64Facts
 
@@ -109,19 +106,23 @@ private theorem wrap_mod {capacity n : Int} (low : 0 ≤ n) (high : n < 2 * capa
   · rw [same, Int.emod_eq_of_lt low under]
 
 -- WEAK: it only repeats the code.
+/-- CONSTRUCTED, NOT YET PROVEN. -/
 private theorem capacity_iff (capacity : Int64) :
     capacityOk capacity = true ↔ 1 ≤ capacity.toInt ∧ capacity.toInt ≤ 2147483647 := by
   simp [capacityOk, capacityMax, Int64.le_iff_toInt_le, one_toInt, most]
 
 -- WEAK: it only repeats the code.
+/-- CONSTRUCTED, NOT YET PROVEN. -/
 private theorem room_iff (buffer : Buffer) :
     accepts buffer = true ↔ buffer.count.toInt < buffer.capacity.toInt := by
   simp [accepts, hasRoom, Int64.lt_iff_toInt_lt]
 
 -- WEAK: it only repeats the code.
+/-- CONSTRUCTED, NOT YET PROVEN. -/
 private theorem value_iff (buffer : Buffer) : nonEmpty buffer = true ↔ 0 < buffer.count.toInt := by
   simp [nonEmpty, hasValue, Int64.lt_iff_toInt_lt, zero_toInt]
 
+/-- CONSTRUCTED, NOT YET PROVEN. -/
 private theorem slot_after {slot capacity : Int64} (inside : slot.toInt < capacity.toInt) :
     (slotAfter slot capacity).toInt = wrap capacity.toInt (slot.toInt + 1) := by
   have range := fits capacity
@@ -154,11 +155,13 @@ private theorem slot_after {slot capacity : Int64} (inside : slot.toInt < capaci
     slot.toInt = wrap buffer.capacity.toInt (buffer.head.toInt + at_) → queue[at_]? = some (buffer.cells slot)
 
 -- WEAK: stays true when `fresh` always answers 2147483647 as its `capacity`.
+/-- CONSTRUCTED, NOT YET PROVEN. -/
 private theorem holds_fresh {capacity : Int64} (range : 1 ≤ capacity.toInt ∧ capacity.toInt ≤ 2147483647) (cells : Int64 → Int64) :
     Holds (fresh capacity cells) [] := by
   have cases := wrap_cases capacity.toInt 0
   refine ⟨range, ?_, ?_, ?_, ?_, ?_⟩ <;> simp [fresh, zero_toInt] <;> omega
 
+/-- CONSTRUCTED, NOT YET PROVEN. -/
 private theorem put_keeps {buffer : Buffer} {queue : List Int64} (inv : Holds buffer queue) (value : Int64) :
     Holds (put buffer value) (queueStep buffer.capacity.toInt queue (.put value)).1 ∧
       Answer.put (accepts buffer) = (queueStep buffer.capacity.toInt queue (.put value)).2 := by
@@ -199,6 +202,7 @@ private theorem put_keeps {buffer : Buffer} {queue : List Int64} (inv : Holds bu
     · simpa [put, no, queueStep, room] using ⟨capacity, head, count, fits, tail, cells⟩
     · simp [queueStep, room, no]
 
+/-- CONSTRUCTED, NOT YET PROVEN. -/
 private theorem take_keeps {buffer : Buffer} {queue : List Int64} (inv : Holds buffer queue) :
     Holds (take buffer) (queueStep buffer.capacity.toInt queue .take).1 ∧
       answer buffer .take = (queueStep buffer.capacity.toInt queue .take).2 := by
@@ -241,14 +245,17 @@ private theorem take_keeps {buffer : Buffer} {queue : List Int64} (inv : Holds b
 
 -- WEAK: stays true when `slotAfter` always answers 0, or when `stored` always answers 0, and when 3 other functions it speaks of are broken.
 -- WEAK: it only repeats the code.
+/-- CONSTRUCTED, NOT YET PROVEN. -/
 private theorem put_capacity (buffer : Buffer) (value : Int64) : (put buffer value).capacity = buffer.capacity := by
   unfold put; split <;> rfl
 
 -- WEAK: stays true when `slotAfter` always answers 0, or when `take` always answers 0 as its `count`, and when 2 other functions it speaks of are broken.
 -- WEAK: it only repeats the code.
+/-- CONSTRUCTED, NOT YET PROVEN. -/
 private theorem take_capacity (buffer : Buffer) : (take buffer).capacity = buffer.capacity := by
   unfold take; split <;> rfl
 
+/-- CONSTRUCTED, NOT YET PROVEN. -/
 private theorem answers_from (buffer : Buffer) (events : List Event) (said : List Answer) :
     (events.foldl (fun so_far event => (after so_far.1 event, so_far.2 ++ [answer so_far.1 event])) (buffer, said)).2
       = said ++ answers buffer events := by
@@ -258,10 +265,12 @@ private theorem answers_from (buffer : Buffer) (events : List Event) (said : Lis
     unfold answers
     rw [List.foldl_cons, List.foldl_cons, more, more, List.nil_append, List.append_assoc]
 
+/-- CONSTRUCTED, NOT YET PROVEN. -/
 private theorem answers_cons (buffer : Buffer) (event : Event) (rest : List Event) :
     answers buffer (event :: rest) = answer buffer event :: answers (after buffer event) rest :=
   answers_from (after buffer event) rest [answer buffer event]
 
+/-- CONSTRUCTED, NOT YET PROVEN. -/
 private theorem answers_agree {buffer : Buffer} {queue : List Int64} (inv : Holds buffer queue)
     (events : List Event) : answers buffer events = queueAnswers buffer.capacity.toInt queue events := by
   induction events generalizing buffer queue with
@@ -276,6 +285,7 @@ private theorem answers_agree {buffer : Buffer} {queue : List Int64} (inv : Hold
       obtain ⟨kept, same⟩ := take_keeps inv
       rw [answers_cons, queueAnswers, ← same, show after buffer .take = take buffer from rfl, more kept, take_capacity]
 
+/-- CONSTRUCTED, NOT YET PROVEN. -/
 private theorem run_holds {buffer : Buffer} {queue : List Int64} (inv : Holds buffer queue)
     (events : List Event) : ∃ after, Holds (run buffer events) after ∧ (run buffer events).capacity = buffer.capacity := by
   induction events generalizing buffer queue with
@@ -289,6 +299,7 @@ private theorem run_holds {buffer : Buffer} {queue : List Int64} (inv : Holds bu
       obtain ⟨after, kept, same⟩ := more (take_keeps inv).1
       exact ⟨after, kept, same.trans (take_capacity buffer)⟩
 
+/-- CONSTRUCTED, NOT YET PROVEN. -/
 private theorem holds_range {buffer : Buffer} {queue : List Int64} (inv : Holds buffer queue) : InRange buffer := by
   obtain ⟨capacity, head, count, fits, tail, _⟩ := inv
   exact ⟨capacity.1, capacity.2, head.1, head.2, by omega, by omega, by rw [tail, count, wrap_mod (by omega) (by omega)]⟩
@@ -306,7 +317,8 @@ private theorem holds_range {buffer : Buffer} {queue : List Int64} (inv : Holds 
     from there, round the end, and so one of them too.
     If this is false: a put writes or a take reads outside the buffer's memory, a channel loses a value, hands one out twice, hands values out in another
     order than they were sent, overwrites a value that was not received yet, hands out a value
-    that was never sent, or refuses a value while it has room. -/
+    that was never sent, or refuses a value while it has room.
+    CONSTRUCTED, NOT YET PROVEN. -/
 theorem channel_is_a_queue (capacity : Int64) (ok : 1 ≤ capacity.toInt ∧ capacity.toInt ≤ 2147483647) (cells : Int64 → Int64)
     (events : List Event) :
     answers (fresh capacity cells) events = queueAnswers capacity.toInt [] events ∧
