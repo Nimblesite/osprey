@@ -16,13 +16,15 @@ Complete programs, with their source, in **[osprey-examples](https://github.com/
 
 ## Run one
 
-[Install Osprey](/docs/installation/), then:
+Install Osprey with the [VS Code extension, Homebrew or Scoop](/docs/#install-osprey-clone-the-examples-run-one), then:
 
 ```sh
 git clone https://github.com/Nimblesite/osprey-examples
 cd osprey-examples
 osprey src/osprey/examples/handlers/handlers.osp --run
 ```
+
+On Windows, add `--memory=arc`. In VS Code, open the file and choose **Compile and Run Osprey File** from the Command Palette.
 
 Most examples have a README that says what to look at and how to run it.
 

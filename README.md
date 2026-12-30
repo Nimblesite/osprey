@@ -29,6 +29,32 @@ Write the logic once and the compiler checks all of it. Handlers decide where it
 
 Osprey is actively evolving. Try it on your own projects and see how it fits your work.
 
+## Get started: install Osprey and run the examples
+
+Install LLVM/clang, then Osprey:
+
+```bash
+# VS Code: the extension includes the compiler
+code --install-extension nimblesite.osprey
+
+# macOS or Linux, with Homebrew
+brew install nimblesite/tap/osprey
+
+# Windows, with Scoop
+scoop bucket add nimblesite https://github.com/Nimblesite/scoop-bucket
+scoop install osprey
+```
+
+Clone the examples and run one (on Windows, add `--memory=arc`):
+
+```bash
+git clone https://github.com/Nimblesite/osprey-examples
+cd osprey-examples
+osprey src/osprey/examples/handlers/handlers.osp --run
+```
+
+`osprey program.osp --check` only checks a program, and `osprey program.osp --target=wasm32 --memory=arc --compile -o program.wasm` builds it for the web. See the [installation guide](https://www.ospreylang.dev/docs/installation/) for LLVM setup, supported platforms and verification.
+
 ## Examples
 
 Complete programs to read and run, in **[osprey-examples](https://github.com/Nimblesite/osprey-examples)**:
@@ -101,27 +127,6 @@ ok 1 - a full disk rolls back
 The program's edge installs the real disk and logger once, and every function below it uses them. The test installs a disk that is always full and a logger that checks what was logged; the app code is unchanged and no file is touched. Types are inferred, the `match` must cover both `Success` and `Error`, and removing a handler is a compile error.
 
 Read the [effects guide, including the ML version](https://www.ospreylang.dev/docs/effects/), or [try Osprey online](https://www.ospreylang.dev/playground/).
-
-## Get started
-
-Install LLVM/clang, then install Osprey:
-
-```bash
-# macOS or Linux, with Homebrew
-brew install nimblesite/tap/osprey
-
-# Windows, with Scoop
-scoop bucket add nimblesite https://github.com/Nimblesite/scoop-bucket
-scoop install osprey
-```
-
-```bash
-osprey program.osp --run
-osprey program.osp --check
-osprey program.osp --target=wasm32 --memory=arc --compile -o program.wasm
-```
-
-See the [installation guide](https://www.ospreylang.dev/docs/installation/) for LLVM setup, supported platforms and verification.
 
 ## Find your way around
 
