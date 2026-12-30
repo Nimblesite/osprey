@@ -34,6 +34,13 @@ _test_runtime_incremental: _runtime
 	    exit 1; \
 	  fi
 
+# [FFI-LINK-OLDEST-GLIBC] The compiler and the native archives need no symbol of a newer glibc than the spec names. The first
+# line asks for a system so old that the check has to refuse them, so a check that reads nothing can't pass.
+.PHONY: _check_runtime_symbols
+_check_runtime_symbols:
+	OLDEST=2 $(BIN) scripts/ci/runtime-symbols.py --run --quiet | grep -q '^FAIL '
+	$(BIN) scripts/ci/runtime-symbols.py --run --quiet | awk '{print; last = $$0} END {exit last !~ /, 0 failed$$/}'
+
 # RUNTIME_PREBUILT=1: a CI job that downloaded the release's archives runs on those, never on its own build of them.
 ifeq ($(RUNTIME_PREBUILT),1)
 _runtime:

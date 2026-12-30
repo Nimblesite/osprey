@@ -306,7 +306,7 @@ static int listen_on(const char *address, int *port) {
   memset(&addr, 0, sizeof addr);
   addr.sin_family = AF_INET;
   addr.sin_port = 0;
-  if (inet_pton(AF_INET, address, &addr.sin_addr) != 1 ||
+  if (osp_inet_pton(AF_INET, address, &addr.sin_addr) != 1 ||
       bind(fd, (struct sockaddr *)&addr, sizeof addr) != 0 || listen(fd, 16) != 0) {
     close(fd);
     return -1;

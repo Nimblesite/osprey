@@ -385,7 +385,7 @@ static void routed_from(const struct sockaddr_in *addr, char text[INET_ADDRSTRLE
   text[0] = '\0';
   if (fd >= 0 && connect(fd, (const struct sockaddr *)addr, sizeof *addr) == 0 &&
       getsockname(fd, (struct sockaddr *)&local, &local_len) == 0) {
-    inet_ntop(AF_INET, &local.sin_addr, text, INET_ADDRSTRLEN);
+    osp_inet_ntop(AF_INET, &local.sin_addr, text, INET_ADDRSTRLEN);
   }
   close_fd(fd);
 }

@@ -255,7 +255,7 @@ static SSL_CTX *tls_client_ctx(void) {
 static int tls_expect_peer(SSL *ssl, const char *host) {
   struct in_addr addr;
   X509_VERIFY_PARAM *param = SSL_get0_param(ssl);
-  return inet_pton(AF_INET, host, &addr) == 1
+  return osp_inet_pton(AF_INET, host, &addr) == 1
              ? X509_VERIFY_PARAM_set1_ip(param, (unsigned char *)&addr, 4)
              : X509_VERIFY_PARAM_set1_host(param, host, 0);
 }
