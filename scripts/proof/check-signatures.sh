@@ -177,6 +177,7 @@ ordinary() {
     [ "$(BC_LINE_LENGTH=0 bc <<< "n = $size; p = 1; while (p < n) p = p * 2; r = 1; if (n < 2) r = 0; if (p == n) r = 0; if (n > 100) if (p == n + 1) r = 0; r")" = 1 ] || return 1
   done
 }
+[ -n "$(command -v bc)" ] || { echo "check-signatures: bc is not installed, so no input can be judged" >&2; exit 1; }
 asks() { LEAN_SYSROOT=$sysroot LD_LIBRARY_PATH=$sysroot/lib/lean LEAN_PATH="$1:$kit/lib" "$kit/bin/breaks" "${@:2}"; }
 
 # broken PATCH INPUT FOLDER: the shipped code with the patch, compiled behind walls beside the proof. Prints the hash of that code; fails with the reason.
