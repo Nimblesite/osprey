@@ -57,19 +57,21 @@ replaced() { # LANGUAGE: a definition that uses a name of the library for someth
 }
 names() { cat "$@" | grep -oE '^(type )?[A-Za-z_][A-Za-z0-9_]*' | sed 's/^type //' | sort -u; }
 
-place() { # CASE MEMORY: where its files go: a project of its own, because an error in one file of a project stops the others
-  local folder=$work/case/${1//\//.}.$2
-  mkdir -p "$folder" && cp "$work/written.toml" "$folder/osprey.toml" && echo "$folder/written"
+# built FILE MEMORY PROGRAM: without a warning, but for a formula with many brackets in the user's program, which has as many in the
+# Osprey that comes out: that is advice for people who write Osprey by hand
+built() {
+  timeout $limit "$osprey" "$1" --compile --quiet --memory="$2" -o "$3" > "$3.log" 2>&1 || return
+  [ ! -s "$3.log" ] || tail -1 "$3.log" | grep -qE '^[0-9]+ warnings? \(closing-run\)$'
 }
 refusal='^(Line [0-9]+[:,] |The definition is refused\.)'
 broke='^(the compiler stopped|the Osprey it wrote does not build|the program stopped)'
 run() { # CASE MEMORY: what a user sees, on stdout
   local name=$1 memory=$2 folder=$tests/$1 language=${1%%/*} out given=/dev/null
-  out=$(place "$name" "$memory")
+  out=$work/case/${name//\//.}.$memory
   timeout $limit "$work/$language.$memory" < "$folder/program" > "$out.written" || { echo "the compiler stopped with $?"; return; }
   if head -1 "$out.written" | grep -qaE "$refusal"; then cat "$out.written"; return; fi
   program "$language" "$out.written" > "$out.ospml"
-  timeout $limit "$osprey" "$out.ospml" --compile --quiet --warnings-as-errors --memory="$memory" -o "$out" > "$out.log" 2>&1 || { echo "the Osprey it wrote does not build"; head -20 "$out.log"; return; }
+  built "$out.ospml" "$memory" "$out" || { echo "the Osprey it wrote does not build"; head -20 "$out.log"; return; }
   if [ -f "$folder/input" ]; then given=$folder/input; elif [ -f "$folder/data.json" ]; then given=$folder/data.json; elif [ -d "$folder/data" ]; then given=$out.data; cat "$folder"/data/*.csv > "$given"; fi
   timeout $limit "$out" < "$given" || echo "the program stopped with $?"
 }
@@ -98,7 +100,7 @@ check() { # CASE: prints one line, and the difference when there is one
   local name=$1 folder=$tests/$1 memory got way ways
   [ -z "${DEEZL_RECORD:-}" ] || run "$name" gc > "$folder/expected" 2>&1
   for memory in gc arc; do
-    got=$(place "$name" "$memory")
+    got=$work/case/${name//\//.}.$memory
     ways=run; [ ! -x "$work/${name%%/*}.$memory.reader" ] || ways="run runReader"; [ ! -x "$work/${name%%/*}.$memory.reader" ] || [ -f "$folder/input" ] || ways="$ways runPiped"
     [ ! -x "$deezl/tests/${name%%/*}/files" ] || ways="$ways runFiles"
     for way in $ways; do
@@ -107,7 +109,7 @@ check() { # CASE: prints one line, and the difference when there is one
         echo "FAIL $name ($way, $memory, $(wc -c < "$folder/program") characters)"; cut -c1-200 "$got.diff" | head -20; return
       fi
     done
-    rm -r "${got%/*}"
+    rm -f "$got" "$got".*
   done
   if [ -f "$folder/oracle.jq" ] && ! diff <(jq -c -f "$folder/oracle.jq" "$folder/data.json") "$folder/expected"; then echo "FAIL $name: jq gets another answer"; return; fi
   echo "ok   $name"
@@ -126,9 +128,7 @@ refusedDefinition() { # NAME: a definition that must be refused, and what the re
 }
 
 mkdir "$work/case"
-# a formula with many brackets in the user's program has as many in the Osprey that comes out: advice for people who write Osprey by hand
-printf '[project]\nname = "written"\n\n[lints]\nclosing-run = "allow"\n' > "$work/written.toml"
-export -f definition reader program replaced names place run runReader runPiped runFiles agrees check batch; export osprey deezl tests work limit refusal broke
+export -f definition reader program replaced names built run runReader runPiped runFiles agrees check batch; export osprey deezl tests work limit refusal broke
 if [ -n "${DEEZL_SEED:-}" ]; then
   unset DEEZL_RECORD; tests=$work/seeded
   for generate in $deezl/tests/*/seeded/generate; do
