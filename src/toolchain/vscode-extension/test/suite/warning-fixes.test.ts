@@ -215,17 +215,20 @@ suite("Warning fix document-version guard", () => {
       ],
     });
     assert.strictEqual(
-      await applyWarningFix(present(action.command.arguments?.[0], "the wrapped fix payload"), async (params) => {
-        assert.deepStrictEqual(params, {
-          textDocument: { uri: document.uri.toString() },
-          range: {
-            start: { line: 0, character: 0 },
-            end: { line: 0, character: 0 },
-          },
-          context: { diagnostics: [], only: ["quickfix"], triggerKind: 1 },
-        });
-        return [freshAction(document)];
-      }),
+      await applyWarningFix(
+        present(action.command.arguments?.[0], "the wrapped fix payload"),
+        async (params) => {
+          assert.deepStrictEqual(params, {
+            textDocument: { uri: document.uri.toString() },
+            range: {
+              start: { line: 0, character: 0 },
+              end: { line: 0, character: 0 },
+            },
+            context: { diagnostics: [], only: ["quickfix"], triggerKind: 1 },
+          });
+          return [freshAction(document)];
+        },
+      ),
       true,
     );
     assert.strictEqual(document.getText(), " body");
@@ -237,7 +240,8 @@ suite("Warning fix document-version guard", () => {
     const noDiagnostic = new vscode.CodeAction("No diagnostic");
     const unrelated = annotated(document);
     assert.ok(unrelated.diagnostics);
-    present(unrelated.diagnostics[0], "the unrelated diagnostic").code = "other-rule";
+    present(unrelated.diagnostics[0], "the unrelated diagnostic").code =
+      "other-rule";
     const edit = unrelated.edit;
     assert.deepStrictEqual(
       await wrap(document, [command, noDiagnostic, unrelated]),
@@ -335,7 +339,9 @@ suite("Warning fix document-version guard", () => {
     const payload = action.command?.arguments?.[0];
     const original = freshAction(document);
     const changed = alteredProof(original);
-    Object.assign(present(changed.change.edits[0], "the proof's edit"), { newText: "different" });
+    Object.assign(present(changed.change.edits[0], "the proof's edit"), {
+      newText: "different",
+    });
     const stale = alteredProof(original);
     stale.change.textDocument.version = document.version + 1;
     const foreign = alteredProof(original);

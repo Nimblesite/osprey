@@ -40,7 +40,8 @@ suite("flavor documents", () => {
   });
 
   test("an entry opts in its shared extension only inside the project section", () => {
-    const text = '[package]\nentry = "other.ts"\n[project] # root\nentry = "main.test.py"\n[dependencies]\npython_sources = ["helper.py"]\n';
+    const text =
+      '[package]\nentry = "other.ts"\n[project] # root\nentry = "main.test.py"\n[dependencies]\npython_sources = ["helper.py"]\n';
     assert.deepStrictEqual(listedSources(manifest, text), [
       { language: "python", path: path.resolve("/work/shop/main.test.py") },
     ]);
@@ -127,19 +128,42 @@ suite("flavor documents", () => {
   });
 
   test("native Osprey entries, non-flavor files, missing roots, and overly deep directories are safely skipped", () => {
-    assert.deepStrictEqual(listedSources(manifest, '[project]\nentry = "src/main.osp"\n'), []);
-    const root = fs.mkdtempSync(path.join(os.tmpdir(), "osprey-flavors-bounds-"));
+    assert.deepStrictEqual(
+      listedSources(manifest, '[project]\nentry = "src/main.osp"\n'),
+      [],
+    );
+    const root = fs.mkdtempSync(
+      path.join(os.tmpdir(), "osprey-flavors-bounds-"),
+    );
     try {
       const manifestFile = path.join(root, "osprey.toml");
-      fs.writeFileSync(manifestFile, '[project]\npython_sources = ["app.py"]\n');
+      fs.writeFileSync(
+        manifestFile,
+        '[project]\npython_sources = ["app.py"]\n',
+      );
       fs.writeFileSync(path.join(root, "app.py"), "x = 1\n");
-      fs.writeFileSync(path.join(root, "notes.txt"), "# osprey: flavor=python\n");
+      fs.writeFileSync(
+        path.join(root, "notes.txt"),
+        "# osprey: flavor=python\n",
+      );
       const deep = path.join(root, "a", "b", "c", "d", "e", "f", "g", "h", "i");
       fs.mkdirSync(deep, { recursive: true });
-      fs.writeFileSync(path.join(deep, "too_deep.py"), "# osprey: flavor=python\n");
-      assert.strictEqual(claimedFlavorFile(path.join(root, "app.py"), manifestFile), true);
-      assert.strictEqual(claimedFlavorFile(path.join(root, "notes.txt"), manifestFile), false);
-      const claimed = claimedSources([root, path.join(root, "does-not-exist")]).map((s) => path.relative(root, s.path));
+      fs.writeFileSync(
+        path.join(deep, "too_deep.py"),
+        "# osprey: flavor=python\n",
+      );
+      assert.strictEqual(
+        claimedFlavorFile(path.join(root, "app.py"), manifestFile),
+        true,
+      );
+      assert.strictEqual(
+        claimedFlavorFile(path.join(root, "notes.txt"), manifestFile),
+        false,
+      );
+      const claimed = claimedSources([
+        root,
+        path.join(root, "does-not-exist"),
+      ]).map((s) => path.relative(root, s.path));
       assert.deepStrictEqual(claimed, ["app.py"]);
     } finally {
       fs.rmSync(root, { recursive: true, force: true });
@@ -157,13 +181,25 @@ suite("flavor documents", () => {
       { language: "dart", path: path.resolve("/work/shop/lib/widget.dart") },
       { language: "dart", path: path.resolve("/work/shop/lib/main.dart") },
     ]);
-    assert.strictEqual(markedFlavor("// osprey: flavor=dart\nvoid main() {}\n"), "dart");
-    assert.strictEqual(markedFlavor("\uFEFF//osprey: flavor=dart\nvoid main() {}\n"), "dart");
+    assert.strictEqual(
+      markedFlavor("// osprey: flavor=dart\nvoid main() {}\n"),
+      "dart",
+    );
+    assert.strictEqual(
+      markedFlavor("\uFEFF//osprey: flavor=dart\nvoid main() {}\n"),
+      "dart",
+    );
     const root = fs.mkdtempSync(path.join(os.tmpdir(), "osprey-dart-flavors-"));
     try {
-      fs.writeFileSync(path.join(root, "bounded.dart"), "// osprey: types=bounded\nint f(int x) => x;\n");
+      fs.writeFileSync(
+        path.join(root, "bounded.dart"),
+        "// osprey: types=bounded\nint f(int x) => x;\n",
+      );
       fs.writeFileSync(path.join(root, "plain.dart"), "void main() {}\n");
-      const claimed = claimedSources([root]).map((s) => [s.language, path.relative(root, s.path)]);
+      const claimed = claimedSources([root]).map((s) => [
+        s.language,
+        path.relative(root, s.path),
+      ]);
       assert.deepStrictEqual(claimed, [["dart", "bounded.dart"]]);
     } finally {
       fs.rmSync(root, { recursive: true, force: true });
@@ -172,18 +208,49 @@ suite("flavor documents", () => {
 
   test("a .clj file with the marker is claimed, and any other stays Clojure's own", () => {
     const marker = ";; osprey: flavor=clojure\n";
-    for (const header of [marker, `\uFEFF${marker}`, `;; A ledger.\n\n${marker}`, ";; osprey: flavor=clojure  \r\n"])
-      assert.strictEqual(markedFlavor(`${header}(println 1)\n`), "clojure", JSON.stringify(header));
+    for (const header of [
+      marker,
+      `\uFEFF${marker}`,
+      `;; A ledger.\n\n${marker}`,
+      ";; osprey: flavor=clojure  \r\n",
+    ])
+      assert.strictEqual(
+        markedFlavor(`${header}(println 1)\n`),
+        "clojure",
+        JSON.stringify(header),
+      );
     // The compiler reads none of these as its marker, so the editor claims none.
-    for (const header of ["", "; osprey: flavor=clojure\n", ";; osprey: flavor=dart\n", "(ns app)\n;; osprey: flavor=clojure\n"])
-      assert.strictEqual(markedFlavor(`${header}(println 1)\n`), undefined, JSON.stringify(header));
-    const root = fs.mkdtempSync(path.join(os.tmpdir(), "osprey-clojure-flavors-"));
+    for (const header of [
+      "",
+      "; osprey: flavor=clojure\n",
+      ";; osprey: flavor=dart\n",
+      "(ns app)\n;; osprey: flavor=clojure\n",
+    ])
+      assert.strictEqual(
+        markedFlavor(`${header}(println 1)\n`),
+        undefined,
+        JSON.stringify(header),
+      );
+    const root = fs.mkdtempSync(
+      path.join(os.tmpdir(), "osprey-clojure-flavors-"),
+    );
     try {
-      const files = { "ours.clj": `${marker}(println 1)\n`, "theirs.clj": "(println 1)\n", "wrong.ts": marker };
-      for (const [name, text] of Object.entries(files)) fs.writeFileSync(path.join(root, name), text);
-      assert.deepStrictEqual(claimedSources([root]), [{ language: "clojure", path: path.join(root, "ours.clj") }]);
+      const files = {
+        "ours.clj": `${marker}(println 1)\n`,
+        "theirs.clj": "(println 1)\n",
+        "wrong.ts": marker,
+      };
+      for (const [name, text] of Object.entries(files))
+        fs.writeFileSync(path.join(root, name), text);
+      assert.deepStrictEqual(claimedSources([root]), [
+        { language: "clojure", path: path.join(root, "ours.clj") },
+      ]);
       assert.deepStrictEqual(flavorSelectors(claimedSources([root])), [
-        { scheme: "file", language: "clojure", pattern: path.join(root, "ours.clj") },
+        {
+          scheme: "file",
+          language: "clojure",
+          pattern: path.join(root, "ours.clj"),
+        },
       ]);
     } finally {
       fs.rmSync(root, { recursive: true, force: true });

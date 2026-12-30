@@ -4,7 +4,6 @@
 // items. No `vscode` import — everything here unit-tests directly; the wiring
 // lives in test-explorer.ts (mirroring debug-panel.ts's pure/wiring split).
 
-
 /** One statically discovered test case from `osprey <file> --list-tests`. */
 export interface DiscoveredTest {
   readonly name: string;

@@ -56,12 +56,18 @@ async function historyTo(
 }
 
 /** Undo the last edit and wait until `document` reads `expected` again. */
-export const undoTo = (document: vscode.TextDocument, expected: string, description: string): Promise<void> =>
-  historyTo("undo", document, expected, description);
+export const undoTo = (
+  document: vscode.TextDocument,
+  expected: string,
+  description: string,
+): Promise<void> => historyTo("undo", document, expected, description);
 
 /** Redo the last undone edit and wait until `document` reads `expected`. */
-export const redoTo = (document: vscode.TextDocument, expected: string, description: string): Promise<void> =>
-  historyTo("redo", document, expected, description);
+export const redoTo = (
+  document: vscode.TextDocument,
+  expected: string,
+  description: string,
+): Promise<void> => historyTo("redo", document, expected, description);
 
 export function rangeOf(
   document: vscode.TextDocument,

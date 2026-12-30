@@ -2,10 +2,7 @@
   "name": "Osprey Contracts (Python flavor)",
   "scopeName": "osprey.contracts.python",
   "injectionSelector": "L:source.python -comment -string",
-  "patterns": [
-    { "include": "#contracts" },
-    { "include": "#directives" }
-  ],
+  "patterns": [{ "include": "#contracts" }, { "include": "#directives" }],
   "repository": {
     "contracts": {
       "comment": "Spec 0058 ([VERIFY-SURFACE]) contracts in Python-flavor Osprey: anchored to line start (the checker ignores trailing comments) and narrowed on tags shared with Python tooling (`# @type: ignore` stays a comment).",

@@ -112,12 +112,18 @@ suite("TextMate grammars", () => {
     assertEveryScoped(tokens, ".", "punctuation.accessor");
     for (const token of tokens.filter((t) => t.text.trim() !== "")) {
       assert.ok(
-        token.scopes.some((scope) => !scope.startsWith("meta.") && scope !== "source.osprey-ml"),
+        token.scopes.some(
+          (scope) => !scope.startsWith("meta.") && scope !== "source.osprey-ml",
+        ),
         `\`${token.text}\` rendered with no colour`,
       );
     }
     // `@` stays an operator beside a lower-case name too.
-    assertScoped(tokenize(grammar, "    def d : Prop := @x"), "@", "keyword.operator.explicit");
+    assertScoped(
+      tokenize(grammar, "    def d : Prop := @x"),
+      "@",
+      "keyword.operator.explicit",
+    );
   });
 
   // `export` matched at the same column as the binding rule and won, so the
@@ -579,7 +585,11 @@ suite("TextMate grammars", () => {
     );
     const on = (line: number) => tokens.filter((t) => t.line === line);
     assertScoped(on(1), "osprey", "keyword.other.directive.osprey-python");
-    assertScoped(on(1), "contracts", "entity.name.type.discipline.osprey-python");
+    assertScoped(
+      on(1),
+      "contracts",
+      "entity.name.type.discipline.osprey-python",
+    );
     for (const line of [2, 3, 4]) {
       for (const token of on(line)) {
         assert.ok(
@@ -635,7 +645,11 @@ suite("TextMate grammars", () => {
       );
       const on = (line: number) => tokens.filter((t) => t.line === line);
       assertScoped(on(1), "osprey", "keyword.other.directive.osprey-slash");
-      assertScoped(on(1), "contracts", "entity.name.type.discipline.osprey-slash");
+      assertScoped(
+        on(1),
+        "contracts",
+        "entity.name.type.discipline.osprey-slash",
+      );
       for (const line of [2, 3, 4]) {
         for (const token of on(line)) {
           assert.ok(

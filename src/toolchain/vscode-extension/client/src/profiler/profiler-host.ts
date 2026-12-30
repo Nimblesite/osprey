@@ -41,7 +41,13 @@ export function registerProfiler(
     languageIds: ["osprey", "osprey-ml"],
     languageNames: ["Osprey"],
     client,
-    logger: { trace: write, debug: write, info: write, warn: write, error: write },
+    logger: {
+      trace: write,
+      debug: write,
+      info: write,
+      warn: write,
+      error: write,
+    },
     sessionIdToPid: trackDebuggeePids(context),
     launchConfig: profilingLaunch,
   };
@@ -67,10 +73,13 @@ function trackDebuggeePids(
       createDebugAdapterTracker: (session) => ({
         onDidSendMessage: (message: unknown) => {
           const pid = processEventPid(message);
-          if (pid !== undefined) pids.value = new Map([...pids.value, [session.id, pid]]);
+          if (pid !== undefined)
+            pids.value = new Map([...pids.value, [session.id, pid]]);
         },
         onWillStopSession: () => {
-          pids.value = new Map([...pids.value].filter(([id]) => id !== session.id));
+          pids.value = new Map(
+            [...pids.value].filter(([id]) => id !== session.id),
+          );
         },
       }),
     }),
@@ -81,11 +90,17 @@ function trackDebuggeePids(
 /** The `systemProcessId` of a DAP `process` event, or `undefined` for any other message. */
 export function processEventPid(message: unknown): number | undefined {
   if (typeof message !== "object" || message === null) return undefined;
-  if (Reflect.get(message, "type") !== "event" || Reflect.get(message, "event") !== "process") {
+  if (
+    Reflect.get(message, "type") !== "event" ||
+    Reflect.get(message, "event") !== "process"
+  ) {
     return undefined;
   }
   const body: unknown = Reflect.get(message, "body");
-  const pid: unknown = typeof body === "object" && body !== null ? Reflect.get(body, "systemProcessId") : undefined;
+  const pid: unknown =
+    typeof body === "object" && body !== null
+      ? Reflect.get(body, "systemProcessId")
+      : undefined;
   return typeof pid === "number" && pid > 0 ? pid : undefined;
 }
 

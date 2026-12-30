@@ -73,9 +73,18 @@ suite("profile-run summary parsing", () => {
   test("parses the spec example and formats its header", () => {
     const parsed = parseSummary(SPEC_EXAMPLE);
     assert.ok(parsed.ok);
-    assert.strictEqual(present(parsed.value.hotFunctions[0], "the hot function").name, "fib");
-    assert.strictEqual(present(parsed.value.hotLines[0], "the hot line").line, 5);
-    assert.strictEqual(onCpuPct(present(parsed.value.fibers[0], "the main fiber")), 90);
+    assert.strictEqual(
+      present(parsed.value.hotFunctions[0], "the hot function").name,
+      "fib",
+    );
+    assert.strictEqual(
+      present(parsed.value.hotLines[0], "the hot line").line,
+      5,
+    );
+    assert.strictEqual(
+      onCpuPct(present(parsed.value.fibers[0], "the main fiber")),
+      90,
+    );
     assert.strictEqual(
       formatSummaryHeader(parsed.value),
       "1234 samples · 997Hz · 1.2s wall · 0.9s CPU · 1 fiber",
@@ -121,7 +130,10 @@ suite("profile-run summary parsing", () => {
       formatSummaryHeader(parsed.value),
       "10 samples · 99Hz · 120s wall · 0.5s CPU · 2 fibers · 3 dropped",
     );
-    assert.strictEqual(onCpuPct(present(parsed.value.fibers[1], "the second fiber")), 0);
+    assert.strictEqual(
+      onCpuPct(present(parsed.value.fibers[1], "the second fiber")),
+      0,
+    );
   });
 });
 
@@ -207,7 +219,10 @@ suite("profile-run command flow", function () {
     sourcePath = path.join(dir, "fib.osp");
     await fs.promises.writeFile(sourcePath, "fn fib(n) = n\nprint(fib(30))\n");
     const okScript = writeStubExecutable(path.join(dir, "osprey-ok"), OK_STUB);
-    const failScript = writeStubExecutable(path.join(dir, "osprey-fail"), FAIL_STUB);
+    const failScript = writeStubExecutable(
+      path.join(dir, "osprey-fail"),
+      FAIL_STUB,
+    );
     hangScript = writeStubExecutable(path.join(dir, "osprey-hang"), HANG_STUB);
     okHeat = registerProfilerCommands(
       context as unknown as vscode.ExtensionContext,
@@ -255,7 +270,10 @@ suite("profile-run command flow", function () {
     assert.strictEqual(opened, true);
     const summary = present(okHeat.current(), "the stored profile summary");
     assert.strictEqual(summary.sampleCount, 1234);
-    assert.strictEqual(present(summary.hotLines[0], "the hottest line").file, uriPath(sourcePath));
+    assert.strictEqual(
+      present(summary.hotLines[0], "the hottest line").file,
+      uriPath(sourcePath),
+    );
     assert.strictEqual(
       await vscode.commands.executeCommand("ospreyProfilerTest.openLast"),
       true,

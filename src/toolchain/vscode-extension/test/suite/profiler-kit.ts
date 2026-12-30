@@ -11,11 +11,27 @@ import * as path from "node:path";
 import * as vscode from "vscode";
 import { chromium, errors, type Browser, type Frame } from "playwright-core";
 import type { LanguageClient } from "vscode-languageclient/node";
-import { profilerStatusText, type ProcessesProvider, type ProfilerStore } from "@nimblesite/lsp-profiler-ui";
-import type { ProcessList, ProfileReport, StartProfileResult } from "@nimblesite/lsp-profiler-ui/out/src/wire-generated";
-import { closeAllEditors, pollUntilResult, removeTestDir } from "@nimblesite/lsp-profiler-ui/out/src/testing/webview-contract-helpers";
+import {
+  profilerStatusText,
+  type ProcessesProvider,
+  type ProfilerStore,
+} from "@nimblesite/lsp-profiler-ui";
+import type {
+  ProcessList,
+  ProfileReport,
+  StartProfileResult,
+} from "@nimblesite/lsp-profiler-ui/out/src/wire-generated";
+import {
+  closeAllEditors,
+  pollUntilResult,
+  removeTestDir,
+} from "@nimblesite/lsp-profiler-ui/out/src/testing/webview-contract-helpers";
 import type { OspreyExtensionApi } from "../../client/src/extension";
-import { extensionRoot, resolveBuiltOsprey, testDeadline } from "./osprey-test-env";
+import {
+  extensionRoot,
+  resolveBuiltOsprey,
+  testDeadline,
+} from "./osprey-test-env";
 
 /** One workbench UI change (a locator, an idle root, a webview frame) on a loaded runner. */
 export const UI_MS = testDeadline(15_000);
@@ -36,14 +52,18 @@ export async function connectEditorBrowser(): Promise<Browser> {
   const userData = process.env.OSPREY_TEST_USER_DATA;
   assert.ok(userData, "runner supplies its isolated browser profile");
   const portFile = path.join(userData, "DevToolsActivePort");
-  await waitFor(() => fs.existsSync(portFile), Boolean, 8000, "editor browser debugging endpoint");
+  await waitFor(
+    () => fs.existsSync(portFile),
+    Boolean,
+    8000,
+    "editor browser debugging endpoint",
+  );
   const port = Number(fs.readFileSync(portFile, "utf8").split("\n")[0]);
   assert.ok(Number.isInteger(port) && port > 0);
   const browser = await chromium.connectOverCDP(`http://127.0.0.1:${port}`);
   for (const context of browser.contexts()) context.setDefaultTimeout(UI_MS);
   return browser;
 }
-
 
 const FRAME_PROBE_MS = 100;
 
@@ -52,7 +72,7 @@ async function frameOwnersVisible(frame: Frame): Promise<boolean> {
   if (!parent) return true;
   const owner = await frame.frameElement();
   try {
-    return await owner.isVisible() && await frameOwnersVisible(parent);
+    return (await owner.isVisible()) && (await frameOwnersVisible(parent));
   } finally {
     await owner.dispose();
   }
@@ -61,21 +81,36 @@ async function frameOwnersVisible(frame: Frame): Promise<boolean> {
 async function frameMatches(frame: Frame, selector: string): Promise<boolean> {
   if (frame.isDetached()) return false;
   try {
-    if (!await frameOwnersVisible(frame)) return false;
-    await frame.locator(selector).waitFor({ state: "visible", timeout: FRAME_PROBE_MS });
+    if (!(await frameOwnersVisible(frame))) return false;
+    await frame
+      .locator(selector)
+      .waitFor({ state: "visible", timeout: FRAME_PROBE_MS });
     return true;
   } catch (error) {
     // An ancestor can detach before Playwright marks this child detached.
-    const detachedOwner = error instanceof Error && error.message === "frame.frameElement: Frame has been detached.";
-    if (error instanceof errors.TimeoutError || frame.isDetached() || detachedOwner) return false;
+    const detachedOwner =
+      error instanceof Error &&
+      error.message === "frame.frameElement: Frame has been detached.";
+    if (
+      error instanceof errors.TimeoutError ||
+      frame.isDetached() ||
+      detachedOwner
+    )
+      return false;
     throw error;
   }
 }
 
-export async function editorWebviewFrame(browser: Browser, selector: string): Promise<Frame> {
+export async function editorWebviewFrame(
+  browser: Browser,
+  selector: string,
+): Promise<Frame> {
   const frame = await pollUntilResult({
     fn: async () => {
-      for (const candidate of browser.contexts().flatMap((context) => context.pages()).flatMap((page) => page.frames())) {
+      for (const candidate of browser
+        .contexts()
+        .flatMap((context) => context.pages())
+        .flatMap((page) => page.frames())) {
         if (await frameMatches(candidate, selector)) return candidate;
       }
       return undefined;
@@ -116,7 +151,8 @@ export function uiCommand(name: string): string {
 }
 
 function api(): OspreyExtensionApi | undefined {
-  return vscode.extensions.getExtension<OspreyExtensionApi>(EXTENSION_ID)?.exports;
+  return vscode.extensions.getExtension<OspreyExtensionApi>(EXTENSION_ID)
+    ?.exports;
 }
 
 /** The live profiler store the extension publishes. */
@@ -136,7 +172,10 @@ export function processesProvider(): ProcessesProvider {
 /** The running language client. */
 export function lspClient(): LanguageClient {
   const client = api()?.getLspClient();
-  assert.ok(client !== undefined && client.isRunning(), "the Osprey language client must be running");
+  assert.ok(
+    client !== undefined && client.isRunning(),
+    "the Osprey language client must be running",
+  );
   return client;
 }
 
@@ -146,23 +185,45 @@ export function lspClient(): LanguageClient {
  */
 export async function activateWithServer(): Promise<void> {
   const compiler = resolveBuiltOsprey();
-  assert.ok(compiler, "build the Osprey compiler (target/release/osprey) before the profiler suites");
-  const extension = vscode.extensions.getExtension<OspreyExtensionApi>(EXTENSION_ID);
+  assert.ok(
+    compiler,
+    "build the Osprey compiler (target/release/osprey) before the profiler suites",
+  );
+  const extension =
+    vscode.extensions.getExtension<OspreyExtensionApi>(EXTENSION_ID);
   assert.ok(extension, `${EXTENSION_ID} must be installed in the test host`);
   if (!extension.isActive) {
-    await vscode.workspace.getConfiguration("osprey").update("server.compilerPath", compiler, vscode.ConfigurationTarget.Global);
+    await vscode.workspace
+      .getConfiguration("osprey")
+      .update(
+        "server.compilerPath",
+        compiler,
+        vscode.ConfigurationTarget.Global,
+      );
     await extension.activate();
   }
-  await waitFor(() => profilerStore().client.value?.isRunning() === true, (running) => running,
-    ACTIVATION_MS - 10_000, "the profiler's language client running");
+  await waitFor(
+    () => profilerStore().client.value?.isRunning() === true,
+    (running) => running,
+    ACTIVATION_MS - 10_000,
+    "the profiler's language client running",
+  );
 }
 
 /** Poll until `until` accepts `read()`'s value; fails naming `what` and the last value. */
-export async function waitFor<T>(read: () => T, until: (value: T) => boolean, timeoutMs: number, what: string): Promise<T> {
+export async function waitFor<T>(
+  read: () => T,
+  until: (value: T) => boolean,
+  timeoutMs: number,
+  what: string,
+): Promise<T> {
   const deadline = Date.now() + timeoutMs;
   let last = read();
   while (!until(last)) {
-    assert.ok(Date.now() < deadline, `${what} not reached within ${timeoutMs}ms (last: ${JSON.stringify(last)})`);
+    assert.ok(
+      Date.now() < deadline,
+      `${what} not reached within ${timeoutMs}ms (last: ${JSON.stringify(last)})`,
+    );
     await new Promise((resolve) => setTimeout(resolve, 100));
     last = read();
   }
@@ -172,38 +233,67 @@ export async function waitFor<T>(read: () => T, until: (value: T) => boolean, ti
 // ── The wire ──────────────────────────────────────────────────────
 
 /** Run one profiler operation over `workspace/executeCommand` exactly as the library does. */
-export async function execute<T>(name: string, params: Record<string, unknown>): Promise<T> {
-  return lspClient().sendRequest<T>("workspace/executeCommand", { command: lspCommand(name), arguments: [params] });
+export async function execute<T>(
+  name: string,
+  params: Record<string, unknown>,
+): Promise<T> {
+  return lspClient().sendRequest<T>("workspace/executeCommand", {
+    command: lspCommand(name),
+    arguments: [params],
+  });
 }
 
 /** The error a wire call rejects with, or `undefined` when it succeeded. */
-export async function executeError(name: string, params: Record<string, unknown>): Promise<{ code: number; message: string } | undefined> {
+export async function executeError(
+  name: string,
+  params: Record<string, unknown>,
+): Promise<{ code: number; message: string } | undefined> {
   try {
     await execute(name, params);
     return undefined;
   } catch (error: unknown) {
     const failure = error as { code?: unknown; message?: unknown };
-    return { code: typeof failure.code === "number" ? failure.code : 0, message: String(failure.message ?? error) };
+    return {
+      code: typeof failure.code === "number" ? failure.code : 0,
+      message: String(failure.message ?? error),
+    };
   }
 }
 
 /** Start a CPU session on `pid`, let it sample for `windowMs`, stop it; both replies. */
-export async function sampleCpu(pid: number, windowMs: number, extra: Record<string, unknown> = {}): Promise<{ started: StartProfileResult; report: ProfileReport }> {
-  const started = await execute<StartProfileResult>("cpu.start", { pid, ...extra });
+export async function sampleCpu(
+  pid: number,
+  windowMs: number,
+  extra: Record<string, unknown> = {},
+): Promise<{ started: StartProfileResult; report: ProfileReport }> {
+  const started = await execute<StartProfileResult>("cpu.start", {
+    pid,
+    ...extra,
+  });
   await new Promise((resolve) => setTimeout(resolve, windowMs));
-  return { started, report: await execute<ProfileReport>("cpu.stop", { session_id: started.session_id }) };
+  return {
+    started,
+    report: await execute<ProfileReport>("cpu.stop", {
+      session_id: started.session_id,
+    }),
+  };
 }
 
 // ── Osprey targets ────────────────────────────────────────────────
 
 /** The live-attach fixture the Rust live suites run too: `spin` burns CPU far longer than any test. */
-export const FIXTURE_SOURCE = path.resolve(extensionRoot, "../crates/osprey-cli/tests/fixtures/live_attach.osp");
+export const FIXTURE_SOURCE = path.resolve(
+  extensionRoot,
+  "../crates/osprey-cli/tests/fixtures/live_attach.osp",
+);
 /** `spin`, the fixture's hot function, from its signature through its last arm. */
 export const HOT_FUNCTION = "spin";
 export const HOT_LINES = { first: 9, last: 13 } as const;
 
 /** Where compiled fixtures live for this test run, so each workspace-root test has a known directory. */
-export const FIXTURE_DIR = fs.mkdtempSync(path.join(os.tmpdir(), "osprey-profiler-fixtures-"));
+export const FIXTURE_DIR = fs.mkdtempSync(
+  path.join(os.tmpdir(), "osprey-profiler-fixtures-"),
+);
 
 /** Compile the fixture once per `name` with debug info (`--compile --profile`) and return the binary. */
 export function buildTarget(name: string): string {
@@ -211,16 +301,30 @@ export function buildTarget(name: string): string {
   if (!fs.existsSync(binary)) {
     const compiler = resolveBuiltOsprey();
     assert.ok(compiler, "build the Osprey compiler before the profiler suites");
-    execFileSync(compiler, [FIXTURE_SOURCE, "--compile", "--profile", "--quiet", "-o", binary],
-      { cwd: path.resolve(extensionRoot, "../../.."), timeout: BUILD_MS, stdio: "pipe" });
+    execFileSync(
+      compiler,
+      [FIXTURE_SOURCE, "--compile", "--profile", "--quiet", "-o", binary],
+      {
+        cwd: path.resolve(extensionRoot, "../../.."),
+        timeout: BUILD_MS,
+        stdio: "pipe",
+      },
+    );
   }
-  assert.ok(fs.existsSync(binary), `${binary} missing after compiling ${FIXTURE_SOURCE}`);
+  assert.ok(
+    fs.existsSync(binary),
+    `${binary} missing after compiling ${FIXTURE_SOURCE}`,
+  );
   return binary;
 }
 
 /** A running Osprey program the server lists as attachable; `stop()` kills it. */
 export class Target {
-  private constructor(private readonly child: ChildProcess, readonly pid: number, readonly binary: string) {}
+  private constructor(
+    private readonly child: ChildProcess,
+    readonly pid: number,
+    readonly binary: string,
+  ) {}
 
   /** Start `name` and resolve once `osprey lsp` lists it as an attachable Osprey process. */
   static async start(name: string): Promise<Target> {
@@ -251,9 +355,15 @@ export class Target {
 export async function waitForListing(pid: number): Promise<void> {
   const deadline = Date.now() + PROCESS_START_MS;
   for (;;) {
-    const listing = await execute<ProcessList>("processes", { workspace_roots: [] });
-    if (listing.processes.some((proc) => proc.pid === pid && proc.attachable)) return;
-    assert.ok(Date.now() < deadline, `PID ${pid} never listed as an attachable Osprey process`);
+    const listing = await execute<ProcessList>("processes", {
+      workspace_roots: [],
+    });
+    if (listing.processes.some((proc) => proc.pid === pid && proc.attachable))
+      return;
+    assert.ok(
+      Date.now() < deadline,
+      `PID ${pid} never listed as an attachable Osprey process`,
+    );
     await new Promise((resolve) => setTimeout(resolve, 100));
   }
 }
@@ -268,7 +378,10 @@ export interface ProfilingSuiteHooks {
  * Register the lifecycle every live suite shares: the extension and its server
  * running, then `name` running; afterwards stop it and close every editor.
  */
-export function profilingSuite(name: string, hooks: ProfilingSuiteHooks = {}): { readonly target: Target } {
+export function profilingSuite(
+  name: string,
+  hooks: ProfilingSuiteHooks = {},
+): { readonly target: Target } {
   let running: Target | undefined;
   suiteSetup(async function () {
     this.timeout(ACTIVATION_MS + BUILD_MS + PROCESS_START_MS);
@@ -289,7 +402,10 @@ export function profilingSuite(name: string, hooks: ProfilingSuiteHooks = {}): {
 }
 
 /** The hooks a suite needs without a target: the server running, a scratch dir, editors closed after each test. */
-export function useLspSuite(prefix: string, cleanup: () => void = () => undefined): () => string {
+export function useLspSuite(
+  prefix: string,
+  cleanup: () => void = () => undefined,
+): () => string {
   let tmpDir = "";
   suiteSetup(async function () {
     this.timeout(ACTIVATION_MS);
@@ -308,26 +424,52 @@ export function useLspSuite(prefix: string, cleanup: () => void = () => undefine
 
 /** Open `file` so decorations have an editor to land on. */
 export async function openSource(file: string): Promise<vscode.TextEditor> {
-  return vscode.window.showTextDocument(await vscode.workspace.openTextDocument(file), { preview: false });
+  return vscode.window.showTextDocument(
+    await vscode.workspace.openTextDocument(file),
+    { preview: false },
+  );
 }
 
 /** Profile `pid` from its Processes row; resolves once the session records. */
 export async function profileFromRow(pid: number): Promise<void> {
-  await vscode.commands.executeCommand(uiCommand("profileProcess"), { process: { pid, debuggable: true, runtime: "osprey" } });
-  await waitFor(() => profilerStore().profiler.value.cpu, (cpu) => cpu === "active", PROCESS_START_MS, "CPU session active");
+  await vscode.commands.executeCommand(uiCommand("profileProcess"), {
+    process: { pid, debuggable: true, runtime: "osprey" },
+  });
+  await waitFor(
+    () => profilerStore().profiler.value.cpu,
+    (cpu) => cpu === "active",
+    PROCESS_START_MS,
+    "CPU session active",
+  );
 }
 
 /** Stop CPU profiling through the real command; resolves once the session is idle. */
 export async function stopProfiling(timeoutMs: number): Promise<void> {
   await vscode.commands.executeCommand(uiCommand("profileStop"));
-  await waitFor(() => profilerStore().profiler.value.cpu, (cpu) => cpu === "idle", timeoutMs, "profileStop reached idle");
+  await waitFor(
+    () => profilerStore().profiler.value.cpu,
+    (cpu) => cpu === "idle",
+    timeoutMs,
+    "profileStop reached idle",
+  );
 }
 
 /** Profile `pid` from its row for `sampleMs`, asserting the live chrome, then stop it. */
-export async function profileFromRowFor(pid: number, sampleMs: number, stopMs: number): Promise<void> {
+export async function profileFromRowFor(
+  pid: number,
+  sampleMs: number,
+  stopMs: number,
+): Promise<void> {
   await profileFromRow(pid);
-  assert.equal(profilerStore().profiler.value.cpuPid, pid, "the session profiles the target");
-  assert.ok(profilerStatusText()?.includes("Profiling"), `status bar shows the live session: ${profilerStatusText()}`);
+  assert.equal(
+    profilerStore().profiler.value.cpuPid,
+    pid,
+    "the session profiles the target",
+  );
+  assert.ok(
+    profilerStatusText()?.includes("Profiling"),
+    `status bar shows the live session: ${profilerStatusText()}`,
+  );
   await new Promise((resolve) => setTimeout(resolve, sampleMs));
   await stopProfiling(stopMs);
 }
@@ -340,8 +482,13 @@ export function panelRows(): vscode.TreeItem[] {
 /** The panel row of `pid`, searching inside group headers too. */
 export function rowOf(pid: number): vscode.TreeItem | undefined {
   const provider = processesProvider();
-  return provider.getChildren()
-    .flatMap((item) => (item.contextValue === "processGroup" ? provider.getChildren(item) : [item]))
+  return provider
+    .getChildren()
+    .flatMap((item) =>
+      item.contextValue === "processGroup"
+        ? provider.getChildren(item)
+        : [item],
+    )
     .find((item) => item.id === `process:${pid}`);
 }
 

@@ -59,13 +59,15 @@ suite("Installed VSIX unused symbol diagnostics and editing", () => {
     for (const { name, source, body, read } of [
       {
         name: "top-level-patterns.osp",
-        source: 'match 1 { unused => print("a") }\nmatch 2 { unused => print("b") }\n',
+        source:
+          'match 1 { unused => print("a") }\nmatch 2 { unused => print("b") }\n',
         body: 'print("b")',
         read: "print(unused)",
       },
       {
         name: "top-level-patterns.ospml",
-        source: 'match 1\n    unused => print "a"\nmatch 2\n    unused => print "b"\n',
+        source:
+          'match 1\n    unused => print "a"\nmatch 2\n    unused => print "b"\n',
         body: 'print "b"',
         read: "print unused",
       },
@@ -158,7 +160,10 @@ suite("Installed VSIX unused symbol diagnostics and editing", () => {
       "fn shadow(value) = { let value = 7\nvalue }\nlet result = shadow(1)\n";
     const editor = await openSource("unused-shadow.osp", source);
     const warning = unused("parameter", "value", "parameter", 0);
-    const diagnostic = present((await diagnostics(editor.document, [warning]))[0], "the shadowing warning");
+    const diagnostic = present(
+      (await diagnostics(editor.document, [warning]))[0],
+      "the shadowing warning",
+    );
     assert.ok(diagnostic.range.isEqual(rangeOf(editor.document, "value", 0)));
     assert.ok(!diagnostic.range.isEqual(rangeOf(editor.document, "value", 1)));
     await replace(editor, "= 7", "= value");
@@ -209,7 +214,8 @@ suite("Installed VSIX unused symbol diagnostics and editing", () => {
     const editor = await openSource("unused-handler-fiber.osp", source);
     const warning = {
       ...unused("handler-parameter", "second", "parameter"),
-      message: "The parameter `second` of handler `Pick.choose` is never used. Remove it. Only if the operation's signature requires it, rename it `_second`.",
+      message:
+        "The parameter `second` of handler `Pick.choose` is never used. Remove it. Only if the operation's signature requires it, rename it `_second`.",
     };
     await noRemoval(editor, [warning]);
     await replace(editor, "=> first }", "=> wrapAdd(first, second) }");

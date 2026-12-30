@@ -47,7 +47,9 @@ function unshim(
   if (shim === candidate || !existsSync(shim)) {
     return candidate;
   }
-  const target = /^\s*path\s*=\s*"?([^"\r\n]+?)"?\s*$/m.exec(readFile(shim))?.[1];
+  const target = /^\s*path\s*=\s*"?([^"\r\n]+?)"?\s*$/m.exec(
+    readFile(shim),
+  )?.[1];
   return target && existsSync(target) ? target : candidate;
 }
 

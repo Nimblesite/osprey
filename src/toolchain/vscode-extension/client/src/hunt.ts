@@ -35,7 +35,12 @@ export interface HuntReport {
   program: string;
   engine: string;
   budgetSeconds: number;
-  explored: { paths: number; completed: number; instructions: number; elapsed: string };
+  explored: {
+    paths: number;
+    completed: number;
+    instructions: number;
+    elapsed: string;
+  };
   findings: HuntFinding[];
   incomplete: { test: string; reason: string }[];
 }
@@ -54,13 +59,17 @@ export function parseHuntReport(stdout: string): HuntReport | undefined {
 export function huntSummary(report: HuntReport): string {
   const paths = `${report.explored.paths} paths explored, ${report.explored.completed} finished normally`;
   if (report.findings.length === 0) {
-    const unfinished = report.incomplete.length > 0 || report.explored.paths === 0
-      || report.explored.completed < report.explored.paths;
+    const unfinished =
+      report.incomplete.length > 0 ||
+      report.explored.paths === 0 ||
+      report.explored.completed < report.explored.paths;
     return unfinished
       ? `Hunt reported no findings; analysis unfinished (${paths}).`
       : `Hunt reported no findings: ${paths}.`;
   }
-  const reproduced = report.findings.filter((f) => f.replay === "reproduced").length;
+  const reproduced = report.findings.filter(
+    (f) => f.replay === "reproduced",
+  ).length;
   const noun = report.findings.length === 1 ? "finding" : "findings";
   return `Hunt: ${report.findings.length} ${noun} (${reproduced} confirmed by running the program), ${paths}.`;
 }
@@ -93,19 +102,31 @@ export function findingMessage(finding: HuntFinding): string {
   if (finding.stdin) {
     parts.push(`stdin "${finding.stdin}"`);
   }
-  const replay = finding.replayDetail ? `${finding.replay} (${finding.replayDetail})` : finding.replay;
+  const replay = finding.replayDetail
+    ? `${finding.replay} (${finding.replayDetail})`
+    : finding.replay;
   parts.push(`replay ${replay}`);
   return parts.join("\n");
 }
 
 /** Diagnostics grouped by file: a finding without a line lands on the program's first line. */
-export function huntDiagnostics(report: HuntReport, programPath: string): Map<string, Diagnostic[]> {
+export function huntDiagnostics(
+  report: HuntReport,
+  programPath: string,
+): Map<string, Diagnostic[]> {
   const byFile = new Map<string, Diagnostic[]>();
   for (const finding of report.findings) {
     const file = findingPath(finding, programPath);
     const line = Math.max((finding.line ?? 1) - 1, 0);
-    const range = new Range(new Position(line, 0), new Position(line, Number.MAX_SAFE_INTEGER));
-    const diagnostic = new Diagnostic(range, findingMessage(finding), findingSeverity(finding));
+    const range = new Range(
+      new Position(line, 0),
+      new Position(line, Number.MAX_SAFE_INTEGER),
+    );
+    const diagnostic = new Diagnostic(
+      range,
+      findingMessage(finding),
+      findingSeverity(finding),
+    );
     diagnostic.source = HUNT_SOURCE;
     diagnostic.code = finding.class;
     byFile.set(file, [...(byFile.get(file) ?? []), diagnostic]);
@@ -113,17 +134,25 @@ export function huntDiagnostics(report: HuntReport, programPath: string): Map<st
   return byFile;
 }
 
-function publishDiagnostics(collection: DiagnosticCollection, byFile: Map<string, Diagnostic[]>) {
+function publishDiagnostics(
+  collection: DiagnosticCollection,
+  byFile: Map<string, Diagnostic[]>,
+) {
   collection.clear();
   for (const [file, diagnostics] of byFile) {
     collection.set(Uri.file(file), diagnostics);
   }
 }
 
-function reportFailure(channel: OutputChannel, code: number | string, stderr: string) {
+function reportFailure(
+  channel: OutputChannel,
+  code: number | string,
+  stderr: string,
+) {
   channel.appendLine(`=== HUNT FAILED (exit ${code}) ===`);
   channel.appendLine(stderr);
-  const needsKlee = /klee was not found|brew install klee|libosprey_runtime_klee/.test(stderr);
+  const needsKlee =
+    /klee was not found|brew install klee|libosprey_runtime_klee/.test(stderr);
   void window
     .showErrorMessage(
       needsKlee
@@ -146,13 +175,17 @@ function reportSuccess(
   const summary = huntSummary(report);
   channel.appendLine(summary);
   for (const finding of report.findings) {
-    channel.appendLine(`  ${finding.class.padEnd(10)} ${finding.file ?? report.program}:${finding.line ?? "?"}`);
+    channel.appendLine(
+      `  ${finding.class.padEnd(10)} ${finding.file ?? report.program}:${finding.line ?? "?"}`,
+    );
     for (const line of findingMessage(finding).split("\n").slice(1)) {
       channel.appendLine(`             ${line}`);
     }
   }
   if (report.incomplete.length > 0) {
-    channel.appendLine(`  ${report.incomplete.length} path(s) hit the time budget (raise osprey.hunt.maxTime to finish them)`);
+    channel.appendLine(
+      `  ${report.incomplete.length} path(s) hit the time budget (raise osprey.hunt.maxTime to finish them)`,
+    );
   }
   if (report.findings.length === 0) {
     window.showInformationMessage(summary);
@@ -164,13 +197,26 @@ function reportSuccess(
 let huntChannel: OutputChannel | undefined;
 
 /** Runs `osprey hunt` on the active file and shows what KLEE found. */
-export function huntCurrentFile(compilerCommand: string, collection: DiagnosticCollection) {
+export function huntCurrentFile(
+  compilerCommand: string,
+  collection: DiagnosticCollection,
+) {
   withSavedOspreyDocument("hunt", (document) => {
     const channel = (huntChannel ??= window.createOutputChannel("Osprey Hunt"));
     channel.show(true);
-    const maxTime = workspace.getConfiguration("osprey").get<number>("hunt.maxTime") ?? 60;
-    channel.appendLine(`Hunting ${document.fileName} with KLEE for up to ${maxTime}s...`);
-    const args = ["hunt", document.fileName, "--json", "--quiet", "--max-time", String(maxTime)];
+    const maxTime =
+      workspace.getConfiguration("osprey").get<number>("hunt.maxTime") ?? 60;
+    channel.appendLine(
+      `Hunting ${document.fileName} with KLEE for up to ${maxTime}s...`,
+    );
+    const args = [
+      "hunt",
+      document.fileName,
+      "--json",
+      "--quiet",
+      "--max-time",
+      String(maxTime),
+    ];
     window.withProgress(
       {
         location: ProgressLocation.Notification,
@@ -182,7 +228,10 @@ export function huntCurrentFile(compilerCommand: string, collection: DiagnosticC
           const child = execFile(
             compilerCommand,
             args,
-            { cwd: path.dirname(document.fileName), maxBuffer: 64 * 1024 * 1024 },
+            {
+              cwd: path.dirname(document.fileName),
+              maxBuffer: 64 * 1024 * 1024,
+            },
             (error: any, stdout: string, stderr: string) => {
               if (token.isCancellationRequested) {
                 channel.appendLine("=== HUNT CANCELLED ===");
@@ -196,7 +245,11 @@ export function huntCurrentFile(compilerCommand: string, collection: DiagnosticC
               if (report) {
                 reportSuccess(channel, collection, report, document.fileName);
               } else {
-                reportFailure(channel, error?.code ?? "unknown", stderr || String(error?.message ?? ""));
+                reportFailure(
+                  channel,
+                  error?.code ?? "unknown",
+                  stderr || String(error?.message ?? ""),
+                );
               }
               resolve();
             },

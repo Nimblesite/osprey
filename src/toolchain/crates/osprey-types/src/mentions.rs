@@ -64,6 +64,41 @@ impl Mentions {
         }
     }
 
+    /// `bindings` without a variable of a `let`: `let f = picked()` leaves open
+    /// what `f` takes, and its uses say it. One type for all of them is the type
+    /// of the value; with several, the call that made it has none to be given.
+    pub(crate) fn closed(&self, mut bindings: Bindings) -> Bindings {
+        for ty in bindings.values_mut() {
+            *ty = crate::env::subst_vars(ty, &self.agreed(ty));
+        }
+        bindings.retain(|_, ty| !crate::ty::vars_of(ty).iter().any(|var| self.disputed(*var)));
+        bindings
+    }
+
+    /// Whether two uses of a `let` bind its variable `var` to different types.
+    fn disputed(&self, var: VarId) -> bool {
+        let uses = self.of_let(var);
+        let same = |one, other| self.fits(one, other) || self.fits(other, one);
+        uses.iter()
+            .any(|one| !uses.iter().all(|other| same(one, other)))
+    }
+
+    /// Each `let` variable in `ty` that every use binds to one type.
+    fn agreed(&self, ty: &Type) -> Bindings {
+        let vars = crate::ty::vars_of(ty).into_iter();
+        vars.filter_map(|var| match self.of_let(var) {
+            [ty] if !crate::has_type_var(ty) => Some((var, ty.clone())),
+            _ => None,
+        })
+        .collect()
+    }
+
+    /// The types that the uses of a `let` bind its variable `var` to; none for
+    /// a variable of anything else.
+    fn of_let(&self, var: VarId) -> &[Type] {
+        self.uses.get(&var).map_or(&[], Vec::as_slice)
+    }
+
     /// Whether `ty` is what every use of a `let` binds its variable `var` to
     /// under `result`. A lambda called at `string` and at `int` in one instance
     /// of its function has no single type, also where only the `string` comes

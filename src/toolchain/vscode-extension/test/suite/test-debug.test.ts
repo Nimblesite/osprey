@@ -142,21 +142,36 @@ suite("Osprey Test Explorer Debug profile ([TESTING-DEBUG-VSCODE])", () => {
       // of the runtime's three words for one it uses.
       assert.strictEqual(said("ok 1 - t\n1..1\n"), undefined);
       assert.strictEqual(said("1..0\n"), undefined);
-      assert.strictEqual(said("# mine\nok 1 - t\n# failed: no\n1..1\n"), undefined);
+      assert.strictEqual(
+        said("# mine\nok 1 - t\n# failed: no\n1..1\n"),
+        undefined,
+      );
       for (const failure of [
         "expect failed: expected 5, got 2",
         "check 'it's 5' failed: expected 5, got 2",
         "fail: no luck",
       ]) {
-        assert.strictEqual(said(`ok 1 - t\n# mine\n# ${failure}\n1..1\n`), failure);
+        assert.strictEqual(
+          said(`ok 1 - t\n# mine\n# ${failure}\n1..1\n`),
+          failure,
+        );
         assert.strictEqual(said(`# ${failure}\nok 1 - t\n1..1\n`), failure);
-        assert.strictEqual(said(`# ${failure}\nnot ok 1 - t\n1..1\n`), undefined);
+        assert.strictEqual(
+          said(`# ${failure}\nnot ok 1 - t\n1..1\n`),
+          undefined,
+        );
       }
       // A stream without its plan was cut off, however much of it passed.
       assert.strictEqual(said("ok 1 - t\n"), LOST_PROGRAM_MESSAGE);
       assert.strictEqual(isCompileFailure(undefined, parseTapStream("")), true);
-      assert.strictEqual(isCompileFailure(undefined, parseTapStream("1..0")), false);
-      assert.strictEqual(compileFailureMessage("", undefined), LOST_PROGRAM_MESSAGE);
+      assert.strictEqual(
+        isCompileFailure(undefined, parseTapStream("1..0")),
+        false,
+      );
+      assert.strictEqual(
+        compileFailureMessage("", undefined),
+        LOST_PROGRAM_MESSAGE,
+      );
       assert.strictEqual(compileFailureMessage(" why \n", undefined), "why");
     });
 
@@ -319,7 +334,10 @@ suite("Osprey Test Explorer Debug profile ([TESTING-DEBUG-VSCODE])", () => {
         errors.map((event) => event.id),
         [file.id],
       );
-      assert.strictEqual(present(errors[0], "the errored event").message, LAUNCH_FAILED_MESSAGE);
+      assert.strictEqual(
+        present(errors[0], "the errored event").message,
+        LAUNCH_FAILED_MESSAGE,
+      );
       // Every case was started, so none is left spinning in the Testing view.
       assert.strictEqual(sink.ofKind("started").length, file.children.size);
     });
@@ -359,30 +377,34 @@ suite("Osprey Test Explorer Debug profile ([TESTING-DEBUG-VSCODE])", () => {
       const both = [id("bad math"), id("good math")];
       const summary = "1..2\n# tests=2 passed=2 failed=0 skipped=0\n";
       // What the debuggee wrote, which cases pass, what fails and its message.
-      const table: [string, string[], [string, string][], [string, string][]][] =
+      const table: [
+        string,
+        string[],
+        [string, string][],
+        [string, string][],
+      ][] = [
+        [ok + summary, both, [], []],
+        [`# a note\n${ok}# another\n${summary}`, both, [], []],
         [
-          [ok + summary, both, [], []],
-          [`# a note\n${ok}# another\n${summary}`, both, [], []],
-          [
-            `${ok}# expect failed: expected 1, got 2\n${summary}`,
-            both,
-            [[file.id, "expect failed: expected 1, got 2"]],
-            [],
-          ],
-          [
-            `ok 1 - bad math\n# expect failed: expected 3, got 2\nnot ok 2 - good math\n${summary}`,
-            [id("bad math")],
-            [[id("good math"), "expect failed: expected 3, got 2"]],
-            [],
-          ],
-          [ok, both, [[file.id, LOST_PROGRAM_MESSAGE]], []],
-          [
-            "",
-            [],
-            [],
-            [file.id, ...both].map((at) => [at, LOST_PROGRAM_MESSAGE]),
-          ],
-        ];
+          `${ok}# expect failed: expected 1, got 2\n${summary}`,
+          both,
+          [[file.id, "expect failed: expected 1, got 2"]],
+          [],
+        ],
+        [
+          `ok 1 - bad math\n# expect failed: expected 3, got 2\nnot ok 2 - good math\n${summary}`,
+          [id("bad math")],
+          [[id("good math"), "expect failed: expected 3, got 2"]],
+          [],
+        ],
+        [ok, both, [[file.id, LOST_PROGRAM_MESSAGE]], []],
+        [
+          "",
+          [],
+          [],
+          [file.id, ...both].map((at) => [at, LOST_PROGRAM_MESSAGE]),
+        ],
+      ];
       for (const [tap, passed, failed, errored] of table) {
         const sink = new RecordingSink();
         const outcome = [

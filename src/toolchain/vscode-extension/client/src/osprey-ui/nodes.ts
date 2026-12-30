@@ -36,11 +36,17 @@ export interface ToldFrame {
 export function sameTree(left: unknown, right: unknown): boolean {
   if (left === right) return true;
   if (Array.isArray(left) && Array.isArray(right)) {
-    return left.length === right.length && left.every((item, at) => sameTree(item, right[at]));
+    return (
+      left.length === right.length &&
+      left.every((item, at) => sameTree(item, right[at]))
+    );
   }
   if (record(left) && record(right)) {
     const keys = Object.keys(left);
-    return keys.length === Object.keys(right).length && keys.every((key) => key in right && sameTree(left[key], right[key]));
+    return (
+      keys.length === Object.keys(right).length &&
+      keys.every((key) => key in right && sameTree(left[key], right[key]))
+    );
   }
   return false;
 }
@@ -64,11 +70,16 @@ function tree(shown: Shown, index: number): unknown {
   switch (control.kind) {
     case "field":
       switch (control.look.weight) {
-        case 1: return control.value;
-        case 2: return control.look.size;
-        case 3: return control.value !== 0;
-        case 4: return -control.look.size;
-        default: return control.words;
+        case 1:
+          return control.value;
+        case 2:
+          return control.look.size;
+        case 3:
+          return control.value !== 0;
+        case 4:
+          return -control.look.size;
+        default:
+          return control.words;
       }
     case "list":
       return control.children.map((child) => tree(shown, child));
@@ -90,7 +101,8 @@ function node(shown: Shown, index: number): unknown {
   if (control === undefined) return null;
   for (const child of control.children) {
     const member = shown.controls[child];
-    if (member !== undefined && member.hint === "node") return tree(shown, child);
+    if (member !== undefined && member.hint === "node")
+      return tree(shown, child);
   }
   return null;
 }
@@ -132,10 +144,16 @@ export function sourcesOf(frame: ToldFrame): string[] {
     if (!record(value)) return;
     if (value.kind === "image" || value.kind === "video") {
       for (const key of ["source", "poster", "captions"]) {
-        if (typeof value[key] === "string" && value[key] !== "") sources.add(value[key] as string);
+        if (typeof value[key] === "string" && value[key] !== "")
+          sources.add(value[key] as string);
       }
     }
-    if (value.kind === "board" && typeof value.backdrop === "string" && value.backdrop !== "") sources.add(value.backdrop);
+    if (
+      value.kind === "board" &&
+      typeof value.backdrop === "string" &&
+      value.backdrop !== ""
+    )
+      sources.add(value.backdrop);
     for (const child of Object.values(value)) visit(child);
   };
   visit(frame.theme);
@@ -154,7 +172,10 @@ export class RegionStore {
     for (const region of frame.regions) {
       const held = next.get(region.key);
       if (held !== undefined && sameTree(held.node, region.node)) continue;
-      next.set(region.key, { revision: (held?.revision ?? -1) + 1, node: region.node });
+      next.set(region.key, {
+        revision: (held?.revision ?? -1) + 1,
+        node: region.node,
+      });
     }
     const live = new Set(frame.regions.map((region) => region.key));
     for (const key of [...next.keys()]) if (!live.has(key)) next.delete(key);

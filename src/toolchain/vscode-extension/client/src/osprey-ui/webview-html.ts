@@ -30,8 +30,13 @@ function csp(document: WorkspaceDocument): string {
 
 /** The initial document; the webview draws every later frame into `#osprey-root`. */
 export function workspaceHtml(document: WorkspaceDocument): string {
-  const asset = document.assetUri === "" ? "" : `<link rel="icon" href="${escapeHtml(document.assetUri)}" />`;
-  const stylesheet = document.stylesheetUri ? `<link rel="stylesheet" href="${escapeHtml(document.stylesheetUri)}" />` : "";
+  const asset =
+    document.assetUri === ""
+      ? ""
+      : `<link rel="icon" href="${escapeHtml(document.assetUri)}" />`;
+  const stylesheet = document.stylesheetUri
+    ? `<link rel="stylesheet" href="${escapeHtml(document.stylesheetUri)}" />`
+    : "";
   return `<!DOCTYPE html>
 <html lang="en">
 <head>

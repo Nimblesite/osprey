@@ -6,9 +6,25 @@ import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
-const extension = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
-const header = path.resolve(extension, "..", "compiler", "runtime", "native_abi.h");
-const target = path.join(extension, "client", "src", "osprey-ui", "generated", "native-abi.ts");
+const extension = path.resolve(
+  path.dirname(fileURLToPath(import.meta.url)),
+  "..",
+);
+const header = path.resolve(
+  extension,
+  "..",
+  "compiler",
+  "runtime",
+  "native_abi.h",
+);
+const target = path.join(
+  extension,
+  "client",
+  "src",
+  "osprey-ui",
+  "generated",
+  "native-abi.ts",
+);
 
 function readHeader() {
   try {
@@ -25,21 +41,30 @@ function fingerprint(source) {
 }
 
 function storage(source, name) {
-  const found = new RegExp(`TD_SHARED_STORAGE\\(${name}, (\\d+)\\);`).exec(source);
+  const found = new RegExp(`TD_SHARED_STORAGE\\(${name}, (\\d+)\\);`).exec(
+    source,
+  );
   if (!found) throw new Error(`No ${name} layout in ${header}`);
   return Number(found[1]);
 }
 
 function offsets(source, name) {
-  const pattern = new RegExp(`#define TD_${name}_([A-Za-z]+)_OFFSET (\\d+)`, "g");
+  const pattern = new RegExp(
+    `#define TD_${name}_([A-Za-z]+)_OFFSET (\\d+)`,
+    "g",
+  );
   const fields = {};
-  for (const match of source.matchAll(pattern)) fields[match[1]] = Number(match[2]);
-  if (Object.keys(fields).length === 0) throw new Error(`No ${name} fields in ${header}`);
+  for (const match of source.matchAll(pattern))
+    fields[match[1]] = Number(match[2]);
+  if (Object.keys(fields).length === 0)
+    throw new Error(`No ${name} fields in ${header}`);
   return fields;
 }
 
 function record(fields) {
-  return `  ${Object.entries(fields).map(([field, offset]) => `${field}: ${offset}`).join(", ")},`;
+  return `  ${Object.entries(fields)
+    .map(([field, offset]) => `${field}: ${offset}`)
+    .join(", ")},`;
 }
 
 const source = readHeader();

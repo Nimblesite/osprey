@@ -295,7 +295,12 @@ export class OspreyDebugTreeProvider implements TreeDataProvider<DebugNode> {
         title: "Go to Frame",
         arguments: [
           Uri.file(node.frame.path),
-          { selection: new Range(new Position(line, col), new Position(line, col)) },
+          {
+            selection: new Range(
+              new Position(line, col),
+              new Position(line, col),
+            ),
+          },
         ],
       };
     }

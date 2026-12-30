@@ -145,7 +145,12 @@ suite("Osprey Debugger E2E Workflows", function () {
       // lldb-dap's DWARF/expression context is ready for the first condition check.
       const entry = await waitForStop(session, LAUNCH_TIMEOUT_MS);
       for (const line of conditionalLines) {
-        await waitForBreakpointVerified(session, program, line, LAUNCH_TIMEOUT_MS);
+        await waitForBreakpointVerified(
+          session,
+          program,
+          line,
+          LAUNCH_TIMEOUT_MS,
+        );
       }
       await continueExecution(session, entry.threadId);
     }
@@ -463,12 +468,7 @@ suite("Osprey Debugger E2E Workflows", function () {
     );
     // second = square(7) = 49, so addThree sees n == 49.
     await assertTopLocal(session, inside, "n", /\b49\b/);
-    await assertWatch(
-      session,
-      insideTop.id,
-      "n + 3",
-      /\b52\b/,
-    );
+    await assertWatch(session, insideTop.id, "n + 3", /\b52\b/);
 
     // Step OUT: we return to the caller, main.
     await stepOut(session, inside.threadId);

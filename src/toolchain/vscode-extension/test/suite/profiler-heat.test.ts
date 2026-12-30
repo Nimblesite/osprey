@@ -219,7 +219,9 @@ suite("HeatDecorationManager", () => {
     let shown = 0;
     const recorder = {
       document: editor.document,
-      setDecorations: (_type: unknown, options: readonly unknown[]) => { shown += options.length; },
+      setDecorations: (_type: unknown, options: readonly unknown[]) => {
+        shown += options.length;
+      },
     } as unknown as vscode.TextEditor;
     const drawn = (manager: HeatDecorationManager): number => {
       shown = 0;
@@ -228,14 +230,30 @@ suite("HeatDecorationManager", () => {
     };
     const manager = new HeatDecorationManager();
     manager.apply(summaryWith([hotLine(filePath, 1, 25, 250)]), [recorder]);
-    assert.strictEqual(setting().get("showInlineHeatMap"), true, "on unless the person turns it off");
-    assert.strictEqual(setting().inspect("inlineHeat")?.defaultValue, undefined, "one setting, not two");
+    assert.strictEqual(
+      setting().get("showInlineHeatMap"),
+      true,
+      "on unless the person turns it off",
+    );
+    assert.strictEqual(
+      setting().inspect("inlineHeat")?.defaultValue,
+      undefined,
+      "one setting, not two",
+    );
     assert.strictEqual(drawn(manager), 1);
     try {
-      await setting().update("showInlineHeatMap", false, vscode.ConfigurationTarget.Global);
+      await setting().update(
+        "showInlineHeatMap",
+        false,
+        vscode.ConfigurationTarget.Global,
+      );
       assert.strictEqual(drawn(manager), 0, "switched off, nothing is drawn");
     } finally {
-      await setting().update("showInlineHeatMap", undefined, vscode.ConfigurationTarget.Global);
+      await setting().update(
+        "showInlineHeatMap",
+        undefined,
+        vscode.ConfigurationTarget.Global,
+      );
     }
     assert.strictEqual(drawn(manager), 1);
     manager.dispose();

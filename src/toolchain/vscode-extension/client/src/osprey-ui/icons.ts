@@ -14,7 +14,9 @@ const FONT_PATH = "@vscode/codicons/dist/codicon.ttf";
 const PLAIN = (
   "add check warning info question search play refresh folder book pencil gear " +
   "package inbox globe lock shield tag person terminal edit sparkle"
-).split(" ").map((name): [string, string] => [name, name]);
+)
+  .split(" ")
+  .map((name): [string, string] => [name, name]);
 
 const ALIASES: Readonly<Record<string, string>> = {
   delete: "trash",
@@ -54,7 +56,10 @@ const ALIASES: Readonly<Record<string, string>> = {
 };
 
 /** Symbol name to Codicon for every symbol this renderer knows. */
-const SYMBOLS: ReadonlyMap<string, string> = new Map([...PLAIN, ...Object.entries(ALIASES)]);
+const SYMBOLS: ReadonlyMap<string, string> = new Map([
+  ...PLAIN,
+  ...Object.entries(ALIASES),
+]);
 
 const UNKNOWN = "error";
 const UNKNOWN_MARK = `<span class="codicon codicon-${UNKNOWN} osp-symbol-unknown" role="img" aria-label="Unknown symbol" title="Unknown symbol"></span>`;
@@ -62,17 +67,23 @@ const UNKNOWN_MARK = `<span class="codicon codicon-${UNKNOWN} osp-symbol-unknown
 /** Official Codicon markup for `name`; never includes the raw symbol string. */
 export function symbolIcon(name: string, asset?: string): string {
   if (name === "") return "";
-  if (asset !== undefined) return `<span class="osp-symbol" aria-hidden="true" data-symbol="${escapeHtml(name)}" style="--osp-symbol-image:url(${escapeHtml(JSON.stringify(asset))})"></span>`;
+  if (asset !== undefined)
+    return `<span class="osp-symbol" aria-hidden="true" data-symbol="${escapeHtml(name)}" style="--osp-symbol-image:url(${escapeHtml(JSON.stringify(asset))})"></span>`;
   const codicon = SYMBOLS.get(name);
-  return codicon === undefined ? UNKNOWN_MARK : `<span class="codicon codicon-${codicon}" aria-hidden="true"></span>`;
+  return codicon === undefined
+    ? UNKNOWN_MARK
+    : `<span class="codicon codicon-${codicon}" aria-hidden="true"></span>`;
 }
 
 let stylesheet = "";
 
 function rule(css: string, selector: string): string {
   const escaped = selector.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-  const found = new RegExp(`(?:^|\\n)(${escaped}(?![\\w-])[^{]*\\{[^}]*\\})`).exec(css);
-  if (!found) throw new Error(`The installed Codicon stylesheet has no ${selector} rule`);
+  const found = new RegExp(
+    `(?:^|\\n)(${escaped}(?![\\w-])[^{]*\\{[^}]*\\})`,
+  ).exec(css);
+  if (!found)
+    throw new Error(`The installed Codicon stylesheet has no ${selector} rule`);
   return found[1] ?? "";
 }
 
@@ -85,7 +96,9 @@ export function codiconStyle(): string {
   if (stylesheet !== "") return stylesheet;
   const css = readFileSync(require.resolve(CSS_PATH), "utf8");
   const font = readFileSync(require.resolve(FONT_PATH)).toString("base64");
-  const wanted = [...new Set([UNKNOWN, ...SYMBOLS.values()])].map((name) => rule(css, `.codicon-${name}:before`));
+  const wanted = [...new Set([UNKNOWN, ...SYMBOLS.values()])].map((name) =>
+    rule(css, `.codicon-${name}:before`),
+  );
   stylesheet = [
     `@font-face{font-family:"codicon";font-display:block;src:url(data:font/ttf;base64,${font}) format("truetype");}`,
     rule(css, ".codicon"),

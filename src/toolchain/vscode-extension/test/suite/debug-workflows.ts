@@ -93,7 +93,10 @@ export function registerDebugTailTests(
   test("profiler links a real debugger variable and clears it on continue", async function () {
     this.timeout(TEST_TIMEOUT_MS);
     const { session, stop } = await launchToFirstStop([6]);
-    const top = present(stop.stack.stackFrames[0], "the top frame at the final print");
+    const top = present(
+      stop.stack.stackFrames[0],
+      "the top frame at the final print",
+    );
     const variables = await readFrameVariables(session, top.id);
     const variable = variables.find((item) => item.name === "first");
     assert.ok(variable);
@@ -163,7 +166,9 @@ export function registerDebugTailTests(
   for (const fixture of PROJECT_FIXTURES) {
     test(`debugging a project file loads its other source roots (${fixture.extension})`, async function () {
       this.timeout(TEST_TIMEOUT_MS);
-      const root = fs.mkdtempSync(path.join(path.dirname(getSource()), "project-"));
+      const root = fs.mkdtempSync(
+        path.join(path.dirname(getSource()), "project-"),
+      );
       const app = path.join(root, "app");
       const shared = path.join(root, "shared");
       fs.mkdirSync(app);
@@ -172,7 +177,10 @@ export function registerDebugTailTests(
       const module = path.join(shared, `tax.${fixture.extension}`);
       fs.writeFileSync(program, fixture.main);
       fs.writeFileSync(module, fixture.module);
-      fs.writeFileSync(path.join(app, "osprey.toml"), projectManifest(`main.${fixture.extension}`));
+      fs.writeFileSync(
+        path.join(app, "osprey.toml"),
+        projectManifest(`main.${fixture.extension}`),
+      );
       const output = defaultDebugOutputPath(program);
       const { session, stop } = await launchToFirstStop([fixture.mainLine], {
         program,
@@ -185,15 +193,29 @@ export function registerDebugTailTests(
       await assertTopLocal(session, stop, "start", /\b41\b/);
       vscode.debug.addBreakpoints([
         new vscode.SourceBreakpoint(
-          new vscode.Location(vscode.Uri.file(module), new vscode.Position(fixture.moduleLine - 1, 0)),
+          new vscode.Location(
+            vscode.Uri.file(module),
+            new vscode.Position(fixture.moduleLine - 1, 0),
+          ),
         ),
       ]);
-      await waitForBreakpointVerified(session, module, fixture.moduleLine, LAUNCH_TIMEOUT_MS);
+      await waitForBreakpointVerified(
+        session,
+        module,
+        fixture.moduleLine,
+        LAUNCH_TIMEOUT_MS,
+      );
       await continueExecution(session, stop.threadId);
       const inModule = await waitForStop(session, LAUNCH_TIMEOUT_MS);
       assertCurrentLine(inModule.stack, fixture.moduleLine, module);
-      assert.ok(hasFrame(inModule, "billing::Tax::add"), "the module frame keeps its name");
-      assert.ok(hasFrame(inModule, "main"), "main is still on the stack below the module call");
+      assert.ok(
+        hasFrame(inModule, "billing::Tax::add"),
+        "the module frame keeps its name",
+      );
+      assert.ok(
+        hasFrame(inModule, "main"),
+        "main is still on the stack below the module call",
+      );
       await assertTopLocal(session, inModule, "n", /\b41\b/);
       await assertTopLocal(session, inModule, "bumped", /\b42\b/);
       await finishSession(session, inModule.threadId);
@@ -209,14 +231,16 @@ const PROJECT_FIXTURES = [
     extension: "osp",
     main: "import billing::Tax::{add}\nfn main() = {\n    let start = 41\n    print(add(start))\n}\n",
     mainLine: 4,
-    module: "namespace billing;\n\nmodule Tax {\n    export fn add(n) = {\n        let bumped = satAdd(n, 1)\n        bumped\n    }\n}\n",
+    module:
+      "namespace billing;\n\nmodule Tax {\n    export fn add(n) = {\n        let bumped = satAdd(n, 1)\n        bumped\n    }\n}\n",
     moduleLine: 6,
   },
   {
     extension: "ospml",
     main: "import billing::Tax\nmain () =\n    start = 41\n    print (Tax::add start)\n",
     mainLine: 4,
-    module: "namespace billing\n\nmodule Tax\n    export add n =\n        bumped = satAdd n 1\n        bumped\n",
+    module:
+      "namespace billing\n\nmodule Tax\n    export add n =\n        bumped = satAdd n 1\n        bumped\n",
     moduleLine: 6,
   },
 ];

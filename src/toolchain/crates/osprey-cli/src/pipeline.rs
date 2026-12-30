@@ -185,7 +185,10 @@ pub(crate) fn report_type_errors(
 /// Gate a compiling mode exactly like [`report_type_errors`], retaining the
 /// lowered program and published types so codegen reuses this solve instead of
 /// re-running the whole-program check.
-pub(crate) fn gate(cli: &Cli, input: &CompilationInput) -> Result<osprey_types::CheckedProgram, ExitCode> {
+pub(crate) fn gate(
+    cli: &Cli,
+    input: &CompilationInput,
+) -> Result<osprey_types::CheckedProgram, ExitCode> {
     let checked = osprey_types::check_and_publish(input.program()).map_err(|errors| {
         let _ = report_errors(&errors, input);
         ExitCode::FAILURE

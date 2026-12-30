@@ -27,7 +27,8 @@ pub struct SiteApplications {
 
 impl SiteApplications {
     /// The bindings at `site`, with every specialization applied in order,
-    /// and those of the `let`s that they settle.
+    /// and those of the `let`s that they settle. A type that only the uses of
+    /// a `let` know is theirs when they agree, and is left out when they don't.
     #[must_use]
     pub fn get(&self, site: &(u32, u32)) -> Option<Bindings> {
         self.sites.get(site).map(|bindings| {
@@ -40,7 +41,7 @@ impl SiteApplications {
                         .map(|(var, ty)| (var, crate::env::subst_vars(&ty, applied)))
                         .collect()
                 });
-            self.settled(&own)
+            self.settled(&self.mentions.closed(own))
         })
     }
 

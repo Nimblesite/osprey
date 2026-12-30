@@ -19,25 +19,40 @@ export function boundedText(file: string, limit: number): string {
       if (seen === 0) break;
       total += seen;
     }
-    if (total > limit) throw new Error(`File ${file} exceeds its ${limit}-byte bound`);
-    return new TextDecoder("utf-8", { fatal: true }).decode(buffer.subarray(0, total));
-  } finally { fs.closeSync(handle); }
+    if (total > limit)
+      throw new Error(`File ${file} exceeds its ${limit}-byte bound`);
+    return new TextDecoder("utf-8", { fatal: true }).decode(
+      buffer.subarray(0, total),
+    );
+  } finally {
+    fs.closeSync(handle);
+  }
 }
 
 /** Atomically replace approved text using a private temporary file beside its destination. */
 export function persist(target: string, content: string): void {
-  fs.mkdirSync(path.dirname(target), { recursive: true, mode: PRIVATE_DIRECTORY_MODE });
+  fs.mkdirSync(path.dirname(target), {
+    recursive: true,
+    mode: PRIVATE_DIRECTORY_MODE,
+  });
   const temporary = `${target}.tmp-${process.pid}-${Date.now()}`;
   const handle = fs.openSync(temporary, "wx", PRIVATE_FILE_MODE);
   try {
-    try { fs.fchmodSync(handle, PRIVATE_FILE_MODE); fs.writeFileSync(handle, content); }
-    finally { fs.closeSync(handle); }
+    try {
+      fs.fchmodSync(handle, PRIVATE_FILE_MODE);
+      fs.writeFileSync(handle, content);
+    } finally {
+      fs.closeSync(handle);
+    }
     fs.renameSync(temporary, target);
-  } finally { if (fs.existsSync(temporary)) fs.rmSync(temporary, { force: true }); }
+  } finally {
+    if (fs.existsSync(temporary)) fs.rmSync(temporary, { force: true });
+  }
 }
 
 /** Whether a relative path climbs out of its root: `..`, or `..` plus a separator. */
-const climbs = (relative: string): boolean => relative === ".." || relative.startsWith(`..${path.sep}`);
+const climbs = (relative: string): boolean =>
+  relative === ".." || relative.startsWith(`..${path.sep}`);
 
 /** Whether a canonical path is contained by an approved canonical directory. */
 export function inside(root: string, candidate: string): boolean {
@@ -47,19 +62,30 @@ export function inside(root: string, candidate: string): boolean {
 
 /** Resolve an application asset to an existing file without accepting URL or traversal syntax. */
 export function approvedFile(root: string, source: string): string {
-  if (source === "" || /[\\:#?\x00-\x1f\x7f]/.test(source) || path.isAbsolute(source)
-    || source.split("/").some((part) => part === "" || part === "." || part === "..")) {
+  if (
+    source === "" ||
+    /[\\:#?\x00-\x1f\x7f]/.test(source) ||
+    path.isAbsolute(source) ||
+    source
+      .split("/")
+      .some((part) => part === "" || part === "." || part === "..")
+  ) {
     throw new Error("Invalid application asset path");
   }
   const candidate = fs.realpathSync(path.join(root, source));
-  if (!inside(root, candidate)) throw new Error("Asset is outside the approved directory");
+  if (!inside(root, candidate))
+    throw new Error("Asset is outside the approved directory");
   if (!fs.statSync(candidate).isFile()) throw new Error("Asset must be a file");
   return candidate;
 }
 
 /** Give a host URI mapper only approved canonical files, including when an asset is a symlink. */
-export function createAssetResolver(root: string, uri: (file: string) => string): (source: string) => string {
+export function createAssetResolver(
+  root: string,
+  uri: (file: string) => string,
+): (source: string) => string {
   const canonicalRoot = fs.realpathSync(root);
-  if (!fs.statSync(canonicalRoot).isDirectory()) throw new Error("Asset root must be a directory");
+  if (!fs.statSync(canonicalRoot).isDirectory())
+    throw new Error("Asset root must be a directory");
   return (source) => uri(approvedFile(canonicalRoot, source));
 }

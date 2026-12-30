@@ -112,7 +112,11 @@ async function cachedFix(
   header: string,
 ): Promise<{ warning: vscode.Diagnostic; cached: vscode.CodeAction[] }> {
   const warning = present(
-    (await diagnostics(editor.document, [signature(name, "(string) -> string", header)]))[0],
+    (
+      await diagnostics(editor.document, [
+        signature(name, "(string) -> string", header),
+      ])
+    )[0],
     "the signature warning",
   );
   const cached = await requiredActions(editor.document, warning.range);
@@ -127,7 +131,10 @@ async function singleFix(
   warning: ExpectedDiagnostic,
 ): Promise<vscode.TextEditor> {
   const editor = await openSource(name, source);
-  const diagnostic = present((await diagnostics(editor.document, [warning]))[0], "the diagnostic");
+  const diagnostic = present(
+    (await diagnostics(editor.document, [warning]))[0],
+    "the diagnostic",
+  );
   await applySingleFix(editor, diagnostic, signatureTitle, expected);
   await assertNoActions(editor.document, rangeOf(editor.document, "greet"));
   await save(editor.document);
@@ -363,12 +370,17 @@ suite("Installed VSIX compiler warnings and signature edits", () => {
     const source = 'prefix = "🦅é" + (\\(value: string) => value + "!") "x"\n';
     const expected = source.replace(": string", "");
     const editor = await openSource("unicode-lambda.ospml", source);
-    const diagnostic = present((await diagnostics(editor.document, [
-      inline(
-        "The type `string` on parameter `value` of `<lambda>` is not needed because Osprey already infers it. Remove it.",
-        ": string",
-      ),
-    ]))[0], "the lambda annotation warning");
+    const diagnostic = present(
+      (
+        await diagnostics(editor.document, [
+          inline(
+            "The type `string` on parameter `value` of `<lambda>` is not needed because Osprey already infers it. Remove it.",
+            ": string",
+          ),
+        ])
+      )[0],
+      "the lambda annotation warning",
+    );
     assert.strictEqual(
       diagnostic.range.start.character,
       source.indexOf(": string"),
@@ -384,7 +396,8 @@ suite("Installed VSIX compiler warnings and signature edits", () => {
     const editor = await openSource("interpolated-warning.osp", source);
     const unused = {
       code: "unused-parameter",
-      message: "The parameter `ignored` is never used. Remove it, and the argument from every call. Only if the signature must stay, rename it `_ignored`.",
+      message:
+        "The parameter `ignored` is never used. Remove it, and the argument from every call. Only if the signature must stay, rename it `_ignored`.",
       text: "ignored",
       unnecessary: true,
     };
@@ -471,9 +484,11 @@ ${body}`;
       `${contract}${greet}    ${helperHeader}\n${helperBody}`,
     );
     const diagnostic = present(
-      (await diagnostics(editor.document, [
-        signature("warnings::M::helper", "(string) -> string", helperHeader),
-      ]))[0],
+      (
+        await diagnostics(editor.document, [
+          signature("warnings::M::helper", "(string) -> string", helperHeader),
+        ])
+      )[0],
       "the helper signature warning",
     );
     for (const occurrence of [0, 1]) {
@@ -522,7 +537,12 @@ ${body}`;
     assert.strictEqual(fix.title, "Remove all redundant type annotations");
     assert.strictEqual(fix.kind?.value, fixAllKind.value);
     assertEdit(fix, editor.document, result);
-    await invokeFix(editor, present(raised[0], "the first raised diagnostic").range, result, fixAllKind.value);
+    await invokeFix(
+      editor,
+      present(raised[0], "the first raised diagnostic").range,
+      result,
+      fixAllKind.value,
+    );
     await saveClean(editor.document);
   });
 
@@ -585,7 +605,8 @@ ${body}`;
     const editor = await openSource("mixed-warnings.osp", source);
     const unused = {
       code: "unused-parameter",
-      message: "The parameter `ignored` is never used. Remove it, and the argument from every call. Only if the signature must stay, rename it `_ignored`.",
+      message:
+        "The parameter `ignored` is never used. Remove it, and the argument from every call. Only if the signature must stay, rename it `_ignored`.",
       text: "ignored",
       unnecessary: true,
     };
@@ -716,7 +737,10 @@ ${body}`;
       "Redo changes the sibling again",
     );
     await diagnostics(editor.document, []);
-    assert.strictEqual(await replayFix(present(refreshed[0], "the refreshed fix")), false);
+    assert.strictEqual(
+      await replayFix(present(refreshed[0], "the refreshed fix")),
+      false,
+    );
     assert.strictEqual(editor.document.getText(), source);
     await save(sibling.document);
     await save(editor.document);
@@ -736,7 +760,10 @@ ${body}`;
       ],
     ];
     for (const [name, source, header] of sources) {
-      assert.ok(name && source && header, "a source file and its documented header");
+      assert.ok(
+        name && source && header,
+        "a source file and its documented header",
+      );
       const editor = await openSource(name, source);
       await diagnostics(editor.document, []);
       await assertNoActions(editor.document, rangeOf(editor.document, header));
@@ -785,7 +812,10 @@ ${body}`;
       1,
       "Restoring the dependency restores the compiler proof",
     );
-    assert.strictEqual(await replayFix(present(refreshed[0], "the refreshed fix")), true);
+    assert.strictEqual(
+      await replayFix(present(refreshed[0], "the refreshed fix")),
+      true,
+    );
     assert.strictEqual(
       editor.document.getText(),
       source.replace(`${greetHeader}\n`, ""),
@@ -836,7 +866,10 @@ ${body}`;
     assert.strictEqual(all.length, 1);
     const version = versionWithClosedFile(editor.document, manifestPath);
     fs.writeFileSync(manifestPath, manifest.replace('"concrete"', '"generic"'));
-    for (const action of [present(quick[0], "the quick fix"), present(all[0], "the fix-all")]) {
+    for (const action of [
+      present(quick[0], "the quick fix"),
+      present(all[0], "the fix-all"),
+    ]) {
       assert.strictEqual(await replayFix(action), false);
       assert.strictEqual(editor.document.version, version);
       assert.strictEqual(editor.document.getText(), source);

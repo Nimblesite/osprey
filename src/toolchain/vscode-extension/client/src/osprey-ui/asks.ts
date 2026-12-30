@@ -12,10 +12,31 @@ export const DIAGNOSTIC = 101;
 
 /** The capability names, by code from 1, as `Requests::kind` spells them. */
 export const CAPABILITIES: readonly string[] = [
-  "run", "list-directories", "read-plists", "read-texts", "fingerprint", "store-read",
-  "store-write", "store-list", "store-delete", "http", "host-call", "running-applications",
-  "choose-file", "choose-folder", "save-file", "measure-folders", "reveal", "open-settings",
-  "cancel", "recognise", "animate", "process-start", "process-write", "process-read", "process-stop",
+  "run",
+  "list-directories",
+  "read-plists",
+  "read-texts",
+  "fingerprint",
+  "store-read",
+  "store-write",
+  "store-list",
+  "store-delete",
+  "http",
+  "host-call",
+  "running-applications",
+  "choose-file",
+  "choose-folder",
+  "save-file",
+  "measure-folders",
+  "reveal",
+  "open-settings",
+  "cancel",
+  "recognise",
+  "animate",
+  "process-start",
+  "process-write",
+  "process-read",
+  "process-stop",
 ];
 
 /** One field of an ask: its argument position, number and text. */
@@ -31,7 +52,11 @@ export interface Pair {
   readonly value: string;
 }
 
-const KNOWN = new Set([...CAPABILITIES.map((_, index) => index + 1), SLICE_WRITE, DIAGNOSTIC]);
+const KNOWN = new Set([
+  ...CAPABILITIES.map((_, index) => index + 1),
+  SLICE_WRITE,
+  DIAGNOSTIC,
+]);
 
 /** A capability request or a slice write: its code, its ticket (a slice write's key) and its fields. */
 export class Ask {
@@ -46,13 +71,16 @@ export class Ask {
     if (this.code === SLICE_WRITE) return "slice-write";
     if (this.code === DIAGNOSTIC) return "diagnostic";
     const name = CAPABILITIES[this.code - 1];
-    if (name === undefined) throw new Error(`Unknown capability code ${this.code}`);
+    if (name === undefined)
+      throw new Error(`Unknown capability code ${this.code}`);
     return name;
   }
 
   /** Every text at argument `field`, in order: a list's items or a pair's halves. */
   texts(field: number): string[] {
-    return this.fields.filter((item) => item.field === field).map((item) => item.text);
+    return this.fields
+      .filter((item) => item.field === field)
+      .map((item) => item.text);
   }
 
   /** The whole number at argument `field`, or 0. */
@@ -68,9 +96,13 @@ export class Ask {
   /** The texts at `field` taken two at a time, in order. */
   pairs(field: number): Pair[] {
     const texts = this.texts(field);
-    if (texts.length % 2 !== 0) throw new Error(`${this.kind} argument ${field} must be name and value pairs`);
+    if (texts.length % 2 !== 0)
+      throw new Error(
+        `${this.kind} argument ${field} must be name and value pairs`,
+      );
     const pairs: Pair[] = [];
-    for (let at = 0; at < texts.length; at += 2) pairs.push({ name: texts[at]!, value: texts[at + 1]! });
+    for (let at = 0; at < texts.length; at += 2)
+      pairs.push({ name: texts[at]!, value: texts[at + 1]! });
     return pairs;
   }
 
@@ -82,7 +114,8 @@ export class Ask {
 
 /** Checks and reads a frame's ask run; a bad row refuses the whole run. */
 export function readAsks(run: ArrayBuffer, textRun: ArrayBuffer): Ask[] {
-  if (run.byteLength % ASK_ROW_BYTES !== 0) throw new Error("the ask run is not a whole number of rows");
+  if (run.byteLength % ASK_ROW_BYTES !== 0)
+    throw new Error("the ask run is not a whole number of rows");
   const rows = new DataView(run);
   const text = new Uint8Array(textRun);
   const asks: Ask[] = [];
@@ -90,9 +123,18 @@ export function readAsks(run: ArrayBuffer, textRun: ArrayBuffer): Ask[] {
   for (let at = 0; at < run.byteLength; at += ASK_ROW_BYTES) {
     const field = whole(rows, at + ASK_ROW.field);
     const number = whole(rows, at + ASK_ROW.number);
-    const value: Field = { field, number, text: textAt(text, whole(rows, at + ASK_ROW.textOffset), whole(rows, at + ASK_ROW.textLength)) };
+    const value: Field = {
+      field,
+      number,
+      text: textAt(
+        text,
+        whole(rows, at + ASK_ROW.textOffset),
+        whole(rows, at + ASK_ROW.textLength),
+      ),
+    };
     if (field === 0) {
-      if (!KNOWN.has(number)) throw new Error(`an ask with an unknown capability code ${number}`);
+      if (!KNOWN.has(number))
+        throw new Error(`an ask with an unknown capability code ${number}`);
       asks.push(new Ask(number, value.text, []));
       fields.push([]);
     } else if (field > 0 && fields.length > 0) {
@@ -101,7 +143,9 @@ export function readAsks(run: ArrayBuffer, textRun: ArrayBuffer): Ask[] {
       throw new Error("an ask field before any ask, or below zero");
     }
   }
-  return asks.map((ask, index) => new Ask(ask.code, ask.ticket, fields[index] ?? []));
+  return asks.map(
+    (ask, index) => new Ask(ask.code, ask.ticket, fields[index] ?? []),
+  );
 }
 
 /** The capability requests to answer, in order. */
@@ -117,7 +161,9 @@ export interface SliceWrite {
 }
 
 export function sliceWrites(asks: readonly Ask[]): SliceWrite[] {
-  return asks.filter((ask) => ask.code === SLICE_WRITE).map((ask) => ({ key: ask.ticket, text: ask.text(1) }));
+  return asks
+    .filter((ask) => ask.code === SLICE_WRITE)
+    .map((ask) => ({ key: ask.ticket, text: ask.text(1) }));
 }
 
 /** Why the application refused the event this frame answers, if it did. */
@@ -150,7 +196,11 @@ export function required(ask: Ask, field: number, name: string): string {
 
 export function limitOf(ask: Ask, field: number, most: number): number {
   const value = ask.number(field);
-  if (!ask.fields.some((item) => item.field === field) || value <= 0 || value > most) {
+  if (
+    !ask.fields.some((item) => item.field === field) ||
+    value <= 0 ||
+    value > most
+  ) {
     throw new Error(`${ask.kind} has no valid limit between 1 and ${most}`);
   }
   return value;

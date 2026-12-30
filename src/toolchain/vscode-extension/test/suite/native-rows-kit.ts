@@ -3,7 +3,14 @@ import * as path from "node:path";
 // Shared fixture builders for the shared-memory frame tests: they write the generated wasm32
 // layouts the same way the application runtime does, so a test's bytes are the host's bytes.
 
-import { ASK_ROW, ASK_ROW_BYTES, SCENE_SHAPE, SCENE_SHAPE_BYTES, VIEW_ROW, VIEW_ROW_BYTES } from "../../client/src/osprey-ui/generated/native-abi";
+import {
+  ASK_ROW,
+  ASK_ROW_BYTES,
+  SCENE_SHAPE,
+  SCENE_SHAPE_BYTES,
+  VIEW_ROW,
+  VIEW_ROW_BYTES,
+} from "../../client/src/osprey-ui/generated/native-abi";
 import type { FrameRuns } from "../../client/src/osprey-ui/webview/rows";
 import { present } from "../present";
 
@@ -25,10 +32,12 @@ export class TextRun {
 
 /** Sets little-endian fields and shared text ranges at one row's base offset. */
 function rowWriter(view: DataView, at: number, run: TextRun) {
-  const i64 = (field: number, value: number) => view.setBigInt64(at + field, BigInt(value), true);
+  const i64 = (field: number, value: number) =>
+    view.setBigInt64(at + field, BigInt(value), true);
   return {
     i64,
-    f64: (field: number, value: number) => view.setFloat64(at + field, value, true),
+    f64: (field: number, value: number) =>
+      view.setFloat64(at + field, value, true),
     text(value: string, offsetField: number, lengthField: number) {
       const { offset, length } = run.add(value);
       i64(offsetField, offset);
@@ -59,7 +68,10 @@ export interface ControlSpec {
 }
 
 /** One or more view rows in drawing order, with their text written into `run`. */
-export function viewRows(specs: readonly ControlSpec[], run: TextRun): ArrayBuffer {
+export function viewRows(
+  specs: readonly ControlSpec[],
+  run: TextRun,
+): ArrayBuffer {
   const buffer = new ArrayBuffer(specs.length * VIEW_ROW_BYTES);
   const view = new DataView(buffer);
   specs.forEach((spec, index) => {
@@ -100,7 +112,10 @@ export interface SceneSpec {
 }
 
 /** One or more scene rows in drawing order, with their text written into `run`. */
-export function sceneRows(specs: readonly SceneSpec[], run: TextRun): ArrayBuffer {
+export function sceneRows(
+  specs: readonly SceneSpec[],
+  run: TextRun,
+): ArrayBuffer {
   const buffer = new ArrayBuffer(specs.length * SCENE_SHAPE_BYTES);
   const scene = new DataView(buffer);
   specs.forEach((spec, index) => {
@@ -131,7 +146,8 @@ export function askRows(specs: readonly AskSpec[], run: TextRun): ArrayBuffer {
   const rows: { field: number; number: number; text: string }[] = [];
   for (const spec of specs) {
     rows.push({ field: 0, number: spec.code, text: spec.ticket });
-    for (const [field, number, text] of spec.fields ?? []) rows.push({ field, number, text });
+    for (const [field, number, text] of spec.fields ?? [])
+      rows.push({ field, number, text });
   }
   const buffer = new ArrayBuffer(rows.length * ASK_ROW_BYTES);
   const asks = new DataView(buffer);
@@ -159,14 +175,35 @@ export function frame(options: {
 
 /** The constructors of the union headed `header` in the native package's `file`, named as the
  * encoder names them: kebab case, or the name `renamed` gives one ([NATIVE-HOSTS-COVERAGE]). */
-export function unionKinds(file: string, header: string, renamed: Record<string, string>): string[] {
+export function unionKinds(
+  file: string,
+  header: string,
+  renamed: Record<string, string>,
+): string[] {
   const root = path.resolve(__dirname, "..", "..", "..", "..", "..", "..");
-  const native = path.join(root, "target", "downstream", "osprey-native", "src", "osprey", "packages", "native", "src", file);
+  const native = path.join(
+    root,
+    "target",
+    "downstream",
+    "osprey-native",
+    "src",
+    "osprey",
+    "packages",
+    "native",
+    "src",
+    file,
+  );
   const source = fs.readFileSync(native, "utf8").replace(/\r/g, "");
   const block = source.slice(source.indexOf(header));
   const body = block.slice(0, block.search(/\n\S/));
   return [...body.matchAll(/^ {4}([A-Z]\w*)$/gm)].map((match) => {
-    const constructor = present(match[1], "the constructor name the pattern captured");
-    return renamed[constructor] ?? constructor.replace(/(?<!^)([A-Z])/g, "-$1").toLowerCase();
+    const constructor = present(
+      match[1],
+      "the constructor name the pattern captured",
+    );
+    return (
+      renamed[constructor] ??
+      constructor.replace(/(?<!^)([A-Z])/g, "-$1").toLowerCase()
+    );
   });
 }

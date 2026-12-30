@@ -17,7 +17,8 @@ const syntaxesDir = path.join(extensionRoot, "syntaxes");
 const GRAMMARS: Record<string, string> = {
   "source.osprey": "osprey.tmGrammar.json",
   "source.osprey-ml": "osprey-ml.tmLanguage.json",
-  "osprey.contracts.python": "osprey-contracts-python.injection.tmLanguage.json",
+  "osprey.contracts.python":
+    "osprey-contracts-python.injection.tmLanguage.json",
   "osprey.contracts.slash": "osprey-contracts-slash.injection.tmLanguage.json",
 };
 
@@ -38,8 +39,14 @@ function hostGrammarStub(scopeName: string): vsctm.IRawGrammar | null {
       JSON.stringify({
         scopeName,
         patterns: [
-          { name: "string.quoted.double.python", match: '"(?:[^"\\\\]|\\\\.)*"' },
-          { name: "string.quoted.single.python", match: "'(?:[^'\\\\]|\\\\.)*'" },
+          {
+            name: "string.quoted.double.python",
+            match: '"(?:[^"\\\\]|\\\\.)*"',
+          },
+          {
+            name: "string.quoted.single.python",
+            match: "'(?:[^'\\\\]|\\\\.)*'",
+          },
           { name: "comment.line.number-sign.python", match: "#.*$" },
         ],
       }),

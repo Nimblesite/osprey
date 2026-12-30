@@ -5,7 +5,12 @@
 
 import { parseJsonResult, type Result } from "./flame-model";
 
-import type { FiberInfo, HotFunctionInfo, HotLineInfo, ProfileSummary } from "@nimblesite/lsp-profiler-ui/out/src/sample-summary";
+import type {
+  FiberInfo,
+  HotFunctionInfo,
+  HotLineInfo,
+  ProfileSummary,
+} from "@nimblesite/lsp-profiler-ui/out/src/sample-summary";
 export * from "@nimblesite/lsp-profiler-ui/out/src/sample-summary";
 
 const NUMERIC_FIELDS = [
@@ -100,4 +105,3 @@ export function parseSummary(text: string): Result<ProfileSummary> {
   }
   return { ok: true, value: normalizeSummary(record) };
 }
-

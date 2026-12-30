@@ -18,10 +18,14 @@ suite("serialized per-project mutation", () => {
     const seen: number[] = [];
     let releaseFirst!: () => void;
     let firstEntered!: () => void;
-    const entered = new Promise<void>((resolve) => { firstEntered = resolve; });
+    const entered = new Promise<void>((resolve) => {
+      firstEntered = resolve;
+    });
     const first = serialize("p", async () => {
       firstEntered();
-      await new Promise<void>((resolve) => { releaseFirst = resolve; });
+      await new Promise<void>((resolve) => {
+        releaseFirst = resolve;
+      });
       seen.push(1);
       return 1;
     });
@@ -30,7 +34,11 @@ suite("serialized per-project mutation", () => {
       return 2;
     });
     await entered;
-    assert.deepStrictEqual(seen, [], "the second project mutation waits for the first");
+    assert.deepStrictEqual(
+      seen,
+      [],
+      "the second project mutation waits for the first",
+    );
     releaseFirst();
     assert.strictEqual(await first, 1);
     assert.strictEqual(await second, 2);

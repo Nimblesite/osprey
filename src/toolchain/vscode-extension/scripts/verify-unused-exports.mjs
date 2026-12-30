@@ -4,27 +4,69 @@ import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { dirname, join, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
-const root = resolve(process.argv[2] ?? join(dirname(fileURLToPath(import.meta.url)), ".."));
+const root = resolve(
+  process.argv[2] ?? join(dirname(fileURLToPath(import.meta.url)), ".."),
+);
 const productDir = join(root, "client", "src");
 const manifest = JSON.parse(readFileSync(join(root, "package.json"), "utf8"));
-const main = resolve(root, manifest.main.replace(/^\.\/out\//, "").replace(/\.js$/, ".ts"));
+const main = resolve(
+  root,
+  manifest.main.replace(/^\.\/out\//, "").replace(/\.js$/, ".ts"),
+);
 if (!existsSync(main)) throw new Error(`Missing VS Code entry point: ${main}`);
 
 const EXTENSION_HOOKS = new Set(["activate", "deactivate"]);
-const REGEX_PREV = new Set(["", "(", "[", "{", ",", ";", ":", "=", "!", "?", "&", "|", "^", "~", "+", "-", "*", "%", "<", ">", "return", "case", "throw", "in", "of", "typeof", "void", "delete", "new", "else", "do", "=>"]);
+const REGEX_PREV = new Set([
+  "",
+  "(",
+  "[",
+  "{",
+  ",",
+  ";",
+  ":",
+  "=",
+  "!",
+  "?",
+  "&",
+  "|",
+  "^",
+  "~",
+  "+",
+  "-",
+  "*",
+  "%",
+  "<",
+  ">",
+  "return",
+  "case",
+  "throw",
+  "in",
+  "of",
+  "typeof",
+  "void",
+  "delete",
+  "new",
+  "else",
+  "do",
+  "=>",
+]);
 
 function walkTs(dir, out = []) {
   for (const entry of readdirSync(dir, { withFileTypes: true })) {
     const full = join(dir, entry.name);
     if (entry.isDirectory()) walkTs(full, out);
-    else if (/\.tsx?$/.test(entry.name) && !entry.name.endsWith(".d.ts")) out.push(full);
+    else if (/\.tsx?$/.test(entry.name) && !entry.name.endsWith(".d.ts"))
+      out.push(full);
   }
   return out;
 }
 
 function skipString(src, i, quote) {
   for (i += 1; i < src.length; i += 1) {
-    if (src[i] === "\\") { i += 1; continue; }
+    if (src[i] === "\\") {
+      i += 1;
+      continue;
+    }
     if (src[i] === quote) return i + 1;
   }
   return src.length;
@@ -33,7 +75,10 @@ function skipString(src, i, quote) {
 function skipRegex(src, i) {
   let inClass = false;
   for (i += 1; i < src.length; i += 1) {
-    if (src[i] === "\\") { i += 1; continue; }
+    if (src[i] === "\\") {
+      i += 1;
+      continue;
+    }
     if (src[i] === "[") inClass = true;
     else if (src[i] === "]") inClass = false;
     else if (src[i] === "/" && !inClass) {
@@ -55,8 +100,15 @@ function tokenize(src) {
   };
   while (i < src.length) {
     const ch = src[i];
-    if (ch === " " || ch === "\t" || ch === "\r") { i += 1; continue; }
-    if (ch === "\n") { line += 1; i += 1; continue; }
+    if (ch === " " || ch === "\t" || ch === "\r") {
+      i += 1;
+      continue;
+    }
+    if (ch === "\n") {
+      line += 1;
+      i += 1;
+      continue;
+    }
     if (ch === "/" && src[i + 1] === "/") {
       const end = src.indexOf("\n", i + 2);
       advance(end === -1 ? src.length : end);
@@ -71,7 +123,13 @@ function tokenize(src) {
       const start = i;
       const startLine = line;
       const end = skipString(src, i, ch);
-      tokens.push({ kind: "str", text: src.slice(start + 1, end - 1), start, end, line: startLine });
+      tokens.push({
+        kind: "str",
+        text: src.slice(start + 1, end - 1),
+        start,
+        end,
+        line: startLine,
+      });
       advance(end);
       continue;
     }
@@ -80,9 +138,18 @@ function tokenize(src) {
       const startLine = line;
       i += 1;
       while (i < src.length && src[i] !== "`") {
-        if (src[i] === "\\") { advance(Math.min(i + 2, src.length)); continue; }
+        if (src[i] === "\\") {
+          advance(Math.min(i + 2, src.length));
+          continue;
+        }
         if (src[i] === "$" && src[i + 1] === "{") {
-          tokens.push({ kind: "str", text: "", start, end: i, line: startLine });
+          tokens.push({
+            kind: "str",
+            text: "",
+            start,
+            end: i,
+            line: startLine,
+          });
           tplBraces.push(0);
           i += 2;
           break;
@@ -91,41 +158,79 @@ function tokenize(src) {
         i += 1;
       }
       if (src[i] === "`") {
-        tokens.push({ kind: "str", text: "", start, end: i + 1, line: startLine });
+        tokens.push({
+          kind: "str",
+          text: "",
+          start,
+          end: i + 1,
+          line: startLine,
+        });
         i += 1;
       }
       continue;
     }
-    if (ch === "}" && tplBraces.length > 0 && tplBraces[tplBraces.length - 1] === 0) {
+    if (
+      ch === "}" &&
+      tplBraces.length > 0 &&
+      tplBraces[tplBraces.length - 1] === 0
+    ) {
       tplBraces.pop();
       i += 1;
       while (i < src.length && src[i] !== "`") {
-        if (src[i] === "\\") { advance(Math.min(i + 2, src.length)); continue; }
-        if (src[i] === "$" && src[i + 1] === "{") { tplBraces.push(0); i += 2; break; }
+        if (src[i] === "\\") {
+          advance(Math.min(i + 2, src.length));
+          continue;
+        }
+        if (src[i] === "$" && src[i + 1] === "{") {
+          tplBraces.push(0);
+          i += 2;
+          break;
+        }
         if (src[i] === "\n") line += 1;
         i += 1;
       }
       if (src[i] === "`") i += 1;
       continue;
     }
-    if (ch === "/" && REGEX_PREV.has(tokens.length ? tokens[tokens.length - 1].text : "")) {
+    if (
+      ch === "/" &&
+      REGEX_PREV.has(tokens.length ? tokens[tokens.length - 1].text : "")
+    ) {
       const start = i;
       const startLine = line;
       const end = skipRegex(src, i);
-      tokens.push({ kind: "re", text: src.slice(start, end), start, end, line: startLine });
+      tokens.push({
+        kind: "re",
+        text: src.slice(start, end),
+        start,
+        end,
+        line: startLine,
+      });
       advance(end);
       continue;
     }
     if (/[A-Za-z_$]/.test(ch)) {
       const start = i;
       while (i < src.length && /[A-Za-z0-9_$]/.test(src[i])) i += 1;
-      tokens.push({ kind: "id", text: src.slice(start, i), start, end: i, line });
+      tokens.push({
+        kind: "id",
+        text: src.slice(start, i),
+        start,
+        end: i,
+        line,
+      });
       continue;
     }
     if (/[0-9]/.test(ch)) {
       const start = i;
       while (i < src.length && /[0-9A-Za-z_.]/.test(src[i])) i += 1;
-      tokens.push({ kind: "num", text: src.slice(start, i), start, end: i, line });
+      tokens.push({
+        kind: "num",
+        text: src.slice(start, i),
+        start,
+        end: i,
+        line,
+      });
       continue;
     }
     if (ch === "." && src[i + 1] === "." && src[i + 2] === ".") {
@@ -151,7 +256,13 @@ function tokenize(src) {
 function resolveImport(fromFile, spec) {
   if (!spec.startsWith(".")) return null;
   const base = resolve(dirname(fromFile), spec.replace(/\.(m?js|cjs)$/, ""));
-  for (const cand of [base, `${base}.ts`, `${base}.tsx`, join(base, "index.ts"), join(base, "index.tsx")]) {
+  for (const cand of [
+    base,
+    `${base}.ts`,
+    `${base}.tsx`,
+    join(base, "index.ts"),
+    join(base, "index.tsx"),
+  ]) {
     if (existsSync(cand) && !cand.endsWith(".d.ts")) return cand;
   }
   return null;
@@ -185,7 +296,8 @@ function matchDeclEnd(tokens, startIdx) {
     else if (t === "}") {
       brace -= 1;
       if (brace === 0 && paren === 0 && bracket === 0) return i;
-    } else if (t === ";" && paren === 0 && brace === 0 && bracket === 0) return i;
+    } else if (t === ";" && paren === 0 && brace === 0 && bracket === 0)
+      return i;
   }
   return tokens.length - 1;
 }
@@ -195,7 +307,11 @@ function parseNamedList(tokens, openIdx) {
   const items = [];
   for (let i = openIdx + 1; i < closeIdx; i += 1) {
     if (tokens[i].text === ",") continue;
-    if (tokens[i].text === "type" && tokens[i + 1]?.kind === "id" && tokens[i + 1].text !== "as") {
+    if (
+      tokens[i].text === "type" &&
+      tokens[i + 1]?.kind === "id" &&
+      tokens[i + 1].text !== "as"
+    ) {
       i += 1;
       if (tokens[i + 1]?.text === "as") i += 2;
       continue;
@@ -222,20 +338,35 @@ function parseFile(file) {
 
   for (let i = 0; i < tokens.length; i += 1) {
     const t = tokens[i];
-    if (t.kind === "p" && t.text === "{") { braceDepth += 1; continue; }
-    if (t.kind === "p" && t.text === "}") { braceDepth -= 1; continue; }
+    if (t.kind === "p" && t.text === "{") {
+      braceDepth += 1;
+      continue;
+    }
+    if (t.kind === "p" && t.text === "}") {
+      braceDepth -= 1;
+      continue;
+    }
     if (braceDepth !== 0 || t.kind !== "id") continue;
 
     if (t.text === "import") {
       const start = i;
       if (tokens[i + 1]?.text === "type" && tokens[i + 2]?.text !== "from") {
         let j = i + 1;
-        while (j < tokens.length && tokens[j].text !== ";" && tokens[j].kind !== "str") j += 1;
+        while (
+          j < tokens.length &&
+          tokens[j].text !== ";" &&
+          tokens[j].kind !== "str"
+        )
+          j += 1;
         skipRanges.push([start, j]);
         i = j;
         continue;
       }
-      if (tokens[i + 1]?.kind === "str") { skipRanges.push([start, i + 1]); i += 1; continue; }
+      if (tokens[i + 1]?.kind === "str") {
+        skipRanges.push([start, i + 1]);
+        i += 1;
+        continue;
+      }
       let j = i + 1;
       const pending = [];
       let nsLocal = null;
@@ -244,7 +375,11 @@ function parseFile(file) {
         j += 1;
         if (tokens[j]?.text === ",") j += 1;
       }
-      if (tokens[j]?.text === "*" && tokens[j + 1]?.text === "as" && tokens[j + 2]?.kind === "id") {
+      if (
+        tokens[j]?.text === "*" &&
+        tokens[j + 1]?.text === "as" &&
+        tokens[j + 2]?.kind === "id"
+      ) {
         nsLocal = tokens[j + 2].text;
         j += 3;
       } else if (tokens[j]?.text === "{") {
@@ -255,8 +390,19 @@ function parseFile(file) {
       if (tokens[j]?.text === "from" && tokens[j + 1]?.kind === "str") {
         const target = resolveImport(file, tokens[j + 1].text);
         if (target) {
-          if (nsLocal) imports.push({ from: target, imported: "*", local: nsLocal, ns: true });
-          for (const item of pending) imports.push({ from: target, imported: item.imported, local: item.local });
+          if (nsLocal)
+            imports.push({
+              from: target,
+              imported: "*",
+              local: nsLocal,
+              ns: true,
+            });
+          for (const item of pending)
+            imports.push({
+              from: target,
+              imported: item.imported,
+              local: item.local,
+            });
         }
         j += 1;
       }
@@ -291,17 +437,29 @@ function parseFile(file) {
       if (next === "{") {
         const parsed = parseNamedList(tokens, i + 1);
         let end = parsed.closeIdx;
-        if (tokens[end + 1]?.text === "from" && tokens[end + 2]?.kind === "str") {
+        if (
+          tokens[end + 1]?.text === "from" &&
+          tokens[end + 2]?.kind === "str"
+        ) {
           const target = resolveImport(file, tokens[end + 2].text);
           if (target) {
             for (const item of parsed.items) {
-              reexports.push({ from: target, imported: item.imported, exported: item.local });
+              reexports.push({
+                from: target,
+                imported: item.imported,
+                exported: item.local,
+              });
             }
           }
           end += 2;
         } else {
           for (const item of parsed.items) {
-            exports.push({ name: item.local, line: t.line, declStart: start, declEnd: end });
+            exports.push({
+              name: item.local,
+              line: t.line,
+              declStart: start,
+              declEnd: end,
+            });
           }
         }
         skipRanges.push([start, end]);
@@ -312,16 +470,31 @@ function parseFile(file) {
       if (tokens[k]?.text === "default") k += 1;
       if (tokens[k]?.text === "async" || tokens[k]?.text === "abstract") k += 1;
       const kw = tokens[k]?.text;
-      if ((kw === "function" || kw === "class" || kw === "enum" || kw === "const" || kw === "let" || kw === "var") && tokens[k + 1]?.kind === "id") {
+      if (
+        (kw === "function" ||
+          kw === "class" ||
+          kw === "enum" ||
+          kw === "const" ||
+          kw === "let" ||
+          kw === "var") &&
+        tokens[k + 1]?.kind === "id"
+      ) {
         const nameTok = tokens[k + 1];
         const end = matchDeclEnd(tokens, k + 1);
-        exports.push({ name: nameTok.text, line: nameTok.line, declStart: start, declEnd: end, nameIdx: k + 1 });
+        exports.push({
+          name: nameTok.text,
+          line: nameTok.line,
+          declStart: start,
+          declEnd: end,
+          nameIdx: k + 1,
+        });
       }
     }
   }
 
   const skipped = new Uint8Array(tokens.length);
-  for (const [a, b] of skipRanges) for (let k = a; k <= b && k < tokens.length; k += 1) skipped[k] = 1;
+  for (const [a, b] of skipRanges)
+    for (let k = a; k <= b && k < tokens.length; k += 1) skipped[k] = 1;
 
   const refsByName = new Map();
   const nsProps = new Map();
@@ -331,11 +504,17 @@ function parseFile(file) {
     if (prev === "." || prev === "typeof") continue;
     const name = tokens[i].text;
     let list = refsByName.get(name);
-    if (!list) { list = []; refsByName.set(name, list); }
+    if (!list) {
+      list = [];
+      refsByName.set(name, list);
+    }
     list.push(i);
     if (tokens[i + 1]?.text === "." && tokens[i + 2]?.kind === "id") {
       let props = nsProps.get(name);
-      if (!props) { props = new Set(); nsProps.set(name, props); }
+      if (!props) {
+        props = new Set();
+        nsProps.set(name, props);
+      }
       props.add(tokens[i + 2].text);
     }
   }
@@ -362,7 +541,9 @@ for (const info of parsed.values()) {
     if (imp.ns) {
       const props = info.nsProps.get(imp.local);
       if (props?.size) for (const prop of props) markUsed(imp.from, prop);
-      else for (const exp of parsed.get(imp.from)?.exports ?? []) markUsed(imp.from, exp.name);
+      else
+        for (const exp of parsed.get(imp.from)?.exports ?? [])
+          markUsed(imp.from, exp.name);
     } else {
       markUsed(imp.from, imp.imported);
     }
@@ -385,7 +566,9 @@ for (const info of parsed.values()) {
     if (info.file === main && EXTENSION_HOOKS.has(exp.name)) continue;
     if (usedExports.has(`${info.file}\0${exp.name}`)) continue;
     const localRefs = info.refsByName.get(exp.name) ?? [];
-    const usedLocally = localRefs.some((idx) => idx < exp.declStart || idx > exp.declEnd);
+    const usedLocally = localRefs.some(
+      (idx) => idx < exp.declStart || idx > exp.declEnd,
+    );
     if (usedLocally) continue;
     findings.push(`${relative(root, info.file)}:${exp.line}  ${exp.name}`);
   }

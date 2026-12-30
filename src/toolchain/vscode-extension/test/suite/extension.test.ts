@@ -16,8 +16,14 @@ import {
   ospreyLanguageForFile,
   isOspreyFile,
 } from "../../client/src/client-config";
-import { resolveLldbDapExecutable, missingLldbDapMessage } from "../../client/src/debug-config";
-import { deactivate, type OspreyExtensionApi } from "../../client/src/extension";
+import {
+  resolveLldbDapExecutable,
+  missingLldbDapMessage,
+} from "../../client/src/debug-config";
+import {
+  deactivate,
+  type OspreyExtensionApi,
+} from "../../client/src/extension";
 import {
   assertSkipWarningLayout,
   extensionRoot,
@@ -107,7 +113,12 @@ async function makeActive(document: vscode.TextDocument): Promise<boolean> {
 function removeDir(dir: string | undefined): void {
   if (dir && fs.existsSync(dir)) {
     // Windows holds a just-closed editor's or debuggee's files for a moment.
-    fs.rmSync(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
+    fs.rmSync(dir, {
+      recursive: true,
+      force: true,
+      maxRetries: 10,
+      retryDelay: 100,
+    });
   }
 }
 
@@ -166,10 +177,7 @@ function assertListed(
 }
 
 /** Assert `document` is a .osp source the extension associated with "osprey". */
-function assertOspreyDoc(
-  document: vscode.TextDocument,
-  message: string,
-): void {
+function assertOspreyDoc(document: vscode.TextDocument, message: string): void {
   assert.strictEqual(document.languageId, "osprey", `${message}: osprey id`);
   assert.ok(document.fileName.endsWith(".osp"), `${message}: is a .osp file`);
 }
@@ -867,7 +875,9 @@ suite("Osprey Language Features Tests", () => {
     await pollFor<vscode.Hover[]>(
       () => hoverAt(warm.uri, 3, 9),
       (h) =>
-        Array.isArray(h) && h.length > 0 && hoverText(head(h, "warm-up hover")).includes("warm"),
+        Array.isArray(h) &&
+        h.length > 0 &&
+        hoverText(head(h, "warm-up hover")).includes("warm"),
       80,
       250,
     );
@@ -1007,7 +1017,14 @@ suite("Osprey Language Features Tests", () => {
     );
 
     // --- FIND REFERENCES: declaration + every call, scoped to the function ---
-    const areaRefs = await assertReferences(doc.uri, 1, 3, 3, [1, 4, 5], "area");
+    const areaRefs = await assertReferences(
+      doc.uri,
+      1,
+      3,
+      3,
+      [1, 4, 5],
+      "area",
+    );
     assert.ok(
       areaRefs.every((r) => r.uri.toString() === doc.uri.toString()),
       "all area references in this document",
@@ -1046,7 +1063,11 @@ suite("Osprey Language Features Tests", () => {
     );
     const signature = head(help.signatures, "signature");
     assertIncludes(signature.label, ["area"], "signature names area");
-    assert.strictEqual(signature.parameters.length, 1, "area has one parameter");
+    assert.strictEqual(
+      signature.parameters.length,
+      1,
+      "area has one parameter",
+    );
     assert.strictEqual(
       help.activeParameter,
       0,
@@ -1479,7 +1500,9 @@ suite("Osprey Language Features Tests", () => {
     await rewrite(doc, editedReason.join("\n") + "\n");
     const afterReason = await pollFor(
       () => Promise.resolve(skipWarningsOf(doc.uri)),
-      (found) => found.length === 2 && head(found, "skip warning").message.includes("see #99"),
+      (found) =>
+        found.length === 2 &&
+        head(found, "skip warning").message.includes("see #99"),
     );
     assert.strictEqual(
       head(afterReason, "first reason warning").message,
@@ -1703,18 +1726,16 @@ suite("Osprey Language Features Tests", () => {
       'test "ml live" (\\() => Skip "now parked too")',
     );
     const mlBoth = await pollSkips(mlDoc.uri, 2);
-    assert.deepStrictEqual(mlBoth.map((w) => w.range.start.line), [6, 7]);
+    assert.deepStrictEqual(
+      mlBoth.map((w) => w.range.start.line),
+      [6, 7],
+    );
     assert.strictEqual(
       present(mlBoth[1], "second ML warning").message,
       "test 'ml live' is skipped: now parked too",
     );
     const mlRevived = [...mlLines];
-    await rewriteLine(
-      mlDoc,
-      mlRevived,
-      6,
-      'test "ml parked" (\\() => Pass)',
-    );
+    await rewriteLine(mlDoc, mlRevived, 6, 'test "ml parked" (\\() => Pass)');
     assert.deepStrictEqual(
       await pollSkips(mlDoc.uri, 0),
       [],
@@ -1782,14 +1803,11 @@ suite("Osprey Language Features Tests", () => {
 
     // Symbols: the function plus the two lets, with correct kinds.
     const syms = await symbolsPoll(doc.uri, 3);
-    assertSymbolKinds(
-      new Map(syms.map((s) => [s.name, s])),
-      [
-        ["classify", vscode.SymbolKind.Function],
-        ["z", vscode.SymbolKind.Variable],
-        ["w", vscode.SymbolKind.Variable],
-      ],
-    );
+    assertSymbolKinds(new Map(syms.map((s) => [s.name, s])), [
+      ["classify", vscode.SymbolKind.Function],
+      ["z", vscode.SymbolKind.Variable],
+      ["w", vscode.SymbolKind.Variable],
+    ]);
 
     // Completion inside the second call offers the user function classify.
     const list = await completionPoll(doc.uri, 5, 10);
@@ -1851,18 +1869,11 @@ suite("Osprey Language Features Tests", () => {
       ["->"],
       "listLength hover shows a signature on the real file",
     );
-    assertIncludes(
-      lenText,
-      ["int"],
-      "listLength hover shows it returns int",
-    );
+    assertIncludes(lenText, ["int"], "listLength hover shows it returns int");
 
     // Hover the user-defined `classify` function where the registered scenario
     // asserts its empty branch.
-    const classifyAt = at(
-      "answersHold(classify, [List(), b",
-      "classify",
-    );
+    const classifyAt = at("answersHold(classify, [List(), b", "classify");
     const classifyHover = await hoverPoll(
       doc.uri,
       classifyAt.line,
@@ -1936,7 +1947,11 @@ suite("Osprey Language Features Tests", () => {
     // --- GO TO DEFINITION: a call jumps back to the ML declaration ---
     const def = await defsPoll(doc.uri, 3, 4);
     const doubleDef = head(def, "double definition");
-    assert.strictEqual(doubleDef.range.start.line, 0, "double defined on line 0");
+    assert.strictEqual(
+      doubleDef.range.start.line,
+      0,
+      "double defined on line 0",
+    );
     assert.strictEqual(
       doubleDef.uri.toString(),
       doc.uri.toString(),
@@ -2119,7 +2134,10 @@ suite("Osprey Language Features Tests", () => {
       note: string,
     ): Promise<string> {
       const text = hoverText(
-        head(await hoverPoll(doc.uri, line, character, needle), `${needle} hover`),
+        head(
+          await hoverPoll(doc.uri, line, character, needle),
+          `${needle} hover`,
+        ),
       );
       assert.strictEqual(text, expected, `${label}: ${needle} hover ${note}`);
       assertNoLeak(`${label}: ${needle} hover`, text);
@@ -2933,7 +2951,11 @@ suite("Osprey VSIX Debugger E2E", () => {
       "VS Code should accept the Osprey debug launch",
     );
     const session = await sessionPromise;
-    assert.strictEqual(session.type, "osprey", "session is the osprey debugger");
+    assert.strictEqual(
+      session.type,
+      "osprey",
+      "session is the osprey debugger",
+    );
     return session;
   }
 
@@ -3368,7 +3390,11 @@ suite("Osprey Binary Resolution Unit Tests", () => {
       compiler,
       vscode.ConfigurationTarget.Global,
     );
-    await config.update("server.path", server, vscode.ConfigurationTarget.Global);
+    await config.update(
+      "server.path",
+      server,
+      vscode.ConfigurationTarget.Global,
+    );
     try {
       await body();
     } finally {
@@ -3520,10 +3546,7 @@ suite("Osprey Binary Resolution Unit Tests", () => {
       );
       assert.strictEqual(warnings.length, 1, "exactly one warning is emitted");
       const warning = head(warnings, "path warning");
-      assert.ok(
-        warning.includes(missing),
-        "warning names the offending path",
-      );
+      assert.ok(warning.includes(missing), "warning names the offending path");
       assertIncludes(
         warning,
         ["does not exist"],

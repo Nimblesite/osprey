@@ -42,7 +42,9 @@ export function listedSources(
       )?.[1] ?? "";
     return [...list.matchAll(/"([^"]+)"/g)].flatMap((match) => {
       const quoted = match[1];
-      return quoted === undefined ? [] : [{ language, path: path.resolve(directory, quoted) }];
+      return quoted === undefined
+        ? []
+        : [{ language, path: path.resolve(directory, quoted) }];
     });
   });
   const entry = /^\s*entry\s*=\s*"([^"]+)"/m.exec(project)?.[1];

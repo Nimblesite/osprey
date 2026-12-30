@@ -81,15 +81,15 @@ impl Collector<'_> {
         );
         let address = std::ptr::from_ref(site).addr();
         let mut bindings = self.sites.get(&address).filter(|_| named)?.clone();
-        if self.of_let(address) {
+        if !matches!(expression, Expr::Call { .. }) && self.of_let(address) {
             bindings.retain(|_, ty| !crate::has_type_var(ty));
         }
         (!bindings.is_empty()).then_some(bindings)
     }
 
     /// Whether the use at `address` is the function that a `let` names, as in
-    /// `let alias = identity`, or takes its value from, as in `let f = picked()`.
-    /// Each use of the `let` binds the types that are still open there.
+    /// `let alias = identity`. Each use of the `let` binds the types that are
+    /// still open there.
     fn of_let(&self, address: usize) -> bool {
         self.lets.values().any(|value| *value == address)
     }

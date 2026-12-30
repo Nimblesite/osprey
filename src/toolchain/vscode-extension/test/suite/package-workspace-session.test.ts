@@ -1,7 +1,11 @@
 // [NATIVE-SHM-DELIVERY] [NATIVE-SHM-ASK]: one serialized session owns the live instance, publishes
 // every call's frame before answering its asks, and returns each completion as event kind 8.
 import * as assert from "assert";
-import { parseTouch, type FrameMessage, type RenderMessage } from "../../client/src/osprey-ui/session";
+import {
+  parseTouch,
+  type FrameMessage,
+  type RenderMessage,
+} from "../../client/src/osprey-ui/session";
 import { frame, type ControlSpec } from "./native-rows-kit";
 import { harness, open, settle } from "./native-session-kit";
 
@@ -23,7 +27,9 @@ suite("native session", () => {
     await session.start(open);
     assert.deepStrictEqual(opens, [open]);
     assert.deepStrictEqual(sent[0], { type: "busy", active: true });
-    const published = sent.find((message): message is FrameMessage => message.type === "frame");
+    const published = sent.find(
+      (message): message is FrameMessage => message.type === "frame",
+    );
     assert.ok(published);
     assert.deepStrictEqual(published.diagnostics, []);
     assert.ok(published.views.byteLength > 0 && published.text.byteLength > 0);
@@ -38,66 +44,148 @@ suite("native session", () => {
   });
 
   test("slice writes are kept for the host and handed to the request that reads them", async () => {
-    const { session, executed, held, holds } = harness({ asks: [
-      { code: 100, ticket: "export", fields: [[1, 0, "<math>∧</math>"]] },
-      { code: 15, ticket: "save", fields: [[1, 0, "proof.html"], [2, 0, "export"]] },
-    ], answer: async () => ({ detail: "{\"found\":true}", slices: [{ key: "saved", text: "receipt é" }] }) });
+    const { session, executed, held, holds } = harness({
+      asks: [
+        { code: 100, ticket: "export", fields: [[1, 0, "<math>∧</math>"]] },
+        {
+          code: 15,
+          ticket: "save",
+          fields: [
+            [1, 0, "proof.html"],
+            [2, 0, "export"],
+          ],
+        },
+      ],
+      answer: async () => ({
+        detail: '{"found":true}',
+        slices: [{ key: "saved", text: "receipt é" }],
+      }),
+    });
     await session.start(open);
     await settle();
     assert.strictEqual(executed.length, 1);
     assert.strictEqual(held[0]?.get("export"), "<math>∧</math>");
     // The application's own write and the adapter's delivery both reach the live instance for `native_slice`.
-    assert.deepStrictEqual(holds, [["export", "<math>∧</math>"], ["saved", "receipt é"]]);
-  });
-
-  test("every capability request is answered with a completion event carrying its ticket and detail", async () => {
-    const { session, executed, events } = harness({ asks: [
-      { code: 11, ticket: "sdk/open", fields: [[1, 0, "vscode"], [2, 0, "document.open"]] },
-      { code: 13, ticket: "pick", fields: [[1, 0, "ospml"], [2, 10, ""], [3, 0, "document"]] },
-    ], answer: async (ask) => ({ detail: ask.kind === "choose-file" ? "/tmp/chosen.ospml" : "{\"opened\":true}" }) });
-    await session.start(open);
-    await settle();
-    await settle();
-    assert.deepStrictEqual(executed.map((ask) => ask.kind), ["host-call", "choose-file"]);
-    const completions = events.filter((event) => event.kind === 8);
-    assert.deepStrictEqual(completions.map((event) => [event.words, event.detail, event.down]), [
-      ["sdk/open", "{\"opened\":true}", true],
-      ["pick", "/tmp/chosen.ospml", true],
+    assert.deepStrictEqual(holds, [
+      ["export", "<math>∧</math>"],
+      ["saved", "receipt é"],
     ]);
   });
 
+  test("every capability request is answered with a completion event carrying its ticket and detail", async () => {
+    const { session, executed, events } = harness({
+      asks: [
+        {
+          code: 11,
+          ticket: "sdk/open",
+          fields: [
+            [1, 0, "vscode"],
+            [2, 0, "document.open"],
+          ],
+        },
+        {
+          code: 13,
+          ticket: "pick",
+          fields: [
+            [1, 0, "ospml"],
+            [2, 10, ""],
+            [3, 0, "document"],
+          ],
+        },
+      ],
+      answer: async (ask) => ({
+        detail:
+          ask.kind === "choose-file" ? "/tmp/chosen.ospml" : '{"opened":true}',
+      }),
+    });
+    await session.start(open);
+    await settle();
+    await settle();
+    assert.deepStrictEqual(
+      executed.map((ask) => ask.kind),
+      ["host-call", "choose-file"],
+    );
+    const completions = events.filter((event) => event.kind === 8);
+    assert.deepStrictEqual(
+      completions.map((event) => [event.words, event.detail, event.down]),
+      [
+        ["sdk/open", '{"opened":true}', true],
+        ["pick", "/tmp/chosen.ospml", true],
+      ],
+    );
+  });
+
   test("a failed capability completes as a refusal with the reason and still draws a frame", async () => {
-    const { session, events, sent } = harness({ asks: [{ code: 10, ticket: "fetch", fields: [] }],
-      answer: async () => { throw new Error("Unsupported native capability: http"); } });
+    const { session, events, sent } = harness({
+      asks: [{ code: 10, ticket: "fetch", fields: [] }],
+      answer: async () => {
+        throw new Error("Unsupported native capability: http");
+      },
+    });
     await session.start(open);
     await settle();
     await settle();
     const refused = events.find((event) => event.kind === 8);
-    assert.deepStrictEqual([refused?.words, refused?.detail, refused?.down], ["fetch", "Unsupported native capability: http", false]);
-    assert.ok(sent.filter((message) => message.type === "frame").length >= 2, "the refusal's frame is published");
+    assert.deepStrictEqual(
+      [refused?.words, refused?.detail, refused?.down],
+      ["fetch", "Unsupported native capability: http", false],
+    );
+    assert.ok(
+      sent.filter((message) => message.type === "frame").length >= 2,
+      "the refusal's frame is published",
+    );
   });
 
   test("a diagnostic ask shows the application's refusal reason", async () => {
-    const { session, sent } = harness({ asks: [{ code: 101, ticket: "That control is not available" }] });
+    const { session, sent } = harness({
+      asks: [{ code: 101, ticket: "That control is not available" }],
+    });
     await session.start(open);
-    const published = sent.find((message): message is FrameMessage => message.type === "frame");
-    assert.deepStrictEqual(published?.diagnostics, ["That control is not available"]);
+    const published = sent.find(
+      (message): message is FrameMessage => message.type === "frame",
+    );
+    assert.deepStrictEqual(published?.diagnostics, [
+      "That control is not available",
+    ]);
   });
 
   test("image rows are resolved through the host's approved assets only", async () => {
-    const built = frame({ views: [{ kind: 12, words: "media/logo.png" }, { kind: 2, words: "Text" }] });
-    const { session, sent } = harness({ open: { shapes: built.shapes, views: built.views, text: built.text, asks: built.asks } });
+    const built = frame({
+      views: [
+        { kind: 12, words: "media/logo.png" },
+        { kind: 2, words: "Text" },
+      ],
+    });
+    const { session, sent } = harness({
+      open: {
+        shapes: built.shapes,
+        views: built.views,
+        text: built.text,
+        asks: built.asks,
+      },
+    });
     await session.start(open);
-    const published = sent.find((message): message is FrameMessage => message.type === "frame");
-    assert.deepStrictEqual(published?.assets, { "media/logo.png": "asset:media/logo.png" });
+    const published = sent.find(
+      (message): message is FrameMessage => message.type === "frame",
+    );
+    assert.deepStrictEqual(published?.assets, {
+      "media/logo.png": "asset:media/logo.png",
+    });
   });
 
   test("a told frame is drawn by the renderer and published with its runs for scenes", async () => {
     const built = frame({ views: toldViews });
-    const reply = { shapes: built.shapes, views: built.views, text: built.text, asks: built.asks };
+    const reply = {
+      shapes: built.shapes,
+      views: built.views,
+      text: built.text,
+      asks: built.asks,
+    };
     const { session, sent } = harness({ open: reply, reply });
     await session.start(open);
-    const published = sent.find((message): message is RenderMessage => message.type === "render");
+    const published = sent.find(
+      (message): message is RenderMessage => message.type === "render",
+    );
     assert.ok(published, JSON.stringify(sent.map((message) => message.type)));
     assert.strictEqual(published.html, '<div class="osp-root"></div>');
     assert.ok(published.views.byteLength > 0 && published.text.byteLength > 0);
@@ -105,24 +193,51 @@ suite("native session", () => {
     session.message({ type: "event", kind: 0, ordinal: 0, words: "" });
     await settle();
     await settle();
-    const redrawn = sent.filter((message): message is RenderMessage => message.type === "render");
+    const redrawn = sent.filter(
+      (message): message is RenderMessage => message.type === "render",
+    );
     assert.strictEqual(redrawn.length, 2);
   });
 
   test("typed events are delivered in order and malformed events never reach the instance", async () => {
     const { session, events } = harness();
     await session.start(open);
-    for (const malformed of [null, "event", { type: "event" }, { type: "event", kind: 99 },
-      { type: "event", kind: 0, ordinal: -1 }, { type: "event", kind: 0, x: Number.NaN },
-      { type: "event", kind: 0, words: 7 }, { type: "nope" }]) session.message(malformed);
+    for (const malformed of [
+      null,
+      "event",
+      { type: "event" },
+      { type: "event", kind: 99 },
+      { type: "event", kind: 0, ordinal: -1 },
+      { type: "event", kind: 0, x: Number.NaN },
+      { type: "event", kind: 0, words: 7 },
+      { type: "nope" },
+    ])
+      session.message(malformed);
     await settle();
     assert.strictEqual(events.length, 0);
     session.message({ type: "event", kind: 0, ordinal: 4, words: "text" });
-    session.message({ type: "event", kind: 2, ordinal: 1, x: 0.5, y: 1.5, down: true, shift: true });
+    session.message({
+      type: "event",
+      kind: 2,
+      ordinal: 1,
+      x: 0.5,
+      y: 1.5,
+      down: true,
+      shift: true,
+    });
     await settle();
     await settle();
-    assert.deepStrictEqual(events.map((event) => [event.kind, event.ordinal]), [[0, 4], [2, 1]]);
-    assert.deepStrictEqual([events[1]?.x, events[1]?.y, events[1]?.down, events[1]?.shift], [0.5, 1.5, true, true]);
+    assert.deepStrictEqual(
+      events.map((event) => [event.kind, event.ordinal]),
+      [
+        [0, 4],
+        [2, 1],
+      ],
+    );
+    assert.deepStrictEqual(
+      [events[1]?.x, events[1]?.y, events[1]?.down, events[1]?.shift],
+      [0.5, 1.5, true, true],
+    );
   });
 
   test("an appearance change reaches the instance after it opened, never before", async () => {
@@ -134,7 +249,10 @@ suite("native session", () => {
     session.appearance(false);
     await settle();
     await settle();
-    assert.deepStrictEqual(events.filter((event) => event.kind === 11).map((event) => event.down), [false]);
+    assert.deepStrictEqual(
+      events.filter((event) => event.kind === 11).map((event) => event.down),
+      [false],
+    );
   });
 
   test("a frame whose asks are malformed is refused whole and reports a fatal reason", async () => {
@@ -143,12 +261,27 @@ suite("native session", () => {
     const view = new DataView(asks);
     view.setBigInt64(0, 0n, true);
     view.setBigInt64(8, 999n, true);
-    const { session, sent, events } = harness({ open: { shapes: built.shapes, views: built.views, text: built.text, asks } });
+    const { session, sent, events } = harness({
+      open: {
+        shapes: built.shapes,
+        views: built.views,
+        text: built.text,
+        asks,
+      },
+    });
     await session.start(open);
     await settle();
     const fatal = sent.find((message) => message.type === "fatal");
-    assert.ok(fatal && fatal.type === "fatal" && fatal.message.includes("unknown capability code"), JSON.stringify(sent));
-    assert.ok(!sent.some((message) => message.type === "frame"), "no bad frame reaches the webview");
+    assert.ok(
+      fatal &&
+        fatal.type === "fatal" &&
+        fatal.message.includes("unknown capability code"),
+      JSON.stringify(sent),
+    );
+    assert.ok(
+      !sent.some((message) => message.type === "frame"),
+      "no bad frame reaches the webview",
+    );
     assert.deepStrictEqual(events, []);
   });
 
@@ -167,26 +300,63 @@ suite("native session", () => {
 
   test("parseTouch defaults only fields the shared event leaves out", () => {
     assert.deepStrictEqual(parseTouch({ type: "event", kind: 1, ordinal: 2 }), {
-      kind: 1, ordinal: 2, words: "", detail: "", x: 0, y: 0, down: false, shift: false });
+      kind: 1,
+      ordinal: 2,
+      words: "",
+      detail: "",
+      x: 0,
+      y: 0,
+      down: false,
+      shift: false,
+    });
     assert.strictEqual(parseTouch({ type: "event", kind: 12 }), undefined);
-    assert.strictEqual(parseTouch({ type: "event", kind: 0, ordinal: 1.5 }), undefined);
+    assert.strictEqual(
+      parseTouch({ type: "event", kind: 0, ordinal: 1.5 }),
+      undefined,
+    );
   });
 
   test("draft field edits stay ordered without pausing controls while a press queues behind them (#491)", async () => {
     const { session, events, sent } = harness();
     await session.start(open);
     sent.length = 0;
-    session.message({ type: "event", kind: 0, ordinal: 3, words: "50", seq: 1, draft: true });
+    session.message({
+      type: "event",
+      kind: 0,
+      ordinal: 3,
+      words: "50",
+      seq: 1,
+      draft: true,
+    });
     await settle();
     await settle();
-    assert.deepStrictEqual(sent.filter((message) => message.type === "busy"), []);
-    session.message({ type: "event", kind: 0, ordinal: 3, words: "500", seq: 2, draft: true });
+    assert.deepStrictEqual(
+      sent.filter((message) => message.type === "busy"),
+      [],
+    );
+    session.message({
+      type: "event",
+      kind: 0,
+      ordinal: 3,
+      words: "500",
+      seq: 2,
+      draft: true,
+    });
     session.message({ type: "event", kind: 0, ordinal: 7, words: "", seq: 3 });
     await settle();
     await settle();
-    assert.deepStrictEqual(events.map((event) => [event.ordinal, event.words]), [[3, "50"], [3, "500"], [7, ""]]);
     assert.deepStrictEqual(
-      sent.filter((message) => message.type === "busy").map((message) => message.active),
+      events.map((event) => [event.ordinal, event.words]),
+      [
+        [3, "50"],
+        [3, "500"],
+        [7, ""],
+      ],
+    );
+    assert.deepStrictEqual(
+      sent
+        .filter((message) => message.type === "busy")
+        .map((message) => message.active),
       [true, false],
     );
   });

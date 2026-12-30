@@ -45,16 +45,24 @@ export interface StopRecord {
 }
 
 const stops = new Map<string, StopRecord>();
-const pendingSetBreakpoints = new Map<string, Map<number, { path: string; lines: number[] }>>();
+const pendingSetBreakpoints = new Map<
+  string,
+  Map<number, { path: string; lines: number[] }>
+>();
 const verifiedBreakpoints = new Map<string, Set<string>>();
 const liveSessions = new Set<string>();
 
 export const normDebugPath = (filePath: string): string =>
   filePath.replace(/\\/g, "/").toLowerCase();
 
-const bpKey = (filePath: string, line: number): string => `${normDebugPath(filePath)}:${line}`;
+const bpKey = (filePath: string, line: number): string =>
+  `${normDebugPath(filePath)}:${line}`;
 
-function recordVerified(sessionId: string, filePath: string, line: number): void {
+function recordVerified(
+  sessionId: string,
+  filePath: string,
+  line: number,
+): void {
   let set = verifiedBreakpoints.get(sessionId);
   if (!set) {
     set = new Set();
@@ -63,7 +71,10 @@ function recordVerified(sessionId: string, filePath: string, line: number): void
   set.add(bpKey(filePath, line));
 }
 
-function recordSetBreakpointsResponse(sessionId: string, message: DapOutboundMessage): void {
+function recordSetBreakpointsResponse(
+  sessionId: string,
+  message: DapOutboundMessage,
+): void {
   const pending =
     typeof message.request_seq === "number"
       ? pendingSetBreakpoints.get(sessionId)?.get(message.request_seq)
@@ -86,7 +97,9 @@ function recordSetBreakpointsResponse(sessionId: string, message: DapOutboundMes
   });
 }
 
-function trackSession(session: vscode.DebugSession): vscode.DebugAdapterTracker {
+function trackSession(
+  session: vscode.DebugSession,
+): vscode.DebugAdapterTracker {
   liveSessions.add(session.id);
   return {
     onWillReceiveMessage: (message: DapRequestMessage) => {
@@ -110,7 +123,11 @@ function trackSession(session: vscode.DebugSession): vscode.DebugAdapterTracker 
       }
     },
     onDidSendMessage: (message: DapOutboundMessage) => {
-      if (message.type === "response" && message.command === "setBreakpoints" && message.success) {
+      if (
+        message.type === "response" &&
+        message.command === "setBreakpoints" &&
+        message.success
+      ) {
         recordSetBreakpointsResponse(session.id, message);
         return;
       }
@@ -118,7 +135,10 @@ function trackSession(session: vscode.DebugSession): vscode.DebugAdapterTracker 
         return;
       }
       if (message.event === "stopped") {
-        stops.set(session.id, { threadId: message.body?.threadId, reason: message.body?.reason });
+        stops.set(session.id, {
+          threadId: message.body?.threadId,
+          reason: message.body?.reason,
+        });
       } else if (RUNNING_EVENTS.has(message.event ?? "")) {
         stops.delete(session.id);
       } else if (message.event === "breakpoint") {
@@ -156,6 +176,12 @@ export function lastStop(sessionId: string): StopRecord | undefined {
   return stops.get(sessionId);
 }
 
-export function isBreakpointVerified(sessionId: string, filePath: string, line: number): boolean {
-  return verifiedBreakpoints.get(sessionId)?.has(bpKey(filePath, line)) ?? false;
+export function isBreakpointVerified(
+  sessionId: string,
+  filePath: string,
+  line: number,
+): boolean {
+  return (
+    verifiedBreakpoints.get(sessionId)?.has(bpKey(filePath, line)) ?? false
+  );
 }

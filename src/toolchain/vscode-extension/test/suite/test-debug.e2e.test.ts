@@ -188,7 +188,10 @@ suite("Osprey Test Explorer Debug profile E2E", function () {
     for (const console of ["internalConsole", "integratedTerminal"]) {
       test(`console selection preserves input and breakpoints (${console}, ${flavor})`, async function () {
         this.timeout(TEST_TIMEOUT_MS);
-        const program = path.join(fixtures.path, `console-${console}.${flavor}`);
+        const program = path.join(
+          fixtures.path,
+          `console-${console}.${flavor}`,
+        );
         const sourceText =
           flavor === "osp"
             ? console === "integratedTerminal"
@@ -198,8 +201,10 @@ suite("Osprey Test Explorer Debug profile E2E", function () {
               ? 'readLine () = match input ()\n    Some value => value\n    None => ""\nmain () =\n    marker = 42\n    answer = readLine ()\n    print answer\n'
               : 'main () =\n    marker = 42\n    answer = "console answer"\n    print answer\n';
         const lines = sourceText.split("\n");
-        const inputLine = lines.findIndex((line) => line.includes("answer =")) + 1;
-        const printLine = lines.findIndex((line) => line.trim().startsWith("print")) + 1;
+        const inputLine =
+          lines.findIndex((line) => line.includes("answer =")) + 1;
+        const printLine =
+          lines.findIndex((line) => line.trim().startsWith("print")) + 1;
         fs.writeFileSync(program, sourceText);
         await assertConsoleSession(program, console, inputLine, printLine);
       });
@@ -223,7 +228,10 @@ suite("Osprey Test Explorer Debug profile E2E", function () {
       resolveTerminal?.(value);
     });
     try {
-      const session = await launchConsole(program, console, [inputLine, printLine]);
+      const session = await launchConsole(program, console, [
+        inputLine,
+        printLine,
+      ]);
       const stop = await waitForStop(session, LAUNCH_TIMEOUT_MS);
       assertCurrentLine(stop.stack, inputLine, program);
       if (console === "integratedTerminal") {
@@ -233,7 +241,12 @@ suite("Osprey Test Explorer Debug profile E2E", function () {
             terminalOpened,
             new Promise<never>((_, reject) =>
               setTimeout(
-                () => reject(new Error("Timed out waiting for integrated debug terminal")),
+                () =>
+                  reject(
+                    new Error(
+                      "Timed out waiting for integrated debug terminal",
+                    ),
+                  ),
                 LAUNCH_TIMEOUT_MS,
               ),
             ),

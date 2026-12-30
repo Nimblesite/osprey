@@ -10,13 +10,19 @@ function bytesTo(element: HTMLTextAreaElement, at: number): number {
 
 /** The caret as "start", or a selection as "start end", in UTF-8 bytes. */
 export function caretWords(element: HTMLTextAreaElement): string {
-  const start = bytesTo(element, element.selectionStart), end = bytesTo(element, element.selectionEnd);
+  const start = bytesTo(element, element.selectionStart),
+    end = bytesTo(element, element.selectionEnd);
   return start === end ? String(start) : `${start} ${end}`;
 }
 
 /** Whether `element` is a marked editor's textarea. */
-export function isEditor(element: EventTarget | null): element is HTMLTextAreaElement {
-  return element instanceof HTMLTextAreaElement && element.matches("textarea[data-native-editor]");
+export function isEditor(
+  element: EventTarget | null,
+): element is HTMLTextAreaElement {
+  return (
+    element instanceof HTMLTextAreaElement &&
+    element.matches("textarea[data-native-editor]")
+  );
 }
 
 /** The identity a draft is kept under: where the field is and what kind of field it is. */
@@ -36,8 +42,9 @@ export function fieldSignature(element: Element): string {
 
 /** Every field drawn under `signature`. */
 export function fieldsBySignature(signature: string): Field[] {
-  return Array.from(document.querySelectorAll<Field>("input, textarea, select"))
-    .filter((element) => fieldSignature(element) === signature);
+  return Array.from(
+    document.querySelectorAll<Field>("input, textarea, select"),
+  ).filter((element) => fieldSignature(element) === signature);
 }
 
 /** The focus epoch the frame gave `field`; a higher one re-authors it. */

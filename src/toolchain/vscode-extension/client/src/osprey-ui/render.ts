@@ -43,8 +43,27 @@ function symbol(name: string, ctx: Context): string {
 const MAX_DEPTH = 64;
 const DEFAULT_MAX_NODES = 6000;
 
-const ROLES = new Set(["display", "large", "title", "heading", "lead", "headline", "body", "callout", "caption", "eyebrow", "mono"]);
-const TONES = new Set(["primary", "secondary", "accent", "good", "caution", "danger"]);
+const ROLES = new Set([
+  "display",
+  "large",
+  "title",
+  "heading",
+  "lead",
+  "headline",
+  "body",
+  "callout",
+  "caption",
+  "eyebrow",
+  "mono",
+]);
+const TONES = new Set([
+  "primary",
+  "secondary",
+  "accent",
+  "good",
+  "caution",
+  "danger",
+]);
 const BUTTON_ROLES = new Set(["prominent", "plain", "destructive", "filled"]);
 
 function text(node: Record<string, unknown>, key: string): string {
@@ -52,7 +71,9 @@ function text(node: Record<string, unknown>, key: string): string {
 }
 
 function number(node: Record<string, unknown>, key: string): number {
-  return typeof node[key] === "number" && Number.isSafeInteger(node[key]) ? node[key] : 0;
+  return typeof node[key] === "number" && Number.isSafeInteger(node[key])
+    ? node[key]
+    : 0;
 }
 
 function flag(node: Record<string, unknown>, key: string): boolean {
@@ -70,19 +91,34 @@ function oneOf(value: string, allowed: Set<string>, fallback: string): string {
 /** [NATIVE-SHM-EVENT] A control carries only the ordinal the frame issued; the webview sends it
  * with the control's value as words. */
 function eventAttrs(node: Record<string, unknown>): string {
-  if (typeof node.event !== "number" || !Number.isSafeInteger(node.event) || node.event < 0) return "";
+  if (
+    typeof node.event !== "number" ||
+    !Number.isSafeInteger(node.event) ||
+    node.event < 0
+  )
+    return "";
   return ` data-event-ordinal="${node.event}"`;
 }
 
 function focusAttr(ctx: Context, node: Record<string, unknown>): string {
-  return typeof node.event === "number" ? ` data-focus="${escapeHtml(ctx.region)}:${node.event}"` : "";
+  return typeof node.event === "number"
+    ? ` data-focus="${escapeHtml(ctx.region)}:${node.event}"`
+    : "";
 }
 
-function valueAttrs(kind: "string" | "bool" | "number" | "null", value: unknown): string {
+function valueAttrs(
+  kind: "string" | "bool" | "number" | "null",
+  value: unknown,
+): string {
   return ` data-value-kind="${kind}" data-value="${escapeHtml(String(value ?? ""))}"`;
 }
 
-function control(ctx: Context, node: Record<string, unknown>, kind: "string" | "bool" | "number" | "null", value: unknown): string {
+function control(
+  ctx: Context,
+  node: Record<string, unknown>,
+  kind: "string" | "bool" | "number" | "null",
+  value: unknown,
+): string {
   return eventAttrs(node) + valueAttrs(kind, value) + focusAttr(ctx, node);
 }
 
@@ -91,10 +127,17 @@ function child(value: unknown, ctx: Context): string {
 }
 
 function children(node: Record<string, unknown>, ctx: Context): string {
-  return items(node, "children").map((item) => child(item, ctx)).join("");
+  return items(node, "children")
+    .map((item) => child(item, ctx))
+    .join("");
 }
 
-function textElement(node: Record<string, unknown>, content: string, tone: string, extraClass = ""): string {
+function textElement(
+  node: Record<string, unknown>,
+  content: string,
+  tone: string,
+  extraClass = "",
+): string {
   const role = oneOf(text(node, "role"), ROLES, "body");
   const tag = role === "title" ? "h1" : role === "heading" ? "h2" : "p";
   return `<${tag} class="osp-text${extraClass} osp-role-${role} osp-tone-${tone}">${content}</${tag}>`;
@@ -106,23 +149,44 @@ function textNode(node: Record<string, unknown>): string {
 }
 
 function richText(node: Record<string, unknown>): string {
-  if (!Array.isArray(node.runs) || node.runs.length > 100000) throw new Error("Rich text requires a bounded run list");
-  const content = node.runs.map(run => {
-    if (!record(run) || typeof run.text !== "string" || typeof run.italic !== "boolean" || typeof run.ink !== "string") throw new Error("Rich text run is malformed");
-    if (run.ink !== "" && !/^[a-z][a-zA-Z0-9-]{0,31}$/.test(run.ink)) throw new Error("Rich text ink must name a theme token");
-    const ink = run.ink === "" ? "" : `color:var(--osp-brand-${run.ink});`;
-    const emphasis = run.emphasis === "strong" ? "font-weight:600;" : run.emphasis === "code" ? "font-family:var(--osp-font-mono);" : "";
-    return `<span style="${ink}${emphasis}font-style:${run.italic ? "italic" : "normal"}">${escapeHtml(run.text)}</span>`;
-  }).join("");
+  if (!Array.isArray(node.runs) || node.runs.length > 100000)
+    throw new Error("Rich text requires a bounded run list");
+  const content = node.runs
+    .map((run) => {
+      if (
+        !record(run) ||
+        typeof run.text !== "string" ||
+        typeof run.italic !== "boolean" ||
+        typeof run.ink !== "string"
+      )
+        throw new Error("Rich text run is malformed");
+      if (run.ink !== "" && !/^[a-z][a-zA-Z0-9-]{0,31}$/.test(run.ink))
+        throw new Error("Rich text ink must name a theme token");
+      const ink = run.ink === "" ? "" : `color:var(--osp-brand-${run.ink});`;
+      const emphasis =
+        run.emphasis === "strong"
+          ? "font-weight:600;"
+          : run.emphasis === "code"
+            ? "font-family:var(--osp-font-mono);"
+            : "";
+      return `<span style="${ink}${emphasis}font-style:${run.italic ? "italic" : "normal"}">${escapeHtml(run.text)}</span>`;
+    })
+    .join("");
   return textElement(node, content, "primary", " osp-rich-text");
 }
 
 function math(node: Record<string, unknown>, ctx: Context): string {
-  return renderMath(node.math, node.spoken, (depth) => consume(ctx, ctx.depth + depth));
+  return renderMath(node.math, node.spoken, (depth) =>
+    consume(ctx, ctx.depth + depth),
+  );
 }
 
 function editor(node: Record<string, unknown>, ctx: Context): string {
-  return renderEditor(node, control(ctx, node, "string", text(node, "value")), `editor-${ctx.region}-${number(node, "event")}-feedback`);
+  return renderEditor(
+    node,
+    control(ctx, node, "string", text(node, "value")),
+    `editor-${ctx.region}-${number(node, "event")}-feedback`,
+  );
 }
 
 function board(node: Record<string, unknown>, ctx: Context): string {
@@ -157,7 +221,8 @@ function icon(node: Record<string, unknown>, ctx: Context): string {
 function link(node: Record<string, unknown>, ctx: Context): string {
   const address = text(node, "url");
   // The host opens only HTTPS; an HTTP or credential-bearing link renders disabled.
-  const safe = /^https:\/\/[^\s]+$/i.test(address) && !/^https:\/\/[^/]*@/i.test(address);
+  const safe =
+    /^https:\/\/[^\s]+$/i.test(address) && !/^https:\/\/[^/]*@/i.test(address);
   const body = `${symbol("link", ctx)}<span>${escapeHtml(text(node, "label"))}</span>`;
   return safe
     ? `<a class="osp-link" href="${escapeHtml(address)}" rel="noreferrer noopener" data-external="true">${body}</a>`
@@ -173,7 +238,12 @@ function divider(): string {
 }
 
 function segments(node: Record<string, unknown>): string {
-  const bars = items(node, "tones").map((tone) => `<span class="osp-segment osp-tone-${oneOf(String(tone), TONES, "primary")}"></span>`).join("");
+  const bars = items(node, "tones")
+    .map(
+      (tone) =>
+        `<span class="osp-segment osp-tone-${oneOf(String(tone), TONES, "primary")}"></span>`,
+    )
+    .join("");
   return `<span class="osp-segments" role="img" aria-label="${escapeHtml(text(node, "label"))}">${bars}</span>`;
 }
 
@@ -195,13 +265,19 @@ function meter(node: Record<string, unknown>): string {
 }
 
 function swatch(node: Record<string, unknown>): string {
-  const light = /^#[0-9a-fA-F]{6}$/.test(text(node, "light")) ? text(node, "light") : "transparent";
-  const dark = /^#[0-9a-fA-F]{6}$/.test(text(node, "dark")) ? text(node, "dark") : "transparent";
+  const light = /^#[0-9a-fA-F]{6}$/.test(text(node, "light"))
+    ? text(node, "light")
+    : "transparent";
+  const dark = /^#[0-9a-fA-F]{6}$/.test(text(node, "dark"))
+    ? text(node, "dark")
+    : "transparent";
   return `<span class="osp-swatch" style="--osp-swatch-light:${light};--osp-swatch-dark:${dark}"><span></span><span>${escapeHtml(text(node, "name"))}</span></span>`;
 }
 
 function lockup(ctx: Context): string {
-  return ctx.brand === false ? "" : `<div class="osp-brand-lockup">${brand(ctx)}<span class="osp-brand-name">Osprey</span></div>`;
+  return ctx.brand === false
+    ? ""
+    : `<div class="osp-brand-lockup">${brand(ctx)}<span class="osp-brand-name">Osprey</span></div>`;
 }
 
 function brand(ctx: Context): string {
@@ -213,10 +289,16 @@ function brand(ctx: Context): string {
 function slot(node: Record<string, unknown>, ctx: Context): string {
   const key = text(node, "key");
   const region = ctx.regions.get(key);
-  if (!region || ctx.trail.has(key)) return `<div class="osp-slot" data-region-slot="${escapeHtml(key)}"></div>`;
+  if (!region || ctx.trail.has(key))
+    return `<div class="osp-slot" data-region-slot="${escapeHtml(key)}"></div>`;
   const trail = new Set(ctx.trail);
   trail.add(key);
-  const nested: Context = { ...ctx, region: key, revision: region.revision, trail };
+  const nested: Context = {
+    ...ctx,
+    region: key,
+    revision: region.revision,
+    trail,
+  };
   return `<div class="osp-region" data-region-key="${escapeHtml(key)}" data-region-revision="${region.revision}">${renderNode(region.node, { ...nested, depth: ctx.depth + 1 })}</div>`;
 }
 
@@ -228,45 +310,62 @@ function stack(node: Record<string, unknown>, ctx: Context): string {
 function section(node: Record<string, unknown>, ctx: Context): string {
   const title = text(node, "title");
   const footer = text(node, "footer");
-  const head = title === "" ? "" : `<header class="osp-section-title">${escapeHtml(title)}</header>`;
-  const foot = footer === "" ? "" : `<footer class="osp-section-footer">${escapeHtml(footer)}</footer>`;
+  const head =
+    title === ""
+      ? ""
+      : `<header class="osp-section-title">${escapeHtml(title)}</header>`;
+  const foot =
+    footer === ""
+      ? ""
+      : `<footer class="osp-section-footer">${escapeHtml(footer)}</footer>`;
   return `<section class="osp-section">${head}<div class="osp-section-body">${children(node, ctx)}</div>${foot}</section>`;
 }
 
 function screen(node: Record<string, unknown>, ctx: Context): string {
   const title = text(node, "title");
   const subtitle = text(node, "subtitle");
-  const toolbar = items(node, "toolbar").map((item) => child(item, ctx)).join("");
+  const toolbar = items(node, "toolbar")
+    .map((item) => child(item, ctx))
+    .join("");
   return `<div class="osp-screen"><header class="osp-screen-header">${lockup(ctx)}<div class="osp-screen-titles"><h1>${escapeHtml(title)}</h1><p>${escapeHtml(subtitle)}</p></div><div class="osp-toolbar">${toolbar}</div></header><div class="osp-screen-body">${children(node, ctx)}</div></div>`;
 }
 
 function split(node: Record<string, unknown>, ctx: Context): string {
-  return `<div class="osp-split">${items(node, "children").map((pane) => `<div class="osp-pane">${child(pane, ctx)}</div>`).join("")}</div>`;
+  return `<div class="osp-split">${items(node, "children")
+    .map((pane) => `<div class="osp-pane">${child(pane, ctx)}</div>`)
+    .join("")}</div>`;
 }
 
 function fillsLayer(node: unknown, depth = 0): boolean {
-  if (depth > MAX_DEPTH) throw new Error("Native layer exceeds the component depth limit");
+  if (depth > MAX_DEPTH)
+    throw new Error("Native layer exceeds the component depth limit");
   if (!record(node)) return false;
   if (node.kind === "aside") return true;
-  return node.kind === "themed" ? fillsLayer(node.body, depth + 1)
+  return node.kind === "themed"
+    ? fillsLayer(node.body, depth + 1)
     : node.kind === "framed" && record(node.style) && node.style.grow === true;
 }
 
 function layer(node: Record<string, unknown>, ctx: Context): string {
   const content = items(node, "children");
   const filling = fillsLayer(content[0]) ? " osp-layer-fill" : "";
-  return `<div class="osp-layer${filling}">${content.map(node => child(node, ctx)).join("")}</div>`;
+  return `<div class="osp-layer${filling}">${content.map((node) => child(node, ctx)).join("")}</div>`;
 }
 
 function contextMenu(node: Record<string, unknown>, ctx: Context): string {
-  const actions = items(node, "items").map((item) => child(item, ctx)).join("");
+  const actions = items(node, "items")
+    .map((item) => child(item, ctx))
+    .join("");
   return `<div class="osp-context-host" data-context-host><div class="osp-context-body">${child(node.body, ctx)}</div><div class="osp-menu" role="menu" hidden>${actions}</div></div>`;
 }
 
 function splitter(node: Record<string, unknown>): string {
   const least = number(node, "least") || 240;
   const most = number(node, "most") || 720;
-  const width = Math.min(Math.max(number(node, "width"), least), Math.max(least, most));
+  const width = Math.min(
+    Math.max(number(node, "width"), least),
+    Math.max(least, most),
+  );
   return `<div class="osp-splitter" role="separator" aria-orientation="vertical" tabindex="0" data-splitter="true" data-side="${escapeHtml(text(node, "side"))}" data-min="${least}" data-max="${most}"${eventAttrs(node)}${valueAttrs("number", width)}><span></span></div>`;
 }
 
@@ -278,23 +377,38 @@ function aside(node: Record<string, unknown>, ctx: Context): string {
   const pane = `<div class="osp-aside-pane">${child(node.pane, ctx)}</div>`;
   const column = `<div class="osp-aside-column">${child(node.aside, ctx)}</div>`;
   const dividerNode = splitter(node);
-  const content = side === "leading" ? `${column}${dividerNode}${pane}` : `${pane}${dividerNode}${column}`;
+  const content =
+    side === "leading"
+      ? `${column}${dividerNode}${pane}`
+      : `${pane}${dividerNode}${column}`;
   return `<div class="osp-aside osp-side-${side}" style="--osp-aside-width:${width}px">${content}</div>`;
 }
 
 function tabBody(node: Record<string, unknown>, ctx: Context): string {
   const tabs = items(node, "tabs");
   const selected = text(node, "selected");
-  const buttons = tabs.map((item) => {
-    if (!record(item)) return "";
-    const key = text(item, "key");
-    return `<button type="button" role="tab" class="osp-tab${key === selected ? " osp-selected" : ""}" aria-selected="${key === selected}"${control(ctx, node, "string", key)}>${symbol(text(item, "symbol"), ctx)}<span>${escapeHtml(text(item, "label"))}</span></button>`;
-  }).join("");
-  const active = tabs.map((item) => record(item) && text(item, "key") === selected ? child(item.child, ctx) : "").join("");
+  const buttons = tabs
+    .map((item) => {
+      if (!record(item)) return "";
+      const key = text(item, "key");
+      return `<button type="button" role="tab" class="osp-tab${key === selected ? " osp-selected" : ""}" aria-selected="${key === selected}"${control(ctx, node, "string", key)}>${symbol(text(item, "symbol"), ctx)}<span>${escapeHtml(text(item, "label"))}</span></button>`;
+    })
+    .join("");
+  const active = tabs
+    .map((item) =>
+      record(item) && text(item, "key") === selected
+        ? child(item.child, ctx)
+        : "",
+    )
+    .join("");
   return `<div class="osp-tabs"><div class="osp-tablist" role="tablist">${buttons}</div><div class="osp-tabbody" role="tabpanel">${active}</div></div>`;
 }
 
-function rowButton(item: Record<string, unknown>, ctx: Context, rowsNode: Record<string, unknown>): string {
+function rowButton(
+  item: Record<string, unknown>,
+  ctx: Context,
+  rowsNode: Record<string, unknown>,
+): string {
   const key = text(item, "key");
   const selected = text(rowsNode, "selected") === key;
   return `<button type="button" role="option" aria-selected="${selected}" class="osp-row${selected ? " osp-selected" : ""}" data-row-key="${escapeHtml(key)}"${control(ctx, rowsNode, "string", key)}>${text(item, "symbol") === "" ? "" : symbol(text(item, "symbol"), ctx)}<span class="osp-row-cell">${child(item.child, ctx)}</span></button>`;
@@ -302,15 +416,18 @@ function rowButton(item: Record<string, unknown>, ctx: Context, rowsNode: Record
 
 function rows(node: Record<string, unknown>, ctx: Context): string {
   let group = "";
-  const body = items(node, "rows").map((item) => {
-    if (!record(item)) return "";
-    const nextGroup = text(item, "group");
-    const heading = nextGroup !== "" && nextGroup !== group
-      ? `<div class="osp-row-group" role="presentation">${escapeHtml(nextGroup)}</div>`
-      : "";
-    group = nextGroup;
-    return heading + rowButton(item, ctx, node);
-  }).join("");
+  const body = items(node, "rows")
+    .map((item) => {
+      if (!record(item)) return "";
+      const nextGroup = text(item, "group");
+      const heading =
+        nextGroup !== "" && nextGroup !== group
+          ? `<div class="osp-row-group" role="presentation">${escapeHtml(nextGroup)}</div>`
+          : "";
+      group = nextGroup;
+      return heading + rowButton(item, ctx, node);
+    })
+    .join("");
   const label = text(node, "label") || "Items";
   return `<div class="osp-rows" role="listbox" aria-label="${escapeHtml(label)}">${body}</div>`;
 }
@@ -338,11 +455,13 @@ function toggle(node: Record<string, unknown>, ctx: Context): string {
 
 function choiceList(node: Record<string, unknown>): string {
   const selected = text(node, "selected");
-  return items(node, "choices").map((item) => {
-    if (!record(item)) return "";
-    const key = text(item, "key");
-    return `<option value="${escapeHtml(key)}"${key === selected ? " selected" : ""}>${escapeHtml(text(item, "label"))}</option>`;
-  }).join("");
+  return items(node, "choices")
+    .map((item) => {
+      if (!record(item)) return "";
+      const key = text(item, "key");
+      return `<option value="${escapeHtml(key)}"${key === selected ? " selected" : ""}>${escapeHtml(text(item, "label"))}</option>`;
+    })
+    .join("");
 }
 
 function picker(node: Record<string, unknown>, ctx: Context): string {
@@ -357,7 +476,10 @@ function disclosure(node: Record<string, unknown>, ctx: Context): string {
 
 function alert(node: Record<string, unknown>, ctx: Context): string {
   if (!flag(node, "visible")) return "";
-  const dismiss = eventAttrs(node) === "" ? "" : `<button type="button" class="osp-alert-dismiss" aria-label="Dismiss"${control(ctx, node, "null", null)}>${symbol("dismiss", ctx)}</button>`;
+  const dismiss =
+    eventAttrs(node) === ""
+      ? ""
+      : `<button type="button" class="osp-alert-dismiss" aria-label="Dismiss"${control(ctx, node, "null", null)}>${symbol("dismiss", ctx)}</button>`;
   return `<div class="osp-alert" role="alert"><span class="osp-alert-icon">${symbol("warning", ctx)}</span><div><strong>${escapeHtml(text(node, "title"))}</strong><p>${escapeHtml(text(node, "message"))}</p></div>${dismiss}</div>`;
 }
 
@@ -370,7 +492,9 @@ function themed(node: Record<string, unknown>, ctx: Context): string {
 }
 
 // [NATIVE-HOSTS-COVERAGE] The registered node kinds this webview draws.
-export const RENDERERS: Readonly<Record<string, (node: Record<string, unknown>, ctx: Context) => string>> = {
+export const RENDERERS: Readonly<
+  Record<string, (node: Record<string, unknown>, ctx: Context) => string>
+> = {
   text: textNode,
   "rich-text": richText,
   math,
@@ -405,7 +529,7 @@ export const RENDERERS: Readonly<Record<string, (node: Record<string, unknown>, 
   screen,
   split,
   layer,
-  framed: (node, ctx) => renderFrame(node, body => child(body, ctx)),
+  framed: (node, ctx) => renderFrame(node, (body) => child(body, ctx)),
   "context-menu": contextMenu,
   aside,
   tabs: tabBody,
@@ -414,7 +538,8 @@ export const RENDERERS: Readonly<Record<string, (node: Record<string, unknown>, 
 
 /** Render one component; an unknown component is a protocol defect and throws. */
 export function renderNode(value: unknown, ctx: Context): string {
-  if (!record(value) || typeof value.kind !== "string") throw new Error("Native component is not an object with a kind");
+  if (!record(value) || typeof value.kind !== "string")
+    throw new Error("Native component is not an object with a kind");
   consume(ctx, ctx.depth);
   const renderer = RENDERERS[value.kind];
   if (!renderer) throw new Error(`Unknown native component: ${value.kind}`);
@@ -424,18 +549,32 @@ export function renderNode(value: unknown, ctx: Context): string {
 function consume(ctx: Context, depth: number): void {
   if (depth > MAX_DEPTH) throw new Error("Native component tree is too deep");
   ctx.budget.nodes += 1;
-  if (ctx.budget.nodes > (ctx.maxNodes ?? DEFAULT_MAX_NODES)) throw new Error("Native component tree is too large");
+  if (ctx.budget.nodes > (ctx.maxNodes ?? DEFAULT_MAX_NODES))
+    throw new Error("Native component tree is too large");
 }
 
-function rootContext(options: RenderOptions, root: { revision: number }): Context {
-  return { ...options, region: "root", revision: root.revision, depth: 0, trail: new Set(["root"]), budget: { nodes: 0 } };
+function rootContext(
+  options: RenderOptions,
+  root: { revision: number },
+): Context {
+  return {
+    ...options,
+    region: "root",
+    revision: root.revision,
+    depth: 0,
+    trail: new Set(["root"]),
+    budget: { nodes: 0 },
+  };
 }
 
 /** Render the current keyed regions, resolving slot placeholders against their retained regions. */
 export function renderWorkspace(options: RenderOptions): string {
   const root = options.regions.get("root");
   const loading = `<div class="osp-loading"><span class="osp-spinner" aria-hidden="true"></span><p>${escapeHtml(options.loadingText ?? "Loading your packages…")}</p></div>`;
-  return themeStyle(options.theme) + (root
-    ? `<div class="osp-region osp-root" data-region-key="root" data-region-revision="${root.revision}">${renderNode(root.node, rootContext(options, root))}</div>`
-    : loading);
+  return (
+    themeStyle(options.theme) +
+    (root
+      ? `<div class="osp-region osp-root" data-region-key="root" data-region-revision="${root.revision}">${renderNode(root.node, rootContext(options, root))}</div>`
+      : loading)
+  );
 }

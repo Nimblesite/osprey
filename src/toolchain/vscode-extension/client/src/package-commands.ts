@@ -16,16 +16,35 @@ const FRONTEND_DEFAULT = "osprey-pkg";
 
 /** The frontend executable: the configured path, else `osprey-pkg` on PATH. */
 export function defaultFrontend(extensionPath?: string): FrontendRunner {
-  return { run: (command, cwd) => {
-    const configured = workspace.getConfiguration("osprey").get<string>(FRONTEND_CONFIG);
-    const bundled = extensionPath && path.join(extensionPath, "bin", shipwrightPlatform(), process.platform === "win32" ? "osprey-pkg.exe" : "osprey-pkg");
-    return runFrontendCommand(configured || (bundled && fs.existsSync(bundled) ? bundled : FRONTEND_DEFAULT), command, cwd);
-  } };
+  return {
+    run: (command, cwd) => {
+      const configured = workspace
+        .getConfiguration("osprey")
+        .get<string>(FRONTEND_CONFIG);
+      const bundled =
+        extensionPath &&
+        path.join(
+          extensionPath,
+          "bin",
+          shipwrightPlatform(),
+          process.platform === "win32" ? "osprey-pkg.exe" : "osprey-pkg",
+        );
+      return runFrontendCommand(
+        configured ||
+          (bundled && fs.existsSync(bundled) ? bundled : FRONTEND_DEFAULT),
+        command,
+        cwd,
+      );
+    },
+  };
 }
 
 /** VS Code capabilities used by the two package-workspace aliases. */
 export interface PackageCommandHost {
-  registerCommand(id: string, callback: (uri?: Uri) => Thenable<unknown>): { dispose(): unknown };
+  registerCommand(
+    id: string,
+    callback: (uri?: Uri) => Thenable<unknown>,
+  ): { dispose(): unknown };
   executeCommand(id: string, uri?: Uri): Thenable<unknown>;
 }
 
@@ -35,7 +54,10 @@ export function registerPackageCommands(
   host: PackageCommandHost = commands,
 ): void {
   for (const id of ["osprey.packages.add", "osprey.packages.remove"]) {
-    context.subscriptions.push(host.registerCommand(id, (uri) =>
-      host.executeCommand("osprey.packages.open", uri)));
+    context.subscriptions.push(
+      host.registerCommand(id, (uri) =>
+        host.executeCommand("osprey.packages.open", uri),
+      ),
+    );
   }
 }

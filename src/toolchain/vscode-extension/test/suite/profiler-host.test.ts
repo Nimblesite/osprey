@@ -1,13 +1,23 @@
 // [PROF-VSCODE-SHARED] Osprey's ProfilerHost seams: the debuggee PID lldb-dap
 // reports, and the one profiling launch Osprey offers.
 import * as assert from "assert";
-import { processEventPid, profilingLaunch } from "../../client/src/profiler/profiler-host";
+import {
+  processEventPid,
+  profilingLaunch,
+} from "../../client/src/profiler/profiler-host";
 
-const processEvent = (body: unknown): unknown => ({ type: "event", event: "process", body });
+const processEvent = (body: unknown): unknown => ({
+  type: "event",
+  event: "process",
+  body,
+});
 
 suite("profiler-host processEventPid", () => {
   test("reads the PID of a DAP process event", () => {
-    assert.strictEqual(processEventPid(processEvent({ systemProcessId: 4242 })), 4242);
+    assert.strictEqual(
+      processEventPid(processEvent({ systemProcessId: 4242 })),
+      4242,
+    );
   });
 
   test("anything but a process event with a positive numeric PID has none", () => {
@@ -25,7 +35,11 @@ suite("profiler-host processEventPid", () => {
       processEvent({ systemProcessId: 0 }),
       processEvent({ systemProcessId: -1 }),
     ]) {
-      assert.strictEqual(processEventPid(message), undefined, `expected no PID: ${JSON.stringify(message)}`);
+      assert.strictEqual(
+        processEventPid(message),
+        undefined,
+        `expected no PID: ${JSON.stringify(message)}`,
+      );
     }
   });
 });

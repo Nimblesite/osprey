@@ -17,5 +17,8 @@
     "sourceMap": true,
     "skipLibCheck": true
   },
-  "include": ["client/src/osprey-ui/webview/**/*.ts", "client/src/osprey-ui/generated/**/*.ts"]
+  "include": [
+    "client/src/osprey-ui/webview/**/*.ts",
+    "client/src/osprey-ui/generated/**/*.ts"
+  ]
 }
