@@ -37,7 +37,7 @@ The owner's order of 30 December 2026. v0.52.0 doesn't go live until the good pr
 
 **30 December, evening:** all public claims of LayoutMath, IntervalHull, ModifierRules and CompareCode pass 0.5.1 at `05701ab3`: `aligned_is_the_least_multiple`, `fieldEnd_exact`, `both_iff`, `hull_is_least`, `an_overlap_has_a_number`, `shift_reached`, `every_broken_rule`, `compares_as_meant`. The two signatures are missing for all but `shift_reached` and `compares_as_meant`. A claim is refused as "leaves the code a choice" until it says every answer, or a private lemma proves that nothing else meets it (`both_iff_only_low` is an example). Private steps need no explanation and no signature.
 
-- [ ] OspreyClaude1 and OspreyAntigravity1 sign those six.
+- [x] OspreyClaude1 and OspreyAntigravity1 sign those six.
 - [ ] A second signature for the seven that OspreyClaude2 signed: the three of WaitRules, `cappedSum_held`, `cappedDifference_held`, `slice_bound_inside`, `every_slot_inside_table`.
 - [ ] `sessions.txt` says when each signer was created, looked up by a session that signs nothing (MutantKitClaude1).
 - **A session on somebody's computer** signs with its UUID; every commit on a proof or its code ends with `Claude-Session: <id>`, else nobody can sign that file.
@@ -46,41 +46,10 @@ The owner's order of 30 December 2026. v0.52.0 doesn't go live until the good pr
 
 ## 1. Before PR 970 merges
 
-### Issue 995: a value is read as another type, critical
+### Done, open until the release proves them
 
-- [ ] **Wrong:** the element type of a list is lost when a lambda kept in a `let` goes to `mapList` and is also called directly at another type, while its body hands `[x]` to a second generic function. The [Auditor's row 81](#row-81-critical-issue-995-memory-safety) has the program and all 36 wrong ones. Run again on the newest compiler: still wrong.
-- **0.51.2:** wrong or crashing on 32 of these 54, refuses 21, right on 1. So it isn't new, but it is memory safety: it blocks.
-- **Look in** `src/toolchain/crates/osprey-types/src/`: `mentions.rs`, `info.rs`, `info/site_table.rs`, `check/publish.rs`, and the closure files of `osprey-codegen`. The commits so far: `git log --grep=995 origin/main..`. Rule: [TYPE-GENERICS-APPLY].
-- **Test first:** all 54 programs, red before the fix.
-- **Then run more:** `new.py` and `rand.py` in `auditor-round-38`, `gen*.py` in `type-checker` and `review-thread`. Reports of `rand.py` about strings inside a nested list can be its own escaping: check by eye. The third set of `type-checker` (`gen3.py`) was never scored.
-- **Done so far, at `096800e1`:** the 54 are right under gc and arc without a leak. 360 programs of `rand.py` (seeds 11 to 13), 720 runs, all equal to the expected text once its escaping of backslashes was corrected; the compiler before the fix is wrong on 4 of the first 240 runs. `new.py`: 32 of 34 runs, `r17` is refused (row 92). `gen2.py`: 931 programs, 912 runs right, 0 wrong, 0 leaks. OspreyAntigravity1 reviewed it: PASS. Left: `gen3.py`, ML and Dart, modules.
-- **Never tried on this shape:** ownership mode, the ML and Dart flavors, modules.
-- **Done:** all 54 right under gc and arc, no leak with `OSPREY_ARC_DEBUG=1`, more programs from the generators without a wrong value, and a review by someone who didn't write it.
-
-### Issue 992: a result that was ready in time is lost, high
-
-- [ ] **Wrong:** a timed fiber whose value is ready before the deadline answers `late` when its `finally` ends after it. Spec 0011 [ERR-DEADLINE] and the claim `committed_return_service_bound` say that the value survives. [Row 65](#row-65-high-issue-992-the-deadline) has the program. 0.51.2 has the same bug.
-- **No compiler code is written.** It was once put off until after the release; the Auditor orders it before the merge.
-- **Cause:** `emit_timed_thunk_body` in `effects/deadline.rs` calls `fiber_commit_result` after the whole body, so after the `finally`. It has to come before the shield of the cleanup.
-- **Leave the C runtime alone.** `fiber_commit_result` already answers yes after a commit and no after expiry. A change there voids signed proofs.
-
-**Design,** about 150 lines in `src/toolchain/crates/osprey-codegen/src/`:
-
-1. `tco/self_loop.rs`: `TailState.position` and `arm_position` become a `Copy` struct `TailPosition { own, last }`. `own` is today's flag; `last` says that this is the last work of the timed worker. Carry both in `expr.rs`, `expr/{block,calls,arguments,lambdas}.rs`, `curry.rs`, `genfn.rs`, `genfn/{loop_readers,inline_lambda}.rs`, `pattern.rs`, `pattern/result*.rs`, `effects/{arith_tag,control}.rs`, `tco/fast_span.rs`, `lower/functions.rs`, `monofn.rs`.
-2. `effects/deadline.rs`: `emit_timed_thunk_body` starts its body with `last: true`.
-3. `expr.rs`: `Expr::Handler` hands its position to `gen_handler`. The body of an arithmetic `try` gets `{ own: false, last }`. The body of any other `handle` is not last, but its own `finally` is.
-4. `effects/abort_try.rs`: `Cleanup` learns whether it is last. `run_cleanup_guarding` then calls `fiber_commit_result` before the cleanup and its shield. So does the local path in `effects.rs` (`lower_arith_try`). `forward_outer_abort` never commits.
-5. A named function called in last position whose own tail reaches a `finally` gets its own copy through `monofn::specialize_values`, with "last" in its key. `record_deadlines` finds these functions once, by a fixpoint, only in a program with a timed spawn. Other calls stay as they are, so work after a `finally` still meets its deadline.
-6. Check whether the local path of `lower_arith_try` shields its cleanup at all: it calls `gen_body` without `shielded`, which may break [CANCEL-FINALLY].
-
-**Tests first:**
-
-- Keeps the value: the probe `src/toolchain/benchmarks/proof/error-model/probes/deadline_in_cleanup.osp`; a nested `finally`; a tail call through `match`, a block, a second function and recursion; generic and typed functions; a fault in `try` that is ready in time; a `finally` on a `handle`.
-- Stays `late`: a value ready after the deadline; work after the `finally` that ends late. The `finally` always runs whole.
-
-**Done:** both kinds pass under gc, arc and ownership. The probe's expected lines and comment say `5`. `committed_return_service_bound` in [error-model-theorems.md](../proofs/error-model-theorems.md) is closed. `cargo test -p osprey-codegen`, clippy and `make _code-rules` pass. `scripts/proof/deadline-ir-lean.sh` shows that no signed theorem's IR changed.
-
-- [ ] Look at [ERR-FIBER-SERVER-DEADLINE] too: from reading `fiber_run_with_deadline` in `fiber_waits.h`, an HTTP handler with a late `finally` has the same fault. No program has shown it.
+- [x] #995, a value read as another type: `096800e1`, reviewed by OspreyAntigravity1. The 54 programs print the right text in the Default and ML flavors and across modules, under gc and arc. Ownership mode refuses them with [MEM-OWNERSHIP-STATIC], and Dart refuses a generic function inside a generic function, as 0.51.2 does. More than 4,000 generated programs: no wrong value and no leak.
+- [x] #992, a result that was ready in time: `6f0c6166`, reviewed by OspreyAntigravity1, with `http_server_deadline` for the HTTP handler.
 
 ### Signatures and the proof verdict
 
@@ -95,7 +64,6 @@ The owner's order of 30 December 2026. v0.52.0 doesn't go live until the good pr
 - [ ] CI has to show the same: 16 planted fakes refused by name (it did in run 52679016570), and the newest MutantKit fetched on each run [PROOF-GUARD-LATEST].
 - **The rules for signing:** two agents who wrote neither the proof nor its code, each with breaks and words of their own, each committing their own line. ❌ Squash, rewrite or move those commits on the branch. ❌ Stamp a signature: a proof that only repeats the code gets a `# refused:` line, and MutantKit can't see that.
 - **Whoever changes a proof or its code** adds their session to `scripts/proof/proof-guard/authors.txt` in the same push. Issue 992 done as designed touches no signed C code; check it. After a fetch or commit: `rm -rf target/proof/compiled/signatures`, then `bash scripts/proof/check-signatures.sh --authors FILE` prints nothing.
-- **Fixed, and planted as cases:** the three gaps in which a note covered another theorem ([row 91](#row-91-low-a-note-silences-another-theorem); `noted` in `compiled-proofs.sh`). The planted cases, the proof guard and the repository rules passed on the last code.
 
 ### Refused programs, low
 
@@ -165,21 +133,19 @@ The owner's order of 30 December 2026. v0.52.0 doesn't go live until the good pr
 
 ## 3. After the release
 
-- [ ] **PR 984**, thanks to tomavelev: negative numbers in Python match patterns. Branch `python-signed-patterns` at `199c8a48`, accepted, own PR to come. Left: `make _checkout_examples`, 12 language server tests, `_deslop`, the proof guard, `authors.txt`, docs, two outside signatures for `literal_exact`. **[PR 985](https://github.com/Nimblesite/osprey/pull/985)** by the same author does it for the Default flavor and needs its own review.
+- [ ] **[PR 985](https://github.com/Nimblesite/osprey/pull/985)** by tomavelev: negative numbers in match patterns for the Default flavor. Needs its own review. PR 984, the same for Python, is on this branch ([PATTERN-LITERAL-SIGN]).
 - [ ] **Match checking generated from Lean** ([error-model-theorems.md](../proofs/error-model-theorems.md)): `match-search-3/match-search.patch`, on `f8dc2e0d`. Its README has nine open steps. Two bugs to run on the last release and log: `a.osp` passes `--check` and doesn't build; `b.osp` is a complete match that is refused. `c.osp` shows a fault of the patch itself.
 - [ ] **Eight Deezl test scripts** to port to Osprey: [deezl-languages.md](../tooling/deezl-languages.md), old text in `deezl-python-checks`. ❌ Run `5d-chess-js` before the owner has decided about it.
 - [ ] **[#936](https://github.com/Nimblesite/osprey/issues/936)** a function with hundreds of statements compiles for minutes. **[#997](https://github.com/Nimblesite/osprey/issues/997)** the garbage collector misses a pointer that is only in `rbp`: `gc_scan_roots` and `gc_safepoint_wait` save the registers with `setjmp`, and glibc scrambles that one. Save them explicitly, with a test that keeps the only pointer in each register.
 - [ ] **Signatures:** `make _mutantkit_verdict` lists the theorems that pass and wait for two signatures, about 87. The `# withdrawn:` lines of `signatures.txt` name those that lost theirs. Weak ones to state better first: `older/refusals-for-ag.md`, `older/unbacked-assumptions.md`.
-- [ ] **Known gaps of the proof job:** MutantKit passes a proof that only repeats the code. A library theorem that no proof uses isn't refused. A remark behind each line of a moved file washes its author out (row 84; `ProofGuard.md` says so).
+- [ ] **Known gaps of the proof job:** MutantKit passes a proof that only repeats the code. A library theorem that no proof uses isn't refused. A remark behind each line of a moved file washes its author out (`ProofGuard.md` says so).
 - [ ] **MutantKit asks of Osprey:** issues #777, #782, #778, #493 and #820.
 - [ ] **Mutation scores** [MUTATION-SCORE]: no project has one, and CI doesn't check for a missing or lower one. Start with `json`, `prop`, `testing`, `jinja2` and `bounded` (`scores/README.md`).
 - [ ] **Proof kernel:** take each check out and see a test fail: `node scripts/proof/kernel-change.mjs target/release/osprey --each src/osprey/examples/proof/kernel`. 135 of 574 answered: 19 without a failing test, 16 undefined (`ci-rules`).
 - [ ] **The runtime's proofs on Windows and the Mac:** they are about Clang 21's code. The Windows release uses GCC, and three warnings from MSYS2's headers stop Clang (`windows-runtime`).
 - [ ] **Half-done drafts**, to finish or drop: the source position function (`builder/source-position-function.patch`; it also names a bug to check and log: positions are lost inside `Pattern::Structural` and `TypeField.effects`), generated integer compares (`older/ir-to-lean-compare-code.patch`), fiber lifetimes (`fiber-batch-1`), claims of the deleted waiting files (`builder/README.md`, part 3).
-- [ ] `src/toolchain/benchmarks/proof/tools/ScoreMathProofs.lean`: is it still about shipped code, now that the score tool is gone? Its note says that it counts for nothing. If it isn't about shipped code, delete it.
 - [ ] `map_tests` failed once in CI on `6ddf9a58` with a changed byte in a map's header; 1,600 runs passed. If it comes back, it is a memory fault, not a flake.
 - [ ] `osprey hunt` was never run for real on a program that calls `input()`: KLEE was missing.
-- [ ] A new corpus test needs lines in `WASM_UNPORTABLE.txt`, `MOBILE_UNPORTABLE.txt` and `OWNERSHIP_ACCEPTED.txt`. A contract test should name a missing one early.
 - [ ] "Dependency vulnerability audit" [failed on `main`](https://github.com/Nimblesite/osprey/actions/runs/52662926351) in "Vulnerable Dependencies". Nobody read its log.
 - [ ] Overwatch's gate was red on 26 December on seven undecided functions: `bar`, `Mcp.run`, `refused`, `goldenErrors`, `describe_reason`, `attach`, `resolveDebugConsole`. Check that it wasn't loosened since.
 - [ ] FerroUI: the owner asked for the bug to be logged in its repository and for an upgrade if that brings no regression. Look whether the issue is linked in [osprey-native's plans](https://github.com/Nimblesite/osprey-native/blob/main/docs/plans/README.md).
@@ -233,112 +199,7 @@ Open issues that no plan names. Commits with the number are on the branch for th
 
 ## The Auditor's open rows
 
-In the Auditor's words, tested on PR 970 at d0cf8fae, 30 December 2026. Nothing merges while rows 81, 65 and 90 are open.
-
-### Row 81, critical: issue 995, memory safety
-
-Broken: a value is read as another type. A generic function whose lambda returns `[x]` is called with `[x]` through a second lambda, once by `mapList` and once directly at another type.
-
-`u1.osp`:
-
-```osprey
-fn S(a) = {
-    let g = fn(x) => [x]
-    "${g(a)} ${g("s")}"
-}
-fn V(b) = {
-    let r = fn(x) => S([x])
-    "${mapList([b], r)} ${r(true)}"
-}
-print(V(2.5))
-```
-
-- Command: `osprey u1.osp --run --quiet`, also with `--memory=arc`
-- Prints: `["[[4612811918334230528]] [\"s\"]"] [[true]] ["s"]`
-- Should print: `["[[2.5]] [\"s\"]"] [[true]] ["s"]`
-
-#### The 36 wrong programs
-
-Every one is this program, with the K, D and B of its line put in:
-
-```osprey
-fn S(a) = {
-    let g = fn(x) => [x]
-    "${g(a)} ${g(K)}"
-}
-fn V(b) = {
-    let r = fn(x) => S([x])
-    "${mapList([b], r)} ${r(D)}"
-}
-print(V(B))
-```
-
-K is one of `"s"`, `3`, `["q"]`; D one of `true`, `"t"`, `[1]`; B one of `7`, `2.5`, `"w"`, `true`, `[7]`, `["w"]`. That makes 54 programs. The other 18 are right and have to stay right. Long numbers that differ from run to run are memory addresses. `\"` is shown as `"` here.
-
-| Name | K | D | B | Printed, gc | Printed, arc | Should print |
-|---|---|---|---|---|---|---|
-| v1 | `"s"` | `true` | `2.5` | `["[[4612811918334230528]] ["s"]"] [[true]] ["s"]` | `["[[4612811918334230528]] ["s"]"] [[true]] ["s"]` | `["[[2.5]] ["s"]"] [[true]] ["s"]` |
-| v2 | `"s"` | `true` | `"w"` | `["[[94803041837056]] ["s"]"] [[true]] ["s"]` | `["[[94871923081216]] ["s"]"] [[true]] ["s"]` | `["[["w"]] ["s"]"] [[true]] ["s"]` |
-| v4 | `"s"` | `true` | `[7]` | `["[[140209373448016]] ["s"]"] [[true]] ["s"]` | `["[[93922590942272]] ["s"]"] [[true]] ["s"]` | `["[[[7]]] ["s"]"] [[true]] ["s"]` |
-| v5 | `"s"` | `true` | `["w"]` | `["[[139953091643216]] ["s"]"] [[true]] ["s"]` | `["[[94245167346752]] ["s"]"] [[true]] ["s"]` | `["[[["w"]]] ["s"]"] [[true]] ["s"]` |
-| v7 | `"s"` | `"t"` | `2.5` | `["[[4612811918334230528]] ["s"]"] [["t"]] ["s"]` | `["[[4612811918334230528]] ["s"]"] [["t"]] ["s"]` | `["[[2.5]] ["s"]"] [["t"]] ["s"]` |
-| v9 | `"s"` | `"t"` | `true` | `["[[1]] ["s"]"] [["t"]] ["s"]` | `["[[1]] ["s"]"] [["t"]] ["s"]` | `["[[true]] ["s"]"] [["t"]] ["s"]` |
-| v10 | `"s"` | `"t"` | `[7]` | `["[[140314124404560]] ["s"]"] [["t"]] ["s"]` | `["[[94757941138496]] ["s"]"] [["t"]] ["s"]` | `["[[[7]]] ["s"]"] [["t"]] ["s"]` |
-| v11 | `"s"` | `"t"` | `["w"]` | `["[[140375718102864]] ["s"]"] [["t"]] ["s"]` | `["[[94264958645312]] ["s"]"] [["t"]] ["s"]` | `["[[["w"]]] ["s"]"] [["t"]] ["s"]` |
-| v13 | `"s"` | `[1]` | `2.5` | `["[[4612811918334230528]] ["s"]"] [[[1]]] ["s"]` | `["[[4612811918334230528]] ["s"]"] [[[1]]] ["s"]` | `["[[2.5]] ["s"]"] [[[1]]] ["s"]` |
-| v14 | `"s"` | `[1]` | `"w"` | `["[[94836899721216]] ["s"]"] [[[1]]] ["s"]` | `["[[94705074769920]] ["s"]"] [[[1]]] ["s"]` | `["[["w"]] ["s"]"] [[[1]]] ["s"]` |
-| v15 | `"s"` | `[1]` | `true` | `["[[1]] ["s"]"] [[[1]]] ["s"]` | `["[[1]] ["s"]"] [[[1]]] ["s"]` | `["[[true]] ["s"]"] [[[1]]] ["s"]` |
-| v17 | `"s"` | `[1]` | `["w"]` | `["[[139832406312784]] ["s"]"] [[[1]]] ["s"]` | `["[[94578784310336]] ["s"]"] [[[1]]] ["s"]` | `["[[["w"]]] ["s"]"] [[[1]]] ["s"]` |
-| v19 | `3` | `true` | `2.5` | `["[[4612811918334230528]] [3]"] [[true]] [3]` | `["[[4612811918334230528]] [3]"] [[true]] [3]` | `["[[2.5]] [3]"] [[true]] [3]` |
-| v20 | `3` | `true` | `"w"` | `["[[94318012809216]] [3]"] [[true]] [3]` | `["[[94674427191296]] [3]"] [[true]] [3]` | `["[["w"]] [3]"] [[true]] [3]` |
-| v22 | `3` | `true` | `[7]` | `["[[140328861206352]] [3]"] [[true]] [3]` | `["[[94495409022016]] [3]"] [[true]] [3]` | `["[[[7]]] [3]"] [[true]] [3]` |
-| v23 | `3` | `true` | `["w"]` | `["[[140023771449168]] [3]"] [[true]] [3]` | `["[[94557649536064]] [3]"] [[true]] [3]` | `["[[["w"]]] [3]"] [[true]] [3]` |
-| v25 | `3` | `"t"` | `2.5` | `["[[4612811918334230528]] [3]"] [["t"]] [3]` | `["[[4612811918334230528]] [3]"] [["t"]] [3]` | `["[[2.5]] [3]"] [["t"]] [3]` |
-| v27 | `3` | `"t"` | `true` | `["[[1]] [3]"] [["t"]] [3]` | `["[[1]] [3]"] [["t"]] [3]` | `["[[true]] [3]"] [["t"]] [3]` |
-| v28 | `3` | `"t"` | `[7]` | `["[[140373806810960]] [3]"] [["t"]] [3]` | `["[[93916719223872]] [3]"] [["t"]] [3]` | `["[[[7]]] [3]"] [["t"]] [3]` |
-| v29 | `3` | `"t"` | `["w"]` | `["[[140581599299408]] [3]"] [["t"]] [3]` | `["[[94187750716480]] [3]"] [["t"]] [3]` | `["[[["w"]]] [3]"] [["t"]] [3]` |
-| v31 | `3` | `[1]` | `2.5` | `["[[4612811918334230528]] [3]"] [[[1]]] [3]` | `["[[4612811918334230528]] [3]"] [[[1]]] [3]` | `["[[2.5]] [3]"] [[[1]]] [3]` |
-| v32 | `3` | `[1]` | `"w"` | `["[[94465664598016]] [3]"] [[[1]]] [3]` | `["[[93871028973568]] [3]"] [[[1]]] [3]` | `["[["w"]] [3]"] [[[1]]] [3]` |
-| v33 | `3` | `[1]` | `true` | `["[[1]] [3]"] [[[1]]] [3]` | `["[[1]] [3]"] [[[1]]] [3]` | `["[[true]] [3]"] [[[1]]] [3]` |
-| v35 | `3` | `[1]` | `["w"]` | `["[[140291777496912]] [3]"] [[[1]]] [3]` | `["[[94313389253696]] [3]"] [[[1]]] [3]` | `["[[["w"]]] [3]"] [[[1]]] [3]` |
-| v37 | `["q"]` | `true` | `2.5` | `["[[4612811918334230528]] [["q"]]"] [[true]] [["q"]]` | `["[[4612811918334230528]] [["q"]]"] [[true]] [["q"]]` | `["[[2.5]] [["q"]]"] [[true]] [["q"]]` |
-| v38 | `["q"]` | `true` | `"w"` | `["[[94767749259264]] [["q"]]"] [[true]] [["q"]]` | `["[[94583751254016]] [["q"]]"] [[true]] [["q"]]` | `["[["w"]] [["q"]]"] [[true]] [["q"]]` |
-| v40 | `["q"]` | `true` | `[7]` | `["[[139682321844048]] [["q"]]"] [[true]] [["q"]]` | `["[[94375104767040]] [["q"]]"] [[true]] [["q"]]` | `["[[[7]]] [["q"]]"] [[true]] [["q"]]` |
-| v41 | `["q"]` | `true` | `["w"]` | `["[[140112048588624]] [["q"]]"] [[true]] [["q"]]` | `["[[94784876807232]] [["q"]]"] [[true]] [["q"]]` | `["[[["w"]]] [["q"]]"] [[true]] [["q"]]` |
-| v43 | `["q"]` | `"t"` | `2.5` | `["[[4612811918334230528]] [["q"]]"] [["t"]] [["q"]]` | `["[[4612811918334230528]] [["q"]]"] [["t"]] [["q"]]` | `["[[2.5]] [["q"]]"] [["t"]] [["q"]]` |
-| v45 | `["q"]` | `"t"` | `true` | `["[[1]] [["q"]]"] [["t"]] [["q"]]` | `["[[1]] [["q"]]"] [["t"]] [["q"]]` | `["[[true]] [["q"]]"] [["t"]] [["q"]]` |
-| v46 | `["q"]` | `"t"` | `[7]` | `["[[140705965016912]] [["q"]]"] [["t"]] [["q"]]` | `["[[94610914808896]] [["q"]]"] [["t"]] [["q"]]` | `["[[[7]]] [["q"]]"] [["t"]] [["q"]]` |
-| v47 | `["q"]` | `"t"` | `["w"]` | `["[[140134832031568]] [["q"]]"] [["t"]] [["q"]]` | `["[[94559865308224]] [["q"]]"] [["t"]] [["q"]]` | `["[[["w"]]] [["q"]]"] [["t"]] [["q"]]` |
-| v49 | `["q"]` | `[1]` | `2.5` | `["[[4612811918334230528]] [["q"]]"] [[[1]]] [["q"]]` | `["[[4612811918334230528]] [["q"]]"] [[[1]]] [["q"]]` | `["[[2.5]] [["q"]]"] [[[1]]] [["q"]]` |
-| v50 | `["q"]` | `[1]` | `"w"` | `["[[93899491995648]] [["q"]]"] [[[1]]] [["q"]]` | `["[[94783437357056]] [["q"]]"] [[[1]]] [["q"]]` | `["[["w"]] [["q"]]"] [[[1]]] [["q"]]` |
-| v51 | `["q"]` | `[1]` | `true` | `["[[1]] [["q"]]"] [[[1]]] [["q"]]` | `["[[1]] [["q"]]"] [[[1]]] [["q"]]` | `["[[true]] [["q"]]"] [[[1]]] [["q"]]` |
-| v53 | `["q"]` | `[1]` | `["w"]` | `["[[140002003109712]] [["q"]]"] [[[1]]] [["q"]]` | `["[[94184399098944]] [["q"]]"] [[[1]]] [["q"]]` | `["[[["w"]]] [["q"]]"] [[[1]]] [["q"]]` |
-
-Done when all 54 print the right answer under gc and arc, as a test in the repository that was red first.
-
-### Row 65, high: issue 992, the deadline
-
-Broken: [ERR-DEADLINE] in `docs/specs/language/0011-LightweightFibersAndConcurrency.md` says that a normal return at tick 9 survives a cleanup that ends at tick 10. Spec and proof agree, the code doesn't, so the compiler gets fixed.
-
-`d1.osp`:
-
-```osprey
-fn cleaned(n) = try {
-    n
-} finally {
-    sleep(120)
-    print("cleaned")
-}
-fn text(r) = match r {
-    Success { value } => "${value}"
-    Error { message: DeadlineExceeded } => "late"
-}
-print(text(await(spawn(deadline: 60) cleaned(5))))
-```
-
-- Command: `osprey d1.osp --run --quiet --memory=gc`, then `arc`, then `ownership`
-- Prints: `cleaned`, then `late`
-- Should print: `cleaned`, then `5`
+In the Auditor's words, tested on PR 970 at d0cf8fae, 30 December 2026. Nothing merges while row 90 is open.
 
 ### Row 90, high: three signed theorems
 
@@ -351,10 +212,6 @@ print(text(await(spawn(deadline: 60) cleaned(5))))
 - Should print: exit 0, with all three as COUNTS
 - cc40b760, on this branch, signs all three again. The Auditor ran `check-signatures.sh` on it: all three are good, each with two agents and different breaks. The full verdict on the merged commit still has to run
 - Not judged by the Auditor: the eight theorems of `EmittedFlagConstants` and `EmittedFlagConstantsWasm`, and `win_mode_every`. Until then they count for nothing. The next finished run's verdict decides.
-
-### Row 91, low: a note silences another theorem
-
-`noted` in `scripts/proof/compiled-proofs.sh` compared only the last part of a name, so a note on `other.beside` covered an unsigned `useful.beside`. **Fixed since** in `5bcfa243`, with its planted case in `source-breaks.sh`. The Auditor hasn't looked at it yet. The Auditor's own text and the program are in `auditor-round-38/open-rows.md`.
 
 ### Row 92, low: refused programs
 
@@ -382,7 +239,3 @@ print(T([7]))
 ```
 
 should print `[7] [1.5]`. 0.51.2 printed `[7] [4609434218613702656]` for the second one, so refusing it is better than before. Support them or log an issue.
-
-### Row 84, low: authors of a moved file
-
-A remark put behind every line of a moved file washes its author out of the author check. ProofGuard.md states this limit. Nothing to do unless the owner wants it closed.

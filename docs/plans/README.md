@@ -34,7 +34,7 @@ Take the first open one before anything in the table below. Each was run on 29 r
 
 **Open.** None is a regression: no release got them right.
 
-0. 🛑 **[Finish the release](delivery/finish-the-release.md)**: all that is left of v0.52.0, before anything else on this page. First in it, two bugs: 🔴 [#995](https://github.com/Nimblesite/osprey/issues/995) a value read as another type, and [#992](https://github.com/Nimblesite/osprey/issues/992) a result that was ready in time is lost.
+0. 🛑 **[Finish the release](delivery/finish-the-release.md)**: all that is left of v0.52.0, before anything else on this page. Its fixes of [#995](https://github.com/Nimblesite/osprey/issues/995) and [#992](https://github.com/Nimblesite/osprey/issues/992) wait for the release to prove them.
 1. 🚨 [#1003](https://github.com/Nimblesite/osprey/issues/1003) **any error stops everything.** First because it hides every other error here: a file or a test in a project with an error still ran, and passed. Fixed on `fix/release-blockers`: [COMPILER-RED-FILE], [TESTING-RED-STOPS]. Closes once the release is checked.
 2. [#926](https://github.com/Nimblesite/osprey/issues/926) bytes piped to standard input cannot be read.
 3. [#930](https://github.com/Nimblesite/osprey/issues/930) a match arm that can never run is accepted when the match is flat, such as a second `true`. No value is lost.

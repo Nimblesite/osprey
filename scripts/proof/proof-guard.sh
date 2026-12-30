@@ -314,7 +314,7 @@ compiles() {
 waiting_check() {
   local file=$1 target token path fn
   head -10 "$file" | grep -qF "FOR EXPLANATORY VALUE ONLY - CODE NOT CORRECT BY CONSTRUCTION" || say "$file waits to generate code, so its first ten lines have to say FOR EXPLANATORY VALUE ONLY - CODE NOT CORRECT BY CONSTRUCTION"
-  target=$(sed -n 's/^ *Would generate: \(.*\) -\/$/\1/p; s/^ *Would generate: \([^ ]*\)\( .*\)\?$/\1\2/p' "$file" | head -1)
+  target=$(sed -n 's/^ *Would generate: //p' "$file" | sed 's| -/$||' | head -1)
   if [ -z "$target" ]; then say "$file waits to generate code, and never says which: write 'Would generate: <path>#<function>' or 'Would generate: NOT WRITTEN YET#<function>'"; return; fi
   if [[ $target == 'NOT WRITTEN YET#'* ]]; then
     fn=${target#NOT WRITTEN YET#}; fn=${fn%% *}

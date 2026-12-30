@@ -418,7 +418,7 @@ These 186 claims were about handwritten models in `src/toolchain/benchmarks/proo
 | `active_service_preserves_single_copy`, `single_resume_deadline_service_bound` | about a design that is not in force | [MULTI-DEFERRED] | many_refused | about copies of a continuation |
 | `expired_wait_is_zero`, `clamped_wait_within_remaining`, `clamped_wake_bounded_by_deadline`, `unclamped_wait_exceeds_bound` | right, and the compiler does it | [ERR-DEADLINE] | deadline_in_cleanup, wait_nobody_wakes | a wait of 20 s with 60 ms left ends at the deadline. `wait_rules.lean` generates the length of a wait |
 | `expired_finishes_within_service_bound`, `runtime_single_resume_service_bound`, `expired_can_starve` | assumes what the code doesn't check | [ERR-DEADLINE] |  | each bounds the time if every step takes at most a given time. Nothing checks that, and the spec promises no such bound |
-| `committed_return_service_bound` | right, and the compiler does it | [ERR-DEADLINE] | deadline_in_cleanup, `deadline_result_ready.test.osp`, `http_server_deadline` | a value that was ready in time survives finalizers that end late: the compiler commits it before the `finally` ([#992](https://github.com/Nimblesite/osprey/issues/992)). About a model of it: the theorem itself counts for nothing |
+| `committed_return_service_bound` | right, and the compiler does it | [ERR-DEADLINE] | deadline_in_cleanup, `deadline_result_ready.test.osp`, `http_server_deadline` | a value that was ready in time survives finalizers that end late: the compiler commits it before the `finally` ([#992](https://github.com/Nimblesite/osprey/issues/992)). It speaks of a model of that, so it counts for nothing |
 
 ### FiberDeadlock.lean
 
