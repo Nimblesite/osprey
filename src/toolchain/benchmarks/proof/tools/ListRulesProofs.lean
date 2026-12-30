@@ -18,13 +18,11 @@ open Int64Facts
 private theorem two : (2 : Int64).toInt = 2 := by decide
 private theorem leaf : (32 : Int64).toInt = 32 := by decide
 
--- WEAK: stays true when `ownSpine` is 0, or when `ownTail` is 0.
--- WEAK: it only repeats the code.
+/-- CONSTRUCTED, NOT YET PROVEN. -/
 private theorem tail_right : (ownTail == ownSpine) = false := by decide
--- WEAK: stays true when `ownShared` has a wrong value, or when `ownSpine` has a wrong value.
--- WEAK: it only repeats the code.
+/-- CONSTRUCTED, NOT YET PROVEN. -/
 private theorem no_right : (ownShared == ownSpine) = false := by decide
--- WEAK: it only repeats the code.
+/-- CONSTRUCTED, NOT YET PROVEN. -/
 private theorem shared_is : ownShared = 0 := rfl
 
 -- WEAK: stays true when `ownSpine` has a wrong value.
@@ -165,6 +163,7 @@ private theorem slice_bound_inside_only (bound : Int64 → Int64 → Int64)
       · rw [if_pos badLen]; omega
       · rw [if_neg badLen]; omega
 
+/-- CONSTRUCTED, NOT YET PROVEN. -/
 private theorem concat_cases (sameMade isScalar isFlat : Bool)
     (own offset len cap bLen : Int64) :
     let answer := canConcatFlatInPlace sameMade isScalar isFlat own offset len cap bLen
