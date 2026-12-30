@@ -94,7 +94,7 @@ build() {
   folder=$(cd "$1" && pwd) commit=$(cat "$here/mutantkit-commit") from=$(mktemp -d)
   # shellcheck disable=SC2064 # the folder of now
   trap "rm -rf '$from'" EXIT
-  git init -q "$from"
+  git init -q "$from"; git -C "$from" config maintenance.auto false # Or git tidies up in a folder that is being deleted.
   git -C "$from" fetch -q --depth=1 https://github.com/Nimblesite/mutantkit "$commit"
   git -C "$from" checkout -q FETCH_HEAD
   [ "$(git -C "$from" rev-parse HEAD)" = "$commit" ] || { echo "compiled-proofs: got another commit than $commit" >&2; exit 1; }

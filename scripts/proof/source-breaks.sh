@@ -35,7 +35,7 @@ mkdir -p "$box/src/toolchain/compiler/bin"
 cp "$real/src/toolchain/compiler/bin/.runtime-generated.mk" "$box/src/toolchain/compiler/bin/"
 cp "$real/target/proof/compiled/ir_lean" "$box/target/proof/compiled/"
 cp -R "$real/target/proof/mutantkit/$proof".* "$box/target/proof/mutantkit/"
-git init -q "$box"
+git init -q "$box"; git -C "$box" config maintenance.auto false # It tidies up in the background, while a case copies the folder.
 # save WHAT SESSION: commits what changed, as that session.
 save() { git -C "$at" add -A . ':!target' 2> /dev/null || true; git -C "$at" commit -qm "$1" -m "Claude-Session: https://claude.ai/code/$2"; }
 at=$box
@@ -238,7 +238,7 @@ ask() {
 }
 checks=0
 
-git init -q "$box"
+git init -q "$box"; git -C "$box" config maintenance.auto false
 mkdir -p "$box/$guard" "$box/$tools" "$box/$(dirname "$code")" "$box/target/proof"
 cp -R "$real/$guard/signed-breaks" "$box/$guard/"
 cp "$real/$tools/lean-toolchain" "$box/$tools/"
@@ -341,7 +341,7 @@ for squash in "Merged"$'\n\n'"$from${signers[0]}"$'\n\n'"* the rest"$'\n\n'"${fr
 done; squash="Merged"$'\n\n'"${from}session_01Another"; newcomer "$late, session_01Another" $then $third $third; red "a squash merge that names one session, as if nobody else wrote" "authors.txt leaves out unknown before"; squash=""
 # Moved, moved with 120 lines of comment on top, which git no longer calls a rename, and split: the lines keep their authors.
 for lines in 0 120; do
-  again; echo >> "$box/$path"; save Change "${signers[1]}"; mkdir "$box/moved"; { yes -- "-- What this part is about, said once more" | head -"$lines" || true; cat "$box/$path"; } > "$box/moved/$proof.lean"; rm "$box/$path"
+  again; echo >> "$box/$path"; save Change "${signers[1]}"; mkdir "$box/moved"; { for ((i = 0; i < lines; i++)); do echo "-- What this part is about, said once more"; done; cat "$box/$path"; } > "$box/moved/$proof.lean"; rm "$box/$path"
   sed -i "s#$path#moved/$proof.lean#" "$box/$guard/manifest.txt" "$box/$guard/authors.txt" "$box/$guard/signatures.txt"; save Moved session_01Another; red "a signer wrote on the proof before somebody else moved it with $lines lines on top" "${signers[1]}, who wrote on moved/$proof.lean"
 done
 again; echo "-- What a signer wrote at the end of this file, before somebody split it" >> "$box/$path"; save Change "${signers[1]}"; tail -1 "$box/$path" > "$box/Half.lean"; sed -i '$d' "$box/$path"; save Split session_01Another; echo "Half.lean | session_01Another" >> "$box/$guard/authors.txt"; sed "s#^$path#Half.lean#" "$box/$guard/manifest.txt" | grep '^Half' >> "$box/$guard/manifest.txt"; save x session_01Another; red "a signer wrote lines that somebody else split off" "leaves out ${signers[1]}, who wrote on Half.lean"
