@@ -46,8 +46,8 @@ private theorem max_toInt (a b : Int64) : (max a b).toInt = max a.toInt b.toInt 
     with a wrapped number, and accepts an argument outside the bound you wrote. CONSTRUCTED, NOT YET PROVEN. -/
 private theorem sumFits_iff (a b : Int64) : sumFits a b = true ↔ Fits (a.toInt + b.toInt) := sum_check a b
 /-- If this is false: `@osprey/bounded` takes a difference that overflows for one that fits, works out the end of
-    its range with a wrapped number, and accepts an argument outside the bound you wrote. CONSTRUCTED, NOT YET PROVEN. -/
-private theorem differenceFits_iff (a b : Int64) : differenceFits a b = true ↔ Fits (a.toInt - b.toInt) :=
+    its range with a wrapped number, and accepts an argument outside the bound you wrote. -/
+theorem differenceFits_iff (a b : Int64) : differenceFits a b = true ↔ Fits (a.toInt - b.toInt) :=
   difference_check a b
 /-- If this is false: `@osprey/bounded` takes a product that overflows for one that fits, works out the end of its
     range with a wrapped number, and accepts an argument outside the bound you wrote. CONSTRUCTED, NOT YET PROVEN. -/
