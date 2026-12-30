@@ -85,7 +85,7 @@ private theorem quotient_bound {count stride capacity : Int} (items : 0 < count)
     constructor <;> intro <;> omega
 
 -- WEAK: it only repeats the code.
-/-- What `ffiIndexOk` answers, as numbers. -/
+/-- What `ffiIndexOk` answers, as numbers. CONSTRUCTED, NOT YET PROVEN. -/
 private theorem index_numbers (index count : Int64) :
     ffiIndexOk index count = true ↔ 0 ≤ index.toInt ∧ index.toInt < count.toInt := by
   simp [ffiIndexOk, Int64.le_iff_toInt_le, Int64.lt_iff_toInt_lt, zero_toInt]
