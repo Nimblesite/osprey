@@ -204,7 +204,7 @@ pub(super) fn arm_errors(crossed: &SharedSet<CrossedArm>, axis: &OperationAxis) 
 impl Place {
     /// Who asks from here, what a control operation would do, and where to ask
     /// instead.
-    const fn words(self) -> [&'static str; 4] {
+    const fn phrases(self) -> [&'static str; 4] {
         match self {
             Place::Fiber => [
                 "a spawned fiber",
@@ -222,17 +222,17 @@ impl Place {
     }
 }
 
-fn name(request: &Requirement) -> String {
+fn request_name(request: &Requirement) -> String {
     format!("{}.{}", request.effect, request.operation)
 }
 
 impl CrossedArm {
-    fn message(&self) -> String {
-        let [who, harm, risk, there] = self.place.words();
-        let asked = name(&self.site.operation);
+    fn refusal(&self) -> String {
+        let [who, harm, risk, there] = self.place.phrases();
+        let asked = request_name(&self.site.operation);
         self.need.as_ref().map_or_else(
             || format!("The handler arm `{asked}` calls a function whose effects Osprey cannot see, and {who} performs `{asked}`, so a control operation {risk}. Call a named function in the arm, or perform `{asked}` outside {there}."),
-            |need| format!("The handler arm `{asked}` performs `{}`, a control operation, but {who} performs `{asked}`, {harm}. Handle `{}` inside the arm, or perform `{asked}` outside {there}.", name(need), need.effect),
+            |need| format!("The handler arm `{asked}` performs `{}`, a control operation, but {who} performs `{asked}`, {harm}. Handle `{}` inside the arm, or perform `{asked}` outside {there}.", request_name(need), need.effect),
         )
     }
 
@@ -241,6 +241,6 @@ impl CrossedArm {
             .site
             .position
             .map(|(line, column)| super::Position { line, column });
-        TypeError::new(self.message()).with_pos(position)
+        TypeError::new(self.refusal()).with_pos(position)
     }
 }

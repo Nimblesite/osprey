@@ -175,14 +175,11 @@ fn line(node: &Value) -> usize {
 }
 
 impl Reader {
-    /// Reads the statements of a file, a module or a block that ends before the line `end`.
+    /// Reads the statements of a file, a module or a block that ends before the line `end`. Each ends where the next
+    /// one below it starts, wherever that stands in the list: the `main` of a script comes last and starts on line 1.
     fn statements(&mut self, all: &[Value], end: usize) {
-        for (at, node) in all.iter().enumerate() {
-            let next = all
-                .iter()
-                .skip(at.saturating_add(1))
-                .map(line)
-                .find(|line| *line > 0);
+        for node in all {
+            let next = all.iter().map(line).filter(|at| *at > line(node)).min();
             self.statement(bare(node), next.map_or(end, |line| line.saturating_sub(1)));
         }
     }

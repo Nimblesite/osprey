@@ -383,10 +383,19 @@ pub(super) fn run_with_finally_guard(
     let cont = cg.fresh_label();
     cg.emit(format!("br label %{cont}"));
     cg.start_block(&fin_unwind);
-    crate::arc::release_slot_range(cg, slots);
-    forward_outer_abort(cg, ctx_p, cleanup)?;
+    forward_unwound(cg, slots, ctx_p, cleanup)?;
     cg.start_block(&cont);
     Ok(val)
+}
+
+fn forward_unwound(
+    cg: &mut Codegen,
+    slots: std::ops::Range<usize>,
+    ctx_p: &str,
+    cleanup: Cleanup<'_>,
+) -> Result<()> {
+    crate::arc::release_slot_range(cg, slots);
+    forward_outer_abort(cg, ctx_p, cleanup)
 }
 
 /// Guard a value-only handler region so an abort inside `body` pops the runtime

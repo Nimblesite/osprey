@@ -1,6 +1,6 @@
 //! [ARITH-NEG-LITERAL] [PATTERN-LITERAL-SIGN] [FLAVOR-IR-EQUIV] A sign and its digits are one number in every
 //! flavor, as an expression and as a pattern. What each number is comes from 128-bit integers, never from the parser.
-use osprey_syntax::{parse_program_with_flavor, Flavor};
+use osprey_syntax::{parse_program_with_flavor, Flavor, Parsed};
 
 /// How each flavor writes `NUMBER` as a value and, where it has number patterns, as an arm.
 /// Dart keeps the sign as a negation around the digits, so its tree says nothing here: `signed_patterns.rs` runs it.
@@ -32,6 +32,35 @@ fn magnitudes() -> Vec<i128> {
         .collect()
 }
 
+fn messages(parsed: &Parsed) -> Vec<&str> {
+    parsed.errors.iter().map(|e| e.message.as_str()).collect()
+}
+
+fn refused_at_its_digits(parsed: &Parsed, form: &str, source: &str, magnitude: i128) {
+    let refusal = format!("The integer literal `{magnitude}` does not fit in a 64-bit `int`. Use a value in its range.");
+    assert_eq!(messages(parsed), [refusal.as_str()], "{form}");
+    let at = parsed.errors.first().map(|e| e.position);
+    let at = at.map(|p| (u64::from(p.line), u64::from(p.column)));
+    let digits = (1_u64..).zip(source.lines()).find_map(|(line, text)| {
+        let column = text.find(&magnitude.to_string())?;
+        Some((line, u64::try_from(column).ok()?))
+    });
+    assert!(digits.is_some(), "{form}");
+    assert_eq!(at, digits, "{form}");
+}
+
+/// The number that `source` writes is `number`, or refused if 64 bits can't hold it.
+fn exact_or_refused(form: &str, flavor: Flavor, source: &str, number: i128) {
+    let parsed = parse_program_with_flavor(source, flavor);
+    let form = format!("{form}: {source}");
+    if i64::try_from(number).is_ok() {
+        assert_eq!(messages(&parsed), [""; 0], "{form}");
+        assert_eq!(integers(&parsed.program), [number], "{form}");
+    } else {
+        refused_at_its_digits(&parsed, &form, source, number.abs());
+    }
+}
+
 #[test]
 fn every_signed_number_is_exact_or_refused_at_its_digits() {
     let mut checked = 0;
@@ -39,23 +68,7 @@ fn every_signed_number_is_exact_or_refused_at_its_digits() {
         for (sign, number) in [("", magnitude), ("-", -magnitude)] {
             for (form, flavor, source) in FORMS {
                 let source = source.replace("NUMBER", &format!("{sign}{magnitude}"));
-                let parsed = parse_program_with_flavor(&source, flavor);
-                let said: Vec<_> = parsed.errors.iter().map(|e| e.message.as_str()).collect();
-                if i64::try_from(number).is_ok() {
-                    assert_eq!(said, [""; 0], "{form}: {source}");
-                    assert_eq!(integers(&parsed.program), [number], "{form}: {source}");
-                } else {
-                    let refusal = format!("The integer literal `{magnitude}` does not fit in a 64-bit `int`. Use a value in its range.");
-                    assert_eq!(said, [refusal.as_str()], "{form}: {source}");
-                    let at = parsed.errors.first().map(|e| e.position);
-                    let at = at.map(|p| (u64::from(p.line), u64::from(p.column)));
-                    let digits = (1_u64..).zip(source.lines()).find_map(|(line, text)| {
-                        let column = text.find(&magnitude.to_string())?;
-                        Some((line, u64::try_from(column).ok()?))
-                    });
-                    assert!(digits.is_some(), "{form}: {source}");
-                    assert_eq!(at, digits, "{form}: {source}");
-                }
+                exact_or_refused(form, flavor, &source, number);
                 checked += 1;
             }
         }

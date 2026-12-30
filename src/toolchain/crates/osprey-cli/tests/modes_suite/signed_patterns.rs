@@ -126,12 +126,8 @@ impl Spelling {
 
     /// Every function, then a line for each with its answer to every value.
     fn program(&self, number: &str, functions: &[Vec<&str>], values: &[&str]) -> String {
-        let named = || {
-            functions
-                .iter()
-                .enumerate()
-                .map(|(i, patterns)| (format!("arm{i}"), patterns))
-        };
+        let numbered = || functions.iter().enumerate();
+        let named = || numbered().map(|(i, patterns)| (format!("arm{i}"), patterns));
         let defined: String = named()
             .map(|(name, patterns)| self.function(&name, number, patterns))
             .collect();

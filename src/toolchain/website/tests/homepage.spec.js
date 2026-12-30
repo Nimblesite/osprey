@@ -289,6 +289,12 @@ test("the homepage presents Osprey Native in one panel with the showcase film an
   for (const rival of ["Flutter", "React Native", "Compose Multiplatform"]) expect(messaging).toContain(rival);
 });
 
+async function expectWonderousShot(page, name) {
+  const shot = page.locator(`img[src="/assets/images/wonderous/${name}.webp"]`);
+  await shot.scrollIntoViewIfNeeded();
+  await expect.poll(() => shot.evaluate((image) => image.complete && image.naturalWidth)).toBe(603);
+}
+
 test("the homepage shows the Wonderous film, with its credits and trademark notice", async ({ page }) => {
   await page.goto("/");
   const section = page.locator("section#wonderous");
@@ -303,11 +309,7 @@ test("the homepage shows the Wonderous film, with its credits and trademark noti
   await expect(page.locator('figure[data-video="wonderous"] video')).toBeVisible();
   const heading = page.locator("#wonderous-a-flutter-framework-app-on-osprey");
   await expect(heading).toBeInViewport();
-  for (const name of ["colosseum", "photos"]) {
-    const shot = page.locator(`img[src="/assets/images/wonderous/${name}.webp"]`);
-    await shot.scrollIntoViewIfNeeded();
-    await expect.poll(() => shot.evaluate((image) => image.complete && image.naturalWidth)).toBe(603);
-  }
+  for (const name of ["colosseum", "photos"]) await expectWonderousShot(page, name);
 });
 
 test("the homepage's effects panel is short and the build panel covers LLMs, maths and bringing Python along", async ({ page }) => {

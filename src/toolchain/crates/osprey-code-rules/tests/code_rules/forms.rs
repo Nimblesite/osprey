@@ -230,3 +230,24 @@ fn a_tree_without_source_stops_the_check() {
     assert!(!held, "{report}");
     assert_eq!(report, "", "nothing was compared, so there is no report");
 }
+
+/// Three functions, the last with `lines` calls, and what stands between them in a script.
+fn script(lines: usize) -> String {
+    [("first", 10), ("second", 10), ("third", lines)]
+        .map(|(name, lines)| {
+            let calls = "  wrapAdd(n, 1);\n".repeat(lines);
+            format!("function {name}(n) {{\n{calls}  return n;\n}}\nprint(\"{name}\");\n")
+        })
+        .concat()
+}
+
+/// Osprey's TypeScript flavor puts what stands between the functions of a file into a `main` that starts on
+/// line 1. The lines of the functions around it are not its own, and each of those is still measured.
+#[test]
+fn the_main_of_a_script_does_not_own_the_functions_around_it() {
+    let (report, held) = check_one("src/osprey/new.ts", &script(10));
+    assert!(held, "{report}");
+    let (report, held) = check_one("src/osprey/new.ts", &script(16));
+    let refused = "FAIL src/osprey/new.ts: third (20): a function stays under 20";
+    assert!(!held && report.contains(refused), "{report}");
+}

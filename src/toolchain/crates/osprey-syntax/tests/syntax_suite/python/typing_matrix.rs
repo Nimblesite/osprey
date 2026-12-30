@@ -228,15 +228,17 @@ fn signed_python_pattern_range_errors_point_to_the_magnitude() {
     }
 }
 
+fn unread(near: &str) -> String {
+    format!("Osprey cannot read the code near `{near}`. Check for a missing or extra bracket, comma, operator or keyword.")
+}
+
+fn foreign(text: &str) -> String {
+    format!("Osprey's Python flavor does not support `{text}`. Rewrite this code without it.")
+}
+
 /// [PATTERN-LITERAL-SIGN] What is no signed number stays an error, and says so once where it stands.
 #[test]
 fn what_is_no_signed_number_is_refused_whole() {
-    let unread = |near: &str| {
-        format!("Osprey cannot read the code near `{near}`. Check for a missing or extra bracket, comma, operator or keyword.")
-    };
-    let foreign = |text: &str| {
-        format!("Osprey's Python flavor does not support `{text}`. Rewrite this code without it.")
-    };
     for (pattern, message) in [
         ("--1", unread("-")),
         ("+1", unread("+")),
@@ -256,20 +258,23 @@ fn what_is_no_signed_number_is_refused_whole() {
     }
 }
 
+/// A subject and a pattern of which one has a comma, where that is, and what stands before it.
+const COMMAS: [(&str, &str, u32, u32, &str); 8] = [
+    ("a, b", "_", 2, 10, "match a"),
+    ("a,", "_", 2, 10, "match a"),
+    ("(a), b, a", "_", 2, 10, "match (a)"),
+    ("a", "1, 2", 3, 13, "case 1"),
+    ("a", "1,", 3, 13, "case 1"),
+    ("a", "-1, -2", 3, 13, "case -1"),
+    ("a", "[1, 2], _", 3, 13, "case [1, 2]"),
+    ("a", "1 | 2, 3", 3, 13, "case 1 | 2"),
+];
+
 /// [FLAVOR-PYTHON-EXPRESSIONS] A comma makes a tuple. Only its first item was read, so
 /// `case 1, 2:` matched `(1, 99)`: the line is refused, and so is a lone trailing comma.
 #[test]
 fn a_comma_in_a_match_never_drops_what_follows() {
-    for (subject, pattern, line, column, named) in [
-        ("a, b", "_", 2, 10, "match a"),
-        ("a,", "_", 2, 10, "match a"),
-        ("(a), b, a", "_", 2, 10, "match (a)"),
-        ("a", "1, 2", 3, 13, "case 1"),
-        ("a", "1,", 3, 13, "case 1"),
-        ("a", "-1, -2", 3, 13, "case -1"),
-        ("a", "[1, 2], _", 3, 13, "case [1, 2]"),
-        ("a", "1 | 2, 3", 3, 13, "case 1 | 2"),
-    ] {
+    for (subject, pattern, line, column, named) in COMMAS {
         one_diagnostic(
             &format!("def f(a, b):\n    match {subject}:\n        case {pattern}:\n            return 0\n"),
             &format!("Osprey's Python flavor does not support a comma after `{named}`. Rewrite this code without it."),
