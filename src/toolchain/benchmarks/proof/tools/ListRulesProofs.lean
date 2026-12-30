@@ -1,8 +1,5 @@
-/- ⚠️⚠️⚠️ CONSTRUCTED, NOT YET PROVEN ⚠️⚠️⚠️
-
-   Nothing in this file counts as a proof of Osprey, and nothing may cite it as one.
-   Why not yet: a theorem counts only when MutantKit passes it and two agents have signed it
-   ([PROOF-GUARD-SIGNED]). -/
+/- A theorem here counts once MutantKit passes it and two agents who did not write it have signed it
+   ([PROOF-GUARD-SIGNED]). A theorem that does not count yet says so in its own comment ([PROOF-GUARD-KIND]). -/
 import list_rules
 import Int64Facts
 
@@ -37,7 +34,7 @@ private theorem shared_is : ownShared = 0 := rfl
     What the list that an append made may do in place. Its next append fills a slot of the tail while there is one, and
     hangs a full tail on the tree only when the append made the whole spine: it started the list, or it hung a tail
     itself. A tail is full at exactly 32 elements. Neither happens for a list of another maker or another kind, or for bytes, and neither once the list is shared:
-    it then has the number 0, no right at all. -/
+    it then has the number 0, no right at all. CONSTRUCTED, NOT YET PROVEN. -/
 theorem append_rights (sameMade sameKind notBytes wasEmpty tailFull : Bool) (tailCount : Int64) :
     let own := ownAfterAppend wasEmpty tailFull
     (canFillTail sameMade sameKind notBytes own tailCount = true ↔
@@ -98,7 +95,7 @@ private theorem next_cap_exact (cap : Int64) :
 
     A capacity grows to at least twice and at most four times what it was, fourfold until it holds 8192 elements, so that a short
     list is copied seldom while it fills, and from nothing to at most 64, a count that fits 32
-    signed bits, until doubling it no longer would; from there on, and only there, the answer is 0, "do not grow". -/
+    signed bits, until doubling it no longer would; from there on, and only there, the answer is 0, "do not grow". CONSTRUCTED, NOT YET PROVEN. -/
 theorem next_cap_grows_and_fits (cap : Int64) :
     (max (max 1 (min 8192 (4 * cap.toInt))) (2 * cap.toInt) ≤ (flatNextCap cap).toInt ∧ (flatNextCap cap).toInt ≤ max 64 (4 * cap.toInt) ∧
         (flatNextCap cap).toInt < 2 ^ 31) ∨
@@ -220,7 +217,7 @@ private theorem below_range (n : Int64) : 0 ≤ (below n).toInt ∧ (below n).to
     after the last element when the answer is 1, and after moving the elements to the
     start of the buffer when it is 2, which happens only when they don't fit after the last one. The answer is 0, which
     is "copy", for no other reason. The sums are exact integers, not wrapped words. The last part is the case that a loop of joins
-    lives on: elements that fill the owner's buffer to its last slot go in place, whatever its short lengths are. -/
+    lives on: elements that fill the owner's buffer to its last slot go in place, whatever its short lengths are. CONSTRUCTED, NOT YET PROVEN. -/
 theorem concat_flat_stays_inside (sameMade isScalar isFlat : Bool)
     (own offset len cap bLen : Int64) :
     let answer := canConcatFlatInPlace sameMade isScalar isFlat own offset len cap bLen
@@ -264,7 +261,7 @@ theorem concat_flat_stays_inside (sameMade isScalar isFlat : Bool)
     An element goes in place exactly when its slot, `len` places after the first of the list, is one of the `cap` slots of
     the buffer and the list is its owner's alone. Elements are dropped in place exactly when the owner keeps at least one.
     Once the list is shared it has the number 0, no right at all, and nothing is added or dropped in place; nor is anything joined,
-    which concat_flat_stays_inside says of every list whose number is not 3. -/
+    which concat_flat_stays_inside says of every list whose number is not 3. CONSTRUCTED, NOT YET PROVEN. -/
 theorem flat_rights (sameMade isScalar isFlat : Bool) (own offset len cap n : Int64) :
     (canFillFlat sameMade isScalar isFlat own len (cap - offset) = true ∧ 0 ≤ offset.toInt ∧ offset.toInt ≤ cap.toInt ↔
       ((sameMade && isScalar && isFlat) = true ∧ own.toInt = 3) ∧
@@ -301,7 +298,7 @@ theorem flat_rights (sameMade isScalar isFlat : Bool) (own offset len cap n : In
 
     The list that a prepend makes may fill the leaf that the prepend made, front or tail, for as long as that has room, and appends fill it too when it is the tail.
     A prepend that started the list made its one leaf, the tail. It may not fill the other leaf, it may hang a full tail
-    on the tree only when the prepend started the list, and it may do nothing in place once the list is shared, which has the number 0. -/
+    on the tree only when the prepend started the list, and it may do nothing in place once the list is shared, which has the number 0. CONSTRUCTED, NOT YET PROVEN. -/
 theorem prepend_rights (sameMade sameKind notBytes hasRoom wasEmpty intoTail : Bool) (tailCount : Int64) :
     let own := ownAfterPrepend wasEmpty intoTail
     let madeTail := wasEmpty || intoTail
@@ -345,7 +342,7 @@ theorem prepend_rights (sameMade sameKind notBytes hasRoom wasEmpty intoTail : B
     The run of a tree chunk that `osprey_list_read_chunk` hands a loop holds the element asked for, and lies inside
     both the list and the 32-slot chunk, and it is every slot that does. The chunk is the tail's when the element is one of the
     32 slots from `tail` on, and otherwise the tree's: it starts at the last multiple of 32.
-    Given claim: src/toolchain/compiler/runtime/list_rebuild.c#osprey_list_read_chunk (it hands out no run when `chunkReadable` says no, and the first part says when that is) -/
+    Given claim: src/toolchain/compiler/runtime/list_rebuild.c#osprey_list_read_chunk (it hands out no run when `chunkReadable` says no, and the first part says when that is) CONSTRUCTED, NOT YET PROVEN. -/
 theorem chunk_run_holds (i length offset tail : Int64) :
     let j := offset + i
     let stop := offset + length

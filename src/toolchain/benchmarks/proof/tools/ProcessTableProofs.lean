@@ -1,8 +1,5 @@
-/- ⚠️⚠️⚠️ CONSTRUCTED, NOT YET PROVEN ⚠️⚠️⚠️
-
-   Nothing in this file counts as a proof of Osprey, and nothing may cite it as one.
-   Why not yet: a theorem counts only when MutantKit passes it and two agents have signed it
-   ([PROOF-GUARD-SIGNED]). -/
+/- A theorem here counts once MutantKit passes it and two agents who did not write it have signed it
+   ([PROOF-GUARD-SIGNED]). A theorem that does not count yet says so in its own comment ([PROOF-GUARD-KIND]). -/
 import process_table
 import Int64Facts
 
@@ -361,7 +358,7 @@ private theorem release_ends (table : Table) (other wanted : Int64) :
     when the cell with its remainder by 1000 holds that very number. A place adds the claimed handle, when its cell is free, and
     no other. A release ends the handle that it names and no other, also when another one's number has the same cell.
     If this is false: `cleanupProcess` leaves the handle working, and a program that thinks the process is gone can still
-    signal it or read it; or spawning or cleaning up one process ends another one's handle while that process runs on. -/
+    signal it or read it; or spawning or cleaning up one process ends another one's handle while that process runs on. CONSTRUCTED, NOT YET PROVEN. -/
 theorem release_ends_handle (table : Table) (other wanted : Int64) :
     (handleLive table wanted = true ↔ 1 ≤ wanted.toInt ∧ table.holds (cell wanted) = wanted) ∧
     (handleLive (afterPlace table) wanted = true ↔ 1 ≤ wanted.toInt ∧
@@ -436,7 +433,7 @@ private theorem claim_cases (table : Table) :
     since the next one is below 1 or is the greatest `int`. The claim itself changes no handle that reaches a record. Placing what was claimed then adds the answered handle to those
     that reach a record, if it answered one, and changes no other.
     If this is false: a spawn hands the program a handle that reaches no record or somebody else's, two spawns get one
-    handle, a spawn says the table is full while a slot is free, or it looks at one taken slot for ever. -/
+    handle, a spawn says the table is full while a slot is free, or it looks at one taken slot for ever. CONSTRUCTED, NOT YET PROVEN. -/
 theorem claim_answer_is_true (table : Table) (other : Int64) :
     let after := afterClaim table
     (handleLive after other = handleLive table other ∧
@@ -564,7 +561,7 @@ private theorem waits_run {table : Table} {wanted : Int64} (real : 1 ≤ wanted.
     never lives again, and neither does one that is released before it is placed. No later claim hands out its number
     again. A claim hands out no handle only when the next number's slot is taken, or no number is left.
     If this is false: `killProcess` or `awaitProcess` on an old handle acts on a stranger's process that happens to sit in the
-    same slot, a running process is lost when another one ends, or a spawn that failed halfway and gave its handle back still places it later. -/
+    same slot, a running process is lost when another one ends, or a spawn that failed halfway and gave its handle back still places it later. CONSTRUCTED, NOT YET PROVEN. -/
 theorem dead_handle_stays_dead (first second : List Event) :
     let table := run start first
     let later := run (step table .claim) second
