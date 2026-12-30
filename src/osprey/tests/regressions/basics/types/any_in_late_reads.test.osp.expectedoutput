@@ -1,8 +1,9 @@
 ok 1 - a list field goes into a slot of List<any>
 ok 2 - the same field is still a plain list elsewhere
-ok 3 - a read through another read, a call or a match
-ok 4 - every written slot converts what it is given
-ok 5 - a generic function returns what it says
-ok 6 - a generic function that never returns converts nothing
-1..6
-# tests=6 passed=6 failed=0 skipped=0
+ok 3 - a callback of List<any> takes the elements of a late field
+ok 4 - a read through another read, a call or a match
+ok 5 - every written slot converts what it is given
+ok 6 - a generic function returns what it says
+ok 7 - a generic function that never returns converts nothing
+1..7
+# tests=7 passed=7 failed=0 skipped=0

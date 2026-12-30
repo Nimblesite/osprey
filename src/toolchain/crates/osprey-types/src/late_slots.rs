@@ -47,7 +47,8 @@ impl Checker {
 
     /// `callback` as `slot` finds it: where it takes an `any` and `slot` gives
     /// it what a relation will decide, it takes that type. An `any` says
-    /// nothing about the value it is given, and must not decide it.
+    /// nothing about the value it is given, and must not decide it. Nor does a
+    /// `List<any>`, which may be given any list.
     pub(crate) fn callback_taking(&mut self, slot: &Type, callback: &Type) -> Option<Type> {
         let waiting = self.waiting_parameters(slot, callback);
         if waiting.is_empty() {
@@ -66,24 +67,31 @@ impl Checker {
     }
 
     /// What `slot` gives each parameter of `callback`, where that is waiting
-    /// and the parameter is an `any`. Empty when none is.
+    /// and the parameter is an `any` or holds one. Empty when none is.
     fn waiting_parameters(&mut self, slot: &Type, callback: &Type) -> Vec<Option<Type>> {
-        let (Type::Fun { params: given, .. }, Type::Fun { params: taken, .. }) = (slot, callback)
+        let (Type::Fun { params: given, .. }, Type::Fun { params: taken, .. }) =
+            (self.ctx.prune(slot), self.ctx.prune(callback))
         else {
             return Vec::new();
         };
         let waiting: Vec<_> = given
-            .iter()
-            .zip(taken)
-            .map(|(given, taken)| {
-                (self.ctx.prune(taken).is_named(names::ANY) && self.awaited(given).is_some())
-                    .then(|| given.clone())
-            })
+            .into_iter()
+            .zip(&taken)
+            .map(|(given, taken)| Some(given).filter(|given| self.taken_late(taken, given)))
             .collect();
         if waiting.iter().all(Option::is_none) {
             return Vec::new();
         }
         waiting
+    }
+
+    /// Whether a parameter `taken` waits for the type it is `given`.
+    fn taken_late(&mut self, taken: &Type, given: &Type) -> bool {
+        let taken = self.ctx.prune(taken);
+        if taken.is_named(names::ANY) {
+            return self.awaited(given).is_some();
+        }
+        self.waits(&taken, given)
     }
 
     /// Queue the relation `(open, value) -> slot`, where `open` is what `value`
