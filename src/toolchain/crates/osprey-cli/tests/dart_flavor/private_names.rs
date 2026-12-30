@@ -1,6 +1,6 @@
 //! A name that starts with `_` belongs to its library
 //! ([FLAVOR-DART-PRIVATE-NAMES]): a class from another file read the `_k` of the
-//! file that extends it. The expected output is the Dart SDK's.
+//! file that extends it. The expected output is Dart SDK 3.14.3's (`dart run`).
 use super::assert_dart_project;
 
 const CONFIG: &str = r#"[project]

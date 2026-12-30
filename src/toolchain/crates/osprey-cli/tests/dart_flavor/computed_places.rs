@@ -1,6 +1,6 @@
 //! A change made through a computed index or key works it out once
 //! ([FLAVOR-DART-COLLECTION-WRITES]): `rows[i++].cells.add(5)` ran `i++` twice,
-//! and `rows[next()].last.add(7)` was lost. The expected output is the Dart SDK's.
+//! and `rows[next()].last.add(7)` was lost. The expected output is Dart SDK 3.14.3's (`dart run`).
 use super::effect_execution::assert_flavored_output;
 
 const COMPUTED: &str = r"

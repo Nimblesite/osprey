@@ -2,7 +2,7 @@
 //! value of an in-place write run before what follows them, so a change a
 //! function makes there to a collection it is given shows
 //! ([FLAVOR-DART-COLLECTION-ALIASES]). Those programs are refused; they printed
-//! the old items. The expected output is the Dart SDK's.
+//! the old items. The expected output is Dart SDK 3.14.3's (`dart run`).
 use super::{assert_flavored_output, refused_errors};
 
 const SEEN: &str = r"

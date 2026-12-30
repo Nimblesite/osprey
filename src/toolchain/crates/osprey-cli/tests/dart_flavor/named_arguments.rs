@@ -1,7 +1,7 @@
 //! Named arguments run in the order a call writes them, and reach the parameter
 //! they name ([FLAVOR-DART-IMPERATIVE], [FLAVOR-DART-FUNCTION-VALUES]). They ran
 //! in the order of the parameters, and a function that is a value took them in
-//! the order of the call. The expected output is the Dart SDK's.
+//! the order of the call. The expected output for `CALLS` and `VALUES` is Dart SDK 3.14.3's (`dart run`); `RIGHT_NAMES` exercises Osprey built-ins.
 use super::assert_flavored_output;
 
 const CALLS: &str = r"

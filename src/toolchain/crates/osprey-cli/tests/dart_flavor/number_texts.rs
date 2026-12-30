@@ -1,6 +1,6 @@
 //! A `double` as text: where Dart starts to write an exponent, and the numbers
 //! that are not finite ([FLAVOR-DART-SHOW]). `1e20` printed `1e+20` and
-//! `1 / 0` printed `inf`. The expected output is the Dart SDK's.
+//! `1 / 0` printed `inf`. The expected output is Dart SDK 3.14.3's (`dart run`).
 use super::assert_flavored_output;
 
 const SIZES: &str = r"

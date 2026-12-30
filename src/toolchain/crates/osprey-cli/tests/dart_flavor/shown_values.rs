@@ -1,6 +1,6 @@
 //! Lazy iterables, and values whose type only the run knows, shown as Dart's
 //! `toString` does ([FLAVOR-DART-SHOW]). `m.keys` printed `[a]` for `(a)`. The
-//! expected output is the Dart SDK's.
+//! expected output is Dart SDK 3.14.3's (`dart run`).
 use super::effect_execution::{assert_flavored_output, execute};
 use super::refused_errors;
 

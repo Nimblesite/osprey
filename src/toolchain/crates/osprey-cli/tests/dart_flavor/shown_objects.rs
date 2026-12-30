@@ -1,6 +1,6 @@
 //! Objects, enum cases and families of classes shown as Dart's `toString` does
 //! ([FLAVOR-DART-SHOW]). They printed as `{ k: 1 }` and `Hue_red`. The expected
-//! output is the Dart SDK's.
+//! output is Dart SDK 3.14.3's (`dart run`).
 use super::effect_execution::assert_flavored_output;
 
 const CLASSES: &str = r"

@@ -5,7 +5,7 @@ use super::effect_execution::assert_flavored_output;
 /// the rest of the body, `finally` runs on return, on `break` and
 /// `continue`, and while a throw passes through, and locals assigned in the
 /// body or a clause reach the code after the `try`. Expected output is
-/// stock `dart run`'s. A generic class's function field whose parameter is
+/// `dart run`'s (Dart SDK 3.14.3). A generic class's function field whose parameter is
 /// the class's type parameter stores a function that calls that parameter
 const EXCEPTIONS_SOURCE: &str = r"
 int risky(int n) {
