@@ -518,9 +518,9 @@ def signed_int(n):
         case 9223372036854775807:
             return "most"
         case 2 | 3 | 5:
-            return "two, three or five"
+            return "2 3 5"
         case -2 | - 3 | 7:
-            return "minus two, minus three or seven"
+            return "-2 -3 7"
         case _:
             return "other"
 
@@ -567,8 +567,10 @@ def signed_result(r):
             return "minus four"
         case Success(value=4):
             return "four"
-        case _:
+        case Success(value=_):
             return "other"
+        case Error(message=message):
+            return message
 
 def signed_field(r):
     match r:
@@ -583,12 +585,12 @@ def signed_case():
     return checkAll("signed literal patterns", [
         answersHold(signed_int, [-9223372036854775808, -9223372036854775807, 9223372036854775807, 9223372036854775806], ["least", "other", "most", "other"]),
         answersHold(signed_int, [-1, 0, 1], ["minus one", "zero", "one"]),
-        answersHold(signed_int, [2, 3, 5, -5, 4, -4], ["two, three or five", "two, three or five", "two, three or five", "other", "other", "other"]),
-        answersHold(signed_int, [-2, -3, 7, -7], ["minus two, minus three or seven", "minus two, minus three or seven", "minus two, minus three or seven", "other"]),
+        answersHold(signed_int, [2, 3, 5, -5, 4, -4], ["2 3 5", "2 3 5", "2 3 5", "other", "other", "other"]),
+        answersHold(signed_int, [-2, -3, 7, -7], ["-2 -3 7", "-2 -3 7", "-2 -3 7", "other"]),
         answersHold(signed_float, [0.0, -0.0, 1.5, -1.5, 2.25, -2.25, 1.25, -1.25], ["zero", "zero", "up", "down", "up", "down", "other", "other"]),
         answersHold(signed_point, [Pt(x=-3, y=2), Pt(x=3, y=-2), Pt(x=-3, y=-2), Pt(x=3, y=2), Pt(x=-1, y=9), Pt(x=1, y=-9), Pt(x=0, y=0)], [1, 2, 3, 0, 4, 4, 0]),
         answersHold(signed_list, [[-2, 1, -3], [2, -1, 3], [2, 1, 3], [-2, -1, -3], [-1], [-1, 5, 6], [1, 5, 6], []], [1, 2, 0, 0, 10, 12, 0, 0]),
-        answersHold(signed_result, [Success(value=-4), Success(value=4), Success(value=0), Error(message="-4")], ["minus four", "four", "other", "other"]),
+        answersHold(signed_result, [Success(value=-4), Success(value=4), Success(value=0), Error(message="-4")], ["minus four", "four", "other", "-4"]),
         signed_field(Sized(kind="s", n=-3)) == 1, signed_field(Sized(kind="s", n=-4)) == 1, signed_field(Sized(kind="s", n=3)) == 2,
         signed_field(Sized(kind="s", n=4)) == 0, signed_field(Sized(kind="m", n=-3)) == 0,
     ])
