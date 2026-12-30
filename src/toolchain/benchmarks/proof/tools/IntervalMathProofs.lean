@@ -21,10 +21,8 @@ namespace bounded.IntervalMathProofs
 
 open bounded.IntervalMath
 open Int64Facts
-
 /-- `n`, held at the ends of `int`: what `satAdd`, `satSub` and `satMul` answer. -/
 def held (n : Int) : Int := max (-2 ^ 63) (min n (2 ^ 63 - 1))
-
 /-- `x` lies in the interval from `lo` to `hi`. -/
 def Inside (lo hi x : Int64) : Prop := lo.toInt ≤ x.toInt ∧ x.toInt ≤ hi.toInt
 
@@ -44,20 +42,16 @@ private theorem max_toInt (a b : Int64) : (max a b).toInt = max a.toInt b.toInt 
 -- ============================================================================
 -- Sums, differences and products of two numbers
 -- ============================================================================
-
 /-- If this is false: `@osprey/bounded` takes a sum that overflows for one that fits, works out the end of its range
     with a wrapped number, and accepts an argument outside the bound you wrote. CONSTRUCTED, NOT YET PROVEN. -/
 private theorem sumFits_iff (a b : Int64) : sumFits a b = true ↔ Fits (a.toInt + b.toInt) := sum_check a b
-
 /-- If this is false: `@osprey/bounded` takes a difference that overflows for one that fits, works out the end of
     its range with a wrapped number, and accepts an argument outside the bound you wrote. CONSTRUCTED, NOT YET PROVEN. -/
 private theorem differenceFits_iff (a b : Int64) : differenceFits a b = true ↔ Fits (a.toInt - b.toInt) :=
   difference_check a b
-
 /-- If this is false: `@osprey/bounded` takes a product that overflows for one that fits, works out the end of its
     range with a wrapped number, and accepts an argument outside the bound you wrote. CONSTRUCTED, NOT YET PROVEN. -/
 private theorem productFits_iff (a b : Int64) : productFits a b = true ↔ Fits (a.toInt * b.toInt) := product_check a b
-
 /-- If this is false: an end of a range is a wrapped number and not the sum held at the ends of `int`, so a value is accepted as in range when it is not. CONSTRUCTED, NOT YET PROVEN. -/
 theorem cappedSum_held (a b : Int64) : (cappedSum a b).toInt = held (a.toInt + b.toInt) := by
   have ha := fits a; have hb := fits b
