@@ -27,7 +27,10 @@ without_comments() {
       else { if (!deep || substr(rest, 1, 1) == "\n") out = out substr(rest, 1, 1); rest = substr(rest, 2) } }
     printf "%s", out }' "$1"
 }
-sessions() { grep -oE 'session_[A-Za-z0-9]+' | sort -u; }
+# A session's name is the id of a cloud session, or the UUID of one that runs on somebody's computer. Without `{4}`, which not every awk knows.
+hex='[0-9a-f]' && hex=$hex$hex$hex$hex
+session="(session_[A-Za-z0-9]+|$hex$hex-$hex-$hex-$hex-$hex$hex$hex)"
+sessions() { grep -oE "$session" | sort -u; }
 # by COMMIT: the session that made it, from its Claude-Session line. Nothing when it has none or names two. Any other mention of a session says nothing.
 by() { git -C "$root" log -1 --format='%(trailers:key=Claude-Session,valueonly)' "$1" | sessions | awk '{ one = $0 } END { if (NR == 1) print one }'; }
 # history FILE: every commit of this branch on signatures.txt or sessions.txt, oldest first, as `@commit parents`, and under it the lines that the file has there, each after a
@@ -60,7 +63,7 @@ changes() {
 }
 # main_changes: the same for every commit of main itself, and after each its time there and all sessions that its message names, joined by commas.
 main_changes() {
-  { git -C "$root" log --first-parent --format='@%H%n%B' "$base" | awk '/^@[0-9a-f]+$/ { commit = $0; next } { while (match($0, /session_[A-Za-z0-9]+/)) { print "=" substr(commit, 2) "\t" substr($0, RSTART, RLENGTH); $0 = substr($0, RSTART + RLENGTH) } }'
+  { git -C "$root" log --first-parent --format='@%H%n%B' "$base" | awk -v session="$session" '/^@[0-9a-f]+$/ { commit = $0; next } { while (match($0, session)) { print "=" substr(commit, 2) "\t" substr($0, RSTART, RLENGTH); $0 = substr($0, RSTART + RLENGTH) } }'
     TZ=UTC git -C "$root" log --first-parent -m -M --name-status --date=format-local:%Y-%m-%dT%H:%M:%SZ --format='@%H%x09%cd' "$base"; } |
     awk -F'\t' '/^=/ { one = substr($1, 2); if (!told[one, $2]++) named[one] = (named[one] == "" ? "" : named[one] ",") $2; next }
       /^@/ { commit = substr($1, 2); time = $2; next } NF { print commit "\t" $NF "\t" ($1 ~ /^R/ ? $2 : "") "\t" time "\t" named[commit] }'
@@ -148,7 +151,7 @@ unsure() {
   [ "$(wc -l <<< "$line")" = 1 ] || { echo "sessions.txt has two lines for $1"; return; }
   IFS=$'\t' read -r start finder < <(rows - <<< "$line" | awk -F' [|] ' '{ print $2 "\t" $3 }')
   [[ $start =~ ^20[0-9]{2}-[01][0-9]-[0-3][0-9]T[0-2][0-9]:[0-5][0-9]:[0-5][0-9]Z$ ]] || { echo "sessions.txt gives no time for $1"; return; }
-  [[ $finder =~ ^session_[A-Za-z0-9]+$ && $finder != "$1" ]] || { echo "no other session looked up when $1 was created"; return; }
+  [[ $finder =~ ^$session$ && $finder != "$1" ]] || { echo "no other session looked up when $1 was created"; return; }
   ! rows "$list" | awk -F' [|] ' -v finder="$finder" '$3 == finder { found = 1 } END { exit !found }' || { echo "$finder, who looked up when $1 was created, signs theorems too"; return; }
   brought=$(turns "$line" "$signed/created" | head -1)
   if [ -n "$brought" ]; then [ "$(by "$brought")" = "$finder" ] || echo "another session than $finder committed when $1 was created"
@@ -232,7 +235,7 @@ one() {
   machine=$(extra machine <<< "$fields")
   proof=${name%%#*} theorem=${name#*#} proof_name=$(basename "${name%%#*}" .lean) dir="$signed/$1"
   answer="$verdicts/$proof_name.answer"
-  [[ $signer =~ ^session_[A-Za-z0-9]+$ ]] || void "its signer is no session"
+  [[ $signer =~ ^$session$ ]] || void "its signer is no session"
   ! grep -E '^[[:space:]]*#[[:space:]]*refused:' "$list" | grep -wF -- "${theorem##*.}" > /dev/null || void "an auditor refused the theorem"
   [ "$proof" = "$(path_of "$proof_name" 1)" ] || void "the manifest has no proof file $proof"
   [ -s "$answer" ] || void "MutantKit did not judge $proof_name in this run"

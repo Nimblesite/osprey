@@ -176,6 +176,7 @@ Not built ([plan](../../plans/targets/compile-targets-and-code-generation.md#tar
 A theorem counts only with two lines in [`signatures.txt`](../../../scripts/proof/proof-guard/signatures.txt), which defines the fields.
 
 - **Signer:** no session that wrote on the proof file or the code. Commits its own line.
+- **Session:** the id of a cloud session (`session_…`), or the UUID of one on somebody's computer (`$CLAUDE_CODE_SESSION_ID`). Every commit on a proof or its code ends with `Claude-Session: <id>`.
 - **Hashes:** statement and shipped definitions, for compiled code the whole translated module. A change voids it.
 - **Break:** a compiling patch to shipped code only, with the input whose answer changes. All patches for one theorem differ. One input is ordinary: no 0, 1, -1, power of two, type end.
 - **Compiled code [PROOF-GUARD-SIGNED-IR]:** the patch changes the source of the code. That is every file of ours that the compiler reads for it: each file that a program's project lists, or for the C runtime the object's C file and all its headers. A generated header stands for its Lean file. No signer wrote on any of them. Each run asks the compiler for the list, compiles the patched source by the release's command and translates it. The compiler that emits a program's code has too many authors for this rule: who signs says so in `valid`.
