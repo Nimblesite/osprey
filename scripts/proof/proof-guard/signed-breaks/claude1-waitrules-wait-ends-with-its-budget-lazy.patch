@@ -5,7 +5,7 @@
      when the clock failed. -/
  def msLeft (now cutoff : Int64) : Int64 :=
 -  if now < 0 || now >= cutoff then 0 else cutoff - now
-+  if now < 0 || now >= cutoff then 0 else cutoff
++  if now < 0 || now >= cutoff then 0 else (cutoff - now) / 2
  
  /-- How long work that began at `started` and may take `limit` has left:
      nothing when the clock failed at either moment. -/
