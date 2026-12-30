@@ -27,6 +27,10 @@ Programs also need clang to build: [setup for each platform](/docs/installation/
 ```sh
 git clone https://github.com/Nimblesite/osprey-examples
 cd osprey-examples
+
+# macOS and Linux: fetch the packages some examples use (needs git-lfs, node and uv)
+# Before this, VS Code reports missing source roots
+make setup
 ```
 
 **3. Run one:**

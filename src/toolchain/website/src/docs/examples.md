@@ -28,7 +28,7 @@ On Windows, add `--memory=arc`. In VS Code, open the file and choose **Compile a
 
 Most examples have a README that says what to look at and how to run it.
 
-Some examples use packages. `make setup` fetches them, and the compiler version the examples are tested with. It needs macOS on Apple silicon or Linux on x64, with `git-lfs`, `node` and [uv](https://docs.astral.sh/uv/):
+Some examples use packages, and VS Code reports missing source roots until you have them. `make setup` fetches them, and the compiler version the examples are tested with. It needs macOS on Apple silicon or Linux on x64, with `git-lfs`, `node` and [uv](https://docs.astral.sh/uv/):
 
 ```sh
 make setup

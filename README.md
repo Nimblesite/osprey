@@ -50,6 +50,11 @@ Clone the examples and run one (on Windows, add `--memory=arc`):
 ```bash
 git clone https://github.com/Nimblesite/osprey-examples
 cd osprey-examples
+
+# macOS and Linux: fetch the packages some examples use (needs git-lfs, node and uv)
+# Before this, VS Code reports missing source roots
+make setup
+
 osprey src/osprey/examples/handlers/handlers.osp --run
 ```
 
