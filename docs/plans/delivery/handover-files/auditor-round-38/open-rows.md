@@ -114,7 +114,7 @@ print(text(await(spawn(deadline: 60) cleaned(5))))
 - Command: `scripts/proof/compiled-proofs.sh --verdict`, after every share of `--judge` has run
 - Printed: exit 1, with "1 of 2 agents have signed it" for the first two and "no break changes the answer for an ordinary input" for `shift_reached`
 - Should print: exit 0, with all three as COUNTS
-- cc40b760 on `claude/project-thread-oz2r1b` signs all three again. The Auditor ran `check-signatures.sh` on it: all three are good, each with two agents and different breaks. Merge it; the full verdict on the merged commit still has to run
+- cc40b760, on this branch, signs all three again. The Auditor ran `check-signatures.sh` on it: all three are good, each with two agents and different breaks. Merge it; the full verdict on the merged commit still has to run
 - Not judged by the Auditor: the eight theorems of `EmittedFlagConstants` and `EmittedFlagConstantsWasm`, and `win_mode_every`. The next finished run's verdict decides.
 
 ## Row 91, low: a note silences another theorem
