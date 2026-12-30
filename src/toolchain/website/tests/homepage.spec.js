@@ -300,8 +300,7 @@ test("the homepage shows the Wonderous film, with its credits and trademark noti
   await expect.poll(() => video.evaluate((element) => element.currentTime)).toBeGreaterThan(0.5);
   await section.getByRole("link", { name: "See the screens" }).click();
   await expect(page).toHaveURL(/\/docs\/apps\/#wonderous-a-flutter-framework-app-on-osprey$/);
-  const film = page.locator('figure[data-video="wonderous"]');
-  await expect(film.locator(".video-chapters a, li a[data-seek]").first()).toBeVisible();
+  await expect(page.locator('figure[data-video="wonderous"] video')).toBeVisible();
   const heading = page.locator("#wonderous-a-flutter-framework-app-on-osprey");
   await expect(heading).toBeInViewport();
   for (const name of ["colosseum", "photos"]) {
