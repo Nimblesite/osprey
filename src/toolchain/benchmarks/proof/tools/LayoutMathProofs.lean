@@ -82,10 +82,6 @@ private theorem sum_fits (a b : UInt64) : a ≤ a + b ↔ a.toNat + b.toNat < 2 
       omega
   · intro fits; rw [Nat.mod_eq_of_lt fits]; omega
 
-private theorem sum_exact {a b : UInt64} (fits : a.toNat + b.toNat < 2 ^ 64) :
-    (a + b).toNat = a.toNat + b.toNat := by
-  rw [UInt64.toNat_add]; exact Nat.mod_eq_of_lt fits
-
 /-- `alignedFits` is true exactly when the rounded offset is a 64-bit word.
     If this is false: a C record whose field offset wraps past 64 bits is accepted, and the field is read at a wrong address. -/
 private theorem alignedFits_iff (offset align : UInt64) :
@@ -137,7 +133,7 @@ private theorem skip_least {n a m : Nat} (multiple : m % a = 0) (after : n ≤ m
 theorem aligned_is_the_least_multiple (offset align : UInt64) :
     let unit := max 1 align.toNat
     let least := (offset.toNat + unit - 1) / unit * unit
-    (aligned offset align).toNat + (if alignedFits offset align then 0 else 2 ^ 64) = least := by
+    (aligned offset align).toNat + 2 ^ 64 * (!alignedFits offset align).toNat = least := by
   intro unit least
   have real : 1 ≤ unit := Nat.le_max_left ..
   have none : skip offset.toNat align.toNat = skip offset.toNat unit := by
@@ -168,8 +164,8 @@ theorem aligned_is_the_least_multiple (offset align : UInt64) :
   have := offset.toNat_lt; have := align.toNat_lt
   rw [word]
   by_cases held : least < 2 ^ 64
-  · rw [if_pos (fits.mpr held)]; exact Nat.mod_eq_of_lt held
-  · rw [if_neg (fun yes => held (fits.mp yes))]; omega
+  · rw [fits.mpr held, Nat.mod_eq_of_lt held]; rfl
+  · rw [Bool.eq_false_iff.mpr (fun yes => held (fits.mp yes))]; simp only [Bool.not_false, Bool.toNat_true]; omega
 
 /-- `endFits` is true exactly when the end of the field is a 64-bit word.
     If this is false: a C record whose size wraps past 64 bits is accepted, and memory past the record is read or written. -/
@@ -182,13 +178,13 @@ private theorem endFits_iff (offset size : UInt64) :
     If this is false: the next field starts at a wrong offset or the record gets a wrong size, so Osprey and C disagree on
     where its fields are, or a record that fits is refused. -/
 theorem fieldEnd_exact (offset size : UInt64) :
-    (fieldEnd offset size).toNat + (if endFits offset size then 0 else 2 ^ 64) = offset.toNat + size.toNat := by
+    (fieldEnd offset size).toNat + 2 ^ 64 * (!endFits offset size).toNat = offset.toNat + size.toNat := by
   have fits := endFits_iff offset size
   have := offset.toNat_lt; have := size.toNat_lt
   unfold fieldEnd
   rw [UInt64.toNat_add]
   by_cases held : offset.toNat + size.toNat < 2 ^ 64
-  · rw [if_pos (fits.mpr held)]; exact Nat.mod_eq_of_lt held
-  · rw [if_neg (fun yes => held (fits.mp yes))]; omega
+  · rw [fits.mpr held, Nat.mod_eq_of_lt held]; rfl
+  · rw [Bool.eq_false_iff.mpr (fun yes => held (fits.mp yes))]; simp only [Bool.not_false, Bool.toNat_true]; omega
 
 end codegen.LayoutMathProofs
