@@ -281,8 +281,10 @@ rolled (clock, one, play, until) =
         else => plain (at_ (clock, one, one.above, short), [one], until)
 // each note of a trill lasts at most a tenth of a second
 trillAt (time, short) = if time <= 100000 || short < 2 => short else trillAt (over (time, 2), over (short, 2))
-isTrill mark = contains (mark, "T") || contains (mark, "!trill!") || contains (mark, "+trill+")
-isLong mark = contains (mark, "H") || contains (mark, "!fermata!") || contains (mark, "+fermata+")
+// a decoration is written between two signs, as in !trill! or +trill+
+isNamed (mark, name) = contains (mark, "!${name}!") || contains (mark, "+${name}+")
+isTrill mark = contains (mark, "T") || isNamed (mark, "trill")
+isLong mark = contains (mark, "H") || isNamed (mark, "fermata")
 played (clock, play, until) = match play.sounds
     [one] => if
         isTrill play.mark => trilled (clock, one, trillAt (clock.quarter, over (whole, 4)), until, true)

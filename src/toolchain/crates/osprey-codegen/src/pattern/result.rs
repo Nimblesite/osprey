@@ -1,10 +1,9 @@
 //! Result pattern lowering.
-use super::result_text::{fused_cursor, fused_text, nullable_text, NullableText};
+use super::result_text::{fused_string, string_arity};
 use super::{bind_catch_all, bind_value, emit_arm, finish_phi, match_mark, nested};
 use crate::builder::Codegen;
 use crate::error::Result;
 use crate::llty::{LType, Value};
-use crate::string_cursor::{cursor_read, CursorRead};
 use osprey_ast::{Expr, MatchArm, Pattern};
 
 pub(super) fn is_result_arm(p: &Pattern) -> bool {
@@ -221,48 +220,34 @@ pub(super) fn gen_list_get_match(
         callee = function;
     }
     let builtin_name = match callee {
-        Expr::Identifier(name)
-            if matches!(
-                name.as_str(),
-                "listGet" | "mapGet" | "checkedAdd" | "checkedSub" | "checkedMul"
-            ) || nullable_text(name).is_some()
-                || cursor_read(name).is_some() =>
-        {
-            name.as_str()
-        }
+        Expr::Identifier(name) if fused_arity(name).is_some() => name.as_str(),
         _ => return Ok(None),
     };
-    let text = nullable_text(builtin_name);
-    let cursor = cursor_read(builtin_name);
-    let arity = text
-        .as_ref()
-        .map(NullableText::arity)
-        .or(cursor.as_ref().map(CursorRead::arity));
     let builtin = named_arguments.is_empty()
-        && arguments.len() == arity.unwrap_or(2)
+        && Some(arguments.len()) == fused_arity(builtin_name)
         && !crate::builtin_values::shadowed(cg, builtin_name);
     if !builtin || !fusible(arms) {
         return Ok(None);
-    }
-    if let Some(text) = text {
-        return within(cg, callee, &applications, &mut |cg| {
-            fused_text(cg, &text, arguments, arms)
-        })
-        .map(Some);
-    }
-    if let Some(read) = cursor {
-        return within(cg, callee, &applications, &mut |cg| {
-            fused_cursor(cg, &read, arguments, arms)
-        })
-        .map(Some);
     }
     let payload = success_type(cg, value);
     within(cg, callee, &applications, &mut |cg| match builtin_name {
         "mapGet" => fused_map_get(cg, arguments, arms, payload.as_ref()),
         "listGet" => fused_list_get(cg, arguments, arms, payload.as_ref()),
-        _ => fused_checked_arith(cg, builtin_name, arguments, arms, payload.as_ref()),
+        "checkedAdd" | "checkedSub" | "checkedMul" => {
+            fused_checked_arith(cg, builtin_name, arguments, arms, payload.as_ref())
+        }
+        text => fused_string(cg, text, arguments, arms),
     })
     .map(Some)
+}
+
+/// How many arguments the builtin `name` takes, when a `match` over its call
+/// needs no `Result` block.
+fn fused_arity(name: &str) -> Option<usize> {
+    match name {
+        "listGet" | "mapGet" | "checkedAdd" | "checkedSub" | "checkedMul" => Some(2),
+        _ => string_arity(name),
+    }
 }
 
 /// Run `generate` inside each generic application the callee carried,

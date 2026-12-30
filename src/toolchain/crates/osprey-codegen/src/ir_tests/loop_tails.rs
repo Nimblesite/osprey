@@ -3,43 +3,37 @@
 //! moves from round to round.
 use super::*;
 
+const TAILS: &str = "fn piped(n: int, count: int) -> int = match n {\n\
+         0 => count\n\
+         _ => wrapSub(n, 1) |> fn(next) => piped(next, wrapAdd(count, 1))\n\
+     }\n\
+     fn handed(n: int, f: (int) -> int) -> int = match n % 2 {\n\
+         0 => f(n)\n\
+         _ => f(wrapAdd(n, 1))\n\
+     }\n\
+     fn hops(n: int, count: int) -> int = match n <= 0 {\n\
+         true => count\n\
+         false => handed(n, fn(m) => hops(wrapSub(m, 2), wrapAdd(count, 1)))\n\
+     }\n\
+     fn after(n: int) = |count: int| => curried(wrapSub(n, 1), wrapAdd(count, 1))\n\
+     fn curried(n: int, count: int) -> int = match n {\n\
+         0 => count\n\
+         _ => after(n)(count)\n\
+     }\n\
+     fn deep(n: int) -> int = match n {\n\
+         0 => 0\n\
+         _ => wrapSub(n, 1) |> fn(next) => wrapAdd(1, deep(next))\n\
+     }\n\
+     print(\"${piped(9, 0)} ${hops(9, 0)} ${curried(9, 0)} ${deep(9)}\")\n";
+
 /// `value |> fn(x) => loop(x)` and `helper(n, fn(x) => loop(x))` become jumps.
 #[test]
 fn a_tail_in_a_called_lambda_is_a_jump() {
-    let ir = module(
-        "fn piped(n: int, count: int) -> int = match n {\n\
-             0 => count\n\
-             _ => wrapSub(n, 1) |> fn(next) => piped(next, wrapAdd(count, 1))\n\
-         }\n\
-         fn handed(n: int, f: (int) -> int) -> int = match n % 2 {\n\
-             0 => f(n)\n\
-             _ => f(wrapAdd(n, 1))\n\
-         }\n\
-         fn hops(n: int, count: int) -> int = match n <= 0 {\n\
-             true => count\n\
-             false => handed(n, fn(m) => hops(wrapSub(m, 2), wrapAdd(count, 1)))\n\
-         }\n\
-         fn after(n: int) = |count: int| => curried(wrapSub(n, 1), wrapAdd(count, 1))\n\
-         fn curried(n: int, count: int) -> int = match n {\n\
-             0 => count\n\
-             _ => after(n)(count)\n\
-         }\n\
-         fn deep(n: int) -> int = match n {\n\
-             0 => 0\n\
-             _ => wrapSub(n, 1) |> fn(next) => wrapAdd(1, deep(next))\n\
-         }\n\
-         print(\"${piped(9, 0)} ${hops(9, 0)} ${curried(9, 0)} ${deep(9)}\")\n",
-    );
-    assert_calls(
-        &function_body(&ir, "define internal i64 @piped(i64"),
-        "@piped(",
-        0,
-    );
-    let hops = function_body(&ir, "define internal i64 @hops(i64");
-    assert_calls(&hops, "@hops(", 0);
-    assert_calls(&hops, "@handed(", 0);
-    let curried = function_body(&ir, "define internal i64 @curried(i64");
-    assert_calls(&curried, "call i64 @", 0);
+    let ir = module(TAILS);
+    for loops in ["piped", "hops", "curried"] {
+        let body = function_body(&ir, &format!("define internal i64 @{loops}(i64"));
+        testkit::contents(&body, &["store i64", "br label"], &["call i64 @"]);
+    }
     assert_calls(
         &function_body(&ir, "define internal i64 @deep(i64"),
         "@deep(",

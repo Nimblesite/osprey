@@ -72,7 +72,8 @@ fn length_slot(cg: &mut Codegen, entry: &str, ops: &[String]) -> Option<(String,
     Some((text.clone(), index.clone(), length))
 }
 
-/// Load a byte that lies before the known length, and ask `far` for any other.
+/// Load a byte that lies before the known length, and ask `far` for any other,
+/// which also makes the length known.
 fn read_near(
     cg: &mut Codegen,
     text: &str,
@@ -83,23 +84,32 @@ fn read_near(
     let known = cg.emit_reg(format!("load i64, i64* {length}"));
     let missed = cg.emit_reg(format!("icmp uge i64 {index}, {known}"));
     let (miss, hit, joined) = cg.cold_diamond(&missed);
-
     cg.start_block(&hit);
-    let at = cg.emit_reg(format!("getelementptr i8, i8* {text}, i64 {index}"));
-    let byte = cg.emit_reg(format!("load i8, i8* {at}"));
-    let near = cg.emit_reg(format!("zext i8 {byte} to i64"));
+    let near = load_byte(cg, text, index);
     let hit = cg.snapshot_to(&joined);
 
     cg.start_block(&miss);
     let (number, message) = far(cg);
-    let bytes = cg.call("i64", "osp_string_byte_length", "i8*", &[text]);
-    cg.emit(format!("store i64 {bytes}, i64* {length}"));
+    keep_length(cg, text, length);
     let miss = cg.snapshot_to(&joined);
 
     cg.start_block(&joined);
     let number = cg.emit_reg(format!("phi i64 [ {near}, %{hit} ], [ {number}, %{miss} ]"));
     let message = cg.emit_reg(format!("phi i8* [ null, %{hit} ], [ {message}, %{miss} ]"));
     (number, message)
+}
+
+/// Store how many bytes `text` has.
+fn keep_length(cg: &mut Codegen, text: &str, length: &str) {
+    let bytes = cg.call("i64", "osp_string_byte_length", "i8*", &[text]);
+    cg.emit(format!("store i64 {bytes}, i64* {length}"));
+}
+
+/// The byte of `text` at `index`, as a number from 0 to 255.
+fn load_byte(cg: &mut Codegen, text: &str, index: &str) -> String {
+    let at = cg.emit_reg(format!("getelementptr i8, i8* {text}, i64 {index}"));
+    let byte = cg.emit_reg(format!("load i8, i8* {at}"));
+    cg.emit_reg(format!("zext i8 {byte} to i64"))
 }
 
 /// The builtin as a `Result` of its own, for a caller that keeps it.

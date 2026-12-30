@@ -2,9 +2,9 @@
 //! `Result` block between them [BUILTIN-STRING-FUSED].
 use super::result::{emit_fused_split, reads_payload};
 use crate::builder::Codegen;
-use crate::error::Result;
+use crate::error::{CodegenError, Result};
 use crate::llty::{LType, Value};
-use crate::string_cursor::CursorRead;
+use crate::string_cursor::{cursor_read, CursorRead};
 use osprey_ast::{Expr, MatchArm};
 
 /// What the `Error` of `substring` and of `replace` says.
@@ -20,7 +20,7 @@ pub(super) struct NullableText {
 }
 
 /// The builtin called `name`, when it is one of them.
-pub(super) fn nullable_text(name: &str) -> Option<NullableText> {
+fn nullable_text(name: &str) -> Option<NullableText> {
     let (entry, parameters, reason): (_, &'static [LType], _) = match name {
         "substring" => (
             "osp_string_substring",
@@ -41,16 +41,31 @@ pub(super) fn nullable_text(name: &str) -> Option<NullableText> {
     })
 }
 
-impl NullableText {
-    /// How many arguments a call must give.
-    pub(super) fn arity(&self) -> usize {
-        self.parameters.len()
+/// How many arguments the string builtin `name` takes, when [`fused_string`]
+/// can call it.
+pub(super) fn string_arity(name: &str) -> Option<usize> {
+    nullable_text(name)
+        .map(|text| text.parameters.len())
+        .or_else(|| cursor_read(name).map(|read| read.arity()))
+}
+
+/// Call the string builtin `name` and branch on its answer.
+pub(super) fn fused_string(
+    cg: &mut Codegen,
+    name: &str,
+    arguments: &[Expr],
+    arms: &[MatchArm],
+) -> Result<Value> {
+    match (nullable_text(name), cursor_read(name)) {
+        (Some(text), _) => fused_text(cg, &text, arguments, arms),
+        (_, Some(read)) => fused_cursor(cg, &read, arguments, arms),
+        _ => Err(CodegenError::unknown(name)),
     }
 }
 
 /// Call the builtin and branch on its answer: the text itself on `Success`,
 /// the reason on `Error`, and only when that arm reads it.
-pub(super) fn fused_text(
+fn fused_text(
     cg: &mut Codegen,
     text: &NullableText,
     arguments: &[Expr],
@@ -82,7 +97,7 @@ pub(super) fn fused_text(
 }
 
 /// Read a byte or code point and branch on whether there is one.
-pub(super) fn fused_cursor(
+fn fused_cursor(
     cg: &mut Codegen,
     read: &CursorRead,
     arguments: &[Expr],

@@ -13,7 +13,7 @@ use aliases::alias_target;
 pub(crate) use aliases::try_indirect;
 pub(crate) use inline_lambda::{called_only, inline_argument, tail_calls_param, InlineLambda};
 pub(crate) use loop_readers::{
-    record as record_loop_readers, record_callers as record_lambda_callers,
+    record as record_loop_readers, record_callers as record_lambda_callers, SmallFns,
 };
 
 use crate::builder::Codegen;

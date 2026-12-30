@@ -133,14 +133,8 @@ pub(super) fn apply_lambda(
         values.push(v);
     }
     cg.tail.position = is_tail;
-    apply_lambda_values(
-        cg,
-        parameters,
-        body,
-        values,
-        inline_sig(cg, position).as_ref(),
-        position,
-    )
+    let sig = inline_sig(cg, position);
+    apply_lambda_values(cg, parameters, body, values, sig.as_ref(), position)
 }
 
 /// The signature to fit an INLINED lambda application to, or `None` when the

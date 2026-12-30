@@ -12,10 +12,24 @@ use std::collections::{BTreeSet, HashMap};
 
 const MAX_READER_NODES: usize = 80;
 
+/// The parameters and the body of a recorded function.
+type Definition = (Vec<Parameter>, Expr);
+
+/// Small functions that are lowered in place at some of their calls.
+#[derive(Default)]
+pub(crate) struct SmallFns {
+    /// Pure ones that read a list, at loop sites, so that `list_cursor` can
+    /// hoist their chunk cursors (#619).
+    readers: HashMap<String, Definition>,
+    /// Ones that only call the function they are given, where a lambda literal
+    /// is given to them.
+    pub(crate) callers: HashMap<String, Definition>,
+}
+
 /// Record small pure non-recursive scalar-returning borrowing helpers that
 /// read a list directly or transitively through other recorded helpers.
 pub(crate) fn record(cg: &mut Codegen, program: &Program) {
-    let mut candidates: HashMap<String, (Vec<Parameter>, Expr)> = HashMap::new();
+    let mut candidates: HashMap<String, Definition> = HashMap::new();
     for stmt in &program.statements {
         if let Stmt::Function {
             name,
@@ -42,7 +56,7 @@ pub(crate) fn record(cg: &mut Codegen, program: &Program) {
     }
     for name in kept {
         if let Some(def) = candidates.remove(&name) {
-            drop(cg.mono_readers.insert(name, def));
+            drop(cg.small_fns.readers.insert(name, def));
         }
     }
 }
@@ -58,18 +72,19 @@ pub(crate) fn record_callers(cg: &mut Codegen, program: &Program) {
             body,
             ..
         } = stmt
-            && name != "main"
-            && !cg.fn_defs.contains_key(name)
-            && !crate::monofn::calls_itself(name, body)
+            && plain(cg, name, body)
             && pure_small(body)
             && !function_parameters(cg, name, parameters, body).is_empty()
         {
-            drop(
-                cg.lambda_callers
-                    .insert(name.clone(), (parameters.clone(), body.clone())),
-            );
+            let definition = (parameters.clone(), body.clone());
+            drop(cg.small_fns.callers.insert(name.clone(), definition));
         }
     }
+}
+
+/// Whether `name` is a function with one type that does not call itself.
+fn plain(cg: &Codegen, name: &str, body: &Expr) -> bool {
+    name != "main" && !cg.fn_defs.contains_key(name) && !crate::monofn::calls_itself(name, body)
 }
 
 /// The positions of the parameters that `body` only calls.
@@ -80,19 +95,17 @@ fn function_parameters(
     body: &Expr,
 ) -> Vec<usize> {
     let types = cg.prog.param_types(name).unwrap_or_default();
-    let called = |(parameter, ty): (&Parameter, &osprey_types::Type)| match ty {
-        osprey_types::Type::Fun { params, .. } => {
-            super::called_only(body, &parameter.name, params.len())
-        }
-        _ => false,
-    };
-    parameters
-        .iter()
-        .zip(types)
-        .enumerate()
-        .filter(|(_, pair)| called(*pair))
+    let pairs = parameters.iter().zip(types).enumerate();
+    pairs
+        .filter(|(_, (parameter, ty))| only_called(body, parameter, ty))
         .map(|(index, _)| index)
         .collect()
+}
+
+/// Whether `parameter` is a function that `body` does nothing with but call.
+fn only_called(body: &Expr, parameter: &Parameter, ty: &osprey_types::Type) -> bool {
+    matches!(ty, osprey_types::Type::Fun { params, .. }
+        if super::called_only(body, &parameter.name, params.len()))
 }
 
 /// Inline a recorded caller of lambdas where a lambda literal is given to it.
@@ -103,22 +116,38 @@ fn try_inline_caller(
     named: &[NamedArgument],
     is_tail: bool,
 ) -> Result<Option<Value>> {
-    if !named.is_empty() || !args.iter().any(|arg| matches!(arg, Expr::Lambda { .. })) {
-        return Ok(None);
-    }
-    let Some((params, body)) = cg.lambda_callers.get(name).cloned() else {
+    let lambdas = lambda_positions(args);
+    let recorded = cg.small_fns.callers.get(name).cloned();
+    let Some(definition) = recorded.filter(|_| named.is_empty() && !lambdas.is_empty()) else {
         return Ok(None);
     };
-    let given = function_parameters(cg, name, &params, &body);
-    if args
-        .iter()
-        .enumerate()
-        .any(|(index, arg)| matches!(arg, Expr::Lambda { .. }) && !given.contains(&index))
-    {
-        return Ok(None);
+    let called = function_parameters(cg, name, &definition.0, &definition.1);
+    if lambdas.iter().all(|index| called.contains(index)) {
+        return lower_in_place(cg, name, &definition, args, named, is_tail);
     }
-    let lowered = super::lower_inline_args(cg, name, &params, &body, args, named)?;
-    super::inline_body(cg, name, &params, &body, lowered, &[], is_tail).map(Some)
+    Ok(None)
+}
+
+/// The positions of the lambda literals in `args`.
+fn lambda_positions(args: &[Expr]) -> Vec<usize> {
+    let numbered = args.iter().enumerate();
+    numbered
+        .filter(|(_, arg)| matches!(arg, Expr::Lambda { .. }))
+        .map(|(index, _)| index)
+        .collect()
+}
+
+/// Lower the body of `name` where it is called.
+fn lower_in_place(
+    cg: &mut Codegen,
+    name: &str,
+    (params, body): &Definition,
+    args: &[Expr],
+    named: &[NamedArgument],
+    is_tail: bool,
+) -> Result<Option<Value>> {
+    let lowered = super::lower_inline_args(cg, name, params, body, args, named)?;
+    super::inline_body(cg, name, params, body, lowered, &[], is_tail).map(Some)
 }
 
 /// Inline a recorded monomorphic list-reading helper when called inside an open
@@ -133,25 +162,18 @@ pub(crate) fn try_inline(
     if cg.emits_debug_info() || cg.coverage.is_some() || cg.inlining.contains(name) {
         return Ok(None);
     }
-    if let Some(value) = try_inline_caller(cg, name, args, named, is_tail)? {
-        return Ok(Some(value));
+    let caller = try_inline_caller(cg, name, args, named, is_tail)?;
+    if caller.is_some() || !cg.in_open_loop() || !has_loop_invariant_ptr(cg, args, named) {
+        return Ok(caller);
     }
-    if !cg.in_open_loop() || !has_loop_invariant_ptr(cg, args, named) {
-        return Ok(None);
+    match cg.small_fns.readers.get(name).cloned() {
+        Some(definition) => lower_in_place(cg, name, &definition, args, named, is_tail),
+        None => Ok(None),
     }
-    let Some((params, body)) = cg.mono_readers.get(name).cloned() else {
-        return Ok(None);
-    };
-    let lowered = super::lower_inline_args(cg, name, &params, &body, args, named)?;
-    super::inline_body(cg, name, &params, &body, lowered, &[], is_tail).map(Some)
 }
 
 fn eligible(cg: &Codegen, name: &str, body: &Expr) -> bool {
-    if name == "main"
-        || cg.fn_defs.contains_key(name)
-        || crate::arc::owns_a_parameter(cg, name)
-        || crate::monofn::calls_itself(name, body)
-    {
+    if !plain(cg, name, body) || crate::arc::owns_a_parameter(cg, name) {
         return false;
     }
     let scalar_ret = cg.prog.return_type(name);
