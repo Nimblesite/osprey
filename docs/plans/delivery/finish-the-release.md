@@ -21,7 +21,8 @@ The owner's order of 30 December 2026. v0.52.0 doesn't go live until the good pr
 
 **Step A, what the released 0.5.1 said on 30 December 2026:** it refuses all 11 fakes about generated code, each by name. It passes `FakeMirrorProofs` but marks it `restates`, and since `a020240b` our verdict refuses that too. Of our own 321 theorems about generated code it refuses 164, 7 only repeat the code, 108 are steps that name no code, and 42 pass. Each of the 24 Lean sources was broken: 218 of its 234 definitions change the generated code, and for the other 16 the generator refused each change that was more than a name. The generator itself is tested against Lean, not proved.
 
-- [ ] The five fakes about emitted code, and the emitted proofs: they need the compiler for Linux.
+- [x] The five fakes about emitted code: the released 0.5.1 refuses all five, on the Linux compiler of `b8cedda0`, so all 16 planted fakes are refused.
+- [ ] The other emitted proofs, listed apart with the reason. `EmittedHostRules`: three of four pass, `absent_every` leaves the code a choice.
 - [ ] `make _test_mutantkit` exits 0 with the released judge.
 - **These 15 pass and have two signatures:** `buffer_holds_every_cell`, `compares_as_meant`, `overflow_check_exact`, `zero_check_exact`, `sumFits_iff`, `differenceFits_iff`, `negationFits_iff`, `productFits_iff` (all of FoldMath), `ffi_index_exact`, `ffi_valid_span_iff`, `random_draw_fits`, `win_mode_bits_exact`, `shift_reached`, `cappedProduct_held`, `cutoff_never_wraps`. Still to come: the verdict on the final commit.
 
@@ -34,6 +35,13 @@ The owner's order of 30 December 2026. v0.52.0 doesn't go live until the good pr
 | ProcessTable, ListRules | `every_slot_inside_table`, `next_cap_exact`, `slice_bound_inside` | `release_cases`, `release_pending_cases` | 37 | OspreyAntigravity1 | OspreyClaude1, OspreyClaude2 |
 | LayoutMath, ModifierRules, CompareCode, IntervalHull | `alignedFits_iff`, `endFits_iff`, `every_broken_rule` | `padding_exact`, `operand_reads`, `operand_text`, `operands_read`, `shift_ends` | 7 | OspreyClaude2 | OspreyClaude1, OspreyAntigravity1 |
 
+**30 December, evening:** all public claims of LayoutMath, IntervalHull, ModifierRules and CompareCode pass 0.5.1 at `05701ab3`: `aligned_is_the_least_multiple`, `fieldEnd_exact`, `both_iff`, `hull_is_least`, `an_overlap_has_a_number`, `shift_reached`, `every_broken_rule`, `compares_as_meant`. The two signatures are missing for all but `shift_reached` and `compares_as_meant`. A claim is refused as "leaves the code a choice" until it says every answer, or a private lemma proves that nothing else meets it (`both_iff_only_low` is an example). Private steps need no explanation and no signature.
+
+- [ ] OspreyClaude1 and OspreyAntigravity1 sign those six.
+- [ ] A second signature for the seven that OspreyClaude2 signed: the three of WaitRules, `cappedSum_held`, `cappedDifference_held`, `slice_bound_inside`, `every_slot_inside_table`.
+- [ ] `sessions.txt` says when each signer was created, looked up by a session that signs nothing (MutantKitClaude1).
+- **A session on somebody's computer** signs with its UUID; every commit on a proof or its code ends with `Claude-Session: <id>`, else nobody can sign that file.
+
 - [ ] Step D: `make _mutantkit_verdict` and `make _test_mutantkit` exit 0 on the final commit.
 
 ## 1. Before PR 970 merges
@@ -45,6 +53,7 @@ The owner's order of 30 December 2026. v0.52.0 doesn't go live until the good pr
 - **Look in** `src/toolchain/crates/osprey-types/src/`: `mentions.rs`, `info.rs`, `info/site_table.rs`, `check/publish.rs`, and the closure files of `osprey-codegen`. The commits so far: `git log --grep=995 origin/main..`. Rule: [TYPE-GENERICS-APPLY].
 - **Test first:** all 54 programs, red before the fix.
 - **Then run more:** `new.py` and `rand.py` in `auditor-round-38`, `gen*.py` in `type-checker` and `review-thread`. Reports of `rand.py` about strings inside a nested list can be its own escaping: check by eye. The third set of `type-checker` (`gen3.py`) was never scored.
+- **Done so far, at `096800e1`:** the 54 are right under gc and arc without a leak. 360 programs of `rand.py` (seeds 11 to 13), 720 runs, all equal to the expected text once its escaping of backslashes was corrected; the compiler before the fix is wrong on 4 of the first 240 runs. `new.py`: 32 of 34 runs, `r17` is refused (row 92). `gen2.py`: 931 programs, 912 runs right, 0 wrong, 0 leaks. OspreyAntigravity1 reviewed it: PASS. Left: `gen3.py`, ML and Dart, modules.
 - **Never tried on this shape:** ownership mode, the ML and Dart flavors, modules.
 - **Done:** all 54 right under gc and arc, no leak with `OSPREY_ARC_DEBUG=1`, more programs from the generators without a wrong value, and a review by someone who didn't write it.
 
