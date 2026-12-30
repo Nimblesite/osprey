@@ -1,0 +1,11 @@
+--- a/src/osprey/packages/bounded/src/interval_math.lean
++++ b/src/osprey/packages/bounded/src/interval_math.lean
+@@ -53,7 +53,7 @@
+ 
+ /-- Whether no difference of the two intervals overflows. -/
+ def differenceKnown (aLo aHi bLo bHi : Int64) : Bool :=
+-  differenceFits aLo bHi && differenceFits aHi bLo
++  differenceFits aHi bLo
+ 
+ /-- Whether no product of the two intervals overflows. -/
+ def productKnown (aLo aHi bLo bHi : Int64) : Bool :=

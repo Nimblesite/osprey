@@ -1,0 +1,11 @@
+--- a/src/osprey/packages/bounded/src/interval_math.lean
++++ b/src/osprey/packages/bounded/src/interval_math.lean
+@@ -94,7 +94,7 @@
+   if aHi <= 0 then 0 else min aHi (remainderReach bLo bHi)
+ 
+ /-- Whether `bitAnd` has a range that starts at zero: one side is never negative. -/
+-def maskKnown (aLo bLo : Int64) : Bool := aLo >= 0 || bLo >= 0
++def maskKnown (aLo bLo : Int64) : Bool := aLo >= 0
+ 
+ /-- What no `bitAnd` is above. -/
+ def maskHigh (aLo aHi bLo bHi : Int64) : Int64 :=
