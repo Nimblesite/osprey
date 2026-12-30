@@ -155,6 +155,10 @@
         {
           "text": "Document your modules",
           "url": "/docs/documentation/"
+        },
+        {
+          "text": "Make a language with Deezl",
+          "url": "/docs/deezl/"
         }
       ]
     },

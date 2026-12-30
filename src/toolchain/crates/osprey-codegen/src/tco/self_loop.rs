@@ -240,7 +240,9 @@ fn move_derived(
     is_varying: &mut [bool],
 ) {
     for (index, varies) in is_varying.iter_mut().enumerate() {
-        let managed = param_sig.get(index).is_some_and(|(sig, _)| sig.ty.is_managed_ptr());
+        let managed = param_sig
+            .get(index)
+            .is_some_and(|(sig, _)| sig.ty.is_managed_ptr());
         *varies = *varies
             || managed
                 && crate::arc::owns_parameter(cg, name, index)

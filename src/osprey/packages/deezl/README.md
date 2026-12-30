@@ -77,6 +77,8 @@ osprey /tmp/dot-reader.ospml --compile --quiet -o /tmp/dot-reader
 
 ## Known gaps
 
+[The plan](../../../../docs/plans/tooling/deezl-languages.md) lists them with their issues.
+
 - `knitting` has no "repeat rows 1 to 4" yet; the rows are written out.
 - `calculus` differentiates powers with a constant exponent only.
 - Bytes that are no UTF-8 are read as Latin-1.

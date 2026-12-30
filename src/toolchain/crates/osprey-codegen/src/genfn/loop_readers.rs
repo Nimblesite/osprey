@@ -110,7 +110,11 @@ fn try_inline_caller(
         return Ok(None);
     };
     let given = function_parameters(cg, name, &params, &body);
-    if args.iter().enumerate().any(|(index, arg)| matches!(arg, Expr::Lambda { .. }) && !given.contains(&index)) {
+    if args
+        .iter()
+        .enumerate()
+        .any(|(index, arg)| matches!(arg, Expr::Lambda { .. }) && !given.contains(&index))
+    {
         return Ok(None);
     }
     let lowered = super::lower_inline_args(cg, name, &params, &body, args, named)?;

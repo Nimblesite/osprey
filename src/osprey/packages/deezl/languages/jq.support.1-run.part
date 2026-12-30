@@ -9,7 +9,8 @@ type Out = Dry | Put Val Out
 // as the part that waits for it. `Shielded` is something that happened further on, which is none of the business of the part that sees it
 type St = Go Out int | Raised Val Out int | Broke int Out int | Shielded St
 // the filters that begin with `.[]`, and those that can give back the very value they got
-throughAll = ["add", "flatten", "join", "from_entries", "transpose"]
+fromEntries_ = "from_entries"
+throughAll = ["add", "flatten", "join", fromEntries_, "transpose"]
 handingOn = ["ltrimstr", "rtrimstr", "tostring", "tonumber", "abs"]
 inputUnit = 16777216
 quits = -1
@@ -250,7 +251,7 @@ followed (code, all, value, at, v, s, k) = if isPlaces_ code => followedPlaces (
 followedInto (name, all, value, at, v, s, k) =
     from = valueAt (all, 0)
     if
-        name == "ascii_downcase" || name == "ascii_upcase" => raised (offList (exploded from), s)
+        startsWith (name, "ascii_") => raised (offList (exploded from), s)
         name == "unique" => raised (offList (native1 ("group by", from, wholeList (mapList (itemsIn from, arrOne)))), s)
         name == "unique by" => raised (offList (native1 ("group by", from, valueAt (all, 1))), s)
         name == "scanned" => raised (offList from, s)

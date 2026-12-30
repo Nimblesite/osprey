@@ -90,6 +90,8 @@ mod list_cursors;
 mod local_try;
 #[path = "ir_tests/loop_records.rs"]
 mod loop_records;
+#[path = "ir_tests/loop_tails.rs"]
+mod loop_tails;
 #[path = "ir_tests/lowering_1.rs"]
 mod lowering_1;
 #[path = "ir_tests/lowering_2.rs"]

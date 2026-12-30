@@ -263,6 +263,7 @@ Dart flavor is Dart 3 syntax over Osprey semantics, with no Dart VM and no `pub`
 | Music and audio | [Perception](https://perceptionsynth.studio/) |
 | Proofs | [Formal verification](/docs/proofs/formal-verification/) |
 | Tests, crash search, API docs, profiling | [Testing](/docs/testing/), [hunt](/docs/hunt/), [documentation](/docs/documentation/), [profiling](/docs/profiling/) |
+| Making your own language | [Deezl](/docs/deezl/) |
 | Runnable examples | [`src/osprey/examples/`](https://github.com/Nimblesite/osprey/tree/main/src/osprey/examples), tests in [`src/osprey/tests/`](https://github.com/Nimblesite/osprey/tree/main/src/osprey/tests) |
 | The largest Python-flavor program | [GPT-2](https://github.com/Nimblesite/osprey-ai/tree/main/src/osprey/examples/llms/gpt2/python) |
 

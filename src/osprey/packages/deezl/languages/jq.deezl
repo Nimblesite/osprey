@@ -4,7 +4,7 @@ pipe = syntax "pipe"
 term = syntax "term"
 step = syntax "step"
 solid = syntax "solid"
-loose = syntax "loose"
+openEnd = syntax "openEnd"
 whole = syntax "whole"
 long = syntax "long"
 guarded = syntax "guarded"
@@ -50,9 +50,9 @@ jq = [
     pass term [solid],
     // `?` belongs to the step that it stands behind. Behind anything else it ends what steps can follow
     is solid "maybe" [step, "?"] "maybe_ ({step})",
-    is loose "maybe" [solid, "?"] "maybe_ ({solid})",
-    is loose "maybe whole" [whole, "?"] "maybe_ ({whole})",
-    is loose "maybe again" [loose, "?"] "maybe_ ({loose})",
+    is openEnd "maybe solid" [solid, "?"] "maybe_ ({solid})",
+    is openEnd "maybe whole" [whole, "?"] "maybe_ ({whole})",
+    is openEnd "maybe again" [openEnd, "?"] "maybe_ ({openEnd})",
     is solid "number" [numeral] "constant {numeral quoted}",
     pass solid [words],
     is solid "format" [format, maybe words] "formatted ({format quoted}, [{words:, }])",
@@ -77,13 +77,13 @@ jq = [
     pass worth [term],
     is worth "negative" ["-", worth] "Less ({worth})",
     pass trial [term],
-    pass trial [loose],
+    pass trial [openEnd],
     pass trial [long],
     // what stands before `catch` has no `try` that could take the `catch` for itself
     pass guarded [term],
     pass guarded [whole],
-    is guarded "less" ["-", guarded] "Less ({guarded})",
-    is guarded "try" ["try", called "body" guarded, "catch", called "other" guarded] "Try ({body}) ({other})",
+    is guarded "less guarded" ["-", guarded] "Less ({guarded})",
+    is guarded "try guarded" ["try", called "body" guarded, "catch", called "other" guarded] "Try ({body}) ({other})",
     pass long [whole],
     is long "try" ["try", trial] "Try ({trial}) Nowhere",
     is long "catch" ["try", guarded, "catch", trial] "Try ({guarded}) ({trial})",
@@ -99,7 +99,7 @@ jq = [
     is slot "part computed" ["(", pipe, ")", ":", shape] "Slot ({pipe}) [{shape}]",
     is definition "definition" ["def", called_, maybe (together ["(", row (called "given" (either [called_, variable])) ";", ")"]), ":", pipe, ";"] "Define {line} {name quoted} [{given quoted:, }] ({pipe})",
     pass pipe [term],
-    pass pipe [loose],
+    pass pipe [openEnd],
     pass pipe [long],
     infix pipe "times" ["*", "/", "%"] calc,
     is pipe "less of all" ["-", pipe] "Less ({pipe})",

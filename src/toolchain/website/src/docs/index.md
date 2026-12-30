@@ -41,6 +41,7 @@ One language, written in the syntax you know. Today: **Default** (braces), **ML*
 - **[Profiling](/docs/profiling/)**: find hot functions and lines in VS Code; check for leaks.
 - **[Hunt for bugs](/docs/hunt/)**: find inputs that crash your program.
 - **[Document your modules](/docs/documentation/)**: API references and tested examples from doc comments.
+- **[Deezl](/docs/deezl/)**: define a small language and get a compiler from it to Osprey.
 
 ## Proofs
 

@@ -97,9 +97,7 @@ fn read_near(
     let miss = cg.snapshot_to(&joined);
 
     cg.start_block(&joined);
-    let number = cg.emit_reg(format!(
-        "phi i64 [ {near}, %{hit} ], [ {number}, %{miss} ]"
-    ));
+    let number = cg.emit_reg(format!("phi i64 [ {near}, %{hit} ], [ {number}, %{miss} ]"));
     let message = cg.emit_reg(format!("phi i8* [ null, %{hit} ], [ {message}, %{miss} ]"));
     (number, message)
 }
