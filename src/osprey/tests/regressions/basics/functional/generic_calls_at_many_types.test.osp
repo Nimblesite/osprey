@@ -157,3 +157,29 @@ test("a handler with one use has the type of that use, also from another functio
         check("float", "1.5", halved())
         check("text", "Hello, Eve!", greeted())
 })
+
+/// A call of `itself` gives the lambda back with its type still open, and only
+/// the use of each `let` says it (#1008).
+fn itself(x) = x
+let forFloat = itself(fn(x) => x)
+let forText = itself(fn(x) => x)
+let forList = itself(fn(x) => x)
+fn passed() = {
+    let float = forFloat(1.5)
+    let text = forText("w")
+    let list = forList([1.5])
+    "${float} ${text} ${list}"
+}
+fn answers(own) = {
+    let run = reading("Ada")
+    let first = run(fn() => own)
+    let second = run(fn() => 1.5)
+    "${first} ${second}"
+}
+
+test("a lambda that a generic function gives back has the type of its use", fn() => {
+        check("three types", "1.5 w [1.5]", passed())
+        check("number", "7 1.5", answers(7))
+        check("text", "w 1.5", answers("w"))
+        check("list", "[7] 1.5", answers([7]))
+})
