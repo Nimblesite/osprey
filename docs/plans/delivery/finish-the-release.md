@@ -5,7 +5,7 @@
 The release is stopped: nothing merged, nothing tagged. This page is everything that the agents had left on 30 December 2026. Work goes on locally, top to bottom. Tick an item with its commit, in the same commit.
 
 - **Branch:** `fix/release-blockers`, [PR 970](https://github.com/Nimblesite/osprey/pull/970). All finished work is on it. Code last changed at `ae7c499f`; later commits are only this plan.
-- **Working files:** [handover-files](handover-files/README.md), beside this page. A folder named below without a path is in there. 🛑 **Delete that folder before PR 970 merges:** it holds CPython and shell scripts and old drafts, which `make _repo-rules` and `bash scripts/proof/proof-guard.sh` are expected to refuse. Move what is still needed after the release somewhere else first.
+- **Working files:** [handover-files](handover-files/README.md), beside this page. A folder named below without a path is in there. 🛑 **Delete that folder before PR 970 merges:** it holds CPython and shell scripts and old drafts, which `make _repo-rules` and `bash scripts/proof/proof-guard.sh` refuse: "CI contracts" stays red until it is gone. Move what is still needed after the release somewhere else first.
 - **No CI run has finished on the newest code.** The last finished one, [52679016570](https://github.com/Nimblesite/osprey/actions/runs/52679016570) on `7c31adc6`, had 11 red jobs. Each cause is fixed on the branch, unproven.
 - **Start:** `git switch fix/release-blockers && git fetch --unshallow` if the clone is shallow (the author check needs the whole history), then `make setup build downstream _checkout_examples _runtime`.
 
@@ -55,7 +55,7 @@ The release is stopped: nothing merged, nothing tagged. This page is everything 
   make _mutantkit_verdict
   make _test_mutantkit                                             # planted fakes have to be refused
   ```
-  **Done:** all exit 0. Expected to count: 12 theorems that already did, those three, the eight of `EmittedFlagConstants` and `EmittedFlagConstantsWasm`, and `win_mode_every`. The last nine were never judged with their second breaks.
+  **Done:** all exit 0. Expected to count: 12 theorems that already did, those three, the eight of `EmittedFlagConstants` and `EmittedFlagConstantsWasm`, and `win_mode_every`. Until the verdict says so, those of `EmittedFlagConstants` and `EmittedFlagConstantsWasm` count for nothing. The last nine were never judged with their second breaks.
 - [ ] CI has to show the same: 16 planted fakes refused by name (it did in run 52679016570), and the newest MutantKit fetched on each run [PROOF-GUARD-LATEST].
 - **The rules for signing:** two agents who wrote neither the proof nor its code, each with breaks and words of their own, each committing their own line. ❌ Squash, rewrite or move those commits on the branch. ❌ Stamp a signature: a proof that only repeats the code gets a `# refused:` line, and MutantKit can't see that.
 - **Whoever changes a proof or its code** adds their session to `scripts/proof/proof-guard/authors.txt` in the same push. Issue 992 done as designed touches no signed C code; check it. After a fetch or commit: `rm -rf target/proof/compiled/signatures`, then `bash scripts/proof/check-signatures.sh --authors FILE` prints nothing.
@@ -314,7 +314,7 @@ print(text(await(spawn(deadline: 60) cleaned(5))))
 - Printed: exit 1, with "1 of 2 agents have signed it" for the first two and "no break changes the answer for an ordinary input" for `shift_reached`
 - Should print: exit 0, with all three as COUNTS
 - cc40b760, on this branch, signs all three again. The Auditor ran `check-signatures.sh` on it: all three are good, each with two agents and different breaks. The full verdict on the merged commit still has to run
-- Not judged by the Auditor: the eight theorems of `EmittedFlagConstants` and `EmittedFlagConstantsWasm`, and `win_mode_every`. The next finished run's verdict decides.
+- Not judged by the Auditor: the eight theorems of `EmittedFlagConstants` and `EmittedFlagConstantsWasm`, and `win_mode_every`. Until then they count for nothing. The next finished run's verdict decides.
 
 ### Row 91, low: a note silences another theorem
 
