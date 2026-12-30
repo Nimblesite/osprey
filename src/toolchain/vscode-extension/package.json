@@ -1205,6 +1205,6 @@
     "@azure/msal-node": "^7.1.0",
     "mocha": "$mocha",
     "glob": "^14.0.2",
-    "minimatch": "^11.0.1"
+    "minimatch": "^11.0.25"
   }
 }
