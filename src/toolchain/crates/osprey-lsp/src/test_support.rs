@@ -131,7 +131,26 @@ macro_rules! disk_feature {
 }
 
 disk_feature!(features::definition -> Vec<crate::model::Location>);
-disk_feature!(features::references -> Vec<crate::model::Location>, include_declaration: bool);
+pub(crate) fn references(
+    text: &str,
+    uri: &str,
+    line: u32,
+    character: u32,
+    encoding: lspkit::vfs::PositionEncoding,
+    include_declaration: bool,
+) -> Vec<crate::model::Location> {
+    let vfs = lspkit::vfs::Vfs::new(lspkit::vfs::PositionEncoding::Utf16);
+    let project = crate::project_cache::ProjectCache::default().users_view(uri, &vfs);
+    crate::features::references(
+        text,
+        uri,
+        line,
+        character,
+        encoding,
+        include_declaration,
+        &project,
+    )
+}
 disk_feature!(features::signature_help -> Option<crate::model::SignatureInfo>);
 disk_feature!(hover::hover -> Option<String>);
 disk_feature!(complete::completion -> Vec<crate::model::CompletionItem>);

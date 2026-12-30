@@ -231,7 +231,7 @@ impl OspreyEngine {
                 at.character,
                 self.encoding(),
                 include_declaration,
-                &self.project_cache.view(uri, &self.vfs),
+                &self.project_cache.users_view(uri, &self.vfs),
             )
         }
     }
