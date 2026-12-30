@@ -1,3 +1,0 @@
-type P = { a: int, a: string }
-fn run(p: P) = p.a
-print("x")

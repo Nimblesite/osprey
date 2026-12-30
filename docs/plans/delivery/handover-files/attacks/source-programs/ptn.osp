@@ -1,4 +1,0 @@
-type P = { a: int, b: string }
-fn f(p: { a: int, b: string }) -> string = p.b
-print(f({ b: "k", a: 4096 }))
-print(f(P { a: 1, b: "z" }))

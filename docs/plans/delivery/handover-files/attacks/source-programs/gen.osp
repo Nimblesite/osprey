@@ -1,3 +1,0 @@
-type G<a, a> = { v: a }
-fn f(g: G<int, string>) -> string = g.v
-print(f(G { v: "x" }))

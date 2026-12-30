@@ -1,8 +1,0 @@
-type V = X { a: int } | Y { a: string }
-fn f(v: V) -> string = match v { 
- X { a } => "${a}"
- Y { a } => a
-}
-print(f(X { a: 4096 }))
-print(f(Y { a: "s" }))
-fn acc(v: V) = v.a

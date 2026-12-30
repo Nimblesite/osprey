@@ -1,3 +1,0 @@
-type Success = { value: string }
-fn mk(n: int) -> int = n
-print("${Success { value: "${mk(4)}" }.value}")

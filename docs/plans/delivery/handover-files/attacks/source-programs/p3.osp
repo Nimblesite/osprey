@@ -1,6 +1,0 @@
-type Mine = Success { value: string } | Other
-fn mk(n: int) -> Mine = Success { value: "x${n}" }
-print(match mk(4096) { 
- Success { value } => value
- Other => "o"
-})

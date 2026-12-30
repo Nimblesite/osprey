@@ -1,6 +1,0 @@
-type S = Box { a: int, a: string } | None
-fn get(s: S) -> string = match s { 
- Box { a } => a
- None => "none"
-}
-print(get(Box { a: "hey" }))

@@ -1,7 +1,0 @@
-type P = { a: int, b: int }
-fn f(p: P) = match p {
-  P { a: 1, b } => b
-  { a: 2, .. } => 7
-  _ => 0
-}
-print("${f(P { a: 2, b: 5 })}")

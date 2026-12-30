@@ -1,3 +1,0 @@
-fn id<t>(x: t) -> t = x
-let g = id<{ a: string, a: int }>
-print("x")

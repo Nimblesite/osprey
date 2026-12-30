@@ -1,2 +1,0 @@
-type Fix = { u: fn(Fix) -> int ![] }
-fn go(f: Fix) -> int ![] = f.u(f)

@@ -1,4 +1,0 @@
-type P = { a: int, a: string }
-fn get(p: P) -> string = p.a
-fn make(n: int) -> P = P { a: n }
-print("x")

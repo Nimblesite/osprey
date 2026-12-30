@@ -1,4 +1,0 @@
-type P = { a: int, a: string }
-fn get(p: P) -> string = p.a
-fn show(n: int) -> string = get(P { a: "hello ${n}" })
-print(show(4))

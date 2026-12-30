@@ -1,3 +1,0 @@
-type P = { v: string }
-fn P(v: int) -> int = v
-print("${P(4096)}")

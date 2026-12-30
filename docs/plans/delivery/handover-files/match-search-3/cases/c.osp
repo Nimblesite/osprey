@@ -1,7 +1,0 @@
-type U = Boxed { item: int } | Other { item: int } | Empty
-fn f(p: U) = match p {
-  Boxed { item: 1 } => 1
-  { item: 2, .. } => 7
-  _ => 0
-}
-print("${f(Other { item: 2 })}")

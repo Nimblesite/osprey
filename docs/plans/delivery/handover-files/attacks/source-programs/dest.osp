@@ -1,3 +1,0 @@
-type P = { a: int, b: string }
-fn f(p: P) -> string = match p { { a: x, b: x } => x }
-print(f(P { a: 4096, b: "ok" }))

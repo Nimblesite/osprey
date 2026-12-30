@@ -1,3 +1,0 @@
-type Fix = Roll { u: fn(Fix) -> int }
-fn run(f: Fix) -> int = f.u(f)
-print("${run(Roll { u: run })}")

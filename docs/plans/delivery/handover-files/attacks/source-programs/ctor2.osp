@@ -1,6 +1,0 @@
-type D = L { f: fn(D) -> D } | N
-type E = L { f: fn(D) -> D } | M
-fn go(a: D, b: D) -> D ![] = match a {
- L { f } => f(b)
- N => N
-}

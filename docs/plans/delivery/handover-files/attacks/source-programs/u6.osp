@@ -1,4 +1,0 @@
-type A = { v: int }
-type B = A { v: string } | NoB
-fn mk(n: int) -> A = A { v: n }
-print("${mk(4096).v}")

@@ -1,4 +1,0 @@
-type Pair<a, b> = { v: a, w: b }
-type Two<a> = { v: a, v: int }
-fn mk(n: int) -> Two<string> = Two { v: n }
-print(mk(4096).v)

@@ -1,8 +1,0 @@
-type A = Box { v: int } | NoA
-type B = Box { v: string } | NoB
-fn mk(n: int) -> A = Box { v: n }
-fn show(a: A) -> string = match a {
- Box { v } => "${v}"
- NoA => "none"
-}
-print(show(mk(4096)))

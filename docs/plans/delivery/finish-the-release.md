@@ -5,7 +5,7 @@
 The release is stopped: nothing merged, nothing tagged. This page is everything that the agents had left on 30 December 2026. Work goes on locally, top to bottom. Tick an item with its commit, in the same commit.
 
 - **Branch:** `fix/release-blockers`, [PR 970](https://github.com/Nimblesite/osprey/pull/970). All finished work is on it. Code last changed at `ae7c499f`; later commits are only this plan.
-- **Working files:** [handover-files](handover-files/README.md), beside this page. A folder named below without a path is in there. 🛑 **Delete that folder before PR 970 merges:** it holds CPython and shell scripts and old drafts, which `make _repo-rules` and `bash scripts/proof/proof-guard.sh` refuse: "CI contracts" stays red until it is gone. Move what is still needed after the release somewhere else first.
+- **Working files:** deleted from the branch. A folder named below without a path is in git history: `git show afeea1638:docs/plans/delivery/handover-files/<folder>/<file>`.
 - 🛑 **GitHub starts no job since 30 December 2026, 05:48 UTC:** "your account is locked due to a billing issue". Every job shows as failed within seconds, without a log. The owner has to settle the billing first. The release needs those runners too.
 - **No CI run has finished on the newest code.** The last finished one, [52679016570](https://github.com/Nimblesite/osprey/actions/runs/52679016570) on `7c31adc6`, had 11 red jobs. Each cause is fixed on the branch, unproven.
 - **Start:** `git switch fix/release-blockers && git fetch --unshallow` if the clone is shallow (the author check needs the whole history), then `make setup build downstream _checkout_examples _runtime`.

@@ -1,4 +1,0 @@
-type P = { a: string, a: int }
-fn get(p: P) -> int = p.a
-let p = P { a: 7 }
-print("${get(p)}")

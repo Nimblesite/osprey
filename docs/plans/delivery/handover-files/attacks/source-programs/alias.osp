@@ -1,4 +1,0 @@
-type Q = { a: int, a: string }
-type R = fn({ b: int, b: string }) -> int
-type Pos = Pt(int, int) | Zero
-print("x")

@@ -1,2 +1,0 @@
-fn f(a: string, a: int) -> int = a
-print("${f("x", 7)}")

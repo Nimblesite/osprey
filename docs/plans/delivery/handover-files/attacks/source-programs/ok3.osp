@@ -1,5 +1,0 @@
-type P = { a: int, a: string }
-fn mk(n: int) -> P = P { a: "s${n}" }
-let ps = [mk(1), mk(2)]
-
-print("${mk(1) == mk(1)}")
