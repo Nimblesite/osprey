@@ -112,6 +112,8 @@ const spread = (a: int, b: int, c: int, d: int) =>
 
 `-1` folds to an `int` literal and `-1.5` to a `float` literal at parse time. `-(-9223372036854775808)` overflows like any other negation.
 
+A sign and its digits are read together: a number is accepted exactly when an `int` holds it. The digits `9223372036854775808` are therefore a number only under a minus sign.
+
 ## `ArithFault` — [ARITH-EFFECT-OPS]
 
 ```osprey

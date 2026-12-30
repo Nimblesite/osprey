@@ -72,6 +72,7 @@ This is a specified subset of typed Python annotation notation over Osprey seman
 | `attempt(lambda: e)` | Default `try e`: handles sealed `Arith`, returns `Result<T, ArithFault>`; works in GPU kernels too ([ARITH-CHECKED](0037-ArithmeticEffects.md#try--arith-checked)) |
 | `unwrap_or(r, fallback)` | Default `r ?: fallback`: lazy `match` lowering to `Error { message: _ }` ([ERR-DROP](0007-PatternMatching.md#dropping-a-failure-on-purpose--err-drop)) |
 | `case A() \| B():` | Or-pattern ([PATTERN-OR](0007-PatternMatching.md#or-patterns--pattern-or)); every alternative binds the same names |
+| `match a, b:`, `case a, b:`, `case a,:` | Rejected: a comma makes a tuple in Python, and tuples have no Osprey form here yet |
 | `min(a, b)`, `max(a, b)` | The `min` and `max` builtins ([BUILTIN-MIN-MAX](../runtime/0012-Built-InFunctions.md)); exactly two arguments, no iterable, `key=` or `default=` form. Not implemented yet |
 | `f"{value}"` | Osprey interpolation; no format specifiers, conversions, or debug `=` initially |
 | `len(value)` | Existing constrained `length` builtin |

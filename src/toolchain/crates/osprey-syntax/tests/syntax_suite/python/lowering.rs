@@ -463,3 +463,30 @@ fn recovery_locations_survive_unicode_and_crlf() -> Result<(), String> {
 
 #[path = "typing_matrix.rs"]
 mod typing_matrix;
+
+/// [FLAVOR-PYTHON-EXPRESSIONS] [PATTERN-OR-SYNTAX] [PATTERN-NESTED]
+/// Minus is an anonymous sibling, including inside alternatives and fields.
+#[test]
+fn signed_python_patterns_match_default_literals() {
+    for (default, python) in [
+        ("-1", "-1"),
+        ("-1.5", "- 1.5"),
+        ("-0.0", "-0.0"),
+        ("-9223372036854775808", "-9_223_372_036_854_775_808"),
+        ("-2 | 0 | -1", "-2 | 0 | -1"),
+        ("[-2, 1, -3]", "[-2, 1, -3]"),
+        ("Point(-3, 2)", "Point(-3, 2)"),
+        ("Point { x: -3 }", "Point(x=-3)"),
+        (
+            "[-2, 1, -3]",
+            "[-  # two\n              2, 1, -\n              # three\n              3]",
+        ),
+        ("Point(-3, 2.5)", "Point(- # three\n              3, 2.5)"),
+        ("Point { x: -0.5 }", "Point(x=- # half\n              0.5)"),
+    ] {
+        equal(
+            &format!("fn f(n) = match n {{ {default} => 1 _ => 0 }}\n"),
+            &format!("def f(n):\n    match n:\n        case {python}:\n            return 1\n        case _:\n            return 0\n"),
+        );
+    }
+}

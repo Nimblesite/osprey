@@ -159,13 +159,20 @@ impl Parser<'_> {
             // `-5` matches `-5`, mirroring the Default flavor ([FLAVOR-ML-MATCH]).
             TokKind::Op(op)
                 if op == MINUS_OP
-                    && matches!(self.peek_at(1), TokKind::Int(_) | TokKind::Float(_)) =>
+                    && matches!(
+                        self.peek_at(1),
+                        TokKind::Int(_) | TokKind::IntMinMagnitude | TokKind::Float(_)
+                    ) =>
             {
                 self.advance(); // `-`
                 match self.peek().clone() {
                     TokKind::Int(n) => {
                         self.advance();
                         MlPattern::Int(-n)
+                    }
+                    TokKind::IntMinMagnitude => {
+                        self.advance();
+                        MlPattern::Int(i64::MIN)
                     }
                     TokKind::Float(x) => {
                         self.advance();
@@ -177,6 +184,11 @@ impl Parser<'_> {
             TokKind::Int(n) => {
                 self.advance();
                 MlPattern::Int(n)
+            }
+            TokKind::IntMinMagnitude => {
+                self.error(crate::int_out_of_range(crate::I64_MIN_MAGNITUDE));
+                self.advance();
+                MlPattern::Wildcard
             }
             TokKind::Float(x) => {
                 self.advance();

@@ -1,0 +1,15 @@
+# One wrong step on each line: `name | sed program` on src/toolchain/crates/osprey-syntax/src/literal_math.lean.
+# scripts/proof/source-breaks.sh plants each and LiteralMathProofs.lean has to fail.
+sign dropped (the bug of #984) | s/1 - magnitude - 1 else/magnitude else/
+sign on every number | s/else magnitude$/else 1 - magnitude - 1/
+one off below zero | s/1 - magnitude - 1 else/1 - magnitude else/
+complement instead of negation | s/1 - magnitude - 1 else/1 - magnitude - 2 else/
+least int refused | s/807 \+ 1 else/807 else/
+one past the least int accepted | s/807 \+ 1 else/807 + 2 else/
+one past the largest int accepted | s/else magnitude <= 9223372036854775807/else magnitude <= 9223372036854775807 + 1/
+largest int refused | s/else magnitude <= /else magnitude < /
+zero refused | s/^  if negative then magnitude <=/  if magnitude == 0 then false else if negative then magnitude <=/
+signs swapped in the test | s/^  if negative then magnitude <=/  if !negative then magnitude <=/
+signs swapped in the word | s/^  if negative then 1/  if !negative then 1/
+everything accepted | s/^  if negative then magnitude <=/  if magnitude >= 0 then true else if negative then magnitude <=/
+wrong for one ordinary number | s/^  if negative then 1/  if magnitude == 12345 then 12346 else if negative then 1/

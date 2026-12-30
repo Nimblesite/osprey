@@ -317,7 +317,7 @@ _test_proof_guard:
 # interval rules of `@osprey/bounded`, and the compiler's own C record arithmetic and constant folding ([MATH-CODE-RUST]), and the
 # checked arithmetic of every program ([MATH-CODE-LLVM]). Each imports the file
 # that the shipped code is generated from.
-.PHONY: _test_overwatch_proofs _test_interval_proofs _test_interval_hull_proofs _test_layout_proofs _test_modifier_rules_proofs _test_type_rules_proofs _test_positivity_proofs _test_fold_proofs _test_list_cursor_math_proofs _test_checked_math_proofs _test_exact_arithmetic_proofs _test_divisor_math_proofs _test_compare_code_proofs _test_wide_math_proofs _test_arc_count_proofs _test_list_rules_proofs _test_process_rules_proofs _test_process_table_proofs _test_host_rules_proofs _test_deadline_rules_proofs _test_wait_rules_proofs _test_channel_rules_proofs _test_gpu_fault_rules_proofs
+.PHONY: _test_overwatch_proofs _test_interval_proofs _test_interval_hull_proofs _test_layout_proofs _test_modifier_rules_proofs _test_type_rules_proofs _test_positivity_proofs _test_fold_proofs _test_literal_proofs _test_list_cursor_math_proofs _test_checked_math_proofs _test_exact_arithmetic_proofs _test_divisor_math_proofs _test_compare_code_proofs _test_wide_math_proofs _test_arc_count_proofs _test_list_rules_proofs _test_process_rules_proofs _test_process_table_proofs _test_host_rules_proofs _test_deadline_rules_proofs _test_wait_rules_proofs _test_channel_rules_proofs _test_gpu_fault_rules_proofs
 _test_overwatch_proofs:
 	bash scripts/proof/source-proofs.sh overwatch src/osprey/packages/overwatch/src/score_math.lean ScoreMathProofs.lean
 # The list runtime's ownership and bounds rules: the theorems, 45 wrong rules that each have
@@ -375,6 +375,10 @@ _test_bounded_rules_proofs:
 	bash scripts/proof/source-proofs.sh bounded-rules src/toolchain/crates/osprey-types/src/effect_rows/bounded_rules.lean BoundedRulesProofs.lean Int64Facts.lean
 _test_fold_proofs:
 	bash scripts/proof/source-proofs.sh fold src/toolchain/crates/osprey-types/src/arithmetic/fold_math.lean FoldMathProofs.lean Int64Facts.lean
+# [ARITH-NEG-LITERAL] The number a sign and written digits stand for, and the wrong rules that each have to be refused.
+_test_literal_proofs:
+	bash scripts/proof/source-proofs.sh literal src/toolchain/crates/osprey-syntax/src/literal_math.lean LiteralMathProofs.lean Int64Facts.lean
+	bash scripts/proof/source-breaks.sh literal src/toolchain/crates/osprey-syntax/src/literal_math.lean LiteralMathProofs.lean scripts/proof/literal-breaks.txt
 _test_list_cursor_math_proofs:
 	bash scripts/proof/source-proofs.sh list-cursor-math src/toolchain/crates/osprey-codegen/src/list_cursor/cursor_math.lean ListCursorMathProofs.lean llvm_ops.lean
 _test_checked_math_proofs:
@@ -547,7 +551,7 @@ _test_proof_unicode:
 # Rust is generated from, the generated Rust runs the same inputs, and each answer must be the same; a file of
 # shapes the target must spell without changing their meaning goes through the same check, and a planted change
 # to the generated Rust must fail it. A test of those inputs, not a proof for all inputs.
-RUST_FROM_LEAN := src/toolchain/crates/osprey-types/src/arithmetic/fold_math.lean src/toolchain/crates/osprey-types/src/effect_rows/bounded_rules.lean src/toolchain/crates/osprey-codegen/src/c_struct/layout_math.lean src/toolchain/crates/osprey-codegen/src/arithmetic/divisor_math.lean src/toolchain/crates/osprey-lean/tests/agree_cases.lean
+RUST_FROM_LEAN := src/toolchain/crates/osprey-types/src/arithmetic/fold_math.lean src/toolchain/crates/osprey-syntax/src/literal_math.lean src/toolchain/crates/osprey-types/src/effect_rows/bounded_rules.lean src/toolchain/crates/osprey-codegen/src/c_struct/layout_math.lean src/toolchain/crates/osprey-codegen/src/arithmetic/divisor_math.lean src/toolchain/crates/osprey-lean/tests/agree_cases.lean
 .PHONY: _test_rust_agrees_with_lean
 _test_rust_agrees_with_lean:
 	@for source in $(RUST_FROM_LEAN); do bash scripts/proof/rust-agrees-with-lean.sh "agree-$$(basename $$source .lean)" $$source || exit 1; done

@@ -23,6 +23,8 @@ mod module_equiv;
 mod python;
 #[path = "syntax_suite/scope_syntax.rs"]
 mod scope_syntax;
+#[path = "syntax_suite/signed_numbers.rs"]
+mod signed_numbers;
 #[path = "syntax_suite/typescript.rs"]
 mod typescript;
 #[path = "syntax_suite/typescript_effects.rs"]

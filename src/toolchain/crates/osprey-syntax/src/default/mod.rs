@@ -125,9 +125,7 @@ fn collect_errors(node: Node<'_>, src: &[u8], out: &mut Vec<SyntaxError>) {
         });
     } else if node.kind() == "integer" {
         let text = node.utf8_text(src).unwrap_or_default();
-        let valid = text.parse::<i64>().is_ok()
-            || (text == crate::I64_MIN_MAGNITUDE && is_negative_numeric(node, src));
-        if !valid {
+        if crate::signed_int(is_negative_numeric(node, src), text).is_none() {
             out.push(SyntaxError {
                 message: crate::int_out_of_range(text),
                 position: position_from_point(node.start_position()),
