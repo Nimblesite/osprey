@@ -1,0 +1,13 @@
+--- a/src/osprey/packages/bounded/src/interval_hull.lean
++++ b/src/osprey/packages/bounded/src/interval_hull.lean
+@@ -29,9 +29,7 @@
+ /-- The least `shiftRight` of a number from `aLo` on by a count of the interval. Shifting
+     moves a number toward `0`, or toward `-1` when it is negative. -/
+ def shiftedLow (aLo cLo cHi : Int64) : Int64 :=
+-  if countKnown cLo cHi then
+-    if aLo < 0 then aLo >>> cLo else aLo >>> cHi
+-  else min aLo 0
++  aLo
+ 
+ /-- The greatest `shiftRight` of a number up to `aHi` by a count of the interval. -/
+ def shiftedHigh (aHi cLo cHi : Int64) : Int64 :=

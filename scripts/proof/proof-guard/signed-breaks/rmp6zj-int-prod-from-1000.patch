@@ -1,0 +1,11 @@
+--- a/src/osprey/packages/bounded/src/interval_math.lean
++++ b/src/osprey/packages/bounded/src/interval_math.lean
+@@ -37,7 +37,7 @@
+ 
+ /-- `a * b`, held at the end of `int` that it passes. -/
+ def cappedProduct (a b : Int64) : Int64 :=
+-  if productFits a b then a * b else if (a < 0) == (b < 0) then 9223372036854775807 else -9223372036854775808
++  if a < 1000 && productFits a b then a * b else if (a < 0) == (b < 0) then 9223372036854775807 else -9223372036854775808
+ 
+ /-- The least of four numbers. -/
+ def least (a b c d : Int64) : Int64 := min (min a b) (min c d)
