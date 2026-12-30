@@ -159,6 +159,29 @@ theorem slice_bound_inside (index length : Int64) (n : Nat) :
   · omega
   split <;> omega
 
+/-- The claim above leaves no other slice bound. -/
+private theorem slice_bound_inside_only (bound : Int64 → Int64 → Int64)
+    (claim : ∀ (index length : Int64) (n : Nat),
+      (0 ≤ (bound index length).toInt ∧ (bound index length).toInt ≤ max 0 length.toInt) ∧
+        min index.toInt (min n (max 0 length.toInt)) ≤ (bound index length).toInt ∧
+        (bound index length).toInt ≤ max index.toInt (min n (max 0 length.toInt))) : bound = sliceBound := by
+  funext index length
+  have ⟨⟨lo, hi⟩, _, le0⟩ := claim index length 0
+  have ⟨_, geMax, _⟩ := claim index length (max 0 length.toInt).toNat
+  apply Int64.toInt_inj.mp
+  rw [slice_bound_exact]
+  by_cases neg : index.toInt < 0
+  · rw [if_pos neg]; omega
+  · rw [if_neg neg]
+    by_cases inside : index.toInt ≤ length.toInt
+    · rw [if_pos inside]
+      have ⟨_, geI, leI⟩ := claim index length index.toInt.toNat
+      omega
+    · rw [if_neg inside]
+      by_cases badLen : length.toInt < 0
+      · rw [if_pos badLen]; omega
+      · rw [if_neg badLen]; omega
+
 private theorem concat_cases (sameMade isScalar isFlat : Bool)
     (own offset len cap bLen : Int64) :
     let answer := canConcatFlatInPlace sameMade isScalar isFlat own offset len cap bLen
@@ -210,8 +233,9 @@ private theorem below_range (n : Int64) : 0 ≤ (below n).toInt ∧ (below n).to
     A flat list takes `bLen` more elements in place only for its owner, and then they fit:
     after the last element when the answer is 1, and after moving the elements to the
     start of the buffer when it is 2, which happens only when they don't fit after the last one. The answer is 0, which
-    is "copy", for no other reason. The sums are exact integers, not wrapped words. The last part is the case that a loop of joins
-    lives on: elements that fill the owner's buffer to its last slot go in place, whatever its short lengths are. -/
+    is "copy", for no other reason. The sums are exact integers, not wrapped words. The last two parts are the cases a loop
+    of joins lives on: elements that fill the owner's buffer to its last slot go straight in place (1), and elements that fit
+    only after shifting to index 0 ask to shift (2), whatever the short lengths are. -/
 theorem concat_flat_stays_inside (sameMade isScalar isFlat : Bool)
     (own offset len cap bLen : Int64) :
     let answer := canConcatFlatInPlace sameMade isScalar isFlat own offset len cap bLen
@@ -221,17 +245,21 @@ theorem concat_flat_stays_inside (sameMade isScalar isFlat : Bool)
     (answer = 0 ↔ ¬free) ∧ (answer = 1 ↔ free ∧ offset.toInt + len.toInt + bLen.toInt ≤ cap.toInt) ∧
       (answer = 2 ↔ free ∧ cap.toInt < offset.toInt + len.toInt + bLen.toInt) ∧
       (canConcatFlatInPlace sameMade isScalar isFlat 3 (below offset) (below len)
-          (below offset + below len + (below bLen + 1)) (below bLen + 1) = 1 ↔ (sameMade && isScalar && isFlat) = true) := by
+          (below offset + below len + (below bLen + 1)) (below bLen + 1) = 1 ↔ (sameMade && isScalar && isFlat) = true) ∧
+      (canConcatFlatInPlace sameMade isScalar isFlat 3 (below offset + 1) (below len)
+          (below offset + below len + (below bLen + 1)) (below bLen + 1) = 2 ↔ (sameMade && isScalar && isFlat) = true) := by
   intro answer free
+  have o := below_range offset; have l := below_range len; have b := below_range bLen
+  have more : (below bLen + 1).toInt = (below bLen).toInt + 1 := by
+    rw [toInt_add (by unfold Fits; rw [one_toInt]; omega), one_toInt]
+  have o1 : (below offset + 1).toInt = (below offset).toInt + 1 := by
+    rw [toInt_add (by unfold Fits; rw [one_toInt]; omega), one_toInt]
+  have held : (below offset + below len).toInt = (below offset).toInt + (below len).toInt :=
+    toInt_add (by unfold Fits; omega)
+  have all : (below offset + below len + (below bLen + 1)).toInt = (below offset).toInt + (below len).toInt + ((below bLen).toInt + 1) := by
+    rw [toInt_add (by unfold Fits; omega), held, more]
   have snug : canConcatFlatInPlace sameMade isScalar isFlat 3 (below offset) (below len)
       (below offset + below len + (below bLen + 1)) (below bLen + 1) = 1 ↔ (sameMade && isScalar && isFlat) = true := by
-    have o := below_range offset; have l := below_range len; have b := below_range bLen
-    have more : (below bLen + 1).toInt = (below bLen).toInt + 1 := by
-      rw [toInt_add (by unfold Fits; rw [one_toInt]; omega), one_toInt]
-    have held : (below offset + below len).toInt = (below offset).toInt + (below len).toInt :=
-      toInt_add (by unfold Fits; omega)
-    have all : (below offset + below len + (below bLen + 1)).toInt = (below offset).toInt + (below len).toInt + ((below bLen).toInt + 1) := by
-      rw [toInt_add (by unfold Fits; omega), held, more]
     have ⟨_, taken, first⟩ := concat_cases sameMade isScalar isFlat 3 (below offset) (below len)
       (below offset + below len + (below bLen + 1)) (below bLen + 1)
     rw [all, more] at taken first
@@ -239,14 +267,57 @@ theorem concat_flat_stays_inside (sameMade isScalar isFlat : Bool)
     refine ⟨fun is => ?_, fun flags => ?_⟩
     · have := taken.1 (by rw [is]; decide); exact ⟨⟨this.1, this.2.1⟩, this.2.2.1⟩
     · exact (first (taken.2 ⟨flags.1.1, flags.1.2, flags.2, rfl, by omega, by omega, by omega, by omega, by omega⟩)).2 (by omega)
+  have shift : canConcatFlatInPlace sameMade isScalar isFlat 3 (below offset + 1) (below len)
+      (below offset + below len + (below bLen + 1)) (below bLen + 1) = 2 ↔ (sameMade && isScalar && isFlat) = true := by
+    have ⟨three, taken, first⟩ := concat_cases sameMade isScalar isFlat 3 (below offset + 1) (below len)
+      (below offset + below len + (below bLen + 1)) (below bLen + 1)
+    rw [all, more, o1] at taken first
+    simp only [Bool.and_eq_true]
+    refine ⟨fun is => ?_, fun flags => ?_⟩
+    · have := taken.1 (by rw [is]; decide); exact ⟨⟨this.1, this.2.1⟩, this.2.2.1⟩
+    · have nz := taken.2 ⟨flags.1.1, flags.1.2, flags.2, rfl, by omega, by omega, by omega, by omega, by omega⟩
+      have not1 : canConcatFlatInPlace sameMade isScalar isFlat 3 (below offset + 1) (below len)
+          (below offset + below len + (below bLen + 1)) (below bLen + 1) ≠ 1 := fun is1 => by
+        have := (first nz).1 is1; omega
+      rcases three with h0 | h1 | h2
+      · exact absurd h0 nz
+      · exact absurd h1 not1
+      · exact h2
   suffices (answer = 0 ↔ ¬free) ∧ (answer = 1 ↔ free ∧ offset.toInt + len.toInt + bLen.toInt ≤ cap.toInt) ∧
-      (answer = 2 ↔ free ∧ cap.toInt < offset.toInt + len.toInt + bLen.toInt) from ⟨this.1, this.2.1, this.2.2, snug⟩
+      (answer = 2 ↔ free ∧ cap.toInt < offset.toInt + len.toInt + bLen.toInt) from ⟨this.1, this.2.1, this.2.2, snug, shift⟩
   have ⟨three, taken, first⟩ := concat_cases sameMade isScalar isFlat own offset len cap bLen
   have taken : answer ≠ 0 ↔ free := taken
   have first : answer ≠ 0 → (answer = 1 ↔ offset.toInt + len.toInt + bLen.toInt ≤ cap.toInt) := first
   have three : answer = 0 ∨ answer = 1 ∨ answer = 2 := three
   rw [← taken]
   rcases three with is | is | is <;> rw [is] at first ⊢ <;> simp at first ⊢ <;> omega
+
+/-- The claim above leaves no other flat-concat decision. -/
+private theorem concat_flat_stays_inside_only
+    (decideFn : Bool → Bool → Bool → Int64 → Int64 → Int64 → Int64 → Int64 → Int64)
+    (claim : ∀ (sameMade isScalar isFlat : Bool) (own offset len cap bLen : Int64),
+      let answer := decideFn sameMade isScalar isFlat own offset len cap bLen
+      let free := sameMade = true ∧ isScalar = true ∧ isFlat = true ∧ own = 3 ∧
+        0 < bLen.toInt ∧ 0 ≤ offset.toInt ∧ 0 ≤ len.toInt ∧
+        offset.toInt + len.toInt ≤ cap.toInt ∧ len.toInt + bLen.toInt ≤ cap.toInt
+      (answer = 0 ↔ ¬free) ∧ (answer = 1 ↔ free ∧ offset.toInt + len.toInt + bLen.toInt ≤ cap.toInt) ∧
+        (answer = 2 ↔ free ∧ cap.toInt < offset.toInt + len.toInt + bLen.toInt) ∧
+        (decideFn sameMade isScalar isFlat 3 (below offset) (below len)
+            (below offset + below len + (below bLen + 1)) (below bLen + 1) = 1 ↔ (sameMade && isScalar && isFlat) = true) ∧
+        (decideFn sameMade isScalar isFlat 3 (below offset + 1) (below len)
+            (below offset + below len + (below bLen + 1)) (below bLen + 1) = 2 ↔ (sameMade && isScalar && isFlat) = true)) :
+    decideFn = canConcatFlatInPlace := by
+  funext sameMade isScalar isFlat own offset len cap bLen
+  have ⟨m0, m1, m2, _, _⟩ := claim sameMade isScalar isFlat own offset len cap bLen
+  have ⟨c0, c1, c2, _, _⟩ := concat_flat_stays_inside sameMade isScalar isFlat own offset len cap bLen
+  by_cases free : sameMade = true ∧ isScalar = true ∧ isFlat = true ∧ own = 3 ∧
+      0 < bLen.toInt ∧ 0 ≤ offset.toInt ∧ 0 ≤ len.toInt ∧
+      offset.toInt + len.toInt ≤ cap.toInt ∧ len.toInt + bLen.toInt ≤ cap.toInt
+  · by_cases fits : offset.toInt + len.toInt + bLen.toInt ≤ cap.toInt
+    · exact (m1.2 ⟨free, fits⟩).trans (c1.2 ⟨free, fits⟩).symm
+    · have over : cap.toInt < offset.toInt + len.toInt + bLen.toInt := by omega
+      exact (m2.2 ⟨free, over⟩).trans (c2.2 ⟨free, over⟩).symm
+  · exact (m0.2 free).trans (c0.2 free).symm
 
 /-- If false: an append in place writes past the end of a flat list's memory or into a list that somebody else holds,
     dropping elements in place leaves a list that starts outside its elements or changes what another holder reads, or a
@@ -400,5 +471,87 @@ theorem chunk_run_holds (i length offset tail : Int64) :
     · omega
     · rw [next]; omega
   exact ⟨atj, atStop, begins, fromIs, toIs, by omega, by omega, by omega, by omega, by omega, by omega, by omega⟩
+
+/-- If false: a loop reading a tree list picks a chunk that misses the requested element or misaligns the 32-slot
+    tree leaf, reading wrong elements or past the leaf's end.
+
+    The physical start of the chunk holding `j` is `tail` whenever `tail` is non-negative and `j` falls inside the 32-slot
+    tail window `[tail, tail + 32)`; otherwise it is the unique multiple of 32 closest to `j` toward zero (`start ≤ j < start + 32`
+    for non-negative `j`, `j ≤ start < j + 32` for negative `j`). Holds for every two 64-bit words, with no overflow in `j - tail`. -/
+theorem chunk_start_is_its_block (j tail : Int64) :
+    let s := (chunkStart j tail).toInt
+    if 0 ≤ tail.toInt ∧ tail.toInt ≤ j.toInt ∧ j.toInt < tail.toInt + 32 then
+      s = tail.toInt
+    else
+      s % 32 = 0 ∧
+      ((0 ≤ j.toInt ∧ s ≤ j.toInt ∧ j.toInt < s + 32) ∨
+        (j.toInt < 0 ∧ j.toInt ≤ s ∧ s < j.toInt + 32)) := by
+  intro s
+  have hj := fits j; have ht := fits tail
+  unfold Fits at hj ht
+  have block : (j / branch * branch).toInt = j.toInt.tdiv 32 * 32 := by
+    unfold branch
+    have q : (j / 32).toInt = j.toInt.tdiv 32 := by
+      rw [toInt_div (by rw [leaf]; decide), leaf]
+    have range : -2 ^ 58 ≤ j.toInt.tdiv 32 ∧ j.toInt.tdiv 32 ≤ 2 ^ 58 - 1 := by
+      by_cases sign : 0 ≤ j.toInt
+      · rw [Int.tdiv_eq_ediv_of_nonneg sign]; omega
+      · have := Int.neg_tdiv j.toInt 32
+        have pos : (-j.toInt).tdiv 32 = (-j.toInt) / 32 := Int.tdiv_eq_ediv_of_nonneg (by omega)
+        omega
+    rw [toInt_mul (by unfold Fits; rw [q, leaf]; omega), q, leaf]
+  have aligned : (j.toInt.tdiv 32 * 32) % 32 = 0 ∧
+      ((0 ≤ j.toInt ∧ j.toInt.tdiv 32 * 32 ≤ j.toInt ∧ j.toInt < j.toInt.tdiv 32 * 32 + 32) ∨
+        (j.toInt < 0 ∧ j.toInt ≤ j.toInt.tdiv 32 * 32 ∧ j.toInt.tdiv 32 * 32 < j.toInt + 32)) := by
+    refine ⟨Int.mul_emod_left _ 32, ?_⟩
+    by_cases sign : 0 ≤ j.toInt
+    · left; rw [Int.tdiv_eq_ediv_of_nonneg sign]; omega
+    · right
+      have := Int.neg_tdiv j.toInt 32
+      have pos : (-j.toInt).tdiv 32 = (-j.toInt) / 32 := Int.tdiv_eq_ediv_of_nonneg (by omega)
+      omega
+  have val : (chunkStart j tail).toInt =
+      if 0 ≤ tail.toInt ∧ tail.toInt ≤ j.toInt ∧ j.toInt < tail.toInt + 32 then tail.toInt else j.toInt.tdiv 32 * 32 := by
+    unfold chunkStart
+    split
+    · rename_i below; rw [Int64.lt_iff_toInt_lt, zero_toInt] at below
+      rw [block, if_neg (by omega)]
+    rename_i tailNonneg
+    rw [Int64.lt_iff_toInt_lt, zero_toInt] at tailNonneg
+    split
+    · rename_i before; rw [Int64.lt_iff_toInt_lt] at before
+      rw [block, if_neg (by omega)]
+    rename_i past
+    rw [Int64.lt_iff_toInt_lt] at past
+    have gap : (j - tail).toInt = j.toInt - tail.toInt := toInt_sub (by unfold Fits; omega)
+    split <;> rename_i near <;> rw [Int64.lt_iff_toInt_lt, gap, show branch.toInt = 32 from leaf] at near
+    · rw [if_pos (by omega)]
+    · rw [block, if_neg (by omega)]
+  dsimp only [s]
+  rw [val]
+  split
+  · rfl
+  · exact aligned
+
+/-- The claim above leaves no other chunk start. -/
+private theorem chunk_start_is_its_block_only (startFn : Int64 → Int64 → Int64)
+    (claim : ∀ j tail : Int64,
+      let s := (startFn j tail).toInt
+      if 0 ≤ tail.toInt ∧ tail.toInt ≤ j.toInt ∧ j.toInt < tail.toInt + 32 then
+        s = tail.toInt
+      else
+        s % 32 = 0 ∧
+        ((0 ≤ j.toInt ∧ s ≤ j.toInt ∧ j.toInt < s + 32) ∨
+          (j.toInt < 0 ∧ j.toInt ≤ s ∧ s < j.toInt + 32))) : startFn = chunkStart := by
+  funext j tail
+  have m := claim j tail
+  have c := chunk_start_is_its_block j tail
+  dsimp only at m c
+  apply Int64.toInt_inj.mp
+  split at m <;> split at c
+  · exact m.trans c.symm
+  · contradiction
+  · contradiction
+  · omega
 
 end runtime.ListRulesProofs

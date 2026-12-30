@@ -640,4 +640,97 @@ theorem every_slot_inside_table (number : Int64) :
       simp only [claimSlot, spent]
       exact slot_number real
 
+/-- If false: spawning processes wraps the handle counter past `Int64.maxValue` into a negative number, stops advancing
+    while valid handles remain, or advances a spent or non-positive counter.
+
+    One round of a claim advances `next` by exact unbounded `+ 1` when `1 ≤ next < 2^63 - 1`, and leaves it unchanged
+    otherwise, so the counter never overflows into negative handle numbers. -/
+theorem claim_next_steps_without_wrap (next : Int64) :
+    (claimNext next).toInt =
+      if 1 ≤ next.toInt ∧ next.toInt < 2 ^ 63 - 1 then next.toInt + 1 else next.toInt := by
+  unfold claimNext
+  cases spent : handlesSpent next with
+  | true =>
+    have bad := (spent_iff next).mp spent
+    simp only [↓reduceIte]
+    rw [if_neg (by omega)]
+  | false =>
+    have ok := after spent
+    have good : ¬ (next.toInt < 1 ∨ 2 ^ 63 - 1 ≤ next.toInt) := fun bad => by
+      have yes := (spent_iff next).mpr bad
+      rw [spent] at yes
+      exact absurd yes (by decide)
+    simp only [Bool.false_eq_true, ↓reduceIte]
+    rw [if_pos (by omega)]
+    exact ok.2
+
+/-- If false: a claim hands out a handle while its slot is occupied, returns a negative or zero handle as pending, or
+    reports a valid handle when the counter is spent or non-positive.
+
+    `claimAnswer` returns `-2` when `next` is outside `[1, 2^63 - 2]`, `next` when the slot is free (`occupant = 0`),
+    and `0` when the slot is taken; `claimPending` keeps positive issued handles and clears `-2` and `0` to `0`. -/
+theorem claim_answer_and_pending (next occupant : Int64) :
+    (claimAnswer next occupant).toInt =
+      (if 1 ≤ next.toInt ∧ next.toInt < 2 ^ 63 - 1 then
+        if occupant.toInt = 0 then next.toInt else 0
+      else -2) ∧
+    (claimPending next occupant).toInt = max 0 (claimAnswer next occupant).toInt := by
+  have ans : (claimAnswer next occupant).toInt =
+      if 1 ≤ next.toInt ∧ next.toInt < 2 ^ 63 - 1 then
+        if occupant.toInt = 0 then next.toInt else 0
+      else -2 := by
+    unfold claimAnswer
+    cases spent : handlesSpent next with
+    | true =>
+      have bad := (spent_iff next).mp spent
+      simp only [↓reduceIte]
+      rw [if_neg (by omega)]; decide
+    | false =>
+      have good : ¬ (next.toInt < 1 ∨ 2 ^ 63 - 1 ≤ next.toInt) := fun bad => by
+        have yes := (spent_iff next).mpr bad
+        rw [spent] at yes
+        exact absurd yes (by decide)
+      simp only [Bool.false_eq_true, ↓reduceIte]
+      rw [if_pos (show 1 ≤ next.toInt ∧ next.toInt < 2 ^ 63 - 1 by omega)]
+      by_cases free : occupant.toInt = 0
+      · have h0 : occupant = 0 := Int64.toInt_inj.mp (by rw [free, zero_toInt])
+        simp [slotFree, h0, free]
+      · have h0 : occupant ≠ 0 := fun h => free (by rw [h, zero_toInt])
+        simp [slotFree, h0, free, zero_toInt]
+  refine ⟨ans, ?_⟩
+  unfold claimPending
+  dsimp only
+  split <;> rename_i pos
+  · have hpos := (real_iff _).mp pos
+    omega
+  · have hneg : ¬ (1 ≤ (claimAnswer next occupant).toInt) := fun h => pos ((real_iff _).mpr h)
+    rw [zero_toInt]
+    omega
+
+/-- If false: a handle lookup reads the wrong slot in the 1000-entry table, treats zero or negative numbers as live,
+    or accepts a recycled slot whose occupant has a different handle number.
+
+    `handleLive` is true iff `wanted ≥ 1` and the cell at `wanted % 1000` holds `wanted` itself. -/
+theorem handle_live_at_cell (table : Table) (wanted : Int64) :
+    (handleLive table wanted = true ↔ 1 ≤ wanted.toInt ∧ table.holds (cell wanted) = wanted) ∧
+    handleLive { table with holds := fun s => if s == cell wanted then wanted else 0 } wanted = decide (1 ≤ wanted.toInt) := by
+  have main : ∀ t : Table, handleLive t wanted = true ↔ 1 ≤ wanted.toInt ∧ t.holds (cell wanted) = wanted := fun t => by
+    rw [live_iff]
+    by_cases real : 1 ≤ wanted.toInt
+    · rw [slot_of real, cell_of real]
+    · simp [real]
+  refine ⟨main table, ?_⟩
+  apply Bool.eq_iff_iff.mpr
+  rw [main, decide_eq_true_eq]
+  simp only [beq_self_eq_true, ↓reduceIte, and_true]
+
+/-- The claim above leaves no other lookup function. -/
+private theorem handle_live_at_cell_only (live : Table → Int64 → Bool)
+    (claim : ∀ (table : Table) (wanted : Int64),
+      (live table wanted = true ↔ 1 ≤ wanted.toInt ∧ table.holds (cell wanted) = wanted) ∧
+      live { table with holds := fun s => if s == cell wanted then wanted else 0 } wanted = decide (1 ≤ wanted.toInt)) :
+    live = handleLive := by
+  funext table wanted
+  exact Bool.eq_iff_iff.mpr ((claim table wanted).1.trans (handle_live_at_cell table wanted).1.symm)
+
 end runtime.ProcessTableProofs
