@@ -32,7 +32,6 @@ open n =
     finally
         slow "open"
 
-divides : (int, int) -> Result<int, ArithFault>
 divides (n, by) =
     try
         intDiv (n, by)
@@ -77,7 +76,7 @@ stops now =
         finally => slow "handle"
     if now => perform Stop.stop "early" else "went on"
 
-hears n =
+hears (n : int) =
     handle Trail
         note m => say "<${m}>"
         finally => slow "hears"
@@ -89,13 +88,45 @@ within n =
         note m => say "[${m}]"
     typed n
 
+stopsWithin now =
+    handle Stop
+        stop _why => Success(value = 0)
+        finally => say "stopped within"
+    if now => perform Stop.stop "early" else typed 3
+
+returns n =
+    handle Stop
+        stop _why => "stopped"
+        return _r =>
+            sleep 300
+            "returned"
+    ready = typed n
+    ready
+
 applied n =
     run = \m => typed m
     run n
 
+(** The answer of a fiber that returned 4 in time. *)
+kept () = "in time Success(4)"
+
 within200 work = text (await (spawn (deadline: 200) (work ())))
 
-tooSlow n =
+callsTyped : (int -> Result<int, ArithFault>) -> Result<int, ArithFault>
+callsTyped work = work 4
+
+type Job =
+    work : int -> Result<int, ArithFault>
+
+runs (job : Job) = job.work 8
+
+worksOnValue : (int -> Result<int, ArithFault>) -> Result<int, ArithFault>
+worksOnValue work =
+    ready = work 4
+    sleep 300
+    ready
+
+tooSlow (n : int) =
     try
         sleep 300
         n
@@ -128,6 +159,12 @@ matched n =
             value
         Error _ => 0
 
+matchedInHandle n =
+    handle Stop
+        stop _why => 0
+        finally => say "around"
+    matched n
+
 clauses now =
     handle Stop
         stop _why =>
@@ -150,7 +187,13 @@ checkTry () =
     expect (text (await (spawn (deadline: 200) (typed 5)))) "in time Success(5)"
     expect (text (await (spawn (deadline: 200) (open "text")))) "in time Success(text)"
     expect (text (await (spawn (deadline: 200) (open [1, 2])))) "in time Success([1, 2])"
-    expect trail "typed;open;open;"
+    here = spawn (deadline: 200)
+        try
+            6
+        finally
+            slow "here"
+    expect (text (await here)) "in time Success(6)"
+    expect trail "typed;open;open;here;"
 
 checkNested () =
     mut trail = ""
@@ -188,7 +231,17 @@ checkValues () =
         note m =>
             trail := "${trail}${m};"
     expect (within200 (\() => typed 1)) "in time Success(1)"
-    expect trail "typed;"
+    expect (within200 (\() =>
+        try
+            2
+        finally
+            slow "lambda")) "in time Success(2)"
+    expect (text (await (spawn (deadline: 200) (runs (Job (work = typed)))))) "in time Success(8)"
+    expect (text (await (spawn (deadline: 200) (callsTyped typed)))) (kept ())
+    expect (text (await (spawn (deadline: 200) (callsTyped (\n => typed n))))) (kept ())
+    expect (text (await (spawn (deadline: 200) (worksOnValue typed)))) "late"
+    expect (text (await (spawn (deadline: 200) (worksOnValue (\n => typed n))))) "late"
+    expect trail "typed;lambda;typed;typed;typed;typed;typed;"
 
 checkHandle () =
     mut trail = ""
@@ -199,9 +252,11 @@ checkHandle () =
     expect (text (await (spawn (deadline: 200) (stops false)))) "in time went on"
     expect (text (await (spawn (deadline: 200) (hears 8)))) "in time 8"
     expect (text (await (spawn (deadline: 200) (within 9)))) "in time Success(9)"
+    expect (text (await (spawn (deadline: 200) (stopsWithin false)))) "in time Success(3)"
+    expect (text (await (spawn (deadline: 200) (stopsWithin true)))) "in time Success(0)"
     expect (text (await (spawn (deadline: 200) (clauses true)))) "in time Success(0)"
-    expect (text (await (spawn (deadline: 200) (clauses false)))) "in time Success(4)"
-    expect trail "handle;handle;<8>;hears;[typed];arm;return;"
+    expect (text (await (spawn (deadline: 200) (clauses false)))) (kept ())
+    expect trail "handle;handle;<8>;hears;[typed];typed;stopped within;stopped within;arm;return;"
 
 checkLate () =
     mut trail = ""
@@ -211,8 +266,10 @@ checkLate () =
     expect (text (await (spawn (deadline: 200) (tooSlow 5)))) "late"
     expect (text (await (spawn (deadline: 200) (worksOn 5)))) "late"
     expect (text (await (spawn (deadline: 200) (inHandle 5)))) "late"
+    expect (text (await (spawn (deadline: 200) (returns 5)))) "late"
     expect (text (await (spawn (deadline: 200) (matched 5)))) "late"
-    expect trail "too slow;typed;typed;handle;matched;"
+    expect (text (await (spawn (deadline: 200) (matchedInHandle 5)))) "late"
+    expect trail "too slow;typed;typed;handle;typed;matched;matched;around;"
 
 test "a result that a try has ready survives its finally" checkTry
 test "it survives two of them" checkNested

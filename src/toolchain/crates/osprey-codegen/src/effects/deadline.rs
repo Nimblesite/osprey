@@ -23,6 +23,10 @@ struct Reach {
     /// It has a `finally`, or calls a function value, which may have one.
     asks: bool,
     calls: HashSet<String>,
+    /// The functions whose result it calls, after how many argument groups.
+    curried: Vec<(String, usize)>,
+    /// How many lambdas the body is, one inside the other: `f a b c` is two.
+    lambdas: usize,
 }
 
 /// Scan `program` once before emitting functions: detect any `spawn(deadline: …)`
@@ -41,18 +45,29 @@ pub(crate) fn record_deadlines(cg: &mut Codegen, program: &Program) {
     for stmt in &program.statements {
         collect_functions(stmt, &mut functions);
     }
-    // Any other name that is called is a parameter's or a local's.
-    let known: HashSet<String> = functions.keys().cloned().collect();
+    let known: HashMap<String, usize> = functions
+        .iter()
+        .map(|(name, reach)| (name.clone(), reach.lambdas))
+        .collect();
     for reach in functions.values_mut() {
-        reach.asks |= reach.calls.iter().any(|name| {
-            !known.contains(name) && osprey_types::builtin_function_type(name).is_none()
-        });
+        reach.asks |= calls_a_value(reach, &known);
     }
     cg.abort_mod.blocking_fns = reaching(&functions, |reach| reach.blocks);
     cg.abort_mod.asking_fns = reaching(&functions, |reach| reach.asks);
 }
 
 type Functions = HashMap<String, Reach>;
+
+/// Whether `reach` calls a function value that comes from elsewhere. A name that no
+/// function has is a parameter's or a local's. The lambdas that a curried function
+/// consists of are its own code [FLAVOR-ML-CURRY].
+fn calls_a_value(reach: &Reach, known: &HashMap<String, usize>) -> bool {
+    let unknown = |name: &str| {
+        !known.contains_key(name) && osprey_types::builtin_function_type(name).is_none()
+    };
+    let past = |(name, groups): &(String, usize)| known.get(name).is_none_or(|own| own < groups);
+    reach.calls.iter().any(|name| unknown(name)) || reach.curried.iter().any(past)
+}
 
 /// The functions that do what `does` asks, themselves or through one they call.
 fn reaching(functions: &Functions, does: impl Fn(&Reach) -> bool) -> HashSet<String> {
@@ -142,21 +157,33 @@ fn collect_functions(stmt: &Stmt, functions: &mut Functions) {
 }
 
 fn reach_of(parameters: &[osprey_ast::Parameter], body: &Expr) -> Reach {
-    let mut reach = Reach::default();
+    let mut reach = Reach {
+        lambdas: lambdas(body),
+        ..Reach::default()
+    };
     scan(AstNode::Expression(body), &mut reach);
     let mut given = parameters.iter();
     reach.asks |= given.any(|one| reach.calls.contains(&one.name));
     reach
 }
 
+fn lambdas(body: &Expr) -> usize {
+    match body {
+        Expr::Lambda { body, .. } => 1 + lambdas(body),
+        _ => 0,
+    }
+}
+
 fn scan(node: AstNode<'_>, reach: &mut Reach) {
     if let AstNode::Expression(expr) = node {
         reach.blocks |= blocks(expr);
         reach.asks |= asks(expr);
-        if let Expr::Call { function, .. } = expr
-            && let Expr::Identifier(name) = crate::expr::unapplied(function)
-        {
-            let _ = reach.calls.insert(name.clone());
+        if let Expr::Call { function, .. } = expr {
+            match crate::curry::applied(function) {
+                Some((name, 0)) => drop(reach.calls.insert(name.to_owned())),
+                Some((name, groups)) => reach.curried.push((name.to_owned(), groups)),
+                None => reach.asks = true,
+            }
         }
     }
     node.for_each_child(|child| scan(child, reach));
@@ -173,14 +200,11 @@ const fn blocks(expr: &Expr) -> bool {
     )
 }
 
-/// Whether `expr` has a `finally`, or calls what no name says.
-fn asks(expr: &Expr) -> bool {
+/// Whether `expr` has a `finally`, or calls a method.
+const fn asks(expr: &Expr) -> bool {
     match expr {
         Expr::Handler { finally, .. } => finally.is_some(),
         Expr::MethodCall { .. } => true,
-        Expr::Call { function, .. } => {
-            !matches!(crate::expr::unapplied(function), Expr::Identifier(_))
-        }
         _ => false,
     }
 }

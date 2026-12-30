@@ -54,6 +54,12 @@ pub(crate) fn try_spine(
     })
 }
 
+/// The bare name that a callee's application spine starts at, and how many
+/// argument groups it already has.
+pub(crate) fn applied(callee: &Expr) -> Option<(&str, usize)> {
+    spine(callee).map(|spine| (spine.head, spine.groups.len()))
+}
+
 /// Flatten an application spine into its head identifier and argument groups,
 /// outermost group last. `None` when the head is not a bare name.
 fn spine(expr: &Expr) -> Option<Spine<'_>> {

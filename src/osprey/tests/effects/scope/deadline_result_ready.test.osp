@@ -20,7 +20,7 @@ fn text(r) = match r {
 
 fn typed(n) -> Result<int, ArithFault> = try { n } finally { slow("typed") }
 fn open(n) = try { n } finally { slow("open") }
-fn divides(n, by: int) = try { intDiv(n, by) } finally { slow("divides") }
+fn divides(n, by) = try { intDiv(n, by) } finally { slow("divides") }
 fn outer(n) = try { typed(n) } finally { say("outer") }
 fn both(n) = try { divides(n, 0) } finally { slow("both") }
 
@@ -160,7 +160,8 @@ fn checkTry() = {
     expect(text(await(spawn(deadline: 200) typed(5))), "in time Success(5)")
     expect(text(await(spawn(deadline: 200) open("text"))), "in time Success(text)")
     expect(text(await(spawn(deadline: 200) open([1, 2]))), "in time Success([1, 2])")
-    expect(text(await(spawn(deadline: 200) try { 6 } finally { slow("here") })), "in time Success(6)")
+    let here = spawn(deadline: 200) try { 6 } finally { slow("here") }
+    expect(text(await(here)), "in time Success(6)")
     expect(trail, "typed;open;open;here;")
 }
 

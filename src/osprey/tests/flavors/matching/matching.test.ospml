@@ -391,17 +391,23 @@ test ("or-pattern bindings follow order, scope and closures", orBindingCase)
 (** [PATTERN-LITERAL-SIGN] A minus sign belongs to the number, wherever a pattern
     can hold one. Every negative pattern stands beside its positive twin. *)
 signedInt n = match n
-    1 => "one"
-    -1 => "minus one"
-    0 => "zero"
     -9223372036854775808 => "least"
     9223372036854775807 => "most"
+    1 => "one"
+    0 => "zero"
+    _ => signedRest n
+signedRest n = match n
+    -1 => "minus one"
     2 | 3 | 5 => "2 3 5"
+    _ => signedLast n
+signedLast n = match n
     -2 | -3 | 7 => "-2 -3 7"
     _ => "other"
 signedFloat x = match x
     -0.0 => "zero"
     1.5 | 2.25 => "up"
+    _ => signedFloatRest x
+signedFloatRest x = match x
     -1.5 | -2.25 => "down"
     _ => "other"
 
