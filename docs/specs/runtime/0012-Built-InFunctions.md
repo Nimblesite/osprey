@@ -99,6 +99,8 @@ n =
 
 **[BUILTIN-INPUT-PIECES]** Reading a line from a file, or from a pipe on Linux, takes a few system calls and not one for each byte. A terminal, and a pipe on other systems, is still read byte by byte, because bytes read too far could not be given back.
 
+**[BUILTIN-INPUT-SHARED]** Fibers may call `input()` at the same time. Each line goes to one of them, whole, and none is lost or split. Which fiber gets which line is not fixed.
+
 ### `args() -> List<string>` — [BUILTIN-PROCESS-ARGS]
 Returns the program's command-line arguments in order, without the program
 name. A program started with no arguments gets `[]`. A compiled binary reads

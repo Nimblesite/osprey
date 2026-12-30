@@ -1,6 +1,9 @@
 // `input()` takes one line and leaves every byte behind it where it was, for a
 // key read or a child process that comes next, and does not pay one system
 // call for each byte of a file or a pipe. Tests [BUILTIN-INPUT-PIECES] (#927).
+#include <pthread.h>
+#include <stdatomic.h>
+#include <stdbool.h>
 #include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -101,6 +104,46 @@ static void check_lines(const Text *text, int is_pipe) {
   CHECK(osp_input() == NULL);
 }
 
+#define READERS 4
+#define SHARED_LINES 3000
+#define SHARED_WIDTH 12
+
+// How often each line was read, and in the last place how often one was read that no line is.
+static atomic_int times_read[SHARED_LINES + 1];
+
+static void *take_lines(void *unused) {
+  (void)unused;
+  for (char *line = osp_input(); line != NULL; line = osp_input()) {
+    char *rest = NULL;
+    long number = strtol(line, &rest, 10);
+    bool whole = rest == line + 5 && strcmp(rest, "-shared") == 0 && number >= 0 && number < SHARED_LINES;
+    atomic_fetch_add(&times_read[whole ? number : SHARED_LINES], 1);
+    free(line);
+  }
+  return NULL;
+}
+
+// Fibers are threads: each line goes to one of them, whole, and none is lost [BUILTIN-INPUT-SHARED].
+static void t_readers_at_once_take_whole_lines(void) {
+  static Text text;
+  char row[32];
+  text.length = 0;
+  for (int i = 0; i < SHARED_LINES; i++) {
+    CHECK(snprintf(row, sizeof row, "%05d-shared\n", i) == SHARED_WIDTH + 1);
+    memcpy(text.bytes + text.length, row, SHARED_WIDTH + 1);
+    text.length += SHARED_WIDTH + 1;
+  }
+  for (int is_pipe = 0; is_pipe < 2; is_pipe++) {
+    pthread_t readers[READERS];
+    for (int i = 0; i <= SHARED_LINES; i++) atomic_store(&times_read[i], 0);
+    take_over_stdin(is_pipe ? pipe_of(&text) : file_of(&text));
+    for (int i = 0; i < READERS; i++) CHECK(pthread_create(&readers[i], NULL, take_lines, NULL) == 0);
+    for (int i = 0; i < READERS; i++) CHECK(pthread_join(readers[i], NULL) == 0);
+    for (int i = 0; i < SHARED_LINES; i++) CHECK(atomic_load(&times_read[i]) == 1);
+    CHECK(atomic_load(&times_read[SHARED_LINES]) == 0);
+  }
+}
+
 #ifdef __linux__
 // The read system calls this process has made.
 static long reads_so_far(void) {
@@ -146,6 +189,7 @@ void t_stdin_lines(void) {
     take_over_stdin(pipe_of(&text));
     check_lines(&text, 1);
   }
+  t_readers_at_once_take_whole_lines();
 #ifdef __linux__
   t_reads_are_counted_by_line_not_by_byte();
 #endif

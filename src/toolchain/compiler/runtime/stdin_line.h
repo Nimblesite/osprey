@@ -6,7 +6,8 @@
 // Reading one byte per system call keeps that promise and costs one call for
 // every byte. A file can give back what it was read too far, and Linux can copy
 // what waits in a pipe without taking it, so both are read in pieces that stop
-// at the newline. Implements [BUILTIN-INPUT-PIECES].
+// at the newline. `osp_input`, the only caller, lets in one thread at a time.
+// Implements [BUILTIN-INPUT-PIECES].
 #ifndef OSP_STDIN_LINE_H
 #define OSP_STDIN_LINE_H
 
@@ -41,12 +42,9 @@ static ssize_t file_piece(unsigned char *into, size_t room) {
 }
 
 #ifdef __linux__
-#include <stdatomic.h>
-
 // The pipe that copies go through, opened at the first use and kept, since
 // opening one for every line costs more than the copies. -1 until then.
 static int copy_ends[2] = {-1, -1};
-static atomic_flag copying = ATOMIC_FLAG_INIT;
 
 // Copies up to `room` waiting bytes into `into` and leaves them in standard
 // input. 0 at end-of-file, -2 when no copy can be made.
@@ -61,11 +59,9 @@ static ssize_t copy_waiting(unsigned char *into, size_t room) {
 }
 
 // A pipe: copy what waits, find the newline in the copy, and take only that
-// much from the pipe itself. A second reader at the same time reads bytes.
+// much from the pipe itself.
 static ssize_t pipe_piece(unsigned char *into, size_t room) {
-  if (atomic_flag_test_and_set(&copying)) return -2;
   ssize_t seen = copy_waiting(into, room);
-  atomic_flag_clear(&copying);
   return seen <= 0 ? seen : read_again(STDIN_FILENO, into, through_newline(into, (size_t)seen));
 }
 #else
