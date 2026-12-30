@@ -15,8 +15,8 @@ import layout_math
 
   Stated: rounding an offset up lands on the least multiple of the alignment that is not below
   the offset, the end of a field is the offset plus the size, and each "fits" test is true exactly
-  when the true answer is a 64-bit word. Where a test is false, the function's answer has wrapped
-  modulo `2 ^ 64`. For an alignment of `0` the padding is `0` and nothing is said about multiples.
+  when the true answer is a 64-bit word. Where a test is false, the function's answer lacks exactly
+  `2 ^ 64`. For an alignment of `0` the padding is `0` and nothing is said about multiples.
 
   Not proved here:
   - that the compiler asks the "fits" test before it uses an answer, and refuses the record when
@@ -93,14 +93,6 @@ private theorem alignedFits_iff (offset align : UInt64) :
   unfold alignedFits
   rw [decide_eq_true_iff, sum_fits, padding_exact]
 
--- WEAK: stays true when `alignedFits` always answers false.
--- WEAK: it only repeats the code.
-/-- When it fits, `aligned` is the offset plus the true padding: nothing wrapped. -/
-private theorem aligned_exact {offset align : UInt64} (fits : alignedFits offset align = true) :
-    (aligned offset align).toNat = offset.toNat + skip offset.toNat align.toNat := by
-  unfold aligned
-  rw [sum_exact (by rw [padding_exact]; exact (alignedFits_iff offset align).mp fits), padding_exact]
-
 /-- The true rounded offset is a multiple of the alignment. -/
 private theorem skip_lands (n : Nat) {a : Nat} (real : 1 ≤ a) : (n + skip n a) % a = 0 := by
   unfold skip
@@ -137,17 +129,15 @@ private theorem skip_least {n a m : Nat} (multiple : m % a = 0) (after : n ≤ m
       rw [Nat.mul_succ] at this
       omega
 
-/-- What the compiler gets from `align_up`: an offset exactly when a 64-bit word holds the least multiple of the alignment that
-    is not below the given one, and the answer is that multiple exactly then: the
-    only one from there on that is nearer than one alignment. An alignment of 0 counts as 1: every offset is aligned already.
+/-- What the compiler gets from `align_up`: the least multiple of the alignment that is not below the offset. A 64-bit word can be too
+    small for it: then, and only then, `alignedFits` is false, and the answer lacks the `2 ^ 64` that no word holds. An alignment of 0
+    counts as 1: every offset is aligned already.
     If this is false: Osprey puts a C struct field at another offset than the C compiler does, so a value passed to C is read
     from the wrong bytes, or a record that fits is refused. -/
 theorem aligned_is_the_least_multiple (offset align : UInt64) :
     let unit := max 1 align.toNat
     let least := (offset.toNat + unit - 1) / unit * unit
-    (alignedFits offset align = true ↔ least < 2 ^ 64) ∧
-      ((aligned offset align).toNat % unit = 0 ∧ offset.toNat ≤ (aligned offset align).toNat ∧
-          (aligned offset align).toNat < offset.toNat + unit ↔ least < 2 ^ 64) := by
+    (aligned offset align).toNat + (if alignedFits offset align then 0 else 2 ^ 64) = least := by
   intro unit least
   have real : 1 ≤ unit := Nat.le_max_left ..
   have none : skip offset.toNat align.toNat = skip offset.toNat unit := by
@@ -171,17 +161,15 @@ theorem aligned_is_the_least_multiple (offset align : UInt64) :
   have near : least < offset.toNat + unit := by
     have := Nat.div_mul_le_self (offset.toNat + unit - 1) unit
     omega
-  rw [alignedFits_iff, none, ← same]
-  refine ⟨Iff.rfl, ?_⟩
-  by_cases fits : least < 2 ^ 64
-  · have fits' := (alignedFits_iff offset align).mpr (none ▸ same ▸ fits)
-    rw [aligned_exact fits', none, lands, ← same]
-    exact ⟨fun _ => fits, fun _ => ⟨rfl, by omega, near⟩⟩
-  · refine ⟨fun ⟨_, after, _⟩ => absurd after ?_, fun yes => absurd yes fits⟩
-    have := offset.toNat_lt; have := align.toNat_lt
-    unfold aligned
-    rw [UInt64.toNat_add, padding_exact, none, ← same]
-    omega
+  have fits := alignedFits_iff offset align
+  rw [none, ← same] at fits
+  have word : (aligned offset align).toNat = least % 2 ^ 64 := by
+    unfold aligned; rw [UInt64.toNat_add, padding_exact, none, ← same]
+  have := offset.toNat_lt; have := align.toNat_lt
+  rw [word]
+  by_cases held : least < 2 ^ 64
+  · rw [if_pos (fits.mpr held)]; exact Nat.mod_eq_of_lt held
+  · rw [if_neg (fun yes => held (fits.mp yes))]; omega
 
 /-- `endFits` is true exactly when the end of the field is a 64-bit word.
     If this is false: a C record whose size wraps past 64 bits is accepted, and memory past the record is read or written. -/
@@ -189,18 +177,18 @@ private theorem endFits_iff (offset size : UInt64) :
     endFits offset size = true ↔ offset.toNat + size.toNat < 2 ^ 64 := by
   unfold endFits; rw [decide_eq_true_iff, sum_fits]
 
-/-- A field that the compiler accepts ends at the offset plus the size: it gets the number `n` exactly when that is the true
-    sum and a 64-bit word holds it.
+/-- A field ends at the offset plus the size. A 64-bit word can be too small for that sum: then, and only then, `endFits` is false,
+    and the answer lacks the `2 ^ 64` that no word holds.
     If this is false: the next field starts at a wrong offset or the record gets a wrong size, so Osprey and C disagree on
     where its fields are, or a record that fits is refused. -/
-theorem fieldEnd_exact (offset size : UInt64) (n : Nat) :
-    endFits offset size = true ∧ (fieldEnd offset size).toNat = n ↔ n < 2 ^ 64 ∧ n = offset.toNat + size.toNat := by
-  rw [endFits_iff]
-  constructor
-  · rintro ⟨fits, rfl⟩
-    have exact := sum_exact fits
-    exact ⟨exact ▸ fits, exact⟩
-  · rintro ⟨fits, rfl⟩
-    exact ⟨fits, sum_exact fits⟩
+theorem fieldEnd_exact (offset size : UInt64) :
+    (fieldEnd offset size).toNat + (if endFits offset size then 0 else 2 ^ 64) = offset.toNat + size.toNat := by
+  have fits := endFits_iff offset size
+  have := offset.toNat_lt; have := size.toNat_lt
+  unfold fieldEnd
+  rw [UInt64.toNat_add]
+  by_cases held : offset.toNat + size.toNat < 2 ^ 64
+  · rw [if_pos (fits.mpr held)]; exact Nat.mod_eq_of_lt held
+  · rw [if_neg (fun yes => held (fits.mp yes))]; omega
 
 end codegen.LayoutMathProofs
