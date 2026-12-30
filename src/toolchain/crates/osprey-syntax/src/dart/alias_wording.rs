@@ -164,13 +164,29 @@ pub(super) fn given_refusal(function: &str, other: &str) -> String {
     )
 }
 
-/// Why a change to what lazy code still reads is refused.
-pub(super) fn lazy_refusal(by: By<'_>) -> String {
-    let what = match by {
+/// What a message says that `by` does.
+fn changing(by: By<'_>) -> String {
+    match by {
         By::Write { base, .. } => format!("`{base}` changes"),
         By::Call { function, .. } => format!("`{function}` changes something"),
         By::Other => "a function given to other code changes something".to_owned(),
-    };
+    }
+}
+
+/// Why a text is refused that asks a value for its text, which changes what a
+/// later value reads ([FLAVOR-DART-TEXT-ORDER]).
+pub(super) fn text_refusal(by: By<'_>) -> String {
+    let what = changing(by);
+    format!(
+        "{what} that a later value of the same text reads. By Dart's specification that value \
+         sees the change, and in Dart's own VM it doesn't. Put the later value in a variable \
+         ahead of the text"
+    )
+}
+
+/// Why a change to what lazy code still reads is refused.
+pub(super) fn lazy_refusal(by: By<'_>) -> String {
+    let what = changing(by);
     format!(
         "{what} while lazy code may still read it. Dart runs the function of a `map` or a \
          `where`, and the body of a `sync*`, each time an item is asked for, so it would see the \

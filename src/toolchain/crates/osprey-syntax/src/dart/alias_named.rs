@@ -49,8 +49,7 @@ impl<'p> Scan<'p> {
                 continue;
             };
             let site = made.site;
-            let mut touched = self.literal_touches(site, at);
-            touched.extend(self.torn_touches(*function, site, at));
+            let touched = self.function_touches(*function, site, at);
             self.touch_all(&touched, &[], act, at);
         }
     }
@@ -59,15 +58,41 @@ impl<'p> Scan<'p> {
     pub(super) fn run_as_given(&mut self, functions: &Objs, at: &mut Point) {
         self.replay(functions, at);
         for function in functions {
+            let touched = self.touched_by_each(&Objs::from([*function]), at);
+            self.touched_elsewhere(&touched, at);
+        }
+    }
+
+    fn touched_elsewhere(&mut self, touched: &Touched, at: &mut Point) {
+        let act = Act {
+            by: By::Other,
+            pos: self.near,
+        };
+        self.touch_all(touched, &[], act, at);
+    }
+
+    /// Notes what `functions` change, any of which a function that can't be
+    /// followed may call. That `any` may run is what is told here.
+    pub(super) fn may_run_each(&mut self, functions: &Objs, any: Obj, at: &mut Point) {
+        let mut touched = self.touched_by_each(functions, at);
+        touched.states.retain(|state| *state != any);
+        self.touched_elsewhere(&touched, at);
+    }
+
+    fn touched_by_each(&mut self, functions: &Objs, at: &mut Point) -> Touched {
+        let mut touched = Touched::default();
+        for function in functions {
             if let Some(site) = self.things.function_site(*function) {
-                let states = self.literal_touches(site, at).states;
-                let act = Act {
-                    by: By::Other,
-                    pos: self.near,
-                };
-                self.states_change(&states, act, at);
+                touched.extend(self.function_touches(*function, site, at));
             }
         }
+        touched
+    }
+
+    fn function_touches(&mut self, function: Obj, site: usize, at: &mut Point) -> Touched {
+        let mut touched = self.literal_touches(site, at);
+        touched.extend(self.torn_touches(function, site, at));
+        touched
     }
 
     /// What changes when the loop calls the literal at `site`, if one is there.

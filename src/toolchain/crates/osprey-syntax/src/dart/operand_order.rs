@@ -141,8 +141,8 @@ impl Lowerer<'_> {
     }
 
     /// A text with its values bound ahead of it, when one of them is an object
-    /// that a later one may change: Dart works out every value before it asks
-    /// any of them for its text.
+    /// that a later one may change: every value is worked out before one is asked
+    /// for its text, as in Dart's VM ([FLAVOR-DART-TEXT-ORDER]).
     fn shown_last(&mut self, expr: &DartExpr, ran: &mut Vec<Stmt>) -> Option<DartExpr> {
         let DartExpr::Interpolated(_) = expr else {
             return None;
@@ -151,7 +151,7 @@ impl Lowerer<'_> {
         let mut ordered = expr.clone();
         let mut shown = operands_mut(&mut ordered);
         let acts = self.implies_acts(expr);
-        let last = self.last_ahead(&shown, acts)?;
+        let last = self.last_ahead(&shown)?;
         let mut keeps = false;
         for value in shown.iter_mut().take(last + 1) {
             // A collection is one object, whose text shows what is in it by then.
@@ -164,13 +164,11 @@ impl Lowerer<'_> {
         keeps.then_some(ordered)
     }
 
-    /// The last value of a text that has to be there before the first is `shown`:
-    /// it may change one ahead of it, or, when the text of one `acts`, read what
-    /// that changes.
-    fn last_ahead(&self, shown: &[&mut DartExpr], acts: bool) -> Option<usize> {
-        let changing = shown.iter().rposition(|value| self.changes_shared(value));
-        let reading = shown.iter().rposition(|value| self.reads_shared(value));
-        let last = changing.max(reading.filter(|_| acts))?;
+    /// The last value of a text that has to be there before the first is `shown`,
+    /// as it may change one ahead of it. What the text of one ahead changes, no
+    /// later value reads ([FLAVOR-DART-TEXT-ORDER]).
+    fn last_ahead(&self, shown: &[&mut DartExpr]) -> Option<usize> {
+        let last = shown.iter().rposition(|value| self.changes_shared(value))?;
         let mut earlier = shown.iter().take(last);
         earlier.any(|value| self.shows_state(value)).then_some(last)
     }

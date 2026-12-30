@@ -85,6 +85,9 @@ pub(super) struct Refused {
     pub(super) calls: Notes,
     /// What is refused whatever the types are.
     pub(super) always: Notes,
+    /// Texts, each refused if the program knows a class for the value that may
+    /// change what a later one reads.
+    pub(super) texts: super::alias_texts::Unsure,
     /// The `for`-`in` loops whose list gets other items while they go over it: they read each as it is by then.
     pub(super) live: BTreeSet<(u32, u32)>,
     /// The locals a `try` writes that something reads once it has thrown.
@@ -98,6 +101,9 @@ impl Refused {
         self.calls.extend(other.calls);
         self.always.extend(other.always);
         self.live.extend(other.live);
+        for (text, told) in other.texts {
+            self.texts.entry(text).or_default().extend(told);
+        }
         for (pos, names) in other.read_after {
             self.read_after.entry(pos).or_default().extend(names);
         }

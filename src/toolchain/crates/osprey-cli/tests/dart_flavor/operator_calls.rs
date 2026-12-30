@@ -256,7 +256,8 @@ fn operators_of_plain_values_call_nothing() {
     assert_flavored_output("dart_operator_plain", "dart", RUNS, RUNS_SAY);
 }
 
-/// Dart works out every value of a text before it asks any for its own.
+/// Each operator and text runs once, in its turn. A text whose `toString` changes
+/// what a later value reads is refused: that is in `text_order.rs`.
 const ORDER: &str = r"
 final c = [3, 1, 2];
 int n = 0;
@@ -269,8 +270,8 @@ class V {
 void two(int a, int b) { print('$a $b'); }
 void main() {
   final v = V();
-  print('$v $n');
-  print('$n $v $n');
+  print('$v');
+  print('$n $v');
   print('$n');
   print('$v $c');
   print('$c ${v == V()} $n');
@@ -281,8 +282,8 @@ void main() {
 ";
 
 const ORDER_SAYS: &str = "\
-v 0
-1 v 1
+v
+1 v
 2
 v [3, 1, 2, 1, 2, 3]
 [3, 1, 2, 1, 2, 3, 4] true 4

@@ -579,7 +579,7 @@ signalRefresh(cached: { dependencies: List<string>, revision: int, value: T }, c
 
 ## Multiplicity — [MULTI-AXIS]
 
-`[MULTI-DEFERRED]` **Multishot is a non-goal.** Remove the `many` and `replayable` modifiers in every flavor. Both diagnostics name the operation. One says to remove `many`, and the other says to remove `replayable`; a declaration that has both gets both ([MULTI-DECL](#declaring-multiplicity--multi-decl)). Bare `control` is valid and means `once`. `modifier_errors_are_specified_for_every_declaration` checks every combination. The rules below about `many`, reusable continuations and replay describe a possible future design. Do not implement, extend or test that design. Only `abort` and `once` are in force.
+`[MULTI-DEFERRED]` **Multishot is a non-goal.** Remove the `many` and `replayable` modifiers in every flavor. Both diagnostics name the operation. One says to remove `many`, and the other says to remove `replayable`; a declaration that has both gets both ([MULTI-DECL](#declaring-multiplicity--multi-decl)). Bare `control` is valid and means `once`. `modifier_error_is_specified_for_every_declaration` checks every combination. The rules below about `many`, reusable continuations and replay describe a possible future design. Do not implement, extend or test that design. Only `abort` and `once` are in force.
 
 `[MULTI-AXIS]` A control operation declares how often its captured continuation may be resumed: `abort` means zero, `once` means at most one, and `many` permits repeated use. Multiplicity is an upper bound, not a promise to resume. In particular, `once` is affine, not linear.
 

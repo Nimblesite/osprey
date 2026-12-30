@@ -2,13 +2,14 @@
 //! ([FLAVOR-DART-LAZY-READS]): the function given to a `map` or a `where`, and
 //! the body of a `sync*`, with all that they call. Dart runs them when an item
 //! is asked for, so a variable or field they read must not change before that.
+use super::alias_fields::{collections, functions_kept, name_of, reached, variables};
 use super::alias_project::{Code, Function};
+use super::alias_texts::read_behind;
 use super::ast::{
-    DartArg, DartClass, DartCtor, DartDecl, DartExpr, DartFile, DartFn, DartFnBody, DartParam,
-    DartStmt, DartType,
+    DartArg, DartClass, DartCtor, DartExpr, DartFile, DartFn, DartFnBody, DartParam, DartStmt,
 };
 use super::branch_effects::own_values;
-use super::collection_ops::{is_mutator, Kind};
+use super::collection_ops::is_mutator;
 use super::hierarchy::ProjectIndex;
 use super::lazy_code::{declared, is_generator, LAZY};
 use super::local_slots::direct_children;
@@ -46,6 +47,8 @@ pub(super) struct Spelled<'o> {
     literals: Names,
     /// What it names without a call, which may be a function.
     values: Names,
+    /// What the function literals in it change that is not their own.
+    changed_late: Names,
 }
 
 impl<'o> Spelled<'o> {
@@ -60,6 +63,7 @@ impl<'o> Spelled<'o> {
             called: Names::new(),
             literals: Names::new(),
             values: Names::new(),
+            changed_late: Names::new(),
         }
     }
 
@@ -143,7 +147,7 @@ impl<'o> Spelled<'o> {
     }
 
     /// Every name in it.
-    fn all(&self) -> impl Iterator<Item = String> + '_ {
+    pub(super) fn all(&self) -> impl Iterator<Item = String> + '_ {
         let far = self.far_from(|_| false);
         self.used.iter().chain(&self.members).cloned().chain(far)
     }
@@ -186,6 +190,7 @@ impl<'o> Spelled<'o> {
             DartExpr::Field { target, field } => self.member(target, field),
             DartExpr::Lambda { params, body, .. } => return self.literal(params, body),
             DartExpr::Assign { target, .. } => self.changes(target),
+            DartExpr::Interpolated(parts) => self.lazy.extend(read_behind(self.operators, parts)),
             DartExpr::Call { callee, args, .. } => return self.call(callee, args),
             _ => {}
         }
@@ -197,6 +202,8 @@ impl<'o> Spelled<'o> {
     fn literal(&mut self, params: &[DartParam], body: &DartFnBody) {
         let inner = Self::of(self.operators, params, body);
         self.literals.extend(inner.all());
+        self.changed_late
+            .extend(changed_outside(&inner.changed, params, body));
         self.take(inner);
     }
 
@@ -265,6 +272,7 @@ impl<'o> Spelled<'o> {
         self.of_names.extend(inner.of_names);
         self.literals.extend(inner.literals);
         self.values.extend(inner.values);
+        self.changed_late.extend(inner.changed_late);
     }
 
     /// Notes every name on the way to the `place` that a write is to.
@@ -275,6 +283,15 @@ impl<'o> Spelled<'o> {
         let ways = direct_children(place);
         ways.iter().take(1).for_each(|place| self.changes(place));
     }
+}
+
+/// Those of the names `changed` that a function does not declare itself.
+fn changed_outside(changed: &Names, params: &[DartParam], body: &DartFnBody) -> Names {
+    let mut own = names_of(params);
+    if let DartFnBody::Block(stmts, _) = body {
+        declared(stmts.iter(), &mut own);
+    }
+    changed - &own
 }
 
 fn names_of(params: &[DartParam]) -> Names {
@@ -299,6 +316,12 @@ pub(super) struct Lazy {
     functions: Names,
     /// What a function reads that can't be followed.
     unknown: Names,
+    /// What the function of each name changes.
+    changes: BTreeMap<String, Names>,
+    /// What a function that can't be followed may change, as far as lazy code reads it.
+    pub(super) changed_by_any: Names,
+    /// Whether one may change anything.
+    pub(super) changes_any: bool,
 }
 
 impl Lazy {
@@ -309,24 +332,49 @@ impl Lazy {
     ) -> Self {
         let mut found = Self::default();
         let operators = &index.shows.operators;
-        let mut all = Spelled::new(operators);
-        for function in functions {
-            all.take(found.function(operators, function));
-        }
+        let all = found.uses_of(operators, functions);
         found.names_extensions(index);
         found.functions = functions_kept(files, index);
         found.follows_no_far_function();
         found.changing = &collections(files) | &all.changed;
-        found.unknown = found.read_by_any(functions, &all);
-        found.read = &found.read_by(all.lazy) | &found.unknown;
+        found.notes_values(functions, all);
         found
     }
 
-    /// What the functions read that are used as values in `all`.
-    fn read_by_any(&self, functions: &[Function<'_>], all: &Spelled<'_>) -> Names {
+    /// Notes what each of `functions` uses, and answers what all of them do.
+    fn uses_of<'o>(
+        &mut self,
+        operators: &'o OperatorCalls,
+        functions: &[Function<'_>],
+    ) -> Spelled<'o> {
+        let mut all = Spelled::new(operators);
+        for function in functions {
+            all.take(self.function(operators, function));
+        }
+        all
+    }
+
+    /// Notes what a function that is a value may read and change, whichever it is.
+    fn notes_values(&mut self, functions: &[Function<'_>], all: Spelled<'_>) {
+        self.unknown = self.reached_by_any(functions, &all);
+        let changed = self.changed_by_values(functions, &all);
+        self.read = &self.read_by(all.lazy) | &self.unknown;
+        self.changes_any = !changed.is_empty();
+        self.changed_by_any = &changed & &self.read;
+    }
+
+    /// What the functions use that are values in `all`, and what they call.
+    fn reached_by_any(&self, functions: &[Function<'_>], all: &Spelled<'_>) -> Names {
         let names = functions.iter().map(|function| function.name.clone());
         let values = &names.collect() & &all.values;
         reached(&self.code, &values | &all.literals)
+    }
+
+    /// What the functions change that are used as values in `all`.
+    fn changed_by_values(&self, functions: &[Function<'_>], all: &Spelled<'_>) -> Names {
+        let run = self.reached_by_any(functions, all);
+        let run = run.iter().filter_map(|name| self.changes.get(name));
+        run.flatten().chain(&all.changed_late).cloned().collect()
     }
 
     /// What calls a function that a field of its object holds can't be followed
@@ -392,8 +440,23 @@ impl Lazy {
             .class
             .filter(|_| !matches!(function.code, Code::Function(_)));
         let name = class.map_or(&function.name, |class| &class.name);
+        self.notes_changes(name, &function.code, &spelled.changed);
         self.uses(name, spelled.all());
         spelled
+    }
+
+    /// Notes which of the names `changed` in the function `name` are not its own.
+    fn notes_changes(&mut self, name: &str, code: &Code<'_>, changed: &Names) {
+        if let Code::Function(DartFn {
+            params,
+            body: Some(body),
+            ..
+        }) = code
+        {
+            let changed = changed_outside(changed, params, body);
+            let all = self.changes.entry(name.to_owned()).or_default();
+            all.extend(changed);
+        }
     }
 
     /// Notes what the variables and fields of `file` start as. One that is
@@ -428,68 +491,5 @@ impl Lazy {
 
     pub(super) fn is_empty(&self) -> bool {
         self.read.is_empty()
-    }
-}
-
-/// `names`, and all that the `code` of each uses.
-fn reached(code: &BTreeMap<String, Names>, names: Names) -> Names {
-    let mut left: Vec<String> = names.iter().cloned().collect();
-    let mut found = names;
-    while let Some(name) = left.pop() {
-        for used in code.get(&name).into_iter().flatten() {
-            if found.insert(used.clone()) {
-                left.push(used.clone());
-            }
-        }
-    }
-    found
-}
-
-/// The variables and fields that may hold a collection, which changes in place.
-fn collections(files: &[&DartFile]) -> Names {
-    let may_hold = |ty: Option<&DartType>| {
-        let name = ty.and_then(name_of);
-        let any = ["dynamic", "Object", "Iterable"];
-        name.is_none_or(|name| any.contains(&name.as_str())) || ty.and_then(Kind::of).is_some()
-    };
-    let decls = files.iter().flat_map(|file| &file.decls);
-    let held = decls
-        .flat_map(variables)
-        .filter(|(_, ty, _)| may_hold(ty.as_ref()));
-    held.map(|(name, ..)| name.clone()).collect()
-}
-
-fn functions_kept(files: &[&DartFile], index: &ProjectIndex) -> Names {
-    let decls = files.iter().flat_map(|file| &file.decls);
-    let is_function = |ty: &Option<DartType>| match ty.as_ref().map(DartType::non_nullable) {
-        Some(DartType::Function { .. }) => true,
-        Some(DartType::Named { name, .. }) => index.typedefs.contains_key(name),
-        _ => false,
-    };
-    let held = decls.flat_map(variables);
-    let held = held.filter(|(_, ty, _)| is_function(ty));
-    held.map(|(name, ..)| name.clone()).collect()
-}
-
-/// A variable or field: its name, its type and what it starts as.
-type Variable<'f> = (&'f String, &'f Option<DartType>, &'f Option<DartExpr>);
-
-fn variables(decl: &DartDecl) -> Vec<Variable<'_>> {
-    match decl {
-        DartDecl::Var(var) => vec![(&var.name, &var.ty, &var.init)],
-        DartDecl::Class(class) => {
-            let fields = class.fields.iter();
-            fields
-                .map(|field| (&field.name, &field.ty, &field.init))
-                .collect()
-        }
-        _ => Vec::new(),
-    }
-}
-
-fn name_of(ty: &DartType) -> Option<String> {
-    match ty.non_nullable() {
-        DartType::Named { name, .. } => Some(name.clone()),
-        _ => None,
     }
 }

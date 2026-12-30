@@ -36,11 +36,17 @@ impl EffectOperation {
     /// their words. Implements [MULTI-DECL], [MULTI-DEFERRED], [MULTI-AXIS-STATIC].
     #[must_use]
     pub fn modifier_errors(&self, effect: &str, stage: Stage) -> Vec<String> {
+        let broken = self.broken_rules(stage);
+        let words = |defect| self.told(defect, effect);
+        broken.iter().map(words).collect()
+    }
+
+    /// What `defect` says of this operation of `effect`.
+    fn told(&self, defect: &Defect, effect: &str) -> String {
         let name = &self.name;
-        let words = |defect: &Defect| {
-            match defect {
+        match defect {
             Defect::Many => format!(
-                "Operation `{effect}.{name}` is declared `many`, but multishot continuations are not supported. Remove `many`."
+                "Operation `{effect}.{name}` is declared `many`, but multishot continuations are not supported. Remove `many`: bare `{CONTROL_KEYWORD}` means `once`."
             ),
             Defect::Replayable => format!(
                 "Operation `{effect}.{name}` is marked `replayable`, but replay applies only to multishot continuations, which are not supported. Remove `replayable`."
@@ -53,8 +59,6 @@ impl EffectOperation {
                 self.multiplicity().as_str()
             ),
         }
-        };
-        self.broken_rules(stage).iter().map(words).collect()
     }
 
     /// The rules that this declaration breaks, asked of the generated definition.

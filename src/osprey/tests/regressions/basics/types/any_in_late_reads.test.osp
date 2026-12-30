@@ -115,3 +115,36 @@ test("a generic function returns what it says", fn() => {
     check("a success", "Success(3)", "${plain(0)(3)}")
     check("still an any", "text z", kind(erased("z")))
 })
+
+effect Refuse { control abort refuse: fn(string) -> never }
+fn anything(_x) -> any = 5
+fn noThing(_x) -> any = perform Refuse.refuse("a value")
+fn noList(_x) -> List<any> = perform Refuse.refuse("a list")
+fn noOption(_x) -> Option<any> = perform Refuse.refuse("an option")
+fn noMap(_x) -> Map<string, any> = perform Refuse.refuse("a map")
+fn noResult(_x) -> Result<List<any>, string> = perform Refuse.refuse("a result")
+fn noNumber(_x) -> Result<int, string> = perform Refuse.refuse("a number")
+fn number(_x) -> Result<int, string> = 3
+
+fn aThing(some) -> any = match some { true => anything(0) false => noThing(0) }
+fn aList(some) -> List<any> = match some { true => literal(0) false => noList(0) }
+fn anOption(some) -> Option<any> = match some { true => optional(0) false => noOption(0) }
+fn aMap(some) -> Map<string, any> = match some { true => mapped(0) false => noMap(0) }
+fn aResult(some) -> Result<List<any>, string> = match some { true => worked(0) false => noResult(0) }
+fn aNumber(some) = match some { true => number(0) false => noNumber(0) }
+
+fn told(shown) = {
+    handle Refuse {
+        refuse what => "refused ${what}"
+    }
+    shown()
+}
+
+test("a generic function that never returns converts nothing", fn() => {
+    check("any", "int 5; refused a value", "${told(fn() => kind(aThing(true)))}; ${told(fn() => kind(aThing(false)))}")
+    check("list", "int 1, int 2; refused a list", "${told(fn() => spelled(aList(true)))}; ${told(fn() => spelled(aList(false)))}")
+    check("option", "int 5; refused an option", "${told(fn() => maybe(anOption(true)))}; ${told(fn() => maybe(anOption(false)))}")
+    check("map", "int 7; refused a map", "${told(fn() => values(aMap(true)))}; ${told(fn() => values(aMap(false)))}")
+    check("result", "int 1, int 2; refused a result", "${told(fn() => spelled(aResult(true) ?: []))}; ${told(fn() => spelled(aResult(false) ?: []))}")
+    check("number", "3; refused a number", "${told(fn() => "${aNumber(true) ?: 0}")}; ${told(fn() => "${aNumber(false) ?: 0}")}")
+})

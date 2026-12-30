@@ -1,2 +1,2 @@
-5:17: Operation `Choice.pick` is declared `many`, but multishot continuations are not supported. Remove `many`.
+5:17: Operation `Choice.pick` is declared `many`, but multishot continuations are not supported. Remove `many`: bare `control` means `once`.
 6:15: Operation `Choice.count` is marked `replayable`, but replay applies only to multishot continuations, which are not supported. Remove `replayable`.

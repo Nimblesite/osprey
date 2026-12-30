@@ -143,6 +143,26 @@ impl crate::AstVisitor for OperationTable {
 mod tests {
     use super::*;
     use crate::{EffectOperation, Stage};
+    use Multiplicity as Times;
+
+    fn declared(
+        name: &str,
+        mode: OperationMode,
+        declared_multiplicity: Option<Multiplicity>,
+        replayable: bool,
+    ) -> EffectOperation {
+        EffectOperation {
+            name: name.into(),
+            mode,
+            declared_multiplicity,
+            replayable,
+            ty: "fn() -> int".into(),
+            parameters: Vec::new(),
+            return_type: String::new(),
+            doc: None,
+            position: None,
+        }
+    }
 
     #[test]
     fn keywords_round_trip_and_default_is_once() {
@@ -156,18 +176,10 @@ mod tests {
 
     #[test]
     fn the_table_reads_declarations_and_defaults_the_rest() {
-        let operation =
-            |name: &str, multiplicity: Option<Multiplicity>, replayable| EffectOperation {
-                name: name.into(),
-                mode: multiplicity.map_or(OperationMode::Value, |_| OperationMode::Control),
-                declared_multiplicity: multiplicity,
-                replayable,
-                ty: "fn() -> int".into(),
-                parameters: Vec::new(),
-                return_type: String::new(),
-                doc: None,
-                position: None,
-            };
+        let operation = |name: &str, multiplicity: Option<Multiplicity>, replayable| {
+            let mode = multiplicity.map_or(OperationMode::Value, |_| OperationMode::Control);
+            declared(name, mode, multiplicity, replayable)
+        };
         let effect = |name: &str, stage, operations| Stmt::Effect {
             stage,
             name: name.into(),
@@ -227,43 +239,47 @@ mod tests {
         .collect()
     }
 
+    /// An operation `pick` of `Choice`, what it is told, and what it is to be told.
+    fn told_and_wanted(
+        mode: OperationMode,
+        declared_multiplicity: Option<Multiplicity>,
+        replayable: bool,
+        stage: Stage,
+    ) -> (EffectOperation, Vec<String>, Vec<&'static str>) {
+        let operation = declared("pick", mode, declared_multiplicity, replayable);
+        let told = operation.modifier_errors("Choice", stage);
+        let wanted = specified_verdict(mode, declared_multiplicity, replayable, stage);
+        (operation, told, wanted)
+    }
+
+    fn all_say(told: &[String], wanted: &[&str]) -> bool {
+        let mut each = told.iter().zip(wanted);
+        each.all(|(message, fragment)| message.contains(fragment))
+    }
+
+    fn all_name_pick(told: &[String]) -> bool {
+        let mut each = told.iter();
+        each.all(|message| message.contains("Choice.pick") || message.contains("`pick`"))
+    }
+
     /// [MULTI-DEFERRED] Every mode, written multiplicity, replay marker and
     /// stage, 48 inputs: the rule's whole domain.
     #[test]
-    fn modifier_errors_are_specified_for_every_declaration() {
+    fn modifier_error_is_specified_for_every_declaration() {
         let mut checked = 0;
         for mode in [OperationMode::Value, OperationMode::Control] {
-            for declared in [
+            for times in [
                 None,
-                Some(Multiplicity::Abort),
-                Some(Multiplicity::Once),
-                Some(Multiplicity::Many),
+                Some(Times::Abort),
+                Some(Times::Once),
+                Some(Times::Many),
             ] {
                 for replayable in [false, true] {
                     for stage in [Stage::Dynamic, Stage::Static, Stage::Kernel] {
-                        let operation = EffectOperation {
-                            name: "pick".into(),
-                            mode,
-                            declared_multiplicity: declared,
-                            replayable,
-                            ty: "fn() -> int".into(),
-                            parameters: Vec::new(),
-                            return_type: String::new(),
-                            doc: None,
-                            position: None,
-                        };
-                        let actual = operation.modifier_errors("Choice", stage);
-                        let case =
-                            format!("{mode:?} {declared:?} replayable={replayable} {stage:?}");
-                        let wanted = specified_verdict(mode, declared, replayable, stage);
-                        assert_eq!(actual.len(), wanted.len(), "{case}: {actual:?}");
-                        for (message, fragment) in actual.iter().zip(wanted) {
-                            assert!(message.contains(fragment), "{case}: {message}");
-                            assert!(
-                                message.contains("Choice.pick") || message.contains("`pick`"),
-                                "{case}: {message}"
-                            );
-                        }
+                        let (case, told, wanted) = told_and_wanted(mode, times, replayable, stage);
+                        assert_eq!(told.len(), wanted.len(), "{case:?} {stage:?}: {told:?}");
+                        assert!(all_say(&told, &wanted), "{case:?} {stage:?}: {told:?}");
+                        assert!(all_name_pick(&told), "{case:?} {stage:?}: {told:?}");
                         checked += 1;
                     }
                 }

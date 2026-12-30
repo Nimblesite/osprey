@@ -489,6 +489,7 @@ impl Lowerer<'_> {
         self.math_constant(expr)
             .map(Expr::Float)
             .or_else(|| self.sometimes_assigned(expr))
+            .or_else(|| self.refuse_text_order(expr))
             .or_else(|| self.lower_in_dart_order(expr))
             .or_else(|| self.torn_off(expr))
     }
