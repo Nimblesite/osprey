@@ -319,10 +319,10 @@ asked (pattern, how) = if
         if why != "" => askedBad (Str "Regex failure: ${why}") else Asked(rx = read_.rx, starts = startsOf read_.rx, names = read_.names, isAll = has_ "g", skipsEmpty = has_ "n", why = Null)
 // a pattern that the program wrote down is read once
 readied (name, args) = match args
-    [of, Lit pattern] => foundBy (name, of, pattern, Null)
-    [of, Lit pattern, Lit how] => foundBy (name, of, pattern, how)
+    [of, Lit pattern] => foundBy (name, args, of, pattern, Null)
+    [of, Lit pattern, Lit how] => foundBy (name, args, of, pattern, how)
     _ => Apply name args
-foundBy (name, of, pattern, how) = if isText pattern && (name == "test" || name == "match") => Finding (asked (pattern, how)) of (name == "test") else Apply name (if rankOf how == 0 => [of, Lit pattern] else [of, Lit pattern, Lit how])
+foundBy (name, args, of, pattern, how) = if isText pattern && (name == "test" || name == "match") => Finding (asked (pattern, how)) of (name == "test") else Apply name args
 lookedFor (ask, value, isTest) = if isTest => isFoundIn (value, ask) else matchesIn (value, ask)
 piece_ (codes, from, to) = Str (textFrom (listSlice (codes, from, to)))
 captureOf (codes, spots, name, n) =

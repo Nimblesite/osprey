@@ -130,7 +130,7 @@ wishedDate (codes, i, parts, all) =
     dateText (codes, wrapAdd (at, 1), parts, all + (if one == "" => textFrom (listSlice (codes, i, wrapAdd (at, 1))) else wished (one, letter_, so)))
 dated (value, format, name) = match value
     Arr _ => if rankOf format != 4 => wrong "${name}/1 requires a string format" else if isTime value => dateText (codesOf (textIn format), 0, partsOfTime value, "") |> \text => (if text == "" => wrong "${name}/1: unknown system failure" else Str text) else wrong "${name}/1 requires parsed datetime inputs"
-    _ => if rankOf value == 3 => dated (brokenDown (value, "gmtime"), format, name) else wrong "${name}/1 requires parsed datetime inputs"
+    _ => if rankOf value == 3 => then_ (brokenDown (value, "gmtime"), \time => dated (time, format, name)) else wrong "${name}/1 requires parsed datetime inputs"
 
 // ---- reading a date
 type Reading2 =
@@ -252,6 +252,8 @@ insideOf code = match code
     Use _ all => all
     Apply _ all => all
     Finding _ of _ => [of]
+    Itself a => [a]
+    Bind a shapes b => listConcat ([a, b], foldList (shapes, [], keysOfShape))
     Range_ a b c => [a, b, c]
     Limit a b => [a, b]
     Nth a b => [a, b]

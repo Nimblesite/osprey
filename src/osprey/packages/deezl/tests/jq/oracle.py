@@ -41,7 +41,7 @@ def answer(program, given, flags):
         file.write(program.encode("utf-8", "surrogateescape"))
         file.flush()
         text, status = told(["jq", "--unbuffered", *flags, "-f", file.name], given)
-    if text is None or "Assertion" in text:
+    if text is None or "Assertion" in text or "cannot allocate memory" in text:
         return None
     return REFUSED if status == 3 else plain(text)
 

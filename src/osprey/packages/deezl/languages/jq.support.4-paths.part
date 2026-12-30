@@ -4,16 +4,14 @@ pathAt (value, at) = match at
     On trail => pathFrom trail
     Lost _ _ => wrong "Invalid path expression with result ${lessBriefly value}"
     Off => Null
-getAlong (value, keys, i) = if i >= length keys || rankOf value == 0 => value else match stepInto (value, valueAt (keys, i))
+getAlong (value, keys, i) = if i >= length keys => value else match stepInto (value, valueAt (keys, i))
     Oops why => Oops why
     inside => getAlong (inside, keys, wrapAdd (i, 1))
 setAlong (value, keys, i, change) = if i >= length keys => change value else match stepInto (value, valueAt (keys, i))
     Oops why => Oops why
     inside => then_ (setAlong (inside, keys, wrapAdd (i, 1), change), \new_ => putInto (value, valueAt (keys, i), new_))
 alongPath (v, path, at, s, k) = if rankOf path != 5 => raised (Str notAPath, s) else match at
-    Lost _ _ => match pathAt (v, at)
-        Oops why => raised (why, s)
-        _ => s
+    Lost _ _ => getAlong (v, itemsIn path, 0) |> \value => give (value, passed (at, v, value), s, k)
     On trail => give (getAlong (v, itemsIn path, 0), On (foldList (itemsIn path, trail, \(all, key) => Step key all)), s, k)
     Off => give (getAlong (v, itemsIn path, 0), Off, s, k)
 type Bounds =
@@ -75,23 +73,27 @@ laterGone (s, keys) = leftOver s |> \now => popped s |> \under => put (now, swap
 isOff at = match at
     Off => true
     _ => false
-settingWith (a, change, env, v, at, s, k) = if !(isPlaces a) || !(isOff at) => eachSetting (a, change, env, v, at, s, k) else match inPlace (a, env, v, v, change)
-    Oops why => if isGone (Oops why) => eachSetting (a, change, env, v, at, s, k) else raised (why, s)
+settingWith (a, change, env, v, at, s, k) = if !(isPlaces a) || !(isOff at) => eachSetting (a, change, env, v, at, s, k, false) else match inPlace (a, env, v, v, change)
+    Oops why => if isGone (Oops why) => eachSetting (a, change, env, v, at, s, k, false) else raised (why, s)
     value => k (value, Off, s)
-eachSetting (a, change, env, v, at, s, k) =
+// jq changes a value beside the list of what is to be taken out, and then steps from the two of them into the value. Where a path is
+// followed that step is refused
+eachSetting (a, change, env, v, at, s, k, isStep) =
     end = eval (a, env, v, On Start, Go (Put v (Put (Arr []) Dry)) (countOf s), \(value, here, s1) => changedBy (pathAt (value, here), change, s1))
-    if isGo end => new (deleted_ (leftOver end, leftOver (popped end)), at, v, aside (outOf s, end), k) else aside (outOf s, end)
-firstFrom (code, env, value, s) = match code
-    One inside => direct (inside, env, value)
-    _ => match eval (code, env, value, Off, Go Dry (countOf s), \(one, _, s1) => Broke stopsHere (Put one Dry) (countOf s1))
-        Broke id (Put one _) _ => if id == stopsHere => one else gone
-        Raised why _ _ => Oops why
-        _ => gone
+    if isGo end && isStep => raised (offPath (whole 0, Arr [leftOver end, leftOver (popped end)]), aside (outOf s, end)) else if isGo end => new (deleted_ (leftOver end, leftOver (popped end)), at, v, aside (outOf s, end), k) else aside (outOf s, end)
+// what a change makes of a value lies on no path
+nowhereNear = Lost Start gone
+firstFrom (code, env, value, at, s) = if isOne code && isOff at => direct (bare_ code, env, value) else firstOne (code, env, value, if isOff at => Off else nowhereNear, s)
+firstOne (code, env, value, at, s) = match eval (code, env, value, at, Go Dry (countOf s), \(one, _, s1) => Broke stopsHere (Put one Dry) (countOf s1))
+    Broke id (Put one _) _ => if id == stopsHere => one else gone
+    Raised why _ _ => Oops why
+    _ => gone
+changing (a, change, env, v, at, s, k) = if isOff at => settingWith (a, change, env, v, at, s, k) else eachSetting (a, change, env, v, at, s, k, true)
 settingOf (op, a, b, env, v, at, s, k) = match op
-    "|=" => settingWith (a, \old => firstFrom (b, env, old, s), env, v, at, s, k)
+    "|=" => changing (a, \old => firstFrom (b, env, old, at, s), env, v, at, s, k)
     "=" => eval (b, env, v, Off, s, \(value, _, s1) => settingWith (a, \_ => value, env, v, at, s1, k))
-    "//=" => eval (b, env, v, Off, s, \(value, _, s1) => settingWith (a, \old => if isTrue old => old else value, env, v, at, s1, k))
-    _ => take (op, wrapSub (length op, 1)) |> \sign_ => eval (b, env, v, Off, s, \(value, _, s1) => settingWith (a, \old => calc (sign_, old, value), env, v, at, s1, k))
+    "//=" => eval (b, env, v, at, s, \(value, _, s1) => changing (a, \old => if isTrue old => old else value, env, v, at, s1, k))
+    _ => take (op, wrapSub (length op, 1)) |> \sign_ => eval (b, env, v, at, s, \(value, _, s1) => changing (a, \old => calc (sign_, old, value), env, v, at, s1, k))
 
 // ---- where the left side only steps down, all its places are changed in one go
 // inside of what is `One`, the parts are not marked again

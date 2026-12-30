@@ -418,7 +418,7 @@ spanOf (fields, count) =
 isSpan fields = foldList (["start", "end"], true, \(yes, key) => yes && hasField (fields, key) && (rankOf (fieldOf (fields, key)) |> \rank => rank == 0 || rank == 3))
 notASpan = "Array/string slice indices must be integers"
 cannotIndex (value, key) = match key
-    Str name => wrong "Cannot index ${kindOf_ value} with string \"${name}\""
+    Str name => wrong "Cannot index ${kindOf_ value} with string${if byteLength name < 30 => " \"${name}\"" else ""}"
     _ => wrong "Cannot index ${kindOf_ value} with ${kindOf_ key}"
 itemAt (all, n) = if isNaN_ n => Null else truncInt n |> \i => valueAt (all, if i < 0 => wrapAdd (i, length all) else i)
 matches (all, part, i) = foldList (counting (length part), true, \(yes, k) => yes && same_ (valueAt (all, wrapAdd (i, k)), valueAt (part, k)))
@@ -444,7 +444,7 @@ putItem (all, n, new) =
     if i < 0 => wrong "Out of bounds negative array index" else if i > 536870911 => wrong "Array index too large" else if i >= length all => (Arr (listAppend (filledTo (all, i), new))) else (Arr (exchanged (all, i, new)))
 putSpan (all, span, new) = match new
     Arr put => spanOf (span, length all) |> \s => if isSpan span => (Arr (listConcat (listTake (all, s.from), listConcat (put, listDrop (all, s.to))))) else wrong notASpan
-    _ => wrong "A slice of an array can only be assigned another array"
+    _ => wrong (if isSpan span => "A slice of an array can only be assigned another array" else notASpan)
 putInto (value, key, new) = match key
     Str name => match value
         Obj fields => (Obj (withField (fields, name, new)))

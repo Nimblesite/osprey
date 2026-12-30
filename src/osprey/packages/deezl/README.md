@@ -48,7 +48,7 @@ A case's `expected` is checked against the source in the last column before it i
 
 Languages with a `tests/<language>/seeded` folder also meet programs that nobody has seen: `make _test_deezl SEED=77 COUNT=200 ONLY=railway` writes 200 railways, a part of them damaged, works out the right answers without Deezl, and compares. A failure names the seed's case and its length. The rules for both kinds of test are in [the specification](../../../../docs/specs/tooling/Deezl.md).
 
-`tests/jq` also holds 4,409 small programs with the answer of jq 1.7.1, among them jq's own tests. `tests/jq/batch` runs them, and `tests/jq/gaps.json` lists the 42 that differ and why. One that no longer differs fails the run until it leaves the list.
+`tests/jq` also holds 4,770 small programs with the answer of jq 1.7.1, among them jq's own tests. `tests/jq/batch` runs them, and `tests/jq/gaps.json` lists the 41 that differ and why. One that no longer differs fails the run until it leaves the list.
 
 ## The library
 

@@ -135,17 +135,17 @@ sideOf (done, end) = match end
 endsOf (graph, side) = match mapGet (graph.place.groups, side.group)
     Success group => heldBy group.held
     Error _ => side.ends
-type Chain =
+type Joined =
     graph : Graph
     sides : List<Side>
 met_ (chain, end) =
     graph = chain.graph
     place = graph.place
     done = follow (graph(place = place(here = [=>], watched = true)), end)
-    Chain(graph = backTo (place, done), sides = listAppend (chain.sides, sideOf (done, end)))
+    Joined(graph = backTo (place, done), sides = listAppend (chain.sides, sideOf (done, end)))
 // the edges come after all their ends, whose groups may hold edges too
 join_ (graph, ends, own) =
-    chain = foldList (ends, Chain(graph = graph, sides = []), met_)
+    chain = foldList (ends, Joined(graph = graph, sides = []), met_)
     found = mapList (chain.sides, \side => endsOf (chain.graph, side))
     foldList (range (1, length found) |> toList, chain.graph, \(all, i) => pairs (listGet (found, wrapSub (i, 1)) ?: [], listGet (found, i) ?: [], all, \(more, from, to) => linked (more, from.name, to.name, ported (atTail, from.side, ported (atHead, to.side, own)))))
 blank = Graph(numbers = [=>], nodeCount = 0, edgeCount = 0, noted = [], notes = "", place = Place(around = [=>], changed = [=>], times = [Time(node = 0, edge = 0, usual = [=>])], here = [=>], watched = false, way = "", groups = [=>], opened = 0))

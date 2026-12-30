@@ -151,8 +151,6 @@ int64_t osprey_file_size(const char *path) {
   return (int64_t)info.st_size;
 }
 
-// The index of the first element of `bytes` outside 0..=255, or -1 when every
-// element is a byte.
 // The elements from `i` on that lie next to each other: how many, and where.
 static int64_t run_from(OspreyList *list, int64_t i, const int64_t **slots) {
   int64_t first = 0;
@@ -162,6 +160,8 @@ static int64_t run_from(OspreyList *list, int64_t i, const int64_t **slots) {
   return at.from + at.count - i;
 }
 
+// The index of the first element of `bytes` outside 0..=255, or -1 when every
+// element is a byte.
 static int64_t first_non_byte(OspreyList *bytes, int64_t length) {
   if (osprey_list_byte_data(bytes)) return -1;
   const int64_t *slots = NULL;

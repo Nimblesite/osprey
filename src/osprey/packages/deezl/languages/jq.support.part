@@ -27,7 +27,6 @@ collected all = match all
 short key = Entry (Lit (Str key)) (Get Same (Lit (Str key)))
 codeAt (all, i) = listGet (all, i) ?: Same
 chosen (tests, yes, no) = foldList (listReverse (counting (length tests)), codeAt (no, 0), \(rest, i) => If (codeAt (tests, i)) (codeAt (yes, i)) rest)
-caught all = if isEmpty all => Nowhere else codeAt (all, 0)
 
 // ---- names. What a name means is found in the list of everything that is defined where it stands
 // and how much is known of it: `sure` for exactly one value, `several` for any number of them that can be had without a way back
@@ -216,7 +215,17 @@ calledCode (names, line, name, args) =
         Unknown "" => Unknown "Line ${line}: ${own} is not defined."
         code => settle (names, code)
 // a filter `f` that is given is a function without arguments, and a value `$a` is one too, and a variable
-settledDefine (names, name, params, body, rest) =
+settledDefine (names, name, params, body, rest) = if asks (ownName (name, length params), rest) => settledUsed (names, name, params, body, rest) else match filterList (faultsIn ([], settle (names, body)), isWritten)
+    [fault_, ..._] => Unknown fault_
+    _ => settle (names, rest)
+// jq drops a function that nothing calls before it looks for the names in it. What is written wrong in it is still refused
+isWritten why = !(endsWith (why, " is not defined."))
+asks (own, code) = match code
+    Call _ name args => ownName (name, length args) == own || anyAsks (own, args)
+    With (Define _ name params body) rest => (ownName (name, length params) != own && asks (own, rest)) || (asks (own, body) && asks (ownName (name, length params), rest))
+    _ => anyAsks (own, insideOf code)
+anyAsks (own, codes) = foldList (codes, false, \(yes, one) => yes || asks (own, one))
+settledUsed (names, name, params, body, rest) =
     own = ownName (name, length params)
     values = filterList (params, isValueName)
     whole_ = foldList (listReverse values, body, \(all, one) => Bind (Call 0 (drop (one, 1)) []) [Whole one] all)

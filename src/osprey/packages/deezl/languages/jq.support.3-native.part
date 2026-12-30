@@ -28,7 +28,7 @@ flattened_ (all, items, depth) = foldList (items, all, \(so, one) => flatInto (s
 flatInto (all, one, depth) = match one
     Arr inside => if depth > 0.0 => flattened_ (all, inside, depth - 1.0) else listAppend (all, one)
     _ => listAppend (all, one)
-flat (value, depth) = if depth < 0.0 => wrong "flatten depth must not be negative" else childrenOf value |> \all => match firstOops all
+flat (value, depth) = if depth < 0.0 => wrong negativeDepth else childrenOf value |> \all => match firstOops all
     Success why => why
     Error _ => Arr (flattened_ ([], all, depth))
 oddlyFlat (value, depth) = if order (depth, whole 0) < 0 => flat (Arr [], -1.0) else then_ (wholeList (childrenOf value), \all => if isEmpty (filterList (itemsIn all, \one => rankOf one == 5)) => all else calc ("-", depth, whole 1))
@@ -80,12 +80,12 @@ hasKey (value, key) = match value
     Arr all => if rankOf key == 3 => truth (floatOf key >= 0.0 && floatOf key < toFloat (length all)) else noCheck (value, key)
     _ => noCheck (value, key)
 noCheck (value, key) = wrong "Cannot check whether ${kindOf_ value} has a ${if isText key => "string" else kindOf_ key} key"
-within (a, b) = isTrue (if kindName a == kindName b => holds (a, b) else No)
+within (a, b) = isTrue (if rankOf a == rankOf b => holds (a, b) else No)
 holds (a, b) = if
     bothAre (6, a, b) => truth (foldList (pairsIn (fieldsIn b), true, \(yes, one) => yes && hasField (fieldsIn a, one.key) && within (fieldOf (fieldsIn a, one.key), one.value)))
     bothAre (5, a, b) => truth (foldList (itemsIn b, true, \(yes, one) => yes && foldList (itemsIn a, false, \(found, other) => found || within (other, one))))
     bothAre (4, a, b) => truth (contains (textIn a, textIn b))
-    kindName a == kindName b => truth (same_ (a, b))
+    rankOf a == rankOf b => truth (same_ (a, b))
     else => wrong "${about a} and ${about b} cannot have their containment checked"
 // jq counts down from the length, so what has none has nothing to turn around
 reversed_ value = match value

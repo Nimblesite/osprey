@@ -27,8 +27,5 @@
     "gamma",
     "significand, logb, gamma?, frexp, trunc, rint, nearbyint, drem(.;3), ldexp(.;2), scalb(.;1), scalbln(.;1), modf",
     "sin, cos, tan, asin, acos, atan, sinh, cosh, tanh, asinh, atanh, cbrt"
-  ],
-  "a program with nothing in it but a remark means `.`": [
-    "# comment"
   ]
 }

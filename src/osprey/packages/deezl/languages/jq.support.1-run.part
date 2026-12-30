@@ -8,6 +8,9 @@ type Out = Dry | Put Val Out
 // `Go` runs on. The number counts the labels, and above them the inputs that were read. Anything else ends all that is still open, as far
 // as the part that waits for it. `Shielded` is something that happened further on, which is none of the business of the part that sees it
 type St = Go Out int | Raised Val Out int | Broke int Out int | Shielded St
+// the filters that begin with `.[]`, and those that can give back the very value they got
+throughAll = ["add", "flatten", "join", "from_entries", "transpose"]
+handingOn = ["ltrimstr", "rtrimstr", "tostring", "tonumber", "abs"]
 inputUnit = 16777216
 quits = -1
 stopsHere = -2
@@ -44,6 +47,11 @@ away (at, old, new) = match at
     Off => Off
     On trail => if isSimple (old, new) => at else Lost trail old
     Lost trail left => if isSimple (left, new) => On trail else at
+// a value that was only handed on. jq knows it again, and the path to it still holds
+passed (at, old, new) = match at
+    Off => at
+    On trail => if same_ (old, new) => at else Lost trail old
+    Lost trail left => if same_ (left, new) => On trail else at
 give (value, at, s, k) = match value
     Oops why => raised (why, s)
     _ => k (value, at, s)
@@ -73,8 +81,10 @@ backwards (out, all) = match out
     Dry => all
     Put value more => backwards (more, listAppend (all, value))
 allOut (out, all) = listReverse (backwards (out, all))
+offPath (key, value) = Str "Invalid path expression near attempt to access element ${briefly key} of ${lessBriefly value}"
+offList value = Str "Invalid path expression near attempt to iterate through ${lessBriefly value}"
 enter (value, key, at, s, k) = match at
-    Lost _ _ => raised (Str "Invalid path expression near attempt to access element ${briefly key} of ${lessBriefly value}", s)
+    Lost _ _ => raised (offPath (key, value), s)
     _ => give (stepInto (value, key), stepped (at, key), s, k)
 
 heldAt (env, i) = match env
@@ -160,7 +170,7 @@ eval (code, env, v, at, s, k) = match code
         _ => eval (inside, env, v, at, s, k)
     Same => k (v, at, s)
     Lit value => k (value, away (at, v, value), s)
-    Var i => heldAt (env, i) |> \value => k (value, away (at, v, value), s)
+    Var i => heldAt (env, i) |> \value => k (value, passed (at, v, value), s)
     Comma a b => eval (a, env, v, at, s, k) |> \next => if isGo next => eval (b, env, v, at, next, k) else next
     Pipe a b => eval (a, env, v, at, s, \(value, here, s1) => eval (b, env, value, here, s1, k))
     Get of key => eval (key, env, v, Off, s, \(i, _, s1) => eval (of, env, v, at, s1, \(value, here, s2) => enter (value, i, here, s2, k)))
@@ -172,28 +182,29 @@ eval (code, env, v, at, s, k) = match code
     Use i args => called (envAt (env, i), args, env, v, at, s, k)
     Local strict loose rest => eval (rest, Fun strict loose env, v, at, s, k)
     Several inside => eval (inside, env, v, at, s, k)
-    Binding of shapes _ rest => eval (of, env, v, Off, s, \(value, _, s1) => bound (shapes, 0, value, env, v, s1, \(env1, s2) => eval (rest, env1, v, at, s2, k)))
-    Collect of => eval (of, env, v, Off, Go Dry (countOf s), \(value, _, s1) => put (value, s1)) |> \end => if isGo end => k (Arr (allOut (outOf end, [])), away (at, v, Arr []), aside (outOf s, end)) else aside (outOf s, end)
+    Binding of shapes _ rest => eval (of, env, v, Off, s, \(value, _, s1) => bound (shapes, 0, value, env, v, passed (at, v, value), s1, \(env1, here, s2) => eval (rest, env1, v, passed (here, value, v), s2, k)))
+    Collect of => eval (of, env, v, at, Go Dry (countOf s), \(value, _, s1) => put (value, s1)) |> \end => if isGo end => k (Arr (allOut (outOf end, [])), away (at, v, Arr []), aside (outOf s, end)) else aside (outOf s, end)
     Try body other => eval (body, env, v, at, s, \(value, here, s1) => shielded (k (value, here, s1))) |> \end => caughtOr (end, other, env, v, at, k)
     Label _ rest => labelled_ (s, \(id, s1) => eval (rest, Mark id env, v, at, s1, k))
     Leave i => leave (markAt_ (envAt (env, i)), s)
     Limit count f => eval (count, env, v, Off, s, \(most, _, s1) => limited (floatOf most, f, env, v, at, s1, k))
     Nth count f => eval (count, env, v, Off, s, \(most, _, s1) => nth_ (floatOf most, f, env, v, at, s1, k))
-    Reduce of shapes first_ next => eval (first_, env, v, Off, s, \(begin_, _, s1) => reduced (of, shapes, next, begin_, env, v, at, s1, k))
-    Foreach of shapes first_ next shows => eval (first_, env, v, Off, s, \(begin_, _, s1) => foreach_ (of, shapes, next, shows, begin_, env, v, at, s1, k))
+    Reduce of shapes first_ next => eval (first_, env, v, at, s, \(begin_, here, s1) => reduced (of, shapes, next, begin_, env, v, here, s1, k))
+    Foreach of shapes first_ next shows => eval (first_, env, v, at, s, \(begin_, here, s1) => foreach_ (of, shapes, next, shows, begin_, env, v, here, s1, k))
     Otherwise a b => eval (a, env, v, at, put (No, s), \(value, here, s1) => if isTrue value => shielded (k (value, here, popped s1)) |> \s2 => put (Yes, s2) else s1) |> \end => if isGo end && !(isTrue (leftOver end)) => eval (b, env, v, at, popped end, k) else popped end
+    Less a => eval (a, env, v, at, s, \(value, here, s1) => negated value |> \less => give (less, away (here, value, less), s1, k))
     PathOf of => eval (of, env, v, On Start, s, \(value, here, s1) => new (pathAt (value, here), at, v, s1, k))
     GetPath of => eval (of, env, v, Off, s, \(path, _, s1) => alongPath (v, path, at, s1, k))
-    Both a b => eval (a, env, v, Off, s, \(left, _, s1) => if isTrue left => asTruth (b, env, v, at, s1, k) else k (No, away (at, v, No), s1))
-    Either_ a b => eval (a, env, v, Off, s, \(left, _, s1) => if isTrue left => k (Yes, away (at, v, Yes), s1) else asTruth (b, env, v, at, s1, k))
+    Both a b => eval (a, env, v, at, s, \(left, here, s1) => if isTrue left => asTruth (b, env, v, passed (here, left, v), s1, k) else k (No, away (here, left, No), s1))
+    Either_ a b => eval (a, env, v, at, s, \(left, here, s1) => if isTrue left => k (Yes, away (here, left, Yes), s1) else asTruth (b, env, v, passed (here, left, v), s1, k))
     Slice of from to => evalEnd (from, env, v, s, \(start, s1) => evalEnd (to, env, v, s1, \(end, s2) => eval (of, env, v, at, s2, \(value, here, s3) => enter (value, spanKey (start, end), here, s3, k))))
     Build entries => building (entries, 0, env, v, Obj noFields, s, \(value, s1) => k (value, away (at, v, value), s1))
     Set op a b => settingOf (op, a, b, env, v, at, s, k)
     Range_ a b c => eval (a, env, v, Off, s, \(from, _, s1) => eval (b, env, v, Off, s1, \(to, _, s2) => eval (c, env, v, Off, s2, \(by, _, s3) => rangeOf (from, to, by, away (at, v, Str ""), s3, k))))
-    Matching text_ how with => eval (how, env, v, Off, s, \(flags, _, s1) => eval (text_, env, v, Off, s1, \(pattern, _, s2) => replacing (v, pattern, flags, with, env, away (at, v, Str ""), s2, k)))
-    Apply "map" _ => new (direct (code, env, v), at, v, s, k)
+    Matching text_ how with => eval (how, env, v, Off, s, \(flags, _, s1) => eval (text_, env, v, Off, s1, \(pattern, _, s2) => if isOff at => replacing (v, pattern, flags, with, env, at, s2, k) else intoFound (matched (v, pattern, flags), s2)))
+    Apply "map" args => if isOff at => new (direct (code, env, v), at, v, s, k) else eval (Collect (Pipe (Each (codeAt (args, 0))) (codeAt (args, 1))), env, v, at, s, k)
     Unknown why => if why == nextInput => readNext (s, at, v, k) else halted (why, v, s)
-    _ => evalAll (partsOf_ code, length (partsOf_ code), env, v, [], s, \(all, s1) => new (built (code, all), at, v, s1, k))
+    _ => evalAll (partsOf_ code, length (partsOf_ code), env, v, [], s, \(all, s1) => if isOff at => new (built (code, all), at, v, s1, k) else followed (code, all, built (code, all), at, v, s1, k))
 // a step that is passed over in silence where it does not fit. What stands before it is not
 softly (step, env, v, at, s, k) = match step
     Get of key => eval (key, env, v, Off, s, \(i, _, s1) => eval (of, env, v, at, s1, \(value, here, s2) => enterIf (value, i, here, s2, k)))
@@ -217,6 +228,50 @@ built (code, all) = match code
     Finding ask _ isTest => lookedFor (ask, valueAt (all, 0), isTest)
     _ => Null
 evalAll (codes, i, env, v, all, s, k) = if i == 0 => k (listReverse all, s) else eval (codeAt (codes, wrapSub (i, 1)), env, v, Off, s, \(value, _, s1) => evalAll (codes, wrapSub (i, 1), env, v, listAppend (all, value), s1, k))
+// ---- jq makes some of what it has built in from smaller filters, and a path is followed into those as well
+intoFound (found, s) = match found
+    Oops why => raised (why, s)
+    _ => raised (offList found, s)
+negativeDepth = "flatten depth must not be negative"
+isTooFlat value = match value
+    Oops why => same_ (why, Str negativeDepth)
+    _ => false
+isThrough (code, value) = match code
+    Apply name _ => listContains (throughAll, name) && !(name == "flatten" && isTooFlat value) && !(name == "transpose" && isNoItems value)
+    _ => false
+isPlaces_ code = match code
+    Apply name _ => name == "indices" || name == "index" || name == "rindex"
+    _ => false
+followed (code, all, value, at, v, s, k) = if isPlaces_ code => followedPlaces (code, all, at, v, s, k) else if isLost at && isThrough (code, value) => raised (offList (valueAt (all, 0)), s) else match value
+    Oops why => raised (why, s)
+    _ => match code
+        Apply name _ => followedInto (name, all, value, at, v, s, k)
+        _ => k (value, away (at, v, value), s)
+followedInto (name, all, value, at, v, s, k) =
+    from = valueAt (all, 0)
+    if
+        name == "ascii_downcase" || name == "ascii_upcase" => raised (offList (exploded from), s)
+        name == "unique" => raised (offList (native1 ("group by", from, wholeList (mapList (itemsIn from, arrOne)))), s)
+        name == "unique by" => raised (offList (native1 ("group by", from, valueAt (all, 1))), s)
+        name == "scanned" => raised (offList from, s)
+        name == "cut" => intoFound (matched (from, valueAt (all, 1), added (Str "g", valueAt (all, 2))), s)
+        listContains (handingOn, name) || name == "delpaths" && isEmpty (itemsIn (valueAt (all, 1))) => k (value, passed (at, v, value), s)
+        else => k (value, away (at, v, value), s)
+followedPlaces (code, all, at, v, s, k) = match code
+    Apply name _ => placesFrom (valueAt (all, 0), valueAt (all, 1), passed (at, v, valueAt (all, 0)), s, \(found, there, s1) => placeOf (name, found, there, s1, k))
+    _ => s
+placeOf (name, found, at, s, k) = match name
+    "indices" => k (found, at, s)
+    "index" => enter (found, whole 0, at, s, k)
+    _ => enter (found, spanKey (whole (-1), Null), at, s, \(last, on, s1) => enter (last, whole 0, on, s1, k))
+// in a text the places are worked out. In anything else they are what stands at that key, which in an array is a list of items to find
+placesFrom (from, part, at, s, k) = if rankOf from == 4 => placesIn (from, part) |> \found => give (found, away (at, from, found), s, k) else enter (from, if rankOf from == 5 && rankOf part != 5 => Arr [part] else part, at, s, k)
+isNoItems value = match value
+    Arr all => isEmpty all
+    _ => false
+isLost at = match at
+    Lost _ _ => true
+    _ => false
 caughtOr (end, other, env, v, at, k) = match end
     Raised why out n => eval (other, env, why, away (at, v, why), Go out n, k)
     Shielded inside => inside
@@ -228,7 +283,7 @@ eachPair (pairs, i, at, s, k) = match listGet (pairs, i)
     Error _ => s
     Success one => k (one.value, stepped (at, Str one.key), s) |> \next => if isGo next => eachPair (pairs, wrapAdd (i, 1), at, next, k) else next
 eachOf (value, at, s, k) = match at
-    Lost _ _ => raised (Str "Invalid path expression near attempt to iterate through ${lessBriefly value}", s)
+    Lost _ _ => raised (offList value, s)
     _ => match value
         Arr items => eachItem (items, 0, at, s, k)
         Obj fields => eachPair (pairsIn fields, 0, at, s, k)
@@ -239,7 +294,7 @@ called (there, args, env, v, at, s, k) = match there
     Fun _ body _ => eval (body, given_ (args, env, there), v, at, s, k)
     Given code from _ => eval (code, from, v, at, s, k)
     _ => s
-asTruth (code, env, v, at, s, k) = eval (code, env, v, Off, s, \(value, _, s1) => k (truth (isTrue value), away (at, v, truth (isTrue value)), s1))
+asTruth (code, env, v, at, s, k) = eval (code, env, v, at, s, \(value, here, s1) => k (truth (isTrue value), away (here, value, truth (isTrue value)), s1))
 evalEnd (codes, env, v, s, k) = if isEmpty codes => k (Null, s) else eval (codeAt (codes, 0), env, v, Off, s, \(value, _, s1) => k (value, s1))
 building (entries, i, env, v, all, s, k) = match listGet (entries, i)
     Error _ => k (all, s)
@@ -273,45 +328,39 @@ oddRange (from, to, by, at, s, k) =
     if way == 0 || wrapMul (order (from, to), way) >= 0 => s else k (from, at, s) |> \next => if isGo next => give (added (from, by), at, next, \(one, here, s1) => oddRange (one, to, by, here, s1, k)) else next
 rangeOf (from, to, by, at, s, k) = if rankOf by != 3 => oddRange (from, to, by, at, s, k) else if rankOf from != 3 || rankOf to != 3 => raised (Str "Range bounds must be numeric", s) else rangeOver (floatOf from, floatOf to, floatOf by, at, s, k)
 
-// ---- `as`: a value taken apart by a shape
-shapeInto (shape, value, got, env, v, s, k) = match shape
-    Whole name => k (mapSet (got, name, value), s)
-    Items inside => itemsInto (inside, 0, value, got, env, v, s, k)
-    Parts slots => slotsInto (slots, 0, value, got, env, v, s, k)
-itemsInto (inside, i, value, got, env, v, s, k) = match listGet (inside, i)
-    Error _ => k (got, s)
-    Success one => match stepInto (value, whole i)
-        Oops why => raised (why, s)
-        part => shapeInto (one, part, got, env, v, s, \(more, s1) => itemsInto (inside, wrapAdd (i, 1), value, more, env, v, s1, k))
-slotsInto (slots, i, value, got, env, v, s, k) = match listGet (slots, i)
-    Error _ => k (got, s)
-    Success (Slot key inside) => eval (key, env, v, Off, s, \(name, _, s1) => if rankOf name != 4 => raised (Str "Cannot index ${kindOf_ value} with ${kindOf_ name}", s1) else slotInto (stepInto (value, name), inside, got, env, v, s1, \(more, s2) => slotsInto (slots, wrapAdd (i, 1), value, more, env, v, s2, k)))
-slotInto (part, inside, got, env, v, s, k) = match part
-    Oops why => raised (why, s)
-    _ => allInto (inside, 0, part, got, env, v, s, k)
-allInto (inside, i, value, got, env, v, s, k) = match listGet (inside, i)
-    Error _ => k (got, s)
-    Success one => shapeInto (one, value, got, env, v, s, \(more, s1) => allInto (inside, wrapAdd (i, 1), value, more, env, v, s1, k))
-bound (shapes, i, value, env, v, s, k) = match shapes
-    [Whole _] => k (Held value env, s)
+// ---- `as`: a value taken apart by a shape. Every place in it is a step of the path
+shapeInto (shape, value, got, env, v, at, s, k) = match shape
+    Whole name => k (mapSet (got, name, value), at, s)
+    Items inside => itemsInto (inside, 0, value, got, env, v, at, s, k)
+    Parts slots => slotsInto (slots, 0, value, got, env, v, at, s, k)
+itemsInto (inside, i, value, got, env, v, at, s, k) = match listGet (inside, i)
+    Error _ => k (got, at, s)
+    Success one => enter (value, whole i, at, s, \(part, here, s1) => shapeInto (one, part, got, env, v, here, s1, \(more, there, s2) => itemsInto (inside, wrapAdd (i, 1), value, more, env, v, passed (there, part, value), s2, k)))
+slotsInto (slots, i, value, got, env, v, at, s, k) = match listGet (slots, i)
+    Error _ => k (got, at, s)
+    Success (Slot key inside) => eval (key, env, v, Off, s, \(name, _, s1) => if rankOf name != 4 => raised (Str "Cannot index ${kindOf_ value} with ${kindOf_ name}", s1) else enter (value, name, at, s1, \(part, here, s2) => allInto (inside, 0, part, got, env, v, here, s2, \(more, there, s3) => slotsInto (slots, wrapAdd (i, 1), value, more, env, v, passed (there, part, value), s3, k))))
+allInto (inside, i, value, got, env, v, at, s, k) = match listGet (inside, i)
+    Error _ => k (got, at, s)
+    Success one => shapeInto (one, value, got, env, v, at, s, \(more, here, s1) => allInto (inside, wrapAdd (i, 1), value, more, env, v, here, s1, k))
+bound (shapes, i, value, env, v, at, s, k) = match shapes
+    [Whole _] => k (Held value env, at, s)
     _ =>
         names = foldList (shapes, [], shapeNames)
         end = match listGet (shapes, i)
-            Success shape => shapeInto (shape, value, [=>], env, v, s, \(got, s1) => k (foldList (names, env, \(all, name) => Held (mapGet (got, name) ?: Null) all), s1))
+            Success shape => shapeInto (shape, value, [=>], env, v, at, s, \(got, here, s1) => k (foldList (names, env, \(all, name) => Held (mapGet (got, name) ?: Null) all), here, s1))
             Error _ => s
         match end
-            Raised _ out n => if wrapAdd (i, 1) < length shapes => bound (shapes, wrapAdd (i, 1), value, env, v, Go out n, k) else end
+            Raised _ out n => if wrapAdd (i, 1) < length shapes => bound (shapes, wrapAdd (i, 1), value, env, v, at, Go out n, k) else end
             _ => end
 reduced (of, shapes, next, begin_, env, v, at, s, k) =
-    end = eval (of, env, v, Off, Go (Put begin_ Dry) (countOf s), \(item, _, s1) => bound (shapes, 0, item, env, v, s1, \(env1, s2) => updated_ (next, env1, leftOver s2, s2)))
-    if isGo end => new (leftOver end, at, v, aside (outOf s, end), k) else aside (outOf s, end)
+    end = eval (of, env, v, passed (at, begin_, v), Go (Put begin_ Dry) (countOf s), \(item, here, s1) => bound (shapes, 0, item, env, v, here, s1, \(env1, there, s2) => leftOver s2 |> \old => updated_ (next, env1, old, passed (there, item, old), s2)))
+    if isGo end => leftOver end |> \value => give (value, if isLost at => away (at, begin_, value) else passed (at, begin_, value), aside (outOf s, end), k) else aside (outOf s, end)
 // the last value counts, and without one there is null
-updated_ (next, env, old, s) = match next
-    One inside => match direct (inside, env, old)
-        Oops why => raised (why, s)
-        value => swapped (value, s)
-    _ => eval (next, env, old, Off, swapped (Null, s), \(value, _, s1) => swapped (value, s1))
-foreach_ (of, shapes, next, shows, begin_, env, v, at, s, k) = popped (eval (of, env, v, Off, put (begin_, s), \(item, _, s1) => bound (shapes, 0, item, env, v, s1, \(env1, s2) => leftOver s2 |> \old => eval (next, env1, old, away (at, v, old), s2, \(value, here, s3) =>
+updated_ (next, env, old, at, s) = if isOne next && isOff at => updatedOnce (direct (bare_ next, env, old), s) else eval (next, env, old, at, swapped (Null, s), \(value, _, s1) => swapped (value, s1))
+updatedOnce (value, s) = match value
+    Oops why => raised (why, s)
+    _ => swapped (value, s)
+foreach_ (of, shapes, next, shows, begin_, env, v, at, s, k) = popped (eval (of, env, v, passed (at, begin_, v), put (begin_, s), \(item, along, s1) => bound (shapes, 0, item, env, v, along, s1, \(env1, there, s2) => leftOver s2 |> \old => eval (next, env1, old, passed (there, item, old), s2, \(value, here, s3) =>
     onward = \(one, there, s4) => shielded (k (one, there, popped s4)) |> \s5 => put (value, s5)
     if isEmpty shows => onward (value, here, s3) else eval (codeAt (shows, 0), env1, value, here, swapped (value, s3), onward)))))
 

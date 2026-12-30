@@ -16,7 +16,7 @@ allOf_ (stream, test) = Limit (number_ 1) (Comma (Pipe stream (If test Nowhere n
 notEmpty = Calc ">" (only "length") (number_ 0)
 allPaths = Pipe (PathOf Every) (kept notEmpty)
 isoDay = textCode "%Y-%m-%dT%H:%M:%SZ"
-indexed (stream, key) = Reduce stream [Whole " row"] (Lit (Obj noFields)) (Apply "setpath" [Same, Collect (Pipe (byName " row") (Pipe key (only "tostring"))), byName " row"])
+indexed (stream, key) = Reduce stream [Whole " row"] (Lit (Obj noFields)) (Set "=" (Get Same (Pipe (byName " row") (Pipe key (only "tostring")))) (byName " row"))
 looked key = Collect (Comma Same (Get (byName " index") key))
 replaced_ (args, many) = Matching (codeAt (args, 0)) (Calc "+" (if length args > 2 => codeAt (args, 2) else textCode "") (textCode (if many => "g" else ""))) (codeAt (args, 1))
 matchedAll args = Each (Apply "match" (listPrepend (args, Same)))
@@ -28,6 +28,8 @@ nativeOnes = ["has", "contains", "flatten", "startswith", "endswith", "ltrimstr"
 numericOnes = ["floor", "ceil", "round", "trunc", "rint", "nearbyint", "fabs", "sqrt", "cbrt", "sin", "cos", "tan", "asin", "acos", "atan", "sinh", "cosh", "tanh", "asinh", "acosh", "atanh", "exp", "exp2", "exp10", "pow10", "expm1", "log", "log2", "log10", "log1p", "logb", "significand", "erf", "erfc"]
 numericTwos = ["pow", "atan2", "fmin", "fmax", "fmod", "copysign", "hypot", "fdim", "ldexp", "scalb", "scalbln", "drem", "remainder", "nextafter", "nexttoward"]
 undefined_ = Unknown ""
+// hands on what is in a list that jq itself never makes, so no step of a path leads into it
+oneByOne list = Bind (Each list) [Whole " one"] (byName " one")
 library (own, args) =
     name = take (own, indexOf (own, "/") ?: 0)
     count = length args
@@ -87,11 +89,11 @@ library (own, args) =
             "walk/1" => again (Pipe (If (isKind "object") (Set "|=" (Each Same) isSelf) (If (isKind "array") (Collect (Pipe (Each Same) isSelf)) Same)) f)
             "combinations/0" => again (If (Calc "==" (only "length") (number_ 0)) (Lit (Arr [])) (Bind (Each (Get Same (number_ 0))) [Whole " head"] (Bind (Pipe (Slice Same [number_ 1] []) isSelf) [Whole " tail"] (Calc "+" (Collect (byName " head")) (byName " tail")))))
             "combinations/1" => Bind Same [Whole " all"] (Pipe (Collect (Range_ (number_ 0) f (number_ 1))) (Pipe (Collect (Pipe (Each Same) (byName " all"))) (Call 0 "combinations" [])))
-            "tostream/0" => Each (only "tostream")
-            "fromstream/1" => Each (Apply "fromstream" [Collect f])
+            "tostream/0" => oneByOne (only "tostream")
+            "fromstream/1" => oneByOne (Apply "fromstream" [Collect f])
             "truncate_stream/1" => Bind Same [Whole " depth"] (Pipe (Lit Null) (Pipe f (If (Calc ">" (Pipe (Get Same (number_ 0)) (only "length")) (byName " depth")) (with_ ("cut step", [byName " depth"])) Nowhere)))
-            "IN/1" => Bind Same [Whole " one"] (anyOf (f, Calc "==" Same (byName " one")))
-            "IN/2" => anyOf (f, Call 0 "IN" [g])
+            "IN/1" => anyOf (Calc "==" f Same, Same)
+            "IN/2" => anyOf (Calc "==" f g, Same)
             "INDEX/1" => indexed (Each Same, f)
             "INDEX/2" => indexed (f, g)
             "JOIN/2" => Bind f [Whole " index"] (Collect (Pipe (Each Same) (looked g)))
@@ -120,7 +122,7 @@ library (own, args) =
             "fromdateiso8601/0" => Pipe (with_ ("strptime", [isoDay])) (only "mktime")
             "input/0" => Unknown nextInput
             "inputs/0" => Try (again (Comma (Unknown nextInput) isSelf)) (If (Calc "==" Same (textCode "break")) Nowhere (only "error"))
-            "input_filename/0" => Lit Null
+            "input_filename/0" => Lit (if has_ "-n" => Null else Str "<stdin>")
             "debug/0" => Same
             "debug/1" => Comma (Pipe f Nowhere) Same
             "stderr/0" => Same
@@ -147,7 +149,7 @@ mergedOne (old, new_) = match old
         Obj more => Obj (merged (inside, more))
         _ => new_
     _ => new_
-repeated (text, n) = if isNaN_ n || n < 0.0 => Null else Str (repeat (text, floorInt n) ?: "")
+repeated (text, n) = if isNaN_ n || n < 0.0 => Null else if floor n * toFloat (byteLength text) >= 2147483646.0 => wrong "Repeat string result too long" else Str (repeat (text, floorInt n) ?: "")
 parted (text, by) = if text == "" => [] else if by == "" => mapList (codesOf text, letterOf) else split (text, by) ?: []
 remainderOf (a, b) =
     x = toWhole a

@@ -2,13 +2,18 @@
 // program that reads JSON and prints what the jq program makes of it.
 pipe = syntax "pipe"
 term = syntax "term"
+step = syntax "step"
+solid = syntax "solid"
+loose = syntax "loose"
+whole = syntax "whole"
+long = syntax "long"
+guarded = syntax "guarded"
 words = syntax "words"
 worth = syntax "worth"
 trial = syntax "trial"
 shape = syntax "shape"
 slot = syntax "slot"
 definition = syntax "definition"
-definitions = syntax "definitions"
 word = together [letter, many (either [letter, digit])]
 field = token "field" [".", word]
 variable = token "variable" ["$", word]
@@ -30,33 +35,36 @@ shapes = row shape "?//"
 
 jq = [
     skip [some (among " \t\r\n")], skip ["#", restOfLine], reserve keywords,
-    is program "program" [maybe pipe] "start [{pipe:, }]",
-    is program "definitions" [definitions] "start [{definitions}]",
-    is definitions "last" [definition] "With ({definition}) Same",
-    is definitions "more" [definition, definitions] "With ({definition}) ({definitions})",
-    is term "same" ["."] "Same",
-    is term "every" [".."] "Every",
-    is term "field" [field] "Get Same (after {field quoted})",
-    is term "field of" [term, field] "Get ({term}) (after {field quoted})",
-    is term "text field" [".", words] "Get Same ({words})",
-    is term "text field of" [term, ".", words] "Get ({term}) ({words})",
-    is term "part" [term, maybe ".", "[", pipe, "]"] "Get ({term}) ({pipe})",
-    is term "slice" [term, "[", called "from" pipe, ":", maybe (called "to" pipe), "]"] "Slice ({term}) [{from}] [{to:, }]",
-    is term "slice to" [term, "[", ":", called "to" pipe, "]"] "Slice ({term}) [] [{to}]",
-    is term "each" [term, maybe ".", "[", "]"] "Each ({term})",
-    is term "maybe" [term, "?"] "maybe_ ({term})",
-    is term "number" [numeral] "constant {numeral quoted}",
-    pass term [words],
-    is term "format" [format, maybe words] "formatted ({format quoted}, [{words:, }])",
-    is term "grouped" ["(", pipe, ")"] "grouped ({pipe})",
-    is term "collect" ["[", maybe pipe, "]"] "collected [{pipe:, }]",
-    is term "object" ["{", maybe (together [row entry ",", maybe ","]), "}"] "Build [{entry:, }]",
-    is term "variable" [variable] "Named {line} {variable quoted}",
-    is term "call" [called_, maybe (together ["(", row pipe ";", ")"])] "Call {line} {name quoted} [{pipe:, }]",
-    is term "break" ["break", variable] "Named {line} (\"break \" + {variable quoted})",
-    is term "if" ["if", called "test" pipe, "then", called "yes" pipe, many (together ["elif", called "test" pipe, "then", called "yes" pipe]), maybe (together ["else", called "no" pipe]), "end"] "chosen ([{test:, }], [{yes:, }], [{no:, }])",
-    is term "reduce" ["reduce", term, "as", shapes, "(", called "first" pipe, ";", called "next" pipe, ")"] "Reduce ({term}) [{shape:, }] ({first}) ({next})",
-    is term "foreach" ["foreach", term, "as", shapes, "(", called "first" pipe, ";", called "next" pipe, maybe (together [";", called "shown" pipe]), ")"] "Foreach ({term}) [{shape:, }] ({first}) ({next}) [{shown:, }]",
+    is program "program" [pipe] "start [{pipe}]",
+    is solid "same" ["."] "Same",
+    is solid "every" [".."] "Every",
+    is step "field" [field] "Get Same (after {field quoted})",
+    is step "field of" [term, field] "Get ({term}) (after {field quoted})",
+    is step "text field" [".", words] "Get Same ({words})",
+    is step "text field of" [term, ".", words] "Get ({term}) ({words})",
+    is step "part" [term, maybe ".", "[", pipe, "]"] "Get ({term}) ({pipe})",
+    is step "slice" [term, "[", called "from" pipe, ":", maybe (called "to" pipe), "]"] "Slice ({term}) [{from}] [{to:, }]",
+    is step "slice to" [term, "[", ":", called "to" pipe, "]"] "Slice ({term}) [] [{to}]",
+    is step "each" [term, maybe ".", "[", "]"] "Each ({term})",
+    pass term [step],
+    pass term [solid],
+    // `?` belongs to the step that it stands behind. Behind anything else it ends what steps can follow
+    is solid "maybe" [step, "?"] "maybe_ ({step})",
+    is loose "maybe" [solid, "?"] "maybe_ ({solid})",
+    is loose "maybe whole" [whole, "?"] "maybe_ ({whole})",
+    is loose "maybe again" [loose, "?"] "maybe_ ({loose})",
+    is solid "number" [numeral] "constant {numeral quoted}",
+    pass solid [words],
+    is solid "format" [format, maybe words] "formatted ({format quoted}, [{words:, }])",
+    is solid "grouped" ["(", pipe, ")"] "grouped ({pipe})",
+    is solid "collect" ["[", maybe pipe, "]"] "collected [{pipe:, }]",
+    is solid "object" ["{", maybe (together [row entry ",", maybe ","]), "}"] "Build [{entry:, }]",
+    is solid "variable" [variable] "Named {line} {variable quoted}",
+    is solid "call" [called_, maybe (together ["(", row pipe ";", ")"])] "Call {line} {name quoted} [{pipe:, }]",
+    is solid "break" ["break", variable] "Named {line} (\"break \" + {variable quoted})",
+    is whole "if" ["if", called "test" pipe, "then", called "yes" pipe, many (together ["elif", called "test" pipe, "then", called "yes" pipe]), maybe (together ["else", called "no" pipe]), "end"] "chosen ([{test:, }], [{yes:, }], [{no:, }])",
+    is whole "reduce" ["reduce", term, "as", shapes, "(", called "first" pipe, ";", called "next" pipe, ")"] "Reduce ({term}) [{shape:, }] ({first}) ({next})",
+    is whole "foreach" ["foreach", term, "as", shapes, "(", called "first" pipe, ";", called "next" pipe, maybe (together [";", called "shown" pipe]), ")"] "Foreach ({term}) [{shape:, }] ({first}) ({next}) [{shown:, }]",
     is words "whole" [wholly] "said {wholly quoted}",
     is words "filled" [starts_, pipe, many (together [carried, pipe]), ended] "filled ({starts quoted}, [{carried quoted:, }], {ended quoted}, [{pipe:, }])",
     is entry "short" [key] "short {key quoted}",
@@ -69,6 +77,16 @@ jq = [
     pass worth [term],
     is worth "negative" ["-", worth] "Less ({worth})",
     pass trial [term],
+    pass trial [loose],
+    pass trial [long],
+    // what stands before `catch` has no `try` that could take the `catch` for itself
+    pass guarded [term],
+    pass guarded [whole],
+    is guarded "less" ["-", guarded] "Less ({guarded})",
+    is guarded "try" ["try", called "body" guarded, "catch", called "other" guarded] "Try ({body}) ({other})",
+    pass long [whole],
+    is long "try" ["try", trial] "Try ({trial}) Nowhere",
+    is long "catch" ["try", guarded, "catch", trial] "Try ({guarded}) ({trial})",
     is trial "less" ["-", trial] "Less ({trial})",
     infixRight worth "piped" ["|"] "Pipe ({left}) ({right})",
     is shape "whole variable" [variable] "Whole {variable quoted}",
@@ -81,7 +99,8 @@ jq = [
     is slot "part computed" ["(", pipe, ")", ":", shape] "Slot ({pipe}) [{shape}]",
     is definition "definition" ["def", called_, maybe (together ["(", row (called "given" (either [called_, variable])) ";", ")"]), ":", pipe, ";"] "Define {line} {name quoted} [{given quoted:, }] ({pipe})",
     pass pipe [term],
-    is pipe "try" ["try", called "body" trial, maybe (together ["catch", called "other" trial])] "Try ({body}) (caught [{other:, }])",
+    pass pipe [loose],
+    pass pipe [long],
     infix pipe "times" ["*", "/", "%"] calc,
     is pipe "less of all" ["-", pipe] "Less ({pipe})",
     infix pipe "plus" ["+", "-"] calc,
