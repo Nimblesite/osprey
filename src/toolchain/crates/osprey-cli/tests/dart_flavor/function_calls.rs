@@ -1,6 +1,6 @@
 //! `f.call(x)` is `f(x)` where `f` is a function, for every check
 //! ([FLAVOR-DART-FUNCTION-CALL]). A `call` that the program declares is a method
-//! like any other. The expected output is the Dart SDK's.
+//! like any other. What each running program prints is Dart's by its language rules.
 use super::{KEPT, LOOP, TEXT};
 use crate::assert_flavored_output;
 use crate::lazy_reads::{refuses, Cases, LAZY};
