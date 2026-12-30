@@ -81,7 +81,7 @@ private theorem sum_fits (a b : UInt64) : a ≤ a + b ↔ a.toNat + b.toNat < 2 
 
 /-- `alignedFits` is true exactly when the rounded offset is a 64-bit word.
     If this is false: a C record whose field offset wraps past 64 bits is accepted, and the field is read at a wrong address. -/
-private theorem alignedFits_iff (offset align : UInt64) :
+theorem alignedFits_iff (offset align : UInt64) :
     alignedFits offset align = true ↔ offset.toNat + skip offset.toNat align.toNat < 2 ^ 64 := by
   unfold alignedFits
   rw [decide_eq_true_iff, sum_fits, padding_exact]
@@ -166,7 +166,7 @@ theorem aligned_is_the_least_multiple (offset align : UInt64) :
 
 /-- `endFits` is true exactly when the end of the field is a 64-bit word.
     If this is false: a C record whose size wraps past 64 bits is accepted, and memory past the record is read or written. -/
-private theorem endFits_iff (offset size : UInt64) :
+theorem endFits_iff (offset size : UInt64) :
     endFits offset size = true ↔ offset.toNat + size.toNat < 2 ^ 64 := by
   unfold endFits; rw [decide_eq_true_iff, sum_fits]
 

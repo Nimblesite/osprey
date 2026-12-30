@@ -158,7 +158,7 @@ wrote() {
 unsure() {
   local line start finder brought
   line=$(awk -F'|' -v session="$1" '/^[ \t]*#/ { next } { one = $1; gsub(/[ \t]/, "", one) } one == session' "$root/$created")
-  [ "$(wc -l <<< "$line")" = 1 ] || { echo "sessions.txt has two lines for $1"; return; }
+  [ "$(wc -l <<< "$line")" -eq 1 ] || { echo "sessions.txt has two lines for $1"; return; }
   IFS=$'\t' read -r start finder < <(rows - <<< "$line" | awk -F' [|] ' '{ print $2 "\t" $3 }')
   [[ $start =~ ^20[0-9]{2}-[01][0-9]-[0-3][0-9]T[0-2][0-9]:[0-5][0-9]:[0-5][0-9]Z$ ]] || { echo "sessions.txt gives no time for $1"; return; }
   [[ $finder =~ ^$session$ && $finder != "$1" ]] || { echo "no other session looked up when $1 was created"; return; }
