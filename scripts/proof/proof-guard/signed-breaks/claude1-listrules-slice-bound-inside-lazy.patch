@@ -1,0 +1,11 @@
+--- a/src/toolchain/compiler/runtime/list_rules.lean
++++ b/src/toolchain/compiler/runtime/list_rules.lean
+@@ -81,7 +81,7 @@
+ /-- A slice bound brought into `0` to `length`, and `0` for a length that is negative. -/
+ def sliceBound (index length : Int64) : Int64 :=
+   if index < 0 then 0
+-  else if index <= length then index
++  else if index <= length then length
+   else if length < 0 then 0 else length
+ 
+ /-- Whether dropping `n` elements may move the start of a flat list in place. -/

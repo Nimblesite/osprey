@@ -1,0 +1,11 @@
+--- a/src/toolchain/compiler/runtime/deadline_rules.lean
++++ b/src/toolchain/compiler/runtime/deadline_rules.lean
+@@ -29,7 +29,7 @@
+ 
+ /-- Whether the deadline ends the work now. `past` is the clock's answer, false
+     when it was not asked. -/
+-def isOver (mayExpire expired past : Bool) : Bool := mayExpire && (expired || past)
++def isOver (mayExpire expired past : Bool) : Bool := mayExpire && past
+ 
+ /-- Whether a result is accepted, given whether its deadline ends the work now
+     or has ended any of it before. -/

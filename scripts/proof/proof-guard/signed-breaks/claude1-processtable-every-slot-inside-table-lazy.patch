@@ -1,0 +1,11 @@
+--- a/src/toolchain/compiler/runtime/process_table.lean
++++ b/src/toolchain/compiler/runtime/process_table.lean
+@@ -45,7 +45,7 @@
+ /-- The slot that holds, or would hold, the handle `wanted`. A number that is
+     no handle reads slot 0, where it is never found. -/
+ def tableSlotOf (wanted : Int64) : Int64 :=
+-  if wanted >= 1 then processSlot wanted else 0
++  if wanted >= 1 then wanted - wanted / 500 * 500 else 0
+ 
+ /-- The slot one round of a claim looks at: that of the next number, or slot 0
+     when no number is left. -/

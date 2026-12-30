@@ -1,0 +1,11 @@
+--- a/src/toolchain/compiler/runtime/wait_rules.lean
++++ b/src/toolchain/compiler/runtime/wait_rules.lean
+@@ -31,7 +31,7 @@
+ /-- How long work that began at `started` and may take `limit` has left:
+     nothing when the clock failed at either moment. -/
+ def windowLeft (started now limit : Int64) : Int64 :=
+-  if started <= 0 || now < started then 0 else msLeft now (cutoffMs started limit)
++  if started < 0 || now < started then 0 else msLeft now (cutoffMs started limit)
+ 
+ /-- How long a sleep of `wanted` lasts when `left` remains until the deadline.
+     A number below zero for `left` says that there is no deadline. -/
