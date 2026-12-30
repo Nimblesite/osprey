@@ -701,14 +701,6 @@ _check_programs:
 	set -o pipefail; for one in check-snippets-test check-snippets check-programs; do $(BIN) scripts/ci/$$one.py --run --quiet --no-warnings | awk '{print; last = $$0} END {exit last !~ / 0 failed$$/}' || exit 1; done
 	$(MAKE) _corpus_lists
 
-# _corpus_lists: the lists of programs that WebAssembly, the phones and ownership refuse name every
-# one, asked of the compiler alone: no simulator, no program runs. A new test without its line fails here.
-.PHONY: _corpus_lists
-_corpus_lists:
-	OSPREY_CORPUS_PART=lists OSPREY_TARGET=wasm32 zsh src/toolchain/crates/run_test_corpus.sh
-	OSPREY_CORPUS_PART=lists OSPREY_TARGET=ios-sim zsh src/toolchain/crates/run_test_corpus.sh
-	OSPREY_CORPUS_PART=lists zsh src/toolchain/crates/run_test_corpus.sh ownership
-
 # [PKG-COVERAGE-GATE] One report per package, never averaged. _test_packages
 # reruns all src/osprey/packages/<name>/tests suites concurrently with --coverage-json
 # into $(COVERAGE_DIR)/packages; _coverage_check_packages gates the collected

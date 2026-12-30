@@ -376,7 +376,13 @@ done
 
 echo "TEST_CORPUS_PASS=$pass TEST_CORPUS_FAIL=$fail MEMORY=$MEMORY TARGET=$TARGET"
 for item in $FAILED; do echo "  failed: $item"; done
-source "${0:A:h}/corpus_skips.sh"
+pin_skips
+# `OSPREY_CORPUS_PART=lists` ends here.
+if [[ $CORPUS_PART == lists ]]; then
+  source "${0:A:h}/corpus_ownership.sh"
+  [[ $fail -eq 0 && $skips_ok -eq 1 && $refusals_ok -eq 1 ]]
+  exit
+fi
 echo "TEST_CORPUS_GOLDEN_PASS=$golden_pass TEST_CORPUS_GOLDEN_FAIL=$golden_fail TEST_CORPUS_GOLDEN_MISSING=$golden_missing (floor $GOLDEN_MIN)"
 for item in $GOLDEN_FAILED; do echo "  golden mismatch: $item"; done
 # Report what is NOT covered, and FAIL on it. A program with no golden is

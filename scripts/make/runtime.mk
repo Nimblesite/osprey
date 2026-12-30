@@ -342,3 +342,11 @@ _klee_closure:
 	  open="$$(printf '%s\n' "$$names" | grep -Ev '$(KLEE_PROVIDED)')" || status=$$?; \
 	  if [ "$$status" -gt 1 ]; then echo "ERROR: cannot filter provided symbols from $(RUNTIME)"; exit 1; fi; \
 	  if [ -n "$$open" ]; then echo "ERROR: symbolic $(KLEE_BACKEND) runtime is not closed:"; echo "$$open"; exit 1; fi
+
+# _corpus_lists: the lists of programs that WebAssembly, the phones and ownership refuse name every
+# one, asked of the compiler alone: no simulator, no program runs. A new test without its line fails here.
+.PHONY: _corpus_lists
+_corpus_lists:
+	OSPREY_CORPUS_PART=lists OSPREY_TARGET=wasm32 zsh src/toolchain/crates/run_test_corpus.sh
+	OSPREY_CORPUS_PART=lists OSPREY_TARGET=ios-sim zsh src/toolchain/crates/run_test_corpus.sh
+	OSPREY_CORPUS_PART=lists zsh src/toolchain/crates/run_test_corpus.sh ownership
