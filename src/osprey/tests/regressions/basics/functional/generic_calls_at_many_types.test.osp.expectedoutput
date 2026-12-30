@@ -1,0 +1,5 @@
+ok 1 - a function called directly and by another route has the type of each call
+ok 2 - a callback has the type of each list
+ok 3 - a second name and a record do the same
+1..3
+# tests=3 passed=3 failed=0 skipped=0

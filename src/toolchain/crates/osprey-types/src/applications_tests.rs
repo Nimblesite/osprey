@@ -115,36 +115,75 @@ fn a_use_inside_a_generic_function_never_pins_the_lambda() {
     );
 }
 
+/// The types of the lambda `same` in each instance of `both`, whose body is `calls`.
+fn types_of_same(calls: &str) -> std::collections::BTreeSet<String> {
+    let types = published(&format!(
+        "fn both(a) = {{\n    let same = fn(x) => x\n    \"{calls}\"\n}}\nprint(both(\"w\"))\n"
+    ));
+    let instances = types.call_bindings.values();
+    instances
+        .map(|call| types.specialized(call, Some("both")))
+        .flat_map(|types| site_types(&types.lambdas, (2, 15)))
+        .collect()
+}
+
 /// Each instance of `both` calls `same` at its own type and at `int`, so the
 /// lambda has no single type in it ([TYPE-GENERICS-FN]). It was published as
 /// `(string) -> string` for `both("w")`, and read the 3 as an address (#995).
 #[test]
 fn a_lambda_used_at_two_types_in_one_instance_has_neither() {
-    let program = |calls: &str| {
-        published(&format!(
-            "fn both(a) = {{\n    let same = fn(x) => x\n    \"{calls}\"\n}}\nprint(both(\"w\"))\n"
-        ))
-    };
-    let instance = |types: &crate::info::ProgramTypes| {
-        let bindings = types.call_bindings.values();
-        let mut found: Vec<_> = bindings
-            .map(|call| types.specialized(call, Some("both")))
-            .flat_map(|types| site_types(&types.lambdas, (2, 15)))
-            .collect();
-        found.sort();
-        found.dedup();
-        found
-    };
-    assert_eq!(
-        instance(&program("${same(a)}")).first().map(String::as_str),
-        Some("(string) -> string"),
-        "one type is the lambda's own"
+    let own = "(string) -> string";
+    assert!(
+        types_of_same("${same(a)}").contains(own),
+        "one type is its own"
     );
     for calls in ["${same(a)} ${same(3)}", "${same(3)} ${same(a)}"] {
-        let found = instance(&program(calls));
+        let found = types_of_same(calls);
         assert!(
-            !found.is_empty() && found.iter().all(|ty| ty != "(string) -> string"),
+            !found.is_empty() && !found.contains(own),
             "{calls}: {found:?}"
         );
+    }
+}
+
+/// A call binds no variable of the functions that its body calls: `shown("s")`
+/// in `through([7])` was read at `List<int>` (#995). A call of a second name
+/// goes straight to the function, and does bind its variables.
+#[test]
+fn a_call_leaves_the_variables_of_other_functions_to_their_own_calls() {
+    let types = published(concat!(
+        "fn shown(a) = \"${a}\"\n",
+        "let named = shown\n",
+        "fn through(b) = {\n    let r = fn(x) => shown(x)\n    \"${r(b)} ${shown(\"s\")}\"\n}\n",
+        "print(through([7]))\n",
+        "print(named(2.5))\n",
+    ));
+    let (shown, through) = (
+        own_variable(&types, "shown"),
+        own_variable(&types, "through"),
+    );
+    let binds = |var, to: &str, also| {
+        let calls = types.call_bindings.values();
+        calls
+            .filter(|call| call.get(&var).is_some_and(|ty| ty.to_string() == to))
+            .any(|call| call.contains_key(&also))
+    };
+    assert!(
+        binds(through, "List<int>", through),
+        "the call is published"
+    );
+    assert!(
+        !binds(through, "List<int>", shown),
+        "`shown` has its own calls"
+    );
+    assert!(binds(shown, "string", shown), "the direct call");
+    assert!(binds(shown, "float", shown), "the second name");
+}
+
+/// The type variable of the one parameter of `function`.
+fn own_variable(types: &crate::info::ProgramTypes, function: &str) -> crate::ty::VarId {
+    match types.param_types(function) {
+        Some([crate::ty::Type::Var(var)]) => *var,
+        other => panic!("`{function}` takes one open type: {other:?}"),
     }
 }

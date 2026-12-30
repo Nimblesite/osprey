@@ -29,7 +29,7 @@ impl Checker {
             list_tys: Vec::new(),
             arm_tys: Vec::new(),
             instantiations: HashMap::new(),
-            let_vars: HashSet::new(),
+            let_vars: HashMap::new(),
             methods: crate::methods::Targets::default(),
             resolved_deferred_methods: HashMap::new(),
             application_tys: Vec::new(),
@@ -68,9 +68,8 @@ impl Checker {
         };
         c.register_result_ctors();
         c.register_builtin_variances();
-        // Burn the ids the builtin schemes hand-write as quantified binders so
-        // no live inference variable can collide with them (they stay
-        // permanently unbound). See `builtins::RESERVED_SCHEME_VARS`.
+        // Burn the ids the builtin schemes hand-write as quantified binders, so
+        // no live inference variable collides with them: `RESERVED_SCHEME_VARS`.
         for _ in 0..crate::builtins::RESERVED_SCHEME_VARS {
             drop(c.ctx.fresh());
         }

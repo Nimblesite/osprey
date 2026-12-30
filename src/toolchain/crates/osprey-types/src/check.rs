@@ -179,7 +179,7 @@ pub(crate) struct Checker {
         HashMap<String, Vec<crate::pattern::conditions::ConditionParameter>>,
     /// Function name -> the exact (params, ret) types created in pass one, so
     /// body inference reuses the very same variables the signature exported.
-    fn_sigs: HashMap<String, (Vec<Type>, Type)>,
+    pub(crate) fn_sigs: HashMap<String, (Vec<Type>, Type)>,
     /// Expansive calls returning a handler closure allocate one shared state.
     /// Their result cannot quantify a fresh callable ABI at each use.
     handler_factories: HashSet<String>,
@@ -207,8 +207,9 @@ pub(crate) struct Checker {
     pub(crate) arm_tys: Vec<(Site, Type)>,
     /// Fresh substitutions at value uses, retained for the effect proof.
     pub(crate) instantiations: HashMap<usize, HashMap<VarId, Type>>,
-    /// The variables that a `let` generalizes: its uses share one value.
-    pub(crate) let_vars: HashSet<VarId>,
+    /// The variables that a `let` generalizes, each with the address of its
+    /// initializer: the uses of a `let` share one value.
+    pub(crate) let_vars: HashMap<VarId, usize>,
     /// Dotted call identity: a field name, or receiver-first function dispatch.
     pub(crate) methods: crate::methods::Targets,
     /// Deferred dotted call sites resolved at one or more instantiations:

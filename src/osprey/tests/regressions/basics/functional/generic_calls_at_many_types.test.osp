@@ -1,0 +1,81 @@
+// [TYPE-GENERICS-APPLY] Every call inside a generic function gives the function
+// it calls types of its own (#995). The first call decided them for the others:
+// `through([7])` read the "s" of its second call as a list, and printed an
+// address or crashed.
+//
+// Each function calls `shown` through one route at its own type, and directly at
+// text, a number and a list of its own type. The routes are a lambda, two of
+// them, a callback, a second name and a record.
+
+type Held<T> = { read: fn(T) -> string, value: T }
+
+fn shown(a) = {
+    let same = fn(x) => x
+    "${same(a)} ${same(3)}"
+}
+fn others(b) = "${shown("s")}, ${shown(2.5)}, ${shown([b])}"
+
+let topName = shown
+let topLambda = fn(x) => shown(x)
+
+fn direct(b) = "${shown(b)}, ${shown("s")}, ${shown(2.5)}, ${shown([b])}"
+fn through(b) = {
+    let r = fn(x) => shown(x)
+    "${r(b)}, ${shown("s")}, ${shown(2.5)}, ${shown([b])}"
+}
+fn throughTwo(b) = {
+    let q = fn(x) => shown(x)
+    let r = fn(x) => q(x)
+    "${r(b)}, ${shown("s")}, ${q(2.5)}, ${r([b])}"
+}
+fn mapped(b) = "${join(mapList([b], shown), "")}, ${shown("s")}, ${shown(2.5)}, ${join(mapList([[b]], shown), "")}"
+fn mappedLambda(b) = {
+    let each = fn(xs) => join(mapList(xs, fn(x) => shown(x)), "")
+    "${each([b])}, ${shown("s")}, ${each([2.5])}, ${shown([b])}"
+}
+fn named(b) = {
+    let other = shown
+    let again = other
+    "${other(b)}, ${shown("s")}, ${again(2.5)}, ${shown([b])}"
+}
+fn namedInside(b) = {
+    let r = fn(x) => {
+        let other = shown
+        "${other(x)}, ${shown("s")}, ${shown(2.5)}"
+    }
+    "${r(b)}, ${shown([b])}"
+}
+fn atTheTop(b) = "${topName(b)}, ${topLambda("s")}, ${topName(2.5)}, ${topLambda([b])}"
+fn further(b) = "${shown(b)}, ${others(b)}"
+fn held(b) = {
+    let kept = Held { read: shown, value: b }
+    "${kept.read(b)}, ${shown("s")}, ${shown(2.5)}, ${shown([b])}"
+}
+
+fn expected(own, listed) = "${own} 3, s 3, 2.5 3, ${listed} 3"
+fn each(route, text, number, float, bool, list) = {
+    check("${route}: text", expected("w", "[\"w\"]"), text)
+    check("${route}: number", expected("7", "[7]"), number)
+    check("${route}: float", expected("1.5", "[1.5]"), float)
+    check("${route}: bool", expected("true", "[true]"), bool)
+    check("${route}: list", expected("[7]", "[[7]]"), list)
+}
+
+test("a function called directly and by another route has the type of each call", fn() => {
+    each("direct", direct("w"), direct(7), direct(1.5), direct(true), direct([7]))
+    each("lambda", through("w"), through(7), through(1.5), through(true), through([7]))
+    each("two lambdas", throughTwo("w"), throughTwo(7), throughTwo(1.5), throughTwo(true), throughTwo([7]))
+    each("another function", further("w"), further(7), further(1.5), further(true), further([7]))
+})
+
+test("a callback has the type of each list", fn() => {
+    each("function", mapped("w"), mapped(7), mapped(1.5), mapped(true), mapped([7]))
+    each("lambda", mappedLambda("w"), mappedLambda(7), mappedLambda(1.5), mappedLambda(true), mappedLambda([7]))
+})
+
+test("a second name and a record do the same", fn() => {
+    each("name", named("w"), named(7), named(1.5), named(true), named([7]))
+    each("name in a lambda", namedInside("w"), namedInside(7), namedInside(1.5), namedInside(true), namedInside([7]))
+    each("top of the file", atTheTop("w"), atTheTop(7), atTheTop(1.5), atTheTop(true), atTheTop([7]))
+    each("record", held("w"), held(7), held(1.5), held(true), held([7]))
+})

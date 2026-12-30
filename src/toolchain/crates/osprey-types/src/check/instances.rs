@@ -9,19 +9,7 @@ use super::{
 pub(super) fn resolved_instantiations(
     checker: &mut Checker,
 ) -> HashMap<usize, HashMap<VarId, Type>> {
-    let substitutions: HashMap<_, HashMap<_, _>> = checker
-        .instantiations
-        .iter()
-        .map(|(site, bindings)| {
-            (
-                *site,
-                bindings
-                    .iter()
-                    .map(|(var, ty)| (*var, checker.ctx.apply(ty)))
-                    .collect(),
-            )
-        })
-        .collect();
+    let substitutions = crate::applications::resolved_sites(checker);
     let mentions = crate::applications::Mentions::of(&substitutions, &checker.let_vars);
     substitutions
         .iter()

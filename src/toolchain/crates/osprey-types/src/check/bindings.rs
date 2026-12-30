@@ -93,7 +93,9 @@ impl Checker {
             self.ctx.free_vars(binding_ty, &mut pinned);
         }
         scheme.vars.retain(|v| !pinned.contains(v));
-        self.let_vars.extend(&scheme.vars);
+        let owner = std::ptr::from_ref(value).addr();
+        self.let_vars
+            .extend(scheme.vars.iter().map(|var| (*var, owner)));
         scheme
     }
 
