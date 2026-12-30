@@ -67,10 +67,19 @@ pub fn plain(path: &Path) -> PathBuf {
         .map_or_else(|| path.to_path_buf(), PathBuf::from)
 }
 
+/// The folder in a project that Osprey fills itself: installed packages and caches.
+const OWN_FOLDER: &str = ".osprey";
+
+/// Whether `file` lies in what Osprey fills itself in the project at `root`.
+#[must_use]
+pub fn is_generated(root: &Path, file: &Path) -> bool {
+    file.starts_with(root.join(OWN_FOLDER))
+}
+
 /// The folder a project's discipline checkers, their builds and their answers live in.
 #[must_use]
 pub(crate) fn discipline_cache(project: &Path) -> PathBuf {
-    project.join(".osprey").join("cache").join("disciplines")
+    project.join(OWN_FOLDER).join("cache").join("disciplines")
 }
 
 /// [`plain`] as the text a request or command line carries.

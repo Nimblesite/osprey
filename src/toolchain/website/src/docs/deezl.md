@@ -92,7 +92,7 @@ Deezl's general reader accepts any context-free grammar, and takes seconds for 1
 
 ## Limits
 
-- Deezl is tested, not proved.
+- Deezl is checked by tests only.
 - The languages do not cover everything their originals do. The `jq` one has no modules, for example. [Known gaps](https://github.com/Nimblesite/osprey/tree/main/src/osprey/packages/deezl#known-gaps) lists them.
 
 See also [the specification](https://github.com/Nimblesite/osprey/blob/main/docs/specs/tooling/Deezl.md) and [the ML flavor](/docs/flavors/), which definitions are written in.

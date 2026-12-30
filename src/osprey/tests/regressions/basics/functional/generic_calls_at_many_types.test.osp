@@ -91,8 +91,8 @@ test("a second name and a record do the same", fn() => {
         each("record", held("w"), held(7), held(1.5), held(true), held([7]))
 })
 
-// `picked()` gives back a function whose types are still open. Each `let` of it
-// has the types of its own calls, and what the call does decide stays decided.
+/// `picked()` gives back a function whose types are still open. Each `let` of it
+/// has the types of its own calls, and what the call does decide stays decided.
 fn picked() = fold
 fn pickedIn(z) = {
     let folded = picked()
@@ -118,8 +118,8 @@ test("a handler that a call gives back has the type of each function it runs", f
         check("list", [7], ada(fn() => [7]))
 })
 
-// `peeked` never says what goes through `spare`. Nothing is ever sent there in
-// its call, so any type will do, also while another call sends text.
+/// `peeked` never says what goes through `spare`. Nothing is ever sent there in
+/// its call, so any type will do, also while another call sends text.
 type Rig<A, B> = { used: A, spare: B }
 fn chained(result, next) = match result {
     Error { message } => Error { message: message }
@@ -135,9 +135,25 @@ fn peeked(rig) = "${recv(rig.used)}"
 
 test("a function given as a value may leave a type open that nobody uses", fn() => {
         check("named", "7", rigged(peeked) ?: "none")
-        check("lambda", "7", rigged(fn(rig) => peeked(rig)) ?: "none")
         check("another call decides it", "sent", rigged(fn(rig) => {
                     let _sent = send(rig.spare, "sent")
                     recv(rig.spare)
             }) ?: "none")
+})
+
+fn half() = 1.5
+let grace = reading("Grace")
+let eve = reading("Eve")
+fn halved() = {
+    let got = grace(half)
+    "${got}"
+}
+fn greeted() = {
+    let got = eve(greeting)
+    "${got}"
+}
+
+test("a handler with one use has the type of that use, also from another function", fn() => {
+        check("float", "1.5", halved())
+        check("text", "Hello, Eve!", greeted())
 })

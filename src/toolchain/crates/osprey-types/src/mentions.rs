@@ -69,7 +69,7 @@ impl Mentions {
     /// of the value; with several, the call that made it has none to be given.
     pub(crate) fn closed(&self, mut bindings: Bindings) -> Bindings {
         for ty in bindings.values_mut() {
-            *ty = crate::env::subst_vars(ty, &self.agreed(ty));
+            *ty = self.of_value(ty);
         }
         bindings.retain(|_, ty| !crate::ty::vars_of(ty).iter().any(|var| self.disputed(*var)));
         bindings
@@ -91,14 +91,25 @@ impl Mentions {
             .any(|one| !uses.iter().all(|other| same(one, other)))
     }
 
+    /// `ty` as the type of a `let`, with what all of its uses say. The value and
+    /// everything that reads it need the same one: a call through another type
+    /// reads a `float` as the bits of an `int`, and never releases a text.
+    pub(crate) fn of_value(&self, ty: &Type) -> Type {
+        crate::env::subst_vars(ty, &self.agreed(ty))
+    }
+
     /// Each `let` variable in `ty` that every use binds to one type.
     fn agreed(&self, ty: &Type) -> Bindings {
         let vars = crate::ty::vars_of(ty).into_iter();
-        vars.filter_map(|var| match self.of_let(var) {
-            [ty] if !crate::has_type_var(ty) => Some((var, ty.clone())),
-            _ => None,
-        })
-        .collect()
+        let typed = |var| Some((var, self.single(var)?.clone()));
+        vars.filter_map(typed).collect()
+    }
+
+    /// The one type that every use of a `let` binds its variable `var` to.
+    fn single(&self, var: VarId) -> Option<&Type> {
+        let uses = self.of_let(var);
+        let ty = uses.iter().find(|ty| !crate::has_type_var(ty))?;
+        uses.iter().all(|used| self.fits(used, ty)).then_some(ty)
     }
 
     /// The types that the uses of a `let` bind its variable `var` to; none for

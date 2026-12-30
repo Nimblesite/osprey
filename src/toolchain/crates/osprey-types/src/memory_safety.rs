@@ -78,6 +78,9 @@ fn finding(stmt: &Stmt) -> Option<(&'static MemoryLint, String)> {
             ..
         } => {
             let argument = growing_argument(name, parameters, body)?;
+            // The position names the file, so the module and namespace add nothing.
+            let written = osprey_ast::symbol::demangle(name).unwrap_or_else(|| name.clone());
+            let name = written.rsplit("::").next().unwrap_or(&written);
             Some((&GROWTH, format!("The function `{name}` {} in `{argument}`. Add a stopping condition or bound the retained text.", GROWTH.risk)))
         }
         _ => None,

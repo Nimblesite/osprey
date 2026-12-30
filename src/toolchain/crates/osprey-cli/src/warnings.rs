@@ -120,6 +120,21 @@ pub(crate) struct Reported {
     pub(crate) warned: usize,
 }
 
+fn with_project(input: &CompilationInput, warnings: &[TypeWarning]) -> Vec<TypeWarning> {
+    let project = input.project_warnings().iter();
+    let assembled = project.map(|warning| TypeWarning {
+        rule: warning.rule,
+        message: warning.message.clone(),
+        position: Some(warning.position),
+    });
+    warnings.iter().cloned().chain(assembled).collect()
+}
+
+/// What [`report`] would answer for `warnings`, printing none of them.
+pub(crate) fn count(input: &CompilationInput, warnings: &[TypeWarning]) -> Reported {
+    counted(&input.lint_levels(), &with_project(input, warnings))
+}
+
 /// Print `warnings` at the levels the project sets ([LINT-LEVELS]) to stderr,
 /// dropping allowed rules and, when `denied_only`, everything below `deny`.
 /// A clean build prints nothing.
@@ -129,12 +144,7 @@ pub(crate) fn report(
     denied_only: bool,
 ) -> Reported {
     let levels = input.lint_levels();
-    let mut warnings = warnings.to_vec();
-    warnings.extend(input.project_warnings().iter().map(|warning| TypeWarning {
-        rule: warning.rule,
-        message: warning.message.clone(),
-        position: Some(warning.position),
-    }));
+    let mut warnings = with_project(input, warnings);
     warnings.retain(|w| match levels.level(w.rule) {
         LintLevel::Allow => false,
         LintLevel::Deny => true,
@@ -144,11 +154,13 @@ pub(crate) fn report(
     if let Some(text) = render(input, &warnings, &levels) {
         eprintln!("{text}");
     }
+    counted(&levels, &warnings)
+}
+
+fn counted(levels: &LintLevels, warnings: &[TypeWarning]) -> Reported {
     let count = |level| {
-        warnings
-            .iter()
-            .filter(|w| levels.level(w.rule) == level)
-            .count()
+        let at = warnings.iter().filter(|w| levels.level(w.rule) == level);
+        at.count()
     };
     Reported {
         denied: count(LintLevel::Deny),

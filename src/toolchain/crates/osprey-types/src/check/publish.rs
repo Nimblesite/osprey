@@ -79,12 +79,15 @@ fn published_capabilities(checker: &Checker) -> HashMap<(u32, u32), String> {
 }
 
 /// Runtime layouts for file-level bindings shared across functions.
-fn published_top_level_lets(checker: &Checker) -> HashMap<crate::info::TopLevelLetKey, Type> {
+fn published_top_level_lets(
+    checker: &Checker,
+    uses: &crate::mentions::Mentions,
+) -> HashMap<crate::info::TopLevelLetKey, Type> {
     checker
         .top_level_let_tys
         .iter()
         .map(|(key, ty)| {
-            let resolved = checker.ctx.apply(ty);
+            let resolved = uses.of_value(&checker.ctx.apply(ty));
             (key.clone(), runtime_site_type(&checker.ctx, &resolved))
         })
         .collect()
@@ -154,6 +157,9 @@ pub(super) fn publish_program(
         &mut checker.ctx,
     );
     let source_lets = Arc::new(lets.clone());
+    for ty in lets.values_mut() {
+        *ty = uses.of_value(ty);
+    }
     for table in [&mut lambdas, &mut lets, &mut lists] {
         for ty in table.values_mut() {
             *ty = runtime_site_type(&checker.ctx, ty);
@@ -191,7 +197,7 @@ pub(super) fn publish_program(
         effects: effects.into(),
         lambdas,
         lets,
-        top_level_lets: published_top_level_lets(&checker).into(),
+        top_level_lets: published_top_level_lets(&checker, &uses).into(),
         source_lets,
         binders: Arc::new(checker.binder_tys.resolved(|ty| checker.ctx.apply(ty))),
         lists,

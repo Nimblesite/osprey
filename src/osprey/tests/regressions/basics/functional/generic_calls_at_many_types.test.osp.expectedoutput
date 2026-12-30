@@ -5,5 +5,6 @@ ok 4 - a second name and a record do the same
 ok 5 - a function that a call gives back has the types of each use
 ok 6 - a handler that a call gives back has the type of each function it runs
 ok 7 - a function given as a value may leave a type open that nobody uses
-1..7
-# tests=7 passed=7 failed=0 skipped=0
+ok 8 - a handler with one use has the type of that use, also from another function
+1..8
+# tests=8 passed=8 failed=0 skipped=0

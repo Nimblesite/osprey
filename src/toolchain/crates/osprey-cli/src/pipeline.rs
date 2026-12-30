@@ -229,11 +229,7 @@ fn report_warnings(
     if warnings != Warnings::Skip {
         warn_unread_contracts(input);
     }
-    let mut diagnostics = warnings::collect(input, warnings.analyses(), checked);
-    diagnostics.extend(osprey_types::memory_safety_warnings(
-        input.program(),
-        memory,
-    ));
+    let diagnostics = findings(input, warnings, memory, checked);
     let reported = warnings::report(input, &diagnostics, warnings == Warnings::Skip);
     reported.denied
         + if warnings == Warnings::Deny {
@@ -241,6 +237,26 @@ fn report_warnings(
         } else {
             0
         }
+}
+
+fn findings(
+    input: &CompilationInput,
+    warnings: Warnings,
+    memory: &str,
+    checked: Option<&osprey_types::CheckedProgram>,
+) -> Vec<osprey_types::TypeWarning> {
+    let mut found = warnings::collect(input, warnings.analyses(), checked);
+    let retained = osprey_types::memory_safety_warnings(input.program(), memory);
+    found.extend(retained);
+    found
+}
+
+/// Whether [`gate`] lets `input` through, printing nothing.
+pub(crate) fn passes(cli: &Cli, input: &CompilationInput) -> bool {
+    osprey_types::check_and_publish(input.program()).is_ok_and(|checked| {
+        let found = findings(input, cli.warnings, &cli.memory, Some(&checked));
+        warnings::count(input, &found).denied == 0
+    })
 }
 
 /// Said beside the lint report and never counted in it, so no gate fails on a

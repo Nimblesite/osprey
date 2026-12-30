@@ -5,13 +5,13 @@
 let manyRounds = 2000000
 
 /// Passes the list on unchanged until the last round makes a new version of it.
-fn growLast(xs: List<string>, n: int) -> List<string> = match n {
+fn growLast(xs, n) = match n {
     0 => listAppend(xs, "last")
     _ => growLast(xs, wrapSub(n, 1))
 }
 
 /// Grows the list in some rounds and keeps every version it had.
-fn versions(xs: List<string>, kept: List<List<string>>, n: int) -> List<List<string>> = match n {
+fn versions(xs, kept, n) = match n {
     0 => listAppend(kept, xs)
     _ => match n % 2 {
         0 => versions(xs, listAppend(kept, xs), wrapSub(n, 1))
@@ -20,43 +20,43 @@ fn versions(xs: List<string>, kept: List<List<string>>, n: int) -> List<List<str
 }
 
 /// Reads and grows the same list: a read by position must not see a freed list.
-fn readAndGrow(xs: List<string>, n: int) -> List<string> = match n {
+fn readAndGrow(xs, n) = match n {
     0 => xs
     _ => readAndGrow(listAppend(xs, "${listGet(xs, 0) ?: "none"}${n}"), wrapSub(n, 1))
 }
 
 /// Hands the list on twice, in two places of the next round.
-fn twoHolders(a: List<string>, b: List<string>, n: int) -> string = match n {
+fn twoHolders(a, b, n) = match n {
     0 => "${listLength(listAppend(a, "a"))} ${listLength(listAppend(b, "b"))} ${listLength(a)}"
     _ => twoHolders(b, a, wrapSub(n, 1))
 }
 
 /// A long loop whose tail stands behind a pipe.
-fn piped(text: string, n: int) -> string = match n {
+fn piped(text, n) = match n {
     0 => text
     _ => "t${n % 10}" |> fn(next) => piped(next, wrapSub(n, 1))
 }
 
 /// Only calls the function it is given.
-fn whenEven(n: int, f: (int) -> int) -> int = match n % 2 {
+fn whenEven(n, f) = match n % 2 {
     0 => f(n)
     _ => f(wrapAdd(n, 1))
 }
 
 /// A loop whose tail is inside a lambda that `whenEven` calls.
-fn hops(n: int, count: int) -> int = match n <= 0 {
+fn hops(n, count) = match n <= 0 {
     true => count
     false => whenEven(n, fn(m) => hops(wrapSub(m, 2), wrapAdd(count, 1)))
 }
 
 /// Counts the bytes of a text through the cursor, past its end.
-fn bytes(text: string, i: int, sum: int) -> int = match byteAt(text, i) {
+fn bytes(text, i, sum) = match byteAt(text, i) {
     Success { value } => bytes(text, wrapAdd(i, 1), wrapAdd(sum, value))
     Error { message: _ } => sum
 }
 
 /// The text changes on the way: a remembered length must not outlive its text.
-fn shrinking(text: string, i: int, seen: int) -> int = match byteAt(text, i) {
+fn shrinking(text, i, seen) = match byteAt(text, i) {
     Success { value: _ } => shrinking(substring(text, 0, wrapAdd(i, 1)) ?: "", wrapAdd(i, 1), wrapAdd(seen, 1))
     Error { message: _ } => seen
 }

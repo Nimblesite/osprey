@@ -2,7 +2,7 @@
 //! Implements [COMPILER-RED-FILE] (docs/specs/tooling/ErrorMessages.md).
 
 use crate::invocation::Cli;
-use crate::pipeline::{gate, print_project_errors};
+use crate::pipeline::{gate, passes, print_project_errors};
 use crate::project::CompilationInput;
 use std::process::ExitCode;
 
@@ -17,5 +17,9 @@ pub(crate) fn refuse(cli: &Cli) -> Result<(), ExitCode> {
             return Err(ExitCode::FAILURE);
         }
     };
-    gate(&Cli::errors_only(cli), &project).map(drop)
+    let check = Cli::errors_only(cli);
+    if passes(&check, &project) {
+        return Ok(());
+    }
+    gate(&check, &project).map(drop)
 }
