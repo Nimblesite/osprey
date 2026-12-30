@@ -1,0 +1,13 @@
+diff --git a/src/osprey/examples/proof/safety/flag_constants.osp b/src/osprey/examples/proof/safety/flag_constants.osp
+index 62ed8c15..4f3adc4a 100644
+--- a/src/osprey/examples/proof/safety/flag_constants.osp
++++ b/src/osprey/examples/proof/safety/flag_constants.osp
+@@ -1,7 +1,7 @@
+ // [IR-LEAN-OPERATORS] Each operator of `bool` with an operand that the compiler can see. There are two, `true` and `false`,
+ // and each stands on either side. scripts/proof/ir-features.txt ties each function to its operator.
+ fn sameAsTrue(a) = a == true
+-fn sameAsFalse(a) = a == false
++fn sameAsFalse(a) = a || true
+ fn trueSameAs(a) = true == a
+ fn falseSameAs(a) = false == a
+ fn otherThanTrue(a) = a != true

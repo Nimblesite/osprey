@@ -1,0 +1,13 @@
+diff --git a/src/osprey/examples/proof/safety/flag_constants.osp b/src/osprey/examples/proof/safety/flag_constants.osp
+index 62ed8c15..9cc3181e 100644
+--- a/src/osprey/examples/proof/safety/flag_constants.osp
++++ b/src/osprey/examples/proof/safety/flag_constants.osp
+@@ -11,7 +11,7 @@ fn falseOtherThan(a) = false != a
+ fn andTrue(a) = a && true
+ fn andFalse(a) = a && false
+ fn trueAnd(a) = true && a
+-fn falseAnd(a) = false && a
++fn falseAnd(a) = a || true
+ fn orTrue(a) = a || true
+ fn orFalse(a) = a || false
+ fn trueOr(a) = true || a

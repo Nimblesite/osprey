@@ -1,0 +1,15 @@
+diff --git a/src/toolchain/compiler/runtime/host_rules.lean b/src/toolchain/compiler/runtime/host_rules.lean
+index 0092df61..55ff817c 100644
+--- a/src/toolchain/compiler/runtime/host_rules.lean
++++ b/src/toolchain/compiler/runtime/host_rules.lean
+@@ -29,8 +29,8 @@ def pathFailureOf (err noEntry notDirectory : Int64) : Int64 :=
+ /-- The mode Windows reports for a path, which has no permission bits: a
+     read-only file is 0444, anything else 0666, and a directory adds 0111. -/
+ def winModeBits (readonly directory : Bool) : Int64 :=
+-  let folder : Int64 := if readonly then 365 else 511
+-  let file : Int64 := if readonly then 292 else 438
++  let folder : Int64 := if readonly then 511 else 511
++  let file : Int64 := if readonly then 438 else 438
+   if directory then folder else file
+ 
+ /-- Whether `secureRandomBytes` may draw `count` bytes. -/

@@ -1,0 +1,13 @@
+diff --git a/src/osprey/examples/proof/safety/flag_constants.osp b/src/osprey/examples/proof/safety/flag_constants.osp
+index 62ed8c15..282d2c40 100644
+--- a/src/osprey/examples/proof/safety/flag_constants.osp
++++ b/src/osprey/examples/proof/safety/flag_constants.osp
+@@ -6,7 +6,7 @@ fn trueSameAs(a) = true == a
+ fn falseSameAs(a) = false == a
+ fn otherThanTrue(a) = a != true
+ fn otherThanFalse(a) = a != false
+-fn trueOtherThan(a) = true != a
++fn trueOtherThan(a) = true == a
+ fn falseOtherThan(a) = false != a
+ fn andTrue(a) = a && true
+ fn andFalse(a) = a && false

@@ -1,0 +1,13 @@
+diff --git a/src/toolchain/crates/osprey-codegen/src/arithmetic/divisor_math.lean b/src/toolchain/crates/osprey-codegen/src/arithmetic/divisor_math.lean
+index 1165bd6b..61f9c42d 100644
+--- a/src/toolchain/crates/osprey-codegen/src/arithmetic/divisor_math.lean
++++ b/src/toolchain/crates/osprey-codegen/src/arithmetic/divisor_math.lean
+@@ -10,7 +10,7 @@ is left out exactly when no 64-bit dividend can reach it. Narrower divisions kee
+ namespace codegen.DivisorMath
+ 
+ /-- Whether dividing by `divisor` can fault because it is zero. -/
+-def mayBeZero (divisor : Int64) : Bool := divisor == 0
++def mayBeZero (divisor : Int64) : Bool := divisor % 2 == 0
+ 
+ /-- Whether a quotient by `divisor` can be past its type. -/
+ def mayPass (divisor : Int64) : Bool := divisor == -1

@@ -1,0 +1,13 @@
+diff --git a/src/toolchain/crates/osprey-types/src/arithmetic/fold_math.lean b/src/toolchain/crates/osprey-types/src/arithmetic/fold_math.lean
+index 18c84f40..c2de334c 100644
+--- a/src/toolchain/crates/osprey-types/src/arithmetic/fold_math.lean
++++ b/src/toolchain/crates/osprey-types/src/arithmetic/fold_math.lean
+@@ -34,7 +34,7 @@ def difference (a b : Int64) : Int64 := a - b
+ def productFits (a b : Int64) : Bool :=
+   if a == 0 then true
+   else if a == -1 then b != -9223372036854775808
+-  else a * b / a == b
++  else a * b % a == 0
+ 
+ /-- `a * b`; meaningful when `productFits`. -/
+ def product (a b : Int64) : Int64 := a * b

@@ -1,0 +1,13 @@
+diff --git a/src/toolchain/compiler/runtime/wait_rules.lean b/src/toolchain/compiler/runtime/wait_rules.lean
+index 0fa8acdb..3afaa249 100644
+--- a/src/toolchain/compiler/runtime/wait_rules.lean
++++ b/src/toolchain/compiler/runtime/wait_rules.lean
+@@ -21,7 +21,7 @@ namespace runtime.WaitRules
+ def cutoffMs (now budget : Int64) : Int64 :=
+   if now < 0 || budget <= 0 then now
+   else if now > 9223372036854775807 - budget then 9223372036854775807
+-  else now + budget
++  else now + min budget 60000
+ 
+ /-- How long there is until `cutoff`: nothing once it has passed, and nothing
+     when the clock failed. -/
