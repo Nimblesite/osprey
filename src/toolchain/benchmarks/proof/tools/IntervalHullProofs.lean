@@ -185,8 +185,11 @@ private theorem shift_between (x : Int) {m n c : Int} (low : 0 ≤ m) (from_ : m
   · have := first.2 sign; have := second.2 sign; omega
   · have := first.1 (by omega); have := second.1 (by omega); omega
 
-/-- CONSTRUCTED, NOT YET PROVEN. -/
-private theorem shift_ends (aLo aHi cLo cHi : Int64) :
+/-- When every count is one a word has, each end is the least or the greatest of what the two ends of the counts make of the
+    number it starts from. Otherwise the range reaches from that number to 0 or -1, where shifting stops.
+    If this is false: `@osprey/bounded` gives `shiftRight` a range that ends too early and accepts a value outside the bound
+    you wrote, or one that is wider than the answers and refuses an argument that keeps the bound. -/
+theorem shift_ends (aLo aHi cLo cHi : Int64) :
     ((shiftedLow aLo cLo cHi).toInt =
       if 0 ≤ cLo.toInt ∧ cLo.toInt ≤ cHi.toInt ∧ cHi.toInt < 64 then min (shiftedRight aLo.toInt cLo.toInt) (shiftedRight aLo.toInt cHi.toInt)
       else min aLo.toInt 0)
