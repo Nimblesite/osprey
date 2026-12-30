@@ -30,6 +30,7 @@ mod alias_members;
 mod alias_memo;
 mod alias_missed;
 mod alias_named;
+mod alias_narrow;
 mod alias_near;
 mod alias_operands;
 mod alias_order;

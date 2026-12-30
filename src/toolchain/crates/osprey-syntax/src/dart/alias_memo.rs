@@ -8,8 +8,7 @@ use super::alias_scan::{Point, Scan, Summary};
 use super::alias_summaries::{Effects, Found};
 use super::alias_things::{Held, Obj, Objs, Part, Thing, Things};
 use super::alias_told::By;
-use super::alias_types::Value;
-use super::ast::{DartExpr, DartStmt, DartType};
+use super::ast::DartExpr;
 use std::borrow::Cow;
 use std::collections::{BTreeMap, BTreeSet};
 use std::rc::Rc;
@@ -352,111 +351,4 @@ fn is_noop(summary: &Summary) -> bool {
             .heaps
             .first()
             .is_some_and(|heap| *heap == Heap::default())
-}
-
-impl Scan<'_> {
-    /// Runs `run` with local/parameter types narrowed by `is`/`is!` checks in `cond` (#973).
-    pub(super) fn with_narrowed<T>(
-        &mut self,
-        cond: &DartExpr,
-        negated: bool,
-        run: impl FnOnce(&mut Self) -> T,
-    ) -> T {
-        let saved = self.apply_narrowed(cond, negated);
-        let answer = run(self);
-        self.restore_narrowed(saved);
-        answer
-    }
-
-    pub(super) fn narrow_after_guard(
-        &mut self,
-        stmt: &DartStmt,
-        saved: &mut Vec<(String, Option<DartType>)>,
-    ) {
-        if let DartStmt::If {
-            cond,
-            then_branch,
-            else_branch: None,
-            ..
-        } = stmt
-            && always_exits(then_branch)
-        {
-            saved.extend(self.apply_narrowed(cond, true));
-        }
-    }
-
-    fn apply_narrowed(
-        &mut self,
-        cond: &DartExpr,
-        negated: bool,
-    ) -> Vec<(String, Option<DartType>)> {
-        let mut items = Vec::new();
-        narrow_conditions(cond, negated, &mut items);
-        let mut saved = Vec::new();
-        for (name, ty) in items {
-            if self.declaration(name).is_some()
-                && !self.rebound.contains(name)
-                && self.value_of_type(Some(ty)) != Value::Unknown
-            {
-                let prev = self.since.narrowed.insert(name.to_owned(), ty.clone());
-                saved.push((name.to_owned(), prev));
-            }
-        }
-        saved
-    }
-
-    pub(super) fn restore_narrowed(&mut self, saved: Vec<(String, Option<DartType>)>) {
-        for (name, prev) in saved.into_iter().rev() {
-            match prev {
-                Some(ty) => drop(self.since.narrowed.insert(name, ty)),
-                None => drop(self.since.narrowed.remove(&name)),
-            }
-        }
-    }
-}
-
-fn narrow_conditions<'e>(
-    expr: &'e DartExpr,
-    negated: bool,
-    out: &mut Vec<(&'e str, &'e DartType)>,
-) {
-    if let Some(pair) = is_ident_check(expr, negated) {
-        out.push(pair);
-    } else if let DartExpr::Binary {
-        op, left, right, ..
-    } = expr
-        && ((!negated && op == "&&") || (negated && op == "||"))
-    {
-        narrow_conditions(left, negated, out);
-        narrow_conditions(right, negated, out);
-    }
-}
-
-fn is_ident_check(expr: &DartExpr, negated: bool) -> Option<(&str, &DartType)> {
-    let DartExpr::Is {
-        expr: inner,
-        ty,
-        negated: is_neg,
-        ..
-    } = expr
-    else {
-        return None;
-    };
-    let DartExpr::Ident(name) = inner.as_ref() else {
-        return None;
-    };
-    (*is_neg == negated).then_some((name.as_str(), ty))
-}
-
-fn always_exits(stmts: &[DartStmt]) -> bool {
-    stmts.last().is_some_and(|stmt| {
-        matches!(
-            stmt,
-            DartStmt::Return(..)
-                | DartStmt::Break(_)
-                | DartStmt::Continue(_)
-                | DartStmt::Rethrow(_)
-                | DartStmt::Expr(DartExpr::Throw(_), _)
-        )
-    })
 }

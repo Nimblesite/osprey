@@ -89,20 +89,21 @@ impl<'p> Scan<'p> {
             body,
             by_name,
         };
-        let captures = self.captures(params, body, at);
-        // One that uses what is around it is followed from each call instead.
-        let followed = usize::from(by_name && !captures.is_empty());
-        self.quiet = self.quiet.saturating_add(followed);
-        let ways = self.literal_turns(code, calls, &captures, at);
-        self.quiet = self.quiet.saturating_sub(followed);
+        let (followed, ways) = self.clear_narrowed(|this| {
+            let captures = this.captures(params, body, at);
+            let followed = usize::from(by_name && !captures.is_empty());
+            this.quiet = this.quiet.saturating_add(followed);
+            let ways = this.literal_turns(code, calls, &captures, at);
+            this.quiet = this.quiet.saturating_sub(followed);
+            (followed, ways)
+        });
         if followed == 0 {
             self.go_on_past(node, ways, calls.is_none(), at);
         }
         let answers = self.literals.get(&site);
-        let answers = answers.map(|literal| literal.summary.answers.clone());
-        let answers = answers.unwrap_or_default();
-        let heap = &mut at.heap;
-        heap.put(&mut self.things, made, Part::Answer, &answers, true);
+        let answers = answers.map_or_else(Objs::new, |lit| lit.summary.answers.clone());
+        at.heap
+            .put(&mut self.things, made, Part::Answer, &answers, true);
         Objs::from([made])
     }
 
@@ -378,7 +379,7 @@ impl<'p> Scan<'p> {
         let known = self.active.iter().position(|active| active.site == site);
         let (answers, mut ways) = match known {
             Some(known) => self.entered(known, entry),
-            None => self.followed_from(site, &literal, entry),
+            None => self.clear_narrowed(|this| this.followed_from(site, &literal, entry)),
         };
         for way in &mut ways {
             unhidden(&start, way);

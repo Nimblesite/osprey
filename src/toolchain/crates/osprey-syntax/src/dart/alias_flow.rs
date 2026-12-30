@@ -3,8 +3,8 @@
 //! names hold, as long as there are few.
 use super::alias_frames::{declared_by, is_copy, Frame};
 use super::alias_scan::{Point, Scan};
-use super::alias_things::{Objs, Things};
-use super::ast::{DartExpr, DartForIn, DartLoop, DartStmt, DartTry};
+use super::alias_things::{Obj, Objs, Things};
+use super::ast::{DartExpr, DartForIn, DartForParts, DartLoop, DartStmt, DartTry};
 use osprey_ast::Position;
 
 /// How many ways through the code are told apart: `if (full) { out.add(row);
@@ -20,7 +20,8 @@ impl<'p> Scan<'p> {
         run: impl FnOnce(&mut Self, &mut Point) -> T,
     ) -> T {
         let hidden = hide(bound, at);
-        let answer = run(self, at);
+        let answer =
+            self.without_narrowed(bound.iter().map(|(name, _)| name), |this| run(this, at));
         restore(&hidden, at);
         answer
     }
@@ -33,7 +34,8 @@ impl<'p> Scan<'p> {
         run: impl FnOnce(&mut Self, Point) -> Vec<Point>,
     ) -> Vec<Point> {
         let hidden = hide(bound, &mut at);
-        let mut ways = run(self, at);
+        let mut ways =
+            self.without_narrowed(bound.iter().map(|(name, _)| name), |this| run(this, at));
         for way in &mut ways {
             restore(&hidden, way);
         }
@@ -380,6 +382,42 @@ impl<'p> Scan<'p> {
         let _rethrown = self.block(cleanup, thrown);
         let ways = self.ways(ways).into_iter();
         ways.flat_map(|at| self.block(cleanup, at)).collect()
+    }
+
+    pub(super) fn collected_loop(
+        &mut self,
+        (made, parts, item): (Obj, &'p DartForParts, &'p DartExpr),
+        at: &mut Point,
+    ) {
+        let init: &[_] = parts.init.as_deref().map_or(&[], std::slice::from_ref);
+        let hidden = self.before(vec![item], |this| this.starts(init, at));
+        let again = parts.updates.iter().chain(parts.condition.as_deref());
+        self.frames.push(Frame::Rest(again.chain([item]).collect()));
+        let ways = self.without_narrowed(hidden.iter().map(|(name, _)| name), |this| {
+            this.around(vec![at.clone()], |this, at| {
+                this.collected_step((made, parts, item), at)
+            })
+        });
+        let _done = self.frames.pop();
+        self.go_on(item, ways, at);
+        restore(&hidden, at);
+    }
+
+    fn collected_step(
+        &mut self,
+        (made, parts, item): (Obj, &'p DartForParts, &'p DartExpr),
+        mut at: Point,
+    ) -> Vec<Point> {
+        if let Some(test) = &parts.condition {
+            let _test = self.value(test, &mut at);
+        }
+        let _item = self.after_turns(made, &Objs::new(), &mut at, |this, at| {
+            this.element(made, item, at)
+        });
+        for update in &parts.updates {
+            let _unused = self.value(update, &mut at);
+        }
+        vec![at]
     }
 }
 

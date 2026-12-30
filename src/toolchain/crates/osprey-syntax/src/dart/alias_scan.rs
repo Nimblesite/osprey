@@ -20,6 +20,7 @@ use super::alias_types::Value;
 use super::alias_walks::Walk;
 use super::ast::{DartClass, DartExpr, DartFile, DartFnBody, DartParam, DartType};
 use super::collection_aliases::Refused;
+use osprey_ast::fast_hash::{FastMap, FastSet};
 use osprey_ast::Position;
 use std::collections::{BTreeMap, BTreeSet};
 use std::rc::Rc;
@@ -123,8 +124,12 @@ pub(super) struct Since {
     pub(super) applied: BTreeSet<usize>,
     /// The sites that ran.
     pub(super) ran: BTreeSet<usize>,
-    /// Local variables or parameters narrowed by `is` / `is!` checks (#973).
-    pub(super) narrowed: BTreeMap<String, DartType>,
+    /// Local variables or parameters narrowed by `is` / `is!` checks, keyed by
+    /// `Declared::id` (#973).
+    pub(super) narrowed: FastMap<usize, DartType>,
+    /// Declarations reassigned during this function's scan, which must not be
+    /// narrowed or restored (#973).
+    pub(super) demoted: FastSet<usize>,
 }
 
 /// The loops around.
@@ -297,14 +302,12 @@ impl<'p> Scan<'p> {
             *refused = Refused::default();
         }
         self.class = class;
-        self.since.narrowed.clear();
+        self.since = Since::default();
         self.literals.clear();
         self.stored.clear();
         self.told.clear();
         self.object_params = Objs::new();
         self.torn.clear();
-        self.since.applied.clear();
-        self.since.ran.clear();
         self.replays = Replays::default();
         self.inlined = 0;
     }

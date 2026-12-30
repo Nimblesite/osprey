@@ -1,6 +1,6 @@
 //! What a Dart expression may answer, and what evaluating it changes
 //! ([FLAVOR-DART-COLLECTION-ALIASES]).
-use super::alias_flow::{restore, ways_of};
+use super::alias_flow::ways_of;
 use super::alias_frames::Frame;
 use super::alias_members::spelled;
 use super::alias_scan::{Point, Scan};
@@ -321,7 +321,7 @@ impl<'p> Scan<'p> {
 
     /// Puts what the element `item` of a literal stands for in `made`, and
     /// answers it.
-    fn element(&mut self, made: Obj, item: &'p DartExpr, at: &mut Point) -> Place {
+    pub(super) fn element(&mut self, made: Obj, item: &'p DartExpr, at: &mut Point) -> Place {
         match item {
             DartExpr::Spread { value, .. } => {
                 let held = self.value(value, at);
@@ -355,8 +355,7 @@ impl<'p> Scan<'p> {
                 nowhere(self.items(&Objs::from([made]), at))
             }
             DartExpr::CollectionForLoop { parts, item, .. } => {
-                let init = parts.init.as_deref().map(std::slice::from_ref);
-                self.collected_loop(made, init.unwrap_or(&[]), parts, item, at);
+                self.collected_loop((made, parts, item), at);
                 nowhere(self.items(&Objs::from([made]), at))
             }
             DartExpr::MapEntry { key, value } => {
@@ -415,37 +414,6 @@ impl<'p> Scan<'p> {
         });
         self.turn_ends(&mut at);
         vec![at]
-    }
-
-    fn collected_loop(
-        &mut self,
-        made: Obj,
-        init: &'p [super::ast::DartStmt],
-        parts: &'p super::ast::DartForParts,
-        item: &'p DartExpr,
-        at: &mut Point,
-    ) {
-        self.frames.push(Frame::Rest(vec![item]));
-        let hidden = self.starts(init, at);
-        let _first = self.frames.pop();
-        let again = parts.updates.iter().chain(parts.condition.as_deref());
-        let again = again.chain([item]).collect();
-        self.frames.push(Frame::Rest(again));
-        let ways = self.around(vec![at.clone()], |this, mut at| {
-            if let Some(test) = &parts.condition {
-                let _test = this.value(test, &mut at);
-            }
-            let _item = this.after_turns(made, &Objs::new(), &mut at, |this, at| {
-                this.element(made, item, at)
-            });
-            for update in &parts.updates {
-                let _unused = this.value(update, &mut at);
-            }
-            vec![at]
-        });
-        let _done = self.frames.pop();
-        self.go_on(item, ways, at);
-        restore(&hidden, at);
     }
 
     /// What `expr` answers, and where a change to it is written.

@@ -291,11 +291,10 @@ impl Scan<'_> {
         if let Some(known) = self.stands_for.get(name) {
             return known.ty.clone();
         }
-        if let Some(ty) = self.since.narrowed.get(name) {
-            return Some(ty.clone());
-        }
         if let Some(declared) = self.declaration(name) {
-            return self.declared_type(declared, steps);
+            return self
+                .narrowed_type(declared)
+                .or_else(|| self.declared_type(declared, steps));
         }
         self.class_member_type(name, steps)
             .or_else(|| self.project.index.top_var_types.get(name).cloned())

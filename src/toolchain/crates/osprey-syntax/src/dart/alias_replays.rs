@@ -459,7 +459,7 @@ impl Scan<'_> {
         let active = std::mem::take(&mut self.active);
         let was_quiet = std::mem::replace(&mut self.quiet, quiet);
         self.open(site, &at, here);
-        self.run_often(site, &mut at);
+        self.clear_narrowed(|this| this.run_often(site, &mut at));
         self.has_run(site, &at, aged);
         self.quiet = was_quiet;
         self.active = active;

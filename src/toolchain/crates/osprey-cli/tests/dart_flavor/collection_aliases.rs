@@ -203,3 +203,95 @@ fn a_change_another_name_would_miss_is_refused() -> std::io::Result<()> {
     }
     Ok(())
 }
+
+/// Shadowing or reassigning a variable narrowed by `is` / `is!` must never hide
+/// a collection change (#973).
+const NARROWED_SHADOW_REFUSED: [Refusal; 11] = [
+    (
+        "shadow_each",
+        "void f(Object x, List<int> a) { if (x is int) { for (final x in [a]) { x.add(2); } } print(a.length); }\n\
+         void main() { final a = <int>[1]; f(3, a); }",
+        "changing `x` here",
+    ),
+    (
+        "shadow_foreach",
+        "void f(Object x, List<int> a) { if (x is int) { [a].forEach((x) { x.add(2); }); } print(a.length); }\n\
+         void main() { final a = <int>[1]; f(3, a); }",
+        "changing `x` here",
+    ),
+    (
+        "shadow_map",
+        "void f(Object x, List<int> a) { if (x is int) { final r = [a].map((x) { x.add(2); return 1; }).toList(); print(r.length); } print(a.length); }\n\
+         void main() { final a = <int>[1]; f(3, a); }",
+        "changing `x` here",
+    ),
+    (
+        "shadow_closure",
+        "void f(Object x, List<int> a) { if (x is int) { final g = (List<int> x) { x.add(2); }; g(a); } print(a.length); }\n\
+         void main() { final a = <int>[1]; f(3, a); }",
+        "`g` changes a collection it is given, and `a` would not see that",
+    ),
+    (
+        "shadow_local_fn",
+        "void f(Object x, List<int> a) { if (x is int) { void g(List<int> x) { x.add(2); } g(a); } print(a.length); }\n\
+         void main() { final a = <int>[1]; f(3, a); }",
+        "`g` changes a collection it is given, and `a` would not see that",
+    ),
+    (
+        "shadow_block",
+        "void f(Object x, List<int> a) { if (x is int) { { final x = a; x.add(2); } } print(a.length); }\n\
+         void main() { final a = <int>[1]; f(3, a); }",
+        "changing `x` here",
+    ),
+    (
+        "shadow_switch",
+        "void f(Object x, List<int> a) { if (x is int) { switch (a) { case final List<int> x: x.add(2); } } print(a.length); }\n\
+         void main() { final a = <int>[1]; f(3, a); }",
+        "changing `x` here",
+    ),
+    (
+        "shadow_catch",
+        "class C { void go(List<int> l) { l.add(2); } }\n\
+         void f(Object x, List<int> a) { if (x is int) { try { throw C(); } catch (x) { x.go(a); } } print(a.length); }\n\
+         void main() { final a = <int>[1]; f(3, a); }",
+        "`go` changes a collection it is given, and `a` would not see that",
+    ),
+    (
+        "captured_reassigned",
+        "void f(Object o, List<int> a) { var x = o; if (x is int) { final cb = () { final z = x as List<int>; z.add(2); }; x = a; cb(); } print(a.length); }\n\
+         void main() { final a = <int>[1]; f(3, a); }",
+        "changing `z` here",
+    ),
+    (
+        "nested_reassign",
+        "void f(Object o, List<int> a) { var x = o; if (x is! int) return; if (x is int) { x = a; } final y = x as List<int>; y.add(2); print(a.length); }\n\
+         void main() { final a = <int>[1]; f(3, a); }",
+        "changing `y` here",
+    ),
+    (
+        "type_param_shadow",
+        "class C { void go(List<int> l) {} }\n\
+         class D { void go(List<int> l) { l.add(2); } }\n\
+         class Box<C> { void f(Object x, List<int> a) { if (x is C) { x.go(a); } print(a.length); } }\n\
+         void main() { final a = <int>[1]; Box<D>().f(D(), a); }",
+        "`go` changes a collection it is given, and `a` would not see that",
+    ),
+];
+
+/// Inner bindings, captures, and type parameters are not narrowed by an outer `is` check (#973).
+#[test]
+fn is_narrowing_never_leaks_across_scopes() -> std::io::Result<()> {
+    for (name, source, wanted) in NARROWED_SHADOW_REFUSED {
+        let said = refused_errors(&format!("dart_alias_narrow_{name}"), source)?;
+        assert!(said.contains(wanted), "{name}: {said}");
+    }
+    let enum_src = "enum K { a, b; void go(List<int> l) { l.add(2); } }\n\
+        void f(Object x, List<int> a) { if (x is K) x.go(a); print(a.length); }\n\
+        void main() { final a = <int>[1]; final b = a; f(K.a, b); print(b.length); }";
+    let enum_said = refused_errors("dart_alias_narrow_enum", enum_src)?;
+    assert!(
+        enum_said.contains("`go` changes a collection it is given, and `a` would not see that"),
+        "enum: {enum_said}"
+    );
+    Ok(())
+}

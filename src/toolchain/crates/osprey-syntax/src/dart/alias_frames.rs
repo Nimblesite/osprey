@@ -17,6 +17,18 @@ pub(super) enum Declared<'p> {
     Index,
 }
 
+impl Declared<'_> {
+    /// AST address of the declaration, so an inner variable of the same name
+    /// never shares a type narrowing with an outer one (#973).
+    pub(super) fn id(self) -> Option<usize> {
+        match self {
+            Self::Param(param) | Self::Each(param, _) => Some(std::ptr::from_ref(param).addr()),
+            Self::Var(var) => Some(std::ptr::from_ref(var).addr()),
+            Self::Index => None,
+        }
+    }
+}
+
 /// Code around a point that may still run after it.
 #[derive(Clone)]
 pub(super) enum Frame<'p> {
