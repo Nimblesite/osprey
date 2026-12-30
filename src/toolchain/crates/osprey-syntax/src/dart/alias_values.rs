@@ -120,20 +120,8 @@ impl<'p> Scan<'p> {
                 target,
                 binder,
                 rest,
-            } => {
-                let place = self.before(vec![rest], |this| this.place(target, at));
-                let otherwise = at.clone();
-                let bound = [(binder.clone(), place.objs.clone())];
-                let stands = Stands {
-                    place,
-                    spelled: spelled(target),
-                    ty: self.type_of(target, STEPS),
-                };
-                let _known = self.stands_for.insert(binder.clone(), stands);
-                let objs = self.scoped(&bound, at, |this, at| this.value(rest, at));
-                self.join(at, otherwise);
-                objs
-            }
+            } => self.null_aware((target, rest), binder, at),
+            DartExpr::Throw(inner) => self.thrown_value(inner, at),
             DartExpr::Call {
                 callee, args, pos, ..
             } => self.call(expr, callee, args, *pos, at),
@@ -142,6 +130,32 @@ impl<'p> Scan<'p> {
                 Objs::new()
             }
         }
+    }
+
+    fn null_aware(
+        &mut self,
+        (target, rest): (&'p DartExpr, &'p DartExpr),
+        binder: &str,
+        at: &mut Point,
+    ) -> Objs {
+        let place = self.before(vec![rest], |this| this.place(target, at));
+        let otherwise = at.clone();
+        let bound = [(binder.to_owned(), place.objs.clone())];
+        let stands = Stands {
+            place,
+            spelled: spelled(target),
+            ty: self.type_of(target, STEPS),
+        };
+        let _known = self.stands_for.insert(binder.to_owned(), stands);
+        let objs = self.scoped(&bound, at, |this, at| this.value(rest, at));
+        self.join(at, otherwise);
+        objs
+    }
+
+    fn thrown_value(&mut self, inner: &'p DartExpr, at: &mut Point) -> Objs {
+        let thrown = self.value(inner, at);
+        self.threw(&thrown, at);
+        Objs::new()
     }
 
     fn cascaded(&mut self, expr: &'p DartExpr, pos: Position, at: &mut Point) -> Objs {

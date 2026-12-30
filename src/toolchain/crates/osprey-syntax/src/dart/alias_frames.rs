@@ -2,7 +2,9 @@
 //! ([FLAVOR-DART-COLLECTION-ALIASES]): what it declares, and what it reads.
 use super::alias_caches::Cache;
 use super::alias_later::{of_expr, Uses};
-use super::ast::{DartExpr, DartFnBody, DartForIn, DartLoop, DartParam, DartStmt, DartVar};
+use super::ast::{
+    DartCatch, DartExpr, DartFnBody, DartForIn, DartLoop, DartParam, DartStmt, DartVar,
+};
 use super::static_cells::mentions_but;
 use osprey_ast::Position;
 
@@ -15,6 +17,10 @@ pub(super) enum Declared<'p> {
     Each(&'p DartParam, &'p DartExpr),
     /// The index of `for (final (i, x) in xs.indexed)`.
     Index,
+    /// The exception parameter of `catch (e)` (#1013).
+    Catch(&'p DartCatch),
+    /// The stack-trace parameter of `catch (e, st)` (#1013).
+    Stack,
 }
 
 impl Declared<'_> {
@@ -24,7 +30,8 @@ impl Declared<'_> {
         match self {
             Self::Param(param) | Self::Each(param, _) => Some(std::ptr::from_ref(param).addr()),
             Self::Var(var) => Some(std::ptr::from_ref(var).addr()),
-            Self::Index => None,
+            Self::Catch(clause) => Some(std::ptr::from_ref(clause).addr()),
+            Self::Index | Self::Stack => None,
         }
     }
 }
@@ -36,6 +43,7 @@ pub(super) enum Frame<'p> {
     Block(&'p [DartStmt], usize),
     Each(&'p DartForIn),
     Loop(&'p DartLoop),
+    Catch(&'p DartCatch),
     Function(&'p [DartParam]),
     /// What an expression evaluates next.
     Rest(Vec<&'p DartExpr>),
@@ -60,32 +68,17 @@ impl<'p> Frame<'p> {
 
     /// What this declares `name` as.
     pub(super) fn declares(&self, name: &str) -> Option<Declared<'p>> {
-        let declared = |stmts: &'p [DartStmt]| {
-            let vars = stmts.iter().flat_map(declared_by);
-            let mut vars = vars.filter(|var| var.name == name && !is_copy(var));
-            vars.next_back().map(Declared::Var)
-        };
         match self {
             Self::Block(stmts, started) => {
-                let stmts: &'p [DartStmt] = stmts;
-                declared(stmts.get(..*started).unwrap_or(stmts))
+                declares_var(stmts.get(..*started).unwrap_or(stmts), name)
             }
-            Self::Loop(lp) => declared(&lp.init),
-            Self::Each(each) => {
-                let index = each.index.iter().any(|index| index.name == name);
-                if index {
-                    Some(Declared::Index)
-                } else {
-                    (each.variable.name == name)
-                        .then_some(Declared::Each(&each.variable, &each.iterable))
-                }
-            }
-            Self::Function(params) => {
-                let mut params = params.iter();
-                params
-                    .find(|param| param.name == name && !param.initializes_field())
-                    .map(Declared::Param)
-            }
+            Self::Loop(lp) => declares_var(&lp.init, name),
+            Self::Each(each) => declares_each(each, name),
+            Self::Catch(clause) => declares_catch(clause, name),
+            Self::Function(params) => params
+                .iter()
+                .find(|param| param.name == name && !param.initializes_field())
+                .map(Declared::Param),
             Self::Rest(_) | Self::Next(_) => None,
         }
     }
@@ -119,7 +112,7 @@ impl<'p> Frame<'p> {
             Self::Block(stmts, started) => read(stmts.get(*started..).unwrap_or(&[])),
             Self::Each(each) => used(&each.body),
             Self::Loop(lp) => used(&[DartStmt::Loop((*lp).clone())]),
-            Self::Function(_) => false,
+            Self::Function(_) | Self::Catch(_) => false,
             Self::Rest(exprs) => exprs.iter().any(|expr| used(&[evaluated(expr)])),
             Self::Next(bodies) => bodies.iter().any(|body| read(body)),
         }
@@ -154,5 +147,31 @@ pub(super) fn declared_by(stmt: &DartStmt) -> &[DartVar] {
     match stmt {
         DartStmt::Vars(vars) => vars,
         _ => &[],
+    }
+}
+
+fn declares_var<'p>(stmts: &'p [DartStmt], name: &str) -> Option<Declared<'p>> {
+    stmts
+        .iter()
+        .flat_map(declared_by)
+        .rfind(|var| var.name == name && !is_copy(var))
+        .map(Declared::Var)
+}
+
+fn declares_each<'p>(each: &'p DartForIn, name: &str) -> Option<Declared<'p>> {
+    if each.index.iter().any(|index| index.name == name) {
+        Some(Declared::Index)
+    } else {
+        (each.variable.name == name).then_some(Declared::Each(&each.variable, &each.iterable))
+    }
+}
+
+fn declares_catch<'p>(clause: &'p DartCatch, name: &str) -> Option<Declared<'p>> {
+    if clause.exception.as_deref() == Some(name) {
+        Some(Declared::Catch(clause))
+    } else if clause.stack.as_deref() == Some(name) {
+        Some(Declared::Stack)
+    } else {
+        None
     }
 }

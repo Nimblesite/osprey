@@ -451,7 +451,7 @@ impl<'p> Scan<'p> {
                 break;
             }
         }
-        let _own = self.built();
+        self.finish_followed();
         let done = self.active.pop();
         done.map_or_else(Default::default, |done| (done.answers, done.left))
     }

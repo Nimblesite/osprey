@@ -9,6 +9,7 @@ use super::alias_events::{Event, Written};
 use super::alias_heap::{Heap, Names};
 use super::alias_scan::{Point, Scan};
 use super::alias_things::{Obj, Objs};
+use super::alias_throw::TryThrown;
 use osprey_ast::fast_hash::{FastMap, FastSet};
 use std::collections::{BTreeMap, BTreeSet};
 use std::rc::Rc;
@@ -46,12 +47,15 @@ pub(super) struct World {
     /// What each holds where another may run.
     pub(super) held: BTreeMap<usize, Objs>,
     pub(super) sees: Sees,
+    /// Objects thrown by replayed function literals (#1013).
+    pub(super) thrown: Objs,
 }
 
 impl World {
     /// Adds what the literals of `other` did.
     fn take_done(&mut self, other: &Self) {
         self.gives |= other.gives;
+        self.thrown.extend(&other.thrown);
         self.log.extend(other.log.iter().cloned());
         for (site, events) in &other.events {
             let known = self.events.entry(*site).or_default();
@@ -349,10 +353,8 @@ impl Scan<'_> {
             all.state.join(&mut self.things, [world.state.clone()]);
             all.take_done(world);
         }
-        let changed = all.events.values().flat_map(|events| events.keys());
-        let changed: Objs = changed.flat_map(|event| event.changed()).collect();
         let sites: BTreeSet<usize> = worlds.iter().flat_map(|world| world.sites()).collect();
-        all.state = self.swept(&all.state, &sites, &changed);
+        all.state = self.swept(&all.state, &sites, &kept_objs(&all));
         let all = Rc::new(all);
         self.replays.beside = Some((worlds, Rc::clone(&all)));
         all
@@ -439,7 +441,8 @@ impl Scan<'_> {
 
     /// Notes that the literal at `site` starts to run.
     fn open(&mut self, site: usize, at: &Point, here: &Heap) {
-        self.thrown.push((self.frames.len(), at.clone()));
+        self.thrown
+            .push(TryThrown::at(self.frames.len(), at.clone()));
         self.replays.open.push(Open {
             site,
             tries: self.thrown.len(),
@@ -473,8 +476,9 @@ impl Scan<'_> {
         let events = open.events.into_iter();
         let events = events.map(|(event, places)| (Event::since(event, frames), places));
         self.meet(&at.heap, Some(site));
-        if let Some((_, thrown)) = self.thrown.pop() {
-            self.meet(&thrown.heap, Some(site));
+        if let Some(thrown) = self.thrown.pop() {
+            self.meet(&thrown.point.heap, Some(site));
+            self.replays.world.thrown.extend(thrown.values);
         }
         let anew = self.things.anew.split_off(aged);
         self.did(site, events.collect(), anew);
@@ -485,4 +489,11 @@ impl Scan<'_> {
 fn are_same(known: &[Rc<World>], worlds: &[Rc<World>]) -> bool {
     let mut both = known.iter().zip(worlds);
     known.len() == worlds.len() && both.all(|(one, other)| Rc::ptr_eq(one, other))
+}
+
+fn kept_objs(all: &World) -> Objs {
+    let events = all.events.values().flat_map(|events| events.keys());
+    let mut kept: Objs = events.flat_map(|event| event.changed()).collect();
+    kept.extend(&all.thrown);
+    kept
 }

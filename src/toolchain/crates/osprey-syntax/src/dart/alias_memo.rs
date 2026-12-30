@@ -5,13 +5,67 @@ use super::alias_heap::{add, Heap};
 use super::alias_imports::{Given, Import};
 use super::alias_later::Uses;
 use super::alias_scan::{Point, Scan, Summary};
-use super::alias_summaries::{Effects, Found};
+use super::alias_seen::Looked;
+use super::alias_summaries::Effects;
 use super::alias_things::{Held, Obj, Objs, Part, Thing, Things};
 use super::alias_told::By;
 use super::ast::DartExpr;
 use std::borrow::Cow;
 use std::collections::{BTreeMap, BTreeSet};
 use std::rc::Rc;
+
+/// How many functions a call may run for its effect to be remembered.
+const FEW: usize = 8;
+
+/// Where a call is made, and what each function it may run finds there: the
+/// caller's things are the same for all of them.
+pub(super) struct Found<'a> {
+    pub(super) at: &'a Point,
+    /// Whether what the functions do is remembered.
+    pub(super) few: bool,
+    pub(super) looked: Looked,
+    /// What the call gives, once what it made before is told from what it makes.
+    pub(super) older: Option<Given>,
+    /// What things hold by then, and what is known of them.
+    pub(super) aged: Option<(Point, Looked)>,
+}
+
+impl<'a> Found<'a> {
+    pub(super) fn at(at: &'a Point, functions: usize) -> Self {
+        Self {
+            at,
+            few: functions <= FEW,
+            looked: Looked::default(),
+            older: None,
+            aged: None,
+        }
+    }
+
+    /// What things hold once `site` has run again.
+    pub(super) fn aged(&mut self, things: &mut Things, site: usize) -> &mut (Point, Looked) {
+        self.aged.get_or_insert_with(|| {
+            let mut at = self.at.clone();
+            at.heap.age(things, site);
+            (at, Looked::default())
+        })
+    }
+
+    /// What things hold before the call, or, if it `ages` what it made before,
+    /// by then; and what is known of them.
+    pub(super) fn looks(
+        &mut self,
+        things: &mut Things,
+        site: usize,
+        ages: bool,
+    ) -> (&Point, &mut Looked) {
+        if ages {
+            let (at, looked) = self.aged(things, site);
+            (at, looked)
+        } else {
+            (self.at, &mut self.looked)
+        }
+    }
+}
 
 /// What is asked again and again, and was worked out before.
 #[derive(Default)]
@@ -345,6 +399,8 @@ fn is_noop(summary: &Summary) -> bool {
     summary.changes.is_empty()
         && summary.apart.is_empty()
         && summary.answers.is_empty()
+        && summary.thrown.is_empty()
+        && summary.thrown_heaps.is_empty()
         && summary.opened.is_empty()
         && summary.heaps.len() == 1
         && summary

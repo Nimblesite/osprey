@@ -82,9 +82,16 @@ impl Scan<'_> {
             at.heap.beside(&mut self.things, &world.state, aged);
         }
         // What a run leaves where it throws is part of what it leaves.
+        self.leave_thrown(world, at);
+    }
+
+    fn leave_thrown(&mut self, world: &World, at: &Point) {
         let own_tries = self.replays.open.last().map_or(0, |open| open.tries);
         if self.thrown.len() > own_tries {
             self.may_throw(at);
+        }
+        if !world.thrown.is_empty() {
+            self.threw(&world.thrown, at);
         }
     }
 

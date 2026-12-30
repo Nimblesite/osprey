@@ -15,6 +15,7 @@ use super::alias_resizes::Touch;
 use super::alias_roles::Role;
 use super::alias_telling::Telling;
 use super::alias_things::{Obj, Objs, Slot, Thing, Things};
+use super::alias_throw::TryThrown;
 use super::alias_told::{Cell, Place, Stands};
 use super::alias_types::Value;
 use super::alias_walks::Walk;
@@ -37,6 +38,9 @@ pub(super) struct Summary {
     /// What things may hold when it is done, a heap for each way it can end.
     pub(super) heaps: Vec<Heap>,
     pub(super) answers: Objs,
+    /// Objects this function may throw uncaught, and their heaps (#1013).
+    pub(super) thrown: Objs,
+    pub(super) thrown_heaps: Vec<Heap>,
     /// The new things nothing else has a part of, which `heaps` leaves out.
     pub(super) opened: Objs,
 }
@@ -49,6 +53,8 @@ impl Default for Summary {
             apart: BTreeMap::new(),
             heaps: vec![Heap::default()],
             answers: Objs::new(),
+            thrown: Objs::new(),
+            thrown_heaps: Vec::new(),
             opened: Objs::new(),
         }
     }
@@ -78,6 +84,8 @@ pub(super) struct Building {
     pub(super) summary: Summary,
     /// What things held at each place it ends.
     pub(super) exits: Vec<Point>,
+    /// What things held where an uncaught `throw` leaves it (#1013).
+    pub(super) thrown_exits: Vec<Point>,
     /// What names hold around a literal that is met, and what its own do where
     /// it calls something.
     pub(super) around: Option<Names>,
@@ -92,6 +100,7 @@ impl Building {
             outer,
             summary: Summary::default(),
             exits: Vec::new(),
+            thrown_exits: Vec::new(),
             around: None,
             holds: Objs::new(),
         }
@@ -130,6 +139,8 @@ pub(super) struct Since {
     /// Declarations reassigned during this function's scan, which must not be
     /// narrowed or restored (#973).
     pub(super) demoted: FastSet<usize>,
+    /// Objects caught by enclosing `catch` clauses, for `rethrow` (#1013).
+    pub(super) caught: Vec<Objs>,
 }
 
 /// The loops around.
@@ -205,9 +216,9 @@ pub(super) struct Scan<'p> {
     pub(super) given_types: BTreeMap<usize, DartType>,
     /// What function literals did when they ran elsewhere.
     pub(super) replays: Replays,
-    /// For each `try` body around: how many frames are around it, and what
-    /// things may hold where a `throw` leaves it.
-    pub(super) thrown: Vec<(usize, Point)>,
+    /// For each `try` body around: how many frames are around it, what things
+    /// may hold where a `throw` leaves it, and what objects it throws (#1013).
+    pub(super) thrown: Vec<TryThrown>,
     /// The parameters that hold an object, not a collection.
     pub(super) object_params: Objs,
     /// The number of each role a new thing has had in a summary.
@@ -423,12 +434,13 @@ impl<'p> Scan<'p> {
         }
     }
 
-    /// The function the scan was in, and what things held where it ended.
-    pub(super) fn built(&mut self) -> (Summary, Vec<Point>) {
+    /// The function the scan was in, and what things held where it ended or
+    /// threw uncaught (#1013).
+    pub(super) fn built(&mut self) -> (Summary, Vec<Point>, Vec<Point>) {
         let building = self.building.pop();
         self.replays.left_in(self.building.len());
         building.map_or_else(Default::default, |building| {
-            (building.summary, building.exits)
+            (building.summary, building.exits, building.thrown_exits)
         })
     }
 

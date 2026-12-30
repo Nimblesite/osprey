@@ -312,6 +312,8 @@ impl Scan<'_> {
                 .clone()
                 .or_else(|| item_type(&self.type_of(items, steps)?)),
             Declared::Index => Some(plain("int")),
+            Declared::Catch(clause) => clause.on.clone(),
+            Declared::Stack => Some(plain("StackTrace")),
         }
     }
 

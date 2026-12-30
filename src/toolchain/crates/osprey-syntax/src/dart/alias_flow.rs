@@ -4,7 +4,7 @@
 use super::alias_frames::{declared_by, is_copy, Frame};
 use super::alias_scan::{Point, Scan};
 use super::alias_things::{Obj, Objs, Things};
-use super::ast::{DartExpr, DartForIn, DartForParts, DartLoop, DartStmt, DartTry};
+use super::ast::{DartExpr, DartForIn, DartForParts, DartLoop, DartStmt};
 use osprey_ast::Position;
 
 /// How many ways through the code are told apart: `if (full) { out.add(row);
@@ -169,7 +169,7 @@ impl<'p> Scan<'p> {
                 self.loops.jumps.push(at);
                 Vec::new()
             }
-            DartStmt::Rethrow(_) => Vec::new(),
+            DartStmt::Rethrow(_) => self.rethrew(&at),
             _ => {
                 self.leaf(stmt, &mut at);
                 vec![at]
@@ -214,7 +214,11 @@ impl<'p> Scan<'p> {
     }
 
     /// `run`, after which one of the bodies `next` may run.
-    fn while_next<T>(&mut self, next: Vec<&'p [DartStmt]>, run: impl FnOnce(&mut Self) -> T) -> T {
+    pub(super) fn while_next<T>(
+        &mut self,
+        next: Vec<&'p [DartStmt]>,
+        run: impl FnOnce(&mut Self) -> T,
+    ) -> T {
         self.frames.push(Frame::Next(next));
         let answer = run(self);
         let _done = self.frames.pop();
@@ -334,54 +338,6 @@ impl<'p> Scan<'p> {
         at.heap
             .names
             .retain(|name, _| !own.iter().any(|frame| frame.declares(name).is_some()));
-    }
-
-    /// Notes that the `try` around here may be left with things as at `at`.
-    pub(super) fn may_throw(&mut self, at: &Point) {
-        let Some(outer) = self.thrown.last().map(|(outer, _)| *outer) else {
-            return;
-        };
-        let mut left = at.clone();
-        self.forget_since(outer, &mut left);
-        if let Some((_, thrown)) = self.thrown.last_mut()
-            && *thrown != left
-        {
-            unhidden(thrown, &mut left);
-            thrown.heap.join(&mut self.things, [left.heap]);
-        }
-    }
-
-    fn tried(&mut self, t: &'p DartTry, at: Point) -> Vec<Point> {
-        self.thrown.push((self.frames.len(), at.clone()));
-        let clauses = t.catches.iter().map(|clause| clause.body.as_slice());
-        let next = clauses.chain(t.finally.as_deref()).collect();
-        let mut ways = self.while_next(next, |this| this.block(&t.body, at.clone()));
-        for way in &ways {
-            self.may_throw(way);
-        }
-        let thrown = self.thrown.pop().map_or(at, |(_, thrown)| thrown);
-        // One that no clause here catches leaves the `try` around this one.
-        self.may_throw(&thrown);
-        let done = ways.clone();
-        for clause in &t.catches {
-            let names = clause.exception.iter().chain(&clause.stack);
-            let bound: Vec<_> = names.map(|name| (name.clone(), Objs::new())).collect();
-            let next = t.finally.as_deref().into_iter().collect();
-            ways.extend(self.while_next(next, |this| {
-                this.scoped_ways(&bound, thrown.clone(), |this, at| {
-                    this.block(&clause.body, at)
-                })
-            }));
-        }
-        let caught = ways.len() > done.len();
-        let after = ways.first().cloned().unwrap_or_else(|| thrown.clone());
-        self.note_read_after(t, caught, &after);
-        let Some(cleanup) = &t.finally else {
-            return ways;
-        };
-        let _rethrown = self.block(cleanup, thrown);
-        let ways = self.ways(ways).into_iter();
-        ways.flat_map(|at| self.block(cleanup, at)).collect()
     }
 
     pub(super) fn collected_loop(

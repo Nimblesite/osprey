@@ -14,28 +14,49 @@ pub(super) type Taken = BTreeMap<Obj, Obj>;
 impl Scan<'_> {
     /// The summary of the function the scan was in.
     pub(super) fn finished(&mut self) -> Summary {
-        let (mut summary, exits) = self.built();
+        let (mut summary, exits, thrown_exits) = self.built();
         let unsure = std::mem::take(&mut self.unsure);
         if let Some(refused) = self.refusals() {
             refused.changes.retain(|pos, _| !unsure.contains(pos));
         }
         summary.heaps = exits.into_iter().map(|exit| exit.heap).collect();
-        if self.reporting {
-            for heap in summary.heaps.clone() {
-                self.refuse_shared(&heap);
-            }
-        }
+        summary.thrown_heaps = thrown_exits.into_iter().map(|exit| exit.heap).collect();
+        self.refuse_summary_heaps(&summary);
         self.answer_as_one(&mut summary);
-        for mut heap in std::mem::take(&mut summary.heaps) {
-            if !self.by_role(&mut heap, &mut summary) {
-                while self.take_as_one(&mut heap, &mut summary) {}
+        let heaps = std::mem::take(&mut summary.heaps);
+        summary.heaps = self.compact_heaps(heaps, &mut summary);
+        let thrown = std::mem::take(&mut summary.thrown_heaps);
+        summary.thrown_heaps = self.compact_heaps(thrown, &mut summary);
+        summary
+    }
+
+    fn refuse_summary_heaps(&mut self, summary: &Summary) {
+        if !self.reporting {
+            return;
+        }
+        let heaps: Vec<_> = summary
+            .heaps
+            .iter()
+            .chain(&summary.thrown_heaps)
+            .cloned()
+            .collect();
+        for heap in heaps {
+            self.refuse_shared(&heap);
+        }
+    }
+
+    fn compact_heaps(&mut self, heaps: Vec<Heap>, summary: &mut Summary) -> Vec<Heap> {
+        let mut kept = Vec::new();
+        for mut heap in heaps {
+            if !self.by_role(&mut heap, summary) {
+                while self.take_as_one(&mut heap, summary) {}
             }
-            self.leave_out(&mut heap, &mut summary);
-            if !summary.heaps.contains(&heap) {
-                summary.heaps.push(heap);
+            self.leave_out(&mut heap, summary);
+            if !kept.contains(&heap) {
+                kept.push(heap);
             }
         }
-        summary
+        kept
     }
 
     /// The part of `heap` that whoever called the function can still reach.
@@ -68,11 +89,7 @@ impl Scan<'_> {
     /// Takes the new things that only an answer is as one: a call answers one
     /// thing.
     fn answer_as_one(&mut self, summary: &mut Summary) {
-        let heaps = summary.heaps.iter();
-        let held: Objs = heaps
-            .flat_map(|heap| heap.cells.values().flat_map(|held| held.keys()))
-            .copied()
-            .collect();
+        let held = held_in(summary);
         let alone = summary.answers.iter().copied();
         let alone: Vec<_> = alone
             .filter(|obj| self.is_new(*obj) && !held.contains(*obj))
@@ -248,10 +265,23 @@ fn places(heap: &Heap, summary: &Summary) -> BTreeMap<Obj, usize> {
         let twice = *twice || heap.many.contains(*obj);
         hold(*obj, if twice { 2 } else { 1 });
     }
-    for obj in summary.answers.iter().chain(&*heap.escaped) {
+    let roots = summary.answers.iter().chain(&summary.thrown);
+    for obj in roots.chain(&*heap.escaped) {
         hold(*obj, 1);
     }
     places
+}
+
+fn held_in(summary: &Summary) -> Objs {
+    let mut held: Objs = summary
+        .heaps
+        .iter()
+        .chain(&summary.thrown_heaps)
+        .flat_map(|heap| heap.cells.values().flat_map(|held| held.keys()))
+        .copied()
+        .collect();
+    held.extend(&summary.thrown);
+    held
 }
 
 pub(super) fn rename_opened(summary: &mut Summary, taken: &Taken) {

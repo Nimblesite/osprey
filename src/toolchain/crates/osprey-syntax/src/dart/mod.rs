@@ -47,6 +47,7 @@ mod alias_summaries;
 mod alias_sweep;
 mod alias_telling;
 mod alias_things;
+mod alias_throw;
 mod alias_told;
 mod alias_types;
 mod alias_values;

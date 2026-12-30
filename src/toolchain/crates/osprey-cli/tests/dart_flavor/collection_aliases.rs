@@ -295,3 +295,95 @@ fn is_narrowing_never_leaks_across_scopes() -> std::io::Result<()> {
     );
     Ok(())
 }
+
+/// Throwing a collection or object holding a collection into `catch (e)` must
+/// not hide writes made through `e` (#1013).
+const THROWN_ALIAS_REFUSED: [Refusal; 9] = [
+    (
+        "direct_throw",
+        "class E { final List<int> l; E(this.l); }\n\
+         void main() { final a = <int>[1]; try { throw E(a); } on E catch (e) { e.l.add(2); } print(a.length); }",
+        "changing `l` here",
+    ),
+    (
+        "indirect_fn_throw",
+        "class E { final List<int> l; E(this.l); }\n\
+         void fail(List<int> l) { throw E(l); }\n\
+         void main() { final a = <int>[1]; try { fail(a); } on E catch (e) { e.l.add(2); } print(a.length); }",
+        "changing `l` here",
+    ),
+    (
+        "catch_field_alias",
+        "class E { final List<int> l; E(this.l); }\n\
+         void main() { final a = <int>[1]; try { throw E(a); } on E catch (e) { final k = e.l; k.add(2); } print(a.length); }",
+        "changing `k` here",
+    ),
+    (
+        "rethrow_nested",
+        "class E { final List<int> l; E(this.l); }\n\
+         void main() { final a = <int>[1]; try { try { throw E(a); } on E catch (inner) { print(inner.l.length); rethrow; } } on E catch (outer) { outer.l.add(2); } print(a.length); }",
+        "changing `l` here",
+    ),
+    (
+        "uncaught_inner_try",
+        "class E { final List<int> l; E(this.l); }\n\
+         class Other {}\n\
+         void main() { final a = <int>[1]; try { try { throw E(a); } on Other catch (_) {} } on E catch (e) { e.l.add(2); } print(a.length); }",
+        "changing `l` here",
+    ),
+    (
+        "direct_list_throw",
+        "void main() { final a = <int>[1]; try { throw a; } catch (e) { final k = e as List<int>; k.add(2); } print(a.length); }",
+        "changing `k` here",
+    ),
+    (
+        "maybe_fail",
+        "class E { final List<int> l; E(this.l); }\n\
+         int maybeFail(List<int> l, bool bad) { if (bad) { throw E(l); } return l.length; }\n\
+         void main() { final a = <int>[1]; try { print(maybeFail(a, true)); } on E catch (e) { e.l.add(2); } print(a.length); }",
+        "changing `l` here",
+    ),
+    (
+        "local_fn_throw",
+        "class E { final List<int> l; E(this.l); }\n\
+         void main() { final a = <int>[1]; void f() { throw E(a); } try { f(); } on E catch (e) { e.l.add(2); } print(a.length); }",
+        "changing `l` here",
+    ),
+    (
+        "escaped_cb_throw",
+        "class E { final List<int> l; E(this.l); }\n\
+         void run(void Function() cb) { cb(); }\n\
+         void main() { final a = <int>[1]; try { run(() { throw E(a); }); } on E catch (e) { e.l.add(2); } print(a.length); }",
+        "changing `l` here",
+    ),
+];
+
+/// Fresh non-aliased collections inside thrown exceptions remain allowed (#1013).
+const THROWN_FRESH_ALLOWED: &str = r"
+class E { final List<int> l; E(this.l); }
+void failFresh() { throw E(<int>[1]); }
+void safe(List<int> l) { try { throw E(l); } on E catch (_) {} }
+void main() {
+  try { throw E(<int>[1]); } on E catch (e) { e.l.add(2); print(e.l); }
+  try { failFresh(); } on E catch (e) { e.l.add(3); print(e.l); }
+  final a = <int>[9];
+  try { safe(a); throw E(<int>[4]); } on E catch (e) { e.l.add(5); print(e.l); }
+  print(a.length);
+}
+";
+
+/// Writes through caught exceptions that alias live collections are refused (#1013).
+#[test]
+fn thrown_collection_aliases_are_refused() -> std::io::Result<()> {
+    for (name, source, wanted) in THROWN_ALIAS_REFUSED {
+        let said = refused_errors(&format!("dart_alias_throw_{name}"), source)?;
+        assert!(said.contains(wanted), "{name}: {said}");
+    }
+    assert_flavored_output(
+        "dart_alias_throw_fresh_allowed",
+        "dart",
+        THROWN_FRESH_ALLOWED,
+        "[1, 2]\n[1, 3]\n[4, 5]\n1\n",
+    );
+    Ok(())
+}
