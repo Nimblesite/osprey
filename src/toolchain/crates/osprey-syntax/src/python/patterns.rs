@@ -7,7 +7,7 @@ use tree_sitter::Node;
 
 impl Lowerer<'_> {
     pub(super) fn matching(&mut self, node: Node<'_>, tail: bool) -> Result<Expr> {
-        let value = Box::new(self.expr(Self::field(node, "subject")?)?);
+        let value = Box::new(self.expr(self.alone(node, "match")?)?);
         let arms = children(Self::field(node, "body")?)
             .into_iter()
             .map(|arm| self.match_arm(arm, tail))
@@ -18,13 +18,27 @@ impl Lowerer<'_> {
     fn match_arm(&mut self, node: Node<'_>, tail: bool) -> Result<MatchArm> {
         self.reject_field(node, "guard")?;
         self.scoped(false, |lowerer| {
-            let pattern = lowerer.pattern(Self::first(node)?)?;
+            let pattern = lowerer.pattern(lowerer.alone(node, "case")?)?;
             let body = lowerer.suite(Self::field(node, "consequence")?, tail)?;
             Ok(MatchArm {
                 pattern,
                 body: crate::desugar::positioned(body, Some(position(node))),
             })
         })
+    }
+
+    /// The one value a `match` or `case` line names. A comma makes a tuple in
+    /// Python, which has no Osprey form yet, and reading only what stands before
+    /// it would drop the rest without a word. [FLAVOR-PYTHON-EXPRESSIONS]
+    fn alone<'t>(&self, node: Node<'t>, keyword: &str) -> Result<Node<'t>> {
+        let mut cursor = node.walk();
+        let comma = node.children(&mut cursor).any(|child| child.kind() == ",");
+        let first = Self::first(node)?;
+        if comma {
+            let construct = format!("a comma after `{keyword} {}`", self.text(first));
+            return Err(Self::error(first, crate::unsupported("Python", &construct)));
+        }
+        Ok(first)
     }
 
     fn pattern(&mut self, node: Node<'_>) -> Result<Pattern> {
@@ -88,7 +102,17 @@ impl Lowerer<'_> {
     }
 
     fn literal_pattern(&mut self, node: Node<'_>) -> Result<Pattern> {
-        let expr = self.expr(node)?;
+        // Python puts the optional minus beside the numeric token, not inside
+        // it. Named-child traversal alone silently matches the positive value.
+        let negative = matches!(node.kind(), "integer" | "float")
+            && std::iter::successors(node.prev_sibling(), Node::prev_sibling)
+                .find(|token| !token.is_extra())
+                .is_some_and(|token| token.kind() == "-");
+        let expr = if negative {
+            self.negated_operand(node)?
+        } else {
+            self.expr(node)?
+        };
         if !matches!(
             expr,
             Expr::Integer(_) | Expr::Float(_) | Expr::Bool(_) | Expr::Str(_)

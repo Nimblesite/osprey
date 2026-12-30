@@ -212,3 +212,77 @@ fn typed_declarations_match_default_and_ml_contracts() {
         assert_eq!(canonical(python, Flavor::Python), expected, "{python}");
     }
 }
+
+/// [FLAVOR-PYTHON-TYPING] Only the negative minimum gets the extra magnitude.
+#[test]
+fn signed_python_pattern_range_errors_point_to_the_magnitude() {
+    for (number, magnitude, column) in [
+        ("9223372036854775808", "9223372036854775808", 13),
+        ("-9223372036854775809", "9223372036854775809", 14),
+    ] {
+        one_diagnostic(
+            &format!("def f(n):\n    match n:\n        case {number}:\n            return 0\n"),
+            &format!("The integer literal `{magnitude}` does not fit in a 64-bit `int`. Use a value in its range."),
+            (3, column),
+        );
+    }
+}
+
+/// [PATTERN-LITERAL-SIGN] What is no signed number stays an error, and says so once where it stands.
+#[test]
+fn what_is_no_signed_number_is_refused_whole() {
+    let unread = |near: &str| {
+        format!("Osprey cannot read the code near `{near}`. Check for a missing or extra bracket, comma, operator or keyword.")
+    };
+    let foreign = |text: &str| {
+        format!("Osprey's Python flavor does not support `{text}`. Rewrite this code without it.")
+    };
+    for (pattern, message) in [
+        ("--1", unread("-")),
+        ("+1", unread("+")),
+        ("-True", unread("-")),
+        ("-\"1\"", unread("-")),
+        ("-1 + 2j", foreign("-1 + 2j")),
+        ("1 - 2j", foreign("1 - 2j")),
+        ("(-1)", foreign("(-1)")),
+        ("-1 as k", foreign("-1 as k")),
+    ] {
+        let source =
+            format!("def f(n):\n    match n:\n        case {pattern}:\n            return 0\n");
+        let errors = parse(&source).errors;
+        let first = errors.first();
+        let said = first.map(|e| (e.message.as_str(), (e.position.line, e.position.column)));
+        assert_eq!(said, Some((message.as_str(), (3, 13))), "{source}");
+    }
+}
+
+/// [FLAVOR-PYTHON-EXPRESSIONS] A comma makes a tuple. Only its first item was read, so
+/// `case 1, 2:` matched `(1, 99)`: the line is refused, and so is a lone trailing comma.
+#[test]
+fn a_comma_in_a_match_never_drops_what_follows() {
+    for (subject, pattern, line, column, named) in [
+        ("a, b", "_", 2, 10, "match a"),
+        ("a,", "_", 2, 10, "match a"),
+        ("(a), b, a", "_", 2, 10, "match (a)"),
+        ("a", "1, 2", 3, 13, "case 1"),
+        ("a", "1,", 3, 13, "case 1"),
+        ("a", "-1, -2", 3, 13, "case -1"),
+        ("a", "[1, 2], _", 3, 13, "case [1, 2]"),
+        ("a", "1 | 2, 3", 3, 13, "case 1 | 2"),
+    ] {
+        one_diagnostic(
+            &format!("def f(a, b):\n    match {subject}:\n        case {pattern}:\n            return 0\n"),
+            &format!("Osprey's Python flavor does not support a comma after `{named}`. Rewrite this code without it."),
+            (line, column),
+        );
+    }
+    // Commas inside a bracketed pattern or a call are no tuple.
+    for (subject, pattern) in [
+        ("g(a, b)", "Pt(1, -2)"),
+        ("[a, b]", "[1, -2]"),
+        ("a", "Pt(x=1, y=-2)"),
+    ] {
+        let source = format!("def f(a, b):\n    match {subject}:\n        case {pattern}:\n            return 0\n        case _:\n            return 1\n");
+        drop(super::super::parsed(&source));
+    }
+}

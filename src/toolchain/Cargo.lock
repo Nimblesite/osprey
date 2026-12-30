@@ -1104,6 +1104,7 @@ name = "osprey-syntax"
 version = "0.0.0-dev"
 dependencies = [
  "osprey-ast",
+ "osprey-lean",
  "oxc_allocator",
  "oxc_ast",
  "oxc_parser",

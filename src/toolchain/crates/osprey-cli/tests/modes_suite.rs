@@ -37,6 +37,8 @@ mod python_arc;
 mod python_interop;
 #[path = "modes_suite/signature_mode.rs"]
 mod signature_mode;
+#[path = "modes_suite/signed_patterns.rs"]
+mod signed_patterns;
 #[path = "modes_suite/static_selection.rs"]
 mod static_selection;
 #[path = "modes_suite/target_capabilities.rs"]
