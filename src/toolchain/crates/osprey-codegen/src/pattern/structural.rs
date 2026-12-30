@@ -36,6 +36,10 @@ pub(super) fn gen_structural_match(
                 // ([PATTERN-NESTED]).
                 nested::refutable_arm(cg, arm, disc, &mut phi_in)?;
             }
+            // So can an arm that names the record's constructor (#1010).
+            (Pattern::Constructor { .. }, Some(_)) => {
+                nested::refutable_arm(cg, arm, disc, &mut phi_in)?;
+            }
             (Pattern::Structural { fields, open }, Some((owner, struct_ty, layout)))
                 if row_selects(&osprey_ast::row_binders(fields), *open, layout) =>
             {

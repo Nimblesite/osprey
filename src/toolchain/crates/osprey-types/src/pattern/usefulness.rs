@@ -336,7 +336,7 @@ impl Checker {
     }
 
     fn useful_in(&self, matrix: &[Row], vector: &[Space], erased: bool) -> Option<Row> {
-        let expanded = expand(matrix);
+        let (expanded, vector) = self.aligned(expand(matrix), vector);
         let matrix = expanded.as_slice();
         let Some((head, rest)) = vector.split_first() else {
             return matrix.is_empty().then(Vec::new);

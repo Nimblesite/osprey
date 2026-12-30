@@ -1,6 +1,54 @@
 //! Row operations for match exhaustiveness and reachability.
 
 use super::{Row, Space, OPEN_ROW, ROW};
+use crate::check::Checker;
+
+impl Checker {
+    /// `matrix` and `vector` with one name for the values of their first column. A record's values are those of its
+    /// constructor, so where an arm names it, `{ x: 1, .. }` is read as `P { x: 1, y: _ }`.
+    pub(super) fn aligned(&self, mut matrix: Vec<Row>, vector: &[Space]) -> (Vec<Row>, Row) {
+        let mut vector = vector.to_vec();
+        let column = matrix.iter().chain([&vector]);
+        let named = column
+            .filter_map(|row| row.first())
+            .find_map(|head| match head {
+                Space::Ctor(name, ..) => self.ctors.get(name).map(|info| (name.clone(), info)),
+                _ => None,
+            });
+        if let Some((name, info)) = named {
+            let declared: Vec<&str> = info
+                .fields
+                .iter()
+                .map(|(field, _)| field.as_str())
+                .collect();
+            let rows = matrix.iter_mut().chain([&mut vector]);
+            for head in rows.filter_map(|row| row.first_mut()) {
+                if let Some(slots) = record_slots(head, &declared) {
+                    *head = Space::ctor(name.clone(), slots);
+                }
+            }
+        }
+        (matrix, vector)
+    }
+}
+
+/// What a record pattern asks of each of the `declared` fields.
+fn record_slots(space: &Space, declared: &[&str]) -> Option<Vec<Space>> {
+    let Space::Ctor(head, args, _) = space else {
+        return None;
+    };
+    let fields = head
+        .strip_prefix(OPEN_ROW)
+        .or_else(|| head.strip_prefix(ROW))?;
+    let asked: Vec<_> = fields.split(',').zip(args).collect();
+    let slot = |field: &&str| asked.iter().find(|(name, _)| name == field);
+    Some(
+        declared
+            .iter()
+            .map(|field| slot(field).map_or(Space::Any, |(_, slot)| (*slot).clone()))
+            .collect(),
+    )
+}
 
 /// The constructors heading a column's rows, first seen first.
 pub(super) fn column_heads(matrix: &[Row]) -> Vec<String> {

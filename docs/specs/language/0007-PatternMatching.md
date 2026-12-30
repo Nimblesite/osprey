@@ -142,9 +142,8 @@ fields. Closed-by-default is what keeps arm order from changing meaning: an open
 `{ x, y, z }` arm. The compiler rejects a `..`-opened arm that shadows a later
 one rather than resolving it by order.
 
-A binder always takes its field's own name. Nested rows
-(`{ origin: { x, y }, .. }`) and `field: binder` renames do not parse — see the
-status note below.
+On a record, arms that name its constructor (`Seat { row: 1, taken: _ }`) and arms that name only fields mix freely:
+the first arm that matches wins, and both kinds count towards covering every value.
 
 ## Tuple patterns — [PATTERN-TUPLE]
 
