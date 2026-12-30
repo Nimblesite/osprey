@@ -59,7 +59,7 @@ fn structural_arm(
     let selected = record.filter(|record| row_selects(&row, *open, &record.fields));
     if let Some(record) = selected {
         emit_arm(cg, arm, phi_in, |cg| {
-            bind_row_statically(cg, disc, record, fields)
+            bind_row_statically(cg, disc, record, fields);
         })?;
     }
     Ok(selected.is_some())
