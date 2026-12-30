@@ -613,7 +613,7 @@ theorem dead_handle_stays_dead (first second : List Event) :
     the length of the C array (`_Static_assert` in system_process_records.h). The cell is the remainder of the number by that,
     so 1000 numbers in a row each have a slot of their own, and it is the first one for a number that is no handle.
     If this is false: a spawn, a lookup or a cleanup reads or writes memory outside the table, or two of the latest handles
-    fight for one slot and a spawn fails with the table far from full. -/
+    fight for one slot and a spawn fails with the table far from full. CONSTRUCTED, NOT YET PROVEN. -/
 theorem every_slot_inside_table (number : Int64) :
     tableSlots.toInt = 1000 ∧
       (tableSlotOf number).toInt = (if 1 ≤ number.toInt then number.toInt % 1000 else 0) ∧

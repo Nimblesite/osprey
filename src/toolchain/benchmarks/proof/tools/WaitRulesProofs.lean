@@ -36,8 +36,11 @@ theorem cutoff_never_wraps (now budget : Int64) :
     · rw [highest_toInt]; omega
     · rw [toInt_add (by unfold Fits; omega)]; omega
 
-/-- What is left at `now` until any cutoff, in exact numbers. CONSTRUCTED, NOT YET PROVEN. -/
-private theorem left_value (now cutoff : Int64) : (msLeft now cutoff).toInt =
+/-- What is left at `now` until any cutoff, in exact numbers: zero when the clock failed or the cutoff has passed,
+    and otherwise the exact difference `cutoff - now`.
+    If this is false: a timed wait reports negative or wrapped remaining time, letting expired waits hang or cutting
+    live waits short. -/
+theorem left_value (now cutoff : Int64) : (msLeft now cutoff).toInt =
     if now.toInt < 0 then 0 else max 0 (cutoff.toInt - now.toInt) := by
   have := fits now; have := fits cutoff
   unfold Fits at *
