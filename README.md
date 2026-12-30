@@ -131,7 +131,7 @@ Work on it from any device: [the dev container](.devcontainer/README.md) is the 
 
 ## Language
 
-- **Effects:** a function asks for what it needs; a handler supplies it. Swap the handler in a test and the function does not change. [Guide](src/toolchain/website/src/docs/algebraic-effects.md).
+- **Effects** (algebraic effects): a function asks for what it needs; a handler supplies it. Swap the handler in a test and the function does not change. [Guide](src/toolchain/website/src/docs/algebraic-effects.md).
 - **Types:** inferred, with algebraic data types, exhaustive matching and a `Result` for every failure.
 - **Your syntax, one language:** every syntax flavor shares one compiler, type system and effects, and flavors mix in one project. Today that is Default (braces, `.osp`), ML (indentation, `.ospml`), [Python](https://www.ospreylang.dev/docs/flavors/#python-flavor) (`.py`) and [TypeScript](https://www.ospreylang.dev/docs/flavors/#typescript-flavor) (`.ts`); more flavors are on the way, and soon you will be able to bring your own syntax or invent one.
 - **Arithmetic:** integer overflow and division by zero follow an explicit `Arith` policy. [Contract](docs/specs/language/0037-ArithmeticEffects.md).

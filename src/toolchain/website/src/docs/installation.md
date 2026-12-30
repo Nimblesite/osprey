@@ -1,8 +1,8 @@
 ---
 layout: page
 permalink: /docs/installation/
-title: "Install Osprey on macOS, Linux and Windows"
-description: "Install the Osprey compiler and the LLVM/clang toolchain on macOS, Linux and Windows, check the install, and fix common setup problems."
+title: "Install and run Osprey on macOS, Linux and Windows"
+description: "Install Osprey and clang on macOS, Linux or Windows, then compile and run your first program. Or run Osprey online with no install."
 tags:
 - installation
 - llvm
@@ -13,6 +13,8 @@ tags:
 {% from "native-capture.njk" import capture %}
 
 # Installing Osprey
+
+To run Osprey online with no install, open the [Playground](/playground/).
 
 ## Recommended: the VS Code extension
 
@@ -103,16 +105,14 @@ scoop bucket add nimblesite https://github.com/Nimblesite/scoop-bucket
 scoop install osprey
 ```
 
-If you install Osprey another way (e.g. the release tarball), install the
-toolchain yourself:
+If you install Osprey another way, install the toolchain yourself:
 
 ```powershell
 scoop install llvm mingw
 ```
 
-Alternatively, install the official [LLVM release](https://github.com/llvm/llvm-project/releases)
-and a MinGW-w64 toolchain, and make sure both `clang.exe` and `gcc.exe` are on
-your `PATH`.
+Or install the official [LLVM release](https://github.com/llvm/llvm-project/releases)
+and a MinGW-w64 toolchain, with `clang.exe` and `gcc.exe` on your `PATH`.
 
 {{ capture("/assets/images/guides/python-hello.png", "After setup, run a greeting with Osprey. This Playground capture uses a local native compiler adapter.", "After setup, run a greeting with Osprey. This Playground capture uses a local native compiler adapter.", 1440, 920) }}
 
@@ -124,14 +124,16 @@ After installing, confirm `clang` resolves and is a full LLVM clang:
 clang --version
 ```
 
-Then compile and run a program:
+## Run an Osprey program
+
+Save a program in a file, then compile and run it with `--run`:
 
 ```bash
 echo 'fn main() = print("Osprey is installed")' > hello.osp
 osprey hello.osp --run
 ```
 
-You should see `Osprey is installed`.
+You should see `Osprey is installed`. Next, [write your first app](/docs/my-first-app/).
 
 ## Debugging in VS Code
 
@@ -177,8 +179,8 @@ Native builds default to a tracing garbage collector (GC): it skips reference-co
   on macOS, your distro's `lld` package on Linux). See the
   [WebAssembly studio](/wasm/) to try Wasm in the browser.
 
-## No install required
+## Run Osprey online
 
-Use the [Playground](/playground/) without installing a local toolchain. It compiles Osprey ML and Dart to WebAssembly in your browser and runs the result there; no server is involved.
+The [Playground](/playground/) compiles and runs Osprey in your browser, with no server.
 
 {{ capture("/assets/images/guides/playground-run.png", "The Playground running an Osprey ML effects program compiled to WebAssembly in the browser.", "The Playground compiled and ran this Osprey ML program in the browser, with no server.", 1440, 920) }}

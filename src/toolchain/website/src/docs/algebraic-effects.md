@@ -1,15 +1,15 @@
 ---
 mlTwins: manual
 layout: page
-title: "Effects and handlers in Osprey"
-description: "Functions declare the effects they need and the caller picks the handler, so a test swaps the disk, network or database for a test double."
+title: "Algebraic effects in Osprey: effects and handlers"
+description: "Algebraic effects in plain English, with runnable examples: a function asks for a file or a web request, a handler answers, and a test swaps the handler."
 permalink: /docs/effects/
 tags: [algebraic-effects, handlers, applications, testing]
 ---
 
 {% from "native-capture.njk" import capture %}
 
-**Effects let a function ask for something it needs—a file, a web request, or a log line—without knowing who will provide it.** Three words do the work:
+**Osprey has algebraic effects. We call them effects for short.** They let a function ask for something it needs—a file, a web request, or a log line—without knowing who will provide it. Three words do the work:
 
 - An **effect** is a named list of requests, such as `Files.read` and `Files.write`. It declares what can be asked for and the types involved, and contains no code.
 - **`perform`** makes a request: `perform Files.read("osprey.toml")`. The function that performs it does not take a disk as a parameter and does not know which disk it will get.
@@ -384,6 +384,19 @@ A control operation also declares how many times its handler may call `resume`; 
 | `control abort quit` | Never |
 
 A `control` handler can stop early, like `busy` above, or resume once on each path (a single-shot continuation). In Python flavor, mark control operations with `@control`.
+
+## Why they are called algebraic effects
+
+The name comes from mathematics: algebra describes operations separately from what carries them out. Here, `effect Files` lists the operations and a handler carries them out. Gordon Plotkin and Matija Pretnar set out the theory in [*Handling Algebraic Effects*](https://lmcs.episciences.org/705). You don't need any of it to use effects.
+
+### Osprey, Koka, Eff and OCaml
+
+All four languages have algebraic effects with handlers. They differ in what happens when no handler answers, and in how often a handler may resume:
+
+- **Osprey** refuses to compile a program that leaves an effect unhandled. A `control` handler resumes at most once, and resuming needs a native build. Ordinary handlers run on every target.
+- **[Koka](https://koka-lang.github.io/koka/doc/book.html)** writes each function's effects in its type. A handler may resume more than once.
+- **[Eff](https://www.eff-lang.org/)** is a research language built around algebraic effect handlers. A handler may [resume more than once](https://arxiv.org/abs/1203.1539).
+- **[OCaml 5](https://ocaml.org/manual/5.4/effects.html)** does not check for missing handlers: an unhandled effect raises `Effect.Unhandled` while the program runs. A handler resumes at most once.
 
 ## Where effects are used
 

@@ -178,7 +178,7 @@ Osprey splits the feature into three visible parts:
 
 ### Osprey vs OCaml 5, Koka, Eff and Unison
 
-If you search for an **algebraic effects programming language**, these are the main points of comparison:
+Osprey is one of several **algebraic effects programming languages**. The main points of comparison:
 
 - The **Eff programming language** is built around algebraic effects and handlers. Its [effect system](https://lmcs.episciences.org/1153) tracks which effects code may use.
 - The **Koka programming language** works out the effects used by each function and records them in its type.

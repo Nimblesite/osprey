@@ -8,7 +8,7 @@ Osprey is uncompromising: **safe, elegant and fast**, with no trade between them
 
 ## Start
 
-- **[Install Osprey](/docs/installation/)** on macOS, Linux or Windows, or **[try the Playground](/playground/)** with no install.
+- **[Install Osprey](/docs/installation/)** on macOS, Linux or Windows, or **[try the Playground](/playground/)** to write and run Osprey online with no install.
 - **[Build your first app](/docs/my-first-app/)**: a native tool that reads, validates and writes a JSON file.
 - **[Tutorials](/docs/tutorials/)**: real programs, on video.
 - **[For AI agents](/docs/for-ai/)**: rules, commands and an index of the platform.
@@ -31,7 +31,7 @@ One language, written in the syntax you know. Today: **Default** (braces), **ML*
 ## Core ideas
 
 - **[Error handling](/docs/error-handling/)**: learn when to return a `Result`, stop at a handler or resume a continuation.
-- **[Effects and handlers](/docs/effects/)**: declare what code needs (files, HTTP, logs) and swap implementations in tests without mocks.
+- **[Effects and handlers](/docs/effects/)** (algebraic effects): declare what code needs (files, HTTP, logs) and swap implementations in tests without mocks.
 - **[Resumptions](/docs/resumptions/)**: pause, wrap, or stop a function mid-flight with `control` and `resume`.
 - **[Reactive signals](/docs/reactive-signals/)**: state that updates what depends on it.
 

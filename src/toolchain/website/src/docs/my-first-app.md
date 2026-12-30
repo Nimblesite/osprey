@@ -1,7 +1,7 @@
 ---
 layout: page
 permalink: /docs/my-first-app/
-title: "My first Osprey app: a native JSON command-line tool"
+title: "Write your first Osprey program: a native JSON tool"
 description: "Build a native Osprey command-line tool that loads a JSON file into a typed record with Osprey's built-in Json type, checks every field, updates it and saves it back."
 mlTwins: false
 tags:
