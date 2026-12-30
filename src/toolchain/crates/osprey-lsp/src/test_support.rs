@@ -123,35 +123,22 @@ pub(crate) fn view(uri: &str) -> crate::workspace::View {
 }
 
 macro_rules! disk_feature {
-    ($module:ident::$name:ident -> $result:ty $(, $extra:ident: $ty:ty)?) => {
+    ($view:ident, $module:ident::$name:ident -> $result:ty $(, $extra:ident: $ty:ty)?) => {
         pub(crate) fn $name(text: &str, uri: &str, line: u32, character: u32, encoding: lspkit::vfs::PositionEncoding $(, $extra: $ty)?) -> $result {
-            crate::$module::$name(text, uri, line, character, encoding $(, $extra)?, &view(uri))
+            crate::$module::$name(text, uri, line, character, encoding $(, $extra)?, &$view(uri))
         }
     };
 }
 
-disk_feature!(features::definition -> Vec<crate::model::Location>);
-pub(crate) fn references(
-    text: &str,
-    uri: &str,
-    line: u32,
-    character: u32,
-    encoding: lspkit::vfs::PositionEncoding,
-    include_declaration: bool,
-) -> Vec<crate::model::Location> {
+disk_feature!(view, features::definition -> Vec<crate::model::Location>);
+disk_feature!(users_view, features::references -> Vec<crate::model::Location>, include_declaration: bool);
+/// The document at `uri` with every project that includes it.
+fn users_view(uri: &str) -> crate::workspace::View {
     let vfs = lspkit::vfs::Vfs::new(lspkit::vfs::PositionEncoding::Utf16);
-    let project = crate::project_cache::ProjectCache::default().users_view(uri, &vfs);
-    crate::features::references(
-        text,
-        uri,
-        line,
-        character,
-        encoding,
-        include_declaration,
-        &project,
-    )
+    crate::project_cache::ProjectCache::default().users_view(uri, &vfs)
 }
-disk_feature!(features::signature_help -> Option<crate::model::SignatureInfo>);
-disk_feature!(hover::hover -> Option<String>);
-disk_feature!(complete::completion -> Vec<crate::model::CompletionItem>);
-disk_feature!(effects::implementations -> Vec<crate::model::Location>);
+
+disk_feature!(view, features::signature_help -> Option<crate::model::SignatureInfo>);
+disk_feature!(view, hover::hover -> Option<String>);
+disk_feature!(view, complete::completion -> Vec<crate::model::CompletionItem>);
+disk_feature!(view, effects::implementations -> Vec<crate::model::Location>);
