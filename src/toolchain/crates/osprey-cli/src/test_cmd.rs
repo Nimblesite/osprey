@@ -40,7 +40,25 @@ const MIN_DEFAULT_JOBS: usize = 2;
 const MAX_DEFAULT_JOBS: usize = 4;
 const TEST_CACHE_DIR: &str = "osprey-test-cache-v1";
 
+/// How a suite process is started.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Phase {
+    /// `--check`: find its errors and run nothing [TESTING-RED-STOPS].
+    Check,
+    Run,
+}
+
+impl Phase {
+    const fn mode(self) -> &'static str {
+        match self {
+            Self::Check => "--check",
+            Self::Run => "--run",
+        }
+    }
+}
+
 struct Opts {
+    phase: Phase,
     path: String,
     filter: Option<String>,
     quiet: bool,
@@ -57,7 +75,7 @@ use crate::test_plan::missing_plan;
 use crate::test_skips::{declared_test_names, skip_diagnostics, SKIP_ERROR};
 
 pub(crate) fn run(args: &[String]) -> ExitCode {
-    let opts = match parse(args) {
+    let mut opts = match parse(args) {
         Ok(opts) => opts,
         Err(msg) => return crate::usage_error(&msg),
     };
@@ -70,6 +88,14 @@ pub(crate) fn run(args: &[String]) -> ExitCode {
         Ok(jobs) => jobs,
         Err(message) => return crate::usage_error(&format!("osprey test: {message}")),
     };
+    if files.len() > 1 {
+        opts.phase = Phase::Check;
+        let checked = run_batch(&files.iter().enumerate().collect::<Vec<_>>(), &opts, jobs);
+        if crate::test_compile::refused(&files, checked) {
+            return ExitCode::FAILURE;
+        }
+        opts.phase = Phase::Run;
+    }
     run_suites(&files, &opts, jobs)
 }
 
@@ -92,6 +118,7 @@ pub(crate) fn configured_jobs(item_count: usize) -> Result<usize, String> {
 
 fn parse(args: &[String]) -> Result<Opts, String> {
     let mut opts = Opts {
+        phase: Phase::Run,
         path: String::from("."),
         filter: None,
         quiet: false,
@@ -136,11 +163,11 @@ fn parse(args: &[String]) -> Result<Opts, String> {
     Ok(opts)
 }
 
-struct SuiteOutput {
-    index: usize,
-    passed: bool,
-    stdout: Vec<u8>,
-    stderr: Vec<u8>,
+pub(crate) struct SuiteOutput {
+    pub(crate) index: usize,
+    pub(crate) passed: bool,
+    pub(crate) stdout: Vec<u8>,
+    pub(crate) stderr: Vec<u8>,
 }
 
 fn run_suites(files: &[PathBuf], opts: &Opts, jobs: usize) -> ExitCode {
@@ -249,7 +276,7 @@ fn suite_worker(
 }
 
 fn execute_suite(file: &Path, opts: &Opts, index: usize) -> SuiteOutput {
-    let dump = opts.coverage.then(|| coverage_dump_path(file));
+    let dump = (opts.coverage && opts.phase == Phase::Run).then(|| coverage_dump_path(file));
     // The dump path is derived from the suite path, so it is stable across
     // runs. Remove any leftover before the process starts: without this an
     // artifact from an interrupted earlier run is read back as if it were this
@@ -290,6 +317,7 @@ fn run_suite(
         })?;
     let mut command = suite_command(
         &source,
+        opts.phase,
         opts.filter.as_deref(),
         dump,
         opts.memory.as_deref(),
@@ -304,6 +332,7 @@ fn run_suite(
 
 fn suite_command(
     file: &Path,
+    phase: Phase,
     filter: Option<&str>,
     dump: Option<&Path>,
     memory: Option<&str>,
@@ -315,7 +344,7 @@ fn suite_command(
         .map_or_else(|| std::env::temp_dir().join(TEST_CACHE_DIR), PathBuf::from);
     let _ = command
         .arg(file)
-        .args(["--run", "--quiet", "--no-warnings"])
+        .args([phase.mode(), "--quiet", "--no-warnings"])
         .env(TEST_CACHE_DIR_ENV, std::path::absolute(cache_dir)?);
     crate::toolchain::ends_with_this_process(&mut command);
     let configured = crate::invocation::configured_memory(&file.to_string_lossy())
@@ -430,14 +459,21 @@ mod tests {
         }
         assert!(parse(&["--memory=bogus".to_string()]).is_err());
 
-        let default_command = suite_command(Path::new("suite.test.osp"), None, None, None)
-            .expect("default suite command");
+        let default_command =
+            suite_command(Path::new("suite.test.osp"), Phase::Run, None, None, None)
+                .expect("default suite command");
         assert!(!default_command
             .get_args()
             .any(|arg| arg.to_string_lossy().starts_with("--memory=")));
 
-        let gc_command = suite_command(Path::new("suite.test.osp"), None, None, Some("gc"))
-            .expect("GC suite command");
+        let gc_command = suite_command(
+            Path::new("suite.test.osp"),
+            Phase::Run,
+            None,
+            None,
+            Some("gc"),
+        )
+        .expect("GC suite command");
         assert!(gc_command
             .get_args()
             .any(|arg| arg == std::ffi::OsStr::new("--memory=gc")));
@@ -450,8 +486,8 @@ mod tests {
     // and never reach a suite's oracle, so every child skips them.
     #[test]
     fn suite_command_skips_the_warning_pass() {
-        let command =
-            suite_command(Path::new("suite.test.osp"), None, None, None).expect("suite command");
+        let command = suite_command(Path::new("suite.test.osp"), Phase::Run, None, None, None)
+            .expect("suite command");
         assert!(
             command
                 .get_args()

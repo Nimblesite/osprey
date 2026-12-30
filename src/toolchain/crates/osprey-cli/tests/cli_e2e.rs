@@ -510,6 +510,8 @@ mod test_early_exit;
 #[path = "cases/test_runner.rs"]
 mod test_runner;
 
+#[path = "cases/red_project.rs"]
+mod red_project;
 #[path = "cases/test_suites.rs"]
 mod test_suites;
 

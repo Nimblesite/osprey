@@ -310,16 +310,17 @@ fn test_subcommand_coverage_reports_lines_and_writes_json() {
     o.expect_stdout(0, &["# coverage total: "], &["# coverage: "]);
 }
 
-// A type-error suite fails before execution, so it produces no dump; the run
-// keeps going, and an unwritable JSON path is reported without aborting.
+// A suite that ends before its dump is reported and the run keeps going, as it
+// does for an unwritable JSON path. A type error stops every suite instead, so
+// nothing is measured [TESTING-RED-STOPS].
 #[test]
-fn test_subcommand_coverage_survives_type_errors_and_bad_json_paths() {
+fn test_subcommand_coverage_survives_lost_dumps_and_bad_json_paths() {
     let dir = temp_dir("suite_cov_bad");
     drop(write_in(&dir, "pass.test.osp", PASSING_TESTS));
     drop(write_in(
         &dir,
-        "typebad.test.osp",
-        "let n: int = \"nope\"\n",
+        "lost.test.osp",
+        "extern fn _exit(code: int) -> Unit\ntest(\"lost\", fn() => _exit(3))\n",
     ));
     let bogus = dir.join("no-such-dir").join("cov.json");
     let o = run_args(&[
@@ -330,13 +331,28 @@ fn test_subcommand_coverage_survives_type_errors_and_bad_json_paths() {
         "--quiet",
     ]);
     o.expect_stdout(1, &["# suites: 1 passed, 1 failed"], &[]);
-    assert!(o.stderr.contains("do not match"), "{}", o.stderr);
     assert!(o.stderr.contains("no coverage dump"), "{}", o.stderr);
     assert!(
         o.stderr.contains("cannot write coverage json"),
         "{}",
         o.stderr
     );
+
+    drop(write_in(
+        &dir,
+        "typebad.test.osp",
+        "let n: int = \"nope\"\n",
+    ));
+    let json = dir.join("cov.json");
+    let path = dir.to_string_lossy().into_owned();
+    let red = run_args(&["test", &path, "--coverage-json", &json.to_string_lossy()]);
+    red.expect_stdout(
+        1,
+        &["# suites: 0 passed, 1 failed"],
+        &["ok 1", "# coverage"],
+    );
+    assert!(red.stderr.contains("do not match"), "{}", red.stderr);
+    assert!(!json.exists(), "coverage of a run in which nothing ran");
 }
 
 // A nested test() must not silently reshuffle counters: it fails the

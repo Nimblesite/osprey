@@ -8,6 +8,7 @@ use std::path::{Path, PathBuf};
 
 mod coverage;
 mod dependencies;
+mod enclosing;
 mod foreign;
 mod owned_suite;
 

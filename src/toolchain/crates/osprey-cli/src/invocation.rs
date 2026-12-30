@@ -140,6 +140,19 @@ pub(crate) struct Cli {
     pub(crate) program_args: Vec<String>,
 }
 
+impl Cli {
+    /// A check of the same program's project that reports its errors and no warnings.
+    pub(crate) fn errors_only(asked: &Self) -> Self {
+        Self {
+            path: asked.path.clone(),
+            warnings: Warnings::Skip,
+            memory: asked.memory.clone(),
+            target: asked.target,
+            ..default_invocation(false)
+        }
+    }
+}
+
 /// Parse the argument list: the first non-flag is the source path; mode flags
 /// select the action (last one wins); the rest toggle behaviour.
 pub(super) fn parse_args(args: &[String]) -> Result<Cli, String> {

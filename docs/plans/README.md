@@ -34,9 +34,10 @@ Take the first open one before anything in the table below. Each was run on 29 r
 
 **Open.** None is a regression: no release got them right.
 
-9. [#926](https://github.com/Nimblesite/osprey/issues/926) bytes piped to standard input cannot be read.
-10. [#930](https://github.com/Nimblesite/osprey/issues/930) a match arm that can never run is accepted when the match is flat, such as a second `true`. No value is lost.
-12. [#936](https://github.com/Nimblesite/osprey/issues/936) a function with hundreds of statements, or a match with hundreds of arms, takes minutes to compile. Under ARC it also keeps every temporary until it ends.
+1. 🚨 [#1003](https://github.com/Nimblesite/osprey/issues/1003) **any error stops everything.** First because it hides every other error here: a file or a test in a project with an error still ran, and passed. Fixed on `fix/release-blockers`: [COMPILER-RED-FILE], [TESTING-RED-STOPS]. Closes once the release is checked.
+2. [#926](https://github.com/Nimblesite/osprey/issues/926) bytes piped to standard input cannot be read.
+3. [#930](https://github.com/Nimblesite/osprey/issues/930) a match arm that can never run is accepted when the match is flat, such as a second `true`. No value is lost.
+4. [#936](https://github.com/Nimblesite/osprey/issues/936) a function with hundreds of statements, or a match with hundreds of arms, takes minutes to compile. Under ARC it also keeps every temporary until it ends.
 
 **Fixed on `feat/overwatch-and-proof-kernel`, not released.** Each closes once a release is checked. 🚧 That branch does not merge while a regression is open.
 
