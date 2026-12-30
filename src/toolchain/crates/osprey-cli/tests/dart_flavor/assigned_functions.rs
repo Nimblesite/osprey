@@ -3,9 +3,9 @@
 //! ([FLAVOR-DART-CHANGED-WHILE-LOOPING]), for lazy code
 //! ([FLAVOR-DART-LAZY-READS]) and for a function that goes on reading what it was
 //! given ([FLAVOR-DART-COLLECTION-ALIASES]).
-use super::assert_flavored_output;
-use super::kept_calls::LOOP;
-use super::lazy_reads::{refuses, Cases, LAZY};
+use super::LOOP;
+use crate::assert_flavored_output;
+use crate::lazy_reads::{refuses, Cases, LAZY};
 
 const READS: &str = "calls a function that something else holds";
 

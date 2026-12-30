@@ -2,14 +2,18 @@
 //! called. What it changes counts there: for what lazy code reads
 //! ([FLAVOR-DART-LAZY-READS]) and for the list a loop goes over
 //! ([FLAVOR-DART-CHANGED-WHILE-LOOPING]).
+#[path = "assigned_functions.rs"]
+mod assigned_functions;
+#[path = "function_calls.rs"]
+mod function_calls;
+
 use super::assert_flavored_output;
 use super::lazy_reads::{refuses, Cases, LAZY};
 
-pub(super) const LOOP: &str = "may get another length while a loop goes over it";
-pub(super) const TEXT: &str = "that a later value of the same text reads";
+const LOOP: &str = "may get another length while a loop goes over it";
+const TEXT: &str = "that a later value of the same text reads";
 
-pub(super) const KEPT: &str =
-    "int n = 1; void up() { n = 2; } void run(void Function() f) { f(); } \
+const KEPT: &str = "int n = 1; void up() { n = 2; } void run(void Function() f) { f(); } \
     void each(List<void Function()> fs) { for (final f in fs) { f(); } } \
     void late(void Function() f) { final g = [1].map((e) => e + n); f(); print(g.toList()); } \
     class F { final void Function() f; F(this.f); void go() { f(); } void deep() { go(); } \

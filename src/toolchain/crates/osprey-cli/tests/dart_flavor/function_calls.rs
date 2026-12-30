@@ -1,9 +1,9 @@
 //! `f.call(x)` is `f(x)` where `f` is a function, for every check
 //! ([FLAVOR-DART-FUNCTION-CALL]). A `call` that the program declares is a method
 //! like any other. The expected output is the Dart SDK's.
-use super::assert_flavored_output;
-use super::kept_calls::{KEPT, LOOP, TEXT};
-use super::lazy_reads::{refuses, Cases, LAZY};
+use super::{KEPT, LOOP, TEXT};
+use crate::assert_flavored_output;
+use crate::lazy_reads::{refuses, Cases, LAZY};
 
 const OWN: &str = "`call` here may be a function's own or a method that this program declares";
 
