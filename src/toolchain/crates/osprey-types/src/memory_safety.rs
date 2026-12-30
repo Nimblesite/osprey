@@ -63,6 +63,13 @@ impl AstVisitor for Scan<'_> {
     }
 }
 
+/// The growth finding for a function and the argument that grows. The position names the file, so the module and namespace add nothing.
+fn growth(name: &str, argument: &str) -> (&'static MemoryLint, String) {
+    let written = osprey_ast::symbol::demangle(name).unwrap_or_else(|| name.to_owned());
+    let short = written.rsplit("::").next().unwrap_or(&written);
+    (&GROWTH, format!("The function `{short}` {} in `{argument}`. Add a stopping condition or bound the retained text.", GROWTH.risk))
+}
+
 fn finding(stmt: &Stmt) -> Option<(&'static MemoryLint, String)> {
     match stmt {
         Stmt::Extern { name, .. } => {
@@ -76,13 +83,7 @@ fn finding(stmt: &Stmt) -> Option<(&'static MemoryLint, String)> {
             parameters,
             body,
             ..
-        } => {
-            let argument = growing_argument(name, parameters, body)?;
-            // The position names the file, so the module and namespace add nothing.
-            let written = osprey_ast::symbol::demangle(name).unwrap_or_else(|| name.clone());
-            let name = written.rsplit("::").next().unwrap_or(&written);
-            Some((&GROWTH, format!("The function `{name}` {} in `{argument}`. Add a stopping condition or bound the retained text.", GROWTH.risk)))
-        }
+        } => Some(growth(name, growing_argument(name, parameters, body)?)),
         _ => None,
     }
 }
