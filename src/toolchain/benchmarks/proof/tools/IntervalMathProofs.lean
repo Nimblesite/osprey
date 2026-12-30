@@ -52,7 +52,7 @@ private theorem differenceFits_iff (a b : Int64) : differenceFits a b = true ↔
 /-- If this is false: `@osprey/bounded` takes a product that overflows for one that fits, works out the end of its
     range with a wrapped number, and accepts an argument outside the bound you wrote. CONSTRUCTED, NOT YET PROVEN. -/
 private theorem productFits_iff (a b : Int64) : productFits a b = true ↔ Fits (a.toInt * b.toInt) := product_check a b
-/-- If this is false: an end of a range is a wrapped number and not the sum held at the ends of `int`, so a value is accepted as in range when it is not. CONSTRUCTED, NOT YET PROVEN. -/
+/-- If this is false: an end of a range is a wrapped number and not the sum held at the ends of `int`, so a value is accepted as in range when it is not. -/
 theorem cappedSum_held (a b : Int64) : (cappedSum a b).toInt = held (a.toInt + b.toInt) := by
   have ha := fits a; have hb := fits b
   have iff := sumFits_iff a b
@@ -64,7 +64,7 @@ theorem cappedSum_held (a b : Int64) : (cappedSum a b).toInt = held (a.toInt + b
     split <;> rename_i s <;> rw [Int64.lt_iff_toInt_lt, zero_toInt] at s <;>
       simp only [lowest_toInt, highest_toInt] <;> unfold Fits at * <;> omega
 
-/-- If this is false: an end of a range is a wrapped number and not the difference held at the ends of `int`, so a value is accepted as in range when it is not. CONSTRUCTED, NOT YET PROVEN. -/
+/-- If this is false: an end of a range is a wrapped number and not the difference held at the ends of `int`, so a value is accepted as in range when it is not. -/
 theorem cappedDifference_held (a b : Int64) : (cappedDifference a b).toInt = held (a.toInt - b.toInt) := by
   have ha := fits a; have hb := fits b
   have iff := differenceFits_iff a b
@@ -111,8 +111,7 @@ private theorem held_max (m n : Int) : held (max m n) = max (held m) (held n) :=
 
 /-- `+` has a range exactly when the least and the greatest sum of the two intervals are both an `int`, and then so is every
     sum between them.
-    If this is false: `+` is given a range although a sum can overflow, or is refused one although none can.
-    CONSTRUCTED, NOT YET PROVEN. -/
+    If this is false: `+` is given a range although a sum can overflow, or is refused one although none can. -/
 theorem sum_known (aLo aHi bLo bHi : Int64) :
     sumKnown aLo aHi bLo bHi = true ↔
       -2 ^ 63 ≤ min (aLo.toInt + bLo.toInt) (aHi.toInt + bHi.toInt) ∧
@@ -123,8 +122,7 @@ theorem sum_known (aLo aHi bLo bHi : Int64) :
 
 /-- `-` has a range exactly when the least and the greatest difference of the two intervals are both an `int`. The least takes
     the other side's high end from the low end, the greatest its low end from the high end.
-    If this is false: `-` is given a range although a difference can overflow, or is refused one although none can.
-    CONSTRUCTED, NOT YET PROVEN. -/
+    If this is false: `-` is given a range although a difference can overflow, or is refused one although none can. -/
 theorem difference_known (aLo aHi bLo bHi : Int64) :
     differenceKnown aLo aHi bLo bHi = true ↔
       -2 ^ 63 ≤ min (aLo.toInt - bHi.toInt) (aHi.toInt - bLo.toInt) ∧
@@ -186,8 +184,7 @@ private theorem spanned (al ah bl bh x y : Int) :
 
 /-- `*` has a range exactly when the least and the greatest product of the ends of the two intervals are both an `int`. Every
     other product of the intervals lies between those two, see `product_exact`.
-    If this is false: `*` is given a range although a product can overflow, or is refused one although none can.
-    CONSTRUCTED, NOT YET PROVEN. -/
+    If this is false: `*` is given a range although a product can overflow, or is refused one although none can. -/
 theorem product_known (aLo aHi bLo bHi : Int64) :
     productKnown aLo aHi bLo bHi = true ↔
       -2 ^ 63 ≤ leastProduct aLo.toInt aHi.toInt bLo.toInt bHi.toInt ∧
@@ -580,7 +577,7 @@ private theorem and_ones (x : Int64) : x &&& (-1) = x := by
 /-- `bitAnd` has a range that starts at zero exactly when the `bitAnd` of the two low ends isn't negative: it takes a negative
     number on both sides to make one.
     If this is false: `bitAnd` is refused a range although it is never negative, and a valid program is refused; or it
-    is given one that starts at zero although a result can be negative. CONSTRUCTED, NOT YET PROVEN. -/
+    is given one that starts at zero although a result can be negative. -/
 theorem mask_known (aLo bLo : Int64) : maskKnown aLo bLo = true ↔ 0 ≤ (aLo &&& bLo).toInt := by
   have code : maskKnown aLo bLo = true ↔ 0 ≤ aLo.toInt ∨ 0 ≤ bLo.toInt := by
     unfold maskKnown
@@ -673,7 +670,7 @@ private theorem six {relation : Int64} {P : Int64 → Prop} (is : IsRelation rel
   rcases is with h | h | h | h | h | h <;> subst h <;> assumption
 
 /-- The negated comparison is one of the six, and holds exactly when the comparison does not, whatever number comes in.
-    If this is false: the `else` branch of a comparison is narrowed by the wrong comparison, and a value is taken to be in a range it is not in. CONSTRUCTED, NOT YET PROVEN. -/
+    If this is false: the `else` branch of a comparison is narrowed by the wrong comparison, and a value is taken to be in a range it is not in. -/
 theorem negated_iff (relation : Int64) (x y : Int) :
     IsRelation (negated relation) ∧ (Holds (negated relation) x y ↔ ¬ Holds relation x y) := by
   unfold negated Holds IsRelation
@@ -708,7 +705,7 @@ private theorem negated_iff_only (other : Int64 → Int64)
 
 /-- The flipped comparison says the same of its sides swapped, whatever number comes in. It is one of the six exactly when that
     number is, and any other number comes back as it is.
-    If this is false: a comparison written with its sides swapped narrows the wrong way, and a value is taken to be in a range it is not in. CONSTRUCTED, NOT YET PROVEN. -/
+    If this is false: a comparison written with its sides swapped narrows the wrong way, and a value is taken to be in a range it is not in. -/
 theorem flipped_iff (relation : Int64) (x y : Int) :
     (IsRelation (flipped relation) ↔ IsRelation relation) ∧ (IsRelation (flipped relation) ∨ flipped relation = relation) ∧
       (Holds (flipped relation) y x ↔ Holds relation x y) := by
