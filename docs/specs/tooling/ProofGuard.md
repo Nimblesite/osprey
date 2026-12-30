@@ -26,7 +26,17 @@
 
 - 🧬 [MutantKit](https://github.com/Nimblesite/mutantkit) breaks the shipped code under EVERY proof. Unnoticed or undecidable → out until rewritten.
 - It never replaces or contradicts the kernel's specs: [0055](../language/0055-ProofKernelAndLeanBridge.md), [0058](../language/0058-ContractsAndVerifiedCode.md), [0059](../language/0059-CertifiedDatalogFacts.md).
-- 🚦 In CI on every run: `test-proof-mutantkit` breaks the code under every proof file, `proof-verdict` names what counts and why the rest doesn't. Red: a counting theorem refused, undecided or without two good signatures, a proof file without a verdict, nothing counting. It then has to go red on planted fakes and bad signatures.
+- 🚦 In CI on every run: `test-proof-mutantkit` breaks the code under every proof file, `proof-verdict` names what counts and why the rest doesn't. Red: a counting theorem refused, undecided or without two good signatures, a proof file without a verdict, nothing counting. It then has to go red on [planted fakes](#planted-fakes-proof-guard-planted) and bad signatures.
+
+## Planted fakes [PROOF-GUARD-PLANTED]
+
+- 🧪 [`fakes/`](../../../scripts/proof/proof-guard/fakes) holds a fake of each kind about shipped code, generated and emitted. `list.txt` names each, with the reason it has to be refused for. The run on the real proofs judges them too, so it costs no second run.
+- 🚦 `make _test_mutantkit` then lists them all as proofs that count. CI is red unless the verdict refuses each by name, for its own reason. A fake that nobody judged is red.
+- 🔄 **[PROOF-GUARD-LATEST]** Every run looks up the newest MutantKit release and checks its SHA-256. While the newest is older than 0.5.0, it builds MutantKit's `main`. The log names version and commit. No lookup or no archive: red.
+- The same check runs with a MutantKit that passes everything, one that crashes, one that says nothing, none at all, and no proofs: red each time.
+- ⛔ **KNOWN GAP:** MutantKit passes a proof that only repeats the code. Every run says so in a warning and never counts it as caught. Only the [two signers](#two-signatures-proof-guard-signed) stop it.
+- When code changed, the required `CI` check is red if the jobs on the proofs were skipped.
+- 🔒 **[RELEASE-PROVEN]** The first job of `release.yml` stops the release unless this check passed in CI on the code that the tag names, however the tag got there ([`tag-release.py`](../../../scripts/ci/tag-release.py)).
 
 ## Rules [PROOF-GUARD-RULES]
 

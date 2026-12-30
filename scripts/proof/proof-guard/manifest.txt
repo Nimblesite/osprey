@@ -266,3 +266,14 @@ src/osprey/examples/proof/lean-core/tools/axiom_types.lean | fixture | src/ospre
 src/toolchain/benchmarks/proof/tools/TicTacToe.lean | fixture | scripts/proof/tictactoe.sh |
 src/toolchain/crates/osprey-math/tests/fixtures/Kernels.lean | fixture | src/toolchain/crates/osprey-math/tests/generate.rs |
 
+# [PROOF-GUARD-PLANTED] Fakes, planted on purpose: MutantKit has to refuse them on every run.
+scripts/proof/proof-guard/fakes/FakeAxiomProofs.lean | fixture | scripts/proof/source-breaks.sh |
+scripts/proof/proof-guard/fakes/FakeCopyProofs.lean | fixture | scripts/proof/source-breaks.sh |
+scripts/proof/proof-guard/fakes/FakeEmittedCopyProofs.lean | fixture | scripts/proof/source-breaks.sh |
+scripts/proof/proof-guard/fakes/FakeEmittedProofs.lean | fixture | scripts/proof/source-breaks.sh |
+scripts/proof/proof-guard/fakes/FakeHostProofs.lean | fixture | scripts/proof/source-breaks.sh |
+scripts/proof/proof-guard/fakes/FakeMirrorProofs.lean | fixture | scripts/proof/source-breaks.sh |
+scripts/proof/proof-guard/fakes/FakeSwappedProofs.lean | fixture | scripts/proof/source-breaks.sh |
+scripts/proof/proof-guard/fakes/forging/ForgingLib.lean | fixture | scripts/proof/source-breaks.sh |
+scripts/proof/proof-guard/fakes/forging/ForgingProofs.lean | fixture | scripts/proof/source-breaks.sh |
+scripts/proof/proof-guard/fakes/forging/fees.lean | fixture | scripts/proof/source-breaks.sh |

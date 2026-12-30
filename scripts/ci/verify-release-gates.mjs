@@ -132,6 +132,8 @@ const unsigned = jobNames
   .filter((name) => name !== SIGNED && (readNeeds(readJob(name)).length === 0 || (runsAnyway(name) && !REPORTS_ONLY.includes(name))))
   .map((name) => `${RELEASE_WORKFLOW}: job \`${name}\` runs without the sign-off of two agents — it needs \`${SIGNED}\``)
   .concat(jobNames.includes(SIGNED) && readJob(SIGNED).some((line) => line.includes('scripts/ci/release-signed.py')) ? [] : [`${RELEASE_WORKFLOW}: no \`${SIGNED}\` job reads the signatures`])
+  // [RELEASE-PROVEN] The same job asks whether CI's planted fakes were refused on this code.
+  .concat(readJob(SIGNED).some((line) => line.trim() === 'RULE=proven osprey-release scripts/ci/tag-release.py --run --quiet | tee proven.log') ? [] : [`${RELEASE_WORKFLOW}: \`${SIGNED}\` does not ask whether MutantKit refused the planted fakes`])
 
 const conditionMissing = gateBlock.some((line) => line.trim() === GATE_CONDITION)
   ? []

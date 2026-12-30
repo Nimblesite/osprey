@@ -614,6 +614,7 @@ _mutantkit:
 _mutantkit_verdict:
 	MUTANTKIT="$(MUTANTKIT)" bash scripts/proof/compiled-proofs.sh --verdict
 
-# _test_mutantkit: the same verdict goes red on planted fakes, on missing, stale, copied and self-made signatures, and on an empty run.
+# _test_mutantkit: the same verdict goes red on planted fakes (those about shipped code are judged by _mutantkit, so run that first, at least with
+# `compiled-proofs.sh --judge ./target/release/osprey HostRulesProofs EmittedHostRules` [PROOF-GUARD-PLANTED]), on missing, stale, copied and self-made signatures, and on an empty run.
 _test_mutantkit:
 	MUTANTKIT="$(MUTANTKIT)" bash scripts/proof/source-breaks.sh --verdict

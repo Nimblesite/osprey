@@ -1081,9 +1081,9 @@ jobs:
           retention-days: 7
           if-no-files-found: error
 
-  # [PROOF-GUARD-MUTANTKIT] MutantKit's judge of proofs, built once for the jobs below from the commit in scripts/proof/mutantkit-commit.
+  # [PROOF-GUARD-MUTANTKIT] MutantKit's judge of proofs, fetched once for the jobs below: the newest there is, looked up on every run [PROOF-GUARD-LATEST].
   build-mutantkit:
-    name: Build MutantKit
+    name: Get the newest MutantKit
     needs: changes
     if: ${{ needs.changes.outputs.code == 'true' || needs.changes.outputs.benchmarks == 'true' }}
     runs-on: ubuntu-latest
@@ -1092,7 +1092,9 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: Install Lean (elan, pinned toolchain)
         run: bash scripts/ci/install-tools.sh lean
-      - name: Build it from the pinned commit
+      - name: Look up the newest and get it
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: bash scripts/proof/compiled-proofs.sh --build target/proof/kit && tar -C target/proof -czf target/proof/kit.tar.gz kit
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
@@ -1929,10 +1931,13 @@ jobs:
     timeout-minutes: 5
     steps:
       # Names every job that failed or was cancelled, so the root check says
-      # what tanked it. A job skipped by its `if:` (no code changed) passes.
+      # what tanked it. A job skipped by its `if:` (no code changed) passes, but
+      # when code changed the verdict on the proofs has to be there and good [PROOF-GUARD-PLANTED].
       - name: Fail when any job failed or was cancelled
         env:
           NEEDS: ${{ toJSON(needs) }}
         run: |
-          failed=$(jq -r 'to_entries[] | select(.value.result != "success" and .value.result != "skipped") | "\(.key): \(.value.result)"' <<< "$NEEDS")
+          failed=$(jq -r '(.changes.outputs | .code == "true" or .benchmarks == "true") as $proofs | to_entries[]
+            | select(.value.result != "success" and (.value.result != "skipped" or ($proofs and (.key | IN("build-mutantkit", "test-proof-mutantkit", "proof-verdict")))))
+            | "\(.key): \(.value.result)"' <<< "$NEEDS")
           if [ -n "$failed" ]; then echo "$failed"; exit 1; fi

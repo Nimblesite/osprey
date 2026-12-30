@@ -14,7 +14,7 @@ name: Release
 # this workflow on main with the new tag [RELEASE-DISPATCH]; CI ONLY on PRs to
 # main (ci.yml, ci-windows.yml); a merge to main triggers nothing.
 #
-# Gates: `signed-off` refuses a commit that two agents haven't signed; `audit` scans the exact tag SHA and every publish depends on it;
+# Gates: `signed-off` refuses a commit that two agents haven't signed, or on whose code CI's job on the proofs is not green; `audit` scans the exact tag SHA and every publish depends on it;
 # `preflight` fails on a missing BREW_SCOOP_PAT, OPEN_VSX_PAT, AZURE_CLIENT_ID or
 # AZURE_TENANT_ID;
 # `release-complete` (if: always()) fails on any failed, cancelled or wrongly
@@ -64,6 +64,7 @@ jobs:
     timeout-minutes: 5
     permissions:
       actions: write
+      checks: read
       contents: write
       pull-requests: read
     steps:
@@ -88,11 +89,20 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
+      checks: read
       contents: read
+      pull-requests: read
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: Install the released Osprey
         run: bash scripts/ci/install-tools.sh released-osprey
+      # [RELEASE-PROVEN] However the tag got there: no release while the check that MutantKit refuses fake proofs is red, or never ran.
+      - name: CI showed that fake proofs fail
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          RULE=proven osprey-release scripts/ci/tag-release.py --run --quiet | tee proven.log
+          tail -1 proven.log | grep -q ', 0 failed$'
       - name: Read the signatures
         env:
           GH_TOKEN: ${{ github.token }}

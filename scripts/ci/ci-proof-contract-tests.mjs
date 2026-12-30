@@ -1,14 +1,103 @@
 import assert from 'node:assert/strict'
-import { readFileSync } from 'node:fs'
+import { spawnSync } from 'node:child_process'
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import { test } from 'node:test'
+import { job } from './ci-workflow-text.mjs'
 import { matrixRows, steps } from './preflight.mjs'
 
 export function registerProofContracts(proof) {
+  test('every run gets the newest MutantKit, or fails', assertNewestJudge)
+  test('the root job is red when code changed and nobody judged the proofs', assertProofsNotSkipped)
   test('the proof kernel and the Lean speed gate run on the staged build', () => {
     assertProofWorkflow(proof)
     assertProofCommands(proof)
     assertProofGraph(proof)
   })
+}
+
+// [PROOF-GUARD-LATEST] A planted GitHub: `gh` names a release and hands out its archive, and `git` knows the commit of its tag or of main.
+const GH = `#!/usr/bin/env bash
+case "$*" in
+  api*releases/latest*) [ -n "$NEWEST" ] && echo "$NEWEST" ;;
+  "release download $NEWEST "*) while [ "$1" != --dir ]; do shift; done; [ -z "$GONE" ] && cp "$SHELF"/* "$2/" ;;
+  *) exit 9 ;;
+esac
+`
+const GIT = `#!/usr/bin/env bash
+case "$*" in
+  ls-remote*) printf '%s\\trefs/tags/x\\n' "$TAGGED" ;;
+  *checkout*) mkdir -p "$2/scripts"; echo 'echo built > "$1/BUILD"' > "$2/scripts/build-crusher.sh"; touch "$2"/scripts/{crush,rebuild,judge-list}.sh ;;
+  *rev-parse*) echo mainmainmain ;;
+  *fetch*) echo "$*" >> "$SHELF/../fetched" ;;
+esac
+`
+function assertNewestJudge() {
+  const box = mkdtempSync(join(tmpdir(), 'newest-judge-'))
+  try {
+    for (const folder of ['bin', 'shelf', 'pack/kit']) mkdirSync(join(box, folder), { recursive: true })
+    writeFileSync(join(box, 'bin/gh'), GH, { mode: 0o755 })
+    writeFileSync(join(box, 'bin/git'), GIT, { mode: 0o755 })
+    writeFileSync(join(box, 'bin/uname'), '#!/usr/bin/env bash\n[ "$1" = -s ] && echo Linux || echo x86_64\n', { mode: 0o755 })
+    writeFileSync(join(box, 'pack/kit/crush.sh'), 'released')
+    const get = (env) => {
+      rmSync(join(box, 'kit'), { recursive: true, force: true })
+      return spawnSync('bash', ['scripts/proof/compiled-proofs.sh', '--build', join(box, 'kit')], { encoding: 'utf8',
+        env: { ...process.env, PATH: `${join(box, 'bin')}:${process.env.PATH}`, SHELF: join(box, 'shelf'), TAGGED: 'tagtagtag', GONE: '', ...env } })
+    }
+    const shelve = (version) => {
+      const packed = spawnSync('bash', ['-ec', 'rm -f shelf/*; tar -C pack -czf "shelf/$0" kit; cd shelf; sha256sum "$0" > "$0.sha256"', `mutantkit-crush-${version}-linux-x86_64.tar.gz`], { cwd: box, encoding: 'utf8' })
+      assert.equal(packed.status, 0, packed.stderr)
+    }
+    // The newest release counts, whatever it is by then.
+    for (const version of ['0.5.0', '0.5.1', '0.10.0', '1.0.0']) {
+      shelve(version)
+      const got = get({ NEWEST: `v${version}` })
+      assert.equal(got.status, 0, got.stderr)
+      assert.match(got.stdout, new RegExp(`^MutantKit v${version}, commit tagtagtag[.]`, 'm'))
+      assert.equal(readFileSync(join(box, 'kit/crush.sh'), 'utf8'), 'released')
+      assert.equal(readFileSync(join(box, 'kit/COMMIT'), 'utf8'), 'tagtagtag\n')
+    }
+    // Until one judges proofs, main does.
+    const main = get({ NEWEST: 'v0.4.0' })
+    assert.equal(main.status, 0, main.stderr)
+    assert.match(main.stdout, /^MutantKit main, commit mainmainmain[.] The newest release is v0[.]4[.]0[.]$/m)
+    assert.match(readFileSync(join(box, 'fetched'), 'utf8'), /mutantkit main\n$/)
+    shelve('1.0.0')
+    assert.equal(get({ NEWEST: '' }).status, 1, 'no lookup')
+    assert.equal(get({ NEWEST: 'nightly' }).status, 1, 'no version')
+    assert.notEqual(get({ NEWEST: 'v1.0.0', GONE: '1' }).status, 0, 'no archive')
+    assert.notEqual(get({ NEWEST: 'v1.0.1' }).status, 0, 'the archive of another version')
+    assert.notEqual(get({ NEWEST: 'v1.0.0', TAGGED: '' }).status, 0, 'no commit')
+    writeFileSync(join(box, 'shelf/mutantkit-crush-1.0.0-linux-x86_64.tar.gz'), 'swapped')
+    assert.equal(get({ NEWEST: 'v1.0.0' }).status, 1, 'a swapped archive')
+  } finally {
+    rmSync(box, { recursive: true, force: true })
+  }
+}
+
+// [PROOF-GUARD-PLANTED] Skipped passes for every other job. Here it would let fake proofs in unseen.
+function assertProofsNotSkipped() {
+  const command = job('ci', '.github/workflows/ci.yml').match(/^        run: \|\n([\s\S]+)$/m)[1]
+  const run = (outputs, results) => spawnSync('bash', ['-e', '-c', command], {
+    env: { ...process.env, NEEDS: JSON.stringify({ changes: { result: 'success', outputs },
+      ...Object.fromEntries(Object.entries({ analyse: 'success', 'test-proof-mutantkit': 'success', 'proof-verdict': 'success', 'build-mutantkit': 'success', ...results })
+        .map(([name, result]) => [name, { result, outputs: {} }])) }) }, encoding: 'utf8',
+  })
+  for (const outputs of [{ code: 'true', benchmarks: 'false' }, { code: 'false', benchmarks: 'true' }]) {
+    assert.equal(run(outputs, {}).status, 0)
+    assert.equal(run(outputs, { analyse: 'skipped' }).status, 0)
+    for (const name of ['build-mutantkit', 'test-proof-mutantkit', 'proof-verdict']) {
+      for (const result of ['skipped', 'failure', 'cancelled']) {
+        const red = run(outputs, { [name]: result })
+        assert.equal(red.status, 1, `${name}: ${result}`)
+        assert.equal(red.stdout, `${name}: ${result}\n`)
+      }
+    }
+  }
+  assert.equal(run({ code: 'false', benchmarks: 'false' }, { 'proof-verdict': 'skipped' }).status, 0)
+  assert.equal(run({ code: 'false', benchmarks: 'false' }, { 'proof-verdict': 'failure' }).status, 1)
 }
 
 function assertProofWorkflow(proof) {
@@ -159,10 +248,19 @@ function assertProofGraph(proof) {
   assert.match(verdict, /needs: \[changes, build-mutantkit, test-proof-mutantkit\]/)
   assert.match(verdict, /fetch-depth: 0/)
   assert.match(verdict, /run: make _mutantkit_verdict\n/)
-  assert.match(verdict, /run: make _test_mutantkit\n/)
+  assert.match(verdict, /if: \$\{\{ !cancelled\(\) \}\}\n        run: make _test_mutantkit\n/)
+  // [PROOF-GUARD-PLANTED] release.yml asks for this job by its name, and there are fakes of both kinds of proof.
+  const named = /^    name: "(.+)"$/m.exec(verdict)[1]
+  assert.ok(readFileSync('scripts/ci/tag-release.py', 'utf8').includes(`VERDICT = "${encodeURIComponent(named)}"`), named)
+  const fakes = readFileSync('scripts/proof/proof-guard/fakes/list.txt', 'utf8').split('\n').filter((line) => line && !line.startsWith('#')).map((line) => line.split(' | '))
+  for (const kind of ['generated code', 'emitted code']) {
+    for (const what of ['true no matter what', 'survives when the shipped code is broken', 'only chosen inputs', 'an assumption', 'about a copy']) {
+      assert.ok(fakes.some(([, , , fake, why]) => fake.startsWith(`${kind}: ${what}`) && why !== 'GAP'), `${kind}: ${what}`)
+    }
+  }
+  assert.ok(fakes.some(([, , , fake]) => fake === 'generated code: a swapped compiled file'))
   for (const job of [judged, verdict]) assert.doesNotMatch(job, /continue-on-error|\|\| true/)
   for (const job of ['build-mutantkit', 'test-proof-mutantkit', 'proof-verdict']) assert.match(ci, new RegExp(`^      - ${job}$`, 'm'))
-  assert.match(readFileSync('scripts/proof/mutantkit-commit', 'utf8'), /^[0-9a-f]{40}\n$/)
   assertProofRows(proof, graph)
   assert.match(ci, /^      - test-proof$/m)
 }

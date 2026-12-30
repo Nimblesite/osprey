@@ -6,6 +6,9 @@ Pushing a tag starts the same release, so this serves a machine that may push br
 A tag that exists is refused first. Then the commit must be on main with green CI, and release.yml's own gates follow.
 A release that fails after its tag is there: start release.yml with that tag as its ref instead of main.
 
+[RELEASE-PROVEN] RULE=proven asks one thing only, for a tag that somebody pushed as well: whether CI showed on this code that
+MutantKit refuses the planted fakes and passes every proof that counts. release.yml's first job runs it.
+
 Run: osprey-release scripts/ci/tag-release.py --run, with TAG and what every workflow run has: GITHUB_REPOSITORY, GITHUB_REF and
 GITHUB_SHA. RULE=test tries it against a planted GitHub. The last line ends in `, 0 failed`, or the run fails.
 Every value reaches the shell as a variable of its environment and is never part of a command.
@@ -18,10 +21,17 @@ VERSION = "^v[0-9]+[.][0-9]+[.][0-9]+$"
 REPO = "repos/$GITHUB_REPOSITORY"
 MERGED = ".[] | select(.merged_at != null and .merge_commit_sha == env.GITHUB_SHA and .base.ref == \"main\") | .head.sha"
 
+# CI's job that judges the proofs and has to refuse the planted fakes [PROOF-GUARD-PLANTED]. Its name, as a URL holds it.
+VERDICT = "Every%20proof%20that%20counts%20passes%20MutantKit%20and%20has%20two%20signatures"
+LATEST = "[.check_runs[] | select(.app.slug == \"github-actions\")] | sort_by(.started_at) | last | .conclusion"
+# How many merges in a row may have changed no code.
+MERGES = 30
+
 # Why nothing was released.
 EXISTS = "the tag exists already"
 ELSEWHERE = "the commit is not on main"
 RED = "CI has not passed on the commit or on the pull request it merged"
+UNPROVEN = "CI did not show on this code that MutantKit refuses fake proofs and passes those that count"
 NO_TAG = "GitHub refused the tag"
 UNNAMED = "the tag is not a version such as v1.2.3"
 UNKNOWN = "GitHub did not say which tags exist"
@@ -68,10 +78,26 @@ def green(world, commit):
     return asked(world, "runs", path, ".workflow_runs[].conclusion") and told(world, "runs", "success")
 
 
+def merged(world):
+    """Whether a pull request put the commit on main. Its last commit is in the file `heads`."""
+    return asked(world, "heads", "commits/$GITHUB_SHA/pulls", MERGED) and run(f"[ -s {WORK}/heads ]") == 0
+
+
 def merged_green(world):
     """CI runs on a pull request's last commit; the squash merge that puts it on main has another id."""
-    head = f"$(head -1 {WORK}/heads)"
-    return asked(world, "heads", "commits/$GITHUB_SHA/pulls", MERGED) and run(f"[ -s {WORK}/heads ]") == 0 and green(world, head)
+    return merged(world) and green(world, f"$(head -1 {WORK}/heads)")
+
+
+def proven(world, left):
+    """Whether the job on the proofs passed on what the commit merged. A merge that changed no code skips it, so the one before answers."""
+    path = f"commits/$(head -1 {WORK}/heads)/check-runs?check_name={VERDICT}&filter=latest"
+    if left == 0 or not merged(world) or not asked(world, "verdict", path, LATEST):
+        return False
+    elif told(world, "verdict", "skipped"):
+        before = asked(world, "parent", "commits/$GITHUB_SHA", ".parents[0].sha")
+        return before and proven(f"{world} export GITHUB_SHA=$(cat {WORK}/parent);", left - 1)
+    else:
+        return told(world, "verdict", "success")
 
 
 def on_main(world):
@@ -93,6 +119,8 @@ def refused(world):
         return ELSEWHERE
     elif not green(world, "$GITHUB_SHA") and not merged_green(world):
         return RED
+    elif not proven(world, MERGES):
+        return UNPROVEN
     else:
         return ""
 
@@ -121,6 +149,8 @@ case "$*" in
   *"${DOWN:-nothing}"*) exit 1 ;;
   *matching-refs*) printf '%s\\n' $TAGS ;;
   *compare*) echo "$PLACE" ;;
+  *check-runs*) [ "$(grep -c check-runs "$CALLS")" -le "$SKIPS" ] && echo skipped || echo "$VERDICT" ;;
+  *parents*) echo 3333333333333333333333333333333333333333 ;;
   *head_sha="$GREEN"\\&*) printf 'failure\\nsuccess\\n' ;;
   *runs*) echo failure ;;
   *pulls*) [ -z "$PULL" ] || echo "$PULL" ;;
@@ -139,7 +169,7 @@ def case(name, planted, why):
 
 
 def planted_world(planted):
-    good = f"GITHUB_REPOSITORY=o/r GITHUB_REF=refs/heads/main GITHUB_SHA={COMMIT} TAG=v1.2.3 TAGS= PLACE=ahead GREEN={COMMIT} PULL="
+    good = f"GITHUB_REPOSITORY=o/r GITHUB_REF=refs/heads/main GITHUB_SHA={COMMIT} TAG=v1.2.3 TAGS= PLACE=ahead GREEN={COMMIT} PULL={HEAD} VERDICT=success SKIPS=0"
     return f"export PATH=\"$PWD/{WORK}:$PATH\" CALLS=$PWD/{WORK}/calls {good} DOWN=; export {planted};"
 
 
@@ -148,6 +178,7 @@ def allowed():
         case("a commit with green CI", "PLACE=ahead", ""),
         case("main's own head", "PLACE=identical", ""),
         case("a squash merge whose pull request was green", f"GREEN={HEAD} PULL={HEAD}", ""),
+        case("two merges that changed no code since the proofs were judged", "SKIPS=2", ""),
         case("a longer version that starts the same", "TAGS=refs/tags/v1.2.30", ""),
     ]
 
@@ -161,6 +192,20 @@ def misplaced():
         case("a red pull request", f"GREEN=none PULL={HEAD}", RED),
         case("another branch", "GITHUB_REF=refs/heads/other", BRANCH),
         case("everything wrong at once", "TAGS=refs/tags/v1.2.3 GITHUB_REF=refs/heads/other PLACE=diverged GREEN=none", EXISTS),
+    ]
+
+
+def unproven():
+    """The rest of CI is green each time."""
+    return [
+        case("fakes that got through", "VERDICT=failure", UNPROVEN),
+        case("a judge that was cancelled", "VERDICT=cancelled", UNPROVEN),
+        case("a judge that never ran", "VERDICT=null", UNPROVEN),
+        case("a failure under a merge that changed no code", "SKIPS=1 VERDICT=failure", UNPROVEN),
+        case("a judge that is always skipped", "SKIPS=99", UNPROVEN),
+        case("a commit that no pull request merged", "PULL=", UNPROVEN),
+        case("no answer about the proofs", "DOWN=check-runs", UNPROVEN),
+        case("no answer about the merge before", "SKIPS=1 DOWN=parents", UNPROVEN),
     ]
 
 
@@ -182,7 +227,7 @@ def unnamed(tag):
 
 def every_case():
     names = mapList(["1.2.3", "v1.2", "v1.2.3-rc1", "\"v1.2.3;id\"", "\"\"", "\"$(printf \"v1.2.3\\\\nv1.2.4\")\""], unnamed)
-    return foldList([misplaced(), silent(), names], allowed(), listConcat)
+    return foldList([misplaced(), unproven(), silent(), names], allowed(), listConcat)
 
 
 def wrote(times):
@@ -227,6 +272,15 @@ def tested():
             return "no planted GitHub, 1 failed"
 
 
+def asks(rule):
+    return holds("", f"[ \"${{RULE:-}}\" = {rule} ]")
+
+
+def told_proven():
+    """The answer for a tag that is there already."""
+    return "tag release: MutantKit judged this code in CI, 0 failed" if proven("", MERGES) else f"::error::{UNPROVEN}\n1 failed"
+
+
 def report():
     why = released("")
     return "tag release: the commit is tagged and its release has started, 0 failed" if why == "" else f"::error::{why}\n1 failed"
@@ -235,8 +289,10 @@ def report():
 def answer():
     if run(f"mkdir -p {WORK}") != 0:
         return "no folder to work in, 1 failed"
+    elif asks("test"):
+        return tested()
     else:
-        return tested() if holds("", "[ \"${RULE:-}\" = test ]") else report()
+        return told_proven() if asks("proven") else report()
 
 
 def checked():

@@ -6,7 +6,7 @@
 #   compiled-proofs.sh --list [N/M]     the proof files of a share
 #   compiled-proofs.sh --verdict        after every share: names what does not count and why, and fails when a proof that counts is refused or
 #                      undecided, lacks two good signatures (check-signatures.sh), or when MutantKit did not judge a file
-#   compiled-proofs.sh --build FOLDER   MutantKit's judge of proofs, from the one commit that mutantkit-commit names, until 0.5.0 is out
+#   compiled-proofs.sh --build FOLDER   the newest MutantKit's judge of proofs [PROOF-GUARD-LATEST]
 #   compiled-proofs.sh --shipped OSPREY IR_LEAN GATE...  the code that the proofs of compiled-proofs.txt are about: for each of its lines the shipped
 #                      code, compiled, and its IR translated to Lean, in target/proof/compiled/GATE. Code that cannot be translated
 #                      leaves the reason in emitted/untranslated, and its proofs fail with it.
@@ -20,7 +20,9 @@ guard="$root/scripts/proof/proof-guard"
 work="$root/target/proof/compiled"
 verdicts="$root/target/proof/mutantkit"
 gates="$root/scripts/proof/compiled-proofs.txt"
+fakes="$guard/fakes"
 kit=${MUTANTKIT:-/opt/mutantkit}
+judge_repo=Nimblesite/mutantkit
 translator=src/osprey/examples/proof/ir_lean
 ELAN_TOOLCHAIN=$(cat "$tools/lean-toolchain")
 export ELAN_TOOLCHAIN
@@ -87,20 +89,33 @@ source "$here/release-ir.sh"
 source "$here/ir-import.sh"
 ir_lean="$work/ir_lean" mlir_bin=${MLIR_BIN:-}
 
-# build FOLDER
+# build FOLDER: the newest MutantKit there is, looked up on every run. It is the archive of the newest release, checked by its SHA-256. MutantKit's main is
+# built while that release is older than 0.5.0, the first that judges proofs. No lookup, no archive or a wrong checksum: no MutantKit, and the run fails.
 build() {
-  local folder commit from
+  local folder from tag ref=main platform commit="" version
   mkdir -p "$1"
-  folder=$(cd "$1" && pwd) commit=$(cat "$here/mutantkit-commit") from=$(mktemp -d)
+  folder=$(cd "$1" && pwd) from=$(mktemp -d) platform=$(uname -s | tr '[:upper:]' '[:lower:]')-$(uname -m)
   # shellcheck disable=SC2064 # the folder of now
   trap "rm -rf '$from'" EXIT
-  git init -q "$from"; git -C "$from" config maintenance.auto false # Or git tidies up in a folder that is being deleted.
-  git -C "$from" fetch -q --depth=1 https://github.com/Nimblesite/mutantkit "$commit"
-  git -C "$from" checkout -q FETCH_HEAD
-  [ "$(git -C "$from" rev-parse HEAD)" = "$commit" ] || { echo "compiled-proofs: got another commit than $commit" >&2; exit 1; }
-  bash "$from/scripts/build-crusher.sh" "$folder"
-  cp "$from"/scripts/{crush,rebuild,judge-list}.sh "$folder/"
+  tag=$(gh api "repos/$judge_repo/releases/latest" --jq .tag_name) || { echo "compiled-proofs: nobody can tell which MutantKit is the newest" >&2; exit 1; }
+  [[ $tag =~ ^v[0-9]+[.][0-9]+[.][0-9]+$ ]] || { echo "compiled-proofs: '$tag' is no release of MutantKit" >&2; exit 1; }
+  if printf 'v0.5.0\n%s\n' "$tag" | sort -VC; then ref=refs/tags/$tag; fi
+  if [ "$ref" != main ] && [ "$platform" = linux-x86_64 ]; then
+    version=$tag commit=$(git ls-remote "https://github.com/$judge_repo" "$ref" "$ref^{}" | tail -1 | cut -f1)
+    gh release download "$tag" --repo "$judge_repo" --dir "$from" --pattern "mutantkit-crush-*-$platform.tar.gz" --pattern "mutantkit-crush-*-$platform.tar.gz.sha256"
+    (cd "$from" && sha256sum --strict -c ./*.sha256) || { echo "compiled-proofs: MutantKit $tag is not what its checksum says" >&2; exit 1; }
+    tar -xzf "$from/mutantkit-crush-${tag#v}-$platform.tar.gz" -C "$folder" --strip-components=1
+  else
+    git init -q "$from"; git -C "$from" config maintenance.auto false # Or git tidies up in a folder that is being deleted.
+    git -C "$from" fetch -q --depth=1 "https://github.com/$judge_repo" "$ref"
+    git -C "$from" checkout -q FETCH_HEAD
+    version=$ref commit=$(git -C "$from" rev-parse HEAD)
+    bash "$from/scripts/build-crusher.sh" "$folder"
+    cp "$from"/scripts/{crush,rebuild,judge-list}.sh "$folder/"
+  fi
+  [ -n "$commit" ] || { echo "compiled-proofs: nobody can tell which commit MutantKit $tag is" >&2; exit 1; }
   echo "$commit" > "$folder/COMMIT"
+  echo "MutantKit ${version#refs/tags/}, commit $commit. The newest release is $tag."
 }
 
 # field GATE NUMBER: one field of a gate's line.
@@ -264,6 +279,13 @@ row() {
   printf '%s\t%s\t%s\t%s\n' "$1" "$root/$path" "$code" "${library:--}"
 }
 
+# planted ROWS: the same line for each fake that list.txt has judged with a proof of these rows [PROOF-GUARD-PLANTED].
+planted() {
+  [ -f "$fakes/list.txt" ] || return 0
+  rows "$fakes/list.txt" | awk -F' [|] ' '!seen[$1]++ { print $1 "\t" $2 }' |
+    awk -F'\t' -v OFS='\t' -v folder="$fakes" 'NR == FNR { row[$1] = $3 OFS $4; next } $2 in row { print $1, folder "/" $1 ".lean", row[$2] }' "$1" -
+}
+
 judge() {
   local osprey=$1 proofs compiled
   shift
@@ -280,6 +302,8 @@ judge() {
   rm -rf "${work:?}/signed-code"
   printf '%s\n' "${proofs[@]}" | xargs -P "$(fitting 3)" -I{} bash "$0" --signed "$osprey" "$ir_lean" {}
   for proof in "${proofs[@]}"; do row "$proof"; done > "$work/rows"
+  planted "$work/rows" > "$work/planted"
+  cat "$work/planted" >> "$work/rows"
   [ -s "$work/rows" ] || return 0
   (cd "$root" && MUTANTKIT_CRUSH="$kit/crush.sh" ANSWERS="$verdicts" bash "$kit/judge-list.sh" "$work/rows" "$verdicts" "$(fitting 4)")
   mv "$verdicts/times" "$verdicts/times.${proofs[0]}"

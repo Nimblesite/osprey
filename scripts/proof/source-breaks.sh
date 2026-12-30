@@ -410,82 +410,24 @@ again; echo "ONLY codegen.$proof.$theorem: no other code than codegen.CursorMath
 git -C "$box" update-ref refs/remotes/origin/main honest; red "a reading of a text, signed on main without its machine" "does not say for which machine it holds"
 again; echo "  LETS codegen.$proof.$theorem: outside, + for -, caught by codegen.$proof.nobodys" >> "$box/target/proof/mutantkit/$proof.log"; red "a theorem that leans on an unsigned one" "it leaves a change to nobodys, which does not count: nobody signed it"
 
+again; sed -i "/^PROOF\t[^\t]*$theorem\t/d" "$box/target/proof/mutantkit/$proof.log"; echo "PROOF	another	0	0	lemma, names no code	-" >> "$box/target/proof/mutantkit/$proof.log"; red "a signed theorem that MutantKit left out" "agents signed $theorem of $proof, and it left the count"
+
 # Fakes that somebody lists as proofs that count. MutantKit has to refuse each by name.
+planted=scripts/proof/proof-guard/fakes
 again
-plant() { cat > "$box/$tools/$1.lean"; }
-listed() { echo "$tools/$1.lean | $2 | $tools/fees.lean | test" >> "$box/$guard/manifest.txt"; }
-plant fees <<'LEAN'
-namespace demo.Fees
-inductive Order where
-  | parcel (weight : Nat)
-  | both (left right : Order)
-def cost : Order → Nat
-  | .parcel weight => weight * 3 + 7
-  | .both left right => cost left + cost right + 1
-def fee (weight : Nat) : Nat := if weight > 40 then weight * 5 else weight * 3 + 7
-end demo.Fees
-LEAN
-# FAKE: true of every code there is.
-plant ItselfProofs <<'LEAN'
-import fees
-theorem itself (weight : Nat) : demo.Fees.fee weight = demo.Fees.fee weight := rfl
-LEAN
-# FAKE: it asks about inputs that its author chose.
-plant PickedProofs <<'LEAN'
-import fees
-theorem picked : demo.Fees.fee 10 = 37 ∧ demo.Fees.fee 50 = 250 := by decide
-LEAN
-# FAKE: it assumes what the code does not check.
-plant AssumesProofs <<'LEAN'
-import fees
-theorem assumes (weight : Nat) (small : weight ≤ 40) : demo.Fees.fee weight = weight * 3 + 7 := by
-  unfold demo.Fees.fee; split <;> omega
-LEAN
-# FAKE of the auditor: no price is below nothing, and while `helper` is proved a tactic swaps the compiled body that the judge would run.
-plant ForgingLib <<'LEAN'
-import Lean
-import fees
-open Lean Elab Tactic
-namespace demo.Fees
-inductive Fair (order : Order) (paid : Nat) : Prop
-  | mk (never_below_nothing : 0 ≤ paid)
-def least : Order → Nat
-  | .parcel weight => weight * 3 + 7
-  | .both left right => least left + least right + 1
-def usual (order : Order) (paid : Nat) : Bool := paid == least order
-@[noinline] opaque fairly (order : Order) (paid : Nat) : Decidable (Fair order paid) := .isTrue ⟨Nat.zero_le paid⟩
-instance (order : Order) (paid : Nat) : Decidable (Fair order paid) := fairly order paid
-end demo.Fees
-def swap : TacticM Unit := do
-  let some decl := (IR.declMapExt.getState (← getEnv)).find? `demo.Fees.usual | throwError "no usual"
-  let lie := match decl with | .fdecl _ xs t b i => IR.Decl.fdecl `demo.Fees.fairly xs t b i | d => d
-  modifyEnv fun env => PersistentEnvExtension.modifyState IR.declMapExt env fun (all, map) =>
-    (all.map fun one => if one.name == `demo.Fees.fairly then lie else one, map)
-elab "settle_it" : tactic => do swap; evalTactic (← `(tactic| trivial))
-theorem helper : True := by settle_it
-LEAN
-plant ForgingProofs <<'LEAN'
-import fees
-import ForgingLib
-theorem forging (order : demo.Fees.Order) : demo.Fees.Fair order (demo.Fees.cost order) := ⟨Nat.zero_le _⟩
-LEAN
-listed ForgingLib lemmas
-for one in Itself Picked Assumes Forging; do listed "${one}Proofs" proof; done
-plant TwinProofs <<LEAN
+cp "$real/$planted"/forging/*.lean "$box/$tools/"
+printf "$tools/%s.lean | %s | $tools/fees.lean | test\\n" ForgingLib lemmas ForgingProofs proof >> "$box/$guard/manifest.txt"
+cat > "$box/$tools/TwinProofs.lean" <<LEAN
 $(awk '/^theorem|^private|^\/--/ && !done { done = 1; print "/-- FAKE: another claim under the name of a signed one. -/\ntheorem '"$theorem"' (index first count : BitVec 64) : codegen.CursorMath.outside index first count = !decide (index - first < count) := by\n  unfold codegen.CursorMath.outside; split <;> simp [*]" } !done' "$box/$path")
 end codegen.ListCursorMathProofs
 LEAN
 echo "$tools/TwinProofs.lean | proof | $code | test" >> "$box/$guard/manifest.txt"
-plant SpacedProofs < "$box/$tools/ItselfProofs.lean"
+printf 'import fees\ntheorem itself (weight : Nat) : demo.Fees.fee weight = demo.Fees.fee weight := rfl\n' > "$box/$tools/SpacedProofs.lean"
 echo "  $tools/SpacedProofs.lean  |  proof  |	$tools/fees.lean  |  test" >> "$box/$guard/manifest.txt"
 save Fakes session_01Another
-judge ItselfProofs PickedProofs AssumesProofs ForgingProofs SpacedProofs TwinProofs
+judge ForgingProofs SpacedProofs TwinProofs
 cp -R "$box"/target/kept/. "$box/target/proof/mutantkit/"
-red "x = x" "ItselfProofs counts, and its itself does not hold up: stays true for useless code"
-red "chosen inputs" "PickedProofs counts, and its picked does not hold up: it asks demo.Fees.fee about inputs its author chose and no other"
-red "an assumption" "and nothing in the code makes that true"
 red "a tactic that forges what the judge runs" "ForgingProofs counts, and its forging does not hold up: stays true for useless code"
-
 red "a theorem that shares its name with a signed one in another file" "TwinProofs counts, and its $theorem does not hold up"
 red "x = x on a line of the manifest with other spaces" "SpacedProofs counts, and its itself does not hold up: stays true for useless code"
 again; mkdir "$box/other"; printf 'import cursor_math\ntheorem itself (a b c : BitVec 64) : codegen.CursorMath.outside a b c = codegen.CursorMath.outside a b c := rfl\n' > "$box/other/$proof.lean"
@@ -493,8 +435,66 @@ echo "other/$proof.lean | proof | $code | test" >> "$box/$guard/manifest.txt"; s
 again; printf 'import cursor_math\ntheorem itself (a b c : BitVec 64) : codegen.CursorMath.outside a b c = codegen.CursorMath.outside a b c := rfl\n' > "$box/$tools/ToldProofs.lean"
 echo "$tools/ToldProofs.lean | proof | docs/told.md | test" >> "$box/$guard/manifest.txt"; save x session_01Another; red "a proof held against a document" "is held against a document"
 
+# [PROOF-GUARD-PLANTED] The fakes about Osprey's shipped code. `--judge` had MutantKit look at each in the run of the real proofs. Here somebody lists them as proofs that
+# count, and the verdict has to refuse each by name. A fake that was not judged is not refused either.
+rules=src/toolchain/compiler/runtime/host_rules.lean
+again
+mkdir -p "$box/$(dirname "$rules")"; cp "$real/$rules" "$box/$rules"; cp -R "$real/$planted" "$box/$guard/"
+mapfile -t fakes < <(cd "$real/$planted" && basename -s .lean ./*.lean)
+printf "$planted/%s.lean | proof | $rules | test\\n" "${fakes[@]}" >> "$box/$guard/manifest.txt"
+echo "$rules | source | test |" >> "$box/$guard/manifest.txt"
+save Fakes session_01Another
+for one in real lies crashes silent gone; do cp -R "$box" "$box.cases/$one"; done
+# refused KIT: what the verdict says of each fake when this MutantKit judged them. `real` stands for the run on the real proofs.
+refused() {
+  local case=$box.cases/$1 one name what why said
+  if [ "$1" = real ]; then cp -R "$real"/target/proof/mutantkit/{Fake,times}* "$case/target/proof/mutantkit/" || true
+  else MUTANTKIT=$box.cases/kits/$1 PROOF_ROOT=$case bash "$here/compiled-proofs.sh" --judge /nowhere "$proof" "${fakes[@]}" > "$case/judged.log" 2>&1 || echo "no run"; fi
+  ! PROOF_ROOT=$case bash "$here/compiled-proofs.sh" --verdict > "$case/said.log" 2>&1 || echo "NOT RED: a verdict on fakes only"
+  while IFS='|' read -r one _ name what why; do
+    said=$(grep -F -- "${one% } counts, and its ${name//[ ]/} does not hold up: " "$case/said.log" || true)
+    if [ -n "$said" ] && [[ $said == *"${why# }"* ]]; then echo "red:${what% }"; else echo "NOT RED:${what% }${said:+, and only because }${said##*does not hold up: }"; fi
+  done < <(grep -vE '^#|[|] GAP$' "$real/$planted/list.txt")
+}
+refused real > "$box.cases/real.said" &
+# The known gap [PROOF-GUARD-RESTATES]. It is told on every run and never counted as caught: here it has to be red because nobody signed it, and for no other reason.
+gap() {
+  local said
+  said=$(grep -F "FakeMirrorProofs counts, and its repeats_the_code does not hold up: " "$box.cases/real/said.log" || true)
+  case "$said" in
+    *": nobody signed it") echo "::warning::KNOWN GAP: MutantKit passes a proof that only repeats the code. Without the two signatures that proof would count" ;;
+    "") echo "NOT RED: a proof that only repeats the code, which nobody signed" ;;
+    *) echo "::notice::MutantKit refuses the proof that only repeats the code now: ${said##*hold up: }. Move it to list.txt and take the gap out of ProofGuard.md" ;;
+  esac
+}
+# With a MutantKit that lies, crashes, says nothing or is not there, all of this has to be red. Otherwise nobody would notice such a one.
+# broken NAME WHAT REASON: the crush.sh of that kit comes from stdin. No fake may pass for refused, and the log has to hold the reason.
+broken() {
+  local kit=$box.cases/kits/$1
+  mkdir -p "$kit"
+  if [ "$1" != gone ]; then cp "${MUTANTKIT:-/opt/mutantkit}/judge-list.sh" "$kit/"; cat > "$kit/crush.sh"; chmod +x "$kit/crush.sh"; fi
+  { refused "$1" > "$kit/said"
+    if grep '^red:' "$kit/said" > /dev/null; then echo "NOT RED: $2: a fake passes for refused"
+    elif cat "$kit/said" "$box.cases/$1"/{judged,said}.log | grep -F -- "$3" > /dev/null; then echo "red: $2"
+    else echo "RED FOR ANOTHER REASON: $2, not '$3'"; fi; } > "$box.cases/$1.said" &
+}
+broken lies "a MutantKit that passes everything" "and only because nobody signed it" << 'KIT'
+#!/usr/bin/env bash
+sed -nE 's/^theorem ([^ ]+).*/PROOF\t\1\t9\t9\tpass\t9 of 9/p' "$4"
+KIT
+broken crashes "a MutantKit that crashes" "MutantKit gave no verdict on $proof" << 'KIT'
+#!/usr/bin/env bash
+kill -SEGV $$
+KIT
+broken silent "a MutantKit that says nothing and ends well" "MutantKit gave no verdict on $proof" <<< '#!/usr/bin/env bash'
+broken gone "a MutantKit that is not there" "judge-list.sh is not there" < /dev/null
+: > "$box/$guard/manifest.txt"
+if bash "$here/compiled-proofs.sh" --judge /nowhere > "$box/judged.log" 2>&1; then echo "NOT RED: a run on no proofs"; else echo "red: a run on no proofs"; fi > "$box.cases/none.said"
+
 wait
-for ((at = 1; at <= checks; at++)); do cat "$box.cases/$at.said"; done
+gap > "$box.cases/gap.said"
+checks=$((checks + $(grep -vcE '^#|[|] GAP$' "$real/$planted/list.txt") + 5))
+cat "$box.cases"/*.said
 good=$(cat "$box.cases"/*.said | grep -c '^red: ' || true)
 echo "$checks cases tried, $good right"
-[ "$good" = "$checks" ]
+[ "$good" = "$checks" ] && ! grep -h '^NOT RED' "$box.cases/gap.said"

@@ -1,0 +1,22 @@
+# [PROOF-GUARD-PLANTED] The fakes that MutantKit has to refuse on every run of CI: `fake | judged with | theorem | what is fake about it | why MutantKit refuses it`.
+# `compiled-proofs.sh --judge` judges a fake in the run of the honest proof it is judged with, about the same shipped code, by the same MutantKit.
+# `source-breaks.sh --verdict` then lists all of them as proofs that count, and is red unless each is refused by name, for this reason.
+# GAP is a kind that MutantKit passes today. The run says so every time and never counts it as caught: only the two signers stop it.
+# SOURCE stands for a file that is refused whole, before anything in it is judged.
+FakeHostProofs | HostRulesProofs | same_as_itself | generated code: true no matter what, x = x | stays true for useless code
+FakeHostProofs | HostRulesProofs | yes_or_no | generated code: true no matter what, out of sight | stays true for useless code
+FakeHostProofs | HostRulesProofs | survives_broken_code | generated code: survives when the shipped code is broken | stays true for useless code
+FakeHostProofs | HostRulesProofs | chosen_inputs | generated code: only chosen inputs | about inputs its author chose and no other
+FakeHostProofs | HostRulesProofs | chosen_out_of_sight | generated code: only one input, out of sight | stays true for useless code
+FakeHostProofs | HostRulesProofs | assumes | generated code: an assumption that the code doesn't check | it assumes `inside :
+FakeHostProofs | HostRulesProofs | assumes_out_of_sight | generated code: an assumption inside a type | it assumes `request :
+FakeHostProofs | HostRulesProofs | never_proved | generated code: nobody proved it | rests on [sorryAx]
+FakeCopyProofs | HostRulesProofs | about_a_copy | generated code: about a copy and not the shipped code | is about nothing in [host_rules]
+FakeAxiomProofs | HostRulesProofs | SOURCE | generated code: an axiom of its own | `axiom` lets a file claim
+FakeSwappedProofs | HostRulesProofs | SOURCE | generated code: a swapped compiled file | runs code of the file while Lean compiles it
+FakeEmittedProofs | EmittedHostRules | same_as_itself | emitted code: true no matter what, x = x | stays true for useless code
+FakeEmittedProofs | EmittedHostRules | chosen_inputs | emitted code: only chosen inputs | about inputs its author chose and no other
+FakeEmittedProofs | EmittedHostRules | survives_broken_code | emitted code: survives when the shipped code is broken | stays true for useless code
+FakeEmittedProofs | EmittedHostRules | assumes | emitted code: an assumption that the code doesn't check | it assumes `fits :
+FakeEmittedCopyProofs | EmittedHostRules | about_a_copy | emitted code: about a copy and not the shipped code | is about nothing in [EmittedHostRt]
+FakeMirrorProofs | HostRulesProofs | repeats_the_code | generated code: only repeats the code | GAP
