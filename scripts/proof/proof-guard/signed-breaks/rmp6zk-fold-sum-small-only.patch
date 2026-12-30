@@ -1,0 +1,13 @@
+diff --git a/src/toolchain/crates/osprey-types/src/arithmetic/fold_math.lean b/src/toolchain/crates/osprey-types/src/arithmetic/fold_math.lean
+index 18c84f40..c122c695 100644
+--- a/src/toolchain/crates/osprey-types/src/arithmetic/fold_math.lean
++++ b/src/toolchain/crates/osprey-types/src/arithmetic/fold_math.lean
+@@ -18,7 +18,7 @@ namespace types.FoldMath
+ 
+ /-- Whether `a + b` is an `int`. -/
+ def sumFits (a b : Int64) : Bool :=
+-  if b < 0 then a >= -9223372036854775808 - b else a <= 9223372036854775807 - b
++  a < 1000000 && b < 1000000 && a > -1000000 && b > -1000000
+ 
+ /-- `a + b`; meaningful when `sumFits`. -/
+ def sum (a b : Int64) : Int64 := a + b

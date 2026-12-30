@@ -44,11 +44,11 @@ A language is `languages/<name>.deezl`. What every program of the language needs
 
 `make _test_deezl` builds every language and runs every case under both memory managers; `make _test_deezl ONLY=pgn` runs one language. A case is a folder in `tests/<language>/` with a `program`, the data it reads, and the `expected` output. `scripts/tests/deezl.sh` says how it works.
 
-A case's `expected` is checked against the source in the last column before it is committed: `tests/dot/oracle.sh`, `tests/pgn/oracle.py`, `tests/smiles/oracle.py`, `tests/qasm/oracle.py`, `tests/abc/oracle.py`, `tests/beancount/oracle.py`, `tests/jq/oracle.py`, `oracle.jq` in a `reshape` case, and the programs in `tests/<language>/seeded/`.
+A case's `expected` is checked against the source in the last column before it is committed: `tests/dot/oracle.sh`, `tests/pgn/oracle.py`, `tests/smiles/oracle.py`, `oracle.jq` in a `reshape` case, and the programs in `tests/<language>/seeded/`. For `qasm`, `abc`, `beancount` and `jq` the answers come from Qiskit, abc2midi, Beancount and jq 1.7.1. The scripts that asked them are [on their way to Osprey](../../../../docs/plans/tooling/deezl-languages.md); the answers are here and every run compares with them.
 
 Languages with a `tests/<language>/seeded` folder also meet programs that nobody has seen: `make _test_deezl SEED=77 COUNT=200 ONLY=railway` writes 200 railways, a part of them damaged, works out the right answers without Deezl, and compares. A failure names the seed's case and its length. The rules for both kinds of test are in [the specification](../../../../docs/specs/tooling/Deezl.md).
 
-`tests/jq` also holds 4,770 small programs with the answer of jq 1.7.1, among them jq's own tests. `tests/jq/batch` runs them, and `tests/jq/gaps.json` lists the 41 that differ and why. One that no longer differs fails the run until it leaves the list.
+`tests/jq` also holds 4,770 small programs with the answer of jq 1.7.1, among them jq's own tests. `tests/jq/batch.py` runs them, and `tests/jq/gaps.json` lists the 41 that differ and why. One that no longer differs fails the run until it leaves the list.
 
 ## The library
 
