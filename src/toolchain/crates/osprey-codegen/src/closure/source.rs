@@ -163,14 +163,21 @@ fn lambda_type(cg: &Codegen, position: Option<Position>) -> Result<osprey_types:
     if crate::types::fn_value_concrete(inferred) {
         Ok(inferred.clone())
     } else {
-        specialized_lambda_type(cg, position)
+        specialized_lambda_type(cg, inferred, position)
     }
 }
 
-fn specialized_lambda_type(cg: &Codegen, position: Option<Position>) -> Result<osprey_types::Type> {
+/// The type of a lambda whose `inferred` one is still open: its binding's, or
+/// else its own where nothing in the program decides the open part.
+fn specialized_lambda_type(
+    cg: &Codegen,
+    inferred: &osprey_types::Type,
+    position: Option<Position>,
+) -> Result<osprey_types::Type> {
     cg.expected_lambda.as_ref()
         .filter(|expected| position.is_some_and(|position| expected.lambdas.contains(&position)))
         .map(|expected| expected.ty.clone())
+        .or_else(|| Some(cg.prog.undecided_as_unit(inferred)).filter(crate::types::fn_value_concrete))
         .ok_or_else(|| CodegenError::unsupported(format!(
             "a closure value with a still-generic type (wrap it in a function with concrete parameter/return types){}",
             lambda_site(cg, position),

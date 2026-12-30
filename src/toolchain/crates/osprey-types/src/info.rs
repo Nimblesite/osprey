@@ -262,6 +262,14 @@ impl ProgramTypes {
             )
     }
 
+    /// `ty` with `Unit` for each variable that nothing in the program ever
+    /// decides, so that no value of it exists. One that uses bind, but not to a
+    /// single type, stays open. Implements [TYPE-GENERICS-APPLY].
+    #[must_use]
+    pub fn undecided_as_unit(&self, ty: &Type) -> Type {
+        self.applications.unsaid(ty)
+    }
+
     /// Attach inferred applications to a backend copy of the source program.
     /// The source AST and its diagnostic positions remain unchanged.
     pub fn elaborate_calls(&mut self, program: &osprey_ast::Program) -> osprey_ast::Program {

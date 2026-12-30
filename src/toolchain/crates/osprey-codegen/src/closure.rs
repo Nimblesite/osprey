@@ -394,15 +394,9 @@ fn specialized_named_cell(
     body: &Expr,
     position: Option<Position>,
 ) -> Result<Value> {
-    let ty = cg
-        .callee_fn_type(&Expr::Identifier(name.to_owned()))
-        .filter(crate::types::fn_value_concrete)
-        .or_else(|| selected_type(cg, name));
-    let Some(ty) = ty else {
-        return Err(CodegenError::unsupported(
-            "a generic function as a function value",
-        ));
-    };
+    let ty = specialized_type(cg, name).ok_or_else(|| {
+        CodegenError::unsupported(format!("the generic function `{name}` as a function value"))
+    })?;
     let sig = Codegen::fn_value_sig(&cg.prog, &ty)
         .ok_or_else(|| CodegenError::invalid("function value has no signature"))?;
     let key = format!("{}|{ty:?}", specialisation_key(name, &sig));
@@ -411,6 +405,21 @@ fn specialized_named_cell(
     });
     value.inferred_type = Some(ty);
     Ok(value)
+}
+
+/// The type at which the generic function `name` is specialised as a value: its
+/// type here, or else the one that its binding has. A part that nothing in the
+/// program decides holds no value and takes `Unit`.
+fn specialized_type(cg: &Codegen, name: &str) -> Option<osprey_types::Type> {
+    let here = cg.callee_fn_type(&Expr::Identifier(name.to_owned()));
+    let concrete = |ty: &osprey_types::Type| crate::types::fn_value_concrete(ty);
+    here.clone()
+        .filter(concrete)
+        .or_else(|| selected_type(cg, name))
+        .or_else(|| {
+            here.map(|ty| cg.prog.undecided_as_unit(&ty))
+                .filter(concrete)
+        })
 }
 
 /// The checked type of the binding whose initializer selects `name` as a

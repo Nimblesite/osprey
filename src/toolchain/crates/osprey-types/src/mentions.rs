@@ -75,6 +75,14 @@ impl Mentions {
         bindings
     }
 
+    /// `ty` with `Unit` for each variable that no use anywhere binds: the
+    /// element of a channel that nothing is sent on may be any type.
+    pub(crate) fn unsaid(&self, ty: &Type) -> Type {
+        let vars = crate::ty::vars_of(ty).into_iter();
+        let open = vars.filter(|var| !self.bound.contains(var));
+        crate::env::subst_vars(ty, &open.map(|var| (var, Type::unit())).collect())
+    }
+
     /// Whether two uses of a `let` bind its variable `var` to different types.
     fn disputed(&self, var: VarId) -> bool {
         let uses = self.of_let(var);

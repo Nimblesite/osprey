@@ -50,6 +50,11 @@ impl SiteApplications {
         instantiated(bindings, &self.mentions)
     }
 
+    /// `ty` with a type for each variable that no use of the program binds.
+    pub(crate) fn unsaid(&self, ty: &Type) -> Type {
+        self.mentions.unsaid(ty)
+    }
+
     /// The same sites in a program whose uses are `mentions`.
     pub(crate) fn among(self, mentions: Mentions) -> Self {
         Self {

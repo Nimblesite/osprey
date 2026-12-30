@@ -11,6 +11,7 @@ mod dependencies;
 mod enclosing;
 mod foreign;
 mod owned_suite;
+mod symbols;
 
 /// A parsed script or an assembled multi-file project ready for dispatch.
 #[derive(Debug)]
@@ -323,7 +324,7 @@ impl CompilationInput {
         let CompilationUnit::Project(project) = &self.unit else {
             return json;
         };
-        project_symbols_json(json, project, &project.program)
+        symbols::project_symbols_json(json, project, &project.program)
     }
 
     /// Include constants removed by assembly when presenting documentation types.
@@ -332,7 +333,7 @@ impl CompilationInput {
             return self.symbols_json();
         };
         let program = project.source_program();
-        project_symbols_json(osprey_lsp::symbols_json(&program), project, &program)
+        symbols::project_symbols_json(osprey_lsp::symbols_json(&program), project, &program)
     }
 
     /// The finalized module API, including signature exports and opaque types.
@@ -515,54 +516,6 @@ fn project_name(root: &Path) -> String {
         .and_then(|source| ProjectConfig::parse(&source, &manifest).ok())
         .unwrap_or_else(|| ProjectConfig::for_root(root));
     config.name
-}
-
-fn project_symbols_json(json: String, project: &AssembledProject, program: &Program) -> String {
-    let Ok(mut value) = serde_json::from_str::<serde_json::Value>(&json) else {
-        return json;
-    };
-    let symbols = osprey_lsp::analysis::collect_symbols(program);
-    let Some(entries) = value.as_array_mut() else {
-        return json;
-    };
-    for (entry, symbol) in entries.iter_mut().zip(&symbols) {
-        update_project_symbol(entry, symbol, project);
-    }
-    serde_json::to_string(&value).unwrap_or(json)
-}
-
-fn update_project_symbol(
-    entry: &mut serde_json::Value,
-    symbol: &osprey_lsp::analysis::SymbolInfo,
-    project: &AssembledProject,
-) {
-    restore_mangled_values(entry);
-    let Some(object) = entry.as_object_mut() else {
-        return;
-    };
-    if let Some(source_name) = project.source_name_by_mangled.get(&symbol.name) {
-        drop(object.insert("name".to_string(), source_name.clone().into()));
-    }
-    let Some(position) = symbol.position else {
-        return;
-    };
-    let Some((source, line)) = project.source_at_line(position.line) else {
-        return;
-    };
-    drop(object.insert("line".to_string(), line.into()));
-    drop(object.insert("path".to_string(), source.path.display().to_string().into()));
-}
-
-/// Show source names in every text of `value`, in one pass over each.
-fn restore_mangled_values(value: &mut serde_json::Value) {
-    match value {
-        serde_json::Value::String(text) => {
-            *text = osprey_ast::symbol::demangle_message(text).into_owned();
-        }
-        serde_json::Value::Array(values) => values.iter_mut().for_each(restore_mangled_values),
-        serde_json::Value::Object(object) => object.values_mut().for_each(restore_mangled_values),
-        serde_json::Value::Null | serde_json::Value::Bool(_) | serde_json::Value::Number(_) => {}
-    }
 }
 
 fn artifact(base: &Path, target: &Target, keep_parent: bool) -> PathBuf {

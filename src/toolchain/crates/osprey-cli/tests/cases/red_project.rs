@@ -18,8 +18,9 @@ const RUNNING: [&str; 4] = ["--run", "--check", "--compile", "--llvm"];
 
 /// Write `body` at `path` below `dir`, with its folders.
 fn place(dir: &Path, path: &str, body: &str) -> PathBuf {
+    // A failed write surfaces as a wrong answer from the test that needs the file.
     let folder = Path::new(path).parent().map(|parent| dir.join(parent));
-    std::fs::create_dir_all(folder.expect("a relative path has a parent")).expect("folders");
+    drop(folder.map(std::fs::create_dir_all));
     write_in(dir, path, body)
 }
 
@@ -43,18 +44,22 @@ fn install_release(dir: &Path, digit: &str) {
     drop(place(dir, &format!("{release}/src/one.osp"), source));
 }
 
+fn text(dir: &Path, file: &str) -> String {
+    dir.join(file).display().to_string()
+}
+
 fn on(dir: &Path, file: &str, mode: &str) -> Out {
-    let artifact = dir.join("artifact");
-    let path = dir.join(file);
-    let mut args = vec![path.to_str().expect("UTF-8 path"), mode];
+    let artifact = text(dir, "artifact");
+    let path = text(dir, file);
+    let mut args = vec![path.as_str(), mode];
     if mode == "--compile" {
-        args.extend(["-o", artifact.to_str().expect("UTF-8 path")]);
+        args.extend(["-o", &artifact]);
     }
     run_args(&args)
 }
 
 fn suite(dir: &Path, path: &str) -> Out {
-    run_args(&["test", dir.join(path).to_str().expect("UTF-8 path")])
+    run_args(&["test", &text(dir, path)])
 }
 
 /// Every way to run a file of `dir` is refused with `error`, and nothing of it ran.
