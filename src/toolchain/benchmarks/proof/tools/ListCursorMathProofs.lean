@@ -1,8 +1,5 @@
-/- ⚠️⚠️⚠️ CONSTRUCTED, NOT YET PROVEN ⚠️⚠️⚠️
-
-   Nothing in this file counts as a proof of Osprey, and nothing may cite it as one.
-   Why not yet: a theorem counts only when MutantKit passes it and two agents who did not write it have signed it
-   ([PROOF-GUARD-SIGNED]). A commit on this file names no session, so nobody knows who wrote it. -/
+/- A theorem here counts once MutantKit passes it and two agents who did not write it have signed it
+   ([PROOF-GUARD-SIGNED]). A theorem that does not count yet says so in its own comment ([PROOF-GUARD-KIND]). -/
 import cursor_math
 
 /-!
