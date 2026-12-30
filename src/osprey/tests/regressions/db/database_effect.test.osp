@@ -11,18 +11,19 @@
 // ([ERR-DEADLINE]), and these SQLite calls on an in-memory database return
 // without waiting (no busy handler is installed).
 //
+// [FFI-NUMERIC-WIDTH] SQLite C int is int32. A negative key exposes a widened column result.
 // @link: sqlite3
 
-extern fn sqlite3_open(filename: string, ppDb: Ptr) -> int ![]
-extern fn sqlite3_exec(db: Ptr, sql: string, cb: Ptr, arg: Ptr, errmsg: Ptr) -> int ![]
-extern fn sqlite3_prepare_v2(db: Ptr, sql: string, nByte: int, ppStmt: Ptr, tail: Ptr) -> int ![]
-extern fn sqlite3_bind_int(stmt: Ptr, idx: int, val: int) -> int ![]
-extern fn sqlite3_bind_text(stmt: Ptr, idx: int, val: string, nByte: int, destructor: Ptr) -> int ![]
-extern fn sqlite3_step(stmt: Ptr) -> int ![]
-extern fn sqlite3_column_int(stmt: Ptr, col: int) -> int ![]
-extern fn sqlite3_column_text(stmt: Ptr, col: int) -> string ![]
-extern fn sqlite3_finalize(stmt: Ptr) -> int ![]
-extern fn sqlite3_close(db: Ptr) -> int ![]
+extern fn sqlite3_open(filename: string, ppDb: Ptr) -> int32 ![]
+extern fn sqlite3_exec(db: Ptr, sql: string, cb: Ptr, arg: Ptr, errmsg: Ptr) -> int32 ![]
+extern fn sqlite3_prepare_v2(db: Ptr, sql: string, nByte: int32, ppStmt: Ptr, tail: Ptr) -> int32 ![]
+extern fn sqlite3_bind_int(stmt: Ptr, idx: int32, val: int32) -> int32 ![]
+extern fn sqlite3_bind_text(stmt: Ptr, idx: int32, val: string, nByte: int32, destructor: Ptr) -> int32 ![]
+extern fn sqlite3_step(stmt: Ptr) -> int32 ![]
+extern fn sqlite3_column_int(stmt: Ptr, col: int32) -> int32 ![]
+extern fn sqlite3_column_text(stmt: Ptr, col: int32) -> string ![]
+extern fn sqlite3_finalize(stmt: Ptr) -> int32 ![]
+extern fn sqlite3_close(db: Ptr) -> int32 ![]
 
 extern fn osprey_ffi_cell() -> Ptr ![]
 extern fn osprey_ffi_deref(cell: Ptr) -> Ptr ![]
@@ -36,23 +37,23 @@ effect Database {
     /// Open the database at `path`, reporting failure as a `Result`.
     open: fn(string) -> Result<Ptr, string>
     /// Run one statement that returns no rows; yields the status code.
-    exec: fn(Ptr, string) -> int
+    exec: fn(Ptr, string) -> int32
     /// Compile `sql` into a reusable prepared statement.
     prepare: fn(Ptr, string) -> Ptr
     /// Bind integer `value` to one-based parameter `index`.
-    bindInt: fn(Ptr, int, int) -> int
+    bindInt: fn(Ptr, int32, int32) -> int32
     /// Bind text `value` to one-based parameter `index`.
-    bindText: fn(Ptr, int, string) -> int
+    bindText: fn(Ptr, int32, string) -> int32
     /// Advance the statement one row; yields the status code.
-    step: fn(Ptr) -> int
+    step: fn(Ptr) -> int32
     /// Read the current row's integer column `index`.
-    columnInt: fn(Ptr, int) -> int
+    columnInt: fn(Ptr, int32) -> int32
     /// Read the current row's text column `index`.
-    columnText: fn(Ptr, int) -> string
+    columnText: fn(Ptr, int32) -> string
     /// Release the prepared statement.
-    finalize: fn(Ptr) -> int
+    finalize: fn(Ptr) -> int32
     /// Close the connection and release its resources.
-    close: fn(Ptr) -> int
+    close: fn(Ptr) -> int32
 }
 
 /// --- real SQLite handler implementations (top-level, no captures) ---
@@ -84,7 +85,7 @@ fn prepareReal(db, sql) = {
 }
 
 /// `${label} ok` when status code `rc` is zero, `${label} err` otherwise.
-fn statusLine(label, rc) = match rc {
+fn statusLine(label, rc: int32) = match rc {
     0 => "${label} ok"
     _ => "${label} err"
 }
@@ -152,17 +153,17 @@ databaseDemo()
 
 /// Captures every externally visible result of one handled database interaction.
 type DatabaseObservation = {
-    createStatuses: List<int>,
-    rowStatuses: List<int>,
-    finishStatuses: List<int>,
+    createStatuses: List<int32>,
+    rowStatuses: List<int32>,
+    finishStatuses: List<int32>,
     selectedName: string
 }
 
 /// Runs application helpers through Database and returns immutable evidence.
 fn observeDatabase(db) !Database = {
     let created = createUsersTable(db)
-    let inserted = seedUser(db: db, uid: 7, uname: "Grace")
-    let query = perform Database.prepare(db, "SELECT id, name FROM users WHERE id = 7")
+    let inserted = seedUser(db: db, uid: -7, uname: "Grace")
+    let query = perform Database.prepare(db, "SELECT id, name FROM users WHERE id = -7")
     let stepped = perform Database.step(query)
     let row = readRow(query)
     let done = perform Database.step(query)
@@ -189,7 +190,7 @@ fn databaseEffectCase() = {
         Success { value } => checkAll("Database effect round trip", [
             databaseOpened(result),
             structuralEquals(value.createStatuses, [0, 101, 100]),
-            structuralEquals(value.rowStatuses, [7, 101]),
+            structuralEquals(value.rowStatuses, [-7, 101]),
             structuralEquals(value.finishStatuses, [0, 0]),
             value.selectedName == "Grace"
         ])
@@ -206,7 +207,7 @@ test("Database capability binds, queries, and closes through its handler", datab
 // always BOUND (?, ?), never interpolated. [FFI-LINK-DIRECTIVES] [FFI-PTR] [FFI-NO-DB-BUILTINS]
 
 /// SQLITE_OK = 0, SQLITE_DONE = 101. A friendly status for the OK code.
-fn okText(rc) = match rc {
+fn okText(rc: int32) = match rc {
     0 => "ok"
     _ => "err"
 }
@@ -281,8 +282,8 @@ fn sqliteRoundTripCase() = {
     let testCell = osprey_ffi_cell()
     let setup = openUsers(cell: testCell)
     let testDb = setup.db
-    let testInsert = insertUser(db: testDb, uid: 7, uname: "Grace")
-    let testQuery = prepare(db: testDb, sql: "SELECT id, name FROM users WHERE id = 7")
+    let testInsert = insertUser(db: testDb, uid: -7, uname: "Grace")
+    let testQuery = prepare(db: testDb, sql: "SELECT id, name FROM users WHERE id = -7")
     let testRow = sqlite3_step(stmt: testQuery)
     let selectedId = sqlite3_column_int(stmt: testQuery, col: 0)
     let selectedName = "${sqlite3_column_text(stmt: testQuery, col: 1)}"
@@ -293,8 +294,8 @@ fn sqliteRoundTripCase() = {
     // expected typed row, and statements, connections and pointer cells release.
     assertStatuses([
         { label: "SQLite setup status", got: [setup.openrc, setup.ddlrc], want: [0, 0], extra: okText(rc: setup.openrc) == "ok" },
-        { label: "SQLite bound row", got: [testInsert, testRow, selectedId, finished.rc], want: [101, 100, 7, 101], extra: selectedName == "Grace" },
-        { label: "SQLite cleanup status", got: [finished.fin, testClosed, testFreed], want: [0, 0, 0], extra: okText(rc: testClosed) == "ok" }
+        { label: "SQLite bound row", got: [testInsert, testRow, selectedId, finished.rc], want: [101, 100, -7, 101], extra: selectedName == "Grace" },
+        { label: "SQLite cleanup status", got: [finished.fin, testClosed], want: [0, 0], extra: testFreed == 0 && okText(rc: testClosed) == "ok" }
     ])
 }
 test("SQLite FFI binds and reads a typed row", sqliteRoundTripCase)
