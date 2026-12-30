@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { spawnSync } from 'node:child_process'
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { test } from 'node:test'
@@ -17,7 +17,7 @@ export function registerProofContracts(proof) {
   })
 }
 
-// [PROOF-GUARD-LATEST] A planted GitHub: `gh` names a release and hands out its archive, and `git` knows the commit of its tag or of main.
+// [PROOF-GUARD-LATEST] A planted GitHub: `gh` names a release and hands out its archive, and `git` knows the commit of its tag. Whoever asks it for the source is found out.
 const GH = `#!/usr/bin/env bash
 case "$*" in
   api*releases/latest*) [ -n "$NEWEST" ] && echo "$NEWEST" ;;
@@ -28,9 +28,7 @@ esac
 const GIT = `#!/usr/bin/env bash
 case "$*" in
   ls-remote*) printf '%s\\trefs/tags/x\\n' "$TAGGED" ;;
-  *checkout*) mkdir -p "$2/scripts"; echo 'echo built > "$1/BUILD"' > "$2/scripts/build-crusher.sh"; touch "$2"/scripts/{crush,rebuild,judge-list}.sh ;;
-  *rev-parse*) echo mainmainmain ;;
-  *fetch*) echo "$*" >> "$SHELF/../fetched" ;;
+  *fetch*|*clone*|*checkout*) echo "$*" >> "$SHELF/../fetched" ;;
 esac
 `
 function assertNewestJudge() {
@@ -38,7 +36,7 @@ function assertNewestJudge() {
   try {
     plantGitHub(box)
     for (const version of ['0.5.0', '0.5.1', '0.10.0', '1.0.0']) assertReleaseCounts(box, version)
-    assertMainUntilThen(box)
+    assertNeverItsSource(box)
     assertNothingElseCounts(box)
   } finally {
     rmSync(box, { recursive: true, force: true })
@@ -49,7 +47,7 @@ function plantGitHub(box) {
   for (const folder of ['bin', 'shelf', 'pack/kit']) mkdirSync(join(box, folder), { recursive: true })
   writeFileSync(join(box, 'bin/gh'), GH, { mode: 0o755 })
   writeFileSync(join(box, 'bin/git'), GIT, { mode: 0o755 })
-  writeFileSync(join(box, 'bin/uname'), '#!/usr/bin/env bash\n[ "$1" = -s ] && echo Linux || echo x86_64\n', { mode: 0o755 })
+  writeFileSync(join(box, 'bin/uname'), '#!/usr/bin/env bash\n[ "$1" = -s ] && echo "${MACHINE:-Linux}" || echo x86_64\n', { mode: 0o755 })
   writeFileSync(join(box, 'pack/kit/crush.sh'), 'released')
 }
 
@@ -74,12 +72,15 @@ function assertReleaseCounts(box, version) {
   assert.equal(readFileSync(join(box, 'kit/COMMIT'), 'utf8'), 'tagtagtag\n')
 }
 
-// Until one judges proofs, main does.
-function assertMainUntilThen(box) {
-  const main = getJudge(box, { NEWEST: 'v0.4.0' })
-  assert.equal(main.status, 0, main.stderr)
-  assert.match(main.stdout, /^MutantKit main, commit mainmainmain[.] The newest release is v0[.]4[.]0[.]$/m)
-  assert.match(readFileSync(join(box, 'fetched'), 'utf8'), /mutantkit main\n$/)
+// [PROOF-GUARD-LATEST] Only what MutantKit released: with no judge in the release or none for this machine it is red, and nobody fetches its source.
+function assertNeverItsSource(box) {
+  for (const [version, machine] of [['0.4.0', 'Linux'], ['0.5.1', 'Darwin']]) {
+    shelve(box, '0.5.1')
+    rmSync(join(box, 'fetched'), { force: true })
+    assert.notEqual(getJudge(box, { NEWEST: `v${version}`, MACHINE: machine }).status, 0, `${version} on ${machine}`)
+    assert.equal(existsSync(join(box, 'fetched')), false, 'the source was fetched')
+    assert.equal(existsSync(join(box, 'kit/crush.sh')), false, 'a judge came from somewhere')
+  }
 }
 
 function assertNothingElseCounts(box) {

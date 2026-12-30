@@ -32,7 +32,7 @@
 
 - 🧪 [`fakes/`](../../../scripts/proof/proof-guard/fakes) holds a fake of each kind about shipped code, generated and emitted. `list.txt` names each, with the reason it has to be refused for. The run on the real proofs judges them too, so it costs no second run.
 - 🚦 `make _test_mutantkit` then lists them all as proofs that count. CI is red unless the verdict refuses each by name, for its own reason. A fake that nobody judged is red.
-- 🔄 **[PROOF-GUARD-LATEST]** Every run looks up the newest MutantKit release and checks its SHA-256. While the newest is older than 0.5.0, it builds MutantKit's `main`. The log names version and commit. No lookup or no archive: red.
+- 🔄 **[PROOF-GUARD-LATEST]** Every run looks up the newest MutantKit release and checks its SHA-256. Only released archives count, never its source. The log names version and commit. No lookup, no archive for the machine, or a release older than 0.5.0: red.
 - The same check runs with a MutantKit that passes everything, one that crashes, one that says nothing, none at all, and no proofs: red each time.
 - ⛔ **KNOWN GAP:** MutantKit passes a proof that only repeats the code. Every run says so in a warning and never counts it as caught. Only the [two signers](#two-signatures-proof-guard-signed) stop it.
 - When code changed, the required `CI` check is red if the jobs on the proofs were skipped.
