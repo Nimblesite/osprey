@@ -36,8 +36,7 @@ private theorem most_toInt : (63 : Int64).toInt = 63 := by decide
 
 /-- If this is false: the range that `@osprey/bounded` gives a value coming from either branch of a `match` leaves out
     a number one branch returns, so a value outside the bound you wrote is accepted, or it is wider than both branches
-    need, and a value inside the bound is refused.
-    CONSTRUCTED, NOT YET PROVEN. -/
+    need, and a value inside the bound is refused. CONSTRUCTED, NOT YET PROVEN. -/
 theorem hull_is_least (aLo aHi bLo bHi lo hi : Int64) :
     (lo.toInt ≤ (hullLow aLo bLo).toInt ∧ (hullHigh aHi bHi).toInt ≤ hi.toInt)
       ↔ (lo.toInt ≤ aLo.toInt ∧ aHi.toInt ≤ hi.toInt) ∧ (lo.toInt ≤ bLo.toInt ∧ bHi.toInt ≤ hi.toInt) := by
@@ -45,8 +44,7 @@ theorem hull_is_least (aLo aHi bLo bHi lo hi : Int64) :
   rw [min_toInt, max_toInt]; omega
 
 /-- If this is false: when two bounds hold for one value, `@osprey/bounded` keeps a range that leaves out a number the
-    value can be, or one with a number that breaks one of the two bounds.
-    CONSTRUCTED, NOT YET PROVEN. -/
+    value can be, or one with a number that breaks one of the two bounds. CONSTRUCTED, NOT YET PROVEN. -/
 theorem both_iff (aLo aHi bLo bHi x : Int64) :
     Inside (upperLow aLo bLo) (lowerHigh aHi bHi) x ↔ Inside aLo aHi x ∧ Inside bLo bHi x := by
   unfold Inside upperLow lowerHigh
@@ -56,8 +54,7 @@ theorem both_iff (aLo aHi bLo bHi x : Int64) :
     range meets both. When it takes them for a range there is such a number, and the lower end is one. Otherwise it says
     that they contradict each other.
     If this is false: two bounds on one value that no number meets pass for a range, and `@osprey/bounded` misses the
-    contradiction, or it finds one that isn't there and refuses correct code.
-    CONSTRUCTED, NOT YET PROVEN. -/
+    contradiction, or it finds one that isn't there and refuses correct code. CONSTRUCTED, NOT YET PROVEN. -/
 theorem an_overlap_has_a_number (aLo aHi bLo bHi x : Int64) :
     ((Inside aLo aHi x ∧ Inside bLo bHi x) ↔
       (overlaps aLo aHi bLo bHi = true ∧ Inside (upperLow aLo bLo) (lowerHigh aHi bHi) x)) ∧

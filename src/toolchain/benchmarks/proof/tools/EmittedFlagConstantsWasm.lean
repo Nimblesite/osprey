@@ -47,8 +47,7 @@ theorem or_every (a : Bool) :
     run EmittedFlagConstantsWasmMod.«falseOr(i1)» [flag a] = .ok (flag (false || a)) := by
   refine ⟨?_, ?_, ?_, ?_⟩ <;> cases a <;> kernel_rfl
 
-/-- If false: `!` answers the value it was given.
-    IR PROOF, NOT COUNTED YET. -/
+/-- If false: `!` answers the value it was given. IR PROOF, NOT COUNTED YET. -/
 theorem not_every : run EmittedFlagConstantsWasmMod.«notTrue()» [] = .ok (flag false) ∧ run EmittedFlagConstantsWasmMod.«notFalse()» [] = .ok (flag true) := by
   exact ⟨by kernel_rfl, by kernel_rfl⟩
 

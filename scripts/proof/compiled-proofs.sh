@@ -63,10 +63,20 @@ stands_on() {
 uncounted='FOR EXPLANATORY VALUE ONLY|CONSTRUCTED, NOT YET PROVEN|IR PROOF, NOT COUNTED YET'
 counts() { ! head -10 "$root/$1" | grep -E "$uncounted" > /dev/null; }
 counted_file() { counts "$(path_of "$1" 1)"; }
-# noted FILE: the theorems of a proof file whose own comment says that they do not count.
+# noted FILE: the last name of each theorem of a proof file whose own comment says that it does not count. Two theorems of one name have to say it both.
 noted() {
-  awk -v note="$uncounted" '/^\/--/ { doc = ""; open = 1 } open { doc = doc $0; if (/-\/ *$/) open = 0; next }
-    match($0, /^((private|protected) )?theorem [^ ({:\[]+/) { name = substr($0, 1, RLENGTH); sub(/.*[ .]/, "", name); if (doc ~ note) print name } !/^@\[/ { doc = "" }' "$root/$1"
+  awk -v note="$uncounted" 'BEGIN { RS = "\001" }
+    # past_comment: takes the comment that `rest` starts with off it, those inside it included.
+    function past_comment(  deep, all, two) { do { two = substr(rest, 1, 2); if (two == "/-") deep++; else if (two == "-/") deep--
+        else two = substr(rest, 1, 1); all = all two; rest = substr(rest, length(two) + 1) } while (deep && rest != ""); return all }
+    { rest = $0; doc = ""
+      while (match(rest, /\/-|--|theorem[ \n]+[^ ({:\[\n]+/)) {
+        before = substr(rest, 1, RSTART - 1); found = substr(rest, RSTART, RLENGTH); rest = substr(rest, RSTART)
+        gsub(/@\[[^]]*\]|private|protected|[ \t\r\n]/, "", before); if (before != "") doc = ""
+        if (found == "--") { sub(/^[^\n]*/, "", rest); continue }
+        if (found == "/-") { plain = substr(rest, 1, 3) != "/--"; text = past_comment(); if (!plain) doc = text; continue }
+        sub(/.*[ .\n]/, "", found); all[found]; if (doc !~ note) not_said[found]; doc = ""; rest = substr(rest, RLENGTH + 1) } }
+    END { for (one in all) if (!(one in not_said)) print one }' "$root/$1"
 }
 
 # fitting GIGABYTES: how many checks that each take so much memory this machine has room for, and never more than its cores.

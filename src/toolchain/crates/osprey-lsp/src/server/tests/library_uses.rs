@@ -45,35 +45,35 @@ async fn uses(h: &mut Harness, uri: &str, column: u32) -> Vec<(String, u64, u64)
     found
 }
 
-/// A library has a manifest of its own, and two programs list its folder as a source root. A project that does not list it stays out.
+/// A library with a manifest of its own.
+fn library(fixture: &ProjectFixture, name: &str) -> Fallible<String> {
+    let settings = format!("source_roots = [\".\"]\ndefault_namespace = \"{name}\"");
+    project(fixture, name, &settings, ("shared.osp", LIBRARY))
+}
+
+/// A program in `folder` that lists the library's folder, `lib`, as a source root.
+fn program(fixture: &ProjectFixture, folder: &str, lib: &str) -> Fallible<String> {
+    let settings = format!(
+        "source_roots = [\"{lib}\", \".\"]\ndefault_namespace = \"main\"\nentry = \"main.osp\""
+    );
+    project(fixture, folder, &settings, ("main.osp", PROGRAM))
+}
+
+/// Two programs list the library's folder as a source root. A project that does not list it stays out.
 #[tokio::test]
 async fn references_from_a_library_reach_every_program_built_on_it() -> Fallible<()> {
     let fixture = ProjectFixture::new("osp")?;
     std::fs::create_dir_all(fixture.root.join(".git"))?;
-    let library = project(
-        &fixture,
-        "lib",
-        "source_roots = [\".\"]\ndefault_namespace = \"lib\"",
-        ("shared.osp", LIBRARY),
-    )?;
-    let mut expected = vec![(library.clone(), 0, 3)];
-    for name in ["app", "examples/deep"] {
-        let lib = if name == "app" { "../lib" } else { "../../lib" };
-        let settings = format!(
-            "source_roots = [\"{lib}\", \".\"]\ndefault_namespace = \"main\"\nentry = \"main.osp\""
-        );
-        expected.push((
-            project(&fixture, name, &settings, ("main.osp", PROGRAM))?,
-            0,
-            18,
-        ));
-    }
-    let alone = "source_roots = [\".\"]\ndefault_namespace = \"alone\"";
-    let _alone = project(&fixture, "alone", alone, ("other.osp", LIBRARY))?;
-    expected.sort();
+    let shared = library(&fixture, "lib")?;
+    let _alone = library(&fixture, "alone")?;
+    let expected = [
+        (program(&fixture, "app", "../lib")?, 0, 18),
+        (program(&fixture, "examples/deep", "../../lib")?, 0, 18),
+        (shared.clone(), 0, 3),
+    ];
     let mut h = Harness::start();
-    drop(h.open_at(&library, LIBRARY).await);
-    assert_eq!(uses(&mut h, &library, 3).await, expected);
+    drop(h.open_at(&shared, LIBRARY).await);
+    assert_eq!(uses(&mut h, &shared, 3).await, expected);
     h.shutdown_and_exit().await;
     Ok(())
 }

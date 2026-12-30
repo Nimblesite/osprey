@@ -317,8 +317,7 @@ private theorem holds_range {buffer : Buffer} {queue : List Int64} (inv : Holds 
     from there, round the end, and so one of them too.
     If this is false: a put writes or a take reads outside the buffer's memory, a channel loses a value, hands one out twice, hands values out in another
     order than they were sent, overwrites a value that was not received yet, hands out a value
-    that was never sent, or refuses a value while it has room.
-    CONSTRUCTED, NOT YET PROVEN. -/
+    that was never sent, or refuses a value while it has room. CONSTRUCTED, NOT YET PROVEN. -/
 theorem channel_is_a_queue (capacity : Int64) (ok : 1 ≤ capacity.toInt ∧ capacity.toInt ≤ 2147483647) (cells : Int64 → Int64)
     (events : List Event) :
     answers (fresh capacity cells) events = queueAnswers capacity.toInt [] events ∧
