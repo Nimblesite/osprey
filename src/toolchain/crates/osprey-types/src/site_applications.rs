@@ -8,6 +8,7 @@
 //! and each specialization's bindings are queued and applied, in order, to the
 //! one site a lookup reads.
 
+use crate::mentions::{instantiated, reached, Mentions};
 use crate::ty::{Type, VarId};
 use std::collections::HashMap;
 use std::sync::Arc;
@@ -20,22 +21,40 @@ pub(crate) type Bindings = HashMap<VarId, Type>;
 pub struct SiteApplications {
     sites: Arc<HashMap<(u32, u32), Bindings>>,
     pending: Vec<Arc<Bindings>>,
+    /// Every use of the program, for the variables of its `let`s.
+    mentions: Arc<Mentions>,
 }
 
 impl SiteApplications {
-    /// The bindings at `site`, with every specialization applied in order.
+    /// The bindings at `site`, with every specialization applied in order,
+    /// and those of the `let`s that they settle.
     #[must_use]
     pub fn get(&self, site: &(u32, u32)) -> Option<Bindings> {
         self.sites.get(site).map(|bindings| {
-            self.pending
+            let own = self
+                .pending
                 .iter()
                 .fold(bindings.clone(), |current, applied| {
                     current
                         .into_iter()
                         .map(|(var, ty)| (var, crate::env::subst_vars(&ty, applied)))
                         .collect()
-                })
+                });
+            self.settled(&own)
         })
+    }
+
+    /// `bindings` with the variables of the `let`s that they settle.
+    pub(crate) fn settled(&self, bindings: &Bindings) -> Bindings {
+        instantiated(bindings, &self.mentions)
+    }
+
+    /// The same sites in a program whose uses are `mentions`.
+    pub(crate) fn among(self, mentions: Mentions) -> Self {
+        Self {
+            mentions: Arc::new(mentions),
+            ..self
+        }
     }
 
     /// Records a site's bindings. Elaboration does this before any
@@ -44,15 +63,28 @@ impl SiteApplications {
         drop(Arc::make_mut(&mut self.sites).insert(site, bindings));
     }
 
-    /// The same sites, read under `bindings` after every earlier specialization.
+    /// The same sites, read under `bindings` after every earlier
+    /// specialization: a call inside a call of the same function has its own.
     #[must_use]
     pub(crate) fn specialized(&self, bindings: &Bindings) -> Self {
-        let mut pending = self.pending.clone();
-        pending.push(Arc::new(bindings.clone()));
+        let reached = Arc::new(reached(bindings, &self.mentions));
+        let outer = self.pending.iter().map(|outer| without(outer, &reached));
+        let pending = outer.chain([Arc::clone(&reached)]).collect();
         Self {
             sites: Arc::clone(&self.sites),
             pending,
+            mentions: Arc::clone(&self.mentions),
         }
+    }
+}
+
+/// `outer` but for the variables that `inner` binds again.
+fn without(outer: &Arc<Bindings>, inner: &Bindings) -> Arc<Bindings> {
+    if outer.keys().any(|var| inner.contains_key(var)) {
+        let kept = outer.iter().filter(|(var, _)| !inner.contains_key(var));
+        Arc::new(kept.map(|(var, ty)| (*var, ty.clone())).collect())
+    } else {
+        Arc::clone(outer)
     }
 }
 
@@ -61,6 +93,7 @@ impl FromIterator<((u32, u32), Bindings)> for SiteApplications {
         Self {
             sites: Arc::new(sites.into_iter().collect()),
             pending: Vec::new(),
+            mentions: Arc::default(),
         }
     }
 }

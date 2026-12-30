@@ -115,13 +115,20 @@ fn a_use_inside_a_generic_function_never_pins_the_lambda() {
     );
 }
 
+/// What each call binds in the body that it instantiates.
+fn instances(types: &crate::info::ProgramTypes) -> Vec<crate::site_applications::Bindings> {
+    let calls = types.call_bindings.values();
+    calls.map(|call| types.applications.settled(call)).collect()
+}
+
 /// The types of the lambda `same` in each instance of `both`, whose body is `calls`.
 fn types_of_same(calls: &str) -> std::collections::BTreeSet<String> {
     let types = published(&format!(
         "fn both(a) = {{\n    let same = fn(x) => x\n    \"{calls}\"\n}}\nprint(both(\"w\"))\n"
     ));
-    let instances = types.call_bindings.values();
+    let instances = instances(&types);
     instances
+        .iter()
         .map(|call| types.specialized(call, Some("both")))
         .flat_map(|types| site_types(&types.lambdas, (2, 15)))
         .collect()
@@ -163,7 +170,7 @@ fn a_call_leaves_the_variables_of_other_functions_to_their_own_calls() {
         own_variable(&types, "through"),
     );
     let binds = |var, to: &str, also| {
-        let calls = types.call_bindings.values();
+        let calls = instances(&types).into_iter();
         calls
             .filter(|call| call.get(&var).is_some_and(|ty| ty.to_string() == to))
             .any(|call| call.contains_key(&also))

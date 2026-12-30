@@ -10,10 +10,11 @@ pub(super) fn resolved_instantiations(
     checker: &mut Checker,
 ) -> HashMap<usize, HashMap<VarId, Type>> {
     let substitutions = crate::applications::resolved_sites(checker);
-    let mentions = crate::applications::Mentions::of(&substitutions, &checker.let_vars);
+    let mentions =
+        crate::mentions::Mentions::of(&substitutions, &checker.let_vars, &HashSet::new());
     substitutions
         .iter()
-        .map(|(site, bindings)| (*site, crate::applications::expanded(bindings, &mentions)))
+        .map(|(site, bindings)| (*site, crate::mentions::expanded(bindings, &mentions)))
         .collect()
 }
 /// Preserve open as well as closed argument types for handler refinement.

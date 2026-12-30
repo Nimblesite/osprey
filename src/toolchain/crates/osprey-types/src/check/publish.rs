@@ -128,10 +128,10 @@ pub(super) fn publish_program(
     applications: bool,
 ) -> crate::info::ProgramTypes {
     use crate::info::ProgramTypes;
-    let call_bindings = if applications {
+    let (call_bindings, uses) = if applications {
         crate::applications::collect(program, &mut checker)
     } else {
-        HashMap::new()
+        Default::default()
     };
 
     let functions = resolved_signatures(&mut checker, |ctx, ty| ctx.apply(ty));
@@ -200,19 +200,7 @@ pub(super) fn publish_program(
         handler_ops: handler_ops.into(),
         capabilities: published_capabilities(&checker).into(),
         call_bindings: Arc::new(call_bindings),
-        applications: checker
-            .application_tys
-            .iter()
-            .map(|(position, bindings)| {
-                (
-                    (position.line, position.column),
-                    bindings
-                        .iter()
-                        .map(|(var, ty)| (*var, checker.ctx.apply(ty)))
-                        .collect(),
-                )
-            })
-            .collect(),
+        applications: publish_applications(&mut checker).among(uses),
         declared_params: checker
             .fn_typarams
             .iter()
@@ -229,6 +217,19 @@ pub(super) fn publish_program(
             .into(),
     }
 }
+/// The types that each explicit application writes.
+fn publish_applications(checker: &mut Checker) -> crate::SiteApplications {
+    let ctx = &mut checker.ctx;
+    checker
+        .application_tys
+        .iter()
+        .map(|(position, bindings)| {
+            let types = bindings.iter().map(|(var, ty)| (*var, ctx.apply(ty)));
+            ((position.line, position.column), types.collect())
+        })
+        .collect()
+}
+
 pub(super) fn publish_obligations(checker: &mut Checker) -> HashMap<String, Vec<(String, Type)>> {
     checker
         .scheme_obligations
