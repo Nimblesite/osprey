@@ -34,7 +34,7 @@
 - 🚦 `make _test_mutantkit` then lists them all as proofs that count. CI is red unless the verdict refuses each by name, for its own reason. A fake that nobody judged is red.
 - 🔄 **[PROOF-GUARD-LATEST]** Every run looks up the newest MutantKit release and checks its SHA-256. Only released archives count, never its source. The log names version and commit. No lookup, no archive for the machine, or a release older than 0.5.0: red.
 - The same check runs with a MutantKit that passes everything, one that crashes, one that says nothing, none at all, and no proofs: red each time.
-- ⛔ **KNOWN GAP:** MutantKit passes a proof that only repeats the code. Every run says so in a warning and never counts it as caught. Only the [two signers](#two-signatures-proof-guard-signed) stop it.
+- 🪞 A proof that only repeats the code breaks with every break, so MutantKit passes it and says `restates`. The verdict refuses it for that ([PROOF-GUARD-RESTATES](#two-signatures-proof-guard-signed)). MutantKit misses one that takes arithmetic to see: the [two signers](#two-signatures-proof-guard-signed) look for it.
 - When code changed, the required `CI` check is red if the jobs on the proofs were skipped.
 - 🔒 **[RELEASE-PROVEN]** The first job of `release.yml` stops the release unless this check passed in CI on the code that the tag names, however the tag got there ([`tag-release.py`](../../../scripts/ci/tag-release.py)).
 
@@ -186,7 +186,7 @@ A theorem counts only with two lines in [`signatures.txt`](../../../scripts/proo
 - **Reader [PROOF-GUARD-READER]:** a claim about a text that the code writes, such as a line of IR, says what a library reads in it. The signer vouches for that reader: a change to it, or to anything of ours that it stands on, voids the signature. It holds the same `machine: <hash>`, of these files. Without one it is good only until the pull request that brought it merges.
 - **Proves, valid [PROOF-GUARD-COMMENT]:** the signer's own words, or void: the link to the code, the falsifying break, the junk it catches.
 - Every run reapplies both breaks: the answer changes and the theorem turns false. Not compiling shows nothing.
-- **[PROOF-GUARD-RESTATES]** Closed by unfolding alone → both signatures end `| adds: <what it says beyond the code>`.
+- **[PROOF-GUARD-RESTATES]** Closed by unfolding alone → it doesn't count, whoever signs it. It may stay as a private step.
 - `# refused:` removes a theorem for good. Its function is unproven.
 - **Taking a signed theorem out:** two agents signed it, so two agents take it out. Its lines go, and each of the two commits a line of their own: `# withdrawn: <theorem>: <why, eight different words or more>`. Without that, CI fails, whether a comment, `private`, the manifest or a deletion took it out, and also when it was signed on the branch only.
 - A session id is only a claim. The breaks carry the weight.

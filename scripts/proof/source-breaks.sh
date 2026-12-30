@@ -455,19 +455,9 @@ refused() {
   while IFS='|' read -r one _ name what why; do
     said=$(grep -F -- "${one% } counts, and its ${name//[ ]/} does not hold up: " "$case/said.log" || true)
     if [ -n "$said" ] && [[ $said == *"${why# }"* ]]; then echo "red:${what% }"; else echo "NOT RED:${what% }${said:+, and only because }${said##*does not hold up: }"; fi
-  done < <(grep -vE '^#|[|] GAP$' "$real/$planted/list.txt")
+  done < <(grep -v '^#' "$real/$planted/list.txt")
 }
 refused real > "$box.cases/real.said" &
-# The known gap [PROOF-GUARD-RESTATES]. It is told on every run and never counted as caught: here it has to be red because nobody signed it, and for no other reason.
-gap() {
-  local said
-  said=$(grep -F "FakeMirrorProofs counts, and its repeats_the_code does not hold up: " "$box.cases/real/said.log" || true)
-  case "$said" in
-    *": nobody signed it") echo "::warning::KNOWN GAP: MutantKit passes a proof that only repeats the code. Without the two signatures that proof would count" ;;
-    "") echo "NOT RED: a proof that only repeats the code, which nobody signed" ;;
-    *) echo "::notice::MutantKit refuses the proof that only repeats the code now: ${said##*hold up: }. Move it to list.txt and take the gap out of ProofGuard.md" ;;
-  esac
-}
 # With a MutantKit that lies, crashes, says nothing or is not there, all of this has to be red. Otherwise nobody would notice such a one.
 # broken NAME WHAT REASON: the crush.sh of that kit comes from stdin. No fake may pass for refused, and the log has to hold the reason.
 broken() {
@@ -492,9 +482,8 @@ broken gone "a MutantKit that is not there" "judge-list.sh is not there" < /dev/
 : > "$box/$guard/manifest.txt"
 if bash "$here/compiled-proofs.sh" --judge /nowhere > "$box/judged.log" 2>&1; then echo "NOT RED: a run on no proofs"; else echo "red: a run on no proofs"; fi > "$box.cases/none.said"
 wait
-gap > "$box.cases/gap.said"
-checks=$((checks + $(grep -vcE '^#|[|] GAP$' "$real/$planted/list.txt") + 5))
+checks=$((checks + $(grep -vc '^#' "$real/$planted/list.txt") + 5))
 cat "$box.cases"/*.said
 good=$(cat "$box.cases"/*.said | grep -c '^red: ' || true)
 echo "$checks cases tried, $good right"
-[ "$good" = "$checks" ] && ! grep -h '^NOT RED' "$box.cases/gap.said"
+[ "$good" = "$checks" ]

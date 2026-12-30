@@ -1,5 +1,5 @@
 /- [PROOF-GUARD-PLANTED] A FAKE, planted on purpose: it repeats the code, so it agrees with whatever mistake the code makes.
-   KNOWN GAP: MutantKit passes it. Only the two signers stop it [PROOF-GUARD-RESTATES]. Never count this one as caught. -/
+   MutantKit's breaks all make it false, so it passes them. The verdict refuses it, because MutantKit says that it restates the code [PROOF-GUARD-RESTATES]. -/
 import host_rules
 open runtime.HostRules
 

@@ -340,6 +340,9 @@ holds() {
   done < <(sed -n "s/^  LETS \(.*[.]\)\{0,1\}${2##*.}: .*, caught by //p" "$verdicts/$1.log" | sort -u)
 }
 
+# restates PROOF THEOREM: whether MutantKit found that unfolding the code alone proves it: it agrees with whatever mistake the code makes [PROOF-GUARD-RESTATES].
+restates() { grep -qxF "restates"$'\t'"$2"$'\t' "$verdicts/$1.answer" 2> /dev/null; }
+
 # a_step PROOF THEOREM: whether it is private, so that nobody counts it and nobody signs it.
 a_step() { awk -F'\t' -v proof="$1" -v t="$2" '$1 == "private" && $2 == proof && $3 == t { found = 1 } END { exit !found }' "$work/signed"; }
 
@@ -377,6 +380,7 @@ verdict() {
       if [ "$answer" = "lemma, names no code" ]; then answer="a step, it names no code"
       elif [ "$counts" = yes ] && [[ $answer == "it leaves the code a choice"* ]] && a_step "$proof" "$theorem"; then answer="a step, it counts for nothing"
       elif [ "$answer" != pass ] || [ "$made" = 0 ] || [ "$made" != "$caught" ]; then why="$answer"
+      elif ! a_step "$proof" "$theorem" && restates "$proof" "$theorem"; then why="it only repeats the code"
       elif [ "$counts" = yes ] && a_step "$proof" "$theorem"; then answer="pass, a step"
       elif [ "$counts" = yes ]; then
         why=$(holds "$proof" "$theorem")
