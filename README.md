@@ -13,7 +13,7 @@
     <tr><td><b><a href="https://github.com/Nimblesite/osprey">osprey</a></b> (you are here)</td><td>The language, compiler, runtime, language server, editor extensions and website</td><td><a href="https://www.ospreylang.dev/">ospreylang.dev</a></td></tr>
     <tr><td><b><a href="https://github.com/Nimblesite/osprey-native">osprey-native</a></b></td><td>One Osprey app, drawn with SwiftUI, WinUI, Android widgets or in the browser</td><td><a href="https://ospreynative.dev/">ospreynative.dev</a></td></tr>
     <tr><td><b><a href="https://github.com/Nimblesite/osprey-packages">osprey-packages</a></b></td><td>The package registry and package manager</td><td><a href="https://packages.ospreylang.dev/">packages.ospreylang.dev</a></td></tr>
-    <tr><td><b><a href="https://github.com/Nimblesite/osprey-examples">osprey-examples</a></b></td><td>Showcase apps and the AST map, built against each release</td><td>&mdash;</td></tr>
+    <tr><td><b><a href="https://github.com/Nimblesite/osprey-examples">osprey-examples</a></b></td><td>Complete example programs, tested against every compiler change</td><td><a href="https://www.ospreylang.dev/docs/examples/">Examples</a></td></tr>
     <tr><td><b><a href="https://github.com/Nimblesite/osprey-ai">osprey-ai</a></b></td><td>Python-flavor AI/ML packages, GPT-2 and the local coding model</td><td>&mdash;</td></tr>
     <tr><td><b><a href="https://github.com/Nimblesite/flosprey">flosprey</a></b></td><td>A port of the Flutter™ framework in Dart flavor, and the apps that run on it</td><td><a href="https://flosprey.dev/">flosprey.dev</a></td></tr>
     <tr><td><b><a href="https://github.com/Nimblesite/perception">perception</a></b></td><td>A music studio written in Osprey</td><td><a href="https://perceptionsynth.studio/">perceptionsynth.studio</a></td></tr>
@@ -28,6 +28,23 @@ Osprey is uncompromising: **safe, elegant and fast**, with no trade between them
 Write the logic once and the compiler checks all of it. Handlers decide where it runs: SwiftUI or WinUI, CPU or GPU, the real disk or a test.
 
 Osprey is actively evolving. Try it on your own projects and see how it fits your work.
+
+## Examples
+
+Complete programs to read and run, in **[osprey-examples](https://github.com/Nimblesite/osprey-examples)**:
+
+| Example | What it shows |
+| --- | --- |
+| [Clean Architecture to-do](https://github.com/Nimblesite/osprey-examples/tree/main/src/osprey/examples/cleanarch_todo) | A to-do API where effects and handlers replace the request pipeline |
+| [Git CMS](https://github.com/Nimblesite/osprey-examples/tree/main/src/osprey/examples/cms) | A CMS whose only database is a git repository, in TypeScript flavor |
+| [Talon Bank server](https://github.com/Nimblesite/osprey-examples/tree/main/src/osprey/examples/talon/backend) | A SQLite ledger behind effect handlers, answering a JSON API |
+| [Effect handlers](https://github.com/Nimblesite/osprey-examples/tree/main/src/osprey/examples/handlers) | The same programs in Osprey, Koka, OCaml, Eff and Effekt |
+| [Graphics scenes](https://github.com/Nimblesite/osprey-examples/tree/main/src/osprey/examples/graphics) | Real-time scenes on Metal and Direct3D 12 |
+| [iPhone counter](https://github.com/Nimblesite/osprey-examples/tree/main/src/osprey/examples/ios) | SwiftUI over Osprey logic |
+| [Tensor backends](https://github.com/Nimblesite/osprey-examples/tree/main/src/osprey/examples/tensor_backends) | One effect, answered on the CPU or the GPU |
+| [TUI API browser](https://github.com/Nimblesite/osprey-examples/tree/main/src/osprey/examples/tui) | A terminal browser over the live GitHub API |
+
+[Every example](https://github.com/Nimblesite/osprey-examples#readme), including stateful HTTP, mixed syntax flavors, the AST map and profiling.
 
 ## A whole Flutter framework app, compiled by Osprey
 
@@ -110,7 +127,8 @@ See the [installation guide](https://www.ospreylang.dev/docs/installation/) for 
 
 | Start here | What you will find |
 | --- | --- |
-| [src/osprey/examples/](src/osprey/examples/README.md) | Runnable programs: disciplines, proofs, the Python and Wasm targets, the test inventory, and programs the compiler must reject. Apps live in the split repositories above |
+| [osprey-examples](https://github.com/Nimblesite/osprey-examples) | Complete example programs. Start here to learn from working code |
+| [src/osprey/examples/](src/osprey/examples/README.md) | Programs the compiler's own tests use: disciplines, proofs, the Python and Wasm targets, the test inventory, and programs the compiler must reject. Apps live in the split repositories above |
 | [src/toolchain/crates/](src/toolchain/crates) | Rust compiler, type checker, code generation, formatter, language server and debugger |
 | [src/osprey/packages/](src/osprey/packages/README.md) | Osprey libraries in every syntax flavor |
 | [src/toolchain/compiler/runtime/](src/toolchain/compiler/runtime) | C runtime and GPU adapters |

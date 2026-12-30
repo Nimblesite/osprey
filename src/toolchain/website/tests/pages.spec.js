@@ -299,7 +299,7 @@ test.describe("mobile interactions", () => {
       await page.locator("#mobile-menu-toggle").click();
       await page.locator("#site-navigation").evaluate(el => Promise.all(el.getAnimations().map(a => a.finished)));
       const controls = page.locator("#site-navigation > li > a");
-      await expect(controls).toHaveText(["Docs", "Playground", "Blog", "GitHub"]);
+      await expect(controls).toHaveText(["Docs", "Examples", "Playground", "Blog", "GitHub"]);
       await expectNavigationFits(controls);
       const rows = await controls.evaluateAll(links => links.map(link => ({
         ...link.getBoundingClientRect().toJSON(), icon: link.querySelector("svg").getBoundingClientRect().x,

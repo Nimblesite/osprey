@@ -10,6 +10,7 @@ Osprey is uncompromising: **safe, elegant and fast**, with no trade between them
 
 - **[Install Osprey](/docs/installation/)** on macOS, Linux or Windows, or **[try the Playground](/playground/)** to write and run Osprey online with no install.
 - **[Build your first app](/docs/my-first-app/)**: a native tool that reads, validates and writes a JSON file.
+- **[Examples](/docs/examples/)**: complete programs to read and run, from a bank server to GPU graphics.
 - **[Tutorials](/docs/tutorials/)**: real programs, on video.
 - **[For AI agents](/docs/for-ai/)**: rules, commands and an index of the platform.
 

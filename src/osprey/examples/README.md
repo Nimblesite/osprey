@@ -2,10 +2,12 @@
 
 The showcase examples live in **[osprey-examples](https://github.com/Nimblesite/osprey-examples)**: the AST map, the Clean Architecture to-do port, the Git CMS, Talon Bank's server, the effect handlers beside Koka and OCaml, the graphics scenes, the iPhone counter, the tensor backends, the four-flavor project, the stateful HTTP server, the TUI API browser and the profiling programs. They build with the released compiler, and `make split-canaries` runs every one of their checks against this build before a change merges ([EXAMPLES-CANARY]). The compiler, formatter and language server tests that read them use the clone `make _checkout_examples` puts in `target/downstream/osprey-examples`.
 
-What stays here is what the compiler's own tests read:
+What stays here is what the compiler's own tests read. Two showcase examples also keep a copy here, so a break shows up without a clone ([EXAMPLES-CANARY-IN-REPO]); read them in osprey-examples:
 
 | Folder | What it is |
 | --- | --- |
+| [`handlers/`](handlers/README.md) | In-repo copy of the [effect handlers](https://github.com/Nimblesite/osprey-examples/tree/main/src/osprey/examples/handlers) |
+| [`cleanarch_todo/`](cleanarch_todo/README.md) | In-repo copy of the [Clean Architecture to-do](https://github.com/Nimblesite/osprey-examples/tree/main/src/osprey/examples/cleanarch_todo) |
 | [`failscompilation/`](failscompilation) | Programs the compiler must reject, each with its expected diagnostic |
 | [`proof/`](proof) | The proof kernel's corpora and the emitted-IR proof coverage |
 | [`disciplines/`](disciplines) | Discipline programs the checker holds to their rules |

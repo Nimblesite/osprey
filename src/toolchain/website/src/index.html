@@ -82,6 +82,18 @@ scoop install osprey</code></pre></div>
   </div>
 </section>
 
+<section class="section effect-story" id="examples" aria-labelledby="examples-title">
+  <div class="container">
+    <div class="section-heading"><p class="home-eyebrow">Examples</p><h2 id="examples-title">Complete programs.<br><span class="muted-heading">Read them, run them.</span></h2><p>Each one shows something the others do not, and each is tested against every change to Osprey.</p></div>
+    <div class="language-grid">
+      {%- for example in examples.programs %}{% if example.home %}
+      <article><h3>{{ example.name }}</h3><p>{{ example.shows }} <a href="{{ examples.tree }}/{{ example.path }}">Source ↗</a></p></article>
+      {%- endif %}{% endfor %}
+    </div>
+    <div class="community-actions"><a class="btn btn-primary" href="/docs/examples/">See every example <span aria-hidden="true">→</span></a><a class="text-link" href="https://github.com/Nimblesite/osprey-examples">Get the source <span aria-hidden="true">↗</span></a></div>
+  </div>
+</section>
+
 <section class="section effect-story" id="wonderous" aria-labelledby="wonderous-title">
   <div class="container">
     <div class="section-heading"><p class="home-eyebrow">Flosprey</p><h2 id="wonderous-title">A whole Flutter™ framework app.<br><span class="muted-heading">Compiled by Osprey.</span></h2></div>

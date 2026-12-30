@@ -59,7 +59,7 @@ Vigil reviews a Mac for signs of spyware: hidden startup paths in launch definit
 Osprey's HTTP and WebSocket servers run on fibers. Storage and the network sit behind effects, so a test swaps the real database for a fake one.
 
 - [Express on Osprey](/docs/tutorials/express-typescript/): Express applications in TypeScript flavor, compiled to a native binary.
-- Examples: [stateful HTTP](https://github.com/Nimblesite/osprey-examples/tree/main/src/osprey/examples/statefulhttp), [TUI API browser](https://github.com/Nimblesite/osprey-examples/tree/main/src/osprey/examples/tui) and [Talon Bank's server](https://github.com/Nimblesite/osprey-examples/tree/main/src/osprey/examples/talon/backend).
+- [Examples](/docs/examples/), with source: [Git CMS](https://github.com/Nimblesite/osprey-examples/tree/main/src/osprey/examples/cms), [Clean Architecture to-do](https://github.com/Nimblesite/osprey-examples/tree/main/src/osprey/examples/cleanarch_todo), [stateful HTTP](https://github.com/Nimblesite/osprey-examples/tree/main/src/osprey/examples/statefulhttp), [TUI API browser](https://github.com/Nimblesite/osprey-examples/tree/main/src/osprey/examples/tui) and [Talon Bank's server](https://github.com/Nimblesite/osprey-examples/tree/main/src/osprey/examples/talon/backend).
 
 ## AI and machine learning
 

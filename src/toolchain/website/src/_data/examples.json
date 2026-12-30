@@ -1,0 +1,17 @@
+{
+  "tree": "https://github.com/Nimblesite/osprey-examples/tree/main/src/osprey/examples",
+  "programs": [
+    { "name": "Clean Architecture to-do", "path": "cleanarch_todo", "home": true, "shows": "A to-do API ported from a popular C# template. Effects and handlers do the work of its request pipeline, with retries and what-if replays." },
+    { "name": "Git CMS", "path": "cms", "home": true, "shows": "A content management system whose only database is a git repository, in TypeScript flavor on @osprey/express." },
+    { "name": "Talon Bank server", "path": "talon/backend", "home": true, "shows": "A bank ledger in SQLite behind effect handlers, with auditing and metrics, answering a JSON API." },
+    { "name": "Effect handlers", "path": "handlers", "home": true, "shows": "The same handler programs in Osprey, Koka, OCaml, Eff and Effekt, side by side." },
+    { "name": "Graphics scenes", "path": "graphics", "home": true, "shows": "Three real-time scenes: Osprey computes the motion, Metal or Direct3D 12 shades the pixels." },
+    { "name": "TUI API browser", "path": "tui", "home": true, "shows": "A terminal browser over the live GitHub API, where every side effect is an effect a test can replace." },
+    { "name": "iPhone counter", "path": "ios", "shows": "A SwiftUI app over Osprey logic, through a generated C header." },
+    { "name": "Stateful HTTP", "path": "statefulhttp", "shows": "An API server and its terminal client, with each layer's state owned by that layer's handler." },
+    { "name": "Tensor backends", "path": "tensor_backends", "shows": "One Tensor effect, answered with lists on the CPU or buffers on the GPU, in Default and Python flavor." },
+    { "name": "Flavors in one project", "path": "projects/four_flavors", "shows": "One project whose TypeScript, Default, ML and Python flavor modules import each other." },
+    { "name": "AST map", "path": "ast_map", "shows": "Osprey's syntax tree beside those of Python, TypeScript, C# and Rust, read from each compiler by an Osprey program." },
+    { "name": "Profiling", "path": "profiling", "shows": "The two programs in the profiling guide: a CPU hot spot and a memory leak check." }
+  ]
+}

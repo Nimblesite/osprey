@@ -197,7 +197,7 @@ for (const width of [1440, 390]) {
     if (width < 900) await page.locator("#mobile-menu-toggle").click();
     const nav = page.locator("#site-navigation");
     await expect(nav.locator("summary", { hasText: "Tools" })).toHaveCount(0);
-    for (const [label, url] of [["Playground", "/playground/"], ["Blog", "/blog/"], ["GitHub", "https://github.com/Nimblesite/osprey"]]) {
+    for (const [label, url] of [["Examples", "/docs/examples/"], ["Playground", "/playground/"], ["Blog", "/blog/"], ["GitHub", "https://github.com/Nimblesite/osprey"]]) {
       const link = nav.locator(":scope > li > a", { hasText: label });
       await expect(link).toBeVisible();
       await expect(link).toHaveAttribute("href", url);
@@ -247,6 +247,35 @@ test("the homepage features Osprey Native, Osprey Packages and Perception after 
     await expect(products).toContainText(phrase);
   }
   await expect(products.locator('a[href="/blog/2026-12-06-splitting-osprey-into-four-repositories/"]')).toBeVisible();
+});
+
+// The example folders are read from osprey-examples' own clone when `make _checkout_examples` has put one here,
+// so a renamed or deleted example fails instead of leaving a dead link.
+test("the homepage shows six osprey-examples programs and links each to its folder [EXAMPLES-CANARY]", async ({ page }) => {
+  const { tree, programs } = require("../src/_data/examples.json");
+  expect(tree).toBe("https://github.com/Nimblesite/osprey-examples/tree/main/src/osprey/examples");
+  const clone = path.resolve(__dirname, "../../../../target/downstream/osprey-examples/src/osprey/examples");
+  if (fs.existsSync(clone)) for (const { path: folder } of programs) expect(fs.existsSync(path.join(clone, folder)), folder).toBe(true);
+  await page.goto("/");
+  await expect(page.locator(".home > section").nth(4)).toHaveId("examples");
+  const section = page.locator("section#examples");
+  await expect(section.locator("article h3")).toHaveText(["Clean Architecture to-do", "Git CMS", "Talon Bank server", "Effect handlers", "Graphics scenes", "TUI API browser"]);
+  for (const folder of ["cleanarch_todo", "cms", "talon/backend", "handlers", "graphics", "tui"]) await expect(section.locator(`article a[href="${tree}/${folder}"]`), folder).toBeVisible();
+  await expect(section.getByRole("link", { name: "Get the source" })).toHaveAttribute("href", "https://github.com/Nimblesite/osprey-examples");
+});
+
+test("the examples page lists every osprey-examples program under the menu's Examples entry [EXAMPLES-CANARY]", async ({ page }) => {
+  const { tree, programs } = require("../src/_data/examples.json");
+  await page.goto("/");
+  await page.locator("section#examples").getByRole("link", { name: "See every example" }).click();
+  await expect(page).toHaveURL(/\/docs\/examples\/$/);
+  await expect(page.locator("#site-navigation a.active")).toHaveText("Examples");
+  const rows = page.locator("article table tbody tr");
+  await expect(rows).toHaveCount(12);
+  for (const [index, program] of programs.entries()) {
+    await expect(rows.nth(index).getByRole("link", { name: program.name, exact: true })).toHaveAttribute("href", `${tree}/${program.path}`);
+    await expect(rows.nth(index)).toContainText(program.shows);
+  }
 });
 
 test("the homepage presents Osprey Native in one panel with the showcase film and the phone captures", async ({ page }) => {
