@@ -229,9 +229,13 @@ fn call_variance_error(node: Node<'_>, src: &[u8]) -> Option<SyntaxError> {
         return None;
     }
     let args = node.child_by_field_name("type_arguments")?;
-    let list = args.named_child(0)?;
+    let list = crate::nodes::first(args)?;
     let marker = list.child_by_field_name("variance")?;
-    let argument = marker.next_named_sibling()?.utf8_text(src).ok()?;
+    let argument = crate::nodes::children(list)
+        .into_iter()
+        .find(|child| child.start_byte() > marker.start_byte())?
+        .utf8_text(src)
+        .ok()?;
     let callee = node.child_by_field_name("callee")?.utf8_text(src).ok()?;
     Some(SyntaxError {
         message: format!(
@@ -269,12 +273,10 @@ fn mixed_argument_list_error(node: Node<'_>, src: &[u8]) -> Option<SyntaxError> 
             position: position_from_point(nal.start_position()),
         });
     }
-    let ok = nal.named_child_count() == 1
-        && nal
-            .named_child(0)
-            .and_then(|n| n.child_by_field_name("name"))
-            .and_then(|n| n.utf8_text(src).ok())
-            == Some("deadline");
+    let ok = matches!(crate::nodes::children(nal).as_slice(), [only] if only
+        .child_by_field_name("name")
+        .and_then(|name| name.utf8_text(src).ok())
+        == Some("deadline"));
     (!ok).then(|| SyntaxError {
         message: "Use `deadline:` to give `httpListen` a per-request time budget.".to_owned(),
         position: position_from_point(nal.start_position()),

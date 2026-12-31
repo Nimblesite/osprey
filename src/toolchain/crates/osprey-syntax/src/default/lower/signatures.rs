@@ -97,7 +97,7 @@ impl Lowerer<'_> {
             .map(|node| self.text(node));
         let refs = self.descendants_of_kind(effects, "effect_ref");
         if tail.is_none()
-            && !self.text(effects).contains('[')
+            && !crate::nodes::has_token(effects, "[")
             && let [effect] = refs.as_slice()
         {
             let name = self.field_text(*effect, "name");
@@ -164,7 +164,7 @@ impl Lowerer<'_> {
                     position: Some(self.pos(node)),
                 }
             }
-            _ => TypeExpr::named(self.text(node)),
+            _ => TypeExpr::named(crate::nodes::code(node, self.src)),
         }
     }
 

@@ -26,7 +26,7 @@ fn rejection(statement: Node<'_>) -> Option<&'static str> {
 /// The expression under its `expression` / `primary_expression` wrappers.
 fn innermost(mut node: Node<'_>) -> Option<Node<'_>> {
     while matches!(node.kind(), "expression" | "primary_expression") {
-        node = node.named_child(0)?;
+        node = crate::nodes::first(node)?;
     }
     Some(node)
 }

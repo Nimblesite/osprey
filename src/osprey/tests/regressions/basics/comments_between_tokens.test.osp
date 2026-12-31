@@ -1,0 +1,44 @@
+// A comment may stand between any two tokens and says nothing to the program (#1026).
+type Slot = Empty | Held(int, // the label
+    string) | Many { items: List< // of ints
+    int> }
+
+fn label(slot: Slot) -> string = match slot {
+    Empty => "empty"
+    Held(_, text) => text
+    Many { items } => "${items.length()}"
+}
+
+fn sign(n: int) -> string = match n {
+    - // the sign stands apart
+    1 => "minus one"
+    _ => ( // the rest
+        "other")
+}
+
+fn apply(f) = f(20)
+
+fn used() = {
+    use x <- ( // the callback follows
+        apply())
+    wrapAdd(x, 1)
+}
+
+test("a comment between tokens changes nothing", fn() => {
+    let four = ( // four
+        4)
+    let chosen = if ( // is it?
+        1 < 2) { "yes" } else { "no" }
+    let twice = |x| => ( // as given
+        wrapMul(x, 2))
+    checkAll("values", [
+        four == 4,
+        chosen == "yes",
+        twice(four) == 8,
+        sign(-1) == "minus one",
+        sign(1) == "other",
+        label(Held(1, "held")) == "held",
+        label(Many { items: [1, 2] }) == "2",
+        used() == 21
+    ])
+})

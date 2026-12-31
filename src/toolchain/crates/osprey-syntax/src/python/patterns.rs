@@ -136,9 +136,8 @@ impl Lowerer<'_> {
         let mut fields = Vec::new();
         let mut sub_patterns = Vec::new();
         for child in children(node).into_iter().skip(1) {
-            if let Some(inner) = child
-                .named_child(0)
-                .filter(|inner| inner.kind() == "keyword_pattern")
+            if let Some(inner) =
+                crate::nodes::first(child).filter(|inner| inner.kind() == "keyword_pattern")
             {
                 let (field, binder) = self.field_pattern(inner)?;
                 if fields.contains(&field) {
@@ -196,7 +195,7 @@ impl Lowerer<'_> {
             let inner = Self::first(child).unwrap_or(child);
             if inner.kind() == "splat_pattern" {
                 // The grammar gives `_` no node of its own, because it names nothing.
-                rest = Some(match inner.named_child(0) {
+                rest = Some(match crate::nodes::first(inner) {
                     Some(name) => {
                         self.bind(name, false)?;
                         self.pattern_binding(name);

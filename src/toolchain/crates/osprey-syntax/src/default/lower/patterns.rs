@@ -9,9 +9,7 @@ impl Lowerer<'_> {
     pub(crate) fn lower_pattern(&self, node: Node<'_>) -> Pattern {
         match node.kind() {
             "pattern" => {
-                let mut cursor = node.walk();
-                let mut children = node.named_children(&mut cursor);
-                if let Some(inner) = children.find(|child| !child.is_extra()) {
+                if let Some(inner) = self.first_named(node) {
                     return self.lower_pattern_inner(node, inner);
                 }
                 // bare `_` wildcard has no named child
@@ -113,7 +111,7 @@ impl Lowerer<'_> {
     /// ([PATTERN-STRUCTURAL]). `..` is an anonymous token, invisible to the
     /// named-children traversal the other helpers use.
     fn has_row_rest(pat: Node<'_>) -> bool {
-        (0..pat.child_count()).any(|i| pat.child(i).is_some_and(|c| c.kind() == ".."))
+        crate::nodes::has_token(pat, "..")
     }
 
     /// Build a [`Pattern::List`] from a `list_pattern` node: the `element` fields

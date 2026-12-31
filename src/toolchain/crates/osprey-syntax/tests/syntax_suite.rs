@@ -5,6 +5,8 @@ mod typescript_common;
 
 #[path = "syntax_suite/closing_runs.rs"]
 mod closing_runs;
+#[path = "syntax_suite/comments_anywhere.rs"]
+mod comments_anywhere;
 #[path = "syntax_suite/handler_syntax.rs"]
 mod handler_syntax;
 #[path = "syntax_suite/interpolation_errors.rs"]

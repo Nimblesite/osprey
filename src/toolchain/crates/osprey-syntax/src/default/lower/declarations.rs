@@ -276,7 +276,7 @@ impl Lowerer<'_> {
         let payload = variant.child_by_field_name("positional")?;
         Some((
             self.field_text(variant, "name"),
-            payload.named_child_count(),
+            crate::nodes::children(payload).len(),
         ))
     }
 
@@ -284,12 +284,12 @@ impl Lowerer<'_> {
     /// index names because they have no source spelling
     /// ([TYPE-UNION-POSITIONAL]).
     fn lower_positional_payload(&self, node: Node<'_>) -> Vec<TypeField> {
-        let mut cursor = node.walk();
-        node.named_children(&mut cursor)
+        crate::nodes::children(node)
+            .into_iter()
             .enumerate()
             .map(|(slot, ty)| TypeField {
                 name: osprey_ast::positional_field_name(slot),
-                ty: self.text(ty),
+                ty: crate::nodes::code(ty, self.src),
                 constraint: None,
                 effects: None,
             })
@@ -306,7 +306,7 @@ impl Lowerer<'_> {
                 // type to `fn` and a generic to its constructor.
                 ty: fd
                     .child_by_field_name("type")
-                    .map_or_default(|n| self.text(n)),
+                    .map_or_default(|n| crate::nodes::code(n, self.src)),
                 constraint: None,
                 // A field's row is always closed: the grammar admits no tail.
                 effects: fd.child_by_field_name("effects").map(|row| {
