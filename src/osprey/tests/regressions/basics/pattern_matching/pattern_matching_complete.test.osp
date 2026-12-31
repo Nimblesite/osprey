@@ -163,6 +163,25 @@ fn sampleCircle() = Circle { radius: 5 }
 fn sampleSquare() = Square { x: 3, y: 7 }
 
 // --- Literal matching ---
+/// [PATTERN-OR-SYNTAX] A sign starts the next pattern only when its
+/// number leads into an arm. The arithmetic in the first two bodies stays.
+fn signedArm(n) = match n {
+    0 => 5
+    -1
+    -1 => 5
+    +1
+    +1 => 7
+    -2 | +2 => 8
+    _ => 9
+}
+
+fn signedDecimal(n) = match n {
+    0.0 => 1
+    -1.5 => 2
+    +1.5 => 3
+    _ => 4
+}
+
 // --- Nested match ---
 print("Number analysis:\n0 is ${analyze(0)}\n42 is ${analyze(42)}\n7 is ${analyze(7)}\n\nEven check (1=yes, 0=no):\n42 is even: ${isEven(42)}\n7  is even: ${isEven(7)}\n2  is even: ${isEven(2)}\n\nScore categories:\nScore 100: ${category(100)}\nScore 85: ${category(85)}\nScore 50: ${category(50)}\nNested 0,0: ${nested(x: 0, y: 0)}\nNested 0,3: ${nested(x: 0, y: 3)}\nNested 4,0: ${nested(x: 4, y: 0)}\nNested 4,5: ${nested(x: 4, y: 5)}")
 
@@ -229,6 +248,8 @@ fn patternMatchingCase() = {
     }
     checkAll("literal, union, structural, and Result patterns", [
         analyze(0) == "Zero",
+        structuralEquals([signedArm(0), signedArm(-1), signedArm(1), signedArm(-2), signedArm(2), signedArm(3)], [4, 6, 7, 8, 8, 9]),
+        structuralEquals([signedDecimal(0.0), signedDecimal(-1.5), signedDecimal(1.5), signedDecimal(2.0)], [1, 2, 3, 4]),
         held([NestedBox { held: "boxed", tag: 1 }], "boxed"),
         deeplyHolds([[NestedBox { held: "deep list", tag: 19 }]], "deep list"),
         deeplyHoldsResult([[NestedBox { held: "deep promoted", tag: 20 }]], "deep promoted"),

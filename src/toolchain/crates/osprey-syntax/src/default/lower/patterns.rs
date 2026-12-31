@@ -9,7 +9,9 @@ impl Lowerer<'_> {
     pub(crate) fn lower_pattern(&self, node: Node<'_>) -> Pattern {
         match node.kind() {
             "pattern" => {
-                if let Some(inner) = self.first_named(node) {
+                let mut cursor = node.walk();
+                let mut children = node.named_children(&mut cursor);
+                if let Some(inner) = children.find(|child| !child.is_extra()) {
                     return self.lower_pattern_inner(node, inner);
                 }
                 // bare `_` wildcard has no named child

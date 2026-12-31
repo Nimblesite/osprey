@@ -42,6 +42,7 @@ module.exports = grammar({
     $._call_open_gap, $._statement_break, $._type_application_ahead,
     $._string_start, $._string_end, $._interpolation_start, $._interpolation_end,
     $.string_content, $.escape_sequence, $._interpolation_space,
+    $._signed_arm_start,
   ],
 
   conflicts: ($) => [
