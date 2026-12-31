@@ -32,26 +32,19 @@ pub struct CheckedProgram {
     source_floats: Vec<u64>,
     lowered: Program,
     types: crate::info::ProgramTypes,
-    source_types: Option<crate::info::ProgramTypes>,
+    /// A staged source's own solve: `types` describe its discharged residual.
+    staged_types: Option<crate::info::ProgramTypes>,
+    staged: bool,
     library_exports: LibraryExports,
 }
 
 impl CheckedProgram {
-    fn new(
-        source: &Program,
-        lowered: Program,
-        types: crate::info::ProgramTypes,
-        source_types: Option<crate::info::ProgramTypes>,
-        library_exports: LibraryExports,
-    ) -> Self {
-        Self {
-            source: osprey_ast::with_stack(|| source.clone()),
-            source_floats: program_float_bits(source),
-            lowered,
-            types,
-            source_types,
-            library_exports,
-        }
+    /// The source's solved types, unless only a specialized copy was solved.
+    /// Every solve elaborates the program first and publishes by site order,
+    /// so they answer for the source as written ([ANALYZER-PERF-BASELINE]).
+    fn source_types(&self) -> Option<&crate::info::ProgramTypes> {
+        let solved = (!self.staged).then_some(&self.types);
+        self.staged_types.as_ref().or(solved)
     }
 
     /// The published types, for a host boundary that reads export signatures.
@@ -63,7 +56,7 @@ impl CheckedProgram {
     /// Unused bindings, exempting exported file-scope names in an assembled project.
     #[must_use]
     pub fn unused_symbols_for(&self, contract: &dyn Fn(&str) -> bool) -> Vec<crate::UnusedSymbol> {
-        if let Some(types) = self.source_types.as_ref() {
+        if let Some(types) = self.source_types() {
             return crate::unused::unused_symbols_with_types(&self.source, types, contract);
         }
         match infer_annotation_trial(&self.source, Trial::default()) {
@@ -77,11 +70,7 @@ impl CheckedProgram {
     /// Arms that catch a failure without naming it ([ERR-MATCH]).
     #[must_use]
     pub fn implicit_failures(&self) -> &[crate::TypeWarning] {
-        &self
-            .source_types
-            .as_ref()
-            .unwrap_or(&self.types)
-            .implicit_failures
+        &self.source_types().unwrap_or(&self.types).implicit_failures
     }
 
     /// [`Self::redundant_annotation_sites_owned`] on the calling thread alone,
@@ -93,7 +82,7 @@ impl CheckedProgram {
         contract: &dyn Fn(&str) -> bool,
         stop: crate::Stop<'_>,
     ) -> Option<Vec<crate::RedundantAnnotation>> {
-        let types = self.source_types.as_ref();
+        let types = self.source_types();
         crate::redundant::judged_sites(&self.source, owned, contract, types, Some(stop))
     }
 
@@ -106,7 +95,7 @@ impl CheckedProgram {
         owned: impl Fn(Option<osprey_ast::Position>) -> bool,
         contract: &dyn Fn(&str) -> bool,
     ) -> Vec<crate::RedundantAnnotation> {
-        let types = self.source_types.as_ref();
+        let types = self.source_types();
         crate::redundant::judged_sites(&self.source, owned, contract, types, None)
             .unwrap_or_default()
     }
@@ -115,7 +104,7 @@ impl CheckedProgram {
     /// its baseline snapshot when available ([ANALYZER-PERF-BASELINE]).
     #[must_use]
     pub fn redundant_callbacks(&self) -> Vec<crate::TypeWarning> {
-        crate::callback::redundant_callbacks_with_types(&self.source, self.source_types.as_ref())
+        crate::callback::redundant_callbacks_with_types(&self.source, self.source_types())
     }
 
     /// What each function needs discharged were a host to call it directly.
@@ -225,8 +214,8 @@ pub fn check_and_publish(program: &Program) -> Result<CheckedProgram, Vec<TypeEr
     let crate::staging::LoweredProgram {
         lowered,
         proof,
-        source_types,
-        unchanged_source,
+        source_types: staged_types,
+        staged,
     } = crate::staging::lower_proved(program)?;
     let source_validated = crate::staging::has_staging(program);
     let mut checker = match proof {
@@ -236,14 +225,15 @@ pub fn check_and_publish(program: &Program) -> Result<CheckedProgram, Vec<TypeEr
     if checker.errors.is_empty() {
         let library_exports = std::mem::take(&mut checker.library_exports);
         let types = publish_program(&lowered, checker, true);
-        let source_types = source_types.or_else(|| unchanged_source.then(|| types.clone()));
-        Ok(CheckedProgram::new(
-            program,
+        Ok(CheckedProgram {
+            source: osprey_ast::with_stack(|| program.clone()),
+            source_floats: program_float_bits(program),
             lowered,
             types,
-            source_types,
+            staged_types,
+            staged,
             library_exports,
-        ))
+        })
     } else {
         Err(distinct(checker.errors))
     }

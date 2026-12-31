@@ -141,6 +141,8 @@ mod repeated_literal;
 mod repeated_literal_tests;
 mod repeated_names;
 #[cfg(test)]
+mod reused_solve_tests;
+#[cfg(test)]
 mod site_applications_tests;
 mod source_warnings;
 mod staging;

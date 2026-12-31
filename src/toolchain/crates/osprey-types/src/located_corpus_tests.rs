@@ -54,7 +54,7 @@ fn mutant(source: &str, mutation: Mutation, site: usize) -> Option<String> {
 }
 
 /// Every Default and ML test program under `dir`, recursively.
-fn programs(dir: &Path) -> Vec<(Flavor, PathBuf)> {
+pub(crate) fn programs(dir: &Path) -> Vec<(Flavor, PathBuf)> {
     let entries = std::fs::read_dir(dir).into_iter().flatten().flatten();
     entries
         .flat_map(|entry| match entry.path() {
