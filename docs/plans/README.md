@@ -5,7 +5,7 @@ This is the order in which Osprey's open plans and issues get worked. [`/choose-
 Delete plans after you have proven they are complete
 Update this doc every time the set of plans changes
 
-Snapshot: 2026-12-31, v0.52.1, 247 open issues. Recount with `grep -c '^\s*- \[ \]' docs/plans/*/*.md` and `gh issue list --state open`.
+Snapshot: 2026-12-31, v0.52.1, 248 open issues. Recount with `grep -c '^\s*- \[ \]' docs/plans/*/*.md` and `gh issue list --state open`.
 
 ## Rules
 
@@ -34,9 +34,10 @@ Take the first open one before anything in the table below. Each was run on 29 r
 
 **Open.** None is a regression: no release got them right.
 
-1. [#926](https://github.com/Nimblesite/osprey/issues/926) bytes piped to standard input cannot be read.
-2. [#930](https://github.com/Nimblesite/osprey/issues/930) a match arm that can never run is accepted when the match is flat, such as a second `true`. No value is lost.
-3. [#936](https://github.com/Nimblesite/osprey/issues/936) a function with hundreds of statements, or a match with hundreds of arms, takes minutes to compile. Under ARC it also keeps every temporary until it ends.
+1. **User priority, first:** [#1027](https://github.com/Nimblesite/osprey/issues/1027) VS Code's Modules view says `osprey-pkg` was not found although Homebrew installed it, so no project's dependencies load.
+2. [#926](https://github.com/Nimblesite/osprey/issues/926) bytes piped to standard input cannot be read.
+3. [#930](https://github.com/Nimblesite/osprey/issues/930) a match arm that can never run is accepted when the match is flat, such as a second `true`. No value is lost.
+4. [#936](https://github.com/Nimblesite/osprey/issues/936) a function with hundreds of statements, or a match with hundreds of arms, takes minutes to compile. Under ARC it also keeps every temporary until it ends.
 
 **Fixed in v0.52.1, one criterion left.** The items in the plans say which.
 
@@ -118,6 +119,7 @@ Then, in this order:
 
 ### 6. Editor showstoppers
 
+- **User priority, before all others here:** [#1027](https://github.com/Nimblesite/osprey/issues/1027) `osprey-pkg` from Homebrew is not found when VS Code starts from the Dock ([plan](tooling/package-registry-selection.md#0-the-installed-client-is-found-editor-package-client-found)).
 - **User priority, first:** [#794](https://github.com/Nimblesite/osprey/issues/794) Modules view refuses to open the dependency sources it lists ("outside this workspace" error toasts). Modules view remaining dependency drill-in and package actions ([#497](https://github.com/Nimblesite/osprey/issues/497), [#385](https://github.com/Nimblesite/osprey/issues/385)), and its Dependencies group shows "Dependencies unavailable" because `osprey-pkg` refuses `source_roots` the compiler accepts ([osprey-packages#248](https://github.com/Nimblesite/osprey-packages/issues/248)).
 - [#344](https://github.com/Nimblesite/osprey/issues/344) (showstopper): native editor focus on macOS.
 - Critical, reported on 0.43.0: [#601](https://github.com/Nimblesite/osprey/issues/601) package manager button always fails (waits for #561); [#600](https://github.com/Nimblesite/osprey/issues/600) declaration hover without whole-project wait; [#598](https://github.com/Nimblesite/osprey/issues/598) unknown `osprey.toml` keys; [#611](https://github.com/Nimblesite/osprey/issues/611) `osprey test` and `build` run silently; [#607](https://github.com/Nimblesite/osprey/issues/607) remaining ML wrong-indent format cases; [#604](https://github.com/Nimblesite/osprey/issues/604) remaining guarantee hover cases.
