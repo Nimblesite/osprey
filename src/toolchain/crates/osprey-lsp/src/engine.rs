@@ -7,7 +7,6 @@
 
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::Arc;
-use std::time::{Duration, Instant};
 
 use async_trait::async_trait;
 use lspkit::vfs::{PositionEncoding, Vfs};
@@ -19,14 +18,12 @@ use lspkit_server::live::Session;
 use tokio::sync::broadcast::error::RecvError;
 use tokio_util::sync::CancellationToken;
 
-use crate::diagnostics;
 use crate::features;
 use crate::model::{At, EngineError, Query, Report};
 use crate::project_cache::Prove;
 use crate::workspace::View;
 
-/// The longest one proof may take: past it, the advice is not worth the CPU.
-const PROOF_LIMIT: Duration = Duration::from_secs(10);
+mod diagnosed;
 
 /// The Osprey analysis engine.
 #[derive(Debug, Clone)]
@@ -64,34 +61,6 @@ impl OspreyEngine {
         self.shutdown.store(true, Ordering::SeqCst);
     }
 
-    /// A source, a tab or a setting changed: a proof under way answers for a
-    /// program that is gone, and the next one waits for quiet.
-    pub(crate) fn changed(&self) {
-        let _ = self.changes.fetch_add(1, Ordering::SeqCst);
-        crate::server::scope::lock(self).changed();
-    }
-
-    /// How many changes the client has reported so far.
-    pub(crate) fn changes(&self) -> u64 {
-        self.changes.load(Ordering::SeqCst)
-    }
-
-    /// `answer` with the test that ends its proof ([LSP-PROOF-IDLE]): after a
-    /// change, a cancellation, a shutdown or [`PROOF_LIMIT`].
-    fn while_current<T>(
-        &self,
-        cancel: &CancellationToken,
-        answer: impl FnOnce(Prove<'_>) -> T,
-    ) -> T {
-        let (started, seen) = (Instant::now(), self.changes());
-        answer(Prove::Until(&|| {
-            cancel.is_cancelled()
-                || self.shutdown.load(Ordering::SeqCst)
-                || self.changes() != seen
-                || started.elapsed() >= PROOF_LIMIT
-        }))
-    }
-
     fn encoding(&self) -> PositionEncoding {
         self.vfs.encoding()
     }
@@ -100,58 +69,11 @@ impl OspreyEngine {
         self.vfs.text(uri).unwrap_or_default()
     }
 
-    fn diagnostic_text(&self, uri: &lspkit::vfs::DocumentUri) -> std::io::Result<String> {
-        if let Some(text) = self.vfs.text(uri) {
-            return Ok(text);
-        }
-        match crate::workspace::file_path(uri.as_str()) {
-            Some(path) => std::fs::read_to_string(path),
-            None => Ok(String::new()),
-        }
-    }
-
     /// Compute the report for `query` against current document state.
     fn answer(&self, query: Query, cancel: &CancellationToken) -> Report {
         let enc = self.encoding();
         match query {
-            // An open document is owed the redundancy proof; a closed file the
-            // sweep reads from disk gets the cheap advice ([LSP-MEMORY-RETENTION]).
-            Query::Diagnostics(uri) => Report::Diagnostics(match self.diagnostic_text(&uri) {
-                Ok(text) if crate::workspace::is_manifest(&uri) => {
-                    let errors = diagnostics::manifest_errors(&text, uri.as_str(), enc);
-                    crate::server::scope::lock(self)
-                        .manifest_checked(uri.as_str(), !errors.is_empty());
-                    errors
-                }
-                Ok(text) => {
-                    let analysis = diagnostics::analyze_cached(
-                        &text,
-                        uri.as_str(),
-                        enc,
-                        Some(&self.vfs),
-                        &self.project_cache,
-                        if self.vfs.text(&uri).is_some() {
-                            Prove::Quick
-                        } else {
-                            Prove::No
-                        },
-                    );
-                    let mut scope = crate::server::scope::lock(self);
-                    scope.adopt(&analysis.owners);
-                    if analysis.owed {
-                        scope.owe(uri.as_str());
-                    }
-                    drop(scope);
-                    analysis.diagnostics
-                }
-                Err(error) => vec![lspkit_server::Diagnostic::new(
-                    lspkit_server::Severity::Error,
-                    format!("Cannot read source file: {error}"),
-                    (0, 0, 0, 1),
-                )
-                .with_source("osprey")
-                .with_code("source-read-error")],
-            }),
+            Query::Diagnostics(uri) => Report::Diagnostics(self.diagnosed(&uri)),
             Query::Proof(uri) => self.proved(&uri, cancel),
             Query::CodeActions {
                 uri,
@@ -212,22 +134,6 @@ impl OspreyEngine {
                 ))
             }
         }
-    }
-
-    /// The diagnostics of an open document, its proof run to the end.
-    fn proved(&self, uri: &lspkit::vfs::DocumentUri, cancel: &CancellationToken) -> Report {
-        let Some(text) = self.vfs.text(uri) else {
-            return Report::Unproved;
-        };
-        let (path, vfs) = (uri.as_str(), Some(&self.vfs));
-        let analysis = self.while_current(cancel, |prove| {
-            let cache = &self.project_cache;
-            diagnostics::analyze_cached(&text, path, self.encoding(), vfs, cache, prove)
-        });
-        if analysis.owed {
-            return Report::Unproved;
-        }
-        Report::Diagnostics(analysis.diagnostics)
     }
 
     /// The empty answer to a question about a name in a Clojure file: `map` is
@@ -470,7 +376,7 @@ mod tests {
         }
         // [TYPE-ANNOTATION-REDUNDANT] Each written Default annotation warns.
         match report(Query::Diagnostics(uri.clone())).await {
-            Report::Diagnostics(diags) => diagnostics::assert_redundant_annotations(
+            Report::Diagnostics(diags) => crate::diagnostics::assert_redundant_annotations(
                 &diags,
                 &[
                     (

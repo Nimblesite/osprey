@@ -1,10 +1,10 @@
 //! Ordered analysis away from the lifecycle transport [LSP-LIFECYCLE].
 
-use super::{cancel_id, notify, request, OspreyEngine, ProfilerHost, ServerError, SharedWriter};
-use lspkit_server::{DiagnosticsBus, Dispatcher, JsonRpcError, Message, RequestId};
 use super::scope::Task;
+use super::{cancel_id, notify, request, OspreyEngine, ProfilerHost, ServerError, SharedWriter};
 use crate::model::Query;
 use lspkit::vfs::DocumentUri;
+use lspkit_server::{DiagnosticsBus, Dispatcher, JsonRpcError, Message, RequestId};
 use serde_json::Value;
 use std::sync::Arc;
 use std::time::Instant;
