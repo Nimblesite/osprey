@@ -64,7 +64,7 @@ impl Warnings {
         contract: &dyn Fn(&str) -> bool,
     ) -> Self {
         Self {
-            redundant: checked.redundant_annotation_sites(|_| true, contract),
+            redundant: checked.redundant_annotation_sites_owned(|_| true, contract),
             unused: checked.unused_symbols_for(contract),
             callbacks: checked.redundant_callbacks(),
             implicit_failures: checked.implicit_failures().to_vec(),

@@ -120,6 +120,8 @@ mod redundant;
 mod redundant_contract_tests;
 mod redundant_sites;
 mod redundant_slice;
+#[cfg(test)]
+mod redundant_stop_tests;
 mod site_applications;
 pub use site_applications::SiteApplications;
 mod consecutive_print;
@@ -177,6 +179,7 @@ pub use builtins::{
 pub use bundled::is_bundled;
 pub use callback::redundant_callbacks;
 pub(crate) use callback::REDUNDANT_CALLBACK;
+pub use check::Stop;
 pub use check::{
     check_and_publish, check_program, effect_check_count, infer_program, CheckedProgram,
 };

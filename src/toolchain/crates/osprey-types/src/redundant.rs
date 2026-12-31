@@ -11,7 +11,7 @@ use std::collections::{BTreeMap, HashMap, HashSet};
 
 use osprey_ast::{Position, Program};
 
-use crate::check::{infer_annotation_candidate, infer_annotation_trial};
+use crate::check::{infer_annotation_candidate, infer_annotation_trial, Stop, Trial};
 use crate::redundant_sites::{erase, sites, Site, Slot};
 use crate::ty::{Type, VarId};
 
@@ -125,7 +125,7 @@ pub(crate) fn redundant_annotation_sites(program: &Program) -> Vec<RedundantAnno
     redundant_annotation_sites_for(program, |_| true, &|_| false)
 }
 
-/// Every redundant annotation `include` selects, holding the signatures of the
+/// Every redundant annotation where `owned` holds, holding the signatures of the
 /// functions `contract` names fixed. An exported module member's signature is
 /// its API: whether another project still needs it is not a question one
 /// program can answer, so it is never reported and never erased while the
@@ -133,61 +133,42 @@ pub(crate) fn redundant_annotation_sites(program: &Program) -> Vec<RedundantAnno
 #[must_use]
 pub fn redundant_annotation_sites_for(
     program: &Program,
-    include: impl Fn(Option<Position>) -> bool,
+    owned: impl Fn(Option<Position>) -> bool,
     contract: &dyn Fn(&str) -> bool,
 ) -> Vec<RedundantAnnotation> {
-    redundant_annotation_sites_with_types(program, include, contract, None)
+    judged_sites(program, owned, contract, None, None).unwrap_or_default()
 }
 
-pub(crate) fn redundant_annotation_sites_with_types(
-    program: &Program,
-    include: impl Fn(Option<Position>) -> bool,
-    contract: &dyn Fn(&str) -> bool,
-    baseline_types: Option<&crate::info::ProgramTypes>,
-) -> Vec<RedundantAnnotation> {
-    redundant_annotation_sites_scoped(program, |_| true, include, contract, baseline_types)
-}
-
-pub(crate) fn redundant_annotation_sites_owned(
+/// The sites `owned` selects that are redundant together; `None` when `stop`
+/// ended the search, which then says nothing about any site ([ANALYZER-STOP]).
+pub(crate) fn judged_sites(
     program: &Program,
     owned: impl Fn(Option<Position>) -> bool,
     contract: &dyn Fn(&str) -> bool,
     baseline_types: Option<&crate::info::ProgramTypes>,
-) -> Vec<RedundantAnnotation> {
-    redundant_annotation_sites_scoped(program, owned, |_| true, contract, baseline_types)
-}
-
-fn redundant_annotation_sites_scoped(
-    program: &Program,
-    judge: impl Fn(Option<Position>) -> bool,
-    include: impl Fn(Option<Position>) -> bool,
-    contract: &dyn Fn(&str) -> bool,
-    baseline_types: Option<&crate::info::ProgramTypes>,
-) -> Vec<RedundantAnnotation> {
+    stop: Option<Stop<'_>>,
+) -> Option<Vec<RedundantAnnotation>> {
     let written: Vec<Site> = sites(program)
         .into_iter()
-        .filter(|site| !site.slot.signs(contract) && judge(site.position))
+        .filter(|site| !site.slot.signs(contract) && owned(site.position))
         .collect();
-    if !written.iter().any(|site| include(site.position)) {
-        return Vec::new();
+    if written.is_empty() {
+        return Some(Vec::new());
     }
-    let proofs = match baseline_types {
-        Some(types) => Proofs::with_baseline(program, snapshot_ref(types)),
-        None => Proofs::deferred(program),
-    };
-    let removable = blame::directed(&proofs, &written).unwrap_or_else(|| {
-        if proofs.baseline().is_none() {
+    let proofs = Proofs::over(program, baseline_types.map(snapshot_ref), stop);
+    let removable = removable(&proofs, &written);
+    let sites = removable.iter().filter_map(|index| written.get(*index));
+    (!proofs.stopped()).then(|| sites.map(annotation).collect())
+}
+
+fn removable(proofs: &Proofs<'_>, written: &[Site]) -> Vec<usize> {
+    blame::directed(proofs, written).unwrap_or_else(|| {
+        if proofs.stopped() || proofs.baseline().is_none() {
             return Vec::new();
         }
         let all: Vec<usize> = (0..written.len()).collect();
-        search::accumulate_with(&proofs, &written, &all, ANNOTATION_SEARCH_WINDOW)
-    });
-    removable
-        .iter()
-        .filter_map(|index| written.get(*index))
-        .filter(|site| include(site.position))
-        .map(annotation)
-        .collect()
+        search::accumulate_with(proofs, written, &all, ANNOTATION_SEARCH_WINDOW)
+    })
 }
 
 fn annotation(site: &Site) -> RedundantAnnotation {
@@ -218,7 +199,7 @@ fn preserves(proofs: &Proofs<'_>, baseline: &Snapshot, members: &[usize]) -> boo
     let erasing: HashSet<usize> = members.iter().copied().collect();
     let candidate = erase(proofs.program(), &mut |slot| !erasing.contains(&slot));
     let same = |base: &Snapshot, candidate: &Program| {
-        published(candidate).is_some_and(|candidate| {
+        proofs.published(candidate).is_some_and(|candidate| {
             base.methods == candidate.methods && same_types(&base.types, &candidate.types)
         })
     };
@@ -251,23 +232,24 @@ fn judges() -> usize {
 /// Everything the inferrer resolved, labelled so two runs compare entry by
 /// entry.
 pub(crate) fn published(program: &Program) -> Option<Snapshot> {
+    solved(program, Trial::default())
+}
+
+fn solved(program: &Program, trial: Trial<'_>) -> Option<Snapshot> {
     #[cfg(test)]
     let _proof = cost_tests::record(program);
-    infer_annotation_candidate(program)
+    infer_annotation_candidate(program, trial)
         .ok()
         .as_ref()
         .map(snapshot_ref)
 }
 
 /// The solved types without the effect proof, or the errors that stopped them.
-fn tried(
-    program: &Program,
-    probe: Option<(&str, &Type)>,
-) -> Result<Option<Tried>, Vec<crate::TypeError>> {
+fn tried(program: &Program, trial: Trial<'_>) -> Result<Option<Tried>, Vec<crate::TypeError>> {
     #[cfg(test)]
     let _proof = cost_tests::record(program);
     Ok(
-        infer_annotation_trial(program, probe)?.map(|(types, open_handlers)| Tried {
+        infer_annotation_trial(program, trial)?.map(|(types, open_handlers)| Tried {
             snapshot: snapshot_ref(&types),
             open_handlers,
         }),

@@ -27,6 +27,10 @@ pub use driver::infer_program;
 pub use driver::CheckedProgram;
 pub(crate) use driver::{infer_annotation_candidate, infer_annotation_trial};
 pub(crate) use driver::{infer_checked, infer_proved, prove_residual};
+pub use functions::Stop;
+pub(crate) use functions::Trial;
+#[cfg(test)]
+pub(crate) use functions::LATE_TRIAL_BODY_CHECKS;
 mod publish;
 use publish::publish_program;
 mod instances;
