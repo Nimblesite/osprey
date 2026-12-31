@@ -77,7 +77,7 @@ fn every_signed_number_is_exact_or_refused_at_its_digits() {
 }
 
 /// Every form an arm's body can end in, where a `-` could go on with it. None holds the integer 1.
-const BODIES: [&str; 54] = [
+const BODIES: [&str; 53] = [
     "5",
     "2.5",
     "true",
@@ -109,7 +109,6 @@ const BODIES: [&str; 54] = [
     "match a { 2 => 3 _ => y }",
     "try a + b",
     "perform E.g()",
-    "yield",
     "yield 2",
     "spawn 2",
     "await(2)",
@@ -134,10 +133,12 @@ const BODIES: [&str; 54] = [
     "select { _ => 2 }",
 ];
 
+/// The tree without its blanks, so that a number is one piece of text.
 fn default_tree(source: &str) -> String {
     let parsed = parse_program_with_flavor(source, Flavor::Default);
     assert_eq!(messages(&parsed), [""; 0], "{source}");
-    osprey_ast::canonical::without_positions(&parsed.program)
+    let tree = osprey_ast::canonical::without_positions(&parsed.program);
+    tree.split_whitespace().collect()
 }
 
 fn a_sign_changes_the_number_alone(body: &str, gap: &str, more: &str) {
@@ -147,7 +148,7 @@ fn a_sign_changes_the_number_alone(body: &str, gap: &str, more: &str) {
         ))
     };
     let unsigned = arm("1");
-    let negative = unsigned.replace("Integer(1", "Integer(-1");
+    let negative = unsigned.replace("Integer(1,", "Integer(-1,");
     assert_ne!(negative, unsigned, "{body}");
     for (one, expected) in [("+1", &unsigned), ("-1", &negative), ("- 1", &negative)] {
         assert_eq!(&arm(one), expected, "{body}{gap:?}{one}{more}");
@@ -164,5 +165,17 @@ fn a_signed_arm_follows_every_kind_of_body_in_default() {
                 a_sign_changes_the_number_alone(body, gap, more);
             }
         }
+    }
+}
+
+/// `yield 1` yields that number, so a bare `yield` has no unsigned twin to compare with.
+#[test]
+fn a_signed_arm_follows_a_bare_yield() {
+    for sign in ["-", "- "] {
+        let tree = default_tree(&format!(
+            "fn f(n) = match n {{ 0 => yield {sign}1 => 7 _ => 9 }}\n"
+        ));
+        assert!(tree.contains("Integer(-1,"), "{tree}");
+        assert_eq!(tree.matches("pattern:").count(), 3, "{tree}");
     }
 }

@@ -3,6 +3,7 @@
 //! others, and Rust's own `==` on the same numbers says what it must answer.
 
 use super::effect_execution::{assert_run, execute};
+use std::str::FromStr;
 
 /// Both zeros, ordinary numbers, and the values where a dropped sign, a 32-bit word or a double would show.
 const INTS: [&str; 17] = [
@@ -135,21 +136,10 @@ impl Spelling {
             .collect();
         defined + &self.program.replace("LINES", &lines)
     }
-
-    /// `source` prints `expected` in every memory mode of this flavor.
-    fn assert_answers(&self, kind: &str, source: &str, expected: &str) {
-        for memory in self.memories {
-            let label = format!("signed_{kind}_{}_{memory}", self.extension);
-            let result = execute(&label, self.extension, source, memory);
-            assert!(result.is_ok(), "{label}: {result:?}");
-            let Ok(output) = result else { return };
-            assert_run(&output, expected, &label, memory);
-        }
-    }
 }
 
 /// The first arm whose number equals each value, counted from one, or zero.
-fn answers<N: PartialEq + std::str::FromStr>(functions: &[Vec<&str>], values: &[&str]) -> String {
+fn answers<N: PartialEq + FromStr>(functions: &[Vec<&str>], values: &[&str]) -> String {
     let number = |text: &str| text.parse::<N>().ok();
     let mut answers = String::new();
     for patterns in functions {
@@ -181,16 +171,18 @@ fn functions<'a>(numbers: &[&'a str]) -> Vec<Vec<&'a str>> {
         .collect()
 }
 
-fn check<N: PartialEq + std::str::FromStr>(
-    kind: &str,
-    numbers: &[&str],
-    name: fn(&Spelling) -> &str,
-) {
+fn check<N: PartialEq + FromStr>(kind: &str, numbers: &[&str], name: fn(&Spelling) -> &str) {
     for spelling in &SPELLINGS {
         let functions = functions(numbers);
         let expected = answers::<N>(&functions, numbers);
         let source = spelling.program(name(spelling), &functions, numbers);
-        spelling.assert_answers(kind, &source, &expected);
+        for memory in spelling.memories {
+            let label = format!("signed_{kind}_{}_{memory}", spelling.extension);
+            let result = execute(&label, spelling.extension, &source, memory);
+            assert!(result.is_ok(), "{label}: {result:?}");
+            let Ok(output) = result else { return };
+            assert_run(&output, &expected, &label, memory);
+        }
     }
 }
 
