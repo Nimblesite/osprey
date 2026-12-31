@@ -18,6 +18,16 @@ import { inWorkspace, resolveServerCommand } from "../../client/src/client-confi
 
 const roots = ["one", "two"].map((name, index) => ({ name, index, uri: Uri.file(`/work/${name}`) }));
 
+function assertRegistries(
+  firstUri: Uri,
+  secondUri: Uri,
+  firstExpected: { origin: string; level: string },
+  secondExpected: { origin: string; level: string },
+): void {
+  assert.deepStrictEqual(resolveRegistry(firstUri), firstExpected);
+  assert.deepStrictEqual(resolveRegistry(secondUri), secondExpected);
+}
+
 suite("package workspace project safety", () => {
   teardown(() => sinon.restore());
 
@@ -220,20 +230,16 @@ suite("package registry setting", () => {
       await firstCfg().update("packages.registry", undefined, ConfigurationTarget.WorkspaceFolder);
       await rootCfg().update("packages.registry", undefined, ConfigurationTarget.Workspace);
       await rootCfg().update("packages.registry", undefined, ConfigurationTarget.Global);
-      assert.deepStrictEqual(resolveRegistry(first.uri), { origin: OFFICIAL_REGISTRY, level: "default" });
-      assert.deepStrictEqual(resolveRegistry(second.uri), { origin: OFFICIAL_REGISTRY, level: "default" });
+      assertRegistries(first.uri, second.uri, { origin: OFFICIAL_REGISTRY, level: "default" }, { origin: OFFICIAL_REGISTRY, level: "default" });
 
       await rootCfg().update("packages.registry", "https://global.example", ConfigurationTarget.Global);
-      assert.deepStrictEqual(resolveRegistry(first.uri), { origin: "https://global.example", level: "globalValue" });
-      assert.deepStrictEqual(resolveRegistry(second.uri), { origin: "https://global.example", level: "globalValue" });
+      assertRegistries(first.uri, second.uri, { origin: "https://global.example", level: "globalValue" }, { origin: "https://global.example", level: "globalValue" });
 
       await rootCfg().update("packages.registry", "https://workspace.example", ConfigurationTarget.Workspace);
-      assert.deepStrictEqual(resolveRegistry(first.uri), { origin: "https://workspace.example", level: "workspaceValue" });
-      assert.deepStrictEqual(resolveRegistry(second.uri), { origin: "https://workspace.example", level: "workspaceValue" });
+      assertRegistries(first.uri, second.uri, { origin: "https://workspace.example", level: "workspaceValue" }, { origin: "https://workspace.example", level: "workspaceValue" });
 
       await firstCfg().update("packages.registry", "https://folder.example", ConfigurationTarget.WorkspaceFolder);
-      assert.deepStrictEqual(resolveRegistry(first.uri), { origin: "https://folder.example", level: "workspaceFolderValue" });
-      assert.deepStrictEqual(resolveRegistry(second.uri), { origin: "https://workspace.example", level: "workspaceValue" });
+      assertRegistries(first.uri, second.uri, { origin: "https://folder.example", level: "workspaceFolderValue" }, { origin: "https://workspace.example", level: "workspaceValue" });
 
       // Invalid values at each level must be refused with the level name and never fall back.
       await firstCfg().update("packages.registry", "http://bad.example", ConfigurationTarget.WorkspaceFolder);

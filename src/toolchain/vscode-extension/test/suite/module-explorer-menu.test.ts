@@ -1,6 +1,5 @@
 import * as assert from "assert";
 import * as fs from "fs";
-import * as os from "os";
 import * as path from "path";
 import * as sinon from "sinon";
 import * as vscode from "vscode";
@@ -8,7 +7,7 @@ import {
   ModuleExplorerProvider, projectChildren, type ModuleNode, type ProjectNode,
 } from "../../client/src/module-explorer";
 import { CONTEXT, menuCommands, projectEntry, TASK_ARGS } from "../../client/src/module-explorer-menu";
-import { extensionRoot } from "./osprey-test-env";
+import { extensionRoot, makeProjectDir } from "./osprey-test-env";
 import { activateWithServer } from "./profiler-kit";
 
 type MenuEntry = { readonly command: string; readonly when?: string; readonly group?: string };
@@ -37,14 +36,7 @@ function menuOf(viewItem: string | undefined): { inline: string[]; menu: string[
   };
 }
 
-function project(files: Record<string, string>): string {
-  const root = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "osprey-menus-")));
-  for (const [file, text] of Object.entries(files)) {
-    fs.mkdirSync(path.dirname(path.join(root, file)), { recursive: true });
-    fs.writeFileSync(path.join(root, file), text);
-  }
-  return root;
-}
+const project = (files: Record<string, string>): string => makeProjectDir("osprey-menus-", files);
 
 function flatten(nodes: readonly ModuleNode[]): ModuleNode[] {
   return nodes.flatMap((node) => [node, ...flatten(node.children ?? [])]);

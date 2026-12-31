@@ -1,6 +1,5 @@
 import * as assert from "assert";
 import * as fs from "fs";
-import * as os from "os";
 import * as path from "path";
 import * as sinon from "sinon";
 import * as vscode from "vscode";
@@ -11,7 +10,7 @@ import {
 import { parsePackageGraph, type PackageGraph } from "../../client/src/module-packages";
 import { manifestBroken, plainSources, workspaceProjects } from "../../client/src/module-projects";
 import { runFrontendCommand } from "../../client/src/package-frontend";
-import { extensionRoot, present, resolveBuiltOsprey, uriPath, writeStubExecutable } from "./osprey-test-env";
+import { extensionRoot, makeProjectDir, present, resolveBuiltOsprey, uriPath, writeStubExecutable } from "./osprey-test-env";
 import { activateWithServer, connectEditorBrowser } from "./profiler-kit";
 
 const labels = (nodes: readonly ModuleNode[]) => nodes.map((node) => node.label);
@@ -25,14 +24,7 @@ function stubWorkspaceFolder(folder: vscode.WorkspaceFolder): () => void {
   return () => { owner.restore(); relative.restore(); };
 }
 
-function project(files: Record<string, string>): string {
-  const root = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "osprey-modules-")));
-  for (const [file, text] of Object.entries(files)) {
-    fs.mkdirSync(path.dirname(path.join(root, file)), { recursive: true });
-    fs.writeFileSync(path.join(root, file), text);
-  }
-  return root;
-}
+const project = (files: Record<string, string>): string => makeProjectDir("osprey-modules-", files);
 
 const fileEditors = () => vscode.window.visibleTextEditors
   .filter((editor) => editor.document.uri.scheme === "file")
