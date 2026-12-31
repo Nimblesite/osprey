@@ -184,8 +184,7 @@ impl Scan<'_> {
     fn note_event(&self, world: &mut World, site: usize, event: &Rc<Event>, places: Written) {
         world.gives |= event.is_of_given(&self.things);
         let to = self.is_news(world, site, event, &places);
-        let known = world.events.entry(site).or_default();
-        known.entry(Rc::clone(event)).or_default().extend(places);
+        world.events.note(site, event, &places);
         if let Some(to) = to {
             let writes = self.event_writes(event, &world.state);
             world.log.push(Rc::new(News {

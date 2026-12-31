@@ -269,15 +269,16 @@ impl Scan<'_> {
         at: &Point,
     ) {
         let given = self.things.is_given(obj);
-        let mut apart = Vec::new();
+        let mut apart = Objs::new();
         if given {
             let own = OnceCell::new();
             let known = self.telling.as_ref().map_or(&own, |telling| &telling.given);
             for (name, held) in known.get_or_init(|| self.given_later(at)) {
                 if !place.cell.is_name(name) {
-                    apart.extend(held.iter().filter(|other| **other != obj));
+                    apart.union_with(held);
                 }
             }
+            apart.retain(|other| *other != obj);
         }
         let hides = |frame: &Frame<'_>| matches!(&place.cell, Cell::Name(name) if frame.declares(name).is_some());
         let event = Event::Change {

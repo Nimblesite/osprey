@@ -14,6 +14,7 @@ struct Work {
     puts: usize,
     applies: usize,
     lazy_steps: usize,
+    compared: usize,
 }
 
 fn work(source: &str) -> Work {
@@ -31,6 +32,7 @@ fn work(source: &str) -> Work {
         puts: work.puts,
         applies: work.applies,
         lazy_steps: project.lazy.query_steps.get(),
+        compared: work.compared,
     }
 }
 
@@ -249,5 +251,25 @@ fn is_type_check_narrows_operator_dispatch() {
     assert_eq!(
         small.applies, large.applies,
         "narrowed plain equality dispatched dynamically: small={small:?} large={large:?}"
+    );
+}
+
+/// `count` calls that may each run the same four callbacks, which change four
+/// lists.
+fn retold(count: usize) -> String {
+    let lists = each(4, |i| format!("final l{i} = [1];"));
+    let changes = each(4, |i| format!("l{i}.add(1); print(l{i});"));
+    let callbacks = each(4, |i| format!("on(() {{ print({i}); {changes} }});"));
+    let calls = each(count, |i| format!("on(() {{ print({i}); }});"));
+    keeping(&format!("{lists} {callbacks} {calls}"))
+}
+
+#[test]
+fn changes_told_at_every_call_are_compared_once() {
+    let (small, large) = grown(retold);
+    assert!(small.compared > 0, "{small:?} {large:?}");
+    assert_eq!(
+        small.compared, large.compared,
+        "compared again at each call: small={small:?} large={large:?}"
     );
 }

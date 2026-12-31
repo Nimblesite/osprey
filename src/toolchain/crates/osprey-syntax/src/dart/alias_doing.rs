@@ -1,6 +1,5 @@
 //! What function literals do where others may run them
 //! ([FLAVOR-DART-COLLECTION-ALIASES]).
-use super::alias_events::{Event, Written};
 use super::alias_heap::{Heap, Names};
 use super::alias_replays::World;
 use super::alias_scan::{Point, Scan};
@@ -21,13 +20,13 @@ impl Scan<'_> {
     ) {
         let anew = self.names_anew(world, sites, used, at);
         let own = self.replaying.last().copied();
-        let events = world.events.iter().filter(|(site, _)| Some(**site) != own);
-        let events: Vec<_> = events.flat_map(|(_, events)| events).collect();
-        let either = names_either(at, &anew, !events.is_empty());
+        let mut others = world.events.iter().filter(|(site, _)| Some(**site) != own);
+        let is_changing = others.any(|(_, events)| !events.is_empty());
+        let either = names_either(at, &anew, is_changing);
         at.heap.names.extend(anew);
         self.leave(world, at);
         let names = std::mem::replace(&mut at.heap.names, either);
-        self.tell_events(world, &events, at);
+        self.tell_events(world, is_changing, at);
         at.heap.names = names;
     }
 
@@ -95,23 +94,22 @@ impl Scan<'_> {
         }
     }
 
-    /// Tells the functions around what `events` change, and refuses what is read
+    /// Tells the functions around what the literals of `world` change, if one
+    /// but the one that runs `is_changing` something, and refuses what is read
     /// later.
-    fn tell_events(&mut self, world: &Rc<World>, events: &[(&Rc<Event>, &Written)], at: &Point) {
-        if !events.is_empty() || world.gives {
+    fn tell_events(&mut self, world: &Rc<World>, is_changing: bool, at: &Point) {
+        if is_changing || world.gives {
             self.tell_here();
         }
         let given = world.gives.then(|| self.given_later(at));
         let count = self.building.len();
         self.replays.has_told = self.replays.tells(world, count, given.unwrap_or_default());
         let is_known = self.replays.has_told == count;
-        let later = !events.is_empty() && self.refusals().is_some();
+        let later = is_changing && self.refusals().is_some();
         let later = later.then(|| self.later(at));
         self.replays.is_telling = true;
         if !is_known || later.is_some() {
-            for (event, places) in events {
-                self.tell_again(event, places, is_known, later.as_ref(), at);
-            }
+            self.tell_changes(&world.events, is_known, later.as_ref(), at);
         }
         self.replays.is_telling = false;
         self.telling = None;

@@ -70,6 +70,17 @@ fn owned((function, map): (&str, usize)) -> (String, usize) {
     (function.to_owned(), map)
 }
 
+/// What is told of an event, but for where it is written and what makes it.
+#[derive(PartialEq, Eq, Hash)]
+pub(super) enum Told<'e> {
+    Change(Changing<'e>),
+    Apart(&'e [Obj], &'e Objs),
+}
+
+/// Whether a change is told, what changes, which frame declares its name, where
+/// that is, and what it is in.
+type Changing<'e> = (bool, Obj, Option<usize>, &'e Place, &'e Objs);
+
 /// The lines and columns where an event is written.
 pub(super) type Written = BTreeSet<(u32, u32)>;
 
@@ -82,7 +93,7 @@ pub(super) enum Event {
         above: Objs,
         place: Place,
         /// What is read later, if `obj` is given.
-        apart: Vec<Obj>,
+        apart: Objs,
         /// Which of the frames around declares the name of `place`.
         declared: Option<usize>,
         cause: Cause,
@@ -97,17 +108,7 @@ impl Event {
         matches!(self, Self::Change { obj, .. } if things.is_given(*obj))
     }
 
-    /// Whether it is the same as `other` but for where it is told and what
-    /// makes it.
-    pub(super) fn is_like(&self, other: &Self) -> bool {
-        match (self.told(), other.told()) {
-            (Some(own), Some(other)) => own == other,
-            _ => self == other,
-        }
-    }
-
-    /// What is told of a change, but for where and what makes it.
-    fn told(&self) -> Option<(bool, Obj, Option<usize>, &Place, &Objs)> {
+    pub(super) fn told(&self) -> Told<'_> {
         match self {
             Self::Change {
                 obj,
@@ -116,8 +117,8 @@ impl Event {
                 declared,
                 cause,
                 ..
-            } => Some((cause.is_told(), *obj, *declared, place, above)),
-            Self::Apart(..) => None,
+            } => Told::Change((cause.is_told(), *obj, *declared, place, above)),
+            Self::Apart(given, read) => Told::Apart(given, read),
         }
     }
 
@@ -146,7 +147,7 @@ impl Building {
                 self.hear_change(event, things);
                 if !apart.is_empty() {
                     let known = self.summary.apart.entry(*obj).or_default();
-                    known.extend(apart.iter().copied());
+                    known.union_with(apart);
                 }
             }
             Event::Apart(given, read) => self.hear_apart(given, read),
@@ -165,7 +166,7 @@ impl Building {
     }
 
     fn hear_change(&mut self, event: &Event, things: &Things) {
-        let Some((_, obj, declared, place, above)) = event.told() else {
+        let Told::Change((_, obj, declared, place, above)) = event.told() else {
             return;
         };
         let is_own = declared.is_some_and(|declared| declared >= self.outer);

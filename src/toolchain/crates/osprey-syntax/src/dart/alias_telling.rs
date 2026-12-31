@@ -3,6 +3,7 @@
 //! them made it.
 use super::alias_elsewhere::Away;
 use super::alias_events::{Event, Written};
+use super::alias_kinds::{Changes, Doing};
 use super::alias_later::Later;
 use super::alias_scan::{Point, Scan};
 use super::alias_things::{Obj, Objs};
@@ -31,45 +32,56 @@ struct Again {
     missed: OnceCell<Option<Missed>>,
 }
 
-impl Telling {
-    /// Which of the changes told `event` is like but for what makes it, and
-    /// whether it is the first.
-    fn again(&mut self, event: &Rc<Event>) -> (usize, bool) {
-        let known = self.again.iter();
-        if let Some(index) = known.clone().position(|known| known.event.is_like(event)) {
-            return (index, false);
-        }
-        let index = known.count();
-        self.again.push(Again {
-            event: Rc::clone(event),
-            missed: OnceCell::new(),
-        });
-        (index, true)
-    }
-}
-
 impl Scan<'_> {
-    /// The same for one that was seen at `places` when a function literal ran
-    /// elsewhere, which it may do at `at`. The functions around may know it
-    /// already, and it may be that nothing read `later` can miss it.
-    pub(super) fn tell_again(
+    /// Tells what other literals than the one that runs change, which they may
+    /// do at `at`. The functions around may know it already, and it may be that
+    /// nothing read `later` can miss it. Both are asked once for all that is
+    /// alike.
+    pub(super) fn tell_changes(
         &mut self,
-        event: &Rc<Event>,
-        places: &Written,
+        changes: &Changes,
         is_known: bool,
         later: Option<&Later>,
         at: &Point,
     ) {
-        if is_known && matches!(**event, Event::Apart(..)) {
-            return;
+        let own = self.replaying.last().copied();
+        let kinds = self.kinds_of(changes);
+        let mut told = vec![None; kinds.count];
+        for doing in kinds.doings.iter().filter(|one| Some(one.site) != own) {
+            let Some(like) = told.get_mut(doing.kind) else {
+                continue;
+            };
+            let like = *like.get_or_insert_with(|| self.tell_first(doing, is_known, later, at));
+            if let Some(like) = like
+                && let Some(places) = changes.places(doing)
+            {
+                self.refuse_again(&doing.event, places, like, at);
+            }
         }
-        let (like, is_first) = self.told_again(event);
-        if !is_known && is_first {
-            self.summarize_again(event, at);
+    }
+
+    /// Tells the functions around of the first change of a kind, unless that
+    /// `is_known`. Answers where it is kept if something read `later` may miss
+    /// that kind.
+    fn tell_first(
+        &mut self,
+        doing: &Doing,
+        is_known: bool,
+        later: Option<&Later>,
+        at: &Point,
+    ) -> Option<usize> {
+        if !is_known {
+            self.summarize_again(&doing.event, at);
         }
-        if later.is_some_and(|later| self.may_miss(event, later)) {
-            self.refuse_again(event, places, like, at);
-        }
+        let is_missable = later.is_some_and(|later| self.may_miss(&doing.event, later));
+        is_missable.then(|| {
+            let telling = self.telling.get_or_insert_default();
+            telling.again.push(Again {
+                event: Rc::clone(&doing.event),
+                missed: OnceCell::new(),
+            });
+            telling.again.len().saturating_sub(1)
+        })
     }
 
     /// Tells the functions around of `event`, which another literal made.
@@ -131,11 +143,6 @@ impl Scan<'_> {
         if !self.is_told(obj, act.pos) {
             let _refused = self.refuse_missed(missed, obj, place, act, at);
         }
-    }
-
-    fn told_again(&mut self, event: &Rc<Event>) -> (usize, bool) {
-        let telling = self.telling.get_or_insert_default();
-        telling.again(event)
     }
 
     /// Who would not see the change that was told as the one at `like`, when
