@@ -54,22 +54,22 @@ module Handed
     isMadeOf (scope, u, names, b, links) =
         fold (range (b.from, b.to), false, \(hit, k) => hit || (isName (scope.file, k) && traced (scope, u, names, b.at, k, links)))
 
-    isName (f, k) = Source::isWord (f, k) && !Flows::isReserved (Source::sym (f, k)) && !Branches::isFixed (Source::sym (f, k)) && !listContains (JOINTS, Source::sym (f, satSub (k, 1)))
+    isName (f, k) = Source::isWord (f, k) && !Flows::isReserved (Source::sym (f, k)) && !Branches::isFixed (Source::sym (f, k)) && !listContains (JOINTS, Source::prev (f, k))
 
     isBefore (places, name, from) = (mapGet (places, name) ?: from) < from
 
     // True for the `x` of `take (&x)`: who is lent a variable may change it.
-    isLent (f, i) = listContains (["&", "mut"], Source::sym (f, satSub (i, 1))) && listContains (["(", ",", "&"], Source::sym (f, satSub (i, 2)))
+    isLent (f, i) = listContains (["&", "mut"], Source::prev (f, i)) && listContains (["(", ",", "&"], Source::behind (f, i, 2))
 
     look (n, f, i, end) = match Source::isWord (f, i)
         true => seen (n(given = inner (n.given, f, i, end)), f, i)
         false => n(given = inner (n.given, f, i, end))
 
-    seen (n : Names, f, i) = match listContains (JOINTS, Source::sym (f, satSub (i, 1)))
+    seen (n : Names, f, i) = match listContains (JOINTS, Source::prev (f, i))
         true => n
         false => match isLent (f, i)
             true => n(lent = once (n.lent, f, i))
-            false => match listContains ([",", ")", "}", "]"], Source::sym (f, satAdd (i, 1)))
+            false => match listContains ([",", ")", "}", "]"], Source::next (f, i))
                 true => n(met = once (n.met, f, i))
                 false => n
 
@@ -83,7 +83,7 @@ module Handed
     inner (given, f, i, end) = match listContains (Flows::ARROWS, Source::sym (f, i))
         true => wordsIn (given, f, beforeArrow (f, satSub (i, 1)), i)
         // Rust's `|a|`.
-        false => match Source::sym (f, i) == "|" && listContains (["(", ",", "=", "move"], Source::sym (f, satSub (i, 1)))
+        false => match Source::sym (f, i) == "|" && listContains (["(", ",", "=", "move"], Source::prev (f, i))
             true => wordsIn (given, f, i, Branches::markOr (f, "|", satAdd (i, 1), end))
             false => match listContains (INNER, Source::sym (f, i))
                 true => wordsIn (given, f, i, headerEnd (f, satAdd (i, 1), end))

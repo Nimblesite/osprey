@@ -22,7 +22,7 @@ module TestMarks
 
     // `@Name`, `#[name]`, `[Name]` and `[<Name>]` at the start of a line.
     isAttribute (f, i) =
-        next = Source::sym (f, satAdd (i, 1))
+        next = Source::next (f, i)
         match Source::sym (f, i)
             "@" => true
             "#" => next == "["
@@ -35,7 +35,7 @@ module TestMarks
         fold (range (from, at), false, \(hit, i) => hit || opensTestMark (f, i))
 
     opensTestMark (f, i) = match Source::sym (f, i)
-        "@" => isTestWord (Source::sym (f, satAdd (i, 1)))
+        "@" => isTestWord (Source::next (f, i))
         "[" => bracketMark (f, satAdd (i, 1), Source::mate (f, i))
         _ => false
 
@@ -101,11 +101,11 @@ module TestMarks
         true => false
         false =>
             here = Source::sym (f, i)
-            prev = Source::sym (f, satSub (i, 1))
+            prev = Source::prev (f, i)
             isBlock = here == "{" && listContains ([")", "async"], prev)
             match isBlock || listContains (["=>", "\\", "function", "func", "fun", "fn"], here)
                 true => true
-                false => match here == "(" && Source::sym (f, satAdd (i, 1)) == "\\"
+                false => match here == "(" && Source::next (f, i) == "\\"
                     true => true
                     false => hasFunction (f, Source::past (f, i), end, depth)
 

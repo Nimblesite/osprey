@@ -110,7 +110,7 @@ module Units
         class = match Source::sym (f, prev) == ">"
             true => Source::beforeAngles (f, prev)
             false => prev
-        match place.lang == "cpp" && Source::sym (f, satSub (at, 1)) == "::" && Source::isWord (f, class)
+        match place.lang == "cpp" && Source::prev (f, at) == "::" && Source::isWord (f, class)
             true => Source::sym (f, class)
             false => place.owner
 
@@ -118,12 +118,12 @@ module Units
     // the name of the test.
     titleOf (f, head) =
         first = satAdd (head.at, 2)
-        isMacro = toUpperCase head.name == head.name && Source::sym (f, satAdd (head.at, 1)) == "("
-        isPair = Source::sym (f, satAdd (first, 1)) == "," && head.after == satAdd (first, 4)
+        isMacro = toUpperCase head.name == head.name && Source::next (f, head.at) == "("
+        isPair = Source::next (f, first) == "," && head.after == satAdd (first, 4)
         match isMacro && Source::isText (f, first)
             true => (Source::tok (f, first)).text
             false => match isMacro && isPair
-                true => "${Source::sym (f, first)}.${Source::sym (f, satAdd (first, 2))}"
+                true => "${Source::sym (f, first)}.${Source::ahead (f, first, 2)}"
                 false => head.name
 
     blocksIn (f, place, from, to) =
@@ -164,7 +164,7 @@ module Units
 
     // `fn name<T>(…)`, `func (r T) name(…)`, `fun <T> Type.name(…)`.
     keywordHead (f, i) =
-        afterReceiver = match Source::sym (f, satAdd (i, 1)) == "("
+        afterReceiver = match Source::next (f, i) == "("
             true => Source::past (f, satAdd (i, 1))
             false => satAdd (i, 1)
         start = Source::skipAngles (f, skipMarks (f, afterReceiver))
@@ -180,7 +180,7 @@ module Units
         open = match listContains (["?", "!"], Source::sym (f, next))
             true => satAdd (next, 1)
             false => next
-        match Source::sym (f, i) == "init" && Source::sym (f, satSub (i, 1)) != "." && Source::sym (f, open) == "("
+        match Source::sym (f, i) == "init" && Source::prev (f, i) != "." && Source::sym (f, open) == "("
             true => Head(name = "init", at = i, after = Source::past (f, open), arrow = false)
             false => none ()
 
@@ -205,7 +205,7 @@ module Units
     bareHead (f, lang, i) =
         name = Source::sym (f, i)
         open = Source::skipAngles (f, satAdd (i, 1))
-        prev = Source::sym (f, satSub (i, 1))
+        prev = Source::prev (f, i)
         isCall = listContains ([".", "new", "?.", "="], prev) && !isNamedConstructor (f, lang, i)
         declares = Source::sym (f, open) == "(" && !listContains (CONTROL, name) && !isCall
         match declares
@@ -217,11 +217,11 @@ module Units
     // Dart's `factory Kite.of (…)`, `const Kite.of (…)` and `Kite.of (…)`.
     isNamedConstructor (f, lang, i) =
         owner = satSub (i, 2)
-        opens = (Source::tok (f, owner)).first || listContains (["factory", "const"], Source::sym (f, satSub (owner, 1)))
-        lang == "dart" && Source::sym (f, satSub (i, 1)) == "." && Source::isWord (f, owner) && opens
+        opens = (Source::tok (f, owner)).first || listContains (["factory", "const"], Source::prev (f, owner))
+        lang == "dart" && Source::prev (f, i) == "." && Source::isWord (f, owner) && opens
 
     // `name = (…) => …`, `name: function (…) {…}`, `const name: T = x => …`.
-    boundHead (f, i, name) = match Source::sym (f, satAdd (i, 1))
+    boundHead (f, i, name) = match Source::next (f, i)
         "=" => functionValue (f, i, name, satAdd (i, 2))
         ":" =>
             typed = functionValue (f, i, name, typedValue (f, satAdd (i, 2), 0))
@@ -255,7 +255,7 @@ module Units
                     false => none ()
 
     namelessHead (f, i, name, start) =
-        open = match Source::sym (f, satAdd (start, 1)) == "("
+        open = match Source::next (f, start) == "("
             true => satAdd (start, 1)
             false => satAdd (start, 2)
         match Source::sym (f, open) == "("
@@ -279,7 +279,7 @@ module Units
         false => none ()
         true =>
             first = skipModifiers (f, satAdd (i, 1))
-            at = match Source::sym (f, satAdd (first, 1)) == "."
+            at = match Source::next (f, first) == "."
                 true => satAdd (first, 2)
                 false => first
             equationAfter (f, i, at)
@@ -302,8 +302,8 @@ module Units
     // line, or when its value is a lambda.
     equationAfter (f, i, at) =
         eq = equalsOnLine (f, satAdd (at, 1), (Source::tok (f, at)).depth, 0)
-        next = Source::sym (f, satAdd (at, 1))
-        lambda = listContains (["\\", "fun", "function"], Source::sym (f, satAdd (eq, 1)))
+        next = Source::next (f, at)
+        lambda = listContains (["\\", "fun", "function"], Source::next (f, eq))
         match Source::isWord (f, at) && eq > 0 && ((eq > satAdd (at, 1) && next != ":") || lambda)
             true => Head(name = Source::sym (f, at), at = i, after = satAdd (eq, 1), arrow = false)
             false => none ()
@@ -401,7 +401,7 @@ module Units
 
     // `interface{}` in Go and `): { a: string } {` in TypeScript are types.
     isTypeBrace (f, lang, i) =
-        prev = Source::sym (f, satSub (i, 1))
+        prev = Source::prev (f, i)
         match lang
             "go" => prev == "interface" || prev == "struct"
             "typescript" => listContains ([":", "|", "&", "<", ",", "is"], prev)
@@ -431,7 +431,7 @@ module Units
         false => -1
         true => match lang
             "python" => findMark (f, satAdd (i, 1), ":", 0)
-            "osprey" => match Source::sym (f, satAdd (i, 2)) == "{"
+            "osprey" => match Source::ahead (f, i, 2) == "{"
                 true => satAdd (i, 2)
                 false => satAdd (i, 1)
             // `module Name` without `=` is about the whole file.
@@ -461,6 +461,6 @@ module Units
         true => j
         false => hit
 
-    lastOfColons (f, i) = match Source::sym (f, satAdd (i, 1)) == "::"
+    lastOfColons (f, i) = match Source::next (f, i) == "::"
         true => lastOfColons (f, satAdd (i, 2))
         false => i

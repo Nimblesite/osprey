@@ -100,7 +100,7 @@ module Binders
         last = satSub (eq, 1)
         open = Source::mate (f, last)
         value = satAdd (eq, 1)
-        isGroup = open >= 0 && open < last && ((Source::tok (f, open)).first || listContains (DECLARING, Source::sym (f, satSub (open, 1))))
+        isGroup = open >= 0 && open < last && ((Source::tok (f, open)).first || listContains (DECLARING, Source::prev (f, open)))
         from = match isGroup
             true => open
             false => match lang == "go" || lang == "python"
@@ -113,14 +113,14 @@ module Binders
             true => bindersOf (pattern (f, lang, from, eq), blockEnd (f, from), value, Source::statementEnd (f, value, (Source::tok (f, Source::lineStart (f, from))).col))
 
     // The first of the names that stand before `i`, with commas between them.
-    firstName (f, i) = match Source::isWord (f, i) && Source::sym (f, satSub (i, 1)) == "," && Source::isWord (f, satSub (i, 2)) && !(Source::tok (f, i)).first
+    firstName (f, i) = match Source::isWord (f, i) && Source::prev (f, i) == "," && Source::isWord (f, satSub (i, 2)) && !(Source::tok (f, i)).first
         true => firstName (f, satSub (i, 2))
         false => i
 
     // --- Loops ---
 
     loopBinders (f, lang, i) =
-        braced = Source::sym (f, satAdd (i, 1)) == "("
+        braced = Source::next (f, i) == "("
         inner = braced && separator (f, lang, satAdd (i, 2), Source::mate (f, satAdd (i, 1)), 0) > 0
         start = match inner
             true => satAdd (i, 2)
@@ -186,7 +186,7 @@ module Binders
     // name holds the row; over a map the names are its key and its value.
     loopSlots (f, lang, from, to) =
         slots = pattern (f, lang, from, to)
-        counts = Source::sym (f, to) == "range" || Source::sym (f, satAdd (to, 2)) == "("
+        counts = Source::sym (f, to) == "range" || Source::ahead (f, to, 2) == "("
         top = listLength (filterList (slots, \s => s.column >= 0 && Source::around (f, s.at) == Source::around (f, from)))
         match counts && top == 2
             true => mapList (slots, \s => counted (f, from, s))
@@ -228,7 +228,7 @@ module Binders
                     false => []
 
     // `#[case] input: &str` declares `input`.
-    pastAttributes (f, i) = match Source::sym (f, i) == "#" && Source::sym (f, satAdd (i, 1)) == "["
+    pastAttributes (f, i) = match Source::sym (f, i) == "#" && Source::next (f, i) == "["
         true => pastAttributes (f, Source::past (f, satAdd (i, 1)))
         false => i
 
@@ -248,7 +248,7 @@ module Binders
         foldList (pieces (f, from, to, from, []), [], \(acc, p) => fieldSlot (acc, f, lang, p))
 
     fieldSlot (acc, f, lang, p : Tables::Item) =
-        at = match Source::sym (f, satAdd (p.from, 1)) == ":"
+        at = match Source::next (f, p.from) == ":"
             true => satAdd (p.from, 2)
             false => p.from
         declared = match lang == "dart"
@@ -301,7 +301,7 @@ module Binders
             true => satSub (start, 1)
             false => start
         table = tableOf (f, call, lead, start)
-        match isArgument && (!isName || listContains (["async", "function", "fn"], Source::sym (f, satSub (start, 1))))
+        match isArgument && (!isName || listContains (["async", "function", "fn"], Source::prev (f, start)))
             true => lambdaBinders (f, lang, start, arrow, table.from, table.to)
             false => []
 
@@ -363,7 +363,7 @@ module Binders
     pipedLambda (f, lang, bar) =
         call = Source::around (f, bar)
         first = previousBar (f, satSub (bar, 1), satSub (bar, Knobs::CLOSURE_TOKENS))
-        match lang == "rust" && Source::sym (f, call) == "(" && first > call && Source::sym (f, satSub (first, 1)) == "("
+        match lang == "rust" && Source::sym (f, call) == "(" && first > call && Source::prev (f, first) == "("
             true => lambdaBinders (f, lang, satAdd (first, 1), bar, Source::chainStart (f, satSub (call, 1)), first)
             false => []
 
@@ -384,7 +384,7 @@ module Binders
             true => Source::mate (f, from)
             false => to
         call = Source::around (f, from)
-        spreads = Source::sym (f, satSub (call, 1)) == ")" || lang == "kotlin" || lang == "rust" || lang == "fsharp" || lang == "dart"
+        spreads = Source::prev (f, call) == ")" || lang == "kotlin" || lang == "rust" || lang == "fsharp" || lang == "dart"
         slots = pattern (f, lang, a, b)
         kept = match spreads
             true => slots
@@ -440,7 +440,7 @@ module Binders
     typedList (f, i, least) = match i <= least || listContains ([",", ";", "=", "=>", "(", "{", "["], Source::sym (f, i))
         true => -1
         false => match Source::sym (f, i)
-            ":" => match Source::sym (f, satSub (i, 1)) == ")"
+            ":" => match Source::prev (f, i) == ")"
                 true => satSub (i, 1)
                 false => -1
             ">" => typedList (f, Source::beforeAngles (f, i), least)

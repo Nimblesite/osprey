@@ -84,8 +84,8 @@ module Branches
         fold (range (from, to), [], \(acc, i) => listConcat (acc, defaultsAt (f, i, holds, isKey)))
 
     defaultsAt (f, i, holds, isKey) =
-        prev = Source::sym (f, satSub (i, 1))
-        isBare = Source::sym (f, i) == "(" && Source::sym (f, satAdd (i, 1)) == ")" && listContains (["=>", "->"], Source::sym (f, satAdd (i, 2)))
+        prev = Source::prev (f, i)
+        isBare = Source::sym (f, i) == "(" && Source::next (f, i) == ")" && listContains (["=>", "->"], Source::ahead (f, i, 2))
         match Source::sym (f, i)
             "[" => pastKey (f, i, holds (satSub (i, 1), i), holds, isKey)
             "||" => match prev == "(" || prev == ","
@@ -125,7 +125,7 @@ module Branches
 
     fitsAt (p : Tables::Item, fits) = p.from < p.to && fits (p.from, p.to)
 
-    unlabelled (f, p : Tables::Item) = match Source::sym (f, satAdd (p.from, 1)) == ":"
+    unlabelled (f, p : Tables::Item) = match Source::next (f, p.from) == ":"
         true => span (satAdd (p.from, 2), p.to)
         false => p
 
@@ -273,7 +273,7 @@ module Branches
     export isArm (f, lang, from, i) =
         open = Source::around (f, i)
         before = satSub (open, 1)
-        isWhen = Source::sym (f, before) == "when" || Source::sym (f, satSub (Source::mate (f, before), 1)) == "when"
+        isWhen = Source::sym (f, before) == "when" || Source::prev (f, Source::mate (f, before)) == "when"
         inLambda = Source::sym (f, open) == "(" || opensLambda (f, i) || (lang == "kotlin" && open >= from && !isWhen)
         !listContains (NO_ARMS, lang) && !inLambda && i > from
 

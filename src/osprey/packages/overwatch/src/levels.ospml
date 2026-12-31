@@ -133,7 +133,7 @@ module Levels
         false => l
 
     // The names before the last one of `a, b := v`.
-    beside (l, at, level) = match Source::sym (l.file, satSub (at, 1)) == "," && Source::isWord (l.file, satSub (at, 2))
+    beside (l, at, level) = match Source::prev (l.file, at) == "," && Source::isWord (l.file, satSub (at, 2))
         true => beside (learnWord (l, satSub (at, 2), level), satSub (at, 2), level)
         false => l
 
@@ -159,7 +159,7 @@ module Levels
         start = Branches::armStart (f, satSub (arrow, 1))
         at = Source::skipMark (f, start, "case")
         name = Source::sym (f, at)
-        isWhole = satAdd (at, 1) == arrow || listContains (["when", "if"], Source::sym (f, satAdd (at, 1)))
+        isWhole = satAdd (at, 1) == arrow || listContains (["when", "if"], Source::next (f, at))
         match Branches::isArm (f, l.lang, l.from, arrow) && isWhole && isName (f, at) && !isCapital name && !Branches::isFixed name
             true => learnName (l, name, min (headLevel (l, at), given))
             false => l
@@ -238,13 +238,13 @@ module Levels
     // What a Rust block gives: the expression after its last statement.
     tailAnswers (l, open) =
         end = Source::mate (l.file, open)
-        match end > open && Source::sym (l.file, satSub (end, 1)) != ";"
+        match end > open && Source::prev (l.file, end) != ";"
             true => choices (l, tailStart (l.file, satSub (end, 1), open), end)
             false => []
 
     tailStart (f, i, open) =
         at = max (satAdd (Source::before (f, i), 1), satAdd (open, 1))
-        prev = Source::sym (f, satSub (at, 1))
+        prev = Source::prev (f, at)
         match satSub (at, 1) <= open || prev == ";" || (prev == "}" && (Source::tok (f, at)).first)
             true => at
             false => tailStart (f, satSub (at, 1), open)
@@ -348,7 +348,7 @@ module Levels
     fieldsAt (l, from, to) =
         f = l.file
         open = Source::mate (f, satSub (to, 1))
-        name = Source::sym (f, satSub (open, 1))
+        name = Source::prev (f, open)
         isType = isCapital name && (Source::sym (f, open) == "{" || Source::sym (f, from) == "new" || !listContains (CAPITAL_CALLS, l.lang))
         match open >= from && open < to
             false => -1
@@ -401,7 +401,7 @@ module Levels
                 true => t(phrase = true)
                 false => t(constants = satAdd (t.constants, 1))
             // A text with a hole, or else a pattern.
-            Lexer::Dynamic => match Source::sym (l.file, satAdd (i, 1)) == "{"
+            Lexer::Dynamic => match Source::next (l.file, i) == "{"
                 true => t(phrase = true)
                 false => t(constants = satAdd (t.constants, 1))
 
@@ -427,23 +427,23 @@ module Levels
             true => 1
             false => 0
 
-    isMember (f, i) = listContains ([".", "?.", "::"], Source::sym (f, satSub (i, 1)))
+    isMember (f, i) = listContains ([".", "?.", "::"], Source::prev (f, i))
 
     // `name: value` and `name = value` name a field.
-    isLabel (f, i, to) = satAdd (i, 1) < to && listContains ([":", "="], Source::sym (f, satAdd (i, 1)))
+    isLabel (f, i, to) = satAdd (i, 1) < to && listContains ([":", "="], Source::next (f, i))
 
     // `this.name (…)` and `strings.Trim (…)` say whose function is called;
     // `this.name` reads what was handed in.
     isOwner (l, i, level) =
         f = l.file
-        joined = listContains ([".", "::"], Source::sym (f, satAdd (i, 1)))
+        joined = listContains ([".", "::"], Source::next (f, i))
         joined && isCalled (l, satAdd (i, 2)) && (level < given || listContains (["this", "self"], Source::sym (f, i)))
 
     // `f (x)`, Rust's `f! (x)`, and `f x` where functions are applied so.
     isCalled (l, i) =
         f = l.file
         next = satAdd (i, 1)
-        opens = Source::sym (f, next) == "(" || (Source::sym (f, next) == "!" && Source::sym (f, satAdd (next, 1)) == "(")
+        opens = Source::sym (f, next) == "(" || (Source::sym (f, next) == "!" && Source::next (f, next) == "(")
         applied = Flows::isApplied l.lang && !(Source::tok (f, next)).first && (Source::isLiteral (f, next) || isName (f, next))
         isName (f, i) && (opens || applied)
 

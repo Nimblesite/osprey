@@ -46,5 +46,5 @@ module Others
 
     // Nothing gives the name another value on the way.
     isSetOnce (l : Levels::Look, name) =
-        sets = filterList (toList (range (l.from, l.to)), \i => Source::sym (l.file, i) == name && listContains (["=", ":=", "+=", ".", "["], Source::sym (l.file, satAdd (i, 1))))
+        sets = filterList (toList (range (l.from, l.to)), \i => Source::sym (l.file, i) == name && listContains (["=", ":=", "+=", ".", "["], Source::next (l.file, i)))
         listLength sets <= 1

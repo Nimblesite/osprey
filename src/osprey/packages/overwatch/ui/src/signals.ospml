@@ -165,19 +165,21 @@ module Signals
     // A value is compared as a whole, so no field can be left out.
     whole value = JsonString "${value}"
 
+    diffSig (old, cur, deps) = signalChanges old cur whole deps
+
     (** The signals that differ between `before` and `current`. *)
     export changed (before : Store, current : Store) =
         foldList ([
-        signalChanges before.workspace current.workspace whole (signalDependencies workspace),
-        signalChanges before.theme current.theme whole (signalDependencies theme),
-        signalChanges before.scan current.scan whole (signalDependencies scan),
-        signalChanges before.notice current.notice whole (signalDependencies notice),
-        signalChanges before.filter current.filter whole (signalDependencies filter),
-        signalChanges before.selection current.selection whole (signalDependencies selection),
-        signalChanges before.layout current.layout whole (signalDependencies layout),
-        signalChanges before.settings current.settings whole (signalDependencies settings),
-        signalChanges before.report current.report whole (signalDependencies report),
-        signalChanges before.snippets current.snippets whole (signalDependencies snippets)
+        diffSig (before.workspace, current.workspace, signalDependencies workspace),
+        diffSig (before.theme, current.theme, signalDependencies theme),
+        diffSig (before.scan, current.scan, signalDependencies scan),
+        diffSig (before.notice, current.notice, signalDependencies notice),
+        diffSig (before.filter, current.filter, signalDependencies filter),
+        diffSig (before.selection, current.selection, signalDependencies selection),
+        diffSig (before.layout, current.layout, signalDependencies layout),
+        diffSig (before.settings, current.settings, signalDependencies settings),
+        diffSig (before.report, current.report, signalDependencies report),
+        diffSig (before.snippets, current.snippets, signalDependencies snippets)
         ], [], \(a, b) => listConcat a b)
 
     (** Draws again the regions that read a changed signal, and keeps the others. *)

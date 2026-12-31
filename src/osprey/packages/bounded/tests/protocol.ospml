@@ -47,17 +47,17 @@ module Protocol
     // flavor's own comment marker and the answer is in the module's flavor.
     flavorCases (where) =
         test ("accepts a Python module and answers in Python flavor", \() =>
-            expect (askAs (where, "rate.py", "python", source (pythonLines (pythonMarker (), ["# @bound p in 0..100"], "100"))), acceptedAs ("python", source (pythonLines ("# osprey: types=hm", [], "100")), [])))
+            expect (askPy (where, ["# @bound p in 0..100"], "100"), acceptedAs ("python", source (pythonLines ("# osprey: types=hm", [], "100")), [])))
         test ("refuses a Python call outside the bound at its own line and column", \() =>
-            expect (askAs (where, "rate.py", "python", source (pythonLines (pythonMarker (), ["# @bound p in 0..100"], "150"))), rejected [range (11, 11, "p", "scale", "[150, 150]", "[0, 100]")]))
+            expect (askPy (where, ["# @bound p in 0..100"], "150"), rejected [rateRange (11, 11, "[150, 150]")]))
         test ("accepts a TypeScript module and answers in TypeScript flavor", \() =>
-            expect (askAs (where, "rate.ts", "typescript", source (scriptLines (boundedMarker, [rateBound], "100"))), acceptedAs ("typescript", source (scriptLines (erasedMarker, [], "100")), [])))
+            expect (askTs (where, [rateBound], "100"), acceptedAs ("typescript", source (scriptLines (erasedMarker, [], "100")), [])))
         test ("refuses a TypeScript call outside the bound at its own line and column", \() =>
-            expect (askAs (where, "rate.ts", "typescript", source (scriptLines (boundedMarker, [rateBound], "150"))), rejected [range (7, 9, "p", "scale", "[150, 150]", "[0, 100]")]))
+            expect (askTs (where, [rateBound], "150"), rejected [rateRange (7, 9, "[150, 150]")]))
         test ("accepts a Default module and answers in Default flavor", \() =>
-            expect (askAs (where, "rate.osp", "default", source (defaultLines (boundedMarker, [rateBound], "100"))), acceptedAs ("default", source (defaultLines (erasedMarker, [], "100")), [])))
+            expect (askOsp (where, [rateBound], "100"), acceptedAs ("default", source (defaultLines (erasedMarker, [], "100")), [])))
         test ("refuses a Default call outside the bound at its own line and column", \() =>
-            expect (askAs (where, "rate.osp", "default", source (defaultLines (boundedMarker, [rateBound], "150"))), rejected [range (4, 16, "p", "scale", "[150, 150]", "[0, 100]")]))
+            expect (askOsp (where, [rateBound], "150"), rejected [rateRange (4, 16, "[150, 150]")]))
 
     // [#605] A mistyped bound drops a guarantee, so it is an error in every flavor and never a comment.
     mistakeCases (where) =
@@ -72,16 +72,16 @@ module Protocol
             contractIn (16, 4, "`@bound total in 0..9` stands above no function. Move it directly above the function it bounds, or remove it.")]))
 
         test ("reads an annotation with no space or several after the comment marker", \() =>
-            expect (askAs (where, "rate.py", "python", source (pythonLines (pythonMarker (), ["#@bound p in 0..100"], "150"))), rejected [range (11, 11, "p", "scale", "[150, 150]", "[0, 100]")])
-            expect (askAs (where, "rate.osp", "default", source (defaultLines (boundedMarker, ["//   @bound p in 0..100"], "150"))), rejected [range (4, 16, "p", "scale", "[150, 150]", "[0, 100]")]))
+            expect (askPy (where, ["#@bound p in 0..100"], "150"), rejected [rateRange (11, 11, "[150, 150]")])
+            expect (askOsp (where, ["//   @bound p in 0..100"], "150"), rejected [rateRange (4, 16, "[150, 150]")]))
 
     // A contract word in a doc or block comment is read by nothing, so it is refused where it stands (#850).
     dressedCases (where) =
         test ("refuses a contract line in a doc or block comment, in every flavor that has one", \() =>
-            forEachList (Mistakes::dressedMl (), \comment => expect (ask (where, source (boundedHeader + ["    " + comment, scaleExport ()])), rejected [contractIn (5, 4, Mistakes::dressed ("//", rateBoundWritten))]))
-            forEachList (Mistakes::dressedScript (), \comment => expect (askAs (where, "rate.ts", "typescript", source (scriptLines (boundedMarker, [comment], "150"))), rejected [contractIn (2, 0, Mistakes::dressed ("//", rateBoundWritten))]))
-            expect (askAs (where, "rate.osp", "default", source (defaultLines (boundedMarker, ["/// @bound p in 0..100"], "150"))), rejected [contractIn (2, 0, Mistakes::dressed ("//", rateBoundWritten))])
-            expect (askAs (where, "rate.py", "python", source (pythonLines (pythonMarker (), ["## @bound p in 0..100"], "150"))), rejected [contractIn (5, 0, Mistakes::dressed ("#", rateBoundWritten))]))
+            forEachList (Mistakes::dressedMl (), \comment => expect (askMlBound (where, comment), rejected [contractIn (5, 4, Mistakes::dressed ("//", rateBoundWritten))]))
+            forEachList (Mistakes::dressedScript (), \comment => expect (askTs (where, [comment], "150"), rejected [contractIn (2, 0, Mistakes::dressed ("//", rateBoundWritten))]))
+            expect (askOsp (where, ["/// @bound p in 0..100"], "150"), rejected [contractIn (2, 0, Mistakes::dressed ("//", rateBoundWritten))])
+            expect (askPy (where, ["## @bound p in 0..100"], "150"), rejected [contractIn (5, 0, Mistakes::dressed ("#", rateBoundWritten))]))
         test ("refuses each contract line inside a block comment at its own line, and a slipped word in a doc comment, and leaves a mention in prose alone", \() =>
             expect (ask (where, source (Mistakes::blocks ())), rejected [
             contractIn (6, 8, Mistakes::dressed ("//", rateBoundWritten)),
@@ -92,21 +92,29 @@ module Protocol
     rateBoundWritten = "@bound p in 0..100"
 
     refusedEverywhere (where, mistake) = test ("refuses `" + mistake.line + "` in every flavor", \() =>
-        expect (askAs (where, "rate.py", "python", source (pythonLines (pythonMarker (), ["# " + mistake.line], "150"))), rejected [contractIn (5, 0, mistake.reason)])
-        expect (askAs (where, "rate.ts", "typescript", source (scriptLines (boundedMarker, ["// " + mistake.line], "150"))), rejected [contractIn (2, 0, mistake.reason)])
-        expect (askAs (where, "rate.osp", "default", source (defaultLines (boundedMarker, ["// " + mistake.line], "150"))), rejected [contractIn (2, 0, mistake.reason)])
-        expect (ask (where, source (boundedHeader + ["    // " + mistake.line, scaleExport ()])), rejected [contractIn (5, 4, mistake.reason)]))
+        expect (askPy (where, ["# " + mistake.line], "150"), rejected [contractIn (5, 0, mistake.reason)])
+        expect (askTs (where, ["// " + mistake.line], "150"), rejected [contractIn (2, 0, mistake.reason)])
+        expect (askOsp (where, ["// " + mistake.line], "150"), rejected [contractIn (2, 0, mistake.reason)])
+        expect (askMlBound (where, "// " + mistake.line), rejected [contractIn (5, 4, mistake.reason)]))
 
     unmarkedEverywhere (where, text) =
         reason = Mistakes::unmarkedText ("//", text)
-        expect (askAs (where, "rate.py", "python", source (pythonLines (pythonMarker (), ["# " + text], "150"))), rejected [contractIn (5, 0, Mistakes::unmarkedText ("#", text))])
-        expect (askAs (where, "rate.ts", "typescript", source (scriptLines (boundedMarker, ["/** " + text + " */"], "150"))), rejected [contractIn (2, 0, reason)])
-        expect (askAs (where, "rate.osp", "default", source (defaultLines (boundedMarker, ["// " + text], "150"))), rejected [contractIn (2, 0, reason)])
-        expect (ask (where, source (boundedHeader + ["    // " + text, scaleExport ()])), rejected [contractIn (5, 4, reason)])
+        expect (askPy (where, ["# " + text], "150"), rejected [contractIn (5, 0, Mistakes::unmarkedText ("#", text))])
+        expect (askTs (where, ["/** " + text + " */"], "150"), rejected [contractIn (2, 0, reason)])
+        expect (askOsp (where, ["// " + text], "150"), rejected [contractIn (2, 0, reason)])
+        expect (askMlBound (where, "// " + text), rejected [contractIn (5, 4, reason)])
 
     keptEverywhere (where, text) =
-        expect (askAs (where, "rate.py", "python", source (pythonLines (pythonMarker (), ["# " + text], "150"))), acceptedAs ("python", source (pythonLines ("# osprey: types=hm", ["# " + text], "150")), []))
-        expect (askAs (where, "rate.osp", "default", source (defaultLines (boundedMarker, ["// " + text], "150"))), acceptedAs ("default", source (defaultLines (erasedMarker, ["// " + text], "150")), []))
+        expect (askPy (where, ["# " + text], "150"), acceptedAs ("python", source (pythonLines ("# osprey: types=hm", ["# " + text], "150")), []))
+        expect (askOsp (where, ["// " + text], "150"), acceptedAs ("default", source (defaultLines (erasedMarker, ["// " + text], "150")), []))
+
+    askPy (where, bound, argument) = askAs (where, "rate.py", "python", source (pythonLines (pythonMarker (), bound, argument)))
+
+    askTs (where, bound, argument) = askAs (where, "rate.ts", "typescript", source (scriptLines (boundedMarker, bound, argument)))
+
+    askOsp (where, bound, argument) = askAs (where, "rate.osp", "default", source (defaultLines (boundedMarker, bound, argument)))
+
+    askMlBound (where, line) = ask (where, source (boundedHeader + ["    " + line, scaleExport ()]))
 
     contractIn (line, column, message) = Expected(code = "contract", line = line, column = column, message = message)
 
@@ -128,17 +136,17 @@ module Protocol
 
     rejectedCases (where) =
         test ("rejects a literal outside the bound with its interval and line", \() =>
-            expect (ask (where, literalSource ()), rejected [range (9, 8, "p", "scale", "[150, 150]", "[0, 100]")]))
+            expect (ask (where, literalSource ()), rejected [rateRange (9, 8, "[150, 150]")]))
         test ("rejects sums and products outside the bound with their computed intervals", \() =>
-            expect (ask (where, compoundSource ()), rejected [range (9, 8, "p", "scale", "[110, 110]", "[0, 100]"), range (10, 8, "p", "scale", "[150, 150]", "[0, 100]")]))
+            expect (ask (where, compoundSource ()), rejected [rateRange (9, 8, "[110, 110]"), rateRange (10, 8, "[150, 150]")]))
         test ("rejects an argument with no bound, naming the argument text", \() =>
             expect (ask (where, unknownSource ()), rejected [unknown (9, 8, "x"), unknown (10, 8, "x + 1")]))
         test ("rejects an argument to the second of two bounded parameters", \() =>
             expect (ask (where, secondBoundSource ()), rejected [range (13, 8, "b", "add", "[31, 31]", "[20, 30]")]))
         test ("places nested calls on one line at their own columns and names a non-arithmetic argument by its position", \() =>
-            expect (ask (where, nestedSource ()), rejected [unknownAt (9, 8, "argument 1 to `scale` has no bound"), range (9, 15, "p", "scale", "[150, 150]", "[0, 100]"), range (9, 31, "p", "scale", "[200, 200]", "[0, 100]"), range (11, 20, "p", "scale", "[-7, -7]", "[0, 100]"), unknownAt (11, 41, "call to `scale` passes 1 argument, but `scale` takes 2 parameters. Pass one argument per parameter.")]))
+            expect (ask (where, nestedSource ()), rejected [unknownAt (9, 8, "argument 1 to `scale` has no bound"), rateRange (9, 15, "[150, 150]"), rateRange (9, 31, "[200, 200]"), rateRange (11, 20, "[-7, -7]"), unknownAt (11, 41, "call to `scale` passes 1 argument, but `scale` takes 2 parameters. Pass one argument per parameter.")]))
         test ("ignores the name in a comment, refuses the function passed as a value, and reports at the enclosing function when a string hides the column", \() =>
-            expect (ask (where, trickySource ()), rejected [contractIn (13, 37, "`@bound p in 0..1` shares its line with code. Move it to its own line directly above the function."), unknownAt (8, 11, "`scale` is used as a value, so the arguments it is later given have no bound"), range (13, 11, "p", "scale", "[101, 101]", "[0, 100]")]))
+            expect (ask (where, trickySource ()), rejected [contractIn (13, 37, "`@bound p in 0..1` shares its line with code. Move it to its own line directly above the function."), unknownAt (8, 11, "`scale` is used as a value, so the arguments it is later given have no bound"), rateRange (13, 11, "[101, 101]")]))
         test ("holds every perform and every handler arm of a contracted effect to its intervals, and drops a bound its name loses to a lambda", \() =>
             expect (ask (where, source (EffectCases::effects ())), rejected [contractIn (37, 4, "`shadow` binds `q` again, so `@bound q` cannot hold for its whole body. Rename the inner `q`."), unknownAt (28, 8, "argument `amount` to `pay` has no bound"), unknownAt (38, 44, "argument `q` to `scale` has no bound"), outside (21, 25, "argument `101` to `Till.take`", "[101, 101]", "[0, 100]"), unknownAt (21, 49, "argument `amount` to `Till.take` has no bound"), unknownAt (32, 12, "the answer of `Ledger.withdraw` has no bound"), outside (34, 12, "the answer of `Till.take`", "[0, 100]", "[0, 10]")]))
         test ("holds every `resume` of an arm to `@ensures`: one inside the bound passes, narrowed out-of-range and unguarded unknown are refused", \() =>
@@ -146,17 +154,23 @@ module Protocol
         test ("holds a `resume` in the body of a nested handler or `try (...) ?:` to `@ensures`: both ends of the bound pass, one outside either end, a far value and an unknown one are refused, and the nested handler's own arms are left alone", \() =>
             expect (ask (where, source (EffectCases::wrapped ())), rejected [outside (24, 12, resumedDial, "[11, 11]", "[0, 10]"), outside (29, 12, resumedDial, "[-1, -1]", "[0, 10]"), outside (34, 12, resumedDial, "[999, 999]", "[0, 10]"), outside (40, 12, resumedDial, "[12, 12]", "[0, 10]"), unknownAt (48, 12, resumedDial + " has no bound")]))
         test ("refuses a handler for an effect an import guards, whose contract only its own module knows", \() =>
-            expect (askText (where, encoded (requestWith (where, source (EffectCases::foreign ()), astOf (where, source (EffectCases::foreign ())), [guardedImport ()]))), rejected [Expected(code = "contract", line = 8, column = 8, message = "handler for `Vault::Ledger` cannot be checked: the effect is guarded by the module that declares it, and its contract is only known there")]))
+            expect (askGuarded (where, EffectCases::foreign ()), rejected [Expected(code = "contract", line = 8, column = 8, message = "handler for `Vault::Ledger` cannot be checked: the effect is guarded by the module that declares it, and its contract is only known there")]))
         test ("refuses a contract line above no operation, a name `@ensures` does not bound, and `@requires` on an exported effect", \() =>
             expect (ask (where, source (EffectCases::stray ())), rejected [Expected(code = "contract", line = 5, column = 0, message = "`@requires n` stands above no effect operation, or `@ensures` bounds a name other than `result`"), Expected(code = "contract", line = 10, column = 0, message = "`@ensures answer` stands above no effect operation, or `@ensures` bounds a name other than `result`"), Expected(code = "contract", line = 11, column = 8, message = "`@requires` on `Open.spend` cannot be held: the effect is exported and performers outside this module are not checked")]))
         test ("drops the bound of an arm parameter the arm binds again, by `let` or by a pattern, before a `resume` reads it", \() =>
             expect (ask (where, source (EffectCases::shadowed ())), rejected [unknownAt (12, 12, "the value `Dial.turn` is resumed with has no bound"), unknownAt (19, 12, "the value `Dial.turn` is resumed with has no bound")]))
         test ("refuses a contract that bounds some parameters only or repeats a line, and lets a module handle its own effect whatever an import guards", \() =>
-            expect (askText (where, encoded (requestWith (where, source (EffectCases::faulty ()), astOf (where, source (EffectCases::faulty ())), [guardedImport ()]))), rejected [contractAt (9, "`@requires` bounds 1 of the 2 parameters of `Pair.mix`. Write one `@requires` line per parameter, in parameter order."), contractAt (14, "`@requires a` appears 2 times on `Pair.blend`. Bound each parameter once."), contractAt (14, "`@ensures result` appears 2 times on `Pair.blend`. Keep one.")]))
+            expect (askGuarded (where, EffectCases::faulty ()), rejected [contractAt (9, "`@requires` bounds 1 of the 2 parameters of `Pair.mix`. Write one `@requires` line per parameter, in parameter order."), contractAt (14, "`@requires a` appears 2 times on `Pair.blend`. Bound each parameter once."), contractAt (14, "`@ensures result` appears 2 times on `Pair.blend`. Keep one.")]))
         test ("a request with no AST is one internal diagnostic, never a text scan", \() =>
             expect (askText (where, encoded (requestFor (where, literalSource (), JsonNull))), rejected [Expected(code = "internal", line = 0, column = 0, message = "the request carries no AST for the module, so its calls cannot be checked")]))
         test ("a malformed request is one internal diagnostic, not an empty answer", \() =>
             expect (askText (where, "{\"version\":3}"), rejected [Expected(code = "internal", line = 0, column = 0, message = "the request line is not one JSON object of the checker protocol")]))
+
+    rateRange (line, column, actual) = range (line, column, "p", "scale", actual, "[0, 100]")
+
+    askGuarded (where, lines) =
+        text = source lines
+        askText (where, encoded (requestWith (where, text, astOf (where, text), [guardedImport ()])))
 
     range (line, column, param, callee, actual, declared) =
         Expected(code = "out-of-range", line = line, column = column, message = "argument `" + param + "` to `" + callee + "` is in " + actual + ", outside " + declared)
@@ -225,21 +239,25 @@ module Protocol
         test ("a bounded module is held to the bounds its imports promise, through its own parameter's bound", \() =>
             expect (importing (where, "module", boundedUse [smallBound, "    export relay n = Rate::scale (n * 20, 1)"]), rejected [range (8, 21, "p", "Rate::scale", "[0, 200]", "[0, 100]")]))
 
+    askRichCaller (where, lines) =
+        text = source lines
+        askText (where, encoded (requestIn ("caller", where, "use.ospml", "ml", text, astIn (where, "use.ospml", text), [ExtendedCases::richImport ()])))
+
     extendedCases (where) =
         test ("accepts every builtin it knows, remainder, lexical constants, match narrowing, and function `@ensures`, exporting facts", \() =>
             expect (ask (where, source (ExtendedCases::accepted ())), acceptedWith (source (ExtendedCases::acceptedErased ()), [promised (ExtendedCases::acceptedFacts ())])))
         test ("refuses out-of-range builtins, unsafe intDiv/shiftRight, mutable/reassigned lets, shadowed builtins, and bad narrowing", \() =>
             expect (ask (where, source (ExtendedCases::rejected ())), rejected (ExtendedCases::rejectedExpected ())))
         test ("bounds a shift that may be negative by the shifted value alone", \() =>
-            expect (ask (where, source (ExtendedCases::negativeShift ())), rejected [range (9, 23, "p", "scale", "[0, 200]", "[0, 100]")]))
+            expect (ask (where, source (ExtendedCases::negativeShift ())), rejected [rateRange (9, 23, "[0, 200]")]))
         test ("refuses shadowed builtins brought in via member or wildcard imports", \() =>
             expect (ask (where, source (ExtendedCases::importedShadow ())), rejected [unknownAt (11, 23, "argument 1 to `scale` has no bound")]))
         test ("refuses invalid function `@ensures`: out-of-range body, unknown body, self-recursion, duplicate, and stray above a type", \() =>
             expect (ask (where, source (ExtendedCases::badEnsures ())), rejected (ExtendedCases::badEnsuresExpected ())))
         test ("cross-module caller accepts imported constants, imported `@ensures`, clamped builtins, and narrowed branches", \() =>
-            expect (askText (where, encoded (requestIn ("caller", where, "use.ospml", "ml", source (ExtendedCases::callerGood ()), astIn (where, "use.ospml", source (ExtendedCases::callerGood ())), [ExtendedCases::richImport ()]))), calledAnswer ()))
+            expect (askRichCaller (where, ExtendedCases::callerGood ()), calledAnswer ()))
         test ("cross-module caller refuses imported constant or `@ensures` outside callee bound", \() =>
-            expect (askText (where, encoded (requestIn ("caller", where, "use.ospml", "ml", source (ExtendedCases::callerBad ()), astIn (where, "use.ospml", source (ExtendedCases::callerBad ())), [ExtendedCases::richImport ()]))), rejected (ExtendedCases::callerBadExpected ())))
+            expect (askRichCaller (where, ExtendedCases::callerBad ()), rejected (ExtendedCases::callerBadExpected ())))
         test ("overflow, unary negation, precedence, narrowing operators, patterns, and wildcard shadow are all judged cleanly", \() =>
             ans = ask (where, source (ExtendedCases::edgeCases ()))
             expect (toString (contains (ans, rejectedFlag) && contains (ans, "argument `-(x + 1)` to `scale` has no bound") && contains (ans, "argument `(x + 1) * 2` to `scale` has no bound") && contains (ans, "argument `x - (y - 1)` to `scale` has no bound") && contains (ans, "argument `Other::mystery` to `scale` has no bound") && contains (ans, "argument `r` to `scale` has no bound") && contains (ans, "[101, 9223372036854775807]") && contains (ans, "[-9223372036854775808, -1]")), "true"))
@@ -247,9 +265,9 @@ module Protocol
             ans = ask (where, source (ExtendedCases::builtinAndEffectEdges ()))
             expect (toString (contains (ans, rejectedFlag) && contains (ans, "`perform Flow.step` passes 1 arguments where its contract bounds 2") && contains (ans, "argument 1 to `Flow.step` has no bound") && !contains (ans, "999")), "true"))
         test ("cross-module caller resolves aliased, member-aliased, wildcard, and namespace imports", \() =>
-            expect (askText (where, encoded (requestIn ("caller", where, "use.ospml", "ml", source (ExtendedCases::importForms ()), astIn (where, "use.ospml", source (ExtendedCases::importForms ())), [ExtendedCases::richImport ()]))), calledAnswer ()))
+            expect (askRichCaller (where, ExtendedCases::importForms ()), calledAnswer ()))
         test ("cross-namespace aliases and local shadows cannot forge `@ensures` or escape aliased namespace `@bound`", \() =>
-            ans = askText (where, encoded (requestIn ("caller", where, "use.ospml", "ml", source (ExtendedCases::namespaceIsolation ()), astIn (where, "use.ospml", source (ExtendedCases::namespaceIsolation ())), [ExtendedCases::richImport ()])))
+            ans = askRichCaller (where, ExtendedCases::namespaceIsolation ())
             expect (toString (contains (ans, rejectedFlag) && contains (ans, "argument 1 to `D::scale` has no bound") && contains (ans, "argument `p` to `NS::Rate::scale` is in [500, 500], outside [0, 100]") && contains (ans, "\"line\":18") && contains (ans, "\"line\":19") && contains (ans, "\"line\":20") && contains (ans, "\"line\":21")), "true"))
 
     rejectedFlag = "\"result\":\"rejected\""
@@ -499,34 +517,18 @@ module Protocol
     "    export later () = scale (101, 1) // @bound p in 0..1"
     ]
 
-    guardSource () = source [
-    boundedMarker,
-    demoNamespace,
-    "",
-    "module Rate",
-    "    export effect Ledger",
-    "        // @ensures result in 0..100",
+    guardModule (marker, contractLines) = source ([marker, demoNamespace, "", "module Rate", "    export effect Ledger"] + contractLines + [
     "        withdraw : int => int",
     "",
     "    export honest amount =",
     "        handle Ledger",
     "            withdraw taken => 100",
     "        perform Ledger.withdraw amount"
-    ]
+    ])
 
-    guardErased () = source [
-    erasedMarker,
-    demoNamespace,
-    "",
-    "module Rate",
-    "    export effect Ledger",
-    "        withdraw : int => int",
-    "",
-    "    export honest amount =",
-    "        handle Ledger",
-    "            withdraw taken => 100",
-    "        perform Ledger.withdraw amount"
-    ]
+    guardSource () = guardModule (boundedMarker, ["        // @ensures result in 0..100"])
+
+    guardErased () = guardModule (erasedMarker, [])
 
     secondBoundSource () = source (boundsHeader () + [
     okExport,

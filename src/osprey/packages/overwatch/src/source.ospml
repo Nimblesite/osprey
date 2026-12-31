@@ -106,6 +106,18 @@ module Source
             Lexer::Word => t.text
             _ => ""
 
+    (** The word or mark `k` tokens after `i`, or `""`. *)
+    export ahead (f : File, i, k) = sym (f, satAdd (i, k))
+
+    (** The word or mark `k` tokens before `i`, or `""`. *)
+    export behind (f : File, i, k) = sym (f, satSub (i, k))
+
+    (** The word or mark right after `i`, or `""`. *)
+    export next (f : File, i) = ahead (f, i, 1)
+
+    (** The word or mark right before `i`, or `""`. *)
+    export prev (f : File, i) = behind (f, i, 1)
+
     (** True when the token at `i` has kind `want`. *)
     isKind (f, i, want) = (tok (f, i)).kind == want
 

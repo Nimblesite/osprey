@@ -62,7 +62,7 @@ module Tables
     // `char *rows[] =`, `String rows[] =` and `struct { … } rows[] =` declare
     // `rows`, which `at` names; `rows[0] =` changes one of its elements.
     declaredArray (f, at) =
-        typed = Source::isWord (f, satSub (at, 1)) || listContains (["*", ">", "}"], Source::sym (f, satSub (at, 1)))
+        typed = Source::isWord (f, satSub (at, 1)) || listContains (["*", ">", "}"], Source::prev (f, at))
         match typed && !(Source::tok (f, at)).first
             true => at
             false => -1
@@ -71,7 +71,7 @@ module Tables
 
     // In a language that writes functions as equations, `f x =` binds no `x`.
     opensLine (f, at) =
-        (Source::tok (f, at)).first || listContains (["let", "mutable", "export", "private", "rec"], Source::sym (f, satSub (at, 1)))
+        (Source::tok (f, at)).first || listContains (["let", "mutable", "export", "private", "rec"], Source::prev (f, at))
 
     // The `:` that starts a type annotation on this line, or -1.
     typeColon (f, i, steps) =
@@ -185,7 +185,7 @@ module Tables
         key = literalIn (f, from, sep)
         match key >= 0
             true => (Source::tok (f, key)).text
-            false => Source::sym (f, satSub (sep, 1))
+            false => Source::prev (f, sep)
 
     // The group a row is written as: `("a", 1)`, `{ input: "a" }`,
     // `new Case("a", 1)`. Not the argument list of a call on a literal.
@@ -241,8 +241,8 @@ module Tables
     // What the type with the fields at `open` is called: `type name struct {`
     // in Go, `struct name {` and `struct { … } name` in C.
     structNames (f, lang, open) =
-        before = Source::sym (f, satSub (open, 1))
-        first = Source::sym (f, satSub (open, 2))
+        before = Source::prev (f, open)
+        first = Source::behind (f, open, 2)
         after = Source::sym (f, Source::past (f, open))
         match listContains (RECORDS, before)
             true => match lang
@@ -271,7 +271,7 @@ module Tables
         name = match Source::sym (f, i) == "]"
             true => satSub (Source::mate (f, i), 1)
             false => i
-        match Source::sym (f, satSub (name, 1)) == ">"
+        match Source::prev (f, name) == ">"
             true => satSub (name, 2)
             false => satSub (name, 1)
 
@@ -291,7 +291,7 @@ module Tables
 
     goFields (f, known, prev) =
         open = fieldsOf (f, known, prev)
-        match open > 0 && Source::sym (f, satSub (open, 1)) == "struct"
+        match open > 0 && Source::prev (f, open) == "struct"
             true => structFields (f, satAdd (open, 1), Source::mate (f, open), [])
             false => []
 
@@ -300,8 +300,8 @@ module Tables
         true => acc
         false =>
             t = Source::tok (f, i)
-            fresh = t.first || listContains (["{", ";"], Source::sym (f, satSub (i, 1)))
-            named = Source::isWord (f, i) && (fresh || (Source::sym (f, satSub (i, 1)) == "," && !isEmpty acc))
+            fresh = t.first || listContains (["{", ";"], Source::prev (f, i))
+            named = Source::isWord (f, i) && (fresh || (Source::prev (f, i) == "," && !isEmpty acc))
             match named
                 true => structFields (f, satAdd (i, 1), end, listAppend (acc, t.text))
                 false => structFields (f, Source::past (f, i), end, acc)

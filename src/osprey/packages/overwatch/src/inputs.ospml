@@ -124,8 +124,8 @@ module Inputs
     // and is not taken apart by an assignment.
     isNumbered (f, b : Binders::Binder) =
         close = satSub (b.to, 1)
-        isCall = Source::sym (f, close) == ")" && Source::mate (f, close) == satSub (close, 1) && Source::isWord (f, satSub (close, 2)) && Source::sym (f, satSub (close, 3)) == "."
-        isCall && !listContains (["=", ":="], Source::sym (f, satSub (b.from, 1)))
+        isCall = Source::sym (f, close) == ")" && Source::mate (f, close) == satSub (close, 1) && Source::isWord (f, satSub (close, 2)) && Source::behind (f, close, 3) == "."
+        isCall && !listContains (["=", ":="], Source::prev (f, b.from))
 
     learnValues (ctx, b : Binders::Binder, values) = match isEmpty values
         true => ctx
@@ -217,8 +217,8 @@ module Inputs
 
     // A word that stands for a value here: no member, no callee, no key.
     isName (f, i) =
-        prev = Source::sym (f, satSub (i, 1))
-        next = Source::sym (f, satAdd (i, 1))
+        prev = Source::prev (f, i)
+        next = Source::next (f, i)
         isKey = next == ":" && listContains (["{", ",", "("], prev)
         !isKey && !listContains ([".", "?.", "::"], prev) && !listContains (["(", "=", ":="], next)
 
@@ -276,7 +276,7 @@ module Inputs
         t = Source::tok (f, i)
         none = Part(column = -1, field = "")
         match Source::sym (f, i)
-            "." => match Source::isWord (f, inner) && Source::sym (f, satAdd (i, 2)) != "("
+            "." => match Source::isWord (f, inner) && Source::ahead (f, i, 2) != "("
                 true => Part(column = -1, field = Source::sym (f, inner))
                 false => none
             "[" => match Source::isText (f, inner)
@@ -353,7 +353,7 @@ module Inputs
 
     kindOf (ctx, b) =
         f = ctx.file
-        isAssigned = b.at < b.from && listContains (["=", ":="], Source::sym (f, satSub (b.from, 1)))
+        isAssigned = b.at < b.from && listContains (["=", ":="], Source::prev (f, b.from))
         names = filterList (toList (range (b.from, b.to)), \i => Source::isWord (f, i) && isName (f, i))
         rows = filterList (names, \i => isKind (ctx, i, Rows))
         match isWritten (f, ctx.lang, b.from, b.to) || (!isAssigned && isWalk (ctx, b, names, rows))
@@ -400,7 +400,7 @@ module Inputs
         named || Flows::hasCall (f, ctx.lang, from, to) || Flows::hasLambda (f, ctx.lang, from, to)
 
     isOwnField (f, i, to) =
-        listContains (["self", "this", "$this", "cls"], Source::sym (f, i)) && satAdd (i, 2) < to && listContains ([".", "?.", "->"], Source::sym (f, satAdd (i, 1)))
+        listContains (["self", "this", "$this", "cls"], Source::sym (f, i)) && satAdd (i, 2) < to && listContains ([".", "?.", "->"], Source::next (f, i))
 
     // --- Parameters ---
 

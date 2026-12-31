@@ -60,7 +60,7 @@ module Unprompted
     isVariable (f, i) =
         name = Source::sym (f, i)
         first = take (name, 1)
-        isJoined = listContains (JOINTS, Source::sym (f, satSub (i, 1))) || listContains (["(", "!", "::", ".", "=", ":"], Source::sym (f, satAdd (i, 1)))
+        isJoined = listContains (JOINTS, Source::prev (f, i)) || listContains (["(", "!", "::", ".", "=", ":"], Source::next (f, i))
         Source::isWord (f, i) && !isJoined && toUpperCase first != first && !Flows::isReserved name && !Branches::isFixed name
 
     isWithin (spans : List<Tables::Item>, at) =
@@ -95,7 +95,7 @@ module Unprompted
     isHandedIn (scope : Guards::Scope, u, l, handed, from, i) =
         f = scope.file
         name = Source::sym (f, i)
-        isMember = listContains (JOINTS, Source::sym (f, satSub (i, 1)))
+        isMember = listContains (JOINTS, Source::prev (f, i))
         Source::isWord (f, i) && !isMember && (listContains (OBJECTS, name) || Handed::holds (scope, u, handed, from, i) || isSwitch (scope, u, l, i))
 
     // True for the bare name at `i` when it stands for a field, or for nothing
@@ -103,7 +103,7 @@ module Unprompted
     isSwitch (scope : Guards::Scope, u, l, i) =
         f = scope.file
         name = Source::sym (f, i)
-        next = Source::sym (f, satAdd (i, 1))
+        next = Source::next (f, i)
         isBare = !listContains (["(", "!", "=>", "->"], next) && !listContains (JOINTS, next)
         match Guards::boundTo (scope, name, u.from, i)
             Success b => satAdd (b.from, 1) == b.to && Branches::isFixed (Source::sym (f, b.from))

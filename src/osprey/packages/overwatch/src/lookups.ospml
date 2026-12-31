@@ -45,7 +45,7 @@ module Lookups
         first = match isCall (f, open)
             true => Source::chainStart (f, calleeOf (f, open))
             false => open
-        prev = match Source::sym (f, satSub (first, 1)) == "new"
+        prev = match Source::prev (f, first) == "new"
             true => satSub (first, 2)
             false => satSub (first, 1)
         listContains (words, Source::sym (f, prev))
@@ -85,7 +85,7 @@ module Lookups
     // The word at `i` can stand for a value: it is no member, no keyword, no
     // call and not the start of a path such as `PathBuf::from`.
     isValue (f, i) =
-        Source::isWord (f, i) && !listContains (MEMBERS, Source::sym (f, satSub (i, 1))) && !listContains (["(", "::"], Source::sym (f, satAdd (i, 1))) && !Flows::isReserved (Source::sym (f, i))
+        Source::isWord (f, i) && !listContains (MEMBERS, Source::prev (f, i)) && !listContains (["(", "::"], Source::next (f, i)) && !Flows::isReserved (Source::sym (f, i))
 
     // The table is handed to a call beside something that the function has.
     isBeside (f, lang, from, open, has) =
@@ -94,7 +94,7 @@ module Lookups
         up > from && isCall (f, up) && !isEmpty (filterList (others, \item => isQuestion (f, lang, item, has)))
 
     // The name before the parenthesis at `open`: `f (`, `f! (` and `f<T> (`.
-    calleeOf (f, open) = match Source::sym (f, satSub (open, 1))
+    calleeOf (f, open) = match Source::prev (f, open)
         "!" => satSub (open, 2)
         ">" => Source::beforeAngles (f, satSub (open, 1))
         _ => satSub (open, 1)
@@ -102,7 +102,7 @@ module Lookups
     isCall (f, open) =
         at = calleeOf (f, open)
         // Rust's `T::new (…)` calls a function with the name of a keyword.
-        isNamed = listContains (MEMBERS, Source::sym (f, satSub (at, 1))) || !Flows::isReserved (Source::sym (f, at))
+        isNamed = listContains (MEMBERS, Source::prev (f, at)) || !Flows::isReserved (Source::sym (f, at))
         Source::sym (f, open) == "(" && Source::isWord (f, at) && isNamed
 
     // `setOf ("a", "b")`, `mapOf ("a" to 1)` and `Map.of ("a", x, "b", y)` make

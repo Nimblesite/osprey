@@ -151,8 +151,8 @@ module Config
 
     settingsFrom (f, i, section, acc) = match i >= f.count
         true => Success(value = acc)
-        false => match Source::sym (f, i) == "[" && Source::sym (f, satAdd (i, 2)) == "]"
-            true => settingsFrom (f, satAdd (i, 3), Source::sym (f, satAdd (i, 1)), acc)
+        false => match Source::sym (f, i) == "[" && Source::ahead (f, i, 2) == "]"
+            true => settingsFrom (f, satAdd (i, 3), Source::next (f, i), acc)
             false => match readSetting (f, i, section)
                 Error msg => Error(message = msg)
                 Success s => settingsFrom (f, Source::past (f, satAdd (i, 2)), section, listAppend (acc, s))
@@ -160,7 +160,7 @@ module Config
     readSetting (f, i, section) =
         value = satAdd (i, 2)
         line = (Source::tok (f, i)).line
-        named = Source::isWord (f, i) && Source::sym (f, satAdd (i, 1)) == "="
+        named = Source::isWord (f, i) && Source::next (f, i) == "="
         inList = isList (f, value)
         s = Setting(key = "${section}.${Source::sym (f, i)}", values = [], line = line)
         match named
