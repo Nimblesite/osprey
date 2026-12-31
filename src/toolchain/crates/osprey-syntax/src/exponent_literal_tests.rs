@@ -42,6 +42,34 @@ fn both_flavors_name_the_exponent_literal_once_at_its_column() {
     }
 }
 
+/// `0 => 5 -1e5 => 7` was once a subtraction above an arm named `e5` ([PATTERN-LITERAL-SIGN]).
+#[test]
+fn a_signed_exponent_is_refused_by_name_in_every_default_arm() {
+    for before in ["", "0 => 5 ", "0 => y\n", "0 => f(y) // c\n"] {
+        for (sign, literal) in ["-", "+", "- "]
+            .iter()
+            .flat_map(|s| LITERALS.map(|l| (s, l)))
+        {
+            let source = format!("let r = match x {{ {before}{sign}{literal} => 7 _ => 9 }}\n");
+            let parsed = parse_program_with_flavor(&source, Flavor::Default);
+            let found: Vec<_> = parsed
+                .errors
+                .iter()
+                .map(|e| (e.message.clone(), e.position.column))
+                .collect();
+            let column = source
+                .lines()
+                .find_map(|line| line.find(literal))
+                .and_then(|at| u32::try_from(at).ok());
+            let expected = (
+                crate::exponent_not_accepted(literal),
+                column.expect("column"),
+            );
+            assert_eq!(found, [expected], "{source:?}");
+        }
+    }
+}
+
 #[test]
 fn the_message_says_what_to_write_instead() {
     assert_eq!(

@@ -77,7 +77,7 @@ fn every_signed_number_is_exact_or_refused_at_its_digits() {
 }
 
 /// Every form an arm's body can end in, where a `-` could go on with it. None holds the integer 1.
-const BODIES: [&str; 31] = [
+const BODIES: [&str; 54] = [
     "5",
     "2.5",
     "true",
@@ -109,12 +109,49 @@ const BODIES: [&str; 31] = [
     "match a { 2 => 3 _ => y }",
     "try a + b",
     "perform E.g()",
+    "yield",
+    "yield 2",
+    "spawn 2",
+    "await(2)",
+    "recv(c)",
+    "send(c, 2)",
+    "resume(2)",
+    "try { 2 } finally { 3 }",
+    "r { a } ? a : 2",
+    "a < b",
+    "a<b",
+    "a || b",
+    "a && b",
+    "a / 2",
+    "a % 2",
+    "{ a: 2 }",
+    "r { a: 2 }",
+    "m::v",
+    "f (2)",
+    "5 - -2",
+    "5 + -2",
+    "5 - +2",
+    "select { _ => 2 }",
 ];
 
 fn default_tree(source: &str) -> String {
     let parsed = parse_program_with_flavor(source, Flavor::Default);
     assert_eq!(messages(&parsed), [""; 0], "{source}");
     osprey_ast::canonical::without_positions(&parsed.program)
+}
+
+fn a_sign_changes_the_number_alone(body: &str, gap: &str, more: &str) {
+    let arm = |one: &str| {
+        default_tree(&format!(
+            "fn f(n) = match n {{ 0 => {body}{gap}{one}{more} => 7 _ => 9 }}\n"
+        ))
+    };
+    let unsigned = arm("1");
+    let negative = unsigned.replace("Integer(1", "Integer(-1");
+    assert_ne!(negative, unsigned, "{body}");
+    for (one, expected) in [("+1", &unsigned), ("-1", &negative), ("- 1", &negative)] {
+        assert_eq!(&arm(one), expected, "{body}{gap:?}{one}{more}");
+    }
 }
 
 /// The same match with an unsigned 1 is what the signed one has to mean: no `+` is lost to the body above it, and
@@ -124,20 +161,7 @@ fn a_signed_arm_follows_every_kind_of_body_in_default() {
     for body in BODIES {
         for gap in [" ", "\n    ", " // why\n", "\r\n\r\n\t"] {
             for more in ["", " | 4", " | -4"] {
-                let arm = |one: &str| {
-                    default_tree(&format!(
-                        "fn f(n) = match n {{ 0 => {body}{gap}{one}{more} => 7 _ => 9 }}\n"
-                    ))
-                };
-                let unsigned = arm("1");
-                assert!(unsigned.contains("Integer(1"), "{body}: {unsigned}");
-                assert_eq!(arm("+1"), unsigned, "{body}{gap:?}+1{more}");
-                assert_eq!(
-                    arm("-1"),
-                    unsigned.replace("Integer(1", "Integer(-1"),
-                    "{body}{gap:?}-1{more}"
-                );
-                assert_eq!(arm("- 1"), arm("-1"), "{body}{gap:?}- 1{more}");
+                a_sign_changes_the_number_alone(body, gap, more);
             }
         }
     }

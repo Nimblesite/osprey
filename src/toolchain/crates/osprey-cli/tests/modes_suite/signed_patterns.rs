@@ -135,6 +135,17 @@ impl Spelling {
             .collect();
         defined + &self.program.replace("LINES", &lines)
     }
+
+    /// `source` prints `expected` in every memory mode of this flavor.
+    fn assert_answers(&self, kind: &str, source: &str, expected: &str) {
+        for memory in self.memories {
+            let label = format!("signed_{kind}_{}_{memory}", self.extension);
+            let result = execute(&label, self.extension, source, memory);
+            assert!(result.is_ok(), "{label}: {result:?}");
+            let Ok(output) = result else { return };
+            assert_run(&output, expected, &label, memory);
+        }
+    }
 }
 
 /// The first arm whose number equals each value, counted from one, or zero.
@@ -179,13 +190,7 @@ fn check<N: PartialEq + std::str::FromStr>(
         let functions = functions(numbers);
         let expected = answers::<N>(&functions, numbers);
         let source = spelling.program(name(spelling), &functions, numbers);
-        for memory in spelling.memories {
-            let label = format!("signed_{kind}_{}_{memory}", spelling.extension);
-            let result = execute(&label, spelling.extension, &source, memory);
-            assert!(result.is_ok(), "{label}: {result:?}");
-            let Ok(output) = result else { return };
-            assert_run(&output, &expected, &label, memory);
-        }
+        spelling.assert_answers(kind, &source, &expected);
     }
 }
 

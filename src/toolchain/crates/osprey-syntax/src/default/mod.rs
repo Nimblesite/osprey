@@ -172,10 +172,20 @@ fn error_node_message(node: Node<'_>, src: &[u8]) -> SyntaxError {
     }
 }
 
+/// The length of a sign and the spaces after it, where `text` starts with one:
+/// a pattern's sign is part of the ERROR node, a value's is not.
+fn sign_len(text: &[u8]) -> usize {
+    match text {
+        [b'+' | b'-', rest @ ..] => 1 + rest.iter().take_while(|b| **b == b' ').count(),
+        _ => 0,
+    }
+}
+
 /// An ERROR node that starts inside an exponent-notation literal is that
 /// literal, refused by name ([LEX-NUMBER-EXPONENT]).
 fn exponent_error(node: Node<'_>, src: &[u8]) -> Option<SyntaxError> {
-    let at = node.start_byte();
+    let sign = sign_len(src.get(node.byte_range())?);
+    let at = node.start_byte() + sign;
     let before = src.get(..at)?;
     let back = before
         .iter()
@@ -194,7 +204,8 @@ fn exponent_error(node: Node<'_>, src: &[u8]) -> Option<SyntaxError> {
     let len = crate::exponent_literal_len(src.get(start..)?)?;
     let literal = std::str::from_utf8(src.get(start..start + len)?).ok()?;
     let mut position = position_from_point(node.start_position());
-    position.column = position.column.checked_sub(u32::try_from(back).ok()?)?;
+    let column = position.column + u32::try_from(sign).ok()?;
+    position.column = column.checked_sub(u32::try_from(back).ok()?)?;
     Some(SyntaxError {
         message: crate::exponent_not_accepted(literal),
         position,

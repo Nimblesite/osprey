@@ -402,15 +402,13 @@ fn signed_patterns_after_an_expression_keep_their_sign() {
         ("-1.5", Expr::Float(-1.5)),
         ("+1.5", Expr::Float(1.5)),
     ] {
+        let pattern = Pattern::Literal(Box::new(expected));
         for gap in [" ", "\n", "\r\n\t", " // next arm\n"] {
             let src = format!("let r = match x {{ 0 => 5{gap}{literal} => 7 _ => 9 }}\n");
             let arms = match_arms(&src);
             assert_eq!(arms.len(), 3, "{src}");
             assert_arm_value(&arms[0].body, 5);
-            assert_eq!(
-                arms[1].pattern,
-                Pattern::Literal(Box::new(expected.clone()))
-            );
+            assert_eq!(arms[1].pattern, pattern, "{src}");
             assert_arm_value(&arms[1].body, 7);
         }
     }
