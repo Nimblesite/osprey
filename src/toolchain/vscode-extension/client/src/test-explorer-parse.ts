@@ -36,7 +36,7 @@ export interface DiscoveredTest {
 /** The outcome of parsing a `--list-tests` invocation. */
 export type TestListParse =
   | { readonly ok: true; readonly tests: DiscoveredTest[] }
-  | { readonly ok: false; readonly error: string };
+  | { readonly ok: false; readonly error: string; readonly timedOut?: boolean };
 
 /** One TAP result line with the `#` diagnostics that preceded it. */
 export interface TapResult {
@@ -71,6 +71,8 @@ export interface ExecResult {
   readonly stderr: string;
   /** Undefined when the debugger lost the program before it could read it. */
   readonly exitCode: number | undefined;
+  /** True when the process hit its timeout and its tree was killed (#1034). */
+  readonly timedOut?: boolean;
 }
 
 /** The shape of vscode.TestItem that run planning needs (two-level tree). */
@@ -138,10 +140,8 @@ export function parseTestList(json: string): TestListParse {
 export function discoveryOutcome(result: ExecResult): TestListParse {
   if (result.exitCode !== 0) {
     const detail = result.stderr.trim();
-    return {
-      ok: false,
-      error: detail || `--list-tests exited with code ${result.exitCode}`,
-    };
+    const error = detail || `--list-tests exited with code ${result.exitCode}`;
+    return result.timedOut ? { ok: false, error, timedOut: true } : { ok: false, error };
   }
   return parseTestList(result.stdout);
 }
