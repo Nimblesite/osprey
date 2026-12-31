@@ -15,6 +15,7 @@ from package_coverage_projects import PACKAGES_DIR, declared_roots, gate_entries
 GENERATED_DIRS = frozenset({"target", "__pycache__", "node_modules"})
 COMMENT_OR_STRING = re.compile(r'''"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'|//[^\n]*|/\*|\(\*''')
 MATCH_ARM = re.compile(r"^\s+(?![/#])(?:[^=\\:\n]+|[A-Z]\w*\s*\([^\\\n]*\))\s*=>(?!\])")
+STRING = re.compile(r'"(?:\\.|[^"\\])*"')  # an arrow in one is no arm
 # A TypeScript-flavor arm is a `case "kind":` of a `switch (value.kind)`; its
 # `=>` lines are arrow functions. [FLAVOR-TS-UNIONS]
 TYPESCRIPT_ARM = re.compile(r'^\s+case\s+"')
@@ -68,7 +69,7 @@ def match_arm_problems(path, hits):
     # Bindings, type arrows and lambdas are not match arm declarations.
     arm = TYPESCRIPT_ARM if path.suffix == ".ts" else MATCH_ARM
     lines = {index for index, line in enumerate(without_comments(path.read_text(encoding="utf-8")).splitlines(), 1)
-             if arm.match(line)}
+             if arm.match(line if arm is TYPESCRIPT_ARM else STRING.sub('""', line))}
     return [f"missing match arm counter: {path.name}:{line}"
             for line in sorted(lines - set(hits))]
 

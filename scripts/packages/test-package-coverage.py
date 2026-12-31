@@ -436,16 +436,16 @@ class Buffer:
         self.assert_invalid(fixture, "duplicate JSON key")
 
     def test_documentation_match_examples_are_not_executable_arms(self):
-        source = '(**\n    true => ignored\n    (* nested " quotation *)\n*)\nchoose x = x\n'
-        fixture = self.simple_fixture(source=source, relative="src/lib.ospml")
-        fixture.write_report("demo", {"files": {"src/osprey/packages/demo/src/lib.ospml": {"lines": {"5": 1}}}})
-        self.assert_exit(fixture.check(), 0)
+        self.assert_ml_counters('(**\n    true => ignored\n    (* nested " quotation *)\n*)\nchoose x = x\n', (5,))
+
+    def test_an_arrow_in_a_string_is_not_treated_as_a_match_arm(self):
+        source = ('isArrow s =\n    match s || listContains (["=>", "fn"], s)\n        true => 1\n        false => 2\n'
+                  'other s =\n    match s\n        "=>" => 1\n        _ => 2\n')
+        self.assert_ml_counters(source, (1, 3, 4, 5, 7, 8))
+        self.assert_ml_counters(source, (1, 3, 4, 5, 8), missing="missing match arm counter: lib.ospml:7")
 
     def test_empty_map_literal_is_not_treated_as_a_match_arm(self):
-        source = "collect xs =\n    foldList (xs, [=>], \\(acc, x) => acc)\n"
-        fixture = self.simple_fixture(source=source, relative="src/lib.ospml")
-        fixture.write_report("demo", {"files": {"src/osprey/packages/demo/src/lib.ospml": {"lines": {"1": 1, "2": 1}}}})
-        self.assert_exit(fixture.check(), 0)
+        self.assert_ml_counters("collect xs =\n    foldList (xs, [=>], \\(acc, x) => acc)\n", (1, 2))
 
     def test_failed_collection_invalidates_a_stale_report(self):
         fixture = self.simple_fixture()

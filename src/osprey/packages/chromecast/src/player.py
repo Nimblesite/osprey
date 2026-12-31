@@ -166,7 +166,7 @@ def begin(device, path, now) -> Result[Player, str]:
             def unserve(_port):
                 return 0
             def dial(_host, _port, _timeout_ms):
-                return -4
+                return Error(message="tlsConnect: 192.168.1.20: connection refused or timed out")
             def write(_handle, _hex):
                 return 0
             def close(_handle):
@@ -179,7 +179,7 @@ def begin(device, path, now) -> Result[Player, str]:
             def render(_audio):
                 return Error(message="mediaRender: /missing.mp3: ffprobe reports no duration")
             def serve(_path, _content_type, _address):
-                return -2
+                return Error(message="fileServerStart: /missing.mp3: not a file or a folder that can be read")
             def unrender(_folder):
                 return 0
             def unserve(_port):
@@ -206,7 +206,7 @@ def begin(device, path, now) -> Result[Player, str]:
     ```output
     ok launching Blue Monday at http://192.168.1.20:5123/media on handle 1
     error 192.168.1.20:8009: connection refused or timed out
-    error Cannot open missing.mp3. Choose the file again.
+    error Cannot share missing.mp3: not a file or a folder that can be read
     ```
 """
     match Media.media_url(path, device.host):
@@ -314,7 +314,7 @@ def poll(player, now, wait_ms) -> Result[Player, str]:
                 print("the device gets a PING")
                 return 0
             def read(_handle, _count, _timeout_ms):
-                return ""
+                return Error(message="tlsRecvHex: handle: the bytes did not arrive in time")
             def status(_handle):
                 return 1
 
@@ -323,7 +323,7 @@ def poll(player, now, wait_ms) -> Result[Player, str]:
             def write(_handle, _hex):
                 return 0
             def read(_handle, _count, _timeout_ms):
-                return ""
+                return Error(message="tlsRecvHex: handle: the bytes did not arrive in time")
             def status(_handle):
                 return 2
 
@@ -669,7 +669,7 @@ def end(player):
             def unrender(_folder):
                 return 0
             def unserve(port):
-                return 0 if port >= 1 else -1
+                return Success(value=0) if port >= 1 else Error(message="fileServerStop: port: no server runs on that port")
             def dial(_host, _port, _timeout_ms):
                 return 1
             def write(_handle, _hex):
@@ -688,9 +688,9 @@ def end(player):
             print(e)
     ```
     ```output
-    0 -1
+    Success(0) Error(fileServerStop: port: no server runs on that port)
     ```
 """
     closed = Session.close(player.session)
     stopped = Media.unserve(player.served)
-    return closed if closed < 0 else stopped
+    return andThen(closed, lambda _code: stopped)

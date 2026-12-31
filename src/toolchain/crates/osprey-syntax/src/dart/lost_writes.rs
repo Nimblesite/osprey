@@ -14,18 +14,22 @@ use super::static_cells::mentions;
 use std::collections::BTreeSet;
 
 /// Members of Dart's own values that throw for some receiver or argument.
-const THROWS: [&str; 24] = [
+const THROWS: [&str; 34] = [
+    "ceil",
+    "clamp",
     "codeUnitAt",
     "elementAt",
     "fillRange",
     "first",
     "firstWhere",
+    "floor",
     "getRange",
     "insert",
     "insertAll",
     "last",
     "lastWhere",
     "reduce",
+    "remainder",
     "removeAt",
     "removeLast",
     "removeRange",
@@ -34,9 +38,15 @@ const THROWS: [&str; 24] = [
     "setRange",
     "single",
     "singleWhere",
+    "skip",
     "sublist",
     "substring",
+    "take",
     "toInt",
+    "toRadixString",
+    "toStringAsFixed",
+    "toStringAsPrecision",
+    "truncate",
     "round",
     "update",
 ];
@@ -162,10 +172,7 @@ impl Lowerer<'_> {
         let itself = match expr {
             DartExpr::Throw(_) | DartExpr::NullCheck(..) | DartExpr::Cast { .. } => true,
             DartExpr::Index { target, .. } => self.core_kind(target) != Some(Kind::Map),
-            DartExpr::Binary { op, right, .. } => {
-                matches!(op.as_str(), "~/" | "%")
-                    && !matches!(right.as_ref(), DartExpr::Int(by) if *by != 0)
-            }
+            DartExpr::Binary { op, right, .. } => operator_may_throw(op, right),
             DartExpr::Lambda { body, .. } => return self.body_may_throw(body),
             DartExpr::Cascade { .. } => return self.cascade_may_throw(expr),
             DartExpr::Field { target, field } if self.is_core(target) => {
@@ -176,6 +183,7 @@ impl Lowerer<'_> {
             _ => false,
         };
         itself
+            || self.implies_acts(expr)
             || direct_children(expr)
                 .into_iter()
                 .any(|child| self.may_throw(child))
@@ -224,7 +232,7 @@ impl Lowerer<'_> {
 
     /// Whether `expr` is one of Dart's own values, whose members run no code of
     /// the program but what they are given.
-    fn is_core(&self, expr: &DartExpr) -> bool {
+    pub(super) fn is_core(&self, expr: &DartExpr) -> bool {
         let ty = self.expression_type_hint(expr);
         ty.is_some_and(|ty| super::operand_order::is_core_value(ty.non_nullable()))
     }
@@ -243,3 +251,13 @@ impl Lowerer<'_> {
 
 /// The locals read after each `try`, by its line and column.
 pub(super) type ReadAfter = std::collections::BTreeMap<(u32, u32), BTreeSet<String>>;
+
+/// Whether `op` can throw for what stands on its right: a division by zero, or
+/// a shift by a negative number.
+fn operator_may_throw(op: &str, right: &DartExpr) -> bool {
+    match (op, right) {
+        ("~/" | "%", DartExpr::Int(by)) => *by == 0,
+        ("<<" | ">>" | ">>>", DartExpr::Int(by)) => *by < 0,
+        _ => matches!(op, "~/" | "%" | "<<" | ">>" | ">>>"),
+    }
+}

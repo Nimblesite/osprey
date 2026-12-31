@@ -123,7 +123,7 @@ impl Lowerer<'_> {
                 binder,
                 rest,
             } if self.assigns_one_of([rest.as_ref()]) => self.assigning_rest(target, binder, rest),
-            DartExpr::List(items, pos, ty) => self.assigning_elements(items, ty.as_ref(), *pos),
+            DartExpr::List(items, at, ty) => self.assigning_elements(items, ty.as_ref(), at.pos),
             _ => None,
         }
     }
@@ -196,7 +196,7 @@ impl Lowerer<'_> {
         };
         let start = (
             list.clone(),
-            Some(DartExpr::List(Vec::new(), pos, Some(list))),
+            Some(DartExpr::List(Vec::new(), pos.into(), Some(list))),
         );
         let made = self.chosen(start, pos, |this, name, pos| {
             let added = items.iter().map(|item| this.added(name, item, pos));
@@ -247,7 +247,7 @@ impl Lowerer<'_> {
             } => {
                 let value = value.as_ref().clone();
                 let there = if *null_aware {
-                    let none = DartExpr::List(Vec::new(), pos, None);
+                    let none = DartExpr::List(Vec::new(), pos.into(), None);
                     binary("??", value, none, pos)
                 } else {
                     value

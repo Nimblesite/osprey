@@ -1,0 +1,10 @@
+--- a/src/toolchain/crates/osprey-codegen/src/list_cursor/cursor_math.lean
++++ b/src/toolchain/crates/osprey-codegen/src/list_cursor/cursor_math.lean
+@@ -14,6 +14,6 @@
+ 
+ /-- Whether `index` falls outside the run of `count` elements that starts at `first`. -/
+ @[inline] def outside (index first count : BitVec 64) : Bool :=
+-  if index - first < count then false else true
++  if index < count then false else true
+ 
+ end codegen.CursorMath

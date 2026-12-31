@@ -1,0 +1,11 @@
+// [MULTI-HANDLE] `resume` is second-class: it can't leave its arm
+// [PROBE-EXPECT] reject: resume
+effect Ask { control once ask: fn(int) -> int }
+fn f() = {
+    handle Ask { ask _n => fn(x) => resume(x) }
+    perform Ask.ask(1)
+}
+fn main() = {
+    let g = f()
+    print("x")
+}

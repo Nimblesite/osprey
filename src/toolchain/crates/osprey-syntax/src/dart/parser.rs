@@ -37,6 +37,8 @@ pub(super) struct Parser {
     pub(super) receiver_tests: Option<Vec<DartType>>,
     /// Inside a map literal: an element's leaf is a `key: value` entry.
     pub(super) map_elements: bool,
+    /// How many constant expressions are around, whose literals are constant too.
+    pub(super) constants: usize,
     /// Classes named by runtime type tests so far ([FLAVOR-DART-RUNTIME-TAG]).
     pub(super) tested_types: Vec<String>,
     /// Inside a `sync*` / `async*` generator body: `yield` appends to
@@ -60,6 +62,7 @@ impl Parser {
             errors: Vec::new(),
             receiver_tests: None,
             map_elements: false,
+            constants: 0,
             tested_types: Vec::new(),
             in_generator: false,
             renames,
@@ -483,7 +486,7 @@ impl Parser {
         let init = if self.eat(&TokenKind::Eq) {
             Some(self.parse_expr())
         } else {
-            starting_null(return_type.as_ref())
+            super::parser_decl::starting_null(return_type.as_ref())
         };
         self.expect(&TokenKind::Semi, "`;`");
         DartDecl::Var(DartVar {
@@ -496,47 +499,7 @@ impl Parser {
         })
     }
 
-    /// `const T a = 1, b = 2;` at the top level.
-    fn parse_var_decls(&mut self) -> Vec<DartVar> {
-        let start = self.current().start;
-        let pos = self.pos();
-        self.bump();
-        let ty = self.try_parse_type_before_ident();
-        let mut variables = vec![self.parse_declarator((ty.clone(), false), pos, start)];
-        while self.eat(&TokenKind::Comma) {
-            variables.push(self.parse_declarator((ty.clone(), false), pos, start));
-        }
-        self.expect(&TokenKind::Semi, "`;`");
-        variables
-    }
-
-    /// One name of a declaration. A nullable one without an initializer starts as
-    /// `null`, unless it is `late`: then it has no value yet.
-    fn parse_declarator(
-        &mut self,
-        (ty, late): (Option<DartType>, bool),
-        pos: Position,
-        start: usize,
-    ) -> DartVar {
-        let name = self.expect_ident("variable name");
-        let init = if self.eat(&TokenKind::Eq) {
-            Some(self.parse_expr())
-        } else if late {
-            None
-        } else {
-            starting_null(ty.as_ref())
-        };
-        DartVar {
-            name,
-            ty,
-            init,
-            late,
-            pos,
-            start,
-        }
-    }
-
-    fn parse_local_declarators(
+    pub(super) fn parse_local_declarators(
         &mut self,
         ty: Option<&DartType>,
         pos: Position,
@@ -636,7 +599,7 @@ impl Parser {
         }
         let name = self.expect_ident("parameter name");
         let default = if self.eat(&TokenKind::Eq) {
-            Some(self.parse_expr())
+            Some(self.constant(true, Self::parse_expr))
         } else {
             None
         };
@@ -712,7 +675,7 @@ impl Parser {
             return stmt;
         }
         self.after_late = self.eat(&TokenKind::Late);
-        if self.at_const_expr_stmt() {
+        if self.at_const_expr_stmt() && !self.typed_declarator_follows() {
             let pos = self.pos();
             return self.finish_expr_stmt(pos);
         }
@@ -728,7 +691,7 @@ impl Parser {
             TokenKind::Final | TokenKind::Const | TokenKind::Var => {
                 let token = self.advance();
                 let ty = self.try_parse_type_before_ident();
-                self.parse_local_declarators(ty.as_ref(), token.pos, token.start)
+                self.parse_after(&token, ty.as_ref())
             }
             TokenKind::Return => self.parse_return_stmt(),
             TokenKind::If => self.parse_if_stmt(),
@@ -1085,7 +1048,7 @@ pub(super) fn wrap_generator_stmts(mut body: Vec<DartStmt>, pos: Position) -> Ve
     out.push(DartStmt::Vars(vec![DartVar {
         name: YIELD_ACC.to_owned(),
         ty: None,
-        init: Some(DartExpr::List(Vec::new(), pos, None)),
+        init: Some(DartExpr::List(Vec::new(), pos.into(), None)),
         late: false,
         pos,
         start: 0,
@@ -1107,9 +1070,4 @@ fn signature(params: &[DartParam], ret: DartType, pos: Position) -> Option<DartT
         ret: Box::new(ret),
         pos,
     })
-}
-
-/// The `null` a variable with no written value starts from, when its type takes one.
-fn starting_null(ty: Option<&DartType>) -> Option<DartExpr> {
-    super::nullable::takes_null(ty?).then_some(DartExpr::Null)
 }

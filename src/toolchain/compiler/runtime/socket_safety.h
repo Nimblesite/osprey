@@ -12,6 +12,19 @@
 #define OSPREY_SOCKET_SEND_FLAGS 0
 #endif
 
+// An archive built with glibc 2.42 or newer has to link on an older one
+// [FFI-LINK-OLDEST-GLIBC]. With clang, _FORTIFY_SOURCE turns these two calls into
+// `__inet_pton_chk` and `__inet_ntop_chk`, which older systems don't have, so they
+// are named by symbol. Each caller passes a buffer of the size its type says.
+#if defined(__GLIBC__)
+extern int osp_inet_pton(int family, const char *text, void *address) __asm__("inet_pton");
+extern const char *osp_inet_ntop(int family, const void *address, char *text,
+                                 unsigned int size) __asm__("inet_ntop");
+#else
+#define osp_inet_pton inet_pton
+#define osp_inet_ntop inet_ntop
+#endif
+
 static inline bool osp_socket_configure_no_sigpipe(int socket_fd) {
 #ifdef SO_NOSIGPIPE
   int enabled = 1;

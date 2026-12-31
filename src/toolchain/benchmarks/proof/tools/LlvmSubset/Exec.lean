@@ -1,8 +1,8 @@
 /- ⚠️⚠️⚠️ FOR EXPLANATORY VALUE ONLY - CODE NOT CORRECT BY CONSTRUCTION ⚠️⚠️⚠️
 
    Nothing in this file counts as a proof of Osprey, and nothing may cite it as one.
-   Why not yet: a theorem counts only when the score tool passes it and two agents have signed it, and none here is signed
-   ([PROOF-GUARD-SIGNED]). `proof-coverage kinds` says for each theorem what is missing. -/
+   Why not yet: a theorem counts only when MutantKit passes it and two agents have signed it, and none here is signed
+   ([PROOF-GUARD-SIGNED]). -/
 /- [IR-LEAN-EXEC] An executable semantics for the subset: one function runs
    block by block against tracked memory. It is total (fuel bounds calls and
    block transitions), so Lean can evaluate it inside a proof and compile it
@@ -116,15 +116,25 @@ def offsetOf (env : Env) (ty : Ty) (base : Nat) (indices : List Index) : Except 
   let at' ← evalIndices env indices
   gep ty p at'
 
+/-- Whether two numbers are addresses in one allocation, or just past its end. -/
+def sameAllocation (mem : Mem) (a b : Int) : Bool :=
+  match globalAt mem a, globalAt mem b with
+  | some (x, off), some (y, off') =>
+    match getBlk mem x with
+    | some blk => Nat.beq x y && Nat.ble off blk.size && Nat.ble off' blk.size
+    | none => false
+  | _, _ => false
+
 /-- [IR-LEAN-POISON] The address `inbounds` promises: it starts and ends in one
-    allocation, or just past its end. The allocation need not be live. An
-    address that is only a number names no allocation, so it may not move. -/
+    allocation, or just past its end. The allocation need not be live. A number
+    that no allocation has as an address may not move. -/
 def stayInside : Val → Val → M Val
   | .ptr b off, .ptr _ off' => do
     match getBlk (← currentMem) b with
     | some blk => pure (if Nat.ble off blk.size && Nat.ble off' blk.size then .ptr b off' else .poison)
     | none => fault .badPointer
-  | .int a, .int b => pure (if intEq a b then .int b else .poison)
+  | .int a, .int b => do
+    pure (if intEq a b || sameAllocation (← currentMem) a b then .int b else .poison)
   | _, _ => pure .poison
 
 /-- An instruction that only computes: the registers after it. Each case is

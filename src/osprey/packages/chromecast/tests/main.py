@@ -7,7 +7,7 @@ device cases in `chromecast_tests.Device` then drive the whole sender over
 real TLS against a scripted device. Everything runs through
 `testing.Check.strictly`, so an integer fault stops the suite.
 """
-from chromecast import Discovery, Dns, Hex, Media, Protocol, Wire
+from chromecast import Discovery, Dns, Hex, Media, Protocol, Session, Wire
 from chromecast_expected import Expected
 from chromecast_tests import Device, Visual
 from testing import Check
@@ -51,12 +51,40 @@ def handler_frame_cases():
     sent = in_memory_cast(lambda: perform(Wire.Wire.write(1, Protocol.varint(-1))))
     want_sent = length("ffffffffffffffffff01") + length(Protocol.frame("receiver-0", "media", "{}")) + length(Protocol.frame("receiver-0", "receiver", Protocol.launch(1)))
     received_hex = in_memory_cast(lambda: perform(Wire.Wire.read(1, 0, 0)))
-    parsed = Protocol.parse(drop(received_hex, 8))
+    parsed = Protocol.parse(drop(unwrap_or(received_hex, ""), 8))
     return [
         Check.equal("handler.varint_max", Protocol.varint(-1), "ffffffffffffffffff01"),
-        Check.equal("handler.frame_write", toString(sent), toString(want_sent)),
+        Check.equal("handler.frame_write", toString(unwrap_or(sent, -1)), toString(want_sent)),
         Check.equal("handler.frame_read", parsed.payload, Protocol.quote("Café 😀")),
     ]
+
+
+def short_read_cases():
+    """A `Wire` that answers fewer bytes than asked sent nothing the sender can use:
+    the poll ends with what `status` says, and never waits for the rest."""
+    answers = lambda status: polled_short("", status) + "; " + polled_short("0000", status)
+    return [
+        Check.equal("short.quiet", answers(1), "ok 0; ok 0"),
+        Check.equal("short.closed", answers(2), "error device closed the connection; error device closed the connection"),
+        Check.equal("short.no_reason", answers(0), "error read failed; error read failed"),
+    ]
+
+
+def polled_short(hex, code):
+    """What a poll says when every read answers `hex` and every status `code`."""
+    @handler(Wire.Wire)
+    class short:
+        def read(_handle, _count, _timeout_ms):
+            return hex
+
+        def status(_handle):
+            return code
+
+    match short(lambda: Session.poll(Session.Session(handle=1), 16)):
+        case Success(value=messages):
+            return f"ok {length(messages)}"
+        case Error(message=message):
+            return f"error {message}"
 
 
 def built():
@@ -166,7 +194,7 @@ def title_cases():
 
 
 def hex_cases():
-    """UTF-8 through hex and back, every sequence width, and JSON quoting."""
+    """UTF-8 through hex and back, every sequence width, JSON quoting and the reason in a failure."""
     text = "Aé☕😀\x01"
     return [
         Check.equal("hex.of_text", Hex.of_text(text), "41c3a9e29895f09f988001"),
@@ -180,6 +208,7 @@ def hex_cases():
         Check.ints_equal("varint.truncated.next", mapList(["ff", "8080", "", "ac02"], lambda hex: Protocol.read_varint(hex, 0).next), [2, 3, 1, 2]),
         Check.equal("parse.truncated", mapList(["ff", "22", "0a05", ""], lambda body: Protocol.parse(body).namespace + "|" + Protocol.parse(body).payload), ["|", "|", "|", "|"]),
         Check.equal("hex.truncated", Hex.to_text("41e2"), "A" + unwrap_or(fromCodePoint(8192), "")),
+        Check.equal("wire.reason_of", mapList(["tlsConnect: 192.168.1.20: host does not resolve", "tcpWrite: closed", "timed out", ""], Wire.reason_of), ["host does not resolve", "closed", "timed out", ""]),
     ]
 
 
@@ -208,7 +237,7 @@ def depth_cases():
 
 def all_cases():
     """Every suite case, in a fixed order for the golden."""
-    pure = listConcat(listConcat(listConcat(varint_cases(), message_cases()), parse_cases()), reading_cases())
+    pure = listConcat(listConcat(listConcat(varint_cases(), message_cases()), parse_cases()), listConcat(reading_cases(), short_read_cases()))
     more = listConcat(listConcat(listConcat(listConcat(media_cases(), browse_cases()), title_cases()), hex_cases()), depth_cases())
     return listConcat(listConcat(listConcat(pure, more), Visual.cases()), Device.cases())
 

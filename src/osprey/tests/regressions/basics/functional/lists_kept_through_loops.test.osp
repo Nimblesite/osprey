@@ -1,0 +1,91 @@
+// [GC-ARC-PERCEUS] A loop hands its list on from round to round and grows it in place at the end. Every other holder of that list must
+// keep the list as it was. The tail of `value |> fn(x) => ...`, and of a function that only calls the lambda it is given, is the loop's tail.
+
+/// Rounds enough to overflow the stack when a tail call were a real call.
+let manyRounds = 2000000
+
+/// Passes the list on unchanged until the last round makes a new version of it.
+fn growLast(xs, n) = match n {
+    0 => listAppend(xs, "last")
+    _ => growLast(xs, wrapSub(n, 1))
+}
+
+/// Grows the list in some rounds and keeps every version it had.
+fn versions(xs, kept, n) = match n {
+    0 => listAppend(kept, xs)
+    _ => match n % 2 {
+        0 => versions(xs, listAppend(kept, xs), wrapSub(n, 1))
+        _ => versions(listAppend(xs, "v${n}"), listAppend(kept, xs), wrapSub(n, 1))
+    }
+}
+
+/// Reads and grows the same list: a read by position must not see a freed list.
+fn readAndGrow(xs, n) = match n {
+    0 => xs
+    _ => readAndGrow(listAppend(xs, "${listGet(xs, 0) ?: "none"}${n}"), wrapSub(n, 1))
+}
+
+/// Hands the list on twice, in two places of the next round.
+fn twoHolders(a, b, n) = match n {
+    0 => "${listLength(listAppend(a, "a"))} ${listLength(listAppend(b, "b"))} ${listLength(a)}"
+    _ => twoHolders(b, a, wrapSub(n, 1))
+}
+
+/// A long loop whose tail stands behind a pipe.
+fn piped(text, n) = match n {
+    0 => text
+    _ => "t${n % 10}" |> fn(next) => piped(next, wrapSub(n, 1))
+}
+
+/// Only calls the function it is given.
+fn whenEven(n, f) = match n % 2 {
+    0 => f(n)
+    _ => f(wrapAdd(n, 1))
+}
+
+/// A loop whose tail is inside a lambda that `whenEven` calls.
+fn hops(n, count) = match n <= 0 {
+    true => count
+    false => whenEven(n, fn(m) => hops(wrapSub(m, 2), wrapAdd(count, 1)))
+}
+
+/// Counts the bytes of a text through the cursor, past its end.
+fn bytes(text, i, sum) = match byteAt(text, i) {
+    Success { value } => bytes(text, wrapAdd(i, 1), wrapAdd(sum, value))
+    Error { message: _ } => sum
+}
+
+/// The text changes on the way: a remembered length must not outlive its text.
+fn shrinking(text, i, seen) = match byteAt(text, i) {
+    Success { value: _ } => shrinking(substring(text, 0, wrapAdd(i, 1)) ?: "", wrapAdd(i, 1), wrapAdd(seen, 1))
+    Error { message: _ } => seen
+}
+
+test("a list keeps its value while a loop makes new versions of it", fn() => {
+    let first = ["a", "b"]
+    let grown = growLast(first, 1000)
+    let again = growLast(first, 1)
+    let all = versions(first, [], 6)
+    expectAll([
+        listLength(first) == 2, listLength(grown) == 3, listLength(again) == 3,
+        (listGet(grown, 2) ?: "") == "last", (listGet(first, 1) ?: "") == "b",
+        listLength(all) == 7,
+        listLength(listGet(all, 0) ?: []) == 2, listLength(listGet(all, 6) ?: []) == 5,
+        (listGet(listGet(all, 6) ?: [], 4) ?: "") == "v1",
+        listLength(readAndGrow(first, 100)) == 102, (listGet(readAndGrow(first, 2), 3) ?: "") == "a1",
+        twoHolders(first, ["c"], 5) == "2 3 1", twoHolders(first, first, 4) == "3 3 2",
+        listLength(first) == 2
+    ])
+})
+
+test("a tail behind a pipe or in a called lambda needs no stack", fn() => {
+    expectAll([piped("start", manyRounds) == "t1", hops(manyRounds, 0) == 1000000, hops(5, 0) == 3])
+})
+
+test("a cursor stops where its text ends", fn() => {
+    let long = repeat("ab", 5000) ?: ""
+    expectAll([
+        bytes("", 0, 0) == 0, bytes("abc", 0, 0) == 294, bytes(long, 0, 0) == 975000, bytes(long, 0 - 1, 0) == 0,
+        shrinking("abcdef", 0, 0) == 1, shrinking(long, 9999, 0) == 1, bytes("é", 0, 0) == 364
+    ])
+})

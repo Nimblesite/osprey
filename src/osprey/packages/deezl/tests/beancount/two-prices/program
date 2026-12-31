@@ -1,0 +1,4 @@
+2025-01-01 open Assets:Bank
+2025-01-02 * "one"
+  Assets:Bank  5 ACME @ 4.00 EUR @ 5.00 EUR
+  Assets:Bank

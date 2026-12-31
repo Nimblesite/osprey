@@ -95,26 +95,20 @@ def served(address, port, folder, without_video):
         return Served(url=f"http://{address}:{port}/media", port=port, folder="", content_type="audio/mpeg", without_video=without_video)
 
 
-def serve_failure(path, reason):
-    """A readable sharing failure: keep the private folder out of the player UI."""
-    if reason == -2:
-        return f"Cannot open {base_name(path)}. Choose the file again."
-    elif reason == -4:
-        return "Cannot share audio on this network."
-    elif reason == -3:
-        return "Audio sharing is busy. Stop and retry."
-    else:
-        return "Cannot start audio sharing. Try again."
-
-
 def shared(path, address, folder, without_video) -> Result[Served, str]:
-    """Serves the render in `folder`, or the audio at `path` when that is ""."""
-    port = perform(Wire.Wire.serve(folder if folder != "" else path, "audio/mpeg", address))
-    if port < 1:
-        _dropped = perform(Wire.Wire.unrender(folder)) if folder != "" else 0
-        return Error(message=serve_failure(path, port))
-    else:
-        return Success(value=served(address, port, folder, without_video))
+    """Serves the render in `folder`, or the audio at `path` when that is "".
+    A failure names the song, never the private folder."""
+    match perform(Wire.Wire.serve(folder if folder != "" else path, "audio/mpeg", address)):
+        case Success(value=port):
+            return Success(value=served(address, port, folder, without_video))
+        case Error(message=failure):
+            _dropped = dropped(folder)
+            return Error(message=f"Cannot share {base_name(path)}: {Wire.reason_of(failure)}")
+
+
+def dropped(folder):
+    """Ends the render in `folder`; 0 when there is none."""
+    return perform(Wire.Wire.unrender(folder)) if folder != "" else Success(value=0)
 
 
 def media_url(path, host) -> Result[Served, str]:
@@ -159,11 +153,11 @@ def media_url(path, host) -> Result[Served, str]:
         @handler(Wire.Wire)
         class unrouted:
             def route(_host):
-                return ""
+                return Error(message="netLocalAddress: 192.168.1.20: no local address routes to the host")
             def render(_audio):
                 return Error(message="mediaRender: /Users/me/Music/Blue Monday.mp3: ffprobe reports no duration")
             def serve(_path, _content_type, _address):
-                return -1
+                return Error(message="fileServerStart: /song.mp3: an argument is missing")
             def unrender(_folder):
                 return 0
 
@@ -174,7 +168,7 @@ def media_url(path, host) -> Result[Served, str]:
             def render(_audio):
                 return Error(message="mediaRender: /missing.mp3: ffprobe reports no duration")
             def serve(_path, _content_type, _address):
-                return -2
+                return Error(message="fileServerStart: /missing.mp3: not a file or a folder that can be read")
             def unrender(_folder):
                 return 0
 
@@ -195,22 +189,27 @@ def media_url(path, host) -> Result[Served, str]:
     ok http://192.168.1.20:5123/media, no video: mediaRender: /Users/me/Music/Blue Monday.mp3: ffmpeg is not on the PATH
     ok http://192.168.1.20:8000/media.m3u8 from /tmp/render-1 as application/x-mpegURL
     error 192.168.1.20: no route to the device
-    error Cannot open missing.mp3. Choose the file again.
+    error Cannot share missing.mp3: not a file or a folder that can be read
     ```
 """
-    address = perform(Wire.Wire.route(host))
-    if address == "":
-        return Error(message=f"{host}: no route to the device")
-    else:
-        match perform(Wire.Wire.render(path)):
-            case Success(value=folder):
-                return shared(path, address, folder, "")
-            case Error(message=reason):
-                return shared(path, address, "", reason)
+    match perform(Wire.Wire.route(host)):
+        case Success(value=address):
+            return rendered(path, address)
+        case Error(message=_):
+            return Error(message=f"{host}: no route to the device")
+
+
+def rendered(path, address):
+    """Serves the video of `path` when it can be rendered, else its audio."""
+    match perform(Wire.Wire.render(path)):
+        case Success(value=folder):
+            return shared(path, address, folder, "")
+        case Error(message=reason):
+            return shared(path, address, "", reason)
 
 
 def unserve(media):
-    """Stops serving `media` and its render; 0, or -1 if no server runs on its port.
+    """Stops serving `media` and its render; an `Error` if no server runs on its port.
 
     # Examples
     ```osprey
@@ -227,7 +226,7 @@ def unserve(media):
             def unrender(_folder):
                 return 0
             def unserve(port):
-                return 0 if port == 5123 else -1
+                return Success(value=0) if port == 5123 else Error(message="fileServerStop: port: no server runs on that port")
 
         served = Served(url="http://192.168.1.20:5123/media", port=5123, folder="", content_type="audio/mpeg", without_video="mediaRender: /Users/me/Music/Blue Monday.mp3: ffmpeg is not on the PATH")
         stopped = lab(lambda: unserve(served))
@@ -240,8 +239,8 @@ def unserve(media):
             print(e)
     ```
     ```output
-    0 -1
+    Success(0) Error(fileServerStop: port: no server runs on that port)
     ```
 """
-    _dropped = perform(Wire.Wire.unrender(media.folder)) if media.folder != "" else 0
+    _dropped = dropped(media.folder)
     return perform(Wire.Wire.unserve(media.port))

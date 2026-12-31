@@ -93,7 +93,7 @@ fn process_builtins_match_the_result_returning_runtime() {
     );
     assert_eq!(
         builtin_signature("awaitProcess").as_deref(),
-        Some("awaitProcess : (int) -> int")
+        Some("awaitProcess : (int) -> Result<int, string>")
     );
     assert_eq!(
         builtin_signature("cleanupProcess").as_deref(),
@@ -273,7 +273,7 @@ fn network_builtins_match_the_runtime_status_abi() {
             "httpKeepAlive",
             "httpKeepAlive : (int) -> Result<int, string>",
         ),
-        ("websocketClose", "websocketClose : (int) -> int"),
+        ("websocketClose", "websocketClose : (int) -> Result<int, string>"),
         ("jsonFree", "jsonFree : (int) -> Result<int, string>"),
     ];
     assert_signatures(&expected);

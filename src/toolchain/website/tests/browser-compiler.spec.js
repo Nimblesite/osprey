@@ -27,6 +27,44 @@ async function openBrowserCompiler(page) {
   return problems;
 }
 
+const choosePreset = (page, name) => page.locator("#presets").getByRole("button", { name }).click();
+
+const expectOutput = (page, text) =>
+  expect(page.locator("#output-text")).toContainText(text, { timeout: scaledTimeout(30_000) });
+
+const expectTab = (page, tab, limit) =>
+  expect(page.locator(`#tab-${tab}`)).toHaveAttribute("aria-selected", "true", { timeout: scaledTimeout(limit) });
+
+const expectScene = (canvas, text, limit) =>
+  expect(canvas).toHaveAttribute("data-scene-text", text, { timeout: scaledTimeout(limit) });
+
+async function runSource(page, source, output) {
+  await page.locator("#source-code").fill(source);
+  await page.locator("#btn-run").click();
+  await expectOutput(page, output);
+}
+
+async function counterCanvas(page) {
+  const canvas = page.locator("#scene-canvas");
+  await expect(canvas).toBeVisible({ timeout: scaledTimeout(90_000) });
+  await expectScene(canvas, /Counter \(Osprey Dart\).*\| 0 \|/, 30_000);
+  return canvas;
+}
+
+const hasFerroUiRuntime = () => existsSync(path.join(SITE, "wasm/build/ferroui/ferroui_osprey_browser.wasm"));
+
+async function runOnFerroUi(page) {
+  await page.locator("#btn-run").click();
+  await expectTab(page, "ferroui", 60_000);
+  await expect(page.locator("#ferroui-status")).toContainText("FerroUI running", { timeout: scaledTimeout(60_000) });
+}
+
+function expectNoProblems(problems) {
+  expect(problems.pageErrors, "uncaught page errors").toEqual([]);
+  expect(problems.consoleErrors, "console errors").toEqual([]);
+  expect(problems.failedRequests, "failed requests").toEqual([]);
+}
+
 test("Osprey ML and Dart compile, run, preserve edits, and report diagnostics in-browser", async ({ page }) => {
   const problems = await openBrowserCompiler(page);
 
@@ -34,9 +72,7 @@ test("Osprey ML and Dart compile, run, preserve edits, and report diagnostics in
   await expect(page.locator("#flavor-ml")).toHaveAttribute("aria-pressed", "true");
   await expect(page.locator("#source-filename")).toHaveText("main.ospml");
   await page.locator("#btn-run").click();
-  await expect(page.locator("#output-text")).toContainText("Hello, WebAssembly! 40 + 2 = 42", {
-    timeout: scaledTimeout(30_000),
-  });
+  await expectOutput(page, "Hello, WebAssembly! 40 + 2 = 42");
   await expect(page.locator("#compile-metrics")).toContainText("compiled");
 
   // Keyboard tab navigation (ArrowRight -> FerroUI -> WebAssembly -> ArrowLeft).
@@ -52,38 +88,24 @@ test("Osprey ML and Dart compile, run, preserve edits, and report diagnostics in
   await expect(page.locator("#wasm-meta")).toContainText("memory (memory)");
 
   // 2. ML Effects & match preset compiles & runs cleanly.
-  await page.locator("#presets").getByRole("button", { name: "Effects & match" }).click();
+  await choosePreset(page, "Effects & match");
   await page.locator("#btn-run").click();
-  await expect(page.locator("#output-text")).toContainText("[INFO] compiled in your browser", {
-    timeout: scaledTimeout(30_000),
-  });
+  await expectOutput(page, "[INFO] compiled in your browser");
   await expect(page.locator("#output-text")).toContainText("[ALERT] zero server round-trips");
 
   // 3. ML Compile-only mode inspects validated Wasm without running.
   await page.locator("#source-code").fill('triple n = n * 3\nprint "ml=${try (triple 14) ?: 0}"\n');
   await page.locator("#btn-compile").click();
-  await expect(page.locator("#tab-wasm")).toHaveAttribute("aria-selected", "true", {
-    timeout: scaledTimeout(30_000),
-  });
+  await expectTab(page, "wasm", 30_000);
   await expect(page.locator("#wasm-meta")).toContainText("Validated WebAssembly module:");
   await page.locator("#btn-run").click();
-  await expect(page.locator("#output-text")).toContainText("ml=42", {
-    timeout: scaledTimeout(30_000),
-  });
+  await expectOutput(page, "ml=42");
 
   // 4. ML type error and sandbox capability refusal produce crisp diagnostics without crashing.
-  await page.locator("#source-code").fill('print (3 + "x")\n');
-  await page.locator("#btn-run").click();
-  await expect(page.locator("#output-text")).toContainText("main.ospml:", {
-    timeout: scaledTimeout(30_000),
-  });
+  await runSource(page, 'print (3 + "x")\n', "main.ospml:");
   await expect(page.locator("#output-text")).toHaveClass(/is-err/);
 
-  await page.locator("#source-code").fill('print (readFile "private")\n');
-  await page.locator("#btn-run").click();
-  await expect(page.locator("#output-text")).toContainText(/readFile.*disabled/, {
-    timeout: scaledTimeout(30_000),
-  });
+  await runSource(page, 'print (readFile "private")\n', /readFile.*disabled/);
 
   // Restore custom ML edit before switching to Dart to test buffer preservation.
   await page.locator("#source-code").fill('print "kept-ml-edit"\n');
@@ -94,15 +116,11 @@ test("Osprey ML and Dart compile, run, preserve edits, and report diagnostics in
   await expect(page.locator("#flavor-ml")).toHaveAttribute("aria-pressed", "false");
   await expect(page.locator("#source-filename")).toHaveText("main.dart");
   await page.locator("#btn-run").click();
-  await expect(page.locator("#output-text")).toContainText("Hello from Dart on WebAssembly! 40 + 2 = 42", {
-    timeout: scaledTimeout(30_000),
-  });
+  await expectOutput(page, "Hello from Dart on WebAssembly! 40 + 2 = 42");
 
-  await page.locator("#presets").getByRole("button", { name: "Classes & null safety" }).click();
+  await choosePreset(page, "Classes & null safety");
   await page.locator("#btn-run").click();
-  await expect(page.locator("#output-text")).toContainText("Clicks: 42", {
-    timeout: scaledTimeout(30_000),
-  });
+  await expectOutput(page, "Clicks: 42");
 
   // 6. Dart custom edit + flavor round-trip preserves both buffers + keyboard shortcut runs.
   await page.locator("#source-code").fill('void main() { print("dart=${6 * 7}"); }\n');
@@ -111,26 +129,16 @@ test("Osprey ML and Dart compile, run, preserve edits, and report diagnostics in
   await page.locator("#flavor-dart").click();
   await expect(page.locator("#source-code")).toHaveValue('void main() { print("dart=${6 * 7}"); }\n');
   await page.locator("#source-code").press("ControlOrMeta+Enter");
-  await expect(page.locator("#output-text")).toContainText("dart=42", {
-    timeout: scaledTimeout(30_000),
-  });
+  await expectOutput(page, "dart=42");
 
   // 7. Dart type diagnostic + Reset recovery.
-  await page.locator("#source-code").fill('void main() { int count = "x"; print(count); }\n');
-  await page.locator("#btn-run").click();
-  await expect(page.locator("#output-text")).toContainText("main.dart:", {
-    timeout: scaledTimeout(30_000),
-  });
+  await runSource(page, 'void main() { int count = "x"; print(count); }\n', "main.dart:");
   await expect(page.locator("#output-text")).toHaveClass(/is-err/);
   await page.locator("#btn-reset").click();
   await page.locator("#btn-run").click();
-  await expect(page.locator("#output-text")).toContainText("Hello from Dart on WebAssembly! 40 + 2 = 42", {
-    timeout: scaledTimeout(30_000),
-  });
+  await expectOutput(page, "Hello from Dart on WebAssembly! 40 + 2 = 42");
 
-  expect(problems.pageErrors, "uncaught page errors").toEqual([]);
-  expect(problems.consoleErrors, "console errors").toEqual([]);
-  expect(problems.failedRequests, "failed requests").toEqual([]);
+  expectNoProblems(problems);
 });
 
 test("browser compiler compiles and runs interactive ML Web host and real Flosprey Counter (Flutter API) in-browser", async ({ page }) => {
@@ -138,27 +146,21 @@ test("browser compiler compiles and runs interactive ML Web host and real Flospr
   const problems = await openBrowserCompiler(page);
 
   // 1. Osprey ML osprey_web live render in bounded guest worker.
-  await page.locator("#presets").getByRole("button", { name: "Call the page" }).click();
+  await choosePreset(page, "Call the page");
   await page.locator("#btn-run").click();
-  await expect(page.locator("#tab-ferroui")).toHaveAttribute("aria-selected", "true", {
-    timeout: scaledTimeout(30_000),
-  });
+  await expectTab(page, "ferroui", 30_000);
   await expect(page.locator("#ferroui-host")).toContainText("[render] ready", {
     timeout: scaledTimeout(30_000),
   });
 
   // 2. Real 30-file Dart Flosprey Counter (Flutter API) compiled in-browser & painted on canvas.
   await page.locator("#flavor-dart").click();
-  await page.locator("#presets").getByRole("button", { name: "Flosprey Counter" }).click();
+  await choosePreset(page, "Flosprey Counter");
   await expect(page.locator("#source-filename")).toHaveText("examples/flosprey_counter/src/counter_app.dart");
   await expect(page.locator("#source-code")).toHaveValue(/class CounterApp extends StatefulWidget/);
   await page.locator("#btn-run").click();
 
-  const canvas = page.locator("#scene-canvas");
-  await expect(canvas).toBeVisible({ timeout: scaledTimeout(90_000) });
-  await expect(canvas).toHaveAttribute("data-scene-text", /Counter \(Osprey Dart\).*\| 0 \|/, {
-    timeout: scaledTimeout(30_000),
-  });
+  const canvas = await counterCanvas(page);
 
   // Prove the canvas actually painted multiple distinct non-blank Material UI colors.
   const distinctColors = await canvas.evaluate((el) => {
@@ -175,13 +177,9 @@ test("browser compiler compiles and runs interactive ML Web host and real Flospr
 
   // 3. Tap the FloatingActionButton (+) twice at bottom-right (logicalW - 44, logicalH - 44) -> 0 -> 1 -> 2.
   await tapFab(page, canvas);
-  await expect(canvas).toHaveAttribute("data-scene-text", /\| 1 \|/, {
-    timeout: scaledTimeout(15_000),
-  });
+  await expectScene(canvas, /\| 1 \|/, 15_000);
   await tapFab(page, canvas);
-  await expect(canvas).toHaveAttribute("data-scene-text", /\| 2 \|/, {
-    timeout: scaledTimeout(15_000),
-  });
+  await expectScene(canvas, /\| 2 \|/, 15_000);
 
   // 4. Edit Dart Counter source live in browser and recompile -> updated title paints on canvas.
   const edited = (await page.locator("#source-code").inputValue()).replace(
@@ -190,13 +188,9 @@ test("browser compiler compiles and runs interactive ML Web host and real Flospr
   );
   await page.locator("#source-code").fill(edited);
   await page.locator("#btn-run").click();
-  await expect(canvas).toHaveAttribute("data-scene-text", /Live Browser Counter.*\| 0 \|/, {
-    timeout: scaledTimeout(90_000),
-  });
+  await expectScene(canvas, /Live Browser Counter.*\| 0 \|/, 90_000);
 
-  expect(problems.pageErrors, "uncaught page errors").toEqual([]);
-  expect(problems.consoleErrors, "console errors").toEqual([]);
-  expect(problems.failedRequests, "failed requests").toEqual([]);
+  expectNoProblems(problems);
 });
 
 test("Flosprey Counter compiles and runs interactively in WebKit despite 512 KB Worker stack @safari", async ({ page }) => {
@@ -209,49 +203,32 @@ test("Flosprey Counter compiles and runs interactively in WebKit despite 512 KB 
     await route.continue();
   });
   await page.locator("#flavor-dart").click();
-  await page.locator("#presets").getByRole("button", { name: "Flosprey Counter" }).click();
+  await choosePreset(page, "Flosprey Counter");
   await page.locator("#btn-run").click();
 
-  const canvas = page.locator("#scene-canvas");
-  await expect(canvas).toBeVisible({ timeout: scaledTimeout(90_000) });
-  await expect(canvas).toHaveAttribute("data-scene-text", /Counter \(Osprey Dart\).*\| 0 \|/, {
-    timeout: scaledTimeout(30_000),
-  });
+  const canvas = await counterCanvas(page);
   await tapFab(page, canvas);
-  await expect(canvas).toHaveAttribute("data-scene-text", /\| 1 \|/, {
-    timeout: scaledTimeout(15_000),
-  });
-  expect(problems.pageErrors, "uncaught page errors").toEqual([]);
-  expect(problems.consoleErrors, "console errors").toEqual([]);
-  expect(problems.failedRequests, "failed requests").toEqual([]);
+  await expectScene(canvas, /\| 1 \|/, 15_000);
+  expectNoProblems(problems);
 });
 
 test("Osprey ML FerroUI Counter compiles in-browser and runs interactively on FerroUI WebAssembly in Chromium", async ({ page }) => {
   test.setTimeout(scaledTimeout(90_000));
   const problems = await openBrowserCompiler(page);
 
-  await page.locator("#presets").getByRole("button", { name: "Counter app" }).click();
+  await choosePreset(page, "Counter app");
   await expect(page.locator("#source-filename")).toHaveText("main.ospml");
   await expect(page.locator("#source-code")).toHaveValue(/Osprey on FerroUI/);
 
   await page.locator("#btn-compile").click();
-  await expect(page.locator("#tab-wasm")).toHaveAttribute("aria-selected", "true", {
-    timeout: scaledTimeout(30_000),
-  });
+  await expectTab(page, "wasm", 30_000);
   await expect(page.locator("#wasm-meta")).toContainText("ferroui.ferro_frame_begin (function)");
   await expect(page.locator("#wasm-meta")).toContainText("ferroui.ferro_frame_commit (function)");
   await expect(page.locator("#wasm-meta")).toContainText("osprey_web_dispatch (function)");
   await expect(page.locator("#wasm-meta")).toContainText("__indirect_function_table (table)");
 
-  const hasFerroUiRuntime = existsSync(path.join(SITE, "wasm/build/ferroui/ferroui_osprey_browser.wasm"));
-  if (hasFerroUiRuntime) {
-    await page.locator("#btn-run").click();
-    await expect(page.locator("#tab-ferroui")).toHaveAttribute("aria-selected", "true", {
-      timeout: scaledTimeout(60_000),
-    });
-    await expect(page.locator("#ferroui-status")).toContainText("FerroUI running", {
-      timeout: scaledTimeout(60_000),
-    });
+  if (hasFerroUiRuntime()) {
+    await runOnFerroUi(page);
     const host = page.locator("#ferroui-host");
     await expect(host.locator("canvas").first()).toBeVisible({ timeout: scaledTimeout(30_000) });
 
@@ -277,39 +254,26 @@ test("Osprey ML FerroUI Counter compiles in-browser and runs interactively on Fe
     await expect(host).toContainText("Clicked 0 times", { timeout: scaledTimeout(15_000) });
   }
 
-  expect(problems.pageErrors, "uncaught page errors").toEqual([]);
-  expect(problems.consoleErrors, "console errors").toEqual([]);
-  expect(problems.failedRequests, "failed requests").toEqual([]);
+  expectNoProblems(problems);
 });
 
 test("Osprey ML compiles against FerroUI C ABI and calls live FerroUI WebAssembly in Chromium", async ({ page }) => {
   test.setTimeout(scaledTimeout(90_000));
   const problems = await openBrowserCompiler(page);
 
-  await page.locator("#presets").getByRole("button", { name: "Call a library" }).click();
+  await choosePreset(page, "Call a library");
   await page.locator("#btn-compile").click();
-  await expect(page.locator("#tab-wasm")).toHaveAttribute("aria-selected", "true", {
-    timeout: scaledTimeout(30_000),
-  });
+  await expectTab(page, "wasm", 30_000);
   await expect(page.locator("#wasm-meta")).toContainText("ferroui.ferro_abi_version (function)");
   await expect(page.locator("#wasm-meta")).toContainText("ferroui.ferro_api_fingerprint (function)");
 
-  const hasFerroUiRuntime = existsSync(path.join(SITE, "wasm/build/ferroui/ferroui_osprey_browser.wasm"));
-  if (hasFerroUiRuntime) {
-    await page.locator("#btn-run").click();
-    await expect(page.locator("#tab-ferroui")).toHaveAttribute("aria-selected", "true", {
-      timeout: scaledTimeout(60_000),
-    });
-    await expect(page.locator("#ferroui-status")).toContainText("FerroUI running", {
-      timeout: scaledTimeout(60_000),
-    });
+  if (hasFerroUiRuntime()) {
+    await runOnFerroUi(page);
     await page.locator("#tab-output").click();
     await expect(page.locator("#output-text")).toContainText("abi=1 fingerprint=-899287299476857910");
   }
 
-  expect(problems.pageErrors, "uncaught page errors").toEqual([]);
-  expect(problems.consoleErrors, "console errors").toEqual([]);
-  expect(problems.failedRequests, "failed requests").toEqual([]);
+  expectNoProblems(problems);
 });
 
 test("Open project loads custom [manifest, files] JSON and missing optional preset degrades cleanly", async ({ page }) => {
@@ -318,7 +282,7 @@ test("Open project loads custom [manifest, files] JSON and missing optional pres
   // 1. Missing optional Counter bundle on default site reports a clean notice without throwing.
   await page.route("**/wasm/build/flutter-counter.json*", (route) => route.fulfill({ status: 404, body: "Not Found" }));
   await page.locator("#flavor-dart").click();
-  await page.locator("#presets").getByRole("button", { name: "Flosprey Counter" }).click();
+  await choosePreset(page, "Flosprey Counter");
   await expect(page.locator("#banner")).toContainText("Use Open project…");
   await expect(page.locator("#output-text")).toContainText("not available on this site");
 
@@ -332,9 +296,7 @@ test("Open project loads custom [manifest, files] JSON and missing optional pres
   });
   await expect(page.locator("#source-filename")).toHaveText("src/main.dart");
   await page.locator("#btn-run").click();
-  await expect(page.locator("#output-text")).toContainText("bundle-ok=42", {
-    timeout: scaledTimeout(30_000),
-  });
+  await expectOutput(page, "bundle-ok=42");
 
   expect(problems.pageErrors, "uncaught page errors").toEqual([]);
   const unexpectedConsole = problems.consoleErrors.filter((m) => !/status of 404/.test(m));

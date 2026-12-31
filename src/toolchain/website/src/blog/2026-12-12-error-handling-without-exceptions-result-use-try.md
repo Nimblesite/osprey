@@ -79,13 +79,13 @@ fn evenlyDivisible(total, parts) = try total % parts == 0 ?: false
 fn price(a, b, c, d) = try a * b + intDiv(c, d) ?: 0
 
 // Inspect the exact fault across a multi-step calculation:
-fn settleLedger(entries: List<int>, feeBps: int) = {
+fn settleLedger(entries, feeBps) = {
     let gross = foldList(entries, 0, fn(acc, x) => acc + x)
     let fee   = intDiv(gross * feeBps, 10000)
     gross - fee
 }
 
-fn reportSettlement(entries: List<int>, feeBps: int) =
+fn reportSettlement(entries, feeBps) =
     match try settleLedger(entries, feeBps) {
         Success { value } => "settled ${value} cents"
         Error { message: error } => match error.kind {

@@ -1,0 +1,10 @@
+// [MEM-OWNERSHIP-STATIC-BORROWS] an alias or a field borrows, and its owner lives until the borrower's last read
+// [PROBE-EXPECT] run: ann 7, ann 7, 5
+type Person = { name: string, age: int }
+fn aliased(n) = {
+    let person = Person { name: "ann ${n}", age: n }
+    let same = person
+    let name = same.name
+    "${name}, ${same.name}, ${length(name)}"
+}
+print(aliased(7))

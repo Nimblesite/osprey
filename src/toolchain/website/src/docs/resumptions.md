@@ -7,7 +7,7 @@ permalink: /docs/resumptions/
 tags: [algebraic-effects, resumptions, control, handlers]
 ---
 
-**A resumption is a bookmark inside a running function.** With a regular [effect handler](/docs/effects/), your function makes a request, the handler returns an answer, and execution continues like a regular call. With a resumption, the handler receives that bookmark as `resume` and decides what happens next:
+**A resumption is a bookmark inside a running function.** With a regular [algebraic effect handler](/docs/effects/), your function makes a request, the handler returns an answer, and execution continues like a regular call. With a resumption, the handler receives that bookmark as `resume` and decides what happens next:
 
 - **Call `resume(value)`** to jump back to the bookmark, pass `value` in, and regain control after the function finishes.
 - **Skip `resume`** to stop the function immediately and return a result directly, with no exception to catch.

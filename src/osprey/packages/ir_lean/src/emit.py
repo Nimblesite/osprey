@@ -263,7 +263,7 @@ def coverage_row(syms, wanted, fn):
 
 
 def coverage(source, wanted, allow_declared) -> Result[str, str]:
-    """[PROOF-COVERAGE-IR] One row per defined function: how many instructions
+    """[IR-LEAN-COVERAGE] One row per defined function: how many instructions
     it has, whether this translation covers it, and its Lean names.
 
     # Examples

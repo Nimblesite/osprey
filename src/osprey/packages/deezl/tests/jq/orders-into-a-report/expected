@@ -1,0 +1,14 @@
+"Sam \"Sax\" Lee: 250 in 1 order, last on Monday 2 March 2026"
+"Zoë Ågren: 64.77 in 2 orders, last on Thursday 5 March 2026 [gift, new]"
+"Ravi: 0 in 1 order, last on Saturday 28 February 2026"
+{
+  "customers": 3,
+  "spent": 314.77,
+  "tags": {
+    "gift": 1,
+    "new": 1
+  }
+}
+"\"Sam \"\"Sax\"\" Lee\",1,250"
+"\"Zoë Ågren\",2,64.77"
+"\"Ravi\",1,0"

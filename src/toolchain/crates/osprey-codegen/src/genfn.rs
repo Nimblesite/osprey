@@ -5,13 +5,16 @@
 mod aliases;
 mod inline_lambda;
 mod loop_readers;
+mod returned;
 #[cfg(test)]
 pub(crate) mod tests;
 pub(crate) mod validation;
 use aliases::alias_target;
 pub(crate) use aliases::try_indirect;
 pub(crate) use inline_lambda::{called_only, inline_argument, tail_calls_param, InlineLambda};
-pub(crate) use loop_readers::record as record_loop_readers;
+pub(crate) use loop_readers::{
+    record as record_loop_readers, record_callers as record_lambda_callers, SmallFns,
+};
 
 use crate::builder::Codegen;
 use crate::error::Result;
@@ -29,13 +32,13 @@ pub(crate) fn try_inline(
     args: &[Expr],
     named: &[NamedArgument],
     rest: &[crate::curry::ArgGroup<'_>],
-    is_tail: bool,
+    is_tail: crate::tco::TailPosition,
 ) -> Result<Option<Value>> {
     if cg.is_local_binding(name) {
         return Ok(None);
     }
     if cg.inlining.contains(name) {
-        return recursive_inline(cg, name, args, named, rest);
+        return recursive_inline(cg, name, args, named, rest, is_tail.last);
     }
     let Some((params, body, _)) = cg.fn_defs.get(name).cloned() else {
         if rest.is_empty() {
@@ -44,7 +47,7 @@ pub(crate) fn try_inline(
         return Ok(None);
     };
     let value = match (crate::monofn::calls_itself(name, &body), rest.is_empty()) {
-        (true, true) => specialize_at(cg, name, &params, &body, args, named),
+        (true, true) => specialize_at(cg, name, &params, &body, (args, named), is_tail.last),
         (true, false) => Ok(None),
         (false, _) => expand_call(cg, name, &params, &body, args, named, rest, is_tail),
     }?;
@@ -99,9 +102,12 @@ fn recursive_inline(
     args: &[Expr],
     named: &[NamedArgument],
     rest: &[crate::curry::ArgGroup<'_>],
+    last: bool,
 ) -> Result<Option<Value>> {
     match (cg.fn_defs.get(name).cloned(), rest.is_empty()) {
-        (Some((params, body, _)), true) => specialize_at(cg, name, &params, &body, args, named),
+        (Some((params, body, _)), true) => {
+            specialize_at(cg, name, &params, &body, (args, named), last)
+        }
         _ => Ok(None),
     }
 }
@@ -118,7 +124,7 @@ fn expand_call(
     args: &[Expr],
     named: &[NamedArgument],
     rest: &[crate::curry::ArgGroup<'_>],
-    is_tail: bool,
+    is_tail: crate::tco::TailPosition,
 ) -> Result<Option<Value>> {
     let share =
         rest.is_empty() && (share_instantiation(cg, name) || owning_instantiation(cg, name));
@@ -150,11 +156,12 @@ fn finish_expansion(
     lowered: Vec<InlineArg>,
     rest: &[crate::curry::ArgGroup<'_>],
     share: bool,
-    is_tail: bool,
+    is_tail: crate::tco::TailPosition,
 ) -> Result<Option<Value>> {
     if share {
         if let Some(values) = shareable_values(&lowered) {
-            return crate::monofn::specialize_values(cg, name, params, body, values).map(Some);
+            return crate::monofn::specialize_values(cg, name, params, body, values, is_tail.last)
+                .map(Some);
         }
         cg.cov_hit_inline_fn(name);
     }
@@ -221,14 +228,14 @@ fn specialize_at(
     name: &str,
     params: &[Parameter],
     body: &Expr,
-    args: &[Expr],
-    named: &[NamedArgument],
+    (args, named): crate::curry::ArgGroup<'_>,
+    last: bool,
 ) -> Result<Option<Value>> {
     let exprs = pair_args(params, args, named)
         .into_iter()
         .map(|(_, a)| a)
         .collect::<Vec<_>>();
-    crate::monofn::specialize(cg, name, params, body, &exprs).map(Some)
+    crate::monofn::specialize(cg, name, params, body, &exprs, last).map(Some)
 }
 
 fn inline_body(
@@ -238,7 +245,7 @@ fn inline_body(
     body: &Expr,
     lowered: Vec<InlineArg>,
     rest: &[crate::curry::ArgGroup<'_>],
-    is_tail: bool,
+    is_tail: crate::tco::TailPosition,
 ) -> Result<Value> {
     let own_scope = cg.ownership.on && rest.is_empty() && crate::arc::owns_a_parameter(cg, name);
     if own_scope {
@@ -266,7 +273,7 @@ fn inline_body(
                 }
                 cg.tail.position = is_tail;
                 let out = crate::expr::eval_scoped_body(cg, body, &mut groups, own_scope);
-                cg.tail.position = false;
+                cg.tail.position = crate::tco::TailPosition::default();
                 out
             };
             if own_scope {
@@ -282,10 +289,11 @@ fn inline_body(
     groups.restore(cg);
     crate::arc::let_go(cg, &held);
     result.and_then(|value| {
-        if cg.tail.jumped {
+        // A body that never returns has no value to convert ([MULTI-DECL-ABORT-RESULT]).
+        if cg.tail.jumped || value.is_never() {
             Ok(value)
         } else {
-            inline_result(cg, name, value, rest.is_empty())
+            returned::inline_result(cg, name, value, rest.len())
         }
     })
 }
@@ -309,18 +317,6 @@ fn hold_arguments(
             held.and(crate::arc::hold_argument(cg, body, &parameter.name, values))
         },
     )
-}
-
-fn inline_result(cg: &mut Codegen, name: &str, value: Value, final_group: bool) -> Result<Value> {
-    let returns_result = cg.prog.return_type(name).is_some_and(|ty| {
-        matches!(ty, osprey_types::Type::Con { name, .. } if name == osprey_types::names::RESULT)
-    });
-    if returns_result && final_group && value.result_inner.is_none() {
-        let inner = value.ty;
-        crate::result::make_ok(cg, value, inner)
-    } else {
-        Ok(value)
-    }
 }
 
 /// One inlined-call argument, already lowered in the caller's scope: either the

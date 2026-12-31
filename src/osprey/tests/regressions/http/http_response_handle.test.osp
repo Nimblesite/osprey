@@ -53,7 +53,7 @@ fn run() = {
     let resp = httpGetResponse(clientId, "/", "")
     let summary = match resp {
         Success { value } => {
-            let status = httpResponseStatus(value)
+            let status = httpResponseStatus(value) ?: -1
             let body = bodyLine(h: value)
             let header = headerLine(h: value, name: "X-Demo")
             let missing = headerLine(h: value, name: "Nope")
@@ -61,7 +61,7 @@ fn run() = {
             let freed = freeLine(h: value)
             let doubleFreed = freeLine(h: value)
             let freedBytes = bytesLine(h: value)
-            "${status}|${body}|${bytes}|${header}|${missing}|${freed}|${doubleFreed}|${freedBytes}"
+            "${status}|${body}|${bytes}|${header}|${missing}|${freed}|${doubleFreed}|${freedBytes}|${httpResponseStatus(value)}"
         }
         Error { message: message } => "request-error:${message}"
     }
@@ -74,9 +74,9 @@ fn run() = {
 fn responseHandleCase() = {
     let summary = run()
     checkAll("response handle lifecycle", [
-        summary == "200|body=hello body|bytes=[104, 101, 108, 108, 111, 32, 98, 111, 100, 121]|hdr=hi|missing-ok|free-ok|free-err-double|nobytes:true",
+        summary == "200|body=hello body|bytes=[104, 101, 108, 108, 111, 32, 98, 111, 100, 121]|hdr=hi|missing-ok|free-ok|free-err-double|nobytes:true|Error(httpResponseStatus: handle: no response with that handle)",
         startsWith(summary, "200|body=hello body"),
-        endsWith(summary, "free-err-double|nobytes:true")
+        endsWith(summary, "free-err-double|nobytes:true|Error(httpResponseStatus: handle: no response with that handle)")
     ])
 }
 test("HTTP response handles expose data and reject double free", responseHandleCase)

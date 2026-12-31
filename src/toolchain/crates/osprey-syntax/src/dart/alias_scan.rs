@@ -5,16 +5,23 @@
 //! summary changes, and once more for what to refuse.
 use super::alias_caches::Cache;
 use super::alias_frames::{Declared, Frame};
-use super::alias_heap::Heap;
+use super::alias_heap::{Heap, Names};
 use super::alias_literals::{Active, Literal};
+use super::alias_memo::Memo;
 use super::alias_operands::{is_operands, Waiting};
 use super::alias_project::{top_level_variables, Code, Project};
+use super::alias_replays::Replays;
+use super::alias_resizes::Touch;
 use super::alias_roles::Role;
+use super::alias_telling::Telling;
 use super::alias_things::{Obj, Objs, Slot, Thing, Things};
+use super::alias_throw::TryThrown;
 use super::alias_told::{Cell, Place, Stands};
 use super::alias_types::Value;
-use super::ast::{DartClass, DartExpr, DartFnBody, DartParam, DartType, DartVar};
+use super::alias_walks::Walk;
+use super::ast::{DartClass, DartExpr, DartFile, DartFnBody, DartParam, DartType};
 use super::collection_aliases::Refused;
+use osprey_ast::fast_hash::{FastMap, FastSet};
 use osprey_ast::Position;
 use std::collections::{BTreeMap, BTreeSet};
 use std::rc::Rc;
@@ -31,6 +38,9 @@ pub(super) struct Summary {
     /// What things may hold when it is done, a heap for each way it can end.
     pub(super) heaps: Vec<Heap>,
     pub(super) answers: Objs,
+    /// Objects this function may throw uncaught, and their heaps (#1013).
+    pub(super) thrown: Objs,
+    pub(super) thrown_heaps: Vec<Heap>,
     /// The new things nothing else has a part of, which `heaps` leaves out.
     pub(super) opened: Objs,
 }
@@ -43,6 +53,8 @@ impl Default for Summary {
             apart: BTreeMap::new(),
             heaps: vec![Heap::default()],
             answers: Objs::new(),
+            thrown: Objs::new(),
+            thrown_heaps: Vec::new(),
             opened: Objs::new(),
         }
     }
@@ -57,6 +69,8 @@ pub(super) enum Change {
     In(Obj, Obj, String),
     /// What a local around a function literal holds, or an item of that.
     Name(String, bool),
+    /// A collection that may get another length, or other items.
+    Touched(Obj, Touch),
 }
 
 /// The function, or the function literal, the scan is in.
@@ -70,6 +84,12 @@ pub(super) struct Building {
     pub(super) summary: Summary,
     /// What things held at each place it ends.
     pub(super) exits: Vec<Point>,
+    /// What things held where an uncaught `throw` leaves it (#1013).
+    pub(super) thrown_exits: Vec<Point>,
+    /// What names hold around a literal that is met, and what its own do where
+    /// it calls something.
+    pub(super) around: Option<Names>,
+    pub(super) holds: Objs,
 }
 
 impl Building {
@@ -80,6 +100,21 @@ impl Building {
             outer,
             summary: Summary::default(),
             exits: Vec::new(),
+            thrown_exits: Vec::new(),
+            around: None,
+            holds: Objs::new(),
+        }
+    }
+
+    /// Notes what the names of the literal hold where it calls something.
+    pub(super) fn calls(&mut self, names: &Names) {
+        let Some(around) = &self.around else {
+            return;
+        };
+        for (name, held) in names.iter() {
+            if around.get(name) != Some(held) && !self.holds.has_all(held) {
+                self.holds.extend(held);
+            }
         }
     }
 }
@@ -91,6 +126,44 @@ pub(super) struct Point {
     pub(super) reached: bool,
 }
 
+/// What happened since the function started.
+#[derive(Default)]
+pub(super) struct Since {
+    /// The calls whose summaries were applied.
+    pub(super) applied: BTreeSet<usize>,
+    /// The sites that ran.
+    pub(super) ran: BTreeSet<usize>,
+    /// Local variables or parameters narrowed by `is` / `is!` checks, keyed by
+    /// `Declared::id` (#973).
+    pub(super) narrowed: FastMap<usize, DartType>,
+    /// Declarations reassigned during this function's scan, which must not be
+    /// narrowed or restored (#973).
+    pub(super) demoted: FastSet<usize>,
+    /// Objects caught by enclosing `catch` clauses, for `rethrow` (#1013).
+    pub(super) caught: Vec<Objs>,
+}
+
+/// The loops around.
+#[derive(Default)]
+pub(super) struct Loops {
+    /// What things held where each `break` or `continue` left the last one.
+    pub(super) jumps: Vec<Point>,
+    /// Those that go over a collection, and which one.
+    pub(super) walks: Vec<Walk>,
+    /// Whether a `for` goes on to its next turn.
+    pub(super) stepping: bool,
+    /// Why the text that asks a value now is to be refused, and where.
+    pub(super) told: Vec<(String, Position)>,
+}
+
+/// The call, or the function literal, that may leave more than one way on, and
+/// those ways but the first.
+#[derive(Default)]
+pub(super) struct Forks {
+    pub(super) at: Option<usize>,
+    pub(super) ways: Vec<Point>,
+}
+
 pub(super) struct Scan<'p> {
     pub(super) project: &'p Project<'p>,
     pub(super) things: Things,
@@ -98,7 +171,7 @@ pub(super) struct Scan<'p> {
     /// The functions that call each function.
     pub(super) callers: Vec<BTreeSet<usize>>,
     pub(super) current: usize,
-    /// Whether the summaries are settled, so that this scan says what to refuse.
+    /// Whether it says what to refuse, not only which fields are changed.
     pub(super) reporting: bool,
     pub(super) refused: Vec<Refused>,
     /// Names given another value after their first.
@@ -109,7 +182,7 @@ pub(super) struct Scan<'p> {
     /// The class whose member the scan is in.
     pub(super) class: Option<&'p DartClass>,
     pub(super) building: Vec<Building>,
-    pub(super) literals: BTreeMap<usize, Literal<'p>>,
+    pub(super) literals: BTreeMap<usize, Rc<Literal<'p>>>,
     pub(super) frames: Vec<Frame<'p>>,
     /// The name an assignment is about to give another value.
     pub(super) rebinding: Option<Cell>,
@@ -128,16 +201,9 @@ pub(super) struct Scan<'p> {
     pub(super) unsure: BTreeSet<(u32, u32)>,
     /// The functions each expression that names one as a value may be.
     pub(super) torn: BTreeMap<usize, Vec<usize>>,
-    /// The calls whose summaries were applied since the function started.
-    pub(super) applied: BTreeSet<usize>,
-    /// The sites that ran since the function started.
-    pub(super) ran: BTreeSet<usize>,
-    /// What things held where each `break` or `continue` left a loop.
-    pub(super) jumps: Vec<Point>,
-    /// The call, or the function literal, that may leave more than one way on,
-    /// and those ways but the first.
-    pub(super) forking: Option<usize>,
-    pub(super) forks: Vec<Point>,
+    pub(super) since: Since,
+    pub(super) loops: Loops,
+    pub(super) forks: Forks,
     /// The local functions the scan is following from a call.
     pub(super) active: Vec<Active>,
     /// The function literals it runs as code elsewhere may.
@@ -148,21 +214,24 @@ pub(super) struct Scan<'p> {
     pub(super) quiet: usize,
     /// The type a collection gives each untyped parameter of a callback.
     pub(super) given_types: BTreeMap<usize, DartType>,
-    /// What things held once each function literal had run elsewhere.
-    pub(super) replayed: BTreeMap<usize, Heap>,
-    /// For each `try` body around: how many frames are around it, and what
-    /// things may hold where a `throw` leaves it.
-    pub(super) thrown: Vec<(usize, Point)>,
+    /// What function literals did when they ran elsewhere.
+    pub(super) replays: Replays,
+    /// For each `try` body around: how many frames are around it, what things
+    /// may hold where a `throw` leaves it, and what objects it throws (#1013).
+    pub(super) thrown: Vec<TryThrown>,
     /// The parameters that hold an object, not a collection.
     pub(super) object_params: Objs,
     /// The number of each role a new thing has had in a summary.
     pub(super) roles: BTreeMap<Role, usize>,
+    pub(super) memo: Memo,
+    /// What is known while changes that others make are told.
+    pub(super) telling: Option<Telling>,
     /// The last call or statement the scan came to.
     pub(super) near: Position,
 }
 
 impl<'p> Scan<'p> {
-    pub(super) fn new(project: &'p Project<'p>, files: usize) -> Self {
+    pub(super) fn new(project: &'p Project<'p>) -> Self {
         let functions = project.functions.len();
         Self {
             project,
@@ -171,7 +240,7 @@ impl<'p> Scan<'p> {
             callers: vec![BTreeSet::new(); functions],
             current: 0,
             reporting: false,
-            refused: (0..files).map(|_| Refused::default()).collect(),
+            refused: (0..functions).map(|_| Refused::default()).collect(),
             rebound: BTreeSet::new(),
             grown: BTreeSet::new(),
             class: None,
@@ -187,20 +256,20 @@ impl<'p> Scan<'p> {
             told: BTreeMap::new(),
             unsure: BTreeSet::new(),
             torn: BTreeMap::new(),
-            applied: BTreeSet::new(),
-            ran: BTreeSet::new(),
-            jumps: Vec::new(),
-            forking: None,
-            forks: Vec::new(),
+            since: Since::default(),
+            loops: Loops::default(),
+            forks: Forks::default(),
             active: Vec::new(),
             replaying: Vec::new(),
             inlined: 0,
             quiet: 0,
             given_types: BTreeMap::new(),
-            replayed: BTreeMap::new(),
+            replays: Replays::default(),
             thrown: Vec::new(),
             object_params: Objs::new(),
             roles: BTreeMap::new(),
+            memo: Memo::default(),
+            telling: None,
             near: Position::default(),
         }
     }
@@ -208,8 +277,7 @@ impl<'p> Scan<'p> {
     /// What the file of the function the scan is in is refused, once the
     /// summaries are settled.
     pub(super) fn refusals(&mut self) -> Option<&mut Refused> {
-        let function = self.project.functions.get(self.current)?;
-        let refused = self.refused.get_mut(function.file);
+        let refused = self.refused.get_mut(self.current);
         refused.filter(|_| self.reporting && self.quiet == 0)
     }
 
@@ -223,49 +291,64 @@ impl<'p> Scan<'p> {
         let Some(function) = project.functions.get(id) else {
             return Summary::default();
         };
+        self.start(id, function.class);
+        // An assignment or an operator gives its argument without a call.
+        let mut named = function.name.chars();
+        let called = named.all(|c| c.is_alphanumeric() || "_$.".contains(c));
+        self.building.push(Building::of(0, called, 0));
+        let held: Vec<_> = (0..function.params.len())
+            .map(|index| self.param(0, function.params, index))
+            .collect();
+        self.code(&function.code, &held);
+        self.finished()
+    }
+
+    /// Forgets what the scan of another function found, to scan `id`, a member
+    /// of `class` if it is one.
+    fn start(&mut self, id: usize, class: Option<&'p DartClass>) {
         self.current = id;
-        self.class = function.class;
+        #[cfg(test)]
+        self.memo.work.scans.push(id);
+        if let Some(refused) = self.refused.get_mut(id) {
+            *refused = Refused::default();
+        }
+        self.class = class;
+        self.since = Since::default();
         self.literals.clear();
         self.stored.clear();
         self.told.clear();
-        self.object_params.clear();
+        self.object_params = Objs::new();
         self.torn.clear();
-        self.applied.clear();
-        self.ran.clear();
-        self.replayed.clear();
+        self.replays = Replays::default();
         self.inlined = 0;
-        // An assignment or an operator gives its argument without a call.
-        let name = &function.name;
-        let called = name
-            .chars()
-            .all(|c| c.is_alphanumeric() || "_$.".contains(c));
-        self.building.push(Building::of(0, called, 0));
+    }
+
+    /// Runs `code`, whose parameters hold `held`.
+    fn code(&mut self, code: &Code<'p>, held: &[Objs]) {
         let mut at = Point {
             heap: Heap::default(),
             reached: true,
         };
-        let held: Vec<_> = (0..function.params.len())
-            .map(|index| self.param(0, function.params, index))
-            .collect();
-        match &function.code {
+        match code {
             Code::Function(function) => match &function.body {
-                Some(body) => self.body(&function.params, &held, body, at),
+                Some(body) => self.body(&function.params, held, body, at),
                 None => self.left(at),
             },
-            Code::Constructor(class, ctor) => self.constructor(class, ctor, &held, at),
+            Code::Constructor(class, ctor) => self.constructor(class, ctor, held, at),
             Code::Implicit(class) => {
                 self.fields_start(class, &mut at);
                 self.left(at);
             }
-            Code::TopLevel(file) => {
-                let world = self.things.id(Thing::World);
-                for var in top_level_variables(file) {
-                    self.field_starts(world, &var.name, var.init.as_ref(), var.pos, &mut at);
-                }
-                self.left(at);
-            }
+            Code::TopLevel(file) => self.top_level(file, at),
         }
-        self.finished()
+    }
+
+    fn top_level(&mut self, file: &'p DartFile, mut at: Point) {
+        let world = self.things.id(Thing::World);
+        for var in top_level_variables(file) {
+            self.field_starts(world, &var.name, var.init.as_ref(), var.pos, &mut at);
+        }
+        self.left(at);
     }
 
     /// What the parameter `index` of the function `scope` holds.
@@ -298,7 +381,7 @@ impl<'p> Scan<'p> {
         for (param, objs) in bound {
             let _hidden = at.heap.names.insert(param.name.clone(), objs.clone());
         }
-        let jumps = std::mem::take(&mut self.jumps);
+        let jumps = std::mem::take(&mut self.loops.jumps);
         self.frames.push(Frame::Function(params));
         let ends = match body {
             DartFnBody::Expr(value) => {
@@ -312,7 +395,7 @@ impl<'p> Scan<'p> {
             self.left(end);
         }
         let _done = self.frames.pop();
-        self.jumps = jumps;
+        self.loops.jumps = jumps;
     }
 
     pub(super) fn answered(&mut self, answers: Objs) {
@@ -327,13 +410,11 @@ impl<'p> Scan<'p> {
         let Some(building) = self.building.last().filter(|_| at.reached) else {
             return;
         };
-        let own = self.frames.get(building.outer..).unwrap_or(&[]).to_vec();
+        let outer = building.outer;
         if building.scope == 0 {
             self.keep_captured(&mut at);
         }
-        at.heap
-            .names
-            .retain(|name, _| !own.iter().any(|frame| frame.declares(name).is_some()));
+        self.forget_since(outer, &mut at);
         if self.building.len() == 1 {
             let answers = self
                 .building
@@ -353,50 +434,14 @@ impl<'p> Scan<'p> {
         }
     }
 
-    /// The function the scan was in, and what things held where it ended.
-    pub(super) fn built(&mut self) -> (Summary, Vec<Point>) {
+    /// The function the scan was in, and what things held where it ended or
+    /// threw uncaught (#1013).
+    pub(super) fn built(&mut self) -> (Summary, Vec<Point>, Vec<Point>) {
         let building = self.building.pop();
+        self.replays.left_in(self.building.len());
         building.map_or_else(Default::default, |building| {
-            (building.summary, building.exits)
+            (building.summary, building.exits, building.thrown_exits)
         })
-    }
-
-    pub(super) fn declared(&mut self, var: &'p DartVar, at: &mut Point) {
-        self.near = var.pos;
-        let objs = match &var.init {
-            Some(init @ DartExpr::Lambda { .. }) => self.literal(init, None, true, at),
-            Some(init) => self.value(init, at),
-            None => Objs::new(),
-        };
-        let plain = self.value_of_type(var.ty.as_ref()) == Value::Plain;
-        let objs = if plain { Objs::new() } else { objs };
-        let _before = at.heap.names.insert(var.name.clone(), objs);
-    }
-
-    /// `name = value`, or `name op= value`.
-    pub(super) fn assigned(
-        &mut self,
-        name: &'p str,
-        op: Option<&str>,
-        value: &'p DartExpr,
-        at: &mut Point,
-    ) -> Objs {
-        let _new = self.rebound.insert(name.to_owned());
-        if self.declaration(name).is_none() && !at.heap.names.contains_key(name) {
-            return self.outer_given(name, op, value, at);
-        }
-        let exempt = (op.is_none() && self.thrown.is_empty()).then(|| Cell::Name(name.to_owned()));
-        let before = std::mem::replace(&mut self.rebinding, exempt);
-        let mut objs = self.value(value, at);
-        self.rebinding = before;
-        let known = at.heap.names.get(name).cloned().unwrap_or_default();
-        match op {
-            None => {}
-            Some("??") => objs.extend(known),
-            Some(_) => objs = self.combined(value, &[known, objs], at),
-        }
-        let _before = at.heap.names.insert(name.to_owned(), objs.clone());
-        objs
     }
 
     /// What declares `name` in the functions around here.
@@ -416,7 +461,7 @@ impl<'p> Scan<'p> {
             return self.waits(name);
         }
         for frame in self.frames.iter().rev() {
-            if frame.uses(name, cache) {
+            if frame.uses(name, cache, &self.memo.uses) {
                 return true;
             }
             if frame.declares(name).is_some() {

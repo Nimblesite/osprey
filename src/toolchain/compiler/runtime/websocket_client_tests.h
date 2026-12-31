@@ -23,21 +23,21 @@ static void test_client_connect_failures(void) {
   char closed_url[64];
   snprintf(closed_url, sizeof(closed_url), "ws://127.0.0.1:%d/chat",
            test_loopback_closed_port());
-  assert(websocket_connect(closed_url) == -6);
+  assert(OSP_REFUSED(websocket_connect(closed_url), -6, "websocketConnect", "the connection was refused"));
 
   // A name no resolver can answer: the label is past the DNS length limit.
   char long_host[400];
   memcpy(long_host, "ws://", 5);
   memset(long_host + 5, 'a', sizeof(long_host) - 8);
   memcpy(long_host + sizeof(long_host) - 3, "/x", 3);
-  assert(websocket_connect(long_host) == -5);
+  assert(OSP_REFUSED(websocket_connect(long_host), -5, "websocketConnect", "the host does not resolve"));
 
   int listen_fd = test_loopback_listen(WS_DEAD_PORT);
   pthread_t thread;
   assert(pthread_create(&thread, NULL, ws_rude_listener, &listen_fd) == 0);
   char url[64];
   snprintf(url, sizeof(url), "ws://127.0.0.1:%d/chat", WS_DEAD_PORT);
-  assert(websocket_connect(url) == -8); // handshake response never arrives
+  assert(OSP_REFUSED(websocket_connect(url), -8, "websocketConnect", "the server did not answer the upgrade")); // handshake response never arrives
   assert(pthread_join(thread, NULL) == 0);
   close(listen_fd);
 }

@@ -5,7 +5,7 @@ import llvm_ops
 list element from the chunk a loop holds.
 
 `osprey-codegen`'s build writes LLVM IR from this file, and `list_cursor.rs` calls that function before each load
-through a cursor. `ListCursorMathProofs.lean` proves it for every index, first index and count.
+through a cursor. `ListCursorMathProofs.lean` is about it, for every index, first index and count.
 -/
 
 open Llvm

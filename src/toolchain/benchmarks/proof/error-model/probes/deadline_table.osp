@@ -1,0 +1,45 @@
+// [ERR-DEADLINE] the clock, commit, type and cleanup rows
+// [PROBE-EXPECT] run: DivideByZero\n0: late\n-5: late\nmax: 42\ncleanup\n30: late\nfault inside\n1
+fn spin(n) -> int = spin(wrapAdd(n, 1))
+fn steps(n, m) -> int = match n {
+    0 => m
+    _ => steps(wrapSub(n, 1), m)
+}
+fn cleaned(n) = {
+    try { spin(n) } finally { print("cleanup") }
+}
+fn kind(r) = match r {
+    Success { value } => "${value}"
+    Error { message: fault } => match fault.kind {
+        DivideByZero => "DivideByZero"
+        Overflow => "Overflow"
+        RemainderByZero => "RemainderByZero"
+    }
+}
+fn timed(r) = match r {
+    Success { value } => "${value}"
+    Error { message: DeadlineExceeded } => "late"
+}
+fn faulting(n) = try intDiv(steps(3, 1), n)
+fn show(text) = print(text)
+show(kind(await(spawn try intDiv(10, 0))))
+show("0: ${timed(await(spawn(deadline: 0) steps(5, 42)))}")
+show("-5: ${timed(await(spawn(deadline: -5) steps(5, 42)))}")
+show("max: ${timed(await(spawn(deadline: 9223372036854775807) steps(5, 42)))}")
+show("30: ${timed(await(spawn(deadline: 30) cleaned(0)))}")
+let inner = match await(spawn(deadline: 5000) faulting(0)) {
+    Success { value } => match value {
+        Success { value: v } => "${v}"
+        Error { message: _ } => "fault inside"
+    }
+    Error { message: DeadlineExceeded } => "late"
+}
+show(inner)
+let one = match await(spawn(deadline: 5000) faulting(1)) {
+    Success { value } => match value {
+        Success { value: v } => "${v}"
+        Error { message: _ } => "fault inside"
+    }
+    Error { message: DeadlineExceeded } => "late"
+}
+show(one)

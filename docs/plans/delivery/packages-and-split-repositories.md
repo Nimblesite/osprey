@@ -21,6 +21,7 @@ The error model shipped in v0.41.0, so the split repositories can now migrate. U
 
 ## Split repository leftovers [REPO-SPLIT]
 
+- [ ] FerroUI: log the owner's bug in its repository, and upgrade if that brings no regression. Look first whether [osprey-native's plans](https://github.com/Nimblesite/osprey-native/blob/main/docs/plans/README.md) link it.
 - [ ] Perception reads `signal_flow`, `graphics` and `uitest` from osprey-native (`scripts/osprey-packages.sh` fetches them from ospreylang's tag today) before its `osprey-version` passes the release that drops them
 - [ ] Make every example depend on a released `@osprey/native`
 - [ ] Osprey Native's CI runs the GPUI apps' smoke, self-tests and Windows windows, and its website takes the GPUI blog posts and the `rust-ui-framework-without-rust` tutorial, which ospreylang then deletes
@@ -44,7 +45,7 @@ The registry served nine `@osprey` packages on 2026-12-14 (`graphics`, `json`, `
 - [x] `issue_graph` depends on `@osprey/json` and `@osprey/jinja2` instead of reaching into their sources (`d98111302`, #580).
 - [ ] `@osprey/ir-lean` (`e1.r1` live) and `@osprey/prop` need their `publish-packages.yml` (`refs/heads/main`, env `registry-release`) workflow grants on the registry (`@osprey/ferroui` `e1.r7` live on v0.46.0). `issue_graph` is an internal site-generation tool held in `src/osprey/packages/unpublished.txt` and never publishes.
 - [ ] Republish `@osprey/chromecast` with the first release that has #951: `mediaRender` answers `Result<string, string>` from `46526f3f`, and `mediaUnrender` answers `Result<int, string>` from the commit that says so here, so the published copy does not compile with that release. Check: `scripts/ci/package-live.sh` sees the new version and a program that depends on it builds with the released compiler.
-- [ ] Every publishable package under `src/osprey/packages/` (not in `unpublished.txt`) is created, bound and granted on the registry, and `scripts/ci/package-live.sh` sees its newest release after a push to `main`. iMessage the user the approval link for each release ([USER-ACTION-IMESSAGE]).
+- [ ] Every publishable package under `src/osprey/packages/` (not in `unpublished.txt`) is created, bound and granted on the registry, and `scripts/ci/package-live.sh` sees its newest release after a push to `main`. `@osprey` releases need no approval.
 
 ## Issue graph package [ISSUE-GRAPH]
 

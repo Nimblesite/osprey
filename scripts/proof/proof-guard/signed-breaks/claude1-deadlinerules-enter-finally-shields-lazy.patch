@@ -1,0 +1,11 @@
+--- a/src/toolchain/compiler/runtime/deadline_rules.lean
++++ b/src/toolchain/compiler/runtime/deadline_rules.lean
+@@ -17,7 +17,7 @@
+ def shieldsAfterEnter (shields : Int64) : Int64 := shields + 1
+ 
+ /-- How many `finally` clauses are open once the innermost ends. -/
+-def shieldsAfterLeave (shields : Int64) : Int64 := shields - 1
++def shieldsAfterLeave (shields : Int64) : Int64 := shields
+ 
+ /-- Whether a deadline can end what a fiber runs now: it has one, its result is
+     not committed, and no `finally` clause is open. -/

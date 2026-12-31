@@ -22,7 +22,7 @@ pub(super) fn is_late_slot(class: &DartClass, field: &DartField) -> bool {
 }
 
 /// Whether `ctor` sets `field` by a `this.field` parameter or an initializer.
-fn sets(ctor: &super::ast::DartCtor, field: &str) -> bool {
+pub(super) fn sets(ctor: &super::ast::DartCtor, field: &str) -> bool {
     ctor.params.iter().any(|param| param.name == field)
         || ctor
             .initializers

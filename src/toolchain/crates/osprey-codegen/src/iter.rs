@@ -234,10 +234,9 @@ pub(crate) fn acc_init(
     if initial.ty.is_managed_ptr() {
         let ptr = crate::arc::as_i8ptr(cg, &initial);
         let seed = cg.emit_reg(format!("bitcast i8* {ptr} to i8*"));
-        let slot = cg.arc_slot_count;
-        crate::arc::own(cg, &Value::new(seed.clone(), LType::Ptr));
+        let slot = crate::arc::own_in_slot(cg, &Value::new(seed.clone(), LType::Ptr));
         tmpl.operand = seed;
-        return Ok((format!("%arc.s{slot}"), tmpl));
+        return Ok((slot, tmpl));
     }
     let boxed = box_to_i64(cg, initial);
     let acc = cg.hoist_slot("i64");
@@ -349,7 +348,7 @@ fn fold_body(
     seed.reified = None;
     seed.inferred_type = ty.filter(|ty| seed.known_type() == Some(ty));
     let initial = nth(args, 1)?;
-    callback::with_step(cg, initial, nth(args, 2)?, |cg, function| {
+    callback::with_step(cg, nth(args, 2)?, |cg, function| {
         let combine = callback_of(cg, function)?;
         let tmpl = seed::typed_seed(cg, seed, &combine);
         crate::tco::accumulator::owning_fold(cg, initial, &combine, |cg| {

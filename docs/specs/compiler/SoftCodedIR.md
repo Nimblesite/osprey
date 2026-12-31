@@ -4,7 +4,7 @@
 
 **Status:** **Normative specification; not yet implemented.** Delivery phases, prerequisites, and acceptance gates live in [the soft-coded IR and verified emitters plan](../../plans/targets/soft-coded-ir-and-verified-emitters.md) (`[SOFT-IR-PLAN]`). This specification defines required behavior; it does not claim implementation.
 
-This contract unifies and extends [Compile-time Metaprogramming (`[META]`)](../language/0056-Metaprogramming.md), [Expansion Engine (`[EXPAND]`)](ExpansionEngine.md), [Targets (`[TARGET]`)](Targets.md), [Algebraic Effects (`[STAGE]`)](../language/0017-AlgebraicEffects.md), [Proof Kernel and Lean Bridge (`[PROOF-KERNEL]`)](../language/0055-ProofKernelAndLeanBridge.md), [Contracts and Verified Code (`[VERIFY]`)](../language/0058-ContractsAndVerifiedCode.md), [Certified Datalog Fact Layer (`[VERIFY-DATALOG]`)](../language/0059-CertifiedDatalogFacts.md), [IR to Lean (`[IR-LEAN]`)](../tooling/IrToLean.md), [Formal Verification Coverage (`[PROOF-COVERAGE]`)](../tooling/ProofCoverage.md), and [Macro Tooling (`[LSP-MACRO]`)](../tooling/MacroTooling.md).
+This contract unifies and extends [Compile-time Metaprogramming (`[META]`)](../language/0056-Metaprogramming.md), [Expansion Engine (`[EXPAND]`)](ExpansionEngine.md), [Targets (`[TARGET]`)](Targets.md), [Algebraic Effects (`[STAGE]`)](../language/0017-AlgebraicEffects.md), [Proof Kernel and Lean Bridge (`[PROOF-KERNEL]`)](../language/0055-ProofKernelAndLeanBridge.md), [Contracts and Verified Code (`[VERIFY]`)](../language/0058-ContractsAndVerifiedCode.md), [Certified Datalog Fact Layer (`[VERIFY-DATALOG]`)](../language/0059-CertifiedDatalogFacts.md), [IR to Lean (`[IR-LEAN]`)](../tooling/IrToLean.md), [Scores (`[PROOF-GUARD-SCORES]`)](../tooling/ProofGuard.md#scores-proof-guard-scores), and [Macro Tooling (`[LSP-MACRO]`)](../tooling/MacroTooling.md).
 
 ---
 
@@ -21,7 +21,7 @@ Osprey collapses all three into **one multi-stage, effect-driven, proof-carrying
 3. **Compiler-level target specification and fine-grained lowering hooks are the same construct.** Code emission is modeled as a compile-time algebraic effect, `static effect Emit<T>`, over a typed tagless-final algebra of `CoreIR` constructs (`CoreIrAlgebra<T>`):
    - **Compiler-level soft-coding (`[SOFT-IR-COMPILER]`):** Installing a **total** static handler for `Emit<T>` defines or replaces an entire target backend for all constructs across the whole compilation — written in ordinary level-1 Osprey (or a sandboxed external worker), with zero fork of the Rust compiler crates.
    - **Hook-level soft-coding (`[SOFT-IR-HOOK]`):** Installing a **partial** static handler for `Emit<T>` — scoped to a single expression, block, loop, GPU kernel, function, type, or `CoreIR` operation pattern — intercepts code emission with full resolved **type, memory layout, effect row, ownership/Perceus reuse, and kernel-proved contract information (`LowerContext`)**, while automatically delegating every unhandled node to the outer target emitter via standard algebraic effect forwarding (`[META-EFFECTS-LOCAL-DOUBLE]`).
-4. **Formal verification on the output, or it didn't happen (`[SOFT-IR-GATE]`).** Soft-coding output IR never weakens Osprey's soundness invariants (`[VERIFY-KERNEL-ONLY]`, `[PROOF-COVERAGE-RATCHET]`). Every emitted target artifact from a soft-coded compiler-level emitter or a safe-mode lowering hook **MUST** pass the **Mandatory Output Verification Gate**: the actual emitted output bytes are deterministically lifted into the target's formal operational semantics (`Sem_T`), and semantic refinement (`Target ⊑ CoreIR`) plus ownership-ledger safety (`OwnershipLedger`) are certified by Osprey's `<5,000`-LOC trusted proof kernel into a tamper-evident `EmissionCertificate`. **No valid kernel certificate means a hard compile error and zero emitted artifact.**
+4. **Formal verification on the output, or it didn't happen (`[SOFT-IR-GATE]`).** Soft-coding output IR never weakens Osprey's soundness invariants (`[VERIFY-KERNEL-ONLY]`, `[PROOF-GUARD-RATCHET]`). Every emitted target artifact from a soft-coded compiler-level emitter or a safe-mode lowering hook **MUST** pass the **Mandatory Output Verification Gate**: the actual emitted output bytes are deterministically lifted into the target's formal operational semantics (`Sem_T`), and semantic refinement (`Target ⊑ CoreIR`) plus ownership-ledger safety (`OwnershipLedger`) are certified by Osprey's `<5,000`-LOC trusted proof kernel into a tamper-evident `EmissionCertificate`. **No valid kernel certificate means a hard compile error and zero emitted artifact.**
 
 ```mermaid
 flowchart TD
@@ -66,10 +66,10 @@ These invariants are normative and non-negotiable. Any emitter, hook, pass, or t
 - **`[SOFT-IR-INV-ZERO-PRIVILEGE]` Zero privileged backend in compiler crates.** Shipped emitters (`@osprey/target-llvm`, `@osprey/target-wasm`, `@osprey/target-mlir`, etc.) implement the exact same `CoreIrAlgebra<T>`, `LowerReflect`, `TargetSemantics<T>`, and `EmissionCertificate` contracts as user-authored target packages. Anything a shipped emitter can query or emit MUST be available through the same contract to user packages.
 - **`[SOFT-IR-INV-ZERO-RESIDUE]` Zero compile-time residue.** Following two-level type theory ([Kovács 2022]) and `[STAGE-RESIDUE]` / `[META-TEMPLATE-GONE]`, every `Emit<T>` handler, `LowerReflect` query, lowering hook, and `VerifiedFacts` descriptor exists strictly at Level 1. Zero metaprogramming closures, dispatch tags, or reflection tables survive into the emitted target artifact.
 - **`[SOFT-IR-INV-DEBRUIJN]` Mandatory de Bruijn kernel gate (`[VERIFY-KERNEL-ONLY]`).** Only Osprey's `<5,000`-LOC trusted proof kernel (`[PROOF-KERNEL]`) may issue an accepting verdict for an `EmissionCertificate`. SMT solvers (Z3, cvc5, Alive2-style checkers), certifying e-graphs, symbolic execution engines, external workers, and AI proof proposers are strictly untrusted *proof producers*. An unreconstructed `unsat` verdict is NEVER accepted.
-- **`[SOFT-IR-INV-LIFT-REAL]` Verify the emitted bytes, never the emitter's claims (`[PROOF-ORACLE-COMPILER]`).** The verification gate MUST parse the actual emitted target IR/binary artifact via `lift_T` before checking semantic refinement. An emitter cannot self-certify by returning a benign AST while writing different bytes. Every reachable instruction in every emitted unit MUST be translated by `lift_T`; any unrecognized opcode or dropped attribute on a reachable path immediately fails certification (`[PROOF-COVERAGE-EMITTER-COMPLETE]`).
+- **`[SOFT-IR-INV-LIFT-REAL]` Verify the emitted bytes, never the emitter's claims (`[PROOF-ORACLE-COMPILER]`).** The verification gate MUST parse the actual emitted target IR/binary artifact via `lift_T` before checking semantic refinement. An emitter cannot self-certify by returning a benign AST while writing different bytes. Every reachable instruction in every emitted unit MUST be translated by `lift_T`; any unrecognized opcode or dropped attribute on a reachable path immediately fails certification (`[PROOF-GUARD-EMITTER-COMPLETE]`).
 - **`[SOFT-IR-INV-PURE-DET]` Pure, deterministic, bounded, panic-free emission.** Every compiler-level emitter and lowering hook runs under `[META-KERNEL-PURE]`, `[META-KERNEL-EXPLICIT]`, and `[TARGET-EMIT-DETERMINISTIC]`: bounded steps and memory, no ambient host authority (no clock, network, environment variables, or undeclared files), byte-identical output and certificates across hosts, and typed `Result` errors with zero panics (`[FAILURE-EXPLICIT]`).
 - **`[SOFT-IR-INV-NO-HARM]` Zero harm to ordinary programs (`[META-NO-HARM]`).** A program using a shipped target with no custom target overrides or lowering hooks compiles to byte-identical output and diagnostics with zero additional compile-time overhead beyond checking that no user hooks apply.
-- **`[SOFT-IR-INV-NO-SILENT-UNVERIFIED]` No silent unverified emission.** In default builds and under `--verify-output=strict`, emitting any unit without a kernel-checked `EmissionCertificate` is a hard compile error (`[COMPILER-RED-FAILS]`), and zero artifact is written to disk. Unverified bring-up targets or raw unsafe hooks require explicit opt-in flags (`--unsafe` / `--allow-unverified-target=<name>`), are unconditionally refused under `--sandbox` and in CI release gates, emit a mandatory loud warning on every build, are stamped in `trusted.json`, and count as `0%` verified in `ProofCoverage`.
+- **`[SOFT-IR-INV-NO-SILENT-UNVERIFIED]` No silent unverified emission.** In default builds and under `--verify-output=strict`, emitting any unit without a kernel-checked `EmissionCertificate` is a hard compile error (`[COMPILER-RED-FAILS]`), and zero artifact is written to disk. Unverified bring-up targets or raw unsafe hooks require explicit opt-in flags (`--unsafe` / `--allow-unverified-target=<name>`), are unconditionally refused under `--sandbox` and in CI release gates, emit a mandatory loud warning on every build, are stamped in `trusted.json`, and count as unverified in every score.
 - **`[SOFT-IR-INV-FLAVOR-UNIFORM]` Multi-flavor uniformity.** Emitters and hooks consume canonical `CoreIR` and may be written in any Osprey flavor (Default, ML, Python, TypeScript, Dart). A lowering hook applies identically regardless of which flavor authored the source module being lowered.
 
 ---
@@ -566,7 +566,7 @@ flowchart TD
     V3 --> Kernel
 
     Kernel -->|"Kernel Rejects / Forbidden Axiom"| Reject
-    Kernel -->|"Kernel Accepts"| Cert["6. Issue EmissionCertificate -> Update trusted.json & ProofCoverage -> Write Artifact"]
+    Kernel -->|"Kernel Accepts"| Cert["6. Issue EmissionCertificate -> Update trusted.json -> Write Artifact"]
 ```
 
 #### Tier V1 — Verified-by-Construction Lowering Rules & Emitters (`[SOFT-IR-TIER-V1]`)
@@ -595,15 +595,15 @@ flowchart TD
 - **Hard Quarantine Rules:**
   1. **Never default.** Requires explicit CLI opt-in (`--unsafe` for raw hooks, `--allow-unverified-target=<name>` for targets lacking `TargetSemantics<T>`). No `osprey.toml` key, target profile, source pragma, environment variable, or dependency package may enable it (`[TARGET-UNSAFE-FLAG]`).
   2. **Mutually exclusive with strict verification and sandboxing.** Combining `--unsafe` or `--allow-unverified-target` with `--verify-output=strict`, `--sandbox`, the browser compiler, or CI release gates is a hard compile error.
-  3. **Loud disclosure & zero proof credit.** Every build prints a mandatory warning counting every unverified unit/target, stamps `UNVERIFIED_OUTPUT_OVERRIDE` / `UNVERIFIED_TARGET` into `trusted.json`, and reports `0%` verified in `ProofCoverage` for every affected unit — never inflating the emitted IR score.
+  3. **Loud disclosure & zero proof credit.** Every build prints a mandatory warning counting every unverified unit/target, stamps `UNVERIFIED_OUTPUT_OVERRIDE` / `UNVERIFIED_TARGET` into `trusted.json`, and counts every affected unit as unverified in every score — never inflating the emitted IR score.
 
 ### 7.4 Mandatory Gate Policy `[SOFT-IR-GATE-MANDATORY]`
 
 | Build Mode | CLI Flag | Soft-Coded Emitters & Hooks Allowed | Certificate Requirement | Proof Coverage Credit |
 | :--- | :--- | :--- | :--- | :--- |
-| **Strict Verified (Default for Verified Targets & Safe Hooks)** | *(default)* or `--verify-output=strict` | All compiler-level verified emitters & safe-mode lowering hooks | **Mandatory kernel-checked `EmissionCertificate` (Tier V1, V2, or V3) for 100% of emitted units.** Missing or failing proof → **hard compile error, zero artifact written.** | **100% of certified units count toward the emitted IR score (`[PROOF-COVERAGE-EMITTER]`).** |
-| **Unverified Prototype Target** | `--allow-unverified-target=<T>` | Target `<T>` without `TargetSemantics<T>` (banned in `--sandbox` & release CI) | Lifter/validator check if present; stamped `UNVERIFIED_TARGET` in `trusted.json` + loud warning | **0% verified** (excluded from verified numerator; counted in denominator) |
-| **Legacy Unsafe Raw Hooks** | `--unsafe` | `unsafe`-annotated raw hooks (`[TARGET-UNSAFE]`, banned in `--sandbox` & release CI) | Target syntax + boundary + native verifier only (`[TARGET-HOOK-CHECK]`); stamped `UNVERIFIED_OUTPUT_OVERRIDE` in `trusted.json` | **0% verified** for hooked units (`[TARGET-HOOK-RECORD]`) |
+| **Strict Verified (Default for Verified Targets & Safe Hooks)** | *(default)* or `--verify-output=strict` | All compiler-level verified emitters & safe-mode lowering hooks | **Mandatory kernel-checked `EmissionCertificate` (Tier V1, V2, or V3) for every emitted unit.** Missing or failing proof → **hard compile error, zero artifact written.** | **Every certified unit counts toward the emitted IR score (`[PROOF-GUARD-EMITTER]`).** |
+| **Unverified Prototype Target** | `--allow-unverified-target=<T>` | Target `<T>` without `TargetSemantics<T>` (banned in `--sandbox` & release CI) | Lifter/validator check if present; stamped `UNVERIFIED_TARGET` in `trusted.json` + loud warning | **Unverified** (excluded from verified numerator; counted in denominator) |
+| **Legacy Unsafe Raw Hooks** | `--unsafe` | `unsafe`-annotated raw hooks (`[TARGET-UNSAFE]`, banned in `--sandbox` & release CI) | Target syntax + boundary + native verifier only (`[TARGET-HOOK-CHECK]`); stamped `UNVERIFIED_OUTPUT_OVERRIDE` in `trusted.json` | **Unverified** for hooked units (`[TARGET-HOOK-RECORD]`) |
 
 ### 7.5 The `EmissionCertificate` Schema `[SOFT-IR-CERT]`
 
@@ -648,7 +648,7 @@ type EmissionCertificate {
 }
 ```
 
-- **`[SOFT-IR-CERT-COMPLETE]` Complete-unit invariant.** A valid strict `EmissionCertificate` MUST satisfy `verifiedUnits == totalUnits`, with one `UnitReceipt` for every unit in the emitter's `[TARGET-EMIT-MAP]` and zero units omitted (`[PROOF-COVERAGE-EMITTER-COMPLETE]`).
+- **`[SOFT-IR-CERT-COMPLETE]` Complete-unit invariant.** A valid strict `EmissionCertificate` MUST satisfy `verifiedUnits == totalUnits`, with one `UnitReceipt` for every unit in the emitter's `[TARGET-EMIT-MAP]` and zero units omitted (`[PROOF-GUARD-EMITTER-COMPLETE]`).
 - **`[SOFT-IR-CERT-INDEPENDENT]` Independent replay.** `osprey verify-cert <artifact> <cert.json>` replays every `UnitReceipt` against the actual artifact bytes using `lift_T` and Osprey's proof kernel (or an independent cross-checker such as `lean4lean`/`nanoda`, `[PROOF-TRUST]`), allowing CI, package registries, and downstream users to audit emitted binaries without trusting the build machine!
 
 ### 7.6 Reusable Target Semantics Scaffold `@osprey/target-semantics` `[SOFT-IR-SEM-SCAFFOLD]`
@@ -694,11 +694,11 @@ Extending `[EXPAND-CACHE]` ([Mokhov, Mitchell and Peyton Jones 2018]):
 
 ## 9. Developer Experience, Diagnostics, and Tooling `[SOFT-IR-TOOLING]`
 
-Extending [MacroTooling.md](../tooling/MacroTooling.md) (`[LSP-MACRO]`) and obeying `AGENTS.md` diagnostic standards (short plain-English summary naming concrete symbols + concrete remediation + optional `[AI: ...]` context at the end, uniform across all flavors):
+Extending [MacroTooling.md](../tooling/MacroTooling.md) (`[LSP-MACRO]`) and obeying the [error message rules](../tooling/ErrorMessages.md) (short plain-English summary naming concrete symbols + concrete remediation + optional `[AI: ...]` context at the end, uniform across all flavors):
 
 - **`[SOFT-IR-CLI]` CLI inspection & verification commands:**
   - `osprey expand --ir --target=<T> [--unit=<fn>] [--json] <file>`: prints `CoreIR`, every applied lowering hook, the emitted target IR, origin links, and the `EmissionCertificate` tier per unit.
-  - `osprey verify-ir --target=<T> [--strict] [--emit-cert <path>] <file>`: runs the full Mandatory Output Verification Gate and outputs per-unit verification receipts and `ProofCoverage` impact.
+  - `osprey verify-ir --target=<T> [--strict] [--emit-cert <path>] <file>`: runs the full Mandatory Output Verification Gate and outputs per-unit verification receipts.
   - `osprey verify-cert <artifact> <cert.json>`: independently lifts the artifact and replays every `UnitReceipt` in Osprey's proof kernel.
 - **`[SOFT-IR-LSP]` Editor & language-server integration:**
   - **Verification CodeLens & status gutter:** Every hooked function/expression displays live status (`✓ Verified (V1)`, `✓ Verified (V2: 18 ms)`, `✓ Verified (V3)`, or `✗ Refinement failed`).
@@ -728,7 +728,7 @@ This specification supersedes no existing guarantee; it elevates and unifies exi
 | [0058-ContractsAndVerifiedCode.md](../language/0058-ContractsAndVerifiedCode.md) (`[VERIFY]`) | Kernel-checked `@requires`/`@ensures`/`@law`, `@osprey/prop` falsification, de Bruijn kernel | Source-level proved facts flow as `VerifiedFacts` into `LowerContext`; horizontal hook composition preserves every source contract down to emitted target bytes; `@osprey/prop` drives fast pre-proof differential falsification. |
 | [0059-CertifiedDatalogFacts.md](../language/0059-CertifiedDatalogFacts.md) (`[VERIFY-DATALOG]`) | Certified whole-program AST analyses | Whole-program kernel-certified facts (escape, taint, non-aliasing, call-graph acyclicity) flow into `VerifiedFacts` to enable verified lowering optimizations. |
 | [IrToLean.md](../tooling/IrToLean.md) (`[IR-LEAN]`) | LLVM IR → MLIR → `@osprey/xdsl` → `LlvmSubset` Lean proofs | Becomes the first concrete target verification instance (`@osprey/semantics-llvm`) inside the generalized multi-target `(Sem_T, lift_T, Conv_T)` architecture (`[IR-LEAN-MULTITARGET]`). |
-| [ProofCoverage.md](../tooling/ProofCoverage.md) (`[PROOF-COVERAGE]`) | Per-emitter emitted IR score ratchet | Verified soft-coded emitters and verified safe-mode hooks earn verified coverage credit strictly via complete `EmissionCertificate` receipts; unverified Tier V4 builds earn `0%`. |
+| [ProofGuard.md](../tooling/ProofGuard.md#scores-proof-guard-scores) (`[PROOF-GUARD-SCORES]`) | Per-emitter emitted IR score ratchet | Verified soft-coded emitters and verified safe-mode hooks earn verified coverage credit strictly via complete `EmissionCertificate` receipts; unverified Tier V4 builds earn `0%`. |
 | [MacroTooling.md](../tooling/MacroTooling.md) (`[LSP-MACRO]`) | Origin blame, expansion stepper, `osprey expand` | Extended with `osprey expand --ir --target=<T>`, `CoreIR ↔ Target` diff view, nanopass stepper, and live certificate CodeLens. |
 | [0016-SecurityAndSandboxing.md](0016-SecurityAndSandboxing.md) (`[SECURITY-UNSAFE]`) | Capability gates and `--unsafe` restriction | Clarifies that verified soft-coded emitters and safe-mode lowering hooks are permitted under `--sandbox`; `--unsafe` remains quarantined to Tier V4 and rejected with `--sandbox`. |
 | [0022-WebAssemblyTarget.md](0022-WebAssemblyTarget.md) (`[WASM-TARGET-DIRECT]`) | Direct WebAssembly emitter without LLVM | Becomes a first-class soft-coded target `@osprey/target-wasm` with binary lifter `lift_wasm` and `WasmSemantics` verified in Osprey's proof kernel. |
@@ -751,7 +751,7 @@ No phase of `[SOFT-IR-PLAN]` closes without passing every applicable gate across
    - forged `EmissionCertificate` digest, mismatched theorem statement, or forbidden axiom (`sorryAx` / `Classical.choice` where pure executable refinement is required);
    - hook citing an unverified fact without a valid `kernelReceiptDigest`.
 5. **Security Attack Suite:** Rejects emitters/hooks attempting undeclared file read, network access, clock/env read, step/memory exhaustion, register/label hygiene capture, dependency hook activation without root allowlist, and `--unsafe` combined with `--sandbox` or `--verify-output=strict`.
-6. **Proof-Coverage Ratchet:** Every shipped soft-coded target and lowering pass records its verified emitted IR figures via `make -C src/osprey/examples/proof proof-coverage-record`; the emitted IR score only ratchets upward (`[PROOF-COVERAGE-RATCHET]`).
+6. **Score ratchet:** Every shipped soft-coded target and lowering pass records its verified emitted IR figures; the emitted IR score only ratchets upward (`[PROOF-GUARD-RATCHET]`).
 
 ---
 

@@ -9,7 +9,7 @@
 //! scalars by value (floats with `fcmp oeq`, so NaN stays unequal to itself
 //! wherever it is stored), records and tuples field by field, unions by
 //! variant then payload, lists by length then elements, maps by keys then
-//! values. No pointer fast path: same-handle equality would make a value
+//! values, a `Result` by outcome then its value or its error. No pointer fast path: same-handle equality would make a value
 //! holding NaN equal to itself, which the spec forbids.
 
 use crate::builder::Codegen;
@@ -22,6 +22,7 @@ use osprey_types::{names, Type};
 
 mod constructed;
 pub(crate) use constructed::{built_type, converted_fields, operand_type};
+mod result;
 mod walks;
 use walks::{compare_list, compare_map, compare_union};
 
@@ -58,8 +59,8 @@ fn comparator_call(cg: &mut Codegen, name: &str, a: &str, b: &str) -> String {
 }
 
 /// The `i`-th operand, with a flat list literal rebuilt as the runtime list
-/// the comparator walks. An unhandled `Result` never reaches here — the
-/// checker rejects the type — so this is the emitter's own guarantee.
+/// the comparator walks. A `Result` is an operand like any other: its block
+/// travels as one word.
 fn operand(cg: &mut Codegen, args: &[Expr], i: usize) -> Result<Value> {
     let e = args
         .get(i)
@@ -71,13 +72,7 @@ fn operand(cg: &mut Codegen, args: &[Expr], i: usize) -> Result<Value> {
     {
         v.inferred_type = operand_type(cg, e).or(v.inferred_type);
     }
-    let v = crate::listlit::to_runtime_list(cg, v);
-    match v.result_inner {
-        Some(_) => Err(CodegenError::unsupported(
-            "structuralEquals cannot compare an unhandled Result",
-        )),
-        None => Ok(v),
-    }
+    Ok(crate::listlit::to_runtime_list(cg, v))
 }
 
 /// The one type both operands unified to, as inference published it. A
@@ -207,6 +202,7 @@ fn compare_shape(cg: &mut Codegen, ty: &Type, a: &str, b: &str) -> Result<String
         Type::Con { name, args } => match name.as_str() {
             names::LIST => compare_list(cg, arg(args, 0)?, a, b),
             names::MAP => compare_map(cg, arg(args, 1)?, a, b),
+            names::RESULT => result::compare_result(cg, (arg(args, 0)?, arg(args, 1)?), (a, b)),
             _ if cg.union_variants(name).is_some() => compare_union(cg, name, args, a, b),
             _ if cg.ctor_layout(name).is_some() => compare_record(cg, ty, a, b),
             _ => Err(rejected_operand(ty)),
@@ -222,7 +218,7 @@ fn open_operand() -> CodegenError {
 fn rejected_operand(ty: &Type) -> CodegenError {
     CodegenError::unsupported(format!(
         "structuralEquals cannot compare `{ty}`: the checker rejects functions, \
-         runtime handles, `any` and `Result`"
+         runtime handles and `any`"
     ))
 }
 

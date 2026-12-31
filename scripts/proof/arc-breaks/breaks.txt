@@ -1,0 +1,33 @@
+# [IR-LEAN-ARC] One wrong rule of C at a time, and the theorems of `EmittedArcRuntime.lean` that it makes false. `arc-ir-lean.sh` reads
+# this. Every theorem has a break here.
+# break | file | function | edit of that function | theorems
+
+# The count: two owners taken for the last, a drop that forgets nobody, a pin one owner early, an owner counted twice, a parked block
+# that comes back.
+frees-at-two | arc_count.h | osp_count_frees | s/INT64_C\(1\)/INT64_C(2)/ | drop_does lives_until_the_last_release
+leaks | arc_count.h | osp_count_drop | s/\(uint64_t\)INT64_C\(1\)/(uint64_t)INT64_C(0)/ | drop_does lives_until_the_last_release
+pins-early | arc_count.h | osp_count_dup | s/2147483647/2147483646/ | retain_does retain_body_does
+adds-two | arc_count.h | osp_count_dup | s/\(uint64_t\)INT64_C\(1\)/(uint64_t)INT64_C(2)/ | retain_does retain_body_does lives_until_the_last_release
+brings-back | memory_arc.c | arc_hold | s/if \(osp_count_counted/if (was == 0) *rc = 1; else if (osp_count_counted/ | retain_does retain_body_does lives_until_the_last_release
+
+# The registry: its no ignored, asked about the neighbour's bit, asked about an address between two blocks. The broken `tracked_drop` is
+# one that clang would inline everywhere, so it is told to keep it.
+drop-ignores-registry | memory_tracked_heap.h | tracked_drop | s/(arc_lookup_body\(\(uintptr_t\)body\))/\1 ?: arc_hdr(body)/; s/^static void/static __attribute__((noinline)) void/ | drop_does
+retain-ignores-registry | memory_arc.c | osp_retain | s/(arc_lookup_body\(\(uintptr_t\)o\))/\1 ?: arc_hdr(o)/ | retain_does
+layout-ignores-registry | memory_tracked_heap.h | osp_mem_set_layout | s/(arc_lookup_body\(\(uintptr_t\)([a-z]+)\))/\1 ?: arc_hdr(\2)/ | set_layout_does
+wrong-bit | memory_arc_registry.h | arc_bit | s/\(grain \& 63\)/((grain + 1) \& 63)/ | drop_does retain_does set_layout_does
+between-blocks | memory_arc_registry.h | arc_bit | s/body \& 7/body \& 3/ | drop_does retain_does set_layout_does
+
+# NULL: read as if it were a block.
+null-is-read | memory_arc.c | osp_retain_body | s/!o\b/!((char *)o + 16)/ | retain_body_does
+
+# The lock: not taken, not given back.
+no-lock | memory_arc.c | osp_retain_body | s/heap_(un)?lock\(\);// | retain_body_does
+lock-kept | memory_tracked_heap.h | tracked_drop | s/heap_unlock\(\);// | drop_does
+
+# Writing in place: with a second owner, whatever the layout.
+shared-in-place | memory_tracked_heap.h | osp_mem_sole_owner | s/rc == 1/rc <= 2/ | sole_owner_says
+
+# The layout: cut to its kind, and a string without its mark.
+layout-cut | memory_tracked_heap.h | osp_mem_set_layout | s/h->meta = meta/h->meta = meta \& 0xFF/ | set_layout_does
+string-unmarked | memory_tracked_heap.h | osp_mem_set_layout | s/== OSP_MEM_STRING/!= OSP_MEM_STRING/ | set_layout_does

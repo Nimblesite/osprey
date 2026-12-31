@@ -1,29 +1,12 @@
-/- ⚠️⚠️⚠️ CONSTRUCTED, NOT YET PROVEN ⚠️⚠️⚠️
-
-   Nothing in this file counts as a proof of Osprey, and nothing may cite it as one.
-   Why not yet: a theorem counts only when the score tool passes it and two agents have signed it
-   ([PROOF-GUARD-SIGNED]). `proof-coverage kinds` says for each theorem what is missing. -/
+/- A theorem here counts once MutantKit passes it and two agents who did not write it have signed it
+   ([PROOF-GUARD-SIGNED]). A theorem that does not count yet says so in its own comment ([PROOF-GUARD-KIND]). -/
 import list_rules
 import Int64Facts
 
 /-!
-  What the list runtime's pure decisions answer, for every input
-  ([CORRECT-BY-CONSTRUCTION], [MATH-CODE-C], [MEM-OWNERSHIP-STATIC-SHARING]). This file imports
-  `src/toolchain/compiler/runtime/list_rules.lean`, the one that the runtime's build writes
-  `list_rules_gen.h` from, so a wrong rule there fails here. `make _test_list_rules_proofs` checks it.
-
-  Proved, of the Lean definitions: what sharing takes away, what an append leaves its own list, that a
-  flat list's next capacity is larger and fits 32 bits, that a slice bound lies inside the list, that
-  an in-place join stays inside the buffer, that an append, a prepend and a drop in place happen to nobody else's list and
-  inside its memory, and that a run of a chunk stays inside the chunk and the list.
-
-  Not proved here:
-  - `concatUsesAppend`, whose only claims would be its own conditions: nothing here says that a list of bytes is never
-    joined by appending elements;
-  - the generator. The C is written from these definitions by `osprey-lean`, which is not proved;
-  - the C compiler, and that C's `int64_t` and `bool` behave as Lean's `Int64` and `Bool`;
-  - that `list_runtime.c` calls each rule with the facts its parameters are named for, or does
-    what the rule allows and nothing more.
+  Pure decisions of the list runtime ([CORRECT-BY-CONSTRUCTION], [MATH-CODE-C],
+  [MEM-OWNERSHIP-STATIC-SHARING]), importing `list_rules.lean` (`make _test_list_rules_proofs`).
+  Not proved: `concatUsesAppend`, the `osprey-lean` C generator, the C compiler, and `list_runtime.c` callers.
   Trusted: Lean.
 -/
 
@@ -35,13 +18,11 @@ open Int64Facts
 private theorem two : (2 : Int64).toInt = 2 := by decide
 private theorem leaf : (32 : Int64).toInt = 32 := by decide
 
--- WEAK: stays true when `ownSpine` is 0, or when `ownTail` is 0.
--- WEAK: it only repeats the code.
+/-- CONSTRUCTED, NOT YET PROVEN. -/
 private theorem tail_right : (ownTail == ownSpine) = false := by decide
--- WEAK: stays true when `ownShared` has a wrong value, or when `ownSpine` has a wrong value.
--- WEAK: it only repeats the code.
+/-- CONSTRUCTED, NOT YET PROVEN. -/
 private theorem no_right : (ownShared == ownSpine) = false := by decide
--- WEAK: it only repeats the code.
+/-- CONSTRUCTED, NOT YET PROVEN. -/
 private theorem shared_is : ownShared = 0 := rfl
 
 -- WEAK: stays true when `ownSpine` has a wrong value.
@@ -51,7 +32,7 @@ private theorem shared_is : ownShared = 0 := rfl
     What the list that an append made may do in place. Its next append fills a slot of the tail while there is one, and
     hangs a full tail on the tree only when the append made the whole spine: it started the list, or it hung a tail
     itself. A tail is full at exactly 32 elements. Neither happens for a list of another maker or another kind, or for bytes, and neither once the list is shared:
-    it then has the number 0, no right at all. -/
+    it then has the number 0, no right at all. CONSTRUCTED, NOT YET PROVEN. -/
 theorem append_rights (sameMade sameKind notBytes wasEmpty tailFull : Bool) (tailCount : Int64) :
     let own := ownAfterAppend wasEmpty tailFull
     (canFillTail sameMade sameKind notBytes own tailCount = true ↔
@@ -112,7 +93,7 @@ private theorem next_cap_exact (cap : Int64) :
 
     A capacity grows to at least twice and at most four times what it was, fourfold until it holds 8192 elements, so that a short
     list is copied seldom while it fills, and from nothing to at most 64, a count that fits 32
-    signed bits, until doubling it no longer would; from there on, and only there, the answer is 0, "do not grow". -/
+    signed bits, until doubling it no longer would; from there on, and only there, the answer is 0, "do not grow". CONSTRUCTED, NOT YET PROVEN. -/
 theorem next_cap_grows_and_fits (cap : Int64) :
     (max (max 1 (min 8192 (4 * cap.toInt))) (2 * cap.toInt) ≤ (flatNextCap cap).toInt ∧ (flatNextCap cap).toInt ≤ max 64 (4 * cap.toInt) ∧
         (flatNextCap cap).toInt < 2 ^ 31) ∨
@@ -159,6 +140,30 @@ theorem slice_bound_inside (index length : Int64) (n : Nat) :
   · omega
   split <;> omega
 
+/-- The claim above leaves no other slice bound. -/
+private theorem slice_bound_inside_only (bound : Int64 → Int64 → Int64)
+    (claim : ∀ (index length : Int64) (n : Nat),
+      (0 ≤ (bound index length).toInt ∧ (bound index length).toInt ≤ max 0 length.toInt) ∧
+        min index.toInt (min n (max 0 length.toInt)) ≤ (bound index length).toInt ∧
+        (bound index length).toInt ≤ max index.toInt (min n (max 0 length.toInt))) : bound = sliceBound := by
+  funext index length
+  have ⟨⟨lo, hi⟩, _, le0⟩ := claim index length 0
+  have ⟨_, geMax, _⟩ := claim index length (max 0 length.toInt).toNat
+  apply Int64.toInt_inj.mp
+  rw [slice_bound_exact]
+  by_cases neg : index.toInt < 0
+  · rw [if_pos neg]; omega
+  · rw [if_neg neg]
+    by_cases inside : index.toInt ≤ length.toInt
+    · rw [if_pos inside]
+      have ⟨_, geI, leI⟩ := claim index length index.toInt.toNat
+      omega
+    · rw [if_neg inside]
+      by_cases badLen : length.toInt < 0
+      · rw [if_pos badLen]; omega
+      · rw [if_neg badLen]; omega
+
+/-- CONSTRUCTED, NOT YET PROVEN. -/
 private theorem concat_cases (sameMade isScalar isFlat : Bool)
     (own offset len cap bLen : Int64) :
     let answer := canConcatFlatInPlace sameMade isScalar isFlat own offset len cap bLen
@@ -211,7 +216,7 @@ private theorem below_range (n : Int64) : 0 ≤ (below n).toInt ∧ (below n).to
     after the last element when the answer is 1, and after moving the elements to the
     start of the buffer when it is 2, which happens only when they don't fit after the last one. The answer is 0, which
     is "copy", for no other reason. The sums are exact integers, not wrapped words. The last part is the case that a loop of joins
-    lives on: elements that fill the owner's buffer to its last slot go in place, whatever its short lengths are. -/
+    lives on: elements that fill the owner's buffer to its last slot go in place, whatever its short lengths are. CONSTRUCTED, NOT YET PROVEN. -/
 theorem concat_flat_stays_inside (sameMade isScalar isFlat : Bool)
     (own offset len cap bLen : Int64) :
     let answer := canConcatFlatInPlace sameMade isScalar isFlat own offset len cap bLen
@@ -255,7 +260,7 @@ theorem concat_flat_stays_inside (sameMade isScalar isFlat : Bool)
     An element goes in place exactly when its slot, `len` places after the first of the list, is one of the `cap` slots of
     the buffer and the list is its owner's alone. Elements are dropped in place exactly when the owner keeps at least one.
     Once the list is shared it has the number 0, no right at all, and nothing is added or dropped in place; nor is anything joined,
-    which concat_flat_stays_inside says of every list whose number is not 3. -/
+    which concat_flat_stays_inside says of every list whose number is not 3. CONSTRUCTED, NOT YET PROVEN. -/
 theorem flat_rights (sameMade isScalar isFlat : Bool) (own offset len cap n : Int64) :
     (canFillFlat sameMade isScalar isFlat own len (cap - offset) = true ∧ 0 ≤ offset.toInt ∧ offset.toInt ≤ cap.toInt ↔
       ((sameMade && isScalar && isFlat) = true ∧ own.toInt = 3) ∧
@@ -292,7 +297,7 @@ theorem flat_rights (sameMade isScalar isFlat : Bool) (own offset len cap n : In
 
     The list that a prepend makes may fill the leaf that the prepend made, front or tail, for as long as that has room, and appends fill it too when it is the tail.
     A prepend that started the list made its one leaf, the tail. It may not fill the other leaf, it may hang a full tail
-    on the tree only when the prepend started the list, and it may do nothing in place once the list is shared, which has the number 0. -/
+    on the tree only when the prepend started the list, and it may do nothing in place once the list is shared, which has the number 0. CONSTRUCTED, NOT YET PROVEN. -/
 theorem prepend_rights (sameMade sameKind notBytes hasRoom wasEmpty intoTail : Bool) (tailCount : Int64) :
     let own := ownAfterPrepend wasEmpty intoTail
     let madeTail := wasEmpty || intoTail
@@ -336,7 +341,7 @@ theorem prepend_rights (sameMade sameKind notBytes hasRoom wasEmpty intoTail : B
     The run of a tree chunk that `osprey_list_read_chunk` hands a loop holds the element asked for, and lies inside
     both the list and the 32-slot chunk, and it is every slot that does. The chunk is the tail's when the element is one of the
     32 slots from `tail` on, and otherwise the tree's: it starts at the last multiple of 32.
-    Given claim: src/toolchain/compiler/runtime/list_rebuild.c#osprey_list_read_chunk (it hands out no run when `chunkReadable` says no, and the first part says when that is) -/
+    Given claim: src/toolchain/compiler/runtime/list_rebuild.c#osprey_list_read_chunk (it hands out no run when `chunkReadable` says no, and the first part says when that is) CONSTRUCTED, NOT YET PROVEN. -/
 theorem chunk_run_holds (i length offset tail : Int64) :
     let j := offset + i
     let stop := offset + length
@@ -400,5 +405,87 @@ theorem chunk_run_holds (i length offset tail : Int64) :
     · omega
     · rw [next]; omega
   exact ⟨atj, atStop, begins, fromIs, toIs, by omega, by omega, by omega, by omega, by omega, by omega, by omega⟩
+
+/-- If false: a loop reading a tree list picks a chunk that misses the requested element or misaligns the 32-slot
+    tree leaf, reading wrong elements or past the leaf's end.
+
+    The physical start of the chunk holding `j` is `tail` whenever `tail` is non-negative and `j` falls inside the 32-slot
+    tail window `[tail, tail + 32)`; otherwise it is the unique multiple of 32 closest to `j` toward zero (`start ≤ j < start + 32`
+    for non-negative `j`, `j ≤ start < j + 32` for negative `j`). Holds for every two 64-bit words, with no overflow in `j - tail`. -/
+theorem chunk_start_is_its_block (j tail : Int64) :
+    let s := (chunkStart j tail).toInt
+    if 0 ≤ tail.toInt ∧ tail.toInt ≤ j.toInt ∧ j.toInt < tail.toInt + 32 then
+      s = tail.toInt
+    else
+      s % 32 = 0 ∧
+      ((0 ≤ j.toInt ∧ s ≤ j.toInt ∧ j.toInt < s + 32) ∨
+        (j.toInt < 0 ∧ j.toInt ≤ s ∧ s < j.toInt + 32)) := by
+  intro s
+  have hj := fits j; have ht := fits tail
+  unfold Fits at hj ht
+  have block : (j / branch * branch).toInt = j.toInt.tdiv 32 * 32 := by
+    unfold branch
+    have q : (j / 32).toInt = j.toInt.tdiv 32 := by
+      rw [toInt_div (by rw [leaf]; decide), leaf]
+    have range : -2 ^ 58 ≤ j.toInt.tdiv 32 ∧ j.toInt.tdiv 32 ≤ 2 ^ 58 - 1 := by
+      by_cases sign : 0 ≤ j.toInt
+      · rw [Int.tdiv_eq_ediv_of_nonneg sign]; omega
+      · have := Int.neg_tdiv j.toInt 32
+        have pos : (-j.toInt).tdiv 32 = (-j.toInt) / 32 := Int.tdiv_eq_ediv_of_nonneg (by omega)
+        omega
+    rw [toInt_mul (by unfold Fits; rw [q, leaf]; omega), q, leaf]
+  have aligned : (j.toInt.tdiv 32 * 32) % 32 = 0 ∧
+      ((0 ≤ j.toInt ∧ j.toInt.tdiv 32 * 32 ≤ j.toInt ∧ j.toInt < j.toInt.tdiv 32 * 32 + 32) ∨
+        (j.toInt < 0 ∧ j.toInt ≤ j.toInt.tdiv 32 * 32 ∧ j.toInt.tdiv 32 * 32 < j.toInt + 32)) := by
+    refine ⟨Int.mul_emod_left _ 32, ?_⟩
+    by_cases sign : 0 ≤ j.toInt
+    · left; rw [Int.tdiv_eq_ediv_of_nonneg sign]; omega
+    · right
+      have := Int.neg_tdiv j.toInt 32
+      have pos : (-j.toInt).tdiv 32 = (-j.toInt) / 32 := Int.tdiv_eq_ediv_of_nonneg (by omega)
+      omega
+  have val : (chunkStart j tail).toInt =
+      if 0 ≤ tail.toInt ∧ tail.toInt ≤ j.toInt ∧ j.toInt < tail.toInt + 32 then tail.toInt else j.toInt.tdiv 32 * 32 := by
+    unfold chunkStart
+    split
+    · rename_i below; rw [Int64.lt_iff_toInt_lt, zero_toInt] at below
+      rw [block, if_neg (by omega)]
+    rename_i tailNonneg
+    rw [Int64.lt_iff_toInt_lt, zero_toInt] at tailNonneg
+    split
+    · rename_i before; rw [Int64.lt_iff_toInt_lt] at before
+      rw [block, if_neg (by omega)]
+    rename_i past
+    rw [Int64.lt_iff_toInt_lt] at past
+    have gap : (j - tail).toInt = j.toInt - tail.toInt := toInt_sub (by unfold Fits; omega)
+    split <;> rename_i near <;> rw [Int64.lt_iff_toInt_lt, gap, show branch.toInt = 32 from leaf] at near
+    · rw [if_pos (by omega)]
+    · rw [block, if_neg (by omega)]
+  dsimp only [s]
+  rw [val]
+  split
+  · rfl
+  · exact aligned
+
+/-- The claim above leaves no other chunk start. -/
+private theorem chunk_start_is_its_block_only (startFn : Int64 → Int64 → Int64)
+    (claim : ∀ j tail : Int64,
+      let s := (startFn j tail).toInt
+      if 0 ≤ tail.toInt ∧ tail.toInt ≤ j.toInt ∧ j.toInt < tail.toInt + 32 then
+        s = tail.toInt
+      else
+        s % 32 = 0 ∧
+        ((0 ≤ j.toInt ∧ s ≤ j.toInt ∧ j.toInt < s + 32) ∨
+          (j.toInt < 0 ∧ j.toInt ≤ s ∧ s < j.toInt + 32))) : startFn = chunkStart := by
+  funext j tail
+  have m := claim j tail
+  have c := chunk_start_is_its_block j tail
+  dsimp only at m c
+  apply Int64.toInt_inj.mp
+  split at m <;> split at c
+  · exact m.trans c.symm
+  · contradiction
+  · contradiction
+  · omega
 
 end runtime.ListRulesProofs

@@ -386,7 +386,7 @@ fn arm_errors(
 ) -> Vec<TypeError> {
     let mut crossed = super::SharedSet::default();
     for row in rows.iter().chain(statement_rows.iter().map(|(_, row)| row)) {
-        crossed.merge(row.arms_on_fibers.clone());
+        crossed.merge(row.crossed_arms.clone());
     }
     super::fiber_arms::arm_errors(&crossed, axis)
 }
@@ -416,8 +416,8 @@ fn clear_summary_verdicts(summary: &mut Summary) -> bool {
         summary.field_row_violations.clear();
         cleared = true;
     }
-    if !summary.arms_on_fibers.is_empty() {
-        summary.arms_on_fibers.clear();
+    if !summary.crossed_arms.is_empty() {
+        summary.crossed_arms.clear();
         cleared = true;
     }
     if !summary.parameter_uses.is_empty() {

@@ -1,0 +1,21 @@
+// [ERR-FIBER-SERVER-DEADLINE] a `div` callback without a budget is refused
+// [PROBE-EXPECT] reject: may run forever
+fn spin(n) -> int = spin(wrapAdd(n, 1))
+fn answer(_m: string, _p: string, _h: string, _b: string) -> HttpResponse = {
+    let n = spin(0)
+    HttpResponse { status: 200, headers: "", contentType: "text/plain", streamFd: -1, isComplete: true, partialBody: "n=${n}" }
+}
+fn ask() = match httpCreateClient("http://127.0.0.1:18433", 3000) {
+    Success { value: client } => match httpGet(client, "/", "") {
+        Success { value } => "${value}"
+        Error { message } => message
+    }
+    Error { message } => message
+}
+print(match httpCreateServer(18433, "127.0.0.1") {
+    Success { value: server } => match httpListen(server, answer) {
+        Success { value: _ } => ask()
+        Error { message } => message
+    }
+    Error { message } => message
+})

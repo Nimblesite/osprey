@@ -1,0 +1,124 @@
+// [TYPE-GENERICS-FN] [TYPE-GENERICS-APPLY] A lambda bound inside a generic
+// function takes the type of each call, not one type for the whole function
+// (#995). Called at the function's own type and at another, it read one value as
+// the other: a number was taken for an address, and a list of strings printed
+// addresses.
+
+type Ints = { items: List<int> }
+type Texts = { items: List<string> }
+type Boxed<T> = { f: fn(T) -> T }
+
+effect Ask {
+    ask: fn(int) -> int
+}
+
+fn both(a) = {
+    let same = fn(x) => x
+    "${same(a)} ${same(3)}"
+}
+
+fn reversed(a) = {
+    let same = fn(x) => x
+    "${same(3)} ${same(true)} ${same(a)}"
+}
+
+test("a lambda returns what each call gives it", fn() => {
+    check("text", "w 3", both("w"))
+    check("float", "2.5 3", both(2.5))
+    check("list", "[1, 2] 3", both([1, 2]))
+    check("the same type", "4 3", both(4))
+    check("the other order", "3 true w", reversed("w"))
+    check("a bool twice", "3 true false", reversed(false))
+})
+
+fn joined(a) = {
+    let text = fn(r) => join(mapList(r.items, toString), " ")
+    "${text(a)} | ${text(Texts { items: ["x", "y"] })} | ${text(Ints { items: [7] })}"
+}
+fn first(a) = {
+    let pair = fn(x) => [x, x]
+    let head = fn(xs) => xs[0]
+    "${pair(a)} ${pair(3)} ${head([a]) ?: a} ${head([3]) ?: 0}"
+}
+
+test("a lambda reads the fields and elements of each argument", fn() => {
+    check("ints", "1 2 | x y | 7", joined(Ints { items: [1, 2] }))
+    check("texts", "s t | x y | 7", joined(Texts { items: ["s", "t"] }))
+    check("lists", "[\"w\", \"w\"] [3, 3] w 3", first("w"))
+})
+
+fn nested(a) = {
+    let twice = fn(x) => "${x}${x}"
+    let inner = fn(y) => "${twice(y)} ${twice(7)}"
+    "${inner(a)} ${inner("z")} ${twice(true)}"
+}
+fn within(a) = {
+    let outer = fn(x) => {
+        let same = fn(y) => y
+        "${same(x)} ${same(4)}"
+    }
+    "${outer(a)} ${outer(3)}"
+}
+let named = fn(a) => {
+    let same = fn(x) => x
+    "${same(a)} ${same(3)}"
+}
+
+test("a lambda inside a lambda does the same", fn() => {
+    check("one calls the other", "ww 77 zz 77 truetrue", nested("w"))
+    check("a number", "11 77 zz 77 truetrue", nested(1))
+    check("one holds the other", "w 4 3 4", within("w"))
+    check("both are lambdas", "w 3", named("w"))
+})
+
+fn using(f, v) = "${f(v)} ${f(v)}"
+fn passed(a) = {
+    let same = fn(x) => x
+    "${using(same, a)} ${using(same, 3)} ${mapList([a], same)} ${mapList([3], same)}"
+}
+fn boxed(a) = {
+    let same = fn(x) => x
+    let held = Boxed { f: same }
+    "${held.f(a)} ${same(3)}"
+}
+fn returned(a) = {
+    let same = fn(x) => x
+    fn(b: int) => "${same(a)} ${same(b)}"
+}
+fn both_given(a, b) = {
+    let same = fn(x) => x
+    "${using(same, a)} ${using(same, b)}"
+}
+
+test("a lambda that is passed on keeps each type", fn() => {
+    check("to a function", "w w 3 3 [\"w\"] [3]", passed("w"))
+    check("into a record", "w 3", boxed("w"))
+    check("into a closure", "w 5", returned("w")(5))
+    check("at two given types", "w w 5 5", both_given("w", 5))
+})
+
+fn fibered(a) = {
+    let same = fn(x) => x
+    let later = spawn same(a)
+    "${await(later)} ${same(3)}"
+}
+fn answered(a) = {
+    let same = fn(x) => x
+    handle Ask {
+        ask n => same(n)
+    }
+    "${same(a)} ${perform Ask.ask(4)}"
+}
+fn counted(a, n) = match n {
+    0 => "."
+    _ => {
+        let same = fn(x) => x
+        "${same(a)}${same(n)}${counted(a, wrapSub(n, 1))}"
+    }
+}
+
+test("a fiber, a handler and a recursive call do the same", fn() => {
+    check("fiber", "w 3", fibered("w"))
+    check("handler", "w 4", answered("w"))
+    check("recursion", "w2w1.", counted("w", 2))
+})

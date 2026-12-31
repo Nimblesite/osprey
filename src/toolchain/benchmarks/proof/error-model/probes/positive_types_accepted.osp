@@ -1,0 +1,7 @@
+// [ERR-DEADLINE] a type that never takes itself as an argument stays total
+// [PROBE-EXPECT] run: 5 4
+type Task = Task { step: fn(int) -> int }
+fn once(t: Task) = match t { Task { step } => step(4) }
+fn app(h, x) = h(x)
+fn inc(n) = wrapAdd(n, 1)
+print("${await(spawn once(Task { step: inc }))} ${await(spawn app(inc, 3))}")

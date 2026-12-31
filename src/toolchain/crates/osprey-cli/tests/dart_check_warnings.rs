@@ -4,8 +4,10 @@
 //! exports, and never the receiver `this` every lowered method takes.
 //! Implements [TYPE-WARNINGS-BUNDLED].
 
+#[path = "common/dart_check.rs"]
+mod dart_check;
+
 use std::path::{Path, PathBuf};
-use std::process::Command;
 
 type Expected = &'static [(&'static str, &'static str)];
 
@@ -140,13 +142,7 @@ fn check(files: &[(PathBuf, String)], target: &Path) -> std::io::Result<(bool, S
         }
         std::fs::write(path, text)?;
     }
-    let run = Command::new(env!("CARGO_BIN_EXE_osprey"))
-        .arg(target)
-        .args(["--check", "--warnings-as-errors"])
-        .output()?;
-    let text =
-        String::from_utf8_lossy(&run.stderr).into_owned() + &String::from_utf8_lossy(&run.stdout);
-    Ok((run.status.success(), text))
+    dart_check::check(target, &["--warnings-as-errors"])
 }
 
 fn assert_only(target: &Path, passed: bool, text: &str, expected: Expected) {

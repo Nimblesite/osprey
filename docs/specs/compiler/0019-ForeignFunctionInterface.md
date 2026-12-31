@@ -47,6 +47,10 @@ Every runtime archive names the release it was built for. The release has to be 
 
 A checkout and a compiler built in it are both `0.0.0-dev`. Set `OSPREY_VERSION` for both builds, or for neither.
 
+### The oldest C library [FFI-LINK-OLDEST-GLIBC]
+
+On Linux the released compiler runs, and what it builds links, with glibc 2.39 or newer, whatever system the release was built on. Neither the compiler nor a runtime archive needs a symbol of a newer glibc. `make _check_runtime_symbols` looks up every one, and each build of the archives in CI and in a release runs it.
+
 ## Unit Returns [FFI-UNIT-RETURN]
 
 An extern whose return type is `Unit` calls a C `void` function. Its LLVM declaration and call use `void`, with no result register; the caller receives Osprey's `Unit` value. An omitted extern return type also means `Unit`. Declare the actual return type of a C function that returns a value, even when the caller discards it.

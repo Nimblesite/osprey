@@ -24,6 +24,18 @@ const fixtureWorkspace = path.join(fixtureDir, "packages.code-workspace");
 fs.writeFileSync(fixtureWorkspace, JSON.stringify({ folders: fixtureProjects }));
 process.once("exit", () => fs.rmSync(fixtureDir, { recursive: true, force: true }));
 
+// The tests that run in the fixture workspace, in this order.
+const FIXTURE_TESTS = ["module-explorer", "package-workspace-project", "package-workspace-folders"].map((name) => `${name}.test.js`);
+// All others, from Z to A: extension.test.ts stops the language client, so what needs the server has to come before it. A list
+// and no pattern, because the order in which a pattern finds files changes with the version of `glob`.
+const TESTS = fs.readdirSync(path.join(__dirname, "test/suite"))
+  .filter((file) => file.endsWith(".test.ts"))
+  .map((file) => file.replace(/\.ts$/, ".js"))
+  .filter((file) => !FIXTURE_TESTS.includes(file))
+  .sort()
+  .reverse();
+const compiled = (files) => files.map((file) => `out/test/suite/${file}`);
+
 // CIRCUIT BREAKER (#561): the full titles of the tests that read the split repositories.
 const DOWNSTREAM_TESTS = new RegExp("^(" + [
   "native live instance ",
@@ -53,7 +65,7 @@ const DOWNSTREAM_TESTS = new RegExp("^(" + [
 const config = defineConfig({
   tests: [
     {
-      files: "out/test/suite/**/!(package-workspace-project|package-workspace-folders|module-explorer).test.js",
+      files: compiled(TESTS),
       srcDir: "client/src",
       env: { OSPREY_TEST_USER_DATA: userDataDir },
       version: "stable",
@@ -87,7 +99,7 @@ const config = defineConfig({
 
 config.tests.push({
   ...config.tests[0],
-  files: "out/test/suite/{package-workspace-project,package-workspace-folders,module-explorer}.test.js",
+  files: compiled(FIXTURE_TESTS),
   launchArgs: [...config.tests[0].launchArgs, fixtureWorkspace],
 });
 module.exports = config;

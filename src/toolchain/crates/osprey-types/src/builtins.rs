@@ -464,7 +464,7 @@ fn json(e: &mut TypeEnv) {
     // A parsed document is an opaque int handle, matching the runtime.
     mono(e, "jsonParse", vec![s()], res(i()));
     mono(e, "jsonGet", vec![i(), s()], res(s()));
-    mono(e, "jsonLength", vec![i(), s()], i());
+    mono(e, "jsonLength", vec![i(), s()], res(i()));
     mono(e, "jsonFree", vec![i()], res(i()));
     // The primitives the built-in Json prelude decodes and encodes through
     // ([BUILTIN-JSON-TYPED]); `__` keeps them out of everyday names.

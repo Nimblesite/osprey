@@ -20,6 +20,10 @@ pub(crate) struct Source {
 /// `source` is about to give a new version of itself: under ownership take its
 /// one reference, or refuse it as a second live version.
 pub(crate) fn take_source(cg: &mut Codegen, source: Value) -> Source {
+    take(cg, source, Need::Versioned)
+}
+
+fn take(cg: &mut Codegen, source: Value, need: Need) -> Source {
     if !cg.ownership.on || !super::managed(cg, &source) {
         return Source {
             value: source,
@@ -28,12 +32,26 @@ pub(crate) fn take_source(cg: &mut Codegen, source: Value) -> Source {
     }
     let taken = super::consume_into_store(cg, &source.operand);
     if !taken {
-        super::second_owner_of(cg, &source, None, Need::Versioned);
+        super::second_owner_of(cg, &source, None, need);
     }
     Source {
         value: source,
         taken,
     }
+}
+
+/// `fiber` is about to be awaited: under ownership its result moves to the
+/// awaiting side, so a fiber whose result is managed is awaited once. The
+/// `await` takes the handle, and one that is read again, or that the function
+/// only borrows, is refused [MEM-OWNERSHIP-STATIC-FIBERS].
+pub(crate) fn take_awaited(cg: &mut Codegen, fiber: Value) -> Source {
+    if !fiber.awaited_once() {
+        return Source {
+            value: fiber,
+            taken: false,
+        };
+    }
+    take(cg, fiber, Need::Awaited)
 }
 
 /// Whether `source` gives its one reference to a consuming runtime operation:

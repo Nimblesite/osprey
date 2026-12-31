@@ -1,0 +1,83 @@
+// Beancount ledgers, double-item bookkeeping in plain text, by Martin Blais (beancount.github.io). Each file becomes an Osprey program
+// that keeps the books: what every account holds at the end, lot by lot, and everything that is wrong.
+item = syntax "item"
+part = syntax "part"
+remark = syntax "remark"
+figure = syntax "figure"
+cost = syntax "cost"
+detail = syntax "detail"
+price = syntax "price"
+onLine = except "\n"
+big = between "A" "Z"
+beyond = except (either [between " " "~", among "\t\r\n"])
+inTag = either [letter, digit, among "-/."]
+inName = either [between "a" "z", big, digit, "-", beyond]
+inCurrency = either [big, digit, among "'._-"]
+// a line that begins with a star or a flag is a heading, and says nothing
+heading = either [together [among "*:!&?%", some onLine], together ["#", except (either [inTag, "\n"]), many onLine]]
+opening = token "opening" [heading]
+newline = token "newline" ["\n", many (together [some (among " \t\r"), "\n"]), maybe (either [heading, together [";", many onLine]])]
+deeper = token "indent" ["\n", some (among " \t")]
+ymd = [digit, digit, digit, some digit, among "-/", some digit, among "-/", some digit]
+day = token "day" ymd
+date = token "date" ymd
+numeral = token "numeral" [digit, maybe (together [many (either [digit, ","]), digit]), maybe (together [".", many digit])]
+account = token "account" [either [big, beyond], many inName, some (together [":", either [big, digit, beyond], many inName])]
+ended = together [many inCurrency, either [big, digit]]
+currency = token "currency" [either [together [big, maybe ended], together ["/", many inCurrency, big, maybe ended]]]
+flag = token "flag" [either [among "!&#?%*", big]]
+words = inner "words" ["\"", many (either [except (among "\"\\"), together ["\\", anything]]), "\""]
+tag = token "tag" [among "#^", some inTag]
+key = token "key" [between "a" "z", some (either [letter, digit, "-"]), ":"]
+sign = either ["+", "-"]
+single = either [numeral, together ["(", figure, ")"]]
+// in a row of values a sign behind a number always joins the two
+joined_ = together [single, many (together [either [sign, "*", "/"], many sign, single]), maybe currency]
+signed = maybe (together [some sign, joined_])
+row = together [signed, many (either [together [either [words, account, date, "TRUE", "FALSE"], signed], joined_])]
+happens = "Says {day quoted} {line} \"\""
+worth = either [words, account, date, currency, tag, "TRUE", "FALSE", "NULL", together [figure, maybe currency]]
+notes = many (together [deeper, maybe remark])
+
+beancount = [
+    skip [some (among " \t\r")], skip [";", many onLine], reserve ["TRUE", "FALSE", "NULL"],
+    is program "ledger" [maybe opening, maybe item, many (together [newline, maybe item])] "ledger [{item:, }]",
+    is item "transaction" [day, either [flag, "txn"], maybe (together [words, maybe words]), many tag, many (together [deeper, maybe part])] "Moves {day quoted} {line} [{part:, }]",
+    is item "stray" [deeper] "Stray {line}",
+    is item "open" [day, "open", account, maybe (separated currency ","), maybe words, notes] "Opens {day quoted} {line} {account quoted} [{currency quoted:, }] {words quoted}",
+    is item "close" [day, "close", account, notes] "Closes {day quoted} {line} {account quoted}",
+    is item "balance" [day, "balance", account, figure, maybe (together ["~", called "margin" figure]), currency, notes] "Counted {day quoted} {line} {account quoted} ({figure}) [{margin:, }] {currency quoted}",
+    is item "pad" [day, "pad", account, called "source" account, notes] "Pads {day quoted} {line} {account quoted} {source quoted}",
+    is item "commodity" [day, "commodity", currency, notes] "Commodity {day quoted} {line} {currency quoted}",
+    is item "price of" [day, "price", currency, figure, currency, notes] happens,
+    is item "event" [day, either ["event", "query"], words, words, notes] happens,
+    is item "note" [day, "note", account, words, many tag, notes] "Says {day quoted} {line} {account quoted}",
+    is item "document" [day, "document", account, words, many tag, notes] "Says {day quoted} {line} {account quoted}",
+    is item "custom" [day, "custom", words, row, notes] happens,
+    is item "option" ["option", called "name" words, called "value" words] "Option {line} {name quoted} {value quoted}",
+    is item "plugin" ["plugin", called "name" words, maybe words] "Plugin {line} {name quoted}",
+    is item "include" ["include", words] "Include {line} {words quoted}",
+    is item "push" ["pushtag", tag] "Push {tag quoted}",
+    is item "pop" ["poptag", tag] "Pop {line} {tag quoted}",
+    is item "push note" ["pushmeta", key, maybe worth] "Push {key quoted}",
+    is item "pop note" ["popmeta", key] "Pop {line} {key quoted}",
+    is part "posting" [maybe flag, account, maybe figure, maybe currency, maybe cost, maybe price] "post ({account quoted}, [{figure:, }], {currency quoted}, [{cost:, }], [{price:, }])",
+    is part "a remark" [remark] "Remark",
+    is remark "remark" [key, maybe worth] "Remark",
+    is part "tags" [some tag] "Tags",
+    is cost "each" ["{", maybe (separated detail ","), "}"] "Cost {line} false [{detail:, }]",
+    is cost "all" ["{{", maybe (separated detail ","), "}}"] "Cost {line} true [{detail:, }]",
+    is detail "worth" [figure, maybe currency] "Worth ({figure}) {currency quoted}",
+    is detail "currency" [currency] "Worth Unknown {currency quoted}",
+    is detail "both" [maybe (called "each" figure), "#", maybe (called "more" figure), currency] "Both [{each:, }] [{more:, }] {currency quoted}",
+    is detail "bought" [date] "Bought {date quoted}",
+    is detail "label" [words] "Named {words quoted}",
+    is detail "merge" ["*"] "Merge",
+    is price "price each" ["@", maybe figure, maybe currency] "Price {line} false [{figure:, }] {currency quoted}",
+    is price "price in all" ["@@", maybe figure, maybe currency] "Price {line} true [{figure:, }] {currency quoted}",
+    is figure "numeral" [numeral] "num {numeral quoted}",
+    pass figure ["(", figure, ")"],
+    is figure "minus" ["-", figure] "less ({figure})",
+    pass figure ["+", figure],
+    infix figure "times" ["*", "/"] "calc ({op quoted}, {left}, {right apart})",
+    infix figure "plus" ["+", "-"] "calc ({op quoted}, {left}, {right apart})"]

@@ -1,0 +1,31 @@
+X:1
+T:Long and Short
+M:4/4
+L:1/8
+K:C
+A3/2B/2 c/d/e// f// g///a/// b3/4c'5/4|A>B c<d e>>f g<<a|A2>B2 c>>>d|[CE]>[DF] z>E F<z|
+
+X:2
+T:Two to Nine
+M:4/4
+L:1/8
+K:C
+(3ABc (2AB c2|(4ABcd (6ABcdef z|(3:2:4A2B2cd (5:4ABcde|(3A/B/c/ (3z2B2A2|(3::2A2B z4|
+
+X:3
+T:Six Eight
+M:6/8
+L:1/8
+Q:3/8=100
+K:C
+(2AB (4ABcd|(3ABc d3|A>Bc c<BA|Z2|x6|
+
+X:4
+T:New Metres
+M:C
+K:C
+A2B2|[M:3/4][L:1/4]ABc|[M:2/2]A4|[L:1/16][Q:1/4=200]ABcd efga b8|
+M:5/8
+L:1/8
+Q:80
+A2B3|Z3|

@@ -4,7 +4,7 @@
 
 use super::assert_flavored_output;
 
-/// The Dart SDK's output for [`AS_MAP`] (`dart run`, Dart 3). No assertion
+/// The Dart SDK's output for [`AS_MAP`] (`dart run`, Dart SDK 3.14.3). No assertion
 /// depends on the order of iteration, which `map_order` tests: keys and values
 /// are characterised by `length`, `contains` and a `where` that must keep every
 /// element.

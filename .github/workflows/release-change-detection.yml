@@ -100,7 +100,7 @@ jobs:
           set -euo pipefail
           current="${GITHUB_REF_NAME}"
           released="$(gh run list --repo "${GITHUB_REPOSITORY}" --workflow "${{ inputs.release_workflow }}" \
-            --event push --status success --limit 1000 --json headBranch --jq '.[].headBranch')"
+            --status success --limit 1000 --json headBranch --jq '.[].headBranch')"
           prev=""
           for tag in $(git tag --merged "${current}^" --list '${{ inputs.tag_match }}' --sort=-v:refname); do
             if grep -qxF "${tag}" <<<"${released}"; then prev="${tag}"; break; fi

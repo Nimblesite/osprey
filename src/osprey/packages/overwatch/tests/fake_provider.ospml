@@ -62,14 +62,14 @@ module Fake_provider
         "/api/chat" => match contains (body, reading ())
             false => respond (400, "a model that forgets half of the question")
             true => match contains (body, FORM)
-                true => respond (200, "{\"message\": {\"content\": ${opinion body}}}")
+                true => respond (200, "{\"message\": {\"content\": ${opinion body}}, \"prompt_eval_count\": 1234, \"eval_count\": 57}")
                 false => respond (400, "a model that thinks for ever")
         // Like the models that reason, it takes no temperature. What only
         // Ollama knows is an error for others.
         "/v1/chat/completions" => match contains (body, "\"temperature\"") || contains (body, "\"think\"") || contains (body, "\"format\"")
             true => respond (400, "Unsupported value: 'temperature'")
-            false => respond (200, "{\"choices\": [{\"message\": {\"content\": ${opinion body}}}]}")
-        "/v1beta/models/gemini-3.8-flash:generateContent" => respond (200, "{\"candidates\": [{\"content\": {\"parts\": [{\"text\": ${opinion body}}]}}]}")
+            false => respond (200, "{\"choices\": [{\"message\": {\"content\": ${opinion body}}}], \"usage\": {\"prompt_tokens\": 1234, \"completion_tokens\": 57, \"total_tokens\": 1291}}")
+        "/v1beta/models/gemini-3.8-flash:generateContent" => respond (200, "{\"candidates\": [{\"content\": {\"parts\": [{\"text\": ${opinion body}}]}}], \"usageMetadata\": {\"promptTokenCount\": 1234, \"candidatesTokenCount\": 50, \"thoughtsTokenCount\": 7}}")
         "/api/embed" => respond (200, "{\"embeddings\": [${vectorFor body}]}")
         "/v1/embeddings" => respond (200, "{\"data\": [{\"embedding\": ${vectorFor body}}]}")
         "/v1beta/models/fake:batchEmbedContents" => respond (200, "{\"embeddings\": [{\"values\": ${vectorFor body}}]}")

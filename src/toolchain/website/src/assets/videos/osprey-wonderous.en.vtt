@@ -1,0 +1,31 @@
+WEBVTT
+
+00:00.350 --> 00:05.634
+This is Wonderous, an app about eight wonders of the world. And this version runs on Osprey.
+
+00:08.550 --> 00:16.851
+The original is by gskinner, made to show what the Flutter™ framework can do. This is our own port, compiled to native code by Osprey.
+
+00:19.450 --> 00:24.628
+Swipe between the wonders. Each one is painted in layers that slide and grow into place.
+
+00:27.817 --> 00:32.347
+Open one and scroll. The pictures move, fade and change shape as you read.
+
+00:35.850 --> 00:43.010
+The photo wall moves in every direction. Explore far enough and you find hidden artifacts, which go into your collection.
+
+00:48.350 --> 00:54.839
+Browse pieces from The Metropolitan Museum of Art. Drag the dates to narrow them down, or search by name.
+
+01:00.783 --> 01:06.125
+Every wonder has its own history, and one global timeline puts all eight on the same scale.
+
+01:10.317 --> 01:13.203
+Switch to Chinese, and the articles change with it.
+
+01:17.383 --> 01:25.383
+The app is written in Osprey's Dart flavor. The framework underneath is ported to Osprey too, and FerroUI draws every screen.
+
+01:28.850 --> 01:33.789
+The port is still growing, and the source is open. Have a look at flosprey.dev.

@@ -32,6 +32,7 @@ tags: [ai-agents, reference]
 | [Nimblesite/osprey](https://github.com/Nimblesite/osprey) | The language: compiler, runtime, standard library, language server, VS Code extension, proof kernel, the `@osprey/*` packages in `src/osprey/packages/`, this website | Writing any Osprey program |
 | [Nimblesite/osprey-native](https://github.com/Nimblesite/osprey-native) | Osprey Native: the `@osprey/native` UI framework and its hosts (SwiftUI, WinUI, Android, FerroUI, web), plus its apps and the Proof Workbench | Building a desktop, mobile or web app with a UI |
 | [Nimblesite/osprey-packages](https://github.com/Nimblesite/osprey-packages) | Osprey Packages: the `osprey-pkg` client and the registry at [packages.ospreylang.dev](https://packages.ospreylang.dev/) | Adding, locking or publishing dependencies |
+| [Nimblesite/osprey-examples](https://github.com/Nimblesite/osprey-examples) | Complete example programs (servers, a CMS, graphics, an iPhone app), tested against every compiler change ([index](/docs/examples/)) | Looking for a working program to learn from or copy |
 | [Nimblesite/perception](https://github.com/Nimblesite/perception) | Perception: a music studio (DAW) written in Osprey, built on Osprey Native | Audio and synthesis work; an example of a large Osprey app |
 | Vigil (not public yet) | A Mac and iPhone security investigation app built on Osprey Native | — |
 
@@ -86,7 +87,7 @@ These Python-flavor examples use Osprey built-ins. Start your script with `# osp
 | `makeDir(path: string) -> Result<int, string>` | `created = makeDir("out")` |
 | `spawnProcess(command: string, callback: fn(int, int, string) -> Unit) -> Result<int, string>` | `started = spawnProcess("echo ready", on_event)` |
 | `spawnArgv(program: string, args: List<string>, cwd: string, stdio: List<string>, callback: fn(int, int, string) -> Unit) -> Result<int, string>` | `started = spawnArgv("wc", ["-c", "--", path], "", ["null", "pipe", "pipe"], on_event)` |
-| `awaitProcess(handle: int) -> int` | `status = awaitProcess(handle)` |
+| `awaitProcess(handle: int) -> Result<int, string>` | `status = awaitProcess(handle)` |
 | `cleanupProcess(handle: int) -> Unit` | `cleanupProcess(handle)` |
 | `lines(text: string) -> List<string>` | `parts = lines("a\nb")` |
 | `split(text: string, separator: string) -> Result<List<string>, string>` | `parts = split("a,b", ",")` |
@@ -120,7 +121,7 @@ def on_event(_handle, kind, text):
 def count_file(failed, path):
     match spawnArgv("wc", ["-c", "--", path], "", ["null", "pipe", "pipe"], on_event):
         case Success(value=handle):
-            status = awaitProcess(handle)
+            status = unwrap_or(awaitProcess(handle), -1)
             cleanupProcess(handle)
             if status == 0:
                 return failed
@@ -263,7 +264,8 @@ Dart flavor is Dart 3 syntax over Osprey semantics, with no Dart VM and no `pub`
 | Music and audio | [Perception](https://perceptionsynth.studio/) |
 | Proofs | [Formal verification](/docs/proofs/formal-verification/) |
 | Tests, crash search, API docs, profiling | [Testing](/docs/testing/), [hunt](/docs/hunt/), [documentation](/docs/documentation/), [profiling](/docs/profiling/) |
-| Runnable examples | [`src/osprey/examples/`](https://github.com/Nimblesite/osprey/tree/main/src/osprey/examples), tests in [`src/osprey/tests/`](https://github.com/Nimblesite/osprey/tree/main/src/osprey/tests) |
+| Making your own language | [Deezl](/docs/deezl/) |
+| Runnable examples | [Examples](/docs/examples/), source in [osprey-examples](https://github.com/Nimblesite/osprey-examples); the compiler's tests are in [`src/osprey/tests/`](https://github.com/Nimblesite/osprey/tree/main/src/osprey/tests) |
 | The largest Python-flavor program | [GPT-2](https://github.com/Nimblesite/osprey-ai/tree/main/src/osprey/examples/llms/gpt2/python) |
 
 ## Report failures

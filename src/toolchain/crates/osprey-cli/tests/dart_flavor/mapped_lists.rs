@@ -1,6 +1,6 @@
 //! Lists, sets and maps made by handing each item to a function, shown as Dart
 //! shows them ([FLAVOR-DART-SHOW]): `people.map((p) => p.name)` printed
-//! `["ann"]` for `(ann)`. The expected output is the Dart SDK's.
+//! `["ann"]` for `(ann)`. The expected output is Dart SDK 3.14.3's (`dart run`).
 use super::assert_flavored_output;
 
 const BODIES: &str = r"

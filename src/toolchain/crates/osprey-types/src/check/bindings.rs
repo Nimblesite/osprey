@@ -93,6 +93,9 @@ impl Checker {
             self.ctx.free_vars(binding_ty, &mut pinned);
         }
         scheme.vars.retain(|v| !pinned.contains(v));
+        let owner = std::ptr::from_ref(named_function(value)).addr();
+        self.let_vars
+            .extend(scheme.vars.iter().map(|var| (*var, owner)));
         scheme
     }
 
@@ -157,6 +160,9 @@ impl Checker {
         label: &str,
         pos: Option<Position>,
     ) {
+        if self.assigned_late(expected, actual) {
+            return;
+        }
         if let Err(e) = unify_assignable(&mut self.ctx, expected, actual) {
             self.record_err(TypeError::new(in_context(label, &e.message)), pos);
         }
@@ -249,4 +255,12 @@ fn in_context(context: &str, message: &str) -> String {
         _ => message.to_owned(),
     };
     format!("{context}, {lowered}")
+}
+
+/// The function that a binding's value names or, in `picked()`, comes from.
+fn named_function(value: &Expr) -> &Expr {
+    match value {
+        Expr::Call { function, .. } => named_function(function),
+        _ => value,
+    }
 }

@@ -1,8 +1,8 @@
 /- ⚠️⚠️⚠️ FOR EXPLANATORY VALUE ONLY - CODE NOT CORRECT BY CONSTRUCTION ⚠️⚠️⚠️
 
    Nothing in this file counts as a proof of Osprey, and nothing may cite it as one.
-   Why not yet: a theorem counts only when the score tool passes it and two agents have signed it, and none here is signed
-   ([PROOF-GUARD-SIGNED]). `proof-coverage kinds` says for each theorem what is missing. -/
+   Why not yet: a theorem counts only when MutantKit passes it and two agents have signed it, and none here is signed
+   ([PROOF-GUARD-SIGNED]). -/
 /- [IR-LEAN-GENERAL] Every run follows the ownership ledger.
 
    The interpreter changes memory only through `allocBlk`, `liveBlk`, `touch`
@@ -23,6 +23,8 @@ theorem callExt_preserves (fuel : Nat) (name : Ext) (args : List Val) :
   have reused := reuseVal_preserves fuel
   have appended := appendTo_preserves
   have grows := grownRun_preserves
+  have fills := fillsInPlace_preserves
+  have filled := fillInPlace_preserves
   have owned := extListAppendTakeOwned_preserves fuel
   have ownedCursor := extListAppendTakeOwnedCursor_preserves fuel
   have chunk := extListReadChunk_preserves
@@ -63,7 +65,9 @@ theorem execCall_preserves (callFn : CallFn) (called : ∀ index args, Preserves
 
 theorem stayInside_preserves (p q : Val) : Preserves (stayInside p q) := by
   have snapshot := currentMem_preserves
-  cases p <;> cases q <;> (unfold stayInside; preserve)
+  cases p <;> cases q <;> first
+    | exact Preserves.bind snapshot fun _ => Preserves.pure _
+    | (unfold stayInside; preserve)
 
 theorem execInstr_preserves (callFn : CallFn) (called : ∀ index args, Preserves (callFn index args))
     (fuel : Nat) (env : Env) (instr : Instr) : Preserves (execInstr callFn fuel env instr) := by

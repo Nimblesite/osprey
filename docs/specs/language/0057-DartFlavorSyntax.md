@@ -165,6 +165,12 @@ A local initializer such as `final value = receiver()..property = rhs();` evalua
 
 Where a callback's result is discarded, an arrow body `=> e` runs as the statement `e;`. That holds for the callback of a list's or map's `forEach` and for a closure passed where the declared function type returns `void`. So `xs.forEach((x) => total = total + x)` assigns `total`, as `{ total = total + x; }` does, and the same goes for a compound write, a field write, an index write and `n++`. A field written only this way still makes its class mutable. Where the function type gives a value back, `() => n = n + 1` returns what it assigns. A closure with a block body that returns nowhere drops the value of its last statement as well: `() { next(1); }` is a `void Function()` whatever `next` answers.
 
+### The `call` of a function — [FLAVOR-DART-FUNCTION-CALL]
+
+`f.call(x)` is `f(x)`, `f?.call(x)` is that call when `f` is not `null`, and `f.call` without arguments is `f` itself, wherever `f` stands: a local, a parameter, a field, an answer. The parser writes it so, so everything after it sees a call: the types, and every rule about what a call changes or reads.
+
+A program that declares a `call` of its own, as a method, a field, an extension's member, a top-level function or a variable, keeps `call` as it is written, and an object's `a.call(x)` runs its method. There, `call` of a value that is no such object is refused, and the message asks for `f()`. Tested in `dart_flavor/function_calls.rs`. [Dart: callable objects](https://dart.dev/language/callable-objects)
+
 ### Calls through a function-typed field — [FLAVOR-DART-FIELD-CALL]
 
 `o.field(a)` where `field` is an instance field of `o`'s class, or of a class it extends, reads the field and calls the function it holds. It is the same call as `final f = o.field; f(a)`, whether the class is `const`, generic or mutable. A method of that name is called as a method. Inside the class, `this.field(a)` is that same call, and `this.field` reads the same field as the bare `field`, also where the class is mutable and its fields live in a store. The field wins over a core library method of the same name: `this.add(v)`, `ops.clear()`, `ops.cancel()` or `ops.map(v)` on a class with a function-typed field `add`, `clear`, `cancel` or `map` calls what the field holds, and is never taken for the `List`, `Timer` or `Stream` method. A real `List` field of a mutable class is still written through the class's store, as `items.add(v)` and as `this.items.add(v)` or `this.items.clear()`.
@@ -207,7 +213,7 @@ A named factory can forward positional and named arguments to a supported constr
 
 ### Functions as values — [FLAVOR-DART-FUNCTION-VALUES]
 
-A closure, a local function, a function kept in a variable or a field, and one passed as an argument all take named arguments by name. Osprey calls a function value by the place of each argument, so the frontend puts the named parameters of every function type, closure, local function and tear-off in the order of their names, and the named arguments of every call of one too. `f(b: 1, a: 2)` and `f(a: 2, b: 1)` are then the same call, also when the function lists `b` first. A tear-off of a function that lists them in another order is a closure that calls it by name. A call that leaves out an optional argument of a function value does not compile yet.
+A closure, a local function, a function kept in a variable or a field, and one passed as an argument all take named arguments by name. Osprey calls a function value by the place of each argument, so the frontend puts the named parameters of every function type, closure, local function and tear-off in the order of their names, and the named arguments of every call of one too. `f(b: 1, a: 2)` and `f(a: 2, b: 1)` are then the same call, also when the function lists `b` first. A tear-off of a function that lists them in another order is a closure that calls it by name. A local that only names a function from outside the program, such as `final snip = trim;`, takes the names that function has: `snip(text: 'a')` is refused as `trim(text: 'a')` is (#961). A call that leaves out an optional argument of a function value does not compile yet.
 
 ### Unnamed constructor tear-offs — [FLAVOR-DART-CONSTRUCTOR-TEAR-OFF]
 
@@ -274,7 +280,7 @@ A value in a string interpolation, passed to `print` or asked for its `toString(
 
 The items of `xs.map(f)`, `xs.expand(f)`, `List.generate(n, f)`, `m.map(f)` and a collection `for` have the type of what `f`, or the item, answers when its parameters have the types they are given, whatever an outer name of the same spelling is. A function whose `return` is inside a loop, a `switch` or a `try` is not followed, nor is a local function value that is handed over by name.
 
-A value held as `Object` or `dynamic`, or whose type the frontend cannot tell, is shown when the program runs. A number, a text, a boolean, an enum case, `null` and a list of numbers or booleans say what they are. An object, or a collection of anything else, does not say its class there, so the program stops with an `UnimplementedError` that says so. It printed `{ k: 1 }`. The same holds for an object that a function was given as an `Object` and throws, once a `catch (e)`, or the report of an exception nothing catches, asks for its text.
+A value held as `Object` or `dynamic`, or whose type the frontend cannot tell, is shown when the program runs. A number, a text, a boolean, an enum case, `null` and a list of numbers or booleans say what they are. An object, with fields or without, or a collection of anything else, does not say its class there, so the program stops with an `UnimplementedError` that says so. It printed `{ k: 1 }`. The same holds for an object that a function was given as an `Object` and throws, once a `catch (e)`, or the report of an exception nothing catches, asks for its text.
 
 Refused when the program is compiled: the text of an `Iterable` that may be a list, such as a parameter or a local written with that type, since Dart shows a list with other brackets. `toList()` makes it one.
 
@@ -320,6 +326,68 @@ A top-level variable or static field whose initializer is more than plain data (
 
 Dart accepts a non-nullable field that neither its initializer nor any constructor sets only when it is `late`, so a mutable class treats such a field as `late` (#704). Its store slot holds `T?` and starts `null`. Every write, from a method, a constructor body or a `List` write such as `add` or `clear`, stores the value. The getter returns it, so the field still reads as `T`; a read before the first write raises Dart's `LateInitializationError: Field 'name' has not been initialized.`
 
+### `late` fields with an initializer — [FLAVOR-DART-LATE-MEMBERS]
+
+`late final int n = load();` in a class calls `load` at the first read of `n`, once, and never when nothing reads it or a write comes first (#962). The initializer may read other fields and call methods. One that throws leaves the field empty, so the next read runs it again. The field works through a superclass, a mixin and `?.`, and a list, set or map in it can be written in place.
+
+The field lowers to a getter, a setter and a final field that holds an object of a small class made for it: the value, which may be missing, and for a type that takes `null` a `bool` that says whether there is one. The class of the field therefore needs no mutable store, which an abstract class can't have. An initializer that calls nothing and reads nothing runs when the object is made, because nobody can tell. A field whose type is neither written nor clear from its initializer (a text or a new object of a class without type parameters) is refused, and so is one whose type names a type parameter of its class. Tested under GC and ARC in `dart_flavor/late_members.rs`.
+
+### Code that Dart runs item by item — [FLAVOR-DART-LAZY-CODE]
+
+An `Iterable` is an Osprey list, built where the call stands. Dart runs the function of a `map`, `where`, `expand`, `takeWhile`, `skipWhile` or `Iterable.generate`, and the body of a `sync*`, only when an item is asked for (#963). Both give the same when that code only computes and nothing that it reads changes before the last item was asked for ([FLAVOR-DART-LAZY-READS]). When it prints, writes outside itself, throws or never ends, directly or through what it calls, the call is refused with an error that names it, unless something asks for every item right there: `toList`, `toSet`, `join`, `forEach`, `fold`, `reduce`, `List.of` and the like, a spread, or a `for`-`in` whose body does nothing of the kind and never leaves early. Two such functions in one chain take turns in Dart, so they are refused too.
+
+A method is judged by its name, over every class that has one of that name. Not seen: a failing `!`, cast or index in the function, and a function that comes in as a parameter. Tested under GC and ARC in `dart_flavor/lazy_code.rs`.
+
+### What lazy code reads — [FLAVOR-DART-LAZY-READS]
+
+Lazy code reads its variables, fields and collections when it runs, not where it is written:
+
+```dart
+var n = 0;
+final g = [3, 1, 2].map((e) => e + n);
+n = 10;
+print(g.toList()); // Dart: [13, 11, 12]
+```
+
+Osprey has run the function by then, with the old `n`. So a change to anything that lazy code still reads is refused, until nothing can ask it for an item any more. This holds for a local, a field, a top-level or static variable, and a collection in any of them. It holds for the functions in the list above and the body of a `sync*`, with its parameters, and for all that they call: project functions and methods, local functions, and functions handed on to them as arguments or kept in a field. A loop over a lazy collection asks for an item each turn, so its body can't make such a change and go on. `.toList()` right behind the lazy call reads everything there, and what comes after may change it.
+
+A field is judged by its name: a change to `n` of one object is refused while lazy code may read `n` of another. The variable of a `for` with `i++` is a new one each turn, as in Dart, so stepping it is no change. A function that can't be followed may read anything that some function of the project reads: one taken out of a collection, the answer of a call, or one in a field of an object that can't be told. A change to any of that is refused while lazy code may still call it. Such a function may also change whatever a function does that the project uses as a value, so calling one is refused while lazy code reads any of that. Tested under GC and ARC in `dart_flavor/lazy_reads.rs`.
+
+### Operators and texts are calls — [FLAVOR-DART-OPERATOR-CALLS]
+
+An operator is a method of the object on its left, and a text asks each object in it for its `toString()`. So the program calls its own code where it writes no call:
+
+```dart
+final g = [3].map((e) => v == w); // reads whatever `operator ==` reads
+v.n = 10;
+print(g.toList());
+```
+
+Every rule about calls holds for these too: what lazy code runs and reads ([FLAVOR-DART-LAZY-CODE], [FLAVOR-DART-LAZY-READS]), what changes a collection that another name or a loop still reads ([FLAVOR-DART-COLLECTION-ALIASES], [FLAVOR-DART-CHANGED-WHILE-LOOPING]), and the order things run in ([FLAVOR-DART-IMPERATIVE]). They are:
+
+- `==`, `!=` (which calls `==`), `<`, `<=`, `>`, `>=`, the other operators a class can declare, `[]`, `[]=` and both for `v[i] += x`. A comparison with `null` calls nothing.
+- `toString`, for each object in `'$v'`, and for what `print`, `join` and a `StringBuffer` are given. A collection asks each of its items.
+- `==` and `hashCode`, for the library's members that look for a value (`contains`, `indexOf`, `remove`, `toSet` and the like), for the items of a set and for the keys of a map. `compareTo`, for `sort()`.
+
+`implied_calls.rs` lists them, for every check. The type of the object decides which method runs. A number, a text or a class without the method runs none, and an object that can't be told may run any method of that name. When a text asks each of its values is in [FLAVOR-DART-TEXT-ORDER]. Tested under GC and ARC in `dart_flavor/operator_calls.rs`.
+
+### When a text asks its values — [FLAVOR-DART-TEXT-ORDER]
+
+Dart's own sources disagree on when `'$v $n'` calls `v.toString()`:
+
+- The [language specification](https://github.com/dart-lang/language/blob/main/specification/dartLangSpec.tex), under "String Interpolation", works each expression out into a string, in the order they occur: `v.toString()` runs before `n` is read.
+- The [library of Dart's VM](https://github.com/dart-lang/sdk/blob/main/sdk/lib/_internal/vm/lib/string_patch.dart), in `_interpolate`, is given all the values and then asks each: `n` is read first.
+
+Osprey works out every value first, as the VM does. It refuses a text in which a `toString()` changes what a later value reads, since the two print different texts there:
+
+```dart
+int n = 1;
+class V { String toString() { n = 2; return 'v'; } }
+print('${V()} $n'); // "v 2" by the specification, "v 1" in the VM: refused
+```
+
+A text whose values are of no known class is not refused: showing an object of such a type fails when it runs, so its `toString()` never does. A later value that only names a collection or an object is no such read: by both, its text shows what is in it by then. The other way around, a later value that changes what an earlier one shows is not refused, and Osprey follows the VM: `'$xs ${xs.removeLast()}'` shows what the removal left ([FLAVOR-DART-COLLECTION-WRITES]), where the specification shows the list as it was. The same holds for the order in which a `toString()` and a later value print. Tested under GC and ARC in `dart_flavor/text_order.rs`, from the text of the two sources: no Dart was run.
+
 ### Assignments and early exits in branches — [FLAVOR-DART-IMPERATIVE]
 
 A Dart local lowers to a binding that is never changed, so an assignment makes a new binding of the same name. A branch, loop or `try` body that assigns a local declared outside it, or leaves early with `return`, `break` or `continue`, evaluates to an outcome record: each such local's last value, how the code left and what it returned. The code after it takes the locals from that record. A loop is a function that calls itself with them.
@@ -350,7 +418,7 @@ Refused, each at the place that makes the change:
 - A change to an item that is in its collection twice, such as `[row, row]` or `List.filled(2, row)`.
 - A call that changes a collection it is given, unless the caller does not read that collection again or gives it the answer (`a = grown(a)`). This includes what a constructor or a method changes later through a field that keeps it.
 - Two fields that share a collection when the program changes one of them in place.
-- A change to a collection that a lazy one (`map`, `where`, `keys`, `values`, `reversed` and the like) still reads.
+- A change to a collection that a lazy one (`map`, `where`, `keys`, `values`, `reversed`, a `sync*` and the like) still reads, also in its function or body ([FLAVOR-DART-LAZY-READS]).
 - A function literal that other code may run at any time and that changes a collection some other name still reads.
 - A function that changes its parameter, used as a value, and a local function called where a name it uses means another variable.
 - A condition, a `switch` value, the items of a `for`, or the body of a `try` that calls a function to change a collection which the code after it reads: `if (put(a, 2)) print(a);`. The same holds for the elements of `[if (…) …]` and `[for (…) …]`. What the code after it gives a new collection first is not read: `if (put(a, 2)) { a = [7]; print(a); }` is allowed.
@@ -365,7 +433,45 @@ The compiler does not run the program, so it also refuses some that are right. I
 
 A field whose type does not say what it holds (`dynamic`, `Object`, a type parameter, or none) is followed by its name, so a collection read through one counts as any that a field of that name may hold. A function of which the compiler knows nothing may answer, or keep, any collection it is given.
 
-One case is still wrong without an error. A loop that puts a new collection in a list each time, as `rows.add(row); row = [];` does, leaves many items that nothing else holds and perhaps one that a local still does. A change to one of them, such as `rows[0].add(1)`, is let through, although Dart would show it in `row` too when that item is the last one.
+One case is still wrong without an error. A loop that puts a new collection in a list each time, as `rows.add(row); row = [];` does, leaves many items that nothing else holds and perhaps one that a local still does. A change to one of them, such as `rows[0].add(1)`, is let through, although Dart would show it in `row` too when that item is the last one. It is let through only when the loop made something that the local may hold. A local that holds any other item of the list still counts, so `var l = g[0];`, a loop of `g.add([6])` and then `g[0].add(1)` are refused when `l` is read later (#969).
+
+### Constant and unmodifiable collections — [FLAVOR-DART-CONSTANT-COLLECTIONS]
+
+In Dart, changing a constant collection, or one that `List.unmodifiable`, `Set.unmodifiable` or `Map.unmodifiable` made, throws `Unsupported operation`. Osprey's collections are values, so the change would go through. The compiler refuses it instead, by the same reasoning about what each name may hold (#969):
+
+- A collection literal is constant after `const`, in the value of a `const` variable or static field, in the arguments of a `const` constructor, and as the default of a parameter. So is every literal inside it.
+- `unmodifiable` makes a collection whose items may still change.
+- A call is refused when the function it runs changes such a collection that it is given, or that a parameter starts as.
+- Where a name may hold a constant collection or another one, a change is refused.
+
+A copy may change: `[...c]`, `c.toList()`, `List.of(c)`. So may a new collection under the same name.
+
+### Lists with a fixed length — [FLAVOR-DART-FIXED-LENGTH]
+
+In Dart, `List.filled` makes a list with a fixed length: adding an item or removing one throws `Unsupported operation`. The compiler refuses that, by the same reasoning as for a constant collection.
+
+- `List.filled` makes one unless it says `growable: true`. `List.generate`, `List.of` and `List.from` make one where they say `growable: false`. Where `growable` is not written as `true` or `false`, the list may have a fixed length.
+- `add`, `addAll`, `insert`, `insertAll`, `remove`, `removeAt`, `removeLast`, `removeRange`, `removeWhere`, `retainWhere`, `replaceRange`, `clear` and `length =` are refused, also where a function that is given the list does it.
+- The items may change: `[]=`, `first =`, `last =`, `sort`, `shuffle`, `fillRange`, `setAll` and `setRange`.
+- A copy may grow: `[...c]`, `c.toList()`, `List.of(c)`.
+
+### Changing what a loop goes over — [FLAVOR-DART-CHANGED-WHILE-LOOPING]
+
+In Dart, a `for`-`in` loop and the methods that go over a collection, such as `forEach`, throw `Concurrent modification` when they go on after their collection got another length. Osprey's loop goes over the collection as it was, so the change would go through. The compiler refuses the change instead, in the loop itself and in a function it calls.
+
+- A `for` in a list, set or map literal, `[for (final x in c) f(x)]`, is held to the same rule, with an `if` or a spread in it or not. It goes over the items as they were, so another item is refused there too.
+- `any`, `every`, `firstWhere`, `lastWhere`, `singleWhere`, `fold`, `reduce`, `removeWhere`, `retainWhere` and `updateAll` are loops too: Dart's library compares the length after each call of the function.
+- `map`, `where`, `expand`, `takeWhile`, `skipWhile` and their like call their function when somebody reads their items, and reading them is the loop that throws. A function given to them that changes the length of what they go over is refused where it stands, read or not.
+- `indexWhere` and `sort` don't throw in Dart. `indexWhere` goes on with the changed list, and `sort` keeps what its comparison changes. Osprey runs both on the list as it was, so the change is refused: another length in `indexWhere`, any change to the list in `sort`.
+- Another item in place of one, as in `c[2] = 5` or `c.sort()`, is no error in Dart: it reads each item when the loop comes to it. A `for`-`in` statement over a local list that never becomes another list does the same here, for what is changed under the name in its header. Any other loop, and every method above, goes over the items as they were, so the change is refused there, as it is over a field, a view such as `c.reversed` or the values of a map.
+- A list under two names is one list, and the loop reads it until it ends. After `final d = c;`, a loop over `c` refuses `d.add(1)` and `d[2] = 5`, whether anything reads `c` later or not. A function that loops over one parameter and changes another refuses a call that gives it one list for both: `go(c, c)`.
+- An item the loop has already read may change: `c[i] = …` in `for (final (i, x) in c.indexed)`, and `m[k] = …` for the loop's own key. A loop over `m.keys` reads no values, so any may change. `removeWhere` and `retainWhere` keep the items they had, so there not even their own may change.
+- A function given by its name, as in `c.any(by)`, is held to the same as one written there. What it answers is not followed, so a change before its `return true` is refused too.
+- A change after which the loop does not go on is no error: `if (x == 2) { c.remove(x); break; }`. Neither is one before the `return true` that ends an `any`, a `firstWhere`, an `indexWhere` or a `lastWhere`, or the `return false` that ends an `every` or a `takeWhile`. Any other answer than those literals counts as going on. `orElse` runs after the loop.
+- `for (final x in c.where(…))`, `m.keys`, `m.entries`, `m.values` and other views go over what they are made of. `c.toList()` and `[...c]` are copies.
+- `m[k] = v` is refused in a loop over `m`, since it may add a key, unless `k` is the key the loop got from `m`.
+- A change that may leave the length as it was is refused too, such as adding an item and removing another, or `remove` of an item that is not there.
+- A function given to other code, or kept in a field, a list or a parameter, counts as run wherever something is called that can't be followed: `f.go()`, whose body calls a field, may run each function that this code gave away. An assignment gives a function away as an argument does: to a field, a setter, a `late` or a nullable one with `??=`, in a cascade, or into a list or a map. This holds for a closure, a local function, a method taken as a value and a top-level function, which may change a top-level list. When the loop is in a function that is called, or that function only goes on reading what it was given, the call is refused that gives it both the collection and what holds the function. Tested in `dart_flavor/kept_calls.rs` and `dart_flavor/assigned_functions.rs`.
 
 ### Sets — [FLAVOR-DART-SETS]
 

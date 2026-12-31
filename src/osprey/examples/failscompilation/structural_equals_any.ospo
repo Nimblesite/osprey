@@ -1,12 +1,24 @@
-// [BUILTIN-STRUCTURAL-EQUALS] `any` is erased and a `Result` carries an error
-// channel, so neither has a decided equality: either one in a
-// `structuralEquals` operand is a compile error. The `any` sits at the top
-// level and inside a list; the `Result` at the top level.
+// [BUILTIN-STRUCTURAL-EQUALS] `any` is erased, so it has no decided equality:
+// one anywhere in a `structuralEquals` operand is a compile error. The `any`
+// sits at the top level, inside a list, and on each side of a `Result`.
+// "`Result<T, E>` | both are `Success` with equal values or both are `Error` with
+// equal errors": a `Result` is refused only for a part with no equality, and
+// the diagnostic names that part. One whose two sides have equality compiles
+// and runs in tests/regressions/basics/operators/structural_equals_result.test.osp.
 fn erased() -> any = 1
 
 fn viaAny() = structuralEquals(erased(), erased())
 fn viaAnyElement() = structuralEquals([erased()], [erased()])
-fn viaResult() = structuralEquals(Success { value: 1 }, Success { value: 2 })
-fn viaResultField() = structuralEquals({ load: Success { value: 1 } }, { load: Success { value: 2 } })
+fn loaded(x: int) -> Result<any, string> = match x {
+    0 => Error { message: "none" }
+    _ => Success { value: erased() }
+}
+fn failed(x: int) -> Result<int, any> = match x {
+    0 => Error { message: erased() }
+    _ => Success { value: x }
+}
+fn viaResult() = structuralEquals(loaded(1), loaded(2))
+fn viaResultError() = structuralEquals(failed(1), failed(2))
+fn viaResultField() = structuralEquals({ load: [loaded(1)] }, { load: [loaded(2)] })
 
-print("${viaAny()} ${viaAnyElement()} ${viaResult()} ${viaResultField()}")
+print("${viaAny()} ${viaAnyElement()} ${viaResult()} ${viaResultError()} ${viaResultField()}")

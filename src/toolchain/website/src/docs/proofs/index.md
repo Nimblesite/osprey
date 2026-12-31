@@ -97,7 +97,7 @@ The first command expects 51 successful root checks, each accompanied by corrupt
 
 ## The Proof Workbench
 
-The Proof Workbench lets you build an argument and see what each step establishes: the document holds your statement and working, and the goal pane shows your assumptions and what is still needed. A Checked verdict requires the shared Osprey kernel to accept the proof. The Workbench is an Osprey Native application; build and run it from [its source in Osprey Native](https://github.com/Nimblesite/osprey-native/tree/main/src/osprey/workbench).
+The Proof Workbench lets you build an argument and see what each step establishes: the document holds your statement and working, and the goal pane shows your assumptions and what is still needed. A Checked verdict requires the shared Osprey kernel to accept the proof. The Workbench is an Osprey Native application; build and run it from [its source in Osprey Native](https://github.com/Nimblesite/osprey-native/tree/main/src/osprey/packages/workbench).
 
 - **Write mathematics, never English.** Type `p ∧ q → q ∧ p`, or use the formula keys and backslash abbreviations such as `\and` and `\to`. An English sentence such as `p implies q` is reported as unfinished, never read as a proof.
 - **Lessons.** Open **Lessons**, read the introduction, then submit the requested formula; the kernel decides whether it is the same proposition, and hints appear after unsuccessful submissions.

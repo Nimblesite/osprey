@@ -46,6 +46,7 @@ mod signature;
 mod target;
 mod target_capabilities;
 mod test_cmd;
+mod test_compile;
 mod test_coverage;
 mod test_discovery;
 mod test_plan;
@@ -72,6 +73,7 @@ mod native;
 mod pipeline;
 mod profiling;
 mod python_target;
+mod red_project;
 use invocation::{
     parse_args, parse_flavor, parse_memory, Cli, TEST_CACHE_DIR_ENV, TEST_COVERAGE_BUILD_ENV, USAGE,
 };

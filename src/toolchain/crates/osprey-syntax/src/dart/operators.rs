@@ -7,8 +7,8 @@ use super::parser::Parser;
 use super::token::TokenKind;
 use osprey_ast::Expr;
 
-const INDEX_GET: &str = "__dart.indexGet";
-const INDEX_SET: &str = "__dart.indexSet";
+pub(super) const INDEX_GET: &str = "__dart.indexGet";
+pub(super) const INDEX_SET: &str = "__dart.indexSet";
 
 /// The overridable operators as the token after `operator` and the name of
 /// the method they become.

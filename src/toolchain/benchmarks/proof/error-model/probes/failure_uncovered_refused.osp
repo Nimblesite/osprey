@@ -1,0 +1,9 @@
+// [ERR-MATCH] a failure no arm covers is always a compile error
+// [PROBE-EXPECT] reject: Timeout
+type LoadError = NotFound | Parse | Timeout
+fn d(r: Result<int, LoadError>) = match r {
+    Success { value } => value
+    Error { message: NotFound } => 1
+    Error { message: Parse } => 2
+}
+print("${d(Error { message: Timeout })}")

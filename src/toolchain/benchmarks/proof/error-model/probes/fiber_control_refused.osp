@@ -1,0 +1,9 @@
+// [ERR-FIBER] a handler around the spawn cannot answer a control operation inside it
+// [PROBE-EXPECT] reject: Stop.stop
+effect Stop { control abort stop: fn(int) -> never }
+fn work(n) = if n > 0 { perform Stop.stop(n) } else { 1 }
+fn f() = {
+    handle Stop { stop n => n }
+    await(spawn work(3))
+}
+print("${f()}")

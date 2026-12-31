@@ -3,7 +3,7 @@
 //
 // Nothing here is written by hand: the build writes `list_rules_gen.h` from
 // `list_rules.lean` (`make` remakes it whenever that file or the generator
-// changes), and `ListRulesProofs.lean` proves those definitions.
+// changes), and `ListRulesProofs.lean` is about those definitions.
 #ifndef OSPREY_LIST_RULES_H
 #define OSPREY_LIST_RULES_H
 
@@ -19,6 +19,6 @@
 
 #include "list_rules_gen.h"
 
-_Static_assert(OSP_LIST_BRANCH == OSPREY_LIST_BRANCH, "the proved leaf width is the runtime's");
+_Static_assert(OSP_LIST_BRANCH == OSPREY_LIST_BRANCH, "the leaf width of list_rules.lean is the runtime's");
 
 #endif // OSPREY_LIST_RULES_H

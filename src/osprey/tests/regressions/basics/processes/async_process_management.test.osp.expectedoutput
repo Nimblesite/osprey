@@ -33,5 +33,9 @@ ok 2 - process handles only increase and released handles await to -1
 ok 3 - released process slots are reused for later spawns
 ok 4 - hard links raise and lower linkCount
 ok 5 - killProcess ends a process tree well inside its timeout
-1..5
-# tests=5 passed=5 failed=0 skipped=0
+awaitProcess: process 1513: its own callback can't wait for it
+ok 6 - a process's own callback can't wait for it
+[EXIT] Process 1514 exited with code: 0
+ok 7 - a wait for a dead handle is an Error that names it
+1..7
+# tests=7 passed=7 failed=0 skipped=0

@@ -1,0 +1,14 @@
+// [ARITH-EFFECT-TOTAL-HELPERS]
+// [PROBE-EXPECT] run: -9223372036854775808 9223372036854775807 5 5 Overflow 5
+let most = 9223372036854775807
+fn w(a, b) = wrapAdd(a, b)
+fn s(a, b) = satAdd(a, b)
+fn c(a, b) = match checkedAdd(a, b) {
+    Success { value } => "${value}"
+    Error { message: fault } => match fault.kind {
+        Overflow => "Overflow"
+        DivideByZero => "DivideByZero"
+        RemainderByZero => "RemainderByZero"
+    }
+}
+print("${w(most, 1)} ${s(most, 1)} ${w(2, 3)} ${s(2, 3)} ${c(most, 1)} ${c(2, 3)}")

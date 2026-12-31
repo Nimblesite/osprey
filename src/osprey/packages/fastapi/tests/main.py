@@ -27,7 +27,7 @@ def assert_reply(result, status, body):
         case Error(message=message):
             return check("HTTP transport", "success", message)
         case Success(value=reply):
-            expect(httpResponseStatus(reply), status)
+            expect(httpResponseStatus(reply), Success(value=status))
             expect(httpResponseBody(reply), Success(value=body))
             return expect(httpResponseFree(reply), Success(value=0))
 
@@ -37,7 +37,7 @@ def binary_reply(result, payload):
         case Error(message=message):
             return check("Binary echo transport", "success", message)
         case Success(value=reply):
-            expect(httpResponseStatus(reply), 201)
+            expect(httpResponseStatus(reply), Success(value=201))
             expect(httpResponseHeader(reply, "Content-Type"), Success(value="application/octet-stream"))
             expect(httpResponseHeader(reply, "Content-Length"), Success(value=toString(byteLength(payload))))
             received = httpResponseBody(reply)
@@ -174,7 +174,7 @@ def manual_contract_cases(client):
         case Error(message=message):
             check("Manual redirect", "success", message)
         case Success(value=handle):
-            expect(httpResponseStatus(handle), 307)
+            expect(httpResponseStatus(handle), Success(value=307))
             expect(httpResponseHeader(handle, "Location"), Success(value="/health?probe=manual"))
             expect(httpResponseBody(handle), Success(value=""))
             expect(httpResponseFree(handle), Success(value=0))
@@ -371,7 +371,7 @@ def scenario(document):
 def oracle_response(response, expected):
     match response:
         case Success(value=handle):
-            expect(httpResponseStatus(handle), expected.first)
+            expect(httpResponseStatus(handle), Success(value=expected.first))
             if expected.first != 307:
                 expected_type = "text/plain; charset=utf-8" if expected.second == "Internal Server Error" else "application/json"
                 expect(httpResponseHeader(handle, "Content-Type"), Success(value=expected_type))
@@ -468,7 +468,7 @@ def acceptance_client(command):
         case Error(message=message):
             return check("CORS HTTP client", "success", message)
         case Success(value=pid):
-            status = awaitProcess(pid)
+            status = unwrap_or(awaitProcess(pid), -1)
             cleanupProcess(pid)
             return expect(status, 0)
 

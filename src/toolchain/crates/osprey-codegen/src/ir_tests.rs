@@ -90,6 +90,8 @@ mod list_cursors;
 mod local_try;
 #[path = "ir_tests/loop_records.rs"]
 mod loop_records;
+#[path = "ir_tests/loop_tails.rs"]
+mod loop_tails;
 #[path = "ir_tests/lowering_1.rs"]
 mod lowering_1;
 #[path = "ir_tests/lowering_2.rs"]
@@ -102,6 +104,8 @@ mod lowering_4;
 mod lowering_5;
 #[path = "ir_tests/lowering_6.rs"]
 mod lowering_6;
+#[path = "ir_tests/owner_slots.rs"]
+mod owner_slots;
 #[path = "ir_tests/symbolic.rs"]
 mod symbolic;
 #[path = "ir_tests/typed_bindings.rs"]

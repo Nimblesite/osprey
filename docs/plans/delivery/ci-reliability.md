@@ -1,6 +1,6 @@
 # CI reliability and coordinated pushes
 
-**Open issues:** [#348](https://github.com/Nimblesite/osprey/issues/348) CI reliability and cost · [#349](https://github.com/Nimblesite/osprey/issues/349) duplication measurement gaps · [#573](https://github.com/Nimblesite/osprey/issues/573) coverage campaign: 95% per-crate floors · [#386](https://github.com/Nimblesite/osprey/issues/386) disk use over 60 GB · [#697](https://github.com/Nimblesite/osprey/issues/697) flaky LSP cross-file hover test · [#813](https://github.com/Nimblesite/osprey/issues/813) projects below 95% test coverage ([CPP.2](../proofs/contracts-and-verified-code.md#coverage-per-project-coverage-per-project)) · [#954](https://github.com/Nimblesite/osprey/issues/954) a compiler run inside a checkout links that checkout's runtime · [#955](https://github.com/Nimblesite/osprey/issues/955) two builds of the same program differ
+**Open issues:** [#348](https://github.com/Nimblesite/osprey/issues/348) CI reliability and cost · [#349](https://github.com/Nimblesite/osprey/issues/349) duplication measurement gaps · [#573](https://github.com/Nimblesite/osprey/issues/573) coverage campaign: 95% per-crate floors · [#386](https://github.com/Nimblesite/osprey/issues/386) disk use over 60 GB · [#697](https://github.com/Nimblesite/osprey/issues/697) flaky LSP cross-file hover test · [#813](https://github.com/Nimblesite/osprey/issues/813) projects below 95% test coverage ([CPP.2](../proofs/contracts-and-verified-code.md#coverage-per-project-coverage-per-project))
 
 Goal: one exact, fully verified commit reaches each branch push, no parallel agent cancels an in-flight run, and the platform test suites give deterministic results without retries, wider timeouts or timing races.
 
@@ -16,10 +16,10 @@ Goal: one exact, fully verified commit reaches each branch push, no parallel age
 
 ## Push protocol
 
-- **[CI-PUSH-LOCK]** Only the agent holding the TMC lock `captain:osprey` (`factory:<F>` in a factory loop) pushes; every other agent commits locally and messages the holder which commits to include.
+- **[CI-PUSH-LOCK]** During a FREEZE (a PR race or a release) only the holder of the TMC lock `captain:osprey` pushes, in a factory loop only the holder of `factory:<F>`; every other agent commits locally and sends the holder its commits. Otherwise each agent merges the branch's newest commits and pushes its own.
 - **[CI-PUSH-GREEN]** A push follows a `make ci` pass on the exact commit being pushed: `target/ci-green` equals `git rev-parse HEAD`. CI checks for a clean checkout at both ends of the run, verifies that HEAD still names the starting commit before writing approval, and finishes source validation and the dependency audit before lint and test even with parallel Make.
 - **[CI-PUSH-ONE-RUN]** No push while a CI run on the branch is queued or in progress; the only exception is the fix for that run's red, pushed after it finishes.
-- **[CI-PUSH-RED-OWNER]** The lock holder owns the run to green: on red, fix locally, run `make ci` again and push once with `git push origin "$tested:refs/heads/$branch"`.
+- **[CI-PUSH-RED-OWNER]** The lock holder, or without one whoever pushed, owns the run to green: on red, fix locally, run `make ci` again and push once with `git push origin "$tested:refs/heads/$branch"`.
 - **[CI-COMMIT-OWN-PATHS]** Commit with `git commit -- <own paths>` after checking `git diff --cached --stat`; never `add -A`, `add .` or `commit -a`, which sweep up other agents' unchecked work.
 - **[CI-SWEEP-GATES]** A lint sweep or rule change runs every gate it can affect before committing (`make _conformance-ownership`, the package's `--doctests`, `make _check_programs`, the rule's Rust tests), updates those tests in the same commit and names the passing command in the message. Goldens print values that are identical on every platform.
 - `cancel-in-progress: false` stays in `ci.yml` and in every workflow it calls (`ci-windows.yml`, `gpui.yml`, `winui.yml`).
@@ -36,8 +36,6 @@ To locate duplication in a change, run `git diff --no-ext-diff origin/main -- | 
 - [x] `memory_gc.c` is back over its 93% coverage floor on macOS: #562 added `osp_alloc_string` with no test in the collector's own suite, which left the best suite at 92.68%. The string table now runs every length and refused size through both string entries and the snapshot hooks are checked: 95.61% (`398c158bd`, `e7cc8b27f`; found in release prep).
 
 - [x] [CONCURRENCY-FIBER-LIFETIME] `finished_fibers_are_reclaimed_in_every_backend` ran past its 120 s deadline on a busy machine: each native fiber is a thread, and starting one across CPUs waits for the scheduler (0.5 ms each at load 7, with 5% CPU used). The program runs on one CPU now, 20 µs a fiber at the same load, and a quarter of the native fibers under a quarter of the peak finds the same leak per fiber.
-- [x] [FFI-LINK-OWN-RUNTIME] [#954](https://github.com/Nimblesite/osprey/issues/954) A compiler links the runtime of its own release wherever it runs, and refuses another release's by name (`40ca442db`). Fails without it: `own_runtime.rs` in the CLI's tests, from a folder that holds foreign archives, and `test-release-gate.py` for an unstamped archive in the release.
-- [x] [TESTING-NATIVE-REPEATABLE] [#955](https://github.com/Nimblesite/osprey/issues/955) Two builds of one program are the same byte for byte under GC, ARC and ownership, and four builds at once keep their files apart (`40ca442db`, `own_runtime.rs`).
 - [x] [PROF-TESTING] The extension test "a measured hot line navigates to the actual runtime source" profiled a demo that used 2 ms of CPU: 22 of 100 captures on a busy machine named no line of it. The demo now uses 170 ms: 0 of 100.
 
 ## Flake-fix contract
@@ -46,6 +44,10 @@ Root-cause fixes only: no retries, no wider timeouts hiding a race, no skipped t
 
 ## Job deadlines and capacity
 
+- [ ] A whole CI run takes 39 to 43 minutes; the rule is 20 ([CI-PHASES]).
+- [ ] `make _repo-rules` runs on a Mac. It needs GNU `xargs` and `grep`, so only CI shows its reds.
+- [ ] A pull request that changes `deploy-pages.yml` builds the website with a released compiler. v0.52.1's deploy failed on that, and no pull request could show it.
+- [ ] **Pull requests that wait for the owner.** ❌ Merge them without the owner's word: [Osprey 985](https://github.com/Nimblesite/osprey/pull/985) by tomavelev (negative numbers in Default match patterns, needs a review first), and the manual start of the release workflow in [osprey-packages 274](https://github.com/Nimblesite/osprey-packages/pull/274), [osprey-native 156](https://github.com/Nimblesite/osprey-native/pull/156), [Deslop 730](https://github.com/Nimblesite/Deslop/pull/730) and Agent PMO 37.
 - [ ] Shorten the next critical paths, the `Tests: Rust workspace (rest)` shard (17 min) and the WinUI job (16 min), and the macOS runner wait (iOS Inbox started 13 min late); keep the 16-worker pool, whose 15m13s median beat the batched baseline against the 17-minute target. (rest: fiber_lifetime's 96 s moved to the packages shard, which had 4 min of slack; its five longest test files are a shard of their own; WinUI and macOS waits remain)
 - [ ] **[CI-CACHE-MAIN]** A new PR restores only its own caches or main's, and CI runs only on pull requests, so main had none and every new PR built cold (PR #452's `GPUI host (ubuntu-latest)` was cancelled at 20 minutes, still compiling). [`cache-main.yml`](../../../.github/workflows/cache-main.yml) builds the slow Linux caches under main once per merge. Tick it when a new PR's first run restores them.
 - [ ] (verify) The hosted gates last observed green at `4f3215fa8` stay green on the current push: the FerroUI dependency audit, the desktop replays within the 20-minute limit, the Linux DAW suite and the WinUI Prism replay.

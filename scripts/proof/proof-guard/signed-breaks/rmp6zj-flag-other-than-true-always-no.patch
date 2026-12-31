@@ -1,0 +1,11 @@
+--- a/src/osprey/examples/proof/safety/flag_constants.osp
++++ b/src/osprey/examples/proof/safety/flag_constants.osp
+@@ -4,7 +4,7 @@
+ fn sameAsFalse(a) = a == false
+ fn trueSameAs(a) = true == a
+ fn falseSameAs(a) = false == a
+-fn otherThanTrue(a) = a != true
++fn otherThanTrue(a) = a && false
+ fn otherThanFalse(a) = a != false
+ fn trueOtherThan(a) = true != a
+ fn falseOtherThan(a) = false != a

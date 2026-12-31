@@ -1,8 +1,8 @@
 /- ⚠️⚠️⚠️ FOR EXPLANATORY VALUE ONLY - CODE NOT CORRECT BY CONSTRUCTION ⚠️⚠️⚠️
 
    Nothing in this file counts as a proof of Osprey, and nothing may cite it as one.
-   Why not yet: a theorem counts only when the score tool passes it and two agents have signed it, and none here is signed
-   ([PROOF-GUARD-SIGNED]). `proof-coverage kinds` says for each theorem what is missing. -/
+   Why not yet: a theorem counts only when MutantKit passes it and two agents have signed it, and none here is signed
+   ([PROOF-GUARD-SIGNED]). -/
 /- [IR-LEAN-STRING-RUNTIME] The runtime's string operations, `sprintf` of a
    64-bit number (`"%lld"`), and the dispatch of every runtime call. -/
 import LlvmSubset.OwnedInsert
@@ -42,11 +42,12 @@ def readStrBytes : Val → M (Option (List Nat))
       | _ => fault .badPointer
 
 /-- `osp_string_compare` of two texts: the difference of the first bytes that
-    differ, where a text that ends goes on with a zero byte. -/
+    differ, where a text that ends goes on with a zero byte. A text that ends
+    where the other has a zero byte of its own comes first. -/
 def cmpBytes : List Nat → List Nat → Int
   | [], [] => 0
-  | [], b :: _ => -Int.ofNat b
-  | a :: _, [] => Int.ofNat a
+  | [], b :: _ => if Nat.beq b 0 then -1 else -Int.ofNat b
+  | a :: _, [] => if Nat.beq a 0 then 1 else Int.ofNat a
   | a :: as, b :: bs =>
     if Nat.beq a b then cmpBytes as bs
     else Int.ofNat a - Int.ofNat b

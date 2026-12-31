@@ -1,0 +1,45 @@
+// OpenQASM 2, the language of quantum circuits (Cross, Bishop, Smolin and Gambetta, arXiv 1707.03429). Each file becomes an Osprey
+// program that works out the exact chance of every result.
+step = syntax "step"
+wire = syntax "wire"
+angle = syntax "angle"
+label = token "name" [either ["U", "CX", together [between "a" "z", many (either [letter, digit, "_"])]]]
+natural = either ["0", together [between "1" "9", many digit]]
+count = token "count" [natural]
+decimal = token "decimal" [either [together [some digit, ".", many digit], together [".", some digit], natural], maybe (together [among "eE", maybe (among "+-"), some digit])]
+// a comma may follow the last one of a row too, as Qiskit allows
+row one = together [separated one ",", maybe ","]
+wires = row wire
+angles = maybe (together ["(", maybe (row angle), ")"])
+given = maybe (together ["(", maybe (row (called "given" label)), ")"])
+labels = row (called "names" label)
+functions = either ["sin", "cos", "tan", "exp", "ln", "sqrt"]
+
+qasm = [
+    skip [some (among " \t\r\n")], skip ["//", restOfLine],
+    reserve ["OPENQASM", "include", "qreg", "creg", "gate", "opaque", "measure", "reset", "barrier", "if", "pi", "sin", "cos", "tan", "exp", "ln", "sqrt"],
+    is program "circuit" ["OPENQASM", decimal, ";", many step] "circuit ({decimal quoted}, [{step:, }])",
+    is program "bare" [many step] "circuit (\"2.0\", [{step:, }])",
+    is step "include" ["include", called "file" text, ";"] "Include {file quoted}",
+    is step "qubits" ["qreg", label, "[", count, "]", ";"] "Qubits {name quoted} {count quoted}",
+    is step "bits" ["creg", label, "[", count, "]", ";"] "Bits {name quoted} {count quoted}",
+    is step "gate" ["gate", label, given, labels, "{", many step, "}"] "Gate {name quoted} [{given quoted:, }] [{names quoted:, }] [{step:, }]",
+    is step "opaque" ["opaque", label, given, labels, ";"] "Opaque {name quoted}",
+    is step "use" [label, angles, wires, ";"] "Use {name quoted} [{angle:, }] [{wire:, }]",
+    is step "measure" ["measure", called "from" wire, "->", called "to" wire, ";"] "Measure ({from}) ({to})",
+    is step "reset" ["reset", wire, ";"] "Reset ({wire})",
+    is step "barrier" ["barrier", maybe wires, ";"] "Barrier [{wire:, }]",
+    is step "nothing" [";"] "Idle",
+    is step "if" ["if", "(", label, "==", count, ")", step] "Only {name quoted} {count quoted} ({step})",
+    is wire "whole" [label] "Whole {name quoted}",
+    is wire "one" [label, "[", count, "]"] "One {name quoted} {count quoted}",
+    is angle "number" [decimal] "Number {decimal quoted}",
+    is angle "pi" ["pi"] "Named \"pi\"",
+    is angle "named" [label] "Named {name quoted}",
+    is angle "function" [called "of" functions, "(", angle, ")"] "Function {of quoted} ({angle apart})",
+    pass angle ["(", angle, ")"],
+    pass angle ["+", angle],
+    infixRight angle "power" ["^"] "Pair \"^\" ({left}) ({right apart})",
+    is angle "less" ["-", angle] "Pair \"-\" (Number \"0\") ({angle apart})",
+    infix angle "times" ["*", "/"] "Pair {op quoted} ({left}) ({right apart})",
+    infix angle "plus" ["+", "-"] "Pair {op quoted} ({left}) ({right apart})"]

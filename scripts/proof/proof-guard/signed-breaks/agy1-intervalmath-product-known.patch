@@ -1,0 +1,11 @@
+--- a/src/osprey/packages/bounded/src/interval_math.lean
++++ b/src/osprey/packages/bounded/src/interval_math.lean
+@@ -57,7 +57,7 @@
+ 
+ /-- Whether no product of the two intervals overflows. -/
+ def productKnown (aLo aHi bLo bHi : Int64) : Bool :=
+-  productFits aLo bLo && productFits aLo bHi && productFits aHi bLo && productFits aHi bHi
++  productFits aLo bLo && productFits aLo bHi && productFits aHi bHi
+ 
+ /-- The least product of the two intervals, held at the ends of `int`. -/
+ def productLow (aLo aHi bLo bHi : Int64) : Int64 :=

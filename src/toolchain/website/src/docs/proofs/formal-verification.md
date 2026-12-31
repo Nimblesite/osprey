@@ -44,11 +44,13 @@ A green tick on a proof that enforces nothing is worse than no proof. Osprey cou
 2. **It covers every input it claims.** A theorem about chosen inputs says no more than a test of those inputs.
 3. **Its assumptions are checked** against the real code.
 4. **It fails when the code is broken.** Change the shipped code so that it misbehaves, and the proof has to fail.
-5. **Two reviewers signed it.** Neither wrote it, and each brings their own way to break the code. A tool runs every check again on each run.
+5. **Two reviewers signed it.** Neither wrote it, and each brings their own way to break the code.
 
 Everything else is explanatory. [AGENTS.md](https://github.com/Nimblesite/osprey/blob/main/AGENTS.md) holds the full rule.
 
-Not every proof in the repository is about real code. Some only explain a design. A tool works out which ones from what each proof depends on, and never from its label. Those proofs carry a warning, never run as checks and count for nothing ([how the tool decides](/spec/proofguard/)).
+Not every proof in the repository is about real code. Some only explain a design. Those carry a warning, never run as checks and count for nothing ([the rules](/spec/proofguard/)).
+
+**No automatic check judges a proof today.** The build fails when Lean refuses a proof, but nothing in it tells a real proof from an empty one. [MutantKit](https://github.com/Nimblesite/mutantkit), which breaks the code and expects the proof to fail, is still being added to the build.
 
 ## Not only for maths formulas
 

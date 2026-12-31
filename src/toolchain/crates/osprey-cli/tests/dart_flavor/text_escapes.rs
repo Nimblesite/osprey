@@ -1,6 +1,6 @@
 //! What a text literal says: escapes, raw texts, texts of several lines and
 //! texts inside `${…}` ([FLAVOR-DART-TEXT]). `'\u00e9'` printed `u00e9`. The
-//! expected output is the Dart SDK's.
+//! expected output is Dart SDK 3.14.3's (`dart run`).
 use super::effect_execution::assert_flavored_output;
 use super::refused_errors;
 

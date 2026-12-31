@@ -15,6 +15,7 @@
 #include <sys/wait.h>
 #include <unistd.h>
 
+#include "io_error.h"
 #include "test_system_shared.h"
 #include "process_capture_tests.h"
 
@@ -195,14 +196,14 @@ void test_captured_stderr_and_exact_code(void) {
 }
 
 // Invalid arguments and unknown ids are rejected with exact codes; cleanup
-// tolerates every invalid id and await-after-cleanup reports -1.
+// tolerates every invalid id and await-after-cleanup has no status.
 void test_process_argument_rejection(void) {
   assert(spawn_process_with_handler(NULL, capture_handler) == -1);
   assert(spawn_process_with_handler("echo x", NULL) == -1);
-  assert(await_process(0) == -1);
-  assert(await_process(-3) == -1);
-  assert(await_process(999999) == -1);
-  assert(await_process(999) == -1); // in-range but never spawned
+  assert(await_process(0) == OSP_NO_STATUS);
+  assert(await_process(-3) == OSP_NO_STATUS);
+  assert(await_process(999999) == OSP_NO_STATUS);
+  assert(await_process(999) == OSP_NO_STATUS); // in-range but never spawned
   cleanup_process(0);
   cleanup_process(-1);
   cleanup_process(999999);
@@ -211,7 +212,7 @@ void test_process_argument_rejection(void) {
   assert(pid > 0);
   assert(await_process(pid) == 0);
   cleanup_process(pid);
-  assert(await_process(pid) == -1); // the slot is gone after cleanup
+  assert(await_process(pid) == OSP_NO_STATUS); // the slot is gone after cleanup
 }
 
 // [BUILTIN-PROCESS-STATUS] (#788): a child killed by a signal N reports -N

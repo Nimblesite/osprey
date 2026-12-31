@@ -151,6 +151,7 @@ pub(crate) fn annotation_name(name: &str) -> String {
 }
 
 /// All cross-cutting declaration tables, plus the inference context.
+#[derive(Default)]
 pub(crate) struct Checker {
     pub(crate) ctx: InferCtx,
     pub(crate) errors: Vec<TypeError>,
@@ -164,7 +165,7 @@ pub(crate) struct Checker {
     /// Effect name -> its generic declaration (type params + raw op sigs).
     pub(crate) effects: HashMap<String, EffectInfo>,
     /// Expression metadata for the effect proof, omitted in provisional trials.
-    pub(crate) expression_types: Option<crate::fast_hash::FastMap<usize, Type>>,
+    pub(crate) expression_types: Option<osprey_ast::fast_hash::FastMap<usize, Type>>,
     /// Literals and folded operators awaiting their resolved width
     /// ([`Checker::validate_constants`]).
     pub(crate) constants: Vec<crate::arithmetic::ConstantSite>,
@@ -179,7 +180,7 @@ pub(crate) struct Checker {
         HashMap<String, Vec<crate::pattern::conditions::ConditionParameter>>,
     /// Function name -> the exact (params, ret) types created in pass one, so
     /// body inference reuses the very same variables the signature exported.
-    fn_sigs: HashMap<String, (Vec<Type>, Type)>,
+    pub(crate) fn_sigs: HashMap<String, (Vec<Type>, Type)>,
     /// Expansive calls returning a handler closure allocate one shared state.
     /// Their result cannot quantify a fresh callable ABI at each use.
     handler_factories: HashSet<String>,
@@ -207,6 +208,9 @@ pub(crate) struct Checker {
     pub(crate) arm_tys: Vec<(Site, Type)>,
     /// Fresh substitutions at value uses, retained for the effect proof.
     pub(crate) instantiations: HashMap<usize, HashMap<VarId, Type>>,
+    /// The variables that a `let` generalizes, each with the address of its
+    /// initializer: the uses of a `let` share one value.
+    pub(crate) let_vars: HashMap<VarId, usize>,
     /// Dotted call identity: a field name, or receiver-first function dispatch.
     pub(crate) methods: crate::methods::Targets,
     /// Deferred dotted call sites resolved at one or more instantiations:

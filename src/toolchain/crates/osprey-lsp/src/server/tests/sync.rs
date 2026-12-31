@@ -129,6 +129,12 @@ async fn incremental_change_and_close_update_the_vfs() {
     h.shutdown_and_exit().await;
 }
 
+/// `reports` say of `file` that the `part` of its first diagnostic is `value`.
+fn assert_reported(reports: &[Value], file: &str, part: &str, value: &Value) {
+    let says = |report: &Value| report["uri"] == *file && report.pointer(part) == Some(value);
+    assert!(reports.iter().any(says), "{file}: {reports:?}");
+}
+
 /// Configured roots, warnings and unsaved buffers use the real framed server.
 /// Implements [LSP-DIAGNOSTICS-SCOPE].
 #[tokio::test]
@@ -154,6 +160,10 @@ async fn diagnostic_scope_initial_roots_unsaved_python_and_workspace_changes(
         "// osprey: flavor=typescript\nfunction broken() {\n  return missing;\n}\n",
     )?;
     std::fs::write(a.join("tool.ts"), "export const x = 1;\n")?;
+    let clojure = b.join("bad.clj");
+    std::fs::write(&clojure, ";; osprey: flavor=clojure\n(println missing)\n")?;
+    std::fs::write(a.join("tool.clj"), "(println missing)\n")?;
+    let clojure_uri = uri(&clojure, "Clojure URI")?;
     let typescript_uri = uri(&typescript, "typescript URI")?;
     let warning_uri = uri(&warning, "warning URI")?;
     let python_uri = uri(&python, "python URI")?;
@@ -169,17 +179,11 @@ async fn diagnostic_scope_initial_roots_unsaved_python_and_workspace_changes(
             && p.pointer("/diagnostics/0/severity") == Some(&json!(2))),
         "unopened warning: {reports:?}"
     );
-    assert!(
-        reports.iter().any(|p| p["uri"] == python_uri
-            && p.pointer("/diagnostics/0/code") == Some(&json!("type-error"))),
-        "Python flavor: {reports:?}"
-    );
-    assert!(
-        reports.iter().any(|p| p["uri"] == typescript_uri
-            && p.pointer("/diagnostics/0/code") == Some(&json!("type-error"))),
-        "TypeScript flavor: {reports:?}"
-    );
-    for foreign in ["tool.py", "tool.ts"] {
+    let (code, unknown) = ("/diagnostics/0/code", json!("type-error"));
+    assert_reported(&reports, &python_uri, code, &unknown);
+    assert_reported(&reports, &typescript_uri, code, &unknown);
+    assert_reported(&reports, &clojure_uri, "/diagnostics/0/severity", &json!(1));
+    for foreign in ["tool.py", "tool.ts", "tool.clj"] {
         assert!(
             !reports
                 .iter()

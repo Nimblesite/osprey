@@ -81,6 +81,28 @@ static void test_scalar_lists_sort_ascending_at_every_length(void) {
   }
 }
 
+/* Halves that already follow each other are not merged. Sorted runs of every
+   length, with one element out of place at every position, must still sort. */
+static void test_nearly_sorted_lists_sort(void) {
+  for (int64_t n = 2; n <= 40; n++) {
+    for (int64_t moved = 0; moved <= n; moved++) {
+      OspreyListBuilder *b = osprey_list_builder_new_of(0);
+      for (int64_t i = 0; i < n; i++) {
+        osprey_list_builder_push_of(b, i == moved ? n - i : 2 * i, 0);
+      }
+      OspreyList *source = osprey_list_builder_seal(b);
+      OspreyList *sorted = osprey_list_sort(source);
+      CHECK(osprey_list_length(sorted) == n);
+      int64_t sum = 0;
+      for (int64_t i = 0; i < n; i++) {
+        CHECK(i == 0 || osprey_list_get(sorted, i - 1) <= osprey_list_get(sorted, i));
+        sum += osprey_list_get(sorted, i) - osprey_list_get(source, i);
+      }
+      CHECK(sum == 0);
+    }
+  }
+}
+
 static void test_managed_lists_sort_by_text(void) {
   static const char *const words[] = {"pear", "apple", "fig", "banana",
                                       "apple"};
@@ -151,6 +173,7 @@ static void test_sort_pair_matrix(void) {
 int64_t run_list_sort_tests(void) {
   test_short_lists_come_back_as_themselves();
   test_scalar_lists_sort_ascending_at_every_length();
+  test_nearly_sorted_lists_sort();
   test_managed_lists_sort_by_text();
   test_sort_pair_matrix();
   test_refused_sort_buffers_end_the_run_by_name();

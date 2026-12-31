@@ -74,14 +74,14 @@ fn close_chain(
 }
 
 pub(crate) fn gen_match(cg: &mut Codegen, value: &Expr, arms: &[MatchArm]) -> Result<Value> {
-    gen_match_tail(cg, value, arms, false)
+    gen_match_tail(cg, value, arms, crate::tco::TailPosition::default())
 }
 
 pub(crate) fn gen_match_tail(
     cg: &mut Codegen,
     value: &Expr,
     arms: &[MatchArm],
-    is_tail: bool,
+    is_tail: crate::tco::TailPosition,
 ) -> Result<Value> {
     let saved = std::mem::replace(&mut cg.tail.arm_position, is_tail);
     let result = gen_match_arms(cg, value, arms, is_tail);
@@ -93,12 +93,12 @@ fn gen_match_arms(
     cg: &mut Codegen,
     value: &Expr,
     arms: &[MatchArm],
-    is_tail: bool,
+    is_tail: crate::tco::TailPosition,
 ) -> Result<Value> {
     if let Some(fused) = result::gen_list_get_match(cg, value, arms)? {
         return Ok(fused);
     }
-    cg.tail.arm_position = false;
+    cg.tail.arm_position = crate::tco::TailPosition::default();
     let disc = cg.discarding(false, |cg| gen_expr(cg, value))?;
     if disc.is_never() {
         // Control never reaches an arm, and there is no value to test.
@@ -141,7 +141,7 @@ fn gen_match_arms(
 /// exit is emitted only after every arm has revealed its physical value shape,
 /// allowing [`finish_phi`] to re-layout placeholder Error Results before they
 /// meet at the closing `phi`.
-fn push_arm(cg: &mut Codegen, body: &Expr, phi_in: &mut Vec<(Value, String)>) -> Result<()> {
+fn push_arm(cg: &mut Codegen, arm: &MatchArm, phi_in: &mut Vec<(Value, String)>) -> Result<()> {
     // A phi is an ESCAPE: the merged value leaves the block whose static
     // knowledge produced it, and a SIBLING arm may have produced the other list
     // representation. `match … { Success { value } => value  Error { … } =>
@@ -150,8 +150,11 @@ fn push_arm(cg: &mut Codegen, body: &Expr, phi_in: &mut Vec<(Value, String)>) ->
     // one the receiver's type predicted, dereferencing a `{ length, data }`
     // header as an `OspreyList` ([`crate::listlit::escaping`]).
     cg.tail.position = cg.tail.arm_position;
-    let raw = crate::expr::gen_body(cg, body)?;
-    cg.tail.position = false;
+    let names = osprey_ast::freevars::pattern_bindings(&arm.pattern);
+    let raw = crate::arc::holding(cg, &arm.body, &names, |cg| {
+        crate::expr::gen_body(cg, &arm.body)
+    })?;
+    cg.tail.position = crate::tco::TailPosition::default();
     if cg.tail.jumped {
         cg.tail.jumped = false;
         crate::arc::jump_away(cg);
@@ -242,7 +245,7 @@ fn try_emit_arm(
         crate::arc::on_an_arm(cg, |cg| {
             cg.with_local_scope(|cg| {
                 bind(cg)?;
-                push_arm(cg, &arm.body, phi_in)
+                push_arm(cg, arm, phi_in)
             })
         })
     })

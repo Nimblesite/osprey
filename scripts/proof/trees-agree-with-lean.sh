@@ -36,9 +36,13 @@ for file in "$@" "$source"; do LEAN_PATH="$OUT" lean -o "$OUT/$(stem "$file").ol
   echo "import TreeAgree"
   echo "import $(stem "$source")"
   echo "set_option maxHeartbeats 0"
-  echo "#tree_agree $(stem "$source") ${KEYS:-sorted} ${SAMPLES:-60} to \"$OUT/cases.rs\" renaming \"$names\""
+  echo "#tree_agree $(stem "$source") ${KEYS:-sorted} ${SAMPLES:-60} renaming \"$names\""
 } > "$OUT/Ask.lean"
-LEAN_PATH="$OUT" lean "$OUT/Ask.lean"
+# Lean can't write to this folder here [PROOF-GUARD-CONTAINED], so it says the cases, and how many samples it refuses.
+LEAN_PATH="$OUT" lean "$OUT/Ask.lean" > "$OUT/said.txt" || { cat "$OUT/said.txt" >&2; exit 1; }
+sed -E -i.bak 's/^[^ ]*Ask\.lean:[0-9:]* info: //' "$OUT/said.txt"
+grep '^Lean refuses ' "$OUT/said.txt" || true
+grep -v '^Lean refuses ' "$OUT/said.txt" > "$OUT/cases.rs"
 cat "$OUT/generated.rs" "$HERE/harness.rs" "$OUT/cases.rs" > "$OUT/agree.rs"
 rustc --edition 2021 -A dead_code -C overflow-checks=on -C opt-level=0 -C debuginfo=0 -o "$OUT/agree" "$OUT/agree.rs"
 if ! "$OUT/agree" > "$OUT/answers.txt"; then

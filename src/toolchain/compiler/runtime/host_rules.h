@@ -2,8 +2,8 @@
 // memory [BUILTIN-FILE-RULES] [FFI-CHECKED-MEMORY] [MATH-CODE-C].
 //
 // The build writes `host_rules_gen.h` from `host_rules.lean` (`make` remakes it
-// whenever that file or the generator changes), and `HostRulesProofs.lean` proves
-// those definitions. Written by hand here: only the lines that hand a rule
+// whenever that file or the generator changes), and `HostRulesProofs.lean` is
+// about those definitions. Written by hand here: only the lines that hand a rule
 // the platform's own numbers, and `osp_ffi_address_ok`.
 #ifndef OSPREY_HOST_RULES_H
 #define OSPREY_HOST_RULES_H
@@ -13,7 +13,7 @@
 #include <stdint.h>
 
 // Never inlined: the runtime calls the very function body whose IR
-// `host-rules-ir-lean` proves. `used` keeps the compiler from fitting a body to
+// `host-rules-ir-lean` reads. `used` keeps the compiler from fitting a body to
 // what its callers pass, and `static` lets two files include the rules.
 #define OSP_HOST_RULE static __attribute__((noinline, used))
 

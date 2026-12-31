@@ -1,0 +1,5 @@
+// [ERR-MODEL-GAPS-DAEMON]
+// [PROBE-EXPECT] reject: DaemonToken
+fn spin(n: int) -> int = spin(n)
+fn go(t: DaemonToken) = await(spawnDaemon(t) spin(1))
+fn main() = print("${go(DaemonToken)}")

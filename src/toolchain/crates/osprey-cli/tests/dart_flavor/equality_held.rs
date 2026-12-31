@@ -1,6 +1,6 @@
 //! `==` on values held as `Object`, and `identical` ([FLAVOR-DART-EQUALITY]).
 //! What is not known is refused: `==` on two objects was always false. The
-//! expected output is the Dart SDK's.
+//! expected output is Dart SDK 3.14.3's (`dart run`).
 use super::effect_execution::assert_flavored_output;
 use super::refused_errors;
 

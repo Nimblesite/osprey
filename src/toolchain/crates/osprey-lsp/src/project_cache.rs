@@ -158,6 +158,15 @@ impl ProjectCache {
             .map_or_else(crate::workspace::View::default, |sources| sources.view(uri))
     }
 
+    /// [`Self::view`] with every project that includes the document, for the
+    /// features that list the uses of a name ([LSP-WORKSPACE]).
+    pub(crate) fn users_view(&self, uri: &str, vfs: &lspkit::vfs::Vfs) -> crate::workspace::View {
+        lock(&self.sources)
+            .load_with_users(uri, vfs)
+            .and_then(Result::ok)
+            .map_or_else(crate::workspace::View::default, |sources| sources.view(uri))
+    }
+
     /// [`Self::view`] with the project's checked types, for the features that
     /// display one ([LSP-HOVER-PROJECT]).
     pub(crate) fn typed_view(&self, uri: &str, vfs: &lspkit::vfs::Vfs) -> crate::workspace::View {

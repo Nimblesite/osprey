@@ -79,12 +79,15 @@ fn published_capabilities(checker: &Checker) -> HashMap<(u32, u32), String> {
 }
 
 /// Runtime layouts for file-level bindings shared across functions.
-fn published_top_level_lets(checker: &Checker) -> HashMap<crate::info::TopLevelLetKey, Type> {
+fn published_top_level_lets(
+    checker: &Checker,
+    uses: &crate::mentions::Mentions,
+) -> HashMap<crate::info::TopLevelLetKey, Type> {
     checker
         .top_level_let_tys
         .iter()
         .map(|(key, ty)| {
-            let resolved = checker.ctx.apply(ty);
+            let resolved = uses.of_value(&checker.ctx.apply(ty));
             (key.clone(), runtime_site_type(&checker.ctx, &resolved))
         })
         .collect()
@@ -128,10 +131,10 @@ pub(super) fn publish_program(
     applications: bool,
 ) -> crate::info::ProgramTypes {
     use crate::info::ProgramTypes;
-    let call_bindings = if applications {
-        crate::applications::collect(program, &checker.instantiations, &mut checker.ctx)
+    let (call_bindings, uses) = if applications {
+        crate::applications::collect(program, &mut checker)
     } else {
-        HashMap::new()
+        Default::default()
     };
 
     let functions = resolved_signatures(&mut checker, |ctx, ty| ctx.apply(ty));
@@ -154,6 +157,9 @@ pub(super) fn publish_program(
         &mut checker.ctx,
     );
     let source_lets = Arc::new(lets.clone());
+    for ty in lets.values_mut() {
+        *ty = uses.of_value(ty);
+    }
     for table in [&mut lambdas, &mut lets, &mut lists] {
         for ty in table.values_mut() {
             *ty = runtime_site_type(&checker.ctx, ty);
@@ -191,7 +197,7 @@ pub(super) fn publish_program(
         effects: effects.into(),
         lambdas,
         lets,
-        top_level_lets: published_top_level_lets(&checker).into(),
+        top_level_lets: published_top_level_lets(&checker, &uses).into(),
         source_lets,
         binders: Arc::new(checker.binder_tys.resolved(|ty| checker.ctx.apply(ty))),
         lists,
@@ -200,19 +206,7 @@ pub(super) fn publish_program(
         handler_ops: handler_ops.into(),
         capabilities: published_capabilities(&checker).into(),
         call_bindings: Arc::new(call_bindings),
-        applications: checker
-            .application_tys
-            .iter()
-            .map(|(position, bindings)| {
-                (
-                    (position.line, position.column),
-                    bindings
-                        .iter()
-                        .map(|(var, ty)| (*var, checker.ctx.apply(ty)))
-                        .collect(),
-                )
-            })
-            .collect(),
+        applications: publish_applications(&mut checker).among(uses),
         declared_params: checker
             .fn_typarams
             .iter()
@@ -229,6 +223,19 @@ pub(super) fn publish_program(
             .into(),
     }
 }
+/// The types that each explicit application writes.
+fn publish_applications(checker: &mut Checker) -> crate::SiteApplications {
+    let ctx = &mut checker.ctx;
+    checker
+        .application_tys
+        .iter()
+        .map(|(position, bindings)| {
+            let types = bindings.iter().map(|(var, ty)| (*var, ctx.apply(ty)));
+            ((position.line, position.column), types.collect())
+        })
+        .collect()
+}
+
 pub(super) fn publish_obligations(checker: &mut Checker) -> HashMap<String, Vec<(String, Type)>> {
     checker
         .scheme_obligations

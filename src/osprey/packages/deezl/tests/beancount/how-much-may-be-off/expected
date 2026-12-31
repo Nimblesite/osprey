@@ -1,0 +1,16 @@
+Assets:A     1.5 ACME {239.43 USD, 2025-02-06}
+Assets:A     1.5 ACME {239.43 USD, 2025-02-07}
+Assets:A  30.005 EUR
+Assets:A     200 JPY
+Assets:B  -30.02 EUR
+Assets:B    -203 JPY
+Assets:B  -719.4 USD
+
+Mistakes:
+Line 9: the transaction is off by -0.01 EUR.
+Line 18: the transaction is off by -2 JPY.
+Line 24: the transaction is off by -0.755 USD.
+Line 27: Assets:A holds 30.005 EUR, not 20 EUR.
+Line 28: Assets:A is counted twice on one day, with different results.
+Line 29: Assets:A is counted twice on one day, with different results.
+Line 31: Assets:B holds -30.02 EUR, not -20.0151 EUR.

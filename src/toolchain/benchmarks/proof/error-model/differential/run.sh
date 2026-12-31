@@ -7,7 +7,7 @@ here="$(cd "$(dirname "$0")" && pwd)"
 want=$(python3 "$here/exact.py")
 echo "exact checksum=$want"
 for mode in gc arc; do
-  got=$("${OSPREY_BIN:-osprey}" "$here/try_today.osp" --run --memory="$mode" --no-warnings | tail -1)
+  got=$("${OSPREY_BIN:-osprey}" "$here/try_today.osp" --run --memory="$mode" --warnings-as-errors | tail -1)
   echo "osprey --memory=$mode checksum=$got"
   [[ "$got" == "$want" ]] || { echo "FAIL: osprey --memory=$mode differs from exact arithmetic" >&2; exit 1; }
 done

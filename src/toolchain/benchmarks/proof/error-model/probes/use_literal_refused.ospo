@@ -1,0 +1,7 @@
+// [BLOCK-USE-REJECT]
+// [PROBE-EXPECT] reject: use
+fn f() = {
+    use x <- 42
+    x
+}
+print("${f()}")

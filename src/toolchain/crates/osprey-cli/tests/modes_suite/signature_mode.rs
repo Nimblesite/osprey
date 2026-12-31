@@ -7,6 +7,7 @@
     reason = "test assertions: a failed scratch write is a test failure, not a production panic"
 )]
 
+use super::answer::answer;
 use super::testkit;
 
 use std::path::PathBuf;
@@ -40,11 +41,7 @@ fn signature_of(path: &PathBuf) -> (Option<i32>, String, String) {
         .arg("--signature")
         .output()
         .expect("run osprey");
-    (
-        output.status.code(),
-        String::from_utf8_lossy(&output.stdout).into_owned(),
-        String::from_utf8_lossy(&output.stderr).into_owned(),
-    )
+    answer(&output)
 }
 
 #[test]

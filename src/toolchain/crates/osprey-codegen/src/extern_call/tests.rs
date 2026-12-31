@@ -1,11 +1,11 @@
 #[test]
 fn unit_builtins_discard_native_status_values() {
-    // The C functions report status, but their language contracts are Unit:
-    // [BUILTIN-TERM] and [CONCURRENCY-SLEEP].
+    // The C function reports a status, but its language contract is Unit:
+    // [CONCURRENCY-SLEEP]. `termRawMode` can fail, so its status is a `Result` (#991).
     let parsed = osprey_syntax::parse_program(
-        "fn configure() -> Unit = termRawMode(0)\n\
+        "fn rest() -> Unit = sleep(1)\n\
          fn nap() -> Unit = sleep(0)\n\
-         let configured = configure()\n\
+         let rested = rest()\n\
          let slept = nap()\n",
     );
     assert!(
@@ -13,8 +13,8 @@ fn unit_builtins_discard_native_status_values() {
         "syntax errors: {:?}",
         parsed.errors
     );
-    let ir = crate::compile_program(&parsed.program).expect("terminal codegen");
-    for (function, callee) in [("configure", "term_raw_mode"), ("nap", "fiber_sleep")] {
+    let ir = crate::compile_program(&parsed.program).expect("sleep codegen");
+    for (function, callee) in [("rest", "fiber_sleep"), ("nap", "fiber_sleep")] {
         let marker = format!("define internal i64 @{function}(");
         let start = ir
             .find(&marker)
@@ -24,6 +24,36 @@ fn unit_builtins_discard_native_status_values() {
         let body = ir.get(start..end).expect("char boundary");
         assert!(body.contains(&format!("call i64 @{callee}")), "{body}");
         crate::testkit::shows(body, &["ret i64 0"]);
+    }
+}
+
+/// The IR of `source`, which must parse and compile.
+fn ir_of(source: &str) -> String {
+    let parsed = osprey_syntax::parse_program(source);
+    assert!(parsed.errors.is_empty(), "{:?}", parsed.errors);
+    crate::compile_program(&parsed.program).expect("codegen")
+}
+
+/// The register that holds what `callee` answered.
+fn answer_of<'a>(ir: &'a str, callee: &str) -> &'a str {
+    let answers = |line: &&str| line.contains(&format!("@{callee}(")) && line.contains(" = ");
+    let line = ir.lines().find(answers).expect("the call");
+    line.trim().split(" = ").next().expect("its register")
+}
+
+#[test]
+fn only_the_no_status_word_fails_a_wait() {
+    // [BUILTIN-PROCESS-STATUS] Death by signal `N` is `Success(-N)`, so a
+    // negative status is no failure; `OSP_NO_STATUS` in `io_error.h` is.
+    let ir =
+        ir_of("let ended = awaitProcess(1)\nlet raw = termRawMode(0)\nlet wide = termCols()\n");
+    for (callee, compared, with) in [
+        ("fiber_await_process", "eq", "-9223372036854775808"),
+        ("term_raw_mode", "slt", "0"),
+        ("term_cols", "slt", "0"),
+    ] {
+        let status = answer_of(&ir, callee);
+        crate::testkit::shows(&ir, &[&format!("icmp {compared} i64 {status}, {with}")]);
     }
 }
 
@@ -96,10 +126,10 @@ fn websocket_builtins_lower_to_the_c_runtime_abi() {
     // [BUILTIN-WEBSOCKET] Camel-case language names must not escape into
     // LLVM: the archive exports snake-case C symbols.
     let parsed = osprey_syntax::parse_program(
-        "let s = websocketCreateServer(8080, \"127.0.0.1\", \"/chat\")\n\
+        "let s = websocketCreateServer(8080, \"127.0.0.1\", \"/chat\") ?: -1\n\
          let listening = websocketServerListen(s)\n\
          let sent = websocketServerBroadcast(s, \"hello\")\n\
-         let c = websocketConnect(\"ws://127.0.0.1:8080/chat\")\n\
+         let c = websocketConnect(\"ws://127.0.0.1:8080/chat\") ?: -1\n\
          let wrote = websocketSend(c, \"hello\")\n\
          let closed = websocketClose(c)\n\
          websocketKeepAlive()\n",

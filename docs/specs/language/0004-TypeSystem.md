@@ -62,6 +62,9 @@ i = identity 42          // identity<int>
 s = identity "hello"     // identity<string>
 ```
 
+A lambda that a `let` binds is polymorphic in the same way, also inside a
+generic function: each call gives it the type of that call.
+
 `[TYPE-BINDING-ORDER]` Source order does not decide what generalizes. Each top-level
 function is checked after the functions it calls, so a caller defined above
 its helper still uses the caller at several types. Functions that call each
@@ -229,13 +232,13 @@ declaration-site on types and effects only — [TYPE-VARIANCE-DECL]).
 
 Specialization preserves lexical binding identity. A named function reads bindings from its declaration scope, including when it is passed as a callback or stored in a record; caller bindings with the same spelling cannot replace them. Arguments are evaluated exactly once in their caller scope, in application order. In a curried call, a function body runs before the arguments of the next application. Nested applications of the same generic function have independent type substitutions; nesting alone is not recursion. The Default/ML `src/osprey/tests/modules/file_scope_generic_binding.test` pair pins shadowing, ordinary closure captures, live global storage, nested instantiations and effect order. C callback lowering is also pinned by `generic_c_callbacks_do_not_capture_shadowing_callers`.
 
-```osprey
+```osprey warns=unused-parameter
 fn pick<T>(first: T, second: T) = first
 let n = pick(10, 20)
 let s = pick("left", "right")
 ```
 
-```osprey-ml
+```osprey-ml warns=unused-parameter
 pick<T> : (T, T) -> T
 pick (first, second) = first
 n = pick (10, 20)
@@ -283,7 +286,7 @@ so does a use inside a generic function, which is a different type at each of
 that function's instantiations: the closure is then specialised per use, or
 rejected as still generic, never pinned to one caller's type.
 
-```osprey
+```osprey warns=redundant-annotation,unused-parameter
 fn identity<T>(x: T) -> T = x
 fn pick<T, U>(first: T, second: U) -> T = first
 print("${identity<int>(5)} ${pick<int, string>(1, "two")}")
@@ -578,7 +581,7 @@ functionType ::= "(" (type ("," type)*)? ")" "->" type
 (string) -> (int) -> bool          // higher-order
 ```
 
-```osprey
+```osprey warns=redundant-annotation
 fn applyFunction(value: int, transform: (int) -> int) -> int = transform(value)
 
 let doubler: (int) -> int = fn(x: int) => x * 2
@@ -586,7 +589,7 @@ let doubler: (int) -> int = fn(x: int) => x * 2
 fn createAdder(n: int) -> (int) -> int = fn(x: int) => x + n
 ```
 
-```osprey-ml
+```osprey-ml warns=redundant-annotation
 applyFunction : (int, (int) -> int) -> int
 applyFunction (value, transform) = transform value
 
@@ -692,7 +695,7 @@ spelling is the declaration's right-hand side, and the value spelling is the
 construction form without a head:
 
 ```osprey
-fn describe(p: { x: int, y: int }) -> string = "${p.x},${p.y}"
+fn describe(p: { x: int, y: int }) = "${p.x},${p.y}"
 
 let origin = { x: 0, y: 0 }
 ```
@@ -1031,8 +1034,8 @@ forEachList(numbers, fn(x) => print(toString(x)))
 
 #### Patterns — [TYPE-LIST-PATTERNS]
 
-```osprey
-fn classify(xs: List<int>) -> string = match xs {
+```osprey warns=unused-pattern-binding
+fn classify(xs: List<int>) = match xs {
     []                 => "empty"
     [single]           => "one"
     [first, second]    => "two"
@@ -1099,8 +1102,8 @@ let values     = mapValues(ages)
 `any` holds a value of any type. Every type converts to `any`, so an `any`
 parameter accepts values of different static types:
 
-```osprey
-fn ignore(value: any) -> string = "ignored"
+```osprey warns=unused-parameter
+fn ignore(value: any) = "ignored"
 
 let a = ignore(42)
 let b = ignore("text")
@@ -1126,7 +1129,11 @@ one type parameter joins. Each is a compile error. A value is converted
 where its slot has a written type: an annotated binding, a parameter, a return
 type, a field, or a `mut` variable that a handler's arm writes. A field of a
 type parameter counts as written where its type argument is, as in
-`Held<any> { items: [1] }`. A fiber makes its value later and a channel passes
+`Held<any> { items: [1] }`. A generic function
+returns its return type, so its `List<int>` becomes the `List<any>` it says. A
+value read from a record that is not known yet is converted once a call says
+what it is: in `fn f(j) = spelled(j.prompt)`, where `spelled` takes a
+`List<any>`, `j` may hold a `List<int>`. A fiber makes its value later and a channel passes
 on what it was sent, so nothing converts what they hold: a `Fiber<List<int>>` is
 never a `Fiber<List<any>>`. Nothing converts what is inside a failure either: a
 `Result<int, List<int>>` is never a `Result<int, List<any>>`, and a
@@ -1141,7 +1148,7 @@ list cannot hold both:
 type Pair<T> = { left: T, right: T }
 
 fn boxed(x: any) -> List<any> = [x]
-fn whole(x: int) -> List<int> = [x]
+fn whole(x) -> List<int> = [x]
 fn erased(x: any) -> any = x
 
 let written: List<any> = whole(1)
@@ -1439,6 +1446,11 @@ the types it published for the untouched program, up to renaming of bound type
 variables. Equal ⇒ redundant. Different, or no solution ⇒ the annotations were
 constraining something and are kept.
 
+A flavor's frontend can read an annotation before inference. In Python flavor,
+`return None` is `Unit` under `-> None` and `Option.None` without it, so the body
+that inference sees already depends on it. Such an annotation is kept. A `-> None`
+that no `return None` reads is judged like any other.
+
 The comparison includes local, lambda, and list types, declared binders,
 operation and handler instantiations, and generalized field or callable
 constraints. It also preserves each dotted call's selected field, free
@@ -1491,7 +1503,7 @@ surfaces ([FLAVOR-BOUNDARY]). Both use the same type-equivalence rule. An ML
 `fn f(x: string) -> int` contains two independently removable annotations.
 Their diagnostic counts therefore need not match.
 
-```osprey-ml
+```osprey-ml warns=redundant-annotation
 (** Both slots are inferred as string from concatenation. *)
 decorate : string -> string
 decorate text = text + "!"
@@ -1570,7 +1582,7 @@ For an assembled project, the safe set is chosen for the entire program before f
 
 The analyzer reports `redundant-callback` for an anonymous zero-argument lambda passed directly to a proven callable handler or a relay that only invokes its callback. The lambda must only call a known zero-argument function, and passing that function directly must preserve the inferred types and effect requirements.
 
-```osprey
+```osprey warns=redundant-callback
 fn work() = 41
 fn relay(callback) = callback()
 print(relay(|| => work())) // warning: pass `work` directly
@@ -1586,7 +1598,7 @@ A handler still needs a callback to delay execution until its scope is installed
 
 A string of 12 or more characters, or a non-empty list of literals spelled in 12 or more characters, written 3 or more times in one source file is a constant that was never named. Every copy must change together, and a missed copy drifts silently. The compiler's warning listing and the language server report `repeated-literal` once per literal, at the statement that holds its first use, with how many times it is written:
 
-```osprey
+```osprey warns=repeated-literal
 fn refused() = "connection refused"
 fn retry() = "connection refused"
 fn report() = "connection refused" // warning: The literal `"connection refused"` is written 3 times in this file. Name it once as a constant and use that.
@@ -1645,7 +1657,7 @@ Code the compiler bundles or synthesizes into a program is the compiler's, not t
 
 A module is a closed boundary. The compiler reports one `unused-private` warning at each unreachable private function and each unread private value, in every flavor:
 
-```osprey
+```osprey warns=unused-private
 module Cart {
     fn orphan(x) = x * 2 // warning: The private function `Cart::orphan` is never used. Delete it.
     export fn total(x) = x

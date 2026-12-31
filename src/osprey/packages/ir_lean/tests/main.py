@@ -1,6 +1,6 @@
 # osprey: flavor=python
 """Loaded translation use cases for @osprey/ir-lean ([IR-LEAN-TRANSLATE],
-[PROOF-COVERAGE-IR]): every operation and terminator the LlvmSubset models,
+[IR-LEAN-COVERAGE]): every operation and terminator the LlvmSubset models,
 each refusal the translator names, the module's function selection, declared
 externs, signature names and coverage rows. Each case is MLIR generic syntax as
 `mlir-translate --import-llvm | mlir-opt --mlir-print-op-generic` prints the

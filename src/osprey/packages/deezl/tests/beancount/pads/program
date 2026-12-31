@@ -1,0 +1,27 @@
+2025-01-01 open Assets:Bank
+2025-01-01 open Assets:Bank:Savings
+2025-01-01 open Assets:Shares
+2025-01-01 open Equity:Opening
+2025-01-01 open Expenses:Unknown
+
+2025-01-02 pad Assets:Bank Equity:Opening
+2025-01-10 balance Assets:Bank 500 EUR
+2025-01-10 balance Assets:Bank 20 USD
+2025-02-01 * "Spent"
+  Expenses:Unknown  35.20 EUR
+  Assets:Bank
+2025-02-02 pad Assets:Bank Expenses:Unknown
+2025-02-03 * "To savings"
+  Assets:Bank:Savings  100 EUR
+  Assets:Bank
+2025-02-10 balance Assets:Bank 450.00 EUR
+2025-02-11 balance Assets:Bank 460.00 EUR
+2025-02-12 balance Assets:Bank:Savings 100 EUR
+2025-03-01 pad Assets:Bank:Savings Equity:Opening
+2025-03-02 balance Assets:Bank:Savings 100 EUR
+2025-04-01 * "Bought"
+  Assets:Shares  3 ACME {10 EUR}
+  Assets:Bank
+2025-04-02 pad Assets:Shares Equity:Opening
+2025-04-03 balance Assets:Shares 5 ACME
+2025-05-01 pad Assets:Bank Equity:Opening

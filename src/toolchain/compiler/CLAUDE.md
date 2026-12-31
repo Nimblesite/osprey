@@ -4,6 +4,9 @@ The Osprey compiler itself is the Rust workspace in `src/toolchain/crates/` (bui
 `cargo`, binary `target/release/osprey`). See the root [AGENTS.md](../../../AGENTS.md)
 for all build commands, architecture, and development rules.
 
+Pipeline: tree-sitter parse (`osprey-syntax`, grammar in `src/toolchain/tree-sitter-osprey/`) → AST
+(`osprey-ast`) → HM inference (`osprey-types`) → LLVM IR (`osprey-codegen`) → CLI (`osprey-cli`).
+
 This directory contains the C runtime that stayed behind after the Go → Rust
 migration:
 
@@ -34,14 +37,5 @@ archives are copied to `src/toolchain/compiler/lib/`.
 
 ## Example (Test) Rules
 
-- **PREFER EXPANDING EXISTING EXAMPLES** - don't add new overlapping files
+- Expand existing examples; don't add new overlapping files
 - Mix many language constructs per example; keep them concise
-- **NO CONSECUTIVE PRINT CALLS** - use string interpolation
-- **NO REDUNDANT TYPE ANNOTATIONS — LEAN ON INFERENCE** - Hindley-Milner
-  infers parameter types, return types, and lambda parameter types. Leave them
-  off. `fn add(a, b) = a + b`, never `fn add(a: int, b: int) -> int = a + b`.
-  Keep an annotation ONLY when the compiler cannot infer it (empty literal with
-  no context, `extern`/ambiguous return, or unconstrained type variable). A
-  return annotation never erases `Result<T, E>`; use `match` or `?:` to handle
-  it. Rule of thumb: if deleting the annotation still compiles and the
-  `.expectedoutput` is unchanged, it was redundant — delete it.

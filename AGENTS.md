@@ -1,91 +1,97 @@
-🚨 **[INVARIANT: WHAT MAKES A PROOF REAL](docs/specs/tooling/ProofGuard.md#-invariant-what-makes-a-proof-real-)** 🚨
-
-**THE PROOF IS THE SPEC. CODE THAT DOESN'T MATCH IT HAS A BUG.** Which proofs stay, and which are deleted, is stated once in [PROOF-GUARD-RULES](docs/specs/tooling/ProofGuard.md#rules-proof-guard-rules). Follow it.
-
 # AGENTS.md
 
-⚠️ **ANYTHING THAT CAN BE GENERATED FROM A DEFINITION PROVEN WITH OSPREY'S PROOF KERNEL ***MUST*** BE GENERATED FROM ONE ([CORRECT-BY-CONSTRUCTION](docs/specs/tooling/MathToCode.md#correct-by-construction-correct-by-construction)), even when that takes longer. THIS IS AN ABSOLUTE, MANDATORY INVARIANT**
+**🏃 ACT, DON'T ASK. NEVER STOP WORK TO ASK A QUESTION: DECIDE, DO IT, REPORT WHAT YOU DECIDED.**
 
-- 🧮 **TWO SCORES, NEVER ADDED OR AVERAGED, NEVER ONE WITHOUT ITS NAME:** the COMPILER's own code, and the IR that Osprey emits (its runtime and each language feature, proven for ANY input). A proof of one example program's IR is a separate count that raises neither. Only those two categories count, by the tool's answer and two signatures ([PROOF-GUARD-SIGNED](docs/specs/tooling/ProofGuard.md#two-signatures-proof-guard-signed))
-- **A check that runs a model beside real code is a TEST, and VERY SPARING.** Keep one only when it runs on what the compiler really does AND catches a real bug that the ordinary tests miss. Call it a test, never score it ⚠️
+## 🧪 Tests
 
-⚠️ MODIFYING THE AST FOR THE SAKE OF ADDING A FLAVOR IS ILLEGAL. DO NOT ADD SUBTYPING OR MUTABILITY ETC. TO THE AST. USE DESUGARING ETC ⚠️
+- 🔴 Test before fix. Time for only one → write the test
+- 🛡 A red test stands. ❌ Weaken, skip or delete it, ❌ drop assertions. A test can be wrong too: one that spec and proof both contradict is investigated, then corrected, asking at least as much as before, with its spec sentence beside it ([PROOF-GUARD-DISAGREE](docs/specs/tooling/ProofGuard.md#when-they-disagree-proof-guard-disagree))
+- 💥 No test that cannot fail: break the code it checks and see it go red first, as the `IR_LEAN_GATES` do on every run
+- 🔍 No behaviour keyed on a name, a literal or a test's input to make a check pass ([NO-NAME-SEARCH-OVERFIT]). `make _test_kernel_guards` holds the proof kernel to it, and each change to an attack test
+- 🚫 Delete on sight: code that judges source by its text (`contains(`, `strcmp(`, `is_ascii_uppercase`, `.len() ==`, `todo!(`), such as a search for calls by name, and rules, axioms or denylists shaped to the corpus
+- ⏳ Run tests and checks after large batches of work, not small changes
+- 🖥 ❌ Open VSIX or browser test windows on the screen where the user is typing
 
-⚠️ ANY CODE THAT SEARCHES SOURCE TEXT FOR FUNCTION CALLS BY NAME (e.g. `contains(`, `strcmp(`, `is_ascii_uppercase`, `.len() ==`, `todo!(`, or corpus-shaped custom rules/axioms/denylists) IS LITERALLY OVERFITTING AND IS STRICTLY BANNED ([NO-NAME-SEARCH-OVERFIT]). DELETE IT ON SIGHT ⚠️
+## ♻ Code
 
-⚠️ OVERWATCH WORKS IN ONE WAY ([OVERWATCH-PIPELINE](docs/specs/tooling/Overwatch.md)): 1. EMBED EVERY FUNCTION AND EVERY TEST. 2. PICK THE TESTS THAT ARE NEAR ENOUGH TO EACH FUNCTION: A CALIBRATED THRESHOLD DECIDES, THE MAXIMUM IS ONLY A CAP. 3. REPORT THE OVERFITS THAT THE SOURCE PROVES. 4. ASK THE JUDGE ABOUT ALL OTHER FUNCTIONS.
-- **VECTOR SEARCH IS ABOUT SEMANTICS, NOT SPELLING** ([OVERWATCH-EMBED]): VECTORS COME FROM AN EMBEDDING MODEL. COUNTING OR HASHING WORDS IS ILLEGAL
-- **LOOKING FOR THE TESTS OF A FUNCTION BY ITS NAME IS ILLEGAL** ([OVERWATCH-NO-NAME-LOOKUP]): NO SEARCH FOR CALLS, NO CHAINS OF CALLERS, NO FALLBACK. DELETE IT WITH EXTREME PREJUDICE
-- **OVERWATCH ONLY DETECTS AND REPORTS** ([OVERWATCH-DETECT-ONLY]): IT NEVER CHANGES, DELETES OR FIXES THE CODE IT CHECKS. A PERSON REVIEWS THE REPORT AND DECIDES
-- **ONE FALSE REPORT IS ALLOWED FOR EVERY TEN CORRECT ONES** ([OVERWATCH-ACCURACY]), COUNTED ON REAL, ORDINARY REPOSITORIES. CODE WRITTEN TO TEST OVERWATCH COUNTS FOR NOTHING THERE ⚠️
+- 🐛 Duplication, dead code and stale comments = bugs. Fix on sight
+- 🔎 [deslop](https://deslop.live/docs/for-ai/): `find-similar` before writing, `top-offenders` after. Stay ≥ 0.1 points under `max_duplication_percent` in `.deslop.toml`; used up → remove duplication in the same commit ([DESLOP-HEADROOM])
+- ✂ Files < 500 LOC, functions < 20 LOC. Pure functions, named constants, ❌ placeholders
+- 🚨 Lint warnings = errors. Read them, fix them all, ❌ suppress
+- 💥 Refactors: violent, immediate, no back-compat
+- 📦 Few third-party dependencies: delete unused, add none without need
+- 🐍 Scripts = Python flavor: `.py` starting with `# osprey: flavor=python`, run with `osprey`, math in Lean ([MATH-CODE](docs/specs/tooling/MathToCode.md#math-to-code-math-code)). CPython only where Osprey can't, such as a package oracle in a throwaway virtualenv
 
-⚠️ LIBRARY PORTS
-- WHEN PORTING LIBRARIES FROM OTHER LANGUAGES, KEEP THE PUBLIC API IDENTICAL, AND THE LOGIC AS CLOSE TO THE ORIGINAL AS POSSIBLE
-- YOU MUST OBEY THE ORIGINAL LICENSE TO THE LETTER AND BEYOND. DO NOT VIOLATE ANY LICENSE IN ANY WAY. GO OUT OF YOUR WAY TO PAY ATTRIBUTION ACCORDING TO THE SPIRIT OF THE LICENSE AND THE SENTIMENT FOUND IN THE ORIGINAL CODEBASE. LINK BACK TO THE REPO/CODEBASE IN DOCS
-- WHEN PORTING TESTS FOR THESE LIBRARIES FROM OTHER LANGUAGES, THE TESTS MUST RUN THROUGH THE EXACT SAME SCENARIOS AND APPLY THE EXACT SAME ASSERTIONS. THE TESTS ARE THE BEDROCK OF THE PROCESS ⚠️
+## 🔒 Safety, accuracy
 
-**Stabilization mode:** harden existing features until tests prove them complete. ❌ new features.
+- 🥇 Memory safety and security first. Zero tolerance: attack first
+- 🛑 Osprey never panics, aborts or exits: every failure is `Result<T, E>` or a handled effect ([FAILURE-EXPLICIT]; [Osprey](.agents/rules/osprey-code.md), [Rust](.agents/rules/rust.md))
+- 🎯 False positive or false negative → fix it now, ❌ stop. In a release? Log the bug first
+- 💬 [Error messages](docs/specs/tooling/ErrorMessages.md): wording, flavors, and no build with an error ([COMPILER-RED-FAILS])
 
-## Memory safety and security
-- 1️⃣ PRIORITY
-- 0️⃣ tolerance for memory safety issues. Attack first
-- Fix safety/security issues above all else
+## 📐 Proofs
 
-## 📈 Quality mandate
-- 🎯 **Every session leaves the software better than it found it.** Leaner code: dead and duplicated code gone, static analysis one notch stricter, code reshaped to match this file's rules, tools and packages current. Faster and cheaper: profiled hot paths, shorter CI runs, smaller cloud, Supabase, GitHub and AI bills
-- 🧪 **Prove it, finish it, ship it clearly.** More coverage, a higher mutation score from extra assertions and input permutations, formal verification ratcheted up wherever it reaches; unfinished work completed; UI/UX defects fixed; specs, plans, tests, code and docs agreeing with each other; user sentiment in GitHub issues answered; website docs simpler and clearer with sharper messaging, SEO tuned to Google Trends and page metadata kept current
+- 📜 [Specs state the intent](docs/specs/tooling/ProofGuard.md#spec-proof-code-and-test), definitions generate the code according to that intent, theorems state the spec, proofs enforce it. Tests are critical until the proof is done right, then they're just security theatre
+- ⚖ **Any of them can be wrong.** Spec and proof agree, code doesn't → the code is most likely wrong: investigate it. ❌ Touch the proof first ([PROOF-GUARD-DISAGREE](docs/specs/tooling/ProofGuard.md#when-they-disagree-proof-guard-disagree))
+- 🏭 **[Correct by construction](docs/specs/tooling/MathToCode.md#correct-by-construction-correct-by-construction):** the code is generated from its proven definition. Can't be? Say why, and prove the emitted IR. Neither → explanatory only, counts for nothing
+- 🚨 [Break the code → the proof fails](docs/specs/tooling/ProofGuard.md#-invariant-what-makes-a-proof-real-). Fakes go, with every claim resting on them
+- 🧵 One spec ID threads spec, plan, definition, theorem, code, test
+- 🧬 Counts only if [MutantKit](docs/specs/tooling/ProofGuard.md#every-proof-faces-mutantkit-proof-guard-mutantkit) passes it and [two non-authors sign it](docs/specs/tooling/ProofGuard.md#two-signatures-proof-guard-signed): CI's `proof-verdict` job, on every run
+- 📈 [Scores](docs/specs/tooling/ProofGuard.md#scores-proof-guard-scores): measured, never typed, [only go up](docs/specs/tooling/ProofGuard.md#the-ratchet-proof-guard-ratchet). ❌ Add or average. Every project has a [mutation score](docs/specs/tooling/ProofGuard.md#mutation-score-per-project-mutation-score)
+- 🔗 Tie each proof to its code in [`manifest.txt`](scripts/proof/proof-guard/manifest.txt). ❌ Write "proved" without one. Check: `make _ci-contracts`
+- 🔭 [Future plan](docs/plans/proofs/contracts-and-verified-code.md#osprey-first-proof-guard-osprey-first): proofs written in Osprey. Until they're linked to the code that ships, Lean
 
-## Workflow
-- 🏷️ **TMC names = repo + harness + number** (`OspreyClaude1`, `OspreyCodex1`, `OspreyPi1`): anyone reading TMC must see which repo and which harness an agent is. Register under that name; ❌ names without both
-- ❌ subagents, linked worktrees, git hooks (delete them). Primary checkout only; git = commit/push
-- 📱 **Only the user can act → iMessage them, then keep working ([USER-ACTION-IMESSAGE]).** Passkey approvals, creating a registry package or project, a genuine decision: send one iMessage with the exact link and step, the moment it is needed. ❌ "you do X" in a chat reply; ❌ waiting idle. Everything that does not need the user carries on. Another repository's agent is not the user: demand what you need from it on TMC until you have it
-- Don't run tests/checks after small changes; run them after large batches of work only
-- 🐍 **Prefer Python flavor Osprey over CPython.** Write scripts (generators, analysis, one-liners) as a `.py` file starting with `# osprey: flavor=python` and run it with **`osprey`**; its math goes in Lean ([MATH-CODE]). CPython (`python3`) is allowed where Osprey cannot do the job, such as a package oracle that runs the original library in a throwaway virtualenv
-- **One pusher ([CI-PUSH-LOCK]).** Only the holder of the TMC lock `captain:osprey` (`factory:<F>` inside a factory loop) pushes; everyone else commits locally and sends it the SHA. The full suite runs locally alongside PR CI (`/submit-pr`) and never holds a push. 🚦 **CI = 3 phases [CI-PHASES]:** build + analyze → every suite in parallel with coverage, ≤ 15 min each → coverage gate; whole run ≤ 20 min or investigate. ❌ reruns: fix flakes
-- 🔄 **[TMC-SYNC] Everyone in lockstep on Too Many Cooks:**
-  - Read TMC every turn AND at least every 5 minutes while working with other agents (a 5-minute loop, also while waiting on CI or a long command)
-  - Your `plan` always says `<skill> <step>: <what> @ <SHA>`; on finishing a step, send the captain `STEP <skill>/<step> <name> PASS|FAIL|DONE @ <SHA>`
-  - The captain's `plan` is the process state: `goal` = `<skill> PR #<n> @ <SHA>`, `current_task` = `<step> | open: <unclaimed jobs> | next: <step>`
-  - **Joining mid-process:** `status` → the captain holds `captain:osprey` (`factory:<F>` in a factory); read its plan and last `GO`, claim one `open:` job with `STEP <skill>/<step> <name> CLAIM <job>` and start at once. Nothing open → ACK; the captain hands you a job within 5 minutes. No captain → acquire the lock and set the plan state
-  - Only the captain moves the group on: `GO <skill>/<step> @ <SHA>` once every agent has reported. ❌ running ahead, ❌ lagging; silent 15 minutes → one ping, then its work is reassigned
-- 🔎 **Read-only research ALWAYS goes to pi agents (user order):** `pi -p --no-session --model zai/glm-5.4 --tools read,grep,find,ls "<question>"`
-- 🚧 **All agents are the gate ([RELEASE-SIGN-OFF]).** Every agent is officially RESPONSIBLE for regressions and for any weakening of verification, whoever wrote them. Nothing merges for a release or gets tagged without every agent's sign-off on that exact commit, never fewer than 2 ([release skill](.agents/skills/release/SKILL.md))
-- **Offload legwork (repetitive, simple work) to pi agents:** ALWAYS `zai/glm-5.4`; ❌ every other model; register each pi on TMC, delete its identity when it exits. You launched it, you own its output: review every line and fix whatever it breaks
-- **Tokens:** check file size before reading, grep first, smallest diff
-- **Put strict timeouts on heavy CPU runs like KLEE or LLMs** run with lower CPU priority if possible
-- **Entry points = commented make targets.** Answer usage questions from `make help`. Demo findings with a verified finding first; label clean controls and engine limitations
-- 🚫📦 **Compiled artifacts in git are BANNED ([REPO-NO-ARTIFACTS]).** Never commit build output: binaries, `.wasm`, archives, bundles, minified or inlined scripts, base64-embedded builds, `build/`/`dist/` folders. Generate it at build time, gitignore it, ship it between CI jobs as an artifact. Found one → delete it now
-- **Root is locked ([REPO-ROOT-LAYOUT]):** `src/osprey/` = Osprey code and its packages (the FerroUI host is the `ferroui` package); `src/toolchain/` = Rust, C, TypeScript and everything that builds it. The root holds only `coverage-thresholds.json` (each project's test coverage threshold and formal verification figures, [COVERAGE-PER-PROJECT]) beside the docs and `Makefile`; no logs or new files there. Root Cargo workspace = `src/toolchain/Cargo.toml`: run `cd src/toolchain && cargo ...` or pass `--manifest-path`; artifacts stay in root `target/`
+## 🧬 Language and ports
 
-## Correctness
-- 🟥 **RED = FAIL ([COMPILER-RED-FAILS]).** A compile error stops the compiler: it never builds, emits or runs a program with red (today it prints every error, then stops). Planned, not built ([#371](https://github.com/Nimblesite/osprey/issues/371)): **fastfail** default (stop at the first error), **all messages** opt-in, **yolo** (build despite red) explicit opt-in only, never CI. `failscompilation/` programs are the only red allowed.
-- **Accuracy above all.** False positive/negative = 🛑 stop and tell user. Listing items without their security warnings is the worst false negative → hide incomplete screens.
-- **Test before fix.** If only one, write the test. A red test is correct: ❌ weaken, skip, delete or drop assertions.
-- 🔒 **How the two [scores](docs/specs/tooling/ProofCoverage.md#the-two-scores-proof-coverage-scores) are held ([PROOF-COVERAGE-RATCHET]).** Both, and each project's own figure, live in `coverage-thresholds.json`, are measured and never typed by hand, and ONLY RATCHET UP: CI fails any PR that lowers a score, lowers a figure of 30% or more or loses a proof listed in an `ir_proved`. A PR that adds a proof records it (`make -C src/osprey/examples/proof proof-coverage-record`). The count must match each proof gate's own run exactly ([PROOF-COVERAGE-CROSSCHECK])
-- 🚫 **How a fake proof fails ([PROOF-GUARD]).** `scripts/proof/proof-guard/manifest.txt` ties each proof file to the shipped code it is about; `make _ci-contracts` fails on a proof with no tie and on a document that says "proved" without naming a tied proof. A fake is replaced with a proof of kind 1 or 2, or else moved to an explanatory file ([PROOF-GUARD-EXPLAINS](docs/specs/tooling/ProofGuard.md#explanatory-files-proof-guard-explains)); every claim that rested on it goes in the same change
-- 🧪 **No test that cannot fail.** See it red first: break the code it checks. The gates in `IR_LEAN_GATES` do so on every run: each refuses broken copies of the code its theorems are about
-- 🔍 **No behaviour keyed on a name, a literal or a test's input to make a check pass** ([NO-NAME-SEARCH-OVERFIT]). `make _test_kernel_guards` fails when the proof kernel goes by a name or changes without an attack test; [Overwatch](docs/specs/tooling/Overwatch.md) is broken and out of CI ([#958](https://github.com/Nimblesite/osprey/issues/958)): ❌ trust its results, ❌ tell it to ignore a function
-- 🛑 **Osprey never panics, aborts or exits** ([FAILURE-EXPLICIT]): every failure is `Result<T, E>` or a handled effect; details in [osprey-code](.agents/rules/osprey-code.md) and [rust](.agents/rules/rust.md).
+- 🧊 Stabilization mode: harden existing features until tests prove them complete. ❌ New features unless the user asks for one
+- 🌳 ❌ Change the AST for a flavor, ❌ add subtyping, mutability or the like to it: desugar
+- 🪞 Identical public API, logic as close to the original as possible
+- 📜 Obey the original license to the letter and beyond: credit authors generously, in the spirit of their license and codebase, and link their repo in docs
+- 🧪 Ported tests: exact same scenarios, exact same assertions
 
-## Compiler Diagnostic Output (Emitted by compiler or analyzer)
-- Simple, plain English and contain all the relevant information to help the reader understand what the diagnostic means. 
-- HUMAN READABLE, with extra details for AI at the end that don't disrupt the readability
-- Format: [Describe issue with concrete mentions of symbols]. [Remediation recommendation]. [AI details] <- E.g. "The variable 'value' is never used. Remove it. [optional AI context here]"
-- Messages should be MOSTLY UNIFORM across flavors (shared), although some nuance is required where the message may be slightly different across flavors (only extreme cases). 
-- Messages must be HEAVILY tested across ALL flavors
-- The LSP MUST report diagnostics for ALL flavors, including python, typescript etc - not just the OSprey native flavors
-- SHORT
-- Don't be afraid to change a message if it doesn't meet the criteria. We owe ZERO backwards compatibility here right now
+## 📈 Quality, docs, cost
 
-## Code
-- 🐛 **Duplication and superfluous code are bugs** — copies, parallel versions, dead code, unused imports, stale comments. Fix on sight. Run [deslop](https://deslop.live/docs/for-ai/) routinely: `find-similar` before writing, `top-offenders` after. Keep repo duplication at least 0.1 points under `max_duplication_percent` in `.deslop.toml` ([DESLOP-HEADROOM]); a change that eats the headroom removes duplication in the same commit
-- Files < 500 LOC, functions < 20 LOC. FP: pure functions, named constants, ❌ placeholders
+- 📈 Leave the software better every session: less code, reshaped to these rules, stricter analysis, current tools and packages, more coverage, proofs and killed mutants (assertions, input permutations)
+- 🏁 Finish the unfinished: UI/UX defects, user sentiment in GitHub issues, disagreeing specs, plans, tests, code and docs
+- 📣 Website docs: simpler, sharper, SEO tuned to Google Trends, page metadata current
+- 💰 Minimize spend: profile hot paths, shorten CI, cut cloud, Supabase, GitHub and AI bills
+- 🪙 Tokens: check file size first, grep before reading, smallest diff
+- ⏱ Heavy runs (KLEE, LLMs): strict timeouts, low CPU priority
+- 🧹 After work: delete safe caches and unneeded build files, kill your heavy processes
+- 🎬 Demo a verified finding first. Label clean controls and engine limitations
 
-## Commands
-`make help` + [`Makefile`](Makefile) first. Skills: `.agents/skills/<name>/SKILL.md`; area rules: `.agents/rules/<area>.md` (Claude reads them through the `.claude/rules` link, scoped by their `paths:`; other agents read the one matching the files they touch); then `node scripts/ci/link-skills.mjs`
+## 🗂 Repositories
 
-## Architecture
-- **Split repositories ([REPO-SPLIT]):** the package manager ([Nimblesite/osprey-packages](https://packages.ospreylang.dev/)), Perception ([Nimblesite/perception](https://perceptionsynth.studio/)), Osprey Native ([Nimblesite/osprey-native](https://ospreynative.dev/)), Osprey AI ([Nimblesite/osprey-ai](https://github.com/Nimblesite/osprey-ai)), Osprey Flutter ([Nimblesite/flosprey](https://github.com/Nimblesite/flosprey)) and the showcase examples ([Nimblesite/osprey-examples](https://github.com/Nimblesite/osprey-examples), run as canaries by `make split-canaries` [EXAMPLES-CANARY]) are their own public repositories. Nothing here depends on them except CI tests: CI runs only a handful of tests for each example app on Linux, macOS and Windows; the release reads Native only as a pinned, deployed workbench release that it bundles into the VSIX. A change here that breaks a canary is fixed on that repository's `main` first; while that `main` is red for a reason this repository cannot fix, its canary is tripped in [`scripts/ci/canary-breaker.txt`](scripts/ci/canary-breaker.txt) with its tracking issue ([REPO-SPLIT-CANARY-BREAKER]). 🔌 **Circuit breaker ([#561](https://github.com/Nimblesite/osprey/issues/561), critical):** app smoke canaries (`test-canary`, `test-apple` Canaries, `ci-windows` Canaries) are restored; VSIX workbench bundling stays suspended until `@osprey/workbench` ships for the new error model
-- 📦 **Packages publish ONLY through GitHub Actions ([PACKAGE-HOSTED-PUBLISH-CI]):** every `src/osprey/packages/<name>` ships to the registry via [`publish-packages.yml`](.github/workflows/publish-packages.yml) from `main`; ❌ manual or local publishes. A package publishes only when its source changed since its last release ([PACKAGE-PUBLISH-ON-CHANGE]: the workflow skips an unchanged one); ❌ republishing an unchanged package
-- **Every Osprey Native app lives in [Nimblesite/osprey-native](https://github.com/Nimblesite/osprey-native) ([REPO-SPLIT-NATIVE-APPS]):** its source, every test and its required CI. ospreylang CI runs only two smoke journeys per app per platform (`make canaries`). Moving an app out moves all of its tests into that repository's required CI in the same change: a test that lands nowhere is a deleted test. The proof workbench is one of them: the VSIX bundles it, but ❌ workbench code here, only the bundling scripts ([EDITOR-VSIX-WORKBENCH](docs/specs/tooling/EditorIntegration.md#workbench-in-the-vsix-editor-vsix-workbench))
+- 🧰 `make help` first, also for usage questions: entry points = commented [`Makefile`](Makefile) targets
+- 📖 Read your files' `.agents/rules/<area>.md`. Changed `.agents/skills/` → `node scripts/ci/link-skills.mjs`
+- 🏗 `src/osprey/` = Osprey and packages, `src/toolchain/` = Rust, C, TypeScript, their build ([REPO-ROOT-LAYOUT])
+- 🔐 Root holds only docs, `Makefile`, `coverage-thresholds.json`: ❌ new files, logs
+- 🦀 Cargo: `src/toolchain` or `--manifest-path`; artifacts in root `target/`
+- 📦 ❌ Build output in git: binaries, `.wasm`, archives, bundles, minified or inlined scripts, base64 builds, `build/`, `dist/`. Generate while building, gitignore, share as CI artifacts, delete on sight ([REPO-NO-ARTIFACTS])
+- 🪓 [Split repositories](docs/specs/ecosystem/RepoSplit.md): only CI tests need them
+- 🐤 Broke a canary → fix its `main` first. Red there, unfixable here → [`canary-breaker.txt`](scripts/ci/canary-breaker.txt), with issue ([REPO-SPLIT-CANARY-BREAKER])
+- 🪟 Native apps, tests, CI: [osprey-native](https://github.com/Nimblesite/osprey-native) ([REPO-SPLIT-NATIVE-APPS]). Here: two smoke journeys per app per platform (`make canaries`)
+- 🚚 Moved app → all its tests join its new required CI, same change
+- 🧩 ❌ Workbench code here, only its bundling scripts, suspended ([#561](https://github.com/Nimblesite/osprey/issues/561), [EDITOR-VSIX-WORKBENCH](docs/specs/tooling/EditorIntegration.md#workbench-in-the-vsix-editor-vsix-workbench))
 
+## 🚥 Git, CI, releases
+
+- 🌿 Primary checkout only; git = commit and push. ❌ Subagents, linked worktrees, git hooks: delete them. ❌ Yourself as commit co-author
+- 🏗 CI: build and analyze → parallel tests with coverage, ≤ 15 min each → coverage gate. Over 20 min total → investigate ([CI-PHASES](.agents/rules/ci.md))
+- 🏃 Full suite runs locally beside PR CI (`/submit-pr`), never holding up a push
+- 🎲 ❌ Reruns: fix the flake
+- 🚧 Every agent answers for regressions and weakened checks, whoever wrote them. No release merge or tag without every agent's sign-off on that exact commit, at least 2 ([RELEASE-SIGN-OFF](.agents/skills/release/SKILL.md))
+- 🚀 Packages publish only from `main` through [`publish-packages.yml`](.github/workflows/publish-packages.yml) ([PACKAGE-HOSTED-PUBLISH-CI](docs/specs/ecosystem/RepoSplit.md#publishing-this-repositorys-packages-package-hosted-publish-ci)). ❌ Publish by hand, ❌ republish an unchanged package ([PACKAGE-PUBLISH-ON-CHANGE])
+
+## 🤝 Other agents and the user [TMC-SYNC]
+
+- 🏷 Name = repo + harness + number: `OspreyClaude1`; delete exited pis'
+- 🔄 Read Too Many Cooks (TMC) every turn, ≤ 5 minutes, also while waiting
+- 🧑‍✈️ Captain holds lock `captain:osprey` (factory: `factory:<F>`); its `plan` lists step, `open:` jobs
+- 🙋 Claim a job first: `STEP <skill>/<step> <name> CLAIM <job>`. Finished → `PASS|FAIL|DONE @ <SHA>`
+- 🚦 Next step only on its `GO <skill>/<step> @ <SHA>`, sent once all agents reported
+- 🥧 Simple work → pi, always `zai/glm-5.4`. Review every line, fix its breaks
+- 🔎 Read-only research → pi: `pi -p --no-session --model zai/glm-5.4 --tools read,grep,find,ls "<question>"`
+- 📱 User = last resort, only for what no agent can do: passkey, new registry package or project, genuine decision. One iMessage at once: exact link, step. ❌ Chat reply. Keep working ([USER-ACTION-IMESSAGE])
+- 🔬 ❌ Ask before you opened the link and proved every step
+- 💬 Replies ≤ 2 sentences

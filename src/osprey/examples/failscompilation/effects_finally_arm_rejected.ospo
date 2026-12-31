@@ -1,0 +1,59 @@
+// [EFFECTS-FINALLY-TOTAL] A `finally` may perform a value operation, and then
+// its arm runs inside the cleanup. An arm that faults or aborts there would stop
+// the cleanup early and replace an answer that is already decided, so it is
+// rejected: directly, through the arm of another operation, and when a helper
+// receives the body or the arm's work. An arm that answers for itself is
+// accepted, and so is one that no cleanup reaches.
+effect Note { note: fn(int) -> Unit }
+effect Top { top: fn(int) -> Unit }
+effect Bail { control abort stop: fn(int) -> never }
+
+fn small(n: int) -> Unit !Bail = if n > 5 { perform Bail.stop(n) } else { print("small") }
+fn cleans(n: int) = try { n } finally { perform Note.note(9) }
+
+fn direct() = {
+    handle Bail { stop n => n }
+    handle Note { note n => small(n) }
+    cleans(1) ?: 0
+}
+
+fn faults() = try {
+    handle Note { note n => print("${n + 1}") }
+    cleans(1) ?: 0
+}
+
+fn chained() = {
+    handle Bail { stop n => n }
+    handle Top { top n => small(n) }
+    handle Note { note n => perform Top.top(n) }
+    cleans(1) ?: 0
+}
+
+fn withBody(body) = {
+    handle Bail { stop n => n }
+    handle Note { note n => small(n) }
+    body()
+}
+
+fn withArm(work) = {
+    handle Bail { stop n => n }
+    handle Note { note n => work(n) }
+    cleans(1) ?: 0
+}
+
+fn accepted() = {
+    handle Bail { stop n => n }
+    handle Note { note n => small(n) }
+    perform Note.note(3)
+    handle Note {
+        note n => {
+            handle Bail { stop _n => print("held") }
+            small(n)
+        }
+    }
+    cleans(1) ?: 0
+}
+
+print("${direct()} ${faults() ?: 0} ${chained()} ${accepted()}")
+print("${withBody(fn() => cleans(1) ?: 0)}")
+print("${withArm(small)}")

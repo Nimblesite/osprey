@@ -1,10 +1,17 @@
 namespace prooftests
 
-
-main () =
+// Every check of the kernel, asked for once ([PROOF-KERNEL-ATTACK]).
+everyCheck () =
     LevelsTests::run ()
     TermsTests::run ()
     EnvironmentTests::run ()
+    FamilyTests::run ()
+    RefusalTests::run ()
+    ForgedTests::run ()
+    PositionTests::run ()
+
+main () =
+    everyCheck ()
     ReduceTests::run ()
     InferTests::run ()
     ExportTests::run ()

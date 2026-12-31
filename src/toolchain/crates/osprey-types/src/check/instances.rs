@@ -9,23 +9,11 @@ use super::{
 pub(super) fn resolved_instantiations(
     checker: &mut Checker,
 ) -> HashMap<usize, HashMap<VarId, Type>> {
-    let substitutions: HashMap<_, HashMap<_, _>> = checker
-        .instantiations
-        .iter()
-        .map(|(site, bindings)| {
-            (
-                *site,
-                bindings
-                    .iter()
-                    .map(|(var, ty)| (*var, checker.ctx.apply(ty)))
-                    .collect(),
-            )
-        })
-        .collect();
-    let mentions = crate::applications::Mentions::of(&substitutions);
+    let substitutions = crate::applications::resolved_sites(checker);
+    let mentions = crate::mentions::Mentions::of(&substitutions, &checker.let_vars);
     substitutions
         .iter()
-        .map(|(site, bindings)| (*site, crate::applications::expanded(bindings, &mentions)))
+        .map(|(site, bindings)| (*site, crate::mentions::expanded(bindings, &mentions)))
         .collect()
 }
 /// Preserve open as well as closed argument types for handler refinement.
@@ -182,7 +170,7 @@ fn tag_capabilities(checker: &Checker, instances: &mut crate::effect_rows::Insta
 /// Implements [ARITH-EFFECT-DISCHARGE].
 pub(super) fn resolved_expression_types(
     checker: &mut Checker,
-) -> crate::fast_hash::FastMap<usize, Type> {
+) -> osprey_ast::fast_hash::FastMap<usize, Type> {
     checker
         .expression_types
         .iter()

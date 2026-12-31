@@ -1,10 +1,11 @@
 //! What the methods of Dart's own collections change, keep and answer
 //! ([FLAVOR-DART-COLLECTION-ALIASES]).
 use super::alias_calls::Calls;
+use super::alias_imports::Given;
 use super::alias_literals::Runs;
 use super::alias_operands::Receiver;
+use super::alias_resizes::{made_as, resizes};
 use super::alias_scan::{Point, Scan};
-use super::alias_summaries::Given;
 use super::alias_things::{Objs, Part};
 use super::alias_told::Place;
 use super::alias_types::{Value, COPIES, ITEM_OF, VIEWS};
@@ -39,8 +40,9 @@ impl<'p> Scan<'p> {
         ) {
             return None;
         }
+        self.type_callbacks(target, name, args);
         let site = self.runs(node, at);
-        let made = self.make(site, 0, false);
+        let made = self.collection(site, made_as(kind, name, args));
         let into = Objs::from([made]);
         let plain = |_: usize, count: usize, _: &[_]| vec![Objs::new(); count];
         let calls = Calls {
@@ -48,22 +50,22 @@ impl<'p> Scan<'p> {
             runs: Runs::Often,
         };
         let given = self.given_to(None, Objs::new(), args, Some(calls), at);
-        match name {
-            "filled" => {
-                let item = given.at(1);
-                self.put_items(&into, &item, at);
-                self.put_items(&into, &item, at);
-            }
-            "generate" => {
-                let answers = at.heap.read(&mut self.things, &given.at(1), &Part::Answer);
-                self.put_items(&into, &answers, at);
-            }
-            _ => {
-                let items = self.items(&given.all(), at);
-                self.put_items(&into, &items, at);
-            }
-        }
+        self.made_with(&into, name, &given, at);
+        self.reads_later(&into, (target, name, args), at);
         Some(into)
+    }
+
+    /// Puts in the new collection `into` what its constructor `name` was `given`.
+    fn made_with(&mut self, into: &Objs, name: &str, given: &Given, at: &mut Point) {
+        let items = match name {
+            "filled" => given.at(1),
+            "generate" => at.heap.read(&mut self.things, &given.at(1), &Part::Answer),
+            _ => self.items(&given.all(), at),
+        };
+        self.put_items(into, &items, at);
+        if name == "filled" {
+            self.put_items(into, &items, at);
+        }
     }
 
     /// The method `name` of `place`, which `target` spells, as far as it is one
@@ -98,23 +100,41 @@ impl<'p> Scan<'p> {
         }
         let known = library.then_some(Calls {
             gives: &items_of,
-            runs: if ONCE.contains(&name) {
-                Runs::Once
-            } else {
-                Runs::Often
-            },
+            runs: runs_of(name),
         });
         let receiver = Receiver {
             spelled: target,
             place,
             changes: is_mutator(name),
         };
-        let given = self.given_to(Some(receiver), place.objs.clone(), args, known, at);
+        let given = self.walked((target, name, args), &place.objs, at, |this, at| {
+            this.given_to_library(receiver, (name, args), known, at)
+        });
         self.near = pos;
+        self.changed_there((name, args), place, target, at);
+        let answer = self.library_answer(node, place, name, &given, at);
+        self.reads_later(&answer, (target, name, args), at);
+        (answer, given)
+    }
+
+    /// What the method `name` of `target`, which was called just now, changes there.
+    fn changed_there(
+        &mut self,
+        (name, args): (&str, &[DartArg]),
+        place: &Place,
+        target: &DartExpr,
+        at: &mut Point,
+    ) {
         if is_mutator(name) {
-            self.written(place, target, pos, at);
+            self.written(place, target, self.near, at);
         }
-        (self.library_answer(node, place, name, &given, at), given)
+        if resizes(name, args) {
+            self.resized_there(place, target, self.near, at);
+        } else if is_mutator(name) {
+            let index = args.first().filter(|_| name == "update");
+            let index = index.map(|index| &index.value);
+            self.reset_there(place, (target, index), self.near, at);
+        }
     }
 
     /// What `update` gives its function: the item, which nothing else holds
@@ -233,7 +253,7 @@ impl<'p> Scan<'p> {
         let named = at.heap.names.values().any(held);
         let mut cells = at.heap.cells.iter();
         let kept = cells.any(|((of, _), held)| {
-            !place.objs.contains(of) && held.keys().any(|obj| items.contains(obj))
+            !place.objs.contains(*of) && held.keys().any(|obj| items.contains(*obj))
         });
         if named || kept {
             return items;
@@ -255,4 +275,12 @@ fn is_library(name: &str) -> bool {
             name,
             "fold" | "forEach" | "any" | "every" | "contains" | "join" | "indexWhere"
         )
+}
+
+fn runs_of(name: &str) -> Runs {
+    if ONCE.contains(&name) {
+        Runs::Once
+    } else {
+        Runs::Often
+    }
 }

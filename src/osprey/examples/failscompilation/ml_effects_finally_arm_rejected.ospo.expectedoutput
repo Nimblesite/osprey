@@ -1,0 +1,1 @@
+22:8: The handler arm `Note.note` performs `Bail.stop`, a control operation, but a `finally` clause performs `Note.note`, so cleanup could stop early or suspend. Handle `Bail` inside the arm, or perform `Note.note` outside the `finally`.

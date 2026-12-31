@@ -141,8 +141,8 @@ impl Lowerer<'_> {
     }
 
     /// A text with its values bound ahead of it, when one of them is an object
-    /// that a later one may change: Dart works out every value before it asks
-    /// any of them for its text.
+    /// that a later one may change: every value is worked out before one is asked
+    /// for its text, as in Dart's VM ([FLAVOR-DART-TEXT-ORDER]).
     fn shown_last(&mut self, expr: &DartExpr, ran: &mut Vec<Stmt>) -> Option<DartExpr> {
         let DartExpr::Interpolated(_) = expr else {
             return None;
@@ -150,15 +150,27 @@ impl Lowerer<'_> {
         let assigned = self.assigned_locals(expr);
         let mut ordered = expr.clone();
         let mut shown = operands_mut(&mut ordered);
-        let last = shown.iter().rposition(|value| self.changes_shared(value))?;
-        let mut earlier = shown.iter().take(last);
-        earlier.any(|value| self.shows_state(value)).then_some(())?;
+        let acts = self.implies_acts(expr);
+        let last = self.last_ahead(&shown)?;
+        let mut keeps = false;
         for value in shown.iter_mut().take(last + 1) {
-            if self.tells(value, &assigned) {
+            // A collection is one object, whose text shows what is in it by then.
+            let is_live = acts && self.names_collection(value);
+            if !is_live && self.tells(value, &assigned) {
                 **value = self.kept_in_turn(value, None, ran);
+                keeps = true;
             }
         }
-        Some(ordered)
+        keeps.then_some(ordered)
+    }
+
+    /// The last value of a text that has to be there before the first is `shown`,
+    /// as it may change one ahead of it. What the text of one ahead changes, no
+    /// later value reads ([FLAVOR-DART-TEXT-ORDER]).
+    fn last_ahead(&self, shown: &[&mut DartExpr]) -> Option<usize> {
+        let last = shown.iter().rposition(|value| self.changes_shared(value))?;
+        let mut earlier = shown.iter().take(last);
+        earlier.any(|value| self.shows_state(value)).then_some(last)
     }
 
     /// Whether the text of `expr` may change while the value stays the same: it
@@ -303,10 +315,10 @@ impl Lowerer<'_> {
                     _ => false,
                 };
                 let given_code = |arg: &DartArg| matches!(arg.value, DartExpr::Lambda { .. });
-                let own = !core && self.calls(expr);
+                let own = !core && self.calls(expr) || self.implies_acts(expr);
                 own || written_by(expr).is_some() || args.iter().any(given_code) || inside()
             }
-            _ => written_by(expr).is_some() || inside(),
+            _ => written_by(expr).is_some() || self.implies_acts(expr) || inside(),
         }
     }
 }
@@ -391,7 +403,7 @@ pub(super) fn operands_mut(expr: &mut DartExpr) -> Vec<&mut DartExpr> {
             items.iter_mut().filter_map(element_mut).collect()
         }
         DartExpr::NamedRecord(fields) => fields.iter_mut().map(|(_, value)| value).collect(),
-        DartExpr::Map(entries, _) => entries
+        DartExpr::Map(entries, ..) => entries
             .iter_mut()
             .flat_map(|(key, value)| [key, value])
             .collect(),
@@ -440,9 +452,9 @@ pub(super) fn position_of(expr: &DartExpr) -> Position {
         | DartExpr::Cascade { pos, .. }
         | DartExpr::Cast { pos, .. }
         | DartExpr::NullCheck(_, pos)
-        | DartExpr::List(_, pos, _)
         | DartExpr::Lambda { pos, .. }
         | DartExpr::SwitchExpr { pos, .. } => *pos,
+        DartExpr::List(_, at, _) => at.pos,
         _ => direct_children(expr)
             .into_iter()
             .map(position_of)

@@ -1,0 +1,376 @@
+// ---- regular expressions, as Oniguruma has them in jq. A pattern is read into `Rx`, and a match tries each way in turn
+noTarget = "target of repeat operator is not specified"
+type Span_ =
+    low : int
+    high : int
+type Rx = Blank_ | One_ (List<Span_>) bool | Seq Rx Rx | Alt Rx Rx | Group_ int Rx | Again Rx int int int | Same_ int | Edge_ string | Look Rx bool bool | Atomic Rx
+type Reading_ =
+    rx : Rx
+    at : int
+    groups : int
+    names : List<string>
+    why : string
+type Flags = Flags bool bool bool bool
+// what is left of a run of the pattern: the end, or a place to go on
+anyMark = 1114111
+digits_ = [Span_(low = 48, high = 57)]
+spaces_ = [Span_(low = 9, high = 13), Span_(low = 32, high = 32), Span_(low = 133, high = 133), Span_(low = 160, high = 160), Span_(low = 8192, high = 8202), Span_(low = 8232, high = 8233), Span_(low = 12288, high = 12288)]
+lower_ = [Span_(low = 97, high = 122), Span_(low = 223, high = 246), Span_(low = 248, high = 255)]
+upper_ = [Span_(low = 65, high = 90), Span_(low = 192, high = 214), Span_(low = 216, high = 222)]
+beyondLatin = [Span_(low = 170, high = 170), Span_(low = 181, high = 181), Span_(low = 186, high = 186), Span_(low = 256, high = 705), Span_(low = 880, high = 893), Span_(low = 895, high = 1013), Span_(low = 1015, high = 1153), Span_(low = 1162, high = 1327), Span_(low = 1329, high = 1366), Span_(low = 1376, high = 1416), Span_(low = 1488, high = 1514), Span_(low = 1568, high = 1610), Span_(low = 2308, high = 2361), Span_(low = 4256, high = 4346), Span_(low = 7680, high = 8188), Span_(low = 12353, high = 12438), Span_(low = 12449, high = 12538), Span_(low = 13312, high = 40959), Span_(low = 44032, high = 55203)]
+letters_ = listConcat (lower_, listConcat (upper_, beyondLatin))
+wordly = listConcat (letters_, listConcat (digits_, [Span_(low = 95, high = 95), Span_(low = 768, high = 879)]))
+hexes = listConcat (digits_, [Span_(low = 65, high = 70), Span_(low = 97, high = 102)])
+isAmong_ (spans, code) = foldList (spans, false, \(yes, one) => yes || code >= one.low && code <= one.high)
+opposite spans =
+    sorted = listSortBy (spans, \(a, b) => wrapSub (a.low, b.low))
+    end = foldList (sorted, Opened(all = [], from = 0), \(so, one) => Opened(all = if one.low > so.from => listAppend (so.all, Span_(low = so.from, high = wrapSub (one.low, 1))) else so.all, from = max so.from (wrapAdd (one.high, 1))))
+    if end.from <= anyMark => listAppend (end.all, Span_(low = end.from, high = anyMark)) else end.all
+type Opened =
+    all : List<Span_>
+    from : int
+posix name = match name
+    "alpha" => letters_
+    "digit" => digits_
+    "alnum" => listConcat (letters_, digits_)
+    "upper" => upper_
+    "lower" => lower_
+    "space" => spaces_
+    "blank" => [Span_(low = 9, high = 9), Span_(low = 32, high = 32)]
+    "punct" => [Span_(low = 33, high = 47), Span_(low = 58, high = 64), Span_(low = 91, high = 96), Span_(low = 123, high = 126)]
+    "cntrl" => [Span_(low = 0, high = 31), Span_(low = 127, high = 127)]
+    "xdigit" => hexes
+    "word" => wordly
+    "print" => [Span_(low = 32, high = 126), Span_(low = 160, high = anyMark)]
+    "graph" => [Span_(low = 33, high = 126), Span_(low = 161, high = anyMark)]
+    "ascii" => [Span_(low = 0, high = 127)]
+    _ => []
+// what stands behind `\p`: a name in brackets, with `^` for all that it does not name
+kindsOf = ["l" => "alpha", "letter" => "alpha", "lu" => "upper", "ll" => "lower", "n" => "digit", "nd" => "digit", "z" => "space", "zs" => "space"]
+signs_ = [36, 43, 60, 61, 62, 94, 96, 124, 126]
+propertyAt (codes, i) =
+    rest = textFrom (listSlice (codes, i, wrapAdd (i, 16)))
+    end = indexOf (rest, "}") ?: -1
+    isNot = startsWith (rest, "{^")
+    name = toLowerCase (slice_ (rest, if isNot => 2 else 1, max 1 end))
+    spans = if name == "p" || name == "punct" => lessSigns (posix "punct") else if name == "s" => mapList (signs_, single) else posix (mapGet (kindsOf, name) ?: name)
+    if !(startsWith (rest, "{")) || isEmpty spans => Class_(spans = [], at = i, why = "invalid character property name {${name}}") else Class_(spans = if isNot => opposite spans else spans, at = wrapAdd (wrapAdd (i, end), 1), why = "")
+lessSigns spans = opposite (listConcat (opposite spans, mapList (signs_, single)))
+classOf_ code = match code
+    100 => digits_
+    68 => opposite digits_
+    119 => wordly
+    87 => opposite wordly
+    115 => spaces_
+    83 => opposite spaces_
+    104 => hexes
+    72 => opposite hexes
+    _ => []
+codeAt_ (codes, i) = listGet (codes, i) ?: -1
+single code = Span_(low = code, high = code)
+// a letter behind a backslash that stands for one character
+type Letter_ =
+    code : int
+    at : int
+hexRun (codes, i, most, all) = codeAt_ (codes, i) |> \code => if most == 0 || code < 0 || hexOf code < 0 => Letter_(code = all, at = i) else hexRun (codes, wrapAdd (i, 1), wrapSub (most, 1), wrapAdd (wrapMul (all, 16), hexOf code))
+escapedLetter (codes, i) = codeAt_ (codes, i) |> \code => match code
+    110 => Letter_(code = 10, at = wrapAdd (i, 1))
+    116 => Letter_(code = 9, at = wrapAdd (i, 1))
+    114 => Letter_(code = 13, at = wrapAdd (i, 1))
+    102 => Letter_(code = 12, at = wrapAdd (i, 1))
+    118 => Letter_(code = 11, at = wrapAdd (i, 1))
+    97 => Letter_(code = 7, at = wrapAdd (i, 1))
+    101 => Letter_(code = 27, at = wrapAdd (i, 1))
+    120 => if codeAt_ (codes, wrapAdd (i, 1)) == 123 => hexRun (codes, wrapAdd (i, 2), 8, 0) |> \one => one(at = wrapAdd (one.at, 1)) else hexRun (codes, wrapAdd (i, 1), 2, 0)
+    117 => hexRun (codes, wrapAdd (i, 1), 4, 0)
+    _ => Letter_(code = code, at = wrapAdd (i, 1))
+isCased (code) = isAmong_ (upper_, code) || isAmong_ (lower_, code) && code != 223 && code != 255
+otherCase code = if isAmong_ (upper_, code) => wrapAdd (code, 32) else if isCased code => wrapSub (code, 32) else code
+bothCases spans = foldList (spans, spans, \(all, one) => foldList ([wrapSub (0, 32), 32], all, \(more, by) =>
+    from = if by > 0 => 65 else 97
+    low = max from one.low
+    high = min (wrapAdd (from, 25)) one.high
+    if low > high => more else listAppend (more, Span_(low = wrapAdd (low, by), high = wrapAdd (high, by)))))
+charsRx (spans, flags) = match flags
+    Flags ignore _ _ _ => One_ (if ignore => foldList (spans, bothCases spans, \(all, one) => if one.low == one.high => listAppend (all, single (otherCase one.low)) else all) else spans) true
+reject_ (so, why) = if so.why != "" => so else so(why = why)
+type Class_ =
+    spans : List<Span_>
+    at : int
+    why : string
+// a set in square brackets. `i` is behind the bracket
+readClass : (List<int>, int, List<Span_>, bool) -> Class_
+readClass (codes, i, all, isFirst) = codeAt_ (codes, i) |> \code => if
+    code < 0 => Class_(spans = all, at = i, why = "premature end of char-class")
+    code == 93 && !isFirst => Class_(spans = all, at = wrapAdd (i, 1), why = "")
+    code == 91 && codeAt_ (codes, wrapAdd (i, 1)) == 58 => posixAt (codes, i, all)
+    code == 91 =>
+        inner_ = classFrom (codes, wrapAdd (i, 1))
+        if inner_.why != "" => inner_ else readClass (codes, inner_.at, listConcat (all, inner_.spans), false)
+    code == 38 && codeAt_ (codes, wrapAdd (i, 1)) == 38 =>
+        right = readClass (codes, wrapAdd (i, 2), [], false)
+        right(spans = opposite (listConcat (opposite all, opposite right.spans)))
+    code == 92 && (codeAt_ (codes, wrapAdd (i, 1)) == 112 || codeAt_ (codes, wrapAdd (i, 1)) == 80) => propertyAt (codes, wrapAdd (i, 2)) |> \one => if one.why != "" => one else readClass (codes, one.at, listConcat (all, if codeAt_ (codes, wrapAdd (i, 1)) == 80 => opposite one.spans else one.spans), false)
+    code == 92 && !(isEmpty (classOf_ (codeAt_ (codes, wrapAdd (i, 1))))) => readClass (codes, wrapAdd (i, 2), listConcat (all, classOf_ (codeAt_ (codes, wrapAdd (i, 1)))), false)
+    else =>
+        low = if code == 92 => escapedLetter (codes, wrapAdd (i, 1)) else Letter_(code = code, at = wrapAdd (i, 1))
+        next = codeAt_ (codes, wrapAdd (low.at, 1))
+        isRange = codeAt_ (codes, low.at) == 45 && next != 93 && next >= 0
+        high = if !isRange => low else if next == 92 => escapedLetter (codes, wrapAdd (low.at, 2)) else Letter_(code = next, at = wrapAdd (low.at, 2))
+        if high.code < low.code => Class_(spans = all, at = i, why = "empty range in char class") else readClass (codes, high.at, listAppend (all, Span_(low = low.code, high = high.code)), false)
+posixAt (codes, i, all) =
+    rest = textFrom (listSlice (codes, wrapAdd (i, 2), wrapAdd (i, 12)))
+    end = indexOf (rest, ":]") ?: -1
+    isNot = startsWith (rest, "^")
+    spans = posix (slice_ (rest, if isNot => 1 else 0, max 0 end))
+    if end < 0 || isEmpty spans => readClass (codes, wrapAdd (i, 1), listAppend (all, single 91), false) else readClass (codes, wrapAdd (wrapAdd (i, 4), end), listConcat (all, if isNot => opposite spans else spans), false)
+classFrom (codes, i) = if codeAt_ (codes, i) == 94 => readClass (codes, wrapAdd (i, 1), [], true) |> \one => one(spans = opposite one.spans) else readClass (codes, i, [], true)
+
+startAt (i, groups, names) = Reading_(rx = Blank_, at = i, groups = groups, names = names, why = "")
+// one way after another, each a row of pieces
+readAlt (codes, from, flags) = readSeq (codes, from(rx = Blank_), flags) |> \left => if left.why != "" || codeAt_ (codes, left.at) != 124 => left else
+    right = readAlt (codes, left(at = wrapAdd (left.at, 1)), flags)
+    right(rx = Alt left.rx right.rx)
+readSeq : (List<int>, Reading_, Flags) -> Reading_
+readSeq (codes, so, flags) = codeAt_ (codes, so.at) |> \code => if
+    so.why != "" || code < 0 || code == 124 || code == 41 => so
+    isSkipped (code, flags) => readSeq (codes, so(at = if code == 35 => lineOver (codes, so.at) else wrapAdd (so.at, 1)), flags)
+    code == 40 && isFlagsOnly (codes, wrapAdd (so.at, 2)) && codeAt_ (codes, wrapAdd (so.at, 1)) == 63 => readFlagged (codes, so, flags)
+    else =>
+        one = readRepeat (codes, readPiece (codes, so, flags))
+        readSeq (codes, one(rx = Seq so.rx one.rx), flags)
+isSkipped (code, flags) = match flags
+    Flags _ _ loose _ => loose && (code == 35 || code == 32 || code >= 9 && code <= 13)
+lineOver (codes, i) = codeAt_ (codes, i) |> \code => if code < 0 || code == 10 => i else lineOver (codes, wrapAdd (i, 1))
+byLines flags = match flags
+    Flags _ _ _ lines => lines
+isFlagLetter code = code == 105 || code == 109 || code == 115 || code == 120 || code == 45
+isFlagsOnly (codes, i) = codeAt_ (codes, i) |> \code => isFlagLetter code && (codeAt_ (codes, wrapAdd (i, 1)) == 41 || codeAt_ (codes, wrapAdd (i, 1)) == 58 || isFlagsOnly (codes, wrapAdd (i, 1)))
+flagsTo (codes, i, flags, on) = match flags
+    Flags ignore dots loose lines => match codeAt_ (codes, i)
+        105 => flagsTo (codes, wrapAdd (i, 1), Flags on dots loose lines, on)
+        115 => flagsTo (codes, wrapAdd (i, 1), Flags ignore on loose lines, on)
+        120 => flagsTo (codes, wrapAdd (i, 1), Flags ignore dots on lines, on)
+        109 => flagsTo (codes, wrapAdd (i, 1), Flags ignore dots loose on, on)
+        45 => flagsTo (codes, wrapAdd (i, 1), flags, false)
+        _ => flags
+flagsEnd (codes, i) = if isFlagLetter (codeAt_ (codes, i)) => flagsEnd (codes, wrapAdd (i, 1)) else i
+// `(?i)` counts up to the end of the group that it stands in, and `(?i:…)` for what is in it
+readFlagged (codes, so, flags) =
+    from = wrapAdd (so.at, 2)
+    end = flagsEnd (codes, from)
+    new_ = flagsTo (codes, from, flags, true)
+    inside = readAlt (codes, so(at = wrapAdd (end, 1)), new_)
+    if codeAt_ (codes, end) == 41 => inside(rx = Seq so.rx inside.rx) else
+        shut_ = readRepeat (codes, closedGroup (codes, inside))
+        readSeq (codes, shut_(rx = Seq so.rx shut_.rx), flags)
+closedGroup (codes, inside) = if inside.why != "" => inside else if codeAt_ (codes, inside.at) != 41 => reject_ (inside, "end pattern with unmatched parenthesis") else inside(at = wrapAdd (inside.at, 1))
+readPiece (codes, so, flags) =
+    next = so(at = wrapAdd (so.at, 1))
+    match codeAt_ (codes, so.at)
+        40 => readGroup (codes, next, flags)
+        91 => classFrom (codes, next.at) |> \one => next(rx = charsRx (one.spans, flags), at = one.at, why = one.why)
+        46 => match flags
+            Flags _ dots _ _ => next(rx = One_ (if dots => [Span_(low = 0, high = anyMark)] else opposite [single 10]) true)
+        94 => next(rx = Edge_ (if byLines flags => "^" else "A"))
+        36 => next(rx = Edge_ (if byLines flags => "$" else "Z"))
+        92 => readEscape (codes, next, flags)
+        42 => reject_ (next, noTarget)
+        43 => reject_ (next, noTarget)
+        63 => reject_ (next, noTarget)
+        code => next(rx = charsRx ([single code], flags))
+readEscape (codes, so, flags) =
+    code = codeAt_ (codes, so.at)
+    next = so(at = wrapAdd (so.at, 1))
+    if
+        code < 0 => reject_ (so, "end pattern at escape")
+        code == 112 || code == 80 => propertyAt (codes, next.at) |> \one => next(rx = One_ (if code == 80 => opposite one.spans else one.spans) true, at = one.at, why = one.why)
+        !(isEmpty (classOf_ code)) => next(rx = One_ (classOf_ code) true)
+        code == 98 || code == 66 || code == 65 || code == 90 || code == 122 || code == 71 => next(rx = Edge_ (letterOf code))
+        code >= 49 && code <= 57 => next(rx = Same_ (wrapSub (code, 48)))
+        code == 107 && codeAt_ (codes, next.at) == 60 =>
+            name = nameFrom_ (codes, wrapAdd (next.at, 1), 62, [])
+            i = foldList (counting (length next.names), -1, \(found, k) => if (listGet (next.names, k) ?: "") == name => k else found)
+            if i < 0 => reject_ (next, "undefined name <${name}> reference") else next(rx = Same_ (wrapAdd (i, 1)), at = wrapAdd (wrapAdd (next.at, 2), length (codesOf name)))
+        else => escapedLetter (codes, so.at) |> \one => so(rx = charsRx ([single one.code], flags), at = one.at)
+nameFrom_ (codes, i, stop, all) = codeAt_ (codes, i) |> \code => if code < 0 || code == stop => textFrom all else nameFrom_ (codes, wrapAdd (i, 1), stop, listAppend (all, code))
+within_ (codes, so, skip, flags, made) =
+    inside = closedGroup (codes, readAlt (codes, so(at = wrapAdd (so.at, skip)), flags))
+    inside(rx = made inside.rx)
+numbered_ (codes, so, skip, name, flags) = wrapAdd (so.groups, 1) |> \n => within_ (codes, so(groups = n, names = listAppend (so.names, name)), skip, flags, \rx => Group_ n rx)
+readGroup (codes, so, flags) = if codeAt_ (codes, so.at) != 63 => numbered_ (codes, so, 0, "", flags) else
+    code = codeAt_ (codes, wrapAdd (so.at, 1))
+    after_ = codeAt_ (codes, wrapAdd (so.at, 2))
+    match code
+        58 => within_ (codes, so, 2, flags, \rx => rx)
+        61 => within_ (codes, so, 2, flags, \rx => Look rx true true)
+        33 => within_ (codes, so, 2, flags, \rx => Look rx false true)
+        62 => within_ (codes, so, 2, flags, \rx => Atomic rx)
+        35 => so(rx = Blank_, at = wrapAdd (wrapAdd (so.at, 2), wrapAdd (1, length (codesOf (nameFrom_ (codes, wrapAdd (so.at, 2), 41, []))))))
+        60 => if after_ == 61 => within_ (codes, so, 3, flags, \rx => Look rx true false) else if after_ == 33 => within_ (codes, so, 3, flags, \rx => Look rx false false) else nameFrom_ (codes, wrapAdd (so.at, 2), 62, []) |> \name => if name == "" => reject_ (so, "group name is empty") else numbered_ (codes, so, wrapAdd (3, length (codesOf name)), name, flags)
+        _ => reject_ (so, "undefined group option")
+type Times =
+    least : int
+    most : int
+    at : int
+endless_ = 1000000000
+numberAt (codes, i, all) = codeAt_ (codes, i) |> \code => if isDigit_ code => numberAt (codes, wrapAdd (i, 1), wrapAdd (wrapMul (all, 10), wrapSub (code, 48))) else Letter_(code = all, at = i)
+noTimes = Times(least = -1, most = -1, at = 0)
+timesAt (codes, i) = match codeAt_ (codes, i)
+    42 => Times(least = 0, most = endless_, at = wrapAdd (i, 1))
+    43 => Times(least = 1, most = endless_, at = wrapAdd (i, 1))
+    63 => Times(least = 0, most = 1, at = wrapAdd (i, 1))
+    123 =>
+        least = numberAt (codes, wrapAdd (i, 1), 0)
+        hasLeast = least.at > wrapAdd (i, 1)
+        comma = codeAt_ (codes, least.at) == 44
+        most = if comma => numberAt (codes, wrapAdd (least.at, 1), 0) else least
+        hasMost = !comma || most.at > wrapAdd (least.at, 1)
+        if codeAt_ (codes, most.at) != 125 || !hasLeast && !(comma && hasMost) => noTimes else Times(least = least.code, most = if hasMost => most.code else endless_, at = wrapAdd (most.at, 1))
+    _ => noTimes
+// 0 takes as much as it can, 1 as little, and 2 never gives anything back
+readRepeat : (List<int>, Reading_) -> Reading_
+readRepeat (codes, so) = if so.why != "" => so else timesAt (codes, so.at) |> \times => if times.least < 0 => so else
+    code = codeAt_ (codes, times.at)
+    isBraces = codeAt_ (codes, so.at) == 123
+    how = if code == 63 => 1 else if code == 43 && !isBraces => 2 else 0
+    readRepeat (codes, so(rx = Again so.rx times.least times.most how, at = if how == 0 => times.at else wrapAdd (times.at, 1)))
+
+// ---- matching. `spots` holds where each group began and ended, and `k` is the rest of the pattern: -1 says that there is no way on
+type Here =
+    end : int
+    spots : List<int>
+nowhere_ = Here(end = -1, spots = [])
+withSpots (spots, n, from, to) = exchanged (exchanged (spots, wrapMul (n, 2), from), wrapAdd (wrapMul (n, 2), 1), to)
+isWordAt (codes, i) = i >= 0 && isAmong_ (wordly, codeAt_ (codes, i))
+isEdge (kind, codes, i) = match kind
+    "^" => i == 0 || codeAt_ (codes, wrapSub (i, 1)) == 10 && i < length codes
+    "$" => i == length codes || codeAt_ (codes, i) == 10
+    "A" => i == 0
+    "z" => i == length codes
+    "Z" => i == length codes || i == wrapSub (length codes, 1) && codeAt_ (codes, i) == 10
+    "b" => isWordAt (codes, wrapSub (i, 1)) != isWordAt (codes, i)
+    "B" => isWordAt (codes, wrapSub (i, 1)) == isWordAt (codes, i)
+    _ => true
+matchAt : (Rx, List<int>, int, List<int>, (int, List<int>) -> Here) -> Here
+matchAt (rx, codes, i, spots, k) = match rx
+    Blank_ => k (i, spots)
+    One_ spans _ => if i < length codes && isAmong_ (spans, codeAt_ (codes, i)) => k (wrapAdd (i, 1), spots) else nowhere_
+    Seq a b => matchAt (a, codes, i, spots, \(j, more) => matchAt (b, codes, j, more, k))
+    Alt a b => matchAt (a, codes, i, spots, k) |> \one => if one.end >= 0 => one else matchAt (b, codes, i, spots, k)
+    Group_ n inside => matchAt (inside, codes, i, spots, \(j, more) => k (j, withSpots (more, n, i, j)))
+    Again (One_ spans _) least most 0 => givingBack (codes, spots, wrapAdd (i, least), runTo (spans, codes, i, most), k)
+    Again inside least most how => if how == 2 => matchAt (Atomic (Again inside least most 0), codes, i, spots, k) else againAt (inside, codes, i, spots, least, most, how == 1, -1, k)
+    Same_ n =>
+        from = listGet (spots, wrapMul (n, 2)) ?: -1
+        long = wrapSub (listGet (spots, wrapAdd (wrapMul (n, 2), 1)) ?: -1, from)
+        if from >= 0 && foldList (counting long, true, \(yes, j) => yes && codeAt_ (codes, wrapAdd (from, j)) == codeAt_ (codes, wrapAdd (i, j))) => k (wrapAdd (i, long), spots) else nowhere_
+    Edge_ kind => if isEdge (kind, codes, i) => k (i, spots) else nowhere_
+    Atomic inside => matchAt (inside, codes, i, spots, ends_) |> \one => if one.end < 0 => one else k (one.end, one.spots)
+    Look inside isThere isAhead =>
+        one = if isAhead => matchAt (inside, codes, i, spots, ends_) else lookBack (inside, codes, i, i, spots)
+        if (one.end >= 0) != isThere => nowhere_ else k (i, if isThere => one.spots else spots)
+ends_ (i, spots) = Here(end = i, spots = spots)
+lookBack (inside, codes, from, to, spots) = if from < 0 => nowhere_ else matchAt (inside, codes, from, spots, \(j, more) => if j == to => Here(end = j, spots = more) else nowhere_) |> \one => if one.end >= 0 => one else lookBack (inside, codes, wrapSub (from, 1), to, spots)
+// letters of one kind are taken in one go, and given back one by one
+runTo (spans, codes, i, most) = if most > 0 && i < length codes && isAmong_ (spans, codeAt_ (codes, i)) => runTo (spans, codes, wrapAdd (i, 1), wrapSub (most, 1)) else i
+givingBack (codes, spots, least, i, k) = if i < least => nowhere_ else k (i, spots) |> \one => if one.end >= 0 => one else givingBack (codes, spots, least, wrapSub (i, 1), k)
+// a round that takes nothing ends the repeating
+againAt (inside, codes, i, spots, least, most, isLazy, was, k) =
+    onward = \_ => matchAt (inside, codes, i, spots, \(j, more) => againAt (inside, codes, j, more, max 0 (wrapSub (least, 1)), wrapSub (most, 1), isLazy, i, k))
+    if
+        most <= 0 || i == was => k (i, spots)
+        least > 0 => onward 0
+        isLazy => k (i, spots) |> \one => if one.end >= 0 => one else onward 0
+        else => onward 0 |> \one => if one.end >= 0 => one else k (i, spots)
+
+// ---- what jq says about a match
+type Asked =
+    rx : Rx
+    starts : List<Span_>
+    names : List<string>
+    isAll : bool
+    skipsEmpty : bool
+    why : Val
+// the letters that a match can begin with, or none where that is not known
+startsOf rx = match rx
+    One_ spans _ => spans
+    Seq Blank_ b => startsOf b
+    Seq a _ => startsOf a
+    Group_ _ inside => startsOf inside
+    Again inside least _ _ => if least > 0 => startsOf inside else []
+    Alt a b => startsOf a |> \left => startsOf b |> \right => if isEmpty left || isEmpty right => [] else listConcat (left, right)
+    _ => []
+nextStart (starts, codes, i) = if isEmpty starts || i >= length codes || isAmong_ (starts, codeAt_ (codes, i)) => i else nextStart (starts, codes, wrapAdd (i, 1))
+askedBad why = Asked(rx = Blank_, starts = [], names = [], isAll = false, skipsEmpty = false, why = why)
+// a pattern that is given alone may bring its flags with it
+unpacked pattern = match pattern
+    Str _ => Arr [pattern, Null]
+    Arr all => if isEmpty all => wrong "array not a string or array" else pattern
+    _ => wrong "${kindOf_ pattern} not a string or array"
+asked (pattern, how) = if
+    rankOf pattern != 4 => askedBad (Str "${about pattern} is not a string")
+    rankOf how != 4 && rankOf how != 0 => askedBad (Str "${about how} is not a string")
+    foldList (codesOf (textIn how), false, \(bad, code) => bad || !(contains ("gimnpslx", letterOf code))) => askedBad (Str "${textIn how} is not a valid modifier string")
+    else =>
+        has_ = \flag => contains (textIn how, flag)
+        read_ = readAlt (codesOf (textIn pattern), startAt (0, 0, []), Flags (has_ "i") (has_ "p") (has_ "x") false)
+        why = if read_.why != "" => read_.why else if read_.at < length (codesOf (textIn pattern)) => "unmatched close parenthesis" else ""
+        if why != "" => askedBad (Str "Regex failure: ${why}") else Asked(rx = read_.rx, starts = startsOf read_.rx, names = read_.names, isAll = has_ "g", skipsEmpty = has_ "n", why = Null)
+// a pattern that the program wrote down is read once
+readied (name, args) = match args
+    [of, Lit pattern] => foundBy (name, args, of, pattern, Null)
+    [of, Lit pattern, Lit how] => foundBy (name, args, of, pattern, how)
+    _ => Apply name args
+foundBy (name, args, of, pattern, how) = if isText pattern && (name == "test" || name == "match") => Finding (asked (pattern, how)) of (name == "test") else Apply name args
+lookedFor (ask, value, isTest) = if isTest => isFoundIn (value, ask) else matchesIn (value, ask)
+piece_ (codes, from, to) = Str (textFrom (listSlice (codes, from, to)))
+captureOf (codes, spots, name, n) =
+    from = listGet (spots, wrapMul (n, 2)) ?: -1
+    to = listGet (spots, wrapAdd (wrapMul (n, 2), 1)) ?: -1
+    label = Pair(key = "name", value = if name == "" => Null else Str name)
+    Obj (Few (if from < 0 => [Pair(key = "offset", value = whole (-1)), Pair(key = "string", value = Null), Pair(key = "length", value = whole 0), label] else [Pair(key = "offset", value = whole from), Pair(key = "length", value = whole (wrapSub (to, from))), Pair(key = "string", value = piece_ (codes, from, to)), label]))
+// what a match of nothing at all captures is nothing at its own place
+emptyCapture (from, name) = Obj (Few [Pair(key = "offset", value = whole from), Pair(key = "string", value = Str ""), Pair(key = "length", value = whole 0), Pair(key = "name", value = if name == "" => Null else Str name)])
+matchOf (ask, codes, from, one) = Obj (Few [Pair(key = "offset", value = whole from), Pair(key = "length", value = whole (wrapSub (one.end, from))), Pair(key = "string", value = piece_ (codes, from, one.end)), Pair(key = "captures", value = Arr (mapList (counting (length ask.names), \n => if one.end == from => emptyCapture (from, listGet (ask.names, n) ?: "") else captureOf (codes, one.spots, listGet (ask.names, n) ?: "", wrapAdd (n, 1)))))])
+matchesFrom (ask, codes, blank, from, all) = nextStart (ask.starts, codes, from) |> \i => if i > length codes => all else matchAt (ask.rx, codes, i, blank, ends_) |> \one => if
+    one.end < 0 || ask.skipsEmpty && one.end == i => matchesFrom (ask, codes, blank, wrapAdd (i, 1), all)
+    !ask.isAll => [matchOf (ask, codes, i, one)]
+    else => matchesFrom (ask, codes, blank, if one.end == i => wrapAdd (i, 1) else one.end, listAppend (all, matchOf (ask, codes, i, one)))
+searched (value, ask, f) = if rankOf value != 4 => wrong "${about value} cannot be matched, as it is not a string" else if rankOf ask.why != 0 => Oops ask.why else f (codesOf (textIn value), mapList (counting (wrapAdd (2, wrapMul (2, length ask.names))), \_ => -1))
+matched (value, pattern, how) = matchesIn (value, asked (pattern, how))
+matchesIn (value, ask) = searched (value, ask, \(codes, blank) => Arr (matchesFrom (ask, codes, blank, 0, [])))
+foundFrom (ask, codes, blank, from) = nextStart (ask.starts, codes, from) |> \i => if i > length codes => false else matchAt (ask.rx, codes, i, blank, ends_) |> \one => if one.end < 0 || ask.skipsEmpty && one.end == i => foundFrom (ask, codes, blank, wrapAdd (i, 1)) else true
+isFoundIn (value, ask) = searched (value, ask, \(codes, blank) => truth (foundFrom (ask, codes, blank, 0)))
+partIn (value, name) = fieldOf (fieldsIn value, name)
+scannedOne one = itemsIn (partIn (one, "captures")) |> \all => if isEmpty all => partIn (one, "string") else Arr (mapList (all, \part => partIn (part, "string")))
+capturedIn one = Obj (foldList (itemsIn (partIn (one, "captures")), noFields, \(all, part) => if rankOf (partIn (part, "name")) == 0 => all else withField (all, textIn (partIn (part, "name")), partIn (part, "string"))))
+placeIn (one, name) = floorInt (floatOf (partIn (one, name)))
+type Cut_ =
+    all : List<Val>
+    from : int
+cutBy (value, pattern, how) = then_ (matched (value, pattern, added (Str "g", how)), \all =>
+    codes = codesOf (textIn value)
+    end = foldList (itemsIn all, Cut_(all = [], from = 0), \(so, one) => Cut_(all = listAppend (so.all, piece_ (codes, so.from, placeIn (one, "offset"))), from = wrapAdd (placeIn (one, "offset"), placeIn (one, "length"))))
+    Arr (listAppend (end.all, piece_ (codes, end.from, length codes))))
+// each value that `with` gives goes into a result of its own
+putPart (all, i, gap, one) = added (gap, one) |> \piece => (if isOops piece => piece else added (listGet (all, i) ?: Str "", piece)) |> \text => if i < length all => exchanged (all, i, text) else listAppend (all, text)
+replacing (v, pattern, how, with, env, at, s, k) = match matched (v, pattern, how)
+    Oops why => raised (why, s)
+    found =>
+        codes = codesOf (textIn v)
+        replacedFrom (itemsIn found, 0, 0, codes, with, env, [], s, \(all, from, s1) => handAll (if isEmpty all => [v] else mapList (all, \one => then_ (one, \text => added (text, piece_ (codes, from, length codes)))), 0, at, s1, k))
+handAll (all, i, at, s, k) = match listGet (all, i)
+    Error _ => s
+    Success one => give (one, at, s, k) |> \next => if isGo next => handAll (all, wrapAdd (i, 1), at, next, k) else next
+replacedFrom (found, i, from, codes, with, env, all, s, k) = match listGet (found, i)
+    Error _ => k (all, from, s)
+    Success one =>
+        end = eval (with, env, capturedIn one, Off, Go Dry (countOf s), \(value, _, s1) => put (value, s1))
+        news = allOut (outOf end, [])
+        gap = piece_ (codes, from, placeIn (one, "offset"))
+        next = foldList (counting (length news), all, \(so, j) => putPart (so, j, gap, valueAt (news, j)))
+        if !(isGo end) => aside (outOf s, end) else match firstOops next
+            Success (Oops why) => raised (why, s)
+            Success _ => s
+            Error _ => replacedFrom (found, wrapAdd (i, 1), wrapAdd (placeIn (one, "offset"), placeIn (one, "length")), codes, with, env, next, aside (outOf s, end), k)

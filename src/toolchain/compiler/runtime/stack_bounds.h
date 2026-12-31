@@ -1,4 +1,4 @@
-// Where the calling thread's stack begins and ends. POSIX only.
+// Where the calling thread's stack begins and ends. POSIX only, and not under KLEE, which has no such stack.
 //
 // glibc answers this for the main thread by reading /proc/self/maps, which cost
 // a short program a tenth of its whole run, and it was asked by the collector
@@ -7,7 +7,7 @@
 // limit the stack was given.
 #ifndef OSPREY_STACK_BOUNDS_H
 #define OSPREY_STACK_BOUNDS_H
-#if !defined(__wasm__) && !defined(_WIN32)
+#if !defined(__wasm__) && !defined(_WIN32) && !defined(OSP_SYMBOLIC)
 
 #include <pthread.h>
 #include <stdbool.h>
@@ -73,5 +73,5 @@ static inline OspStackBounds stack_bounds_self(void) {
   return bounds;
 }
 
-#endif // !__wasm__ && !_WIN32
+#endif // !__wasm__ && !_WIN32 && !OSP_SYMBOLIC
 #endif

@@ -1,0 +1,11 @@
+--- a/src/toolchain/crates/osprey-types/src/arithmetic/fold_math.lean
++++ b/src/toolchain/crates/osprey-types/src/arithmetic/fold_math.lean
+@@ -25,7 +25,7 @@
+ 
+ /-- Whether `a - b` is an `int`. -/
+ def differenceFits (a b : Int64) : Bool :=
+-  if b < 0 then a <= 9223372036854775807 + b else a >= -9223372036854775808 + b
++  if b < 0 then a <= 9223372036854775807 + b else a >= b
+ 
+ /-- `a - b`; meaningful when `differenceFits`. -/
+ def difference (a b : Int64) : Int64 := a - b

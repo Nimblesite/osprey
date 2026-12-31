@@ -159,24 +159,21 @@ impl Parser<'_> {
             // `-5` matches `-5`, mirroring the Default flavor ([FLAVOR-ML-MATCH]).
             TokKind::Op(op)
                 if op == MINUS_OP
-                    && matches!(self.peek_at(1), TokKind::Int(_) | TokKind::Float(_)) =>
+                    && matches!(
+                        self.peek_at(1),
+                        TokKind::Int(_) | TokKind::IntMinMagnitude | TokKind::Float(_)
+                    ) =>
             {
-                self.advance(); // `-`
-                match self.peek().clone() {
-                    TokKind::Int(n) => {
-                        self.advance();
-                        MlPattern::Int(-n)
-                    }
-                    TokKind::Float(x) => {
-                        self.advance();
-                        MlPattern::Float(-x)
-                    }
-                    _ => MlPattern::Wildcard,
-                }
+                self.negative_pattern()
             }
             TokKind::Int(n) => {
                 self.advance();
                 MlPattern::Int(n)
+            }
+            TokKind::IntMinMagnitude => {
+                self.error(crate::int_out_of_range(crate::I64_MIN_MAGNITUDE));
+                self.advance();
+                MlPattern::Wildcard
             }
             TokKind::Float(x) => {
                 self.advance();
@@ -207,6 +204,19 @@ impl Parser<'_> {
                 MlPattern::Wildcard
             }
         }
+    }
+
+    /// The number after a `-`, with that sign.
+    fn negative_pattern(&mut self) -> MlPattern {
+        self.advance(); // `-`
+        let pattern = match *self.peek() {
+            TokKind::Int(n) => MlPattern::Int(-n),
+            TokKind::IntMinMagnitude => MlPattern::Int(i64::MIN),
+            TokKind::Float(x) => MlPattern::Float(-x),
+            _ => return MlPattern::Wildcard,
+        };
+        self.advance();
+        pattern
     }
 
     /// `[ p, … ]` or `[ p, …, ...rest ]` — a list pattern with fixed-prefix

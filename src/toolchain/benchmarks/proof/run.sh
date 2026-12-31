@@ -14,7 +14,7 @@
 # directory's single `*.lean` when the case is named after its theorem rather
 # than its file. M0's case points at src/osprey/examples/proof/kernel. Directories without
 # an Osprey project (reports/, waiting/, tools/ and mathlib/ whose lakefile.toml marks them as
-# tooling, osprey-proof-coverage/ whose Cargo.toml does, and error-model/ whose
+# tooling, and error-model/ whose
 # probes/run_probes.sh marks it as a verification suite) are not cases and are skipped.
 #
 # Three optional files change a case's command lines:
@@ -347,10 +347,9 @@ prepare() {
   preflight "$1" lean "$2" "${lean_argv[@]}"
 }
 
-# is_tooling <dir> — a Lake project (tools/, mathlib/), a Cargo crate
-# (osprey-proof-coverage/), a suite of compiler probes (error-model/) or the folder of proofs
+# is_tooling <dir> — a Lake project (tools/, mathlib/), a suite of compiler probes (error-model/) or the folder of proofs
 # that wait for code (waiting/) [PROOF-GUARD-WAITING] is not a speed-gate case.
-is_tooling() { [[ ${1:t} == waiting || -f $1/lakefile.toml || -f $1/Cargo.toml || -f $1/probes/run_probes.sh ]] }
+is_tooling() { [[ ${1:t} == waiting || -f $1/lakefile.toml || -f $1/probes/run_probes.sh ]] }
 
 # run_case <dir> — build, preflight, time and record one case: 0 pass, 1 fail.
 # A directory with an Osprey project but no Lean side, or a Lean side but no

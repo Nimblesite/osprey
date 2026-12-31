@@ -203,16 +203,14 @@ test('a step gated on a matrix value runs only in the rows that set it', () => {
   assert.ok(!proof.includes('make'), 'the Lean speed gate row runs no bare make')
   const gates = proof.filter((command) => command.startsWith('make _test_gate_'))
   assert.equal(gates.length, 12, 'each emitted-IR part runs its own gates across all three kernel backends')
-  assert.ok(gates.some((command) => command.startsWith('make _test_gate_arc-ir-lean _audit_')), 'the ARC gate runs with its own audits only')
+  assert.equal(gates.filter((command) => command.split(' ').includes('_test_gate_arc-ir-lean')).length, 1, 'one row runs the ARC gate')
+  assert.ok(!proof.some((command) => /_audit_|--audit|_test_score_tool/.test(command)), 'no row runs a judge of proofs that is deleted')
   const targets = gates.flatMap((command) => command.split(' ').slice(1))
   // The Makefile names every proof target, so this fails on one that no part runs, one that two parts run and one nobody defined.
   const makefile = readFileSync('scripts/make/proof.mk', 'utf8')
   const listed = (name) => makefile.match(new RegExp(`^${name} := (.+)$`, 'm'))[1].split(' ')
-  const defined = [...listed('IR_LEAN_GATES').map((gate) => `_test_gate_${gate}`), ...listed('PROOF_GC_AUDITS'), ...listed('PROOF_MUTANT_TARGETS'), ...listed('PROOF_COMMAND_TESTS')]
-  assert.deepEqual([...targets].sort(), defined.sort(), 'each proof target runs once, and so do the audits, the mutants of the three slowest gates and the test of the compile commands')
-  // The planted fakes are shared out by the script's own parts: each runs once, and none is left out.
-  const parts = readFileSync('scripts/proof/own-check.test.sh', 'utf8').match(/^  ([a-z|]+)\) "\$part" ;;$/m)[1].split('|')
-  assert.deepEqual(proof.filter((command) => command.startsWith('make _test_score_tool')), parts.map((part) => `make _test_score_tool FAKES=${part}`), 'each part of the planted fakes has a row')
+  const defined = [...listed('IR_LEAN_GATES').map((gate) => `_test_gate_${gate}`), ...listed('PROOF_MUTANT_TARGETS'), ...listed('PROOF_COMMAND_TESTS')]
+  assert.deepEqual([...targets].sort(), defined.sort(), 'each proof target runs once, and so do the mutants of the three slowest gates and the test of the compile commands')
 })
 
 test('a step that asks for one part of a matrix names a part that exists', () => {

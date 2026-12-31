@@ -1,0 +1,5 @@
+// [ERR-DEADLINE] a call through a function value whose type holds itself carries `div`
+// [PROBE-EXPECT] reject: deadline
+type Fix = Roll { u: fn(Fix) -> int }
+fn run(f: Fix) -> int = match f { Roll { u } => u(f) }
+print("${await(spawn run(Roll { u: run }))}")

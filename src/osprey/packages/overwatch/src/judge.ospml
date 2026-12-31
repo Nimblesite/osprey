@@ -10,17 +10,30 @@ module Judge
     // is decided.
     NONE = "none"
 
+    (** A verdict, and the tokens that the provider counted for it: those that
+        the model read, and those that it wrote. *)
+    export type Answer =
+        verdict : Types::JudgeVerdict
+        tokensIn : int
+        tokensOut : int
+
     (** Who is asked: a model that answers one question at a time, or nobody.
         `tell` takes a line before each question, and `keep` takes each verdict,
         with its key, as soon as it is there. *)
     export type Asking =
         isAnybody : bool
-        ask : (string) -> Result<Types::JudgeVerdict, string>
+        ask : (string) -> Result<Answer, string>
         tell : (string) -> int
         keep : (string, Types::JudgeVerdict) -> int
 
-    (** A judge that answers with `ask`, and nobody follows it. *)
-    export by ask = Asking(isAnybody = true, ask = ask, tell = \_ => 0, keep = \(_, _) => 0)
+    (** A judge that answers with `ask`, and nobody follows it or counts. *)
+    export by ask =
+        uncounted = \words => match ask words
+            Error msg => Error(message = msg)
+            Success verdict => Success(value = Answer(verdict = verdict, tokensIn = 0, tokensOut = 0))
+        counting uncounted
+
+    counting ask = Asking(isAnybody = true, ask = ask, tell = \_ => 0, keep = \(_, _) => 0)
 
     (** What is listed after the judge had its say, where each function ended,
         and all verdicts so far. *)
@@ -106,9 +119,10 @@ module Judge
         calls = o.calls
         match asking.ask words
             Error msg => Reply(verdict = Types::Unjudged, after = o(calls = calls(failed = satAdd (calls.failed, 1), lastError = msg)))
-            Success verdict =>
-                _ = asking.keep (key, verdict)
-                Reply(verdict = verdict, after = o(verdicts = mapSet (o.verdicts, key, verdict), calls = calls(fresh = satAdd (calls.fresh, 1))))
+            Success said =>
+                _ = asking.keep (key, said.verdict)
+                counted = calls(fresh = satAdd (calls.fresh, 1), tokensIn = satAdd (calls.tokensIn, said.tokensIn), tokensOut = satAdd (calls.tokensOut, said.tokensOut))
+                Reply(verdict = said.verdict, after = o(verdicts = mapSet (o.verdicts, key, said.verdict), calls = counted))
 
     // What the verdict on the question `words` is kept under: the function, the
     // model, and every word it was given.
@@ -184,21 +198,48 @@ Answer with JSON only: {\"reason\": one sentence, \"verdict\": \"overfitted\", \
             work (nobody(isAnybody = false))
         true => match cfg.knobs.judgeCalls <= 0
             true => work (by unasked)
-            false => Provider::during (endpointOf cfg, \line => work (by (\words => putTo (line, words, cfg.knobs))))
+            false => Provider::during (endpointOf cfg, \line => work (counting (\words => putTo (line, words, cfg.knobs))))
 
     unasked _ = Error(message = "no question to the judge is allowed")
 
     putTo (line, words, knobs) = match line
         Error msg => Error(message = msg)
-        Success open => match told (open, words, knobs)
-            Error msg => Error(message = msg)
-            Success reply => readVerdict reply
+        Success open =>
+            way = wayOf (open.to, words, knobs)
+            match Provider::post (open, way.path, way.body)
+                Error msg => Error(message = msg)
+                Success doc => answerIn (doc, way)
 
-    // What the model answers to `words`.
-    told (line, words, knobs) = match line.to.provider
-        "gemini" => textAt (Provider::post (line, "/v1beta/models/${line.to.model}:generateContent", geminiBody words), ["candidates", "0", "content", "parts", "0", "text"])
-        "ollama" => textAt (Provider::post (line, "/api/chat", chatBody (line.to.model, words, ollamaExtras knobs)), ["message", "content"])
-        _ => textAt (Provider::post (line, "/chat/completions", chatBody (line.to.model, words, [])), ["choices", "0", "message", "content"])
+    answerIn (doc, way) = match textAt (doc, way.text)
+        Error msg => Error(message = msg)
+        Success reply => match readVerdict reply
+            Error msg => Error(message = msg)
+            Success verdict => Success(value = Answer(verdict = verdict, tokensIn = countAt (doc, way.tokensIn), tokensOut = countAt (doc, way.tokensOut)))
+
+    // How a provider is asked, and where its answer holds the text and the
+    // counts of tokens. Several counts are added up.
+    type Way =
+        path : string
+        body : Json
+        text : List<string>
+        tokensIn : List<List<string>>
+        tokensOut : List<List<string>>
+
+    USAGE = "usage"
+    GEMINI_USAGE = "usageMetadata"
+
+    wayOf (to : Provider::Endpoint, words, knobs) = match to.provider
+        "gemini" => Way(path = "/v1beta/models/${to.model}:generateContent", body = geminiBody words, text = ["candidates", "0", "content", "parts", "0", "text"], tokensIn = [[GEMINI_USAGE, "promptTokenCount"]], tokensOut = [[GEMINI_USAGE, "candidatesTokenCount"], [GEMINI_USAGE, "thoughtsTokenCount"]])
+        "ollama" => Way(path = "/api/chat", body = chatBody (to.model, words, ollamaExtras knobs), text = ["message", "content"], tokensIn = [["prompt_eval_count"]], tokensOut = [["eval_count"]])
+        _ => Way(path = "/chat/completions", body = chatBody (to.model, words, []), text = ["choices", "0", "message", "content"], tokensIn = [[USAGE, "prompt_tokens"]], tokensOut = [[USAGE, "completion_tokens"]])
+
+    // A count that a provider does not give adds nothing.
+    countAt (doc, paths) = foldList (paths, 0, \(sum, path) => satAdd (sum, countIn (Provider::at (doc, path))))
+
+    countIn found = match found
+        Success (JsonInt n) => n
+        Success _ => 0
+        Error _ => 0
 
     // Without a temperature: models that reason refuse a request that has one.
     chatBody (model, words, more) =
@@ -240,12 +281,10 @@ Answer with JSON only: {\"reason\": one sentence, \"verdict\": \"overfitted\", \
         parts = JsonArray [JsonObject [JsonMember "text" (JsonString words)]]
         JsonObject [JsonMember "contents" (JsonArray [JsonObject [JsonMember "parts" parts]])]
 
-    textAt (answered, path) = match answered
+    textAt (doc, path) = match Provider::at (doc, path)
         Error msg => Error(message = msg)
-        Success doc => match Provider::at (doc, path)
-            Error msg => Error(message = msg)
-            Success (JsonString said) => Success(value = said)
-            Success _ => Error(message = "the judge answered without text")
+        Success (JsonString said) => Success(value = said)
+        Success _ => Error(message = "the judge answered without text")
 
     (** The verdict in `reply`, the text a model answered with. *)
     export readVerdict reply =

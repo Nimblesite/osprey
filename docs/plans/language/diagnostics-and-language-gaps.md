@@ -1,6 +1,6 @@
 # Diagnostics and language gaps
 
-Goal: every compile error lands on the expression that caused it, the checker rejects everything code generation rejects, and the small parser, lexer and collection gaps users hit are closed. This plan orders issues that had no plan; each item is done when its issue's own reproduction passes in every flavor it names and the issue records the commit. Diagnostic wording follows AGENTS.md's rules and [the language server spec](../../specs/tooling/0020-LanguageServerAndEditors.md).
+Goal: every compile error lands on the expression that caused it, the checker rejects everything code generation rejects, and the small parser, lexer and collection gaps users hit are closed. This plan orders issues that had no plan; each item is done when its issue's own reproduction passes in every flavor it names and the issue records the commit. Diagnostic wording follows [the error message rules](../../specs/tooling/ErrorMessages.md) and [the language server spec](../../specs/tooling/0020-LanguageServerAndEditors.md).
 
 ## 1. Errors land on the right line (showstopper)
 
@@ -33,10 +33,6 @@ Goal: every compile error lands on the expression that caused it, the checker re
 
 A program that passes `--check` and then fails in code generation is a false negative ([COMPILER-RED-FAILS]).
 
-- [x] [#916](https://github.com/Nimblesite/osprey/issues/916): every builtin works under another name, as an argument and inside a record or list, in every flavor, with the effects and faults of the direct call (`4ed878c1`, `builtin_names`, `builtin_aliases`).
-- [x] [#933](https://github.com/Nimblesite/osprey/issues/933): `listAppend`, `listPrepend`, `mapSet` and a map literal store a `Result`, as a list literal and `mapList` already do (`results_in_lists`).
-- [x] [#960](https://github.com/Nimblesite/osprey/issues/960): a bare value is refused where the other arguments make a type parameter a `Result`, and wrapped where the type argument is written (`bare_value_at_result_parameter`, `results_in_lists`).
-- [x] [#942](https://github.com/Nimblesite/osprey/issues/942): an empty list or map, or a bare `Error`, under a name is of the type each use gives it, through functions, closures, fields and fibers too [TYPE-GENERICS-EMPTY]. Every flavor but Dart, which has no way to spell a `Success`, runs the tests
 - [ ] [#574](https://github.com/Nimblesite/osprey/issues/574): the editor reports the 15 code-generation rejections the CLI reports.
 - [ ] [#595](https://github.com/Nimblesite/osprey/issues/595): a saturated curried self-call in tail position (`tailed (satSub (n, 1)) acc`) runs as a loop in both flavors, as the tupled form does. Today 3,000,000 steps exhaust the stack.
 - [ ] The LSP flags annotations on recursive functions the compiler needs (`Exhibits::applied`). Not reproduced outside osprey-native: a standalone file and a two-namespace project with the same shape compile with every flagged annotation removed; reduce it from the native project next.

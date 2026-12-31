@@ -108,6 +108,11 @@ Write this into a file that you name with `--config`: a repository's own setting
 
 ## Work on it
 
+- 🧠 Vectors come from an embedding model. ❌ Count or hash words ([OVERWATCH-EMBED](../../../../docs/specs/tooling/Overwatch.md#embed-overwatch-embed))
+- ❌ Look for a function's tests by name, calls or callers, even as a fallback. Delete code that does ([OVERWATCH-NO-NAME-LOOKUP](../../../../docs/specs/tooling/Overwatch.md#never-by-name-overwatch-no-name-lookup))
+- 📏 At most one false report for every ten correct ones, counted on real repositories, never on code written to test it ([OVERWATCH-ACCURACY](../../../../docs/specs/tooling/Overwatch.md#2-how-accurate-it-has-to-be-overwatch-accuracy))
+- 🚧 While it is broken, ❌ tell it to ignore a function of this repository
+
 | Folder | Holds |
 | --- | --- |
 | `src/`, `cli/` | The engine and the program |

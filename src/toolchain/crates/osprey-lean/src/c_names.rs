@@ -3,7 +3,7 @@
 //! so the Rust target's check that no two names meet applies first; this adds
 //! the words C keeps for itself.
 
-use crate::model::{Def, Module, Tail};
+use crate::model::{Def, Module};
 use crate::refusal::{Code, Refusal};
 
 pub(crate) use crate::rust_names::spelled;
@@ -60,25 +60,9 @@ pub(crate) fn check(module: &Module) -> Result<(), Refusal> {
     crate::rust_names::check(module)?;
     module.defs.iter().try_for_each(|def| {
         let mut names: Vec<&str> = def.params.iter().map(|(name, _)| name.as_str()).collect();
-        bound(&def.body, &mut names);
+        crate::rust_names::bound(&def.body, &mut names);
         names.into_iter().try_for_each(|name| holdable(def, name))
     })
-}
-
-/// The names `tail` binds, in every branch.
-fn bound<'a>(tail: &'a Tail, names: &mut Vec<&'a str>) {
-    match tail {
-        Tail::Expr(_) => {}
-        Tail::If(_, yes, no) => {
-            bound(yes, names);
-            bound(no, names);
-        }
-        Tail::Let(name, value, body) => {
-            names.push(name);
-            bound(value, names);
-            bound(body, names);
-        }
-    }
 }
 
 /// A parameter or `let` name stands bare in C: a function name has the prefix.

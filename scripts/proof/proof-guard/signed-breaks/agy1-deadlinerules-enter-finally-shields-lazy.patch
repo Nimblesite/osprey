@@ -1,0 +1,11 @@
+--- a/src/toolchain/compiler/runtime/deadline_rules.lean
++++ b/src/toolchain/compiler/runtime/deadline_rules.lean
+@@ -14,7 +14,7 @@
+ namespace runtime.DeadlineRules
+ 
+ /-- How many `finally` clauses are open once one more begins. -/
+-def shieldsAfterEnter (shields : Int64) : Int64 := shields + 1
++def shieldsAfterEnter (shields : Int64) : Int64 := shields
+ 
+ /-- How many `finally` clauses are open once the innermost ends. -/
+ def shieldsAfterLeave (shields : Int64) : Int64 := shields - 1

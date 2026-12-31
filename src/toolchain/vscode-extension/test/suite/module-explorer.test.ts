@@ -707,9 +707,9 @@ suite("Module Explorer [EDITOR-MODULE-EXPLORER]", () => {
         "a pattern of many stars answers at once, a backwards range drops no other rule, and anchored, unanchored, glob, nested .gitignore, escaped # and .git/info/exclude rules all apply; negated child cannot resurrect ignored parent",
       );
 
-      // Untrusted plainSources also skips gitignored sources, and a `.ts` or `.dart` file that no marker claims.
+      // Untrusted plainSources also skips gitignored sources, and a `.ts`, `.dart` or `.clj` file that no marker claims.
       for (const [name, text] of Object.entries({
-        "ours.ts": "// osprey: flavor=typescript\n", "theirs.ts": "export const x = 1;\n", "theirs.dart": "void main() {}\n",
+        "ours.ts": "// osprey: flavor=typescript\n", "theirs.ts": "export const x = 1;\n", "theirs.dart": "void main() {}\n", "ours.clj": ";; osprey: flavor=clojure\n", "theirs.clj": "(println 1)\n",
       })) {
         fs.mkdirSync(path.join(repo, "sub/kept/src"), { recursive: true });
         fs.writeFileSync(path.join(repo, "sub/kept/src", name), text);
@@ -718,15 +718,13 @@ suite("Module Explorer [EDITOR-MODULE-EXPLORER]", () => {
         "sub/kept/src/main.osp",
         "sub/kept/src/bad.skip.osp",
         "sub/kept/src/keep.skip.osp",
-        "sub/kept/src/ours.ts",
-        "sub/kept/src/theirs.ts",
-        "sub/kept/src/theirs.dart",
+        ...["ours.ts", "theirs.ts", "theirs.dart", "ours.clj", "theirs.clj"].map((name) => `sub/kept/src/${name}`),
         "sub/ignored_here/src/hidden.osp",
       ].map((rel) => vscode.Uri.file(path.join(repo, rel))));
       const sources = await plainSources(path.join(repo, "sub"));
       assert.deepStrictEqual(
         sources.map((file) => path.relative(repo, file).split(path.sep).join("/")),
-        ["sub/kept/src/main.osp", "sub/kept/src/keep.skip.osp", "sub/kept/src/ours.ts"],
+        ["sub/kept/src/main.osp", "sub/kept/src/keep.skip.osp", "sub/kept/src/ours.ts", "sub/kept/src/ours.clj"],
       );
     } finally {
       findStub.restore();

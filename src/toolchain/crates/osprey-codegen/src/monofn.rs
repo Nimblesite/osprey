@@ -82,6 +82,15 @@ pub(crate) fn reaches_itself(cg: &Codegen, name: &str) -> bool {
     false
 }
 
+fn check_arity(name: &str, expected: usize, got: usize) -> Result<()> {
+    if expected == got {
+        return Ok(());
+    }
+    Err(CodegenError::invalid(format!(
+        "`{name}`: expected {expected} argument(s), got {got}"
+    )))
+}
+
 /// Specialise `name` for this call site's argument types: emit the
 /// instantiation if it is new, then call it.
 pub(crate) fn specialize(
@@ -90,14 +99,9 @@ pub(crate) fn specialize(
     parameters: &[Parameter],
     body: &Expr,
     args: &[&Expr],
+    last: bool,
 ) -> Result<Value> {
-    if parameters.len() != args.len() {
-        return Err(CodegenError::invalid(format!(
-            "`{name}`: expected {} argument(s), got {}",
-            parameters.len(),
-            args.len()
-        )));
-    }
+    check_arity(name, parameters.len(), args.len())?;
     // Caller expressions keep the caller's types: an argument that is itself a
     // call of `name` selects its own instantiation ([TYPE-GENERICS-APPLY]).
     let values = cg.with_caller_types(|cg| {
@@ -109,30 +113,29 @@ pub(crate) fn specialize(
             })
             .collect::<Result<Vec<_>>>()
     })?;
-    specialize_values(cg, name, parameters, body, values)
+    specialize_values(cg, name, parameters, body, values, last)
 }
 
 /// Reuse an instantiation after the caller has normalized its argument values.
+/// `last` says that a timed worker may answer with its value [ERR-DEADLINE].
 pub(crate) fn specialize_values(
     cg: &mut Codegen,
     name: &str,
     parameters: &[Parameter],
     body: &Expr,
     values: Vec<Value>,
+    last: bool,
 ) -> Result<Value> {
     let values = crate::anybox::erased_arguments(cg, parameters, values)?;
     let values = arguments::at_declared(cg, name, values)?;
     let values = arguments::kept_values(cg, name, values);
-    let key = format!(
-        "{}{}",
-        instantiation_key(name, &values),
-        declared_spelling(cg, name)
-    );
+    let key = instantiation_key(name, &values) + &declared_spelling(cg, name);
     let known = cg.monofns.get(&key).cloned();
     let target = match known {
         Some(existing) => existing,
         None => emit(cg, name, key, parameters, body, &values)?,
     };
+    crate::effects::pass_answer(cg, name, last);
     call(cg, &target, values)
 }
 
@@ -428,6 +431,7 @@ fn lower_body(
     // and the read after the `handle` sees the initial value
     // ([EFFECTS-HANDLER-STATE]).
     cg.cell_vars = crate::effects::captured_mut_vars(body);
+    crate::effects::ask_in(cg, name);
     let tco_in = crate::tco::SelfTcoInput {
         name,
         parameters,
@@ -446,12 +450,10 @@ fn lower_body(
         },
     )? {
         crate::tco::SelfTcoOutcome::FastSpan(val) => return Ok(val.unwrap_or_else(Value::unit)),
-        crate::tco::SelfTcoOutcome::NotTco if crate::effects::fn_needs_deadline_poll(cg, name) => {
-            crate::effects::emit_deadline_poll(cg);
-        }
-        _ => {}
+        crate::tco::SelfTcoOutcome::NotTco => crate::effects::poll_on_entry(cg, name),
+        crate::tco::SelfTcoOutcome::Standard => {}
     }
-    cg.tail.position = true;
+    cg.tail.position = crate::tco::TailPosition::body(cg);
     let result = crate::closure::lower_fn_body(cg, body, Some(sig));
     cg.tail = crate::tco::TailState::default();
     result

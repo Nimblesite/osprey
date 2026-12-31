@@ -1,8 +1,8 @@
 /- ⚠️⚠️⚠️ FOR EXPLANATORY VALUE ONLY - CODE NOT CORRECT BY CONSTRUCTION ⚠️⚠️⚠️
 
    Nothing in this file counts as a proof of Osprey, and nothing may cite it as one.
-   Why not yet: a theorem counts only when the score tool passes it and two agents have signed it, and none here is signed
-   ([PROOF-GUARD-SIGNED]). `proof-coverage kinds` says for each theorem what is missing. -/
+   Why not yet: a theorem counts only when MutantKit passes it and two agents have signed it, and none here is signed
+   ([PROOF-GUARD-SIGNED]). -/
 /- [IR-LEAN-LEAF] Running a function that calls nothing, as each decision rule of
    the C runtime does, and the rules that step through its code one instruction
    at a time. A register may hold a word that still names a theorem's own
@@ -72,6 +72,16 @@ theorem step_leaves {instr : Instr} {r : Except Fault Val} {v : Val} (computes :
     (answers : execPure env instr = bound env dst r) (leaves : Leaves r v) :
     execBody callFn fuel (instr :: rest) env st = execBody callFn fuel rest ((dst, v) :: env) st :=
   step_val computes (answers.trans (by cases leaves <;> rfl))
+
+/-- An instruction that reads or writes memory, or calls, once the proof says what it does. -/
+theorem step_ran {instr : Instr} {env' : Env} {st' : St} (ran : execInstr callFn fuel env instr st = .ok (env', st')) :
+    execBody callFn fuel (instr :: rest) env st = execBody callFn fuel rest env' st' := by
+  have opened : execBody callFn fuel (instr :: rest) env st = (settledWhen instr.changesState (execInstr callFn fuel env instr) >>= fun env =>
+    forcePrefix 1 env fun env => execBody callFn fuel rest env) st := rfl
+  rw [opened, settledWhen_eq]
+  dsimp only [Bind.bind]
+  rw [ran]
+  exact congrFun (forcePrefix_eq 1 env' fun env => execBody callFn fuel rest env) st'
 
 theorem step_const {x : Int} :
     execBody callFn fuel (.const dst x :: rest) env st = execBody callFn fuel rest ((dst, .int x) :: env) st :=
@@ -180,7 +190,8 @@ private partial def stepAll (given : List Lean.Term) : TacticM Unit := do
   let answer :: given := given | throwError "run_leaf: no answer given for {instr}"
   evalTactic (← `(tactic| first
     | refine Eq.trans (step_leaves rfl rfl (Leaves.of_eq $answer)) ?_
-    | refine Eq.trans (step_leaves rfl rfl $answer) ?_))
+    | refine Eq.trans (step_leaves rfl rfl $answer) ?_
+    | refine Eq.trans (step_ran $answer) ?_))
   stepAll given
 
 open Lean Elab Tactic in

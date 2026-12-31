@@ -14,6 +14,7 @@
 #include <time.h>
 #include <unistd.h>
 
+#include "io_error.h"
 #include "test_system_shared.h"
 
 extern int64_t spawn_process_with_handler(const char *command,
@@ -90,30 +91,34 @@ static void test_kill_ends_a_grandchild_inside_the_timeout(void) {
 
 // [BUILTIN-PROCESS-STATUS] (#788): normal exit codes (including 139) stay
 // non-negative and signal deaths report -N, so faults, external SIGKILL,
-// killProcess (-9) and normal exit codes never collide.
+// killProcess (-9), normal exit codes and a dead handle never collide (#990).
+static const struct {
+  const char *cmd;
+  int64_t expected;
+} STATUS_CASES[] = {
+    {"exit 0", 0},
+    {"exit 1", 1},
+    {"exit 139", 139},
+    {"kill -1 $$", -SIGHUP},
+    {"kill -11 $$", -SIGSEGV},
+    {"kill -6 $$", -SIGABRT},
+    {"kill -9 $$", -SIGKILL},
+    {"kill -15 $$", -SIGTERM},
+};
+
 static void test_signal_and_exit_codes_never_collide(void) {
-  static const struct {
-    const char *cmd;
-    int64_t expected;
-  } cases[] = {
-      {"exit 0", 0},
-      {"exit 1", 1},
-      {"exit 139", 139},
-      {"kill -11 $$", -SIGSEGV},
-      {"kill -6 $$", -SIGABRT},
-      {"kill -9 $$", -SIGKILL},
-      {"kill -15 $$", -SIGTERM},
-  };
-  for (size_t i = 0; i < sizeof cases / sizeof cases[0]; i++) {
+  for (size_t i = 0; i < sizeof STATUS_CASES / sizeof STATUS_CASES[0]; i++) {
+    int64_t expected = STATUS_CASES[i].expected;
     capture_reset();
-    int64_t id = spawn_process_with_handler(cases[i].cmd, capture_handler);
+    int64_t id = spawn_process_with_handler(STATUS_CASES[i].cmd, capture_handler);
     assert(id > 0);
-    assert(await_process(id) == cases[i].expected);
+    assert(await_process(id) == expected);
     pthread_mutex_lock(&g_capture.mutex);
-    assert(g_capture.exit_events == 1 && g_capture.exit_code == cases[i].expected);
+    assert(g_capture.exit_events == 1 && g_capture.exit_code == expected);
     pthread_mutex_unlock(&g_capture.mutex);
     cleanup_process(id);
-    assert(await_process(id) == -1 && "released handle still reports -1");
+    assert(await_process(id) == OSP_NO_STATUS && "a released handle has no status");
+    assert(strstr(osp_io_error(), "no such handle") && "and the reason says so");
   }
 }
 
@@ -191,7 +196,7 @@ static void test_release_while_running_ends_the_tree(void) {
   pthread_mutex_unlock(&g_capture.mutex);
   sleep_ms(200);
   assert(g_capture.exit_events == events && "no event after the release");
-  assert(kill_process(id) == -1 && await_process(id) == -1);
+  assert(kill_process(id) == -1 && await_process(id) == OSP_NO_STATUS);
   cleanup_process(id);
 }
 
@@ -233,7 +238,7 @@ static void test_awaits_join_the_monitor_once(void) {
       assert(pthread_join(threads[t], NULL) == 0);
       assert(slots[t][1] == 7 || (round == 1 && (slots[t][1] == -9 || slots[t][1] == -1)));
     }
-    assert(await_process(id) == (round == 0 ? 7 : -1));
+    assert(await_process(id) == (round == 0 ? 7 : OSP_NO_STATUS));
     cleanup_process(id);
     cleanup_process(id);
   }

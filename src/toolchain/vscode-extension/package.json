@@ -1204,7 +1204,7 @@
     "serialize-javascript": "^7.1.4",
     "@azure/msal-node": "^7.1.0",
     "mocha": "$mocha",
-    "glob": "^14.0.2",
-    "minimatch": "^11.0.1"
+    "glob": "^15.0.5",
+    "minimatch": "^11.0.25"
   }
 }

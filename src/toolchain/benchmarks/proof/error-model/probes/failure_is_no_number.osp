@@ -1,0 +1,16 @@
+// [FAILURE-EXPLICIT] [ERR-RESULT] [BUILTIN-JSON] [BUILTIN-WEBSOCKET] [FFI-TLS-CLIENT]: a failure is an `Error`, never a
+// number that reads as an answer. Closing a handle twice does nothing, so that is a success.
+// [PROBE-EXPECT] run: Error\nError\nError\nError\nSuccess(0)\nError\nError\nError\nError\nError\nError\nError\nError
+// [PROBE-EXPECT-WASM32] reject: target `wasm32` does not support HTTP builtin `httpResponseStatus`
+fn show(r) = match r {
+    Success { value } => "Success(${value})"
+    Error { message: _ } => "Error"
+}
+fn freed() = match jsonParse("[1,2]") {
+    Success { value } => {
+        let _gone = show(jsonFree(value))
+        show(jsonLength(value, ""))
+    }
+    Error { message } => message
+}
+print("${freed()}\n${show(httpResponseStatus(99))}\n${show(websocketConnect("ws://127.0.0.1:1/"))}\n${show(websocketSend(99, "x"))}\n${show(websocketClose(99))}\n${show(websocketCreateServer(-1, "127.0.0.1", "/"))}\n${show(websocketServerListen(99))}\n${show(websocketServerBroadcast(99, "x"))}\n${show(tlsConnect("127.0.0.1", 1, 500))}\n${show(tlsSendHex(99, "00"))}\n${show(tlsStatus(99))}\n${show(tlsClose(99))}\n${show(fileServerStop(1))}")

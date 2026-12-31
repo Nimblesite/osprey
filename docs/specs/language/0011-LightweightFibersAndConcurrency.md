@@ -25,13 +25,13 @@ that computation finishes and returns its `T` value. `Fiber<T>` has no public
 record constructor; `spawn` is the construction operation.
 
 ```osprey
-fn work(value: int) -> int = satAdd(value, 1)
+fn work(value) = satAdd(value, 1)
 
 let task = spawn work(41)
 let answer = await(task)
 ```
 
-```osprey-ml
+```osprey-ml warns=redundant-annotation
 work : int -> int
 work value = satAdd value 1
 
@@ -66,7 +66,7 @@ A function carries `div` when the checker cannot establish termination of a loop
 - `d: int` is a budget in milliseconds from spawn (e.g. `spawn(deadline: 50) e`). The caller evaluates `d` once before scheduling the body; the runtime samples `now` from the monotonic millisecond clock and stores `satAdd(now, d)`, with nonpositive budgets (`d <= 0`) expiring at the first poll.
 - `DeadlineExceeded` is an ordinary prelude type with one payload-free constructor (`type DeadlineExceeded = DeadlineExceeded`). A timed worker using `try` returns `Fiber<Result<Result<T, ArithFault>, DeadlineExceeded>>`.
 - `DaemonToken` is an opaque prelude type supplied only through an optional parameter `main(daemon: DaemonToken)`. Code may forward the token to helpers and cannot construct one. A daemon awaits to `T` and never expires.
-- A timed fiber polls a monotonic clock at `div` loop back-edges, calls and result commit. At or after expiry the sealed deadline abort runs pending `finally` clauses, bypasses any inner `try`, and ends the fiber. A result committed before expiry survives cleanup. A body that a `control once` handler suspends runs for the fiber that entered the `handle` and has its deadline. A running `finally` has none ([CANCEL-FINALLY](0036-StructuredConcurrency.md#finalizers--cancel-finally)).
+- A timed fiber polls a monotonic clock at `div` loop back-edges, calls and result commit. At or after expiry the sealed deadline abort runs pending `finally` clauses, bypasses any inner `try`, and ends the fiber. A result is committed when it is ready, before the `finally` clauses that follow it, also in a function or function value that the worker calls last, in a `return` clause and in the arm of an abort. The body under a `control once` handler is not the last work: the arm that resumed it goes on after it. A result committed before expiry survives cleanup. A body that a `control once` handler suspends runs for the fiber that entered the `handle` and has its deadline. A running `finally` has none ([CANCEL-FINALLY](0036-StructuredConcurrency.md#finalizers--cancel-finally)).
 - Blocking Osprey primitives wake at the deadline. Opaque C calls that cannot be interrupted are outside the wall-clock bound.
 - Resuming a continuation spends the fiber's poll budget and requires time strictly before its deadline. Future cloning follows the same rule and cleanup releases each copy once ([MULTI-DEFERRED](0017-AlgebraicEffects.md#multiplicity--multi-axis)).
 - Handler arms, `finally`, C callbacks and GPU kernels reject `div`. The resumed body's `div` belongs to the `handle` expression.
@@ -107,16 +107,16 @@ The checker establishes termination of recursion by structural descent on one fi
 - A `div` function stays legal outside a boundary. Calling it from a handler arm, `finally`, a C callback or a GPU kernel is a compile error, and a function with a written row must list `div` ([`div_rejected_in_arms_finally_callbacks.ospo`](../../../src/osprey/examples/failscompilation/div_rejected_in_arms_finally_callbacks.ospo)).
 
 ```osprey
-fn size(items: List<int>) -> int = match items {   // accepted: total
+fn size(items: List<int>) = match items {          // accepted: total
     [] => 0
     [_, ...rest] => wrapAdd(1, size(rest))
 }
 fn spin(n: int) -> int = spin(n)                    // div: whole parameter
-fn countdown(n: int) -> int = match n {             // div: equality guard only
+fn countdown(n) = match n {                         // div: equality guard only
     0 => 0
     _ => countdown(n - 1)
 }
-fn countUp(i: int, n: int) -> int = match i < n {   // accepted: bounded ascent
+fn countUp(i, n) = match i < n {                    // accepted: bounded ascent
     true => countUp(i + 1, n)
     false => i
 }
@@ -182,7 +182,7 @@ The rule is the same in every memory backend and on every target:
 
 A handle's finalizer runs inside the memory backend, which may hold its heap lock or have stopped every other thread. Running arbitrary cleanup there deadlocks or corrupts state, so a finalizer must not take locks or allocate and must hand its work to an ordinary thread ([Boehm, "Destructors, Finalizers, and Synchronization", POPL 2003](https://www.hboehm.info/popl03/web)). The finalizer therefore only pushes the fiber onto a lock-free list, a Treiber stack ([Treiber, IBM RJ 5118, 1986](https://dominoweb.draco.res.ibm.com/reports/rj5118.pdf)) whose single consumer takes the whole list at once, so no pop can meet a recycled node. The runtime drops those holds outside the collector, at the next `spawn` and at the end of `main`.
 
-**The holder count is tested only.** Nothing is shown in Lean about `held_init`, `held_hold` and `held_release`. What is still to do is in [the plan](../../plans/safety/memory-safety-and-compile-time-ownership.md).
+**The holder count is tested only.** [`EmittedFiberLifetime.lean`](../../../src/toolchain/benchmarks/proof/tools/EmittedFiberLifetime.lean) (`make _test_gate_fiber-ir-lean`) says what the compiled `held_init` makes of a new object, and what any calls of the compiled `held_hold` and `held_release` do to it, one after another and in any order. `scripts/proof/fiber-breaks/breaks.txt` lists the broken versions of the C that it fails on. It does not count ([PROOF-GUARD-SIGNED](../tooling/ProofGuard.md#two-signatures-proof-guard-signed)), and it says nothing of who calls or of threads. What is still to do is in [the plan](../../plans/safety/memory-safety-and-compile-time-ownership.md).
 
 The C runtime's suites check it: `fiber_runtime_tests` (gc, also under AddressSanitizer with leak detection on Linux) spawns, awaits and drops 50,000 fibers and requires under 8 bytes left per fiber, and runs a fiber whose every other holder lets go while it runs; `memory_ownership_tests` requires a fiber or channel handle's finalizer to run exactly once, at the free by the last of up to seven sharers, and never with nothing registered; the GC and ARC suites check the subtype dispatch. `finished_fibers_are_reclaimed_in_every_backend` runs 1.2 million fibers end to end.
 
@@ -251,6 +251,12 @@ A wait that no queued fiber can satisfy could only be woken by another thread, a
 the number of buffered values. A zero, negative or unallocatable capacity is a
 `Error` with the message `Channel capacity must be positive and fit in memory`;
 the runtime does not implement rendezvous channels, and it never aborts.
+
+```osprey
+Channel(capacity: int) -> Result<Channel<T>, string>
+send(channel: Channel<T>, value: T) -> Unit
+recv(channel: Channel<T>) -> T
+```
 
 | Operation | Type | Behavior |
 | --- | --- | --- |
@@ -329,6 +335,15 @@ match Channel 3
 
 ## Yield and completion [CONCURRENCY-YIELD]
 
+```osprey
+await(fiber: Fiber<T>) -> T
+yield() -> Unit
+fiber_yield(value: int) -> int
+fiberDone(fiber: Fiber<T>) -> int
+sleep(milliseconds: int) -> Unit
+spawnDaemon(daemon: DaemonToken) -> Unit
+```
+
 `yield value` evaluates `value`, offers the current pthread's remaining time
 slice to the scheduler, and returns the same value with the same type. Bare
 `yield` returns `Unit`. In deterministic mode the scheduler hand-off is skipped,
@@ -336,8 +351,9 @@ but the value is still returned. The legacy `fiber_yield(int) -> int` built-in
 uses the same runtime operation.
 
 `fiberDone(fiber: Fiber<T>) -> int` is a non-blocking completion probe. It
-returns `1` after completion, `0` while a normal threaded fiber is running, and
-the native runtime returns `-1` for an invalid handle.
+returns `1` after completion and `0` while a normal threaded fiber is running. A
+value of type `Fiber<T>` always holds a fiber, so no program sees the `-1` that
+the C function answers for a handle that holds none.
 
 ## Deterministic execution [CONCURRENCY-DETERMINISTIC]
 

@@ -94,7 +94,7 @@ module Server_tests
     editorAt root = Lsp::newSession (root, Fixtures::settings (), Fixtures::quietly)
 
     // The session of an editor that has sent `initialize`.
-    introduced () = (ask (editorAt ".", "initialize", "{\"rootUri\":\"file:///work/shop\"}")).session
+    introduced () = (ask (editorAt ".", "initialize", "{\"rootUri\":\"${Wire::pathToFileUri (Fixtures::bare [])}\"}")).session
 
     agentAt root = Mcp::newSession (root, Fixtures::settings (), Fixtures::quietly)
 
@@ -366,6 +366,7 @@ module Server_tests
             // The next message is answered as if nothing had been.
             expect (Checks::at ((agent (fromAgent.session, "ping", "{}")).reply, "result"), "{}")
             expect (Checks::at (only (ask (fromEditor.session, "shutdown", "null")), "error.code"), "null"))
+        Fixtures::discard editor.root
 
     codeOf turn = Checks::at (only turn, "error.code")
 
@@ -428,3 +429,4 @@ module Server_tests
         expect (Checks::at (only (Lsp::dispatch (editor, "{not json")), "error.code"), "${Rpc::PARSE_ERROR}")
         expect (Checks::at (only (ask (editor, "textDocument/none", "{}")), "error.code"), "${Rpc::NO_SUCH_METHOD}")
         expect (listLength (notice (editor, "$/cancelRequest", "{}")).outgoing, 0)
+        Fixtures::discard editor.root

@@ -237,21 +237,6 @@ pub(crate) fn make_result_if_err_because(
     make_result(cg, value, inner, &disc, &errmsg)
 }
 
-/// `Result<int, _>` from a C `i64` whose negative values signal failure — the
-/// uniform convention of the file/process/HTTP/JSON runtime (a negative handle,
-/// byte count, status or process id is Error). The success value carried is the
-/// result itself; `msg` is a static fallback message and `reason` the runtime
-/// one the call recorded, which wins when present.
-pub(crate) fn result_from_i64(
-    cg: &mut Codegen,
-    result: &str,
-    msg: Option<&str>,
-    reason: Option<&str>,
-) -> Result<Value> {
-    let failed = format!("icmp slt i64 {result}, 0");
-    result_unless(cg, result, LType::I64, &failed, msg, reason)
-}
-
 /// A `Result` over the C word `operand` of type `ty`: Error when the IR
 /// predicate `failed` holds, carrying `msg` unless the runtime's `reason` wins.
 pub(crate) fn result_unless(

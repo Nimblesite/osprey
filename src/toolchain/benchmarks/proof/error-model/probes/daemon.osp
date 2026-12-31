@@ -1,0 +1,7 @@
+// [ERR-DEADLINE] a daemon awaits to `T`
+// [PROBE-EXPECT] run: 42
+fn steps(n, m) -> int = match n {
+    0 => m
+    _ => steps(wrapSub(n, 1), m)
+}
+fn main(daemon: DaemonToken) = print("${await(spawnDaemon(daemon) steps(5, 42))}")

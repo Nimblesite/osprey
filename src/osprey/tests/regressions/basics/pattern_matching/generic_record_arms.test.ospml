@@ -1,0 +1,103 @@
+// [PATTERN-STRUCTURAL] [PATTERN-NESTED] [TYPE-GENERICS-DECL] A match takes a generic record apart at the width of its own instance (#1014, #1015).
+
+(** A record whose second field stands behind a value of any width. *)
+type Slot T =
+    value : T
+    open : bool
+
+(** Two type parameters, and a generic record inside a generic record. *)
+type Pair A B =
+    left : A
+    inner : Slot B
+
+(** Arms by field name alone. *)
+byField : Slot int -> string
+byField s = match s
+    { value = 1, .. } => "one"
+    { open = true, .. } => "open"
+    { value, open = _ } => "shut ${value}"
+
+(** Arms by constructor and by field name. *)
+mixed : Slot int -> string
+mixed s = match s
+    Slot (value = 1, open = _) => "one"
+    { open = true, .. } => "open"
+    Slot (value = value, open = false) => "shut ${value}"
+
+(** A one-bit value: the field behind it lies closer than behind a word. *)
+flag : Slot bool -> string
+flag s = match s
+    Slot (value = true, open = true) => "both"
+    Slot (value = _, open = true) => "open"
+    Slot (value = value, open = false) => "shut ${value}"
+
+(** The same record, bound whole. *)
+flagWhole : Slot bool -> string
+flagWhole s = match s
+    Slot (value = value, open = open) => "${value} ${open}"
+
+(** The same record by field name. *)
+flagByField : Slot bool -> string
+flagByField s = match s
+    { value = true, .. } => "yes"
+    { value, open } => "${value} ${open}"
+
+(** A text value. *)
+word : Slot string -> string
+word s = match s
+    { value = "a", .. } => "first"
+    Slot (value = _, open = true) => "open"
+    { value, .. } => "shut ${value}"
+
+(** A generic record inside a Result. *)
+found : Result (Slot int) string -> string
+found r = match r
+    Success (value = Slot (value = 1, open = _)) => "one"
+    Success (value = { open = true, .. }) => "open"
+    Success (value = Slot (value = value, open = false)) => "shut ${value}"
+    Error (message = message) => message
+
+(** Both kinds of arm, one generic record deeper. *)
+deep : Pair string bool -> string
+deep p = match p
+    Pair (left = "a", inner = Slot (value = true, open = open)) => "a, true, ${open}"
+    { inner = { open = true, .. }, left } => "${left}, open"
+    Pair (left = left, inner = { value, .. }) => "${left}, shut, ${value}"
+
+(** A function of any instance. *)
+isOpen<T> : Slot T -> string
+isOpen s = match s
+    Slot (value = _, open = true) => "open"
+    { open = _, .. } => "shut"
+
+test "arms by field name select in a generic record" (\() =>
+    expect (byField (Slot (value = 1, open = true)), "one")
+    expect (byField (Slot (value = 2, open = true)), "open")
+    expect (byField (Slot (value = 3, open = false)), "shut 3"))
+test "both kinds of arm select in one match" (\() =>
+    expect (mixed (Slot (value = 1, open = true)), "one")
+    expect (mixed (Slot (value = 2, open = true)), "open")
+    expect (mixed (Slot (value = 3, open = false)), "shut 3"))
+test "a field behind a one-bit value is read in its place" (\() =>
+    expect (flag (Slot (value = true, open = true)), "both")
+    expect (flag (Slot (value = false, open = true)), "open")
+    expect (flag (Slot (value = true, open = false)), "shut true")
+    expect (flag (Slot (value = false, open = false)), "shut false")
+    expect (flagWhole (Slot (value = true, open = false)), "true false")
+    expect (flagWhole (Slot (value = false, open = true)), "false true")
+    expect (flagByField (Slot (value = true, open = false)), "yes")
+    expect (flagByField (Slot (value = false, open = true)), "false true"))
+test "a text value, a Result and a record inside select too" (\() =>
+    expect (word (Slot (value = "a", open = false)), "first")
+    expect (word (Slot (value = "b", open = true)), "open")
+    expect (word (Slot (value = "c", open = false)), "shut c")
+    expect (found (Success (value = Slot (value = 1, open = true))), "one")
+    expect (found (Success (value = Slot (value = 2, open = true))), "open")
+    expect (found (Success (value = Slot (value = 3, open = false))), "shut 3")
+    expect (found (Error (message = "none")), "none")
+    expect (deep (Pair (left = "a", inner = Slot (value = true, open = false))), "a, true, false")
+    expect (deep (Pair (left = "b", inner = Slot (value = true, open = true))), "b, open")
+    expect (deep (Pair (left = "c", inner = Slot (value = false, open = false))), "c, shut, false"))
+test "one function matches every instance" (\() =>
+    expect ([isOpen (Slot (value = true, open = true)), isOpen (Slot (value = false, open = false))], ["open", "shut"])
+    expect ([isOpen (Slot (value = 1.5, open = true)), isOpen (Slot (value = "x", open = false))], ["open", "shut"]))

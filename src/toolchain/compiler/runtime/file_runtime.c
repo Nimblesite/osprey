@@ -94,6 +94,15 @@ void osp_io_error_text(const char *op, const char *subject, const char *reason) 
   io_error_present = 1;
 }
 
+int64_t osp_io_error_code(const char *op, const char *subject, const char *const *reasons, size_t count,
+                          int64_t status) {
+  if (status < 0) {
+    size_t number = (size_t)0 - (size_t)status;
+    osp_io_error_text(op, subject, number <= count ? reasons[number - 1] : "unspecified failure");
+  }
+  return status;
+}
+
 void osp_io_error_set(const char *op, const char *subject, int err) {
   char reason[OSP_IO_REASON_MAX];
   if (err != 0) {

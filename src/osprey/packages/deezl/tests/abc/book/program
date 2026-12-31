@@ -1,0 +1,26 @@
+% two halves of a line, comments, words, chords and fields that make no sound
+
+X:12
+T:First Name
+T:Second Name
+C:Trad.
+R:reel
+Z:no one
+M:C|
+L:1/8
+Q:"Lively" 1/2=100
+K:Edor % sharps
+"Em"E2BE "D"dEBE|\
+E2BE AFDF|
+w: these words are not sung
+W:nor these
+(EF) G2 !p!A2 y B2|[I:setting 3]e2 $ d2 "^slow"B4|]
+
+This is prose between two tunes.
+
+X:13
+T:Høstens Vals
+M:3/4
+K:Dm
+%%MIDI program 40
+D2F2A2|d6|]

@@ -1,0 +1,7 @@
+// two forms with one name would be one relation
+row = syntax "row"
+word_ = token "word" [some (between "a" "z")]
+it = [
+    is program "rows" [some row] "{row:, }",
+    is row "short" [word_] "short {word}",
+    is row "short" ["long", word_] "long {word}"]

@@ -1,0 +1,4 @@
+// [MULTI-DEFERRED]
+// [PROBE-EXPECT] reject: many
+effect Pick { control many pick: fn() -> bool }
+print("x")

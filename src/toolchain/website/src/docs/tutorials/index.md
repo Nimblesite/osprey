@@ -1,6 +1,6 @@
 ---
 layout: page
-title: "Osprey tutorials"
+title: "Osprey tutorials: learn to program in Osprey"
 description: "Learn Osprey by building: a first native app, effects for I/O, static types in Python flavor, Express in TypeScript flavor, UI tests by label and CPU profiling."
 permalink: /docs/tutorials/
 tags: [tutorials, video]

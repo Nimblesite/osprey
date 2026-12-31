@@ -114,6 +114,28 @@ function matchIntegerCase() {
   ]);
 }
 
+/** [PATTERN-LITERAL-SIGN] A `case` names a `kind`, never a number, so the twin compares the signed literals. */
+function signedInt(n) {
+  if (n === -9223372036854775808) {
+    return "least";
+  }
+  if (n === 9223372036854775807) {
+    return "most";
+  }
+  if (n === -1) {
+    return "minus one";
+  }
+  return n === 1 ? "one" : "other";
+}
+
+function signedCase() {
+  return checkAll("signed literal patterns", [
+    signedInt(-9223372036854775808) === "least", signedInt(-9223372036854775807) === "other",
+    signedInt(9223372036854775807) === "most", signedInt(9223372036854775806) === "other",
+    signedInt(-1) === "minus one", signedInt(1) === "one", signedInt(0) === "other",
+  ]);
+}
+
 // The shape of each `{ name, work }` registration below.
 // Register the literal-match tour scenario.
 test("literal matching retains every printed arm", matchTourCase);
@@ -459,3 +481,5 @@ function orBindingCase() {
 }
 
 test("or-pattern bindings follow order, scope and closures", orBindingCase);
+
+test("signed literals match their own number and never its positive twin", signedCase);

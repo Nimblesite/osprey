@@ -83,8 +83,7 @@ Under compile-time ownership
 ([MEM-OWNERSHIP-STATIC](#compile-time-ownership-mem-ownership-static)) this
 runtime co-ownership is replaced: ownership transfers to exactly one side and
 a second `await` of a managed result is refused
-([MEM-OWNERSHIP-STATIC-FIBERS]). The checking mode doesn't enforce the
-`await` rule yet.
+([MEM-OWNERSHIP-STATIC-FIBERS]).
 
 ## Values on Several Cores [MEM-MULTICORE]
 
@@ -131,7 +130,7 @@ The tracing backend keeps a block in one of two places, chosen by its size.
 - **Allocation** takes a cell from a page of the block's class that has room: first a cell a collection found dead, lowest address first, then a cell never used. It makes no system allocator call and no table insert. A new page is taken from the system only when no page of the class has room.
 - **Lookup** of a scanned word masks the address to its page, then divides the offset by the cell size. The word names a block only when it is the first byte of a cell in use. A byte inside a cell, a dead cell, a cell never used and the page's own header name nothing, which is the rule the table applies, so no program retains more or less than it did with the table alone.
 - **Per-block state** (size, marked, finalizer, string, pinned, leaf) is an 8-byte record per cell in an array at the head of the page, outside the cells. A dead cell's record links the page's dead cells, so a dead cell's own bytes are never written.
-- **Sweep** unmarks a page's survivors and lists every other cell as dead. A page left with no live cell is kept for the next allocations when the budget below will use it, and goes back to the system otherwise. The kept pages are picked from all over the set that lookup searches, so handing them out again never crowds one stretch of it. Finalizers of every dying block, in pages and in the table, run before any block of that collection is freed or reused.
+- **Sweep** unmarks a page's survivors and lists every other cell as dead. A page left with no live cell is kept for the next allocations when the budget below will use it, and gives its memory back to the system otherwise. Its addresses stay with the program for the next page, so a long run does not split its memory maps until Linux refuses another. Where the system's own pages are larger than 16 KiB (some arm64 and POWER kernels use 64 KiB) neighbours would lose their memory too, so there an emptied page keeps its memory for reuse. The kept pages are picked from all over the set that lookup searches, so handing them out again never crowds one stretch of it. Finalizers of every dying block, in pages and in the table, run before any block of that collection is freed or reused.
 
 **Larger blocks keep the system allocator and one open-addressing table** keyed by the block's address. A collection frees the unmarked ones and reseats the survivors in place. The table keeps its capacity between collections and shrinks only after a collection that peaked below it.
 
@@ -191,7 +190,7 @@ Tracing and counting are two views of one problem, and a design may combine them
 
 ### Live-Block Registry [MEM-ARC-REGISTRY]
 
-`arc` and `ownership` must know whether an address is a block of theirs, because a pointer slot can also hold a literal, a C string or foreign memory. The registry answers exactly, with one bit for each 8 bytes of address space. The bits are kept in leaves of 1 MiB of addresses, and a leaf exists only where the heap has blocks, so the registry costs 1/64 of the heap. An answer costs three loads however many blocks there are. The table it replaced cost at least 32 bytes a block, which was more than most blocks hold.
+`arc` and `ownership` must know whether an address is a block of theirs, because a pointer slot can also hold a literal, a C string or foreign memory. The registry answers exactly, with one bit for each 8 bytes of address space. The bits are kept in leaves of 1 MiB of addresses, and a leaf exists only where the heap has blocks, so the registry costs 1/64 of the heap. The whole address decides: one that differs from a block only in its highest bits is foreign, and releasing it does nothing. The exception is the top byte on 64-bit ARM, which the processor ignores and allocators use for a tag. An answer costs three loads for nearly every address, and one more for an address far from the first block, however many blocks there are. The table it replaced cost at least 32 bytes a block, which was more than most blocks hold.
 
 ### Heap Ceiling [MEM-HEAP-CEILING]
 
@@ -372,6 +371,7 @@ The `[MEM-REUSE-FIELD]` row shows why the rule may not name a shape. A fold whos
 #### Limits on reuse [MEM-REUSE-SAFETY]
 
 - **No live reader.** A block is reused only after the last read of the old value and of every borrow of it. A snapshot taken earlier keeps its contents ([#804](https://github.com/Nimblesite/osprey/issues/804) was a list accumulator that broke this).
+- **No bytes past the block.** A copy takes at most what the old block's header says it holds, and the rest of the new block is zero.
 - **No held memory.** A block waiting to be reused is dead memory the program still holds. It is not kept across a call that can allocate or run for long, so reuse never raises peak memory beyond a constant for each live call [Lorenzen 2022].
 - **Every way out.** An abort, a fault, an early exit or a dropped continuation between the old value and the new one releases the waiting block, once.
 - **Fibers.** A value another fiber holds has a second owner, so it is copied. A value handed over whole has one owner, on the other side, and is reused there. The count is read under the heap lock today and by the rules of [MEM-MULTICORE](#values-on-several-cores-mem-multicore) once those replace it.
@@ -502,13 +502,13 @@ is discarded, as well as ordinary returns and successful resumption.
 
 #### The ledger [MEM-OWNERSHIP-STATIC-MODEL]
 
-The Lean runs of compiled code keep a ledger beside them ([IR-LEAN-MEMORY](../tooling/IrToLean.md#memory-model-ir-lean-memory)). The ledger holds one entry per allocation: live with one owner, or dead with none. An allocation needs a dead entry and opens it. A read or a write needs a live one. A free needs a live one and closes it. The run stops with a fault at the first action its entry refuses. It is a model of memory: what it shows about a compiled function is explanatory ([the rule](../../../AGENTS.md#agentsmd)).
+The Lean runs of compiled code keep a ledger beside them ([IR-LEAN-MEMORY](../tooling/IrToLean.md#memory-model-ir-lean-memory)). The ledger holds one entry per allocation: live with one owner, or dead with none. An allocation needs a dead entry and opens it. A read or a write needs a live one. A free needs a live one and closes it. The run stops with a fault at the first action its entry refuses. It is a model of memory: what it shows about a compiled function is explanatory ([the rule](../../../AGENTS.md#-proofs)).
 
 **Scope.** No theorem covers the compiler's borrow and move rules below (`src/toolchain/crates/osprey-codegen/src/arc/`). Tests cover them: the corpus run builds and runs every program the ownership backend accepts and requires every other one to be refused by name (`corpus_ownership.sh`), and the programs in `src/osprey/examples/failscompilation/ownership` must be refused with their recorded message. Proving them of the shipped checker is open.
 
 #### Proofs of compiled ownership code [MEM-OWNERSHIP-STATIC-VERIFICATION-COMPILER]
 
-None counts today. The Lean theorems about the LLVM IR of `single_owner.test.osp` and about `memory_ownership.c` are explanatory ([the rule](../../../AGENTS.md#agentsmd)): they rest on a description of the runtime that differs from the real one, the C they read is compiled with inlining off, and most run on chosen inputs ([what is missing](../tooling/IrToLean.md)). Tests check this code.
+None counts today. The Lean theorems about the LLVM IR of `single_owner.test.osp` and about `memory_ownership.c` are explanatory ([the rule](../../../AGENTS.md#-proofs)): they rest on a description of the runtime that differs from the real one, the C they read is compiled with inlining off, and most run on chosen inputs ([what is missing](../tooling/IrToLean.md)). Tests check this code.
 
 **Missing.** The C helpers for lists, maps, strings and the list of values to free have no proof. What stood here followed a few paths that scripts picked out of the IR by the names of functions, and it is deleted. [The list of what shipped code owes](../../../scripts/proof/proof-guard/owed.txt) says what to prove in its place. Until then tests answer for it, and CI breaks the helpers on every run to see those tests fail ([PROOF-GUARD-TESTED](../tooling/ProofGuard.md#tests-that-stand-in-for-proofs-proof-guard-tested)).
 
@@ -685,14 +685,17 @@ refused"; the rest are the contract the remaining phases build.
 - **Fibers and channels [MEM-OWNERSHIP-STATIC-FIBERS].** Ownership transfers to
   exactly one side. `spawn` moves the managed values its body captures into the
   fiber. `await` moves the result to the awaiting side, so a fiber whose result
-  is managed is awaited once and a second `await` is refused. `send` moves a
+  is managed is awaited once and a second `await` is refused: `await` takes the
+  handle, at its last use, and a function that awaits its parameter owns that
+  parameter ([MEM-OWNERSHIP-STATIC-PARAMETERS]). `send` moves a
   value into the channel and `recv` moves it out. This replaces the runtime
   co-ownership of [MEM-FIBER-ISOLATION] under this backend. The sender must
   have no surviving local borrow that outlives the handoff. Pony's isolated
   capability provides a precedent for reasoning about aliases when a value
   crosses a concurrency boundary. [Deny Capabilities for Safe, Fast Actors (AGERE! 2015)](https://soft.vub.ac.be/AGERE15/papers/AGERE_2015_paper_10.pdf)
-- **Handles [MEM-OWNERSHIP-STATIC-HANDLES].** A `Fiber<T>` or `Channel<T>`
-  handle is the one value a program may share. A fiber exists to be awaited
+- **Handles [MEM-OWNERSHIP-STATIC-HANDLES].** A `Channel<T>` handle,
+  or a `Fiber<T>` handle whose result isn't managed, is the one value a program
+  may share. A fiber exists to be awaited
   from somewhere else and a channel to be used by several fibers, so the
   ledger does not refuse a handle's second owner: it emits
   `osp_ownership_share`, and each owner still frees the handle once. The
@@ -832,6 +835,8 @@ The compiler resolves the heap strategy once for both linting and code generatio
 | `memory-gc-scanned-root` | gc | warn | An extern exposes allocation or resizing of a collector-scanned block. Managed objects reachable through it can remain live until the block is freed. |
 | `memory-manual-share` | ownership | warn | An extern exposes `osp_ownership_share`. Its fallback keeps an ordinary allocation presented as a shareable handle. |
 | `memory-unbounded-growth` | gc, arc, ownership | warn | An unconditional direct recursive call carries a string parameter plus a nonempty string literal into the same parameter's next activation. |
+
+`memory-manual-retain` and `memory-manual-unique-release` reported externs of `osp_retain`, `osp_retain_body` and `osp_release_unique`. The compiler refuses those declarations, so the two rules have nothing left to report. A manifest may still set them to `warn` or `deny`.
 
 ### Evidence for retention [MEM-LINT-GROWTH]
 

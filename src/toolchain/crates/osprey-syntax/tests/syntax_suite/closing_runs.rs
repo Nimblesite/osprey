@@ -134,7 +134,7 @@ fn foreign_flavors_keep_their_own_bracket_style() {
     );
 }
 
-fn osprey_sources(root: &std::path::Path) -> Vec<(std::path::PathBuf, Flavor)> {
+pub(super) fn osprey_sources(root: &std::path::Path) -> Vec<(std::path::PathBuf, Flavor)> {
     let mut found = Vec::new();
     let mut stack = vec![root.to_path_buf()];
     while let Some(dir) = stack.pop() {

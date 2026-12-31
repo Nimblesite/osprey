@@ -1,0 +1,7 @@
+// {line} is the number of a line, so a token of that name would never be seen
+row = syntax "row"
+word_ = token "line" [some (between "a" "z")]
+it = [
+    is program "rows" [some row] "{row:, }",
+    is row "short" [word_] "short {line}",
+    is row "long" ["long", word_] "long {line}"]

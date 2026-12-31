@@ -122,7 +122,7 @@ Lean's row has a word for every number and C's has as many as were allocated. A 
 - **No conversions [MATH-CODE-TREE-TYPES]:** Lean puts `ofList` round a list where a `Map` is expected, and `some` round a value where an `Option` is. The Rust has neither, so the generator refuses any term whose type is not the expected one: a name, a constant, a call of a definition, a function parameter or a built-in, a literal, an operator, a branch.
 - **Where Rust learns no type or binds otherwise:** in a comparison, a `let`, a `match` and in front of a method the Rust says the type of an empty list and of a number above `i32`. A comparison or a truth operator beside a comparison or in front of a method stands in parentheses. A `fun` gives nothing away that stands around it, because it may be called again.
 - **Checked against Lean [MATH-CODE-TREE-AGREES]:** `make _test_trees_agree_with_lean` compiles the generated Rust and compares it with Lean on sampled inputs, for `type_rules.lean`, `positivity.lean`, `compare_code.lean` and the precedence and layout traps in `tests/tree_cases.lean`. A map is compared in the order Lean has it, never sorted first. The same run goes over unsorted and repeated names: Lean has to refuse every such map. Every shape that ever came out wrong is a source in `tests/tree_holes/`: the Rust of those in `agree` answers what Lean answers, and the generator refuses those in `refused`. A test of those inputs, not a proof.
-- **How it is broken:** the score tool changes each definition's answer everywhere, and for the inputs that hold one certain number near their top, then runs every statement of the proof file on sampled inputs. A statement counts only when Lean can decide it at one input: write a relation with a `Decidable` instance worked out without the shipped functions, and no `∃` over all numbers. A broken search that is still running after 20 s counts as wrong.
+- **How it is broken:** MutantKit makes the shipped code wrong and runs every statement of the proof file on sampled inputs ([not in CI yet](ProofGuard.md#every-proof-faces-mutantkit-proof-guard-mutantkit)). A statement counts only when Lean can decide it at one input: write a relation with a `Decidable` instance worked out without the shipped functions, and no `∃` over all numbers.
 
 ## Meaning [MATH-CODE-MEANING]
 
@@ -183,7 +183,7 @@ The generator is tested. A test in `osprey-codegen` compiles the IR it wrote wit
 
 ## Refusals [MATH-CODE-REFUSALS]
 
-A refusal names the 1-based line, the column in Unicode scalar values and the shortest change that would make the source readable. It is reported at the `.lean` path. A source with any refusal generates nothing, and the project does not build ([COMPILER-RED-FAILS](../../../AGENTS.md)).
+A refusal names the 1-based line, the column in Unicode scalar values and the shortest change that would make the source readable. It is reported at the `.lean` path. A source with any refusal generates nothing, and the project does not build ([COMPILER-RED-FAILS](ErrorMessages.md#errors-stop-the-build-compiler-red-fails)).
 
 The vocabulary is closed, and each code has a test with a minimal near-miss: `UnsupportedCommand`, `UnsupportedTerm`, `UnsupportedType`, `UnsupportedFunction`, `UnsupportedLiteral`, `LiteralOutOfRange`, `UnknownName`, `ReservedName`, `ShadowedName`, `DuplicateName`, `ArityMismatch`, `TypeMismatch`, `NestedConditional`, `MultilineApplication`, `NamespaceShape`, `UnexpectedToken`.
 

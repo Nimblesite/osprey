@@ -1,9 +1,11 @@
 import assert from 'node:assert/strict'
-import { readFileSync } from 'node:fs'
+import { spawnSync } from 'node:child_process'
+import { readFileSync, writeFileSync } from 'node:fs'
+import { join } from 'node:path'
 import { test } from 'node:test'
+import { withTempDir } from './ci-bundle-fixture.mjs'
 import {
-  baseline, drops, figuresDropped, fromOldFigures, fromOldLayout, lowered, OLD_PROOF_FLOOR, OLD_THRESHOLDS, proofsLost, RECORD,
-  recordChanged, THRESHOLDS,
+  baseline, drops, figuresDropped, lowered, proofsLost, RECORD, recordChanged, THRESHOLDS,
 } from './verify-threshold-ratchet.mjs'
 
 const gate = (rust, c) => ({ projects: { rust, c_runtime: c } })
@@ -36,7 +38,7 @@ const LIBRARY = 'projects.c_runtime.list.formal_verification.ir_to_lean'
 const PROGRAM = 'projects.example_programs.p.formal_verification.ir_to_lean'
 const TOTAL = 'projects.scores.c_runtime.formal_verification.ir_to_lean'
 
-test('[PROOF-COVERAGE-RATCHET] what is proven never drops; a percentage holds in a total and from 30%', () => {
+test('[PROOF-GUARD-RATCHET] what is proven never drops; a percentage holds in a total and from 30%', () => {
   assert.deepEqual(drops(before, before), [])
   for (const [after, why] of [
     [proofs(figure(3, 10, [...BOTH, 'safeMul']), figure(2, 4, BOTH), figure(3, 100)), 'a new proof is the ratchet working'],
@@ -53,7 +55,7 @@ test('[PROOF-COVERAGE-RATCHET] what is proven never drops; a percentage holds in
   assert.deepEqual(drops(before, weaker), ['projects.c_runtime.list.threshold: 99 -> 98'], 'test thresholds keep their own ratchet')
 })
 
-test('[PROOF-COVERAGE-RATCHET] no proven name disappears and no project hides a figure', () => {
+test('[PROOF-GUARD-RATCHET] no proven name disappears and no project hides a figure', () => {
   const swapped = proofs(figure(2, 10, ['safeAdd', 'zero']), figure(2, 4, BOTH), figure(2, 100))
   assert.deepEqual(drops(before, swapped), [`${LIBRARY}.names lost safeSub`], 'a proof traded for another is lost')
   assert.deepEqual(proofsLost(before, { projects: {} }).length, 4, 'deleting a project loses every proof')
@@ -63,58 +65,38 @@ test('[PROOF-COVERAGE-RATCHET] no proven name disappears and no project hides a 
   assert.deepEqual(figuresDropped(hidden, before), [], 'a project gaining a figure is the ratchet working')
 })
 
-test('[PROOF-COVERAGE-UNSIGNED-RECORD] main\'s old figures for the example programs stay whole, and nothing in them may change', () => {
+test('[PROOF-GUARD-UNSIGNED-RECORD] the old figures for the example programs stay whole, and nothing in them may change', () => {
   const recorded = { p: { ir: 50, ir_proved: BOTH }, q: { ir: 75, ir_proved: ['zero'] } }
-  const old = { projects: {
-    c_runtime: { list: { threshold: 99, formal_verification: { code: 45 } }, io: { threshold: 90, formal_verification_exempt: 'I/O' } },
-    emitted_ir: Object.fromEntries(Object.entries(recorded).map(([name, figures]) => [name, { formal_verification: figures }])),
-  } }
   const now = { ...structuredClone(before), [RECORD]: { programs: recorded } }
-  now.projects.c_runtime.io = { threshold: 90 }
-  assert.deepEqual(drops(fromOldFigures(old), now), [])
+  assert.deepEqual(drops(now, structuredClone(now)), [])
   const changed = (name) => `${RECORD}.programs.${name} is not what the baseline records`
   const lower = { ...now, [RECORD]: { programs: { ...recorded, p: { ir: 49, ir_proved: BOTH } } } }
-  assert.deepEqual(drops(fromOldFigures(old), lower), [`${RECORD}.programs.p.ir: 50 -> 49`, changed('p')], 'a lower percentage')
+  assert.deepEqual(drops(now, lower), [`${RECORD}.programs.p.ir: 50 -> 49`, changed('p')], 'a lower percentage')
   for (const [programs, names, why] of [
     [{ ...recorded, p: { ir: 51, ir_proved: BOTH } }, ['p'], 'a higher percentage, which nobody measured'],
     [{ ...recorded, p: { ir: 50, ir_proved: ['safeAdd'] } }, ['p'], 'a lost name'],
     [{ p: recorded.p }, ['q'], 'a lost program'],
     [{ ...recorded, r: recorded.q }, ['r'], 'an added program'],
     [{}, ['p', 'q'], 'an emptied record'],
-  ]) assert.deepEqual(drops(fromOldFigures(old), { ...now, [RECORD]: { programs } }), names.map(changed), why)
+  ]) assert.deepEqual(drops(now, { ...now, [RECORD]: { programs } }), names.map(changed), why)
   const { [RECORD]: _gone, ...without } = now
   assert.deepEqual(recordChanged(now, without), ['p', 'q'].map(changed), 'the whole record cannot go either')
-  assert.equal(fromOldFigures(before), before, 'the new shape is read as it is')
 })
 
-/** Main before the move: the two old files as text. */
-const oldMain = (thresholds, floor) => (path) =>
-  ({ [OLD_THRESHOLDS]: JSON.stringify(thresholds), [OLD_PROOF_FLOOR]: JSON.stringify(floor) })[path] ?? null
-
-test('[COVERAGE-MOVE] the move is checked against main\'s two old files, and a missing baseline fails closed', () => {
-  const tests = gate({ one: { threshold: 97 } }, { fiber: { threshold: 90 } })
-  const floor = { all: 8.18, ir: 46.03, ir_proved: ['p (--memory=arc) :: safeAdd', 'p (--memory=arc) :: safeSub', 'q (--memory=ownership) :: safeAdd'] }
-  const old = baseline(oldMain(tests, floor))
-  const program = (names) => ({ ir_proved: names })
-  assert.deepEqual(old[RECORD].programs, { 'p (--memory=arc)': program(BOTH), 'q (--memory=ownership)': program(['safeAdd']) },
-    'each old <unit> :: <symbol> lands under its own program')
-  const moved = structuredClone(old)
-  assert.deepEqual(drops(old, moved), [], 'an unchanged move passes')
-  moved.projects.rust.one.threshold = 96
-  moved[RECORD].programs['q (--memory=ownership)'] = program([])
-  assert.deepEqual(drops(old, moved), ['projects.rust.one.threshold: 97 -> 96',
-    `${RECORD}.programs.q (--memory=ownership) is not what the baseline records`])
-  assert.deepEqual(baseline((path) => (path === THRESHOLDS ? JSON.stringify(moved) : null)), moved, 'after the move main is read directly')
-  for (const [read, why] of [
-    [() => null, /neither coverage-thresholds.json nor both/],
-    [(path) => (path === OLD_THRESHOLDS ? JSON.stringify(tests) : null), /neither coverage-thresholds.json nor both/],
-    [oldMain(tests, { all: 8.18, ir: 46.03 }), /has no ir_proved list/],
-    [oldMain(tests, { ir_proved: ['no separator'] }), /is not <unit> :: <symbol>/],
-    [(path) => (path === THRESHOLDS ? 'not json' : null), SyntaxError],
-  ]) {
-    assert.throws(() => baseline(read), why, 'a missing or malformed baseline is an error, never an empty pass')
+test('main\'s thresholds are read as they are, and a missing baseline fails closed', () => {
+  const main = baseline((path) => (path === THRESHOLDS ? JSON.stringify(before) : null))
+  assert.deepEqual(main, before)
+  assert.deepEqual(drops(main, structuredClone(main)), [], 'unchanged thresholds pass')
+  const lower = structuredClone(main)
+  const [name] = Object.keys(main.projects.c_runtime).filter((name) => main.projects.c_runtime[name].threshold > 1)
+  const { threshold } = main.projects.c_runtime[name]
+  lower.projects.c_runtime[name].threshold = threshold - 1
+  assert.deepEqual(drops(main, lower), [`projects.c_runtime.${name}.threshold: ${threshold} -> ${threshold - 1}`], 'what was read is what is held')
+  assert.deepEqual(drops(lower, main), [], 'a raised one passes')
+  for (const [text, why] of [[null, /the baseline has no coverage-thresholds.json/], ['not json', SyntaxError], ['', SyntaxError], ['{', SyntaxError], ['{"projects":', SyntaxError]]) {
+    assert.throws(() => baseline(() => text), why, 'a missing or malformed baseline is an error, never an empty pass')
   }
-  assert.throws(() => fromOldLayout(tests, {}), /has no ir_proved list/)
+  assert.throws(() => baseline((path) => (path === THRESHOLDS ? null : JSON.stringify(before))), /has no coverage-thresholds.json/, 'another file is no baseline')
 })
 
 /** The Rust crates tests.mk cannot measure (`RUST_COV_EXEMPT`); each keeps a node for its exemption. */
@@ -156,4 +138,38 @@ test('the committed thresholds parse and every project states its figures', () =
   const recorded = Object.values(current[RECORD].programs).flatMap((figures) => figures.ir_proved)
   assert.ok(recorded.length >= 149, 'every function that main recorded is still listed under its program')
   assert.match(current[RECORD]._doc, /nobody signed/, 'the record says what it is')
+})
+
+test('merged Rust shards keep function records, hit when any shard called them', () => withTempDir('merge-lcov', (root) => {
+  const shard = (name, body) => { writeFileSync(join(root, name), body); return join(root, name) }
+  const first = shard('a.info', 'SF:/x/lib.rs\nFN:3,alpha\nFN:9,beta\nFNDA:2,alpha\nFNDA:0,beta\nFN:20,_RINvC1x1gpEB2_\nFNDA:0,_RINvC1x1gpEB2_\nFN:30,_RINvC1x1hpEB2_\nFNDA:0,_RINvC1x1hpEB2_\nDA:3,2\nDA:9,0\nend_of_record\n')
+  const second = shard('b.info', 'SF:/x/lib.rs\nFN:3,alpha\nFN:9,beta\nFN:14,gamma\nFNDA:0,alpha\nFNDA:1,beta\nFNDA:0,gamma\nFN:20,_RINvC1x1glEB2_\nFNDA:1,_RINvC1x1glEB2_\nDA:3,0\nDA:9,1\nend_of_record\n')
+  const merged = spawnSync('python3', ['scripts/ci/merge_lcov.py', first, second], { encoding: 'utf8' })
+  assert.equal(merged.status, 0, merged.stderr)
+  assert.match(merged.stdout, /FN:30,_RINvC1x1hpEB2_\nFNDA:1,_RINvC1x1glEB2_\nFNDA:0,_RINvC1x1hpEB2_\nFNDA:2,alpha\nFNDA:1,beta\nFNDA:0,gamma\nFNF:5\nFNH:3\n/)
+  assert.match(merged.stdout, /DA:3,2\nDA:9,1\nLH:2\nLF:2\n/)
+}))
+
+/** What the merge keeps of functions on one line, each a mangled name with its calls. */
+const keptOnOneLine = (functions) => withTempDir('merge-lcov-line', (root) => {
+  const rows = functions.map(([name, calls]) => `FN:3,${name}\nFNDA:${calls},${name}\n`).join('')
+  writeFileSync(join(root, 'one.info'), `SF:/x/lib.rs\n${rows}end_of_record\n`)
+  const merged = spawnSync('python3', ['scripts/ci/merge_lcov.py', join(root, 'one.info')], { encoding: 'utf8' })
+  assert.equal(merged.status, 0, merged.stderr)
+  return [...merged.stdout.matchAll(/^FN:3,(.*)$/gm)].map(([, name]) => name)
+})
+
+test('a function that nobody calls counts beside every other one, and only an empty copy of a called one does not', () => {
+  const real = '_RINvC1x1ghEB2_'
+  const shells = ['_RINvC1x1gpEB2_', '_RINvC1x1gApj3_EB2_', '_RINvC1x1gTphEEB2_', '_RINvC1x1gRpEB2_']
+  for (const shell of shells) assert.deepEqual(keptOnOneLine([[real, 1], [shell, 0]]), [real], `${shell} is a copy of g`)
+  for (const [beside, why] of [
+    ['_RINvC1x1hpEB2_', 'h stands on the same line'],
+    ['_RINvNtC1x1m1gpEB2_', 'the g of another module'],
+    ['_RNvC1x1p', 'a function with the name p'],
+    ['_RINvC1x1gARej3_EB2_', 'an array of three texts leaves nothing open'],
+    ['_RINvC1x1gpEB2', 'a name that is cut off'],
+  ]) assert.deepEqual(keptOnOneLine([[real, 1], [beside, 0]]).sort(), [real, beside].sort(), why)
+  assert.deepEqual(keptOnOneLine([['_RNvC1x4used', 1], ['_RINvC1x12never_calledpEB2_', 0]]).length, 2, 'two functions of one macro')
+  assert.deepEqual(keptOnOneLine([[shells[0], 0]]), [shells[0]], 'a generic that nothing uses')
 })

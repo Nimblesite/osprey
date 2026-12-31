@@ -4,12 +4,60 @@ title: Osprey documentation
 description: "Install Osprey, write it in the syntax you know, and build native apps for Mac, Windows, iPhone and Android, web servers, and AI models on the GPU."
 ---
 
+## Install Osprey, clone the examples, run one
+
+**1. Install Osprey:**
+
+```sh
+# VS Code: the extension includes the compiler
+code --install-extension nimblesite.osprey
+
+# macOS and Linux, with Homebrew
+brew install nimblesite/tap/osprey
+
+# Windows, with Scoop
+scoop bucket add nimblesite https://github.com/Nimblesite/scoop-bucket
+scoop install osprey
+```
+
+Programs also need clang to build: [setup for each platform](/docs/installation/).
+
+**2. Clone the [examples](/docs/examples/):**
+
+```sh
+git clone https://github.com/Nimblesite/osprey-examples
+cd osprey-examples
+
+# macOS and Linux: fetch the packages some examples use (needs git-lfs, node and uv)
+# Before this, VS Code reports missing source roots
+make setup
+```
+
+**3. Run one:**
+
+```sh
+osprey src/osprey/examples/handlers/handlers.osp --run
+```
+
+On Windows, add `--memory=arc`. In VS Code, open that file and choose **Compile and Run Osprey File** from the Command Palette.
+
+```text
+42
+42
+Hello, Ada!
+Hello, Grace!
+Hello, Ada!
+```
+
+## What Osprey is
+
 Osprey is uncompromising: **safe, elegant and fast**, with no trade between them. Write the logic once and the compiler checks all of it. Handlers decide where it runs: SwiftUI or WinUI, CPU or GPU, the real disk or a test.
 
 ## Start
 
-- **[Install Osprey](/docs/installation/)** on macOS, Linux or Windows, or **[try the Playground](/playground/)** with no install.
+- **[Install Osprey](/docs/installation/)** on macOS, Linux or Windows, or **[try the Playground](/playground/)** to write and run Osprey online with no install.
 - **[Build your first app](/docs/my-first-app/)**: a native tool that reads, validates and writes a JSON file.
+- **[Examples](/docs/examples/)**: complete programs, from a bank server to GPU graphics.
 - **[Tutorials](/docs/tutorials/)**: real programs, on video.
 - **[For AI agents](/docs/for-ai/)**: rules, commands and an index of the platform.
 
@@ -31,7 +79,7 @@ One language, written in the syntax you know. Today: **Default** (braces), **ML*
 ## Core ideas
 
 - **[Error handling](/docs/error-handling/)**: learn when to return a `Result`, stop at a handler or resume a continuation.
-- **[Effects and handlers](/docs/effects/)**: declare what code needs (files, HTTP, logs) and swap implementations in tests without mocks.
+- **[Effects and handlers](/docs/effects/)** (algebraic effects): declare what code needs (files, HTTP, logs) and swap implementations in tests without mocks.
 - **[Resumptions](/docs/resumptions/)**: pause, wrap, or stop a function mid-flight with `control` and `resume`.
 - **[Reactive signals](/docs/reactive-signals/)**: state that updates what depends on it.
 
@@ -41,6 +89,7 @@ One language, written in the syntax you know. Today: **Default** (braces), **ML*
 - **[Profiling](/docs/profiling/)**: find hot functions and lines in VS Code; check for leaks.
 - **[Hunt for bugs](/docs/hunt/)**: find inputs that crash your program.
 - **[Document your modules](/docs/documentation/)**: API references and tested examples from doc comments.
+- **[Deezl](/docs/deezl/)**: define a small language and get a compiler from it to Osprey.
 
 ## Proofs
 

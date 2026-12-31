@@ -1,0 +1,311 @@
+// ---- dates, always in UTC. A day is counted from 1970, and a broken down time is year, month from 0, day, hour, minute, second,
+// day of the week from Sunday and day of the year from 0
+downDiv (a, b) = floorDiv_ (a, b)
+floorDiv_ (a, b) = try (intDiv (if a >= 0 => a else wrapSub (a, wrapSub (b, 1)), b)) ?: 0
+over (a, b) = wrapSub (a, wrapMul (b, floorDiv_ (a, b)))
+// a year begins in March here, so that the odd day is its last
+dayNumber_ (year, month, day) =
+    y = if month < 2 => wrapSub (year, 1) else year
+    era = floorDiv_ (y, 400)
+    ofEra = over (y, 400)
+    m = over (wrapAdd (month, 10), 12)
+    ofYear = wrapAdd (floorDiv_ (wrapAdd (wrapMul (153, m), 2), 5), wrapSub (day, 1))
+    wrapSub (wrapAdd (wrapMul (era, 146097), wrapAdd (wrapAdd (wrapMul (ofEra, 365), wrapSub (floorDiv_ (ofEra, 4), floorDiv_ (ofEra, 100))), ofYear)), 719468)
+type Day_ =
+    year : int
+    month : int
+    day : int
+dayFrom number =
+    z = wrapAdd (number, 719468)
+    era = floorDiv_ (z, 146097)
+    ofEra = over (z, 146097)
+    y = floorDiv_ (wrapSub (wrapAdd (wrapSub (ofEra, floorDiv_ (ofEra, 1460)), floorDiv_ (ofEra, 36524)), floorDiv_ (ofEra, 146096)), 365)
+    ofYear = wrapSub (ofEra, wrapSub (wrapAdd (wrapMul (365, y), floorDiv_ (y, 4)), floorDiv_ (y, 100)))
+    m = floorDiv_ (wrapAdd (wrapMul (5, ofYear), 2), 153)
+    month = over (wrapAdd (m, 2), 12)
+    Day_(year = wrapAdd (wrapAdd (wrapMul (era, 400), y), if month < 2 => 1 else 0), month = month, day = wrapAdd (wrapSub (ofYear, floorDiv_ (wrapAdd (wrapMul (153, m), 2), 5)), 1))
+weekDay number = over (wrapAdd (number, 4), 7)
+yearDay (year, month, day) = wrapSub (dayNumber_ (year, month, day), dayNumber_ (year, 0, 1))
+brokenDown (value, name) = if rankOf value != 3 => wrong "${name}() requires numeric inputs" else if !(fabs (floatOf value) < 60000000000000000.0) => wrong "error converting number of seconds since epoch to datetime" else
+    whole_ = floatToInt (trunc (floatOf value)) ?: 0
+    number = floorDiv_ (whole_, 86400)
+    left = over (whole_, 86400)
+    day = dayFrom number
+    second = toFloat (over (left, 60)) + (floatOf value - floor (floatOf value))
+    Arr (listConcat (mapList ([day.year, day.month, day.day, floorDiv_ (left, 3600), over (floorDiv_ (left, 60), 60)], whole), [Num second, whole (weekDay number), whole (yearDay (day.year, day.month, day.day))]))
+partsOfTime value = mapList (itemsIn value, \one => floorInt (floatOf one))
+isTime value = length (itemsIn value) >= 8 && isEmpty (filterList (itemsIn value, \one => rankOf one != 3))
+at_ (parts, i) = listGet (parts, i) ?: 0
+secondsOf parts =
+    year = wrapAdd (at_ (parts, 0), floorDiv_ (at_ (parts, 1), 12))
+    days = wrapAdd (dayNumber_ (year, over (at_ (parts, 1), 12), 1), wrapSub (at_ (parts, 2), 1))
+    wrapAdd (wrapMul (days, 86400), wrapAdd (wrapMul (at_ (parts, 3), 3600), wrapAdd (wrapMul (at_ (parts, 4), 60), at_ (parts, 5))))
+timeFrom value = if rankOf value != 5 => wrong "mktime requires array inputs" else if !(isTime value) => wrong "mktime requires parsed datetime inputs" else whole (secondsOf (partsOfTime value))
+
+weekDays = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"]
+months_ = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"]
+padded_ (n, wide, with) = padStart (toString n, wide, with) ?: toString n
+two n = padded_ (n, 2, "0")
+twelve hour = over (wrapAdd (hour, 11), 12) |> \h => wrapAdd (h, 1)
+nameOf (names, i, isShort) = (listGet (names, i) ?: "?") |> \name => if isShort => take (name, 3) else name
+// the week that a day is in, as ISO 8601 counts them: a week belongs to the year of its Thursday
+type Week =
+    year : int
+    number : int
+isoWeek parts =
+    fromMonday = over (wrapAdd (at_ (parts, 6), 6), 7)
+    thursday = wrapAdd (wrapSub (at_ (parts, 7), fromMonday), 3)
+    long = yearDay (at_ (parts, 0), 11, 31)
+    year = if thursday < 0 => wrapSub (at_ (parts, 0), 1) else if thursday > long => wrapAdd (at_ (parts, 0), 1) else at_ (parts, 0)
+    inYear = if thursday < 0 => wrapAdd (thursday, wrapAdd (yearDay (year, 11, 31), 1)) else if thursday > long => wrapSub (thursday, wrapAdd (long, 1)) else thursday
+    Week(year = year, number = wrapAdd (floorDiv_ (inYear, 7), 1))
+datePart (letter_, p) =
+    full = \parts => join (mapList (parts, \one => if length one == 1 => datePart (one, p) else drop (one, 1)), "")
+    match letter_
+        "A" => nameOf (weekDays, at_ (p, 6), false)
+        "a" => nameOf (weekDays, at_ (p, 6), true)
+        "B" => nameOf (months_, at_ (p, 1), false)
+        "b" => nameOf (months_, at_ (p, 1), true)
+        "h" => nameOf (months_, at_ (p, 1), true)
+        "d" => two (at_ (p, 2))
+        "e" => padded_ (at_ (p, 2), 2, " ")
+        "H" => two (at_ (p, 3))
+        "k" => padded_ (at_ (p, 3), 2, " ")
+        "I" => two (twelve (at_ (p, 3)))
+        "l" => padded_ (twelve (at_ (p, 3)), 2, " ")
+        "j" => padded_ (wrapAdd (at_ (p, 7), 1), 3, "0")
+        "m" => two (wrapAdd (at_ (p, 1), 1))
+        "M" => two (at_ (p, 4))
+        "p" => if at_ (p, 3) < 12 => "AM" else "PM"
+        "P" => if at_ (p, 3) < 12 => "am" else "pm"
+        "S" => two (at_ (p, 5))
+        "s" => toString (secondsOf p)
+        "U" => two (floorDiv_ (wrapSub (wrapAdd (at_ (p, 7), 7), at_ (p, 6)), 7))
+        "W" => two (floorDiv_ (wrapSub (wrapAdd (at_ (p, 7), 7), over (wrapAdd (at_ (p, 6), 6), 7)), 7))
+        "u" => toString (if at_ (p, 6) == 0 => 7 else at_ (p, 6))
+        "w" => toString (at_ (p, 6))
+        "V" => two (isoWeek p).number
+        "G" => toString (isoWeek p).year
+        "g" => two (over ((isoWeek p).year, 100))
+        "y" => two (over (at_ (p, 0), 100))
+        "C" => toString (floorDiv_ (at_ (p, 0), 100))
+        "Y" => toString (at_ (p, 0))
+        "Z" => "UTC"
+        "z" => "+0000"
+        "n" => "\n"
+        "t" => "\t"
+        "%" => "%"
+        "D" => full ["m", "'/", "d", "'/", "y"]
+        "x" => full ["m", "'/", "d", "'/", "y"]
+        "F" => full ["Y", "'-", "m", "'-", "d"]
+        "T" => full ["H", "':", "M", "':", "S"]
+        "X" => full ["H", "':", "M", "':", "S"]
+        "R" => full ["H", "':", "M"]
+        "r" => full ["I", "':", "M", "':", "S", "' ", "p"]
+        "c" => full ["a", "' ", "b", "' ", "e", "' ", "T", "' ", "Y"]
+        _ => ""
+// `%-d`, `%_H`, `%^a`, `%010s`: how a part fills its place, in which letters, and how wide it is
+type Wish =
+    fill : string
+    case_ : string
+    wide : int
+    at : int
+isIn (all, letter_) = letter_ != "" && contains (all, letter_)
+wishAt (codes, i, so) = letterAt_ (codes, i) |> \one => if isIn ("-_0", one) => wishAt (codes, wrapAdd (i, 1), so(fill = one)) else if isIn ("^#", one) => wishAt (codes, wrapAdd (i, 1), so(case_ = one)) else numberOf_ (codes, i, 9, 0) |> \size => so(wide = size.n, at = size.at)
+letterAt_ (codes, i) = codeAt_ (codes, i) |> \code => if code < 0 => "" else letterOf code
+// the other calendar's names or digits, where a part can have them
+otherAt (codes, i) = letterAt_ (codes, i) |> \one => if one == "E" && isIn ("cCxXyY", letterAt_ (codes, wrapAdd (i, 1))) || one == "O" && isIn ("deHImMSuUVwWyz", letterAt_ (codes, wrapAdd (i, 1))) => wrapAdd (i, 1) else i
+withoutFill text = if length text > 1 && (startsWith (text, "0") || startsWith (text, " ")) => withoutFill (drop (text, 1)) else text
+wide_ (text, size, with) = padStart (text, size, with) ?: text
+wished (text, letter_, so) =
+    isSpaced = isIn ("ekls", letter_) && so.fill == "" || so.fill == "_"
+    if !(isIn ("CdeGgHIjklMmSsUuVWwYy", letter_)) => wide_ (casedFor (text, letter_, so.case_), so.wide, if so.fill == "0" => "0" else " ") else if so.fill == "-" => wide_ (withoutFill text, so.wide, " ") else wide_ (withoutFill text, max (length text) so.wide, if isSpaced => " " else "0")
+casedFor (text, letter_, case_) = if letter_ == "P" || case_ == "" => text else if case_ == "#" && isIn ("pZ", letter_) => toLowerCase text else toUpperCase text
+dateText (codes, i, parts, all) = codeAt_ (codes, i) |> \code => if code < 0 => all else if code == 37 => wishedDate (codes, i, parts, all) else dateText (codes, wrapAdd (i, 1), parts, all + letterOf code)
+wishedDate (codes, i, parts, all) =
+    so = wishAt (codes, wrapAdd (i, 1), Wish(fill = "", case_ = "", wide = 0, at = 0))
+    at = otherAt (codes, so.at)
+    letter_ = letterAt_ (codes, at)
+    one = datePart (letter_, parts)
+    dateText (codes, wrapAdd (at, 1), parts, all + (if one == "" => textFrom (listSlice (codes, i, wrapAdd (at, 1))) else wished (one, letter_, so)))
+dated (value, format, name) = match value
+    Arr _ => if rankOf format != 4 => wrong "${name}/1 requires a string format" else if isTime value => dateText (codesOf (textIn format), 0, partsOfTime value, "") |> \text => (if text == "" => wrong "${name}/1: unknown system failure" else Str text) else wrong "${name}/1 requires parsed datetime inputs"
+    _ => if rankOf value == 3 => then_ (brokenDown (value, "gmtime"), \time => dated (time, format, name)) else wrong "${name}/1 requires parsed datetime inputs"
+
+// ---- reading a date
+type Reading2 =
+    parts : List<int>
+    at : int
+    isLate : int
+    given : List<string>
+type Digits_ =
+    n : int
+    at : int
+numberOf_ (codes, i, most, n) = codeAt_ (codes, i) |> \code => if most == 0 || !(isDigit_ code) => Digits_(n = n, at = i) else numberOf_ (codes, wrapAdd (i, 1), wrapSub (most, 1), wrapAdd (wrapMul (n, 10), wrapSub (code, 48)))
+overSpace (codes, i) = codeAt_ (codes, i) |> \code => if code == 32 || code >= 9 && code <= 13 => overSpace (codes, wrapAdd (i, 1)) else i
+failed_ so = so(at = -1)
+putNumber (so, codes, place, most, low, high, by) =
+    from = overSpace (codes, so.at)
+    one = numberOf_ (codes, from, most, 0)
+    if one.at == from || one.n < low || one.n > high => failed_ so else so(parts = exchanged (so.parts, place, wrapAdd (one.n, by)), at = one.at)
+named_ (codes, from, names) = foldList (counting (length names), -1, \(found, i) => if found >= 0 => found else toLowerCase (listGet (names, i) ?: "") |> \name => toLowerCase (textFrom (listSlice (codes, from, wrapAdd (from, 12)))) |> \text => if startsWith (text, name) || startsWith (text, take (name, 3)) => i else found)
+longName (codes, from, name) = if startsWith (toLowerCase (textFrom (listSlice (codes, from, wrapAdd (from, 12)))), toLowerCase name) => length name else 3
+putName (so, codes, place, names) = named_ (codes, so.at, names) |> \i => if i < 0 => failed_ so else so(parts = exchanged (so.parts, place, i), at = wrapAdd (so.at, longName (codes, so.at, listGet (names, i) ?: "")))
+readEach (so, codes, all) = foldList (all, so, \(now_, one) => if now_.at < 0 => now_ else readDatePart (now_, codes, one))
+readDatePart (before, codes, letter_) =
+    so = before(given = listAppend (before.given, letter_))
+    match letter_
+        "Y" => putNumber (so, codes, 0, 4, 0, 9999, 0)
+        "y" => putNumber (so, codes, 0, 2, 0, 99, 0) |> \one => one(parts = exchanged (one.parts, 0, at_ (one.parts, 0) |> \y => wrapAdd (y, if y < 69 => 2000 else 1900)))
+        "m" => putNumber (so, codes, 1, 2, 1, 12, -1)
+        "d" => putNumber (so, codes, 2, 2, 1, 31, 0)
+        "e" => putNumber (so, codes, 2, 2, 1, 31, 0)
+        "H" => putNumber (so, codes, 3, 2, 0, 23, 0)
+        "k" => putNumber (so, codes, 3, 2, 0, 23, 0)
+        "I" => putNumber (so, codes, 3, 2, 1, 12, 0)
+        "l" => putNumber (so, codes, 3, 2, 1, 12, 0)
+        "M" => putNumber (so, codes, 4, 2, 0, 59, 0)
+        "S" => putNumber (so, codes, 5, 2, 0, 61, 0)
+        "j" => putNumber (so, codes, 7, 3, 1, 366, -1)
+        "u" => putNumber (so, codes, 6, 1, 1, 7, 0)
+        "w" => putNumber (so, codes, 6, 1, 0, 6, 0)
+        "B" => putName (so, codes, 1, months_)
+        "b" => putName (so, codes, 1, months_)
+        "h" => putName (so, codes, 1, months_)
+        "A" => putName (so, codes, 6, weekDays)
+        "a" => putName (so, codes, 6, weekDays)
+        "p" => toLowerCase (textFrom (listSlice (codes, so.at, wrapAdd (so.at, 2)))) |> \half => if half == "am" => so(isLate = 0, at = wrapAdd (so.at, 2)) else if half == "pm" => so(isLate = 1, at = wrapAdd (so.at, 2)) else failed_ so
+        "s" => numberOf_ (codes, so.at, 18, 0) |> \one => if one.at == so.at => failed_ so else so(parts = partsOfTime (brokenDown (whole one.n, "gmtime")), at = one.at)
+        "Z" => so(at = wordEnd (codes, so.at))
+        "z" => zoneEnd (codes, overSpace (codes, so.at)) |> \end => so(at = end)
+        "T" => readEach (so, codes, ["H", ":", "M", ":", "S"])
+        "R" => readEach (so, codes, ["H", ":", "M"])
+        "D" => readEach (so, codes, ["m", "/", "d", "/", "y"])
+        "F" => readEach (so, codes, ["Y", "-", "m", "-", "d"])
+        "c" => readEach (so, codes, ["a", " ", "b", " ", "e", " ", "T", " ", "Y"])
+        "n" => so(at = overSpace (codes, so.at))
+        "t" => so(at = overSpace (codes, so.at))
+        " " => so(at = overSpace (codes, so.at))
+        _ => if codeAt_ (codes, so.at) == (codePointAt (letter_, 0) ?: 0) => so(at = wrapAdd (so.at, 1)) else failed_ so
+wordEnd (codes, i) = codeAt_ (codes, i) |> \code => if code >= 65 && code <= 90 || code >= 97 && code <= 122 => wordEnd (codes, wrapAdd (i, 1)) else i
+zoneEnd (codes, i) =
+    sign_ = codeAt_ (codes, i)
+    one = numberOf_ (codes, wrapAdd (i, 1), 2, 0)
+    two_ = numberOf_ (codes, if codeAt_ (codes, one.at) == 58 => wrapAdd (one.at, 1) else one.at, 2, 0)
+    if sign_ == 90 => wrapAdd (i, 1) else if sign_ != 43 && sign_ != 45 || one.at != wrapAdd (i, 3) => -1 else two_.at
+readBy : (Reading2, List<int>, List<int>, int) -> Reading2
+readBy (so, codes, format, i) = codeAt_ (format, i) |> \code => if
+    so.at < 0 || code < 0 => so
+    code == 37 => letterOf (codeAt_ (format, wrapAdd (i, 1))) |> \letter_ => readBy (readDatePart (so, codes, letter_), codes, format, wrapAdd (i, 2))
+    code == 32 || code >= 9 && code <= 13 => readBy (so(at = overSpace (codes, so.at)), codes, format, wrapAdd (i, 1))
+    codeAt_ (codes, so.at) == code => readBy (so(at = wrapAdd (so.at, 1)), codes, format, wrapAdd (i, 1))
+    else => failed_ so
+readDate (value, format) = if rankOf value != 4 || rankOf format != 4 => wrong "strptime/1 requires string inputs and arguments" else
+    codes = codesOf (textIn value)
+    so = readBy (Reading2(parts = [1900, 0, 0, 0, 0, 0, 0, 0], at = 0, isLate = -1, given = []), codes, codesOf (textIn format), 0)
+    if so.at != length codes => wrong "date \"${textIn value}\" does not match format \"${textIn format}\"" else Arr (mapList (settledTime so, whole))
+// jq leaves 8 and 367 for the day of the week and of the year where the text says nothing of a date
+settledTime so =
+    hour = at_ (so.parts, 3)
+    has = \names => !(isEmpty (filterList (names, \one => listContains (so.given, one))))
+    p = if so.isLate < 0 => so.parts else exchanged (so.parts, 3, wrapAdd (over (hour, 12), wrapMul (so.isLate, 12)))
+    isDated = has ["Y", "y", "m", "B", "b", "h", "d", "e"]
+    day = dayFrom (wrapAdd (dayNumber_ (at_ (p, 0), 0, 1), at_ (p, 7)))
+    q = if has ["j"] && isDated && !(has ["d", "e"] && has ["m", "B", "b", "h"]) => exchanged (exchanged (p, 1, day.month), 2, day.day) else p
+    number = dayNumber_ (at_ (q, 0), at_ (q, 1), at_ (q, 2))
+    withWeek = if has ["A", "a", "u", "w"] => exchanged (q, 6, over (at_ (q, 6), 7)) else if has ["s"] => q else exchanged (q, 6, if isDated => weekDay number else 8)
+    if has ["j", "s"] => withWeek else exchanged (withWeek, 7, if isDated => yearDay (at_ (q, 0), at_ (q, 1), at_ (q, 2)) else 367)
+halted (why, v, s) =
+    forEachList (if why == "halt" || rankOf v == 0 => [] else [textOrJson v], print)
+    leave (quits, s)
+textOrJson value = match value
+    Str text => text
+    _ => textOf_ value
+// ---- the whole program: names first, and then each input in turn
+addEntry (all, entry) = match entry
+    Entry a b => listAppend (listAppend (all, a), b)
+insideOf code = match code
+    One a => [a]
+    Several a => [a]
+    Get a b => [a, b]
+    Slice a b c => listPrepend (listConcat (b, c), a)
+    Each a => [a]
+    Softly a => [a]
+    Try a b => [a, b]
+    Fill _ _ all => all
+    Collect a => [a]
+    Build entries => foldList (entries, [], addEntry)
+    Reduce a shapes b c => listConcat ([a, b, c], foldList (shapes, [], keysOfShape))
+    Foreach a shapes b c d => listConcat (listConcat ([a, b, c], d), foldList (shapes, [], keysOfShape))
+    If a b c => [a, b, c]
+    Calc _ a b => [a, b]
+    Less a => [a]
+    Both a b => [a, b]
+    Either_ a b => [a, b]
+    Set _ a b => [a, b]
+    Otherwise a b => [a, b]
+    Comma a b => [a, b]
+    Pipe a b => [a, b]
+    Binding a shapes _ b => listConcat ([a, b], foldList (shapes, [], keysOfShape))
+    Label _ a => [a]
+    Local _ a b => [a, b]
+    Use _ all => all
+    Apply _ all => all
+    Finding _ of _ => [of]
+    Itself a => [a]
+    Bind a shapes b => listConcat ([a, b], foldList (shapes, [], keysOfShape))
+    Range_ a b c => [a, b, c]
+    Limit a b => [a, b]
+    Nth a b => [a, b]
+    PathOf a => [a]
+    GetPath a => [a]
+    Matching a b c => [a, b, c]
+    _ => []
+keysOfShape (all, shape) = match shape
+    Whole _ => all
+    Items inside => foldList (inside, all, keysOfShape)
+    Parts slots => foldList (slots, all, keysOfSlot)
+keysOfSlot (all, slot) = match slot
+    Slot key inside => foldList (inside, listAppend (all, key), keysOfShape)
+faultsIn (all, code) = match code
+    Unknown why => if listContains ([nextInput, "halt", "halt_error"], why) => all else listAppend (all, why)
+    _ => foldList (insideOf code, all, faultsIn)
+written value = match value
+    Str text => if has_ "-r" => text else quoted text
+    _ => if has_ "-c" => textOf_ value else prettyOf (value, "")
+ignore_ _ = forEachList ([], print)
+said_ why = match why
+    Str text => "error: " + text
+    _ => "error (not a string): " + textOf_ why
+printed (one, s) =
+    print (written one)
+    s
+// `--arg name text` gives a program a variable, and `--argjson name json` does so with JSON
+givenAt (names, flags, i) = match listGet (flags, i)
+    Error _ => names
+    Success flag =>
+        name = listGet (flags, wrapAdd (i, 1)) ?: ""
+        text = listGet (flags, wrapAdd (i, 2)) ?: ""
+        value = if flag == "--argjson" => valueAt ((readAll (text, 0, [])).all, 0) else Str text
+        if flag == "--arg" || flag == "--argjson" => givenAt (listAppend (names, Pair(key = "$" + name, value = value)), flags, wrapAdd (i, 3)) else givenAt (names, flags, wrapAdd (i, 1))
+variables = givenAt ([], args (), 1)
+aroundAll = foldList (variables, Outside, \(env, one) => Held one.value env)
+runInput (program_, value, n) = if isFlat program_ => shown_ (gather (program_, aroundAll, value, Show, Bare), n) else match eval (program_, aroundAll, value, Off, Go Dry n, \(one, _, s) => printed (one, s))
+    Go _ n1 => n1
+    Broke _ _ _ => quits
+    Raised why _ n1 =>
+        print (said_ why)
+        n1
+    Shielded inside => countOf inside
+shown_ (bag, n) = match bag
+    Broken why _ =>
+        print (said_ why)
+        n
+    _ => n
+runAll (program_, n) = match listGet (inputs.all, inputAt n)
+    Success value => runInput (program_, value, wrapAdd (n, inputUnit)) |> \next => if next == quits => 0 else runAll (program_, next)
+    Error _ => 0
+start pipes =
+    program_ = settle (foldList (variables, NoNames, \(names, one) => withName (names, one.key)), codeAt (pipes, 0))
+    faults = faultsIn ([], program_)
+    if isEmpty faults => (if has_ "-n" => runInput (program_, Null, 0) else runAll (program_, 0)) |> \_ => (if inputs.bad >= 0 && !(has_ "-n") => print ("parse error: " + whatIsBad source_) else ignore_ 0) else forEachList (faults, print)

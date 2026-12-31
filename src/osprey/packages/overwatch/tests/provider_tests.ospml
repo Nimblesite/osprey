@@ -38,11 +38,18 @@ module Provider_tests
         c = report.judgeCalls
         expect ("${cfg.judgeProvider}: ${Fixtures::flagged report}", "${cfg.judgeProvider}: ${Samples::JUDGED}")
         expect ("${c.fresh} ${c.cached} ${c.failed} ${c.lastError}", "2 0 0 ")
+        // Each provider counts the tokens under names of its own, and Gemini
+        // counts apart what the model thought.
+        Checks::has (Report::renderMarkdown report, "- **Judge:** ${cfg.judgeProvider}, 2 asked (2468 tokens read, 114 written), 0 known from before\n")
+        json = Report::renderJson report
+        expect ("${Checks::at (json, "judge.tokensIn")} ${Checks::at (json, "judge.tokensOut")}", "2468 114")
         expect (mapLength (Engine::vectors (root, cfg)).packed, 4)
         // All of it is kept: nothing is asked twice, whoever listens.
         deaf = cfg(embedUrl = Fixtures::NOBODY, judgeUrl = Fixtures::NOBODY)
         next = Fixtures::scanWith (root, deaf, Engine::everything ())
         expect ("${next.judgeCalls.fresh} ${next.judgeCalls.cached} ${Fixtures::flagged next}", "0 2 ${Samples::JUDGED}")
+        // A kept verdict costs nothing.
+        Checks::has (Report::renderMarkdown next, "- **Judge:** ${cfg.judgeProvider}, 0 asked, 2 known from before\n")
         // The nearest test is the one that means the same.
         expect ("${beside (root, deaf, "total")}, ${beside (root, deaf, "slug")}", "test_total, test_slug")
         Fixtures::discard root
@@ -143,6 +150,9 @@ module Provider_tests
     gateways () = Fake_provider::during (\url => Checks::rows (GATEWAYS, \c => saidAt (Checks::cell (c, 0), url + Checks::cell (c, 1))))
 
     saidAt (provider, url) = match put (Samples::nearTo "total", using (provider, url))
-        Success (Types::Legitimate why) => why.reason
-        Success _ => "another verdict"
+        Success said => reasonOf said.verdict
         Error msg => msg
+
+    reasonOf verdict = match verdict
+        Types::Legitimate why => why.reason
+        _ => "another verdict"

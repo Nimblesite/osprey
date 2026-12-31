@@ -6,8 +6,16 @@
 //! redundant type annotation in the same Dart file still warns.
 //! Implements [TYPE-WARNINGS-BUNDLED].
 
+#[path = "common/dart_check.rs"]
+mod dart_check;
+#[path = "common/dart_target.rs"]
+mod dart_target;
+#[path = "common/launcher.rs"]
+mod launcher;
+#[path = "common/runtime_output.rs"]
+mod runtime_output;
+
 use std::path::Path;
-use std::process::Command;
 
 const MANIFEST: &str = "[project]
 name = \"flutter_synth\"
@@ -99,13 +107,7 @@ fn check_project(dir: &Path, main_src: &str) -> std::io::Result<(bool, String)> 
     std::fs::write(dir.join("osprey.toml"), MANIFEST)?;
     std::fs::write(dir.join("lib/base.dart"), BASE)?;
     std::fs::write(dir.join("test/main.dart"), main_src)?;
-    let out = Command::new(env!("CARGO_BIN_EXE_osprey"))
-        .arg(dir)
-        .args(["--check", "--warnings-as-errors"])
-        .output()?;
-    let text =
-        String::from_utf8_lossy(&out.stderr).into_owned() + &String::from_utf8_lossy(&out.stdout);
-    Ok((out.status.success(), text))
+    dart_check::check(dir, &["--warnings-as-errors"])
 }
 
 fn check_single(path: &Path, source: &str) -> std::io::Result<(bool, String)> {
@@ -113,13 +115,7 @@ fn check_single(path: &Path, source: &str) -> std::io::Result<(bool, String)> {
         std::fs::create_dir_all(parent)?;
     }
     std::fs::write(path, source)?;
-    let out = Command::new(env!("CARGO_BIN_EXE_osprey"))
-        .arg(path)
-        .args(["--check", "--warnings-as-errors"])
-        .output()?;
-    let text =
-        String::from_utf8_lossy(&out.stderr).into_owned() + &String::from_utf8_lossy(&out.stdout);
-    Ok((out.status.success(), text))
+    dart_check::check(path, &["--warnings-as-errors"])
 }
 
 fn assert_clean(label: &str, ok: bool, text: &str) {
@@ -266,44 +262,6 @@ fn write_private_store_project(root: &Path, main_src: &str) -> std::io::Result<(
     Ok(())
 }
 
-fn run_project(dir: &Path, memory: &str) -> std::io::Result<std::process::Output> {
-    Command::new(env!("CARGO_BIN_EXE_osprey"))
-        .arg(dir)
-        .args(["--run", "--quiet", &format!("--memory={memory}")])
-        .env("OSPREY_ARC_DEBUG", "1")
-        .output()
-}
-
-fn check_dir(dir: &Path) -> std::io::Result<(bool, String)> {
-    let out = Command::new(env!("CARGO_BIN_EXE_osprey"))
-        .arg(dir)
-        .arg("--check")
-        .output()?;
-    let text =
-        String::from_utf8_lossy(&out.stderr).into_owned() + &String::from_utf8_lossy(&out.stdout);
-    Ok((out.status.success(), text))
-}
-
-fn assert_private_store_runs(dir: &Path) -> std::io::Result<()> {
-    for memory in ["gc", "arc"] {
-        let out = run_project(dir, memory)?;
-        let stdout = String::from_utf8_lossy(&out.stdout);
-        let stderr = String::from_utf8_lossy(&out.stderr);
-        assert!(
-            out.status.success(),
-            "#701 {memory} run failed:\nstdout:\n{stdout}\nstderr:\n{stderr}"
-        );
-        assert_eq!(stdout.trim(), "1:2:3:7:1:2:99", "#701 {memory} mismatch");
-        if memory == "arc" {
-            assert!(
-                stderr.contains("0 live objects"),
-                "#701 ARC leaked:\n{stderr}"
-            );
-        }
-    }
-    Ok(())
-}
-
 /// #701 regression: private Dart classes in another library export their
 /// compiler-synthesized entry runners (`*_Store_run`, `*_Cells_Store_run`,
 /// `*_Cell_run`) so `main()` installs them cleanly under GC and ARC, while
@@ -316,7 +274,7 @@ fn dart_private_class_store_runners_export_across_libraries_under_gc_and_arc(
 
     let ok_dir = root.join("ok");
     write_private_store_project(&ok_dir, PRIVATE_STORE_MAIN)?;
-    let (ok, text) = check_dir(&ok_dir)?;
+    let (ok, text) = dart_check::check(&ok_dir, &[])?;
     assert!(ok, "#701 project check failed:\n{text}");
     for forbidden in [
         "private imported member",
@@ -326,12 +284,12 @@ fn dart_private_class_store_runners_export_across_libraries_under_gc_and_arc(
     ] {
         assert!(!text.contains(forbidden), "`{forbidden}` leaked:\n{text}");
     }
-    assert_private_store_runs(&ok_dir)?;
+    dart_target::assert_prints(&ok_dir, "1:2:3:7:1:2:99", "#701")?;
 
     let bad_dir = root.join("bad_private");
     let bad_main = "import 'package:pkg/src/a.dart';\nvoid main() { print(_secret_run()); }\n";
     write_private_store_project(&bad_dir, bad_main)?;
-    let (bad_ok, bad_text) = check_dir(&bad_dir)?;
+    let (bad_ok, bad_text) = dart_check::check(&bad_dir, &[])?;
     assert!(
         !bad_ok,
         "user-written private function `_secret_run` must remain private:\n{bad_text}"
@@ -417,43 +375,15 @@ fn dart_unqualified_static_writes_static_setters_and_top_level_setters_gc_and_ar
     let file = root.join("main.dart");
     std::fs::write(&file, STATIC_AND_TOP_SETTERS_SOURCE)?;
 
-    let check = Command::new(env!("CARGO_BIN_EXE_osprey"))
-        .arg(&file)
-        .arg("--check")
-        .output()?;
-    let check_text = String::from_utf8_lossy(&check.stderr).into_owned()
-        + &String::from_utf8_lossy(&check.stdout);
-    assert!(check.status.success(), "#702 check failed:\n{check_text}");
+    let (ok, check_text) = dart_check::check(&file, &[])?;
+    assert!(ok, "#702 check failed:\n{check_text}");
     assert!(
         !check_text.contains("This statement computes a value")
             && !check_text.contains("is never used"),
         "#702 unexpected warning on static/setter writes:\n{check_text}"
     );
 
-    for memory in ["gc", "arc"] {
-        let out = Command::new(env!("CARGO_BIN_EXE_osprey"))
-            .arg(&file)
-            .args(["--run", "--quiet", &format!("--memory={memory}")])
-            .env("OSPREY_ARC_DEBUG", "1")
-            .output()?;
-        let stdout = String::from_utf8_lossy(&out.stdout);
-        let stderr = String::from_utf8_lossy(&out.stderr);
-        assert!(
-            out.status.success(),
-            "#702 {memory} run failed:\nstdout:\n{stdout}\nstderr:\n{stderr}"
-        );
-        assert_eq!(
-            stdout.trim(),
-            "3:5:6:99:6:8:18:20:42:42",
-            "#702 {memory} output mismatch"
-        );
-        if memory == "arc" {
-            assert!(
-                stderr.contains("0 live objects"),
-                "#702 ARC leaked:\n{stderr}"
-            );
-        }
-    }
+    dart_target::assert_prints(&file, "3:5:6:99:6:8:18:20:42:42", "#702")?;
 
     std::fs::remove_dir_all(&root)?;
     Ok(())

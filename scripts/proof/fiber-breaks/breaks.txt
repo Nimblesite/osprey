@@ -1,0 +1,31 @@
+# [IR-LEAN-ATOMIC] [CONCURRENCY-FIBER-LIFETIME] One wrong rule of C at a time, and the theorems of `EmittedFiberLifetime.lean` that it makes false.
+# `ownership-runtime-ir-lean.sh --fiber` reads this. Every theorem has a break here.
+# break | file | function | edit of that function | theorems
+
+# A new object: one holder too many, a link that is whatever the memory held, the `free` that the memory held.
+one-holder-more | handle_lifetime.h | held_init | s/holders, holders/holders, holders + 1/ | made_with_its_holders
+link-not-cleared | handle_lifetime.h | held_init | s/held->dead_next = NULL;// | made_with_its_holders
+old-free-kept | handle_lifetime.h | held_init | s/held->free =/if (!held->free) held->free =/ | made_with_its_holders
+
+# A release that counts up, takes two, or takes the last holder for another one.
+leak | handle_lifetime.h | held_release | s/fetch_sub/fetch_add/ | lives_until_the_last_release
+release-takes-two | handle_lifetime.h | held_release | s/holders, 1,/holders, 2,/ | lives_until_the_last_release
+early-free | handle_lifetime.h | held_release | s/== 1\)/!= 1)/ | lives_until_the_last_release
+frees-at-two | handle_lifetime.h | held_release | s/== 1\)/== 2)/ | lives_until_the_last_release
+frees-at-zero | handle_lifetime.h | held_release | s/== 1\)/== 0)/ | lives_until_the_last_release
+
+# A last release that calls nothing, hands over nothing, or leaves an object in the list of dead handles.
+never-frees | handle_lifetime.h | held_release | s/held->free\(held\);// | lives_until_the_last_release
+frees-nothing-handed | handle_lifetime.h | held_release | s/held->free\(held\)/held->free(NULL)/ | lives_until_the_last_release
+listed-stays | handle_lifetime.h | held_release | s/== 1\)/== 1 \&\& held->dead_next == NULL)/ | lives_until_the_last_release
+release-cuts-list | handle_lifetime.h | held_release | s/== 1\) \{/!= 1) {\n held->dead_next = NULL;\n } else if (held) {/ | lives_until_the_last_release
+
+# A hold that overwrites the count, adds two, takes one away, does nothing, or cuts the list of dead handles.
+lost-hold | handle_lifetime.h | held_hold | s/atomic_fetch_add_explicit/atomic_exchange_explicit/ | lives_until_the_last_release
+hold-adds-two | handle_lifetime.h | held_hold | s/holders, 1,/holders, 2,/ | lives_until_the_last_release
+hold-subtracts | handle_lifetime.h | held_hold | s/fetch_add/fetch_sub/ | lives_until_the_last_release
+blind-hold | handle_lifetime.h | held_hold | s/atomic_fetch_add.*;/atomic_store(\&held->holders, atomic_load(\&held->holders));/ | lives_until_the_last_release
+hold-cuts-list | handle_lifetime.h | held_hold | s/(atomic_fetch_add.*;)/\1 held->dead_next = NULL;/ | lives_until_the_last_release
+
+# A release of nothing that isn't asked about.
+null-is-read | handle_lifetime.h | held_release | s/held && // | lives_until_the_last_release

@@ -19,10 +19,14 @@ mod ml_modules;
 mod ml_parser_edges;
 #[path = "syntax_suite/module_equiv.rs"]
 mod module_equiv;
+#[path = "syntax_suite/moved_down.rs"]
+mod moved_down;
 #[path = "syntax_suite/python.rs"]
 mod python;
 #[path = "syntax_suite/scope_syntax.rs"]
 mod scope_syntax;
+#[path = "syntax_suite/signed_numbers.rs"]
+mod signed_numbers;
 #[path = "syntax_suite/typescript.rs"]
 mod typescript;
 #[path = "syntax_suite/typescript_effects.rs"]

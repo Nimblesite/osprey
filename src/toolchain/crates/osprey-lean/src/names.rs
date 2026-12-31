@@ -166,19 +166,7 @@ pub(crate) fn float_function(
     method: &str,
     bound: Vec<Expr>,
 ) -> Result<Function, Refusal> {
-    let Some((callee, count, result)) = function(method) else {
-        let message = format!(
-            "no Osprey operation computes the same value as `Float.{method}`; write the formula with the functions of [MATH-CODE-MEANING]"
-        );
-        return Err(Refusal::at(Code::UnsupportedFunction, place, message));
-    };
-    let params = vec![Ty::Float; count.saturating_sub(bound.len())];
-    Ok(Function {
-        callee: callee.to_owned(),
-        bound,
-        params,
-        result,
-    })
+    applied(place, ("Float", method), Ty::Float, function(method), bound)
 }
 
 /// Lean's `Int64.<method>` with `bound` as its leading arguments.
@@ -187,13 +175,29 @@ pub(crate) fn int64_method(
     method: &str,
     bound: Vec<Expr>,
 ) -> Result<Function, Refusal> {
-    let Some((callee, count, result)) = int64_function(method) else {
-        let message = format!(
-            "no Osprey operation computes the same value as `Int64.{method}`; write the formula with the functions of [MATH-CODE-MEANING]"
-        );
-        return Err(Refusal::at(Code::UnsupportedFunction, place, message));
+    let found = int64_function(method);
+    applied(place, ("Int64", method), Ty::Int64, found, bound)
+}
+
+fn no_function(place: (usize, usize), owner: &str, method: &str) -> Refusal {
+    let message = format!(
+        "no Osprey operation computes the same value as `{owner}.{method}`; write the formula with the functions of [MATH-CODE-MEANING]"
+    );
+    Refusal::at(Code::UnsupportedFunction, place, message)
+}
+
+/// The Osprey operation `found` for Lean's `owner.method`, whose arguments are all `param`.
+fn applied(
+    place: (usize, usize),
+    (owner, method): (&str, &str),
+    param: Ty,
+    found: Option<(&str, usize, Ty)>,
+    bound: Vec<Expr>,
+) -> Result<Function, Refusal> {
+    let Some((callee, count, result)) = found else {
+        return Err(no_function(place, owner, method));
     };
-    let params = vec![Ty::Int64; count.saturating_sub(bound.len())];
+    let params = vec![param; count.saturating_sub(bound.len())];
     Ok(Function {
         callee: callee.to_owned(),
         bound,

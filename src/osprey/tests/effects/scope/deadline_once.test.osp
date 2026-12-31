@@ -58,6 +58,17 @@ fn waits() = match Channel(1) {
     Success { value } => receives(value)
 }
 
+fn slowEnd() = {
+    handle Pick {
+        pick k => resume("${k}!")
+        finally => {
+            sleep(300)
+            say("slow end")
+        }
+    }
+    perform Pick.pick("p")
+}
+
 fn timed(work) = {
     mut trail = ""
     handle Trail { note m => { trail = "${trail}${m};" } }
@@ -76,5 +87,8 @@ fn checkInTime() = {
     expect(timed(drops), "in time dropped p|body;handle;")
 }
 
+fn checkReady() = expect(timed(slowEnd), "in time p!|slow end;")
+
 test("a deadline ends a body that a handler holds", checkLate)
 test("a body that ends in time, or that its arm drops, is not late", checkInTime)
+test("an answer that is ready in time survives a finally that ends late", checkReady)

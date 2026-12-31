@@ -93,12 +93,13 @@ module ExportTests
 
     (** The reader's refusal cases: names it cannot decode, unsafe declarations, the anonymous name root and extra universe operands, with a safe flag kept checkable. *)
     export boundaries () =
+        spelled ()
         test ("numeric name components cannot be negative", \() =>
             expect (Support::messageOf (Export::read (line ("{\"in\":1,\"num\":{\"pre\":0,\"i\":-1}}"))), "line 2: numeric name components must be nonnegative"))
         test ("out-of-range numeric names remain an explicit decoder refusal", \() =>
             expect (readFailureContains ("{\"in\":1,\"num\":{\"pre\":0,\"i\":9223372036854775808}}", "integer outside the 64-bit range"), true))
         test ("NUL in a name remains an explicit decoder refusal", \() =>
-            expect (readFailureContains ("{\"in\":1,\"str\":{\"pre\":0,\"str\":\"a\\u0000b\"}}", "invalid character or escape in string"), true))
+            expect (readFailureContains ("{\"in\":1,\"str\":{\"pre\":0,\"str\":\"a\\u0000b\"}}", "\\u0000 is not supported in a string"), true))
         test ("unsafe axioms are refused before declarations enter the kernel", \() =>
             expect (boundaryMessage ("\"isUnsafe\":false", "\"isUnsafe\":true"), "line 8: unsafe declarations are refused"))
         test ("unsafe theorem flags are refused", \() =>
@@ -115,7 +116,24 @@ module ExportTests
         Error message => "fixture error: ${message}"
         Success source => declaredOutcome (Checked::exportedDeclaring (Environment::empty (), source, "t"))
 
+    spelled () =
+        test ("a name with a quote or a backslash in it is written as JSON", \() =>
+            expect (Shapes::views (mapList (["a\\\"b", "a\\\\b", "ab"], axiomNamed)), "\"a\\\"b\" | \"a\\\\b\" | ab"))
+        test ("an expression that doubles 60 times by sharing is refused on its line", \() =>
+            expect (Support::messageOf (Export::read (line (doubled (60, "")))), "line 27: too large: a term may be nested 2000 deep and hold 100000000 nodes"))
+
     boundaryMessage (before, after) = Support::messageOf (Export::read (replace (boundaryExport (), before, after) ?: ""))
+
+    (** The name that an export reads an axiom under, spelled in JSON as `leaf`. *)
+    axiomNamed leaf = match Export::read (line "{\"in\":1,\"str\":{\"pre\":0,\"str\":\"${leaf}\"}}\n{\"ie\":0,\"sort\":0}\n{\"axiom\":{\"name\":1,\"type\":0,\"levelParams\":[],\"isUnsafe\":false}}")
+        Success [Single decl] => decl.name
+        Success _ => "not one axiom"
+        Error message => message
+
+    (** `at` lines before `rows`, each one applying the last expression to itself. *)
+    doubled (at, rows) = match at == 0
+        true => "{\"ie\":0,\"sort\":0}\n${rows}"
+        false => doubled (satSub at 1, "{\"ie\":${toString at},\"app\":{\"fn\":${toString (satSub at 1)},\"arg\":${toString (satSub at 1)}}}\n${rows}")
 
     readFailureContains (text, expected) = match indexOf (Support::messageOf (Export::read (line text)), expected)
         Success _ => true

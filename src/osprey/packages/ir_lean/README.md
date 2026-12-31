@@ -1,11 +1,11 @@
 # @osprey/ir-lean
 
-IR to Lean ([IR-LEAN-TRANSLATE]): turns MLIR's LLVM dialect, as `mlir-translate --import-llvm | mlir-opt --mlir-print-op-generic` prints the compiler's own IR, into a Lean `LlvmSubset.Module`. Lean can then check theorems about that module. The translation is tested, not proven, and a theorem says nothing about code that a later compiler pass changes. No such theorem counts as a proof today ([the rule](../../../../AGENTS.md#agentsmd)).
+IR to Lean ([IR-LEAN-TRANSLATE]): turns MLIR's LLVM dialect, as `mlir-translate --import-llvm | mlir-opt --mlir-print-op-generic` prints the compiler's own IR, into a Lean `LlvmSubset.Module`. Lean can then check theorems about that module. The translation is tested, not proven, and a theorem says nothing about code that a later compiler pass changes. No such theorem counts as a proof today ([the rule](../../../../AGENTS.md#-proofs)).
 
 | Function | What it gives |
 | --- | --- |
 | `Emit::lean_module(source, namespace, wanted, allow_declared)` | The module as Lean source in `namespace`; `wanted` limits translation to symbols with those prefixes, `allow_declared` makes bodyless declarations callable |
-| `Emit::coverage(source, wanted, allow_declared)` | One `IR-LEAN-COVERAGE` row per defined function: instruction count, whether it is translated, its Lean names ([PROOF-COVERAGE-IR]) |
+| `Emit::coverage(source, wanted, allow_declared)` | One `IR-LEAN-COVERAGE` row per defined function: instruction count, whether it is translated, its Lean names ([IR-LEAN-COVERAGE]) |
 | `Ops::instr`, `Ops::term`, `Ops::is_term`, `Ops::EXTERNS` | One operation or terminator as an `Instr` or `Term`, and the runtime entry points `LlvmSubset.Ext` models |
 | `Types::ty`, `Types::reg`, `Types::regs`, `Types::block`, `Types::collect` | Types, value and block numbers as Lean terms |
 | `Types::stored`, `Types::at` | The type of a word in memory, which must fill whole bytes, and the type at one position of an operation |

@@ -1,0 +1,26 @@
+// [MULTI-HANDLE-ONCE] a dropped continuation runs its cleanup once; a resumed one goes on where it stopped
+// [PROBE-EXPECT] run: before\nafter 5\nclosed\n6\nbefore\nclosed\n-1
+// [PROBE-EXPECT-WASM32] reject: target `wasm32` does not support a continuation for `Ask.ask`
+effect Ask { control once ask: fn(int) -> int }
+effect Room { open: fn() -> Unit }
+fn body(n) = {
+    handle Room {
+        open => {}
+        finally => print("closed")
+    }
+    print("before")
+    let a = perform Ask.ask(n)
+    print("after ${a}")
+    wrapAdd(a, 1)
+}
+fn resumed() = {
+    handle Ask { ask n => resume(wrapAdd(n, 2)) }
+    body(3)
+}
+fn dropped() = {
+    handle Ask { ask _n => -1 }
+    body(3)
+}
+fn show(text) = print(text)
+show("${resumed()}")
+show("${dropped()}")

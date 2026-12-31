@@ -1,0 +1,6 @@
+// [ERR-DEADLINE] the same knot through two types
+// [PROBE-EXPECT] reject: deadline
+type A = MkA { b: B }
+type B = MkB { u: fn(A) -> int }
+fn run(a: A) -> int = match a { MkA { b } => match b { MkB { u } => u(a) } }
+print("${await(spawn run(MkA { b: MkB { u: run } }))}")

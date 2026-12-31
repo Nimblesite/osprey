@@ -252,7 +252,7 @@ call          ::= callee typeArguments? "(" arguments? ")"
 typeArguments ::= "<" typeList ">"
 ```
 
-```osprey
+```osprey warns=redundant-annotation
 fn identity<T>(x: T) -> T = x
 print("${identity<int>(5)}")
 ```

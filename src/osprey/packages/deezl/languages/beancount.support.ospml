@@ -1,0 +1,428 @@
+// Double-entry bookkeeping by Beancount's rules. Amounts are decimals of 28 digits, rounded half to even, as in Python's decimal
+// module, so that a third of something leaves the same crumb.
+
+// ---- decimals. Most fit into one whole number. A long one is a list of parts of seven digits, the smallest first
+type Long =
+    minus : bool
+    parts : List<int>
+    places : int
+type Figure = Small int int | Big Long | Unknown | Broken string
+precision = 28
+partSize = 10000000
+partDigits = 7
+most = 4000000000000000000
+tens = foldList (range (0, 18) |> toList, [1], \(all, i) => listAppend (all, wrapMul (listGet (all, i) ?: 1, 10)))
+ten k = listGet (tens, k) ?: 1
+over (a, b) = try (intDiv (a, b)) ?: 0
+left (a, b) = try (a % b) ?: 0
+size n = if n < 0 => wrapSub (0, n) else n
+nothing = Small 0 0
+partAt (parts, i) = listGet (parts, i) ?: 0
+partsOf n = if n == 0 => [] else listPrepend (partsOf (over (n, partSize)), left (n, partSize))
+shortened parts = if isEmpty parts || partAt (parts, wrapSub (length parts, 1)) != 0 => parts else shortened (listTake (parts, wrapSub (length parts, 1)))
+digitsIn n = if n < 10 => 1 else wrapAdd (digitsIn (over (n, 10)), 1)
+digits parts = if isEmpty parts => 0 else wrapAdd (wrapMul (wrapSub (length parts, 1), partDigits), digitsIn (partAt (parts, wrapSub (length parts, 1))))
+// each part of a list of sums back below ten million
+carried (sums, i, carry, all) = if i >= length sums && carry == 0 => shortened all else wrapAdd (partAt (sums, i), carry) |> \here => carried (sums, wrapAdd (i, 1), over (here, partSize), listAppend (all, left (here, partSize)))
+indexes n = toList (range (0, n))
+addParts (a, b) = carried (mapList (indexes (max (length a) (length b)), \i => wrapAdd (partAt (a, i), partAt (b, i))), 0, 0, [])
+// `a` is not less than `b`
+takeParts (a, b, i, debt, all) = if i >= length a => shortened all else
+    here = wrapSub (wrapSub (partAt (a, i), partAt (b, i)), debt)
+    takeParts (a, b, wrapAdd (i, 1), if here < 0 => 1 else 0, listAppend (all, if here < 0 => wrapAdd (here, partSize) else here))
+lessFrom (a, b, i) = if i < 0 => false else if partAt (a, i) == partAt (b, i) => lessFrom (a, b, wrapSub (i, 1)) else partAt (a, i) < partAt (b, i)
+lessParts (a, b) = if length a == length b => lessFrom (a, b, wrapSub (length a, 1)) else length a < length b
+productAt (a, b, k) = foldList (indexes (wrapAdd (k, 1)), 0, \(all, i) => wrapAdd (all, wrapMul (partAt (a, i), partAt (b, wrapSub (k, i)))))
+timesParts (a, b) = carried (mapList (indexes (wrapAdd (length a, length b)), \k => productAt (a, b, k)), 0, 0, [])
+raised (parts, k) = if isEmpty parts => [] else listConcat (mapList (indexes (over (k, partDigits)), \_ => 0), timesParts (parts, [ten (left (k, partDigits))]))
+// without the last `k` digits, rounded: up when more than half is lost, and at just half to the even neighbour
+lowered (parts, k) = if k <= 0 => parts else
+    whole = over (k, partDigits)
+    rest = left (k, partDigits)
+    kept = shortened (mapList (indexes (max 0 (wrapSub (length parts, whole))), \i => wrapAdd (over (partAt (parts, wrapAdd (i, whole)), ten rest), wrapMul (left (partAt (parts, wrapAdd (i, wrapAdd (whole, 1))), ten rest), ten (wrapSub (partDigits, rest))))))
+    lost = addParts (listTake (parts, whole), raised ([left (partAt (parts, whole), ten rest)], wrapMul (whole, partDigits)))
+    half = raised ([5], wrapSub (k, 1))
+    if lessParts (half, lost) || !(lessParts (lost, half)) && left (partAt (kept, 0), 2) == 1 => addParts (kept, [1]) else kept
+figureOf (minus, parts, places) =
+    extra = wrapSub (digits parts, precision)
+    if extra > 0 => figureOf (minus, lowered (parts, extra), wrapSub (places, extra)) else if length parts > 2 => Big (Long(minus = minus, parts = parts, places = places)) else
+        n = wrapAdd (partAt (parts, 0), wrapMul (partAt (parts, 1), partSize))
+        Small (if minus => wrapSub (0, n) else n) places
+longOf figure = match figure
+    Big long => long
+    Small n places => Long(minus = n < 0, parts = partsOf (size n), places = places)
+    _ => Long(minus = false, parts = [], places = 0)
+placesOf figure = match figure
+    Small _ places => places
+    Big long => long.places
+    _ => 0
+less figure = match figure
+    Small n places => Small (wrapSub (0, n)) places
+    Big long => Big (long(minus = !long.minus))
+    _ => figure
+sumLong (a, b) =
+    places = max a.places b.places
+    one = raised (a.parts, wrapSub (places, a.places))
+    two = raised (b.parts, wrapSub (places, b.places))
+    if a.minus == b.minus => figureOf (a.minus, addParts (one, two), places) else if lessParts (one, two) => figureOf (b.minus, takeParts (two, one, 0, 0, []), places) else figureOf (a.minus, takeParts (one, two, 0, 0, []), places)
+fits (n, more) = more < 18 && size n <= over (most, ten more)
+plus (a, b) = match a
+    Small n p => match b
+        Small m q => if
+            p == q && fits (n, 0) && fits (m, 0) => Small (wrapAdd (n, m)) p
+            p > q && fits (n, 0) && fits (m, wrapSub (p, q)) => Small (wrapAdd (n, wrapMul (m, ten (wrapSub (p, q))))) p
+            p < q && fits (m, 0) && fits (n, wrapSub (q, p)) => Small (wrapAdd (wrapMul (n, ten (wrapSub (q, p))), m)) q
+            else => sumLong (longOf a, longOf b)
+        _ => sumLong (longOf a, longOf b)
+    _ => sumLong (longOf a, longOf b)
+minus (a, b) = plus (a, less b)
+timesLong (a, b) = figureOf (a.minus != b.minus, timesParts (a.parts, b.parts), wrapAdd (a.places, b.places))
+times (a, b) = match a
+    Small n p => match b
+        Small m q => if size n < 2000000000 && size m < 2000000000 => Small (wrapMul (n, m)) (wrapAdd (p, q)) else timesLong (longOf a, longOf b)
+        _ => timesLong (longOf a, longOf b)
+    _ => timesLong (longOf a, longOf b)
+type Quotient =
+    parts : List<int>
+    rest : List<int>
+digitOf (rest, by, n) = if lessParts (rest, by) => Quotient(parts = [n], rest = rest) else digitOf (takeParts (rest, by, 0, 0, []), by, wrapAdd (n, 1))
+divideParts (all, by, i, so) = if i < 0 => so else
+    part = partAt (all, over (i, partDigits))
+    digit = left (over (part, ten (left (i, partDigits))), 10)
+    next = digitOf (addParts (timesParts (so.rest, [10]), shortened [digit]), by, 0)
+    divideParts (all, by, wrapSub (i, 1), Quotient(parts = addParts (timesParts (so.parts, [10]), shortened next.parts), rest = next.rest))
+// an exact answer has no more zeros at its end than it needs
+trimTo (parts, places, least) = if places > least && left (partAt (parts, 0), 10) == 0 && !(isEmpty parts) => trimTo (lowered (parts, 1), wrapSub (places, 1), least) else Long(minus = false, parts = parts, places = places)
+divided (a, b) =
+    shift = max 0 (wrapAdd (wrapSub (digits b.parts, digits a.parts), wrapAdd (precision, 1)))
+    top = raised (a.parts, shift)
+    done = divideParts (top, b.parts, wrapSub (digits top, 1), Quotient(parts = [], rest = []))
+    places = wrapAdd (wrapSub (a.places, b.places), shift)
+    if isEmpty done.rest => trimTo (done.parts, places, wrapSub (a.places, b.places)) |> \exact => figureOf (a.minus != b.minus, exact.parts, exact.places) else
+        // a crumb behind the last digit keeps it from looking like just half
+        figureOf (a.minus != b.minus, addParts (timesParts (done.parts, [10]), [1]), wrapAdd (places, 1))
+isNothing figure = match figure
+    Small n _ => n == 0
+    Big long => isEmpty long.parts
+    _ => false
+isBelow figure = match figure
+    Small n _ => n < 0
+    Big long => long.minus && !(isEmpty long.parts)
+    _ => false
+isKnown figure = match figure
+    Unknown => false
+    _ => true
+by (a, b) = if isNothing b || !(isKnown b) => Broken "a number is divided by nothing" else divided (longOf a, longOf b)
+absolute figure = if isBelow figure => less figure else figure
+same (a, b) = match a
+    Small n p => match b
+        Small m q => p == q && n == m || isNothing (minus (a, b))
+        _ => isNothing (minus (a, b))
+    _ => isNothing (minus (a, b))
+isMore (a, b) = isBelow (minus (b, a))
+brokenIn (a, b) = match a
+    Broken _ => a
+    _ => b
+isFine figure = match figure
+    Broken _ => false
+    _ => true
+calc (op, a, b) = if
+    !(isFine a) || !(isFine b) => brokenIn (a, b)
+    op == "+" => plus (a, b)
+    op == "-" => minus (a, b)
+    op == "*" => times (a, b)
+    else => by (a, b)
+rounded (figure, places) = if placesOf figure <= places => figure else longOf figure |> \long => figureOf (long.minus, lowered (long.parts, wrapSub (long.places, places)), places)
+// `1,234.50`: every group behind the first comma has three digits
+isGrouped text = match split (text, ",") ?: []
+    [first, ...rest] => length first < 4 && foldList (rest, true, \(yes, one) => yes && length one == 3) || isEmpty rest
+    [] => true
+partsFrom text = if length text <= partDigits => [parseInt text ?: 0] else wrapSub (length text, partDigits) |> \cut => listPrepend (partsFrom (take (text, cut)), parseInt (drop (text, cut)) ?: 0)
+num text =
+    dot = indexOf (text, ".") ?: length text
+    whole = take (text, dot)
+    all = replace (whole, ",", "") ?: whole
+    behind = drop (text, wrapAdd (dot, 1))
+    if !(isGrouped whole) => Broken "${text} has a comma in the wrong place" else if wrapAdd (length all, length behind) < 18 => Small (parseInt (all + behind) ?: 0) (length behind) else Big (Long(minus = false, parts = shortened (partsFrom (all + behind)), places = length behind))
+padded part = padStart (toString part, partDigits, "0") ?: ""
+spelled parts = match listReverse parts
+    [first, ...rest] => toString first + join (mapList (rest, padded), "")
+    [] => "0"
+withoutZeros text = if endsWith (text, "0") => withoutZeros (take (text, wrapSub (length text, 1))) else if endsWith (text, ".") => take (text, wrapSub (length text, 1)) else text
+withDot (text, places) = if places <= 0 => text + (repeat ("0", wrapSub (0, places)) ?: "") else
+    long = padStart (text, wrapAdd (places, 1), "0") ?: text
+    cut = wrapSub (length long, places)
+    withoutZeros (take (long, cut) + "." + drop (long, cut))
+numberText figure = match figure
+    Small n places => (if n < 0 => "-" else "") + withDot (toString (size n), places)
+    Big long => (if isBelow figure => "-" else "") + withDot (spelled long.parts, long.places)
+    _ => ""
+
+// ---- days
+// a day as one number, or nothing when there is no such day
+daysIn (year, month) = if month == 2 => (if left (year, 4) == 0 && (left (year, 100) != 0 || left (year, 400) == 0) => 29 else 28) else if listContains ([4, 6, 9, 11], month) => 30 else 31
+dayFrom (year, month, day) = if year < 1 || year > 9999 || month < 1 || month > 12 || day < 1 || day > daysIn (year, month) => 0 else wrapAdd (wrapMul (year, 10000), wrapAdd (wrapMul (month, 100), day))
+dayOf text =
+    parts_ = split (replace (text, "/", "-") ?: text, "-") ?: []
+    dayFrom (parseInt (listGet (parts_, 0) ?: "") ?: 0, parseInt (listGet (parts_, 1) ?: "") ?: 0, parseInt (listGet (parts_, 2) ?: "") ?: 0)
+two n = left (n, 100) |> \k => if k < 10 => "0${k}" else "${k}"
+year_ day = padStart (toString (over (day, 10000)), 4, "0") ?: ""
+dayText day = "${year_ day}-${two (over (day, 100))}-${two day}"
+
+// ---- what stands in a ledger
+type Detail = Worth Figure string | Both (List<Figure>) (List<Figure>) string | Bought string | Named string | Merge
+type Cost = Cost int bool (List<Detail>)
+type Price = Price int bool (List<Figure>) string
+type Fault =
+    line : int
+    text : string
+// a lot is so many units of one thing, bought at one price on one day. Without a cost it is plain money
+type Lot =
+    units : Figure
+    currency : string
+    cost : Figure
+    paidIn : string
+    date : string
+    label : string
+// one line of a transaction. `each` and `more` are what a cost says about one unit and about all of them
+type Move =
+    account : string
+    lot : Lot
+    atCost : bool
+    booked : bool
+    each : Figure
+    more : Figure
+    priced : bool
+    price : Figure
+    priceIn : string
+    made : bool
+    bare : bool
+    faults : List<Fault>
+type Part = Remark | Tags | Line Move
+type Item = Moves string int (List<Part>) | Opens string int string (List<string>) string | Closes string int string | Counted string int string Figure (List<Figure>) string | Pads string int string string | Commodity string int string | Says string int string | Option int string string | Plugin int string | Include int string | Push string | Stray int | Pop int string
+noLot = Lot(units = Unknown, currency = "", cost = nothing, paidIn = "", date = "", label = "")
+noMove = Move(account = "", lot = noLot, atCost = false, booked = false, each = Unknown, more = nothing, priced = false, price = nothing, priceIn = "", made = false, bare = true, faults = [])
+given figures = listGet (figures, 0) ?: Unknown
+fault (move, line, text) = move(faults = listAppend (move.faults, Fault(line = line, text = text)))
+withLot (move, lot) = move(lot = lot)
+isGiven figure = isKnown figure && !(isNothing figure)
+costing (move, line, all, each, more, currency) = if
+    move.lot.paidIn != "" || isGiven move.each || isGiven move.more => fault (move, line, "a cost is given twice")
+    !all => withLot (move(each = each, more = more), move.lot(paidIn = currency))
+    isGiven each => withLot (move(each = nothing, more = more), move.lot(paidIn = currency)) |> \next => fault (next, line, "a cost for one unit stands among the costs for all")
+    else => withLot (move(each = nothing, more = more), move.lot(paidIn = currency))
+detailed (move, line, all, detail) = match detail
+    Worth figure currency => if all => costing (move, line, true, nothing, figure, currency) else costing (move, line, false, figure, nothing, currency)
+    Both each more currency => costing (move, line, all, given each, given more, currency)
+    Bought date => if move.lot.date != "" => fault (move, line, "a cost has two dates") else if dayOf date == 0 => move(each = Broken "a day") else withLot (move, move.lot(date = dayText (dayOf date)))
+    Named written => (replace (written, "\\\"", "\"") ?: written) |> \label => if move.lot.label != "" => fault (move, line, "a cost has two labels") else withLot (move, move.lot(label = label))
+    Merge => fault (move, line, "lots cannot be merged")
+withCost (move, cost) = match cost
+    Cost line all details => foldList (details, if all => move(bare = false, atCost = true, each = nothing, more = Unknown) else move(bare = false, atCost = true), \(so, one) => detailed (so, line, all, one))
+withPrice (move, price) = match price
+    Price line all figures currency =>
+        figure = given figures
+        so = move(bare = false, priced = true, priceIn = currency, price = absolute figure)
+        apart_ = currency != "" && move.lot.paidIn != "" && currency != move.lot.paidIn
+        checked = if isBelow figure => fault (so, line, "a price is below zero") else so
+        if all && !(isKnown move.lot.units) => fault (checked(priced = false, priceIn = ""), line, "a price for all needs to know how many") else
+            matched = if apart_ => fault (checked, line, "the cost and the price are in different money") else checked
+            if !all || !(isKnown figure) => matched else matched(price = if isNothing move.lot.units => nothing else by (absolute figure, absolute move.lot.units))
+post (account, units, currency, costs, prices) =
+    plain = noMove(account = account, lot = noLot(units = given units, currency = currency))
+    Line (foldList (prices, foldList (costs, plain, withCost), withPrice))
+
+// ---- what each account holds
+type Books =
+    held : Map<string, List<Lot>>
+    faults : List<Fault>
+    open : Map<string, string>
+    pads : Map<string, Pad>
+    fills : Map<string, List<Lot>>
+    padding : bool
+    put : Map<string, List<Lot>>
+    counted : Map<string, Figure>
+type Pad =
+    line : int
+    source : string
+    done : List<string>
+// what the file says about itself, wherever it says it
+type Rules =
+    title : string
+    roots : List<string>
+    methods : Map<string, string>
+    method : string
+    share : Figure
+    always : List<string>
+    alwaysBy : List<Figure>
+    fromCost : bool
+    opened : Map<string, List<string>>
+    pushed : List<string>
+    faults : List<Fault>
+    auto : bool
+lotsOf (books, account) = mapGet (books.held, account) ?: []
+sameLot (a, b) = a.currency == b.currency && a.paidIn == b.paidIn && (a.paidIn == "" || a.date == b.date && a.label == b.label && same (a.cost, b.cost))
+putLot : (List<Lot>, Lot, int) -> List<Lot>
+putLot (lots, lot, i) = match listGet (lots, i)
+    Error _ => if isNothing lot.units => lots else listAppend (lots, lot)
+    Success here => if !(sameLot (here, lot)) => putLot (lots, lot, wrapAdd (i, 1)) else plus (here.units, lot.units) |> \units => if isNothing units => listConcat (listTake (lots, i), listDrop (lots, wrapAdd (i, 1))) else listConcat (listTake (lots, i), listPrepend (listDrop (lots, wrapAdd (i, 1)), here(units = units)))
+hold (books, account, lot) = books(held = mapSet (books.held, account, putLot (lotsOf (books, account), lot, 0)))
+blame (books, line, text) = books(faults = listAppend (books.faults, Fault(line = line, text = text)))
+
+// ---- one transaction. Each line belongs to the money that it is weighed in, and each kind of money must come to nothing
+type Work =
+    books : Books
+    moves : List<Move>
+    wrong : string
+isBare move = move.bare && !(isKnown move.lot.units) && move.lot.currency == ""
+weighedIn move = if move.atCost => move.lot.paidIn else if move.priced => move.priceIn else move.lot.currency
+weighedAs (move, currency) = if move.atCost => withLot (move, move.lot(paidIn = currency)) else if move.priced => move(priceIn = currency) else withLot (move, move.lot(currency = currency))
+paired move = if !move.atCost || !move.priced => move else if move.lot.paidIn == "" => withLot (move, move.lot(paidIn = move.priceIn)) else if move.priceIn == "" => move(priceIn = move.lot.paidIn) else move
+addNew (all, one) = if one == "" || listContains (all, one) => all else listAppend (all, one)
+moneys moves = foldList (moves, [], \(all, one) => addNew (all, weighedIn one))
+only all = if length all == 1 => listGet (all, 0) ?: "" else ""
+// what is left out can also be seen from an account that holds only one kind
+fromHeld (books, move, kind) = only (foldList (lotsOf (books, move.account), [], \(all, one) => addNew (all, kind one)))
+moneyFrom (books, move) = if move.atCost || move.priced => fromHeld (books, move, \one => one.paidIn) else fromHeld (books, move, \one => one.currency)
+unitsFrom (books, move) = if move.lot.currency != "" => move else withLot (move, move.lot(currency = fromHeld (books, move, \one => one.currency)))
+type Sorted =
+    moves : List<Move>
+    wrong : List<string>
+said (yes, text) = if yes => [text] else []
+sorted_ (books, moves) =
+    known = moneys moves
+    open = filterList (moves, \one => !(isBare one) && weighedIn one == "")
+    lone = if length open == 1 => only known else ""
+    settle = \one => if isBare one || weighedIn one != "" => one else weighedAs (one, if lone != "" => lone else moneyFrom (books, one))
+    done = mapList (moves, settle) |> \all => mapList (all, \one => if isBare one => one else unitsFrom (books, one))
+    wrong = listConcat (said (foldList (done, false, \(yes, one) => yes || !(isBare one) && weighedIn one == ""), "nothing says what one line is counted in"), listConcat (said (foldList (done, false, \(yes, one) => yes || !(isBare one) && weighedIn one != "" && one.lot.currency == ""), "nothing says what the units of one line are"), said (length (filterList (done, isBare)) > 1, "more than one line leaves its amount open")))
+    Sorted(moves = done, wrong = wrong)
+
+// how much a line weighs, in the money of its group
+costOne move = if move.booked => move.lot.cost else if isNothing move.more => move.each else if isNothing move.lot.units => nothing else by (plus (times (move.each, absolute move.lot.units), move.more), absolute move.lot.units)
+weight move = if move.atCost => times (move.lot.units, costOne move) else if move.priced => times (move.lot.units, move.price) else move.lot.units
+
+// ---- how much may be missing: half of the last digit that is written, for each kind of money
+half = Small 5 1
+floor_ (sizes, currency, one) = match mapGet (sizes, currency)
+    Success there => if isMore (one, there) => mapSet (sizes, currency, one) else sizes
+    Error _ => mapSet (sizes, currency, one)
+alwaysIn rules = foldList (toList (range (0, length rules.always)), [=>], \(all, i) => mapSet (all, listGet (rules.always, i) ?: "", listGet (rules.alwaysBy, i) ?: nothing))
+lastDigit (figure, share) = times (Small 1 (placesOf figure), share)
+roomFor (rules, sizes, move) = if !(isKnown move.lot.units) || placesOf move.lot.units <= 0 => sizes else floor_ (sizes, move.lot.currency, lastDigit (move.lot.units, rules.share))
+spread (rules, sums, move) = if !(isKnown move.lot.units) || placesOf move.lot.units <= 0 || !(move.atCost || move.priced) => sums else
+    rate = if !move.atCost => move.price else if move.booked => move.lot.cost else if isNothing move.more || isMore (move.more, move.each) => move.each else move.more
+    money = weighedIn move
+    // a cost that names its money but not its number counts for as much as there can be
+    isOpen_ = move.atCost && !move.booked && move.lot.paidIn != "" && !(isKnown move.each && isKnown move.more)
+    if !(isOpen_ || isKnown rate) => sums else plus (mapGet (sums, money) ?: nothing, if isOpen_ => half else times (lastDigit (move.lot.units, rules.share), rate)) |> \all => mapSet (sums, money, if isMore (all, half) => half else all)
+roomIn (rules, moves) =
+    sizes = foldList (moves, alwaysIn rules, \(all, one) => roomFor (rules, all, one))
+    if !rules.fromCost => sizes else
+        sums = foldList (moves, [=>], \(all, one) => spread (rules, all, one))
+        foldList (mapKeys sums, sizes, \(all, money) => floor_ (all, money, mapGet (sums, money) ?: nothing))
+room (sizes, currency) = mapGet (sizes, currency) ?: (mapGet (sizes, "*") ?: nothing)
+// a worked-out amount gets as many places as twice that room has
+trimmedPlaces (n, places) = if places > 0 && left (n, 10) == 0 => trimmedPlaces (over (n, 10), wrapSub (places, 1)) else places
+quantum figure = match times (figure, Small 2 0)
+    Small n places => trimmedPlaces (n, places)
+    _ => precision
+rounding (sizes, currency, figure) = room (sizes, currency) |> \size_ => if isNothing size_ => figure else rounded (figure, quantum size_)
+
+// ---- taking units out of lots
+type Taking =
+    left : Figure
+    moves : List<Move>
+fitsLot move lot = lot.currency == move.lot.currency && lot.paidIn != "" && (move.lot.paidIn == "" || move.lot.paidIn == lot.paidIn) && (move.lot.date == "" || move.lot.date == lot.date) && (move.lot.label == "" || move.lot.label == lot.label) && (!(isKnown move.each) || !(isKnown move.more) || same (costOne move, lot.cost))
+takeFrom (move, so, lot) = if isNothing so.left => so else
+    units = if isMore (absolute so.left, absolute lot.units) => less lot.units else so.left
+    Taking(left = minus (so.left, units), moves = listAppend (so.moves, withLot (move(booked = true), lot(units = units))))
+byDate (a, b) = if a.date == b.date => 0 else if startsBefore (a.date, b.date) => -1 else 1
+startsBefore (a, b) = (listGet (listSort [a, b], 0) ?: a) == a
+byCost (a, b) = if same (a.cost, b.cost) => 0 else if isMore (a.cost, b.cost) => -1 else 1
+totalOf lots = foldList (lots, nothing, \(all, one) => plus (all, one.units))
+type Taken = Fine (List<Move>) | Refused string
+takeAll (move, lots) = foldList (lots, Taking(left = move.lot.units, moves = []), \(so, one) => takeFrom (move, so, one)) |> \so => if isNothing so.left => Fine so.moves else Refused "there is not that much ${move.lot.currency} to take out"
+withSize = "STRICT_WITH_SIZE"
+reduced (method, move, lots) =
+    sizes = if method == withSize => filterList (lots, \one => same (absolute one.units, absolute move.lot.units)) else []
+    if
+        isEmpty lots => Refused "there is no such lot of ${move.lot.currency}"
+        method == "FIFO" => takeAll (move, listSortBy (lots, byDate))
+        method == "LIFO" => takeAll (move, listSortBy (lots, \(a, b) => byDate (b, a)))
+        method == "HIFO" => takeAll (move, listSortBy (lots, byCost))
+        method == "AVERAGE" => Refused "the AVERAGE method is not supported"
+        length lots == 1 || isNothing (plus (totalOf lots, move.lot.units)) => takeAll (move, lots)
+        !(isEmpty sizes) => takeAll (move, listTake (listSortBy (sizes, byDate), 1))
+        else => Refused "more than one lot of ${move.lot.currency} fits"
+holdMove (books, move) = if !(isKnown move.lot.units) => books else hold (books, move.account, if move.atCost && !move.booked => move.lot(cost = costOne move) else move.lot)
+// a lot that is bought here has the day of its transaction
+opposite (move, lot) = lot.currency == move.lot.currency && isBelow lot.units != isBelow move.lot.units
+bookOne (rules, day, so, move) =
+    lots = lotsOf (so.books, move.account)
+    method = mapGet (rules.methods, move.account) ?: rules.method
+    bought = if move.atCost && move.lot.date == "" => withLot (move, move.lot(date = day)) else move
+    taken = if so.wrong != "" || !move.atCost || !(isKnown move.lot.units) || method == "NONE" || !(foldList (lots, false, \(yes, one) => yes || opposite (move, one))) => Fine [bought] else reduced (method, move, filterList (lots, fitsLot move))
+    match taken
+        Refused why => so(wrong = why)
+        Fine moves => so(moves = listConcat (so.moves, moves), books = foldList (moves, so.books, \(books, one) => if one.booked => holdMove (books, one) else books))
+
+// ---- filling in the one number that is left out
+gaps move = wrapAdd (if isKnown move.lot.units => 0 else 1, if move.booked || !move.atCost => (if move.priced && !(isKnown move.price) => 1 else 0) else wrapAdd (wrapAdd (if isKnown move.each => 0 else 1, if isKnown move.more => 0 else 1), if move.priced && !(isKnown move.price) => 1 else 0))
+isWhole move = gaps move == 0
+sumOf moves = foldList (moves, nothing, \(all, one) => plus (all, weight one))
+filled (sizes, owed, move) = if
+    !(isKnown move.lot.units) =>
+        units = if isNothing owed => nothing else if move.atCost => by (minus (owed, move.more), move.each) else if move.priced => by (owed, move.price) else owed
+        withLot (move(made = true, bare = isNothing units), move.lot(units = rounding (sizes, move.lot.currency, units)))
+    isUseless move => move
+    move.atCost && !(isKnown move.each) => move(made = true, each = by (minus (owed, move.more), move.lot.units))
+    move.atCost && !(isKnown move.more) => move(made = true, more = minus (owed, times (move.each, move.lot.units)))
+    else => move(made = true, price = absolute (by (owed, move.lot.units)))
+isUseless move = move.atCost && isKnown move.lot.units && move.priced && !(isKnown move.price)
+brokenNow move = !(isFine move.lot.units) || !(isFine move.price) || isKnown move.lot.units && !(isFine (costOne move))
+completed (sizes, money, work) =
+    open = foldList (work.moves, 0, \(all, one) => wrapAdd (all, gaps one))
+    owed = less (sumOf (filterList (work.moves, isWhole)))
+    moves = mapList (work.moves, \one => if isWhole one => one else filled (sizes, owed, one))
+    if
+        work.wrong != "" => work
+        open > 1 => work(wrong = "more than one amount in ${money} is left out")
+        foldList (moves, false, \(yes, one) => yes || brokenNow one) => work(wrong = "a number is divided by nothing")
+        else => work(moves = moves)
+settledLot move = if move.booked || !move.atCost => move else withLot (move(booked = true), move.lot(cost = costOne move))
+oddity books line move =
+    first = if move.atCost && isBelow (costOne move) => blame (books, line, "a cost is below zero") else books
+    if isUseless move => blame (first, line, "the price of a lot that is sold does not follow from the rest") else if move.atCost && isNothing move.lot.units && !move.made => blame (first, line, "no units are bought") else first
+inMoney money moves = foldList (moves, [], \(all, one) => if isBare one => listAppend (all, withLot (one, one.lot(currency = money))) else if weighedIn one == money => listAppend (all, one) else all)
+groupDone (rules, sizes, day, line, so, moves, money) =
+    booked = foldList (inMoney money moves, Work(books = so.books, moves = [], wrong = ""), \(all, one) => bookOne (rules, day, all, one))
+    done = completed (sizes, money, booked)
+    if done.wrong != "" => so(books = blame (so.books, line, done.wrong)) else
+        final = mapList (filterList (done.moves, \one => !(one.made && one.bare)), settledLot)
+        books = foldList (final, so.books, holdMove)
+        Work(books = foldList (final, books, \(all, one) => oddity all line one), moves = listConcat (so.moves, final), wrong = "")
+leftOver (rules, moves) =
+    sizes = roomIn (rules, filterList (moves, \one => !one.made))
+    sums = foldList (moves, [=>], \(all, one) => weighedIn one |> \money => mapSet (all, money, plus (mapGet (all, money) ?: nothing, weight one)))
+    owed = filterList (listSort (mapKeys sums), \money => !(isNothing (mapGet (sums, money) ?: nothing)))
+    // when one kind of money is off, all that is left is told
+    isOff = foldList (owed, false, \(yes, money) => yes || isMore (absolute (mapGet (sums, money) ?: nothing), room (sizes, money)))
+    if isOff => mapList (owed, \money => "${numberText (mapGet (sums, money) ?: nothing)} ${money}") else []
+rootOf account = take (account, indexOf (account, ":") ?: 0)
+named (rules, books, line, account) = if listContains (rules.roots, rootOf account) => books else blame (books, line, "${account} does not begin with one of the ${length rules.roots} kinds of account")
+isOpen (books, account) = (mapGet (books.open, account) ?: "") == "open"
+// `even` a closed account can be counted and written about
+useOf (rules, even, line, books, account) = if rules.auto && !(mapContains (rules.opened, account)) || isOpen (books, account) || even && mapContains (books.open, account) => books else blame (books, line, if mapContains (rules.opened, account) => "${account} is not open on that day" else "${account} is never opened")
+uses (rules, even, line, books, account) = useOf (rules, even, line, named (rules, books, line, account), account)
+allows (rules, books, line, account, currency) =
+    fine = mapGet (rules.opened, account) ?: []
+    if isEmpty fine || listContains (fine, currency) || currency == "" => books else blame (books, line, "${account} is not for ${currency}")
+transaction (rules, books, day, line, moves) =
+    sorted = sorted_ (books, mapList (moves, paired))
+    if !(isEmpty sorted.wrong) => foldList (sorted.wrong, books, \(all, one) => blame (all, line, one)) else
+        sizes = roomIn (rules, moves)
+        done = foldList (moneys sorted.moves, Work(books = books, moves = [], wrong = ""), \(so, money) => groupDone (rules, sizes, day, line, so, sorted.moves, money))
+        over_ = leftOver (rules, done.moves)
+        fine_ = foldList (done.moves, done.books, \(all, one) => allows (rules, useOf (rules, false, line, all, one.account), line, one.account, one.lot.currency))
+        if isEmpty over_ => fine_ else blame (fine_, line, "the transaction is off by ${join (over_, " and ")}")

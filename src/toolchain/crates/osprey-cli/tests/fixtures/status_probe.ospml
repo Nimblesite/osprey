@@ -1,3 +1,8 @@
+(** The exit status, "refused" for a dead handle, or any other reason there is none. *)
+awaited h = match awaitProcess h
+    Success code => "${code}"
+    Error m => replace (m, "awaitProcess: process ${h}: no such handle: never issued or already released", "refused") ?: m
+
 onEvent (_pid, kind, data) = print "event=${kind},${data}"
 
 probeSpawn (argv, cmd) =
@@ -6,9 +11,9 @@ probeSpawn (argv, cmd) =
         false => spawnProcess (cmd, onEvent)
     match started
         Success h =>
-            code = awaitProcess h
+            code = awaited h
             cleanupProcess h
-            "${code}|${awaitProcess h}"
+            "${code}|${awaited h}"
         Error m => m
 
 probeRun cmd =
@@ -37,10 +42,10 @@ killResult h = match killProcess h
 probeKill () = match spawnProcess ("sleep 30", onEvent)
     Success h =>
         first = killResult h
-        code = awaitProcess h
+        code = awaited h
         second = killResult h
         cleanupProcess h
-        "${first}|${code}|${second}|${awaitProcess h}"
+        "${first}|${code}|${second}|${awaited h}"
     Error m => m
 
 runCase cmd =

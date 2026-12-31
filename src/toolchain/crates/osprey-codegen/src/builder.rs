@@ -200,9 +200,8 @@ pub(crate) struct Codegen {
     /// Share the immutable body so nested inlining never recursively clones
     /// its AST on an already deep browser worker stack [WEB-FLAVORS-IOS].
     pub(crate) fn_defs: HashMap<String, LambdaDef<std::rc::Rc<Expr>>>,
-    /// Small pure monomorphic list-reading helpers eligible for inlining at
-    /// loop sites so `list_cursor` can hoist chunk cursors (#619).
-    pub(crate) mono_readers: HashMap<String, (Vec<osprey_ast::Parameter>, Expr)>,
+    /// The small functions that are lowered in place at some of their calls.
+    pub(crate) small_fns: crate::genfn::SmallFns,
     pub(crate) validators: HashMap<String, (String, Expr, String)>,
     /// Monomorphic pure integer function summaries (`+`/`%` wrappers and
     /// non-negativity preservers) for checked-add accumulator TCO (`crate::tco`).
@@ -430,7 +429,7 @@ impl Codegen {
             obj_layouts: HashMap::new(),
             obj_count: 0,
             fn_defs: HashMap::new(),
-            mono_readers: HashMap::new(),
+            small_fns: crate::genfn::SmallFns::default(),
             validators: HashMap::new(),
             arith_summaries: crate::tco::ArithSummaries::default(),
             param_returns: HashSet::new(),

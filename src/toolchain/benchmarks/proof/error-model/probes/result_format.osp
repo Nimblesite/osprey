@@ -1,0 +1,6 @@
+// [ERR-RESULT-FORMAT] a Result prints whole, and different values print differently
+// [PROBE-EXPECT] run: Success(3)\nError(3)\nSuccess(Error(3))
+let good: Result<string, string> = Success { value: "3" }
+let bad: Result<string, string> = Error { message: "3" }
+let deep: Result<Result<string, string>, string> = Success { value: bad }
+print("${good}\n${bad}\n${deep}")

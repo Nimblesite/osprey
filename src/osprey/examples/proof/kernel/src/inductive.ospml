@@ -117,7 +117,7 @@ module Inductive
     familySorted (env, group, former, peeled) = familyLeveled (env, group, former, groupParams (group, peeled), groupFields (group, peeled), Reduce::whnf (env, peeled.peeledRest))
 
     familyLeveled (env, group, former, found, indices, result) = match result
-        Sort level => whenHolds (Telescope::sameDomains (env, found, group.groupFormer.formerParams) && Levels::equal level group.groupFormer.formerSort, FamilyRead(readName = former.name, readIndices = indices), "`${former.name}` does not share `${headName (group)}'s parameters and result universe")
+        Sort level => whenHolds (Telescope::sameDomains (env, found, group.groupFormer.formerParams) && Levels::equal level group.groupFormer.formerSort, FamilyRead(readName = former.name, readIndices = indices), "`${former.name}` does not share `${headName (group)}`'s parameters and result universe")
         _ => Error(message = "not a type former: `${former.name}` does not end in a sort")
 
     headName (group) = picked (group.groupFamilies, 0, \family => family.readName, "the group")

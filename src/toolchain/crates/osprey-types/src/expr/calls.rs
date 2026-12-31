@@ -549,11 +549,11 @@ impl Checker {
 
     /// An argument inferred and linked to the parameter slot it fills, so a
     /// later lambda argument sees what this one pinned. An `any` slot is left
-    /// unlinked — [`Self::apply_named_fn`] keeps a constrained builtin's
-    /// argument variables open for the surrounding expression to refine.
+    /// unlinked ([`Self::apply_named_fn`] keeps its variables open), and so is
+    /// an argument that waits for its type ([`Self::argument_waits`]).
     fn linked_arg(&mut self, argument: &Expr, param: &Type, env: &TypeEnv) -> Type {
         let ty = self.infer_expr(argument, env);
-        if !param.is_named(names::ANY) {
+        if !param.is_named(names::ANY) && !self.argument_waits(param, &ty) {
             drop(crate::unify::unify_assignable(&mut self.ctx, param, &ty));
         }
         ty

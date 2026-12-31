@@ -1,4 +1,4 @@
-//! Arguments an inlined body reads more than once [GC-ARC-PERCEUS]
+//! Values that a body names and reads more than once [GC-ARC-PERCEUS]
 //! (docs/specs/compiler/0018-MemoryManagement.md).
 //!
 //! `after(make(1), next => read(shared(next)) + read(next))` lowers `after` and
@@ -9,13 +9,17 @@
 //! ledger entry carries the parameter's name, so a taker counts a reference of
 //! its own and the statement keeps the one it made.
 //!
+//! What a `match` arm binds is the same case ([`holding`]): the arm makes the list
+//! that `...rest` names, so in `walk(rest, count(rest))` the call to `count` took it
+//! and `walk` followed a freed list (#967).
+//!
 //! A held entry has a name and, on purpose, no `binding_scope`. Everything that
 //! gives a named owner away or drops it early (a move at the last use, the drain
 //! after a statement, the hand-over of a parameter) asks for the scope that
 //! bound it, so a held entry is freed only by the frame of the statement that
 //! made it. Giving it a scope would let the first read take it again.
 use super::reads::Reads;
-use super::Codegen;
+use super::{Codegen, Entry};
 use crate::llty::Value;
 use osprey_ast::Expr;
 
@@ -41,23 +45,40 @@ pub(crate) fn hold_argument<'v>(
     parameter: &str,
     values: impl IntoIterator<Item = &'v Value>,
 ) -> Reread {
-    let made: Vec<String> = values
-        .into_iter()
-        .filter(|value| super::managed(cg, value))
-        .map(|value| super::aliases::root(cg, &value.operand).to_owned())
-        .collect();
-    if made.is_empty() || !Reads::of(body, Some(cg)).shares(parameter) {
+    let values = values.into_iter().filter(|v| super::managed(cg, v));
+    let roots = values.map(|v| super::aliases::root(cg, &v.operand).to_owned());
+    let made: Vec<String> = roots.collect();
+    let holds =
+        |entry: &Entry| entry.name.is_none() && !entry.lent && made.contains(&entry.operand);
+    if !cg.arc.frames.iter().flatten().any(holds) || !Reads::of(body, Some(cg)).shares(parameter) {
         return Reread::default();
     }
+    let entries = cg.arc.frames.iter_mut().flatten();
+    let named = entries.filter(|entry| holds(entry)).map(|entry| {
+        entry.binding_scope = None;
+        entry.name = Some(parameter.to_owned());
+        entry.slot.clone()
+    });
+    Reread(named.collect())
+}
+
+/// Lower `body`, whose `names` were just bound, with each value among them that it
+/// reads more than once held.
+pub(crate) fn holding<T>(
+    cg: &mut Codegen,
+    body: &Expr,
+    names: &[String],
+    lower: impl FnOnce(&mut Codegen) -> T,
+) -> T {
     let mut held = Reread::default();
-    for entry in cg.arc.frames.iter_mut().flatten() {
-        if entry.name.is_none() && !entry.lent && made.contains(&entry.operand) {
-            entry.binding_scope = None;
-            entry.name = Some(parameter.to_owned());
-            held.0.push(entry.slot.clone());
+    for name in names {
+        if let Some(value) = cg.lookup(name) {
+            held = held.and(hold_argument(cg, body, name, [&value]));
         }
     }
-    held
+    let lowered = lower(cg);
+    let_go(cg, &held);
+    lowered
 }
 
 /// The body is lowered: what it held belongs to the statement alone again.
@@ -93,7 +114,7 @@ mod tests {
     }
 
     /// A fresh value held as `next` for the `let` body in `source`.
-    fn holding(source: &str) -> (Codegen, Value, Reread) {
+    fn held_as_next(source: &str) -> (Codegen, Value, Reread) {
         let mut cg = Codegen::new();
         cg.begin_function("held", None);
         let made = Value::new("%made", LType::Ptr);
@@ -106,7 +127,7 @@ mod tests {
     /// let it go.
     #[test]
     fn a_held_entry_is_never_moved_dropped_or_handed_over() {
-        let (mut cg, made, held) = holding("let r = f(next, next)\n");
+        let (mut cg, made, held) = held_as_next("let r = f(next, next)\n");
         assert_eq!(held.0.len(), 1, "a body with two reads holds its argument");
 
         assert!(!constructors::consume_into_store(&mut cg, &made.operand));
@@ -121,7 +142,7 @@ mod tests {
 
     #[test]
     fn a_body_with_one_read_holds_nothing() {
-        let (mut cg, made, held) = holding("let r = f(next)\n");
+        let (mut cg, made, held) = held_as_next("let r = f(next)\n");
         assert_eq!(held.0.len(), 0, "one read may take the value");
         assert!(constructors::consume_into_store(&mut cg, &made.operand));
     }

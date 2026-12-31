@@ -61,6 +61,10 @@ pub(super) struct ProjectIndex {
     pub(super) sealed_parents: BTreeMap<String, String>,
     /// Getter names declared across project classes (`target.foo` -> `target.foo()`).
     pub(super) getters: BTreeSet<String>,
+    /// Those of any kind whose reading runs code ([FLAVOR-DART-IMPERATIVE]).
+    pub(super) running_getters: BTreeSet<String>,
+    /// What shows when it runs ([FLAVOR-DART-LAZY-CODE]).
+    pub(super) shows: super::lazy_code::Shows,
     /// Top-level Dart getters and runtime-initialized top-level variables (`foo` -> `foo()`).
     pub(super) top_getters: BTreeSet<String>,
     /// Top-level Dart setter property names (`foo = v` -> `set_foo(v)`).
@@ -113,8 +117,7 @@ pub(super) struct ProjectIndex {
     /// What the project does that another name for a collection would miss
     /// ([FLAVOR-DART-COLLECTION-ALIASES]).
     pub(super) aliases: super::collection_aliases::Aliases,
-    /// Private names that classes of other files need
-    /// ([FLAVOR-DART-PRIVATE-NAMES]).
+    /// Private names that classes of other files need ([FLAVOR-DART-PRIVATE-NAMES]).
     pub(super) lent_names: super::private_names::LentNames,
 }
 
@@ -182,18 +185,15 @@ impl ProjectIndex {
                 .filter(|(cls, _)| cls.is_empty())
                 .map(|(_, name)| name.clone()),
         );
-        index.cells = super::cells::collect_cells(&index);
-        let stores = index
-            .cells
-            .keys()
-            .map(|name| super::cells::cells_class_name(name));
-        index.mutable_classes.extend(stores);
+        super::cells::note_cells(&mut index);
         index.mark_generic_members();
         index.collect_member_slots();
         index.collect_ctors();
         index.collect_receiver_witnesses();
         index.collect_runtime_tags(files);
         index.collect_record_typedefs(files);
+        index.shows = super::lazy_code::Shows::of(&all, &index);
+        index.running_getters = super::running_getters::running(all.iter().copied(), &index.shows);
         index
     }
 
@@ -336,11 +336,11 @@ pub(super) fn written_type(mut expr: &DartExpr, at: osprey_ast::Position) -> Opt
         DartExpr::Bool(_) => ("bool".to_owned(), Vec::new(), at),
         DartExpr::Str(_) | DartExpr::Interpolated(_) => ("String".to_owned(), Vec::new(), at),
         DartExpr::List(_, _, Some(ty))
-        | DartExpr::Map(_, Some(ty))
+        | DartExpr::Map(_, _, Some(ty))
         | DartExpr::MapElements(_, _, Some(ty)) => return Some(ty.clone()),
-        DartExpr::List(items, pos, None) => {
-            let elem = written_type(items.first()?, *pos)?;
-            ("List".to_owned(), vec![elem], *pos)
+        DartExpr::List(items, at, None) => {
+            let elem = written_type(items.first()?, at.pos)?;
+            ("List".to_owned(), vec![elem], at.pos)
         }
         DartExpr::Map(..) | DartExpr::MapElements(..) => ("Map".to_owned(), Vec::new(), at),
         DartExpr::Call {

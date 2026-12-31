@@ -30,7 +30,7 @@ RUST_SHARD_ARGS_corpus := --test emitted_ir_is_wellformed --test examples_compil
 # The longest whole test files run in a shard of their own, so that rest stays under 15 minutes [CI-PHASES].
 # rest runs every other test file of the workspace, found on disk, so a new file is in it from the start.
 RUST_SHARD_SUITES := dart_flavor fiber_suite model_suite modes_suite program_suite
-RUST_TEST_FILES := $(sort $(basename $(notdir $(wildcard src/toolchain/crates/*/tests/*.rs src/toolchain/benchmarks/proof/osprey-proof-coverage/tests/*.rs))))
+RUST_TEST_FILES := $(sort $(basename $(notdir $(wildcard src/toolchain/crates/*/tests/*.rs))))
 RUST_SHARD_ARGS_suites := $(addprefix --test ,$(RUST_SHARD_SUITES))
 RUST_SHARD_ARGS_rest := --lib --bins $(addprefix --test ,$(filter-out $(RUST_SHARD_SUITES),$(RUST_TEST_FILES))) -- $(addprefix --skip ,$(RUST_SHARD_PACKAGES) $(RUST_SHARD_FIBERS) $(RUST_SHARD_CORPUS) $(RUST_DOWNSTREAM_TESTS))
 
@@ -252,7 +252,7 @@ C_SRC_json_runtime_tests = runtime/json_runtime_tests.c runtime/json_owned_text_
 C_LIBS_json_runtime_tests = -pthread
 C_SRC_effects_runtime_tests = runtime/effects_runtime_tests.c $(RT_THREADS) runtime/memory_arc.c runtime/gpu_runtime.c runtime/gpu_lifetime.c runtime/gpu_map_file.c runtime/gpu_elements.c
 C_LIBS_effects_runtime_tests = -pthread
-C_SRC_builtins_runtime_tests = runtime/builtins_runtime_tests.c runtime/builtins_tap_tests.c runtime/stdin_line_tests.c runtime/random_entropy_tests.c runtime/term_tty_tests.c runtime/ffi_runtime.c runtime/random_runtime.c runtime/term_runtime.c runtime/test_runtime.c
+C_SRC_builtins_runtime_tests = runtime/builtins_runtime_tests.c runtime/builtins_tap_tests.c runtime/stdin_line_tests.c runtime/random_entropy_tests.c runtime/term_tty_tests.c runtime/ffi_runtime.c runtime/term_runtime.c $(FILE_RUNTIME_SRC) $(C_TEST_MEMORY_SRC) runtime/test_runtime.c
 C_SRC_test_system_runtime = runtime/test_system_runtime.c runtime/test_system_failures.c runtime/process_kill_tests.c runtime/process_spawn_argv_tests.c $(RT_THREADS) $(C_TEST_MEMORY_SRC)
 C_LIBS_test_system_runtime = -pthread
 C_SRC_test_file_runtime = runtime/test_file_runtime.c $(FILE_RUNTIME_SRC) $(C_TEST_MEMORY_SRC)
@@ -282,18 +282,18 @@ C_LIBS_http_shared_tests = -pthread $(OSSL_LIBS)
 # loopback ports (18086/18087) and runs a real accept loop, so it is single
 # threaded across suites by construction -- the Makefile runs suites serially.
 C_FLAGS_websocket_runtime_tests = $(OSSL_CFLAGS)
-C_SRC_websocket_runtime_tests = runtime/websocket_runtime_tests.c runtime/websocket_lifecycle_tests.c runtime/websocket_frames_tests.c runtime/websocket_frames.c runtime/websocket_client_runtime.c runtime/websocket_server_runtime.c runtime/http_shared.c runtime/http_fields.c runtime/random_runtime.c $(C_TEST_MEMORY_SRC)
+C_SRC_websocket_runtime_tests = runtime/websocket_runtime_tests.c runtime/websocket_lifecycle_tests.c runtime/websocket_frames_tests.c runtime/websocket_frames.c runtime/websocket_client_runtime.c runtime/websocket_server_runtime.c runtime/http_shared.c runtime/http_fields.c $(FILE_RUNTIME_SRC) $(C_TEST_MEMORY_SRC)
 C_LIBS_websocket_runtime_tests = -pthread $(OSSL_LIBS)
 # Owns tls_client_runtime.c: a loopback OpenSSL echo server (18092/18093).
 C_FLAGS_net_runtime_tests = $(OSSL_CFLAGS)
-C_SRC_net_runtime_tests = runtime/net_runtime_tests.c runtime/tls_client_runtime.c $(C_TEST_MEMORY_SRC)
+C_SRC_net_runtime_tests = runtime/net_runtime_tests.c runtime/tls_client_runtime.c $(FILE_RUNTIME_SRC) $(C_TEST_MEMORY_SRC)
 C_LIBS_net_runtime_tests = -pthread $(OSSL_LIBS)
 # Owns file_server_runtime.c: a plain TCP client against the one-file and folder
 # server on port 0. Windows CI runs it too (_test_file_server), where the server's
 # Winsock start-up lives in http_shared.c.
-FILE_SERVER_WINSOCK = $(if $(MSYSTEM),runtime/http_shared.c runtime/http_fields.c runtime/random_runtime.c $(C_TEST_MEMORY_SRC))
+FILE_SERVER_WINSOCK = $(if $(MSYSTEM),runtime/http_shared.c runtime/http_fields.c)
 C_FLAGS_file_server_tests = -DOSP_FILE_SERVER_TEST_WAIT=1 $(if $(MSYSTEM),$(OSSL_CFLAGS))
-C_SRC_file_server_tests = runtime/file_server_tests.c runtime/file_server_link_tests.c runtime/file_server_test_files.c runtime/file_server_runtime.c $(FILE_SERVER_WINSOCK)
+C_SRC_file_server_tests = runtime/file_server_tests.c runtime/file_server_link_tests.c runtime/file_server_test_files.c runtime/file_server_runtime.c $(FILE_RUNTIME_SRC) $(C_TEST_MEMORY_SRC) $(FILE_SERVER_WINSOCK)
 C_LIBS_file_server_tests = -pthread $(if $(MSYSTEM),$(OSSL_LIBS) -lbcrypt -lws2_32)
 # Windows-only runtime suite (#519 shell-free path/host/runArgv builtins and
 # #492 Windows system ROOT certificate store), executed in ci-windows.yml.
@@ -627,15 +627,15 @@ _lint: $(EXT_NODE_DEPS)
 	cd $(EXT_DIR) && npm run lint
 
 # _deslop: Code-duplication gate. Fails the build when measured
-# duplication exceeds the ceiling in .deslop.toml (exit 3). The ceiling (no exclusions: every file counts)
-# lives in that committed config — the single source of truth.
+# duplication comes nearer than 0.1 points to the ceiling in .deslop.toml, which counts every file (exit 3) [DESLOP-HEADROOM].
 # The installer pins the scanner for both local and hosted CI.
 
 DESLOP_BIN_DIR := $(CURDIR)/target/ci-tools
+DESLOP_LIMIT = $(shell awk -F= '/^max_duplication_percent *=/ { printf "%.2f", $$2 - 0.1 }' .deslop.toml)
 _deslop:
 	@echo "==> Duplication gate (deslop)..."
 	bash scripts/ci/install-deslop.sh "$(DESLOP_BIN_DIR)"
-	"$(DESLOP_BIN_DIR)/deslop" . --nohtml --nojson --output $(CURDIR)/target/deslop-report --log-to-console --log-level error --no-color
+	"$(DESLOP_BIN_DIR)/deslop" . --nohtml --nojson --fail-over $(DESLOP_LIMIT) --output $(CURDIR)/target/deslop-report --log-to-console --log-level error --no-color
 
 # [OVERWATCH-CI-GATE] Broken, so CI runs none of this ([#958](https://github.com/Nimblesite/osprey/issues/958)).
 # _overwatch builds Overwatch the way its gate uses it and runs its own tests: the scanner, the
@@ -698,8 +698,8 @@ _check_programs:
 	$(call RUST_MODEL,src/toolchain/schemas/target.td) | diff - $(TARGET_MODEL)
 	$(call RUST_MODEL_JSON,src/toolchain/schemas/ast.td) | diff - $(AST_MODEL_JSON)
 	$(call RUST_MODEL,src/toolchain/schemas/discipline.td) | diff - $(DISCIPLINE_MODEL)
-	$(call RUST_MODEL,src/toolchain/schemas/coverage.td) | diff - $(COVERAGE_MODEL)
-	set -o pipefail && $(BIN) scripts/ci/check-programs.py --run --quiet --no-warnings | awk '{print; last = $$0} END {exit last !~ / 0 failed$$/}'
+	set -o pipefail; for one in check-snippets-test check-snippets check-programs; do $(BIN) scripts/ci/$$one.py --run --quiet --no-warnings | awk '{print; last = $$0} END {exit last !~ / 0 failed$$/}' || exit 1; done
+	$(MAKE) _corpus_lists
 
 # [PKG-COVERAGE-GATE] One report per package, never averaged. _test_packages
 # reruns all src/osprey/packages/<name>/tests suites concurrently with --coverage-json

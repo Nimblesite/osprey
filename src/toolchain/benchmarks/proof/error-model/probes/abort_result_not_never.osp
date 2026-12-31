@@ -1,0 +1,8 @@
+// [MULTI-DECL-ABORT-RESULT]
+// [PROBE-EXPECT] reject: never
+effect Refuse { control abort refuse: fn(string) -> int }
+fn f() = {
+    handle Refuse { refuse _s => 1 }
+    perform Refuse.refuse("x")
+}
+print("${f()}")

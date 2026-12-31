@@ -21,9 +21,12 @@ module Report
         problem = match calls.failed > 0
             true => ", ${calls.failed} failed (${calls.lastError})"
             false => ""
+        tokens = match satAdd (calls.tokensIn, calls.tokensOut) > 0
+            true => " (${calls.tokensIn} tokens read, ${calls.tokensOut} written)"
+            false => ""
         match report.judge
             "none" => "none, so nobody decides"
-            _ => "${report.judge}, ${calls.fresh} asked, ${calls.cached} known from before${problem}"
+            _ => "${report.judge}, ${calls.fresh} asked${tokens}, ${calls.cached} known from before${problem}"
 
     (** Where the functions ended, in a few words. *)
     export endings (report : Types::ScanReport) =
@@ -105,18 +108,23 @@ module Report
         JsonObject [
         JsonMember "root" (JsonString report.root),
         JsonMember "stats" (statsToJson report.stats),
-        JsonMember "judge" (JsonObject [
-        JsonMember "provider" (JsonString report.judge),
-        JsonMember "fresh" (JsonInt report.judgeCalls.fresh),
-        JsonMember "cached" (JsonInt report.judgeCalls.cached),
-        JsonMember "failed" (JsonInt report.judgeCalls.failed),
-        JsonMember "lastError" (JsonString report.judgeCalls.lastError)
-        ]),
+        JsonMember "judge" (judgeToJson report),
         JsonMember "standings" (JsonObject (mapList (Types::standings (), \s => JsonMember (Types::standingLabel s) (JsonInt (Types::countAt (report.ledger, s)))))),
         JsonMember "turnedKnobs" (JsonArray (mapList (Knobs::away report.knobs, \k => JsonString k))),
         JsonMember "skipped" (JsonArray (mapList (report.skipped, \s => JsonObject [JsonMember "path" (JsonString s.path), JsonMember "reason" (JsonString s.reason)]))),
         JsonMember "findings" (JsonArray (mapList (report.findings, findingToJson))),
         JsonMember "undecided" (JsonArray (mapList (report.undecided, findingToJson)))
+        ]
+
+    judgeToJson (report : Types::ScanReport) =
+        JsonObject [
+        JsonMember "provider" (JsonString report.judge),
+        JsonMember "fresh" (JsonInt report.judgeCalls.fresh),
+        JsonMember "cached" (JsonInt report.judgeCalls.cached),
+        JsonMember "failed" (JsonInt report.judgeCalls.failed),
+        JsonMember "tokensIn" (JsonInt report.judgeCalls.tokensIn),
+        JsonMember "tokensOut" (JsonInt report.judgeCalls.tokensOut),
+        JsonMember "lastError" (JsonString report.judgeCalls.lastError)
         ]
 
     (** The counts of one pass as JSON. *)

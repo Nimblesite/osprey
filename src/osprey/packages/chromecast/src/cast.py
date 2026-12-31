@@ -70,7 +70,7 @@ def cast(device, path, report: Callable[[str], None]) -> Result[str, str]:
             def write(_handle, _hex):
                 return 0
             def read(_handle, _count, _timeout_ms):
-                return ""
+                return Error(message="tlsRecvHex: handle: the bytes did not arrive in time")
             def status(_handle):
                 return 2
             def close(_handle):
@@ -89,7 +89,7 @@ def cast(device, path, report: Callable[[str], None]) -> Result[str, str]:
             def unserve(_port):
                 return 0
             def dial(_host, _port, _timeout_ms):
-                return -4
+                return Error(message="tlsConnect: 192.168.1.20: connection refused or timed out")
             def write(_handle, _hex):
                 return 0
             def read(_handle, count, _timeout_ms):
@@ -208,7 +208,7 @@ def status(device) -> Result[str, str]:
             def unserve(_port):
                 return 0
             def dial(_host, _port, _timeout_ms):
-                return -4
+                return Error(message="tlsConnect: 192.168.1.20: connection refused or timed out")
             def write(_handle, _hex):
                 return 0
             def read(_handle, count, _timeout_ms):
@@ -316,7 +316,7 @@ def stop_all(device) -> Result[list[str], str]:
             def unserve(_port):
                 return 0
             def dial(_host, _port, _timeout_ms):
-                return -4
+                return Error(message="tlsConnect: 192.168.1.20: connection refused or timed out")
             def write(_handle, _hex):
                 return 0
             def read(_handle, count, _timeout_ms):

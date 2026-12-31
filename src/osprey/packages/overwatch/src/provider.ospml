@@ -88,7 +88,9 @@ module Provider
                 status = httpResponseStatus response
                 text = httpResponseBody response
                 _ = httpResponseFree response ?: 0
-                read (line, status, text)
+                match status
+                    Error msg => failed (line, "cannot read the answer: ${msg}")
+                    Success code => read (line, code, text)
 
     read (line, status, text) = match text
         Error msg => failed (line, "cannot read the answer: ${msg}")

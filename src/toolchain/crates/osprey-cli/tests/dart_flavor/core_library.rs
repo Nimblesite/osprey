@@ -1,4 +1,4 @@
-//! `dart:core` calls on strings and `Uri` behave as the Dart SDK's, checked against `dart run`
+//! `dart:core` calls on strings and `Uri` behave as the Dart SDK's, checked against `dart run` (Dart SDK 3.14.3)
 //! output under GC and ARC. Implements [FLAVOR-DART-CORE].
 
 use super::assert_flavored_output;
@@ -37,7 +37,7 @@ void main() {
   print(nums);
 }";
 
-/// The Dart SDK's output for [`CORE_CALLS`] (`dart run`, Dart 3).
+/// The Dart SDK's output for [`CORE_CALLS`] (`dart run`, Dart SDK 3.14.3).
 const DART_OUTPUT: &str = "true\nfalse\ntrue\n\
 https://ospreylang.dev/docs/start?x=1#intro\n\
 https://ospreylang.dev/docs/start?x=1\n\

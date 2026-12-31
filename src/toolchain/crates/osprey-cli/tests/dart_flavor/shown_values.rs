@@ -1,6 +1,6 @@
 //! Lazy iterables, and values whose type only the run knows, shown as Dart's
 //! `toString` does ([FLAVOR-DART-SHOW]). `m.keys` printed `[a]` for `(a)`. The
-//! expected output is the Dart SDK's.
+//! expected output is Dart SDK 3.14.3's (`dart run`).
 use super::effect_execution::{assert_flavored_output, execute};
 use super::refused_errors;
 
@@ -175,7 +175,7 @@ const REFUSED: [Refusal; 7] = [
 ];
 
 /// Programs that run up to a text nothing in them knows.
-const STOPPED: [Refusal; 10] = [
+const STOPPED: [Refusal; 11] = [
     (
         "thrown",
         r"class Failure { final int k; Failure(this.k); @override String toString() => 'F$k'; } void raise(Object e) { throw e; } void main() { try { raise(Failure(1)); } catch (e) { print('$e'); } }",
@@ -209,6 +209,11 @@ const STOPPED: [Refusal; 10] = [
     (
         "passed",
         r"class Tag { final int k; Tag(this.k); @override String toString() => 'Tag$k'; } class Box<T> { final T held; Box(this.held); @override String toString() => 'Box($held)'; } void show<T>(T held) => print('<$held>'); void main() { show(Tag(1)); }",
+        "the text of an object or a collection, where the program does not say its type",
+    ),
+    (
+        "bare",
+        r"class A { @override String toString() => 'a'; } String s<T>(T a) => '$a'; void main() { print(s(A())); }",
         "the text of an object or a collection, where the program does not say its type",
     ),
     (

@@ -1,14 +1,13 @@
 //! Concrete syntax tree for the Dart flavor frontend.
+use super::constants::Written;
 use osprey_ast::Position;
 
 #[derive(Debug, Clone)]
 pub(super) struct DartFile {
     pub(super) decls: Vec<DartDecl>,
-    /// Every class named by an `is`, `as` or `on` test in the file
-    /// ([FLAVOR-DART-RUNTIME-TAG]).
+    /// Every class that an `is`, `as` or `on` test names ([FLAVOR-DART-RUNTIME-TAG]).
     pub(super) tested_types: Vec<String>,
-    /// The classes added for locals a kept closure writes
-    /// ([FLAVOR-DART-LOCAL-SLOTS]).
+    /// The classes added for locals a kept closure writes ([FLAVOR-DART-LOCAL-SLOTS]).
     pub(super) slots: super::local_slots::SlotClasses,
 }
 
@@ -80,7 +79,7 @@ pub(super) enum ExportCombinator {
     Hide(Vec<String>),
 }
 
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, Default)]
 pub(super) struct DartClass {
     pub(super) is_sealed: bool,
     pub(super) is_abstract: bool,
@@ -106,17 +105,19 @@ impl DartClass {
     }
 }
 
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, Default)]
 pub(super) struct DartField {
     pub(super) is_static: bool,
     pub(super) is_final: bool,
+    /// Its initializer waits for the first read ([FLAVOR-DART-LATE-MEMBERS]).
+    pub(super) is_late: bool,
     pub(super) name: String,
     pub(super) ty: Option<DartType>,
     pub(super) init: Option<DartExpr>,
     pub(super) pos: Position,
 }
 
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, Default)]
 pub(super) struct DartCtor {
     pub(super) named: Option<String>,
     pub(super) is_factory: bool,
@@ -425,7 +426,7 @@ pub(super) enum DartExpr {
     Str(String),
     Interpolated(Vec<DartInterpPart>),
     Ident(String),
-    List(Vec<DartExpr>, Position, Option<DartType>),
+    List(Vec<DartExpr>, Written, Option<DartType>),
     Record(Vec<DartExpr>),
     /// `(a: 1, b: 2)`: a record with labelled fields, positional ones named
     /// by slot ([FLAVOR-DART-RECORDS]).
@@ -452,11 +453,10 @@ pub(super) enum DartExpr {
         item: Box<DartExpr>,
         pos: Position,
     },
-    /// `{k: v, …}`, with its written `Map<K, V>` type when the literal names
-    /// `<K, V>`.
-    Map(Vec<(DartExpr, DartExpr)>, Option<DartType>),
+    /// `{k: v, …}`, with its `Map<K, V>` type when the literal names `<K, V>`.
+    Map(Vec<(DartExpr, DartExpr)>, Written, Option<DartType>),
     /// A map literal with control-flow elements ([FLAVOR-DART-MAP-ELEMENTS]).
-    MapElements(Vec<DartExpr>, Position, Option<DartType>),
+    MapElements(Vec<DartExpr>, Written, Option<DartType>),
     /// One `key: value` element of a map literal.
     MapEntry {
         key: Box<DartExpr>,

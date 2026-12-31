@@ -55,6 +55,43 @@ fn nested_patterns_report_witnesses_in_source_syntax() {
     );
 }
 
+fn seat_match(arms: &str) -> String {
+    format!("type Seat = {{ row: int, taken: bool }}\nfn f(s: Seat) = match s {{\n{arms}\n}}\n")
+}
+
+/// `P { .. }` and `{ .. }` name the values of one record, so together they can cover it (#1010).
+#[test]
+fn constructor_and_record_arms_cover_one_record_together() {
+    for whole in [
+        "Seat { row: _, taken: true } => 1\n{ taken: false, .. } => 2",
+        "{ taken: false, .. } => 2\nSeat { row: _, taken: true } => 1",
+        "{ row: _, taken: true } => 1\nSeat { row: _, taken: false } => 2",
+        "Seat { row: 1, taken: _ } => 1\n{ row: _, taken: true } => 2\nSeat { row: _, taken: false } => 3",
+    ] {
+        ok(&seat_match(whole));
+    }
+    for part in [
+        "Seat { row: _, taken: true } => 1\n{ row: 2, .. } => 2",
+        "{ taken: true, .. } => 1\nSeat { row: 2, taken: _ } => 2",
+    ] {
+        bad_with(
+            &seat_match(part),
+            "no arm for `Seat { row: _, taken: false }`",
+        );
+    }
+}
+
+/// Either kind of arm makes the other unreachable (#1010).
+#[test]
+fn constructor_and_record_arms_shadow_each_other() {
+    for shadowed in [
+        "Seat { row: _, taken: true } => 1\n{ taken: true, .. } => 2\n_ => 3",
+        "{ taken: true, .. } => 1\nSeat { row: 4, taken: true } => 2\n_ => 3",
+    ] {
+        bad_with(&seat_match(shadowed), "can never run");
+    }
+}
+
 /// The refusal names the type it FOUND when there is one to name. An
 /// unresolved scrutinee has no user-facing spelling and gets the annotation
 /// hint instead, but a concrete non-row scrutinee must say what it is —

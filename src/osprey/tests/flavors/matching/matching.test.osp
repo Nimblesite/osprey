@@ -385,3 +385,42 @@ fn orBindingCase() = {
 }
 
 test("or-pattern bindings follow order, scope and closures", orBindingCase)
+
+/// [PATTERN-LITERAL-SIGN] A minus sign belongs to the number, wherever a pattern
+/// can hold one. Every negative pattern stands beside its positive twin.
+fn signedInt(n) = match n {
+    -9223372036854775808 => "least"
+    9223372036854775807 => "most"
+    1 => "one"
+    0 => "zero"
+    _ => signedRest(n)
+}
+fn signedRest(n) = match n {
+    -1 => "minus one"
+    2 | 3 | 5 => "2 3 5"
+    _ => signedLast(n)
+}
+fn signedLast(n) = match n { -2 | -3 | 7 => "-2 -3 7" _ => "other" }
+fn signedFloat(x) = match x { -0.0 => "zero" 1.5 | 2.25 => "up" _ => signedFloatRest(x) }
+fn signedFloatRest(x) = match x { -1.5 | -2.25 => "down" _ => "other" }
+
+/// Signs inside a constructor, a list, a `Result` and a named field.
+fn signedPoint(p) = match p { Pt(-3, 2) => 1 Pt(3, -2) => 2 Pt(-3, -2) => 3 Pt(-1 | 1, _) => 4 _ => 0 }
+fn signedList(xs) = match xs { [-2, 1, -3] => 1 [2, -1, 3] => 2 [-1, ...rest] => wrapAdd(10, listLength(rest)) _ => 0 }
+fn signedResult(r) = match r { Success { value: -4 } => "minus four" Success { value: 4 } => "four" Success { value: _ } => "other" Error { message } => message }
+fn signedField(r: Sized) = match r { { kind: "s", n: -3 | -4 } => 1 { kind: "s", n: 3 } => 2 _ => 0 }
+
+fn signedCase() = checkAll("signed literal patterns", [
+    answersHold(signedInt, [-9223372036854775808, -9223372036854775807, 9223372036854775807, 9223372036854775806], ["least", "other", "most", "other"]),
+    answersHold(signedInt, [-1, 0, 1], ["minus one", "zero", "one"]),
+    answersHold(signedInt, [2, 3, 5, -5, 4, -4], ["2 3 5", "2 3 5", "2 3 5", "other", "other", "other"]),
+    answersHold(signedInt, [-2, -3, 7, -7], ["-2 -3 7", "-2 -3 7", "-2 -3 7", "other"]),
+    answersHold(signedFloat, [0.0, -0.0, 1.5, -1.5, 2.25, -2.25, 1.25, -1.25], ["zero", "zero", "up", "down", "up", "down", "other", "other"]),
+    answersHold(signedPoint, [Pt(-3, 2), Pt(3, -2), Pt(-3, -2), Pt(3, 2), Pt(-1, 9), Pt(1, -9), Pt(0, 0)], [1, 2, 3, 0, 4, 4, 0]),
+    answersHold(signedList, [[-2, 1, -3], [2, -1, 3], [2, 1, 3], [-2, -1, -3], [-1], [-1, 5, 6], [1, 5, 6], []], [1, 2, 0, 0, 10, 12, 0, 0]),
+    answersHold(signedResult, [Success { value: -4 }, Success { value: 4 }, Success { value: 0 }, Error { message: "-4" }], ["minus four", "four", "other", "-4"]),
+    signedField({ kind: "s", n: -3 }) == 1, signedField({ kind: "s", n: -4 }) == 1, signedField({ kind: "s", n: 3 }) == 2,
+    signedField({ kind: "s", n: 4 }) == 0, signedField({ kind: "m", n: -3 }) == 0
+])
+
+test("signed literals match their own number and never its positive twin", signedCase)

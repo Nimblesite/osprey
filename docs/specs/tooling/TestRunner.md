@@ -23,6 +23,8 @@ suite fails to compile, fails to run, or skips a case without naming a reason
 
 Standalone file suites run in separate temporary working directories, removed after each suite finishes, including failures. Source paths and the selected cache directory are resolved before changing directories. Relative output files therefore stay out of the caller's directory. A project suite runs in its own folder, the one holding its `osprey.toml`, whatever folder the caller is in (`[TESTING-PROJECT-SUITE]`).
 
+**`[TESTING-RED-STOPS]`** When any suite of a run has a compile error, no suite runs. The runner checks every suite first, prints each error once under the `# file:` headers of the suites that have it, says how many suites have errors, prints `# suites: 0 passed, Y failed` and exits `1`. No coverage is reported or written, because nothing ran. A failing test is no compile error: the other suites still run. A single suite is refused by its own check ([COMPILER-RED-FILE](ErrorMessages.md#errors-stop-the-build-compiler-red-fails)).
+
 **`[TESTING-CLI-RUN-SCRATCH]`** `osprey <file>.test.osp --run` and `osprey <file>.test.ospml --run` get the same treatment: the program runs in a temporary working directory removed when it exits, so a test run by hand cannot write into the repository root. Ordinary programs and project directories keep the caller's working directory.
 
 **`[RUN-PARENT-DEATH]`** A program started by `osprey --run`, `osprey test`, a runnable doctest or `--run --profile` ends when the compiler process that started it dies, however that process was killed. The compiler names itself in `OSPREY_RUN_PARENT`; the program's runtime reads it at start, asks the system to end the program when that parent exits (Linux parent-death signal, a process-exit source on Apple hosts), and removes the variable so processes the program starts are unaffected. A compiler process that was itself started with `OSPREY_RUN_PARENT` naming its parent ends its program as soon as that parent is gone and then fails, so killing `osprey test`, or a test runner that exports its own process id, ends every program underneath it. A runner that was killed but not yet reaped by its own parent counts as gone. A compiler that finds its named runner already gone starts no program, suite or doctest and fails, naming the variable and the process. A named process that is alive but is not the parent was inherited from further up and is not watched; a process the user may not signal counts as alive. Windows has no such watch yet. Checked by `killing_the_runner_ends_the_program`, `a_compiler_whose_runner_is_gone_starts_no_program` and `an_unreaped_runner_counts_as_gone` in `src/toolchain/crates/osprey-cli/tests/fiber_suite/run_parent_death.rs`.
@@ -148,6 +150,10 @@ followed by the rendered block) rather than the built-in's generic signature.
 An undocumented case still hovers as `**Test:** <name>`; the word `test` used
 anywhere else falls through to the ordinary lookup chain, so a user binding
 named `test` keeps hovering as itself.
+
+## Mutation score
+
+Coverage says that a line ran. The [mutation score](ProofGuard.md#mutation-score-per-project-mutation-score) says that a check notices when the line is wrong. Every project has one.
 
 ## Line coverage
 

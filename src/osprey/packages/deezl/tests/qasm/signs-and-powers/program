@@ -1,0 +1,7 @@
+OPENQASM 2.0;
+qreg q[3];
+gate turned(a, b) x, y { U(2^-1*a, -b^2, a - b - 1) x; CX x, y; U(--a/2/2, +b, 2^3^2/500) y; }
+turned(1.5, .25) q[0], q[1];
+turned(-ln(2), sqrt(2)*sin(pi/3)) q[2], q[0];
+U(0,0,0,) q,;;
+barrier ;

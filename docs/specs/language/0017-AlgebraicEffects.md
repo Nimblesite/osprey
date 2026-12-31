@@ -212,7 +212,7 @@ effect ParseFail { control abort die: fn(ParseError) -> never }
 
 type IntPair = { first: int, second: int }
 
-fn parsePair(a: string, b: string) -> Result<IntPair, ParseError> = {
+fn parsePair(a, b) -> Result<IntPair, ParseError> = {
     handle ParseFail as cap {
         die err => Error { message: err }
         return pair => Success { value: pair }
@@ -220,7 +220,7 @@ fn parsePair(a: string, b: string) -> Result<IntPair, ParseError> = {
     IntPair { first: parseWith(cap, a), second: parseWith(cap, b) }
 }
 
-fn parseWith(cap: instance ParseFail, raw: string) -> int ! ParseFail = match parseInt(raw) {
+fn parseWith(cap: instance ParseFail, raw) ! ParseFail = match parseInt(raw) {
     Success { value } => value
     Error { message: _ } => perform cap.die(BadSyntax { offset: 0 })
 }
@@ -426,10 +426,13 @@ the return clause runs first.
 
 `[EFFECTS-FINALLY-TOTAL]` The row of a `finally` clause excludes `div`
 and unhandled control operations. A compile error names any unhandled control
-operation. Cleanup can handle arithmetic faults locally with `try`. A handler
+operation. Cleanup can handle arithmetic faults locally with `try`. The arm of a
+value operation that a `finally` performs runs inside the cleanup, so that arm
+may leave no control operation unhandled either, an arithmetic fault included. A handler
 arm also excludes `div`; the resumed body's `div` belongs to the handler
 expression. Checked by
-`finally_admits_only_value_operations`.
+`finally_admits_only_value_operations` and
+[`effects_finally_arm_rejected.ospo`](../../../src/osprey/examples/failscompilation/effects_finally_arm_rejected.ospo).
 
 Nested finalizers execute inner to outer. A compile-time handler discharges its
 cleanup into the program as `let answer = body; cleanup; answer`.
@@ -522,11 +525,11 @@ Source validation evidence, mutation authority and replay-relevant operation and
 
 ## WebAssembly — [STAGE-WASM]
 
-`[STAGE-WASM]` Static discharge requires no runtime continuation and is portable when the resulting ordinary program is supported. Dynamic value handlers likewise need no captured continuation. Under the [target error model](../../plans/safety/error-model.md), `control abort -> never` (and `try`) lower without capturing a continuation and run on every target; only `once` depends on a target's one-shot capability (shipped wasm32 and mobile builds still reject `abort` until Draft 7 lands).
+`[STAGE-WASM]` Static discharge requires no runtime continuation and is portable when the resulting ordinary program is supported. Dynamic value handlers likewise need no captured continuation. Under the [target error model](../../plans/safety/error-model.md), `control abort -> never` (and `try`) lower without capturing a continuation and run on every target; only `once` depends on a target's one-shot capability.
 
 ### Multiplicity on wasm32 — [MULTI-WASM]
 
-`[MULTI-WASM]` Continuation semantics are independent of the target. A backend without the one-shot capability a `once` continuation needs (and shipped `abort` until Draft 7 lands) MUST reject the program before linking, naming the effect, operation and capability. Host-native pthread support does not imply support in a native mobile library.
+`[MULTI-WASM]` Continuation semantics are independent of the target. A backend without the one-shot capability a `once` continuation needs MUST reject the program before linking, naming the effect, operation and capability. Host-native pthread support does not imply support in a native mobile library.
 
 | Operation shape | Backend obligation |
 |---|---|
@@ -551,6 +554,12 @@ Source validation evidence, mutation authority and replay-relevant operation and
 
 `[STAGE-SIGNALS-REBUILD]` A reactive consumer invalidates computations whose may-read sets contain a changed signal. Conservative widening may cause extra work; missing a possible dependency is a correctness defect. Dependency analysis alone does not implement scheduling, change propagation or a UI runtime.
 
+```osprey
+signalDependencies(work: fn() -> T) -> List<string>
+signalSnapshot(work: fn() -> T) -> { dependencies: List<string>, revision: int, value: T }
+signalRefresh(cached: { dependencies: List<string>, revision: int, value: T }, changed: List<string>, work: fn() -> T) -> { dependencies: List<string>, revision: int, value: T }
+```
+
 `[STAGE-SIGNALS-CACHE]` `signalDependencies(work)` supplies the sorted may-read identities without invoking the callback; `signalSnapshot(work)` invokes it once and returns an immutable `{ dependencies, value, revision }` snapshot, starting at revision 1. That structural record is spelled `SignalSnapshot<T>` in a signature, so a helper that builds or forwards a snapshot can be annotated; a record literal with the same three fields is a `SignalSnapshot<T>`, and a nominal record type is not. `signalRefresh(cached, changed, work)` rebuilds once when a dependency changed, its may-read set differs, or dependencies or changes contain `<unknown>`; otherwise it retains the existing snapshot without invoking `work`. A rebuild replaces the value and increments revision; it never mutates an older snapshot. Arguments evaluate once, left to right. Callback creation retains its ordinary effects; cached callable payloads retain their latent requirements. Updates are synchronous and callers supply all changed identities for a batch. See the [reactive signals guide](../../../src/toolchain/website/src/docs/reactive-signals.md).
 
 `[STAGE-SIGNALS-STD]` The standard signals layer is prelude source attached on demand, so an application stops declaring its own reader and frame cache. It declares `static effect Signal<T> { read: fn() -> T }`; `type SignalFrame = SignalFrame(string, List<string>, int)` — a key, its dependencies and its revision; `KeyedSnapshot<T>`, a keyed `SignalSnapshot<T>`; and the functions `signalFrameKey`, `signalFrameDependencies`, `signalFrameRevision`, `signalFrame`, `signalRetained`, `signalRefreshKeyed`, `signalForced`, `signalRevisionOf`, `signalChanges`, `signalFramesJson` and `signalFramesFromJson`. `signalRetained(frames, key, placeholder) -> SignalSnapshot<T>` is the snapshot to refresh for a key: an unseen or forced key carries the `<unknown>` dependency set and therefore rebuilds, and the placeholder value is never reused unless nothing the region read changed. `signalRefreshKeyed(frames, key, changed, placeholder, view) -> KeyedSnapshot<T>` refreshes one keyed region in a call; `signalForced(frames, key)` marks one key to rebuild at its next refresh; `signalRevisionOf(frames, key)` reads a key's kept revision, 0 when it has none. `signalChanges(before, after, encode, identities)` returns `identities` when `encode` renders the two stores differently, otherwise none. `signalFramesJson` always emits `[{"key": string, "dependencies": [string], "revision": int}, …]`, and `signalFramesFromJson` reads exactly that shape back — an element of any other shape is skipped, never guessed, so its key is then unseen and rebuilds. The layer attaches per the prelude's unit rule ([BUILTIN-JSON-TYPED]): only to a program that names one of its declarations, never to one that declares its own `Signal` effect or any of its data names, and always together with the `json` unit it is written against. Pinned by `src/osprey/tests/effects/staged/std_signals` in both flavors.
@@ -573,7 +582,7 @@ Source validation evidence, mutation authority and replay-relevant operation and
 
 ## Multiplicity — [MULTI-AXIS]
 
-`[MULTI-DEFERRED]` **Multishot is a non-goal.** Remove the `many` and `replayable` modifiers in every flavor. Both diagnostics name the operation. One suggests `control` in place of `control many`, and the other says to remove `replayable`. Bare `control` is valid and means `once`. `modifier_error_is_specified_for_every_declaration` checks every combination. The rules below about `many`, reusable continuations and replay describe a possible future design. Do not implement, extend or test that design. Only `abort` and `once` are in force.
+`[MULTI-DEFERRED]` **Multishot is a non-goal.** Remove the `many` and `replayable` modifiers in every flavor. Both diagnostics name the operation. One says to remove `many`, and the other says to remove `replayable`; a declaration that has both gets both ([MULTI-DECL](#declaring-multiplicity--multi-decl)). Bare `control` is valid and means `once`. `modifier_error_is_specified_for_every_declaration` checks every combination. The rules below about `many`, reusable continuations and replay describe a possible future design. Do not implement, extend or test that design. Only `abort` and `once` are in force.
 
 `[MULTI-AXIS]` A control operation declares how often its captured continuation may be resumed: `abort` means zero, `once` means at most one, and `many` permits repeated use. Multiplicity is an upper bound, not a promise to resume. In particular, `once` is affine, not linear.
 
@@ -583,7 +592,7 @@ A value arm returns the operation result and implicitly continues on normal retu
 
 ## Declaring multiplicity — [MULTI-DECL]
 
-`[MULTI-DECL]` The [operation grammar](#effect-declarations) permits multiplicity only on control operations, which default to `once`. A value operation's normal return supplies one answer. In the deferred design, `replayable` on a value or control operation would permit replay of that operation by an enclosing continuation.
+`[MULTI-DECL]` The [operation grammar](#effect-declarations) permits multiplicity only on control operations, which default to `once`. A value operation's normal return supplies one answer. An operation that breaks several of these rules gets a diagnostic for each: `many`, `replayable`, `control` on an effect that is answered at compile time, a multiplicity on a value operation. They come in that order, so that a program always prints the same text. In the deferred design, `replayable` on a value or control operation would permit replay of that operation by an enclosing continuation.
 
 `[MULTI-DECL-ABORT-RESULT]` A `control abort` operation accepts any payload type and requires a [`never` result](0004-TypeSystem.md#the-never-type--type-never-bottom). Any other result is a compile error naming the operation and its declared result type. The call has no returning edge. For example, `effect Refuse { control abort refuse: fn(string) -> int }` is rejected. `abort_result_rule_covers_every_modifier_and_result` checks it.
 

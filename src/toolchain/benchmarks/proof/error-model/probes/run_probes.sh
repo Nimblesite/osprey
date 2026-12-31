@@ -4,8 +4,10 @@
 # objects on every counted backend (`arc`, `ownership`, `wasm32`, `wasm32-ownership`).
 #   [PROBE-EXPECT] run: <exact stdout, `\n` between lines>   the program builds and prints this
 #   [PROBE-EXPECT] reject: <diagnostic text>                  the compiler refuses it with this text
+#                                                             (`.ospo` when it doesn't even parse)
 #   [PROBE-EXPECT-WASM32] run|reject: ...                     overrides the line above on wasm32
 #   [PROBE-EXPECT-OWNERSHIP] run|reject: ...                  overrides it under --memory=ownership
+#   [PROBE-STDIN] <text, `\n` between lines>                 what the program reads; without it, nothing
 #   [PROBE-GPU] host metal                                    native runs repeat per GPU backend;
 #                                                             metal only where the host has it (macOS)
 set -euo pipefail
@@ -67,7 +69,8 @@ check_zero_live() {
 check() {
   local id=$1 probe=$2 backend=$3 gpu=$4 kind=$5 want=$6 out="" err wasm="" rc=0 mem="" ok=1
   err="$work/$id.err"
-  local label="${probe##*/} [$backend]"
+  local label="${probe##*/} [$backend]" typed
+  typed=$(grep -m1 -oE '\[PROBE-STDIN\] .*' "$probe" | sed 's/^\[PROBE-STDIN\] //' || true)
   [[ $gpu == default ]] || label="${probe##*/} [$backend, OSPREY_GPU=$gpu]"
 
   if [[ $backend == wasm32 || $backend == wasm32-ownership ]]; then
@@ -86,9 +89,9 @@ check() {
     # A probe that must build is held to check-programs' bar: no warning either ([CI-PROGRAMS-COMPILE]).
     [[ $kind == run ]] && target+=(--warnings-as-errors)
     if [[ $gpu == default ]]; then
-      out=$(OSPREY_ARC_DEBUG=1 OSPREY_OWNERSHIP_DEBUG=1 timeout "$limit" "$compiler" "$probe" --run "${target[@]}" 2>"$err") || rc=$?
+      out=$(OSPREY_ARC_DEBUG=1 OSPREY_OWNERSHIP_DEBUG=1 timeout "$limit" "$compiler" "$probe" --run "${target[@]}" 2>"$err" < <(printf '%b' "$typed")) || rc=$?
     else
-      out=$(OSPREY_GPU=$gpu OSPREY_ARC_DEBUG=1 OSPREY_OWNERSHIP_DEBUG=1 timeout "$limit" "$compiler" "$probe" --run "${target[@]}" 2>"$err") || rc=$?
+      out=$(OSPREY_GPU=$gpu OSPREY_ARC_DEBUG=1 OSPREY_OWNERSHIP_DEBUG=1 timeout "$limit" "$compiler" "$probe" --run "${target[@]}" 2>"$err" < <(printf '%b' "$typed")) || rc=$?
     fi
   fi
 
@@ -124,7 +127,7 @@ run_one_probe() {
 
 missing=0 probe_idx=0
 pids=()
-for probe in "$here"/*.osp "$here"/*.ospml "$here"/*.py "$here"/*.ts; do
+for probe in "$here"/*.osp "$here"/*.ospo "$here"/*.ospml "$here"/*.py "$root"/src/osprey/tests/flavors/operators/flavor_try.ts; do
   [[ -e $probe ]] || continue
   if ! expectation "$probe" PROBE-EXPECT >/dev/null; then
     echo "FAIL ${probe##*/}: no [PROBE-EXPECT] line" >&2

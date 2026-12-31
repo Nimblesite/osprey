@@ -1,5 +1,5 @@
 //! What a function was given as an `Object` and throws ([FLAVOR-DART-SHOW]):
-//! its text was made of its fields. The expected output is the Dart SDK's.
+//! its text was made of its fields. The expected output is Dart SDK 3.14.3's (`dart run`).
 use super::assert_flavored_output;
 
 const SHOWN: &str = r"

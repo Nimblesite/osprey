@@ -1,8 +1,8 @@
 /- ⚠️⚠️⚠️ IR PROOF, NOT COUNTED YET ⚠️⚠️⚠️
 
    Nothing in this file counts as a proof of Osprey, and nothing may cite it as one.
-   Why not yet: a theorem counts only when the score tool passes it and two agents have signed it
-   ([PROOF-GUARD-SIGNED]). `proof-coverage kinds` says for each theorem what is missing. -/
+   Why not yet: a theorem counts only when MutantKit passes it and two agents have signed it
+   ([PROOF-GUARD-SIGNED]). -/
 /- [IR-LEAN-SAFETY] What the theorems about checked arithmetic look at once a call is over: the `Result` it answers,
    the kind of fault in it and the heap blocks that are left. `EmittedSafetyChecks.lean` runs the emitted code on
    chosen numbers, `EmittedArithmeticExact.lean` on every pair. The theorems here say that the emitted code gives each

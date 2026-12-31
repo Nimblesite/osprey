@@ -1,0 +1,36 @@
+// [EFFECTS-FIBER-PERFORM] independent performers serialize and never exchange operands or answers
+// [PROBE-EXPECT] run: true 8000 2
+effect Tally {
+    add: fn(int) -> int
+    total: fn() -> int
+}
+fn rounds(i, n, me, good) = match i < n {
+    true => rounds(wrapAdd(i, 1), n, me, good && perform Tally.add(me) == me)
+    false => good
+}
+fn work(me) = rounds(0, 1000, me, true)
+fn f() = {
+    mut total = 0
+    handle Tally {
+        add who => {
+            total = wrapAdd(total, 1)
+            who
+        }
+        total => total
+    }
+    let fibers = mapList([1, 2, 3, 4, 5, 6, 7, 8], fn(me) => spawn work(me))
+    let good = foldList(fibers, true, fn(ok, t) => await(t) && ok)
+    "${good} ${perform Tally.total()}"
+}
+fn nested() = {
+    handle Tally {
+        add who => who
+        total => 1
+    }
+    handle Tally {
+        add who => wrapAdd(who, perform Tally.total())
+        total => 1
+    }
+    perform Tally.add(1)
+}
+print("${f()} ${nested()}")

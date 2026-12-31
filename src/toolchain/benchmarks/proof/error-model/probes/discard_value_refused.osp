@@ -1,0 +1,7 @@
+// [BLOCK-DISCARD]
+// [PROBE-EXPECT] reject: discard
+fn f() = {
+    length("abc")
+    3
+}
+print("${f()}")

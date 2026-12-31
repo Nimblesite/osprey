@@ -34,7 +34,7 @@ The [casting player](https://github.com/Nimblesite/osprey-native/tree/main/src/o
 
 ### Testing with a fake device
 
-All I/O is a `Wire` effect. `Wire.Native(work)` answers it with real TLS, routing and file-serving operations. A test can install its own `Wire` handler and run the same casting code under an in-memory fake Cast device. The fake sees every frame written and chooses every byte read, so tests need no network, TLS server or HTTP server.
+All I/O is a `Wire` effect, and each of its operations that can fail returns a `Result` that says why. `Wire.Native(work)` answers it with real TLS, routing and file-serving operations. A test can install its own `Wire` handler and run the same casting code under an in-memory fake Cast device. The fake sees every frame written and chooses every byte read, so tests need no network, TLS server or HTTP server.
 
 ## API
 

@@ -1,0 +1,15 @@
+Assets:Bank           320 EUR
+Assets:Bank            20 USD
+Assets:Bank:Savings   100 EUR
+Assets:Shares           2 ACME
+Assets:Shares           3 ACME {10 EUR, 2025-04-01}
+Equity:Opening         -2 ACME
+Equity:Opening       -500 EUR
+Equity:Opening        -20 USD
+Expenses:Unknown       50 EUR
+
+Mistakes:
+Line 18: Assets:Bank holds 450 EUR, not 460 EUR.
+Line 20: the pad has nothing to fill.
+Line 26: Assets:Shares holds ACME at cost and cannot be padded.
+Line 27: the pad has nothing to fill.

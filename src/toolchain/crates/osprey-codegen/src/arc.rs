@@ -24,16 +24,16 @@ mod ownership;
 mod params;
 pub(crate) use borrows::{bind_alias, bind_let, note_pattern_borrow, note_rebound};
 pub(crate) use params::{
-    give_arguments, give_one_argument, infer as infer_owned_parameters, own_named_in_current_frame,
-    own_parameter, owns as owns_parameter, owns_a_parameter, scope_parameters,
-    take_parameter_entry, with_unscoped_parameters, OwnedParameters,
+    give_arguments, give_one_argument, infer as infer_owned_parameters, only_derived_from,
+    own_named_in_current_frame, own_parameter, owns as owns_parameter, owns_a_parameter,
+    scope_parameters, take_parameter_entry, with_unscoped_parameters, OwnedParameters,
 };
 mod phi;
 mod reads;
 mod reread;
 pub(crate) use moves::{
-    begin as begin_moves, begin_statement as begin_statement_moves, end as end_moves,
-    sealed as sealed_moves,
+    begin as begin_moves, begin_file_statement, begin_statement as begin_statement_moves,
+    end as end_moves, sealed as sealed_moves,
 };
 pub(crate) use ownership::{
     is_gc_mode, is_requested as is_ownership_mode, reuses, second_owner, second_owner_of,
@@ -43,7 +43,8 @@ pub use ownership::{set_gc_mode, set_ownership_check, Need, OtherUse, SecondOwne
 #[cfg(test)]
 pub(crate) use ownership::{with_thread_gc_mode, with_thread_ownership};
 pub(crate) use phi::{borrowed_phi_arms, move_phi_owners, promote_phi_arm};
-pub(crate) use reread::{hold_argument, let_go, Reread};
+pub(crate) use reread::{hold_argument, holding, let_go, Reread};
+pub(crate) use spares::seal_slots;
 
 const RETAIN_DECL: &str = "declare void @osp_retain(i8*)";
 const OWNERSHIP_SHARE_DECL: &str = "declare void @osp_ownership_share(i8*)";
@@ -58,7 +59,7 @@ const RELEASE_UNIQUE_DECL: &str = "declare void @osp_release_unique(i8* allocptr
 
 /// The per-function ownership ledger: a stack of frames (function body,
 /// statements, loop bodies). Swapped wholesale across `enter_nested_fn`.
-#[derive(Clone)]
+#[derive(Clone, Default)]
 pub(crate) struct ArcLedger {
     frames: Vec<Vec<Entry>>,
     /// What each frame in `frames` delimits, kept in step with it.
@@ -71,6 +72,8 @@ pub(crate) struct ArcLedger {
     /// entry recorded here is the high-water mark of owners that existed BEFORE
     /// the branch — those must survive to region end. [GC-ARC-PERCEUS]
     cond_floors: Vec<(usize, usize)>,
+    /// Slots free for the next owner.
+    spares: spares::Spares,
     /// The paths open where the lowering is.
     paths: paths::Paths,
     /// Bindings the statement being lowered may move at their last use.
@@ -105,26 +108,12 @@ pub(crate) struct ArcLedger {
 }
 
 impl ArcLedger {
+    /// The ledger of a function none of which is lowered: its body is a scope.
     pub(crate) fn new() -> ArcLedger {
         ArcLedger {
             frames: vec![Vec::new()],
             kinds: vec![FrameKind::Scope],
-            cond_floors: Vec::new(),
-            paths: paths::Paths::default(),
-            movable: moves::Movable::default(),
-            enclosing: Vec::new(),
-            ended: moves::Movable::default(),
-            unscoped_parameters: Vec::new(),
-            lending: false,
-            lent_capture: false,
-            may_lend_captures: false,
-            lending_name: None,
-            lent_names: std::collections::HashMap::new(),
-            aliases: std::collections::HashMap::new(),
-            borrows: borrows::Borrows::default(),
-            fields: takes::FieldReads::new(),
-            mixed: std::collections::HashSet::new(),
-            cell_pin_elide_depth: 0,
+            ..ArcLedger::default()
         }
     }
     pub(crate) fn frame_depth(&self) -> usize {
@@ -132,12 +121,6 @@ impl ArcLedger {
     }
     pub(crate) fn elide_cell_pin(&self) -> bool {
         self.cell_pin_elide_depth > 0
-    }
-}
-
-impl Default for ArcLedger {
-    fn default() -> Self {
-        ArcLedger::new()
     }
 }
 
@@ -174,6 +157,16 @@ pub(crate) fn as_i8ptr(cg: &mut Codegen, v: &Value) -> String {
 /// container returns, user-call results (callee epilogues transfer +1).
 pub(crate) fn own(cg: &mut Codegen, v: &Value) {
     register(cg, v, false);
+}
+
+/// [`own`], answering the slot that now holds `v`.
+pub(crate) fn own_in_slot(cg: &mut Codegen, v: &Value) -> String {
+    let entry = Entry::fill(cg, v);
+    let slot = entry.slot.clone();
+    if let Some(frame) = cg.arc.frames.last_mut() {
+        frame.push(entry);
+    }
+    slot
 }
 
 /// [`own`], but in the region that OUTLIVES the closing statement. A
@@ -455,6 +448,7 @@ mod last_use;
 mod lends;
 mod paths;
 mod scrutinee;
+mod spares;
 mod takes;
 mod unwind;
 pub(crate) mod versions;
@@ -475,7 +469,7 @@ pub(crate) use frames::{
     detach_or_retain, drop_fn_symbol, drop_frame_inline, leave_scope_preserving, pop_frame,
     push_frame, release_frames_from, release_named_slots, release_slot_range, FrameKind,
 };
-use frames::{release_entries, release_exit_entries};
+use frames::{release_exit_entries, retire};
 pub(crate) use last_use::release_dead_after;
 pub(crate) use lends::{
     allow_lent_captures, hold_capture, hold_field, hold_temporary, is_lent, lends, lends_list,

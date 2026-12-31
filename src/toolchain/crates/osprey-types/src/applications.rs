@@ -6,12 +6,12 @@
 
 use crate::ctx::InferCtx;
 use crate::info::ProgramTypes;
+use crate::mentions::Mentions;
+use crate::site_applications::Bindings;
 use crate::ty::{Type, VarId};
 use osprey_ast::{walk_program, AstVisitor};
 use osprey_ast::{Expr, Position, Program};
 use std::collections::{HashMap, HashSet};
-
-type Bindings = HashMap<VarId, Type>;
 
 /// The instantiations every recorded use of a generalized binding AGREES on,
 /// for the variables a published site type still leaves open.
@@ -59,136 +59,79 @@ fn record_agreements(
     }
 }
 
-/// Every origin binding, filed under each variable its type mentions. Growing
-/// a site's bindings can only rewrite the origin bindings that mention one of
-/// them, so composing through this index visits those alone instead of every
-/// binding of every site.
-pub(crate) struct Mentions<'a>(HashMap<VarId, Vec<(usize, VarId, &'a Type)>>);
-
-impl<'a> Mentions<'a> {
-    pub(crate) fn of(origins: &'a HashMap<usize, Bindings>) -> Self {
-        let mut index: HashMap<VarId, Vec<(usize, VarId, &'a Type)>> = HashMap::new();
-        for (site, origin) in origins {
-            for (var, ty) in origin {
-                for v in crate::ty::vars_of(ty) {
-                    index.entry(v).or_default().push((*site, *var, ty));
-                }
-            }
-        }
-        Mentions(index)
-    }
+/// Every call and name of a program that is given its types where it is
+/// written, by its place in the walk.
+struct Collector<'a> {
+    sites: &'a HashMap<usize, Bindings>,
+    lets: &'a HashMap<VarId, usize>,
+    index: usize,
+    calls: HashMap<usize, Bindings>,
 }
 
-/// Compose origins through let aliases and generic wrapper parameters.
-/// A source variable with competing replacements remains unspecialized.
-pub(crate) fn expanded(bindings: &Bindings, mentions: &Mentions<'_>) -> Bindings {
-    let mut result = bindings.clone();
-    loop {
-        let candidates = replacements(&result, mentions);
-        let before = result.len();
-        result.extend(
-            candidates
-                .into_iter()
-                .filter_map(|(var, ty)| ty.map(|ty| (var, ty))),
+impl Collector<'_> {
+    /// What the use at `expression` binds: the callee's when it is a call.
+    fn bindings(&self, expression: &Expr) -> Option<Bindings> {
+        let site = match expression {
+            Expr::Call { function, .. } => function.as_ref(),
+            _ => expression,
+        };
+        let named = matches!(
+            site,
+            Expr::Identifier(_) | Expr::Path(_) | Expr::MethodCall { .. }
         );
-        if before == result.len() {
-            return result;
+        let address = std::ptr::from_ref(site).addr();
+        let mut bindings = self.sites.get(&address).filter(|_| named)?.clone();
+        if !matches!(expression, Expr::Call { .. }) && self.of_let(address) {
+            bindings.retain(|_, ty| !crate::has_type_var(ty));
         }
+        (!bindings.is_empty()).then_some(bindings)
+    }
+
+    /// Whether the use at `address` is the function that a `let` names, as in
+    /// `let alias = identity`. Each use of the `let` binds the types that are
+    /// still open there.
+    fn of_let(&self, address: usize) -> bool {
+        self.lets.values().any(|value| *value == address)
     }
 }
 
-/// What `result` rewrites each still-unbound origin variable to, or `None`
-/// when two origins disagree. An origin binding mentioning none of `result`'s
-/// variables is unchanged by it, so only the indexed ones are tried.
-fn replacements(result: &Bindings, mentions: &Mentions<'_>) -> HashMap<VarId, Option<Type>> {
-    let mut tried = HashSet::new();
-    let mut candidates: HashMap<VarId, Option<Type>> = HashMap::new();
-    for key in result.keys() {
-        for &(site, var, ty) in mentions.0.get(key).into_iter().flatten() {
-            if result.contains_key(&var) || !tried.insert((site, var)) {
-                continue;
-            }
-            let replacement = crate::env::subst_vars(ty, result);
-            if replacement == *ty {
-                continue;
-            }
-            let _ = candidates
-                .entry(var)
-                .and_modify(|candidate| {
-                    if candidate.as_ref() != Some(&replacement) {
-                        *candidate = None;
-                    }
-                })
-                .or_insert(Some(replacement));
+impl AstVisitor for Collector<'_> {
+    fn expression(&mut self, expression: &Expr) {
+        if let Some(bindings) = self.bindings(expression) {
+            drop(self.calls.insert(self.index, bindings));
         }
+        self.index += 1;
     }
-    candidates
 }
 
+/// What each call of a program binds, and what every use of it does.
 pub(crate) fn collect(
     program: &Program,
-    sites: &HashMap<usize, Bindings>,
-    ctx: &mut InferCtx,
-) -> HashMap<usize, Bindings> {
-    struct Collector<'a> {
-        sites: &'a HashMap<usize, Bindings>,
-        ctx: &'a mut InferCtx,
-        index: usize,
-        calls: HashMap<usize, Bindings>,
-    }
-    impl AstVisitor for Collector<'_> {
-        fn expression(&mut self, expression: &Expr) {
-            let site = match expression {
-                Expr::Call { function, .. } => Some(function.as_ref()),
-                Expr::MethodCall { .. } | Expr::Identifier(_) | Expr::Path(_) => Some(expression),
-                _ => None,
-            };
-            if let Some(bindings) = site
-                .filter(|e| {
-                    matches!(
-                        e,
-                        Expr::Identifier(_) | Expr::Path(_) | Expr::MethodCall { .. }
-                    )
-                })
-                .and_then(|e| self.sites.get(&std::ptr::from_ref(e).addr()))
-                .filter(|b| !b.is_empty())
-            {
-                let bindings: Bindings = bindings
-                    .iter()
-                    .map(|(v, t)| (*v, self.ctx.apply(t)))
-                    .collect();
-                let standalone = matches!(expression, Expr::Identifier(_) | Expr::Path(_));
-                if !standalone || bindings.values().all(|ty| !crate::has_type_var(ty)) {
-                    drop(self.calls.insert(self.index, bindings));
-                }
-            }
-            self.index += 1;
-        }
-    }
+    checker: &mut crate::check::Checker,
+) -> (HashMap<usize, Bindings>, Mentions) {
+    let origins = resolved_sites(checker);
     let mut collector = Collector {
-        sites,
-        ctx,
+        sites: &origins,
+        lets: &checker.let_vars,
         index: 0,
         calls: HashMap::new(),
     };
     walk_program(program, &mut collector);
-    let origins: HashMap<_, _> = sites
+    let calls = collector.calls;
+    (calls, Mentions::of(&origins, &checker.let_vars))
+}
+
+/// What every recorded use binds, under the final substitution.
+pub(crate) fn resolved_sites(checker: &mut crate::check::Checker) -> HashMap<usize, Bindings> {
+    let ctx = &mut checker.ctx;
+    let resolved = |bindings: &Bindings| {
+        let types = bindings.iter().map(|(var, ty)| (*var, ctx.apply(ty)));
+        types.collect()
+    };
+    checker
+        .instantiations
         .iter()
-        .map(|(site, bindings)| {
-            (
-                *site,
-                bindings
-                    .iter()
-                    .map(|(var, ty)| (*var, collector.ctx.apply(ty)))
-                    .collect(),
-            )
-        })
-        .collect();
-    let mentions = Mentions::of(&origins);
-    collector
-        .calls
-        .into_iter()
-        .map(|(site, bindings)| (site, expanded(&bindings, &mentions)))
+        .map(|(site, bindings)| (*site, resolved(bindings)))
         .collect()
 }
 

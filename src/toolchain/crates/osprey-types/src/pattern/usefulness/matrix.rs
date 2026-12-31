@@ -1,6 +1,56 @@
 //! Row operations for match exhaustiveness and reachability.
 
 use super::{Row, Space, OPEN_ROW, ROW};
+use crate::check::Checker;
+
+impl Checker {
+    /// `matrix` and `vector` with one name for the values of their first column. A record's values are those of its
+    /// constructor, so where an arm names it, `{ x: 1, .. }` is read as `P { x: 1, y: _ }`.
+    pub(super) fn aligned(&self, mut matrix: Vec<Row>, vector: &[Space]) -> (Vec<Row>, Row) {
+        let mut vector = vector.to_vec();
+        let named = matrix
+            .iter()
+            .chain([&vector])
+            .find_map(|row| self.named_head(row));
+        if let Some((name, declared)) = named {
+            let rows = matrix.iter_mut().chain([&mut vector]);
+            for head in rows.filter_map(|row| row.first_mut()) {
+                if let Some(slots) = record_slots(head, &declared) {
+                    *head = Space::ctor(name.clone(), slots);
+                }
+            }
+        }
+        (matrix, vector)
+    }
+
+    /// The constructor that a row begins with, and its declared fields.
+    fn named_head(&self, row: &Row) -> Option<(String, Vec<&str>)> {
+        let Some(Space::Ctor(name, ..)) = row.first() else {
+            return None;
+        };
+        let fields = &self.ctors.get(name)?.fields;
+        let declared = fields.iter().map(|(field, _)| field.as_str()).collect();
+        Some((name.clone(), declared))
+    }
+}
+
+/// What a record pattern asks of each of the `declared` fields.
+fn record_slots(space: &Space, declared: &[&str]) -> Option<Vec<Space>> {
+    let Space::Ctor(head, args, _) = space else {
+        return None;
+    };
+    let fields = head
+        .strip_prefix(OPEN_ROW)
+        .or_else(|| head.strip_prefix(ROW))?;
+    let asked: Vec<_> = fields.split(',').zip(args).collect();
+    let slot = |field: &&str| asked.iter().find(|(name, _)| name == field);
+    Some(
+        declared
+            .iter()
+            .map(|field| slot(field).map_or(Space::Any, |(_, slot)| (*slot).clone()))
+            .collect(),
+    )
+}
 
 /// The constructors heading a column's rows, first seen first.
 pub(super) fn column_heads(matrix: &[Row]) -> Vec<String> {

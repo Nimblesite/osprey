@@ -30,11 +30,11 @@ The restriction has one spelling in the compiler: inference enforces it at the c
 
 Produces a dense buffer from a host `List<T>` — or, per [GPU-BUFFER-FUSE], from an `Iterator<T>`. `T` must satisfy [GPU-BUFFER-ELEM]. The element type comes from the source, whether that source is a literal, a list value returned by a function, or a list built at runtime — a float list copies in as a float buffer, never as raw words, and a `List<float32>`'s 8-byte words pack into a 4-byte-per-element buffer ([TYPE-NUMERIC-WORD](../language/0004-TypeSystem.md#container-words--type-numeric-word)).
 
-```osprey
+```osprey warns=unused-result
 let buf = toGpu([1, 2, 3, 4])
 ```
 
-```osprey-ml
+```osprey-ml warns=unused-result
 buf = toGpu [1, 2, 3, 4]
 ```
 
@@ -72,8 +72,8 @@ Reads `count` little-endian IEEE-754 binary32 values starting at byte `offset` o
 
 Every failure is a `Error` whose message names the operation, the path and the reason, through the channel `readFile` uses ([BUILTIN-FILE-ERRMSG](0012-Built-InFunctions.md#failure-reasons--builtin-file-errmsg)): the operating system's own wording for a file that is missing or unreadable and for a negative `offset` (`Invalid argument`), `a negative element count`, the short-read sentence above, and `read failed` when the stream reports an error mid-way.
 
-```osprey
-let wte: Result<GpuBuffer<float32>, string> = gpuLoad("gpt2_124M.bin", 1024, 50257 * 768)
+```osprey warns=unused-result
+let wte = gpuLoad("gpt2_124M.bin", 1024, 50257 * 768)
 ```
 
 ```osprey-ml
@@ -84,7 +84,7 @@ wte : Result<GpuBuffer<float32>, string> = gpuLoad ("gpt2_124M.bin", 1024, 50257
 
 Maps `count` elements of the file at `path`, starting at byte `offset`, as an immutable buffer of the numeric type `T` the program's use pins. Nothing is read or copied up front: pages load when first touched, and on unified memory the GPU reads those same pages ([LLM-WEIGHTS-MAPPED](https://github.com/Nimblesite/osprey-ai/blob/main/docs/specs/local-coding-model.md)). OpenCL devices upload from the mapping. A negative offset or count, an offset that isn't a multiple of the element width, a region past the end of the file, anything but a regular file and a failed map are each a `Error` naming the reason. WASM has no mapping, so it answers a `Error`. `--no-fs` refuses it. Shortening the file while it's mapped is outside this contract.
 
-```osprey
+```osprey warns=unused-result
 let weights: Result<GpuBuffer<float32>, string> = gpuMapFile("weights.bin", 1024, 50257 * 768)
 ```
 
@@ -96,7 +96,7 @@ The tensor's `shape` is read past but **not returned**: a buffer is rank-1, whic
 
 Errors are a `Error` naming the file or the tensor and one of: `shorter than a safetensors header prefix`, `header length is not plausible for safetensors` (above 100 MiB), `file ends inside the header`, `no tensor of that name in the header`, `dtype is not F64, F32, F16 or BF16`, the dtype mismatch sentence above, `data_offsets are missing or inverted`, `byte span is not a whole number of elements` — plus every reason [GPU-BUFFER-LOAD] reports for reading the bytes themselves.
 
-```osprey
+```osprey warns=unused-result
 let wte: Result<GpuBuffer<float32>, string> = gpuLoadTensor("model.safetensors", "wte.weight")
 ```
 
@@ -114,31 +114,31 @@ The five combinators handle their kernel's `Arith` row and return `Result<_, Ari
 
 Backend failures — forced-backend decline, initialization, compilation, allocation, dispatch and readback failure — abort through `effect GpuBackend { control abort fail: fn(GpuBackendFault) -> never }` carrying the calling operation and its backend diagnostic, with no silent host retry under a selected device. The selecting handler returns `Result<R, GpuBackendFault>` for a body returning `R`. `GpuBackend.fail` crosses `try` untouched, runs pending `finally` cleanup, and obeys `[ERR-FIBER]` and the ordinary effect-boundary checks.
 
-### `gpuMap` — [GPU-MAP]
+### `gpuMap(buffer: GpuBuffer<T>, kernel: fn(T) -> U) -> Result<GpuBuffer<U>, ArithFault>` — [GPU-MAP]
 
 Maps each element independently and returns `Result<GpuBuffer<U>, ArithFault> ! GpuBackend`. `U` must satisfy [GPU-BUFFER-ELEM].
 
 ```osprey
-fn squares(buf: GpuBuffer<int>) = gpuMap(buf, fn(x) => x * x)
+fn squares(buf) = gpuMap(buf, fn(x) => x * x)
 ```
 
 ```osprey-ml
-squares (buf : GpuBuffer<int>) = gpuMap (buf, \x => x * x)
+squares buf = gpuMap (buf, \x => x * x)
 ```
 
-### `gpuFold` — [GPU-FOLD]
+### `gpuFold(buffer: GpuBuffer<T>, initial: U, combine: fn(U, T) -> U) -> Result<U, ArithFault>` — [GPU-FOLD]
 
 Reduces a buffer into a scalar accumulator `U` and returns `Result<U, ArithFault> ! GpuBackend`. `combine` runs left to right. A device may reassociate only when it preserves the exact host outcome, including the first fault.
 
 ```osprey
-fn total(buf: GpuBuffer<int>) = gpuFold(buf, 0, fn(sum, x) => sum + x)
+fn total(buf) = gpuFold(buf, 0, fn(sum, x) => sum + x)
 ```
 
 ```osprey-ml
-total (buf : GpuBuffer<int>) = gpuFold (buf, 0, \(sum, x) => sum + x)
+total buf = gpuFold (buf, 0, \(sum, x) => sum + x)
 ```
 
-### `gpuZipWith` — [GPU-ZIPWITH]
+### `gpuZipWith(a: GpuBuffer<T>, b: GpuBuffer<U>, kernel: fn(T, U) -> V) -> Result<GpuBuffer<V>, ArithFault>` — [GPU-ZIPWITH]
 
 Combines corresponding elements through a binary kernel and returns `Result<GpuBuffer<V>, ArithFault> ! GpuBackend`. The output length is the shorter input length.
 
@@ -211,7 +211,7 @@ logits = linear (hidden, wte, 64, 768, 50257)
 
 `1 / (1 + exp(-x))` of every element, on the target's own binary32 `exp` and division (an activation runs thousands per token, too many for the shared wider `exp` the kernel math rounds from), so the host and a device agree within `exp`'s ulps, not bit for bit. An operand that does not hold `float32` is `gpuSigmoid: operand: x must hold float32`.
 
-### `gpuDeltaRule(state, queries, keys, values, beta, decay: GpuBuffer<float32>, heads: int, dim: int) -> Result<GpuBuffer<float32>, string>` — [LLM-DELTA-RULE]
+### `gpuDeltaRule(state: GpuBuffer<float32>, queries: GpuBuffer<float32>, keys: GpuBuffer<float32>, values: GpuBuffer<float32>, beta: GpuBuffer<float32>, decay: GpuBuffer<float32>, heads: int, dim: int) -> Result<GpuBuffer<float32>, string>` — [LLM-DELTA-RULE]
 
 The recurrent gated delta rule of Qwen3.5's linear attention (`torch_recurrent_gated_delta_rule`) over one or more tokens, fused into one library kernel. `state` holds the `heads × dim × dim` cells of the state, as a previous result does (anything after the cells is ignored); `queries`, `keys` and `values` hold `dim` values per head per token, `beta` and `decay` one per head per token, and the token count `T` is how many times `heads × dim` divides `queries`. The result is the state after the last token, then the `T × heads × dim` outputs in token order. Thread `t` owns value element `t % dim` of head `t / dim`: for each token it decays its state column by that head's `decay`, recalls the column through the keys, adds `(value − recalled) × beta` times the keys to it, writes it and reads it out through the queries; every product is rounded before its add, in a fixed order, and the host oracle (`gpu_host.c`) runs the same chain, so every backend writes the same bytes. Errors: `gpuDeltaRule: shape: heads and dim must be positive and small enough for 32-bit indices`, `gpuDeltaRule: queries: must hold heads * dim values per token, for 32-bit indices' worth of tokens`, `gpuDeltaRule: state: must hold at least heads * dim * dim cells`, `gpuDeltaRule: <operand>: has N elements, the stated shape needs M`, `gpuDeltaRule: operands: every operand must hold float32`. [LLM-PREFILL] passes a prompt chunk's `T` tokens in one call.
 
@@ -409,7 +409,7 @@ Verified on 2026-11-04, Apple M4 Max / Metal: both GPT-2 syntax flavors compute 
 
 #### Faults — [GPU-DEVICE-FAULT]
 
-A kernel fault becomes the combinator's `Error` on every backend ([ARITH-DEVICE-RECOVERY](../language/0037-ArithmeticEffects.md#gpu-kernels--arith-device-recovery)). Today's runtime instead aborts after a device fault (`gpu_device_lib.metal`); that is a bug the [error-model plan](../../plans/safety/error-model.md) fixes.
+A kernel fault becomes the combinator's `Error` on every backend ([ARITH-DEVICE-RECOVERY](../language/0037-ArithmeticEffects.md#gpu-kernels--arith-device-recovery)).
 
 `gpuIota`, `toGpu`, `gpuLoad` and `gpuLoadTensor` build their buffers on the host; from the first launch that reads one, the buffer is resident on the device ([GPU-BUFFER-RESIDENT]). The kernel-to-kernel fusion the host backend also lacks remains roadmap work in [the targets plan](../../plans/targets/compile-targets-and-code-generation.md). Backend selection must satisfy [GPU-BACKEND-PORTABILITY]; the Metal and OpenCL adapters are the two that exist, and SPIR-V and WebGPU adapters implement the same dispatch contract over the same dialect.
 
@@ -422,6 +422,10 @@ A buffer has one copy on the selected device, created from its words the first t
 A buffer is immutable at the language surface, so the two copies never diverge; the one write path, the runtime's own fill of a fresh buffer, forgets the device copy, which a later launch recreates. The device copy belongs to the buffer: when the memory backend reclaims the buffer, its finalizer releases the device object ([MEM-BACKENDS-CUSTOM](../compiler/0018-MemoryManagement.md#backend-hook-abi-mem-backends-custom)), so under ARC a device buffer dies at the last release and under the tracing GC at the sweep that reclaims its owner. A failed download returns Error naming the device.
 
 ### Device selection — [GPU-DEVICE]
+
+```osprey
+gpuDevice() -> string
+```
 
 `gpuDevice() -> string` names the active execution backend. The host backend reports `"host"`; device backends report device names (`"metal:0"`, `"opencl:0"`, and planned `"vulkan:0"`/`"webgpu:0"`; optional CUDA interoperability may report `"cuda:0"`). The `"auto"` selection resolves an available compute device by capability rather than vendor; `gpuDevice()` reports the resolved backend, never `"auto"`. A program can branch on it, and a benchmark can record which backend produced its numbers.
 

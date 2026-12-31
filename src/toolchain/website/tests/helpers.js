@@ -33,6 +33,7 @@ const PAGES = [
   { name: "docs-dart", path: "/docs/dart/", kind: "prose" },
   { name: "docs-for-ai", path: "/docs/for-ai/", kind: "prose" },
   { name: "docs-testing", path: "/docs/testing/", kind: "prose" },
+  { name: "docs-examples", path: "/docs/examples/", kind: "prose" },
   { name: "docs-apps", path: "/docs/apps/", kind: "prose" },
   { name: "docs-python-interop", path: "/docs/python/interop/", kind: "prose" },
   { name: "docs-express-typescript", path: "/docs/tutorials/express-typescript/", kind: "prose" },

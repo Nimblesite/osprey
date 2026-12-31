@@ -56,6 +56,7 @@ mod runtime;
 pub mod sandbox;
 mod show;
 mod stmt;
+mod string_cursor;
 mod strings;
 mod structural_equals;
 mod tco;

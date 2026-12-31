@@ -1,0 +1,11 @@
+ok 1 - a function called directly and by another route has the type of each call
+ok 2 - a callback has the type of each list
+ok 3 - a function passed by name in a lambda has the lambda's type
+ok 4 - a second name and a record do the same
+ok 5 - a function that a call gives back has the types of each use
+ok 6 - a handler that a call gives back has the type of each function it runs
+ok 7 - a function given as a value may leave a type open that nobody uses
+ok 8 - a handler with one use has the type of that use, also from another function
+ok 9 - a lambda that a generic function gives back has the type of its use
+1..9
+# tests=9 passed=9 failed=0 skipped=0

@@ -155,6 +155,22 @@ impl OspreyEngine {
         }
     }
 
+    /// The empty answer to a question about a name in a Clojure file: `map` is
+    /// Clojure's there, and the language server only knows Osprey's.
+    fn unknown_names(&self, query: &Query) -> Option<Report> {
+        let (at, nothing) = match query {
+            Query::Hover(at) => (at, Report::Hover(None)),
+            Query::SignatureHelp(at) => (at, Report::Signature(None)),
+            Query::Completion(at) => (at, Report::Completion(Vec::new())),
+            Query::Definition(at) | Query::Implementation(at) | Query::References { at, .. } => {
+                (at, Report::Locations(Vec::new()))
+            }
+            Query::Diagnostics(_) | Query::CodeActions { .. } | Query::Symbols(_) => return None,
+        };
+        let flavor = osprey_syntax::resolve_flavor(None, at.uri.as_str(), &self.text(&at.uri));
+        (flavor == Ok(osprey_syntax::Flavor::Clojure)).then_some(nothing)
+    }
+
     /// The view for a feature that displays checked types: the whole project's
     /// unless `osprey.analysis.scope` is `file` ([LSP-ANALYSIS-SCOPE]).
     fn typed_view(&self, uri: &str) -> View {
@@ -215,7 +231,7 @@ impl OspreyEngine {
                 at.character,
                 self.encoding(),
                 include_declaration,
-                &self.project_cache.view(uri, &self.vfs),
+                &self.project_cache.users_view(uri, &self.vfs),
             )
         }
     }
@@ -240,7 +256,8 @@ impl EngineApi for OspreyEngine {
             return Err(EngineError::ShuttingDown);
         }
         let generation = self.session.generation();
-        let report = self.answer(query);
+        let report = self.unknown_names(&query);
+        let report = report.unwrap_or_else(|| self.answer(query));
         if self.shutdown.load(Ordering::SeqCst) {
             return Err(EngineError::ShuttingDown);
         }

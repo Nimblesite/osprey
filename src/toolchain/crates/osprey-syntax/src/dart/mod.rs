@@ -1,32 +1,60 @@
 //! Dart 3 syntax tree → canonical Osprey AST, with no Dart VM.
 use crate::{Flavor, Parsed};
 use osprey_ast::Program;
+use std::rc::Rc;
 
+mod alias_again;
+mod alias_apart;
 mod alias_caches;
 mod alias_calls;
+mod alias_cells;
+mod alias_comers;
+mod alias_doing;
 mod alias_elsewhere;
 mod alias_ends;
+mod alias_events;
 mod alias_flow;
 mod alias_followed;
 mod alias_frames;
 mod alias_functions;
 mod alias_given;
 mod alias_heap;
+mod alias_imports;
 mod alias_items;
+mod alias_later;
+mod alias_lazy;
+mod alias_lazy_reads;
 mod alias_library;
 mod alias_literals;
 mod alias_members;
+mod alias_memo;
+mod alias_missed;
+mod alias_named;
+mod alias_narrow;
+mod alias_near;
 mod alias_operands;
+mod alias_order;
 mod alias_outliving;
 mod alias_patterns;
 mod alias_project;
+mod alias_replays;
+mod alias_resizes;
 mod alias_roles;
 mod alias_scan;
+mod alias_seen;
+mod alias_sets;
 mod alias_summaries;
+mod alias_sweep;
+mod alias_telling;
 mod alias_things;
+mod alias_throw;
 mod alias_told;
 mod alias_types;
 mod alias_values;
+mod alias_walks;
+mod alias_wording;
+#[cfg(test)]
+mod alias_work;
 mod argument_order;
 mod assign_hoist;
 mod ast;
@@ -43,6 +71,7 @@ mod collection_ops;
 mod collection_place;
 mod collection_sets;
 mod collection_writes;
+mod constants;
 mod core_classes;
 mod core_errors;
 mod core_lib;
@@ -62,6 +91,7 @@ mod extensions;
 mod faults;
 mod field_rows;
 mod fresh_cascade;
+mod function_calls;
 mod generic_hierarchy;
 mod generic_methods;
 mod hierarchy;
@@ -90,15 +120,22 @@ pub(super) fn synthetic_type(mut ty: osprey_ast::TypeExpr) -> osprey_ast::TypeEx
 pub(super) fn synthetic_named(name: impl Into<String>) -> osprey_ast::TypeExpr {
     synthetic_type(osprey_ast::TypeExpr::named(name))
 }
+mod alias_fields;
+mod alias_implied;
+mod alias_keys;
+mod alias_texts;
 mod finally_lower;
 mod forwarding_factory;
 mod function_values;
+mod implied_calls;
 mod iterables;
 mod kept_cells;
 mod lambda_answers;
 mod late_fields;
 mod late_locals;
+mod late_members;
 mod lazy_cells;
+mod lazy_code;
 mod library_parts;
 mod local_cells;
 mod local_slots;
@@ -121,6 +158,7 @@ mod mutable_store;
 mod nullable;
 mod open_fallbacks;
 mod operand_order;
+mod operator_calls;
 mod operators;
 mod ordering;
 mod own_file_values;
@@ -132,11 +170,13 @@ mod parser_ops;
 mod parser_pattern;
 mod parser_stmt;
 mod pending;
+mod placed_arguments;
 mod plain_methods;
 mod private_names;
 mod reachability;
 mod receiver_witness;
 mod record_patterns;
+mod running_getters;
 mod runtime_tag;
 mod sealed;
 mod show;
@@ -199,6 +239,19 @@ pub(crate) fn parse_project(
     parse_sources(sources, entry_namespace, true)
 }
 
+/// What a file was lowered to, with the `errors` from before that.
+fn parsed(output: Option<lower::LowerOutput>, mut errors: Vec<crate::SyntaxError>) -> Parsed {
+    let program = output.map_or_else(Program::default, |output| {
+        errors.extend(output.errors);
+        output.program
+    });
+    Parsed {
+        program,
+        errors,
+        flavor: Flavor::Dart,
+    }
+}
+
 fn parse_sources(
     sources: &library_parts::SourceInputs<'_>,
     entry_namespace: Option<&str>,
@@ -211,14 +264,20 @@ fn parse_sources(
         parsed_files.push(file);
         pre_errors.push(errors);
     }
+    let kept = function_calls::own_names(&parsed_files);
+    if !kept.is_empty() {
+        for (file, (source, _)) in parsed_files.iter_mut().zip(sources) {
+            (*file, _) = parse_source(source, Rc::clone(&kept));
+        }
+    }
     let groups = library_parts::collect_parts(sources, &parsed_files, &mut pre_errors);
-    let joined = join_parts(sources, &groups, &mut parsed_files, &mut pre_errors);
+    let joined = join_parts(sources, &groups, &kept, &mut parsed_files, &mut pre_errors);
     let mut all_libraries: Vec<_> = sources.iter().map(|(_, library)| *library).collect();
     for (at, renames) in private_names::kept_apart(&parsed_files, &all_libraries) {
         let own = sources.get(at).map(|(source, _)| *source);
         let text = joined.get(&at).map(String::as_str).or(own);
         if let (Some(text), Some(file)) = (text, parsed_files.get_mut(at)) {
-            (*file, _) = parse_source(text, renames);
+            (*file, _) = parse_source(text, function_calls::with_own(&renames, &kept));
         }
     }
     reachability::prune(&mut parsed_files, &all_libraries);
@@ -230,26 +289,13 @@ fn parse_sources(
         all_libraries.push(None);
     }
     core_errors::errors_as_interfaces(&mut parsed_files);
+    late_members::settle(&mut parsed_files, &mut pre_errors);
     equality_overrides::settle(&mut parsed_files);
     inherit_concrete::copy_inherited_members(&mut parsed_files);
     let (index, outputs) = lower_with_slots(&mut parsed_files, &all_libraries, shared);
-    let mut throws = false;
-    let mut lowered: Vec<_> = outputs
-        .into_iter()
-        .zip(pre_errors)
-        .map(|(output, mut errors)| {
-            let program = output.map_or_else(Program::default, |output| {
-                errors.extend(output.errors);
-                throws |= output.throws;
-                output.program
-            });
-            Parsed {
-                program,
-                errors,
-                flavor: Flavor::Dart,
-            }
-        })
-        .collect();
+    let throws = outputs.iter().flatten().any(|output| output.throws);
+    let lowered = outputs.into_iter().zip(pre_errors);
+    let mut lowered: Vec<_> = lowered.map(|(file, errors)| parsed(file, errors)).collect();
     library_parts::remap_diagnostics(&groups, &sources, &mut lowered);
     let runners = mutable_store::install_store_handlers(&mut lowered, &sources, &index);
     // A closed function-field row needs a runtime effect to name: `![]`
@@ -261,7 +307,7 @@ fn parse_sources(
     if has_core_classes {
         core_classes::fold_into_first(&mut lowered);
     }
-    core_lib::install_core_lib(&mut lowered);
+    core_classes::install_core_lib(&mut lowered);
     field_rows::populate_batch_effects(&mut lowered, entry_namespace);
     DartLibraryBatch {
         files: lowered,
@@ -367,6 +413,7 @@ fn parse_source(
 fn join_parts(
     sources: &library_parts::SourceInputs<'_>,
     groups: &library_parts::PartGroups,
+    own: &private_names::Renames,
     files: &mut [library_parts::SyntaxFile],
     errors: &mut [Vec<crate::SyntaxError>],
 ) -> std::collections::BTreeMap<usize, String> {
@@ -375,15 +422,8 @@ fn join_parts(
         let Some((source, _)) = sources.get(owner) else {
             continue;
         };
-        let mut text = source.to_string();
-        for &part in parts {
-            if let (Some((source, _)), Some(file)) = (sources.get(part), files.get_mut(part)) {
-                text.push('\n');
-                text.push_str(source);
-                *file = None;
-            }
-        }
-        let (file, diagnostics) = parse_source(&text, private_names::Renames::default());
+        let text = with_parts(source, parts, sources, files);
+        let (file, diagnostics) = parse_source(&text, Rc::clone(own));
         if let (Some(slot), Some(owner_errors)) = (files.get_mut(owner), errors.get_mut(owner)) {
             *slot = file;
             owner_errors.extend(diagnostics);
@@ -392,6 +432,25 @@ fn join_parts(
     }
     joined
 }
+
+/// `source` followed by its `parts`, which are no files of their own any more.
+fn with_parts(
+    source: &str,
+    parts: &[usize],
+    sources: &library_parts::SourceInputs<'_>,
+    files: &mut [library_parts::SyntaxFile],
+) -> String {
+    let mut text = source.to_owned();
+    for &part in parts {
+        if let (Some((source, _)), Some(file)) = (sources.get(part), files.get_mut(part)) {
+            text.push('\n');
+            text.push_str(source);
+            *file = None;
+        }
+    }
+    text
+}
+
 fn exceeds_nesting(source: &str) -> Option<osprey_ast::Position> {
     let mut depth: usize = 0;
     let mut line: u32 = 1;

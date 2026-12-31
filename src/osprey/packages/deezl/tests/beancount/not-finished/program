@@ -1,0 +1,5 @@
+2025-01-01 open Assets:Bank
+2025-01-01 open Equity:Opening
+2025-01-02 * "a cost that never ends"
+  Assets:Bank  5 ACME {4.00 EUR
+  Equity:Opening

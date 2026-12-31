@@ -2,13 +2,10 @@ effect Web {
     title: fn() -> Result<string, string>
 }
 
-fn responseBody(response) = {
-    let status = httpResponseStatus(response)
-    if status == 200 {
-        httpResponseBody(response)
-    } else {
-        Error { message: "HTTP ${status}" }
-    }
+fn responseBody(response) = match httpResponseStatus(response) {
+    Success { value: 200 } => httpResponseBody(response)
+    Success { value: status } => Error { message: "HTTP ${status}" }
+    Error { message: error } => Error { message: error }
 }
 
 fn consumeResponse(response) = {

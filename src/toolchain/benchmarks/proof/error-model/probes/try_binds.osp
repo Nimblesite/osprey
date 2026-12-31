@@ -1,0 +1,6 @@
+// [ARITH-CHECKED] `try a + b == c` is `try ((a + b) == c)`, `?:` binds below `try`
+// [PROBE-EXPECT] run: false true false true 3
+fn divisible(n, d) = try n % d == 0 ?: false
+fn over(a, b, limit) = try intDiv(a, b) > limit ?: false
+fn plus(x, y) = try (x + (try intDiv(y, 0) ?: 2)) ?: 0
+print("${divisible(10, 0)} ${divisible(10, 5)} ${over(1, 0, 3)} ${over(10, 2, 3)} ${plus(1, 5)}")

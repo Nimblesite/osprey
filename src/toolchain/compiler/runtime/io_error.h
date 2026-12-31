@@ -22,6 +22,9 @@
 #ifndef OSPREY_IO_ERROR_H
 #define OSPREY_IO_ERROR_H
 
+#include <stddef.h>
+#include <stdint.h>
+
 // Discard any reason held for the calling thread. After this, osp_io_error()
 // reads NULL until the next osp_io_error_set().
 void osp_io_error_clear(void);
@@ -37,6 +40,13 @@ void osp_io_error_set(const char *op, const char *subject, int err);
 // match. Same "op: subject: reason" format, same truncation discipline.
 void osp_io_error_text(const char *op, const char *subject, const char *reason);
 
+// Passes `status` through. Below 0 it is failure number -status of `op`, so its
+// sentence from `reasons` is recorded first; a number past the table says so.
+int64_t osp_io_error_code(const char *op, const char *subject, const char *const *reasons, size_t count,
+                          int64_t status);
+#define OSP_IO_STATUS(op, subject, reasons, status) \
+  osp_io_error_code(op, subject, reasons, sizeof(reasons) / sizeof((reasons)[0]), status)
+
 // The calling thread's current reason, or NULL if none is held. BORROWED: the
 // pointer belongs to the channel and dies at this thread's next set/clear, so
 // anything that outlives the call must use osp_io_error_take instead.
@@ -49,5 +59,9 @@ const char *osp_io_error(void);
 // memory. Under the ARC backend this unit is built with osp_arc_shim.h, so the
 // copy carries a Perceus header and the Result block's drop releases it.
 char *osp_io_error_take(void);
+
+// What a call answers when it has no status to give and every small number,
+// negative ones too, is a status: a process that signal 1 ended reports -1.
+#define OSP_NO_STATUS INT64_MIN
 
 #endif // OSPREY_IO_ERROR_H

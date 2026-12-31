@@ -52,3 +52,17 @@ fn the_python_install_sample_prints_the_default_golden() {
         include_str!("../../../../../osprey/tests/effects/install/install.test.osp.expectedoutput"),
     );
 }
+
+/// [FLAVOR-PYTHON-FUNCTIONS] Keyword arguments run as they are written, and a
+/// lambda binds them by name. The golden is the output of `CPython` (#913).
+#[test]
+fn keyword_arguments_run_as_written_and_bind_by_name() {
+    effect_execution::assert_flavored_output(
+        "keyword_arguments",
+        "py",
+        include_str!("../../../../../osprey/tests/regressions/python/keyword_arguments.py"),
+        include_str!(
+            "../../../../../osprey/tests/regressions/python/keyword_arguments.expectedoutput"
+        ),
+    );
+}

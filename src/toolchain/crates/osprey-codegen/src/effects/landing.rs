@@ -48,7 +48,7 @@ pub(crate) fn close_landing(cg: &mut Codegen) -> Range<usize> {
         return end..end;
     };
     cg.local_try = region.outer_try;
-    region.first_slot..end
+    crate::arc::seal_slots(cg, region.first_slot)
 }
 
 /// The first owner slot no code can see once an abort raised here has landed:

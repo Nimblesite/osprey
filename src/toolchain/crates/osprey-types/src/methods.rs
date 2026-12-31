@@ -4,7 +4,7 @@
 use osprey_ast::{AstVisitor, Expr, NamedArgument, Position, Program, TypeExpr};
 use std::collections::HashMap;
 
-pub(crate) type Targets = crate::fast_hash::FastMap<usize, Target>;
+pub(crate) type Targets = osprey_ast::fast_hash::FastMap<usize, Target>;
 
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub(crate) enum Target {

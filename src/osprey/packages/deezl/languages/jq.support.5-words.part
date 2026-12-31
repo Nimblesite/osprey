@@ -1,0 +1,86 @@
+// ---- the ways to write a value into a text
+escapedBy (text, change) = join (mapList (codesOf text, change), "")
+inHtml code = match code
+    38 => "&amp;"
+    60 => "&lt;"
+    62 => "&gt;"
+    34 => "&quot;"
+    39 => "&apos;"
+    _ => letterOf code
+inTsv code = match code
+    9 => "\\t"
+    10 => "\\n"
+    13 => "\\r"
+    92 => "\\\\"
+    _ => letterOf code
+hexDigits = "0123456789ABCDEF"
+hexDigit n = slice_ (hexDigits, n, wrapAdd (n, 1))
+inUri b = if isWordLike b && b != 43 || b == 95 || b == 126 => letterOf b else "%" + hexDigit (shiftRight (b, 4)) + hexDigit (bitAnd (b, 15))
+shellWord value = match value
+    Str text => Str ("'" + (replace (text, "'", "'\\''") ?: text) + "'")
+    Arr _ => wrong "${about value} can not be escaped for shell"
+    Obj _ => wrong "${about value} can not be escaped for shell"
+    _ => Str (textOf_ value)
+cell (value, kind) = match value
+    Str text => if kind == "csv" => Str ("\"" + (replace (text, "\"", "\"\"") ?: text) + "\"") else Str (escapedBy (text, inTsv))
+    Null => Str ""
+    Arr _ => wrong "${about value} is not valid in a csv row"
+    Obj _ => wrong "${about value} is not valid in a csv row"
+    _ => Str (textOf_ value)
+glued (all, by) = match firstOops all
+    Success why => why
+    Error _ => Str (join (mapList (all, textIn), by))
+rowOf_ (value, kind, by) = match value
+    Arr all => glued (mapList (all, \one => cell (one, kind)), by)
+    _ => wrong "${about value} cannot be ${kind}-formatted, only array"
+sixes = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/"
+sixOf n = slice_ (sixes, n, wrapAdd (n, 1))
+three (bytes, i) =
+    at = \k => listGet (bytes, wrapAdd (i, k)) ?: 0
+    all = wrapAdd (wrapMul (wrapAdd (wrapMul (at 0, 256), at 1), 256), at 2)
+    left = wrapSub (length bytes, i)
+    sixOf (shiftRight (all, 18)) + sixOf (bitAnd (shiftRight (all, 12), 63)) + (if left > 1 => sixOf (bitAnd (shiftRight (all, 6), 63)) else "=") + (if left > 2 => sixOf (bitAnd (all, 63)) else "=")
+inSixes bytes = join (mapList (toList (range (0, intDiv (wrapAdd (length bytes, 2), 3))), \i => three (bytes, wrapMul (i, 3))), "")
+type Sixes =
+    bytes : List<int>
+    bits : int
+    count : int
+outOfSixes (value, text) =
+    known_ = filterList (mapList (codesOf (replace (text, "=", "") ?: text), \code => indexOf (sixes, letterOf code) ?: -1), \n => n >= 0)
+    end = foldList (known_, Sixes(bytes = [], bits = 0, count = 0), \(so, six) =>
+        bits = wrapAdd (wrapMul (so.bits, 64), six)
+        count = wrapAdd (so.count, 6)
+        if count < 8 => so(bits = bits, count = count) else Sixes(bytes = listAppend (so.bytes, bitAnd (shiftRight (bits, wrapSub (count, 8)), 255)), bits = bitAnd (bits, 63), count = wrapSub (count, 8)))
+    if length known_ < length (replace (text, "=", "") ?: text) => wrong "${about value} is not valid base64 data" else if bitAnd (length known_, 3) == 1 => wrong "${about value} trailing base64 byte found" else Str (textOfBytes end.bytes)
+// bytes that are no letters become the mark for a letter that is not known
+textOfBytes bytes = lettersOf_ (bytes, 0, [])
+partCount b = if b < 128 => 0 else if b >= 192 && b < 224 => 1 else if b >= 224 && b < 240 => 2 else if b >= 240 && b < 248 => 3 else -1
+leastCode = [0, 128, 2048, 65536]
+lettersOf_ (bytes, i, all) = match listGet (bytes, i)
+    Error _ => join (all, "")
+    Success b =>
+        more = partCount b
+        parts = listSlice (bytes, wrapAdd (i, 1), wrapAdd (wrapAdd (i, 1), max 0 more))
+        good = goodParts (parts, 0)
+        code = foldList (parts, if more == 0 => b else bitAnd (b, wrapSub (shiftRight (64, more), 1)), \(so, one) => wrapAdd (wrapMul (so, 64), bitAnd (one, 63)))
+        isRight = more >= 0 && good == more && code >= (listGet (leastCode, more) ?: 0) && code < 1114112
+        next = if length parts < more => length bytes else if more < 0 => wrapAdd (i, 1) else wrapAdd (wrapAdd (i, 1), good)
+        lettersOf_ (bytes, next, listAppend (all, if isRight => letterOf code else strange))
+goodParts (parts, i) = match listGet (parts, i)
+    Success one => if one >= 128 && one < 192 => goodParts (parts, wrapAdd (i, 1)) else i
+    Error _ => i
+formattedAs (format, value) = match format
+    "@text" => plainOf value
+    "text" => plainOf value
+    "@json" => Str (textOf_ value)
+    "@html" => Str (escapedBy (textIn (plainOf value), inHtml))
+    "@uri" => Str (join (mapList (bytesOf_ (textIn (plainOf value), 0, []), inUri), ""))
+    "@csv" => rowOf_ (value, "csv", ",")
+    "@tsv" => rowOf_ (value, "tsv", "\t")
+    "@sh" => glued (mapList (if rankOf value == 5 => itemsIn value else [value], shellWord), " ")
+    "@base64" => Str (inSixes (bytesOf_ (textIn (plainOf value), 0, [])))
+    "@base64d" => plainOf value |> \text => outOfSixes (text, textIn text)
+    _ => wrong "${drop (format, 1)} is not a valid format"
+joinedText (format, parts, all) = mapList (all, \one => formattedAs (format, one)) |> \texts => match firstOops texts
+    Success why => why
+    Error _ => Str (foldList (counting (length texts), listGet (parts, 0) ?: "", \(so, i) => so + textIn (valueAt (texts, i)) + (listGet (parts, wrapAdd (i, 1)) ?: "")))

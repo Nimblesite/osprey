@@ -1,0 +1,11 @@
+// [ERR-DEADLINE] blocking primitives wake at the deadline
+// [PROBE-EXPECT] run: late
+// [PROBE-EXPECT-OWNERSHIP] reject: needs a second owner
+fn main() = match Channel(1) {
+    Success { value: ch } => {
+        let f = spawn(deadline: 100) recv(ch)
+        print(match await(f) { Success { value: _ } => "got"
+            Error { message: DeadlineExceeded } => "late" })
+    }
+    Error { message } => print(message)
+}

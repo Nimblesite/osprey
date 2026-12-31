@@ -44,7 +44,7 @@ renderRow (doc, i, n) =
         false => print ""
 
 renderTable doc =
-    count = jsonLength doc ""
+    count = jsonLength doc "" ?: 0
     print "${(green "  Repositories (${count})")}\n  ----------------------------"
     renderRow (doc, 0, count)
 

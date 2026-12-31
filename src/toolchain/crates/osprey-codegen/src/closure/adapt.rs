@@ -63,6 +63,8 @@ fn body(cg: &mut Codegen, args: Vec<Value>, source: &FnSig, target: &FnSig) -> R
     let handle = cg
         .lookup(SOURCE)
         .ok_or_else(|| CodegenError::unknown(SOURCE))?;
+    crate::effects::ask(cg);
+    cg.tail.position = crate::tco::TailPosition::body(cg).inside();
     let value = super::cell_call_values(cg, &handle.operand, source, args)?;
     ret_as_sig(cg, value, target)
 }

@@ -1,0 +1,29 @@
+// [MEM-OWNERSHIP-STATIC-FIBERS] `await` moves a fiber's managed result to the
+// awaiting side, so a second `await` of the same fiber would give that result a
+// second owner: straight away, through a function that awaits its parameter, or
+// on a path of a `match`. A fiber of a plain number is awaited as often as asked.
+fn row(n) = "row-${n}"
+fn wait(fiber: Fiber<string>) = await(fiber)
+fn straight() = {
+    let fiber = spawn row(1)
+    let first = await(fiber)
+    "${first} ${await(fiber)}"
+}
+fn through() = {
+    let fiber = spawn row(2)
+    let first = wait(fiber)
+    "${first} ${wait(fiber)}"
+}
+fn onOnePath(again) = {
+    let fiber = spawn row(3)
+    let first = await(fiber)
+    match again {
+        true => "${first} ${await(fiber)}"
+        false => first
+    }
+}
+fn number() = {
+    let fiber = spawn wrapAdd(1, 2)
+    wrapAdd(await(fiber), await(fiber))
+}
+print("${straight()} ${through()} ${onOnePath(true)} ${number()}")

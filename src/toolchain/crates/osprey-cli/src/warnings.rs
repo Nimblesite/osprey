@@ -10,6 +10,9 @@
 //! Rendering is a pure function over the diagnostics so the exact text is
 //! testable; printing is the only side effect.
 
+mod reported;
+
+pub(crate) use reported::Reported;
 use std::collections::{BTreeMap, BTreeSet};
 
 use osprey_types::{LintLevel, LintLevels, TypeWarning};
@@ -112,12 +115,19 @@ fn in_source_order(warnings: &mut [TypeWarning]) {
     });
 }
 
-/// How many reported findings fail every build, and how many fail only
-/// under `--warnings-as-errors`.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(crate) struct Reported {
-    pub(crate) denied: usize,
-    pub(crate) warned: usize,
+fn with_project(input: &CompilationInput, warnings: &[TypeWarning]) -> Vec<TypeWarning> {
+    let project = input.project_warnings().iter();
+    let assembled = project.map(|warning| TypeWarning {
+        rule: warning.rule,
+        message: warning.message.clone(),
+        position: Some(warning.position),
+    });
+    warnings.iter().cloned().chain(assembled).collect()
+}
+
+/// What [`report`] would answer for `warnings`, printing none of them.
+pub(crate) fn count(input: &CompilationInput, warnings: &[TypeWarning]) -> Reported {
+    Reported::of(&input.lint_levels(), &with_project(input, warnings))
 }
 
 /// Print `warnings` at the levels the project sets ([LINT-LEVELS]) to stderr,
@@ -129,12 +139,7 @@ pub(crate) fn report(
     denied_only: bool,
 ) -> Reported {
     let levels = input.lint_levels();
-    let mut warnings = warnings.to_vec();
-    warnings.extend(input.project_warnings().iter().map(|warning| TypeWarning {
-        rule: warning.rule,
-        message: warning.message.clone(),
-        position: Some(warning.position),
-    }));
+    let mut warnings = with_project(input, warnings);
     warnings.retain(|w| match levels.level(w.rule) {
         LintLevel::Allow => false,
         LintLevel::Deny => true,
@@ -144,16 +149,7 @@ pub(crate) fn report(
     if let Some(text) = render(input, &warnings, &levels) {
         eprintln!("{text}");
     }
-    let count = |level| {
-        warnings
-            .iter()
-            .filter(|w| levels.level(w.rule) == level)
-            .count()
-    };
-    Reported {
-        denied: count(LintLevel::Deny),
-        warned: count(LintLevel::Warn),
-    }
+    Reported::of(&levels, &warnings)
 }
 
 /// The whole warning block, or `None` when there is nothing to say.

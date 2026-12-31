@@ -86,3 +86,28 @@ fn a_matched_text_makes_no_result() {
         assert_calls(&read, reason, 1);
     }
 }
+
+fn reads_without_a_result(body: &str, entry: &str) {
+    let ir = module(&format!(
+        "fn look(s: string, i: int) -> int = {body}\nprint(\"${{look(\"abc\", 1)}}\")\n"
+    ));
+    let body = function_body(&ir, "@look(i8*");
+    assert_calls(&body, entry, 1);
+    assert_calls(&body, "@osp_alloc", 0);
+}
+
+/// So does a matched `byteAt`, `codePointAt` or `codePointWidth`: a scan of a
+/// text looks at every byte, and must not allocate for each.
+#[test]
+fn a_matched_cursor_makes_no_result() {
+    for (call, entry) in [
+        ("byteAt(s, i)", "@osp_string_byte_at("),
+        ("codePointAt(s, i)", "@osp_string_codepoint_at("),
+        ("codePointWidth(i)", "@osp_string_codepoint_width("),
+    ] {
+        reads_without_a_result(&format!("{call} ?: 0 - 1"), entry);
+        reads_without_a_result(&format!("match {call} {{\n Success {{ value }} => value\n Error {{ message }} => length(message)\n}}"), entry);
+    }
+    let kept = module("fn look(s: string) = byteAt(s, 1)\nprint(\"${look(\"abc\") ?: 0}\")\n");
+    assert_calls(&function_body(&kept, "@look(i8*"), "@osp_alloc", 1);
+}

@@ -218,7 +218,7 @@ export function suiteLabel(root: string): string {
   return readManifest(manifestText(root)).projectName ?? path.basename(root);
 }
 
-const SOURCE_GLOB = "**/*.{osp,ospml,py,ts,dart}";
+const SOURCE_GLOB = "**/*.{osp,ospml,py,ts,dart,clj}";
 const GENERATED_GLOB = "{**/node_modules/**,**/.osprey/**,**/target/**}";
 
 /** Files found without running anything, for an untrusted workspace. */
@@ -226,8 +226,8 @@ export async function plainSources(root: string): Promise<string[]> {
   const files = await workspace.findFiles(new RelativePattern(root, SOURCE_GLOB), GENERATED_GLOB);
   const scope = workspace.getWorkspaceFolder(Uri.file(root))?.uri.fsPath ?? root;
   const manifest = path.join(root, MANIFEST_FILE);
-  // Another tool owns a `.ts` or `.dart` file unless its header or the manifest claims it.
-  const ours = files.map((file) => file.fsPath).filter((file) => !/\.(ts|dart)$/.test(file) || claimedFlavorFile(file, manifest));
+  // Another tool owns a `.ts`, `.dart` or `.clj` file unless its header or the manifest claims it.
+  const ours = files.map((file) => file.fsPath).filter((file) => !/\.(ts|dart|clj)$/.test(file) || claimedFlavorFile(file, manifest));
   return filterGitignored(ours, () => scope);
 }
 

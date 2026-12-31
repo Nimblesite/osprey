@@ -1,14 +1,124 @@
 import assert from 'node:assert/strict'
-import { readFileSync } from 'node:fs'
+import { spawnSync } from 'node:child_process'
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import { test } from 'node:test'
+import { job } from './ci-workflow-text.mjs'
 import { matrixRows, steps } from './preflight.mjs'
 
 export function registerProofContracts(proof) {
+  test('every run gets the newest MutantKit, or fails', assertNewestJudge)
+  test('the root job is red when code changed and nobody judged the proofs', assertProofsNotSkipped)
   test('the proof kernel and the Lean speed gate run on the staged build', () => {
     assertProofWorkflow(proof)
     assertProofCommands(proof)
     assertProofGraph(proof)
   })
+}
+
+// [PROOF-GUARD-LATEST] A planted GitHub: `gh` names a release and hands out its archive, and `git` knows the commit of its tag. Whoever asks it for the source is found out.
+const GH = `#!/usr/bin/env bash
+case "$*" in
+  api*releases/latest*) [ -n "$NEWEST" ] && echo "$NEWEST" ;;
+  "release download $NEWEST "*) while [ "$1" != --dir ]; do shift; done; [ -z "$GONE" ] && cp "$SHELF"/* "$2/" ;;
+  *) exit 9 ;;
+esac
+`
+const GIT = `#!/usr/bin/env bash
+case "$*" in
+  ls-remote*) printf '%s\\trefs/tags/x\\n' "$TAGGED" ;;
+  *fetch*|*clone*|*checkout*) echo "$*" >> "$SHELF/../fetched" ;;
+esac
+`
+function assertNewestJudge() {
+  const box = mkdtempSync(join(tmpdir(), 'newest-judge-'))
+  try {
+    plantGitHub(box)
+    for (const version of ['0.5.0', '0.5.1', '0.10.0', '1.0.0']) assertReleaseCounts(box, version)
+    assertNeverItsSource(box)
+    assertNothingElseCounts(box)
+  } finally {
+    rmSync(box, { recursive: true, force: true })
+  }
+}
+
+function plantGitHub(box) {
+  for (const folder of ['bin', 'shelf', 'pack/kit']) mkdirSync(join(box, folder), { recursive: true })
+  writeFileSync(join(box, 'bin/gh'), GH, { mode: 0o755 })
+  writeFileSync(join(box, 'bin/git'), GIT, { mode: 0o755 })
+  writeFileSync(join(box, 'bin/uname'), '#!/usr/bin/env bash\n[ "$1" = -s ] && echo "${MACHINE:-Linux}" || echo x86_64\n', { mode: 0o755 })
+  writeFileSync(join(box, 'pack/kit/crush.sh'), 'released')
+}
+
+function getJudge(box, env) {
+  rmSync(join(box, 'kit'), { recursive: true, force: true })
+  return spawnSync('bash', ['scripts/proof/compiled-proofs.sh', '--build', join(box, 'kit')], { encoding: 'utf8',
+    env: { ...process.env, PATH: `${join(box, 'bin')}:${process.env.PATH}`, SHELF: join(box, 'shelf'), TAGGED: 'tagtagtag', GONE: '', ...env } })
+}
+
+function shelve(box, version) {
+  const packed = spawnSync('bash', ['-ec', 'rm -f shelf/*; tar -C pack -czf "shelf/$0" kit; cd shelf; sha256sum "$0" > "$0.sha256"', `mutantkit-crush-${version}-linux-x86_64.tar.gz`], { cwd: box, encoding: 'utf8' })
+  assert.equal(packed.status, 0, packed.stderr)
+}
+
+// The newest release counts, whatever it is by then.
+function assertReleaseCounts(box, version) {
+  shelve(box, version)
+  const got = getJudge(box, { NEWEST: `v${version}` })
+  assert.equal(got.status, 0, got.stderr)
+  assert.match(got.stdout, new RegExp(`^MutantKit v${version}, commit tagtagtag[.]`, 'm'))
+  assert.equal(readFileSync(join(box, 'kit/crush.sh'), 'utf8'), 'released')
+  assert.equal(readFileSync(join(box, 'kit/COMMIT'), 'utf8'), 'tagtagtag\n')
+}
+
+// [PROOF-GUARD-LATEST] Only what MutantKit released: with no judge in the release or none for this machine it is red, and nobody fetches its source.
+function assertNeverItsSource(box) {
+  for (const [version, machine] of [['0.4.0', 'Linux'], ['0.5.1', 'Darwin']]) {
+    shelve(box, '0.5.1')
+    rmSync(join(box, 'fetched'), { force: true })
+    assert.notEqual(getJudge(box, { NEWEST: `v${version}`, MACHINE: machine }).status, 0, `${version} on ${machine}`)
+    assert.equal(existsSync(join(box, 'fetched')), false, 'the source was fetched')
+    assert.equal(existsSync(join(box, 'kit/crush.sh')), false, 'a judge came from somewhere')
+  }
+}
+
+function assertNothingElseCounts(box) {
+  shelve(box, '1.0.0')
+  assert.equal(getJudge(box, { NEWEST: '' }).status, 1, 'no lookup')
+  assert.equal(getJudge(box, { NEWEST: 'nightly' }).status, 1, 'no version')
+  assert.notEqual(getJudge(box, { NEWEST: 'v1.0.0', GONE: '1' }).status, 0, 'no archive')
+  assert.notEqual(getJudge(box, { NEWEST: 'v1.0.1' }).status, 0, 'the archive of another version')
+  assert.notEqual(getJudge(box, { NEWEST: 'v1.0.0', TAGGED: '' }).status, 0, 'no commit')
+  writeFileSync(join(box, 'shelf/mutantkit-crush-1.0.0-linux-x86_64.tar.gz'), 'swapped')
+  assert.equal(getJudge(box, { NEWEST: 'v1.0.0' }).status, 1, 'a swapped archive')
+}
+
+// [PROOF-GUARD-PLANTED] Skipped passes for every other job. Here it would let fake proofs in unseen.
+function assertProofsNotSkipped() {
+  for (const outputs of [{ code: 'true', benchmarks: 'false' }, { code: 'false', benchmarks: 'true' }]) {
+    assert.equal(rootJob(outputs, {}).status, 0)
+    assert.equal(rootJob(outputs, { analyse: 'skipped' }).status, 0)
+    for (const name of ['build-mutantkit', 'test-proof-mutantkit', 'proof-verdict-halves', 'proof-verdict']) assertRootRed(outputs, name)
+  }
+  assert.equal(rootJob({ code: 'false', benchmarks: 'false' }, { 'proof-verdict': 'skipped' }).status, 0)
+  assert.equal(rootJob({ code: 'false', benchmarks: 'false' }, { 'proof-verdict': 'failure' }).status, 1)
+}
+
+function rootJob(outputs, results) {
+  const command = job('ci', '.github/workflows/ci.yml').match(/^        run: \|\n([\s\S]+)$/m)[1]
+  const done = { analyse: 'success', 'test-proof-mutantkit': 'success', 'proof-verdict-halves': 'success', 'proof-verdict': 'success', 'build-mutantkit': 'success', ...results }
+  const jobs = Object.fromEntries(Object.entries(done).map(([name, result]) => [name, { result, outputs: {} }]))
+  const NEEDS = JSON.stringify({ changes: { result: 'success', outputs }, ...jobs })
+  return spawnSync('bash', ['-e', '-c', command], { env: { ...process.env, NEEDS }, encoding: 'utf8' })
+}
+
+function assertRootRed(outputs, name) {
+  for (const result of ['skipped', 'failure', 'cancelled']) {
+    const red = rootJob(outputs, { [name]: result })
+    assert.equal(red.status, 1, `${name}: ${result}`)
+    assert.equal(red.stdout, `${name}: ${result}\n`)
+  }
 }
 
 function assertProofWorkflow(proof) {
@@ -46,6 +156,22 @@ function assertProofCommands(proof) {
   for (const command of required) assert.ok(commands.includes(command), `Missing proof check: ${command}`)
 }
 
+/** Two halves side by side, and one job that is good only when both are. */
+function assertVerdict(ci) {
+  const verdict = ci.slice(ci.indexOf('  proof-verdict:'), ci.indexOf('\n  test-extension:'))
+  const halves = ci.slice(ci.indexOf('  proof-verdict-halves:'), ci.indexOf('\n  proof-verdict:'))
+  assert.match(halves, /needs: \[changes, build-mutantkit, test-proof-mutantkit\]/)
+  assert.match(halves, /fetch-depth: 0/)
+  assert.match(halves, /fail-fast: false\n      matrix:\n        half: \[_mutantkit_verdict, _test_mutantkit\]\n/)
+  assert.match(halves, /      - name: .+\n        run: make \$\{\{ matrix\.half \}\}\n/)
+  assert.match(verdict, /needs: \[changes, proof-verdict-halves\]/)
+  assert.match(verdict, /HALVES: \$\{\{ needs\.proof-verdict-halves\.result \}\}\n        run: test "\$HALVES" = success\n/)
+  for (const half of [halves, verdict]) assert.doesNotMatch(half, /continue-on-error|\|\| true/)
+  // [PROOF-GUARD-PLANTED] release.yml asks for this job by its name, and that name says that both halves passed.
+  const named = /^    name: "(.+)"$/m.exec(verdict)[1]
+  assert.ok(readFileSync('scripts/ci/tag-release.py', 'utf8').includes(`VERDICT = "${encodeURIComponent(named)}"`), named)
+}
+
 function assertProofGraph(proof) {
   const graph = readFileSync('scripts/make/proof.mk', 'utf8')
   assert.match(graph, /_test_proof_ci: _test_proof_kernel _test_disciplines \$\(PROOF_CORPUS_TARGETS\)\n\tOSPREY_BIN="\$\(abspath \$\(BIN\)\)" zsh src\/toolchain\/benchmarks\/proof\/run\.sh/)
@@ -62,10 +188,11 @@ function assertProofGraph(proof) {
   // counts only when it changes the module and fails inside its theorem.
   for (const gate of ['ir-lean', 'arc-ir-lean', 'ownership-runtime-ir-lean', 'process-rules-ir-lean', 'arc-codegen-ir-lean',
     'safety-ir-lean', 'try-finally-ir-lean', 'bounds-phi-ir-lean', 'bounded-intervals-ir-lean', 'deadline-ir-lean',
-    'tco-inline-ir-lean', 'loop-records-ir-lean', 'list-fusion-ir-lean', 'short-circuit-ir-lean',
-    'any-inside-ir-lean']) {
+    'tco-inline-ir-lean', 'loop-records-ir-lean', 'list-fusion-ir-lean', 'short-circuit-ir-lean']) {
     assert.match(graph, new RegExp(`bash scripts/proof/${gate}\\.sh "\\$\\(abspath \\$\\(BIN\\)\\)"`))
   }
+  // One script proves both parts of the C runtime: ownership, and who frees a fiber.
+  assert.match(graph, /^_test_gate_fiber-ir-lean: \$\(PROOF_BATCH_TARGETS\)\n\tbash scripts\/proof\/ownership-runtime-ir-lean\.sh --fiber "\$\(abspath \$\(BIN\)\)"$/m)
   // [IR-LEAN-OPERATORS] One script proves the operators, native and for wasm32.
   for (const [gate, target] of [['operators', 'native'], ['operators-wasm', 'wasm32'], ['flag-constants', 'flags'], ['flag-constants-wasm', 'flags-wasm32'], ['flag-pairs', 'pairs'], ['flag-pairs-wasm', 'pairs-wasm32']]) {
     assert.match(graph, new RegExp(`^_test_gate_${gate}-ir-lean: \\$\\(PROOF_BATCH_TARGETS\\)\n\tbash scripts/proof/operators-ir-lean\\.sh "\\$\\(abspath \\$\\(BIN\\)\\)" ${target}$`, 'm'))
@@ -73,6 +200,10 @@ function assertProofGraph(proof) {
   // [IR-LEAN-DEADLINE-RELEASE] One script proves the deadline of each release.
   for (const system of ['linux', 'windows']) {
     assert.match(graph, new RegExp(`^_test_gate_deadline-${system}-ir-lean: \\$\\(PROOF_BATCH_TARGETS\\)\n\tbash scripts/proof/deadline-release-ir-lean\\.sh "\\$\\(abspath \\$\\(BIN\\)\\)" ${system}$`, 'm'))
+  }
+  // [IR-LEAN-RESULT-EQUALITY] One script proves `any` inside a value and `structuralEquals` on two `Result`s.
+  for (const values of ['any-inside', 'result-equality']) {
+    assert.match(graph, new RegExp(`^_test_gate_${values}-ir-lean: \\$\\(PROOF_BATCH_TARGETS\\)\n\tbash scripts/proof/any-inside-ir-lean\\.sh "\\$\\(abspath \\$\\(BIN\\)\\)" ${values}$`, 'm'))
   }
   // One script proves the host rules and the FFI rules, each named by its gate.
   for (const rules of ['host', 'ffi']) {
@@ -89,35 +220,21 @@ function assertProofGraph(proof) {
     assert.match(graph, new RegExp(`^_test_gate_list-${part}-rules-ir-lean: \\$\\(PROOF_BATCH_TARGETS\\)\n\tLIST_RULES_PART=${part} bash scripts/proof/list-rules-ir-lean\\.sh "\\$\\(abspath \\$\\(BIN\\)\\)"$`, 'm'))
   }
   assert.doesNotMatch(graph, /^_test_gate_list-rules-ir-lean:/m)
-  assert.match(graph, /^_test_list_rules_proofs:\n(\t[^\n]+\n)*\t[^\n]*proof-guard\.sh --audit _test_list_rules_proofs$/m)
-  // [PROOF-COVERAGE-RATCHET] [COVERAGE-PER-PROJECT] The coverage gate holds each
-  // project's figure to exactly its committed floor (never a bare minimum), and no
-  // figure or proved symbol drops below main's.
-  assert.match(graph, /proof-coverage-sum --ratchet \$\(PROOF_COVERAGE_FLOOR\) \$\(PROOF_COVERAGE_DIR\)/)
-  // [PROOF-COVERAGE-SCORES] One floor over everything would add different scores together.
-  assert.doesNotMatch(graph, /proof-coverage-sum --min/)
+  assert.match(graph, /^_test_list_rules_proofs:\n\tbash scripts\/proof\/source-proofs\.sh list-rules [^\n]+\n\tbash scripts\/proof\/source-breaks\.sh list-rules [^\n]+\n\tbash scripts\/proof\/rules-agree\.sh list_rules [^\n]+$/m)
+  // [PROOF-GUARD-RATCHET] [COVERAGE-PER-PROJECT] No recorded figure or proven name drops below main's.
   assert.match(readFileSync('scripts/ci/verify-threshold-ratchet.mjs', 'utf8'), /\[\.\.\.lowered\(before, current\), \.\.\.proofsLost\(before, current\), \.\.\.figuresDropped\(before, current\), \.\.\.recordChanged\(before, current\)\]/)
   assert.match(readFileSync('.github/workflows/ci.yml', 'utf8'), /node scripts\/ci\/verify-threshold-ratchet\.mjs FETCH_HEAD/)
-  // [PROOF-COVERAGE-IR] Every IR-to-Lean gate runs in
-  // exactly one part of the proof job and uploads its translation, and the
-  // coverage job runs only after all of them (its cross-check reads their runs),
-  // on the prebuilt tools, and can never be skipped or soft-failed.
+  // Every IR-to-Lean gate runs in exactly one part of the proof job.
   const gates = graph.match(/^IR_LEAN_GATES := (.+)$/m)[1].split(' ')
-  // [PROOF-GUARD-AUDIT] The guard questions the proofs of every gate right after its commands, and those of
-  // the garbage-collected builds and second modules once more, each in the row that runs its gate.
-  for (const gate of gates) {
-    assert.match(graph, new RegExp(`^_test_gate_${gate}:( \\$\\(PROOF_BATCH_TARGETS\\))?\n(\t[^\n]+\n)+\t\\$\\(call with_proofs,[^)]+\\)/proof-guard\\.sh --audit _test_gate_${gate}( Emitted\\w*)?$`, 'm'))
+  assert.deepEqual([...new Set(gates)], gates, 'no gate is listed twice')
+  // [PROOF-GUARD-MUTANTKIT] MutantKit alone judges proofs. The auditor of the proof guard and the score tool stay deleted.
+  const workflow = readFileSync('.github/workflows/ci.yml', 'utf8')
+  for (const [name, text] of [['proof.mk', graph], ['ci.yml', workflow], ['proof-guard.sh', readFileSync('scripts/proof/proof-guard.sh', 'utf8')]]) {
+    assert.doesNotMatch(text, /--audit|--used|_audit_|Audit\.lean|proof-coverage|score-run|own-check/, `${name} runs no other judge of proofs`)
   }
-  const audits = graph.match(/^PROOF_GC_AUDITS := (.+)$/m)[1].split(' ')
-  for (const audit of audits) {
-    // The audit asks about the build or the module that the gate's own guard line does not.
-    const [, gate, ...asked] = graph.match(new RegExp(`^${audit}: (_test_gate_\\S+)\n\t\\$\\(call with_proofs,([^)]+/(?:gc|emitted))\\)/proof-guard\\.sh --audit ${audit} (Emitted\\w+)$`, 'm')) ?? assert.fail(`${audit} asks the guard about one module`)
-    const [, ...own] = graph.match(new RegExp(`^\t\\$\\(call with_proofs,([^)]+)\\)/proof-guard\\.sh --audit ${gate}(?: (Emitted\\w*))?$`, 'm'))
-    assert.notDeepEqual(asked, own, `${audit} asks about proofs that ${gate} does not`)
-    assert.equal(asked[0].split('/')[0], own[0].split('/')[0], `${audit} reads the output of its own gate`)
-    const rows = matrixRows(proof).map((row) => (row.gates ?? '').split(' ')).filter((targets) => targets.includes(audit))
-    assert.deepEqual(rows.map((targets) => targets.includes(gate)), [true], `${audit} runs once, beside its gate`)
-  }
+  // Every gate has a recipe, and compiles with the `lean` that asks what a file runs [PROOF-GUARD-COMPILES].
+  for (const gate of gates) assert.match(graph, new RegExp(`^_test_gate_${gate}:( \\$\\(PROOF_BATCH_TARGETS\\))?\n\t[^\n]*bash scripts/proof/`, 'm'))
+  assert.match(graph, /^export PATH := \$\(abspath scripts\/proof\/asked\):\$\(PATH\)$/m)
   // A gate that is too slow for one job refuses its mutants in another row: once, and all of them.
   const mutants = graph.match(/^PROOF_MUTANT_TARGETS := (.+)$/m)[1].split(' ')
   for (const target of mutants) {
@@ -132,39 +249,12 @@ function assertProofGraph(proof) {
   // A slow gate may split across rows by kernel backend (PROOF_BACKENDS); every
   // gate still replays on every backend exactly once.
   const backends = ['gc', 'arc', 'wasm']
-  const split = matrixRows(proof).flatMap((row) => (row.gates ?? '').split(' ').filter((target) => target && !audits.includes(target) && !mutants.includes(target) && !tests.includes(target))
+  const split = matrixRows(proof).flatMap((row) => (row.gates ?? '').split(' ').filter((target) => target && !mutants.includes(target) && !tests.includes(target))
     .flatMap((gate) => (row.backends ? row.backends.split(' ') : backends).map((backend) => `${gate} ${backend}`)))
   assert.deepEqual([...split].sort(), gates.flatMap((gate) => backends.map((backend) => `_test_gate_${gate} ${backend}`)).sort(),
     'each gate runs on each backend in exactly one part')
   assert.match(readFileSync('scripts/proof/replay.sh', 'utf8'), /for backend in \$\{PROOF_BACKENDS:-gc arc wasm\}; do/)
-  assert.match(proof, /path: \|\n\s+target\/proof\/\*\/emitted\/\n\s+target\/proof\/lemmas\/\n\s+if-no-files-found: error/)
-  const ci = readFileSync('.github/workflows/ci.yml', 'utf8')
-  const coverage = ci.slice(ci.indexOf('  test-proof-coverage:'), ci.indexOf('\n  test-proof-breaks:'))
-  assert.match(coverage, /needs: \[changes, build, test-proof, test-proof-parts\]/)
-  assert.match(coverage, /pattern: proof-emitted-\*\n\s+path: target\/proof\n\s+merge-multiple: true/)
-  assert.match(coverage, /run: make _test_proof_coverage SCORE_PARTS=target\/score-parts\n\s+env:\n\s+OSPREY_PREBUILT: "1"\n/)
-  assert.doesNotMatch(coverage, /continue-on-error|if: always\(\)/)
-  assert.match(ci, /^      - test-proof-coverage$/m)
-  assert.doesNotMatch(graph, /proof-coverage-sum[^\n]*\|\||proof-coverage repo[^\n]*\|\|/)
-  const crosscheck = readFileSync('src/toolchain/benchmarks/proof/osprey-proof-coverage/src/cli.rs', 'utf8')
-  assert.match(crosscheck, /crate::crosscheck::check\(repo, &gates, &reports\)\?;/, 'repo always cross-checks the gate runs')
-  // [PROOF-COVERAGE-ONE-RUN] The figures come from one complete run, which translates and breaks everything itself.
-  assert.match(graph, /^_test_proof_coverage: _proof_coverage_reports\n\ttarget\/release\/proof-coverage-sum --ratchet [^\n]+\n\ttarget\/release\/proof-coverage kinds$/m)
-  assert.match(graph, /^_proof_coverage_reports: _proof_coverage_tools\n\tOSPREY_PREBUILT=1 bash scripts\/proof\/score-run\.sh \$\(if \$\(SCORE_PARTS\),--join \$\(SCORE_PARTS\)\)$/m)
-  const run = readFileSync('scripts/proof/score-run.sh', 'utf8')
-  assert.match(run, /&& translator [^\n]*\n[^\n]*release-ir\.sh[^\n]*\n[^\n]*compiled-proofs\.sh /)
-  assert.match(run, /measure repo --osprey [^\n]*--ir-lean "\$ir_lean" /)
-  // [PROOF-COVERAGE-PARTS] The parts of the run are the compiled proofs and every share of the others, and the coverage job
-  // joins what all of them signed.
-  const parts = ci.slice(ci.indexOf('  test-proof-parts:'), ci.indexOf('  test-proof-coverage:'))
-  const [compiled, ...shares] = parts.match(/part: \[(.+)\]/)[1].split(', ')
-  assert.equal(compiled, 'compiled')
-  assert.deepEqual(shares, shares.map((_, i) => `${i + 1}/${shares.length}`))
-  assert.match(parts, /run: bash scripts\/proof\/score-run\.sh --part \$\{\{ matrix\.part \}\}\n/)
-  assert.match(parts, /name: score-part-\$\{\{ strategy\.job-index \}\}\n\s+path: target\/proof\/pack\//)
-  assert.match(coverage, /pattern: score-part-\*\n\s+path: target\/score-parts\n\s+merge-multiple: true/)
-  assert.doesNotMatch(parts, /continue-on-error|if: always\(\)/)
-  assert.match(ci, /^      - test-proof-parts$/m)
+  const ci = workflow
   // [PROOF-GUARD-MISSING] A proof that shipped code lacks fails the required check, in a job of
   // its own that waits for nothing and that nothing can skip.
   const missing = ci.slice(ci.indexOf('  missing-proofs:'), ci.indexOf('\n  test-c-runtime:'))
@@ -186,4 +276,33 @@ function assertProofGraph(proof) {
   assert.match(breaks, /run: \$\{\{ matrix\.breaks \}\}\n/)
   assert.doesNotMatch(breaks, /continue-on-error|\|\|/)
   assert.match(ci, /^      - test-proof-breaks$/m)
+  // [PROOF-GUARD-MUTANTKIT] Every part of the proof files is judged, and no way round the verdict.
+  const judged = ci.slice(ci.indexOf('  test-proof-mutantkit:'), ci.indexOf('\n  proof-verdict-halves:'))
+  const parts = /part: \[([^\]]+)\]/.exec(judged)[1].split(', ')
+  assert.deepEqual(parts, parts.map((_, index) => `${index + 1}/${parts.length}`))
+  assert.match(judged, /run: make _mutantkit PART=\$\{\{ matrix\.part \}\}\n/)
+  assertVerdict(ci)
+  const fakes = readFileSync('scripts/proof/proof-guard/fakes/list.txt', 'utf8').split('\n').filter((line) => line && !line.startsWith('#')).map((line) => line.split(' | '))
+  for (const kind of ['generated code', 'emitted code']) {
+    for (const what of ['true no matter what', 'survives when the shipped code is broken', 'only chosen inputs', 'an assumption', 'about a copy']) {
+      assert.ok(fakes.some(([, , , fake, why]) => fake.startsWith(`${kind}: ${what}`) && why !== 'GAP'), `${kind}: ${what}`)
+    }
+  }
+  assert.ok(fakes.some(([, , , fake]) => fake === 'generated code: a swapped compiled file'))
+  assert.doesNotMatch(judged, /continue-on-error|\|\| true/)
+  for (const job of ['build-mutantkit', 'test-proof-mutantkit', 'proof-verdict-halves', 'proof-verdict']) assert.match(ci, new RegExp(`^      - ${job}$`, 'm'))
+  assertProofRows(proof, graph)
+  assert.match(ci, /^      - test-proof$/m)
+}
+
+/** Each part of the proof job is there once and does something, and each step and each target that is named is there. */
+function assertProofRows(proof, graph) {
+  const rows = matrixRows(proof)
+  const parts = rows.map((row) => row.part)
+  assert.deepEqual([...new Set(parts)], parts, 'no two rows go by one name')
+  const asked = [...proof.matchAll(/if: \$\{\{ matrix\.part == '([^']+)' \}\}/g)].map(([, part]) => part)
+  assert.deepEqual(asked.filter((part) => !parts.includes(part)), [], 'a step waits for a part that no row has')
+  assert.deepEqual(rows.filter((row) => !row.gates && !asked.includes(row.part)).map((row) => row.part), [], 'a row runs nothing of its own')
+  const targets = rows.flatMap((row) => (row.gates ?? '').split(' ').filter(Boolean))
+  assert.deepEqual(targets.filter((target) => !graph.includes(`\n${target}:`)), [], 'a row runs a target that has no recipe')
 }

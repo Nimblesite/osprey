@@ -44,7 +44,7 @@ JOBS = (
     "packages",
     "smoke",
 )
-ALWAYS_RUN = ("scope", "version", "preflight", "audit")
+ALWAYS_RUN = ("signed-off", "scope", "version", "preflight", "audit")
 
 OK, SKIP, FAIL, CANCEL = "success", "skipped", "failure", "cancelled"
 

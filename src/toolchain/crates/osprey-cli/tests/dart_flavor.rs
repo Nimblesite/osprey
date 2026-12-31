@@ -13,6 +13,8 @@ mod calls_in_catch;
 mod casts;
 #[path = "dart_flavor/caught_by_class.rs"]
 mod caught_by_class;
+#[path = "dart_flavor/changed_while_looping.rs"]
+mod changed_while_looping;
 #[path = "dart_flavor/chosen_values.rs"]
 mod chosen_values;
 #[path = "dart_flavor/closure_reads.rs"]
@@ -85,14 +87,26 @@ mod held_nulls;
 mod imperative;
 #[path = "dart_flavor/interpolated_code.rs"]
 mod interpolated_code;
+#[path = "dart_flavor/kept_calls.rs"]
+mod kept_calls;
 #[path = "dart_flavor/late_initializers.rs"]
 mod late_initializers;
 #[path = "dart_flavor/late_locals.rs"]
 mod late_locals;
+#[path = "dart_flavor/late_members.rs"]
+mod late_members;
+#[path = "dart_flavor/lazy_code.rs"]
+mod lazy_code;
+#[path = "dart_flavor/lazy_reads.rs"]
+mod lazy_reads;
 #[path = "dart_flavor/local_slots.rs"]
 mod local_slots;
 #[path = "dart_flavor/long_texts.rs"]
 mod long_texts;
+#[path = "dart_flavor/looped_items.rs"]
+mod looped_items;
+#[path = "dart_flavor/looped_names.rs"]
+mod looped_names;
 #[path = "dart_flavor/map_keys.rs"]
 mod map_keys;
 #[path = "dart_flavor/map_order.rs"]
@@ -119,6 +133,8 @@ mod nullable_text;
 mod number_texts;
 #[path = "dart_flavor/operand_writes.rs"]
 mod operand_writes;
+#[path = "dart_flavor/operator_calls.rs"]
+mod operator_calls;
 #[path = "dart_flavor/ordering.rs"]
 mod ordering;
 #[path = "dart_flavor/own_core_names.rs"]
@@ -129,6 +145,8 @@ mod own_errors;
 mod private_names;
 #[path = "dart_flavor/read_order.rs"]
 mod read_order;
+#[path = "dart_flavor/resized_collections.rs"]
+mod resized_collections;
 #[path = "dart_flavor/set_adds.rs"]
 mod set_adds;
 #[path = "dart_flavor/shadowed_locals.rs"]
@@ -151,6 +169,8 @@ mod super_calls;
 mod super_values;
 #[path = "dart_flavor/text_escapes.rs"]
 mod text_escapes;
+#[path = "dart_flavor/text_order.rs"]
+mod text_order;
 #[path = "dart_flavor/text_units.rs"]
 mod text_units;
 #[path = "dart_flavor/thrown.rs"]
@@ -738,27 +758,5 @@ void main() {
 }
 ",
         "bound\nhigh=7\nlow=3\nhigh=12\nlow=10\n3..7\n10..12\ncaption evaluated\nempty true\nsupplied true\n",
-    );
-}
-
-/// [FLAVOR-DART-SHIFTS]
-#[test]
-fn dart_integer_shifts_preserve_precedence_and_check_counts() {
-    assert_flavored_output(
-        "dart_shifts",
-        "dart",
-        r"
-int observe(String label, int value) {
-  print(label);
-  return value;
-}
-void main() {
-  print('${1 << 2 + 1} ${16 >> 2 >> 1} ${16 >> 2 & 1}');
-  print('${-16 >> 2} ${-16 >>> 2} ${-16 >> 64} ${-16 >>> 64} ${1 << 64}');
-  print(observe('left', 16) >> observe('count', 2));
-  print(1 << observe('negative count', -1));
-  print('unreachable');
-}",
-        "8 2 0\n-4 4611686018427387900 -1 0 0\nleft\ncount\n4\nnegative count\nUnhandled exception:\nNegative shift count\n",
     );
 }

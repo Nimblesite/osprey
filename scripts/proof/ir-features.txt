@@ -1,4 +1,4 @@
-# [PROOF-COVERAGE-FEATURES] feature | form | function(LLVM types) | gate
+# [PROOF-GUARD-FEATURES] feature | form | function(LLVM types) | gate
 #
 # The compiler emits other IR for each form of a feature, so a feature counts only when all of its forms have a line:
 #   variables, constant, two constants             an operator of `int` that can fail, and intDiv, need each with `try` before

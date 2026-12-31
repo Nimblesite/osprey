@@ -1,0 +1,4 @@
+// [ARITH-EFFECT-DISCHARGE]
+// [PROBE-EXPECT] reject: Nothing handles `Arith.
+fn share(a, b) = intDiv(a, b)
+fn main() = print("${share(10, 0)}")

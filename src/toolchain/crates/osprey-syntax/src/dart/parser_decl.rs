@@ -1,11 +1,57 @@
 //! Class-like declarations: classes with their modifiers, mixins, extensions,
 //! enhanced enums, typedefs and `part` directives.
-use super::ast::{DartClass, DartDecl, DartType};
+use super::ast::{DartClass, DartDecl, DartExpr, DartType, DartVar};
 use super::enum_fields::EnumConstant;
 use super::parser::Parser;
 use super::token::TokenKind;
+use osprey_ast::Position;
 
 impl Parser {
+    /// `const T a = 1, b = 2;` at the top level.
+    pub(super) fn parse_var_decls(&mut self) -> Vec<DartVar> {
+        let start = self.current().start;
+        let pos = self.pos();
+        let is_const = self.advance().kind == TokenKind::Const;
+        let ty = self.try_parse_type_before_ident();
+        let mut variables = Vec::new();
+        loop {
+            variables.push(self.constant(is_const, |parser| {
+                parser.parse_declarator((ty.clone(), false), pos, start)
+            }));
+            if !self.eat(&TokenKind::Comma) {
+                break;
+            }
+        }
+        self.expect(&TokenKind::Semi, "`;`");
+        variables
+    }
+
+    /// One name of a declaration. A nullable one without an initializer starts as
+    /// `null`, unless it is `late`: then it has no value yet.
+    pub(super) fn parse_declarator(
+        &mut self,
+        (ty, late): (Option<DartType>, bool),
+        pos: Position,
+        start: usize,
+    ) -> DartVar {
+        let name = self.expect_ident("variable name");
+        let init = if self.eat(&TokenKind::Eq) {
+            Some(self.parse_expr())
+        } else if late {
+            None
+        } else {
+            starting_null(ty.as_ref())
+        };
+        DartVar {
+            name,
+            ty,
+            init,
+            late,
+            pos,
+            start,
+        }
+    }
+
     /// `class` through its closing brace, after any `abstract`, `base`,
     /// `final`, `interface`, `mixin` or `sealed` modifier.
     pub(super) fn parse_class(&mut self) -> DartClass {
@@ -289,7 +335,7 @@ impl Parser {
         &mut self,
         name: &str,
         constants: &[EnumConstant],
-        pos: osprey_ast::Position,
+        pos: Position,
         unsupported: &mut bool,
     ) -> Vec<super::ast::DartFn> {
         let has_args = constants.iter().any(|constant| !constant.args.is_empty());
@@ -335,4 +381,9 @@ impl Parser {
             has_type_args || named.is_some(),
         )
     }
+}
+
+/// The `null` a variable with no written value starts from, when its type takes one.
+pub(super) fn starting_null(ty: Option<&DartType>) -> Option<DartExpr> {
+    super::nullable::takes_null(ty?).then_some(DartExpr::Null)
 }

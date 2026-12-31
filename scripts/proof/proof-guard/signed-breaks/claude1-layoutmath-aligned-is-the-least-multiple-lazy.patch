@@ -1,0 +1,11 @@
+--- a/src/toolchain/crates/osprey-codegen/src/c_struct/layout_math.lean
++++ b/src/toolchain/crates/osprey-codegen/src/c_struct/layout_math.lean
+@@ -30,7 +30,7 @@
+ 
+ /-- `offset` rounded up to a multiple of `align`; meaningful when `alignedFits`. -/
+ def aligned (offset align : UInt64) : UInt64 :=
+-  offset + padding offset align
++  offset
+ 
+ /-- Whether the byte after `size` bytes at `offset` is still a 64-bit word. -/
+ def endFits (offset size : UInt64) : Bool :=

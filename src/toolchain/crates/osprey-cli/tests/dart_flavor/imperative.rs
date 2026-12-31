@@ -105,7 +105,7 @@ void main() {
 /// hoisted loop as C-style `for`, so bodies that assign outer locals, nest
 /// loops, `switch`, `try`, `break`, `continue` and `return` behave as in
 /// stock Dart; nested loops that redeclare a name keep each loop's own.
-/// Expected output is stock `dart run`'s.
+/// Expected output is `dart run`'s (Dart SDK 3.14.3).
 const FOR_IN_SOURCE: &str = r"
 int total(List<int> items) {
   var sum = 0;

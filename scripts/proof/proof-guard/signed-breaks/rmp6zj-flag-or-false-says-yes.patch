@@ -1,0 +1,11 @@
+--- a/src/osprey/examples/proof/safety/flag_constants.osp
++++ b/src/osprey/examples/proof/safety/flag_constants.osp
+@@ -13,7 +13,7 @@
+ fn trueAnd(a) = true && a
+ fn falseAnd(a) = false && a
+ fn orTrue(a) = a || true
+-fn orFalse(a) = a || false
++fn orFalse(a) = a || true
+ fn trueOr(a) = true || a
+ fn falseOr(a) = false || a
+ fn notTrue() = !true

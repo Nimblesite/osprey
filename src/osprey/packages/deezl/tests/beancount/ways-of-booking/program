@@ -1,0 +1,134 @@
+2025-01-01 open Assets:Cash
+2025-01-01 open Income:Gains
+2025-01-01 open Assets:STRICT "STRICT"
+2025-01-01 open Assets:STRICTWITHSIZE "STRICT_WITH_SIZE"
+2025-01-01 open Assets:FIFO "FIFO"
+2025-01-01 open Assets:LIFO "LIFO"
+2025-01-01 open Assets:HIFO "HIFO"
+2025-01-01 open Assets:NONE "NONE"
+
+2025-02-01 * "Buy three times"
+  Assets:STRICT  10 ACME {31.20 EUR}
+  Assets:STRICT  4 ACME {35.45 EUR, 2025-01-15}
+  Assets:STRICT  6 ACME {29.99 EUR, 2025-01-20, "cheap"}
+  Assets:Cash
+2025-03-01 * "Sell six, whichever"
+  Assets:STRICT  -6 ACME {}
+  Assets:Cash  190 EUR
+  Income:Gains
+2025-04-01 * "Sell by its name"
+  Assets:STRICT  -1 ACME {"cheap"}
+  Assets:Cash  30 EUR
+  Income:Gains
+2025-05-01 * "Sell by its price and day"
+  Assets:STRICT  -2.5 ACME {31.20 EUR, 2025-02-01}
+  Assets:Cash  80 EUR
+  Income:Gains
+2025-06-01 * "Sell more than there is"
+  Assets:STRICT  -50 ACME {31.20 EUR}
+  Assets:Cash
+
+2025-02-01 * "Buy three times"
+  Assets:STRICTWITHSIZE  10 ACME {31.20 EUR}
+  Assets:STRICTWITHSIZE  4 ACME {35.45 EUR, 2025-01-15}
+  Assets:STRICTWITHSIZE  6 ACME {29.99 EUR, 2025-01-20, "cheap"}
+  Assets:Cash
+2025-03-01 * "Sell six, whichever"
+  Assets:STRICTWITHSIZE  -6 ACME {}
+  Assets:Cash  190 EUR
+  Income:Gains
+2025-04-01 * "Sell by its name"
+  Assets:STRICTWITHSIZE  -1 ACME {"cheap"}
+  Assets:Cash  30 EUR
+  Income:Gains
+2025-05-01 * "Sell by its price and day"
+  Assets:STRICTWITHSIZE  -2.5 ACME {31.20 EUR, 2025-02-01}
+  Assets:Cash  80 EUR
+  Income:Gains
+2025-06-01 * "Sell more than there is"
+  Assets:STRICTWITHSIZE  -50 ACME {31.20 EUR}
+  Assets:Cash
+
+2025-02-01 * "Buy three times"
+  Assets:FIFO  10 ACME {31.20 EUR}
+  Assets:FIFO  4 ACME {35.45 EUR, 2025-01-15}
+  Assets:FIFO  6 ACME {29.99 EUR, 2025-01-20, "cheap"}
+  Assets:Cash
+2025-03-01 * "Sell six, whichever"
+  Assets:FIFO  -6 ACME {}
+  Assets:Cash  190 EUR
+  Income:Gains
+2025-04-01 * "Sell by its name"
+  Assets:FIFO  -1 ACME {"cheap"}
+  Assets:Cash  30 EUR
+  Income:Gains
+2025-05-01 * "Sell by its price and day"
+  Assets:FIFO  -2.5 ACME {31.20 EUR, 2025-02-01}
+  Assets:Cash  80 EUR
+  Income:Gains
+2025-06-01 * "Sell more than there is"
+  Assets:FIFO  -50 ACME {31.20 EUR}
+  Assets:Cash
+
+2025-02-01 * "Buy three times"
+  Assets:LIFO  10 ACME {31.20 EUR}
+  Assets:LIFO  4 ACME {35.45 EUR, 2025-01-15}
+  Assets:LIFO  6 ACME {29.99 EUR, 2025-01-20, "cheap"}
+  Assets:Cash
+2025-03-01 * "Sell six, whichever"
+  Assets:LIFO  -6 ACME {}
+  Assets:Cash  190 EUR
+  Income:Gains
+2025-04-01 * "Sell by its name"
+  Assets:LIFO  -1 ACME {"cheap"}
+  Assets:Cash  30 EUR
+  Income:Gains
+2025-05-01 * "Sell by its price and day"
+  Assets:LIFO  -2.5 ACME {31.20 EUR, 2025-02-01}
+  Assets:Cash  80 EUR
+  Income:Gains
+2025-06-01 * "Sell more than there is"
+  Assets:LIFO  -50 ACME {31.20 EUR}
+  Assets:Cash
+
+2025-02-01 * "Buy three times"
+  Assets:HIFO  10 ACME {31.20 EUR}
+  Assets:HIFO  4 ACME {35.45 EUR, 2025-01-15}
+  Assets:HIFO  6 ACME {29.99 EUR, 2025-01-20, "cheap"}
+  Assets:Cash
+2025-03-01 * "Sell six, whichever"
+  Assets:HIFO  -6 ACME {}
+  Assets:Cash  190 EUR
+  Income:Gains
+2025-04-01 * "Sell by its name"
+  Assets:HIFO  -1 ACME {"cheap"}
+  Assets:Cash  30 EUR
+  Income:Gains
+2025-05-01 * "Sell by its price and day"
+  Assets:HIFO  -2.5 ACME {31.20 EUR, 2025-02-01}
+  Assets:Cash  80 EUR
+  Income:Gains
+2025-06-01 * "Sell more than there is"
+  Assets:HIFO  -50 ACME {31.20 EUR}
+  Assets:Cash
+
+2025-02-01 * "Buy three times"
+  Assets:NONE  10 ACME {31.20 EUR}
+  Assets:NONE  4 ACME {35.45 EUR, 2025-01-15}
+  Assets:NONE  6 ACME {29.99 EUR, 2025-01-20, "cheap"}
+  Assets:Cash
+2025-03-01 * "Sell six, whichever"
+  Assets:NONE  -6 ACME {}
+  Assets:Cash  190 EUR
+  Income:Gains
+2025-04-01 * "Sell by its name"
+  Assets:NONE  -1 ACME {"cheap"}
+  Assets:Cash  30 EUR
+  Income:Gains
+2025-05-01 * "Sell by its price and day"
+  Assets:NONE  -2.5 ACME {31.20 EUR, 2025-02-01}
+  Assets:Cash  80 EUR
+  Income:Gains
+2025-06-01 * "Sell more than there is"
+  Assets:NONE  -50 ACME {31.20 EUR}
+  Assets:Cash

@@ -3,32 +3,27 @@
 
 def classify(n):
     match n:
-        case 0:
-            return "zero"
-        case 1:
-            return "one"
-        case _:
-            return "many"
+        case 0: return "zero"
+        case -2 | -3: return "negative"
+        case 1: return "one"
+        case _: return "many"
 
 def literal_case():
     return checkAll("literal and wildcard arms", [
         answersHold(classify, [0, 1, 2, 9, -1, 100], ["zero", "one", "many", "many", "many", "many"]),
+        answersHold(classify, [-3, -2, 2, 3], ["negative", "negative", "many", "many"]),
         classify(0) != classify(1)
     ])
 
 def grade(n):
     match n >= 50:
-        case True:
-            return "pass"
-        case False:
-            return "fail"
+        case True: return "pass"
+        case False: return "fail"
 
 def parity(n):
     match n % 2 == 0:
-        case True:
-            return "even"
-        case False:
-            return "odd"
+        case True: return "even"
+        case False: return "odd"
 
 # #433: a name every branch of an `if` binds is bound after it, as in CPython.
 def size_or_zero(items):
@@ -82,14 +77,10 @@ def boolean_case():
 
 def label(n):
     match n:
-        case 0:
-            return "none"
-        case 1:
-            return "single"
-        case 2:
-            return "pair"
-        case _:
-            return "many"
+        case 0: return "none"
+        case 1: return "single"
+        case 2: return "pair"
+        case _: return "many"
 
 def integer_case():
     return checkAll("integer arms and adjacent wildcards", [
@@ -105,13 +96,11 @@ test("integer matching covers literals and wildcard", integer_case)
 class Choice:
     class Pick:
         value: int
-    class Other:
-        pass
+    class Other: pass
 
 def catch_reader(input):
     match input:
-        case value:
-            return lambda: value
+        case value: return lambda: value
 
 def binding_case():
     value = 100
@@ -120,24 +109,18 @@ def binding_case():
 
 def result_scope(input, value, message):
     match input:
-        case Success(value=value):
-            return f"{value}:{message}"
-        case Error(message=message):
-            return f"{value}:{message}"
+        case Success(value=value): return f"{value}:{message}"
+        case Error(message=message): return f"{value}:{message}"
 
 def list_scope(input, head):
     match input:
-        case []:
-            return head
-        case [head, *tail]:
-            return wrapAdd(head, len(tail))
+        case []: return head
+        case [head, *tail]: return wrapAdd(head, len(tail))
 
 def chosen_reader(input, value):
     match input:
-        case Pick(value=value):
-            return lambda: value
-        case Other():
-            return lambda: value
+        case Pick(value=value): return lambda: value
+        case Other(): return lambda: value
 
 def sibling_case():
     value = 100
@@ -160,8 +143,7 @@ def nested_choice(outer, inner, value):
         case Pick(value=value):
             selected = chosen_reader(inner, value)
             return f"{selected()}:{value}"
-        case Other():
-            return f"none:{value}"
+        case Other(): return f"none:{value}"
 
 def nested_case():
     return checkAll("nested patterns", [
@@ -199,22 +181,17 @@ class IntOperation:
 
 def record_call(input):
     match input:
-        case IntOperation(run=apply):
-            return apply(2)
+        case IntOperation(run=apply): return apply(2)
 
 def unwrap_call(input):
     match input:
-        case Success(value=apply):
-            return apply(2)
-        case Error(message=message):
-            return len(message)
+        case Success(value=apply): return apply(2)
+        case Error(message=message): return len(message)
 
 def list_call(callbacks):
     match callbacks:
-        case []:
-            return 0
-        case [apply, *rest]:
-            return wrapAdd(apply(2), len(rest))
+        case []: return 0
+        case [apply, *rest]: return wrapAdd(apply(2), len(rest))
 
 def call_binding_case():
     run = lambda n: wrapAdd(n, 100)
@@ -232,8 +209,7 @@ def call_payload_case():
 
 def direct_call():
     match (lambda x: wrapAdd(x, 3)):
-        case call:
-            return call(2)
+        case call: return call(2)
 
 def direct_call_case():
     return checkAll("direct callable scrutinees", [
@@ -244,17 +220,13 @@ def direct_call_case():
 
 def joined(flag):
     match flag:
-        case True:
-            return Success(value=lambda n: n * 2.0)
-        case False:
-            return Success(value=lambda n: n * 3.0)
+        case True: return Success(value=lambda n: n * 2.0)
+        case False: return Success(value=lambda n: n * 3.0)
 
 def apply_joined(flag):
     match joined(flag):
-        case Success(value=f):
-            return f(1.5)
-        case Error:
-            return -1.0
+        case Success(value=f): return f(1.5)
+        case Error: return -1.0
 
 def joined_case():
     return checkAll("float callback payloads", [apply_joined(True) == 3.0, apply_joined(False) == 4.5])
@@ -266,12 +238,9 @@ test("joined callable Results retain their payload signatures", joined_case)
 
 @union
 class Glyph:
-    class Space:
-        pass
-    class Tab:
-        pass
-    class Newline:
-        pass
+    class Space: pass
+    class Tab: pass
+    class Newline: pass
     class Letter:
         c: str
     class Digit:
@@ -306,8 +275,7 @@ class Box:
         items: list[int]
     class Nest:
         items: list[list[int]]
-    class Hollow:
-        pass
+    class Hollow: pass
 
 class Sized:
     kind: str
@@ -315,40 +283,29 @@ class Sized:
 
 def or_glyph_kind(g):
     match g:
-        case Space() | Tab() | Newline():
-            return "blank"
-        case Digit(0 | 1):
-            return "bit"
-        case Digit(d):
-            return f"digit {d}"
-        case Letter(s) | Word(s):
-            return f"text {s}"
+        case Space() | Tab() | Newline(): return "blank"
+        case Digit(0 | 1): return "bit"
+        case Digit(d): return f"digit {d}"
+        case Letter(s) | Word(s): return f"text {s}"
 
 def or_small_int(n):
     match n:
-        case 0 | 1 | 2:
-            return "small"
-        case _:
-            return "big"
+        case 0 | 1 | 2: return "small"
+        case _: return "big"
 
 def or_yes(s):
     match s:
-        case "y" | "yes" | "Y":
-            return True
-        case _:
-            return False
+        case "y" | "yes" | "Y": return True
+        case _: return False
 
 def or_either(b):
     match b:
-        case True | False:
-            return "bool"
+        case True | False: return "bool"
 
 def or_unitish(x):
     match x:
-        case 0.0 | 1.0:
-            return "unit"
-        case _:
-            return "other"
+        case 0.0 | 1.0: return "unit"
+        case _: return "other"
 
 def or_literal_case():
     return checkAll("or-pattern variant and literal alternatives", [
@@ -367,75 +324,54 @@ test("or-patterns join variant and literal alternatives", or_literal_case)
 
 def or_result_text(r):
     match r:
-        case Success(s) | Error(s):
-            return f"got {s}"
+        case Success(s) | Error(s): return f"got {s}"
 
 def or_on_axis(p):
     match p:
-        case Pt(0, _) | Pt(_, 0):
-            return "axis"
-        case _:
-            return "plane"
+        case Pt(0, _) | Pt(_, 0): return "axis"
+        case _: return "plane"
 
 def or_short_list(xs):
     match xs:
-        case [] | [_]:
-            return "short"
-        case [a, b, *rest]:
-            return f"long {wrapAdd(wrapAdd(a, b), len(rest))}"
+        case [] | [_]: return "short"
+        case [a, b, *rest]: return f"long {wrapAdd(wrapAdd(a, b), len(rest))}"
 
 def or_axis_pair(x, y):
     match Pt(x=x, y=y):
-        case Pt(0, n) | Pt(n, 0):
-            return n
-        case _:
-            return -1
+        case Pt(0, n) | Pt(n, 0): return n
+        case _: return -1
 
 def or_tail_size(xs):
     match xs:
-        case [0, *rest] | [1, *rest]:
-            return len(rest)
-        case _:
-            return -1
+        case [0, *rest] | [1, *rest]: return len(rest)
+        case _: return -1
 
 def or_open_ended(xs):
     match xs:
-        case [1, *_] | [_, 1]:
-            return 1
-        case [] | [_, *_]:
-            return 2
+        case [1, *_] | [_, 1]: return 1
+        case [] | [_, *_]: return 2
 
 def or_tail_len(b):
     match b:
-        case Wrap([_, *xs]) | Boxed([_, _, *xs]) | Nest([xs]):
-            return len(xs)
-        case _:
-            return -1
+        case Wrap([_, *xs]) | Boxed([_, _, *xs]) | Nest([xs]): return len(xs)
+        case _: return -1
 
 def or_row_size(r):
     match r:
-        case Sized("s", n) | Sized("m", n):
-            return n
-        case _:
-            return 0
+        case Sized("s", n) | Sized("m", n): return n
+        case _: return 0
 
 def or_open_band(r):
     match r:
-        case Sized("old", _):
-            return 1
-        case Sized("s" | "m", 2 | 3):
-            return 2
-        case _:
-            return 0
+        case Sized("old", _): return 1
+        case Sized("s" | "m", 2 | 3): return 2
+        case _: return 0
 
 def or_deep_blank(r):
     match r:
-        case Success(Cell(Space() | Tab(), 0 | 1)) | Error("blank"):
-            return "deep blank"
-        case Success(Cell(Letter("x" | "y"), _)):
-            return "deep letter"
-        case Error | Success(_):
-            return "deep other"
+        case Success(Cell(Space() | Tab(), 0 | 1)) | Error("blank"): return "deep blank"
+        case Success(Cell(Letter("x" | "y"), _)): return "deep letter"
+        case Error | Success(_): return "deep other"
 
 def or_structure_case():
     return checkAll("or-pattern Result, payload, list, row and nested alternatives", [
@@ -468,22 +404,17 @@ test("or-patterns cover Results, payloads, lists, rows and three-level nests", o
 
 def or_first_wins(t):
     match t:
-        case Tri(x, 0, _) | Tri(_, x, 0):
-            return x
-        case _:
-            return -1
+        case Tri(x, 0, _) | Tri(_, x, 0): return x
+        case _: return -1
 
 def or_pick_call(r):
     match r:
-        case Success(f) | Error(f):
-            return f(10)
+        case Success(f) | Error(f): return f(10)
 
 def or_adder(t):
     match t:
-        case Pt(n, 0) | Pt(0, n):
-            return lambda x: wrapAdd(x, n)
-        case _:
-            return lambda x: x
+        case Pt(n, 0) | Pt(0, n): return lambda x: wrapAdd(x, n)
+        case _: return lambda x: x
 
 def or_binding_case():
     # The outer binding survives selection and application of the arm closure.
@@ -499,3 +430,70 @@ def or_binding_case():
     ])
 
 test("or-pattern bindings follow order, scope and closures", or_binding_case)
+
+# [PATTERN-LITERAL-SIGN] A minus sign belongs to the number, wherever a pattern
+# can hold one. Every negative pattern stands beside its positive twin.
+def signed_int(n):
+    match n:
+        case 1: return "one"
+        case -1: return "minus one"
+        case 0: return "zero"
+        case -9_223_372_036_854_775_808: return "least"
+        case 9223372036854775807: return "most"
+        case 2 | 3 | 5: return "2 3 5"
+        case -2 | - 3 | 7: return "-2 -3 7"
+        case _: return "other"
+
+def signed_float(x):
+    match x:
+        case -0.0: return "zero"
+        case 1.5 | 2.25: return "up"
+        case -1.5 | -2.25: return "down"
+        case _: return "other"
+
+# Signs inside a constructor, a list, a `Result` and a named field.
+def signed_point(p):
+    match p:
+        case Pt(-3, 2): return 1
+        case Pt(x=3, y=-2): return 2
+        case Pt(-3, -2): return 3
+        case Pt(-1 | 1, _): return 4
+        case _: return 0
+
+def signed_list(xs):
+    match xs:
+        case [-2, 1, -3]: return 1
+        case [2, -  # the sign and its number may stand apart
+              1, 3]:
+            return 2
+        case [-1, *rest]: return wrapAdd(10, len(rest))
+        case _: return 0
+
+def signed_result(r):
+    match r:
+        case Success(value=-4): return "minus four"
+        case Success(value=4): return "four"
+        case Success(value=_): return "other"
+        case Error(message=message): return message
+
+def signed_field(r):
+    match r:
+        case Sized(kind="s", n=-3 | -4): return 1
+        case Sized(kind="s", n=3): return 2
+        case _: return 0
+
+def signed_case():
+    return checkAll("signed literal patterns", [
+        answersHold(signed_int, [-9223372036854775808, -9223372036854775807, 9223372036854775807, 9223372036854775806], ["least", "other", "most", "other"]),
+        answersHold(signed_int, [-1, 0, 1], ["minus one", "zero", "one"]),
+        answersHold(signed_int, [2, 3, 5, -5, 4, -4], ["2 3 5", "2 3 5", "2 3 5", "other", "other", "other"]),
+        answersHold(signed_int, [-2, -3, 7, -7], ["-2 -3 7", "-2 -3 7", "-2 -3 7", "other"]),
+        answersHold(signed_float, [0.0, -0.0, 1.5, -1.5, 2.25, -2.25, 1.25, -1.25], ["zero", "zero", "up", "down", "up", "down", "other", "other"]),
+        answersHold(signed_point, [Pt(x=-3, y=2), Pt(x=3, y=-2), Pt(x=-3, y=-2), Pt(x=3, y=2), Pt(x=-1, y=9), Pt(x=1, y=-9), Pt(x=0, y=0)], [1, 2, 3, 0, 4, 4, 0]),
+        answersHold(signed_list, [[-2, 1, -3], [2, -1, 3], [2, 1, 3], [-2, -1, -3], [-1], [-1, 5, 6], [1, 5, 6], []], [1, 2, 0, 0, 10, 12, 0, 0]),
+        answersHold(signed_result, [Success(value=-4), Success(value=4), Success(value=0), Error(message="-4")], ["minus four", "four", "other", "-4"]),
+        signed_field(Sized(kind="s", n=-3)) == 1, signed_field(Sized(kind="s", n=-4)) == 1, signed_field(Sized(kind="s", n=3)) == 2,
+        signed_field(Sized(kind="s", n=4)) == 0, signed_field(Sized(kind="m", n=-3)) == 0,
+    ])
+
+test("signed literals match their own number and never its positive twin", signed_case)

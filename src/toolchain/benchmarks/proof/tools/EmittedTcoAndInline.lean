@@ -1,8 +1,7 @@
 /- ⚠️⚠️⚠️ IR PROOF, NOT COUNTED YET ⚠️⚠️⚠️
 
    Nothing in this file counts as a proof of Osprey, and nothing may cite it as one.
-   Why not yet: a theorem counts only when the score tool passes it and two agents have signed it
-   ([PROOF-GUARD-SIGNED]). `proof-coverage kinds` says for each theorem what is missing. -/
+   Why not yet: a theorem counts only when MutantKit passes it and two agents have signed it ([PROOF-GUARD-SIGNED]). -/
 /- [IR-LEAN-TCO-INLINE] [GC-ARC-PERCEUS]
    Theorems about the LLVM IR the Osprey compiler emits under `--memory=arc` for
    `src/osprey/examples/proof/safety/tco_and_inline.osp`:
@@ -218,36 +217,37 @@ theorem tailGrowList_zero (xs : List Val) :
 set_option maxRecDepth 32000 in
 set_option maxHeartbeats 4000000 in
 -- WEAK: it only checks picked inputs.
-/-- For EVERY 64-bit `a`, `n = 1` appends through `append_take_owned_cursor`, returns
-    `[a, 1]` at `rc = 1`, and frees `[a]` (`freed = 1`). -/
+/-- For EVERY 64-bit `a`, `n = 1` appends through `append_take_owned_cursor`, which fills the list in place
+    because it has one owner ([BUILTIN-LIST-APPEND]): `[a, 1]` at `rc = 1`, the same block, nothing freed. -/
 theorem tailGrowList_one (a : Int) :
     observeGrow (oneList [.int a]) 1 =
       .ok ⟨some (.list [.int a, .int 1] false false),
-           [(.list [.int a, .int 1] false false, 1)], 1⟩ := by
+           [(.list [.int a, .int 1] false false, 1)], 0⟩ := by
   kernel_rfl
 
 set_option maxRecDepth 32000 in
 set_option maxHeartbeats 4000000 in
 -- WEAK: it only checks picked inputs.
-/-- For EVERY 64-bit `a` in a run of slots, `n = 2` opens the flat write cursor on iter 0
-    (`miss`, frees `[a]`), executes the INLINE flat store on iter 1 (`hit`, 0 extra allocs),
-    flushes `len = 3` on exit, and returns `[a, 2, 1]` at `rc = 1` (`freed = 1`, 0 leaks,
-    0 double-free) (#619). -/
+/-- For EVERY 64-bit `a` in a run of slots with room, `n = 2` fills the run in place on iter 0 and opens the
+    flat write cursor on it (`miss`), executes the INLINE flat store on iter 1 (`hit`, 0 extra allocs),
+    flushes `len = 3` on exit, and returns `[a, 2, 1]` at `rc = 1`: the same block, nothing freed, 0 leaks,
+    0 double-free ([BUILTIN-LIST-APPEND], #619). -/
 theorem tailGrowList_two (a : Int) :
     observeGrow (runList [.int a]) 2 =
       .ok ⟨some (.list [.int a, .int 2, .int 1] false false),
-           [(.list [.int a, .int 2, .int 1] false false, 1)], 1⟩ := by
+           [(.list [.int a, .int 2, .int 1] false false, 1)], 0⟩ := by
   kernel_rfl
 
 set_option maxRecDepth 32000 in
 set_option maxHeartbeats 4000000 in
 -- WEAK: it only checks picked inputs.
-/-- The runtime opens no write cursor on a list it keeps in its trie, so there iter 1
-    calls the append again, which frees iter 0's version (`freed = 2`). -/
+/-- The runtime opens no write cursor on a list it keeps in its trie, so there iter 1 calls the append
+    again. Both appends fill the list in place, because it has one owner ([BUILTIN-LIST-APPEND]): the same
+    block, nothing freed. -/
 theorem tailGrowList_two_trie (a : Int) :
     observeGrow (oneList [.int a]) 2 =
       .ok ⟨some (.list [.int a, .int 2, .int 1] false false),
-           [(.list [.int a, .int 2, .int 1] false false, 1)], 2⟩ := by
+           [(.list [.int a, .int 2, .int 1] false false, 1)], 0⟩ := by
   kernel_rfl
 
 /-! ### 4. `tailCarried(xs, i, acc)` (#512 inline lambda + #507 TCO + per-iter Result drop) -/
@@ -342,12 +342,12 @@ private def add64 (x y : Int) : Int := wrap 64 (signedAddFast 65 x y)
 set_option maxRecDepth 32000 in
 set_option maxHeartbeats 4000000 in
 -- WEAK: it only checks picked inputs.
-/-- For EVERY 64-bit `a`, unique `predictRow([a], 1)` reads via cursor, takes
-    `[a]` owned (`rc = 1`, zero retain/copy), and frees the range + consumed head (`freed = 2`). -/
+/-- For EVERY 64-bit `a`, unique `predictRow([a], 1)` reads via cursor, takes `[a]` owned (`rc = 1`, zero
+    retain/copy), fills it in place ([BUILTIN-LIST-APPEND]) and frees the range (`freed = 1`). -/
 theorem predictRow_one (a : Int) :
     observePredictOn (oneList [.int a]) 1 =
       .ok ⟨some (.list [.int a, .int (add64 0 a)] false false),
-           [(.list [.int a, .int (add64 0 a)] false false, 1)], 2⟩ := by
+           [(.list [.int a, .int (add64 0 a)] false false, 1)], 1⟩ := by
   kernel_rfl
 
 set_option maxRecDepth 64000 in
@@ -355,13 +355,14 @@ set_option maxHeartbeats 8000000 in
 -- WEAK: it only checks picked inputs.
 /-- For EVERY 64-bit `a`, SHARED `predictRow([a], 2)` (`rc = 2`) copies on iter 0
     (triggering `next != prev` cursor invalidation) into a list the runtime keeps in its
-    trie, so iter 1 calls the append again. The caller's `[a]` stays untouched at `rc = 1`;
-    iter 0's version and the range are freed (`freed = 2`). -/
+    trie, so iter 1 calls the append again, which fills iter 0's copy in place: it has one owner
+    ([BUILTIN-LIST-APPEND]). The caller's `[a]` stays untouched at `rc = 1`; only the range is freed
+    (`freed = 1`). -/
 theorem predictRow_two_shared (a : Int) :
     observePredictOn (sharedList [.int a]) 2 =
       .ok ⟨some (.list [.int a, .int (add64 0 a), .int (add64 1 (add64 0 a))] false false),
            [(.list [.int a] false true, 1),
-            (.list [.int a, .int (add64 0 a), .int (add64 1 (add64 0 a))] false false, 1)], 2⟩ := by
+            (.list [.int a, .int (add64 0 a), .int (add64 1 (add64 0 a))] false false, 1)], 1⟩ := by
   kernel_rfl
 
 /-! ### 6. `aliasFold` (#804), `codedGuard` (#619), `atHelper` & `scanViaHelper` (#619) -/
@@ -383,11 +384,12 @@ set_option maxRecDepth 64000 in
 set_option maxHeartbeats 8000000 in
 -- WEAK: it only checks picked inputs.
 /-- `aliasFold(2)` preserves unmutated `snap` length (`[0, 0, 1, 2]`, never `[0, 0, 1, 3]`)
-    with `rc = 1` and every temporary freed (#804). -/
+    with `rc = 1` and every temporary freed (#804): two blocks, since an append to a list with one owner
+    fills it in place ([BUILTIN-LIST-APPEND]). -/
 theorem aliasFold_two :
     observeAliasFold 2 =
       .ok ⟨some (.list [.int 0, .int 0, .int 1, .int 2] false false),
-           [(.list [.int 0, .int 0, .int 1, .int 2] false false, 1)], 4⟩ := by
+           [(.list [.int 0, .int 0, .int 1, .int 2] false false, 1)], 2⟩ := by
   kernel_rfl
 
 -- WEAK: it only repeats the code.
@@ -419,12 +421,13 @@ def observeCodedGuard (start : St) : Except Fault GrowSeen :=
 set_option maxRecDepth 64000 in
 set_option maxHeartbeats 8000000 in
 -- WEAK: it only checks picked inputs.
-/-- With `a` in a run of slots, `codedGuard(0, 10, [a])` appends `0` via cursor open (freeing `[a]`, `freed = 1`)
-    and `1` IN PLACE via the inline flat write cursor (`rc = 1`, zero leaks) (#619). -/
+/-- With `a` in a run of slots with room, `codedGuard(0, 10, [a])` appends `0` in place and opens the cursor on
+    the same block, then appends `1` IN PLACE via the inline flat write cursor (`rc = 1`, nothing freed, zero
+    leaks) ([BUILTIN-LIST-APPEND], #619). -/
 theorem codedGuard_two (a : Int) :
     observeCodedGuard (runList [.int a]) =
       .ok ⟨some (.list [.int a, .int 0, .int 1] false false),
-           [(.list [.int a, .int 0, .int 1] false false, 1)], 1⟩ := by
+           [(.list [.int a, .int 0, .int 1] false false, 1)], 0⟩ := by
   kernel_rfl
 
 -- WEAK: it only repeats the code.

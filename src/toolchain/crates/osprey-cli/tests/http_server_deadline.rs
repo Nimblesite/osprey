@@ -32,8 +32,22 @@ fn reply(status: int, body: string) -> HttpResponse = HttpResponse {
     partialBody: body
 }
 
+effect Stop { control abort stop: fn(string) -> never }
+
+fn ready() -> HttpResponse = {
+    handle Stop {
+        stop why => reply(500, why)
+        finally => {
+            sleep(150)
+            print("cleanup:ready")
+        }
+    }
+    reply(200, "in-time")
+}
+
 fn route(method: string, path: string, _headers: string, _body: string) -> HttpResponse = {
     match path {
+        "/ready" => ready()
         "/ok" => reply(200, "fast:${method}")
         "/app503" => reply(503, "custom-busy")
         "/spin" => {
@@ -62,7 +76,7 @@ fn fetch(port: int, path: string) -> string = {
         Success { value: client } => {
             let out = match httpGetResponse(client, path, "") {
                 Success { value: resp } => {
-                    let st = httpResponseStatus(resp)
+                    let st = httpResponseStatus(resp) ?: -1
                     let body = httpResponseBody(resp) ?: "err"
                     let _ = httpResponseFree(resp) ?: 0
                     "${st}:${body}"
@@ -100,6 +114,8 @@ fn main() = {
                     print("sleep_ms=${sleepMs}")
                     let r5 = fetch(port, "/extern")
                     print("extern=${r5}")
+                    let r7 = fetch(port, "/ready")
+                    print("ready=${r7}")
                     let r6 = fetch(port, "/ok")
                     print("after=${r6}")
                 }
@@ -143,7 +159,7 @@ fetch (port, path) = match httpCreateClient ("http://127.0.0.1:${port}", 5000)
     Success client =>
         out = match httpGetResponse (client, path, "")
             Success resp =>
-                st = httpResponseStatus resp
+                st = httpResponseStatus resp ?: -1
                 body = httpResponseBody resp ?: "err"
                 _ = httpResponseFree resp ?: 0
                 "${st}:${body}"
@@ -204,6 +220,14 @@ fn run_program(name: &str, source: &str, memory: &str) -> std::io::Result<(Strin
     Ok((stdout, stderr))
 }
 
+/// `/ready` has its answer before the deadline, and its `finally` ends after it.
+/// The server still serves the next request.
+fn assert_ready_in_time(lines: &[&str], memory: &str) {
+    assert!(lines.contains(&"ready=200:in-time"), "{memory}: {lines:?}");
+    assert!(lines.contains(&"cleanup:ready"), "{memory}: {lines:?}");
+    assert!(lines.contains(&"after=200:fast:GET"), "{memory}: {lines:?}");
+}
+
 #[test]
 fn timed_http_server_enforces_deadline_cleanup_and_arc_safety_in_default() -> std::io::Result<()> {
     for memory in ["gc", "arc"] {
@@ -227,7 +251,7 @@ fn timed_http_server_enforces_deadline_cleanup_and_arc_safety_in_default() -> st
             lines.contains(&"extern=503:Service Unavailable"),
             "{memory}: {stdout}"
         );
-        assert!(lines.contains(&"after=200:fast:GET"), "{memory}: {stdout}");
+        assert_ready_in_time(&lines, memory);
         assert_eq!(
             lines.iter().filter(|&&l| l == "cleanup:spin").count(),
             1,

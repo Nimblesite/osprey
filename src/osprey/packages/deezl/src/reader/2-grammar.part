@@ -82,10 +82,11 @@ labelled (texts, form, label) =
         foldList (gapsIn text, false, \(yes, one) => yes || one.name == label) => label
         else => ""
 lineOfShape (texts, all, shape) =
-    line = Line_(rule = shape.rule, rank = shape.rank, form = if shape.helps => -1 else all.forms, pieces = mapList (shape.asks, pieceOf))
+    form = if shape.again => wrapSub (all.forms, 1) else all.forms
+    line = Line_(rule = shape.rule, rank = shape.rank, form = if shape.helps => -1 else form, pieces = mapList (shape.asks, pieceOf))
     if shape.helps => all(waiting = listAppend (all.waiting, line)) else
-        named_ = mapList (listAppend (all.waiting, line), \one => one(pieces = mapList (one.pieces, \piece => piece(label = labelled (texts, all.forms, piece.label)))))
-        Lines(waiting = [], done = listConcat (all.done, named_), forms = wrapAdd (all.forms, 1))
+        named_ = mapList (listAppend (all.waiting, line), \one => one(pieces = mapList (one.pieces, \piece => piece(label = labelled (texts, form, piece.label)))))
+        Lines(waiting = [], done = listConcat (all.done, named_), forms = wrapAdd (form, 1))
 renamed (names, kind) = mapGet (names, kind) ?: kind
 lineText line = "${line.rule}\t${line.rank}\t${line.form}\n" + join (mapList (line.pieces, \piece => "${piece.kind}\t${piece.least}\t${piece.label}"), "\n")
 onlyOnce lines_ = (foldList (lines_, Once(seen = [=>], kept = []), \(all, line) => lineText line |> \text => if mapContains (all.seen, text) => all else Once(seen = mapSet (all.seen, text, 1), kept = listAppend (all.kept, line)))).kept

@@ -7,7 +7,7 @@
 //! ownership, debug (`-O0`), and wasm32. [GC-ARC-PERCEUS]
 
 use super::scan::{callee_ident, match_call_args, scan_self_tail};
-use super::unwrap_block;
+use super::{unwrap_block, TailPosition};
 use crate::builder::{Codegen, ParamSig};
 use crate::error::Result;
 use crate::expr::gen_expr;
@@ -19,8 +19,8 @@ use osprey_ast::{Expr, NamedArgument, Parameter};
 #[derive(Default)]
 pub(crate) struct TailState {
     pub(crate) active: Option<SelfTailLoop>,
-    pub(crate) position: bool,
-    pub(crate) arm_position: bool,
+    pub(crate) position: TailPosition,
+    pub(crate) arm_position: TailPosition,
     pub(crate) jumped: bool,
     pub(crate) owned_inserts: super::accumulator::OwnedInserts,
     pub(crate) append_fold: Option<super::accumulator::AppendFold>,
@@ -173,7 +173,7 @@ fn prepare_self_tco(cg: &mut Codegen, input: &SelfTcoInput<'_>) -> Option<Prepar
         varying: is_varying,
         view_only,
         non_tail_self_ref,
-    } = scan_self_tail(cg, name, &param_names, body)?;
+    } = move_derived(cg, input, scan_self_tail(cg, name, &param_names, body)?);
     if takes_list_literal(param_sig, &is_varying) {
         return None;
     }
@@ -225,6 +225,24 @@ fn prepare_self_tco(cg: &mut Codegen, input: &SelfTcoInput<'_>) -> Option<Prepar
         write_candidates,
         non_tail_self_ref,
     })
+}
+
+/// Move an owned parameter that every round passes on as it is, when a later
+/// round makes a new version of it [GC-ARC-PERCEUS]: see
+/// [`crate::arc::only_derived_from`].
+fn move_derived(
+    cg: &Codegen,
+    input: &SelfTcoInput<'_>,
+    mut scan: super::scan::SelfTailScan,
+) -> super::scan::SelfTailScan {
+    let parameters = input.parameters.iter().zip(input.param_sig).enumerate();
+    for (varies, (index, (parameter, (sig, _)))) in scan.varying.iter_mut().zip(parameters) {
+        *varies = *varies
+            || sig.ty.is_managed_ptr()
+                && crate::arc::owns_parameter(cg, input.name, index)
+                && crate::arc::only_derived_from(input.body, &parameter.name);
+    }
+    scan
 }
 
 fn record_invariants(
@@ -281,9 +299,7 @@ fn enter_loop_header(cg: &mut Codegen, prep: PreparedSelfTco) -> SelfTailLoop {
     crate::arc::push_frame(cg, crate::arc::FrameKind::Scope);
     let loop_frame_depth = cg.arc.frame_depth();
     drop(load_varying_params(cg, &prep.varying));
-    if crate::effects::fn_needs_deadline_poll(cg, &prep.name) {
-        crate::effects::emit_deadline_poll(cg);
-    }
+    crate::effects::poll_on_entry(cg, &prep.name);
     let state = SelfTailLoop {
         name: prep.name,
         param_names: prep.param_names,
@@ -296,8 +312,8 @@ fn enter_loop_header(cg: &mut Codegen, prep: PreparedSelfTco) -> SelfTailLoop {
     };
     cg.tail = TailState {
         active: Some(state.clone()),
-        position: true,
-        arm_position: false,
+        position: TailPosition::body(cg),
+        arm_position: TailPosition::default(),
         jumped: false,
         owned_inserts: std::mem::take(&mut cg.tail.owned_inserts),
         append_fold: None,
