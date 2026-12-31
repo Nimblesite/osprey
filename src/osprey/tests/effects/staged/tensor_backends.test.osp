@@ -42,14 +42,16 @@ module Backends {
         work()
     }
 
+    fn strErr(res) = mapError(res, fn(e) => toString(e))
+
     /// Every operation as a GPU kernel or product; the arms forward the model's callbacks.
     export fn onGpu(work) = {
         handle static Tensor<GpuBuffer<float>> {
-            build n f => andThen(toGpu(range(0, n)), fn(xs) => mapError(gpuMap(xs, f), fn(e) => toString(e)))
+            build n f => andThen(toGpu(range(0, n)), fn(xs) => strErr(gpuMap(xs, f)))
             get b i => gpuGet(b, i) ?: 0.0
             length b => gpuLength(b)
-            zipWith a b f => mapError(gpuZipWith(a, b, f), fn(e) => toString(e))
-            reduce b seed f => mapError(gpuFold(b, seed, f), fn(e) => toString(e))
+            zipWith a b f => strErr(gpuZipWith(a, b, f))
+            reduce b seed f => strErr(gpuFold(b, seed, f))
             matMul a b rows inner cols => gpuMatMul(a, b, rows, inner, cols)
             fromList xs => toGpu(xs)
             device => gpuDevice()
@@ -92,7 +94,7 @@ fn vector(xs) = perform Backends::Tensor.fromList(xs)
 fn device() = perform Backends::Tensor.device()
 fn product(a, b, rows, inner, cols) = perform Backends::Tensor.matMul(a, b, rows, inner, cols)
 fn total(b) = perform Backends::Tensor.reduce(b, 0.0, addF)
-fn maxF(a, x) = match x > a { true => x  false => a }
+fn maxF(a, x) = if x > a { x } else { a }
 fn near(actual, expected) = abs(actual - expected) < tolerance
 fn gelu(x) = 0.5 * x * (1.0 + tanh(geluScale * (x + geluCubic * x * x * x)))
 /// Every element of x through gelu, as a new buffer.
@@ -125,22 +127,24 @@ fn rowVariances(x, t, means) = perform Backends::Tensor.build(t, fn(r) => square
 fn normalised(x, means, variances, g, b, i) = (at(x, i) - at(means, intDiv(i, width))) / sqrt(at(variances, intDiv(i, width)) + epsilon) * at(g, i % width) + at(b, i % width)
 
 /// LayerNorm over each of the t rows of x [t, width].
-fn layerNorm(x, t, g, b) =
-    andThen(rowMeans(x, t), fn(means) =>
-        andThen(rowVariances(x, t, means), fn(variances) =>
-            perform Backends::Tensor.build(t * width, fn(i) => normalised(x, means, variances, g, b, i))))
+fn layerNorm(x, t, g, b) = {
+    use means <- andThen(rowMeans(x, t))
+    use variances <- andThen(rowVariances(x, t, means))
+    perform Backends::Tensor.build(t * width, fn(i) => normalised(x, means, variances, g, b, i))
+}
 
 /// x [rows, inner] times w [inner, cols], plus the bias on every row.
-fn linear(x, rows, inner, cols, w, bias) =
-    andThen(product(x, w, rows, inner, cols), fn(value) =>
-        perform Backends::Tensor.build(rows * cols, fn(i) => at(value, i) + at(bias, i % cols)))
+fn linear(x, rows, inner, cols, w, bias) = {
+    use value <- andThen(product(x, w, rows, inner, cols))
+    perform Backends::Tensor.build(rows * cols, fn(i) => at(value, i) + at(bias, i % cols))
+}
 
 /// Element d of head h of row r, in the q, k or v slice at `offset`.
 fn headAt(qkv, offset, r, h, d) = at(qkv, r * qkvWidth + offset + h * headWidth + d)
 fn score(qkv, h, r, c) = (range(0, headWidth) |> fold(0.0, fn(a, d) => a + headAt(qkv, 0, r, h, d) * headAt(qkv, width, c, h, d))) * scoreScale
-fn causalScore(qkv, h, r, c) = match c <= r { true => score(qkv, h, r, c)  false => 0.0 }
+fn causalScore(qkv, h, r, c) = if c <= r { score(qkv, h, r, c) } else { 0.0 }
 fn rowMax(scores, row, t) = range(0, row % t + 1) |> fold(at(scores, row * t), fn(a, c) => maxF(a, at(scores, row * t + c)))
-fn causalWeight(scores, peaks, t, i) = match i % t <= intDiv(i, t) % t { true => exp(at(scores, i) - at(peaks, intDiv(i, t)))  false => 0.0 }
+fn causalWeight(scores, peaks, t, i) = if i % t <= intDiv(i, t) % t { exp(at(scores, i) - at(peaks, intDiv(i, t))) } else { 0.0 }
 fn weighted(probs, qkv, t, r, h, d) = range(0, r + 1) |> fold(0.0, fn(a, c) => a + at(probs, (h * t + r) * t + c) * headAt(qkv, 2 * width, c, h, d))
 
 /// Softmax of every causal row of the [heads, t, t] scores.
@@ -152,26 +156,33 @@ fn probsOf(scores, t) = {
 }
 
 /// Causal multi-head self-attention over qkv [t, qkvWidth], as [t, width].
-fn attention(qkv, t) =
-    andThen(perform Backends::Tensor.build(heads * t * t, fn(i) => causalScore(qkv, intDiv(i, t * t), intDiv(i % (t * t), t), i % t)), fn(scores) =>
-        andThen(probsOf(scores, t), fn(probs) =>
-            perform Backends::Tensor.build(t * width, fn(i) => weighted(probs, qkv, t, intDiv(i, width), intDiv(i % width, headWidth), i % headWidth))))
+fn attention(qkv, t) = {
+    use scores <- andThen(perform Backends::Tensor.build(heads * t * t, fn(i) => causalScore(qkv, intDiv(i, t * t), intDiv(i % (t * t), t), i % t)))
+    use probs <- andThen(probsOf(scores, t))
+    perform Backends::Tensor.build(t * width, fn(i) => weighted(probs, qkv, t, intDiv(i, width), intDiv(i % width, headWidth), i % headWidth))
+}
 
 /// A pre-norm sub-layer: normalise `x`, run `body`, then add the residual back.
-fn subLayer(x, gain, bias, body, t) =
-    andThen(layerNorm(x, t, gain, bias), fn(normed) =>
-        andThen(body(normed, t), fn(out) => perform Backends::Tensor.zipWith(x, out, addF)))
+fn subLayer(x, gain, bias, body, t) = {
+    use normed <- andThen(layerNorm(x, t, gain, bias))
+    use out <- andThen(body(normed, t))
+    perform Backends::Tensor.zipWith(x, out, addF)
+}
 /// A linear map into `wide` columns, `mid` answering `midOut` columns, then a
 /// linear map back to `width` columns, plus the bias on every row.
-fn mappedLinear(x, t, wide, midOut, inW, inB, mid, outW, outB) =
-    andThen(linear(x, t, width, wide, inW, inB), fn(grown) =>
-        andThen(mid(grown), fn(hidden) => linear(hidden, t, midOut, width, outW, outB)))
+fn mappedLinear(x, t, wide, midOut, inW, inB, mid, outW, outB) = {
+    use grown <- andThen(linear(x, t, width, wide, inW, inB))
+    use hidden <- andThen(mid(grown))
+    linear(hidden, t, midOut, width, outW, outB)
+}
 fn attended(x, w, t) = mappedLinear(x, t, qkvWidth, width, w.qkvWeight, w.qkvBias, fn(qkv) => attention(qkv, t), w.projWeight, w.projBias)
 fn feedForward(x, w, t) = mappedLinear(x, t, mlpWidth, mlpWidth, w.fcWeight, w.fcBias, smoothed, w.outWeight, w.outBias)
 /// One pre-norm block: attention and MLP, each with a residual.
-fn block(x, t) = andThen(blockParams(), fn(w) =>
-    andThen(subLayer(x, w.ln1gain, w.ln1bias, fn(v, n) => attended(v, w, n), t), fn(x2) =>
-        subLayer(x2, w.ln2gain, w.ln2bias, fn(v, n) => feedForward(v, w, n), t)))
+fn block(x, t) = {
+    use w <- andThen(blockParams())
+    use x2 <- andThen(subLayer(x, w.ln1gain, w.ln1bias, fn(v, n) => attended(v, w, n), t))
+    subLayer(x2, w.ln2gain, w.ln2bias, fn(v, n) => feedForward(v, w, n), t)
+}
 
 /// Token plus position embeddings of the host-side ids, [t, width].
 fn embed(tokens, positions, ids, t) = perform Backends::Tensor.build(t * width, fn(i) => at(tokens, (listGet(ids, intDiv(i, width)) ?: 0) * width + i % width) + at(positions, i))

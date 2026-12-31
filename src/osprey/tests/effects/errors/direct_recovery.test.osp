@@ -4,13 +4,10 @@ fn sealed(s, whole, size, head, tail) =
     structuralEquals([s == whole, length(s) == size, startsWith(s, head), endsWith(s, tail)], [true, true, true, true])
 
 /// True when every condition listed in `wanted` holds.
-fn allHold(wanted) = foldList(wanted, true, fn(holds, item) => holds && item)
+fn allHold(wanted) = !listContains(wanted, false)
 
 /// Every item of `kept` occurs in `s` and no item of `absent` does.
-fn mentions(s, kept, absent) = foldList(kept, noneIn(s, absent), fn(holds, item) => holds && contains(s, item))
-
-/// No item of `absent` occurs in `s`.
-fn noneIn(s, absent) = foldList(absent, true, fn(holds, item) => holds && !contains(s, item))
+fn mentions(s, kept, absent) = containsAll(s, kept) && containsNone(s, absent)
 
 /// `sealed` plus `mentions` in one row: exact transcript with required and
 /// forbidden substrings.
@@ -66,10 +63,7 @@ effect LookupError {
 }
 
 /// Return positive input unchanged and ask for a replacement only at zero.
-fn requirePositive(value) !RecoveryError = match value > 0 {
-    true => value
-    false => perform RecoveryError.missingInt("positive value required")
-}
+fn requirePositive(value) !RecoveryError = if value > 0 { value } else { perform RecoveryError.missingInt("positive value required") }
 
 /// Continue ordinary arithmetic after a handler substitutes a missing integer.
 fn continuedValue(value) ![RecoveryError, Arith] = requirePositive(value) + 2 
@@ -78,10 +72,7 @@ fn continuedValue(value) ![RecoveryError, Arith] = requirePositive(value) + 2
 fn recoverThree() ![RecoveryError, Arith] = foldList(["first", "second", "third"], 0, fn(sum, reason) => sum + perform RecoveryError.missingInt(reason))
 
 /// Report one broken rule while returning Unit so later checks still execute.
-fn reportIf(broken) = fn(message) => match broken {
-        true => perform RecoveryError.report(message)
-        false => {}
-    }
+fn reportIf(broken) = fn(message) => if broken { perform RecoveryError.report(message) } else {}
 
 /// Run every validation rule and return only after all reports have been handled.
 fn validateRecord(name) =
@@ -102,10 +93,7 @@ fn mixedRecovery() !RecoveryError = {
 }
 
 /// Ask the active stock policy how much can be allocated after a shortage.
-fn allocate(requested) = fn(available) => match requested > available {
-        true => perform StockError.shortage(requested, available)
-        false => requested
-    }
+fn allocate(requested) = fn(available) => if requested > available { perform StockError.shortage(requested, available) } else { requested }
 
 /// Add fixed packaging work after the shared allocation function recovers.
 fn shipmentTotal() ![StockError, Arith] = allocate(9)(5) + 2 
@@ -555,26 +543,28 @@ fn fillWith(text, field) = { handle TextError { fill _f => text } perform TextEr
 /// One `number` request for `field` answered with `amount`.
 fn numberWith(amount, field) = { handle TextError { number _f => amount } perform TextError.number(field) }
 
-/// One `asInt` request for `field` answered with `replacement`.
-fn intWith(count, field) = { handle ValueError { asInt _f => count } perform ValueError.asInt(field) }
-
-/// One `asFloat` request for `field` answered with `ratio`.
-fn floatWith(ratio, field) = { handle ValueError { asFloat _f => ratio } perform ValueError.asFloat(field) }
-
-/// One `asBool` request for `field` answered with `decision`.
-fn boolWith(decision, field) = { handle ValueError { asBool _f => decision } perform ValueError.asBool(field) }
-
-/// One `asText` request for `field` answered with `name`.
-fn textWith(name, field) = { handle ValueError { asText _f => name } perform ValueError.asText(field) }
-
-/// One `asSpare` request for `field` answered with `spare`.
-fn spareWith(spare, field) = { handle ValueError { asSpare _f => spare } perform ValueError.asSpare(field) }
-
-/// One `asGrade` request for `field` answered with `grade`.
-fn gradeWith(grade, field) = { handle ValueError { asGrade _f => grade } perform ValueError.asGrade(field) }
-
-/// One `asResult` request for `field` answered with `outcome`.
-fn resultWith(outcome, field) = { handle ValueError { asResult _f => outcome } perform ValueError.asResult(field) }
+/// Probe every ValueError operation through one direct-substitution handler.
+fn probeValues(n, f, b, t, s, g, r) = {
+    handle ValueError {
+        asInt _f => n
+        asFloat _f => f
+        asBool _f => b
+        asText _f => t
+        asSpare _f => s
+        asGrade _f => g
+        asResult _f => r
+        mark _f => {}
+    }
+    {
+        n: perform ValueError.asInt("n"),
+        f: perform ValueError.asFloat("f"),
+        b: perform ValueError.asBool("b"),
+        t: perform ValueError.asText("t"),
+        s: perform ValueError.asSpare("s"),
+        g: perform ValueError.asGrade("g"),
+        r: perform ValueError.asResult("r")
+    }
+}
 
 /// Verify every declared operation result type survives direct substitution.
 ///
@@ -624,18 +614,18 @@ fn everyResultTypeCase() = {
         }
         everyValue()
     }
-    let intValue = intWith(0, "zero")
-    let floatValue = floatWith(2.5, "ratio")
-    let negativeValue = intWith(-41, "negative")
-    let boolValue = boolWith(false, "blocked")
-    let textValue = textWith("", "empty")
-    let grantedValue = gradeWith(Granted { score: 7 }, "good")
-    let spareValue = spareWith(Spare { tag: "left", weight: 1.5, ready: true }, "spare")
-    let okValue = resultWith(Success { value: 5 }, "hit")
-    let refusedValue = gradeWith(Refused { reason: "denied" }, "bad")
-    let badValue = resultWith(Error { message: "absent" }, "miss")
-    let grantedScore = gradeScore(grantedValue)
-    let refusedScore = gradeScore(refusedValue)
+    let probe1 = probeValues(0, 2.5, false, "", Spare { tag: "left", weight: 1.5, ready: true }, Granted { score: 7 }, Success { value: 5 })
+    let probe2 = probeValues(-41, 2.5, false, "", Spare { tag: "left", weight: 1.5, ready: true }, Refused { reason: "denied" }, Error { message: "absent" })
+    let intValue = probe1.n
+    let floatValue = probe1.f
+    let negativeValue = probe2.n
+    let boolValue = probe1.b
+    let textValue = probe1.t
+    let spareValue = probe1.s
+    let okValue = probe1.r
+    let badValue = probe2.r
+    let grantedScore = gradeScore(probe1.g)
+    let refusedScore = gradeScore(probe2.g)
     let okScore = resultScore(okValue)
     let badScore = resultScore(badValue)
 
