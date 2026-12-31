@@ -333,7 +333,7 @@ def counted(name, command):
 
 def deslop_version(name, path):
     """The pinned Deslop release as major*10000 + minor*100 + patch, or 0 when absent."""
-    awk = "awk -F'\"' '/^DESLOP_VERSION=/ { split($2, v, \".\"); printf \"%d\\n\", v[1]*10000 + v[2]*100 + v[3] }'"
+    awk = "awk -F'\"' '/^DESLOP_VERSION=/ { split($2, v, \"[.]\"); printf \"%d\\n\", v[1]*10000 + v[2]*100 + v[3] }'"
     return counted(name, f"[ -f {path} ] && {awk} {path} || echo 0")
 
 
