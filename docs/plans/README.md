@@ -34,13 +34,16 @@ Take the first open one before anything in the table below. Each was run on 29 r
 
 **Open.** Only #1034 is a regression: no release got the others right.
 
-1. **Showstopper, blocks the next release, before everything else:** [#1034](https://github.com/Nimblesite/osprey/issues/1034) VS Code's Test Explorer runs `--list-tests` with no time limit, and on Flutter's test suites it uses a CPU core for 20+ minutes. A regression in 0.52. Cause: [#973](https://github.com/Nimblesite/osprey/issues/973).
+1. **Showstopper:** [#1034](https://github.com/Nimblesite/osprey/issues/1034) VS Code's Test Explorer runs `--list-tests` with no time limit, and on Flutter's test suites it uses a CPU core for 20+ minutes. A regression in 0.52. Fixed for v0.52.2 (26 minutes → 4.6 s), closes once its binaries prove it. `--check` on the same suites still takes minutes: [#973](https://github.com/Nimblesite/osprey/issues/973).
 2. **User priority:** [#1027](https://github.com/Nimblesite/osprey/issues/1027) VS Code's Modules view says `osprey-pkg` was not found although Homebrew installed it, so no project's dependencies load.
 3. [#1026](https://github.com/Nimblesite/osprey/issues/1026) a comment between two tokens is read as code: `( // c` makes `false`. Fixed for v0.52.2, closes once its binaries prove it.
 4. [#926](https://github.com/Nimblesite/osprey/issues/926) bytes piped to standard input cannot be read.
 5. [#930](https://github.com/Nimblesite/osprey/issues/930) a match arm that can never run is accepted when the match is flat, such as a second `true`. No value is lost.
 6. [#936](https://github.com/Nimblesite/osprey/issues/936) a function with hundreds of statements, or a match with hundreds of arms, takes minutes to compile. Under ARC it also keeps every temporary until it ends.
 7. [#1029](https://github.com/Nimblesite/osprey/issues/1029) Python: a group in a `case` pattern, such as `case (1 | -2):`, is refused.
+8. [#1032](https://github.com/Nimblesite/osprey/issues/1032) a test whose body ends in an error passes without checking anything.
+9. [#1030](https://github.com/Nimblesite/osprey/issues/1030) the language server keeps a CPU core busy for hours: its background sweep repeats the effect analysis of the whole project.
+10. [#1035](https://github.com/Nimblesite/osprey/issues/1035) a valid `.lean` math source is reported as full of syntax errors when it is checked alone or shown in VS Code. Fixed for v0.52.2, closes once its binaries prove it.
 
 **Fixed in v0.52.1, one criterion left.** The items in the plans say which.
 
