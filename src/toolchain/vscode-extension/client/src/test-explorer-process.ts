@@ -47,10 +47,9 @@ function armDeadline(
   timeoutMs: number | undefined,
   onStop: (timeoutMessage?: string) => void,
 ): () => void {
-  const stop = (message?: string) => { killProcessTree(child); onStop(message); };
-  const cancel = token?.onCancellationRequested(() => stop());
+  const cancel = token?.onCancellationRequested(() => { killProcessTree(child); onStop(); });
   const timer = timeoutMs !== undefined && timeoutMs > 0
-    ? setTimeout(() => stop(`Timed out after ${timeoutMs} ms.\n`), timeoutMs)
+    ? setTimeout(() => { killProcessTree(child); onStop(`Timed out after ${timeoutMs} ms.\n`); }, timeoutMs)
     : undefined;
   return () => { if (timer !== undefined) clearTimeout(timer); cancel?.dispose(); };
 }
