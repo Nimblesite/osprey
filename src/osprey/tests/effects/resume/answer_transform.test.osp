@@ -44,10 +44,7 @@ fn sharedTurnThroughControl(resuming) = {
         handle ControlAsk {
             value => {
                 let observed = perform ValueAsk.value()
-                match resuming {
-                    true => resume(wrapAdd(observed, 1))
-                    false => wrapAdd(observed, 6)
-                }
+                if resuming { resume(wrapAdd(observed, 1)) } else { wrapAdd(observed, 6) }
             }
         }
         handle ValueAsk {
@@ -127,10 +124,7 @@ let bracket = handler ControlAsk {
 
 /// Resume only when open; a closed gate abandons the remainder.
 fn gate(open) = handler ControlAsk {
-    value => match open {
-        true => resume(5)
-        false => "closed"
-    }
+    value => if open { resume(5) } else { "closed" }
     return n => "open ${n}"
 }
 
@@ -193,16 +187,18 @@ type ResumeBox = { held: string }
 effect ErasedBoxAsk { control value: fn() -> List<any> }
 effect ErasedBoxResultAsk { control value: fn() -> Result<List<any>, string> }
 
+fn unwrapText(result, show) = match result {
+    Success { value } => show(value)
+    Error { message } => message
+}
+
 fn resumeBoxValues() = [ResumeBox { held: "boxed" }]
 fn resumeBoxText(values: List<any>) = match values {
     [{ held, .. }] => toString(held)
     _ => "other"
 }
 fn resumeBoxWork() = resumeBoxText(perform ErasedBoxAsk.value())
-fn resumeResultBoxWork() = match perform ErasedBoxResultAsk.value() {
-    Success { value } => resumeBoxText(value)
-    Error { message: message } => message
-}
+fn resumeResultBoxWork() = unwrapText(perform ErasedBoxResultAsk.value(), resumeBoxText)
 
 let plainBoxResume = handler ErasedBoxAsk { value => resume(resumeBoxValues()) }
 let promotedBoxResume = handler ErasedBoxResultAsk { value => resume(resumeBoxValues()) }
@@ -218,22 +214,19 @@ fn nestedResumeText(values) = match values {
     _ => "other"
 }
 fn nestedResumeWork() = nestedResumeText(perform NestedBoxAsk.value())
-fn nestedResultResumeWork() = match perform NestedBoxResultAsk.value() {
-    Success { value } => nestedResumeText(value)
-    Error { message: message } => message
-}
+fn nestedResultResumeWork() = unwrapText(perform NestedBoxResultAsk.value(), nestedResumeText)
 
 let plainNestedResume = handler NestedBoxAsk { value => resume(nestedResumeValues()) }
 let promotedNestedResume = handler NestedBoxResultAsk { value => resume(nestedResumeValues()) }
 let wrappedNestedResume = handler NestedBoxResultAsk { value => resume(Success { value: nestedResumeValues() }) }
 let errorNestedResume = handler NestedBoxResultAsk { value => resume(Error { message: join(["nested", "error"], " ") }) }
 
+fn erasedResumeOk(direct, plainH, promotedH, wrappedH, errH, work, resWork, errMsg) =
+    direct == "boxed" && plainH(work) == "boxed" && promotedH(resWork) == "boxed"
+        && wrappedH(resWork) == "boxed" && errH(resWork) == errMsg
+
 fn nestedResumeChecks() = checkAll("nested lists preserve erased resume payloads", [
-    nestedResumeText(nestedResumeValues()) == "boxed",
-    plainNestedResume(nestedResumeWork) == "boxed",
-    promotedNestedResume(nestedResultResumeWork) == "boxed",
-    wrappedNestedResume(nestedResultResumeWork) == "boxed",
-    errorNestedResume(nestedResultResumeWork) == "nested error"
+    erasedResumeOk(nestedResumeText(nestedResumeValues()), plainNestedResume, promotedNestedResume, wrappedNestedResume, errorNestedResume, nestedResumeWork, nestedResultResumeWork, "nested error")
 ])
 
 type DenialKind = Missing | Refused
@@ -245,10 +238,7 @@ fn denialResult(accepted, kind) = {
         value => Error { message: Denial { kind: kind } }
         return n => Success { value: n }
     }
-    match accepted {
-        true => 5
-        false => perform ControlAsk.value()
-    }
+    if accepted { 5 } else { perform ControlAsk.value() }
 }
 
 fn denialAnswer(accepted, kind) = match denialResult(accepted, kind) {
@@ -265,11 +255,7 @@ fn controlAnswerCase() = {
         bracket(twoAsks) == "[[done=44]]", opened(controlWork) == "open 6",
         closed(controlWork) == "closed", closed(twoAsks) == "closed",
         opened(twoAsks) == "open 55",
-        resumeBoxText(resumeBoxValues()) == "boxed",
-        plainBoxResume(resumeBoxWork) == "boxed",
-        promotedBoxResume(resumeResultBoxWork) == "boxed",
-        wrappedBoxResume(resumeResultBoxWork) == "boxed",
-        errorBoxResume(resumeResultBoxWork) == "resume error",
+        erasedResumeOk(resumeBoxText(resumeBoxValues()), plainBoxResume, promotedBoxResume, wrappedBoxResume, errorBoxResume, resumeBoxWork, resumeResultBoxWork, "resume error"),
         denialAnswer(true, Refused) == "5",
         denialAnswer(false, Refused) == "Refused",
         denialAnswer(false, Missing) == "Missing"
