@@ -160,10 +160,7 @@ fn median(xs) = match listGet(listSortBy(xs, byAsc), floatToInt(toFloat(length(x
     Error { message: _ } => 0.0
 }
 
-fn byAsc(a, b) = match a >= b {
-    true => 1
-    false => -1
-}
+fn byAsc(a, b) = if a >= b { 1 } else { -1 }
 
 /// Runtime entries carrying one key.
 fn entryOf(r, key) = filterList(r.runtimes, fn(entry) => entry.key == key)
@@ -375,22 +372,15 @@ fn verdictHtml(r) = {
 </div>"
 }
 
-fn tone(wins, total) = match wins * 2 > total {
-    true => "good"
-    false => "bad"
-}
+fn tone(wins, total) = if wins * 2 > total { "good" } else { "bad" }
 
 /// Median sampled memory of both stacks, only when both were measured.
 fn memoryHtml(r) = {
     let arc = medianRss(r, arcKey)
     let py = medianRss(r, baselineKey)
-    match arc > 0.0 && py > 0.0 {
-        true => match py >= arc {
-            true => memoryLine(arc, py, "Python", py / arc)
-            false => memoryLine(arc, py, "Osprey (ARC)", arc / py)
-        }
-        false => ""
-    }
+    if arc <= 0.0 || py <= 0.0 { "" }
+    else if py >= arc { memoryLine(arc, py, "Python", py / arc) }
+    else { memoryLine(arc, py, "Osprey (ARC)", arc / py) }
 }
 
 fn memoryLine(arc, py, who, ratio) = "<p class=\"verdict\">Median sampled memory: Osprey (ARC) <b>${fixed(arc)} MiB</b> vs Python <b>${fixed(py)} MiB</b> — ${who} uses ${fixed(ratio)}× more.</p>"
@@ -418,20 +408,18 @@ fn tableRowHtml(r, row) = fn(acc, entry) => match workloadOf(entry, row.name) {
     Absent => acc
 }
 
-fn nameCell(entry) = match entry.key == baselineKey {
-    true => "<td class=\"baseline\">${esc(displayName(entry.key))} — baseline</td>"
-    false => "<td>${esc(displayName(entry.key))}</td>"
-}
+fn nameCell(entry) =
+    if entry.key == baselineKey { "<td class=\"baseline\">${esc(displayName(entry.key))} — baseline</td>" }
+    else { "<td>${esc(displayName(entry.key))}</td>" }
 
 /// One metric cell, green when it wins its column.
-fn metricCell(r, row, workload, metric, wins, rendered) = match metric(workload) == bestOf(r, row, metric, wins) {
-    true => "<td class=\"best\">${rendered}</td>"
-    false => "<td>${rendered}</td>"
-}
+fn metricCell(r, row, workload, metric, wins, rendered) =
+    if metric(workload) == bestOf(r, row, metric, wins) { "<td class=\"best\">${rendered}</td>" }
+    else { "<td>${rendered}</td>" }
 
-fn chipCell(r, row, workload, entry) = match entry.key == baselineKey {
-    true => "<td class=\"baseline\">baseline</td>"
-    false => {
+fn chipCell(r, row, workload, entry) =
+    if entry.key == baselineKey { "<td class=\"baseline\">baseline</td>" }
+    else {
         let rps = workload.rps
         match runtimeWorkload(r, baselineKey, row.name) {
             Present { workload } => {
@@ -441,7 +429,6 @@ fn chipCell(r, row, workload, entry) = match entry.key == baselineKey {
             Absent => "<td class=\"baseline\">no baseline</td>"
         }
     }
-}
 
 fn methodHtml(r) = "<div class=\"card\">
   <h2>Method &amp; caveats</h2>
@@ -471,15 +458,15 @@ fn main() = match renderFile() {
 /// render was arithmetically clean.
 fn renderFile() = {
     let paths = benchmarkPaths()
-    match readFile(paths.input) {
+    let readRes = match readFile(paths.input) {
         Error { message: message } => Error { message: "cannot read ${paths.input}: ${message}" }
-        Success { value } => match decodeReport(value) {
-            Error { message: message } => Error { message: message }
-            Success { value } => match try render(value) {
-                Success { value: html } => writeReport(html, paths.output)
-                Error { message: error } => Error { message: "arithmetic fault (${error.kind}) while rendering; ${paths.output} not written" }
-            }
-        }
+        Success { value } => Success { value: value }
+    }
+    use raw <- then(readRes)
+    use report <- then(decodeReport(raw))
+    match try render(report) {
+        Success { value: html } => writeReport(html, paths.output)
+        Error { message: error } => Error { message: "arithmetic fault (${error.kind}) while rendering; ${paths.output} not written" }
     }
 }
 
