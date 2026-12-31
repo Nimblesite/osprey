@@ -67,7 +67,7 @@ module StructureEtaTests
 
     unitContext () = [binder ("p", Const "PUnit" [Zero])]
     unitApplication () = Terms::apps (Const "PUnit.rec" [Succ Zero, Zero], [Terms::lam ("p", Const "PUnit" [Zero], Const "EtaData" []), Const "etaValue" [], BVar 0])
-    unitEnvironment () = unitValue (declareIn (declared (Checked::exported (Environment::empty (), Fixtures::punitRec ()), "the PUnit export checks"), "the result type checks", Support::axiomOf ("EtaData", Sort (Succ Zero))))
+    unitEnvironment () = unitValue (declareIn (declared (Checked::exported (Environment::empty (), Fixtures::punitRec ()), "the PUnit export checks"), "the result type checks", Support::axiomOf ("EtaData", type0 ())))
     unitValue (env) = declareIn (env, "the result value checks", Support::axiomOf ("etaValue", Const "EtaData" []))
     // The recorded export, its two rfl theorems, and theorem-free twins --
     (** The recorded `StructureEta` module exactly as the pinned lean4export
@@ -162,7 +162,7 @@ module StructureEtaTests
     expand (env, ty) = match Reduce::whnf (env, ty)
         Pi name domain rest _ => Terms::lam (name, domain, expand (env, rest))
         _ => mkAt ([BVar 3, BVar 2, BVar 1, BVar 0])
-    aliased (name) = Terms::apps (Const name [Param "u", Param "v"], [BVar 2, BVar 1, projectionAt 0, projectionAt 1])
+    aliased (name) = Terms::apps (prodConst name, [BVar 2, BVar 1, projectionAt 0, projectionAt 1])
     mapId () =
         rflCheck ("Prod.map id id is the identity function", defsEnv (), prodContext (), eqLevel (), functionType (), mapIdTerm (), idTerm ())
     // The dependent-family positive --
@@ -172,9 +172,9 @@ module StructureEtaTests
     (** `Sig : Type 1` with one constructor of four fields, the fourth
         dependent on the third: `Sig.mk : ∀ (A : Type 0) (B : A → Type 0)
         (x : A), B x → Sig`. *)
-    sigFormer () = Support::axiomOf ("Sig", Sort (Succ (Succ Zero)))
-    sigCtor () = Support::axiomOf ("Sig.mk", Terms::pi ("A", Sort (Succ Zero), Terms::pi ("B", Terms::pi ("b", BVar 0, Sort (Succ Zero)), Terms::pi ("x", BVar 1, Terms::pi ("y", Terms::apps (BVar 1, [BVar 0]), Const "Sig" [])))))
-    sigContext () = [binder ("s", Const "Sig" []), binder ("B", Terms::pi ("b", BVar 0, Sort (Succ Zero))), binder ("A", Sort (Succ Zero))]
+    sigFormer () = Support::axiomOf ("Sig", type1 ())
+    sigCtor () = Support::axiomOf ("Sig.mk", Terms::pi ("A", type0 (), Terms::pi ("B", Terms::pi ("b", BVar 0, type0 ()), Terms::pi ("x", BVar 1, Terms::pi ("y", Terms::apps (BVar 1, [BVar 0]), Const "Sig" [])))))
+    sigContext () = [binder ("s", Const "Sig" []), binder ("B", Terms::pi ("b", BVar 0, type0 ())), binder ("A", type0 ())]
     sigMk () = Terms::apps (Const "Sig.mk" [], [Terms::proj ("Sig", 0, BVar 0), Terms::proj ("Sig", 1, BVar 0), Terms::proj ("Sig", 2, BVar 0), Terms::proj ("Sig", 3, BVar 0)])
     // Controls: what must never become equal --
     boundaries () =
@@ -221,10 +221,15 @@ module StructureEtaTests
     alreadyWhnf (env, term) = Terms::equal (Reduce::whnf (env, term), term)
     (** Whether `left` and `right` convert under `env` with irrelevance `irrelevant`; the verdict is the expectation. *)
     convertsAs (label, env, context, left, right, irrelevant) = test (label, \() => expect (Reduce::conversion (env, context, left, right, irrelevant), irrelevant))
+    uv () = [Param "u", Param "v"]
+    type0 () = Sort (Succ Zero)
+    type1 () = Sort (Succ (Succ Zero))
+    prodConst (name) = Const name (uv ())
+
     (** One context binder: `name` at type `ty`. *)
     binder (name, ty) = Binder(name = name, ty = ty)
     (** `Prod.{u, v}` applied to two terms. *)
-    prodAt (fst, snd) = Terms::apps (Const "Prod" [Param "u", Param "v"], [fst, snd])
+    prodAt (fst, snd) = Terms::apps (prodConst "Prod", [fst, snd])
     (** `p : Prod α β`, innermost first, so `p` is `#0`. *)
     prodContext () = [binder ("p", pType ()), binder ("β", Sort (Param "v")), binder ("α", Sort (Param "u"))]
     (** `Prod.{u, v} α β` as `p`'s binder records it. *)
@@ -236,15 +241,15 @@ module StructureEtaTests
     (** `Prod.mk α β (Prod.snd α β p) (Prod.fst α β p)`. *)
     mkSwapped () = paired (1, 0)
     (** `Prod.mk.{u, v}` applied to its parameter and field arguments. *)
-    mkAt (fields) = Terms::apps (Const "Prod.mk" [Param "u", Param "v"], fields)
+    mkAt (fields) = Terms::apps (prodConst "Prod.mk", fields)
     (** `Prod.mk α β` applied to the pair's two projections, in this order. *)
     paired (first, second) = mkAt ([BVar 2, BVar 1, projectionAt first, projectionAt second])
     projectionAt (index) = Terms::apps (projectionHead index, [BVar 2, BVar 1, BVar 0])
     projectionHead (index) = match index
-        0 => Const "Prod.fst" [Param "u", Param "v"]
-        _ => Const "Prod.snd" [Param "u", Param "v"]
+        0 => prodConst "Prod.fst"
+        _ => prodConst "Prod.snd"
     (** `Prod.map α β α β (id α) (id β)`, unapplied to its pair. *)
-    mapIdTerm () = Terms::apps (Const "Prod.map" [Param "u", Param "v"], [BVar 2, BVar 1, BVar 2, BVar 1, Terms::apps (Const "id" [Param "u"], [BVar 2]), Terms::apps (Const "id" [Param "v"], [BVar 1])])
+    mapIdTerm () = Terms::apps (prodConst "Prod.map", [BVar 2, BVar 1, BVar 2, BVar 1, Terms::apps (Const "id" [Param "u"], [BVar 2]), Terms::apps (Const "id" [Param "v"], [BVar 1])])
     (** `id (Prod α β)`. *)
     idTerm () = Terms::apps (Const "id" [eqLevel ()], [prodTypeUnder ()])
     (** The level `Prod α β` lives at. *)
@@ -258,21 +263,21 @@ module StructureEtaTests
         Success ty => "ok: ${Support::render ty}"
         Error message => "error: ${message}"
     // Adversarial families declared beside the Prod environment --
-    packedContext () = [binder ("x", BVar 0), binder ("A", Sort (Succ Zero))]
+    packedContext () = [binder ("x", BVar 0), binder ("A", type0 ())]
     (** `Packed : Type 1` with `Packed.mk : ∀ (A : Type 0) (x : A), Packed`. *)
     packedEnv () = declared (Support::packedIn (Environment::empty ()), "the packed family declares")
     n2Context () = singleBinder ("n", "N2")
     (** `N2 : Type` with two constructors, the recursive one of one field. *)
-    n2Env () = familyEnv ("the two-constructor family declares", Support::axiomOf ("N2", Sort (Succ Zero)), [Support::axiomOf ("N2.zero2", Const "N2" []), fieldCtorOf ("N2.succ2", "N2", "n")], 0)
+    n2Env () = familyEnv ("the two-constructor family declares", Support::axiomOf ("N2", type0 ()), [Support::axiomOf ("N2.zero2", Const "N2" []), fieldCtorOf ("N2.succ2", "N2", "n")], 0)
     r1Context () = singleBinder ("r", "R1")
     (** `R1 : Type` with one recursive constructor of one field: exactly the
         family `is_structure_like` refuses, where accepting eta would equate
         every element by infinite descent. *)
-    r1Env () = familyEnv ("the recursive family declares", Support::axiomOf ("R1", Sort (Succ Zero)), [fieldCtorOf ("R1.mk", "R1", "r")], 0)
+    r1Env () = familyEnv ("the recursive family declares", Support::axiomOf ("R1", type0 ()), [fieldCtorOf ("R1.mk", "R1", "r")], 0)
     i1Context () = [binder ("w", Terms::apps (Const "I1" [], [Sort Zero]))]
     (** `I1 : Type 0 → Type 0` with one constructor of one field: one index,
         so `is_structure_like` refuses it. *)
-    i1Env () = familyEnv ("the indexed family declares", Support::axiomOf ("I1", Terms::pi ("A", Sort (Succ Zero), Sort (Succ (Succ Zero)))), [Support::axiomOf ("I1.wrap", Terms::pi ("A", Sort (Succ Zero), Terms::apps (Const "I1" [], [BVar 0])))], 1)
+    i1Env () = familyEnv ("the indexed family declares", Support::axiomOf ("I1", Terms::pi ("A", type0 (), type1 ())), [Support::axiomOf ("I1.wrap", Terms::pi ("A", type0 (), Terms::apps (Const "I1" [], [BVar 0])))], 1)
     fkContext () = singleBinder ("y", "Fk")
     (** A one-binder context over the family `family`. *)
     singleBinder (name, family) = [binder (name, Const family [])]
@@ -280,9 +285,9 @@ module StructureEtaTests
     projectionSpine (ctor, family) = Terms::apps (Const ctor [], [Terms::proj (family, 0, BVar 0)])
     (** `Fk : Type` with `Fk.mk : Fk → Fk` named only by an axiom: no
         constructor body anywhere, so nothing may eta. *)
-    fkEnv () = added (added (Environment::empty (), "the fake family declares", Support::axiomOf ("Fk", Sort (Succ Zero))), "the fake constructor declares", fieldCtorOf ("Fk.mk", "Fk", "x"))
-    hiddenContext () = [binder ("h", Terms::app (Const "Hidden" [], BVar 1)), binder ("w", BVar 0), binder ("A", Sort (Succ Zero))]
-    hiddenTwoContext () = [binder ("w1", BVar 1), binder ("w2", BVar 0), binder ("A", Sort (Succ Zero))]
+    fkEnv () = added (added (Environment::empty (), "the fake family declares", Support::axiomOf ("Fk", type0 ())), "the fake constructor declares", fieldCtorOf ("Fk.mk", "Fk", "x"))
+    hiddenContext () = [binder ("h", Terms::app (Const "Hidden" [], BVar 1)), binder ("w", BVar 0), binder ("A", type0 ())]
+    hiddenTwoContext () = [binder ("w1", BVar 1), binder ("w2", BVar 0), binder ("A", type0 ())]
     hiddenMkOf (witness) = Terms::apps (Const "Hidden.mk" [], [BVar 2, witness])
     (** `Hidden : Type 1 → Prop` with one constructor of one data field:
         proof irrelevance's home, and the projection the kernel refuses. *)
