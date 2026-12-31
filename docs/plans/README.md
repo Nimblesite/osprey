@@ -5,7 +5,7 @@ This is the order in which Osprey's open plans and issues get worked. [`/choose-
 Delete plans after you have proven they are complete
 Update this doc every time the set of plans changes
 
-Snapshot: 2026-12-31, v0.52.1, 248 open issues. Recount with `grep -c '^\s*- \[ \]' docs/plans/*/*.md` and `gh issue list --state open`.
+Snapshot: 2026-12-31, v0.52.1, 249 open issues. Recount with `grep -c '^\s*- \[ \]' docs/plans/*/*.md` and `gh issue list --state open`.
 
 ## Rules
 
@@ -35,9 +35,10 @@ Take the first open one before anything in the table below. Each was run on 29 r
 **Open.** None is a regression: no release got them right.
 
 1. **User priority, first:** [#1027](https://github.com/Nimblesite/osprey/issues/1027) VS Code's Modules view says `osprey-pkg` was not found although Homebrew installed it, so no project's dependencies load.
-2. [#926](https://github.com/Nimblesite/osprey/issues/926) bytes piped to standard input cannot be read.
-3. [#930](https://github.com/Nimblesite/osprey/issues/930) a match arm that can never run is accepted when the match is flat, such as a second `true`. No value is lost.
-4. [#936](https://github.com/Nimblesite/osprey/issues/936) a function with hundreds of statements, or a match with hundreds of arms, takes minutes to compile. Under ARC it also keeps every temporary until it ends.
+2. [#1026](https://github.com/Nimblesite/osprey/issues/1026) a comment between two tokens is read as code: `( // c` makes `false`. Fixed for v0.52.2, closes once its binaries prove it.
+3. [#926](https://github.com/Nimblesite/osprey/issues/926) bytes piped to standard input cannot be read.
+4. [#930](https://github.com/Nimblesite/osprey/issues/930) a match arm that can never run is accepted when the match is flat, such as a second `true`. No value is lost.
+5. [#936](https://github.com/Nimblesite/osprey/issues/936) a function with hundreds of statements, or a match with hundreds of arms, takes minutes to compile. Under ARC it also keeps every temporary until it ends.
 
 **Fixed in v0.52.1, one criterion left.** The items in the plans say which.
 
