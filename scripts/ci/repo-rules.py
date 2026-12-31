@@ -331,12 +331,21 @@ def counted(name, command):
     return number(unwrap_or(listGet(output(name, command), 0), ""))
 
 
+def deslop_version(name, path):
+    """The pinned Deslop release as major*10000 + minor*100 + patch, or 0 when absent."""
+    awk = "awk -F'\"' '/^DESLOP_VERSION=/ { split($2, v, \".\"); printf \"%d\\n\", v[1]*10000 + v[2]*100 + v[3] }'"
+    return counted(name, f"[ -f {path} ] && {awk} {path} || echo 0")
+
+
 def loosened():
-    """The ceiling of the duplication gate, in hundredths of a percent, only goes down [DESLOP-HEADROOM]."""
+    """The ceiling of the duplication gate, in hundredths of a percent, only goes down on the same scanner [DESLOP-HEADROOM]."""
     ceiling = "awk -F= '/^max_duplication_percent *=/ { printf \"%d\\n\", $2 * 100 + 0.5 }'"
     before = counted("ceiling-before", f"{ceiling} {base()}/.deslop.toml")
     now = counted("ceiling", f"{ceiling} .deslop.toml")
-    fine = 0 < now and now <= before
+    old_ver = deslop_version("deslop-ver-before", f"{base()}/scripts/ci/install-deslop.sh")
+    new_ver = deslop_version("deslop-ver-now", "scripts/ci/install-deslop.sh")
+    upgraded = old_ver > 0 and new_ver > old_ver
+    fine = 0 < now and (now <= before or upgraded)
     return [] if fine else [f".deslop.toml: max_duplication_percent went from {before} to {now} hundredths. It only goes down"]
 
 

@@ -16,6 +16,7 @@ mkdir -p scripts/ci scripts/proof/proof-guard .github/workflows docs/specs src {
 cp "$TOOL" scripts/ci/repo-rules.py
 echo target/ > .gitignore
 printf '[threshold]\\nmax_duplication_percent = 3.48\\n' > .deslop.toml
+printf 'DESLOP_VERSION="0.41.0"\\n' > scripts/ci/install-deslop.sh
 seq 520 > src/old.rs
 echo 'print(1)' > scripts/old.py
 printf '# osprey: flavor=python\\nprint(1)\\n' > scripts/good.py
@@ -134,6 +135,7 @@ WORDS = [
     planted("a job whose limit is only a remark", f"sed -i 's/timeout-minutes: 10/# timeout-minutes: 10/; s/  quick:/  quick: # fast/' {JOBS}", f"FAIL job-minutes | {JOBS}#quick | 360"),
     planted("a limit in a matrix on one line", f"sed -i 's/    timeout-minutes: 10/    timeout-minutes: ${{{{ matrix.minutes }}}}\\n    strategy: {{matrix: {{include: [{{name: a, minutes: 300}}]}}}}/' {JOBS}", f"FAIL job-minutes | {JOBS}#quick | 300"),
     planted("a higher duplication ceiling", "sed -i s/3.48/3.60/ .deslop.toml", "FAIL .deslop.toml: max_duplication_percent went from 348 to 360"),
+    planted("a higher duplication ceiling with a downgraded scanner", "sed -i s/3.48/4.50/ .deslop.toml; sed -i s/0.41.0/0.40.0/ scripts/ci/install-deslop.sh", "FAIL .deslop.toml: max_duplication_percent went from 348 to 450"),
     planted("a spec ID with a number", f"echo '## Rule [{NUMBERED}]' >> docs/specs/a.md", f"FAIL docs/specs/a.md:4:[{NUMBERED}]"),
     planted("a number inside a spec ID, in code", f"echo '// Implements [{NUMBERED}-BAR]' > src/a.rs", f"FAIL src/a.rs:1:// Implements [{NUMBERED}-BAR]"),
     planted("two scores in one figure", "echo 'The compiler and the C runtime score 87% together.' > README.md", "FAIL README.md:1: the compiler and the c runtime score 87% together."),
@@ -165,6 +167,7 @@ FINE = [
     planted("a debt paid off", "seq 510 > src/old.rs", ", 0 failed"),
     planted("a new program that must be rejected", f"echo c > {REJECTED}/c.ospo; git add -A", ", 0 failed"),
     planted("an Osprey script", "printf '#!/usr/bin/env osprey\\n# osprey: flavor=python\\nprint(1)\\n' > scripts/ci/more.py", ", 0 failed"),
+    planted("a recalibrated duplication ceiling on a newer scanner", "sed -i s/3.48/4.50/ .deslop.toml; sed -i s/0.41.0/0.54.0/ scripts/ci/install-deslop.sh", ", 0 failed"),
 ]
 
 
