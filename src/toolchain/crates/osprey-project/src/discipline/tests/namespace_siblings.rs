@@ -131,3 +131,24 @@ fn record_only_export_and_annotated_adt_return_sign_with_source_type_names() {
     assert_eq!(checked.len(), 4);
     assert_eq!(requests.len(), 2);
 }
+
+/// [TYPES-DISCIPLINE-SEAM]: a checker receives the signature of every import. A parameter that shares its name with
+/// a sibling's declaration is no use of that sibling, so it never holds the module's signature back.
+#[test]
+fn an_importer_gets_the_signature_of_a_module_whose_parameter_is_named_like_a_later_sibling() {
+    let alpha = "// osprey: types=bounded\nnamespace trial\n\nmodule Alpha\n    export call total = satAdd total 1\n";
+    let beta = "// osprey: types=bounded\nnamespace other\nimport trial::Alpha\n\nmodule Beta\n    export go n = Alpha::call n\n";
+    let zeta = "// osprey: types=bounded\nnamespace trial\n\ntotal = 3\n";
+    let files = vec![
+        source_at("src/alpha.ospml", alpha),
+        source_at("src/beta.ospml", beta),
+        source_at("src/zeta.ospml", zeta),
+        source_at("src/main.ospml", "namespace trial\n\nprint \"ok\"\n"),
+    ];
+    let (_, requests) = check_all("ns-shadowed-name", files);
+    let beta = requests
+        .iter()
+        .find(|request| request["module"]["path"].as_str().is_some_and(|path| path.contains("beta")))
+        .expect("beta is checked");
+    assert_eq!(beta["imports"][0]["name"], "trial::Alpha", "{beta}");
+}
