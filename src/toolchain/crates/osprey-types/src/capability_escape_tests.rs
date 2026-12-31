@@ -3,6 +3,38 @@
 use crate::testutil::{bad, ok, typecheck};
 use osprey_syntax::Flavor;
 
+std::thread_local! {
+    static VERDICTS: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
+}
+
+/// One declaration walked for what its fields can carry.
+pub(crate) fn count_verdict() {
+    VERDICTS.with(|verdicts| verdicts.set(verdicts.get() + 1));
+}
+
+/// A generic type's declaration is walked once, however many values of it are
+/// matched (#1030); one that can carry a capability still may not leave its
+/// handle, whichever uses came before it.
+#[test]
+fn a_generic_declaration_is_judged_once_for_every_value_of_it() {
+    let declared = "type Pair<A, B> = { left: A, right: B, tag: int }\n";
+    let uses = |count: usize| {
+        let uses = (0..count).map(|n| format!("fn use{n}(p: Pair<int, string>) = match p {{ whole => whole.tag }}\nfn also{n}(p: Pair<bool, float>) = match p {{ whole => whole.tag }}\n"));
+        format!("{declared}{}", uses.collect::<String>())
+    };
+    let verdicts = |source: &str| {
+        VERDICTS.with(|verdicts| verdicts.set(0));
+        ok(source);
+        VERDICTS.with(std::cell::Cell::get)
+    };
+    let (one, forty) = (verdicts(&uses(1)), verdicts(&uses(40)));
+    assert!(one > 0, "the fixture walks its declaration");
+    assert_eq!(forty, one, "walks for 1 and for 40 uses of each type");
+    let leaks =
+        "fn leak() = { handle Fail as f { die m => 0 }\nPair { left: f, right: 1, tag: 2 } }\n";
+    assert_escape(&format!("{FAIL_EFFECT}{}{leaks}", uses(3)), "f", 9, "`f`");
+}
+
 const FAIL_EFFECT: &str = "effect Fail { die: fn(string) -> int }\n";
 
 fn assert_escape(source: &str, capability: &str, line: u32, site_word: &str) {
