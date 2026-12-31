@@ -12,26 +12,30 @@ import { type ExecResult } from "./test-explorer-parse";
 // running forever.
 const POSIX = process.platform !== "win32";
 
-// killProcessTree hard-kills a compiler invocation and everything it spawned:
-// the process group on POSIX, `taskkill /T /F` on Windows, and a direct kill
-// fallback if the group already exited or no pid is available (#1034).
+// killProcessTree hard-kills a compiler invocation and everything it spawned.
+// Whatever cannot be killed as a tree is killed by itself (#1034).
 function killProcessTree(child: ChildProcess): void {
-  if (child.pid !== undefined) {
-    if (POSIX) {
-      try {
-        process.kill(-child.pid, "SIGKILL");
-        return;
-      } catch {
-        // Group already exited or child is not a leader; fall back to direct kill.
-      }
-    } else {
-      spawn("taskkill", ["/pid", String(child.pid), "/T", "/F"], {
-        stdio: "ignore",
-        windowsHide: true,
-      });
-    }
+  if (child.pid === undefined || !(POSIX ? killGroup(child.pid) : killWindowsTree(child))) {
+    child.kill("SIGKILL");
   }
-  child.kill("SIGKILL");
+}
+
+// The process group; false when it is gone or the child leads none.
+function killGroup(pid: number): boolean {
+  try {
+    return process.kill(-pid, "SIGKILL");
+  } catch {
+    return false;
+  }
+}
+
+// `taskkill /T` finds the descendants through their living parent, so the
+// child must not be killed beside it, only after it failed.
+function killWindowsTree(child: ChildProcess): boolean {
+  const killer = spawn("taskkill", ["/pid", String(child.pid), "/T", "/F"], { stdio: "ignore", windowsHide: true });
+  killer.on("error", () => child.kill("SIGKILL"));
+  killer.on("exit", (code) => code === 0 || child.kill("SIGKILL"));
+  return true;
 }
 
 function collectOutput(stream: Readable): () => string {
@@ -70,6 +74,7 @@ export function runCompiler(
 ): Promise<ExecResult> {
   return new Promise((resolve) => {
     const child = spawn(command, [...args], { cwd, env, detached: POSIX });
+    // A compiler that reads stdin sees its end, instead of waiting for input nobody writes.
     child.stdin?.end();
     const stdout = collectOutput(child.stdout);
     const stderr = collectOutput(child.stderr);

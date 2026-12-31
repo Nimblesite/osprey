@@ -14,22 +14,21 @@ import {
 } from "../../client/src/test-explorer-items";
 import { runCompiler } from "../../client/src/test-explorer-process";
 
-function writeHangingCompiler(dir: string, grandchildPidFile?: string): string {
-  const script = path.join(dir, "hang.cjs");
-  const spawnChild = grandchildPidFile
-    ? [
-        "const fs = require('fs');",
-        "const { spawn } = require('child_process');",
-        "const child = spawn(process.execPath, ['-e', 'setInterval(() => {}, 60000)'], { stdio: 'ignore' });",
-        `fs.writeFileSync(${JSON.stringify(grandchildPidFile)}, String(child.pid));`,
-      ]
-    : [];
-  fs.writeFileSync(script, [...spawnChild, "setInterval(() => {}, 60000);"].join("\n"));
-  const exe = path.join(dir, process.platform === "win32" ? "osprey-hang.cmd" : "osprey-hang");
-  const launcher = process.platform === "win32"
-    ? `@echo off\r\n"${process.execPath}" "${script}"\r\n`
-    : `#!/bin/sh\nexec "${process.execPath}" "${script}"\n`;
-  fs.writeFileSync(exe, launcher, { mode: 0o755 });
+/** Long enough for a loaded machine to start the compiler and its child. */
+const TREE_LIMIT_MS = 5000;
+
+const HANG = "setInterval(() => {}, 60000);";
+
+/** A program that starts another, writes its pid to `file`, and never ends. */
+function hangWithChild(file: string): string {
+  return `const child = require("child_process").spawn(process.execPath, ["-e", ${JSON.stringify(HANG)}], { stdio: "ignore" });
+    require("fs").writeFileSync(${JSON.stringify(file)}, String(child.pid)); ${HANG}`;
+}
+
+/** A compiler that never answers, whatever it is asked. */
+function writeHangingCompiler(dir: string): string {
+  const exe = path.join(dir, "osprey-hang");
+  fs.writeFileSync(exe, `#!/bin/sh\nexec "${process.execPath}" -e '${HANG}'\n`, { mode: 0o755 });
   return exe;
 }
 
@@ -51,27 +50,6 @@ async function waitUntilDead(pid: number, limitMs = 2000): Promise<boolean> {
   return !pidAlive(pid);
 }
 
-suite("Test Explorer discovery timeout and bounds (#1034)", () => {
-  test("runCompiler kills a hanging compiler and its grandchild at the timeout", async function () {
-    this.timeout(10_000);
-    const dir = fs.mkdtempSync(path.join(os.tmpdir(), "osprey-1034-proc-"));
-    const pidFile = path.join(dir, "grandchild.pid");
-    try {
-      const fake = writeHangingCompiler(dir, pidFile);
-      const started = Date.now();
-      const result = await runCompiler(fake, ["--list-tests"], dir, process.env, undefined, 1200);
-      assert.strictEqual(result.exitCode, -1);
-      assert.strictEqual(result.timedOut, true);
-      assert.match(result.stderr, /Timed out after 1200 ms/);
-      assert.ok(Date.now() - started < 5000, "settled promptly at the timeout");
-      const pid = Number(fs.readFileSync(pidFile, "utf8").trim());
-      assert.ok(Number.isSafeInteger(pid) && pid > 0, `recorded grandchild pid: ${pid}`);
-      assert.strictEqual(await waitUntilDead(pid), true, "grandchild process was killed too");
-    } finally {
-      fs.rmSync(dir, { recursive: true, force: true });
-    }
-  });
-
 function writeHangingFixtures(dir: string) {
   const fake = writeHangingCompiler(dir);
   const fileUri = vscode.Uri.file(path.join(dir, "hang.test.osp"));
@@ -80,6 +58,26 @@ function writeHangingFixtures(dir: string) {
   fs.writeFileSync(manifestUri.fsPath, '[project]\nname = "hang-suite"\n');
   return { fake, fileUri, manifestUri };
 }
+
+suite("Test Explorer discovery timeout and bounds (#1034)", () => {
+  test("runCompiler kills a hanging compiler and its grandchild at the timeout", async function () {
+    this.timeout(6 * TREE_LIMIT_MS);
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), "osprey-1034-proc-"));
+    const pidFile = path.join(dir, "grandchild.pid");
+    try {
+      const started = Date.now();
+      const result = await runCompiler(process.execPath, ["-e", hangWithChild(pidFile)], dir, process.env, undefined, TREE_LIMIT_MS);
+      assert.strictEqual(result.exitCode, -1);
+      assert.strictEqual(result.timedOut, true);
+      assert.match(result.stderr, new RegExp(`Timed out after ${TREE_LIMIT_MS} ms`));
+      assert.ok(Date.now() - started < 3 * TREE_LIMIT_MS, "settled promptly at the timeout");
+      const pid = Number(fs.readFileSync(pidFile, "utf8").trim());
+      assert.ok(Number.isSafeInteger(pid) && pid > 0, `recorded grandchild pid: ${pid}`);
+      assert.strictEqual(await waitUntilDead(pid), true, "grandchild process was killed too");
+    } finally {
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
+  });
 
   test("refreshTestFile and refreshSuite show the timeout error on a hanging compiler", async function () {
     this.timeout(10_000);
