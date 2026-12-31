@@ -44,6 +44,7 @@ Take the first open one before anything in the table below. Each was run on 29 r
 8. [#1032](https://github.com/Nimblesite/osprey/issues/1032) a test whose body ends in an error passes without checking anything.
 9. [#1030](https://github.com/Nimblesite/osprey/issues/1030) the language server keeps a CPU core busy for hours: its background sweep repeats the effect analysis of the whole project.
 10. [#1035](https://github.com/Nimblesite/osprey/issues/1035) a valid `.lean` math source is reported as full of syntax errors when it is checked alone or shown in VS Code. Fixed for v0.52.2, closes once its binaries prove it.
+11. [#1036](https://github.com/Nimblesite/osprey/issues/1036) Perception's canaries are off until its `main` names a type discipline in 87 modules.
 
 **Fixed in v0.52.1, one criterion left.** The items in the plans say which.
 
