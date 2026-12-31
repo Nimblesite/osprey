@@ -11,7 +11,9 @@ rm -rf "$out"
 mkdir -p "$out"
 suites=(
     packages/{graphics,markup,native,shadcn,signal_flow,uitest,vscode,workbench}/tests
-    examples/{agent,casting,mobile/inbox,orrery,storage,tally,talon/app,theme_studio}/test
+    packages/design/tests/{kit,material}
+    examples/{agent,casting,microgrid,mobile/inbox,orrery,storage,tally,talon/app,theme_studio}/test
+    examples/shadcn_gallery/examples/recording/data/tests
     examples/gpui/{flock,painting}/test
 )
 suite() {

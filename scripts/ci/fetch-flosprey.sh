@@ -4,7 +4,7 @@
 # revision is already there.
 set -euo pipefail
 cd "$(dirname "$0")/../.."
-rev=5f15dc3ca0e3f7e274b98db315440e0ea0455597
+rev=4b427740b7a681de37a704538b3e278655a147de
 dir=target/ci-inputs/flosprey
 [ "$(git -C "$dir" rev-parse --verify --quiet HEAD 2>/dev/null)" != "$rev" ] || [ ! -e "$dir/.git" ] || exit 0
 rm -rf "$dir"

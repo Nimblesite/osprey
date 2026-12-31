@@ -305,29 +305,29 @@ test('the UI suites, the proof workbench and GPUI live in Osprey Native [REPO-SP
   }
 })
 
-// [REPO-SPLIT-CANARY-FLUTTER-AI] [EXAMPLES-CANARY] [REPO-SPLIT-CANARY-NATIVE] osprey-ai, flosprey, osprey-examples and
-// osprey-native build with this compiler: each one's own suites run on code changes, on its own runner.
+function assertSplitCanariesScript(script) {
+  for (const rule of [
+    /osprey-ai\) setup=setup floor=40 run=\(python3 scripts\/test\.py --compiler "\$compiler"\)/,
+    /flosprey\) setup=_setup floor=32 run=\(python3 scripts\/test\.py --compiler "\$compiler" --group suites\)/,
+    /osprey-examples\) setup=setup floor=179 run=/,
+    /osprey-packages\) setup=_toolchain floor=382 run=\(bash "\$root\/scripts\/ci\/packages-canary\.sh" "\$compiler"\)/,
+    /osprey-native\) setup= floor=44 run=\(bash scripts\/ci\/native-suites\.sh "\$compiler"\)/,
+    /perception\) setup=packages floor=184 run=\(perception_canary "\$compiler"\)/,
+    /downstream\.sh" --checkout-only/, /make "\$setup" COMPILER="\$compiler"/,
+    /"\$\{run\[@\]\}"\) \| tee "\$log"\n {4}counted "\$name" "\$floor" "\$log"/,
+    /set -- osprey-ai flosprey osprey-examples osprey-packages perception$/m,
+    /OSPREY_AST="\$root\/src\/toolchain\/schemas\/ast\.td" scripts\/test\.sh "\$compiler"/,
+  ]) assert.match(script, rule)
+}
 test('the Flutter, AI, examples and Native canaries run their repositories own checks against the build artifact', () => {
   const job = ciText.slice(ciText.indexOf('\n  test-split-canaries:\n'))
   const body = job.slice(0, job.indexOf('\n\n'))
-  assert.match(body, /needs: \[changes, build\]/)
-  assert.match(body, /if: \$\{\{ needs\.changes\.outputs\.code == 'true' \}\}/)
-  assert.match(body, /name: osprey-build/)
-  assert.match(body, /run: make split-canaries CANARY=\$\{\{ matrix\.canary \}\}$/)
-  assert.match(body, /canary: \[osprey-ai, flosprey, osprey-examples, osprey-packages, osprey-native\]/)
+  for (const rule of [/needs: \[changes, build\]/, /if: \$\{\{ needs\.changes\.outputs\.code == 'true' \}\}/,
+    /name: osprey-build/, /run: make split-canaries CANARY=\$\{\{ matrix\.canary \}\}$/,
+    /canary: \[osprey-ai, flosprey, osprey-examples, osprey-packages, osprey-native\]/]) assert.match(body, rule)
   assert.match(ciText, /\n      - test-split-canaries\n/, 'the root CI job needs it')
   assert.deepEqual(makeRecipe('split-canaries'), ['bash scripts/ci/split-canaries.sh target/release/osprey $(CANARY)'])
-  const script = readFileSync('scripts/ci/split-canaries.sh', 'utf8')
-  assert.match(script, /osprey-ai\) setup=setup floor=40 run=\(python3 scripts\/test\.py --compiler "\$compiler"\)/)
-  assert.match(script, /flosprey\) setup=_setup floor=24 run=\(python3 scripts\/test\.py --compiler "\$compiler" --group suites\)/)
-  assert.match(script, /osprey-examples\) setup=setup floor=140 run=/)
-  assert.match(script, /osprey-packages\) setup=_toolchain floor=367 run=\(bash "\$root\/scripts\/ci\/packages-canary\.sh" "\$compiler"\)/)
-  assert.match(script, /osprey-native\) setup= floor=36 run=\(bash scripts\/ci\/native-suites\.sh "\$compiler"\)/)
-  assert.match(script, /downstream\.sh" --checkout-only/)
-  assert.match(script, /make "\$setup" COMPILER="\$compiler"/)
-  assert.match(script, /"\$\{run\[@\]\}"\) \| tee "\$log"\n {4}counted "\$name" "\$floor" "\$log"/)
-  assert.match(script, /set -- osprey-ai flosprey osprey-examples osprey-packages$/m, 'every canary that needs no laying runs by default')
-  assert.match(script, /OSPREY_AST="\$root\/src\/toolchain\/schemas\/ast\.td" scripts\/test\.sh "\$compiler"/)
+  assertSplitCanariesScript(readFileSync('scripts/ci/split-canaries.sh', 'utf8'))
 })
 
 // [REPO-SPLIT-CANARY-FLOOR] A canary whose selection matches nothing prints "0 checks, 0 failed" and exits 0: it must
