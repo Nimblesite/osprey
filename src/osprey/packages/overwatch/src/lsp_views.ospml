@@ -11,8 +11,12 @@ module LspViews
     (** The URI of the file `path` of the workspace at `root`. *)
     export uriOf (root, path) = Wire::pathToFileUri (Classify::within (root, path))
 
+    strMem (name, value) = JsonMember name (JsonString value)
+
+    intMem (name, value) = JsonMember name (JsonInt value)
+
     position (line, character) =
-        JsonObject [JsonMember "line" (JsonInt line), JsonMember "character" (JsonInt character)]
+        JsonObject [intMem ("line", line), intMem ("character", character)]
 
     span (from, to) = JsonObject [JsonMember "start" from, JsonMember "end" to]
 
@@ -23,7 +27,7 @@ module LspViews
     (** Where an editor has to go to show a test: to its start. *)
     export testPlace (root, n : Types::Neighbor) =
         start = position (satSub (n.testStartLine, 1), 0)
-        JsonObject [JsonMember "uri" (JsonString (uriOf (root, n.testPath))), JsonMember "takeFocus" (JsonBool true), JsonMember "selection" (span (start, start))]
+        JsonObject [strMem ("uri", uriOf (root, n.testPath)), JsonMember "takeFocus" (JsonBool true), JsonMember "selection" (span (start, start))]
 
     // The first line of the function. An editor cuts it at the end of the line.
     headRange (u) =
@@ -41,7 +45,7 @@ module LspViews
         `count` tests beside each function. *)
     export diagnostics (root, path, found, count) =
         Rpc::notification ("textDocument/publishDiagnostics", JsonObject [
-        JsonMember "uri" (JsonString (uriOf (root, path))),
+        strMem ("uri", uriOf (root, path)),
         JsonMember "diagnostics" (JsonArray (mapList (found, \f => diagnostic (root, f, count))))
         ])
 
@@ -51,17 +55,17 @@ module LspViews
             _ => WARNING
         JsonObject [
         JsonMember "range" (headRange f.code),
-        JsonMember "severity" (JsonInt severity),
-        JsonMember "code" (JsonString (Types::ruleLabel f.rule)),
-        JsonMember "source" (JsonString "overwatch"),
-        JsonMember "message" (JsonString (Report::explain f)),
+        intMem ("severity", severity),
+        strMem ("code", Types::ruleLabel f.rule),
+        strMem ("source", "overwatch"),
+        strMem ("message", Report::explain f),
         JsonMember "relatedInformation" (JsonArray (mapList (listTake (f.neighbors, count), \n => related (root, n))))
         ]
 
     related (root, n) =
         JsonObject [
-        JsonMember "location" (JsonObject [JsonMember "uri" (JsonString (uriOf (root, n.testPath))), JsonMember "range" (testRange n)]),
-        JsonMember "message" (JsonString "The test `${n.testSymbol}`")
+        JsonMember "location" (JsonObject [strMem ("uri", uriOf (root, n.testPath)), JsonMember "range" (testRange n)]),
+        strMem ("message", "The test `${n.testSymbol}`")
         ]
 
     // --- Hover ---
@@ -82,8 +86,8 @@ module LspViews
 
     command (title, name, uri, u : Types::CodeUnit) =
         JsonObject [
-        JsonMember "title" (JsonString title),
-        JsonMember "command" (JsonString name),
+        strMem ("title", title),
+        strMem ("command", name),
         JsonMember "arguments" (JsonArray [JsonString uri, JsonString u.symbol, JsonInt u.startLine])
         ]
 
@@ -103,4 +107,4 @@ module LspViews
         action (title, "", "command", command (title, "overwatch.lsp.askJudge", uri, u))
 
     action (title, kind, by, what) =
-        JsonObject [JsonMember "title" (JsonString title), JsonMember "kind" (JsonString kind), JsonMember by what]
+        JsonObject [strMem ("title", title), strMem ("kind", kind), JsonMember by what]

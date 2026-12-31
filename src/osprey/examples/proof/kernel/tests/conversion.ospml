@@ -23,34 +23,34 @@ module ConversionTests
         deepRefusal ()
         functionEta ()
 
+    c name = Const name []
+    binder (name, ty) = Binder(name = name, ty = ty)
+    lamN body = Terms::lam ("x", c "N", body)
+    nestedSame (d1, t1, d2, t2) = Reduce::defeq (Environment::empty (), nested (d1, t1), nested (d2, t2))
+
     (** `P` is `Prop`, while `F h1` and `F h2` differ only in which proof of
         `P` they take. *)
     propositionContext () =
-        [ Binder(name = "v", ty = Terms::app (BVar 0, BVar 2))
-        , Binder(name = "F", ty = Terms::pi ("x", BVar 2, Sort (Succ Zero)))
-        , Binder(name = "h2", ty = BVar 1)
-        , Binder(name = "h1", ty = BVar 0)
-        , Binder(name = "P", ty = Sort Zero) ]
+        [ binder ("v", Terms::app (BVar 0, BVar 2))
+        , binder ("F", Terms::pi ("x", BVar 2, Sort (Succ Zero)))
+        , binder ("h2", BVar 1)
+        , binder ("h1", BVar 0)
+        , binder ("P", Sort Zero) ]
 
     (** `P` and `Q` are distinct propositions; `h1` proves `P`. *)
-    twoPropositionsContext () =
-        [ Binder(name = "h1", ty = BVar 1)
-        , Binder(name = "Q", ty = Sort Zero)
-        , Binder(name = "P", ty = Sort Zero) ]
+    twoPropositionsContext () = [binder ("h1", BVar 1), binder ("Q", Sort Zero), binder ("P", Sort Zero)]
 
     (** `N` is a type, `a` and `b` are distinct data, and `G` is a type
         family over `N`. *)
     dataContext () =
-        [ Binder(name = "v", ty = Terms::app (BVar 0, BVar 2))
-        , Binder(name = "G", ty = Terms::pi ("x", BVar 2, Sort (Succ Zero)))
-        , Binder(name = "b", ty = BVar 1)
-        , Binder(name = "a", ty = BVar 0)
-        , Binder(name = "N", ty = Sort (Succ Zero)) ]
+        [ binder ("v", Terms::app (BVar 0, BVar 2))
+        , binder ("G", Terms::pi ("x", BVar 2, Sort (Succ Zero)))
+        , binder ("b", BVar 1)
+        , binder ("a", BVar 0)
+        , binder ("N", Sort (Succ Zero)) ]
 
     (** `h` proves `P`. *)
-    proofContext () =
-        [ Binder(name = "h", ty = BVar 0)
-        , Binder(name = "P", ty = Sort Zero) ]
+    proofContext () = [binder ("h", BVar 0), binder ("P", Sort Zero)]
 
     sameProposition () =
         test ("proof arguments of the same proposition are interchangeable", \() => expect (outcome (propositionContext (), BVar 0, Terms::app (BVar 1, BVar 2)), "accepted"))
@@ -58,7 +58,7 @@ module ConversionTests
     distinctPropositions () =
         test ("proofs of distinct propositions are not interchangeable", \() => expect (outcome (twoPropositionsContext (), BVar 0, BVar 1), "type mismatch: `h1` has type `P` but `Q` was expected"))
 
-        test ("propositions themselves are types, not interchangeable proofs", \() => expect (outcome ([Binder(name = "P", ty = Sort Zero), Binder(name = "Q", ty = Sort Zero)], BVar 0, BVar 1), "type mismatch: `P` has type `Prop` but `Q` was expected"))
+        test ("propositions themselves are types, not interchangeable proofs", \() => expect (outcome ([binder ("P", Sort Zero), binder ("Q", Sort Zero)], BVar 0, BVar 1), "type mismatch: `P` has type `Prop` but `Q` was expected"))
 
     distinctData () =
         test ("data arguments of distinct values are not interchangeable", \() => expect (outcome (dataContext (), BVar 0, Terms::app (BVar 1, BVar 2)), "type mismatch: `v` has type `(G a)` but `(G b)` was expected"))
@@ -67,38 +67,38 @@ module ConversionTests
         test ("proof irrelevance reaches under a Pi binder", \() => expect (outcome (propositionContext (), Terms::lam ("x", BVar 4, BVar 1), Terms::pi ("x", BVar 4, Terms::app (BVar 2, BVar 3))), "accepted"))
 
     malformedProofs () =
-        test ("an unknown proof reference still refuses proof irrelevance", \() => expect (outcome (proofContext (), BVar 0, Const "Q" []), "type mismatch: `h` has type `P` but `Q` was expected"))
+        test ("an unknown proof reference still refuses proof irrelevance", \() => expect (outcome (proofContext (), BVar 0, c "Q"), "type mismatch: `h` has type `P` but `Q` was expected"))
 
-        test ("a malformed proof term is rejected before any expected Prop", \() => expect (outcome ([Binder(name = "P", ty = Sort Zero)], BVar 9, Sort Zero), "unbound variable #9"))
+        test ("a malformed proof term is rejected before any expected Prop", \() => expect (outcome ([binder ("P", Sort Zero)], BVar 9, Sort Zero), "unbound variable #9"))
 
     // Both answers come after one comparison per level; trying each argument again on the way out took 2^60 steps.
     deepRefusal () =
         test ("terms nested 60 deep are compared once per level, whichever way the answer goes", \() => expectAll
-            [ Reduce::defeq (Environment::empty (), nested (60, Const "a" []), nested (60, Const "b" [])) == false
-            , Reduce::defeq (Environment::empty (), nested (60, Const "a" []), nested (60, Const "a" []))
-            , Reduce::defeq (Environment::empty (), nested (60, Const "a" []), nested (59, Const "a" [])) == false
-            , Reduce::defeq (Environment::empty (), nested (60, redex ()), nested (60, Const "a" []))
-            , Reduce::defeq (Environment::empty (), nested (60, redex ()), nested (60, Const "b" [])) == false ])
+        [ !nestedSame (60, c "a", 60, c "b")
+        , nestedSame (60, c "a", 60, c "a")
+        , !nestedSame (60, c "a", 59, c "a")
+        , nestedSame (60, redex (), 60, c "a")
+        , !nestedSame (60, redex (), 60, c "b") ])
 
     (** Lean's η: a function equals the lambda that applies it, written on
         either side, and a lambda that does anything else equals neither. *)
     functionEta () =
-        test ("a bare variable or constant equals the lambda that applies it, on either side", \() => forEachList ([BVar 0, Const "f" [], Terms::app (Const "f" [], Const "a" [])], \one => expectAll [same (one, applying one), same (applying one, one)]))
-        test ("a bare variable or constant equals no other lambda, on either side", \() => forEachList ([BVar 0, Const "f" []], \one => forEachList ([applying (Const "g" []), applying (BVar 1), Terms::lam ("x", Const "N" [], BVar 0), Terms::lam ("x", Const "N" [], Terms::shift (one, 0, 1))], \other => expectAll [same (one, other) == false, same (other, one) == false])))
-        test ("a sort and a numeral equal no lambda", \() => forEachList ([Sort Zero, NatLit (Natural(naturalLimbs = [2]))], \one => expectAll [same (one, Terms::lam ("x", Const "N" [], one)) == false, same (one, Terms::lam ("x", Const "N" [], BVar 0)) == false]))
+        test ("a bare variable or constant equals the lambda that applies it, on either side", \() => forEachList ([BVar 0, c "f", Terms::app (c "f", c "a")], \one => expectAll [same (one, applying one), same (applying one, one)]))
+        test ("a bare variable or constant equals no other lambda, on either side", \() => forEachList ([BVar 0, c "f"], \one => forEachList ([applying (c "g"), applying (BVar 1), lamN (BVar 0), lamN (Terms::shift (one, 0, 1))], \other => expectAll [!same (one, other), !same (other, one)])))
+        test ("a sort and a numeral equal no lambda", \() => forEachList ([Sort Zero, NatLit (Natural(naturalLimbs = [2]))], \one => expectAll [!same (one, lamN one), !same (one, lamN (BVar 0))]))
 
     // `fun x => f x`.
-    applying function = Terms::lam ("x", Const "N" [], Terms::app (Terms::shift (function, 0, 1), BVar 0))
+    applying function = lamN (Terms::app (Terms::shift (function, 0, 1), BVar 0))
 
     // `g` and `f` take an `N`.
-    functionContext () = [Binder(name = "f", ty = Terms::pi ("x", Const "N" [], Const "N" [])), Binder(name = "g", ty = Terms::pi ("x", Const "N" [], Const "N" []))]
+    functionContext () = [binder ("f", Terms::pi ("x", c "N", c "N")), binder ("g", Terms::pi ("x", c "N", c "N"))]
 
     same (left, right) = Reduce::conversion (Environment::empty (), functionContext (), left, right, false)
 
-    nested (depth, core) = foldList (toList (range (0, depth)), core, \(inner, _) => Terms::app (Const "f" [], inner))
+    nested (depth, core) = foldList (toList (range (0, depth)), core, \(inner, _) => Terms::app (c "f", inner))
 
     // `(fun x => x) a`, which computes to `a`.
-    redex () = Terms::app (Terms::lam ("x", Sort Zero, BVar 0), Const "a" [])
+    redex () = Terms::app (Terms::lam ("x", Sort Zero, BVar 0), c "a")
 
     (** The kernel's verdict, with a success reduced to `accepted` so a
         failure to render never reads as a pass. *)

@@ -22,18 +22,15 @@ module Controller
     judge ("Other settings…", "Another model or another address.", [])
     ]
 
+    strMem (name, value) = JsonMember name (JsonString value)
+
+    intMem (name, value) = JsonMember name (JsonInt value)
+
     judge (label, detail, settings) =
-        JsonObject [
-        JsonMember "label" (JsonString label),
-        JsonMember "detail" (JsonString detail),
-        JsonMember "settings" (JsonObject settings)
-        ]
+        JsonObject [strMem ("label", label), strMem ("detail", detail), JsonMember "settings" (JsonObject settings)]
 
     // Another provider has other models.
-    setTo provider = [
-    JsonMember "judge.provider" (JsonString provider),
-    JsonMember "judge.model" (JsonString "")
-    ]
+    setTo provider = [strMem ("judge.provider", provider), strMem ("judge.model", "")]
 
     // Which functions the tree can list.
     filters () = [
@@ -42,35 +39,32 @@ module Controller
     listing ("Undecided", "undecided")
     ]
 
-    listing (label, key) = JsonObject [JsonMember "label" (JsonString label), JsonMember "filter" (JsonString key)]
+    listing (label, key) = JsonObject [strMem ("label", label), strMem ("filter", key)]
 
     // --- The state as JSON ---
 
     // Where a finding and its first test are, and the brief about it.
     targetJson (root, judge, f : overwatch_ui::FindingItem) =
         test = match listGet f.neighbors 0
-            Success n => JsonObject [
-            JsonMember "path" (JsonString (Models::joinPath (root, n.testPath))),
-            JsonMember "line" (JsonInt n.testStartLine)
-            ]
+            Success n => JsonObject [strMem ("path", Models::joinPath (root, n.testPath)), intMem ("line", n.testStartLine)]
             Error _ => JsonNull
         JsonObject [
-        JsonMember "id" (JsonString f.id),
-        JsonMember "symbol" (JsonString f.symbol),
-        JsonMember "codePath" (JsonString (Models::joinPath (root, f.path))),
-        JsonMember "codeLine" (JsonInt f.startLine),
+        strMem ("id", f.id),
+        strMem ("symbol", f.symbol),
+        strMem ("codePath", Models::joinPath (root, f.path)),
+        intMem ("codeLine", f.startLine),
         JsonMember "test" test,
-        JsonMember "aiBrief" (JsonString (Words::brief (f, judge)))
+        strMem ("aiBrief", Words::brief (f, judge))
         ]
 
     settingsJson (s : ExtSettingsSig) =
         JsonObject (listConcat [
-        JsonMember "binaryPath" (JsonString s.binaryPath),
+        strMem ("binaryPath", s.binaryPath),
         JsonMember "lsp.enabled" (JsonBool s.lspEnabled)
-        ] (mapList (Models::named s.scan, \n => JsonMember n.name (JsonString n.value))))
+        ] (mapList (Models::named s.scan, \n => strMem (n.name, n.value))))
 
     revisions (store : ExtStore) =
-        JsonObject (mapList (["statusBar", "findingsTree", "engineTree", "lspConfig"], \name => JsonMember name (JsonInt (signalRevisionOf store.frames name))))
+        JsonObject (mapList (["statusBar", "findingsTree", "engineTree", "lspConfig"], \name => intMem (name, signalRevisionOf store.frames name)))
 
     (** Everything the TypeScript side needs, as JSON text. *)
     export encodeState (store : ExtStore) =
@@ -84,15 +78,15 @@ module Controller
         root = store.workspace.workspaceRoot
         bin = ExtSignals::effectiveBinary (store.workspace, store.settings)
         [
-        JsonMember "workspaceRoot" (JsonString root),
-        JsonMember "binaryPath" (JsonString bin),
+        strMem ("workspaceRoot", root),
+        strMem ("binaryPath", bin),
         JsonMember "scanArgs" (texts (Models::scanArgs (root, store.settings.scan, lc.changedFile))),
-        JsonMember "phase" (JsonString lc.phase),
-        JsonMember "errorMessage" (JsonString lc.errorMessage),
-        JsonMember "activeTicket" (JsonInt lc.activeTicket),
-        JsonMember "revision" (JsonInt lc.revision),
-        JsonMember "waiting" (JsonInt (listLength store.waiting.waitingPaths)),
-        JsonMember "mcpServer" (JsonObject [JsonMember "command" (JsonString bin), JsonMember "args" (texts ["mcp", root])])
+        strMem ("phase", lc.phase),
+        strMem ("errorMessage", lc.errorMessage),
+        intMem ("activeTicket", lc.activeTicket),
+        intMem ("revision", lc.revision),
+        intMem ("waiting", listLength store.waiting.waitingPaths),
+        JsonMember "mcpServer" (JsonObject [strMem ("command", bin), JsonMember "args" (texts ["mcp", root])])
         ]
 
     // What the commands about a finding work on.

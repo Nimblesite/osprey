@@ -12,7 +12,13 @@ import proof
 (** Beta, delta and zeta to weak head normal form, and eta in defeq. *)
 module ReduceTests
     closed () = Sort (Succ Zero)
-    f () = Const "f" []
+    c name = Const name []
+    f () = c "f"
+    appC (head, arg) = Terms::app (c head, arg)
+    appCC (head, arg) = appC (head, c arg)
+    expectDefeq (env, left, right, want) = expect (Reduce::defeq (env, left, right), want)
+    expectWhnf (env, term, want) = expect (Terms::equal (Reduce::whnf (env, term), want), true)
+    eqTy (left, right) = Terms::apps (Const "Eq" [Succ Zero], [Sort Zero, left, right])
 
     (** Runs the reduction cases: whnf by beta, delta and zeta, and eta in defeq; the testing built-ins report the TAP lines. *)
     export run () =
@@ -47,16 +53,16 @@ module ReduceTests
         match comparisonEnvironment ()
             Error message => expect (message, "the comparison declarations check")
             Success env =>
-                expect (Reduce::defeq (env, Terms::app (Const "F" [], Const "A" []), Terms::app (Const "F" [], Sort Zero)), true)
-                expect (Reduce::defeq (env, Terms::app (Const "F" [], Const "A" []), Terms::app (Const "F" [], Const "B" [])), false)
-                expect (Reduce::defeq (env, Terms::app (Const "F" [], Const "A" []), Terms::app (Const "G" [], Sort Zero)), false)
-                expect (Reduce::defeq (env, Terms::app (Const "identity" [], Const "A" []), Terms::app (Const "identity" [], Sort Zero)), true)
-                expect (Reduce::defeq (env, Terms::app (Const "identity" [], Const "A" []), Terms::app (Const "identity" [], Const "B" [])), false)
-                expect (Reduce::defeq (env, Terms::app (Const "erase" [], Const "A" []), Terms::app (Const "erase" [], Const "B" [])), true)
-                expect (Reduce::defeq (env, Terms::app (Const "identity" [], Const "A" []), Terms::app (Const "identityAgain" [], Sort Zero)), true)
-                expect (Reduce::defeq (env, Const "identity" [], Terms::app (Const "identity" [], Const "A" [])), false)
-                expect (Terms::equal (Reduce::whnf (env, Terms::app (Const "partialH" [], Const "A" [])), Terms::app (Terms::app (Const "H" [], Sort Zero), Const "A" [])), true)
-                expect (Reduce::defeq (env, Terms::app (Terms::lam ("T", closed (), BVar 0), Const "A" []), Sort Zero), true))
+                expectDefeq (env, appCC ("F", "A"), appC ("F", Sort Zero), true)
+                expectDefeq (env, appCC ("F", "A"), appCC ("F", "B"), false)
+                expectDefeq (env, appCC ("F", "A"), appC ("G", Sort Zero), false)
+                expectDefeq (env, appCC ("identity", "A"), appC ("identity", Sort Zero), true)
+                expectDefeq (env, appCC ("identity", "A"), appCC ("identity", "B"), false)
+                expectDefeq (env, appCC ("erase", "A"), appCC ("erase", "B"), true)
+                expectDefeq (env, appCC ("identity", "A"), appC ("identityAgain", Sort Zero), true)
+                expectDefeq (env, c "identity", appCC ("identity", "A"), false)
+                expectWhnf (env, appCC ("partialH", "A"), Terms::app (appC ("H", Sort Zero), c "A"))
+                expectDefeq (env, Terms::app (Terms::lam ("T", closed (), BVar 0), c "A"), Sort Zero, true))
 
     comparisonEnvironment () = foldList (comparisonDeclarations (), Success(value = Environment::empty ()), comparisonDeclaration)
 
@@ -93,23 +99,23 @@ module ReduceTests
         test ("K reduces an arbitrary equality proof at matching indices", \() =>
             match Checked::exported (Environment::empty (), Fixtures::andSwap ())
                 Success env =>
-                    expect (Terms::equal (Reduce::whnf (env, equalityCase (BVar 1, BVar 1)), BVar 1), true)
+                    expectWhnf (env, equalityCase (BVar 1, BVar 1), BVar 1)
                     expect (isProposition (env, Infer::infer (env, selfContext (), equalityCase (BVar 1, BVar 1))), true)
                 Error message => expect (message, "valid Eq declarations"))
 
         test ("K leaves equality proofs at different indices stuck", \() =>
             match Checked::exported (Environment::empty (), Fixtures::andSwap ())
-                Success env => expect (Terms::equal (Reduce::whnf (env, equalityCase (BVar 2, BVar 1)), equalityCase (BVar 2, BVar 1)), true)
+                Success env => expectWhnf (env, equalityCase (BVar 2, BVar 1), equalityCase (BVar 2, BVar 1))
                 Error message => expect (message, "valid Eq declarations"))
 
         test ("an axiom named Eq recursor cannot trigger K reduction", \() =>
-            expect (Terms::equal (Reduce::whnf (Support::envWithDecl (Decl(name = "Eq.rec", params = [], ty = Sort Zero, body = Axiom)), equalityCase (BVar 1, BVar 1)), equalityCase (BVar 1, BVar 1)), true))
+            expectWhnf (Support::envWithDecl (Decl(name = "Eq.rec", params = [], ty = Sort Zero, body = Axiom)), equalityCase (BVar 1, BVar 1), equalityCase (BVar 1, BVar 1)))
 
     equalityCase (left, right) = Terms::apps (Const "Eq.rec" [Succ Zero, Succ Zero], [Sort Zero, left, equalityMotive left, left, right, BVar 0])
 
-    equalityMotive left = Terms::lam ("q", Sort Zero, Terms::lam ("h", Terms::apps (Const "Eq" [Succ Zero], [Sort Zero, Terms::shift (left, 0, 1), BVar 0]), Sort Zero))
+    equalityMotive left = Terms::lam ("q", Sort Zero, Terms::lam ("h", eqTy (Terms::shift (left, 0, 1), BVar 0), Sort Zero))
 
-    selfContext () = [Binder(name = "h", ty = Terms::apps (Const "Eq" [Succ Zero], [Sort Zero, BVar 0, BVar 0])), Binder(name = "p", ty = Sort Zero)]
+    selfContext () = [Binder(name = "h", ty = eqTy (BVar 0, BVar 0)), Binder(name = "p", ty = Sort Zero)]
 
     isProposition (env, result) = match result
         Success ty => Terms::equal (Reduce::whnf (env, ty), Sort Zero)
