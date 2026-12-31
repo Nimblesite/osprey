@@ -1,6 +1,7 @@
 // The Module Explorer's Dependencies rows [EDITOR-MODULE-EXPLORER]: the package client's
 // `tree --graph` answer, parsed and shown as rows under a project.
 import type { Loaded, ModuleNode } from "./module-explorer";
+import type { FrontendRunner } from "./package-commands";
 
 const NO_LOCK_CODE = "tree.no-lock";
 
@@ -109,4 +110,19 @@ export function dependencyNodes(
   return states.length || direct.length
     ? [...states, ...direct]
     : [stateNode(self, "none", "No dependencies", "The package client reports none.", "info")];
+}
+
+/** The locked graph with its verification findings, through the package client. */
+export function clientPackageGraph(frontend: FrontendRunner): (root: string) => Promise<Loaded<PackageGraph>> {
+  return async (root) => {
+    try {
+      const report = await frontend.run("--json tree --graph --project .", root);
+      const line = report.lines.length === 1 ? report.lines[0] : undefined;
+      const graph = report.status === 0 && line !== undefined ? parsePackageGraph(line) : undefined;
+      const reason = report.lines.join("; ") || `status ${report.status}`;
+      return graph ? { ok: graph } : { error: `The package client could not read this project (${reason}).` };
+    } catch (error) {
+      return { error: error instanceof Error ? error.message : String(error) };
+    }
+  };
 }

@@ -8,6 +8,11 @@ import * as fs from "fs";
 import * as path from "path";
 import { commands, ExtensionContext, Range, Uri, ViewColumn, window, workspace } from "vscode";
 import { shipwrightPlatform } from "./client-config";
+import {
+  missingPackageClientMessage,
+  resolvePackageClient,
+  type ExecutableLookupHost,
+} from "./executable-lookup";
 import { logPackageRegistry, registryFor } from "./local-registry";
 import { describeProject, workspaceProjects } from "./module-projects";
 import { registryUrl } from "./package-api";
@@ -18,10 +23,6 @@ export const PACKAGE_WORKSPACE_COMMAND = "osprey.packages.open";
 const PANEL_TITLE = "Osprey Packages";
 const VIEW_ID = "osprey.packages";
 const WASM_NAME = "package-workspace.wasm";
-
-function executableName(name: string): string {
-  return process.platform === "win32" ? `${name}.exe` : name;
-}
 
 /** The nearest project (a folder with osprey.toml) at or above `resource`, or else its workspace folder. */
 function projectAt(resource: Uri, folder: Uri): Uri {
@@ -87,8 +88,24 @@ function applicationPath(context: ExtensionContext): string {
   return found;
 }
 
-function packageExecutable(context: Pick<ExtensionContext, "extensionPath">): string {
-  return path.join(context.extensionPath, "bin", shipwrightPlatform(), executableName("osprey-pkg"));
+function packageClient(
+  context: Pick<ExtensionContext, "extensionPath">,
+  lookup?: ExecutableLookupHost,
+) {
+  return resolvePackageClient({ extensionPath: context.extensionPath }, lookup);
+}
+
+async function openWorkspaceDocument(uri: string, line: number, column: number): Promise<unknown> {
+  const document = await workspace.openTextDocument(Uri.parse(uri));
+  const selection = new Range(line - 1, column - 1, line - 1, column - 1);
+  await window.showTextDocument(document, { preview: true, viewColumn: ViewColumn.Beside, selection });
+  return { opened: true, uri };
+}
+
+async function revealPackageView(view: string): Promise<unknown> {
+  if (view !== VIEW_ID) throw new Error(`Unknown Osprey view: ${view}`);
+  await commands.executeCommand(PACKAGE_WORKSPACE_COMMAND);
+  return { revealed: true };
 }
 
 function workspaceSnapshot(): unknown {
@@ -109,26 +126,19 @@ function readConfiguration(section: string, workspaceUri: string): unknown {
   return { section, values };
 }
 
-export function hostBridge(context: Pick<ExtensionContext, "extensionPath">): CapabilityHost {
+export function hostBridge(context: Pick<ExtensionContext, "extensionPath">, lookup?: ExecutableLookupHost): CapabilityHost {
+  const missing = () => `The Osprey package executable is not bundled or configured. ${missingPackageClientMessage("osprey-pkg", packageClient(context, lookup).searched)}`;
   return {
     get trusted() { return workspace.isTrusted; },
     get workspaceFolders() { return (workspace.workspaceFolders ?? []).map((folder) => folder.uri.fsPath); },
-    configuredExecutable: workspace.getConfiguration("osprey").get<string>("packages.frontendPath", ""),
-    bundledExecutable: packageExecutable(context),
+    get configuredExecutable() { return workspace.getConfiguration("osprey").get<string>("packages.frontendPath", ""); },
+    get bundledExecutable() { return packageClient(context, lookup).executable ?? ""; },
+    get missingExecutableMessage() { return missing(); },
     dirtyFiles: () => workspace.textDocuments.filter((document) => document.isDirty).map((document) => document.fileName),
     workspaceSnapshot,
-    openDocument: async (uri, line, column) => {
-      const document = await workspace.openTextDocument(Uri.parse(uri));
-      const selection = new Range(line - 1, column - 1, line - 1, column - 1);
-      await window.showTextDocument(document, { preview: true, viewColumn: ViewColumn.Beside, selection });
-      return { opened: true, uri };
-    },
+    openDocument: openWorkspaceDocument,
     readConfiguration,
-    revealView: async (view) => {
-      if (view !== VIEW_ID) throw new Error(`Unknown Osprey view: ${view}`);
-      await commands.executeCommand(PACKAGE_WORKSPACE_COMMAND);
-      return { revealed: true };
-    },
+    revealView: revealPackageView,
     log: logPackageRegistry,
   };
 }
