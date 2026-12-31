@@ -64,23 +64,25 @@ module Knobs
     count (name, least, greatest, at, to, does) =
         Knob(name = name, least = toFloat least, greatest = toFloat greatest, whole = true, does = does, at = \v => toFloat (at v), to = \(v, x) => to (v, floatToInt x ?: 0))
 
+    mostCount (name, least, at, to, does) = count (name, least, MOST, at, to, does)
+
     knobs () = [
     Knob(name = "nearest.closeness", least = 0.0, greatest = 1.0, whole = false, does = "How close a test has to be to a function to count for it, as the cosine between the two vectors", at = \v => v.closeness, to = \(v, x) => v(closeness = x)),
     count ("nearest.max_tests", 1, 1000, \v => v.maxTests, \(v, n) => v(maxTests = n), "The most tests that count for a function. Where more are close enough, the nearest ones do"),
-    count ("embed.bytes", 100, MOST, \v => v.embedBytes, \(v, n) => v(embedBytes = n), "How much the embedding model reads of a function or a test"),
+    mostCount ("embed.bytes", 100, \v => v.embedBytes, \(v, n) => v(embedBytes = n), "How much the embedding model reads of a function or a test"),
     count ("embed.batch", 1, 1000, \v => v.embedBatch, \(v, n) => v(embedBatch = n), "How many texts it gets at a time"),
     count ("embed.timeout", 1, 3600, \v => v.embedSeconds, \(v, n) => v(embedSeconds = n), "How many seconds it may take for them"),
-    count ("beside.bytes", 0, MOST, \v => v.besideBytes, \(v, n) => v(besideBytes = n), "How much is kept of the constants and tables that a function or a test names"),
+    mostCount ("beside.bytes", 0, \v => v.besideBytes, \(v, n) => v(besideBytes = n), "How much is kept of the constants and tables that a function or a test names"),
     count ("beside.levels", 0, 10, \v => v.besideLevels, \(v, n) => v(besideLevels = n), "How often that goes on to what these name in turn"),
-    count ("judge.bytes", 100, MOST, \v => v.judgeBytes, \(v, n) => v(judgeBytes = n), "How much the judge reads of a function, and of its tests together"),
-    count ("judge.max_calls", 0, MOST, \v => v.judgeCalls, \(v, n) => v(judgeCalls = n), "The most questions to the judge in one scan"),
-    count ("judge.max_failures", 1, MOST, \v => v.judgeFailures, \(v, n) => v(judgeFailures = n), "After how many failed questions a scan goes on without the judge"),
+    mostCount ("judge.bytes", 100, \v => v.judgeBytes, \(v, n) => v(judgeBytes = n), "How much the judge reads of a function, and of its tests together"),
+    mostCount ("judge.max_calls", 0, \v => v.judgeCalls, \(v, n) => v(judgeCalls = n), "The most questions to the judge in one scan"),
+    mostCount ("judge.max_failures", 1, \v => v.judgeFailures, \(v, n) => v(judgeFailures = n), "After how many failed questions a scan goes on without the judge"),
     count ("judge.timeout", 1, 3600, \v => v.judgeSeconds, \(v, n) => v(judgeSeconds = n), "How many seconds the judge may take for one answer"),
     count ("report.tests", 1, 50, \v => v.reportTests, \(v, n) => v(reportTests = n), "How many tests a report names beside a function"),
-    count ("report.texts", 1, MOST, \v => v.reportTexts, \(v, n) => v(reportTexts = n), "How many of its texts a report quotes"),
-    count ("report.letters", 1, MOST, \v => v.reportLetters, \(v, n) => v(reportLetters = n), "How much of each text it quotes"),
-    count ("mcp.max_findings", 0, MOST, \v => v.agentFindings, \(v, n) => v(agentFindings = n), "The most functions of a kind that an agent gets from one scan"),
-    count ("lsp.max_units", 0, MOST, \v => v.editorUnits, \(v, n) => v(editorUnits = n), "How many functions and tests are embedded while an editor waits. A scan does the rest")
+    mostCount ("report.texts", 1, \v => v.reportTexts, \(v, n) => v(reportTexts = n), "How many of its texts a report quotes"),
+    mostCount ("report.letters", 1, \v => v.reportLetters, \(v, n) => v(reportLetters = n), "How much of each text it quotes"),
+    mostCount ("mcp.max_findings", 0, \v => v.agentFindings, \(v, n) => v(agentFindings = n), "The most functions of a kind that an agent gets from one scan"),
+    mostCount ("lsp.max_units", 0, \v => v.editorUnits, \(v, n) => v(editorUnits = n), "How many functions and tests are embedded while an editor waits. A scan does the rest")
     ]
 
     (** How many tokens a model has to read for the longest question to the
@@ -138,17 +140,12 @@ module Knobs
         [] => Error(message = "there is no such setting")
         [k, ..._] => match parseFloat text
             Error _ => Error(message = "takes ${range k}, not `${text}`")
-            Success x => match x >= k.least && x <= k.greatest && (!k.whole || toFloat (floatToInt x ?: -1) == x)
-                false => Error(message = "takes ${range k}, not `${text}`")
-                true => Success(value = k.to (values, x))
+            Success x => if x >= k.least && x <= k.greatest && (!k.whole || toFloat (floatToInt x ?: -1) == x) => Success(value = k.to (values, x))
+                else Error(message = "takes ${range k}, not `${text}`")
 
-    range (k) = match k.whole
-        true => "a whole number from ${shown (k, k.least)} to ${shown (k, k.greatest)}"
-        false => "a number from ${shown (k, k.least)} to ${shown (k, k.greatest)}"
+    range (k) = "${if k.whole => "a whole number" else "a number"} from ${shown (k, k.least)} to ${shown (k, k.greatest)}"
 
-    shown (k : Knob, x) = match k.whole
-        true => toString (floatToInt x ?: 0)
-        false => toString x
+    shown (k : Knob, x) = if k.whole => toString (floatToInt x ?: 0) else toString x
 
     // --- Telling ---
 

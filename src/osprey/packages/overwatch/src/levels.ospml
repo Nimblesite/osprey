@@ -73,9 +73,7 @@ module Levels
 
     sharedLevel (m, l, name) = match mapGet (l.shared, name)
         Error _ => m
-        Success b => match holdsGuard (l, b.from, b.to)
-            true => mapSet (m, name, found)
-            false => m
+        Success b => if holdsGuard (l, b.from, b.to) => mapSet (m, name, found) else m
 
     // One pass over all that gives a name its value, in order.
     learn (l, binders) =
@@ -84,23 +82,16 @@ module Levels
 
     learnBinder (l, b : Binders::Binder) =
         assigned = isAssign (l.file, satSub (b.from, 1))
-        end = match assigned
-            true => valueEnd (l, b.from)
-            false => b.to
+        end = if assigned => valueEnd (l, b.from) else b.to
         level = levelAt (l, b.at, b.from, end)
-        match assigned || level < given
-            true => learnName (l, b.name, level)
-            // What a loop over the input meets is a part of it.
-            false => learnName (l, b.name, worked)
+        learnName (l, b.name, if assigned || level < given => level else worked)
 
     isAssign (f, i) = Source::sym (f, i) == "=" || Source::sym (f, i) == ":="
 
     // A name keeps the most it was ever given, and `found` over `fixed`.
     learnName (l : Look, name, level) =
         old = mapGet (l.levels, name) ?: level
-        most = match max (old, level) < given
-            true => min (old, level)
-            false => max (old, level)
+        most = if max (old, level) < given => min (old, level) else max (old, level)
         l(levels = mapSet (l.levels, name, most))
 
     learnMark (l, i) = match Source::sym (l.file, i)
@@ -120,27 +111,19 @@ module Levels
         open = Source::mate (f, prev)
         level = levelAt (l, eq, satAdd (eq, 1), valueEnd (l, satAdd (eq, 1)))
         isElement = Source::sym (f, prev) == "]" && isName (f, satSub (open, 1)) && !(Source::tok (f, open)).first
-        match open >= 0 && open < prev
-            false => beside (l, prev, level)
-            true => match isElement
-                true => grown (l, satSub (open, 1), level)
-                false => fold (range (open, prev), l, \(acc, i) => learnWord (acc, i, level))
+        if !(open >= 0 && open < prev) => beside (l, prev, level)
+        else if isElement => grown (l, satSub (open, 1), level)
+        else fold (range (open, prev), l, \(acc, i) => learnWord (acc, i, level))
 
     isName (f, i) = Source::isWord (f, i) && !Flows::isReserved (Source::sym (f, i))
 
-    learnWord (l, i, level) = match Source::isWord (l.file, i)
-        true => learnName (l, Source::sym (l.file, i), level)
-        false => l
+    learnWord (l, i, level) = if Source::isWord (l.file, i) => learnName (l, Source::sym (l.file, i), level) else l
 
     // The names before the last one of `a, b := v`.
-    beside (l, at, level) = match Source::prev (l.file, at) == "," && Source::isWord (l.file, satSub (at, 2))
-        true => beside (learnWord (l, satSub (at, 2), level), satSub (at, 2), level)
-        false => l
+    beside (l, at, level) = if Source::prev (l.file, at) == "," && Source::isWord (l.file, satSub (at, 2)) => beside (learnWord (l, satSub (at, 2), level), satSub (at, 2), level) else l
 
     // The name at `at` takes in a value of this level.
-    grown (l, at, level) = match level >= given && Source::isWord (l.file, at)
-        true => learnName (l, Source::sym (l.file, at), worked)
-        false => l
+    grown (l, at, level) = if level >= given && Source::isWord (l.file, at) => learnName (l, Source::sym (l.file, at), worked) else l
 
     // `out.push (v)` as a statement of its own lets `out` grow.
     changed (l, dot) =
@@ -148,9 +131,7 @@ module Levels
         at = satSub (dot, 1)
         open = satAdd (dot, 2)
         isStatement = (Source::tok (f, at)).first && Source::isWord (f, at) && Source::sym (f, open) == "("
-        match isStatement && !mapContains (l.levels, Source::sym (f, at)) || isStatement && (mapGet (l.levels, Source::sym (f, at)) ?: given) == fixed
-            true => grown (l, at, levelAt (l, at, satAdd (open, 1), Source::mate (f, open)))
-            false => l
+        if isStatement && !mapContains (l.levels, Source::sym (f, at)) || isStatement && (mapGet (l.levels, Source::sym (f, at)) ?: given) == fixed => grown (l, at, levelAt (l, at, satAdd (open, 1), Source::mate (f, open))) else l
 
     // `other => …` and `other when … => …` stand for whatever the match is
     // about.
@@ -160,9 +141,7 @@ module Levels
         at = Source::skipMark (f, start, "case")
         name = Source::sym (f, at)
         isWhole = satAdd (at, 1) == arrow || listContains (["when", "if"], Source::next (f, at))
-        match Branches::isArm (f, l.lang, l.from, arrow) && isWhole && isName (f, at) && !isCapital name && !Branches::isFixed name
-            true => learnName (l, name, min (headLevel (l, at), given))
-            false => l
+        if Branches::isArm (f, l.lang, l.from, arrow) && isWhole && isName (f, at) && !isCapital name && !Branches::isFixed name => learnName (l, name, min (headLevel (l, at), given)) else l
 
     // The level of what the match around the arm at `i` looks at. F#'s
     // `function | … -> …` looks at an argument without a name.
@@ -170,20 +149,14 @@ module Levels
         head = Branches::headOf (l.file, i)
         tally = tallyIn (l, head.from, head.to)
         isUnnamed = Branches::markOr (l.file, "function", head.from, head.to) < head.to
-        match holdsFound (l, head.from, head.to)
-            true => found
-            false => match isUnnamed
-                true => given
-                false => tally.top
+        if holdsFound (l, head.from, head.to) => found else if isUnnamed => given else tally.top
 
     // Where the value from `from` on ends. In a header it ends at the block.
     valueEnd (l, from) =
         f = l.file
         line = Source::lineStart (f, from)
         end = min (l.to, Source::statementEnd (f, from, (Source::tok (f, line)).col))
-        match listContains (HEADERS, Source::sym (f, line))
-            true => Branches::markOr (f, "{", from, end)
-            false => end
+        if listContains (HEADERS, Source::sym (f, line)) => Branches::markOr (f, "{", from, end) else end
 
     // --- What the function answers with ---
 
@@ -199,9 +172,7 @@ module Levels
         "->" => addArm (acc, l, i)
         _ => acc
 
-    addArm (acc, l, i) = match Branches::isArm (l.file, l.lang, l.from, i)
-        true => listConcat (acc, answersAfter (l, i))
-        false => acc
+    addArm (acc, l, i) = if Branches::isArm (l.file, l.lang, l.from, i) => listConcat (acc, answersAfter (l, i)) else acc
 
     // An answer of several values, such as Go's with its error, is its first.
     answersAfter (l, i) =
@@ -220,9 +191,8 @@ module Levels
         _ => writtenAnswers (l, l.from)
 
     // `=> value` after the parameters, and Kotlin's `= value`.
-    writtenAnswers (l, i) = match i >= l.to
-        true => []
-        false => match Source::sym (l.file, i)
+    writtenAnswers (l, i) = if i >= l.to => []
+        else match Source::sym (l.file, i)
             "{" => []
             "=>" => choices (l, satAdd (i, 1), l.to)
             "=" => choices (l, satAdd (i, 1), l.to)
@@ -231,30 +201,23 @@ module Levels
     // The last statement of a body written as lines.
     lastAnswers (l, i) =
         end = Source::statementEnd (l.file, i, (Source::tok (l.file, Source::lineStart (l.file, i))).col)
-        match end > i && end < l.to
-            true => lastAnswers (l, end)
-            false => choices (l, i, l.to)
+        if end > i && end < l.to => lastAnswers (l, end) else choices (l, i, l.to)
 
     // What a Rust block gives: the expression after its last statement.
     tailAnswers (l, open) =
         end = Source::mate (l.file, open)
-        match end > open && Source::prev (l.file, end) != ";"
-            true => choices (l, tailStart (l.file, satSub (end, 1), open), end)
-            false => []
+        if end > open && Source::prev (l.file, end) != ";" => choices (l, tailStart (l.file, satSub (end, 1), open), end) else []
 
     tailStart (f, i, open) =
         at = max (satAdd (Source::before (f, i), 1), satAdd (open, 1))
         prev = Source::prev (f, at)
-        match satSub (at, 1) <= open || prev == ";" || (prev == "}" && (Source::tok (f, at)).first)
-            true => at
-            false => tailStart (f, satSub (at, 1), open)
+        if satSub (at, 1) <= open || prev == ";" || (prev == "}" && (Source::tok (f, at)).first) => at else tailStart (f, satSub (at, 1), open)
 
     isBlock (l, from) = Source::sym (l.file, from) == "{" && listContains (BLOCK_VALUES, l.lang)
 
     (** The tokens of the constants in the answer `a`. *)
-    export constantsIn (l, a : Tables::Item) = match isBlock (l, a.from)
-        true => foldList (tailAnswers (l, a.from), [], \(acc, inner) => listConcat (acc, constantsIn (l, inner)))
-        false => filterList (toList (range (a.from, a.to)), \i => Source::isLiteral (l.file, i))
+    export constantsIn (l, a : Tables::Item) = if isBlock (l, a.from) => foldList (tailAnswers (l, a.from), [], \(acc, inner) => listConcat (acc, constantsIn (l, inner)))
+        else filterList (toList (range (a.from, a.to)), \i => Source::isLiteral (l.file, i))
 
     // --- The level of a value ---
 
@@ -262,9 +225,7 @@ module Levels
     // text leads there, or when it is nothing but looked up.
     levelAt (l, at, from, to) =
         level = value (l, from, to)
-        match isKnown (l, at) || (level < given && holdsFound (l, from, to))
-            true => found
-            false => level
+        if isKnown (l, at) || (level < given && holdsFound (l, from, to)) => found else level
 
     isKnown (l : Look, i) = foldList (l.known, false, \(hit, k) => hit || (i >= k.from && i < k.to))
 
@@ -285,31 +246,20 @@ module Levels
     choices (l, from, to) =
         f = l.file
         at = pastLeads (f, from, to)
-        match at < to && Source::sym (f, at) == "(" && Source::past (f, at) == to
-            true => choices (l, satAdd (at, 1), satSub (to, 1))
-            false => choose (l, at, at, to, [])
+        if at < to && Source::sym (f, at) == "(" && Source::past (f, at) == to => choices (l, satAdd (at, 1), satSub (to, 1)) else choose (l, at, at, to, [])
 
-    pastLeads (f, i, to) = match i < to && listContains (LEADS, Source::sym (f, i))
-        true => pastLeads (f, satAdd (i, 1), to)
-        false => i
+    pastLeads (f, i, to) = if i < to && listContains (LEADS, Source::sym (f, i)) => pastLeads (f, satAdd (i, 1), to) else i
 
     // Walks over an expression. `start` is where the current choice began.
     choose (l, start, i, to, acc) =
         here = Source::sym (l.file, i)
-        match i >= to
-            true => addChoice (acc, start, to)
-            false => match listContains (CHOICES, here)
-                true => choose (l, satAdd (i, 1), satAdd (i, 1), to, addChoice (acc, start, i))
-                false => match here == "if" || here == "elif"
-                    true => skipQuestion (l, i, to, addChoice (acc, start, i))
-                    false => match here == "?" && Branches::hasTernary l.lang
-                        // What stood before the mark was the question.
-                        true => choose (l, satAdd (i, 1), satAdd (i, 1), to, acc)
-                        false => choose (l, start, Source::past (l.file, i), to, acc)
+        if i >= to => addChoice (acc, start, to)
+        else if listContains (CHOICES, here) => choose (l, satAdd (i, 1), satAdd (i, 1), to, addChoice (acc, start, i))
+        else if here == "if" || here == "elif" => skipQuestion (l, i, to, addChoice (acc, start, i))
+        else if here == "?" && Branches::hasTernary l.lang => choose (l, satAdd (i, 1), satAdd (i, 1), to, acc)
+        else choose (l, start, Source::past (l.file, i), to, acc)
 
-    addChoice (acc, from, to) = match from < to
-        true => listAppend (acc, Tables::Item(from = from, to = to))
-        false => acc
+    addChoice (acc, from, to) = if from < to => listAppend (acc, Tables::Item(from = from, to = to)) else acc
 
     // Goes on after the question of the `if` at `i`.
     skipQuestion (l, i, to, acc) =
@@ -326,20 +276,17 @@ module Levels
         f = l.file
         head = Source::sym (f, from)
         fails = listContains (FAILURES, head) || listContains (BLOCKS, head)
-        match from >= to || fails || isKnown (l, from)
-            true => fixed
-            false => match holdsFound (l, from, to)
-                true => defaultLevel (l, from, to)
-                false => plainLevel (l, from, to)
+        if from >= to || fails || isKnown (l, from) => fixed
+        else if holdsFound (l, from, to) => defaultLevel (l, from, to)
+        else plainLevel (l, from, to)
 
     // What a look-up gives for a text it does not find.
     defaultLevel (l, from, to) =
         spans = Branches::defaults (l.file, from, to, \(a, b) => hasFound (l, a, b), \(a, b) => value (l, a, b) == given)
         foldList (spans, fixed, \(m, s) => max (m, value (l, s.from, s.to)))
 
-    plainLevel (l, from, to) = match isBlock (l, from)
-        true => highest (l, tailAnswers (l, from))
-        false => match fieldsAt (l, from, to)
+    plainLevel (l, from, to) = if isBlock (l, from) => highest (l, tailAnswers (l, from))
+        else match fieldsAt (l, from, to)
             -1 => weigh (tallyIn (l, from, to))
             open => value (l, satAdd (open, 1), Source::mate (l.file, open))
 
@@ -350,20 +297,14 @@ module Levels
         open = Source::mate (f, satSub (to, 1))
         name = Source::prev (f, open)
         isType = isCapital name && (Source::sym (f, open) == "{" || Source::sym (f, from) == "new" || !listContains (CAPITAL_CALLS, l.lang))
-        match open >= from && open < to
-            false => -1
-            true => match open == from || (isType && isPath (f, from, open))
-                true => open
-                false => -1
+        if open >= from && open < to && (open == from || (isType && isPath (f, from, open))) => open else -1
 
     isCapital name =
         first = take (name, 1)
         !isEmpty name && toLowerCase first != first
 
     // Nothing but names and what joins them.
-    isPath (f, i, to) = match i >= to
-        true => true
-        false => (Source::isWord (f, i) || listContains ([".", "::"], Source::sym (f, i))) && isPath (f, satAdd (i, 1), to)
+    isPath (f, i, to) = i >= to || ((Source::isWord (f, i) || listContains ([".", "::"], Source::sym (f, i))) && isPath (f, satAdd (i, 1), to))
 
     // --- What a value is made of ---
 
@@ -382,11 +323,9 @@ module Levels
 
     // Words around the input make a message of it, not an answer. One name of
     // something else may be a locale, which only says how to tidy.
-    weigh (t : Tally) = match t.names > 0
-        false => fixed
-        true => match t.calls || (!t.phrase && (satAdd (t.names, t.constants) > 1 || t.foreign > 1))
-            true => 2
-            false => t.top
+    weigh (t : Tally) = if t.names <= 0 => fixed
+        else if t.calls || (!t.phrase && (satAdd (t.names, t.constants) > 1 || t.foreign > 1)) => 2
+        else t.top
 
     tallyIn (l, from, to) =
         fold (range (from, to), Tally(names = 0, top = fixed, constants = 0, foreign = 0, phrase = false, calls = false), \(t, i) => tallyAt (t, l, i, to))
@@ -397,13 +336,9 @@ module Levels
             Lexer::Mark => t
             Lexer::Number => t(constants = satAdd (t.constants, 1))
             Lexer::Word => tallyWord (t, l, i, to)
-            Lexer::Text => match isPhrase k.text
-                true => t(phrase = true)
-                false => t(constants = satAdd (t.constants, 1))
+            Lexer::Text => if isPhrase k.text => t(phrase = true) else t(constants = satAdd (t.constants, 1))
             // A text with a hole, or else a pattern.
-            Lexer::Dynamic => match Source::next (l.file, i) == "{"
-                true => t(phrase = true)
-                false => t(constants = satAdd (t.constants, 1))
+            Lexer::Dynamic => if Source::next (l.file, i) == "{" => t(phrase = true) else t(constants = satAdd (t.constants, 1))
 
     // Words with a space between them.
     isPhrase text = contains (text, " ") && toUpperCase text != toLowerCase text
@@ -412,20 +347,15 @@ module Levels
         f = l.file
         name = Source::sym (f, i)
         level = mapGet (l.levels, name) ?: fixed
-        match isCalled (l, i)
-            true => t(calls = t.calls || mapContains (l.calls, name))
-            false => match isMember (f, i) || isLabel (f, i, to) || isOwner (l, i, level)
-                true => t
-                false => match level < given
-                    true => t(foreign = satAdd (t.foreign, foreignAt (f, i)))
-                    false => t(names = satAdd (t.names, 1), top = max (t.top, level))
+        if isCalled (l, i) => t(calls = t.calls || mapContains (l.calls, name))
+        else if isMember (f, i) || isLabel (f, i, to) || isOwner (l, i, level) => t
+        else if level < given => t(foreign = satAdd (t.foreign, foreignAt (f, i)))
+        else t(names = satAdd (t.names, 1), top = max (t.top, level))
 
     // 1 for a name among the arguments of a call.
     foreignAt (f, i) =
         open = Source::around (f, i)
-        match Source::sym (f, open) == "(" && Source::isWord (f, satSub (open, 1)) && !Flows::isReserved (Source::sym (f, i))
-            true => 1
-            false => 0
+        if Source::sym (f, open) == "(" && Source::isWord (f, satSub (open, 1)) && !Flows::isReserved (Source::sym (f, i)) => 1 else 0
 
     isMember (f, i) = listContains ([".", "?.", "::"], Source::prev (f, i))
 
@@ -462,8 +392,4 @@ module Levels
         leads to one. *)
     export holdsFound (l, from, to) = holdsGuard (l, from, to) || hasFound (l, from, to)
 
-    hasFound (l : Look, i, to) = match i >= to
-        true => false
-        false => match mapGet (l.levels, Source::sym (l.file, i)) ?: fixed
-            -1 => true
-            _ => hasFound (l, satAdd (i, 1), to)
+    hasFound (l : Look, i, to) = i < to && ((mapGet (l.levels, Source::sym (l.file, i)) ?: fixed) == -1 || hasFound (l, satAdd (i, 1), to))

@@ -130,9 +130,7 @@ module Guards
         plain = !listContains ([".", "::"], Source::prev (f, i)) || isUpper (Source::sym (f, i))
         match boundTo (scope, Source::sym (f, i), from, i)
             Error _ => []
-            Success b => match plain && b.at != i && isOneLiteral (f, b)
-                true => literalGuard (scope, i, Tables::literalIn (f, b.from, b.to))
-                false => []
+            Success b => if plain && b.at != i && isOneLiteral (f, b) => literalGuard (scope, i, Tables::literalIn (f, b.from, b.to)) else []
 
     isUpper name = toUpperCase name == name
 
@@ -160,13 +158,9 @@ module Guards
         prev = Source::prev (f, i)
         isMacro = Source::behind (f, i, 2) == "!" && Source::isWord (f, satSub (i, 3))
         wrapped = !isMacro && prev == "(" && Source::next (f, i) == ")" && !Source::isWord (f, satSub (i, 2))
-        match wrapped || prev == "&" || (prev == "-" && isNegative (f, i))
-            true => operandStart (f, satSub (i, 1))
-            false => i
+        if wrapped || prev == "&" || (prev == "-" && isNegative (f, i)) => operandStart (f, satSub (i, 1)) else i
 
-    operandEnd (f, i, start) = match Source::mate (f, start) > i
-        true => Source::past (f, start)
-        false => satAdd (i, 1)
+    operandEnd (f, i, start) = if Source::mate (f, start) > i => Source::past (f, start) else satAdd (i, 1)
 
     isCompared (f, lang, start, end) =
         left = Source::prev (f, start)
@@ -181,20 +175,15 @@ module Guards
     givesValue (f, i, depth) =
         t = Source::tok (f, i)
         here = Source::sym (f, i)
-        match i < 0 || t.depth < depth || here == ";" || here == ","
-            true => holdsFields (f, i, depth)
-            false => match listContains (BEFORE_COMPARISON, here)
-                true => false
-                false => match t.first || listContains (["let", "and", "member", "use"], here)
-                    true => holdsFields (f, i, depth) || listContains (["let", "and", "member", "use", "static", "override", "default", "abstract", "type", "module"], here)
-                    false => givesValue (f, Source::before (f, i), depth)
+        if i < 0 || t.depth < depth || here == ";" || here == "," => holdsFields (f, i, depth)
+        else if listContains (BEFORE_COMPARISON, here) => false
+        else if t.first || listContains (["let", "and", "member", "use"], here) => holdsFields (f, i, depth) || listContains (["let", "and", "member", "use", "static", "override", "default", "abstract", "type", "module"], here)
+        else givesValue (f, Source::before (f, i), depth)
 
     // True in `{ Name = "a" }` and in `Boat(Name = "a")`, where the parenthesis
     // touches the name before it.
     holdsFields (f, i, depth) =
-        open = match (Source::tok (f, i)).depth < depth
-            true => i
-            false => Source::around (f, i)
+        open = if (Source::tok (f, i)).depth < depth => i else Source::around (f, i)
         name = Source::tok (f, satSub (open, 1))
         touches = Source::isWord (f, satSub (open, 1)) && satAdd (name.col, byteLength name.text) == (Source::tok (f, open)).col
         Source::sym (f, open) == "{" || (Source::sym (f, open) == "(" && touches)
@@ -213,33 +202,24 @@ module Guards
         // A question in Rust: `if matches! (name, "a" | "b")`.
         joins = !listContains (["javascript", "typescript", "php"], lang) && isAlternative (f, start, end)
         isField = hasArms && open >= 0 && Source::prev (f, start) == ":"
-        last = match lang == "kotlin" || lang == "php"
-            true => max (end, satAdd (pastLabels (f, start), 1))
-            false => end
+        last = if lang == "kotlin" || lang == "php" => max (end, satAdd (pastLabels (f, start), 1)) else end
         inCase (f, start, 0) || joins || (hasArms && opensArm (f, start, last, 0)) || (isField && opensRecord (f, open))
 
     // After `when` or `if` an arm asks about what it matched, and after `in` it
     // looks into a table: `x when x.EndsWith ("a") ->`, `in listOf ("a") ->`.
     inQuestion (f, i, steps) =
         here = Source::sym (f, i)
-        match steps > Knobs::PATTERN_TOKENS || i < 0 || listContains (["|", "=>", "->", "{", ";", "case"], here)
-            true => false
-            false => match listContains (["when", "if", "where", "in"], here)
-                true => true
-                false => match (Source::tok (f, i)).first
-                    true => false
-                    false => inQuestion (f, beforeArgument (f, i), satAdd (steps, 1))
+        if steps > Knobs::PATTERN_TOKENS || i < 0 || listContains (["|", "=>", "->", "{", ";", "case"], here) => false
+        else if listContains (["when", "if", "where", "in"], here) => true
+        else if (Source::tok (f, i)).first => false
+        else inQuestion (f, beforeArgument (f, i), satAdd (steps, 1))
 
     // Index of the token before `i`; from a comma, the bracket around it.
-    beforeArgument (f, i) = match Source::prev (f, i) == ","
-        true => Source::around (f, i)
-        false => Source::before (f, i)
+    beforeArgument (f, i) = if Source::prev (f, i) == "," => Source::around (f, i) else Source::before (f, i)
 
     (** The last of the literals that commas join to the one at `i`, as in
         `case "a", "b":` and `"a", "b" -> …`. *)
-    export pastLabels (f, i) = match Source::next (f, i) == "," && Source::isLiteral (f, satAdd (i, 2))
-        true => pastLabels (f, satAdd (i, 2))
-        false => i
+    export pastLabels (f, i) = if Source::next (f, i) == "," && Source::isLiteral (f, satAdd (i, 2)) => pastLabels (f, satAdd (i, 2)) else i
 
     // `case {"kind": "a"}:` and `Token { kind: "a" } =>` match a field.
     opensRecord (f, open) =
@@ -257,22 +237,16 @@ module Guards
             "|" => labelBefore (f, prev, steps)
             "||" => labelBefore (f, prev, steps)
             "or" => labelBefore (f, prev, steps)
-            _ => match opensPattern (f, prev) && steps < Knobs::PATTERN_TOKENS
-                true => inCase (f, patternStart (f, prev), satAdd (steps, 1))
-                false => false
+            _ => opensPattern (f, prev) && steps < Knobs::PATTERN_TOKENS && inCase (f, patternStart (f, prev), satAdd (steps, 1))
 
     labelBefore (f, sep, steps) =
         at = satSub (sep, 1)
-        match (Source::isLiteral (f, at) || Source::isWord (f, at)) && steps < Knobs::LABEL_STEPS
-            true => inCase (f, at, satAdd (steps, 1))
-            false => false
+        (Source::isLiteral (f, at) || Source::isWord (f, at)) && steps < Knobs::LABEL_STEPS && inCase (f, at, satAdd (steps, 1))
 
     // `Some(`, `(` and `[` can start a pattern around the literal.
     opensPattern (f, i) = Source::mate (f, i) > i
 
-    patternStart (f, open) = match Source::isWord (f, satSub (open, 1)) && Source::prev (f, open) != "case"
-        true => satSub (open, 1)
-        false => open
+    patternStart (f, open) = if Source::isWord (f, satSub (open, 1)) && Source::prev (f, open) != "case" => satSub (open, 1) else open
 
     // `"a" | "b"`: strings are joined by `|` only in patterns. After an answer
     // it starts the next arm.
@@ -284,31 +258,26 @@ module Guards
     // of the pattern it is in.
     opensArm (f, start, end, steps) =
         isResult = listContains (BEFORE_RESULT, Source::prev (f, start)) && steps == 0
-        match steps > Knobs::PATTERN_TOKENS || isResult
-            true => false
-            false => match Source::sym (f, end)
-                "=>" => true
-                "->" => true
-                "|" => opensArm (f, satAdd (end, 1), Source::past (f, satAdd (end, 1)), satAdd (steps, 1))
-                "||" => opensArm (f, satAdd (end, 1), Source::past (f, satAdd (end, 1)), satAdd (steps, 1))
-                "or" => opensArm (f, satAdd (end, 1), Source::past (f, satAdd (end, 1)), satAdd (steps, 1))
-                "if" => arrowAhead (f, end, 0)
-                "when" => arrowAhead (f, end, 0)
-                _ => aroundArm (f, start, steps)
+        if steps > Knobs::PATTERN_TOKENS || isResult => false
+        else match Source::sym (f, end)
+            "=>" => true
+            "->" => true
+            "|" => opensArm (f, satAdd (end, 1), Source::past (f, satAdd (end, 1)), satAdd (steps, 1))
+            "||" => opensArm (f, satAdd (end, 1), Source::past (f, satAdd (end, 1)), satAdd (steps, 1))
+            "or" => opensArm (f, satAdd (end, 1), Source::past (f, satAdd (end, 1)), satAdd (steps, 1))
+            "if" => arrowAhead (f, end, 0)
+            "when" => arrowAhead (f, end, 0)
+            _ => aroundArm (f, start, steps)
 
     aroundArm (f, start, steps) =
         open = Source::around (f, start)
         next = Source::sym (f, Source::past (f, open))
-        match open >= 0 && Source::mate (f, open) > open && listContains (["=>", "->", "|", "if", "when", ")", ","], next)
-            true => opensArm (f, patternStart (f, open), Source::past (f, open), satAdd (steps, 1))
-            false => false
+        open >= 0 && Source::mate (f, open) > open && listContains (["=>", "->", "|", "if", "when", ")", ","], next) && opensArm (f, patternStart (f, open), Source::past (f, open), satAdd (steps, 1))
 
     arrowAhead (f, i, steps) = match Source::sym (f, i)
         "=>" => true
         "->" => true
-        _ => match steps > Knobs::PATTERN_TOKENS || (Source::tok (f, satAdd (i, 1))).first
-            true => false
-            false => arrowAhead (f, Source::past (f, i), satAdd (steps, 1))
+        _ => !(steps > Knobs::PATTERN_TOKENS || (Source::tok (f, satAdd (i, 1))).first) && arrowAhead (f, Source::past (f, i), satAdd (steps, 1))
 
     // --- Questions ---
 
@@ -325,9 +294,7 @@ module Guards
     isArgument (f, start) =
         open = Source::around (f, start)
         called = open > 0 && Source::sym (f, open) == "(" && Source::isWord (f, satSub (open, 1))
-        match called
-            false => false
-            true => comparesTwo (f, open) && isCondition (f, Source::chainStart (f, satSub (open, 1)), Source::past (f, open))
+        called && comparesTwo (f, open) && isCondition (f, Source::chainStart (f, satSub (open, 1)), Source::past (f, open))
 
     // `same (text, "a")` and `text.same ("a")` may compare two things. A call
     // that takes more is told something, and one that takes less makes it.
@@ -361,9 +328,7 @@ module Guards
         isAnswered && (heads || listContains (CONDITIONS, left) || listContains (AFTER_CONDITION, Source::sym (f, end)))
 
     // The first pattern of a match whose head ends at `i`.
-    armAfter (f, i) = match listContains (["{", ":", "case", "|"], Source::sym (f, i))
-        true => armAfter (f, satAdd (i, 1))
-        false => i
+    armAfter (f, i) = if listContains (["{", ":", "case", "|"], Source::sym (f, i)) => armAfter (f, satAdd (i, 1)) else i
 
     // --- Tables ---
 
