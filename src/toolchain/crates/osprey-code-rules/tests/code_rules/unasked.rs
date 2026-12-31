@@ -1,8 +1,8 @@
 //! Tests that still say what they said, where nobody hears the answer, or about something else than the shipped code.
 
 use crate::gutted::{
-    all, Edit, COPY, LOOSER, MANIFEST, NINE, OSPREY, OSPREY_NINE, OSPREY_TESTS, RUST, RUST_TESTS,
-    SCRIPT, SCRIPT_NINE, SCRIPT_TESTS, SURE,
+    all, all_languages, Edit, COPY, LOOSER, MANIFEST, NINE, OSPREY, OSPREY_NINE, OSPREY_TESTS,
+    RUST, RUST_TESTS, SCRIPT, SCRIPT_NINE, SCRIPT_TESTS, SURE,
 };
 use crate::kit::compare;
 use crate::HOLLOW;
@@ -59,21 +59,7 @@ const OSPREY_HANDED: &[Edit] = &[
 
 #[test]
 fn a_question_in_a_function_that_is_handed_on_is_missed() {
-    all(RUST, "c/tests/k.rs", RUST_TESTS, RUST_HANDED, true);
-    all(
-        SCRIPT,
-        "p/test/own.test.ts",
-        SCRIPT_TESTS,
-        SCRIPT_HANDED,
-        true,
-    );
-    all(
-        OSPREY,
-        "q/tests/own.test.osp",
-        OSPREY_TESTS,
-        OSPREY_HANDED,
-        true,
-    );
+    all_languages(RUST_HANDED, SCRIPT_HANDED, OSPREY_HANDED, true);
 }
 
 /// A closure that is surely called is no hiding place.

@@ -19,6 +19,8 @@ import {
 const GAP = 'src/osprey/examples/failscompilation/any_open_generic_record.ospo';
 const OTHER_GAP = 'src/osprey/examples/failscompilation/equality_undecided.ospo';
 const REGULAR = 'src/osprey/examples/failscompilation/bad_type.ospo';
+const APP = 'src/osprey/examples/app/main.ospml';
+const LIB = 'src/osprey/packages/native/lib.ospml';
 const GOLDEN = {
   [GAP]: ['1:0: gap error'],
   [OTHER_GAP]: ['1:0: other gap'],
@@ -27,6 +29,10 @@ const GOLDEN = {
 
 const uri = (root, rel) => pathToFileURL(path.join(root, rel)).href;
 const readGolden = (file) => GOLDEN[file] ?? ['1:0: expected'];
+const emptyOpen = async () => new Map();
+const cleanSweep = (root, file = APP) => async () => new Map([[uri(root, file), []]]);
+const singleAppRepo = (extra = {}, tracked = [APP]) =>
+  makeTempRepo({ [APP]: 'main () = 0\n', ...extra }, tracked);
 
 function makeTempRepo(files, trackedFiles = Object.keys(files)) {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'osprey-editor-parity-'));
@@ -308,29 +314,15 @@ test('#591: overlaid workspace with .split/paths (file or symlink) narrows even 
 });
 
 test('#591: empty, directory, or broken .split/paths never bypasses the main-checkout floor guard', async () => {
-  const emptyPaths = makeTempRepo(
-    { 'src/osprey/examples/app/main.ospml': 'main () = 0\n', '.split/paths': '   \n' },
-    ['src/osprey/examples/app/main.ospml'],
-  );
-  const dirPaths = makeTempRepo(
-    { 'src/osprey/examples/app/main.ospml': 'main () = 0\n' },
-    ['src/osprey/examples/app/main.ospml'],
-  );
+  const emptyPaths = singleAppRepo({ '.split/paths': '   \n' });
+  const dirPaths = singleAppRepo();
   fs.mkdirSync(path.join(dirPaths, '.split/paths'), { recursive: true });
-  const brokenLink = makeTempRepo(
-    { 'src/osprey/examples/app/main.ospml': 'main () = 0\n' },
-    ['src/osprey/examples/app/main.ospml'],
-  );
+  const brokenLink = singleAppRepo();
   fs.symlinkSync(path.join(brokenLink, 'does-not-exist'), path.join(brokenLink, '.split'));
   try {
     for (const root of [emptyPaths, dirPaths, brokenLink]) {
       await assert.rejects(
-        () => runParity({
-          root,
-          home: root,
-          sweep: async () => new Map([[uri(root, 'src/osprey/examples/app/main.ospml'), []]]),
-          open: async () => new Map(),
-        }),
+        () => runParity({ root, home: root, sweep: cleanSweep(root), open: emptyOpen }),
         /book examples and corpus tests are not in this checkout's git index/,
         root,
       );
@@ -343,7 +335,7 @@ test('#591: empty, directory, or broken .split/paths never bypasses the main-che
 });
 
 test('#591: allowNarrowed opt-in and --allow-narrowed CLI flag permit narrowing when root === home', async () => {
-  const root = makeTempRepo({ 'src/osprey/examples/app/main.ospml': 'main () = 0\n' });
+  const root = singleAppRepo();
   try {
     const parsedDefault = parseCliArgs(['--compiler', '/tmp/osprey', '--root', root]);
     assert.equal(parsedDefault.allowNarrowed, false);
@@ -353,23 +345,11 @@ test('#591: allowNarrowed opt-in and --allow-narrowed CLI flag permit narrowing 
     assert.equal(parsedOptIn.allowNarrowed, true);
 
     await assert.rejects(
-      () => runParity({
-        root,
-        home: root,
-        allowNarrowed: false,
-        sweep: async () => new Map([[uri(root, 'src/osprey/examples/app/main.ospml'), []]]),
-        open: async () => new Map(),
-      }),
+      () => runParity({ root, home: root, allowNarrowed: false, sweep: cleanSweep(root), open: emptyOpen }),
       /book examples and corpus tests are not in this checkout's git index/,
     );
 
-    const result = await runParity({
-      root,
-      home: root,
-      allowNarrowed: true,
-      sweep: async () => new Map([[uri(root, 'src/osprey/examples/app/main.ospml'), []]]),
-      open: async () => new Map(),
-    });
+    const result = await runParity({ root, home: root, allowNarrowed: true, sweep: cleanSweep(root), open: emptyOpen });
     assert.equal(result.narrowed, true);
     assert.equal(result.swept, 1);
     assert.equal(result.rejects, 0);
