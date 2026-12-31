@@ -6,7 +6,7 @@ import * as http from "http";
 import * as os from "os";
 import * as path from "path";
 import * as sinon from "sinon";
-import { commands, ConfigurationTarget, ExtensionContext, Uri, WebviewPanel, window, workspace } from "vscode";
+import { commands, ConfigurationTarget, Disposable, ExtensionContext, Uri, WebviewPanel, window, workspace } from "vscode";
 import { registerModuleExplorer } from "../../client/src/module-explorer";
 import { defaultFrontend } from "../../client/src/package-commands";
 import { folderFor, hostBridge } from "../../client/src/package-workspace";
@@ -337,9 +337,16 @@ function writeFakePkgClient(root: string): string {
 }
 
 function stubExplorerForReload(root: string, subscriptions: { dispose(): unknown }[]) {
-  const ctx = { subscriptions, workspaceState: { get: () => undefined, update: async () => undefined } } as unknown as ExtensionContext;
-  sinon.stub(commands, "registerCommand").returns({ dispose: () => undefined });
-  sinon.stub(window, "createTreeView").returns({ visible: false, description: undefined, reveal: async () => undefined, dispose: () => undefined } as any);
+  const noop = new Disposable(() => undefined);
+  const state = { get: sinon.stub().returns(undefined), update: sinon.stub().resolves(undefined) };
+  const ctx = { subscriptions, workspaceState: state } as unknown as ExtensionContext;
+  sinon.stub(commands, "registerCommand").returns(noop);
+  const view = Object.assign(new Disposable(() => undefined), {
+    visible: false,
+    description: undefined,
+    reveal: sinon.stub().resolves(undefined),
+  });
+  sinon.stub(window, "createTreeView").returns(view as never);
   return registerModuleExplorer(ctx, () => resolveBuiltOsprey() ?? "osprey", defaultFrontend(path.join(root, "no-bundle")));
 }
 
