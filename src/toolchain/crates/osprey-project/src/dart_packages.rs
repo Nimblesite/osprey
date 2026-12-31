@@ -155,31 +155,37 @@ fn lower_batch(
     purpose: Purpose,
 ) -> Result<DartLibraryBatch, ProjectError> {
     let roots = package_roots(config)?;
-    let entry = entry_path(config);
     let identities: Vec<_> = entries
         .iter()
         .map(|(_, path, _)| identity(&roots, path))
-        .collect();
-    let library = |path: &Path, (package, name)| osprey_syntax::DartLibrary {
-        package,
-        path: name,
-        entry: entry.as_ref().map(|configured| path == configured),
-    };
-    let inputs: Vec<_> = entries
-        .iter()
-        .zip(&identities)
-        .map(|((_, path, source), found)| {
-            let named = found
-                .as_ref()
-                .map(|(package, name)| (*package, name.as_str()));
-            (source.as_str(), named.map(|named| library(path, named)))
-        })
         .collect();
     let parse = match purpose {
         Purpose::Program => osprey_syntax::parse_dart_library_batch,
         Purpose::TestList => osprey_syntax::outline_dart_library_batch,
     };
+    let inputs = library_inputs(entries, &identities, entry_path(config).as_deref());
     Ok(parse(&inputs, Some(entry_namespace(config))))
+}
+
+/// Each source's text, with the library it is where a package holds it.
+fn library_inputs<'a>(
+    entries: &'a [Entry],
+    identities: &'a [Option<(&'a str, String)>],
+    entry: Option<&Path>,
+) -> Vec<(&'a str, Option<osprey_syntax::DartLibrary<'a>>)> {
+    let library = |path: &Path, name: &'a (&'a str, String)| osprey_syntax::DartLibrary {
+        package: name.0,
+        path: &name.1,
+        entry: entry.map(|configured| path == configured),
+    };
+    entries
+        .iter()
+        .zip(identities)
+        .map(|((_, path, source), name)| {
+            let known = name.as_ref().map(|name| library(path, name));
+            (source.as_str(), known)
+        })
+        .collect()
 }
 
 fn install_handlers(
@@ -213,14 +219,19 @@ fn keep_parsed(
         if !file.errors.is_empty() && !outline_only(&source, config) {
             errors.extend(file.errors.into_iter().map(|error| at(&path, error)));
         } else if let Some(slot) = results.get_mut(idx) {
-            *slot = Some(SourceFile {
-                path,
-                flavor: Flavor::Dart,
-                source: batch.joined.remove(&input).unwrap_or(source),
-                program: file.program,
-                discipline: None,
-            });
+            let source = batch.joined.remove(&input).unwrap_or(source);
+            *slot = Some(dart_file(path, source, file.program));
         }
+    }
+}
+
+fn dart_file(path: PathBuf, source: String, program: osprey_ast::Program) -> SourceFile {
+    SourceFile {
+        path,
+        flavor: Flavor::Dart,
+        source,
+        program,
+        discipline: None,
     }
 }
 
