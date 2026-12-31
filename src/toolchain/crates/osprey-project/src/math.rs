@@ -18,6 +18,14 @@ pub(crate) fn is_math(path: &Path) -> bool {
         .is_some_and(|extension| extension == osprey_math::EXTENSION)
 }
 
+/// The text of a source; none for a math source, which is read from its path.
+pub(crate) fn read_text(path: &Path) -> Result<String, ProjectError> {
+    if is_math(path) {
+        return Ok(String::new());
+    }
+    std::fs::read_to_string(path).map_err(|error| ProjectError::io(path, &error))
+}
+
 /// The Osprey ML module that a math source stands for, or its refusal at the
 /// `.lean` path. `None` for any other source.
 #[must_use]

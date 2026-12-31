@@ -472,7 +472,7 @@ fn parse_sources(
     let mut errors = Vec::new();
     let mut texts = Vec::new();
     for path in paths {
-        match read_text(&path) {
+        match math::read_text(&path) {
             Ok(text) => texts.push((path, text)),
             Err(error) => errors.push(error),
         }
@@ -484,14 +484,6 @@ fn parse_sources(
     } else {
         Err(errors)
     }
-}
-
-/// The text of a source; none for a math source, which is read from its path.
-fn read_text(path: &Path) -> Result<String, ProjectError> {
-    if math::is_math(path) {
-        return Ok(String::new());
-    }
-    std::fs::read_to_string(path).map_err(|error| ProjectError::io(path, &error))
 }
 
 /// Parse a project's sources from the given texts (an editor's live
