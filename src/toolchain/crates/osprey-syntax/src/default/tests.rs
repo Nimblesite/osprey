@@ -390,7 +390,7 @@ fn try_precedence_finally_and_attempt_diagnostics() {
     }
 }
 
-/// [PATTERN-SIGNED-LITERAL] The sign belongs to the next
+/// [PATTERN-LITERAL-SIGN] The sign belongs to the next
 /// pattern even when the previous body could continue as arithmetic.
 #[test]
 fn signed_patterns_after_an_expression_keep_their_sign() {
@@ -464,7 +464,7 @@ fn signed_alternatives_and_consecutive_signed_arms() {
     assert!(matches!(&arms[1].pattern, Pattern::Or(xs) if xs.len() == 2));
 }
 
-/// [PATTERN-SIGNED-LITERAL] Extras cannot replace the magnitude with a wildcard.
+/// [PATTERN-LITERAL-SIGN] Extras cannot replace the magnitude with a wildcard.
 #[test]
 fn signed_patterns_keep_comments_out_of_the_literal() {
     for spelling in ["- // sign\n1", "- 1 // arrow\n", "-\t1", "-1"] {
@@ -479,7 +479,7 @@ fn signed_patterns_keep_comments_out_of_the_literal() {
     }
 }
 
-/// [PATTERN-SIGNED-LITERAL] A sign cannot hide an out-of-range magnitude.
+/// [PATTERN-LITERAL-SIGN] A sign cannot hide an out-of-range magnitude.
 #[test]
 fn signed_pattern_errors_still_point_at_the_magnitude() {
     for (sign, digits) in [("-", "9223372036854775809"), ("+", "9223372036854775808")] {

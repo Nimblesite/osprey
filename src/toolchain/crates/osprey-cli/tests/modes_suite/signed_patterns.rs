@@ -42,9 +42,6 @@ const FLOATS: [&str; 11] = [
 struct Spelling {
     extension: &'static str,
     memories: &'static [&'static str],
-    /// Whether an arm after the first may start with a sign. Default reads that `-` as a subtraction from the
-    /// arm above and refuses the program.
-    signs_later_arms: bool,
     /// `NAME`, `TYPE` and `ARMS` are filled in; an arm fills in `PATTERN` and `INDEX`.
     function: &'static str,
     arm: &'static str,
@@ -62,7 +59,6 @@ const SPELLINGS: [Spelling; 4] = [
     Spelling {
         extension: "osp",
         memories: EVERY_MEMORY,
-        signs_later_arms: false,
         function: "fn NAME(n: TYPE) -> int = match n {\nARMS  _ => 0\n}\n",
         arm: "  PATTERN => INDEX\n",
         call: "${NAME(VALUE)} ",
@@ -73,7 +69,6 @@ const SPELLINGS: [Spelling; 4] = [
     Spelling {
         extension: "ospml",
         memories: EVERY_MEMORY,
-        signs_later_arms: true,
         function: "NAME : TYPE -> int\nNAME n = match n\nARMS    _ => 0\n",
         arm: "    PATTERN => INDEX\n",
         call: "${NAME (VALUE)} ",
@@ -84,7 +79,6 @@ const SPELLINGS: [Spelling; 4] = [
     Spelling {
         extension: "py",
         memories: EVERY_MEMORY,
-        signs_later_arms: true,
         function:
             "def NAME(n: TYPE) -> int:\n    match n:\nARMS        case _:\n            return 0\n\n",
         arm: "        case PATTERN:\n            return INDEX\n",
@@ -97,7 +91,6 @@ const SPELLINGS: [Spelling; 4] = [
         extension: "dart",
         // Ownership refuses the flavor's own library, whatever the program.
         memories: &["gc", "arc"],
-        signs_later_arms: true,
         function: "int NAME(TYPE n) => switch (n) { ARMS_ => 0 };\n",
         arm: "PATTERN => INDEX, ",
         call: "${NAME(VALUE)} ",
@@ -183,14 +176,7 @@ fn check<N: PartialEq + std::str::FromStr>(
     name: fn(&Spelling) -> &str,
 ) {
     for spelling in &SPELLINGS {
-        let mut functions = functions(numbers);
-        functions.retain(|arms| {
-            spelling.signs_later_arms || arms.iter().skip(1).all(|arm| !arm.starts_with('-'))
-        });
-        assert!(
-            functions.len() > numbers.len(),
-            "{kind}: only lone patterns are left"
-        );
+        let functions = functions(numbers);
         let expected = answers::<N>(&functions, numbers);
         let source = spelling.program(name(spelling), &functions, numbers);
         for memory in spelling.memories {

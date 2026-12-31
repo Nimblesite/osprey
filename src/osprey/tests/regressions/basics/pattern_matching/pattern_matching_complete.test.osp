@@ -163,8 +163,8 @@ fn sampleCircle() = Circle { radius: 5 }
 fn sampleSquare() = Square { x: 3, y: 7 }
 
 // --- Literal matching ---
-/// [PATTERN-OR-SYNTAX] A sign starts the next pattern only when its
-/// number leads into an arm. The arithmetic in the first two bodies stays.
+/// [PATTERN-LITERAL-SIGN] A sign starts the next arm only when its
+/// number leads into one. The arithmetic in the first two bodies stays.
 fn signedArm(n) = match n {
     0 => 5
     -1

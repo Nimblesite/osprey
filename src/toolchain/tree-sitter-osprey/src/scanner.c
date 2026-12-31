@@ -353,7 +353,7 @@ static bool digits(TSLexer *lexer) {
   return true;
 }
 
-// [PATTERN-SIGNED-LITERAL] Only an arrow or a single bar identifies the next
+// [PATTERN-LITERAL-SIGN] Only an arrow or a single bar identifies the next
 // pattern. Leave the sign and the number to the ordinary grammar, retaining
 // their source positions. A line break alone cannot disambiguate subtraction.
 static bool signed_arm_start(TSLexer *lexer) {

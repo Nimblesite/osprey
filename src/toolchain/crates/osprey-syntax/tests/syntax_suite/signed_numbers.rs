@@ -75,3 +75,70 @@ fn every_signed_number_is_exact_or_refused_at_its_digits() {
     }
     assert_eq!(checked, 43 * 2 * FORMS.len());
 }
+
+/// Every form an arm's body can end in, where a `-` could go on with it. None holds the integer 1.
+const BODIES: [&str; 31] = [
+    "5",
+    "2.5",
+    "true",
+    "\"a\"",
+    "\"a${b}\"",
+    "y",
+    "-5",
+    "!y",
+    "(y)",
+    "p.x",
+    "xs[0]",
+    "[2, 3]",
+    "[]",
+    "f(2)",
+    "mk<int>()",
+    "None",
+    "Some(2)",
+    "P { x: 2 }",
+    "{ let a = 2\n a }",
+    "a + b",
+    "a - b * 2",
+    "a == b",
+    "a ?: b",
+    "a ? 2 : 3",
+    "a |> g",
+    "|x| => x",
+    "fn(x) => x",
+    "if a { 2 } else { 3 }",
+    "match a { 2 => 3 _ => y }",
+    "try a + b",
+    "perform E.g()",
+];
+
+fn default_tree(source: &str) -> String {
+    let parsed = parse_program_with_flavor(source, Flavor::Default);
+    assert_eq!(messages(&parsed), [""; 0], "{source}");
+    osprey_ast::canonical::without_positions(&parsed.program)
+}
+
+/// The same match with an unsigned 1 is what the signed one has to mean: no `+` is lost to the body above it, and
+/// a `-` changes that one number.
+#[test]
+fn a_signed_arm_follows_every_kind_of_body_in_default() {
+    for body in BODIES {
+        for gap in [" ", "\n    ", " // why\n", "\r\n\r\n\t"] {
+            for more in ["", " | 4", " | -4"] {
+                let arm = |one: &str| {
+                    default_tree(&format!(
+                        "fn f(n) = match n {{ 0 => {body}{gap}{one}{more} => 7 _ => 9 }}\n"
+                    ))
+                };
+                let unsigned = arm("1");
+                assert!(unsigned.contains("Integer(1"), "{body}: {unsigned}");
+                assert_eq!(arm("+1"), unsigned, "{body}{gap:?}+1{more}");
+                assert_eq!(
+                    arm("-1"),
+                    unsigned.replace("Integer(1", "Integer(-1"),
+                    "{body}{gap:?}-1{more}"
+                );
+                assert_eq!(arm("- 1"), arm("-1"), "{body}{gap:?}- 1{more}");
+            }
+        }
+    }
+}

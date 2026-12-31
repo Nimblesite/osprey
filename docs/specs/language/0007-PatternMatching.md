@@ -6,8 +6,6 @@ to the same `Expr::Match` and `Pattern` nodes.
 
 ## Literal and binding patterns
 
-**[PATTERN-SIGNED-LITERAL]** In Default, a signed integer or decimal followed by `=>` or the single `|` of an alternative starts a pattern at a match arm boundary. The sign belongs to that literal even when the previous arm ends in a number. For example, `0 => 5 -1 => 7` has two arms. In `0 => 5 - 1 _ => 7` the first body subtracts one. A line break alone does not distinguish these cases.
-
 A scalar literal compares with the scrutinee. A lower-case name binds the
 scrutinee and is therefore a catch-all.
 
@@ -20,6 +18,8 @@ let label = match value {
 ```
 
 **[PATTERN-LITERAL-SIGN]** A minus sign before a number in a pattern belongs to the number, in every flavor that has number patterns and wherever a pattern may stand: `-1` matches `-1` and never `1`. The literal has the range it has in an expression ([ARITH-NEG-LITERAL](0037-ArithmeticEffects.md#negated-literals--arith-neg-literal)), so `-9223372036854775808` is a pattern and `9223372036854775808` is an error at its digits. `-0.0` matches both zeros, as `==` does.
+
+In Default, where arms need no separator, a `-` or `+` starts the next arm when its number leads into `=>`, or into the single `|` of an alternative. Otherwise it is arithmetic, and a line break changes nothing: `0 => 5 -1 => 7` has two arms, and in `0 => 5 - 1 _ => 7` the first body subtracts one.
 
 ## Binding scope — [PATTERN-BINDING-SCOPE]
 
