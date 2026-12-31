@@ -22,20 +22,24 @@ channelMax () = 255
 glyph level = substring (ramp (), level, (level + 1) ) ?: " "
 clampLevel (v, low) = clampRange (v, low, maxLevel ())
 (** clampRange is saturation: values outside [lo, hi] stick to the nearer end; clampLevel above is that clamp against the palette, never below `low`. *)
-clampRange (v, lo, hi) = match v < lo
-    true => lo
-    false => match v > hi
-        true => hi
-        false => v
+clampRange (v, lo, hi) = if v < lo => lo else (if v > hi => hi else v)
 (** absOf is a signed residual's magnitude, bit turns a coverage decision into a drawable sample, fullBright lifts it to the palette top, outOfFrame is a sentinel no
     brightness level can equal, and colOf/rowOf decompose a flat buffer index into raster coordinates with flatIndex as their exact inverse — the whole of [GPU-IOTA]
     addressing. *)
-absOf v = match v < 0
-    true => (0 - v)
-    false => v
-bit flag = match flag
-    true => 1
-    false => 0
+absOf v = if v < 0 => (0 - v) else v
+bit flag = if flag => 1 else 0
+withGrids3 (a, b, c, next) = withIndices (a, \g0 => withIndices (b, \g1 => withIndices (c, \g2 => next (g0, g1, g2))))
+runPairs (check, v) = match v
+    [] => true
+    [a, b, ...rest] => check (a, b) && runPairs (check, rest)
+    _ => false
+runTriples (check, v) = match v
+    [] => true
+    [a, b, c, ...rest] => check (a, b, c) && runTriples (check, rest)
+    _ => false
+runSeq (check, start, want) = match want
+    [] => true
+    [v, ...rest] => check (start, v) && runSeq (check, (start + 1), rest)
 fullBright v = (v * maxLevel ())
 outOfFrame () = (0 - 1)
 colOf (idx, w) = (idx % w)
@@ -52,14 +56,9 @@ isqrtIter (n, guess, step) = match step < 128
         match next >= guess
             true => guess
             false => isqrtIter (n, next, (step + 1) )
-isqrt n = match n <= 0
-    true => 0
-    false => isqrtIter (n, n, 0)
+isqrt n = if n <= 0 => 0 else isqrtIter (n, n, 0)
 (** isqrtRun asserts the square root per entry of a flat (n, want) table, so a run of roots is data. *)
-isqrtRun v = match v
-    [] => true
-    [n, want, ...rest] => isqrt n == want && isqrtRun rest
-    _ => false
+isqrtRun v = runPairs (\(n, want) => isqrt n == want, v)
 escape (zr, zi, cr, ci, i) = match i >= 24
     true => 24
     false =>
@@ -92,9 +91,7 @@ spherePixel idx =
     nx = intDiv (((sampleX (idx)) * scale ()) , sphereRadiusX ())
     ny = intDiv (((sampleY (idx)) * scale ()) , sphereRadiusY ())
     dd = intDiv (((nx * nx) ) + ((ny * ny) ) , scale ())
-    match dd > scale ()
-        true => 0
-        false => clampLevel (intDiv ((lambert (nx, ny, dd) * 9) , scale ()) , 1)
+    if dd > scale () => 0 else clampLevel (intDiv ((lambert (nx, ny, dd) * 9) , scale ()) , 1)
 (** edgeFn is the half-plane test at the heart of every triangle rasteriser: the cross product of edge AB with AP. It is zero exactly on the edge line, and at the
     opposite vertex its magnitude is twice the triangle's area. insideTri accepts a sample only when all three edges agree in sign, so a triangle wound the other way
     covers nothing; coverBuf rasterises one across a tile, its vertices captured by the kernel closure. *)
@@ -132,15 +129,9 @@ spanTotalRun (fill, v) = match v
     _ => false
 (** spanStartIs asserts the first lit column of scanline [y], and spanStartRun is a flat (y, want) pair table of them. *)
 spanStartIs (pixels, w, y, want) = spanStart (pixels, w, y, 0) == want
-spanStartRun (pixels, w, v) = match v
-    [] => true
-    [y, want, ...rest] => spanStartIs (pixels, w, y, want) && spanStartRun (pixels, w, rest)
-    _ => false
+spanStartRun (pixels, w, v) = runPairs (\(y, want) => spanStartIs (pixels, w, y, want), v)
 (** pairRun asserts a two-argument operation per entry of a flat (a, b, want) table, so a scalar arithmetic family is data rather than near-identical lines. *)
-pairRun (op, v) = match v
-    [] => true
-    [a, b, want, ...rest] => op (a, b) == want && pairRun (op, rest)
-    _ => false
+pairRun (op, v) = runTriples (\(a, b, want) => op (a, b) == want, v)
 (** sampleClamped is edge-clamp texture addressing: a coordinate off the image reads the nearest border texel instead of failing the gather. upscale2 is nearest-
     neighbour magnification — each source texel becomes a 2x2 block — and transposeOf swaps rows and columns; both address purely by decomposing the destination index
     and recomposing it against the source. The sat* trio is 8-bit channel arithmetic: results saturate into [0, 255] instead of wrapping. *)
@@ -153,10 +144,7 @@ channelSub (a, b) = clampRange ((a - b) , 0, channelMax ())
 channelMul (a, b) = clampRange (intDiv ((a * b) , channelMax ()) , 0, channelMax ())
 (** sampleIs is sampleClamped as an assertion, sampleRun is sampleIs over a flat (x, y, want) triple list, and uploadedIs uploads a texel list to assert over. *)
 sampleIs (tex, w, h, x, y, want) = sampleClamped (tex, w, h, x, y) == want
-sampleRun (tex, w, h, v) = match v
-    [] => true
-    [x, y, want, ...rest] => sampleIs (tex, w, h, x, y, want) && sampleRun (tex, w, h, rest)
-    _ => false
+sampleRun (tex, w, h, v) = runTriples (\(x, y, want) => sampleIs (tex, w, h, x, y, want), v)
 uploadedIs (values, work) = gpuSatisfies (toGpu (values), work)
 (** texel is a bounds-checked read falling back to an impossible level, so an assertion against a gather that errored can never accidentally pass; total and litCount
     are the whole-buffer reductions the cases read. overLayer composites a lit foreground pixel over a background one, addLevels totals brightness, and the predicates
@@ -170,31 +158,19 @@ litIs (result, want) = gpuSatisfies(result, \pixels => litCountOf(pixels, \lit =
 texelIs (result, index, want) = gpuSatisfies(result, \pixels => texel (pixels, index) == want)
 (** texelRun is whether [pixels] holds [want] in order from index [start] — the run form of texel, so a contiguous band of pixels is one assertion. A gather that
     errored reads the impossible level, so a broken run can never pass. *)
-texelRun (pixels, start, want) = match want
-    [] => true
-    [v, ...rest] => texel (pixels, start) == v && texelRun (pixels, ((start + 1) ), rest)
+texelRun (pixels, start, want) = runSeq (\(i, v) => texel (pixels, i) == v, start, want)
 (** texelRunOf is texelRun over a dispatched buffer, so a run of texelIs assertions is one line. *)
-texelRunOf (result, start, want) = match want
-    [] => true
-    [v, ...rest] => texelIs(result, start, v) && texelRunOf (result, ((start + 1) ), rest)
+texelRunOf (result, start, want) = runSeq (\(i, v) => texelIs (result, i, v), start, want)
 (** texelsAt is that same assertion at raster coordinates — `v` is a flat (x, y, want) triple list over a raster [w] wide, so a coverage case states its read-backs as
     one table — and texelsAre is the flat-index (index, want) pair form. *)
-texelsAt (pixels, w, v) = match v
-    [] => true
-    [x, y, want, ...rest] => texel (pixels, flatIndex (x, y, w)) == want && texelsAt (pixels, w, rest)
-    _ => false
-texelsAre (pixels, v) = match v
-    [] => true
-    [index, want, ...rest] => texel (pixels, index) == want && texelsAre (pixels, rest)
-    _ => false
+texelsAt (pixels, w, v) = runTriples (\(x, y, want) => texel (pixels, flatIndex (x, y, w)) == want, v)
+texelsAre (pixels, v) = runPairs (\(index, want) => texel (pixels, index) == want, v)
 (** coverRun asserts a triangle's lit total per entry of a flat (ax, ay, bx, by, cx, cy, want) table — the degenerate windings as data. *)
 coverRun (indices64, v) = match v
     [] => true
     [ax, ay, bx, by, cx, cy, want, ...rest] => grandIs (coverBuf (ax, ay, bx, by, cx, cy, indices64), want) && coverRun (indices64, rest)
     _ => false
-overLayer (bg, fg) = match fg > 0
-    true => fg
-    false => bg
+overLayer (bg, fg) = if fg > 0 => fg else bg
 addLevels (a, b) = (a + b)
 litPixel level = level > 0
 interiorPixel level = level >= 9
@@ -243,9 +219,7 @@ canvas pixels = frameText (pixels, frameWidth (), frameHeight ())
 (** rowIs is one rendered scanline as an assertion, rowRun is rowIs over a list of expected scanlines starting at [y], and frameIs is the whole-frame form. *)
 rowIs (pixels, w, y, want) = rowText (pixels, w, y) == want
 frameIs (pixels, w, h, want) = frameText (pixels, w, h) == want
-rowRun (pixels, w, y, want) = match want
-    [] => true
-    [text, ...rest] => rowIs (pixels, w, y, text) && rowRun (pixels, w, (y + 1), rest)
+rowRun (pixels, w, y, want) = runSeq (\(r, text) => rowIs (pixels, w, r, text), y, want)
 (** [FAILURE-EXPLICIT] A failed full-brightness pass fails the case rather than printing raw levels. *)
 withBrightText (result, work) =
     withBuffer(result, \pixels => withBuffer(gpuMap(pixels, fullBright), \bright => work(frameText(bright, tileEdge(), tileEdge()))))
@@ -282,9 +256,7 @@ gallery (indices1536, indices64, indices16, texels) =
 (** dispatchCase pins the grid one dispatch covers at every raster size here, plus the empty dispatch every combinator survives and three gathers that leave the buffer
     entirely. *)
 dispatchCase () =
-    use indices0 <- withIndices (0)
-    use indices8 <- withIndices (8)
-    use indices16 <- withIndices (16)
+    use indices0, indices8, indices16 <- withGrids3 (0, 8, 16)
     use indices64 <- withIndices (64)
     use indices1536 <- withIndices (1536)
     dispatchWith (indices0, indices8, indices16, indices64, indices1536)
@@ -375,11 +347,7 @@ saturateCaseUploaded (base, addend) =
     ]
 (** samplingCase pins edge-clamp addressing and nearest-neighbour magnification — every magnified texel of it — plus the 1x1, single-row, single-column and empty
     degenerate images. *)
-samplingCase () =
-    use indices0 <- withIndices (0)
-    use indices4 <- withIndices (4)
-    use indices16 <- withIndices (16)
-    samplingWith (indices0, indices4, indices16)
+samplingCase () = withGrids3 (0, 4, 16, samplingWith)
 samplingWith (indices0, indices4, indices16) =
     withBuffer(toGpu([1, 2, 3, 4]), \tex => withBuffer(upscale2(tex, 2, 2, indices16), \big => checkAll("sampling", [
         sampleRun (tex, 2, 2, [0, 0, 1, 1, 0, 2, 0, 1, 3, 1, 1, 4, (0 - 5) , (0 - 5) , 1,
@@ -396,9 +364,7 @@ samplingWith (indices0, indices4, indices16) =
 (** gatherCase pins row and column addressing over a non-square raster: transpose by gather alone, its involution, the reductions it turns into each other, and a prefix
     scan read at each scanline boundary. *)
 gatherCase () =
-    use indices1 <- withIndices (1)
-    use indices2 <- withIndices (2)
-    use indices3 <- withIndices (3)
+    use indices1, indices2, indices3 <- withGrids3 (1, 2, 3)
     use indices6 <- withIndices (6)
     use indices64 <- withIndices (64)
     gatherWith (indices1, indices2, indices3, indices6, indices64)
@@ -429,9 +395,7 @@ quadWith (indices0, indices16) = quadEach (indices16, \quad => checkAll "quad pi
         gpuSatisfies(gpuMap (indices16, wedgePixel), \wedge => texelsAre (wedge, [3, 9, 15, 0]))
     ])
 (** mirrorRow counts a scanline matching its mirror across the real axis, and symmetryCase pins that the fractal frame is symmetric about that axis. *)
-mirrorRow (pixels, acc, y) = match row (pixels, y) == row (pixels, ((frameHeight () - 1) ) - y )
-    true => (acc + 1)
-    false => acc
+mirrorRow (pixels, acc, y) = if row (pixels, y) == row (pixels, ((frameHeight () - 1) ) - y ) => (acc + 1) else acc
 symmetryCase () = withIndices (24, \indices24 => withIndices (1536, \indices1536 => symmetryWith (indices24, indices1536)))
 symmetryWith (indices24, indices1536) =
     withScene(mandelFrame(indices1536), indices24, \(mandel, sums, interior) => checkAll("symmetry", [
@@ -454,11 +418,7 @@ shadingWith (indices24, indices1536) =
     ]))
 (** compositeCase pins that one elementwise pass layers sphere over fractal. The silhouette falls entirely inside what the fractal drew, so the composite lights exactly
     the fractal's cells while its brightness total drops — the foreground is darker than what it hides. *)
-compositeCase () =
-    use indices0 <- withIndices (0)
-    use indices16 <- withIndices (16)
-    use indices1536 <- withIndices (1536)
-    compositeWith (indices0, indices16, indices1536)
+compositeCase () = withGrids3 (0, 16, 1536, compositeWith)
 compositeWith (indices0, indices16, indices1536) =
     withComposite(indices1536, \(mandel, sphere, composite) => checkAll("composite", [
         gpuLength(composite) == 1536, texel(composite, 0) == texel(mandel, 0),

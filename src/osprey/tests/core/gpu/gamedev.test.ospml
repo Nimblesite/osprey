@@ -15,9 +15,7 @@ fpMul (a, b) = intDiv ((a * b) , unit ())
 fpDiv (a, b) = try intDiv (a * unit (), b) ?: 0
 (** The sign helpers every component-wise kernel needs. *)
 negFp x = (0 - x)
-fpAbs x = match x < 0
-    true => negFp x
-    false => x
+fpAbs x = if x < 0 => negFp x else x
 (** Whole-buffer scale kernels at Q10. *)
 doubleFp x = fpMul (x, (2 * unit ()) )
 halveFp x = fpMul (x, intDiv (unit (), 2) )
@@ -30,22 +28,13 @@ addSquares (dx, dy) = (sqrOf dx + sqrOf dy)
 (** speedOf accumulates absolute magnitude — total speed, or total error. *)
 speedOf (acc, v) = (acc + fpAbs v)
 (** The associative fold combines that grow an axis-aligned box. *)
-boundMin (a, b: int) =
-    match a <= b
-        true => a
-        false => b
-boundMax (a, b: int) =
-    match a >= b
-        true => a
-        false => b
+boundMin (a, b: int) = if a <= b => a else b
+boundMax (a, b: int) = if a >= b => a else b
 (** Collision is inclusive: volumes that merely touch already overlap. *)
-leqI (a, b: int) =
-    a <= b
+leqI (a, b: int) = a <= b
 bothOf (a, b) = a && b
 (** Flag-buffer helpers: total the hits, or compact them either way. *)
-hitCost flag = match flag
-    true => 1
-    false => 0
+hitCost flag = if flag => 1 else 0
 isHit flag = flag == true
 isMiss flag = !flag
 (** The alpha-max-plus-beta-min length estimate, |v| ~= max + 3*min/8: what a broadphase reaches for because it needs no square root. *)
@@ -57,11 +46,7 @@ octagonal (x, y) =
 (** A colour packs r:g:b into one int element, the way a framebuffer does. *)
 channelBits () = 256
 redShift () = (channelBits () * channelBits ())
-clampChannel v = match v < 0
-    true => 0
-    false => match v > 255
-        true => 255
-        false => v
+clampChannel v = if v < 0 => 0 else (if v > 255 => 255 else v)
 packRG (r, g) = ((clampChannel r * channelBits ()) ) + clampChannel g
 packRGB (rg, b) = ((rg * channelBits ()) ) + clampChannel b
 redOf c = intDiv (c, redShift ())
@@ -117,15 +102,15 @@ sumF (a, x) =
     a + x
 alive h = h > 0
 (** clamp01 keeps a normalized channel inside [0, 1]. *)
-clamp01 x = match x < 0.0
-    true => 0.0
-    false => match x > 1.0
-        true => 1.0
-        false => x
+clamp01 x = if x < 0.0 => 0.0 else (if x > 1.0 => 1.0 else x)
 (** applyDamage resolves a hit, flooring health at zero. *)
-applyDamage (h, d) = match ((h - d) ) > 0
-    true => (h - d)
-    false => 0
+applyDamage (h, d) = if h - d > 0 => h - d else 0
+(** Multi-buffer upload helpers freeing each buffer on return. *)
+withUploads2 (a, b, next) = withUpload(a, \x => withUpload(b, \y => next(x, y)))
+withUploads3 (a, b, c, next) = withUploads2(a, b, \(x, y) => withUpload(c, \z => next(x, y, z)))
+withUploads4 (a, b, c, d, next) = withUploads3(a, b, c, \(x, y, z) => withUpload(d, \w => next(x, y, z, w)))
+withBox (buf, next) = withBuffer(gpuFold(buf, 9999, boundMin), \lo => withBuffer(gpuFold(buf, negFp(9999), boundMax), \hi => next(lo, hi)))
+keptVisible (buf, next) = withBuffer(gpuFilter(buf, visible), next)
 (** Assertion shorthands: the reduction totals a case expects, and totals/counts off a finished pass. *)
 totalIs (buf, want) = gpuEquals(gpuFold(buf, 0, sumInts), want)
 speedIs (buf, want) = gpuEquals(gpuFold(buf, 0, speedOf), want)
@@ -144,12 +129,7 @@ fixedPointCaseUploaded (input0, input1) =
         gpuSatisfies(gpuMap(scaled, halveFp), \half => sumIs(gpuMap(half, halveFp), 640)), gpuLengthIs(scaled, 4), gpuSatisfies(gpuMap(input1, doubleFp), \empty => gpuLength(empty) == 0)
     ]))
 (** vectorCase does 2D algebra across four parallel component buffers; dot and cross each combine two zipped products, and a . perp a and a x a vanish. *)
-vectorCase () =
-    use input0 <- withUpload ([1024, 2048, 0, 1024])
-    use input1 <- withUpload ([0, 0, 3072, 1024])
-    use input2 <- withUpload ([1024, 512, 0, 0])
-    use input3 <- withUpload ([0, 1024, 1024, 2048])
-    vectorCaseUploaded(input0, input1, input2, input3)
+vectorCase () = withUploads4([1024, 2048, 0, 1024], [0, 0, 3072, 1024], [1024, 512, 0, 0], [0, 1024, 1024, 2048], vectorCaseUploaded)
 vectorCaseUploaded (input0, input1, input2, input3) =
     ax = input0
     ay = input1
@@ -193,11 +173,7 @@ integrationCaseUploaded (input0, input1) =
         floatTotalIs(tick1, 144.0), floatTotalIs(tick4, 142.5), floatTotalIs(vel, 0.0 - 5.0), gpuLengthIs(tick4, 4)
     ])
 (** eulerCase advances position, velocity and acceleration together, matching the closed forms v(n) = v0 + n*a and p(n) = p0 + n*v0 + a*n*(n+1)/2. *)
-eulerCase () =
-    use input0 <- withUpload ([0, 100, negFp 50])
-    use input1 <- withUpload ([10, 0, 20])
-    use input2 <- withUpload ([negFp 2, 3, 0])
-    eulerCaseUploaded(input0, input1, input2)
+eulerCase () = withUploads3([0, 100, negFp 50], [10, 0, 20], [negFp 2, 3, 0], eulerCaseUploaded)
 eulerCaseUploaded (input0, input1, input2) =
     pos = input0
     vel = input1
@@ -226,36 +202,18 @@ dragCaseUploaded (input0) =
         elementsFrom (three, 0, 0, [1728, negFp(864), 432]), at(three, 3, 1) == 0, speedIs(identity, 7168), speedIs(stopped, 0), speedIs(unmoved, 7168), gpuLengthIs(three, 4)
     ])
 (** aabbCase builds a box from four folds. The sentinel seeds are the empty-world contract: [GPU-FOLD] returns the seed, so the box comes back inverted. *)
-aabbCase () =
-    use input0 <- withUpload ([30, negFp 10, 75, 12, 0])
-    use input1 <- withUpload ([5, 60, negFp 20, 60, 0])
-    use input2 <- withUpload ([7])
-    use input3 <- withUpload ([7])
-    use input4 <- withUpload ([])
-    use input5 <- withUpload ([])
-    aabbCaseUploaded(input0, input1, input2, input3, input4, input5)
-aabbCaseUploaded (input0, input1, input2, input3, input4, input5) =
-    xs = input0
-    ys = input1
-    use loX <- withBuffer (gpuFold(xs, 9999, boundMin))
-    use hiX <- withBuffer (gpuFold(xs, negFp(9999), boundMax))
-    use loY <- withBuffer (gpuFold(ys, 9999, boundMin))
-    use hiY <- withBuffer (gpuFold(ys, negFp(9999), boundMax))
-    use singleLo <- withBuffer (gpuFold(input2, 9999, boundMin))
-    use singleHi <- withBuffer (gpuFold(input3, negFp(9999), boundMax))
-    use emptyLo <- withBuffer (gpuFold(input4, 9999, boundMin))
-    use emptyHi <- withBuffer (gpuFold(input5, negFp(9999), boundMax))
+aabbCase () = withUploads4([30, negFp 10, 75, 12, 0], [5, 60, negFp 20, 60, 0], [7], [], aabbCaseUploaded)
+aabbCaseUploaded (xs, ys, single, empty) =
+    use loX, hiX <- withBox (xs)
+    use loY, hiY <- withBox (ys)
+    use singleLo, singleHi <- withBox (single)
+    use emptyLo, emptyHi <- withBox (empty)
     checkAll("bounding box", [
         loX == negFp(10), hiX == 75, loY == negFp(20), hiY == 60, ((hiX - loX) ) == 85, ((hiY - loY) ) == 80, (intDiv((loX + hiX) , 2) ) == 32,
         (intDiv((loY + hiY) , 2) ) == 20, keptIs(gpuFilter(xs, \x => x >= loX && x <= hiX), 5), singleLo == 7, singleHi == 7, emptyLo == 9999, emptyHi == negFp(9999)
     ])
 (** overlapCase is the four-buffer interval test every broadphase runs: two inclusive comparisons zipped into one flag buffer. Touching edges collide. *)
-overlapCase () =
-    use input0 <- withUpload ([0, 100, 0, 10])
-    use input1 <- withUpload ([10, 110, 100, 20])
-    use input2 <- withUpload ([15, 50, 300, 30])
-    use input3 <- withUpload ([5, 0, 200, 20])
-    overlapCaseUploaded(input0, input1, input2, input3)
+overlapCase () = withUploads4([0, 100, 0, 10], [10, 110, 100, 20], [15, 50, 300, 30], [5, 0, 200, 20], overlapCaseUploaded)
 overlapCaseUploaded (input0, input1, input2, input3) =
     aLo = input0
     aHi = input1
@@ -271,12 +229,8 @@ overlapCaseUploaded (input0, input1, input2, input3) =
     ])
 (** circleCase combines six buffers — two positions, two radii, a squared distance and a squared reach; circles that exactly touch count as a hit. *)
 circleCase () =
-    use input0 <- withUpload ([0, 0, 3000, 0])
-    use input1 <- withUpload ([0, 3000, 0, 6000])
-    use input2 <- withUpload ([0, 4000, 4000, 0])
-    use input3 <- withUpload ([0, 0, 0, 8000])
-    use input4 <- withUpload ([100, 2000, 6000, 1000])
-    use input5 <- withUpload ([100, 3000, 1000, 1000])
+    use input0, input1, input2, input3 <- withUploads4 ([0, 0, 3000, 0], [0, 3000, 0, 6000], [0, 4000, 4000, 0], [0, 0, 0, 8000])
+    use input4, input5 <- withUploads2 ([100, 2000, 6000, 1000], [100, 3000, 1000, 1000])
     circleCaseUploaded(input0, input1, input2, input3, input4, input5)
 circleCaseUploaded (input0, input1, input2, input3, input4, input5) =
     use dx <- subtracted (input0, input1)
@@ -291,18 +245,12 @@ circleCaseUploaded (input0, input1, input2, input3, input4, input5) =
         gpuLengthIs(hit, 4), sumIs(gpuMap(hit, hitCost), 3), addSquares(3, 4) == 25, addSquares(0, 0) == 0
     ])
 (** cullCase draws only entities inside the view distance, in draw order, and pins that compaction publishes exactly the kept prefix. *)
-cullCase () =
-    use input0 <- withUpload ([12.5, 250.0, 99.9, 100.0, 3.0, 0.0])
-    use input1 <- withUpload ([500.0, 900.0])
-    use input2 <- withUpload ([1.0, 2.0])
-    use input3 <- withUpload ([100.0])
-    cullCaseUploaded(input0, input1, input2, input3)
-cullCaseUploaded (input0, input1, input2, input3) =
-    dists = input0
-    use drawn <- withBuffer (gpuFilter(dists, visible))
-    use far <- withBuffer (gpuFilter(input1, visible))
-    use close <- withBuffer (gpuFilter(input2, visible))
-    use edge <- withBuffer (gpuFilter(input3, visible))
+cullCase () = withUploads4([12.5, 250.0, 99.9, 100.0, 3.0, 0.0], [500.0, 900.0], [1.0, 2.0], [100.0], cullCaseUploaded)
+cullCaseUploaded (dists, input1, input2, input3) =
+    use drawn <- keptVisible (dists)
+    use far <- keptVisible (input1)
+    use close <- keptVisible (input2)
+    use edge <- keptVisible (input3)
     checkAll("distance culling", [
         gpuLengthIs(drawn, 4), gpuLengthIs(dists, 6), elementsFrom (drawn, 0, 0.0, [12.5, 99.9, 3.0]), at(drawn, 3, 9.5) == 0.0,
         at(drawn, 4, 7.5) == 7.5, floatTotalIs(drawn, 115.4), gpuLengthIs(far, 0), gpuLengthIs(close, 2), gpuLengthIs(edge, 0)
@@ -320,11 +268,7 @@ damageCaseUploaded (input0, input1) =
         elementsFrom (survivors, 0, 0, [70, 75]), totalIs(survivors, 145), totalIs(after, 145), gpuLengthIs(cleared, 0), totalIs(wiped, 0), gpuLengthIs(wiped, 5)
     ])
 (** easingCase eases a camera rig toward its targets and normalizes a channel buffer; a value already at its target is a fixed point of the ease. *)
-easingCase () =
-    use input0 <- withUpload ([4.0, 0.0, 1.0, 1.0])
-    use input1 <- withUpload ([0.0, 8.0, 1.0, 0.0])
-    use input2 <- withUpload ([0.0 - 0.5, 0.25, 1.75, 1.0, 0.0])
-    easingCaseUploaded(input0, input1, input2)
+easingCase () = withUploads3([4.0, 0.0, 1.0, 1.0], [0.0, 8.0, 1.0, 0.0], [0.0 - 0.5, 0.25, 1.75, 1.0, 0.0], easingCaseUploaded)
 easingCaseUploaded (input0, input1, input2) =
     target = input0
     use eased <- withBuffer (gpuZipWith(input1, target, lerpQuarter))
@@ -335,11 +279,7 @@ easingCaseUploaded (input0, input1, input2) =
         floatTotalIs(safe, 2.25), at(safe, 0, 9.9) == 0.0, elementsFrom (safe, 1, 0.0, [0.25, 1.0, 1.0]), at(safe, 4, 9.9) == 0.0, gpuLengthIs(safe, 5)
     ])
 (** packCase meets three channel buffers in two passes and unpacks them again; an out-of-range channel clamps rather than bleeding into its neighbour. *)
-packCase () =
-    use input0 <- withUpload ([255, 0, 18, 300])
-    use input1 <- withUpload ([0, 255, 52, 128])
-    use input2 <- withUpload ([0, 0, 86, negFp 20])
-    packCaseUploaded(input0, input1, input2)
+packCase () = withUploads3([255, 0, 18, 300], [0, 255, 52, 128], [0, 0, 86, negFp 20], packCaseUploaded)
 packCaseUploaded (input0, input1, input2) =
     withBuffer(gpuZipWith(input0, input1, packRG), \rg => withBuffer(gpuZipWith(rg, input2, packRGB), \packed => checkAll("colour packing", [
         elementsFrom (packed, 0, 0, [red(), green(), 1193046, 16744448]),
@@ -350,11 +290,7 @@ packCaseUploaded (input0, input1, input2) =
         clampChannel(negFp(1)) == 0, luminance(white()) == 255, luminance(black()) == 0, luminance(red()) == 76
     ])))
 (** blendCase composites two colour layers through a coverage buffer. Coverage 0 keeps the base and 256 takes the layer exactly, with no rounding drift. *)
-blendCase () =
-    use input0 <- withUpload ([0, 128, 256, 64])
-    use input1 <- withUpload ([white (), red (), black (), green ()])
-    use input2 <- withUpload ([black (), green (), white (), red ()])
-    blendCaseUploaded(input0, input1, input2)
+blendCase () = withUploads3([0, 128, 256, 64], [white (), red (), black (), green ()], [black (), green (), white (), red ()], blendCaseUploaded)
 blendCaseUploaded (input0, input1, input2) =
     alpha = input0
     use inverse <- withBuffer (gpuMap(alpha, invAlpha))
@@ -416,11 +352,7 @@ stencilWithUploaded (indices5, input0, input1) =
         elementsAt (plateau, 0, [0, 4], [7, 7]), clampIdx(negFp(9), 5) == 0, clampIdx(99, 5) == 4, clampIdx(2, 5) == 2
     ])))
 (** budgetCase pins [GPU-SCAN] as an inclusive seeded prefix: the last element equals the fold, a carried budget shifts every prefix, max gives the peak. *)
-budgetCase () =
-    use input0 <- withUpload ([3, 5, 2, 7, 1, 9])
-    use input1 <- withUpload ([3])
-    use input2 <- withUpload ([])
-    budgetCaseUploaded(input0, input1, input2)
+budgetCase () = withUploads3([3, 5, 2, 7, 1, 9], [3], [], budgetCaseUploaded)
 budgetCaseUploaded (input0, input1, input2) =
     costs = input0
     use running <- withBuffer (gpuScan(costs, 0, sumInts))
@@ -435,10 +367,7 @@ budgetCaseUploaded (input0, input1, input2) =
 (** emptyWorldCase is the degenerate frame: maps and filters stay empty, a fold returns its seed untouched, and a read is an Error, never a zero. *)
 emptyWorldCase () = withIndices (0, \indices0 => emptyWorldWith (indices0))
 emptyWorldWith (indices0) =
-    use input0 <- withUpload ([])
-    use input1 <- withUpload ([1, 2, 3])
-    use input2 <- withUpload ([1, 2, 3])
-    use input3 <- withUpload ([1, 2])
+    use input0, input1, input2, input3 <- withUploads4 ([], [1, 2, 3], [1, 2, 3], [1, 2])
     use input4 <- withUpload ([9])
     emptyWorldWithUploaded(indices0, input0, input1, input2, input3, input4)
 emptyWorldWithUploaded (indices0, input0, input1, input2, input3, input4) =
@@ -461,12 +390,7 @@ emptyWorldWithUploaded (indices0, input0, input1, input2, input3, input4) =
         at(none, 0, negFp(1)) == negFp(1), at(idx, 0, negFp(1)) == negFp(1), gpuLengthIs(gathered, 0)
     ])
 (** raggedCase pins [GPU-ZIPWITH] truncation: a three-buffer step narrows to its shortest stream instead of reading past the end. *)
-raggedCase () =
-    use input0 <- withUpload ([1, 2, 3, 4, 5])
-    use input1 <- withUpload ([10, 20, 30])
-    use input2 <- withUpload ([100, 200])
-    use input3 <- withUpload ([1])
-    raggedCaseUploaded(input0, input1, input2, input3)
+raggedCase () = withUploads4([1, 2, 3, 4, 5], [10, 20, 30], [100, 200], [1], raggedCaseUploaded)
 raggedCaseUploaded (input0, input1, input2, input3) =
     pos = input0
     vel = input1

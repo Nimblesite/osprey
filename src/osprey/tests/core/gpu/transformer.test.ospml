@@ -30,9 +30,9 @@ tolerance = toFloat32 0.000000001
 scratch = "osprey_transformer_${random () ?: 0}_${random () ?: 0}"
 at (m, i) = gpuGet (m, i) ?: toFloat32 0.0
 subF (a, x) = a - x
-maxF (a, x) = match x > a
-    true => x
-    false => a
+maxF (a, x) = if x > a => x else a
+strErr res = mapError (res, \e => toString e)
+withGrids3 (a, b, c, next) = withIndices (a, \g0 => withIndices (b, \g1 => withIndices (c, \g2 => next (g0, g1, g2))))
 floats xs = toGpu (mapList (xs, toFloat32))
 exact (actual, expected) = actual == toFloat32 expected
 near (actual, expected) = abs (actual - toFloat32 expected) < tolerance
@@ -48,7 +48,7 @@ atsFrom (values, index, wants) = fromsBy (atIs, values, index, wants)
 nearsFrom (values, index, wants) = fromsBy (nearAt, values, index, wants)
 gelu x = toFloat32 0.5 * x * (toFloat32 1.0 + tanh (geluScale * (x + geluCubic * x * x * x)))
 (** Deterministic test weights: ((i * step) % modulus - shift) / scale for element i. *)
-weight (step, modulus, shift, scale, grid0) = mapError (gpuMap (grid0, \i => toFloat32 ((i * step) % modulus - shift) / scale), \e => toString e)
+weight (step, modulus, shift, scale, grid0) = strErr (gpuMap (grid0, \i => toFloat32 ((i * step) % modulus - shift) / scale))
 (** The block's parameters, named as GPT-2's checkpoint names them, as one
     table: step, modulus, shift and scale per [weight], in checkpoint order. *)
 weightSpecs = [
@@ -63,27 +63,24 @@ param (k, grid0) =
     weight (listGet (spec, 0) ?: 1, listGet (spec, 1) ?: 1, listGet (spec, 2) ?: 0, toFloat32 (listGet (spec, 3) ?: 1), grid0)
 miniTokens () = toGpu ([3, 1])
 noBias () = floats ([0.0, 0.0, 0.0, 0.0, 0.0])
+(** Two parameters built in sequence and paired by `combine`. *)
+twoParams (k1, g1, k2, g2, combine) =
+    use a <- andThen (param(k1, g1))
+    use b <- andThen (param(k2, g2))
+    Success(value = combine (a, b))
 (** Every block parameter in GPT-2's checkpoint order, unwrapped once per case. *)
 blockParams (grid0, grid3, grid4, grid8, grid9, grid10) =
-    use ln1gain <- andThen (param(0, grid0))
-    use ln1bias <- andThen (param(1, grid0))
-    use qkvWeight <- andThen (param(2, grid3))
-    use qkvBias <- andThen (param(3, grid4))
-    use projWeight <- andThen (param(4, grid8))
-    use projBias <- andThen (param(5, grid0))
-    use ln2gain <- andThen (param(6, grid0))
-    use ln2bias <- andThen (param(7, grid0))
-    use fcWeight <- andThen (param(8, grid9))
-    use fcBias <- andThen (param(9, grid10))
-    use outWeight <- andThen (param(10, grid9))
-    use outBias <- andThen (param(11, grid0))
-    Success(value = { ln1gain = ln1gain, ln1bias = ln1bias, qkvWeight = qkvWeight, qkvBias = qkvBias, projWeight = projWeight, projBias = projBias, ln2gain = ln2gain, ln2bias = ln2bias, fcWeight = fcWeight, fcBias = fcBias, outWeight = outWeight, outBias = outBias })
+    use ln1 <- andThen (lnParams(grid0))
+    use qkv <- andThen (qkvParams(grid3, grid4))
+    use proj <- andThen (twoParams(4, grid8, 5, grid0, \(w, b) => { weight = w, bias = b }))
+    use ln2 <- andThen (twoParams(6, grid0, 7, grid0, \(g, b) => { gain = g, bias = b }))
+    use fc <- andThen (twoParams(8, grid9, 9, grid10, \(w, b) => { weight = w, bias = b }))
+    use out <- andThen (twoParams(10, grid9, 11, grid0, \(w, b) => { weight = w, bias = b }))
+    Success(value = { ln1gain = ln1.gain, ln1bias = ln1.bias, qkvWeight = qkv.weight, qkvBias = qkv.bias, projWeight = proj.weight, projBias = proj.bias, ln2gain = ln2.gain, ln2bias = ln2.bias, fcWeight = fc.weight, fcBias = fc.bias, outWeight = out.weight, outBias = out.bias })
 (** A LayerNorm's gain and bias, unwrapped together. *)
-lnParams (gainGrid) =
-    andThen(param(0, gainGrid), \gain => andThen(param(1, gainGrid), \bias => Success(value = { gain = gain, bias = bias })))
+lnParams (gainGrid) = twoParams(0, gainGrid, 1, gainGrid, \(gain, bias) => { gain = gain, bias = bias })
 (** A product's weight and bias kernels, unwrapped together. *)
-qkvParams (weightGrid, biasGrid) =
-    andThen(param(2, weightGrid), \weight => andThen(param(3, biasGrid), \bias => Success(value = { weight = weight, bias = bias })))
+qkvParams (weightGrid, biasGrid) = twoParams(2, weightGrid, 3, biasGrid, \(weight, bias) => { weight = weight, bias = bias })
 (** The embeddings for a token list, preserving both table allocations. *)
 embedOf (tokensGrid, positionsGrid, ids, grid0) =
     andThen(param(12, tokensGrid), \tokens => andThen(param(13, positionsGrid), \positions => embed(tokens, positions, ids, grid0)))
@@ -98,47 +95,43 @@ matMulFailure (l, r, rows, inner, cols) = failureOf (gpuMatMul (l, r, rows, inne
 (** Sum of a contiguous run of a flat buffer. *)
 sumRange (x, start, n) = range (start, start + n) |> fold 0.0 (\(a, i) => a + at (x, i))
 squaredDeviation (x, start, n, mean) = range (start, start + n) |> fold 0.0 (\(a, i) => a + (at (x, i) - mean) * (at (x, i) - mean))
-rowMeans (x, grid0) = mapError (gpuMap (grid0, \r => sumRange (x, r * width, width) / widthF), \e => toString e)
-rowVariances (x, means, grid0) = mapError (gpuMap (grid0, \r => squaredDeviation (x, r * width, width, at (means, r)) / widthF), \e => toString e)
+rowMeans (x, grid0) = strErr (gpuMap (grid0, \r => sumRange (x, r * width, width) / widthF))
+rowVariances (x, means, grid0) = strErr (gpuMap (grid0, \r => squaredDeviation (x, r * width, width, at (means, r)) / widthF))
 normalised (x, means, variances, g, b, i) = (at (x, i) - at (means, intDiv (i, width))) / sqrt (at (variances, intDiv (i, width)) + epsilon) * at (g, i % width) + at (b, i % width)
 (** LayerNorm over each of the t rows of x [t, width], with gain g and bias b. *)
 layerNorm (x, g, b, grid0, grid1) =
     use means <- andThen (rowMeans(x, grid0))
     use variances <- andThen (rowVariances(x, means, grid0))
-    mapError (gpuMap (grid1, \i => normalised(x, means, variances, g, b, i)), \e => toString e)
+    strErr (gpuMap (grid1, \i => normalised(x, means, variances, g, b, i)))
 
 (** x [rows, inner] times w [inner, cols], plus the bias on every row. *)
-linear (x, rows, inner, cols, w, bias, grid0) = andThen (product (x, w, rows, inner, cols), \value => mapError (gpuMap (grid0, \i => at (value, i) + at (bias, i % cols)), \e => toString e))
+linear (x, rows, inner, cols, w, bias, grid0) = andThen (product (x, w, rows, inner, cols), \value => strErr (gpuMap (grid0, \i => at (value, i) + at (bias, i % cols))))
 qAt (qkv, r, h, d) = at (qkv, r * qkvWidth + h * headWidth + d)
 kAt (qkv, r, h, d) = at (qkv, r * qkvWidth + width + h * headWidth + d)
 vAt (qkv, r, h, d) = at (qkv, r * qkvWidth + 2 * width + h * headWidth + d)
 score (qkv, h, r, c) = (range (0, headWidth) |> fold 0.0 (\(a, d) => a + qAt (qkv, r, h, d) * kAt (qkv, c, h, d))) * scoreScale
-causalScore (qkv, h, r, c) = match c <= r
-    true => score (qkv, h, r, c)
-    false => 0.0
+causalScore (qkv, h, r, c) = if c <= r => score (qkv, h, r, c) else 0.0
 rowMax (scores, row, t, r) = range (0, r + 1) |> fold (at (scores, row * t)) (\(a, c) => maxF (a, at (scores, row * t + c)))
 (** Row r of the n attended rows is position first + r; scores and probs are [heads, n, t]. *)
-causalWeight (scores, peaks, t, n, first, i) = match i % t <= first + intDiv (i, t) % n
-    true => exp (at (scores, i) - at (peaks, intDiv (i, t)))
-    false => 0.0
+causalWeight (scores, peaks, t, n, first, i) = if i % t <= first + intDiv (i, t) % n => exp (at (scores, i) - at (peaks, intDiv (i, t))) else 0.0
 weighted (probs, qkv, t, n, first, r, h, d) = range (0, first + r + 1) |> fold 0.0 (\(a, c) => a + at (probs, (h * n + r) * t + c) * vAt (qkv, c, h, d))
 (** Causal scores of positions first..t-1, [heads, t - first, t]: row (h, r) attends to columns c <= first + r only. *)
 scoresFrom (qkv, t, first, grid0) =
     n = t - first
-    mapError (gpuMap (grid0, \i => causalScore (qkv, intDiv (i, n * t), first + intDiv (i % (n * t), t), i % t)), \e => toString e)
+    strErr (gpuMap (grid0, \i => causalScore (qkv, intDiv (i, n * t), first + intDiv (i % (n * t), t), i % t)))
 (** Softmax of every causal row: fold its peak, spend it in the shift, fold the
     partition sum, spend that in the divide. *)
 probsOf (scores, t, n, first, grid0, grid1) =
-    use peaks <- andThen (mapError (gpuMap(grid0, \row => rowMax(scores, row, t, first + row % n)), \e => toString e))
-    use weights <- andThen (mapError (gpuMap(grid1, \i => causalWeight(scores, peaks, t, n, first, i)), \e => toString e))
-    use sums <- andThen (mapError (gpuMap(grid0, \row => sumRange(weights, row * t, t)), \e => toString e))
-    mapError (gpuMap(grid1, \i => at(weights, i) / at(sums, intDiv(i, t))), \e => toString e)
+    use peaks <- andThen (strErr (gpuMap(grid0, \row => rowMax(scores, row, t, first + row % n))))
+    use weights <- andThen (strErr (gpuMap(grid1, \i => causalWeight(scores, peaks, t, n, first, i))))
+    use sums <- andThen (strErr (gpuMap(grid0, \row => sumRange(weights, row * t, t))))
+    strErr (gpuMap(grid1, \i => at(weights, i) / at(sums, intDiv(i, t))))
 (** Causal multi-head self-attention for positions first..t-1 of qkv [t, qkvWidth],
     as [t - first, width]. *)
 attentionFrom (qkv, t, first, grid0, grid1, grid2) =
     use scores <- andThen (scoresFrom(qkv, t, first, grid0))
     use probs <- andThen (probsOf(scores, t, t - first, first, grid1, grid0))
-    mapError (gpuMap (grid2, \i => weighted(probs, qkv, t, t - first, first, intDiv(i, width), intDiv(i % width, headWidth), i % headWidth)), \e => toString e)
+    strErr (gpuMap (grid2, \i => weighted(probs, qkv, t, t - first, first, intDiv(i, width), intDiv(i % width, headWidth), i % headWidth)))
 attention (qkv, t, grid0, grid1, grid2) = attentionFrom(qkv, t, 0, grid0, grid1, grid2)
 (** One pre-norm block: attention and MLP, each with a residual. *)
 block (x, t, grid0, grid1, grid2, grid3, grid4, grid5, grid6, grid7, grid8, grid9, grid10, grid11) =
@@ -150,19 +143,19 @@ block (x, t, grid0, grid1, grid2, grid3, grid4, grid5, grid6, grid7, grid8, grid
     blockAfterAttention(x, projected, t, w, grid1, grid2, grid11)
 (** Complete the residual and MLP only after both attention products succeeded. *)
 blockAfterAttention (x, attended, t, w, grid1, grid2, grid11) =
-    use x2 <- andThen (mapError (gpuZipWith(x, attended, addF), \e => toString e))
+    use x2 <- andThen (strErr (gpuZipWith(x, attended, addF)))
     use normed <- andThen (layerNorm(x2, w.ln2gain, w.ln2bias, grid1, grid2))
     use projected <- andThen (linear(normed, t, width, mlpWidth, w.fcWeight, w.fcBias, grid11))
-    use activated <- andThen (mapError (gpuMap(projected, gelu), \e => toString e))
+    use activated <- andThen (strErr (gpuMap(projected, gelu)))
     use output <- andThen (linear(activated, t, mlpWidth, width, w.outWeight, w.outBias, grid2))
-    mapError (gpuZipWith(x2, output, addF), \e => toString e)
+    strErr (gpuZipWith(x2, output, addF))
 (** Token plus position embeddings, [t, width]. *)
-embed (tokens, positions, ids, grid0) = mapError (gpuMap (grid0, \i => at (tokens, (gpuGet (ids, intDiv (i, width)) ?: 0) * width + i % width) + at (positions, i)), \e => toString e)
+embed (tokens, positions, ids, grid0) = strErr (gpuMap (grid0, \i => at (tokens, (gpuGet (ids, intDiv (i, width)) ?: 0) * width + i % width) + at (positions, i)))
 (** The token table transposed to [width, vocab], so the tied readout is one product. *)
-transposed (table, grid0) = mapError (gpuMap (grid0, \i => at (table, (i % vocab) * width + intDiv (i, vocab))), \e => toString e)
+transposed (table, grid0) = strErr (gpuMap (grid0, \i => at (table, (i % vocab) * width + intDiv (i, vocab))))
 (** The final position's normalised state against every token row. *)
 logitsOf (x, t, table, grid0, grid1, grid2) =
-    use last <- andThen (mapError (gpuMap(grid0, \c => at(x, (t - 1) * width + c)), \e => toString e))
+    use last <- andThen (strErr (gpuMap(grid0, \c => at(x, (t - 1) * width + c))))
     use readout <- andThen (transposed(table, grid1))
     use bias <- andThen (noBias())
     linear(last, 1, width, vocab, readout, bias, grid2)
@@ -207,15 +200,17 @@ matMulOrderCase () =
     checkAll "gpuMatMul accumulates in k order from 0.0 without a fused multiply-add" [
             atIs(forward,  0,  0.0), atIs(backward,  0,  1.0), at (unfused, 0) == 3.0 * ulp
         ]
+loadRefuses (path, offset, count, reason) = loadFailure (path, offset, count) == "gpuLoad: " + path + ": " + reason
+shapeRefuses (l, r, rows, inner, cols, reason) = matMulFailure (l, r, rows, inner, cols) == "gpuMatMul: " + reason
 matMulShapeCase () = twoFloats([1.0, 2.0, 3.0, 4.0], [1.0, 2.0, 3.0], matMulShapeCaseUploaded)
 matMulShapeCaseUploaded (four, three) =
     checkAll "gpuMatMul names the operand whose length disagrees with the stated shape" [
-        matMulFailure (three, four, 2, 2, 2) == "gpuMatMul: left operand: has 3 elements, the stated shape needs 4",
-        matMulFailure (four, three, 2, 2, 2) == "gpuMatMul: right operand: has 3 elements, the stated shape needs 4",
-        matMulFailure (four, four, 2, 2, 1) == "gpuMatMul: right operand: has 4 elements, the stated shape needs 2",
-        matMulFailure (four, four, 2, -1, 2) == "gpuMatMul: left operand: has 4 elements, the stated shape needs -1",
-        matMulFailure (four, four, -2, 2, 1) == "gpuMatMul: result: rows * cols is negative or overflows",
-        matMulFailure (four, four, 4611686018427387904, 1, 4) == "gpuMatMul: result: rows * cols is negative or overflows",
+        shapeRefuses (three, four, 2, 2, 2, "left operand: has 3 elements, the stated shape needs 4"),
+        shapeRefuses (four, three, 2, 2, 2, "right operand: has 3 elements, the stated shape needs 4"),
+        shapeRefuses (four, four, 2, 2, 1, "right operand: has 4 elements, the stated shape needs 2"),
+        shapeRefuses (four, four, 2, -1, 2, "left operand: has 4 elements, the stated shape needs -1"),
+        shapeRefuses (four, four, -2, 2, 1, "result: rows * cols is negative or overflows"),
+        shapeRefuses (four, four, 4611686018427387904, 1, 4, "result: rows * cols is negative or overflows"),
         matMulFailure (four, four, 2, 2, 2) == "no error"
     ]
 mathKernelsCase () =
@@ -246,9 +241,7 @@ geluCase () =
     ])
 (** Only the four operations and sqrt are involved, so every digit is pinned. *)
 layerNormCase () =
-    use grid0 <- withIndices (2)
-    use grid1 <- withIndices (8)
-    use grid2 <- withIndices (1)
+    use grid0, grid1, grid2 <- withGrids3 (2, 8, 1)
     use grid3 <- withIndices (4)
     layerNormWith (grid0, grid1, grid2, grid3)
 layerNormWith (grid0, grid1, grid2, grid3) = withBuffer(floats ([2.0, 1.0, 0.5, 1.0]), \gain => withBuffer(floats ([0.5, 0.0, -0.5, 0.0]), \bias => layerNormWithUploaded(grid0, grid1, grid2, grid3, gain, bias)))
@@ -282,11 +275,7 @@ pairQkv () = floats ([
     2.0, 3.0, 4.0, 5.0, 1.0, 1.0, 2.0, 2.0, 5.0, 6.0, 7.0, 8.0
 ])
 (** A lone token attends only to itself, so attention returns its value columns; a second token whose keys equal the first's averages the values. *)
-attentionExactCase () =
-    use grid0 <- withIndices (2)
-    use grid1 <- withIndices (4)
-    use grid2 <- withIndices (8)
-    attentionExactWith (grid0, grid1, grid2)
+attentionExactCase () = withGrids3 (2, 4, 8, attentionExactWith)
 attentionExactWith (grid0, grid1, grid2) =
     use uploaded11 <- withBuffer (floats([0.0, 1.0, 2.0, 3.0, 4.0, 5.0, 6.0, 7.0, 8.0, 9.0, 10.0, 11.0]))
     use single <- withBuffer (attention(uploaded11, 1, grid0, grid0, grid1))
@@ -297,11 +286,7 @@ attentionExactWith (grid0, grid1, grid2) =
         gpuLength(pair) == 8, atsFrom(pair, 0, [1.0, 2.0, 3.0, 4.0, 3.0, 4.0, 5.0, 6.0])
     ])
 (** The index grids every embedded-pair case allocates, innermost last: the attention cases extend them to grid6, the block cases to grid8. *)
-withEmbedGrids (next) =
-    use grid0 <- withIndices (20)
-    use grid1 <- withIndices (12)
-    use grid2 <- withIndices (8)
-    next (grid0, grid1, grid2)
+withEmbedGrids (next) = withGrids3 (20, 12, 8, next)
 withPairGrids (next) = withEmbedGrids (\(grid0, grid1, grid2) => withIndices (4, \grid3 => withIndices (2, \grid4 => withIndices (48, \grid5 => withIndices (24, \grid6 => next (grid0, grid1, grid2, grid3, grid4, grid5, grid6))))))
 withBlockGrids (next) = withPairGrids (\(grid0, grid1, grid2, grid3, grid4, grid5, grid6) => withIndices (16, \grid7 => withIndices (32, \grid8 => next (grid0, grid1, grid2, grid3, grid4, grid5, grid6, grid7, grid8))))
 embedCase () = withEmbedGrids (embedWith)
@@ -386,11 +371,11 @@ loadCase () =
                         ready, gpuLength words == 3, atsFrom(words, 0, [781.0352172851562, 204057.078125, 53291300.0]),
                         gpuLength tail == 2, atIs(tail,  0,  204057.078125), atIs(tail,  1,  53291300.0),
                         gpuSatisfies (gpuLoad (raw, 12, 0), \uploaded1 => gpuLength (uploaded1) == 0),
-                        loadFailure (raw, 0, 4) == "gpuLoad: " + raw + ": file ends before the tensor does",
-                        loadFailure (raw, 100, 1) == "gpuLoad: " + raw + ": file ends before the tensor does",
-                        loadFailure (raw, 0, -1) == "gpuLoad: " + raw + ": a negative element count",
-                        loadFailure (raw, -1, 1) == "gpuLoad: " + raw + ": Invalid argument",
-                loadFailure (missing, 0, 1) == "gpuLoad: " + missing + ": No such file or directory"
+                        loadRefuses (raw, 0, 4, "file ends before the tensor does"),
+                        loadRefuses (raw, 100, 1, "file ends before the tensor does"),
+                        loadRefuses (raw, 0, -1, "a negative element count"),
+                        loadRefuses (raw, -1, 1, "Invalid argument"),
+                loadRefuses (missing, 0, 1, "No such file or directory")
             ]))
 (** Only ASCII content can be written from a NUL-terminated string, so the header-length prefix is either missing or absurd; the full header grammar is pinned by the
     checked-in fixture under src/toolchain/crates/osprey-cli/tests. *)
