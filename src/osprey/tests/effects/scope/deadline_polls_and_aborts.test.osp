@@ -21,113 +21,68 @@ fn checkedSpin(n) = match n == -1 {
     _ => 1 + checkedSpin(n + 1)
 }
 
-fn expiredTag(res: Result<Result<string, ArithFault>, DeadlineExceeded>, label: string) = match res {
+fn deadlineTag(res, label: string) = match res {
     Success { value: _ } => "UNEXPECTED_${label}"
     Error { message: DeadlineExceeded } => "${label}_ok"
 }
 
-test("timed div self-TCO, mutual recursion, and checked-add TCO run finally and release managed state", fn() => {
+fn timedNote(label: string, body) = {
+    let f = spawn(deadline: 15) try { body() } finally { perform Note.log(label) }
+    deadlineTag(await(f), label)
+}
+
+fn withNoteTrace(body) = {
     mut trace = ""
-    handle Note {
-        log s => { trace = "${trace}${s};" }
-    }
-    let aFiber = spawn(deadline: 15) {
-        try {
-            let s = spinManaged(0, "seed")
-            "bad:${s}"
-        } finally {
-            perform Note.log("tco")
-        }
-    }
-    let a = expiredTag(await(aFiber), "tco")
-    let bFiber = spawn(deadline: 15) {
-        try {
-            toString(ping(0))
-        } finally {
-            perform Note.log("mut")
-        }
-    }
-    let b = expiredTag(await(bFiber), "mut")
-    let cFiber = spawn(deadline: 15) {
-        try {
-            toString(checkedSpin(0))
-        } finally {
-            perform Note.log("chk")
-        }
-    }
-    let c = expiredTag(await(cFiber), "chk")
-    expect("${a}:${b}:${c}|${trace}", "tco_ok:mut_ok:chk_ok|tco;mut;chk;")
+    handle Note { log s => { trace = "${trace}${s};" } }
+    let summary = body()
+    "${summary}|${trace}"
+}
+
+test("timed div self-TCO, mutual recursion, and checked-add TCO run finally and release managed state", fn() => {
+    let result = withNoteTrace(fn() => {
+        let a = timedNote("tco", fn() => "bad:${spinManaged(0, "seed")}")
+        let b = timedNote("mut", fn() => toString(ping(0)))
+        let c = timedNote("chk", fn() => toString(checkedSpin(0)))
+        "${a}:${b}:${c}"
+    })
+    expect(result, "tco_ok:mut_ok:chk_ok|tco;mut;chk;")
 })
 
 fn runBlockingChecks(chEmpty, chFull) = {
     let _ = send(chFull, "occupied")
-    mut trace = ""
-    handle Note {
-        log s => { trace = "${trace}${s};" }
-    }
-    let s1Fiber = spawn(deadline: 15) {
-        try {
-            let s = recv(chEmpty)
-            "got:${s}"
-        } finally {
-            perform Note.log("recv")
-        }
-    }
-    let s1 = expiredTag(await(s1Fiber), "recv")
-    let s2Fiber = spawn(deadline: 15) {
-        try {
-            let msg = "payload_${42}"
-            let _ = send(chFull, msg)
+    withNoteTrace(fn() => {
+        let s1 = timedNote("recv", fn() => "got:${recv(chEmpty)}")
+        let s2 = timedNote("send", fn() => {
+            let _ = send(chFull, "payload_${42}")
             "sent"
-        } finally {
-            perform Note.log("send")
-        }
-    }
-    let s2 = expiredTag(await(s2Fiber), "send")
-    let selFiber = spawn(deadline: 15) {
-        try {
+        })
+        let selFiber = spawn(deadline: 15) try {
             select {
                 v = recv(chEmpty) => "got:${v}"
                 timeout(5000) => "BAD_TIMEOUT_ARM"
             }
-        } finally {
-            perform Note.log("sel")
+        } finally { perform Note.log("sel") }
+        let ticker = spawn(deadline: 25) ping(0)
+        let s3 = deadlineTag(await(selFiber), "sel")
+        let _ = await(ticker) ?: 0
+        let r4Fiber = spawn(deadline: 15) {
+            let m = "unsent_${99}"
+            select {
+                v = recv(chEmpty) => "got:${v}"
+                send(chFull, m) => "sent"
+            }
         }
-    }
-    let ticker = spawn(deadline: 25) ping(0)
-    let s3 = expiredTag(await(selFiber), "sel")
-    let _ = await(ticker) ?: 0
-    let r4Fiber = spawn(deadline: 15) {
-        let m = "unsent_${99}"
-        select {
-            v = recv(chEmpty) => "got:${v}"
-            send(chFull, m) => "sent"
-        }
-    }
-    let r4 = await(r4Fiber)
-    let s4 = match r4 {
-        Success { value: _ } => "UNEXPECTED_sel2"
-        Error { message: DeadlineExceeded } => "sel2_ok"
-    }
-    let slow = spawn(deadline: 500) {
-        let s = recv(chEmpty)
-        s
-    }
-    let r5Fiber = spawn(deadline: 15) {
-        let inner = await(slow)
-        match inner {
+        let s4 = deadlineTag(await(r4Fiber), "sel2")
+        let slow = spawn(deadline: 500) recv(chEmpty)
+        let r5Fiber = spawn(deadline: 15) match await(slow) {
             Success { value } => value
             Error { message: DeadlineExceeded } => "inner"
         }
-    }
-    let r5 = await(r5Fiber)
-    let s5 = match r5 {
-        Success { value: _ } => "UNEXPECTED_await"
-        Error { message: DeadlineExceeded } => "await_ok"
-    }
-    let _ = send(chEmpty, "unblock")
-    let _ = await(slow) ?: ""
-    "${s1}:${s2}:${s3}:${s4}:${s5}|${trace}"
+        let s5 = deadlineTag(await(r5Fiber), "await")
+        let _ = send(chEmpty, "unblock")
+        let _ = await(slow) ?: ""
+        "${s1}:${s2}:${s3}:${s4}:${s5}"
+    })
 }
 
 test("timed recv, send, select, and await raise sealed deadline abort without reading null or timeout arm", fn() => {
