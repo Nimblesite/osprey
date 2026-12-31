@@ -179,96 +179,83 @@ clauses now =
                 slow "return"
     if now => perform Stop.stop "early" else 4
 
-checkTry () =
+collectTrail body =
     mut trail = ""
     handle Trail
         note m =>
             trail := "${trail}${m};"
-    expect (text (await (spawn (deadline: 200) (typed 5)))) "in time Success(5)"
-    expect (text (await (spawn (deadline: 200) (open "text")))) "in time Success(text)"
-    expect (text (await (spawn (deadline: 200) (open [1, 2])))) "in time Success([1, 2])"
-    here = spawn (deadline: 200)
-        try
-            6
-        finally
-            slow "here"
-    expect (text (await here)) "in time Success(6)"
+    body ()
+    trail
+
+checkTry () =
+    trail = collectTrail (\() =>
+        expect (text (await (spawn (deadline: 200) (typed 5)))) "in time Success(5)"
+        expect (text (await (spawn (deadline: 200) (open "text")))) "in time Success(text)"
+        expect (text (await (spawn (deadline: 200) (open [1, 2])))) "in time Success([1, 2])"
+        here = spawn (deadline: 200)
+            try
+                6
+            finally
+                slow "here"
+        expect (text (await here)) "in time Success(6)")
     expect trail "typed;open;open;here;"
 
 checkNested () =
-    mut trail = ""
-    handle Trail
-        note m =>
-            trail := "${trail}${m};"
-    expect (text (await (spawn (deadline: 200) (outer 5)))) "in time Success(Success(5))"
+    trail = collectTrail (\() =>
+        expect (text (await (spawn (deadline: 200) (outer 5)))) "in time Success(Success(5))")
     expect trail "typed;outer;"
 
 checkFault () =
-    mut trail = ""
-    handle Trail
-        note m =>
-            trail := "${trail}${m};"
-    expect (text (await (spawn (deadline: 200) (divides (6, 2))))) "in time Success(3)"
-    expect (text (await (spawn (deadline: 200) (divides (6, 0))))) "in time Error({ kind: DivideByZero })"
-    expect (text (await (spawn (deadline: 200) (both 6)))) "in time Success(Error({ kind: DivideByZero }))"
+    trail = collectTrail (\() =>
+        expect (text (await (spawn (deadline: 200) (divides (6, 2))))) "in time Success(3)"
+        expect (text (await (spawn (deadline: 200) (divides (6, 0))))) "in time Error({ kind: DivideByZero })"
+        expect (text (await (spawn (deadline: 200) (both 6)))) "in time Success(Error({ kind: DivideByZero }))")
     expect trail "divides;divides;divides;both;"
 
 checkCalls () =
-    mut trail = ""
-    handle Trail
-        note m =>
-            trail := "${trail}${m};"
-    expect (text (await (spawn (deadline: 200) (bySecond 0)))) "in time Success(10)"
-    expect (text (await (spawn (deadline: 200) (bySecond 4)))) "in time Success(5)"
-    expect (text (await (spawn (deadline: 200) (byRecursion 3)))) "in time Success(7)"
-    expect (text (await (spawn (deadline: 200) (even 3)))) "in time Success(2)"
-    expect (text (await (spawn (deadline: 200) (applied 6)))) "in time Success(6)"
+    trail = collectTrail (\() =>
+        expect (text (await (spawn (deadline: 200) (bySecond 0)))) "in time Success(10)"
+        expect (text (await (spawn (deadline: 200) (bySecond 4)))) "in time Success(5)"
+        expect (text (await (spawn (deadline: 200) (byRecursion 3)))) "in time Success(7)"
+        expect (text (await (spawn (deadline: 200) (even 3)))) "in time Success(2)"
+        expect (text (await (spawn (deadline: 200) (applied 6)))) "in time Success(6)")
     expect trail "typed;typed;typed;typed;typed;"
 
 checkValues () =
-    mut trail = ""
-    handle Trail
-        note m =>
-            trail := "${trail}${m};"
-    expect (within200 (\() => typed 1)) "in time Success(1)"
-    expect (within200 (\() =>
-        try
-            2
-        finally
-            slow "lambda")) "in time Success(2)"
-    expect (text (await (spawn (deadline: 200) (runs (Job (work = typed)))))) "in time Success(8)"
-    expect (text (await (spawn (deadline: 200) (callsTyped typed)))) (kept ())
-    expect (text (await (spawn (deadline: 200) (callsTyped (\n => typed n))))) (kept ())
-    expect (text (await (spawn (deadline: 200) (worksOnValue typed)))) "late"
-    expect (text (await (spawn (deadline: 200) (worksOnValue (\n => typed n))))) "late"
+    trail = collectTrail (\() =>
+        expect (within200 (\() => typed 1)) "in time Success(1)"
+        expect (within200 (\() =>
+            try
+                2
+            finally
+                slow "lambda")) "in time Success(2)"
+        expect (text (await (spawn (deadline: 200) (runs (Job (work = typed)))))) "in time Success(8)"
+        expect (text (await (spawn (deadline: 200) (callsTyped typed)))) (kept ())
+        expect (text (await (spawn (deadline: 200) (callsTyped (\n => typed n))))) (kept ())
+        expect (text (await (spawn (deadline: 200) (worksOnValue typed)))) "late"
+        expect (text (await (spawn (deadline: 200) (worksOnValue (\n => typed n))))) "late")
     expect trail "typed;lambda;typed;typed;typed;typed;typed;"
 
 checkHandle () =
-    mut trail = ""
-    handle Trail
-        note m =>
-            trail := "${trail}${m};"
-    expect (text (await (spawn (deadline: 200) (stops true)))) "in time stopped early"
-    expect (text (await (spawn (deadline: 200) (stops false)))) "in time went on"
-    expect (text (await (spawn (deadline: 200) (hears 8)))) "in time 8"
-    expect (text (await (spawn (deadline: 200) (within 9)))) "in time Success(9)"
-    expect (text (await (spawn (deadline: 200) (stopsWithin false)))) "in time Success(3)"
-    expect (text (await (spawn (deadline: 200) (stopsWithin true)))) "in time Success(0)"
-    expect (text (await (spawn (deadline: 200) (clauses true)))) "in time Success(0)"
-    expect (text (await (spawn (deadline: 200) (clauses false)))) (kept ())
+    trail = collectTrail (\() =>
+        expect (text (await (spawn (deadline: 200) (stops true)))) "in time stopped early"
+        expect (text (await (spawn (deadline: 200) (stops false)))) "in time went on"
+        expect (text (await (spawn (deadline: 200) (hears 8)))) "in time 8"
+        expect (text (await (spawn (deadline: 200) (within 9)))) "in time Success(9)"
+        expect (text (await (spawn (deadline: 200) (stopsWithin false)))) "in time Success(3)"
+        expect (text (await (spawn (deadline: 200) (stopsWithin true)))) "in time Success(0)"
+        expect (text (await (spawn (deadline: 200) (clauses true)))) "in time Success(0)"
+        expect (text (await (spawn (deadline: 200) (clauses false)))) (kept ()))
     expect trail "handle;handle;<8>;hears;[typed];typed;stopped within;stopped within;arm;return;"
 
 checkLate () =
-    mut trail = ""
-    handle Trail
-        note m =>
-            trail := "${trail}${m};"
-    expect (text (await (spawn (deadline: 200) (tooSlow 5)))) "late"
-    expect (text (await (spawn (deadline: 200) (worksOn 5)))) "late"
-    expect (text (await (spawn (deadline: 200) (inHandle 5)))) "late"
-    expect (text (await (spawn (deadline: 200) (returns 5)))) "late"
-    expect (text (await (spawn (deadline: 200) (matched 5)))) "late"
-    expect (text (await (spawn (deadline: 200) (matchedInHandle 5)))) "late"
+    trail = collectTrail (\() =>
+        expect (text (await (spawn (deadline: 200) (tooSlow 5)))) "late"
+        expect (text (await (spawn (deadline: 200) (worksOn 5)))) "late"
+        expect (text (await (spawn (deadline: 200) (inHandle 5)))) "late"
+        expect (text (await (spawn (deadline: 200) (returns 5)))) "late"
+        expect (text (await (spawn (deadline: 200) (matched 5)))) "late"
+        expect (text (await (spawn (deadline: 200) (matchedInHandle 5)))) "late")
     expect trail "too slow;typed;typed;handle;typed;matched;matched;around;"
 
 test "a result that a try has ready survives its finally" checkTry
