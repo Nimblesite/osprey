@@ -321,3 +321,7 @@ WASM_SERVE_PORT ?= 8080
 # stdout, so DIFF_TEXT strips trailing CR on Windows and stays byte-exact on POSIX.
 CHECKOUT_NATIVE := $(subst \,\\,$(shell cygpath -w "$(CURDIR)" 2>/dev/null))
 DIFF_TEXT = diff $(if $(CHECKOUT_NATIVE),--strip-trailing-cr)
+
+# The ones that build Perception, left out while its canary is tripped [REPO-SPLIT-CANARY-BREAKER].
+RUST_PERCEPTION_TESTS := the_daw_renderer_exits_one_on_every_failure_and_zero_when_it_writes
+RUST_DOWNSTREAM_RUN = $(filter-out $(if $(shell bash scripts/ci/canary-breaker.sh perception),$(RUST_PERCEPTION_TESTS)),$(RUST_DOWNSTREAM_TESTS))

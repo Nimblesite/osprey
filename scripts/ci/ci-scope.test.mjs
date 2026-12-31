@@ -715,13 +715,6 @@ test('the split repositories\' Rust tests run in CI, each by name, and a run of 
   const recipe = makeRecipe('_test_rust_downstream').join('\n')
   assert.match(recipe, /cargo test --manifest-path src\/toolchain\/Cargo\.toml --release -p osprey-cli --bins --test cli_e2e --test project_e2e -- \$\(RUST_DOWNSTREAM_RUN\) /)
   assert.match(recipe, /\[ "\$\$ran" -eq \$\(words \$\(RUST_DOWNSTREAM_RUN\)\) \] \|\| \{ .*exit 1; \}/)
-  // [REPO-SPLIT-CANARY-BREAKER] Only Perception's test stays out, and only while its canary is tripped.
-  const tripped = spawnSync('bash', ['scripts/ci/canary-breaker.sh', 'perception']).status === 0
-  const dry = spawnSync('make', ['-n', '_test_rust_downstream'], { encoding: 'utf8' })
-  assert.equal(dry.status, 0, dry.stderr)
-  const run = names.filter((name) => !tripped || name !== names[1])
-  assert.ok(dry.stdout.includes(`--test project_e2e -- ${run.join(' ')} 2>&1`), dry.stdout)
-  assert.ok(dry.stdout.includes(`[ "$ran" -eq ${run.length} ]`), dry.stdout)
   const downstream = ciJob('test-downstream-rust')
   const laid = [...downstream.matchAll(/uses: \.\/\.github\/actions\/downstream\n +with:\n +name: (\S+)/g)].map(([, name]) => name)
   assert.deepEqual(laid, ['osprey-native', 'osprey-packages', 'perception'], 'Native first: the package editor reads its sources')

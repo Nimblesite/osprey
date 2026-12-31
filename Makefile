@@ -226,7 +226,7 @@ _ci-contracts:
 	node scripts/ci/root-layout.mjs
 	node scripts/ci/spec-links.mjs
 	$(MAKE) _repo-rules
-	node --test scripts/ci/apt-prefetch.test.mjs scripts/ci/fetch.test.mjs scripts/ci/ci-scope.test.mjs scripts/ci/preflight.test.mjs scripts/ci/verify-threshold-ratchet.test.mjs scripts/ci/proof-spawn.test.mjs scripts/ci/workflow-supply-chain.test.mjs scripts/ci/vsix-bundle-replace.test.mjs scripts/ci/test-editor-parity.test.mjs scripts/ci/release-smoke.test.mjs scripts/ci/publish-vsix.test.mjs scripts/ci/package-source.test.mjs scripts/ci/package-live.test.mjs scripts/ci/main-artifact.test.mjs scripts/ci/devcontainer.test.mjs
+	node --test scripts/ci/apt-prefetch.test.mjs scripts/ci/fetch.test.mjs scripts/ci/ci-scope.test.mjs scripts/ci/canary-breaker.test.mjs scripts/ci/preflight.test.mjs scripts/ci/verify-threshold-ratchet.test.mjs scripts/ci/proof-spawn.test.mjs scripts/ci/workflow-supply-chain.test.mjs scripts/ci/vsix-bundle-replace.test.mjs scripts/ci/test-editor-parity.test.mjs scripts/ci/release-smoke.test.mjs scripts/ci/publish-vsix.test.mjs scripts/ci/package-source.test.mjs scripts/ci/package-live.test.mjs scripts/ci/main-artifact.test.mjs scripts/ci/devcontainer.test.mjs
 
 # [CI-REPO-RULES] The rules that the files, the workflows and the commits themselves show. The last release of Osprey runs
 # them, so a compiler that this change breaks can't hide a violation. The planted violations come first.

@@ -25,9 +25,6 @@ RUST_SHARD_CORPUS := no_corpus_program_emits_a_reference_to_an_undefined_symbol 
 # [REPO-SPLIT-CANARY] These build a program of Osprey Native, the package manager or Perception, so they need
 # those repositories laid. The coverage shards skip them by name; `_test_rust_downstream` runs exactly these.
 RUST_DOWNSTREAM_TESTS := a_native_boundary_package_builds_one_wasm_module_exporting_the_boundary the_daw_renderer_exits_one_on_every_failure_and_zero_when_it_writes assembled_native_app_type_checks package_docs_export_the_signal_flow_package_with_its_ui_dependency
-# The ones that build Perception, left out while its canary is tripped [REPO-SPLIT-CANARY-BREAKER].
-RUST_PERCEPTION_TESTS := the_daw_renderer_exits_one_on_every_failure_and_zero_when_it_writes
-RUST_DOWNSTREAM_RUN = $(filter-out $(if $(shell bash scripts/ci/canary-breaker.sh perception),$(RUST_PERCEPTION_TESTS)),$(RUST_DOWNSTREAM_TESTS))
 RUST_SHARD_ARGS_packages := --test python_packages --test fiber_lifetime -- $(RUST_SHARD_PACKAGES) $(RUST_SHARD_FIBERS)
 RUST_SHARD_ARGS_corpus := --test emitted_ir_is_wellformed --test examples_compile --test cross_flavor_ir_equiv --test example_warning_hygiene --test corpus --test annotations_suite -- $(RUST_SHARD_CORPUS)
 # The longest whole test files run in a shard of their own, so that rest stays under 15 minutes [CI-PHASES].
@@ -42,9 +39,8 @@ RUST_SHARD_ARGS_rest := --lib --bins $(addprefix --test ,$(filter-out $(RUST_SHA
 # matches no test would pass, so the run must report one `ok` for each name.
 RUST_DOWNSTREAM_LOG = $(LOG_DIR)/rust-downstream.log
 _test_rust_downstream:
-	@echo "==> [rust] the split repositories' tests..."
+	@echo "==> [rust] the split repositories' tests..."; bash scripts/ci/canary-breaker.sh perception || true
 	@$(MKDIR) $(LOG_DIR)
-	@bash scripts/ci/canary-breaker.sh perception || true
 	set -o pipefail && cargo test --manifest-path src/toolchain/Cargo.toml --release -p osprey-cli --bins --test cli_e2e --test project_e2e -- $(RUST_DOWNSTREAM_RUN) 2>&1 | tee $(RUST_DOWNSTREAM_LOG)
 	@ran=$$(grep -cE '^test .* \.\.\. ok$$' $(RUST_DOWNSTREAM_LOG)); [ "$$ran" -eq $(words $(RUST_DOWNSTREAM_RUN)) ] || { echo "downstream: $$ran of $(words $(RUST_DOWNSTREAM_RUN)) tests ran and passed" >&2; exit 1; }
 _checkout_registry_inventory:
