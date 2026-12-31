@@ -6,6 +6,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
+import { job } from './ci-workflow-text.mjs';
 
 const SCRIPT = fileURLToPath(new URL('./main-artifact.sh', import.meta.url));
 
@@ -71,4 +72,15 @@ test('a failed listing or download fails instead of passing for a missing artifa
     assert.doesNotMatch(stdout, /found=/);
     assert.equal(took, null);
   }
+});
+
+// v0.52.1's website failed: its job built the Wasm runtime as 0.0.0-dev beside the released compiler, which refuses
+// a runtime of another version. make takes the version of every runtime it builds from OSPREY_VERSION.
+test('the website job builds its runtimes at the version of the released compiler', () => {
+  const deploy = job('build-and-deploy', '.github/workflows/deploy-pages.yml');
+  const [download, builds] = deploy.split('- name: Cache apt packages and WASI sysroot');
+  assert.match(download, /^ +ver="\$\{RELEASE_TAG#v\}"$/m);
+  assert.match(download, /^ +echo "OSPREY_VERSION=\$\{ver\}" >> "\$GITHUB_ENV"$/m);
+  assert.match(builds, /make -C src\/toolchain\/website wasm-site/);
+  assert.doesNotMatch(builds, /OSPREY_VERSION/);
 });
