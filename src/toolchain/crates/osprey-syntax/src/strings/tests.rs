@@ -139,8 +139,8 @@ fn fragment_coordinates_follow_raw_escapes_and_each_flavors_column_unit() {
 #[test]
 fn a_decoded_newline_inside_a_fragment_does_not_invent_a_source_line() {
     let raw = "\"${first\\nsecond}\"";
-    let maps = fragments(raw, Position { line: 2, column: 3 }, Flavor::Default);
-    let map = &maps[0];
+    let base = Position { line: 2, column: 3 };
+    let map = &fragments(raw, base, Flavor::Default)[0];
     assert_eq!(map.text, "first\nsecond");
     assert_eq!(
         map.map_position(Position { line: 2, column: 0 }, 14, Flavor::Default),
@@ -149,22 +149,13 @@ fn a_decoded_newline_inside_a_fragment_does_not_invent_a_source_line() {
             column: 13
         })
     );
-}
-
-#[test]
-fn a_block_after_a_decoded_newline_stays_on_its_source_line() {
     for flavor in [Flavor::Default, Flavor::Ml] {
-        let maps = fragments(
-            "\"${first\\nsecond}\"",
-            Position { line: 2, column: 3 },
-            flavor,
-        );
         let mut block = Expr::Block {
             statements: vec![],
             value: Some(Box::new(Expr::Identifier("second".into()))),
             position: Some(Position { line: 2, column: 0 }),
         };
-        positions::rebase_expr(&mut block, &maps[0], flavor);
+        positions::rebase_expr(&mut block, map, flavor);
         assert!(matches!(
             block,
             Expr::Block {
@@ -176,15 +167,7 @@ fn a_block_after_a_decoded_newline_stays_on_its_source_line() {
             }
         ));
     }
-}
-
-#[test]
-fn a_line_break_inside_a_fragment_is_a_source_line() {
-    let multiline = fragments(
-        "\"${first\nsecond}\"",
-        Position { line: 2, column: 3 },
-        Flavor::Default,
-    );
+    let multiline = fragments("\"${first\nsecond}\"", base, Flavor::Default);
     assert_eq!(
         multiline[0].map_position(Position { line: 2, column: 0 }, 14, Flavor::Default),
         Some(Position { line: 3, column: 0 })

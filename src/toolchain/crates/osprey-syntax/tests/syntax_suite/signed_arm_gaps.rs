@@ -71,3 +71,33 @@ fn arithmetic_before_a_signed_arm_stays_arithmetic() {
         assert_eq!(with(body), with(inline), "{body}");
     }
 }
+
+/// `numbers` as the arms of a match, each after `gap`.
+fn arms(numbers: &[&str], gap: &str) -> String {
+    let numbered = numbers.iter().zip(5..);
+    let arms: Vec<_> = numbered
+        .map(|(n, body)| format!("{gap}{n} => {body}"))
+        .collect();
+    arms.concat()
+}
+
+/// ML ends an arm at its line, so its scanner must read a line that starts with a sign as a new line, never as Default's
+/// signed arm. [FLAVOR-IR-EQUIV]
+#[test]
+fn a_line_that_starts_with_a_sign_starts_an_ml_arm() {
+    for numbers in [
+        ["-1", "0", "2"],
+        ["0", "-1", "2"],
+        ["0", "2", "-1"],
+        ["-1", "-2", "-3"],
+        ["-1.5", "2.5", "-3.5"],
+        ["-1 | -2", "3 | -4", "-5"],
+    ] {
+        let ml = format!("f n = match n{}\n    _ => 9\n", arms(&numbers, "\n    "));
+        let default = format!("fn f(n) = match n {{{} _ => 9 }}\n", arms(&numbers, "\n"));
+        let parsed = parse_program_with_flavor(&ml, Flavor::Ml);
+        assert!(parsed.errors.is_empty(), "{ml}: {:?}", parsed.errors);
+        let read = osprey_ast::canonical::without_positions(&parsed.program);
+        assert_eq!(read, tree(&default), "{ml}");
+    }
+}
