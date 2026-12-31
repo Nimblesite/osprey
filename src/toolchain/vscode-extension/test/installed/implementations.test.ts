@@ -143,7 +143,7 @@ const STORE: Record<string, { arm: string; performs: string[] }> = {
 };
 const STORE_HEAD = site(LEDGER, "handler Store", "Store");
 
-const storeCases = (): Case[] => [
+const storeOperationCases = (): Case[] => [
   ...Object.entries(STORE).flatMap(([op, { arm, performs }]) => {
     const expect = [site(LEDGER, arm, op)];
     return [
@@ -159,14 +159,16 @@ const storeCases = (): Case[] => [
     from: site(ROUTES, "perform Ledger::Store.count", "count", 1),
     expect: [site(LEDGER, STORE.count.arm, "count")],
   },
-  ...[
+];
+
+const storeEffectCases = (): Case[] =>
+  [
     site(LEDGER, "export effect Store", "Store"),
     STORE_HEAD,
     site(ROUTES, "perform Ledger::Store.owner", "Store"),
     site(ROUTES, "perform Ledger::Store.balance", "Store"),
     site(MAIN, "perform Ledger::Store.", "Store"),
-  ].map((from) => ({ from, expect: [STORE_HEAD] })),
-];
+  ].map((from) => ({ from, expect: [STORE_HEAD] }));
 
 const AUDIT_HEAD = site(MAIN, "handler Api::Audit", "Api::Audit");
 const LOG_ARM = site(MAIN, "log line =>", "log");
@@ -223,6 +225,16 @@ const NOTHING: Site[] = [
 
 // --- Go to Definition: operations, parameters and arm parameters -------------
 
+const workParameterCases = (): Case[] =>
+  [
+    { file: GPU, binding: "fn onDevice(work)", occurrence: 0 },
+    { file: GPU, binding: "fn onGpu(work)", occurrence: 1 },
+    { file: CPU, binding: "fn onLists(work)", occurrence: 0 },
+  ].map(({ file, binding, occurrence }) => ({
+    from: site(file, "\n        work()", "work", occurrence),
+    expect: [site(file, binding, "work")],
+  }));
+
 /** Every arm and `perform` of an operation lands on its declaration; `work()`
  * lands on its enclosing function's parameter, and an arm's body on the arm's. */
 const definitionCases = (): Case[] => [
@@ -237,14 +249,7 @@ const definitionCases = (): Case[] => [
     from: site(MAIN, "Api::load id", "load"),
     expect: [site(ROUTES, "load id =", "load")],
   },
-  ...[
-    { file: GPU, binding: "fn onDevice(work)", occurrence: 0 },
-    { file: GPU, binding: "fn onGpu(work)", occurrence: 1 },
-    { file: CPU, binding: "fn onLists(work)", occurrence: 0 },
-  ].map(({ file, binding, occurrence }) => ({
-    from: site(file, "\n        work()", "work", occurrence),
-    expect: [site(file, binding, "work")],
-  })),
+  ...workParameterCases(),
   {
     from: site(GPU, "gpuZipWith(a, b, f)", "f"),
     expect: [site(GPU, "zipWith a b f =>", "f")],
@@ -387,7 +392,8 @@ suite("Installed VSIX: Go to Implementations on effects and operations", () => {
     ...tensorOperationCases(),
     ...tensorEffectCases(),
     ...faultCases(),
-    ...storeCases(),
+    ...storeOperationCases(),
+    ...storeEffectCases(),
     ...auditCases(),
     ...metricsCases(),
   ];
