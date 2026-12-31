@@ -1,4 +1,5 @@
-7:3: `any` cannot be compared with `structuralEquals`, because it is `any`, which has no equality. Compare the fields that do have equality instead.
-8:3: `List<any>` cannot be compared with `structuralEquals`, because a list element is `any`, which has no equality. Compare the fields that do have equality instead.
-9:3: `Result<int, _>` cannot be compared with `structuralEquals`, because it is a `Result`, which has no equality. Compare the fields that do have equality instead.
-10:3: `{ load: Result<int, _> }` cannot be compared with `structuralEquals`, because the field `load` is a `Result`, which has no equality. Compare the fields that do have equality instead.
+10:3: `any` cannot be compared with `structuralEquals`, because it is `any`, which has no equality. Compare the fields that do have equality instead.
+11:3: `List<any>` cannot be compared with `structuralEquals`, because a list element is `any`, which has no equality. Compare the fields that do have equality instead.
+20:3: `Result<any, string>` cannot be compared with `structuralEquals`, because the success value is `any`, which has no equality. Compare the fields that do have equality instead.
+21:3: `Result<int, any>` cannot be compared with `structuralEquals`, because the error is `any`, which has no equality. Compare the fields that do have equality instead.
+22:3: `{ load: List<Result<any, string>> }` cannot be compared with `structuralEquals`, because the success value inside a list element inside the field `load` is `any`, which has no equality. Compare the fields that do have equality instead.

@@ -449,7 +449,8 @@ fn partial_app_shadowed_rodata_and_aliasing_tco_stay_safe() {
         &["@osprey_list_view_into"],
     );
     let use_via = function_body(&ir, "define internal i64 @useViaParam(i64 %$p0)");
-    testkit::contents(&use_via, &["@viaParam", "@osp_release("], &[]);
+    // Lowered in place: the text and the number in it are both released [`super::loop_tails`].
+    assert_calls(&use_via, "@osp_release(", 2);
     let pair = function_body(
         &ir,
         "define internal i64 @pairLen(i8* %$p0, i64 %$p1, i8** swifterror %__arith_err)",

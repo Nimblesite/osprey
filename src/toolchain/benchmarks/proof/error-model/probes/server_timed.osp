@@ -1,0 +1,27 @@
+// [ERR-FIBER-SERVER-DEADLINE] a request past its budget is answered 503, a total handler is never
+// [PROBE-EXPECT] run: 503
+// [PROBE-EXPECT-WASM32] reject: does not support HTTP builtin
+fn spin(n) -> int = spin(wrapAdd(n, 1))
+fn answer(_m: string, _p: string, _h: string, _b: string) -> HttpResponse = {
+    let n = spin(0)
+    HttpResponse { status: 200, headers: "", contentType: "text/plain", streamFd: -1, isComplete: true, partialBody: "n=${n}" }
+}
+fn ask() = match httpCreateClient("http://127.0.0.1:18432", 3000) {
+    Success { value: client } => match httpGet(client, "/", "") {
+        Success { value } => "${value}"
+        Error { message } => message
+    }
+    Error { message } => message
+}
+print(match httpCreateServer(18432, "127.0.0.1") {
+    Success { value: server } => match httpListen(server, answer, deadline: 300) {
+        Success { value: _ } => {
+            let seen = ask()
+            let _stopped = match httpStopServer(server) { Success { value: _ } => 0
+                Error { message: _ } => 1 }
+            seen
+        }
+        Error { message } => message
+    }
+    Error { message } => message
+})

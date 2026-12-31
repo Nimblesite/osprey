@@ -1,0 +1,11 @@
+--- a/src/toolchain/compiler/runtime/list_rules.lean
++++ b/src/toolchain/compiler/runtime/list_rules.lean
+@@ -104,7 +104,7 @@
+ def chunkStart (j tail : Int64) : Int64 :=
+   if tail < 0 then j / branch * branch
+   else if j < tail then j / branch * branch
+-  else if j - tail < branch then tail
++  else if j - tail ≤ branch then tail
+   else j / branch * branch
+ 
+ /-- The largest start and length a tree list may have for a loop to take a run of it. -/

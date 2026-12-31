@@ -105,7 +105,7 @@ pub(crate) struct Instances {
     pub(crate) owner_substitutions: std::cell::Cell<usize>,
     pub(crate) signatures: HashMap<String, (Vec<crate::ty::Type>, crate::ty::Type)>,
     pub(crate) signal_queries: RefCell<HashMap<usize, crate::EffectRequirements>>,
-    pub(crate) expression_types: RefCell<crate::fast_hash::FastMap<usize, crate::ty::Type>>,
+    pub(crate) expression_types: RefCell<osprey_ast::fast_hash::FastMap<usize, crate::ty::Type>>,
     /// Declared types no value of which can hold a function, with their field
     /// names ([`data_shapes::data_types`]).
     pub(crate) data_types: data_shapes::DataTypes,
@@ -131,7 +131,7 @@ pub(crate) struct Instances {
     /// Candidate instantiations required by each handler's body after calls
     /// and callbacks have propagated through the closed-program summary.
     pub(crate) handler_inference: RefCell<HandlerCandidates>,
-    pub(crate) instantiations: crate::fast_hash::FastMap<usize, HashMap<String, String>>,
+    pub(crate) instantiations: osprey_ast::fast_hash::FastMap<usize, HashMap<String, String>>,
     pub(crate) instantiation_types: HashMap<usize, HashMap<crate::ty::VarId, crate::ty::Type>>,
     pub(crate) binders: HashMap<String, HashMap<String, String>>,
 }
@@ -210,9 +210,10 @@ enum Scope {
     /// ([EFFECTS-FIELD-ROWS]): checks the resolved callback against the field's
     /// written row instead of letting enclosing handlers discharge it.
     FieldRow(Box<field_row_checks::FieldRowCheck>),
-    /// A new fiber or a C callback ([ERR-FIBER]); the arm a fiber reached, when
-    /// the use is inside one.
-    Fiber(Option<Box<fiber_arms::ArmSite>>),
+    /// A new fiber or a C callback ([ERR-FIBER]), or a `finally`
+    /// ([EFFECTS-FINALLY-TOTAL]); the arm reached from there, when the use is
+    /// inside one.
+    Crossed(fiber_arms::Place, Option<Box<fiber_arms::ArmSite>>),
     /// The arms of a `handle` that need something from outside it.
     Arms(Vec<fiber_arms::ArmNeeds>),
 }
@@ -287,7 +288,9 @@ struct Summary {
     required: Requirements,
     /// The requests of `required` made on a fiber of their own ([ERR-FIBER]).
     spawned: Requirements,
-    arms_on_fibers: SharedSet<fiber_arms::ArmOnFiber>,
+    /// The requests of `required` made by a `finally` ([EFFECTS-FINALLY-TOTAL]).
+    cleaned: Requirements,
+    crossed_arms: SharedSet<fiber_arms::CrossedArm>,
     diverges: bool,
     runtime_builtins: SharedSet<String>,
     parameter_uses: BTreeSet<ParameterUse>,

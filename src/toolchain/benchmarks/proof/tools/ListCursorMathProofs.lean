@@ -1,3 +1,5 @@
+/- A theorem here counts once MutantKit passes it and two agents who did not write it have signed it
+   ([PROOF-GUARD-SIGNED]). A theorem that does not count yet says so in its own comment ([PROOF-GUARD-KIND]). -/
 import cursor_math
 
 /-!
@@ -13,27 +15,23 @@ namespace codegen.ListCursorMathProofs
 
 open codegen.CursorMath
 
-/-- For a run of a list, the load happens for exactly the indexes the run holds. A negative index, and every index
-    outside the run, misses.
-    Given low: src/toolchain/compiler/runtime/list_rebuild.c#osprey_list_read_chunk (byte/flat runs start at 0; tree runs start at chunkFrom - offset ≥ 0 after chunkReadable)
-    Given size: src/toolchain/compiler/runtime/list_rebuild.c#osprey_list_read_chunk (byte/flat runs hold length > 0 after chunkReadable; tree runs hold chunkTo - chunkFrom ≥ 0; empty cursors start at 0)
-    Given high: src/toolchain/compiler/runtime/list_rebuild.c#osprey_list_read_chunk (chunkReadable bounds length ≤ chunkLimit and offset ≤ chunkLimit, keeping first + count < 2^63)
+/-- The load happens for exactly the `count` indexes that begin with `first`, and for no other word: those from `first` on and below
+    `first + count`, and where that run reaches the end of a word, those it goes on with from 0.
+    This holds for any three words. The runtime hands out no run that goes round, for `chunkReadable` in `list_rebuild.c` keeps
+    every length and offset below `chunkLimit`. A negative index is a word far above every run.
     If false: a compiled program reads a list element at a negative or too large index and gets another object's
     bytes, or crashes, instead of being told the element is missing. -/
-theorem hit_iff_held (index first count : BitVec 64) (low : 0 ≤ first.toInt) (size : 0 ≤ count.toInt)
-    (high : first.toInt + count.toInt < 2 ^ 63) :
-    outside index first count = false ↔ first.toInt ≤ index.toInt ∧ index.toInt < first.toInt + count.toInt := by
+theorem hit_iff_held (index first count : BitVec 64) :
+    outside index first count = false ↔
+      (first.toNat ≤ index.toNat ∧ index.toNat < first.toNat + count.toNat) ∨
+      (index.toNat < first.toNat ∧ index.toNat + 2 ^ 64 < first.toNat + count.toNat) := by
   have i := index.isLt
   have f := first.isLt
-  have c := count.isLt
   have same : outside index first count = false ↔ (index - first).toNat < count.toNat := by
     unfold outside
     rw [← BitVec.lt_def]
     split <;> simp [*]
   rw [same, BitVec.toNat_sub]
-  rw [BitVec.toInt_eq_toNat_cond] at low size ⊢
-  rw [BitVec.toInt_eq_toNat_cond, BitVec.toInt_eq_toNat_cond]
-  rw [BitVec.toInt_eq_toNat_cond, BitVec.toInt_eq_toNat_cond] at high
-  split at low <;> split at size <;> split <;> split at high <;> first | omega | (split at high <;> omega)
+  omega
 
 end codegen.ListCursorMathProofs

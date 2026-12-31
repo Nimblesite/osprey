@@ -1,0 +1,8 @@
+// [ERR-DEADLINE] the deadline abort bypasses an inner `try` and `?:`
+// [PROBE-EXPECT] run: late
+fn spin(n) -> int = spin(wrapAdd(n, 1))
+fn work(n) = try { spin(n) + 1 } ?: 77
+print(match await(spawn(deadline: 20) work(0)) {
+    Success { value } => "swallowed: ${value}"
+    Error { message: DeadlineExceeded } => "late"
+})

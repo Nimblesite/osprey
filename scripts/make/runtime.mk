@@ -2,7 +2,7 @@
 # Internal helpers — NOT public targets, NOT in .PHONY
 # ---------------------------------------------------------------------------
 
-# [MATH-CODE-C] The runtime's proved rules are written as C from their Lean
+# [MATH-CODE-C] The runtime's rules are written as C from their Lean
 # definitions; no generated file is in git. Make remakes an included file
 # before it does anything else, so every target that compiles the runtime, on
 # every platform, finds the header current. A header that did not change is
@@ -10,6 +10,7 @@
 RUNTIME_GENERATED_STAMP := src/toolchain/compiler/bin/.runtime-generated.mk
 RUNTIME_LEAN_TO_C := cargo run --quiet --manifest-path src/toolchain/Cargo.toml -p osprey-lean --example c --
 # Each entry: the Lean file's name, the prefix of its C names, the qualifier of its functions.
+RUNTIME_ARC_COUNT := osp_count_ 'static inline __attribute__((always_inline))'
 RUNTIME_RULES := list_rules:osp_list_:OSP_LIST_RULE process_rules:osp_:OSP_PROCESS_RULE process_table:osp_:OSP_PROCESS_RULE host_rules:osp_:OSP_HOST_RULE deadline_rules:osp_deadline_:OSP_DEADLINE_RULE channel_rules:osp_channel_:OSP_CHANNEL_RULE gpu_fault_rules:osp_gpu_fault_:OSP_GPU_FAULT_RULE wait_rules:osp_wait_:OSP_WAIT_RULE
 $(RUNTIME_GENERATED_STAMP): scripts/make/runtime.mk $(foreach rule,$(RUNTIME_RULES),src/toolchain/compiler/runtime/$(firstword $(subst :, ,$(rule))).lean) $(wildcard src/toolchain/crates/osprey-lean/src/*.rs) src/toolchain/crates/osprey-lean/examples/c.rs
 	@$(MKDIR) src/toolchain/compiler/bin
@@ -32,6 +33,13 @@ _test_runtime_incremental: _runtime
 	    echo "ERROR: unchanged native runtime rebuilt and invalidated the test cache"; \
 	    exit 1; \
 	  fi
+
+# [FFI-LINK-OLDEST-GLIBC] The compiler and the native archives need no symbol of a newer glibc than the spec names. The first
+# line asks for a system so old that the check has to refuse them, so a check that reads nothing can't pass.
+.PHONY: _check_runtime_symbols
+_check_runtime_symbols:
+	OLDEST=2 $(BIN) scripts/ci/runtime-symbols.py --run --quiet | grep -q '^FAIL '
+	$(BIN) scripts/ci/runtime-symbols.py --run --quiet | awk '{print; last = $$0} END {exit last !~ /, 0 failed$$/}'
 
 # RUNTIME_PREBUILT=1: a CI job that downloaded the release's archives runs on those, never on its own build of them.
 ifeq ($(RUNTIME_PREBUILT),1)
@@ -87,8 +95,13 @@ OSPREY_LEAN_SRC := $(wildcard src/toolchain/crates/osprey-lean/src/*.rs) src/too
 $(ARC_COUNT_H): src/toolchain/compiler/runtime/arc_count.lean $(OSPREY_LEAN_SRC)
 	@echo "==> generating $@ from $<"
 	@set -e; tmp="$@.tmp.$$$$"; trap 'rm -f "$$tmp"' EXIT; \
-	  cargo run --quiet --manifest-path src/toolchain/Cargo.toml -p osprey-lean --example c -- $< osp_count_ 'static inline __attribute__((always_inline))' "$$tmp"; \
+	  $(RUNTIME_LEAN_TO_C) $< $(RUNTIME_ARC_COUNT) "$$tmp"; \
 	  mv -f "$$tmp" $@
+
+# _runtime_header: the header of a changed copy FROM of one of these Lean files, written beside it as the build writes it [PROOF-GUARD-SIGNED].
+_runtime_header: name = $(basename $(notdir $(FROM)))
+_runtime_header:
+	@$(RUNTIME_LEAN_TO_C) $(FROM) $(if $(filter arc_count,$(name)),$(RUNTIME_ARC_COUNT) $(dir $(FROM))$(name).h,$(patsubst $(name):%,%,$(subst :, ,$(patsubst $(name):%,%,$(filter $(name):%,$(RUNTIME_RULES))))) $(dir $(FROM))$(name)_gen.h)
 
 src/toolchain/compiler/bin/gpu_shader_source.h: $(GPU_SHADER_SRC) scripts/make/embed_gpu_shader.awk
 	@$(MKDIR) src/toolchain/compiler/bin
@@ -329,3 +342,11 @@ _klee_closure:
 	  open="$$(printf '%s\n' "$$names" | grep -Ev '$(KLEE_PROVIDED)')" || status=$$?; \
 	  if [ "$$status" -gt 1 ]; then echo "ERROR: cannot filter provided symbols from $(RUNTIME)"; exit 1; fi; \
 	  if [ -n "$$open" ]; then echo "ERROR: symbolic $(KLEE_BACKEND) runtime is not closed:"; echo "$$open"; exit 1; fi
+
+# _corpus_lists: the lists of programs that WebAssembly, the phones and ownership refuse name every
+# one, asked of the compiler alone: no simulator, no program runs. A new test without its line fails here.
+.PHONY: _corpus_lists
+_corpus_lists:
+	OSPREY_CORPUS_PART=lists OSPREY_TARGET=wasm32 zsh src/toolchain/crates/run_test_corpus.sh
+	OSPREY_CORPUS_PART=lists OSPREY_TARGET=ios-sim zsh src/toolchain/crates/run_test_corpus.sh
+	OSPREY_CORPUS_PART=lists zsh src/toolchain/crates/run_test_corpus.sh ownership

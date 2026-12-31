@@ -40,7 +40,7 @@ static void select_notify(void) {
 // The two steps of a channel's buffer, each under the channel's lock. The
 // buffer is `channel_rules.lean`'s record and both steps are generated whole,
 // with the read and the write of the cell [MATH-CODE-CELLS]: these lines only
-// keep what `put` and `take` answer. `ChannelRulesProofs.lean` proves that
+// keep what `put` and `take` answer. `ChannelRulesProofs.lean` states that
 // every sequence of the two answers as a first-in, first-out queue of
 // `capacity` values does, and that no cell outside the buffer is touched.
 

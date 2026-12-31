@@ -13,7 +13,7 @@ Bring specs, code, tests, and docs into line. The job is to find **discrepancies
 
 ## 1. Find specs
 
-Spec IDs are bracketed hierarchical slugs matching `\[([A-Z][A-Z0-9]*(-[A-Z0-9]+)+)\]` in `docs/**/*.md`, `SPEC.md`, `PLAN.md`, or `specs/`. Fix bad IDs as you go: no numbers (`[SPEC-001]`, `[FEAT-AUTH-01]`), no single words, and IDs in the same group sit next to each other.
+Spec IDs are bracketed hierarchical slugs matching `\[([A-Z][A-Z0-9]*(-[A-Z0-9]+)+)\]` in `docs/**/*.md`, `SPEC.md`, `PLAN.md`, or `specs/`. Fix bad IDs as you go: no part that is a number, such as 001 (`scripts/ci/repo-rules.py` fails CI on one), no single words, and IDs in the same group sit next to each other.
 
 ## 2. Compare
 
@@ -28,7 +28,7 @@ Use judgment. Usually it is obvious:
 - **Code is wrong:** a sound spec is contradicted by the code. Fix the code, writing a failing test first.
 - **Tests or docs are stale:** fix them to match the correct behavior.
 - **Missing links:** add the spec ID to a comment in the implementing code and to the tests.
-- **Unclear:** if you can't tell which side is right, change nothing. Flag it with ❓ in the report and ask the user to decide.
+- **Unclear:** decide from the code's history and the newest decision, fix the other side, and mark it ❓ in the report with your reason.
 
 ## 4. Keep specs tight
 

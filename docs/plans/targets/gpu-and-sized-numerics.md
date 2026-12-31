@@ -68,7 +68,7 @@ Backend coverage and graphics convergence:
 - [ ] Graphics convergence: a device shader emitter over the extracted-kernel ABI [GPU-KERNEL-EXTRACT], MSL first, with `ospgfx_abi.h`'s slot protocol as the uniform binding. Check: one scene's fragment body written as an Osprey kernel renders a frame byte-identical to the hand-written shader at matched uniforms, and `base.metal` becomes generated output with the hand-written library kept as the differential reference.
 - [ ] When convergence lands, add `[GFX-HOST-PORTABLE]` to [GraphicsBackends](../../specs/runtime/GraphicsBackends.md) and reference `[GFX-ABI]`, `[GFX-SHADER-LIB]` and `[GFX-UNIFORMS]` from the implementing code.
 
-Graphics plumbing (the WinUI scene window, for [plan 0037](https://github.com/Nimblesite/osprey-native/blob/main/docs/plans/0037-osprey-native.md)):
+Graphics plumbing (the WinUI scene window, for [Osprey Native's WinUI host plan](https://github.com/Nimblesite/osprey-native/blob/main/docs/plans/winui-host.md)):
 
 - [ ] Draw the three scenes on a hardware Direct3D 12 adapter and compare a frame with the Mac's at matched uniforms, the only proof of the cbuffer packing and matrix order.
 - [ ] WinUI window: `OspreyHost.exe --scene <scene.dll>` with a `SwapChainPanel`, the `ospgfx_host_bind` callbacks (attach, state, title), a composition swap chain (`CreateSwapChainForComposition`), the scene loop on its own thread and the WARP fallback; `make -C src/toolchain/targets/macos graphics SCENE=kali` on Windows builds the scene DLL, bridge and host.

@@ -41,6 +41,12 @@ fn callback_types(owner: &DartType, method: &str, index: usize) -> Vec<DartType>
     }
 }
 
+/// What `List.generate(n, (i) => …)` gives its function.
+fn counted(method: &str) -> Vec<DartType> {
+    let counts = method == "generate";
+    counts.then(|| plain("int")).into_iter().collect()
+}
+
 impl<'p> Scan<'p> {
     /// Notes the types that `method` of the collection `target` gives the
     /// parameters its callbacks in `args` leave untyped.
@@ -53,10 +59,11 @@ impl<'p> Scan<'p> {
         let Some((index, params)) = literals.next() else {
             return;
         };
-        let Some(owner) = self.type_of(target, STEPS) else {
-            return;
+        let types = match self.type_of(target, STEPS) {
+            Some(owner) => callback_types(&owner, method, index),
+            None => counted(method),
         };
-        for (param, ty) in params.iter().zip(callback_types(&owner, method, index)) {
+        for (param, ty) in params.iter().zip(types) {
             let _known = self
                 .given_types
                 .insert(std::ptr::from_ref(param).addr(), ty);

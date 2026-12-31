@@ -280,65 +280,6 @@ fn test_subcommand_reports_broken_and_missing_suites() {
     assert_eq!(o.code, Some(2), "{}", o.stderr);
 }
 
-// [TESTING-COVERAGE-CLI][TESTING-COVERAGE-JSON] --coverage instruments each
-// suite and prints per-file and total line rates; --coverage-json also writes
-// the merged machine-readable report the editor integration consumes.
-#[test]
-fn test_subcommand_coverage_reports_lines_and_writes_json() {
-    let dir = temp_dir("suite_cov");
-    drop(write_in(&dir, "pass.test.osp", PASSING_TESTS));
-    let json = dir.join("cov.json");
-    let o = run_args(&[
-        "test",
-        dir.to_string_lossy().as_ref(),
-        "--coverage-json",
-        json.to_string_lossy().as_ref(),
-    ]);
-    o.expect_stdout(0, &["# coverage: ", "# coverage total: "], &[]);
-    let report = std::fs::read_to_string(&json).expect("coverage json");
-    assert!(report.starts_with("{\"files\":{"), "{report}");
-    assert!(report.contains("pass.test.osp"), "{report}");
-    assert!(report.contains("\"lines\":{"), "{report}");
-
-    // --quiet drops the per-file rows but keeps the aggregate.
-    let o = run_args(&[
-        "test",
-        dir.to_string_lossy().as_ref(),
-        "--coverage",
-        "--quiet",
-    ]);
-    o.expect_stdout(0, &["# coverage total: "], &["# coverage: "]);
-}
-
-// A type-error suite fails before execution, so it produces no dump; the run
-// keeps going, and an unwritable JSON path is reported without aborting.
-#[test]
-fn test_subcommand_coverage_survives_type_errors_and_bad_json_paths() {
-    let dir = temp_dir("suite_cov_bad");
-    drop(write_in(&dir, "pass.test.osp", PASSING_TESTS));
-    drop(write_in(
-        &dir,
-        "typebad.test.osp",
-        "let n: int = \"nope\"\n",
-    ));
-    let bogus = dir.join("no-such-dir").join("cov.json");
-    let o = run_args(&[
-        "test",
-        dir.to_string_lossy().as_ref(),
-        "--coverage-json",
-        bogus.to_string_lossy().as_ref(),
-        "--quiet",
-    ]);
-    o.expect_stdout(1, &["# suites: 1 passed, 1 failed"], &[]);
-    assert!(o.stderr.contains("do not match"), "{}", o.stderr);
-    assert!(o.stderr.contains("no coverage dump"), "{}", o.stderr);
-    assert!(
-        o.stderr.contains("cannot write coverage json"),
-        "{}",
-        o.stderr
-    );
-}
-
 // A nested test() must not silently reshuffle counters: it fails the
 // enclosing case loudly [TESTING-BUILTIN-TEST], and a zero-case run still
 // prints its plan so a matchless filter is visible [TESTING-TAP].

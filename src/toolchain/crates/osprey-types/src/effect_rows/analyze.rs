@@ -253,7 +253,7 @@ impl Analyzer<'_> {
                 if deadline.is_some() {
                     worker.diverges = false;
                 }
-                out.union(worker.on_fiber(None));
+                out.union(worker.at(super::fiber_arms::Place::Fiber, None));
                 out
             }
             Expr::Yield(value) | Expr::Resume(value) => value
@@ -393,7 +393,7 @@ impl Analyzer<'_> {
                 // Cleanup runs outside this activation, so its requirements
                 // belong to the enclosing row ([EFFECTS-FINALIZATION]).
                 if let Some(cleanup) = finally {
-                    out.union(self.expression(cleanup, scope, env));
+                    out.union(self.expression(cleanup, scope, env).at(super::fiber_arms::Place::Cleanup, None));
                 }
                 out
             }

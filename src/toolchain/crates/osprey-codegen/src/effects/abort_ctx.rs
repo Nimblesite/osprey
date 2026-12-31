@@ -35,6 +35,8 @@ pub(crate) struct AbortModuleState {
     pub(crate) mutually_recursive: std::collections::HashSet<String>,
     pub(crate) has_timed_spawn: bool,
     pub(crate) blocking_fns: std::collections::HashSet<String>,
+    /// The functions that ask whether a timed worker answers with their value.
+    pub(super) asking_fns: std::collections::HashSet<String>,
     pub(crate) wasm_abort_target_global: bool,
 }
 
@@ -80,6 +82,9 @@ pub(crate) struct AbortFnState {
     pub(super) wasm_clear_at: Option<usize>,
     /// Entry-block register holding `osp_fiber_poll_armed_ptr()` [ERR-DEADLINE].
     pub(crate) poll_armed: Option<String>,
+    /// Whether a timed worker answers with this function's value, as an `i8`
+    /// that its caller passed ([`super::answer`]).
+    pub(crate) answers: Option<String>,
 }
 
 impl AbortFnState {

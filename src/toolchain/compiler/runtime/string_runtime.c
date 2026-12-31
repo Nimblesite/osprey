@@ -21,6 +21,7 @@
 #include "string_runtime.h"
 #include "memory_hooks.h"
 #include "memory_refused.h"
+#include "string_near.h"
 #include "string_piece.h"
 #include "string_search.h"
 
@@ -385,7 +386,7 @@ int64_t osp_string_byte_length(const char *s) {
 static const char *cursor_error(const char *s, const int64_t *out, int64_t i,
                                 const char *null_msg, const char *range_msg) {
     if (!s || !out) return null_msg;
-    if (i < 0 || i >= osp_strlen(s)) return range_msg;
+    if (i < 0 || (!reaches(s, i) && i >= osp_strlen(s))) return range_msg;
     return NULL;
 }
 
@@ -394,15 +395,6 @@ const char *osp_string_byte_at(const char *s, int64_t i, int64_t *out) {
     if (err) return err;
     *out = (int64_t)(unsigned char)s[i];
     return NULL;
-}
-
-/* UTF-8 bytes a lead byte begins, or 0 when it is not a valid lead. */
-static int osp_utf8_lead_width(unsigned char b) {
-    if (b < 0x80) return 1;
-    if ((b & 0xE0) == 0xC0) return 2;
-    if ((b & 0xF0) == 0xE0) return 3;
-    if ((b & 0xF8) == 0xF0) return 4;
-    return 0;
 }
 
 const char *osp_string_codepoint_at(const char *s, int64_t byte_index, int64_t *out) {

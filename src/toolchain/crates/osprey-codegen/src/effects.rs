@@ -23,6 +23,7 @@ mod abort_ctx;
 mod abort_handler;
 mod abort_lookup;
 mod abort_try;
+mod answer;
 mod arith_tag;
 mod arith_trace;
 mod arm_scope;
@@ -48,6 +49,7 @@ pub(crate) use abort_try::{
     arith_kind_from_tag, branch_to_outer_abort, build_arith_failure, forward_outer_abort,
     prepare_cleanup, run_cleanup_guarding, Cleanup,
 };
+pub(crate) use answer::{ask, ask_in, pass_answer, pass_answer_to_value};
 pub(crate) use arith_tag::{
     call_arith_abi_callee, declared_user_ret_spelling, emit_fn_return, is_arith_operation,
     monofn_abort_abi, record_mutual_recursion, try_ctx_tail_call, user_fn_abort_abi, FnAbortAbi,
@@ -63,12 +65,12 @@ pub(crate) use control::gen_resume;
 use control::{gen_resuming_handler, AnswerShape, DriveArm};
 pub(crate) use deadline::{
     emit_deadline_expired_check, emit_deadline_poll, emit_timed_thunk_body, emit_turn_missed_abort,
-    fn_needs_deadline_poll, record_deadlines,
+    poll_on_entry, record_deadlines,
 };
 use drive::emit_drive_fn;
 pub(crate) use landing::{close_landing, first_slot_of_landing, landing_at, open_landing};
 pub(crate) use local_try::{
-    run_local_try_body, try_branch_local_fault, LocalFault, LocalTryTarget,
+    first_slot_of_try, run_local_try_body, try_branch_local_fault, LocalFault, LocalTryTarget,
 };
 pub(crate) use requests::{gen_arithmetic_request, gen_perform};
 pub(crate) use scope::{gen_instance, gen_mask, DEFAULT_INSTANCE};
@@ -393,22 +395,13 @@ fn lower_arith_try(
     position: Option<osprey_ast::Position>,
     site_ops: &osprey_types::HandlerSite,
 ) -> Result<Value> {
-    if local_try::can_lower_locally(cg, osprey_ast::ARITH_EFFECT, body, DEFAULT_INSTANCE) {
-        let run = |cg: &mut Codegen| local_try::gen_local_try(cg, body, site_ops);
-        return match cleanup {
-            Some(cleanup)
-                if !local_try::body_has_outer_control(cg, body)
-                    && !crate::arc::program_has_control(cg) =>
-            {
-                let result = run(cg)?;
-                drop(crate::expr::gen_body(cg, cleanup)?);
-                Ok(result)
-            }
-            Some(cleanup) => abort_try::gen_abort_try(cg, body, Some(cleanup), position, site_ops),
-            None => run(cg),
-        };
+    if !can_fuse_local_try(cg, body, cleanup) {
+        return abort_try::gen_abort_try(cg, body, cleanup, position, site_ops);
     }
-    abort_try::gen_abort_try(cg, body, cleanup, position, site_ops)
+    let cleanup = Cleanup::inline(cleanup, cg.tail.position.last);
+    let result = local_try::gen_local_try(cg, body, site_ops)?;
+    abort_try::run_after_answer(cg, cleanup)?;
+    Ok(result)
 }
 
 /// Emit the arm with its captured environment followed by the operation's

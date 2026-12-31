@@ -1,0 +1,11 @@
+--- a/src/toolchain/compiler/runtime/deadline_rules.lean
++++ b/src/toolchain/compiler/runtime/deadline_rules.lean
+@@ -25,7 +25,7 @@
+   timed && !committed && shields == 0
+ 
+ /-- Whether the clock has to be read to know if the deadline ended the work. -/
+-def asksClock (mayExpire expired : Bool) : Bool := mayExpire && !expired
++def asksClock (mayExpire expired : Bool) : Bool := mayExpire && false
+ 
+ /-- Whether the deadline ends the work now. `past` is the clock's answer, false
+     when it was not asked. -/

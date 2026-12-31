@@ -1,7 +1,7 @@
 //! Code inside `'${…}'` stands where it is written, in the file and not in the
 //! text. Two lists in different texts once shared a place, and with it a type:
 //! `print('${[1, 2]}')` before `print('${[p].contains(p)}')` crashed. The
-//! expected output is the Dart SDK's.
+//! expected output is Dart SDK 3.14.3's (`dart run`).
 use super::assert_flavored_output;
 
 const PLACES: &str = r"

@@ -1,4 +1,5 @@
 //! Source identities and lexical scope owned exclusively by the Python frontend.
+use super::keywords::Callee;
 use crate::{BindingKind, BindingRange, SyntaxError};
 use osprey_ast::{Expr, Parameter, Position, Stmt, TypeExpr};
 use std::collections::{BTreeMap, BTreeSet};
@@ -17,8 +18,11 @@ pub(super) struct Lowerer<'s> {
     pub(super) exports: BTreeMap<String, Position>,
     /// The first `callable(x)` of the file, if it has one.
     pub(super) callable_question: Option<Position>,
+    /// Whether a `return None` of the current `def` read its `-> None`.
+    pub(super) none_was_read: bool,
 }
 
+#[derive(Default)]
 struct Scope {
     bindings: BTreeMap<String, bool>,
     mutable: BTreeSet<String>,
@@ -27,19 +31,15 @@ struct Scope {
     typing_names: BTreeMap<String, String>,
     constructors: BTreeSet<String>,
     imports: BTreeSet<String>,
+    callees: BTreeMap<String, Callee>,
     function_boundary: bool,
 }
 
 impl Scope {
     fn new(function_boundary: bool) -> Self {
         Self {
-            bindings: BTreeMap::new(),
-            mutable: BTreeSet::new(),
-            assigned: BTreeSet::new(),
-            typing_names: BTreeMap::new(),
-            constructors: BTreeSet::new(),
-            imports: BTreeSet::new(),
             function_boundary,
+            ..Self::default()
         }
     }
 }
@@ -92,6 +92,7 @@ impl<'s> Lowerer<'s> {
             annotations: Vec::new(),
             exports: BTreeMap::new(),
             callable_question: None,
+            none_was_read: false,
         }
     }
 
@@ -238,7 +239,9 @@ impl<'s> Lowerer<'s> {
         for child in children(node) {
             self.count_writes(child, &mut counts);
         }
+        let callees = self.callees(node, &counts);
         if let Some(scope) = self.scopes.last_mut() {
+            scope.callees.extend(callees);
             scope.assigned.extend(counts.keys().cloned());
             scope.mutable.extend(
                 counts
@@ -246,6 +249,23 @@ impl<'s> Lowerer<'s> {
                     .filter_map(|(name, count)| (count > 1).then_some(name)),
             );
         }
+    }
+
+    /// What the file binds `name` to. What a function binds is a value.
+    pub(super) fn callee_bound_to(&self, name: &str) -> Option<Callee> {
+        let mut scopes = self.scopes.iter().enumerate().rev();
+        scopes.find_map(|(depth, scope)| {
+            let bound = || {
+                let value = depth > 0 && !scope.imports.contains(name);
+                let callee = if value {
+                    Callee::Value
+                } else {
+                    Callee::Declared
+                };
+                scope.bindings.contains_key(name).then(|| callee(None))
+            };
+            scope.callees.get(name).cloned().or_else(bound)
+        })
     }
 
     /// A read of `name` the function it is in assigns but has not bound yet.

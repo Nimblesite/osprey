@@ -1,0 +1,10 @@
+// [MODULES-EFFECTS]
+// [PROBE-EXPECT] run: 1
+module Vault {
+    export effect Open { ask: fn() -> int }
+}
+fn f() = {
+    handle Vault::Open { ask => 1 }
+    perform Vault::Open.ask()
+}
+print("${f()}")

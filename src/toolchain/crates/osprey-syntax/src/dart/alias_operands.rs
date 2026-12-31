@@ -114,9 +114,9 @@ impl<'p> Scan<'p> {
         let mut before = self.items(&Objs::from([made]), at);
         let twice = |obj: &Obj| {
             let mut cells = at.heap.cells.iter();
-            cells.any(|((of, _), held)| *of != made && held.get(obj) == Some(&true))
+            cells.any(|((of, _), held)| *of != made && held.get(*obj) == Some(&true))
         };
-        before.retain(|obj| !items.contains(obj) || twice(obj));
+        before.retain(|obj| !items.contains(*obj) || twice(obj));
         self.wait_for(None, before, at);
         let answer = run(self, at);
         self.wait_no_more(waiting, at);

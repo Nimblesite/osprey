@@ -47,7 +47,7 @@ run () =
     resp = httpGetResponse clientId "/" ""
     summary = match resp
         Success value =>
-            status = httpResponseStatus value
+            status = httpResponseStatus value ?: -1
             body = bodyLine value
             header = headerLine (value, "X-Demo")
             missing = headerLine (value, "Nope")
@@ -55,7 +55,7 @@ run () =
             freed = freeLine value
             doubleFreed = freeLine value
             freedBytes = bytesLine value
-            "${status}|${body}|${bytes}|${header}|${missing}|${freed}|${doubleFreed}|${freedBytes}"
+            "${status}|${body}|${bytes}|${header}|${missing}|${freed}|${doubleFreed}|${freedBytes}|${httpResponseStatus value}"
         Error message => "request-error:${message}"
     _closeResult = httpCloseClient clientId ?: -1
     _stopResult = httpStopServer serverId ?: -1
@@ -65,8 +65,8 @@ run () =
 responseHandleCase () =
     summary = run ()
     checkAll "response handle lifecycle" [
-        summary == "200|body=hello body|bytes=[104, 101, 108, 108, 111, 32, 98, 111, 100, 121]|hdr=hi|missing-ok|free-ok|free-err-double|nobytes:true",
+        summary == "200|body=hello body|bytes=[104, 101, 108, 108, 111, 32, 98, 111, 100, 121]|hdr=hi|missing-ok|free-ok|free-err-double|nobytes:true|Error(httpResponseStatus: handle: no response with that handle)",
         startsWith summary "200|body=hello body",
-        endsWith summary "free-err-double|nobytes:true"
+        endsWith summary "free-err-double|nobytes:true|Error(httpResponseStatus: handle: no response with that handle)"
     ]
 test "HTTP response handles expose data and reject double free" responseHandleCase

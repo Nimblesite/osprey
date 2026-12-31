@@ -574,7 +574,7 @@ A language model that a setting names. It decides about every function, with one
 
 Any other answer is a failed question.
 
-Verdicts are kept under the function's source, the model and the exact question, so nothing unchanged is asked about twice. A failed question is not kept, and the next scan asks it again. Each verdict is on disk before the next question, so a scan that is cut short loses none, and a line on the error stream says which function is being asked about. A scan of a [part of the workspace](#command-line-overwatch-cli-overwatch-scope) asks only about that part. After `judge.max_failures` failed questions, or after `judge.max_calls` questions, the rest waits. The report counts the answers that are new, kept and failed, and a scan with a failed judge exits with 2.
+Verdicts are kept under the function's source, the model and the exact question, so nothing unchanged is asked about twice. A failed question is not kept, and the next scan asks it again. Each verdict is on disk before the next question, so a scan that is cut short loses none, and a line on the error stream says which function is being asked about. A scan of a [part of the workspace](#command-line-overwatch-cli-overwatch-scope) asks only about that part. After `judge.max_failures` failed questions, or after `judge.max_calls` questions, the rest waits. The report counts the answers that are new, kept and failed, and a scan with a failed judge exits with 2. It also adds up the tokens that the provider says it read and wrote for the new answers. A failed question is not in that sum, and a provider may still charge for it.
 
 `ollama`, `openai-compat` and `gemini` name the API that is asked (`[OVERWATCH-PROVIDERS]`), for the judge and for the embedding model. A `url` may say where on a server it stands, such as `https://openrouter.ai/api/v1`; without a path, `openai-compat` asks under `/v1`. An error from a provider never shows the key.
 
@@ -646,7 +646,7 @@ The extension writes two files, each only when a person asks for it: the editor'
 
 ### Proofs `[OVERWATCH-MATH]`
 
-`osprey math` compiles [`src/score_math.lean`](../../../src/osprey/packages/overwatch/src/score_math.lean) into the module that Overwatch runs. Lean theorems about that very file say what follows (`make _test_overwatch_proofs`). They are explanatory until they are signed ([the rule](../../../AGENTS.md#agentsmd)), so today this code counts as tested:
+`osprey math` compiles [`src/score_math.lean`](../../../src/osprey/packages/overwatch/src/score_math.lean) into the module that Overwatch runs. Lean theorems about that very file say what follows (`make _test_overwatch_proofs`). They are explanatory until they are signed ([the rule](../../../AGENTS.md#-proofs)), so today this code counts as tested:
 
 - `nearer` and `isClose`, which order the tests of a function and cut them off. The order has no circles, tests that are as near as each other form groups, a test that is nearer than a close one is close too, and for vectors of the same length both go by the product exactly, as the cosine does: no product overflows and nothing is rounded.
 - `markOf` and `componentOf`, which write and read a vector. What was written is what is read, and a number beyond the ends is read back as the nearest end.

@@ -1,6 +1,6 @@
 // Coverage thresholds only go up (#232): every number in coverage-thresholds.json
 // is compared with the same path in the baseline (main's copy), and any that
-// dropped fails the check. [PROOF-COVERAGE-RATCHET] In a formal verification
+// dropped fails the check. [PROOF-GUARD-RATCHET] In a formal verification
 // figure, `proven` never drops and no proven name disappears, in any project.
 // `percent` never drops in a total, or in a project from 30%; below that, new
 // unproven code may lower it. `total` is the size of the code and may go either
@@ -17,12 +17,6 @@ export const THRESHOLDS = 'coverage-thresholds.json'
 export const ENFORCED = 30
 /** What main recorded of the example programs before proofs were signed. */
 export const RECORD = 'unsigned_example_proofs'
-// [COVERAGE-MOVE] Before the move, main kept the test thresholds and one
-// repository-wide proof floor in these two files. Delete both constants,
-// `fromOldLayout` and its test in the PR after the move lands.
-export const OLD_THRESHOLDS = 'src/osprey/tests/coverage-thresholds.json'
-export const OLD_PROOF_FLOOR = 'src/toolchain/benchmarks/proof/proof-coverage-floor.json'
-
 /** Every numeric leaf of `value`, as [dotted path, number]. */
 const leaves = (value, path = []) =>
   typeof value === 'number'
@@ -72,7 +66,7 @@ export const figuresDropped = (baseline, current) => {
 }
 
 /** Every example program whose old record differs from the baseline's
- * [PROOF-COVERAGE-UNSIGNED-RECORD]. Main wrote it before proofs were signed. It
+ * [PROOF-GUARD-UNSIGNED-RECORD]. Main wrote it before proofs were signed. It
  * is kept as it was, counts in no score, and nothing in it may change. */
 export const recordChanged = (baseline, current) => {
   const [before, now] = [baseline, current].map((file) => file[RECORD]?.programs ?? {})
@@ -81,47 +75,12 @@ export const recordChanged = (baseline, current) => {
     .map((name) => `${RECORD}.programs.${name} is not what the baseline records`)
 }
 
-// [COVERAGE-MOVE] Main still states each project's figures in the old shape:
-// `code`, `ir` with `ir_proved`, or a reason to have none. Delete
-// `fromOldFigures` and its test in the PR after the new shape lands.
-/** The old figures in the new shape. What main records of the example programs
- * becomes the unsigned record, whole. The old `code` figures go: they also
- * counted proofs for inputs somebody picked, so the new ones do not measure the
- * same thing. */
-export const fromOldFigures = (thresholds) => {
-  const { emitted_ir: programs, ...projects } = thresholds.projects
-  if (!programs) return thresholds
-  const plain = Object.entries(projects).map(([kind, group]) => [kind, Object.fromEntries(
-    Object.entries(group).map(([name, { formal_verification: _old, ...node }]) => [name, node]))])
-  const record = Object.entries(programs).map(([name, node]) => [name, node.formal_verification])
-  return { ...thresholds, projects: Object.fromEntries(plain), [RECORD]: { programs: Object.fromEntries(record) } }
-}
-
-/** The old two-file layout in the new shape: the test thresholds unchanged,
- * and each proved symbol of the repository-wide floor under its program's node. */
-export const fromOldLayout = (thresholds, floor) => {
-  if (!Array.isArray(floor.ir_proved)) throw new Error(`${OLD_PROOF_FLOOR} has no ir_proved list`)
-  const programs = {}
-  for (const entry of floor.ir_proved) {
-    const at = entry.indexOf(' :: ')
-    if (at < 0) throw new Error(`${OLD_PROOF_FLOOR}: ${entry} is not <unit> :: <symbol>`)
-    ;(programs[entry.slice(0, at)] ??= []).push(entry.slice(at + 4))
-  }
-  const emitted = Object.fromEntries(Object.entries(programs).map(([unit, symbols]) =>
-    [unit, { formal_verification: { ir_proved: symbols.sort() } }]))
-  return { ...thresholds, projects: { ...thresholds.projects, emitted_ir: emitted } }
-}
-
-/** The baseline in the new shape, from `read(path)` (text, or null when absent).
- * Fails closed: a baseline with neither layout is an error, never `{}`. */
+/** The baseline, from `read(path)` (text, or null when absent). Fails closed: a
+ * baseline without thresholds is an error, never `{}`. */
 export const baseline = (read) => {
-  const current = read(THRESHOLDS)
-  if (current !== null) return fromOldFigures(JSON.parse(current))
-  const [old, floor] = [read(OLD_THRESHOLDS), read(OLD_PROOF_FLOOR)]
-  if (old === null || floor === null) {
-    throw new Error(`the baseline has neither ${THRESHOLDS} nor both ${OLD_THRESHOLDS} and ${OLD_PROOF_FLOOR}`)
-  }
-  return fromOldFigures(fromOldLayout(JSON.parse(old), JSON.parse(floor)))
+  const text = read(THRESHOLDS)
+  if (text === null) throw new Error(`the baseline has no ${THRESHOLDS}`)
+  return JSON.parse(text)
 }
 
 /** `path` at `ref`, or null when the ref exists and lacks it; an unknown ref throws. */

@@ -7,6 +7,10 @@
 
 > **Stabilization override.** The user authorizes this work despite stabilization mode in AGENTS.md. Every other AGENTS.md rule still applies (test-first, no panics, typed `Result`, files < 500 LOC, functions < 20 LOC, zero theory in `src/toolchain/crates/`, no AST changes for flavors or verification, deslop headroom, the emitted IR score ratchet-only, zero new third-party dependencies without strict justification).
 
+## Osprey first [PROOF-GUARD-OSPREY-FIRST]
+
+- [ ] **The next big step after this release:** link theorems written in Osprey to the code that ships, on every build, so that definitions, theorems and proofs can live in Osprey and count ([spec, proof, code and test](../../specs/tooling/ProofGuard.md#spec-proof-code-and-test)). Today Osprey's kernel checks them, but nothing ties them to the shipped code, so the proofs that count go through Lean.
+
 ---
 
 ## Verified Baseline & Dependencies
@@ -15,7 +19,7 @@ Anchored to the live codebase before Phase 0:
 
 - **Proof kernel & Lean bridge:** `src/osprey/examples/proof/kernel/` and `src/osprey/examples/proof/Makefile`. Phases 3–5, except [automatic solving](#automatic-solving-first-verify-provers-auto), depend on [Milestone 1 (`[PROOF-COMPLETION-KERNEL]`)](proof-kernel-lean-bridge-and-mathlib.md#milestone-1-complete-the-reference-kernel-proof-completion-kernel) and [Milestone 2 (`[PROOF-COMPLETION-AUTOMATION]`)](proof-kernel-lean-bridge-and-mathlib.md#milestone-2-author-proofs-from-lean-source-tactics-and-search-proof-source-stages-proof-completion-automation) plus [proof-performance.md](proof-performance.md) (`[PROOF-PERF]`) for sub-second incremental replay.
 - **Pluggable type disciplines:** Runner & Protocol v2 live in `src/toolchain/crates/osprey-project/src/discipline/{mod,runner,protocol,registry,imports,cache,erase,inputs,prune}.rs`; purity gate lives at `src/toolchain/crates/osprey-project/tests/project_suite/discipline_purity.rs`. Reference disciplines live at `src/osprey/examples/disciplines/{bounded,dependent,lean,passthrough}/`. Today, `@osprey/bounded` scans source lines with text parsing and shells out to `--signature`—**canonical AST export does not exist yet** (closed in Phase 0).
-- **Proof figures per project (`coverage-thresholds.json`, [COVERAGE-PER-PROJECT]):** each project's node holds its own `formal_verification` (`code`, `ir`, `ir_proved`) or `formal_verification_exempt`. The figures recorded so far counted theorems that no longer count, so every project starts again from zero. Every phase that adds runtime/codegen/verifier theorems records its gain with `make -C src/osprey/examples/proof proof-coverage-record` (`[PROOF-COVERAGE-RATCHET]`).
+- **Proof figures per project (`coverage-thresholds.json`, [COVERAGE-PER-PROJECT]):** each project's node holds its own `formal_verification` (`code`, `ir`, `ir_proved`) or `formal_verification_exempt`. The figures recorded so far counted theorems that no longer count, so every project starts again from zero. Every phase that adds runtime/codegen/verifier theorems records its measured gain (`[PROOF-GUARD-RATCHET]`).
 - **Arithmetic & algebraic effects:** `[ARITH-EFFECT]` (`0037-ArithmeticEffects.md`), `try ... finally`, `ArithFault`, and `[ERR-DEADLINE]` shipped in `v0.41.0`.
 - **Ownership checker:** `[MEM-OWNERSHIP-STATIC]` ([0018-MemoryManagement.md](../../specs/compiler/0018-MemoryManagement.md), [memory-safety-and-compile-time-ownership.md](../safety/memory-safety-and-compile-time-ownership.md)) underpins linear `@tracked` ghost types in Phase 6.
 - **Testing & fuzzing gap:** `src/toolchain/Cargo.toml` has **zero** PBT/fuzz crates, `src/osprey/packages/` has **zero** PBT/fuzz packages, and `Makefile`/`scripts/make/` have **zero** fuzz/PBT targets (`osprey hunt` KLEE 3.3 exists under `[SYMEX-TOOL]` without `[SYMEX-HARNESS-TYPED]`). Closed starting in Phase 2.
@@ -24,19 +28,19 @@ Anchored to the live codebase before Phase 0:
 
 ## Coverage per project [COVERAGE-PER-PROJECT]
 
-The [specification](../../specs/tooling/ProofCoverage.md#figures-per-project-coverage-per-project) defines the layout; these items track the three issues it exposed.
+The [specification](../../specs/tooling/ProofGuard.md#figures-per-project-coverage-per-project) defines the layout; these items track the three issues it exposed.
 
-- [x] **CPP.1 One thresholds file, figures per project:** `coverage-thresholds.json` moves to the root and absorbs the proof floor file; every node writes its test threshold and either its `formal_verification` figures or `formal_verification_exempt` with the reason. Its model is `src/toolchain/schemas/coverage.td`, generated into `osprey-proof-coverage`; `make -C src/osprey/examples/proof proof-coverage-record` writes the figures, and the ratchet holds every figure from 30% up.
+- [x] **CPP.1 One thresholds file, figures per project:** `coverage-thresholds.json` moves to the root and absorbs the proof floor file; every node writes its test threshold and either its `formal_verification` figures or `formal_verification_exempt` with the reason. Its model is `src/toolchain/schemas/coverage.td` and the ratchet holds every figure from 30% up. Nothing measures the figures until MutantKit's job is in.
 - [ ] **CPP.2 Test coverage to 95% ([#813](https://github.com/Nimblesite/osprey/issues/813)):** raise every project gated below 95% with use-case E2E tests, and gate the projects with no coverage measure yet.
 - [ ] **CPP.3 Formal verification to 30% ([#814](https://github.com/Nimblesite/osprey/issues/814)):** prove each non-exempt Rust crate, C library and package to 30% `code` (and `ir` where it emits IR), recording each gain so the ratchet holds it.
 - [ ] **CPP.4 Compile-time guarantees ([#815](https://github.com/Nimblesite/osprey/issues/815)):** state and enforce the guarantee opportunities listed per package (contracts, `@bound`, laws); blocked in part on [#603](https://github.com/Nimblesite/osprey/issues/603).
 
 ### Critical projects first: the IR the compiler emits
 
-**Today no proof here counts** ([the rule](../../../AGENTS.md#agentsmd)). Existing theorems about compiled code are explanatory. Everything below is ordered by what a wrong answer costs: miscompiled IR and runtime memory corruption reach every Osprey program. Each item records its gain with `make -C src/osprey/examples/proof proof-coverage-record`, so the ratchet holds it from 30% up.
+**In the record ([`coverage-thresholds.json`](../../../coverage-thresholds.json)), only code generated from Lean counts as proven: some lines of the compiler and some functions of the C runtime. No emitted IR counts** ([the rule](../../../AGENTS.md#-proofs)). Existing theorems about compiled code are explanatory. Everything below is ordered by what a wrong answer costs: miscompiled IR and runtime memory corruption reach every Osprey program. Each item records its measured gain, so the ratchet holds it from 30% up.
 
 - [ ] **CPP.5 Every codegen pass lands with its IR proof:** a PR that adds or changes a lowering in `osprey-codegen` (loop rewrites, fusion, flat lists, record splits, tail calls, inlining) adds the program that exercises it under `src/osprey/examples/proof/safety/` and its `ir_lean` gate in the same PR, so the new IR is in `projects.emitted_ir` before it ships. `/release-review` treats an unproved new lowering as a BLOCK.
-- [ ] **CPP.6 Emitted IR of every language feature:** prove one feature after another for every input and tie it in `scripts/proof/ir-features.txt` ([PROOF-COVERAGE-FEATURES](../../specs/tooling/ProofCoverage.md#language-features-proof-coverage-features)). Another example program does not raise the score. Target: 60% of features, then 80%.
+- [ ] **CPP.6 Emitted IR of every language feature:** prove one feature after another for every input and tie it in `scripts/proof/ir-features.txt` ([PROOF-GUARD-FEATURES](../../specs/tooling/ProofGuard.md#language-features-proof-guard-features)). Another example program does not raise the score. Target: 60% of features, then 80%.
 - [ ] **CPP.7 Ownership IR to 60%:** prove the drop, reuse and borrow paths of `single_owner.test.osp` that the checker accepts, under ARC and ownership, until both reach 60%. The theorems about the callers of `foeName`, `reasonOf`, `deepest`, `nameWhen` and `boxOf` run on the argument 3 only (`compiledPartsOfWholes` and `compiledPartsOnOnePath`), so they have to be stated for every input; `deepest(Shell)` stays in `parts`, because the model gives a static payload-free variant no memory.
 - [ ] **CPP.8 Runtime memory core to 30% `code`:** `memory_arc`, `memory_arc_drop`, `memory_gc`, `list_runtime`, `list_rebuild`, `map_runtime`, `map_runtime_hamt`, `string_runtime`, `fiber_runtime`, `effects_runtime` and `effects_coro`: refcount, ownership-level, bounds and capacity decisions extracted into `*_rules_def.h` pure functions and proved through `ir_lean` on the IR that ships. `list_rules_def.h` is not an example of that yet: its theorems read a build with inlining off. Memory safety first, so `memory_arc*` and `list_*` lead.
 - [ ] **CPP.9 Rust gets a proof path:** no gate translates Rust today. Build the Rust gate (`cargo rustc --emit=llvm-ir` on the crate's pure functions → `mlir-translate` → `ir_lean`, as the C gates do), then prove `osprey-types` (unification, inference and discipline checks), `osprey-codegen` (lowering decisions) and `osprey-syntax` to 30% `code`.
@@ -243,7 +247,7 @@ An author writes an ordinary contract and no proof: the checker finds the proof,
 ### Acceptance Gate
 
 - Automatic solving ships in a release on its own, once 4.10 to 4.12 are green and before the rest of the phase.
-- All accepted examples pass and all mutation twins reject with AGENTS.md-compliant diagnostics + minimal shrunk counterexamples under GC, ARC, Ownership, and Wasm32 (`0 live objects`).
+- All accepted examples pass and all mutation twins reject with diagnostics that follow [the error message rules](../../specs/tooling/ErrorMessages.md) + minimal shrunk counterexamples under GC, ARC, Ownership, and Wasm32 (`0 live objects`).
 - `grep` confirms zero hand-written kernel definitions of any user function; `discipline_purity.rs` green.
 
 ---

@@ -1,6 +1,6 @@
 //! A collection `for` inside another one, or inside a closure, knows the type
 //! of its items ([FLAVOR-DART-LIST-FOR-IN]): showing them stopped the program.
-//! The expected output is the Dart SDK's.
+//! The expected output is Dart SDK 3.14.3's (`dart run`).
 use super::assert_flavored_output;
 
 const NESTED: &str = r"

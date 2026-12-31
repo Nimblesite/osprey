@@ -9,7 +9,7 @@ repository.workspace = true
 [lints]
 workspace = true
 
-# No compiler crate: the compiler's own crates build their proven code with this one.
+# No compiler crate: the compiler's own crates build their generated code with this one.
 [dependencies]
 
 [dev-dependencies]

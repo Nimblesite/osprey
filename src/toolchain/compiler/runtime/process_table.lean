@@ -8,7 +8,7 @@ record and a claim, a place, a release and a lookup whole, with every read and
 write of a slot ([MATH-CODE-CELLS]). `system_process_records.h` holds the table
 as that record and changes it only by assigning what `afterClaim`, `afterPlace`
 and `afterRelease` answer, so no order of claims, places and releases is left
-to the C. `ProcessTableProofs.lean` proves what every sequence of them keeps.
+to the C. `ProcessTableProofs.lean` states what every sequence of them keeps.
 
 Not proved: the generator that writes the C (`osprey-lean`), the C compiler,
 and that the table starts with the next number 1, nothing claimed and every

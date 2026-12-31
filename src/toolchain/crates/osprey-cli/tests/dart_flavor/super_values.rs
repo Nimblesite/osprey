@@ -1,6 +1,6 @@
 //! What a class passes to the constructor above it reaches the object
 //! ([FLAVOR-DART-SUPER-VALUES]). Every expected output is what `dart run`
-//! prints for the same program.
+//! (Dart SDK 3.14.3) prints for the same program.
 use super::{assert_dart_project, assert_flavored_output, refused_errors};
 
 fn assert_dart(name: &str, source: &str, expected: &str) {

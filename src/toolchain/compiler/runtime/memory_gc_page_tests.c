@@ -336,6 +336,134 @@ void t_pages_stay_spread(void) {
   puts("pages spread");
 }
 
+// [MEM-BACKENDS-GC-HEAP] A page given back takes its memory with it, unless the system's
+// own pages are larger. It leaves its neighbours alone whatever their size, and does not
+// cut its map in two: Linux ends a process at 65530 maps. OSPREY_TEST_OS_PAGE makes this
+// binary act like a kernel with pages of that size, which takes the whole page of its own
+// that a call touches: 64 KiB on some arm64 and POWER systems, where a 16 KiB page took
+// three live neighbours with it.
+static size_t g_test_os_page = 0; // 0: this system's own
+#if !defined(_WIN32)
+#include <sys/mman.h>
+
+long sysconf(int name) {
+  static long (*real)(int);
+  if (!real) {
+    *(void **)&real = dlsym(RTLD_NEXT, "sysconf");
+  }
+  return name == _SC_PAGESIZE && g_test_os_page ? (long)g_test_os_page : real(name);
+}
+
+// What the kernel does with [at, at + bytes): refuses a start inside a page, and
+// rounds the length up to whole pages.
+static int whole_pages(const void *at, size_t *bytes) {
+  size_t page = g_test_os_page;
+  if (page && ((uintptr_t)at & (page - 1))) {
+    errno = EINVAL;
+    return 0;
+  }
+  *bytes = page ? (*bytes + page - 1) & ~(page - 1) : *bytes;
+  return 1;
+}
+
+int munmap(void *at, size_t bytes) {
+  static int (*real)(void *, size_t);
+  if (!real) {
+    *(void **)&real = dlsym(RTLD_NEXT, "munmap");
+  }
+  return whole_pages(at, &bytes) ? real(at, bytes) : -1;
+}
+
+int madvise(void *at, size_t bytes, int advice) {
+  static int (*real)(void *, size_t, int);
+  if (!real) {
+    *(void **)&real = dlsym(RTLD_NEXT, "madvise");
+  }
+  return whole_pages(at, &bytes) ? real(at, bytes, advice) : -1;
+}
+#endif
+
+// How many maps this process has, or 0 where the system keeps no such list.
+static int map_count(void) {
+  FILE *maps = fopen("/proc/self/maps", "r");
+  int lines = 0;
+  for (int c = 0; maps && (c = fgetc(maps)) != EOF;) {
+    lines += c == '\n';
+  }
+  if (maps) {
+    CHECK(fclose(maps) == 0);
+  }
+  return lines;
+}
+
+// Whether the system still holds memory for the page at `at`.
+static int page_held(uintptr_t at) {
+#if defined(__linux__)
+  unsigned char core = 0;
+  uintptr_t whole = at & ~((uintptr_t)getpagesize() - 1); // the real size, whatever the case acts like
+  CHECK(mincore((void *)whole, 1, &core) == 0);
+  return core & 1;
+#else // a page that went reads as zero, and one that stays starts with a header or a list
+  const volatile uint64_t *start = (const volatile uint64_t *)at;
+  return start[0] != 0 || start[1] != 0;
+#endif
+}
+
+// How many blocks of the crowd lie, or lay, in a page the system holds memory for.
+// The first call of a round notes the pages; their addresses keep no block alive.
+static uintptr_t g_crowd_page[CROWD];
+static int crowd_held(int note) {
+  int held = 0;
+  for (int i = 0; i < CROWD; i++) {
+    g_crowd_page[i] = note ? (uintptr_t)g_crowd[i] & ~(((uintptr_t)1 << 14) - 1) : g_crowd_page[i];
+    held += page_held(g_crowd_page[i]);
+  }
+  return held;
+}
+
+#define KEPT_RUN 200 // blocks side by side, about one page, that live or die together
+static void drop_most_of_the_crowd(void) {
+  for (int i = 0; i < CROWD; i++) {
+    g_crowd[i] = i / KEPT_RUN % 10 ? NULL : g_crowd[i];
+  }
+  scrub_stack();
+  osp_collect();
+  osp_collect();
+}
+
+static void the_rest_is_whole(void) {
+  for (int i = 0; i < CROWD; i++) {
+    const unsigned char *body = g_crowd[i];
+    CHECK(!body || (body[0] == (i & 0x7F) && body[CROWD_BYTES - 1] == (i & 0x7F)));
+  }
+}
+
+#define GIVEN_ROUNDS 4
+static void take_the_os_page(void) {
+  const char *page = getenv("OSPREY_TEST_OS_PAGE");
+  g_test_os_page = page ? (size_t)strtoul(page, NULL, 10) : 0;
+}
+
+void pages_given_back_child(void) {
+  take_the_os_page();
+  int gives = sysconf(_SC_PAGESIZE) <= 1 << 14; // to a system with larger pages, none goes back
+  int before = 0;
+  for (int round = 0; round < GIVEN_ROUNDS; round++) {
+    fill_crowd(1);
+    before = before ? before : map_count();
+    size_t full = osp_gc_pages();
+    CHECK(crowd_held(1) == CROWD);
+    drop_most_of_the_crowd();
+    CHECK(osp_gc_pages() < full / 2);
+    int held = crowd_held(0);
+    CHECK(gives ? held < CROWD / 2 : held == CROWD);
+    the_rest_is_whole();
+  }
+  CHECK(map_count() <= before + 8); // every page unmapped alone left dozens more
+  g_test_os_page = 0;
+  puts("pages given back");
+}
+
 void t_size_class_pages(const char *self) {
   t_every_size_lives_and_dies();
   t_only_a_base_names_a_block();
@@ -345,6 +473,8 @@ void t_size_class_pages(const char *self) {
   gc_test_child_prints(self, "OSPREY_GC_PAGES=0", "--pages-off", "pages off\n");
   gc_test_child_prints(self, "", "--mark-stack-refused", "mark stack refused\n");
   gc_test_child_prints(self, "", "--page-spread", "pages spread\n");
+  gc_test_child_prints(self, "", "--pages-given-back", "pages given back\n");
+  gc_test_child_prints(self, "OSPREY_TEST_OS_PAGE=65536", "--pages-given-back", "pages given back\n");
   gc_test_child_prints(self, "", "--budget", "budget as documented\n");
   gc_test_child_prints(self, "OSPREY_GC_HEAP_MB=1", "--budget", "budget as documented\n");
 }

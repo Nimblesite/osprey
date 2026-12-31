@@ -20,11 +20,21 @@ _Static_assert(_Alignof(max_align_t) >= 8 && OSP_ARC_HDR % 8 == 0,
 #define ARC_NODE_SHIFT 14
 #define ARC_NODE_SLOTS ((size_t)1 << ARC_NODE_SHIFT)
 
-// 14 + 14 + 20 bits: every address a 64-bit process gets. Bits above are a tag that
-// some allocators set (Android), and never tell two bodies apart.
+// 14 + 14 + 20 bits find the leaf. The 16 above them are part of the address too, so each
+// slot of the root keeps those of its bodies, and an address that differs there is a stranger,
+// whose header is nobody's memory. 64-bit ARM ignores the top byte of an address: allocators
+// keep a tag in it (Android), and it never tells two bodies apart there.
+#define ARC_TABLE_BITS (ARC_LEAF_SHIFT + 2 * ARC_NODE_SHIFT)
+#if defined(__aarch64__)
+#define ARC_ABOVE_MASK 0xffU
+#else
+#define ARC_ABOVE_MASK 0xffffU
+#endif
+#define ARC_ABOVE(body) ((uint16_t)(((uint64_t)(body) >> ARC_TABLE_BITS) & ARC_ABOVE_MASK))
 typedef struct { uint64_t bits[ARC_LEAF_WORDS]; } ArcLeaf;
 typedef struct { ArcLeaf *leaves[ARC_NODE_SLOTS]; } ArcNode;
 static ArcNode *g_arc_root[ARC_NODE_SLOTS];
+static uint16_t g_arc_above[ARC_NODE_SLOTS];
 static size_t g_present = 0; // bodies registered, live and pooled
 
 static inline size_t arc_root_slot(uintptr_t body) {
@@ -59,7 +69,7 @@ static inline int arc_bit(const ArcLeaf *leaf, uintptr_t body) {
 
 static __attribute__((noinline)) int arc_holds_far(uintptr_t body) {
   const ArcLeaf *leaf = arc_leaf(body);
-  return leaf && arc_bit(leaf, body);
+  return leaf && g_arc_above[arc_root_slot(body)] == ARC_ABOVE(body) && arc_bit(leaf, body);
 }
 
 static inline int arc_holds(uintptr_t body) {
@@ -86,6 +96,7 @@ static __attribute__((noinline)) ArcLeaf *arc_leaf_made(uintptr_t body) {
   ArcNode **node = &g_arc_root[arc_root_slot(body)];
   if (!*node) {
     *node = arc_registry_page(sizeof(ArcNode));
+    g_arc_above[arc_root_slot(body)] = ARC_ABOVE(body);
   }
   ArcLeaf *leaf = arc_registry_page(sizeof(ArcLeaf));
   (*node)->leaves[arc_node_slot(body)] = leaf;
@@ -134,7 +145,7 @@ static void arc_each_body(void (*visit)(void *, void *), void *env) {
   for (size_t i = 0; i < ARC_NODE_SLOTS; i++) {
     for (size_t j = 0; g_arc_root[i] && j < ARC_NODE_SLOTS; j++) {
       if (g_arc_root[i]->leaves[j]) {
-        uint64_t base = (((uint64_t)i << ARC_NODE_SHIFT) | j) << ARC_LEAF_SHIFT;
+        uint64_t base = ((uint64_t)g_arc_above[i] << ARC_TABLE_BITS) | (((uint64_t)i << ARC_NODE_SHIFT | j) << ARC_LEAF_SHIFT);
         arc_each_in_leaf(g_arc_root[i]->leaves[j], (uintptr_t)base, visit, env);
       }
     }

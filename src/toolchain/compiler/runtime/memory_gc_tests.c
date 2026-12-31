@@ -413,42 +413,24 @@ static void t_many_rooted_survive(void) {
   }
 }
 
+// The cases that need a process of their own, by the flag that asks for each.
+static const struct {
+  const char *flag;
+  void (*run)(void);
+} CHILDREN[] = {
+    {"--finalizer-stamp", t_finalizer_at_sweep}, {"--debug-stats", debug_stats_child},
+    {"--pages-off", pages_off_child},            {"--mark-stack-refused", mark_stack_refused_child},
+    {"--page-spread", t_pages_stay_spread},      {"--budget", t_budget_grows_with_garbage},
+    {"--pages-given-back", pages_given_back_child}, {"--steady-table", t_table_keeps_capacity},
+    {"--foreign-fault", foreign_fault_child},    {"--stdout-overflow", stdout_overflow_child},
+};
+
 int main(int argc, char **argv) {
-  if (argc == 2 && strcmp(argv[1], "--finalizer-stamp") == 0) {
-    t_finalizer_at_sweep();
-    return 0;
-  }
-  if (argc == 2 && strcmp(argv[1], "--debug-stats") == 0) {
-    debug_stats_child();
-    return 0;
-  }
-  if (argc == 2 && strcmp(argv[1], "--pages-off") == 0) {
-    pages_off_child();
-    return 0;
-  }
-  if (argc == 2 && strcmp(argv[1], "--mark-stack-refused") == 0) {
-    mark_stack_refused_child();
-    return 0;
-  }
-  if (argc == 2 && strcmp(argv[1], "--page-spread") == 0) {
-    t_pages_stay_spread();
-    return 0;
-  }
-  if (argc == 2 && strcmp(argv[1], "--budget") == 0) {
-    t_budget_grows_with_garbage();
-    return 0;
-  }
-  if (argc == 2 && strcmp(argv[1], "--steady-table") == 0) {
-    t_table_keeps_capacity();
-    return 0;
-  }
-  if (argc == 2 && strcmp(argv[1], "--foreign-fault") == 0) {
-    foreign_fault_child();
-    return 0;
-  }
-  if (argc == 2 && strcmp(argv[1], "--stdout-overflow") == 0) {
-    stdout_overflow_child();
-    return 0;
+  for (size_t i = 0; argc == 2 && i < sizeof CHILDREN / sizeof CHILDREN[0]; i++) {
+    if (strcmp(argv[1], CHILDREN[i].flag) == 0) {
+      CHILDREN[i].run();
+      return 0;
+    }
   }
   if (argc == 3 && strcmp(argv[1], "--ceiling") == 0) {
     ceiling_child(argv[2]);

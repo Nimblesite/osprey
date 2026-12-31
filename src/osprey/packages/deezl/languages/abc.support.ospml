@@ -1,0 +1,435 @@
+// Tunes in ABC notation, played: every note becomes a start, a length and a pitch. First each voice is read from left to right, with
+// its key, its accidentals and its rhythm; then its repeats are written out; then the time of every note is known.
+type Item = Slur | Tie | Overlay | Note string | Rest string | Bars string | Chord (List<Item>) string | Grace (List<Item>) | Broken string | Tuplet string | Bar string | Mark string | Key string (List<string>) (List<string>) (List<string>) | Metre string | Unit string | Speed (List<string>) string | Voice string
+type Row = Pause | Title string | Part string | Music (List<Item>)
+type Tune = Tune string (List<Row>)
+// a whole note in time units: 128ths of 3, 5, 7 or 9 in the time of another number still come out even
+whole = 645120
+perTick = 336
+// a pitch, with its neighbours in the key above and below, which its ornaments need, and its place on the staff
+type Sound =
+    pitch : int
+    above : int
+    below : int
+    step : int
+    bent : int
+    tied : bool
+type Play =
+    sounds : List<Sound>
+    span : int
+    graces : List<Play>
+    unit : int
+    isThree : bool
+    mark : string
+type Fence =
+    ends : bool
+    starts : bool
+    heavy : bool
+    turns : List<int>
+type Step = Played Play | Fenced Fence | Labelled string | Tempo int | Back
+// steps that lie behind each other: adding one costs the same however many there are
+type Steps = End | Then Step Steps
+// `sharps` and `changed` hold the accidentals of the key and of the bar, see `bendAt`
+type Reading =
+    name : string
+    past : Steps
+    unit : int
+    barSpan : int
+    isThrees : bool
+    sharps : int
+    shift : int
+    changed : int
+    carried : List<Sound>
+    next : int
+    left : int
+    three : int
+    two : int
+    graces : List<Play>
+    mark : string
+
+// ---- numbers in the notation
+letterAt (text, i) = substring (text, i, wrapAdd (i, 1)) ?: ""
+// only those characters of a text
+only (text, those) = foldList (range (0, length text) |> toList, "", \(all, i) => if contains (those, letterAt (text, i)) => all + letterAt (text, i) else all)
+numberOr (text, other) = parseInt text ?: other
+over (n, by) = try (intDiv (n, by)) ?: 0
+codeAt (text, i) = byteAt (text, i) ?: 0
+isFigure code = code >= 48 && code <= 57
+numberAt (text, i, so) = codeAt (text, i) |> \code => if isFigure code => numberAt (text, wrapAdd (i, 1), wrapAdd (wrapMul (so, 10), wrapSub (code, 48))) else so
+pastNumber (text, i) = if isFigure (codeAt (text, i)) => pastNumber (text, wrapAdd (i, 1)) else i
+// `3/2`, `/`, `//` and `3` say how many units a note lasts; what stands before the length, such as `^c'`, does not count
+lasting (span, text, i) = match codeAt (text, i)
+    0 => span
+    47 => numberAt (text, wrapAdd (i, 1), 0) |> \below => lasting (over (span, if below > 0 => below else 2), text, pastNumber (text, wrapAdd (i, 1)))
+    code => if isFigure code => lasting (wrapMul (span, numberAt (text, i, 0)), text, pastNumber (text, i)) else lasting (span, text, wrapAdd (i, 1))
+sumOf text = foldList (split (only (text, "0123456789+"), "+") ?: [], 0, \(all, one) => wrapAdd (all, numberOr (one, 0)))
+// 6/8, 9/8 and 12/8 count in threes; 3/4 does not
+isThreefold text = sumOf (listGet (split (text, "/") ?: [], 0) ?: "4") |> \beats => beats > 3 && (try (beats % 3) ?: 1) == 0
+barOf text =
+    parts = split (text, "/") ?: []
+    if length parts < 2 => whole else over (wrapMul (whole, sumOf (listGet (parts, 0) ?: "4")), numberOr (listGet (parts, 1) ?: "", 4))
+
+// ---- keys and pitches
+circle = ["F" => 0, "C" => 1, "G" => 2, "D" => 3, "A" => 4, "E" => 5, "B" => 6]
+// how far each mode stands from major on the circle of fifths
+modes = ["" => 0, "maj" => 0, "ion" => 0, "mix" => -1, "dor" => -2, "m" => -3, "min" => -3, "aeo" => -3, "phr" => -4, "loc" => -5, "lyd" => 1]
+modeOf words = foldList (words, 0, \(found, word) => mapGet (modes, take (toLowerCase word, 3)) ?: found)
+// the letters C to B are 0 to 6, and each has four bits of a number: 0 when nothing is said about it, and otherwise 8 and its accidental
+bendAt (bends, letter, other) = bitAnd (shiftRight (bends, wrapMul (4, letter)), 15) |> \found => if found == 0 => other else wrapSub (found, 8)
+withBend (bends, letter, bend) =
+    place = wrapMul (4, letter)
+    wrapAdd (wrapSub (bends, shiftLeft (bitAnd (shiftRight (bends, place), 15), place)), shiftLeft (wrapAdd (8, max -7 (min bend 7)), place))
+// `^` is 94, `_` is 95 and `=` is 61
+isSign code = code == 94 || code == 95 || code == 61
+bendIn (text, i, so) = match codeAt (text, i)
+    94 => bendIn (text, wrapAdd (i, 1), wrapAdd (so, 1))
+    95 => bendIn (text, wrapAdd (i, 1), wrapSub (so, 1))
+    61 => bendIn (text, wrapAdd (i, 1), 0)
+    _ => so
+pastSigns (text, i) = if isSign (codeAt (text, i)) => pastSigns (text, wrapAdd (i, 1)) else i
+letterOf code = try (wrapAdd (bitAnd (code, 31), 4) % 7) ?: 0
+fromCircle at = foldList (range (0, 7) |> toList, 0, \(all, i) => withBend (all, letterOf (codeAt ("FCGDAEB", i)), if i < at => 1 else if wrapSub (i, 7) >= at => -1 else 0))
+sharpsOf (tonic, words, bents) =
+    at = wrapAdd (wrapSub (mapGet (circle, take (tonic, 1)) ?: 1, 1), wrapAdd (modeOf words, if endsWith (tonic, "#") => 7 else if endsWith (tonic, "b") => -7 else 0))
+    start = if tonic == "" || listContains (words, "exp") => 0 else at
+    foldList (bents, fromCircle start, \(all, one) => withBend (all, letterOf (codeAt (one, pastSigns (one, 0))), bendIn (one, 0, 0)))
+// `treble-8` and `octave=-1` sound an octave lower, `transpose=2` two semitones higher
+signedOf text = if contains (text, "-") => wrapSub (0, numberOr (only (text, "0123456789"), 0)) else numberOr (only (text, "0123456789"), 0)
+shiftBy (all, text) = wrapAdd (all, if startsWith (text, "octave") => wrapMul (12, signedOf text) else if startsWith (text, "transpose") => signedOf text else if !(endsWith (text, "8")) && !(endsWith (text, "va")) => 0 else if contains (text, "-") => -12 else if contains (text, "+") => 12 else 0)
+// `'` is an octave up and `,` an octave down
+raised (text, i, so) = match codeAt (text, i)
+    39 => raised (text, wrapAdd (i, 1), wrapAdd (so, 7))
+    44 => raised (text, wrapAdd (i, 1), wrapSub (so, 7))
+    _ => so
+stepAt (text, i) = codeAt (text, i) |> \code => wrapAdd (letterOf code, raised (text, wrapAdd (i, 1), if code >= 97 => 42 else 35))
+// the white keys: seven steps are twelve semitones
+plainPitch (reading, step) = wrapAdd (over (wrapAdd (wrapMul (12, step), 5), 7), reading.shift)
+letterIn step = try (step % 7) ?: 0
+inKey (reading, step) = wrapAdd (plainPitch (reading, step), bendAt (reading.sharps, letterIn step, 0))
+carriedAt (reading, step, other) = foldList (reading.carried, other, \(found, one) => if one.step == step => one.bent else found)
+// an accidental holds until the end of the bar, in every octave
+changedBy (reading, text) = if isSign (codeAt (text, 0)) => withBend (reading.changed, letterOf (codeAt (text, pastSigns (text, 0))), bendIn (text, 0, 0)) else reading.changed
+soundOf (reading, text) =
+    step = stepAt (text, pastSigns (text, 0))
+    letter = letterIn step
+    bent = if isSign (codeAt (text, 0)) => bendIn (text, 0, 0) else carriedAt (reading, step, bendAt (reading.changed, letter, bendAt (reading.sharps, letter, 0)))
+    Sound(pitch = wrapAdd (plainPitch (reading, step), bent), above = inKey (reading, wrapAdd (step, 1)), below = inKey (reading, wrapSub (step, 1)), step = step, bent = bent, tied = false)
+
+// ---- reading a voice
+// `next` is what broken rhythm makes of the next note, in 64ths
+nothingYet name = Reading(name = name, past = End, unit = 0, barSpan = whole, isThrees = false, sharps = 0, shift = 0, changed = 0, carried = [], next = 64, left = 0, three = 1, two = 1, graces = [], mark = "")
+unitOf reading = over (whole, if wrapMul (4, reading.barSpan) < wrapMul (3, whole) => 16 else 8)
+fixed_ reading = if reading.unit > 0 => reading else reading(unit = unitOf reading)
+silent = Play(sounds = [], span = 0, graces = [], unit = 0, isThree = false, mark = "")
+inGroup (reading, span) = if reading.left > 0 => over (wrapMul (span, reading.two), reading.three) else span
+put (reading, sounds, span, changed) =
+    here = if reading.next == 64 => span else over (wrapMul (span, reading.next), 64)
+    play = Play(sounds = sounds, span = inGroup (reading, here), graces = reading.graces, unit = reading.unit, isThree = span == wrapMul (3, reading.unit), mark = reading.mark)
+    reading(past = Then (Played play) reading.past, changed = changed, next = 64, left = max 0 (wrapSub (reading.left, 1)), carried = [], graces = [], mark = "")
+add (reading, step) = reading(past = Then step reading.past)
+tiedAll sounds = mapList (sounds, \one => one(tied = true))
+tied reading = match reading.past
+    Then (Played play) before => reading(past = Then (Played (play(sounds = tiedAll play.sounds))) before)
+    _ => reading
+soundIn (so, item) = match item
+    Note text => add (so(changed = changedBy (so, text)), Played (silent(sounds = [soundOf (so, text)], span = lasting (so.unit, text, 0))))
+    Tie => tied so
+    _ => so
+soundsIn (reading, items) = foldList (items, reading(past = End), soundIn)
+playsOf (steps, all) = match steps
+    Then (Played play) before => playsOf (before, listPrepend (all, play))
+    _ => all
+chorded (reading, items, times) =
+    inside = soundsIn (reading, items)
+    plays = playsOf (inside.past, [])
+    first_ = match plays
+        [one, ..._] => one.span
+        _ => 0
+    put (reading, foldList (plays, [], \(all, one) => listConcat (all, one.sounds)), lasting (first_, times, 0), inside.changed)
+graced_ (reading, items) =
+    inside = soundsIn (reading, items)
+    reading(graces = mapList (playsOf (inside.past, []), \one => one(span = inGroup (reading, one.span))), changed = inside.changed)
+// a tied note keeps its accidental over the bar line
+carriedOver steps = match steps
+    Then (Played play) _ => filterList (play.sounds, \one => one.tied)
+    _ => []
+// `A>B` lengthens the first note by half and halves the second one; `>>` and `>>>` go further
+swung (reading, text) = match reading.past
+    Then (Played play) before =>
+        short = shiftRight (64, length text)
+        long = wrapSub (128, short)
+        isLong = startsWith (text, ">")
+        reading(past = Then (Played (play(span = over (wrapMul (play.span, if isLong => long else short), 64)))) before, next = if isLong => short else long)
+    _ => reading
+timeFor (reading, n) = if n == 3 || n == 6 => 2 else if n == 2 || n == 4 || n == 8 || reading.isThrees => 3 else 2
+grouped (reading, text) =
+    parts = mapList (split (drop (text, 1), ":") ?: [], \one => numberOr (one, 0))
+    n = listGet (parts, 0) ?: 3
+    q = listGet (parts, 1) ?: 0
+    r = listGet (parts, 2) ?: 0
+    reading(two = if q > 0 => q else timeFor (reading, n), three = n, left = if r > 0 => r else n)
+turnsOf_ (all, one) = match split (one, "-") ?: []
+    [low, high] => listConcat (all, range (numberOr (low, 1), wrapAdd (numberOr (high, 1), 1)) |> toList)
+    _ => if one == "" => all else listAppend (all, numberOr (one, 1))
+turnsIn text = foldList (split (text, ",") ?: [], [], turnsOf_)
+bare = Fence(ends = false, starts = false, heavy = false, turns = [])
+fenceOf text = if text == "|" => bare else fenceIn text
+fenceIn text =
+    signs = only (text, ":|[]")
+    turns = only (text, "0123456789,-")
+    Fence(ends = startsWith (signs, ":") && signs != ":", starts = contains (signs, "|:") || contains (signs, "::"), heavy = contains (signs, "||") || contains (signs, "|]") || contains (signs, "[|"), turns = turnsIn turns)
+perMinute (beats, count) = foldList (beats, 0, \(all, one) => wrapAdd (all, lasting (whole, one, 0))) |> \beat => over (wrapMul (wrapMul (60000000, 1), over (whole, 4)), wrapMul (numberOr (count, 120), if beat == 0 => over (whole, 4) else beat))
+take_ : (Reading, Item) -> Reading
+take_ (reading, item) = match item
+    Note text => put (reading, [soundOf (reading, text)], lasting (reading.unit, text, 0), changedBy (reading, text))
+    Rest times => put (reading, [], lasting (reading.unit, times, 0), reading.changed)
+    Bars times => add (reading, Played (silent(span = wrapMul (reading.barSpan, max 1 (numberAt (times, 1, 0))))))
+    Chord items times => chorded (reading, items, times)
+    Grace items => graced_ (reading, items)
+    Broken text => swung (reading, text)
+    Tuplet text => grouped (reading, text)
+    // `[1` begins an ending, but it is no bar line: accidentals go on
+    Bar text => add (if contains (text, "|") || contains (text, ":") => reading(changed = 0, carried = carriedOver reading.past, graces = [], mark = "") else reading, Fenced (fenceOf text))
+    Mark text => reading(mark = reading.mark + text)
+    Key tonic words bents settings => reading(shift = if isEmpty settings => reading.shift else foldList (settings, 0, shiftBy), sharps = sharpsOf (tonic, words, bents), changed = 0)
+    Metre text => reading(barSpan = barOf text, isThrees = isThreefold text)
+    Unit text => reading(unit = lasting (whole, text, 0))
+    Speed beats count => add (reading, Tempo (perMinute (beats, count)))
+    Tie => tied reading
+    Overlay => add (reading(changed = 0), Back)
+    _ => reading
+
+// ---- a tune: what stands before the first note holds for every voice
+type Score =
+    title : string
+    plan : string
+    begun : bool
+    head : Reading
+    now : int
+    voices : List<Reading>
+voiceAt (score, i) = listGet (score.voices, i) ?: score.head
+placeOf_ (score, name) = foldList (range (0, length score.voices) |> toList, -1, \(found, i) => if (voiceAt (score, i)).name == name => i else found)
+toVoice (score, name) = match placeOf_ (score, name)
+    -1 => score(voices = listAppend (score.voices, score.head(name = name)), now = length score.voices)
+    i => score(now = i)
+isSounding item = match item
+    Note _ => true
+    Rest _ => true
+    Bars _ => true
+    Chord _ _ => true
+    Bar _ => true
+    Grace _ => true
+    _ => false
+nameOfVoice text = listGet (split (trim text, " ") ?: [text], 0) ?: text
+changedAt (all, i, one) = mapList (range (0, length all) |> toList, \k => if k == i => one else listGet (all, k) ?: one)
+isKey item = match item
+    Key _ _ _ _ => true
+    _ => false
+isVoice item = match item
+    Voice _ => true
+    _ => false
+anyOf (items, isOne) = foldList (items, false, \(all, one) => all || isOne one)
+inVoice (score, items) =
+    ready = if isEmpty score.voices => toVoice (score, "1") else score
+    ready(voices = changedAt (ready.voices, ready.now, foldList (items, voiceAt (ready, ready.now), \(so, item) => take_ (fixed_ so, item))))
+readItem (score, item) = match item
+    Voice text => toVoice (score, nameOfVoice text)
+    _ => if !score.begun && !(isSounding item) => score(head = take_ (score.head, item), voices = mapList (score.voices, \one => take_ (one, item))) else if isEmpty score.voices && !(isSounding item) => score(head = take_ (score.head, item)) else inVoice (score, [item])
+readRow (score, row) = match row
+    Pause => score
+    Title text => if score.title == "" => score(title = trim text) else score
+    Part text => if !score.begun => score(plan = trim text) else (if isEmpty score.voices => toVoice (score, "1") else score) |> \ready => ready(voices = mapList (ready.voices, \one => add (one, Labelled (trim text))))
+    // `K:` ends the head, and music after it belongs to the first voice
+    Music items => if score.begun && !(anyOf (items, isVoice)) => inVoice (score, items) else foldList (items, score, readItem) |> \read => if score.begun || !(anyOf (items, isKey)) => read else read(begun = true, now = 0)
+
+// ---- when every note sounds
+// the notes heard, last one first: when each begins, how long it lasts and its pitch
+type Tones = Silence | Tone int int int Tones
+type Held =
+    pitch : int
+    at : int
+type Clock =
+    now : int
+    bar : int
+    main : int
+    quarter : int
+    heard : Tones
+    held : List<Held>
+    tempos : List<Held>
+// a note that began at `at` ends, or is tied to the next one
+hold (clock, sound, at, until) =
+    from = foldList (clock.held, at, \(found, one) => if one.pitch == sound.pitch => one.at else found)
+    others = if isEmpty clock.held => [] else filterList (clock.held, \one => one.pitch != sound.pitch)
+    if sound.tied => clock(held = listAppend (others, Held(pitch = sound.pitch, at = from)), now = until) else clock(heard = Tone from (wrapSub (until, from)) sound.pitch clock.heard, held = others, now = until)
+sounding (clock, sounds, span) =
+    at = clock.now
+    until = wrapAdd (at, span)
+    match sounds
+        [] => clock(now = until)
+        [one] => hold (clock, one, at, until)
+        _ => foldList (sounds, clock, \(so, one) => hold (so, one, at, until))
+graced (clock, graces, most) = if wrapMul (4, most) <= foldList (graces, 0, \(all, one) => wrapAdd (all, one.span)) => clock else foldList (graces, clock, \(so, one) => sounding (so, one.sounds, over (one.span, 4)))
+// an ornament is a row of short notes of the same pitch or next to it, and the note itself takes what is left
+trilled (clock, one, short, until, isUp) = if clock.now >= until => clock else trilled (sounding (clock, [one(pitch = if isUp => one.above else one.pitch, tied = false)], min short (wrapSub (until, clock.now))), one, short, until, !isUp)
+plain (clock, sounds, until) = sounding (clock, sounds, wrapSub (until, clock.now))
+at_ (clock, one, pitch, span) = sounding (clock, [one(pitch = pitch, tied = false)], span)
+rolled (clock, one, play, until) =
+    short = over (play.unit, 4)
+    if
+        contains (play.mark, "R") => over (wrapSub (until, clock.now), 5) |> \span => at_ (at_ (at_ (at_ (at_ (clock, one, one.pitch, span), one, one.above, span), one, one.pitch, span), one, one.below, span), one, one.pitch, span)
+        play.isThree && play.span == wrapMul (3, play.unit) => at_ (at_ (at_ (at_ (clock, one, one.pitch, wrapSub (play.unit, wrapSub (clock.now, wrapSub (until, play.span)))), one, one.above, short), one, one.pitch, wrapMul (3, short)), one, one.below, short) |> \so => plain (so, [one], until)
+        else => plain (at_ (clock, one, one.above, short), [one], until)
+// each note of a trill lasts at most a tenth of a second
+trillAt (time, short) = if time <= 100000 || short < 2 => short else trillAt (over (time, 2), over (short, 2))
+// a decoration is written between two signs, as in !trill! or +trill+
+isNamed (mark, name) = contains (mark, "!${name}!") || contains (mark, "+${name}+")
+isTrill mark = contains (mark, "T") || isNamed (mark, "trill")
+isLong mark = contains (mark, "H") || isNamed (mark, "fermata")
+played (clock, play, until) = match play.sounds
+    [one] => if
+        isTrill play.mark => trilled (clock, one, trillAt (clock.quarter, over (whole, 4)), until, true)
+        contains (play.mark, "~") || contains (play.mark, "R") => rolled (clock, one, play, until)
+        else => plain (clock, play.sounds, until)
+    _ => plain (clock, play.sounds, until)
+// a dot halves what sounds, and nothing is tied to it
+ornamented (clock, play) =
+    until = wrapAdd (clock.now, if isLong play.mark => wrapMul (play.span, 2) else play.span)
+    isShort = contains (play.mark, ".")
+    heard = if isShort => play(sounds = mapList (play.sounds, \one => one(tied = false))) else play
+    span = if isShort => over (play.span, 2) else play.span
+    played (graced (clock, play.graces, span), heard, if isShort => wrapAdd (clock.now, span) else until) |> \done => done(now = until)
+tick : (Clock, Step) -> Clock
+tick (clock, step) = match step
+    Tempo speed => clock(quarter = speed, tempos = listAppend (clock.tempos, Held(pitch = speed, at = clock.now)))
+    Played play => if play.mark == "" && isEmpty play.graces => sounding (clock, play.sounds, play.span) else ornamented (clock, play)
+    // after `&` a bar is played again with other notes; the first line of notes says when the next bar begins
+    Fenced _ => (if clock.main < 0 => clock.now else clock.main) |> \at => clock(now = at, bar = at, main = -1)
+    Back => clock(now = clock.bar, main = if clock.main < 0 => clock.now else clock.main)
+    Labelled _ => clock
+
+// ---- repeats: the steps of a voice from the first to the last, and back to where a repeat began
+type Walk =
+    from : Steps
+    turn : int
+    most : int
+    isLast : bool
+turned (steps, all) = match steps
+    Then step more => turned (more, Then step all)
+    End => all
+isTurn (fence, turn) = listContains (fence.turns, turn)
+// what follows the ending for this turn
+afterTurn (steps, turn) = match steps
+    Then (Fenced fence) more => if isTurn (fence, turn) || fence.ends && isEmpty fence.turns => more else afterTurn (more, turn)
+    Then _ more => afterTurn (more, turn)
+    End => End
+// how often the music before a repeat sign is played: twice, or as often as the endings before and after it say
+timesAt (steps, most) = match steps
+    Then (Fenced fence) more => if isEmpty fence.turns && (fence.ends || fence.starts || fence.heavy) => most else timesAt (more, foldList (fence.turns, most, max))
+    Then _ more => timesAt (more, most)
+    End => most
+walk : (Steps, Walk, Clock) -> Clock
+walk (steps, so, clock) = match steps
+    End => clock
+    Then (Fenced fence) more => passed (more, so(most = foldList (fence.turns, so.most, max)), tick (clock, Fenced fence), fence)
+    Then step more => walk (more, so, tick (clock, step))
+passed (more, so, clock, fence) =
+    if
+        fence.ends && so.turn < timesAt (more, so.most) => walk (so.from, so(turn = wrapAdd (so.turn, 1), isLast = false), clock)
+        fence.ends && !(isEmpty fence.turns) && !(isTurn (fence, so.turn)) && !(isTurn (fence, 1)) => walk (afterTurn (more, so.turn), so(isLast = true), clock)
+        fence.ends || fence.starts || so.isLast && fence.heavy => walk (more, Walk(from = more, turn = 1, most = 2, isLast = false), clock)
+        !(isEmpty fence.turns) && !(isTurn (fence, so.turn)) => walk (afterTurn (more, so.turn), so(isLast = true), clock)
+        else => walk (more, so, clock)
+playedThrough (clock, past) = turned (past, End) |> \steps => walk (steps, Walk(from = steps, turn = 1, most = 2, isLast = false), clock)
+// `P:(AB)2C` in the head says in which order the parts are played; what stands before the first part comes first
+type Plan =
+    out : string
+    at : int
+planned (text, i, so) =
+    here = letterAt (text, i)
+    if
+        here == "" || here == ")" => Plan(out = so, at = wrapAdd (i, 1))
+        here == "(" => planned (text, wrapAdd (i, 1), "") |> \inside => again (text, inside.at, so, inside.out)
+        contains ("ABCDEFGHIJKLMNOPQRSTUVWXYZ", here) => again (text, wrapAdd (i, 1), so, here)
+        else => planned (text, wrapAdd (i, 1), so)
+again (text, i, so, one) = match parseInt (letterAt (text, i))
+    Success times => planned (text, wrapAdd (i, 1), so + repeated (one, times))
+    Error _ => planned (text, i, so + one)
+repeated (text, times) = foldList (range (0, times) |> toList, "", \(all, _) => all + text)
+type Cut =
+    label : string
+    found : Map<string, Steps>
+cutBy : (Steps, Cut) -> Cut
+cutBy (steps, so) = match steps
+    End => so
+    Then (Labelled label) more => cutBy (more, so(label = take (label, 1)))
+    Then step more => cutBy (more, so(found = mapSet (so.found, so.label, Then step (mapGet (so.found, so.label) ?: End))))
+inOrder (clock, plan, past) =
+    if plan == "" => playedThrough (clock, past) else cutBy (turned (past, End), Cut(label = "", found = [=>])) |> \cut => foldList (listPrepend (mapList (range (0, length plan) |> toList, \i => letterAt (plan, i)), ""), clock, \(so, label) => playedThrough (so, mapGet (cut.found, label) ?: End))
+ticks n = over (wrapAdd (n, over (perTick, 2)), perTick)
+names = ["C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"]
+pitchName pitch = (listGet (names, try (pitch % 12) ?: 0) ?: "") + toString (wrapSub (over (pitch, 12), 1))
+lineOf (at, span, pitch) = ticks at |> \start => "${start} ${wrapSub (ticks (wrapAdd (at, span)), start)} ${pitchName pitch}"
+linesOf (tones, all) = match tones
+    Tone at span pitch before => linesOf (before, listAppend (all, lineOf (at, span, pitch)))
+    Silence => all
+type Tuned =
+    number : string
+    title : string
+    names : List<string>
+    clocks : List<Clock>
+heardIn (tuned, i) = match listGet (tuned.clocks, i)
+    Success clock => clock.heard
+    Error _ => Silence
+tunedOf tune = match tune
+    Tune number rows =>
+        score = foldList (rows, Score(title = "", plan = "", begun = false, head = nothingYet "1", now = 0, voices = []), readRow)
+        plan = (planned (score.plan, 0, "")).out
+        clocks = mapList (score.voices, \one => inOrder (Clock(now = 0, bar = 0, main = -1, quarter = 500000, heard = Silence, held = [], tempos = []), plan, one.past))
+        Tuned(number = trim number, title = score.title, names = mapList (score.voices, \one => one.name), clocks = clocks)
+temposOf tuned = foldList (listTake (tuned.clocks, 1), [], \(all, one) => listConcat (all, one.tempos))
+tuneText tuned =
+    tempos = mapList (temposOf tuned, \one => "tempo ${ticks one.at} ${one.pitch}")
+    voices = mapList (range (0, length tuned.clocks) |> toList, \i => join (listReverse (listAppend (linesOf (heardIn (tuned, i), []), "voice ${listGet (tuned.names, i) ?: ""}")), "\n"))
+    join (listPrepend (listConcat (tempos, voices), "tune ${tuned.number} ${tuned.title}"), "\n")
+
+// ---- a MIDI file: a track with the tempo and then one for each voice
+// bytes to come stand in one number, the first one lowest, with a 1 after the last. A time is written in seven bits a byte, and every
+// byte but the last has 128 added.
+timed (n, flag, so) = wrapAdd (shiftLeft (so, 8), wrapAdd (flag, bitAnd (n, 127))) |> \next => if n < 128 => next else timed (shiftRight (n, 7), 128, next)
+pour (todo, bytes) = if todo > 1 => pour (shiftRight (todo, 8), listAppend (bytes, bitAnd (todo, 255))) else bytes
+inBytes (n, count) = mapList (range (0, count) |> toList, \i => bitAnd (shiftRight (n, wrapMul (8, wrapSub (wrapSub (count, 1), i))), 255))
+chunk (name, bytes) = listConcat (listConcat (name, inBytes (length bytes, 4)), bytes)
+track bytes = chunk ([77, 84, 114, 107], listAppend (listAppend (listAppend (listAppend (bytes, 0), 255), 47), 0))
+// a time, whether the note begins there, and its pitch, in one number that sorts in the order they are written. The last note comes
+// first, so the numbers are below zero: then they are nearly sorted already.
+eventsOf (tones, all) = match tones
+    Tone at span pitch before => eventsOf (before, listAppend (listAppend (all, wrapSub (0, wrapAdd (shiftLeft (ticks (wrapAdd (at, span)), 8), pitch))), wrapSub (0, wrapAdd (wrapAdd (shiftLeft (ticks at, 8), 128), pitch))))
+    Silence => all
+keyed (events, i, at, channel, todo, bytes) = if todo > 1 => keyed (events, i, at, channel, shiftRight (todo, 8), listAppend (bytes, bitAnd (todo, 255))) else match listGet (events, i)
+    Error _ => bytes
+    Success below =>
+        event = wrapSub (0, below)
+        isOn = bitAnd (event, 128) == 128
+        struck = wrapAdd (if isOn => wrapAdd (144, shiftLeft (90, 16)) else 128, wrapAdd (channel, shiftLeft (bitAnd (event, 127), 8)))
+        keyed (events, wrapSub (i, 1), shiftRight (event, 8), channel, timed (wrapSub (shiftRight (event, 8), at), 0, wrapAdd (struck, shiftLeft (1, 24))), bytes)
+// the tenth channel is for drums
+channelOf i = (try (i % 15) ?: 0) |> \channel => if channel < 9 => channel else wrapAdd (channel, 1)
+voiceTrack (tuned, i) = listSort (eventsOf (heardIn (tuned, i), [])) |> \events => track (keyed (events, wrapSub (length events, 1), 0, channelOf i, 1, []))
+paced (tempos, i, at, bytes) = match listGet (tempos, i)
+    Error _ => bytes
+    Success one => paced (tempos, wrapAdd (i, 1), ticks one.at, listConcat (pour (timed (wrapSub (ticks one.at, at), 0, 1), bytes), listConcat ([255, 81, 3], inBytes (one.pitch, 3))))
+midiOf tuned =
+    voices = mapList (range (0, length tuned.clocks) |> toList, \i => voiceTrack (tuned, i))
+    tempos = track (paced (temposOf tuned, 0, 0, []))
+    foldList (voices, listConcat (chunk ([77, 84, 104, 100], [0, 1, 0, wrapAdd (length voices, 1), 1, 224]), tempos), listConcat)
+// each tune gets its own file: `play.mid` for one tune, `play-7.mid` for tune 7 of several
+write (path, count, tuned) =
+    name = if count == 1 => path else "${take (path, wrapSub (length path, 4))}-${tuned.number}.mid"
+    match writeFileBytes (name, midiOf tuned)
+        Success size => "${name}: ${size} bytes"
+        Error why => "${name} cannot be written: ${why}"
+// the notes themselves are printed when no MIDI file is asked for
+book tunes =
+    paths = filterList (args (), \one => endsWith (one, ".mid"))
+    files = foldList (paths, [], \(so, path) => listConcat (so, mapList (tunes, \one => write (path, length tunes, tunedOf one))))
+    print (join (if isEmpty paths => mapList (tunes, \one => tuneText (tunedOf one)) else files, "\n"))

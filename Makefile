@@ -152,8 +152,7 @@ typescript-lint: build
 
 ## models: Regenerate the Rust models from their typeDiagram schemas with the built compiler: the
 ##   AST (src/toolchain/schemas/ast.td), its JSON encoder [VERIFY-EMBEDDING-AST], the target row
-##   (src/toolchain/schemas/target.td), the checker protocol (src/toolchain/schemas/discipline.td) and the
-##   coverage thresholds (src/toolchain/schemas/coverage.td) [COVERAGE-PER-PROJECT]. Expect
+##   (src/toolchain/schemas/target.td) and the checker protocol (src/toolchain/schemas/discipline.td). Expect
 ##   no output; `make _check_programs` fails when a committed model differs from the generated one.
 ##   [TARGET-STAGES-MODELS] [TARGET-MODEL]
 models:
@@ -161,7 +160,6 @@ models:
 	$(call RUST_MODEL,src/toolchain/schemas/target.td) > $(TARGET_MODEL).tmp && mv $(TARGET_MODEL).tmp $(TARGET_MODEL)
 	$(call RUST_MODEL_JSON,src/toolchain/schemas/ast.td) > $(AST_MODEL_JSON).tmp && mv $(AST_MODEL_JSON).tmp $(AST_MODEL_JSON)
 	$(call RUST_MODEL,src/toolchain/schemas/discipline.td) > $(DISCIPLINE_MODEL).tmp && mv $(DISCIPLINE_MODEL).tmp $(DISCIPLINE_MODEL)
-	$(call RUST_MODEL,src/toolchain/schemas/coverage.td) > $(COVERAGE_MODEL).tmp && mv $(COVERAGE_MODEL).tmp $(COVERAGE_MODEL)
 
 ## fmt: Format all code in-place. Pass CHECK=1 for read-only check (CI use).
 fmt: $(EXT_NODE_DEPS)
@@ -224,7 +222,38 @@ _invalidate_ci_stamp:
 _ci-contracts:
 	bash scripts/proof/proof-guard.sh
 	bash scripts/proof/ir-import.test.sh
+	node --test scripts/ci/root-layout.test.mjs scripts/ci/spec-links.test.mjs
+	node scripts/ci/root-layout.mjs
+	node scripts/ci/spec-links.mjs
+	$(MAKE) _repo-rules
 	node --test scripts/ci/apt-prefetch.test.mjs scripts/ci/fetch.test.mjs scripts/ci/ci-scope.test.mjs scripts/ci/preflight.test.mjs scripts/ci/verify-threshold-ratchet.test.mjs scripts/ci/proof-spawn.test.mjs scripts/ci/workflow-supply-chain.test.mjs scripts/ci/vsix-bundle-replace.test.mjs scripts/ci/test-editor-parity.test.mjs scripts/ci/release-smoke.test.mjs scripts/ci/publish-vsix.test.mjs scripts/ci/package-source.test.mjs scripts/ci/package-live.test.mjs scripts/ci/main-artifact.test.mjs scripts/ci/devcontainer.test.mjs
+
+# [CI-REPO-RULES] The rules that the files, the workflows and the commits themselves show. The last release of Osprey runs
+# them, so a compiler that this change breaks can't hide a violation. The planted violations come first.
+# A compiler links the runtime of the checkout it runs in, so a built runtime needs the compiler that was built with it.
+RULES_OSPREY ?= $(if $(and $(wildcard $(BIN)),$(wildcard src/toolchain/compiler/bin/libfiber_runtime_gc.a)),$(abspath $(BIN)),$(firstword $(shell command -v osprey-release || command -v osprey) $(abspath $(BIN))))
+.PHONY: _repo-rules _code-rules _code_rules_tool _rules-base
+_repo-rules: _rules-base
+	OSPREY_BIN="$(RULES_OSPREY)" "$(RULES_OSPREY)" scripts/ci/repo-rules-test.py --run --quiet | tee target/repo-rules-test.log | tail -n 60; tail -1 target/repo-rules-test.log | grep -q ', 0 failed$$'
+	RULE=test "$(RULES_OSPREY)" scripts/ci/release-signed.py --run --quiet | tee target/release-signed.log; tail -1 target/release-signed.log | grep -q ', 0 failed$$'
+	RULE=test "$(RULES_OSPREY)" scripts/ci/tag-release.py --run --quiet | tee target/tag-release.log; tail -1 target/tag-release.log | grep -q ', 0 failed$$'
+	"$(RULES_OSPREY)" scripts/ci/repo-rules.py --run --quiet | tee target/repo-rules.log | tail -n 200; tail -1 target/repo-rules.log | grep -q ', 0 failed$$'
+
+# _code-rules: the rules that only a parser can hold: skipped, hollow and deleted tests, code that judges source by its
+# text, functions of 20 lines or more. Fails on what is new or worse than on the base [CI-CODE-RULES].
+_code-rules: _rules-base _code_rules_tool
+	mkdir -p target/code-rules && git ls-files > target/code-rules/files
+	base=target/rules-base/$$(cat target/rules-base/commit) && git diff -M --diff-filter=R --name-status $$(cat target/rules-base/commit) HEAD > target/code-rules/moved && target/release/code-rules $$base $$base.files . target/code-rules/files target/code-rules/moved
+
+_code_rules_tool:
+	$(if $(OSPREY_PREBUILT),test -x target/release/code-rules,cargo build --manifest-path src/toolchain/Cargo.toml --release -p osprey-code-rules)
+
+# _rules-base: lays the tree that old debt is measured against in target/rules-base, in a folder named after its commit
+# [CI-RULE-DEBT]: where this branch left main, so nothing that the branch itself brought counts as old.
+_rules-base:
+	mkdir -p target/rules-base
+	git merge-base origin/main HEAD > target/rules-base/commit
+	base=$$(cat target/rules-base/commit) && mkdir -p target/rules-base/$$base && GIT_LFS_SKIP_SMUDGE=1 git archive $$base | tar -x -C target/rules-base/$$base && git ls-tree -r --name-only $$base > target/rules-base/$$base.files
 
 _runtime_wasm _runtime_wasm_direct _test_wasm_goldens _test_wasm_doctests: export PATH := $(WASM_PATH_PREFIX)$(PATH)
 

@@ -1,0 +1,8 @@
+ok 1 - two successes are equal exactly when their values are
+ok 2 - two errors are equal exactly when their errors are
+ok 3 - a success never equals an error
+ok 4 - a result inside a result compares the same way
+ok 5 - a result inside a list or a record compares the same way
+ok 6 - results from try and listGet compare the same way
+1..6
+# tests=6 passed=6 failed=0 skipped=0

@@ -1,0 +1,62 @@
+namespace prooftests
+
+import proof::Checked
+import proof::Environment
+import proof::Fixtures
+import proof::Limits
+import proof::Reduce
+import proof::Terms
+import proof
+    Zero Succ Sort Param BVar Const Lam Axiom Binder
+
+(** A walk of the kernel looks at every place of a term, and stops at a bound
+    from wherever it starts ([PROOF-KERNEL-TOTAL]). *)
+module PositionTests
+    (** Runs the cases; the testing built-ins report the TAP lines. *)
+    export run () =
+        parameters ()
+        variables ()
+        bounds ()
+        majors ()
+
+    closed () = Sort Zero
+
+    // Every way to hold `part` inside a larger term, the place named.
+    places part = [Support::axiomOf ("a head", Terms::app (part, closed ())), Support::axiomOf ("an argument", Terms::app (closed (), part)), Support::axiomOf ("a lambda's domain", Terms::lam ("x", part, closed ())), Support::axiomOf ("a lambda's body", Terms::lam ("x", closed (), part)), Support::axiomOf ("a function type's domain", Terms::pi ("x", part, closed ())), Support::axiomOf ("a function type's result", Terms::pi ("x", closed (), part)), Support::axiomOf ("a projection", Terms::proj ("And", 0, part)), Support::axiomOf ("a let's type", Terms::letTerm ("x", part, closed (), closed ())), Support::axiomOf ("a let's value", Terms::letTerm ("x", closed (), part, closed ())), Support::axiomOf ("a let's body", Terms::letTerm ("x", closed (), closed (), part))]
+
+    // The places of `part` for which `seen` doesn't hold.
+    missedBy (part, seen) = join (mapList (filterList (places part, \place => !(seen place.ty)), \place => place.name), ", ")
+
+    allNames () = join (mapList (places (closed ()), \place => place.name), ", ")
+
+    parameters () =
+        loose = Const "c" [Param "u", Zero]
+        test ("an undeclared universe parameter is seen wherever it stands", \() => expectAll [missedBy (loose, \term => !(Terms::declared (term, ["v"]))) == "", missedBy (Sort (Param "u"), \term => !(Terms::declared (term, []))) == ""])
+        test ("a declared universe parameter is no offence anywhere", \() => expect (missedBy (loose, \term => Terms::declared (term, ["v", "u"])), ""))
+        test ("a universe parameter is declared once, wherever the second one stands", \() => expectAll [Environment::distinct ["a", "b", "c"], !(Environment::distinct ["a", "b", "b"]), !(Environment::distinct ["a", "b", "a"])])
+
+    variables () = test ("a variable is seen wherever it stands, and no other is taken for it", \() => expectAll [missedBy (BVar 1, \term => Terms::mentions (term, 1) || Terms::mentions (term, 0)) == "", missedBy (BVar 5, \term => Terms::mentions (term, 1)) == allNames ()])
+
+    // A term one level past the bound.
+    deep () = fold (range (0, satAdd (Limits::nesting ()) 1), closed (), \(term, _) => Terms::app (closed (), term))
+
+    // An environment in which as many judgements are open as may be.
+    spent () =
+        env = Environment::empty ()
+        env(nested = Limits::nesting ())
+
+    bounds () =
+        test ("nothing is typed once too many judgements are open", \() => expectAll [Support::inferMessage (spent (), [], closed ()) == Limits::tooLarge (), Support::inferMessage (Environment::empty (), [], closed ()) == "unexpected success"])
+        test ("a type past the bound is refused, though its term is small", \() => expect (Support::inferMessage (Environment::empty (), [Binder(name = "x", ty = deep ())], BVar 0), Limits::tooLarge ()))
+        test ("equal terms count as unequal past the bound", \() => expectAll [!(Reduce::defeq (spent (), closed (), closed ())), !(Reduce::defeq (Environment::empty (), closed (), deep ())), !(Reduce::defeq (Environment::empty (), deep (), deep ())), Reduce::defeq (Environment::empty (), closed (), closed ())])
+
+    // What `PUnit.rec` gives for a variable of the type `ty`.
+    recursed (env, ty) = Support::render (Reduce::contextual (env, [Binder(name = "x", ty = ty)], Terms::apps (Const "PUnit.rec" [Zero, Succ Zero], [BVar 7, BVar 8, BVar 0])))
+
+    majors () =
+        env = Support::fixture ("the recorded PUnit checks", Checked::exported (Environment::empty (), Fixtures::punitRec ()))
+        unit = Const "PUnit" [Succ Zero]
+        beside = Support::fixture ("another family", Environment::add (env, Support::declWith ("Other", ["u"], Sort (Param "u"), Axiom)))
+        taking = ForgedTests::edited (env, "PUnit", \decl => decl(ty = Terms::pi ("a", Sort (Succ Zero), decl.ty)))
+        test ("a structure's value is one of the recursor's own family", \() => expectAll [recursed (beside, unit) == "#8", recursed (beside, Const "Other" [Succ Zero]) != "#8"])
+        test ("a structure's value has the family's own number of parameters and universes", \() => expectAll [recursed (taking, Terms::app (unit, Sort Zero)) != "#8", recursed (ForgedTests::edited (env, "PUnit.unit", \decl => decl(params = [])), unit) != "#8"])

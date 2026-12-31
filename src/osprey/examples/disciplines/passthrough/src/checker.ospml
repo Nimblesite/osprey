@@ -429,7 +429,7 @@ module Tool
         false => line
 
     exited result = match result
-        Success id => awaitProcess id
+        Success id => awaitProcess id ?: -1
         Error _ => -1
     content result = match result
         Success text => text

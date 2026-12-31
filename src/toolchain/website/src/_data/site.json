@@ -6,7 +6,7 @@
   "author": "Christian Findlay",
   "stylesheet": "/assets/css/styles.css",
   "themeColor": "#0c1325",
-  "keywords": "osprey, functional programming, algebraic effects, handlers, language flavors, ML flavor, Python flavor, curry by default, fibers, LLVM, type inference, pattern matching, WebAssembly, iOS, Android, C ABI, reactive applications",
+  "keywords": "algebraic effects, effect handlers, osprey, functional programming, language flavors, ML flavor, Python flavor, curry by default, fibers, LLVM, type inference, pattern matching, WebAssembly, iOS, Android, C ABI, reactive applications",
   "ogImage": "/assets/images/og-image.png?v=89886f43a56e",
   "ogImageWidth": "1200",
   "ogImageHeight": "630",

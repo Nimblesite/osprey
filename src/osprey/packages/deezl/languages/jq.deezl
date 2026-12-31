@@ -1,0 +1,116 @@
+// jq, the language for JSON on the command line, by Stephen Dolan (jqlang.org), as jq 1.7 reads it. Each program becomes an Osprey
+// program that reads JSON and prints what the jq program makes of it.
+pipe = syntax "pipe"
+term = syntax "term"
+step = syntax "step"
+solid = syntax "solid"
+openEnd = syntax "openEnd"
+whole = syntax "whole"
+long = syntax "long"
+guarded = syntax "guarded"
+words = syntax "words"
+worth = syntax "worth"
+trial = syntax "trial"
+shape = syntax "shape"
+slot = syntax "slot"
+definition = syntax "definition"
+word = together [letter, many (either [letter, digit])]
+field = token "field" [".", word]
+variable = token "variable" ["$", word]
+format = token "format" ["@", some (either [letter, digit])]
+called_ = token "name" [word, many (together ["::", word])]
+some_ = some digit
+numeral = token "numeral" [either [together [some_, maybe (together [".", many digit])], together [".", some_]], maybe (together [among "eE", maybe (among "+-"), some_])]
+hex = among "0123456789abcdefABCDEF"
+content = many (either [except (among "\"\\"), together ["\\", among "\"\\/bfnrt"], together ["\\u", hex, hex, hex, hex]])
+wholly = token "wholly" ["\"", content, "\""]
+starts_ = token "starts" ["\"", content, "\\("]
+carried = resumed "carried" [")", content, "\\("]
+ended = resumed "ended" [")", content, "\""]
+keywords = ["def", "if", "then", "elif", "else", "end", "as", "reduce", "foreach", "try", "catch", "label", "break", "module", "import", "include", "and", "or", "__loc__", "?//"]
+key = called "key" (either [called_, either keywords])
+row one by = separated one by
+calc = "Calc {op quoted} ({left}) ({right})"
+shapes = row shape "?//"
+
+jq = [
+    skip [some (among " \t\r\n")], skip ["#", restOfLine], reserve keywords,
+    is program "program" [pipe] "start [{pipe}]",
+    is solid "same" ["."] "Same",
+    is solid "every" [".."] "Every",
+    is step "field" [field] "Get Same (after {field quoted})",
+    is step "field of" [term, field] "Get ({term}) (after {field quoted})",
+    is step "text field" [".", words] "Get Same ({words})",
+    is step "text field of" [term, ".", words] "Get ({term}) ({words})",
+    is step "part" [term, maybe ".", "[", pipe, "]"] "Get ({term}) ({pipe})",
+    is step "slice" [term, "[", called "from" pipe, ":", maybe (called "to" pipe), "]"] "Slice ({term}) [{from}] [{to:, }]",
+    is step "slice to" [term, "[", ":", called "to" pipe, "]"] "Slice ({term}) [] [{to}]",
+    is step "each" [term, maybe ".", "[", "]"] "Each ({term})",
+    pass term [step],
+    pass term [solid],
+    // `?` belongs to the step that it stands behind. Behind anything else it ends what steps can follow
+    is solid "maybe" [step, "?"] "maybe_ ({step})",
+    is openEnd "maybe solid" [solid, "?"] "maybe_ ({solid})",
+    is openEnd "maybe whole" [whole, "?"] "maybe_ ({whole})",
+    is openEnd "maybe again" [openEnd, "?"] "maybe_ ({openEnd})",
+    is solid "number" [numeral] "constant {numeral quoted}",
+    pass solid [words],
+    is solid "format" [format, maybe words] "formatted ({format quoted}, [{words:, }])",
+    is solid "grouped" ["(", pipe, ")"] "grouped ({pipe})",
+    is solid "collect" ["[", maybe pipe, "]"] "collected [{pipe:, }]",
+    is solid "object" ["{", maybe (together [row entry ",", maybe ","]), "}"] "Build [{entry:, }]",
+    is solid "variable" [variable] "Named {line} {variable quoted}",
+    is solid "call" [called_, maybe (together ["(", row pipe ";", ")"])] "Call {line} {name quoted} [{pipe:, }]",
+    is solid "break" ["break", variable] "Named {line} (\"break \" + {variable quoted})",
+    is whole "if" ["if", called "test" pipe, "then", called "yes" pipe, many (together ["elif", called "test" pipe, "then", called "yes" pipe]), maybe (together ["else", called "no" pipe]), "end"] "chosen ([{test:, }], [{yes:, }], [{no:, }])",
+    is whole "reduce" ["reduce", term, "as", shapes, "(", called "first" pipe, ";", called "next" pipe, ")"] "Reduce ({term}) [{shape:, }] ({first}) ({next})",
+    is whole "foreach" ["foreach", term, "as", shapes, "(", called "first" pipe, ";", called "next" pipe, maybe (together [";", called "shown" pipe]), ")"] "Foreach ({term}) [{shape:, }] ({first}) ({next}) [{shown:, }]",
+    is words "whole" [wholly] "said {wholly quoted}",
+    is words "filled" [starts_, pipe, many (together [carried, pipe]), ended] "filled ({starts quoted}, [{carried quoted:, }], {ended quoted}, [{pipe:, }])",
+    is entry "short" [key] "short {key quoted}",
+    is entry "keyed" [key, ":", worth] "Entry (Lit (Str {key quoted})) ({worth})",
+    is entry "words" [maybe format, words] "Entry ({words}) (Get Same ({words}))",
+    is entry "worded" [maybe format, words, ":", worth] "Entry ({words}) ({worth})",
+    is entry "variable's own" [variable] "Entry (named {variable quoted}) (Named {line} {variable quoted})",
+    is entry "named" [variable, ":", worth] "Entry (Named {line} {variable quoted}) ({worth})",
+    is entry "computed" ["(", pipe, ")", ":", worth] "Entry ({pipe}) ({worth})",
+    pass worth [term],
+    is worth "negative" ["-", worth] "Less ({worth})",
+    pass trial [term],
+    pass trial [openEnd],
+    pass trial [long],
+    // what stands before `catch` has no `try` that could take the `catch` for itself
+    pass guarded [term],
+    pass guarded [whole],
+    is guarded "less guarded" ["-", guarded] "Less ({guarded})",
+    is guarded "try guarded" ["try", called "body" guarded, "catch", called "other" guarded] "Try ({body}) ({other})",
+    pass long [whole],
+    is long "try" ["try", trial] "Try ({trial}) Nowhere",
+    is long "catch" ["try", guarded, "catch", trial] "Try ({guarded}) ({trial})",
+    is trial "less" ["-", trial] "Less ({trial})",
+    infixRight worth "piped" ["|"] "Pipe ({left}) ({right})",
+    is shape "whole variable" [variable] "Whole {variable quoted}",
+    is shape "list" ["[", row shape ",", "]"] "Items [{shape:, }]",
+    is shape "parts" ["{", row slot ",", "}"] "Parts [{slot:, }]",
+    is slot "part variable" [variable] "Slot (named {variable quoted}) [Whole {variable quoted}]",
+    is slot "variable and more" [variable, ":", shape] "Slot (named {variable quoted}) [Whole {variable quoted}, {shape}]",
+    is slot "part keyed" [key, ":", shape] "Slot (Lit (Str {key quoted})) [{shape}]",
+    is slot "part worded" [words, ":", shape] "Slot ({words}) [{shape}]",
+    is slot "part computed" ["(", pipe, ")", ":", shape] "Slot ({pipe}) [{shape}]",
+    is definition "definition" ["def", called_, maybe (together ["(", row (called "given" (either [called_, variable])) ";", ")"]), ":", pipe, ";"] "Define {line} {name quoted} [{given quoted:, }] ({pipe})",
+    pass pipe [term],
+    pass pipe [openEnd],
+    pass pipe [long],
+    infix pipe "times" ["*", "/", "%"] calc,
+    is pipe "less of all" ["-", pipe] "Less ({pipe})",
+    infix pipe "plus" ["+", "-"] calc,
+    infixOnce pipe "compare" ["==", "!=", "<", "<=", ">", ">="] calc,
+    infix pipe "both" ["and"] "Both ({left}) ({right})",
+    infix pipe "either" ["or"] "Either_ ({left}) ({right})",
+    infixOnce pipe "set" ["=", "|=", "+=", "-=", "*=", "/=", "%=", "//="] "Set {op quoted} ({left}) ({right})",
+    infixRight pipe "otherwise" ["//"] "Otherwise ({left}) ({right})",
+    infix pipe "comma" [","] "Comma ({left}) ({right})",
+    infixRight pipe "pipe" ["|"] "Pipe ({left}) ({right})",
+    is pipe "bind" [term, "as", shapes, "|", pipe] "Bind ({term}) [{shape:, }] ({pipe})",
+    is pipe "label" ["label", variable, "|", pipe] "Label {variable quoted} ({pipe})",
+    is pipe "define" [definition, pipe] "With ({definition}) ({pipe})"]

@@ -8,7 +8,7 @@ test.describe("desktop interactions", () => {
   test("nav links navigate to the right pages", async ({ page }) => {
     await page.goto("/");
     const menu = page.locator("#site-navigation");
-    await expect(menu.locator("li a")).toHaveText(["Docs", "Playground", "Blog", "GitHub"]);
+    await expect(menu.locator("li a")).toHaveText(["Docs", "Examples", "Playground", "Blog", "GitHub"]);
     await menu.getByRole("link", { name: "Docs", exact: true }).click();
     await expect(page).toHaveURL(/\/docs\/$/);
     const guide = page.locator(".docs-nav-desktop").getByRole("link", { name: "Error handling", exact: true });
@@ -28,7 +28,7 @@ test.describe("desktop interactions", () => {
       await expect(docs).toHaveAttribute("href", "/docs/");
       await expect(docs, url).toHaveClass(/active/);
     }
-    for (const [url, label] of [["/playground/", "Playground"], ["/blog/", "Blog"], ["/", null]]) {
+    for (const [url, label] of [["/docs/examples/", "Examples"], ["/playground/", "Playground"], ["/blog/", "Blog"], ["/", null]]) {
       await page.goto(url);
       const active = page.locator("#site-navigation a.active");
       if (label) await expect(active, url).toHaveText(label);

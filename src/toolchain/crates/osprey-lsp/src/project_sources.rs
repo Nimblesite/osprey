@@ -3,7 +3,7 @@
 
 use crate::memberships::{Membership, Memberships};
 use crate::workspace::{
-    file_path, lexical, project_root, project_roots, same_path, uri_of, Sibling,
+    file_path, including_roots, lexical, project_root, project_roots, same_path, uri_of, Sibling,
 };
 use lspkit::vfs::{DocumentUri, Vfs};
 use osprey_project::paths::canonical_or_given;
@@ -198,12 +198,45 @@ impl SourceCache {
         };
         let mut sources = self.project(first, &current, vfs, text, inputs);
         for root in rest {
-            if let Ok(inputs) = osprey_project::discover(root) {
-                let more = self.project(root, &current, vfs, text, inputs);
-                sources.adopt(more);
-            }
+            self.adopt_project(&mut sources, root, &current, vfs, text);
         }
         Some(Ok(sources))
+    }
+
+    /// [`Self::load`] with the files of every project that includes the
+    /// document, also when a manifest of its own lists it: a library's uses
+    /// stand in the programs built on it. Implements [LSP-WORKSPACE].
+    pub(crate) fn load_with_users(
+        &mut self,
+        uri: &str,
+        vfs: &Vfs,
+    ) -> Option<Result<Sources, Vec<ProjectError>>> {
+        let mut loaded = self.load(uri, Some(vfs), None)?;
+        if let Ok(sources) = &mut loaded {
+            let current = file_path(uri)?;
+            let own = sources.root.clone();
+            for root in including_roots(&current)
+                .iter()
+                .filter(|root| **root != own)
+            {
+                self.adopt_project(sources, root, &current, Some(vfs), None);
+            }
+        }
+        Some(loaded)
+    }
+
+    fn adopt_project(
+        &mut self,
+        sources: &mut Sources,
+        root: &Path,
+        current: &Path,
+        vfs: Option<&Vfs>,
+        text: Option<&str>,
+    ) {
+        if let Ok(inputs) = osprey_project::discover(root) {
+            let more = self.project(root, current, vfs, text, inputs);
+            sources.adopt(more);
+        }
     }
 
     fn project(

@@ -1,8 +1,8 @@
 /- ⚠️⚠️⚠️ FOR EXPLANATORY VALUE ONLY - CODE NOT CORRECT BY CONSTRUCTION ⚠️⚠️⚠️
 
    Nothing in this file counts as a proof of Osprey, and nothing may cite it as one.
-   Why not yet: a theorem counts only when the score tool passes it and two agents have signed it, and none here is signed
-   ([PROOF-GUARD-SIGNED]). `proof-coverage kinds` says for each theorem what is missing. -/
+   Why not yet: a theorem counts only when MutantKit passes it and two agents have signed it, and none here is signed
+   ([PROOF-GUARD-SIGNED]). -/
 /- [IR-LEAN-GENERAL] Every modeled runtime operation follows the ownership
    ledger. `LlvmSubset/Ledger.lean` carries that up to every run. -/
 import LlvmSubset.Exec
@@ -93,8 +93,7 @@ theorem storeInto_preserves (ty : Ty) (v : Val) (b off : Nat) : Preserves (store
   apply Preserves.bind (liveBlk_preserves _ _)
   intro blk; dsimp only; split
   · exact storeAtList_preserves _ _ _ _ _ _
-  · exact storeAtRaw_preserves _ _ _ _ _
-  · exact storeAtRaw_preserves _ _ _ _ _
+  iterate 3 exact storeAtRaw_preserves _ _ _ _ _
   · exact Preserves.fault _
 
 theorem storeAt_preserves (ty : Ty) (v p : Val) : Preserves (storeAt ty v p) := by
@@ -354,8 +353,16 @@ theorem soleWhenMade_preserves (source made : Val) : Preserves (soleWhenMade sou
   have named := mayName_preserves
   unfold soleWhenMade; preserve
 
+theorem fillsInPlace_preserves (source : Nat) (managed : Bool) : Preserves (fillsInPlace source managed) := by
+  unfold fillsInPlace; preserve
+
+theorem fillInPlace_preserves (source : Nat) (v : Val) : Preserves (fillInPlace source v) := by
+  unfold fillInPlace; preserve
+
 theorem extListAppendTake_preserves (fuel : Nat) (args : List Val) :
     Preserves (extListAppendTake fuel args) := by
+  have fills := fillsInPlace_preserves
+  have filled := fillInPlace_preserves
   have made := allocated_preserves
   have appended := appendTo_preserves
   have grows := grownRun_preserves

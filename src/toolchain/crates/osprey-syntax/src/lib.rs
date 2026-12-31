@@ -142,6 +142,7 @@ mod ml;
 mod positional;
 mod prose;
 mod python;
+mod signed_int;
 mod strings;
 pub use strings::column_byte;
 #[cfg(test)]
@@ -152,10 +153,10 @@ pub use annotation_edits::{annotation_edits, AnnotationEdit, AnnotationTarget, S
 pub use binding_ranges::{binding_ranges, binding_scope, BindingKind, BindingRange};
 pub use closing_runs::{closing_runs, ClosingRun, MIN_CLOSING_RUN};
 pub(crate) use default::parse_tree;
-pub use ml::ml_line_layout;
-pub use ml::DEEPER_LINE_FIX;
+pub use ml::{ml_line_layout, DEEPER_LINE_FIX};
 pub use prose::prose_ranges;
 pub use python::parse_python_tree;
+pub(crate) use signed_int::signed_int;
 
 /// A syntax error located in the source (an ERROR/MISSING node from tree-sitter).
 #[derive(Debug, Clone, PartialEq)]
@@ -315,9 +316,7 @@ pub fn parse_program_for_advice(source: &str, flavor: Flavor) -> Parsed {
     }
 }
 
-pub use dart::library::DartLibrary;
-pub use dart::DartLibraryBatch;
-pub use dart::EntryHandlers;
+pub use dart::{library::DartLibrary, DartLibraryBatch, EntryHandlers};
 
 /// How an outline shows the declarations of `program`: for a Clojure file, the
 /// name its author gave each, or `None` for one the compiler made. `None` as a

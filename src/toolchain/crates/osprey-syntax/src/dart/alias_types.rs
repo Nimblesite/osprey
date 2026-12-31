@@ -9,7 +9,9 @@ use super::alias_scan::Scan;
 use super::ast::{DartArg, DartExpr, DartType};
 use super::collection_ops::Kind;
 use super::collection_writes::named;
+use super::implied_calls::{operator, unary};
 use super::lower_context::named_dart_type;
+use super::operators::INDEX_GET;
 use osprey_ast::Position;
 
 /// How many steps a type is looked for: a variable's initial value may read
@@ -37,11 +39,12 @@ const PLAIN: [&str; 16] = [
 ];
 
 /// Members of a collection or a `String` that answer a plain value.
-const PLAIN_MEMBERS: [(&str, &str); 14] = [
+const PLAIN_MEMBERS: [(&str, &str); 15] = [
     ("length", "int"),
     ("isEmpty", "bool"),
     ("isNotEmpty", "bool"),
     ("hashCode", "int"),
+    ("runtimeType", "Type"),
     ("contains", "bool"),
     ("containsKey", "bool"),
     ("containsValue", "bool"),
@@ -52,6 +55,25 @@ const PLAIN_MEMBERS: [(&str, &str); 14] = [
     ("every", "bool"),
     ("join", "String"),
     ("toString", "String"),
+];
+
+/// Members of a number or a text that answer a plain value.
+const VALUE_MEMBERS: [(&str, &str); 15] = [
+    ("abs", "num"),
+    ("ceil", "int"),
+    ("compareTo", "int"),
+    ("floor", "int"),
+    ("padLeft", "String"),
+    ("padRight", "String"),
+    ("replaceAll", "String"),
+    ("round", "int"),
+    ("substring", "String"),
+    ("toDouble", "double"),
+    ("toInt", "int"),
+    ("toLowerCase", "String"),
+    ("toStringAsFixed", "String"),
+    ("toUpperCase", "String"),
+    ("trim", "String"),
 ];
 
 /// Members that answer one item of their receiver.
@@ -141,6 +163,9 @@ pub(super) fn item_type(ty: &DartType) -> Option<DartType> {
     }
 }
 
+/// The operators that answer a truth value.
+const TESTS: [&str; 8] = ["&&", "||", "==", "!=", "<", ">", "<=", ">="];
+
 const ENTRY: &str = "MapEntry";
 
 /// The type of the entries of a map of type `map`.
@@ -201,7 +226,7 @@ impl Scan<'_> {
             DartExpr::List(items, _, ty) => ty
                 .clone()
                 .or_else(|| Some(with_item("List", self.items_type(items, steps)))),
-            DartExpr::Map(entries, ty) => ty.clone().or_else(|| {
+            DartExpr::Map(entries, _, ty) => ty.clone().or_else(|| {
                 let values = entries.iter().map(|(_, value)| value);
                 Some(map_of(self.items_type(values, steps)))
             }),
@@ -224,15 +249,32 @@ impl Scan<'_> {
             } => self.either(one, other, steps),
             DartExpr::Binary {
                 op, left, right, ..
-            } => match op.as_str() {
-                "??" => self.either(left, right, steps),
-                "&&" | "||" | "==" | "!=" | "<" | ">" | "<=" | ">=" => Some(plain("bool")),
-                _ => self.type_of(left, steps),
-            },
+            } if op == "??" => self.either(left, right, steps),
+            DartExpr::Binary { .. } | DartExpr::Unary { .. } | DartExpr::Index { .. } => {
+                self.type_by_operator(expr, steps)
+            }
             DartExpr::Field { target, field } => self.member_type(target, field, steps),
-            DartExpr::Index { target, .. } => item_type(&self.type_of(target, steps)?),
             DartExpr::Call { callee, args, .. } => self.call_type(callee, args, steps),
             _ => None,
+        }
+    }
+
+    /// The type of `expr`, which an operator answers.
+    fn type_by_operator(&self, expr: &DartExpr, steps: u8) -> Option<DartType> {
+        let (on, method) = match expr {
+            DartExpr::Binary { op, .. } if TESTS.contains(&op.as_str()) => {
+                return Some(plain("bool"))
+            }
+            DartExpr::Binary { op, left, .. } => (left, operator(op)),
+            DartExpr::Unary { op, operand } => (operand, unary(op).map(str::to_owned)),
+            DartExpr::Index { target, .. } => (target, Some(INDEX_GET.to_owned())),
+            _ => return None,
+        };
+        let ty = self.type_of(on, steps);
+        match self.value_of_type(ty.as_ref()) {
+            Value::Object(class) if method.is_some() => self.method_type(&class, &method?),
+            _ if matches!(expr, DartExpr::Index { .. }) => item_type(&ty?),
+            _ => ty,
         }
     }
 
@@ -245,33 +287,44 @@ impl Scan<'_> {
         }
     }
 
-    fn name_type(&self, name: &str, steps: u8) -> Option<DartType> {
+    pub(super) fn name_type(&self, name: &str, steps: u8) -> Option<DartType> {
         if let Some(known) = self.stands_for.get(name) {
             return known.ty.clone();
         }
         if let Some(declared) = self.declaration(name) {
-            return match declared {
-                Declared::Param(param) => self.param_type(param).cloned(),
-                Declared::Var(var) => {
-                    let init = || self.type_of(var.init.as_ref()?, steps);
-                    var.ty.clone().or_else(init)
-                }
-                Declared::Each(param, items) => {
-                    let item = || item_type(&self.type_of(items, steps)?);
-                    param.ty.clone().or_else(item)
-                }
-                Declared::Index => Some(plain("int")),
-            };
+            return self
+                .narrowed_type(declared)
+                .or_else(|| self.declared_type(declared, steps));
         }
-        if let Some(class) = self.class {
-            if name == "this" {
-                return Some(plain(&class.name));
-            }
-            if let Some(ty) = self.declared_member(&plain(&class.name), name, steps) {
-                return Some(ty);
-            }
+        self.class_member_type(name, steps)
+            .or_else(|| self.project.index.top_var_types.get(name).cloned())
+    }
+
+    fn declared_type(&self, declared: Declared<'_>, steps: u8) -> Option<DartType> {
+        match declared {
+            Declared::Param(param) => self.param_type(param).cloned(),
+            Declared::Var(var) => var
+                .ty
+                .clone()
+                .or_else(|| self.type_of(var.init.as_ref()?, steps)),
+            Declared::Each(param, items) => param
+                .ty
+                .clone()
+                .or_else(|| item_type(&self.type_of(items, steps)?)),
+            Declared::Index => Some(plain("int")),
+            Declared::Catch(clause) => clause.on.clone(),
+            Declared::Stack => Some(plain("StackTrace")),
         }
-        self.project.index.top_var_types.get(name).cloned()
+    }
+
+    fn class_member_type(&self, name: &str, steps: u8) -> Option<DartType> {
+        let class = self.class?;
+        match name {
+            "this" => Some(plain(&class.name)),
+            "runtimeType" => Some(plain("Type")),
+            "hashCode" => Some(plain("int")),
+            _ => self.declared_member(&plain(&class.name), name, steps),
+        }
     }
 
     /// The type of `param`: declared, given by a collection, or of the field it
@@ -340,23 +393,15 @@ impl Scan<'_> {
         if matches!(self.value_of_type(owner), Value::Object(_)) {
             return None;
         }
-        if let Some((_, ty)) = PLAIN_MEMBERS.iter().find(|(name, _)| *name == member) {
+        let of_value: &[_] = match self.value_of_type(owner) {
+            Value::Plain => &VALUE_MEMBERS,
+            _ => &[],
+        };
+        let mut answers = PLAIN_MEMBERS.iter().chain(of_value);
+        if let Some((_, ty)) = answers.find(|(name, _)| *name == member) {
             return Some(plain(ty));
         }
-        let owner = owner?;
-        let item = || item_type(owner);
-        match member {
-            "entries" => Some(with_item("Iterable", entry_of(owner))),
-            "value" => entry_value(owner),
-            "keys" | "map" | "expand" | "indexed" => Some(with_item("Iterable", None)),
-            "toList" | "sublist" => Some(with_item("List", item())),
-            "toSet" => Some(with_item("Set", item())),
-            _ if COPIES.contains(&member) => Some(owner.clone()),
-            _ if VIEWS.contains(&member) => Some(with_item("Iterable", item())),
-            "remove" if Kind::of(owner) != Some(Kind::Map) => Some(plain("bool")),
-            _ if ITEM_OF.contains(&member) => item(),
-            _ => None,
-        }
+        collection_member(owner?, member)
     }
 
     fn call_type(&self, callee: &DartExpr, args: &[DartArg], steps: u8) -> Option<DartType> {
@@ -431,5 +476,22 @@ impl Scan<'_> {
                 index.classes.contains_key(*name) || index.enum_members.contains_key(*name);
             declared && self.declaration(name).is_none()
         })
+    }
+}
+
+/// The type that a member of `owner`, a collection, answers.
+fn collection_member(owner: &DartType, member: &str) -> Option<DartType> {
+    let item = || item_type(owner);
+    match member {
+        "entries" => Some(with_item("Iterable", entry_of(owner))),
+        "value" => entry_value(owner),
+        "keys" | "map" | "expand" | "indexed" => Some(with_item("Iterable", None)),
+        "toList" | "sublist" => Some(with_item("List", item())),
+        "toSet" => Some(with_item("Set", item())),
+        _ if COPIES.contains(&member) => Some(owner.clone()),
+        _ if VIEWS.contains(&member) => Some(with_item("Iterable", item())),
+        "remove" if Kind::of(owner) != Some(Kind::Map) => Some(plain("bool")),
+        _ if ITEM_OF.contains(&member) => item(),
+        _ => None,
     }
 }

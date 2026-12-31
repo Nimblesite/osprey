@@ -1,5 +1,5 @@
 //! What a whole number is where Dart decides it by the place it stands in
-//! ([FLAVOR-DART-ARITH]). `dart run` printed every expected text here.
+//! ([FLAVOR-DART-ARITH]). `dart run` (Dart SDK 3.14.3) printed every Dart output here.
 use super::{assert_flavored_output, refused_errors};
 
 const UNPLACED: &str = r"
@@ -86,8 +86,7 @@ void main() {
 
 /// #909: `num count = 3` printed `3.0`. A local that starts as an `int` or a
 /// `double` and is never written is that. Where only a `num` is known, a whole
-/// value may have been either, so its text stops the program. Each line is worked
-/// out by hand from Dart's rules; 2^63 has zeros after its shortest digits, as
+/// value may have been either, so its text stops the program. The 31 known lines match `dart run` (Dart SDK 3.14.3); 2^63 has zeros after its shortest digits, as
 /// `12345678901234567000.0` has in `number_texts.rs`, which the SDK printed.
 #[test]
 fn a_whole_num_shows_as_what_it_was_or_not_at_all() {

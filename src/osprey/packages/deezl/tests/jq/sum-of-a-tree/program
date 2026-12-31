@@ -1,0 +1,14 @@
+def depth: if type == "array" or type == "object" then 1 + ([.[] | depth] | max // 0) else 0 end;
+def leaves: [paths(scalars) as $p | {key: ($p | map(tostring) | join(".")), value: getpath($p)}] | from_entries;
+. as {name: $name, $size}
+| (try error("no size: \($name)") catch .) as $why
+| {
+    name: ($name // "none"),
+    depth: depth,
+    leaves: leaves,
+    sum: ([.. | numbers] | add),
+    renamed: (with_entries(.key |= ascii_upcase) | del(.PARTS[] | select(.size > 2)) | .PARTS),
+    first: (label $found | foreach (.parts // [])[] as {$name, $size} (0; . + $size; if . > 2 then $name, break $found else empty end)),
+    words: [.name | scan("[[:alpha:]]+")],
+    why: (if $size == null then $why else null end)
+  }

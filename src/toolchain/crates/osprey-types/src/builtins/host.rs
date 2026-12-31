@@ -21,7 +21,7 @@ fn http_client(e: &mut TypeEnv) {
     // [BUILTIN-HTTP-RESPONSE-BYTES] A binary body, NUL included, as bytes.
     mono(e, "httpResponseBodyBytes", vec![i()], res(Type::list(i())));
     mono(e, "httpResponseFree", vec![i()], res(i()));
-    mono(e, "httpResponseStatus", vec![i()], i());
+    mono(e, "httpResponseStatus", vec![i()], res(i()));
     mono(e, "httpResponseHeader", vec![i(), s()], res(s()));
     // (clientId, path, body, headers) for POST/PUT; (clientId, path, headers) for DELETE.
     mono(e, "httpPost", vec![i(), s(), s(), s()], res(i()));
@@ -50,13 +50,13 @@ fn http_server(e: &mut TypeEnv) {
 }
 
 pub(super) fn websocket(e: &mut TypeEnv) {
-    mono(e, "websocketCreateServer", vec![i(), s(), s()], i());
-    mono(e, "websocketServerListen", vec![i()], i());
-    mono(e, "websocketServerBroadcast", vec![i(), s()], i());
+    mono(e, "websocketCreateServer", vec![i(), s(), s()], res(i()));
+    mono(e, "websocketServerListen", vec![i()], res(i()));
+    mono(e, "websocketServerBroadcast", vec![i(), s()], res(i()));
     mono(e, "websocketKeepAlive", vec![], u());
-    mono(e, "websocketConnect", vec![s()], i());
-    mono(e, "websocketSend", vec![i(), s()], i());
-    mono(e, "websocketClose", vec![i()], i());
+    mono(e, "websocketConnect", vec![s()], res(i()));
+    mono(e, "websocketSend", vec![i(), s()], res(i()));
+    mono(e, "websocketClose", vec![i()], res(i()));
 }
 
 /// The shared-frame writers of `native_scene.c` ([NATIVE-SHM-VIEW],
@@ -80,40 +80,40 @@ pub(super) fn native_frame(e: &mut TypeEnv) {
 /// signatures the compiler fixes, so `@osprey/chromecast` declares no raw
 /// extern and the registry classifies each one [PACKAGE-CAPABILITY-CONFINEMENT].
 pub(super) fn transport(e: &mut TypeEnv) {
-    mono(e, "tlsConnect", vec![s(), i(), i()], i());
-    mono(e, "tlsSendHex", vec![i(), s()], i());
-    mono(e, "tlsRecvHex", vec![i(), i(), i()], s());
-    mono(e, "tlsStatus", vec![i()], i());
-    mono(e, "tlsClose", vec![i()], i());
-    mono(e, "netLocalAddress", vec![s(), i()], s());
-    mono(e, "fileServerStart", vec![s(), s(), s()], i());
-    mono(e, "fileServerStop", vec![i()], i());
+    mono(e, "tlsConnect", vec![s(), i(), i()], res(i()));
+    mono(e, "tlsSendHex", vec![i(), s()], res(i()));
+    mono(e, "tlsRecvHex", vec![i(), i(), i()], res(s()));
+    mono(e, "tlsStatus", vec![i()], res(i()));
+    mono(e, "tlsClose", vec![i()], res(i()));
+    mono(e, "netLocalAddress", vec![s(), i()], res(s()));
+    mono(e, "fileServerStart", vec![s(), s(), s()], res(i()));
+    mono(e, "fileServerStop", vec![i()], res(i()));
     mono(e, "mediaRender", vec![s()], res(s()));
     mono(e, "mediaUnrender", vec![s()], res(i()));
 }
 
 pub(super) fn terminal(e: &mut TypeEnv) {
     mono(e, "termReadKey", vec![], res(s()));
-    mono(e, "termRawMode", vec![i()], u());
-    mono(e, "termCols", vec![], i());
-    mono(e, "termRows", vec![], i());
-    mono(e, "termClear", vec![], i());
-    mono(e, "termMoveCursor", vec![i(), i()], i());
-    mono(e, "termHideCursor", vec![], i());
-    mono(e, "termShowCursor", vec![], i());
+    mono(e, "termRawMode", vec![i()], res(u()));
+    mono(e, "termCols", vec![], res(i()));
+    mono(e, "termRows", vec![], res(i()));
+    mono(e, "termClear", vec![], res(i()));
+    mono(e, "termMoveCursor", vec![i(), i()], res(i()));
+    mono(e, "termHideCursor", vec![], res(i()));
+    mono(e, "termShowCursor", vec![], res(i()));
     processes(e);
 }
 
 fn processes(e: &mut TypeEnv) {
     // External process control [BUILTIN-PROCESS]: spawning can fail before a
-    // handle exists; await and cleanup operate on a successful handle.
+    // handle exists, and await on a handle that is dead or in its own callback.
     mono(
         e,
         "spawnProcess",
         vec![s(), Type::fun(vec![i(), i(), s()], u())],
         res(i()),
     );
-    mono(e, "awaitProcess", vec![i()], i());
+    mono(e, "awaitProcess", vec![i()], res(i()));
     mono(e, "cleanupProcess", vec![i()], u());
     // [BUILTIN-PROCESS-KILL] Ends the process and its whole tree; Error for a
     // handle never issued or already released.

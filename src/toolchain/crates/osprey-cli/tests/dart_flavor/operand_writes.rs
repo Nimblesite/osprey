@@ -2,7 +2,7 @@
 //! given: a change that a later operand makes to a collection is seen in the
 //! earlier ones ([FLAVOR-DART-COLLECTION-ALIASES]). Where that cannot be kept the
 //! program is refused; it printed something else than Dart. The expected output
-//! is the Dart SDK's.
+//! is Dart SDK 3.14.3's (`dart run`).
 use super::{assert_flavored_output, refused_errors};
 
 const ORDER: &str = r"

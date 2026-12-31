@@ -291,7 +291,7 @@ test("the docs index sends each product to the applications page and each split 
   }
   await expect(page.locator('article img[src*="/images/native/"]')).toHaveCount(0);
   const footer = page.locator("footer");
-  for (const [name, site] of [["Osprey Native", "https://ospreynative.dev/"], ["Osprey Packages", "https://packages.ospreylang.dev/"], ["Perception", "https://perceptionsynth.studio/"], ["Applications", "/docs/apps/"]]) {
+  for (const [name, site] of [["Osprey Native", "https://ospreynative.dev/"], ["Osprey Packages", "https://packages.ospreylang.dev/"], ["Perception", "https://perceptionsynth.studio/"], ["Applications", "/docs/apps/"], ["Examples", "/docs/examples/"]]) {
     await expect(footer.getByRole("link", { name, exact: true })).toHaveAttribute("href", site);
   }
 });

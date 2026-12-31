@@ -19,13 +19,13 @@ numberIn (grammar, name) = mapGet (grammar.numbers, name) ?: -1
 // the symbols that a part accepts: its token, or its rule with every rank that binds tightly enough
 accepts (grammar, piece) = match mapGet (grammar.ranks, piece.kind)
     Error _ => [numberIn (grammar, piece.kind)]
-    Success ranks => mapList (filterList (ranks, \rank => rank >= piece.least), \rank => numberIn (grammar, rankedName (piece.kind, rank)))
+    Success ranks => mapList (filterList (ranks, \rank => fitsRank (piece.least, rank)), \rank => numberIn (grammar, rankedName (piece.kind, rank)))
 closed_ : (Grammar, List<int>, int) -> List<int> ![div]
 closed_ (grammar, items, i) = match listGet (items, i)
     Error _ => items
     Success item => match pieceAfter (grammar, item)
         Error _ => closed_ (grammar, items, wrapAdd (i, 1))
-        Success piece => closed_ (grammar, foldList (mapGet (grammar.byRule, piece.kind) ?: [], items, \(all, line) => if (lineAt (grammar, line)).rank >= piece.least => addNew (all, itemOf (line, 0)) else all), wrapAdd (i, 1))
+        Success piece => closed_ (grammar, foldList (mapGet (grammar.byRule, piece.kind) ?: [], items, \(all, line) => if fitsRank (piece.least, (lineAt (grammar, line)).rank) => addNew (all, itemOf (line, 0)) else all), wrapAdd (i, 1))
 type States =
     numbers : Map<string, int>
     kernels : List<List<int>>
@@ -78,7 +78,9 @@ walk (with, start, line, i, at_, found) =
             found(ends = mapSet (found.ends, key, addNew (mapGet (found.ends, key) ?: [], start)))
         Success piece =>
             last = foldList (listDrop (pieces, wrapAdd (i, 1)), mapContains (with.grammar.byRule, piece.kind), \(fine, one) => fine && listContains (with.empties, one.kind))
-            foldList (accepts (with.grammar, piece), found, \(all, symbol) => goes (with.states, at_, symbol) |> \to => if to < 0 => all else walk (with, start, line, wrapAdd (i, 1), to, if last => all(links = listAppend (all.links, Link(from = start, to = spotName (at_, symbol)))) else all))
+            spots = filterList (mapList (accepts (with.grammar, piece), \symbol => Edge(symbol = symbol, to = goes (with.states, at_, symbol))), \one => one.to >= 0)
+            linked = if last => found(links = foldList (spots, found.links, \(all, one) => listAppend (all, Link(from = start, to = spotName (at_, one.symbol))))) else found
+            foldList (foldList (spots, [], \(all, one) => addNew (all, one.to)), linked, \(all, to) => walk (with, start, line, wrapAdd (i, 1), to, all))
 ruleOf ranked = tokenAt (split (ranked, "\t") ?: [], 0)
 walkEdge (with, from, all, edge) =
     count = length with.grammar.words

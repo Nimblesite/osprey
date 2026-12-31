@@ -1,0 +1,4 @@
+// [ERR-DEADLINE] a `div` body needs a deadline or a daemon
+// [PROBE-EXPECT] reject: deadline
+fn spin(n: int) -> int = spin(n)
+print("${await(spawn spin(1))}")

@@ -8,6 +8,7 @@
 //! fields and collections may hold one collection at each point. A change is
 //! refused when one of them, read later, would not see it. This module holds
 //! what is refused, and why.
+use super::alias_order::ranks;
 use super::alias_project::Project;
 use super::alias_scan::{Scan, Summary};
 use super::alias_things::Things;
@@ -84,8 +85,29 @@ pub(super) struct Refused {
     pub(super) calls: Notes,
     /// What is refused whatever the types are.
     pub(super) always: Notes,
+    /// Texts, each refused if the program knows a class for the value that may
+    /// change what a later one reads.
+    pub(super) texts: super::alias_texts::Unsure,
+    /// The `for`-`in` loops whose list gets other items while they go over it: they read each as it is by then.
+    pub(super) live: BTreeSet<(u32, u32)>,
     /// The locals a `try` writes that something reads once it has thrown.
     pub(super) read_after: super::lost_writes::ReadAfter,
+}
+
+impl Refused {
+    /// Adds what another function of the file does.
+    fn add(&mut self, other: Self) {
+        self.changes.extend(other.changes);
+        self.calls.extend(other.calls);
+        self.always.extend(other.always);
+        self.live.extend(other.live);
+        for (text, told) in other.texts {
+            self.texts.entry(text).or_default().extend(told);
+        }
+        for (pos, names) in other.read_after {
+            self.read_after.entry(pos).or_default().extend(names);
+        }
+    }
 }
 
 pub(super) fn note(notes: &mut Notes, message: String, pos: Position) {
@@ -106,24 +128,19 @@ pub(super) struct Aliases {
 impl Aliases {
     pub(super) fn of(files: &[&DartFile], index: &ProjectIndex) -> Self {
         let project = Project::of(files, index);
-        // What it changes in place says which fields have to be followed.
-        let mut scan = Scan::new(&project, files.len());
-        scan.things = Things::with(project.fields(files, &BTreeSet::new()));
-        for id in 0..project.functions.len() {
-            let _first = scan.function(id);
-        }
-        let grown = scan.grown.iter().map(|(_, field, _)| field.as_str());
-        let fields = project.fields(files, &grown.collect());
-        let mut scan = Scan::new(&project, files.len());
-        scan.things = Things::with(fields);
-        settle(&mut scan);
-        scan.reporting = true;
-        for id in 0..project.functions.len() {
-            let _known = scan.function(id);
+        Self::found(files, &project, scanned(files, &project))
+    }
+
+    fn found(files: &[&DartFile], project: &Project<'_>, scan: Scan<'_>) -> Self {
+        let mut refused = vec![Refused::default(); files.len()];
+        for (function, own) in project.functions.iter().zip(scan.refused) {
+            if let Some(file) = refused.get_mut(function.file) {
+                file.add(own);
+            }
         }
         let addresses = files.iter().map(|file| std::ptr::from_ref(*file).addr());
         Self {
-            refused: addresses.zip(scan.refused).collect(),
+            refused: addresses.zip(refused).collect(),
             rebound: scan.rebound,
             grown: scan.grown.into_iter().map(|(_, field, _)| field).collect(),
         }
@@ -146,44 +163,88 @@ impl Aliases {
     }
 }
 
+/// Scans every function of `project` once, and answers how many calls each has.
+fn scanned_once<'p>(files: &[&'p DartFile], project: &'p Project<'p>) -> (Scan<'p>, Vec<usize>) {
+    let mut first = Scan::new(project);
+    first.things = Things::with(project.fields(files, &BTreeSet::new()));
+    let sizes = (0..project.functions.len()).map(|id| {
+        let _first = first.function(id);
+        first.since.applied.len()
+    });
+    let sizes = sizes.collect();
+    (first, sizes)
+}
+
+/// Scans every function of `project` until nothing new is found.
+pub(super) fn scanned<'p>(files: &[&'p DartFile], project: &'p Project<'p>) -> Scan<'p> {
+    // What it changes in place says which fields have to be followed.
+    let (first, mut sizes) = scanned_once(files, project);
+    let grown = first.grown.iter().map(|(_, field, _)| field.as_str());
+    let fields = project.fields(files, &grown.collect());
+    let mut scan = Scan::new(project);
+    scan.things = Things::with(fields);
+    scan.grown = first.grown;
+    scan.rebound = first.rebound;
+    scan.reporting = true;
+    // Each of the two sets also says what the scan of a function finds.
+    let mut found = None;
+    while found != Some((scan.grown.len(), scan.rebound.len())) {
+        found = Some((scan.grown.len(), scan.rebound.len()));
+        settle(&mut scan, &ranks(&first.callers), &mut sizes);
+    }
+    scan
+}
+
 /// Scans each function until the summaries of what it calls stay the same.
-fn settle(scan: &mut Scan<'_>) {
+fn settle(scan: &mut Scan<'_>, ranks: &[usize], sizes: &mut [usize]) {
     let count = scan.project.functions.len();
-    // Those that do little go first, so that what a large function calls is
-    // known by the time it is scanned.
-    let mut waiting: BTreeSet<(usize, usize)> = (0..count).map(|id| (0, id)).collect();
-    let mut sizes = vec![0_usize; count];
+    // Those that call each other take turns, so that one is not scanned again
+    // for each of the others; the ones that do little go first.
+    let place = |scans: &[usize], sizes: &[usize], id: usize| {
+        let of = |all: &[usize]| all.get(id).copied().unwrap_or(0);
+        (of(ranks), of(scans), of(sizes), id)
+    };
     let mut scans = vec![0_usize; count];
-    while let Some((_, id)) = waiting.pop_first() {
-        let mut summary = scan.function(id);
+    let mut waiting: BTreeSet<_> = (0..count).map(|id| place(&scans, sizes, id)).collect();
+    while let Some((.., id)) = waiting.pop_first() {
+        let times = scans.get_mut(id).map_or(0, |times| {
+            *times = times.saturating_add(1);
+            *times
+        });
+        let is_new = scan.learns(id, times);
         if let Some(size) = sizes.get_mut(id) {
             // One that waits keeps the place it waits in.
-            *size = (*size).max(scan.applied.len());
+            *size = (*size).max(scan.since.applied.len());
         }
-        let Some(known) = scan.known.get(id).cloned() else {
-            continue;
+        if is_new {
+            let callers = scan.callers.get(id).into_iter().flatten();
+            waiting.extend(callers.map(|caller| place(&scans, sizes, *caller)));
+        }
+    }
+}
+
+impl Scan<'_> {
+    /// Scans the function `id`, which makes that many `times`. Answers whether it
+    /// does something that was not known.
+    fn learns(&mut self, id: usize, times: usize) -> bool {
+        let mut summary = self.function(id);
+        let Some(known) = self.known.get(id).cloned() else {
+            return false;
         };
-        if let Some(times) = scans.get_mut(id) {
-            *times = times.saturating_add(1);
-            if *times > SETTLING {
-                summary.join(scan, &known);
-            }
+        if times > SETTLING {
+            summary.join(self, &known);
         }
-        if summary == *known {
-            continue;
-        }
-        if let Some(known) = scan.known.get_mut(id) {
+        let is_new = summary != *known;
+        if let Some(known) = self.known.get_mut(id).filter(|_| is_new) {
             *known = Rc::new(summary);
         }
-        let callers = scan.callers.get(id).cloned().unwrap_or_default();
-        let callers = callers.into_iter();
-        waiting.extend(callers.map(|caller| (sizes.get(caller).copied().unwrap_or(0), caller)));
+        is_new
     }
 }
 
 impl Summary {
     /// Adds what an earlier scan found, and takes all ways on as one.
-    fn join(&mut self, scan: &mut Scan<'_>, known: &Self) {
+    pub(super) fn join(&mut self, scan: &mut Scan<'_>, known: &Self) {
         self.changes.extend(known.changes.iter().cloned());
         for (changed, read) in &known.apart {
             self.apart.entry(*changed).or_default().extend(read);

@@ -71,6 +71,7 @@ module.exports = grammar(base, {
     ml_parameters: $ => repeat1(choice($.parameter, $.tuple_parameters, $.integer, $.float,
       $.string, $.boolean, $.list_pattern, $.structural_pattern, $.ml_parenthesized_pattern)),
     ml_parenthesized_pattern: $ => seq('(', choice($.ml_constructor_pattern, $.or_pattern,
+      seq(field('operator', choice('-', '+')), choice($.integer, $.float)),
       $.integer, $.float, $.string, $.boolean), ')'),
     tuple_parameters: $ => seq('(', optional(commaList($.parameter)), ')'),
     let_declaration: $ => seq('mut', field('name', $.identifier), '=', field('value', body($))),

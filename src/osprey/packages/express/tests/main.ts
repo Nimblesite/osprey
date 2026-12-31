@@ -141,7 +141,7 @@ function typed(outcome, status, body, contentType) {
     case "error":
       return check(httpTransport, "success", outcome.message);
     case "success": {
-      expect(httpResponseStatus(outcome.value), status);
+      expect(httpResponseStatus(outcome.value), Success(status));
       expect(httpResponseBody(outcome.value), Success(body));
       expect(httpResponseHeader(outcome.value, "Content-Type"), Success(contentType));
       expect(httpResponseHeader(outcome.value, "X-Powered-By"), Success("Express"));

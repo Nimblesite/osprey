@@ -6,7 +6,7 @@ import llvm_ops
 `osprey-codegen`'s build writes LLVM IR from this file: one function for each
 definition and width, which answers the number and whether each fault happened.
 The compiler puts those functions in the program and calls them for `+`, `-`,
-`*`, `/`, `%` and negation. `CheckedMathProofs.lean` proves them for every pair
+`*`, `/`, `%` and negation. `CheckedMathProofs.lean` is about them, for every pair
 of operands at every width.
 
 Division is written with `llvm_ops.lean`, whose operations need a proof that LLVM

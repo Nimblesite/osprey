@@ -22,11 +22,11 @@ const SPAWN_ARGV_EXAMPLE: &str = "fn onEvent(_pid, kind, data) = print(\"${kind}
 
 const HTTP_CLIENT_EXAMPLE: &str = "let port = testPort(2)\nprint(match httpCreateClient(\"http://127.0.0.1:${port}\", 1000) {\n    Success { value } => \"closed: ${httpCloseClient(value) ?: -1}\"\n    Error { message: error } => \"client error: ${error}\"\n})";
 
-const RAW_KEY_EXAMPLE: &str = "// Run in an interactive terminal; raw mode is restored before printing.\ntermRawMode(1)\nlet key = termReadKey()\ntermRawMode(0)\nprint(key)";
+const RAW_KEY_EXAMPLE: &str = "// Run in an interactive terminal; raw mode is restored before printing.\nfn read() = {\n    let key = termReadKey() ?: \"no key\"\n    match termRawMode(0) {\n        Success { value: _ } => key\n        Error { message } => message\n    }\n}\nmatch termRawMode(1) {\n    Success { value: _ } => print(read())\n    Error { message } => print(message)\n}";
 
 const CURSOR_EXAMPLE: &str = "let hidden = termHideCursor()\nlet moved = termMoveCursor(1, 1)\nlet shown = termShowCursor()\nprint(\"hide=${hidden}; move=${moved}; show=${shown}\")";
 
-const WEBSOCKET_EXAMPLE: &str = "fn communicate(server, connection) = {\n    let sent = websocketSend(connection, \"Hello\")\n    let broadcast = websocketServerBroadcast(server, \"Welcome\")\n    let closed = websocketClose(connection)\n    \"sent=${sent}; broadcast=${broadcast}; closed=${closed}\"\n}\nfn exchange(server, port) = {\n    let connection = websocketConnect(\"ws://127.0.0.1:${port}/chat\")\n    if connection > 0 { communicate(server, connection) } else { \"connection error: ${connection}\" }\n}\nlet port = testPort(3)\nlet server = websocketCreateServer(port, \"127.0.0.1\", \"/chat\")\nlet listening = if server > 0 { websocketServerListen(server) } else { server }\nprint(if listening == 0 { exchange(server, port) } else { \"server error: ${listening}\" })";
+const WEBSOCKET_EXAMPLE: &str = "fn communicate(server, connection) = {\n    let sent = websocketSend(connection, \"Hello\")\n    let broadcast = websocketServerBroadcast(server, \"Welcome\")\n    let closed = websocketClose(connection)\n    \"sent=${sent}; broadcast=${broadcast}; closed=${closed}\"\n}\nfn exchange(server, port) = match websocketConnect(\"ws://127.0.0.1:${port}/chat\") {\n    Success { value } => communicate(server, value)\n    Error { message: error } => \"connection error: ${error}\"\n}\nfn serve(server, port) = match websocketServerListen(server) {\n    Success { value: _ } => exchange(server, port)\n    Error { message: error } => \"listen error: ${error}\"\n}\nlet port = testPort(3)\nprint(match websocketCreateServer(port, \"127.0.0.1\", \"/chat\") {\n    Success { value } => serve(value, port)\n    Error { message: error } => \"server error: ${error}\"\n})";
 
 const FIBER_EXAMPLE: &str = "fn work() = \"done\"\nlet worker = spawn work()\nlet result = await(worker)\nprint(\"${result}; finished=${fiberDone(worker)}\")";
 
@@ -233,7 +233,7 @@ pub(crate) static HTTP: &[BuiltinDoc] = &[
     ),
     builtin_doc!(
         "httpResponseStatus",
-        "Returns the HTTP status code, or -1 for an invalid or released response handle.",
+        "Returns the HTTP status code, or Error for an invalid or released response handle.",
         ["responseID" => "Handle returned by httpGetResponse"],
         http_response_example!(),
     ),
@@ -310,7 +310,7 @@ pub(crate) static JSON: &[BuiltinDoc] = &[
     ),
     builtin_doc!(
         "jsonLength",
-        "Returns an array length or object member count at the given path, or -1 for an invalid path, handle, or scalar.",
+        "Returns an array length or object member count at the given path, or Error for an invalid path, handle, or scalar.",
         ["document" => "Handle returned by jsonParse", "path" => "Path to an array or object; empty means the root"],
         JSON_DOCUMENT_EXAMPLE,
     ),
@@ -494,19 +494,19 @@ pub(crate) static CONCURRENCY: &[BuiltinDoc] = &[
 pub(crate) static WEBSOCKET: &[BuiltinDoc] = &[
     builtin_doc!(
         "websocketCreateServer",
-        "Creates a WebSocket server and returns its handle, or a negative runtime error.",
+        "Creates a WebSocket server and returns its handle, or Error with the reason.",
         ["port" => "Port number to bind to (1-65535)", "address" => "IP address to bind to (e.g., \"127.0.0.1\", \"0.0.0.0\")", "path" => "WebSocket endpoint path (e.g., \"/chat\", \"/live\")"],
         WEBSOCKET_EXAMPLE,
     ),
     builtin_doc!(
         "websocketServerListen",
-        "Starts the WebSocket server and returns 0 or a negative runtime error.",
+        "Starts the WebSocket server and returns 0, or Error with the reason.",
         ["serverID" => "Server identifier from websocketCreateServer"],
         WEBSOCKET_EXAMPLE,
     ),
     builtin_doc!(
         "websocketServerBroadcast",
-        "Broadcasts one text frame and returns the number of connections written, or a negative error.",
+        "Broadcasts one text frame and returns the number of connections written, or Error for an invalid server handle.",
         ["serverID" => "Server identifier", "message" => "Message to broadcast to all clients"],
         WEBSOCKET_EXAMPLE,
     ),
@@ -514,23 +514,23 @@ pub(crate) static WEBSOCKET: &[BuiltinDoc] = &[
         "websocketKeepAlive",
         "Blocks until SIGINT or SIGTERM so server threads remain alive.",
         [],
-        "// A long-running server; Ctrl+C stops the keep-alive loop.\nlet port = testPort(3)\nlet server = websocketCreateServer(port, \"127.0.0.1\", \"/chat\")\nlet listening = if server > 0 { websocketServerListen(server) } else { server }\nprint(\"listen status: ${listening}\")\nif listening == 0 { websocketKeepAlive() } else { print(\"server could not start\") }",
+        "// A long-running server; Ctrl+C stops the keep-alive loop.\nfn serve(server) = match websocketServerListen(server) {\n    Success { value: _ } => {\n        print(\"listening\")\n        websocketKeepAlive()\n    }\n    Error { message: error } => print(\"listen error: ${error}\")\n}\nmatch websocketCreateServer(testPort(3), \"127.0.0.1\", \"/chat\") {\n    Success { value } => serve(value)\n    Error { message: error } => print(\"server error: ${error}\")\n}",
     ),
     builtin_doc!(
         "websocketConnect",
-        "Connects to a ws:// URL and returns a connection handle, or a negative error. wss:// is rejected; incoming frames have no receive callback.",
+        "Connects to a ws:// URL and returns a connection handle, or Error with the reason. wss:// is rejected; incoming frames have no receive callback.",
         ["url" => "WebSocket URL, e.g. \"ws://localhost:8080/chat\""],
         WEBSOCKET_EXAMPLE,
     ),
     builtin_doc!(
         "websocketSend",
-        "Sends one text frame and returns 0 or a negative runtime error.",
+        "Sends one text frame and returns 0, or Error for a handle with no live connection.",
         ["wsID" => "WebSocket identifier from websocketConnect", "message" => "Message to send"],
         WEBSOCKET_EXAMPLE,
     ),
     builtin_doc!(
         "websocketClose",
-        "Closes the WebSocket connection and returns the runtime status.",
+        "Closes the WebSocket connection and returns 0, also when it is closed already.",
         ["wsID" => "WebSocket identifier to close"],
         WEBSOCKET_EXAMPLE,
     ),
@@ -541,49 +541,49 @@ pub(crate) static WEBSOCKET: &[BuiltinDoc] = &[
 pub(crate) static TERMINAL: &[BuiltinDoc] = &[
     builtin_doc!(
         "termReadKey",
-        "Reads a single keypress from the terminal and returns it as a string.",
+        "Reads a single keypress from the terminal and returns it as a string, or an `Error` once the input has ended.",
         [],
         RAW_KEY_EXAMPLE,
     ),
     builtin_doc!(
         "termRawMode",
-        "Enables (1) or disables (0) raw terminal input mode, so keypresses arrive unbuffered.",
+        "Enables (1) or disables (0) raw terminal input mode, so keypresses arrive unbuffered. An `Error` says why the terminal refused, such as input that is a file or a pipe.",
         ["enabled" => "1 to enable raw mode, 0 to restore cooked mode"],
         RAW_KEY_EXAMPLE,
     ),
     builtin_doc!(
         "termCols",
-        "Returns the terminal width in columns, or -1 when unavailable.",
+        "Returns the terminal width in columns, or an `Error` when the output is not a terminal that knows its size.",
         [],
-        "let width = termCols()",
+        "print(\"width: ${termCols() ?: 80}\")",
     ),
     builtin_doc!(
         "termRows",
-        "Returns the terminal height in rows, or -1 when unavailable.",
+        "Returns the terminal height in rows, or an `Error` when the output is not a terminal that knows its size.",
         [],
-        "let height = termRows()",
+        "print(\"height: ${termRows() ?: 24}\")",
     ),
     builtin_doc!(
         "termClear",
-        "Clears the terminal screen.",
+        "Clears the terminal screen. `Success(0)`, or an `Error` when the output refused the write.",
         [],
         "let cleared = termClear()\nprint(\"clear status: ${cleared}\")",
     ),
     builtin_doc!(
         "termMoveCursor",
-        "Moves the terminal cursor to the given row and column.",
+        "Moves the terminal cursor to the given row and column. `Success(0)`, or an `Error` when the output refused the write.",
         ["row" => "Target row (1-based)", "col" => "Target column (1-based)"],
         CURSOR_EXAMPLE,
     ),
     builtin_doc!(
         "termHideCursor",
-        "Hides the terminal cursor.",
+        "Hides the terminal cursor. `Success(0)`, or an `Error` when the output refused the write.",
         [],
         CURSOR_EXAMPLE,
     ),
     builtin_doc!(
         "termShowCursor",
-        "Shows the terminal cursor.",
+        "Shows the terminal cursor. `Success(0)`, or an `Error` when the output refused the write.",
         [],
         CURSOR_EXAMPLE,
     ),
@@ -601,7 +601,7 @@ pub(crate) static TERMINAL: &[BuiltinDoc] = &[
     ),
     builtin_doc!(
         "awaitProcess",
-        "Waits for a spawned process to complete and returns its status: `0`..`255` for a normal exit, `-N` when POSIX signal `N` ended it (e.g. `-11` for `SIGSEGV`, `-6` for `SIGABRT`, `-9` for `SIGKILL`), `-9` when `killProcess` ended it on any platform, and `-1` for an unknown or released handle.",
+        "Waits for a spawned process to complete. Returns `Result<int, string>`: `Success` with its status, `0`..`255` for a normal exit, `-N` when POSIX signal `N` ended it (e.g. `-11` for `SIGSEGV`, `-6` for `SIGABRT`, `-9` for `SIGKILL`), `-9` when `killProcess` ended it on any platform; `Error` for a handle never issued or already released by cleanupProcess, for a process that the host reaped first, or when called from the process's own callback.",
         ["handle" => "Process ID from spawnProcess or spawnArgv"],
         PROCESS_EXAMPLE,
     ),

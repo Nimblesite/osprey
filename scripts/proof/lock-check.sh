@@ -24,8 +24,10 @@ compile "$work/clean" || { cat "$work/log"; echo "lock-check: the shipped proces
 sites=0
 elsewhere=0
 built="$(expand "$work/clean")"
-for file in system_runtime.c system_process_posix.h system_process_records.h; do
-  for line in $(grep -n '^ *process_lock();$' "$runtime/$file" | cut -d: -f1); do
+# Every file that takes the lock, by what it holds: a site that moves to a new file is still checked.
+for path in $(grep -l '^ *process_lock();$' "$runtime"/*.[ch]); do
+  file=$(basename "$path")
+  for line in $(grep -n '^ *process_lock();$' "$path" | cut -d: -f1); do
     cp -R "$runtime" "$work/broken"
     sed -i.bak "${line}d" "$work/broken/$file"
     if [ "$(expand "$work/broken")" = "$built" ]; then

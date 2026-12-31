@@ -169,4 +169,24 @@ suite("flavor documents", () => {
       fs.rmSync(root, { recursive: true, force: true });
     }
   });
+
+  test("a .clj file with the marker is claimed, and any other stays Clojure's own", () => {
+    const marker = ";; osprey: flavor=clojure\n";
+    for (const header of [marker, `\uFEFF${marker}`, `;; A ledger.\n\n${marker}`, ";; osprey: flavor=clojure  \r\n"])
+      assert.strictEqual(markedFlavor(`${header}(println 1)\n`), "clojure", JSON.stringify(header));
+    // The compiler reads none of these as its marker, so the editor claims none.
+    for (const header of ["", "; osprey: flavor=clojure\n", ";; osprey: flavor=dart\n", "(ns app)\n;; osprey: flavor=clojure\n"])
+      assert.strictEqual(markedFlavor(`${header}(println 1)\n`), undefined, JSON.stringify(header));
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), "osprey-clojure-flavors-"));
+    try {
+      const files = { "ours.clj": `${marker}(println 1)\n`, "theirs.clj": "(println 1)\n", "wrong.ts": marker };
+      for (const [name, text] of Object.entries(files)) fs.writeFileSync(path.join(root, name), text);
+      assert.deepStrictEqual(claimedSources([root]), [{ language: "clojure", path: path.join(root, "ours.clj") }]);
+      assert.deepStrictEqual(flavorSelectors(claimedSources([root])), [
+        { scheme: "file", language: "clojure", pattern: path.join(root, "ours.clj") },
+      ]);
+    } finally {
+      fs.rmSync(root, { recursive: true, force: true });
+    }
+  });
 });

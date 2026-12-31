@@ -1,0 +1,166 @@
+// [TYPE-ANY-INSIDE] A field or an element that is read before its record or its
+// list is known, and given to a slot written with an `any` inside, is converted
+// there once the call says what it is (#993). Taking the slot's type for the
+// field refused every record that holds a plain list.
+//
+// What a generic function returns is converted to its return type as well: a
+// plain list returned as a `List<any>` was read as a list of boxes.
+
+type Job = { prompt: List<int>, tag: string }
+type Said = { prompt: List<string> }
+type Boxed = { prompt: List<any> }
+type Nest = { job: Job, jobs: List<Job> }
+type Box = { held: List<any> }
+type Held = { maybe: Option<int>, named: Map<string, int> }
+type Makes = { make: fn(int) -> List<int>, rows: fn() -> List<int> }
+
+fn oneToThree() = "int 1, int 2, int 3"
+fn xThenY() = "text x, text y"
+
+let job = Job { prompt: [1, 2, 3], tag: "t" }
+let said = Said { prompt: ["x", "y"] }
+let nest = Nest { job: job, jobs: [job, Job { prompt: [4], tag: "u" }] }
+let held = Held { maybe: Some { value: 4 }, named: { "k": 5 } }
+let makes = Makes { make: fn(x) => [x, x], rows: fn() => [6, 7] }
+
+fn erased(x: any) -> any = x
+fn kind(x: any) = match x {
+    n: int => "int ${n}"
+    s: string => "text ${s}"
+    _ => "other"
+}
+
+fn spelled(ids) = join(mapList(ids, kind), ", ")
+fn unwritten(ids) = join(mapList(ids, toString), " ")
+fn total(ids) = foldList(ids, 0, max)
+fn same(x) = x
+
+fn answered(j) = spelled(j.prompt)
+fn direct(j) = join(mapList(j.prompt, toString), " ")
+fn twice(j) = "${spelled(j.prompt)}; ${total(j.prompt)}"
+fn shared(j) = {
+    let ids = j.prompt
+    "${total(ids)}; ${spelled(ids)}; ${total(ids)}"
+}
+
+test("a list field goes into a slot of List<any>", fn() => {
+    let lambda = fn(j) => spelled(j.prompt)
+    check("written", oneToThree(), answered(job))
+    check("strings", xThenY(), answered(said))
+    check("boxes", "int 1, text a", answered(Boxed { prompt: [erased(1), erased("a")] }))
+    check("lambda", oneToThree(), lambda(job))
+    check("unwritten", "1 2 3", (fn(j) => unwritten(j.prompt))(job))
+    check("a callback of any", "1 2 3 x y", "${direct(job)} ${direct(said)}")
+})
+
+test("the same field is still a plain list elsewhere", fn() => {
+    check("two reads", "int 1, int 2, int 3; 3", twice(job))
+    check("one read", "3; int 1, int 2, int 3; 3", shared(job))
+})
+
+type Rows = { rows: List<List<int>> }
+type Reads = { read: fn(any) -> string }
+
+let rows = Rows { rows: [[1, 2], [3]] }
+
+fn eachRow(r) = join(mapList(r.rows, spelled), "; ")
+fn totals(r) = "${eachRow(r)} ${mapList(r.rows, total)}"
+fn through(j, by: Reads) = join(mapList(j.prompt, by.read), ", ")
+
+test("a callback of List<any> takes the elements of a late field", fn() => {
+    check("callback", "int 1, int 2; int 3", eachRow(rows))
+    check("and a plain one", "int 1, int 2; int 3 [2, 3]", totals(rows))
+    check("from a field", xThenY(), through(said, Reads { read: kind }))
+})
+
+fn deep(n) = spelled(n.job.prompt)
+fn each(n) = join(mapList(n.jobs, fn(j) => spelled(j.prompt)), "; ")
+fn indexed(rows) = spelled(rows[1] ?: [])
+fn chosen(j, empty) = spelled(match empty { true => [] false => j.prompt })
+fn passed(j) = spelled(same(j.prompt))
+fn called(m) = "${spelled(m.rows())}; ${spelled(m.make(8))}"
+
+test("a read through another read, a call or a match", fn() => {
+    check("nested", oneToThree(), deep(nest))
+    check("in a callback", "int 1, int 2, int 3; int 4", each(nest))
+    check("an element", "int 3", indexed([[1, 2], [3]]))
+    check("a match", oneToThree(), chosen(job, false))
+    check("the empty arm", "", chosen(job, true))
+    check("a generic call", oneToThree(), passed(job))
+    check("a function field", "int 6, int 7; int 8, int 8", called(makes))
+})
+
+fn maybe(x: Option<any>) = match x {
+    Some { value } => kind(value)
+    None => "none"
+}
+fn values(m) = spelled(mapValues(m))
+fn applied(f: fn(int) -> List<any>) = spelled(f(9))
+fn stored(j) = Box { held: j.prompt }
+fn bound(j) = {
+    let ids: List<any> = j.prompt
+    spelled(ids)
+}
+
+test("every written slot converts what it is given", fn() => {
+    check("option", "int 4", (fn(h) => maybe(h.maybe))(held))
+    check("map", "int 5", (fn(h) => values(h.named))(held))
+    check("function", "int 9, int 9", (fn(m) => applied(m.make))(makes))
+    check("field", oneToThree(), spelled(stored(job).held))
+    check("binding", xThenY(), bound(said))
+})
+
+fn given(j) -> List<any> = j.prompt
+fn literal(_x) -> List<any> = [1, 2]
+fn optional(_x) -> Option<any> = Some { value: 5 }
+fn mapped(_x) -> Map<string, any> = { "k": 7 }
+fn worked(_x) -> Result<List<any>, string> = [1, 2]
+fn maker(_x) -> fn(int) -> List<any> = fn(y) => [y, 2]
+fn plain(_x) -> fn(int) -> Result<int, string> = fn(y) => y
+
+test("a generic function returns what it says", fn() => {
+    let made = maker("m")
+    check("a late field", oneToThree(), spelled(given(job)))
+    check("used again", "text x, text y 2", "${spelled(given(said))} ${listLength(given(said))}")
+    check("a literal", "int 1, int 2", spelled(literal(0)))
+    check("an option", "int 5", maybe(optional(0)))
+    check("a map", "int 7", values(mapped(0)))
+    check("a result", "int 1, int 2", spelled(worked(0) ?: []))
+    check("a function called at once", "int 9, int 2", spelled(maker("m")(9)))
+    check("a function kept", "int 9, int 2", spelled(made(9)))
+    check("a success", "Success(3)", "${plain(0)(3)}")
+    check("still an any", "text z", kind(erased("z")))
+})
+
+effect Refuse { control abort refuse: fn(string) -> never }
+fn anything(_x) -> any = 5
+fn noThing(_x) -> any = perform Refuse.refuse("a value")
+fn noList(_x) -> List<any> = perform Refuse.refuse("a list")
+fn noOption(_x) -> Option<any> = perform Refuse.refuse("an option")
+fn noMap(_x) -> Map<string, any> = perform Refuse.refuse("a map")
+fn noResult(_x) -> Result<List<any>, string> = perform Refuse.refuse("a result")
+fn noNumber(_x) -> Result<int, string> = perform Refuse.refuse("a number")
+fn number(_x) -> Result<int, string> = 3
+
+fn aThing(some) -> any = match some { true => anything(0) false => noThing(0) }
+fn aList(some) = match some { true => literal(0) false => noList(0) }
+fn anOption(some) = match some { true => optional(0) false => noOption(0) }
+fn aMap(some) = match some { true => mapped(0) false => noMap(0) }
+fn aResult(some) = match some { true => worked(0) false => noResult(0) }
+fn aNumber(some) = match some { true => number(0) false => noNumber(0) }
+
+fn told(shown) = {
+    handle Refuse {
+        refuse what => "refused ${what}"
+    }
+    shown()
+}
+
+test("a generic function that never returns converts nothing", fn() => {
+    check("any", "int 5; refused a value", "${told(fn() => kind(aThing(true)))}; ${told(fn() => kind(aThing(false)))}")
+    check("list", "int 1, int 2; refused a list", "${told(fn() => spelled(aList(true)))}; ${told(fn() => spelled(aList(false)))}")
+    check("option", "int 5; refused an option", "${told(fn() => maybe(anOption(true)))}; ${told(fn() => maybe(anOption(false)))}")
+    check("map", "int 7; refused a map", "${told(fn() => values(aMap(true)))}; ${told(fn() => values(aMap(false)))}")
+    check("result", "int 1, int 2; refused a result", "${told(fn() => spelled(aResult(true) ?: []))}; ${told(fn() => spelled(aResult(false) ?: []))}")
+    check("number", "3; refused a number", "${told(fn() => "${aNumber(true) ?: 0}")}; ${told(fn() => "${aNumber(false) ?: 0}")}")
+})

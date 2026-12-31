@@ -25,7 +25,7 @@ pub(crate) use lambdas::{
 };
 mod arguments;
 pub(crate) use arguments::{call_with_values, has_value_form};
-use arguments::{eval_arg, gen_user_call, is_binary_integer_builtin};
+use arguments::{eval_arg, gen_user_call};
 
 mod block;
 mod identifier;
@@ -165,7 +165,7 @@ fn gen_handler_expr(cg: &mut Codegen, expr: &Expr) -> Result<Value> {
 }
 
 fn gen_expr_raw(cg: &mut Codegen, expr: &Expr) -> Result<Value> {
-    let is_tail = std::mem::replace(&mut cg.tail.position, false);
+    let is_tail = std::mem::take(&mut cg.tail.position);
     match expr {
         Expr::Integer(n) => Ok(Value::new(n.to_string(), LType::I64)),
         Expr::Float(f) => Ok(Value::new(fmt_double(*f), LType::F64)),
@@ -194,7 +194,7 @@ fn gen_expr_raw(cg: &mut Codegen, expr: &Expr) -> Result<Value> {
             arguments,
             named_arguments,
         } => {
-            if is_tail
+            if is_tail.own
                 && crate::tco::try_emit_self_tail_jump(cg, function, arguments, named_arguments)?
             {
                 return Ok(Value::unit());
@@ -239,13 +239,13 @@ fn gen_expr_raw(cg: &mut Codegen, expr: &Expr) -> Result<Value> {
             position,
             ..
         } => crate::effects::gen_perform(cg, effect, operation, arguments, *position),
-        Expr::Handler { .. } => gen_handler_expr(cg, expr),
-        Expr::Resume(value) => crate::effects::gen_resume(cg, value.as_deref(), is_tail),
+        Expr::Handler { .. } => gen_handler_expr(cg.placed(is_tail.inside()), expr),
+        Expr::Resume(value) => crate::effects::gen_resume(cg, value.as_deref(), is_tail.own),
         Expr::Mask {
             effect,
             body,
             position,
-        } => crate::effects::gen_mask(cg, effect, body, *position),
+        } => crate::effects::gen_mask(cg.placed(is_tail.inside()), effect, body, *position),
         Expr::Instance { .. } => Ok(crate::effects::gen_instance(cg)),
         // A lambda in plain value position (returned, block tail, stored in a
         // field) becomes a closure cell, typed by inference.

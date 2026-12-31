@@ -12,3 +12,8 @@
 39:0: The types `int` and `any` do not match. Change one side so both have the same type.
 42:0: The types `int` and `any` do not match. Change one side so both have the same type.
 43:0: The types `int` and `any` do not match. Change one side so both have the same type.
+60:0: The types `any` and `int` do not match. Change one side so both have the same type.
+61:0: The types `int` and `any` do not match. Change one side so both have the same type.
+62:0: An `any` value cannot be used as `int`, because `any` hides its type. Match it with a structural pattern such as `{ field, .. }` instead.
+62:0: The types `int` and `any` do not match. Change one side so both have the same type.
+63:0: The types `any` and `int` do not match. Change one side so both have the same type.

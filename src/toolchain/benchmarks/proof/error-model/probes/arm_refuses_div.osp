@@ -1,0 +1,9 @@
+// [ERR-DEADLINE] handler arms reject `div`
+// [PROBE-EXPECT] reject: may run forever
+effect Ask { ask: fn() -> int }
+fn spin(n: int) -> int = spin(n)
+fn f() = {
+    handle Ask { ask => spin(1) }
+    perform Ask.ask()
+}
+print("${f()}")

@@ -1,19 +1,27 @@
 //! Who would not see a change in place, and what the program is told
 //! ([FLAVOR-DART-COLLECTION-ALIASES]).
 use super::alias_caches::Cache;
-use super::alias_operands::is_operands;
-use super::alias_scan::{Change, Point, Scan};
-use super::alias_things::{Made, Obj, Objs, Part, Thing};
+use super::alias_elsewhere::Away;
+use super::alias_events::{Cause, Event};
+use super::alias_frames::Frame;
+use super::alias_literals::Literal;
+use super::alias_missed::Changed;
+use super::alias_scan::{Point, Scan};
+use super::alias_telling::Telling;
+use super::alias_things::{Kind, Made, Obj, Objs, Thing};
+use super::alias_wording::Missed;
 use super::ast::DartType;
-use super::collection_aliases::{note, Shared};
-use super::static_cells::mentions_in;
+use super::collection_aliases::note;
+use osprey_ast::fast_hash::FastSet;
 use osprey_ast::Position;
+use std::cell::OnceCell;
+use std::collections::BTreeSet;
 
 /// What a call is given besides a function literal, under a name no program has.
 pub(super) const GIVEN: &str = "(given)";
 
 /// Where a change to a collection is written.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub(super) enum Cell {
     /// A local.
     Name(String),
@@ -24,17 +32,17 @@ pub(super) enum Cell {
 }
 
 impl Cell {
-    fn is_field(&self, of: Obj, name: &str) -> bool {
-        matches!(self, Self::Field(objs, field) if field == name && objs.contains(&of))
+    pub(super) fn is_field(&self, of: Obj, name: &str) -> bool {
+        matches!(self, Self::Field(objs, field) if field == name && objs.contains(of))
     }
 
-    fn is_name(&self, name: &str) -> bool {
+    pub(super) fn is_name(&self, name: &str) -> bool {
         matches!(self, Self::Name(known) if known == name)
     }
 }
 
 /// What an in-place write goes through.
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub(super) struct Place {
     pub(super) objs: Objs,
     pub(super) cell: Cell,
@@ -49,28 +57,6 @@ pub(super) struct Stands {
     /// How a message names it.
     pub(super) spelled: String,
     pub(super) ty: Option<DartType>,
-}
-
-/// Who would not see a change.
-enum Missed {
-    Name(String),
-    Field(String),
-    /// The caller, which cannot be told.
-    Caller,
-    /// The same collection, in a second place.
-    Twice,
-}
-
-impl Missed {
-    fn spelled(&self) -> String {
-        match self {
-            Self::Name(name) if name == GIVEN => "what is given along with it".to_owned(),
-            Self::Name(name) if is_operands(name) => "what stands to its left".to_owned(),
-            Self::Name(name) | Self::Field(name) => format!("`{name}`"),
-            Self::Caller => "the caller's collection".to_owned(),
-            Self::Twice => "the other place that holds it".to_owned(),
-        }
-    }
 }
 
 /// What makes a change.
@@ -89,7 +75,7 @@ pub(super) enum By<'c> {
 }
 
 impl By<'_> {
-    fn is_sure(self) -> bool {
+    pub(super) fn is_sure(self) -> bool {
         match self {
             Self::Write { sure, .. } | Self::Call { sure, .. } => sure,
             Self::Other => true,
@@ -97,7 +83,7 @@ impl By<'_> {
     }
 
     /// The function called, where it only keeps its answers in what changes.
-    fn cache(&self) -> Option<Cache<'_>> {
+    pub(super) fn cache(&self) -> Option<Cache<'_>> {
         match self {
             Self::Call { cache, .. } => *cache,
             _ => None,
@@ -105,50 +91,141 @@ impl By<'_> {
     }
 }
 
+/// A change, by what makes it and where.
+#[derive(Clone, Copy)]
+pub(super) struct Act<'c> {
+    pub(super) by: By<'c>,
+    pub(super) pos: Position,
+}
+
 impl Scan<'_> {
     /// Notes that the things of `place` change at `pos`, and refuses that when
     /// something read later would not see it.
     pub(super) fn changes(&mut self, place: &Place, by: By<'_>, pos: Position, at: &Point) {
         for obj in &place.objs {
-            let above = at.heap.above(&self.things, &Objs::from([*obj]));
-            if by.is_sure() || matches!(by, By::Call { .. }) {
-                self.summarize(*obj, &above, place, at);
-            }
-            let told = self.told.get(obj);
-            if !self.reporting || told.is_some_and(|told| *told != (pos.line, pos.column)) {
-                continue;
-            }
-            let missed = self.missed(&above, place, by, at);
-            if let Some(missed) = missed.or_else(|| self.missed_elsewhere(*obj, place, at)) {
-                if self.is_one_of_many(place, by, at) {
-                    let _new = self.unsure.insert((pos.line, pos.column));
-                    return;
-                }
-                if by.is_sure() && self.refusals().is_some() {
-                    let _new = self.told.insert(*obj, (pos.line, pos.column));
-                }
-                let message = self.refusal(&missed, *obj, place, by, at);
-                self.refuse(message, by, pos);
+            let above = at.heap.cells.above(&self.things, &Objs::from([*obj]));
+            if self.change(*obj, &above, place, Act { by, pos }, at) {
                 return;
             }
         }
     }
 
-    /// Whether the item written may be one that a loop made earlier and nothing
-    /// else holds: after `out.add(row); row = [];`, `out[0]` is most likely
-    /// not `row`. Such a write is let through, which the specification says.
-    fn is_one_of_many(&self, place: &Place, by: By<'_>, at: &Point) -> bool {
-        let is_older = |obj: &Obj| matches!(self.things.get(*obj), Thing::Made(made) if made.older);
-        let mut older = place.objs.iter().filter(|obj| is_older(obj));
-        place.inside
-            && matches!(by, By::Write { .. })
-            && older.any(|obj| {
-                let above = at.heap.above(&self.things, &Objs::from([*obj]));
-                self.missed(&above, place, by, at).is_none()
-            })
+    /// The same for all of `places`, at the last call or statement.
+    pub(super) fn changes_all(&mut self, places: &[Place], by: By<'_>, at: &Point) {
+        let mut told = FastSet::default();
+        self.tell_here();
+        for place in places {
+            if told.insert(place) {
+                self.changes(place, by, self.near, at);
+            }
+        }
+        self.telling = None;
     }
 
-    fn refuse(&mut self, message: String, by: By<'_>, pos: Position) {
+    /// The same for `obj`, one of them, which `above` hold. Answers whether that
+    /// says enough of the others too.
+    fn change(&mut self, obj: Obj, above: &Objs, place: &Place, act: Act<'_>, at: &Point) -> bool {
+        let is_local = false;
+        self.summarize(obj, above, place, act, is_local, at);
+        if self.is_told(obj, act.pos) {
+            return false;
+        }
+        let missed = self.who_missed(obj, above, place, act.by, at);
+        missed.is_some_and(|missed| self.refuse_missed(&missed, obj, place, act, at))
+    }
+
+    /// Whether nothing is said of a change of `obj` at `pos`: that was done
+    /// where it changes elsewhere.
+    pub(super) fn is_told(&self, obj: Obj, pos: Position) -> bool {
+        let told = self.told.get(&obj);
+        !self.reporting || told.is_some_and(|told| *told != (pos.line, pos.column))
+    }
+
+    /// Who would not see the change.
+    pub(super) fn who_missed(
+        &self,
+        obj: Obj,
+        above: &Objs,
+        place: &Place,
+        by: By<'_>,
+        at: &Point,
+    ) -> Option<Missed> {
+        if self.is_fixed(obj) {
+            return Some(Missed::Constant);
+        }
+        let missed = self.missed(&Changed { above, place, by }, at);
+        missed.or_else(|| self.missed_elsewhere(obj, place, at))
+    }
+
+    /// Refuses the change, which something read later would not see. Answers
+    /// whether it does: some changes are let through.
+    pub(super) fn refuse_missed(
+        &mut self,
+        missed: &Missed,
+        obj: Obj,
+        place: &Place,
+        act: Act<'_>,
+        at: &Point,
+    ) -> bool {
+        let Act { by, pos } = act;
+        if self.is_one_of_many(missed, obj, place, act, at) {
+            let _new = self.unsure.insert((pos.line, pos.column));
+            return false;
+        }
+        if by.is_sure() && self.refusals().is_some() {
+            let _new = self.told.insert(obj, (pos.line, pos.column));
+        }
+        self.refuse(self.refusal(missed, obj, place, by, at), by, pos);
+        true
+    }
+
+    /// Notes that what is told from now on is told at one point.
+    pub(super) fn tell_here(&mut self) {
+        self.telling = Some(Telling::default());
+    }
+
+    /// Whether the item written may be one that a loop made earlier and nothing
+    /// else holds: after `out.add(row); row = [];`, `out[0]` is most likely
+    /// not `row`. Such a write is let through, which the specification says,
+    /// unless who misses it holds nothing that the loop made.
+    fn is_one_of_many(
+        &self,
+        missed: &Missed,
+        obj: Obj,
+        place: &Place,
+        act: Act<'_>,
+        at: &Point,
+    ) -> bool {
+        if !place.inside || !matches!(act.by, By::Write { .. }) {
+            return false;
+        }
+        let sites = self.unmissed_sites(place, act.by, at);
+        let made_there = |obj: Obj| {
+            let site = self.things.made_at_any(obj);
+            site.is_some_and(|site| sites.contains(&site))
+        };
+        made_there(obj) || missed.held(at).any(made_there)
+    }
+
+    /// The sites that made an item of `place` in an earlier turn of a loop, a
+    /// change to which nobody would miss.
+    fn unmissed_sites(&self, place: &Place, by: By<'_>, at: &Point) -> BTreeSet<usize> {
+        let older = place.objs.iter().filter(|obj| self.is_older(**obj));
+        let unmissed = older.filter(|obj| {
+            let above = at.heap.cells.above(&self.things, &Objs::from([**obj]));
+            let above = &above;
+            self.missed(&Changed { above, place, by }, at).is_none()
+        });
+        unmissed
+            .filter_map(|obj| self.things.made_at_any(*obj))
+            .collect()
+    }
+
+    fn is_older(&self, obj: Obj) -> bool {
+        matches!(self.things.get(obj), Thing::Made(made) if made.older)
+    }
+
+    pub(super) fn refuse(&mut self, message: String, by: By<'_>, pos: Position) {
         let Some(refused) = self.refusals() else {
             return;
         };
@@ -170,117 +247,62 @@ impl Scan<'_> {
         self.refuse(message, by, pos);
     }
 
-    /// What the functions around here do to what they are given.
-    fn summarize(&mut self, obj: Obj, above: &Objs, place: &Place, at: &Point) {
+    /// The names read later that hold what a function is given, and that.
+    pub(super) fn given_later(&self, at: &Point) -> Vec<(String, Objs)> {
+        let names = at.heap.names.iter().filter_map(|(name, held)| {
+            let given = held.iter().filter(|obj| self.may_be_given(**obj));
+            let given: Objs = given.copied().collect();
+            (!given.is_empty() && self.used_later(name, at)).then(|| (name.clone(), given))
+        });
+        names.collect()
+    }
+
+    /// What the functions around here do to what they are given. The change may go
+    /// through a local of a function literal that ran elsewhere.
+    pub(super) fn summarize(
+        &mut self,
+        obj: Obj,
+        above: &Objs,
+        place: &Place,
+        act: Act<'_>,
+        is_local: bool,
+        at: &Point,
+    ) {
         let given = self.things.is_given(obj);
         let mut apart = Vec::new();
         if given {
-            for (name, held) in &at.heap.names {
-                let other = |other: &&Obj| **other != obj && self.may_be_given(**other);
-                let others: Vec<_> = held.iter().filter(other).copied().collect();
-                if !others.is_empty() && !place.cell.is_name(name) && self.used_later(name, at) {
-                    apart.extend(others);
+            let own = OnceCell::new();
+            let known = self.telling.as_ref().map_or(&own, |telling| &telling.given);
+            for (name, held) in known.get_or_init(|| self.given_later(at)) {
+                if !place.cell.is_name(name) {
+                    apart.extend(held.iter().filter(|other| **other != obj));
                 }
             }
         }
-        let frames = &self.frames;
-        let things = &self.things;
-        for building in &mut self.building {
-            let literal = building.scope != 0;
-            let changes = &mut building.summary.changes;
-            match &place.cell {
-                Cell::Field(holders, field) => {
-                    let known = holders.iter();
-                    let known = known.filter(|of| literal || things.is_given(**of));
-                    changes.extend(known.map(|of| Change::In(obj, *of, field.clone())));
-                }
-                Cell::Name(name) if literal => {
-                    let mut own = frames.iter().skip(building.outer);
-                    if !own.any(|frame| frame.declares(name).is_some()) {
-                        let _new = changes.insert(Change::Name(name.clone(), place.inside));
-                    }
-                }
-                Cell::Nowhere if literal => {
-                    let _new = changes.insert(Change::Lost(obj));
-                }
-                _ => {}
-            }
-            let params = above.iter().filter(|obj| {
-                matches!(things.get(**obj), Thing::Param(scope, _) if *scope == building.scope)
-            });
-            if building.by_name {
-                changes.extend(params.map(|param| Change::Lost(if given { obj } else { *param })));
-            }
-            if !apart.is_empty() {
-                let known = building.summary.apart.entry(obj).or_default();
-                known.extend(&apart);
-            }
-        }
+        let hides = |frame: &Frame<'_>| matches!(&place.cell, Cell::Name(name) if frame.declares(name).is_some());
+        let event = Event::Change {
+            obj,
+            above: above.clone(),
+            place: place.clone(),
+            apart,
+            declared: if is_local {
+                Some(usize::MAX)
+            } else {
+                self.frames.iter().rposition(hides)
+            },
+            cause: Cause::of(act.by),
+        };
+        self.happened(event, Some((act.pos.line, act.pos.column)));
     }
 
-    /// Who holds one of `above` and would not see a change through `place`.
-    fn missed(&self, above: &Objs, place: &Place, by: By<'_>, at: &Point) -> Option<Missed> {
-        let heap = &at.heap;
-        let sees = |cell: &Cell| cell == &place.cell || Some(cell) == self.rebinding.as_ref();
-        let names = heap.names.iter();
-        let mut names = names.filter(|(name, held)| {
-            !held.is_disjoint(above)
-                && !sees(&Cell::Name((*name).clone()))
-                && !self.is_read_from(name, &place.cell)
-                && !self.stands_for.contains_key(*name)
-        });
-        let used =
-            |name: &str| self.read_later_but(name, by.cache()) || self.called_later(name, at);
-        if let Some((name, _)) = names.find(|(name, _)| used(name)) {
-            return Some(Missed::Name(name.clone()));
+    /// Adds `event`, which is written at `pos`, to the summaries of the functions
+    /// around.
+    pub(super) fn happened(&mut self, event: Event, pos: Option<(u32, u32)>) {
+        let told = self.replays.has_told();
+        for building in self.building.iter_mut().skip(told) {
+            building.hear(&event, &self.things);
         }
-        let field_sees = |of: Obj, field: &str| {
-            let rebinding = self.rebinding.as_ref();
-            place.cell.is_field(of, field) || rebinding.is_some_and(|cell| cell.is_field(of, field))
-        };
-        let mut homes = heap.homes(&self.things, above).into_iter();
-        let is_there = |of: Obj| {
-            let root = self.things.root_of(of);
-            self.things.is_given(root) || root == of || self.is_alive(root, at)
-        };
-        if let Some((_, field)) = homes.find(|(of, field)| !field_sees(*of, field) && is_there(*of))
-        {
-            return Some(Missed::Field(field));
-        }
-        for ((of, part), held) in &heap.cells {
-            if let Part::Field(field) = part
-                && held.keys().any(|obj| above.contains(obj))
-                && !field_sees(*of, field)
-                && self.is_alive(*of, at)
-            {
-                return Some(Missed::Field(field.to_string()));
-            }
-        }
-        let told = |scope: usize| {
-            let mut buildings = self.building.iter();
-            buildings.any(|building| building.scope == scope && building.by_name)
-        };
-        let unsure = matches!(by, By::Write { sure: false, .. });
-        let untold = |obj: &Obj| match self.things.get(*obj) {
-            Thing::Param(scope, _) => unsure || !told(*scope),
-            _ => false,
-        };
-        if above.iter().any(untold) {
-            return Some(Missed::Caller);
-        }
-        let base = match &place.cell {
-            Cell::Name(name) => heap.names.get(name).cloned(),
-            Cell::Field(of, field) => {
-                let part = Part::field(field);
-                let held = of
-                    .iter()
-                    .filter_map(|of| heap.cells.get(&(*of, part.clone())));
-                Some(held.flat_map(|held| held.keys().copied()).collect())
-            }
-            Cell::Nowhere => None,
-        };
-        base.is_some_and(|base| heap.repeats(&base, above))
-            .then_some(Missed::Twice)
+        self.replays.heard(event, pos);
     }
 
     /// The same for what may hold `obj` by a way that is not followed.
@@ -288,12 +310,15 @@ impl Scan<'_> {
         if !matches!(place.cell, Cell::Field(..)) {
             return None;
         }
-        let changed = Objs::from([obj]);
+        let own = Away::default();
+        let away = self.telling.as_ref().map_or(&own, |telling| &telling.away);
+        let some = Objs::from([obj]);
+        let meeting = at.heap.meeting(&self.things, away, &some);
         let mut names = at.heap.names.iter();
         let name = names.find(|(name, held)| {
             !self.stands_for.contains_key(*name)
-                && !held.contains(&obj)
-                && at.heap.may_meet(&self.things, &changed, held)
+                && !held.contains(obj)
+                && meeting.is_with(held)
                 && self.used_later(name, at)
         });
         name.map(|(name, _)| Missed::Name(name.clone()))
@@ -304,160 +329,54 @@ impl Scan<'_> {
         self.read_later(name) || self.called_later(name, at)
     }
 
+    /// What the literal at `site` made so far.
+    pub(super) fn functions_at(&self, site: usize) -> Vec<Obj> {
+        let made = [false, true].map(|older| {
+            self.things.find(&Thing::Made(Made {
+                site,
+                nth: 0,
+                older,
+                open: false,
+                kind: Kind::Function,
+            }))
+        });
+        made.into_iter().flatten().collect()
+    }
+
     /// Whether a function literal that reads `name` may still be called.
-    fn called_later(&self, name: &str, at: &Point) -> bool {
-        self.literals.iter().any(|(site, literal)| {
-            let made = [false, true].map(|older| {
-                self.things.find(&Thing::Made(Made {
-                    site: *site,
-                    nth: 0,
-                    older,
-                    open: false,
-                    function: true,
-                }))
-            });
-            let mut made = made.into_iter().flatten();
-            made.any(|obj| self.is_held(obj, at, |holder| self.read_later(holder)))
-                && !literal.params.iter().any(|param| param.name == name)
-                && mentions_in(literal.body, name)
-        })
+    pub(super) fn called_later(&self, name: &str, at: &Point) -> bool {
+        let reads = |literal: &Literal<'_>| {
+            !literal.params.iter().any(|param| param.name == name)
+                && self.memo.uses.in_body(literal.body, name)
+        };
+        if let Some(telling) = &self.telling {
+            let sites = || self.literals.keys().copied();
+            let find = || sites().filter(|site| self.is_callable(*site, at)).collect();
+            let callable = telling.callable.get_or_init(find).iter();
+            let mut callable = callable.filter_map(|site| self.literals.get(site));
+            return callable.any(|literal| reads(literal));
+        }
+        let mut literals = self.literals.iter();
+        literals.any(|(site, literal)| reads(literal) && self.is_callable(*site, at))
+    }
+
+    /// Whether the literal at `site` may still be called after `at`.
+    fn is_callable(&self, site: usize, at: &Point) -> bool {
+        let mut made = self.functions_at(site).into_iter();
+        made.any(|obj| self.is_held(obj, at, |holder| self.read_later(holder)))
     }
 
     /// Whether anything that may still run can reach `obj`.
-    fn is_alive(&self, obj: Obj, at: &Point) -> bool {
+    pub(super) fn is_alive(&self, obj: Obj, at: &Point) -> bool {
         self.is_held(obj, at, |name| self.used_later(name, at))
     }
 
     /// Whether `obj` outlives the function, or a name that is `read` holds it.
     fn is_held(&self, obj: Obj, at: &Point, read: impl Fn(&str) -> bool) -> bool {
-        let mut seen = Objs::from([obj]);
-        let mut left = vec![obj];
-        while let Some(obj) = left.pop() {
-            if self.things.is_given(obj)
-                || at.heap.escaped.contains(&obj)
-                || at.heap.kept.contains(&obj)
-            {
-                return true;
-            }
+        at.heap.cells.leads_out(obj, |obj| {
             let mut names = at.heap.names.iter();
-            if names.any(|(name, held)| held.contains(&obj) && read(name)) {
-                return true;
-            }
-            for ((of, _), held) in &at.heap.cells {
-                if held.contains_key(&obj) && seen.insert(*of) {
-                    left.push(*of);
-                }
-            }
-        }
-        false
+            at.heap.outlives(&self.things, obj)
+                || names.any(|(name, held)| held.contains(obj) && read(name))
+        })
     }
-
-    fn refusal(&self, missed: &Missed, obj: Obj, place: &Place, by: By<'_>, at: &Point) -> String {
-        match (by, missed) {
-            (By::Write { base, .. }, Missed::Caller) => Shared::Caller.refusal(base),
-            (By::Write { base, .. }, Missed::Twice) => Shared::Twice.refusal(base),
-            (By::Write { base, .. }, Missed::Name(name) | Missed::Field(name)) => {
-                if self.is_view(name, obj, at) {
-                    return Shared::View(name).refusal(base);
-                }
-                match &place.cell {
-                    Cell::Nowhere => Shared::Answered.refusal(base),
-                    cell if place.inside && !holds_whole(cell, name, at) => {
-                        Shared::Items.refusal(base)
-                    }
-                    _ => Shared::Name.refusal(base),
-                }
-            }
-            (By::Call { function, .. }, missed) => {
-                let other = missed.spelled();
-                match &place.cell {
-                    Cell::Field(holders, field) => {
-                        self.field_refusal(function, holders, field, obj, &other)
-                    }
-                    _ => given_refusal(function, &other),
-                }
-            }
-            (By::Other, missed) => other_refusal(&place.cell, &missed.spelled()),
-        }
-    }
-
-    /// Why a call that changes what `field` holds is refused.
-    fn field_refusal(
-        &self,
-        function: &str,
-        holders: &Objs,
-        field: &str,
-        obj: Obj,
-        other: &str,
-    ) -> String {
-        let site = |obj: Obj| match self.things.get(obj) {
-            Thing::Made(made) => Some(made.site),
-            _ => None,
-        };
-        let own = match self.things.get(obj) {
-            Thing::Part(of, _) => holders.contains(of),
-            Thing::Made(made) => holders
-                .iter()
-                .any(|holder| site(*holder) == Some(made.site)),
-            _ => false,
-        };
-        let mut classes = holders
-            .iter()
-            .filter_map(|holder| match self.things.get(*holder) {
-                Thing::Made(made) => self.made_by.get(&made.site),
-                _ => None,
-            });
-        match classes.next().filter(|_| !own) {
-            Some(class) => given_refusal(class, other),
-            None => format!(
-                "`{function}` changes `{field}` in place, and {other} would not see that, as it \
-                 does in Dart. Keep a copy, such as `[...{field}]`"
-            ),
-        }
-    }
-
-    /// Whether `name` holds a lazy collection that reads `obj`.
-    fn is_view(&self, name: &str, obj: Obj, at: &Point) -> bool {
-        let held = at.heap.names.get(name).into_iter().flatten();
-        let sources = held.filter_map(|view| at.heap.cells.get(&(*view, Part::Source)));
-        let above = at.heap.above(&self.things, &Objs::from([obj]));
-        sources
-            .into_iter()
-            .flatten()
-            .any(|(source, _)| above.contains(source))
-    }
-}
-
-/// Whether `name` holds the very collection `cell` does, not only an item.
-fn holds_whole(cell: &Cell, name: &str, at: &Point) -> bool {
-    let names = &at.heap.names;
-    match cell {
-        Cell::Name(base) => match (names.get(base), names.get(name)) {
-            (Some(base), Some(held)) => !base.is_disjoint(held),
-            _ => true,
-        },
-        _ => true,
-    }
-}
-
-/// Why a function literal that changes what `cell` holds is refused once other
-/// code has it.
-fn other_refusal(cell: &Cell, other: &str) -> String {
-    match cell {
-        Cell::Name(name) | Cell::Field(_, name) => format!(
-            "a function given to other code may change `{name}`, and {other} would not see that, \
-             as it does in Dart. Keep a copy, such as `[...{name}]`"
-        ),
-        Cell::Nowhere => format!(
-            "a function given to other code may change a collection, and {other} would not see \
-             that, as it does in Dart. Keep a copy"
-        ),
-    }
-}
-
-pub(super) fn given_refusal(function: &str, other: &str) -> String {
-    format!(
-        "`{function}` changes a collection it is given, and {other} would not see that, as it \
-         does in Dart. Give `{function}` a copy, or let it return the new collection"
-    )
 }

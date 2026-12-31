@@ -1,8 +1,5 @@
-/- ⚠️⚠️⚠️ CONSTRUCTED, NOT YET PROVEN ⚠️⚠️⚠️
-
-   Nothing in this file counts as a proof of Osprey, and nothing may cite it as one.
-   Why not yet: a theorem counts only when the score tool passes it and two agents have signed it
-   ([PROOF-GUARD-SIGNED]). `proof-coverage kinds` says for each theorem what is missing. -/
+/- A theorem here counts once MutantKit passes it and two agents who did not write it have signed it
+   ([PROOF-GUARD-SIGNED]). A theorem that does not count yet says so in its own comment ([PROOF-GUARD-KIND]). -/
 import process_table
 import Int64Facts
 
@@ -75,6 +72,7 @@ private theorem spent_iff (next : Int64) :
     handlesSpent next = true ↔ next.toInt < 1 ∨ 2 ^ 63 - 1 ≤ next.toInt := by
   simp [handlesSpent, Int64.lt_iff_toInt_lt, Int64.le_iff_toInt_le, one_toInt, top]
 
+/-- CONSTRUCTED, NOT YET PROVEN. -/
 private theorem after {next : Int64} (some : handlesSpent next = false) :
     1 ≤ next.toInt ∧ (handleAfter next).toInt = next.toInt + 1 := by
   have range := fits next
@@ -90,11 +88,11 @@ private theorem after {next : Int64} (some : handlesSpent next = false) :
 private theorem real_iff (wanted : Int64) : wanted ≥ 1 ↔ 1 ≤ wanted.toInt := by
   rw [ge_iff_le, Int64.le_iff_toInt_le, one_toInt]
 
--- WEAK: stays true when `processSlot` always answers 0, or when `tableSlots` is 0.
--- WEAK: it only repeats the code.
+/-- CONSTRUCTED, NOT YET PROVEN. -/
 private theorem slot_of {wanted : Int64} (real : 1 ≤ wanted.toInt) : tableSlotOf wanted = processSlot wanted := by
   simp [tableSlotOf, (real_iff wanted).mpr real]
 
+/-- CONSTRUCTED, NOT YET PROVEN. -/
 private theorem slot_number {wanted : Int64} (real : 1 ≤ wanted.toInt) :
     (processSlot wanted).toInt = wanted.toInt % 1000 := by
   have range := fits wanted
@@ -110,24 +108,23 @@ private theorem slot_number {wanted : Int64} (real : 1 ≤ wanted.toInt) :
 /-- The cell of the handle `wanted`: its remainder by the 1000 records of the table. -/
 def cell (wanted : Int64) : Int64 := Int64.ofInt (wanted.toInt % 1000)
 
+/-- CONSTRUCTED, NOT YET PROVEN. -/
 private theorem cell_of {wanted : Int64} (real : 1 ≤ wanted.toInt) : cell wanted = processSlot wanted := by
   apply Int64.toInt_inj.mp
   rw [slot_number real]
   exact Int64.toInt_ofInt_of_le (by omega) (by omega)
 
--- WEAK: stays true when `processSlot` always answers 0, or when `tableSlotOf` always answers 0, and when 1 other function it speaks of is broken.
--- WEAK: it only repeats the code.
+/-- CONSTRUCTED, NOT YET PROVEN. -/
 private theorem live_iff (table : Table) (wanted : Int64) :
     handleLive table wanted = true ↔ 1 ≤ wanted.toInt ∧ table.holds (tableSlotOf wanted) = wanted := by
   simp [handleLive, processHandleLive, Int64.le_iff_toInt_le, one_toInt]
 
--- WEAK: stays true when `processSlot` always answers 0, or when `tableSlotOf` always answers 0, and when 1 other function it speaks of is broken.
--- WEAK: it only repeats the code.
+/-- CONSTRUCTED, NOT YET PROVEN. -/
 private theorem not_live {table : Table} {wanted : Int64}
     (no : ¬ (1 ≤ wanted.toInt ∧ table.holds (tableSlotOf wanted) = wanted)) : handleLive table wanted = false :=
   Bool.eq_false_iff.mpr fun alive => no ((live_iff _ _).mp alive)
 
-/-- A round of a claim leaves nothing pending, or the next number, whose slot was free. -/
+/-- A round of a claim leaves nothing pending, or the next number, whose slot was free. CONSTRUCTED, NOT YET PROVEN. -/
 private theorem pending_cases (next occupant : Int64) :
     claimPending next occupant = 0 ∨
       (claimPending next occupant = next ∧ handlesSpent next = false ∧ occupant = 0) := by
@@ -140,13 +137,14 @@ private theorem pending_cases (next occupant : Int64) :
     · right; simp [slotFree, free, (real_iff next).mpr real]
     · left; simp [slotFree, free]
 
+/-- CONSTRUCTED, NOT YET PROVEN. -/
 private theorem next_rises (next : Int64) : next.toInt ≤ (claimNext next).toInt := by
   unfold claimNext
   cases spent : handlesSpent next with
   | true => simp
   | false => have := (after spent).2; simp; omega
 
-/-- A place stores the claimed handle into a free slot, and otherwise leaves the slot alone. -/
+/-- A place stores the claimed handle into a free slot, and otherwise leaves the slot alone. CONSTRUCTED, NOT YET PROVEN. -/
 private theorem place_cases (pending occupant : Int64) :
     (placeOccupant pending occupant = pending ∧ 1 ≤ pending.toInt ∧ occupant = 0) ∨
       placeOccupant pending occupant = occupant := by
@@ -180,11 +178,11 @@ private theorem release_pending_cases (pending wanted : Int64) :
   · left; simp [same]
   · right; simp [same]
 
--- WEAK: it only repeats the code.
+/-- CONSTRUCTED, NOT YET PROVEN. -/
 private theorem stored_same (holds : Int64 → Int64) (slot value : Int64) : stored holds slot value slot = value := by
   simp [stored]
 
--- WEAK: it only repeats the code.
+/-- CONSTRUCTED, NOT YET PROVEN. -/
 private theorem stored_other (holds : Int64 → Int64) {slot other : Int64} (value : Int64) (differ : other ≠ slot) :
     stored holds slot value other = holds other := by
   simp [stored, differ]
@@ -199,14 +197,14 @@ private def Sound (table : Table) : Prop :=
   1 ≤ table.next.toInt ∧ table.pending.toInt < table.next.toInt ∧
     ∀ wanted, handleLive table wanted = true → wanted.toInt < table.next.toInt ∧ wanted ≠ table.pending
 
--- WEAK: stays true when `processSlot` always answers 0, or when `tableSlotOf` always answers 0, and when 1 other function it speaks of is broken.
+/-- CONSTRUCTED, NOT YET PROVEN. -/
 private theorem sound_start : Sound start := by
   refine ⟨by show 1 ≤ (1 : Int64).toInt; rw [one_toInt]; omega, by show (0 : Int64).toInt < (1 : Int64).toInt; rw [zero_toInt, one_toInt]; omega, ?_⟩
   intro wanted alive
   obtain ⟨real, held⟩ := (live_iff _ _).mp alive
   exact absurd held.symm (nonzero real)
 
--- WEAK: stays true when `claimSlot` always answers 0, or when `processSlot` always answers 0, and when 2 other functions it speaks of are broken.
+/-- CONSTRUCTED, NOT YET PROVEN. -/
 private theorem sound_step {table : Table} (sound : Sound table) (event : Event) : Sound (step table event) := by
   obtain ⟨first, waiting, issued⟩ := sound
   cases event with
@@ -268,7 +266,7 @@ private theorem sound_step {table : Table} (sound : Sound table) (event : Event)
     · rw [none]; exact nonzero real
     · rw [kept]; exact differs
 
--- WEAK: stays true when `claimSlot` always answers 0, or when `processSlot` always answers 0, and when 2 other functions it speaks of are broken.
+/-- CONSTRUCTED, NOT YET PROVEN. -/
 private theorem sound_run {table : Table} (sound : Sound table) (events : List Event) : Sound (run table events) := by
   induction events generalizing table with
   | nil => exact sound
@@ -279,7 +277,7 @@ private def Used (table : Table) (wanted : Int64) : Prop :=
   wanted.toInt < table.next.toInt ∧ table.pending ≠ wanted
 
 -- WEAK: stays true when `claimSlot` always answers 0, or when `placeOccupant` always answers 0, and when 10 other functions it speaks of are broken.
-/-- One event keeps a used handle used. -/
+/-- One event keeps a used handle used. CONSTRUCTED, NOT YET PROVEN. -/
 private theorem used_step {table : Table} {wanted : Int64} (real : 1 ≤ wanted.toInt) (used : Used table wanted)
     (event : Event) : Used (step table event) wanted := by
   obtain ⟨below, differs⟩ := used
@@ -299,7 +297,7 @@ private theorem used_step {table : Table} {wanted : Int64} (real : 1 ≤ wanted.
     · rw [none]; exact (nonzero real).symm
     · rw [kept]; exact differs
 
--- WEAK: stays true when `claimSlot` always answers 0, or when `placeOccupant` always answers 0, and when 10 other functions it speaks of are broken.
+/-- CONSTRUCTED, NOT YET PROVEN. -/
 private theorem used_run {table : Table} {wanted : Int64} (real : 1 ≤ wanted.toInt) (used : Used table wanted)
     (events : List Event) : Used (run table events) wanted := by
   induction events generalizing table with
@@ -310,7 +308,7 @@ private theorem used_run {table : Table} {wanted : Int64} (real : 1 ≤ wanted.t
 -- What the table is for
 -- ============================================================================
 
--- WEAK: stays true when `claimAnswer` always answers 0, or when `claimNext` always answers 0, and when 15 other functions it speaks of are broken.
+/-- CONSTRUCTED, NOT YET PROVEN. -/
 private theorem release_kills (table : Table) (wanted : Int64) :
     handleLive (step table (.release wanted)) wanted = false := by
   apply not_live
@@ -321,7 +319,7 @@ private theorem release_kills (table : Table) (wanted : Int64) :
   · rw [none] at held; exact nonzero real held.symm
   · rw [kept] at held; exact no ⟨real, held⟩
 
--- WEAK: stays true when `processSlot` always answers 0, or when `tableSlotOf` always answers 0, and when 3 other functions it speaks of are broken.
+/-- CONSTRUCTED, NOT YET PROVEN. -/
 private theorem place_reaches (table : Table) (wanted : Int64) :
     handleLive (afterPlace table) wanted = true ↔ handleLive table wanted = true ∨
       (wanted = table.pending ∧ 1 ≤ wanted.toInt ∧ table.holds (tableSlotOf wanted) = 0) := by
@@ -340,7 +338,7 @@ private theorem place_reaches (table : Table) (wanted : Int64) :
       exact ⟨.inl, fun it => it.elim id fun it => absurd (congrArg tableSlotOf it.1) same⟩
   · simp [real]
 
--- WEAK: stays true when `processSlot` always answers 0, or when `releasePending` always answers 0, and when 3 other functions it speaks of are broken.
+/-- CONSTRUCTED, NOT YET PROVEN. -/
 private theorem release_ends (table : Table) (other wanted : Int64) :
     handleLive (afterRelease table other) wanted = true ↔ handleLive table wanted = true ∧ wanted ≠ other := by
   by_cases mine : wanted = other
@@ -361,7 +359,7 @@ private theorem release_ends (table : Table) (other wanted : Int64) :
     when the cell with its remainder by 1000 holds that very number. A place adds the claimed handle, when its cell is free, and
     no other. A release ends the handle that it names and no other, also when another one's number has the same cell.
     If this is false: `cleanupProcess` leaves the handle working, and a program that thinks the process is gone can still
-    signal it or read it; or spawning or cleaning up one process ends another one's handle while that process runs on. -/
+    signal it or read it; or spawning or cleaning up one process ends another one's handle while that process runs on. CONSTRUCTED, NOT YET PROVEN. -/
 theorem release_ends_handle (table : Table) (other wanted : Int64) :
     (handleLive table wanted = true ↔ 1 ≤ wanted.toInt ∧ table.holds (cell wanted) = wanted) ∧
     (handleLive (afterPlace table) wanted = true ↔ 1 ≤ wanted.toInt ∧
@@ -373,7 +371,7 @@ theorem release_ends_handle (table : Table) (other wanted : Int64) :
   · simp [real]
 
 -- WEAK: stays true when `claimSlot` always answers 0, or when `processSlot` always answers 0, and when 2 other functions it speaks of are broken.
-/-- A used handle reaches its record after any events exactly when it did before and none of them released it. -/
+/-- A used handle reaches its record after any events exactly when it did before and none of them released it. CONSTRUCTED, NOT YET PROVEN. -/
 private theorem alive_run {table : Table} {wanted : Int64} (real : 1 ≤ wanted.toInt) (used : Used table wanted)
     (events : List Event) :
     handleLive (run table events) wanted = true ↔ handleLive table wanted = true ∧ .release wanted ∉ events := by
@@ -389,7 +387,7 @@ private theorem alive_run {table : Table} {wanted : Int64} (real : 1 ≤ wanted.
     show handleLive (run (step table event) rest) wanted = true ↔ _
     rw [more (used_step real used event), one, List.mem_cons, not_or, and_assoc]
 
--- WEAK: stays true when `processSlot` always answers 0, or when `releaseOccupant` always answers 0, and when 5 other functions it speaks of are broken.
+/-- CONSTRUCTED, NOT YET PROVEN. -/
 private theorem claim_cases (table : Table) :
     let answer := claimed table
     (1 ≤ answer.toInt ∧ handleLive table answer = false ∧ handleLive (step (step table .claim) .place) answer = true ∧
@@ -436,7 +434,7 @@ private theorem claim_cases (table : Table) :
     since the next one is below 1 or is the greatest `int`. The claim itself changes no handle that reaches a record. Placing what was claimed then adds the answered handle to those
     that reach a record, if it answered one, and changes no other.
     If this is false: a spawn hands the program a handle that reaches no record or somebody else's, two spawns get one
-    handle, a spawn says the table is full while a slot is free, or it looks at one taken slot for ever. -/
+    handle, a spawn says the table is full while a slot is free, or it looks at one taken slot for ever. CONSTRUCTED, NOT YET PROVEN. -/
 theorem claim_answer_is_true (table : Table) (other : Int64) :
     let after := afterClaim table
     (handleLive after other = handleLive table other ∧
@@ -474,7 +472,7 @@ theorem claim_answer_is_true (table : Table) (other : Int64) :
     · show claimNext table.next = _
       simp [claimNext, (spent_iff _).mpr spent]
 
--- WEAK: stays true when `claimAnswer` always answers 0, or when `claimPending` always answers 0, and when 15 other functions it speaks of are broken.
+/-- CONSTRUCTED, NOT YET PROVEN. -/
 private theorem next_run (table : Table) (events : List Event) : table.next.toInt ≤ (run table events).next.toInt := by
   induction events generalizing table with
   | nil => exact Int.le_refl _
@@ -490,7 +488,7 @@ private theorem next_run (table : Table) (events : List Event) : table.next.toIn
 private def Waits (table : Table) (wanted : Int64) : Prop :=
   table.pending = wanted ∧ wanted.toInt < table.next.toInt ∧ table.holds (tableSlotOf wanted) = 0
 
--- WEAK: stays true when `processSlot` always answers 0, or when `releaseOccupant` always answers 0, and when 5 other functions it speaks of are broken.
+/-- CONSTRUCTED, NOT YET PROVEN. -/
 private theorem waits_after {table : Table} (real : 1 ≤ (claimed table).toInt) : Waits (step table .claim) (claimed table) := by
   rcases claim_cases table with ⟨_, dead, lives, moved⟩ | ⟨none, _⟩ | ⟨none, _⟩
   · have mine : (step table .claim).pending = claimed table := by
@@ -506,7 +504,7 @@ private theorem waits_after {table : Table} (real : 1 ≤ (claimed table).toInt)
   · exact absurd real (by rw [none]; decide)
 
 -- WEAK: stays true when `claimSlot` always answers 0, or when `processSlot` always answers 0, and when 2 other functions it speaks of are broken.
-/-- What is claimed reaches its record exactly when it is placed before the next claim and nothing released it. -/
+/-- What is claimed reaches its record exactly when it is placed before the next claim and nothing released it. CONSTRUCTED, NOT YET PROVEN. -/
 private theorem waits_run {table : Table} {wanted : Int64} (real : 1 ≤ wanted.toInt) (waits : Waits table wanted) (events : List Event) :
     handleLive (run table events) wanted = true ↔
       .release wanted ∉ events ∧ events.find? (fun event => !event.releases) = some .place := by
@@ -564,7 +562,7 @@ private theorem waits_run {table : Table} {wanted : Int64} (real : 1 ≤ wanted.
     never lives again, and neither does one that is released before it is placed. No later claim hands out its number
     again. A claim hands out no handle only when the next number's slot is taken, or no number is left.
     If this is false: `killProcess` or `awaitProcess` on an old handle acts on a stranger's process that happens to sit in the
-    same slot, a running process is lost when another one ends, or a spawn that failed halfway and gave its handle back still places it later. -/
+    same slot, a running process is lost when another one ends, or a spawn that failed halfway and gave its handle back still places it later. CONSTRUCTED, NOT YET PROVEN. -/
 theorem dead_handle_stays_dead (first second : List Event) :
     let table := run start first
     let later := run (step table .claim) second
@@ -615,7 +613,7 @@ theorem dead_handle_stays_dead (first second : List Event) :
     the length of the C array (`_Static_assert` in system_process_records.h). The cell is the remainder of the number by that,
     so 1000 numbers in a row each have a slot of their own, and it is the first one for a number that is no handle.
     If this is false: a spawn, a lookup or a cleanup reads or writes memory outside the table, or two of the latest handles
-    fight for one slot and a spawn fails with the table far from full. -/
+    fight for one slot and a spawn fails with the table far from full. CONSTRUCTED, NOT YET PROVEN. -/
 theorem every_slot_inside_table (number : Int64) :
     tableSlots.toInt = 1000 ∧
       (tableSlotOf number).toInt = (if 1 ≤ number.toInt then number.toInt % 1000 else 0) ∧

@@ -21,6 +21,7 @@
 #define _CRT_RAND_S
 #endif
 
+#include <stdbool.h>
 #include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -184,6 +185,41 @@ static long stdin_piece(unsigned char *into, size_t room, size_t have) {
 }
 #endif
 
+// Ends the line at the newline among its `last` bytes, `got` of them, if there is one.
+static bool line_ended(char *last, long got) {
+  char *end = (char *)memchr(last, '\n', (size_t)got);
+  if (end != NULL) *end = '\0';
+  return end != NULL;
+}
+
+// One line of standard input, as `osp_input` describes it.
+static char *line_of_input(void) {
+  size_t cap = OSP_INPUT_INIT_CAP;
+  size_t len = 0;
+  char *buf = (char *)osp_alloc_checked(malloc(cap), "input", cap);
+  for (;;) {
+    long got = (long)stdin_piece((unsigned char *)buf + len, cap - len - 1, len);
+    if (got <= 0) break;
+    if (line_ended(buf + len, got)) return buf;
+    len += (size_t)got;
+    if (len + 1 < cap) continue;
+    cap *= 2;
+    buf = (char *)osp_alloc_checked(realloc(buf, cap), "input", cap);
+  }
+  buf[len] = '\0';
+  if (len > 0) return buf;
+  free(buf);
+  return NULL;
+}
+
+// A fiber is a thread. Two that read at once each took a piece of the file and moved
+// it back over the same bytes, and text was lost. One line at a time: the next reader
+// waits, as it would for its own line. wasm has no threads. [BUILTIN-INPUT-SHARED]
+#ifndef __wasm__
+#include <pthread.h>
+static pthread_mutex_t reading = PTHREAD_MUTEX_INITIALIZER;
+#endif
+
 // Implements [BUILTIN-INPUT]: read one line from stdin without its trailing
 // newline, returning a heap string (NULL on EOF with nothing read, "" on an
 // empty line). The caller owns the result, matching the string-runtime builtins
@@ -194,30 +230,16 @@ char *osp_input(void) {
   char *symbolic = NULL;
   if (osp_hunt_initial_input(&symbolic)) return symbolic;
 #endif
-  size_t cap = OSP_INPUT_INIT_CAP;
-  size_t len = 0;
-  char *buf = (char *)osp_alloc_checked(malloc(cap), "input", cap);
   // Anything already staged for stdout must reach the user BEFORE this
   // parks: stdout is block-buffered off a terminal, so an unflushed prompt
   // is invisible for exactly as long as the read waits.
   fflush(stdout);
-  for (;;) {
-    long got = (long)stdin_piece((unsigned char *)buf + len, cap - len - 1, len);
-    if (got <= 0) break;
-    char *end = (char *)memchr(buf + len, '\n', (size_t)got);
-    if (end != NULL) {
-      *end = '\0';
-      return buf;
-    }
-    len += (size_t)got;
-    if (len + 1 < cap) continue;
-    cap *= 2;
-    buf = (char *)osp_alloc_checked(realloc(buf, cap), "input", cap);
-  }
-  if (len == 0) {
-    free(buf);
-    return NULL;
-  }
-  buf[len] = '\0';
-  return buf;
+#ifndef __wasm__
+  pthread_mutex_lock(&reading);
+#endif
+  char *line = line_of_input();
+#ifndef __wasm__
+  pthread_mutex_unlock(&reading);
+#endif
+  return line;
 }

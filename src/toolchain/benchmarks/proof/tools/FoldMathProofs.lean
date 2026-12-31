@@ -1,8 +1,5 @@
-/- ⚠️⚠️⚠️ CONSTRUCTED, NOT YET PROVEN ⚠️⚠️⚠️
-
-   Nothing in this file counts as a proof of Osprey, and nothing may cite it as one.
-   Why not yet: a theorem counts only when the score tool passes it and two agents have signed it
-   ([PROOF-GUARD-SIGNED]). `proof-coverage kinds` says for each theorem what is missing. -/
+/- A theorem here counts once MutantKit passes it and two agents who did not write it have signed it
+   ([PROOF-GUARD-SIGNED]). A theorem that does not count yet says so in its own comment ([PROOF-GUARD-KIND]). -/
 import fold_math
 import Int64Facts
 
@@ -40,7 +37,7 @@ open Int64Facts
 theorem sumFits_iff (a b : Int64) : sumFits a b = true ↔ Fits (a.toInt + b.toInt) := sum_check a b
 
 /-- `a + b` is folded exactly when an `int` holds the exact sum, and the constant is that sum exactly then.
-    If this is false: the compiler puts a wrong constant in your program for a folded `a + b`, or reports an overflow for one that fits. -/
+    If this is false: the compiler puts a wrong constant in your program for a folded `a + b`, or reports an overflow for one that fits. CONSTRUCTED, NOT YET PROVEN. -/
 theorem sum_exact (a b : Int64) :
     (sumFits a b = true ↔ Fits (a.toInt + b.toInt)) ∧ ((sum a b).toInt = a.toInt + b.toInt ↔ Fits (a.toInt + b.toInt)) := by
   exact ⟨sumFits_iff a b, fun same => same ▸ fits (sum a b), toInt_add⟩
@@ -50,7 +47,7 @@ theorem differenceFits_iff (a b : Int64) : differenceFits a b = true ↔ Fits (a
   difference_check a b
 
 /-- `a - b` is folded exactly when an `int` holds the exact difference, and the constant is that difference exactly then.
-    If this is false: the compiler puts a wrong constant in your program for a folded `a - b`, or reports an overflow for one that fits. -/
+    If this is false: the compiler puts a wrong constant in your program for a folded `a - b`, or reports an overflow for one that fits. CONSTRUCTED, NOT YET PROVEN. -/
 theorem difference_exact (a b : Int64) :
     (differenceFits a b = true ↔ Fits (a.toInt - b.toInt)) ∧ ((difference a b).toInt = a.toInt - b.toInt ↔ Fits (a.toInt - b.toInt)) := by
   exact ⟨differenceFits_iff a b, fun same => same ▸ fits (difference a b), toInt_sub⟩
@@ -59,7 +56,7 @@ theorem difference_exact (a b : Int64) :
 theorem productFits_iff (a b : Int64) : productFits a b = true ↔ Fits (a.toInt * b.toInt) := product_check a b
 
 /-- `a * b` is folded exactly when an `int` holds the exact product, and the constant is that product exactly then.
-    If this is false: the compiler puts a wrong constant in your program for a folded `a * b`, or reports an overflow for one that fits. -/
+    If this is false: the compiler puts a wrong constant in your program for a folded `a * b`, or reports an overflow for one that fits. CONSTRUCTED, NOT YET PROVEN. -/
 theorem product_exact (a b : Int64) :
     (productFits a b = true ↔ Fits (a.toInt * b.toInt)) ∧ ((product a b).toInt = a.toInt * b.toInt ↔ Fits (a.toInt * b.toInt)) := by
   exact ⟨productFits_iff a b, fun same => same ▸ fits (product a b), toInt_mul⟩
@@ -72,7 +69,7 @@ theorem negationFits_iff (a : Int64) : negationFits a = true ↔ Fits (-a.toInt)
   unfold Fits at *; omega
 
 /-- `-a` is folded exactly when an `int` holds the exact negation, and the constant is that negation exactly then.
-    If this is false: the compiler puts a wrong constant in your program for a folded `-a`, or reports an overflow for one that fits. -/
+    If this is false: the compiler puts a wrong constant in your program for a folded `-a`, or reports an overflow for one that fits. CONSTRUCTED, NOT YET PROVEN. -/
 theorem negation_exact (a : Int64) :
     (negationFits a = true ↔ Fits (-a.toInt)) ∧ ((negation a).toInt = -a.toInt ↔ Fits (-a.toInt)) := by
   refine ⟨negationFits_iff a, fun same => same ▸ fits (negation a), fun holds => ?_⟩
@@ -81,7 +78,7 @@ theorem negation_exact (a : Int64) :
 
 /-- The remainder is the exact truncated remainder, for every divisor but `0`.
     If this is false: the compiler puts a wrong constant in your program for a folded `a % b`, so the compiled program and the folded one disagree.
-    Given nonzero: src/toolchain/crates/osprey-types/src/arithmetic.rs#fold_integers (it folds `a % b` only when `b` is not 0) -/
+    Given nonzero: src/toolchain/crates/osprey-types/src/arithmetic.rs#fold_integers (it folds `a % b` only when `b` is not 0) CONSTRUCTED, NOT YET PROVEN. -/
 theorem remainder_exact (a b : Int64) (nonzero : b.toInt ≠ 0) : (remainder a b).toInt = a.toInt.tmod b.toInt := by
   have ha := Int64Facts.fits a; have hb := Int64Facts.fits b
   unfold remainder

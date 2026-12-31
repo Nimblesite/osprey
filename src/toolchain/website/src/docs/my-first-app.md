@@ -1,7 +1,7 @@
 ---
 layout: page
 permalink: /docs/my-first-app/
-title: "My first Osprey app: a native JSON command-line tool"
+title: "Write your first Osprey program: a native JSON tool"
 description: "Build a native Osprey command-line tool that loads a JSON file into a typed record with Osprey's built-in Json type, checks every field, updates it and saves it back."
 mlTwins: false
 tags:
@@ -55,7 +55,7 @@ The rest of the program works with `AppState`. JSON appears only where the file 
 Osprey's built-in `Json` type has one case for each kind of JSON value: `JsonNull`, `JsonBool`, `JsonInt`, `JsonFloat`, `JsonString`, `JsonArray` and `JsonObject`. Build the document from the record:
 
 ```osprey
-fn tagValues(tags, values) -> List<Json> = match tags {
+fn tagValues(tags, values) = match tags {
     [] => values
     [head, ...tail] => tagValues(tail, listAppend(values, JsonString(head)))
 }

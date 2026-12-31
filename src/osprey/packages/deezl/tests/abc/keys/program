@@ -1,0 +1,195 @@
+X:1
+T:Key C
+M:4/4
+L:1/8
+K:C
+CDEF GABc|^F_G=A2 F,G,A2|fgab c'd'e'f'|
+
+X:2
+T:Key G
+M:4/4
+L:1/8
+K:G
+CDEF GABc|^F_G=A2 F,G,A2|fgab c'd'e'f'|
+
+X:3
+T:Key D
+M:4/4
+L:1/8
+K:D
+CDEF GABc|^F_G=A2 F,G,A2|fgab c'd'e'f'|
+
+X:4
+T:Key A
+M:4/4
+L:1/8
+K:A
+CDEF GABc|^F_G=A2 F,G,A2|fgab c'd'e'f'|
+
+X:5
+T:Key E
+M:4/4
+L:1/8
+K:E
+CDEF GABc|^F_G=A2 F,G,A2|fgab c'd'e'f'|
+
+X:6
+T:Key B
+M:4/4
+L:1/8
+K:B
+CDEF GABc|^F_G=A2 F,G,A2|fgab c'd'e'f'|
+
+X:7
+T:Key F#
+M:4/4
+L:1/8
+K:F#
+CDEF GABc|^F_G=A2 F,G,A2|fgab c'd'e'f'|
+
+X:8
+T:Key C#
+M:4/4
+L:1/8
+K:C#
+CDEF GABc|^F_G=A2 F,G,A2|fgab c'd'e'f'|
+
+X:9
+T:Key F
+M:4/4
+L:1/8
+K:F
+CDEF GABc|^F_G=A2 F,G,A2|fgab c'd'e'f'|
+
+X:10
+T:Key Bb
+M:4/4
+L:1/8
+K:Bb
+CDEF GABc|^F_G=A2 F,G,A2|fgab c'd'e'f'|
+
+X:11
+T:Key Eb
+M:4/4
+L:1/8
+K:Eb
+CDEF GABc|^F_G=A2 F,G,A2|fgab c'd'e'f'|
+
+X:12
+T:Key Ab
+M:4/4
+L:1/8
+K:Ab
+CDEF GABc|^F_G=A2 F,G,A2|fgab c'd'e'f'|
+
+X:13
+T:Key Db
+M:4/4
+L:1/8
+K:Db
+CDEF GABc|^F_G=A2 F,G,A2|fgab c'd'e'f'|
+
+X:14
+T:Key Gb
+M:4/4
+L:1/8
+K:Gb
+CDEF GABc|^F_G=A2 F,G,A2|fgab c'd'e'f'|
+
+X:15
+T:Key Cb
+M:4/4
+L:1/8
+K:Cb
+CDEF GABc|^F_G=A2 F,G,A2|fgab c'd'e'f'|
+
+X:16
+T:Key Am
+M:4/4
+L:1/8
+K:Am
+CDEF GABc|^F_G=A2 F,G,A2|fgab c'd'e'f'|
+
+X:17
+T:Key F#m
+M:4/4
+L:1/8
+K:F#m
+CDEF GABc|^F_G=A2 F,G,A2|fgab c'd'e'f'|
+
+X:18
+T:Key Bbmin
+M:4/4
+L:1/8
+K:Bbmin
+CDEF GABc|^F_G=A2 F,G,A2|fgab c'd'e'f'|
+
+X:19
+T:Key D dor
+M:4/4
+L:1/8
+K:D dor
+CDEF GABc|^F_G=A2 F,G,A2|fgab c'd'e'f'|
+
+X:20
+T:Key E Phrygian
+M:4/4
+L:1/8
+K:E Phrygian
+CDEF GABc|^F_G=A2 F,G,A2|fgab c'd'e'f'|
+
+X:21
+T:Key F lydian
+M:4/4
+L:1/8
+K:F lydian
+CDEF GABc|^F_G=A2 F,G,A2|fgab c'd'e'f'|
+
+X:22
+T:Key G Mixolydian
+M:4/4
+L:1/8
+K:G Mixolydian
+CDEF GABc|^F_G=A2 F,G,A2|fgab c'd'e'f'|
+
+X:23
+T:Key A aeolian
+M:4/4
+L:1/8
+K:A aeolian
+CDEF GABc|^F_G=A2 F,G,A2|fgab c'd'e'f'|
+
+X:24
+T:Key Bloc
+M:4/4
+L:1/8
+K:Bloc
+CDEF GABc|^F_G=A2 F,G,A2|fgab c'd'e'f'|
+
+X:25
+T:Key D exp ^f _b
+M:4/4
+L:1/8
+K:D exp ^f _b
+CDEF GABc|^F_G=A2 F,G,A2|fgab c'd'e'f'|
+
+X:26
+T:Key C ^f
+M:4/4
+L:1/8
+K:C ^f
+CDEF GABc|^F_G=A2 F,G,A2|fgab c'd'e'f'|
+
+X:27
+T:Key HP
+M:4/4
+L:1/8
+K:HP
+CDEF GABc|^F_G=A2 F,G,A2|fgab c'd'e'f'|
+
+X:28
+T:Key none
+M:4/4
+L:1/8
+K:none
+CDEF GABc|^F_G=A2 F,G,A2|fgab c'd'e'f'|

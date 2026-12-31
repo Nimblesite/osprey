@@ -60,6 +60,13 @@ pub(crate) fn project_roots(file: &Path) -> Vec<PathBuf> {
     {
         return vec![root];
     }
+    including_roots(file)
+}
+
+/// The roots of every project in the enclosing repository whose source roots
+/// reach `file`, nearest first. Implements [LSP-WORKSPACE].
+#[must_use]
+pub(crate) fn including_roots(file: &Path) -> Vec<PathBuf> {
     let mut roots = Vec::new();
     if let Some(top) = repository(file) {
         manifests_within(&top, &mut roots);

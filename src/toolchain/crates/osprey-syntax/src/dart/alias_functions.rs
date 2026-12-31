@@ -1,16 +1,23 @@
 //! Functions as values ([FLAVOR-DART-COLLECTION-ALIASES]): what calling one may
 //! do and answer, by what is known of it.
+use super::alias_imports::{Given, Import};
 use super::alias_literals::Literal;
 use super::alias_scan::{Change, Point, Scan, Summary};
-use super::alias_summaries::{Found, Given, Import};
-use super::alias_things::{Obj, Objs, Part, Thing};
-use super::alias_told::By;
+use super::alias_summaries::Found;
+use super::alias_things::{Made, Obj, Objs, Part, Thing};
+use super::alias_told::{By, Place};
 use super::alias_types::Value;
 use super::ast::DartExpr;
+use std::rc::Rc;
 
 impl Literal<'_> {
     /// How the things of a call at `site` are those of the literal at `scope`.
-    fn called_with<'s>(&'s self, given: &'s Given, scope: usize, site: usize) -> Import<'s> {
+    pub(super) fn called_with<'s>(
+        &'s self,
+        given: &'s Given,
+        scope: usize,
+        site: usize,
+    ) -> Import<'s> {
         Import::of_literal(scope, &self.own, &self.summary.opened, given, site)
     }
 }
@@ -35,9 +42,7 @@ impl<'p> Scan<'p> {
         // Code elsewhere may call it too. Who calls it here is told more.
         let answers = self.answered_alone(&ids, site, of, at);
         for id in &ids {
-            if let Some(callers) = self.callers.get_mut(*id) {
-                let _new = callers.insert(self.current);
-            }
+            self.called_here(*id);
         }
         at.heap
             .put(&mut self.things, made, Part::Captured, of, true);
@@ -45,6 +50,13 @@ impl<'p> Scan<'p> {
             .put(&mut self.things, made, Part::Answer, &answers, true);
         let _before = self.torn.insert(site, ids);
         Objs::from([made])
+    }
+
+    /// Notes that the function the scan is in calls the function `id`.
+    pub(super) fn called_here(&mut self, id: usize) {
+        if let Some(callers) = self.callers.get_mut(id) {
+            let _new = callers.insert(self.current);
+        }
     }
 
     /// What the functions `ids`, of `of`, answer whatever they are given: what
@@ -82,23 +94,16 @@ impl<'p> Scan<'p> {
             let literal = made.and_then(|made| self.literals.get(&made).cloned());
             let torn = made.and_then(|made| self.torn.get(&made).cloned());
             if let (Some(scope), Some(literal)) = (made, literal) {
-                let import = literal.called_with(given, scope, site);
-                let by = By::Call {
-                    function: name,
-                    sure: true,
-                    cache: None,
-                };
-                let (objs, left) =
-                    self.apply(&literal.summary, import, by, self.near, &mut Found::at(at));
+                let (objs, left) = self.run_literal((&literal, scope), name, given, site, at);
                 answers.extend(objs);
                 ways.extend(left);
             } else if let Some(ids) = torn {
                 let of = at.heap.held(&mut self.things, *obj, &Part::Captured);
                 let given = Given {
-                    of: of.into_keys().collect(),
+                    of: of.keys().copied().collect(),
                     args: given.args.clone(),
                 };
-                let mut found = Found::at(at);
+                let mut found = Found::at(at, ids.len());
                 for id in ids {
                     let (objs, left) = self.run(id, &given, site, true, &mut found);
                     answers.extend(objs);
@@ -106,14 +111,38 @@ impl<'p> Scan<'p> {
                 }
             } else {
                 answers.extend(self.answer_of(*obj, node, given, at));
-                ways.push(at.clone());
+                let mut way = at.clone();
+                self.may_change_any(&mut way);
+                ways.push(way);
             }
+        }
+        if objs.is_empty() {
+            self.may_change_any(at);
         }
         self.go_on(node, ways, at);
         if answers.is_empty() {
             let _new = answers.insert(self.make(site, 0, true));
         }
         answers
+    }
+
+    /// Calls the literal at `scope`, spelled `name`.
+    fn run_literal(
+        &mut self,
+        (literal, scope): (&Literal<'_>, usize),
+        name: &str,
+        given: &Given,
+        site: usize,
+        at: &Point,
+    ) -> (Objs, Vec<Point>) {
+        let given = self.with_defaults(literal.params, given);
+        let import = literal.called_with(&given, scope, site);
+        let by = By::Call {
+            function: name,
+            sure: true,
+            cache: None,
+        };
+        self.apply(None, &literal.summary, import, by, &mut Found::at(at, 1))
     }
 
     /// What the function `obj`, of which nothing is known, may answer to the
@@ -159,7 +188,7 @@ impl<'p> Scan<'p> {
                 _ => usize::MAX,
             };
             // What it makes now is told from what it made for an earlier call.
-            let again = !self.applied.insert(site);
+            let again = !self.since.applied.insert(site);
             if again {
                 self.age_own(site, at);
             }
@@ -191,22 +220,48 @@ impl<'p> Scan<'p> {
         })
     }
 
+    /// Where the things among `objs` were made that the code makes itself.
+    fn made_sites(&self, objs: &Objs) -> Vec<usize> {
+        let site = |obj: &Obj| match *self.things.get(*obj) {
+            Thing::Made(Made { site, .. }) => Some(site),
+            _ => None,
+        };
+        objs.iter().filter_map(site).collect()
+    }
+
     /// Does what `functions`, which code elsewhere has, may do now.
     pub(super) fn replay(&mut self, functions: &Objs, at: &mut Point) {
-        let nothing = Given::default();
-        for obj in functions {
-            let Thing::Made(made) = self.things.get(*obj).clone() else {
-                continue;
-            };
-            let Some(literal) = self.literals.get(&made.site).cloned() else {
-                continue;
-            };
-            let mut import = literal.called_with(&nothing, made.site, made.site);
-            for place in self.places(&literal.summary, &mut import, at) {
-                self.changes(&place, By::Other, self.near, at);
-            }
-            self.may_run(made.site, at);
+        // It finds no other write than those of the literals themselves.
+        if !self.reporting {
+            return;
         }
+        for building in &mut self.building {
+            building.calls(&at.heap.names);
+        }
+        let (mut sites, mut places) = (Vec::new(), Vec::new());
+        for site in self.made_sites(functions) {
+            places.extend(self.changed_by(site, at));
+            if self.may_run(site, at) && !sites.contains(&site) {
+                sites.push(site);
+            }
+        }
+        self.changes_all(&places, By::Other, at);
+        if !sites.is_empty() {
+            self.run_elsewhere(&sites, at);
+        }
+    }
+
+    /// What the literal at `site` changes when code that nothing is known of
+    /// calls it.
+    fn changed_by(&mut self, site: usize, at: &Point) -> Vec<Place> {
+        let literal = self.literals.get(&site);
+        let Some(literal) = literal.filter(|literal| !literal.summary.changes.is_empty()) else {
+            return Vec::new();
+        };
+        let literal = Rc::clone(literal);
+        let nothing = Given::default();
+        let mut import = literal.called_with(&nothing, site, site);
+        self.places(&literal.summary, &mut import, at)
     }
 
     /// Says what the local function at `site` changes of what a call gives it.
@@ -214,7 +269,8 @@ impl<'p> Scan<'p> {
         let Some(literal) = self.literals.get(&site).cloned() else {
             return;
         };
-        let mut import = literal.called_with(given, site, site);
+        let given = self.with_defaults(literal.params, given);
+        let mut import = literal.called_with(&given, site, site);
         let is_own =
             |obj: Obj| matches!(self.things.root(obj), Thing::Param(scope, _) if *scope == site);
         let changes = literal.summary.changes.iter();
@@ -228,9 +284,8 @@ impl<'p> Scan<'p> {
             sure: true,
             cache: None,
         };
-        for place in self.places(&own, &mut import, at) {
-            self.changes(&place, by, self.near, at);
-        }
+        let places = self.places(&own, &mut import, at);
+        self.changes_all(&places, by, at);
     }
 
     /// Refuses a function that changes what it is given as a value: what calls
@@ -270,6 +325,14 @@ impl<'p> Scan<'p> {
         if self.reporting && lost {
             self.refuse_call(direct_only(name), self.near);
         }
+    }
+}
+
+/// How a message names the function that `function` is.
+pub(super) fn spelled(function: &DartExpr) -> &str {
+    match function {
+        DartExpr::Ident(name) | DartExpr::Field { field: name, .. } => name,
+        _ => "the function",
     }
 }
 

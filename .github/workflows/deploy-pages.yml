@@ -136,8 +136,9 @@ jobs:
           WASI_VERSION=25
           SYSROOT="$HOME/.cache/wasi-sysroot/wasi-sysroot-${WASI_VERSION}"
           if [ ! -d "$SYSROOT/lib/wasm32-wasip1" ]; then
-            curl -fsSL -o /tmp/wasi-sysroot.tar.gz \
-              "https://github.com/WebAssembly/wasi-sdk/releases/download/wasi-sdk-${WASI_VERSION}/wasi-sysroot-${WASI_VERSION}.0.tar.gz"
+            bash scripts/ci/fetch.sh /tmp/wasi-sysroot.tar.gz \
+              "https://github.com/WebAssembly/wasi-sdk/releases/download/wasi-sdk-${WASI_VERSION}/wasi-sysroot-${WASI_VERSION}.0.tar.gz" \
+              d09c62c18efcddffe4b2fdd8c5830109cc8e36130cdbc9acdc0bd1b204c942bb
             mkdir -p "$SYSROOT"
             tar -xzf /tmp/wasi-sysroot.tar.gz -C "$SYSROOT" --strip-components=1
           fi

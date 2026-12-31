@@ -2,7 +2,8 @@
   The interval rules of `@osprey/bounded` ([CORRECT-BY-CONSTRUCTION], [MATH-CODE]). The
   checker runs no other copy of them: `osprey math` compiles this file into
   `bounded::IntervalMath`, and `src/toolchain/benchmarks/proof/tools/IntervalMathProofs.lean`
-  imports this same file and proves what each rule answers, for every `int`.
+  imports this same file and states theorems about the rules. None of them counts until two
+  others sign it, and two are refused ([PROOF-GUARD-SIGNED]).
 
   An interval is its two ends, both included. A rule about two intervals takes
   `aLo aHi bLo bHi`. `…Known` says whether the rule can give a range at all; where it is

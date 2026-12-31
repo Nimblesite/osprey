@@ -1,0 +1,3 @@
+// [ERR-FIBER] a spawn body with an unhandled fault is refused
+// [PROBE-EXPECT] reject: Nothing handles `Arith.
+fn main() = print("${await(spawn intDiv(1, 0))}")

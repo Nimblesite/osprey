@@ -1,0 +1,10 @@
+--- a/src/toolchain/crates/osprey-codegen/src/arithmetic/wide_math.lean
++++ b/src/toolchain/crates/osprey-codegen/src/arithmetic/wide_math.lean
+@@ -29,6 +29,6 @@
+ 
+ /-- The lower and the upper word of the product of two numbers of 128 bits, each given as its lower and its upper word. -/
+ @[inline] def mulWide (aLow aHigh bLow bHigh : BitVec 64) : BitVec 64 × BitVec 64 :=
+-  (aLow * bLow, mulHigh aLow bLow + aHigh * bLow + aLow * bHigh)
++  (aLow * bLow, mulHigh aLow bLow + aHigh * bLow)
+ 
+ end codegen.WideMath

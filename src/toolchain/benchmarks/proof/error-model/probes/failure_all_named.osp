@@ -1,0 +1,10 @@
+// [ERR-MATCH] [PROOF-GUARD] strict matches run the arm that names the case
+// [PROBE-EXPECT] run: 7 1 2 3
+type LoadError = NotFound | Parse | Timeout
+fn d(r) = match r {
+    Success { value } => value
+    Error { message: NotFound } => 1
+    Error { message: Parse } => 2
+    Error { message: Timeout } => 3
+}
+print("${d(Success { value: 7 })} ${d(Error { message: NotFound })} ${d(Error { message: Parse })} ${d(Error { message: Timeout })}")

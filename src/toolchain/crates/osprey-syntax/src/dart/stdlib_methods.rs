@@ -5,6 +5,9 @@ use super::lower::Lowerer;
 use super::lower_forms::positional_call;
 use osprey_ast::{Expr, MatchArm, Pattern, Position, Stmt};
 
+/// A `call` that is not a class's own, where the program has such a class.
+const OWN_CALL: &str = "`call` here may be a function's own or a method that this program declares. Call a function by itself, as in `f()`, or give the object a declared type";
+
 impl Lowerer<'_> {
     /// Lower built-in property reads on Dart `Platform`, `List<T>`, and `String` receivers.
     pub(super) fn lower_stdlib_field(&mut self, target: &DartExpr, field: &str) -> Option<Expr> {
@@ -139,26 +142,8 @@ impl Lowerer<'_> {
                 "FormatException: Invalid radix-10 number",
             ));
         }
-        if field == "call" {
-            let func = self.lower_expr(target);
-            let mut pos_args = Vec::new();
-            let mut named_args = Vec::new();
-            for arg in args {
-                let val = self.lower_expr(&arg.value);
-                if let Some(name) = &arg.name {
-                    named_args.push(osprey_ast::NamedArgument {
-                        name: name.clone(),
-                        value: val,
-                    });
-                } else {
-                    pos_args.push(val);
-                }
-            }
-            return Some(Expr::Call {
-                function: Box::new(func),
-                arguments: pos_args,
-                named_arguments: named_args,
-            });
+        if field == super::function_calls::CALL {
+            return Some(self.refuse(OWN_CALL, pos));
         }
         let only = match args {
             [only] if only.name.is_none() => Some(&only.value),

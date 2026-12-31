@@ -1,8 +1,5 @@
-/- ⚠️⚠️⚠️ CONSTRUCTED, NOT YET PROVEN ⚠️⚠️⚠️
-
-   Nothing in this file counts as a proof of Osprey, and nothing may cite it as one.
-   Why not yet: a theorem counts only when the score tool passes it and two agents have signed it
-   ([PROOF-GUARD-SIGNED]). `proof-coverage kinds` says for each theorem what is missing. -/
+/- A theorem here counts once MutantKit passes it and two agents who did not write it have signed it
+   ([PROOF-GUARD-SIGNED]). A theorem that does not count yet says so in its own comment ([PROOF-GUARD-KIND]). -/
 import interval_hull
 import Int64Facts
 
@@ -46,12 +43,55 @@ theorem hull_is_least (aLo aHi bLo bHi lo hi : Int64) :
   unfold hullLow hullHigh
   rw [min_toInt, max_toInt]; omega
 
-/-- If this is false: when two bounds hold for one value, `@osprey/bounded` keeps a range that leaves out a number the
+/-- The claim above leaves no other lower end. -/
+private theorem hull_is_least_only_low (low : Int64 → Int64 → Int64)
+    (claim : ∀ aLo aHi bLo bHi lo hi : Int64, (lo.toInt ≤ (low aLo bLo).toInt ∧ (hullHigh aHi bHi).toInt ≤ hi.toInt)
+      ↔ (lo.toInt ≤ aLo.toInt ∧ aHi.toInt ≤ hi.toInt) ∧ (lo.toInt ≤ bLo.toInt ∧ bHi.toInt ≤ hi.toInt)) : low = hullLow := by
+  funext aLo bLo
+  have still : (hullHigh 0 0).toInt = (0 : Int64).toInt := by decide
+  have one := claim aLo 0 bLo 0 (hullLow aLo bLo) 0; have two := claim aLo 0 bLo 0 (low aLo bLo) 0
+  have three := hull_is_least aLo 0 bLo 0 (hullLow aLo bLo) 0; have four := hull_is_least aLo 0 bLo 0 (low aLo bLo) 0
+  exact Int64.toInt_inj.mp (by omega)
+
+/-- The claim above leaves no other upper end. -/
+private theorem hull_is_least_only_high (high : Int64 → Int64 → Int64)
+    (claim : ∀ aLo aHi bLo bHi lo hi : Int64, (lo.toInt ≤ (hullLow aLo bLo).toInt ∧ (high aHi bHi).toInt ≤ hi.toInt)
+      ↔ (lo.toInt ≤ aLo.toInt ∧ aHi.toInt ≤ hi.toInt) ∧ (lo.toInt ≤ bLo.toInt ∧ bHi.toInt ≤ hi.toInt)) : high = hullHigh := by
+  funext aHi bHi
+  have still : (hullLow 0 0).toInt = (0 : Int64).toInt := by decide
+  have one := claim 0 aHi 0 bHi 0 (hullHigh aHi bHi); have two := claim 0 aHi 0 bHi 0 (high aHi bHi)
+  have three := hull_is_least 0 aHi 0 bHi 0 (hullHigh aHi bHi); have four := hull_is_least 0 aHi 0 bHi 0 (high aHi bHi)
+  exact Int64.toInt_inj.mp (by omega)
+
+/-- Two bounds that hold for one value: a number is from the lower end on exactly when it is from both lower ends on, and up to the upper
+    end exactly when it is up to both upper ends, also where the two bounds have no number in common.
+    If this is false: when two bounds hold for one value, `@osprey/bounded` keeps a range that leaves out a number the
     value can be, or one with a number that breaks one of the two bounds. -/
 theorem both_iff (aLo aHi bLo bHi x : Int64) :
-    Inside (upperLow aLo bLo) (lowerHigh aHi bHi) x ↔ Inside aLo aHi x ∧ Inside bLo bHi x := by
-  unfold Inside upperLow lowerHigh
+    ((upperLow aLo bLo).toInt ≤ x.toInt ↔ aLo.toInt ≤ x.toInt ∧ bLo.toInt ≤ x.toInt) ∧
+    (x.toInt ≤ (lowerHigh aHi bHi).toInt ↔ x.toInt ≤ aHi.toInt ∧ x.toInt ≤ bHi.toInt) := by
+  unfold upperLow lowerHigh
   rw [min_toInt, max_toInt]; omega
+
+/-- The claim above leaves no other lower end: the end itself is from it on. -/
+private theorem both_iff_only_low (low : Int64 → Int64 → Int64)
+    (claim : ∀ aLo aHi bLo bHi x : Int64,
+      ((low aLo bLo).toInt ≤ x.toInt ↔ aLo.toInt ≤ x.toInt ∧ bLo.toInt ≤ x.toInt) ∧
+      (x.toInt ≤ (lowerHigh aHi bHi).toInt ↔ x.toInt ≤ aHi.toInt ∧ x.toInt ≤ bHi.toInt)) : low = upperLow := by
+  funext aLo bLo
+  have one := (claim aLo 0 bLo 0 (upperLow aLo bLo)).1; have two := (claim aLo 0 bLo 0 (low aLo bLo)).1
+  have three := (both_iff aLo 0 bLo 0 (upperLow aLo bLo)).1; have four := (both_iff aLo 0 bLo 0 (low aLo bLo)).1
+  exact Int64.toInt_inj.mp (by omega)
+
+/-- The claim above leaves no other upper end. -/
+private theorem both_iff_only_high (high : Int64 → Int64 → Int64)
+    (claim : ∀ aLo aHi bLo bHi x : Int64,
+      ((upperLow aLo bLo).toInt ≤ x.toInt ↔ aLo.toInt ≤ x.toInt ∧ bLo.toInt ≤ x.toInt) ∧
+      (x.toInt ≤ (high aHi bHi).toInt ↔ x.toInt ≤ aHi.toInt ∧ x.toInt ≤ bHi.toInt)) : high = lowerHigh := by
+  funext aHi bHi
+  have one := (claim 0 aHi 0 bHi (lowerHigh aHi bHi)).2; have two := (claim 0 aHi 0 bHi (high aHi bHi)).2
+  have three := (both_iff 0 aHi 0 bHi (lowerHigh aHi bHi)).2; have four := (both_iff 0 aHi 0 bHi (high aHi bHi)).2
+  exact Int64.toInt_inj.mp (by omega)
 
 /-- Any number that meets both bounds makes the checker take them for a range and lies in that range, and every number of that
     range meets both. When it takes them for a range there is such a number, and the lower end is one. Otherwise it says
@@ -66,11 +106,13 @@ theorem an_overlap_has_a_number (aLo aHi bLo bHi x : Int64) :
     unfold overlaps upperLow lowerHigh
     rw [decide_eq_true_iff, Int64.le_iff_toInt_le]
   have least : overlaps aLo aHi bLo bHi = true ↔ Inside aLo aHi (upperLow aLo bLo) ∧ Inside bLo bHi (upperLow aLo bLo) := by
-    rw [ordered, ← both_iff]
-    exact ⟨fun h => ⟨Int.le_refl _, h⟩, fun h => h.2⟩
-  refine ⟨⟨fun both => ?_, fun it => (both_iff ..).1 it.2⟩, least⟩
-  have inside := (both_iff ..).2 both
-  exact ⟨ordered.2 (Int.le_trans inside.1 inside.2), inside⟩
+    have meet := both_iff aLo aHi bLo bHi (upperLow aLo bLo)
+    unfold Inside
+    rw [ordered]; omega
+  have held := both_iff aLo aHi bLo bHi x
+  refine ⟨?_, least⟩
+  unfold Inside
+  rw [ordered]; omega
 
 -- ============================================================================
 -- shiftRight
@@ -143,7 +185,11 @@ private theorem shift_between (x : Int) {m n c : Int} (low : 0 ≤ m) (from_ : m
   · have := first.2 sign; have := second.2 sign; omega
   · have := first.1 (by omega); have := second.1 (by omega); omega
 
-private theorem shift_ends (aLo aHi cLo cHi : Int64) :
+/-- When every count is one a word has, each end is the least or the greatest of what the two ends of the counts make of the
+    number it starts from. Otherwise the range reaches from that number to 0 or -1, where shifting stops.
+    If this is false: `@osprey/bounded` gives `shiftRight` a range that ends too early and accepts a value outside the bound
+    you wrote, or one that is wider than the answers and refuses an argument that keeps the bound. -/
+theorem shift_ends (aLo aHi cLo cHi : Int64) :
     ((shiftedLow aLo cLo cHi).toInt =
       if 0 ≤ cLo.toInt ∧ cLo.toInt ≤ cHi.toInt ∧ cHi.toInt < 64 then min (shiftedRight aLo.toInt cLo.toInt) (shiftedRight aLo.toInt cHi.toInt)
       else min aLo.toInt 0)

@@ -3,6 +3,7 @@
 // list holds the live ones and nothing else, however many have come and gone, and
 // stopping ends them all before their state goes. [BUILTIN-WEBSOCKET-LIFECYCLE]
 #include "http_shared.h"
+#include "io_error_tests.h"
 #include "test_loopback.h"
 #include "websocket_test_helpers.h"
 
@@ -174,7 +175,7 @@ static void check_stop_ends_every_connection(void) {
     close(other);
     close(silent);
     close(partial);
-    assert(websocket_server_broadcast(server, PING) == -2);
+    assert(OSP_REFUSED(websocket_server_broadcast(server, PING), -2, "websocketServerBroadcast", "no server with that handle"));
     assert(websocket_stop_server(server) == 0);
   }
 }

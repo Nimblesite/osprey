@@ -65,28 +65,25 @@ WEBSOCKET = '''communicate (server, connection) =
     broadcast = websocketServerBroadcast (server, "Welcome")
     closed = websocketClose connection
     "sent=${sent}; broadcast=${broadcast}; closed=${closed}"
-exchange server =
-    connection = websocketConnect "ws://127.0.0.1:18899/chat"
-    match connection > 0
-        true => communicate (server, connection)
-        false => "connection error: ${connection}"
-server = websocketCreateServer (18899, "127.0.0.1", "/chat")
-listening = match server > 0
-    true => websocketServerListen server
-    false => server
-match listening == 0
-    true => print (exchange server)
-    false => print "server error: ${listening}"'''
+exchange server = match websocketConnect "ws://127.0.0.1:18899/chat"
+    Success connection => communicate (server, connection)
+    Error message => "connection error: ${message}"
+serve server = match websocketServerListen server
+    Success _ => exchange server
+    Error message => "listen error: ${message}"
+print (match websocketCreateServer (18899, "127.0.0.1", "/chat")
+    Success server => serve server
+    Error message => "server error: ${message}")'''
 
 WEBSOCKET_KEEP_ALIVE = '''// A long-running server; Ctrl+C stops the keep-alive loop.
-server = websocketCreateServer (18899, "127.0.0.1", "/chat")
-listening = match server > 0
-    true => websocketServerListen server
-    false => server
-print "listen status: ${listening}"
-match listening == 0
-    true => websocketKeepAlive ()
-    false => print "server could not start"'''
+serve server = match websocketServerListen server
+    Success _ =>
+        print "listening"
+        websocketKeepAlive ()
+    Error message => print "listen error: ${message}"
+match websocketCreateServer (18899, "127.0.0.1", "/chat")
+    Success server => serve server
+    Error message => print "server error: ${message}"'''
 
 SIGNAL = '''static effect Signal T
     read : Unit => T

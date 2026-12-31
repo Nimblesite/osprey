@@ -1,5 +1,7 @@
 //! Consolidated `modes_suite` integration tests for osprey-cli.
 
+#[path = "common/answer.rs"]
+mod answer;
 #[path = "common/effect_execution.rs"]
 mod effect_execution;
 #[path = "common/repo_root.rs"]
@@ -17,6 +19,8 @@ mod discipline_projects;
 mod export_answers;
 #[path = "modes_suite/export_arithmetic.rs"]
 mod export_arithmetic;
+#[path = "modes_suite/library_exports.rs"]
+mod library_exports;
 #[path = "modes_suite/lowering_growth.rs"]
 mod lowering_growth;
 #[path = "modes_suite/math_command.rs"]
@@ -37,6 +41,8 @@ mod python_arc;
 mod python_interop;
 #[path = "modes_suite/signature_mode.rs"]
 mod signature_mode;
+#[path = "modes_suite/signed_patterns.rs"]
+mod signed_patterns;
 #[path = "modes_suite/static_selection.rs"]
 mod static_selection;
 #[path = "modes_suite/target_capabilities.rs"]

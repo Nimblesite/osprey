@@ -140,6 +140,63 @@ async fn hover_definition_references_over_open_document() {
     h.shutdown_and_exit().await;
 }
 
+const CLOJURE_FILE: &str = "file:///names.clj";
+
+/// What an editor asks about a name.
+const NAME_METHODS: [&str; 6] = [
+    "hover",
+    "definition",
+    "implementation",
+    "references",
+    "signatureHelp",
+    "completion",
+];
+
+/// What a name at `column` of the second line answers to `method`.
+async fn answer_at(h: &mut Harness, id: i64, method: &str, column: i64) -> Message {
+    let params = json!({
+        "textDocument": { "uri": CLOJURE_FILE },
+        "position": { "line": 1, "character": column },
+        "context": { "includeDeclaration": true },
+    });
+    h.request(
+        id * 10 + column % 10,
+        &format!("textDocument/{method}"),
+        params,
+    )
+    .await
+}
+
+fn is_no_answer(answer: &Message) -> bool {
+    let nothing = match &answer.result {
+        None | Some(Value::Null) => true,
+        Some(Value::Array(items)) => items.is_empty(),
+        Some(list) => list.pointer("/items") == Some(&json!([])),
+    };
+    answer.error.is_none() && nothing
+}
+
+/// Osprey's `map` is not Clojure's: a Clojure file gets its outline and its
+/// errors, and no answer about a name that would be Osprey's.
+#[tokio::test]
+async fn a_clojure_file_gets_no_answer_about_osprey_names() {
+    let source = "(defn twice [n] (* n 2))\n(println (map twice [1 2]))\n";
+    let mut h = Harness::start();
+    let report = h.open_at(CLOJURE_FILE, source).await;
+    assert_eq!(diagnostics(&report), Some(&json!([])), "{report:?}");
+    for (id, method) in (40..).zip(NAME_METHODS) {
+        for column in [10, 14] {
+            let answer = answer_at(&mut h, id, method, column).await;
+            assert!(is_no_answer(&answer), "{method}: {answer:?}");
+        }
+    }
+    let file = json!({ "textDocument": { "uri": CLOJURE_FILE } });
+    let outline = h.request(39, "textDocument/documentSymbol", file).await;
+    let symbols = array_result(&outline, "outline");
+    assert_at(symbols.first().expect("one symbol"), "/name", "twice");
+    h.shutdown_and_exit().await;
+}
+
 #[tokio::test]
 async fn effect_operation_implementation_request_returns_matching_handler_arms() {
     let src = concat!(

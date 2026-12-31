@@ -64,7 +64,8 @@
   .toc-aside details[open] > summary::after { transform: translateY(2px) rotate(225deg); }
   .toc-aside details[open] > summary { color: var(--primary-container); }
   .toc-aside .docs-nav-mobile-list {
-    position: absolute; inset: 100% 0 auto; max-height: calc(100dvh - var(--header-height) - 48px);
+    /* 48px for the bar above it and 48px below it, where a tap closes it. */
+    position: absolute; inset: 100% 0 auto; max-height: calc(100dvh - var(--header-height) - 96px);
     padding: var(--space-2) var(--pad-x) var(--space-4);
     background: var(--surface-low); border-bottom: 1px solid var(--outline-variant);
     box-shadow: 0 16px 32px rgb(0 0 0 / 24%);

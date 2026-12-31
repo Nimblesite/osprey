@@ -10,8 +10,9 @@ paths:
 
 # Apps
 
-- **Osprey Native apps live in [Nimblesite/osprey-native](https://github.com/Nimblesite/osprey-native) ([REPO-SPLIT-NATIVE-APPS]):** with their tests and required CI. ❌ a new Native app here; here, only their smoke journeys in `src/toolchain/targets/tests` (`make canaries`)
-- **One folder per platform, under `src/toolchain/targets/`:** [`macos`](../../src/toolchain/targets/macos/Makefile) and [`ios`](../../src/toolchain/targets/ios/Makefile) build the compiler's own examples for those targets, `android` holds tests only, and host-free suites are in [`tests`](../../src/toolchain/targets/tests/Makefile). Windows hosts, app targets and MSIX sandboxing live in osprey-native; the models moved to [osprey-ai](https://github.com/Nimblesite/osprey-ai/blob/main/Makefile) ([REPO-SPLIT]). A recipe two folders need is one private `_target` in `scripts/make/*.mk`, never a copy. ❌ app targets in the root Makefile or the repository root
-- 🎨 **FerroUI is the preferred GPU-canvas renderer** ([`@osprey/ferroui`](../../src/osprey/packages/ferroui/NOTICE.md), FerroUI's own Osprey bindings, owned here: [FERROUI-RAW]). GPUI is retired: ❌ new GPUI work; move each GPUI app to FerroUI as you touch it ([NATIVE-FERROUI-RETARGET])
-- **All apps output structured diagnostic logging as an effect (cross-cutting)** using the standard Osprey package. ❌ Logging to the repo root
-- **Automated app tests run headless or with a window.** Both modes take screenshots and compare them with committed goldens. They are part of the required `CI` check
+- 🪟 ❌ New Native apps, app targets or Windows hosts here: they live in [their own repositories](../../docs/specs/ecosystem/RepoSplit.md) ([REPO-SPLIT-NATIVE-APPS])
+- 🗂 One folder per platform in `src/toolchain/targets/`, smoke journeys in `tests`. ❌ App targets in the root or its Makefile
+- ♻ Two folders need a recipe → one private `_target` in `scripts/make/*.mk`
+- 🎨 FerroUI, ❌ new GPUI: move each GPUI app as you touch it ([NATIVE-FERROUI-RETARGET])
+- 🪵 Every app logs structured diagnostics as an effect, with the standard package. ❌ Logs in the root
+- 📸 App tests compare screenshots with committed goldens, headless and windowed, in required CI

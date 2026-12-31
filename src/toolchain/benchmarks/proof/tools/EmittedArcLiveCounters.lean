@@ -1,8 +1,8 @@
 /- ⚠️⚠️⚠️ IR PROOF, NOT COUNTED YET ⚠️⚠️⚠️
 
    Nothing in this file counts as a proof of Osprey, and nothing may cite it as one.
-   Why not yet: a theorem counts only when the score tool passes it and two agents have signed it
-   ([PROOF-GUARD-SIGNED]). `proof-coverage kinds` says for each theorem what is missing. -/
+   Why not yet: a theorem counts only when MutantKit passes it and two agents have signed it
+   ([PROOF-GUARD-SIGNED]). -/
 /- [IR-LEAN-ARC-COUNTERS] [GC-ARC-PERCEUS] The counters of live objects and live bytes.
 
    NOT THE SHIPPED BUILD. `EmittedArcCounters` is generated on every run by `scripts/proof/arc-ir-lean.sh` from
@@ -95,11 +95,11 @@ theorem inc_exact (live bytes peak n : Int) (log : Log) :
   rw [← signedAddFast_eq_add 65 live 1, ← signedAddFast_eq_add 65 bytes n]
   cases rises : newPeak peak (wrap 64 (signedAddFast 65 bytes n))
   · run_to_word
-    rw (config := { transparency := .default }) [show intLt (unsigned 64 peak)
+    erw [show intLt (unsigned 64 peak)
       (unsigned 64 (wrap 64 (signedAddFast 65 bytes n))) = false from rises]
     kernel_rfl
   · run_to_word
-    rw (config := { transparency := .default }) [show intLt (unsigned 64 peak)
+    erw [show intLt (unsigned 64 peak)
       (unsigned 64 (wrap 64 (signedAddFast 65 bytes n))) = true from rises]
     kernel_rfl
 

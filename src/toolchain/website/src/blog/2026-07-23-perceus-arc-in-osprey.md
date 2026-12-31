@@ -61,7 +61,7 @@ Consider a small value that stores the same string twice:
 ```osprey
 type Names = Names { left: string, right: string }
 
-fn duplicateName(input: string) -> Names = {
+fn duplicateName(input) -> Names = {
     let name = trim(input)
     Names { left: name, right: name }
 }

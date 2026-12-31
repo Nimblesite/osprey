@@ -1,0 +1,4 @@
+// [ERR-RESULT] `==` never unwraps a Result; [ARITH-CHECKED] names structuralEquals
+// [PROBE-EXPECT] reject: cannot compare a `Result` directly
+fn same(a, b, r: Result<int, ArithFault>) = (try a + b) == r
+print("${same(1, 2, Success { value: 3 })}")

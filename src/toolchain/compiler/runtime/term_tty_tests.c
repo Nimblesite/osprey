@@ -20,6 +20,7 @@
 #include <unistd.h>
 
 #include "builtins_tests_shared.h"
+#include "io_error.h"
 #include "test_gcov.h"
 
 int64_t term_raw_mode(int64_t on);
@@ -206,11 +207,30 @@ void t_term_tty(void) {
 
 // --- term_runtime ------------------------------------------------------------
 
-// With stdout a pipe (not a tty), size queries and raw mode must fail SOFTLY
-// with their documented codes and print nothing.
+// Whether `status` is -1 and the recorded reason is exactly `reason`.
+static int failed_because(int64_t status, const char *reason) {
+  const char *recorded = osp_io_error();
+  return status == -1 && recorded != NULL && strcmp(recorded, reason) == 0;
+}
+
+// With stdout a pipe (not a tty), size queries and raw mode must fail SOFTLY,
+// say why, and print nothing.
 static int child_term_not_a_tty(void) {
-  int ok = term_cols() == -1 && term_rows() == -1 && term_raw_mode(1) == -1 &&
+  int ok = failed_because(term_cols(), "termCols: terminal: standard output is not a terminal that knows its size") &&
+           failed_because(term_rows(), "termRows: terminal: standard output is not a terminal that knows its size") &&
+           failed_because(term_raw_mode(1), "termRawMode: terminal: standard input is not a terminal") &&
            term_raw_mode(0) == 0;
+  return ok ? 0 : 1;
+}
+
+// Once standard output takes no more writes, each ANSI writer is a failure of
+// its own [FAILURE-EXPLICIT].
+static int child_term_refused_writes(void) {
+  close(STDOUT_FILENO);
+  int ok = failed_because(term_clear(), "termClear: terminal: standard output refused the write") &&
+           failed_because(term_hide_cursor(), "termHideCursor: terminal: standard output refused the write") &&
+           failed_because(term_show_cursor(), "termShowCursor: terminal: standard output refused the write") &&
+           failed_because(term_move_cursor(2, 3), "termMoveCursor: terminal: standard output refused the write");
   return ok ? 0 : 1;
 }
 
@@ -244,6 +264,7 @@ void t_term(void) {
                    "\x1b[2J\x1b[H" "\x1b[?25l" "\x1b[?25h" "\x1b[5;7H"
                    "\x1b[1;1H",
                    0);
+  run_child_expect(child_term_refused_writes, "", "", 0);
   run_child_expect(child_term_keys,
                    "\r\n\t\x7f\x08\x03x\x1b[A\x1b[B\x1b[C\x1b[D\x1b[H\x1b[F"
                    "\x1b[3~\x1b[5~\x1b[6~\x1bOA\x1b[Z\x1b[2~\x1b",

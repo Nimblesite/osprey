@@ -1,8 +1,10 @@
 //! Expression arguments lowering.
+use super::calls::is_binary_integer_builtin;
 use super::{
     checked_intrinsic, gen_checked_arith, gen_expr, gen_print, to_string_value, with_application,
     with_lambda_captures, Codegen, CodegenError, Expr, FnSig, LType, NamedArgument, Result, Value,
 };
+use crate::tco::TailPosition;
 
 /// A call to a user-defined or runtime function. Parameter types come from
 /// inference (so a string/float/bool parameter is passed in its real LLVM
@@ -12,26 +14,11 @@ pub(super) fn gen_user_call(
     name: &str,
     arguments: &[Expr],
     named: &[NamedArgument],
-    is_tail: bool,
+    is_tail: TailPosition,
 ) -> Result<Value> {
     let args = ordered_args(cg, name, arguments, named)?;
-    call_with_values_tail(cg, name, args, is_tail)
-}
-
-pub(super) fn is_binary_integer_builtin(name: &str) -> bool {
-    matches!(
-        name,
-        "intDiv"
-            | "checkedAdd"
-            | "checkedSub"
-            | "checkedMul"
-            | "wrapAdd"
-            | "wrapSub"
-            | "wrapMul"
-            | "satAdd"
-            | "satSub"
-            | "satMul"
-    )
+    crate::effects::pass_answer(cg, name, is_tail.last);
+    call_with_values_tail(cg, name, args, is_tail.own)
 }
 
 pub(super) fn binary_integer_builtin(

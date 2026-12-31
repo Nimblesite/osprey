@@ -180,3 +180,40 @@ fn ml_clause_and_match_surface_forms_are_preserved() {
     let twice = format_for_path("forms.ospml", &out).unwrap_or_default();
     assert_eq!(out, twice, "Plan 0019 forms are not idempotent");
 }
+
+/// Each path, its text and one that does not parse.
+const OWN_FORMATTER: [(&str, &str, &str); 3] = [
+    (
+        "ledger.clj",
+        ";; osprey: flavor=clojure\n(defn  twice\n      [n]\n  (* n   2)) ; doubles\n\n\n(println (twice 3))",
+        "(defn twice [n] (* n 2)\n",
+    ),
+    (
+        "ledger.dart",
+        "int  twice(int n)   => n*2;\n\n\nvoid main() { print( twice(3) ); }",
+        "void main() { print(3 }\n",
+    ),
+    (
+        "ledger.ts",
+        "// osprey: flavor=typescript\nconst  total   = 3;\n\n\nconsole.log( total );",
+        "// osprey: flavor=typescript\nconst total = ;\n",
+    ),
+];
+
+/// Clojure, Dart and TypeScript have formatters of their own, so a file keeps
+/// every space of its layout. A file that does not parse is still refused.
+#[test]
+fn a_flavor_with_its_own_formatter_keeps_its_layout() {
+    for (path, source, broken) in OWN_FORMATTER {
+        assert_eq!(
+            format_for_path(path, source),
+            Ok(source.to_owned()),
+            "{path}"
+        );
+        let refused = format_for_path(path, broken);
+        assert!(
+            refused.as_ref().is_err_and(|errors| !errors.is_empty()),
+            "{path}: {refused:?}"
+        );
+    }
+}

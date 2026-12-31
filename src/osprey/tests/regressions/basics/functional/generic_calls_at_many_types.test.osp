@@ -1,0 +1,185 @@
+// [TYPE-GENERICS-APPLY] Every call inside a generic function gives the function
+// it calls types of its own (#995). The first call decided them for the others:
+// `through([7])` read the "s" of its second call as a list, and printed an
+// address or crashed.
+//
+// Each function calls `shown` through one route at its own type, and directly at
+// text, a number and a list of its own type. The routes are a lambda, two of
+// them, a callback, a second name and a record.
+
+type Held<T> = { read: fn(T) -> string, value: T }
+
+fn shown(a) = {
+    let same = fn(x) => x
+    "${same(a)} ${same(3)}"
+}
+fn others(b) = "${shown("s")}, ${shown(2.5)}, ${shown([b])}"
+
+let topName = shown
+let topLambda = fn(x) => shown(x)
+
+fn direct(b) = "${shown(b)}, ${shown("s")}, ${shown(2.5)}, ${shown([b])}"
+fn through(b) = {
+    let r = fn(x) => shown(x)
+    "${r(b)}, ${shown("s")}, ${shown(2.5)}, ${shown([b])}"
+}
+fn throughTwo(b) = {
+    let q = fn(x) => shown(x)
+    let r = fn(x) => q(x)
+    "${r(b)}, ${shown("s")}, ${q(2.5)}, ${r([b])}"
+}
+fn mapped(b) = "${join(mapList([b], shown), "")}, ${shown("s")}, ${shown(2.5)}, ${join(mapList([[b]], shown), "")}"
+fn mappedLambda(b) = {
+    let each = fn(xs) => join(mapList(xs, fn(x) => shown(x)), "")
+    "${each([b])}, ${shown("s")}, ${each([2.5])}, ${shown([b])}"
+}
+fn named(b) = {
+    let other = shown
+    let again = other
+    "${other(b)}, ${shown("s")}, ${again(2.5)}, ${shown([b])}"
+}
+fn namedInside(b) = {
+    let r = fn(x) => {
+        let other = shown
+        "${other(x)}, ${shown("s")}, ${shown(2.5)}"
+    }
+    "${r(b)}, ${shown([b])}"
+}
+fn atTheTop(b) = "${topName(b)}, ${topLambda("s")}, ${topName(2.5)}, ${topLambda([b])}"
+fn further(b) = "${shown(b)}, ${others(b)}"
+fn held(b) = {
+    let kept = Held { read: shown, value: b }
+    "${kept.read(b)}, ${shown("s")}, ${shown(2.5)}, ${shown([b])}"
+}
+
+fn passedByName(b) = {
+    let m = fn(x) => "${join(mapList([x], shown), "")} and ${shown("k")}"
+    "${join(mapList([b], shown), "")}, ${m([7])}"
+}
+
+fn expected(own, listed) = "${own} 3, s 3, 2.5 3, ${listed} 3"
+fn each(route, text, number, float, bool, list) = {
+    check("${route}: text", expected("w", "[\"w\"]"), text)
+    check("${route}: number", expected("7", "[7]"), number)
+    check("${route}: float", expected("1.5", "[1.5]"), float)
+    check("${route}: bool", expected("true", "[true]"), bool)
+    check("${route}: list", expected("[7]", "[[7]]"), list)
+}
+
+test("a function called directly and by another route has the type of each call", fn() => {
+        each("direct", direct("w"), direct(7), direct(1.5), direct(true), direct([7]))
+        each("lambda", through("w"), through(7), through(1.5), through(true), through([7]))
+        each("two lambdas", throughTwo("w"), throughTwo(7), throughTwo(1.5), throughTwo(true), throughTwo([7]))
+        each("another function", further("w"), further(7), further(1.5), further(true), further([7]))
+})
+
+test("a callback has the type of each list", fn() => {
+        each("function", mapped("w"), mapped(7), mapped(1.5), mapped(true), mapped([7]))
+        each("lambda", mappedLambda("w"), mappedLambda(7), mappedLambda(1.5), mappedLambda(true), mappedLambda([7]))
+})
+
+test("a function passed by name in a lambda has the lambda's type", fn() => {
+        check("text", "w 3, [7] 3 and k 3", passedByName("w"))
+        check("number", "7 3, [7] 3 and k 3", passedByName(7))
+        check("list", "[true] 3, [7] 3 and k 3", passedByName([true]))
+})
+
+test("a second name and a record do the same", fn() => {
+        each("name", named("w"), named(7), named(1.5), named(true), named([7]))
+        each("name in a lambda", namedInside("w"), namedInside(7), namedInside(1.5), namedInside(true), namedInside([7]))
+        each("top of the file", atTheTop("w"), atTheTop(7), atTheTop(1.5), atTheTop(true), atTheTop([7]))
+        each("record", held("w"), held(7), held(1.5), held(true), held([7]))
+})
+
+/// `picked()` gives back a function whose types are still open. Each `let` of it
+/// has the types of its own calls, and what the call does decide stays decided.
+fn picked() = fold
+fn pickedIn(z) = {
+    let folded = picked()
+    "${folded(range(0, 3), z, fn(kept, _) => kept)}"
+}
+let folded = picked()
+
+test("a function that a call gives back has the types of each use", fn() => {
+        check("number", 3, folded(range(0, 3), 3, fn(kept, _) => kept))
+        check("float", 0.5, folded(range(0, 3), 0.5, fn(kept, _) => kept))
+        check("text", "s", folded(range(0, 3), "s", fn(kept, _) => kept))
+        check("inside a generic function", "0.5 s 3", "${pickedIn(0.5)} ${pickedIn("s")} ${pickedIn(3)}")
+})
+
+effect Reader { name: fn() -> string }
+fn reading(person) = handler Reader { name => person }
+fn greeting() = "Hello, " + perform Reader.name() + "!"
+let ada = reading("Ada")
+
+test("a handler that a call gives back has the type of each function it runs", fn() => {
+        check("text", "Hello, Ada!", ada(greeting))
+        check("number", 42, ada(fn() => 42))
+        check("list", [7], ada(fn() => [7]))
+})
+
+/// `peeked` never says what goes through `spare`. Nothing is ever sent there in
+/// its call, so any type will do, also while another call sends text.
+type Rig<A, B> = { used: A, spare: B }
+fn chained(result, next) = match result {
+    Error { message } => Error { message: message }
+    Success { value } => next(value)
+}
+fn rigged(run) = {
+    use used <- chained(Channel(8))
+    use spare <- chained(Channel(8))
+    let _sent = send(used, 7)
+    Success { value: run(Rig { used: used, spare: spare }) }
+}
+fn peeked(rig) = "${recv(rig.used)}"
+
+test("a function given as a value may leave a type open that nobody uses", fn() => {
+        check("named", "7", rigged(peeked) ?: "none")
+        check("another call decides it", "sent", rigged(fn(rig) => {
+                    let _sent = send(rig.spare, "sent")
+                    recv(rig.spare)
+            }) ?: "none")
+})
+
+fn half() = 1.5
+let grace = reading("Grace")
+let eve = reading("Eve")
+fn halved() = {
+    let got = grace(half)
+    "${got}"
+}
+fn greeted() = {
+    let got = eve(greeting)
+    "${got}"
+}
+
+test("a handler with one use has the type of that use, also from another function", fn() => {
+        check("float", "1.5", halved())
+        check("text", "Hello, Eve!", greeted())
+})
+
+/// A call of `itself` gives the lambda back with its type still open, and only
+/// the use of each `let` says it (#1008).
+fn itself(x) = x
+let forFloat = itself(fn(x) => x)
+let forText = itself(fn(x) => x)
+let forList = itself(fn(x) => x)
+fn passed() = {
+    let float = forFloat(1.5)
+    let text = forText("w")
+    let list = forList([1.5])
+    "${float} ${text} ${list}"
+}
+fn answers(own) = {
+    let run = reading("Ada")
+    let first = run(fn() => own)
+    let second = run(fn() => 1.5)
+    "${first} ${second}"
+}
+
+test("a lambda that a generic function gives back has the type of its use", fn() => {
+        check("three types", "1.5 w [1.5]", passed())
+        check("number", "7 1.5", answers(7))
+        check("text", "w 1.5", answers("w"))
+        check("list", "[7] 1.5", answers([7]))
+})

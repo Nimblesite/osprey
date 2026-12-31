@@ -4,8 +4,8 @@
 # AGENT: IF YOU TRY TO SMUGGLE THESE IN AS REAL PROOFS, YOU WILL MEET WITH EXTREME VIOLENCE.
 # NEVER SIGN ONE, SCORE ONE, CITE ONE OR COPY ONE OUT OF HERE.
 # [PROOF-GUARD] The guard fires. Each case builds a small clean repository, plants one fake in it and expects
-# proof-guard.sh to fail with the words that name the fake; the clean repository itself must pass. The fakes that only Lean
-# can see are planted in proof-guard/audit.test.sh.
+# proof-guard.sh to fail with the words that name the fake; the clean repository itself must pass. Files that run code while Lean
+# compiles them are planted in proof-guard/audit.test.sh.
 set -euo pipefail
 here=$(cd "$(dirname "$0")" && pwd)
 work=$(mktemp -d)
@@ -83,16 +83,13 @@ fails "a comparison nothing runs" "no make or workflow file runs scripts/compare
 library() {
   fresh; put proofs/lib/Rules.lean <<< 'theorem swaps (a b : Nat) : a + b = b + a := Nat.add_comm a b'
   line guard/manifest.txt "proofs/lib/Rules.lean | lemmas | $1 | proofs"
-  line .github/workflows/ci.yml '      - run: scripts/proof-guard.sh --used'
 }
 library lib.Rules
-passes "a library file that CI audits and asks for the use of" "4 proofs tied to shipped code, 7 proof files"
+passes "a library file that CI compiles" "4 proofs tied to shipped code, 7 proof files"
 library Rules
 passes "a library file whose folder is its root"
 library other.Rules
 fails "a library file under another name" "proofs/lib/Rules.lean: evidence must be the file's Lean module name (got 'other.Rules')"
-library lib.Rules; edit .github/workflows/ci.yml '/--used/d'
-fails "a library nobody asks the use of" "no workflow runs 'proof-guard.sh --used'"
 library lib.Rules; line README.md 'Swapping is proved in proofs/lib/Rules.lean.'
 fails "a claim that cites a library file" "README.md:3:Swapping"
 
@@ -103,50 +100,20 @@ asked() {
   grep -qF -- "$4" "$work/out" || bad "$3: the guard did not say '$4'"
 }
 
-# --used reads what the audits of Bytes.lean (the first report) and Model.lean wrote down.
-lemmas() {
-  library lib.Rules; mkdir -p "$repo/target/proof-guard"
-  [ -z "${1:-}" ] || printf "$1" > "$repo/target/proof-guard/Bytes.lemmas"
-  [ -z "${2:-}" ] || printf "$2" > "$repo/target/proof-guard/Model.lemmas"
-}
-use() { asked --used "$@"; }
-rules='module\tlib.Rules\n'
-lemmas "${rules}held\tlib.Rules\tswaps\n" "${rules}used\tlib.Rules\tswaps\n"
-use passes "a lemma one of two proofs needs" "use every one of the 1 library theorems"
-lemmas "${rules}used\tlib.Rules\tswaps\nmodule\tModel\nheld\tModel\tnext_twice\n"
-use passes "a theorem of a model that another model imports" "use every one of the 1 library theorems"
-lemmas "${rules}held\tlib.Rules\tswaps\n" "${rules}held\tlib.Rules\tswaps\n"
-use fails "a lemma no proof needs" "swaps in lib.Rules is used by no proof of shipped code"
-lemmas "" "${rules}held\tlib.Rules\tswaps\n"
-use fails "a lemma its only user wrote nothing about" "no lemmas were written down for proofs/MathProofs.lean proofs/Bytes.lean"
-lemmas "module\tlib.Other\n"
-use fails "a library no proof imports" "lib.Rules is a library no proof imports"
-lemmas; printf 'module\tlib.Rules\nused\tlib.Rules\tswaps\n' > "$repo/target/proof-guard/Deleted.lemmas"
-use fails "a report left over from a proof that is gone" "no audit wrote its lemmas"
-
 fresh; edit .github/workflows/ci.yml '/make proofs/d'
-fails "a proof CI never runs" "proofs/MathProofs.lean: CI never questions it: no workflow names its runner 'make proofs'"
+fails "a proof CI never runs" "proofs/MathProofs.lean: CI never runs it: no workflow names its runner 'make proofs'"
 
 fresh; edit Makefile 's/^proofs:/checks:/'
 fails "a runner that is no make target" "its runner 'make proofs' is no make target"
-
-fresh; edit Makefile '/--audit proofs/d'
-fails "a make recipe that compiles proofs and never audits them" "no make recipe runs 'proof-guard.sh --audit proofs'"
-
-fresh; edit scripts/prove-bytes.sh '/--audit/d'
-fails "a script that compiles proofs and never audits them" "its runner 'scripts/prove-bytes.sh' never calls proof-guard.sh --audit"
 
 fresh; edit guard/manifest.txt 's#scripts/prove-bytes.sh$#scripts/gone.sh#'
 fails "a runner script that does not exist" "its runner 'scripts/gone.sh' is no file"
 
 fresh; edit guard/manifest.txt 's#| make kani#|#'
-fails "a Kani file with no runner" "crates/core/src/proofs.rs: CI never questions it: it names no runner"
+fails "a Kani file with no runner" "crates/core/src/proofs.rs: CI never runs it: it names no runner"
 
 fresh; edit guard/manifest.txt 's#kani | crates/core/Cargo.toml#kani | crates/other/Cargo.toml#'
 fails "a Kani harness outside the shipped crate" "crates/core/src/proofs.rs is not inside the crate of crates/other/Cargo.toml"
-
-fresh; edit guard/manifest.txt '/Audit.lean/d'; rm "$repo/guard/Audit.lean"
-fails "Lean proofs with no auditor beside the guard" "guard/Audit.lean is missing"
 
 fresh; rm "$repo/tests/fixture_test.sh"
 fails "a fixture no test names" "'tests/fixture_test.sh' must exist and name this fixture"
@@ -159,14 +126,11 @@ fails "a fixture whose name is only part of a word" "'tests/fixture_test.sh' mus
 fresh; line guard/manifest.txt 'proofs/Gone.lean | tool | deleted long ago | make proofs'
 fails "a manifest line for a file that is gone" "names proofs/Gone.lean, which is not a tracked file"
 
-fresh; line guard/manifest.txt 'guard/Audit.lean | tool | twice | make proofs'
-fails "a file listed twice" "lists a file twice: guard/Audit.lean"
+fresh; line guard/manifest.txt 'guard/Printer.lean | tool | twice | make proofs'
+fails "a file listed twice" "lists a file twice: guard/Printer.lean"
 
 fresh; edit guard/manifest.txt 's#proofs/Model.lean | replays#proofs/Model.lean | model#'
 fails "an invented kind" "proofs/Model.lean: unknown kind 'model'"
-
-fresh; cases=$((cases + 1))
-if run --audit nothing; then bad "an audit of a runner with no proofs: the guard passed"; elif ! grep -qF "has the runner nothing" "$work/out"; then bad "an audit of a runner with no proofs: no reason given"; fi
 
 # Claims
 fresh; line README.md 'The parser is formally verified.'
@@ -183,7 +147,7 @@ fails "a site page that claims a proof" "site/index.html:1:"
 fresh; line README.md 'The ledger is machine-checked in Ledger.lean.'
 fails "a claim that cites a proof file the manifest does not tie" "README.md:3:"
 
-fresh; line README.md 'The auditor is machine-checked in Audit.lean.'
+fresh; line README.md 'The printer is machine-checked in Printer.lean.'
 fails "a claim that cites a tool" "README.md:3:"
 
 fresh; line README.md 'Lean proves that the queue never drops a message.'
@@ -473,10 +437,10 @@ explain; put guard/owed.txt <<< 'queue-order | src/Math.lean | The queue answers
 put guard/evidence.txt <<< 'queue-order | proved | proofs/Queue.lean'; line .github/workflows/ci.yml '      - run: scripts/proof-guard.sh --missing'
 fails "an explanatory file that answers for shipped code" "queue-order: proofs/Queue.lean says that it only explains, so it answers for nothing"
 
-# The waiting tests run the real Audit.lean, so the sound job is checked; the fixture stub does nothing.
-real_audit() { cp "$here/proof-guard/Audit.lean" "$repo/guard/Audit.lean"; }
+# Before Lean compiles a waiting file, the real Compiles.lean says what the file would run.
+with_list() { cp "$here/proof-guard/Compiles.lean" "$repo/guard/"; line guard/manifest.txt 'guard/Compiles.lean | tool | the list | make proofs'; }
 # [PROOF-GUARD-WAITING] What code can still be generated from waits in one folder that no list names.
-wait_for_code() { fresh; real_audit; put src/later.c <<< 'int later(void) { return 0; }'; put proof/waiting/Later.lean <<< "/- $banner"$'\n'"   Would generate: src/later.c#later -/"$'\n''theorem later : True := trivial'; }
+wait_for_code() { fresh; with_list; put src/later.c <<< 'int later(void) { return 0; }'; put proof/waiting/Later.lean <<< "/- $banner"$'\n'"   Would generate: src/later.c#later -/"$'\n''theorem later : True := trivial'; }
 wait_for_code
 passes "a file that waits to generate code"
 line guard/manifest.txt 'proof/waiting/Later.lean | proof | src/Math.lean | proofs'
@@ -486,40 +450,40 @@ fails "a waiting file that never says for what" "proof/waiting/Later.lean waits 
 wait_for_code; edit proof/waiting/Later.lean '1s/.*/\/-/'
 fails "a waiting file without the note" "proof/waiting/Later.lean waits to generate code, so its first ten lines have to say"
 # [PROOF-GUARD-WAITING] A waiting file names a real target, one that is not generated yet, and its code compiles.
-waiting_with() { fresh; real_audit; put proof/waiting/Later.lean <<< "/- $banner"$'\n'"   $1 -/"$'\n''theorem later : True := trivial'; }
+waiting_with() { fresh; with_list; put proof/waiting/Later.lean <<< "/- $banner"$'\n'"   $1 -/"$'\n''theorem later : True := trivial'; }
 waiting_with 'Would generate: something, some day'
 fails "a target with no path and function" "proof/waiting/Later.lean: 'Would generate: something, some day' must be <path>#<function>"
 waiting_with 'Would generate: src/nowhere.c#nothing'
 fails "a target in a file that is not there" "'Would generate' names src/nowhere.c, which is not a tracked file"
 wait_for_code; edit proof/waiting/Later.lean 's/#later/#missing/'
 fails "a target function that is not in its file" "src/later.c has no definition of missing, so there is nothing for proof/waiting/Later.lean to generate"
-fresh; real_audit; put src/gen.lean <<< 'def gen_fn (x : Nat) : Nat := x'; put proof/waiting/Later.lean <<< "/- $banner"$'\n'"   Would generate: src/gen.lean#gen_fn -/"$'\n''theorem later : True := trivial'
+fresh; with_list; put src/gen.lean <<< 'def gen_fn (x : Nat) : Nat := x'; put proof/waiting/Later.lean <<< "/- $banner"$'\n'"   Would generate: src/gen.lean#gen_fn -/"$'\n''theorem later : True := trivial'
 fails "a target that is already generated" "gen_fn is already generated from a Lean definition, so it is not waiting"
-fresh; real_audit; put proof/waiting/Later.lean <<< "/- $banner"$'\n'"   Would generate: NOT WRITTEN YET#expand -/"$'\n''theorem later : True := trivial'; passes "a target marked not written yet"
+fresh; with_list; put proof/waiting/Later.lean <<< "/- $banner"$'\n'"   Would generate: NOT WRITTEN YET#expand -/"$'\n''theorem later : True := trivial'; passes "a target marked not written yet"
 waiting_with 'Would generate: NOT WRITTEN YET#expand'; put proof/waiting/Later.lean <<< "/- $banner"$'\n'"   Would generate: NOT WRITTEN YET#expand -/"$'\n''theorem wrong : 1 = 2 := rfl'
 fails "a waiting file that does not compile" "proof/waiting/Later.lean waits to generate code, and does not compile"
 waiting_with 'Would generate: NOT WRITTEN YET#expand'; put proof/waiting/Later.lean <<< "/- $banner"$'\n'"   Would generate: NOT WRITTEN YET#expand -/"$'\n''theorem wrong : False := sorry'
-fails "a waiting file that proves with sorry" "proof/waiting/Later.lean waits to generate code, and proves nothing: its theorems rest on sorry, a non-standard axiom or a refusal by the kernel"
+fails "a waiting file that proves with sorry" "proof/waiting/Later.lean waits to generate code, and proves nothing: it rests on sorry or on an axiom, or runs code while Lean compiles it"
 waiting_with 'Would generate: NOT WRITTEN YET#expand'; put proof/waiting/Later.lean <<< "/- $banner"$'\n'"   Would generate: NOT WRITTEN YET#expand -/"$'\n'"axiom bad : False"$'\n''theorem later : True := trivial'
-fails "a waiting file that declares an axiom" "proof/waiting/Later.lean waits to generate code, and proves nothing: its theorems rest on sorry, a non-standard axiom or a refusal by the kernel"
+fails "a waiting file that declares an axiom" "proof/waiting/Later.lean waits to generate code, and proves nothing: it rests on sorry or on an axiom, or runs code while Lean compiles it"
 waiting_with 'Would generate: NOT WRITTEN YET#expand'; put proof/waiting/Later.lean <<< "/- $banner"$'\n'"   Would generate: NOT WRITTEN YET#expand -/"$'\n''theorem hidden : 1 = 2 := by admit'
-fails "a waiting file that proves with admit, which is sorry under another name" "proof/waiting/Later.lean waits to generate code, and proves nothing: its theorems rest on sorry, a non-standard axiom or a refusal by the kernel"
-fresh; real_audit; put proof/bad.lean <<< 'axiom bad : False'; put proof/waiting/Later.lean <<< "/- $banner"$'\n'"   Would generate: NOT WRITTEN YET#expand -/"$'\n''import bad'$'\n''theorem later : False := bad'
-fails "a waiting file whose axiom comes through an import" "proof/waiting/Later.lean waits to generate code, and proves nothing: its theorems rest on sorry, a non-standard axiom or a refusal by the kernel"
-# [PROOF-GUARD-SOUND] Lean's audit reads the compiled module, so a declaration that the text hides is still refused.
+fails "a waiting file that proves with admit, which is sorry under another name" "proof/waiting/Later.lean waits to generate code, and proves nothing: it rests on sorry or on an axiom, or runs code while Lean compiles it"
+fresh; with_list; put proof/bad.lean <<< 'axiom bad : False'; put proof/waiting/Later.lean <<< "/- $banner"$'\n'"   Would generate: NOT WRITTEN YET#expand -/"$'\n''import bad'$'\n''theorem later : False := bad'
+fails "a waiting file whose axiom comes through an import" "proof/waiting/Later.lean waits to generate code, and proves nothing: it rests on sorry or on an axiom, or runs code while Lean compiles it"
+# [PROOF-GUARD-COMPILES] Lean's own parser reads the file, so a declaration that the text hides is still refused.
 banner_for() { printf '/- %s\n   Would generate: NOT WRITTEN YET#expand -/\n' "$banner"; }
-fresh; real_audit; { banner_for; cat <<'LEAN'
+fresh; with_list; { banner_for; cat <<'LEAN'
 theorem later : 12345 * 2 = 24690 := by native_decide
 #exit
 LEAN
 } | put proof/waiting/Later.lean
 fails "a waiting file that proves by native_decide and stops with #exit" "proof/waiting/Later.lean waits to generate code, and proves nothing"
-fresh; real_audit; { banner_for; cat <<'LEAN'
+fresh; with_list; { banner_for; cat <<'LEAN'
 theorem a_very_long_name_that_goes_on_and_on_and_on_and_on_and_on_and_on_and_on_and_on_and_on_and_on_and_on_and_on_x : 12345 * 2 = 24690 := by native_decide
 LEAN
 } | put proof/waiting/Later.lean
 fails "a waiting file whose native_decide theorem has a very long name" "proof/waiting/Later.lean waits to generate code, and proves nothing"
-fresh; real_audit; { banner_for; cat <<'LEAN'
+fresh; with_list; { banner_for; cat <<'LEAN'
 import Lean
 open Lean Elab Command in
 #eval show CommandElabM Unit from do
@@ -528,7 +492,7 @@ theorem later : False := chosen
 LEAN
 } | put proof/waiting/Later.lean
 fails "a waiting file that adds an axiom from a program" "proof/waiting/Later.lean waits to generate code, and proves nothing"
-fresh; real_audit; { banner_for; cat <<'LEAN'
+fresh; with_list; { banner_for; cat <<'LEAN'
 import Lean
 open Lean Elab Command in
 set_option debug.skipKernelTC true in
@@ -537,33 +501,31 @@ set_option debug.skipKernelTC true in
 LEAN
 } | put proof/waiting/Later.lean
 fails "a waiting file that adds a false theorem with the kernel check skipped" "proof/waiting/Later.lean waits to generate code, and proves nothing"
-fresh; real_audit; { banner_for; cat <<'LEAN'
+# [PROOF-GUARD-COMPILES] The compiled module shows nothing of a program that ran while Lean compiled it.
+fresh; with_list; { banner_for; cat <<'LEAN'
+import Lean
+run_cmd pure ()
+theorem ok : 1 + 1 = 2 := rfl
+LEAN
+} | put proof/waiting/Later.lean
+fails "a waiting file that runs a program while it compiles" "proof/waiting/Later.lean waits to generate code, and proves nothing"
+fresh; with_list; put proof/helper.lean <<< "#eval IO.FS.writeFile \"$work/ran\" \"\""
+{ banner_for; printf 'import helper\ntheorem ok : 1 + 1 = 2 := rfl\n'; } | put proof/waiting/Later.lean
+fails "a waiting file that imports one that runs a program" "proof/waiting/Later.lean waits to generate code, and proves nothing"
+[ ! -e "$work/ran" ] || { echo "FAIL: the imported file ran its program before anything asked about it"; exit 1; }
+fresh; with_list; { banner_for; cat <<'LEAN'
 theorem ok : 1 + 1 = 2 := rfl
 LEAN
 } | put proof/waiting/Later.lean
 passes "a waiting file that proves a true statement from Lean's own axioms"
-fresh; real_audit; put src/later.c <<< '// int later(void) { return 0; }'; put proof/waiting/Later.lean <<< "/- $banner"$'\n'"   Would generate: src/later.c#later -/"$'\n''theorem later : True := trivial'
+fresh; with_list; put src/later.c <<< '// int later(void) { return 0; }'; put proof/waiting/Later.lean <<< "/- $banner"$'\n'"   Would generate: src/later.c#later -/"$'\n''theorem later : True := trivial'
 fails "a target that only a comment names" "src/later.c has no definition of later, so there is nothing for proof/waiting/Later.lean to generate"
-fresh; real_audit; put src/later.c <<< $'int run(void) {\n    return later(0);\n}'; put proof/waiting/Later.lean <<< "/- $banner"$'\n'"   Would generate: src/later.c#later -/"$'\n''theorem later : True := trivial'
+fresh; with_list; put src/later.c <<< $'int run(void) {\n    return later(0);\n}'; put proof/waiting/Later.lean <<< "/- $banner"$'\n'"   Would generate: src/later.c#later -/"$'\n''theorem later : True := trivial'
 fails "a target that only a call names" "src/later.c has no definition of later, so there is nothing for proof/waiting/Later.lean to generate"
-# [PROOF-GUARD-WAITING] A score may not read the waiting folder. The score table may count its files.
-fresh; real_audit; put proof/osprey-proof-coverage/src/figures.rs <<< 'pub fn score() -> usize { std::fs::read_dir("src/toolchain/benchmarks/proof/waiting/").map_or(0, Iterator::count) }'
-fails "a score that reads the waiting folder" "proof/osprey-proof-coverage/src/figures.rs reads the waiting folder: no score may"
-fresh; real_audit; put proof/osprey-proof-coverage/src/table.rs <<< $'pub fn row(repo: &Path) -> usize {\n    waiting(repo)\n}'
-passes "the score table counting the waiting folder"
-
-# [PROOF-GUARD-WAITING] Score code may not read the waiting folder through any route the guard can see.
-fresh; real_audit; put proof/osprey-proof-coverage/src/figures.rs <<< 'pub fn score() -> usize { walk("src/toolchain/benchmarks/proof") }'
-fails "a score that walks the proof folder above waiting" "walks the proof folder above the waiting folder"
-fresh; real_audit; put proof/osprey-proof-coverage/src/manifest.rs <<< 'pub fn score() -> usize { walk("x/proof/waiting/") + 1 }'
-fails "a score hidden in manifest.rs" "proof/osprey-proof-coverage/src/manifest.rs reads the waiting folder"
-fresh; real_audit; put scripts/score-run.sh <<< 'lean src/toolchain/benchmarks/proof/waiting/Later.lean'
-fails "a score script that compiles a waiting file" "scripts/score-run.sh reads the waiting folder"
-
 # [PROOF-GUARD-KIND] Nobody types in what a proof is.
 for typed in proves-source proves-ir explains; do
   fresh; edit guard/manifest.txt "s#MathProofs.lean | proof#MathProofs.lean | $typed#"
-  fails "a proof typed in as $typed" "nobody types in what a proof is, so write 'proof' in guard/manifest.txt and let the score tool promote it: proofs/MathProofs.lean"
+  fails "a proof typed in as $typed" "nobody types in what a proof is, so write 'proof' in guard/manifest.txt and let it count when it passes: proofs/MathProofs.lean"
 done
 
 echo "proof-guard.test: $cases cases, $failed failed"

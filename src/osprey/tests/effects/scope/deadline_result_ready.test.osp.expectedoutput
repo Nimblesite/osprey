@@ -1,0 +1,9 @@
+ok 1 - a result that a try has ready survives its finally
+ok 2 - it survives two of them
+ok 3 - so does a fault that is ready in time
+ok 4 - a function called last keeps its result too
+ok 5 - so does a function value
+ok 6 - so does a handle with a finally
+ok 7 - what ends after the deadline is late
+1..7
+# tests=7 passed=7 failed=0 skipped=0

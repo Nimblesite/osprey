@@ -390,45 +390,42 @@ fn classify_sysv_return(layout: &CStructLayout) -> ReturnPassing {
     }
 }
 
+/// The one scalar a wasm struct is passed as, when it holds exactly one leaf.
+fn wasm_scalar(layout: &CStructLayout) -> Option<CoercedPart> {
+    let [only] = layout.leaves.as_slice() else {
+        return None;
+    };
+    let is_wasm_bool = only.kind == CLeafKind::Bool;
+    let llvm_ty = if is_wasm_bool { "i1" } else { only.llvm_ty };
+    Some(CoercedPart {
+        llvm_ty: llvm_ty.to_owned(),
+        byte_offset: 0,
+        attr: "",
+        is_wasm_bool,
+    })
+}
+
 fn classify_wasm_param(layout: &CStructLayout) -> ParamPassing {
-    if let [only] = layout.leaves.as_slice() {
-        let is_bool = only.kind == CLeafKind::Bool;
-        let llvm_ty = if is_bool { "i1" } else { only.llvm_ty };
-        return ParamPassing::Direct {
-            parts: vec![CoercedPart {
-                llvm_ty: llvm_ty.to_owned(),
-                byte_offset: 0,
-                attr: "",
-                is_wasm_bool: is_bool,
-            }],
+    let align = layout.align;
+    wasm_scalar(layout).map_or(ParamPassing::ByVal { align }, |scalar| {
+        ParamPassing::Direct {
+            parts: vec![scalar],
             slot_bytes: layout.total_size,
-            slot_align: layout.align,
-        };
-    }
-    ParamPassing::ByVal {
-        align: layout.align,
-    }
+            slot_align: align,
+        }
+    })
 }
 
 fn classify_wasm_return(layout: &CStructLayout) -> ReturnPassing {
-    if let [only] = layout.leaves.as_slice() {
-        let is_bool = only.kind == CLeafKind::Bool;
-        let llvm_ty = if is_bool { "i1" } else { only.llvm_ty };
-        return ReturnPassing::Direct {
-            llvm_ty: llvm_ty.to_owned(),
-            parts: vec![CoercedPart {
-                llvm_ty: llvm_ty.to_owned(),
-                byte_offset: 0,
-                attr: "",
-                is_wasm_bool: is_bool,
-            }],
+    let align = layout.align;
+    wasm_scalar(layout).map_or(ReturnPassing::SRet { align }, |scalar| {
+        ReturnPassing::Direct {
+            llvm_ty: scalar.llvm_ty.clone(),
+            parts: vec![scalar],
             slot_bytes: layout.total_size,
-            slot_align: layout.align,
-        };
-    }
-    ReturnPassing::SRet {
-        align: layout.align,
-    }
+            slot_align: align,
+        }
+    })
 }
 
 fn part(llvm_ty: String, byte_offset: u64, attr: &'static str) -> CoercedPart {

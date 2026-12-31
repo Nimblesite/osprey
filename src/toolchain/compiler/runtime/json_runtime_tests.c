@@ -16,6 +16,7 @@
 #include <string.h>
 
 #include "json_tests_shared.h"
+#include "io_error_tests.h"
 #include "json_internal.h"
 #include "memory_hooks.h"
 #include "string_runtime.h"
@@ -49,7 +50,7 @@ static void t_scalars(void) {
   int64_t h = parse_ok("42");
   expect_get(h, "", "42");
   expect_get(h, NULL, "42"); // NULL path means the root
-  CHECK(json_length(h, "") == -1); // scalars have no length
+  CHECK(OSP_REFUSED(json_length(h, ""), -1, "jsonLength", "the value is not an object or an array")); // scalars have no length
   CHECK(json_free(h) == 0);
   const char *nums[][2] = {{"-3.5e2", "-3.5e2"}, {"1E+5", "1E+5"},
                            {"-0.5", "-0.5"},     {"0", "0"}};
@@ -96,8 +97,8 @@ static void t_paths_and_lengths(void) {
   CHECK(json_length(h, "") == 3);        // root object: three keys
   CHECK(json_length(h, "empty") == 0);   // empty array
   CHECK(json_length(h, "eobj") == 0);    // empty object
-  CHECK(json_length(h, "a.b[0]") == -1); // scalar
-  CHECK(json_length(h, "missing") == -1);
+  CHECK(OSP_REFUSED(json_length(h, "a.b[0]"), -1, "jsonLength", "the value is not an object or an array")); // scalar
+  CHECK(OSP_REFUSED(json_length(h, "missing"), -1, "jsonLength", "no such key in the document"));
   expect_get(h, "a", NULL);        // object is not a scalar
   CHECK(strcmp(osp_io_error(), "jsonGet: a: the value is an object or an array") == 0);
   expect_get(h, "a.b", NULL);      // array is not a scalar
@@ -161,7 +162,7 @@ static void t_handle_lifecycle(void) {
   CHECK(json_free(a) == -1); // double free
   CHECK(json_get(a, (char *)(uintptr_t) "") == NULL); // freed: no scalar
   CHECK(strstr(osp_io_error(), "invalid document handle") != NULL);
-  CHECK(json_length(a, (char *)(uintptr_t) "") == -1);
+  CHECK(OSP_REFUSED(json_length(a, (char *)(uintptr_t) ""), -1, "jsonLength", "invalid document handle"));
   int64_t c = json_parse((char *)(uintptr_t) "3");
   CHECK(c == 1); // freed slot 1 is reused first
   CHECK(json_free(0) == -1 && json_free(-5) == -1);

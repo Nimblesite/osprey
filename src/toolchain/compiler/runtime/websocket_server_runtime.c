@@ -1,4 +1,5 @@
 #include "http_shared.h"
+#include "io_error.h"
 #include "socket_safety.h"
 #include "memory_hooks.h"
 #include "memory_refused.h"
@@ -6,6 +7,7 @@
 #include <signal.h>
 
 #include "websocket_echo.h"
+#include "websocket_messages.h"
 
 #ifdef _WIN32
 #define ws_poll WSAPoll
@@ -53,18 +55,6 @@ typedef struct {
 // and how long a send can stall on a peer that stopped reading before it fails.
 enum { WS_TICK_MS = 1000 };
 
-// recv, repeated while the peer is merely quiet: <= 0 when it left or the server stops.
-static int recv_until_stopped(const WebSocketServer *server, int fd, char *buffer, size_t size) {
-  for (;;) {
-    int received = (int)recv(fd, buffer, size, 0);
-    int error = osp_socket_error();
-    bool quiet = received < 0 && (osp_socket_timed_out(error) || error == EINTR);
-    if (!quiet || !atomic_load(&server->is_listening)) {
-      return received;
-    }
-  }
-}
-
 static bool send_welcome(int fd) {
   char welcome[512];
   snprintf(welcome, sizeof(welcome),
@@ -111,48 +101,6 @@ static void unregister_connection(WebSocketServer *server, WebSocket *ws) {
   }
   pthread_mutex_unlock(&server->mutex);
   free(ws);
-}
-
-// Acts on every event the bytes held make: false once the connection is over.
-static bool serve_events(int fd, WsStream *stream) {
-  for (;;) {
-    WsEvent event = ws_stream_next(stream);
-    switch (event.kind) {
-    case WS_EVENT_NONE:
-      return true;
-    case WS_EVENT_MESSAGE:
-      if (event.payload_len > 0 && !echo_message(fd, event.payload, event.payload_len)) {
-        free(event.payload);
-        return false;
-      }
-      break;
-    case WS_EVENT_PING:
-      send_websocket_message(fd, WS_OP_PONG, event.payload, event.payload_len, false);
-      break;
-    case WS_EVENT_CLOSE:
-      send_websocket_close(fd, event.close_code);
-      return false;
-    }
-    free(event.payload);
-  }
-}
-
-// Reads frames into whole messages, echoing each, answering pings and the
-// closing handshake, until the peer goes, a frame is refused or the server stops
-// [BUILTIN-WEBSOCKET-FRAMING].
-static void serve_messages(const WebSocketServer *server, int fd) {
-  WsStream *stream = calloc(1, sizeof(WsStream));
-  if (!stream) {
-    send_websocket_close(fd, WS_CLOSE_INTERNAL);
-    return;
-  }
-  for (bool open = true; open;) {
-    size_t room = sizeof(stream->data) - stream->held;
-    int received = recv_until_stopped(server, fd, stream->data + stream->held, room);
-    stream->held += received > 0 ? (size_t)received : 0;
-    open = received > 0 && serve_events(fd, stream);
-  }
-  ws_stream_release(stream);
 }
 
 // An upgrade request that is not a handshake is answered 400, as the HTTP
@@ -266,45 +214,49 @@ void *websocket_server_thread(void *arg) {
 }
 
 // Create WebSocket server - returns server_id or negative error
-int64_t websocket_create_server(int64_t port, char *address, char *path) {
-  if (port < 1 || port > 65535) {
-    return -1;
-  }
-
-  if (!address || !path) {
-    return -2;
-  }
-
-  int64_t id = get_next_id();
-  if (!valid_websocket_server_id(id) || id == 0) {
-    return -3;
-  }
-  WebSocketServer *server = malloc(sizeof(WebSocketServer));
+// A server that doesn't listen yet, or NULL when there is no memory for it.
+static WebSocketServer *new_server(int64_t id, int port, const char *address, const char *path) {
+  WebSocketServer *server = calloc(1, sizeof(WebSocketServer));
   if (!server) {
-    return -3;
+    return NULL;
   }
-
   server->id = id;
-  server->port = (int)port;
+  server->port = port;
   server->address = osp_alloc_checked(strdup(address), OP_CREATE_SERVER, strlen(address) + 1);
   server->path = osp_alloc_checked(strdup(path), OP_CREATE_SERVER, strlen(path) + 1);
   server->socket_fd = -1;
-  server->is_listening = false;
-  server->thread_started = false;
-  server->connection_count = 0;
-  server->handler_count = 0;
   pthread_mutex_init(&server->mutex, NULL);
   pthread_cond_init(&server->handlers_gone, NULL);
+  return server;
+}
 
-  for (int i = 0; i < MAX_CONNECTIONS_PER_SERVER; i++) {
-    server->connections[i] = NULL;
+static int64_t ws_create_server(int64_t port, char *address, char *path) {
+  if (port < 1 || port > 65535) {
+    return -1;
   }
-
+  if (!address || !path) {
+    return -2;
+  }
+  int64_t id = get_next_id();
+  bool valid = valid_websocket_server_id(id) && id != 0;
+  WebSocketServer *server = valid ? new_server(id, (int)port, address, path) : NULL;
+  if (!server) {
+    return -3;
+  }
   pthread_mutex_lock(&runtime_mutex);
   websocket_servers[id] = server;
   pthread_mutex_unlock(&runtime_mutex);
-
   return id;
+}
+
+static const char *const WS_CREATE_SERVER_REASONS[] = {
+    "the port is not valid",
+    "the address or the path is missing",
+    "no server can be made",
+};
+
+int64_t websocket_create_server(int64_t port, char *address, char *path) {
+  return OSP_IO_STATUS("websocketCreateServer", address, WS_CREATE_SERVER_REASONS, ws_create_server(port, address, path));
 }
 
 // The server registered under `server_id` with its mutex held, or NULL for an
@@ -375,7 +327,7 @@ static int64_t listen_pinned(WebSocketServer *server) {
 }
 
 // Start WebSocket server listening - returns 0 on success
-int64_t websocket_server_listen(int64_t server_id) {
+static int64_t ws_server_listen(int64_t server_id) {
   WebSocketServer *server = pinned_server(server_id);
   if (!server) {
     return -1;
@@ -385,8 +337,36 @@ int64_t websocket_server_listen(int64_t server_id) {
   return result;
 }
 
+static const char *const WS_SERVER_LISTEN_REASONS[] = {
+    "no server with that handle",
+    "no socket",
+    "the socket cannot be set up",
+    "the address cannot be bound",
+    "the socket cannot listen",
+    "no accept thread",
+};
+
+int64_t websocket_server_listen(int64_t server_id) {
+  return OSP_IO_STATUS("websocketServerListen", "server", WS_SERVER_LISTEN_REASONS, ws_server_listen(server_id));
+}
+
 // Broadcast message to all connections - returns number of connections sent to
-int64_t websocket_server_broadcast(int64_t server_id, char *message) {
+// Whether `ws` took the whole message.
+static bool delivered(WebSocket *ws, const char *message) {
+  if (!ws || !ws->is_connected) {
+    return false;
+  }
+  if (send_websocket_frame(ws->socket_fd, message) > 0) {
+    return true;
+  }
+  // It missed a frame, or got part of one, so its stream can't go on. Its
+  // handler wakes to this and unlists it.
+  ws->is_connected = false;
+  (void)shutdown(ws->socket_fd, SHUT_RDWR);
+  return false;
+}
+
+static int64_t ws_server_broadcast(int64_t server_id, char *message) {
   if (!message) {
     return -1;
   }
@@ -394,24 +374,21 @@ int64_t websocket_server_broadcast(int64_t server_id, char *message) {
   if (!server) {
     return -2;
   }
-
-  int sent_count = 0;
+  int64_t sent = 0;
   for (int i = 0; i < server->connection_count; i++) {
-    WebSocket *ws = server->connections[i];
-    if (ws && ws->is_connected) {
-      if (send_websocket_frame(ws->socket_fd, message) > 0) {
-        sent_count++;
-      } else {
-        // It missed a frame, or got part of one, so its stream can't go on. Its
-        // handler wakes to this and unlists it.
-        ws->is_connected = false;
-        (void)shutdown(ws->socket_fd, SHUT_RDWR);
-      }
-    }
+    sent += delivered(server->connections[i], message);
   }
   pthread_mutex_unlock(&server->mutex);
+  return sent;
+}
 
-  return sent_count;
+static const char *const WS_SERVER_BROADCAST_REASONS[] = {
+    "the message is missing",
+    "no server with that handle",
+};
+
+int64_t websocket_server_broadcast(int64_t server_id, char *message) {
+  return OSP_IO_STATUS("websocketServerBroadcast", "server", WS_SERVER_BROADCAST_REASONS, ws_server_broadcast(server_id, message));
 }
 
 // Ends every connection and waits for the threads serving them, which read the server

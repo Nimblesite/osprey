@@ -1,6 +1,6 @@
 //! The order a `Map` is walked in: the order its keys were first added (#784),
 //! for its text, `keys`, `values`, `entries` and `forEach`. The expected output
-//! is the Dart SDK's ([FLAVOR-DART-CORE]).
+//! is Dart SDK 3.14.3's (`dart run`, [FLAVOR-DART-CORE]).
 use super::assert_flavored_output;
 
 const ADDED: &str = r"

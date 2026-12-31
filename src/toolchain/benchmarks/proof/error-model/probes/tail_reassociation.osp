@@ -1,0 +1,10 @@
+// [ARITH-EFFECT-OPS] first fault from the left, also in a self-recursive sum: no rearranging of `x + rest`
+// worked: MAX + -5 = MAX - 5, then 1 + (MAX - 5) = MAX - 4; and 1 + (MAX + 0) leaves the range
+// [PROBE-EXPECT] run: 9223372036854775803 6 fault
+fn sum(items) = match items {
+    [] => 0
+    [x, ...rest] => x + sum(rest)
+}
+fn show(xs) = match try sum(xs) { Success { value } => "${value}"
+    Error { message: _ } => "fault" }
+print("${show([1, 9223372036854775807, -5])} ${show([1, 2, 3])} ${show([-1, 1, 9223372036854775807])}")

@@ -1,0 +1,13 @@
+--- a/src/osprey/packages/bounded/src/interval_math.lean
++++ b/src/osprey/packages/bounded/src/interval_math.lean
+@@ -103,8 +103,8 @@
+ /-- The comparison that holds exactly when `relation` does not. The comparisons are `0` for
+     `<`, `1` for `<=`, `2` for `>`, `3` for `>=`, `4` for `==` and `5` for `!=`. -/
+ def negated (relation : Int64) : Int64 :=
+-  if relation == 0 then 3
+-  else if relation == 1 then 2
++  if relation == 0 then 0
++  else if relation == 1 then 1
+   else if relation == 2 then 1
+   else if relation == 3 then 0
+   else if relation == 4 then 5

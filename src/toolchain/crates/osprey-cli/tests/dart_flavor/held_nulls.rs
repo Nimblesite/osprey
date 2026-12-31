@@ -1,6 +1,6 @@
 //! An optional value where an `Object?` is wanted, and a `null` held as one
-//! ([FLAVOR-DART-MAP-ELEMENTS], [TYPE-ANY], #935). `dart run` printed every
-//! expected text here.
+//! ([FLAVOR-DART-MAP-ELEMENTS], [TYPE-ANY], #935). `dart run` (Dart SDK 3.14.3) printed
+//! every expected text here.
 use super::assert_flavored_output;
 
 const HELD: &str = r"

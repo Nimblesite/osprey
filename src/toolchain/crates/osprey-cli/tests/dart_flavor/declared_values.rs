@@ -1,6 +1,6 @@
 //! The values fields are declared with run before the constructor's own, and
-//! where they are written ([FLAVOR-DART-SUPER-VALUES]). The expected output is the
-//! Dart SDK's.
+//! where they are written ([FLAVOR-DART-SUPER-VALUES]). The expected output is
+//! Dart SDK 3.14.3's (`dart run`).
 use super::effect_execution::assert_flavored_output;
 
 const ORDER: &str = r"

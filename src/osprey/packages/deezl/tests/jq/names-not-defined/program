@@ -1,0 +1,3 @@
+def total(f): map(f) | add;
+.items | total(.price; .count) as $sum
+| totl(.price) + $summ

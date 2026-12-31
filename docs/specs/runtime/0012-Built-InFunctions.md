@@ -54,13 +54,13 @@ print (Report(code = 1, why = "empty", tags = [1, 2], cause = Overflow(by = 3)))
 // { code: 1, why: "empty", tags: [1, 2], cause: Overflow { by: 3 } }
 ```
 
-```osprey
+```osprey warns=consecutive-print
 print("Hello World")
 print(42)
 print(true)
 ```
 
-```osprey-ml
+```osprey-ml warns=consecutive-print
 print "Hello World"
 print 42
 print true
@@ -98,6 +98,8 @@ n =
 ```
 
 **[BUILTIN-INPUT-PIECES]** Reading a line from a file, or from a pipe on Linux, takes a few system calls and not one for each byte. A terminal, and a pipe on other systems, is still read byte by byte, because bytes read too far could not be given back.
+
+**[BUILTIN-INPUT-SHARED]** Fibers may call `input()` at the same time. Each line goes to one of them, whole, and none is lost or split. Which fiber gets which line is not fixed.
 
 ### `args() -> List<string>` — [BUILTIN-PROCESS-ARGS]
 Returns the program's command-line arguments in order, without the program
@@ -139,8 +141,8 @@ Uses the same accepted types and formatting as `print`, without writing output.
 
 ```osprey
 test(name: string, body: fn() -> a) -> Unit
-expect(actual: any, expected: any) -> Unit
-check(label: string, expected: any, actual: any) -> Unit
+expect(actual: T, expected: T) -> Unit
+check(label: string, expected: T, actual: T) -> Unit
 ```
 
 Their behavior, shadowing rule, TAP output, filtering, discovery, coverage, and
@@ -212,6 +214,16 @@ A NaN is never dropped, so a NaN anywhere in a fold of `min` or `max` reaches th
 **[BUILTIN-MIN-MAX-SHADOWING]** `min` and `max` are common identifiers and are not reserved. A user function, `extern` or module member with the same name shadows the builtin in the type environment and in codegen dispatch, as the testing names do ([TESTING-SHADOWING](../language/0027-TestingFramework.md)). `np.max(array)` in the NumPy port is such a member.
 
 ### `wrapAdd` / `wrapSub` / `wrapMul` / `satAdd` / `satSub` / `satMul` — [BUILTIN-TOTAL-ARITH]
+
+```osprey
+wrapAdd(a: T, b: T) -> T
+wrapSub(a: T, b: T) -> T
+wrapMul(a: T, b: T) -> T
+satAdd(a: T, b: T) -> T
+satSub(a: T, b: T) -> T
+satMul(a: T, b: T) -> T
+```
+
 Each has signature `(a: T, b: T) -> T` for any integer type `T` and never aborts. The `wrap` helpers return the result modulo 2 to the type's width; the `sat` helpers clamp to the type's range ([TYPE-NUMERIC-ARITH-WIDTH](../language/0004-TypeSystem.md#arithmetic-at-width--type-numeric-arith-width)). They are the sanctioned spelling for code where wraparound or clamping is the definition rather than a fault — hashes, checksums, PRNGs ([ARITH-EFFECT-TOTAL-HELPERS](../language/0037-ArithmeticEffects.md#total-helpers--arith-effect-total-helpers)).
 
 ```osprey
@@ -229,6 +241,16 @@ satSub (-9223372036854775808, 1)   // -9223372036854775808
 ```
 
 ### Integer conversions — [BUILTIN-CONVERT-INT]
+
+```osprey
+toInt(value: T) -> int
+toInt8(value: T) -> int8
+toInt16(value: T) -> int16
+toInt32(value: T) -> int32
+toUint8(value: T) -> uint8
+toUint16(value: T) -> uint16
+toUint32(value: T) -> uint32
+```
 
 `toInt`, `toInt8`, `toInt16`, `toInt32`, `toUint8`, `toUint16` and `toUint32`
 each take one value of any integer type ([TYPE-NUMERIC-SIZED](../language/0004-TypeSystem.md#sized-numeric-types--type-numeric-sized))
@@ -253,6 +275,12 @@ toInt (toUint32 4000000000) // 4000000000
 ```
 
 ### Float conversions — [BUILTIN-CONVERT-FLOAT]
+
+```osprey
+toFloat(value: T) -> float
+toFloat32(value: T) -> float32
+toFloat16(value: T) -> float16
+```
 
 `toFloat`, `toFloat32` and `toFloat16` each take one value of any numeric
 type — integer or float, any width — and return the float type they are
@@ -279,6 +307,14 @@ widen (buf : GpuBuffer<int>) = gpuMap (buf, toFloat32)
 ```
 
 ### `sqrt` / `exp` / `ln` / `tanh` — [BUILTIN-MATH]
+
+```osprey
+sqrt(x: T) -> T
+exp(x: T) -> T
+ln(x: T) -> T
+tanh(x: T) -> T
+```
+
 Each has signature `(x: T) -> T`, where `T` is `float`, `float32` or `float16`.
 An undecided argument defaults to `float`. Each is total over IEEE values,
 returns the argument's floating-point type and never performs an `Arith` operation
@@ -318,6 +354,17 @@ probabilities = scores |> gpuMap exp
 ```
 
 ### Trigonometric functions — [BUILTIN-MATH-TRIG]
+
+```osprey
+sin(x: T) -> T
+cos(x: T) -> T
+tan(x: T) -> T
+asin(x: T) -> T
+acos(x: T) -> T
+atan(x: T) -> T
+atan2(y: T, x: T) -> T
+```
+
 `sin`, `cos`, `tan`, `asin`, `acos`, `atan` and the two-argument `atan2`
 extend [BUILTIN-MATH] with the elementary trigonometric functions. Each
 unary one has signature `(x: T) -> T`; `atan2` is
@@ -339,6 +386,15 @@ atan2(1.0, -1.0)  // 2.356194490192345
 ```
 
 ### Hyperbolic functions — [BUILTIN-MATH-HYPERBOLIC]
+
+```osprey
+sinh(x: T) -> T
+cosh(x: T) -> T
+asinh(x: T) -> T
+acosh(x: T) -> T
+atanh(x: T) -> T
+```
+
 `sinh`, `cosh`, `asinh`, `acosh` and `atanh` complete the hyperbolic family
 started by `tanh` in [BUILTIN-MATH]. Each has signature
 `(x: T) -> T` at the float types and widths of [BUILTIN-MATH], is total over IEEE values and returns the same type:
@@ -356,6 +412,14 @@ asinh(1.0)   // 0.881373587019543
 ```
 
 ### Logarithmic and exponential families — [BUILTIN-MATH-LOG]
+
+```osprey
+log2(x: T) -> T
+log10(x: T) -> T
+log1p(x: T) -> T
+expm1(x: T) -> T
+```
+
 `log2`, `log10`, `log1p` and `expm1` extend [BUILTIN-MATH] with the base-2
 and base-10 logarithms and the cancellation-avoiding companions of `ln` and
 `exp`. Each has signature `(x: T) -> T` and is total: `log2(0.0)` and
@@ -377,6 +441,12 @@ log1p(1e-16)  // 1e-16
 ```
 
 ### Error functions — [BUILTIN-MATH-SPECIAL]
+
+```osprey
+erf(x: T) -> T
+erfc(x: T) -> T
+```
+
 `erf` and `erfc` are the Gaussian error function and its complement. Each has
 signature `(x: T) -> T` and is total: `erf(±infinity)` is `±1.0`,
 `erfc(+infinity)` is `0.0`, `erfc(-infinity)` is `2.0`. `erfc` is computed
@@ -390,6 +460,19 @@ erfc(1.0)  // 0.15729920705028516
 ```
 
 ### Rounding and floating-point classification — [BUILTIN-MATH-ROUNDING]
+
+```osprey
+floor(x: T) -> T
+ceil(x: T) -> T
+trunc(x: T) -> T
+round(x: T) -> T
+pow(x: T, y: T) -> T
+hypot(x: T, y: T) -> T
+fmod(x: T, y: T) -> T
+copysign(x: T, y: T) -> T
+floatDiv(x: T, y: T) -> T
+```
+
 `floor`, `ceil`, `trunc` and `round` have signature `(x: T) -> T`;
 `pow`, `atan2` (see [BUILTIN-MATH-TRIG]), `hypot`, `fmod`, `copysign` and
 `floatDiv` have signature `(x: T, y: T) -> T` at one float type `T` ([BUILTIN-MATH]). All are total and pure, so a
@@ -440,6 +523,16 @@ copysign(3.0, -1.0)  // -3.0
 ```
 
 ### `floatBits` / `float32Bits` / `float16Bits` and their inverses — [BUILTIN-FLOAT-BITS]
+
+```osprey
+floatBits(x: float) -> int
+floatFromBits(bits: int) -> float
+float32Bits(x: float32) -> int32
+float32FromBits(bits: int32) -> float32
+float16Bits(x: float16) -> int16
+float16FromBits(bits: int16) -> float16
+```
+
 Bit-level views of the three float formats as the integer type of the same
 width. All six are total and pure bitcasts: they preserve NaN payloads, signed
 zeros, infinities and subnormals exactly, and each pair inverts.
@@ -462,6 +555,17 @@ in the `int` range (`-2^63 <= n < 2^63`); `Error` with a clear message when
 range. A narrower integer is reached with `toInt32` and its siblings afterwards. `floatToInt(-2.9)` is `Success(-2)`; `floatToInt(sqrt(-1.0))` is `Error`. Because it returns a `Result`, it cannot occupy a GPU combinator's scalar return slot. Convert on the host before creating a buffer, or keep a rounded value as a float with `trunc`.
 
 ### Bitwise integer builtins — [BUILTIN-BITWISE]
+
+```osprey
+bitAnd(a: T, b: T) -> T
+bitOr(a: T, b: T) -> T
+bitXor(a: T, b: T) -> T
+bitNot(a: T) -> T
+shiftLeft(a: T, n: T) -> T
+shiftRight(a: T, n: T) -> T
+shiftRightLogical(a: T, n: T) -> T
+```
+
 `bitAnd`, `bitOr`, `bitXor` (`(a: T, b: T) -> T`), `bitNot`
 (`(a: T) -> T`), and the three shifts `shiftLeft`, `shiftRight`,
 `shiftRightLogical` (`(a: T, n: T) -> T`), for any integer type `T`, are the
@@ -491,7 +595,14 @@ shiftRightLogical(-16, 2)  // 4611686018427387900
 ```
 
 ### `checkedAdd` / `checkedSub` / `checkedMul` — [BUILTIN-CHECKED-ARITH]
-Each has signature `(a: int, b: int) -> Result<int, ArithFault>`. Overflow-checked
+
+```osprey
+checkedAdd(a: T, b: T) -> Result<T, ArithFault>
+checkedSub(a: T, b: T) -> Result<T, ArithFault>
+checkedMul(a: T, b: T) -> Result<T, ArithFault>
+```
+
+Overflow-checked, for any integer type `T`:
 integer addition, subtraction, and multiplication, lowering to
 `llvm.sadd.with.overflow`, `llvm.ssub.with.overflow`, and
 `llvm.smul.with.overflow` respectively. An overflowing operation returns
@@ -620,8 +731,8 @@ let differ = structuralEquals([1, 2], [1, 2, 3])                                
 ```
 
 The Default/ML twins `src/osprey/tests/regressions/basics/operators/structural_equals.test.*`
-pin every row; `src/osprey/examples/failscompilation/structural_equals_*.ospo` pin the
-rejected types.
+pin every row but the last; `structural_equals_result.test.*` beside them pin the `Result`
+row. `src/osprey/examples/failscompilation/structural_equals_*.ospo` pin the rejected types.
 
 ## Result Functions — [BUILTIN-RESULT]
 
@@ -814,7 +925,7 @@ Extracts bytes in `[start, end)`. Returns `Error` if
 operation a decoder walks with, so a bound inside a UTF-8 character yields part of
 that character.
 
-**[BUILTIN-STRING-FUSED]** `match` and `?:` directly over `substring` or `replace` build no `Result`: the program tests the runtime's answer, and the text goes straight to the `Success` arm.
+**[BUILTIN-STRING-FUSED]** `match` and `?:` directly over `substring` or `replace` build no `Result`: the program tests the runtime's answer, and the text goes straight to the `Success` arm. The same holds for `byteAt`, `codePointAt` and `codePointWidth`, so a scan of a text allocates nothing.
 
 #### `take(s: string, n: int) -> string` — [BUILTIN-STRING-TAKE]
 Returns the first `n` bytes. If `n <= 0`, returns `""`; if
@@ -841,7 +952,7 @@ match split("a,b,c", ",") {
 ```osprey-ml
 match split ("a,b,c", ",")
     Success value   => forEachList (value, print)   // "a" "b" "c"
-    Error error   => print "split error"
+    Error _   => print "split error"
 ```
 
 #### `join(parts: List<string>, separator: string) -> string` — [BUILTIN-STRING-JOIN]
@@ -1083,7 +1194,7 @@ same command string does not behave identically across operating systems. For
 portable file, path, clock, temp-directory and `PATH` operations, use the
 shell-free built-ins documented above instead of shelling out.
 
-```osprey
+```osprey warns=unused-parameter,unused-result
 fn processEventHandler(processID, eventType, data) = match eventType {
     1 => print("[STDOUT] ${data}")
     2 => print("[STDERR] ${data}")
@@ -1102,12 +1213,14 @@ The callback may be any function value, including a lambda that captures its sur
 
 The callback runs on the process's own monitor thread, and the handlers around the `spawnProcess` or `spawnArgv` call answer the value operations it performs, as they do for a fiber. They stay alive for the callback after the scope that installed them has ended. Control operations and `div` are refused at compile time ([ERR-FIBER](../language/0011-LightweightFibersAndConcurrency.md#fibers-and-c-callbacks-err-fiber)). A spawn that has no memory left for the handlers is an `Error`. Issue [#932](https://github.com/Nimblesite/osprey/issues/932).
 
-### `awaitProcess(processId: int) -> int`
-Waits for process completion and returns the termination status under
+### `awaitProcess(processId: int) -> Result<int, string>`
+Waits for process completion. `Success` holds the termination status under
 [BUILTIN-PROCESS-STATUS]: the exit code (`0` to `255`) for a normal exit, `-N`
 when ended by signal `N` (`-11` for `SIGSEGV`, `-6` for `SIGABRT`, `-9` for
-`SIGKILL`), `-9` when ended by `killProcess`, and `-1` when the handle was never
-issued or has been released.
+`SIGKILL`), and `-9` when ended by `killProcess`. `Error` says why there is no
+status: the handle was never issued, it has been released, the host reaped the
+process first (it does where `SIGCHLD` is ignored, and how the process ended is
+then lost), or the call comes from the process's own callback.
 
 ### Termination status — [BUILTIN-PROCESS-STATUS]
 
@@ -1119,8 +1232,10 @@ A normal exit and death by signal never share a number. Issue
   (`-11` for `SIGSEGV`, `-6` for `SIGABRT`, `-9` for `SIGKILL`, `-15` for
   `SIGTERM`). A process ended by `killProcess` reports `-9` on every platform,
   so a caller knows its own kill ended it and never mistakes a fault (`-11`,
-  `-6`, `-8`, `-10`, `-4`, `-5`) for a kill. `-1` remains the return value for a
-  never-issued or released handle.
+  `-6`, `-8`, `-10`, `-4`, `-5`) for a kill. No number stands for a failure:
+  `Success(-1)` is death by `SIGHUP`, and a never-issued or released handle is
+  an `Error`. An exit event whose status is lost has the text `unknown`. Issue
+  [#990](https://github.com/Nimblesite/osprey/issues/990).
 - **`runStatus` and `runSignal`.** `runStatus(handle)` returns `Success(code)`
   for a normal exit (`0` to `255`, including `139`), and `Error` naming the
   signal when a signal ended the run (for example
@@ -1144,7 +1259,7 @@ A normal exit and death by signal never share a number. Issue
 
 Releases a handle and everything the runtime holds for it. A process that is still running is ended first, with its whole tree, as `killProcess` would end it. The release then waits for the runtime's monitor of that process to finish, so its last events have arrived before `cleanupProcess` returns and none arrive after. A released handle is dead: `awaitProcess` and `killProcess` refuse it, and a second `cleanupProcess` does nothing.
 
-`awaitProcess` may be called any number of times, from any number of threads or fibers, and each call returns the same status. A release that races an `awaitProcess` never frees the process record while the await is reading it: the last of them to finish frees it. Called from the process's own event callback, `cleanupProcess` does nothing and `awaitProcess` returns `-1`, because the monitor running the callback cannot wait for itself.
+`awaitProcess` may be called any number of times, from any number of threads or fibers, and each call returns the same status. A release that races an `awaitProcess` never frees the process record while the await is reading it: the last of them to finish frees it. Called from the process's own event callback, `cleanupProcess` does nothing and `awaitProcess` returns `Error`, because the monitor running the callback cannot wait for itself.
 
 Before this, releasing a running process freed its record while the monitor still read it (a use-after-free that AddressSanitizer reports), and a second `awaitProcess` joined an already-joined thread.
 
@@ -1170,7 +1285,7 @@ match spawnProcess("sleep 60", onEvent) {
 ```
 
 - **The whole tree.** On POSIX each spawned shell leads its own process group, and the kill sends `SIGKILL` to the group. On Windows each child starts suspended inside its own Job Object, and the kill ends the job. Either way the shell and everything it started end together.
-- **Status.** After a kill, `awaitProcess` returns `-9`, the exit event reports `-9`, and the handle stays occupied until `cleanupProcess` releases it under [BUILTIN-PROCESS-RECYCLE].
+- **Status.** After a kill, `awaitProcess` returns `Success(-9)`, the exit event reports `-9`, and the handle stays occupied until `cleanupProcess` releases it under [BUILTIN-PROCESS-RECYCLE].
 - **Idempotent.** Killing a handle twice, or killing a process that has already exited, is `Success` and changes nothing: the process keeps its own exit status.
 - **Refused handles.** A handle never issued, or already released by `cleanupProcess`, is an `Error` that names the handle. So is a kill the operating system refuses.
 - **No recycled pids.** The kill and the runtime's reaping of the shell take the same lock, so the kill only ever signals a shell that has not been reaped. Its process id, which is also its group id, cannot yet belong to another process.
@@ -1318,7 +1433,9 @@ Inside a string the accepted grammar is RFC 8259's, with no extensions:
   overlong form, a surrogate spelled in UTF-8, a code point past U+10FFFF, a
   truncated sequence, or a continuation byte with no lead — is a rejection,
   exactly as the equivalent `\u` escape is; and
-- `\u0000` is rejected outright, escaped or not. Every scalar is delivered as a
+- `\u0000` is rejected outright, escaped or not, with an error that says it is
+  not supported in a string. `osprey --ast-json` writes it for a source text
+  that holds `\0`, so a program that reads that output meets this error. Every scalar is delivered as a
   NUL-terminated string, so a decoded U+0000 would not embed a NUL — it would
   truncate the value, and `"a\u0000b"` would read back as `a` with nothing
   reporting the loss.
@@ -1422,24 +1539,26 @@ reported at its object's opening brace. A text that is absent entirely reports
 
 ```osprey
 termReadKey() -> Result<string, string>
-termRawMode(enabled: int) -> Unit
-termCols() -> int
-termRows() -> int
-termClear() -> int
-termMoveCursor(row: int, column: int) -> int
-termHideCursor() -> int
-termShowCursor() -> int
+termRawMode(enabled: int) -> Result<Unit, string>
+termCols() -> Result<int, string>
+termRows() -> Result<int, string>
+termClear() -> Result<int, string>
+termMoveCursor(row: int, column: int) -> Result<int, string>
+termHideCursor() -> Result<int, string>
+termShowCursor() -> Result<int, string>
 ```
 
 On POSIX terminals, `termRawMode(1)` disables canonical input and echo and
 enters the alternate screen; `termRawMode(0)` restores the saved mode and
-screen. Its native status is not exposed. `termReadKey` returns normalized key
-names such as `Enter`, `Up`, or `Ctrl-C`, or the literal input byte.
-`termCols` and `termRows` return `-1` when the terminal size is unavailable.
-The remaining functions write ANSI control sequences and return `0`; cursor
-coordinates below `1` are clamped to `1`. Windows implementations return
-`Error` from `termReadKey`, do nothing for raw mode, and return `-1` from the
-integer functions.
+screen. It is an `Error` when standard input is not a terminal or the terminal
+refuses the mode. `termReadKey` returns normalized key names such as `Enter`,
+`Up`, or `Ctrl-C`, or the literal input byte, and `Error` once the input has
+ended. `termCols` and `termRows` are an `Error` when standard output is not a
+terminal that knows its size. The remaining functions write ANSI control
+sequences: `Success(0)`, or an `Error` when standard output refused the write.
+Cursor coordinates below `1` are clamped to `1`. On Windows each of these
+functions is an `Error` that says so
+([#991](https://github.com/Nimblesite/osprey/issues/991)).
 
 ## Collection Functions
 
@@ -1452,11 +1571,20 @@ for `length` and `isEmpty`, public names are prefixed with `list` or `map`.
 Returns the element count. `listLength` and `mapLength` are equivalent
 type-specific spellings.
 
+```osprey
+listLength(list: List<T>) -> int
+mapLength(map: Map<string, V>) -> int
+```
+
 #### `isEmpty(list: List<T>) -> bool` &nbsp; / &nbsp; `isEmpty(map: Map<string, V>) -> bool` — [BUILTIN-COLLECTION-ISEMPTY]
 Returns whether the element count is zero. The receiver type selects string,
 list, or map behavior for both common functions.
 
 ### `List<T>` — [BUILTIN-LIST]
+
+```osprey
+List() -> List<T>
+```
 
 `List()` creates an empty list. List literals create populated lists.
 [`toList`](../language/0010-LoopConstructsAndFunctionalIterators.md#tolistiterator-iteratort---listt--builtin-iter-tolist)
@@ -1546,6 +1674,10 @@ listSortBy(evidence, fn(x, y) => order(x.title, y.title))
 
 ### `Map<string, V>` — [BUILTIN-MAP]
 
+```osprey
+Map() -> Map<string, V>
+```
+
 `Map()` and map literals create string-keyed maps. Map iteration order is
 unspecified. The runtime walks a map in the order its keys were first added,
 because the Dart flavor needs it
@@ -1593,3 +1725,51 @@ See [WebSockets](0015-WebSockets.md).
 ## GPU Computation
 
 `toGpu`, `fromGpu`, `gpuLength`, `gpuMap`, `gpuFold`, and `GpuBuffer<T>` are documented in [GPU Computation](0034-GPUComputation.md).
+
+## Native Frames
+
+`@osprey/native` writes its rows with these; an app uses the package.
+
+```osprey
+nativeViewRow(kind: int, parent: int, action: int, words: string, ink: int, fill: int, points: float, inset: float, gap: float, corner: float, heft: int) -> int
+nativeViewExtend(row: int, wide: float, tall: float, share: float, traits: int, edge: int, hint: string) -> int
+nativeSceneShape(code: int, index: int, x: float, y: float, width: float, height: float, angle: float, tint: int, layer: int, words: string) -> int
+nativeAsk(field: int, number: int, words: string) -> int
+```
+
+The number isn't where a failure is reported. Once a frame refuses a row it stays
+refused: every later call answers `-1` or `1`, the frame publishes nothing, and
+the host says why. The rules are in
+[Osprey Native Hosts](https://github.com/Nimblesite/osprey-native/blob/main/docs/specs/applications/0047-OspreyNativeHosts.md)
+([NATIVE-SHM-SAFETY]).
+
+## Internal Primitives — [BUILTIN-INTERNAL]
+
+The compiler writes calls to these. A program calls the functions built on them.
+
+```osprey
+__jsonDecodeOpen(text: string) -> Result<int, string>
+__jsonDecodePythonOpen(text: string) -> Result<int, string>
+__jsonDecodeClose(document: int) -> Result<int, string>
+__jsonNodeKind(document: int, node: int) -> int
+__jsonNodeFirst(document: int, node: int) -> int
+__jsonNodeEnd(document: int, node: int) -> int
+__jsonNodeKey(document: int, node: int) -> string
+__jsonNodeText(document: int, node: int) -> string
+__jsonNodeInt(document: int, node: int) -> int
+__jsonNodeFloat(document: int, node: int) -> float
+__jsonWriterOpen() -> Result<int, string>
+__jsonWriteRaw(writer: int, token: string) -> Unit
+__jsonWriteString(writer: int, text: string) -> Unit
+__jsonWriteInt(writer: int, number: int) -> Unit
+__jsonWriteFloat(writer: int, number: float) -> Unit
+__jsonWriterClose(writer: int) -> Result<string, string>
+__utf16Length(text: string, bytes: int) -> int
+__utf16Offset(text: string, units: int) -> int
+__utf16Substring(text: string, start: int, end: int) -> Result<string, string>
+```
+
+`jsonDecode` and `jsonEncode` are built on the first two groups, and the Dart
+flavor's text on the last. `__utf16Offset` answers `-1` outside the text and `-2`
+inside a character that counts as two units. The flavor's own code turns both
+into a fault before a program sees them.

@@ -172,11 +172,14 @@ module Types
         reason : string
 
     (** Questions to the judge in one pass: those it answered now, those it had
-        answered before, and those that failed. *)
+        answered before, and those that failed. The tokens are what the provider
+        says it read and wrote for the new answers. *)
     export type JudgeCalls =
         fresh : int
         cached : int
         failed : int
+        tokensIn : int
+        tokensOut : int
         lastError : string
 
     (** Complete result of an Overwatch scan pass. `judge` names the provider of
@@ -337,7 +340,7 @@ module Types
         Facts(decisions = [], others = Refused, unprompted = [], inputs = [], suppressed = false)
 
     (** No judge was asked. *)
-    export noJudgeCalls () = JudgeCalls(fresh = 0, cached = 0, failed = 0, lastError = "")
+    export noJudgeCalls () = JudgeCalls(fresh = 0, cached = 0, failed = 0, tokensIn = 0, tokensOut = 0, lastError = "")
 
     (** Read a string field from a JSON object node with a default fallback. *)
     export jStr (node, key, fallback) =

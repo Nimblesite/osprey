@@ -61,3 +61,96 @@ runtime_ir() {
   # shellcheck disable=SC2086 # one word per line
   (cd "${RUNTIME_IR_TREE:-$root}/src/toolchain/compiler" && "$cc" -S -emit-llvm $words "$@" -o "$ir")
 }
+
+# What the gates of the tracked heaps share [IR-LEAN-ARC] [IR-LEAN-OWNERSHIP-RT]. The caller sets `cc`, `mlir_bin`, `out` (with the shipped module in
+# `$out/emitted`), `lean_path`, `proofs`
+# (the Lean files whose theorems are claims), and has two functions: `translate <ir> <folder>` and `prove_shipped <folder>`.
+
+# functions <ir> <function...>: those functions alone, without the type hints that `ir_lean` has no use for.
+functions() {
+  local ir=$1
+  shift
+  "$mlir_bin/llvm-extract" -S "${@/#/--func=}" "$ir" | sed -E 's/, !tbaa ![0-9]+//'
+}
+
+# answers <folder> <breaks>: whether the compiled code in the folder does on ordinary inputs what each theorem claims, a line for each.
+answers() {
+  LEAN_PATH="$1:$lean_path" lean --run "$root/scripts/proof/$2/Breaks.lean" > "$1/answers" || { cat "$1/answers" >&2; return 1; }
+}
+
+# public_theorems <file>: the names of its theorems that aren't private.
+public_theorems() {
+  sed -nE 's/^ *(@\[[^]]*\] *|protected |nonrec )*(theorem|lemma) ([^ :({]+).*/\3/p' "$root/src/toolchain/benchmarks/proof/tools/$1.lean"
+}
+
+# claims_hold <breaks>: the shipped code does what every theorem claims, and no theorem of the caller's `proofs` that isn't private goes unasked.
+claims_hold() {
+  local module name names
+  answers "$out/emitted" "$1"
+  for module in "${proofs[@]}"; do
+    names=$(public_theorems "$module")
+    [ -n "$names" ] || { echo "$module has no theorem to ask about" >&2; return 1; }
+    for name in $names; do
+      grep -q "^$module[.]$name " "$out/emitted/answers" || { echo "$1/Breaks.lean does not ask about $module.$name" >&2; return 1; }
+    done
+  done
+  if grep -v ' true$' "$out/emitted/answers" >&2; then
+    echo "the runtime as it ships contradicts these theorems" >&2
+    return 1
+  fi
+}
+
+# replay_claims: Osprey's kernel replays those theorems, a batch for each Lean module. The axioms are pinned:
+# `propext` and `Quot.sound`.
+replay_claims() {
+  local module
+  for module in "${proofs[@]}"; do
+    local claims=()
+    while read -r name _; do
+      claims+=("$name=propext, Quot.sound")
+    done < <(grep "^$module[.]" "$out/emitted/answers")
+    export_and_replay_batch "$out/emitted" "$module" "$module" "${claims[@]}"
+  done
+}
+
+# broken <breaks> <object> <fault> <file> <function> <edit> <theorem...>: the runtime's C with one function edited, compiled as it ships. The compiled
+# code must contradict each of these theorems on an ordinary input, and Lean must refuse the proofs. `arc_count.h` is what `arc_count.lean` generates.
+broken() {
+  local breaks=$1 object=$2 fault=$3 file=$4 edit="/$5\\(/,/^}/ { $6; }" dir="$out/mutations/$3" runtime=src/toolchain/compiler/runtime tree theorem
+  shift 6
+  tree="$dir/tree/$runtime"
+  mkdir -p "$tree"
+  cp "$root/$runtime"/*.[ch] "$tree/"
+  sed -E "$edit" "$root/$runtime/$file" > "$tree/$file"
+  if cmp -s "$root/$runtime/$file" "$tree/$file"; then
+    echo "the $fault break changed nothing" >&2
+    return 1
+  fi
+  RUNTIME_IR_TREE="$dir/tree" runtime_ir "$cc" "$dir/runtime.ll" "$object"
+  functions "$dir/runtime.ll" "${shipped[@]}" > "$dir/emitted.ll"
+  translate "$dir/emitted.ll" "$dir"
+  if prove_shipped "$dir" > "$dir/proof.log" 2>&1; then
+    echo "accepted $fault" >&2
+    return 1
+  fi
+  answers "$dir" "$breaks"
+  for theorem in "$@"; do
+    grep -q "[.]$theorem false$" "$dir/answers" || { echo "$fault leaves $theorem true" >&2; return 1; }
+    echo "REJECT $fault at $theorem"
+  done
+}
+
+# refuse_breaks <breaks> <object> <function...>: every break of the list, and a break for every theorem.
+refuse_breaks() {
+  local breaks=$1 object=$2 fault file function edit theorems name list="$root/scripts/proof/$1/breaks.txt"
+  shift 2
+  local shipped=("$@")
+  while read -r name _; do
+    grep -qE "^[a-z].*[ ]${name#*.}( |$)" "$list" || { echo "nothing in $list breaks $name" >&2; return 1; }
+  done < "$out/emitted/answers"
+  while IFS='|' read -r fault file function edit theorems; do
+    # shellcheck disable=SC2086 # the theorems are words
+    spawn broken "$breaks" "$object" "${fault% }" "${file// /}" "${function// /}" "$edit" $theorems
+  done < <(grep '^[a-z]' "$list")
+  await_all
+}

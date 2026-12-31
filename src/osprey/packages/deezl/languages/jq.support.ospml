@@ -1,0 +1,458 @@
+// What a jq program needs when it runs: JSON values, reading and writing them, their order, and the paths into them.
+// `Raw` is a number with the text it came in, and `Oops` an error with what it says, in place of a value
+type Val = Null | No | Yes | Num float | Raw float string | Str string | Arr (List<Val>) | Obj Fields | Oops Val
+type Pair =
+    key : string
+    value : Val
+// a small object is a list of its pairs. A big one has a map to look them up, and keeps the order of its keys
+type Fields = Few (List<Pair>) | Many (List<string>) (Map<string, Val>)
+wrong text = Oops (Str text)
+fewest = 30
+noFields = Few []
+whole n = Num (toFloat n)
+truth yes = if yes => Yes else No
+counting n = toList (range (0, n))
+valueAt (all, i) = listGet (all, i) ?: Null
+last_ all = wrapSub (length all, 1)
+seek (pairs, key, i) = match listGet (pairs, i)
+    Success one => if one.key == key => i else seek (pairs, key, wrapAdd (i, 1))
+    Error _ => -1
+hasField (fields, key) = match fields
+    Few pairs => seek (pairs, key, 0) >= 0
+    Many _ map_ => mapContains (map_, key)
+fieldOf (fields, key) = match fields
+    Few pairs => match listGet (pairs, seek (pairs, key, 0))
+        Success one => one.value
+        Error _ => Null
+    Many _ map_ => mapGet (map_, key) ?: Null
+exchanged (all, i, one) = listConcat (listAppend (listTake (all, i), one), listDrop (all, wrapAdd (i, 1)))
+manyFrom pairs = Many (mapList (pairs, \one => one.key)) (foldList (pairs, [=>], \(all, one) => mapSet (all, one.key, one.value)))
+withField (fields, key, value) = match fields
+    Few pairs => (seek (pairs, key, 0)) |> \i => if i >= 0 => Few (exchanged (pairs, i, Pair(key = key, value = value))) else listAppend (pairs, Pair(key = key, value = value)) |> \more => if length more > fewest => manyFrom more else Few more
+    Many keys map_ => Many (if mapContains (map_, key) => keys else listAppend (keys, key)) (mapSet (map_, key, value))
+withoutField (fields, key) = match fields
+    Few pairs => Few (filterList (pairs, \one => one.key != key))
+    Many keys map_ => if mapContains (map_, key) => Many (filterList (keys, \one => one != key)) (mapRemove (map_, key)) else fields
+keysIn fields = match fields
+    Few pairs => mapList (pairs, \one => one.key)
+    Many keys _ => keys
+pairsIn fields = match fields
+    Few pairs => pairs
+    Many keys map_ => mapList (keys, \key => Pair(key = key, value = mapGet (map_, key) ?: Null))
+objectOf pairs = Obj (foldList (pairs, noFields, \(all, one) => withField (all, one.key, one.value)))
+countIn_ fields = match fields
+    Few pairs => length pairs
+    Many keys _ => length keys
+
+endless = floatDiv (1.0, 0.0)
+noNumber = floatDiv (0.0, 0.0)
+isNaN_ n = n != n
+isEndless n = n == endless || n == -endless
+// ---- numbers as jq writes them: the shortest text that means the same number, without an exponent while it is short
+biggest = "1.7976931348623157e+308"
+zeros n = repeat ("0", n) ?: ""
+signText yes = if yes => "-" else ""
+isDigit_ b = b >= 48 && b <= 57
+bare text = foldList (["-", ".", "+"], text, \(all, one) => replace (all, one, "") ?: all)
+withoutTail text = if endsWith (text, "0") => withoutTail (take (text, wrapSub (length text, 1))) else text
+withoutHead text = if startsWith (text, "0") => withoutHead (drop (text, 1)) else text
+sizeOf n = if n < 0 => wrapSub (0, n) else n
+twoDigits n = padStart (toString (sizeOf n), 2, "0") ?: ""
+// `point` digits stand before the decimal point
+type Digits =
+    all : string
+    point : int
+digitsOf text =
+    cut = indexOf (toLowerCase text, "e") ?: length text
+    given = take (text, cut)
+    power = parseInt (replace (drop (text, wrapAdd (cut, 1)), "+", "") ?: "") ?: 0
+    dot = indexOf (given, ".") ?: length given
+    before = bare (take (given, dot))
+    all = before + drop (given, wrapAdd (dot, 1))
+    kept = withoutHead all
+    Digits(all = kept, point = wrapSub (wrapAdd (length before, power), wrapSub (length all, length kept)))
+scientific (digits, power, small) = take (digits, 1) + (if length digits > 1 => "." + drop (digits, 1) else "") + (if small => "e" else "E") + (if power < 0 => "-" else "+") + (if small => twoDigits power else toString (sizeOf power))
+plainly (digits, point) = if
+    point <= 0 => "0." + zeros (wrapSub (0, point)) + digits
+    point >= length digits => digits + zeros (wrapSub (point, length digits))
+    else => take (digits, point) + "." + drop (digits, point)
+floatText n =
+    so = digitsOf (toString n)
+    all = withoutTail so.all
+    signText (n < 0.0) + (if so.point <= -4 || so.point > wrapAdd (length all, 15) => scientific (all, wrapSub (so.point, 1), true) else plainly (all, so.point))
+exact = 1000000000000000.0
+isWhole n = n < exact && n > -exact && floor n == n
+truncInt n = floatToInt (trunc n) ?: 0
+floorInt n = floatToInt (floor n) ?: 0
+numberText n = if
+    isNaN_ n => "null"
+    isEndless n => signText (n < 0.0) + biggest
+    n == 0.0 => if floatDiv (1.0, n) < 0.0 => "-0" else "0"
+    isWhole n => toString (floatToInt n ?: 0)
+    else => floatText n
+// a number that the program has not touched is written as it was: 1.10 stays 1.10
+rawText text =
+    so = digitsOf text
+    cut = indexOf (toLowerCase text, "e") ?: length text
+    given = take (text, cut)
+    places = match indexOf (given, ".")
+        Success dot => wrapSub (length given, wrapAdd (dot, 1))
+        Error _ => 0
+    power = wrapSub (parseInt (replace (drop (text, wrapAdd (cut, 1)), "+", "") ?: "") ?: 0, places)
+    digits = if so.all == "" => "0" else so.all
+    high = wrapSub (wrapAdd (length digits, power), 1)
+    signText (startsWith (text, "-")) + (if power <= 0 && high >= -6 => plainRaw (digits, wrapSub (0, power)) else scientific (digits, high, false))
+plainRaw (digits, places) = if places == 0 => digits else (padStart (digits, wrapAdd (places, 1), "0") ?: digits) |> \all => take (all, wrapSub (length all, places)) + "." + drop (all, wrapSub (length all, places))
+
+// ---- reading JSON
+type Got =
+    value : Val
+    at : int
+badAt i = Got(value = Null, at = wrapSub (-1, i))
+byteOf_ (from, i) = byteAt (from, i) ?: 0
+partOf (from, i, to) = substring (from, i, to) ?: ""
+spaceFrom (bytes, i) = match byteOf_ (bytes, i)
+    32 => spaceFrom (bytes, wrapAdd (i, 1))
+    10 => spaceFrom (bytes, wrapAdd (i, 1))
+    13 => spaceFrom (bytes, wrapAdd (i, 1))
+    9 => spaceFrom (bytes, wrapAdd (i, 1))
+    _ => i
+spaceEnd (from, i) = if byteOf_ (from, i) > 32 => i else spaceFrom (from, i)
+// how far a number has come: 0 nothing yet, 1 digits, 2 a point behind digits, 3 an "e", 4 its sign, 5 its digits, 6 a point with
+// nothing before it, 7 digits behind the point, 8 no number
+stageAfter (stage, b) = if
+    isDigit_ b => if stage == 0 => 1 else if stage == 2 || stage == 6 => 7 else if stage == 3 || stage == 4 => 5 else stage
+    b == 46 => if stage == 1 => 2 else if stage == 0 => 6 else 8
+    b == 101 || b == 69 => if stage == 1 || stage == 2 || stage == 7 => 3 else 8
+    b == 45 || b == 43 => if stage == 3 => 4 else 8
+    else => -1
+// where a number ends and the stage it is in there, as one number
+numeralFrom (bytes, i, stage) =
+    next = stageAfter (stage, byteOf_ (bytes, i))
+    if next < 0 => wrapAdd (wrapMul (i, 16), stage) else if next == 8 => wrapAdd (wrapMul (i, 16), 8) else numeralFrom (bytes, wrapAdd (i, 1), next)
+smallNumber (bytes, i, to, n) = if i >= to => n else smallNumber (bytes, wrapAdd (i, 1), to, wrapAdd (wrapMul (n, 10), wrapSub (byteOf_ (bytes, i), 48)))
+huge text = if contains (toLowerCase text, "e-") => 0.0 else if startsWith (text, "-") => -endless else endless
+repaired text = if startsWith (text, ".") => "0" + text else if startsWith (text, "-.") => "-0" + drop (text, 1) else replace (text, ".e", "e") ?: text
+floatFrom text = match parseFloat text
+    Success n => n
+    Error _ => parseFloat (repaired text) ?: huge text
+// 1.5e-12 only needs a capital E: one digit in front, and a power of two digits or more below zero
+isTidy (from, start, to) =
+    point = byteOf_ (from, wrapAdd (start, 1))
+    isSmall = byteOf_ (from, wrapSub (to, 3)) == 45 && byteOf_ (from, wrapSub (to, 4)) == 101 && byteOf_ (from, wrapSub (to, 2)) > 48
+    isSmall && byteOf_ (from, start) > 48 && (point == 46 && isDigit_ (byteOf_ (from, wrapAdd (start, 2))) || point == 101)
+// numbers that are written as words, in any case
+readWordy (from, i, start, signed_) =
+    end = wordStop (from, start)
+    word = toLowerCase (partOf (from, start, end))
+    if
+        word == "nan" => Got(value = Num noNumber, at = end)
+        word == "inf" || word == "infinity" => Got(value = Num (if signed_ => 0.0 - endless else endless), at = end)
+        byteOf_ (from, i) == 43 && start == i && isAmount (byteOf_ (from, wrapAdd (i, 1))) => readNumber (from, wrapAdd (i, 1))
+        else => badAt i
+isAmount b = isDigit_ b || b == 46 || b == 73 || b == 78 || b == 105 || b == 110
+wordStop (from, i) = byteOf_ (from, i) |> \b => if b >= 65 && b <= 90 || b >= 97 && b <= 122 || isDigit_ b => wordStop (from, wrapAdd (i, 1)) else i
+// a number keeps its own text, which is brought into the one form that jq has for it
+readNumber (from, i) =
+    signed_ = byteOf_ (from, i) == 45
+    start = if signed_ => wrapAdd (i, 1) else i
+    seen = numeralFrom (from, start, 0)
+    to = shiftRight (seen, 4)
+    stage = bitAnd (seen, 15)
+    long = wrapSub (to, start)
+    headed = byteOf_ (from, start) == 48 && long > 1
+    given = if stage == 1 && long < 16 && !headed => "" else partOf (from, i, to)
+    plain = !headed && byteOf_ (from, start) != 46 && (stage == 1 || stage == 7) || stage == 7 && byteOf_ (from, wrapAdd (start, 1)) == 46 && (byteOf_ (from, wrapAdd (start, 2)) != 48 || byteOf_ (from, wrapAdd (start, 3)) != 48)
+    if
+        long == 0 => readWordy (from, i, start, signed_)
+        given == "" => smallNumber (from, start, to, 0) |> \n => Got(value = if signed_ && n == 0 => Num (-0.0) else whole (if signed_ => wrapSub (0, n) else n), at = to)
+        stage == 1 || stage == 2 || stage == 5 || stage == 7 => Got(value = Raw (floatFrom given) (if plain => given else if isTidy (from, start, to) => replace (given, "e", "E") ?: given else rawText given), at = to)
+        else => badAt to
+hexOf b = if isDigit_ b => wrapSub (b, 48) else if b >= 97 && b <= 102 => wrapSub (b, 87) else if b >= 65 && b <= 70 => wrapSub (b, 55) else -1
+hexFour (from, i) = foldList (counting 4, 0, \(all, k) => hexOf (byteOf_ (from, wrapAdd (i, k))) |> \one => if one < 0 || all < 0 => -1 else wrapAdd (wrapMul (all, 16), one))
+strange = "�"
+letterOf code = fromCodePoint code ?: strange
+escapes = ["\"" => "\"", "\\" => "\\", "/" => "/", "b" => letterOf 8, "f" => letterOf 12, "n" => "\n", "r" => "\r", "t" => "\t"]
+type Letters =
+    text : string
+    next : int
+// what `\u` stands for: two of them can be one letter
+hexLetter (from, i) =
+    one = hexFour (from, i)
+    two = if one >= 55296 && one < 56320 && partOf (from, wrapAdd (i, 4), wrapAdd (i, 6)) == "\\u" => hexFour (from, wrapAdd (i, 6)) else -1
+    if
+        one < 0 || one >= 55296 && one < 56320 && (two < 56320 || two > 57343) => Letters(text = "", next = -1)
+        two >= 56320 && two < 57344 => Letters(text = letterOf (wrapAdd (65536, wrapAdd (wrapMul (wrapSub (one, 55296), 1024), wrapSub (two, 56320)))), next = wrapAdd (i, 10))
+        else => Letters(text = if one >= 55296 && one < 57344 => strange else letterOf one, next = wrapAdd (i, 4))
+stringEnd (bytes, i) =
+    b = byteOf_ (bytes, i)
+    if b == 34 || b == 92 || b < 32 => i else stringEnd (bytes, wrapAdd (i, 1))
+readString : (string, int, string) -> Got
+readString (from, start, all) =
+    i = stringEnd (from, start)
+    b = byteOf_ (from, i)
+    part = partOf (from, start, i)
+    more = if all == "" => part else all + part
+    escaped = if b == 92 => byteOf_ (from, wrapAdd (i, 1)) else 0
+    if b == 34 => Got(value = Str more, at = wrapAdd (i, 1)) else if b != 92 => badAt i else if escaped == 117 => hexLetter (from, wrapAdd (i, 2)) |> \one => if one.next < 0 => badAt i else readString (from, one.next, more + one.text) else match mapGet (escapes, partOf (from, wrapAdd (i, 1), wrapAdd (i, 2)))
+        Success one => readString (from, wrapAdd (i, 2), more + one)
+        Error _ => badAt i
+deepest = 10000
+// a word of the text as one number, to compare it without cutting it out
+packedWord (bytes, i, to, all) = if i >= to => all else packedWord (bytes, wrapAdd (i, 1), to, wrapAdd (wrapMul (all, 256), byteOf_ (bytes, i)))
+readWord (from, i, long, packed, value) = wrapAdd (i, long) |> \to => if packedWord (from, i, to, 0) == packed => Got(value = value, at = to) else badAt i
+readValue (from, i, depth) = match byteOf_ (from, i)
+    34 => readString (from, wrapAdd (i, 1), "")
+    91 => spaceEnd (from, wrapAdd (i, 1)) |> \next => if depth > deepest => badAt i else if byteOf_ (from, next) == 93 => Got(value = Arr [], at = wrapAdd (next, 1)) else readItems (from, next, depth, [])
+    123 => spaceEnd (from, wrapAdd (i, 1)) |> \next => if depth > deepest => badAt i else if byteOf_ (from, next) == 125 => Got(value = Obj noFields, at = wrapAdd (next, 1)) else readFields (from, next, depth, [], noFields)
+    116 => readWord (from, i, 4, 1953658213, Yes)
+    102 => readWord (from, i, 5, 439721161573, No)
+    110 => if byteOf_ (from, wrapAdd (i, 1)) == 97 => readWord (from, i, 3, 7233902, Num noNumber) else readWord (from, i, 4, 1853189228, Null)
+    _ => readNumber (from, i)
+readItems : (string, int, int, List<Val>) -> Got
+readItems (from, i, depth, all) =
+    one = readValue (from, i, wrapAdd (depth, 1))
+    next = if one.at < 0 => one.at else spaceEnd (from, one.at)
+    b = if next < 0 => 0 else byteOf_ (from, next)
+    if
+        next < 0 => one
+        b == 44 => readItems (from, spaceEnd (from, wrapAdd (next, 1)), depth, listAppend (all, one.value))
+        b == 93 => Got(value = Arr (listAppend (all, one.value)), at = wrapAdd (next, 1))
+        else => badAt next
+// `few` are the pairs while they are few, and all of them are in `many` after that
+readFields : (string, int, int, List<Pair>, Fields) -> Got
+readFields (from, i, depth, few, many) =
+    named = if byteOf_ (from, i) == 34 => readString (from, wrapAdd (i, 1), "") else badAt i
+    colon = if named.at < 0 => named.at else spaceEnd (from, named.at)
+    one = if named.at < 0 => named else if byteOf_ (from, colon) != 58 => badAt colon else readValue (from, spaceEnd (from, wrapAdd (colon, 1)), wrapAdd (depth, 1))
+    next = if one.at < 0 => one.at else spaceEnd (from, one.at)
+    b = if next < 0 => 0 else byteOf_ (from, next)
+    key = textFrom_ named.value
+    isNew = !(isEmpty few) && length few < fewest && seek (few, key, 0) < 0 || isEmpty few && countIn_ many == 0
+    fewer = if isNew => listAppend (few, Pair(key = key, value = one.value)) else []
+    more = if isNew => many else withField (if isEmpty few => many else Few few, key, one.value)
+    if
+        next < 0 => one
+        b == 44 => readFields (from, spaceEnd (from, wrapAdd (next, 1)), depth, fewer, more)
+        b == 125 => Got(value = Obj (if isNew => Few fewer else more), at = wrapAdd (next, 1))
+        else => badAt next
+textFrom_ value = match value
+    Str text => text
+    _ => ""
+// one value after another, until the text ends or is no JSON
+type Feed =
+    all : List<Val>
+    bad : int
+// a number or a word outside of everything ends at a space, or where another kind of value begins
+endsWell (first_, next) = first_ == 91 || first_ == 123 || first_ == 34 || next <= 32 || next == 34 || next == 91 || next == 123
+readAll : (string, int, List<Val>) -> Feed
+readAll (from, start, all) =
+    i = spaceEnd (from, start)
+    isDone = i >= length from
+    read_ = if isDone => badAt i else readValue (from, i, 1)
+    one = if read_.at < 0 || endsWell (byteOf_ (from, i), byteOf_ (from, read_.at)) => read_ else badAt read_.at
+    if isDone => Feed(all = all, bad = -1) else if one.at < 0 => Feed(all = all, bad = wrapSub (-1, one.at)) else readAll (from, one.at, listAppend (all, one.value))
+bytesOf_ (text, i, all) = match byteAt (text, i)
+    Success b => bytesOf_ (text, wrapAdd (i, 1), listAppend (all, b))
+    Error _ => all
+
+// ---- writing JSON
+deleted = letterOf 127
+// short texts mostly hold no letter that has to be escaped
+isClean (text, i) =
+    b = byteAt (text, i) ?: 0
+    if b < 32 => i >= length text else if b == 34 || b == 92 || b == 127 => false else isClean (text, wrapAdd (i, 1))
+escapedText text = (jsonQuote text ?: "\"\"") |> \all => if contains (all, deleted) => replace (all, deleted, "\\u007f") ?: all else all
+quoted text = if length text < 64 && isClean (text, 0) => "\"${text}\"" else escapedText text
+quotedKey (key, i) =
+    before = if i == 0 => "{" else ","
+    if length key < 64 && isClean (key, 0) => "${before}\"${key}\":" else "${before}${escapedText key}:"
+// the pieces of a value's text are gathered in one list and joined once
+piecesOf (value, all) = match value
+    Null => listAppend (all, "null")
+    No => listAppend (all, "false")
+    Yes => listAppend (all, "true")
+    Num n => listAppend (all, numberText n)
+    Raw _ text => listAppend (all, text)
+    Str text => listAppend (all, quoted text)
+    Arr items => if isEmpty items => listAppend (all, "[]") else listAppend (itemPieces (items, 0, all), "]")
+    Oops why => piecesOf (why, all)
+    Obj fields => pairsIn fields |> \pairs => if isEmpty pairs => listAppend (all, "{}") else listAppend (pairPieces (pairs, 0, all), "}")
+itemPieces (items, i, all) = match listGet (items, i)
+    Success one => itemPieces (items, wrapAdd (i, 1), piecesOf (one, listAppend (all, if i == 0 => "[" else ",")))
+    Error _ => all
+pairPieces (pairs, i, all) = match listGet (pairs, i)
+    Success one => pairPieces (pairs, wrapAdd (i, 1), piecesOf (one.value, listAppend (all, quotedKey (one.key, i))))
+    Error _ => all
+textOf_ value = match value
+    Arr _ => join (piecesOf (value, []), "")
+    Obj _ => join (piecesOf (value, []), "")
+    Str text => quoted text
+    Raw _ text => text
+    Num n => numberText n
+    Null => "null"
+    No => "false"
+    Yes => "true"
+    Oops why => textOf_ why
+wrapped (open, close, pad, parts) = "${open}\n${pad}  " + join (parts, ",\n${pad}  ") + "\n${pad}${close}"
+prettyOf (value, pad) = match value
+    Arr all => if isEmpty all => "[]" else wrapped ("[", "]", pad, mapList (all, \one => prettyOf (one, pad + "  ")))
+    Obj fields => if countIn_ fields == 0 => "{}" else wrapped ("{", "}", pad, mapList (pairsIn fields, \one => quoted one.key + ": " + prettyOf (one.value, pad + "  ")))
+    _ => textOf_ value
+plainText value = match value
+    Str text => text
+    _ => textOf_ value
+kindOf_ value = match value
+    Null => "null"
+    No => "boolean"
+    Yes => "boolean"
+    Num _ => "number"
+    Raw _ _ => "number"
+    Str _ => "string"
+    Arr _ => "array"
+    Obj _ => "object"
+    Oops _ => "error"
+// a value in a message, cut when it is long
+shortened (value, most) = textOf_ value |> \text => if length text > most => cutLetters (text, wrapSub (most, 3)) + "..." else text
+briefly value = shortened (value, 14)
+lessBriefly value = shortened (value, 29)
+cutLetters (text, n) = match substring (text, 0, n)
+    Success part => part
+    Error _ => cutLetters (text, wrapSub (n, 1))
+about value = "${kindOf_ value} (${briefly value})"
+
+// ---- the order of all values: null, false, true, numbers, strings, arrays, objects
+rankOf value = match value
+    Null => 0
+    No => 1
+    Yes => 2
+    Num _ => 3
+    Raw _ _ => 3
+    Str _ => 4
+    Arr _ => 5
+    Obj _ => 6
+    Oops _ => 7
+floatOf value = match value
+    Num n => n
+    Raw n _ => n
+    _ => 0.0
+textIn value = match value
+    Str text => text
+    _ => ""
+itemsIn value = match value
+    Arr all => all
+    _ => []
+fieldsIn value = match value
+    Obj fields => fields
+    _ => noFields
+orderText (a, b) = if a == b => 0 else if a < b => -1 else 1
+orderNumber (a, b) = if a < b || isNaN_ a => -1 else if a == b => 0 else 1
+order (a, b) = match a
+    Num x => if rankOf b == 3 => orderNumber (x, floatOf b) else sideOf (a, b)
+    Raw x text => if rankOf b == 3 => orderNumber (x, floatOf b) |> \so => (if so == 0 => exactOrder (text, b) else so) else sideOf (a, b)
+    Str x => match b
+        Str y => orderText (x, y)
+        _ => sideOf (a, b)
+    Arr x => match b
+        Arr y => orderItems (x, y, 0)
+        _ => sideOf (a, b)
+    Obj x => match b
+        Obj y => orderFields (x, y)
+        _ => sideOf (a, b)
+    _ => sideOf (a, b)
+// two numbers that a program or its input wrote down are told apart to their last digit, however long they are
+type Exact =
+    sign : int
+    high : int
+    digits : string
+exactly text =
+    raw = rawText text
+    digits = (digitsOf raw).all
+    high = if contains (raw, "E") => parseInt (replace (drop (raw, wrapAdd (indexOf (raw, "E") ?: 0, 1)), "+", "") ?: "") ?: 0 else wrapSub (indexOf (replace (raw, "-", "") ?: raw, ".") ?: length (replace (raw, "-", "") ?: raw), 1)
+    Exact(sign = if startsWith (raw, "-") => -1 else 1, high = high, digits = noZeros (digits, length digits))
+noZeros (digits, end) = if end > 0 && (byteAt (digits, wrapSub (end, 1)) ?: 48) == 48 => noZeros (digits, wrapSub (end, 1)) else take (digits, end)
+exactOrder (text, other) = match other
+    Raw _ given =>
+        a = exactly text
+        b = exactly given
+        so = if a.high != b.high => wrapSub (a.high, b.high) else orderText (a.digits, b.digits)
+        wrapMul (a.sign, min 1 (max (-1) so))
+    _ => 0
+sideOf (a, b) = min 1 (max (-1) (wrapSub (rankOf a, rankOf b)))
+orderItems (a, b, i) = if i >= length a || i >= length b => min 1 (max (-1) (wrapSub (length a, length b))) else order (valueAt (a, i), valueAt (b, i)) |> \so => if so != 0 => so else orderItems (a, b, wrapAdd (i, 1))
+sortedKeys fields = listSort (keysIn fields)
+orderFields (a, b) =
+    keys = sortedKeys a
+    first_ = orderItems (mapList (keys, \key => Str key), mapList (sortedKeys b, \key => Str key), 0)
+    if first_ != 0 => first_ else foldList (keys, 0, \(so, key) => if so != 0 => so else order (fieldOf (a, key), fieldOf (b, key)))
+same_ (a, b) = order (a, b) == 0
+isTrue value = match value
+    Null => false
+    No => false
+    _ => true
+
+// ---- letters: a place in a string counts letters, not bytes
+isPlain (text, i) = match byteAt (text, i)
+    Success b => b < 128 && isPlain (text, wrapAdd (i, 1))
+    Error _ => true
+codesFrom (text, i, all) = match codePointAt (text, i)
+    Success code => codesFrom (text, wrapAdd (i, codePointWidth code ?: 1), listAppend (all, code))
+    Error _ => all
+codesOf text = codesFrom (text, 0, [])
+textFrom codes = join (mapList (codes, letterOf), "")
+lettersIn text = if isPlain (text, 0) => length text else length (codesOf text)
+lettersFrom (text, from, to) = if isPlain (text, 0) => substring (text, from, to) ?: "" else textFrom (listSlice (codesOf text, from, to))
+
+// ---- one step into a value, and the same step to change or take out what is there
+type Span =
+    from : int
+    to : int
+ceilInt n = wrapSub (0, floorInt (0.0 - n))
+held (n, most) = max 0 (min most n)
+spanEnd (value, count, none, up) = match value
+    Null => none
+    _ => floatOf value |> \n => if isNaN_ n => none else (if up => ceilInt n else floorInt n) |> \i => held (if i < 0 => wrapAdd (i, count) else i, count)
+spanOf (fields, count) =
+    from = spanEnd (fieldOf (fields, "start"), count, 0, false)
+    Span(from = from, to = max from (spanEnd (fieldOf (fields, "end"), count, count, true)))
+isSpan fields = foldList (["start", "end"], true, \(yes, key) => yes && hasField (fields, key) && (rankOf (fieldOf (fields, key)) |> \rank => rank == 0 || rank == 3))
+notASpan = "Array/string slice indices must be integers"
+cannotIndex (value, key) = match key
+    Str name => wrong "Cannot index ${kindOf_ value} with string${if byteLength name < 30 => " \"${name}\"" else ""}"
+    _ => wrong "Cannot index ${kindOf_ value} with ${kindOf_ key}"
+itemAt (all, n) = if isNaN_ n => Null else truncInt n |> \i => valueAt (all, if i < 0 => wrapAdd (i, length all) else i)
+matches (all, part, i) = foldList (counting (length part), true, \(yes, k) => yes && same_ (valueAt (all, wrapAdd (i, k)), valueAt (part, k)))
+placesOf (all, part) = if isEmpty part => Arr [] else Arr (mapList (filterList (counting (max 0 (wrapAdd (wrapSub (length all, length part), 1))), \i => matches (all, part, i)), whole))
+stepInto (value, key) = match value
+    Obj fields => match key
+        Str name => (fieldOf (fields, name))
+        _ => cannotIndex (value, key)
+    Arr all => match key
+        Num n => (itemAt (all, n))
+        Raw n _ => (itemAt (all, n))
+        Obj span => if isSpan span => spanOf (span, length all) |> \s => (Arr (listSlice (all, s.from, s.to))) else wrong notASpan
+        Arr part => (placesOf (all, part))
+        _ => cannotIndex (value, key)
+    Null => if rankOf key == 3 || rankOf key == 4 || rankOf key == 6 => Null else cannotIndex (value, key)
+    Str text => match key
+        Obj span => if isSpan span => spanOf (span, lettersIn text) |> \s => (Str (lettersFrom (text, s.from, s.to))) else wrong notASpan
+        _ => cannotIndex (value, key)
+    _ => cannotIndex (value, key)
+filledTo (all, count) = if length all >= count => all else filledTo (listAppend (all, Null), count)
+putItem (all, n, new) =
+    i = truncInt n |> \given => if given < 0 => wrapAdd (given, length all) else given
+    if i < 0 => wrong "Out of bounds negative array index" else if i > 536870911 => wrong "Array index too large" else if i >= length all => (Arr (listAppend (filledTo (all, i), new))) else (Arr (exchanged (all, i, new)))
+putSpan (all, span, new) = match new
+    Arr put => spanOf (span, length all) |> \s => if isSpan span => (Arr (listConcat (listTake (all, s.from), listConcat (put, listDrop (all, s.to))))) else wrong notASpan
+    _ => wrong (if isSpan span => "A slice of an array can only be assigned another array" else notASpan)
+putInto (value, key, new) = match key
+    Str name => match value
+        Obj fields => (Obj (withField (fields, name, new)))
+        Null => (Obj (withField (noFields, name, new)))
+        _ => cannotIndex (value, key)
+    Obj span => if rankOf value == 0 || rankOf value == 5 => putSpan (itemsIn value, span, new) else if rankOf value == 4 => wrong "Cannot update string slices" else cannotIndex (value, key)
+    Arr _ => if rankOf value == 5 => wrong "Cannot update field at array index of array" else cannotIndex (value, key)
+    _ => if rankOf key == 3 && (rankOf value == 0 || rankOf value == 5) => if isNaN_ (floatOf key) => wrong "Cannot set array element at NaN index" else putItem (itemsIn value, floatOf key, new) else cannotIndex (value, key)
+then_ (res, next) = match res
+    Oops _ => res
+    _ => next res

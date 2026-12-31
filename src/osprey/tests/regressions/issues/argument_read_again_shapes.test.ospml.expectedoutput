@@ -17,5 +17,6 @@ ok 16 - named again in one arm, then returned
 ok 17 - named again below two matches
 ok 18 - named again in one arm, given away by an effect in the other
 ok 19 - named again in one arm, then looped over or stored
-1..19
-# tests=19 passed=19 failed=0 skipped=0
+ok 20 - bound by an arm, taken and read in one call
+1..20
+# tests=20 passed=20 failed=0 skipped=0

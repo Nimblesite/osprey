@@ -88,7 +88,7 @@ impl Lowerer<'_> {
             .first()
             .cloned()
             .or_else(|| self.literal_element(items));
-        let listed = DartExpr::List(items.to_vec(), pos, element.clone().map(list_of));
+        let listed = DartExpr::List(items.to_vec(), pos.into(), element.clone().map(list_of));
         if differs(items) {
             return Some(self.lower_expr(&listed));
         }
@@ -209,7 +209,7 @@ impl Lowerer<'_> {
         let kept = match method {
             "union" => {
                 let both = [target, other].map(|side| spread(side.clone(), pos));
-                let both = DartExpr::List(both.into(), pos, element.cloned().map(list_of));
+                let both = DartExpr::List(both.into(), pos.into(), element.cloned().map(list_of));
                 return Some(self.lower_distinct(both, element, pos));
             }
             "intersection" => found,

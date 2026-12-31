@@ -18,6 +18,9 @@ Three conditions make this possible: the definition has no rules of logic, one w
 
 - Words are cut out of the file's bytes by a table with one row for each place in a word (as Flex does), and the grammar is a second table, LALR(1) after DeRemer and Pennello (as Bison does). Both are worked out when the reader is written.
 - Steps that always follow each other are joined into one when the reader is written.
+- The table of words stops as soon as no word that is allowed in this place can still follow, so a long run of letters is read once.
+- What a repeated part collects grows at the same cost for every piece, and becomes a list when a form reads it.
+- `{line}` is the line of the form's first word, so a form that uses it must begin with a word of its own. A language that never asks for lines does not pay for them.
 - The file is read in pieces of 64 KiB, and a piece grows for a word that is longer. Input that can be read only once, such as a pipe, is held as a whole and may have up to 32 MiB.
 - Answers and refusals are those of the general reader, and a program with a mistake prints nothing but its refusal.
 
@@ -35,8 +38,14 @@ A program that is not in the language, or that a rule of the language refuses, g
 
 A case is a folder `tests/<language>/<case>` with a `program`, the data it reads and the `expected` output. `scripts/tests/deezl.sh` builds the language's definition into a compiler, gives it the program, builds the Osprey that comes back and runs it, under GC and under ARC. `expected` comes from outside Deezl: the original tool, a second program that shares no code, or a person who worked it out. A definition that uses a name of the library for something of its own fails the run.
 
+Where a language writes files, `tests/<language>/files.py READER PROGRAM FOLDER` prints what they hold, and that must equal `expected` too. `tests/refused-definitions/` holds definitions that must be refused, each with the sentences to say.
+
+## Many small programs — `[DEEZL-RECORDED]`
+
+A language can have thousands of one-line programs. `tests/<language>/batch.py` runs them all against the language's own reader and compares each with the recorded answer of the original tool. The answers are written by the tool, never by Deezl. `gaps.json` lists each program that is known to differ, by reason; a program that no longer differs fails the run until it is taken off the list.
+
 ## Programs that nobody has seen — `[DEEZL-SEEDED]`
 
 `tests/<language>/seeded/generate SEED COUNT FOLDER` writes programs and works out the right answers without Deezl. The repository keeps the generator and the seed, never the programs. A part of the programs is damaged on purpose. A damaged program must be refused where the answer is known to be a refusal, and must otherwise be refused or end; a crash, a hang, or Osprey that does not build is a failure. CI runs a small count with a fixed seed. Any other seed can be run by hand with `make _test_deezl SEED=77 COUNT=200`.
 
-Numbers are compared by the language's `same`, which states how near they must be.
+Numbers are compared by the language's `same.py` (`same` in the older languages), which states how near they must be.

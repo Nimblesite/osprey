@@ -1,0 +1,12 @@
+// [EFFECTS-FINALIZATION] an inner `try` takes its own fault, cleanup runs once each, inner to outer
+// [PROBE-EXPECT] run: inner\nouter\nSuccess(7)\ninner\nouter\nError({ kind: DivideByZero })
+fn work(d) = {
+    let r = try {
+        let q = try { intDiv(10, d) } finally { print("inner") }
+        (q ?: 100) + intDiv(4, d)
+    } finally { print("outer") }
+    "${r}"
+}
+fn show(text) = print(text)
+show(work(2))
+show(work(0))

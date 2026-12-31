@@ -112,7 +112,29 @@ static void t_reuse_holds_only_what_the_mask_names(void) {
   survived(bystander);
 }
 
+// A wanted size past the block's own: the copy has the block's bytes, then zeros, and
+// nothing that lies after the block. NULL has no bytes at all.
+#define WIDE_BYTES (512 * W)
+static void t_reuse_reads_only_the_block(void) {
+  void *child = witness();
+  int64_t wide = OSP_MEM_LAYOUT(OSP_MEM_WORD(CHILD_WORD) | OSP_MEM_WORD(4 * W));
+  unsigned char *after = osp_alloc_tagged_noinit((int64_t)WIDE_BYTES, OSP_MEM_RAW);
+  memset(after, 0xA5, WIDE_BYTES);
+  osp_release(after); // the copy may be this block again, with its old bytes
+  void *copy = osp_reuse(holder(wide, 2 * W, child), (int64_t)WIDE_BYTES, wide);
+  CHECK(load(copy, CHILD_WORD) == child && scalar_of(copy) == REUSE_SCALAR && rc_of(child) == 1);
+  CHECK(size_of(copy) == (uint32_t)WIDE_BYTES);
+  for (size_t at = 2; at < WIDE_BYTES / W; at++) {
+    CHECK(load(copy, at) == NULL);
+  }
+  void *empty = osp_reuse(NULL, (int64_t)REUSE_BYTES, ONE_CHILD);
+  CHECK(rc_of(empty) == 1 && load(empty, CHILD_WORD) == NULL && scalar_of(empty) == 0);
+  osp_release(empty);
+  osp_release(copy);
+}
+
 void t_reuse(void) {
+  t_reuse_reads_only_the_block();
   t_reuse_keeps_a_sole_block(ONE_CHILD);
   t_reuse_keeps_a_sole_block(ONE_CHILD_DIRECT);
   t_reuse_keeps_a_sole_block(OSP_MEM_RAW);

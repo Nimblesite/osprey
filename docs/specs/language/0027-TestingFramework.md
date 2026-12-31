@@ -117,12 +117,24 @@ other constraint.
 
 ### Boolean assertion shortcuts
 
+```osprey
+expectTrue(actual: bool) -> Unit
+expectFalse(actual: bool) -> Unit
+checkTrue(label: string, actual: bool) -> Unit
+checkFalse(label: string, actual: bool) -> Unit
+```
+
 `expectTrue(actual)` and `expectFalse(actual)` are compact forms of
 `expect(actual, true)` and `expect(actual, false)`. `checkTrue(label, actual)`
 and `checkFalse(label, actual)` provide the corresponding labeled forms. They
 are soft assertions with the same case state, diagnostics, and exit behavior.
 
 ### Grouped assertions — [TESTING-ASSERT-ALL]
+
+```osprey
+expectAll(conditions: List<bool>) -> Unit
+checkAll(label: string, conditions: List<bool>) -> Unit
+```
 
 `expectAll([condition, ...])` and `checkAll(label, [condition, ...])` accept a
 non-empty boolean list literal and record every element as an independent soft

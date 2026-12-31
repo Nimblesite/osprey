@@ -1,0 +1,5 @@
+// [ARITH-EFFECT-CONST] constant folding answers what the run answers, and a fold that overflows is refused
+// [PROBE-EXPECT] run: true true true
+fn d(a, b) = try intDiv(a, b) ?: 0
+fn r(a, b) = try a % b ?: 0
+print("${intDiv(-7, 2) == d(-7, 2)} ${-7 % 3 == r(-7, 3)} ${-9223372036854775808 % -1 == r(-9223372036854775808, -1)}")

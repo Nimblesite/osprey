@@ -1,0 +1,8 @@
+// [BLOCK-USE-REJECT]
+// [PROBE-EXPECT] reject: use
+fn outer(k) = k()
+fn f() = {
+    use <- outer
+    3
+}
+print("${f()}")

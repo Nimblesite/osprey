@@ -1,20 +1,10 @@
 /- [IR-LEAN-RUNTIME] The Osprey C runtime as the proofs see it: allocation,
    reference counts, persistent lists and builders. RuntimeTable.lean holds every
    entry point here to the runtime that ships ([IR-LEAN-DIFFERENTIAL]). -/
-import LlvmSubset.Arithmetic
+import LlvmSubset.Addresses
+import LlvmSubset.InPlace
 import LlvmSubset.Reuse
 namespace LlvmSubset
-
-abbrev Env := List (Nat × Val)
-
-/-- `env.lookup id`, asking `Nat.beq` directly. The kernel answers that on
-    two numerals in one step; `==` reaches it through `Nat.decEq`, a proof
-    carried per comparison ([IR-LEAN-FORCE]). -/
-def lookupReg (id : Nat) : Env → Option Val
-  | [] => none
-  | cell :: rest => match Nat.beq id cell.1 with
-    | true => some cell.2
-    | false => lookupReg id rest
 
 /-- Structural `n / 2` for small masks (`n ≤ 64`), avoiding `Nat.div`/`Acc.rec`
     in Osprey's proof kernel ([IR-LEAN-FORCE]). -/
@@ -123,6 +113,7 @@ def childrenOf (mem : Mem) (blk : Blk) : Except Fault (List Val) :=
   | .builder elems managed => .ok (if managed then elems else [])
   | .str _ => .ok []
   | .global => .ok []
+  | .placed _ => .error .unsupported
   | .raw =>
     if Nat.beq blk.layout 0 then .ok []
     else if Nat.beq blk.layout 2 then listHdrChildren mem blk true
@@ -319,28 +310,11 @@ def storeAtList (b off sz : Nat) (v : Val) (blk : Blk) (elems : List Val) : M Un
     else fault .movedFrom
   else fault .outOfBounds
 
-/-- [IR-LEAN-GLOBALS] The allocation behind the address of a module global, and the offset into it. `ir_lean`
-    numbers the globals of a module from 1 and puts them 65536 bytes apart. A state that holds global `g` holds it
-    as allocation `g - 1`, of the kind `Obj.global`, so two globals are never one allocation and nothing else
-    answers to a number. A number that names no such allocation is no address. -/
-def globalAt (mem : Mem) : Int → Option (Nat × Nat)
-  | .ofNat n => forceNat (quotientAt 56 n 65536) fun g =>
-    match g with
-    | 0 => none
-    | b + 1 =>
-      match getBlk mem b with
-      | some blk =>
-        match blk.obj with
-        | .global => some (b, n - (b + 1) * 65536)
-        | _ => none
-      | none => none
-  | .negSucc _ => none
-
 def storeInto (ty : Ty) (v : Val) (b off : Nat) : M Unit := do
   let blk ← liveBlk .useAfterFree b
   match blk.obj with
   | .list elems false false => storeAtList b off ty.size v blk elems
-  | .raw | .global => storeAtRaw b off ty.size v blk
+  | .raw | .global | .placed _ => storeAtRaw b off ty.size v blk
   | _ => fault .badPointer
 
 def storeAt (ty : Ty) (v : Val) : Val → M Unit
@@ -490,17 +464,22 @@ def grownRun (source : Nat) : M Nat := do
       else if Nat.blt elems.length blk.layout then blk.layout else nextRun blk.layout)
   | _ => pure 0
 
-/-- `osprey_list_append_take`: `osprey_list_append_of`, consuming its source. -/
+/-- `osprey_list_append_take`: `osprey_list_append_of`, consuming its source. A list with one owner is filled
+    in place and handed back; any other is copied into a new list, and the caller's reference released. -/
 def extListAppendTake (fuel : Nat) : List Val → M Val
   | [.int 0, v, .int managed] => do
     roomOrStop
     let b ← allocBlk true 0 0 [] (.list [v] (managed != 0) false)
     pure (.ptr b 0)
   | [.ptr source 0, v, .int managed] => do
-    let stored ← grownRun source
-    let grown ← appendTo source v (managed != 0) stored
-    releaseVal fuel (.ptr source 0)
-    pure grown
+    let fills ← fillsInPlace source (managed != 0)
+    match fills with
+    | true => fillInPlace source v
+    | false => do
+      let stored ← grownRun source
+      let grown ← appendTo source v (managed != 0) stored
+      releaseVal fuel (.ptr source 0)
+      pure grown
   | _ => fault .badArguments
 
 def extListLength : List Val → M Val

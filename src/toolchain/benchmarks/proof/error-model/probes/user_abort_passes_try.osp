@@ -1,0 +1,17 @@
+// [ARITH-CHECKED] `try` removes Arith and passes every other effect through
+// [PROBE-EXPECT] run: caught 7\nfault\ncaught 7
+effect Stop { control abort stop: fn(int) -> never }
+fn work(a, b) = try {
+    if a == 0 { perform Stop.stop(7) } else { intDiv(a, b) }
+} ?: -5
+fn run(a, b) = {
+    handle Stop { stop n => "caught ${n}" }
+    let v = work(a, b)
+    if v == -5 { "fault" } else { "${v}" }
+}
+fn nested() = {
+    handle Stop { stop n => "caught ${n}" }
+    let v = try (try { perform Stop.stop(7) } ?: 1) + 1 ?: 2
+    "${v}"
+}
+print("${run(0, 1)}\n${run(1, 0)}\n${nested()}")

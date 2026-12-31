@@ -1,6 +1,13 @@
 # [PROOF-GUARD] What ties each proof file to the code users run: `path | kind | evidence | runner`.
-# Nobody types in what a proof is. Every `proof` is explanatory until `make _test_proof_coverage` promotes its theorems, from zero, on
-# every run. scripts/proof/proof-guard.sh explains the lines and docs/specs/tooling/ProofGuard.md how to add a proof.
+# Nobody types in what a proof is. Every `proof` is explanatory until MutantKit passes its theorems and
+# two agents have signed them. scripts/proof/proof-guard.sh explains the lines.
+# Adding a proof [PROOF-GUARD-ADD]:
+# 1. State the theorem about the shipped code: the emitted module, or the Lean file a package is built from.
+# 2. Build and check it in a gate script, and let the gate refuse broken versions of the code.
+# 3. Add its line here, with the make target that runs the gate as its runner.
+# 4. Name that make target in a workflow, so that CI runs it.
+# 5. When it answers a line of owed.txt, add `name | proved | proof file` to evidence.txt.
+# 6. Run `make _ci-contracts` for the list and the documents, and the make target for the theorems. Then run MutantKit on the file.
 
 # Lean that ships: `osprey math` compiles these files into the packages, and the theorems about them.
 src/osprey/packages/math/src/AffineMap.lean | source | src/osprey/packages/math/tests/main.ospml |
@@ -14,6 +21,10 @@ src/toolchain/crates/osprey-codegen/src/c_struct/layout_math.lean | source | src
 src/toolchain/benchmarks/proof/tools/LayoutMathProofs.lean | proof | src/toolchain/crates/osprey-codegen/src/c_struct/layout_math.lean | _test_layout_proofs
 src/toolchain/crates/osprey-types/src/arithmetic/fold_math.lean | source | src/toolchain/crates/osprey-types/src/arithmetic.rs |
 src/toolchain/benchmarks/proof/tools/FoldMathProofs.lean | proof | src/toolchain/crates/osprey-types/src/arithmetic/fold_math.lean | _test_fold_proofs
+src/toolchain/crates/osprey-ast/src/modifier_rules.lean | source | src/toolchain/crates/osprey-ast/src/signature.rs |
+src/toolchain/benchmarks/proof/tools/ModifierRulesProofs.lean | proof | src/toolchain/crates/osprey-ast/src/modifier_rules.lean | _test_modifier_rules_proofs
+src/toolchain/crates/osprey-syntax/src/literal_math.lean | source | src/toolchain/crates/osprey-syntax/src/signed_int.rs |
+src/toolchain/benchmarks/proof/tools/LiteralMathProofs.lean | proof | src/toolchain/crates/osprey-syntax/src/literal_math.lean | _test_literal_proofs
 src/toolchain/crates/osprey-types/src/type_rules.lean | source | src/toolchain/crates/osprey-types/src/ty.rs |
 src/toolchain/crates/osprey-lean/src/sorted_map.lean | lemmas | sorted_map | _test_type_rules_proofs
 src/toolchain/benchmarks/proof/tools/TypeFacts.lean | lemmas | TypeFacts | _test_type_rules_proofs
@@ -21,6 +32,8 @@ src/toolchain/benchmarks/proof/tools/TypeRulesProofs.lean | proof | src/toolchai
 src/toolchain/crates/osprey-types/src/effect_rows/positivity.lean | source | src/toolchain/crates/osprey-types/src/effect_rows/positivity.rs |
 src/toolchain/benchmarks/proof/tools/PositivityFacts.lean | lemmas | PositivityFacts | _test_positivity_proofs
 src/toolchain/benchmarks/proof/tools/PositivityProofs.lean | proof | src/toolchain/crates/osprey-types/src/effect_rows/positivity.lean | _test_positivity_proofs
+src/toolchain/crates/osprey-types/src/effect_rows/bounded_rules.lean | source | src/toolchain/crates/osprey-types/src/effect_rows/bounded.rs |
+src/toolchain/benchmarks/proof/tools/BoundedRulesProofs.lean | proof | src/toolchain/crates/osprey-types/src/effect_rows/bounded_rules.lean | _test_bounded_rules_proofs
 src/toolchain/compiler/runtime/list_rules.lean | source | src/toolchain/compiler/runtime/list_rules.h |
 src/toolchain/benchmarks/proof/tools/ListRulesProofs.lean | proof | src/toolchain/compiler/runtime/list_rules.lean | _test_list_rules_proofs
 scripts/proof/list-rules-agree/Table.lean | tool | prints what Lean computes for each list rule, for the generated C to contradict | _test_list_rules_proofs
@@ -76,12 +89,17 @@ src/toolchain/benchmarks/proof/tools/ScoreMathProofs.lean | proof | src/osprey/p
 src/toolchain/benchmarks/proof/tools/EmittedOwnership.lean | proof | scripts/proof/ir-lean.sh | _test_gate_ir-lean
 src/toolchain/benchmarks/proof/tools/EmittedOwnershipStrings.lean | proof | scripts/proof/ir-lean.sh | _test_gate_ir-lean
 src/toolchain/benchmarks/proof/tools/OwnershipRecord.lean | proof | scripts/proof/ir-lean.sh | _test_gate_ir-lean
-src/toolchain/benchmarks/proof/tools/EmittedArcCount.lean | proof | scripts/proof/arc-ir-lean.sh | _audit_arc-step
+src/toolchain/benchmarks/proof/tools/EmittedFiberLifetime.lean | proof | scripts/proof/ownership-runtime-ir-lean.sh | _test_gate_fiber-ir-lean
+src/toolchain/benchmarks/proof/tools/EmittedArcCount.lean | proof | scripts/proof/arc-ir-lean.sh | _test_gate_arc-ir-lean
 src/toolchain/benchmarks/proof/tools/EmittedArcRuntime.lean | proof | scripts/proof/arc-ir-lean.sh | _test_gate_arc-ir-lean
-src/toolchain/benchmarks/proof/tools/EmittedArcLiveCounters.lean | proof | scripts/proof/arc-ir-lean.sh | _audit_arc-counters
+scripts/proof/arc-breaks/Breaks.lean | tool | runs the compiled reference counting on ordinary inputs and prints which theorems the answers contradict | _test_gate_arc-ir-lean
+src/toolchain/benchmarks/proof/tools/EmittedArcLiveCounters.lean | proof | scripts/proof/arc-ir-lean.sh | _test_gate_arc-ir-lean
 src/toolchain/benchmarks/proof/tools/EmittedArcCodegen.lean | proof | scripts/proof/arc-codegen-ir-lean.sh | _test_gate_arc-codegen-ir-lean
 src/toolchain/benchmarks/proof/tools/EmittedArcCodegenStrings.lean | proof | scripts/proof/arc-codegen-ir-lean.sh | _test_gate_arc-codegen-ir-lean
 src/toolchain/benchmarks/proof/tools/EmittedOwnershipRuntime.lean | proof | scripts/proof/ownership-runtime-ir-lean.sh | _test_gate_ownership-runtime-ir-lean
+src/toolchain/benchmarks/proof/tools/EmittedOwnershipLives.lean | proof | scripts/proof/ownership-runtime-ir-lean.sh | _test_gate_ownership-runtime-ir-lean
+scripts/proof/fiber-breaks/Breaks.lean | tool | runs the compiled holder count on ordinary inputs and prints which theorems the answers contradict | _test_gate_fiber-ir-lean
+scripts/proof/ownership-breaks/Breaks.lean | tool | runs the compiled ownership runtime on ordinary inputs and prints which theorems the answers contradict | _test_gate_ownership-runtime-ir-lean
 src/toolchain/benchmarks/proof/tools/EmittedProcessStatus.lean | proof | scripts/proof/process-rules-ir-lean.sh | _test_gate_process-rules-ir-lean
 src/toolchain/benchmarks/proof/tools/EmittedProcessRules.lean | proof | scripts/proof/process-rules-ir-lean.sh | _test_gate_process-rules-ir-lean
 src/toolchain/benchmarks/proof/tools/EmittedHostRules.lean | proof | scripts/proof/host-rules-ir-lean.sh | _test_gate_host-rules-ir-lean
@@ -93,11 +111,11 @@ src/toolchain/benchmarks/proof/tools/EmittedSafetyChecks.lean | proof | scripts/
 src/toolchain/benchmarks/proof/tools/EmittedArithmeticExact.lean | proof | scripts/proof/safety-ir-lean.sh | _test_gate_safety-ir-lean
 src/toolchain/benchmarks/proof/tools/EmittedSafetySeen.lean | proof | scripts/proof/safety-ir-lean.sh | _test_gate_safety-ir-lean
 src/toolchain/benchmarks/proof/tools/EmittedTryFinallyChecks.lean | proof | scripts/proof/try-finally-ir-lean.sh | _test_gate_try-finally-ir-lean
-src/toolchain/benchmarks/proof/tools/EmittedTryFinallyGcChecks.lean | proof | scripts/proof/try-finally-ir-lean.sh | _audit_try-finally-gc
+src/toolchain/benchmarks/proof/tools/EmittedTryFinallyGcChecks.lean | proof | scripts/proof/try-finally-ir-lean.sh | _test_gate_try-finally-ir-lean
 src/toolchain/benchmarks/proof/tools/EmittedBoundsAndPhi.lean | proof | scripts/proof/bounds-phi-ir-lean.sh | _test_gate_bounds-phi-ir-lean
 src/toolchain/benchmarks/proof/tools/EmittedBoundedIntervals.lean | proof | scripts/proof/bounded-intervals-ir-lean.sh | _test_gate_bounded-intervals-ir-lean
 src/toolchain/benchmarks/proof/tools/EmittedDeadlineChecks.lean | proof | scripts/proof/deadline-ir-lean.sh | _test_gate_deadline-ir-lean
-src/toolchain/benchmarks/proof/tools/EmittedDeadlineGcChecks.lean | proof | scripts/proof/deadline-ir-lean.sh | _audit_deadline-gc
+src/toolchain/benchmarks/proof/tools/EmittedDeadlineGcChecks.lean | proof | scripts/proof/deadline-ir-lean.sh | _test_gate_deadline-ir-lean
 src/toolchain/benchmarks/proof/tools/EmittedLinuxDeadline.lean | proof | scripts/proof/deadline-release-ir-lean.sh | _test_gate_deadline-linux-ir-lean
 src/toolchain/benchmarks/proof/tools/EmittedWindowsDeadline.lean | proof | scripts/proof/deadline-release-ir-lean.sh | _test_gate_deadline-windows-ir-lean
 src/toolchain/benchmarks/proof/tools/EmittedTcoAndInline.lean | proof | scripts/proof/tco-inline-ir-lean.sh | _test_gate_tco-inline-ir-lean
@@ -112,12 +130,14 @@ src/toolchain/benchmarks/proof/tools/EmittedFlagPairsWasm.lean | proof | scripts
 src/toolchain/benchmarks/proof/tools/EmittedOperators.lean | proof | scripts/proof/operators-ir-lean.sh | _test_gate_operators-ir-lean
 src/toolchain/benchmarks/proof/tools/EmittedOperatorsWasm.lean | proof | scripts/proof/operators-ir-lean.sh | _test_gate_operators-wasm-ir-lean
 src/toolchain/benchmarks/proof/tools/EmittedAnyInside.lean | proof | scripts/proof/any-inside-ir-lean.sh | _test_gate_any-inside-ir-lean
+src/toolchain/benchmarks/proof/tools/EmittedResultEquality.lean | proof | scripts/proof/any-inside-ir-lean.sh | _test_gate_result-equality-ir-lean
 
 # A model whose answers are compared with the real thing: LLVM.
 src/toolchain/benchmarks/proof/tools/LlvmTable.lean | replays | scripts/proof/llvm-table.sh | _test_gate_llvm-table
 
 # The library every proof of emitted code runs on: the rules of LLVM, of memory and of the runtime calls.
 src/toolchain/benchmarks/proof/tools/LlvmSubset.lean | lemmas | LlvmSubset | _test_gate_llvm-table
+src/toolchain/benchmarks/proof/tools/LlvmSubset/Addresses.lean | lemmas | LlvmSubset.Addresses | _test_gate_llvm-table
 src/toolchain/benchmarks/proof/tools/LlvmSubset/Arithmetic.lean | lemmas | LlvmSubset.Arithmetic | _test_gate_llvm-table
 src/toolchain/benchmarks/proof/tools/LlvmSubset/Blocks.lean | lemmas | LlvmSubset.Blocks | _test_gate_llvm-table
 src/toolchain/benchmarks/proof/tools/LlvmSubset/Compute.lean | lemmas | LlvmSubset.Compute | _test_gate_llvm-table
@@ -125,6 +145,7 @@ src/toolchain/benchmarks/proof/tools/LlvmSubset/Counts.lean | lemmas | LlvmSubse
 src/toolchain/benchmarks/proof/tools/LlvmSubset/Exec.lean | lemmas | LlvmSubset.Exec | _test_gate_llvm-table
 src/toolchain/benchmarks/proof/tools/LlvmSubset/Float64.lean | lemmas | LlvmSubset.Float64 | _test_gate_llvm-table
 src/toolchain/benchmarks/proof/tools/LlvmSubset/Force.lean | lemmas | LlvmSubset.Force | _test_gate_llvm-table
+src/toolchain/benchmarks/proof/tools/LlvmSubset/InPlace.lean | lemmas | LlvmSubset.InPlace | _test_gate_llvm-table
 src/toolchain/benchmarks/proof/tools/LlvmSubset/Leaf.lean | lemmas | LlvmSubset.Leaf | _test_gate_llvm-table
 src/toolchain/benchmarks/proof/tools/LlvmSubset/Ledger.lean | lemmas | LlvmSubset.Ledger | _test_gate_llvm-table
 src/toolchain/benchmarks/proof/tools/LlvmSubset/Lifetime.lean | lemmas | LlvmSubset.Lifetime | _test_gate_llvm-table
@@ -132,6 +153,7 @@ src/toolchain/benchmarks/proof/tools/LlvmSubset/ListCursor.lean | lemmas | LlvmS
 src/toolchain/benchmarks/proof/tools/LlvmSubset/Memory.lean | lemmas | LlvmSubset.Memory | _test_gate_llvm-table
 src/toolchain/benchmarks/proof/tools/LlvmSubset/OwnedInsert.lean | lemmas | LlvmSubset.OwnedInsert | _test_gate_llvm-table
 src/toolchain/benchmarks/proof/tools/LlvmSubset/Operators.lean | lemmas | LlvmSubset.Operators | _test_gate_llvm-table
+src/toolchain/benchmarks/proof/tools/LlvmSubset/Placed.lean | lemmas | LlvmSubset.Placed | _test_gate_llvm-table
 src/toolchain/benchmarks/proof/tools/LlvmSubset/Reuse.lean | lemmas | LlvmSubset.Reuse | _test_gate_llvm-table
 src/toolchain/benchmarks/proof/tools/LlvmSubset/Runtime.lean | lemmas | LlvmSubset.Runtime | _test_gate_llvm-table
 src/toolchain/benchmarks/proof/tools/LlvmSubset/RuntimeLedger.lean | lemmas | LlvmSubset.RuntimeLedger | _test_gate_llvm-table
@@ -139,8 +161,17 @@ src/toolchain/benchmarks/proof/tools/LlvmSubset/Steps.lean | lemmas | LlvmSubset
 src/toolchain/benchmarks/proof/tools/LlvmSubset/StringRuntime.lean | lemmas | LlvmSubset.StringRuntime | _test_gate_llvm-table
 src/toolchain/benchmarks/proof/tools/LlvmSubset/Syntax.lean | lemmas | LlvmSubset.Syntax | _test_gate_llvm-table
 src/toolchain/benchmarks/proof/tools/LlvmSubset/Tactic.lean | lemmas | LlvmSubset.Tactic | _test_gate_llvm-table
+src/toolchain/benchmarks/proof/tools/LlvmSubset/Given.lean | lemmas | LlvmSubset.Given | _test_gate_llvm-table
 src/toolchain/benchmarks/proof/tools/LlvmSubset/Words.lean | lemmas | LlvmSubset.Words | _test_gate_llvm-table
 src/toolchain/benchmarks/proof/tools/OwnershipLedger.lean | lemmas | OwnershipLedger | _test_gate_llvm-table
+src/toolchain/benchmarks/proof/tools/EmittedArcHeap.lean | lemmas | EmittedArcHeap | _test_gate_arc-ir-lean
+src/toolchain/benchmarks/proof/tools/EmittedArcSteps.lean | lemmas | EmittedArcSteps | _test_gate_arc-ir-lean
+src/toolchain/benchmarks/proof/tools/EmittedFiberObject.lean | lemmas | EmittedFiberObject | _test_gate_fiber-ir-lean
+src/toolchain/benchmarks/proof/tools/EmittedOwnershipHeap.lean | lemmas | EmittedOwnershipHeap | _test_gate_ownership-runtime-ir-lean
+src/toolchain/benchmarks/proof/tools/EmittedOwnershipSteps.lean | lemmas | EmittedOwnershipSteps | _test_gate_ownership-runtime-ir-lean
+src/toolchain/benchmarks/proof/tools/TrackedHeap.lean | lemmas | TrackedHeap | _test_gate_arc-ir-lean
+src/toolchain/benchmarks/proof/tools/TrackedHeap/Steps.lean | lemmas | TrackedHeap.Steps | _test_gate_arc-ir-lean
+src/toolchain/benchmarks/proof/tools/TrackedHeap/Samples.lean | tool | ordinary inputs for the two compiled runtimes, on which their breaks are shown | _test_gate_arc-ir-lean
 src/toolchain/benchmarks/proof/tools/EmittedDeadlineHarness.lean | lemmas | EmittedDeadlineHarness | _test_gate_deadline-ir-lean
 src/toolchain/benchmarks/proof/tools/CompareStops.lean | lemmas | CompareStops | _test_gate_deadline-linux-ir-lean
 src/toolchain/benchmarks/proof/tools/FiberDeadline.lean | lemmas | FiberDeadline | _test_gate_deadline-linux-ir-lean
@@ -151,11 +182,8 @@ src/toolchain/benchmarks/proof/tools/WindowsDeadlineCalls.lean | lemmas | Window
 src/toolchain/benchmarks/proof/tools/WindowsDeadlineSteps.lean | lemmas | WindowsDeadlineSteps | _test_gate_deadline-windows-ir-lean
 
 # Programs written in Lean. They prove nothing.
-scripts/proof/proof-guard/Audit.lean | tool | the auditor itself | _test_tictactoe_proof
-scripts/proof/proof-guard/Sampling.lean | tool | the values that Breaks.lean and Holes.lean try | _test_tictactoe_proof
-scripts/proof/proof-guard/Useless.lean | tool | the useless copies of code that Breaks.lean tries | _test_tictactoe_proof
-scripts/proof/proof-guard/Breaks.lean | tool | looks for numbers that make a theorem false on broken code | _test_tictactoe_proof
-scripts/proof/proof-guard/Holes.lean | tool | looks for inputs that a theorem says nothing about | _test_tictactoe_proof
+scripts/proof/proof-guard/Compiles.lean | tool | refuses proof files that run code while Lean compiles them | _test_proof_guard
+scripts/proof/proof-guard/Stated.lean | tool | refuses a compiled module that is not its source's | _test_proof_guard
 src/toolchain/benchmarks/proof/tools/EffectFunction.lean | tool | what programs with effect functions answer, for the compiler to contradict | _test_gate_effect-function
 src/toolchain/benchmarks/proof/tools/EffectFunctionTable.lean | tool | writes programs with effect functions, for the compiler to run or refuse | _test_gate_effect-function
 src/toolchain/benchmarks/proof/tools/RuntimeTable.lean | tool | prints what the model of the C runtime answers, for the runtime to contradict | _test_gate_runtime-table
@@ -240,3 +268,14 @@ src/osprey/examples/proof/lean-core/tools/axiom_types.lean | fixture | src/ospre
 src/toolchain/benchmarks/proof/tools/TicTacToe.lean | fixture | scripts/proof/tictactoe.sh |
 src/toolchain/crates/osprey-math/tests/fixtures/Kernels.lean | fixture | src/toolchain/crates/osprey-math/tests/generate.rs |
 
+# [PROOF-GUARD-PLANTED] Fakes, planted on purpose: MutantKit has to refuse them on every run.
+scripts/proof/proof-guard/fakes/FakeAxiomProofs.lean | fixture | scripts/proof/source-breaks.sh |
+scripts/proof/proof-guard/fakes/FakeCopyProofs.lean | fixture | scripts/proof/source-breaks.sh |
+scripts/proof/proof-guard/fakes/FakeEmittedCopyProofs.lean | fixture | scripts/proof/source-breaks.sh |
+scripts/proof/proof-guard/fakes/FakeEmittedProofs.lean | fixture | scripts/proof/source-breaks.sh |
+scripts/proof/proof-guard/fakes/FakeHostProofs.lean | fixture | scripts/proof/source-breaks.sh |
+scripts/proof/proof-guard/fakes/FakeMirrorProofs.lean | fixture | scripts/proof/source-breaks.sh |
+scripts/proof/proof-guard/fakes/FakeSwappedProofs.lean | fixture | scripts/proof/source-breaks.sh |
+scripts/proof/proof-guard/fakes/forging/ForgingLib.lean | fixture | scripts/proof/source-breaks.sh |
+scripts/proof/proof-guard/fakes/forging/ForgingProofs.lean | fixture | scripts/proof/source-breaks.sh |
+scripts/proof/proof-guard/fakes/forging/fees.lean | fixture | scripts/proof/source-breaks.sh |

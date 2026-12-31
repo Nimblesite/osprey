@@ -128,3 +128,9 @@ runs:
         echo "compiler-path=$GITHUB_WORKSPACE/target/release/osprey" >> "$GITHUB_OUTPUT"
         echo "$GITHUB_WORKSPACE/target/release" >> "$GITHUB_PATH"
         target/release/osprey --version
+
+    # [FFI-LINK-OLDEST-GLIBC] The runner's C library is newer than many users have, so nothing else here would notice.
+    - name: What was built links on the oldest system it is for
+      if: inputs.build == 'true' && runner.os == 'Linux'
+      shell: bash
+      run: make _check_runtime_symbols

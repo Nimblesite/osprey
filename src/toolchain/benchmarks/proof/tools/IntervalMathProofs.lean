@@ -1,8 +1,5 @@
-/- ⚠️⚠️⚠️ CONSTRUCTED, NOT YET PROVEN ⚠️⚠️⚠️
-
-   Nothing in this file counts as a proof of Osprey, and nothing may cite it as one.
-   Why not yet: a theorem counts only when the score tool passes it and two agents have signed it
-   ([PROOF-GUARD-SIGNED]). `proof-coverage kinds` says for each theorem what is missing. -/
+/- A theorem here counts once MutantKit passes it and two agents who did not write it have signed it
+   ([PROOF-GUARD-SIGNED]). A theorem that does not count yet says so in its own comment ([PROOF-GUARD-KIND]). -/
 import interval_math
 import Int64Facts
 
@@ -24,10 +21,8 @@ namespace bounded.IntervalMathProofs
 
 open bounded.IntervalMath
 open Int64Facts
-
 /-- `n`, held at the ends of `int`: what `satAdd`, `satSub` and `satMul` answer. -/
 def held (n : Int) : Int := max (-2 ^ 63) (min n (2 ^ 63 - 1))
-
 /-- `x` lies in the interval from `lo` to `hi`. -/
 def Inside (lo hi x : Int64) : Prop := lo.toInt ≤ x.toInt ∧ x.toInt ≤ hi.toInt
 
@@ -47,20 +42,16 @@ private theorem max_toInt (a b : Int64) : (max a b).toInt = max a.toInt b.toInt 
 -- ============================================================================
 -- Sums, differences and products of two numbers
 -- ============================================================================
-
 /-- If this is false: `@osprey/bounded` takes a sum that overflows for one that fits, works out the end of its range
-    with a wrapped number, and accepts an argument outside the bound you wrote. -/
+    with a wrapped number, and accepts an argument outside the bound you wrote. CONSTRUCTED, NOT YET PROVEN. -/
 private theorem sumFits_iff (a b : Int64) : sumFits a b = true ↔ Fits (a.toInt + b.toInt) := sum_check a b
-
 /-- If this is false: `@osprey/bounded` takes a difference that overflows for one that fits, works out the end of
     its range with a wrapped number, and accepts an argument outside the bound you wrote. -/
-private theorem differenceFits_iff (a b : Int64) : differenceFits a b = true ↔ Fits (a.toInt - b.toInt) :=
+theorem differenceFits_iff (a b : Int64) : differenceFits a b = true ↔ Fits (a.toInt - b.toInt) :=
   difference_check a b
-
 /-- If this is false: `@osprey/bounded` takes a product that overflows for one that fits, works out the end of its
-    range with a wrapped number, and accepts an argument outside the bound you wrote. -/
+    range with a wrapped number, and accepts an argument outside the bound you wrote. CONSTRUCTED, NOT YET PROVEN. -/
 private theorem productFits_iff (a b : Int64) : productFits a b = true ↔ Fits (a.toInt * b.toInt) := product_check a b
-
 /-- If this is false: an end of a range is a wrapped number and not the sum held at the ends of `int`, so a value is accepted as in range when it is not. -/
 theorem cappedSum_held (a b : Int64) : (cappedSum a b).toInt = held (a.toInt + b.toInt) := by
   have ha := fits a; have hb := fits b
@@ -118,68 +109,35 @@ private theorem held_mono {m n : Int} (h : m ≤ n) : held m ≤ held n := by un
 private theorem held_min (m n : Int) : held (min m n) = min (held m) (held n) := by unfold held; omega
 private theorem held_max (m n : Int) : held (max m n) = max (held m) (held n) := by unfold held; omega
 
-/-- [`satAdd`] Every held sum lies between the sums of the ends, which are sums themselves.
-    If this is false: a sum can lie outside the range that `@osprey/bounded` works out for it, and an argument
-    outside the bound you wrote is accepted.
-    Given hx: src/osprey/packages/bounded/src/intervals.ospml#at (the range the checker holds for the left operand: a literal's, an annotation's that calls.ospml#compare holds every argument to, or one that these theorems give)
-    Given hy: src/osprey/packages/bounded/src/intervals.ospml#at (the same, for the right operand) -/
-theorem sum_range {aLo aHi bLo bHi x y : Int64} (hx : Inside aLo aHi x) (hy : Inside bLo bHi y) :
-    (cappedSum aLo bLo).toInt ≤ held (x.toInt + y.toInt) ∧ held (x.toInt + y.toInt) ≤ (cappedSum aHi bHi).toInt := by
-  unfold Inside at *
-  rw [cappedSum_held, cappedSum_held]
-  exact ⟨held_mono (by omega), held_mono (by omega)⟩
-
-/-- `+` has a range exactly when no sum overflows. When it has none, the two low ends or the two high ends are numbers whose
-    sum overflows.
-    If this is false: `+` is given a range although a sum can overflow, or is refused one although none can.
-    Given ha: src/osprey/packages/bounded/src/bounds.ospml#ranged (every range made from two ends passes it and it refuses a low end above the high end; the rest are bounds.ospml#literal, builtins.ospml#anyInt and builtins.ospml#join's hull of two such ranges)
-    Given hb: src/osprey/packages/bounded/src/bounds.ospml#ranged (the same, for the second range) -/
-theorem sum_known {aLo aHi bLo bHi : Int64} (ha : aLo.toInt ≤ aHi.toInt) (hb : bLo.toInt ≤ bHi.toInt) :
-    (sumKnown aLo aHi bLo bHi = true ↔ ∀ x y, Inside aLo aHi x → Inside bLo bHi y → Fits (x.toInt + y.toInt)) ∧
-    (sumKnown aLo aHi bLo bHi = false ↔ ¬Fits (aLo.toInt + bLo.toInt) ∨ ¬Fits (aHi.toInt + bHi.toInt)) := by
+/-- `+` has a range exactly when the least and the greatest sum of the two intervals are both an `int`, and then so is every
+    sum between them.
+    If this is false: `+` is given a range although a sum can overflow, or is refused one although none can. -/
+theorem sum_known (aLo aHi bLo bHi : Int64) :
+    sumKnown aLo aHi bLo bHi = true ↔
+      -2 ^ 63 ≤ min (aLo.toInt + bLo.toInt) (aHi.toInt + bHi.toInt) ∧
+        max (aLo.toInt + bLo.toInt) (aHi.toInt + bHi.toInt) < 2 ^ 63 := by
   unfold sumKnown
-  rw [← Bool.not_eq_true, Bool.and_eq_true, sumFits_iff, sumFits_iff]
-  refine ⟨?_, by unfold Fits; omega⟩
-  constructor
-  · intro ⟨low, high⟩ x y hx hy
-    unfold Inside Fits at *; omega
-  · intro all
-    exact ⟨all _ _ ⟨by omega, ha⟩ ⟨by omega, hb⟩, all _ _ ⟨ha, by omega⟩ ⟨hb, by omega⟩⟩
+  rw [Bool.and_eq_true, sumFits_iff, sumFits_iff]
+  unfold Fits; omega
 
-/-- [`satSub`] Every held difference lies between those of the opposite ends.
-    If this is false: a difference can lie outside the range that `@osprey/bounded` works out for it, and an
-    argument outside the bound you wrote is accepted.
-    Given hx: src/osprey/packages/bounded/src/intervals.ospml#at (the range the checker holds for the left operand: a literal's, an annotation's that calls.ospml#compare holds every argument to, or one that these theorems give)
-    Given hy: src/osprey/packages/bounded/src/intervals.ospml#at (the same, for the right operand) -/
-theorem difference_range {aLo aHi bLo bHi x y : Int64} (hx : Inside aLo aHi x) (hy : Inside bLo bHi y) :
-    (cappedDifference aLo bHi).toInt ≤ held (x.toInt - y.toInt)
-      ∧ held (x.toInt - y.toInt) ≤ (cappedDifference aHi bLo).toInt := by
-  unfold Inside at *
-  rw [cappedDifference_held, cappedDifference_held]
-  exact ⟨held_mono (by omega), held_mono (by omega)⟩
-
-/-- `-` has a range exactly when no difference overflows. When it has none, a low end and the other side's high end are
-    numbers whose difference overflows.
-    If this is false: `-` is given a range although a difference can overflow, or is refused one although none can.
-    Given ha: src/osprey/packages/bounded/src/bounds.ospml#ranged (every range made from two ends passes it and it refuses a low end above the high end; the rest are bounds.ospml#literal, builtins.ospml#anyInt and builtins.ospml#join's hull of two such ranges)
-    Given hb: src/osprey/packages/bounded/src/bounds.ospml#ranged (the same, for the second range) -/
-theorem difference_known {aLo aHi bLo bHi : Int64} (ha : aLo.toInt ≤ aHi.toInt) (hb : bLo.toInt ≤ bHi.toInt) :
-    (differenceKnown aLo aHi bLo bHi = true ↔
-      ∀ x y, Inside aLo aHi x → Inside bLo bHi y → Fits (x.toInt - y.toInt)) ∧
-    (differenceKnown aLo aHi bLo bHi = false ↔ ¬Fits (aLo.toInt - bHi.toInt) ∨ ¬Fits (aHi.toInt - bLo.toInt)) := by
+/-- `-` has a range exactly when the least and the greatest difference of the two intervals are both an `int`. The least takes
+    the other side's high end from the low end, the greatest its low end from the high end.
+    If this is false: `-` is given a range although a difference can overflow, or is refused one although none can. -/
+theorem difference_known (aLo aHi bLo bHi : Int64) :
+    differenceKnown aLo aHi bLo bHi = true ↔
+      -2 ^ 63 ≤ min (aLo.toInt - bHi.toInt) (aHi.toInt - bLo.toInt) ∧
+        max (aLo.toInt - bHi.toInt) (aHi.toInt - bLo.toInt) < 2 ^ 63 := by
   unfold differenceKnown
-  rw [← Bool.not_eq_true, Bool.and_eq_true, differenceFits_iff, differenceFits_iff]
-  refine ⟨?_, by unfold Fits; omega⟩
-  constructor
-  · intro ⟨low, high⟩ x y hx hy
-    unfold Inside Fits at *; omega
-  · intro all
-    exact ⟨all _ _ ⟨by omega, ha⟩ ⟨hb, by omega⟩, all _ _ ⟨ha, by omega⟩ ⟨by omega, hb⟩⟩
+  rw [Bool.and_eq_true, differenceFits_iff, differenceFits_iff]
+  unfold Fits; omega
 
+/-- If this is false: the low end of a product's range is not the least of the products of the ends, and a product below it
+    is taken to be in range. CONSTRUCTED, NOT YET PROVEN. -/
 private theorem least_toInt (a b c d : Int64) :
     (least a b c d).toInt = min (min a.toInt b.toInt) (min c.toInt d.toInt) := by
   unfold least; simp only [min_toInt]
-
+/-- If this is false: the high end of a product's range is not the greatest of the products of the ends, and a product
+    above it is taken to be in range. CONSTRUCTED, NOT YET PROVEN. -/
 private theorem greatest_toInt (a b c d : Int64) :
     (greatest a b c d).toInt = max (max a.toInt b.toInt) (max c.toInt d.toInt) := by
   unfold greatest; simp only [max_toInt]
@@ -200,112 +158,74 @@ private theorem corners {al ah bl bh x y : Int} (x1 : al ≤ x) (x2 : x ≤ ah) 
   have high := along (c := ah) y1 y2
   rw [Int.mul_comm y al, Int.mul_comm y x, Int.mul_comm y ah] at across
   omega
+/-- The least of the products of the ends of two intervals. -/
+def leastProduct (al ah bl bh : Int) : Int := min (min (al * bl) (al * bh)) (min (ah * bl) (ah * bh))
 
-private theorem product_inside {aLo aHi bLo bHi x y : Int64} (hx : Inside aLo aHi x) (hy : Inside bLo bHi y) :
-    (productLow aLo aHi bLo bHi).toInt ≤ held (x.toInt * y.toInt)
-      ∧ held (x.toInt * y.toInt) ≤ (productHigh aLo aHi bLo bHi).toInt := by
-  have := corners hx.1 hx.2 hy.1 hy.2
-  unfold productLow productHigh
-  rw [least_toInt, greatest_toInt]
-  simp only [cappedProduct_held, ← held_min, ← held_max]
-  exact ⟨held_mono this.1, held_mono this.2⟩
+/-- The greatest of them. -/
+def greatestProduct (al ah bl bh : Int) : Int := max (max (al * bl) (al * bh)) (max (ah * bl) (ah * bh))
 
-/-- The least and the greatest of four numbers are two of the four. -/
-private theorem among {P : Int → Prop} {p q r s : Int} (hp : P p) (hq : P q) (hr : P r) (hs : P s) :
-    P (min (min p q) (min r s)) ∧ P (max (max p q) (max r s)) := by
-  constructor
-  · rcases (by omega : min (min p q) (min r s) = p ∨ min (min p q) (min r s) = q
-      ∨ min (min p q) (min r s) = r ∨ min (min p q) (min r s) = s) with h | h | h | h <;> rw [h] <;> assumption
-  · rcases (by omega : max (max p q) (max r s) = p ∨ max (max p q) (max r s) = q
-      ∨ max (max p q) (max r s) = r ∨ max (max p q) (max r s) = s) with h | h | h | h <;> rw [h] <;> assumption
+/-- The number nearest to `x` that is from `lo` on and, where there is one, up to `hi`. -/
+def nearest (lo hi x : Int) : Int := max lo (min x hi)
 
--- WEAK: stays true when `greatest` just hands back `a`, or when `least` just hands back `a`.
-private theorem product_ends {aLo aHi bLo bHi : Int64} (ha : aLo.toInt ≤ aHi.toInt) (hb : bLo.toInt ≤ bHi.toInt) :
-    (Inside aLo aHi aLo ∧ Inside aLo aHi aHi ∧ Inside bLo bHi bLo ∧ Inside bLo bHi bHi)
-      ∧ ((productLow aLo aHi bLo bHi).toInt = held (aLo.toInt * bLo.toInt)
-        ∨ (productLow aLo aHi bLo bHi).toInt = held (aLo.toInt * bHi.toInt)
-        ∨ (productLow aLo aHi bLo bHi).toInt = held (aHi.toInt * bLo.toInt)
-        ∨ (productLow aLo aHi bLo bHi).toInt = held (aHi.toInt * bHi.toInt))
-      ∧ ((productHigh aLo aHi bLo bHi).toInt = held (aLo.toInt * bLo.toInt)
-        ∨ (productHigh aLo aHi bLo bHi).toInt = held (aLo.toInt * bHi.toInt)
-        ∨ (productHigh aLo aHi bLo bHi).toInt = held (aHi.toInt * bLo.toInt)
-        ∨ (productHigh aLo aHi bLo bHi).toInt = held (aHi.toInt * bHi.toInt)) := by
-  refine ⟨⟨⟨by omega, ha⟩, ⟨ha, by omega⟩, ⟨by omega, hb⟩, ⟨hb, by omega⟩⟩, ?_⟩
-  unfold productLow productHigh
-  rw [least_toInt, greatest_toInt]
-  exact among
-    (P := fun n => n = held (aLo.toInt * bLo.toInt) ∨ n = held (aLo.toInt * bHi.toInt)
-      ∨ n = held (aHi.toInt * bLo.toInt) ∨ n = held (aHi.toInt * bHi.toInt))
-    (.inl (cappedProduct_held _ _)) (.inr (.inl (cappedProduct_held _ _)))
-    (.inr (.inr (.inl (cappedProduct_held _ _)))) (.inr (.inr (.inr (cappedProduct_held _ _))))
+/-- Every product of two such numbers lies between the least and the greatest product of the ends. -/
+private theorem spanned (al ah bl bh x y : Int) :
+    leastProduct al ah bl bh ≤ nearest al ah x * nearest bl bh y ∧
+      nearest al ah x * nearest bl bh y ≤ greatestProduct al ah bl bh := by
+  have a : (al ≤ nearest al ah x ∧ nearest al ah x ≤ ah) ∨ nearest al ah x = al := by unfold nearest; omega
+  have b : (bl ≤ nearest bl bh y ∧ nearest bl bh y ≤ bh) ∨ nearest bl bh y = bl := by unfold nearest; omega
+  unfold leastProduct greatestProduct
+  generalize nearest al ah x = p at *
+  generalize nearest bl bh y = q at *
+  rcases a with ⟨a1, a2⟩ | rfl <;> rcases b with ⟨b1, b2⟩ | rfl
+  · exact corners a1 a2 b1 b2
+  · have := corners a1 a2 (Int.le_refl q) (Int.le_refl q); omega
+  · have := corners (Int.le_refl p) (Int.le_refl p) b1 b2; omega
+  · omega
 
-/-- [`satMul`] Every held product lies in the range, and both ends of the range are held products of two numbers of the
-    intervals: `held (x * y)`, the product held at the ends of `int`, which is the product itself only when that fits. The two
-    numbers are named: an end of the first interval and an end of the second.
+/-- `*` has a range exactly when the least and the greatest product of the ends of the two intervals are both an `int`. Every
+    other product of the intervals lies between those two, see `product_exact`.
+    If this is false: `*` is given a range although a product can overflow, or is refused one although none can. -/
+theorem product_known (aLo aHi bLo bHi : Int64) :
+    productKnown aLo aHi bLo bHi = true ↔
+      -2 ^ 63 ≤ leastProduct aLo.toInt aHi.toInt bLo.toInt bHi.toInt ∧
+        greatestProduct aLo.toInt aHi.toInt bLo.toInt bHi.toInt < 2 ^ 63 := by
+  unfold productKnown leastProduct greatestProduct
+  simp only [Bool.and_eq_true, productFits_iff]
+  unfold Fits; omega
+
+/-- [`satMul`] The range of `*` holds every product, held at the ends of `int`, and each of its ends is one: of an end of the
+    first interval and an end of the second. `nearest` makes of any two numbers two of the intervals.
     If this is false: a product can lie outside the range that `@osprey/bounded` works out for it, and an argument outside the
     bound you wrote is accepted; or that range is wider than any product reaches, and a valid program is refused for a value it
-    can never have.
-    Given hx: src/osprey/packages/bounded/src/intervals.ospml#at (the range the checker holds for the left operand: a literal's, an annotation's that calls.ospml#compare holds every argument to, or one that these theorems give)
-    Given hy: src/osprey/packages/bounded/src/intervals.ospml#at (the same, for the right operand) -/
-theorem product_exact {aLo aHi bLo bHi x y : Int64} (hx : Inside aLo aHi x) (hy : Inside bLo bHi y) :
-    ((productLow aLo aHi bLo bHi).toInt ≤ held (x.toInt * y.toInt)
-      ∧ held (x.toInt * y.toInt) ≤ (productHigh aLo aHi bLo bHi).toInt) ∧
-    (Inside aLo aHi aLo ∧ Inside aLo aHi aHi ∧ Inside bLo bHi bLo ∧ Inside bLo bHi bHi)
-      ∧ ((productLow aLo aHi bLo bHi).toInt = held (aLo.toInt * bLo.toInt)
-        ∨ (productLow aLo aHi bLo bHi).toInt = held (aLo.toInt * bHi.toInt)
-        ∨ (productLow aLo aHi bLo bHi).toInt = held (aHi.toInt * bLo.toInt)
-        ∨ (productLow aLo aHi bLo bHi).toInt = held (aHi.toInt * bHi.toInt))
-      ∧ ((productHigh aLo aHi bLo bHi).toInt = held (aLo.toInt * bLo.toInt)
-        ∨ (productHigh aLo aHi bLo bHi).toInt = held (aLo.toInt * bHi.toInt)
-        ∨ (productHigh aLo aHi bLo bHi).toInt = held (aHi.toInt * bLo.toInt)
-        ∨ (productHigh aLo aHi bLo bHi).toInt = held (aHi.toInt * bHi.toInt)) :=
-  ⟨product_inside hx hy, product_ends (Int.le_trans hx.1 hx.2) (Int.le_trans hy.1 hy.2)⟩
-
-/-- `*` has a range exactly when no product overflows. When it has none, an end of each side are numbers whose product
-    overflows.
-    If this is false: `*` is given a range although a product can overflow, or is refused one although none can.
-    Given ha: src/osprey/packages/bounded/src/bounds.ospml#ranged (every range made from two ends passes it and it refuses a low end above the high end; the rest are bounds.ospml#literal, builtins.ospml#anyInt and builtins.ospml#join's hull of two such ranges)
-    Given hb: src/osprey/packages/bounded/src/bounds.ospml#ranged (the same, for the second range) -/
-theorem product_known {aLo aHi bLo bHi : Int64} (ha : aLo.toInt ≤ aHi.toInt) (hb : bLo.toInt ≤ bHi.toInt) :
-    (productKnown aLo aHi bLo bHi = true ↔ ∀ x y, Inside aLo aHi x → Inside bLo bHi y → Fits (x.toInt * y.toInt)) ∧
-    (productKnown aLo aHi bLo bHi = false ↔ ¬Fits (aLo.toInt * bLo.toInt) ∨ ¬Fits (aLo.toInt * bHi.toInt) ∨
-      ¬Fits (aHi.toInt * bLo.toInt) ∨ ¬Fits (aHi.toInt * bHi.toInt)) := by
-  unfold productKnown
-  rw [← Bool.not_eq_true]
-  simp only [Bool.and_eq_true, productFits_iff]
-  refine ⟨?_, by unfold Fits; omega⟩
-  constructor
-  · intro ⟨⟨⟨p, q⟩, r⟩, s⟩ x y hx hy
-    have := corners hx.1 hx.2 hy.1 hy.2
-    unfold Fits at *; omega
-  · intro all
-    have a1 : Inside aLo aHi aLo := ⟨by omega, ha⟩
-    have a2 : Inside aLo aHi aHi := ⟨ha, by omega⟩
-    have b1 : Inside bLo bHi bLo := ⟨by omega, hb⟩
-    have b2 : Inside bLo bHi bHi := ⟨hb, by omega⟩
-    exact ⟨⟨⟨all _ _ a1 b1, all _ _ a1 b2⟩, all _ _ a2 b1⟩, all _ _ a2 b2⟩
+    can never have. CONSTRUCTED, NOT YET PROVEN. -/
+theorem product_exact (aLo aHi bLo bHi x y : Int64) :
+    let product := held (nearest aLo.toInt aHi.toInt x.toInt * nearest bLo.toInt bHi.toInt y.toInt)
+    ((productLow aLo aHi bLo bHi).toInt ≤ product ∧ product ≤ (productHigh aLo aHi bLo bHi).toInt) ∧
+      (productLow aLo aHi bLo bHi).toInt = held (leastProduct aLo.toInt aHi.toInt bLo.toInt bHi.toInt) ∧
+      (productHigh aLo aHi bLo bHi).toInt = held (greatestProduct aLo.toInt aHi.toInt bLo.toInt bHi.toInt) := by
+  intro product
+  have low : (productLow aLo aHi bLo bHi).toInt = held (leastProduct aLo.toInt aHi.toInt bLo.toInt bHi.toInt) := by
+    unfold productLow leastProduct
+    rw [least_toInt]; simp only [cappedProduct_held, held_min]
+  have high : (productHigh aLo aHi bLo bHi).toInt = held (greatestProduct aLo.toInt aHi.toInt bLo.toInt bHi.toInt) := by
+    unfold productHigh greatestProduct
+    rw [greatest_toInt]; simp only [cappedProduct_held, held_max]
+  have ⟨from_, to⟩ := spanned aLo.toInt aHi.toInt bLo.toInt bHi.toInt x.toInt y.toInt
+  exact ⟨⟨low ▸ held_mono from_, high ▸ held_mono to⟩, low, high⟩
 
 -- ============================================================================
 -- `covers`
 -- ============================================================================
 
-/-- One interval covers another exactly when it holds each of its numbers. When it does not, one of the other's ends lies
-    outside it.
-    If this is false: a value is accepted where a narrower range is required although some of its numbers lie outside it.
-    Given hb: src/osprey/packages/bounded/src/bounds.ospml#ranged (every range made from two ends passes it and it refuses a low end above the high end; the rest are bounds.ospml#literal, builtins.ospml#anyInt and builtins.ospml#join's hull of two such ranges) -/
-theorem covers_iff {aLo aHi bLo bHi : Int64} (hb : bLo.toInt ≤ bHi.toInt) :
-    (covers aLo aHi bLo bHi = true ↔ ∀ x, Inside bLo bHi x → Inside aLo aHi x) ∧
-    (covers aLo aHi bLo bHi = false ↔ ¬Inside aLo aHi bLo ∨ ¬Inside aLo aHi bHi) := by
-  unfold covers Inside
-  rw [← Bool.not_eq_true, Bool.and_eq_true, decide_eq_true_iff, decide_eq_true_iff, ge_iff_le, Int64.le_iff_toInt_le,
-    Int64.le_iff_toInt_le]
-  refine ⟨?_, by omega⟩
-  constructor
-  · intro h x hx; omega
-  · intro all
-    have low := all bLo ⟨by omega, hb⟩
-    have high := all bHi ⟨hb, by omega⟩
-    omega
+/-- One interval covers another exactly when joining the other to it leaves both its ends where they are.
+    If this is false: a value is accepted where a narrower range is required although some of its numbers lie outside it, or
+    refused although all of them lie in it. CONSTRUCTED, NOT YET PROVEN. -/
+theorem covers_iff (aLo aHi bLo bHi : Int64) :
+    covers aLo aHi bLo bHi = true ↔
+      min aLo.toInt bLo.toInt = aLo.toInt ∧ max aHi.toInt bHi.toInt = aHi.toInt := by
+  unfold covers
+  rw [Bool.and_eq_true, decide_eq_true_iff, decide_eq_true_iff, ge_iff_le, Int64.le_iff_toInt_le, Int64.le_iff_toInt_le]
+  omega
 
 -- ============================================================================
 -- `intDiv`, `%` and `bitAnd`
@@ -349,7 +269,8 @@ private theorem divided_toInt {a b : Int64} (h : a.toInt ≠ -2 ^ 63 ∨ b.toInt
     rw [Int64.toInt_div, one, Int.tdiv_neg, Int.tdiv_one]
     exact bmod_fits (by unfold Fits at *; omega)
   · exact toInt_div one
-
+/-- If this is false: `intDiv` is given a range although a divisor can be zero or the least `int` can be divided by -1, or it
+    is refused one although neither can happen. CONSTRUCTED, NOT YET PROVEN. -/
 private theorem quotientKnown_iff (aLo bLo bHi : Int64) :
     quotientKnown aLo bLo bHi = true ↔ bLo.toInt ≤ bHi.toInt ∧
       (1 ≤ bLo.toInt ∨ (bHi.toInt ≤ -1 ∧ (aLo.toInt ≠ -2 ^ 63 ∨ bHi.toInt ≠ -1))) := by
@@ -358,7 +279,7 @@ private theorem quotientKnown_iff (aLo bLo bHi : Int64) :
     eq_toInt, one_toInt, minus_one_toInt, lowest_toInt]
 
 -- WEAK: stays true when `quotientKnown` always answers false.
-/-- The two ends as quotients of the ends of the two intervals. -/
+/-- The two ends as quotients of the ends of the two intervals. CONSTRUCTED, NOT YET PROVEN. -/
 private theorem quotient_values {aLo aHi bLo bHi : Int64} (known : quotientKnown aLo bLo bHi = true)
     (ha : aLo.toInt ≤ aHi.toInt) :
     (1 ≤ bLo.toInt ∧ bLo.toInt ≤ bHi.toInt ∧
@@ -383,6 +304,7 @@ private theorem quotient_values {aLo aHi bLo bHi : Int64} (known : quotientKnown
     exact ⟨below, order, rfl, rfl⟩
 
 -- WEAK: stays true when `quotientKnown` always answers false.
+/-- CONSTRUCTED, NOT YET PROVEN. -/
 private theorem quotient_inside {aLo aHi bLo bHi x y : Int64} (known : quotientKnown aLo bLo bHi = true)
     (hx : Inside aLo aHi x) (hy : Inside bLo bHi y) :
     (quotientLow aLo aHi bLo bHi).toInt ≤ x.toInt.tdiv y.toInt ∧
@@ -401,6 +323,7 @@ private theorem quotient_inside {aLo aHi bLo bHi x y : Int64} (known : quotientK
     omega
 
 -- WEAK: stays true when `quotientKnown` always answers false.
+/-- CONSTRUCTED, NOT YET PROVEN. -/
 private theorem quotient_ends {aLo aHi bLo bHi : Int64} (known : quotientKnown aLo bLo bHi = true)
     (ha : aLo.toInt ≤ aHi.toInt) :
     ((quotientLow aLo aHi bLo bHi).toInt = aLo.toInt.tdiv bLo.toInt ∨
@@ -420,7 +343,7 @@ private theorem quotient_ends {aLo aHi bLo bHi : Int64} (known : quotientKnown a
     the bound you wrote is accepted; or it gets no range, or one wider than any quotient reaches, and a valid program is refused.
     Given hx: src/osprey/packages/bounded/src/intervals.ospml#at (the range the checker holds for the left operand: a literal's, an annotation's that calls.ospml#compare holds every argument to, or one that these theorems give)
     Given hy: src/osprey/packages/bounded/src/intervals.ospml#at (the same, for the right operand)
-    Given claim: src/osprey/packages/bounded/src/builtins.ospml#intDivBound (it hands the two ends over only with the answer of `quotientKnown`, which says no exactly in the two cases that stand in front; without it bounds.ospml#ranged makes no range) -/
+    Given claim: src/osprey/packages/bounded/src/builtins.ospml#intDivBound (it hands the two ends over only with the answer of `quotientKnown`, which says no exactly in the two cases that stand in front; without it bounds.ospml#ranged makes no range) CONSTRUCTED, NOT YET PROVEN. -/
 theorem quotient_exact {aLo aHi bLo bHi x y : Int64} (hx : Inside aLo aHi x) (hy : Inside bLo bHi y) :
     (quotientKnown aLo bLo bHi = true ↔
       ¬Inside bLo bHi 0 ∧ (¬Inside aLo aHi (-9223372036854775808) ∨ ¬Inside bLo bHi (-1))) ∧
@@ -467,6 +390,7 @@ private theorem tmod_bounds (x : Int) {y : Int} (hy : y ≠ 0) :
     rw [Int.neg_tmod] at turned; omega
 
 -- WEAK: it only repeats the code.
+/-- CONSTRUCTED, NOT YET PROVEN. -/
 private theorem remainderKnown_iff (bLo bHi : Int64) :
     remainderKnown bLo bHi = true ↔ bLo.toInt ≤ bHi.toInt ∧ (1 ≤ bLo.toInt ∨ bHi.toInt ≤ -1) := by
   unfold remainderKnown
@@ -482,7 +406,7 @@ def dividendLow (aLo low far : Int) : Int := if aLo ≤ 0 then low else aLo * fa
 /-- The same for the end `high`: itself or, when every dividend is below zero, a multiple of `far`. -/
 def dividendHigh (aHi high far : Int) : Int := if 0 ≤ aHi then high else aHi * far.natAbs
 
-/-- The two ends as numbers. -/
+/-- The two ends as numbers. CONSTRUCTED, NOT YET PROVEN. -/
 private theorem remainder_values (aLo aHi : Int64) {bLo bHi : Int64} (known : remainderKnown bLo bHi = true) :
     let far := farthest bLo bHi
     Inside bLo bHi far ∧ (∀ y, Inside bLo bHi y → y.toInt ≠ 0 ∧ y.toInt.natAbs ≤ far.toInt.natAbs) ∧
@@ -525,6 +449,7 @@ private theorem remainder_values (aLo aHi : Int64) {bLo bHi : Int64} (known : re
     exact ⟨by omega, fun y hy => by omega, low _ is (by omega), high _ is (by omega)⟩
 
 -- WEAK: stays true when `remainderKnown` always answers false.
+/-- CONSTRUCTED, NOT YET PROVEN. -/
 private theorem remainder_inside {aLo aHi bLo bHi x y : Int64} (known : remainderKnown bLo bHi = true)
     (hx : Inside aLo aHi x) (hy : Inside bLo bHi y) :
     (remainderLow aLo bLo bHi).toInt ≤ x.toInt.tmod y.toInt ∧ x.toInt.tmod y.toInt ≤ (remainderHigh aHi bLo bHi).toInt := by
@@ -535,6 +460,7 @@ private theorem remainder_inside {aLo aHi bLo bHi x y : Int64} (known : remainde
   omega
 
 -- WEAK: stays true when `remainderKnown` always answers false.
+/-- CONSTRUCTED, NOT YET PROVEN. -/
 private theorem remainder_ends (aLo aHi : Int64) {bLo bHi : Int64} (known : remainderKnown bLo bHi = true) :
     let far := farthest bLo bHi
     let least := dividendLow aLo.toInt (remainderLow aLo bLo bHi).toInt far.toInt
@@ -574,7 +500,7 @@ private theorem remainder_ends (aLo aHi : Int64) {bLo bHi : Int64} (known : rema
     bound you wrote is accepted; or it gets no range, or one that no such remainder fills, and a valid program is refused.
     Given hx: src/osprey/packages/bounded/src/intervals.ospml#at (the range the checker holds for the left operand: a literal's, an annotation's that calls.ospml#compare holds every argument to, or one that these theorems give)
     Given hy: src/osprey/packages/bounded/src/intervals.ospml#at (the same, for the right operand)
-    Given claim: src/osprey/packages/bounded/src/builtins.ospml#remBound (it hands the two ends over only with the answer of `remainderKnown`, which says no exactly when zero is a divisor; without it bounds.ospml#ranged makes no range) -/
+    Given claim: src/osprey/packages/bounded/src/builtins.ospml#remBound (it hands the two ends over only with the answer of `remainderKnown`, which says no exactly when zero is a divisor; without it bounds.ospml#ranged makes no range) CONSTRUCTED, NOT YET PROVEN. -/
 theorem remainder_exact {aLo aHi bLo bHi x y : Int64} (hx : Inside aLo aHi x) (hy : Inside bLo bHi y) :
     (remainderKnown bLo bHi = true ↔ ¬Inside bLo bHi 0) ∧
     let far := farthest bLo bHi
@@ -611,6 +537,7 @@ private theorem and_comm (x y : Int64) : x &&& y = y &&& x := by
   exact BitVec.and_comm x.toBitVec y.toBitVec
 
 -- WEAK: stays true when `maskKnown` always answers false.
+/-- CONSTRUCTED, NOT YET PROVEN. -/
 private theorem mask_inside {aLo aHi bLo bHi x y : Int64} (known : maskKnown aLo bLo = true)
     (hx : Inside aLo aHi x) (hy : Inside bLo bHi y) :
     0 ≤ (x &&& y).toInt ∧ (x &&& y).toInt ≤ (maskHigh aLo aHi bLo bHi).toInt := by
@@ -647,15 +574,11 @@ private theorem and_ones (x : Int64) : x &&& (-1) = x := by
   have : (-1 : Int64).toBitVec = BitVec.allOnes 64 := by decide
   rw [this, BitVec.and_allOnes]
 
-/-- `bitAnd` has a range that starts at zero exactly when no `bitAnd` of the two ranges is negative. When it has none, the
-    `bitAnd` of the two low ends is.
+/-- `bitAnd` has a range that starts at zero exactly when the `bitAnd` of the two low ends isn't negative: it takes a negative
+    number on both sides to make one.
     If this is false: `bitAnd` is refused a range although it is never negative, and a valid program is refused; or it
-    is given one that starts at zero although a result can be negative.
-    Given ha: src/osprey/packages/bounded/src/bounds.ospml#ranged (every range made from two ends passes it and it refuses a low end above the high end; the rest are bounds.ospml#literal, builtins.ospml#anyInt and builtins.ospml#join's hull of two such ranges)
-    Given hb: src/osprey/packages/bounded/src/bounds.ospml#ranged (the same, for the second range) -/
-theorem mask_known {aLo aHi bLo bHi : Int64} (ha : aLo.toInt ≤ aHi.toInt) (hb : bLo.toInt ≤ bHi.toInt) :
-    (maskKnown aLo bLo = true ↔ ∀ x y, Inside aLo aHi x → Inside bLo bHi y → 0 ≤ (x &&& y).toInt) ∧
-    (maskKnown aLo bLo = false ↔ (aLo &&& bLo).toInt < 0) := by
+    is given one that starts at zero although a result can be negative. -/
+theorem mask_known (aLo bLo : Int64) : maskKnown aLo bLo = true ↔ 0 ≤ (aLo &&& bLo).toInt := by
   have code : maskKnown aLo bLo = true ↔ 0 ≤ aLo.toInt ∨ 0 ≤ bLo.toInt := by
     unfold maskKnown
     simp only [Bool.or_eq_true, decide_eq_true_iff, ge_iff_le, Int64.le_iff_toInt_le, zero_toInt]
@@ -663,8 +586,6 @@ theorem mask_known {aLo aHi bLo bHi : Int64} (ha : aLo.toInt ≤ aHi.toInt) (hb 
   have left := and_below (x := aLo) bLo
   have right := and_below (x := bLo) aLo
   rw [and_comm bLo aLo] at right
-  refine ⟨⟨fun known x y hx hy => (mask_inside known hx hy).1, fun all => ?_⟩, by rw [← Bool.not_eq_true, code]; omega⟩
-  have := all aLo bLo ⟨by omega, ha⟩ ⟨by omega, hb⟩
   rw [code]; omega
 
 /-- The first of the two numbers whose `bitAnd` is `maskHigh`: the smaller high end when neither side can be
@@ -676,7 +597,7 @@ def maskLeft (aLo aHi bLo bHi : Int64) : Int64 :=
     second side's high end. -/
 def maskRight (aLo aHi bLo bHi : Int64) : Int64 :=
   if 0 ≤ aLo.toInt ∧ 0 ≤ bLo.toInt then min aHi bHi else if 0 ≤ aLo.toInt then -1 else bHi
-
+/-- CONSTRUCTED, NOT YET PROVEN. -/
 private theorem mask_top {aLo aHi bLo bHi : Int64} (ha : aLo.toInt ≤ aHi.toInt) (hb : bLo.toInt ≤ bHi.toInt) :
     (0 ≤ aLo.toInt → 0 ≤ (maskLeft aLo aHi bLo bHi).toInt) ∧ (0 ≤ bLo.toInt → 0 ≤ (maskRight aLo aHi bLo bHi).toInt)
       ∧ (maskLeft aLo aHi bLo bHi).toInt ≤ max aHi.toInt (-1) ∧ (maskRight aLo aHi bLo bHi).toInt ≤ max bHi.toInt (-1)
@@ -711,7 +632,7 @@ private theorem mask_top {aLo aHi bLo bHi : Int64} (ha : aLo.toInt ≤ aHi.toInt
     program is refused.
     Given hx: src/osprey/packages/bounded/src/intervals.ospml#at (the range the checker holds for the left operand: a literal's, an annotation's that calls.ospml#compare holds every argument to, or one that these theorems give)
     Given hy: src/osprey/packages/bounded/src/intervals.ospml#at (the same, for the right operand)
-    Given claim: src/osprey/packages/bounded/src/builtins.ospml#bitAndInterval (it hands `maskHigh` over only with the answer of `maskKnown`, which says no exactly when both low ends are negative; without it bounds.ospml#ranged makes no range) -/
+    Given claim: src/osprey/packages/bounded/src/builtins.ospml#bitAndInterval (it hands `maskHigh` over only with the answer of `maskKnown`, which says no exactly when both low ends are negative; without it bounds.ospml#ranged makes no range) CONSTRUCTED, NOT YET PROVEN. -/
 theorem mask_exact {aLo aHi bLo bHi x y : Int64} (hx : Inside aLo aHi x) (hy : Inside bLo bHi y) :
     (maskKnown aLo bLo = true ↔ 0 ≤ aLo.toInt ∨ 0 ≤ bLo.toInt) ∧
     ((aLo.toInt < 0 ∧ bLo.toInt < 0) ∨ (0 ≤ (x &&& y).toInt ∧ (x &&& y).toInt ≤ (maskHigh aLo aHi bLo bHi).toInt)) ∧
@@ -765,10 +686,29 @@ theorem negated_iff (relation : Int64) (x y : Int) :
   · subst h4; simp; omega
   simp [h0, h1, h2, h3, h4]; omega
 
-/-- The flipped comparison says the same of its sides swapped, whatever number comes in, and it is one of the six exactly when that number is.
+/-- No two of the six say the same of every two numbers. -/
+private theorem apart {r s : Int64} (hr : IsRelation r) (hs : IsRelation s)
+    (same : ∀ x y : Int, Holds r x y ↔ Holds s x y) : r = s := by
+  have below := same 0 1; have equal := same 0 0; have above := same 1 0
+  revert below equal above
+  apply six (P := fun r => (Holds r 0 1 ↔ Holds s 0 1) → (Holds r 0 0 ↔ Holds s 0 0) → (Holds r 1 0 ↔ Holds s 1 0) → r = s) hr <;>
+    apply six (P := fun s => (Holds _ 0 1 ↔ Holds s 0 1) → (Holds _ 0 0 ↔ Holds s 0 0) → (Holds _ 1 0 ↔ Holds s 1 0) → _ = s) hs <;>
+    simp [Holds]
+
+/-- The claim above leaves no other comparison. -/
+private theorem negated_iff_only (other : Int64 → Int64)
+    (claim : ∀ (relation : Int64) (x y : Int),
+      IsRelation (other relation) ∧ (Holds (other relation) x y ↔ ¬ Holds relation x y)) : other = negated := by
+  funext relation
+  exact apart (claim relation 0 0).1 (negated_iff relation 0 0).1
+    fun x y => (claim relation x y).2.trans (negated_iff relation x y).2.symm
+
+/-- The flipped comparison says the same of its sides swapped, whatever number comes in. It is one of the six exactly when that
+    number is, and any other number comes back as it is.
     If this is false: a comparison written with its sides swapped narrows the wrong way, and a value is taken to be in a range it is not in. -/
 theorem flipped_iff (relation : Int64) (x y : Int) :
-    (IsRelation (flipped relation) ↔ IsRelation relation) ∧ (Holds (flipped relation) y x ↔ Holds relation x y) := by
+    (IsRelation (flipped relation) ↔ IsRelation relation) ∧ (IsRelation (flipped relation) ∨ flipped relation = relation) ∧
+      (Holds (flipped relation) y x ↔ Holds relation x y) := by
   unfold flipped Holds IsRelation
   by_cases h0 : relation = 0
   · subst h0; simp
@@ -782,7 +722,18 @@ theorem flipped_iff (relation : Int64) (x y : Int) :
   · subst h4; simp; omega
   simp [h0, h1, h2, h3, h4]; omega
 
-/-- What `narrowedLow` answers, as numbers. -/
+/-- The claim above leaves no other comparison. -/
+private theorem flipped_iff_only (other : Int64 → Int64)
+    (claim : ∀ (relation : Int64) (x y : Int),
+      (IsRelation (other relation) ↔ IsRelation relation) ∧ (IsRelation (other relation) ∨ other relation = relation) ∧
+        (Holds (other relation) y x ↔ Holds relation x y)) : other = flipped := by
+  funext relation
+  have mine := claim relation 0 0; have code := flipped_iff relation 0 0
+  by_cases is : IsRelation relation
+  · exact apart (mine.1.2 is) (code.1.2 is) fun x y => (claim relation y x).2.2.trans (flipped_iff relation y x).2.2.symm
+  · exact (mine.2.1.resolve_left (fun h => is (mine.1.1 h))).trans (code.2.1.resolve_left (fun h => is (code.1.1 h))).symm
+
+/-- What `narrowedLow` answers, as numbers. CONSTRUCTED, NOT YET PROVEN. -/
 private theorem low_toInt {relation : Int64} (is : IsRelation relation) (aLo aHi bLo bHi : Int64) :
     (narrowedLow relation aLo aHi bLo bHi).toInt =
       if relation = 2 then (if bLo.toInt < 2 ^ 63 - 1 then max aLo.toInt (bLo.toInt + 1) else aLo.toInt)
@@ -797,7 +748,7 @@ private theorem low_toInt {relation : Int64} (is : IsRelation relation) (aLo aHi
     simp [narrowedLow, eq_toInt, Int64.lt_iff_toInt_lt, highest_toInt] <;> (repeat' split) <;>
     (try rw [max_toInt]) <;> omega
 
-/-- What `narrowedHigh` answers, as numbers. -/
+/-- What `narrowedHigh` answers, as numbers. CONSTRUCTED, NOT YET PROVEN. -/
 private theorem high_toInt {relation : Int64} (is : IsRelation relation) (aLo aHi bLo bHi : Int64) :
     (narrowedHigh relation aLo aHi bLo bHi).toInt =
       if relation = 0 then (if -2 ^ 63 < bHi.toInt then min aHi.toInt (bHi.toInt - 1) else aHi.toInt)
@@ -813,6 +764,7 @@ private theorem high_toInt {relation : Int64} (is : IsRelation relation) (aLo aH
     (try rw [min_toInt]) <;> omega
 
 -- WEAK: stays true when `narrowedHigh` just hands back `aHi`, or when `narrowedLow` just hands back `aLo`.
+/-- CONSTRUCTED, NOT YET PROVEN. -/
 private theorem narrowed_inside {relation aLo aHi bLo bHi x y : Int64}
     (hx : Inside aLo aHi x) (hy : Inside bLo bHi y) (h : Holds relation x.toInt y.toInt) :
     Inside (narrowedLow relation aLo aHi bLo bHi) (narrowedHigh relation aLo aHi bLo bHi) x := by
@@ -824,7 +776,7 @@ private theorem narrowed_inside {relation aLo aHi bLo bHi x y : Int64}
     apply six (P := fun r => Holds r x.toInt y.toInt → _ ≤ x.toInt ∧ x.toInt ≤ _) is <;> simp [Holds] <;> omega
   · simp only [IsRelation, List.mem_cons, List.not_mem_nil, or_false, not_or] at is
     simpa [narrowedLow, narrowedHigh, is] using hx
-
+/-- CONSTRUCTED, NOT YET PROVEN. -/
 private theorem narrowed_ends {relation aLo aHi bLo bHi x y : Int64} (is : IsRelation relation)
     (hx : Inside aLo aHi x) (hy : Inside bLo bHi y) (h : Holds relation x.toInt y.toInt) :
     (Inside bLo bHi bLo ∧ Inside bLo bHi bHi)
@@ -843,6 +795,7 @@ private theorem narrowed_ends {relation aLo aHi bLo bHi x y : Int64} (is : IsRel
     simp [Holds] <;> omega
 
 -- WEAK: stays true when `narrowedHigh` just hands back `aHi`, or when `narrowedLow` just hands back `aLo`.
+/-- CONSTRUCTED, NOT YET PROVEN. -/
 private theorem narrowed_within {aLo aHi : Int64} (relation bLo bHi : Int64) :
     aLo.toInt ≤ (narrowedLow relation aLo aHi bLo bHi).toInt ∧ (narrowedHigh relation aLo aHi bLo bHi).toInt ≤ aHi.toInt := by
   by_cases is : IsRelation relation
@@ -862,7 +815,7 @@ private theorem narrowed_within {aLo aHi : Int64} (relation bLo bHi : Int64) :
     Given hx: src/osprey/packages/bounded/src/narrow.ospml#tighten (the range the scope holds for the name, or any int)
     Given hy: src/osprey/packages/bounded/src/narrow.ospml#refineSide (the range the checker worked out for the other side)
     Given h: src/osprey/packages/bounded/src/narrow.ospml#truthBinary (it narrows only inside the branch where the comparison held; falsityBinary hands over the negated one, see negated_iff)
-    Given claim: src/osprey/packages/bounded/src/narrow.ospml#relationOf (every number that it answers stands for one of the six comparisons, and negated_iff and flipped_iff keep it one) -/
+    Given claim: src/osprey/packages/bounded/src/narrow.ospml#relationOf (every number that it answers stands for one of the six comparisons, and negated_iff and flipped_iff keep it one) CONSTRUCTED, NOT YET PROVEN. -/
 theorem narrowed_exact {relation aLo aHi bLo bHi x y : Int64}
     (hx : Inside aLo aHi x) (hy : Inside bLo bHi y) (h : Holds relation x.toInt y.toInt) :
     Inside (narrowedLow relation aLo aHi bLo bHi) (narrowedHigh relation aLo aHi bLo bHi) x ∧

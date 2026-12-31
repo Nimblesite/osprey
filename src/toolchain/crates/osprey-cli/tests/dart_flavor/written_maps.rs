@@ -1,6 +1,6 @@
 //! An empty map keeps the type written for it: what `putIfAbsent` and `update`
 //! answered printed as `<handle>` ([FLAVOR-DART-COLLECTION-WRITES]). The expected
-//! output is the Dart SDK's.
+//! output is Dart SDK 3.14.3's (`dart run`).
 use super::assert_flavored_output;
 
 const MAPS: &str = r"

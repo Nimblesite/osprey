@@ -10,10 +10,11 @@ name: Release
 #   main) -> `smoke`: installs or fetches each channel FROM ITS PUBLIC ENDPOINT and
 #   runs it. A channel counts as shipped only when its smoke test passes.
 #
-# Trigger rules: release ONLY on tag push v*; CI ONLY on PRs to main (ci.yml,
-# ci-windows.yml); a merge to main triggers nothing.
+# Trigger rules: release ONLY on a v* tag, pushed, or made by a manual start of
+# this workflow on main with the new tag [RELEASE-DISPATCH]; CI ONLY on PRs to
+# main (ci.yml, ci-windows.yml); a merge to main triggers nothing.
 #
-# Gates: `audit` scans the exact tag SHA and every publish depends on it;
+# Gates: `signed-off` refuses a commit that two agents haven't signed, or on whose code CI's job on the proofs is not green; `audit` scans the exact tag SHA and every publish depends on it;
 # `preflight` fails on a missing BREW_SCOOP_PAT, OPEN_VSX_PAT, AZURE_CLIENT_ID or
 # AZURE_TENANT_ID;
 # `release-complete` (if: always()) fails on any failed, cancelled or wrongly
@@ -35,6 +36,12 @@ name: Release
 on:
   push:
     tags: ['v*']
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: The new tag, such as v1.2.3, for the commit this run starts on
+        required: true
+        type: string
 
 permissions:
   contents: write
@@ -45,10 +52,68 @@ env:
   HOMEPAGE: https://ospreylang.dev
   DESCRIPTION: "Osprey — a functional language with algebraic effects, fibers, and compile-time safety"
   WASI_SDK_VERSION: "25"
+  WASI_SYSROOT_SHA256: d09c62c18efcddffe4b2fdd8c5830109cc8e36130cdbc9acdc0bd1b204c942bb
 
 jobs:
+  # [RELEASE-DISPATCH] A manual start on main tags its commit, then starts this workflow on the tag, where every other
+  # job runs exactly as it does for a tag that somebody pushes. scripts/ci/tag-release.py says how, and what it refuses.
+  tag:
+    name: Tag the commit and start its release
+    if: github.event_name == 'workflow_dispatch' && github.ref_type == 'branch'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      actions: write
+      checks: read
+      contents: write
+      pull-requests: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Install the released Osprey
+        run: bash scripts/ci/install-tools.sh released-osprey
+      - name: Check, tag and start
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ inputs.tag }}
+        run: |
+          osprey-release scripts/ci/tag-release.py --run --quiet | tee tagged.log
+          tail -1 tagged.log | grep -q ', 0 failed$'
+
+  # [RELEASE-SIGN-OFF] Two agents signed off the very commit that the tag names, or nothing is released: every
+  # other job needs this one, directly or through another. The signatures are comments on that commit.
+  signed-off:
+    name: Two agents signed this commit off
+    if: github.ref_type == 'tag'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      checks: read
+      contents: read
+      pull-requests: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Install the released Osprey
+        run: bash scripts/ci/install-tools.sh released-osprey
+      # [RELEASE-PROVEN] However the tag got there: no release while the check that MutantKit refuses fake proofs is red, or never ran.
+      - name: CI showed that fake proofs fail
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          RULE=proven osprey-release scripts/ci/tag-release.py --run --quiet | tee proven.log
+          tail -1 proven.log | grep -q ', 0 failed$'
+      - name: Read the signatures
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+        run: |
+          COMMIT="$(git rev-parse HEAD)" osprey-release scripts/ci/release-signed.py --run --quiet | tee signed.log
+          tail -1 signed.log | grep -q ', 0 failed$'
+
   audit:
     name: Dependency audit release gate
+    needs: signed-off
     uses: ./.github/workflows/ci-audit.yml
     permissions:
       contents: read
@@ -65,6 +130,7 @@ jobs:
   #   unclassified path  -> full release, fail-safe
   scope:
     name: Decide release scope
+    needs: signed-off
     uses: ./.github/workflows/release-change-detection.yml
     permissions:
       contents: read
@@ -76,6 +142,7 @@ jobs:
   # --------------------------------------------------------------------------
   version:
     name: Resolve version from tag
+    needs: signed-off
     runs-on: ubuntu-latest
     outputs:
       version: ${{ steps.v.outputs.version }}
@@ -232,8 +299,9 @@ jobs:
           set -euo pipefail
           sysroot="${RUNNER_TEMP}/wasi-sysroot-${WASI_SDK_VERSION}"
           if [ ! -d "$sysroot/lib/wasm32-wasip1" ]; then
-            curl -fsSL -o /tmp/wasi-sysroot.tar.gz \
-              "https://github.com/WebAssembly/wasi-sdk/releases/download/wasi-sdk-${WASI_SDK_VERSION}/wasi-sysroot-${WASI_SDK_VERSION}.0.tar.gz"
+            bash scripts/ci/fetch.sh /tmp/wasi-sysroot.tar.gz \
+              "https://github.com/WebAssembly/wasi-sdk/releases/download/wasi-sdk-${WASI_SDK_VERSION}/wasi-sysroot-${WASI_SDK_VERSION}.0.tar.gz" \
+              "$WASI_SYSROOT_SHA256"
             mkdir -p "$sysroot"
             tar -xzf /tmp/wasi-sysroot.tar.gz -C "$sysroot" --strip-components=1
           fi
@@ -249,8 +317,9 @@ jobs:
           sudo chown -R "$(id -u):$(id -g)" "$HOME/.cache/osprey-apt"
           sysroot="${RUNNER_TEMP}/wasi-sysroot-${WASI_SDK_VERSION}"
           if [ ! -d "$sysroot/lib/wasm32-wasip1" ]; then
-            curl -fsSL -o /tmp/wasi-sysroot.tar.gz \
-              "https://github.com/WebAssembly/wasi-sdk/releases/download/wasi-sdk-${WASI_SDK_VERSION}/wasi-sysroot-${WASI_SDK_VERSION}.0.tar.gz"
+            bash scripts/ci/fetch.sh /tmp/wasi-sysroot.tar.gz \
+              "https://github.com/WebAssembly/wasi-sdk/releases/download/wasi-sdk-${WASI_SDK_VERSION}/wasi-sysroot-${WASI_SDK_VERSION}.0.tar.gz" \
+              "$WASI_SYSROOT_SHA256"
             mkdir -p "$sysroot"
             tar -xzf /tmp/wasi-sysroot.tar.gz -C "$sysroot" --strip-components=1
           fi
@@ -417,6 +486,7 @@ jobs:
   # before anything is built, and with the command that fixes it.
   preflight:
     name: Verify publish credentials
+    needs: signed-off
     runs-on: ubuntu-latest
     environment: release
     timeout-minutes: 5
@@ -780,7 +850,7 @@ jobs:
     # whose commit SHA was already deployed earlier (hit on v0.42.0), whereas
     # workflow_dispatch always updates the served site.
     needs: [scope, audit, github-release]
-    if: ${{ always() && needs.scope.outputs.website == 'true' && !contains(github.ref_name, '-') && needs.audit.result == 'success' && (needs.github-release.result == 'success' || needs.github-release.result == 'skipped') }}
+    if: ${{ github.ref_type == 'tag' && always() && needs.scope.outputs.website == 'true' && !contains(github.ref_name, '-') && needs.audit.result == 'success' && (needs.github-release.result == 'success' || needs.github-release.result == 'skipped') }}
     runs-on: ubuntu-latest
     timeout-minutes: 40
     permissions:
@@ -823,7 +893,7 @@ jobs:
   smoke:
     name: Smoke every channel
     needs: [scope, version, brew, scoop, publish-marketplace, publish-openvsx, deploy-site, packages]
-    if: ${{ always() && needs.scope.outputs.full == 'true' && !contains(github.ref_name, '-') }}
+    if: ${{ github.ref_type == 'tag' && always() && needs.scope.outputs.full == 'true' && !contains(github.ref_name, '-') }}
     uses: ./.github/workflows/release-smoke.yml
     permissions:
       contents: read
@@ -834,6 +904,7 @@ jobs:
   release-complete:
     name: Release complete
     needs:
+      - signed-off
       - audit
       - scope
       - version
@@ -849,7 +920,7 @@ jobs:
       - publish-marketplace
       - publish-openvsx
       - deploy-site
-    if: always()
+    if: always() && github.ref_type == 'tag'
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
@@ -878,7 +949,7 @@ jobs:
             | "\(.key)(\(.value.result))"' <<< "$RESULTS" | tr '\n' ' ')
 
           # These have no `if:` at all, so a skip means the run itself is broken.
-          required="scope version preflight audit"
+          required="signed-off scope version preflight audit"
           [ "$WANT_BUILD" != "true" ] || required="$required build"
           [ "$WANT_VSIX" != "true" ] || required="$required vsix publish-marketplace publish-openvsx"
           [ "$WANT_FULL" != "true" ] || required="$required github-release brew scoop"

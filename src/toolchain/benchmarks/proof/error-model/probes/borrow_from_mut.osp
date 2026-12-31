@@ -1,0 +1,17 @@
+// [MEM-OWNERSHIP-STATIC-BORROWS] a `mut` can be replaced while a borrower still reads it, so nothing borrows from one
+// [PROBE-EXPECT] run: first 1, second 1
+// [PROBE-EXPECT-OWNERSHIP] reject: needs a second owner
+effect Swap { swap: fn(int) -> int }
+fn swapped(n) = {
+    mut text = "first ${n}"
+    handle Swap {
+        swap k => {
+            text = "second ${k}"
+            k
+        }
+    }
+    let kept = text
+    let _ = perform Swap.swap(n)
+    "${kept}, ${text}"
+}
+print(swapped(1))

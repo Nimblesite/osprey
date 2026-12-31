@@ -16,6 +16,7 @@
 // read of the same count resumes rather than losing part of a frame.
 
 #include "http_shared.h"
+#include "io_error.h"
 #include "memory_hooks.h"
 #include "socket_safety.h"
 #include "tls_io.h"
@@ -121,36 +122,50 @@ static void tls_release(TlsSession *session) {
 // handle >= 1, or a negative reason: -1 bad argument, -2 unresolvable host,
 // -3 no socket, -4 connect refused or timed out, -5 no session slot,
 // -6 TLS context unavailable, -7 handshake failed.
-int64_t osprey_tls_connect(char *host, int64_t port, int64_t timeout_ms) {
-  int fd = tcp_dial(host, port, timeout_ms);
-  if (fd < 0) {
-    return fd;
-  }
-  pthread_mutex_lock(&tls_mutex);
-  int64_t slot = tls_free_slot();
-  if (slot < 0) {
-    pthread_mutex_unlock(&tls_mutex);
-    close_fd(fd);
-    return -5;
-  }
-  TlsSession *session = &tls_sessions[slot];
+static int64_t tls_shake(TlsSession *session, int fd) {
   memset(session, 0, sizeof *session);
   session->fd = fd;
   session->ctx = tls_context();
   session->ssl = session->ctx ? SSL_new(session->ctx) : NULL;
   if (!session->ssl) {
     tls_release(session);
-    pthread_mutex_unlock(&tls_mutex);
     return -6;
   }
   SSL_set_fd(session->ssl, fd);
   if (SSL_connect(session->ssl) != 1) {
     tls_release(session);
-    pthread_mutex_unlock(&tls_mutex);
     return -7;
   }
+  return 0;
+}
+
+static int64_t tls_connect(char *host, int64_t port, int64_t timeout_ms) {
+  int fd = tcp_dial(host, port, timeout_ms);
+  if (fd < 0) {
+    return fd;
+  }
+  pthread_mutex_lock(&tls_mutex);
+  int64_t slot = tls_free_slot();
+  int64_t shaken = slot < 0 ? -5 : tls_shake(&tls_sessions[slot], fd);
   pthread_mutex_unlock(&tls_mutex);
-  return slot + 1;
+  if (slot < 0) {
+    close_fd(fd);
+  }
+  return shaken < 0 ? shaken : slot + 1;
+}
+
+static const char *const TLS_CONNECT_REASONS[] = {
+    "bad host, port or timeout",
+    "host does not resolve",
+    "no socket",
+    "connection refused or timed out",
+    "too many sessions",
+    "TLS unavailable",
+    "TLS handshake failed",
+};
+
+int64_t osprey_tls_connect(char *host, int64_t port, int64_t timeout_ms) {
+  return OSP_IO_STATUS("tlsConnect", host, TLS_CONNECT_REASONS, tls_connect(host, port, timeout_ms));
 }
 
 // The bytes a hex text spells, or NULL for odd length or a non-hex character.
@@ -203,7 +218,7 @@ static int64_t ssl_write_all(SSL *ssl, const unsigned char *bytes, size_t length
 
 // osprey_tls_send_hex writes the bytes `hex` spells. Returns 0, or -1 for an
 // unknown handle, -2 for text that is not hex, -3 when the write failed.
-int64_t osprey_tls_send_hex(int64_t handle, char *hex) {
+static int64_t tls_send_hex(int64_t handle, char *hex) {
   pthread_mutex_lock(&tls_mutex);
   TlsSession *session = tls_session(handle);
   if (!session || !hex) {
@@ -221,6 +236,16 @@ int64_t osprey_tls_send_hex(int64_t handle, char *hex) {
   free(bytes);
   pthread_mutex_unlock(&tls_mutex);
   return result;
+}
+
+static const char *const TLS_SEND_HEX_REASONS[] = {
+    "no session with that handle",
+    "the text is not hex",
+    "the write failed",
+};
+
+int64_t osprey_tls_send_hex(int64_t handle, char *hex) {
+  return OSP_IO_STATUS("tlsSendHex", "handle", TLS_SEND_HEX_REASONS, tls_send_hex(handle, hex));
 }
 
 // Makes room for `count` pending bytes; a new count discards an old partial.
@@ -269,33 +294,47 @@ static int64_t fill_pending(TlsSession *session, int64_t count) {
   return TLS_OK;
 }
 
-// osprey_tls_recv_hex returns exactly `count` bytes as hex, or "" when they
-// did not all arrive within `timeout_ms`; `osprey_tls_status` then says why.
-// Bytes read before a timeout are kept for the next call with the same count.
-char *osprey_tls_recv_hex(int64_t handle, int64_t count, int64_t timeout_ms) {
-  pthread_mutex_lock(&tls_mutex);
-  TlsSession *session = tls_session(handle);
-  if (!session || count < 1 || count > TLS_MAX_READ || !pending_prepare(session, count)) {
-    if (session) {
-      session->status = TLS_FAILED;
-    }
-    pthread_mutex_unlock(&tls_mutex);
-    return bytes_hex((const unsigned char *)"", 0);
+static char *no_bytes(const char *reason) {
+  osp_io_error_text("tlsRecvHex", "handle", reason);
+  return NULL;
+}
+
+// By the outcome a read leaves behind, TLS_TIMEOUT first.
+static const char *const READ_REASONS[] = {"the bytes did not arrive in time", "the peer closed the connection",
+                                           "the read failed"};
+
+// The next `count` bytes as hex, or NULL and why. The caller holds tls_mutex.
+static char *read_hex(TlsSession *session, int64_t count, int64_t timeout_ms, const char **why) {
+  if (count < 1 || count > TLS_MAX_READ || !pending_prepare(session, count)) {
+    session->status = TLS_FAILED;
+    *why = "the byte count is not valid";
+    return NULL;
   }
   osp_socket_deadline(session->fd, timeout_ms > 0 ? timeout_ms : 10000);
   session->status = fill_pending(session, count);
-  bool whole = session->status == TLS_OK;
-  char *hex = bytes_hex(session->pending, whole ? (size_t)count : 0);
-  if (whole) {
-    session->pending_len = 0;
+  if (session->status != TLS_OK) {
+    *why = READ_REASONS[session->status - TLS_TIMEOUT];
+    return NULL;
   }
+  session->pending_len = 0;
+  return bytes_hex(session->pending, (size_t)count);
+}
+
+// osprey_tls_recv_hex returns exactly `count` bytes as hex, or NULL when they
+// did not all arrive within `timeout_ms`; `osprey_tls_status` then says why.
+// Bytes read before a timeout are kept for the next call with the same count.
+char *osprey_tls_recv_hex(int64_t handle, int64_t count, int64_t timeout_ms) {
+  const char *why = "no session with that handle";
+  pthread_mutex_lock(&tls_mutex);
+  TlsSession *session = tls_session(handle);
+  char *hex = session ? read_hex(session, count, timeout_ms, &why) : NULL;
   pthread_mutex_unlock(&tls_mutex);
-  return hex;
+  return hex ? hex : no_bytes(why);
 }
 
 // osprey_tls_status is the outcome of the last read or write on the session:
 // 0 ok, 1 timed out, 2 the peer closed, 3 failed; -1 for an unknown handle.
-int64_t osprey_tls_status(int64_t handle) {
+static int64_t tls_status(int64_t handle) {
   pthread_mutex_lock(&tls_mutex);
   TlsSession *session = tls_session(handle);
   int64_t status = session ? session->status : -1;
@@ -303,8 +342,16 @@ int64_t osprey_tls_status(int64_t handle) {
   return status;
 }
 
+static const char *const TLS_STATUS_REASONS[] = {
+    "no session with that handle",
+};
+
+int64_t osprey_tls_status(int64_t handle) {
+  return OSP_IO_STATUS("tlsStatus", "handle", TLS_STATUS_REASONS, tls_status(handle));
+}
+
 // osprey_tls_close ends the session and frees its slot. 0, or -1 if unknown.
-int64_t osprey_tls_close(int64_t handle) {
+static int64_t tls_close(int64_t handle) {
   pthread_mutex_lock(&tls_mutex);
   TlsSession *session = tls_session(handle);
   if (!session) {
@@ -316,28 +363,53 @@ int64_t osprey_tls_close(int64_t handle) {
   return 0;
 }
 
-// osprey_net_local_address is the address of the local interface that routes
-// to host:port (a UDP socket is connected, never sent on), as dotted text, or
-// "" when the host does not resolve. A server that must be reachable from a
-// particular device binds here.
-char *osprey_net_local_address(char *host, int64_t port) {
-  osprey_wsa_init();
-  struct sockaddr_in addr;
-  memset(&addr, 0, sizeof addr);
-  if (port < 1 || port > 65535 || osp_socket_resolve_ipv4(host, &addr.sin_addr) != OSP_RESOLVED) {
-    return bytes_hex((const unsigned char *)"", 0);
-  }
+static const char *const TLS_CLOSE_REASONS[] = {
+    "no session with that handle",
+};
+
+int64_t osprey_tls_close(int64_t handle) {
+  return OSP_IO_STATUS("tlsClose", "handle", TLS_CLOSE_REASONS, tls_close(handle));
+}
+
+static char *no_route(const char *host, const char *reason) {
+  osp_io_error_text("netLocalAddress", host, reason);
+  return NULL;
+}
+
+// The local address that a UDP socket gets when it is connected to `addr`, "" when
+// none routes there. Nothing is sent.
+static void routed_from(const struct sockaddr_in *addr, char text[INET_ADDRSTRLEN]) {
   int fd = socket(AF_INET, SOCK_DGRAM, 0);
-  addr.sin_family = AF_INET;
-  addr.sin_port = htons((uint16_t)port);
   struct sockaddr_in local;
   socklen_t local_len = sizeof local;
-  char text[INET_ADDRSTRLEN] = "";
-  if (fd >= 0 && connect(fd, (struct sockaddr *)&addr, sizeof addr) == 0 &&
+  text[0] = '\0';
+  if (fd >= 0 && connect(fd, (const struct sockaddr *)addr, sizeof *addr) == 0 &&
       getsockname(fd, (struct sockaddr *)&local, &local_len) == 0) {
-    inet_ntop(AF_INET, &local.sin_addr, text, sizeof text);
+    osp_inet_ntop(AF_INET, &local.sin_addr, text, INET_ADDRSTRLEN);
   }
   close_fd(fd);
+}
+
+// osprey_net_local_address is the address of the local interface that routes
+// to host:port, as dotted text, or NULL when none does. A server that must be
+// reachable from a particular device binds here.
+char *osprey_net_local_address(char *host, int64_t port) {
+  osprey_wsa_init();
+  if (port < 1 || port > 65535) {
+    return no_route(host, "the port is not valid");
+  }
+  struct sockaddr_in addr;
+  memset(&addr, 0, sizeof addr);
+  addr.sin_family = AF_INET;
+  addr.sin_port = htons((uint16_t)port);
+  if (osp_socket_resolve_ipv4(host, &addr.sin_addr) != OSP_RESOLVED) {
+    return no_route(host, "the host does not resolve");
+  }
+  char text[INET_ADDRSTRLEN];
+  routed_from(&addr, text);
+  if (!text[0]) {
+    return no_route(host, "no local address routes to the host");
+  }
   char *copy = osp_alloc_tagged((int64_t)strlen(text) + 1, 0);
   memcpy(copy, text, strlen(text) + 1);
   return copy;

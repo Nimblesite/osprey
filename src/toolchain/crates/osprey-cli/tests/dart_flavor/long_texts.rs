@@ -1,6 +1,6 @@
 //! `length` and `substring` over more than one stretch of a text
 //! ([FLAVOR-DART-STRINGS]): plain ones, and ones with other characters late. The
-//! expected output is the Dart SDK's.
+//! expected output is Dart SDK 3.14.3's (`dart run`).
 use super::assert_flavored_output;
 
 const LONG: &str = r"

@@ -1,0 +1,18 @@
+// Quantum teleportation: what happens to q[2] depends on two looks. Whatever they show, out[0] is 1 with the chance that U gave q[0].
+OPENQASM 2.0;
+include "qelib1.inc";
+qreg q[3];
+creg first[1];
+creg second[1];
+creg out[1];
+U(2*pi/3, pi/7, -pi/5) q[0];
+h q[1];
+cx q[1], q[2];
+barrier q;
+cx q[0], q[1];
+h q[0];
+measure q[0] -> first[0];
+measure q[1] -> second[0];
+if (first == 1) z q[2];
+if (second == 1) x q[2];
+measure q[2] -> out[0];

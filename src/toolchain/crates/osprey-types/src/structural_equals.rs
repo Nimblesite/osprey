@@ -1,7 +1,9 @@
 //! What `structuralEquals` may walk. The built-in compares two values by
 //! their contents, so its operand type must be one whose every part has a
-//! decided equality — a function, a runtime handle, `any` or `Result` anywhere
-//! inside it is a compile error. Implements [BUILTIN-STRUCTURAL-EQUALS]
+//! decided equality — a function, a runtime handle or `any` anywhere inside it
+//! is a compile error. A `Result<T, E>` is decided when `T` and `E` are: "both
+//! are `Success` with equal values or both are `Error` with equal errors".
+//! Implements [BUILTIN-STRUCTURAL-EQUALS]
 //! (docs/specs/runtime/0012-Built-InFunctions.md).
 //!
 //! The requirement is an obligation on the operand type, checked after
@@ -16,6 +18,15 @@ use std::collections::HashMap;
 const STRUCTURAL_EQUALS: &str = "structuralEquals";
 const KEY: &str = "structural structuralEquals";
 
+/// The types whose values are handles of the runtime.
+const HANDLES: [&str; 4] = [names::FIBER, names::CHANNEL, names::PTR, names::GPU_BUFFER];
+
+/// Whether the values of the type have equality, whatever is in them.
+fn has_equality(name: &str) -> bool {
+    let plain = matches!(name, names::STRING | names::BOOL | names::UNIT);
+    plain || crate::numeric::Numeric::of_name(name).is_some()
+}
+
 /// One hop on the path from the compared type to an undecided part, so the
 /// diagnostic can name the offending field, element or value.
 enum Part {
@@ -23,6 +34,8 @@ enum Part {
     Variant(String),
     Element,
     MapValue,
+    Success,
+    Failure,
 }
 
 /// A named field and its type — one row entry, shared by records and variants.
@@ -113,15 +126,14 @@ impl Checker {
         visited: &mut Vec<String>,
     ) -> Option<String> {
         match name {
-            names::STRING | names::BOOL | names::UNIT => None,
-            _ if crate::numeric::Numeric::of_name(name).is_some() => None,
+            _ if has_equality(name) => None,
             names::LIST => self.walk_one(args.first(), Part::Element, parts, visited),
             names::MAP => self.walk_one(args.get(1), Part::MapValue, parts, visited),
             names::ANY => Some("is `any`".to_string()),
-            names::RESULT => Some("is a `Result`".to_string()),
-            names::FIBER | names::CHANNEL | names::PTR | names::GPU_BUFFER => {
-                Some("is a runtime handle".to_string())
-            }
+            names::RESULT => self
+                .walk_one(args.first(), Part::Success, parts, visited)
+                .or_else(|| self.walk_one(args.get(1), Part::Failure, parts, visited)),
+            _ if HANDLES.contains(&name) => Some("is a runtime handle".to_string()),
             _ => self.undecided_nominal(name, args, parts, visited),
         }
     }
@@ -290,6 +302,8 @@ fn hop(part: &Part) -> String {
         Part::Variant(variant) => format!("the variant `{variant}`"),
         Part::Element => "a list element".to_string(),
         Part::MapValue => "a map value".to_string(),
+        Part::Success => "the success value".to_string(),
+        Part::Failure => "the error".to_string(),
     }
 }
 

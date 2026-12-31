@@ -1,0 +1,8 @@
+// [CONCURRENCY-SPAWN-AWAIT] awaiting twice gives the same value, separately owned; ownership refuses it (#988)
+// [PROBE-EXPECT] run: row-3 row-3
+// [PROBE-EXPECT-OWNERSHIP] reject: `await` gives its result away
+fn row(n) = "row-${n}"
+let t = spawn row(3)
+let a = await(t)
+let b = await(t)
+print("${a} ${b}")

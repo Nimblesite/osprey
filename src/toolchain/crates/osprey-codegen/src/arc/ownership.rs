@@ -102,6 +102,8 @@ pub enum Need {
     Given,
     /// A new version of a list or map is derived from it while it is still read.
     Versioned,
+    /// The fiber it handles gives its managed result to the one `await`.
+    Awaited,
 }
 
 impl Need {
@@ -116,6 +118,9 @@ impl Need {
             Need::Given => "it is given to a function that takes ownership of it",
             Need::Versioned => {
                 "a new version of the collection is derived from it while another owner keeps it"
+            }
+            Need::Awaited => {
+                "`await` gives its result away, and another owner of the fiber could await it again"
             }
         }
     }
@@ -238,19 +243,23 @@ impl OwnershipCheck {
         }
     }
 
-    /// The statement being lowered, kept when the new one has no position.
+    /// The statement being lowered, kept when the new one has no position or is
+    /// the prelude's: a reader finds only the program's own lines.
     pub(crate) fn at(&mut self, position: Option<Position>) {
-        self.position = position.or(self.position);
+        let written = position.filter(|at| !osprey_types::is_prelude_line(at.line));
+        self.position = written.or(self.position);
     }
 }
 
 /// The ledger is about to count a reference to `value`: record it, unless it
-/// is a fiber or channel handle. A handle is the one value a program may share
-/// under ownership: fibers exist to be awaited and channels to be shared, so
+/// is a handle a program may share under ownership, of a channel or of a fiber
+/// with a plain result: fibers exist to be awaited and channels to be shared, so
 /// the runtime counts a handle's sharers itself and the last one to free it
-/// ends it [MEM-OWNERSHIP-STATIC-HANDLES].
+/// ends it [MEM-OWNERSHIP-STATIC-HANDLES]. The handle of a fiber with a managed
+/// result has one owner like any value, or two of them could await it
+/// [MEM-OWNERSHIP-STATIC-FIBERS].
 pub(crate) fn second_owner_of(cg: &mut Codegen, value: &Value, name: Option<&str>, need: Need) {
-    if value.fiber_elem.is_none() {
+    if !value.shared_handle() {
         second_owner(cg, &value.operand, name, need);
     }
 }

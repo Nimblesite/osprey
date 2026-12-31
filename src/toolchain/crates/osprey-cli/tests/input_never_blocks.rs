@@ -238,7 +238,7 @@ mod suite_context {
         let spawned = spawnProcess("(printenv OSPREY_TEST_COMPILER; printenv OSPREY_TEST_MEMORY) > '" + fixture + "'", quiet)
         let finished = match spawned {
             Success { value } => {
-                let code = awaitProcess(value)
+                let code = awaitProcess(value) ?: -999
                 cleanupProcess(value)
                 code
             }

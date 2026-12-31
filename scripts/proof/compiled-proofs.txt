@@ -1,9 +1,9 @@
-# [PROOF-COVERAGE-OWN-CHECK] gate | Lean module | what is compiled | functions | proof files
+# [PROOF-GUARD-RELEASE] gate | Lean module | what is compiled | functions | proof files
 #
-# What the score tool compiles, translates, proves and breaks by itself (scripts/proof/compiled-proofs.sh). A line is a
+# Which compiled code each of these proofs is about. The gates read their functions here, and MutantKit's job will. A line is a
 # question and never evidence: it only says which proofs speak of which functions, and a wrong one proves nothing.
 # What is compiled is an object of the runtime archives, built by the release build's own command and nothing more, and
-# `windows` when clang compiles it for that, which adds nothing to the C runtime's score [PROOF-COVERAGE-RELEASE], or an
+# `windows` when clang compiles it for that, which adds nothing to the C runtime's score [PROOF-GUARD-RELEASE], or an
 # Osprey program with its memory backend, and `wasm32` when it is compiled for that. The functions are the names in that object, or the prefixes for `ir_lean`.
 ir-lean | Emitted | src/osprey/tests/regressions/ownership/single_owner.test.osp ownership | grow$mono growWhen$mono keep$mono relabel foe pairUp span elements lastUses paths pick wrapped literals errors find divide borrows takes detailed told verdict updates wide stores linkText heldText missing tagger joiner folded closures pickOne runWith returned nameWhen boxOf choose vetted verdictOf captures deepest reasonOf partsOfWholes partsOnOnePath __closure_fn_ osp.CursorMath.outside.i64 | EmittedOwnership OwnershipRecord EmittedOwnershipStrings
 arc-codegen-ir-lean | EmittedArcCodegenMod | src/osprey/tests/regressions/ownership/single_owner.test.osp arc | relabel foe pairUp span elements lastUses paths pick wrapped literals errors find divide borrows takes detailed told verdict updates wide stores linkText heldText missing tagger joiner folded closures pickOne runWith returned nameWhen boxOf grown gather choose vetted verdictOf captures deepest reasonOf partsOfWholes partsOnOnePath __closure_fn_ osp.CursorMath.outside.i64 | EmittedArcCodegen EmittedArcCodegenStrings
@@ -19,12 +19,14 @@ loop-records-ir-lean | EmittedLoopRecordsMod | src/osprey/examples/proof/safety/
 list-fusion-ir-lean | EmittedListFusionMod | src/osprey/examples/proof/safety/list_fusion.osp arc | sumFiltered sumMapped sumChain countFiltered tallyMapped main osp.CursorMath.outside.i64 | EmittedListFusion
 short-circuit-ir-lean | EmittedShortCircuitMod | src/osprey/examples/proof/safety/short_circuit.osp arc | allAbove anyAbove osp.seq.Triple sameTriple main osp.CursorMath.outside.i64 | EmittedShortCircuit
 any-inside-ir-lean | EmittedAnyInsideMod | src/osprey/examples/proof/safety/any_inside.osp arc | erased intOf besideErased written inUnion rightOf leftOf rightOfUnion readBack readLeft readRight readUnion readFlag failureInside failureOf intResult flagResult failedInt failedFlag anyFailure anyResult givenInt givenFlag givenText main | EmittedAnyInside
+result-equality-ir-lean | EmittedResultEqualityMod | src/osprey/examples/proof/safety/result_equality.osp arc | osp.seq.Result.int..string. osp.seq.Result.int..int. | EmittedResultEquality
 operators-ir-lean | EmittedOperatorsMod | src/osprey/examples/proof/safety/operators.osp arc | sameInt otherInt less atMost more atLeast sameBool otherBool both either opposite | EmittedOperators
 operators-wasm-ir-lean | EmittedOperatorsWasmMod | src/osprey/examples/proof/safety/operators.osp arc wasm32 | sameInt otherInt less atMost more atLeast sameBool otherBool both either opposite | EmittedOperatorsWasm
-arc-ir-lean | EmittedArc | bin/memory_arc.o | osp_retain osp_retain_body osp_mem_sole_owner tracked_drop arc_drop_hdr osp_mem_set_layout | EmittedArcRuntime
+fiber-ir-lean | EmittedRuntime | bin/fiber_runtime.o | held_init held_hold held_release | EmittedFiberLifetime
+arc-ir-lean | EmittedArc | bin/memory_arc.o | osp_retain osp_retain_body osp_mem_sole_owner tracked_drop osp_mem_set_layout arc_let_go arc_hold | EmittedArcRuntime
 arc-step | EmittedArcStep | bin/memory_arc.o | arc_let_go arc_hold | EmittedArcCount
 arc-counters | EmittedArcCounters | bin/memory_arc.o | arc_live_inc arc_live_dec | EmittedArcLiveCounters
-ownership-runtime-ir-lean | EmittedOwnRt | bin/memory_ownership.o | tracked_drop osp_retain own_take own_share_handle arc_request | EmittedOwnershipRuntime
+ownership-runtime-ir-lean | EmittedOwnRt | bin/memory_ownership.o | tracked_drop osp_retain osp_retain_body osp_ownership_share osp_mem_snapshot_hold arc_request | EmittedOwnershipRuntime EmittedOwnershipLives
 process-rules-ir-lean | EmittedProcessRt | bin/system_runtime.o | osp_process_handle_live osp_process_kill_outcome osp_process_record_freed osp_guard_replace osp_guard_has_room osp_process_exit_status osp_capture_status_outcome osp_capture_signal_outcome osp_stdio_mode_kind osp_capture_tail_more osp_tree_should_add osp_tree_freeze_more osp_process_reap_action | EmittedProcessStatus EmittedProcessRules
 host-rules-ir-lean | EmittedHostRt | bin/file_runtime.o | osp_path_absent_of osp_win_mode_bits osp_random_count_ok osp_path_absent | EmittedHostRules
 ffi-rules-ir-lean | EmittedFfiRt | bin/ffi_runtime.o | osp_ffi_index_ok osp_ffi_valid_span osp_ffi_address_ok | EmittedFfiRules

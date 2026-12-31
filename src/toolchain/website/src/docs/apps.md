@@ -1,12 +1,13 @@
 ---
 layout: page
 title: "Build applications with Osprey"
-description: "What runs on Osprey today: native apps on Mac, Windows, iPhone and Android with Osprey Native, the Vigil security app, the Perception music studio, web servers, AI models on the GPU and WebAssembly."
+description: "What runs on Osprey today: native apps on Mac, Windows, iPhone and Android with Osprey Native, the Vigil security app, the Perception music studio, a port of the Wonderous app, web servers, AI models on the GPU and WebAssembly."
 permalink: /docs/apps/
 tags: [applications, native, perception, vigil, packages, wasm]
 ---
 
 {% from "native-capture.njk" import capture %}
+{% from "mobile-gallery.njk" import gallery %}
 
 Build native apps for Mac, Windows, iPhone, Android and the web with **[Osprey Native](https://ospreynative.dev/)**: one Osprey app, drawn by each platform's own widgets. Every app below is written in Osprey and runs today. The film shows Talon Bank on web, Android and iPhone, Issue Inbox, Storage, Vigil, Metal scenes, Prism and the Proof Workbench, with Windows shots from the WinUI host.
 
@@ -27,6 +28,18 @@ Apps: Issue Inbox (iPhone and Android), Talon Bank (web, iPhone and Android), St
 
 **Start:** [Osprey Native guides](https://ospreynative.dev/) · [source](https://github.com/Nimblesite/osprey-native)
 
+## Wonderous: a Flutter framework app on Osprey
+
+[Flosprey](https://flosprey.dev/) is a port of the Flutter™ framework to Osprey's [Dart flavor](/docs/dart/). It runs our port of [Wonderous by gskinner](https://github.com/gskinnerTeam/flutter-wonderous-app): eight illustrated wonders with animated articles, a photo wall with hidden artifacts, a searchable museum collection and a global timeline, in English and Chinese. Osprey compiles the whole app to native code, with no Dart VM and no Flutter engine; [FerroUI](https://github.com/wieslawsoltes/FerroUI) draws the frames.
+
+{% videoPlayer "wonderous", true %}
+
+{{ gallery(wonderous.screenshots) }}
+
+The port is still in progress. Wonderous is MIT, © 2022 gskinner.com; gskinner did not make or endorse this port. Photography is from Unsplash and artwork from The Metropolitan Museum of Art's Open Access collection. Flutter and the related logo are trademarks of Google LLC. We are not endorsed by or affiliated with Google LLC.
+
+**Start:** [Flosprey](https://flosprey.dev/) · [Wonderous port source](https://github.com/Nimblesite/flosprey/tree/main/src/osprey/examples/flosprey_wonderous)
+
 ## Vigil: security investigation for Mac and iPhone
 
 Vigil reviews a Mac for signs of spyware: hidden startup paths in launch definitions, disabled macOS protections, and files that no longer match their recorded hashes. Every warning shows its evidence. The iPhone edition reviews reports imported from a Mac. The app's core, screens, rules and storage are Osprey on Osprey Native; Swift only draws the SwiftUI views. Vigil goes public soon.
@@ -46,7 +59,7 @@ Vigil reviews a Mac for signs of spyware: hidden startup paths in launch definit
 Osprey's HTTP and WebSocket servers run on fibers. Storage and the network sit behind effects, so a test swaps the real database for a fake one.
 
 - [Express on Osprey](/docs/tutorials/express-typescript/): Express applications in TypeScript flavor, compiled to a native binary.
-- Examples: [stateful HTTP](https://github.com/Nimblesite/osprey-examples/tree/main/src/osprey/examples/statefulhttp), [TUI API browser](https://github.com/Nimblesite/osprey-examples/tree/main/src/osprey/examples/tui) and [Talon Bank's server](https://github.com/Nimblesite/osprey-examples/tree/main/src/osprey/examples/talon/backend).
+- [Examples](/docs/examples/), with source: [Git CMS](https://github.com/Nimblesite/osprey-examples/tree/main/src/osprey/examples/cms), [Clean Architecture to-do](https://github.com/Nimblesite/osprey-examples/tree/main/src/osprey/examples/cleanarch_todo), [stateful HTTP](https://github.com/Nimblesite/osprey-examples/tree/main/src/osprey/examples/statefulhttp), [TUI API browser](https://github.com/Nimblesite/osprey-examples/tree/main/src/osprey/examples/tui) and [Talon Bank's server](https://github.com/Nimblesite/osprey-examples/tree/main/src/osprey/examples/talon/backend).
 
 ## AI and machine learning
 

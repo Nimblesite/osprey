@@ -30,6 +30,7 @@ pub(super) fn lower_with_index<'a>(
     let mut lowerer = Lowerer::new(comments, project);
     lowerer.library = library;
     lowerer.slots.clone_from(&file.slots);
+    lowerer.drained = project.map_or_default(|project| project.shows.drained(file));
     let program = lowerer.lower_file(file);
     LowerOutput {
         program,
@@ -55,6 +56,7 @@ pub(super) struct FnReturnFlags {
     pub(super) wanted: Option<DartType>,
 }
 
+#[derive(Default)]
 pub(super) struct Lowerer<'a> {
     comments: &'a [Comment],
     pub(super) library: Option<super::library::DartLibrary<'a>>,
@@ -100,6 +102,8 @@ pub(super) struct Lowerer<'a> {
     pub(super) slot_cells: BTreeMap<String, super::local_slots::LocalCell>,
     /// What another name for the same collection would miss.
     pub(super) unseen: super::collection_aliases::Refused,
+    /// The lazy calls that something asks for every item of at once.
+    pub(super) drained: BTreeSet<super::lazy_code::Site>,
     /// For each `try` around this point, the locals its clauses bind anew.
     pub(super) thrown_past: Vec<Vec<(String, DartType)>>,
     /// The file's slot classes ([FLAVOR-DART-LOCAL-SLOTS]).
@@ -132,50 +136,8 @@ impl<'a> Lowerer<'a> {
     fn new(comments: &'a [Comment], project: Option<&'a ProjectIndex>) -> Self {
         Self {
             comments,
-            library: None,
             project,
-            errors: Vec::new(),
-            namespace: None,
-            module: None,
-            sealed_bases: BTreeMap::new(),
-            class_scope: None,
-            enum_names: BTreeSet::new(),
-            local_member_types: BTreeMap::new(),
-            enum_scope: None,
-            static_modules: BTreeSet::new(),
-            local_top_getters: BTreeSet::new(),
-            import_aliases: BTreeSet::new(),
-            math_aliases: BTreeSet::new(),
-            math_unprefixed: false,
-            ctors: BTreeMap::new(),
-            current_fields: BTreeSet::new(),
-            field_types: BTreeMap::new(),
-            vtable_receiver_type: None,
-            self_dispatch: None,
-            type_scope: Vec::new(),
-            cascade_receiver: None,
-            bindings: BTreeMap::new(),
-            state_effect: None,
-            current_mutable: None,
-            member_imports: BTreeSet::new(),
-            synth_seq: 0,
-            temp_seq: 0,
-            hoisted: Vec::new(),
-            local_cells: BTreeMap::new(),
-            slot_cells: BTreeMap::new(),
-            unseen: super::collection_aliases::Refused::default(),
-            thrown_past: Vec::new(),
-            slots: BTreeMap::new(),
-            missing_slots: BTreeMap::new(),
-            loops: 0,
-            slot_sites: BTreeSet::new(),
-            tag_functions: BTreeSet::new(),
-            pending: None,
-            catching: Vec::new(),
-            fn_ret: FnReturnFlags::default(),
-            current_fn_name: None,
-            raises_null_check: false,
-            multi_state_file: false,
+            ..Self::default()
         }
     }
 
@@ -639,12 +601,11 @@ impl<'a> Lowerer<'a> {
         let fields: Vec<super::ast::DartField> = fields
             .iter()
             .map(|(field, ty)| super::ast::DartField {
-                is_static: false,
                 is_final: true,
                 name: field.clone(),
                 ty: Some(ty.clone()),
-                init: None,
                 pos,
+                ..super::ast::DartField::default()
             })
             .collect();
         TypeVariant {

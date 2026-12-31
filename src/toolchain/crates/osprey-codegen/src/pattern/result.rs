@@ -1,5 +1,5 @@
 //! Result pattern lowering.
-use super::result_text::{fused_text, nullable_text, NullableText};
+use super::result_text::{fused_string, string_arity};
 use super::{bind_catch_all, bind_value, emit_arm, finish_phi, match_mark, nested};
 use crate::builder::Codegen;
 use crate::error::Result;
@@ -220,36 +220,34 @@ pub(super) fn gen_list_get_match(
         callee = function;
     }
     let builtin_name = match callee {
-        Expr::Identifier(name)
-            if matches!(
-                name.as_str(),
-                "listGet" | "mapGet" | "checkedAdd" | "checkedSub" | "checkedMul"
-            ) || nullable_text(name).is_some() =>
-        {
-            name.as_str()
-        }
+        Expr::Identifier(name) if fused_arity(name).is_some() => name.as_str(),
         _ => return Ok(None),
     };
-    let text = nullable_text(builtin_name);
     let builtin = named_arguments.is_empty()
-        && arguments.len() == text.as_ref().map_or(2, NullableText::arity)
+        && Some(arguments.len()) == fused_arity(builtin_name)
         && !crate::builtin_values::shadowed(cg, builtin_name);
     if !builtin || !fusible(arms) {
         return Ok(None);
-    }
-    if let Some(text) = text {
-        return within(cg, callee, &applications, &mut |cg| {
-            fused_text(cg, &text, arguments, arms)
-        })
-        .map(Some);
     }
     let payload = success_type(cg, value);
     within(cg, callee, &applications, &mut |cg| match builtin_name {
         "mapGet" => fused_map_get(cg, arguments, arms, payload.as_ref()),
         "listGet" => fused_list_get(cg, arguments, arms, payload.as_ref()),
-        _ => fused_checked_arith(cg, builtin_name, arguments, arms, payload.as_ref()),
+        "checkedAdd" | "checkedSub" | "checkedMul" => {
+            fused_checked_arith(cg, builtin_name, arguments, arms, payload.as_ref())
+        }
+        text => fused_string(cg, text, arguments, arms),
     })
     .map(Some)
+}
+
+/// How many arguments the builtin `name` takes, when a `match` over its call
+/// needs no `Result` block.
+fn fused_arity(name: &str) -> Option<usize> {
+    match name {
+        "listGet" | "mapGet" | "checkedAdd" | "checkedSub" | "checkedMul" => Some(2),
+        _ => string_arity(name),
+    }
 }
 
 /// Run `generate` inside each generic application the callee carried,
@@ -391,7 +389,7 @@ fn checked_arith_operands(cg: &mut Codegen, arguments: &[Expr]) -> Result<(Value
             "checked arithmetic expects two operands",
         ));
     };
-    let saved_tail = std::mem::replace(&mut cg.tail.arm_position, false);
+    let saved_tail = std::mem::take(&mut cg.tail.arm_position);
     let pair = (|| {
         let left = crate::expr::gen_expr(cg, left_expr)?;
         let right = crate::expr::gen_expr(cg, right_expr)?;

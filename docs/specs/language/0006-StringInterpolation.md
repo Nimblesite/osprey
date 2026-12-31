@@ -43,8 +43,7 @@ channel exactly as `toString` does:
 
 ```osprey
 let result = checkedAdd(10, 5)
-print("value=${result}")       // value=Success(15)
-print(toString(result))       // Success(15)
+print("value=${result} ${toString(result)}")   // value=Success(15) Success(15)
 ```
 
 Direct interpolation of collection, record, and function handles has no

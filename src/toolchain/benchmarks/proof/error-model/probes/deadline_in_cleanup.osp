@@ -1,0 +1,22 @@
+// [CANCEL-FINALLY] a cleanup runs whole, and [ERR-DEADLINE] a result that was ready before it survives it (#992). A wait
+// longer than what is left ends at the deadline
+// [PROBE-EXPECT] run: cleaned\nSuccess(5)\nlate, early
+fn cleaned(n) = try {
+    n
+} finally {
+    sleep(120)
+    print("cleaned")
+}
+fn long(n) = {
+    sleep(20000)
+    n
+}
+fn text(r) = match r {
+    Success { value } => "${value}"
+    Error { message: DeadlineExceeded } => "late"
+}
+print(text(await(spawn(deadline: 60) cleaned(5))))
+let before = monotonicMillis()
+let slept = text(await(spawn(deadline: 60) long(5)))
+print("${slept}, ${match wrapSub(monotonicMillis(), before) < 10000 { true => "early"
+    false => "slow" }}")

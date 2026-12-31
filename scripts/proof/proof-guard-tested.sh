@@ -29,7 +29,7 @@ restore() { if [ -n "$broken" ]; then git -C "$root" apply -R "$broken"; broken=
 trap 'restore; rm -rf "$work"' EXIT
 trap 'exit 130' INT TERM
 cd "$root"
-fields() { if [ -f "$1" ]; then awk -F'|' -v n="$2" '/^[ \t]*(#|$)/ { next } { for (i = 1; i <= n; i++) { f = $i; gsub(/^[ \t]+|[ \t]+$/, "", f); printf "%s%s", f, i < n ? "|" : "\n" } }' "$1"; fi; }
+fields() { if [ -f "$1" ]; then awk -F'|' -v n="$2" '/^[ \t]*(#|$)/ { next } { for (i = 1; i <= n; i++) { f = $i; gsub(/^[ \t]+|[ \t]+$/, "", f); printf "%s%s", f, (i < n ? "|" : "\n") } }' "$1"; fi; }
 fields "$config/owed.txt" 3 > "$work/owed"
 fields "$config/evidence.txt" 5 > "$work/evidence"
 fields "$config/manifest.txt" 3 > "$work/manifest"
@@ -106,7 +106,7 @@ evidence_lines() {
   while IFS='|' read -r name kind a b c; do
     if [ -z "$(file_of "$name")" ]; then say "evidence.txt answers '$name', which owed.txt does not have"; continue; fi
     case "$kind" in
-      proved) if head -10 "$a" 2> /dev/null | grep -E 'FOR EXPLANATORY VALUE ONLY|CONSTRUCTED, NOT YET PROVEN|IR PROOF, NOT COUNTED YET' > /dev/null; then say "$name: $a says that it only explains, so it answers for nothing"; continue; fi
+      proved) if grep -E 'FOR EXPLANATORY VALUE ONLY|CONSTRUCTED, NOT YET PROVEN|IR PROOF, NOT COUNTED YET' "$a" > /dev/null 2>&1; then say "$name: $a says that it only explains, so it answers for nothing"; continue; fi
         case "$(awk -F'|' -v path="$a" '$1 == path { print ($2 == "proof" && $3 ~ /\.md$/ ? "shown" : $2); exit }' "$work/manifest")" in
           proof | replays | kani) if proof_is_about "$name" "$a"; then echo "$name" >> "$work/answered"; fi ;;
           *) say "$name: manifest.txt ties no proof '$a' to shipped code" ;; esac ;;
@@ -151,22 +151,25 @@ expect() {
   return 1
 }
 
+# Every test runs on the code as shipped first, in one build. Then each break has a build of its own.
 run_group() {
   local group=$1 name kind runner test patch ran=0 failed=0
+  while IFS='|' read -r name kind runner test patch; do
+    case "$kind|$runner " in "tested|$group "*) echo "$name|$runner|$test|$patch" ;; esac
+  done < "$work/evidence" > "$work/group"
   : > "$work/passed"
-  while IFS='|' read -r name kind runner test patch <&3; do
-    [ "$kind" = tested ] || continue
-    case "$runner " in "$group "*) ;; *) continue ;; esac
+  while IFS='|' read -r name runner test patch <&3; do
     ran=$((ran + 1))
-    if ! grep -qxF -- "$runner|$test" "$work/passed"; then
-      if expect pass "$name as shipped" "$runner" "$test"; then echo "$runner|$test" >> "$work/passed"; else failed=1; continue; fi
-    fi
+    if expect pass "$name as shipped" "$runner" "$test"; then echo "$runner|$test" >> "$work/passed"; else failed=1; fi
+  done 3< <(awk -F'|' '!seen[$2, $3]++' "$work/group")
+  [ "$ran" -gt 0 ] || { echo "proof-guard-tested: evidence.txt has no test with the runner '$group'"; return 1; }
+  while IFS='|' read -r name runner test patch <&3; do
+    grep -qxF -- "$runner|$test" "$work/passed" || continue
     git apply "$patch"; broken=$patch
     if expect fail "$name with $patch" "$runner" "$test"; then echo "proof-guard-tested: $name: '$test' fails with $(basename "$patch")"; else failed=1; fi
     restore
-  done 3< "$work/evidence"
-  if [ "$ran" -eq 0 ]; then echo "proof-guard-tested: evidence.txt has no test with the runner '$group'"; return 1; fi
-  [ "$failed" -eq 0 ] && echo "proof-guard-tested: $ran breaks of shipped code were caught by the test that answers for them"
+  done 3< "$work/group"
+  [ "$failed" -eq 0 ] && echo "proof-guard-tested: $(wc -l < "$work/group") breaks of shipped code were caught by the test that answers for them"
 }
 
 if [ "${1:-}" = --run ]; then run_group "$2"; exit; fi

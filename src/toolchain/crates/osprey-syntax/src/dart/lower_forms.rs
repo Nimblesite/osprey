@@ -208,28 +208,7 @@ impl Lowerer<'_> {
     ) {
         self.drop_mirror(&var.name);
         let Some(init) = var.init.as_ref() else {
-            if !super::definite_assignment::needs_stand_in(rest, &var.name) {
-                drop(self.bindings.insert(var.name.clone(), var.ty.clone()));
-                return;
-            }
-            let unset = super::definite_assignment::starts_null(var);
-            if let Some(unset) = &unset {
-                self.mark_unset(unset);
-            }
-            let var = unset.as_ref().unwrap_or(var);
-            drop(self.bindings.insert(var.name.clone(), var.ty.clone()));
-            let default_val = self.ctor_default_for_type(var.ty.as_ref(), var.pos);
-            out.push(Stmt::Let {
-                name: var.name.clone(),
-                mutable: false,
-                ty: var
-                    .ty
-                    .as_ref()
-                    .map(|t| super::synthetic_type(self.lower_type(t))),
-                value: default_val,
-                doc: None,
-                position: Some(var.pos),
-            });
+            self.lower_unset(var, rest, out);
             return;
         };
         let folded = self
@@ -264,7 +243,11 @@ impl Lowerer<'_> {
             .clone()
             .or_else(|| self.expression_type_hint(receiver));
         // What is assigned to it later may be a list.
-        let later = super::branch_effects::assigns(rest, &var.name).then_some(None);
+        let changes = super::branch_effects::assigns(rest, &var.name);
+        if !changes {
+            self.note_second_name(&var.name, init);
+        }
+        let later = changes.then_some(None);
         let receiver_type = receiver_type.map(|ty| super::iterables::among(ty, later));
         drop(self.bindings.insert(var.name.clone(), receiver_type));
         out.push(Stmt::Let {

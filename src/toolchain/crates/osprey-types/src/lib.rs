@@ -35,6 +35,8 @@ mod builtin_docs_native;
 mod builtin_docs_signals;
 mod builtin_docs_sys;
 mod builtin_docs_transport;
+#[cfg(test)]
+mod builtin_spec_tests;
 mod builtin_type_names;
 mod builtin_values;
 mod builtins;
@@ -78,7 +80,6 @@ mod entry_position_tests;
 mod env;
 mod error;
 mod expr;
-mod fast_hash;
 mod fields;
 #[cfg(test)]
 mod generic_effects_tests;
@@ -99,11 +100,15 @@ mod generics_variance_tests;
 mod handler_scope;
 mod info;
 mod init_order;
+mod late_slots;
+#[cfg(test)]
+mod late_slots_tests;
 mod lint_level;
 #[cfg(test)]
 mod located_corpus_tests;
 #[cfg(test)]
 mod located_error_tests;
+mod mentions;
 mod methods;
 mod multiplicity;
 pub mod numeric;
@@ -169,6 +174,7 @@ pub use builtins::{
     arith_checked, builtin_callback_type, builtin_function_type, builtin_signature,
     c_callback_slot, list_read,
 };
+pub use bundled::is_bundled;
 pub use callback::redundant_callbacks;
 pub(crate) use callback::REDUNDANT_CALLBACK;
 pub use check::{

@@ -15,12 +15,13 @@
 //
 // Like verify-node-deps-guard.mjs this is a script inside an existing job,
 // which the root `ci` job already needs.
+import { isDeepStrictEqual } from 'node:util'
 import { readFileSync, readdirSync } from 'node:fs'
 
 const WORKFLOW_DIR = '.github/workflows'
 const RELEASE_WORKFLOW = 'release.yml'
 const GATE_JOB = 'release-complete'
-const GATE_CONDITION = 'if: always()'
+const GATE_CONDITION = "if: always() && github.ref_type == 'tag'"
 
 // A run step may not tolerate a failure. One does, for a reason that holds: it
 // is followed by an explicit check that fails loudly on the bad case, so the
@@ -67,7 +68,7 @@ const releaseLines = readWorkflow(RELEASE_WORKFLOW)
 
 const jobsStart = releaseLines.findIndex((line) => line === 'jobs:')
 
-const jobNames = releaseLines
+const allJobNames = releaseLines
   .slice(jobsStart + 1)
   .filter((line) => !isComment(line))
   .map((line) => line.match(/^ {2}([A-Za-z][A-Za-z0-9_-]*):\s*$/))
@@ -84,6 +85,18 @@ const readJob = (name) => {
   const start = jobStart(name)
   return start === -1 ? [] : takeWhile(releaseLines.slice(start + 1), (line) => !/^ {2}[A-Za-z]/.test(line))
 }
+// [RELEASE-DISPATCH] The manual start releases nothing: on a branch only, it tags the commit and starts this workflow on
+// the tag, where every rule below holds. A job that does anything else is held to those rules itself.
+const TAGS_ONLY = "if: github.event_name == 'workflow_dispatch' && github.ref_type == 'branch'"
+const TAGS_BY = ['- name: Install the released Osprey', 'run: bash scripts/ci/install-tools.sh released-osprey',
+  '- name: Check, tag and start', 'env:', 'GH_TOKEN: ${{ github.token }}', 'TAG: ${{ inputs.tag }}', 'run: |',
+  'osprey-release scripts/ci/tag-release.py --run --quiet | tee tagged.log', "tail -1 tagged.log | grep -q ', 0 failed$'"]
+const tagsOnly = (name) => {
+  const block = readJob(name).filter((line) => !isComment(line)).map((line) => line.trim()).filter(Boolean)
+  return block.includes(TAGS_ONLY) && isDeepStrictEqual(block.slice(-TAGS_BY.length), TAGS_BY)
+    && block.filter((line) => /^(- )?(run|uses):/.test(line)).length === 3
+}
+const jobNames = allJobNames.filter((name) => !tagsOnly(name))
 const gateStart = jobStart(GATE_JOB)
 const gateBlock = readJob(GATE_JOB)
 
@@ -97,7 +110,7 @@ const NEEDS_ITEM = /^ {6}- ([A-Za-z][A-Za-z0-9_-]*)\s*$/
 const readNeeds = (block) => {
   const at = block.findIndex((line) => /^ {4}needs:/.test(line))
   if (at === -1) return []
-  const inline = block[at].match(/needs:\s*\[(.*)\]/)
+  const inline = block[at].match(/needs:\s*\[(.*)\]/) ?? block[at].match(/needs:\s*([A-Za-z][A-Za-z0-9_-]*)$/)
   if (inline) return inline[1].split(',').map((name) => name.trim()).filter(Boolean)
   return takeWhile(block.slice(at + 1), (line) => NEEDS_ITEM.test(line)).map((line) => line.match(NEEDS_ITEM)[1])
 }
@@ -110,6 +123,17 @@ const unguarded = backstopped
 const phantom = declared
   .filter((name) => !backstopped.includes(name))
   .map((name) => `${RELEASE_WORKFLOW}: \`${GATE_JOB}\` needs \`${name}\`, which is not a job in this workflow`)
+
+// [RELEASE-SIGN-OFF] A job that waits for nothing, or that runs whatever happened, would publish an unsigned commit.
+const SIGNED = 'signed-off'
+const REPORTS_ONLY = [GATE_JOB, 'smoke']
+const runsAnyway = (name) => readJob(name).some((line) => /^ {4}if:.*(always|failure|cancelled)\(\)/.test(line) && !line.includes("needs.audit.result == 'success'"))
+const unsigned = jobNames
+  .filter((name) => name !== SIGNED && (readNeeds(readJob(name)).length === 0 || (runsAnyway(name) && !REPORTS_ONLY.includes(name))))
+  .map((name) => `${RELEASE_WORKFLOW}: job \`${name}\` runs without the sign-off of two agents — it needs \`${SIGNED}\``)
+  .concat(jobNames.includes(SIGNED) && readJob(SIGNED).some((line) => line.includes('scripts/ci/release-signed.py')) ? [] : [`${RELEASE_WORKFLOW}: no \`${SIGNED}\` job reads the signatures`])
+  // [RELEASE-PROVEN] The same job asks whether CI's planted fakes were refused on this code.
+  .concat(readJob(SIGNED).some((line) => line.trim() === 'RULE=proven osprey-release scripts/ci/tag-release.py --run --quiet | tee proven.log') ? [] : [`${RELEASE_WORKFLOW}: \`${SIGNED}\` does not ask whether MutantKit refused the planted fakes`])
 
 const conditionMissing = gateBlock.some((line) => line.trim() === GATE_CONDITION)
   ? []
@@ -161,6 +185,7 @@ const failures = [
   ...unguarded,
   ...phantom,
   ...conditionMissing,
+  ...unsigned,
   ...credentialEnvironmentMissing,
   ...windowsRuntimeDrift,
   ...wasmRuntimeBuildMissing,

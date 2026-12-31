@@ -1,6 +1,6 @@
 //! Alias resolution and indirect function-value calls for generic inlining.
 
-use crate::builder::Codegen;
+use crate::builder::{Codegen, FnSig};
 use crate::error::Result;
 use crate::llty::Value;
 use osprey_ast::{Expr, NamedArgument};
@@ -38,6 +38,17 @@ fn value_binding(cg: &Codegen, name: &str) -> bool {
         || (cg.module_globals.contains_key(name) && crate::globals::fn_type(cg, name).is_none())
 }
 
+/// The ABI of the function value `name`. One reached through a module global has
+/// no entry in this frame's tables: its ABI comes from the global's inferred
+/// type ([`crate::globals`]).
+fn indirect_sig(cg: &Codegen, name: &str) -> Option<FnSig> {
+    cg.fn_ptr_locals.get(name).cloned().or_else(|| {
+        crate::globals::fn_type(cg, name)
+            .as_ref()
+            .and_then(|t| Codegen::fn_value_sig(&cg.prog, t))
+    })
+}
+
 /// If `name` is a function-typed local (a higher-order parameter or a let-bound
 /// function value), lower `f(x)` to a closure call: extract the fnptr from the
 /// cell `name` holds and call it with the cell as env ([`crate::closure`]).
@@ -46,15 +57,9 @@ pub(crate) fn try_indirect(
     name: &str,
     args: &[Expr],
     named: &[NamedArgument],
+    is_tail: crate::tco::TailPosition,
 ) -> Result<Option<Value>> {
-    // A function value reached through a module global has no entry in this
-    // frame's tables; its ABI comes from the global's inferred type instead
-    // ([`crate::globals`]).
-    let Some(sig) = cg.fn_ptr_locals.get(name).cloned().or_else(|| {
-        crate::globals::fn_type(cg, name)
-            .as_ref()
-            .and_then(|t| Codegen::fn_value_sig(&cg.prog, t))
-    }) else {
+    let Some(sig) = indirect_sig(cg, name) else {
         return Ok(None);
     };
     let local = cg.cell_read(name).or_else(|| cg.lookup(name));
@@ -63,5 +68,6 @@ pub(crate) fn try_indirect(
     };
     crate::arc::share_cell_callee(cg, name, &handle);
     let exprs = crate::expr::arg_exprs(args, named);
+    cg.tail.position = is_tail.inside();
     crate::closure::cell_call_exprs(cg, &handle.operand, &sig, &exprs).map(Some)
 }

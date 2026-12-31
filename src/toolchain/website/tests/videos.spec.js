@@ -343,12 +343,23 @@ test("video duration metadata matches the delivered media", async ({ page }) => 
   }
 });
 
+/** Installing Osprey and running a cloned example come before anything else. */
+async function expectInstallFirst(article) {
+  await expect(article.locator("h2").first()).toHaveText("Install Osprey, clone the examples, run one");
+  const [install, clone, run] = [0, 1, 2].map((index) => article.locator("pre").nth(index));
+  for (const command of ["code --install-extension nimblesite.osprey", "brew install nimblesite/tap/osprey", "scoop install osprey"]) await expect(install).toContainText(command);
+  await expect(clone).toContainText("git clone https://github.com/Nimblesite/osprey-examples");
+  await expect(clone).toContainText("make setup");
+  await expect(run).toContainText("osprey src/osprey/examples/handlers/handlers.osp --run");
+}
+
 test("the documentation home plays no film and links every path to start", async ({ page }) => {
   await page.goto("/docs/");
   const article = page.locator("article");
   await expect(article.locator("h1")).toHaveText("Osprey documentation");
   await expect(article.locator("video, [data-video]")).toHaveCount(0);
-  for (const [name, href] of [["Install Osprey", "/docs/installation/"], ["try the Playground", "/playground/"], ["Build your first app", "/docs/my-first-app/"], ["Tutorials", "/docs/tutorials/"], ["For AI agents", "/docs/for-ai/"], ["Flavors →", "/docs/flavors/"], ["See what runs on Osprey today →", "/docs/apps/"], ["Profiling", "/docs/profiling/"]]) {
+  await expectInstallFirst(article);
+  for (const [name, href] of [["Install Osprey", "/docs/installation/"], ["try the Playground", "/playground/"], ["Build your first app", "/docs/my-first-app/"], ["Examples", "/docs/examples/"], ["Tutorials", "/docs/tutorials/"], ["For AI agents", "/docs/for-ai/"], ["Flavors →", "/docs/flavors/"], ["See what runs on Osprey today →", "/docs/apps/"], ["Profiling", "/docs/profiling/"]]) {
     await expect(article.getByRole("link", { name, exact: true }), name).toHaveAttribute("href", href);
   }
   for (const phrase of ["safe, elegant and fast", "Default", "ML", "Python", "TypeScript", "Dart", "Osprey Native", "Vigil", "Perception"]) await expect(article).toContainText(phrase);

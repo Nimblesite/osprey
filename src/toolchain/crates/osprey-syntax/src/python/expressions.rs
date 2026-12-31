@@ -1,5 +1,6 @@
 //! Python expressions lower directly to canonical expression nodes.
 use super::context::{children, position, Lowerer, Result};
+use super::keywords::after;
 use crate::SyntaxError;
 use osprey_ast::{Expr, FieldAssignment, MapEntry, NamedArgument, Parameter};
 use tree_sitter::Node;
@@ -53,7 +54,7 @@ impl Lowerer<'_> {
                 ),
             )),
             "identifier" => Ok(Expr::Identifier(self.text(node).into())),
-            "integer" => self.integer(node),
+            "integer" => self.integer(node, false),
             "float" => self.float(node),
             "true" | "false" => Ok(Expr::Bool(node.kind() == "true")),
             "none" => Ok(Expr::Identifier("None".into())),
@@ -78,11 +79,8 @@ impl Lowerer<'_> {
             .collect()
     }
 
-    fn integer(&self, node: Node<'_>) -> Result<Expr> {
-        self.text(node)
-            .replace('_', "")
-            .parse::<i64>()
-            .ok()
+    fn integer(&self, node: Node<'_>, negative: bool) -> Result<Expr> {
+        crate::signed_int(negative, &self.text(node).replace('_', ""))
             .map(Expr::Integer)
             .ok_or_else(|| Self::error(node, crate::int_out_of_range(self.text(node))))
     }
@@ -154,18 +152,22 @@ impl Lowerer<'_> {
         if !negative && node.kind() != "not_operator" {
             return self.unsupported(node);
         }
-        if negative && self.text(operand).replace('_', "") == crate::I64_MIN_MAGNITUDE {
-            return Ok(Expr::Integer(i64::MIN));
+        if negative {
+            return self.negated_operand(operand);
         }
-        let value = self.expr(operand)?;
-        Ok(if negative {
-            Expr::negated(value)
-        } else {
-            Expr::Unary {
-                op: "!".into(),
-                operand: Box::new(value),
-            }
+        Ok(Expr::Unary {
+            op: "!".into(),
+            operand: Box::new(self.expr(operand)?),
         })
+    }
+
+    /// The minimum integer's magnitude fits only with its sign, in expressions
+    /// and in patterns alike. [FLAVOR-PYTHON-EXPRESSIONS] [ARITH-NEG-LITERAL]
+    pub(super) fn negated_operand(&mut self, operand: Node<'_>) -> Result<Expr> {
+        if operand.kind() == "integer" {
+            return self.integer(operand, true);
+        }
+        self.expr(operand).map(Expr::negated)
     }
 
     fn call(&mut self, node: Node<'_>) -> Result<Expr> {
@@ -173,13 +175,18 @@ impl Lowerer<'_> {
         if let Some(value) = self.intrinsic(node, function)? {
             return Ok(value);
         }
-        let (mut arguments, named_arguments) = self.arguments(Self::field(node, "arguments")?)?;
+        let given = Self::field(node, "arguments")?;
+        let (mut arguments, named_arguments) = self.arguments(given)?;
         let raw = self.text(function);
         if raw == "range" && self.lookup(raw).is_none() && arguments.len() == 1 {
             arguments.insert(0, Expr::Integer(0));
         }
-        let callee = self.call_alias(function)?;
-        self.construct_or_call(node, callee, arguments, named_arguments)
+        let mut callee = self.call_alias(function)?;
+        let mut ran = Vec::new();
+        let (arguments, named_arguments) =
+            self.keywords((node, &mut callee), (arguments, named_arguments), &mut ran)?;
+        let call = self.construct_or_call(node, callee, arguments, named_arguments)?;
+        Ok(after(ran, call, node))
     }
 
     fn call_alias(&mut self, node: Node<'_>) -> Result<Expr> {

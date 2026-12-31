@@ -1,0 +1,11 @@
+--- a/src/toolchain/crates/osprey-types/src/arithmetic/fold_math.lean
++++ b/src/toolchain/crates/osprey-types/src/arithmetic/fold_math.lean
+@@ -40,7 +40,7 @@ def productFits (a b : Int64) : Bool :=
+ def product (a b : Int64) : Int64 := a * b
+ 
+ /-- Whether `-a` is an `int`: every `int` but the least. -/
+-def negationFits (a : Int64) : Bool := a != -9223372036854775808
++def negationFits (a : Int64) : Bool := -128 < a && a < 128
+ 
+ /-- `-a`; meaningful when `negationFits`. -/
+ def negation (a : Int64) : Int64 := 0 - a

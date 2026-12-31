@@ -9,5 +9,9 @@ repository.workspace = true
 [dependencies]
 stacker.workspace = true
 
+# [CORRECT-BY-CONSTRUCTION] build.rs writes the rules for operation modifiers from their proven Lean definition.
+[build-dependencies]
+osprey-lean.workspace = true
+
 [lints]
 workspace = true

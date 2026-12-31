@@ -87,8 +87,11 @@ fn jsonDocumentCase() = {
 test("recursive JSON traversal preserves the nested value", jsonDocumentCase)
 
 let noScalar = "<none>"
-let notAContainer = -1
 let notReleased = -1
+
+/// [BUILTIN-JSON] `jsonLength` returns "`Error` for an invalid path, handle, or scalar",
+/// and never a number that means a failure.
+fn lengthAt(doc, path) = "${jsonLength(doc, path)}"
 
 /// Reads one scalar by path, or a marker when the path names no scalar.
 fn scalarAt(doc, path) = jsonGet(doc, path) ?: noScalar
@@ -100,8 +103,8 @@ fn parsedDocumentCase() = match jsonParse("{\"owner\":\"devon\",\"tags\":[\"a\",
         scalarAt(value, "owner") == "devon", scalarAt(value, "tags[1]") == "b",
         scalarAt(value, "active") == "true", scalarAt(value, "stars") == "17",
         scalarAt(value, "tags") == noScalar, scalarAt(value, "absent") == noScalar,
-        jsonLength(value, "") == 4, jsonLength(value, "tags") == 3,
-        jsonLength(value, "owner") == notAContainer,
+        lengthAt(value, "") == "Success(4)", lengthAt(value, "tags") == "Success(3)",
+        lengthAt(value, "owner") == "Error(jsonLength: owner: the value is not an object or an array)",
         (jsonFree(value) ?: notReleased) == 0,
         (jsonFree(value) ?: notReleased) == notReleased
     ])
@@ -247,24 +250,24 @@ fn jsonPathCase() = {
                 scalarAt(value, "user.nothing") == "null",
                 scalarAt(value, "user.items") == noScalar, scalarAt(value, "user") == noScalar,
                 scalarAt(value, "user.missing") == noScalar, scalarAt(value, "") == noScalar,
-                jsonLength(value, "") == 1, jsonLength(value, "user") == 6,
-                jsonLength(value, "user.items") == 2, jsonLength(value, "user.items[0]") == 1,
-                jsonLength(value, "user.empty") == 0, jsonLength(value, "user.none") == 0,
-                jsonLength(value, "user.name") == notAContainer,
-                jsonLength(value, "user.nothing") == notAContainer,
-                jsonLength(value, "user.missing") == notAContainer
+                lengthAt(value, "") == "Success(1)", lengthAt(value, "user") == "Success(6)",
+                lengthAt(value, "user.items") == "Success(2)", lengthAt(value, "user.items[0]") == "Success(1)",
+                lengthAt(value, "user.empty") == "Success(0)", lengthAt(value, "user.none") == "Success(0)",
+                lengthAt(value, "user.name") == "Error(jsonLength: user.name: the value is not an object or an array)",
+                lengthAt(value, "user.nothing") == "Error(jsonLength: user.nothing: the value is not an object or an array)",
+                lengthAt(value, "user.missing") == "Error(jsonLength: user.missing: no such key in the document)"
             ])
             checkAll("a released handle answers nothing", [
                 (jsonFree(value) ?: notReleased) == 0,
                 scalarAt(value, "user.name") == noScalar,
-                jsonLength(value, "user") == notAContainer,
+                lengthAt(value, "user") == "Error(jsonLength: user: invalid document handle)",
                 (jsonFree(value) ?: notReleased) == notReleased
             ])
         }
         Error { message: _ } => checkAll("nested JSON document", [false])
     }
     checkAll("a handle that was never issued answers nothing", [
-        (jsonFree(0) ?: notReleased) == notReleased, jsonLength(0, "") == notAContainer,
+        (jsonFree(0) ?: notReleased) == notReleased, lengthAt(0, "") == "Error(jsonLength: : invalid document handle)",
         scalarAt(0, "") == noScalar, (jsonFree(-5) ?: notReleased) == notReleased
     ])
 }

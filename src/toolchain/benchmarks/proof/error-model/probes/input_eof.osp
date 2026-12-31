@@ -1,0 +1,7 @@
+// [BUILTIN-INPUT] an empty line is `Some`, end of input is `None`, for ever after
+// [PROBE-STDIN] \nlast
+// [PROBE-EXPECT] run: line()\nline(last)\nend\nend
+// [PROBE-EXPECT-WASM32] run: end\nend\nend\nend
+fn show(o) = match o { Some { value } => "line(${value})"
+    None => "end" }
+print("${show(input())}\n${show(input())}\n${show(input())}\n${show(input())}")

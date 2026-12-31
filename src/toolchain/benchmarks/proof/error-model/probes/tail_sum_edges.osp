@@ -1,0 +1,15 @@
+// [ARITH-EFFECT-OPS] a recursive sum that becomes a loop has the same value and the same fault as the recursion
+// worked: digits 1+2+3 = 6; a negative input is its own answer; MAX - 6 + 3 + 2 + 1 = MAX; MAX - 5 + 6 leaves the range
+// [PROBE-EXPECT] run: 6 -7 -9223372036854775808 9223372036854775807 fault
+fn digits(n) = match n >= 10 {
+    true => n % 10 + digits(intDiv(n, 10))
+    false => n
+}
+fn count(n, base) = match n {
+    0 => base
+    _ => n + count(n - 1, base)
+}
+fn show(r) = match r { Success { value } => "${value}"
+    Error { message: _ } => "fault" }
+fn text(n) = show(try digits(n))
+print("${text(123)} ${text(-7)} ${text(-9223372036854775807 - 1)} ${show(try count(3, 9223372036854775801))} ${show(try count(3, 9223372036854775802))}")

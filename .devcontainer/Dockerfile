@@ -20,7 +20,7 @@ ENV DEBIAN_FRONTEND=noninteractive LANG=C.UTF-8
 # What a hosted runner ships before any step runs, and the unprivileged user with sudo it runs them as.
 RUN apt-get update \
     && apt-get install -y build-essential ca-certificates cmake curl file gh git git-lfs gnupg jq less \
-      libarchive-tools openssh-client procps python3 python3-venv rsync ruby sudo tzdata unzip wget xz-utils zip \
+      libarchive-tools openssh-client procps python3 python3-venv rsync ruby sudo tzdata unzip wget xz-utils yq zip \
     && rm -rf /var/lib/apt/lists/* \
     && ln -sf python3 /usr/bin/python \
     && printf '#!/bin/sh\n# Ubuntu 26.04 GNU tar calls openat2, which Rosetta 2 (VirtualApple) rejects with ENOSYS.\nif grep -q VirtualApple /proc/cpuinfo 2>/dev/null; then exec /usr/bin/bsdtar "$@"; fi\nexec /usr/bin/tar "$@"\n' > /usr/local/bin/tar \

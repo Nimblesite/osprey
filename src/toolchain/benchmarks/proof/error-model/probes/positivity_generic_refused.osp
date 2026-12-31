@@ -1,0 +1,6 @@
+// [ERR-DEADLINE] the same knot through a generic helper
+// [PROBE-EXPECT] reject: deadline
+type Fix = Roll { u: fn(Fix) -> int }
+fn app(h, x) = h(x)
+fn run(f: Fix) -> int = match f { Roll { u } => app(u, f) }
+print("${await(spawn run(Roll { u: run }))}")

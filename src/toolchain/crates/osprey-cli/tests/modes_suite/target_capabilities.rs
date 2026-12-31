@@ -5,7 +5,7 @@ use std::process::{Command, Output};
 /// Every target whose host or runtime cannot provide the full native surface.
 /// The Mac slice is held to the iPhone rules so one program serves both.
 /// [IOS-TARGET-MACOS]
-const RESTRICTED_TARGETS: [&str; 6] = [
+pub(super) const RESTRICTED_TARGETS: [&str; 6] = [
     "wasm32",
     "ios",
     "ios-sim",
@@ -23,13 +23,19 @@ fn compile_file(path: &Path, target: &str) -> std::io::Result<Output> {
 }
 
 fn compile(source: &str, target: &str) -> std::io::Result<Output> {
+    compile_as("check.osp", source, target)
+}
+
+/// Compiles `source`, in a file named `file`, whose ending says its flavor.
+pub(super) fn compile_as(file: &str, source: &str, target: &str) -> std::io::Result<Output> {
     let directory = std::env::temp_dir().join(format!(
-        "osprey_target_caps_{}_{:?}",
+        "osprey_target_caps_{}_{}",
         std::process::id(),
-        std::thread::current().id()
+        // A Dart file's namespace is its folder's name, so digits only.
+        format!("{:?}", std::thread::current().id()).replace(|c: char| !c.is_ascii_digit(), "")
     ));
     std::fs::create_dir_all(&directory)?;
-    let input = directory.join("check.osp");
+    let input = directory.join(file);
     std::fs::write(&input, source)?;
     let output = compile_file(&input, target);
     std::fs::remove_dir_all(directory)?;
@@ -38,13 +44,14 @@ fn compile(source: &str, target: &str) -> std::io::Result<Output> {
 
 /// Compiles `source` for `target`, asserting success and returning its stdout.
 fn accepts(source: &str, target: &str) -> std::io::Result<String> {
-    let output = compile(source, target)?;
-    assert!(
-        output.status.success(),
-        "{}",
-        String::from_utf8_lossy(&output.stderr)
-    );
-    Ok(String::from_utf8_lossy(&output.stdout).into_owned())
+    Ok(succeeded(&compile(source, target)?))
+}
+
+/// The stdout of a compile that must have succeeded.
+pub(super) fn succeeded(output: &Output) -> String {
+    let error = String::from_utf8_lossy(&output.stderr);
+    assert!(output.status.success(), "{error}");
+    String::from_utf8_lossy(&output.stdout).into_owned()
 }
 
 /// Asserts the compile failed on `feature` with no IR emitted; returns stderr.
@@ -140,9 +147,9 @@ fn a_continuation_rejection_explains_the_target_it_names() -> std::io::Result<()
 /// mobile hosts; only wasm32 refuses it, at the call's source line. [FFI-TLS-CLIENT]
 #[test]
 fn transport_builtins_build_natively_and_reject_on_wasm() -> std::io::Result<()> {
-    let source = "let address = netLocalAddress(\"127.0.0.1\", 9)\n\
-                  let session = tlsConnect(address, 8009, 100)\n\
-                  let port = fileServerStart(\"a.mp3\", \"audio/mpeg\", address)\n\
+    let source = "let address = netLocalAddress(\"127.0.0.1\", 9) ?: \"\"\n\
+                  let session = tlsConnect(address, 8009, 100) ?: 0\n\
+                  let port = fileServerStart(\"a.mp3\", \"audio/mpeg\", address) ?: 0\n\
                   let folder = match mediaRender(\"a.mp3\") { Success { value } => value  Error { message } => message }\n\
                   print(\"${tlsRecvHex(session, 1, 10)} ${tlsSendHex(session, \"00\")} ${tlsStatus(session)} ${tlsClose(session)} ${fileServerStop(port)} ${mediaUnrender(folder)}\")\n";
     for target in ["macos", "ios", "ios-sim", "android-arm64", "android-x64"] {

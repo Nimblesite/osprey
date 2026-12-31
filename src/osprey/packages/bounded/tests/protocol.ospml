@@ -386,7 +386,7 @@ module Protocol
         Error _ => -1
 
     awaited (process) =
-        code = awaitProcess process
+        code = awaitProcess process ?: -1
         cleanupProcess process
         code
 

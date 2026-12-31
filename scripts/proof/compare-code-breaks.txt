@@ -16,6 +16,6 @@ left-side-twice        | s/operand right held/operand left held/
 narrow-word            | s/" i64 "/" i32 "/
 comma-lost             | s/held \+\+ ", " \+\+/held ++ " " ++/
 register-not-written   | s/some \(register \+\+ " = icmp "/some ("icmp "/
-numbers-on-the-right-ignored | s/:= literal left \+\+ literal right/:= literal left/
-no-operator-compared   | s/if code.isEmpty \|\| numbers.isEmpty/if numbers.isEmpty/
-no-number-compared     | s/if code.isEmpty \|\| numbers.isEmpty/if code.isEmpty/
+numbers-on-the-right-ignored | s/:= literal right/:= literal left/
+no-operator-compared   | s/if code.isEmpty \|\| /if /
+no-number-compared     | s/if code.isEmpty \|\| .* then/if code.isEmpty then/

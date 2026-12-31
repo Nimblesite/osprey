@@ -1,0 +1,7 @@
+ok 1 - arms by field name select in a generic record
+ok 2 - both kinds of arm select in one match
+ok 3 - a field behind a one-bit value is read in its place
+ok 4 - a text value, a Result and a record inside select too
+ok 5 - one function matches every instance
+1..5
+# tests=5 passed=5 failed=0 skipped=0

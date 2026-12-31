@@ -1,7 +1,7 @@
 //! Writes to a collection that is read out of another one, through `.last`,
 //! `.first` or `?.`, wherever they are written
 //! ([FLAVOR-DART-COLLECTION-WRITES], [FLAVOR-DART-IMPERATIVE]). The expected
-//! output is what the Dart SDK prints for the same program.
+//! output is what Dart SDK 3.14.3 (`dart run`) prints for the same program.
 use super::assert_flavored_output;
 
 const ENDS: &str = r"

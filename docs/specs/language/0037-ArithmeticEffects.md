@@ -58,13 +58,13 @@ fn safeMonster(a, b, c, d, e, f) = try monster(a, b, c, d, e, f) ?: 0
 Matching the fault, and recovering locally inside an outer `try`:
 
 ```osprey
-fn settleLedger(entries: List<int>, feeBps: int) = {
+fn settleLedger(entries, feeBps) = {
     let gross = foldList(entries, 0, fn(acc, x) => acc + x)
     let fee   = intDiv(gross * feeBps, 10000)
     gross - fee                                              // int ! Arith
 }
 
-fn reportSettlement(entries: List<int>, feeBps: int) =
+fn reportSettlement(entries, feeBps) =
     match try settleLedger(entries, feeBps) {
         Success { value } => "settled ${value} cents"
         Error { message: error } => match error.kind {
@@ -75,7 +75,7 @@ fn reportSettlement(entries: List<int>, feeBps: int) =
     }
 
 // The inner `?: 1` replaces a bad divisor locally; the outer `try` still catches the rest.
-fn cellRatio(total: int, width: int, row: int, col: int) =
+fn cellRatio(total, width, row, col) =
     try intDiv(
         try intDiv(total, row) ?: 1,
         try (col % (try intDiv(width, row - col) ?: col)) ?: 1)
@@ -112,6 +112,8 @@ const spread = (a: int, b: int, c: int, d: int) =>
 
 `-1` folds to an `int` literal and `-1.5` to a `float` literal at parse time. `-(-9223372036854775808)` overflows like any other negation.
 
+A sign and its digits are read together: a number is accepted exactly when an `int` holds it. The digits `9223372036854775808` are therefore a number only under a minus sign.
+
 ## `ArithFault` — [ARITH-EFFECT-OPS]
 
 ```osprey
@@ -143,10 +145,10 @@ Constant integer expressions fold at compile time; a fold that overflows is a co
 `wrapAdd/Sub/Mul` (two's complement), `satAdd/Sub/Mul` (clamped) and `checkedAdd/Sub/Mul` (`Result<int, ArithFault>`) never abort and need no `try`.
 
 ```osprey
-fn djb2(bytes: List<int>) -> int =
+fn djb2(bytes) =
     foldList(bytes, 5381, fn(h, b) => wrapAdd(wrapMul(h, 33), b))      // no Arith
 
-fn mixSample(left: int16, right: int16) -> int16 =
+fn mixSample(left, right) -> int16 =
     satAdd(left, right)                                                // clamps
 ```
 
@@ -161,11 +163,11 @@ A GPU combinator handles its kernel's `Arith` and returns `Result<_, ArithFault>
 A kernel's output buffer holds plain numbers; a `Result` is consumed inside the kernel. A user abort handled in a kernel carries a device scalar and has no `finally`. A kernel performs no `once` operation and no `div` code.
 
 ```osprey
-fn notional(prices: GpuBuffer<int>, shares: GpuBuffer<int>) =
+fn notional(prices, shares) =
     gpuZipWith(prices, shares, fn(p, s) => try (p * s) ?: 0)   // Result<GpuBuffer<int>, ArithFault> ! GpuBackend
 
 // A lane fault outside every `try` becomes the combinator's Error; the lowest lane wins.
-fn strictScale(xs: GpuBuffer<int>, factor: int, denom: int) =
+fn strictScale(xs, factor, denom) =
     gpuMap(xs, fn(x) => intDiv(x * factor, denom))             // Result<GpuBuffer<int>, ArithFault> ! GpuBackend
 ```
 

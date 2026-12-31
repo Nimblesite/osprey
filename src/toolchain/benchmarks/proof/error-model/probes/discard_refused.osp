@@ -1,0 +1,7 @@
+// [ERROR-RESULT-DISCARD] even through `let _ =`
+// [PROBE-EXPECT] reject: Result
+fn f() = {
+    let _ = try intDiv(1, 0)
+    3
+}
+print("${f()}")

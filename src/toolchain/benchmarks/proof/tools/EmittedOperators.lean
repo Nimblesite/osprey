@@ -1,8 +1,8 @@
 /- ⚠️⚠️⚠️ IR PROOF, NOT COUNTED YET ⚠️⚠️⚠️
 
    Nothing in this file counts as a proof of Osprey, and nothing may cite it as one.
-   Why not yet: a theorem counts only when the score tool passes it and two agents have signed it
-   ([PROOF-GUARD-SIGNED]). `proof-coverage kinds` says for each theorem what is missing. -/
+   Why not yet: a theorem counts only when MutantKit passes it and two agents have signed it
+   ([PROOF-GUARD-SIGNED]). -/
 /- [IR-LEAN-OPERATORS] For every pair of values, the code the compiler emits for each comparison of `int` and each operator of
    `bool` answers what the operator means, on variables.
 
@@ -23,32 +23,6 @@ open LlvmSubset
 
 /-- What the emitted function `index` answers to these arguments. -/
 def run := runLeaf EmittedOperatorsMod.module
-
-private theorem int64_is_int (a : Int64) : IsInt a.toInt := by
-  have hlt : a.toBitVec.toFin.val < 2 ^ 64 := a.toBitVec.toFin.isLt
-  show IsInt (if 2 * a.toBitVec.toFin.val < 2 ^ 64 then (a.toBitVec.toFin.val : Int) else (a.toBitVec.toFin.val : Int) - (2 ^ 64 : Nat))
-  split
-  case isTrue h =>
-    have hlt63 : a.toBitVec.toFin.val < 2 ^ 63 := by
-      cases Nat.lt_or_ge a.toBitVec.toFin.val (2 ^ 63) with
-      | inl hsmall => exact hsmall
-      | inr hbig => exact absurd h (Nat.not_lt.mpr (Nat.mul_le_mul_left 2 hbig))
-    exact ⟨Int.le_trans (by decide) (Int.natCast_nonneg _), Int.ofNat_lt.mpr hlt63⟩
-  case isFalse h =>
-    have hge : 2 ^ 63 ≤ a.toBitVec.toFin.val := by
-      cases Nat.lt_or_ge a.toBitVec.toFin.val (2 ^ 63) with
-      | inl hsmall => exact absurd (Nat.mul_lt_mul_of_pos_left hsmall (by decide : 0 < 2)) h
-      | inr hbig => exact hbig
-    have sub_lt : (a.toBitVec.toFin.val : Int) - (2 ^ 64 : Nat) < 0 := by
-      have h1 : (a.toBitVec.toFin.val : Int) < (2 ^ 64 : Nat) := Int.ofNat_lt.mpr hlt
-      rw [← Int.sub_self (2 ^ 64 : Int)]
-      exact Int.sub_lt_sub_right h1 _
-    have sub_ge : Int.negOfNat (2 ^ 63) ≤ (a.toBitVec.toFin.val : Int) - (2 ^ 64 : Nat) := by
-      have h1 : (2 ^ 63 : Int) ≤ (a.toBitVec.toFin.val : Int) := Int.ofNat_le.mpr hge
-      have h2 : Int.negOfNat (2 ^ 63) = (2 ^ 63 : Int) - (2 ^ 64 : Nat) := by decide
-      rw [h2]
-      exact Int.sub_le_sub_right h1 _
-    exact ⟨sub_ge, Int.lt_trans sub_lt (by decide)⟩
 
 /-! ### `int`: the answer is the one the numbers have, for every pair of 64-bit numbers -/
 

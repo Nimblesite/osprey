@@ -1,6 +1,6 @@
 # Diagnostics and language gaps
 
-Goal: every compile error lands on the expression that caused it, the checker rejects everything code generation rejects, and the small parser, lexer and collection gaps users hit are closed. This plan orders issues that had no plan; each item is done when its issue's own reproduction passes in every flavor it names and the issue records the commit. Diagnostic wording follows AGENTS.md's rules and [the language server spec](../../specs/tooling/0020-LanguageServerAndEditors.md).
+Goal: every compile error lands on the expression that caused it, the checker rejects everything code generation rejects, and the small parser, lexer and collection gaps users hit are closed. This plan orders issues that had no plan; each item is done when its issue's own reproduction passes in every flavor it names and the issue records the commit. Diagnostic wording follows [the error message rules](../../specs/tooling/ErrorMessages.md) and [the language server spec](../../specs/tooling/0020-LanguageServerAndEditors.md).
 
 ## 1. Errors land on the right line (showstopper)
 

@@ -25,8 +25,8 @@ Contracts: [spec 0061](../../specs/language/0061-ClojureFlavorSyntax.md), [Langu
 - [ ] Editor, in this order, because each is wrong until the one before it is right:
   - [x] the outline (`--symbols`) lists the program's own functions and values by the names it wrote, and nothing of the runtime (`osprey-lsp/src/analysis/tests.rs`). (Fixed in the commit that ticks this line.)
   - [ ] hover, completion and go-to-definition read a Clojure name whole (`some?`, `update-in`), and answer from Clojure's library. Osprey's own `map` is not Clojure's;
-  - [ ] the VS Code extension and the language server claim a `.clj` file that has the marker (`flavor-documents.ts`, `server/scope/files.rs`). VS Code colours the file by itself;
-  - [ ] `osprey fmt` leaves a `.clj` file as it is.
+  - [x] the VS Code extension and the language server claim a `.clj` file that has the marker (`flavor-documents.ts`, `server/scope/files.rs`): it gets its errors and its outline. Until the line above is done, a question about a name gets no answer, never one about Osprey's function of that name (`a_clojure_file_gets_no_answer_about_osprey_names`). VS Code colours the file by itself. (Fixed in the commit that ticks this line.)
+  - [x] `osprey fmt` leaves a `.clj` file as it is (`osprey-fmt`, `a_flavor_with_its_own_formatter_keeps_its_layout`). (Fixed in the commit that ticks this line.)
 - [ ] `osprey FILE.clj --signature` fails: a top-level value cannot be captured by a project declaration.
 - [ ] Clojure files in a project: `clojure_sources` in `osprey.toml`, and one file using another's `ns`.
 - [x] Text counted in UTF-16 units, as Clojure counts it, and never cut in the middle of a character [FLAVOR-CLOJURE-TEXT] (`conformance.clj`, `half_of_a_character_is_refused_and_a_sequence_keeps_it_whole`). (Fixed in the commit that ticks this line.)

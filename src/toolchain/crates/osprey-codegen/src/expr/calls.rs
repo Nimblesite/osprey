@@ -2,9 +2,9 @@
 use super::arguments::call_builtin_with_values;
 use super::{
     apply_bound_lambda, apply_lambda, arg_exprs, eval_arg, gen_expr, gen_user_call, has_value_form,
-    is_binary_integer_builtin, Codegen, CodegenError, Expr, FnSig, LType, NamedArgument, Position,
-    Result, Value,
+    Codegen, CodegenError, Expr, FnSig, LType, NamedArgument, Position, Result, Value,
 };
+use crate::tco::TailPosition;
 
 /// One runtime-builtin dispatcher: returns `None` when `name` is not its
 /// builtin, so a chain of them falls through to a user call.
@@ -179,7 +179,7 @@ pub(super) fn gen_call(
     arguments: &[Expr],
     named: &[NamedArgument],
 ) -> Result<Value> {
-    gen_call_tail(cg, function, arguments, named, false)
+    gen_call_tail(cg, function, arguments, named, TailPosition::default())
 }
 
 pub(super) fn gen_call_tail(
@@ -187,7 +187,7 @@ pub(super) fn gen_call_tail(
     function: &Expr,
     arguments: &[Expr],
     named: &[NamedArgument],
-    is_tail: bool,
+    is_tail: TailPosition,
 ) -> Result<Value> {
     if let Expr::TypeApply {
         function, position, ..
@@ -219,7 +219,7 @@ pub(super) fn gen_call_tail(
     } = function
     {
         let slots = arg_exprs(arguments, named);
-        return apply_lambda(cg, parameters, body, *position, &slots);
+        return apply_lambda(cg, parameters, body, *position, &slots, is_tail);
     }
     // `applyCurried g 3 4` — the callee is an application spine headed by a
     // GENERIC user function, whose intermediate lambdas exist only inside an
@@ -232,7 +232,7 @@ pub(super) fn gen_call_tail(
     // `makeAdder(5)(3)` — the callee is itself a call producing a function
     // value: evaluate it to a closure handle and call through the cell.
     if let Some(sig) = call_result_sig(cg, function) {
-        return call_fn_value(cg, function, Some(&sig), arguments, named);
+        return call_fn_value(cg, function, Some(&sig), arguments, named, is_tail);
     }
     let Expr::Identifier(ident) = function else {
         // A higher-order callee that is an arbitrary expression — a chained
@@ -243,7 +243,7 @@ pub(super) fn gen_call_tail(
             .callee_fn_type(function)
             .as_ref()
             .and_then(|t| Codegen::fn_value_sig(&cg.prog, t));
-        return call_fn_value(cg, function, sig.as_ref(), arguments, named);
+        return call_fn_value(cg, function, sig.as_ref(), arguments, named, is_tail);
     };
     // A function-valued parameter (bound while inlining a generic function)
     // redirects to its real callee, so `f(x)` becomes `toString(x)` / `addOne(x)`.
@@ -264,28 +264,23 @@ pub(super) fn gen_call_tail(
     // helper beta-reduces directly without closure allocation (#512).
     if let Some(inline) = cg.inline_lambdas.get(name).cloned() {
         let slots = arg_exprs(arguments, named);
-        let mut values = Vec::with_capacity(slots.len());
-        for arg in slots {
-            let v = gen_expr(cg, arg)?;
-            crate::arc::share_cell_argument(cg, arg, &v);
-            values.push(v);
-        }
+        let values = super::lambdas::shared_values(cg, &slots)?;
         return inline.apply(cg, values, is_tail);
     }
     // A call through a function-typed local (`f(x)` where `f` holds a closure
     // cell) goes through the cell FIRST — the cell snapshots captures at
     // creation, the one capture semantics. The beta-reduction fast path below
     // only serves lambdas that never materialized as a value.
-    if let Some(v) = crate::genfn::try_indirect(cg, name, arguments, named)? {
+    if let Some(v) = crate::genfn::try_indirect(cg, name, arguments, named, is_tail)? {
         return Ok(v);
     }
     // A let-bound lambda with no materialized cell is inlined at its call site.
     if let Some((params, body, position)) = cg.lambda_def(name).cloned() {
         let slots = arg_exprs(arguments, named);
-        return apply_bound_lambda(cg, name, &params, &body, position, &slots);
+        return apply_bound_lambda(cg, name, &params, &body, position, &slots, is_tail.inside());
     }
     if cg.extern_params.contains_key(name) {
-        return gen_user_call(cg, name, arguments, named, false);
+        return gen_user_call(cg, name, arguments, named, TailPosition::default());
     }
     let pure_call = crate::arc::can_elide_cell_pins_for_call(cg, name, arguments, named);
     crate::arc::with_elided_cell_pin(cg, pure_call, |cg| match name {
@@ -379,6 +374,7 @@ fn call_fn_value(
     sig: Option<&FnSig>,
     arguments: &[Expr],
     named: &[NamedArgument],
+    is_tail: TailPosition,
 ) -> Result<Value> {
     let handle = gen_expr(cg, callee)?;
     crate::arc::share_cell_argument(cg, callee, &handle);
@@ -391,22 +387,44 @@ fn call_fn_value(
         .as_ref()
         .or(sig)
         .ok_or_else(|| CodegenError::unsupported("indirect / higher-order call"))?;
-    let slots: Vec<_> = match semantic {
-        Some(osprey_types::Type::Fun { params, .. }) => params
-            .iter()
-            .map(|ty| Codegen::fn_value_sig(&cg.prog, ty))
-            .collect(),
-        _ => Vec::new(),
-    };
+    let slots = callback_sigs(cg, semantic);
     let exprs = arg_exprs(arguments, named);
     let values = exprs
         .iter()
         .enumerate()
         .map(|(i, expr)| eval_arg(cg, None, expr, slots.get(i).and_then(Option::as_ref), false))
         .collect::<Result<Vec<_>>>()?;
+    cg.tail.position = is_tail.inside();
     let mut result = crate::closure::cell_call_values(cg, &handle.operand, sig, values)?;
     if let Some(osprey_types::Type::Fun { ret, .. }) = semantic {
         result.inferred_type = Some((**ret).clone());
     }
     Ok(result)
+}
+
+/// The signature of each parameter of `callee` that is itself a function.
+fn callback_sigs(cg: &Codegen, callee: Option<&osprey_types::Type>) -> Vec<Option<FnSig>> {
+    match callee {
+        Some(osprey_types::Type::Fun { params, .. }) => params
+            .iter()
+            .map(|ty| Codegen::fn_value_sig(&cg.prog, ty))
+            .collect(),
+        _ => Vec::new(),
+    }
+}
+
+pub(super) fn is_binary_integer_builtin(name: &str) -> bool {
+    matches!(
+        name,
+        "intDiv"
+            | "checkedAdd"
+            | "checkedSub"
+            | "checkedMul"
+            | "wrapAdd"
+            | "wrapSub"
+            | "wrapMul"
+            | "satAdd"
+            | "satSub"
+            | "satMul"
+    )
 }

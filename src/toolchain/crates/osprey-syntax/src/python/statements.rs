@@ -198,8 +198,7 @@ impl Lowerer<'_> {
     fn function_body(&mut self, node: Node<'_>) -> Result<Stmt> {
         self.with_owner(position(node), |lowerer| {
             let parameters = lowerer.parameters(node)?;
-            let return_type = lowerer.return_annotation(node)?;
-            let body = lowerer.suite(Self::field(node, "body")?, true)?;
+            let (return_type, body) = lowerer.answer(node)?;
             let doc = lowerer.docstring(Self::field(node, "body")?, osprey_ast::DocScope::Outer)?;
             Ok(Stmt::Function {
                 name: lowerer.text(Self::field(node, "name")?).into(),
@@ -214,6 +213,24 @@ impl Lowerer<'_> {
                 position: Some(position(node)),
             })
         })
+    }
+
+    /// The return type and body of a `def`. When a `return None` read the
+    /// type, the body is `Unit` because of it, so inferring `Unit` from that
+    /// body doesn't show that it can go ([TYPE-ANNOTATION-REDUNDANT]).
+    fn answer(&mut self, node: Node<'_>) -> Result<(Option<osprey_ast::TypeExpr>, Expr)> {
+        let written = self.return_annotation(node)?;
+        self.none_was_read = false;
+        let body = self.suite(Self::field(node, "body")?, true)?;
+        let read = |ty: osprey_ast::TypeExpr| ty.as_contract_annotation();
+        Ok((
+            if self.none_was_read {
+                written.map(read)
+            } else {
+                written
+            },
+            body,
+        ))
     }
 
     fn return_annotation(&mut self, node: Node<'_>) -> Result<Option<osprey_ast::TypeExpr>> {
@@ -265,8 +282,12 @@ impl Lowerer<'_> {
 
     fn returned(&mut self, node: Node<'_>) -> Result<Expr> {
         match children(node).into_iter().next() {
-            Some(value) if value.kind() != "none" || !self.returns_none(node) => self.expr(value),
-            _ => Ok(unit()),
+            None => Ok(unit()),
+            Some(value) if value.kind() == "none" && self.returns_none(node) => {
+                self.none_was_read = true;
+                Ok(unit())
+            }
+            Some(value) => self.expr(value),
         }
     }
 

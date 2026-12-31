@@ -32,7 +32,7 @@ pub(crate) fn try_spine(
     function: &Expr,
     arguments: &[Expr],
     named: &[NamedArgument],
-    is_tail: bool,
+    is_tail: crate::tco::TailPosition,
 ) -> Result<Option<Value>> {
     let Some(Spine {
         head,
@@ -52,6 +52,12 @@ pub(crate) fn try_spine(
     crate::expr::with_application(cg, &Expr::Identifier(head.to_owned()), application, |cg| {
         crate::genfn::try_inline(cg, head, first.0, first.1, rest, is_tail)
     })
+}
+
+/// The bare name that a callee's application spine starts at, and how many
+/// argument groups it already has.
+pub(crate) fn applied(callee: &Expr) -> Option<(&str, usize)> {
+    spine(callee).map(|spine| (spine.head, spine.groups.len()))
 }
 
 /// Flatten an application spine into its head identifier and argument groups,
@@ -133,7 +139,7 @@ pub(crate) fn apply_groups(
     body: &Expr,
     groups: &mut Groups<'_>,
 ) -> Result<Value> {
-    let is_tail = std::mem::replace(&mut cg.tail.position, false);
+    let is_tail = std::mem::take(&mut cg.tail.position);
     if groups.is_empty() {
         cg.tail.position = is_tail;
         return gen_expr(cg, body);
@@ -171,7 +177,7 @@ fn apply_lambda_group(
     body: &Expr,
     position: Option<Position>,
     groups: &mut Groups<'_>,
-    is_tail: bool,
+    is_tail: crate::tco::TailPosition,
 ) -> Result<Value> {
     let Some((group, rest)) = groups.remaining.split_first() else {
         cg.tail.position = is_tail;

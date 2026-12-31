@@ -1,0 +1,372 @@
+// A quantum circuit, worked out exactly. A gate of the language stands for turns of one qubit that happen only where some others
+// are 1. A circuit is a list of such turns, and of looks at a qubit. Where a look decides what happens next, both ways are followed.
+type Angle = Number string | Named string | Function string Angle | Pair string Angle Angle
+type Wire = Whole string | One string string
+type Step = Include string | Qubits string string | Bits string string | Gate string (List<string>) (List<string>) (List<Step>) | Opaque string | Use string (List<Angle>) (List<Wire>) | Measure Wire Wire | Reset Wire | Barrier (List<Wire>) | Idle | Only string string Step
+// what one of the two states of a qubit becomes: so much of itself and so much of the other one, each a complex number
+type Row =
+    own : float
+    ownTurned : float
+    other : float
+    otherTurned : float
+    by : float
+type Turn =
+    needed : int
+    bit : int
+    zero : Row
+    one : Row
+type Doing = Turned Turn | Spun (List<Turn>) | Look int int | Back int | When int int int Doing
+type Register =
+    from : int
+    size : int
+    quantum : bool
+type Made =
+    given : List<string>
+    names : List<string>
+    steps : List<Step>
+type Circuit =
+    registers : Map<string, Register>
+    order : List<string>
+    gates : Map<string, Made>
+    qubits : int
+    bits : int
+    unsaid : List<string>
+    known : bool
+    doing : List<Doing>
+    wrong : string
+
+// ---- numbers
+pi = 3.141592653589793
+half = pi / 2.0
+nan = try (0.0 / 0.0) ?: ln (0.0 - 1.0)
+whole text = parseInt text ?: -1
+valueOf (names, angle) = match angle
+    Number text => parseFloat text ?: nan
+    Named name => mapGet (names, name) ?: nan
+    Function of inner => valueOf (names, inner) |> \x => applied (of, x)
+    Pair op left right => paired (op, valueOf (names, left), valueOf (names, right))
+applied (of, x) = if
+    of == "sin" => sin x
+    of == "cos" => cos x
+    of == "tan" => tan x
+    of == "exp" => exp x
+    of == "ln" => ln x
+    else => sqrt x
+paired (op, a, b) = if
+    op == "+" => a + b
+    op == "-" => a - b
+    op == "*" => a * b
+    op == "/" => try (a / b) ?: nan
+    else => pow (a, b)
+strangers : (Map<string, float>, Angle) -> List<string>
+strangers (names, angle) = match angle
+    Number _ => []
+    Named name => if mapContains (names, name) => [] else [name]
+    Function _ inner => strangers (names, inner)
+    Pair _ left right => listConcat (strangers (names, left), strangers (names, right))
+
+isNumber x = x - x == 0.0
+isNotNumber x = !(isNumber x)
+// whether a part without names has no value, as `1/0` has none, even where nothing uses the gate that it stands in
+isHopeless angle = match angle
+    Number _ => false
+    Named _ => false
+    Function _ inner => isHopeless inner || isLost angle
+    Pair _ left right => isHopeless left || isHopeless right || isLost angle
+isLost angle = ["pi" => pi] |> \known => isEmpty (strangers (known, angle)) && !(isNumber (valueOf (known, angle)))
+
+// ---- the gates that everyone knows. Each is a turn by theta, phi and lambda with a phase, and may need other qubits to be 1
+fixed = ["id" => [0.0, 0.0, 0.0, 0.0], "x" => [pi, 0.0, pi, 0.0], "y" => [pi, half, half, 0.0], "z" => [0.0, 0.0, pi, 0.0], "h" => [half, 0.0, pi, 0.0], "s" => [0.0, 0.0, half, 0.0], "sdg" => [0.0, 0.0, 0.0 - half, 0.0], "t" => [0.0, 0.0, half / 2.0, 0.0], "tdg" => [0.0, 0.0, 0.0 - half / 2.0, 0.0], "sx" => [half, 0.0 - half, half, half / 2.0], "sxdg" => [half, half, 0.0 - half, 0.0 - half / 2.0]]
+turning = ["U" => 3, "u" => 3, "u3" => 3, "u2" => 2, "u1" => 1, "p" => 1, "u0" => 1, "rx" => 1, "ry" => 1, "rz" => 1, "cu" => 4]
+underControl = ["CX" => "x", "cx" => "x", "cy" => "y", "cz" => "z", "ch" => "h", "csx" => "sx", "crx" => "rx", "cry" => "ry", "crz" => "rz", "cu1" => "u1", "cp" => "p", "cu3" => "u3", "cu" => "cu", "ccx" => "x", "c3x" => "x", "c4x" => "x", "c3sqrtx" => "sx"]
+controls name = if name == "ccx" => 2 else if name == "c3x" || name == "c3sqrtx" => 3 else if name == "c4x" => 4 else if mapContains (underControl, name) => 1 else 0
+bare name = mapGet (underControl, name) ?: name
+turnBy (name, all) = match mapGet (fixed, name)
+    Success turn => turn
+    Error _ =>
+        a = listGet (all, 0) ?: 0.0
+        b = listGet (all, 1) ?: 0.0
+        c = listGet (all, 2) ?: 0.0
+        if
+            name == "u2" => [half, a, b, 0.0]
+            name == "u1" || name == "p" => [0.0, 0.0, a, 0.0]
+            name == "u0" => [0.0, 0.0, 0.0, 0.0]
+            name == "rx" => [a, 0.0 - half, half, 0.0]
+            name == "ry" => [a, 0.0, 0.0, 0.0]
+            name == "rz" => [0.0, 0.0, a, 0.0 - a / 2.0]
+            else => [a, b, c, listGet (all, 3) ?: 0.0]
+use_ name wires = Use name [] (mapList (wires, \one => Whole one))
+turned_ name wire = Use name [Named "theta"] [Whole wire]
+three = ["a", "b", "c"]
+built = [
+    "swap" => Made(given = [], names = ["a", "b"], steps = [use_ "cx" ["a", "b"], use_ "cx" ["b", "a"], use_ "cx" ["a", "b"]]),
+    "cswap" => Made(given = [], names = three, steps = [use_ "cx" ["c", "b"], use_ "ccx" ["a", "b", "c"], use_ "cx" ["c", "b"]]),
+    "rzz" => Made(given = ["theta"], names = ["a", "b"], steps = [use_ "cx" ["a", "b"], turned_ "rz" "b", use_ "cx" ["a", "b"]]),
+    "rxx" => Made(given = ["theta"], names = ["a", "b"], steps = [use_ "h" ["a"], use_ "h" ["b"], use_ "cx" ["a", "b"], turned_ "rz" "b", use_ "cx" ["a", "b"], use_ "h" ["a"], use_ "h" ["b"]]),
+    "rccx" => Made(given = [], names = three, steps = [use_ "h" ["c"], use_ "t" ["c"], use_ "cx" ["b", "c"], use_ "tdg" ["c"], use_ "cx" ["a", "c"], use_ "t" ["c"], use_ "cx" ["b", "c"], use_ "tdg" ["c"], use_ "h" ["c"]]),
+    "rc3x" => Made(given = [], names = ["a", "b", "c", "d"], steps = [use_ "h" ["d"], use_ "t" ["d"], use_ "cx" ["c", "d"], use_ "tdg" ["d"], use_ "h" ["d"], use_ "cx" ["a", "d"], use_ "t" ["d"], use_ "cx" ["b", "d"], use_ "tdg" ["d"], use_ "cx" ["a", "d"], use_ "t" ["d"], use_ "cx" ["b", "d"], use_ "tdg" ["d"], use_ "h" ["d"], use_ "t" ["d"], use_ "cx" ["c", "d"], use_ "tdg" ["d"], use_ "h" ["d"]])]
+isOneTurn (circuit, name) = name == "U" || name == "CX" || circuit.known && name != "cu" && (mapContains (fixed, name) || mapContains (turning, name)) || circuit.known && mapContains (underControl, name)
+// what is only a rounding error away from nothing is nothing
+clean x = if abs x < 0.000000000000001 => 0.0 else x
+rowOf (own, by, other, to) = Row(own = clean (own * cos by), ownTurned = clean (own * sin by), other = clean (other * cos to), otherTurned = clean (other * sin to), by = if own < 0.0 => by + pi else by)
+rowsFor turn =
+    theta = (listGet (turn, 0) ?: 0.0) / 2.0
+    phi = listGet (turn, 1) ?: 0.0
+    lambda = listGet (turn, 2) ?: 0.0
+    phase = listGet (turn, 3) ?: 0.0
+    c = cos theta
+    s = sin theta
+    [rowOf (c, phase, 0.0 - s, lambda + phase), rowOf (c, phi + lambda + phase, s, phi + phase)]
+bitOf i = shiftLeft (1, i)
+turnOf (name, angles, qubits) =
+    needs = controls name
+    rows = rowsFor (turnBy (bare name, angles))
+    same = rowOf (1.0, 0.0, 0.0, 0.0)
+    Turned (Turn(needed = foldList (listTake (qubits, needs), 0, \(all, one) => bitOr (all, bitOf one)), bit = bitOf (listGet (qubits, needs) ?: 0), zero = listGet (rows, 0) ?: same, one = listGet (rows, 1) ?: same))
+
+empty = Circuit(registers = [=>], order = [], gates = [=>], qubits = 0, bits = 0, unsaid = [], known = false, doing = [], wrong = "")
+circuitOfLibrary = empty(known = true)
+
+// ---- from the steps of the program to turns and looks
+wrongly (circuit, why) = if circuit.wrong == "" => circuit(wrong = why) else circuit
+type Needs =
+    angles : int
+    wires : int
+needsOf (circuit, name) = if isOneTurn (circuit, name) => [Needs(angles = mapGet (turning, bare name) ?: 0, wires = wrapAdd (controls name, 1))] else match gateNamed (circuit, name)
+    Success made => [Needs(angles = length made.given, wires = length made.names)]
+    Error _ => []
+gateNamed (circuit, name) = if circuit.known && mapContains (built, name) => mapGet (built, name) else mapGet (circuit.gates, name)
+// what is wrong with a use of a gate, before anything is turned
+faultOf (circuit, names, name, angles, count) = match needsOf (circuit, name)
+    [] => if listContains (circuit.unsaid, name) => "Nobody says what gate ${name} does." else "There is no gate ${name}."
+    [needs, ..._] =>
+        unknown = foldList (angles, [], \(all, one) => listConcat (all, strangers (names, one)))
+        if
+            needs.angles != length angles => "${name} takes ${needs.angles} angles, not ${length angles}."
+            needs.wires != count => "${name} takes ${needs.wires} qubits, not ${count}."
+            !(isEmpty unknown) => "There is no value ${join (unknown, ", ")}."
+            else => ""
+isTaken_ (circuit, name) = mapContains (circuit.registers, name) || listContains (circuit.unsaid, name) || !(isEmpty (needsOf (circuit, name)))
+addRegister (circuit, name, size, quantum) = if
+    isTaken_ (circuit, name) => wrongly (circuit, "There are two things called ${name}.")
+    size < 0 => wrongly (circuit, "Register ${name} is too large.")
+    quantum => circuit(registers = mapSet (circuit.registers, name, Register(from = circuit.qubits, size = size, quantum = true)), order = listAppend (circuit.order, name), qubits = wrapAdd (circuit.qubits, size))
+    else => circuit(registers = mapSet (circuit.registers, name, Register(from = circuit.bits, size = size, quantum = false)), order = listAppend (circuit.order, name), bits = wrapAdd (circuit.bits, size))
+wireName wire = match wire
+    Whole name => name
+    One name _ => name
+registerKind quantum = if quantum => "quantum" else "classical"
+wireFault (circuit, quantum, wire) = match mapGet (circuit.registers, wireName wire)
+    Error _ => "There is no register ${wireName wire}."
+    Success found => if found.quantum != quantum => "${wireName wire} is no ${registerKind quantum} register." else match wire
+        One name i => if whole i >= found.size || whole i < 0 => "${name} has ${found.size} places, so there is no ${name}[${i}]." else ""
+        Whole _ => ""
+placesOf (circuit, wire) = match mapGet (circuit.registers, wireName wire)
+    Error _ => []
+    Success found => match wire
+        One _ i => [wrapAdd (found.from, whole i)]
+        Whole _ => mapList (range (found.from, wrapAdd (found.from, found.size)) |> toList, \i => i)
+isWhole wire = match wire
+    Whole _ => true
+    One _ _ => false
+firstFault all = foldList (all, "", \(found, one) => if found != "" => found else one)
+// a gate on whole registers is one gate for each place in them
+rowsOf (circuit, wires) =
+    sizes = mapList (filterList (wires, isWhole), \one => length (placesOf (circuit, one)))
+    count = listGet (sizes, 0) ?: 1
+    columns = mapList (wires, \one => placesOf (circuit, one))
+    if any (sizes, \one => one != count) => [] else mapList (range (0, count) |> toList, \k => mapList (columns, \all => listGet (all, if length all == 1 => 0 else k) ?: 0))
+any (all, test) = foldList (all, false, \(yes, one) => yes || test one)
+isTwice : List<string> -> bool
+isTwice all = match all
+    [] => false
+    [one, ...rest] => listContains (rest, one) || isTwice rest
+areUneven (circuit, wires) = mapList (filterList (wires, isWhole), \one => length (placesOf (circuit, one))) |> \sizes => any (sizes, \one => one != (listGet (sizes, 0) ?: one))
+rowFault (uneven, rows) = if uneven => "The registers have different sizes." else if any (rows, \row => isTwice (mapList (row, toString))) => "A gate has the same qubit twice." else ""
+turnsOf (circuit, all, name, angles, qubits) = if isOneTurn (circuit, name) => listAppend (all, turnOf (name, angles, qubits)) else match gateNamed (circuit, name)
+    Error _ => all
+    Success made =>
+        values = foldList (range (0, length made.given) |> toList, ["pi" => pi], \(known, i) => mapSet (known, listGet (made.given, i) ?: "", listGet (angles, i) ?: nan))
+        places = foldList (range (0, length made.names) |> toList, [=>], \(known, i) => mapSet (known, listGet (made.names, i) ?: "", listGet (qubits, i) ?: 0))
+        foldList (made.steps, all, \(more, step) => innerStep (circuit, more, values, places, step))
+innerStep (circuit, all, values, places, step) = match step
+    Use name angles wires => turnsOf (circuit, all, name, mapList (angles, \one => valueOf (values, one)), mapList (wires, \one => mapGet (places, wireName one) ?: 0))
+    _ => all
+bodyFault (circuit, given, names, step) = match step
+    Use name angles wires => firstFault [if any (angles, isHopeless) => "An angle of ${name} is no number." else "", faultOf (circuit, foldList (given, ["pi" => pi], \(all, one) => mapSet (all, one, 0.0)), name, angles, length wires), if any (wires, \one => !(isWhole one && listContains (names, wireName one))) => "The gate has no such qubit." else if isTwice (mapList (wires, wireName)) => "A gate has the same qubit twice." else ""]
+    Barrier wires => if any (wires, \one => !(isWhole one && listContains (names, wireName one))) => "The gate has no such qubit." else ""
+    _ => "A gate can only turn qubits."
+isBlurred doing = match doing
+    Turned turn => isNotNumber (turn.zero.own + turn.zero.other + turn.one.ownTurned + turn.one.otherTurned)
+    _ => false
+used_ (circuit, name, angles, wires) =
+    rows = rowsOf (circuit, wires)
+    values = mapList (angles, \one => valueOf (["pi" => pi], one))
+    fault = firstFault [faultOf (circuit, ["pi" => pi], name, angles, length wires), firstFault (mapList (wires, \one => wireFault (circuit, true, one))), rowFault (areUneven (circuit, wires), rows), if any (values, isNotNumber) => "An angle of ${name} is no number." else ""]
+    if fault != "" => wrongly (circuit, fault) else foldList (rows, [], \(all, row) => turnsOf (circuit, all, name, values, row)) |> \turns => if any (turns, isBlurred) => wrongly (circuit, "An angle inside ${name} is no number.") else circuit(doing = listConcat (circuit.doing, turns))
+looked (circuit, from, to) =
+    qubits = placesOf (circuit, from)
+    bits = placesOf (circuit, to)
+    fault = firstFault [wireFault (circuit, true, from), wireFault (circuit, false, to), if length qubits != length bits => "The registers have different sizes." else ""]
+    if fault != "" => wrongly (circuit, fault) else circuit(doing = foldList (range (0, length qubits) |> toList, circuit.doing, \(all, i) => listAppend (all, Look (listGet (qubits, i) ?: 0) (listGet (bits, i) ?: 0))))
+isLibrary name = circuitOfLibrary |> \library => !(isEmpty (needsOf (library, name)))
+included circuit = if circuit.known || any (mapKeys circuit.gates, isLibrary) => wrongly (circuit, "The library is there twice, or one of its gates is.") else circuit(known = true)
+mayWait step = match step
+    Use _ _ _ => true
+    Measure _ _ => true
+    Reset _ => true
+    _ => false
+only (circuit, name, value, step) = match mapGet (circuit.registers, name)
+    Error _ => wrongly (circuit, "There is no register ${name}.")
+    Success found =>
+        inner = add (circuit(doing = []), step)
+        if !(mayWait step) => wrongly (circuit, "Only a gate, a look or a reset can follow an if.") else if found.quantum => wrongly (circuit, "${name} is no classical register.") else inner(doing = listConcat (circuit.doing, mapList (inner.doing, \one => When found.from found.size value one)))
+add : (Circuit, Step) -> Circuit
+add (circuit, step) = if circuit.wrong != "" => circuit else match step
+    Include file => if file == "qelib1.inc" => included circuit else wrongly (circuit, "There is no file ${file}, only qelib1.inc.")
+    Qubits name size => addRegister (circuit, name, whole size, true)
+    Bits name size => addRegister (circuit, name, whole size, false)
+    Gate name given names steps =>
+        fault = firstFault (listPrepend (mapList (steps, \one => bodyFault (circuit, given, names, one)), if isTaken_ (circuit, name) => "There are two things called ${name}." else if isTwice (listConcat (given, names)) => "Gate ${name} uses a name twice." else ""))
+        if fault != "" => wrongly (circuit, fault) else circuit(gates = mapSet (circuit.gates, name, Made(given = given, names = names, steps = steps)))
+    Opaque name => if isTaken_ (circuit, name) => wrongly (circuit, "There are two things called ${name}.") else circuit(unsaid = listAppend (circuit.unsaid, name))
+    Use name angles wires => used_ (circuit, name, angles, wires)
+    Measure from to => looked (circuit, from, to)
+    Reset wire => match wireFault (circuit, true, wire)
+        "" => circuit(doing = listConcat (circuit.doing, mapList (placesOf (circuit, wire), \i => Back i)))
+        fault => wrongly (circuit, fault)
+    Barrier wires => match firstFault (mapList (wires, \one => wireFault (circuit, true, one)))
+        "" => circuit
+        fault => wrongly (circuit, fault)
+    Idle => circuit
+    Only name value inner => only (circuit, name, whole value, inner)
+
+// ---- what happens. A world is one way the looks have gone so far: its bits, and an amplitude for each state of the qubits, real
+// part and imaginary part in turn. A look that nothing depends on yet is put off, so that it costs nothing
+type World =
+    bits : int
+    amps : List<float>
+type Later =
+    qubit : int
+    bit : int
+type Run =
+    worlds : List<World>
+    later : List<Later>
+at (amps, i) = listGet (amps, i) ?: 0.0
+// so much of the amplitude at `k`; its real and its imaginary part stand side by side
+part (amps, k, much, turned) = (if much == 0.0 => 0.0 else much * at (amps, k)) + (if turned == 0.0 => 0.0 else if bitAnd (k, 1) == 0 => 0.0 - turned * at (amps, wrapAdd (k, 1)) else turned * at (amps, wrapSub (k, 1)))
+after (amps, turn, k) =
+    i = shiftRight (k, 1)
+    if bitAnd (i, turn.needed) != turn.needed => at (amps, k) else if bitAnd (i, turn.bit) == 0 => part (amps, k, turn.zero.own, turn.zero.ownTurned) + part (amps, wrapAdd (k, wrapMul (turn.bit, 2)), turn.zero.other, turn.zero.otherTurned) else part (amps, k, turn.one.own, turn.one.ownTurned) + part (amps, wrapSub (k, wrapMul (turn.bit, 2)), turn.one.other, turn.one.otherTurned)
+slots amps = range (0, length amps) |> toList
+isStill turn = turn.zero.other == 0.0 && turn.zero.otherTurned == 0.0 && turn.one.other == 0.0 && turn.one.otherTurned == 0.0
+// the list of amplitudes reaches only as far as the highest qubit that was turned: beyond it every one is 0
+reachesTo turn = if isStill turn => 0 else wrapMul (turn.bit, 4)
+turnWorld (world, turn) = world(amps = mapList (range (0, max (length world.amps) (reachesTo turn)) |> toList, \k => after (world.amps, turn, k)))
+// turns that leave every state where it is only add up their angles, so a row of them is one pass
+angleAt (turns, i) = foldList (turns, 0.0, \(sum_, turn) => if bitAnd (i, turn.needed) != turn.needed => sum_ else if bitAnd (i, turn.bit) == 0 => sum_ + turn.zero.by else sum_ + turn.one.by)
+spun (amps, turns, k) =
+    angle = angleAt (turns, shiftRight (k, 1))
+    if angle == 0.0 => at (amps, k) else part (amps, k, cos angle, sin angle)
+withBit (bits, bit, value) = if bit < 0 => bits else if value => bitOr (bits, bitOf bit) else bitAnd (bits, bitNot (bitOf bit))
+sizeOf : (List<float>) -> float
+sizeOf amps = foldList (amps, 0.0, \(sum_, x) => sum_ + x * x)
+tiny = 0.000000000000001
+// the part of a world where the qubit is as told. After a reset it is moved to where the qubit is 0
+partOf (world, qubit, bit, one, back) =
+    needed = wrapMul (bitOf qubit, 2)
+    want = if one => needed else 0
+    amps = if back && one => mapList (slots world.amps, \k => if bitAnd (k, needed) == 0 => at (world.amps, bitOr (k, needed)) else 0.0) else mapList (slots world.amps, \k => if bitAnd (k, needed) == want => at (world.amps, k) else 0.0)
+    World(bits = withBit (world.bits, bit, one), amps = amps)
+split_ : (World, int, int, bool) -> List<World>
+split_ (world, qubit, bit, back) = filterList ([partOf (world, qubit, bit, false, back), partOf (world, qubit, bit, true, back)], \one => sizeOf one.amps > tiny)
+// two worlds with the same bits and the same state are one world
+isSame : (World, World) -> bool
+isSame (a, b) =
+    re = foldList (slots a.amps, 0.0, \(all, k) => all + at (a.amps, k) * at (b.amps, k))
+    im = foldList (slots a.amps, 0.0, \(all, k) => if bitAnd (k, 1) == 0 => all + at (a.amps, k) * at (b.amps, wrapAdd (k, 1)) - at (a.amps, wrapAdd (k, 1)) * at (b.amps, k) else all)
+    both = sizeOf a.amps * sizeOf b.amps
+    a.bits == b.bits && re * re + im * im > both * 0.999999999999
+join_ (worlds, new) =
+    found = filterList (range (0, length worlds) |> toList, \i => isSame (listGet (worlds, i) ?: new, new))
+    match found
+        [i, ..._] => mapList (range (0, length worlds) |> toList, \k => (listGet (worlds, k) ?: new) |> \one => if k == i => grown (one, new) else one)
+        _ => listAppend (worlds, new)
+grown : (World, World) -> World
+grown (one, new) = sqrt (1.0 + (try (sizeOf new.amps / sizeOf one.amps) ?: 0.0)) |> \by => one(amps = mapList (one.amps, \x => x * by))
+settle (run, qubits) =
+    now = filterList (run.later, \one => listContains (qubits, bitOf one.qubit))
+    Run(worlds = foldList (now, run.worlds, \(worlds, one) => foldList (worlds, [], \(all, world) => listConcat (all, split_ (world, one.qubit, one.bit, false)))), later = filterList (run.later, \one => !(listContains (qubits, bitOf one.qubit))))
+settleBits (run, from, size) = settle (run, mapList (filterList (run.later, \one => one.bit >= from && one.bit < wrapAdd (from, size)), \one => bitOf one.qubit))
+doWorld (world, doing) = match doing
+    Turned turn => [turnWorld (world, turn)]
+    Spun turns => [world(amps = mapList (slots world.amps, \k => spun (world.amps, turns, k)))]
+    Look qubit bit => split_ (world, qubit, bit, false)
+    Back qubit => split_ (world, qubit, -1, true)
+    When _ _ _ _ => [world]
+holds (world, from, size, value) = bitAnd (shiftRight (world.bits, from), wrapSub (bitOf size, 1)) == value
+ready (run, doing) = match doing
+    Turned turn => if isStill turn => run else settle (run, [turn.bit])
+    Spun _ => run
+    Look qubit bit => settle (settleBits (run, bit, 1), [bitOf qubit])
+    Back qubit => settle (run, [bitOf qubit])
+    When _ _ _ _ => run
+mergesAfter doing = match doing
+    Turned _ => false
+    Spun _ => false
+    _ => true
+gathered (worlds, merges) = if merges => foldList (worlds, [], join_) else worlds
+doOne : (Run, Doing) -> Run
+doOne (run, doing) = match doing
+    Look qubit bit => settleBits (run, bit, 1) |> \now => now(later = listAppend (now.later, Later(qubit = qubit, bit = bit)))
+    When from size value inner =>
+        now = ready (settleBits (run, from, size), inner)
+        now(worlds = gathered (foldList (now.worlds, [], \(all, world) => if holds (world, from, size, value) => listConcat (all, doWorld (world, inner)) else listAppend (all, world)), mergesAfter inner))
+    _ =>
+        now = ready (run, doing)
+        now(worlds = gathered (foldList (now.worlds, [], \(all, world) => listConcat (all, doWorld (world, doing))), mergesAfter doing))
+
+// ---- the answer: every result with its chance, the last register first and the first place of a register last
+type Chance =
+    key : int
+    chance : float
+chanceAt (amps, i) = at (amps, wrapMul (i, 2)) * at (amps, wrapMul (i, 2)) + at (amps, wrapAdd (wrapMul (i, 2), 1)) * at (amps, wrapAdd (wrapMul (i, 2), 1))
+seen (run, world, i) = foldList (run.later, world.bits, \(bits, one) => withBit (bits, one.bit, bitAnd (i, bitOf one.qubit) != 0))
+chancesIn (run, qubitsOnly, world) = filterList (mapList (range (0, shiftRight (length world.amps, 1)) |> toList, \i => chanceAt (world.amps, i) |> \chance => Chance(chance = chance, key = if qubitsOnly => i else if chance < tiny => 0 else seen (run, world, i))), \one => one.chance >= tiny)
+summed all = foldList (all, [=>], \(sums, one) => toString one.key |> \key => mapSet (sums, key, (mapGet (sums, key) ?: 0.0) + one.chance)) |> \sums => mapList (mapKeys sums, \key => Chance(key = parseInt key ?: 0, chance = mapGet (sums, key) ?: 0.0))
+// where every state of the qubits shows as a result of its own, nothing has to be added up
+chances (run, qubits, qubitsOnly) =
+    all = foldList (run.worlds, [], \(so, world) => listConcat (so, chancesIn (run, qubitsOnly, world)))
+    if length run.worlds == 1 && (qubitsOnly || foldList (run.later, 0, \(found, one) => bitOr (found, bitOf one.qubit)) == wrapSub (bitOf qubits, 1)) => all else summed all
+// the bits of a result in the order of print, and -1 for the space between two registers
+marksOf_ (circuit, quantum) =
+    registers = filterList (mapList (circuit.order, \name => mapGet (circuit.registers, name) ?: Register(from = 0, size = 0, quantum = !quantum)), \one => one.quantum == quantum)
+    listDrop (foldList (listReverse registers, [], \(all, one) => listConcat (listAppend (all, -1), mapList (range (0, one.size) |> toList, \i => wrapAdd (one.from, wrapSub (one.size, wrapAdd (i, 1)))))), 1)
+shownKey (marks, value) = join (mapList (marks, \one => if one < 0 => " " else if bitAnd (value, bitOf one) == 0 => "0" else "1"), "")
+millionths x =
+    n = floatToInt (round (x * 1000000.0)) ?: 0
+    toString (try (intDiv (n, 1000000)) ?: 0) + "." + drop (toString (wrapAdd (1000000, try (n % 1000000) ?: 0)), 1)
+type Gathered =
+    done : List<Doing>
+    still : List<Turn>
+flushed so = match so.still
+    [] => so.done
+    [turn] => listAppend (so.done, Turned turn)
+    _ => listAppend (so.done, Spun so.still)
+gatherOne (so, doing) = match doing
+    Turned turn => if isStill turn => so(still = listAppend (so.still, turn)) else Gathered(done = listAppend (flushed so, doing), still = [])
+    _ => Gathered(done = listAppend (flushed so, doing), still = [])
+answer circuit =
+    nothingRead = circuit.bits == 0
+    start = World(bits = 0, amps = [1.0, 0.0])
+    doing = flushed (foldList (circuit.doing, Gathered(done = [], still = []), gatherOne))
+    all = chances (foldList (doing, Run(worlds = [start], later = []), doOne), circuit.qubits, nothingRead)
+    marks = marksOf_ (circuit, nothingRead)
+    join (listSort (mapList (filterList (all, \one => one.chance >= 0.0000005), \one => shownKey (marks, one.key) + " " + millionths one.chance)), "\n")
+circuit (version, steps) =
+    read = foldList (steps, empty, add)
+    print (if
+        version != "2.0" && version != "2" => "This is OpenQASM ${version}, and only version 2.0 is known here."
+        read.wrong != "" => read.wrong
+        read.qubits > 20 || read.bits > 62 => "Only circuits of up to 20 qubits and 62 bits can be worked out."
+        else => answer read)

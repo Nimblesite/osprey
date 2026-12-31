@@ -13,9 +13,9 @@
 #include <stdint.h>
 
 // Never inlined: the runtime calls the very function body whose IR
-// `process-rules-ir-lean` proves, as one compiled unit [IR-LEAN-PROCESS-RULES].
+// `process-rules-ir-lean` reads, as one compiled unit [IR-LEAN-PROCESS-RULES].
 // External too: a static function is specialised to what its callers pass, and
-// the proof is about every input. Only system_runtime.c includes this file.
+// its theorems are about every input. Only system_runtime.c includes this file.
 #define OSP_PROCESS_RULE __attribute__((noinline))
 
 #include "process_rules_gen.h"

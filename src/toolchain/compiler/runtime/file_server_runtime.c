@@ -27,6 +27,8 @@
 #include <sys/stat.h>
 
 #include "socket_platform.h"
+#include "file_server_request.h"
+#include "io_error.h"
 #include "socket_safety.h"
 #include "osprey_path.h"
 #include "osprey_path_open.h"
@@ -92,44 +94,6 @@ static bool read_request(const Connection *connection, char *out, size_t capacit
     len += n > 0 ? (size_t)n : 0;
     out[len] = '\0';
   }
-  return true;
-}
-
-// The first header line split into method and path; false if malformed.
-static bool request_line(const char *request, char *method, size_t method_cap, char *path,
-                         size_t path_cap) {
-  const char *space = strchr(request, ' ');
-  if (!space || (size_t)(space - request) >= method_cap) {
-    return false;
-  }
-  memcpy(method, request, (size_t)(space - request));
-  method[space - request] = '\0';
-  const char *end = strpbrk(space + 1, " \r\n");
-  if (!end || (size_t)(end - space - 1) >= path_cap) {
-    return false;
-  }
-  memcpy(path, space + 1, (size_t)(end - space - 1));
-  path[end - space - 1] = '\0';
-  return true;
-}
-
-// Finds `Range: bytes=start-end` (end optional). Returns false when the
-// request has no Range header; `*end` is -1 for an open range.
-static bool range_header(const char *request, int64_t *start, int64_t *end) {
-  const char *header = strstr(request, "\r\nRange: bytes=");
-  if (!header) {
-    return false;
-  }
-  const char *spec = header + strlen("\r\nRange: bytes=");
-  char *after = NULL;
-  long long first = strtoll(spec, &after, 10);
-  if (after == spec || *after != '-' || first < 0) {
-    return false;
-  }
-  char *tail = NULL;
-  long long last = strtoll(after + 1, &tail, 10);
-  *start = first;
-  *end = tail == after + 1 ? -1 : last;
   return true;
 }
 
@@ -206,25 +170,6 @@ static void serve_media(const Connection *connection, const Served *server, cons
   if (send_all(connection, headers, strlen(headers)) && !head) {
     send_body(connection, server, start, end);
   }
-}
-
-// The type a folder's file is served as, by its extension.
-static const char *folder_type(const char *name) {
-  const char *dot = strrchr(name, '.');
-  if (dot && strcmp(dot, ".m3u8") == 0) {
-    return "application/vnd.apple.mpegurl";
-  }
-  if (dot && strcmp(dot, ".ts") == 0) {
-    return "video/mp2t";
-  }
-  return "application/octet-stream";
-}
-
-// Whether a folder's file can have this name. Every platform refuses the separators
-// and colons of all of them: on Windows a backslash climbs out of the folder, and a
-// colon names a drive or an alternate stream.
-static bool is_plain_name(const char *name) {
-  return name[0] != '\0' && name[0] != '.' && !strpbrk(name, "/\\:");
 }
 
 // Takes `file` as the served handle when it is a regular file; closes it otherwise.
@@ -361,7 +306,7 @@ static int listen_on(const char *address, int *port) {
   memset(&addr, 0, sizeof addr);
   addr.sin_family = AF_INET;
   addr.sin_port = 0;
-  if (inet_pton(AF_INET, address, &addr.sin_addr) != 1 ||
+  if (osp_inet_pton(AF_INET, address, &addr.sin_addr) != 1 ||
       bind(fd, (struct sockaddr *)&addr, sizeof addr) != 0 || listen(fd, 16) != 0) {
     close(fd);
     return -1;
@@ -391,11 +336,30 @@ static void release_server(FileServer *server) {
   server->listen_fd = -1;
 }
 
+// Puts `path` on a fresh port of `address` in the free slot `server`. The caller holds fs_mutex.
+static int64_t serve_in(FileServer *server, const char *path, const char *content_type, const char *address, bool folder) {
+  memset(server, 0, sizeof *server);
+  server->path = strdup(path);
+  server->content_type = strdup(content_type);
+  server->folder = folder;
+  server->listen_fd = listen_on(address, &server->port);
+  if (server->listen_fd < 0 || !server->path || !server->content_type) {
+    release_server(server);
+    return -4;
+  }
+  server->running = true;
+  if (pthread_create(&server->thread, NULL, accept_thread, server) != 0) {
+    close(server->listen_fd);
+    release_server(server);
+    return -5;
+  }
+  return server->port;
+}
+
 // osprey_file_server_start serves `path` as `content_type` on a fresh port of
-// `address` and returns that port; a folder `path` serves its files by name. Negative reasons: -1 bad argument, -2 the
-// file cannot be read, -3 no server slot, -4 the address cannot be bound,
-// -5 the accept thread did not start.
-int64_t osprey_file_server_start(char *path, char *content_type, char *address) {
+// `address` and returns that port; a folder `path` serves its files by name.
+// FILE_SERVER_START_REASONS names the failures, -1 first.
+static int64_t file_server_start(char *path, char *content_type, char *address) {
   struct stat info;
   if (!path || !content_type || !address) {
     return -1;
@@ -406,29 +370,21 @@ int64_t osprey_file_server_start(char *path, char *content_type, char *address) 
   osprey_wsa_init();
   pthread_mutex_lock(&fs_mutex);
   FileServer *server = free_server();
-  if (!server) {
-    pthread_mutex_unlock(&fs_mutex);
-    return -3;
-  }
-  memset(server, 0, sizeof *server);
-  server->path = strdup(path);
-  server->content_type = strdup(content_type);
-  server->folder = S_ISDIR(info.st_mode);
-  server->listen_fd = listen_on(address, &server->port);
-  if (server->listen_fd < 0 || !server->path || !server->content_type) {
-    release_server(server);
-    pthread_mutex_unlock(&fs_mutex);
-    return -4;
-  }
-  server->running = true;
-  if (pthread_create(&server->thread, NULL, accept_thread, server) != 0) {
-    close(server->listen_fd);
-    release_server(server);
-    pthread_mutex_unlock(&fs_mutex);
-    return -5;
-  }
+  int64_t port = server ? serve_in(server, path, content_type, address, S_ISDIR(info.st_mode)) : -3;
   pthread_mutex_unlock(&fs_mutex);
-  return server->port;
+  return port;
+}
+
+static const char *const FILE_SERVER_START_REASONS[] = {
+    "an argument is missing",
+    "not a file or a folder that can be read",
+    "all 16 servers are in use",
+    "the address cannot be bound",
+    "no accept thread",
+};
+
+int64_t osprey_file_server_start(char *path, char *content_type, char *address) {
+  return OSP_IO_STATUS("fileServerStart", path, FILE_SERVER_START_REASONS, file_server_start(path, content_type, address));
 }
 
 // Dials the listener once so a blocked accept returns and sees `stopping`:
@@ -458,26 +414,36 @@ static void end_connections(FileServer *server) {
   pthread_mutex_unlock(&fs_connections_mutex);
 }
 
-// osprey_file_server_stop closes the listener on `port` and waits for the accept
-// thread and every connection. 0, or -1 when no running server has that port.
-int64_t osprey_file_server_stop(int64_t port) {
-  pthread_mutex_lock(&fs_mutex);
-  FileServer *server = NULL;
-  for (int i = 0; i < FS_SERVERS && !server; i++) {
+static FileServer *server_on(int64_t port) {
+  for (int i = 0; i < FS_SERVERS; i++) {
     if (fs_servers[i].running && fs_servers[i].port == port) {
-      server = &fs_servers[i];
+      return &fs_servers[i];
     }
   }
-  if (!server) {
-    pthread_mutex_unlock(&fs_mutex);
-    return -1;
+  return NULL;
+}
+
+// osprey_file_server_stop closes the listener on `port` and waits for the accept
+// thread and every connection. 0, or -1 when no running server has that port.
+static int64_t file_server_stop(int64_t port) {
+  pthread_mutex_lock(&fs_mutex);
+  FileServer *server = server_on(port);
+  if (server) {
+    atomic_store(&server->stopping, true);
+    wake_listener(server);
+    pthread_join(server->thread, NULL);
+    close(server->listen_fd);
+    end_connections(server);
+    release_server(server);
   }
-  atomic_store(&server->stopping, true);
-  wake_listener(server);
-  pthread_join(server->thread, NULL);
-  close(server->listen_fd);
-  end_connections(server);
-  release_server(server);
   pthread_mutex_unlock(&fs_mutex);
-  return 0;
+  return server ? 0 : -1;
+}
+
+static const char *const FILE_SERVER_STOP_REASONS[] = {
+    "no server runs on that port",
+};
+
+int64_t osprey_file_server_stop(int64_t port) {
+  return OSP_IO_STATUS("fileServerStop", "port", FILE_SERVER_STOP_REASONS, file_server_stop(port));
 }

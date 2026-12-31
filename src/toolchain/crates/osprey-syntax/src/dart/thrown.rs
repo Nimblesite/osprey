@@ -149,7 +149,7 @@ impl Lowerer<'_> {
 
     /// What the `throw` carried, and the type the `catch` gives it, when
     /// `expr` is the variable of one and nothing has narrowed it since.
-    fn caught_payload(&self, expr: &DartExpr) -> Option<(Expr, DartType)> {
+    pub(super) fn caught_payload(&self, expr: &DartExpr) -> Option<(Expr, DartType)> {
         let DartExpr::Ident(name) = expr else {
             return None;
         };

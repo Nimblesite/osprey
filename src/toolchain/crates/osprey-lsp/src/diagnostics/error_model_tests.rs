@@ -19,6 +19,19 @@ fn assert_error_at(uri: &str, source: &str, code: &str, line: u32, needles: &[&s
 
 // 1. Multishot rejection ([MULTI-DEFERRED], [MULTI-HANDLE])
 
+/// What [MULTI-DEFERRED] says of `many`, and of `replayable`.
+const MANY_REFUSED: [&str; 4] = [
+    "many",
+    "multishot continuations are not supported",
+    "Remove `many`",
+    "control",
+];
+const REPLAY_REFUSED: [&str; 3] = [
+    "replayable",
+    "multishot continuations",
+    "Remove `replayable`",
+];
+
 #[test]
 fn multishot_declarations_rejected_in_all_effect_flavors() {
     let cases = [
@@ -28,28 +41,8 @@ fn multishot_declarations_rejected_in_all_effect_flavors() {
         (TS, "// osprey: flavor=typescript\ninterface Choice extends Effect {\n  pick(option: int): Many<int>;\n  count(): Replayable<int>;\n}\n", 2, 3),
     ];
     for (uri, source, many_line, replay_line) in cases {
-        assert_error_at(
-            uri,
-            source,
-            "type-error",
-            many_line,
-            &[
-                "many",
-                "multishot continuations are not supported",
-                "control",
-            ],
-        );
-        assert_error_at(
-            uri,
-            source,
-            "type-error",
-            replay_line,
-            &[
-                "replayable",
-                "multishot continuations",
-                "Remove `replayable`",
-            ],
-        );
+        assert_error_at(uri, source, "type-error", many_line, &MANY_REFUSED);
+        assert_error_at(uri, source, "type-error", replay_line, &REPLAY_REFUSED);
     }
 }
 

@@ -1,0 +1,180 @@
+// ---- what jq has built in. A filter that is made of others is put together from them here, and the rest is worked out in `native`
+isSelf = Call 0 " self" []
+byName name = Named 0 name
+again body = Itself body
+only name = Apply name [Same]
+with_ (name, args) = Apply name (listPrepend (args, Same))
+number_ n = Lit (whole n)
+textCode text = Lit (Str text)
+kept test = If test Same Nowhere
+isKind kind = Calc "==" (only "type") (textCode kind)
+keysBy f = Collect (Pipe (Each Same) (Collect f))
+yes_ = Lit Yes
+no_ = Lit No
+anyOf (stream, test) = Limit (number_ 1) (Comma (Pipe stream (If test yes_ Nowhere)) no_)
+allOf_ (stream, test) = Limit (number_ 1) (Comma (Pipe stream (If test Nowhere no_)) yes_)
+notEmpty = Calc ">" (only "length") (number_ 0)
+allPaths = Pipe (PathOf Every) (kept notEmpty)
+isoDay = textCode "%Y-%m-%dT%H:%M:%SZ"
+indexed (stream, key) = Reduce stream [Whole " row"] (Lit (Obj noFields)) (Set "=" (Get Same (Pipe (byName " row") (Pipe key (only "tostring")))) (byName " row"))
+looked key = Collect (Comma Same (Get (byName " index") key))
+replaced_ (args, many) = Matching (codeAt (args, 0)) (Calc "+" (if length args > 2 => codeAt (args, 2) else textCode "") (textCode (if many => "g" else ""))) (codeAt (args, 1))
+matchedAll args = Each (Apply "match" (listPrepend (args, Same)))
+kinds = ["nulls" => ["null"], "booleans" => ["boolean"], "numbers" => ["number"], "strings" => ["string"], "arrays" => ["array"], "objects" => ["object"], "iterables" => ["array", "object"], "scalars" => ["null", "boolean", "number", "string"], "values" => ["boolean", "number", "string", "array", "object"]]
+// the filters that `native` knows, with how many arguments they take
+nativeNames = ["length", "utf8bytelength", "not", "keys", "keys_unsorted", "add", "flatten", "tojson", "tostring", "type", "sort", "unique", "min", "max", "reverse", "explode", "implode", "ascii_downcase", "ascii_upcase", "transpose", "tonumber", "fromjson", "error", "abs", "to_entries", fromEntries_, "mktime", "gmtime", "localtime", "now", "infinite", "nan", "isinfinite", "isnan", "isnormal", "frexp", "modf"]
+nativeOnes = ["has", "contains", "flatten", "startswith", "endswith", "ltrimstr", "rtrimstr", "split", "join", "indices", "index", "rindex", "delpaths", "error", "strftime", "strflocaltime", "strptime", "format", "bsearch", "test"]
+numericOnes = ["floor", "ceil", "round", "trunc", "rint", "nearbyint", "fabs", "sqrt", "cbrt", "sin", "cos", "tan", "asin", "acos", "atan", "sinh", "cosh", "tanh", "asinh", "acosh", "atanh", "exp", "exp2", "exp10", "pow10", "expm1", "log", "log2", "log10", "log1p", "logb", "significand", "erf", "erfc"]
+numericTwos = ["pow", "atan2", "fmin", "fmax", "fmod", "copysign", "hypot", "fdim", "ldexp", "scalb", "scalbln", "drem", "remainder", "nextafter", "nexttoward"]
+undefined_ = Unknown ""
+// hands on what is in a list that jq itself never makes, so no step of a path leads into it
+oneByOne list = Bind (Each list) [Whole " one"] (byName " one")
+library (own, args) =
+    name = take (own, indexOf (own, "/") ?: 0)
+    count = length args
+    f = codeAt (args, 0)
+    g = codeAt (args, 1)
+    if
+        count == 0 && listContains (nativeNames, name) => only name
+        count == 1 && listContains (nativeOnes, name) => with_ (name, args)
+        count == 0 && listContains (numericOnes, name) || count == 2 && listContains (numericTwos, name) || own == "fma/3" => Apply name (if count == 0 => [Same] else args)
+        count == 0 && mapContains (kinds, name) => kept (Apply "is kind" [Same, Lit (Arr (mapList (mapGet (kinds, name) ?: [], strOf)))])
+        else => match own
+            "empty/0" => Nowhere
+            "null/0" => Lit Null
+            "true/0" => yes_
+            "false/0" => no_
+            "map/1" => Collect (Pipe (Each Same) f)
+            "select/1" => kept f
+            "recurse/0" => Every
+            "recurse/1" => again (Comma Same (Pipe f isSelf))
+            "recurse/2" => again (Comma Same (Pipe f (Pipe (kept g) isSelf)))
+            "map_values/1" => Set "|=" (Each Same) f
+            "with_entries/1" => Pipe (only "to_entries") (Pipe (Collect (Pipe (Each Same) f)) (only fromEntries_))
+            "path/1" => PathOf f
+            "paths/0" => allPaths
+            "paths/1" => Pipe (PathOf (Pipe Every (kept f))) (kept notEmpty)
+            "getpath/1" => GetPath f
+            "setpath/2" => with_ ("setpath", args)
+            "del/1" => with_ ("delpaths", [Collect (PathOf f)])
+            "pick/1" => Bind Same [Whole " top"] (Reduce (PathOf f) [Whole " path"] (Lit Null) (Apply "setpath" [Same, byName " path", Pipe (byName " top") (GetPath (byName " path"))]))
+            "first/0" => Get Same (number_ 0)
+            "last/0" => Get Same (number_ (-1))
+            "first/1" => Limit (number_ 1) f
+            "last/1" => Reduce f [Whole " one"] (Lit Null) (byName " one")
+            "limit/2" => Limit f g
+            "nth/1" => Get Same f
+            "nth/2" => Nth f g
+            "until/2" => again (If f Same (Pipe g isSelf))
+            "while/2" => again (If f (Comma Same (Pipe g isSelf)) Nowhere)
+            "repeat/1" => again (Comma f isSelf)
+            "range/1" => Range_ (number_ 0) f (number_ 1)
+            "range/2" => Range_ f g (number_ 1)
+            "range/3" => Range_ f g (codeAt (args, 2))
+            "isempty/1" => Limit (number_ 1) (Comma (Pipe f no_) yes_)
+            "any/0" => anyOf (Each Same, Same)
+            "any/1" => anyOf (Each Same, f)
+            "any/2" => anyOf (f, g)
+            "all/0" => allOf_ (Each Same, Same)
+            "all/1" => allOf_ (Each Same, f)
+            "all/2" => allOf_ (f, g)
+            "sort_by/1" => with_ ("sort by", [keysBy f])
+            "group_by/1" => with_ ("group by", [keysBy f])
+            "unique_by/1" => with_ ("unique by", [keysBy f])
+            "min_by/1" => with_ ("min by", [keysBy f])
+            "max_by/1" => with_ ("max by", [keysBy f])
+            "in/1" => Bind Same [Whole " key"] (Pipe f (with_ ("has", [byName " key"])))
+            "inside/1" => Bind Same [Whole " part"] (Pipe f (with_ ("contains", [byName " part"])))
+            "walk/1" => again (Pipe (If (isKind "object") (Set "|=" (Each Same) isSelf) (If (isKind "array") (Collect (Pipe (Each Same) isSelf)) Same)) f)
+            "combinations/0" => again (If (Calc "==" (only "length") (number_ 0)) (Lit (Arr [])) (Bind (Each (Get Same (number_ 0))) [Whole " head"] (Bind (Pipe (Slice Same [number_ 1] []) isSelf) [Whole " tail"] (Calc "+" (Collect (byName " head")) (byName " tail")))))
+            "combinations/1" => Bind Same [Whole " all"] (Pipe (Collect (Range_ (number_ 0) f (number_ 1))) (Pipe (Collect (Pipe (Each Same) (byName " all"))) (Call 0 "combinations" [])))
+            "tostream/0" => oneByOne (only "tostream")
+            "fromstream/1" => oneByOne (Apply "fromstream" [Collect f])
+            "truncate_stream/1" => Bind Same [Whole " depth"] (Pipe (Lit Null) (Pipe f (If (Calc ">" (Pipe (Get Same (number_ 0)) (only "length")) (byName " depth")) (with_ ("cut step", [byName " depth"])) Nowhere)))
+            "IN/1" => anyOf (Calc "==" f Same, Same)
+            "IN/2" => anyOf (Calc "==" f g, Same)
+            "INDEX/1" => indexed (Each Same, f)
+            "INDEX/2" => indexed (f, g)
+            "JOIN/2" => Bind f [Whole " index"] (Collect (Pipe (Each Same) (looked g)))
+            "JOIN/3" => Bind f [Whole " index"] (Pipe g (looked (codeAt (args, 2))))
+            "JOIN/4" => Bind f [Whole " index"] (Pipe g (Pipe (looked (codeAt (args, 2))) (codeAt (args, 3))))
+            "finites/0" => kept (only "isfinite")
+            "normals/0" => kept (only "isnormal")
+            "isfinite/0" => only "isfinite"
+            "splits/1" => Each (Apply "cut" [Same, f, Lit Null])
+            "splits/2" => Each (Apply "cut" [Same, f, g])
+            "split/2" => Apply "cut" [Same, f, g]
+            "test/2" => with_ ("test", args)
+            "match/1" => matchedAll args
+            "match/2" => matchedAll args
+            "scan/1" => Each (Apply "scanned" [Apply "match" [Same, f, textCode "g"]])
+            "scan/2" => Each (Apply "scanned" [Apply "match" [Same, f, Calc "+" (textCode "g") g]])
+            "capture/1" => Pipe (matchedAll args) (only "captured")
+            "capture/2" => Pipe (matchedAll args) (only "captured")
+            "sub/2" => replaced_ (args, false)
+            "sub/3" => replaced_ (args, false)
+            "gsub/2" => replaced_ (args, true)
+            "gsub/3" => replaced_ (args, true)
+            "todate/0" => with_ ("strftime", [isoDay])
+            "todateiso8601/0" => with_ ("strftime", [isoDay])
+            "fromdate/0" => Pipe (with_ ("strptime", [isoDay])) (only "mktime")
+            "fromdateiso8601/0" => Pipe (with_ ("strptime", [isoDay])) (only "mktime")
+            "input/0" => Unknown nextInput
+            "inputs/0" => Try (again (Comma (Unknown nextInput) isSelf)) (If (Calc "==" Same (textCode "break")) Nowhere (only "error"))
+            "input_filename/0" => Lit (if has_ "-n" => Null else Str "<stdin>")
+            "debug/0" => Same
+            "debug/1" => Comma (Pipe f Nowhere) Same
+            "stderr/0" => Same
+            "halt/0" => Unknown "halt"
+            "halt_error/0" => Unknown "halt_error"
+            "halt_error/1" => Pipe (Comma (Pipe f Nowhere) Same) (Unknown "halt_error")
+            _ => undefined_
+
+// ---- calculating
+cannot (a, b, how) = wrong "${about a} and ${about b} cannot be ${how}"
+bothAre (kind, a, b) = rankOf a == kind && rankOf b == kind
+negated value = if rankOf value == 3 => Num (floatOf value * (0.0 - 1.0)) else wrong "${about value} cannot be negated"
+added (a, b) = if
+    bothAre (3, a, b) => Num (floatOf a + floatOf b)
+    rankOf a == 0 => b
+    rankOf b == 0 => a
+    bothAre (4, a, b) => Str (textIn a + textIn b)
+    bothAre (5, a, b) => Arr (listConcat (itemsIn a, itemsIn b))
+    bothAre (6, a, b) => Obj (foldList (pairsIn (fieldsIn b), fieldsIn a, \(all, one) => withField (all, one.key, one.value)))
+    else => cannot (a, b, "added")
+merged (a, b) = foldList (pairsIn b, a, \(all, one) => withField (all, one.key, mergedOne (fieldOf (a, one.key), one.value)))
+mergedOne (old, new_) = match old
+    Obj inside => match new_
+        Obj more => Obj (merged (inside, more))
+        _ => new_
+    _ => new_
+repeated (text, n) = if isNaN_ n || n < 0.0 => Null else if floor n * toFloat (byteLength text) >= 2147483646.0 => wrong "Repeat string result too long" else Str (repeat (text, floorInt n) ?: "")
+parted (text, by) = if text == "" => [] else if by == "" => mapList (codesOf text, letterOf) else split (text, by) ?: []
+remainderOf (a, b) =
+    x = toWhole a
+    y = toWhole b
+    if isNaN_ a || isNaN_ b => Num noNumber else if y == 0 => Oops Null else Num (toFloat (try (x % (if y < 0 => wrapSub (0, y) else y)) ?: 0))
+toWhole n = if n >= 9223372036854775807.0 => 9223372036854775807 else if n <= -9223372036854775808.0 => wrapSub (-9223372036854775807, 1) else floatToInt (trunc n) ?: 0
+calc (op, a, b) = match op
+    "+" => added (a, b)
+    "-" => if
+        bothAre (3, a, b) => Num (floatOf a - floatOf b)
+        bothAre (5, a, b) => Arr (filterList (itemsIn a, \one => isEmpty (filterList (itemsIn b, \other => same_ (one, other)))))
+        else => cannot (a, b, "subtracted")
+    "==" => truth (same_ (a, b))
+    "!=" => truth (!(same_ (a, b)))
+    "<" => truth (order (a, b) < 0)
+    "<=" => truth (order (a, b) <= 0)
+    ">" => truth (order (a, b) > 0)
+    ">=" => truth (order (a, b) >= 0)
+    "*" => if
+        bothAre (3, a, b) => Num (floatOf a * floatOf b)
+        bothAre (6, a, b) => Obj (merged (fieldsIn a, fieldsIn b))
+        rankOf a == 4 && rankOf b == 3 => repeated (textIn a, floatOf b)
+        rankOf a == 3 && rankOf b == 4 => repeated (textIn b, floatOf a)
+        else => cannot (a, b, "multiplied")
+    "/" => if
+        bothAre (3, a, b) => if floatOf b == 0.0 => cannot (a, b, "divided because the divisor is zero") else Num (floatDiv (floatOf a, floatOf b))
+        bothAre (4, a, b) => Arr (mapList (parted (textIn a, textIn b), strOf))
+        else => cannot (a, b, "divided")
+    _ => if bothAre (3, a, b) => remainderOf (floatOf a, floatOf b) |> \n => if isOops n => cannot (a, b, "divided (remainder) because the divisor is zero") else n else cannot (a, b, "divided (remainder)")

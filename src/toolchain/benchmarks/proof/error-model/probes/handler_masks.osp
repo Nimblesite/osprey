@@ -1,0 +1,17 @@
+// [STAGE-LOWER-ORDER] two instances of one operation: the innermost answers, the outer again once it ends; an arm's own perform goes outward
+// [PROBE-EXPECT] run: 15 105 5
+effect Ask { ask: fn(int) -> int }
+fn q() = perform Ask.ask(5)
+fn f() = {
+    handle Ask { ask n => n }
+    let a = {
+        handle Ask { ask n => wrapAdd(perform Ask.ask(n), 10) }
+        q()
+    }
+    let b = {
+        handle Ask { ask n => wrapAdd(perform Ask.ask(n), 100) }
+        q()
+    }
+    "${a} ${b} ${q()}"
+}
+print(f())

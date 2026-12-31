@@ -1,0 +1,13 @@
+// [ERR-MODEL-GAPS-FINALLY] the Osprey twin of finally_ml.ospml
+// [PROBE-EXPECT] run: body\nclean\nfault
+fn guarded(d) = try {
+    print("body")
+    intDiv(10, d)
+} finally {
+    print("clean")
+}
+fn show(r) = match r {
+    Success { value } => "${value}"
+    Error { message: _ } => "fault"
+}
+print(show(guarded(0)))

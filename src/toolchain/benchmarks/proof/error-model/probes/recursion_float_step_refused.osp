@@ -1,0 +1,4 @@
+// [ERR-DEADLINE-RECURSION] not established total, so a plain spawn is refused
+// [PROBE-EXPECT] reject: deadline
+fn f(p: float, b: float) -> float = if p < b { f(p + 1.0, b) } else { p }
+print("${await(spawn f(0.0, 1.0))}")

@@ -1,8 +1,3 @@
-/- ⚠️⚠️⚠️ CONSTRUCTED, NOT YET PROVEN ⚠️⚠️⚠️
-
-   Nothing in this file counts as a proof of Osprey, and nothing may cite it as one.
-   Why not yet: a theorem counts only when the score tool passes it and two agents have signed it
-   ([PROOF-GUARD-SIGNED]). `proof-coverage kinds` says for each theorem what is missing. -/
 import compare_code
 import LineReader
 
@@ -22,16 +17,16 @@ import LineReader
 namespace codegen.CompareCodeProofs
 open codegen.CompareCode LineReader
 
-theorem after_self (start rest : List Char) : after start (start ++ rest) = some rest := by
+private theorem after_self (start rest : List Char) : after start (start ++ rest) = some rest := by
   induction start with
   | nil => rfl
   | cons c start ih => simp [after, ih]
 
-theorem digit (d : Nat) (h : d < 10) : (Nat.digitChar d).isDigit = true ∧ (Nat.digitChar d).toNat - 48 = d := by
+private theorem digit (d : Nat) (h : d < 10) : (Nat.digitChar d).isDigit = true ∧ (Nat.digitChar d).toNat - 48 = d := by
   have all : ∀ d : Fin 10, (Nat.digitChar d).isDigit = true ∧ (Nat.digitChar d).toNat - 48 = d := by decide
   exact all ⟨d, h⟩
 
-theorem digits_core (fuel : Nat) : ∀ (n : Nat) (rest : List Char), n < fuel →
+private theorem digits_core (fuel : Nat) : ∀ (n : Nat) (rest : List Char), n < fuel →
     digits 0 (Nat.toDigitsCore 10 fuel n rest) = digits n rest := by
   induction fuel with
   | zero => intro n _ h; exact absurd h (Nat.not_lt_zero n)
@@ -47,7 +42,7 @@ theorem digits_core (fuel : Nat) : ∀ (n : Nat) (rest : List Char), n < fuel �
       simp only [digits, isDigit, ↓reduceIte, value]
       congr 1; omega
 
-theorem core_digits (fuel : Nat) : ∀ (n : Nat) (rest : List Char), (∀ c ∈ rest, c.isDigit = true) →
+private theorem core_digits (fuel : Nat) : ∀ (n : Nat) (rest : List Char), (∀ c ∈ rest, c.isDigit = true) →
     ∀ c ∈ Nat.toDigitsCore 10 fuel n rest, c.isDigit = true := by
   induction fuel with
   | zero => intro n rest h; simpa [Nat.toDigitsCore] using h
@@ -64,13 +59,13 @@ theorem core_digits (fuel : Nat) : ∀ (n : Nat) (rest : List Char), (∀ c ∈ 
     · exact more
     · exact ih _ _ more
 
-theorem repr_digits (n : Nat) : (∀ c ∈ (Nat.repr n).data, c.isDigit = true) ∧ digits 0 (Nat.repr n).data = some n := by
+private theorem repr_digits (n : Nat) : (∀ c ∈ (Nat.repr n).data, c.isDigit = true) ∧ digits 0 (Nat.repr n).data = some n := by
   have text : (Nat.repr n).data = Nat.toDigitsCore 10 (n + 1) n [] := by simp [Nat.repr, Nat.toDigits]
   rw [text]
   exact ⟨core_digits _ _ _ (by simp), by rw [digits_core _ _ _ (by omega)]; rfl⟩
 
 /-- `word` reads the digits of a number, with a sign in front or not. -/
-theorem word_digits (n : Nat) (text : List Char) (all : ∀ c ∈ text, c.isDigit = true) (value : digits 0 text = some n)
+private theorem word_digits (n : Nat) (text : List Char) (all : ∀ c ∈ text, c.isDigit = true) (value : digits 0 text = some n)
     (filled : text ≠ []) : ((BitVec.ofInt 64 n).toInt = n → word text = some (.ofInt 64 n))
       ∧ ((BitVec.ofInt 64 (-(n : Int))).toInt = -(n : Int) → word ('-' :: text) = some (.ofInt 64 (-(n : Int)))) := by
   match text, filled with
@@ -88,7 +83,7 @@ theorem word_digits (n : Nat) (text : List Char) (all : ∀ c ∈ text, c.isDigi
       exact if_pos fits
 
 /-- The text of a number: no comma or `%` in it, and it reads back as that number. -/
-theorem written (k : Int64) : (∀ c ∈ (decimal k).data, c ≠ ',' ∧ c ≠ '%') ∧ word (decimal k).data = some k.toBitVec
+private theorem written (k : Int64) : (∀ c ∈ (decimal k).data, c ≠ ',' ∧ c ≠ '%') ∧ word (decimal k).data = some k.toBitVec
     ∧ (decimal k).data ≠ [] := by
   have back : BitVec.ofInt 64 k.toInt = k.toBitVec := BitVec.ofInt_toInt
   have clean : ∀ c : Char, c.isDigit = true → c ≠ ',' ∧ c ≠ '%' := by
@@ -121,7 +116,7 @@ def value (side : Expr) (x : Int64) : Int64 :=
   | .integer k => k
   | _ => x
 
-theorem until_comma (text rest : List Char) (clean : ∀ c ∈ text, c ≠ ',' ∧ c ≠ '%') :
+private theorem until_comma (text rest : List Char) (clean : ∀ c ∈ text, c ≠ ',' ∧ c ≠ '%') :
     (text ++ ',' :: rest).takeWhile (· ≠ ',') = text ∧ (text ++ ',' :: rest).dropWhile (· ≠ ',') = ',' :: rest := by
   induction text with
   | nil => simp
@@ -131,7 +126,7 @@ theorem until_comma (text rest : List Char) (clean : ∀ c ∈ text, c ≠ ',' �
     simp_all
 
 /-- A number is not read as the register. -/
-theorem no_register (held : List Char) (k : Int64) (rest : List Char) :
+private theorem no_register (held : List Char) (k : Int64) (rest : List Char) :
     after ('%' :: held ++ [',', ' ']) ((decimal k).data ++ rest) = none ∧ (decimal k).data ≠ '%' :: held := by
   have ⟨clean, _, filled⟩ := written k
   match text : (decimal k).data, filled with
@@ -140,7 +135,7 @@ theorem no_register (held : List Char) (k : Int64) (rest : List Char) :
     exact ⟨by simp [after, Ne.symm this], by simp [this]⟩
 
 /-- A number is some text. -/
-theorem number_shown (k : Int64) : (decimal k).isEmpty = false := by
+private theorem number_shown (k : Int64) : (decimal k).isEmpty = false := by
   have filled := (written k).2.2
   rw [Bool.eq_false_iff]
   intro empty
@@ -148,7 +143,7 @@ theorem number_shown (k : Int64) : (decimal k).isEmpty = false := by
   exact filled (by rw [this]; rfl)
 
 /-- A number stands as its text, and anything else as the register. -/
-theorem operand_text (side : Expr) (held : String) : CompareCode.operand side held =
+private theorem operand_text (side : Expr) (held : String) : CompareCode.operand side held =
     match side with
     | .integer k => decimal k
     | _ => "%" ++ held := by
@@ -158,7 +153,7 @@ theorem operand_text (side : Expr) (held : String) : CompareCode.operand side he
   | .other => rfl
 
 /-- The reader takes from a side what the side is worth. -/
-theorem operand_reads (side : Expr) (held : String) (x : Int64) :
+private theorem operand_reads (side : Expr) (held : String) (x : Int64) :
     LineReader.operand held.data x.toBitVec (CompareCode.operand side held).data = some (value side x).toBitVec := by
   rw [operand_text]
   unfold LineReader.operand
@@ -167,7 +162,7 @@ theorem operand_reads (side : Expr) (held : String) (x : Int64) :
   | .binary _ _ _ _ => exact if_pos String.data_append
   | .other => exact if_pos String.data_append
 
-theorem operands_read (left right : Expr) (held : String) (x : Int64) :
+private theorem operands_read (left right : Expr) (held : String) (x : Int64) :
     operands held.data x.toBitVec ((CompareCode.operand left held).data ++ ',' :: ' ' :: (CompareCode.operand right held).data)
       = some ((value left x).toBitVec, (value right x).toBitVec) := by
   have second := operand_reads right held x
@@ -196,7 +191,7 @@ def signed : List (String × (BitVec 64 → BitVec 64 → Bool)) :=
    ("sgt", fun a b => b.slt a), ("sge", fun a b => b.sle a)]
 
 /-- The comparison that a line names is the one that it is read as, whatever stands behind the name. -/
-theorem found (code : String) (compare : BitVec 64 → BitVec 64 → Bool) (held : List Char) (x : BitVec 64)
+private theorem found (code : String) (compare : BitVec 64 → BitVec 64 → Bool) (held : List Char) (x : BitVec 64)
     (one : (code, compare) ∈ signed) (rest : List Char) :
     comparisons.findSome? (compared held x (code.data ++ " i64 ".data ++ rest))
       = (operands held x rest).map fun (a, b) => compare a b := by
@@ -208,32 +203,19 @@ theorem found (code : String) (compare : BitVec 64 → BitVec 64 → Bool) (held
   rcases one with ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩ <;>
     cases h : operands held x rest <;> simp [comparisons, compared, texts, after, h]
 
-theorem line_reads (code register held : String) (left right : Expr) (x : Int64) (compare : BitVec 64 → BitVec 64 → Bool)
-    (one : (code, compare) ∈ signed) :
-    answer (register ++ " = icmp " ++ code ++ " i64 " ++ CompareCode.operand left held ++ ", " ++ CompareCode.operand right held)
-      register held x.toBitVec = some (compare (value left x).toBitVec (value right x).toBitVec) := by
-  have same : (register ++ " = icmp " ++ code ++ " i64 " ++ CompareCode.operand left held ++ ", "
-      ++ CompareCode.operand right held).data = (register.data ++ " = icmp ".data) ++ (code.data ++ " i64 ".data
-      ++ ((CompareCode.operand left held).data ++ ',' :: ' ' :: (CompareCode.operand right held).data)) := by
-    simp only [String.data_append, List.append_assoc]; rfl
-  unfold answer
-  rw [same, after_self, Option.bind_some, found code compare _ _ one, operands_read]; rfl
-
 /-- Whether the program writes a number on this side. -/
 def isNumber : Expr → Bool
   | .integer _ => true
   | _ => false
 
-theorem number_found (left right : Expr) :
-    (literal left ++ literal right).isEmpty = !(isNumber left || isNumber right) := by
-  have joined (a b : String) : (a ++ b).isEmpty = (a.isEmpty && b.isEmpty) := by
-    rw [Bool.eq_iff_iff, Bool.and_eq_true]; simp [String.isEmpty]
+private theorem number_found (left right : Expr) :
+    ((literal left).isEmpty && (literal right).isEmpty) = !(isNumber left || isNumber right) := by
   have one (side : Expr) : (literal side).isEmpty = !isNumber side := by
     match side with
     | .integer k => exact number_shown k
     | .binary _ _ _ _ => rfl
     | .other => rfl
-  rw [joined, one, one, Bool.not_or]
+  rw [one, one, Bool.not_or]
 
 /-- What `left op right` means for two numbers, as integers. Nothing when `op` compares nothing. -/
 def order (op : String) (left right : Int) : Option Bool :=
@@ -254,19 +236,28 @@ def meaning (node : Expr) (x : Int64) : Option Bool :=
     if isNumber left || isNumber right then order op (value left x).toInt (value right x).toInt else none
   | _ => none
 
-theorem computes (op : String) (left right : Expr) (position : Option UInt32) (register held : String) (x : Int64)
-    (number : (isNumber left || isNumber right) = true) (compare : BitVec 64 → BitVec 64 → Bool)
-    (one : (predicate op, compare) ∈ signed) (shown : (predicate op).isEmpty = false) :
-    (compareWritten (.binary op left right position) register held).map (answer · register held x.toBitVec)
-      = some (some (compare (value left x).toBitVec (value right x).toBitVec)) := by
-  simp only [compareWritten, compareSides, number_found, number, shown, Bool.not_true, Bool.or_false]
-  exact congrArg some (line_reads (predicate op) register held left right x compare one)
-
 /-- **Every node of the syntax tree, every number and every value.** The compiler writes a line exactly when the node compares
 a written number, and that line puts into its register what the comparison means. For every other node it writes nothing.
 If this is false, a comparison such as `x < 42` can answer wrongly, or a program can lose its comparison. -/
 theorem compares_as_meant (node : Expr) (register held : String) (x : Int64) :
     (compareWritten node register held).map (answer · register held x.toBitVec) = (meaning node x).map some := by
+  have line_reads (code register held : String) (left right : Expr) (x : Int64) (compare : BitVec 64 → BitVec 64 → Bool)
+      (one : (code, compare) ∈ signed) :
+      answer (register ++ " = icmp " ++ code ++ " i64 " ++ CompareCode.operand left held ++ ", " ++ CompareCode.operand right held)
+        register held x.toBitVec = some (compare (value left x).toBitVec (value right x).toBitVec) := by
+    have same : (register ++ " = icmp " ++ code ++ " i64 " ++ CompareCode.operand left held ++ ", "
+        ++ CompareCode.operand right held).data = (register.data ++ " = icmp ".data) ++ (code.data ++ " i64 ".data
+        ++ ((CompareCode.operand left held).data ++ ',' :: ' ' :: (CompareCode.operand right held).data)) := by
+      simp only [String.data_append, List.append_assoc]; rfl
+    unfold answer
+    rw [same, after_self, Option.bind_some, found code compare _ _ one, operands_read]; rfl
+  have computes (op : String) (left right : Expr) (position : Option UInt32) (register held : String) (x : Int64)
+      (number : (isNumber left || isNumber right) = true) (compare : BitVec 64 → BitVec 64 → Bool)
+      (one : (predicate op, compare) ∈ signed) (shown : (predicate op).isEmpty = false) :
+      (compareWritten (.binary op left right position) register held).map (answer · register held x.toBitVec)
+        = some (some (compare (value left x).toBitVec (value right x).toBitVec)) := by
+    simp only [compareWritten, compareSides, number_found, number, shown, Bool.not_true, Bool.or_false]
+    exact congrArg some (line_reads (predicate op) register held left right x compare one)
   match node with
   | .integer _ => rfl
   | .other => rfl

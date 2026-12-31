@@ -1,4 +1,4 @@
-use super::*;
+use super::{symbols::project_symbols_json, *};
 
 fn usage_input(body: &str) -> Result<CompilationInput, Vec<ProjectError>> {
     usage_project(&[

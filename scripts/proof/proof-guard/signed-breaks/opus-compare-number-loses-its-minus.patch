@@ -1,0 +1,11 @@
+--- a/src/toolchain/crates/osprey-codegen/src/expr/compare_code.lean
++++ b/src/toolchain/crates/osprey-codegen/src/expr/compare_code.lean
+@@ -24,7 +24,7 @@
+ /-- The number that the program writes on this side, as the text of LLVM IR. Nothing when it writes none there. -/
+ def literal (side : Expr) : String :=
+   match side with
+-  | .integer value => decimal value
++  | .integer value => String.mk ((decimal value).data.filter Char.isDigit)
+   | _ => ""
+ 
+ /-- One side of the comparison: the number written there, or the register `held`, whose name has no `%` here. -/

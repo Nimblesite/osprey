@@ -1,0 +1,198 @@
+ok 1 - fixtures/rules/exceptions.txt
+ok 2 - fixtures/rules/looked-for.txt
+ok 3 - fixtures/rules/one-text.txt
+ok 4 - fixtures/rules/several-texts.txt
+ok 5 - fixtures/rules/tidied.txt
+ok 6 - fixtures/rules/unprompted.txt
+ok 7 - fixtures/others/csharp.txt
+ok 8 - fixtures/others/go.txt
+ok 9 - fixtures/others/java.txt
+ok 10 - fixtures/others/kotlin.txt
+ok 11 - fixtures/others/more.txt
+ok 12 - fixtures/others/osprey.txt
+ok 13 - fixtures/others/python.txt
+ok 14 - fixtures/others/rust.txt
+ok 15 - fixtures/others/typescript.txt
+ok 16 - fixtures/languages/c.txt
+ok 17 - fixtures/languages/cpp.txt
+ok 18 - fixtures/languages/fsharp.txt
+ok 19 - fixtures/languages/kotlin.txt
+ok 20 - fixtures/languages/php.txt
+ok 21 - fixtures/languages/swift.txt
+ok 22 - fixtures/false-flags/action-kinds.txt
+ok 23 - fixtures/false-flags/caption-header.txt
+ok 24 - fixtures/false-flags/closed-lists.txt
+ok 25 - fixtures/false-flags/dart-lowering.txt
+ok 26 - fixtures/false-flags/declaration-and-double.txt
+ok 27 - fixtures/false-flags/flags-by-name.txt
+ok 28 - fixtures/false-flags/folders-to-try.txt
+ok 29 - fixtures/false-flags/label-table.txt
+ok 30 - fixtures/false-flags/lock-and-errors.txt
+ok 31 - fixtures/false-flags/media-commands.txt
+ok 32 - fixtures/false-flags/named-options.txt
+ok 33 - fixtures/false-flags/no-answer-of-its-own.txt
+ok 34 - fixtures/false-flags/one-printed-by-name.txt
+ok 35 - fixtures/false-flags/one-reading.txt
+ok 36 - fixtures/false-flags/only-open-folder.txt
+ok 37 - fixtures/false-flags/only-solution.txt
+ok 38 - fixtures/false-flags/policy-pieces.txt
+ok 39 - fixtures/false-flags/private-helper-copy.txt
+ok 40 - fixtures/false-flags/process-helper-copy.txt
+ok 41 - fixtures/false-flags/read-by-place.txt
+ok 42 - fixtures/false-flags/sample-app-twice.txt
+ok 43 - fixtures/false-flags/socket-wrappers.txt
+ok 44 - fixtures/false-flags/store-error-text.txt
+ok 45 - fixtures/false-flags/stub-named-in-comment.txt
+ok 46 - fixtures/false-flags/test-only-module.txt
+ok 47 - fixtures/false-flags/testing-library-copy.txt
+ok 48 - fixtures/false-flags/texts-handed-on.txt
+ok 49 - fixtures/false-flags/wrapped-signature.txt
+ok 50 - fixtures/real/constructor-by-capital.txt
+ok 51 - fixtures/real/missing-plan-after.txt
+ok 52 - fixtures/real/missing-plan-before.txt
+ok 53 - fixtures/real/names-by-capital.txt
+ok 54 - fixtures/real/signature-by-prefix.txt
+ok 55 - fixtures/real/type-by-capital.txt
+ok 56 - fixtures/real/unsealed-moves.txt
+ok 57 - fixtures/planted/csharp.txt
+ok 58 - fixtures/planted/dart.txt
+ok 59 - fixtures/planted/go.txt
+ok 60 - fixtures/planted/java.txt
+ok 61 - fixtures/planted/javascript.txt
+ok 62 - fixtures/planted/osprey.txt
+ok 63 - fixtures/planted/python.txt
+ok 64 - fixtures/planted/rust.txt
+ok 65 - fixtures/planted/typescript.txt
+ok 66 - fixtures/reading/c.txt
+ok 67 - fixtures/reading/cpp.txt
+ok 68 - fixtures/reading/csharp.txt
+ok 69 - fixtures/reading/dart.txt
+ok 70 - fixtures/reading/fsharp.txt
+ok 71 - fixtures/reading/go.txt
+ok 72 - fixtures/reading/java.txt
+ok 73 - fixtures/reading/javascript.txt
+ok 74 - fixtures/reading/kotlin.txt
+ok 75 - fixtures/reading/osprey.txt
+ok 76 - fixtures/reading/php.txt
+ok 77 - fixtures/reading/python.txt
+ok 78 - fixtures/reading/rust.txt
+ok 79 - fixtures/reading/swift.txt
+ok 80 - fixtures/reading/typescript.txt
+ok 81 - fixtures/named/go.txt
+ok 82 - fixtures/named/java.txt
+ok 83 - fixtures/named/python.txt
+ok 84 - fixtures/named/rust.txt
+ok 85 - fixtures/named/typescript.txt
+ok 86 - fixtures/nearest/meaning.txt
+ok 87 - a text that a test passes in counts as a known one only when tidying can make it that [OVERWATCH-WORDING]
+ok 88 - texts are compared by their letters and digits
+ok 89 - a number is the same however it is written
+ok 90 - only texts that are all passed in, and known nowhere else, are a hint
+ok 91 - every function has one place, and only the judge clears it
+ok 92 - vectors are compared with whole numbers
+ok 93 - the bounds of the desktop view hold for every input
+ok 94 - a file's ending says its language
+ok 95 - folders and names say which files are tests
+ok 96 - settings override what the names say
+ok 97 - globs match whole paths
+ok 98 - paths are tidied, joined and taken apart
+ok 99 - a file outside of the workspace is never read [OVERWATCH-LSP]
+ok 100 - a Rust module declared for tests only is a test wherever it lies
+ok 101 - a comment with a reason leaves a function alone, one without does not
+ok 102 - build output, tools and links are not walked
+ok 103 - every setting can be written in the file
+ok 104 - a setting that makes no sense is refused by name
+ok 105 - every knob turns within its range, alone, and says so
+ok 106 - a file that cannot be read says on which line
+ok 107 - a repository cannot choose where source and keys go
+ok 108 - only this machine counts as this machine
+ok 109 - providers fill in what is not set, and refuse what cannot work
+ok 110 - the settings of tools and editors are the same ones
+ok 111 - a pass reads only what changed, and counts it
+ok 112 - a function that moved is the same function
+ok 113 - small steps lead to the same index as one big one
+ok 114 - a module that becomes test code is read again, though its text did not change
+ok 115 - an index comes back from disk as it was, and holds no verdict
+ok 116 - an index that cannot be used is built again, one that cannot be written is an error
+ok 117 - a repository cannot have Overwatch write into another folder
+ok 118 - an index that was read with other knobs is read again, and keeps the verdicts
+ok 119 - one changed file is enough to clear or raise a finding
+ok 120 - a file that cannot be read is named
+ok 121 - the state of an index says how far it is behind
+ok 122 - nothing that Overwatch does changes a file it checks
+ok 123 - a scan reports on the files it is asked about
+ok 124 - the judge reads only what the scan reports on
+ok 125 - what a unit names is cut at the end of a line
+ok 126 - what these name in turn is followed as far as a knob allows
+ok 127 - a test counts when it is close enough, to the thousandth
+ok 128 - the nearest tests come first, and equally near ones as they are given
+ok 129 - of more tests than the cap allows the nearest ones count
+ok 130 - among thousands of tests the nearest are found wherever they are
+ok 131 - only the vectors count, not what anything is called
+ok 132 - a function or a test without a vector is an error
+ok 133 - a function keeps its test when its code changes
+ok 134 - a vector is kept as 256 whole numbers in its own direction
+ok 135 - a vector without a direction or with too few numbers is refused
+ok 136 - the file of vectors reads back, whatever parts it is made of
+ok 137 - the model reads the source alone, as far as the knob says
+ok 138 - a text is asked about once, and only when its vector is missing
+ok 139 - the work can be shared out, and every part is made once
+ok 140 - the judge's verdicts come back from disk as they were
+ok 141 - a file of verdicts that cannot be used counts for nothing
+ok 142 - verdicts are added to what is there
+ok 143 - a person is told about each question, and each answer is on disk before the next [OVERWATCH-VERDICTS]
+ok 144 - a verdict that comes with the checked code clears nothing
+ok 145 - what is kept elsewhere leaves the scanned folder as it was
+ok 146 - the folder for what is kept tells git to leave it alone
+ok 147 - the judge reads the function, its nearest tests, and what they name
+ok 148 - what two tests name is shown once, and long tests end the list
+ok 149 - only an answer that makes sense is a verdict
+ok 150 - every answer of the judge gives a function its place
+ok 151 - functions with a hint are read first, then those with the nearest tests
+ok 152 - a function without a test near it is not asked about
+ok 153 - a verdict is kept for the function, the model and every word
+ok 154 - a failed question is asked again later, and three of them are enough
+ok 155 - the judge gets no more questions than the budget allows
+ok 156 - without a judge nobody is asked and nothing is decided
+ok 157 - Ollama, OpenAI and Gemini are asked in their own words
+ok 158 - a judge that fails says why, and never shows the key
+ok 159 - an embedding model that fails ends the scan and says what to do
+ok 160 - one run may ask more questions than a program can open clients
+ok 161 - an address may say where on the server the API stands
+ok 162 - a report says what was found, where, and what nobody has decided
+ok 163 - a hint is listed apart, and never as a finding
+ok 164 - the JSON report holds everything about a function
+ok 165 - the ledger names every function once
+ok 166 - a report quotes as much as the knobs say, and names those that were turned
+ok 167 - odd characters do not break a table, an annotation or a document
+ok 168 - SARIF names the rule, the place and the tests
+ok 169 - the gate fails on what it was told to fail on
+ok 170 - the job summary says how the gate ended
+ok 171 - text and paths survive the wire
+ok 172 - a message is as long as its header says
+ok 173 - the editor is shown a finding as soon as the workspace is read
+ok 174 - the editor's text counts until the file is closed
+ok 175 - the editor can ask for a check after every key
+ok 176 - hover and fixes are about the function under the cursor
+ok 177 - the editor's settings are checked like all others
+ok 178 - an agent sees four tools, and only their arguments are taken
+ok 179 - an agent can index, scan and ask for the state
+ok 180 - an agent gets hints apart from findings, and no more than the knob allows
+ok 181 - an agent can look at one function and the tests beside it
+ok 182 - an argument of the wrong type is refused, never left out [OVERWATCH-MCP]
+ok 183 - a function is found by any path to its file, and nobody guesses between two [OVERWATCH-MCP]
+ok 184 - a file of another folder changes nothing in the editor [OVERWATCH-LSP]
+ok 185 - JSON that is no message is refused, and the server goes on [OVERWATCH-LSP-WIRE]
+ok 186 - a talk starts with `initialize`, ends with `shutdown`, and the exit code tells which [OVERWATCH-LSP-WIRE]
+ok 187 - a message the server cannot use is answered with an error
+ok 188 - an editor that can is asked to report files that change on disk
+ok 189 - files that change on disk are read again, and no others
+ok 190 - a file that the editor read again from disk counts as saved
+ok 191 - the lens to the test opens it, where the editor can
+ok 192 - nobody is offered a judge when none is named, or lenses that are off
+ok 193 - a command acts on the function it names or on none
+ok 194 - the judge can be asked about any function, and is heard
+ok 195 - a judge that fails is said out loud, and changes nothing
+ok 196 - only a few functions and tests are embedded while the editor waits
+1..196
+# tests=196 passed=196 failed=0 skipped=0

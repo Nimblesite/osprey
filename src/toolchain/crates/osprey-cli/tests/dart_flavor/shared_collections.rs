@@ -3,6 +3,9 @@
 //! could miss a change run, and each way to lose one is refused.
 use super::{assert_flavored_output, refused_errors};
 
+#[path = "constant_collections.rs"]
+mod constant_collections;
+
 const GIVEN_AND_TAKEN: &str = r"
 List<int> grow(List<int> xs) { xs.add(1); return xs; }
 int count(List<int> xs) { var ys = xs; ys.add(1); return ys.length; }

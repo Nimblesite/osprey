@@ -1,0 +1,7 @@
+// [BUILTIN-LIST-GET] an index outside the list is a failure, a text index too
+// [PROBE-EXPECT] run: Error Error Success(1) Error\nError
+fn s(r) = match r { Success { value } => "Success(${value})"
+    Error { message: _ } => "Error" }
+let xs = [1, 2, 3]
+let t = "abc"
+print("${"${s(xs[-1])} ${s(xs[3])} ${s(xs[0])} ${s(xs[4294967296])}"}\n${s(t[5])}")

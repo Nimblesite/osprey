@@ -25,7 +25,7 @@ use crate::error::{CodegenError, Result};
 use crate::expr::gen_expr;
 use crate::llty::{LType, Value};
 use crate::pattern::{REPLACE_EMPTY, SUBSTRING_RANGE};
-use crate::result::{make_result, make_result_if_err, result_from_nullable};
+use crate::result::{make_result_if_err, result_from_nullable};
 use osprey_ast::{Expr, NamedArgument};
 
 /// Dispatch a string builtin by name, or `None` if `name` is not one.
@@ -109,14 +109,9 @@ pub(crate) fn r#gen(
         "split" => split(cg, args)?,
         // O(1) byte / codepoint cursor (BUILTIN-STRING-CURSOR).
         "byteLength" => unary_i64(cg, "osp_string_byte_length", args, named)?,
-        "byteAt" => cursor_int(cg, "osp_string_byte_at", &[LType::Str, LType::I64], args)?,
-        "codePointAt" => cursor_int(
-            cg,
-            "osp_string_codepoint_at",
-            &[LType::Str, LType::I64],
-            args,
-        )?,
-        "codePointWidth" => cursor_int(cg, "osp_string_codepoint_width", &[LType::I64], args)?,
+        "byteAt" | "codePointAt" | "codePointWidth" => {
+            crate::string_cursor::unfused(cg, name, args)?
+        }
         "fromCodePoint" => from_codepoint(cg, args)?,
         _ => return Ok(None),
     };
@@ -435,25 +430,8 @@ fn split(cg: &mut Codegen, args: &[Expr]) -> Result<Value> {
     )
 }
 
-/// A fallible cursor builtin returning `Result<int, _>` (BUILTIN-STRING-CURSOR):
-/// the C function writes its `i64` result through an out-slot and returns NULL on
-/// success or a static `i8*` error message, which lands directly in the Result's
-/// errmsg slot. `argtys` lists the leading argument types before the out-slot.
-fn cursor_int(cg: &mut Codegen, cname: &str, argtys: &[LType], args: &[Expr]) -> Result<Value> {
-    let (mut ops, params) = typed_args_for_types(cg, argtys, args)?;
-    let slot = cg.hoist_slot("i64");
-    cg.emit(format!("store i64 0, i64* {slot}"));
-    ops.push(slot.clone());
-    let full_params = format!("{params}, i64*");
-    let emsg = call_ops(cg, "i8*", cname, &full_params, &ops);
-    let parsed = cg.emit_reg(format!("load i64, i64* {slot}"));
-    let is_err = cg.emit_reg(format!("icmp ne i8* {emsg}, null"));
-    let disc = cg.emit_reg(format!("select i1 {is_err}, i8 1, i8 0"));
-    make_result(cg, Value::new(parsed, LType::I64), LType::I64, &disc, &emsg)
-}
-
 /// Lower positional arguments according to their declared LLVM types.
-fn typed_args_for_types(
+pub(crate) fn typed_args_for_types(
     cg: &mut Codegen,
     argtys: &[LType],
     args: &[Expr],

@@ -235,17 +235,43 @@ impl<'a> TailScan<'a> {
         views: &[BTreeSet<String>],
     ) {
         if callee_ident(function) == Some(self.name) {
-            self.record_self_call(arguments, named_arguments, shadowed, views);
-        } else {
-            self.record_non_tail_expr(function);
-            for expr in arguments
-                .iter()
-                .chain(named_arguments.iter().map(|arg| &arg.value))
-            {
-                self.record_non_tail_expr(expr);
-            }
-            self.visit_inline_helper_tail(function, arguments, named_arguments, shadowed);
+            return self.record_self_call(arguments, named_arguments, shadowed, views);
         }
+        self.record_arguments(arguments, named_arguments);
+        let given = arguments.len() + named_arguments.len();
+        if let Some((parameters, body)) = called_lambda(function, given) {
+            return self.visit_called_lambda(parameters, body, shadowed, views);
+        }
+        self.record_non_tail_expr(function);
+        self.visit_inline_helper_tail(function, arguments, named_arguments, shadowed);
+    }
+
+    /// What a call is given is worked out before the call: no tail of the loop.
+    fn record_arguments(&mut self, arguments: &[Expr], named_arguments: &[NamedArgument]) {
+        let given = arguments.iter();
+        for expr in given.chain(named_arguments.iter().map(|arg| &arg.value)) {
+            self.record_non_tail_expr(expr);
+        }
+    }
+
+    /// A lambda called where it stands, as `value |> \x => body` is: its body
+    /// is lowered in place, so its tail is the caller's.
+    fn visit_called_lambda(
+        &mut self,
+        parameters: &[Parameter],
+        body: &Expr,
+        shadowed: &BTreeSet<String>,
+        views: &[BTreeSet<String>],
+    ) {
+        let mut inner = shadowed.clone();
+        let mut next_views = views.to_vec();
+        for parameter in parameters {
+            let _ = inner.insert(parameter.name.clone());
+            for set in &mut next_views {
+                let _ = set.remove(&parameter.name);
+            }
+        }
+        self.visit(body, &inner, &next_views);
     }
 
     fn record_self_call(
@@ -289,7 +315,7 @@ impl<'a> TailScan<'a> {
         if shadowed.contains(helper) || !self.visited_helpers.insert(helper.to_owned()) {
             return;
         }
-        if let Some((hparams, hbody, _)) = self.cg.fn_defs.get(helper)
+        if let Some((hparams, hbody)) = inlined_helper(self.cg, helper)
             && !crate::monofn::calls_itself(helper, hbody)
             && let Some((pairs, inner_body)) = peel_helper_groups(hparams, hbody, &groups)
         {
@@ -330,6 +356,29 @@ impl<'a> TailScan<'a> {
             }
         }
     }
+}
+
+/// The parameters and the body of a lambda that takes as many arguments as it
+/// is given.
+fn called_lambda(function: &Expr, given: usize) -> Option<(&[Parameter], &Expr)> {
+    match unwrap_block(function) {
+        Expr::Lambda {
+            parameters, body, ..
+        } if parameters.len() == given => Some((parameters, body)),
+        _ => None,
+    }
+}
+
+/// The parameters and the body of `helper`, when a call of it may be lowered
+/// in place.
+fn inlined_helper<'a>(cg: &'a Codegen, helper: &str) -> Option<(&'a [Parameter], &'a Expr)> {
+    let generic = cg.fn_defs.get(helper);
+    generic
+        .map(|(params, body, _)| (params.as_slice(), body.as_ref()))
+        .or_else(|| {
+            let caller = cg.small_fns.callers.get(helper);
+            caller.map(|(params, body)| (params.as_slice(), body))
+        })
 }
 
 type ArgGroups<'a> = Vec<(&'a [Expr], &'a [NamedArgument])>;

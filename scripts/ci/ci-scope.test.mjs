@@ -130,15 +130,16 @@ test('main reseeds its caches only after a merge that changed code', () => {
   assert.match(action, /elif \[\[ "\$GITHUB_EVENT_NAME" == push && ! "\$\{PUSH_BEFORE:-0\}" =~ \^0\+\$ \]\]; then\n +git fetch --no-tags --depth=1 origin "\$PUSH_BEFORE"\n +git diff --no-renames --name-only -z "\$PUSH_BEFORE" HEAD -- \| node scripts\/ci\/ci-scope\.mjs\n/)
 })
 
-// [PROOF-COVERAGE-RATCHET] The Lean proof sources live under src/toolchain/benchmarks/proof, a `benchmarks`
-// change: every job that needs `build` and runs on benchmarks must find `build` running too, or it skips.
+// The Lean proof sources live under src/toolchain/benchmarks/proof, a `benchmarks`
+// change: every job that needs `build` must find `build` running on the same change, or it skips.
 test('a job gated on benchmarks never waits on a build that skips them', () => {
   const buildIf = ciJob('build').match(/^    if: (.+)$/m)[1]
-  for (const name of ['test-proof', 'test-proof-coverage']) {
+  for (const [name, output] of [['test-proof', 'benchmarks'], ['test-proof-breaks', 'code']]) {
     const body = ciJob(name)
-    assert.match(body, /needs\.changes\.outputs\.benchmarks == 'true'/, name)
+    const gate = new RegExp(`needs\\.changes\\.outputs\\.${output} == 'true'`)
+    assert.match(body, gate, name)
     assert.match(body, /needs: \[changes, build[,\]]/, name)
-    assert.match(buildIf, /needs\.changes\.outputs\.benchmarks == 'true'/, `build skips the benchmarks ${name} runs on`)
+    assert.match(buildIf, gate, `build skips the ${output} ${name} runs on`)
   }
 })
 
@@ -167,6 +168,14 @@ test('extension source fixtures have the WASI linker, sysroot and runtime archiv
   assert.match(tools, /^    wasm\) echo lld /m)
   assert.match(tools, /wasi-sysroot-\$WASI_SDK_VERSION/)
   assert.match(tools, /test -d .*lib\/wasm32-wasip1/)
+  // Whoever downloads the sysroot checks the one hash.
+  const hash = tools.match(/^WASI_SYSROOT_SHA256=([0-9a-f]{64})$/m)?.[1]
+  for (const name of ['release.yml', 'deploy-pages.yml']) {
+    const workflow = readFileSync(`.github/workflows/${name}`, 'utf8')
+    const downloads = workflow.match(/^.*\n.*wasi-sdk\/releases\/download.*\n.*$/gm) ?? []
+    assert.ok(downloads.length > 0 && hash && workflow.includes(hash), name)
+    for (const download of downloads) assert.match(download, /fetch\.sh .*\n.*\n +("\$WASI_SYSROOT_SHA256"|[0-9a-f]{64})$/, name)
+  }
   assert.match(tools, /export_env OSPREY_WASI_SYSROOT/)
   assert.match(beforeCoverage, /run: make _runtime_wasm/)
   assert.match(buildJob, /compiler\/bin\/\*\.a/)
@@ -912,13 +921,3 @@ test('the detect-ci-scope action exposes every scope key classify returns', () =
     assert.match(action, new RegExp(`^  ${key}:\\n[^\\n]*\\n    value: \\$\\{\\{ steps\\.scope\\.outputs\\.${key} \\}\\}$`, 'm'))
   }
 })
-
-test('merged Rust shards keep function records, hit when any shard called them', () => withTempDir('merge-lcov', (root) => {
-  const shard = (name, body) => { writeFileSync(join(root, name), body); return join(root, name) }
-  const first = shard('a.info', 'SF:/x/lib.rs\nFN:3,alpha\nFN:9,beta\nFNDA:2,alpha\nFNDA:0,beta\nDA:3,2\nDA:9,0\nend_of_record\n')
-  const second = shard('b.info', 'SF:/x/lib.rs\nFN:3,alpha\nFN:9,beta\nFN:14,gamma\nFNDA:0,alpha\nFNDA:1,beta\nFNDA:0,gamma\nDA:3,0\nDA:9,1\nend_of_record\n')
-  const merged = spawnSync('python3', ['scripts/ci/merge_lcov.py', first, second], { encoding: 'utf8' })
-  assert.equal(merged.status, 0, merged.stderr)
-  assert.match(merged.stdout, /FNDA:2,alpha\nFNDA:1,beta\nFNDA:0,gamma\nFNF:3\nFNH:2\n/)
-  assert.match(merged.stdout, /DA:3,2\nDA:9,1\nLH:2\nLF:2\n/)
-}))

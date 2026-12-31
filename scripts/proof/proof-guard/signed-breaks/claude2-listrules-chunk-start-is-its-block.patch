@@ -1,0 +1,11 @@
+--- a/src/toolchain/compiler/runtime/list_rules.lean
++++ b/src/toolchain/compiler/runtime/list_rules.lean
+@@ -103,7 +103,7 @@
+ /-- The physical index of slot 0 of the chunk that holds `j`: the tail's start, or the 32-slot block's. -/
+ def chunkStart (j tail : Int64) : Int64 :=
+   if tail < 0 then j / branch * branch
+-  else if j < tail then j / branch * branch
++  else if j < tail then tail
+   else if j - tail < branch then tail
+   else j / branch * branch
+ 

@@ -1,0 +1,11 @@
+--- a/src/osprey/examples/proof/safety/flag_constants.osp
++++ b/src/osprey/examples/proof/safety/flag_constants.osp
+@@ -8,7 +8,7 @@
+ fn otherThanFalse(a) = a != false
+ fn trueOtherThan(a) = true != a
+ fn falseOtherThan(a) = false != a
+-fn andTrue(a) = a && true
++fn andTrue(a) = a || true
+ fn andFalse(a) = a && false
+ fn trueAnd(a) = true && a
+ fn falseAnd(a) = false && a

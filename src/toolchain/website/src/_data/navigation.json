@@ -6,6 +6,11 @@
       "url": "/docs/"
     },
     {
+      "text": "Examples",
+      "icon": "box",
+      "url": "/docs/examples/"
+    },
+    {
       "text": "Playground",
       "icon": "play",
       "url": "/playground/"
@@ -44,6 +49,10 @@
         {
           "text": "My first app",
           "url": "/docs/my-first-app/"
+        },
+        {
+          "text": "Examples",
+          "url": "/docs/examples/"
         },
         {
           "text": "Tutorials",
@@ -155,6 +164,10 @@
         {
           "text": "Document your modules",
           "url": "/docs/documentation/"
+        },
+        {
+          "text": "Make a language with Deezl",
+          "url": "/docs/deezl/"
         }
       ]
     },
@@ -278,6 +291,10 @@
     {
       "title": "Built with Osprey",
       "items": [
+        {
+          "text": "Examples",
+          "url": "/docs/examples/"
+        },
         {
           "text": "Applications",
           "url": "/docs/apps/"

@@ -1,0 +1,43 @@
+(** `await` moves a fiber's managed result to the awaiting side, so a fiber whose
+    result is managed is awaited once [MEM-OWNERSHIP-STATIC-FIBERS]. Every place a
+    program may hold the fiber until then, with nothing left at exit (#988). The
+    refused second `await` is
+    src/osprey/examples/failscompilation/ownership/fiber_awaited_twice.osp. *)
+
+type Pair =
+    left : Fiber string
+    right : Fiber string
+
+row (n) = "row-${n}"
+wait (fiber) = await fiber
+
+sameStatement () =
+    first = spawn row (1)
+    second = spawn row (2)
+    "${await second} ${await first}"
+
+inRecord () =
+    pair = Pair(left = spawn row (3), right = spawn row (4))
+    "${await pair.left} ${await pair.right}"
+
+onEachPath (n) =
+    fiber = spawn row (n)
+    match n
+        5 => await fiber
+        _ => "late ${await fiber}"
+
+numbers () =
+    fiber = spawn wrapAdd(1, 2)
+    wrapAdd(await fiber, await fiber)
+
+atFileScope = spawn row (7)
+answered = length(await atFileScope)
+
+testCases([
+    { name = "two fibers awaited in one statement", work = \() => expect(sameStatement (), "row-2 row-1") },
+    { name = "fibers held in a record", work = \() => expect(inRecord (), "row-3 row-4") },
+    { name = "a fiber awaited once on each path", work = \() => expect("${onEachPath (5)}, ${onEachPath (6)}", "row-5, late row-6") },
+    { name = "a fiber handed to a function that awaits it", work = \() => expect(wait (spawn row (8)), "row-8") },
+    { name = "a fiber of a number is awaited twice", work = \() => expect(numbers (), 6) },
+    { name = "a fiber awaited at file scope", work = \() => expect(answered, 5) }
+])

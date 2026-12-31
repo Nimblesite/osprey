@@ -95,6 +95,8 @@ regressions/basics/games/space_trader.test.osp
 regressions/basics/games/space_trader.test.ospml
 regressions/basics/loops/fold_filter_fusion.test.osp
 regressions/basics/loops/fold_lift_file_scope_shadow.test.osp
+regressions/basics/loops/loop_record_folds.test.osp
+regressions/basics/loops/loop_record_folds.test.ospml
 regressions/basics/loops/loop_record_spellings.test.osp
 regressions/basics/loops/loop_record_spellings.test.ospml
 regressions/basics/loops/tail_call_behind_logic.test.osp
@@ -113,6 +115,8 @@ regressions/basics/operators/equality_domain.test.osp
 regressions/basics/operators/equality_domain.test.ospml
 regressions/basics/operators/structural_equals.test.osp
 regressions/basics/operators/structural_equals.test.ospml
+regressions/basics/operators/structural_equals_result.test.osp
+regressions/basics/operators/structural_equals_result.test.ospml
 regressions/basics/osprey_mega_showcase.test.osp
 regressions/basics/osprey_mega_showcase.test.ospml
 regressions/basics/osprey_mega_showcase.test.py
@@ -120,6 +124,10 @@ regressions/basics/pattern_matching/cases_in_results.test.osp
 regressions/basics/pattern_matching/cases_in_results.test.ospml
 regressions/basics/pattern_matching/conditional_expressions.test.osp
 regressions/basics/pattern_matching/conditional_expressions.test.ospml
+regressions/basics/pattern_matching/generic_record_arms.test.osp
+regressions/basics/pattern_matching/generic_record_arms.test.ospml
+regressions/basics/pattern_matching/mixed_record_arms.test.osp
+regressions/basics/pattern_matching/mixed_record_arms.test.ospml
 regressions/basics/processes/async_process_management.test.osp
 regressions/basics/processes/async_process_management.test.ospml
 regressions/basics/processes/callback_stdout_demo.test.osp
@@ -147,6 +155,8 @@ regressions/basics/website/website_examples.test.osp
 regressions/basics/website/website_examples.test.ospml
 regressions/effects/static_discharge.test.osp
 regressions/effects/static_discharge.test.ospml
+regressions/fiber/await_moves_result.test.osp
+regressions/fiber/await_moves_result.test.ospml
 regressions/fiber/cpu_profiling_demo.test.osp
 regressions/fiber/daemon_worker.test.osp
 regressions/fiber/daemon_worker.test.ospml

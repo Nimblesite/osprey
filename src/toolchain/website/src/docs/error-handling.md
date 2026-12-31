@@ -28,7 +28,7 @@ A badge printer needs a name. Here `checkName` returns either the name or a reas
 Save a block as `badge.osp` and run `osprey badge.osp --run` with the native development compiler. Each example stands alone.
 
 ```osprey
-fn checkName(name) -> Result<string, string> =
+fn checkName(name) =
     if name == "" { Error { message: "Missing name" } }
     else { Success { value: name } }
 

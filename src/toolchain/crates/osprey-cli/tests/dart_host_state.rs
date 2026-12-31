@@ -52,35 +52,35 @@ main () =
     0
 ";
 
-#[test]
-fn every_host_entry_sees_the_dart_state_the_entries_before_it_wrote() -> std::io::Result<()> {
-    let dir = launcher::repo_root().join(format!("target/dart-host-state/{}", std::process::id()));
+/// Runs `entry` against `library` under each memory model, plain and with `--debug`: the lowering's
+/// synthetic columns must stay out of the DWARF, whose columns end at 65535, as LLVM refuses the
+/// whole program otherwise. [DEBUGGER-BUILD]
+fn assert_prints(name: &str, library: &str, entry: &str, expected: &str) -> std::io::Result<()> {
+    let dir = launcher::repo_root().join(format!("target/dart-{name}/{}", std::process::id()));
     drop(std::fs::remove_dir_all(&dir));
     write_file::write(&dir.join("osprey.toml"), MANIFEST);
-    write_file::write(&dir.join("lib.dart"), LIBRARY);
-    write_file::write(&dir.join("main.ospml"), ENTRY);
-    // Under `--debug` the lowering's synthetic columns must stay out of the DWARF, whose columns
-    // end at 65535: LLVM refuses the whole program otherwise. [DEBUGGER-BUILD]
-    for (memory, debug) in [
-        ("gc", ""),
-        ("arc", ""),
-        ("gc", "--debug"),
-        ("arc", "--debug"),
-    ] {
-        let mut command = launcher::osprey();
-        let _ = command
-            .arg(&dir)
-            .args(["--run", "--quiet", &format!("--memory={memory}")])
-            .args((!debug.is_empty()).then_some(debug));
-        runtime_output::runtime_environment(&mut command, memory);
-        runtime_output::assert_run(
-            &command.output()?,
-            "1 a 5\n2 a,b 12\n3 a,b,c 10\n",
-            "host-state",
-            memory,
-        );
+    write_file::write(&dir.join("lib.dart"), library);
+    write_file::write(&dir.join("main.ospml"), entry);
+    for memory in ["gc", "arc"] {
+        for debug in [None, Some("--debug")] {
+            let mut command = launcher::osprey();
+            let _ = command.arg(&dir).args(["--run", "--quiet"]).args(debug);
+            let _ = command.arg(format!("--memory={memory}"));
+            runtime_output::runtime_environment(&mut command, memory);
+            runtime_output::assert_run(&command.output()?, expected, name, memory);
+        }
     }
     std::fs::remove_dir_all(&dir)
+}
+
+#[test]
+fn every_host_entry_sees_the_dart_state_the_entries_before_it_wrote() -> std::io::Result<()> {
+    assert_prints(
+        "host-state",
+        LIBRARY,
+        ENTRY,
+        "1 a 5\n2 a,b 12\n3 a,b,c 10\n",
+    )
 }
 
 const STORE_LIBRARY: &str = "// osprey: namespace=ui
@@ -136,29 +136,10 @@ main () =
 /// Implements [FLAVOR-DART-KEPT-CELLS].
 #[test]
 fn mutable_class_instances_survive_between_host_entries() -> std::io::Result<()> {
-    let dir = launcher::repo_root().join(format!("target/dart-host-store/{}", std::process::id()));
-    drop(std::fs::remove_dir_all(&dir));
-    write_file::write(&dir.join("osprey.toml"), MANIFEST);
-    write_file::write(&dir.join("lib.dart"), STORE_LIBRARY);
-    write_file::write(&dir.join("main.ospml"), STORE_ENTRY);
-    for (memory, debug) in [
-        ("gc", ""),
-        ("arc", ""),
-        ("gc", "--debug"),
-        ("arc", "--debug"),
-    ] {
-        let mut command = launcher::osprey();
-        let _ = command
-            .arg(&dir)
-            .args(["--run", "--quiet", &format!("--memory={memory}")])
-            .args((!debug.is_empty()).then_some(debug));
-        runtime_output::runtime_environment(&mut command, memory);
-        runtime_output::assert_run(
-            &command.output()?,
-            "THREW: spoiled 1\nTHREW: spoiled 2\n5 12 10 -1 -1 311\n",
-            "host-store",
-            memory,
-        );
-    }
-    std::fs::remove_dir_all(&dir)
+    assert_prints(
+        "host-store",
+        STORE_LIBRARY,
+        STORE_ENTRY,
+        "THREW: spoiled 1\nTHREW: spoiled 2\n5 12 10 -1 -1 311\n",
+    )
 }

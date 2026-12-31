@@ -11,6 +11,7 @@ use crate::arc::FrameKind;
 use crate::builder::Codegen;
 use crate::error::Result;
 use crate::llty::{LType, Value, RESULT_STRUCT};
+use crate::tco::TailPosition;
 use osprey_ast::{Expr, HandlerArm, Position};
 use osprey_types::HandlerSite;
 
@@ -18,31 +19,54 @@ use osprey_types::HandlerSite;
 /// overhead when the program has no suspending `control once`), or via the
 /// runtime finalizer stack so coroutine abandonment also runs it once.
 #[derive(Clone, Copy)]
-pub(crate) enum Cleanup<'a> {
+pub(crate) enum CleanupPath<'a> {
     None,
     Inline(&'a Expr),
     Runtime,
 }
 
-impl Cleanup<'_> {
+/// A handler's `finally`, and whether what the handler answers with is a timed
+/// worker's result, which is committed before the cleanup runs [ERR-DEADLINE].
+#[derive(Clone, Copy)]
+pub(crate) struct Cleanup<'a> {
+    pub(crate) path: CleanupPath<'a>,
+    pub(crate) last: bool,
+}
+
+impl<'a> Cleanup<'a> {
+    pub(crate) const fn runtime(last: bool) -> Self {
+        Cleanup {
+            path: CleanupPath::Runtime,
+            last,
+        }
+    }
+
+    /// `cleanup`, if there is one, lowered where the handler ends.
+    pub(crate) fn inline(cleanup: Option<&'a Expr>, last: bool) -> Self {
+        let path = cleanup.map_or(CleanupPath::None, CleanupPath::Inline);
+        Cleanup { path, last }
+    }
+
     pub(crate) fn is_some(self) -> bool {
-        !matches!(self, Self::None)
+        !matches!(self.path, CleanupPath::None)
     }
 }
 
+/// Ready the `finally` of a handler that is lowered at `cg.tail.position`, where
+/// its body is then lowered too, unless a return clause still follows the body.
 pub(crate) fn prepare_cleanup<'a>(
     cg: &mut Codegen,
-    cleanup: Option<&'a Expr>,
+    [return_clause, cleanup]: [Option<&'a Expr>; 2],
     position: Option<Position>,
 ) -> Result<Cleanup<'a>> {
-    let Some(expr) = cleanup else {
-        return Ok(Cleanup::None);
-    };
-    if crate::arc::program_has_control(cg) {
-        super::finally::push_cleanup(cg, expr, position)?;
-        Ok(Cleanup::Runtime)
-    } else {
-        Ok(Cleanup::Inline(expr))
+    let last = cg.tail.position.last;
+    cg.tail.position.last &= return_clause.is_none();
+    match cleanup {
+        Some(expr) if crate::arc::program_has_control(cg) => {
+            super::finally::push_cleanup(cg, expr, position)?;
+            Ok(Cleanup::runtime(last))
+        }
+        _ => Ok(Cleanup::inline(cleanup, last)),
     }
 }
 
@@ -55,7 +79,7 @@ pub(super) fn gen_abort_try(
     position: Option<Position>,
     site_ops: &HandlerSite,
 ) -> Result<Value> {
-    let cleanup = prepare_cleanup(cg, cleanup, position)?;
+    let cleanup = prepare_cleanup(cg, [None, cleanup], position)?;
     let ctx_p = ctx_struct_ptr(cg);
     let id = alloc_activation_id(cg, &ctx_p);
     let arith_p = field_ptr(cg, &ctx_p, 2);
@@ -186,18 +210,27 @@ fn join_try_result(
 /// Lower `cleanup` here. It is lowered once for each way out of its region, so
 /// what it owns or gives away belongs to that way alone.
 fn run_cleanup(cg: &mut Codegen, cleanup: Cleanup<'_>) -> Result<()> {
-    match cleanup {
-        Cleanup::Inline(expr) => {
+    match cleanup.path {
+        CleanupPath::Inline(expr) => {
             let mark = crate::arc::frame_mark(cg);
             crate::arc::open_conditional(cg, mark);
             let ran = super::deadline::shielded(cg, |cg| crate::expr::gen_body(cg, expr));
             crate::arc::close_conditional(cg);
             drop(ran?);
         }
-        Cleanup::Runtime => super::finally::finish_cleanup(cg),
-        Cleanup::None => {}
+        CleanupPath::Runtime => super::finally::finish_cleanup(cg),
+        CleanupPath::None => {}
     }
     Ok(())
+}
+
+/// Run `cleanup` where the handler's answer is ready: the answer of a timed
+/// worker is in time if it is so now, however long the cleanup takes [ERR-DEADLINE].
+pub(super) fn run_after_answer(cg: &mut Codegen, cleanup: Cleanup<'_>) -> Result<()> {
+    if cleanup.last && cleanup.is_some() {
+        super::answer::commit_answer(cg);
+    }
+    run_cleanup(cg, cleanup)
 }
 
 /// Run `cleanup` inline while protecting an already-detached `keep` value in a
@@ -212,7 +245,7 @@ pub(crate) fn run_cleanup_guarding(
     }
     crate::arc::push_frame(cg, FrameKind::Statement);
     crate::arc::own(cg, keep);
-    run_cleanup(cg, cleanup)?;
+    run_after_answer(cg, cleanup)?;
     crate::arc::detach_entry(cg, &keep.operand);
     crate::arc::pop_frame(cg);
     Ok(())
@@ -334,12 +367,14 @@ fn drop_saved_payload(cg: &mut Codegen, drop_fn: &str, payload: &str) {
     cg.start_block(&skip);
 }
 
+/// `work`, a clause of the handler that ends with its answer, before `cleanup`.
 pub(super) fn run_with_finally_guard(
     cg: &mut Codegen,
     cleanup: Cleanup<'_>,
     ctx_p: &str,
     work: impl FnOnce(&mut Codegen) -> Result<Value>,
 ) -> Result<Value> {
+    let work = |cg: &mut Codegen| cg.standing(TailPosition::within(cleanup.last), work);
     if !cleanup.is_some() {
         return work(cg);
     }
@@ -348,10 +383,19 @@ pub(super) fn run_with_finally_guard(
     let cont = cg.fresh_label();
     cg.emit(format!("br label %{cont}"));
     cg.start_block(&fin_unwind);
-    crate::arc::release_slot_range(cg, slots);
-    forward_outer_abort(cg, ctx_p, cleanup)?;
+    forward_unwound(cg, slots, ctx_p, cleanup)?;
     cg.start_block(&cont);
     Ok(val)
+}
+
+fn forward_unwound(
+    cg: &mut Codegen,
+    slots: std::ops::Range<usize>,
+    ctx_p: &str,
+    cleanup: Cleanup<'_>,
+) -> Result<()> {
+    crate::arc::release_slot_range(cg, slots);
+    forward_outer_abort(cg, ctx_p, cleanup)
 }
 
 /// Guard a value-only handler region so an abort inside `body` pops the runtime
@@ -366,8 +410,8 @@ pub(super) fn gen_value_handler_guarded(
     site_ops: &HandlerSite,
 ) -> Result<Value> {
     declare_stack(cg);
-    let [return_clause, cleanup_expr] = clauses;
-    let cleanup = prepare_cleanup(cg, cleanup_expr, position)?;
+    let [return_clause, _] = clauses;
+    let cleanup = prepare_cleanup(cg, clauses, position)?;
     let effect = target.effect.as_str();
     let key = crate::effect_generics::runtime_effect_key(cg, effect, &site_ops.effect_args)?;
     let caps = capture_list(cg, arms);
@@ -385,16 +429,15 @@ pub(super) fn gen_value_handler_guarded(
         Value::never()
     } else {
         pop_value_env(cg, arms.len(), &env);
-        let applied = if cleanup.is_some() {
-            let cp = ctx_struct_ptr(cg);
-            let res_val = run_with_finally_guard(cg, cleanup, &cp, |cg| {
-                return_clause::apply(cg, return_clause, val)
-            })?;
-            run_cleanup_guarding(cg, cleanup, &res_val)?;
-            res_val
+        let cp = if cleanup.is_some() {
+            ctx_struct_ptr(cg)
         } else {
-            return_clause::apply(cg, return_clause, val)?
+            String::new()
         };
+        let applied = run_with_finally_guard(cg, cleanup, &cp, |cg| {
+            return_clause::apply(cg, return_clause, val)
+        })?;
+        run_cleanup_guarding(cg, cleanup, &applied)?;
         cg.emit(format!("br label %{done}"));
         applied
     };

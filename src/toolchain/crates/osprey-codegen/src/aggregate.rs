@@ -14,8 +14,8 @@ pub(crate) use update::gen_update;
 mod http;
 pub(crate) use debug::{record_fields as debug_record_fields, DebugRecord};
 pub(crate) use fields::{
-    field_type, gen_field_access, read_field, restore_field, restored_operand,
-    variant_field_type_on,
+    field_type, gen_field_access, read_field, record_of, restore_field, restored_operand,
+    variant_field_type_on, RecordShape,
 };
 use http::gen_http_response;
 pub(crate) use http::{HTTP_RESPONSE, HTTP_RESPONSE_STRUCT};

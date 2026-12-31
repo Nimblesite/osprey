@@ -1,3 +1,9 @@
+/// The exit status, "refused" for a dead handle, or any other reason there is none.
+fn awaited(h) = match awaitProcess(h) {
+    Success { value: code } => "${code}"
+    Error { message: m } => replace(m, "awaitProcess: process ${h}: no such handle: never issued or already released", "refused") ?: m
+}
+
 fn onEvent(_pid, kind, data) = print("event=${kind},${data}")
 
 fn probeSpawn(argv, cmd) = {
@@ -7,9 +13,9 @@ fn probeSpawn(argv, cmd) = {
     }
     match started {
         Success { value: h } => {
-            let code = awaitProcess(h)
+            let code = awaited(h)
             cleanupProcess(h)
-            "${code}|${awaitProcess(h)}"
+            "${code}|${awaited(h)}"
         }
         Error { message: m } => m
     }
@@ -47,10 +53,10 @@ fn killResult(h) = match killProcess(h) {
 fn probeKill() = match spawnProcess("sleep 30", onEvent) {
     Success { value: h } => {
         let first = killResult(h)
-        let code = awaitProcess(h)
+        let code = awaited(h)
         let second = killResult(h)
         cleanupProcess(h)
-        "${first}|${code}|${second}|${awaitProcess(h)}"
+        "${first}|${code}|${second}|${awaited(h)}"
     }
     Error { message: m } => m
 }

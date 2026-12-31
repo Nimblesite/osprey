@@ -5,6 +5,7 @@ use super::alias_given::plain;
 use super::alias_project::Project;
 use super::alias_types::Value;
 use super::ast::{DartDecl, DartExpr, DartField, DartFile, DartType, DartVar};
+use osprey_ast::fast_hash::FastSet;
 use std::collections::{BTreeMap, BTreeSet};
 
 /// How deep the types of a field are read.
@@ -16,9 +17,9 @@ type Classes<'p> = BTreeSet<&'p str>;
 #[derive(Debug, Default)]
 pub(super) struct Fields {
     /// Those that lead to nothing the program changes in place.
-    pub(super) unfollowed: BTreeSet<String>,
+    pub(super) unfollowed: FastSet<String>,
     /// Those that never hold a collection.
-    pub(super) objects: BTreeSet<String>,
+    pub(super) objects: FastSet<String>,
 }
 
 impl<'p> Project<'p> {
@@ -166,6 +167,6 @@ impl<'p> Project<'p> {
 }
 
 /// Whether `field`, as a cell is named, is one of `names`.
-pub(super) fn is_in(names: &BTreeSet<String>, field: &str) -> bool {
+pub(super) fn is_in(names: &FastSet<String>, field: &str) -> bool {
     !names.is_empty() && names.contains(plain(field))
 }

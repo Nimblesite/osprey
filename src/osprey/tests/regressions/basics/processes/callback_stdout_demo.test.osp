@@ -44,7 +44,7 @@ let result1 = spawnProcess("echo Hello from callback!", processEventHandler)
 match result1 {
     Success { value } => {
         print("✓ Process spawned with ID: ${toString(value)}")
-        let exitCode = awaitProcess(value)
+        let exitCode = awaitProcess(value) ?: -999
         print("✓ Process finished with exit code: ${toString(exitCode)}")
         cleanupProcess(value)
         print("✓ Process cleaned up")
@@ -59,7 +59,7 @@ let result2 = spawnProcess("printf 'Line 1\\nLine 2\\nLine 3\\n'", processEventH
 match result2 {
     Success { value } => {
         print("✓ Multi-line process spawned with ID: ${toString(value)}")
-        let _exitCode = awaitProcess(value)
+        let _exitCode = awaitProcess(value) ?: -999
         print("✓ Multi-line process finished")
         cleanupProcess(value)
     }
@@ -72,7 +72,7 @@ let result3 = spawnProcess("echo Expected failure 1>&2 && exit 1", processEventH
 match result3 {
     Success { value } => {
         print("✓ Error process spawned with ID: ${toString(value)}")
-        let exitCode = awaitProcess(value)
+        let exitCode = awaitProcess(value) ?: -999
         print("✓ Error process finished with exit code: ${toString(exitCode)}")
         cleanupProcess(value)
     }
@@ -89,7 +89,7 @@ processEventHandler(99, 3, "0")
 /// Whether [probe] spawns, is awaited and cleaned up, exiting with [expected].
 fn exitedCleanly(probe, expected) = match probe {
     Success { value } => {
-        let exitCode = awaitProcess(value)
+        let exitCode = awaitProcess(value) ?: -999
         cleanupProcess(value)
         exitCode == expected
     }

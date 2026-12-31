@@ -22,11 +22,10 @@ docs/specs/language/0059-CertifiedDatalogFacts.md | 23 lines | nothing in it is 
 docs/specs/language/README.md | 2 lines | index entries for specs 0058 and 0059, each saying what is built
 
 # Specs of the proof tools.
-docs/specs/tooling/README.md | 2 lines | index entries for the specs of the emitted-code proofs and of their coverage
-docs/specs/tooling/IrToLean.md | 21 lines | how emitted code gets a meaning in Lean and what a theorem about it can and cannot say; claims about shipped code cite their proof files
-docs/specs/tooling/ProofGuard.md | 55 lines | says what the guard asks of a proof and claims none itself
+docs/specs/tooling/README.md | 1 lines | the index entry for the spec of the emitted-code proofs
+docs/specs/tooling/IrToLean.md | 26 lines | how emitted code gets a meaning in Lean and what a theorem about it can and cannot say; claims about shipped code cite their proof files
+docs/specs/tooling/ProofGuard.md | 28 lines | says what the guard asks of a proof and claims none itself
 docs/papers/README.md | 2 lines | the title of a paper and what it can prove, on paper, about detectors in general; nothing about Osprey's code
-docs/specs/tooling/ProofCoverage.md | 39 lines | defines which functions count as verified and how CI holds the share; it claims no theorem of its own
 docs/specs/tooling/MathToCode.md | 9 lines | rules for formulas and their proofs: the kinds of proof and which count, where theorems live, and what a proof build has to do
 docs/specs/language/0049-DependentTypesAndProofs.md | 6 lines | theorems that users write or import, which the kernel checks; the spec says nothing checks that code is what a theorem is about
 docs/specs/language/0050-TypeDisciplines.md | 9 lines | disciplines whose users write or cite theorems, words a purity test looks for, and cited papers
@@ -56,14 +55,15 @@ docs/specs/compiler/0018-MemoryManagement.md | Rust's models are proved; Osprey'
 docs/specs/language/0011-LightweightFibersAndConcurrency.md | No theorem covers this rule. | says that there is none
 docs/specs/tooling/SymbolicExecution.md | 4 lines | what KLEE and Kani can and cannot show, one compiler analysis and one unfinished sweep; no proof is claimed
 # Plans.
+docs/plans/delivery/finish-the-release.md | 12 lines | the list of work left: what the signature and proof jobs still have to show, and the titles of issues; it claims no proof itself
 docs/plans/README.md | 10 lines | the index of the work: what is still to be proved and in which order
 docs/plans/language/traits.md | 5 lines | a proposal with no code behind it: what a law will need proved, and published results that it cites
 docs/plans/language/any-type-matching.md | 1 lines | says that completeness is not proven and lists the proof as open work
 docs/plans/language/compile-time-metaprogramming.md | 3 lines | a plan for things that are not built: how they will be judged
 docs/plans/tooling/mutation-testing.md | 1 lines | the title of a published paper that it cites
 docs/plans/targets/soft-coded-ir-and-verified-emitters.md | 11 lines | a plan for things that are not built: work items and how each will be accepted
-docs/plans/proofs/contracts-and-verified-code.md | 32 lines | open work items with their acceptance, and shares measured on v0.49.0
-docs/plans/proofs/proof-performance.md | 15 lines | how long the gates take to check theorems and the work to make that shorter
+docs/plans/proofs/contracts-and-verified-code.md | 33 lines | open work items with their acceptance, and shares measured on v0.49.0
+docs/plans/proofs/proof-performance.md | 14 lines | how long the gates take to check theorems and the work to make that shorter
 docs/plans/proofs/proof-kernel-lean-bridge-and-mathlib.md | 15 lines | open work items with their acceptance
 docs/plans/safety/error-model.md | 3 lines | what was run and measured, one analysis in the compiler, and an item that says no theorem covers the error model's rules
 docs/plans/safety/algebraic-effects-and-structured-concurrency.md | 1 lines | an open item that says no theorem covers the effect rows
@@ -76,7 +76,7 @@ docs/plans/targets/compile-targets-and-code-generation.md | That comparison is a
 docs/plans/delivery/packages-and-split-repositories.md | verified against `AndSwap.lean` in the installed-VSIX test | a test opened that file in the editor; nothing is said to be proved
 
 # Rules, messaging and records.
-AGENTS.md | 7 lines | rules for the people and agents who work here; they claim no proof
+AGENTS.md | 6 lines | rules for the people and agents who work here; they claim no proof
 .agents/rules/ci.md | 1 lines | the rule that holds the share of proved code; it claims no proof
 .agents/rules/osprey-code.md | 1 lines | the rule for where theorems about formulas live
 .agents/skills/choose-work-item/SKILL.md | more code generated from proven definitions, more emitted IR proved | a kind of work to pick; it claims no proof
@@ -95,6 +95,7 @@ src/toolchain/benchmarks/proof/README.md | 3 lines | which Lean files the kernel
 # Lines that say a theorem is explanatory or that nothing is proven.
 docs/messaging/overwatch.md | 1 lines | says that Overwatch is not proven
 docs/plans/tooling/overwatch.md | with explanatory theorems | says that the theorems are explanatory
+docs/plans/proofs/error-model-theorems.md | `proved_total_i8_unsound` | the name of a deleted theorem, not a claim
 docs/specs/compiler/0018-MemoryManagement.md | The Lean theorems about the LLVM IR of `single_owner.test.osp` | says that they are explanatory
 docs/specs/compiler/0018-MemoryManagement.md | #theorems-about-emitted-code-ir-lean-emitted | a link beside the sentence that says it is explanatory
 docs/specs/tooling/Overwatch.md | 3 lines | a section that opens by saying its theorems are explanatory

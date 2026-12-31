@@ -1,0 +1,5 @@
+ok 1 - a constructor arm beside an open arm tests its fields
+ok 2 - the two kinds of arm cover a record together
+ok 3 - both kinds of arm test a record inside a record
+1..3
+# tests=3 passed=3 failed=0 skipped=0

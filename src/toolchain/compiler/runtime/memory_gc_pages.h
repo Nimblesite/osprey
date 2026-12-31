@@ -151,20 +151,52 @@ static inline uintptr_t gc_cell_at(const OspGcPage *page, uint32_t index) {
 // short program a dozen calls before its first line. A page nobody has written to
 // takes no memory. An address sanitizer looks for pointers only in what libc
 // handed out, so under it, and off POSIX, each page is a libc block.
+//
+// A page given back leaves its memory, not its address. To unmap it cut the map in
+// two, and Linux ends a process at 65530 maps. The addresses wait in g_idle, a list
+// kept in pages that were themselves given back, and are the first to be used again.
+//
+// The system drops memory in pages of its own. Where those are larger than ours
+// (arm64 and POWER kernels with 64 KiB pages) the neighbours of a page would go with
+// it, so there a page given back keeps its memory for the next use.
 #define OSP_GC_PAGE_BATCH ((size_t)64)
 #if !defined(_WIN32) && !defined(OSP_SYMBOLIC) && !defined(OSP_GC_ASAN) && !defined(__wasm__)
 #include <sys/mman.h>
+#include <unistd.h>
 
+#define OSP_GC_IDLE_ROOM (OSP_GC_PAGE_BYTES / sizeof(void *) - 2)
+typedef struct OspGcIdle {
+  struct OspGcIdle *next;
+  size_t count;
+  OspGcPage *pages[OSP_GC_IDLE_ROOM];
+} OspGcIdle;
+
+static OspGcIdle *g_idle = NULL;
+static size_t g_os_page = 0;  // bytes in a page of the system's
 static uintptr_t g_uncut = 0; // the next page of the last map
 static uintptr_t g_uncut_end = 0;
 
+// A page that was given back; there has to be one.
+static OspGcPage *gc_page_idle(void) {
+  OspGcIdle *idle = g_idle;
+  if (idle->count > 0) {
+    return idle->pages[--idle->count];
+  }
+  g_idle = idle->next;
+  return (OspGcPage *)idle;
+}
+
 static OspGcPage *gc_page_map(void) {
+  if (g_idle != NULL) {
+    return gc_page_idle();
+  }
   if (g_uncut == g_uncut_end) {
     size_t bytes = (OSP_GC_PAGE_BATCH + 1) * OSP_GC_PAGE_BYTES;
     void *map = mmap(NULL, bytes, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANONYMOUS, -1, 0);
     if (map == MAP_FAILED) {
       return NULL;
     }
+    g_os_page = (size_t)sysconf(_SC_PAGESIZE);
     // The ends that alignment leaves over are address space only.
     g_uncut = ((uintptr_t)map + OSP_GC_PAGE_BYTES - 1) & OSP_GC_PAGE_MASK;
     g_uncut_end = g_uncut + OSP_GC_PAGE_BATCH * OSP_GC_PAGE_BYTES;
@@ -174,7 +206,24 @@ static OspGcPage *gc_page_map(void) {
   return page;
 }
 
-static void gc_page_unmap(OspGcPage *page) { (void)munmap(page, OSP_GC_PAGE_BYTES); }
+static void gc_page_unmap(OspGcPage *page) {
+  if (g_idle == NULL || g_idle->count == OSP_GC_IDLE_ROOM) {
+    OspGcIdle *idle = (OspGcIdle *)page;
+    idle->next = g_idle;
+    idle->count = 0;
+    g_idle = idle;
+    return;
+  }
+  // Refused, the page keeps its memory and is still safe to use again.
+  if (g_os_page <= OSP_GC_PAGE_BYTES) {
+#if defined(__linux__)
+    (void)madvise(page, OSP_GC_PAGE_BYTES, MADV_DONTNEED);
+#else // elsewhere that is only a hint, and a fresh map in the same place is not
+    (void)mmap(page, OSP_GC_PAGE_BYTES, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANONYMOUS | MAP_FIXED, -1, 0);
+#endif
+  }
+  g_idle->pages[g_idle->count++] = page;
+}
 
 #elif defined(OSP_SYMBOLIC)
 static OspGcPage *gc_page_map(void) { return NULL; }

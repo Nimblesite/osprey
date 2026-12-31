@@ -19,11 +19,12 @@
 mod adapt;
 mod captures;
 mod environment;
+mod named;
 pub(crate) use adapt::{adapt_to, argument as adapted_argument};
+pub(crate) use named::{named_fn_cell, shared_cell};
 mod source;
 
-use captures::closure_captures;
-pub(crate) use captures::{capture_list, free_names, reload_captures};
+pub(crate) use captures::{capture_list, closure_captures, free_names, reload_captures};
 pub(crate) use environment::{
     aliases, capture, is_alias, of_values, reach, within, within_env, Environment,
 };
@@ -297,12 +298,14 @@ pub(crate) fn cell_call_exprs(
     sig: &FnSig,
     exprs: &[&Expr],
 ) -> Result<Value> {
+    let place = std::mem::take(&mut cg.tail.position);
     let mut vals = Vec::with_capacity(exprs.len());
     for e in exprs {
         let v = gen_expr(cg, e)?;
         crate::arc::share_cell_argument(cg, e, &v);
         vals.push(v);
     }
+    cg.tail.position = place;
     cell_call_values(cg, handle, sig, vals)
 }
 
@@ -331,6 +334,18 @@ pub(crate) fn cell_call(
     let cellp = cg.emit_reg(format!("bitcast i8* {handle} to {{ i8* }}*"));
     let fp8 = crate::aggregate::load_field(cg, "{ i8* }", &cellp, 0, LType::Str);
     let fp = cg.emit_reg(format!("bitcast i8* {fp8} to {ret_spelling} ({plist})*"));
+    let args = cell_args(cg, handle, typed_args);
+    crate::effects::pass_answer_to_value(cg);
+    let r = cg.emit_reg(format!("call {ret_spelling} {fp}({})", args.join(", ")));
+    crate::effects::check_after_call(cg);
+    let v = returned(r, sig);
+    // Closure functions transfer +1 on return (their `ret_as_sig` epilogue).
+    crate::arc::own(cg, &v);
+    v
+}
+
+/// What a closure function is called with: the context, itself, its arguments.
+fn cell_args(cg: &mut Codegen, handle: &str, typed_args: &[String]) -> Vec<String> {
     let mut args = Vec::with_capacity(typed_args.len() + 2);
     if !crate::effects::is_wasm(cg) {
         let ctx = crate::effects::ctx_ptr(cg);
@@ -338,12 +353,7 @@ pub(crate) fn cell_call(
     }
     args.push(format!("i8* {handle}"));
     args.extend_from_slice(typed_args);
-    let r = cg.emit_reg(format!("call {ret_spelling} {fp}({})", args.join(", ")));
-    crate::effects::check_after_call(cg);
-    let v = returned(r, sig);
-    // Closure functions transfer +1 on return (their `ret_as_sig` epilogue).
-    crate::arc::own(cg, &v);
-    v
+    args
 }
 
 /// A call's result at the callee's return discipline: a `Result` block pointer
@@ -360,158 +370,6 @@ pub(crate) fn returned(reg: String, sig: &FnSig) -> Value {
         Some(fiber) => fiber.restore(value),
         None => value,
     }
-}
-
-/// A top-level function used as an Osprey function value: emit (once per
-/// module) a forwarder that drops the env argument and tail-calls the real
-/// function, plus a constant cell pointing at it.
-pub(crate) fn named_fn_cell(cg: &mut Codegen, name: &str) -> Result<Value> {
-    if let Some((parameters, body, position)) = cg.fn_defs.get(name).cloned() {
-        return cg.within_source_function(name, |cg| {
-            specialized_named_cell(cg, name, &parameters, &body, position)
-        });
-    }
-    let cell = match cg.fnval_cells.get(name) {
-        Some(g) => g.clone(),
-        None => emit_forwarder(cg, name)?,
-    };
-    let mut value = shared_cell(cg, &cell);
-    value.inferred_type = cg.callee_fn_type(&Expr::Identifier(name.to_owned()));
-    Ok(value)
-}
-
-/// The value of the constant cell `cell`: it is never freed, so it carries no
-/// reference to count or own [GC-ARC-PERCEUS].
-pub(crate) fn shared_cell(cg: &mut Codegen, cell: &str) -> Value {
-    let reg = cg.emit_reg(format!("bitcast {{ i8* }}* {cell} to i8*"));
-    cg.mark_rodata(&reg);
-    Value::new(reg, LType::Ptr)
-}
-
-fn specialized_named_cell(
-    cg: &mut Codegen,
-    name: &str,
-    parameters: &[Parameter],
-    body: &Expr,
-    position: Option<Position>,
-) -> Result<Value> {
-    let ty = cg
-        .callee_fn_type(&Expr::Identifier(name.to_owned()))
-        .filter(crate::types::fn_value_concrete)
-        .or_else(|| selected_type(cg, name));
-    let Some(ty) = ty else {
-        return Err(CodegenError::unsupported(
-            "a generic function as a function value",
-        ));
-    };
-    let sig = Codegen::fn_value_sig(&cg.prog, &ty)
-        .ok_or_else(|| CodegenError::invalid("function value has no signature"))?;
-    let key = format!("{}|{ty:?}", specialisation_key(name, &sig));
-    let mut value = cg.with_file_scope(|cg| {
-        emit_closure_keyed(cg, parameters, body, &sig, Some(key), position, Some(name))
-    });
-    value.inferred_type = Some(ty);
-    Ok(value)
-}
-
-/// The checked type of the binding whose initializer selects `name` as a
-/// value (`f = if flag => id else id`): a generic function is specialised at
-/// it (#670).
-fn selected_type(cg: &Codegen, name: &str) -> Option<osprey_types::Type> {
-    cg.expected_lambda
-        .as_ref()
-        .filter(|expected| expected.functions.iter().any(|f| f == name))
-        .map(|expected| expected.ty.clone())
-}
-
-/// Emit `@__fnval_{name}` (env-dropping forwarder) and its constant cell;
-/// register and return the cell's global name. The cell exposes the canonical
-/// value ABI ([`Codegen::fn_value_sig`]); inside, the real function is called
-/// with its own emitted ABI and the complete return value preserved.
-fn emit_forwarder(cg: &mut Codegen, name: &str) -> Result<String> {
-    let sig = named_fn_sig(cg, name)
-        .ok_or_else(|| CodegenError::invalid(format!("`{name}` has no resolved signature")))?;
-    let real_ret = cg.foreign_return(name);
-    let (ret_spelling, _) = spelling(&sig);
-    let fwd = format!("__fnval_{name}");
-    let saved = cg.enter_nested_fn();
-    cg.abort.set_param(!crate::effects::is_wasm(cg));
-    let mut params = vec![(LType::Ptr, String::from("__env"))];
-    let mut arg_vals = Vec::with_capacity(sig.0.len());
-    for (i, t) in sig.0.iter().enumerate() {
-        let reg = crate::llty::param_register(i);
-        arg_vals.push(Value::new(format!("%{reg}"), t.ty));
-        params.push((t.ty, reg));
-    }
-    let emitted = match crate::c_struct::emit_extern_call(cg, name, &arg_vals) {
-        Ok(Some(rv)) => ret_as_sig(cg, rv, &sig),
-        Ok(None) => emit_standard_forwarder_body(cg, name, &sig, &real_ret, &arg_vals),
-        Err(err) => Err(err),
-    };
-    cg.exit_nested_fn(saved, &ret_spelling, &fwd, &params);
-    emitted?;
-    let g = format!("@__fnval_cell_{name}");
-    let fnptr = fnptr_const(cg, &fwd, &sig);
-    cg.add_global(format!(
-        "{g} = private unnamed_addr constant {{ i8* }} {{ i8* {fnptr} }}"
-    ));
-    drop(cg.fnval_cells.insert(name.to_string(), g.clone()));
-    Ok(g)
-}
-
-fn emit_standard_forwarder_body(
-    cg: &mut Codegen,
-    name: &str,
-    sig: &FnSig,
-    real_ret: &str,
-    arg_vals: &[Value],
-) -> Result<()> {
-    if !cg.fn_params.contains_key(name) {
-        let parameters = crate::llty::comma_join(&sig.0, |slot| {
-            cg.foreign_parameter(name, &Value::new("", slot.ty))
-        });
-        cg.add_extern(format!("declare {real_ret} @{name}({parameters})"));
-    }
-    let abi = crate::effects::user_fn_abort_abi(cg, name);
-    let callee = crate::effects::callee_symbol(cg, name);
-    let mut typed = Vec::new();
-    if abi == crate::effects::FnAbortAbi::CtxParam {
-        typed.push(String::from("i8* %__ctx"));
-    }
-    for v in arg_vals {
-        typed.push(format!("{} {}", cg.foreign_parameter(name, v), v.operand));
-    }
-    let needs_check = matches!(
-        abi,
-        crate::effects::FnAbortAbi::CtxParam | crate::effects::FnAbortAbi::WasmGlobal
-    );
-    let r = if matches!(
-        abi,
-        crate::effects::FnAbortAbi::ArithTag | crate::effects::FnAbortAbi::SwiftError
-    ) {
-        crate::effects::call_arith_abi_callee(cg, abi, &callee, real_ret, &typed.join(", "), false)
-            .unwrap_or_default()
-    } else {
-        let r = cg.emit_call_result(real_ret, &callee, &typed.join(", "));
-        if needs_check {
-            crate::effects::check_after_call(cg);
-        }
-        r
-    };
-    let rv = returned(r, sig);
-    // The forwarded call's +1 must be owned so `ret_as_sig`'s epilogue
-    // transfers exactly one reference out [GC-ARC-PERCEUS].
-    crate::arc::own(cg, &rv);
-    ret_as_sig(cg, rv, sig)
-}
-
-/// The canonical value-ABI [`FnSig`] of a named top-level function.
-fn named_fn_sig(cg: &Codegen, name: &str) -> Option<FnSig> {
-    let (params, ret) = cg.prog.functions.get(name)?;
-    Codegen::fn_value_sig(
-        &cg.prog,
-        &osprey_types::Type::fun(params.clone(), ret.clone()),
-    )
 }
 
 /// The LLVM return-type and parameter-list spellings of a function value's
@@ -550,6 +408,8 @@ fn spelling_with_env(cg: &Codegen, sig: &FnSig) -> (String, String) {
 /// discipline.
 fn closure_return(cg: &mut Codegen, body: &Expr, sig: &FnSig) -> Result<()> {
     let discarded = sig.5.as_ref() == Some(&osprey_types::Type::unit());
+    crate::effects::ask(cg);
+    cg.tail.position = crate::tco::TailPosition::body(cg).inside();
     let bv = cg.discarding(discarded, |cg| crate::expr::gen_body(cg, body))?;
     crate::iter::reject_escape(cg, &bv)?;
     ret_as_sig(cg, bv, sig)

@@ -1,6 +1,6 @@
 //! An operand that runs only sometimes, or once for each item, changes a list
 //! exactly then, and the operands beside it see what Dart shows them
-//! ([FLAVOR-DART-IMPERATIVE]). The expected output is the Dart SDK's.
+//! ([FLAVOR-DART-IMPERATIVE]). The expected output is Dart SDK 3.14.3's (`dart run`).
 use super::assert_flavored_output;
 
 const LITERALS: &str = r"

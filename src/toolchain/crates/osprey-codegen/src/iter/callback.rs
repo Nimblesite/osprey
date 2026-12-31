@@ -113,13 +113,43 @@ fn identifier(cg: &mut Codegen, name: &str, callee: &Expr) -> Result<Callback> {
         return of(cg, &Expr::Identifier(target));
     }
     if let Some(definition) = cg.lambda_def(name).cloned() {
-        return Ok(known_lambda(
-            cg,
-            definition,
-            cg.lambda_envs.get(name).cloned(),
-        ));
+        return Ok(bound_lambda(cg, name, definition, callee));
     }
     module_global(cg, name).unwrap_or_else(|| Ok(named(cg, name, callee)))
+}
+
+/// The lambda that a `let` calls `name`, at the types of this use.
+fn bound_lambda(
+    cg: &mut Codegen,
+    name: &str,
+    definition: crate::builder::LambdaDef,
+    callee: &Expr,
+) -> Callback {
+    if typed_by_use(cg, definition.2) {
+        return forwarded_lambda(cg, name, definition.0.len(), callee);
+    }
+    known_lambda(cg, definition, cg.lambda_envs.get(name).cloned())
+}
+
+/// Whether the lambda at `position` has no single type but the one that this
+/// use of it applies.
+fn typed_by_use(cg: &mut Codegen, position: Option<osprey_ast::Position>) -> bool {
+    cg.application_caller.is_some()
+        && cg.with_caller_types(|cg| {
+            cg.prog
+                .lambda_type(cg.source_function.as_deref(), position)
+                .is_some_and(osprey_types::has_type_var)
+        })
+}
+
+/// A lambda whose uses differ in type is called as `fn(a) => callee(a)` would
+/// be, like a generic declaration ([`named`]): its body is lowered after the
+/// applications of this use have ended, and read a `float` as an `int` (#995).
+/// Implements [TYPE-GENERICS-APPLY].
+fn forwarded_lambda(cg: &mut Codegen, name: &str, arity: usize, callee: &Expr) -> Callback {
+    let env = crate::closure::capture(cg, std::iter::once(name.to_owned()).collect());
+    let (parameters, body) = forwarding_body(&format!("{name}$argument"), arity, callee.clone());
+    Callback::Closed(env, parameters, body, None, None)
 }
 
 /// A function-valued module global is called through its closure cell: the
@@ -267,18 +297,16 @@ pub(super) fn invoke_fold_step(
     }
 }
 
-/// Keep a record step's type application active until its body is emitted,
+/// Keep a named step's type application active until its body is emitted,
 /// exposing the step itself to the ownership proof [GC-ARC-PERCEUS].
 pub(super) fn with_step<T>(
     cg: &mut Codegen,
-    seed: &Expr,
     step: &Expr,
     lower: impl FnOnce(&mut Codegen, &Expr) -> Result<T>,
 ) -> Result<T> {
-    if matches!(seed, Expr::TypeConstructor { .. })
-        && let Expr::TypeApply {
-            function, position, ..
-        } = step
+    if let Expr::TypeApply {
+        function, position, ..
+    } = step
         && matches!(function.as_ref(), Expr::Identifier(_))
     {
         return crate::expr::with_application(cg, function, *position, |cg| lower(cg, function));

@@ -3,6 +3,7 @@
     "src/toolchain/crates/**",
     "src/toolchain/compiler/**",
     "src/toolchain/tree-sitter-osprey/**",
+    "src/toolchain/tree-sitter-osprey-ml/**",
     "src/toolchain/Cargo.toml",
     "src/toolchain/Cargo.lock",
     "Makefile",
@@ -22,6 +23,7 @@
   "ignore": [
     "**/*.md",
     "docs/**",
+    "src/toolchain/overwatch-vscode/**",
     "src/osprey/examples/**",
     ".github/**",
     ".devcontainer/**",

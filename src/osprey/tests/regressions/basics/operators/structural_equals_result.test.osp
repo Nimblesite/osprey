@@ -1,0 +1,84 @@
+/// `structuralEquals` on a `Result` [BUILTIN-STRUCTURAL-EQUALS]: "`Result<T, E>` |
+/// both are `Success` with equal values or both are `Error` with equal errors",
+/// and "a `Success` never equals a `Error`". Every expected answer below is read
+/// off those two sentences, never off the compiler's output: `same` where they
+/// say equal, `differ` where they say unequal. A `Result` holding a part with no
+/// equality is pinned by
+/// src/osprey/examples/failscompilation/structural_equals_any.ospo.
+
+type Fault = Low | High { by: int }
+type Job = { name: string, load: Result<int, string> }
+
+fn half(x) = match x {
+    4 => Success { value: 2 }
+    6 => Success { value: 3 }
+    3 => Error { message: "odd" }
+    _ => Error { message: "other" }
+}
+fn gauge(x) = match x {
+    0 => Error { message: Low }
+    1 => Error { message: High { by: 1 } }
+    2 => Error { message: High { by: 2 } }
+    _ => Success { value: [x, x] }
+}
+fn nested(x) = match x {
+    0 => Error { message: "outer" }
+    _ => Success { value: half(x) }
+}
+fn job(name, x) = Job { name: name, load: half(x) }
+
+fn same(a, b) = structuralEquals(a, b)
+fn differ(a, b) = !structuralEquals(a, b)
+
+fn successRow() = checkAll("two successes are equal exactly when their values are", [
+    same(half(4), half(4)), differ(half(4), half(6)), differ(half(6), half(4)),
+    same(gauge(5), gauge(5)), differ(gauge(5), gauge(6))
+])
+
+fn errorRow() = checkAll("two errors are equal exactly when their errors are", [
+    same(half(3), half(3)), differ(half(3), half(5)), differ(half(5), half(3)),
+    same(gauge(0), gauge(0)), same(gauge(1), gauge(1)),
+    differ(gauge(1), gauge(2)), differ(gauge(0), gauge(1)), differ(gauge(2), gauge(0))
+])
+
+fn mixedRow() = checkAll("a success never equals an error", [
+    differ(half(3), half(4)), differ(half(4), half(3)),
+    differ(gauge(5), gauge(1)), differ(gauge(0), gauge(5))
+])
+
+fn nestedRow() = checkAll("a result inside a result compares the same way", [
+    same(nested(4), nested(4)), differ(nested(4), nested(6)),
+    same(nested(3), nested(3)), differ(nested(3), nested(5)), differ(nested(3), nested(4)),
+    same(nested(0), nested(0)), differ(nested(0), nested(3)), differ(nested(4), nested(0))
+])
+
+fn insideRow() = checkAll("a result inside a list or a record compares the same way", [
+    same([half(4), half(3)], [half(4), half(3)]), differ([half(4), half(3)], [half(4), half(5)]),
+    differ([half(4), half(3)], [half(3), half(4)]), differ([half(4)], [half(4), half(4)]),
+    same(job("a", 4), job("a", 4)), differ(job("a", 4), job("a", 3)),
+    differ(job("a", 3), job("a", 5)), differ(job("a", 4), job("b", 4))
+])
+
+/// `Result`s the language makes itself: `try` ([ARITH-EFFECT-OPS], spec 0037:
+/// "Compare two `Result`s with `structuralEquals(try a + b, r)`") and `listGet`
+/// ([BUILTIN-LIST-GET]), whose error carries the index and the length.
+fn builtInRow() = {
+    let big = 9223372036854775807
+    let sum = try 2 + 3
+    checkAll("results from try and listGet compare the same way", [
+        same(try 2 + 3, sum), same(try 3 + 2, sum), differ(try 3 + 3, sum),
+        same(try big + 1, try big + 2), differ(try big + 1, sum), differ(sum, try big + 1),
+        same(listGet([1, 2], 0), listGet([1, 2], 0)), differ(listGet([1, 2], 0), listGet([1, 2], 1)),
+        same(listGet([1, 2], 5), listGet([1, 2], 5)), differ(listGet([1, 2], 5), listGet([1, 2], 6)),
+        differ(listGet([1, 2], 5), listGet([1, 2, 3], 5)), differ(listGet([1, 2], 5), listGet([1, 2], 1))
+    ])
+}
+
+testCases([
+    { name: "two successes are equal exactly when their values are", work: successRow },
+    { name: "two errors are equal exactly when their errors are", work: errorRow },
+    { name: "a success never equals an error", work: mixedRow },
+    { name: "a result inside a result compares the same way", work: nestedRow },
+    { name: "a result inside a list or a record compares the same way", work: insideRow },
+    { name: "results from try and listGet compare the same way", work: builtInRow }
+])

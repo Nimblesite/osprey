@@ -43,3 +43,23 @@ let known = Known { seen: 1, check: anyOne }
 let written = Known<int> { seen: 1, check: anyOne }
 
 print("${choose(true)} ${arms(1)} ${elements} ${mapValues(entries)} ${joined} ${fallback} ${folded} ${pair} ${row} ${called} ${listLength(checks)} ${listLength(either)} ${known.seen} ${written.seen}")
+
+// A field read before its record is known (#993): what a type parameter
+// settled is not converted, and boxes are no plain list.
+type Rows = { row: List<int> }
+type Boxes = { row: List<any> }
+type Takes = { cb: fn(any) -> List<int> }
+type Kept = { cb: fn(int) -> List<any> }
+
+fn total(ids: List<int>) = foldList(ids, 0, max)
+fn added(xs, r) = listAppend(xs, r.row)
+fn summed(r) = total(r.row)
+fn keep(t) = Kept { cb: t.cb }
+fn joinedLate(r) = [boxed("x"), r.row]
+
+let appended = added([boxed("s")], Rows { row: [1] })
+let sum = summed(Boxes { row: boxed(1) })
+let kept = keep(Takes { cb: plain })
+let late = joinedLate(Rows { row: [1] })
+
+print("${appended} ${sum} ${kept.cb(1)} ${late}")

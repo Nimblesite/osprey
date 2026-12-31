@@ -70,7 +70,7 @@ module Sweep
         outcome
 
     settle (repo, job, reason) = match job.spawned
-        Success pid => collected (repo, job.program, awaitProcess pid, pid, reason)
+        Success pid => collected (repo, job.program, awaitProcess pid ?: -1, pid, reason)
         Error message => Report::failed (job.program, -1, "cannot start the hunt: ${message}", reason)
 
     collected (repo, program, code, pid, reason) =

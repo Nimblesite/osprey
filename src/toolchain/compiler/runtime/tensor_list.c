@@ -151,32 +151,52 @@ int64_t osprey_file_size(const char *path) {
   return (int64_t)info.st_size;
 }
 
+// The elements from `i` on that lie next to each other: how many, and where.
+static int64_t run_from(OspreyList *list, int64_t i, const int64_t **slots) {
+  int64_t first = 0;
+  OspreyListCursor at = {0};
+  if (!osprey_list_read_chunk(list, i, &first, &at)) return 0;
+  *slots = &at.slots[i - at.from];
+  return at.from + at.count - i;
+}
+
 // The index of the first element of `bytes` outside 0..=255, or -1 when every
 // element is a byte.
 static int64_t first_non_byte(OspreyList *bytes, int64_t length) {
   if (osprey_list_byte_data(bytes)) return -1;
-  for (int64_t i = 0; i < length; i++) {
-    int64_t value = osprey_list_get(bytes, i);
-    if (value < 0 || value > 255) {
-      return i;
+  const int64_t *slots = NULL;
+  for (int64_t i = 0, run = 0; i < length; i += run) {
+    run = run_from(bytes, i, &slots);
+    if (run <= 0) return i;
+    uint64_t seen = 0;
+    for (int64_t k = 0; k < run; k++) {
+      seen |= (uint64_t)slots[k];
+    }
+    if (seen <= 255) continue;
+    for (int64_t k = 0; k < run; k++) {
+      if ((uint64_t)slots[k] > 255) return i + k;
     }
   }
   return -1;
 }
 
-// Writes the elements of `bytes` through a 64 KiB buffer; 0 or the errno of the
+// Writes the elements of `bytes` up to 64 KiB at a time; 0 or the errno of the
 // first failed write.
 static int write_byte_list(FILE *file, OspreyList *bytes, int64_t length) {
   const unsigned char *data = osprey_list_byte_data(bytes);
   if (data) return fwrite(data, 1, (size_t)length, file) == (size_t)length ? 0 : (errno ? errno : EIO);
   unsigned char chunk[65536];
-  size_t used = 0;
-  for (int64_t i = 0; i < length; i++) {
-    chunk[used++] = (unsigned char)osprey_list_get(bytes, i);
-    if ((used == sizeof chunk || i == length - 1) && fwrite(chunk, 1, used, file) != used) {
+  const int64_t *slots = NULL;
+  for (int64_t i = 0, run = 0; i < length; i += run) {
+    run = run_from(bytes, i, &slots);
+    if (run <= 0) return EIO;
+    run = run < (int64_t)sizeof chunk ? run : (int64_t)sizeof chunk;
+    for (int64_t k = 0; k < run; k++) {
+      chunk[k] = (unsigned char)slots[k];
+    }
+    if (fwrite(chunk, 1, (size_t)run, file) != (size_t)run) {
       return errno != 0 ? errno : EIO;
     }
-    used = used == sizeof chunk ? 0 : used;
   }
   return 0;
 }

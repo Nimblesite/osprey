@@ -19,14 +19,11 @@ pub(super) fn apply_bound_lambda(
     body: &Expr,
     position: Option<Position>,
     arguments: &[&Expr],
+    is_tail: crate::tco::TailPosition,
 ) -> Result<Value> {
-    let mut values = Vec::with_capacity(arguments.len());
-    for a in arguments {
-        let v = gen_expr(cg, a)?;
-        crate::arc::share_cell_argument(cg, a, &v);
-        values.push(v);
-    }
+    let values = shared_values(cg, arguments)?;
     with_lambda_captures(cg, name, |cg| {
+        cg.tail.position = is_tail;
         let sig = inline_sig(cg, position);
         apply_lambda_values(cg, params, body, values, sig.as_ref(), position)
     })
@@ -118,27 +115,29 @@ fn bind_lambda_prefix(cg: &mut Codegen, prefix: Option<(Vec<Parameter>, Vec<Valu
     }
 }
 
-pub(super) fn apply_lambda(
-    cg: &mut Codegen,
-    parameters: &[Parameter],
-    body: &Expr,
-    position: Option<Position>,
-    arguments: &[&Expr],
-) -> Result<Value> {
+/// Lower each argument, sharing what a cell may hold on to.
+pub(super) fn shared_values(cg: &mut Codegen, arguments: &[&Expr]) -> Result<Vec<Value>> {
     let mut values = Vec::with_capacity(arguments.len());
     for a in arguments {
         let v = gen_expr(cg, a)?;
         crate::arc::share_cell_argument(cg, a, &v);
         values.push(v);
     }
-    apply_lambda_values(
-        cg,
-        parameters,
-        body,
-        values,
-        inline_sig(cg, position).as_ref(),
-        position,
-    )
+    Ok(values)
+}
+
+pub(super) fn apply_lambda(
+    cg: &mut Codegen,
+    parameters: &[Parameter],
+    body: &Expr,
+    position: Option<Position>,
+    arguments: &[&Expr],
+    is_tail: crate::tco::TailPosition,
+) -> Result<Value> {
+    let values = shared_values(cg, arguments)?;
+    cg.tail.position = is_tail;
+    let sig = inline_sig(cg, position);
+    apply_lambda_values(cg, parameters, body, values, sig.as_ref(), position)
 }
 
 /// The signature to fit an INLINED lambda application to, or `None` when the
@@ -271,7 +270,7 @@ fn reduce_lambda_inner(
     let saved_fn_ptrs = cg.fn_ptr_locals.clone();
     let saved_fn_types = cg.fn_value_types.clone();
     let saved_inline = cg.inline_lambdas.clone();
-    let is_tail = std::mem::replace(&mut cg.tail.position, false);
+    let is_tail = std::mem::take(&mut cg.tail.position);
     let lower = |cg: &mut Codegen| {
         bind_lambda_params(
             cg,
@@ -284,7 +283,7 @@ fn reduce_lambda_inner(
         let final_group = rest.is_empty();
         cg.tail.position = is_tail;
         let value = eval_scoped_body(cg, spec.body, rest, spec.own_first)?;
-        cg.tail.position = false;
+        cg.tail.position = crate::tco::TailPosition::default();
         if final_group && !cg.tail.jumped {
             fit_lambda_return(cg, value, spec.sig)
         } else {

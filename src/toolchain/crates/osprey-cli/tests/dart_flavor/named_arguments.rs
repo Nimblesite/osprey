@@ -1,7 +1,7 @@
 //! Named arguments run in the order a call writes them, and reach the parameter
 //! they name ([FLAVOR-DART-IMPERATIVE], [FLAVOR-DART-FUNCTION-VALUES]). They ran
 //! in the order of the parameters, and a function that is a value took them in
-//! the order of the call. The expected output is the Dart SDK's.
+//! the order of the call. The expected output for `CALLS` and `VALUES` is Dart SDK 3.14.3's (`dart run`); `RIGHT_NAMES` exercises Osprey built-ins.
 use super::assert_flavored_output;
 
 const CALLS: &str = r"
@@ -207,4 +207,31 @@ fn named_arguments_run_as_they_are_written() {
 #[test]
 fn function_values_take_arguments_by_name() {
     assert_flavored_output("dart_named_function_values", "dart", VALUES, VALUES_PRINTS);
+}
+
+/// Names that are right stay right through a second name, a shadowed one and a
+/// function value, whatever order the call gives them in.
+const RIGHT_NAMES: &str = "String pad(String s, {int by = 0}) => '$s$by';
+String each(String Function(String) snip) => snip(' b ');
+void main() {
+  final snip = trim; final again = snip; final grab = take;
+  print('[${snip(s: ' a ')}${again(s: ' c ')}]');
+  print(grab(n: 2, s: 'hello') + grab('hello', n: 1));
+  print(each((s) => again(s: s)));
+  final f = ({int b = 0, required int a}) => a - b;
+  print(f(b: 1, a: 3));
+  { final snip = pad; print(snip('x', by: 3)); }
+  var last = trim; print(last(' d ')); last = pad2; print(last('e'));
+}
+String pad2(String s) => '$s!';
+";
+
+#[test]
+fn dart_passes_right_names_through_any_name() {
+    assert_flavored_output(
+        "dart_right_names",
+        "dart",
+        RIGHT_NAMES,
+        "[ac]\nheh\nb\n2\nx3\nd\ne!\n",
+    );
 }

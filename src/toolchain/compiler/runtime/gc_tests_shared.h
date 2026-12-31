@@ -113,5 +113,6 @@ void mark_stack_refused_child(void);
 void t_size_class_pages(const char *self);
 void t_budget_grows_with_garbage(void);
 void t_pages_stay_spread(void);
+void pages_given_back_child(void);
 
 #endif

@@ -1,0 +1,20 @@
+// [ARITH-EFFECT] [ARITH-CHECKED-MATH] [ARITH-CHECKED] [ARITH-EFFECT-OPS]
+// [PROBE-EXPECT] run: Overflow\nOverflow\nOverflow\nDivideByZero\nRemainderByZero\nOverflow\n0\n-3\n-1\n-9223372036854775808\n4611686018427387904\n18\nDivideByZero\ntrue
+let least = -9223372036854775808
+let most = 9223372036854775807
+fn kind(r) = match r {
+    Success { value } => "${value}"
+    Error { message: fault } => match fault.kind {
+        Overflow => "Overflow"
+        DivideByZero => "DivideByZero"
+        RemainderByZero => "RemainderByZero"
+    }
+}
+fn add(a, b) = try a + b
+fn sub(a, b) = try a - b
+fn mul(a, b) = try a * b
+fn div(a, b) = try intDiv(a, b)
+fn rem(a, b) = try a % b
+fn price(a, b, c, d) = try a * b + intDiv(c, d) ?: 0
+fn leftFirst(a, b) = try intDiv(a, 0) + (b + 1)
+print("${kind(add(most, 1))}\n${kind(sub(least, 1))}\n${kind(mul(most, 2))}\n${kind(div(7, 0))}\n${kind(rem(7, 0))}\n${kind(div(least, -1))}\n${kind(rem(least, -1))}\n${kind(div(-7, 2))}\n${kind(rem(-7, 6))}\n${kind(div(least, 1))}\n${kind(div(least, -2))}\n${price(5, 4, -5, 2)}\n${kind(leftFirst(1, most))}\n${structuralEquals(div(1, 0), div(2, 0))}")

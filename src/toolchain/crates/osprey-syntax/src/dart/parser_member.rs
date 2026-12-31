@@ -14,13 +14,22 @@ pub(super) struct Members {
     pub(super) methods: Vec<DartFn>,
 }
 
-/// Modifiers before a member; `external`, `abstract`, `covariant` and `late`
+/// Modifiers before a member; `external`, `abstract`, and `covariant`
 /// only change checks Dart makes elsewhere.
-#[derive(Default)]
+#[derive(Default, Clone, Copy)]
 struct Modifiers {
     is_static: bool,
-    is_factory: bool,
     is_const: bool,
+    kind: MemberKind,
+}
+
+/// What `factory` and `late` say; no member has both.
+#[derive(Default, Clone, Copy, PartialEq, Eq)]
+enum MemberKind {
+    #[default]
+    Plain,
+    Factory,
+    Late,
 }
 
 impl Parser {
@@ -48,7 +57,7 @@ impl Parser {
         let pos = self.pos();
         let modifiers = self.eat_member_modifiers();
         let is_final = self.eat(&TokenKind::Final);
-        if modifiers.is_factory {
+        if modifiers.kind == MemberKind::Factory {
             return self.parse_factory(pos, &mut members.constructors);
         }
         if !modifiers.is_static && !is_final && self.at_constructor(class_name) {
@@ -56,15 +65,9 @@ impl Parser {
         }
         if is_final || modifiers.is_const {
             let ty = self.try_parse_type_before_ident();
-            return self.parse_field_list(
-                modifiers.is_static,
-                true,
-                ty.as_ref(),
-                None,
-                &mut members.fields,
-            );
+            return self.parse_field_list(modifiers, true, ty.as_ref(), None, &mut members.fields);
         }
-        self.parse_method_or_field(modifiers.is_static, pos, start, members);
+        self.parse_method_or_field(modifiers, pos, start, members);
     }
 
     fn eat_member_modifiers(&mut self) -> Modifiers {
@@ -72,9 +75,10 @@ impl Parser {
         loop {
             match self.peek() {
                 TokenKind::Static => modifiers.is_static = true,
-                TokenKind::Factory => modifiers.is_factory = true,
+                TokenKind::Factory => modifiers.kind = MemberKind::Factory,
                 TokenKind::Const => modifiers.is_const = true,
-                TokenKind::Abstract | TokenKind::Late => {}
+                TokenKind::Late => modifiers.kind = MemberKind::Late,
+                TokenKind::Abstract => {}
                 TokenKind::Ident(word) if matches!(word.as_str(), "external" | "covariant") => {}
                 _ => break,
             }
@@ -160,62 +164,38 @@ impl Parser {
 
     fn parse_method_or_field(
         &mut self,
-        is_static: bool,
+        modifiers: Modifiers,
         pos: Position,
         start: usize,
         members: &mut Members,
     ) {
-        let (return_type, is_getter, setter_decl) = self.parse_accessor_prefix();
+        let (return_type, is_getter, sets) = self.parse_accessor_prefix();
         let name = self
             .parse_operator_name()
             .unwrap_or_else(|| self.expect_ident("member name"));
-        if is_getter {
-            let (body, receiver_tests) = self.parse_member_body(&[]);
-            members.methods.push(DartFn {
-                is_static,
-                is_getter: true,
-                is_setter: false,
-                name,
-                type_params: Vec::new(),
-                params: Vec::new(),
-                return_type,
-                body,
-                receiver_tests,
-                pos,
-                start,
-            });
-            return;
+        if !is_getter && !matches!(self.peek(), TokenKind::LParen | TokenKind::Lt) {
+            let ty = return_type.as_ref();
+            return self.parse_field_list(modifiers, false, ty, Some(name), &mut members.fields);
         }
-        if matches!(self.peek(), TokenKind::LParen | TokenKind::Lt) {
-            let type_params = self.parse_type_params();
-            let params = self.parse_params();
-            let (body, receiver_tests) = self.parse_member_body(&params);
-            members.methods.push(DartFn {
-                is_static,
-                is_getter: false,
-                is_setter: setter_decl,
-                name: if setter_decl {
-                    format!("set_{name}")
-                } else {
-                    name
-                },
-                type_params,
-                params,
-                return_type,
-                body,
-                receiver_tests,
-                pos,
-                start,
-            });
-            return;
-        }
-        self.parse_field_list(
-            is_static,
-            false,
-            return_type.as_ref(),
-            Some(name),
-            &mut members.fields,
-        );
+        let (type_params, params) = if is_getter {
+            (Vec::new(), Vec::new())
+        } else {
+            (self.parse_type_params(), self.parse_params())
+        };
+        let (body, receiver_tests) = self.parse_member_body(&params);
+        members.methods.push(DartFn {
+            is_static: modifiers.is_static,
+            is_getter,
+            is_setter: sets,
+            name: if sets { format!("set_{name}") } else { name },
+            type_params,
+            params,
+            return_type,
+            body,
+            receiver_tests,
+            pos,
+            start,
+        });
     }
 
     fn parse_member_body(&mut self, params: &[DartParam]) -> (Option<DartFnBody>, Vec<DartType>) {
@@ -224,11 +204,32 @@ impl Parser {
         (body, self.receiver_tests.take().unwrap_or_default())
     }
 
+    /// `name = init`, with the type a list literal says it has.
+    fn parse_field(&mut self, modifiers: Modifiers, name: Option<String>) -> DartField {
+        let pos = self.pos();
+        let name = name.unwrap_or_else(|| self.expect_ident("field name"));
+        let has_init = self.eat(&TokenKind::Eq);
+        let init = has_init.then(|| self.constant(modifiers.is_const, Self::parse_expr));
+        let ty = match &init {
+            Some(DartExpr::List(_, _, ty)) => ty.clone(),
+            _ => None,
+        };
+        DartField {
+            is_static: modifiers.is_static,
+            is_late: modifiers.kind == MemberKind::Late,
+            name,
+            ty,
+            init,
+            pos,
+            ..DartField::default()
+        }
+    }
+
     /// `name = init, name = init;` fields of one declared type; `first` is a
     /// declarator's name already read.
     fn parse_field_list(
         &mut self,
-        is_static: bool,
+        modifiers: Modifiers,
         is_final: bool,
         ty: Option<&DartType>,
         first: Option<String>,
@@ -236,27 +237,10 @@ impl Parser {
     ) {
         let mut pending = first;
         loop {
-            let pos = self.pos();
-            let name = pending
-                .take()
-                .unwrap_or_else(|| self.expect_ident("field name"));
-            let init = if self.eat(&TokenKind::Eq) {
-                Some(self.parse_expr())
-            } else {
-                None
-            };
-            let ty = ty.cloned().or_else(|| match &init {
-                Some(DartExpr::List(_, _, ty)) => ty.clone(),
-                _ => None,
-            });
-            fields.push(DartField {
-                is_static,
-                is_final,
-                name,
-                ty,
-                init,
-                pos,
-            });
+            let mut field = self.parse_field(modifiers, pending.take());
+            field.is_final = is_final;
+            field.ty = ty.cloned().or(field.ty);
+            fields.push(field);
             if !self.eat(&TokenKind::Comma) {
                 break;
             }

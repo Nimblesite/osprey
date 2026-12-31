@@ -172,7 +172,7 @@ impl Codegen {
         self.scopes.iter().any(|scope| {
             scope
                 .values()
-                .any(|value| value.operand == operand && value.fiber_elem.is_some())
+                .any(|value| value.operand == operand && value.shared_handle())
         })
     }
 
