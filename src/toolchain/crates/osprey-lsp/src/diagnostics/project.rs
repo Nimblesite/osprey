@@ -2,6 +2,7 @@
 //! manifest failures reported on the open file.
 use super::diagnostic;
 use super::warning;
+use crate::project_cache::Prove;
 use crate::warning_actions::Analysis;
 use crate::workspace::file_path;
 use crate::workspace::same_path;
@@ -19,7 +20,7 @@ pub(super) fn project_diagnostics(
     encoding: PositionEncoding,
     snapshot: Option<Result<crate::project_sources::Sources, Vec<ProjectError>>>,
     cache: &crate::project_cache::ProjectCache,
-    prove: bool,
+    prove: Prove<'_>,
 ) -> Option<Analysis> {
     let file = file_path(uri)?;
     let snapshot = match snapshot? {
@@ -32,20 +33,22 @@ pub(super) fn project_diagnostics(
     let config = snapshot.config;
     let sources = snapshot.files;
     let incomplete = snapshot.incomplete;
+    // Nothing is reported from a proof over sources the editor could not read.
+    let prove = if incomplete { Prove::No } else { prove };
     if !sources
         .iter()
         .any(|candidate| same_path(&candidate.path, &file))
     {
         return None;
     }
-    let shared = cache.checked(&snapshot.root, &config, &sources, prove);
+    let shared = cache.checked(&snapshot.root, &config, &sources);
     let mut analysis = match &shared.assembled {
         Ok(project) => assembled_type_errors(
             source,
             &file,
             project,
             &shared.errors,
-            &shared.warnings,
+            &shared.warnings_in(project, &file, prove),
             encoding,
         ),
         Err(errors) => project_errors(source, &file, errors, encoding).into(),

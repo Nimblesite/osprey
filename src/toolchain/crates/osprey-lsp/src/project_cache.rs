@@ -7,6 +7,9 @@ use osprey_project::{AssembledProject, ProjectConfig, ProjectError, SourceFile};
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex, PoisonError};
 
+pub(crate) mod proof;
+pub(crate) use proof::Prove;
+
 /// Everything that decides the answer: the manifest settings and the text of
 /// every file the project assembles. Compared exactly — a digest would let two
 /// different projects collide and hand a reader another project's errors.
@@ -30,8 +33,8 @@ impl Inputs {
 
 /// One project's assembly, type errors and warnings, shared by every open file
 /// of that project. Each open sibling asks for its own diagnostics after every
-/// keystroke, and each answer needs the whole project assembled, checked and
-/// its warnings proved: without this, N open files cost N of those per edit.
+/// keystroke, and each answer needs the whole project assembled and checked:
+/// without this, N open files cost N of those per edit.
 /// The key is the whole input, so an edit to any buffer — or to the manifest —
 /// misses and recomputes. The reuse is between siblings answering the SAME
 /// edit; unchanged inputs can also be reused on later requests.
@@ -39,7 +42,13 @@ impl Inputs {
 pub(crate) struct Checked {
     pub(crate) assembled: Result<AssembledProject, Vec<ProjectError>>,
     pub(crate) errors: Vec<osprey_types::TypeError>,
-    pub(crate) warnings: crate::warning_actions::Warnings,
+    /// The advice that needs no proof ([LSP-PROOF-IDLE]).
+    warnings: crate::warning_actions::Warnings,
+    /// The solve a later proof starts from; `None` for a program with errors.
+    program: Option<osprey_types::CheckedProgram>,
+    /// The finished proof of each open file.
+    proofs: Mutex<std::collections::BTreeMap<PathBuf, Arc<[osprey_types::RedundantAnnotation]>>>,
+    callbacks: std::sync::OnceLock<Arc<[osprey_types::TypeWarning]>>,
     /// The assembled program's types and where it declares each function,
     /// inferred when an editor view first asks ([LSP-HOVER-PROJECT]).
     typed: std::sync::OnceLock<(Arc<osprey_types::ProgramTypes>, crate::inferred::Functions)>,
@@ -93,8 +102,7 @@ impl Checked {
 }
 
 /// The latest analysis of one project root, locked on its own.
-/// The `bool` records whether that analysis carries the redundancy proof.
-type Slot = Arc<Mutex<Option<(Inputs, bool, Arc<Checked>)>>>;
+type Slot = Arc<Mutex<Option<(Inputs, Arc<Checked>)>>>;
 
 /// Each engine owns its memo: unrelated servers and parallel tests cannot
 /// evict the project while its open siblings are being refreshed.
@@ -114,7 +122,6 @@ impl ProjectCache {
         root: &std::path::Path,
         config: &ProjectConfig,
         sources: &[SourceFile],
-        prove: bool,
     ) -> Arc<Checked> {
         let inputs = Inputs::of(config, sources);
         let kept = lock(&self.sources).kept();
@@ -128,18 +135,15 @@ impl ProjectCache {
         // computation: siblings asking together share one analysis, while a
         // request in another project never waits for it.
         let mut latest = lock(&slot);
-        if let Some((_, _, value)) = latest
-            .as_ref()
-            .filter(|(seen, proved, _)| *seen == inputs && (*proved || !prove))
-        {
+        if let Some((_, value)) = latest.as_ref().filter(|(seen, _)| *seen == inputs) {
             return Arc::clone(value);
         }
-        let value = Arc::new(analyse(config, sources, prove));
+        let value = Arc::new(analyse(config, sources));
         #[cfg(test)]
         let _ = self
             .computed
             .fetch_add(1, std::sync::atomic::Ordering::Relaxed);
-        *latest = Some((inputs, prove, Arc::clone(&value)));
+        *latest = Some((inputs, Arc::clone(&value)));
         value
     }
 
@@ -188,8 +192,7 @@ impl ProjectCache {
         }
         let mut view = sources.view(uri);
         if view.current.is_some() {
-            view.checked =
-                Some(self.checked(&sources.root, &sources.config, &sources.files, false));
+            view.checked = Some(self.checked(&sources.root, &sources.config, &sources.files));
         }
         view
     }
@@ -249,28 +252,31 @@ fn lock<T>(mutex: &Mutex<T>) -> std::sync::MutexGuard<'_, T> {
     }
 }
 
-/// `prove` runs the redundancy proof: only for a project with an open document.
-fn analyse(config: &ProjectConfig, sources: &[SourceFile], prove: bool) -> Checked {
+fn analyse(config: &ProjectConfig, sources: &[SourceFile]) -> Checked {
     let assembled = osprey_project::assemble_erased(config, sources);
-    let (errors, warnings) = match &assembled {
-        Ok(project) => match osprey_types::check_and_publish(&project.program) {
-            Ok(checked) => {
-                let contract = |symbol: &str| project.exported_member(symbol);
-                let warnings = if prove {
-                    crate::warning_actions::Warnings::of_checked(&checked, &contract)
-                } else {
-                    crate::warning_actions::Warnings::unproved_checked(&checked, &contract)
-                };
-                (Vec::new(), warnings)
-            }
-            Err(errors) => (errors, crate::warning_actions::Warnings::none()),
-        },
-        Err(_) => (Vec::new(), crate::warning_actions::Warnings::none()),
+    let checked = assembled
+        .as_ref()
+        .map(|project| osprey_types::check_and_publish(&project.program));
+    let (program, errors) = match checked {
+        Ok(Ok(program)) => (Some(program), Vec::new()),
+        Ok(Err(errors)) => (None, errors),
+        Err(_) => (None, Vec::new()),
+    };
+    let warnings = match (&assembled, &program) {
+        (Ok(project), Some(program)) => {
+            crate::warning_actions::Warnings::unproved(program, &|symbol| {
+                project.exported_member(symbol)
+            })
+        }
+        _ => crate::warning_actions::Warnings::default(),
     };
     Checked {
         assembled,
         errors,
         warnings,
+        program,
+        proofs: Mutex::default(),
+        callbacks: std::sync::OnceLock::new(),
         typed: std::sync::OnceLock::new(),
     }
 }

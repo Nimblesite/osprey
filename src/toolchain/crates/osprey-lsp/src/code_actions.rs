@@ -19,6 +19,7 @@ pub(crate) fn actions(
     range: Span,
     only: &[String],
     cache: &crate::project_cache::ProjectCache,
+    prove: crate::project_cache::Prove<'_>,
 ) -> Vec<CodeAction> {
     let (Some(version), Some(source)) = (vfs.version(uri), vfs.text(uri)) else {
         return Vec::new();
@@ -29,7 +30,7 @@ pub(crate) fn actions(
         vfs.encoding(),
         Some(vfs),
         cache,
-        true,
+        prove,
     );
     let mut actions = Vec::new();
     if includes(only, "quickfix") {

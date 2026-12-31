@@ -39,7 +39,7 @@ fn checked_in_turn(cache: &ProjectCache, uris: &[&str]) -> Result<(), Box<dyn st
             .sources(uri, None, None)
             .ok_or("missing project")?
             .map_err(|errors| format!("{errors:?}"))?;
-        let checked = cache.checked(&sources.root, &sources.config, &sources.files, true);
+        let checked = cache.checked(&sources.root, &sources.config, &sources.files);
         assert!(checked.assembled.is_ok(), "{checked:?}");
     }
     Ok(())
@@ -55,7 +55,7 @@ fn open_siblings_of_one_project_share_a_single_analysis() {
     let (config, sources) = loaded(&root);
     let cache = ProjectCache::default();
     for _ in 0..3 {
-        drop(cache.checked(&root, &config, &sources, true));
+        drop(cache.checked(&root, &config, &sources));
     }
     let performed = cache.analyses();
     drop(std::fs::remove_dir_all(&root));
@@ -73,12 +73,12 @@ fn a_manifest_edit_is_not_answered_from_the_previous_analysis() {
     let root = project("manifest", "before");
     let (config, sources) = loaded(&root);
     let cache = ProjectCache::default();
-    let first = cache.checked(&root, &config, &sources, true);
+    let first = cache.checked(&root, &config, &sources);
     let renamed = ProjectConfig {
         default_namespace: Some("after".to_owned()),
         ..config
     };
-    let second = cache.checked(&root, &renamed, &sources, true);
+    let second = cache.checked(&root, &renamed, &sources);
     let performed = cache.analyses();
     drop(std::fs::remove_dir_all(&root));
     assert_eq!(
@@ -270,5 +270,90 @@ fn hover_infers_from_the_whole_project() -> Result<(), Box<dyn std::error::Error
         .ok_or("no completion for `segment`")?;
     let detail = format!("{:?}", segment.detail);
     crate::testkit::contents(&detail, &["List<float>", "PathStep"], &["__osp"]);
+    Ok(())
+}
+
+/// `count` functions whose written types inference finds again.
+fn annotated(prefix: &str, count: usize) -> String {
+    let written = (0..count).map(|n| format!("fn {prefix}{n}(x: int) -> int = x * 2 + {n}\n"));
+    written.collect::<Vec<_>>().concat()
+}
+
+type Annotated = (
+    std::sync::Arc<super::Checked>,
+    [PathBuf; 2],
+    crate::test_support::ProjectFixture,
+);
+
+/// A project of two annotated files, `main` with `size` functions, checked:
+/// its assembly's answers for `main` and `other` under `prove`.
+fn annotated_project(size: usize) -> Result<Annotated, Box<dyn std::error::Error>> {
+    let fixture = crate::test_support::ProjectFixture::new("osp")?;
+    let main = fixture.write("main", &annotated("m", size))?;
+    let other = fixture.write("other", &annotated("o", 3))?;
+    let cache = ProjectCache::default();
+    let sources = cache
+        .sources(&main, None, None)
+        .ok_or("missing project")?
+        .map_err(|errors| format!("{errors:?}"))?;
+    let checked = cache.checked(&sources.root, &sources.config, &sources.files);
+    let path = |uri: &str| crate::workspace::file_path(uri).ok_or("a file path");
+    Ok((checked, [path(&main)?, path(&other)?], fixture))
+}
+
+/// The proof infers the whole program once for each trial. It once ran inside
+/// every check of a project with an open file, for all its files, and kept two
+/// cores busy for minutes after each change (#1030). Implements [LSP-PROOF-IDLE].
+#[test]
+fn a_check_of_a_large_project_owes_its_proof_and_each_file_buys_only_its_own(
+) -> Result<(), Box<dyn std::error::Error>> {
+    use super::proof::SEARCHES;
+    use super::Prove;
+    let (checked, [main, other], _fixture) = annotated_project(600)?;
+    let project = checked.assembled.as_ref().map_err(|e| format!("{e:?}"))?;
+    let before = SEARCHES.get();
+    let ask = |file: &Path, prove: Prove<'_>| {
+        let warnings = checked.warnings_in(project, file, prove);
+        (
+            warnings.owed,
+            warnings.redundant.len(),
+            SEARCHES.get() - before,
+        )
+    };
+    assert_eq!(ask(&other, Prove::No), (false, 0, 0), "a closed file");
+    assert_eq!(
+        ask(&other, Prove::Quick),
+        (true, 0, 0),
+        "the check waits for no proof"
+    );
+    assert_eq!(
+        ask(&other, Prove::Until(&|| true)),
+        (true, 0, 1),
+        "a stopped proof says nothing"
+    );
+    assert_eq!(ask(&other, Prove::Quick), (true, 0, 1), "and is not kept");
+    let (owed, found, searches) = ask(&other, Prove::Until(&|| false));
+    assert_eq!((owed, searches), (false, 2));
+    assert_eq!(
+        found, 6,
+        "a parameter and a return type in each of its 3 functions, none of main's"
+    );
+    assert_eq!(
+        ask(&other, Prove::Quick),
+        (false, 6, 2),
+        "the finished proof is kept"
+    );
+    assert_eq!(ask(&other, Prove::Until(&|| true)), (false, 6, 2));
+    assert_eq!(ask(&main, Prove::Quick), (true, 0, 2), "main's is its own");
+    Ok(())
+}
+
+#[test]
+fn a_small_project_is_proved_with_its_check() -> Result<(), Box<dyn std::error::Error>> {
+    use super::Prove;
+    let (checked, [main, _other], _fixture) = annotated_project(4)?;
+    let project = checked.assembled.as_ref().map_err(|e| format!("{e:?}"))?;
+    let warnings = checked.warnings_in(project, &main, Prove::Quick);
+    assert_eq!((warnings.owed, warnings.redundant.len()), (false, 8));
     Ok(())
 }

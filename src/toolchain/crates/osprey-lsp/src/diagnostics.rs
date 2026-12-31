@@ -15,7 +15,8 @@ use std::path::{Path, PathBuf};
 // editor's idea of which files form a program must be the compiler's.
 use crate::workspace::file_path;
 
-use crate::warning_actions::Analysis;
+use crate::project_cache::Prove;
+use crate::warning_actions::{Analysis, Warnings};
 
 const SOURCE: &str = "osprey";
 
@@ -48,7 +49,7 @@ pub(crate) fn analyze_live(
         encoding,
         vfs,
         &crate::project_cache::ProjectCache::default(),
-        true,
+        Prove::Until(&|| false),
     )
 }
 
@@ -58,7 +59,7 @@ pub(crate) fn analyze_cached(
     encoding: PositionEncoding,
     vfs: Option<&lspkit::vfs::Vfs>,
     cache: &crate::project_cache::ProjectCache,
-    prove: bool,
+    prove: Prove<'_>,
 ) -> Analysis {
     let file = file_path(path).unwrap_or_else(|| PathBuf::from(path));
     if let Some(analysis) = math_diagnostics(source, &file, encoding) {
@@ -109,7 +110,7 @@ fn analyze_every_rule(
     encoding: PositionEncoding,
     vfs: Option<&lspkit::vfs::Vfs>,
     cache: &crate::project_cache::ProjectCache,
-    prove: bool,
+    prove: Prove<'_>,
     strategy: &str,
 ) -> Analysis {
     let snapshot = cache.sources(path, vfs, Some(source));
@@ -156,8 +157,8 @@ fn analyze_every_rule(
     }
     let mut analysis = project_diagnostics(source, path, encoding, snapshot, cache, prove)
         .or_else(|| unchecked_discipline(source, path, encoding))
-        .or_else(|| standalone_diagnostics(source, path, flavor, &parsed.program, encoding))
-        .unwrap_or_else(|| type_diagnostics(source, &parsed.program, flavor, encoding));
+        .or_else(|| standalone_diagnostics(source, path, flavor, &parsed.program, encoding, prove))
+        .unwrap_or_else(|| type_diagnostics(source, &parsed.program, flavor, encoding, prove));
     // Like every other warning, documentation advice waits for a file that
     // checks: an error is the only finding worth reading until it is fixed.
     if analysis
@@ -270,11 +271,13 @@ fn type_diagnostics(
     program: &Program,
     flavor: osprey_syntax::Flavor,
     encoding: PositionEncoding,
+    prove: Prove<'_>,
 ) -> Analysis {
     match osprey_types::check_and_publish(program) {
         Ok(checked) => {
             let mut analysis = Analysis::default();
-            analysis.add_warnings_checked(source, &checked, flavor, encoding, &Some);
+            let warnings = Warnings::of_lone(&checked, program.statements.len(), &|_| false, prove);
+            analysis.add_project_warnings(source, &warnings, flavor, encoding, &Some);
             analysis
         }
         Err(errors) => errors
@@ -312,6 +315,7 @@ fn standalone_diagnostics(
     flavor: osprey_syntax::Flavor,
     program: &Program,
     encoding: PositionEncoding,
+    prove: Prove<'_>,
 ) -> Option<Analysis> {
     if !osprey_project::needs_assembly(program) {
         return None;
@@ -329,6 +333,7 @@ fn standalone_diagnostics(
         source,
         &file,
         encoding,
+        prove,
     ))
 }
 
@@ -339,13 +344,14 @@ fn assembly_diagnostics(
     source: &str,
     file: &Path,
     encoding: PositionEncoding,
+    prove: Prove<'_>,
 ) -> Analysis {
     match assembled {
         Ok(project) => match osprey_types::check_and_publish(&project.program) {
             Ok(checked) => {
-                let warnings = crate::warning_actions::Warnings::of_checked(&checked, &|symbol| {
-                    project.exported_member(symbol)
-                });
+                let contract = |symbol: &str| project.exported_member(symbol);
+                let declarations = project.program.statements.len();
+                let warnings = Warnings::of_lone(&checked, declarations, &contract, prove);
                 assembled_type_errors(source, file, &project, &[], &warnings, encoding)
             }
             Err(errors) => assembled_type_errors(
@@ -353,7 +359,7 @@ fn assembly_diagnostics(
                 file,
                 &project,
                 &errors,
-                &crate::warning_actions::Warnings::none(),
+                &Warnings::default(),
                 encoding,
             ),
         },

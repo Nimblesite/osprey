@@ -271,7 +271,14 @@ async fn publish(engine: &OspreyEngine, bus: &lspkit_server::DiagnosticsBus, doc
 
 /// The diagnostics of `doc`, ready to publish.
 async fn diagnosed(engine: &OspreyEngine, doc: DocumentUri) -> Option<DiagnosticsBatch> {
-    let query = Query::Diagnostics(doc.clone());
+    reported(engine, Query::Diagnostics(doc.clone()), doc).await
+}
+
+async fn reported(
+    engine: &OspreyEngine,
+    query: Query,
+    doc: DocumentUri,
+) -> Option<DiagnosticsBatch> {
     let snap = engine.report(query, CancellationToken::new()).await.ok()?;
     match snap.data {
         Report::Diagnostics(diagnostics) => {
@@ -294,6 +301,7 @@ fn build_dispatcher(engine: &OspreyEngine) -> Dispatcher {
                 uri: DocumentUri::new(wire::doc_uri(&p)?),
                 range: wire::action_range(&p)?,
                 only: wire::action_kinds(&p),
+                invoked: wire::action_invoked(&p),
             };
             let actions = match answer(&e, query, c).await {
                 Some(Report::CodeActions(actions)) => actions,

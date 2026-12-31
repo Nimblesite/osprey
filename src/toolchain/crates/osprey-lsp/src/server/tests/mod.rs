@@ -237,6 +237,7 @@ fn find_by<'a>(items: &'a [Value], pointer: &str, expected: &str) -> &'a Value {
 
 mod bursts;
 mod features;
+mod idle_proof;
 mod profiler;
 mod sync;
 mod transport;

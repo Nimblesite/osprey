@@ -29,6 +29,8 @@ pub(crate) struct At {
 pub(crate) enum Query {
     /// Diagnostics for a document.
     Diagnostics(DocumentUri),
+    /// The diagnostics of an open document with the proof they still owe.
+    Proof(DocumentUri),
     /// Safe edits for current diagnostics in a document.
     CodeActions {
         /// The open document to analyze.
@@ -37,6 +39,8 @@ pub(crate) enum Query {
         range: Span,
         /// Requested action-kind prefixes; empty means all kinds.
         only: Vec<String>,
+        /// The author asked: the editor itself asks at every cursor move.
+        invoked: bool,
     },
     /// Document outline.
     Symbols(DocumentUri),
@@ -118,6 +122,8 @@ pub(crate) struct CompletionItem {
 pub(crate) enum Report {
     /// Result of [`Query::Diagnostics`].
     Diagnostics(Vec<Diagnostic>),
+    /// A proof that a change or its time limit ended.
+    Unproved,
     /// Versioned source edits for current diagnostics.
     CodeActions(Vec<CodeAction>),
     /// Result of [`Query::Symbols`].

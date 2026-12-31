@@ -135,7 +135,7 @@ fn project_diagnostics_map_resolution_and_type_errors_to_the_open_file() {
         documentation_bindings: Vec::new(),
     };
     let errors = osprey_types::check_program(&project.program);
-    let warnings = crate::warning_actions::Warnings::none();
+    let warnings = Warnings::default();
     let diagnostics = assembled_type_errors(
         source,
         Path::new("entry.osp"),

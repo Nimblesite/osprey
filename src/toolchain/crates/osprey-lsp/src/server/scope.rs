@@ -12,8 +12,9 @@ use serde_json::Value;
 use std::collections::{BTreeSet, VecDeque};
 use std::path::{Path, PathBuf};
 use std::sync::{MutexGuard, PoisonError};
-use std::time::Instant;
+use std::time::{Duration, Instant};
 
+mod allowance;
 mod burst;
 mod files;
 
@@ -36,8 +37,26 @@ pub(crate) struct Scope {
     pending: VecDeque<String>,
     /// Documents a watched change affects, until its burst settles.
     burst: burst::Burst,
+    /// Open documents whose proof is still to be run, once nothing else is.
+    proofs: VecDeque<String>,
+    changed: Option<Instant>,
+    allowance: allowance::Allowance,
     in_flight: usize,
     progress: bool,
+}
+
+/// How long nothing may change before a proof starts [LSP-PROOF-IDLE].
+const QUIET: Duration = Duration::from_secs(2);
+
+/// What the sweep does next with a document.
+#[derive(Debug, PartialEq, Eq)]
+pub(super) enum Task {
+    /// The author edited it: check it, then its siblings when set.
+    Edited(bool),
+    /// Another program changed it or its project, or nobody opened it.
+    Background,
+    /// Run the proof it is owed.
+    Proof,
 }
 
 pub(crate) fn lock(engine: &OspreyEngine) -> MutexGuard<'_, Scope> {
@@ -96,27 +115,88 @@ impl Scope {
         }
     }
 
-    /// The next document to check, edited ones before the repository sweep,
-    /// and whether its siblings follow it.
-    pub(super) fn next_swept(&mut self) -> Option<(DocumentUri, bool)> {
-        for uri in self.burst.settled(Instant::now()) {
+    /// Check a sibling of an edited document: now while it is open, else once
+    /// the edits pause, as work nobody waits for. A library's file belongs to
+    /// every project that lists it, and one keystroke checked them all (#1030).
+    fn queue_sibling(&mut self, uri: &str) {
+        if self.open.contains(uri) {
+            self.queue_now(uri, false);
+        } else if self.covers(uri) {
+            self.remember(uri);
+            self.burst.hold([uri.to_owned()], Instant::now());
+        }
+    }
+
+    /// The next document and what to do with it: edited ones first, then open
+    /// ones, the repository and, once nothing is left to check, a proof.
+    pub(super) fn next_swept(&mut self) -> Option<(DocumentUri, Task)> {
+        let now = Instant::now();
+        for uri in self.burst.settled(now) {
+            if self.pending.contains(&uri) {
+                continue;
+            }
             if self.open.contains(&uri) {
-                self.urgent.push_back((uri, false));
-            } else if !self.pending.contains(&uri) {
+                self.pending.push_front(uri);
+            } else {
                 self.pending.push_back(uri);
             }
         }
-        let (next, siblings) = self
-            .urgent
-            .pop_front()
-            .or_else(|| self.pending.pop_front().map(|uri| (uri, false)))?;
-        self.in_flight += 1;
-        Some((DocumentUri::new(next), siblings))
+        let next = self.urgent.pop_front();
+        let next = next.map(|(uri, siblings)| (uri, Task::Edited(siblings)));
+        let next = next.or_else(|| self.next_unasked(now));
+        next.map(|(uri, task)| (DocumentUri::new(uri), task))
     }
 
-    /// When the documents of the latest burst of changes are due.
+    fn next_unasked(&mut self, now: Instant) -> Option<(String, Task)> {
+        if self.allowance.due(now).is_some() {
+            return None;
+        }
+        if let Some(uri) = self.pending.pop_front() {
+            return Some((uri, Task::Background));
+        }
+        let quiet = self.burst.len() == 0 && self.proofs_due().is_none_or(|due| due <= now);
+        let next = quiet.then(|| self.proofs.pop_front()).flatten()?;
+        Some((next, Task::Proof))
+    }
+
+    fn proofs_due(&self) -> Option<Instant> {
+        self.changed.map(|changed| changed + QUIET)
+    }
+
+    /// When work that waits is due: the latest burst of changes, and what the
+    /// allowance or the quiet before a proof holds back.
     pub(super) fn settles(&self) -> Option<Instant> {
-        self.burst.due()
+        let now = Instant::now();
+        let paid = self.allowance.due(now).unwrap_or(now);
+        let held = if !self.pending.is_empty() {
+            Some(paid)
+        } else if self.proofs.is_empty() {
+            None
+        } else {
+            Some(self.proofs_due().map_or(paid, |due| due.max(paid)))
+        };
+        self.burst.due().into_iter().chain(held).min()
+    }
+
+    /// Record a change: a proof waits until none follows it.
+    pub(crate) fn changed(&mut self) {
+        self.changed = Some(Instant::now());
+    }
+
+    /// Queue the proof the open document `uri` is owed.
+    pub(crate) fn owe(&mut self, uri: &str) {
+        if self.open.contains(uri) && !self.proofs.iter().any(|queued| queued == uri) {
+            self.proofs.push_back(uri.into());
+        }
+    }
+
+    /// Count unasked work against the allowance [LSP-IDLE-CPU].
+    pub(super) fn spent(&mut self, spent: Duration) {
+        self.allowance.spend(spent, Instant::now());
+    }
+
+    pub(super) fn begin_swept(&mut self) {
+        self.in_flight += 1;
     }
 
     /// Whether `uri` is still in scope for publishing its swept diagnostics,
@@ -161,6 +241,7 @@ impl Scope {
             let _ = self.open.insert(uri.into());
         } else {
             let _ = self.open.remove(uri);
+            self.proofs.retain(|queued| queued != uri);
         }
     }
 
@@ -378,7 +459,7 @@ pub(super) fn document_edited(engine: &OspreyEngine, doc: &DocumentUri) {
 
 pub(super) fn queue_siblings(engine: &OspreyEngine, changed: &DocumentUri) {
     for doc in siblings(engine, std::slice::from_ref(changed), false) {
-        lock(engine).queue_now(doc.as_str(), false);
+        lock(engine).queue_sibling(doc.as_str());
     }
 }
 

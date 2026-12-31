@@ -5,8 +5,9 @@
 //! Every analysis is recomputed from current document text via [`crate::model`]
 //! queries. Implements [LSP-ENGINE] and [LSP-REUSE-LSPKIT].
 
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::Arc;
+use std::time::{Duration, Instant};
 
 use async_trait::async_trait;
 use lspkit::vfs::{PositionEncoding, Vfs};
@@ -21,7 +22,11 @@ use tokio_util::sync::CancellationToken;
 use crate::diagnostics;
 use crate::features;
 use crate::model::{At, EngineError, Query, Report};
+use crate::project_cache::Prove;
 use crate::workspace::View;
+
+/// The longest one proof may take: past it, the advice is not worth the CPU.
+const PROOF_LIMIT: Duration = Duration::from_secs(10);
 
 /// The Osprey analysis engine.
 #[derive(Debug, Clone)]
@@ -30,6 +35,8 @@ pub(crate) struct OspreyEngine {
     vfs: Vfs,
     session: Session,
     shutdown: Arc<AtomicBool>,
+    /// How many changes the client has reported.
+    changes: Arc<AtomicU64>,
     pub(crate) project_cache: Arc<crate::project_cache::ProjectCache>,
 }
 
@@ -42,6 +49,7 @@ impl OspreyEngine {
             vfs,
             session: Session::new(),
             shutdown: Arc::new(AtomicBool::new(false)),
+            changes: Arc::default(),
             project_cache: Arc::default(),
         }
     }
@@ -54,6 +62,34 @@ impl OspreyEngine {
 
     pub(crate) fn stop(&self) {
         self.shutdown.store(true, Ordering::SeqCst);
+    }
+
+    /// A source, a tab or a setting changed: a proof under way answers for a
+    /// program that is gone, and the next one waits for quiet.
+    pub(crate) fn changed(&self) {
+        let _ = self.changes.fetch_add(1, Ordering::SeqCst);
+        crate::server::scope::lock(self).changed();
+    }
+
+    /// How many changes the client has reported so far.
+    pub(crate) fn changes(&self) -> u64 {
+        self.changes.load(Ordering::SeqCst)
+    }
+
+    /// `answer` with the test that ends its proof ([LSP-PROOF-IDLE]): after a
+    /// change, a cancellation, a shutdown or [`PROOF_LIMIT`].
+    fn while_current<T>(
+        &self,
+        cancel: &CancellationToken,
+        answer: impl FnOnce(Prove<'_>) -> T,
+    ) -> T {
+        let (started, seen) = (Instant::now(), self.changes());
+        answer(Prove::Until(&|| {
+            cancel.is_cancelled()
+                || self.shutdown.load(Ordering::SeqCst)
+                || self.changes() != seen
+                || started.elapsed() >= PROOF_LIMIT
+        }))
     }
 
     fn encoding(&self) -> PositionEncoding {
@@ -75,11 +111,11 @@ impl OspreyEngine {
     }
 
     /// Compute the report for `query` against current document state.
-    fn answer(&self, query: Query) -> Report {
+    fn answer(&self, query: Query, cancel: &CancellationToken) -> Report {
         let enc = self.encoding();
         match query {
-            // An open document gets the redundancy proof; a closed file the sweep
-            // reads from disk gets the cheap advice ([LSP-MEMORY-RETENTION]).
+            // An open document is owed the redundancy proof; a closed file the
+            // sweep reads from disk gets the cheap advice ([LSP-MEMORY-RETENTION]).
             Query::Diagnostics(uri) => Report::Diagnostics(match self.diagnostic_text(&uri) {
                 Ok(text) if crate::workspace::is_manifest(&uri) => {
                     let errors = diagnostics::manifest_errors(&text, uri.as_str(), enc);
@@ -94,9 +130,18 @@ impl OspreyEngine {
                         enc,
                         Some(&self.vfs),
                         &self.project_cache,
-                        self.vfs.text(&uri).is_some(),
+                        if self.vfs.text(&uri).is_some() {
+                            Prove::Quick
+                        } else {
+                            Prove::No
+                        },
                     );
-                    crate::server::scope::lock(self).adopt(&analysis.owners);
+                    let mut scope = crate::server::scope::lock(self);
+                    scope.adopt(&analysis.owners);
+                    if analysis.owed {
+                        scope.owe(uri.as_str());
+                    }
+                    drop(scope);
                     analysis.diagnostics
                 }
                 Err(error) => vec![lspkit_server::Diagnostic::new(
@@ -107,9 +152,23 @@ impl OspreyEngine {
                 .with_source("osprey")
                 .with_code("source-read-error")],
             }),
-            Query::CodeActions { uri, range, only } => Report::CodeActions(
-                crate::code_actions::actions(&self.vfs, &uri, range, &only, &self.project_cache),
-            ),
+            Query::Proof(uri) => self.proved(&uri, cancel),
+            Query::CodeActions {
+                uri,
+                range,
+                only,
+                invoked,
+            } => {
+                let cache = &self.project_cache;
+                let actions = |prove: Prove<'_>| {
+                    crate::code_actions::actions(&self.vfs, &uri, range, &only, cache, prove)
+                };
+                Report::CodeActions(if invoked {
+                    self.while_current(cancel, actions)
+                } else {
+                    actions(Prove::Quick)
+                })
+            }
             Query::Symbols(uri) => {
                 let (view, text) = (self.typed_view(uri.as_str()), self.text(&uri));
                 let program = view.program(uri.as_str(), &text);
@@ -155,6 +214,22 @@ impl OspreyEngine {
         }
     }
 
+    /// The diagnostics of an open document, its proof run to the end.
+    fn proved(&self, uri: &lspkit::vfs::DocumentUri, cancel: &CancellationToken) -> Report {
+        let Some(text) = self.vfs.text(uri) else {
+            return Report::Unproved;
+        };
+        let (path, vfs) = (uri.as_str(), Some(&self.vfs));
+        let analysis = self.while_current(cancel, |prove| {
+            let cache = &self.project_cache;
+            diagnostics::analyze_cached(&text, path, self.encoding(), vfs, cache, prove)
+        });
+        if analysis.owed {
+            return Report::Unproved;
+        }
+        Report::Diagnostics(analysis.diagnostics)
+    }
+
     /// The empty answer to a question about a name in a Clojure file: `map` is
     /// Clojure's there, and the language server only knows Osprey's.
     fn unknown_names(&self, query: &Query) -> Option<Report> {
@@ -165,7 +240,10 @@ impl OspreyEngine {
             Query::Definition(at) | Query::Implementation(at) | Query::References { at, .. } => {
                 (at, Report::Locations(Vec::new()))
             }
-            Query::Diagnostics(_) | Query::CodeActions { .. } | Query::Symbols(_) => return None,
+            Query::Diagnostics(_)
+            | Query::Proof(_)
+            | Query::CodeActions { .. }
+            | Query::Symbols(_) => return None,
         };
         let flavor = osprey_syntax::resolve_flavor(None, at.uri.as_str(), &self.text(&at.uri));
         (flavor == Ok(osprey_syntax::Flavor::Clojure)).then_some(nothing)
@@ -250,14 +328,14 @@ impl EngineApi for OspreyEngine {
     async fn report(
         &self,
         query: Self::Query,
-        _cancel: CancellationToken,
+        cancel: CancellationToken,
     ) -> Result<Snapshot<Self::Report>, Self::Error> {
         if self.shutdown.load(Ordering::SeqCst) {
             return Err(EngineError::ShuttingDown);
         }
         let generation = self.session.generation();
         let report = self.unknown_names(&query);
-        let report = report.unwrap_or_else(|| self.answer(query));
+        let report = report.unwrap_or_else(|| self.answer(query, &cancel));
         if self.shutdown.load(Ordering::SeqCst) {
             return Err(EngineError::ShuttingDown);
         }

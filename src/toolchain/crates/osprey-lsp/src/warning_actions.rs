@@ -8,6 +8,8 @@ use osprey_syntax::{AnnotationEdit, AnnotationTarget};
 use osprey_types::{RedundantAnnotation, RedundantTarget};
 
 use crate::model::{Span, TextChange};
+use crate::project_cache::Prove;
+use std::sync::Arc;
 
 #[derive(Debug, Default)]
 pub(crate) struct Analysis {
@@ -16,6 +18,8 @@ pub(crate) struct Analysis {
     /// Other sources whose load errors block this file: reported on their own
     /// lines, so the server publishes them too (#475).
     pub(crate) owners: Vec<std::path::PathBuf>,
+    /// The redundancy proof is still to be run ([LSP-PROOF-IDLE]).
+    pub(crate) owed: bool,
 }
 
 #[derive(Debug)]
@@ -29,81 +33,60 @@ impl From<Vec<Diagnostic>> for Analysis {
     fn from(diagnostics: Vec<Diagnostic>) -> Self {
         Self {
             diagnostics,
-            fixes: Vec::new(),
-            owners: Vec::new(),
+            ..Self::default()
         }
     }
 }
 
-/// A project's warnings, proved once for the whole program. Every open file
-/// then selects the ones that land in it, rather than re-proving the project.
+/// A program's warnings. Every open file selects the ones that land in it.
 /// Implements [LSP-PROJECT-BATCH].
-#[derive(Debug)]
+#[derive(Debug, Clone, Default)]
 pub(crate) struct Warnings {
-    pub(crate) redundant: Vec<RedundantAnnotation>,
-    pub(crate) unused: Vec<osprey_types::UnusedSymbol>,
-    pub(crate) callbacks: Vec<osprey_types::TypeWarning>,
-    pub(crate) implicit_failures: Vec<osprey_types::TypeWarning>,
+    pub(crate) redundant: Arc<[RedundantAnnotation]>,
+    pub(crate) unused: Arc<[osprey_types::UnusedSymbol]>,
+    pub(crate) callbacks: Arc<[osprey_types::TypeWarning]>,
+    pub(crate) implicit_failures: Arc<[osprey_types::TypeWarning]>,
+    /// The redundancy proof is still to be run ([LSP-PROOF-IDLE]).
+    pub(crate) owed: bool,
 }
 
 impl Warnings {
-    /// No warnings at all, for a program whose type errors mean none are read.
-    pub(crate) fn none() -> Self {
-        Self {
-            redundant: Vec::new(),
-            unused: Vec::new(),
-            callbacks: Vec::new(),
-            implicit_failures: Vec::new(),
-        }
-    }
-
-    /// Warnings proved directly from a `CheckedProgram`, reusing its baseline
-    /// solve without repeating whole-program inference ([ANALYZER-PERF-LSP]).
-    pub(crate) fn of_checked(
-        checked: &osprey_types::CheckedProgram,
-        contract: &dyn Fn(&str) -> bool,
-    ) -> Self {
-        Self {
-            redundant: checked.redundant_annotation_sites_owned(|_| true, contract),
-            unused: checked.unused_symbols_for(contract),
-            callbacks: checked.redundant_callbacks(),
-            implicit_failures: checked.implicit_failures().to_vec(),
-        }
-    }
-
     /// The cheap advice alone, reusing `checked`'s source solve without
     /// running the redundancy proof ([LSP-MEMORY-RETENTION]).
-    pub(crate) fn unproved_checked(
+    pub(crate) fn unproved(
         checked: &osprey_types::CheckedProgram,
         contract: &dyn Fn(&str) -> bool,
     ) -> Self {
         Self {
-            unused: checked.unused_symbols_for(contract),
-            implicit_failures: checked.implicit_failures().to_vec(),
-            ..Self::none()
+            unused: checked.unused_symbols_for(contract).into(),
+            implicit_failures: checked.implicit_failures().into(),
+            ..Self::default()
+        }
+    }
+
+    /// The warnings of a file that is a program of its own, proved as `prove`
+    /// allows. A small one is proved even while it is closed: that costs less
+    /// than a project's check ([ANALYZER-PERF-LSP]).
+    pub(crate) fn of_lone(
+        checked: &osprey_types::CheckedProgram,
+        declarations: usize,
+        contract: &dyn Fn(&str) -> bool,
+        prove: Prove<'_>,
+    ) -> Self {
+        let cheap = Self::unproved(checked, contract);
+        let search = if prove.wanted() { prove } else { Prove::Quick };
+        let redundant = search.search(checked, declarations, |_| true, contract);
+        Self {
+            owed: prove.wanted() && redundant.is_none(),
+            redundant: redundant.unwrap_or_default().into(),
+            callbacks: checked.redundant_callbacks().into(),
+            ..cheap
         }
     }
 }
 
 impl Analysis {
-    pub(crate) fn add_warnings_checked(
-        &mut self,
-        source: &str,
-        checked: &osprey_types::CheckedProgram,
-        flavor: osprey_syntax::Flavor,
-        encoding: PositionEncoding,
-        locate: &impl Fn(Position) -> Option<Position>,
-    ) {
-        self.add_project_warnings(
-            source,
-            &Warnings::of_checked(checked, &|_| false),
-            flavor,
-            encoding,
-            locate,
-        );
-    }
-
-    /// The same warnings from an analysis someone else already paid for.
+    /// The warnings of `warnings` that land in this file.
     /// A site is reported here only when its position lands in this file, which
     /// is what the per-file oracle call used to decide.
     pub(crate) fn add_project_warnings(
@@ -114,8 +97,9 @@ impl Analysis {
         encoding: PositionEncoding,
         locate: &impl Fn(Position) -> Option<Position>,
     ) {
+        self.owed = warnings.owed;
         let edits = osprey_syntax::annotation_edits(source, flavor);
-        for site in &warnings.redundant {
+        for site in warnings.redundant.iter() {
             if site.warning.position.and_then(locate).is_none() {
                 continue;
             }
@@ -125,7 +109,11 @@ impl Analysis {
             self.add_annotation(source, &site, &edits, encoding);
         }
         self.add_unused(source, &warnings.unused, flavor, encoding, locate);
-        for warning in warnings.callbacks.iter().chain(&warnings.implicit_failures) {
+        for warning in warnings
+            .callbacks
+            .iter()
+            .chain(warnings.implicit_failures.iter())
+        {
             if let Some(position) = warning.position.and_then(locate) {
                 self.diagnostics.push(crate::diagnostics::warning(
                     source,

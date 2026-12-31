@@ -1,3 +1,6 @@
+/// The proof an author asks for, which nothing interrupts.
+const PROVED: crate::project_cache::Prove<'static> = crate::project_cache::Prove::Until(&|| false);
+
 fn actions(vfs: &Vfs, uri: &DocumentUri, range: Span, only: &[String]) -> Vec<CodeAction> {
     super::actions(
         vfs,
@@ -5,6 +8,7 @@ fn actions(vfs: &Vfs, uri: &DocumentUri, range: Span, only: &[String]) -> Vec<Co
         range,
         only,
         &crate::project_cache::ProjectCache::default(),
+        PROVED,
     )
 }
 use super::*;
@@ -172,7 +176,16 @@ fn assert_live_module_repairs(
     let vfs = Vfs::new(PositionEncoding::Utf16);
     vfs.open(uri.clone(), main, DocumentVersion::new(7));
     let cache = crate::project_cache::ProjectCache::default();
-    let repairs = || super::actions(&vfs, &uri, (0, 0, 0, 99), &["quickfix".into()], &cache);
+    let repairs = || {
+        super::actions(
+            &vfs,
+            &uri,
+            (0, 0, 0, 99),
+            &["quickfix".into()],
+            &cache,
+            PROVED,
+        )
+    };
     assert!(repairs().is_empty(), "private disk implementation");
     vfs.open(sibling.clone(), library, DocumentVersion::new(1));
     assert_eq!(repairs().len(), 1, "public live implementation");
