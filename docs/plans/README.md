@@ -32,14 +32,15 @@ These products moved to their own repositories ([REPO-SPLIT]) and keep their pla
 
 Take the first open one before anything in the table below. Each was run on 29 releases from 0.4.0 to 0.51.2 and on `main` on 26 December 2026. A newly confirmed bug gets its issue and its line here at once.
 
-**Open.** None is a regression: no release got them right.
+**Open.** Only #1034 is a regression: no release got the others right.
 
-1. **User priority, first:** [#1027](https://github.com/Nimblesite/osprey/issues/1027) VS Code's Modules view says `osprey-pkg` was not found although Homebrew installed it, so no project's dependencies load.
-2. [#1026](https://github.com/Nimblesite/osprey/issues/1026) a comment between two tokens is read as code: `( // c` makes `false`. Fixed for v0.52.2, closes once its binaries prove it.
-3. [#926](https://github.com/Nimblesite/osprey/issues/926) bytes piped to standard input cannot be read.
-4. [#930](https://github.com/Nimblesite/osprey/issues/930) a match arm that can never run is accepted when the match is flat, such as a second `true`. No value is lost.
-5. [#936](https://github.com/Nimblesite/osprey/issues/936) a function with hundreds of statements, or a match with hundreds of arms, takes minutes to compile. Under ARC it also keeps every temporary until it ends.
-6. [#1029](https://github.com/Nimblesite/osprey/issues/1029) Python: a group in a `case` pattern, such as `case (1 | -2):`, is refused.
+1. **Showstopper, blocks the next release, before everything else:** [#1034](https://github.com/Nimblesite/osprey/issues/1034) VS Code's Test Explorer runs `--list-tests` with no time limit, and on Flutter's test suites it uses a CPU core for 20+ minutes. A regression in 0.52. Cause: [#973](https://github.com/Nimblesite/osprey/issues/973).
+2. **User priority:** [#1027](https://github.com/Nimblesite/osprey/issues/1027) VS Code's Modules view says `osprey-pkg` was not found although Homebrew installed it, so no project's dependencies load.
+3. [#1026](https://github.com/Nimblesite/osprey/issues/1026) a comment between two tokens is read as code: `( // c` makes `false`. Fixed for v0.52.2, closes once its binaries prove it.
+4. [#926](https://github.com/Nimblesite/osprey/issues/926) bytes piped to standard input cannot be read.
+5. [#930](https://github.com/Nimblesite/osprey/issues/930) a match arm that can never run is accepted when the match is flat, such as a second `true`. No value is lost.
+6. [#936](https://github.com/Nimblesite/osprey/issues/936) a function with hundreds of statements, or a match with hundreds of arms, takes minutes to compile. Under ARC it also keeps every temporary until it ends.
+7. [#1029](https://github.com/Nimblesite/osprey/issues/1029) Python: a group in a `case` pattern, such as `case (1 | -2):`, is refused.
 
 **Fixed in v0.52.1, one criterion left.** The items in the plans say which.
 
