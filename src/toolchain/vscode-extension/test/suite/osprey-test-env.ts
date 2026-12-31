@@ -152,6 +152,22 @@ export async function pinOspreySettings(
   };
 }
 
+/** Pin compiler + lldb-dap settings and activate the Osprey extension for debugger E2E suites. */
+export async function pinAndActivateDebugExtension(
+  compilerPath: string,
+  extensionId: string,
+  lldbDapPath: string = resolveRequiredLldbDap(),
+): Promise<PinnedOspreySettings> {
+  const pinned = await pinOspreySettings({
+    "server.compilerPath": compilerPath,
+    "debug.lldbDapPath": lldbDapPath,
+  });
+  const extension = vscode.extensions.getExtension(extensionId);
+  assert.ok(extension, "Osprey extension must be installed in the test host");
+  await extension.activate();
+  return pinned;
+}
+
 /**
  * Every `test-skipped` diagnostic currently published for `uri`, in source
  * order — the editor's own view of which cases are skipped or ignored

@@ -29,11 +29,11 @@ import {
   waitForStop,
   LAUNCH_TIMEOUT_MS,
 } from "./dap-harness";
-import { testDeadline } from "./osprey-test-env";
 import {
-  pinOspreySettings,
+  pinAndActivateDebugExtension,
   resolveBuiltOsprey,
   resolveRequiredLldbDap,
+  testDeadline,
   type PinnedOspreySettings,
 } from "./osprey-test-env";
 import {
@@ -89,13 +89,7 @@ suite("Osprey Test Explorer Debug profile E2E", function () {
     fixtures = makeFixtureDir("osprey-debug-tests-");
     uri = fixtures.write("steps.test.osp", FIXTURE);
 
-    pinned = await pinOspreySettings({
-      "server.compilerPath": compiler,
-      "debug.lldbDapPath": resolveRequiredLldbDap(),
-    });
-    const extension = vscode.extensions.getExtension(extensionId);
-    assert.ok(extension, "Osprey extension must be installed in the test host");
-    await extension.activate();
+    pinned = await pinAndActivateDebugExtension(compiler, extensionId);
   });
 
   suiteTeardown(async () => {
