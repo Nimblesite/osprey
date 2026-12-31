@@ -225,43 +225,68 @@ static bool scan_call_open_gap(TSLexer *lexer) {
   return lexer->lookahead == '(';
 }
 
+// Look through trivia without moving the zero-width token's end. Ordinary
+// comments are extras, but doc comments belong to declarations.
+static bool trivia(TSLexer *lexer, bool interpolation) {
+  for (;;) {
+    while (is_space(lexer->lookahead)) lexer->advance(lexer, false);
+    if (interpolation && lexer->lookahead == '\\') {
+      if (!escaped_blank(lexer, false)) return false;
+      continue;
+    }
+    if (lexer->lookahead != '/') return true;
+    lexer->advance(lexer, false);
+    if (lexer->lookahead != '/') return false;
+    lexer->advance(lexer, false);
+    if (lexer->lookahead == '/' || lexer->lookahead == '!') return false;
+    while (!lexer->eof(lexer) && lexer->lookahead != '\n' && lexer->lookahead != '\r')
+      lexer->advance(lexer, false);
+  }
+}
+
+typedef struct {
+  unsigned angles;
+  bool type;
+  bool word;
+} TypeArguments;
+
+static bool is_digit(int32_t ch) { return ch >= '0' && ch <= '9'; }
+
+static bool is_letter(int32_t ch) {
+  return (ch >= 'a' && ch <= 'z') || (ch >= 'A' && ch <= 'Z') || ch == '_';
+}
+
+static bool is_type_mark(int32_t ch) {
+  return ch == ',' || ch == ':' || ch == '(' || ch == ')' || ch == '[' || ch == ']' || ch == '|';
+}
+
+// Past one character, arrow or run of trivia that type arguments may hold.
+static bool type_argument_piece(TSLexer *lexer, TypeArguments *seen, bool interpolation) {
+  int32_t ch = lexer->lookahead;
+  bool word = is_letter(ch) || (is_digit(ch) && seen->word);
+  seen->word = word;
+  seen->type = seen->type || word;
+  if (is_space(ch) || ch == '/' || (interpolation && ch == '\\'))
+    return trivia(lexer, interpolation);
+  if (ch == '<') seen->angles++;
+  if (ch == '>') seen->angles--;
+  lexer->advance(lexer, false);
+  if (ch != '-') return word || ch == '<' || ch == '>' || is_type_mark(ch);
+  if (lexer->lookahead != '>') return false;
+  lexer->advance(lexer, false);
+  return true;
+}
+
 // Look ahead over balanced type arguments without consuming '<'. Each flavor
 // checks what follows the closing '>' before it commits to a type application.
 // A failed lookahead leaves '<' to the comparison grammar. [TYPE-GENERICS-APPLY]
-static bool scan_type_arguments(TSLexer *lexer) {
+static bool scan_type_arguments(TSLexer *lexer, bool interpolation) {
   lexer->result_symbol = TYPE_APPLICATION_AHEAD;
   lexer->mark_end(lexer);
-  unsigned angles = 0;
-  bool saw_type = false;
-  bool word = false;
+  TypeArguments seen = {0};
   while (!lexer->eof(lexer)) {
-    int32_t ch = lexer->lookahead;
-    if (ch == '<') {
-      angles++;
-      word = false;
-    } else if (ch == '>') {
-      if (--angles == 0) {
-        lexer->advance(lexer, false);
-        return saw_type;
-      }
-      word = false;
-    } else if (ch == '-') {
-      lexer->advance(lexer, false);
-      if (lexer->lookahead != '>') return false;
-      word = false;
-    } else if ((ch >= 'a' && ch <= 'z') || (ch >= 'A' && ch <= 'Z') || ch == '_') {
-      saw_type = true;
-      word = true;
-    } else if (ch >= '0' && ch <= '9') {
-      if (!word) return false;
-    } else if (ch == ' ' || ch == '\t' || ch == '\n' || ch == '\r' ||
-               ch == ',' || ch == ':' || ch == '(' || ch == ')' ||
-               ch == '[' || ch == ']' || ch == '|') {
-      word = false;
-    } else {
-      return false;
-    }
-    lexer->advance(lexer, false);
+    if (!type_argument_piece(lexer, &seen, interpolation)) return false;
+    if (seen.angles == 0) return seen.type;
   }
   return false;
 }
@@ -341,29 +366,9 @@ static bool scan_statement_break(TSLexer *lexer, bool interpolation) {
   }
 }
 
-// Look through trivia without moving the zero-width token's end. Ordinary
-// comments are extras, but doc comments belong to declarations.
-static bool arm_trivia(TSLexer *lexer, bool interpolation) {
-  for (;;) {
-    while (is_space(lexer->lookahead)) lexer->advance(lexer, false);
-    if (interpolation && lexer->lookahead == '\\') {
-      if (!escaped_blank(lexer, false)) return false;
-      continue;
-    }
-    if (lexer->lookahead != '/') return true;
-    lexer->advance(lexer, false);
-    if (lexer->lookahead != '/') return false;
-    lexer->advance(lexer, false);
-    if (lexer->lookahead == '/' || lexer->lookahead == '!') return false;
-    while (!lexer->eof(lexer) && lexer->lookahead != '\n' && lexer->lookahead != '\r')
-      lexer->advance(lexer, false);
-  }
-}
-
 static bool digits(TSLexer *lexer) {
-  if (lexer->lookahead < '0' || lexer->lookahead > '9') return false;
-  do { lexer->advance(lexer, false); }
-  while (lexer->lookahead >= '0' && lexer->lookahead <= '9');
+  if (!is_digit(lexer->lookahead)) return false;
+  do { lexer->advance(lexer, false); } while (is_digit(lexer->lookahead));
   return true;
 }
 
@@ -382,13 +387,13 @@ static bool signed_arm_start(TSLexer *lexer, bool interpolation) {
   lexer->mark_end(lexer);
   lexer->result_symbol = SIGNED_ARM_START;
   lexer->advance(lexer, false);
-  if (!arm_trivia(lexer, interpolation) || !digits(lexer)) return false;
+  if (!trivia(lexer, interpolation) || !digits(lexer)) return false;
   if (lexer->lookahead == '.') {
     lexer->advance(lexer, false);
     if (!digits(lexer)) return false;
   }
   if (lexer->lookahead == 'e' || lexer->lookahead == 'E') return exponent(lexer);
-  if (!arm_trivia(lexer, interpolation)) return false;
+  if (!trivia(lexer, interpolation)) return false;
   int32_t first = lexer->lookahead;
   if (first != '=' && first != '|') return false;
   lexer->advance(lexer, false);
@@ -419,7 +424,7 @@ bool tree_sitter_osprey_external_scanner_scan(void *payload, TSLexer *lexer,
   if (scope(scanner) == RAW_STRING || scope(scanner) == QUOTED_STRING)
     return string_token(scanner, lexer, valid_symbols);
   if (valid_symbols[TYPE_APPLICATION_AHEAD] && lexer->lookahead == '<')
-    return scan_type_arguments(lexer) && lexer->lookahead == '(';
+    return scan_type_arguments(lexer, scope(scanner) == INTERPOLATION) && lexer->lookahead == '(';
   if (valid_symbols[CALL_OPEN_GAP] && scan_call_open_gap(lexer)) return true;
   // A failed statement lookahead may have advanced past an operator. Never
   // reuse that cursor to emit a string token; the parser retries from its start.

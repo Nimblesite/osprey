@@ -32,7 +32,7 @@ pub(crate) fn collect<T>(
         let Some(raw) = source.get(literal.range.clone()) else {
             continue;
         };
-        for fragment in crate::strings::fragments(raw, literal.position) {
+        for fragment in crate::strings::fragments(raw, literal.position, flavor) {
             let wrapped = format!("{prefix}{}\n", fragment.text);
             result.extend(
                 parse(&wrapped, flavor)

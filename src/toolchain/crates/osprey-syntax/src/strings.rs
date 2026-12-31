@@ -115,8 +115,8 @@ fn advance_position(base: Position, text: &str, flavor: Flavor) -> Position {
 
 /// Actual interpolation fragments, with one shared decoded/raw mapping used
 /// by compiler positions, warning highlights, and source edits.
-pub(crate) fn fragments(raw: &str, base: Position) -> Vec<FragmentMap<'_>> {
-    let decoded = decode(raw);
+pub(crate) fn fragments(raw: &str, base: Position, flavor: Flavor) -> Vec<FragmentMap<'_>> {
+    let decoded = decode(raw, flavor);
     decoded
         .code
         .iter()
@@ -158,7 +158,7 @@ pub(crate) fn lower_interpolation_mapped(
     flavor: Flavor,
     parse_frag: impl Fn(&FragmentMap<'_>) -> Expr,
 ) -> Vec<InterpolatedPart> {
-    let decoded = decode(raw);
+    let decoded = decode(raw, flavor);
     let mut parts = Vec::new();
     let mut start = 0;
     for range in decoded.code.iter().cloned() {
@@ -280,7 +280,8 @@ impl Scope {
     }
 }
 
-/// A backslash in code opens a lambda when parameters and `=>` follow it.
+/// In ML a backslash in code opens a lambda when parameters and `=>` follow it.
+/// No other flavor has that lambda: there `1 \n => 7` is a match arm.
 fn opens_lambda(after_backslash: &str) -> bool {
     after_backslash
         .trim_start_matches(|c: char| c.is_alphanumeric() || c.is_whitespace() || "_,:".contains(c))
@@ -290,50 +291,88 @@ fn opens_lambda(after_backslash: &str) -> bool {
 /// Strip a matched quote pair and resolve escapes once. Unrecognized escapes
 /// remain verbatim, as does a lambda's backslash; every output boundary retains
 /// its original byte offset.
-fn decode(raw: &str) -> Decoded {
+fn decode(raw: &str, flavor: Flavor) -> Decoded {
     let (text, start) = raw
         .strip_prefix('"')
         .and_then(|text| text.strip_suffix('"'))
         .map_or((raw, 0), |text| (text, 1));
-    let mut decoded = Decoded {
+    let decoded = Decoded {
         text: String::new(),
         offsets: vec![start],
         code: Vec::new(),
     };
-    let mut opened = None;
-    let mut chars = text.char_indices();
-    let mut scope = Scope::default();
-    while let Some((index, character)) = chars.next() {
-        if character == '\\'
-            && let Some((next, escaped)) = chars.next()
-        {
-            let verbatim = scope.in_own_string()
-                || (scope.opens_word() && opens_lambda(text.get(next..).unwrap_or_default()));
-            let meaning = escape_meaning(escaped).filter(|_| !verbatim);
-            append_escape(&mut decoded, text, start, index..next, escaped, meaning);
-            scope.observe_escaped(escaped);
-            decoded.note_code(&scope, &mut opened);
-            continue;
+    Decoder {
+        text,
+        start,
+        flavor,
+        scope: Scope::default(),
+        opened: None,
+        decoded,
+    }
+    .run()
+}
+
+struct Decoder<'a> {
+    /// The literal without its quotes, which starts at byte `start` of the token.
+    text: &'a str,
+    start: usize,
+    flavor: Flavor,
+    scope: Scope,
+    /// Where the code being read starts in the decoded text.
+    opened: Option<usize>,
+    decoded: Decoded,
+}
+
+impl Decoder<'_> {
+    fn run(mut self) -> Decoded {
+        let mut chars = self.text.char_indices();
+        while let Some((index, character)) = chars.next() {
+            if character == '\\'
+                && let Some((next, escaped)) = chars.next()
+            {
+                self.escape(index..next, escaped);
+            } else if !(character == '\r' && self.after(index + 1).starts_with('\n')) {
+                // A line break in a literal is `\n` however the file was checked out.
+                self.plain(index, character);
+            }
         }
-        // A line break in a literal is `\n` however the file was checked out.
-        if character == '\r'
-            && text
-                .get(index + 1..)
-                .is_some_and(|rest| rest.starts_with('\n'))
-        {
-            continue;
+        if let Some(from) = self.opened {
+            self.decoded.code.push(from..self.decoded.text.len());
         }
-        scope.observe(character);
-        decoded.text.push(character);
-        decoded.note_code(&scope, &mut opened);
-        decoded
+        self.decoded
+    }
+
+    fn after(&self, index: usize) -> &str {
+        self.text.get(index..).unwrap_or_default()
+    }
+
+    fn escape(&mut self, backslash: Range<usize>, escaped: char) {
+        let lambda = self.flavor == Flavor::Ml
+            && self.scope.opens_word()
+            && opens_lambda(self.after(backslash.end));
+        let verbatim = lambda || self.scope.in_own_string();
+        let meaning = escape_meaning(escaped).filter(|_| !verbatim);
+        append_escape(
+            &mut self.decoded,
+            self.text,
+            self.start,
+            backslash,
+            escaped,
+            meaning,
+        );
+        self.scope.observe_escaped(escaped);
+        self.decoded.note_code(&self.scope, &mut self.opened);
+    }
+
+    fn plain(&mut self, index: usize, character: char) {
+        self.scope.observe(character);
+        self.decoded.text.push(character);
+        self.decoded.note_code(&self.scope, &mut self.opened);
+        let first = self.start + index;
+        self.decoded
             .offsets
-            .extend((1..=character.len_utf8()).map(|byte| start + index + byte));
+            .extend((1..=character.len_utf8()).map(|byte| first + byte));
     }
-    if let Some(from) = opened {
-        decoded.code.push(from..decoded.text.len());
-    }
-    decoded
 }
 
 fn escape_meaning(escaped: char) -> Option<char> {
@@ -369,9 +408,9 @@ fn append_escape(
     }
 }
 
-/// Decode plain strings with the same semantics as interpolation.
+/// Decode plain strings, which hold no code, with the same semantics as interpolation.
 pub(crate) fn unquote(raw: &str) -> String {
-    decode(raw).text
+    decode(raw, Flavor::Ml).text
 }
 
 #[cfg(test)]

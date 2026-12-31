@@ -63,17 +63,23 @@ fn is_glued(before: char, after: char) -> bool {
         || matches!(after, ')' | '>' | ']' | ',' | ':')
 }
 
+/// Every named child of `node`, the last one first.
+fn inner(node: Node<'_>) -> Vec<Node<'_>> {
+    let mut cursor = node.walk();
+    let mut children: Vec<_> = node.named_children(&mut cursor).collect();
+    children.reverse();
+    children
+}
+
 /// The named extras under `node`, in source order.
 fn extras(node: Node<'_>) -> Vec<Node<'_>> {
     let mut found = Vec::new();
-    let mut open = vec![node];
+    let mut open = inner(node);
     while let Some(next) = open.pop() {
         if next.is_extra() {
             found.push(next);
         } else {
-            let mut cursor = next.walk();
-            let children: Vec<_> = next.named_children(&mut cursor).collect();
-            open.extend(children.into_iter().rev());
+            open.extend(inner(next));
         }
     }
     found

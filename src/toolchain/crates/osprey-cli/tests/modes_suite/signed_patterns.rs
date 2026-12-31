@@ -172,10 +172,12 @@ fn functions<'a>(numbers: &[&'a str]) -> Vec<Vec<&'a str>> {
 }
 
 fn check<N: PartialEq + FromStr>(kind: &str, numbers: &[&str], name: fn(&Spelling) -> &str) {
-    let functions = functions(numbers);
-    assert!(functions.len() > numbers.len(), "{kind}");
-    let expected = answers::<N>(&functions, numbers);
     for spelling in &SPELLINGS {
+        let functions = functions(numbers);
+        assert!(functions.len() > numbers.len(), "{kind}");
+        let mut later = functions.iter().flat_map(|arms| arms.iter().skip(1));
+        assert!(later.any(|arm| arm.starts_with('-')), "{kind}");
+        let expected = answers::<N>(&functions, numbers);
         let source = spelling.program(name(spelling), &functions, numbers);
         for memory in spelling.memories {
             let label = format!("signed_{kind}_{}_{memory}", spelling.extension);

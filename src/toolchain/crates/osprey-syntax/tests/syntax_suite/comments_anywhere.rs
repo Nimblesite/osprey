@@ -74,7 +74,7 @@ const PYTHON: &str = "def f(a: int, b: int) -> int:
     e = lambda x, y: (x)
     g = (e)(a, b)
     match a:
-        case (1 | -2):
+        case 1 | -2:
             return (c)
         case _:
             return f(a, b=(d[0]))
@@ -89,13 +89,22 @@ fn tree(source: &str, flavor: Flavor) -> Option<String> {
         .then(|| osprey_ast::canonical::without_positions(&parsed.program))
 }
 
-/// Puts `extra` and `blank` in turn at every place of `source`. Wherever the blank leaves a program, the extra has to
-/// leave the same one. Returns how many places that was.
+/// Whether the place between `before` and `after` is inside a name, a keyword or a number.
+fn cuts_a_word(before: &str, after: &str) -> bool {
+    let word = |c: char| c.is_alphanumeric() || c == '_';
+    before.ends_with(word) && after.starts_with(word)
+}
+
+/// Puts `extra` and `blank` in turn between any two tokens of `source`. Wherever the blank leaves a program, the extra
+/// has to leave the same one. Returns how many places that was.
 fn check(source: &str, flavor: Flavor, blank: &str, extra: &str) -> usize {
     assert!(tree(source, flavor).is_some(), "{source}");
     let mut checked = 0;
     for at in 0..=source.len() {
         let (before, after) = source.split_at(at);
+        if cuts_a_word(before, after) {
+            continue;
+        }
         let Some(expected) = tree(&format!("{before}{blank}{after}"), flavor) else {
             continue;
         };
