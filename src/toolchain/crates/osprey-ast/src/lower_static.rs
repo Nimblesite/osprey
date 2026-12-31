@@ -76,15 +76,16 @@ pub(crate) fn run(program: &Program) -> Result<Program, Vec<StageError>> {
     let program = hygiene::resolve(program);
     let definitions = function_definitions(&program);
     let bindings = bindings::collect(&program, &definitions);
-    let requirements = all_requirements(&program, &bindings);
+    let callables = crate::stage_rows::Callables::of(&program);
+    let requirements = all_requirements(&program, &callables, &bindings);
     let mut lowering = Lowering {
         forwarders: forwarding::collect(&definitions, &bindings),
         definitions,
         bindings,
         effects: effect_declarations(&program),
         requirements,
-        dispatches: crate::stage_rows::dispatch_requirements(&program),
-        callables: crate::stage_rows::Callables::of(&program),
+        dispatches: crate::stage_rows::dispatch_requirements(&program, &callables),
+        callables,
         produced: Vec::new(),
         emitted: BTreeMap::new(),
         consumed: BTreeSet::new(),

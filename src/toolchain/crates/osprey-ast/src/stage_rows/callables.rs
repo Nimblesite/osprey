@@ -78,23 +78,24 @@ impl Callables {
     }
 
     /// Grow the opaque set to a fixed point: a body is opaque when it names an
-    /// unknown function anywhere but as the callee of a resolving call.
+    /// unknown function anywhere but as the callee of a resolving call. What a
+    /// name newly found opaque changes is only the bodies that mention it.
     fn settle(&mut self, bodies: &BTreeMap<String, Expr>) {
-        loop {
-            let reached: Vec<String> = bodies
-                .iter()
-                .filter(|(name, body)| !self.opaque.contains(*name) && self.reaches_unknown(body))
-                .map(|(name, _)| name.clone())
-                .collect();
-            if reached.is_empty() {
-                return;
+        let mentioning = mentioning(bodies);
+        let mut suspects: BTreeSet<&String> = bodies.keys().collect();
+        while let Some(name) = suspects.pop_first() {
+            let body = bodies.get(name).filter(|_| !self.opaque.contains(name));
+            if body.is_some_and(|body| self.reaches_unknown(body)) {
+                drop(self.parametric.remove(name));
+                let _ = self.opaque.insert(name.clone());
+                suspects.extend(mentioning.get(name.as_str()).into_iter().flatten());
             }
-            self.parametric.retain(|name, _| !reached.contains(name));
-            self.opaque.extend(reached);
         }
     }
 
     fn reaches_unknown(&self, body: &Expr) -> bool {
+        #[cfg(test)]
+        tests::SCANNED.with(|scanned| scanned.set(scanned.get() + 1));
         let mut pending = vec![AstNode::Expression(body)];
         while let Some(node) = pending.pop() {
             match node {
@@ -113,6 +114,21 @@ impl Callables {
         }
         false
     }
+}
+
+/// The bodies that mention each name.
+fn mentioning(bodies: &BTreeMap<String, Expr>) -> BTreeMap<&str, BTreeSet<&String>> {
+    let mut mentioning: BTreeMap<&str, BTreeSet<&String>> = BTreeMap::new();
+    for (owner, body) in bodies {
+        let mut pending = vec![AstNode::Expression(body)];
+        while let Some(node) = pending.pop() {
+            if let AstNode::Expression(Expr::Identifier(name)) = node {
+                let _ = mentioning.entry(name).or_default().insert(owner);
+            }
+            node.for_each_child(|child| pending.push(child));
+        }
+    }
+    mentioning
 }
 
 /// Every binder in the program, and each callable's declarations.
@@ -230,3 +246,6 @@ fn invoked_indices(body: &Expr, parameters: &[String]) -> BTreeSet<usize> {
         .map(|(index, _)| index)
         .collect()
 }
+
+#[cfg(test)]
+mod tests;
