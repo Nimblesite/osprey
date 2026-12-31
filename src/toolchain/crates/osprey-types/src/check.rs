@@ -11,6 +11,7 @@ mod collect;
 mod declarations;
 mod functions;
 mod initialize;
+mod obligation_index;
 mod obligations;
 mod signatures;
 mod statements;
@@ -64,7 +65,7 @@ mod tests;
 use crate::builtins::base_env;
 use crate::convert::{parse_fn_sig, type_expr_to_type, type_name_to_type};
 use crate::ctx::InferCtx;
-use crate::env::{generalize, TypeEnv};
+use crate::env::TypeEnv;
 use crate::error::TypeError;
 use crate::ty::{names, Scheme, Type};
 use crate::unify::{unify, unify_assignable};
@@ -102,10 +103,6 @@ pub(crate) struct CtorInfo {
     /// (field name, field type as written).
     pub fields: Vec<(String, String)>,
 }
-
-/// Built-in obligations split by whether they rest on a scheme's quantified
-/// variables: `(deferred to each instantiation, checked here)`.
-type SplitObligations = (Vec<(String, Type)>, Vec<(String, Type)>);
 
 /// A constructor instantiated against fresh type arguments:
 /// (owner type arguments, instantiated `(field, type)` pairs, owner name,
@@ -225,17 +222,14 @@ pub(crate) struct Checker {
     /// Concrete arguments passed to representation-sensitive built-ins. These
     /// are validated after inference so a variable constrained later in the
     /// same body is checked at its final type.
-    /// Reordering or removing entries clears `field_uses_prefix`.
     pub(crate) builtin_uses: Vec<(String, Type)>,
     /// Already-ground non-resolvable obligations retired out of `builtin_uses`
     /// so generalization and field resolution never re-scan them ([ANALYZER-PERF-INFER]).
     pub(crate) ground_uses: Vec<(String, Type)>,
-    /// Bound slot count and number of pending uses already checked for fields.
-    pub(crate) field_uses_prefix: Option<(usize, usize)>,
-    /// Leading `builtin_uses` count already indexed into `pending_fields`.
-    pub(crate) field_uses_scanned: usize,
-    /// Indices into `builtin_uses` of currently unresolved field/method/index relations.
-    pub(crate) pending_fields: Vec<usize>,
+    /// Receiver-watched index of pending field, method, index and slot relations.
+    pub(crate) field_watch: crate::fields::FieldWatch,
+    /// Live free-variable index over `builtin_uses` for generalization.
+    pub(crate) obligation_index: obligation_index::ObligationIndex,
     /// Declared types whose fields only their own module may read; keyed by
     /// linkage name, so [`osprey_ast::symbol::encloses`] decides membership.
     /// Implements [MODULES-OPAQUE-TYPES].

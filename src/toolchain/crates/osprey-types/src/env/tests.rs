@@ -418,3 +418,60 @@ fn open_scheme_scans_resolve_unique_roots_and_follow_later_constraints() {
     assert!(child.free_vars(&ctx).is_empty());
     assert!(env.get("wide").is_some());
 }
+
+fn setup_resolved_shadowed_env(ctx: &mut InferCtx) -> (TypeEnv, VarId) {
+    let mut parent = TypeEnv::new();
+    let vars: Vec<_> = (0..128).map(|_| ctx.fresh()).collect();
+    for (index, var) in vars.iter().enumerate() {
+        parent.insert(format!("f{index}"), Scheme::mono(var.clone()));
+    }
+    let live = ctx.fresh();
+    let Type::Var(live_id) = live else { panic!() };
+    for var in &vars[..127] {
+        unify(ctx, var, &Type::int()).unwrap();
+    }
+    unify(ctx, &vars[127], &Type::list(live)).unwrap();
+    let mut child = parent.child();
+    child.insert("f0", Scheme::mono(Type::int()));
+    (child, live_id)
+}
+
+#[test]
+fn open_index_stays_indexed_when_shadowed_and_after_bindings_resolve() {
+    let mut ctx = InferCtx::new();
+    let (mut child, live_id) = setup_resolved_shadowed_env(&mut ctx);
+    drop(child.free_vars_among(&ctx, Some(&BTreeSet::from([live_id]))));
+    ENVIRONMENT_VISITS.with(|visits| visits.set(0));
+    for _ in 0..64 {
+        let Type::Var(id) = ctx.fresh() else { panic!() };
+        assert!(child
+            .free_vars_among(&ctx, Some(&BTreeSet::from([id])))
+            .is_empty());
+    }
+    let live = BTreeSet::from([live_id]);
+    assert_eq!(child.free_vars_among(&ctx, Some(&live)), live);
+    assert_eq!(environment_visits(), 0);
+    child.insert("f127", Scheme::mono(Type::int()));
+    assert!(child.free_vars_among(&ctx, Some(&live)).is_empty());
+}
+
+#[test]
+fn settle_all_literals_clears_open_index_roots() {
+    let mut ctx = InferCtx::new();
+    let mut env = TypeEnv::new();
+    let lit = ctx.fresh_literal(crate::numeric::Numeric::INT);
+    let Type::Var(lit_id) = lit else { panic!() };
+    for index in 0..64 {
+        let v = ctx.fresh();
+        env.insert(format!("g{index}"), Scheme::mono(v));
+    }
+    env.insert("lit", Scheme::mono(lit));
+    assert!(env
+        .free_vars_among(&ctx, Some(&BTreeSet::from([lit_id])))
+        .contains(&lit_id));
+    ctx.settle_all_literals();
+    assert!(ctx.bindings_made().1.contains(&lit_id));
+    assert!(env
+        .free_vars_among(&ctx, Some(&BTreeSet::from([lit_id])))
+        .is_empty());
+}
