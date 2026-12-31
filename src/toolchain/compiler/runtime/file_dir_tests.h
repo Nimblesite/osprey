@@ -55,6 +55,19 @@ static void make_dir_fixture(void) {
   CHECK(mkdir(child, 0755) == 0 || errno == EEXIST);
 }
 
+static int fixture_child(char *buf, size_t n, const char *name) {
+  return snprintf(buf, n, "%s/%s", dir_fixture, name);
+}
+
+static void cleanup_dir_fixture(void) {
+  char child[160];
+  fixture_child(child, sizeof child, "leaf.bin");
+  (void)unlink(child);
+  fixture_child(child, sizeof child, "nested");
+  (void)rmdir(child);
+  (void)rmdir(dir_fixture);
+}
+
 static void t_list_dir(void) {
   make_dir_fixture();
   osp_io_error_clear();
@@ -72,18 +85,14 @@ static void t_list_dir(void) {
   osp_release(list);
   osp_io_error_clear();
   char leaf[160];
-  snprintf(leaf, sizeof leaf, "%s/leaf.bin", dir_fixture);
+  fixture_child(leaf, sizeof leaf, "leaf.bin");
   CHECK(osprey_list_dir(leaf) == NULL);
   reason_is("listDir");
   CHECK(osprey_list_dir("/nonexistent/osprey/dir") == NULL);
   reason_is("listDir: /nonexistent/osprey/dir: ");
   CHECK(osprey_list_dir(NULL) == NULL);
   reason_is("listDir");
-  (void)unlink(leaf);
-  char nested[160];
-  snprintf(nested, sizeof nested, "%s/nested", dir_fixture);
-  (void)rmdir(nested);
-  (void)rmdir(dir_fixture);
+  cleanup_dir_fixture();
 }
 
 // [BUILTIN-FILE-KIND] "dir", "file", NULL-with-reason for a missing path and
@@ -91,10 +100,10 @@ static void t_list_dir(void) {
 static void t_kind_of(void) {
   make_dir_fixture();
   char leaf[160];
-  snprintf(leaf, sizeof leaf, "%s/leaf.bin", dir_fixture);
+  fixture_child(leaf, sizeof leaf, "leaf.bin");
   write_x(leaf);
   char nested[160];
-  snprintf(nested, sizeof nested, "%s/nested", dir_fixture);
+  fixture_child(nested, sizeof nested, "nested");
   CHECK(mkdir(nested, 0755) == 0 || errno == EEXIST);
   osp_io_error_clear();
   char *kind = osprey_kind_of(leaf);
@@ -109,9 +118,7 @@ static void t_kind_of(void) {
   reason_is("kindOf: /nonexistent/osprey/path: ");
   CHECK(osprey_kind_of(NULL) == NULL);
   reason_is("kindOf");
-  (void)unlink(leaf);
-  (void)rmdir(nested);
-  (void)rmdir(dir_fixture);
+  cleanup_dir_fixture();
 }
 
 // [BUILTIN-FILE-MAKEDIR] Idempotent creation: the first call makes the
@@ -169,12 +176,7 @@ static void t_list_dir_symlink(void) {
   }
   osp_release(list);
   (void)unlink(link);
-  char child[160];
-  snprintf(child, sizeof child, "%s/leaf.bin", dir_fixture);
-  (void)unlink(child);
-  snprintf(child, sizeof child, "%s/nested", dir_fixture);
-  (void)rmdir(child);
-  (void)rmdir(dir_fixture);
+  cleanup_dir_fixture();
 }
 
 // [BUILTIN-FILE-KIND] Anything neither a directory nor a regular file (a FIFO
@@ -241,7 +243,7 @@ static void t_read_file_out_of_memory(void) {
 static void t_directory_out_of_memory(void) {
   make_dir_fixture();
   char leaf[160];
-  int leaf_length = snprintf(leaf, sizeof leaf, "%s/leaf.bin", dir_fixture);
+  int leaf_length = fixture_child(leaf, sizeof leaf, "leaf.bin");
   osp_alloc_fail_size((size_t)leaf_length + 1); // the leaf entry's path copy
   CHECK(osprey_list_dir(dir_fixture) == NULL && strstr(osp_io_error(), "listDir") != NULL);
   osp_alloc_fail_off();
@@ -251,11 +253,7 @@ static void t_directory_out_of_memory(void) {
   osp_alloc_fail_size(sizeof "file"); // path_word's copy
   CHECK(osprey_path_kind(leaf) == NULL && strstr(osp_io_error(), "pathKind") != NULL);
   osp_alloc_fail_off();
-  char nested[160];
-  snprintf(nested, sizeof nested, "%s/nested", dir_fixture);
-  (void)unlink(leaf);
-  (void)rmdir(nested);
-  (void)rmdir(dir_fixture);
+  cleanup_dir_fixture();
 }
 
 // [BUILTIN-FILE-REMOVE-TREE] Removing a deeply nested tree (200 levels:
