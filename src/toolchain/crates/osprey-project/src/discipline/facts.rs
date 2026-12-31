@@ -52,7 +52,7 @@ impl Visit {
             Vec::new()
         } else {
             exports
-                .for_source(config, source)
+                .for_source(source)
                 .into_iter()
                 .map(|import| import.name)
                 .collect()

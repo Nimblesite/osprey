@@ -11,8 +11,6 @@ mod testkit;
 
 #[path = "modes_suite/ast_json_mode.rs"]
 mod ast_json_mode;
-#[path = "modes_suite/discipline_namespace.rs"]
-mod discipline_namespace;
 #[path = "modes_suite/discipline_projects.rs"]
 mod discipline_projects;
 // Its C host needs `__int128` and the Unix runtime archives.

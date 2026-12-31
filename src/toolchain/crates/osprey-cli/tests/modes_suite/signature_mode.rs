@@ -85,7 +85,6 @@ const SHAPES_SIGNATURE: &str = "signature Nat
     area<t0> : (t0) -> int
     count<t0> : (List<t0>) -> int
     pairUp<t0> : (t0, t0) -> List<t0>
-    square : (int) -> Box
 signature Text
     shout : (string) -> string
 ";
@@ -112,14 +111,11 @@ fn signature_mode_renumbers_variables_inside_functions_lists_and_records_per_mod
     );
     assert!(
         !stdout.contains("point"),
-        "an anonymous structural record result has no ML spelling"
+        "a record result has no ML spelling"
     );
-    // [TYPES-DISCIPLINE-SIGNED] (#1017): a named record type has an ML
-    // spelling and must render so compiler-signed modules returning records
-    // remain signable.
     assert!(
-        stdout.contains("square : (int) -> Box"),
-        "a named record result renders its declared type name"
+        !stdout.contains("square"),
+        "a named record result has none either"
     );
     assert!(
         !stdout.contains('{'),

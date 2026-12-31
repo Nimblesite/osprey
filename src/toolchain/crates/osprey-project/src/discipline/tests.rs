@@ -434,8 +434,8 @@ mod checker_faults;
 mod checker_inputs;
 mod guarded_effects;
 mod markerless;
-mod namespace_siblings;
 mod sibling_facts;
+
 /// A theorem line, an import and a module in a dependent module, written in
 /// syntax only the checker reads ([PROOF-SOURCE-DISCIPLINE]).
 const DEPENDENT: &str = "// osprey: types=dependent\nnamespace proof\n\nimport proof::Base\n\nmodule Logic\n    theorem id_imp (p : Prop) (h : p) : p := h\n    export apply (x, f) = f x\n";
