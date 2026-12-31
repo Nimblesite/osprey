@@ -4,7 +4,7 @@ use osprey_syntax::{parse_program_with_flavor, Flavor};
 
 /// Default programs that together hold every expression, pattern and declaration whose lowering takes a child by
 /// its place.
-const DEFAULT: [&str; 5] = [
+const DEFAULT: [&str; 6] = [
     "fn f(x: int, g) = {
     let a = (x + 1) * -2
     let b = if (x < 2) { [1, (2)] } else { [3] }
@@ -61,6 +61,10 @@ module M {
     let s = select { q = recv(ch) => (q) _ => 0 }
     yield (s)
 }
+",
+    "import a::b::{ c, d as e }
+import a::b::*
+import a::b as f
 ",
 ];
 
@@ -125,30 +129,47 @@ fn a_comment_or_a_line_join_between_python_tokens_changes_nothing() {
     );
 }
 
+/// A commented program and the same one without its comments.
+const PAIRS: [(&str, &str); 12] = [
+    ("let z = ( // c\n 4)\n", "let z = 4\n"),
+    ("let z = \"${( // c\n 5)}\"\n", "let z = \"${5}\"\n"),
+    ("let z = |x| => ( // c\n x)\n", "let z = |x| => x\n"),
+    (
+        "type T = N { a: List // b\n < // c\n int> } | M(fn // d\n (int) // e\n -> int)\n",
+        "type T = N { a: List<int> } | M(fn(int) -> int)\n",
+    ),
+    (
+        "effect E { get: fn // c\n (int) -> // d\n int }\n",
+        "effect E { get: fn(int) -> int }\n",
+    ),
+    (
+        "fn f(g) -> int ! // [c]\n e = g()\n",
+        "fn f(g) -> int !e = g()\n",
+    ),
+    (
+        "type T = N(int, // right\n string)\n",
+        "type T = N(int, string)\n",
+    ),
+    (
+        "fn f(n) = match n { - // c\n 1 => 2 _ => 3 }\n",
+        "fn f(n) = match n { -1 => 2 _ => 3 }\n",
+    ),
+    (
+        "let z = -( // c\n 9223372036854775808)\n",
+        "let z = -9223372036854775808\n",
+    ),
+    ("import a::b:: // {\n *\n", "import a::b::*\n"),
+    ("import a::b:: // *\n { c }\n", "import a::b::{ c }\n"),
+    (
+        "type T = R { f: fn (int) -> List< int > }\n",
+        "type T = R { f: fn(int) -> List<int> }\n",
+    ),
+];
+
 /// The comment-free spelling of each is right on its own, so equality with it cannot hide a shared mistake.
 #[test]
 fn a_commented_value_is_the_value() {
-    for (commented, plain) in [
-        ("let z = ( // c\n 4)\n", "let z = 4\n"),
-        ("let z = \"${( // c\n 5)}\"\n", "let z = \"${5}\"\n"),
-        ("let z = |x| => ( // c\n x)\n", "let z = |x| => x\n"),
-        (
-            "type T = N { a: List< // c\n int> } | M((int) // d\n -> int)\n",
-            "type T = N { a: List< int> } | M((int) -> int)\n",
-        ),
-        (
-            "fn f(g) -> int ! // [c]\n e = g()\n",
-            "fn f(g) -> int !e = g()\n",
-        ),
-        (
-            "type T = N(int, // right\n string)\n",
-            "type T = N(int, string)\n",
-        ),
-        (
-            "fn f(n) = match n { - // c\n 1 => 2 _ => 3 }\n",
-            "fn f(n) = match n { -1 => 2 _ => 3 }\n",
-        ),
-    ] {
+    for (commented, plain) in PAIRS {
         let expected = tree(plain, Flavor::Default);
         assert!(expected.is_some(), "{plain}");
         assert_eq!(tree(commented, Flavor::Default), expected, "{commented}");

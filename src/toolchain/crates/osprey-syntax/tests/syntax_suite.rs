@@ -27,6 +27,8 @@ mod moved_down;
 mod python;
 #[path = "syntax_suite/scope_syntax.rs"]
 mod scope_syntax;
+#[path = "syntax_suite/signed_arm_gaps.rs"]
+mod signed_arm_gaps;
 #[path = "syntax_suite/signed_numbers.rs"]
 mod signed_numbers;
 #[path = "syntax_suite/typescript.rs"]

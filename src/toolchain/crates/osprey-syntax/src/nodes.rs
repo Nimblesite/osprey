@@ -28,7 +28,8 @@ pub(crate) fn has_token(node: Node<'_>, token: &str) -> bool {
         .any(|child| child.kind() == token)
 }
 
-/// The source of `node` on one line and without the extras inside it.
+/// The source of `node` on one line, without the extras inside it and with no
+/// blank where one says nothing: `fn (int)` is `fn(int)`, `List< int >` is `List<int>`.
 pub(crate) fn code(node: Node<'_>, source: &[u8]) -> String {
     let mut pieces = Vec::new();
     let mut from = node.start_byte();
@@ -41,8 +42,25 @@ pub(crate) fn code(node: Node<'_>, source: &[u8]) -> String {
         .into_iter()
         .filter_map(|piece| std::str::from_utf8(source.get(piece)?).ok())
         .flat_map(str::split_whitespace)
-        .collect::<Vec<_>>()
-        .join(" ")
+        .fold(String::new(), with_word)
+}
+
+/// `line` and then `word`, with a blank between them only where it separates.
+fn with_word(mut line: String, word: &str) -> String {
+    if let (Some(before), Some(after)) = (line.chars().last(), word.chars().next())
+        && !is_glued(before, after)
+    {
+        line.push(' ');
+    }
+    line.push_str(word);
+    line
+}
+
+fn is_glued(before: char, after: char) -> bool {
+    let opens_after_a_name = matches!(after, '(' | '<') && before.is_alphanumeric();
+    opens_after_a_name
+        || matches!(before, '(' | '<' | '[')
+        || matches!(after, ')' | '>' | ']' | ',' | ':')
 }
 
 /// The named extras under `node`, in source order.

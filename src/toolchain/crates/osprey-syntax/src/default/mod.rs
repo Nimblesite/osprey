@@ -235,18 +235,21 @@ fn snippet(text: &str) -> String {
     }
 }
 
+/// The type argument right after a variance marker.
+fn marked_argument(args: Node<'_>) -> Option<Node<'_>> {
+    let list = crate::nodes::first(args)?;
+    let marker = list.child_by_field_name("variance")?;
+    crate::nodes::children(list)
+        .into_iter()
+        .find(|child| child.start_byte() > marker.start_byte())
+}
+
 fn call_variance_error(node: Node<'_>, src: &[u8]) -> Option<SyntaxError> {
     if node.kind() != "call_expression" {
         return None;
     }
     let args = node.child_by_field_name("type_arguments")?;
-    let list = crate::nodes::first(args)?;
-    let marker = list.child_by_field_name("variance")?;
-    let argument = crate::nodes::children(list)
-        .into_iter()
-        .find(|child| child.start_byte() > marker.start_byte())?
-        .utf8_text(src)
-        .ok()?;
+    let argument = marked_argument(args)?.utf8_text(src).ok()?;
     let callee = node.child_by_field_name("callee")?.utf8_text(src).ok()?;
     Some(SyntaxError {
         message: format!(
@@ -304,8 +307,7 @@ fn is_negative_numeric(node: Node<'_>, src: &[u8]) -> bool {
         if parent.kind() == "unary_expression" && is_negative {
             return parent
                 .child_by_field_name("operand")
-                .and_then(|operand| operand.utf8_text(src).ok())
-                .is_some_and(is_i64_min_magnitude_text);
+                .is_some_and(|n| is_i64_min_magnitude_text(&crate::nodes::code(n, src)));
         }
         if parent.kind() == "pattern" && is_negative {
             return true;

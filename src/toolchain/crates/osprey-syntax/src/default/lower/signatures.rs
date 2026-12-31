@@ -28,7 +28,7 @@ impl Lowerer<'_> {
                 replayable: op.child_by_field_name("replayable").is_some(),
                 ty: op
                     .child_by_field_name("type")
-                    .map_or_default(|n| self.text(n)),
+                    .map_or_default(|n| crate::nodes::code(n, self.src)),
                 parameters: Vec::new(),
                 return_type: String::new(),
                 doc: self.doc_text(*op),

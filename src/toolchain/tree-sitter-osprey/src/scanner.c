@@ -197,6 +197,19 @@ static void skip_blanks(TSLexer *lexer) {
   }
 }
 
+// The ASCII whitespace of the grammar's `/\s/` extra.
+static bool is_space(int32_t ch) { return ch == ' ' || (ch >= '\t' && ch <= '\r'); }
+
+// Past the blank that an interpolation spells `\n`, `\r` or `\t`. Returns its
+// letter, or 0 when the backslash starts something else.
+static int32_t escaped_blank(TSLexer *lexer, bool skip) {
+  lexer->advance(lexer, skip);
+  int32_t letter = lexer->lookahead;
+  if (letter != 'n' && letter != 'r' && letter != 't') return 0;
+  lexer->advance(lexer, skip);
+  return letter;
+}
+
 // `(` only. Indexing keeps the stricter byte-adjacency rule: list-pattern
 // arms really are written on one line (`match xs { [] => 0  [h, ...t] => … }`),
 // so accepting a same-line `[` here reads `0  [h` as an index. Tuple-pattern
@@ -300,10 +313,9 @@ static bool scan_statement_break(TSLexer *lexer, bool interpolation) {
   for (;;) {
     skip_blanks(lexer);
     if (interpolation && lexer->lookahead == '\\') {
-      lexer->advance(lexer, true);
-      if (lexer->lookahead != 'n' && lexer->lookahead != 'r' && lexer->lookahead != 't') return false;
-      line_ended = line_ended || lexer->lookahead != 't';
-      lexer->advance(lexer, true);
+      int32_t blank = escaped_blank(lexer, true);
+      if (!blank) return false;
+      line_ended = line_ended || blank != 't';
       continue;
     }
     if (lexer->eof(lexer) || lexer->lookahead == '}') {
@@ -331,11 +343,13 @@ static bool scan_statement_break(TSLexer *lexer, bool interpolation) {
 
 // Look through trivia without moving the zero-width token's end. Ordinary
 // comments are extras, but doc comments belong to declarations.
-static bool arm_trivia(TSLexer *lexer) {
+static bool arm_trivia(TSLexer *lexer, bool interpolation) {
   for (;;) {
-    while (lexer->lookahead == ' ' || lexer->lookahead == '\t' ||
-           lexer->lookahead == '\n' || lexer->lookahead == '\r')
-      lexer->advance(lexer, false);
+    while (is_space(lexer->lookahead)) lexer->advance(lexer, false);
+    if (interpolation && lexer->lookahead == '\\') {
+      if (!escaped_blank(lexer, false)) return false;
+      continue;
+    }
     if (lexer->lookahead != '/') return true;
     lexer->advance(lexer, false);
     if (lexer->lookahead != '/') return false;
@@ -353,19 +367,28 @@ static bool digits(TSLexer *lexer) {
   return true;
 }
 
+// `e5` right after a number: exponent notation, refused as such and never read
+// as a subtraction followed by an arm named `e5`.
+static bool exponent(TSLexer *lexer) {
+  lexer->advance(lexer, false);
+  if (lexer->lookahead == '+' || lexer->lookahead == '-') lexer->advance(lexer, false);
+  return digits(lexer);
+}
+
 // [PATTERN-LITERAL-SIGN] Only an arrow or a single bar identifies the next
 // pattern. Leave the sign and the number to the ordinary grammar, retaining
 // their source positions. A line break alone cannot disambiguate subtraction.
-static bool signed_arm_start(TSLexer *lexer) {
+static bool signed_arm_start(TSLexer *lexer, bool interpolation) {
   lexer->mark_end(lexer);
   lexer->result_symbol = SIGNED_ARM_START;
   lexer->advance(lexer, false);
-  if (!arm_trivia(lexer) || !digits(lexer)) return false;
+  if (!arm_trivia(lexer, interpolation) || !digits(lexer)) return false;
   if (lexer->lookahead == '.') {
     lexer->advance(lexer, false);
     if (!digits(lexer)) return false;
   }
-  if (!arm_trivia(lexer)) return false;
+  if (lexer->lookahead == 'e' || lexer->lookahead == 'E') return exponent(lexer);
+  if (!arm_trivia(lexer, interpolation)) return false;
   int32_t first = lexer->lookahead;
   if (first != '=' && first != '|') return false;
   lexer->advance(lexer, false);
@@ -377,8 +400,7 @@ static bool signed_arm_start(TSLexer *lexer) {
 // both markers are legal — a bare callee in statement position — `f (x)` on one
 // line is the call, and a `(` on the next line is a new statement.
 static bool expression_string(Scanner *scanner, TSLexer *lexer, const bool *valid) {
-  while (lexer->lookahead == ' ' || lexer->lookahead == '\t' ||
-         lexer->lookahead == '\n' || lexer->lookahead == '\r') lexer->advance(lexer, true);
+  while (is_space(lexer->lookahead)) lexer->advance(lexer, true);
   if (scope(scanner) == INTERPOLATION) {
     if (valid[INTERPOLATION_END] && lexer->lookahead == '}') {
       advance(lexer); scanner->depth--; lexer->result_symbol = INTERPOLATION_END; return true;
@@ -386,7 +408,7 @@ static bool expression_string(Scanner *scanner, TSLexer *lexer, const bool *vali
     if (lexer->lookahead == '\\') return interpolation_slash(scanner, lexer, valid);
   }
   if (valid[SIGNED_ARM_START] && (lexer->lookahead == '+' || lexer->lookahead == '-'))
-    return signed_arm_start(lexer);
+    return signed_arm_start(lexer, scope(scanner) == INTERPOLATION);
   return valid[STRING_START] && lexer->lookahead == '"' && string_start(scanner, lexer);
 }
 

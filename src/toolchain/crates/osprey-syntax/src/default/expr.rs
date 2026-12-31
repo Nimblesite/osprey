@@ -266,7 +266,10 @@ impl Lowerer<'_> {
         // The magnitude of i64::MIN is one larger than i64::MAX. Accept that
         // one spelling only under unary minus and lower it directly; every
         // larger magnitude is reported by the frontend's numeric validator.
-        if op == "-" && operand.is_some_and(|n| super::is_i64_min_magnitude_text(&self.text(n))) {
+        if op == "-"
+            && operand
+                .is_some_and(|n| super::is_i64_min_magnitude_text(&crate::nodes::code(n, self.src)))
+        {
             return Expr::Integer(i64::MIN);
         }
         let lowered = self.lower_expr_field(node, "operand");
