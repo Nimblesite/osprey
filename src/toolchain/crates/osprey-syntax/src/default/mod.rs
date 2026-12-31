@@ -172,40 +172,45 @@ fn error_node_message(node: Node<'_>, src: &[u8]) -> SyntaxError {
     }
 }
 
-/// The length of a sign and the spaces after it, where `text` starts with one:
+/// The length of a sign and the blanks after it, where `text` starts with one:
 /// a pattern's sign is part of the ERROR node, a value's is not.
 fn sign_len(text: &[u8]) -> usize {
     match text {
-        [b'+' | b'-', rest @ ..] => 1 + rest.iter().take_while(|b| **b == b' ').count(),
+        [b'+' | b'-', rest @ ..] => {
+            1 + rest
+                .iter()
+                .take_while(|b| matches!(b, b' ' | b'\t'))
+                .count()
+        }
         _ => 0,
     }
+}
+
+/// Where the number that `at` stands in or after starts, unless it is the tail
+/// of a name.
+fn number_start(src: &[u8], at: usize) -> Option<usize> {
+    let digits = src
+        .get(..at)?
+        .iter()
+        .rev()
+        .take_while(|b| b.is_ascii_digit() || **b == b'.')
+        .count();
+    let start = at - digits;
+    let before = start.checked_sub(1).and_then(|i| src.get(i));
+    let named = before.is_some_and(|b| b.is_ascii_alphanumeric() || *b == b'_');
+    (!named).then_some(start)
 }
 
 /// An ERROR node that starts inside an exponent-notation literal is that
 /// literal, refused by name ([LEX-NUMBER-EXPONENT]).
 fn exponent_error(node: Node<'_>, src: &[u8]) -> Option<SyntaxError> {
-    let sign = sign_len(src.get(node.byte_range())?);
-    let at = node.start_byte() + sign;
-    let before = src.get(..at)?;
-    let back = before
-        .iter()
-        .rev()
-        .take_while(|b| b.is_ascii_digit() || **b == b'.')
-        .count();
-    let start = at - back;
-    let word_char = |b: &u8| b.is_ascii_alphanumeric() || *b == b'_';
-    if start
-        .checked_sub(1)
-        .and_then(|i| src.get(i))
-        .is_some_and(word_char)
-    {
-        return None;
-    }
+    let at = node.start_byte() + sign_len(src.get(node.byte_range())?);
+    let start = number_start(src, at)?;
     let len = crate::exponent_literal_len(src.get(start..)?)?;
     let literal = std::str::from_utf8(src.get(start..start + len)?).ok()?;
     let mut position = position_from_point(node.start_position());
-    let column = position.column + u32::try_from(sign).ok()?;
-    position.column = column.checked_sub(u32::try_from(back).ok()?)?;
+    let column = usize::try_from(position.column).ok()? + start;
+    position.column = u32::try_from(column.checked_sub(node.start_byte())?).ok()?;
     Some(SyntaxError {
         message: crate::exponent_not_accepted(literal),
         position,

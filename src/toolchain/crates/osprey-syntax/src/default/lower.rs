@@ -41,6 +41,11 @@ impl<'a> Lowerer<'a> {
         node.utf8_text(self.src).unwrap_or("").to_string()
     }
 
+    /// The text of a node on one line, without the comments inside it.
+    pub(crate) fn code(&self, node: Node<'_>) -> String {
+        crate::nodes::code(node, self.src)
+    }
+
     #[expect(
         clippy::unused_self,
         reason = "kept for Lowerer method-call ergonomics"

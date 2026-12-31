@@ -289,7 +289,7 @@ impl Lowerer<'_> {
             .enumerate()
             .map(|(slot, ty)| TypeField {
                 name: osprey_ast::positional_field_name(slot),
-                ty: crate::nodes::code(ty, self.src),
+                ty: self.code(ty),
                 constraint: None,
                 effects: None,
             })
@@ -306,7 +306,7 @@ impl Lowerer<'_> {
                 // type to `fn` and a generic to its constructor.
                 ty: fd
                     .child_by_field_name("type")
-                    .map_or_default(|n| crate::nodes::code(n, self.src)),
+                    .map_or_default(|n| self.code(n)),
                 constraint: None,
                 // A field's row is always closed: the grammar admits no tail.
                 effects: fd.child_by_field_name("effects").map(|row| {

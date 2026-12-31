@@ -28,7 +28,7 @@ impl Lowerer<'_> {
                 replayable: op.child_by_field_name("replayable").is_some(),
                 ty: op
                     .child_by_field_name("type")
-                    .map_or_default(|n| crate::nodes::code(n, self.src)),
+                    .map_or_default(|n| self.code(n)),
                 parameters: Vec::new(),
                 return_type: String::new(),
                 doc: self.doc_text(*op),
@@ -164,7 +164,7 @@ impl Lowerer<'_> {
                     position: Some(self.pos(node)),
                 }
             }
-            _ => TypeExpr::named(crate::nodes::code(node, self.src)),
+            _ => TypeExpr::named(self.code(node)),
         }
     }
 
