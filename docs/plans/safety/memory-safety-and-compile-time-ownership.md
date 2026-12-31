@@ -88,6 +88,9 @@ Work in this order; each step needs the one before it.
 
 ## Runtime hardening
 
+- [ ] [#997](https://github.com/Nimblesite/osprey/issues/997): the garbage collector misses a pointer that is only in `rbp`. `gc_scan_roots` and `gc_safepoint_wait` save the registers with `setjmp`, and glibc scrambles that one. Save them explicitly; the test keeps the only pointer in each register in turn.
+- [ ] Prove [#974](https://github.com/Nimblesite/osprey/issues/974) and [#975](https://github.com/Nimblesite/osprey/issues/975) on a released binary, or say in the issue why only a C test can.
+- [ ] `map_tests` failed once in CI, on `6ddf9a58`, with a changed byte in a map's header; 1,600 runs passed. If it comes back, it is a memory fault, not a flake.
 - [x] [#575](https://github.com/Nimblesite/osprey/issues/575) (MS6): centralize abort ABI constants in `osprey-codegen` and contract-test against `abort_ctx.h` (`c098fb6c0`).
 - [ ] [#575](https://github.com/Nimblesite/osprey/issues/575) (MS1): decide and implement default-deny sandbox policy for CLI runs.
 
@@ -103,6 +106,8 @@ Work in this order; each step needs the one before it.
 
 ## Symbolic bug hunting
 
+- [ ] Run `osprey hunt` for real on a program that calls `input()`; no real run of one is known.
+- [ ] CI runs `osprey hunt` on macOS in a pull request. v0.52.0 stopped because only the release did.
 `osprey hunt` ships with the mock C library, `_runtime_klee`, native replay and the corpus scripts. The KLEE engine targets (`_test_hunt`, `_test_hunt_crashes`, `_test_hunt_clean`) run by hand only while #306 and #307 are open, and hosted CI runs `_test_hunt_mock` (`scripts/make/tests.mk`). The programs `src/osprey/tests/HUNT_UNPORTABLE.txt` skips belong to [the targets plan](../targets/compile-targets-and-code-generation.md).
 
 - [ ] Fix complete exploration of `src/osprey/tests/hunt/clean.osp` (#306): the digit and length queries over an unconstrained symbolic integer need about 49 s of solver work against the 30 s budget on gc and arc. Keep the 64-byte/30-second settings and do not retry the dead ends already measured and reverted at `f6085332` (details in `src/osprey/tests/hunt/known-bugs/README.md`); `--max-solver-time=30s` with the forked solver is mandatory [SYMEX-CLI]. Check: `make _test_hunt_clean` exits 0 on both backends.

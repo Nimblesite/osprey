@@ -8,6 +8,8 @@ Contracts: [spec 0057](../../specs/language/0057-DartFlavorSyntax.md) and [Langu
 
 ## Callbacks and assignments (2026-12-25)
 
+- [ ] [#973](https://github.com/Nimblesite/osprey/issues/973): the check of `flosprey_test/tests` runs over 20 s on v0.52.1; `flosprey/tests` takes 2.7 s. Untried: merge equal stores in `put_all` and `stores`, which hold the same pair 8 to 30 times.
+- [ ] 21 older tests say that their output comes from the Dart SDK, and nobody has shown a run. Run them with a real Dart and name its version, or change the words.
 Each failed on 0.51.2 too. Ticked items are in v0.52.1.
 
 - [x] A file with a closure-written local keeps its `// osprey: namespace=` header: the slot class it is given is not its first declaration (`e79fbd5b`, `dart_flavor/slot_headers.rs`).

@@ -434,3 +434,7 @@ These 186 claims were about handwritten models in `src/toolchain/benchmarks/proo
 | `run_valid`, `freed_iff`, `freed_is_final`, `awaits_valid`, `spawn_then_both_release`, `channel_then_handle_release` | right and constructed, but counts for nothing until signed | [CONCURRENCY-FIBER-LIFETIME] | `fiber_runtime_tests` | `EmittedFiberLifetime`, on the IR of `handle_lifetime.h`, for any calls in any order and any function at the object's `free`. What each `free` that ships does with the object is owed |
 | `share_is_acquire`, `free_is_release`, `free_last_iff` | right and constructed, but counts for nothing until signed | [IR-LEAN-OWNERSHIP-RT] | `ownership-breaks/breaks.txt` | `EmittedOwnershipRuntime.share_does` and `free_does`, `EmittedOwnershipLives.any_calls` |
 | `dead_list_conserves`, `drained_releases_each_once` | right, and the compiler does it | [CONCURRENCY-FIBER-LIFETIME] | `fiber_runtime_tests`: 50,000 fibers dropped | WORTH REDOING on the emitted IR of the list that finalizers fill: still owed |
+
+## Match checking generated from Lean
+
+- [ ] `match-search-3/match-search.patch`, on `f8dc2e0d`; its README has nine open steps (where to find it: [left over from v0.52.1](contracts-and-verified-code.md#left-over-from-v0521-verify-left-052)). Run two programs on the last release and log what fails: `a.osp` passes `--check` and doesn't build, `b.osp` is a complete match that is refused. `c.osp` shows a fault of the patch itself.

@@ -12,6 +12,8 @@ Close the proof stack end to end: the kernel checks the pinned Lean core and Mat
 
 ## Osprey proves its own code [PROOF-SELF]
 
+- [ ] Take each check of the kernel out and see a test fail: `node scripts/proof/kernel-change.mjs target/release/osprey --each src/osprey/examples/proof/kernel`. 135 of 574 answered: 19 without a failing test, 16 undefined.
+
 Proof and code both written in Osprey, the code generated from the proof, checked by Osprey's kernel and independently by Lean ([#956](https://github.com/Nimblesite/osprey/issues/956)). Lean stays in use until then. First milestone: checked 64-bit add. In order:
 
 - [x] `dependent` reads definitions as well as `theorem` lines, with 64-bit integers, their literals and checked add. Acceptance: checked add and a false statement about it, where only the false one is refused. [PROOF-SOURCE-SURFACE] (`195007f03`) Done with `library`, `def`, numbers and universes; 64-bit integers are `BitVec 64` from a certificate of Lean's core that the kernel checks from nothing. The same lines pass in Lean 4.25.0 unchanged. Eight example pairs only: no proof for every pair yet, that is the next item.

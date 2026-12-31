@@ -21,6 +21,7 @@ The error model shipped in v0.41.0, so the split repositories can now migrate. U
 
 ## Split repository leftovers [REPO-SPLIT]
 
+- [ ] FerroUI: log the owner's bug in its repository, and upgrade if that brings no regression. Look first whether [osprey-native's plans](https://github.com/Nimblesite/osprey-native/blob/main/docs/plans/README.md) link it.
 - [ ] Perception reads `signal_flow`, `graphics` and `uitest` from osprey-native (`scripts/osprey-packages.sh` fetches them from ospreylang's tag today) before its `osprey-version` passes the release that drops them
 - [ ] Make every example depend on a released `@osprey/native`
 - [ ] Osprey Native's CI runs the GPUI apps' smoke, self-tests and Windows windows, and its website takes the GPUI blog posts and the `rust-ui-framework-without-rust` tutorial, which ospreylang then deletes

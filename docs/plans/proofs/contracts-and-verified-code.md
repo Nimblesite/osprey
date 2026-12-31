@@ -11,6 +11,16 @@
 
 - [ ] **The next big step after this release:** link theorems written in Osprey to the code that ships, on every build, so that definitions, theorems and proofs can live in Osprey and count ([spec, proof, code and test](../../specs/tooling/ProofGuard.md#spec-proof-code-and-test)). Today Osprey's kernel checks them, but nothing ties them to the shipped code, so the proofs that count go through Lean.
 
+## Left over from v0.52.1 [VERIFY-LEFT-052]
+
+At v0.52.1 MutantKit passed 118 theorems, and 51 of them count. The files named here are in git history: `git fetch origin pull/970/head`, then `git show afeea1638:docs/plans/delivery/handover-files/<path>`.
+
+- [ ] **Signatures** for the 67 that pass and lack one; `make _mutantkit_verdict` lists them. State the weak ones better first: `older/refusals-for-ag.md`, `older/unbacked-assumptions.md`.
+- [ ] **What MutantKit misses:** a proof that only repeats the code passes, and a library theorem that nothing uses isn't refused. Our own author check loses the author of a moved file when a remark is added behind each line.
+- [ ] **MutantKit needs from Osprey:** [#777](https://github.com/Nimblesite/osprey/issues/777), [#778](https://github.com/Nimblesite/osprey/issues/778), [#782](https://github.com/Nimblesite/osprey/issues/782), [#493](https://github.com/Nimblesite/osprey/issues/493), [#820](https://github.com/Nimblesite/osprey/issues/820).
+- [ ] **The runtime's code on Windows and the Mac:** the emitted code that was judged is Clang 21's. The Windows release uses GCC, and three warnings from MSYS2's headers stop Clang (`windows-runtime`).
+- [ ] **Half-done drafts, finish or drop:** the source position function (`builder/source-position-function.patch`; check and log its bug, positions lost inside `Pattern::Structural` and `TypeField.effects`), generated integer compares (`older/ir-to-lean-compare-code.patch`), fiber lifetimes (`fiber-batch-1`), claims of the deleted waiting files (`builder/README.md`, part 3).
+
 ---
 
 ## Verified Baseline & Dependencies
