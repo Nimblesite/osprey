@@ -111,6 +111,8 @@ jobs:
           cp "$dir/osprey-${ver}-linux-x64"/lib*.a src/toolchain/compiler/bin/
           cp "$dir/osprey-${ver}-linux-x64"/lib*.a src/toolchain/compiler/lib/
           target/release/osprey --version | grep -Fx "osprey ${ver}"
+          # The runtimes built below must match this compiler, which refuses any other version.
+          echo "OSPREY_VERSION=${ver}" >> "$GITHUB_ENV"
           echo "OSPREY_PREBUILT=1" >> "$GITHUB_ENV"
           echo "WEBSITE_PREBUILT_COMPILER=1" >> "$GITHUB_ENV"
 
