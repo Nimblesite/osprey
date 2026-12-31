@@ -404,7 +404,8 @@ static bool signed_arm_start(TSLexer *lexer, bool interpolation) {
 // CALL_OPEN_GAP is tried first, and only its failure can end a statement: where
 // both markers are legal — a bare callee in statement position — `f (x)` on one
 // line is the call, and a `(` on the next line is a new statement.
-static bool expression_string(Scanner *scanner, TSLexer *lexer, const bool *valid) {
+static bool expression_string(Scanner *scanner, TSLexer *lexer, const bool *valid,
+                              bool allow_signed_arm) {
   while (is_space(lexer->lookahead)) lexer->advance(lexer, true);
   if (scope(scanner) == INTERPOLATION) {
     if (valid[INTERPOLATION_END] && lexer->lookahead == '}') {
@@ -412,7 +413,8 @@ static bool expression_string(Scanner *scanner, TSLexer *lexer, const bool *vali
     }
     if (lexer->lookahead == '\\') return interpolation_slash(scanner, lexer, valid);
   }
-  if (valid[SIGNED_ARM_START] && (lexer->lookahead == '+' || lexer->lookahead == '-'))
+  if (allow_signed_arm && valid[SIGNED_ARM_START] &&
+      (lexer->lookahead == '+' || lexer->lookahead == '-'))
     return signed_arm_start(lexer, scope(scanner) == INTERPOLATION);
   return valid[STRING_START] && lexer->lookahead == '"' && string_start(scanner, lexer);
 }
@@ -430,5 +432,5 @@ bool tree_sitter_osprey_external_scanner_scan(void *payload, TSLexer *lexer,
   // reuse that cursor to emit a string token; the parser retries from its start.
   if (valid_symbols[STATEMENT_BREAK])
     return scan_statement_break(lexer, scope(scanner) == INTERPOLATION);
-  return expression_string(scanner, lexer, valid_symbols);
+  return expression_string(scanner, lexer, valid_symbols, true);
 }

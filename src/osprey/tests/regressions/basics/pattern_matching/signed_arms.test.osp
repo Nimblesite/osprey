@@ -18,8 +18,8 @@ fn signedDecimal(n) = match n {
     _ => 4
 }
 
-fn oneLine(n) = match n { 0 => n -1 => n - 1 - // the sign stands apart
-    2 => 7 _ => 9 }
+fn oneLine(n) = try match n { 0 => n -1 => n - 1 - // the sign stands apart
+    2 => 7 _ => 9 } ?: -99
 
 /// An interpolation spells its line breaks and tabs.
 fn inText(n) = "${match n { 0 => 5 -\t1 => 7 -2 \n => 8 1 \n => 6 _ => 9 }}"

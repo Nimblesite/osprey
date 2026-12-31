@@ -23,7 +23,7 @@ function nativeRules(rules) {
 module.exports = grammar(base, {
   name: 'osprey_ml',
   extras: $ => [/[ \t\r]/, $.line_comment, $.doc_comment, $.block_comment, $._soft_newline],
-  externals: ($, previous) => previous.concat([$._newline, $._indent, $._dedent,
+  externals: ($, previous) => previous.filter(symbol => symbol.name !== '_signed_arm_start').concat([$._newline, $._indent, $._dedent,
     $._open_paren, $._close_paren, $._open_list, $._close_list,
     $._open_record, $._close_record, $._arrow, $._soft_newline, $.block_comment, $._negative_gap, $._if_keyword]),
   conflicts: ($, previous) => previous.concat([

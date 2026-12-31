@@ -206,7 +206,7 @@ static bool code_token(MlScanner *scanner, TSLexer *lexer, const bool *valid) {
   if (punctuation(scanner, lexer, valid)) return true;
   if (valid[STATEMENT_BREAK] && lexer->lookahead == '/')
     return scan_statement_break(lexer, scope(&scanner->strings) == INTERPOLATION);
-  return expression_string(&scanner->strings, lexer, valid);
+  return expression_string(&scanner->strings, lexer, valid, false);
 }
 
 static bool ml_layout(MlScanner *scanner, TSLexer *lexer, const bool *valid) {
@@ -236,7 +236,7 @@ bool tree_sitter_osprey_ml_external_scanner_scan(void *payload, TSLexer *lexer, 
   if (scope(&scanner->strings) == RAW_STRING || scope(&scanner->strings) == QUOTED_STRING)
     return string_token(&scanner->strings, lexer, valid);
   if (valid[TYPE_APPLICATION_AHEAD] && lexer->lookahead == '<') {
-    if (!scan_type_arguments(lexer)) return false;
+    if (!scan_type_arguments(lexer, scope(&scanner->strings) == INTERPOLATION)) return false;
     skip_blanks(lexer);
     const int32_t ch = lexer->lookahead;
     // A declaration continues with a colon; a call continues with an ML atom.
