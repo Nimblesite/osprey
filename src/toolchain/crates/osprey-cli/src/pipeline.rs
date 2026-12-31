@@ -37,8 +37,7 @@ pub(crate) fn load_input(cli: &Cli) -> Result<CompilationInput, ExitCode> {
     let source = std::fs::read_to_string(&cli.path).map_err(|error| {
         crate::usage_error(&format!("error: cannot read {}: {error}", cli.path))
     })?;
-    let flavor = osprey_syntax::resolve_flavor(cli.flavor, &cli.path, &source)
-        .map_err(|error| crate::usage_error(&error))?;
+    let (source, flavor) = crate::math::readable(cli, source)?;
     if cli.mode == "--list-tests" {
         return load_test_file(&cli.path, source, flavor);
     }
@@ -228,21 +227,21 @@ fn report_errors(errors: &[osprey_types::TypeError], input: &CompilationInput) -
 }
 
 /// Print the warnings and return how many of them fail the invocation: every
-/// `deny` finding, and every `warn` one under `--warnings-as-errors`.
-/// `--no-warnings` still reports the `deny` findings, which are errors
-/// ([LINT-LEVELS]).
+/// `deny` finding, every contract nothing checks, and every `warn` finding
+/// under `--warnings-as-errors`. `--no-warnings` still reports the first two,
+/// which are errors ([LINT-LEVELS], [TYPES-DISCIPLINE-UNREAD]).
 fn report_warnings(
     input: &CompilationInput,
     warnings: Warnings,
     memory: &str,
     checked: Option<&osprey_types::CheckedProgram>,
 ) -> usize {
-    if warnings != Warnings::Skip {
-        warn_unread_contracts(input);
-    }
+    let unread = input.unread_contracts();
+    print_project_errors(&unread, input.display_path());
     let diagnostics = findings(input, warnings, memory, checked);
     let reported = warnings::report(input, &diagnostics, warnings == Warnings::Skip);
-    reported.denied
+    unread.len()
+        + reported.denied
         + if warnings == Warnings::Deny {
             reported.warned
         } else {
@@ -266,20 +265,8 @@ fn findings(
 pub(crate) fn passes(cli: &Cli, input: &CompilationInput) -> bool {
     osprey_types::check_and_publish(input.program()).is_ok_and(|checked| {
         let found = findings(input, cli.warnings, &cli.memory, Some(&checked));
-        warnings::count(input, &found).denied == 0
+        warnings::count(input, &found).denied == 0 && input.unread_contracts().is_empty()
     })
-}
-
-/// Said beside the lint report and never counted in it, so no gate fails on a
-/// module that has not chosen a checker yet ([TYPES-DISCIPLINE-UNREAD]).
-fn warn_unread_contracts(input: &CompilationInput) {
-    for mut unread in input.unread_contracts() {
-        unread.message.insert_str(0, "warning: ");
-        eprintln!(
-            "{}",
-            project::format_project_error(&unread, input.display_path())
-        );
-    }
 }
 
 /// Route the codegen modes after the shared gate: report type errors, then

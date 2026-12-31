@@ -106,6 +106,9 @@ fn analyze_every_rule(
     prove: bool,
     strategy: &str,
 ) -> Analysis {
+    if let Some(analysis) = math_diagnostics(source, path, encoding) {
+        return analysis;
+    }
     let snapshot = cache.sources(path, vfs, Some(source));
     if snapshot.is_none() && crate::workspace::stock_dart(Path::new(path), source) {
         return Vec::new().into();
@@ -179,7 +182,7 @@ fn analyze_every_rule(
     analysis
 }
 
-/// The warning `osprey --check` prints for a module whose contract lines
+/// The error `osprey --check` prints for a module whose contract lines
 /// nothing checks. Implements [TYPES-DISCIPLINE-UNREAD].
 fn unread_contracts(
     source: &str,
@@ -195,7 +198,7 @@ fn unread_contracts(
             .column
             .and_then(|column| u32::try_from(column).ok())?,
     };
-    Some(warning(
+    Some(diagnostic(
         source,
         position,
         &unread.message,
@@ -236,6 +239,15 @@ fn skip_diagnostics(
             ))
         })
         .collect()
+}
+
+/// What the generator refuses of a Lean math source ([MATH-CODE-REFUSALS]).
+/// `None` for an Osprey source.
+fn math_diagnostics(source: &str, uri: &str, encoding: PositionEncoding) -> Option<Analysis> {
+    let file = file_path(uri).unwrap_or_else(|| PathBuf::from(uri));
+    let refused = osprey_project::math_module(&file, source)?.err();
+    let refused: Vec<_> = refused.into_iter().collect();
+    Some(project_errors(source, &file, &refused, encoding).into())
 }
 
 /// Where to underline a flavor conflict: the `// osprey: flavor=` marker line

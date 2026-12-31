@@ -84,7 +84,7 @@ Issue arrows: `A → B` means A blocks B or B is A's sub-issue, so do A first.
 
 🛑 **Contracts that do not hold come first.** A contract the checker ignores, or passes when it is broken, is a soundness hole: the author reads a guarantee that nothing enforces. Items are in [contracts and verified code](proofs/contracts-and-verified-code.md#no-silent-contracts-verify-no-silent).
 
-- [#828](https://github.com/Nimblesite/osprey/issues/828) a contract line in a module with no `types=` header was silently ignored. It is now one warning a module. Making it an error waits for Perception, where 486 such lines in 84 files name no discipline.
+- [#828](https://github.com/Nimblesite/osprey/issues/828) a contract line in a module with no `types=` header was silently ignored. It is now an error, by the owner's order. Perception's 84 such files need a discipline ([#1017](https://github.com/Nimblesite/osprey/issues/1017)) or `types=hm`.
 - [#866](https://github.com/Nimblesite/osprey/issues/866) under ARC, a value read twice in an inlined lambda was freed at its first read, which crashed the proof workbench. Fixed on `main` except for a lambda applied where it is written, which is fixed on `feat/overwatch-and-proof-kernel`; stays open until that release is checked.
 - Dart flavor: [#872](https://github.com/Nimblesite/osprey/issues/872) `super(x)` to a constructor that computes its fields is refused, and a silent wrong answer: [#909](https://github.com/Nimblesite/osprey/issues/909) a set, or a whole `num`, held as `Object` prints another text than Dart's.
 

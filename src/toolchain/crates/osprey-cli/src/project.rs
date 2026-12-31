@@ -199,7 +199,7 @@ impl CompilationInput {
         project.sources.iter().flat_map(file_warnings).collect()
     }
 
-    /// One warning per module whose contract lines nothing checks
+    /// One error per module whose contract lines nothing checks
     /// ([TYPES-DISCIPLINE-UNREAD]). An example's module answers for itself.
     pub(crate) fn unread_contracts(&self) -> Vec<ProjectError> {
         if self.example_warnings.is_some() {

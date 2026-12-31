@@ -141,3 +141,39 @@ fn a_project_whose_mathematics_is_lean_builds_and_runs() {
         "{err}"
     );
 }
+
+/// A math source on its own is read as its project reads it: checked, run and refused as Lean, never as Osprey (#1035).
+#[test]
+fn a_lone_lean_source_is_checked_as_the_module_it_generates() {
+    let scratch = Scratch::new("lone");
+    let gains = "/-! Gains of a unison's voices -/\nnamespace synth.Gains\n\n/-- Level. -/\ndef level (voices : Float) : Float := 1 / Float.sqrt voices\n\nend synth.Gains\n";
+    for (name, text) in [("Kernels.lean", KERNELS), ("gains.lean", gains)] {
+        let path = scratch.write(name, text);
+        let (code, out, err) = osprey(&["--check", &path.to_string_lossy()]);
+        assert_eq!((code, err.as_str()), (Some(0), ""), "{name}: {out}");
+        assert!(out.contains(name) && out.contains(": ok"), "{name}: {out}");
+        let (code, symbols, err) = osprey(&["--symbols", &path.to_string_lossy()]);
+        assert_eq!(code, Some(0), "{name}: {err}");
+        assert!(
+            symbols.contains("level") || symbols.contains("wrap"),
+            "{symbols}"
+        );
+    }
+    let refused = scratch.write(
+        "gains.lean",
+        &gains.replace("Float.sqrt voices", "Float.sqrt nobody"),
+    );
+    for mode in ["--check", "--run", "--llvm"] {
+        let (code, out, err) = osprey(&[mode, &refused.to_string_lossy()]);
+        assert_eq!((code, out.as_str()), (Some(1), ""), "{mode}: {err}");
+        assert_eq!(err.lines().count(), 1, "{mode}: {err}");
+        assert!(
+            err.contains("gains.lean:5:") && err.contains("nobody"),
+            "{mode}: {err}"
+        );
+    }
+    assert!(
+        !scratch.0.join(".osprey").exists(),
+        "checking one file stores nothing"
+    );
+}
