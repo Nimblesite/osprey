@@ -20,6 +20,13 @@ struct Inputs {
 }
 
 impl Inputs {
+    fn of(config: &ProjectConfig, sources: &[Arc<SourceFile>]) -> Self {
+        Self {
+            config: config.clone(),
+            sources: sources.to_vec(),
+        }
+    }
+
     fn are(&self, config: &ProjectConfig, sources: &[Arc<SourceFile>]) -> bool {
         self.config == *config
             && self.sources.len() == sources.len()
@@ -103,6 +110,9 @@ impl Checked {
 /// The latest analysis of one project root, locked on its own.
 type Slot = Arc<Mutex<Option<(Inputs, Arc<Checked>)>>>;
 
+/// How many closed projects keep their check while others are checked.
+const CHECKED_PROJECTS: usize = 2;
+
 /// Each engine owns its memo: unrelated servers and parallel tests cannot
 /// evict the project while its open siblings are being refreshed.
 #[derive(Debug, Default)]
@@ -122,12 +132,7 @@ impl ProjectCache {
         config: &ProjectConfig,
         sources: &[Arc<SourceFile>],
     ) -> Arc<Checked> {
-        let kept = lock(&self.sources).kept();
-        let slot = {
-            let mut slots = lock(&self.latest);
-            slots.retain(|known, _| known == root || kept.contains(known));
-            Arc::clone(slots.entry(root.to_path_buf()).or_default())
-        };
+        let slot = self.slot(root);
         // The entry is replaced whole, so a poisoned mutex cannot expose a
         // partially written analysis. One lock per project, held through the
         // computation: siblings asking together share one analysis, while a
@@ -146,12 +151,23 @@ impl ProjectCache {
         let _ = self
             .computed
             .fetch_add(1, std::sync::atomic::Ordering::Relaxed);
-        let inputs = Inputs {
-            config: config.clone(),
-            sources: sources.to_vec(),
-        };
-        *latest = Some((inputs, Arc::clone(&value)));
+        *latest = Some((Inputs::of(config, sources), Arc::clone(&value)));
         value
+    }
+
+    /// Once nothing is left to check, only the projects of open documents keep
+    /// their check [LSP-MEMORY-RETENTION]. An idle server kept five (#1030).
+    pub(crate) fn rest(&self) {
+        let kept = lock(&self.sources).kept(0);
+        lock(&self.latest).retain(|root, _| kept.contains(root));
+    }
+
+    /// The slot of the project at `root`, dropping those nothing keeps.
+    fn slot(&self, root: &std::path::Path) -> Slot {
+        let kept = lock(&self.sources).kept(CHECKED_PROJECTS);
+        let mut slots = lock(&self.latest);
+        slots.retain(|known, _| known == root || kept.contains(known));
+        Arc::clone(slots.entry(root.to_path_buf()).or_default())
     }
 
     pub(crate) fn sources(
@@ -269,23 +285,27 @@ fn analyse(config: &ProjectConfig, sources: &[Arc<SourceFile>]) -> Checked {
         Ok(Err(errors)) => (None, errors),
         Err(_) => (None, Vec::new()),
     };
-    let warnings = match (&assembled, &program) {
-        (Ok(project), Some(program)) => {
-            crate::warning_actions::Warnings::unproved(program, &|symbol| {
-                project.exported_member(symbol)
-            })
-        }
-        _ => crate::warning_actions::Warnings::default(),
-    };
     Checked {
+        warnings: unproved(assembled.as_ref().ok(), program.as_ref()),
         assembled,
         errors,
-        warnings,
         program,
         proofs: Mutex::default(),
         callbacks: std::sync::OnceLock::new(),
         typed: std::sync::OnceLock::new(),
     }
+}
+
+/// The advice on a program that checks, without the redundancy proof.
+fn unproved(
+    project: Option<&AssembledProject>,
+    program: Option<&osprey_types::CheckedProgram>,
+) -> crate::warning_actions::Warnings {
+    let advice = project.zip(program).map(|(project, program)| {
+        let exported = |symbol: &str| project.exported_member(symbol);
+        crate::warning_actions::Warnings::unproved(program, &exported)
+    });
+    advice.unwrap_or_default()
 }
 
 #[cfg(test)]

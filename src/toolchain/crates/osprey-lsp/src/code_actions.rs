@@ -24,47 +24,43 @@ pub(crate) fn actions(
     let (Some(version), Some(source)) = (vfs.version(uri), vfs.text(uri)) else {
         return Vec::new();
     };
-    let analysis = crate::diagnostics::analyze_cached(
-        &source,
-        uri.as_str(),
-        vfs.encoding(),
-        Some(vfs),
-        cache,
-        prove,
-    );
+    let (path, encoding) = (uri.as_str(), vfs.encoding());
+    let analysis =
+        crate::diagnostics::analyze_cached(&source, path, encoding, Some(vfs), cache, prove);
     let mut actions = Vec::new();
     if includes(only, "quickfix") {
+        let found = &analysis.diagnostics;
         actions.extend(crate::module_actions::actions(
-            vfs,
-            uri,
-            range,
-            cache,
-            &analysis.diagnostics,
+            vfs, uri, range, cache, found,
         ));
-        actions.extend(
-            analysis
-                .fixes
-                .iter()
-                .filter(|fix| overlaps(range, fix.diagnostic.range))
-                .map(|fix| action(uri, version.get(), &[fix], false)),
-        );
-        actions.extend(
-            analysis
-                .diagnostics
-                .iter()
-                .filter(|diagnostic| overlaps(range, diagnostic.range))
-                .filter_map(|diagnostic| {
-                    import_removal(uri, version.get(), &source, vfs.encoding(), diagnostic).or_else(
-                        || indent_fix(uri, version.get(), &source, vfs.encoding(), diagnostic),
-                    )
-                }),
-        );
+        let written = (source.as_str(), encoding);
+        actions.extend(quick_fixes(uri, version.get(), written, range, &analysis));
     }
     if includes(only, FIX_ALL) && !analysis.fixes.is_empty() {
         let fixes: Vec<_> = analysis.fixes.iter().collect();
         actions.push(action(uri, version.get(), &fixes, true));
     }
     actions
+}
+
+/// The fixes of the findings that `range` touches.
+fn quick_fixes(
+    uri: &DocumentUri,
+    version: i32,
+    (source, encoding): (&str, PositionEncoding),
+    range: Span,
+    analysis: &crate::warning_actions::Analysis,
+) -> Vec<CodeAction> {
+    let fixes = analysis.fixes.iter();
+    let fixes = fixes.filter(|fix| overlaps(range, fix.diagnostic.range));
+    let removals = fixes.map(|fix| action(uri, version, &[fix], false));
+    let found = analysis.diagnostics.iter();
+    let found = found.filter(|diagnostic| overlaps(range, diagnostic.range));
+    let edits = found.filter_map(|diagnostic| {
+        import_removal(uri, version, source, encoding, diagnostic)
+            .or_else(|| indent_fix(uri, version, source, encoding, diagnostic))
+    });
+    removals.chain(edits).collect()
 }
 
 fn action(uri: &DocumentUri, version: i32, fixes: &[&Fix], all: bool) -> CodeAction {

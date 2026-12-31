@@ -100,29 +100,21 @@ impl Analysis {
         self.owed = warnings.owed;
         let edits = osprey_syntax::annotation_edits(source, flavor);
         for site in warnings.redundant.iter() {
-            if site.warning.position.and_then(locate).is_none() {
-                continue;
+            let position = site.warning.position.and_then(locate);
+            if position.is_some() {
+                let mut site = site.clone();
+                site.warning.position = position;
+                site.annotation_position = site.annotation_position.and_then(locate);
+                self.add_annotation(source, &site, &edits, encoding);
             }
-            let mut site = site.clone();
-            site.warning.position = site.warning.position.and_then(locate);
-            site.annotation_position = site.annotation_position.and_then(locate);
-            self.add_annotation(source, &site, &edits, encoding);
         }
         self.add_unused(source, &warnings.unused, flavor, encoding, locate);
-        for warning in warnings
-            .callbacks
-            .iter()
-            .chain(warnings.implicit_failures.iter())
-        {
-            if let Some(position) = warning.position.and_then(locate) {
-                self.diagnostics.push(crate::diagnostics::warning(
-                    source,
-                    position,
-                    &warning.message,
-                    warning.rule,
-                    encoding,
-                ));
-            }
+        let others = warnings.callbacks.iter();
+        for other in others.chain(warnings.implicit_failures.iter()) {
+            let at = other.position.and_then(locate);
+            self.diagnostics.extend(at.map(|at| {
+                crate::diagnostics::warning(source, at, &other.message, other.rule, encoding)
+            }));
         }
     }
 

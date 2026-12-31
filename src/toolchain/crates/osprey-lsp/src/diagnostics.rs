@@ -273,27 +273,26 @@ fn type_diagnostics(
     encoding: PositionEncoding,
     prove: Prove<'_>,
 ) -> Analysis {
-    match osprey_types::check_and_publish(program) {
-        Ok(checked) => {
-            let mut analysis = Analysis::default();
-            let warnings = Warnings::of_lone(&checked, program.statements.len(), &|_| false, prove);
-            analysis.add_project_warnings(source, &warnings, flavor, encoding, &Some);
-            analysis
-        }
-        Err(errors) => errors
-            .iter()
-            .map(|e| {
-                diagnostic(
-                    source,
-                    e.position.unwrap_or_default(),
-                    &e.message,
-                    "type-error",
-                    encoding,
-                )
-            })
-            .collect::<Vec<_>>()
-            .into(),
-    }
+    let checked = match osprey_types::check_and_publish(program) {
+        Ok(checked) => checked,
+        Err(errors) => return type_errors(source, &errors, encoding).into(),
+    };
+    let mut analysis = Analysis::default();
+    let warnings = Warnings::of_lone(&checked, program.statements.len(), &|_| false, prove);
+    analysis.add_project_warnings(source, &warnings, flavor, encoding, &Some);
+    analysis
+}
+
+fn type_errors(
+    source: &str,
+    errors: &[osprey_types::TypeError],
+    encoding: PositionEncoding,
+) -> Vec<Diagnostic> {
+    let shown = |e: &osprey_types::TypeError| {
+        let position = e.position.unwrap_or_default();
+        diagnostic(source, position, &e.message, "type-error", encoding)
+    };
+    errors.iter().map(shown).collect()
 }
 
 /// A file no project claims has no checker for the discipline its header
@@ -321,20 +320,15 @@ fn standalone_diagnostics(
         return None;
     }
     let file = file_path(uri).unwrap_or_else(|| PathBuf::from(uri));
-    let source_file = osprey_project::SourceFile {
+    let assembled = osprey_project::assemble_one(osprey_project::SourceFile {
         path: file.clone(),
         flavor,
         source: source.to_string(),
         program: program.clone(),
         discipline: None,
-    };
-    Some(assembly_diagnostics(
-        osprey_project::assemble_one(source_file),
-        source,
-        &file,
-        encoding,
-        prove,
-    ))
+    });
+    let analysis = assembly_diagnostics(assembled, source, &file, encoding, prove);
+    Some(analysis)
 }
 
 /// Map an assembly outcome to diagnostics for the open `file`: type errors on
@@ -346,25 +340,18 @@ fn assembly_diagnostics(
     encoding: PositionEncoding,
     prove: Prove<'_>,
 ) -> Analysis {
-    match assembled {
-        Ok(project) => match osprey_types::check_and_publish(&project.program) {
-            Ok(checked) => {
-                let contract = |symbol: &str| project.exported_member(symbol);
-                let declarations = project.program.statements.len();
-                let warnings = Warnings::of_lone(&checked, declarations, &contract, prove);
-                assembled_type_errors(source, file, &project, &[], &warnings, encoding)
-            }
-            Err(errors) => assembled_type_errors(
-                source,
-                file,
-                &project,
-                &errors,
-                &Warnings::default(),
-                encoding,
-            ),
-        },
-        Err(errors) => project_errors(source, file, &errors, encoding).into(),
-    }
+    let project = match assembled {
+        Ok(project) => project,
+        Err(errors) => return project_errors(source, file, &errors, encoding).into(),
+    };
+    let checked = osprey_types::check_and_publish(&project.program);
+    let contract = |symbol: &str| project.exported_member(symbol);
+    let declarations = project.program.statements.len();
+    let warnings = checked
+        .as_ref()
+        .map_or_default(|checked| Warnings::of_lone(checked, declarations, &contract, prove));
+    let errors = checked.err().unwrap_or_default();
+    assembled_type_errors(source, file, &project, &errors, &warnings, encoding)
 }
 
 /// Build one error diagnostic spanning the offending line from `pos` onward.

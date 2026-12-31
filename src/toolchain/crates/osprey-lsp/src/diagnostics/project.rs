@@ -3,6 +3,7 @@
 use super::diagnostic;
 use super::warning;
 use crate::project_cache::Prove;
+use crate::project_sources::Sources;
 use crate::warning_actions::Analysis;
 use crate::workspace::file_path;
 use crate::workspace::same_path;
@@ -18,49 +19,50 @@ pub(super) fn project_diagnostics(
     source: &str,
     uri: &str,
     encoding: PositionEncoding,
-    snapshot: Option<Result<crate::project_sources::Sources, Vec<ProjectError>>>,
+    snapshot: Option<Result<Sources, Vec<ProjectError>>>,
     cache: &crate::project_cache::ProjectCache,
     prove: Prove<'_>,
 ) -> Option<Analysis> {
     let file = file_path(uri)?;
     let snapshot = match snapshot? {
-        Ok(snapshot) => snapshot,
-        Err(errors) => return Some(load_failure(source, &file, &errors, encoding)),
+        Ok(snapshot) if snapshot.errors.is_empty() => snapshot,
+        Ok(Sources { errors, .. }) | Err(errors) => {
+            return Some(load_failure(source, &file, &errors, encoding))
+        }
     };
-    if !snapshot.errors.is_empty() {
-        return Some(load_failure(source, &file, &snapshot.errors, encoding));
-    }
-    let config = snapshot.config;
-    let sources = snapshot.files;
-    let incomplete = snapshot.incomplete;
-    // Nothing is reported from a proof over sources the editor could not read.
-    let prove = if incomplete { Prove::No } else { prove };
-    if !sources
-        .iter()
-        .any(|candidate| same_path(&candidate.path, &file))
-    {
+    let mut files = snapshot.files.iter();
+    if !files.any(|candidate| same_path(&candidate.path, &file)) {
         return None;
     }
-    let shared = cache.checked(&snapshot.root, &config, &sources);
-    let mut analysis = match &shared.assembled {
-        Ok(project) => assembled_type_errors(
-            source,
-            &file,
-            project,
-            &shared.errors,
-            &shared.warnings_in(project, &file, prove),
-            encoding,
-        ),
-        Err(errors) => project_errors(source, &file, errors, encoding).into(),
-    };
+    // Nothing is reported from a proof over sources the editor could not read.
+    let incomplete = snapshot.incomplete;
+    let prove = if incomplete { Prove::No } else { prove };
+    let shared = cache.checked(&snapshot.root, &snapshot.config, &snapshot.files);
+    let mut analysis = checked_file(source, &file, &shared, encoding, prove);
     if incomplete {
         // Disk fallback proves errors, but cannot justify edits to live code.
         analysis.fixes.clear();
-        analysis
-            .diagnostics
-            .retain(|diagnostic| diagnostic.severity == Severity::Error);
+        let found = &mut analysis.diagnostics;
+        found.retain(|diagnostic| diagnostic.severity == Severity::Error);
     }
     Some(analysis)
+}
+
+/// What the check of its whole project says of `file`.
+fn checked_file(
+    source: &str,
+    file: &Path,
+    shared: &crate::project_cache::Checked,
+    encoding: PositionEncoding,
+    prove: Prove<'_>,
+) -> Analysis {
+    match &shared.assembled {
+        Ok(project) => {
+            let warnings = shared.warnings_in(project, file, prove);
+            assembled_type_errors(source, file, project, &shared.errors, &warnings, encoding)
+        }
+        Err(errors) => project_errors(source, file, errors, encoding).into(),
+    }
 }
 
 pub(super) fn assembled_type_errors(

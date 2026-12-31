@@ -175,18 +175,22 @@ impl Queue {
             return Ok(true);
         }
         if method == "$/cancelRequest" {
-            if let Some(id) = cancel_id(&params) {
-                host.cancel(&id);
-                self.context.pending.cancel(&id);
-                self.context.dispatcher.cancel(&id);
-            }
-        } else {
-            if method.starts_with("textDocument/did") || method.starts_with("workspace/did") {
-                self.context.engine.changed();
-            }
-            self.submit_notification(method, params).await?;
+            self.cancel(&params, host);
+            return Ok(false);
         }
+        if method.starts_with("textDocument/did") || method.starts_with("workspace/did") {
+            self.context.engine.changed();
+        }
+        self.submit_notification(method, params).await?;
         Ok(false)
+    }
+
+    fn cancel(&self, params: &Value, host: &ProfilerHost) {
+        if let Some(id) = cancel_id(params) {
+            host.cancel(&id);
+            self.context.pending.cancel(&id);
+            self.context.dispatcher.cancel(&id);
+        }
     }
 }
 
@@ -295,6 +299,9 @@ impl Context {
     /// Wait for more work, or until held documents are due.
     async fn idle(&self) {
         let settles = super::scope::lock(&self.engine).settles();
+        if settles.is_none() {
+            self.engine.project_cache.rest();
+        }
         let wake = self.wake.notified();
         match settles {
             Some(due) => drop(tokio::time::timeout_at(due.into(), wake).await),

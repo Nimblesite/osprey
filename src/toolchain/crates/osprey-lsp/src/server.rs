@@ -291,24 +291,7 @@ async fn reported(
 /// Implements [LSP-CAPABILITIES].
 fn build_dispatcher(engine: &OspreyEngine) -> Dispatcher {
     let dispatcher = Dispatcher::new();
-    register(
-        &dispatcher,
-        engine,
-        "textDocument/codeAction",
-        |e, p, c| async move {
-            let query = Query::CodeActions {
-                uri: DocumentUri::new(wire::doc_uri(&p)?),
-                range: wire::action_range(&p)?,
-                only: wire::action_kinds(&p),
-                invoked: wire::action_invoked(&p),
-            };
-            let actions = match answer(&e, query, c).await {
-                Some(Report::CodeActions(actions)) => actions,
-                _ => Vec::new(),
-            };
-            Some(result(wire::code_actions_result(&actions)))
-        },
-    );
+    register(&dispatcher, engine, "textDocument/codeAction", code_actions);
     positional(
         &dispatcher,
         engine,
@@ -387,6 +370,24 @@ fn build_dispatcher(engine: &OspreyEngine) -> Dispatcher {
         },
     );
     dispatcher
+}
+
+async fn code_actions(
+    engine: OspreyEngine,
+    params: Value,
+    cancel: CancellationToken,
+) -> Option<HandlerResult> {
+    let query = Query::CodeActions {
+        uri: DocumentUri::new(wire::doc_uri(&params)?),
+        range: wire::action_range(&params)?,
+        only: wire::action_kinds(&params),
+        invoked: wire::action_invoked(&params),
+    };
+    let actions = match answer(&engine, query, cancel).await {
+        Some(Report::CodeActions(actions)) => actions,
+        _ => Vec::new(),
+    };
+    Some(result(wire::code_actions_result(&actions)))
 }
 
 /// Register a request whose whole handling is "read a position, ask the engine

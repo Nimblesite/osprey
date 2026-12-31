@@ -18,6 +18,8 @@ use std::sync::Arc;
 /// project once for each of its files, and copying every tree each time was
 /// most of what it cost (#1030).
 type Parse = Result<Arc<SourceFile>, Vec<ProjectError>>;
+/// The text of each source of a batch.
+type Texts = Vec<(PathBuf, String)>;
 
 #[derive(Debug, Clone)]
 struct Parsed {
@@ -150,7 +152,7 @@ pub(crate) struct SourceCache {
 #[derive(Debug)]
 struct Batch {
     config: ProjectConfig,
-    texts: Vec<(PathBuf, String)>,
+    texts: Texts,
     results: Vec<Parse>,
 }
 
@@ -281,29 +283,28 @@ impl SourceCache {
                 Err(errors) => sources.errors.extend(errors),
             }
         }
-        let cached = self
-            .batches
-            .get(root)
-            .filter(|batch| batch.config == sources.config && batch.texts == texts);
-        let results = if let Some(batch) = cached {
-            batch.results.clone()
-        } else {
-            let parsed = osprey_project::parse_texts(texts.clone(), &sources.config);
-            let results: Vec<Parse> = parsed.into_iter().map(|file| file.map(Arc::new)).collect();
-            let batch = Batch {
-                config: sources.config.clone(),
-                texts,
-                results: results.clone(),
-            };
-            drop(self.batches.insert(root.to_path_buf(), batch));
-            results
-        };
-        for result in results {
+        for result in self.parsed_batch(root, &sources.config, texts) {
             match result {
                 Ok(file) => sources.files.push(file),
                 Err(errors) => sources.errors.extend(errors),
             }
         }
+    }
+
+    fn parsed_batch(&mut self, root: &Path, config: &ProjectConfig, texts: Texts) -> Vec<Parse> {
+        let same = |batch: &&Batch| batch.config == *config && batch.texts == texts;
+        if let Some(batch) = self.batches.get(root).filter(same) {
+            return batch.results.clone();
+        }
+        let parsed = osprey_project::parse_texts(texts.clone(), config);
+        let results: Vec<Parse> = parsed.into_iter().map(|file| file.map(Arc::new)).collect();
+        let batch = Batch {
+            config: config.clone(),
+            texts,
+            results: results.clone(),
+        };
+        drop(self.batches.insert(root.to_path_buf(), batch));
+        results
     }
 
     fn members(
@@ -395,7 +396,7 @@ impl SourceCache {
         self.recent.retain(|recent| recent != root);
         self.recent.push_front(root.to_path_buf());
         self.recent.truncate(RECENT_PROJECTS);
-        let kept = self.kept();
+        let kept = self.kept(RECENT_PROJECTS);
         let keep = |path: &PathBuf, _: &mut Parsed| {
             kept.iter()
                 .filter_map(|root| self.projects.get(root))
@@ -407,13 +408,13 @@ impl SourceCache {
     }
 
     /// The project roots whose memory stays: each open document's own
-    /// project, and the most recently loaded ones. A shared file many
+    /// project, and the `recent` most recently loaded ones. A shared file many
     /// projects list pins only its own, never every dependent.
-    pub(crate) fn kept(&self) -> BTreeSet<PathBuf> {
+    pub(crate) fn kept(&self, recent: usize) -> BTreeSet<PathBuf> {
         self.opened
             .iter()
             .filter_map(|path| self.owner(path))
-            .chain(self.recent.iter().cloned())
+            .chain(self.recent.iter().take(recent).cloned())
             .collect()
     }
 

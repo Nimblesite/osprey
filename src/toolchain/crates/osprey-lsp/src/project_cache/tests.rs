@@ -157,6 +157,52 @@ fn the_sweep_releases_closed_projects_and_keeps_open_ones() -> Result<(), Box<dy
     Ok(())
 }
 
+/// One project whose document `main` stays open and twelve closed ones, with
+/// the URI of each one's entry.
+struct Swept {
+    _projects: Vec<crate::test_support::ProjectFixture>,
+    open: String,
+    closed: Vec<String>,
+}
+
+fn swept() -> Result<Swept, Box<dyn std::error::Error>> {
+    let projects = (0..13)
+        .map(|_| crate::test_support::ProjectFixture::new("osp"))
+        .collect::<Result<Vec<_>, _>>()?;
+    let mut closed = (0..)
+        .zip(&projects)
+        .map(|(n, one)| one.write("main", &format!("fn main() = print(\"{n}\")\n")))
+        .collect::<Result<Vec<_>, _>>()?;
+    Ok(Swept {
+        open: closed.remove(0),
+        closed,
+        _projects: projects,
+    })
+}
+
+/// Once nothing is left to check, only the projects of open documents keep
+/// their check, and closing a tab unpins its project (#1030).
+#[test]
+fn at_rest_only_the_projects_of_open_documents_keep_their_check(
+) -> Result<(), Box<dyn std::error::Error>> {
+    let projects = swept()?;
+    let (edited, cache) = (projects.open.as_str(), ProjectCache::default());
+    let closed: Vec<_> = projects.closed.iter().map(String::as_str).collect();
+    cache.opened(edited, true);
+    checked_in_turn(&cache, &[&[edited], closed.as_slice()].concat())?;
+    cache.rest();
+    assert_eq!(cache.retained().0, 1, "the open project alone");
+    checked_in_turn(&cache, &[edited])?;
+    assert_eq!(cache.analyses(), 13, "it is not analysed again");
+    cache.opened(edited, false);
+    checked_in_turn(&cache, &closed)?;
+    let analyses = cache.retained().0;
+    assert!(analyses <= 2, "a closed tab pins its check: {analyses}");
+    cache.rest();
+    assert_eq!(cache.retained().0, 0, "nothing is open");
+    Ok(())
+}
+
 /// A file of a shared project (`testing/src`, a workspace package) that
 /// many projects list as a source: an open tab of it must not pin every
 /// project that includes it, only its own project and the recent ones.
@@ -302,50 +348,39 @@ fn annotated_project(size: usize) -> Result<Annotated, Box<dyn std::error::Error
     Ok((checked, [path(&main)?, path(&other)?], fixture))
 }
 
+/// What `file` of the checked project is owed, how many annotations were found
+/// redundant, and how many proofs that took.
+fn asked(
+    checked: &super::Checked,
+    file: &Path,
+    prove: super::Prove<'_>,
+) -> Result<(bool, usize, usize), Box<dyn std::error::Error>> {
+    let project = checked.assembled.as_ref().map_err(|e| format!("{e:?}"))?;
+    let before = super::proof::SEARCHES.get();
+    let warnings = checked.warnings_in(project, file, prove);
+    let searches = super::proof::SEARCHES.get() - before;
+    Ok((warnings.owed, warnings.redundant.len(), searches))
+}
+
 /// The proof infers the whole program once for each trial. It once ran inside
 /// every check of a project with an open file, for all its files, and kept two
 /// cores busy for minutes after each change (#1030). Implements [LSP-PROOF-IDLE].
 #[test]
 fn a_check_of_a_large_project_owes_its_proof_and_each_file_buys_only_its_own(
 ) -> Result<(), Box<dyn std::error::Error>> {
-    use super::proof::SEARCHES;
     use super::Prove;
     let (checked, [main, other], _fixture) = annotated_project(600)?;
-    let project = checked.assembled.as_ref().map_err(|e| format!("{e:?}"))?;
-    let before = SEARCHES.get();
-    let ask = |file: &Path, prove: Prove<'_>| {
-        let warnings = checked.warnings_in(project, file, prove);
-        (
-            warnings.owed,
-            warnings.redundant.len(),
-            SEARCHES.get() - before,
-        )
-    };
-    assert_eq!(ask(&other, Prove::No), (false, 0, 0), "a closed file");
-    assert_eq!(
-        ask(&other, Prove::Quick),
-        (true, 0, 0),
-        "the check waits for no proof"
-    );
-    assert_eq!(
-        ask(&other, Prove::Until(&|| true)),
-        (true, 0, 1),
-        "a stopped proof says nothing"
-    );
-    assert_eq!(ask(&other, Prove::Quick), (true, 0, 1), "and is not kept");
-    let (owed, found, searches) = ask(&other, Prove::Until(&|| false));
-    assert_eq!((owed, searches), (false, 2));
-    assert_eq!(
-        found, 6,
-        "a parameter and a return type in each of its 3 functions, none of main's"
-    );
-    assert_eq!(
-        ask(&other, Prove::Quick),
-        (false, 6, 2),
-        "the finished proof is kept"
-    );
-    assert_eq!(ask(&other, Prove::Until(&|| true)), (false, 6, 2));
-    assert_eq!(ask(&main, Prove::Quick), (true, 0, 2), "main's is its own");
+    let (stopped, ended) = (Prove::Until(&|| true), Prove::Until(&|| false));
+    let ask = |file: &_, prove| asked(&checked, file, prove);
+    assert_eq!(ask(&other, Prove::No)?, (false, 0, 0), "a closed file");
+    assert_eq!(ask(&other, Prove::Quick)?, (true, 0, 0), "nobody waits");
+    assert_eq!(ask(&other, stopped)?, (true, 0, 1), "a stop says nothing");
+    assert_eq!(ask(&other, Prove::Quick)?, (true, 0, 0), "and is not kept");
+    // `other` has a parameter and a return type in each of its 3 functions.
+    assert_eq!(ask(&other, ended)?, (false, 6, 1), "not main's");
+    assert_eq!(ask(&other, Prove::Quick)?, (false, 6, 0), "the end is kept");
+    assert_eq!(ask(&other, stopped)?, (false, 6, 0), "whoever asks");
+    assert_eq!(ask(&main, Prove::Quick)?, (true, 0, 0), "main's is its own");
     Ok(())
 }
 
@@ -359,39 +394,45 @@ fn a_small_project_is_proved_with_its_check() -> Result<(), Box<dyn std::error::
     Ok(())
 }
 
-/// A sweep loads a project once for each of its files. Every load, view and
-/// analysis key holds the one parsed tree of an unchanged file, never a copy,
-/// and an edit replaces the edited file's alone (#1030).
+/// The project of the file at `path`, as one load of it answers.
+fn load(cache: &ProjectCache, path: &Path) -> crate::project_sources::Sources {
+    let uri = crate::workspace::uri_of(path).expect("a file URI");
+    match cache.sources(&uri, None, None) {
+        Some(Ok(sources)) => sources,
+        other => panic!("the temporary project must load: {other:?}"),
+    }
+}
+
+/// A sweep loads a project once for each of its files. Every load holds the one
+/// parsed tree of an unchanged file, never a copy, and an edit replaces the
+/// edited file's alone (#1030).
 #[test]
 fn every_load_of_a_project_shares_the_trees_of_its_unchanged_files() {
     let root = project("shared-trees", "shared");
-    let cache = ProjectCache::default();
-    let main = root.join("src/main.ospml");
-    let uri = crate::workspace::uri_of(&main).expect("a file URI");
-    let load = || match cache.sources(&uri, None, None) {
-        Some(Ok(sources)) => sources,
-        other => panic!("the temporary project must load: {other:?}"),
-    };
-    let (first, second) = (load(), load());
+    let (cache, main) = (ProjectCache::default(), root.join("src/main.ospml"));
+    let (first, second) = (load(&cache, &main), load(&cache, &main));
     assert_eq!(first.files.len(), 2);
     for (one, two) in first.files.iter().zip(&second.files) {
         assert!(Arc::ptr_eq(one, two), "{:?} was copied", one.path);
     }
-    let view = first.view(&uri);
-    let current = view.current.expect("the open document");
-    assert!(first.files.iter().any(|file| Arc::ptr_eq(file, &current)));
-    let [sibling] = view.siblings.as_slice() else {
-        panic!("one sibling: {:?}", view.siblings);
-    };
-    assert!(first
-        .files
-        .iter()
-        .any(|file| Arc::ptr_eq(file, &sibling.file)));
-
     std::fs::write(&main, "main () = print \"two\"\n").expect("edit main");
-    let edited = load();
+    let edited = load(&cache, &main);
     for (old, new) in first.files.iter().zip(&edited.files) {
         assert_eq!(Arc::ptr_eq(old, new), old.path != main, "{:?}", old.path);
     }
+    drop(std::fs::remove_dir_all(&root));
+}
+
+/// A view shares the trees of the load it shows: its own file's and siblings'.
+#[test]
+fn a_view_shares_the_trees_of_its_project() {
+    let root = project("shared-view", "shared");
+    let main = root.join("src/main.ospml");
+    let sources = load(&ProjectCache::default(), &main);
+    let view = sources.view(&crate::workspace::uri_of(&main).expect("a file URI"));
+    let shared = |tree| sources.files.iter().any(|file| Arc::ptr_eq(file, tree));
+    assert!(view.current.as_ref().is_some_and(shared));
+    assert_eq!(view.siblings.len(), 1);
+    assert!(view.siblings.iter().all(|sibling| shared(&sibling.file)));
     drop(std::fs::remove_dir_all(&root));
 }

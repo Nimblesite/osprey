@@ -67,21 +67,29 @@ impl Checked {
         let Some(checked) = self.program.as_ref().filter(|_| prove.wanted()) else {
             return self.warnings.clone();
         };
-        let known = lock(&self.proofs).get(file).cloned();
-        let redundant = known.or_else(|| {
-            let found: Arc<[_]> = prove_file(project, checked, file, prove)?.into();
-            drop(lock(&self.proofs).insert(file.to_path_buf(), Arc::clone(&found)));
-            Some(found)
-        });
-        let callbacks = self
-            .callbacks
-            .get_or_init(|| checked.redundant_callbacks().into());
+        let redundant = self.redundant_in(file, || prove_file(project, checked, file, prove));
+        let callbacks = || checked.redundant_callbacks().into();
+        let callbacks = self.callbacks.get_or_init(callbacks);
         Warnings {
             owed: redundant.is_none(),
             redundant: redundant.unwrap_or_default(),
             callbacks: Arc::clone(callbacks),
             ..self.warnings.clone()
         }
+    }
+
+    /// The redundant annotations of `file`: the proof kept for it, or `prove`'s.
+    fn redundant_in(
+        &self,
+        file: &Path,
+        prove: impl FnOnce() -> Option<Vec<RedundantAnnotation>>,
+    ) -> Option<Arc<[RedundantAnnotation]>> {
+        let known = lock(&self.proofs).get(file).cloned();
+        known.or_else(|| {
+            let found: Arc<[_]> = prove()?.into();
+            drop(lock(&self.proofs).insert(file.to_path_buf(), Arc::clone(&found)));
+            Some(found)
+        })
     }
 }
 

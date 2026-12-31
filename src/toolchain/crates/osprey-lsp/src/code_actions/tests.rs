@@ -176,31 +176,18 @@ fn assert_live_module_repairs(
     let vfs = Vfs::new(PositionEncoding::Utf16);
     vfs.open(uri.clone(), main, DocumentVersion::new(7));
     let cache = crate::project_cache::ProjectCache::default();
-    let repairs = || {
-        super::actions(
-            &vfs,
-            &uri,
-            (0, 0, 0, 99),
-            &["quickfix".into()],
-            &cache,
-            PROVED,
-        )
-    };
-    assert!(repairs().is_empty(), "private disk implementation");
+    let only = ["quickfix".into()];
+    let repairs = || super::actions(&vfs, &uri, (0, 0, 0, 99), &only, &cache, PROVED).len();
+    assert_eq!(repairs(), 0, "private disk implementation");
     vfs.open(sibling.clone(), library, DocumentVersion::new(1));
-    assert_eq!(repairs().len(), 1, "public live implementation");
+    assert_eq!(repairs(), 1, "public live implementation");
     vfs.open(sibling.clone(), "(", DocumentVersion::new(2));
-    assert!(repairs().is_empty(), "incomplete sibling");
+    assert_eq!(repairs(), 0, "incomplete sibling");
     vfs.close(&sibling);
-    assert!(
-        repairs().is_empty(),
-        "closing restores private disk implementation"
-    );
-    std::fs::write(
-        fixture.root.join("osprey.toml"),
-        "[project]\nsource_roots = broken\n",
-    )?;
-    assert!(repairs().is_empty(), "invalid manifest");
+    assert_eq!(repairs(), 0, "closing restores the private disk one");
+    let manifest = "[project]\nsource_roots = broken\n";
+    std::fs::write(fixture.root.join("osprey.toml"), manifest)?;
+    assert_eq!(repairs(), 0, "invalid manifest");
     Ok(())
 }
 use lspkit::vfs::{DocumentVersion, Position, PositionEncoding, Range, TextEdit};

@@ -68,18 +68,23 @@ async fn a_burst_of_edits_is_answered_at_once_and_proved_once_when_it_ends() {
     }
     let last_edit = Instant::now();
     let seen = until(&mut h, |codes| redundant(codes) > 0).await;
-    assert!(
-        last_edit.elapsed() >= Duration::from_secs(1),
-        "a proof waits for quiet"
-    );
+    let waited = last_edit.elapsed();
+    assert!(waited >= Duration::from_secs(1), "a proof waits for quiet");
     let proved = seen.last().expect("the proved report");
     assert_eq!(redundant(proved), 2, "{proved:?}");
     let more = tokio::time::timeout(Duration::from_secs(4), h.next_report()).await;
-    assert!(
-        more.is_err(),
-        "an idle server has nothing left to say: {more:?}"
-    );
+    assert!(more.is_err(), "an idle server says nothing: {more:?}");
     h.shutdown_and_exit().await;
+}
+
+/// A request for the actions on the annotated line, of the trigger `kind`.
+fn ask(kind: u64) -> Value {
+    let end = json!({ "line": 600, "character": 40 });
+    json!({
+        "textDocument": { "uri": URI },
+        "range": { "start": { "line": 600, "character": 0 }, "end": end },
+        "context": { "diagnostics": [], "triggerKind": kind }
+    })
 }
 
 /// The editor asks for actions at every cursor move, so that never starts a
@@ -88,23 +93,48 @@ async fn a_burst_of_edits_is_answered_at_once_and_proved_once_when_it_ends() {
 async fn only_an_author_starts_a_proof_with_an_action_request() {
     let mut h = Harness::start();
     drop(h.open(&large(ANNOTATED)).await);
-    let ask = |kind: u64| {
-        json!({
-            "textDocument": { "uri": URI },
-            "range": { "start": { "line": 600, "character": 0 }, "end": { "line": 600, "character": 40 } },
-            "context": { "diagnostics": [], "triggerKind": kind }
-        })
-    };
     let automatic = h.request(70, "textDocument/codeAction", ask(2)).await;
     assert_eq!(automatic.result, Some(json!([])));
     let invoked = h.request(71, "textDocument/codeAction", ask(1)).await;
     let actions = invoked.result.expect("actions");
     let title = "Remove redundant type annotation";
     let offered = actions.as_array().expect("a list").iter();
-    assert_eq!(
-        offered.filter(|action| action["title"] == title).count(),
-        2,
-        "{actions}"
-    );
+    let offered = offered.filter(|action| action["title"] == title).count();
+    assert_eq!(offered, 2, "{actions}");
+    h.shutdown_and_exit().await;
+}
+
+/// `initialize` for a workspace whose folders are `projects`.
+fn folders(projects: &[crate::test_support::ProjectFixture]) -> Value {
+    let folder = |project: &crate::test_support::ProjectFixture| {
+        drop(
+            project
+                .write("main", "fn main() = print(1)\n")
+                .expect("main"),
+        );
+        json!({ "uri": crate::workspace::uri_of(&project.root), "name": "w" })
+    };
+    let folders: Vec<_> = projects.iter().map(folder).collect();
+    json!({ "workspaceFolders": folders })
+}
+
+/// The sweep checks closed projects one after another. Once it ends, none of
+/// their checks stays in memory [LSP-MEMORY-RETENTION].
+#[tokio::test]
+async fn a_finished_sweep_keeps_no_check_of_a_closed_project() {
+    let new = |_| crate::test_support::ProjectFixture::new("osp").expect("a project");
+    let projects: Vec<_> = (0..4).map(new).collect();
+    let mut h = Harness::start();
+    drop(h.request(1, "initialize", folders(&projects)).await);
+    h.notify("initialized", json!({})).await;
+    let cache = Arc::clone(&h.engine.project_cache);
+    let rested = async {
+        while cache.analyses() < 4 || cache.retained().0 > 0 {
+            tokio::time::sleep(Duration::from_millis(20)).await;
+        }
+    };
+    let rested = tokio::time::timeout(Duration::from_secs(30), rested).await;
+    let state = (cache.analyses(), cache.retained());
+    assert!(rested.is_ok(), "analyses and what is kept: {state:?}");
     h.shutdown_and_exit().await;
 }
