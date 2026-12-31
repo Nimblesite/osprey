@@ -13,12 +13,10 @@ import {
 import * as fs from "fs";
 import {
   CodeActionRequest,
-  Executable,
   LanguageClient,
   LanguageClientOptions,
   RevealOutputChannelOn,
   ServerOptions,
-  TransportKind,
 } from "vscode-languageclient/node";
 import { registerDebugLaunch } from "./debug-launch";
 import { claimedSources, flavorSelectors } from "./flavor-documents";
@@ -36,6 +34,7 @@ import { registerWarningFixes, warningFixMiddleware } from "./warning-fixes";
 
 import {
   resolveServerCommand,
+  serverExecutable,
   makeClientFailureHandling,
   defaultOspreyDebugConfigForEditor,
   ospreyLanguageForFile,
@@ -187,15 +186,8 @@ export function activate(context: ExtensionContext): OspreyExtensionApi {
   const ospreyCommand = resolveServer();
   outputChannel.appendLine(`Language server command: ${ospreyCommand} lsp`);
 
-  const serverExecutable: Executable = {
-    command: ospreyCommand,
-    args: ["lsp"],
-    transport: TransportKind.stdio,
-  };
-  const serverOptions: ServerOptions = {
-    run: serverExecutable,
-    debug: serverExecutable,
-  };
+  const server = serverExecutable(ospreyCommand);
+  const serverOptions: ServerOptions = { run: server, debug: server };
 
   // Closed workspace files are checked from disk; unsaved buffers take precedence.
   // Implements [LSP-DIAGNOSTICS-SCOPE], [LSP-ANALYSIS-SCOPE].
@@ -387,9 +379,9 @@ export function activate(context: ExtensionContext): OspreyExtensionApi {
         event.affectsConfiguration("osprey.analysis")
       ) {
         // A running server must never outlive the compiler it was chosen from.
-        serverExecutable.command = resolveServer();
+        server.command = resolveServer();
         outputChannel.appendLine(
-          `Language server command: ${serverExecutable.command} lsp`,
+          `Language server command: ${server.command} lsp`,
         );
         client.restart().catch((error: unknown) => {
           outputChannel.appendLine(`Language server restart failed: ${error}`);
