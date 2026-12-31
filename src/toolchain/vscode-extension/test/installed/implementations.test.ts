@@ -136,8 +136,8 @@ const STORE: Record<string, { arm: string; performs: string[] }> = {
   credit: { arm: "credit id cents note =>", performs: [ROUTES] },
   debit: { arm: "debit id cents note =>", performs: [ROUTES] },
   transfer: { arm: "transfer fromId toId cents note =>", performs: [ROUTES] },
-  balance: { arm: "balance id =>", performs: [ROUTES, MAIN] },
-  owner: { arm: "owner id =>", performs: [ROUTES, MAIN] },
+  balance: { arm: "balance id =>", performs: [ROUTES] },
+  owner: { arm: "owner id =>", performs: [ROUTES] },
   count: { arm: "count =>", performs: [ROUTES, MAIN] },
   activity: { arm: "activity =>", performs: [ROUTES] },
 };
@@ -154,10 +154,16 @@ const storeCases = (): Case[] => [
       })),
     ];
   }),
+  // Both validAccount and accountsJson perform count in routes.
+  {
+    from: site(ROUTES, "perform Ledger::Store.count", "count", 1),
+    expect: [site(LEDGER, STORE.count.arm, "count")],
+  },
   ...[
     site(LEDGER, "export effect Store", "Store"),
     STORE_HEAD,
-    site(ROUTES, "perform Ledger::Store.", "Store"),
+    site(ROUTES, "perform Ledger::Store.owner", "Store"),
+    site(ROUTES, "perform Ledger::Store.balance", "Store"),
     site(MAIN, "perform Ledger::Store.", "Store"),
   ].map((from) => ({ from, expect: [STORE_HEAD] })),
 ];
@@ -218,7 +224,7 @@ const NOTHING: Site[] = [
 // --- Go to Definition: operations, parameters and arm parameters -------------
 
 /** Every arm and `perform` of an operation lands on its declaration; `work()`
- * lands on its own handler's parameter, and an arm's body on the arm's. */
+ * lands on its enclosing function's parameter, and an arm's body on the arm's. */
 const definitionCases = (): Case[] => [
   ...Object.entries(TENSOR_PERFORMS).flatMap(([op, files]) =>
     [...tensorArms(op), ...tensorPerforms(op, files)].map((from) => ({
@@ -226,11 +232,17 @@ const definitionCases = (): Case[] => [
       expect: [tensorDeclaration(op)],
     })),
   ),
+  // Talon's main now reads both owner and balance through the shared loader.
+  {
+    from: site(MAIN, "Api::load id", "load"),
+    expect: [site(ROUTES, "load id =", "load")],
+  },
   ...[
-    { file: GPU, binding: "fn onGpu(work)" },
-    { file: CPU, binding: "fn onLists(work)" },
-  ].map(({ file, binding }) => ({
-    from: site(file, "\n        work()", "work"),
+    { file: GPU, binding: "fn onDevice(work)", occurrence: 0 },
+    { file: GPU, binding: "fn onGpu(work)", occurrence: 1 },
+    { file: CPU, binding: "fn onLists(work)", occurrence: 0 },
+  ].map(({ file, binding, occurrence }) => ({
+    from: site(file, "\n        work()", "work", occurrence),
     expect: [site(file, binding, "work")],
   })),
   {
