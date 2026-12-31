@@ -31,10 +31,10 @@ Before you call a claim wrong, or leave a deleted one deleted:
 The code was wrong in these places:
 
 - `structuralEquals` refused two `Result`s, and its tests held that in place. Fixed (#982). `EmittedResultEquality.lean` states it of the emitted IR and counts for nothing until two agents sign it.
-- Sixteen builtins answered a failure as a number or a text where their specs say `Result`, and a JSON test held that in place. Fixed ([#986](https://github.com/Nimblesite/osprey/issues/986)). `builtin_spec_tests.rs` now compares each signature in the specs with the compiler's own.
-- `spawn` of a handler value that changes a local `mut` does not build: [#987](https://github.com/Nimblesite/osprey/issues/987).
-- Awaiting a fiber twice leaks its value under ownership: [#988](https://github.com/Nimblesite/osprey/issues/988).
-- A lint tells you to remove a `-> None` that changes the output: [#989](https://github.com/Nimblesite/osprey/issues/989).
+- Sixteen builtins answered a failure as a number or a text where their specs say `Result`, and a JSON test held that in place. Fixed in v0.52.1. `builtin_spec_tests.rs` now compares each signature in the specs with the compiler's own.
+- `spawn` of a handler value that changes a local `mut` did not build. Fixed in v0.52.1; ownership still refuses it by name: [#987](https://github.com/Nimblesite/osprey/issues/987).
+- Awaiting a fiber twice leaked its value under ownership. Fixed in v0.52.1.
+- A lint told you to remove a `-> None` that changes the output. Fixed in v0.52.1.
 - A shared handler lost updates between fibers, against [EFFECTS-FIBER-PERFORM]. It was fixed before the claims were deleted, and `LogicalTurn.lean` describes the fix.
 
 The specs were stale in two places, now fixed: [STAGE-WASM] and [MULTI-WASM] said that `abort` does not build for wasm32 and the library targets, and [GPU-DEVICE-FAULT] said that the program aborts after a fault on a device.
@@ -418,7 +418,7 @@ These 186 claims were about handwritten models in `src/toolchain/benchmarks/proo
 | `active_service_preserves_single_copy`, `single_resume_deadline_service_bound` | about a design that is not in force | [MULTI-DEFERRED] | many_refused | about copies of a continuation |
 | `expired_wait_is_zero`, `clamped_wait_within_remaining`, `clamped_wake_bounded_by_deadline`, `unclamped_wait_exceeds_bound` | right, and the compiler does it | [ERR-DEADLINE] | deadline_in_cleanup, wait_nobody_wakes | a wait of 20 s with 60 ms left ends at the deadline. `wait_rules.lean` generates the length of a wait |
 | `expired_finishes_within_service_bound`, `runtime_single_resume_service_bound`, `expired_can_starve` | assumes what the code doesn't check | [ERR-DEADLINE] |  | each bounds the time if every step takes at most a given time. Nothing checks that, and the spec promises no such bound |
-| `committed_return_service_bound` | right, and the compiler does it | [ERR-DEADLINE] | deadline_in_cleanup, `deadline_result_ready.test.osp`, `http_server_deadline` | a value that was ready in time survives finalizers that end late: the compiler commits it before the `finally` ([#992](https://github.com/Nimblesite/osprey/issues/992)). It speaks of a model of that, so it counts for nothing |
+| `committed_return_service_bound` | right, and the compiler does it | [ERR-DEADLINE] | deadline_in_cleanup, `deadline_result_ready.test.osp`, `http_server_deadline` | a value that was ready in time survives finalizers that end late: the compiler commits it before the `finally`. It speaks of a model of that, so it counts for nothing |
 
 ### FiberDeadlock.lean
 
@@ -434,3 +434,7 @@ These 186 claims were about handwritten models in `src/toolchain/benchmarks/proo
 | `run_valid`, `freed_iff`, `freed_is_final`, `awaits_valid`, `spawn_then_both_release`, `channel_then_handle_release` | right and constructed, but counts for nothing until signed | [CONCURRENCY-FIBER-LIFETIME] | `fiber_runtime_tests` | `EmittedFiberLifetime`, on the IR of `handle_lifetime.h`, for any calls in any order and any function at the object's `free`. What each `free` that ships does with the object is owed |
 | `share_is_acquire`, `free_is_release`, `free_last_iff` | right and constructed, but counts for nothing until signed | [IR-LEAN-OWNERSHIP-RT] | `ownership-breaks/breaks.txt` | `EmittedOwnershipRuntime.share_does` and `free_does`, `EmittedOwnershipLives.any_calls` |
 | `dead_list_conserves`, `drained_releases_each_once` | right, and the compiler does it | [CONCURRENCY-FIBER-LIFETIME] | `fiber_runtime_tests`: 50,000 fibers dropped | WORTH REDOING on the emitted IR of the list that finalizers fill: still owed |
+
+## Match checking generated from Lean
+
+- [ ] `match-search-3/match-search.patch`, on `f8dc2e0d`; its README has nine open steps (where to find it: [left over from v0.52.1](contracts-and-verified-code.md#left-over-from-v0521-verify-unfinished)). Run two programs on the last release and log what fails: `a.osp` passes `--check` and doesn't build, `b.osp` is a complete match that is refused. `c.osp` shows a fault of the patch itself.

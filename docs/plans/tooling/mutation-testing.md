@@ -49,3 +49,4 @@ MutantKit's [research page](https://github.com/Nimblesite/mutantkit/blob/main/do
 - [ ] How to keep a run short enough for CI: only changed code, only the tests and proofs that reach it.
 - [ ] Whether to take over the changes that Mutate.lean makes. [lean-audit](https://github.com/Futlas/lean-audit) changes the statement and never the code, and flagged one of our proofs.
 - [ ] Move the table above to MutantKit's research page once the proof runner is agreed there.
+- [ ] **Scores** [MUTATION-SCORE]: no project has one, and CI doesn't notice a missing or lower one. Start with `json`, `prop`, `testing`, `jinja2` and `bounded`.

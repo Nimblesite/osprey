@@ -2,7 +2,7 @@
 
 **Status: specified, nothing built. Lowest priority ([backlog map](../README.md#parked)).** The [spec](../../specs/language/0060-GancemaxxFlavorSyntax.md) says what the flavor does. No compiler work starts without the user's go-ahead. "Gancemaxx" is a codename.
 
-**Open issues:** none. [#916](https://github.com/Nimblesite/osprey/issues/916), which it waited for, is fixed on `feat/overwatch-and-proof-kernel`.
+**Open issues:** none.
 
 ## Who it is for
 
@@ -44,7 +44,6 @@ None of this is a proof, and all of it is about hand-written ML, not about a fro
 
 - [ ] G0.1 The user's go-ahead.
 - [ ] G0.2 [Effect functions](../safety/algebraic-effects-and-structured-concurrency.md) ([EFFECTS-FN](../../specs/language/0017-AlgebraicEffects.md#effect-functions-effects-fn)) and [implicit effects](../../specs/language/0017-AlgebraicEffects.md#implicit-effects-effects-implicit). Every `⚡` and `🎭` lowers to one of them. An operation declared nowhere takes its effect name from the operation, so [EFFECTS-IMPLICIT] has to allow the two to be the same.
-- [x] G0.3 [#916](https://github.com/Nimblesite/osprey/issues/916): another name for a builtin, [fixed on its own](../README.md#3-builtins-under-another-name) (`4ed878c1`). `📢` and [FLAVOR-GANCE-EMOJI-NAME] need it.
 - [ ] G0.4 A clock builtin for the shop's `clockText`, which [EFFECTS-FN] uses in its example too.
 - [ ] G0.5 A wider cold-read test: models from several vendors, several runs each, programs whose names give nothing away, and every form the first test left out. Change the marks and rules that models misread, `✅` first if it is one of them.
 - [ ] G0.6 Tokens for gancemaxx against ML on the same programs, in several vendors' tokenizers. Fewer words and symbols need not mean fewer tokens: one emoji can cost several.

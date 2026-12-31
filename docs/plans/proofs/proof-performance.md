@@ -6,6 +6,14 @@
 **Status:** Plan only (not yet implemented).
 **Contracts:** [spec 0055](../../specs/language/0055-ProofKernelAndLeanBridge.md) · [IR-LEAN](../../specs/tooling/IrToLean.md) · [PROOF-GUARD-RATCHET](../../specs/tooling/ProofGuard.md#scores-proof-guard-scores) · [CI reliability](../delivery/ci-reliability.md).
 
+## Next, measured on v0.52.1
+
+The proof jobs took 367 runner minutes, the slowest 30.8. Every step keeps each theorem and each planted break.
+
+- [ ] The deadline steps of Linux and Windows replay 212 `kernel_rfl`s in 773 s: need fewer.
+- [ ] Share one build of `LlvmSubset`, `ir_lean` and the batch checker between the jobs.
+- [ ] Split every part over 15 minutes, and reuse the compiled twins.
+
 ## Goal
 
 Cut emitted-IR and proof-kernel CI critical-path wall time from **22+ min to ≤5 min** and cut total proof GitHub Actions runner-minutes by **≥70%**, while keeping **100%** of kernel soundness guarantees, all three checker backends (`gc`, `arc`, `wasm32`), all LLVM IR mutation rejections, and the `[PROOF-GUARD-RATCHET]` floor intact (zero weakened checks, zero raised timeouts).
