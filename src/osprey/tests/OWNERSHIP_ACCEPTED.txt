@@ -73,6 +73,7 @@ regressions/basics/binding_order.test.osp
 regressions/basics/binding_order.test.ospml
 regressions/basics/blocks/use_binding.test.osp
 regressions/basics/blocks/use_binding.test.ospml
+regressions/basics/comments_between_tokens.test.osp
 regressions/basics/cursor/codepoint_roundtrip.test.osp
 regressions/basics/cursor/codepoint_roundtrip.test.ospml
 regressions/basics/cursor/kv_parser.test.osp
@@ -128,6 +129,7 @@ regressions/basics/pattern_matching/generic_record_arms.test.osp
 regressions/basics/pattern_matching/generic_record_arms.test.ospml
 regressions/basics/pattern_matching/mixed_record_arms.test.osp
 regressions/basics/pattern_matching/mixed_record_arms.test.ospml
+regressions/basics/pattern_matching/signed_arms.test.osp
 regressions/basics/processes/async_process_management.test.osp
 regressions/basics/processes/async_process_management.test.ospml
 regressions/basics/processes/callback_stdout_demo.test.osp
@@ -196,5 +198,3 @@ regressions/ownership/list_prepend_chunks.test.osp
 regressions/ownership/param_shadows_generic_fn.test.osp
 regressions/ownership/single_owner.test.osp
 regressions/ownership/union_rebuild.test.osp
-src/osprey/tests/regressions/basics/comments_between_tokens.test.osp
-src/osprey/tests/regressions/basics/pattern_matching/signed_arms.test.osp
