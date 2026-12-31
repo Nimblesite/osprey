@@ -57,12 +57,17 @@ def successor(ts, i):
         return Ir.fail(ts, i, "a block name")
 
 
-def successors(ts, i):
-    """``successor-list ::= `[` successor (`,` successor)* `]```, or none."""
-    if Ir.is_punct(ts, i, "["):
-        return AttrParser.items(ts, wrapAdd(i, 1), "]", successor, [])
+def optional_items(ts, i, open_tok, close_tok, parse_item):
+    """An optional delimited list `open_tok item (`,` item)* close_tok`, or empty."""
+    if Ir.is_punct(ts, i, open_tok):
+        return AttrParser.items(ts, wrapAdd(i, 1), close_tok, parse_item, [])
     else:
         return Ir.done([], i)
+
+
+def successors(ts, i):
+    """``successor-list ::= `[` successor (`,` successor)* `]```, or none."""
+    return optional_items(ts, i, "[", "]", successor)
 
 
 def properties(ts, i):
@@ -75,10 +80,7 @@ def properties(ts, i):
 
 def region_list(ts, i):
     """``region-list ::= `(` region (`,` region)* `)```, or none."""
-    if Ir.is_punct(ts, i, "("):
-        return AttrParser.items(ts, wrapAdd(i, 1), ")", parse_region, [])
-    else:
-        return Ir.done([], i)
+    return optional_items(ts, i, "(", ")", parse_region)
 
 
 def attributes(ts, i):
@@ -190,10 +192,7 @@ def block_arg(ts, i):
 
 def block_args(ts, i):
     """``block-arg-list ::= `(` ssa-id-and-type-list? `)```, or none."""
-    if Ir.is_punct(ts, i, "("):
-        return AttrParser.items(ts, wrapAdd(i, 1), ")", block_arg, [])
-    else:
-        return Ir.done([], i)
+    return optional_items(ts, i, "(", ")", block_arg)
 
 
 def labelled_block(ts, i):

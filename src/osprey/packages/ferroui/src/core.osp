@@ -30,33 +30,33 @@ fn failure() = match toInt(ferro_last_error_code()) == 0 {
 
 // The result of a read after `ferro_clear_error`: the value, or the failure the read recorded.
 fn readResult<T>(value: T) =
-    if toInt(ferro_last_error_code()) == 0 { Success { value: value } } else { Error { message: "${ferro_last_error()}" } }
+if toInt(ferro_last_error_code()) == 0 { Success { value: value } } else { Error { message: "${ferro_last_error()}" } }
 
 // Compares the library with the bindings: the ABI version, the fingerprint of the API model
 // whose IDs the bindings call it with, and the selection a library built for one application has.
 fn checkApi() =
-    if toInt(ferro_abi_version()) != abiVersion() {
-        Error { message: "the library implements ABI version ${ferro_abi_version()}; the bindings need ${abiVersion()}" }
+if toInt(ferro_abi_version()) != abiVersion() {
+    Error { message: "the library implements ABI version ${ferro_abi_version()}; the bindings need ${abiVersion()}" }
+} else {
+    if ferro_api_fingerprint() != apiFingerprint() {
+        Error { message: "the library was built from another API model (fingerprint ${ferro_api_fingerprint()}, the bindings ${apiFingerprint()}): generate the bindings again" }
     } else {
-        if ferro_api_fingerprint() != apiFingerprint() {
-            Error { message: "the library was built from another API model (fingerprint ${ferro_api_fingerprint()}, the bindings ${apiFingerprint()}): generate the bindings again" }
-        } else {
-            checkSelection(ferro_selection_fingerprint())
-        }
+        checkSelection(ferro_selection_fingerprint())
     }
+}
 
 // A library built for one application (scripts/capi/app_library.py) has the classes and calls of
 // its manifest: it serves the bindings of the same manifest. A library of every class returns 0.
 fn checkSelection(library) =
-    if library == 0 {
-        Success { value: "ok" }
+if library == 0 {
+    Success { value: "ok" }
+} else {
+    if library != selectionFingerprint() {
+        Error { message: "the library was built for another selection (fingerprint ${library}, the bindings ${selectionFingerprint()}): build it from the manifest of these bindings" }
     } else {
-        if library != selectionFingerprint() {
-            Error { message: "the library was built for another selection (fingerprint ${library}, the bindings ${selectionFingerprint()}): build it from the manifest of these bindings" }
-        } else {
-            Success { value: "ok" }
-        }
+        Success { value: "ok" }
     }
+}
 
 // Prints a failure, if there is one, with what was being done.
 fn report(what, result) = match result {
@@ -121,35 +121,17 @@ fn run(registered) = match checkApi() {
 // Creates the signal table (once per process; later calls keep the first capacity).
 fn signalsInit(capacity) = toInt(ferro_signals_init(capacity: capacity))
 
-fn signalText(text) = {
-    let signal = ferro_signal_new(kind: toInt32(5))
-    let _ = ferro_signal_set_str(slot: signal, text: text, length: -1)
+fn signalWith(kind, write) = {
+    let signal = ferro_signal_new(kind: toInt32(kind))
+    let _ = write(signal)
     signal
 }
 
-fn signalNumber(value) = {
-    let signal = ferro_signal_new(kind: toInt32(2))
-    let _ = ferro_signal_set_f64(slot: signal, value: value)
-    signal
-}
-
-fn signalInteger(value) = {
-    let signal = ferro_signal_new(kind: toInt32(1))
-    let _ = ferro_signal_set_i64(slot: signal, value: value)
-    signal
-}
-
-fn signalBool(value) = {
-    let signal = ferro_signal_new(kind: toInt32(3))
-    let _ = ferro_signal_set_bool(slot: signal, value: value)
-    signal
-}
-
-fn signalHandle(value) = {
-    let signal = ferro_signal_new(kind: toInt32(4))
-    let _ = ferro_signal_set_handle(slot: signal, value: value)
-    signal
-}
+fn signalText(text) = signalWith(5, fn(signal) => ferro_signal_set_str(slot: signal, text: text, length: -1))
+fn signalNumber(value) = signalWith(2, fn(signal) => ferro_signal_set_f64(slot: signal, value: value))
+fn signalInteger(value) = signalWith(1, fn(signal) => ferro_signal_set_i64(slot: signal, value: value))
+fn signalBool(value) = signalWith(3, fn(signal) => ferro_signal_set_bool(slot: signal, value: value))
+fn signalHandle(value) = signalWith(4, fn(signal) => ferro_signal_set_handle(slot: signal, value: value))
 
 // Writes a signal; the bound properties follow at the next apply.
 fn signalSetText(signal, text) = {
@@ -221,13 +203,13 @@ fn controlClass(name, base) = ferro_class_register(name: name, length: -1, base:
 
 // Registers a number property of a control class (`flags`: `affectsRender()`, ...): its ID.
 fn numberProperty(classId, name, defaultValue, flags) =
-    ferro_property_register(owner: classId, name: name, length: -1, kind: toInt32(2), defaultNumber: defaultValue,
-        defaultText: "", flags: flags)
+ferro_property_register(owner: classId, name: name, length: -1, kind: toInt32(2), defaultNumber: defaultValue,
+    defaultText: "", flags: flags)
 
 // Registers a text property of a control class: its ID.
 fn textProperty(classId, name, defaultValue, flags) =
-    ferro_property_register(owner: classId, name: name, length: -1, kind: toInt32(5), defaultNumber: 0.0,
-        defaultText: defaultValue, flags: flags)
+ferro_property_register(owner: classId, name: name, length: -1, kind: toInt32(5), defaultNumber: 0.0,
+    defaultText: defaultValue, flags: flags)
 
 // The size a measure or arrange callback gives back.
 fn layoutResult(width, height) = ferro_layout_result(width: width, height: height)

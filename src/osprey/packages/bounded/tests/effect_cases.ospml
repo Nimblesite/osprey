@@ -55,12 +55,10 @@ module EffectCases
     "    export shadow q = mapList ([999], \\q => scale (q, 1))"
     ]
 
+    rateLines body = listConcat ([boundedMarker, demoNamespace, "", "module Rate"], body)
+
     (** Arms that answer through `resume`. *)
-    export resumed () = [
-    boundedMarker,
-    demoNamespace,
-    "",
-    "module Rate",
+    export resumed () = rateLines [
     "    effect Till",
     tillResult,
     "        control once take : int => int",
@@ -103,11 +101,7 @@ module EffectCases
     ]
 
     (** Contract lines the checker cannot attach or hold. *)
-    export stray () = [
-    boundedMarker,
-    demoNamespace,
-    "",
-    "module Rate",
+    export stray () = rateLines [
     "    // @requires n in 0..1",
     "    export one n = n",
     "",
@@ -118,11 +112,7 @@ module EffectCases
     ]
 
     (** Arms that bind their parameter's name again before they resume with it. *)
-    export shadowed () = [
-    boundedMarker,
-    demoNamespace,
-    "",
-    "module Rate",
+    export shadowed () = rateLines [
     "    effect Dial",
     "        // @requires level in 0..10",
     tillResult,
@@ -177,11 +167,7 @@ module EffectCases
     (** Arms whose `resume` sits in the body of a nested handler: `try (...) ?:`
         lowers to one, and its body still answers the outer performer (#851).
         The nested handler's own arms resume somebody else. *)
-    export wrapped () = [
-    boundedMarker,
-    demoNamespace,
-    "",
-    "module Rate",
+    export wrapped () = rateLines [
     "    effect Dial",
     tillResult,
     "        control once turn : int => int",

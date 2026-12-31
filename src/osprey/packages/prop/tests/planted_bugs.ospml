@@ -27,17 +27,6 @@ module PlantedBugs
 
     fastCfg () = Prop::Config(trials = 300, seed = 7, streamBytes = 256, shrinkBudget = 300, budgetMs = 0)
 
-    hasNulLoop (s, idx, len) = match idx >= len
-        true => false
-        false => match byteAt (s, idx)
-            Success 0 => true
-            Success _ => match checkedAdd (idx, 1)
-                Success nextIdx => hasNulLoop (s, nextIdx, len)
-                Error _ => false
-            Error _ => false
-
-    hasNul s = hasNulLoop (s, 0, byteLength s)
-
     cStrLenLoop (s, idx, len) = match idx >= len
         true => len
         false => match byteAt (s, idx)
@@ -46,6 +35,8 @@ module PlantedBugs
                 Success nextIdx => cStrLenLoop (s, nextIdx, len)
                 Error _ => idx
             Error _ => idx
+
+    export hasNul s = cStrLenLoop (s, 0, byteLength s) < byteLength s
 
     cStrPrefix s = substring (s, 0, cStrLenLoop (s, 0, byteLength s)) ?: ""
 
