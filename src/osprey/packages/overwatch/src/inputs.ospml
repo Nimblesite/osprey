@@ -322,9 +322,7 @@ module Inputs
 
     rangeValues (ctx, from, to) =
         f = ctx.file
-        first = match Source::sym (f, from) == "&"
-            true => satAdd (from, 1)
-            false => from
+        first = Source::skipMark (f, from, "&")
         open = Tables::tableIn (f, from, to)
         match Source::isLiteral (f, first)
             true => literal (f, first)

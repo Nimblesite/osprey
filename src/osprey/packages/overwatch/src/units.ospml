@@ -241,9 +241,7 @@ module Units
             false => typedValue (f, Source::past (f, i), satAdd (steps, 1))
 
     functionValue (f, i, name, v) =
-        start = match Source::sym (f, v) == "async"
-            true => satAdd (v, 1)
-            false => v
+        start = Source::skipMark (f, v, "async")
         match Source::sym (f, start) == "function"
             true => namelessHead (f, i, name, start)
             false =>

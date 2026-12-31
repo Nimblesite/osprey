@@ -100,9 +100,7 @@ module Flows
                 true => Hop(at = at, open = open, from = from, to = Source::past (f, open), goes = true)
                 false => grows (from, satAdd (at, 1))
 
-    skipColons (f, i) = match Source::sym (f, i) == "::"
-        true => satAdd (i, 1)
-        false => i
+    skipColons (f, i) = Source::skipMark (f, i, "::")
 
     // Last name of `A.b.c` or `A::b`, which starts at `i`.
     pathEnd (f, i) = match listContains ([".", "::"], Source::sym (f, satAdd (i, 1))) && Source::isWord (f, satAdd (i, 2))

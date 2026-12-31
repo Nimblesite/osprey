@@ -125,11 +125,14 @@ module Classify
     (** True when a scan does not enter the folder `relDir`. *)
     export isIgnoredDir (relDir, ignoreGlobs) = isIgnoredPath ("${relDir}/x", ignoreGlobs)
 
+    (** Removes `suffix` from the end of `text` when present. *)
+    export stripSuffix (text, suffix) = match endsWith (text, suffix)
+        true => take (text, satSub (length text, length suffix))
+        false => text
+
     (** The last name in a path. *)
     export lastSegment p =
-        trimmed = match endsWith (p, "/")
-            true => take (p, satSub (length p, 1))
-            false => p
+        trimmed = stripSuffix (p, "/")
         foldList (split (trimmed, "/") ?: [trimmed], trimmed, \(_, seg) => seg)
 
     (** The folder a path is in, or `""` for a path without one. *)

@@ -134,9 +134,7 @@ module Provider
     pathIn url =
         afterScheme = drop (url, satAdd (indexOf (url, "://") ?: -3, 3))
         path = drop (afterScheme, indexOf (afterScheme, "/") ?: byteLength afterScheme)
-        match endsWith (path, "/")
-            true => take (path, satSub (byteLength path, 1))
-            false => path
+        Classify::stripSuffix (path, "/")
 
     keyHeader (provider, secret) = match isEmpty secret
         true => ""

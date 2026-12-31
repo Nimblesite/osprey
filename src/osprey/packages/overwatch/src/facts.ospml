@@ -185,9 +185,7 @@ module Facts
             true => dir
             false => Classify::within (dir, withoutExtension (Classify::lastSegment path))
 
-    withoutExtension name = match endsWith (name, ".rs")
-        true => take (name, satSub (length name, 3))
-        false => name
+    withoutExtension name = Classify::stripSuffix (name, ".rs")
 
     (** True when the file at `path` is one of the modules in `declared`, or
         lies in the folder of one. *)

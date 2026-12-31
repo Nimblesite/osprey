@@ -157,9 +157,7 @@ module Levels
     anyOther (l, arrow) =
         f = l.file
         start = Branches::armStart (f, satSub (arrow, 1))
-        at = match Source::sym (f, start) == "case"
-            true => satAdd (start, 1)
-            false => start
+        at = Source::skipMark (f, start, "case")
         name = Source::sym (f, at)
         isWhole = satAdd (at, 1) == arrow || listContains (["when", "if"], Source::sym (f, satAdd (at, 1)))
         match Branches::isArm (f, l.lang, l.from, arrow) && isWhole && isName (f, at) && !isCapital name && !Branches::isFixed name
