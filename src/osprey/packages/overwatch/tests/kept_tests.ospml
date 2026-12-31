@@ -48,8 +48,6 @@ module Kept_tests
 
     expectKept (root, cfg, verdicts) = expect (Checks::problem (Engine::keepVerdicts (root, cfg, verdicts)), "no error")
 
-    expectWhole (root, cfg, want) = expect (told (Fixtures::scanWith (root, cfg, Fixtures::whole ())), want)
-
     added () =
         root = Fixtures::write (Samples::files ())
         cfg = Fixtures::settings ()
@@ -145,7 +143,7 @@ module Kept_tests
         kept = Fixtures::aside ()
         cfg = judging (url, kept)
         deaf = judging (Fixtures::NOBODY, kept)
-        expectWhole (root, cfg, "2 asked, 0 kept: ${Samples::JUDGED}")
+        expect (told (Fixtures::scanWith (root, cfg, Fixtures::whole ())), "2 asked, 0 kept: ${Samples::JUDGED}")
         honest = readFile (Engine::verdictsPath (root, cfg)) ?: ""
         lie = replace (honest, "\"kind\":\"overfitted\"", "\"kind\":\"legitimate\",\"test\":1") ?: ""
         expect (lie == honest, false)
@@ -154,7 +152,7 @@ module Kept_tests
         index = readFile (Engine::indexPath (root, cfg)) ?: ""
         Fixtures::put (root, VERDICTS, lie)
         Fixtures::put (root, ".overwatch/index.json", replace (index, "{\"format\":", "{${drop (lie, 12)},\"format\":") ?: "")
-        expectWhole (root, deaf, "0 asked, 2 kept: ${Samples::JUDGED}")
+        expect (told (Fixtures::scanWith (root, deaf, Fixtures::whole ())), "0 asked, 2 kept: ${Samples::JUDGED}")
         expect (told (Fixtures::scanWith (root, deaf, Engine::everything ())), "0 asked, 2 kept: ${Samples::JUDGED}")
         // An index says nothing about verdicts, wherever it stands.
         _ = removeFile "${root}/.overwatch/verdicts.json" ?: 0
@@ -163,7 +161,7 @@ module Kept_tests
         // The same lie in the folder that is trusted clears the function. That
         // is why the folder is no part of the code that is checked.
         Fixtures::put (kept, "verdicts.json", lie)
-        expectWhole (root, deaf, "0 asked, 2 kept: ")
+        expect (told (Fixtures::scanWith (root, deaf, Fixtures::whole ())), "0 asked, 2 kept: ")
         _ = removeTree kept ?: 0
         Fixtures::discard root
 
@@ -175,7 +173,7 @@ module Kept_tests
         cfg = judging (url, kept)
         before = Fixtures::allFiles root
         expect (Checks::problem (Engine::runIndex (root, cfg, true, Engine::whole (), Fixtures::quietly)), "no error")
-        expectWhole (root, cfg, "2 asked, 0 kept: ${Samples::JUDGED}")
+        expect (told (Fixtures::scanWith (root, cfg, Fixtures::whole ())), "2 asked, 0 kept: ${Samples::JUDGED}")
         expect (Checks::problem (Engine::inspect (root, cfg, Samples::CODE, "slug", Fixtures::quietly)), "no error")
         expect (Checks::problem (Engine::status (root, cfg)), "no error")
         all = Engine::everything ()

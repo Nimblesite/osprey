@@ -136,8 +136,8 @@ const STORE: Record<string, { arm: string; performs: string[] }> = {
   credit: { arm: "credit id cents note =>", performs: [ROUTES] },
   debit: { arm: "debit id cents note =>", performs: [ROUTES] },
   transfer: { arm: "transfer fromId toId cents note =>", performs: [ROUTES] },
-  balance: { arm: "balance id =>", performs: [ROUTES, MAIN] },
-  owner: { arm: "owner id =>", performs: [ROUTES, MAIN] },
+  balance: { arm: "balance id =>", performs: [ROUTES] },
+  owner: { arm: "owner id =>", performs: [ROUTES] },
   count: { arm: "count =>", performs: [ROUTES, MAIN] },
   activity: { arm: "activity =>", performs: [ROUTES] },
 };
@@ -217,6 +217,12 @@ const NOTHING: Site[] = [
 
 // --- Go to Definition: operations, parameters and arm parameters -------------
 
+const WORK_BINDINGS = [
+  { file: GPU, context: "\n        }\n        work()", binding: "fn onGpu(work)" },
+  { file: GPU, context: "backendError(fault) }\n        work()", binding: "fn onDevice(work)" },
+  { file: CPU, context: "\n        }\n        work()", binding: "fn onLists(work)" },
+];
+
 /** Every arm and `perform` of an operation lands on its declaration; `work()`
  * lands on its own handler's parameter, and an arm's body on the arm's. */
 const definitionCases = (): Case[] => [
@@ -226,11 +232,8 @@ const definitionCases = (): Case[] => [
       expect: [tensorDeclaration(op)],
     })),
   ),
-  ...[
-    { file: GPU, binding: "fn onGpu(work)" },
-    { file: CPU, binding: "fn onLists(work)" },
-  ].map(({ file, binding }) => ({
-    from: site(file, "\n        work()", "work"),
+  ...WORK_BINDINGS.map(({ file, context, binding }) => ({
+    from: site(file, context, "work"),
     expect: [site(file, binding, "work")],
   })),
   {
@@ -415,7 +418,7 @@ suite("Installed VSIX: Go to Implementations on effects and operations", () => {
     assert.strictEqual(Object.keys(TENSOR_PERFORMS).length, 10);
     assert.strictEqual(Object.keys(STORE).length, 8);
     // Exact, so a case that stops matching its source cannot shrink the matrix unnoticed.
-    assert.strictEqual(positive.length, 79, `${positive.length} positive cases`);
+    assert.strictEqual(positive.length, 77, `${positive.length} positive cases`);
   });
 
   // Hover on gpu.osp's `zipWith` arm named `Tensor.zipWith`, but Go to

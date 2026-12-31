@@ -26,7 +26,6 @@ module ConversionTests
     c name = Const name []
     binder (name, ty) = Binder(name = name, ty = ty)
     lamN body = Terms::lam ("x", c "N", body)
-    nestedSame (d1, t1, d2, t2) = Reduce::defeq (Environment::empty (), nested (d1, t1), nested (d2, t2))
 
     (** `P` is `Prop`, while `F h1` and `F h2` differ only in which proof of
         `P` they take. *)
@@ -74,11 +73,11 @@ module ConversionTests
     // Both answers come after one comparison per level; trying each argument again on the way out took 2^60 steps.
     deepRefusal () =
         test ("terms nested 60 deep are compared once per level, whichever way the answer goes", \() => expectAll
-        [ !nestedSame (60, c "a", 60, c "b")
-        , nestedSame (60, c "a", 60, c "a")
-        , !nestedSame (60, c "a", 59, c "a")
-        , nestedSame (60, redex (), 60, c "a")
-        , !nestedSame (60, redex (), 60, c "b") ])
+        [ Reduce::defeq (Environment::empty (), nested (60, c "a"), nested (60, c "b")) == false
+        , Reduce::defeq (Environment::empty (), nested (60, c "a"), nested (60, c "a"))
+        , Reduce::defeq (Environment::empty (), nested (60, c "a"), nested (59, c "a")) == false
+        , Reduce::defeq (Environment::empty (), nested (60, redex ()), nested (60, c "a"))
+        , Reduce::defeq (Environment::empty (), nested (60, redex ()), nested (60, c "b")) == false ])
 
     (** Lean's η: a function equals the lambda that applies it, written on
         either side, and a lambda that does anything else equals neither. *)

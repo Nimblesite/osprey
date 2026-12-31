@@ -78,7 +78,7 @@ module Protocol
     // A contract word in a doc or block comment is read by nothing, so it is refused where it stands (#850).
     dressedCases (where) =
         test ("refuses a contract line in a doc or block comment, in every flavor that has one", \() =>
-            forEachList (Mistakes::dressedMl (), \comment => expect (askMlBound (where, comment), rejected [contractIn (5, 4, Mistakes::dressed ("//", rateBoundWritten))]))
+            forEachList (Mistakes::dressedMl (), \comment => expect (ask (where, mlBoundSource comment), rejected [contractIn (5, 4, Mistakes::dressed ("//", rateBoundWritten))]))
             forEachList (Mistakes::dressedScript (), \comment => expect (askTs (where, [comment], "150"), rejected [contractIn (2, 0, Mistakes::dressed ("//", rateBoundWritten))]))
             expect (askOsp (where, ["/// @bound p in 0..100"], "150"), rejected [contractIn (2, 0, Mistakes::dressed ("//", rateBoundWritten))])
             expect (askPy (where, ["## @bound p in 0..100"], "150"), rejected [contractIn (5, 0, Mistakes::dressed ("#", rateBoundWritten))]))
@@ -95,26 +95,32 @@ module Protocol
         expect (askPy (where, ["# " + mistake.line], "150"), rejected [contractIn (5, 0, mistake.reason)])
         expect (askTs (where, ["// " + mistake.line], "150"), rejected [contractIn (2, 0, mistake.reason)])
         expect (askOsp (where, ["// " + mistake.line], "150"), rejected [contractIn (2, 0, mistake.reason)])
-        expect (askMlBound (where, "// " + mistake.line), rejected [contractIn (5, 4, mistake.reason)]))
+        expect (ask (where, mlBoundSource ("// " + mistake.line)), rejected [contractIn (5, 4, mistake.reason)]))
 
     unmarkedEverywhere (where, text) =
         reason = Mistakes::unmarkedText ("//", text)
         expect (askPy (where, ["# " + text], "150"), rejected [contractIn (5, 0, Mistakes::unmarkedText ("#", text))])
         expect (askTs (where, ["/** " + text + " */"], "150"), rejected [contractIn (2, 0, reason)])
         expect (askOsp (where, ["// " + text], "150"), rejected [contractIn (2, 0, reason)])
-        expect (askMlBound (where, "// " + text), rejected [contractIn (5, 4, reason)])
+        expect (ask (where, mlBoundSource ("// " + text)), rejected [contractIn (5, 4, reason)])
 
     keptEverywhere (where, text) =
         expect (askPy (where, ["# " + text], "150"), acceptedAs ("python", source (pythonLines ("# osprey: types=hm", ["# " + text], "150")), []))
         expect (askOsp (where, ["// " + text], "150"), acceptedAs ("default", source (defaultLines (erasedMarker, ["// " + text], "150")), []))
 
-    askPy (where, bound, argument) = askAs (where, "rate.py", "python", source (pythonLines (pythonMarker (), bound, argument)))
+    askPy (where, bound, argument) =
+        text = source (pythonLines (pythonMarker (), bound, argument))
+        askText (where, encoded (requestAs (where, "rate.py", "python", text, astIn (where, "rate.py", text), [])))
 
-    askTs (where, bound, argument) = askAs (where, "rate.ts", "typescript", source (scriptLines (boundedMarker, bound, argument)))
+    askTs (where, bound, argument) =
+        text = source (scriptLines (boundedMarker, bound, argument))
+        askText (where, encoded (requestAs (where, "rate.ts", "typescript", text, astIn (where, "rate.ts", text), [])))
 
-    askOsp (where, bound, argument) = askAs (where, "rate.osp", "default", source (defaultLines (boundedMarker, bound, argument)))
+    askOsp (where, bound, argument) =
+        text = source (defaultLines (boundedMarker, bound, argument))
+        askText (where, encoded (requestAs (where, "rate.osp", "default", text, astIn (where, "rate.osp", text), [])))
 
-    askMlBound (where, line) = ask (where, source (boundedHeader + ["    " + line, scaleExport ()]))
+    mlBoundSource line = source (boundedHeader + ["    " + line, scaleExport ()])
 
     contractIn (line, column, message) = Expected(code = "contract", line = line, column = column, message = message)
 

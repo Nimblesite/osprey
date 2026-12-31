@@ -36,8 +36,6 @@ module ExportMutationTests
 
     expectNamed (text, name, want) = expect (named (text, name), want)
 
-    expectMismatch (text, name, statement, found) = expect (mismatch (text, name, statement, found), statementMismatch)
-
     (** Runs the mutated-export cases; the testing built-ins report the TAP lines. *)
     export run () =
         test ("the real Nat.add_comm export with a corrupted proof is a type mismatch", \() => expect (Shapes::kindOf (named (Fixtures::natAddCommBad (), "Nat.add_comm")), mismatched))
@@ -48,19 +46,19 @@ module ExportMutationTests
 
         test ("control: the theorem over Type instead of Prop still checks", \() => expectVerdict (overType (), "checked"))
 
-        test ("the proof returning the proposition instead of the hypothesis is a type mismatch", \() => expectMismatch (edit ("\"body\":1,\"name\":15", "\"body\":2,\"name\":15"), "id_imp", idType (), Terms::pi ("p", prop (), Terms::pi ("h", BVar 0, prop ()))))
+        test ("the proof returning the proposition instead of the hypothesis is a type mismatch", \() => expect (mismatch (edit ("\"body\":1,\"name\":15", "\"body\":2,\"name\":15"), "id_imp", idType (), Terms::pi ("p", prop (), Terms::pi ("h", BVar 0, prop ()))), statementMismatch))
 
-        test ("the outer binder typed by an unbound variable is rejected", \() => expect (outerBinderViews (), "unbound variable #0 | a type"))
+        test ("the outer binder typed by an unbound variable is rejected", \() => expect (Shapes::views [verdict (edit ("\"body\":5,\"name\":14,\"type\":0", "\"body\":5,\"name\":14,\"type\":1")), Shapes::statementKind (edit ("\"body\":5,\"name\":14,\"type\":0", "\"body\":5,\"name\":14,\"type\":1"), "id_imp")], "unbound variable #0 | a type"))
 
-        test ("the statement replaced by Prop makes the proof a mismatch", \() => expectMismatch (restated ("0", "6"), "id_imp", prop (), idType ()))
+        test ("the statement replaced by Prop makes the proof a mismatch", \() => expect (mismatch (restated ("0", "6"), "id_imp", prop (), idType ()), statementMismatch))
 
-        test ("an open statement is rejected before the proof is looked at", \() => expect (openStatementViews (), "unbound variable #0 | equal"))
+        test ("an open statement is rejected before the proof is looked at", \() => expect (Shapes::views [verdict (restated ("3", "6")), Shapes::shapeOf (Shapes::statementOf (restated ("3", "6"), "id_imp"), Terms::pi ("a", BVar 0, BVar 1))], "unbound variable #0 | equal"))
 
         test ("the inner lambda alone as the proof is open", \() => expectVerdict (restated ("4", "5"), "unbound variable #0"))
 
-        test ("the statement offered as its own proof is a mismatch", \() => expectMismatch (restated ("4", "4"), "id_imp", idType (), prop ()))
+        test ("the statement offered as its own proof is a mismatch", \() => expect (mismatch (restated ("4", "4"), "id_imp", idType (), prop ()), statementMismatch))
 
-        test ("a weaker statement than the proof proves is a mismatch", \() => expectMismatch (edit ("\"body\":3,\"name\":2,\"type\":0", "\"body\":1,\"name\":2,\"type\":0"), "id_imp", Terms::pi ("p", prop (), BVar 0), idType ()))
+        test ("a weaker statement than the proof proves is a mismatch", \() => expect (mismatch (edit ("\"body\":3,\"name\":2,\"type\":0", "\"body\":1,\"name\":2,\"type\":0"), "id_imp", Terms::pi ("p", prop (), BVar 0), idType ()), statementMismatch))
 
         test ("a statement whose body is a proof, not a type, is rejected as not a type", \() => expect (notAType (edit ("\"body\":2,\"name\":7,\"type\":1", "\"body\":1,\"name\":7,\"type\":1")), "not a type | not a type | equal | equal"))
 
@@ -98,7 +96,7 @@ module ExportMutationTests
 
         test ("a theorem whose statement needs a definition to unfold checks", \() => expectNamed (throughDefinition (1), "t", "checked"))
 
-        test ("the same theorem with the wrong proof is rejected after the unfold", \() => expectMismatch (throughDefinition (6), "t", Terms::pi ("p", prop (), Terms::pi ("h", idP (), BVar 1)), Terms::pi ("p", prop (), Terms::pi ("h", idP (), prop ()))))
+        test ("the same theorem with the wrong proof is rejected after the unfold", \() => expect (mismatch (throughDefinition (6), "t", Terms::pi ("p", prop (), Terms::pi ("h", idP (), BVar 1)), Terms::pi ("p", prop (), Terms::pi ("h", idP (), prop ()))), statementMismatch))
 
         test ("the same theorem without its definition names the missing constant", \() => expectNamed (swapped (throughDefinition (1), definitionLine () + "\n", ""), "t", "unknown constant `idP`"))
 
@@ -120,14 +118,6 @@ module ExportMutationTests
         test ("the anonymous name is refused as a universe parameter, where it would pass for zero", \() => expectNamed (anonymousUniverse (), "boom", "line 128: a universe parameter needs a name"))
 
         test ("the anonymous name is refused in a declaration's universe parameters", \() => expectNamed (swapped (Fixtures::forgedUniverse (), "\"levelParams\":[1001,1002,1003]", "\"levelParams\":[0,1002,1003]"), "boom", "line 139: a universe parameter needs a name"))
-
-    outerBinderViews () =
-        bad = edit ("\"body\":5,\"name\":14,\"type\":0", "\"body\":5,\"name\":14,\"type\":1")
-        Shapes::views [verdict bad, Shapes::statementKind (bad, "id_imp")]
-
-    openStatementViews () =
-        open = restated ("3", "6")
-        Shapes::views [verdict open, Shapes::shapeOf (Shapes::statementOf (open, "id_imp"), Terms::pi ("a", BVar 0, BVar 1))]
 
     universeNamed name = swapped (Fixtures::forgedUniverse (), "\"str\":\"w\"", "\"str\":\"${name}\"")
 
