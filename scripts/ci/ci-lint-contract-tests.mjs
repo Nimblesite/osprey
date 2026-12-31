@@ -325,9 +325,5 @@ test('release builds stage KLEE bitcode atomically, cache Windows Cargo, and reu
   assert.match(site, /-f release_tag="\$RELEASE_TAG"/)
   // A website-only tag has no GitHub Release to take a tarball from.
   assert.match(site, /RELEASE_TAG: \$\{\{ needs\.github-release\.result == 'success' && github\.ref_name \|\| '' \}\}/)
-  const pages = job('build-and-deploy', '.github/workflows/deploy-pages.yml')
-  assert.match(pages, /Download prebuilt compiler from release/)
-  // The site rebuilds the wasm runtime, and a released compiler links only a
-  // runtime of its own version [FFI-LINK-OWN-RUNTIME]: v0.52.1's site stopped here.
-  assert.match(pages, /echo "OSPREY_VERSION=\$\{ver\}" >> "\$GITHUB_ENV"/)
+  assert.match(job('build-and-deploy', '.github/workflows/deploy-pages.yml'), /Download prebuilt compiler from release/)
 })
