@@ -23,12 +23,7 @@ impl CompilationInput {
         if selected.file_name().and_then(|name| name.to_str()) == Some("osprey.toml")
             && !selected.is_file()
         {
-            return Err(vec![ProjectError {
-                message: "manifest does not exist".to_string(),
-                path: Some(selected.to_path_buf()),
-                line: None,
-                column: None,
-            }]);
+            return Err(vec![missing(selected)]);
         }
         let root = project_root(selected);
         let assembled = load(&root)?;
@@ -40,5 +35,14 @@ impl CompilationInput {
             root.display().to_string(),
             OutputDefault::Project { root, name },
         ))
+    }
+}
+
+fn missing(manifest: &Path) -> ProjectError {
+    ProjectError {
+        message: "manifest does not exist".to_string(),
+        path: Some(manifest.to_path_buf()),
+        line: None,
+        column: None,
     }
 }

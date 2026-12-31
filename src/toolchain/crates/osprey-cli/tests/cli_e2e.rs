@@ -54,6 +54,9 @@ mod refused_memory;
 #[path = "cases/refused_shapes.rs"]
 mod refused_shapes;
 
+#[path = "cases/test_listing.rs"]
+mod test_listing;
+
 #[path = "cases/suite_scratch.rs"]
 mod suite_scratch;
 

@@ -219,6 +219,7 @@ pub fn parse_program_for_advice(source: &str, flavor: Flavor) -> Parsed {
 }
 
 pub use dart::{library::DartLibrary, DartLibraryBatch, EntryHandlers};
+pub use dart::{outline_dart_library_batch, parse_dart_library_batch};
 
 /// How an outline shows the declarations of `program`: for a Clojure file, the
 /// name its author gave each, or `None` for one the compiler made. `None` as a
@@ -232,17 +233,6 @@ pub fn outline_names(program: &Program) -> Option<fn(&str) -> Option<String>> {
 #[must_use]
 pub fn is_bundled_namespace(namespace: &str) -> bool {
     [dart::BUNDLED_NAMESPACE, clojure::BUNDLED_NAMESPACE].contains(&namespace)
-}
-
-/// Lower Dart libraries and return the joined source text for library owners.
-/// `entry_namespace` is the namespace the project gives a source that names
-/// none, so a library can name what such a source declares.
-#[must_use]
-pub fn parse_dart_library_batch(
-    sources: &[(&str, Option<DartLibrary<'_>>)],
-    entry_namespace: Option<&str>,
-) -> DartLibraryBatch {
-    dart::parse_project(sources, entry_namespace)
 }
 
 /// The value of a leading `// osprey: flavor=<name>` marker (`# osprey:

@@ -21,6 +21,7 @@ mod alias_given;
 mod alias_heap;
 mod alias_imports;
 mod alias_items;
+mod alias_kinds;
 mod alias_later;
 mod alias_lazy;
 mod alias_lazy_reads;
@@ -232,11 +233,26 @@ pub struct DartLibraryBatch {
 
 pub use mutable_store::EntryHandlers;
 
-pub(crate) fn parse_project(
+/// Lower Dart libraries and return the joined source text for library owners.
+/// `entry_namespace` is the namespace the project gives a source that names
+/// none, so a library can name what such a source declares.
+#[must_use]
+pub fn parse_dart_library_batch(
     sources: &library_parts::SourceInputs<'_>,
     entry_namespace: Option<&str>,
 ) -> DartLibraryBatch {
     parse_sources(sources, entry_namespace, true)
+}
+
+/// [`parse_dart_library_batch`] for a list of the tests in it, which nobody
+/// runs: which names share a collection ([FLAVOR-DART-COLLECTION-ALIASES]) is
+/// not asked, so the programs are fit for no build ([TESTING-LIST], #1034).
+#[must_use]
+pub fn outline_dart_library_batch(
+    sources: &library_parts::SourceInputs<'_>,
+    entry_namespace: Option<&str>,
+) -> DartLibraryBatch {
+    parse_sources(sources, entry_namespace, false)
 }
 
 /// What a file was lowered to, with the `errors` from before that.

@@ -91,6 +91,12 @@ test that is a function or lambda body, the enclosing declaration's line. A
 call that is a block's trailing value stands on no statement of its own, so it
 takes its lambda body's position, on the call's own line.
 
+Listing answers in the time that parsing takes. It skips the Dart analysis of
+which names share a collection ([FLAVOR-DART-COLLECTION-ALIASES]), so a program
+that only this analysis refuses still lists its tests. Every check, build and
+run still makes the analysis (#1034). An editor gives a listing 30 seconds, then
+ends it with every process it started, and shows the error on the suite.
+
 A project suite (`osprey <dir|manifest> --list-tests`,
 `[TESTING-PROJECT-SUITE]`) lists its whole program, which is its sources
 flattened into one line space; each entry then also carries `file`, the

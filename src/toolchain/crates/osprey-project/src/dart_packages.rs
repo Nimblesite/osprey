@@ -6,7 +6,7 @@ use serde_json::Value;
 use url::Url;
 
 use crate::{discipline, paths, ProjectConfig, ProjectError, SourceFile};
-use osprey_syntax::Flavor;
+use osprey_syntax::{DartLibraryBatch, Flavor};
 
 type Roots = Vec<(PathBuf, String)>;
 
@@ -105,75 +105,114 @@ pub(crate) fn identity<'a>(roots: &'a Roots, path: &Path) -> Option<(&'a str, St
         })
 }
 
+/// What a load is for.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Purpose {
+    /// A build, a check or an editor's diagnostics: every rule holds.
+    Program,
+    /// The names and places of its tests ([TESTING-LIST]).
+    TestList,
+}
+
+/// A Dart source of a load: its place among all the sources, its path and text.
+type Entry = (usize, PathBuf, String);
+
 /// Parse every Dart source of a load together, so each library sees its
 /// package siblings; a file whose checker discipline is not `hm` keeps only
 /// its outline and never reports a parse error.
 pub(crate) fn parse_batch(
-    entries: Vec<(usize, PathBuf, String)>,
+    entries: Vec<Entry>,
     config: &ProjectConfig,
+    purpose: Purpose,
     results: &mut [Option<SourceFile>],
     errors: &mut Vec<ProjectError>,
 ) {
     if entries.is_empty() {
         return;
     }
-    let types = config.types.as_deref();
-    let roots = match package_roots(config) {
-        Ok(roots) => roots,
-        Err(error) => {
-            errors.push(error);
-            return;
+    match lower_batch(&entries, config, purpose) {
+        Ok(batch) => {
+            install_handlers(&batch, config, results);
+            keep_parsed(entries, batch, config, results, errors);
         }
-    };
-    let entry = config
-        .entry
-        .as_ref()
-        .map(|p| paths::canonical_or_given(&config.directory.join(p)));
+        Err(error) => errors.push(error),
+    }
+}
+
+/// The namespace the project gives a source that names none.
+fn entry_namespace(config: &ProjectConfig) -> &str {
+    config.default_namespace.as_deref().unwrap_or(&config.name)
+}
+
+fn entry_path(config: &ProjectConfig) -> Option<PathBuf> {
+    let entry = config.entry.as_ref()?;
+    Some(paths::canonical_or_given(&config.directory.join(entry)))
+}
+
+fn lower_batch(
+    entries: &[Entry],
+    config: &ProjectConfig,
+    purpose: Purpose,
+) -> Result<DartLibraryBatch, ProjectError> {
+    let roots = package_roots(config)?;
+    let entry = entry_path(config);
     let identities: Vec<_> = entries
         .iter()
         .map(|(_, path, _)| identity(&roots, path))
         .collect();
+    let library = |path: &Path, (package, name)| osprey_syntax::DartLibrary {
+        package,
+        path: name,
+        entry: entry.as_ref().map(|configured| path == configured),
+    };
     let inputs: Vec<_> = entries
         .iter()
         .zip(&identities)
-        .map(|((_, path, source), identity)| {
-            let library = identity
+        .map(|((_, path, source), found)| {
+            let named = found
                 .as_ref()
-                .map(|(package, name)| osprey_syntax::DartLibrary {
-                    package,
-                    path: name,
-                    entry: entry.as_ref().map(|configured| path == configured),
-                });
-            (source.as_str(), library)
+                .map(|(package, name)| (*package, name.as_str()));
+            (source.as_str(), named.map(|named| library(path, named)))
         })
         .collect();
-    let entry_namespace = config.default_namespace.as_deref().unwrap_or(&config.name);
-    let mut batch = osprey_syntax::parse_dart_library_batch(&inputs, Some(entry_namespace));
+    let parse = match purpose {
+        Purpose::Program => osprey_syntax::parse_dart_library_batch,
+        Purpose::TestList => osprey_syntax::outline_dart_library_batch,
+    };
+    Ok(parse(&inputs, Some(entry_namespace(config))))
+}
+
+fn install_handlers(
+    batch: &DartLibraryBatch,
+    config: &ProjectConfig,
+    results: &mut [Option<SourceFile>],
+) {
     let dart_has_main = batch
         .files
         .iter()
         .any(|file| crate::assemble::has_namespace_main(&file.program.statements));
-    let foreign_entry = foreign_entry_index(results, dart_has_main, entry.as_deref());
+    let foreign_entry = foreign_entry_index(results, dart_has_main, entry_path(config).as_deref());
     let foreign = results
         .iter_mut()
         .enumerate()
         .filter_map(|(idx, slot)| Some((&mut slot.as_mut()?.program, foreign_entry == Some(idx))));
-    batch.entry_handlers.install(foreign, entry_namespace);
+    batch
+        .entry_handlers
+        .install(foreign, entry_namespace(config));
+}
+
+/// Put each parsed file at its place in `results`, or its errors in `errors`.
+fn keep_parsed(
+    entries: Vec<Entry>,
+    mut batch: DartLibraryBatch,
+    config: &ProjectConfig,
+    results: &mut [Option<SourceFile>],
+    errors: &mut Vec<ProjectError>,
+) {
     for (input, ((idx, path, source), file)) in entries.into_iter().zip(batch.files).enumerate() {
-        let outline_only = discipline::marker(&source)
-            .or(types)
-            .unwrap_or(discipline::HM)
-            != discipline::HM;
-        if !file.errors.is_empty() && !outline_only {
-            errors.extend(file.errors.into_iter().map(|error| ProjectError {
-                message: error.message,
-                path: Some(path.clone()),
-                line: usize::try_from(error.position.line).ok(),
-                column: usize::try_from(error.position.column).ok(),
-            }));
-            continue;
-        }
-        if let Some(slot) = results.get_mut(idx) {
+        if !file.errors.is_empty() && !outline_only(&source, config) {
+            errors.extend(file.errors.into_iter().map(|error| at(&path, error)));
+        } else if let Some(slot) = results.get_mut(idx) {
             *slot = Some(SourceFile {
                 path,
                 flavor: Flavor::Dart,
@@ -182,6 +221,21 @@ pub(crate) fn parse_batch(
                 discipline: None,
             });
         }
+    }
+}
+
+/// Whether a checker other than `hm` reads the file whose text is `source`.
+fn outline_only(source: &str, config: &ProjectConfig) -> bool {
+    let chosen = discipline::marker(source).or(config.types.as_deref());
+    chosen.is_some_and(|chosen| chosen != discipline::HM)
+}
+
+fn at(path: &Path, error: osprey_syntax::SyntaxError) -> ProjectError {
+    ProjectError {
+        message: error.message,
+        path: Some(path.to_path_buf()),
+        line: usize::try_from(error.position.line).ok(),
+        column: usize::try_from(error.position.column).ok(),
     }
 }
 
