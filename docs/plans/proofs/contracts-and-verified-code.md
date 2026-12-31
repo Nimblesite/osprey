@@ -11,7 +11,7 @@
 
 - [ ] **The next big step after this release:** link theorems written in Osprey to the code that ships, on every build, so that definitions, theorems and proofs can live in Osprey and count ([spec, proof, code and test](../../specs/tooling/ProofGuard.md#spec-proof-code-and-test)). Today Osprey's kernel checks them, but nothing ties them to the shipped code, so the proofs that count go through Lean.
 
-## Left over from v0.52.1 [VERIFY-LEFT-052]
+## Left over from v0.52.1 [VERIFY-UNFINISHED]
 
 At v0.52.1 MutantKit passed 118 theorems, and 51 of them count. The files named here are in git history: `git fetch origin pull/970/head`, then `git show afeea1638:docs/plans/delivery/handover-files/<path>`.
 

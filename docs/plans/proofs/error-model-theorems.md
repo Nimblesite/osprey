@@ -437,4 +437,4 @@ These 186 claims were about handwritten models in `src/toolchain/benchmarks/proo
 
 ## Match checking generated from Lean
 
-- [ ] `match-search-3/match-search.patch`, on `f8dc2e0d`; its README has nine open steps (where to find it: [left over from v0.52.1](contracts-and-verified-code.md#left-over-from-v0521-verify-left-052)). Run two programs on the last release and log what fails: `a.osp` passes `--check` and doesn't build, `b.osp` is a complete match that is refused. `c.osp` shows a fault of the patch itself.
+- [ ] `match-search-3/match-search.patch`, on `f8dc2e0d`; its README has nine open steps (where to find it: [left over from v0.52.1](contracts-and-verified-code.md#left-over-from-v0521-verify-unfinished)). Run two programs on the last release and log what fails: `a.osp` passes `--check` and doesn't build, `b.osp` is a complete match that is refused. `c.osp` shows a fault of the patch itself.
