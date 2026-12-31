@@ -181,6 +181,18 @@ test('extension source fixtures have the WASI linker, sysroot and runtime archiv
   assert.match(buildJob, /compiler\/bin\/\*\.a/)
 })
 
+// v0.52.1's website failed: its job built the Wasm runtime as 0.0.0-dev beside the
+// released compiler, which refuses a runtime of another version. make takes the
+// version of every runtime it builds from OSPREY_VERSION.
+test('the website job builds its runtimes at the version of the released compiler', () => {
+  const deploy = job('build-and-deploy', '.github/workflows/deploy-pages.yml')
+  const [download, builds] = deploy.split('- name: Cache apt packages and WASI sysroot')
+  assert.match(download, /^ +ver="\$\{RELEASE_TAG#v\}"$/m)
+  assert.match(download, /^ +echo "OSPREY_VERSION=\$\{ver\}" >> "\$GITHUB_ENV"$/m)
+  assert.match(builds, /make -C src\/toolchain\/website wasm-site/)
+  assert.doesNotMatch(builds, /OSPREY_VERSION/)
+})
+
 // The logo and every GIF the VSIX bundles from media/ are LFS-stored: a fetch that
 // omits either stages a pointer the Marketplace (and verify-readme.mjs) reject, so
 // each job fetches exactly the paths its bundle stages, and no workbench asset.
