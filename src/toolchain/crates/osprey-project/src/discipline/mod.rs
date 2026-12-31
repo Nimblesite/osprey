@@ -12,6 +12,7 @@ mod erase;
 mod facts;
 mod imports;
 mod inputs;
+mod mentions;
 pub mod protocol;
 mod protocol_model;
 mod prune;
@@ -90,91 +91,224 @@ pub(crate) fn apply_with(
     runner: &dyn CheckerRunner,
     registry: &Registry,
 ) -> Result<Vec<SourceFile>, Vec<ProjectError>> {
-    let order = imports::order(&sources);
+    let order = imports::order(config, &sources);
     let needed = imports::needed(config, &sources);
-    let mut exports = imports::Exports::default();
-    let mut visited: Vec<SourceFile> = Vec::with_capacity(sources.len());
-    let mut errors = Vec::new();
-    let mut visits = Vec::with_capacity(sources.len());
-    let mut slots: Vec<Option<SourceFile>> = sources.into_iter().map(Some).collect();
+    let env = Env {
+        config,
+        registry,
+        runner,
+    };
+    let mut state = SeamState::new(sources);
     for index in order {
-        let Some(source) = slots.get_mut(index).and_then(Option::take) else {
+        let Some(source) = state.slots.get_mut(index).and_then(Option::take) else {
             continue;
         };
-        visits.push(facts::Visit::new(config, &source, &exports));
-        let seam = Seam {
-            exports: &mut exports,
-            visited: &visited,
-            wanted: needed.contains(&index),
-        };
-        match check_module(config, registry, runner, source, seam) {
-            Ok(checked) => visited.push(checked),
-            Err(error) => {
-                // A later module may import this one: no checker runs with a
-                // missing import signature.
-                errors.push(error);
-                break;
-            }
+        state
+            .visits
+            .push(facts::Visit::new(config, &source, &state.exports));
+        if let Err(error) = step_source(&env, source, needed.contains(&index), &mut state) {
+            return Err(vec![error]);
         }
     }
-    if errors.is_empty() {
-        facts::every_caller(config, registry, runner, &visits, &exports)?;
-        Ok(visited)
-    } else {
-        Err(errors)
+    if let Err(error) = flush_deferred(config, &mut state, true) {
+        return Err(vec![error]);
+    }
+    facts::every_caller(config, registry, runner, &state.visits, &state.exports)?;
+    Ok(state.visited)
+}
+
+struct Env<'a> {
+    config: &'a ProjectConfig,
+    registry: &'a Registry,
+    runner: &'a dyn CheckerRunner,
+}
+
+struct SeamState {
+    exports: imports::Exports,
+    visited: Vec<SourceFile>,
+    deferred: Vec<PendingSigned>,
+    visits: Vec<facts::Visit>,
+    slots: Vec<Option<SourceFile>>,
+}
+
+impl SeamState {
+    fn new(sources: Vec<SourceFile>) -> Self {
+        let count = sources.len();
+        Self {
+            exports: imports::Exports::default(),
+            visited: Vec::with_capacity(count),
+            deferred: Vec::new(),
+            visits: Vec::with_capacity(count),
+            slots: sources.into_iter().map(Some).collect(),
+        }
     }
 }
 
-/// What one module's check sees of the modules before it.
-struct Seam<'a> {
-    /// Export signatures gathered so far.
-    exports: &'a mut imports::Exports,
-    /// Every source already visited, in dependency order.
-    visited: &'a [SourceFile],
-    /// Whether a disciplined module imports this one, so its `hm` signature
-    /// must be inferred.
-    wanted: bool,
+struct PendingSigned {
+    source: SourceFile,
+    erased: SourceFile,
+    discipline: Discipline,
+    response: protocol::Response,
 }
 
-/// The seam function of [TYPES-DISCIPLINE-SEAM], once per module. For `hm`
-/// the module is returned unchanged, its export signature inferred when a
-/// disciplined module imports it; for any other discipline the registered
-/// checker runs with the signatures of the module's imports and its erased
-/// module is returned under its signature.
-fn check_module(
-    config: &ProjectConfig,
-    registry: &Registry,
-    runner: &dyn CheckerRunner,
+fn step_source(
+    env: &Env<'_>,
     source: SourceFile,
-    seam: Seam<'_>,
-) -> Result<SourceFile, ProjectError> {
-    let Seam {
-        exports,
-        visited,
-        wanted,
-    } = seam;
-    let name = select(config, &source.source);
+    wanted: bool,
+    state: &mut SeamState,
+) -> Result<(), ProjectError> {
+    let name = select(env.config, &source.source).to_owned();
     if name == HM {
         if wanted {
-            exports.record_hm(config, &source, visited)?;
+            state
+                .exports
+                .record_hm(env.config, &source, &state.visited)?;
         }
-        return Ok(source);
+        state.visited.push(source);
+    } else {
+        check_disciplined(env, &source, &name, state)?;
     }
-    let discipline = registry
+    flush_deferred(env.config, state, false)
+}
+
+fn check_disciplined(
+    env: &Env<'_>,
+    source: &SourceFile,
+    name: &str,
+    state: &mut SeamState,
+) -> Result<(), ProjectError> {
+    let (discipline, response) = run_checker(env, source, name, &state.exports)?;
+    if let Some(pending) = maybe_defer(env.config, source, discipline, &response, &state.slots)? {
+        state.deferred.push(pending);
+        return Ok(());
+    }
+    let checked = finish_visited(env.config, source, discipline, response, state)?;
+    state.visited.push(checked);
+    Ok(())
+}
+
+fn finish_visited(
+    config: &ProjectConfig,
+    source: &SourceFile,
+    discipline: &Discipline,
+    response: protocol::Response,
+    state: &mut SeamState,
+) -> Result<SourceFile, ProjectError> {
+    finalize_checked(
+        config,
+        source,
+        &state.visited,
+        discipline,
+        response,
+        &mut state.exports,
+    )
+}
+
+fn run_checker<'a>(
+    env: &'a Env<'a>,
+    source: &SourceFile,
+    name: &str,
+    exports: &imports::Exports,
+) -> Result<(&'a Discipline, protocol::Response), ProjectError> {
+    let discipline = env
+        .registry
         .get(name)
         .ok_or_else(|| unknown(&source.path, name, &source.source))?;
-    let request = protocol::Request::new(&source, config, exports.for_source(&source));
-    let response = cache::run_cached(config, discipline, runner, &request)
-        .map_err(|message| failure(&source.path, discipline, &message))?;
+    let request =
+        protocol::Request::new(source, env.config, exports.for_source(env.config, source));
+    let response = cache::run_cached(env.config, discipline, env.runner, &request)
+        .map_err(|msg| failure(&source.path, discipline, &msg))?;
+    Ok((discipline, response))
+}
+
+fn maybe_defer(
+    config: &ProjectConfig,
+    source: &SourceFile,
+    discipline: &Discipline,
+    response: &protocol::Response,
+    slots: &[Option<SourceFile>],
+) -> Result<Option<PendingSigned>, ProjectError> {
+    let unsigned = response.accepted() && response.signature.is_empty();
+    let Some(erased) = response.erased.clone().filter(|_| unsigned) else {
+        return Ok(None);
+    };
+    let parsed = erase::erased_file(source, discipline, erased).map_err(|e| unparsed(source, e))?;
+    if !mentions::has_unvisited_sibling(config, &parsed, slots) {
+        return Ok(None);
+    }
+    Ok(Some(PendingSigned::new(
+        source, parsed, discipline, response,
+    )))
+}
+
+impl PendingSigned {
+    fn new(
+        source: &SourceFile,
+        erased: SourceFile,
+        discipline: &Discipline,
+        response: &protocol::Response,
+    ) -> Self {
+        Self {
+            source: source.clone(),
+            erased,
+            discipline: discipline.clone(),
+            response: response.clone(),
+        }
+    }
+}
+
+fn finalize_checked(
+    config: &ProjectConfig,
+    source: &SourceFile,
+    visited: &[SourceFile],
+    discipline: &Discipline,
+    response: protocol::Response,
+    exports: &mut imports::Exports,
+) -> Result<SourceFile, ProjectError> {
     let compiler_signed = response.accepted() && response.signature.is_empty();
-    let response = signed::signed(config, &source, visited, discipline, response)?;
-    facts::signed(&response, &source, discipline)?;
-    let signature = response.signature.clone();
-    let promised = response.facts.clone();
-    let erased = erase::erased_source(&source, discipline, response, compiler_signed)
-        .map_err(|error| unparsed(&source, error))?;
-    exports.record_checked(&erased, name, &signature, &promised);
+    let response = signed::signed(config, source, visited, discipline, response)?;
+    facts::signed(&response, source, discipline)?;
+    let (signature, promised) = (response.signature.clone(), response.facts.clone());
+    let erased = erase::erased_source(source, discipline, response, compiler_signed)
+        .map_err(|error| unparsed(source, error))?;
+    exports.record_checked(&erased, &discipline.name, &signature, &promised);
     Ok(erased)
+}
+
+fn flush_deferred(
+    config: &ProjectConfig,
+    state: &mut SeamState,
+    force: bool,
+) -> Result<(), ProjectError> {
+    let mut index = 0;
+    while let Some(pending) = state.deferred.get(index) {
+        if !force && mentions::has_unvisited_sibling(config, &pending.erased, &state.slots) {
+            index += 1;
+            continue;
+        }
+        let pending = state.deferred.remove(index);
+        sign_pending(config, pending, state)?;
+    }
+    Ok(())
+}
+
+fn sign_pending(
+    config: &ProjectConfig,
+    p: PendingSigned,
+    state: &mut SeamState,
+) -> Result<(), ProjectError> {
+    let mut pool = state.visited.clone();
+    pool.extend(state.deferred.iter().map(|d| d.erased.clone()));
+    let checked = finalize_checked(
+        config,
+        &p.source,
+        &pool,
+        &p.discipline,
+        p.response,
+        &mut state.exports,
+    )?;
+    state.visited.push(checked);
+    Ok(())
 }
 
 /// A checker that refuses a module without saying where, when the module does

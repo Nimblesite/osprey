@@ -45,33 +45,35 @@ pub(super) fn inferred(
 }
 
 /// Dependency order of `sources`: a file comes after every file it imports
-/// a module or namespace from; files in an import cycle keep their given
-/// order, which assembly reports as it does today.
+/// a module or another namespace from, and after every `hm` sibling in its
+/// own namespace whose declarations it mentions; files in an import cycle keep
+/// their given order, which assembly reports as it does today.
 #[must_use]
-pub(super) fn order(sources: &[SourceFile]) -> Vec<usize> {
-    let owners = owners(sources);
+pub(super) fn order(config: &ProjectConfig, sources: &[SourceFile]) -> Vec<usize> {
+    let index = super::mentions::DepsIndex::of(config, sources, owners(sources));
     let mut pending: Vec<usize> = (0..sources.len()).collect();
     let mut placed = Vec::with_capacity(sources.len());
     let mut done = BTreeSet::new();
     while let Some(first) = pending.first().copied() {
-        let ready = next_ready(sources, &owners, &pending, &done).unwrap_or(first);
-        pending.retain(|index| *index != ready);
+        let ready = next_ready(config, sources, &index, &pending, &done).unwrap_or(first);
+        pending.retain(|i| *i != ready);
         let _ = done.insert(ready);
         placed.push(ready);
     }
     placed
 }
 
-/// The first pending file whose imported files are all done.
 fn next_ready(
+    config: &ProjectConfig,
     sources: &[SourceFile],
-    owners: &HashMap<String, Vec<usize>>,
+    index: &super::mentions::DepsIndex,
     pending: &[usize],
     done: &BTreeSet<usize>,
 ) -> Option<usize> {
-    pending.iter().copied().find(|index| {
-        sources.get(*index).is_some_and(|source| {
-            imported_files(source, owners, *index)
+    pending.iter().copied().find(|&i| {
+        sources.get(i).is_some_and(|src| {
+            index
+                .order_deps(config, sources, i, &import_keys(src))
                 .iter()
                 .all(|file| done.contains(file))
         })
@@ -137,29 +139,22 @@ fn import_key(import: &osprey_ast::ImportDecl) -> String {
     }
 }
 
-/// The files some disciplined source imports from: the `hm` files whose
-/// export signature a checker will receive, and nothing else is inferred.
+/// The files some disciplined source imports or references as a same-namespace
+/// sibling: the `hm` files whose export signature a checker will receive, and
+/// nothing else is inferred.
 #[must_use]
 pub(super) fn needed(config: &ProjectConfig, sources: &[SourceFile]) -> BTreeSet<usize> {
-    let owners = owners(sources);
+    let index = super::mentions::DepsIndex::of(config, sources, owners(sources));
     sources
         .iter()
         .enumerate()
-        .filter(|(_, source)| super::select(config, &source.source) != HM)
-        .flat_map(|(index, source)| imported_files(source, &owners, index))
-        .collect()
-}
-
-/// The other files `source` imports from.
-fn imported_files(
-    source: &SourceFile,
-    owners: &HashMap<String, Vec<usize>>,
-    own: usize,
-) -> BTreeSet<usize> {
-    import_keys(source)
-        .iter()
-        .flat_map(|key| owners.get(key).into_iter().flatten().copied())
-        .filter(|index| *index != own)
+        .filter(|(_, src)| super::select(config, &src.source) != HM)
+        .flat_map(|(i, src)| index.order_deps(config, sources, i, &import_keys(src)))
+        .filter(|&i| {
+            sources
+                .get(i)
+                .is_some_and(|f| !exported_functions(f).is_empty())
+        })
         .collect()
 }
 
@@ -172,17 +167,21 @@ pub(super) struct Exports {
 }
 
 impl Exports {
-    /// The signatures `source` imports, in dependency order: every module of
-    /// an imported namespace, or the one module of a module import.
+    /// The signatures `source` imports or mentions from its own namespace, in
+    /// dependency order: every module of an imported namespace, the one module
+    /// of a module import, or an already-checked sibling module it mentions.
     #[must_use]
-    pub(super) fn for_source(&self, source: &SourceFile) -> Vec<Import> {
+    pub(super) fn for_source(&self, config: &ProjectConfig, source: &SourceFile) -> Vec<Import> {
         let wanted = import_keys(source);
+        let own = declared_keys(source);
+        let namespaces = super::mentions::namespaces(config, source);
+        let mentioned = super::mentions::names(&source.program);
         self.order
             .iter()
             .filter(|key| {
-                wanted
-                    .iter()
-                    .any(|want| *key == want || key.starts_with(&format!("{want}::")))
+                !own.contains(key)
+                    && (super::mentions::matches_wanted(key, &wanted)
+                        || super::mentions::matches_sibling(key, &namespaces, &mentioned))
             })
             .filter_map(|key| self.signatures.get(key).cloned())
             .collect()
@@ -249,26 +248,37 @@ impl Exports {
         source: &SourceFile,
         visited: &[SourceFile],
     ) -> Result<(), ProjectError> {
+        let exported = exported_functions(source);
+        if exported.is_empty() {
+            return Ok(());
+        }
         let assembled = assemble_for(config, source, visited)?;
         let types = well_typed(source, &assembled)?;
-        for (namespace, module, exports) in exported_functions(source) {
-            let key = format!("{namespace}::{module}");
-            let (items, left_out): (Vec<_>, Vec<_>) = exports
-                .iter()
-                .filter_map(|name| {
-                    super::render::item(&assembled, &types, &namespace, &module, name)
-                })
-                .partition(Result::is_ok);
-            let signature = format!(
-                "signature {module}\n{}{}",
-                super::signature_effects::items(source, &module),
-                items.into_iter().flatten().collect::<String>()
+        for (namespace, module, exports) in exported {
+            self.record_hm_module(
+                source,
+                (&assembled, &types),
+                (&namespace, &module),
+                &exports,
             );
-            let mut omitted = omitted_of(source, &module);
-            omitted.extend(left_out.into_iter().filter_map(Result::err));
-            self.insert(key, HM, signature, omitted);
         }
         Ok(())
+    }
+
+    fn record_hm_module(
+        &mut self,
+        source: &SourceFile,
+        checked: (&crate::AssembledProject, &osprey_types::ProgramTypes),
+        target: (&str, &str),
+        exports: &[String],
+    ) {
+        let (namespace, module) = target;
+        let (body, left_out) = render_module(checked.0, checked.1, namespace, module, exports);
+        let effects = super::signature_effects::items(source, module);
+        let mut omitted = omitted_of(source, module);
+        omitted.extend(left_out);
+        let sig = format!("signature {module}\n{effects}{body}");
+        self.insert(format!("{namespace}::{module}"), HM, sig, omitted);
     }
 
     fn insert(&mut self, key: String, discipline: &str, signature: String, omitted: Vec<String>) {
@@ -320,7 +330,8 @@ fn well_typed(
 }
 
 /// Assemble `source` as the entry together with `visited`, which holds every
-/// file ordered before it and so everything it can import.
+/// file ordered before it and so everything it can import or mention in its
+/// own namespace.
 fn assemble_for(
     config: &ProjectConfig,
     source: &SourceFile,
@@ -328,7 +339,7 @@ fn assemble_for(
 ) -> Result<crate::AssembledProject, ProjectError> {
     let mut config = config.clone();
     config.entry = Some(source.path.clone());
-    let mut subset = reachable(source, visited);
+    let mut subset = reachable(&config, source, visited);
     subset.push(source.clone());
     crate::assemble::assemble(&config, &subset).map_err(|errors| ProjectError {
         message: format!(
@@ -343,21 +354,42 @@ fn assemble_for(
     })
 }
 
-/// The files of `visited` that `source` imports from, directly or through
-/// one another: a file it never reaches cannot break its signature.
-fn reachable(source: &SourceFile, visited: &[SourceFile]) -> Vec<SourceFile> {
-    let owners = owners(visited);
-    let mut pending = vec![source];
-    let mut kept = BTreeSet::new();
+fn render_module(
+    assembled: &crate::AssembledProject,
+    types: &osprey_types::ProgramTypes,
+    namespace: &str,
+    module: &str,
+    exports: &[String],
+) -> (String, Vec<String>) {
+    let (items, left_out): (Vec<_>, Vec<_>) = exports
+        .iter()
+        .filter_map(|name| super::render::item(assembled, types, namespace, module, name))
+        .partition(Result::is_ok);
+    (
+        items.into_iter().flatten().collect(),
+        left_out.into_iter().filter_map(Result::err).collect(),
+    )
+}
+
+/// The files of `visited` that `source` imports or references in its own
+/// namespace, directly or through one another: an unrelated file cannot break
+/// its signature.
+fn reachable(
+    config: &ProjectConfig,
+    source: &SourceFile,
+    visited: &[SourceFile],
+) -> Vec<SourceFile> {
+    let index = super::mentions::DepsIndex::of(config, visited, owners(visited));
+    let (mut pending, mut kept) = (vec![source], BTreeSet::new());
     while let Some(file) = pending.pop() {
-        for index in imported_files(file, &owners, usize::MAX) {
-            if kept.insert(index) {
-                pending.extend(visited.get(index));
+        for i in index.direct_deps(config, file, &import_keys(file)) {
+            if visited.get(i).is_some_and(|f| f.path != source.path) && kept.insert(i) {
+                pending.extend(visited.get(i));
             }
         }
     }
     kept.into_iter()
-        .filter_map(|index| visited.get(index).cloned())
+        .filter_map(|i| visited.get(i).cloned())
         .collect()
 }
 
