@@ -324,7 +324,7 @@ test('the Flutter, AI, examples and Native canaries run their repositories own c
   const body = job.slice(0, job.indexOf('\n\n'))
   for (const rule of [/needs: \[changes, build\]/, /if: \$\{\{ needs\.changes\.outputs\.code == 'true' \}\}/,
     /name: osprey-build/, /run: make split-canaries CANARY=\$\{\{ matrix\.canary \}\}$/,
-    /canary: \[osprey-ai, flosprey, osprey-examples, osprey-packages, osprey-native\]/]) assert.match(body, rule)
+    /canary: \[osprey-ai, flosprey, osprey-examples, osprey-packages, osprey-native, perception\]/]) assert.match(body, rule)
   assert.match(ciText, /\n      - test-split-canaries\n/, 'the root CI job needs it')
   assert.deepEqual(makeRecipe('split-canaries'), ['bash scripts/ci/split-canaries.sh target/release/osprey $(CANARY)'])
   assertSplitCanariesScript(readFileSync('scripts/ci/split-canaries.sh', 'utf8'))
