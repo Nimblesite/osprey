@@ -399,32 +399,43 @@ fn dart_project_reparses_unchanged_sources_after_the_manifest_entry_changes(
     Ok(())
 }
 
-/// [MATH-CODE-SOURCES]: a `.lean` math source is Lean, whether a project lists it or not, so its only faults are the
-/// generator's refusals, at their place in the Lean text (#1035).
-#[test]
-fn a_lean_math_source_is_read_as_the_compiler_reads_it() {
-    let root = std::env::temp_dir().join(format!("osprey-lsp-math-{}", std::process::id()));
+const GAINS: &str = "/-! Gains of a unison's voices -/\nnamespace synth.Gains\n\n/-- Level. -/\ndef level (voices : Float) : Float := 1 / Float.sqrt voices\n\nend synth.Gains\n";
+
+/// What the editor shows for the math source `name` that holds `text`, listed by a project and beside one.
+fn math_shown(name: &str, text: &str) -> [Vec<Diagnostic>; 2] {
+    let root = std::env::temp_dir().join(format!("osprey-lsp-{name}-{}", std::process::id()));
     let manifest = "[project]\nname = \"synth\"\nsource_roots = [\"src\"]\n";
     std::fs::create_dir_all(root.join("src")).expect("source folder");
     std::fs::write(root.join("osprey.toml"), manifest).expect("write manifest");
+    std::fs::write(root.join("src/math.lean"), text).expect("write math source");
+    let shown = ["src/math.lean", "math.lean"].map(|file| {
+        let uri = lspkit_server::uri::path_to_uri(&root.join(file)).expect("uri");
+        compute(text, &uri, U16)
+    });
+    std::fs::remove_dir_all(&root).expect("remove fixture");
+    shown
+}
+
+/// [MATH-CODE-SOURCES]: a `.lean` math source is Lean, whether a project lists it or not (#1035).
+#[test]
+fn a_lean_math_source_is_read_as_the_compiler_reads_it() {
     let kernels = include_str!("../../../osprey-math/tests/fixtures/Kernels.lean");
-    let gains = "/-! Gains of a unison's voices -/\nnamespace synth.Gains\n\n/-- Level. -/\ndef level (voices : Float) : Float := 1 / Float.sqrt voices\n\nend synth.Gains\n";
-    let refused = gains.replace("Float.sqrt voices", "Float.sqrt nobody");
-    for (name, text) in [("Kernels.lean", kernels), ("gains.lean", gains)] {
-        let listed = root.join("src").join(name);
-        std::fs::write(&listed, text).expect("write math source");
-        for file in [listed, root.join(name)] {
-            let uri = lspkit_server::uri::path_to_uri(&file).expect("uri");
-            let found = compute(text, &uri, U16);
-            assert!(found.is_empty(), "{uri}: {found:?}");
+    for (name, text) in [("kernels", kernels), ("gains", GAINS)] {
+        for found in math_shown(name, text) {
+            assert!(found.is_empty(), "{name}: {found:?}");
         }
     }
-    let uri = lspkit_server::uri::path_to_uri(&root.join("src/gains.lean")).expect("uri");
-    let found = compute(&refused, &uri, U16);
-    let [error] = found.as_slice() else {
-        panic!("expected the generator's one refusal: {found:?}");
-    };
-    assert_eq!((error.severity, error.range.0), (Severity::Error, 4));
-    assert!(error.message.contains("nobody"), "{}", error.message);
-    std::fs::remove_dir_all(&root).expect("remove fixture");
+}
+
+/// [MATH-CODE-REFUSALS]: its only faults are the generator's, at their place in the Lean text.
+#[test]
+fn a_refused_lean_math_source_shows_the_generator_s_one_message() {
+    let refused = GAINS.replace("Float.sqrt voices", "Float.sqrt nobody");
+    for found in math_shown("refused", &refused) {
+        let [error] = found.as_slice() else {
+            panic!("expected one refusal: {found:?}");
+        };
+        assert_eq!((error.severity, error.range.0), (Severity::Error, 4));
+        assert!(error.message.contains("nobody"), "{}", error.message);
+    }
 }

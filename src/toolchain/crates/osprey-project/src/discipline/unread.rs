@@ -30,7 +30,7 @@ pub fn unread_contracts(path: &Path, source: &str, flavor: Flavor) -> Option<Pro
     let count = lines.count() + 1;
     let placed = std::path::absolute(path).unwrap_or_else(|_| path.to_path_buf());
     (!is_installed(&placed) && !is_checked(&placed, source))
-        .then(|| refusal(path, flavor, first, count))
+        .then(|| warning(path, flavor, first, count))
 }
 
 /// Whether the project that lists `file` names a discipline for its modules.
@@ -72,7 +72,7 @@ fn is_contract(flavor: Flavor, comment: &Comment) -> bool {
         .is_some_and(|contract| CONTRACT_WORDS.iter().any(|word| opens_with(contract, word)))
 }
 
-fn refusal(path: &Path, flavor: Flavor, first: &Comment, count: usize) -> ProjectError {
+fn warning(path: &Path, flavor: Flavor, first: &Comment, count: usize) -> ProjectError {
     let opener = if flavor == Flavor::Python { "#" } else { "//" };
     let lines = if count == 1 {
         "contract line".to_owned()

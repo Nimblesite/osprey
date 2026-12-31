@@ -221,7 +221,7 @@ fn unread(at: &str, count: usize, mark: &str) -> String {
 /// the line stands, whichever word opens it, and nothing of it is built or run
 /// (#828).
 #[test]
-fn a_contract_line_no_checker_reads_is_refused() {
+fn a_contract_line_no_checker_reads_is_warned_about() {
     let dir = testkit::scratch_dir("discipline_unread").expect("scratch dir");
     for (name, text) in LONE {
         let file = dir.join(name);
@@ -277,7 +277,7 @@ fn a_contract_line_no_checker_reads_is_refused() {
 /// each module is refused once with its count, a string that holds a contract is
 /// no comment, and neither gate on warnings lets it through.
 #[test]
-fn a_project_refuses_once_each_module_no_checker_reads() {
+fn a_project_warns_once_for_each_module_no_checker_reads() {
     let dir = testkit::scratch_dir("discipline_unread_project").expect("scratch dir");
     let manifest =
         "[project]\nname = \"unread\"\nsource_roots = [\"src\"]\nentry = \"src/main.ospml\"\n";
@@ -298,7 +298,7 @@ fn a_project_refuses_once_each_module_no_checker_reads() {
     let (code, stdout, stderr) = osprey(&dir, "--run");
     assert_eq!((code, stdout.as_str()), (Some(1), ""), "{stderr}");
     assert!(stderr.contains(&expected), "{stderr}");
-    for flag in ["--warnings-as-errors", "--no-warnings"] {
+    for (flag, said) in [("--warnings-as-errors", 1), ("--no-warnings", 1)] {
         let out = Command::new(env!("CARGO_BIN_EXE_osprey"))
             .arg(&dir)
             .args(["--run", "--quiet", flag])
@@ -309,7 +309,7 @@ fn a_project_refuses_once_each_module_no_checker_reads() {
         assert_eq!(out.stdout, b"", "{flag}");
         assert_eq!(
             stderr.matches("Nothing checks").count(),
-            1,
+            said,
             "{flag}: {stderr}"
         );
     }
@@ -325,7 +325,7 @@ fn a_project_refuses_once_each_module_no_checker_reads() {
 /// uses the package is not told about it; a line of their own, after code this
 /// time, is (#828).
 #[test]
-fn an_installed_package_s_unread_contract_is_not_its_user_s_error() {
+fn an_installed_package_s_unread_contract_is_not_its_user_s_warning() {
     let dir = testkit::scratch_dir("discipline_unread_installed").expect("scratch dir");
     let release = dir.join(".osprey/packages/@o/shade/shade");
     std::fs::create_dir_all(dir.join("src")).expect("source folder");

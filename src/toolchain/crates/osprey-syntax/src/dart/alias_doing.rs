@@ -109,7 +109,7 @@ impl Scan<'_> {
         let later = later.then(|| self.later(at));
         self.replays.is_telling = true;
         if !is_known || later.is_some() {
-            self.tell_changes(&world.events, is_known, later.as_ref(), at);
+            self.tell_changes(&world.events, (is_known, later.as_ref()), at);
         }
         self.replays.is_telling = false;
         self.telling = None;

@@ -343,7 +343,7 @@ impl Scan<'_> {
         let mut all = World::default();
         for world in &worlds {
             // The next one that starts from it knows them too.
-            let _kinds = self.kinds_of(&world.events);
+            let _kinds = world.events.kinds();
             all.state.join(&mut self.things, [world.state.clone()]);
             all.take_done(world);
         }

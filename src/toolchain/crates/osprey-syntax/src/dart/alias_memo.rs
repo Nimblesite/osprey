@@ -90,8 +90,6 @@ pub(super) struct Work {
     pub(super) puts: usize,
     /// How many summary applications `apply` ran across all calls.
     pub(super) applies: usize,
-    /// How many changes were compared with others to find those alike.
-    pub(super) compared: usize,
 }
 
 /// What a call puts in one part of one thing, after merging duplicate targets (#973).

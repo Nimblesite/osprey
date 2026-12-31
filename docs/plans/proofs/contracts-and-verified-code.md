@@ -221,7 +221,7 @@ Creates `@osprey/contracts` (`src/osprey/packages/contracts/`), closing the gap 
 
 A contract the checker ignores or wrongly passes is a soundness hole and outranks every other item in this plan.
 
-- [x] **NS.3 A contract line in a module no checker reads is refused ([#828](https://github.com/Nimblesite/osprey/issues/828)):** `osprey-project`'s `discipline/unread.rs` ([TYPES-DISCIPLINE-UNREAD]) refuses each such module once, in every flavor, from `--check`, `--run`, `--llvm`, `--compile` and the editor, for a lone file, a file of a project and a project. `types=hm` opts a module out. Tests: `a_contract_line_no_checker_reads_is_refused`, `a_project_refuses_once_each_module_no_checker_reads` and the editor's `unchecked` case.
+- [x] **NS.3 A contract line in a module no checker reads is refused ([#828](https://github.com/Nimblesite/osprey/issues/828)):** `osprey-project`'s `discipline/unread.rs` ([TYPES-DISCIPLINE-UNREAD]) refuses each such module once, in every flavor, from `--check`, `--run`, `--llvm`, `--compile` and the editor, for a lone file, a file of a project and a project. `types=hm` opts a module out. Tests: `a_contract_line_no_checker_reads_is_warned_about`, `a_project_warns_once_for_each_module_no_checker_reads` and the editor's `unchecked` case.
 
 #### Automatic solving first [VERIFY-PROVERS-AUTO]
 

@@ -61,17 +61,23 @@ pub(crate) fn analyze_cached(
     prove: bool,
 ) -> Analysis {
     let file = file_path(path).unwrap_or_else(|| PathBuf::from(path));
+    if let Some(analysis) = math_diagnostics(source, &file, encoding) {
+        return analysis;
+    }
     let config = osprey_project::ProjectConfig::nearest(&file).ok().flatten();
-    let strategy = config
-        .as_ref()
-        .and_then(|config| config.memory.as_deref())
-        .unwrap_or("gc");
+    let strategy = memory_of(config.as_ref());
     let mut analysis = analyze_every_rule(source, path, encoding, vfs, cache, prove, strategy);
     leveled(
         &mut analysis.diagnostics,
         &config.map_or_default(|config| config.lints),
     );
     analysis
+}
+
+fn memory_of(config: Option<&osprey_project::ProjectConfig>) -> &str {
+    config
+        .and_then(|config| config.memory.as_deref())
+        .unwrap_or("gc")
 }
 
 /// Every finding at the severity of the project's lint levels, the compiler's
@@ -106,9 +112,6 @@ fn analyze_every_rule(
     prove: bool,
     strategy: &str,
 ) -> Analysis {
-    if let Some(analysis) = math_diagnostics(source, path, encoding) {
-        return analysis;
-    }
     let snapshot = cache.sources(path, vfs, Some(source));
     if snapshot.is_none() && crate::workspace::stock_dart(Path::new(path), source) {
         return Vec::new().into();
@@ -243,11 +246,10 @@ fn skip_diagnostics(
 
 /// What the generator refuses of a Lean math source ([MATH-CODE-REFUSALS]).
 /// `None` for an Osprey source.
-fn math_diagnostics(source: &str, uri: &str, encoding: PositionEncoding) -> Option<Analysis> {
-    let file = file_path(uri).unwrap_or_else(|| PathBuf::from(uri));
-    let refused = osprey_project::math_module(&file, source)?.err();
+fn math_diagnostics(source: &str, file: &Path, encoding: PositionEncoding) -> Option<Analysis> {
+    let refused = osprey_project::math_module(file, source)?.err();
     let refused: Vec<_> = refused.into_iter().collect();
-    Some(project_errors(source, &file, &refused, encoding).into())
+    Some(project_errors(source, file, &refused, encoding).into())
 }
 
 /// Where to underline a flavor conflict: the `// osprey: flavor=` marker line
