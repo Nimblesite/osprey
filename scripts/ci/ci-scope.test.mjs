@@ -310,7 +310,7 @@ function assertSplitCanariesScript(script) {
     /osprey-ai\) setup=setup floor=40 run=\(python3 scripts\/test\.py --compiler "\$compiler"\)/,
     /flosprey\) setup=_setup floor=32 run=\(python3 scripts\/test\.py --compiler "\$compiler" --group suites\)/,
     /osprey-examples\) setup=setup floor=179 run=/,
-    /osprey-packages\) setup=_toolchain floor=382 run=\(bash "\$root\/scripts\/ci\/packages-canary\.sh" "\$compiler"\)/,
+    /osprey-packages\) setup=_toolchain floor=703 run=\(bash "\$root\/scripts\/ci\/packages-canary\.sh" "\$compiler"\)/,
     /osprey-native\) setup= floor=44 run=\(bash scripts\/ci\/native-suites\.sh "\$compiler"\)/,
     /perception\) setup=packages floor=184 run=\(perception_canary "\$compiler"\)/,
     /downstream\.sh" --checkout-only/, /make "\$setup" COMPILER="\$compiler"/,
