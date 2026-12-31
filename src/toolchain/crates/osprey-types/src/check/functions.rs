@@ -115,13 +115,18 @@ impl Checker {
             self.check_callees_first(order, callee, cursor, env, trial)?;
         }
         self.check_function_stmt(statement, env);
-        if trial.probe.is_some_and(|(owner, expected)| {
-            matches!(statement, Stmt::Function { name, .. }
-                if name == owner && self.fixed_signature_mismatch(env, name, expected))
-        }) {
+        if self.refutes(statement, env, trial) {
             return ControlFlow::Break(());
         }
         ControlFlow::Continue(())
+    }
+
+    /// Whether `statement`, just checked, answers the trial's question.
+    fn refutes(&self, statement: &Stmt, env: &TypeEnv, trial: Trial<'_>) -> bool {
+        trial.probe.is_some_and(|(owner, expected)| {
+            matches!(statement, Stmt::Function { name, .. }
+                if name == owner && self.fixed_signature_mismatch(env, name, expected))
+        })
     }
 
     /// A concrete signature cannot change under further substitution. A closed

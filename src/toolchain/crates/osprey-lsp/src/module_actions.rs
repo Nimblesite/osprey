@@ -101,12 +101,15 @@ fn inputs(vfs: &Vfs, uri: &DocumentUri, cache: &ProjectCache) -> Option<Inputs> 
             return Some(inputs);
         }
     }
-    let current = osprey_project::parse_text(path.clone(), vfs.text(uri)?, None)
-        .ok()?
-        .into();
+    lone_input(path, vfs.text(uri)?)
+}
+
+fn lone_input(path: std::path::PathBuf, text: String) -> Option<Inputs> {
+    let config = ProjectConfig::for_root(path.parent()?);
+    let current = osprey_project::parse_text(path, text, None).ok()?;
     Some(Inputs {
-        config: ProjectConfig::for_root(path.parent()?),
-        current,
+        config,
+        current: Arc::new(current),
         siblings: Vec::new(),
     })
 }

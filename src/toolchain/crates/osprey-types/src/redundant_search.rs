@@ -37,11 +37,8 @@ pub(crate) fn individually_removable(
 }
 
 fn individual_candidates(search: &Search<'_>) -> Vec<usize> {
-    let preserved: Vec<AtomicBool> = search
-        .written
-        .iter()
-        .map(|_| AtomicBool::new(false))
-        .collect();
+    let mut preserved = Vec::new();
+    preserved.resize_with(search.written.len(), AtomicBool::default);
     let next = AtomicUsize::new(0);
     search.proofs.share(preserved.len(), || {
         while let index = next.fetch_add(1, Ordering::Relaxed)

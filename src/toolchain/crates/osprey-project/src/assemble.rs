@@ -108,32 +108,31 @@ fn rebase<S: Borrow<SourceFile>>(
     let mut metadata = Vec::with_capacity(sorted.len());
     let mut errors = Vec::new();
     for (index, source) in sorted.iter_mut().enumerate() {
-        let line_count = source.source.lines().count().max(1);
-        let Ok(line_count) = u32::try_from(line_count) else {
+        let Some(placed) = place(index, source, offset) else {
             errors.push(range_error(&source.path));
             continue;
         };
-        let Some(start) = offset.checked_add(1) else {
-            errors.push(range_error(&source.path));
-            continue;
-        };
-        let Some(end) = offset.checked_add(line_count) else {
-            errors.push(range_error(&source.path));
-            continue;
-        };
-        osprey_ast::span::offset_program(&mut source.program, offset);
-        metadata.push(SourceMetadata {
-            index,
-            path: source.path.clone(),
-            flavor: source.flavor,
-            source: source.source.clone(),
-            global_line_start: start,
-            global_line_end: end,
-            discipline: source.discipline.clone(),
-        });
-        offset = end;
+        offset = placed.global_line_end;
+        metadata.push(placed);
     }
     (sorted, metadata, errors)
+}
+
+/// Move `source` to the lines after `offset`; `None` past the last line a
+/// position can name.
+fn place(index: usize, source: &mut SourceFile, offset: u32) -> Option<SourceMetadata> {
+    let lines = u32::try_from(source.source.lines().count().max(1)).ok()?;
+    let end = offset.checked_add(lines)?;
+    osprey_ast::span::offset_program(&mut source.program, offset);
+    Some(SourceMetadata {
+        index,
+        path: source.path.clone(),
+        flavor: source.flavor,
+        source: source.source.clone(),
+        global_line_start: offset.checked_add(1)?,
+        global_line_end: end,
+        discipline: source.discipline.clone(),
+    })
 }
 
 fn range_error(path: &Path) -> ProjectError {

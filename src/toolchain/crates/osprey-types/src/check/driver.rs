@@ -211,29 +211,29 @@ pub(crate) fn check_program_exports(program: &Program, exports: &[&str]) -> Vec<
 /// # Errors
 /// Returns lowering errors or the program's type and effect errors.
 pub fn check_and_publish(program: &Program) -> Result<CheckedProgram, Vec<TypeError>> {
-    let crate::staging::LoweredProgram {
-        lowered,
-        proof,
-        source_types: staged_types,
-        staged,
-    } = crate::staging::lower_proved(program)?;
-    let source_validated = crate::staging::has_staging(program);
-    let mut checker = match proof {
-        Some(proof) => elaborated(&lowered, proof, source_validated),
-        None => checked_program_with(&lowered, source_validated, None),
+    let mut solved = crate::staging::lower_proved(program)?;
+    let mut checker = solved_checker(&mut solved, crate::staging::has_staging(program))?;
+    Ok(CheckedProgram {
+        source: osprey_ast::with_stack(|| program.clone()),
+        source_floats: program_float_bits(program),
+        library_exports: std::mem::take(&mut checker.library_exports),
+        types: publish_program(&solved.lowered, checker, true),
+        lowered: solved.lowered,
+        staged_types: solved.source_types,
+        staged: solved.staged,
+    })
+}
+
+fn solved_checker(
+    solved: &mut crate::staging::LoweredProgram,
+    validated: bool,
+) -> Result<Checker, Vec<TypeError>> {
+    let checker = match solved.proof.take() {
+        Some(proof) => elaborated(&solved.lowered, proof, validated),
+        None => checked_program_with(&solved.lowered, validated, None),
     };
     if checker.errors.is_empty() {
-        let library_exports = std::mem::take(&mut checker.library_exports);
-        let types = publish_program(&lowered, checker, true);
-        Ok(CheckedProgram {
-            source: osprey_ast::with_stack(|| program.clone()),
-            source_floats: program_float_bits(program),
-            lowered,
-            types,
-            staged_types,
-            staged,
-            library_exports,
-        })
+        Ok(checker)
     } else {
         Err(distinct(checker.errors))
     }
@@ -374,20 +374,24 @@ pub(super) fn checked_program_with(
 ) -> Checker {
     let given = trial.unwrap_or_default();
     let mut checker = Checker::new();
-    if check_data_contracts(program, source_validated, &mut checker, given).is_break() {
-        return checker;
+    let contracts = check_data_contracts(program, source_validated, &mut checker, given);
+    if contracts.is_continue() && settles(&mut checker, program, trial) {
+        finish_data_contracts(&mut checker, program);
     }
+    checker
+}
+
+/// Settle every effect contract; `false` once a trial has its answer.
+fn settles(checker: &mut Checker, program: &Program, trial: Option<Trial<'_>>) -> bool {
     loop {
         checker.resolve_field_uses();
         if trial.is_some_and(|trial| trial.stopped() || !checker.errors.is_empty()) {
-            return checker;
+            return false;
         }
-        if settle_effect_contracts(&mut checker, program) {
-            break;
+        if settle_effect_contracts(checker, program) {
+            return true;
         }
     }
-    finish_data_contracts(&mut checker, program);
-    checker
 }
 
 fn settle_effect_contracts(checker: &mut Checker, program: &Program) -> bool {

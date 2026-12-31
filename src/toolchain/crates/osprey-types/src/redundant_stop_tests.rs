@@ -44,35 +44,43 @@ fn a_search_nobody_stops_reports_what_the_full_search_reports() {
     );
 }
 
-/// Wherever the stop lands, no body is inferred after it and nothing is reported.
-#[test]
-fn a_stopped_search_infers_nothing_more_and_reports_nothing() {
-    let checked = checked();
+/// How often a search nobody stops asks: once for each body it infers.
+fn polls(checked: &crate::CheckedProgram) -> usize {
     let asked = AtomicUsize::new(0);
     let count = || {
         let _ = asked.fetch_add(1, Ordering::Relaxed);
         false
     };
+    let found = checked.redundant_annotation_sites_until(|_| true, &|_| false, &count);
+    assert!(found.is_some());
+    asked.into_inner()
+}
+
+/// Wherever the stop lands, no body is inferred after it and nothing is reported.
+#[test]
+fn a_stopped_search_infers_nothing_more_and_reports_nothing() {
+    let checked = checked();
     let before = bodies();
-    assert!(checked
-        .redundant_annotation_sites_until(|_| true, &|_| false, &count)
-        .is_some());
+    let asked = polls(&checked);
     assert!(bodies() > before, "the fixture must exercise its marker");
-    let asked = asked.into_inner();
     assert!(asked > 20, "asked {asked} times: once per body inferred");
     for limit in 0..asked {
-        let polls = AtomicUsize::new(0);
-        let at_stop = AtomicUsize::new(usize::MAX);
-        // `true` once only: a stop stays a stop whatever is answered later.
-        let stop = || {
-            let now = polls.fetch_add(1, Ordering::Relaxed) == limit;
-            if now {
-                at_stop.store(bodies(), Ordering::Relaxed);
-            }
-            now
-        };
-        let found = checked.redundant_annotation_sites_until(|_| true, &|_| false, &stop);
-        assert_eq!(found, None, "stopped at poll {limit} of {asked}");
-        assert_eq!(bodies(), at_stop.into_inner(), "work after poll {limit}");
+        assert_stops_at(&checked, limit);
     }
+}
+
+fn assert_stops_at(checked: &crate::CheckedProgram, limit: usize) {
+    let polls = AtomicUsize::new(0);
+    let at_stop = AtomicUsize::new(usize::MAX);
+    // `true` once only: a stop stays a stop whatever is answered later.
+    let stop = || {
+        let now = polls.fetch_add(1, Ordering::Relaxed) == limit;
+        if now {
+            at_stop.store(bodies(), Ordering::Relaxed);
+        }
+        now
+    };
+    let found = checked.redundant_annotation_sites_until(|_| true, &|_| false, &stop);
+    assert_eq!(found, None, "stopped at poll {limit}");
+    assert_eq!(bodies(), at_stop.into_inner(), "work after poll {limit}");
 }
