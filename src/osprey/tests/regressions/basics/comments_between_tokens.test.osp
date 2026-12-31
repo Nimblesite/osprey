@@ -3,13 +3,13 @@ type Slot = Empty | Held(int, // the label
     string) | Many { items: List< // of ints
     int> }
 
-fn label(slot: Slot) -> string = match slot {
+fn label(slot) = match slot {
     Empty => "empty"
     Held(_, text) => text
     Many { items } => "${items.length()}"
 }
 
-fn sign(n: int) -> string = match n {
+fn sign(n) = match n {
     - // the sign stands apart
     1 => "minus one"
     _ => ( // the rest
