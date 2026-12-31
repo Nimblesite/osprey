@@ -459,6 +459,8 @@ struct OspreyPreparedRuntimePass : PassInfoMixin<OspreyPreparedRuntimePass> {
       F.removeFnAttr(Attribute::MinSize);
       F.addFnAttr(Attribute::NoInline);
       F.addFnAttr(Attribute::OptimizeNone);
+      // On macOS KLEE's own optimizer makes a loop that fills a table into this call, which KLEE does not have.
+      F.addFnAttr("no-builtin-memset_pattern16");
     }
     return PreservedAnalyses::none();
   }
