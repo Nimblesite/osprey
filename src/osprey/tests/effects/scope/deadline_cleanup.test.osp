@@ -10,17 +10,16 @@ fn sayBoth(a, b) = {
     say(b)
 }
 
-fn caught(r) = match r {
-    Success { value } => "ok ${value}"
-    Error { message: _ } => "fault"
+fn labelResult(r, prefix, fallback) = match r {
+    Success { value } => "${prefix} ${value}"
+    Error { message: _ } => fallback
 }
 
-fn ended(r) = match r {
-    Success { value } => "in time ${value}"
-    Error { message: _ } => "late"
-}
+fn caught(r) = labelResult(r, "ok", "fault")
 
-fn calls(spins) = caught(try { if spins { forever(0) } else { "done" } } finally { sayBoth("a", "b") })
+fn maybeSpin(spins) = if spins { forever(0) } else { "done" }
+
+fn calls(spins) = caught(try { maybeSpin(spins) } finally { sayBoth("a", "b") })
 
 fn nested(spins) = caught(try { calls(spins) } finally { say("outer") })
 
@@ -32,7 +31,7 @@ fn handled(spins) = {
     nested(spins)
 }
 
-fn faults(spins) = caught(try { if spins { forever(0) } else { "done" } } finally {
+fn faults(spins) = caught(try { maybeSpin(spins) } finally {
     let inner = try { "${intDiv(1, 0)}" } finally { say("inner") }
     say(caught(inner))
 })
@@ -40,7 +39,7 @@ fn faults(spins) = caught(try { if spins { forever(0) } else { "done" } } finall
 fn timed(work) = {
     mut trail = ""
     handle Trail { note m => { trail = "${trail}${m};" } }
-    let answer = ended(await(spawn(deadline: 200) { work() }))
+    let answer = labelResult(await(spawn(deadline: 200) { work() }), "in time", "late")
     "${answer}|${trail}"
 }
 
@@ -61,7 +60,7 @@ fn checkInTime() = {
 fn fromChannel(spins) = {
     use ch <- andThen(Channel(1))
     let _ = send(ch, "message")
-    let answer = timed(fn() => caught(try { if spins { forever(0) } else { "done" } } finally {
+    let answer = timed(fn() => caught(try { maybeSpin(spins) } finally {
         let taken = select { v = recv(ch) => v  _ => "nothing" }
         say(taken)
     }))

@@ -8,15 +8,12 @@ effect Pick { control once pick: fn(string) -> string }
 fn forever(n) -> string = forever(wrapAdd(n, 1))
 fn say(m) = perform Trail.note(m)
 
-fn caught(r) = match r {
-    Success { value } => "ok ${value}"
-    Error { message: _ } => "fault"
+fn labelResult(r, prefix, fallback) = match r {
+    Success { value } => "${prefix} ${value}"
+    Error { message: _ } => fallback
 }
 
-fn ended(r) = match r {
-    Success { value } => "in time ${value}"
-    Error { message: _ } => "late"
-}
+fn caught(r) = labelResult(r, "ok", "fault")
 
 fn body(before, after) = caught(try {
     let first = if before { forever(0) } else { "first" }
@@ -72,7 +69,7 @@ fn slowEnd() = {
 fn timed(work) = {
     mut trail = ""
     handle Trail { note m => { trail = "${trail}${m};" } }
-    let answer = ended(await(spawn(deadline: 200) { work() }))
+    let answer = labelResult(await(spawn(deadline: 200) { work() }), "in time", "late")
     "${answer}|${trail}"
 }
 
