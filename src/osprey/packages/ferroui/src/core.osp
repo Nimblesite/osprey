@@ -122,16 +122,16 @@ fn run(registered) = match checkApi() {
 fn signalsInit(capacity) = toInt(ferro_signals_init(capacity: capacity))
 
 fn signalWith(kind, write) = {
-    let signal = ferro_signal_new(kind: toInt32(kind))
+    let signal = ferro_signal_new(kind: kind)
     let _ = write(signal)
     signal
 }
 
-fn signalText(text) = signalWith(5, fn(signal) => ferro_signal_set_str(slot: signal, text: text, length: -1))
-fn signalNumber(value) = signalWith(2, fn(signal) => ferro_signal_set_f64(slot: signal, value: value))
-fn signalInteger(value) = signalWith(1, fn(signal) => ferro_signal_set_i64(slot: signal, value: value))
-fn signalBool(value) = signalWith(3, fn(signal) => ferro_signal_set_bool(slot: signal, value: value))
-fn signalHandle(value) = signalWith(4, fn(signal) => ferro_signal_set_handle(slot: signal, value: value))
+fn signalText(text) = signalWith(toInt32(5), fn(signal) => ferro_signal_set_str(slot: signal, text: text, length: -1))
+fn signalNumber(value) = signalWith(toInt32(2), fn(signal) => ferro_signal_set_f64(slot: signal, value: value))
+fn signalInteger(value) = signalWith(toInt32(1), fn(signal) => ferro_signal_set_i64(slot: signal, value: value))
+fn signalBool(value) = signalWith(toInt32(3), fn(signal) => ferro_signal_set_bool(slot: signal, value: value))
+fn signalHandle(value) = signalWith(toInt32(4), fn(signal) => ferro_signal_set_handle(slot: signal, value: value))
 
 // Writes a signal; the bound properties follow at the next apply.
 fn signalSetText(signal, text) = {
