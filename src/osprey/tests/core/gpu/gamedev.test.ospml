@@ -202,12 +202,25 @@ dragCaseUploaded (input0) =
         elementsFrom (three, 0, 0, [1728, negFp(864), 432]), at(three, 3, 1) == 0, speedIs(identity, 7168), speedIs(stopped, 0), speedIs(unmoved, 7168), gpuLengthIs(three, 4)
     ])
 (** aabbCase builds a box from four folds. The sentinel seeds are the empty-world contract: [GPU-FOLD] returns the seed, so the box comes back inverted. *)
-aabbCase () = withUploads4([30, negFp 10, 75, 12, 0], [5, 60, negFp 20, 60, 0], [7], [], aabbCaseUploaded)
-aabbCaseUploaded (xs, ys, single, empty) =
-    use loX, hiX <- withBox (xs)
-    use loY, hiY <- withBox (ys)
-    use singleLo, singleHi <- withBox (single)
-    use emptyLo, emptyHi <- withBox (empty)
+aabbCase () =
+    use input0 <- withUpload ([30, negFp 10, 75, 12, 0])
+    use input1 <- withUpload ([5, 60, negFp 20, 60, 0])
+    use input2 <- withUpload ([7])
+    use input3 <- withUpload ([7])
+    use input4 <- withUpload ([])
+    use input5 <- withUpload ([])
+    aabbCaseUploaded(input0, input1, input2, input3, input4, input5)
+aabbCaseUploaded (input0, input1, input2, input3, input4, input5) =
+    xs = input0
+    ys = input1
+    use loX <- withBuffer (gpuFold(xs, 9999, boundMin))
+    use hiX <- withBuffer (gpuFold(xs, negFp(9999), boundMax))
+    use loY <- withBuffer (gpuFold(ys, 9999, boundMin))
+    use hiY <- withBuffer (gpuFold(ys, negFp(9999), boundMax))
+    use singleLo <- withBuffer (gpuFold(input2, 9999, boundMin))
+    use singleHi <- withBuffer (gpuFold(input3, negFp(9999), boundMax))
+    use emptyLo <- withBuffer (gpuFold(input4, 9999, boundMin))
+    use emptyHi <- withBuffer (gpuFold(input5, negFp(9999), boundMax))
     checkAll("bounding box", [
         loX == negFp(10), hiX == 75, loY == negFp(20), hiY == 60, ((hiX - loX) ) == 85, ((hiY - loY) ) == 80, (intDiv((loX + hiX) , 2) ) == 32,
         (intDiv((loY + hiY) , 2) ) == 20, keptIs(gpuFilter(xs, \x => x >= loX && x <= hiX), 5), singleLo == 7, singleHi == 7, emptyLo == 9999, emptyHi == negFp(9999)

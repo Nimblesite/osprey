@@ -132,7 +132,7 @@ fn roundTripCase() = {
     use viaList <- withUpload(back)
     use twice <- withBuffer(fromGpu(viaList))
     checkAll("round trip", [
-    lengthIs(buf, 5), listLengthIs(back, 5), structuralEquals(back, piDigits), listHolds(back, 5, 99, 99), listHolds(back, -1, 99, 99), lengthIs(viaList, 5), elementsAt(viaList, 0, [0, 2, 4], [3, 4, 5]), misses(viaList, 5), sumIs(viaList, 14), listLengthIs(twice, 5), listHolds(twice, 4, 0, 5), uploaded(twice, fn(up) => sumsTo(up, 0, 14)), readsBack(indices0, 0), survivesRoundTrip(indices6, 6), roundTripSumsTo(indices6, 15), roundTripIs(indices6, fn(again) => elementIs(again, 5, 0, 5))
+    lengthIs(buf, 5), listLengthIs(back, 5), listHolds(back, 0, 0, 3), listHolds(back, 1, 0, 1), listHolds(back, 2, 0, 4), listHolds(back, 3, 0, 1), listHolds(back, 4, 0, 5), listHolds(back, 5, 99, 99), listHolds(back, -1, 99, 99), lengthIs(viaList, 5), elementsAt(viaList, 0, [0, 2, 4], [3, 4, 5]), misses(viaList, 5), sumIs(viaList, 14), listLengthIs(twice, 5), listHolds(twice, 4, 0, 5), uploaded(twice, fn(up) => sumsTo(up, 0, 14)), readsBack(indices0, 0), survivesRoundTrip(indices6, 6), roundTripSumsTo(indices6, 15), roundTripIs(indices6, fn(again) => elementIs(again, 5, 0, 5))
 ])
 }
 /// emptyCase pins the zero-element buffer through every builtin that takes one: no element is readable at any index, it materializes as an empty list, maps to another empty buffer, and folds to its seed untouched.
@@ -180,7 +180,7 @@ fn elementCase() = {
     use floats <- withUpload([-0.5, 0.0, 0.125])
     use flags <- withUpload([false, true])
     checkAll("scalar element words survive identity", [
-    sameFrom(ints, 99, [-9, 0, 9]), sameFrom(floats, 9.5, [-0.5, 0.0, 0.125]), sameReads(flags, 0, true, false), sameReads(flags, 1, false, true), rendersAll(ints, [0, 1], ["-9", "0"]), rendersAll(floats, [0, 1, 2], ["-0.5", "0.0", "0.125"]), rendersAs(flags, 0, "false"), sumIs(ints, 0), floatSumIs(floats, -0.375), oddCountIs(flags, 1), sameAs(floats, fn(copy) => lengthIs(copy, 3)), sameAs(flags, fn(copy) => widthOf(copy) == 2), sameAs(ints, fn(copy) => readsBack(copy, 3)), uploaded([2.0], fn(up) => floatSumIs(up, 2.0)), sameAs(floats, fn(copy) => lastIs(copy, 9.5, 0.125))
+    sameReads(ints, 0, 0, -9), sameReads(ints, 1, 9, 0), sameReads(ints, 2, 0, 9), sameReads(floats, 0, 9.5, -0.5), sameReads(floats, 1, 9.5, 0.0), sameReads(floats, 2, 9.5, 0.125), sameReads(flags, 0, true, false), sameReads(flags, 1, false, true), rendersAs(ints, 0, "-9"), rendersAs(ints, 1, "0"), rendersAs(floats, 0, "-0.5"), rendersAs(floats, 1, "0.0"), rendersAs(floats, 2, "0.125"), rendersAs(flags, 0, "false"), sumIs(ints, 0), floatSumIs(floats, -0.375), oddCountIs(flags, 1), sameAs(floats, fn(copy) => lengthIs(copy, 3)), sameAs(flags, fn(copy) => widthOf(copy) == 2), sameAs(ints, fn(copy) => readsBack(copy, 3)), uploaded([2.0], fn(up) => floatSumIs(up, 2.0)), sameAs(floats, fn(copy) => lastIs(copy, 9.5, 0.125))
 ])
 }
 /// flowCase pins the handle and its element tag through all four binding forms a value takes — a let, a pipe, a function parameter and a function return — plus a match arm and a lambda parameter. A float buffer that lost its tag anywhere along the way would read back as raw bits.

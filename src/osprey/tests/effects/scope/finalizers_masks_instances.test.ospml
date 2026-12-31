@@ -78,8 +78,12 @@ finalizerCase () =
 constStore value = handler Store
     get _ => value
 
+hundred = constStore 100
+ten = constStore 10
+one = constStore 1
+
 (** Three nested Store activations answering 100, 10 and 1, innermost last. *)
-layered work = constStore 100 (\() => constStore 10 (\() => constStore 1 work))
+layered work = hundred (\() => ten (\() => one work))
 
 (** Skip the innermost Store activation. *)
 maskedOnce () =

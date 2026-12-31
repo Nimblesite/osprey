@@ -82,13 +82,14 @@ gpuOpError message = check ("GPU operation", "success", toString message)
 gpuFaulted (outcome, kind) = match outcome
     Success _ => false
     Error error => error.kind == kind
-withGpuOk (res, body) = match res
-    Success value => body value
-    Error message => gpuOpError message
-gpuFloatZeroCase () = withGpuOk (toGpu ([1.0, 0.0, -1.0]), \input => checkAll "host and device GPU zero divisors report exact fault kinds" [
-    gpuFaulted (gpuMap(input, divideZero), DivideByZero),
-    gpuFaulted (gpuMap(input, remainderZero), RemainderByZero)
-])
+gpuFloatZeroCase () =
+    match toGpu ([1.0, 0.0, -1.0])
+        Success input =>
+            checkAll "host and device GPU zero divisors report exact fault kinds" [
+                gpuFaulted (gpuMap(input, divideZero), DivideByZero),
+                gpuFaulted (gpuMap(input, remainderZero), RemainderByZero)
+            ]
+        Error message => gpuOpError message
 
 testGpuCases [
     { name = "host GPU arithmetic preserves IEEE non-finite values", work = gpuIeeeCase },
@@ -96,13 +97,21 @@ testGpuCases [
 ]
 (** [BUILTIN-ABS]: builtin callbacks use their inferred scalar ABI and policy. *)
 absFloatsKept floats = gpuValueIs(floats, 0, 0.0, 2.5) && toString (gpuGet (floats, 1) ?: 1.0) == "0.0" && gpuValueIs(floats, 2, 0.0, 3.5)
-gpuAbsoluteCase () = withGpuOk (toGpu ([-2.5, -0.0, 3.5]), \input =>
-    withGpuOk (gpuMap(input, abs), \floats =>
-        withGpuOk (toGpu ([-9223372036854775808, -3, 4]), \ints => checkAll "GPU abs keeps float and integer callback contracts" [
-            absFloatsKept floats,
-            gpuFaulted (gpuMap(ints, abs), Overflow),
-            gpuSatisfies(toGpu([-3, 4]), \safe => gpuSatisfies(gpuMap(safe, abs), \integers => gpuValueIs(integers, 0, 0, 3) && gpuValueIs(integers, 1, 0, 4)))
-        ])))
+gpuAbsoluteCase () =
+    match toGpu ([-2.5, -0.0, 3.5])
+        Success value =>
+            match gpuMap(value, abs)
+                Success floats =>
+                    match toGpu ([-9223372036854775808, -3, 4])
+                        Success value =>
+                            checkAll "GPU abs keeps float and integer callback contracts" [
+                                absFloatsKept floats,
+                                gpuFaulted (gpuMap(value, abs), Overflow),
+                                gpuSatisfies(toGpu([-3, 4]), \safe => gpuSatisfies(gpuMap(safe, abs), \integers => gpuValueIs(integers, 0, 0, 3) && gpuValueIs(integers, 1, 0, 4)))
+                            ]
+                        Error message => gpuOpError message
+                Error message => gpuOpError message
+        Error message => gpuOpError message
 testGpu ("host GPU abs callbacks retain numeric types and recovery", gpuAbsoluteCase)
 (** Shared element probes: per-width bit words behind one shape. *)
 gpuWordMatches (values, at, word, toBits) = gpuSatisfies(gpuGet(values, at), \x => toBits(x) == word)
@@ -128,9 +137,6 @@ floatDivMatches (q, toBits, positiveInfinity, negativeInfinity, ordinary, hostIn
 checkRemainder (toWidth, subnormal, posInf, nanVal, toBits, pos, neg, negZero, one, mapRem) =
     withRemainderInputs(toWidth, subnormal, posInf, nanVal,
         \input => gpuSatisfies(mapRem(input), \output => remaindersMatch(output, toBits, pos, neg, negZero, one)))
-checkFloatDiv (toWidth, toBits, posInf, negInf, hostInf, hostQuot, zipDiv) = withDivisionInputs(toWidth, \(numerators, divisors) =>
-    use q <- gpuSatisfies (zipDiv(numerators, divisors))
-    floatDivMatches(q, toBits, posInf, negInf, toWidth(1.5), hostInf, hostQuot))
 checkBitRoundTrip (words, zero, one, fromStep, toStep) =
     gpuSatisfies(toGpu(words), \input => gpuSatisfies(fromStep(input), \mid => gpuSatisfies(toStep(mid), \restored => wordsRestored(restored, words, zero, one))))
 (** [GPU-DEVICE-NATIVE] [%]: signs, subnormals and non-finite values at widths 64, 32, 16. *)
@@ -138,9 +144,15 @@ remainder64Case () = checkRemainder(\x => toFloat(x), floatFromBits(1), floatFro
 remainder32Case () = checkRemainder(\x => toFloat32(x), float32FromBits(1), float32FromBits(2139095040), float32FromBits(2143289344), float32Bits, 1069547520, -1077936128, -2147483648, 1, \input => gpuMap(input, \x => x % toFloat32(2.0)))
 remainder16Case () = checkRemainder(\x => toFloat16(x), float16FromBits(1), float16FromBits(31744), float16FromBits(32256), float16Bits, 15872, -16896, -32768, 1, \input => gpuMap(input, \x => x % toFloat16(2.0)))
 (** [BUILTIN-MATH-FLOATDIV] IEEE quotients at widths 64, 32, 16 on host and in kernels. *)
-floatDiv64Case () = checkFloatDiv(\x => toFloat(x), floatBits, 9218868437227405312, -4503599627370496, floatDiv(toFloat(1.0), toFloat(0.0)), floatDiv(toFloat(6.0), toFloat(4.0)), \(ns, ds) => gpuZipWith(ns, ds, \(n, d) => floatDiv(n, d)))
-floatDiv32Case () = checkFloatDiv(\x => toFloat32(x), float32Bits, 2139095040, -8388608, floatDiv(toFloat32(1.0), toFloat32(0.0)), floatDiv(toFloat32(6.0), toFloat32(4.0)), \(ns, ds) => gpuZipWith(ns, ds, \(n, d) => floatDiv(n, d)))
-floatDiv16Case () = checkFloatDiv(\x => toFloat16(x), float16Bits, 31744, -1024, floatDiv(toFloat16(1.0), toFloat16(0.0)), floatDiv(toFloat16(6.0), toFloat16(4.0)), \(ns, ds) => gpuZipWith(ns, ds, \(n, d) => floatDiv(n, d)))
+floatDiv64Case () = withDivisionInputs(\x => toFloat(x), \(numerators, divisors) =>
+    use q <- gpuSatisfies (gpuZipWith(numerators, divisors, \(n, d) => floatDiv(n, d)))
+    floatDivMatches(q, floatBits, 9218868437227405312, -4503599627370496, toFloat(1.5), floatDiv(toFloat(1.0), toFloat(0.0)), floatDiv(toFloat(6.0), toFloat(4.0))))
+floatDiv32Case () = withDivisionInputs(\x => toFloat32(x), \(numerators, divisors) =>
+    use q <- gpuSatisfies (gpuZipWith(numerators, divisors, \(n, d) => floatDiv(n, d)))
+    floatDivMatches(q, float32Bits, 2139095040, -8388608, toFloat32(1.5), floatDiv(toFloat32(1.0), toFloat32(0.0)), floatDiv(toFloat32(6.0), toFloat32(4.0))))
+floatDiv16Case () = withDivisionInputs(\x => toFloat16(x), \(numerators, divisors) =>
+    use q <- gpuSatisfies (gpuZipWith(numerators, divisors, \(n, d) => floatDiv(n, d)))
+    floatDivMatches(q, float16Bits, 31744, -1024, toFloat16(1.5), floatDiv(toFloat16(1.0), toFloat16(0.0)), floatDiv(toFloat16(6.0), toFloat16(4.0))))
 (** Every bit-round-trip word list comes back unchanged, at any width. *)
 wordsRestored (restored, words, zero, one) = gpuLength(restored) == listLength(words) && fold(range(0, listLength(words)), true, \(ok, i) => ok && (gpuGet(restored, i) ?: zero) == (listGet(words, i) ?: one))
 sized32BitsCase () = checkBitRoundTrip(

@@ -86,8 +86,12 @@ fn finalizerCase() = {
 /// A constant Store handler answering `value` for every key.
 fn constStore(value) = handler Store { get _ => value }
 
+let hundred = constStore(100)
+let ten = constStore(10)
+let one = constStore(1)
+
 /// Three nested Store activations answering 100, 10 and 1, innermost last.
-fn layered(work) = constStore(100)(fn() => constStore(10)(fn() => constStore(1)(work)))
+fn layered(work) = hundred(fn() => ten(fn() => one(work)))
 
 /// Skip the innermost Store activation.
 fn maskedOnce() = mask Store { perform Store.get("k") }

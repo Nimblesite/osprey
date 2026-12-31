@@ -60,11 +60,15 @@ saxpy (x, y) = toFloat32(2.0) * x + y
 softWeight (d) = (toFloat32(1.0) / (toFloat32(1.0) + d + d * d))
 (** softmaxEach is four stages, two of them captures: fold the maximum, spend it in *)
 (** the shift, fold the partition function, spend that in the divide. *)
-softmaxEach (scores, work) =
-    use peak <- withBuffer (gpuFold(scores, at(scores, 0), maxF))
-    use weights <- withBuffer (gpuMap(scores, \s => softWeight(peak - s)))
-    use partition <- withBuffer (gpuFold(weights, toFloat32(0.0), addF))
-    withBuffer(gpuMap(weights, \w => w / partition), work)
+softmaxEach (scores, work) = match gpuFold(scores, at(scores, 0), maxF)
+    Success peak => match gpuMap(scores, \s => softWeight(peak - s))
+        Success weights => match gpuFold(weights, toFloat32(0.0), addF)
+            Success partition => withBuffer(gpuMap(weights, \w => (w / partition) ), work)
+            Error message => gpuFailed(message)
+
+        Error message => gpuFailed(message)
+
+    Error message => gpuFailed(message)
 (** rowDot walks one row of a flat row-major matrix against a vector. The *)
 (** recursion carries the same captured buffers through every column. *)
 rowDot (m, v, cols, r, c) = if c >= cols => toFloat32(0.0) else at(m, r * cols + c) * at(v, c) + rowDot(m, v, cols, r, c + 1)

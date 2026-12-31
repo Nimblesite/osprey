@@ -16,7 +16,10 @@ effect Storage {
 }
 
 /// Counts the newline-terminated entries in a notebook body.
-fn entryCount(body) = if isEmpty(body) { 0 } else { listLength(lines(trimEnd(body))) }
+fn entryCount(body) = match isEmpty(body) {
+    true => 0
+    false => listLength(lines(trimEnd(body)))
+}
 
 /// The two-entry notebook body every implementation leaves after both appends.
 let twoNoteBook = "buy milk\ncall dentist\n"
@@ -30,7 +33,10 @@ fn appendNote(book, line) !Storage = {
 }
 
 /// Answers the entries in `book`, or 0 when the book was never started.
-fn countNotes(book) !Storage = if perform Storage.exists(book) { entryCount(perform Storage.load(book)) } else { 0 }
+fn countNotes(book) !Storage = match perform Storage.exists(book) {
+    true => entryCount(perform Storage.load(book))
+    false => 0
+}
 
 /// Answers how many keys the store holds: `length` of an operation's list.
 fn bookCount() !Storage = length(perform Storage.keys())
@@ -40,7 +46,10 @@ fn noBooks() !Storage = isEmpty(perform Storage.keys())
 
 /// Copies `book` into `archive` and answers the bytes the copy reported.
 /// A book that does not exist is not copied and answers 0 bytes.
-fn archiveNotes(book, archive) !Storage = if perform Storage.exists(book) { perform Storage.save(archive, perform Storage.load(book)) } else { 0 }
+fn archiveNotes(book, archive) !Storage = match perform Storage.exists(book) {
+    true => perform Storage.save(archive, perform Storage.load(book))
+    false => 0
+}
 
 /// A fresh 126-bit random suffix isolates concurrent executions of either flavor.
 let diskBook = "osprey_storage_injection_${random() ?: 0}_${random() ?: 0}.txt"
@@ -109,43 +118,33 @@ fn withReadOnlyStorage(action) = {
     action()
 }
 
-/// Run the standard notebook write/count/archive/missing/keys sequence under `run`.
-fn exerciseNotebook(run, book, archive, absent) = run(|| => {
-    let first = appendNote(book, "buy milk")
-    let second = appendNote(book, "call dentist")
-    let counted = countNotes(book)
-    let archived = archiveNotes(book, archive)
-    let missing = countNotes(absent)
-    { first: first, second: second, counted: counted, archived: archived, missing: missing, books: bookCount(), empty: noBooks() }
-})
-
-/// Verify reading `path` fails with an error message containing `needle`.
-fn readMissingContains(path, needle) = match readFile(path) {
-    Success => false
-    Error { message } => contains(message, needle)
-}
-
 /// This case runs the logic against the real file system and verifies the
 /// bytes with `readFile` from outside the handler.
 fn diskStorageCase() = {
     /// Truncate both paths so a rerun starts from the same file system state.
     let clearedBook = writeFile(diskBook, "") ?: (0 - 1 )
     let clearedArchive = writeFile(diskArchive, "") ?: (0 - 1 )
-    let run = exerciseNotebook(withDiskStorage, diskBook, diskArchive, "osprey_storage_injection_absent.txt")
+    let first = withDiskStorage(|| => appendNote(diskBook, "buy milk"))
+    let second = withDiskStorage(|| => appendNote(diskBook, "call dentist"))
+    let counted = withDiskStorage(|| => countNotes(diskBook))
+    let archived = withDiskStorage(|| => archiveNotes(diskBook, diskArchive))
     let onDisk = readFile(diskBook) ?: ""
     let archivedOnDisk = readFile(diskArchive) ?: ""
+    let missing = withDiskStorage(|| => countNotes("osprey_storage_injection_absent.txt"))
+    let diskBooks = withDiskStorage(|| => bookCount())
+    let diskEmpty = withDiskStorage(|| => noBooks())
 
     // The logic's answers come back through the injected disk implementation.
     checkAll("disk implementation answers", [
         clearedBook == 0,
         clearedArchive == 0,
-        run.first == 1,
-        run.second == 2,
-        run.counted == 2,
-        run.archived == byteLength(onDisk),
-        run.missing == 0,
-        run.books == 2,
-        !run.empty
+        first == 1,
+        second == 2,
+        counted == 2,
+        archived == byteLength(onDisk),
+        missing == 0,
+        diskBooks == 2,
+        !diskEmpty
     ])
 
     // The file system really was written: these bytes are read back directly.
@@ -166,23 +165,29 @@ testTrying("injected disk handler persists the notebook to real files", diskStor
 /// This case runs the identical logic against the in-memory double and
 /// verifies both the answers and the calls the logic made.
 fn mockStorageCase() = {
-    let run = exerciseNotebook(withMockStorage, "notes.txt", "archive.txt", "never-written.txt")
+    let first = withMockStorage(|| => appendNote("notes.txt", "buy milk"))
+    let second = withMockStorage(|| => appendNote("notes.txt", "call dentist"))
+    let counted = withMockStorage(|| => countNotes("notes.txt"))
+    let archived = withMockStorage(|| => archiveNotes("notes.txt", "archive.txt"))
+    let missing = withMockStorage(|| => countNotes("never-written.txt"))
     let fixture = withMockStorage(|| => countNotes("fixture.txt"))
     let stored = mapGet(mockFiles, "notes.txt") ?: ""
+    let mockBooks = withMockStorage(|| => bookCount())
+    let mockEmpty = withMockStorage(|| => noBooks())
 
     // Every answer matches the disk run above: same logic, same results.
     checkAll("mock answers match the disk implementation", [
-        run.first == 1,
-        run.second == 2,
-        run.counted == 2,
-        run.archived == 22,
-        run.missing == 0,
+        first == 1,
+        second == 2,
+        counted == 2,
+        archived == 22,
+        missing == 0,
         fixture == 1,
         stored == twoNoteBook,
         (mapGet(mockFiles, "archive.txt") ?: "") == stored,
-        run.books == 3,
-        run.books == mapLength(mockFiles),
-        !run.empty
+        mockBooks == 3,
+        mockBooks == mapLength(mockFiles),
+        !mockEmpty
     ])
 
     // Verification a real file system cannot offer: which calls were made.
@@ -199,9 +204,17 @@ fn mockStorageCase() = {
     ])
 
     /// The double touched no file system: nothing named by the test exists.
+    let notesAbsent = match readFile("notes.txt") {
+        Success => false
+        Error { message: message } => contains(message, "No such file or directory")
+    }
+    let archiveAbsent = match readFile("archive.txt") {
+        Success => false
+        Error { message: message } => contains(message, "readFile")
+    }
     checkAll("mock touched no file system", [
-        readMissingContains("notes.txt", "No such file or directory"),
-        readMissingContains("archive.txt", "readFile")
+        notesAbsent,
+        archiveAbsent
     ])
 }
 
