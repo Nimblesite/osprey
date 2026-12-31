@@ -365,7 +365,7 @@ fn dart_manifest_programs(
     Ok(sources
         .files
         .into_iter()
-        .map(|source| source.program)
+        .map(|source| source.program.clone())
         .collect())
 }
 

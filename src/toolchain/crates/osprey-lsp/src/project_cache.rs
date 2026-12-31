@@ -13,21 +13,20 @@ pub(crate) use proof::Prove;
 /// Everything that decides the answer: the manifest settings and the text of
 /// every file the project assembles. Compared exactly — a digest would let two
 /// different projects collide and hand a reader another project's errors.
-#[derive(Debug, PartialEq, Eq)]
+#[derive(Debug)]
 struct Inputs {
     config: ProjectConfig,
-    sources: Vec<(PathBuf, osprey_syntax::Flavor, String)>,
+    sources: Vec<Arc<SourceFile>>,
 }
 
 impl Inputs {
-    fn of(config: &ProjectConfig, sources: &[SourceFile]) -> Self {
-        Self {
-            config: config.clone(),
-            sources: sources
-                .iter()
-                .map(|file| (file.path.clone(), file.flavor, file.source.clone()))
-                .collect(),
-        }
+    fn are(&self, config: &ProjectConfig, sources: &[Arc<SourceFile>]) -> bool {
+        self.config == *config
+            && self.sources.len() == sources.len()
+            && self.sources.iter().zip(sources).all(|(old, new)| {
+                Arc::ptr_eq(old, new)
+                    || (&old.path, old.flavor, &old.source) == (&new.path, new.flavor, &new.source)
+            })
     }
 }
 
@@ -121,9 +120,8 @@ impl ProjectCache {
         &self,
         root: &std::path::Path,
         config: &ProjectConfig,
-        sources: &[SourceFile],
+        sources: &[Arc<SourceFile>],
     ) -> Arc<Checked> {
-        let inputs = Inputs::of(config, sources);
         let kept = lock(&self.sources).kept();
         let slot = {
             let mut slots = lock(&self.latest);
@@ -135,14 +133,23 @@ impl ProjectCache {
         // computation: siblings asking together share one analysis, while a
         // request in another project never waits for it.
         let mut latest = lock(&slot);
-        if let Some((_, value)) = latest.as_ref().filter(|(seen, _)| *seen == inputs) {
+        if let Some((_, value)) = latest
+            .as_ref()
+            .filter(|(seen, _)| seen.are(config, sources))
+        {
             return Arc::clone(value);
         }
+        // Two analyses of a large project at once doubled the peak (#1030).
+        *latest = None;
         let value = Arc::new(analyse(config, sources));
         #[cfg(test)]
         let _ = self
             .computed
             .fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+        let inputs = Inputs {
+            config: config.clone(),
+            sources: sources.to_vec(),
+        };
         *latest = Some((inputs, Arc::clone(&value)));
         value
     }
@@ -252,7 +259,7 @@ fn lock<T>(mutex: &Mutex<T>) -> std::sync::MutexGuard<'_, T> {
     }
 }
 
-fn analyse(config: &ProjectConfig, sources: &[SourceFile]) -> Checked {
+fn analyse(config: &ProjectConfig, sources: &[Arc<SourceFile>]) -> Checked {
     let assembled = osprey_project::assemble_erased(config, sources);
     let checked = assembled
         .as_ref()

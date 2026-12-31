@@ -3,7 +3,8 @@
 
 use crate::memberships::{Membership, Memberships};
 use crate::workspace::{
-    file_path, including_roots, lexical, project_root, project_roots, same_path, uri_of, Sibling,
+    file_path, including_roots, lexical, names, project_root, project_roots, same_path, uri_of,
+    Sibling,
 };
 use lspkit::vfs::{DocumentUri, Vfs};
 use osprey_project::paths::canonical_or_given;
@@ -11,22 +12,28 @@ use osprey_project::{ProjectConfig, ProjectError, SourceFile};
 use osprey_syntax::Flavor;
 use std::collections::{BTreeMap, BTreeSet, HashSet, VecDeque};
 use std::path::{Path, PathBuf};
+use std::sync::Arc;
+
+/// One file's syntax, shared by every project that lists it: a sweep loads a
+/// project once for each of its files, and copying every tree each time was
+/// most of what it cost (#1030).
+type Parse = Result<Arc<SourceFile>, Vec<ProjectError>>;
 
 #[derive(Debug, Clone)]
 struct Parsed {
     text: String,
     configured: Option<Flavor>,
-    result: Result<SourceFile, Vec<ProjectError>>,
+    result: Parse,
 }
 
 #[derive(Debug)]
 pub(crate) struct Sources {
     pub(crate) root: PathBuf,
     pub(crate) config: ProjectConfig,
-    pub(crate) files: Vec<SourceFile>,
+    pub(crate) files: Vec<Arc<SourceFile>>,
     /// The files of the other projects that include the document: siblings
     /// for editor features, never assembled with this project's own.
-    neighbours: Vec<SourceFile>,
+    neighbours: Vec<Arc<SourceFile>>,
     pub(crate) errors: Vec<ProjectError>,
     pub(crate) incomplete: bool,
 }
@@ -39,10 +46,8 @@ impl Sources {
         else {
             return;
         };
-        let current = self
-            .files
-            .iter_mut()
-            .find(|file| same_path(&file.path, &path));
+        let own = names(&path);
+        let current = self.files.iter_mut().find(|file| own(&file.path));
         if current.as_ref().is_some_and(|file| file.source == text) {
             return;
         }
@@ -50,13 +55,13 @@ impl Sources {
             return;
         };
         let program = osprey_syntax::parse_program_with_flavor(text, flavor).program;
-        let recovered = SourceFile {
+        let recovered = Arc::new(SourceFile {
             path,
             source: text.to_owned(),
             program,
             flavor,
             discipline: None,
-        };
+        });
         if let Some(file) = current {
             *file = recovered;
         } else {
@@ -93,7 +98,7 @@ impl Sources {
         self.incomplete |= other.incomplete;
     }
 
-    fn everyone(&self) -> impl Iterator<Item = &SourceFile> {
+    fn everyone(&self) -> impl Iterator<Item = &Arc<SourceFile>> {
         self.files.iter().chain(&self.neighbours)
     }
 
@@ -103,14 +108,11 @@ impl Sources {
         else {
             return crate::workspace::View::default();
         };
-        let current = self
-            .files
-            .iter()
-            .find(|file| same_path(&path, &file.path))
-            .cloned();
+        let own = names(&path);
+        let current = self.files.iter().find(|file| own(&file.path)).cloned();
         let siblings = self
             .everyone()
-            .filter(|other| !same_path(&path, &other.path))
+            .filter(|other| !own(&other.path))
             .filter_map(sibling)
             .collect();
         crate::workspace::View {
@@ -149,7 +151,7 @@ pub(crate) struct SourceCache {
 struct Batch {
     config: ProjectConfig,
     texts: Vec<(PathBuf, String)>,
-    results: Vec<Result<SourceFile, Vec<ProjectError>>>,
+    results: Vec<Parse>,
 }
 
 impl SourceCache {
@@ -286,7 +288,8 @@ impl SourceCache {
         let results = if let Some(batch) = cached {
             batch.results.clone()
         } else {
-            let results = osprey_project::parse_texts(texts.clone(), &sources.config);
+            let parsed = osprey_project::parse_texts(texts.clone(), &sources.config);
+            let results: Vec<Parse> = parsed.into_iter().map(|file| file.map(Arc::new)).collect();
             let batch = Batch {
                 config: sources.config.clone(),
                 texts,
@@ -345,7 +348,7 @@ impl SourceCache {
         path: PathBuf,
         live: Option<String>,
         flavor: Option<Flavor>,
-    ) -> (Result<SourceFile, Vec<ProjectError>>, bool) {
+    ) -> (Parse, bool) {
         let Some(live) = live else {
             return (self.disk_file(path, flavor), false);
         };
@@ -355,11 +358,7 @@ impl SourceCache {
         }
     }
 
-    fn disk_file(
-        &mut self,
-        path: PathBuf,
-        flavor: Option<Flavor>,
-    ) -> Result<SourceFile, Vec<ProjectError>> {
+    fn disk_file(&mut self, path: PathBuf, flavor: Option<Flavor>) -> Parse {
         read(&path).and_then(|text| self.parse(path, text, flavor, false))
     }
 
@@ -369,7 +368,7 @@ impl SourceCache {
         text: String,
         configured: Option<Flavor>,
         live: bool,
-    ) -> Result<SourceFile, Vec<ProjectError>> {
+    ) -> Parse {
         let cache = if live { &mut self.live } else { &mut self.disk };
         if let Some(parsed) = cache
             .get(&path)
@@ -388,7 +387,7 @@ impl SourceCache {
     }
 
     fn retain(&mut self, root: &Path, config: &ProjectConfig, paths: &[PathBuf]) {
-        let members = std::sync::Arc::new(Membership {
+        let members = Arc::new(Membership {
             config: config.clone(),
             paths: paths.iter().cloned().collect(),
         });
@@ -456,7 +455,7 @@ fn read(path: &Path) -> Result<String, Vec<ProjectError>> {
 
 impl Parsed {
     fn new(path: PathBuf, text: String, configured: Option<Flavor>) -> Self {
-        let result = osprey_project::parse_text(path, text.clone(), configured);
+        let result = osprey_project::parse_text(path, text.clone(), configured).map(Arc::new);
         Self {
             text,
             configured,
@@ -466,17 +465,15 @@ impl Parsed {
 }
 
 fn live_text(path: &Path, current: &Path, text: Option<&str>, vfs: Option<&Vfs>) -> Option<String> {
-    if same_path(path, current) && text.is_some() {
+    if text.is_some() && same_path(path, current) {
         return text.map(str::to_owned);
     }
     vfs?.text(&DocumentUri::new(uri_of(path)?))
 }
 
-fn sibling(file: &SourceFile) -> Option<Sibling> {
+fn sibling(file: &Arc<SourceFile>) -> Option<Sibling> {
     Some(Sibling {
         uri: uri_of(&lexical(&file.path))?,
-        source: file.source.clone(),
-        program: file.program.clone(),
-        flavor: file.flavor,
+        file: Arc::clone(file),
     })
 }

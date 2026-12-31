@@ -1,6 +1,7 @@
 use super::ProjectCache;
 use osprey_project::ProjectConfig;
 use std::path::{Path, PathBuf};
+use std::sync::Arc;
 
 /// A project on disk under a name no other test uses.
 fn project(suffix: &str, namespace: &str) -> PathBuf {
@@ -24,9 +25,9 @@ fn project(suffix: &str, namespace: &str) -> PathBuf {
     root
 }
 
-fn loaded(root: &Path) -> (ProjectConfig, Vec<osprey_project::SourceFile>) {
+fn loaded(root: &Path) -> (ProjectConfig, Vec<Arc<osprey_project::SourceFile>>) {
     match osprey_project::load(root) {
-        Ok(loaded) => loaded,
+        Ok((config, files)) => (config, files.into_iter().map(Arc::new).collect()),
         Err(errors) => panic!("the temporary project must load: {errors:?}"),
     }
 }
@@ -86,7 +87,7 @@ fn a_manifest_edit_is_not_answered_from_the_previous_analysis() {
         "the renamed project was analysed {performed} times"
     );
     assert!(
-        !std::sync::Arc::ptr_eq(&first, &second),
+        !Arc::ptr_eq(&first, &second),
         "a manifest edit reused the previous analysis"
     );
 }
@@ -280,7 +281,7 @@ fn annotated(prefix: &str, count: usize) -> String {
 }
 
 type Annotated = (
-    std::sync::Arc<super::Checked>,
+    Arc<super::Checked>,
     [PathBuf; 2],
     crate::test_support::ProjectFixture,
 );
@@ -356,4 +357,41 @@ fn a_small_project_is_proved_with_its_check() -> Result<(), Box<dyn std::error::
     let warnings = checked.warnings_in(project, &main, Prove::Quick);
     assert_eq!((warnings.owed, warnings.redundant.len()), (false, 8));
     Ok(())
+}
+
+/// A sweep loads a project once for each of its files. Every load, view and
+/// analysis key holds the one parsed tree of an unchanged file, never a copy,
+/// and an edit replaces the edited file's alone (#1030).
+#[test]
+fn every_load_of_a_project_shares_the_trees_of_its_unchanged_files() {
+    let root = project("shared-trees", "shared");
+    let cache = ProjectCache::default();
+    let main = root.join("src/main.ospml");
+    let uri = crate::workspace::uri_of(&main).expect("a file URI");
+    let load = || match cache.sources(&uri, None, None) {
+        Some(Ok(sources)) => sources,
+        other => panic!("the temporary project must load: {other:?}"),
+    };
+    let (first, second) = (load(), load());
+    assert_eq!(first.files.len(), 2);
+    for (one, two) in first.files.iter().zip(&second.files) {
+        assert!(Arc::ptr_eq(one, two), "{:?} was copied", one.path);
+    }
+    let view = first.view(&uri);
+    let current = view.current.expect("the open document");
+    assert!(first.files.iter().any(|file| Arc::ptr_eq(file, &current)));
+    let [sibling] = view.siblings.as_slice() else {
+        panic!("one sibling: {:?}", view.siblings);
+    };
+    assert!(first
+        .files
+        .iter()
+        .any(|file| Arc::ptr_eq(file, &sibling.file)));
+
+    std::fs::write(&main, "main () = print \"two\"\n").expect("edit main");
+    let edited = load();
+    for (old, new) in first.files.iter().zip(&edited.files) {
+        assert_eq!(Arc::ptr_eq(old, new), old.path != main, "{:?}", old.path);
+    }
+    drop(std::fs::remove_dir_all(&root));
 }

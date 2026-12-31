@@ -4,11 +4,12 @@ use crate::contribution;
 use crate::{collect, imports, resolve};
 use crate::{AssembledProject, ProjectConfig, ProjectError, SourceFile, SourceMetadata};
 use osprey_ast::{Position, Stmt};
+use std::borrow::Borrow;
 use std::path::Path;
 
-pub(crate) fn assemble(
+pub(crate) fn assemble<S: Borrow<SourceFile>>(
     config: &ProjectConfig,
-    sources: &[SourceFile],
+    sources: &[S],
 ) -> Result<AssembledProject, Vec<ProjectError>> {
     if sources.is_empty() {
         return Err(vec![ProjectError {
@@ -98,8 +99,10 @@ fn public_api(graph: &crate::model::ProjectGraph) -> std::collections::BTreeMap<
         .collect()
 }
 
-fn rebase(sources: &[SourceFile]) -> (Vec<SourceFile>, Vec<SourceMetadata>, Vec<ProjectError>) {
-    let mut sorted = sources.to_vec();
+fn rebase<S: Borrow<SourceFile>>(
+    sources: &[S],
+) -> (Vec<SourceFile>, Vec<SourceMetadata>, Vec<ProjectError>) {
+    let mut sorted: Vec<SourceFile> = sources.iter().map(|s| s.borrow().clone()).collect();
     sorted.sort_by(|left, right| left.path.cmp(&right.path));
     let mut offset = 0_u32;
     let mut metadata = Vec::with_capacity(sorted.len());

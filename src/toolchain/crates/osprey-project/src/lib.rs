@@ -395,14 +395,17 @@ pub fn assemble(
 /// # Errors
 ///
 /// Returns discipline-checker diagnostics, then everything [`assemble`] does.
-pub fn assemble_erased(
+pub fn assemble_erased<S: std::borrow::Borrow<SourceFile>>(
     config: &ProjectConfig,
-    sources: &[SourceFile],
+    sources: &[S],
 ) -> Result<AssembledProject, Vec<ProjectError>> {
-    if !discipline::any_disciplined(config, sources) {
-        return assemble(config, sources);
+    let disciplined =
+        |file: &S| discipline::any_disciplined(config, std::slice::from_ref(file.borrow()));
+    if !sources.iter().any(disciplined) {
+        return assemble::assemble(config, sources);
     }
-    erase_disciplines(config, sources.to_vec()).and_then(|erased| assemble(config, &erased))
+    let owned = sources.iter().map(|file| file.borrow().clone()).collect();
+    erase_disciplines(config, owned).and_then(|erased| assemble(config, &erased))
 }
 
 /// Module-bearing single files need resolver/flattening; ordinary scripts must

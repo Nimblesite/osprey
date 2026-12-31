@@ -5,11 +5,12 @@ mod candidates;
 
 use crate::model::{CodeAction, Span, TextChange};
 use crate::project_cache::ProjectCache;
-use crate::workspace::{file_path, same_path};
+use crate::workspace::{file_path, names};
 use lspkit::vfs::{DocumentUri, Vfs};
 use lspkit_server::{Diagnostic, Severity};
 use osprey_project::{ProjectConfig, SourceFile};
 use std::ops::Range;
+use std::sync::Arc;
 
 struct Candidate {
     title: &'static str,
@@ -20,8 +21,8 @@ struct Candidate {
 
 struct Inputs {
     config: ProjectConfig,
-    current: SourceFile,
-    siblings: Vec<SourceFile>,
+    current: Arc<SourceFile>,
+    siblings: Vec<Arc<SourceFile>>,
 }
 
 struct Request<'a> {
@@ -100,7 +101,9 @@ fn inputs(vfs: &Vfs, uri: &DocumentUri, cache: &ProjectCache) -> Option<Inputs> 
             return Some(inputs);
         }
     }
-    let current = osprey_project::parse_text(path.clone(), vfs.text(uri)?, None).ok()?;
+    let current = osprey_project::parse_text(path.clone(), vfs.text(uri)?, None)
+        .ok()?
+        .into();
     Some(Inputs {
         config: ProjectConfig::for_root(path.parent()?),
         current,
@@ -112,15 +115,12 @@ fn project_input(
     snapshot: crate::project_sources::Sources,
     path: &std::path::Path,
 ) -> Option<Inputs> {
-    let current = snapshot
-        .files
-        .iter()
-        .find(|file| same_path(&file.path, path))?
-        .clone();
+    let own = names(path);
+    let current = Arc::clone(snapshot.files.iter().find(|file| own(&file.path))?);
     let siblings = snapshot
         .files
         .into_iter()
-        .filter(|file| !same_path(&file.path, path))
+        .filter(|file| !own(&file.path))
         .collect();
     Some(Inputs {
         config: snapshot.config,
@@ -134,8 +134,8 @@ fn proven(candidate: &Candidate, inputs: &Inputs) -> bool {
         return false;
     };
     let mut sources = inputs.siblings.clone();
-    sources.push(edited);
-    osprey_project::assemble(&inputs.config, &sources)
+    sources.push(Arc::new(edited));
+    osprey_project::assemble_erased(&inputs.config, &sources)
         .is_ok_and(|project| osprey_types::check_program(&project.program).is_empty())
 }
 
