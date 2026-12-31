@@ -1,6 +1,6 @@
 # Algebraic effects and structured concurrency
 
-**Open issues:** [#949](https://github.com/Nimblesite/osprey/issues/949) a `select` inside `finally` ignored a ready message after the deadline (fixed, not released) · [#402](https://github.com/Nimblesite/osprey/issues/402) effect-provenance error has no source position · [#346](https://github.com/Nimblesite/osprey/issues/346) GPU and staged-effects spec and coverage gaps · [#397](https://github.com/Nimblesite/osprey/issues/397) HTTP handlers take one global heap lock · [#469](https://github.com/Nimblesite/osprey/issues/469) streaming HTTP and `wss://` receive · [#461](https://github.com/Nimblesite/osprey/issues/461) UDP socket effect · [#921](https://github.com/Nimblesite/osprey/issues/921) endless recursion through `Success` accepted · [#922](https://github.com/Nimblesite/osprey/issues/922) compiler stack overflow on self-application
+**Open issues:** [#402](https://github.com/Nimblesite/osprey/issues/402) effect-provenance error has no source position · [#346](https://github.com/Nimblesite/osprey/issues/346) GPU and staged-effects spec and coverage gaps · [#397](https://github.com/Nimblesite/osprey/issues/397) HTTP handlers take one global heap lock · [#469](https://github.com/Nimblesite/osprey/issues/469) streaming HTTP and `wss://` receive · [#461](https://github.com/Nimblesite/osprey/issues/461) UDP socket effect
 
 Finish scoped row polymorphism, effect ownership, structured concurrency, and their debugger and editor views. The [error-model plan](error-model.md) owns failure and continuation changes.
 
@@ -8,14 +8,7 @@ Contracts: [Algebraic Effects](../../specs/language/0017-AlgebraicEffects.md) (i
 
 ## Confirmed bugs (2026-12-26)
 
-- [x] [#937](https://github.com/Nimblesite/osprey/issues/937): a fault or an abort in a handler's arm leaves through the handlers outside its `handle` ([EFFECTS-ARM-SCOPE], `effects/arm_scope.rs`, `effects_coro.c`; `tests/effects/scope/arm_scope.test.osp`, `arm_scope_once.test.osp`).
-- [x] [#939](https://github.com/Nimblesite/osprey/issues/939): a `finally` runs whole after its fiber's deadline ([CANCEL-FINALLY], `fiber_shield_enter` in `fiber_poll.h`; `tests/effects/scope/deadline_cleanup.test.osp`, `model_suite/scope.rs`).
-- [x] [#940](https://github.com/Nimblesite/osprey/issues/940): a body that a `control once` handler suspends has the deadline of the fiber that entered the `handle` ([ERR-DEADLINE], `effects_coro.c`; `tests/effects/scope/deadline_once.test.osp`, `model_suite/scope.rs`).
-- [x] [#938](https://github.com/Nimblesite/osprey/issues/938): an arm that a spawned fiber or a C callback reaches may not fault or abort out of its `handle` (`effect_rows/fiber_arms.rs`, `failscompilation/effects_fiber_arm_rejected.ospo`).
-- [x] [#932](https://github.com/Nimblesite/osprey/issues/932): the handlers around a `spawnProcess` or `spawnArgv` answer its callback, and a callback for a raw `extern` leaves no effect unhandled (`system_process_records.h`, `callback_boundaries.rs`; `regressions/basics/processes/process_callback_effects`, `osprey-types/tests/promises/empty_rows.rs`).
-- [x] [#928](https://github.com/Nimblesite/osprey/issues/928): `toList` performs the effects of the pipeline it runs, and so does a function that is handed one (`effect_rows/pipelines.rs`; `osprey-types/tests/promises/pipelines.rs` tries 28 ways to carry 10 pipelines).
-- [x] [#921](https://github.com/Nimblesite/osprey/issues/921): the payload of `Success` keeps the size of the value it came from (`52e70916`, `fiber_suite/accepted_recursion_ends`).
-- [x] [#922](https://github.com/Nimblesite/osprey/issues/922): following a returned function has a depth bound (`52e70916`, `termination_tests.rs`).
+- [ ] [#937](https://github.com/Nimblesite/osprey/issues/937): fixed in v0.52.1; left: `arm_scope` and `try_inside_try` under ownership and on wasm32, which refuse `control once` by name.
 
 ## Scoped row polymorphism
 
