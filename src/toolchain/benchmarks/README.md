@@ -171,7 +171,7 @@ The two sorts build every partition and merged run as a new persistent list, so 
    Osprey builds only (the last release against the branch): never rebuild
    or rerun the other languages for a verdict.
 7. **Every release measures itself ([BENCH-RELEASE]).**
-   [`benchmarks.yml`](../../../.github/workflows/benchmarks.yml) times every column on one x86-64 GitHub machine that
+   Once the release is out, [`release-benchmarks.yml`](../../../.github/workflows/release-benchmarks.yml) times every column on one x86-64 GitHub machine that
    does nothing else, with the compiler that was just released. The run becomes a file of the GitHub Release,
    `benchmarks-<date>-<cpu>.json`, and the website's build adds every such file to the menu of runs. GitHub picks the
    machine, so its CPU can be Intel or AMD: the run names it. A pull request that touches the benchmarks builds the

@@ -1,9 +1,8 @@
 name: Benchmarks
 
-# [BENCH-RELEASE] Every stable release measures itself against the other languages on one x86-64 Linux machine that
-# does nothing else, and carries the run as a file of its GitHub Release. deploy-pages.yml puts every such run on the
-# website. A pull request that touches the benchmarks builds the other languages' programs and checks their answers,
-# and times nothing.
+# [BENCH-RELEASE] Times one release against the other languages on one x86-64 Linux machine that does nothing else, for
+# release-benchmarks.yml. A pull request that touches the benchmarks builds the other languages' programs and checks
+# their answers, and times nothing.
 on:
   workflow_call:
     inputs:
@@ -12,12 +11,6 @@ on:
         required: false
         type: string
         default: ""
-  workflow_dispatch:
-    inputs:
-      release_tag:
-        description: "Release to measure"
-        required: true
-        type: string
 
 permissions:
   contents: read

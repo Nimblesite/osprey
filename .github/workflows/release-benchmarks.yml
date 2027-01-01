@@ -1,0 +1,51 @@
+name: Release benchmarks
+
+# [BENCH-RELEASE] Once a stable release has ended, this run of its own measures it, adds the figures to its GitHub Release
+# and deploys the website again with them. The release never waits for it and never fails with it.
+on:
+  workflow_run:
+    workflows: [Release]
+    types: [completed]
+  workflow_dispatch:
+    inputs:
+      release_tag:
+        description: "Release to measure"
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  measure:
+    name: Benchmark the release
+    # A release runs on its tag. A SemVer prerelease (v1.2.3-rc.1) is not measured.
+    if: ${{ inputs.release_tag || (startsWith(github.event.workflow_run.head_branch, 'v') && !contains(github.event.workflow_run.head_branch, '-')) }}
+    uses: ./.github/workflows/benchmarks.yml
+    permissions:
+      contents: read
+    with:
+      release_tag: ${{ inputs.release_tag || github.event.workflow_run.head_branch }}
+
+  # Apart from the measuring job, so that nothing a compared compiler runs can write to this repository.
+  publish:
+    name: Add the run to the GitHub Release and the website
+    needs: measure
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write
+      actions: write
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: benchmark-run
+          path: run
+      - name: Upload it, then deploy the website with it
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          RELEASE_TAG: ${{ inputs.release_tag || github.event.workflow_run.head_branch }}
+        run: |
+          gh release upload "$RELEASE_TAG" run/benchmarks-*.json
+          gh workflow run deploy-pages.yml --ref main -f release_tag="$RELEASE_TAG"
