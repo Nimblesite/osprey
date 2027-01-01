@@ -59,12 +59,9 @@ prove_shipped() {
 
 translate "$out/emitted.ll" "$out/emitted"
 grep -m1 "Translated ${#shipped[@]} of ${#shipped[@]}" "$out/emitted/$emitted.lean"
-if [[ $part != mutants ]]; then
-  prove_shipped "$out/emitted"
-  claims_hold "$breaks"
-  replay_claims
-else
-  answers "$out/emitted" "$breaks"
-fi
+# The broken versions are held against these answers, so both parts need them.
+prove_shipped "$out/emitted"
+claims_hold "$breaks"
+[[ $part == mutants ]] || replay_claims
 [[ $part != proofs ]] || exit 0
 refuse_breaks "$breaks" "$object" "${shipped[@]}"
