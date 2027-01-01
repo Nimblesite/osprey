@@ -5,7 +5,7 @@ This is the order in which Osprey's open plans and issues get worked. [`/choose-
 Delete plans after you have proven they are complete
 Update this doc every time the set of plans changes
 
-Snapshot: 2027-01-01, v0.52.2, 261 open issues. Recount with `grep -c '^\s*- \[ \]' docs/plans/*/*.md` and `gh issue list --state open`.
+Snapshot: 2027-01-01, v0.52.2, 263 open issues. Recount with `grep -c '^\s*- \[ \]' docs/plans/*/*.md` and `gh issue list --state open`.
 
 ## Rules
 
@@ -42,6 +42,7 @@ Take the first open one before anything in the table below. Each was run on 29 r
 6. [#1029](https://github.com/Nimblesite/osprey/issues/1029) Python: a group in a `case` pattern, such as `case (1 | -2):`, is refused.
 7. [#1032](https://github.com/Nimblesite/osprey/issues/1032) a test whose body ends in an error passes without checking anything.
 8. [#1036](https://github.com/Nimblesite/osprey/issues/1036) Perception's canaries are off until its `main` names a type discipline in 87 modules.
+9. [#1053](https://github.com/Nimblesite/osprey/issues/1053) the banned eagle emoji stood in 12 test files and was the first website's tab icon. Gone; the rule that keeps it out waits for a green CI run.
 
 **Fixed in v0.52.1, one criterion left.** The items in the plans say which.
 

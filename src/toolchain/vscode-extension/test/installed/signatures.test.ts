@@ -337,7 +337,7 @@ suite("Installed VSIX compiler warnings and signature edits", () => {
   });
 
   test("CRLF and Unicode comments survive removal and UTF-16 range translation", async () => {
-    const prefix = "// 🦅 café signature\r\n";
+    const prefix = "// 🐟 café signature\r\n";
     const body = greetBody.replace(/\n/g, "\r\n");
     const editor = await singleFix(
       "unicode-crlf.ospml",
@@ -346,7 +346,7 @@ suite("Installed VSIX compiler warnings and signature edits", () => {
       signature("greet", "(string) -> string", greetHeader),
     );
     assert.strictEqual(editor.document.eol, vscode.EndOfLine.CRLF);
-    assert.strictEqual(editor.document.lineAt(0).text, "// 🦅 café signature");
+    assert.strictEqual(editor.document.lineAt(0).text, "// 🐟 café signature");
   });
 
   test("a multiline signature is removed as one source header", async () => {
@@ -360,7 +360,7 @@ suite("Installed VSIX compiler warnings and signature edits", () => {
   });
 
   test("a same-line non-BMP string before a lambda annotation keeps UTF-16 offsets exact", async () => {
-    const source = 'prefix = "🦅é" + (\\(value: string) => value + "!") "x"\n';
+    const source = 'prefix = "🐟é" + (\\(value: string) => value + "!") "x"\n';
     const expected = source.replace(": string", "");
     const editor = await openSource("unicode-lambda.ospml", source);
     const diagnostic = present((await diagnostics(editor.document, [
@@ -379,7 +379,7 @@ suite("Installed VSIX compiler warnings and signature edits", () => {
 
   test("escaped interpolation prefixes retain precise annotation and unused-name ranges through a quick fix", async () => {
     const source =
-      'fn greet() = "\\n🦅 ${(fn(value: int, ignored) => wrapAdd(value, 1))(7, 9)}"\nfn main() = print(greet())\n';
+      'fn greet() = "\\n🐟 ${(fn(value: int, ignored) => wrapAdd(value, 1))(7, 9)}"\nfn main() = print(greet())\n';
     const expected = source.replace(": int", "");
     const editor = await openSource("interpolated-warning.osp", source);
     const unused = {
@@ -579,9 +579,9 @@ ${body}`;
 
   test("inline Unicode, locals and lambdas are edited together while an unused parameter warning survives", async () => {
     const source =
-      '// 🦅é\nfn greet(name: string, ignored) -> string = { let prefix: string = "hi "\nlet decorate = fn(value: string) => prefix + value\ndecorate(name) }\nfn main() = print(greet("Ada", 7))\n';
+      '// 🐟é\nfn greet(name: string, ignored) -> string = { let prefix: string = "hi "\nlet decorate = fn(value: string) => prefix + value\ndecorate(name) }\nfn main() = print(greet("Ada", 7))\n';
     const expected =
-      '// 🦅é\nfn greet(name, ignored) = { let prefix = "hi "\nlet decorate = fn(value) => prefix + value\ndecorate(name) }\nfn main() = print(greet("Ada", 7))\n';
+      '// 🐟é\nfn greet(name, ignored) = { let prefix = "hi "\nlet decorate = fn(value) => prefix + value\ndecorate(name) }\nfn main() = print(greet("Ada", 7))\n';
     const editor = await openSource("mixed-warnings.osp", source);
     const unused = {
       code: "unused-parameter",

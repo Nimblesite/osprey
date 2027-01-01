@@ -463,12 +463,12 @@ mod tests {
             ),
             (
                 "fragment.osp",
-                "print(\"🦅\\n${match 1 { unused => 2 }}\")\n",
+                "print(\"🐟\\n${match 1 { unused => 2 }}\")\n",
                 vec![(0, 23, 0, 29)],
             ),
             (
                 "fragment.ospml",
-                "print \"🦅\\n${match 1\\n    unused => 2}\"\n",
+                "print \"🐟\\n${match 1\\n    unused => 2}\"\n",
                 vec![(0, 26, 0, 32)],
             ),
         ] {

@@ -141,13 +141,13 @@ fn nested_fragment_annotations_use_raw_byte_ranges_after_escapes_and_unicode() {
     for (flavor, source, expected) in [
         (
             Flavor::Default,
-            "fn greet() = \"\\n🦅 ${(fn(value: int, ignored) => (value + 1) ?: 0)(7, 9)}\"\n",
-            "fn greet() = \"\\n🦅 ${(fn(value, ignored) => (value + 1) ?: 0)(7, 9)}\"\n",
+            "fn greet() = \"\\n🐟 ${(fn(value: int, ignored) => (value + 1) ?: 0)(7, 9)}\"\n",
+            "fn greet() = \"\\n🐟 ${(fn(value, ignored) => (value + 1) ?: 0)(7, 9)}\"\n",
         ),
         (
             Flavor::Ml,
-            "greet () = \"\\n🦅 ${(\\(value : int, ignored) => (value + 1) ?: 0) (7, 9)}\"\n",
-            "greet () = \"\\n🦅 ${(\\(value, ignored) => (value + 1) ?: 0) (7, 9)}\"\n",
+            "greet () = \"\\n🐟 ${(\\(value : int, ignored) => (value + 1) ?: 0) (7, 9)}\"\n",
+            "greet () = \"\\n🐟 ${(\\(value, ignored) => (value + 1) ?: 0) (7, 9)}\"\n",
         ),
     ] {
         let annotations = annotation_edits(source, flavor);

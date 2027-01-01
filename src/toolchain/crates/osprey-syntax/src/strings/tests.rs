@@ -94,7 +94,7 @@ fn a_spelled_line_break_before_an_arrow_is_a_lambda_in_ml_alone() {
 
 #[test]
 fn fragment_coordinates_follow_raw_escapes_and_each_flavors_column_unit() {
-    let raw = "\"🦅\\n${alpha\\t+ beta}\"";
+    let raw = "\"🐟\\n${alpha\\t+ beta}\"";
     for flavor in [Flavor::Default, Flavor::Ml] {
         let prefix = fragment_binding(flavor).len();
         let maps = fragments(raw, Position { line: 7, column: 4 }, flavor);

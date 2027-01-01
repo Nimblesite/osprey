@@ -44,6 +44,7 @@
 ## 🧬 Language and ports
 
 - 🧊 Stabilization mode: harden existing features until tests prove them complete. ❌ New features unless the user asks for one
+- ❌ 🦅 = BANNED (The language is Osprey; not Eagle!!!)
 - 🌳 ❌ Change the AST for a flavor, ❌ add subtyping, mutability or the like to it: desugar
 - 🪞 Identical public API, logic as close to the original as possible
 - 📜 Obey the original license to the letter and beyond: credit authors generously, in the spirit of their license and codebase, and link their repo in docs
