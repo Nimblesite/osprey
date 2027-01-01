@@ -156,7 +156,7 @@ _vsix_headless:
 	  --shm-size 2g --cap-add SYS_PTRACE --security-opt seccomp=unconfined --env OSPREY_TEST_GREP \
 	  $(foreach cache,$(HEADLESS_CACHES),--volume $(HEADLESS)-$(cache)) \
 	  --volume "$(CURDIR)/$(EXT_DIR)/coverage:/coverage" $(HEADLESS) bash -euo pipefail -c \
-	  'tar -xm && git init -q && git -c user.name=headless -c user.email=headless@localhost commit -q --allow-empty -m checkout && make _vsix_in_container && cp $(EXT_DIR)/coverage/coverage-summary.json /coverage/'
+	  'tar -xm && git init -q && git add --all && git -c user.name=headless -c user.email=headless@localhost commit -q -m checkout && make _vsix_in_container && cp $(EXT_DIR)/coverage/coverage-summary.json /coverage/'
 
 _vsix_in_container: $(EXT_NODE_DEPS)
 	$(COMPILER_BUILD)
