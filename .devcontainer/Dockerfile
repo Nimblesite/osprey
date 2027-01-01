@@ -63,7 +63,7 @@ RUN curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs \
 # The folders it makes are the ones the run keeps in volumes, which take their owner from here.
 FROM base AS headless
 WORKDIR /opt/osprey-tools
-COPY --chown=vscode scripts/ci scripts/ci
+COPY --chown=vscode scripts/ci/apt-prefetch.sh scripts/ci/apt-update.sh scripts/ci/fetch.sh scripts/ci/install-tools.sh scripts/ci/
 RUN scripts/ci/install-tools.sh compiler wasm lldb display \
     && sudo apt-get install -y --no-install-recommends dbus libasound2t64 libgbm1 libgtk-3-0t64 libnss3 libsecret-1-0 libxkbfile1 xauth
 # As in the shared stage: what the x64-only osprey-pkg client needs on an arm64 host.
