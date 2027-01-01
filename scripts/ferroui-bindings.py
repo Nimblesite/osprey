@@ -242,7 +242,7 @@ def generate_all_bindings_test(abi_text: str, objects_text: str, views_text: str
     for fn_name in re.findall(r"^fn (\w+)\(\) =", abi_text, re.MULTILINE):
         abi_stmts.append(f"let _ = ferroui::{fn_name}()")
     for enum_name, variants in sorted(enums.items()):
-        fn_name = enum_name[0].lower() + enum_name[1:] + "Name"
+        fn_name = enum_name[0].lower() + enum_name[1:] + "Value"
         for variant in variants:
             abi_stmts.append(f"let _ = ferroui::{fn_name}(value: ferroui::{variant})")
     for entry in re.findall(r"^extern fn (ferro_type_\w+)\(\) -> int", abi_text + "\n" + capi_text, re.MULTILINE):
