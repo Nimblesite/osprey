@@ -122,7 +122,7 @@ test: build _build_c_runtime_tests
 	$(MAKE) _test_disciplines
 	$(MAKE) _test_profiler
 	$(MAKE) _vsix_bundle
-	$(MAKE) _test_vscode_extension
+	$(MAKE) $(if $(filter Darwin,$(UNAME_S)),vsix-headless,_test_vscode_extension)
 	$(MAKE) _test_zed_stdio
 	$(MAKE) _coverage_check_vscode_extension
 	$(MAKE) _test_bench_tools
@@ -234,6 +234,9 @@ _ci-contracts:
 # them, so a compiler that this change breaks can't hide a violation. The planted violations come first.
 # A compiler links the runtime of the checkout it runs in, so a built runtime needs the compiler that was built with it.
 RULES_OSPREY ?= $(if $(and $(wildcard $(BIN)),$(wildcard src/toolchain/compiler/bin/libfiber_runtime_gc.a)),$(abspath $(BIN)),$(firstword $(shell command -v osprey-release || command -v osprey) $(abspath $(BIN))))
+# The rules are written for GNU's tools. On a Mac they come from: brew install coreutils findutils gawk gnu-sed grep
+GNU_PATH_PREFIX := $(shell for d in coreutils findutils gawk gnu-sed grep; do d=/opt/homebrew/opt/$$d/libexec/gnubin; [ ! -d "$$d" ] || printf "%s:" "$$d"; done)
+_repo-rules: export PATH := $(GNU_PATH_PREFIX)$(PATH)
 .PHONY: _repo-rules _code-rules _code_rules_tool _rules-base
 _repo-rules: _rules-base
 	OSPREY_BIN="$(RULES_OSPREY)" "$(RULES_OSPREY)" scripts/ci/repo-rules-test.py --run --quiet | tee target/repo-rules-test.log | tail -n 60; tail -1 target/repo-rules-test.log | grep -q ', 0 failed$$'

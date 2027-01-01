@@ -96,7 +96,8 @@ FILES = [
 # Written so that this file has no script of another language in it.
 CPYTHON = "python3"
 NODE = "node"
-BLOB = "head -c 9000 \"$CHECK\" | "
+# Taken from inside the program: the headers it begins with are mostly zeros on a Mac.
+BLOB = "head -c 90000 \"$CHECK\" | tail -c 9000 | "
 # Written so that this file has no such ID itself.
 NUMBERED = "FOO-12"
 JOBS = ".github/workflows/ci.yml"
