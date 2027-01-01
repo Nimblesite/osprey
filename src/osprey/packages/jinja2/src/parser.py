@@ -222,7 +222,7 @@ def parse_for(chunks, i, n, rest):
     return andThen(parse_nodes(chunks, i + 1, n, ["else", "endfor"], []), lambda value: parse_for_after(chunks, value, head, n))
 
 
-def parse_for_after(chunks, value, head, n) -> Result[Step, str]:
+def parse_for_after(chunks, value, head, n):
     """Finish a `for` block with an optional `{% else %}` arm."""
     k = split_kw(unwrap_or(listGet(chunks, value.next), Chunk(kind="block", text="")).text)
     if k.word == "else":
