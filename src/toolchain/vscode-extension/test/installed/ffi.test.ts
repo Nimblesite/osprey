@@ -141,8 +141,11 @@ const TOO_NARROW = ["most", "rest"];
 const VALUE_FIELDS = ["int8", "int16", "int32", "int", "uint8", "uint16", "uint32", "float16", "float32", "float", "bool", "Ptr"];
 const OTHER_FIELDS = ["string", "any", "List<int>", "Map<string, int>", "Result<int, string>", "(int) -> int"];
 
+/** glibc keeps `conjf` and `conj` in its maths library, which a C program links by name too. */
+const LINKED = "// @link(linux): m\n";
+
 const program = ({ declarations, check, call }: Flavor): string =>
-  declarations + CASES.map((name) => check(name, GRIDS[name].map(call))).join("");
+  LINKED + declarations + CASES.map((name) => check(name, GRIDS[name].map(call))).join("");
 
 /** The compiler inside the installed extension, never one on PATH. */
 function bundledCompiler(): string {
