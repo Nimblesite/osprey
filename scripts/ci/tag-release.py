@@ -173,13 +173,25 @@ def planted_world(planted):
     return f"export PATH=\"$PWD/{WORK}:$PATH\" CALLS=$PWD/{WORK}/calls {good} DOWN=; export {planted};"
 
 
+def ok_case(name, planted):
+    return case(name, planted, "")
+
+
+def not_proven(name, planted):
+    return case(name, planted, UNPROVEN)
+
+
+def down(name, endpoint, why):
+    return case(name, f"DOWN={endpoint}", why)
+
+
 def allowed():
     return [
-        case("a commit with green CI", "PLACE=ahead", ""),
-        case("main's own head", "PLACE=identical", ""),
-        case("a squash merge whose pull request was green", f"GREEN={HEAD} PULL={HEAD}", ""),
-        case("two merges that changed no code since the proofs were judged", "SKIPS=2", ""),
-        case("a longer version that starts the same", "TAGS=refs/tags/v1.2.30", ""),
+        ok_case("a commit with green CI", "PLACE=ahead"),
+        ok_case("main's own head", "PLACE=identical"),
+        ok_case("a squash merge whose pull request was green", f"GREEN={HEAD} PULL={HEAD}"),
+        ok_case("two merges that changed no code since the proofs were judged", "SKIPS=2"),
+        ok_case("a longer version that starts the same", "TAGS=refs/tags/v1.2.30"),
     ]
 
 
@@ -198,26 +210,25 @@ def misplaced():
 def unproven():
     """The rest of CI is green each time."""
     return [
-        case("fakes that got through", "VERDICT=failure", UNPROVEN),
-        case("a judge that was cancelled", "VERDICT=cancelled", UNPROVEN),
-        case("a judge that never ran", "VERDICT=null", UNPROVEN),
-        case("a failure under a merge that changed no code", "SKIPS=1 VERDICT=failure", UNPROVEN),
-        case("a judge that is always skipped", "SKIPS=99", UNPROVEN),
-        case("a commit that no pull request merged", "PULL=", UNPROVEN),
-        case("no answer about the proofs", "DOWN=check-runs", UNPROVEN),
-        case("no answer about the merge before", "SKIPS=1 DOWN=parents", UNPROVEN),
+        not_proven("fakes that got through", "VERDICT=failure"),
+        not_proven("a judge that was cancelled", "VERDICT=cancelled"),
+        not_proven("a judge that never ran", "VERDICT=null"),
+        not_proven("a failure under a merge that changed no code", "SKIPS=1 VERDICT=failure"),
+        not_proven("a judge that is always skipped", "SKIPS=99"),
+        not_proven("a commit that no pull request merged", "PULL="),
+        not_proven("no answer about the proofs", "DOWN=check-runs"),
+        not_proven("no answer about the merge before", "SKIPS=1 DOWN=parents"),
     ]
 
 
 def silent():
     """GitHub answers nothing where the case says so."""
     return [
-        case("no answer about the tags", "DOWN=matching-refs", UNKNOWN),
-        case("no answer about main", "DOWN=compare", ELSEWHERE),
-        case("no answer about CI", "DOWN=head_sha", RED),
-        case("a tag that GitHub refuses", "DOWN=git/refs", NO_TAG),
-        case("a release that does not start", "DOWN=dispatches",
-             UNSTARTED),
+        down("no answer about the tags", "matching-refs", UNKNOWN),
+        down("no answer about main", "compare", ELSEWHERE),
+        down("no answer about CI", "head_sha", RED),
+        down("a tag that GitHub refuses", "git/refs", NO_TAG),
+        down("a release that does not start", "dispatches", UNSTARTED),
     ]
 
 

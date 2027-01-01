@@ -137,65 +137,77 @@ def counted():
     ]
 
 
-def unsigned():
-    """Lines that look like a signature and are none."""
-    line = f"SIGN-OFF release OspreyPi1 PASS @ {SHA}"
-    return [
-        case("a signature of another commit", [one(), comment(f"SIGN-OFF release OspreyPi1 PASS @ 9{SHA}", "MEMBER", "2", "2")], False),
-        case("a signature of a short SHA", [one(), comment("SIGN-OFF release OspreyPi1 PASS @ 12345678", "MEMBER", "2", "2")], False),
-        case("a stranger's signature", [one(), comment(line, "NONE", "2", "2")], False),
-        case("a signature written into an old comment", [one(), comment(line, "MEMBER", "2", "3")], False),
-        case("a quoted signature", [one(), comment(f"> {line}", "MEMBER", "2", "2")], False),
-        case("a name that is no agent", [one(), signed("me", "PASS", "2")], False),
-        case("a quoted block", [one(), two(), pi(f"> SIGN-OFF release OspreyPi1 BLOCK @ {SHA}")], True),
-        case("a comment about signing", [one(), two(), pi("The SIGN-OFF is due tomorrow.")], True),
-        case("a stranger's signature beside two others", [one(), two(), comment(line, "NONE", "3", "3")], True),
-    ]
+BLOCK = f"SIGN-OFF release OspreyPi1 BLOCK @ {SHA}"
 
 
 def pi(body):
     return comment(body, "MEMBER", "3", "3")
 
 
+def rejected(name, body):
+    return case(name, [pi(body)], False)
+
+
+def unblocked(name, body):
+    return case(name, [pi(body), signed("OspreyPi1", "PASS", "4")], True)
+
+
+def failed_with(name, body, who, edited):
+    return case(name, [one(), comment(body, who, "2", edited)], False)
+
+
+def unsigned():
+    """Lines that look like a signature and are none."""
+    line = f"SIGN-OFF release OspreyPi1 PASS @ {SHA}"
+    return [
+        failed_with("a signature of another commit", f"SIGN-OFF release OspreyPi1 PASS @ 9{SHA}", "MEMBER", "2"),
+        failed_with("a signature of a short SHA", "SIGN-OFF release OspreyPi1 PASS @ 12345678", "MEMBER", "2"),
+        failed_with("a stranger's signature", line, "NONE", "2"),
+        failed_with("a signature written into an old comment", line, "MEMBER", "3"),
+        failed_with("a quoted signature", f"> {line}", "MEMBER", "2"),
+        case("a name that is no agent", [one(), signed("me", "PASS", "2")], False),
+        case("a quoted block", [one(), two(), pi(f"> {BLOCK}")], True),
+        case("a comment about signing", [one(), two(), pi("The SIGN-OFF is due tomorrow.")], True),
+        case("a stranger's signature beside two others", [one(), two(), comment(line, "NONE", "3", "3")], True),
+    ]
+
+
 def blocks():
     """Blocks that are not written as the rule says."""
-    block = f"SIGN-OFF release OspreyPi1 BLOCK @ {SHA}"
     return [
-        case("a block that was edited afterwards", [comment(block, "MEMBER", "3", "4")], False),
-        case("a block with a reason after it", [pi(f"{block}: memory bug")], False),
-        case("a block with its reason in place of the commit", [pi("SIGN-OFF release OspreyPi1 BLOCK: memory bug")], False),
-        case("a block of a short SHA", [pi("SIGN-OFF release OspreyPi1 BLOCK @ 12345678")], False),
-        case("a block from an app", [comment(block, "NONE", "3", "3")], False),
-        case("a lower-case block", [pi(f"sign-off release ospreypi1 block @ {SHA}")], False),
-        case("a block in bold", [pi(f"**{block}**")], False),
-        case("a block with a space before it", [pi(f"  {block}")], False),
-        case("a block without a name", [pi(f"SIGN-OFF release BLOCK @ {SHA}")], False),
-        case("a line that says neither", [pi("SIGN-OFF release OspreyPi1 not yet")], False),
-        case("a third agent under a wrong number", [pi(f"SIGN-OFF release OspreyPi01 PASS @ {SHA}")], False),
+        case("a block that was edited afterwards", [comment(BLOCK, "MEMBER", "3", "4")], False),
+        rejected("a block with a reason after it", f"{BLOCK}: memory bug"),
+        rejected("a block with its reason in place of the commit", "SIGN-OFF release OspreyPi1 BLOCK: memory bug"),
+        rejected("a block of a short SHA", "SIGN-OFF release OspreyPi1 BLOCK @ 12345678"),
+        case("a block from an app", [comment(BLOCK, "NONE", "3", "3")], False),
+        rejected("a lower-case block", f"sign-off release ospreypi1 block @ {SHA}"),
+        rejected("a block in bold", f"**{BLOCK}**"),
+        rejected("a block with a space before it", f"  {BLOCK}"),
+        rejected("a block without a name", f"SIGN-OFF release BLOCK @ {SHA}"),
+        rejected("a line that says neither", "SIGN-OFF release OspreyPi1 not yet"),
+        rejected("a third agent under a wrong number", f"SIGN-OFF release OspreyPi01 PASS @ {SHA}"),
     ]
 
 
 def spelled():
     """Blocks in other spellings."""
-    block = f"SIGN-OFF release OspreyPi1 BLOCK @ {SHA}"
     return [
-        case("a block after other words", [pi(f"Verdict: {block}")], False),
-        case("a block without its dash", [pi(f"SIGN OFF release OspreyPi1 BLOCK @ {SHA}")], False),
-        case("a block in one word", [pi(f"SIGNOFF release OspreyPi1 BLOCK @ {SHA}")], False),
-        case("a block with another dash", [pi(f"SIGN\\u2011OFF release OspreyPi1 BLOCK @ {SHA}")], False),
-        case("a block and nothing about signing", [pi(f"BLOCK release OspreyPi1 @ {SHA}")], False),
+        rejected("a block after other words", f"Verdict: {BLOCK}"),
+        rejected("a block without its dash", f"SIGN OFF release OspreyPi1 BLOCK @ {SHA}"),
+        rejected("a block in one word", f"SIGNOFF release OspreyPi1 BLOCK @ {SHA}"),
+        rejected("a block with another dash", f"SIGN\\u2011OFF release OspreyPi1 BLOCK @ {SHA}"),
+        rejected("a block and nothing about signing", f"BLOCK release OspreyPi1 @ {SHA}"),
     ]
 
 
 def lifted():
     """A block and the same name's signature, in both orders."""
-    block = f"SIGN-OFF release OspreyPi1 BLOCK @ {SHA}"
     return [
-        case("a block after its lifting", [signed("OspreyPi1", "PASS", "3"), comment(block, "MEMBER", "1", "4")], False),
-        case("a block and its lifting at once", [signed("OspreyPi1", "PASS", "3"), pi(block)], False),
-        case("a block that was lifted", [pi(f"{block}: memory bug"), signed("OspreyPi1", "PASS", "4")], True),
-        case("a block after other words that was lifted", [pi(f"Verdict: {block}"), signed("OspreyPi1", "PASS", "4")], True),
-        case("a lower-case block that was lifted", [pi("sign-off release ospreypi1 block"), signed("OspreyPi1", "PASS", "4")], True),
+        case("a block after its lifting", [signed("OspreyPi1", "PASS", "3"), comment(BLOCK, "MEMBER", "1", "4")], False),
+        case("a block and its lifting at once", [signed("OspreyPi1", "PASS", "3"), pi(BLOCK)], False),
+        unblocked("a block that was lifted", f"{BLOCK}: memory bug"),
+        unblocked("a block after other words that was lifted", f"Verdict: {BLOCK}"),
+        unblocked("a lower-case block that was lifted", "sign-off release ospreypi1 block"),
     ]
 
 

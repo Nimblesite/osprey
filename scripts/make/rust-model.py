@@ -90,6 +90,10 @@ def positional(line):
     return f"{FIELD}{name}({join(slots, ', ')}),"
 
 
+def with_meta(state, derives, visibility, attrs):
+    return State(out=state.out, scope=state.scope, derives=derives, visibility=visibility, skip=False, attrs=attrs)
+
+
 def emit(state, lines, scope):
     return State(out=listConcat(state.out, lines), scope=scope, derives="", visibility="pub ", skip=False, attrs=[])
 
@@ -112,14 +116,13 @@ def declaration(state, keyword, t, scope):
 def directive(state, t):
     if startsWith(t, "#: derive "):
         extra = unwrap_or(replace(drop(t, 10), " ", ", "), "")
-        return State(out=state.out, scope=state.scope, derives=f", {extra}", visibility=state.visibility, skip=False, attrs=state.attrs)
+        return with_meta(state, f", {extra}", state.visibility, state.attrs)
     elif startsWith(t, "#: attr ") and state.scope == "top":
-        attrs = listAppend(state.attrs, f"#[{drop(t, 8)}]")
-        return State(out=state.out, scope=state.scope, derives=state.derives, visibility=state.visibility, skip=False, attrs=attrs)
+        return with_meta(state, state.derives, state.visibility, listAppend(state.attrs, f"#[{drop(t, 8)}]"))
     elif startsWith(t, "#: attr "):
         return keep(state, [f"{indent(state)}#[{drop(t, 8)}]"])
     elif t == "#: crate":
-        return State(out=state.out, scope=state.scope, derives=state.derives, visibility="pub(crate) ", skip=False, attrs=state.attrs)
+        return with_meta(state, state.derives, "pub(crate) ", state.attrs)
     else:
         return keep(state, [f"{indent(state)}#[default]"])
 

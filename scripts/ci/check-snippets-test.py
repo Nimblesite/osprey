@@ -11,6 +11,7 @@ CHECK = f"cd {ROOT} && git add a.md b.md && \"$OSPREY_BIN\" scripts/check-snippe
 NAMED = "fn twice(x) = x * 2\n"
 TYPED = "fn both(a: string) = a + \"!\"\n"
 PRINTS = "print(1)\nprint(2)\n"
+CONSECUTIVE = "consecutive-print"
 
 
 class Case:
@@ -19,17 +20,25 @@ class Case:
     said: str
 
 
+def osp(code, said):
+    return Case(fence="osprey", code=code, said=said)
+
+
+def warns(got, may):
+    return f"warns of [{got}], and may warn of [{may}]"
+
+
 def cases():
     return [
-        Case(fence="osprey", code=NAMED, said=""),
-        Case(fence="osprey", code=TYPED, said="warns of [redundant-annotation], and may warn of []"),
+        osp(NAMED, ""),
+        osp(TYPED, warns("redundant-annotation", "")),
         Case(fence="osp warns=redundant-annotation", code=TYPED, said=""),
-        Case(fence="osprey", code=PRINTS, said="warns of [consecutive-print], and may warn of []"),
-        Case(fence="osprey warns=unused-private", code=PRINTS, said="warns of [consecutive-print], and may warn of [unused-private]"),
-        Case(fence="osprey warns=consecutive-print", code=NAMED, said="warns of [], and may warn of [consecutive-print]"),
-        Case(fence="osprey-ml", code="print 1\nprint 2\n", said="warns of [consecutive-print], and may warn of []"),
+        osp(PRINTS, warns(CONSECUTIVE, "")),
+        Case(fence="osprey warns=unused-private", code=PRINTS, said=warns(CONSECUTIVE, "unused-private")),
+        Case(fence=f"osprey warns={CONSECUTIVE}", code=NAMED, said=warns("", CONSECUTIVE)),
+        Case(fence="osprey-ml", code="print 1\nprint 2\n", said=warns(CONSECUTIVE, "")),
         Case(fence="ospml", code="twice x = x * 2\n", said=""),
-        Case(fence="osprey", code="missing(1)\n", said=""),
+        osp("missing(1)\n", ""),
         Case(fence="osprey warns=unused-private", code="missing(1)\n", said="it must warn of unused-private, and does not compile"),
         Case(fence="python", code=PRINTS, said=""),
     ]

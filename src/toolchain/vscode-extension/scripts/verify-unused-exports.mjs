@@ -53,6 +53,24 @@ function tokenize(src) {
   const advance = (to) => {
     for (; i < to; i += 1) if (src[i] === "\n") line += 1;
   };
+  const scanTemplate = (emit) => {
+    const start = i, startLine = line;
+    for (i += 1; i < src.length && src[i] !== "`"; ) {
+      if (src[i] === "\\") { advance(Math.min(i + 2, src.length)); continue; }
+      if (src[i] === "$" && src[i + 1] === "{") {
+        if (emit) tokens.push({ kind: "str", text: "", start, end: i, line: startLine });
+        tplBraces.push(0);
+        i += 2;
+        return;
+      }
+      if (src[i] === "\n") line += 1;
+      i += 1;
+    }
+    if (src[i] === "`") {
+      if (emit) tokens.push({ kind: "str", text: "", start, end: i + 1, line: startLine });
+      i += 1;
+    }
+  };
   while (i < src.length) {
     const ch = src[i];
     if (ch === " " || ch === "\t" || ch === "\r") { i += 1; continue; }
@@ -75,37 +93,10 @@ function tokenize(src) {
       advance(end);
       continue;
     }
-    if (ch === "`") {
-      const start = i;
-      const startLine = line;
-      i += 1;
-      while (i < src.length && src[i] !== "`") {
-        if (src[i] === "\\") { advance(Math.min(i + 2, src.length)); continue; }
-        if (src[i] === "$" && src[i + 1] === "{") {
-          tokens.push({ kind: "str", text: "", start, end: i, line: startLine });
-          tplBraces.push(0);
-          i += 2;
-          break;
-        }
-        if (src[i] === "\n") line += 1;
-        i += 1;
-      }
-      if (src[i] === "`") {
-        tokens.push({ kind: "str", text: "", start, end: i + 1, line: startLine });
-        i += 1;
-      }
-      continue;
-    }
+    if (ch === "`") { scanTemplate(true); continue; }
     if (ch === "}" && tplBraces.length > 0 && tplBraces[tplBraces.length - 1] === 0) {
       tplBraces.pop();
-      i += 1;
-      while (i < src.length && src[i] !== "`") {
-        if (src[i] === "\\") { advance(Math.min(i + 2, src.length)); continue; }
-        if (src[i] === "$" && src[i + 1] === "{") { tplBraces.push(0); i += 2; break; }
-        if (src[i] === "\n") line += 1;
-        i += 1;
-      }
-      if (src[i] === "`") i += 1;
+      scanTemplate(false);
       continue;
     }
     if (ch === "/" && REGEX_PREV.has(tokens.length ? tokens[tokens.length - 1].text : "")) {
@@ -210,6 +201,12 @@ function parseNamedList(tokens, openIdx) {
     items.push({ imported, local });
   }
   return { items, closeIdx };
+}
+
+function mapEntry(map, key, create) {
+  let entry = map.get(key);
+  if (!entry) { entry = create(); map.set(key, entry); }
+  return entry;
 }
 
 function parseFile(file) {
@@ -330,13 +327,9 @@ function parseFile(file) {
     const prev = tokens[i - 1]?.text;
     if (prev === "." || prev === "typeof") continue;
     const name = tokens[i].text;
-    let list = refsByName.get(name);
-    if (!list) { list = []; refsByName.set(name, list); }
-    list.push(i);
+    mapEntry(refsByName, name, () => []).push(i);
     if (tokens[i + 1]?.text === "." && tokens[i + 2]?.kind === "id") {
-      let props = nsProps.get(name);
-      if (!props) { props = new Set(); nsProps.set(name, props); }
-      props.add(tokens[i + 2].text);
+      mapEntry(nsProps, name, () => new Set()).add(tokens[i + 2].text);
     }
   }
 
