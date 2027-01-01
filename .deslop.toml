@@ -5,7 +5,7 @@
 # 2026-11-27: Deslop 0.41.0 measured 23,847 duplicate lines across 608,016 lines at bfc5d0277.
 # 2026-11-27: Deslop 0.41.0 measured 23,838 duplicate lines across 608,023 lines after the wasm contract assertions became loops.
 # 2026-12-14: Deslop 0.41.0 measured 20,187 duplicate lines across 599,010 lines (3.37%) after shared C test helpers, 0.11 under the ceiling [DESLOP-HEADROOM].
-# 2027-01-01: Upgraded CI scanner from Deslop 0.41.0 to 0.54.0 (code-only LOC denominator + Osprey/ML parser). Baseline measured 23,541 duplicate lines across 503,684 lines (4.67%); ceiling set to 4.50% (CI enforces <= 4.40% [DESLOP-HEADROOM]).
+# 2027-01-01: Upgraded CI scanner from Deslop 0.41.0 to 0.54.0 (code-only LOC denominator + Osprey/ML parser). Baseline measured 23,541 duplicate lines across 503,684 lines (4.67%); deduplicated to 21,884 / 505,333 lines (4.33%) at 582d63165; ceiling set to 4.50% (CI enforces <= 4.40% [DESLOP-HEADROOM]).
 [threshold]
 max_duplication_percent = 4.50
 
