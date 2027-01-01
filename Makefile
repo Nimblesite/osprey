@@ -180,10 +180,11 @@ media:
 ##                  in FERROUI_BROWSER_HOME. Writes src/osprey/examples/wasm/build/ferroui/ and the ABI table beside it.
 ferroui-browser: _ferroui-browser
 
-## website: Clean, build and serve the website at http://localhost:8080 (WEBSITE_PORT=<n> to change; Ctrl-C stops it).
+## website: Clean, build and serve the website at http://localhost:8080 replacing one already running (WEBSITE_PORT=<n> to change; Ctrl-C stops it).
 WEBSITE_PORT ?= 8080
 .PHONY: website
 website: media $(WEBSITE_NODE_DEPS)
+	@pkill -f 'tests/serve[.]cjs $(WEBSITE_PORT)$$' || true
 	cd src/toolchain/website && npm run clean && npm run build && node tests/serve.cjs $(WEBSITE_PORT)
 
 ## clean: Remove all build artifacts
