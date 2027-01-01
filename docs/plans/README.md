@@ -42,7 +42,7 @@ Take the first open one before anything in the table below. Each was run on 29 r
 6. [#936](https://github.com/Nimblesite/osprey/issues/936) a function with hundreds of statements, or a match with hundreds of arms, takes minutes to compile. Under ARC it also keeps every temporary until it ends.
 7. [#1029](https://github.com/Nimblesite/osprey/issues/1029) Python: a group in a `case` pattern, such as `case (1 | -2):`, is refused.
 8. [#1032](https://github.com/Nimblesite/osprey/issues/1032) a test whose body ends in an error passes without checking anything.
-9. [#1030](https://github.com/Nimblesite/osprey/issues/1030) the language server keeps a CPU core busy for hours: its background sweep repeats the effect analysis of the whole project.
+9. [#1030](https://github.com/Nimblesite/osprey/issues/1030) the language server keeps a CPU core busy for hours. Fixed on the release branch; measure the released 0.52.2, then close it.
 10. [#1035](https://github.com/Nimblesite/osprey/issues/1035) a valid `.lean` math source is reported as full of syntax errors when it is checked alone or shown in VS Code. Fixed for v0.52.2, closes once its binaries prove it.
 11. [#1036](https://github.com/Nimblesite/osprey/issues/1036) Perception's canaries are off until its `main` names a type discipline in 87 modules.
 
