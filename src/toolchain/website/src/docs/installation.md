@@ -24,7 +24,7 @@ To run Osprey online with no install, open the [Playground](/playground/).
 code --install-extension nimblesite.osprey
 ```
 
-It also runs in Antigravity, Cursor, Windsurf and other VS Code-based editors, through Open VSX: **[Install in Cursor](cursor:extension/nimblesite.osprey)**, **[Install in Windsurf](windsurf:extension/nimblesite.osprey)**, or search for Osprey in your editor's Extensions panel. See its [Open VSX listing](https://open-vsx.org/extension/nimblesite/osprey).
+Using Antigravity, Cursor, Windsurf or another VS Code-based editor? Get it from [Open VSX](https://open-vsx.org/extension/nimblesite/osprey).
 
 It includes the compiler, language server and package manager. To run native programs, add [LLVM/clang](#command-line).
 
