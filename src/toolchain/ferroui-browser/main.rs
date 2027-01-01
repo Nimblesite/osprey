@@ -1,4 +1,4 @@
-//! [FERROUI-WASM] FerroUI's C library in a page: every function of @osprey/ferroui's abi.osp is a
+//! [FERROUI-WASM] FerroUI's C library in a page: every function of @osprey/ferroui's abi_*.osp is a
 //! wasm-bindgen export named `capi_<function>` (generated, see build.rs) for the host
 //! (src/osprey/examples/wasm/ferroui-host.mjs), which calls `osprey_ferroui_face` before hosted startup
 //! and `osprey_ferroui_fonts` once its view exists, and copies strings through `osprey_ferroui_alloc`.

@@ -18,15 +18,11 @@ pub(crate) const TABLE: &str = "__indirect_function_table";
 pub(crate) const ALLOCATOR: &str = "osp_alloc";
 
 static FERROUI_EXTERNS: LazyLock<BTreeSet<&'static str>> = LazyLock::new(|| {
-    [
-        include_str!("../../../../osprey/packages/ferroui/src/abi.osp"),
-        include_str!("../../../../osprey/packages/ferroui/src/core.osp"),
-    ]
-    .into_iter()
-    .flat_map(str::lines)
-    .filter_map(|line| line.strip_prefix("extern fn "))
-    .filter_map(|declaration| declaration.split_once('(').map(|(name, _)| name))
-    .collect()
+    include_str!(concat!(env!("OUT_DIR"), "/ferroui.osp"))
+        .lines()
+        .filter_map(|line| line.strip_prefix("extern fn "))
+        .filter_map(|declaration| declaration.split_once('(').map(|(name, _)| name))
+        .collect()
 });
 
 /// Whether an extern is a function of `FerroUI`'s C ABI.

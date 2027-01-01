@@ -4,9 +4,8 @@
 FerroUI generates Osprey bindings for its C ABI (bindings/osprey, docs/osprey.md of FerroUI). The package takes
 them as they are, from the FerroUI revision in scripts/ferroui-capi-version:
 
-- full/abi.osp, full/objects.osp and full/views.osp, copied byte for byte but for one line: the layers'
-  `import ferroui::*` becomes the list of the names they use, because a consumer's `[modules]` rules apply to
-  the sources it borrows and Osprey Native's forbid wildcard imports;
+- full/abi.osp, full/objects.osp and full/views.osp, in files of at most 480 lines (src/abi_01.osp and on) that
+  each import the names they use: a consumer's `[modules]` rules apply to them, and Osprey Native's forbid wildcards;
 - runtime/core.osp and runtime/runtime.osp, kept in the package with their lints fixed (src/core.osp,
   src/runtime.osp), so this script only checks that upstream still has them.
 
@@ -120,14 +119,9 @@ def namespace_names(text: str) -> set[str]:
 
 
 def explicit(text: str, names: set[str]) -> str:
-    """`text` with `import ferroui::*` replaced by an import of the names of `names` it uses."""
-    head, wildcard, body = text.partition("import ferroui::*")
-    if not wildcard:
-        return text
-    own = namespace_names(body)
-    tokens = set(re.findall(r"(?<![\w.])([A-Za-z_]\w*)\b", body))
-    used = sorted((names - own) & tokens)
-    return head + "import ferroui::{" + ", ".join(used) + "}" + body
+    """`text` whose `import ferroui::` names exactly the ones of `names` it uses: a function where it is called, a type anywhere."""
+    used = sorted(names & set(re.findall(r"(?<![\w.])([A-Z]\w*|[a-z_]\w*(?=\())", re.sub(r"//.*|\"[^\"\n]*\"", "", IMPORT.split(text)[-1]))))
+    return IMPORT.sub(f"import ferroui::{{{', '.join(used)}}}\n\n" if used else "", text)
 
 
 def complement(header: str, have: set[str], revision: str) -> str:
@@ -153,6 +147,25 @@ def complement(header: str, have: set[str], revision: str) -> str:
     return "\n".join(lines) + "\n"
 
 
+IMPORT = re.compile(r"^import ferroui::.*\n\n", re.M)
+# One declaration: the comment above it, its first line, and what belongs to it (indented, closing or blank lines).
+BLOCK = re.compile(r"(?://.*\n)*(?!//).*\n(?:(?:[ }].*)?\n)*")
+
+
+def parts(path: pathlib.Path, text: str, names: set[str], limit: int = 480) -> dict[pathlib.Path, str]:
+    """`text` as one file, or as `<stem>_NN.osp` files of at most `limit` lines, each importing what it uses of `names`."""
+    if text.count("\n") <= limit:
+        return {path: text}
+    top, rest = re.match(r"(.*?^namespace \w+;\n\n(?:import ferroui::[^\n]*\n\n)?)(.*)", text, re.S | re.M).groups()
+    bodies = [""]
+    for block in BLOCK.findall(rest):
+        if (bodies[-1] + block + top).count("\n") > limit:
+            bodies.append("")
+        bodies[-1] += block
+    foreign = names - namespace_names(rest)
+    return {path.with_stem(f"{path.stem}_{i:02}"): explicit(top + body.strip("\n") + "\n", foreign) for i, body in enumerate(bodies, 1)}
+
+
 TESTS_DIR = ROOT / "src/osprey/packages/ferroui/tests"
 # Constructors that require an active desktop windowing platform (IWindowingPlatform) and cannot run under headless ferro_init().
 HEADLESS_SKIP_CTORS = {"embeddableControlRoot", "window"}
@@ -170,14 +183,8 @@ def enum_variants(abi_text: str) -> dict[str, list[str]]:
 
 def default_arg(param_type: str, enums: dict[str, list[str]]) -> str:
     t = param_type.strip()
-    if t == "int":
-        return "0"
-    if t == "float":
-        return "0.0"
-    if t == "bool":
-        return "false"
-    if t == "string":
-        return '""'
+    if t in REACH_DEFAULTS:
+        return REACH_DEFAULTS[t]
     if t in enums:
         return f"ferroui::{enums[t][0]}"
     if t.startswith("List<Attr<"):
@@ -373,24 +380,17 @@ def main() -> int:
     have = set().union(*(declared(text) for text in wanted.values()), *(declared((PACKAGE / name).read_text()) for name in KEPT))
     wanted["capi.osp"] = terminating(complement(header, have, pinned))
     names = namespace_names(wanted["abi.osp"] + wanted["capi.osp"] + (PACKAGE / "core.osp").read_text())
-    for name in ("objects.osp", "views.osp"):
-        wanted[name] = explicit(wanted[name], names)
-    stale = [name for name, text in wanted.items() if not (PACKAGE / name).is_file() or (PACKAGE / name).read_text() != text]
-    test_file = TESTS_DIR / "all_bindings.osp"
-    wanted_test = generate_all_bindings_test(wanted["abi.osp"], wanted["objects.osp"], wanted["views.osp"], wanted["capi.osp"])
-    test_stale = not test_file.is_file() or test_file.read_text() != wanted_test
-    if not options.check:
-        for name in stale:
-            (PACKAGE / name).write_text(wanted[name])
-        if test_stale:
-            TESTS_DIR.mkdir(parents=True, exist_ok=True)
-            test_file.write_text(wanted_test)
-        wrote = stale + (["tests/all_bindings.osp"] if test_stale else [])
-        print(f"wrote {', '.join(wrote) or 'nothing'}")
-    elif stale or test_stale:
-        bad = stale + (["tests/all_bindings.osp"] if test_stale else [])
-        print(f"stale: {', '.join(bad)} (run python3 scripts/ferroui-bindings.py)", file=sys.stderr)
+    test = generate_all_bindings_test(wanted["abi.osp"], wanted["objects.osp"], wanted["views.osp"], wanted["capi.osp"])
+    files = {path: text for name, whole in wanted.items() for path, text in parts(PACKAGE / name, whole, names).items()}
+    files |= parts(TESTS_DIR / "all_bindings.osp", test, names)
+    there = {path for folder in (PACKAGE, TESTS_DIR) for path in folder.glob("*.osp") if path.read_text().startswith("// @generated")}
+    stale = sorted({path for path, text in files.items() if path not in there or path.read_text() != text} | (there - set(files)))
+    named = ", ".join(str(path.relative_to(PACKAGE.parent)) for path in stale)
+    if options.check and stale:
+        print(f"stale: {named} (run python3 scripts/ferroui-bindings.py)", file=sys.stderr)
         return 1
+    for path in stale:
+        path.write_text(files[path]) if path in files else path.unlink()
     return check_declared_once(header)
 
 
