@@ -7,10 +7,14 @@
 Osprey is a functional language for apps, backends, ML and mathematics. **Safe, elegant, fast.** Nothing panics, types are inferred, and it compiles through LLVM to native code.
 
 <p align="center">
-  <img src="https://media.githubusercontent.com/media/Nimblesite/osprey/main/src/toolchain/vscode-extension/media/showcase.gif" alt="Apps written in Osprey: Prism Synth, the Casting Chromecast player and the Proof Workbench on macOS, then the signal-flow editor, Osprey Storage and Casting on Windows" width="960" />
+  <img src="https://media.githubusercontent.com/media/Nimblesite/osprey/main/src/toolchain/website/src/assets/images/blog/perception-timeline-studio.png" alt="Perception's timeline: a 14-track song, its piano roll, and the selected track's gain, pan and bus routing" width="820" />
 </p>
 
-Every app above is Osprey, running natively on macOS and Windows. [Try it in your browser](https://www.ospreylang.dev/playground/).
+[Perception](https://perceptionsynth.studio/), above, is a music studio written in Osprey. Below are more apps built with [Osprey Native](https://ospreynative.dev/) on macOS and Windows. [Try Osprey in your browser](https://www.ospreylang.dev/playground/).
+
+<p align="center">
+  <img src="https://media.githubusercontent.com/media/Nimblesite/osprey/main/src/toolchain/vscode-extension/media/showcase.gif" alt="Apps written in Osprey: the Casting Chromecast player and the Proof Workbench on macOS, then the signal-flow editor, Osprey Storage and Casting on Windows" width="820" />
+</p>
 
 ## The language
 
@@ -40,13 +44,13 @@ test("a full disk rolls back", fn() => {
 })
 ```
 
-No type annotations. Drop the `Error` case or the handler and it won't compile. Write it with braces, ML indentation or the Python flavor; the [GPT-2 port](https://github.com/Nimblesite/osprey-ai/tree/main/src/osprey/examples/llms/gpt2) is Python flavor, on CPU or GPU.
+Drop the `Error` case or the handler and it won't compile. Prefer another syntax? Pick a [flavor](https://www.ospreylang.dev/docs/flavors/): ML, Python, TypeScript or Dart.
 
-> Osprey is actively evolving. Try it on your projects and assess the risks before relying on it in production.
+> Osprey is actively evolving. Assess the risks before relying on it in production.
 
 ## Debug
 
-Press `F5`. Breakpoints, stepping, the call stack and variables, on your Osprey source, through LLDB-DAP. Debug a single test from the Testing view and it stops inside that case. Fiber and effect-handler views are still to come.
+Press `F5`. Breakpoints, stepping, the call stack and variables work on your Osprey source, through LLDB-DAP. You can debug a single test from the Testing view. Fiber and effect-handler views are still to come.
 
 ## Profile
 
@@ -54,16 +58,16 @@ Press `F5`. Breakpoints, stepping, the call stack and variables, on your Osprey 
   <img src="https://media.githubusercontent.com/media/Nimblesite/osprey/main/src/toolchain/vscode-extension/media/profiler.gif" alt="Run and Profile CPU on busy.osp: the live sample count runs in the status bar, the Osprey Profiler opens with samples, duration and a flame graph, and the source shows each function's share of the samples" width="960" />
 </p>
 
-**Run & Profile CPU** on the open file, or attach to a program that's already running. You get a flame graph, and every hot function shows its share of the time right in the source. [Watch the tutorial](https://www.ospreylang.dev/docs/profiling/). Memory profiling and Windows sampling are still to come.
+**Run & Profile CPU** on the open file, or attach to a running program. You get a flame graph, and the source shows each hot function's share of the time. [Watch the tutorial](https://www.ospreylang.dev/docs/profiling/). Memory profiling and Windows sampling are still to come.
 
 ## Also in the box
 
 - **Language server:** errors across the whole repo, hover, go to definition, references, completion and formatting, from the compiler itself.
 - **Tests:** run, cover, profile or debug any case from the Testing view. Skipped tests get flagged, never hidden.
-- **Modules view:** every project in the workspace, named by its package (or its folder) with its summary beside it and its manifest on hover. Expand one for its namespaces, modules and members from the compiler, its source files and its dependencies with what verification found. The title bar sorts (alphabetical, source order, kind) and filters by name.
+- **Modules view:** every project in the workspace, with its namespaces, modules, members, source files and verified dependencies. Sort it or filter by name.
 - **Hunt for bugs:** KLEE searches for inputs that break your program and marks them in the source. [Details](https://www.ospreylang.dev/docs/hunt/).
-- **Osprey Midnight theme:** the editor, the Settings editor and your code in the colours of [ospreylang.dev](https://www.ospreylang.dev/). Pick it under **Preferences: Color Theme**.
-- **Packages:** add and remove packages from the Command Palette. By default they come from the official registry, `https://packages-api.ospreylang.dev`; `osprey.packages.registry` picks another. [Osprey Packages](https://packages.ospreylang.dev/).
+- **Osprey Midnight theme:** pick it under **Preferences: Color Theme**.
+- **Packages:** add and remove [Osprey packages](https://packages.ospreylang.dev/) from the Command Palette. `osprey.packages.registry` picks another registry.
 
 ## Requirements
 
