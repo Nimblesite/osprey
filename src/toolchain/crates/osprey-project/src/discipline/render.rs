@@ -36,7 +36,7 @@ fn format_item(
         return Err(format!("function {name}"));
     }
     let (mut params, mut ret) = (params.to_vec(), ret.clone());
-    name_records(&mut params, &mut ret, scope);
+    name_types(&mut params, &mut ret, scope);
     let binders = type_binders(renumber(&mut params, &mut ret));
     let taken = taken_params(&params);
     Ok(format!("    {name}{binders} : {taken} -> {ret}\n"))
@@ -65,39 +65,37 @@ fn holds_anonymous_record(ty: &osprey_types::Type) -> bool {
     }
 }
 
-/// Replace each named `Type::Record` with its declared ML type name so `Display`
-/// renders `Box` instead of a structural `{ ... }` row.
-fn name_records(
+/// Name every declared type as the source does, so `Display` renders `Box` and
+/// no structural `{ ... }` row or mangled name (#1017, #1055).
+fn name_types(
     params: &mut [osprey_types::Type],
     ret: &mut osprey_types::Type,
     scope: (&str, &str),
 ) {
     for ty in params.iter_mut().chain(std::iter::once(ret)) {
-        name_record_in(ty, scope);
+        name_types_in(ty, scope);
     }
 }
 
-fn name_record_in(ty: &mut osprey_types::Type, scope: (&str, &str)) {
+fn name_types_in(ty: &mut osprey_types::Type, scope: (&str, &str)) {
     match ty {
         osprey_types::Type::Record { name, .. } if !name.is_empty() => {
-            let name = short_record_name(name, scope.0, scope.1);
+            let name = source_name(name, scope);
             *ty = osprey_types::Type::Con { name, args: vec![] };
         }
-        osprey_types::Type::Con { args, .. } => {
+        osprey_types::Type::Con { name, args } => {
+            *name = source_name(name, scope);
             for arg in args {
-                name_record_in(arg, scope);
+                name_types_in(arg, scope);
             }
         }
-        osprey_types::Type::Fun { params, ret } => {
-            for part in params.iter_mut().chain([&mut **ret]) {
-                name_record_in(part, scope);
-            }
-        }
+        osprey_types::Type::Fun { params, ret } => name_types(params, ret, scope),
         _ => {}
     }
 }
 
-fn short_record_name(name: &str, namespace: &str, module: &str) -> String {
+/// The name of a type as the source of this module writes it.
+fn source_name(name: &str, (namespace, module): (&str, &str)) -> String {
     let decoded = osprey_ast::symbol::demangle(name);
     let source = decoded.as_deref().unwrap_or(name);
     let here = format!("{namespace}::{module}::");
