@@ -291,8 +291,9 @@ test("the examples page opens with Perception on film, then Vigil, Flosprey and 
 
 test("the examples page shows its screenshots undistorted and links every app", async ({ page }) => {
   await page.goto("/docs/examples/");
-  const shots = page.locator("article figure img");
+  const shots = page.locator('article figure img:not([src*="/wonderous/"])');
   await expect(shots).toHaveCount(2);
+  expect(await page.locator('article figure img[src*="/wonderous/"]').evaluateAll((images) => images.map((image) => image.getAttribute("src")))).toEqual(["colosseum", "photos"].map((name) => `/assets/images/wonderous/${name}.webp`));
   // RepoDeck has no licence, so its picture stays in its author's repository.
   await expect(shots.first()).toHaveAttribute("src", "https://raw.githubusercontent.com/abdushakoor12/repodeck/main/docs/screenshot.png");
   for (const shot of await page.locator('article figure img[src^="/"]').all()) {
