@@ -89,10 +89,9 @@ fn name_record_in(ty: &mut osprey_types::Type, scope: (&str, &str)) {
             }
         }
         osprey_types::Type::Fun { params, ret } => {
-            for param in params {
-                name_record_in(param, scope);
+            for part in params.iter_mut().chain([&mut **ret]) {
+                name_record_in(part, scope);
             }
-            name_record_in(ret, scope);
         }
         _ => {}
     }
