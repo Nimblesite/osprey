@@ -143,7 +143,7 @@ const STORE: Record<string, { arm: string; performs: string[] }> = {
 };
 const STORE_HEAD = site(LEDGER, "handler Store", "Store");
 
-const storeCases = (): Case[] => [
+const storeOperationCases = (): Case[] => [
   ...Object.entries(STORE).flatMap(([op, { arm, performs }]) => {
     const expect = [site(LEDGER, arm, op)];
     return [
@@ -159,14 +159,16 @@ const storeCases = (): Case[] => [
     from: site(ROUTES, "perform Ledger::Store.count", "count", 1),
     expect: [site(LEDGER, STORE.count.arm, "count")],
   },
-  ...[
+];
+
+const storeEffectCases = (): Case[] =>
+  [
     site(LEDGER, "export effect Store", "Store"),
     STORE_HEAD,
     site(ROUTES, "perform Ledger::Store.owner", "Store"),
     site(ROUTES, "perform Ledger::Store.balance", "Store"),
     site(MAIN, "perform Ledger::Store.", "Store"),
-  ].map((from) => ({ from, expect: [STORE_HEAD] })),
-];
+  ].map((from) => ({ from, expect: [STORE_HEAD] }));
 
 const AUDIT_HEAD = site(MAIN, "handler Api::Audit", "Api::Audit");
 const LOG_ARM = site(MAIN, "log line =>", "log");
@@ -229,15 +231,18 @@ const WORK_BINDINGS = [
   { file: CPU, context: "\n        }\n        work()", binding: "fn onLists(work)" },
 ];
 
-/** Every arm and `perform` of an operation lands on its declaration; `work()`
- * lands on its own handler's parameter, and an arm's body on the arm's. */
-const definitionCases = (): Case[] => [
-  ...Object.entries(TENSOR_PERFORMS).flatMap(([op, files]) =>
+/** Every arm and `perform` of an operation lands on its declaration. */
+const operationDefinitionCases = (): Case[] =>
+  Object.entries(TENSOR_PERFORMS).flatMap(([op, files]) =>
     [...tensorArms(op), ...tensorPerforms(op, files)].map((from) => ({
       from,
       expect: [tensorDeclaration(op)],
     })),
-  ),
+  );
+
+/** `work()` lands on its own handler's parameter, a qualified call on the
+ * function it names, and an arm's body on the arm's parameter. */
+const bindingDefinitionCases = (): Case[] => [
   ...WORK_BINDINGS.map(({ file, context, binding }) => ({
     from: site(file, context, "work"),
     expect: [site(file, binding, "work")],
@@ -389,7 +394,8 @@ suite("Installed VSIX: Go to Implementations on effects and operations", () => {
     ...tensorOperationCases(),
     ...tensorEffectCases(),
     ...faultCases(),
-    ...storeCases(),
+    ...storeOperationCases(),
+    ...storeEffectCases(),
     ...auditCases(),
     ...metricsCases(),
   ];
@@ -434,7 +440,7 @@ suite("Installed VSIX: Go to Implementations on effects and operations", () => {
 
   // Hover on gpu.osp's `zipWith` arm named `Tensor.zipWith`, but Go to
   // Definition found nothing there, nor on `work()`.
-  for (const each of definitionCases()) {
+  for (const each of [...operationDefinitionCases(), ...bindingDefinitionCases()]) {
     const label = title(each, "definition");
     test(label, () =>
       assertAnswers("vscode.executeDefinitionProvider", workspace, each, label),
