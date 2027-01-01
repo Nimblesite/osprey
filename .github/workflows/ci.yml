@@ -840,13 +840,14 @@ jobs:
   # The coverage shards skip them by name, because they need those repositories laid over this checkout.
   test-downstream-rust:
     name: "Tests: Rust tests of the split repositories"
-    needs: [changes, build, build-wasm-runtime]
+    needs: [changes, build, build-wasm-runtime, build-rust-tests]
     if: ${{ needs.changes.outputs.code == 'true' }}
     runs-on: ubuntu-latest
     timeout-minutes: 15
     env:
       RUNTIME_PREBUILT: "1"
       WASM_RUNTIME_PREBUILT: "1"
+      RUST_PREBUILT: "1"
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: Lay Osprey Native (Nimblesite/osprey-native)
@@ -857,12 +858,17 @@ jobs:
         uses: ./.github/actions/setup-osprey-compiler
         with:
           build: "false"
+          rust: "false"
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: osprey-build
       - *download-wasm-runtime
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: rust-tests
+          path: target/
       - name: Restore artifact permissions
-        run: chmod +x target/release/osprey target/release/examples/c
+        run: chmod +x target/release/osprey target/release/examples/c && tar -xf target/rust-tests.tar && rm -f target/rust-tests.tar
       - name: Lay the package manager (Nimblesite/osprey-packages)
         uses: ./.github/actions/downstream
         with:

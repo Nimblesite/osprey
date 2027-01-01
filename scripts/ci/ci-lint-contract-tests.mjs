@@ -418,6 +418,7 @@ test('stage one builds shared artifacts once and test jobs reuse them without re
   ]) assert.match(job(name, ciFile), needle, name)
   for (const [name, flag] of [
     ['test-rust', /RUST_PREBUILT: "1"/], ['test-rust', /WASM_RUNTIME_PREBUILT: "1"/],
+    ['test-downstream-rust', /RUST_PREBUILT: "1"/], ['test-downstream-rust', /WASM_RUNTIME_PREBUILT: "1"/],
     ['test-proof', /PROOF_BATCH_PREBUILT: "1"/], ['test-proof', /IR_LEAN_BIN:/],
     ['test-wasm', /WASM_RUNTIME_PREBUILT: "1"/], ['test-extension', /WASM_RUNTIME_PREBUILT: "1"/],
   ]) assert.match(job(name, ciFile), flag, `${name}: ${flag}`)

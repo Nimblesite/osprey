@@ -53,6 +53,7 @@ def fixture_manifest(cwd):
         f"osprey-cli{TAB}test{TAB}python_packages{TAB}{m}{TAB}{e}",
         f"osprey-cli{TAB}test{TAB}corpus{TAB}{m}{TAB}{e}",
         f"osprey-cli{TAB}test{TAB}fiber_suite{TAB}{m}{TAB}{e}",
+        f"osprey-cli{TAB}test{TAB}project_e2e{TAB}{m}{TAB}{e}",
         f"osprey-cli{TAB}lib{TAB}osprey_cli{TAB}{m}{TAB}{e}",
     ]
     return join(rows, NL) + NL
@@ -95,9 +96,12 @@ def check_rest(mf, cwd):
     rc_prof = unwrap_or(readFile(f"{ROOT}/profraw-list.txt"), "")
     rl_out = invoke("rest-cli", mf, "", cwd)
     rl_cov = unwrap_or(readFile(f"{ROOT}/cov-args.txt"), "")
+    ds_out = invoke("downstream", mf, "RUST_FILTER=the_daw_renderer", cwd)
+    ds_ran = unwrap_or(readFile(f"{ROOT}/ran.txt"), "")
     return [
         check_case(rc_out == "2 binaries, 0 failed" and contains(rc_cov, "build_script_build") and contains(rc_prof, "b.profraw")),
-        check_case(rl_out == "3 binaries, 0 failed" and not contains(rl_cov, "build_script_build")),
+        check_case(rl_out == "4 binaries, 0 failed" and not contains(rl_cov, "build_script_build")),
+        check_case(ds_out == ONE_OK and contains(ds_ran, "the_daw_renderer")),
     ]
 
 

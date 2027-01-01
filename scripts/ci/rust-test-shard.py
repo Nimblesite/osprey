@@ -21,6 +21,7 @@ CORPUS_FILES = [
     "corpus",
     "annotations_suite",
 ]
+DOWNSTREAM_TESTS = ["cli_e2e", "project_e2e"]
 
 
 class TestBin:
@@ -101,6 +102,8 @@ def belongs(shard, row, suites, single_pkg):
         return row.pkg != "osprey-cli" and not is_suite(row, suites)
     elif shard == "rest-cli":
         return row.pkg == "osprey-cli" and not is_suite(row, suites)
+    elif shard == "downstream":
+        return row.pkg == "osprey-cli" and ((row.kind == "bin" and row.name == "osprey") or (row.kind == "test" and listContains(DOWNSTREAM_TESTS, row.name)))
     elif shard == "single":
         return row.pkg == single_pkg
     else:
@@ -114,6 +117,8 @@ def shard_args(shard, mk):
         return join(mk_words(mk, "RUST_SHARD_CORPUS"), " ")
     elif shard == "rest-crates" or shard == "rest-cli":
         return join(mapList(all_skips(mk), lambda name: f"--skip {name}"), " ")
+    elif shard == "downstream":
+        return unwrap_or(env("RUST_FILTER"), join(mk_words(mk, "RUST_DOWNSTREAM_TESTS"), " "))
     else:
         return ""
 
@@ -206,7 +211,7 @@ def run_selected(shard, selected, mk):
         codes = mapList(selected, lambda r: run_one(r, args, profraw, bin_env, log_path))
         failed = len(filterList(codes, lambda c: c != 0))
         include_build = shard == "rest-crates" or shard == "single"
-        cov = export_lcov(selected, bins_path, build_scripts, build_profraw, profraw, lcov, include_build)
+        cov = 0 if shard == "downstream" else export_lcov(selected, bins_path, build_scripts, build_profraw, profraw, lcov, include_build)
         return f"{len(selected)} binaries, {failed} failed" if cov == 0 else f"lcov export failed (test failures: {failed}), 1 failed"
 
 
