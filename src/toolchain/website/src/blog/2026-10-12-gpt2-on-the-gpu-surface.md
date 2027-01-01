@@ -69,7 +69,7 @@ The GPU handler passes the GPU's `Result` straight back, so a failed product sto
 {{ gpuExample.gpuProduct | safe }}
 ```
 
-One limit: device-kernel faults currently abort instead of reaching an arithmetic handler ([GPU specification](/spec/0034-gpucomputation/)).
+Arithmetic faults work the same way: a division by zero inside a kernel comes back as an `Error`, on the CPU or the GPU ([GPU specification](/spec/0034-gpucomputation/)).
 
 {% figure "/assets/images/guides/product-host.png", "Osprey GPT-2 generator running on the host CPU handler and producing coherent text output", "Running the Tensor-effect GPT-2 model under the host CPU handler." %}
 

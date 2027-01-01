@@ -23,7 +23,7 @@
   </tfoot>
 </table>
 
-Osprey is uncompromising: **safe, elegant and fast**. Serious apps already run on it, including [Perception](https://perceptionsynth.studio/), a full DAW for Mac, Windows and Linux.
+Osprey is uncompromising: **safe, elegant and fast**. It already runs a [full DAW](https://perceptionsynth.studio/), iPhone and Android apps, web servers, its own package registry, and GPT-2 on the GPU.
 
 Typed [algebraic effects](#algebraic-effects-write-the-logic-once) let you write the logic once. The compiler checks every side effect, and you plug in what it runs on: SwiftUI or WinUI, CPU or GPU, the real disk or a test.
 
@@ -167,10 +167,15 @@ Work on it from any device: use [the dev container](.devcontainer/README.md) or 
 
 ## Language
 
-- **Types:** inferred, with algebraic data types, exhaustive matching and a `Result` for every failure.
-- **Your syntax, one language:** every [syntax flavor](https://www.ospreylang.dev/docs/flavors/) shares one compiler, type system and effects, and flavors mix in one project. Today: Default (braces, `.osp`), ML (indentation, `.ospml`), Python, TypeScript and Dart, with more on the way.
-- **Arithmetic:** integer overflow and division by zero follow an explicit `Arith` policy. [Contract](docs/specs/language/0037-ArithmeticEffects.md).
-- **Memory:** tracing GC by default. `--memory=arc` frees memory at known points with no pauses; `--memory=ownership` checks ownership at compile time. [Choosing one](docs/specs/compiler/0018-MemoryManagement.md#backend-selection-mem-backends).
+- **Types:** fully inferred, with algebraic data types and exhaustive matching. There are no exceptions and no `null`: a failure is a `Result` you have to handle.
+- **Arithmetic:** overflow and division by zero never slip through. Wrap the formula in `try` and a fault becomes a `Result`, on the CPU or inside a GPU kernel. Leave one unhandled and the program does not compile. [Error handling](https://www.ospreylang.dev/docs/error-handling/).
+- **Memory:** no manual memory management, and three models for the same source. [Choose one](https://www.ospreylang.dev/docs/memory/):
+  - `--memory=gc`: tracing garbage collection, the default on macOS and Linux.
+  - `--memory=arc`: Perceus reference counting. It frees each value at its last use, with no collection pauses or cycle collector. The default for phones and WebAssembly, and the one to pick on Windows.
+  - `--memory=ownership`: the compiler finds one owner for every value, with no annotations and no run-time counting, and refuses a program where it can't.
+- **Concurrency:** fibers and channels, with no separate `async` form of a function.
+- **Guarantees** (experimental): add the `@osprey/bounded` package, write `@bound p in 0..100` above a function, and the compiler refuses any call outside that range. [Guide](https://www.ospreylang.dev/docs/guarantees/).
+- **Syntax flavors:** one language in the syntax you know: Default (`.osp`), ML (`.ospml`), Python, TypeScript and Dart (preview). Mix them in one project. [Flavors](https://www.ospreylang.dev/docs/flavors/).
 
 [Feature status](src/toolchain/website/src/status.md) lists what works on each target and what is unfinished.
 

@@ -18,7 +18,7 @@ Osprey is a functional language for apps, backends, ML and mathematics. **Safe, 
 
 ## The language
 
-- **Safe.** Failures are `Result` values you must handle. Matches must cover every case. Integer overflow follows a policy you choose.
+- **Safe.** Failures are `Result` values you must handle. Matches must cover every case. Unhandled integer overflow does not compile.
 - **Elegant.** Types are inferred. Effects replace plumbing. Concurrent code needs no `async`.
 - **Fast.** Native binaries, no VM, no JIT warm-up. Effect handlers are picked at compile time.
 

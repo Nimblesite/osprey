@@ -4,13 +4,13 @@ This brief governs every word about Osprey: the homepage, README, videos, docs, 
 
 ## The answer
 
-> **Osprey is uncompromising: safe, elegant and fast. Serious apps already run on it, including Perception, a full DAW for Mac, Windows and Linux.**
+> **Osprey is uncompromising: safe, elegant and fast. It already runs a full DAW, iPhone and Android apps, web servers, its own package registry, and GPT-2 on the GPU.**
 
 Second sentence, when there is room:
 
 > **Typed algebraic effects let you write the logic once. The compiler checks every side effect, and you plug in what it runs on: SwiftUI or WinUI, CPU or GPU, the real disk or a test.**
 
-Longer pitches expand these two sentences and never replace them. Lead with the apps and be proud of them: they run today, so never write "can", "aims to" or "early". Avoid "general purpose" and "one language for everything".
+Longer pitches expand these two sentences and never replace them. Lead with the apps and be proud of them: they run today, so never write "can", "aims to" or "early". Name several kinds of app, never one alone: a single name reads as the only one. Let the list impress, without adjectives such as "serious". Avoid "general purpose" and "one language for everything".
 
 ## The apps are the proof
 
@@ -107,8 +107,8 @@ Keep examples under 20 lines. ❌ Abstract headings such as "the edge picks the 
 ## Qualifications to preserve
 
 - **Effects:** multishot is deferred ([MULTI-DEFERRED](../specs/language/0017-AlgebraicEffects.md#multiplicity--multi-axis)): never advertise it. Resumable `control` effects are single-shot and native only; other handlers work on every target.
-- **Arithmetic:** integer faults follow `Arith` policies, and GPU kernel faults still abort. Qualify "no panics" for GPU code until [the target error model](../plans/safety/error-model.md) lands.
-- **Memory:** GC is the native default, and Windows needs ARC. All three models are designed to be memory safe: say "tested". Calling C leaves that safety behind.
+- **Arithmetic:** an unhandled overflow or zero divisor does not compile; `try` turns it into a `Result`, in GPU kernels too. ❌ The old "`Arith` policy" wording. A GPU that fails to start or run reaches the `GpuBackend` handler instead.
+- **Memory:** always name all three models. GC is the default on macOS and Linux; ARC is the default on phones and WebAssembly, and Windows needs it. All three models are designed to be memory safe: say "tested". Calling C leaves that safety behind.
 - **GPU:** Metal and OpenCL, no CUDA backend. Never claim automatic offloading or identical last digits. GPT-2 trains about three times faster on an M4 Max GPU than on its CPU, and generates no faster.
 - **Packages:** the registry checks digests and refuses native binaries. That does not sandbox a package at run time.
 - **Perception:** hosted VST3 plug-ins do not work on Windows yet. Perception as a VST3 is separate. Check its [brief](https://github.com/Nimblesite/perception/blob/main/docs/messaging/perception%20messaging.md) first.

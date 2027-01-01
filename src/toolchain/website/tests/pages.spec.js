@@ -340,7 +340,8 @@ test("the GPT-2 post handles product failures without the removed abort helpers"
   expect(code).toContain("    def mat_mul(a: B, b: B, rows: int, inner: int, cols: int) -> Result[B, str]:");
   expect(code).toContain("answered(gpuMatMul(a, b, rows, inner, cols))");
   expect(code).not.toContain("orAbort");
-  await expect(page.locator("article")).toContainText("device-kernel faults");
+  await expect(page.locator("article")).toContainText("a division by zero inside a kernel comes back as an Error");
+  await expect(page.locator("article")).not.toContainText("faults currently abort");
 });
 
 test("long authored guides retain a useful image or inline video per 500 prose words", async ({ page }) => {
