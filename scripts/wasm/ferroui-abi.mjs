@@ -57,7 +57,7 @@ function signature(line) {
 }
 
 // The areas of ferroui.h a page build leaves out (FerroUI's `headless` and `capture` features).
-const NOT_IN_A_PAGE = ["ferro_headless_", "ferro_window_capture_png"];
+const NOT_IN_A_PAGE = ["ferro_headless_", "ferro_window_capture_png", "ferro_window_compare_frame"];
 // Each kind as wasm32 passes it: a pointer, a string and a callback are addresses; a C bool an i32.
 const RUST = { i64: "i64", i32: "i32", f64: "f64", ptr: "u32", str: "u32", void: "()" };
 const rust = (kind) => (typeof kind === "object" ? "u32" : RUST[kind]);
