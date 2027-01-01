@@ -52,10 +52,15 @@ _checkout_registry_inventory:
 _checkout_examples:
 	bash scripts/ci/downstream.sh --checkout-only osprey-examples
 
-_test_rust_shard: _runtime_wasm_direct _checkout_examples $(if $(filter rest,$(RUST_SHARD)),_checkout_registry_inventory)
-	@echo "==> [rust] running shard $(RUST_SHARD) with coverage..."
+_test_rust_shard: _runtime_wasm_direct _checkout_examples $(if $(filter rest rest-crates,$(RUST_SHARD)),_checkout_registry_inventory)
+ifeq ($(RUST_PREBUILT),1)
+	@test "$$PWD" = "$$(cat target/rust-tests-workspace.txt)" || { echo "ERROR: prebuilt rust tests workspace mismatch" >&2; exit 1; }
+	@$(MKDIR) $(COVERAGE_DIR) $(LOG_DIR)
+	set -o pipefail; RUST_SHARD="$(RUST_SHARD)" $(BIN) scripts/ci/rust-test-shard.py --run --quiet | awk '{print; last = $$0} END {exit last !~ /, 0 failed$$/}'
+else
 	@$(MKDIR) $(COVERAGE_DIR) $(LOG_DIR)
 	set -o pipefail && RUST_TEST_THREADS=$${RUST_TEST_THREADS:-4} cargo llvm-cov --manifest-path src/toolchain/Cargo.toml --workspace --profile ci --no-fail-fast --lcov --output-path $(RUST_LCOV) $(RUST_SHARD_ARGS_$(RUST_SHARD)) 2>&1 | tee $(RUST_LOG)
+endif
 
 
 # Every crate under src/toolchain/crates/ must have a valid threshold and measured lines.
@@ -678,17 +683,17 @@ _overwatch-scan: _overwatch_build
 # [CI-EDITOR-PARITY] Then the real `osprey lsp`, started as VS Code starts it on this
 # workspace, must show no error the compiler does not, and each must-reject program
 # must show exactly its golden errors (#569).
-.PHONY: _check_programs
-_check_programs: export OSPREY_BIN = $(abspath $(BIN))
-_check_programs:
+.PHONY: _check_programs _check_programs_only
+_check_programs_only: export OSPREY_BIN = $(abspath $(BIN))
+_check_programs_only:
 	node scripts/ci/test-check-programs.mjs --compiler $(abspath $(BIN))
-	node scripts/ci/test-editor-parity.mjs --compiler $(abspath $(BIN))
 	$(call RUST_MODEL,src/toolchain/schemas/ast.td) | diff - $(AST_MODEL)
 	$(call RUST_MODEL,src/toolchain/schemas/target.td) | diff - $(TARGET_MODEL)
 	$(call RUST_MODEL_JSON,src/toolchain/schemas/ast.td) | diff - $(AST_MODEL_JSON)
 	$(call RUST_MODEL,src/toolchain/schemas/discipline.td) | diff - $(DISCIPLINE_MODEL)
-	set -o pipefail; for one in check-snippets-test check-snippets check-programs; do $(BIN) scripts/ci/$$one.py --run --quiet --no-warnings | awk '{print; last = $$0} END {exit last !~ / 0 failed$$/}' || exit 1; done
+	set -o pipefail; for one in check-snippets-test check-snippets check-programs rust-test-shard-test; do $(BIN) scripts/ci/$$one.py --run --quiet --no-warnings | awk '{print; last = $$0} END {exit last !~ / 0 failed$$/}' || exit 1; done
 	$(MAKE) _corpus_lists
+_check_programs: _check_programs_only _check_editor_parity
 
 # [PKG-COVERAGE-GATE] One report per package, never averaged. _test_packages
 # reruns all src/osprey/packages/<name>/tests suites concurrently with --coverage-json

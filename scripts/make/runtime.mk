@@ -8,10 +8,12 @@
 # every platform, finds the header current. A header that did not change is
 # left alone, so an unchanged runtime is not rebuilt.
 RUNTIME_GENERATED_STAMP := src/toolchain/compiler/bin/.runtime-generated.mk
-RUNTIME_LEAN_TO_C := cargo run --quiet --manifest-path src/toolchain/Cargo.toml -p osprey-lean --example c --
+RUNTIME_LEAN_TO_C_BIN := target/release/examples/c
+RUNTIME_LEAN_TO_C := $(if $(filter 1,$(RUNTIME_PREBUILT)),$(abspath $(RUNTIME_LEAN_TO_C_BIN)),cargo run --quiet --manifest-path src/toolchain/Cargo.toml -p osprey-lean --example c --)
 # Each entry: the Lean file's name, the prefix of its C names, the qualifier of its functions.
 RUNTIME_ARC_COUNT := osp_count_ 'static inline __attribute__((always_inline))'
 RUNTIME_RULES := list_rules:osp_list_:OSP_LIST_RULE process_rules:osp_:OSP_PROCESS_RULE process_table:osp_:OSP_PROCESS_RULE host_rules:osp_:OSP_HOST_RULE deadline_rules:osp_deadline_:OSP_DEADLINE_RULE channel_rules:osp_channel_:OSP_CHANNEL_RULE gpu_fault_rules:osp_gpu_fault_:OSP_GPU_FAULT_RULE wait_rules:osp_wait_:OSP_WAIT_RULE
+ifneq ($(RUNTIME_PREBUILT),1)
 $(RUNTIME_GENERATED_STAMP): scripts/make/runtime.mk $(foreach rule,$(RUNTIME_RULES),src/toolchain/compiler/runtime/$(firstword $(subst :, ,$(rule))).lean) $(wildcard src/toolchain/crates/osprey-lean/src/*.rs) src/toolchain/crates/osprey-lean/examples/c.rs
 	@$(MKDIR) src/toolchain/compiler/bin
 	@set -e; for rule in $(RUNTIME_RULES); do \
@@ -21,6 +23,7 @@ $(RUNTIME_GENERATED_STAMP): scripts/make/runtime.mk $(foreach rule,$(RUNTIME_RUL
 	done; echo "# the generated rule headers are current" > $@
 # Not `-include`: a rule file that the generator refuses has to stop the build, not leave a stale header.
 include $(RUNTIME_GENERATED_STAMP)
+endif
 
 # Build the pure-C runtime archives osprey links at `--run` time. One shell
 # so `cd` persists; faithful port of the original hardened C recipes.
@@ -92,11 +95,16 @@ GPU_SHADER_SRC := src/toolchain/compiler/runtime/gpu_f64.metal src/toolchain/com
 # [MATH-CODE-C] [GC-ARC-PERCEUS] memory_arc.c's count decisions, written from their
 # proven Lean definitions. A build output: gitignored, never edited.
 OSPREY_LEAN_SRC := $(wildcard src/toolchain/crates/osprey-lean/src/*.rs) src/toolchain/crates/osprey-lean/examples/c.rs
+ifeq ($(RUNTIME_PREBUILT),1)
+$(ARC_COUNT_H):
+	@test -s "$@" || { echo "ERROR: RUNTIME_PREBUILT=1, and $@ is not there"; exit 1; }
+else
 $(ARC_COUNT_H): src/toolchain/compiler/runtime/arc_count.lean $(OSPREY_LEAN_SRC)
 	@echo "==> generating $@ from $<"
 	@set -e; tmp="$@.tmp.$$$$"; trap 'rm -f "$$tmp"' EXIT; \
 	  $(RUNTIME_LEAN_TO_C) $< $(RUNTIME_ARC_COUNT) "$$tmp"; \
 	  mv -f "$$tmp" $@
+endif
 
 # _runtime_header: the header of a changed copy FROM of one of these Lean files, written beside it as the build writes it [PROOF-GUARD-SIGNED].
 _runtime_header: name = $(basename $(notdir $(FROM)))
@@ -217,6 +225,18 @@ $(NATIVE_RUNTIME_STAMP): $(NATIVE_RUNTIME_INPUTS) $(NATIVE_RUNTIME_CONFIG) Makef
 	@touch $@
 
 # Build the ARC and ownership WASI archives [WASM-TARGET-MEMORY].
+# WASM_RUNTIME_PREBUILT=1: a CI job that downloaded build-wasm-runtime's archives runs on those, never rebuilding them.
+ifeq ($(WASM_RUNTIME_PREBUILT),1)
+_runtime_wasm:
+	@for archive in $(RTB)/$(WASM_ARC_LIB) src/toolchain/compiler/lib/$(WASM_ARC_LIB) $(RTB)/$(WASM_OWNERSHIP_LIB) src/toolchain/compiler/lib/$(WASM_OWNERSHIP_LIB); do \
+	  test -s "$$archive" || { echo "ERROR: WASM_RUNTIME_PREBUILT=1, and $$archive is not there"; exit 1; }; \
+	done
+
+_runtime_wasm_direct: _runtime_wasm
+	@for mod in $(RTB)/osprey_runtime_wasm_arc.wasm src/toolchain/compiler/lib/osprey_runtime_wasm_arc.wasm $(RTB)/osprey_runtime_wasm_ownership.wasm src/toolchain/compiler/lib/osprey_runtime_wasm_ownership.wasm; do \
+	  test -s "$$mod" || { echo "ERROR: WASM_RUNTIME_PREBUILT=1, and $$mod is not there"; exit 1; }; \
+	done
+else
 _runtime_wasm: $(ARC_COUNT_H)
 	@if [ -z "$(WASI_SYSROOT)" ]; then \
 	  echo "ERROR: no WASI sysroot found. Install it with 'brew install lld wasi-libc'"; \
@@ -269,6 +289,7 @@ _runtime_wasm_direct: _runtime_wasm
 	    mv -f "$$stage/osprey_runtime_wasm_$$mem.wasm" "bin/osprey_runtime_wasm_$$mem.wasm"; \
 	    mv -f "$$stage/lib-copy" "lib/osprey_runtime_wasm_$$mem.wasm"; \
 	  done
+endif
 
 # The runtime bitcode `osprey hunt` links under KLEE [SYMEX-RUNTIME-BITCODE]:
 # the portable runtime subset plus the mock C library, compiled with KLEE's

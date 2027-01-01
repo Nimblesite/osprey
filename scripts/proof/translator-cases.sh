@@ -10,7 +10,7 @@ source "$root/scripts/proof/ir-import.sh"
 mlir_bin=${MLIR_BIN:-$(dirname "$(command -v mlir-translate || echo /opt/homebrew/opt/llvm/bin/mlir-translate)")}
 ir="$root/scripts/proof/translator-cases.ll"
 rm -rf "$out" && mkdir -p "$out"
-"$1" "$root/src/osprey/examples/proof/ir_lean" --compile --quiet --no-warnings -o "$out/ir_lean"
+ensure_ir_lean "$1" "$out/ir_lean"
 import_ir "$ir" "$out/cases.mlir"
 "$out/ir_lean" "$out/cases.mlir" TranslatorCases > "$out/TranslatorCases.lean"
 grep -q 'Translated 6 of 6' "$out/TranslatorCases.lean"

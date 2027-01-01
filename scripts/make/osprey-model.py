@@ -78,12 +78,16 @@ def scalar_osprey_type(td):
             return td
 
 
+def is_wrapped(td, prefix):
+    return startsWith(td, prefix) and endsWith(td, ">")
+
+
 def osprey_type(td):
-    if startsWith(td, "Option<") and endsWith(td, ">"):
+    if is_wrapped(td, "Option<"):
         return f"Option<{osprey_type(inner_of(td, 7))}>"
-    elif startsWith(td, "List<") and endsWith(td, ">"):
+    elif is_wrapped(td, "List<"):
         return f"List<{osprey_type(inner_of(td, 5))}>"
-    elif startsWith(td, "Map<") and endsWith(td, ">"):
+    elif is_wrapped(td, "Map<"):
         halves = map_parts(td)
         k = osprey_type(unwrap_or(listGet(halves, 0), "String"))
         v = osprey_type(unwrap_or(listGet(halves, 1), "String"))
@@ -92,36 +96,40 @@ def osprey_type(td):
         return scalar_osprey_type(td)
 
 
+def with_meta(st, skip, doc, defaulted):
+    return ParseState(scope=st.scope, skip=skip, doc=doc, defaulted=defaulted, current_name=st.current_name, current_doc=st.current_doc, current_fields=st.current_fields, records=st.records)
+
+
+def struct_state(scope, name, doc, records):
+    return ParseState(scope=scope, skip=False, doc="", defaulted=False, current_name=name, current_doc=doc, current_fields=[], records=records)
+
+
 def parse_struct_line(st, t):
     if t == "}":
         rec = RecordDef(name=st.current_name, doc=st.current_doc, fields=st.current_fields)
-        return ParseState(scope="top", skip=False, doc="", defaulted=False, current_name="", current_doc="", current_fields=[], records=listAppend(st.records, rec))
+        return struct_state("top", "", "", listAppend(st.records, rec))
     else:
         key = clean_key(part(t, 0))
         fty = part(t, 1)
-        is_opt = startsWith(fty, "Option<") and endsWith(fty, ">")
-        fld = Field(json_key=key, field_name=safe_field(key), ty=fty, optional=is_opt, defaulted=st.defaulted)
+        fld = Field(json_key=key, field_name=safe_field(key), ty=fty, optional=is_wrapped(fty, "Option<"), defaulted=st.defaulted)
         return ParseState(scope="struct", skip=False, doc="", defaulted=False, current_name=st.current_name, current_doc=st.current_doc, current_fields=listAppend(st.current_fields, fld), records=st.records)
 
 
 def parse_body_line(st, t):
-    if t == "":
-        return ParseState(scope=st.scope, skip=False, doc="", defaulted=False, current_name=st.current_name, current_doc=st.current_doc, current_fields=st.current_fields, records=st.records)
+    if t == "" or st.skip or startsWith(t, "alias "):
+        return with_meta(st, False, "", False)
     elif startsWith(t, "#: attr serde(default)"):
-        return ParseState(scope=st.scope, skip=st.skip, doc=st.doc, defaulted=True, current_name=st.current_name, current_doc=st.current_doc, current_fields=st.current_fields, records=st.records)
+        return with_meta(st, st.skip, st.doc, True)
     elif startsWith(t, "#:"):
         return st
     elif startsWith(t, "#"):
         note = trim(drop(t, 1))
-        combined = note if st.doc == "" else f"{st.doc} {note}"
-        return ParseState(scope=st.scope, skip=st.skip, doc=combined, defaulted=st.defaulted, current_name=st.current_name, current_doc=st.current_doc, current_fields=st.current_fields, records=st.records)
+        return with_meta(st, st.skip, note if st.doc == "" else f"{st.doc} {note}", st.defaulted)
     elif startsWith(t, "@skipTargets"):
-        return ParseState(scope=st.scope, skip=True, doc="", defaulted=False, current_name=st.current_name, current_doc=st.current_doc, current_fields=st.current_fields, records=st.records)
-    elif st.skip or startsWith(t, "alias "):
-        return ParseState(scope=st.scope, skip=False, doc="", defaulted=False, current_name=st.current_name, current_doc=st.current_doc, current_fields=st.current_fields, records=st.records)
+        return with_meta(st, True, "", False)
     elif st.scope == "top" and startsWith(t, "type "):
         name = trim(unwrap_or(replace(unwrap_or(replace(t, "type ", ""), t), "{", ""), t))
-        return ParseState(scope="struct", skip=False, doc="", defaulted=False, current_name=name, current_doc=st.doc, current_fields=[], records=st.records)
+        return struct_state("struct", name, st.doc, st.records)
     elif st.scope == "struct":
         return parse_struct_line(st, t)
     else:
@@ -131,10 +139,7 @@ def parse_body_line(st, t):
 def parse_line(st, raw):
     t = trim(raw)
     if st.scope == "header":
-        if t == "typeDiagram":
-            return ParseState(scope="top", skip=False, doc="", defaulted=False, current_name="", current_doc="", current_fields=[], records=st.records)
-        else:
-            return st
+        return struct_state("top", "", "", st.records) if t == "typeDiagram" else st
     else:
         return parse_body_line(st, t)
 
@@ -156,13 +161,13 @@ def scalar_encode_expr(td, expr):
 
 
 def encode_expr(td, expr):
-    if startsWith(td, "Option<") and endsWith(td, ">"):
+    if is_wrapped(td, "Option<"):
         inner = inner_of(td, 7)
         return f"encodeOpt ({expr}, \\v => {encode_expr(inner, 'v')})"
-    elif startsWith(td, "List<") and endsWith(td, ">"):
+    elif is_wrapped(td, "List<"):
         inner = inner_of(td, 5)
         return f"JsonArray (mapList ({expr}, \\v => {encode_expr(inner, 'v')}))"
-    elif startsWith(td, "Map<") and endsWith(td, ">"):
+    elif is_wrapped(td, "Map<"):
         v = unwrap_or(listGet(map_parts(td), 1), "String")
         return f"encodeMap ({expr}, \\v => {encode_expr(v, 'v')})"
     else:
@@ -186,10 +191,10 @@ def scalar_decode_fn(td):
 
 
 def decode_fn(td):
-    if startsWith(td, "List<") and endsWith(td, ">"):
+    if is_wrapped(td, "List<"):
         inner = inner_of(td, 5)
         return f"\\j => decList (j, {decode_fn(inner)})"
-    elif startsWith(td, "Map<") and endsWith(td, ">"):
+    elif is_wrapped(td, "Map<"):
         v = unwrap_or(listGet(map_parts(td), 1), "String")
         return f"\\j => decMap (j, {decode_fn(v)})"
     else:
@@ -376,7 +381,7 @@ def key_const_lines(shared):
 
 
 def render(schema, ns, mod, source):
-    start = ParseState(scope="header", skip=False, doc="", defaulted=False, current_name="", current_doc="", current_fields=[], records=[])
+    start = struct_state("header", "", "", [])
     parsed = foldList(lines(source), start, parse_line)
     shared = shared_keys(parsed.records)
     rec_blocks = foldList(parsed.records, [], lambda acc, r: listConcat(acc, listConcat(emit_record(r, shared), [""])))

@@ -122,7 +122,7 @@ function assertRootRed(outputs, name) {
 }
 
 function assertProofWorkflow(proof) {
-  assert.match(proof, /needs: \[changes, build\]/)
+  assert.match(proof, /needs: \[changes, build, build-wasm-runtime, build-proof-bins\]/)
   // src/osprey/examples/proof/** classifies as code and src/toolchain/benchmarks/proof/** as
   // benchmarks; both outputs gate the job exactly as the changes job gates
   // its own benchmark steps.
@@ -198,8 +198,8 @@ function assertProofGraph(proof) {
     assert.match(graph, new RegExp(`^_test_gate_${gate}-ir-lean: \\$\\(PROOF_BATCH_TARGETS\\)\n\tbash scripts/proof/operators-ir-lean\\.sh "\\$\\(abspath \\$\\(BIN\\)\\)" ${target}$`, 'm'))
   }
   // [IR-LEAN-DEADLINE-RELEASE] One script proves the deadline of each release.
-  for (const system of ['linux', 'windows']) {
-    assert.match(graph, new RegExp(`^_test_gate_deadline-${system}-ir-lean: \\$\\(PROOF_BATCH_TARGETS\\)\n\tbash scripts/proof/deadline-release-ir-lean\\.sh "\\$\\(abspath \\$\\(BIN\\)\\)" ${system}$`, 'm'))
+  for (const [system, prefix] of [['linux', 'DEADLINE_RELEASE_PART=proofs '], ['windows', '']]) {
+    assert.match(graph, new RegExp(`^_test_gate_deadline-${system}-ir-lean: \\$\\(PROOF_BATCH_TARGETS\\)\n\t${prefix}bash scripts/proof/deadline-release-ir-lean\\.sh "\\$\\(abspath \\$\\(BIN\\)\\)" ${system}$`, 'm'))
   }
   // [IR-LEAN-RESULT-EQUALITY] One script proves `any` inside a value and `structuralEquals` on two `Result`s.
   for (const values of ['any-inside', 'result-equality']) {
@@ -239,8 +239,8 @@ function assertProofGraph(proof) {
   const mutants = graph.match(/^PROOF_MUTANT_TARGETS := (.+)$/m)[1].split(' ')
   for (const target of mutants) {
     const gate = target.replace('_test_mutants_', '')
-    const [, part] = graph.match(new RegExp(`^${target}:\n\t(\\w+_PART)=mutants bash scripts/proof/${gate}\\.sh "`, 'm'))
-    assert.match(graph, new RegExp(`^_test_gate_${gate}: \\$\\(PROOF_BATCH_TARGETS\\)\n\t${part}=proofs bash scripts/proof/${gate}\\.sh "`, 'm'))
+    const [, part, call] = graph.match(new RegExp(`^${target}:\n\t(\\w+_PART)=mutants (bash scripts/proof/[^\\n]+)$`, 'm'))
+    assert.match(graph, new RegExp(`^_test_gate_${gate}: \\$\\(PROOF_BATCH_TARGETS\\)\n\t${part}=proofs ${call.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}$`, 'm'))
     assert.equal(matrixRows(proof).filter((row) => (row.gates ?? '').split(' ').includes(target)).length, 1, `${target} runs in one row`)
   }
   // A test without a theorem: it replays nothing, so it runs once and no gate counts it.

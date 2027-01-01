@@ -17,7 +17,7 @@ program="$root/src/osprey/tests/regressions/ownership/single_owner.test.osp"
 mlir_bin=${MLIR_BIN:-$(dirname "$(command -v mlir-translate || echo /opt/homebrew/opt/llvm/bin/mlir-translate)")}
 mkdir -p "$out/emitted" "$out/mutations"
 "$1" "$program" --llvm --memory=ownership > "$out/emitted.ll"
-"$1" "$root/src/osprey/examples/proof/ir_lean" --compile --quiet --no-warnings -o "$out/ir_lean"
+ensure_ir_lean "$1" "$out/ir_lean"
 cd "$tools"
 lake build LlvmSubset lean4export
 exporter=$(lake env which lean4export)

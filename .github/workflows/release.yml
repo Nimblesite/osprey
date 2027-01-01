@@ -476,6 +476,37 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: scripts/ci/release-packages.sh "${{ github.ref_name }}"
 
+  # [BENCH-RELEASE] The released compiler against the other languages, on one x86-64 machine that does nothing else.
+  # The website waits for it, so its /benchmarks page opens with this release's own figures.
+  benchmarks:
+    name: Benchmark the release
+    needs: [version, scope, github-release, audit]
+    if: ${{ needs.scope.outputs.full == 'true' && !contains(github.ref_name, '-') }}
+    uses: ./.github/workflows/benchmarks.yml
+    permissions:
+      contents: read
+    with:
+      release_tag: ${{ github.ref_name }}
+
+  # Apart from the measuring job, so that nothing a compared compiler runs can write to this repository.
+  publish-benchmarks:
+    name: Add the run to the GitHub Release
+    needs: benchmarks
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: benchmark-run
+          path: run
+      - name: Upload it
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_TAG: ${{ github.ref_name }}
+        run: gh release upload "$RELEASE_TAG" run/benchmarks-*.json --repo "$GITHUB_REPOSITORY"
+
   # --------------------------------------------------------------------------
   # Credential preflight — brew/scoop (BREW_SCOOP_PAT) and Open VSX
   # (OPEN_VSX_PAT) use standing tokens that cannot be minted from OIDC. This
@@ -849,7 +880,7 @@ jobs:
     # workflow_call: actions/deploy-pages#383 silently drops tag/release deploys
     # whose commit SHA was already deployed earlier (hit on v0.42.0), whereas
     # workflow_dispatch always updates the served site.
-    needs: [scope, audit, github-release]
+    needs: [scope, audit, github-release, publish-benchmarks]
     if: ${{ github.ref_type == 'tag' && always() && needs.scope.outputs.website == 'true' && !contains(github.ref_name, '-') && needs.audit.result == 'success' && (needs.github-release.result == 'success' || needs.github-release.result == 'skipped') }}
     runs-on: ubuntu-latest
     timeout-minutes: 40
@@ -912,6 +943,8 @@ jobs:
       - build
       - github-release
       - packages
+      - benchmarks
+      - publish-benchmarks
       - smoke
       - preflight
       - brew
@@ -957,7 +990,7 @@ jobs:
             required="$required deploy-site"
           fi
           if [ "$WANT_FULL" = "true" ] && [ "$IS_PRERELEASE" != "true" ]; then
-            required="$required packages smoke"
+            required="$required packages benchmarks publish-benchmarks smoke"
           fi
 
           # Anything merely skipped here is a channel that silently did not ship.

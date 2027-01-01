@@ -434,7 +434,7 @@ IR_LEAN_GATES := ir-lean arc-ir-lean ownership-runtime-ir-lean process-rules-ir-
 # The try-finally and deadline gates prove the garbage-collected build of their programs too. Each build is a module of the same
 # name in a folder of its own, and the ARC gate proves a second module, the counters of live objects.
 # The slowest gates refuse their broken compilers in another CI job, so that each job stays under 15 minutes [CI-PHASES].
-PROOF_MUTANT_TARGETS := _test_mutants_ir-lean _test_mutants_arc-codegen-ir-lean _test_mutants_tco-inline-ir-lean
+PROOF_MUTANT_TARGETS := _test_mutants_ir-lean _test_mutants_arc-codegen-ir-lean _test_mutants_tco-inline-ir-lean _test_mutants_deadline-linux-ir-lean
 # A test of how the gates compile the runtime. It has no theorem, so it is no gate.
 PROOF_COMMAND_TESTS := _test_runtime_ir
 .PHONY: $(IR_LEAN_GATES:%=_test_gate_%) $(PROOF_MUTANT_TARGETS) $(PROOF_COMMAND_TESTS)
@@ -477,7 +477,7 @@ _test_gate_bounded-intervals-ir-lean: $(PROOF_BATCH_TARGETS)
 _test_gate_deadline-ir-lean: $(PROOF_BATCH_TARGETS)
 	bash scripts/proof/deadline-ir-lean.sh "$(abspath $(BIN))"
 _test_gate_deadline-linux-ir-lean: $(PROOF_BATCH_TARGETS)
-	bash scripts/proof/deadline-release-ir-lean.sh "$(abspath $(BIN))" linux
+	DEADLINE_RELEASE_PART=proofs bash scripts/proof/deadline-release-ir-lean.sh "$(abspath $(BIN))" linux
 _test_gate_deadline-windows-ir-lean: $(PROOF_BATCH_TARGETS)
 	bash scripts/proof/deadline-release-ir-lean.sh "$(abspath $(BIN))" windows
 _test_gate_tco-inline-ir-lean: $(PROOF_BATCH_TARGETS)
@@ -510,6 +510,8 @@ _test_mutants_arc-codegen-ir-lean:
 	ARC_CODEGEN_PART=mutants bash scripts/proof/arc-codegen-ir-lean.sh "$(abspath $(BIN))"
 _test_mutants_tco-inline-ir-lean:
 	TCO_INLINE_PART=mutants bash scripts/proof/tco-inline-ir-lean.sh "$(abspath $(BIN))"
+_test_mutants_deadline-linux-ir-lean:
+	DEADLINE_RELEASE_PART=mutants bash scripts/proof/deadline-release-ir-lean.sh "$(abspath $(BIN))" linux
 
 _test_gate_list-trie-rules-ir-lean: $(PROOF_BATCH_TARGETS)
 	LIST_RULES_PART=trie bash scripts/proof/list-rules-ir-lean.sh "$(abspath $(BIN))"
@@ -524,12 +526,10 @@ _test_gate_ffi-rules-ir-lean: $(PROOF_BATCH_TARGETS)
 	bash scripts/proof/host-rules-ir-lean.sh "$(abspath $(BIN))" ffi
 
 _test_proof_batch_gc _test_proof_batch_arc: _test_proof_batch_%:
-	@$(MKDIR) target/proof/openai
-	./$(BIN) src/osprey/examples/proof/batch --compile --quiet --no-warnings --memory=$* -o target/proof/openai/check-batch.$*
+	@$(if $(filter 1,$(PROOF_BATCH_PREBUILT)),test -x target/proof/openai/check-batch.$* || { echo "ERROR: PROOF_BATCH_PREBUILT=1 without target/proof/openai/check-batch.$*" >&2; exit 1; },$(MKDIR) target/proof/openai && ./$(BIN) src/osprey/examples/proof/batch --compile --quiet --no-warnings --memory=$* -o target/proof/openai/check-batch.$*)
 
 _test_proof_batch_wasm:
-	@$(MKDIR) target/proof/openai
-	./$(BIN) src/osprey/examples/proof/batch --compile --quiet --no-warnings --target=wasm32 -o target/proof/openai/check-batch.wasm
+	@$(if $(filter 1,$(PROOF_BATCH_PREBUILT)),test -s target/proof/openai/check-batch.wasm || { echo "ERROR: PROOF_BATCH_PREBUILT=1 without target/proof/openai/check-batch.wasm" >&2; exit 1; },$(MKDIR) target/proof/openai && ./$(BIN) src/osprey/examples/proof/batch --compile --quiet --no-warnings --target=wasm32 -o target/proof/openai/check-batch.wasm)
 
 $(PROOF_CORPUS_TARGETS): $(PROOF_BATCH_TARGETS)
 

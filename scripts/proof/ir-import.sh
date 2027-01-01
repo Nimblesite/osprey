@@ -7,6 +7,16 @@
 # marker function before the import, and anything else that would be lost stops
 # the gate. The calling gate has set mlir_bin.
 
+# ensure_ir_lean OSPREY DEST: reuse a prebuilt ir_lean binary when CI staged one, or compile it once.
+ensure_ir_lean() {
+  local osprey=$1 dest=$2
+  if [ -n "${IR_LEAN_BIN:-}" ] && [ -x "$IR_LEAN_BIN" ]; then
+    ln -sf "$IR_LEAN_BIN" "$dest"
+  else
+    "$osprey" "$root/src/osprey/examples/proof/ir_lean" --compile --quiet --no-warnings -o "$dest"
+  fi
+}
+
 # read_functions GATE: `functions`, the ones that compiled-proofs.txt names for the gate. The gate proves those, and
 # MutantKit is to judge the same ones, so there is one list. The gate has set root.
 read_functions() {

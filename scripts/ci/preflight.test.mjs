@@ -78,12 +78,26 @@ const checks = plan()
 const commands = checks.map((check) => check.command)
 const find = (pattern) => checks.find((check) => pattern.test(check.command))
 
+test('an unknown argument is refused, and --help starts no check', () => {
+  for (const argument of ['--help', '--lst', 'deslop']) {
+    const { status, stderr } = spawnSync(process.execPath, ['scripts/ci/preflight.mjs', '--only=^no check has this name$', argument], { encoding: 'utf8' })
+    assert.equal(status, 2, argument)
+    assert.match(stderr, /usage: .*--list.*--only=/, argument)
+  }
+})
+
 test('the preflight reads ci.yml and every workflow it calls', () => {
-  assert.deepEqual(workflowFiles(), ['.github/workflows/ci.yml', '.github/workflows/ci-windows.yml',
-    '.github/workflows/ci-audit.yml'])
+  assert.deepEqual(workflowFiles(), ['.github/workflows/ci.yml', '.github/workflows/benchmarks.yml',
+    '.github/workflows/ci-windows.yml', '.github/workflows/ci-audit.yml'])
   assert.ok(commands.includes('make audit'), 'the PR preflight runs the release audit')
   assert.equal(commands.filter((command) => command === 'make _deslop').length, 1,
     'the hosted and local duplication check install and run the same pinned binary')
+})
+
+test('the preflight never times the benchmarks, and leaves their many compilers to Linux', () => {
+  const benchmarks = checks.filter(({ job }) => job.startsWith('benchmarks.yml:'))
+  assert.deepEqual(benchmarks.map(({ name, env }) => [name, env.BENCH_CHECK]), [["Check every other language's programs", '1']])
+  assert.equal(skipReason(benchmarks[0], 'macos'), 'needs a linux host')
 })
 
 test('the compiler composite builds the current runtime and release binary before consumers', () => {
@@ -199,18 +213,19 @@ test('matrix rows, steps and runners are read from the workflow text', () => {
 })
 
 test('a step gated on a matrix value runs only in the rows that set it', () => {
-  const proof = checks.filter(({ job }) => job === 'ci.yml:test-proof').map(({ command }) => command)
-  assert.ok(!proof.includes('make'), 'the Lean speed gate row runs no bare make')
-  const gates = proof.filter((command) => command.startsWith('make _test_gate_'))
-  assert.equal(gates.length, 12, 'each emitted-IR part runs its own gates across all three kernel backends')
-  assert.equal(gates.filter((command) => command.split(' ').includes('_test_gate_arc-ir-lean')).length, 1, 'one row runs the ARC gate')
-  assert.ok(!proof.some((command) => /_audit_|--audit|_test_score_tool/.test(command)), 'no row runs a judge of proofs that is deleted')
-  const targets = gates.flatMap((command) => command.split(' ').slice(1))
-  // The Makefile names every proof target, so this fails on one that no part runs, one that two parts run and one nobody defined.
+  const proof = checks.filter(({ job }) => job === 'ci.yml:test-proof')
+  assert.ok(!proof.some(({ command }) => command === 'make'), 'the Lean speed gate row runs no bare make')
+  const gateRows = proof.filter(({ command }) => command.startsWith('make _test_gate_'))
+  assert.equal(gateRows.length, 17, 'each emitted-IR part runs its own gates across its kernel backends')
+  assert.equal(gateRows.filter(({ command }) => command.split(' ').includes('_test_gate_arc-ir-lean')).length, 1, 'one row runs the ARC gate')
+  assert.ok(!proof.some(({ command }) => /_audit_|--audit|_test_score_tool/.test(command)), 'no row runs a judge of proofs that is deleted')
   const makefile = readFileSync('scripts/make/proof.mk', 'utf8')
   const listed = (name) => makefile.match(new RegExp(`^${name} := (.+)$`, 'm'))[1].split(' ')
-  const defined = [...listed('IR_LEAN_GATES').map((gate) => `_test_gate_${gate}`), ...listed('PROOF_MUTANT_TARGETS'), ...listed('PROOF_COMMAND_TESTS')]
-  assert.deepEqual([...targets].sort(), defined.sort(), 'each proof target runs once, and so do the mutants of the three slowest gates and the test of the compile commands')
+  const singles = [...listed('PROOF_MUTANT_TARGETS'), ...listed('PROOF_COMMAND_TESTS')]
+  const expected = [...listed('IR_LEAN_GATES').flatMap((g) => ['gc', 'arc', 'wasm'].map((b) => `_test_gate_${g}:${b}`)), ...singles]
+  const planned = gateRows.flatMap(({ command, env }) => command.split(' ').slice(1)
+    .flatMap((t) => (singles.includes(t) ? [t] : (env.PROOF_BACKENDS || 'gc arc wasm').split(' ').map((b) => `${t}:${b}`))))
+  assert.deepEqual([...planned].sort(), [...expected].sort(), 'each proof gate runs once per backend, and mutants and command tests run once')
 })
 
 test('a step that asks for one part of a matrix names a part that exists', () => {

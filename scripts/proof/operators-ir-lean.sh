@@ -25,7 +25,7 @@ source "$root/scripts/proof/replay.sh"
 source "$root/scripts/proof/ir-import.sh"
 mlir_bin=${MLIR_BIN:-$(dirname "$(command -v mlir-translate || echo /opt/homebrew/opt/llvm/bin/mlir-translate)")}
 mkdir -p "$out/emitted" "$out/mutations"
-"$1" "$root/src/osprey/examples/proof/ir_lean" --compile --quiet --no-warnings -o "$out/ir_lean"
+ensure_ir_lean "$1" "$out/ir_lean"
 "$1" "$root/src/osprey/examples/proof/safety/$program.osp" --llvm --memory=arc "--target=$target" > "$out/emitted.ll"
 cd "$tools"
 # Each theorem is `<operator>_every`, and names the functions that it is about.

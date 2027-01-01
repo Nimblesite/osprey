@@ -170,12 +170,29 @@ grow_mutation() {
 # (default: the CPU count) are running, and `await_all` fails when any did.
 proof_pids=()
 proof_failed=0
+# Block until one background job ends: `wait -n -p` on bash 5.1+ needs no polling sleep.
+_wait_one() {
+  if (( BASH_VERSINFO[0] > 5 || (BASH_VERSINFO[0] == 5 && BASH_VERSINFO[1] >= 1) )); then
+    local done_pid="" pid kept=()
+    wait -n -p done_pid "${proof_pids[@]}" || proof_failed=1
+    if [[ -n $done_pid ]]; then
+      for pid in ${proof_pids[@]+"${proof_pids[@]}"}; do
+        [[ $pid != "$done_pid" ]] && kept+=("$pid")
+      done
+      proof_pids=(${kept[@]+"${kept[@]}"})
+      return
+    fi
+  else
+    sleep 0.05
+  fi
+  reap_ended
+}
+
 spawn() {
   local limit=${PROOF_JOBS:-$(getconf _NPROCESSORS_ONLN)}
   reap_ended
   while (( ${#proof_pids[@]} >= limit )); do
-    sleep 0.05
-    reap_ended
+    _wait_one
   done
   "$@" &
   proof_pids+=($!)

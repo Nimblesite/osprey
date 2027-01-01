@@ -26,7 +26,7 @@ const SETUP_STEP = /^(Restore|Unpack|Install|Set ?up) /i
 const LAID_ONLY = /^make (_canaries|split-canaries CANARY=osprey-native(-checks)?)$/
 
 // Checks whose tools exist only on Linux; a Mac runs every other Linux check.
-const LINUX_ONLY = /benchmarks\/instruction_gate\.py/
+const LINUX_ONLY = /benchmarks\/(instruction_gate\.py|run\.sh)/
 
 /** The workflows ci.yml calls, beside ci.yml itself. */
 export const workflowFiles = (text = workflowText(CI)) =>
@@ -110,9 +110,9 @@ export function steps(block) {
   return body.split(/^ {6}- /m).slice(1).flatMap((text) => stepChecks(`        ${text}`.split('\n')))
 }
 
-/** Whether a step runs for this matrix row: failure diagnostics, fallbacks and other rows' steps do not. */
+/** Whether a step runs for this matrix row: failure diagnostics, fallbacks, a release's own and other rows' steps do not. */
 function applies(condition, row) {
-  if (/failure\(\)|!= 'success'/.test(condition)) return false
+  if (/failure\(\)|!= 'success'|^\$\{\{ inputs\.release_tag \}\}$/.test(condition)) return false
   const set = condition.match(/^\$\{\{\s*matrix\.(\w+)\s*\}\}$/)
   if (set) return Boolean(row[set[1]])
   const part = condition.match(/matrix\.(\w+) == '([^']+)'/)
@@ -236,6 +236,10 @@ export const firstLine = (command) => command.split('\n').find((line) => line.tr
 const summaryLine = (result) => `| ${result.status} | ${result.job} | ${result.name} | \`${firstLine(result.command).replaceAll('|', '\\|')}\` | ${result.log} |`
 
 function main(args) {
+  if (args.some((arg) => arg !== '--list' && !arg.startsWith('--only='))) {
+    console.error('usage: preflight.mjs [--list] [--only=REGEX]   Without --list it runs the checks: the whole CI suite.')
+    return 2
+  }
   const only = args.find((arg) => arg.startsWith('--only='))?.slice(7)
   const select = only ? new RegExp(only) : undefined
   // Numbered over the whole plan, so ONLY runs side by side never write the same log.
@@ -248,6 +252,11 @@ function main(args) {
     for (const step of checks) console.log(`${skipReason(step) ? 'SKIP' : 'RUN '}\t${step.job}\t${step.name}\t${firstLine(step.command)}`)
     return 0
   }
+  return runAll(checks)
+}
+
+/** Runs `checks`, writes what came of them to the summary, and answers the exit code. */
+function runAll(checks) {
   mkdirSync(`${OUT}/runner-temp`, { recursive: true })
   const results = checks.map((step) => runCheck(step, step.index))
   const table = ['| Status | CI job | Step | Command | Log |', '| --- | --- | --- | --- | --- |', ...results.map(summaryLine)].join('\n')

@@ -22,7 +22,7 @@ test('Zed builds in phase one and tests the cached compiler once in phase two', 
   // Phase one's build-extension job builds it beside the extension bundle, off the compiler's critical path.
   const build = job('build-extension', ciFile)
   const extension = job('test-extension', ciFile)
-  assert.match(build, /needs: \[changes, build\]/)
+  assert.match(build, /needs: \[changes, build, build-wasm-runtime\]/)
   assert.doesNotMatch(job('build', ciFile), /zed-extension build|make _vsix_/)
   assert.match(build, /rustup target add wasm32-wasip2/)
   assert.match(build, /make -C src\/toolchain\/zed-extension build/)

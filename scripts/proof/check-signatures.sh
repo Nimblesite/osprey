@@ -63,10 +63,12 @@ changes() {
 }
 # main_changes: the same for every commit of main itself, and after each its time there and all sessions that its message names, joined by commas.
 main_changes() {
-  { git -C "$root" log --first-parent --format='@%H%n%B' "$base" | awk -v session="$session" '/^@[0-9a-f]+$/ { commit = $0; next } { while (match($0, session)) { print "=" substr(commit, 2) "\t" substr($0, RSTART, RLENGTH); $0 = substr($0, RSTART + RLENGTH) } }'
-    TZ=UTC git -C "$root" log --first-parent -m -M --name-status --date=format-local:%Y-%m-%dT%H:%M:%SZ --format='@%H%x09%cd' "$base"; } |
-    awk -F'\t' '/^=/ { one = substr($1, 2); if (!told[one, $2]++) named[one] = (named[one] == "" ? "" : named[one] ",") $2; next }
-      /^@/ { commit = substr($1, 2); time = $2; next } NF { print commit "\t" $NF "\t" ($1 ~ /^R/ ? $2 : "") "\t" time "\t" named[commit] }'
+  TZ=UTC git -C "$root" log --first-parent -m -M --name-status --date=format-local:%Y-%m-%dT%H:%M:%SZ --format='@%H%x09%cd%n%B%n@@OSPREY_MAIN_CHANGES_FILES@@' "$base" |
+    awk -F'\t' -v session="$session" '
+      /^@[0-9a-f]+\t20[0-9]{2}-/ { commit = substr($1, 2); time = $2; body = 1; named = ""; delete told; next }
+      $0 == "@@OSPREY_MAIN_CHANGES_FILES@@" { body = 0; next }
+      body { s = $0; while (match(s, session)) { m = substr(s, RSTART, RLENGTH); if (!told[m]++) named = (named == "" ? "" : named ",") m; s = substr(s, RSTART + RLENGTH) }; next }
+      NF { print commit "\t" $NF "\t" ($1 ~ /^R/ ? $2 : "") "\t" time "\t" named }'
 }
 # names FILE [CHANGES]: the file, and every earlier name of it on this branch, or in the changes of main.
 names() {
@@ -211,12 +213,23 @@ broken() {
   fi
   "$kit/rebuild.sh" "$work/rebuilt" 1 "$module=$code" "${beside[@]}" > "$dir/modules" 2> "$dir/log" || { echo "the broken code does not compile"; return 1; }
   # The proof as its source says it, over the broken code: the theorem is asked again, not proved again.
-  cp -R "$shipped" "$dir/on"
+  cp -Rl "$shipped" "$dir/on" 2> /dev/null || cp -R "$shipped" "$dir/on"
   cp --remove-destination "$(awk -F'\t' -v module="$module" '$1 == module { print $2 }' "$dir/modules")" "$dir/on/${module//.//}.olean"
-  before=$(asks "$shipped" --answer "$input" "$module" "$function" 2> "$dir/log") || { echo "$function does not answer for $input"; return 1; }
+  local base_key base_cache
+  base_key=$(printf '%s\t%s\t%s\t%s' "$proof_name" "$module" "$function" "$input" | git hash-object --stdin)
+  base_cache="$signed/shipped/$base_key"
+  if [ -s "$base_cache" ]; then
+    before=$(cat "$base_cache")
+  else
+    mkdir -p "$signed/shipped"
+    before=$(asks "$shipped" --answer "$input" "$module" "$function" 2> "$dir/log") || { echo "$function does not answer for $input"; return 1; }
+    printf '%s\n' "$before" > "$base_cache.$BASHPID" && mv "$base_cache.$BASHPID" "$base_cache"
+  fi
   cut -f1 <<< "$before" > "$dir/types"
   after=$(asks "$dir/on" --answer "$input" "$module" "$function" 2> "$dir/log") || { echo "the broken $function does not answer for $input"; return 1; }
   [ "$before" != "$after" ] || { echo "its break does not change the answer of $function for $input"; return 1; }
+  mkdir -p "$dir/answers"
+  printf '%s\n' "$after" > "$dir/answers/$function $input"
   said=$(asks "$dir/on" ${input:+--near "$input"} "$proof_name" "$function" "$theorem" 2> "$dir/log") || { echo "Lean cannot work out the theorem on the broken code: $(tail -1 "$dir/log")"; return 1; }
   [ -n "$said" ] || { echo "the theorem does not name $function"; return 1; }
   [ "${said%%$'\t'*}" = false ] || { echo "the theorem stays true on the broken code for the signature's own input $input"; return 1; }
@@ -296,10 +309,12 @@ one() {
   shipped="$verdicts/$proof_name.clean"
   code=$(broken "$patch" "$input" "$dir/break") || void "$code"
   lazy=${lazy#lazy: }
-  lazy_code=$(broken "${lazy%% *}" "$([[ $lazy != *' '* ]] || echo "${lazy#* }")" "$dir/lazy") || void "its lazy code: $lazy_code"
+  local lazy_input=""
+  [[ $lazy != *' '* ]] || lazy_input=$(xargs <<< "${lazy#* }")
+  lazy_code=$(broken "${lazy%% *}" "$lazy_input" "$dir/lazy") || void "its lazy code: $lazy_code"
   # No number is ordinary for a function of flags alone: its breaks have to change different answers, counting the lazy ones.
   if [[ $(cat "$dir/break/types") =~ ^(Bool|i1)( (Bool|i1))*$ ]]; then kind=flags; elif ordinary "$input"; then kind=ordinary; else kind=chosen; fi
-  printf 'ok\t%s\t%s\t%s\t%s\n' "$code" "$lazy_code" "$kind" "$([[ $lazy != *' '* ]] || xargs <<< "${lazy#* }")"
+  printf 'ok\t%s\t%s\t%s\t%s\n' "$code" "$lazy_code" "$kind" "$lazy_input"
 }
 
 # said BUILD FUNCTION INPUT: what the broken code BUILD (`LINE/break` or `LINE/lazy`) answers.
@@ -345,9 +360,19 @@ copied() {
 }
 
 mkdir -p "$signed"
-sysroot=$(lean --print-prefix)
+sysroot=${LEAN_SYSROOT_CACHED:-$(lean --print-prefix)}
+export LEAN_SYSROOT_CACHED=$sysroot
 # gather: what all the checks read of git's history.
-gather() { changes > "$signed/changes"; main_changes > "$signed/main"; everywhere > "$signed/everywhere"; history "$created" > "$signed/created"; history "$signatures" > "$signed/history"; }
+gather() {
+  local pids=() fail=0 pid
+  changes > "$signed/changes" & pids+=($!)
+  main_changes > "$signed/main" & pids+=($!)
+  everywhere > "$signed/everywhere" & pids+=($!)
+  history "$created" > "$signed/created" & pids+=($!)
+  history "$signatures" > "$signed/history" & pids+=($!)
+  for pid in "${pids[@]}"; do wait "$pid" || fail=1; done
+  return "$fail"
+}
 [ -z "${1:-}" ] || [ -f "$signed/history" ] || gather
 case "${1:-}" in
   --one) one "$2"; exit ;;
@@ -359,7 +384,7 @@ mkdir -p "$signed"
 gather
 authors > "$signed/authors"
 { grep -nE '^[[:space:]]*[^#[:space:]]' "$list" || true; } | cut -d: -f1 > "$signed/lines"
-xargs -r -P "$(fitting 3)" -I{} bash -c '"$0" --one {} > "$1/{}.said" 2> "$1/{}.err" || echo "the check of it broke off: $(tail -1 "$1/{}.err")" > "$1/{}.said"' "$here/check-signatures.sh" "$signed" < "$signed/lines"
+xargs -r -P "$(fitting 2)" -I{} bash -c '"$0" --one {} > "$1/{}.said" 2> "$1/{}.err" || echo "the check of it broke off: $(tail -1 "$1/{}.err")" > "$1/{}.said"' "$here/check-signatures.sh" "$signed" < "$signed/lines"
 while read -r number; do
   IFS=$'\t' read -r name signer input < <(sed -n "${number}p" "$list" | rows - | awk -F' [|] ' -v OFS='\t' '{ print $1, $3, $7 }')
   path=${name%%#*} said=$(cat "$signed/$number.said")
@@ -411,7 +436,7 @@ owed() {
 }
 export -f vouched copied rows
 export signed here list
-cut -f1,2 "$signed/all" | awk '!seen[$0]++' | tr '\t' '\n' | tr '\n' '\0' | xargs -0 -r -n 2 -P "$(fitting 2)" bash -c 'printf "signed\t%s\t%s\t%s\n" "$1" "$2" "$(vouched "$1" "$2")"' vouched
+cut -f1,2 "$signed/all" | awk '!seen[$0]++' | tr '\t' '\n' | tr '\n' '\0' | xargs -0 -r -n 2 -P "$(fitting 1)" bash -c 'printf "signed\t%s\t%s\t%s\n" "$1" "$2" "$(vouched "$1" "$2")"' vouched
 proof_files | while read -r path; do
   proof=$(basename "$path" .lean)
   if counts "$path" && [ -s "$verdicts/$proof.answer" ]; then sed -n "s/^private\t/private\t$proof\t/p" "$verdicts/$proof.answer"; fi
