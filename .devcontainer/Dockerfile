@@ -66,6 +66,9 @@ WORKDIR /opt/osprey-tools
 COPY --chown=vscode scripts/ci scripts/ci
 RUN scripts/ci/install-tools.sh compiler wasm lldb display \
     && sudo apt-get install -y --no-install-recommends dbus libasound2t64 libgbm1 libgtk-3-0t64 libnss3 libsecret-1-0 libxkbfile1 xauth
+# As in the shared stage: what the x64-only osprey-pkg client needs on an arm64 host.
+RUN [ "$(uname -m)" != aarch64 ] || { sudo dpkg --add-architecture amd64 && bash scripts/ci/apt-update.sh \
+      && sudo apt-get install -y --no-install-recommends libssl3t64:amd64; }
 WORKDIR /workspace
 RUN mkdir -p target src/toolchain/vscode-extension/node_modules src/toolchain/vscode-extension/.vscode-test /home/vscode/.cargo/registry
 

@@ -159,9 +159,11 @@ vsix-headless:
 	  --shm-size 2g --cap-add SYS_PTRACE --security-opt seccomp=unconfined --env OSPREY_TEST_GREP \
 	  $(foreach cache,$(HEADLESS_CACHES),--volume $(HEADLESS)-$(cache)) \
 	  --volume "$(CURDIR)/$(EXT_DIR)/coverage:/coverage" $(HEADLESS) bash -euo pipefail -c \
-	  'tar -xm && git init -q && make _vsix_in_container && cp $(EXT_DIR)/coverage/coverage-summary.json /coverage/'
+	  'tar -xm && git init -q && git -c user.name=headless -c user.email=headless@localhost commit -q --allow-empty -m checkout && make _vsix_in_container && cp $(EXT_DIR)/coverage/coverage-summary.json /coverage/'
 
 _vsix_in_container:
-	$(MAKE) $(BIN) _runtime _runtime_wasm
+	$(COMPILER_BUILD)
+	$(MAKE) _runtime _runtime_wasm $(EXT_NODE_DEPS)
+	cd $(EXT_DIR) && npm run compile
 	$(MAKE) _vsix_bundle
 	xvfb-run -a $(MAKE) _test_vscode_extension
