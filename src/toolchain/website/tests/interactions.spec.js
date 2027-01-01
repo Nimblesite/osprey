@@ -1,7 +1,5 @@
 const { test, expect, paintedColours, openInstallation, scaledTimeout } = require("./helpers");
 
-const hero = require("../src/_data/heroExample.json");
-
 test.describe("desktop interactions", () => {
   test.use({ viewport: { width: 1440, height: 900 } });
 
@@ -80,7 +78,7 @@ test.describe("desktop interactions", () => {
     await expect(page.locator(".hero-title")).not.toContainText("Logic");
     await expect(page.locator(".hero-actions .btn")).toHaveCount(2);
     await expect(page.locator(".home > section").nth(1)).toHaveId("showcase");
-    await expect(page.locator(".home > section").nth(2)).toHaveClass(/home-install/);
+    await expect(page.locator("#showcase #examples")).toBeVisible();
     await openInstallation(page);
     await page.goto("/");
     await page.locator(".hero-actions .btn", { hasText: "Try Osprey Online" }).click();
@@ -89,30 +87,30 @@ test.describe("desktop interactions", () => {
 
   test("install is a compact strip that leads to the getting started guide", async ({ page }) => {
     await page.goto("/");
-    const install = page.locator("#install");
-    const recommended = install.locator('[data-os="vscode"]');
-    await expect(recommended).toContainText("Recommended");
-    await expect(install.locator("code").first()).toHaveText("code --install-extension nimblesite.osprey");
-    await expect(install.locator('[data-os="unix"] code')).toHaveText("brew install nimblesite/tap/osprey");
-    const windows = install.locator('[data-os="windows"]');
-    await expect(windows).toBeVisible();
-    await expect(windows).toContainText("Windows");
-    await expect(windows.locator("code")).toContainText("scoop bucket add nimblesite https://github.com/Nimblesite/scoop-bucket");
-    await expect(windows.locator("code")).toContainText("scoop install osprey");
-    for (const block of await install.locator(".install-option pre").all()) {
-      expect(await block.evaluate((el) => el.scrollWidth <= el.clientWidth), "an install command is cut off").toBe(true);
-    }
-    await page.setViewportSize({ width: 390, height: 900 });
-    for (const block of await install.locator(".install-option pre").all()) {
-      expect(await block.evaluate((el) => el.scrollWidth <= el.clientWidth), "an install command is cut off on a phone").toBe(true);
-    }
-    await page.setViewportSize({ width: 1280, height: 900 });
-    await expect(install.locator('[data-os="unix"]')).toContainText("macOS and Linux");
-    await expect(install.locator(".install-grid")).toHaveCount(0);
-    expect((await install.boundingBox()).height).toBeLessThan(260);
-    await install.getByRole("link", { name: "Getting started guide" }).click();
+    await openInstallation(page);
+    const guide = page.locator("article");
     await expect(page).toHaveURL(/\/docs\/installation\/$/);
+    await expect(guide.locator("h2").first()).toContainText("Recommended");
+    await expect(guide.locator("pre").first()).toHaveText("code --install-extension nimblesite.osprey");
+    await expect(guide.locator("#macos")).toBeVisible();
+    await expect(guide.locator("#linux")).toBeVisible();
+    await expect(guide.locator("#windows")).toBeVisible();
+    await expect(guide).toContainText("brew install nimblesite/tap/osprey");
+    await expect(guide).toContainText("scoop install osprey");
+    await expect(guide).toContainText("scoop bucket add nimblesite https://github.com/Nimblesite/scoop-bucket");
+    await checkInstallCommands(page, guide);
   });
+
+  async function checkInstallCommands(page, guide) {
+    for (const width of [1280, 390]) {
+      await page.setViewportSize({ width, height: 900 });
+      for (const command of ["code --install-extension nimblesite.osprey", "brew install nimblesite/tap/osprey", "scoop bucket add nimblesite https://github.com/Nimblesite/scoop-bucket", "scoop install osprey"]) {
+        const block = guide.locator("pre", { hasText: command }).first();
+        await expect(block, command).toBeVisible();
+        expect(await block.evaluate((el) => el.scrollWidth <= el.clientWidth || ["auto", "scroll"].includes(getComputedStyle(el).overflowX)), `${command} is cut off at ${width}px`).toBe(true);
+      }
+    }
+  }
 
   test("wasm demo seeds a browser SQLite db and runs queries", async ({ page }) => {
     await page.route("https://cdn.jsdelivr.net/**", (route) => route.abort());

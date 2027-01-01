@@ -181,6 +181,9 @@ for (const width of [390, 1440]) {
   test(`homepage overview plays with captions and sound at ${width}px`, async ({ page }) => {
     await page.setViewportSize({ width, height: 900 });
     await page.goto("/");
+    await captureHomepage(page, width);
+    await page.getByRole("link", { name: "Typed algebraic effects", exact: true }).click();
+    await expect(page).toHaveURL(/\/docs\/effects\/$/);
     const player = page.locator("#overview-video");
     await player.scrollIntoViewIfNeeded();
     await expect(player).toBeVisible();
@@ -188,7 +191,7 @@ for (const width of [390, 1440]) {
     await expectVideoPlays(player, { minAdvance: 0.25, label: `homepage video (${width}px)` });
     expect(await player.evaluate((video) => video.muted)).toBe(false);
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
-    await captureHomepage(page, width);
+    await expect(page.locator("article")).toContainText("Files.write");
   });
 }
 
@@ -213,12 +216,15 @@ for (const width of [390, 1440]) {
 
 test("homepage build panel shows a real Proof Workbench frame with a kernel-checked theorem", async ({ page }) => {
   await page.goto("/");
-  const shot = page.locator('#build img[src="/assets/images/guides/proof-workbench-commutativity.png"]');
+  await expect(page.locator("#build code.language-python")).toHaveCount(0);
+  await page.locator("footer").getByRole("link", { name: "Proofs and Mathematics" }).click();
+  await page.locator('article a[href^="/docs/proofs/formal-verification/"]').first().click();
+  await expect(page).toHaveURL(/\/docs\/proofs\/formal-verification\//);
+  const shot = page.locator('article img[src="/assets/images/guides/proof-workbench-commutativity.png"]');
   await shot.scrollIntoViewIfNeeded();
   await expect(shot).toBeVisible();
   await expect(shot).toHaveAttribute("alt", /Proof Workbench.*p ∧ q → q ∧ p.*Osprey kernel/);
   expect(await shot.evaluate(async (img) => { await img.decode(); return img.naturalWidth; })).toBe(1356);
-  await expect(page.locator("#build code.language-python")).toHaveCount(0);
 });
 
 

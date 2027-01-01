@@ -7,7 +7,7 @@ const { test: baseTest, expect } = require("@playwright/test");
 
 // The built site. api-docs.spec.js generates its fixture inside it, under
 // DOCS_FIXTURE_PREFIX, so the docs can be served under a URL prefix.
-const SITE = path.resolve(__dirname, "../_site");
+const SITE = path.resolve(__dirname, "..", process.env.SITE_DIR || "_site");
 const DOCS_FIXTURE_PREFIX = "docs-contract-";
 
 // Every HTML page the site build produced. A docs fixture is test output that
@@ -194,12 +194,12 @@ async function exampleResult(source, file) {
   }
 }
 
-// Follow the hero's "Install Osprey" action to the install section of the homepage.
+// Follow the hero's "Install Osprey" action to the installation guide.
 async function openInstallation(page) {
   const action = page.locator(".hero-actions").getByRole("link", { name: "Install Osprey", exact: true });
   await action.click();
-  await expect(page).toHaveURL(/\/#install$/);
-  await expect(page.locator("#install .section-title")).toBeInViewport();
+  await expect(page).toHaveURL(/\/docs\/installation\/$/);
+  await expect(page.getByRole("heading", { level: 1 }).first()).toBeInViewport();
 }
 
 // A moved page serves only a redirect to `to` ([WEBSITE-REDIRECTS]); returns its HTML.
