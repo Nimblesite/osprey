@@ -309,7 +309,8 @@ judge() {
   mkdir -p "$verdicts" "$work"
   mapfile -t compiled < <(for proof in "${proofs[@]}"; do gate_of "$proof" | cut -f1; done | sort -u)
   if [ ${#compiled[@]} -gt 0 ]; then
-    [ -x "$ir_lean" ] || "$osprey" "$root/$translator" --compile --quiet --no-warnings -o "$ir_lean"
+    # Only CI brings one, built from this commit. One that an earlier run left may be of an older translator.
+    [ -n "${IR_LEAN_BIN:-}" ] && [ -x "$ir_lean" ] || "$osprey" "$root/$translator" --compile --quiet --no-warnings -o "$ir_lean"
     bash "$0" --shipped "$osprey" "$ir_lean" "${compiled[@]}"
   fi
   rm -rf "${work:?}/signed-code"
