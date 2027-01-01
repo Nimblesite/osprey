@@ -440,4 +440,6 @@ test('stage-one artifacts download to their upload common-ancestor paths', () =>
   assert.match(readFileSync('scripts/proof/source-breaks.sh', 'utf8'),
     /\$\{IR_LEAN_BIN:-\$real\/target\/proof\/compiled\/ir_lean\}/,
     'source-breaks.sh --signed honors prebuilt IR_LEAN_BIN staged by CI')
+  assert.match(job('test-rust', ciFile), /components: rustfmt, clippy, llvm-tools-preview/,
+    'test-rust installs all rust-toolchain.toml components so parallel rustc calls never race rustup')
 })
