@@ -233,9 +233,10 @@ fn visit_arg_slices(
     }
 }
 
-pub(super) fn visit_args_mut(
+pub(super) fn visit_args_mut_if(
     positional: &mut [Option<Value>],
     named: &mut [(String, Option<Value>)],
+    needs: &impl Fn(&Value) -> bool,
     visit: &mut impl FnMut(&mut Value),
 ) {
     for value in positional
@@ -243,8 +244,22 @@ pub(super) fn visit_args_mut(
         .chain(named.iter_mut().map(|(_, value)| value))
         .flatten()
     {
-        visit(value);
+        if needs(value) {
+            visit(value);
+        }
     }
+}
+
+pub(super) fn args_match(
+    positional: &[Option<Value>],
+    named: &[(String, Option<Value>)],
+    needs: &impl Fn(&Value) -> bool,
+) -> bool {
+    positional
+        .iter()
+        .chain(named.iter().map(|(_, value)| value))
+        .flatten()
+        .any(needs)
 }
 
 pub(super) fn visit_parameter_use_values(use_: &ParameterUse, visit: &mut impl FnMut(&Value)) {

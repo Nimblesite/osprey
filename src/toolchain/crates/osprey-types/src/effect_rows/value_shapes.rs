@@ -5,9 +5,9 @@ use super::{
     merge_optional_value, shift_summary_levels, shift_value_levels, BTreeSet, Callable,
     KnownCallable, Projection, Requirement, SharedSet, Summary, Value,
 };
-pub(super) fn project_field(mut value: Value, field: &str) -> Option<Value> {
+pub(super) fn project_field(value: Value, field: &str) -> Option<Value> {
     project_field_value(
-        value.fields.remove(field).map(Shared::into_inner),
+        value.fields.take(field).map(Shared::into_inner),
         value.unknown_structure,
         value.callable,
         field,
@@ -64,7 +64,10 @@ pub(super) fn project_element(mut value: Value) -> Option<Value> {
 }
 pub(super) fn project_success_value(mut value: Value) -> Option<Value> {
     let mut payload = value.result_payload.take().map(Shared::into_inner);
-    if let Some(field) = value.fields.remove("value").map(Shared::into_inner) {
+    if let Some(field) = std::mem::take(&mut value.fields)
+        .take("value")
+        .map(Shared::into_inner)
+    {
         merge_optional_value(&mut payload, field);
     }
     project_from(payload, value, Projection::SuccessValue)

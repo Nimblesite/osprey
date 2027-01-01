@@ -1,8 +1,8 @@
-//! Copy-on-write value tree nodes (`Shared<T>`), optional containers
-//! (`SharedOption<C>`), and ordered maps (`SharedMap<K, V>`).
+//! Copy-on-write value tree nodes (`Shared<T>`) and ordered maps (`SharedMap<K, V>`).
 //!
 //! Clones share storage in O(1), equality and ordering short-circuit on
-//! `Arc::ptr_eq`, and empty maps/sets allocate nothing (`None`).
+//! `Arc::ptr_eq`, and empty maps allocate nothing (`None`).
+use super::shared_set::SharedOption;
 use std::borrow::Borrow;
 use std::cmp::Ordering;
 use std::collections::btree_map::{self, Entry};
@@ -169,122 +169,6 @@ pub(super) fn merge_shared_opt<T: Clone + PartialEq>(
     }
 }
 
-#[derive(Debug)]
-pub(super) struct SharedOption<C>(Option<Arc<C>>);
-
-impl<C> SharedOption<C> {
-    #[must_use]
-    pub(super) const fn new() -> Self {
-        Self(None)
-    }
-
-    pub(super) fn from_non_empty(value: C, is_empty: impl FnOnce(&C) -> bool) -> Self {
-        Self((!is_empty(&value)).then(|| Arc::new(value)))
-    }
-
-    pub(super) const fn from_arc(arc: Arc<C>) -> Self {
-        Self(Some(arc))
-    }
-
-    pub(super) fn into_arc(self) -> Option<Arc<C>> {
-        self.0
-    }
-
-    pub(super) const fn is_empty(&self) -> bool {
-        self.0.is_none()
-    }
-
-    pub(super) fn clear(&mut self) {
-        self.0 = None;
-    }
-
-    pub(super) fn clear_if(&mut self, is_empty: impl FnOnce(&C) -> bool) {
-        if self.0.as_deref().is_some_and(is_empty) {
-            self.0 = None;
-        }
-    }
-
-    pub(super) fn as_ref(&self) -> Option<&C> {
-        self.0.as_deref()
-    }
-
-    pub(super) const fn arc_mut(&mut self) -> Option<&mut Arc<C>> {
-        self.0.as_mut()
-    }
-
-    #[cfg(test)]
-    pub(super) fn ptr_eq(&self, other: &Self) -> bool {
-        matches!((&self.0, &other.0), (Some(a), Some(b)) if Arc::ptr_eq(a, b))
-    }
-}
-
-impl<C: Clone + Default> SharedOption<C> {
-    pub(super) fn make_mut(&mut self) -> &mut C {
-        Arc::make_mut(self.0.get_or_insert_with(|| Arc::new(C::default())))
-    }
-
-    pub(super) fn into_inner(self) -> C {
-        self.0.map_or_else(C::default, Arc::unwrap_or_clone)
-    }
-}
-
-impl<C> Default for SharedOption<C> {
-    fn default() -> Self {
-        Self(None)
-    }
-}
-
-impl<C> Clone for SharedOption<C> {
-    fn clone(&self) -> Self {
-        Self(self.0.clone())
-    }
-}
-
-impl<C: PartialEq> PartialEq for SharedOption<C> {
-    fn eq(&self, other: &Self) -> bool {
-        match (&self.0, &other.0) {
-            (None, None) => true,
-            (Some(a), Some(b)) => Arc::ptr_eq(a, b) || a == b,
-            _ => false,
-        }
-    }
-}
-
-impl<C: Eq> Eq for SharedOption<C> {}
-
-impl<C: PartialOrd> PartialOrd for SharedOption<C> {
-    fn partial_cmp(&self, other: &Self) -> Option<Ordering> {
-        match (&self.0, &other.0) {
-            (None, None) => Some(Ordering::Equal),
-            (None, Some(_)) => Some(Ordering::Less),
-            (Some(_), None) => Some(Ordering::Greater),
-            (Some(a), Some(b)) if Arc::ptr_eq(a, b) => Some(Ordering::Equal),
-            (Some(a), Some(b)) => a.partial_cmp(b),
-        }
-    }
-}
-
-impl<C: Ord> Ord for SharedOption<C> {
-    fn cmp(&self, other: &Self) -> Ordering {
-        match (&self.0, &other.0) {
-            (None, None) => Ordering::Equal,
-            (None, Some(_)) => Ordering::Less,
-            (Some(_), None) => Ordering::Greater,
-            (Some(a), Some(b)) if Arc::ptr_eq(a, b) => Ordering::Equal,
-            (Some(a), Some(b)) => a.cmp(b),
-        }
-    }
-}
-
-impl<C: Default + Hash> Hash for SharedOption<C> {
-    fn hash<H: Hasher>(&self, state: &mut H) {
-        match &self.0 {
-            Some(inner) => inner.hash(state),
-            None => C::default().hash(state),
-        }
-    }
-}
-
 #[derive(Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
 pub(super) struct SharedMap<K, V>(SharedOption<BTreeMap<K, V>>);
 
@@ -350,6 +234,22 @@ impl<K: Ord, V> SharedMap<K, V> {
         Q: Ord + ?Sized,
     {
         self.0.as_ref().is_some_and(|map| map.contains_key(key))
+    }
+
+    /// Take one entry while consuming the map: moves out when uniquely owned,
+    /// or clones just the single `V` (an `Arc` bump for `Shared<_>`) when
+    /// shared, avoiding a full `BTreeMap` copy before dropping the map.
+    pub(super) fn take<Q>(self, key: &Q) -> Option<V>
+    where
+        K: Borrow<Q>,
+        Q: Ord + ?Sized,
+        V: Clone,
+    {
+        let arc = self.0.into_arc()?;
+        match Arc::try_unwrap(arc) {
+            Ok(mut owned) => owned.remove(key),
+            Err(shared) => shared.get(key).cloned(),
+        }
     }
 }
 

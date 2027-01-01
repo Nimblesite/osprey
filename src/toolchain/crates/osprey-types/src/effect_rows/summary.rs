@@ -1,7 +1,8 @@
 //! Effect row summary.
 use super::{
-    map_parameter_use_values, widen_value_budget, CallArguments, HashSet, ParameterUse, Projection,
-    Requirement, Scope, Summary, MASK_LIMIT, MAX_PROVENANCE_DEPTH, MAX_PROVENANCE_NODES,
+    map_parameter_use_values_if, widen_value_budget, CallArguments, HashSet, ParameterUse,
+    Projection, Requirement, Scope, Summary, MASK_LIMIT, MAX_PROVENANCE_DEPTH,
+    MAX_PROVENANCE_NODES,
 };
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -338,16 +339,16 @@ fn shared_widening(
     depth: usize,
     budget: usize,
 ) -> BTreeSet<ParameterUse> {
-    let mut uses: Vec<ParameterUse> = uses.into_iter().collect();
     let mut values = 0_usize;
-    for use_ in &mut uses {
-        map_parameter_use_values(use_, |_| values += 1);
+    for use_ in &uses {
+        super::tree_guards::visit_parameter_use_values(use_, &mut |_| values += 1);
     }
     let share = budget / values.max(1);
+    let needs = |v: &super::Value| !super::tree_guards::value_within_budget(v, depth + 1, share);
     uses.into_iter()
         .map(|mut use_| {
-            map_parameter_use_values(&mut use_, |value| {
-                widen_value_budget(value, depth + 1, share);
+            map_parameter_use_values_if(&mut use_, needs, |v| {
+                widen_value_budget(v, depth + 1, share);
             });
             use_
         })

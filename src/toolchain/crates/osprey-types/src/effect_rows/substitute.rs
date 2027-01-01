@@ -4,9 +4,71 @@ use super::provenance::{has_open_parameter, projection_has_open_parameter};
 use super::shared_tree::map_opt;
 use super::tree_guards::known_has_open_parameter;
 use super::{
-    map_parameter_use_values, map_projection_values, shift_value_levels, Analyzer, Callable,
-    KnownCallable, Shared, Summary, Value,
+    shift_value_levels, Analyzer, CallArguments, Callable, KnownCallable, MethodProjection,
+    ParameterUse, Projection, Shared, Summary, Value,
 };
+
+pub(super) fn map_projection_values_if(
+    projection: &mut [Projection],
+    needs: impl Fn(&Value) -> bool,
+    mut visit: impl FnMut(&mut Value),
+) {
+    for part in projection {
+        match part {
+            Projection::Method(m) => map_method_if(m, &needs, &mut visit),
+            Projection::Returned(a) => map_returned_if(a, &needs, &mut visit),
+            Projection::Handled(answers) => answers.update_values_if(
+                |answer| needs(answer),
+                |answer| answer.update_if(&needs, &mut visit),
+            ),
+            _ => {}
+        }
+    }
+}
+
+fn map_method_if(
+    method: &mut Shared<MethodProjection>,
+    needs: &impl Fn(&Value) -> bool,
+    visit: &mut impl FnMut(&mut Value),
+) {
+    method.update_if(
+        |m| needs(&m.fallback) || super::tree_guards::args_match(&m.arguments, &m.named, needs),
+        |m| {
+            if needs(&m.fallback) {
+                visit(&mut m.fallback);
+            }
+            super::tree_guards::visit_args_mut_if(&mut m.arguments, &mut m.named, needs, visit);
+        },
+    );
+}
+
+fn map_returned_if(
+    args: &mut Shared<CallArguments>,
+    needs: &impl Fn(&Value) -> bool,
+    visit: &mut impl FnMut(&mut Value),
+) {
+    args.update_if(
+        |a| super::tree_guards::args_match(&a.positional, &a.named, needs),
+        |a| super::tree_guards::visit_args_mut_if(&mut a.positional, &mut a.named, needs, visit),
+    );
+}
+
+pub(super) fn map_parameter_use_values_if(
+    use_: &mut ParameterUse,
+    needs: impl Fn(&Value) -> bool,
+    mut visit: impl FnMut(&mut Value),
+) {
+    map_projection_values_if(&mut use_.projection, &needs, &mut visit);
+    for scope in &mut use_.scopes {
+        if let super::Scope::Arms(arms) = scope {
+            arms.iter_mut()
+                .filter(|arm| needs(&arm.row))
+                .for_each(|arm| visit(&mut arm.row));
+        }
+    }
+    let a = &mut use_.arguments;
+    super::tree_guards::visit_args_mut_if(&mut a.positional, &mut a.named, &needs, &mut visit);
+}
 
 impl Analyzer<'_> {
     pub(super) fn substitute_summary_at(
@@ -15,10 +77,10 @@ impl Analyzer<'_> {
         target_level: usize,
         arguments: &[Option<Value>],
     ) -> Summary {
-        let uses = std::mem::take(&mut summary.parameter_uses);
-        for mut use_ in uses {
-            map_parameter_use_values(&mut use_, |value| {
-                *value = self.substitute_value_at(std::mem::take(value), target_level, arguments);
+        let open = |v: &Value| has_open_parameter(v, target_level);
+        for mut use_ in std::mem::take(&mut summary.parameter_uses) {
+            map_parameter_use_values_if(&mut use_, open, |v| {
+                *v = self.substitute_value_at(std::mem::take(v), target_level, arguments);
             });
             if use_.level == target_level {
                 let argument = arguments.get(use_.index).and_then(Option::as_ref);
@@ -96,9 +158,11 @@ impl Analyzer<'_> {
         if let Some(Callable::Parameter { projection, .. }) = &mut value.callable
             && projection_has_open_parameter(projection, target_level)
         {
-            map_projection_values(projection, |value| {
-                *value = self.substitute_value_at(std::mem::take(value), target_level, arguments);
-            });
+            map_projection_values_if(
+                projection,
+                |v| has_open_parameter(v, target_level),
+                |v| *v = self.substitute_value_at(std::mem::take(v), target_level, arguments),
+            );
         }
         if let Some(callable) = value.callable.take() {
             match callable {

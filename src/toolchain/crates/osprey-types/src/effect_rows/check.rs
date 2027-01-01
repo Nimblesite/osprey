@@ -2,7 +2,7 @@
 use super::reports::{CheckedEffects, LibraryExports};
 use super::{
     anchor_since, converge, entry_errors, file_scope_env, full_application,
-    map_parameter_use_values, map_projection_values, requirement_name, specialize_argument,
+    map_parameter_use_values_if, map_projection_values_if, requirement_name, specialize_argument,
     validate_arithmetic_initializers, validate_handler_arms, validate_statement_handlers, Analyzer,
     BTreeSet, Callable, CallableEnv, Expr, Function, Index, Instances, Position, Program, Summary,
     TypeError, Value,
@@ -423,15 +423,17 @@ fn clear_summary_verdicts(summary: &mut Summary) -> bool {
     if !summary.parameter_uses.is_empty() {
         summary.parameter_uses = std::mem::take(&mut summary.parameter_uses)
             .into_iter()
-            .map(|mut use_| {
-                map_parameter_use_values(&mut use_, |value| {
-                    cleared |= clear_value_verdicts(value);
-                });
-                use_
-            })
+            .map(|use_| clear_use_verdicts(use_, &mut cleared))
             .collect();
     }
     cleared
+}
+
+fn clear_use_verdicts(mut use_: super::ParameterUse, cleared: &mut bool) -> super::ParameterUse {
+    map_parameter_use_values_if(&mut use_, super::tree_guards::has_verdict_to_clear, |v| {
+        *cleared |= clear_value_verdicts(v);
+    });
+    use_
 }
 
 fn clear_value_verdicts(value: &mut Value) -> bool {
@@ -442,7 +444,9 @@ fn clear_value_verdicts(value: &mut Value) -> bool {
         }
         Some(Callable::Known(known)) => cleared |= clear_known_verdicts(known),
         Some(Callable::Parameter { projection, .. }) => {
-            map_projection_values(projection, |v| cleared |= clear_value_verdicts(v));
+            map_projection_values_if(projection, super::tree_guards::has_verdict_to_clear, |v| {
+                cleared |= clear_value_verdicts(v);
+            });
         }
         Some(Callable::Unknown) | None => {}
     }

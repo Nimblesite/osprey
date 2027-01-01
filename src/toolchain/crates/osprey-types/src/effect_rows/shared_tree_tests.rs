@@ -159,3 +159,60 @@ fn resolve_handled_and_widen_share_unchanged_subtrees() {
     assert!(results.iter().all(|value| value == &tree));
     assert!(clones <= 16, "16 handle+widen passes copied {clones}");
 }
+
+fn handled_answers() -> SharedMap<Requirement, Shared<Value>> {
+    (0..WIDTH)
+        .map(|i| {
+            let req = Requirement::new("Ui", &format!("op{i}"), Vec::new());
+            (req, Shared::new(leaf_record(i)))
+        })
+        .collect()
+}
+
+fn shared_handled_use() -> super::ParameterUse {
+    let returned = super::CallArguments {
+        positional: vec![Some(wide_closed_tree(16))],
+        named: Vec::new(),
+    };
+    super::ParameterUse {
+        level: 2,
+        index: 0,
+        projection: vec![
+            Projection::Handled(handled_answers()),
+            Projection::Returned(Shared::new(returned)),
+        ],
+        arguments: super::CallArguments::default(),
+        scopes: Vec::new(),
+    }
+}
+
+#[test]
+fn substitute_summary_shares_closed_handled_and_returned_projections() {
+    with_empty_analyzer(|analyzer| {
+        let base = Summary {
+            parameter_uses: [shared_handled_use()].into_iter().collect(),
+            ..Summary::default()
+        };
+        let (results, clones) = measured_clones(|| {
+            (0..16)
+                .map(|_| analyzer.substitute_summary_at(base.clone(), 0, &[]))
+                .collect::<Vec<_>>()
+        });
+        assert_eq!(results.len(), 16);
+        assert!(results
+            .iter()
+            .all(|s| s.parameter_uses.first().is_some_and(|u| u.level == 1)));
+        assert!(clones <= 16, "16 summary substitutions copied {clones}");
+    });
+}
+
+#[test]
+fn shared_map_take_borrows_when_shared_and_moves_when_unique() {
+    let original: SharedMap<String, Shared<Value>> = wide_fields(WIDTH, 0);
+    let held = original.clone();
+    let (taken, clones) = measured_clones(|| original.take("f0"));
+    assert!(taken
+        .as_ref()
+        .is_some_and(|v| held.get("f0").is_some_and(|h| v.ptr_eq(h))));
+    assert_eq!(clones, 0);
+}

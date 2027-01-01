@@ -114,17 +114,14 @@ impl Analyzer<'_> {
 
     pub(super) fn project_method(
         &self,
-        mut receiver: Value,
+        receiver: Value,
         method: MethodProjection,
     ) -> Option<Value> {
-        let mut stored = receiver
-            .fields
-            .remove(&method.field)
-            .map(Shared::into_inner);
+        let row_bounded = self.row_bounded_method(&receiver, &method.field);
+        let mut stored = receiver.fields.take(&method.field).map(Shared::into_inner);
         if let Some(owner) = &receiver.field_owner {
             stored = self.index.owned_field_value(owner, &method.field, stored);
         }
-        let row_bounded = self.row_bounded_method(&receiver, &method.field);
         let mut projected = if let Some(value) = stored {
             value.callable.map(|callee| {
                 let arguments = CallArguments {

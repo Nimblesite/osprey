@@ -2,8 +2,8 @@
 use super::shared_tree::{update_opt, Shared, SharedMap};
 use super::tree_guards::{has_generic_arguments, known_has_generic_arguments};
 use super::{
-    fiber_arms::CrossedArm, map_parameter_use_values, map_projection_values, BTreeMap, Callable,
-    HashMap, Projection, Requirement, Requirements, Scope, SharedSet, Summary, Value,
+    fiber_arms::CrossedArm, map_parameter_use_values_if, map_projection_values_if, BTreeMap,
+    Callable, HashMap, Projection, Requirement, Requirements, Scope, SharedSet, Summary, Value,
 };
 
 /// Substitute complete type-name tokens, so `t3` never rewrites `t30`.
@@ -143,7 +143,7 @@ pub(super) fn specialize_summary(summary: &mut Summary, bindings: &HashMap<Strin
             for scope in &mut use_.scopes {
                 specialize_scope(scope, bindings);
             }
-            map_parameter_use_values(&mut use_, |value| {
+            map_parameter_use_values_if(&mut use_, has_generic_arguments, |value| {
                 specialize_value(value, bindings);
             });
             use_
@@ -194,5 +194,7 @@ fn specialize_projection(projection: &mut [Projection], bindings: &HashMap<Strin
             _ => {}
         }
     }
-    map_projection_values(projection, |value| specialize_value(value, bindings));
+    map_projection_values_if(projection, has_generic_arguments, |value| {
+        specialize_value(value, bindings);
+    });
 }

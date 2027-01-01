@@ -5,8 +5,8 @@ use super::tree_guards::{
     projection_within_budget, value_within_budget,
 };
 use super::{
-    Callable, KnownCallable, ParameterUse, Projection, Summary, Value, MAX_PROVENANCE_DEPTH,
-    MAX_PROVENANCE_NODES,
+    map_parameter_use_values_if, map_projection_values_if, Callable, KnownCallable, Projection,
+    Summary, Value, MAX_PROVENANCE_DEPTH, MAX_PROVENANCE_NODES,
 };
 
 #[cfg(test)]
@@ -25,49 +25,6 @@ pub(super) fn map_alternatives(choices: &mut Vec<Callable>, mut visit: impl FnMu
     }
     choices.sort();
     choices.dedup();
-}
-
-pub(super) fn map_projection_values(
-    projection: &mut [Projection],
-    mut visit: impl FnMut(&mut Value),
-) {
-    for part in projection {
-        match part {
-            Projection::Method(method) => {
-                let m = method.make_mut();
-                visit(&mut m.fallback);
-                super::tree_guards::visit_args_mut(&mut m.arguments, &mut m.named, &mut visit);
-            }
-            Projection::Returned(args) => {
-                let a = args.make_mut();
-                super::tree_guards::visit_args_mut(&mut a.positional, &mut a.named, &mut visit);
-            }
-            Projection::Handled(answers) => {
-                answers.update_values_if(|_| true, |answer| visit(answer.make_mut()));
-            }
-            _ => {}
-        }
-    }
-}
-
-pub(super) fn map_parameter_use_values(use_: &mut ParameterUse, mut visit: impl FnMut(&mut Value)) {
-    map_projection_values(&mut use_.projection, &mut visit);
-    for scope in &mut use_.scopes {
-        if let super::Scope::Arms(arms) = scope {
-            for arm in arms {
-                visit(&mut arm.row);
-            }
-        }
-    }
-    for value in use_
-        .arguments
-        .positional
-        .iter_mut()
-        .chain(use_.arguments.named.iter_mut().map(|(_, value)| value))
-        .flatten()
-    {
-        visit(value);
-    }
 }
 
 pub(super) fn ordered_values<'a>(
@@ -192,9 +149,11 @@ fn widen_parameter_projection(projection: &mut [Projection], depth: usize, budge
     let mut values = 0_usize;
     super::tree_guards::visit_projection_values(projection, &mut |_| values += 1);
     let share = budget / values.max(1);
-    map_projection_values(projection, |value| {
-        widen_value_budget(value, depth + CALL_NESTING_STEP, share);
-    });
+    map_projection_values_if(
+        projection,
+        |v| !value_within_budget(v, depth + CALL_NESTING_STEP, share),
+        |v| widen_value_budget(v, depth + CALL_NESTING_STEP, share),
+    );
 }
 
 pub(super) fn terminal_value(mut value: Value) -> Value {
@@ -313,9 +272,11 @@ pub(super) fn shift_summary_from(summary: &mut Summary, amount: usize, minimum_l
             if use_.level >= minimum_level {
                 use_.level = use_.level.saturating_add(amount);
             }
-            map_parameter_use_values(&mut use_, |value| {
-                shift_value_levels(value, amount, minimum_level);
-            });
+            map_parameter_use_values_if(
+                &mut use_,
+                |v| has_open_parameter(v, minimum_level),
+                |v| shift_value_levels(v, amount, minimum_level),
+            );
             use_
         })
         .collect();
@@ -339,23 +300,34 @@ pub(super) fn shift_value_levels(value: &mut Value, amount: usize, minimum_level
     shift_summary_from(&mut value.deferred, amount, minimum_level);
 }
 
-fn shift_callable_levels(callable: &mut Callable, amount: usize, minimum_level: usize) {
+fn shift_callable_levels(callable: &mut Callable, amount: usize, min: usize) {
     match callable {
-        Callable::Alternatives(choices) => map_alternatives(choices, |branch| {
-            shift_value_levels(branch, amount, minimum_level);
-        }),
+        Callable::Alternatives(choices) => {
+            map_alternatives(choices, |b| shift_value_levels(b, amount, min));
+        }
         Callable::Parameter {
             level, projection, ..
-        } => {
-            if *level >= minimum_level {
-                *level = level.saturating_add(amount);
-            }
-            if projection_has_open_parameter(projection, minimum_level) {
-                map_projection_values(projection, |v| shift_value_levels(v, amount, minimum_level));
-            }
-        }
-        Callable::Known(known) => shift_known_levels(known, amount, minimum_level),
+        } => shift_parameter_levels(level, projection, amount, min),
+        Callable::Known(known) => shift_known_levels(known, amount, min),
         Callable::Unknown => {}
+    }
+}
+
+fn shift_parameter_levels(
+    level: &mut usize,
+    projection: &mut [Projection],
+    amount: usize,
+    min: usize,
+) {
+    if *level >= min {
+        *level = level.saturating_add(amount);
+    }
+    if projection_has_open_parameter(projection, min) {
+        map_projection_values_if(
+            projection,
+            |v| has_open_parameter(v, min),
+            |v| shift_value_levels(v, amount, min),
+        );
     }
 }
 

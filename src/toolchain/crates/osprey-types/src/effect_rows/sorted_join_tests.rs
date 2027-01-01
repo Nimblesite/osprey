@@ -490,7 +490,7 @@ fn joined_projection_value(left: Callable, right: Callable) -> Value {
 
 #[test]
 fn shifting_parameter_uses_moves_the_nested_values() {
-    use super::super::CallArguments;
+    use super::super::{CallArguments, ParameterUse};
     let input = |level| ParameterUse {
         level,
         index: 0,

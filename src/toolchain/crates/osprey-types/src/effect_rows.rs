@@ -58,9 +58,10 @@ use value_shapes::{
 };
 mod provenance;
 use provenance::{
-    map_parameter_use_values, map_projection_values, merge_callable, merge_optional_value,
-    ordered_values, shift_summary_levels, shift_value_levels, widen_value, widen_value_budget,
+    merge_callable, merge_optional_value, ordered_values, shift_summary_levels, shift_value_levels,
+    widen_value, widen_value_budget,
 };
+use substitute::{map_parameter_use_values_if, map_projection_values_if};
 mod patterns;
 use patterns::bind_pattern;
 mod solver;
