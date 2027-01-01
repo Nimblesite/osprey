@@ -26,23 +26,21 @@ struct SilentServer {
 
 impl Drop for SilentServer {
     fn drop(&mut self) {
-        if let Some(tx) = self.stop.take() {
-            let _ = tx.send(());
-        }
+        drop(self.stop.take());
         if let Some(handle) = self.handle.take() {
             drop(handle.join());
         }
     }
 }
 
-fn hold_connections(listener: TcpListener, accepts: usize, stop_rx: mpsc::Receiver<()>) {
+fn hold_connections(listener: &TcpListener, accepts: usize, stop_rx: &mpsc::Receiver<()>) {
     let mut held = Vec::new();
     for _ in 0..accepts {
         if let Ok((stream, _)) = listener.accept() {
             held.push(stream);
         }
     }
-    let _ = stop_rx.recv();
+    let _closed = stop_rx.recv();
     drop(held);
 }
 
@@ -50,7 +48,7 @@ fn spawn_silent_server(accepts: usize) -> std::io::Result<(u16, SilentServer)> {
     let listener = TcpListener::bind("127.0.0.1:0")?;
     let port = listener.local_addr()?.port();
     let (stop_tx, stop_rx) = mpsc::channel();
-    let handle = thread::spawn(move || hold_connections(listener, accepts, stop_rx));
+    let handle = thread::spawn(move || hold_connections(&listener, accepts, &stop_rx));
     Ok((
         port,
         SilentServer {

@@ -176,7 +176,14 @@ fn append_slow_cond(cg: &mut Codegen, list: &str, len: &str, cur: &WriteCursor) 
     cg.emit_reg(format!("or i1 {diff}, {full}"))
 }
 
-fn append_hit(cg: &mut Codegen, list: &str, word: &str, len: &str, cur: &WriteCursor, joined: &str) -> String {
+fn append_hit(
+    cg: &mut Codegen,
+    list: &str,
+    word: &str,
+    len: &str,
+    cur: &WriteCursor,
+    joined: &str,
+) -> String {
     let slots = cg.emit_reg(format!("load i64*, i64** {}", cur.slots));
     let next_len = write_slot(cg, &slots, len, word, &cur.len);
     if !cur.deferred {
@@ -186,10 +193,22 @@ fn append_hit(cg: &mut Codegen, list: &str, word: &str, len: &str, cur: &WriteCu
     cg.snapshot_to(joined)
 }
 
-fn append_miss(cg: &mut Codegen, list: &str, word: &str, made: &str, cur: &WriteCursor, joined: &str) -> (String, String) {
+fn append_miss(
+    cg: &mut Codegen,
+    list: &str,
+    word: &str,
+    made: &str,
+    cur: &WriteCursor,
+    joined: &str,
+) -> (String, String) {
     flush(cg, cur);
     let handle = cg.emit_reg(format!("bitcast {WRITE_CURSOR}* {} to i8*", cur.scratch));
-    let grown = cg.call("i8*", "osprey_list_append_take_owned_cursor", "i8*, i64, i8**, i8*", &[list, word, made, &handle]);
+    let grown = cg.call(
+        "i8*",
+        "osprey_list_append_take_owned_cursor",
+        "i8*, i64, i8**, i8*",
+        &[list, word, made, &handle],
+    );
     copy_scratch(cg, cur);
     (grown, cg.snapshot_to(joined))
 }
