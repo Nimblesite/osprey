@@ -1,6 +1,6 @@
 # Delivery Plan: Contracts, Verified Code, and Unified Falsification [VERIFY]
 
-**Open issues:** [#828](https://github.com/Nimblesite/osprey/issues/828) contract lines in a module no checker reads · [#603](https://github.com/Nimblesite/osprey/issues/603) the rest of `@bound`: record, list and length bounds, loose-bound warnings, publishing `@osprey/bounded` · [#814](https://github.com/Nimblesite/osprey/issues/814) no eligible project has a proof that counts · [#815](https://github.com/Nimblesite/osprey/issues/815) compile-time guarantee opportunities in every package · [#813](https://github.com/Nimblesite/osprey/issues/813) projects below 95% test coverage · [#826](https://github.com/Nimblesite/osprey/issues/826) a verified list index cannot be stated or proved · [#832](https://github.com/Nimblesite/osprey/issues/832), [#831](https://github.com/Nimblesite/osprey/issues/831) contracts that relate two values, and using what they prove
+**Open issues:** [#603](https://github.com/Nimblesite/osprey/issues/603) the rest of `@bound`: record, list and length bounds, loose-bound warnings, publishing `@osprey/bounded` · [#814](https://github.com/Nimblesite/osprey/issues/814) no eligible project has a proof that counts · [#815](https://github.com/Nimblesite/osprey/issues/815) compile-time guarantee opportunities in every package · [#813](https://github.com/Nimblesite/osprey/issues/813) projects below 95% test coverage · [#826](https://github.com/Nimblesite/osprey/issues/826) a verified list index cannot be stated or proved · [#832](https://github.com/Nimblesite/osprey/issues/832), [#831](https://github.com/Nimblesite/osprey/issues/831) contracts that relate two values, and using what they prove
 
 **Normative specification:** [0058-ContractsAndVerifiedCode.md](../../specs/language/0058-ContractsAndVerifiedCode.md) (`[VERIFY]`).
 **Status:** Phases 0 (0.1 to 0.5), 1 (core + `#603` builtins/narrowing/`@ensures`/cross-package + `@osprey/bounded` package) and 2 (2.1, 2.2, 2.4) built; 2.3, 2.5 and Phases 3 to 8 open. **Next: [automatic solving](#automatic-solving-first-verify-provers-auto)**, the part of Phase 4 that needs nothing from Phase 3 (baseline anchored to `v0.41.0` / `9be857582`). Every phase closes **only** when all acceptance gates pass in CI across GC, Perceus ARC, Compile-Time Ownership (where accepted), and WebAssembly (`wasm32`), with `discipline_purity.rs` green and every project's `formal_verification` figures in `coverage-thresholds.json` strictly ratcheted upward.
@@ -216,12 +216,6 @@ Upgrades the `dependent` surface and kernel prelude so kernel definitions can ex
 Creates `@osprey/contracts` (`src/osprey/packages/contracts/`), closing the gap from ordinary Osprey code to kernel-checked proofs with deterministic v1 automation and sub-second counterexample falsification.
 
 ### Checklist
-
-#### No silent contracts [VERIFY-NO-SILENT]
-
-A contract the checker ignores or wrongly passes is a soundness hole and outranks every other item in this plan.
-
-- [x] **NS.3 A contract line in a module no checker reads is refused ([#828](https://github.com/Nimblesite/osprey/issues/828)):** `osprey-project`'s `discipline/unread.rs` ([TYPES-DISCIPLINE-UNREAD]) refuses each such module once, in every flavor, from `--check`, `--run`, `--llvm`, `--compile` and the editor, for a lone file, a file of a project and a project. `types=hm` opts a module out. Tests: `a_contract_line_no_checker_reads_is_warned_about`, `a_project_warns_once_for_each_module_no_checker_reads` and the editor's `unchecked` case.
 
 #### Automatic solving first [VERIFY-PROVERS-AUTO]
 

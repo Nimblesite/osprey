@@ -124,6 +124,8 @@ extension and bundled binary MUST be version-matched.
 
 The existing Osprey sidebar's Program and Processes headers expose a **Manage Packages** toolbar action, with an accessible name and package icon, invoking `osprey.packages.open`. The action remains available without a running debug session or profiler. It opens the existing package workspace rather than a second implementation. Multi-root workspaces require explicit project selection; cancellation performs no operation. The Command Palette and manifest context menu remain additional entry points.
 
+- **`[EDITOR-PACKAGE-CLIENT-FOUND]` Installed client lookup.** Every editor surface that invokes `osprey-pkg` resolves it through one shared lookup: `osprey.packages.frontendPath`, then the bundled binary, then `PATH`, then standard package-manager folders (`/opt/homebrew/bin` and `/usr/local/bin` on macOS, `/home/linuxbrew/.linuxbrew/bin` and `/usr/local/bin` on Linux, Scoop `shims` on Windows). When none exists, the error names every place searched. Failed queries retry and clear when the setting changes.
+
 ## Package registry selection `[EDITOR-PACKAGE-REGISTRY]`
 
 **Status:** the official default and the override levels are built. The level in the Manage Packages header and stacked registries are specified, not built ([plan](../../plans/tooling/package-registry-selection.md)).
