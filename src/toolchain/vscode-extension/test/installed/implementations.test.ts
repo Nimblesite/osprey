@@ -154,10 +154,16 @@ const storeCases = (): Case[] => [
       })),
     ];
   }),
+  // Both validAccount and accountsJson perform count in routes.
+  {
+    from: site(ROUTES, "perform Ledger::Store.count", "count", 1),
+    expect: [site(LEDGER, STORE.count.arm, "count")],
+  },
   ...[
     site(LEDGER, "export effect Store", "Store"),
     STORE_HEAD,
-    site(ROUTES, "perform Ledger::Store.", "Store"),
+    site(ROUTES, "perform Ledger::Store.owner", "Store"),
+    site(ROUTES, "perform Ledger::Store.balance", "Store"),
     site(MAIN, "perform Ledger::Store.", "Store"),
   ].map((from) => ({ from, expect: [STORE_HEAD] })),
 ];
@@ -236,6 +242,11 @@ const definitionCases = (): Case[] => [
     from: site(file, context, "work"),
     expect: [site(file, binding, "work")],
   })),
+  // Talon's main reads owner and balance through the routes' shared loader.
+  {
+    from: site(MAIN, "Api::load id", "load"),
+    expect: [site(ROUTES, "load id =", "load")],
+  },
   {
     from: site(GPU, "gpuZipWith(a, b, f)", "f"),
     expect: [site(GPU, "zipWith a b f =>", "f")],
@@ -418,7 +429,7 @@ suite("Installed VSIX: Go to Implementations on effects and operations", () => {
     assert.strictEqual(Object.keys(TENSOR_PERFORMS).length, 10);
     assert.strictEqual(Object.keys(STORE).length, 8);
     // Exact, so a case that stops matching its source cannot shrink the matrix unnoticed.
-    assert.strictEqual(positive.length, 77, `${positive.length} positive cases`);
+    assert.strictEqual(positive.length, 79, `${positive.length} positive cases`);
   });
 
   // Hover on gpu.osp's `zipWith` arm named `Tensor.zipWith`, but Go to
