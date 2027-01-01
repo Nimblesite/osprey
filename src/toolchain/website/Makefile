@@ -65,6 +65,7 @@ wasm: build _runtime_wasm
 ##      Used by GitHub Pages before `npm run build`; does not rely on checked-in
 ##      wasm binaries. Requires clang, wasm-ld, a WASI sysroot, and node.
 wasm-site: wasm-browser-compiler $(if $(OSPREY_PREBUILT),,_runtime_wasm)
+	scripts/wasm/ferroui-library.sh
 ifeq ($(WEBSITE_PREBUILT_COMPILER),1)
 	test -x "$(BIN)"
 else
@@ -89,6 +90,7 @@ wasm-browser-compiler: _runtime_wasm_direct
 	cp target/browser-compiler/wasm32-wasip1/release/osprey-browser.wasm src/osprey/examples/wasm/build/
 	cp src/toolchain/compiler/bin/osprey_runtime_wasm_arc.wasm src/osprey/examples/wasm/build/
 	node scripts/wasm/ferroui-abi.mjs src/osprey/packages/ferroui/src src/osprey/examples/wasm/build/ferroui-abi.json
+	scripts/ci/fetch-osprey-native.sh
 	node scripts/wasm/browser-compiler-smoke.mjs src/osprey/examples/wasm/build
 
 ## wasm-flosprey-counter: Compile and exercise the Dart Counter app from the Flosprey checkout.

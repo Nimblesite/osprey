@@ -1,0 +1,207 @@
+// [FERROUI-WASM-NATIVE] Osprey Native in a web page: runs the application of main.ospml on FerroUI's browser library. Each
+// view is written as one FerroUI frame, scenes by painter.ospml and every other control by @osprey/ferroui-native. FerroUI's
+// callbacks only record what happened, since a C callback must terminate ([ERR-DEADLINE]); the page then calls
+// `osprey_web_dispatch`, which answers.
+namespace app
+
+import ferro::Ferro
+import ferro::Nodes
+import painter::Painter
+import ui::Hosting
+import ui::Lists
+import ui::Surfaces
+import ui::Views
+
+(** What FerroUI told the page: a control's tag with its text, a press on the scene, or time passing in seconds. *)
+type Heard =
+    Fired
+        tag : int
+        text : string
+    Pressed
+        pressX : float
+        pressY : float
+    Ticked
+        seconds : float
+
+(** The cells below: the surface, how the frame drawn last answers, what waits for an answer, and the frames drawn. *)
+effect Cells
+    hold : ui::Surface<orrery::Store, orrery::Act> => Unit
+    route : (Heard -> int) => Unit
+    queue : List<Heard> => Unit
+
+mut held = Surfaces::idle (initial ())
+mut answer = unheard
+mut pending = []
+mut drawn = 0
+
+mut painting = Painter::blank
+
+(** Counts the frames drawn, and keeps what the scene control paints. *)
+effect Canvas
+    count : int => Unit
+    place : painter::Painting => Unit
+
+// FERRO_POINTER_PRESSED of ferroui.h.
+pointerPress = 1
+frameMillis = 33
+secondsPerMicrosecond = 0.000001
+
+unheard _ = refused "FerroUI sent an event before the page drew a frame"
+
+refused problem =
+    print problem
+    1
+
+// A page draws dark, so each colour of the theme is its dark one.
+night theme = theme(tokens = mapList (theme.tokens, \token => token(tokenLight = token.tokenDark)))
+
+region (regions, key) = match Lists::find (regions, \r => r.snapshotKey == key)
+    Success found => [found.snapshotValue]
+    Error _ => []
+
+// What the slots of a column name, in order.
+rows (regions, n) = match n
+    ui::Slot key => foldList (region (regions, key), [], \(out, held) => listConcat out (rows (regions, held)))
+    ui::Stack axis children => if axis == ui::Vertical && Lists::any (children, slotted) => foldList (children, [], \(out, child) => listConcat out (rows (regions, child))) else [n]
+    _ => [n]
+
+slotted n = match n
+    ui::Slot _ => true
+    _ => false
+
+padded writing =
+    _ = Ferro::open ("StackPanel", 0)
+    _ = Ferro::text ("Margin", "20,0,20,0")
+    writing
+
+// One row of the page: a scene across its whole width, or controls inset from its edges.
+row (writing, n) = match n
+    ui::Scene width height _ _ primitives play _ _ =>
+        placed (Painter::painting (width, height, primitives))
+        _ = Painter::write (toFloat drawn)
+        writing(writingIssued = listAppend writing.writingIssued (ferro::Issued(issuedBinding = ui::SceneInput(action = play), issuedReading = ferro::Read)))
+    _ =>
+        after = Nodes::node (padded writing, n)
+        _ = Ferro::close ()
+        after
+
+page (regions, theme) =
+    _ = Ferro::begin ()
+    _ = Ferro::open ("Window", 1)
+    _ = Ferro::open ("ThemeVariantScope", 0)
+    _ = Ferro::text ("RequestedThemeVariant", "Dark")
+    _ = Ferro::open ("Border", 0)
+    _ = Ferro::text ("Background", "#050710")
+    _ = Ferro::open ("ScrollViewer", 0)
+    _ = Ferro::open ("StackPanel", 0)
+    _ = Ferro::number ("Spacing", 14.0)
+    written = foldList (rows (regions, ui::Slot(key = Surfaces::rootKey)), ferro::Writing(writingIssued = [], writingRegions = regions, writingLook = Nodes::look (night theme)), row)
+    _ = foldList ([1, 2, 3, 4, 5], 0, \(_, _) => Ferro::close ())
+    match Ferro::commit ()
+        Error problem => Error(message = problem)
+        Success _ => Success(value = written.writingIssued)
+
+stepped work =
+    handle ui::Slices
+        fetch key => "slice ${key} is not held by the page"
+    ( Views::quiet work)
+
+shown surface =
+    store = surface.surfaceSession.sessionStore
+    application = program ()
+    match page (application.programRender (store, store, [], []), application.programTheme store)
+        Error problem => refused problem
+        Success issued => kept (surface, issued)
+
+placed next =
+    handle Canvas
+        count n => drawn := n
+        place p => painting := p
+    perform Canvas.place next
+
+counted () =
+    handle Canvas
+        count n => drawn := n
+        place p => painting := p
+    perform Canvas.count (satAdd drawn 1)
+
+kept (surface, issued) =
+    handle Cells
+        hold next => held := next
+        route next => answer := next
+        queue next => pending := next
+    perform Cells.hold surface
+    perform Cells.route (\heard => answered (issued, heard))
+    counted ()
+    0
+
+scenePress (issued, x, y) = match Lists::find (issued, \control => scenic control.issuedBinding)
+    Error _ => Error(message = "no scene was drawn")
+    Success control => match control.issuedBinding
+        ui::SceneInput action => Success(value = ui::Controlled(control = action, sceneEvent = ui::Pointer(pointerX = x, pointerY = y, pointerDown = true, pointerShift = false)))
+        _ => Error(message = "no scene was drawn")
+
+scenic binding = match binding
+    ui::SceneInput _ => true
+    _ => false
+
+meant (issued, heard) = match heard
+    Fired tag text => Nodes::message (issued, tag, text)
+    Pressed x y => scenePress (issued, x, y)
+    Ticked seconds => Surfaces::framed seconds
+
+answered (issued, heard) = match meant (issued, heard)
+    Error problem => refused problem
+    Success message => shown (stepped (\() => Surfaces::deliver (held, program (), 0, message)))
+
+queued events =
+    handle Cells
+        hold next => held := next
+        route next => answer := next
+        queue next => pending := next
+    perform Cells.queue events
+
+delivered (tag, _sender, _value) =
+    queued (listAppend pending (Fired(tag = tag, text = Ferro::eventText ())))
+    0
+
+ticked (_token, elapsed) =
+    queued (listAppend pending (Ticked(seconds = toFloat elapsed * secondsPerMicrosecond)))
+    0
+
+pressed (_data, object, kind, x, y, _button) =
+    press = Pressed(pressX = Painter::located (painting, object, x), pressY = Painter::located (painting, object, y))
+    queued (if toInt kind == pointerPress => listAppend pending press else pending)
+    toInt32 0
+
+painted (_data, object, context) = Painter::paint (painting, object, context)
+
+measured (_data, _object, width, _height, _outWidth, _outHeight) = Painter::measure (painting, width)
+
+faultless attempt = match attempt
+    Success code => code
+    Error fault => refused "arithmetic fault ${toString fault.kind}"
+
+opened () = shown (stepped (\() => Hosting::opened (held, program (), 0, 0, "web", "", true)))
+
+// Tag 0 is FerroUI's start; every other event goes to the frame drawn last.
+settled heard = match heard
+    Fired tag _ => if tag == 0 => started () else answer heard
+    _ => answer heard
+
+started () =
+    scene = Painter::registered ()
+    _ = ferroui::ferro_class_on_measure (scene, measured)
+    _ = ferroui::ferro_class_on_render (scene, painted)
+    _ = ferroui::ferro_class_on_pointer (scene, pressed)
+    status = opened ()
+    _ = ferroui::ferro_timer_start (frameMillis, ticked, 0)
+    status
+
+(** Answers what FerroUI recorded since the last call, in order; the status of the last, 0 when none came. *)
+osprey_web_dispatch (_ : string) =
+    heard = pending
+    queued []
+    foldList (heard, 0, \(_, event) => faultless (try (settled event)))
+
+main () = ferroui::run (ferroui::ferro_frame_dispatcher delivered)

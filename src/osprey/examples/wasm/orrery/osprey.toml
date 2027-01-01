@@ -1,0 +1,10 @@
+# [FERROUI-WASM-NATIVE] The playground's first example: Orrery, an Osprey Native application, on FerroUI in a web page.
+# scripts/wasm/browser-compiler-smoke.mjs adds Orrery and Osprey Native from the revision scripts/ci/fetch-osprey-native.sh pins.
+[project]
+name = "orrery"
+source_roots = ["."]
+default_namespace = "app"
+entry = "host.ospml"
+
+[modules]
+allow_wildcard_imports = false

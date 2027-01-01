@@ -15,6 +15,9 @@ function watchServers(page) {
   return seen;
 }
 
+// What the playground opens on, and Reset brings back.
+const STARTER = /^\/\/ Orrery: the real solar system, in Osprey Native\./;
+
 async function ready(page) {
   await expect(page.locator("#banner")).toContainText("Compiler ready in your browser", { timeout: scaledTimeout(45_000) });
 }
@@ -66,6 +69,8 @@ test("a phone shows the editor first and brings the output into view on Run @saf
   await expectSourceFits(page);
   await ready(page);
   await expect(page.locator("#output-text")).toContainText("Press Run");
+  await page.locator("#presets").getByRole("button", { name: "Hello" }).click();
+  await expectSourceFits(page);
   await page.locator("#btn-run").click();
   await expect(page.locator("#output-text")).toContainText("Hello, WebAssembly!", { timeout: scaledTimeout(30_000) });
   await expect(page.locator("#output-text")).toBeInViewport();
@@ -120,7 +125,7 @@ test("an old playground link opens its Default source, and a malformed link open
   await page.reload();
   await ready(page);
   await expect(page.locator("#flavor-ml")).toHaveAttribute("aria-pressed", "true");
-  await expectSource(page, /WebAssembly/);
+  await expectSource(page, STARTER);
 });
 
 test("typing stays visible when the page's script cannot run", async ({ browser }) => {
@@ -146,7 +151,7 @@ test("a compiler that cannot load says so where the output would be, and the key
   await page.goto("/playground/");
   await expect(page.locator("#banner")).toContainText("Could not load the browser compiler");
   await expect(page.locator("#output-text")).toContainText("The compiler did not load");
-  await expect(page.locator("#editor .view-lines")).toContainText("greet");
+  await expect(page.locator("#editor .view-lines")).toContainText("Orrery");
   await page.locator("#btn-open-bundle").focus();
   await page.keyboard.press("Tab");
   await expect(page.locator("#btn-reset")).toBeFocused();
@@ -183,7 +188,7 @@ for (const [choice, choose, expected] of [
   ["typing", (page) => typeSource(page, 'print "mine"\n'), 'print "mine"\n'],
   ["another example", (page) => page.locator("#presets").getByRole("button", { name: "Effects & match" }).click(), /effect Audit/],
   ["another syntax", (page) => page.locator("#flavor-py").click(), /def greet/],
-  ["Reset", (page) => page.locator("#btn-reset").click(), /^greet name/],
+  ["Reset", (page) => page.locator("#btn-reset").click(), STARTER],
 ]) {
   for (const waiting of [false, true]) test(`${choice} while an example downloads${waiting ? " and Run waits for it" : ""} is kept, and the download stops`, async ({ page }) => {
     const release = await holdInstallExample(page);
@@ -202,7 +207,7 @@ for (const [choice, choose, expected] of [
     release();
     await page.evaluate(() => new Promise((resolve) => setTimeout(resolve, 200)));
     await expectSource(page, expected);
-    await expect(page.locator("#banner")).toHaveText("Press Run.");
+    await expect(page.locator("#banner")).toHaveText(choice === "Reset" ? "Compiler ready in your browser. Press Run." : "Press Run.");
     await expect(page.locator("#output-text"), "the cancelled Run ran nothing").toContainText(choice === "Reset" ? "Reset to the starter" : "Press Run");
   });
 }

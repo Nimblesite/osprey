@@ -125,11 +125,15 @@ assert.ok(ferroExports.includes('__indirect_function_table'));
 assert.ok(ferroExports.includes('osp_alloc'));
 console.log('The browser compiler linked the FerroUI import, allocator, and callback table.');
 
-const bindings = new URL('../../src/osprey/packages/ferroui/src/', import.meta.url);
-const bindingNames = (await readdir(bindings)).filter(name => name.endsWith('.osp')).sort();
-const bindingFiles = await Promise.all(bindingNames.map(async name => [
-  `ferroui/${name}`, await readFile(new URL(name, bindings), 'utf8'),
-]));
+const repository = new URL('../../', import.meta.url);
+
+/** Every Osprey source directly in `folder` of this repository, named `place` in the project. */
+async function sourcesOf(folder, place) {
+  const names = (await readdir(new URL(folder, repository))).filter(name => /\.osp(ml)?$/.test(name)).sort();
+  return Promise.all(names.map(async name => [`${place}${name}`, await readFile(new URL(folder + name, repository), 'utf8')]));
+}
+
+const bindingFiles = await sourcesOf('src/osprey/packages/ferroui/src/', 'ferroui/');
 const lookup = `type Event = Add
 main () =
     view = ferroviews::button ([ferroviews::onClick Add], [])
@@ -156,3 +160,20 @@ const ferroJson = JSON.stringify([ferroManifest, ferroSources]);
 await writeFile(join(build, 'ferroui-counter.json'), ferroJson);
 assertAppleJscStack(join(build, 'osprey-browser.wasm'), runtime, 'FerroUI Counter', 'project.json', ferroJson);
 console.log('The browser compiler built the interactive FerroUI Counter and linked its event boundary.');
+
+// [FERROUI-WASM-NATIVE] The playground opens on this project: Osprey Native's Orrery, from its pinned release.
+const native = 'target/ci-inputs/osprey-native/src/osprey/';
+const orreryManifest = await readFile(new URL('src/osprey/examples/wasm/orrery/osprey.toml', repository), 'utf8');
+const orrerySources = (await Promise.all([
+  ['src/osprey/examples/wasm/orrery/', ''], [`${native}examples/orrery/src/`, 'orrery/'],
+  [`${native}packages/native/src/`, 'native/'], [`${native}packages/graphics/src/`, 'graphics/'],
+  [`${native}packages/ferroui_native/src/`, 'ferroui_native/'], ['src/osprey/packages/json/src/', 'json/'],
+].map(([folder, place]) => sourcesOf(folder, place)))).flat().concat(bindingFiles);
+const orrery = await WebAssembly.compile(await compileProject(compiler, runtime, orreryManifest, orrerySources));
+for (const name of ['ferro_class_on_render', 'ferro_timer_start', 'ferro_draw_ellipse']) {
+  assert.ok(WebAssembly.Module.imports(orrery).some(item => item.module === 'ferroui' && item.name === name), name);
+}
+const orreryJson = JSON.stringify([orreryManifest, orrerySources]);
+await writeFile(join(build, 'orrery.json'), orreryJson);
+assertAppleJscStack(join(build, 'osprey-browser.wasm'), runtime, 'Orrery', 'project.json', orreryJson);
+console.log("The browser compiler built Osprey Native's Orrery, its scene painter and its clock.");

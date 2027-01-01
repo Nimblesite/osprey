@@ -41,8 +41,13 @@ runs:
         fi
     - name: Build on a miss
       shell: bash
+      env:
+        NAME: ${{ steps.name.outputs.name }}
       run: |
         host=src/osprey/examples/wasm/build/ferroui
         test -s "$host/ferroui_osprey_browser.wasm" || make ferroui-browser
         test -s "$host/ferroui-loader.js"
         test -s "$host/ferroui_osprey_browser.wasm"
+        # scripts/wasm/ferroui-library.sh keeps the library this names, and would fetch any other again.
+        test "$NAME" = "$(scripts/wasm/ferroui-library.sh name)"
+        echo "$NAME" > "$host.name"

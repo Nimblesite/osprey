@@ -114,7 +114,9 @@ export function fromEmscripten(module) {
 
 /** Loads FerroUI's browser library (`make ferroui-browser`) from `base`, its canvas in `element`. */
 export async function loadFerroUi(base, element) {
-  const loader = await import(new URL("ferroui-loader.js", base).href);
+  const loader = await import(new URL("ferroui-loader.js", base).href).catch((error) => {
+    throw new Error(`FerroUI did not load from ${base.href}: ${error.message}`);
+  });
   const loaded = await loader.loadModule({ script: new URL("ferroui-osprey-browser.js", base).href, element });
   if (loaded === null) throw new Error("The page must reload before FerroUI can start");
   const runtime = await loaded.createRuntime({});

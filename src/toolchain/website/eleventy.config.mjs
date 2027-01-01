@@ -318,14 +318,15 @@ export default function (eleventyConfig) {
     "ferroui-host.mjs",
     "build/ferroui-abi.json",
     "build/ferroui-counter.json",
+    "build/ferroui",
+    "build/flutter-counter.json",
+    "build/orrery.json",
     "build/osprey-browser.wasm",
     "build/osprey_runtime_wasm_arc.wasm",
   ]) {
-    eleventyConfig.addPassthroughCopy({ [`../../osprey/examples/wasm/${name}`]: `wasm/${name}` });
-  }
-  for (const name of ["build/flutter-counter.json", "build/ferroui-counter.json", "build/ferroui"]) {
     const source = `../../osprey/examples/wasm/${name}`;
-    if (existsSync(source)) eleventyConfig.addPassthroughCopy({ [source]: `wasm/${name}` });
+    if (!existsSync(source)) console.warn(`The playground is built without ${name}: run make -C src/toolchain/website wasm-site.`);
+    eleventyConfig.addPassthroughCopy({ [source]: `wasm/${name}` });
   }
   // The playground's "Install (tested)" presets are the install test itself, in each flavor.
   for (const extension of ["ospml", "osp", "py"]) {
@@ -375,7 +376,7 @@ export default function (eleventyConfig) {
   );
 
   return {
-    dir: { input: "src", output: "_site", data: "_data" },
+    dir: { input: "src", output: process.env.SITE_DIR || "_site", data: "_data" },
     markdownTemplateEngine: "njk",
     htmlTemplateEngine: "njk",
   };

@@ -1,0 +1,60 @@
+// Orrery: the real solar system, in Osprey Native. Press Run, press a planet, or change this view and run it again.
+// The planets' positions are worked out from NASA JPL's orbital elements for the day shown.
+namespace app
+
+import ui::Keyed
+import ui::Ui
+import orrery::App
+import orrery::Planets
+import orrery::Say
+import orrery::View
+import orrery::Voyage
+
+// The day the sky opens on, any from 1800 to 2050, and the days that pass in a second, one of `Voyage::speeds`.
+opening = orrery::Day(year = 2027, month = 1, date = 1)
+pace = 30
+
+initial () = Voyage::hurry (Voyage::start (orrery::Days::since opening), pace)
+
+// What the sky is showing, in words.
+about sky =
+    planet = Planets::named sky.chosen
+    Ui::column [
+    Ui::styled (orrery::Days::words sky.at, ui::Large, ui::Primary),
+    Ui::styled (Say::story (planet, sky.at), ui::Body, ui::Primary),
+    Ui::caption planet.fact
+    ]
+
+speeds () = mapList (Voyage::speeds, \days => Ui::choice (toString days, Say::pace days))
+
+moments () = listConcat [Ui::choice ("", "Choose a moment")] (mapList (Voyage::moments (), \m => Ui::choice (m.keyword, m.title)))
+
+// Each button and picker sends one of Orrery's typed messages.
+controls deck = Ui::column [
+Ui::row [
+Ui::button (if deck.playing => "Pause" else "Play", "", orrery::PlayPause),
+Ui::button ("Back 30 days", "", orrery::Back),
+Ui::button ("Forward 30 days", "", orrery::Forward)
+],
+Ui::row [
+Ui::picker ("Speed", speeds (), toString deck.speed, orrery::SpeedChosen),
+Ui::picker ("Moment", moments (), "", orrery::MomentChosen)
+]
+]
+
+// The animated sky, then the words and the controls under it.
+root () = Ui::column [Ui::slot "sky", Ui::slot "about", Ui::slot "controls"]
+
+regions (_, store, frames, _) =
+    handle static Signal<orrery::Sky>
+        read => store.sky
+    [
+    Keyed::region (frames, "sky", [], View::sky),
+    Keyed::region (frames, "about", [], \() => about store.sky),
+    Keyed::region (frames, "controls", [], \() => controls store.deck),
+    Keyed::region (frames, "root", [], root)
+    ]
+
+program () =
+    orrery = App::program ()
+    orrery(programInit = \_ => Voyage::settled (initial ()), programRender = regions)

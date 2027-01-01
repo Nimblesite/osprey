@@ -31,6 +31,12 @@ export const FLAVORS = {
     language: "osprey",
     presets: [
       {
+        label: "Orrery",
+        description: "The solar system in motion: an Osprey Native app compiled in your browser and drawn by FerroUI",
+        bundleUrl: "/wasm/build/orrery.json",
+        entryPath: "main.ospml",
+      },
+      {
         label: "Hello",
         code: [
           'greet name = "Hello, ${name}! 40 + 2 = ${40 + 2}"',

@@ -1711,10 +1711,14 @@ jobs:
   # still leaves the source-build path, including for website-only PRs.
   test-website:
     name: "Tests: Website E2E (Playwright)"
-    needs: [changes, build]
+    # After the FerroUI library, so its cache holds the one the playground's tests run on.
+    needs: [changes, build, test-ferroui-browser]
     if: ${{ !cancelled() && needs.changes.outputs.site == 'true' }}
     runs-on: ubuntu-latest
     timeout-minutes: 11
+    permissions:
+      actions: read
+      contents: read
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         # The site's images and videos are Git LFS files.
@@ -1776,6 +1780,8 @@ jobs:
         run: bash scripts/ci/install-playwright.sh chromium webkit
 
       - uses: ./.github/actions/flosprey-counter
+
+      - uses: ./.github/actions/ferroui-browser
 
       - name: Run end-to-end tests
         run: npm test

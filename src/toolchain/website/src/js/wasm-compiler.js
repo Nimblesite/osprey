@@ -16,10 +16,13 @@ const split = initSplitter($("splitter"), $("playground-main"), NARROW);
 const APP_PANE_HEIGHT = 358; // the smallest app (300px) under its tabs
 const FLAVOR_KEYS = Object.keys(FLAVORS);
 const DIAGNOSTIC = /^([^\s:]+):(\d+):(\d+): (.*)$/;
+/** What a syntax opens on, and what Reset brings back. */
+const starter = (flavor) => FLAVORS[flavor].presets[0];
 const state = {
   flavor: "ml",
-  buffers: Object.fromEntries(FLAVOR_KEYS.map((key) => [key, FLAVORS[key].presets[0].code])),
+  buffers: Object.fromEntries(FLAVOR_KEYS.map((key) => [key, starter(key).code ?? ""])),
   projects: Object.fromEntries(FLAVOR_KEYS.map((key) => [key, null])),
+  replaced: null, // the project whose file the reader last wrote over, and the text it held
   busy: false,
   loading: null, // the example now downloading: its AbortController, and a promise of whether it is shown
   compiler: { kind: "busy", metric: "loading…", banner: "Getting the compiler ready…" },
@@ -27,7 +30,9 @@ const state = {
 const edits = {
   onEdit() {
     cancelLoading();
+    const before = state.buffers[state.flavor];
     state.buffers[state.flavor] = editor.value();
+    leaveProject(before, editor.value());
   },
   onRun: () => execute("run"),
 };
@@ -46,6 +51,21 @@ function readHash() {
   const flavor = text.slice(0, slash);
   if (slash > 0 && Object.hasOwn(FLAVORS, flavor)) return { flavor, code: text.slice(slash + 1) };
   return text ? { flavor: "osp", code: text } : null;
+}
+
+/**
+ * One edit that keeps neither the first nor the last line of a project's file, as pasting over all of it does, is the
+ * reader's own program: it runs by itself. Undoing the edit brings the project back.
+ */
+function leaveProject(before, after) {
+  const { flavor, replaced } = state;
+  const ends = (text) => [text.trim().split("\n").at(0), text.trim().split("\n").at(-1)];
+  const [[first, last], [nextFirst, nextLast]] = [ends(before), ends(after)];
+  if (state.projects[flavor] && first !== nextFirst && last !== nextLast) {
+    state.replaced = { project: state.projects[flavor], text: before };
+    state.projects[flavor] = null;
+  } else if (!state.projects[flavor] && replaced?.text === after) state.projects[flavor] = replaced.project;
+  $("source-filename").textContent = filename();
 }
 
 function writeHash() {
@@ -156,8 +176,7 @@ function applyProjectBundle(raw, preferredEntry, label) {
   state.projects[flavor] = project;
   state.buffers[flavor] = code;
   showBuffer();
-  setMetrics("ok", `${project.files.length} files loaded`);
-  setBanner("ok", `Loaded ${label || "project bundle"} (${project.files.length} files, editing ${project.entryPath}). Press Run to compile.`);
+  showCompiler(label && `Loaded ${label} (${project.files.length} files, editing ${project.entryPath}). Press Run to compile.`);
 }
 
 async function fetchPreset(preset, url, signal) {
@@ -167,7 +186,7 @@ async function fetchPreset(preset, url, signal) {
 }
 
 function showPreset(preset, content) {
-  if (preset.bundleUrl) return applyProjectBundle(content, preset.entryPath, preset.description || preset.label);
+  if (preset.bundleUrl) return applyProjectBundle(content, preset.entryPath, preset === starter(state.flavor) ? null : preset.label);
   showSource(content);
   showCompiler(`Loaded ${preset.label}. Press Run.`);
 }
@@ -249,6 +268,7 @@ function showFlavor() {
   for (const key of FLAVOR_KEYS) $(`flavor-${key}`).setAttribute("aria-pressed", String(key === state.flavor));
   renderPresets();
   showBuffer();
+  if (!state.buffers[state.flavor]) loadPreset(starter(state.flavor));
 }
 
 /** Opens the App tab, with room for the app on a phone. */
@@ -265,7 +285,6 @@ async function handleRunResult(result, filename) {
     setOutput(stdout);
   };
   const uiTarget = {
-    hostId: "ferroui-host",
     hostElement: $("ferroui-host"),
     stage: $("ferroui-stage"),
     onStdout,
@@ -316,6 +335,7 @@ async function execute(action) {
   state.buffers[state.flavor] = source;
   if (!activeProject) writeHash();
   const project = buildProjectPayload(activeProject, source);
+  let failed = "Compilation failed for";
   setBusy(true);
   setMetrics("busy", action === "run" ? "compiling & running…" : "compiling…");
   setBanner("", `Compiling ${file} in WebAssembly…`);
@@ -323,12 +343,13 @@ async function execute(action) {
   try {
     const result = await runtime.callCompiler({ type: action, filename: file, source, project });
     $("wasm-meta").textContent = formatModuleInfo(result);
+    failed = "Could not run";
     await handleRunResult(result, file);
   } catch (error) {
     selectTab("tab-output");
     setOutput(error instanceof Error ? error.message : String(error), true);
     setMetrics("err", "error");
-    setBanner("warn", `Compilation failed for ${file}.`);
+    setBanner("warn", `${failed} ${file}.`);
   } finally {
     setBusy(false);
   }
@@ -377,9 +398,9 @@ async function boot() {
   $("btn-reset").addEventListener("click", () => {
     cancelLoading();
     runtime.stopGuest("Reset to starter example.");
-    showSource(FLAVORS[state.flavor].presets[0].code);
     setOutput("Reset to the starter example.");
     showCompiler("Press Run.");
+    loadPreset(starter(state.flavor));
   });
 
   const mounted = mountMonaco();
@@ -388,7 +409,7 @@ async function boot() {
     await runtime.callCompiler({ type: "preload" });
     await mounted;
     state.compiler = { kind: "ok", metric: "ready", banner: "Compiler ready in your browser. Press Run." };
-    if (!state.loading) showCompiler();
+    if (!state.loading && !$("output-text").classList.contains("is-err")) showCompiler();
     if (!state.busy && $("output-text").textContent.startsWith("Getting")) setOutput("Press Run, or Ctrl+Enter (⌘+Enter on a Mac).");
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error);
