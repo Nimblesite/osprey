@@ -142,12 +142,15 @@ test('runner plumbing is left out and runner-only checks are named as skipped', 
   assert.equal(skipReason(find(/benchmarks\/instruction_gate\.py/), 'linux'), undefined)
 })
 
-test('a check that opens windows runs under Xvfb only on a Linux host with no screen', () => {
+test('a check that opens windows runs under Xvfb on a Linux host with no screen, and in the headless container on a Mac', () => {
   const suite = find(/^make _test_vscode_extension$/)
   const shell = ['bash', ['-c', suite.command]]
   assert.equal(suite.display, true)
   assert.deepEqual(displayed(suite, shell, 'linux', ''), ['xvfb-run', ['-a', 'bash', '-c', suite.command]])
-  for (const [host, screen] of [['linux', ':0'], ['macos', '']]) assert.deepEqual(displayed(suite, shell, host, screen), shell)
+  assert.deepEqual(displayed(suite, shell, 'linux', ':0'), shell)
+  for (const screen of ['', ':0']) assert.deepEqual(displayed(suite, shell, 'macos', screen), ['make', ['vsix-headless']])
+  assert.deepEqual(plan().filter((step) => step.display).map((step) => step.command), [suite.command], 'the container runs every such check')
+  assert.deepEqual(displayed(find(/^make _test_rust$/), shell, 'macos', ''), shell)
   assert.deepEqual(displayed(find(/^make _test_rust$/), shell, 'linux', ''), shell)
 })
 

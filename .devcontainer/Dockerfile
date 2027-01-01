@@ -9,7 +9,7 @@
 # test build may not be redistributed.
 
 # What `ubuntu-latest` means today.
-FROM ubuntu:26.04 AS shared
+FROM ubuntu:26.04 AS base
 
 # The versions ci.yml gives setup-node and the Rust action.
 ARG NODE_VERSION=24
@@ -59,6 +59,17 @@ RUN curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs \
     | sh -s -- -y --no-modify-path --profile minimal --default-toolchain "$RUST_VERSION" \
       --component rustfmt,clippy,llvm-tools-preview --target wasm32-wasip1,wasm32-wasip2
 
+# [CI-LINUX-HEADLESS] `make vsix-headless`: the VS Code suite on a virtual screen, with only the tools it needs.
+# The folders it makes are the ones the run keeps in volumes, which take their owner from here.
+FROM base AS headless
+WORKDIR /opt/osprey-tools
+COPY --chown=vscode scripts/ci scripts/ci
+RUN scripts/ci/install-tools.sh compiler wasm lldb display \
+    && sudo apt-get install -y --no-install-recommends dbus libasound2t64 libgbm1 libgtk-3-0t64 libnss3 libsecret-1-0 libxkbfile1 xauth
+WORKDIR /workspace
+RUN mkdir -p target src/toolchain/vscode-extension/node_modules src/toolchain/vscode-extension/.vscode-test /home/vscode/.cargo/registry
+
+FROM base AS shared
 WORKDIR /opt/osprey-tools
 RUN sudo chown vscode:vscode .
 COPY --chown=vscode scripts/ci/apt-prefetch.sh scripts/ci/apt-update.sh scripts/ci/fetch.sh scripts/ci/install-cargo-llvm-cov.sh \

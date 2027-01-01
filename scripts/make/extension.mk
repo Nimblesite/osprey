@@ -142,3 +142,26 @@ _vsix_install:
 	  echo "  extension host until reloaded (0.0.0-dev never changes, so no prompt):"; \
 	  echo "      Cmd+Shift+P -> Developer: Reload Window"; \
 	fi
+
+# [CI-LINUX-HEADLESS] The source is unpacked afresh in each container, with new file times, so Cargo never takes a changed
+# file for an old one. Volumes keep what is slow to fetch or build. The host gets the coverage summary its gate reads.
+HEADLESS := osprey-headless
+HEADLESS_CACHES := target:/workspace/target modules:/workspace/$(EXT_DIR)/node_modules \
+  vscode:/workspace/$(EXT_DIR)/.vscode-test crates:/home/vscode/.cargo/registry
+## vsix-headless: The whole VS Code suite, the installed VSIX included, in a Linux container on a virtual screen: no window
+##      opens here. Needs a running Docker. It tests HEAD with the changes to tracked files. OSPREY_TEST_GREP=<regex>
+##      narrows the first suite. Expect "passing" twice and no "failing". `make test` and `make preflight` use it on a Mac.
+.PHONY: vsix-headless _vsix_in_container
+vsix-headless:
+	docker build --target headless --tag $(HEADLESS) --file .devcontainer/Dockerfile .
+	$(MKDIR) $(EXT_DIR)/coverage
+	set -o pipefail; tree=$$(git stash create) && git archive "$${tree:-HEAD}" | docker run --rm --interactive --init \
+	  --shm-size 2g --cap-add SYS_PTRACE --security-opt seccomp=unconfined --env OSPREY_TEST_GREP \
+	  $(foreach cache,$(HEADLESS_CACHES),--volume $(HEADLESS)-$(cache)) \
+	  --volume "$(CURDIR)/$(EXT_DIR)/coverage:/coverage" $(HEADLESS) bash -euo pipefail -c \
+	  'tar -xm && git init -q && make _vsix_in_container && cp $(EXT_DIR)/coverage/coverage-summary.json /coverage/'
+
+_vsix_in_container:
+	$(MAKE) $(BIN) _runtime _runtime_wasm
+	$(MAKE) _vsix_bundle
+	xvfb-run -a $(MAKE) _test_vscode_extension

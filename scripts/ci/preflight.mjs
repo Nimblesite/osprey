@@ -219,8 +219,9 @@ function checkStatus(step, env, log) {
   }
 }
 
-/** A Linux host with no screen runs a check that opens windows under Xvfb, as CI does. */
+/** A check that opens windows: under Xvfb on a Linux host with no screen, as in CI; in the headless container on a Mac. */
 export function displayed(step, [shell, args], host = HOST, screen = process.env.DISPLAY) {
+  if (step.display && host === 'macos') return ['make', ['vsix-headless']]
   return step.display && host === 'linux' && !screen ? ['xvfb-run', ['-a', shell, ...args]] : [shell, args]
 }
 
