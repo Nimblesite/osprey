@@ -108,10 +108,15 @@ module Protocol
         expect (askPy (where, ["# " + text], "150"), acceptedAs ("python", source (pythonLines ("# osprey: types=hm", ["# " + text], "150")), []))
         expect (askOsp (where, ["// " + text], "150"), acceptedAs ("default", source (defaultLines (erasedMarker, ["// " + text], "150")), []))
 
-    askFlavor (where, file, flavor, text) = askText (where, encoded (requestAs (where, file, flavor, text, astIn (where, file, text), [])))
-    askPy (where, bound, argument) = askFlavor (where, "rate.py", "python", source (pythonLines (pythonMarker (), bound, argument)))
-    askTs (where, bound, argument) = askFlavor (where, "rate.ts", "typescript", source (scriptLines (boundedMarker, bound, argument)))
-    askOsp (where, bound, argument) = askFlavor (where, "rate.osp", "default", source (defaultLines (boundedMarker, bound, argument)))
+    askPy (where, bound, argument) =
+        text = source (pythonLines (pythonMarker (), bound, argument))
+        askText (where, encoded (requestAs (where, "rate.py", "python", text, astIn (where, "rate.py", text), [])))
+    askTs (where, bound, argument) =
+        text = source (scriptLines (boundedMarker, bound, argument))
+        askText (where, encoded (requestAs (where, "rate.ts", "typescript", text, astIn (where, "rate.ts", text), [])))
+    askOsp (where, bound, argument) =
+        text = source (defaultLines (boundedMarker, bound, argument))
+        askText (where, encoded (requestAs (where, "rate.osp", "default", text, astIn (where, "rate.osp", text), [])))
     mlBoundSource line = source (boundedHeader + ["    " + line, scaleExport ()])
     contractIn (line, column, message) = Expected(code = "contract", line = line, column = column, message = message)
 
