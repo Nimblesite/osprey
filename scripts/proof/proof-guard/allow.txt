@@ -1,5 +1,4 @@
 # The website.
-src/toolchain/website/src/index.html | 1 lines | the language has a proof kernel and a Proof Workbench, which the page shows; it claims no proof of shipped code
 src/toolchain/website/src/docs/index.md | [Formal verification](/docs/proofs/formal-verification/) | a link to the page of that name
 src/toolchain/website/src/docs/for-ai.md | [Formal verification](/docs/proofs/formal-verification/) | a link to the page of that name
 src/toolchain/website/src/docs/guarantees.md | 9 lines | compares kinds of checks and says what is not proved or only planned
