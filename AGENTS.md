@@ -12,7 +12,7 @@ One rule per line. ❌ = never, do not. 🗑 = delete. → = then, leads to. Oth
 🔍 No behaviour keyed on a name, a literal or a test's input to make a check pass ([NO-NAME-SEARCH-OVERFIT]). `make _test_kernel_guards` holds the proof kernel to it, and each change to an attack test  
 🗑 on sight: code that judges source by its text (`contains(`, `strcmp(`, `is_ascii_uppercase`, `.len() ==`, `todo!(`), such as a search for calls by name, and rules, axioms or denylists shaped to the corpus  
 ⏳ Run tests and checks after large batches of work, not small changes  
-❌ Open VSIX or browser test windows on the screen where the user is typing
+❌ Open VSIX or browser test windows on the screen where the user is typing: `make vsix-headless`
 
 ## ♻ Code
 
