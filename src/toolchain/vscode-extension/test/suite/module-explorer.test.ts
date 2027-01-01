@@ -570,8 +570,19 @@ suite("Module Explorer [EDITOR-MODULE-EXPLORER]", () => {
     fs.writeFileSync(path.join(asked, "osprey.toml"), manifest('"@org/a" = { epoch = 1, min_release = 11 }\n'));
     assert.strictEqual(rows(NO_LOCK(["@org/a"]))[1]?.description, "epoch 1, release 11 or later · direct · not locked", "an edited constraint shows on the next read");
     assert.strictEqual(rows(NO_LOCK(["@org/unlisted"]))[1]?.description, "not locked · direct", "a dependency the manifest does not list keeps the bare row");
+
+    // The compiler reads a dependency from a folder, the client leaves it out, and the view still shows it (#1051).
+    fs.writeFileSync(path.join(asked, "osprey.toml"), manifest('"@org/a" = { epoch = 1 }\n"@org/near" = { path = "../near" }\n'));
+    const [nearLock, , near, more] = rows(NO_LOCK(["@org/a"]));
+    assert.deepStrictEqual([nearLock?.label, near?.label, more], ["No lock file", "@org/near", undefined]);
+    assert.deepStrictEqual([near?.description, near?.tooltip, near?.icon], ["folder ../near · direct", "Direct dependency\nRead from the folder ../near", "package"]);
+    assert.strictEqual(near?.packageKey, undefined, "it has no registry page or release to act on");
+    assert.deepStrictEqual(labels(rows(NO_LOCK([]))), ["@org/near"], "a folder dependency alone is not \"No dependencies\", and has nothing to lock");
+    const [fault] = present(projectChildren(ownerAt, source, { error: "line 6 is wrong", line: 6 })[0], "the Dependencies group").children ?? [];
+    assert.deepStrictEqual(fault?.location, { file: path.join(asked, "osprey.toml"), line: 6, column: 0 }, "the row opens the line at fault (#1051)");
     fs.rmSync(asked, { recursive: true, force: true });
     const failed = present(projectChildren(owner, source, { error: "lock.corrupt" })[0], "the Dependencies group").children ?? [];
+    assert.strictEqual(failed[0]?.location, undefined, "a failure naming no line opens nothing");
     assert.deepStrictEqual(labels(failed), ["Dependencies unavailable"]);
     assert.strictEqual(present(failed[0], "the failed row").description, "lock.corrupt");
   });
@@ -596,7 +607,16 @@ suite("Module Explorer [EDITOR-MODULE-EXPLORER]", () => {
     const answering = (status: number, lines: string[]) =>
       clientPackageGraph({ run: async () => ({ status, lines }) as never })("/p");
     assert.deepStrictEqual(await answering(0, [report]), { ok: { direct: [], findings: ["tree.no-lock"], packages: [] } });
-    assert.deepStrictEqual(await answering(1, ["manifest.bad at 1:1"]), { error: "The package client could not read this project (manifest.bad at 1:1)." });
+    assert.deepStrictEqual(await answering(1, ["manifest.bad at 1:1"]), {
+      error: "The package client can't read line 1 of osprey.toml (bad). Select this row to open that line and correct it.", line: 1,
+    });
+    assert.deepStrictEqual(await answering(1, ["manifest.project.source-roots at 17:1"]), {
+      error: "The package client can't read line 17 of osprey.toml (project source roots). Select this row to open that line and correct it.", line: 17,
+    }, "no internal code reaches the row (#1051)");
+    assert.deepStrictEqual(await answering(1, ["manifest.project.missing at 1:1"]), {
+      error: "osprey.toml has no [project] table. Add one with a name and its source_roots.", line: 1,
+    });
+    assert.deepStrictEqual(await answering(1, ["lock.corrupt"]), { error: "The package client could not read this project (lock.corrupt)." });
     assert.deepStrictEqual(await answering(0, ["not json"]), { error: "The package client could not read this project (not json)." });
     assert.deepStrictEqual(await answering(2, []), { error: "The package client could not read this project (status 2)." });
     const thrown = await clientPackageGraph({ run: async () => { throw new Error("spawn failed"); } })("/p");

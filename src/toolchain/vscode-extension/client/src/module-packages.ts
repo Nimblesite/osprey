@@ -1,7 +1,9 @@
 // The Module Explorer's Dependencies rows [EDITOR-MODULE-EXPLORER]: the package client's
 // `tree --graph` answer, parsed and shown as rows under a project.
 import type { Loaded, ModuleNode } from "./module-explorer";
-import type { FrontendRunner } from "./package-commands";
+import { FOLDER_ASKED } from "./module-projects";
+import { MANIFEST_FILE, type FrontendRunner } from "./package-commands";
+import * as path from "path";
 
 const NO_LOCK_CODE = "tree.no-lock";
 
@@ -93,12 +95,29 @@ function packageNode(
     .map((next) => packageNode(self, next, graph, trail)));
 }
 
+/** "Dependencies unavailable", opening the line of `osprey.toml` at fault, when there is one (#1051). */
+function unavailable(self: ModuleNode, error: string, line?: number): ModuleNode {
+  const row = stateNode(self, "unavailable", "Dependencies unavailable", error);
+  const root = self.parent?.projectRoot;
+  return root && line ? { ...row, location: { file: path.join(root, MANIFEST_FILE), line, column: 0 } } : row;
+}
+
+/** The dependencies the compiler reads from a folder, which the package client leaves to it (#1051). */
+function folderNodes(self: ModuleNode, graph: PackageGraph, asked: Readonly<Record<string, string>>): ModuleNode[] {
+  return Object.entries(asked)
+    .filter(([key, text]) => text.startsWith(FOLDER_ASKED) && !graph.direct.includes(key))
+    .map(([key, text]) => ({
+      id: `${self.id}/${key}`, parent: self, label: key, icon: "package", color: "symbolIcon.packageForeground",
+      description: `${text} · direct`, tooltip: `Direct dependency\nRead from the ${text}`,
+    }));
+}
+
 /** A project's Dependencies rows; `asked` is what its manifest asks of each direct dependency (#597). */
 export function dependencyNodes(
   self: ModuleNode, packages: Loaded<PackageGraph>, asked: Readonly<Record<string, string>> = {},
 ): readonly ModuleNode[] {
   if ("error" in packages) {
-    return [stateNode(self, "unavailable", "Dependencies unavailable", packages.error)];
+    return [unavailable(self, packages.error, packages.line)];
   }
   const graph = packages.ok;
   // A missing lock file is a normal state, and with nothing to lock no state at all (#597).
@@ -106,10 +125,25 @@ export function dependencyNodes(
     .map((code) => code === NO_LOCK_CODE
       ? stateNode(self, code, "No lock file", "Versions are unknown until the project is locked.", "info")
       : stateNode(self, code, "Verification finding", code, "warning"));
-  const direct = graph.direct.map((key) => packageNode(self, key, graph, [], Object.prototype.hasOwnProperty.call(asked, key) ? asked[key] : undefined));
+  const direct = [
+    ...graph.direct.map((key) => packageNode(self, key, graph, [], Object.prototype.hasOwnProperty.call(asked, key) ? asked[key] : undefined)),
+    ...folderNodes(self, graph, asked),
+  ];
   return states.length || direct.length
     ? [...states, ...direct]
     : [stateNode(self, "none", "No dependencies", "The package client reports none.", "info")];
+}
+
+const MANIFEST_FAULT = /^manifest\.([\w-]+)(?:\.([\w-]+))? at (\d+):\d+$/;
+const NO_PROJECT = `${MANIFEST_FILE} has no [project] table. Add one with a name and its source_roots.`;
+
+/** The client's reason in words: which part of which line of `osprey.toml` it can't read, and what to do (#1051). */
+function unreadable(reason: string): { readonly error: string; readonly line?: number } {
+  const [, table = "", field, at] = MANIFEST_FAULT.exec(reason) ?? [];
+  if (!at) return { error: `The package client could not read this project (${reason}).` };
+  if (table === "project" && field === "missing") return { error: NO_PROJECT, line: Number(at) };
+  const part = [table, ...(field ? [field] : [])].join(" ").replace(/-/g, " ");
+  return { error: `The package client can't read line ${at} of ${MANIFEST_FILE} (${part}). Select this row to open that line and correct it.`, line: Number(at) };
 }
 
 /** The locked graph with its verification findings, through the package client. */
@@ -120,7 +154,7 @@ export function clientPackageGraph(frontend: FrontendRunner): (root: string) => 
       const line = report.lines.length === 1 ? report.lines[0] : undefined;
       const graph = report.status === 0 && line !== undefined ? parsePackageGraph(line) : undefined;
       const reason = report.lines.join("; ") || `status ${report.status}`;
-      return graph ? { ok: graph } : { error: `The package client could not read this project (${reason}).` };
+      return graph ? { ok: graph } : unreadable(reason);
     } catch (error) {
       return { error: error instanceof Error ? error.message : String(error) };
     }

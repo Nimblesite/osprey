@@ -66,13 +66,16 @@ function logicalLines(text: string): string[] {
 
 const CONSTRAINT_PART = /(\w+)\s*=\s*("[^"]*"|\[[^\]]*\]|[^,}\s]+)/g;
 
+/** What a dependency that the compiler reads from a folder asks for, before the folder. */
+export const FOLDER_ASKED = "folder ";
+
 /** A dependency entry as words: `{ epoch = 1, min_release = 10 }` reads "epoch 1, release 10 or later". */
 function constraintText(value: string): string {
   const parts = [...value.matchAll(CONSTRAINT_PART)].flatMap(([, key = "", raw = ""]) => {
     const text = raw.replace(/^["']|["']$/g, "");
     if (key === "epoch") return [`epoch ${text}`];
     if (key === "min_release") return [text === "0" ? "any release" : `release ${text} or later`];
-    return [];
+    return key === "path" ? [`${FOLDER_ASKED}${text}`] : [];
   });
   return parts.length ? parts.join(", ") : strings(value).join(", ");
 }

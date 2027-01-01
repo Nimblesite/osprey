@@ -188,4 +188,6 @@ When the compiler cannot analyse a project, its row turns red (it stays red coll
 
 Without a lock file, "No lock file" is an info row, and each direct dependency shows what its `osprey.toml` entry asks for (`epoch 1, release 10 or later · direct · not locked`). A locked dependency shows its locked version, and its hover still says what was asked (`Requires epoch 1, release 10 or later`). A project with no dependencies shows `No dependencies` and no lock row.
 
+A dependency that the compiler reads from a folder (`{ path = "../near" }`) shows that folder (`folder ../near · direct`); it has no release, so it has nothing to lock. When the package client can't read `osprey.toml`, `Dependencies unavailable` says in plain words which line and which part is at fault, and selecting it opens that line.
+
 Acceptance requires real editor E2E tests against multi-root projects, cross-flavor modules, local overrides and locked dependencies. Assert source navigation, project-scoped Manage Packages, cancellation, refresh after edits/add/remove, failed analysis, verification findings and keyboard operation. Tests must prove compiler-backed membership rather than a synthetic tree fixture.
