@@ -39,19 +39,26 @@ DYNAMIC_INDEX = -2147483648
 
 
 def nth(names, i) -> Result[str, str]:
+    """Operand, result or successor `i` of an operation."""
     match listGet(names, i):
         case Success(value=name):
             return Success(value=name)
         case Error:
             return Error(message=f"operand {i} is missing")
 
+
 def operand(scope, op, i):
+    """The register number of operand `i`."""
     return andThen(nth(op.operands, i), lambda name: Types.reg(scope, name))
 
+
 def result(scope, op):
+    """The register number of the operation's one result."""
     return andThen(nth(op.results, 0), lambda name: Types.reg(scope, name))
 
+
 def lean_int(value):
+    """An integer as a Lean term; a negative one is parenthesised."""
     return f"({value})" if value < 0 else toString(value)
 
 
@@ -75,19 +82,9 @@ def scalar(attr):
             return False
 
 
-def attr_at(attrs, i):
-    return unwrap_or(listGet(attrs, i), Ir.UnitAttr())
-
-def elem_stored(op):
-    return andThen(Ir.get_attr(op.properties, "elem_type"), Types.stored)
-
-def successor(scope, op, i):
-    return andThen(nth(op.successors, i), lambda name: Types.block(scope, name))
-
-
 def zero(scope: Types.Scope, op: Ir.Operation):
     """`llvm.mlir.zero` of a pointer or an integer: null, or 0."""
-    if scalar(attr_at(op.result_types, 0)):
+    if scalar(unwrap_or(listGet(op.result_types, 0), Ir.UnitAttr())):
         return andThen(result(scope, op), lambda d: Success(value=f".const {d} 0"))
     else:
         return Error(message="a zero of an aggregate type")
@@ -138,10 +135,11 @@ def extractvalue(scope: Types.Scope, op):
     return andThen(position(op, "an extractvalue"), lambda i: andThen(result(scope, op), lambda d: andThen(operand(scope, op, 0), lambda a: Success(value=f".extract {d} {a} {i}"))))
 
 
-def is_int_width(attr, n):
+def is_flag(attr):
+    """Whether `attr` is `i1`."""
     match attr:
         case Ir.IntegerType(width=width):
-            return width == n
+            return width == 1
         case _:
             return False
 
@@ -150,7 +148,7 @@ def flags_from(elements, i):
     """Whether the field at `i` and all after it are flags."""
     match listGet(elements, i):
         case Success(value=field):
-            return is_int_width(field, 1) and flags_from(elements, wrapAdd(i, 1))
+            return is_flag(field) and flags_from(elements, wrapAdd(i, 1))
         case Error:
             return True
 
@@ -159,7 +157,7 @@ def flagged(attr):
     """Whether `attr` is a struct of one word and then flags, which `LlvmSubset.Val.pair` holds."""
     match attr:
         case Ir.LLVMStructType(elements=elements):
-            match attr_at(elements, 0):
+            match unwrap_or(listGet(elements, 0), Ir.UnitAttr()):
                 case Ir.IntegerType(width=width):
                     return width > 1 and len(elements) > 1 and flags_from(elements, 1)
                 case _:
@@ -170,7 +168,7 @@ def flagged(attr):
 
 def undef(scope: Types.Scope, op: Ir.Operation):
     """`llvm.mlir.undef` or `llvm.mlir.poison` of a struct that `insertvalue` fills; no other undefined value has a meaning here."""
-    if flagged(attr_at(op.result_types, 0)):
+    if flagged(unwrap_or(listGet(op.result_types, 0), Ir.UnitAttr())):
         return andThen(result(scope, op), lambda d: Success(value=f".undef {d}"))
     else:
         return Error(message="an undefined value that is not a word and its flags")
@@ -178,7 +176,7 @@ def undef(scope: Types.Scope, op: Ir.Operation):
 
 def insertvalue(scope: Types.Scope, op):
     """`llvm.insertvalue`: one more field of a word and its flags."""
-    if not flagged(attr_at(op.result_types, 0)):
+    if not flagged(unwrap_or(listGet(op.result_types, 0), Ir.UnitAttr())):
         return Error(message="an insertvalue into something that is not a word and its flags")
     else:
         return andThen(position(op, "an insertvalue"), lambda i: andThen(result(scope, op), lambda d: andThen(operand(scope, op, 0), lambda a: andThen(operand(scope, op, 1), lambda v: Success(value=f".insert {d} {a} {v} {i}")))))
@@ -190,7 +188,7 @@ def alloca(scope: Types.Scope, op: Ir.Operation):
     if unwrap_or(count, 0) != 1:
         return Error(message="an alloca whose element count is not the constant 1")
     else:
-        return andThen(result(scope, op), lambda d: andThen(elem_stored(op), lambda elem: Success(value=f".alloca {d} {elem}")))
+        return andThen(result(scope, op), lambda d: andThen(andThen(Ir.get_attr(op.properties, "elem_type"), Types.stored), lambda elem: Success(value=f".alloca {d} {elem}")))
 
 
 def store(scope: Types.Scope, op: Ir.Operation):
@@ -244,7 +242,7 @@ def gep(scope: Types.Scope, op: Ir.Operation):
     """`llvm.getelementptr`: base operand, `elem_type`, `rawConstantIndices`."""
     match Ir.dense_attr(op.properties, "rawConstantIndices"):
         case Success(value=raw):
-            return andThen(Promises.inbounds(op), lambda inside: andThen(result(scope, op), lambda d: andThen(elem_stored(op), lambda elem: andThen(operand(scope, op, 0), lambda base: andThen(indices(scope, op, raw, 0, 1, []), lambda at: Success(value=f"{address(scope, op, inside)(d)} {elem} {base} {at}"))))))
+            return andThen(Promises.inbounds(op), lambda inside: andThen(result(scope, op), lambda d: andThen(andThen(Ir.get_attr(op.properties, "elem_type"), Types.stored), lambda elem: andThen(operand(scope, op, 0), lambda base: andThen(indices(scope, op, raw, 0, 1, []), lambda at: Success(value=f"{address(scope, op, inside)(d)} {elem} {base} {at}"))))))
         case Error:
             return Error(message="a getelementptr without rawConstantIndices")
 
@@ -277,17 +275,20 @@ def icmp(scope, op):
     return cmp_op(scope, op, "icmp", PREDICATES)
 
 
-def f64_only(op: Ir.Operation, name: str, run):
-    if not Floats.is_f64_type(attr_at(op.operand_types, 0)):
-        return Error(message=f"{name} is only supported on f64")
-    else:
-        return run()
-
 def fcmp(scope, op):
-    return f64_only(op, "fcmp", lambda: cmp_op(scope, op, "fcmp", FPREDICATES))
+    """`llvm.fcmp` on `f64` operands with the dialect's predicate number."""
+    if not Floats.is_f64_type(unwrap_or(listGet(op.operand_types, 0), Ir.UnitAttr())):
+        return Error(message="fcmp is only supported on f64")
+    else:
+        return cmp_op(scope, op, "fcmp", FPREDICATES)
 
-def frem(scope: Types.Scope, op):
-    return f64_only(op, "frem", lambda: two(scope, op, lambda d: f".frem {d}"))
+
+def frem(scope: Types.Scope, op: Ir.Operation):
+    """`llvm.frem` on `f64` operands."""
+    if not Floats.is_f64_type(unwrap_or(listGet(op.operand_types, 0), Ir.UnitAttr())):
+        return Error(message="frem is only supported on f64")
+    else:
+        return two(scope, op, lambda d: f".frem {d}")
 
 
 def select(scope: Types.Scope, op: Ir.Operation):
@@ -305,8 +306,18 @@ def callee(scope, name):
 
 
 def is_ptr_type(attr):
+    """Whether `attr` is `!llvm.ptr`."""
     match attr:
         case Ir.LLVMPointerType():
+            return True
+        case _:
+            return False
+
+
+def is_i64_type(attr):
+    """Whether `attr` is `i64`."""
+    match attr:
+        case Ir.IntegerType(width=64):
             return True
         case _:
             return False
@@ -317,7 +328,7 @@ def is_sprintf_i64(op: Ir.Operation):
     if len(op.operands) != 3 or len(op.operand_types) != 3:
         return False
     else:
-        return is_ptr_type(attr_at(op.operand_types, 0)) and is_ptr_type(attr_at(op.operand_types, 1)) and is_int_width(attr_at(op.operand_types, 2), 64)
+        return is_ptr_type(unwrap_or(listGet(op.operand_types, 0), Ir.UnitAttr())) and is_ptr_type(unwrap_or(listGet(op.operand_types, 1), Ir.UnitAttr())) and is_i64_type(unwrap_or(listGet(op.operand_types, 2), Ir.UnitAttr()))
 
 
 def bound(scope, op, i):
@@ -404,16 +415,9 @@ def routedAt(scope, op, names, steps, otherwise, i) -> Result[str, str]:
             return otherwise(scope, op)
 
 
-def bin_op(kind):
-    return lambda s, o: two(s, o, lambda d: f".bin {d} .{kind}")
-
-def ovf_op(kind):
-    return lambda s, o: overflow_op(s, o, kind)
-
-
 def memory(scope, op):
     """An operation that is not a constant, a call or a comparison."""
-    return routed(scope, op, ["llvm.alloca", "llvm.store", "llvm.load", "llvm.getelementptr", "llvm.extractvalue", "llvm.insertvalue", "llvm.mlir.undef", "llvm.mlir.poison", "llvm.intr.sadd.with.overflow", "llvm.intr.ssub.with.overflow", "llvm.intr.smul.with.overflow", "llvm.intr.smax", "llvm.intr.smin", "llvm.intr.umax", "llvm.intr.umin", "llvm.intr.sadd.sat", "llvm.intr.uadd.sat", "llvm.intr.threadlocal.address", "llvm.intr.lifetime.start", "llvm.intr.lifetime.end"], [alloca, store, load, gep, extractvalue, insertvalue, undef, undef, ovf_op("sadd"), ovf_op("ssub"), ovf_op("smul"), bin_op("smax"), bin_op("smin"), bin_op("umax"), bin_op("umin"), bin_op("saddSat"), bin_op("uaddSat"), thread_local, lambda s, o: lifetime(s, o, "true"), lambda s, o: lifetime(s, o, "false")], lambda scope, op: named(scope, op, drop(op.name, 5)))
+    return routed(scope, op, ["llvm.alloca", "llvm.store", "llvm.load", "llvm.getelementptr", "llvm.extractvalue", "llvm.insertvalue", "llvm.mlir.undef", "llvm.mlir.poison", "llvm.intr.sadd.with.overflow", "llvm.intr.ssub.with.overflow", "llvm.intr.smul.with.overflow", "llvm.intr.smax", "llvm.intr.smin", "llvm.intr.umax", "llvm.intr.umin", "llvm.intr.sadd.sat", "llvm.intr.uadd.sat", "llvm.intr.threadlocal.address", "llvm.intr.lifetime.start", "llvm.intr.lifetime.end"], [alloca, store, load, gep, extractvalue, insertvalue, undef, undef, lambda s, o: overflow_op(s, o, "sadd"), lambda s, o: overflow_op(s, o, "ssub"), lambda s, o: overflow_op(s, o, "smul"), lambda s, o: two(s, o, lambda d: f".bin {d} .smax"), lambda s, o: two(s, o, lambda d: f".bin {d} .smin"), lambda s, o: two(s, o, lambda d: f".bin {d} .umax"), lambda s, o: two(s, o, lambda d: f".bin {d} .umin"), lambda s, o: two(s, o, lambda d: f".bin {d} .saddSat"), lambda s, o: two(s, o, lambda d: f".bin {d} .uaddSat"), thread_local, lambda s, o: lifetime(s, o, "true"), lambda s, o: lifetime(s, o, "false")], lambda scope, op: named(scope, op, drop(op.name, 5)))
 
 
 def instr(scope, op) -> Result[str, str]:
@@ -479,7 +483,7 @@ def cond_br(scope, op):
     match Ir.dense_attr(op.properties, "operandSegmentSizes"):
         case Success(value=sizes):
             taken = unwrap_or(listGet(sizes, 1), 0)
-            return andThen(operand(scope, op, 0), lambda c: andThen(successor(scope, op, 0), lambda t: andThen(Types.regs(scope, segment(op.operands, 1, taken)), lambda ta: andThen(successor(scope, op, 1), lambda f: andThen(Types.regs(scope, segment(op.operands, wrapAdd(1, taken), unwrap_or(listGet(sizes, 2), 0))), lambda fa: Success(value=f".condBr {c} {t} {ta} {f} {fa}"))))))
+            return andThen(operand(scope, op, 0), lambda c: andThen(andThen(nth(op.successors, 0), lambda name: Types.block(scope, name)), lambda t: andThen(Types.regs(scope, segment(op.operands, 1, taken)), lambda ta: andThen(andThen(nth(op.successors, 1), lambda name: Types.block(scope, name)), lambda f: andThen(Types.regs(scope, segment(op.operands, wrapAdd(1, taken), unwrap_or(listGet(sizes, 2), 0))), lambda fa: Success(value=f".condBr {c} {t} {ta} {f} {fa}"))))))
         case Error:
             return Error(message="a cond_br without operandSegmentSizes")
 
@@ -489,7 +493,7 @@ def switch_cases(scope, op, values, segs, i, offset, acc):
     match listGet(values, i):
         case Success(value=k):
             count = unwrap_or(listGet(segs, i), 0)
-            return andThen(successor(scope, op, wrapAdd(i, 1)), lambda blk: andThen(Types.regs(scope, segment(op.operands, offset, count)), lambda args: switch_cases(scope, op, values, segs, wrapAdd(i, 1), wrapAdd(offset, count), listAppend(acc, f"({lean_int(k)}, {blk}, {args})"))))
+            return andThen(andThen(nth(op.successors, wrapAdd(i, 1)), lambda name: Types.block(scope, name)), lambda blk: andThen(Types.regs(scope, segment(op.operands, offset, count)), lambda args: switch_cases(scope, op, values, segs, wrapAdd(i, 1), wrapAdd(offset, count), listAppend(acc, f"({lean_int(k)}, {blk}, {args})"))))
         case Error:
             return Success(value="[" + join(acc, ", ") + "]")
 
@@ -501,7 +505,7 @@ def switch_term(scope, op):
             sizes = unwrap_or(Ir.dense_attr(op.properties, "operandSegmentSizes"), [1, 0, 0])
             segs = unwrap_or(Ir.dense_attr(op.properties, "case_operand_segments"), [])
             def_count = unwrap_or(listGet(sizes, 1), 0)
-            return andThen(operand(scope, op, 0), lambda v: andThen(successor(scope, op, 0), lambda dt: andThen(Types.regs(scope, segment(op.operands, 1, def_count)), lambda da: andThen(switch_cases(scope, op, values, segs, 0, wrapAdd(1, def_count), []), lambda cs: Success(value=f".switch {v} {dt} {da} {cs}")))))
+            return andThen(operand(scope, op, 0), lambda v: andThen(andThen(nth(op.successors, 0), lambda name: Types.block(scope, name)), lambda dt: andThen(Types.regs(scope, segment(op.operands, 1, def_count)), lambda da: andThen(switch_cases(scope, op, values, segs, 0, wrapAdd(1, def_count), []), lambda cs: Success(value=f".switch {v} {dt} {da} {cs}")))))
         case Error:
             return Error(message="a switch without case_values")
 
@@ -543,7 +547,7 @@ def term(scope, op) -> Result[str, str]:
     elif op.name == "llvm.return":
         return andThen(operand(scope, op, 0), lambda v: Success(value=f".ret (some {v})"))
     elif op.name == "llvm.br":
-        return andThen(successor(scope, op, 0), lambda t: andThen(Types.regs(scope, op.operands), lambda args: Success(value=f".br {t} {args}")))
+        return andThen(andThen(nth(op.successors, 0), lambda name: Types.block(scope, name)), lambda t: andThen(Types.regs(scope, op.operands), lambda args: Success(value=f".br {t} {args}")))
     elif op.name == "llvm.cond_br":
         return cond_br(scope, op)
     elif op.name == "llvm.switch":
