@@ -5,7 +5,7 @@ This is the order in which Osprey's open plans and issues get worked. [`/choose-
 Delete plans after you have proven they are complete
 Update this doc every time the set of plans changes
 
-Snapshot: 2027-01-01, v0.52.2, 260 open issues. Recount with `grep -c '^\s*- \[ \]' docs/plans/*/*.md` and `gh issue list --state open`.
+Snapshot: 2027-01-01, v0.52.2, 261 open issues. Recount with `grep -c '^\s*- \[ \]' docs/plans/*/*.md` and `gh issue list --state open`.
 
 ## Rules
 
@@ -34,13 +34,14 @@ Take the first open one before anything in the table below. Each was run on 29 r
 
 **Open.** No release has got these right.
 
-1. [#973](https://github.com/Nimblesite/osprey/issues/973) Dart flavor: `--check` on Flutter's own test suites takes minutes because collection-alias analysis repeats work.
-2. [#926](https://github.com/Nimblesite/osprey/issues/926) bytes piped to standard input cannot be read.
-3. [#930](https://github.com/Nimblesite/osprey/issues/930) a match arm that can never run is accepted when the match is flat, such as a second `true`. No value is lost.
-4. [#936](https://github.com/Nimblesite/osprey/issues/936) a function with hundreds of statements, or a match with hundreds of arms, takes minutes to compile. Under ARC it also keeps every temporary until it ends.
-5. [#1029](https://github.com/Nimblesite/osprey/issues/1029) Python: a group in a `case` pattern, such as `case (1 | -2):`, is refused.
-6. [#1032](https://github.com/Nimblesite/osprey/issues/1032) a test whose body ends in an error passes without checking anything.
-7. [#1036](https://github.com/Nimblesite/osprey/issues/1036) Perception's canaries are off until its `main` names a type discipline in 87 modules.
+1. [#1051](https://github.com/Nimblesite/osprey/issues/1051) the Modules view says "Dependencies unavailable": `osprey-pkg` rejects project files that the compiler accepts, 28 of the 98 in this repository.
+2. [#973](https://github.com/Nimblesite/osprey/issues/973) Dart flavor: `--check` on Flutter's own test suites takes minutes because collection-alias analysis repeats work.
+3. [#926](https://github.com/Nimblesite/osprey/issues/926) bytes piped to standard input cannot be read.
+4. [#930](https://github.com/Nimblesite/osprey/issues/930) a match arm that can never run is accepted when the match is flat, such as a second `true`. No value is lost.
+5. [#936](https://github.com/Nimblesite/osprey/issues/936) a function with hundreds of statements, or a match with hundreds of arms, takes minutes to compile. Under ARC it also keeps every temporary until it ends.
+6. [#1029](https://github.com/Nimblesite/osprey/issues/1029) Python: a group in a `case` pattern, such as `case (1 | -2):`, is refused.
+7. [#1032](https://github.com/Nimblesite/osprey/issues/1032) a test whose body ends in an error passes without checking anything.
+8. [#1036](https://github.com/Nimblesite/osprey/issues/1036) Perception's canaries are off until its `main` names a type discipline in 87 modules.
 
 **Fixed in v0.52.1, one criterion left.** The items in the plans say which.
 
@@ -127,7 +128,7 @@ Then, in this order:
 - [#344](https://github.com/Nimblesite/osprey/issues/344) (showstopper): native editor focus on macOS.
 - Critical, reported on 0.43.0: [#601](https://github.com/Nimblesite/osprey/issues/601) package manager button always fails (waits for #561); [#600](https://github.com/Nimblesite/osprey/issues/600) declaration hover without whole-project wait; [#598](https://github.com/Nimblesite/osprey/issues/598) unknown `osprey.toml` keys; [#611](https://github.com/Nimblesite/osprey/issues/611) `osprey test` and `build` run silently; [#607](https://github.com/Nimblesite/osprey/issues/607) remaining ML wrong-indent format cases; [#604](https://github.com/Nimblesite/osprey/issues/604) remaining guarantee hover cases.
 - [#385](https://github.com/Nimblesite/osprey/issues/385) → [#445](https://github.com/Nimblesite/osprey/issues/445), [#497](https://github.com/Nimblesite/osprey/issues/497): Modules view. [#384](https://github.com/Nimblesite/osprey/issues/384), [#587](https://github.com/Nimblesite/osprey/issues/587). [#615](https://github.com/Nimblesite/osprey/issues/615): the language server and the bounded suite clash over checker builds.
-- [Package registry selection](tooling/package-registry-selection.md): [#479](https://github.com/Nimblesite/osprey/issues/479).
+- [Package registry selection](tooling/package-registry-selection.md): [#479](https://github.com/Nimblesite/osprey/issues/479), [#1051](https://github.com/Nimblesite/osprey/issues/1051).
 - [Deezl's languages](tooling/deezl-languages.md), low priority: [#999](https://github.com/Nimblesite/osprey/issues/999), [#1000](https://github.com/Nimblesite/osprey/issues/1000), [#1001](https://github.com/Nimblesite/osprey/issues/1001), [#1002](https://github.com/Nimblesite/osprey/issues/1002).
 - [Checked examples and tutorials](tooling/checked-examples-and-video-tutorials.md): [#159](https://github.com/Nimblesite/osprey/issues/159). [#429](https://github.com/Nimblesite/osprey/issues/429) is Native's workbench.
 
