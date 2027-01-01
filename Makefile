@@ -187,16 +187,15 @@ media:
 ##                  in FERROUI_BROWSER_HOME. Writes src/osprey/examples/wasm/build/ferroui/ and the ABI table beside it.
 ferroui-browser: _ferroui-browser
 
-## website: Build the website's pages and serve it at http://localhost:8080 replacing one already running (WEBSITE_PORT=<n> to change; Ctrl-C stops it).
+## website: Clean, build the website's pages and serve them at http://localhost:8080 replacing one already running (WEBSITE_PORT=<n> to change; Ctrl-C stops it).
 ##          Compiles the playground's files only when one is missing; refresh them with `make -C src/toolchain/website wasm-site`.
 WEBSITE_PORT ?= 8080
-WEBSITE_WASM = $(addprefix src/osprey/examples/wasm/build/,osprey-browser.wasm osprey_runtime_wasm_arc.wasm ferroui/ferroui-loader.js \
-  ferroui-abi.json ferroui-counter.json flutter-counter.json orrery.json studio.osp.wasm studio.ospml.wasm)
+WEBSITE_WASM = $(addprefix src/osprey/examples/wasm/build/,osprey-browser.wasm osprey_runtime_wasm_arc.wasm studio.osp.wasm studio.ospml.wasm)
 .PHONY: website
 website: media $(WEBSITE_NODE_DEPS)
 	@pkill -f 'tests/serve[.]cjs $(WEBSITE_PORT)$$' || true
 	@for file in $(WEBSITE_WASM); do test -s $$file || { echo "==> $$file is missing: building the playground"; exec $(MAKE) -C src/toolchain/website wasm-site; }; done
-	cd src/toolchain/website && npm run build && node tests/serve.cjs $(WEBSITE_PORT)
+	cd src/toolchain/website && npm run clean && npm run build && node tests/serve.cjs $(WEBSITE_PORT)
 
 ## clean: Remove all build artifacts
 clean:
