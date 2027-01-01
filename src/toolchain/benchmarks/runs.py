@@ -1,6 +1,6 @@
 """One file per benchmark run, `results/runs/<date>-<cpu>.json`, never overwritten: the
 machine, every tool's version, how it was timed and each figure it measured. The
-website's /benchmarks page lets a reader switch between them."""
+website's /benchmarks page joins the runs of one machine and lets a reader switch machines."""
 import json
 import re
 from itertools import chain, count
@@ -42,9 +42,9 @@ def present_langs(data: Data) -> list[str]:
     return [l for l in ORDER if l in seen]
 
 
-def waiting_langs(runs: dict[str, dict]) -> list[str]:
-    """Languages with programs here that no run has measured yet. Each gets an empty column until one does."""
-    measured = {lang for run in runs.values() for lang in present_langs(run["cases"])}
+def waiting_langs(machines: dict[str, dict]) -> list[str]:
+    """Languages with programs here that no machine has measured yet. Each gets an empty column until one does."""
+    measured = {lang for machine in machines.values() for lang in machine["columns"]}
     return [l for l in ("blood", "rattle") if l not in measured]
 
 
@@ -67,6 +67,34 @@ def save_run(folder: Path, name: str, record: dict) -> Path:
     folder.mkdir(parents=True, exist_ok=True)
     atomic_write(path, json.dumps(record, indent=2, allow_nan=False, ensure_ascii=False) + "\n")
     return path
+
+
+def column_runs(runs: list[dict]) -> dict[str, dict]:
+    """For each language, the newest of `runs` (newest first) that measured it. A run of a few programs
+    does not replace one of twice as many, so a column always has one run and one version."""
+    sizes = [{l: sum(l in case for case in run["cases"].values()) for l in present_langs(run["cases"])} for run in runs]
+    return {l: next(run for run, size in zip(runs, sizes) if size.get(l, 0) * 2 >= max(s.get(l, 0) for s in sizes))
+            for l in ORDER if any(l in size for size in sizes)}
+
+
+def machine_of(runs: list[dict]) -> dict:
+    """One machine's figures: every language from its own run, and the runs they came from, newest first."""
+    columns = column_runs(runs)
+    cases: Data = {}
+    for lang, run in columns.items():
+        for name, cells in run["cases"].items():
+            if lang in cells:
+                cases.setdefault(name, {})[lang] = cells[lang]
+    return {"cpu": runs[0]["cpu"], "cases": cases, "columns": columns,
+            "runs": [run for run in runs if any(run is used for used in columns.values())]}
+
+
+def by_machine(runs: dict[str, dict]) -> dict[str, dict]:
+    """`runs` (newest first) joined by CPU. Languages compare when their machine and conditions match, whatever
+    the day, so a run on a machine that was busy with other work is left out. [BENCH-BY-MACHINE]"""
+    quiet = [run for run in runs.values() if not run.get("busy")]
+    return {slug(cpu): machine_of([run for run in quiet if run["cpu"] == cpu])
+            for cpu in dict.fromkeys(run["cpu"] for run in quiet)}
 
 
 def read_runs(folder: Path) -> dict[str, dict]:

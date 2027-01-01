@@ -76,10 +76,11 @@ raw hyperfine exports (`hf/`) are gitignored, and binaries are built in a tempor
 
 The report is the website's [`/benchmarks`](../website/src/benchmarks.md) page; there is
 no second copy. [`report.py`](report.py) generates it from `runs/` into
-`src/toolchain/website/src/_includes/benchmarks-tables.html` (committed), and a menu there switches
-between runs. Every bench run on any machine adds its file and refreshes the page; commit both. Every
+`src/toolchain/website/src/_includes/benchmarks-tables.html` (committed), and a menu there switches between
+machines ([BENCH-BY-MACHINE]). Every bench run adds its file and refreshes the page; commit both. Every
 table names its CPU, OS, Osprey commit and language versions, and a run that does not record them
-all stays off the page. Languages are compared inside one run only. `make -C src/toolchain/benchmarks bench-page`
+all stays off the page. Languages are compared on one machine only, each from
+its latest full run there, whatever the day. A run with `"busy": true` is left out: other work ran on the machine. `make -C src/toolchain/benchmarks bench-page`
 rebuilds the page without timing anything.
 
 ## The benchmarks (24)
@@ -173,7 +174,7 @@ The two sorts build every partition and merged run as a new persistent list, so 
 7. **Every release measures itself ([BENCH-RELEASE]).**
    Once the release is out, [`release-benchmarks.yml`](../../../.github/workflows/release-benchmarks.yml) times every column on one x86-64 GitHub machine that
    does nothing else, with the compiler that was just released. The run becomes a file of the GitHub Release,
-   `benchmarks-<date>-<cpu>.json`, and the website's build adds every such file to the menu of runs. GitHub picks the
+   `benchmarks-<date>-<cpu>.json`, and the website's build adds every such file to its machine's figures. GitHub picks the
    machine, so its CPU can be Intel or AMD: the run names it. A pull request that touches the benchmarks builds the
    other languages' programs and checks their answers, untimed.
 

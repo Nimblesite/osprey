@@ -11,8 +11,8 @@ import sys
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from page import fmt_time, page_fragment, ratios, summary, value_table, wins
-from report import bake, load, render, update_readme
-from runs import present_langs, read_runs, save_run, unlabelled
+from report import bake, load, render, update_readme, was_busy
+from runs import by_machine, machine_of, present_langs, read_runs, save_run, unlabelled
 
 
 # One recorded hyperfine timing: mean, spread and range, in seconds.
@@ -50,12 +50,12 @@ class HeadlineTests(unittest.TestCase):
 
     def test_star_marks_each_osprey_win_and_the_summary_names_them(self) -> None:
         data = self.data()
-        langs, cases = present_langs(data), sorted(data)
-        table = value_table(data, langs, cases, "mean", fmt_time, "", RUN)
+        langs, cases, machine = present_langs(data), sorted(data), machine_of([{**RUN, "cases": data}])
+        table = value_table(data, langs, cases, "mean", fmt_time, "", machine)
         self.assertEqual(table.count("★"), 3)
         self.assertEqual(table.count('class="num best"'), 2)
         native = [l for l in langs if l != "osprey-wasm"]
-        text = summary(data, native, cases, RUN)
+        text = summary(data, native, cases, machine)
         self.assertNotIn("bench-card", text)
         self.assertIn("is-compact", text, "the relative table sizes to its content")
         for header in ("Compared with", "Osprey (ARC)", "Osprey (GC)", "Programs"):
@@ -73,9 +73,9 @@ class HeadlineTests(unittest.TestCase):
         return {**RUN, "cases": cases, **changes}
 
     @staticmethod
-    def part(page: str, tab: str, run: str) -> str:
-        """What one run shows under one tab."""
-        return page.split(f'<div id="panel-{tab}"')[1].split(f'<div data-run="{run}"')[1].split("<div data-run=")[0].split('<div id="panel-')[0]
+    def part(page: str, tab: str, machine: str = "test-cpu-1-4-cores") -> str:
+        """What one machine shows under one tab."""
+        return page.split(f'<div id="panel-{tab}"')[1].split(f'<div data-machine="{machine}"')[1].split("<div data-machine=")[0].split('<div id="panel-')[0]
 
     def test_every_table_names_its_cpu_os_commit_date_and_language_versions(self) -> None:
         page = page_fragment({"r1": self.one_run()})
@@ -83,7 +83,7 @@ class HeadlineTests(unittest.TestCase):
         self.assertEqual(len(tables) - 1, 5, "compare, time, memory, then two for WebAssembly")
         for before, table in zip(tables, tables[1:]):
             label = before[before.rindex('<p class="bench-caption">'):]
-            for fact in ("<b>CPU</b> Test CPU &lt;1&gt;, 4 cores", "<b>OS</b> Ubuntu 24.04", "<b>Run</b> 2026-12-26",
+            for fact in ("<b>CPU</b> Test CPU &lt;1&gt;, 4 cores", "<b>OS</b> Ubuntu 24.04", "<b>Measured</b> 2026-12-26<",
                          '<b>Osprey commit</b> <a href="https://github.com/Nimblesite/osprey/commit/0123abc">0123abc</a>, built with Clang 18.1.3'):
                 self.assertIn(fact, label)
             self.assertIn('<span class="sd">0123abc</span></th>', table)
@@ -93,7 +93,7 @@ class HeadlineTests(unittest.TestCase):
 
     def test_other_languages_sit_beside_osprey_arc_and_wasm_has_its_own_tab(self) -> None:
         page = page_fragment({"r1": self.one_run()})
-        time, wasm = self.part(page, "time", "r1"), self.part(page, "wasm", "r1")
+        time, wasm = self.part(page, "time"), self.part(page, "wasm")
         heads = re.findall(r"<th[^>]*>([^<]+)", time.split("</thead>")[0])
         self.assertEqual(heads, ["Program", "Osprey (ARC)", "Rust", "Blood", "Rattle", "Osprey (GC)"])
         self.assertNotIn("Osprey (wasm)<", time)
@@ -101,31 +101,58 @@ class HeadlineTests(unittest.TestCase):
         self.assertIn('class="num best"', time.split("<td>wasm_only</td>")[1].split("</tr>")[0])
         self.assertIn('<details class="prose-more"><summary>How this was measured</summary>', page, "closed until opened")
 
-    def test_a_reader_switches_between_runs_and_no_run_shows_another_ones_figures(self) -> None:
-        codon = {"date": "2026-11-05", "cpu": "Apple M4 Max", "os": "macOS 26.7.1", "note": "load average 15 to 22",
-                 "tools": {"Codon": "0.20.6"}, "cases": {"fib": {"codon": self.cell(0.777)}}}
-        newer = self.one_run(date="2026-12-27", cases={"fib": {"osprey-arc": self.cell(0.5)}}, unpublished=True)
-        page = page_fragment({"newer": newer, "full": self.one_run(), "codon": codon})
+    def codon_run(self, **changes: object) -> dict:
+        return {"date": "2026-11-05", "cpu": "Apple M4 Max", "os": "macOS 26.7.1", "note": "Built with -release", "runs": "30",
+                "tools": {"Codon": "0.20.6"}, "cases": {"fib": {"codon": self.cell(0.777)}}, **changes}
+
+    def test_a_reader_switches_between_machines_and_neither_shows_the_others_figures(self) -> None:
+        page = page_fragment({"codon": self.codon_run(date="2026-12-28"), "full": self.one_run()})
         menu = page.split("</select>")[0]
-        self.assertEqual(re.findall(r'<option value="(\w+)"( selected)?>', menu), [("newer", ""), ("full", " selected"), ("codon", "")],
-                         "the newest run that compares languages comes first")
-        self.assertIn("Test CPU &lt;1&gt;, 2026-12-26: Osprey and Rust, 5 programs</option>", menu)
-        self.assertIn("Apple M4 Max, 2026-11-05: Codon, 1 program</option>", menu)
+        self.assertEqual(re.findall(r'<option value="([\w-]+)"( selected)?>', menu), [("apple-m4-max", ""), ("test-cpu-1-4-cores", " selected")],
+                         "the machine that compares languages shows first")
+        self.assertIn("Test CPU &lt;1&gt;, 4 cores: Osprey and Rust, 5 programs</option>", menu)
+        self.assertIn("Apple M4 Max: Codon, 1 program</option>", menu)
         for tab in ("compare", "time", "memory", "wasm"):
-            for run, cpu in (("newer", "Test CPU"), ("full", "Test CPU"), ("codon", "Apple M4 Max")):
-                part = self.part(page, tab, run)
-                self.assertEqual(part.startswith(" hidden>"), run != "full", "one run shows at a time")
+            for machine, cpu in (("test-cpu-1-4-cores", "Test CPU"), ("apple-m4-max", "Apple M4 Max")):
+                part = self.part(page, tab, machine)
+                self.assertEqual(part.startswith(" hidden>"), machine == "apple-m4-max", "one machine shows at a time")
                 self.assertIn(f"<b>CPU</b> {cpu}", part)
-        time = self.part(page, "time", "codon")
-        self.assertIn("777.0", time)
+                self.assertEqual("777.0" in part, (tab, machine) == ("time", "apple-m4-max"))
+        time = self.part(page, "time", "apple-m4-max")
         self.assertEqual(re.findall(r"<th[^>]*>([^<]+)", time), ["Program", "Codon"])
-        self.assertIn("<b>Osprey</b> not in this run", time)
+        self.assertIn("<b>Osprey</b> not measured here", time)
         self.assertNotIn("best", time, "a language alone wins nothing")
-        self.assertIn("measured no Osprey, so there is nothing to compare", self.part(page, "compare", "codon"))
-        self.assertIn("measured only Osprey, so there is nothing to compare", self.part(page, "compare", "newer"))
-        self.assertIn("0123abc (not in the public repository)", self.part(page, "time", "newer"))
-        self.assertIn("no WebAssembly figures", self.part(page, "wasm", "codon"))
-        self.assertIn('<p data-run="codon" hidden>In this run, each program ran at least 10 times on the clock. load average 15 to 22', page)
+        self.assertIn("measured no Osprey, so there is nothing to compare", self.part(page, "compare", "apple-m4-max"))
+        self.assertIn("no WebAssembly figures", self.part(page, "wasm", "apple-m4-max"))
+        self.assertIn('<p data-machine="apple-m4-max" hidden>On 2026-12-28, each program ran 30 times on the clock. Built with -release', page)
+        alone = page_fragment({"r": self.one_run(cases={"fib": {"osprey-arc": self.cell(0.5)}}, unpublished=True)})
+        self.assertIn("measured only Osprey, so there is nothing to compare", self.part(alone, "compare"))
+        self.assertIn("0123abc (not in the public repository)", self.part(alone, "time"))
+
+    def test_runs_of_one_machine_compare_whatever_their_day_and_each_column_names_its_own(self) -> None:
+        osprey = self.codon_run(date="2026-12-11", os="macOS 27.0", tools={"Osprey": "0123abc", "Clang": "23.1.7"},
+                                cases={"fib": {"osprey-arc": self.cell(0.5)}})
+        page = page_fragment({"osprey": osprey, "codon": self.codon_run()})
+        self.assertEqual(page.count("<option"), 1, "one machine, however many days")
+        time = self.part(page, "time", "apple-m4-max")
+        self.assertIn('title="Measured 2026-12-11 on macOS 27.0">Osprey (ARC)<span class="sd">0123abc</span>', time)
+        self.assertIn('title="Measured 2026-11-05 on macOS 26.7.1">Codon<span class="sd">0.20.6</span>', time)
+        self.assertIn("<b>OS</b> macOS 27.0, macOS 26.7.1", time)
+        self.assertIn("<b>Measured</b> 2026-11-05 to 2026-12-11", time)
+        self.assertIn('<td class="num col-osprey">0.64×</td><td class="num">1</td>', self.part(page, "compare", "apple-m4-max"))
+        for day in ("2026-12-11", "2026-11-05"):
+            self.assertIn(f'<p data-machine="apple-m4-max">On {day}, each program', page)
+
+    def test_a_column_is_its_latest_full_run_and_never_mixes_versions(self) -> None:
+        def codon(date: str, version: str, mean: float, count: int, **extra: object) -> dict:
+            return self.codon_run(date=date, tools={"Codon": version}, cases={f"p{n}": {"codon": self.cell(mean)} for n in range(count)}, **extra)
+        partial, newer, older = codon("2026-12-03", "3", 0.3, 1), codon("2026-12-02", "2", 0.2, 2), codon("2026-12-01", "1", 0.1, 4)
+        busy = codon("2026-12-04", "4", 0.4, 4, busy=True)
+        (machine,) = by_machine({"b": busy, "p": partial, "n": newer, "o": older}).values()
+        self.assertIs(machine["columns"]["codon"], newer, "half the programs is enough, a quarter is not")
+        self.assertEqual({n: c["codon"]["mean"] for n, c in machine["cases"].items()}, {"p0": 0.2, "p1": 0.2})
+        self.assertEqual(machine["runs"], [newer], "a run that gives no column is not listed")
+        self.assertEqual(by_machine({"b": busy}), {}, "a busy machine's times compare with nothing")
 
     def test_a_language_no_run_measured_has_an_empty_column_until_one_does(self) -> None:
         run = self.one_run()
@@ -159,6 +186,8 @@ class HeadlineTests(unittest.TestCase):
             save_run(runs, "2026-01-01 No CPU", self.one_run(cpu="unknown"))
             self.assertIsNone(bake(runs))
             self.assertEqual(list(includes.iterdir()), [])
+            save_run(runs, "2026-01-01 Busy CPU", self.one_run(busy=True))
+            self.assertIsNone(bake(runs), "nothing quiet to show")
             save_run(runs, "2026-01-02 Good CPU", self.one_run())
             page = bake(runs)
             self.assertEqual([p.name for p in includes.iterdir()], ["benchmarks-tables.html"])
@@ -185,7 +214,8 @@ class HeadlineTests(unittest.TestCase):
     def test_time_cells_show_the_mean_its_deviation_and_a_tooltip_of_every_statistic(self) -> None:
         cell = {"status": "ok", "rss": 10, "mean": 0.1223, "stddev": 0.0012, "min": 0.12,
                 "max": 0.13, "median": 0.1219, "run": "2026-11-06 · Apple M4 Max"}
-        table = value_table({"fib": {"osprey-arc": cell, "rust": self.cell(1.0)}}, ["osprey-arc", "rust"], ["fib"], "mean", fmt_time, "", RUN)
+        data = {"fib": {"osprey-arc": cell, "rust": self.cell(1.0)}}
+        table = value_table(data, ["osprey-arc", "rust"], ["fib"], "mean", fmt_time, "", machine_of([{**RUN, "cases": data}]))
         self.assertIn('122.3&nbsp;ms ★<span class="sd">±1.2</span>', table, "the star stays beside its time")
         for fact in ("mean 122.3 ms", "median 121.9 ms", "standard deviation 1.2 ms",
                      "min 120.0 ms", "max 130.0 ms", "2026-11-06 · Apple M4 Max"):
@@ -226,6 +256,12 @@ class RunProvenanceTests(unittest.TestCase):
             self.assertEqual((record["runs"], record["warmup"], record["load"]), ("30", "3", "0.1 0.2 0.3"))
             self.assertEqual(set(published["runs"]), {old["run"], fresh["run"]}, "unreferenced runs are pruned")
             self.assertFalse((out / "results.html").exists())
+
+    def test_a_run_beside_other_work_is_marked_busy(self) -> None:
+        for load_average, quiet, busy in (("1.99 9 9", "0", False), ("2.00, 0.1, 0.1", "0", True), ("15,20 1 1", "", True),
+                                          ("15.2 1 1", "1", False), ("", "0", False)):
+            with patch.dict(os.environ, {"BENCH_LOAD": load_average, "BENCH_QUIET": quiet}):
+                self.assertEqual(was_busy(), busy, (load_average, quiet))
 
     def test_a_retimed_cell_drops_a_median_its_new_export_lacks(self) -> None:
         with tempfile.TemporaryDirectory() as directory:

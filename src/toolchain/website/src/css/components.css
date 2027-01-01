@@ -260,9 +260,9 @@
 .bench-caption span { display: inline-block; margin-right: var(--space-4); }
 .bench-caption b { color: var(--on-surface); font-weight: 600; }
 /* Safari counts the menu's hidden text as page width unless its row clips it. */
-.bench-run { overflow: clip; overflow-clip-margin: 6px; display: flex; align-items: center; gap: var(--space-3); }
-.bench-run label { font-weight: 600; color: var(--on-surface); }
-.bench-run select { flex: 1; min-width: 0; min-height: 44px; padding-inline: var(--space-3); font: inherit; font-size: 1rem; color: var(--on-surface); background: var(--surface-high); border: 1px solid var(--outline-variant); border-radius: var(--radius); text-overflow: ellipsis; }
+.bench-machine { overflow: clip; overflow-clip-margin: 6px; display: flex; align-items: center; gap: var(--space-3); }
+.bench-machine label { font-weight: 600; color: var(--on-surface); }
+.bench-machine select { flex: 1; min-width: 0; min-height: 44px; padding-inline: var(--space-3); font: inherit; font-size: 1rem; color: var(--on-surface); background: var(--surface-high); border: 1px solid var(--outline-variant); border-radius: var(--radius); text-overflow: ellipsis; }
 .prose-more { border: 1px solid var(--outline-variant); border-radius: var(--radius); padding: var(--space-3) var(--space-4); }
 .prose-more summary { cursor: pointer; font-weight: 600; color: var(--on-surface); }
 /* On a phone, the program and Osprey (ARC) stay put while the other languages scroll beside them. */

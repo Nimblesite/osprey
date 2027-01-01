@@ -1,4 +1,4 @@
-// The benchmarks page: its run menu, its tables at every width, and the guide that quotes its figures.
+// The benchmarks page: its machine menu, its tables at every width, and the guide that quotes its figures.
 const fs = require("node:fs");
 const path = require("node:path");
 const { test, expect } = require("./helpers");
@@ -12,11 +12,24 @@ const RUNS = path.resolve(__dirname, "../../benchmarks/results/runs");
 const benchmarkRuns = Object.fromEntries(fs.readdirSync(RUNS).map((file) => [path.basename(file, ".json"), JSON.parse(fs.readFileSync(path.join(RUNS, file), "utf8"))]));
 const benchmarks = benchmarkRuns["2026-12-26-intel-xeon-processor-2-10ghz-4-cores-virtual-machine"];
 
-// Languages with programs but no run yet: an empty column in each run that compares languages, until a run measures them.
-const measuredIn = (run) => [...new Set(Object.values(run.cases).flatMap((cells) => Object.keys(cells)))];
-const nativeIn = (run) => measuredIn(run).filter((l) => !l.endsWith("wasm"));
-const UNMEASURED = Object.entries({ blood: "Blood", rattle: "Rattle" }).filter(([l]) => !Object.values(benchmarkRuns).some((run) => measuredIn(run).includes(l))).map(([, label]) => label);
-const waitingIn = (run) => (new Set(nativeIn(run).map((l) => l.split("-")[0])).size > 1 ? UNMEASURED : []);
+// [BENCH-BY-MACHINE] Each language's newest quiet run on a CPU, unless a run there measured over twice as many programs.
+const sizeOf = (run, lang) => Object.values(run.cases).filter((cells) => cells[lang]?.status === "ok").length;
+const measuredIn = (run) => [...new Set(Object.values(run.cases).flatMap((cells) => Object.keys(cells)))].filter((l) => sizeOf(run, l));
+const quiet = Object.entries(benchmarkRuns).filter(([, run]) => !run.busy).sort(([a], [b]) => (a < b ? 1 : -1)).map(([, run]) => run);
+const machines = Object.fromEntries([...new Set(quiet.map((run) => run.cpu))].map((cpu) => {
+  const runs = quiet.filter((run) => run.cpu === cpu);
+  const columns = Object.fromEntries([...new Set(runs.flatMap(measuredIn))].map((lang) =>
+    [lang, runs.find((run) => sizeOf(run, lang) * 2 >= Math.max(...runs.map((other) => sizeOf(other, lang))))]));
+  return [cpu, { cpu, columns, runs: runs.filter((run) => Object.values(columns).includes(run)) }];
+}));
+const shownFirst = machines[benchmarks.cpu];
+const figureOn = (machine, program, lang) => machine.columns[lang]?.cases[program]?.[lang];
+const programsOn = (machine) => [...new Set(Object.entries(machine.columns).flatMap(([lang, run]) => Object.keys(run.cases).filter((name) => run.cases[name][lang])))];
+
+// Languages with programs but no run yet: an empty column on each machine that compares languages, until a run measures them.
+const nativeOn = (machine) => Object.keys(machine.columns).filter((l) => !l.endsWith("wasm"));
+const UNMEASURED = Object.entries({ blood: "Blood", rattle: "Rattle" }).filter(([l]) => !Object.values(machines).some((machine) => machine.columns[l])).map(([, label]) => label);
+const waitingOn = (machine) => (new Set(nativeOn(machine).map((l) => l.split("-")[0])).size > 1 ? UNMEASURED : []);
 const NO_FIGURE = "not measured yet";
 
 // A language without a version has no figure either: a dash in every cell, and no programs.
@@ -32,23 +45,32 @@ async function expectNoFigures(table, label) {
 }
 
 // Every benchmark table names the machine, the Osprey commit and each language's version.
-async function expectLabelledTables(panel, count, run = benchmarks) {
+async function expectLabelledTables(panel, count, machine = shownFirst) {
   await expect(panel).toHaveCount(1);
   await expect(panel.locator("table:visible")).toHaveCount(count);
   const captions = panel.locator(".bench-caption:visible:has(+ .bench)");
   await expect(captions).toHaveCount(count);
   for (const caption of await captions.all()) {
-    for (const fact of [`CPU ${run.cpu}`, `OS ${run.os}`, run.tools.Osprey ? `Osprey commit ${run.tools.Osprey}` : "Osprey not in this run", `Run ${run.date}`]) await expect(caption).toContainText(fact);
-    if (run.tools.Osprey && !run.unpublished) await expect(caption.getByRole("link", { name: run.tools.Osprey })).toHaveAttribute("href", `https://github.com/Nimblesite/osprey/commit/${run.tools.Osprey}`);
+    const ospreys = Object.entries(machine.columns).filter(([l]) => l.startsWith("osprey")).map(([, run]) => run);
+    const days = machine.runs.map((run) => run.date.slice(0, 10)).sort();
+    const measured = days[0] === days.at(-1) ? days[0] : `${days[0]} to ${days.at(-1)}`;
+    for (const fact of [`CPU ${machine.cpu}`, ...machine.runs.map((run) => run.os), `Measured ${measured}`, ...(ospreys.length ? ["Osprey commit"] : ["Osprey not measured here"])]) await expect(caption).toContainText(fact);
+    for (const { tools, unpublished } of ospreys) {
+      await expect(caption).toContainText(tools.Osprey);
+      if (!unpublished) await expect(caption.getByRole("link", { name: tools.Osprey })).toHaveAttribute("href", `https://github.com/Nimblesite/osprey/commit/${tools.Osprey}`);
+    }
   }
   for (const table of await panel.locator("table:visible").all()) {
     const columns = await table.locator("th.num:not(:text-is('Programs'))").allTextContents();
     const rows = await table.locator("tbody td:first-child:has(.sd)").allTextContents();
     expect(columns.length).toBeGreaterThan(0);
-    const names = [...columns, ...rows], waiting = names.some((name) => name.includes("(wasm)")) ? [] : waitingIn(run);
-    expect(names.filter((name) => name.endsWith(NO_FIGURE)), "only languages that no run measured lack a version").toEqual(waiting.map((label) => label + NO_FIGURE));
+    const titles = await table.locator("th.num[title]").evaluateAll((ths) => ths.map((th) => th.title));
+    expect(titles.length, "every measured column names its day").toBe(columns.filter((name) => !name.endsWith(NO_FIGURE)).length);
+    for (const title of titles) expect(machine.runs.map((run) => `Measured ${run.date.slice(0, 10)} on ${run.os}`)).toContain(title);
+    const names = [...columns, ...rows], waiting = names.some((name) => name.includes("(wasm)")) ? [] : waitingOn(machine);
+    expect(names.filter((name) => name.endsWith(NO_FIGURE)), "only languages that no machine measured lack a version").toEqual(waiting.map((label) => label + NO_FIGURE));
     for (const label of waiting) await expectNoFigures(table, label);
-    for (const name of names.filter((one) => !one.endsWith(NO_FIGURE))) expect(Object.values(run.tools).some((version) => name.endsWith(version)), `${name} names its version`).toBe(true);
+    for (const name of names.filter((one) => !one.endsWith(NO_FIGURE))) expect(machine.runs.some((run) => Object.values(run.tools).some((version) => name.endsWith(version))), `${name} names its version`).toBe(true);
   }
 }
 
@@ -115,35 +137,38 @@ for (const width of [1200, 1280, 1440, 1680, 1920]) {
 }
 
 for (const viewport of [{ width: 390, height: 844 }, { width: 1280, height: 900 }]) {
-  test(`the run menu switches every benchmark table at ${viewport.width}px @safari`, async ({ page }) => {
+  test(`the machine menu switches every benchmark table at ${viewport.width}px @safari`, async ({ page }) => {
     await page.setViewportSize(viewport);
     await page.goto("/benchmarks/");
-    const menu = page.getByRole("combobox", { name: "Run" });
+    const menu = page.getByRole("combobox", { name: "Machine" });
     const panel = page.getByRole("tabpanel");
-    await expect(menu.locator("option")).toHaveCount(Object.keys(benchmarkRuns).length);
-    for (const [name, run] of Object.entries(benchmarkRuns)) {
-      await menu.selectOption(name);
-      const native = nativeIn(run);
+    await expect(menu.locator("option")).toHaveCount(Object.keys(machines).length);
+    for (const [index, machine] of Object.values(machines).entries()) {
+      await expect(menu.locator("option").nth(index)).toContainText(machine.cpu.replace(" Processor", ""));
+      await menu.selectOption({ index });
+      const native = nativeOn(machine);
       for (const tab of ["Time", "Memory"]) {
         await page.getByRole("tab", { name: tab }).click();
-        await expectLabelledTables(panel, 1, run);
-        await expect(panel.locator("table:visible th.num")).toHaveCount(native.length + waitingIn(run).length);
-        await expect(panel.locator("table:visible tbody tr")).toHaveCount(Object.keys(run.cases).length);
+        await expectLabelledTables(panel, 1, machine);
+        await expect(panel.locator("table:visible th.num")).toHaveCount(native.length + waitingOn(machine).length);
+        await expect(panel.locator("table:visible tbody tr")).toHaveCount(programsOn(machine).filter((name) => native.some((l) => figureOn(machine, name, l))).length);
       }
       await page.getByRole("tab", { name: "Time" }).click();
-      const [program, cells] = Object.entries(run.cases)[0];
+      const program = programsOn(machine)[0];
       const row = panel.locator("table:visible tr").filter({ has: page.getByRole("cell", { name: program, exact: true }) });
       const shown = (seconds) => (seconds * 1000).toLocaleString("en-US", { minimumFractionDigits: 1, maximumFractionDigits: 1 });
-      await expect(row).toContainText(shown(cells[native[0]].mean));
+      const timed = native.map((l) => figureOn(machine, program, l)).filter((cell) => cell?.status === "ok" && cell.mean);
+      expect(timed.length).toBeGreaterThan(0);
+      for (const cell of timed) await expect(row).toContainText(shown(cell.mean));
       await page.getByRole("tab", { name: "Compare" }).click();
       const ospreyHere = native.some((l) => l.startsWith("osprey")), compares = ospreyHere && native.some((l) => !l.startsWith("osprey"));
       await expect(panel.locator("table:visible")).toHaveCount(compares ? 1 : 0);
-      if (!compares) await expect(panel).toContainText(`This run measured ${ospreyHere ? "only" : "no"} Osprey`);
+      if (!compares) await expect(panel).toContainText(`This machine measured ${ospreyHere ? "only" : "no"} Osprey`);
       await page.getByRole("tab", { name: "WebAssembly" }).click();
-      if (native.length === measuredIn(run).length) await expect(panel).toContainText("This run has no WebAssembly figures.");
+      if (native.length === Object.keys(machine.columns).length) await expect(panel).toContainText("This machine has no WebAssembly figures.");
       else await expect(panel.locator("table:visible").last()).toBeVisible();
       await page.locator("details.prose-more summary").click();
-      if (run.note) await expect(page.locator("details.prose-more")).toContainText(run.note);
+      for (const { note } of machine.runs.filter((run) => run.note)) await expect(page.locator("details.prose-more").getByText(note)).toBeVisible();
       await page.locator("details.prose-more summary").click();
       expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth), "no sideways scrolling").toBeLessThanOrEqual(0);
     }
