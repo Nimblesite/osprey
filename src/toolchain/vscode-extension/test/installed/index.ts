@@ -6,7 +6,7 @@ export function run(): Promise<void> {
   // until the split repositories build with the new error model. Delete the grep when #561 closes.
   const downstream = /^installed VSIX packages (ships the exact package client|every bundled Osprey Native application)/;
   const mocha = new Mocha({ ui: "tdd", timeout: 30000, color: true, grep: downstream, invert: true });
-  for (const name of ["signatures", "unused", "implementations", "packages"]) {
+  for (const name of ["signatures", "unused", "implementations", "ffi", "packages"]) {
     mocha.addFile(path.join(__dirname, `${name}.test.js`));
   }
   return new Promise((resolve, reject) => {
