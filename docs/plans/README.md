@@ -5,7 +5,7 @@ This is the order in which Osprey's open plans and issues get worked. [`/choose-
 Delete plans after you have proven they are complete
 Update this doc every time the set of plans changes
 
-Snapshot: 2027-01-01, v0.52.2, 263 open issues. Recount with `grep -c '^\s*- \[ \]' docs/plans/*/*.md` and `gh issue list --state open`.
+Snapshot: 2027-01-02, v0.52.3, 266 open issues. Recount with `grep -c '^\s*- \[ \]' docs/plans/*/*.md` and `gh issue list --state open`.
 
 ## Rules
 
@@ -43,6 +43,22 @@ Take the first open one before anything in the table below. Each was run on 29 r
 7. [#1032](https://github.com/Nimblesite/osprey/issues/1032) a test whose body ends in an error passes without checking anything.
 8. [#1036](https://github.com/Nimblesite/osprey/issues/1036) Perception's canaries are off until its `main` names a type discipline in 87 modules.
 9. [#1053](https://github.com/Nimblesite/osprey/issues/1053) the banned eagle emoji stood in 12 test files and was the first website's tab icon. Gone; the rule that keeps it out waits for a green CI run.
+
+**Critical, reported with steps to reproduce, not run again on `main` yet.** Reproduce first, then fix. Worst first: memory safety and false proofs, then tests that pass falsely.
+
+1. [#994](https://github.com/Nimblesite/osprey/issues/994) a generic function returning `List<any>` crashes
+2. [#967](https://github.com/Nimblesite/osprey/issues/967) ARC: segmentation fault in `osprey_list_get`
+3. [#997](https://github.com/Nimblesite/osprey/issues/997) the GC misses a pointer held only in `rbp`
+4. [#974](https://github.com/Nimblesite/osprey/issues/974) the GC unmaps live pages on Linux with 64 KiB pages
+5. [#959](https://github.com/Nimblesite/osprey/issues/959) a record that names a field twice reads a number as a pointer
+6. [#968](https://github.com/Nimblesite/osprey/issues/968) `leanexport` accepts an invented axiom
+7. [#976](https://github.com/Nimblesite/osprey/issues/976) a proof file can run its own code while the guard checks it
+8. [#957](https://github.com/Nimblesite/osprey/issues/957) a generic record with swapped parameters hides a type that can loop forever
+9. [#883](https://github.com/Nimblesite/osprey/issues/883) a `Fail` returned by a module's test case is reported ok
+10. [#867](https://github.com/Nimblesite/osprey/issues/867) `osprey test` passes a suite that exits 0 partway
+11. [#1012](https://github.com/Nimblesite/osprey/issues/1012) `osprey test --filter` passes when nothing matches
+12. [#904](https://github.com/Nimblesite/osprey/issues/904) a program can open only 999 HTTP clients in its life
+13. [#885](https://github.com/Nimblesite/osprey/issues/885) `--sandbox` leaves `env` and `args` readable
 
 **Fixed in v0.52.1, one criterion left.** The items in the plans say which.
 
@@ -82,6 +98,8 @@ Issue arrows: `A → B` means A blocks B or B is A's sub-issue, so do A first.
 
 **State, 25 December 2026.** Back in CI on `feat/overwatch-and-proof-kernel`: the four Rust tests skipped since the breaker run in their own job (`test-downstream-rust`), and the package manager has its own split canary (client, registry server and 367 of its tests, [REPO-SPLIT-CANARY-PACKAGES]). Every split canary and every app smoke canary (Linux, macOS, Windows) passed in CI on that branch at `38198e11`: osprey-ai 40, flosprey 24, osprey-examples 140, osprey-packages 367, osprey-native 36. Still out: the workbench in the VSIX (waits for `@osprey/workbench` on the new error model) and the Tally program gate.
 
+**Also here:** [#695](https://github.com/Nimblesite/osprey/issues/695) · [#837](https://github.com/Nimblesite/osprey/issues/837) · [#877](https://github.com/Nimblesite/osprey/issues/877) · [#878](https://github.com/Nimblesite/osprey/issues/878) · [#799](https://github.com/Nimblesite/osprey/issues/799) · [#895](https://github.com/Nimblesite/osprey/issues/895) · [#1047](https://github.com/Nimblesite/osprey/issues/1047) · [#1043](https://github.com/Nimblesite/osprey/issues/1043) · [#1059](https://github.com/Nimblesite/osprey/issues/1059).
+
 ### 2. Memory safety and soundness
 
 🛑 **Contracts that do not hold come first.** A contract the checker ignores, or passes when it is broken, is a soundness hole: the author reads a guarantee that nothing enforces. Items are in [contracts and verified code](proofs/contracts-and-verified-code.md).
@@ -98,9 +116,15 @@ Then, in this order:
 4. [Ownership analysis and runtime hardening](safety/memory-safety-and-compile-time-ownership.md).
 5. [Effects and structured concurrency](safety/algebraic-effects-and-structured-concurrency.md): [#402](https://github.com/Nimblesite/osprey/issues/402), [#346](https://github.com/Nimblesite/osprey/issues/346).
 
+**Critical:** [#994](https://github.com/Nimblesite/osprey/issues/994) a generic function returning `List<any>` crashes · [#967](https://github.com/Nimblesite/osprey/issues/967) ARC: segmentation fault in `osprey_list_get` · [#997](https://github.com/Nimblesite/osprey/issues/997) the GC misses a pointer held only in `rbp` · [#974](https://github.com/Nimblesite/osprey/issues/974) the GC unmaps live pages on Linux with 64 KiB pages · [#959](https://github.com/Nimblesite/osprey/issues/959) a record that names a field twice reads a number as a pointer · [#904](https://github.com/Nimblesite/osprey/issues/904) a program can open only 999 HTTP clients in its life · [#885](https://github.com/Nimblesite/osprey/issues/885) `--sandbox` leaves `env` and `args` readable · [#957](https://github.com/Nimblesite/osprey/issues/957) a generic record with swapped parameters hides a type that can loop forever.
+
+**Also here:** [#975](https://github.com/Nimblesite/osprey/issues/975) · [#818](https://github.com/Nimblesite/osprey/issues/818) · [#1009](https://github.com/Nimblesite/osprey/issues/1009) · [#987](https://github.com/Nimblesite/osprey/issues/987) · [#797](https://github.com/Nimblesite/osprey/issues/797).
+
 ### 2a. In-place memory reuse
 
 🛑 **Overdue.** Reuse is the second half of the design Osprey's ARC follows, and only list and map loops have it. [In-place reuse](safety/memory-safety-and-compile-time-ownership.md#in-place-reuse-mem-reuse) lists ten steps in order, and the [table of cases](../specs/compiler/0018-MemoryManagement.md#what-must-be-reused-mem-reuse-shapes) says how many blocks each may take. Root: [#806](https://github.com/Nimblesite/osprey/issues/806). It finishes the memory backend Osprey already ships, so stabilization mode does not hold it back, and a step too large for one session is split and continued, never parked. The workstream is empty when every row of the table is at its required figure in CI.
+
+**Also here:** [#868](https://github.com/Nimblesite/osprey/issues/868).
 
 ### 4. Gates that tell the truth
 
@@ -110,9 +134,15 @@ Then, in this order:
 - [#348](https://github.com/Nimblesite/osprey/issues/348) CI reliability and cost.
 - [#386](https://github.com/Nimblesite/osprey/issues/386), [#487](https://github.com/Nimblesite/osprey/issues/487).
 
+**Critical:** [#867](https://github.com/Nimblesite/osprey/issues/867) `osprey test` passes a suite that exits 0 partway · [#883](https://github.com/Nimblesite/osprey/issues/883) a `Fail` returned by a module's test case is reported ok · [#1012](https://github.com/Nimblesite/osprey/issues/1012) `osprey test --filter` passes when nothing matches · [#717](https://github.com/Nimblesite/osprey/issues/717) Dart `--coverage-json` counts comments and prelude lines.
+
+**Also here:** [#978](https://github.com/Nimblesite/osprey/issues/978) · [#979](https://github.com/Nimblesite/osprey/issues/979) · [#980](https://github.com/Nimblesite/osprey/issues/980) · [#772](https://github.com/Nimblesite/osprey/issues/772) · [#622](https://github.com/Nimblesite/osprey/issues/622) · [#981](https://github.com/Nimblesite/osprey/issues/981) · [#1033](https://github.com/Nimblesite/osprey/issues/1033).
+
 ### 4a. Automatic contract solving
 
 **User priority.** An author writes `@requires` and `@ensures`; the checker does the rest and the kernel has the last word. [#832](https://github.com/Nimblesite/osprey/issues/832) contracts that relate two values → the automatic solver ([4.10](proofs/contracts-and-verified-code.md#automatic-solving-first-verify-provers-auto)) → [#831](https://github.com/Nimblesite/osprey/issues/831) no overflow check where the range is known. It needs nothing from the larger work in [section 12](#12-proofs). The verified list index ([#826](https://github.com/Nimblesite/osprey/issues/826)) builds on it.
+
+**Also here:** [#834](https://github.com/Nimblesite/osprey/issues/834) · [#880](https://github.com/Nimblesite/osprey/issues/880) · [#882](https://github.com/Nimblesite/osprey/issues/882) · [#827](https://github.com/Nimblesite/osprey/issues/827) · [#835](https://github.com/Nimblesite/osprey/issues/835).
 
 ### 4b. Multicore
 
@@ -121,6 +151,8 @@ Then, in this order:
 ### 5. Errors on the right line
 
 [#455](https://github.com/Nimblesite/osprey/issues/455) (showstopper) → [#513](https://github.com/Nimblesite/osprey/issues/513), [#402](https://github.com/Nimblesite/osprey/issues/402). What is left of all three is one change: `Expr::Call` and the other 23 expression variants carry no position, so an error found at a call lands on its statement. [#402](https://github.com/Nimblesite/osprey/issues/402)'s method chain is charged its effects on `feat/overwatch-and-proof-kernel`; its error still names the statement that reaches the call. #513's message now names the parameter, the function and the line for a condition, a written `match` on `true` or `false`, a named argument and a parameter handed on through other functions; it still sits on the calling statement. Then checker and code generation agreeing: [#661](https://github.com/Nimblesite/osprey/issues/661), [#574](https://github.com/Nimblesite/osprey/issues/574), [#595](https://github.com/Nimblesite/osprey/issues/595), [#371](https://github.com/Nimblesite/osprey/issues/371). Then [#345](https://github.com/Nimblesite/osprey/issues/345) → [#465](https://github.com/Nimblesite/osprey/issues/465), [#464](https://github.com/Nimblesite/osprey/issues/464), [#647](https://github.com/Nimblesite/osprey/issues/647), [#650](https://github.com/Nimblesite/osprey/issues/650), [#648](https://github.com/Nimblesite/osprey/issues/648), [#433](https://github.com/Nimblesite/osprey/issues/433).
+
+**Also here:** [#626](https://github.com/Nimblesite/osprey/issues/626) · [#773](https://github.com/Nimblesite/osprey/issues/773) · [#906](https://github.com/Nimblesite/osprey/issues/906) · [#982](https://github.com/Nimblesite/osprey/issues/982) · [#983](https://github.com/Nimblesite/osprey/issues/983) · [#829](https://github.com/Nimblesite/osprey/issues/829) · [#833](https://github.com/Nimblesite/osprey/issues/833) · [#1055](https://github.com/Nimblesite/osprey/issues/1055) · [#903](https://github.com/Nimblesite/osprey/issues/903) · [#884](https://github.com/Nimblesite/osprey/issues/884).
 
 ### 6. Editor showstoppers
 
@@ -133,6 +165,10 @@ Then, in this order:
 - [Deezl's languages](tooling/deezl-languages.md), low priority: [#999](https://github.com/Nimblesite/osprey/issues/999), [#1000](https://github.com/Nimblesite/osprey/issues/1000), [#1001](https://github.com/Nimblesite/osprey/issues/1001), [#1002](https://github.com/Nimblesite/osprey/issues/1002).
 - [Checked examples and tutorials](tooling/checked-examples-and-video-tutorials.md): [#159](https://github.com/Nimblesite/osprey/issues/159). [#429](https://github.com/Nimblesite/osprey/issues/429) is Native's workbench.
 
+**Critical:** [#681](https://github.com/Nimblesite/osprey/issues/681) the language server spins at 100% CPU and floods VS Code with errors · [#691](https://github.com/Nimblesite/osprey/issues/691) the language server outlives its editor · [#683](https://github.com/Nimblesite/osprey/issues/683) Test Explorer leaves tests spinning · [#684](https://github.com/Nimblesite/osprey/issues/684) Test Explorer misses tests registered by helpers.
+
+**Also here:** [#677](https://github.com/Nimblesite/osprey/issues/677) · [#682](https://github.com/Nimblesite/osprey/issues/682) · [#676](https://github.com/Nimblesite/osprey/issues/676) · [#675](https://github.com/Nimblesite/osprey/issues/675) · [#996](https://github.com/Nimblesite/osprey/issues/996) · [#1016](https://github.com/Nimblesite/osprey/issues/1016) · [#1018](https://github.com/Nimblesite/osprey/issues/1018) · [#977](https://github.com/Nimblesite/osprey/issues/977) · [#790](https://github.com/Nimblesite/osprey/issues/790) · [#639](https://github.com/Nimblesite/osprey/issues/639) · [#699](https://github.com/Nimblesite/osprey/issues/699) · [#848](https://github.com/Nimblesite/osprey/issues/848).
+
 ### 7. Performance
 
 - [#565](https://github.com/Nimblesite/osprey/issues/565) real-time audio performance. The global heap lock is in [Multicore](#4b-multicore).
@@ -140,9 +176,17 @@ Then, in this order:
 - [The error model's](safety/error-model.md#abort-lowering) performance findings: deadline polling, `--check` latency ([#577](https://github.com/Nimblesite/osprey/issues/577)), timed channels, the Wasm regressions.
 - [Proof performance](proofs/proof-performance.md): [#529](https://github.com/Nimblesite/osprey/issues/529).
 
+**Critical:** [#1011](https://github.com/Nimblesite/osprey/issues/1011) building a real app takes minutes and keeps nothing between builds · [#1056](https://github.com/Nimblesite/osprey/issues/1056) ARC ran 15-42% more instructions in 0.52.2.
+
+**Also here:** [#1046](https://github.com/Nimblesite/osprey/issues/1046) · [#1045](https://github.com/Nimblesite/osprey/issues/1045) · [#1048](https://github.com/Nimblesite/osprey/issues/1048) · [#1042](https://github.com/Nimblesite/osprey/issues/1042) · [#1044](https://github.com/Nimblesite/osprey/issues/1044) · [#800](https://github.com/Nimblesite/osprey/issues/800) · [#665](https://github.com/Nimblesite/osprey/issues/665) · [#644](https://github.com/Nimblesite/osprey/issues/644) · [#375](https://github.com/Nimblesite/osprey/issues/375).
+
 ### 8. Windows
 
 [#519](https://github.com/Nimblesite/osprey/issues/519) → [#493](https://github.com/Nimblesite/osprey/issues/493), [#492](https://github.com/Nimblesite/osprey/issues/492), [#228](https://github.com/Nimblesite/osprey/issues/228). The Windows items of [runtime hardening](safety/memory-safety-and-compile-time-ownership.md#runtime-hardening) (heap ceiling, parent watch) go with them.
+
+**Critical:** [#632](https://github.com/Nimblesite/osprey/issues/632) no way to pass text to a child's standard input · [#633](https://github.com/Nimblesite/osprey/issues/633) every Windows DLL is named `app.dll` inside.
+
+**Also here:** [#777](https://github.com/Nimblesite/osprey/issues/777) · [#782](https://github.com/Nimblesite/osprey/issues/782) · [#1019](https://github.com/Nimblesite/osprey/issues/1019) · [#1020](https://github.com/Nimblesite/osprey/issues/1020).
 
 ### 9. Symbolic bug hunting
 
@@ -156,9 +200,13 @@ Then, in this order:
 
 Every lowering added or changed here lands with its `ir_lean` proof in the same PR ([CPP.5](proofs/contracts-and-verified-code.md#critical-projects-first-the-ir-the-compiler-emits)).
 
+**Also here:** [#830](https://github.com/Nimblesite/osprey/issues/830) · [#820](https://github.com/Nimblesite/osprey/issues/820) · [#998](https://github.com/Nimblesite/osprey/issues/998).
+
 ### 11. Language leftovers
 
 [Patterns, conditionals and flat binding](language/patterns-conditionals-and-flat-binding.md), [matching on type over `any`](language/any-type-matching.md), [Python flavor](flavors/python-flavor-interop-and-flavor-conversion.md) ([#350](https://github.com/Nimblesite/osprey/issues/350), [#342](https://github.com/Nimblesite/osprey/issues/342)), the [Dart flavor](flavors/dart-flavor.md) (three cases of [#888](https://github.com/Nimblesite/osprey/issues/888) open), the [Clojure flavor](flavors/clojure-flavor.md), and the collection hardening [#65](https://github.com/Nimblesite/osprey/issues/65) → [#64](https://github.com/Nimblesite/osprey/issues/64) under [#66](https://github.com/Nimblesite/osprey/issues/66).
+
+**Also here:** [#863](https://github.com/Nimblesite/osprey/issues/863) · [#1005](https://github.com/Nimblesite/osprey/issues/1005) · [#896](https://github.com/Nimblesite/osprey/issues/896) · [#811](https://github.com/Nimblesite/osprey/issues/811) · [#791](https://github.com/Nimblesite/osprey/issues/791) · [#915](https://github.com/Nimblesite/osprey/issues/915) · [#792](https://github.com/Nimblesite/osprey/issues/792) · [#793](https://github.com/Nimblesite/osprey/issues/793) · [#754](https://github.com/Nimblesite/osprey/issues/754) · [#755](https://github.com/Nimblesite/osprey/issues/755) · [#859](https://github.com/Nimblesite/osprey/issues/859) · [#860](https://github.com/Nimblesite/osprey/issues/860) · [#876](https://github.com/Nimblesite/osprey/issues/876) · [#891](https://github.com/Nimblesite/osprey/issues/891) · [#893](https://github.com/Nimblesite/osprey/issues/893) · [#663](https://github.com/Nimblesite/osprey/issues/663) · [#709](https://github.com/Nimblesite/osprey/issues/709) · [#733](https://github.com/Nimblesite/osprey/issues/733) · [#842](https://github.com/Nimblesite/osprey/issues/842) · [#871](https://github.com/Nimblesite/osprey/issues/871) · [#907](https://github.com/Nimblesite/osprey/issues/907) · [#911](https://github.com/Nimblesite/osprey/issues/911) · [#889](https://github.com/Nimblesite/osprey/issues/889) · [#862](https://github.com/Nimblesite/osprey/issues/862) · [#716](https://github.com/Nimblesite/osprey/issues/716) · [#758](https://github.com/Nimblesite/osprey/issues/758) · [#757](https://github.com/Nimblesite/osprey/issues/757) · [#910](https://github.com/Nimblesite/osprey/issues/910) · [#912](https://github.com/Nimblesite/osprey/issues/912) · [#914](https://github.com/Nimblesite/osprey/issues/914) · [#504](https://github.com/Nimblesite/osprey/issues/504).
 
 ### 12. Proofs
 
@@ -170,9 +218,17 @@ Every lowering added or changed here lands with its `ir_lean` proof in the same 
 
 [Proof performance](proofs/proof-performance.md) next, because slow replay taxes every other proof item. Then [the proof kernel](proofs/proof-kernel-lean-bridge-and-mathlib.md) ([#347](https://github.com/Nimblesite/osprey/issues/347) → [#463](https://github.com/Nimblesite/osprey/issues/463)) and [contracts and verified code](proofs/contracts-and-verified-code.md), which the user authorized despite stabilization mode. Its [automatic solver](#4a-automatic-contract-solving) comes much earlier; after that, its first end-to-end target is a verified list index ([#826](https://github.com/Nimblesite/osprey/issues/826)).
 
+**Critical:** [#968](https://github.com/Nimblesite/osprey/issues/968) `leanexport` accepts an invented axiom · [#976](https://github.com/Nimblesite/osprey/issues/976) a proof file can run its own code while the guard checks it.
+
+**Also here:** [#905](https://github.com/Nimblesite/osprey/issues/905) · [#1050](https://github.com/Nimblesite/osprey/issues/1050) · [#660](https://github.com/Nimblesite/osprey/issues/660) · [#808](https://github.com/Nimblesite/osprey/issues/808) · [#805](https://github.com/Nimblesite/osprey/issues/805) · [#1040](https://github.com/Nimblesite/osprey/issues/1040) · [#775](https://github.com/Nimblesite/osprey/issues/775) · [#838](https://github.com/Nimblesite/osprey/issues/838) · [#840](https://github.com/Nimblesite/osprey/issues/840) · [#841](https://github.com/Nimblesite/osprey/issues/841).
+
 ### 13. Targets and GPU
 
 [Compile targets](targets/compile-targets-and-code-generation.md), [GPU and sized numerics](targets/gpu-and-sized-numerics.md) ([#346](https://github.com/Nimblesite/osprey/issues/346)), and (parked behind stabilization) [soft-coded IR and verified multi-target emitters](targets/soft-coded-ir-and-verified-emitters.md) ([spec](../specs/compiler/SoftCodedIR.md)).
+
+**Critical:** [#642](https://github.com/Nimblesite/osprey/issues/642) the web bridge refuses frames the desktop draws · [#624](https://github.com/Nimblesite/osprey/issues/624) browser canvas: overlay buttons swallow hover and press · [#625](https://github.com/Nimblesite/osprey/issues/625) browser canvas: every frame rebuilds the accessible buttons.
+
+**Also here:** [#627](https://github.com/Nimblesite/osprey/issues/627) · [#801](https://github.com/Nimblesite/osprey/issues/801) · [#887](https://github.com/Nimblesite/osprey/issues/887) · [#629](https://github.com/Nimblesite/osprey/issues/629) · [#630](https://github.com/Nimblesite/osprey/issues/630) · [#623](https://github.com/Nimblesite/osprey/issues/623) · [#634](https://github.com/Nimblesite/osprey/issues/634) · [#628](https://github.com/Nimblesite/osprey/issues/628) · [#646](https://github.com/Nimblesite/osprey/issues/646) · [#1052](https://github.com/Nimblesite/osprey/issues/1052).
 
 ### 14. Later guarantees and targets
 
@@ -194,6 +250,4 @@ New features wait until the user lifts stabilization mode for them: [syntax agai
 
 Last of all, behind everything above: the [gancemaxx flavor](flavors/gancemaxx-flavor.md) ([spec](../specs/language/0060-GancemaxxFlavorSyntax.md)). No compiler work starts on it without the user's go-ahead.
 
-## Open issues without a plan [PLAN-MAP-UNPLACED]
-
-- [ ] Give each its workstream above and a line in its plan, then delete it here: [#1020](https://github.com/Nimblesite/osprey/issues/1020) · [#1019](https://github.com/Nimblesite/osprey/issues/1019) · [#1018](https://github.com/Nimblesite/osprey/issues/1018) · [#1017](https://github.com/Nimblesite/osprey/issues/1017) · [#1016](https://github.com/Nimblesite/osprey/issues/1016) · [#1012](https://github.com/Nimblesite/osprey/issues/1012) · [#1011](https://github.com/Nimblesite/osprey/issues/1011) · [#1009](https://github.com/Nimblesite/osprey/issues/1009) · [#1005](https://github.com/Nimblesite/osprey/issues/1005) · [#998](https://github.com/Nimblesite/osprey/issues/998) · [#996](https://github.com/Nimblesite/osprey/issues/996) · [#994](https://github.com/Nimblesite/osprey/issues/994) · [#983](https://github.com/Nimblesite/osprey/issues/983) · [#981](https://github.com/Nimblesite/osprey/issues/981) · [#980](https://github.com/Nimblesite/osprey/issues/980) · [#979](https://github.com/Nimblesite/osprey/issues/979) · [#978](https://github.com/Nimblesite/osprey/issues/978) · [#977](https://github.com/Nimblesite/osprey/issues/977) · [#976](https://github.com/Nimblesite/osprey/issues/976) · [#968](https://github.com/Nimblesite/osprey/issues/968) · [#967](https://github.com/Nimblesite/osprey/issues/967) · [#959](https://github.com/Nimblesite/osprey/issues/959) · [#957](https://github.com/Nimblesite/osprey/issues/957) · [#907](https://github.com/Nimblesite/osprey/issues/907) · [#906](https://github.com/Nimblesite/osprey/issues/906) · [#905](https://github.com/Nimblesite/osprey/issues/905) · [#904](https://github.com/Nimblesite/osprey/issues/904) · [#903](https://github.com/Nimblesite/osprey/issues/903) · [#896](https://github.com/Nimblesite/osprey/issues/896) · [#895](https://github.com/Nimblesite/osprey/issues/895) · [#893](https://github.com/Nimblesite/osprey/issues/893) · [#891](https://github.com/Nimblesite/osprey/issues/891) · [#889](https://github.com/Nimblesite/osprey/issues/889) · [#887](https://github.com/Nimblesite/osprey/issues/887) · [#885](https://github.com/Nimblesite/osprey/issues/885) · [#884](https://github.com/Nimblesite/osprey/issues/884) · [#883](https://github.com/Nimblesite/osprey/issues/883) · [#882](https://github.com/Nimblesite/osprey/issues/882) · [#880](https://github.com/Nimblesite/osprey/issues/880) · [#878](https://github.com/Nimblesite/osprey/issues/878) · [#877](https://github.com/Nimblesite/osprey/issues/877) · [#876](https://github.com/Nimblesite/osprey/issues/876) · [#871](https://github.com/Nimblesite/osprey/issues/871) · [#868](https://github.com/Nimblesite/osprey/issues/868) · [#867](https://github.com/Nimblesite/osprey/issues/867) · [#863](https://github.com/Nimblesite/osprey/issues/863) · [#862](https://github.com/Nimblesite/osprey/issues/862) · [#860](https://github.com/Nimblesite/osprey/issues/860) · [#859](https://github.com/Nimblesite/osprey/issues/859) · [#852](https://github.com/Nimblesite/osprey/issues/852) · [#848](https://github.com/Nimblesite/osprey/issues/848) · [#842](https://github.com/Nimblesite/osprey/issues/842) · [#841](https://github.com/Nimblesite/osprey/issues/841) · [#840](https://github.com/Nimblesite/osprey/issues/840) · [#838](https://github.com/Nimblesite/osprey/issues/838) · [#837](https://github.com/Nimblesite/osprey/issues/837) · [#818](https://github.com/Nimblesite/osprey/issues/818) · [#811](https://github.com/Nimblesite/osprey/issues/811) · [#808](https://github.com/Nimblesite/osprey/issues/808) · [#805](https://github.com/Nimblesite/osprey/issues/805) · [#801](https://github.com/Nimblesite/osprey/issues/801) · [#800](https://github.com/Nimblesite/osprey/issues/800) · [#799](https://github.com/Nimblesite/osprey/issues/799) · [#797](https://github.com/Nimblesite/osprey/issues/797) · [#793](https://github.com/Nimblesite/osprey/issues/793) · [#792](https://github.com/Nimblesite/osprey/issues/792) · [#791](https://github.com/Nimblesite/osprey/issues/791) · [#790](https://github.com/Nimblesite/osprey/issues/790) · [#785](https://github.com/Nimblesite/osprey/issues/785) · [#780](https://github.com/Nimblesite/osprey/issues/780) · [#775](https://github.com/Nimblesite/osprey/issues/775) · [#774](https://github.com/Nimblesite/osprey/issues/774) · [#773](https://github.com/Nimblesite/osprey/issues/773) · [#772](https://github.com/Nimblesite/osprey/issues/772) · [#771](https://github.com/Nimblesite/osprey/issues/771) · [#761](https://github.com/Nimblesite/osprey/issues/761) · [#758](https://github.com/Nimblesite/osprey/issues/758) · [#757](https://github.com/Nimblesite/osprey/issues/757) · [#754](https://github.com/Nimblesite/osprey/issues/754) · [#733](https://github.com/Nimblesite/osprey/issues/733) · [#717](https://github.com/Nimblesite/osprey/issues/717) · [#716](https://github.com/Nimblesite/osprey/issues/716) · [#709](https://github.com/Nimblesite/osprey/issues/709) · [#699](https://github.com/Nimblesite/osprey/issues/699) · [#691](https://github.com/Nimblesite/osprey/issues/691) · [#684](https://github.com/Nimblesite/osprey/issues/684) · [#683](https://github.com/Nimblesite/osprey/issues/683) · [#682](https://github.com/Nimblesite/osprey/issues/682) · [#681](https://github.com/Nimblesite/osprey/issues/681) · [#677](https://github.com/Nimblesite/osprey/issues/677) · [#676](https://github.com/Nimblesite/osprey/issues/676) · [#675](https://github.com/Nimblesite/osprey/issues/675) · [#665](https://github.com/Nimblesite/osprey/issues/665) · [#663](https://github.com/Nimblesite/osprey/issues/663) · [#660](https://github.com/Nimblesite/osprey/issues/660) · [#654](https://github.com/Nimblesite/osprey/issues/654) · [#651](https://github.com/Nimblesite/osprey/issues/651) · [#646](https://github.com/Nimblesite/osprey/issues/646) · [#642](https://github.com/Nimblesite/osprey/issues/642) · [#639](https://github.com/Nimblesite/osprey/issues/639) · [#634](https://github.com/Nimblesite/osprey/issues/634) · [#633](https://github.com/Nimblesite/osprey/issues/633) · [#632](https://github.com/Nimblesite/osprey/issues/632) · [#630](https://github.com/Nimblesite/osprey/issues/630) · [#629](https://github.com/Nimblesite/osprey/issues/629) · [#628](https://github.com/Nimblesite/osprey/issues/628) · [#627](https://github.com/Nimblesite/osprey/issues/627) · [#626](https://github.com/Nimblesite/osprey/issues/626) · [#625](https://github.com/Nimblesite/osprey/issues/625) · [#624](https://github.com/Nimblesite/osprey/issues/624) · [#623](https://github.com/Nimblesite/osprey/issues/623) · [#622](https://github.com/Nimblesite/osprey/issues/622) · [#504](https://github.com/Nimblesite/osprey/issues/504) · [#375](https://github.com/Nimblesite/osprey/issues/375).
+**More requests:** [#771](https://github.com/Nimblesite/osprey/issues/771) · [#774](https://github.com/Nimblesite/osprey/issues/774) · [#778](https://github.com/Nimblesite/osprey/issues/778) · [#852](https://github.com/Nimblesite/osprey/issues/852) · [#785](https://github.com/Nimblesite/osprey/issues/785) · [#780](https://github.com/Nimblesite/osprey/issues/780) · [#651](https://github.com/Nimblesite/osprey/issues/651) · [#654](https://github.com/Nimblesite/osprey/issues/654) · [#761](https://github.com/Nimblesite/osprey/issues/761).
