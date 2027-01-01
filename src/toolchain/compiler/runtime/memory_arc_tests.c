@@ -240,6 +240,56 @@ static void t_registry_is_exact(void) {
   }
 }
 
+// [MEM-ARC-REGISTRY-WINDOW] The window stays until the bodies it misses outnumber its own, then
+// reaches them, and membership is exact before, at and after the move. No heap has these addresses.
+#if UINTPTR_MAX > UINT32_MAX
+#define ARC_DISTANT ((uintptr_t)0x2345 << 34)
+static uintptr_t distant_body(size_t i) { return ARC_DISTANT + (i % 3 << ARC_LEAF_SHIFT) + 64 * i; }
+static int window_reaches(uintptr_t body) { return (body >> ARC_LEAF_SHIFT) - g_arc_window_page < ARC_WINDOW_SLOTS; }
+static void insert_distant(size_t from, size_t to) {
+  for (size_t i = from; i < to; i++) {
+    const uintptr_t body = distant_body(i);
+    CHECK(!arc_holds(body) && !window_reaches(body));
+    arc_insert(body);
+    CHECK(arc_holds(body) && !arc_holds(body ^ ((uintptr_t)5 << 48)) && !arc_holds(body + 8));
+  }
+}
+static void t_window_follows_the_bodies(void) {
+  char *near = mk(16, OSP_MEM_RAW);
+  const size_t moves_at = g_arc_window_moves_at, held = g_present, count = 2 * moves_at;
+  arc_window_open((uintptr_t)near >> ARC_LEAF_SHIFT);
+  g_arc_window_outside = 0;
+  g_arc_window_inside = count - 1; // as many as it is going to miss before the last one
+  const uintptr_t page = g_arc_window_page;
+  insert_distant(0, count - 1);
+  CHECK(g_arc_window_page == page);
+  insert_distant(count - 1, count);
+  CHECK(window_reaches(distant_body(0)) && !window_reaches((uintptr_t)near) && g_arc_window_moves_at == 2 * moves_at);
+  CHECK(arc_holds((uintptr_t)near) && !arc_holds((uintptr_t)near + 8) && g_present == held + count);
+  for (size_t i = 0; i < count; i++) {
+    CHECK(arc_holds(distant_body(i)) && !arc_holds(distant_body(i) ^ ((uintptr_t)5 << 48)));
+    arc_remove(distant_body(i));
+    CHECK(!arc_holds(distant_body(i)));
+  }
+  osp_release(near);
+}
+// A window over the end of one slot of the root and the start of the next: the next one's body
+// has other upper bits, and its address without them is a stranger.
+static void t_window_reads_whole_addresses(void) {
+  const uintptr_t next = ((uintptr_t)0x2400 << 34) + 64, body = next | ((uintptr_t)5 << 48);
+  arc_insert(body);
+  arc_window_open((next >> ARC_LEAF_SHIFT) - 1);
+  CHECK(window_reaches(next) && !arc_holds(next) && arc_holds(body));
+  arc_window_open(body >> ARC_LEAF_SHIFT);
+  CHECK(window_reaches(body) && !arc_holds(next) && arc_holds(body));
+  arc_remove(body);
+  CHECK(!arc_holds(body));
+}
+#else
+static void t_window_reads_whole_addresses(void) {}
+static void t_window_follows_the_bodies(void) {}
+#endif
+
 // Dup and drop of an address no block has count nothing for `block`.
 static void leaves_foreign_alone(uintptr_t other, char *block) {
   const size_t live = osp_arc_live_objects(), present = g_present;
@@ -414,7 +464,7 @@ int main(void) {
   t_ptr_array(); t_ptr_array_ragged();
   t_list_hdr_kinds(); t_list_hdr_edges(); t_list_hdr_extern();
   t_deep_chain(); t_alloc_noinit(); t_mask_direct(); t_wide_fanout();
-  t_registry_reads_whole_addresses(); t_registry_walk_names_whole_addresses(); t_registry_churn(); t_slot_reuse(); t_diagnostic_counters(); t_reuse();
+  t_window_follows_the_bodies(); t_window_reads_whole_addresses(); t_registry_reads_whole_addresses(); t_registry_walk_names_whole_addresses(); t_registry_churn(); t_slot_reuse(); t_diagnostic_counters(); t_reuse();
   t_allocator_refusal(); t_heap_ceiling();
   // Everything below runs LOCKED (notify is monotonic): the shim suite
   // re-exercises the whole ABI down the heap_lock mutex branch.

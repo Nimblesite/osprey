@@ -190,7 +190,11 @@ Tracing and counting are two views of one problem, and a design may combine them
 
 ### Live-Block Registry [MEM-ARC-REGISTRY]
 
-`arc` and `ownership` must know whether an address is a block of theirs, because a pointer slot can also hold a literal, a C string or foreign memory. The registry answers exactly, with one bit for each 8 bytes of address space. The bits are kept in leaves of 1 MiB of addresses, and a leaf exists only where the heap has blocks, so the registry costs 1/64 of the heap. The whole address decides: one that differs from a block only in its highest bits is foreign, and releasing it does nothing. The exception is the top byte on 64-bit ARM, which the processor ignores and allocators use for a tag. An answer costs three loads for nearly every address, and one more for an address far from the first block, however many blocks there are. The table it replaced cost at least 32 bytes a block, which was more than most blocks hold.
+`arc` and `ownership` must know whether an address is a block of theirs, because a pointer slot can also hold a literal, a C string or foreign memory. The registry answers exactly, with one bit for each 8 bytes of address space. The bits are kept in leaves of 1 MiB of addresses, and a leaf exists only where the heap has blocks, so the registry costs 1/64 of the heap. The whole address decides: one that differs from a block only in its highest bits is foreign, and releasing it does nothing. The exception is the top byte on 64-bit ARM, which the processor ignores and allocators use for a tag. An answer costs three loads for nearly every address, and a walk from the root of the table for the others, however many blocks there are. The table it replaced cost at least 32 bytes a block, which was more than most blocks hold.
+
+#### The Window [MEM-ARC-REGISTRY-WINDOW]
+
+The three loads are for the addresses in a window of 4 GiB. System allocators keep blocks of different sizes many GiB apart, so the first block does not say where most blocks will be. The window therefore moves: when more new blocks were registered outside it than inside it, and at least 256 of them, it opens again around the newest one. Each move takes twice as many blocks outside as the one before, so a program whose blocks lie in two distant places does not pay for a window that keeps moving. The window changes only the cost of an answer, never the answer.
 
 ### Heap Ceiling [MEM-HEAP-CEILING]
 
