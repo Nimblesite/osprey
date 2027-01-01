@@ -45,17 +45,35 @@ jobs:
       - name: Setup Osprey Compiler
         uses: ./.github/actions/setup-osprey-compiler
 
-      - name: Cache instrumented Rust test build
-        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      - name: Restore instrumented Rust test build cache
+        id: llvm-cov-cache
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: target/llvm-cov-target
           key: ${{ runner.os }}-llvm-cov-main-${{ hashFiles('src/toolchain/Cargo.lock', 'src/toolchain/Cargo.toml', '.github/actions/setup-osprey-compiler/action.yml') }}
           restore-keys: ${{ runner.os }}-llvm-cov-
 
       - name: Seed instrumented Rust test build cache
+        if: ${{ steps.llvm-cov-cache.outputs.cache-hit != 'true' }}
         run: |
+          rustup component add llvm-tools-preview
           bash scripts/ci/install-tools.sh llvm-cov
           make _build_rust_tests
+
+      - name: Save instrumented Rust test build cache
+        if: ${{ steps.llvm-cov-cache.outputs.cache-hit != 'true' }}
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.cargo/registry/index/
+            ~/.cargo/registry/cache/
+            ~/.cargo/git/db/
+            target/llvm-cov-target
+          key: ${{ steps.llvm-cov-cache.outputs.cache-primary-key }}
+
+      # Keep target/ clean before setup-osprey-compiler's post cache save runs.
+      - name: Drop temporary llvm-cov build output
+        run: rm -rf target/llvm-cov-target target/rust-tests.tar target/rust-tests-*.tsv target/rust-tests-*.txt
 
       - name: FerroUI's Linux system libraries
         run: bash scripts/ci/install-tools.sh ferroui

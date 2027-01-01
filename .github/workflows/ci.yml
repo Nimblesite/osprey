@@ -245,10 +245,20 @@ jobs:
         uses: ./.github/actions/setup-osprey-compiler
         with:
           build: "false"
+          rust: "false"
+      - name: Set up Rust for instrumented test build
+        uses: dtolnay/rust-toolchain@df2a88e9fe4098bad09cb42c3dec7187f15861fc # master
+        with:
+          toolchain: 1.100.1
+          components: llvm-tools-preview
       - name: Cache instrumented Rust test build
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
-          path: target/llvm-cov-target
+          path: |
+            ~/.cargo/registry/index/
+            ~/.cargo/registry/cache/
+            ~/.cargo/git/db/
+            target/llvm-cov-target
           key: ${{ runner.os }}-llvm-cov-build-${{ hashFiles('src/toolchain/Cargo.lock', 'src/toolchain/Cargo.toml', '.github/actions/setup-osprey-compiler/action.yml') }}
           restore-keys: |
             ${{ runner.os }}-llvm-cov-build-
