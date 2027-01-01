@@ -41,21 +41,33 @@ pub(crate) struct Names<'t> {
     helpers: BTreeMap<&'t str, Known<'t>>,
 }
 
+fn ships_beside(
+    tree: &Tree,
+    other: &Tree,
+    other_ships: &BTreeMap<&str, Vec<&str>>,
+    file: &str,
+    name: &str,
+) -> bool {
+    other_ships.get(name).is_some_and(|places| {
+        places.iter().any(|place| {
+            family(file) == family(place) && is_near(home(tree, file), home(other, place))
+        })
+    })
+}
+
 impl<'t> Names<'t> {
     fn of(tree: &'t Tree, other: &Tree) -> Self {
         let other_ships = by_name(other.calls.keys().map(|(f, n)| (n.as_str(), f.as_str())));
-        let both = |file: &str, name: &str| {
-            other_ships.get(name).is_some_and(|places| {
-                places.iter().any(|place| {
-                    family(file) == family(place) && is_near(home(tree, file), home(other, place))
-                })
-            })
-        };
-        let ships = tree.calls.keys().filter(|(file, name)| both(file, name));
-        let ships = ships.map(|(file, name)| (name.as_str(), file.as_str()));
-        let own = tree.helpers.iter();
-        let own = own.filter(|(key, _)| !tree.calls.contains_key(*key));
-        let own = own.map(|((file, name), asked)| (name.as_str(), (file.as_str(), asked)));
+        let ships = tree
+            .calls
+            .keys()
+            .filter(|(file, name)| ships_beside(tree, other, &other_ships, file, name))
+            .map(|(file, name)| (name.as_str(), file.as_str()));
+        let own = tree
+            .helpers
+            .iter()
+            .filter(|(key, _)| !tree.calls.contains_key(*key))
+            .map(|((file, name), asked)| (name.as_str(), (file.as_str(), asked)));
         Self {
             tree,
             ships: by_name(ships),
