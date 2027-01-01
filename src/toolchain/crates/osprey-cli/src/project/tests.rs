@@ -124,12 +124,12 @@ fn only_module_aware_programs_request_single_source_assembly() {
     assert!(needs_assembly(&module));
 }
 
-/// A multi-root Osprey Native app (the GPUI probe), laid at its old path by `make downstream`. [REPO-SPLIT-CANARY]
+/// A multi-root Osprey Native app (Microgrid), laid over this checkout by CI. [REPO-SPLIT-CANARY]
 #[test]
 fn assembled_native_app_type_checks() {
-    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../hosts/gpui/probe");
+    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../osprey/examples/microgrid");
     let input = CompilationInput::load_project(root.to_string_lossy().as_ref())
-        .expect("the GPUI probe project assembles; lay it with `make downstream`");
+        .expect("the Microgrid project assembles; scripts/ci/downstream.sh lays it");
     let errors = osprey_types::check_program(input.program());
     assert!(errors.is_empty(), "unexpected type errors: {errors:?}");
 }

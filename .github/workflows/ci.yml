@@ -835,8 +835,8 @@ jobs:
       - name: In-repo example canaries
         run: make _example_canaries
 
-  # [REPO-SPLIT-CANARY] The Rust tests that build a program of a split repository (#561): Osprey Native's GPUI
-  # probe and signal_flow docs, the package manager's editor as a wasm module and Perception's renderer.
+  # [REPO-SPLIT-CANARY] The Rust tests that build a program of a split repository (#561): Osprey Native's
+  # Microgrid app and signal_flow docs, the package manager's editor as a wasm module and Perception's renderer.
   # The coverage shards skip them by name, because they need those repositories laid over this checkout.
   test-downstream-rust:
     name: "Tests: Rust tests of the split repositories"
