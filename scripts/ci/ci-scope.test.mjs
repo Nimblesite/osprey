@@ -304,11 +304,12 @@ test('the UI suites, the proof workbench and GPUI live in Osprey Native [REPO-SP
 
 function assertSplitCanariesScript(script) {
   for (const rule of [
-    /osprey-ai\) setup=setup floor=40 run=\(python3 scripts\/test\.py --compiler "\$compiler"\)/, /downstream\.sh" --checkout-only/,
+    /osprey-ai\) setup=setup floor=54 run=\(ai_canary "\$compiler"\)/, /downstream\.sh" --checkout-only/,
     /flosprey\) setup=_setup floor=32 run=\(python3 scripts\/test\.py --compiler "\$compiler" --group suites\)/, /make "\$setup" COMPILER="\$compiler"/,
-    /osprey-examples\) setup=setup floor=179 run=/, /osprey-native\) setup= floor=44 run=\(bash scripts\/ci\/native-suites\.sh "\$compiler"\)/,
-    /osprey-packages\) setup=_toolchain floor=703 run=\(bash "\$root\/scripts\/ci\/packages-canary\.sh" "\$compiler"\)/,
-    /perception\) setup=packages floor=184 run=\(perception_canary "\$compiler"\)/, /set -- osprey-ai flosprey osprey-examples osprey-packages perception$/m,
+    /osprey-examples\) setup=setup floor=179 run=/, /osprey-native\) setup= floor=54 run=\(bash scripts\/ci\/native-suites\.sh "\$compiler"\)/,
+    /osprey-packages\) setup=_toolchain floor=1031 run=\(bash "\$root\/scripts\/ci\/packages-canary\.sh" "\$compiler"\)/,
+    /perception\) setup=packages floor=184 run=\(perception_canary "\$compiler"\)/, /mutantkit\) setup= floor=45 run=\(mutantkit_canary "\$compiler"\)/,
+    /set -- osprey-ai flosprey osprey-examples osprey-packages perception mutantkit$/m,
     /"\$\{run\[@\]\}"\) \| tee "\$log"\n {4}counted "\$name" "\$floor" "\$log"/, /OSPREY_AST="\$root\/src\/toolchain\/schemas\/ast\.td" scripts\/test\.sh "\$compiler"/,
   ]) assert.match(script, rule)
 }
@@ -317,7 +318,7 @@ test('the Flutter, AI, examples and Native canaries run their repositories own c
   const body = job.slice(0, job.indexOf('\n\n'))
   for (const rule of [/needs: \[changes, build\]/, /if: \$\{\{ needs\.changes\.outputs\.code == 'true' \}\}/,
     /name: osprey-build/, /run: make split-canaries CANARY=\$\{\{ matrix\.canary \}\}$/,
-    /canary: \[osprey-ai, flosprey, osprey-examples, osprey-packages, osprey-native, perception\]/]) assert.match(body, rule)
+    /canary: \[osprey-ai, flosprey, osprey-examples, osprey-packages, osprey-native, perception, mutantkit\]/]) assert.match(body, rule)
   assert.match(ciText, /\n      - test-split-canaries\n/, 'the root CI job needs it')
   assert.deepEqual(makeRecipe('split-canaries'), ['bash scripts/ci/split-canaries.sh target/release/osprey $(CANARY)'])
   assertSplitCanariesScript(readFileSync('scripts/ci/split-canaries.sh', 'utf8'))
@@ -369,7 +370,7 @@ test('the Native canary passes only suites that ran tests and passed them all', 
 // [REPO-SPLIT-CANARY-BREAKER] A tripped canary is skipped loudly, only with the issue tracking its repository's fix,
 // and every canary runs through the breaker; an untripped one runs as before.
 test('the canary circuit breaker skips only named canaries, each with its tracking issue', () => {
-  const names = ['casting', 'packages', 'perception', 'osprey-ai', 'flosprey', 'osprey-examples']
+  const names = ['casting', 'packages', 'perception', 'osprey-ai', 'flosprey', 'osprey-examples', 'osprey-packages', 'osprey-native', 'mutantkit']
   const tripped = readFileSync('scripts/ci/canary-breaker.txt', 'utf8').split('\n')
     .filter((line) => line.trim() && !line.startsWith('#'))
   for (const line of tripped) {
