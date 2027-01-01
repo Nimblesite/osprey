@@ -98,7 +98,8 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           RELEASE_TAG: ${{ inputs.release_tag }}
         run: |
-          scripts/ci/take-release.sh "$RELEASE_TAG"
+          bash scripts/ci/install-tools.sh released-osprey
+          osprey-release scripts/ci/take-release.py --run --quiet | awk '{print; last = $0} END {exit last !~ /, 0 failed$/}'
           echo "WEBSITE_PREBUILT_COMPILER=1" >> "$GITHUB_ENV"
 
       - name: Cache apt packages and WASI sysroot
@@ -202,7 +203,7 @@ jobs:
 
       # [BENCH-RELEASE] Each release measured itself after its tag was made, so its run is not in the checkout.
       - name: Add the benchmark run of every release
-        run: scripts/ci/benchmark-runs.sh "$GITHUB_REPOSITORY"
+        run: target/release/osprey scripts/ci/benchmark-runs.py --run --quiet | awk '{print; last = $0} END {exit last !~ /, 0 failed$/}'
         env:
           GH_TOKEN: ${{ github.token }}
 

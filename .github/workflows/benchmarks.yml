@@ -26,7 +26,7 @@ jobs:
   benchmarks:
     name: ${{ inputs.release_tag && 'Measure the release' || 'Check the programs' }}
     runs-on: ubuntu-latest
-    timeout-minutes: 45
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -41,14 +41,16 @@ jobs:
           toolchain: 1.100.1
           targets: wasm32-wasip1
 
-      - name: Install the compared compilers
-        run: src/toolchain/benchmarks/install-tools.sh
-
       - name: Restore the released compiler
         env:
           GH_TOKEN: ${{ github.token }}
           RELEASE_TAG: ${{ inputs.release_tag }}
-        run: scripts/ci/take-release.sh "${RELEASE_TAG:-$(gh release view --json tagName -q .tagName)}"
+        run: |
+          bash scripts/ci/install-tools.sh released-osprey
+          osprey-release scripts/ci/take-release.py --run --quiet | awk '{print; last = $0} END {exit last !~ /, 0 failed$/}'
+
+      - name: Install the compared compilers
+        run: target/release/osprey src/toolchain/benchmarks/install-tools.py --run --quiet | awk '{print; last = $0} END {exit last !~ /, 0 failed$/}'
 
       # The Osprey programs may need the compiler of this very pull request, so they are left to ci.yml.
       - name: Check every other language's programs
