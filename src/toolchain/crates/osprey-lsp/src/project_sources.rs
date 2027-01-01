@@ -370,11 +370,9 @@ impl SourceCache {
         configured: Option<Flavor>,
         live: bool,
     ) -> Parse {
-        let cache = if live { &mut self.live } else { &mut self.disk };
-        if let Some(parsed) = cache
-            .get(&path)
-            .filter(|p| p.text == text && p.configured == configured)
-        {
+        let caches = [&self.live, &self.disk];
+        let mut known = caches.iter().filter_map(|cache| cache.get(&path));
+        if let Some(parsed) = known.find(|p| p.text == text && p.configured == configured) {
             return parsed.result.clone();
         }
         let parsed = Parsed::new(path.clone(), text, configured);
@@ -383,6 +381,7 @@ impl SourceCache {
             self.parses += 1;
         }
         let result = parsed.result.clone();
+        let cache = if live { &mut self.live } else { &mut self.disk };
         drop(cache.insert(path, parsed));
         result
     }
