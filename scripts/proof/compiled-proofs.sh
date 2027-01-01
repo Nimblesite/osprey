@@ -201,7 +201,8 @@ object_sources() {
   read=$(runtime_object_command "$1") || return 1
   mapfile -t words <<< "$read"
   read=$(cd "$root/$folder" && "$cc" -MM "${words[@]}") || return 1
-  mapfile -t words < <(tr -s ' \\' '\n' <<< "$read" | grep -v ':$' | grep .)
+  # A file outside this repository, such as the settings that Apple's SDK brings, is none of ours.
+  mapfile -t words < <(tr -s ' \\' '\n' <<< "$read" | grep -v ':$' | grep . | awk -v ours="$root/" '!/^\// || index($0, ours) == 1')
   git -C "$root/$folder" ls-files --full-name -- "${words[@]}" || return 1
   while read -r name; do
     [ -n "$name" ] || continue

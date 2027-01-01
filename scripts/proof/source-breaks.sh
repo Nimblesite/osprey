@@ -33,6 +33,10 @@ mkdir -p "$box/target/proof/compiled" "$box/target/proof/mutantkit"
 cp "$real/src/toolchain/compiler/runtime"/*.h "$box/src/toolchain/compiler/runtime/"
 mkdir -p "$box/src/toolchain/compiler/bin"
 cp "$real/src/toolchain/compiler/bin/.runtime-generated.mk" "$box/src/toolchain/compiler/bin/"
+if [ "${RUNTIME_PREBUILT:-}" = 1 ]; then # Then the make files take the generator of the C headers from here, too.
+  mkdir -p "$box/target/release/examples"
+  cp "$real/target/release/examples/c" "$box/target/release/examples/c"
+fi
 cp "${IR_LEAN_BIN:-$real/target/proof/compiled/ir_lean}" "$box/target/proof/compiled/ir_lean"
 cp -R "$real/target/proof/mutantkit/$proof".* "$box/target/proof/mutantkit/"
 git init -q "$box"; git -C "$box" config maintenance.auto false # It tidies up in the background, while a case copies the folder.
@@ -108,7 +112,8 @@ said() {
 # The first run says which machine a signature has to hold, as it does to a signer, and the others find the library under the proof compiled.
 signs "${first[@]}"
 said "$box.none.said" "a signature that holds no machine" "does not say for which machine it holds"
-machine=$(grep -oE 'machine: [0-9a-f]{40}' "$box/check.log" | cut -d' ' -f2 | head -1)
+machine=$(grep -oE 'machine: [0-9a-f]{40}' "$box/check.log" | cut -d' ' -f2 | head -1) ||
+  { cat "$box.none.said" "$box/target/proof/mutantkit/$proof.signed"/*.why "$box/compiled.log"; exit 1; } 2> /dev/null
 git -C "$box" reset -q --hard HEAD~1
 signs "${second[@]}"
 signs "${first[@]}"
