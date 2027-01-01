@@ -275,6 +275,8 @@ jobs:
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0 # a raised ceiling is measured on the base
       - name: Deslop duplication gate
         run: make _deslop
 

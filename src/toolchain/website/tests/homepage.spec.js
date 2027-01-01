@@ -290,6 +290,10 @@ test("the examples page opens with Perception on film, then Vigil, Flosprey and 
     expect(label, film).toBeTruthy();
     for (const file of [film, poster]) expect((await page.request.get(file)).status(), file).toBe(200);
   }
+});
+
+test("the examples page shows its screenshots undistorted and links every app", async ({ page }) => {
+  await page.goto("/docs/examples/");
   const shots = page.locator("article figure img");
   await expect(shots).toHaveCount(2);
   // RepoDeck has no licence, so its picture stays in its author's repository.

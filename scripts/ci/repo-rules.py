@@ -337,22 +337,16 @@ def deslop_version(name, path):
     return counted(name, f"[ -f {path} ] && {awk} {path} || echo 0")
 
 
-def over_on_base(ceiling):
-    """Whether the newly pinned Deslop finds more duplication than `ceiling` on the base. It exits 3 then; a scan that breaks says no."""
-    install = 'tools="$PWD/target/ci-tools"; env -u GITHUB_PATH bash scripts/ci/install-deslop.sh "$tools" >&2'
-    return counted("scan-of-base", f'{install}; code=0; "$tools/deslop" {base()} --nohtml --nojson --fail-over "$(awk "BEGIN {{ print {ceiling} / 100 }}")" >&2 || code=$?; echo "$code"') == 3
-
-
 def loosened():
     """The ceiling of the duplication gate, in hundredths of a percent, only goes down [DESLOP-HEADROOM]. A newer scanner counts
-    differently, so with one it may rise, but stays under what that scanner measures on the base."""
+    differently, so with one it may rise. `make _deslop-base` then holds it under what that scanner measures on the base."""
     ceiling = "awk -F= '/^max_duplication_percent *=/ { printf \"%d\\n\", $2 * 100 + 0.5 }'"
     before = counted("ceiling-before", f"{ceiling} {base()}/.deslop.toml")
     now = counted("ceiling", f"{ceiling} .deslop.toml")
     old_ver = deslop_version("deslop-ver-before", f"{base()}/scripts/ci/install-deslop.sh")
     new_ver = deslop_version("deslop-ver-now", "scripts/ci/install-deslop.sh")
-    fine = 0 < now and (now <= before or (0 < old_ver and old_ver < new_ver and over_on_base(now)))
-    return [] if fine else [f".deslop.toml: max_duplication_percent went from {before} to {now} hundredths. It only goes down, or with a newer scanner stays under what that one measures on the base"]
+    fine = 0 < now and (now <= before or (0 < old_ver and old_ver < new_ver))
+    return [] if fine else [f".deslop.toml: max_duplication_percent went from {before} to {now} hundredths. It only goes down, or changes with a newer scanner"]
 
 
 def rejected_programs():
