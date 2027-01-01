@@ -7,8 +7,10 @@ Run: GITHUB_REPOSITORY=OWNER/REPO target/release/osprey scripts/ci/benchmark-run
 """
 
 
-def ignore(_handle, _kind, _text):
-    pass
+def show(_handle, kind, text):
+    """Passes on what a command says (1 is its output, 2 its errors), so a red job names its cause."""
+    if kind < 3 and trim(text) != "":
+        print(text)
 
 
 def status_of(ended: Result[int, str]):
@@ -17,7 +19,7 @@ def status_of(ended: Result[int, str]):
 
 
 def run(command):
-    match spawnProcess(command, ignore):
+    match spawnProcess(command, show):
         case Success(value=handle):
             code = status_of(awaitProcess(handle))
             cleanupProcess(handle)

@@ -38,7 +38,7 @@ def stub_tools(cwd):
     rustc = f"#!/bin/sh{NL}if [ \"$1\" = --print ]; then echo \"{cwd}/{FAKE_BIN}\"; else echo 'host: fakehost'; fi{NL}"
     prof = f"#!/bin/sh{NL}cp \"$4\" \"{cwd}/{ROOT}/profraw-list.txt\"{NL}touch \"$6\"{NL}"
     cov = f"#!/bin/sh{NL}printf '%s\\n' \"$*\" > \"{cwd}/{ROOT}/cov-args.txt\"{NL}echo 'SF:ok.rs'{NL}echo 'end_of_record'{NL}"
-    exe = f"#!/bin/sh{NL}printf '%s|%s|%s|%s\\n' \"$CARGO_PKG_NAME\" \"$(printenv CARGO_BIN_EXE_code-rules)\" \"$CARGO_BIN_EXE_osprey\" \"$*\" >> \"{cwd}/{ROOT}/ran.txt\"{NL}touch \"$LLVM_PROFILE_FILE\"{NL}exit \"${{STUB_EXIT:-0}}\"{NL}"
+    exe = f"#!/bin/sh{NL}printf '%s|%s|%s|%s\\n' \"$CARGO_PKG_NAME\" \"$(printenv CARGO_BIN_EXE_code-rules)\" \"$CARGO_BIN_EXE_osprey\" \"$*\" >> \"{cwd}/{ROOT}/ran.txt\"{NL}touch \"$LLVM_PROFILE_FILE\"{NL}echo told-by-the-test >&2{NL}exit \"${{STUB_EXIT:-0}}\"{NL}"
     _m = run(f"rm -rf '{ROOT}' && mkdir -p '{llbin}' '{ROOT}/mdir' '{ROOT}/build-profraw' && touch '{ROOT}/build-profraw/b.profraw'")
     _w = put(f"{FAKE_BIN}/rustc", rustc) + put(f"{llbin}/llvm-profdata", prof) + put(f"{llbin}/llvm-cov", cov) + put(f"{FAKE_BIN}/stub-exe", exe)
     return run(f"chmod +x '{FAKE_BIN}/rustc' '{llbin}/llvm-profdata' '{llbin}/llvm-cov' '{FAKE_BIN}/stub-exe'")
@@ -49,6 +49,7 @@ def fixture_manifest(cwd):
     m = f"{cwd}/{ROOT}/mdir"
     rows = [
         f"osprey-ast{TAB}lib{TAB}osprey_ast{TAB}{m}{TAB}{e}",
+        f"osprey-zed{TAB}cdylib{TAB}osprey_zed{TAB}{m}{TAB}{e}",
         f"osprey-cli{TAB}test{TAB}python_packages{TAB}{m}{TAB}{e}",
         f"osprey-cli{TAB}test{TAB}corpus{TAB}{m}{TAB}{e}",
         f"osprey-cli{TAB}test{TAB}fiber_suite{TAB}{m}{TAB}{e}",
@@ -64,7 +65,12 @@ def invoke(shard, manifest_text, extra_env, cwd):
     _c = run(f"rm -f '{ROOT}/ran.txt' '{ROOT}/cov-args.txt' '{ROOT}/lcov.info' '{ROOT}/profraw-list.txt'")
     env_vars = f"PATH=\"{cwd}/{FAKE_BIN}:$PATH\" RUST_SHARD={shard} RUST_MANIFEST='{ROOT}/manifest.tsv' RUST_BINS='{ROOT}/bins.tsv' RUST_BUILD_SCRIPTS='{ROOT}/build-scripts.txt' RUST_BUILD_PROFRAW='{ROOT}/build-profraw' RUST_LCOV='{ROOT}/lcov.info' RUST_LOG='{ROOT}/shard.log' RUST_PROFRAW_DIR='{ROOT}/profraw' {extra_env}"
     _r = run(f"{env_vars} \"${{OSPREY_BIN:-target/release/osprey}}\" scripts/ci/rust-test-shard.py --run --quiet > '{OUT}' 2>&1")
-    return trim(unwrap_or(readFile(OUT), ""))
+    return last_line(unwrap_or(readFile(OUT), ""))
+
+
+def last_line(text):
+    """CI judges the last line; the lines before it are what the tests said."""
+    return foldList(lines(trim(text)), "", lambda _seen, line: trim(line))
 
 
 def check_case(ok):
@@ -90,20 +96,21 @@ def check_rest(mf, cwd):
     rl_out = invoke("rest-cli", mf, "", cwd)
     rl_cov = unwrap_or(readFile(f"{ROOT}/cov-args.txt"), "")
     return [
-        check_case(rc_out == ONE_OK and contains(rc_cov, "build_script_build") and contains(rc_prof, "b.profraw")),
+        check_case(rc_out == "2 binaries, 0 failed" and contains(rc_cov, "build_script_build") and contains(rc_prof, "b.profraw")),
         check_case(rl_out == "3 binaries, 0 failed" and not contains(rl_cov, "build_script_build")),
     ]
 
 
 def check_errors(cwd):
     f_out = invoke("suites", fixture_manifest(cwd), "STUB_EXIT=1", cwd)
+    f_said = unwrap_or(readFile(OUT), "")
     f_lcov = unwrap_or(readFile(f"{ROOT}/lcov.info"), "")
     e_out = invoke("packages", f"osprey-ast{TAB}lib{TAB}osprey_ast{TAB}{cwd}/{ROOT}/mdir{TAB}{cwd}/{FAKE_BIN}/stub-exe{NL}", "", cwd)
     u_out = invoke("rest-crates", f"osprey-ast{TAB}bench{TAB}bad{TAB}{cwd}/{ROOT}/mdir{TAB}{cwd}/{FAKE_BIN}/stub-exe{NL}", "", cwd)
     return [
-        check_case(f_out == "1 binaries, 1 failed" and contains(f_lcov, "SF:ok.rs")),
+        check_case(f_out == "1 binaries, 1 failed" and contains(f_lcov, "SF:ok.rs") and contains(f_said, "told-by-the-test")),
         check_case(contains(e_out, "no binaries matched shard packages, 1 failed")),
-        check_case(contains(u_out, "manifest has test binaries outside all shards, 1 failed")),
+        check_case(contains(u_out, "bench:bad: in no shard, 1 failed")),
     ]
 
 

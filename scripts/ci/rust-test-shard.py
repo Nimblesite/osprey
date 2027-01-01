@@ -31,8 +31,10 @@ class TestBin:
     exe: str
 
 
-def ignore(_handle, _kind, _text):
-    pass
+def show(_handle, kind, text):
+    """Passes on what a command says (1 is its output, 2 its errors), so a red job names its cause."""
+    if kind < 3 and trim(text) != "":
+        print(text)
 
 
 def text(path):
@@ -40,7 +42,7 @@ def text(path):
 
 
 def run(command):
-    match spawnProcess(command, ignore):
+    match spawnProcess(command, show):
         case Success(value=handle):
             code = unwrap_or(awaitProcess(handle), -1)
             cleanupProcess(handle)
@@ -83,7 +85,7 @@ def is_suite(row, suites):
 
 
 def valid_kind(kind):
-    return kind == "lib" or kind == "bin" or kind == "test"
+    return listContains(["lib", "rlib", "dylib", "cdylib", "staticlib", "proc-macro", "bin", "test"], kind)
 
 
 def belongs(shard, row, suites, single_pkg):
@@ -170,8 +172,9 @@ def execute_shard(shard, rows, mk):
     suites = mk_words(mk, "RUST_SHARD_SUITES")
     single_pkg = unwrap_or(env("RUST_SINGLE_PKG"), "")
     selected = filterList(rows, lambda r: belongs(shard, r, suites, single_pkg))
-    if shard == "rest-crates" and len(uncovered(rows, suites)) > 0:
-        return "manifest has test binaries outside all shards, 1 failed"
+    strays = uncovered(rows, suites)
+    if shard == "rest-crates" and len(strays) > 0:
+        return f"{join(mapList(strays, lambda r: f"{r.kind}:{r.name}"), ", ")}: in no shard, 1 failed"
     elif len(selected) == 0:
         return f"no binaries matched shard {shard}, 1 failed"
     else:

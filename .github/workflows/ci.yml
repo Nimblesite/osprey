@@ -176,6 +176,8 @@ jobs:
             src/toolchain/compiler/runtime/arc_count.h
           retention-days: 7
           if-no-files-found: error
+          # .runtime-generated.mk, which the proofs' source breaks copy, is a hidden file.
+          include-hidden-files: true
 
   # [CI-PHASES] The code-rules binary builds beside `build` so the 60+ test jobs
   # waiting on `osprey-build` do not wait ~2.5m for `check-programs`' linter.
