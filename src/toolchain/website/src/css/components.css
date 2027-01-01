@@ -241,9 +241,10 @@
 .comparison-table.bench tbody td:first-child { z-index: 1; }
 .comparison-table.bench thead .col-osprey .sd { color: inherit; }
 .comparison-table.bench thead .sd:not(.none) { white-space: nowrap; }
-.comparison-table.bench.is-compact { max-width: var(--content-width); margin-inline: auto; }
+.comparison-table.bench:is(.is-compact, :not(:has(th:nth-child(6)))) { max-width: var(--content-width); }
 .comparison-table.bench.is-compact table { width: 100%; }
 .prose .bench-caption, .bench-caption + .comparison-table.bench { margin-block: var(--space-2); }
+.prose .comparison-table + .bench-caption { margin-top: var(--space-10); }
 .bench-caption { font-size: 0.875rem; line-height: 1.5; color: var(--on-surface-variant); }
 .bench-caption strong { display: block; font-size: 1rem; color: var(--on-surface); }
 .bench-caption span { display: inline-block; margin-right: var(--space-4); }
@@ -254,6 +255,11 @@
 .bench-machine select { flex: 1; min-width: 0; min-height: 44px; padding-inline: var(--space-3); font: inherit; font-size: 1rem; color: var(--on-surface); background: var(--surface-high); border: 1px solid var(--outline-variant); border-radius: var(--radius); text-overflow: ellipsis; }
 .prose-more { border: 1px solid var(--outline-variant); border-radius: var(--radius); padding: var(--space-3) var(--space-4); }
 .prose-more summary { cursor: pointer; font-weight: 600; color: var(--on-surface); }
+/* Every column fits here, so the rows scroll with the page and the language names stay under the site header. */
+@media (min-width: 1200px) {
+  .bench, .bench:not(.is-compact) { overflow: visible; max-height: none; }
+  .comparison-table.bench thead th { top: var(--header-height); }
+}
 /* On a phone, the program and Osprey (ARC) stay put while the other languages scroll beside them. */
 @media (max-width: 900px) {
   .view-tabs { gap: 0; }

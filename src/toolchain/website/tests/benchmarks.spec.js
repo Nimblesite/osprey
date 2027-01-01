@@ -3,10 +3,33 @@ const fs = require("node:fs");
 const path = require("node:path");
 const { test, expect } = require("./helpers");
 
-const proseOffsets = (elements) => elements.map((element) => {
-  const { x, width } = element.getBoundingClientRect();
-  return Math.abs(x + width / 2 - window.innerWidth / 2);
+const railAndEdge = (page) => page.evaluate(() => {
+  const at = (selector) => document.querySelector(selector).getBoundingClientRect();
+  return { rail: [at(".docs-nav-desktop").x, at(".docs-nav-desktop").right].map(Math.round), edge: Math.round(at("h1").x) };
 });
+
+// The page tree and the text start where every docs page has them, and everything on the page shares that left edge.
+async function expectDocsAlignment(page) {
+  await page.goto("/docs/installation/");
+  const docs = await railAndEdge(page);
+  await page.goto("/benchmarks/");
+  expect(await railAndEdge(page), "the menu and title do not move between docs pages").toEqual(docs);
+  for (const tab of ["WebAssembly", "Memory", "Time", "Compare"]) {
+    await page.getByRole("tab", { name: tab }).click();
+    const edges = await page.locator(":is(.bench-machine, .view-tabs, .bench-caption, .comparison-table, .prose-more):visible").evaluateAll((all) => all.map((one) => Math.round(one.getBoundingClientRect().x)));
+    expect(edges.length).toBeGreaterThanOrEqual(5);
+    expect([...new Set(edges)], `one left edge on ${tab}`).toEqual([docs.edge]);
+  }
+}
+
+// Every program scrolls with the page, under language names that stay below the site header.
+async function expectPageScrolls(page, table) {
+  expect(await table.evaluate((t) => t.parentElement.scrollHeight - t.parentElement.clientHeight), "no scroll box inside the page").toBeLessThanOrEqual(0);
+  await table.locator("tbody tr").nth(15).evaluate((row) => row.scrollIntoView({ block: "center", behavior: "instant" }));
+  const [head, header] = await Promise.all([table.locator("th").first().boundingBox(), page.locator("header").first().boundingBox()]);
+  expect(Math.abs(head.y - header.height), "the language names stay").toBeLessThanOrEqual(2);
+  await page.evaluate(() => scrollTo({ top: 0, behavior: "instant" }));
+}
 
 const RUNS = path.resolve(__dirname, "../../benchmarks/results/runs");
 const benchmarkRuns = Object.fromEntries(fs.readdirSync(RUNS).map((file) => [path.basename(file, ".json"), JSON.parse(fs.readFileSync(path.join(RUNS, file), "utf8"))]));
@@ -81,15 +104,13 @@ async function expectVersions(table, machine) {
 for (const width of [1200, 1280, 1440, 1680, 1920]) {
   test(`benchmark columns fit beside the documentation sidebar at ${width}px`, async ({ page }) => {
     await page.setViewportSize({ width, height: 900 });
-    await page.goto("/benchmarks/");
+    await expectDocsAlignment(page);
     await page.evaluate(() => document.fonts.ready);
     const sidebar = page.locator(".docs-nav-desktop");
     const current = sidebar.getByRole("link", { name: "Benchmarks", exact: true });
     await expect(current).toHaveAttribute("aria-current", "page");
     await expect(current).toBeInViewport({ ratio: 1 });
     const rail = await sidebar.boundingBox();
-    const centers = await page.locator(".prose > :is(h1, p), .prose [role=tabpanel]:not([hidden]) > :is(h2, p)").evaluateAll(proseOffsets);
-    expect(Math.max(...centers), "benchmark prose must be centered in the viewport").toBeLessThanOrEqual(2);
     const tabs = page.getByRole("tablist", { name: "Benchmark results" });
     const panel = page.getByRole("tabpanel");
     const cases = Object.keys(benchmarks.cases).length;
@@ -124,6 +145,7 @@ for (const width of [1200, 1280, 1440, 1680, 1920]) {
       expect((await figures.boundingBox()).x).toBeGreaterThan(rail.x + rail.width);
       expect(await figures.evaluate((t) => t.clientWidth / t.closest("article").clientWidth)).toBeGreaterThan(0.95);
       await expect(figures.locator("tbody tr")).toHaveCount(cases);
+      await expectPageScrolls(page, figures);
       await expect(figures.locator("td.col-osprey").first()).toHaveAttribute("title", tooltip);
     }
 
@@ -210,4 +232,41 @@ test("Python interop guide's Codon comparison matches the recorded benchmark res
   await expect(section.locator('a[href="/benchmarks/"]')).toHaveCount(1);
   await page.locator('.prose a[href="/benchmarks/"]').first().click();
   await expect(page.locator("main")).toContainText("Codon");
+});
+
+test("homepage compares GPT-2 training and generation with the recorded M4 Max measurements", async ({ page }) => {
+  await page.goto("/");
+  const gpu = page.locator("#gpu");
+  await expect(gpu).toContainText("Apple M4 Max");
+  await expect(gpu.getByRole("radio").first()).toBeChecked();
+  for (const [label, times] of [["One training step", [25.2, 7.6, 7.8]], ["Generate 20 tokens", [6.5, 6.9, 6.8]]]) {
+    await gpu.getByText(label, { exact: true }).click();
+    await expect(gpu.getByRole("radio", { name: label })).toBeChecked();
+    const rows = gpu.locator(".timing:visible");
+    await expect(rows).toHaveText(times.map((time, index) => ["CPU", "Metal", "OpenCL"][index] + " " + time + " s"));
+    const widths = await rows.locator("i").evaluateAll(bars => bars.map(bar => bar.offsetWidth));
+    for (const [i, width] of widths.entries()) expect(width / widths[0]).toBeCloseTo(times[i] / times[0], 1);
+  }
+  await gpu.getByRole("link").click();
+  await expect(page.locator("#where-acceleration-helps-today")).toBeInViewport();
+  await expect(page.locator("article table").last().locator("tbody tr")).toHaveText(["One training step 25.2 s 7.6 s 7.8 s", "Generate 20 tokens 6.5 s 6.9 s 6.8 s"]);
+});
+
+test("homepage memory choices run the same song example under each compiler mode", async ({ page }, testInfo) => {
+  const { runOsprey } = require("./helpers");
+  await page.goto("/");
+  const cwd = testInfo.outputPath();
+  fs.mkdirSync(cwd, { recursive: true });
+  fs.writeFileSync(path.join(cwd, "save.osp"), await page.locator("#example-default").textContent());
+  const memory = page.locator("#memory");
+  await memory.getByRole("radio").first().focus();
+  for (const mode of ["gc", "arc", "ownership"]) {
+    const command = await memory.locator("code:visible").innerText();
+    expect(command).toBe("osprey save.osp --run --memory=" + mode);
+    expect(runOsprey([...command.split(" ").slice(1), "--quiet", "--warnings-as-errors"], { cwd })).toBe("Saved\nDisk full\n");
+    expect(fs.readFileSync(path.join(cwd, "song.txt"), "utf8")).toBe("Phosphor Drift");
+    fs.unlinkSync(path.join(cwd, "song.txt"));
+    await page.keyboard.press("ArrowRight");
+  }
+  await expect(memory.getByRole("radio").first()).toBeChecked();
 });

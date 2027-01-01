@@ -12,10 +12,15 @@
     const top = link.getBoundingClientRect().top - panel.getBoundingClientRect().top;
     if (top >= 0 && top + link.offsetHeight <= panel.clientHeight) return;
     panel.scrollTop += top - panel.clientHeight / 3;
-    // Start on a whole entry, never a sliced one.
-    const edge = panel.getBoundingClientRect().top;
-    const first = [...panel.querySelectorAll("a, .docs-nav-section-title")].find(e => e.getBoundingClientRect().bottom > edge);
-    if (panel.scrollTop > 0 && first) panel.scrollTop += first.getBoundingClientRect().top - edge;
+    if (panel.scrollTop <= 0) return;
+    // Start on a whole entry, never a sliced one; the desktop tree's pinned section title covers the top.
+    const pinned = panel === pages ? panel.querySelector(".docs-nav-section-title").offsetHeight : 0;
+    const edge = panel.getBoundingClientRect().top + pinned;
+    const entries = [...panel.querySelectorAll(pinned ? "a" : "a, .docs-nav-section-title")];
+    const first = entries.findIndex(e => e.getBoundingClientRect().bottom > edge + 1);
+    const move = i => entries[i].getBoundingClientRect().top - edge;
+    const room = panel.scrollHeight - panel.clientHeight - panel.scrollTop;
+    panel.scrollTop += pinned && first && move(first) > room ? move(first - 1) : move(first);
   }
 
   function resize() {
