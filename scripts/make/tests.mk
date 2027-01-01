@@ -546,6 +546,8 @@ _test_profiler:
 # exactly the kind of failure a developer cannot reproduce from a green CI run.
 # Restaging keeps `make test` honest about which compiler it just tested.
 # CI consumes the exact stage-1 bundle; public `make test` builds it first.
+# A Mac runs the same recipe in the Linux container, so no test window opens on its screen [CI-LINUX-HEADLESS].
+ifneq ($(UNAME_S),Darwin)
 _test_vscode_extension: _vsix_abi _vsix_verify _checkout_examples $(EXT_NODE_DEPS)
 	bash scripts/ci/downstream.sh --checkout-only osprey-native
 	@echo "==> [vscode-extension] staging osprey as 'osprey' for LSP integration..."
@@ -563,6 +565,9 @@ _test_vscode_extension: _vsix_abi _vsix_verify _checkout_examples $(EXT_NODE_DEP
 	@echo "==> [vscode-extension] testing the installed VSIX and its bundled compiler..."
 	$(MAKE) _vsix_package
 	cd $(EXT_DIR) && set -o pipefail && DONT_PROMPT_WSL_INSTALL=1 npm run test:vsix 2>&1 | tee -a test.log
+else
+_test_vscode_extension: _vsix_headless
+endif
 
 # Gates EVERY metric the summary reports, not lines alone. Lines-only was the
 # dishonest half of this gate: branches and functions were measured, printed by
