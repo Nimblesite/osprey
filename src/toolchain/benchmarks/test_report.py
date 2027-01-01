@@ -131,8 +131,8 @@ class HeadlineTests(unittest.TestCase):
         run = self.one_run()
         page = page_fragment({"r1": run})
         for label in ("Blood", "Rattle"):
-            self.assertEqual(page.count(f'<th class="num">{label}<span class="sd">not measured yet</span></th>'), 2, "time, memory")
-            self.assertRegex(page, f'<td>{label}<span class="sd">not measured yet</span></td>(<td class="num col-osprey">—</td>)+<td class="num">0</td>')
+            self.assertEqual(page.count(f'<th class="num">{label}<span class="sd none">not measured yet</span></th>'), 2, "time, memory")
+            self.assertRegex(page, f'<td>{label}<span class="sd none">not measured yet</span></td>(<td class="num col-osprey">—</td>)+<td class="num">0</td>')
         self.assertNotIn("nan", page)
         stars = page.count("★")
         page = page_fragment({"r1": self.measured(self.measured(run, "blood", "Blood"), "rattle", "Rattle")})

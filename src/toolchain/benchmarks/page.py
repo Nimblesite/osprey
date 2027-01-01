@@ -131,7 +131,8 @@ def _summary_row(data: Data, cases: list[str], columns: list[str], lang: str, ru
 
 
 def version_line(lang: str, run: dict) -> str:
-    return f'<span class="sd">{html.escape(version_of(lang, run["tools"]))}</span>'
+    waiting = "" if tools_of(lang)[0] in run["tools"] else " none"
+    return f'<span class="sd{waiting}">{html.escape(version_of(lang, run["tools"]))}</span>'
 
 
 def version_of(lang: str, tools: dict[str, str]) -> str:
@@ -281,7 +282,7 @@ def method(runs: dict[str, dict], shown: str) -> str:
         "Memory is the highest of three runs.",
         "★ marks a program where Osprey is fastest or lightest. Bold marks another language. — means this run has no "
         "figure: the language has no such program, it was not measured, or Osprey's ownership check refused it.",
-        "Osprey, Blood and Rattle check integer overflow. Rust, C and Codon do not here; Rust (checked) does.",
+        "Osprey checks integer overflow, and so do Blood, Rattle and Rust (checked). Rust, C and Codon do not here.",
         "Blood is an early pre-alpha. Rattle is a research preview: it compiles the Rust programs here, without checking any proofs.",
         "C is compiled by GCC or Clang as its column says. Osprey uses Clang, and Rust its own LLVM.",
         "TypeScript times include starting Node.js. WebAssembly times include starting Wasmtime.",

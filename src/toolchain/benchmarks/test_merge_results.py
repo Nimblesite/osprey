@@ -269,8 +269,8 @@ class HarnessPublicationTests(TempDirs, unittest.TestCase):
 
     def harness(self, bench: Path, extra: Optional[dict[str, str]] = None,
                 ok: bool = True) -> subprocess.CompletedProcess:
-        """Run the harness with `extra`, requiring it to exit 0 (`ok`) or to fail."""
-        result = subprocess.run(["zsh", str(bench / "run.sh")], capture_output=True, text=True,
+        """Run the harness with `extra`, requiring it to exit 0 (`ok`) or to fail. `-f`: no start-up file of this machine puts a real tool before a stand-in."""
+        result = subprocess.run(["zsh", "-f", str(bench / "run.sh")], capture_output=True, text=True,
                                 env={**os.environ, "BENCH_NO_BUILD": "1", "BENCH_PARTIAL": "0",
                                      "BENCH_MEMRUNS": "1", **(extra or {})}, timeout=30)
         self.assertEqual(result.returncode == 0, ok, f"exit {result.returncode}: {result.stdout + result.stderr}")

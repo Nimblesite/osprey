@@ -151,6 +151,25 @@ const RUNS = path.resolve(__dirname, "../../benchmarks/results/runs");
 const benchmarkRuns = Object.fromEntries(fs.readdirSync(RUNS).map((file) => [path.basename(file, ".json"), JSON.parse(fs.readFileSync(path.join(RUNS, file), "utf8"))]));
 const benchmarks = benchmarkRuns["2026-12-26-intel-xeon-processor-2-10ghz-4-cores-virtual-machine"];
 
+// Languages with programs but no run yet: an empty column in each run that compares languages, until a run measures them.
+const measuredIn = (run) => [...new Set(Object.values(run.cases).flatMap((cells) => Object.keys(cells)))];
+const nativeIn = (run) => measuredIn(run).filter((l) => !l.endsWith("wasm"));
+const UNMEASURED = Object.entries({ blood: "Blood", rattle: "Rattle" }).filter(([l]) => !Object.values(benchmarkRuns).some((run) => measuredIn(run).includes(l))).map(([, label]) => label);
+const waitingIn = (run) => (new Set(nativeIn(run).map((l) => l.split("-")[0])).size > 1 ? UNMEASURED : []);
+const NO_FIGURE = "not measured yet";
+
+// A language without a version has no figure either: a dash in every cell, and no programs.
+async function expectNoFigures(table, label) {
+  const cells = await table.evaluate((t, name) => {
+    const index = [...t.querySelectorAll("thead th")].findIndex((th) => th.textContent.startsWith(name));
+    const rows = [...t.querySelectorAll("tbody tr")];
+    const own = index < 0 ? rows.filter((tr) => tr.cells[0].textContent.startsWith(name)).flatMap((tr) => [...tr.cells].slice(1)) : rows.map((tr) => tr.cells[index]);
+    return own.map((td) => td.textContent.trim());
+  }, label);
+  expect(cells.length, `${label} has cells`).toBeGreaterThan(0);
+  expect(cells.filter((text) => !["—", "0"].includes(text)), `${label} shows no figure`).toEqual([]);
+}
+
 // Every benchmark table names the machine, the Osprey commit and each language's version.
 async function expectLabelledTables(panel, count, run = benchmarks) {
   await expect(panel).toHaveCount(1);
@@ -165,7 +184,10 @@ async function expectLabelledTables(panel, count, run = benchmarks) {
     const columns = await table.locator("th.num:not(:text-is('Programs'))").allTextContents();
     const rows = await table.locator("tbody td:first-child:has(.sd)").allTextContents();
     expect(columns.length).toBeGreaterThan(0);
-    for (const name of [...columns, ...rows]) expect(Object.values(run.tools).some((version) => name.endsWith(version)), `${name} names its version`).toBe(true);
+    const names = [...columns, ...rows], waiting = names.some((name) => name.includes("(wasm)")) ? [] : waitingIn(run);
+    expect(names.filter((name) => name.endsWith(NO_FIGURE)), "only languages that no run measured lack a version").toEqual(waiting.map((label) => label + NO_FIGURE));
+    for (const label of waiting) await expectNoFigures(table, label);
+    for (const name of names.filter((one) => !one.endsWith(NO_FIGURE))) expect(Object.values(run.tools).some((version) => name.endsWith(version)), `${name} names its version`).toBe(true);
   }
 }
 
@@ -240,12 +262,11 @@ for (const viewport of [{ width: 390, height: 844 }, { width: 1280, height: 900 
     await expect(menu.locator("option")).toHaveCount(Object.keys(benchmarkRuns).length);
     for (const [name, run] of Object.entries(benchmarkRuns)) {
       await menu.selectOption(name);
-      const languages = new Set(Object.values(run.cases).flatMap((cells) => Object.keys(cells)));
-      const native = [...languages].filter((l) => !l.endsWith("wasm"));
+      const native = nativeIn(run);
       for (const tab of ["Time", "Memory"]) {
         await page.getByRole("tab", { name: tab }).click();
         await expectLabelledTables(panel, 1, run);
-        await expect(panel.locator("table:visible th.num")).toHaveCount(native.length);
+        await expect(panel.locator("table:visible th.num")).toHaveCount(native.length + waitingIn(run).length);
         await expect(panel.locator("table:visible tbody tr")).toHaveCount(Object.keys(run.cases).length);
       }
       await page.getByRole("tab", { name: "Time" }).click();
@@ -258,7 +279,7 @@ for (const viewport of [{ width: 390, height: 844 }, { width: 1280, height: 900 
       await expect(panel.locator("table:visible")).toHaveCount(compares ? 1 : 0);
       if (!compares) await expect(panel).toContainText(`This run measured ${ospreyHere ? "only" : "no"} Osprey`);
       await page.getByRole("tab", { name: "WebAssembly" }).click();
-      if (native.length === languages.size) await expect(panel).toContainText("This run has no WebAssembly figures.");
+      if (native.length === measuredIn(run).length) await expect(panel).toContainText("This run has no WebAssembly figures.");
       else await expect(panel.locator("table:visible").last()).toBeVisible();
       await page.locator("details.prose-more summary").click();
       if (run.note) await expect(page.locator("details.prose-more")).toContainText(run.note);
