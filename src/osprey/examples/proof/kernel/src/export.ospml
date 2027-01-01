@@ -22,13 +22,11 @@ module Export
     export read source = unfolded (foldList (lines source, Success(value = started ()), \(reading, text) => stepped (reading, text)))
 
     (** Each reads one export field and continues with it, or stops at the first failure. *)
-    uponAt (read, source, key, next) = Terms::upon (read (source, key), next)
-    fieldAt (json, key, next) = uponAt (ExportJson::fieldIn, json, key, next)
-    intAt (json, key, next) = uponAt (ExportJson::intIn, json, key, next)
-    textAt (json, key, next) = uponAt (ExportJson::textIn, json, key, next)
-    exprAt (tables, ref, next) = uponAt (ExportJson::exprOf, tables, ref, next)
-    nameAt (tables, ref, next) = uponAt (ExportJson::nameOf, tables, ref, next)
-    levelAt (tables, ref, next) = uponAt (ExportJson::levelOf, tables, ref, next)
+    fieldAt (json, key, next) = Terms::upon (ExportJson::fieldIn (json, key), next)
+    intAt (json, key, next) = Terms::upon (ExportJson::intIn (json, key), next)
+    exprAt (tables, ref, next) = Terms::upon (ExportJson::exprOf (tables, ref), next)
+    nameAt (tables, ref, next) = Terms::upon (ExportJson::nameOf (tables, ref), next)
+    levelAt (tables, ref, next) = Terms::upon (ExportJson::levelOf (tables, ref), next)
     nameIn (reading, node, key, next) = intAt (node, key, \ref => nameAt (reading.tables, ref, next))
     exprIn (reading, node, key, next) = intAt (node, key, \ref => exprAt (reading.tables, ref, next))
 
@@ -47,7 +45,7 @@ module Export
         1 => metaLine (current, text)
         number => itemLine (counted (current), number, text)
 
-    counted (current) = current(line = satAdd current.line 1)
+    counted (current) = Reading(tables = current.tables, items = current.items, line = satAdd current.line 1)
 
     wrapped (number, outcome) = match outcome
         Success reading => Success(value = reading)
@@ -60,7 +58,7 @@ module Export
         use json <- Terms::upon (outcome)
         use meta <- fieldAt (json, "meta")
         use format <- fieldAt (meta, "format")
-        use version <- textAt (format, "version")
+        use version <- Terms::upon (ExportJson::textIn (format, "version"))
         versionOk (next, version)
 
     versionOk (next, version) = match version == "3.1.0"
@@ -138,30 +136,24 @@ module Export
         true => Error(message = "${kind} ${toString index} is already defined")
         false => Success(value = index)
 
-    setTables (reading, tables) = reading(tables = tables)
+    setTables (reading, tables) = Reading(tables = tables, items = reading.items, line = reading.line)
 
-    setName (reading, index, name) =
-        t = reading.tables
-        setTables (reading, t(names = keyed (t.names, index, name)))
+    setName (reading, index, name) = setTables (reading, Tables(names = keyed (reading.tables.names, index, name), levels = reading.tables.levels, exprs = reading.tables.exprs))
 
     setLevel (reading, index, level) = Terms::upon (Limits::within (Levels::size [level], Limits::levels (), "the nodes of a universe level are at most", level), \fits => Success(value = levelSet (reading, index, fits)))
 
-    levelSet (reading, index, level) =
-        t = reading.tables
-        setTables (reading, t(levels = keyed (t.levels, index, level)))
+    levelSet (reading, index, level) = setTables (reading, Tables(names = reading.tables.names, levels = keyed (reading.tables.levels, index, level), exprs = reading.tables.exprs))
 
     setExpr (reading, index, term) = match Terms::oversized term
         true => Error(message = Limits::tooLarge ())
         false => Success(value = exprSet (reading, index, term))
 
-    exprSet (reading, index, term) =
-        t = reading.tables
-        setTables (reading, t(exprs = keyed (t.exprs, index, term)))
+    exprSet (reading, index, term) = setTables (reading, Tables(names = reading.tables.names, levels = reading.tables.levels, exprs = keyed (reading.tables.exprs, index, term)))
 
     // `table` with this line's `index` bound to `value`; indices are keys by their written number.
     keyed (table, index, value) = mapSet (table, toString index, value)
 
-    addItem (reading, item) = reading(items = listAppend (reading.items, item))
+    addItem (reading, item) = Reading(tables = reading.tables, items = listAppend (reading.items, item), line = reading.line)
 
     (** Names print as dotted with the anonymous root omitted. *)
     dotted (prefix, leaf) = match prefix
@@ -181,7 +173,7 @@ module Export
     nameStr (reading, json, index) =
         use str <- fieldAt (json, "str")
         use parent <- intAt (str, "pre")
-        use leaf <- textAt (str, "str")
+        use leaf <- Terms::upon (ExportJson::textIn (str, "str"))
         use name <- Terms::upon (stringName leaf)
         nameDone (reading, index, parent, name)
 
@@ -231,7 +223,7 @@ module Export
     (** Read an integer reference through one of the export tables. *)
     referenced (reading, json, key, lookup, next) = Terms::upon (ExportJson::intIn (json, key), \ref => Terms::upon (lookup (reading.tables, ref), next))
 
-    levelSucc (reading, json, index) = referenced (reading, json, "succ", ExportJson::levelOf, \level => setLevel (reading, index, Succ level))
+    levelSucc (reading, json, index) = referenced (reading, json, "succ", \(tables, ref) => ExportJson::levelOf (tables, ref), \level => setLevel (reading, index, Succ level))
 
     (** `max` and `imax` carry their two sides as one two-element array. *)
     paired (reading, json, index, key, imax) = Terms::upon (ExportJson::arrayIn (json, key), \sides => pairSides (reading, sides, index, key, imax))
@@ -246,17 +238,14 @@ module Export
         Success value => Success(value = value)
         Error _ => Error(message = "${key} needs two sides")
 
-    pairedDone (reading, index, imax, left, right) =
-        use first <- levelAt (reading.tables, left)
-        use second <- levelAt (reading.tables, right)
-        setLevel (reading, index, combined (imax, first, second))
+    pairedDone (reading, index, imax, left, right) = Terms::upon (ExportJson::levelOf (reading.tables, left), \first => Terms::upon (ExportJson::levelOf (reading.tables, right), \second => setLevel (reading, index, combined (imax, first, second))))
 
     combined (imax, first, second) = match imax
         true => IMax first second
         false => Max first second
 
     (** A parameter level names its parameter through the name table. *)
-    paramLevel (reading, json, index) = referenced (reading, json, "param", ExportJson::paramNameOf, \name => setLevel (reading, index, Param name))
+    paramLevel (reading, json, index) = referenced (reading, json, "param", \(tables, ref) => ExportJson::paramNameOf (tables, ref), \name => setLevel (reading, index, Param name))
 
     (** Read a supported expression; unknown kinds are refused. *)
     exprLine (reading, json) = freshLine (reading, json, "ie", reading.tables.exprs, 0, "expr", exprForm)
@@ -272,8 +261,8 @@ module Export
         "forallE" => foralled (reading, json, index)
         "letE" => letted (reading, json, index)
         "proj" => projected (reading, json, index)
-        "natVal" => textAt (json, "natVal", \text => Terms::upon (Naturals::parse text, \value => setExpr (reading, index, NatLit value)))
-        "strVal" => textAt (json, "strVal", \text => Terms::upon (Literals::string text, \value => setExpr (reading, index, value)))
+        "natVal" => Terms::upon (ExportJson::textIn (json, "natVal"), \text => Terms::upon (Naturals::parse text, \value => setExpr (reading, index, NatLit value)))
+        "strVal" => Terms::upon (ExportJson::textIn (json, "strVal"), \text => Terms::upon (Literals::string text, \value => setExpr (reading, index, value)))
         other => refusal (other, listContains (["mdata", "fvar", "mvar"], other))
 
     (** Projections retain their family and field index for kernel checking;
@@ -285,9 +274,9 @@ module Export
         use term <- exprIn (reading, proj, "struct")
         setExpr (reading, index, Terms::proj (name, field, term))
 
-    sorted (reading, json, index) = referenced (reading, json, "sort", ExportJson::levelOf, \level => setExpr (reading, index, Sort level))
+    sorted (reading, json, index) = referenced (reading, json, "sort", \(tables, ref) => ExportJson::levelOf (tables, ref), \level => setExpr (reading, index, Sort level))
 
-    varred (reading, json, index) = intAt (json, "bvar", \depth => setExpr (reading, index, BVar depth))
+    varred (reading, json, index) = Terms::upon (ExportJson::intIn (json, "bvar"), \depth => setExpr (reading, index, BVar depth))
 
     (** A constant names its head and carries its level arguments. *)
     consted (reading, json, index) =
@@ -308,17 +297,19 @@ module Export
 
     applied (reading, json, index) =
         use a <- fieldAt (json, "app")
-        use caller <- exprIn (reading, a, "fn")
-        use value <- exprIn (reading, a, "arg")
+        use head <- intAt (a, "fn")
+        use arg <- intAt (a, "arg")
+        use caller <- exprAt (reading.tables, head)
+        use value <- exprAt (reading.tables, arg)
         setExpr (reading, index, Terms::app (caller, value))
 
     (** `lam` and `forallE` differ only in the constructor; `binderInfo`
         is validated and dropped, and the name is kept for printing. *)
-    lammed (reading, json, index) = fieldAt (json, "lam", \node => bound (reading, index, node, true))
+    lammed (reading, json, index) = Terms::upon (ExportJson::fieldIn (json, "lam"), \node => bound (reading, index, node, true))
 
-    foralled (reading, json, index) = fieldAt (json, "forallE", \node => bound (reading, index, node, false))
+    foralled (reading, json, index) = Terms::upon (ExportJson::fieldIn (json, "forallE"), \node => bound (reading, index, node, false))
 
-    bound (reading, index, binder, lambda) = textAt (binder, "binderInfo", \info => boundInfo (reading, index, binder, lambda, info))
+    bound (reading, index, binder, lambda) = Terms::upon (ExportJson::textIn (binder, "binderInfo"), \info => boundInfo (reading, index, binder, lambda, info))
 
     boundInfo (reading, index, binder, lambda, info) = match listContains (["default", "implicit", "strictImplicit", "instImplicit"], info)
         true => boundName (reading, index, binder, lambda)
@@ -341,8 +332,9 @@ module Export
         use name <- nameIn (reading, letE, "name")
         use domain <- exprIn (reading, letE, "type")
         use value <- exprIn (reading, letE, "value")
-        use inner <- exprIn (reading, letE, "body")
-        setExpr (reading, index, Terms::letTerm (name, domain, value, inner))
+        letBody (reading, index, letE, name, domain, value)
+
+    letBody (reading, index, letE, name, domain, value) = Terms::upon (ExportJson::intIn (letE, "body"), \bref => Terms::upon (ExportJson::exprOf (reading.tables, bref), \inner => setExpr (reading, index, Terms::letTerm (name, domain, value, inner))))
 
     (** A declaration line names one constant or one inductive block:
         `thm`, `def`, `axiom`, `opaque` and `inductive` are the forms the
@@ -361,7 +353,7 @@ module Export
     quotiented (reading, json) =
         use raw <- fieldAt (json, "quot")
         use data <- Terms::upon (quotientShape raw)
-        use kind <- textAt (data, "kind")
+        use kind <- Terms::upon (ExportJson::textIn (data, "kind"))
         use tag <- Terms::upon (quotientKind kind)
         quotientDeclaration (reading, data, tag)
 
@@ -397,11 +389,9 @@ module Export
         true => Error(message = "unsafe opaque declarations are refused")
         false => valuedDeclaration (reading, opq, \value => Opaque value)
 
-    safeValued (reading, json, key, wrap) = Terms::upon (ExportJson::safeField (json, key), \raw => valuedDeclaration (reading, raw, wrap))
+    theoremed (reading, json) = Terms::upon (ExportJson::safeField (json, "thm"), \raw => valuedDeclaration (reading, raw, \value => Theorem value))
 
-    theoremed (reading, json) = safeValued (reading, json, "thm", \value => Theorem value)
-
-    defined (reading, json) = safeValued (reading, json, "def", \value => Definition value)
+    defined (reading, json) = Terms::upon (ExportJson::safeField (json, "def"), \raw => valuedDeclaration (reading, raw, \value => Definition value))
 
     (** Theorem, definition and opaque bodies share the same checked table
         reads; only their reduction and reporting semantics differ. *)
