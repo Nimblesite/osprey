@@ -246,24 +246,9 @@ fn erase_map_values(cg: &mut Codegen, value: Value, want: &ParamSig) -> Result<V
     let source = coerce_to(cg, value, LType::Ptr)?;
     let kind_str = key_kind.to_string();
     let bld = cg.call("i8*", "osprey_map_builder_new", "i32", &[&kind_str]);
-    let iter = cg.call("i8*", "osprey_map_iter_new", "i8*", &[&source.operand]);
-    let (kp, vp) = (cg.hoist_slot("i64"), cg.hoist_slot("i64"));
-    let (cond, body, endl) = (cg.fresh_label(), cg.fresh_label(), cg.fresh_label());
-    cg.emit(format!("br label %{cond}"));
-    cg.start_block(&cond);
-    let has = cg.call(
-        "i32",
-        "osprey_map_iter_next",
-        "i8*, i64*, i64*",
-        &[&iter, &kp, &vp],
-    );
-    let more = cg.emit_reg(format!("icmp ne i32 {has}, 0"));
-    cg.emit(format!("br i1 {more}, label %{body}, label %{endl}"));
-    cg.start_block(&body);
-    put_erased_map_entry(cg, &source, &bld, (&kp, &vp), key_kind, &val_sig)?;
-    cg.emit(format!("br label %{cond}"));
-    cg.start_block(&endl);
-    cg.call_void("osprey_map_iter_free", "i8*", &[&iter]);
+    crate::collections::for_each_map_entry(cg, &source, |cg, kp, vp| {
+        put_erased_map_entry(cg, &source, &bld, (kp, vp), key_kind, &val_sig)
+    })?;
     let raw = cg.call("i8*", "osprey_map_builder_seal", "i8*", &[&bld]);
     let mut output = Value::new(raw, LType::Ptr).with_owner(semantic_owner(cg, want));
     output.inferred_type.clone_from(&want.inferred_type);

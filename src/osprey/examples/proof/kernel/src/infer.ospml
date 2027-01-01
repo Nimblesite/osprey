@@ -1,6 +1,5 @@
 namespace proof
 
-
 (** Type inference and checking of [PROOF-KERNEL-THEORY]. The context is
     the list of binders entered (`Binder`: name and type, the type as it was
     when the binder was entered), innermost first. Every failure is a
@@ -43,9 +42,11 @@ module Infer
         true => Success(value = Const "Nat" [])
         false => Error(message = "invalid natural literal or Nat declaration")
 
-    naturalFamily (env) = match Environment::find (env, "Nat")
-        Success decl => isEmpty decl.params && Terms::equal (decl.ty, Sort (Succ Zero)) && naturalFormer decl.body
+    naturalDecl (env, name, ty, bodyOk) = match Environment::find (env, name)
+        Success decl => isEmpty decl.params && Terms::equal (decl.ty, ty) && bodyOk decl.body
         Error _ => false
+
+    naturalFamily (env) = naturalDecl (env, "Nat", Sort (Succ Zero), naturalFormer)
 
     naturalFormer (body) = match body
         TypeFormer info => info.familyParams == 0 && info.familyIndices == 0 && naturalNames info.familyCtors
@@ -55,18 +56,14 @@ module Infer
         ["Nat.zero", "Nat.succ"] => true
         _ => false
 
-    naturalCtor (env, name, ty, index, fields) = match Environment::find (env, name)
-        Success decl => isEmpty decl.params && Terms::equal (decl.ty, ty) && naturalConstructor (decl.body, index, fields)
-        Error _ => false
+    naturalCtor (env, name, ty, index, fields) = naturalDecl (env, name, ty, \body => naturalConstructor (body, index, fields))
 
     naturalConstructor (body, index, fields) = match body
         Constructor info => info.ctorFamily == "Nat" && info.ctorIndex == index && info.ctorParams == 0 && info.ctorFields == fields
         _ => false
 
     (** Check that `term` has type `expected`. *)
-    export check (env, context, term, expected) = match infer (env, context, term)
-        Success found => matches (env, context, term, found, expected)
-        Error message => Error(message = message)
+    export check (env, context, term, expected) = Terms::upon (infer (env, context, term), \found => matches (env, context, term, found, expected))
 
     matches (env, context, term, found, expected) = match Reduce::conversion (env, context, found, expected, true)
         true => Success(value = expected)
@@ -109,9 +106,7 @@ module Infer
         Success decl => Environment::instantiated (decl, decl.ty, levels)
         Error _ => Error(message = "unknown constant `${name}`")
 
-    application (env, context, head, arg, checking) = match inferMode (env, context, head, checking)
-        Success headType => applyTo (env, context, Reduce::whnf (env, headType), head, arg, checking)
-        Error message => Error(message = message)
+    application (env, context, head, arg, checking) = Terms::upon (inferMode (env, context, head, checking), \headType => applyTo (env, context, Reduce::whnf (env, headType), head, arg, checking))
 
     applyTo (env, context, headType, head, arg, checking) = match headType
         Pi _ domain body _ => applyArg (env, context, domain, body, arg, checking)
@@ -119,37 +114,23 @@ module Infer
 
     applyArg (env, context, domain, body, arg, checking) = match checking
         false => Success(value = Terms::instantiate (body, arg))
-        true => match check (env, context, arg, domain)
-            Success _ => Success(value = Terms::instantiate (body, arg))
-            Error message => Error(message = message)
+        true => Terms::upon (check (env, context, arg, domain), \_ => Success(value = Terms::instantiate (body, arg)))
 
     lambda (env, context, name, domain, body, checking) = match checking
         false => lambdaBody (env, context, name, domain, body, false)
-        true => match sort (env, context, domain)
-            Success _ => lambdaBody (env, context, name, domain, body, true)
-            Error message => Error(message = message)
+        true => Terms::upon (sort (env, context, domain), \_ => lambdaBody (env, context, name, domain, body, true))
 
-    lambdaBody (env, context, name, domain, body, checking) = match inferMode (env, listPrepend (context, Binder(name = name, ty = domain)), body, checking)
-        Success bodyType => Success(value = Terms::pi (name, domain, bodyType))
-        Error message => Error(message = message)
+    lambdaBody (env, context, name, domain, body, checking) = Terms::upon (inferMode (env, listPrepend (context, Binder(name = name, ty = domain)), body, checking), \bodyType => Success(value = Terms::pi (name, domain, bodyType)))
 
-    pi (env, context, name, domain, body, checking) = match sortMode (env, context, domain, checking)
-        Success u => piBody (env, context, name, domain, body, u, checking)
-        Error message => Error(message = message)
+    pi (env, context, name, domain, body, checking) = Terms::upon (sortMode (env, context, domain, checking), \u => piBody (env, context, name, domain, body, u, checking))
 
-    piBody (env, context, name, domain, body, u, checking) = match sortMode (env, listPrepend (context, Binder(name = name, ty = domain)), body, checking)
-        Success v => Success(value = Sort (IMax u v))
-        Error message => Error(message = message)
+    piBody (env, context, name, domain, body, u, checking) = Terms::upon (sortMode (env, listPrepend (context, Binder(name = name, ty = domain)), body, checking), \v => Success(value = Sort (IMax u v)))
 
     letIn (env, context, ty, value, body, checking) = match checking
         false => inferMode (env, context, Terms::instantiate (body, value), false)
-        true => match sort (env, context, ty)
-            Success _ => letChecked (env, context, ty, value, body)
-            Error message => Error(message = message)
+        true => Terms::upon (sort (env, context, ty), \_ => letChecked (env, context, ty, value, body))
 
-    letChecked (env, context, ty, value, body) = match check (env, context, value, ty)
-        Success _ => inferMode (env, context, Terms::instantiate (body, value), true)
-        Error message => Error(message = message)
+    letChecked (env, context, ty, value, body) = Terms::upon (check (env, context, value, ty), \_ => inferMode (env, context, Terms::instantiate (body, value), true))
 
     (** The universe level of a type, or an error when `term` is not a type. *)
     export sort (env, context, term) = sortMode (env, context, term, true)
@@ -157,9 +138,7 @@ module Infer
     (** Universe level of an already-checked type during conversion. *)
     export sortOnly (env, context, term) = sortMode (env, context, term, false)
 
-    sortMode (env, context, term, checking) = match inferMode (env, context, term, checking)
-        Success ty => sortOf (context, term, Reduce::whnf (env, ty))
-        Error message => Error(message = message)
+    sortMode (env, context, term, checking) = Terms::upon (inferMode (env, context, term, checking), \ty => sortOf (context, term, Reduce::whnf (env, ty)))
 
     sortOf (context, term, ty) = match ty
         Sort level => Success(value = level)
@@ -168,9 +147,7 @@ module Infer
     (** Implements [PROOF-KERNEL-THEORY]: infer the selected constructor
         field, substituting parameters and earlier dependent projections.
         A proposition may project only proofs, never hidden data. *)
-    projection (env, context, family, index, target, checking) = match inferMode (env, context, target, checking)
-        Success ty => projectionHead (env, context, family, index, target, ty, Terms::spine (Reduce::whnf (env, ty)), checking)
-        Error message => Error(message = message)
+    projection (env, context, family, index, target, checking) = Terms::upon (inferMode (env, context, target, checking), \ty => projectionHead (env, context, family, index, target, ty, Terms::spine (Reduce::whnf (env, ty)), checking))
 
     projectionHead (env, context, family, index, target, ty, spine, checking) = match spine.spineHead
         Const name levels => projectionNamed (env, context, family, index, target, ty, spine.spineArgs, levels, name == family && index >= 0, checking)
@@ -178,9 +155,7 @@ module Infer
 
     projectionNamed (env, context, family, index, target, ty, args, levels, valid, checking) = match valid
         false => invalidProjection (family, index)
-        true => match Environment::find (env, family)
-            Success decl => projectionFormer (env, context, family, index, target, ty, args, levels, decl.body, checking)
-            Error message => Error(message = message)
+        true => Terms::upon (Environment::find (env, family), \decl => projectionFormer (env, context, family, index, target, ty, args, levels, decl.body, checking))
 
     projectionFormer (env, context, family, index, target, ty, args, levels, body, checking) = match body
         TypeFormer info => projectionFamily (env, context, family, index, target, ty, args, levels, info, checking)
@@ -192,17 +167,11 @@ module Infer
 
     projectionArity (env, context, family, index, target, ty, args, levels, params, ctor, valid, checking) = match valid
         false => invalidProjection (family, index)
-        true => match Environment::find (env, ctor)
-            Success decl => projectionSorted (env, context, family, index, target, args, levels, params, decl, sortMode (env, context, ty, checking), checking)
-            Error message => Error(message = message)
+        true => Terms::upon (Environment::find (env, ctor), \decl => projectionSorted (env, context, family, index, target, args, levels, params, decl, sortMode (env, context, ty, checking), checking))
 
-    projectionSorted (env, context, family, index, target, args, levels, params, ctor, sorted, checking) = match sorted
-        Success level => projectionInstantiated (env, context, family, index, target, args, params, Levels::isZero level, Environment::instantiated (ctor, ctor.ty, levels), checking)
-        Error message => Error(message = message)
+    projectionSorted (env, context, family, index, target, args, levels, params, ctor, sorted, checking) = Terms::upon (sorted, \level => projectionInstantiated (env, context, family, index, target, args, params, Levels::isZero level, Environment::instantiated (ctor, ctor.ty, levels), checking))
 
-    projectionInstantiated (env, context, family, index, target, args, params, prop, instantiated, checking) = match instantiated
-        Success ty => projectionParams (env, context, family, index, target, args, params, prop, ty, checking)
-        Error message => Error(message = message)
+    projectionInstantiated (env, context, family, index, target, args, params, prop, instantiated, checking) = Terms::upon (instantiated, \ty => projectionParams (env, context, family, index, target, args, params, prop, ty, checking))
 
     projectionParams (env, context, family, index, target, args, params, prop, ty, checking) = match params == 0
         true => projectionField (env, context, family, index, target, prop, ty, 0, checking)
@@ -218,18 +187,18 @@ module Infer
         Pi _ domain body _ => projectionNext (env, context, family, index, target, prop, body, at, projectionProof (env, context, family, index, domain, prop && (at == index || Terms::mentions (body, 0)), checking), checking)
         _ => invalidProjection (family, index)
 
-    projectionNext (env, context, family, index, target, prop, body, at, checked, checking) = match checked
-        Success domain => match at == index
+    projectionNext (env, context, family, index, target, prop, body, at, checked, checking) =
+        use domain <- Terms::upon checked
+        match at == index
             true => Success(value = domain)
             false => projectionField (env, context, family, index, target, prop, Terms::instantiate (body, Terms::proj (family, at, target)), satAdd at 1, checking)
-        Error message => Error(message = message)
 
     projectionProof (env, context, family, index, domain, required, checking) = match required
         false => Success(value = domain)
-        true => match sortMode (env, context, domain, checking)
-            Success level => match Levels::isZero level
+        true =>
+            use level <- Terms::upon (sortMode (env, context, domain, checking))
+            match Levels::isZero level
                 true => Success(value = domain)
                 false => invalidProjection (family, index)
-            Error message => Error(message = message)
 
     invalidProjection (family, index) = Error(message = "invalid projection `${family}.${toString index}`")

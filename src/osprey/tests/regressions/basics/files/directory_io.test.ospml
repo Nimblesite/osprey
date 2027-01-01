@@ -12,21 +12,22 @@
 root = "osprey_directory_io_${random () ?: 0}_${random () ?: 0}"
 
 shown path = replace (path, root, "<root>") ?: path
+refused (op, message) = print "${op} refused: ${toString (contains (message, op))}"
 
 listing path = match listDir path
     Success value =>
         sorted = listSort value
         print "${toString (length sorted)} entries in ${shown path}"
         forEachList (sorted, \entry => print (shown entry))
-    Error message => print "listDir refused: ${toString (contains (message, "listDir"))}"
+    Error message => refused ("listDir", message)
 
 kind path = match kindOf path
     Success value => print "${shown path} is a ${value}"
-    Error message => print "kindOf refused: ${toString (contains (message, "kindOf"))}"
+    Error message => refused ("kindOf", message)
 
 made path = match makeDir path
     Success value => print "made ${shown path}: ${toString value}"
-    Error message => print "makeDir refused: ${toString (contains (message, "makeDir"))}"
+    Error message => refused ("makeDir", message)
 
 wrote (path, text) = match writeFile (path, text)
     Success value => print "wrote ${toString value} bytes to ${shown path}"
@@ -50,13 +51,15 @@ listing "${root}/absent"
 made "${root}/leaf.txt"
 made "${root}/absent/deeper"
 
-wroteBytes (path, bytes) = match writeFileBytes (path, bytes)
+showWrite (path, result) = match result
     Success value => print "wrote ${toString value} raw bytes to ${shown path}"
     Error message => print "writeFileBytes refused: ${toString (contains (message, "writeFileBytes"))} ${toString (contains (message, "outside 0..255"))}"
 
+wroteBytes (path, bytes) = showWrite (path, writeFileBytes (path, bytes))
+
 readBack path = match readFileBytes (path, 0, 16)
     Success value => print "read ${shown path}: ${toString value}"
-    Error message => print "readFileBytes refused: ${toString (contains (message, "readFileBytes"))}"
+    Error message => refused ("readFileBytes", message)
 
 wroteBytes ("${root}/blob.bin", [0, 255, 10, 13, 128, 0, 65])
 readBack "${root}/blob.bin"
@@ -70,10 +73,6 @@ kind "${root}/bad.bin"
 wroteBytes ("${root}/absent/deeper.bin", [1])
 wroteBytes (root, [1])
 
-showWrite (path, result) = match result
-    Success value => print "wrote ${toString value} raw bytes to ${shown path}"
-    Error message => print "writeFileBytes refused: ${toString (contains (message, "writeFileBytes"))} ${toString (contains (message, "outside 0..255"))}"
-
 showWrite ("${root}/direct.bin", writeFileBytes ("${root}/direct.bin", [137, 80, 78, 71, 0, 255]))
 readBack "${root}/direct.bin"
 localBytes = [0, 128, 255, 0]
@@ -84,7 +83,7 @@ readBack "${root}/direct.bin"
 
 checkInt (op, label, res: Result<int, string>) = match res
     Success value => print "${op} ${shown label}: ${toString value}"
-    Error message => print "${op} refused: ${toString (contains (message, op))}"
+    Error message => refused (op, message)
 
 checkStr (op, label, res: Result<string, string>) = match res
     Success value => print "${op} ${shown label}: ${value}"
@@ -92,7 +91,7 @@ checkStr (op, label, res: Result<string, string>) = match res
 
 checkPositive (op, label, res) = match res
     Success value => print "${op} ${shown label} positive: ${toString (value > 0)}"
-    Error message => print "${op} refused: ${toString (contains (message, op))}"
+    Error message => refused (op, message)
 
 exclPath = "${root}/excl"
 leafPath = "${root}/leaf.txt"

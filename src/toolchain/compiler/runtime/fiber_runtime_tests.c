@@ -36,12 +36,6 @@ static int64_t test_function_2(void *env) {
   return 100;
 }
 
-static int64_t slow_function(void *env) {
-  (void)env;
-  usleep(100000); // 100ms
-  return 999;
-}
-
 // No fiber at all answers -1 from every probe, never a read of NULL.
 void test_invalid_fiber_await(void) {
   assert(fiber_await(NULL) == -1 && "awaiting no handle is an error");
@@ -223,12 +217,16 @@ void test_fiber_stress(void) {
 }
 
 void test_concurrent_execution(void) {
-  void *slow_fiber = spawn_fiber(slow_function, NULL);
+  assert(fiber_set_deterministic_mode(false) == 0);
+  gating_channel = channel_create(1);
+  assert(gating_channel != NULL);
+  void *slow_fiber = spawn_fiber(channel_gated_function, NULL);
   void *fast_fiber = spawn_fiber(test_function_1, NULL);
 
   int64_t fast_result = fiber_await(fast_fiber);
   assert(fast_result == 42 && "fast fiber should return 42");
 
+  assert(channel_send(gating_channel, 999, 0) == 1 && "slow fiber is released");
   int64_t slow_result = fiber_await(slow_fiber);
   assert(slow_result == 999 && "slow fiber should return 999");
 }

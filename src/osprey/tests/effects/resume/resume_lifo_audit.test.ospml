@@ -45,6 +45,45 @@ taggedExit (log, key, amount, answer) =
     log(settled = tag (log.settled, key, toString amount),
       answers = saw (log.answers, key, answer))
 
+(** Build one audited channel's counter + entry/exit callbacks sharing `onEnter`/`onLeave`. *)
+auditChannel (key, scale, finish, onEnter, onLeave) =
+    mut calls = 0
+    {
+        before = \label =>
+            calls := calls + 1
+            supplied = calls * scale
+            onEnter (key, label, supplied)
+            supplied,
+        after = \(label, answer) =>
+            onLeave (key, label, answer)
+            finish answer,
+        count = \() => calls
+    }
+
+(** Build one Twin channel's counter + entry/exit callbacks sharing `onEnter`/`onLeave`. *)
+twinChannel (key, prefix, scale, finish, onEnter, onLeave) =
+    mut calls = 0
+    {
+        before = \amount =>
+            calls := calls + 1
+            onEnter (key, prefix, amount, scale)
+            amount * scale,
+        after = \(amount, answer) =>
+            onLeave (key, amount, answer)
+            finish answer,
+        count = \() => calls
+    }
+
+(** Run `work` with a shared mutable ledger and channel factory for string-labelled effects. *)
+withLedger work =
+    mut log = blankLedger ()
+    onEnter = \(k, label, supplied) =>
+        log := enter (log, k, label, supplied)
+    onLeave = \(k, label, answer) =>
+        log := leave (log, k, label, answer)
+    channel = \(key, scale, finish) => auditChannel (key, scale, finish, onEnter, onLeave)
+    work (channel, \() => log)
+
 (** This case proves operations enter FIFO and post-resume code exits LIFO. *)
 resumeLifoAuditCase () =
     mut n = 0
@@ -98,31 +137,21 @@ effect Delta
 (** Two regions, two effects, four operations performed a-b-a-b. Spec 0017
     [EFFECTS-RESUME] says `resume` "runs the rest of the handled computation" and
     four cells, so the transcripts are one shared ordering, not two private ones. *)
-nestedInterleavedDepthTwoCase () =
-    mut alphaCalls = 0
-    mut betaCalls = 0
-    mut log = blankLedger ()
+nestedInterleavedDepthTwoCase () = withLedger (\(channel, readLog) =>
+    a = channel ("a", 10, \x => x + 1)
+    b = channel ("b", 100, \x => x * 2)
 
     total =
         handle Alpha
-            alpha label =>
-                alphaCalls := alphaCalls + 1 
-                log := enter (log, "a", label, alphaCalls * 10)
-                answer = resume (alphaCalls * 10)
-                log := leave (log, "a", label, answer)
-                answer + 1 
+            alpha label => a.after (label, resume (a.before label))
         handle Beta
-            beta label =>
-                betaCalls := betaCalls + 1 
-                log := enter (log, "b", label, betaCalls * 100)
-                answer = resume (betaCalls * 100)
-                log := leave (log, "b", label, answer)
-                answer * 2 
+            beta label => b.after (label, resume (b.before label))
         (perform Alpha.alpha "a1" + perform Beta.beta "b1") + (perform Alpha.alpha "a2" + perform Beta.beta "b2")
+    log = readLog ()
 
     (* Operations enter in the order the body performs them, whichever depth
        answers them: the outer region answers first and third. *)
-    checkAll "two nested depths enter in perform order" [log.entered == "a:a1|b:b1|a:a2|b:b2|", structuralEquals [alphaCalls, betaCalls] [2, 2]]
+    checkAll "two nested depths enter in perform order" [log.entered == "a:a1|b:b1|a:a2|b:b2|", structuralEquals [a.count (), b.count ()] [2, 2]]
 
     (* Settlement follows the live arm nesting: `a2` crossed the Beta region on
        its way out, so its arm sits OUTSIDE `b1`'s and settles after it. A plain
@@ -137,7 +166,7 @@ nestedInterleavedDepthTwoCase () =
     (* The first arm to settle sees the body's own answer, 330. Every later arm
        sees what the arm below it returned. Both Beta arms double, then both
        Alpha arms increment: 330 -> 660 -> 1320 -> 1321 -> 1322. *)
-    checkAll "nested settled answers chain through the arms" [log.answers == "b2:330|b1:660|a2:1320|a1:1321|", total == 1322]
+    checkAll "nested settled answers chain through the arms" [log.answers == "b2:330|b1:660|a2:1320|a1:1321|", total == 1322])
 
 (* Register the two-depth interleaved settlement audit. *)
 testTrying ("interleaved performs across two nested regions settle innermost first", nestedInterleavedDepthTwoCase)
@@ -145,38 +174,23 @@ testTrying ("interleaved performs across two nested regions settle innermost fir
 (** Three regions, rotated: the OUTERMOST region handles Gamma, the middle one
     order entirely. Spec 0017 [EFFECTS-RESUME-NESTING] ties settlement to the
     suspension below it), so 119936 is reachable through exactly one order. *)
-nestedDepthThreeRotationCase () =
-    mut gammaCalls = 0
-    mut alphaCalls = 0
-    mut betaCalls = 0
-    mut log = blankLedger ()
+nestedDepthThreeRotationCase () = withLedger (\(channel, readLog) =>
+    g = channel ("d1", 1000, \x => x * 2)
+    a = channel ("d2", 10, \x => x + 7)
+    b = channel ("d3", 100, \x => x * 3)
 
     total =
         handle Gamma
-            gamma label =>
-                gammaCalls := gammaCalls + 1 
-                log := enter (log, "d1", label, gammaCalls * 1000)
-                answer = resume (gammaCalls * 1000)
-                log := leave (log, "d1", label, answer)
-                answer * 2 
+            gamma label => g.after (label, resume (g.before label))
         handle Alpha
-            alpha label =>
-                alphaCalls := alphaCalls + 1 
-                log := enter (log, "d2", label, alphaCalls * 10)
-                answer = resume (alphaCalls * 10)
-                log := leave (log, "d2", label, answer)
-                answer + 7 
+            alpha label => a.after (label, resume (a.before label))
         handle Beta
-            beta label =>
-                betaCalls := betaCalls + 1 
-                log := enter (log, "d3", label, betaCalls * 100)
-                answer = resume (betaCalls * 100)
-                log := leave (log, "d3", label, answer)
-                answer * 3 
+            beta label => b.after (label, resume (b.before label))
         ((perform Gamma.gamma "g0" + perform Alpha.alpha "a1") + (perform Beta.beta "b1" + perform Gamma.gamma "g1")) + (perform Beta.beta "b2" + perform Alpha.alpha "a2")
+    log = readLog ()
 
     (* Six operations, three depths, entered in body order: d1 d2 d3 d1 d3 d2. *)
-    checkAll "three rotated depths enter in perform order" [log.entered == "d1:g0|d2:a1|d3:b1|d1:g1|d3:b2|d2:a2|", structuralEquals [gammaCalls, alphaCalls, betaCalls] [2, 2, 2]]
+    checkAll "three rotated depths enter in perform order" [log.entered == "d1:g0|d2:a1|d3:b1|d1:g1|d3:b2|d2:a2|", structuralEquals [g.count (), a.count (), b.count ()] [2, 2, 2]]
 
     (* Settlement does NOT reverse that sequence: each crossing operation put
        its arm outside the arms it crossed, so the deepest live arms settle
@@ -191,7 +205,7 @@ nestedDepthThreeRotationCase () =
     (* 3330 *3 -> 9990 *3 -> 29970 +7 -> 29977 +7 -> 29984 *2 -> 59968 *2. The
        reverse-entry order would fold +7 *3 *2 *3 +7 *2 over the same body sum
        and reach 120146, so the total alone separates the two orders. *)
-    checkAll "three rotated depths fold in exactly one order" [total == 119936]
+    checkAll "three rotated depths fold in exactly one order" [total == 119936])
 
 (* Register the three-depth rotated settlement audit. *)
 testTrying ("three rotated regions settle by live arm nesting, not by perform order", nestedDepthThreeRotationCase)
@@ -199,48 +213,28 @@ testTrying ("three rotated regions settle by live arm nesting, not by perform or
 (** Four nested regions, one effect each, performed 1-2-3-4-4-3-2-1 so the depth
     pattern is a palindrome while the labels are not. Spec 0017 [EFFECTS-RESUME]
     in use. *)
-nestedDepthFourStaircaseCase () =
-    mut alphaCalls = 0
-    mut betaCalls = 0
-    mut gammaCalls = 0
-    mut deltaCalls = 0
-    mut log = blankLedger ()
+nestedDepthFourStaircaseCase () = withLedger (\(channel, readLog) =>
+    a = channel ("1", 1, \x => x + 1)
+    b = channel ("2", 10, \x => x + 10)
+    g = channel ("3", 100, \x => x + 100)
+    d = channel ("4", 1000, \x => x + 1000)
 
     total =
         handle Alpha
-            alpha label =>
-                alphaCalls := alphaCalls + 1 
-                log := enter (log, "1", label, alphaCalls)
-                answer = resume alphaCalls
-                log := leave (log, "1", label, answer)
-                answer + 1 
+            alpha label => a.after (label, resume (a.before label))
         handle Beta
-            beta label =>
-                betaCalls := betaCalls + 1 
-                log := enter (log, "2", label, betaCalls * 10)
-                answer = resume (betaCalls * 10)
-                log := leave (log, "2", label, answer)
-                answer + 10 
+            beta label => b.after (label, resume (b.before label))
         handle Gamma
-            gamma label =>
-                gammaCalls := gammaCalls + 1 
-                log := enter (log, "3", label, gammaCalls * 100)
-                answer = resume (gammaCalls * 100)
-                log := leave (log, "3", label, answer)
-                answer + 100 
+            gamma label => g.after (label, resume (g.before label))
         handle Delta
-            delta label =>
-                deltaCalls := deltaCalls + 1 
-                log := enter (log, "4", label, deltaCalls * 1000)
-                answer = resume (deltaCalls * 1000)
-                log := leave (log, "4", label, answer)
-                answer + 1000 
+            delta label => d.after (label, resume (d.before label))
         firstHalf = (perform Alpha.alpha "a1" + perform Beta.beta "b1") + (perform Gamma.gamma "g1" + perform Delta.delta "x1")
         secondHalf = (perform Delta.delta "x2" + perform Gamma.gamma "g2") + (perform Beta.beta "b2" + perform Alpha.alpha "a2")
         firstHalf + secondHalf
+    log = readLog ()
 
     (* Eight operations descend the four depths and climb back out. *)
-    checkAll "four nested depths enter in perform order" [log.entered == "1:a1|2:b1|3:g1|4:x1|4:x2|3:g2|2:b2|1:a2|", structuralEquals [alphaCalls, betaCalls, gammaCalls, deltaCalls] [2, 2, 2, 2]]
+    checkAll "four nested depths enter in perform order" [log.entered == "1:a1|2:b1|3:g1|4:x1|4:x2|3:g2|2:b2|1:a2|", structuralEquals [a.count (), b.count (), g.count (), d.count ()] [2, 2, 2, 2]]
 
     (* Deepest live arm first: both Delta suspensions, then both Gamma, then
        both Beta, then both Alpha. The second Alpha suspension was opened LAST
@@ -259,7 +253,7 @@ nestedDepthFourStaircaseCase () =
     checkAll "four nested depths climb a digit staircase" [log.answers == "x2:3333|x1:4333|g2:5333|g1:5433|b2:5533|b1:5543|a2:5553|a1:5554|"]
 
     (* Body sum 1111 + 2222 = 3333; the arms then add 2 * (1 + 10 + 100 + 1000). *)
-    checkAll "four nested depths total their halves and transforms" [total == 5555]
+    checkAll "four nested depths total their halves and transforms" [total == 5555])
 
 (* Register the four-depth nested settlement audit. *)
 testTrying ("four nested regions settle by live arm nesting, deepest arm first", nestedDepthFourStaircaseCase)
@@ -275,37 +269,26 @@ effect Twin
     [EFFECTS-STATIC-DISCHARGE] adds that "complementary nested partial handlers
     any leak past the inner region is visible. *)
 nestedPartialInnerResumeCase () =
-    mut outerNear = 0
-    mut outerFar = 0
-    mut innerNear = 0
     mut log = blankLedger ()
+    onEnter = \(k, prefix, amount, scale) =>
+        log := taggedEnter (log, k, prefix, amount, scale)
+    onLeave = \(k, amount, answer) =>
+        log := taggedExit (log, k, amount, answer)
+    outerNear = twinChannel ("OUTERnear", "N", 1000000, \x => x, onEnter, onLeave)
+    outerFar = twinChannel ("far", "f", 1000, \x => x * 2, onEnter, onLeave)
+    innerNear = twinChannel ("near", "n", 10, \x => x + 5, onEnter, onLeave)
 
     total =
         handle Twin
-            near amount =>
-                outerNear := outerNear + 1 
-                log := taggedEnter (log, "OUTERnear", "N", amount, 1000000)
-                answer = resume (amount * 1000000)
-                log := taggedExit (log, "OUTERnear", amount, answer)
-                answer
-            far amount =>
-                outerFar := outerFar + 1 
-                log := taggedEnter (log, "far", "f", amount, 1000)
-                answer = resume (amount * 1000)
-                log := taggedExit (log, "far", amount, answer)
-                answer * 2 
+            near amount => outerNear.after (amount, resume (outerNear.before amount))
+            far amount => outerFar.after (amount, resume (outerFar.before amount))
         handle Twin
-            near amount =>
-                innerNear := innerNear + 1 
-                log := taggedEnter (log, "near", "n", amount, 10)
-                answer = resume (amount * 10)
-                log := taggedExit (log, "near", amount, answer)
-                answer + 5 
+            near amount => innerNear.after (amount, resume (innerNear.before amount))
         (perform Twin.near 1 + perform Twin.far 2) + (perform Twin.near 3 + perform Twin.far 4)
 
     (* The inner region answered both `near` operations; the outer one answered
        both `far` operations and never saw a `near`. *)
-    checkAll "a partial inner region keeps only its own operation" [structuralEquals [innerNear, outerFar, outerNear] [2, 2, 0]]
+    checkAll "a partial inner region keeps only its own operation" [structuralEquals [innerNear.count (), outerFar.count (), outerNear.count ()] [2, 2, 0]]
 
     (* Entry order is the body's order, alternating between the two depths. *)
     checkAll "a crossing operation enters between inner suspensions" [structuralEquals [log.entered, log.supplies] ["near:1|far:2|near:3|far:4|", "n1=10|f2=2000|n3=30|f4=4000|"]]
@@ -331,37 +314,27 @@ effect Layer
 (** The inner region wraps only the middle of the outer body, so it must produce
     a value before the outer body can perform again. Spec 0017 [EFFECTS-RESUME]:
     inside its lexical region, and the outer arm is restored after it. *)
-sameEffectTwoDepthsCase () =
-    mut outerCalls = 0
-    mut innerCalls = 0
-    mut log = blankLedger ()
+sameEffectTwoDepthsCase () = withLedger (\(channel, readLog) =>
+    outer = channel ("out", 1000, \x => x * 2)
+    inner = channel ("in", 10, \x => x + 3)
 
     total =
         handle Layer
-            pick label =>
-                outerCalls := outerCalls + 1 
-                log := enter (log, "out", label, outerCalls * 1000)
-                answer = resume (outerCalls * 1000)
-                log := leave (log, "out", label, answer)
-                answer * 2 
+            pick label => outer.after (label, resume (outer.before label))
         before = perform Layer.pick "before"
         middle =
             handle Layer
-                pick label =>
-                    innerCalls := innerCalls + 1 
-                    log := enter (log, "in", label, innerCalls * 10)
-                    answer = resume (innerCalls * 10)
-                    log := leave (log, "in", label, answer)
-                    answer + 3 
+                pick label => inner.after (label, resume (inner.before label))
             m1 = perform Layer.pick "in1"
             m2 = perform Layer.pick "in2"
-            m1 + m2 
+            m1 + m2
         after = perform Layer.pick "after"
-        (before + middle ) + after 
+        (before + middle) + after
+    log = readLog ()
 
     (* Shadow and restore: the inner arm answered exactly the two operations
        inside its region, the outer arm the one before it and the one after it. *)
-    checkAll "an inner region shadows only its own lexical region" [structuralEquals [outerCalls, innerCalls] [2, 2], log.entered == "out:before|in:in1|in:in2|out:after|"]
+    checkAll "an inner region shadows only its own lexical region" [structuralEquals [outer.count (), inner.count ()] [2, 2], log.entered == "out:before|in:in1|in:in2|out:after|"]
 
     (* Each depth kept its own magnitude. Had the inner region failed to shadow,
        the outer counter would have supplied 2000 and 3000 to in1 and in2. *)
@@ -373,7 +346,7 @@ sameEffectTwoDepthsCase () =
 
     (* 10 + 20 = 30 is the inner body's answer; the inner arms add three each,
        so the inner region evaluates to 36 and the outer body sums to 3036. *)
-    checkAll "the inner region's answer feeds the outer body" [log.answers == "in2:30|in1:33|after:3036|before:6072|", total == 12144]
+    checkAll "the inner region's answer feeds the outer body" [log.answers == "in2:30|in1:33|after:3036|before:6072|", total == 12144])
 
 (* Register the same-effect two-depth settlement audit. *)
 testTrying ("an inner region settles fully before the outer region's later operation", sameEffectTwoDepthsCase)

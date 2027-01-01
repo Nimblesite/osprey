@@ -16,10 +16,7 @@ effect Storage
     keys : Unit => List<string>
 
 (** Counts the newline-terminated entries in a notebook body. *)
-entryCount body =
-    match isEmpty body
-        true => 0
-        false => listLength (lines (trimEnd body))
+entryCount body = if isEmpty body => 0 else listLength (lines (trimEnd body))
 
 (** The two-entry notebook body every implementation leaves after both appends. *)
 twoNoteBook = "buy milk\ncall dentist\n"
@@ -32,10 +29,7 @@ appendNote (book, line) =
     entryCount updated
 
 (** Answers the entries in `book`, or 0 when the book was never started. *)
-countNotes book =
-    match perform Storage.exists book
-        true => entryCount (perform Storage.load book)
-        false => 0
+countNotes book = if perform Storage.exists book => entryCount (perform Storage.load book) else 0
 
 (** Answers how many keys the store holds: `length` of an operation's list. *)
 bookCount () = length (perform Storage.keys ())
@@ -45,10 +39,7 @@ noBooks () = isEmpty (perform Storage.keys ())
 
 (** Copies `book` into `archive` and answers the bytes the copy reported.
     A book that does not exist is not copied and answers 0 bytes. *)
-archiveNotes (book, archive) =
-    match perform Storage.exists book
-        true => perform Storage.save archive (perform Storage.load book)
-        false => 0
+archiveNotes (book, archive) = if perform Storage.exists book => perform Storage.save archive (perform Storage.load book) else 0
 
 (** A fresh 126-bit random suffix isolates concurrent executions of either flavor. *)
 diskBook = "osprey_storage_injection_${random () ?: 0}_${random () ?: 0}.txt"
@@ -108,33 +99,41 @@ withReadOnlyStorage action =
         keys => []
     action ()
 
+(** Run the standard notebook write/count/archive/missing/keys sequence under `run`. *)
+exerciseNotebook (run, book, archive, absent) = run (\() =>
+    first = appendNote (book, "buy milk")
+    second = appendNote (book, "call dentist")
+    counted = countNotes book
+    archived = archiveNotes (book, archive)
+    missing = countNotes absent
+    { first = first, second = second, counted = counted, archived = archived, missing = missing, books = bookCount (), empty = noBooks () })
+
+(** Verify reading `path` fails with an error message containing `needle`. *)
+readMissingContains (path, needle) = match readFile path
+    Success _value => false
+    Error message => contains message needle
+
 (** This case runs the logic against the real file system and verifies the
     bytes with `readFile` from outside the handler. *)
 diskStorageCase () =
     (** Truncate both paths so a rerun starts from the same file system state. *)
     clearedBook = writeFile diskBook "" ?: (0 - 1 )
     clearedArchive = writeFile diskArchive "" ?: (0 - 1 )
-    first = withDiskStorage (\() => appendNote (diskBook, "buy milk"))
-    second = withDiskStorage (\() => appendNote (diskBook, "call dentist"))
-    counted = withDiskStorage (\() => countNotes diskBook)
-    archived = withDiskStorage (\() => archiveNotes (diskBook, diskArchive))
+    run = exerciseNotebook (withDiskStorage, diskBook, diskArchive, "osprey_storage_injection_absent.txt")
     onDisk = readFile diskBook ?: ""
     archivedOnDisk = readFile diskArchive ?: ""
-    missing = withDiskStorage (\() => countNotes "osprey_storage_injection_absent.txt")
-    diskBooks = withDiskStorage (\() => bookCount ())
-    diskEmpty = withDiskStorage (\() => noBooks ())
 
     // The logic's answers come back through the injected disk implementation.
     checkAll "disk implementation answers" [
         clearedBook == 0,
         clearedArchive == 0,
-        first == 1,
-        second == 2,
-        counted == 2,
-        archived == byteLength onDisk,
-        missing == 0,
-        diskBooks == 2,
-        !diskEmpty
+        run.first == 1,
+        run.second == 2,
+        run.counted == 2,
+        run.archived == byteLength onDisk,
+        run.missing == 0,
+        run.books == 2,
+        !(run.empty)
     ]
 
     // The file system really was written: these bytes are read back directly.
@@ -152,29 +151,23 @@ testTrying ("injected disk handler persists the notebook to real files", diskSto
 (** This case runs the identical logic against the in-memory double and
     verifies both the answers and the calls the logic made. *)
 mockStorageCase () =
-    first = withMockStorage (\() => appendNote ("notes.txt", "buy milk"))
-    second = withMockStorage (\() => appendNote ("notes.txt", "call dentist"))
-    counted = withMockStorage (\() => countNotes "notes.txt")
-    archived = withMockStorage (\() => archiveNotes ("notes.txt", "archive.txt"))
-    missing = withMockStorage (\() => countNotes "never-written.txt")
+    run = exerciseNotebook (withMockStorage, "notes.txt", "archive.txt", "never-written.txt")
     fixture = withMockStorage (\() => countNotes "fixture.txt")
     stored = mapGet mockFiles "notes.txt" ?: ""
-    mockBooks = withMockStorage (\() => bookCount ())
-    mockEmpty = withMockStorage (\() => noBooks ())
 
     // Every answer matches the disk run above: same logic, same results.
     checkAll "mock answers match the disk implementation" [
-        first == 1,
-        second == 2,
-        counted == 2,
-        archived == 22,
-        missing == 0,
+        run.first == 1,
+        run.second == 2,
+        run.counted == 2,
+        run.archived == 22,
+        run.missing == 0,
         fixture == 1,
         stored == twoNoteBook,
         (mapGet mockFiles "archive.txt" ?: "") == stored,
-        mockBooks == 3,
-        mockBooks == mapLength mockFiles,
-        !mockEmpty
+        run.books == 3,
+        run.books == mapLength mockFiles,
+        !(run.empty)
     ]
 
     // Verification a real file system cannot offer: which calls were made.
@@ -191,17 +184,9 @@ mockStorageCase () =
     ]
 
     (** The double touched no file system: nothing named by the test exists. *)
-    notesAbsent =
-        match readFile "notes.txt"
-            Success _value => false
-            Error message => contains message "No such file or directory"
-    archiveAbsent =
-        match readFile "archive.txt"
-            Success _value => false
-            Error message => contains message "readFile"
     checkAll "mock touched no file system" [
-        notesAbsent,
-        archiveAbsent
+        readMissingContains ("notes.txt", "No such file or directory"),
+        readMissingContains ("archive.txt", "readFile")
     ]
 
 testTrying ("injected mock handler replaces the file system and records every call", mockStorageCase)

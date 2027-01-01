@@ -142,17 +142,17 @@ module Calls
         "Module" => walkReturnContainer (definitions, scope, node, "body", found)
         "Namespace" => walkReturnContainer (definitions, scope, node, "body", found)
         "" => walkReturnRoot (definitions, scope, node, found)
-        _ => foldList (node.parts, found, \(seen, part) => foldList (part.nodes, seen, \(acc, child) => walkReturns (definitions, scope, child, acc)))
+        _ => walkReturnParts (definitions, scope, node.parts, found)
 
     walkReturnRoot (definitions, scope, node, found) = match Tree::under (node, "statements")
-        [] => foldList (node.parts, found, \(seen, part) => foldList (part.nodes, seen, \(acc, child) => walkReturns (definitions, scope, child, acc)))
+        [] => walkReturnParts (definitions, scope, node.parts, found)
         stmts => walkReturnParts (definitions, Scopes::containerScope (scope, stmts, Intervals::at), node.parts, found)
 
     walkReturnContainer (definitions, scope, node, label, found) =
         walkReturnParts (definitions, Scopes::containerScope (scope, Tree::under (node, label), Intervals::at), node.parts, found)
 
     walkReturnParts (definitions, scope, parts, found) =
-        foldList (parts, found, \(seen, part) => foldList (part.nodes, seen, \(acc, child) => walkReturns (definitions, scope, child, acc)))
+        Tree::foldNodes (parts, found, \(acc, child) => walkReturns (definitions, scope, child, acc))
 
     checkReturn (definitions, scope, node, found) =
         def = Sites::owner (definitions, node, Sites::outside ())

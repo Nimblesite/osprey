@@ -149,6 +149,16 @@ def parse_flag_group(cps, i, n):
         return add_group(cps, i, i + 2, n)
 
 
+def flag_group_error(c, k, n, missing):
+    """Report a missing delimiter or unknown flag at the end of a flag run."""
+    if k >= n:
+        return Program.fail(missing, k)
+    elif is_alpha(c):
+        return Program.fail("unknown flag", k)
+    else:
+        return Program.fail(missing, k)
+
+
 def add_group(cps, _i, j, n):
     """Parse `(?flags...)` starting its flag run at `j`."""
     run = read_flag_run(cps, j, n)
@@ -163,12 +173,8 @@ def add_group(cps, _i, j, n):
         return del_group(cps, k + 1, n, add)
     elif c == LOCALE_FLAG:
         return Program.fail("bad inline flags: cannot use 'L' flag with a str pattern", k + 1)
-    elif k >= n:
-        return Program.fail("missing -, : or )", k)
-    elif is_alpha(c):
-        return Program.fail("unknown flag", k)
     else:
-        return Program.fail("missing -, : or )", k)
+        return flag_group_error(c, k, n, "missing -, : or )")
 
 
 def del_group(cps, j, n, add):
@@ -183,12 +189,8 @@ def del_group(cps, j, n, add):
         return Program.fail("bad inline flags: cannot turn off flags 'a', 'u' and 'L'", type_flag_at(cps, j, k + 1) + 1)
     elif c == 58:
         return Success(value=FlagGroup(kind="scoped", add=add, dele=dele, next=k + 1))
-    elif k >= n:
-        return Program.fail("missing :", k)
-    elif is_alpha(c):
-        return Program.fail("unknown flag", k)
     else:
-        return Program.fail("missing :", k)
+        return flag_group_error(c, k, n, "missing :")
 
 
 def type_flag_at(cps, j, stop):

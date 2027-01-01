@@ -144,29 +144,15 @@ pub(crate) fn merge_handles(cg: &mut Codegen, a: &Value, b: &Value) -> Value {
     combine_handles(cg, a, b, "osprey_map_merge", &owner)
 }
 
-/// `mapKeys`/`mapValues` → a `List` built by iterating the map.
-pub(super) fn map_to_list(cg: &mut Codegen, args: &[Expr], take_key: bool) -> Result<Value> {
-    let m = handle_arg(cg, args, 0)?;
-    // The produced list OWNS its elements while the map still holds its own,
-    // so the builder inherits the map's element kind and dups every entry it
-    // copies out — without that the temporary list's death would free the
-    // map's keys/values [GC-ARC-PERCEUS].
-    let kind = if take_key {
-        "osprey_map_key_managed"
-    } else {
-        "osprey_map_value_managed"
-    };
-    let managed = cg.call("i32", kind, "i8*", &[&m.operand]);
-    let bld = list_builder_new_of(cg, &managed);
-    let iter = cg.call("i8*", "osprey_map_iter_new", "i8*", &[&m.operand]);
-    let kp = cg.hoist_slot("i64");
-    let vp = cg.hoist_slot("i64");
-
-    let cond = cg.fresh_label();
-    let body = cg.fresh_label();
-    let endl = cg.fresh_label();
+/// Walk every `(key_slot, value_slot)` entry of runtime map handle `map`.
+pub(crate) fn for_each_map_entry<F>(cg: &mut Codegen, map: &Value, mut on_entry: F) -> Result<()>
+where
+    F: FnMut(&mut Codegen, &str, &str) -> Result<()>,
+{
+    let iter = cg.call("i8*", "osprey_map_iter_new", "i8*", &[&map.operand]);
+    let (kp, vp) = (cg.hoist_slot("i64"), cg.hoist_slot("i64"));
+    let (cond, body, endl) = (cg.fresh_label(), cg.fresh_label(), cg.fresh_label());
     cg.emit(format!("br label %{cond}"));
-
     cg.start_block(&cond);
     let has = cg.call(
         "i32",
@@ -176,26 +162,35 @@ pub(super) fn map_to_list(cg: &mut Codegen, args: &[Expr], take_key: bool) -> Re
     );
     let more = cg.emit_reg(format!("icmp ne i32 {has}, 0"));
     cg.emit(format!("br i1 {more}, label %{body}, label %{endl}"));
-
     cg.start_block(&body);
-    let slot = if take_key { &kp } else { &vp };
-    let elem = cg.emit_reg(format!("load i64, i64* {slot}"));
-    list_builder_push_borrowed(cg, &bld, &elem);
+    on_entry(cg, &kp, &vp)?;
     cg.emit(format!("br label %{cond}"));
-
     cg.start_block(&endl);
-    // The cursor borrows the map and is dead once the walk ends; without this
-    // every mapKeys/mapValues call leaks one OspreyMapIter on every backend.
     cg.call_void("osprey_map_iter_free", "i8*", &[&iter]);
-    // Keys are the map's own string keys; values are whatever its tag records.
-    // The produced list must say so, or its elements read back as raw words
-    // [`LIST_TAG`].
+    Ok(())
+}
+
+/// `mapKeys`/`mapValues` → a `List` built by iterating the map.
+pub(super) fn map_to_list(cg: &mut Codegen, args: &[Expr], take_key: bool) -> Result<Value> {
+    let m = handle_arg(cg, args, 0)?;
+    let kind = if take_key {
+        "osprey_map_key_managed"
+    } else {
+        "osprey_map_value_managed"
+    };
+    let managed = cg.call("i32", kind, "i8*", &[&m.operand]);
+    let bld = list_builder_new_of(cg, &managed);
+    for_each_map_entry(cg, &m, |cg, kp, vp| {
+        let slot = if take_key { kp } else { vp };
+        let elem = cg.emit_reg(format!("load i64, i64* {slot}"));
+        list_builder_push_borrowed(cg, &bld, &elem);
+        Ok(())
+    })?;
     let elem = if take_key {
         Some(LType::Str.as_str().to_string())
     } else {
         tagged_map_elem(&m)
     };
-    // The list keeps the map's own keys or values, so the map gives way.
     let source = versions::take_element_source(cg, &m, elem.as_deref());
     let list = list_builder_seal(cg, &bld);
     versions::release_source(cg, &source);

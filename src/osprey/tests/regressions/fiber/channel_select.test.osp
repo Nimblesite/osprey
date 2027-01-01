@@ -27,17 +27,16 @@ fn tieBreaksInSourceOrder() = {
     Success { value: checkAll("source order", [chosen == 11, next == 22, drained == 99]) }
 }
 
+fn trySend(room, value) = select {
+    send(room, value) => "sent"
+    _ => "full"
+}
+
 /// A send arm runs when its channel has room, and a full one falls through.
 fn sendArmsRespectCapacity() = {
     use room <- andThen(Channel(1))
-    let sent = select {
-        send(room, 7) => "sent"
-        _ => "full"
-    }
-    let refused = select {
-        send(room, 8) => "sent"
-        _ => "full"
-    }
+    let sent = trySend(room, 7)
+    let refused = trySend(room, 8)
     let received = recv(room)
     Success { value: checkAll("send capacity", [sent == "sent", refused == "full", received == 7]) }
 }
@@ -73,13 +72,15 @@ fn managedSendsKeepTheirOwnership() = {
     Success { value: checkAll("managed sends", [chosen == "open arm", inFull == "occupied!", inOpen == "delivered"]) }
 }
 
+fn recvWithin(ch, ms) = select { recv(ch) => "value" timeout(ms) => "expired" }
+
 /// A timeout arm runs once nothing is ready, and a ready channel beats it.
 fn timeoutsDecideOnlyWhenNothingIsReady() = {
     use quiet <- andThen(Channel(1))
-    let expired = select { recv(quiet) => "value" timeout(5) => "expired" }
-    let immediate = select { recv(quiet) => "value" timeout(0) => "expired" }
+    let expired = recvWithin(quiet, 5)
+    let immediate = recvWithin(quiet, 0)
     send(quiet, 1)
-    let ready = select { recv(quiet) => "value" timeout(5000) => "expired" }
+    let ready = recvWithin(quiet, 5000)
     Success { value: checkAll("timeouts", [expired == "expired", immediate == "expired", ready == "value"]) }
 }
 
@@ -122,22 +123,26 @@ fn operandsEvaluateOnceInOrder() = {
 /// Create a channel whose element type only its consumer sees (#560).
 fn openConsumerChannel() = Channel(4)
 
+fn recvOrTimeout(res) = match res {
+    Success { value: ch } => select {
+        v = recv(ch) => "recv:" + toString(v)
+        timeout(5) => "timeout"
+    }
+    Error { message: _ } => "err"
+}
+
+fn recvTextOrMissing(res) = match res {
+    Success { value: found } => select {
+        s = recv(found) => s
+        timeout(5) => "timeout"
+    }
+    Error { message: _ } => "missing"
+}
+
 /// Consumer-only, empty-list and container-held channels compile and run in select (#560).
 fn consumerOnlyAndContainerChannelsWork() = {
-    let direct = match Channel(4) {
-        Success { value: ch } => select {
-            v = recv(ch) => "recv:" + toString(v)
-            timeout(5) => "timeout"
-        }
-        Error { message: _ } => "err"
-    }
-    let fromHelper = match openConsumerChannel() {
-        Success { value: ch } => select {
-            v = recv(ch) => "recv:" + toString(v)
-            timeout(5) => "timeout"
-        }
-        Error { message: _ } => "err"
-    }
+    let direct = recvOrTimeout(Channel(4))
+    let fromHelper = recvOrTimeout(openConsumerChannel())
     use silent <- andThen(Channel(4))
     let wildcard = select {
         _ = recv(silent) => "recv"
@@ -156,23 +161,11 @@ fn consumerOnlyAndContainerChannelsWork() = {
     use stored <- andThen(Channel(1))
     send(stored, "from-" + "list")
     let channels = [stored]
-    let fromList = match listGet(channels, 0) {
-        Success { value: found } => select {
-            s = recv(found) => s
-            timeout(5) => "timeout"
-        }
-        Error { message: _ } => "missing"
-    }
+    let fromList = recvTextOrMissing(listGet(channels, 0))
     use mapped <- andThen(Channel(1))
     send(mapped, "from-" + "map")
     let byName = mapSet(Map(), "k", mapped)
-    let fromMap = match mapGet(byName, "k") {
-        Success { value: found } => select {
-            s = recv(found) => s
-            timeout(5) => "timeout"
-        }
-        Error { message: _ } => "missing"
-    }
+    let fromMap = recvTextOrMissing(mapGet(byName, "k"))
     Success { value: checkAll("consumer-only and container channels", [
                 direct == "timeout",
                 fromHelper == "timeout",
@@ -184,13 +177,15 @@ fn consumerOnlyAndContainerChannelsWork() = {
         ]) }
 }
 
+fn selectCase(name, body) = { name: name, work: fn() => try settledWork(body) ?: expectTrue(false) }
+
 testCases([
-        { name: "ready arms run in source order", work: fn() => try settledWork(tieBreaksInSourceOrder) ?: expectTrue(false) },
-        { name: "send arms respect capacity", work: fn() => try settledWork(sendArmsRespectCapacity) ?: expectTrue(false) },
-        { name: "receive bindings have the element type", work: fn() => try settledWork(bindingsHaveTheElementType) ?: expectTrue(false) },
-        { name: "managed sends keep their ownership", work: fn() => try settledWork(managedSendsKeepTheirOwnership) ?: expectTrue(false) },
-        { name: "timeouts decide only when nothing is ready", work: fn() => try settledWork(timeoutsDecideOnlyWhenNothingIsReady) ?: expectTrue(false) },
-        { name: "a fiber wakes a blocked select", work: fn() => try settledWork(aFiberWakesABlockedSelect) ?: expectTrue(false) },
-        { name: "operands evaluate once in order", work: fn() => try settledWork(operandsEvaluateOnceInOrder) ?: expectTrue(false) },
-        { name: "consumer-only and container channels work in select", work: fn() => try settledWork(consumerOnlyAndContainerChannelsWork) ?: expectTrue(false) }
+        selectCase("ready arms run in source order", tieBreaksInSourceOrder),
+        selectCase("send arms respect capacity", sendArmsRespectCapacity),
+        selectCase("receive bindings have the element type", bindingsHaveTheElementType),
+        selectCase("managed sends keep their ownership", managedSendsKeepTheirOwnership),
+        selectCase("timeouts decide only when nothing is ready", timeoutsDecideOnlyWhenNothingIsReady),
+        selectCase("a fiber wakes a blocked select", aFiberWakesABlockedSelect),
+        selectCase("operands evaluate once in order", operandsEvaluateOnceInOrder),
+        selectCase("consumer-only and container channels work in select", consumerOnlyAndContainerChannelsWork)
 ])

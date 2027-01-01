@@ -157,6 +157,43 @@ pub(crate) fn flush_self_tco_deferred(cg: &mut Codegen) {
     }
 }
 
+fn write_slot(cg: &mut Codegen, slots: &str, len: &str, word: &str, len_slot: &str) -> String {
+    let dst = cg.emit_reg(format!("getelementptr i64, i64* {slots}, i64 {len}"));
+    cg.emit(format!("store i64 {word}, i64* {dst}"));
+    let next_len = cg.emit_reg(format!("add i64 {len}, 1"));
+    cg.emit(format!("store i64 {next_len}, i64* {len_slot}"));
+    next_len
+}
+
+fn append_slow_cond(cg: &mut Codegen, list: &str, len: &str, cur: &WriteCursor) -> String {
+    let cap = cg.emit_reg(format!("load i64, i64* {}", cur.cap));
+    let full = cg.emit_reg(format!("icmp sge i64 {len}, {cap}"));
+    if cur.deferred {
+        return full;
+    }
+    let owner = cg.emit_reg(format!("load i8*, i8** {}", cur.owner));
+    let diff = cg.emit_reg(format!("icmp ne i8* {list}, {owner}"));
+    cg.emit_reg(format!("or i1 {diff}, {full}"))
+}
+
+fn append_hit(cg: &mut Codegen, list: &str, word: &str, len: &str, cur: &WriteCursor, joined: &str) -> String {
+    let slots = cg.emit_reg(format!("load i64*, i64** {}", cur.slots));
+    let next_len = write_slot(cg, &slots, len, word, &cur.len);
+    if !cur.deferred {
+        let hdr = cg.emit_reg(format!("bitcast i8* {list} to i64*"));
+        cg.emit(format!("store i64 {next_len}, i64* {hdr}"));
+    }
+    cg.snapshot_to(joined)
+}
+
+fn append_miss(cg: &mut Codegen, list: &str, word: &str, made: &str, cur: &WriteCursor, joined: &str) -> (String, String) {
+    flush(cg, cur);
+    let handle = cg.emit_reg(format!("bitcast {WRITE_CURSOR}* {} to i8*", cur.scratch));
+    let grown = cg.call("i8*", "osprey_list_append_take_owned_cursor", "i8*, i64, i8**, i8*", &[list, word, made, &handle]);
+    copy_scratch(cg, cur);
+    (grown, cg.snapshot_to(joined))
+}
+
 /// Emit an inline flat-buffer append with cold-path fallback to
 /// `osprey_list_append_take_owned_cursor`.
 pub(super) fn append_scalar(
@@ -166,50 +203,17 @@ pub(super) fn append_scalar(
     made: &str,
     cur: &WriteCursor,
 ) -> String {
+    let len = cg.emit_reg(format!("load i64, i64* {}", cur.len));
     if let Some(slots) = cg.tail.fast_write_slots(&cur.owner) {
-        let len = cg.emit_reg(format!("load i64, i64* {}", cur.len));
-        let dst = cg.emit_reg(format!("getelementptr i64, i64* {slots}, i64 {len}"));
-        cg.emit(format!("store i64 {word}, i64* {dst}"));
-        let next_len = cg.emit_reg(format!("add i64 {len}, 1"));
-        cg.emit(format!("store i64 {next_len}, i64* {}", cur.len));
+        write_slot(cg, &slots, &len, word, &cur.len);
         return list.to_owned();
     }
-    let len = cg.emit_reg(format!("load i64, i64* {}", cur.len));
-    let cap = cg.emit_reg(format!("load i64, i64* {}", cur.cap));
-    let full = cg.emit_reg(format!("icmp sge i64 {len}, {cap}"));
-    let slow = if cur.deferred {
-        full
-    } else {
-        let owner = cg.emit_reg(format!("load i8*, i8** {}", cur.owner));
-        let diff = cg.emit_reg(format!("icmp ne i8* {list}, {owner}"));
-        cg.emit_reg(format!("or i1 {diff}, {full}"))
-    };
+    let slow = append_slow_cond(cg, list, &len, cur);
     let (miss, hit, joined) = cg.cold_diamond(&slow);
-
     cg.start_block(&hit);
-    let slots = cg.emit_reg(format!("load i64*, i64** {}", cur.slots));
-    let dst = cg.emit_reg(format!("getelementptr i64, i64* {slots}, i64 {len}"));
-    cg.emit(format!("store i64 {word}, i64* {dst}"));
-    let next_len = cg.emit_reg(format!("add i64 {len}, 1"));
-    cg.emit(format!("store i64 {next_len}, i64* {}", cur.len));
-    if !cur.deferred {
-        let hdr = cg.emit_reg(format!("bitcast i8* {list} to i64*"));
-        cg.emit(format!("store i64 {next_len}, i64* {hdr}"));
-    }
-    let hit = cg.snapshot_to(&joined);
-
+    let hit = append_hit(cg, list, word, &len, cur, &joined);
     cg.start_block(&miss);
-    flush(cg, cur);
-    let handle = cg.emit_reg(format!("bitcast {WRITE_CURSOR}* {} to i8*", cur.scratch));
-    let grown = cg.call(
-        "i8*",
-        "osprey_list_append_take_owned_cursor",
-        "i8*, i64, i8**, i8*",
-        &[list, word, made, &handle],
-    );
-    copy_scratch(cg, cur);
-    let miss = cg.snapshot_to(&joined);
-
+    let (grown, miss) = append_miss(cg, list, word, made, cur, &joined);
     cg.start_block(&joined);
     cg.emit_reg(format!("phi i8* [ {list}, %{hit} ], [ {grown}, %{miss} ]"))
 }

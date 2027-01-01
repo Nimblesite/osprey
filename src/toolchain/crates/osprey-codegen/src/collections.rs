@@ -16,7 +16,7 @@ use crate::loops::{close_list_loop, open_list_loop};
 use osprey_ast::{Expr, NamedArgument};
 
 mod maps;
-pub(crate) use maps::{gen_map_literal, merge_handles, runtime_map_get};
+pub(crate) use maps::{for_each_map_entry, gen_map_literal, merge_handles, runtime_map_get};
 use maps::{map_contains, map_get, map_merge, map_remove, map_set, map_to_list};
 
 /// The owner tag carried by runtime list / map handles.
@@ -222,15 +222,18 @@ fn handle_i64(cg: &mut Codegen, recv: &Value, cname: &str) -> Value {
     Value::new(cg.call("i64", cname, "i8*", &[&recv.operand]), LType::I64)
 }
 
+fn eval_arg(cg: &mut Codegen, args: &[Expr], i: usize) -> Result<Value> {
+    let e = args
+        .get(i)
+        .ok_or_else(|| CodegenError::invalid("collection builtin: missing argument"))?;
+    gen_expr(cg, e)
+}
+
 /// The `i`-th positional argument as an opaque `i8*` collection handle. A flat
 /// list literal is rebuilt as a runtime list first — the list runtime cannot
 /// read the literal layout ([`crate::listlit::to_runtime_list`]).
 fn handle_arg(cg: &mut Codegen, args: &[Expr], i: usize) -> Result<Value> {
-    let e = args
-        .get(i)
-        .ok_or_else(|| CodegenError::invalid("collection builtin: missing argument"))?;
-    let v = gen_expr(cg, e)?;
-    let v = crate::listlit::to_runtime_list(cg, v);
+    let v = crate::listlit::to_runtime_list(cg, eval_arg(cg, args, i)?);
     coerce_to(cg, v, LType::Ptr)
 }
 
@@ -244,11 +247,7 @@ fn handle_arg(cg: &mut Codegen, args: &[Expr], i: usize) -> Result<Value> {
 /// `{ length, data }` block reaches `osprey_list_*` as an `OspreyList` and
 /// segfaults ([`crate::listlit::escaping`]).
 fn unboxed_arg(cg: &mut Codegen, args: &[Expr], i: usize) -> Result<Value> {
-    let e = args
-        .get(i)
-        .ok_or_else(|| CodegenError::invalid("collection builtin: missing argument"))?;
-    let v = gen_expr(cg, e)?;
-    Ok(crate::listlit::escaping(cg, v))
+    Ok(crate::listlit::escaping(cg, eval_arg(cg, args, i)?))
 }
 
 /// The `i`-th positional argument, boxed to the uniform `i64` element ABI.

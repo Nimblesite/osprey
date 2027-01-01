@@ -217,7 +217,7 @@ module Annotations
 
     alone (comment, text) = Chars::indent text == comment.column && trim text == trim comment.text
 
-    functions (node, found) = foldList (node.parts, declared (node, found), \(seen, part) => foldList (part.nodes, seen, \(gathered, child) => functions (child, gathered)))
+    functions (node, found) = Tree::foldNodes (node.parts, declared (node, found), \(gathered, child) => functions (child, gathered))
 
     declared (node, found) = match node.kind == "Function" && node.line > 0
         true => listAppend (found, node)
@@ -227,7 +227,7 @@ module Annotations
     // effects, effect operations, types, lets, modules) so an effect's `@ensures`
     // can never attach to a following function.
     declLines : (Words::Node, List<int>) -> List<int>
-    declLines (node, found) = foldList (node.parts, boundaryLine (node, found), \(seen, part) => foldList (part.nodes, seen, \(acc, child) => declLines (child, acc)))
+    declLines (node, found) = Tree::foldNodes (node.parts, boundaryLine (node, found), \(acc, child) => declLines (child, acc))
 
     boundaryLine (node, found) = match isBoundary node && node.line > 0
         true => listAppend (found, node.line)

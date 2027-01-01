@@ -97,14 +97,17 @@ turnBy (name, all) = match mapGet (fixed, name)
             else => [a, b, c, listGet (all, 3) ?: 0.0]
 use_ name wires = Use name [] (mapList (wires, \one => Whole one))
 turned_ name wire = Use name [Named "theta"] [Whole wire]
+tCxTdg (ctrl, target) = [use_ "t" [target], use_ "cx" [ctrl, target], use_ "tdg" [target]]
+hSandwiched (target, middle) = listConcat ([use_ "h" [target]], listAppend (middle, use_ "h" [target]))
+doubleTcx (outer, inner, target) = listConcat (tCxTdg (inner, target), listConcat ([use_ "cx" [outer, target]], tCxTdg (inner, target)))
 three = ["a", "b", "c"]
 built = [
     "swap" => Made(given = [], names = ["a", "b"], steps = [use_ "cx" ["a", "b"], use_ "cx" ["b", "a"], use_ "cx" ["a", "b"]]),
     "cswap" => Made(given = [], names = three, steps = [use_ "cx" ["c", "b"], use_ "ccx" ["a", "b", "c"], use_ "cx" ["c", "b"]]),
     "rzz" => Made(given = ["theta"], names = ["a", "b"], steps = [use_ "cx" ["a", "b"], turned_ "rz" "b", use_ "cx" ["a", "b"]]),
     "rxx" => Made(given = ["theta"], names = ["a", "b"], steps = [use_ "h" ["a"], use_ "h" ["b"], use_ "cx" ["a", "b"], turned_ "rz" "b", use_ "cx" ["a", "b"], use_ "h" ["a"], use_ "h" ["b"]]),
-    "rccx" => Made(given = [], names = three, steps = [use_ "h" ["c"], use_ "t" ["c"], use_ "cx" ["b", "c"], use_ "tdg" ["c"], use_ "cx" ["a", "c"], use_ "t" ["c"], use_ "cx" ["b", "c"], use_ "tdg" ["c"], use_ "h" ["c"]]),
-    "rc3x" => Made(given = [], names = ["a", "b", "c", "d"], steps = [use_ "h" ["d"], use_ "t" ["d"], use_ "cx" ["c", "d"], use_ "tdg" ["d"], use_ "h" ["d"], use_ "cx" ["a", "d"], use_ "t" ["d"], use_ "cx" ["b", "d"], use_ "tdg" ["d"], use_ "cx" ["a", "d"], use_ "t" ["d"], use_ "cx" ["b", "d"], use_ "tdg" ["d"], use_ "h" ["d"], use_ "t" ["d"], use_ "cx" ["c", "d"], use_ "tdg" ["d"], use_ "h" ["d"]])]
+    "rccx" => Made(given = [], names = three, steps = hSandwiched ("c", doubleTcx ("a", "b", "c"))),
+    "rc3x" => Made(given = [], names = ["a", "b", "c", "d"], steps = listConcat (hSandwiched ("d", tCxTdg ("c", "d")), listConcat ([use_ "cx" ["a", "d"]], listConcat (doubleTcx ("a", "b", "d"), hSandwiched ("d", tCxTdg ("c", "d"))))))]
 isOneTurn (circuit, name) = name == "U" || name == "CX" || circuit.known && name != "cu" && (mapContains (fixed, name) || mapContains (turning, name)) || circuit.known && mapContains (underControl, name)
 // what is only a rounding error away from nothing is nothing
 clean x = if abs x < 0.000000000000001 => 0.0 else x
@@ -192,9 +195,10 @@ turnsOf (circuit, all, name, angles, qubits) = if isOneTurn (circuit, name) => l
 innerStep (circuit, all, values, places, step) = match step
     Use name angles wires => turnsOf (circuit, all, name, mapList (angles, \one => valueOf (values, one)), mapList (wires, \one => mapGet (places, wireName one) ?: 0))
     _ => all
+badQubit (names, wires) = any (wires, \one => !(isWhole one && listContains (names, wireName one)))
 bodyFault (circuit, given, names, step) = match step
-    Use name angles wires => firstFault [if any (angles, isHopeless) => "An angle of ${name} is no number." else "", faultOf (circuit, foldList (given, ["pi" => pi], \(all, one) => mapSet (all, one, 0.0)), name, angles, length wires), if any (wires, \one => !(isWhole one && listContains (names, wireName one))) => "The gate has no such qubit." else if isTwice (mapList (wires, wireName)) => "A gate has the same qubit twice." else ""]
-    Barrier wires => if any (wires, \one => !(isWhole one && listContains (names, wireName one))) => "The gate has no such qubit." else ""
+    Use name angles wires => firstFault [if any (angles, isHopeless) => "An angle of ${name} is no number." else "", faultOf (circuit, foldList (given, ["pi" => pi], \(all, one) => mapSet (all, one, 0.0)), name, angles, length wires), if badQubit (names, wires) => "The gate has no such qubit." else if isTwice (mapList (wires, wireName)) => "A gate has the same qubit twice." else ""]
+    Barrier wires => if badQubit (names, wires) => "The gate has no such qubit." else ""
     _ => "A gate can only turn qubits."
 isBlurred doing = match doing
     Turned turn => isNotNumber (turn.zero.own + turn.zero.other + turn.one.ownTurned + turn.one.otherTurned)
