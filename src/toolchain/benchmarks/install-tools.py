@@ -46,7 +46,7 @@ def check_linux_x64():
 def install_apt():
     return run("""set -euo pipefail
 bash scripts/ci/install-tools.sh shell compiler wasm wasmtime
-sudo apt-get -o Acquire::Retries=3 install -y hyperfine ocaml-nox dotnet-sdk-10.0 zlib1g-dev time unzip
+sudo apt-get -o Acquire::Retries=3 install -y hyperfine ocaml dotnet-sdk-10.0 zlib1g-dev time unzip
 command -v ghc >/dev/null || sudo apt-get -o Acquire::Retries=3 install -y ghc
 """)
 
