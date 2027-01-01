@@ -475,3 +475,20 @@ fn a_closed_file_checked_with_its_own_text_is_parsed_once() {
     assert_eq!((cache.parses(), cache.retained().1), (2, 2));
     drop(std::fs::remove_dir_all(&root));
 }
+
+/// At rest, closed projects drop parsed syntax alongside their check (#1030).
+#[test]
+fn at_rest_closed_projects_release_parsed_sources_too() -> Result<(), Box<dyn std::error::Error>> {
+    let projects = swept()?;
+    let (edited, cache) = (projects.open.as_str(), ProjectCache::default());
+    let closed: Vec<_> = projects.closed.iter().map(String::as_str).collect();
+    cache.opened(edited, true);
+    checked_in_turn(&cache, &[&[edited], closed.as_slice()].concat())?;
+    cache.rest();
+    assert_eq!(cache.retained(), (1, 1), "only the open project at rest");
+    cache.opened(edited, false);
+    checked_in_turn(&cache, &closed)?;
+    cache.rest();
+    assert_eq!(cache.retained(), (0, 0), "nothing pinned at rest");
+    Ok(())
+}

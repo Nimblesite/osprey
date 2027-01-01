@@ -183,9 +183,9 @@ impl ProjectCache {
     }
 
     /// Once nothing is left to check, only the projects of open documents keep
-    /// their check [LSP-MEMORY-RETENTION]. An idle server kept five (#1030).
+    /// their check and parsed syntax [LSP-MEMORY-RETENTION].
     pub(crate) fn rest(&self) {
-        let kept = lock(&self.sources).kept(0);
+        let kept = lock(&self.sources).rest();
         lock(&self.latest).retain(|root, _| kept.contains(root));
     }
 

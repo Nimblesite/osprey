@@ -23,7 +23,8 @@ type Texts = Vec<(PathBuf, String)>;
 
 #[derive(Debug, Clone)]
 struct Parsed {
-    text: String,
+    /// Kept only when parsing failed (an `Ok` result holds `SourceFile::source`).
+    failed_text: Option<String>,
     configured: Option<Flavor>,
     result: Parse,
 }
@@ -372,7 +373,7 @@ impl SourceCache {
     ) -> Parse {
         let caches = [&self.live, &self.disk];
         let mut known = caches.iter().filter_map(|cache| cache.get(&path));
-        if let Some(parsed) = known.find(|p| p.text == text && p.configured == configured) {
+        if let Some(parsed) = known.find(|p| p.matches(&text, configured)) {
             return parsed.result.clone();
         }
         let parsed = Parsed::new(path.clone(), text, configured);
@@ -396,6 +397,18 @@ impl SourceCache {
         self.recent.push_front(root.to_path_buf());
         self.recent.truncate(RECENT_PROJECTS);
         let kept = self.kept(RECENT_PROJECTS);
+        self.trim_to(&kept);
+    }
+
+    /// Release closed projects' syntax once nothing is left to check [LSP-MEMORY-RETENTION].
+    pub(crate) fn rest(&mut self) -> BTreeSet<PathBuf> {
+        self.recent.clear();
+        let kept = self.kept(0);
+        self.trim_to(&kept);
+        kept
+    }
+
+    fn trim_to(&mut self, kept: &BTreeSet<PathBuf>) {
         let keep = |path: &PathBuf, _: &mut Parsed| {
             kept.iter()
                 .filter_map(|root| self.projects.get(root))
@@ -457,10 +470,20 @@ impl Parsed {
     fn new(path: PathBuf, text: String, configured: Option<Flavor>) -> Self {
         let result = osprey_project::parse_text(path, text.clone(), configured).map(Arc::new);
         Self {
-            text,
+            failed_text: result.is_err().then_some(text),
             configured,
             result,
         }
+    }
+
+    fn matches(&self, text: &str, configured: Option<Flavor>) -> bool {
+        let stored = self
+            .result
+            .as_ref()
+            .map_or(self.failed_text.as_deref(), |file| {
+                Some(file.source.as_str())
+            });
+        self.configured == configured && stored == Some(text)
     }
 }
 
