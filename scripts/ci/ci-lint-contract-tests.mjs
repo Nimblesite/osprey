@@ -358,7 +358,7 @@ function canaryRunner(dir) {
     { encoding: 'utf8', env: { ...process.env, PATH: `${dir}:${process.env.PATH}`, BREAK: broken, HOW: how } })
 }
 
-const ARC_RUNS = [['mutantkit_canary', 'packages/model/tests --memory=arc'], ['mutantkit_canary', 'packages/generator-antt/tests --memory=arc'],
+const ARC_RUNS = [['mutantkit_canary', 'packages/model/tests --memory=arc'], ['mutantkit_canary', 'packages/engine/tests --memory=arc'], ['mutantkit_canary', 'packages/generator-antt/tests --memory=arc'],
   ['perception_canary', 'src/osc/tests --memory=arc'], ['perception_canary', 'pocket_orchestra/test --memory=arc']]
 const BROKEN = [...ARC_RUNS.flatMap(([canary, run]) => ['fail', 'silent', 'unreported', '3', '10'].map((how) => [canary, run, how])),
   ['mutantkit_canary', 'packages/model --check', 'fail'], ['mutantkit_canary', 'generator-antt/cli --check', 'fail'],
@@ -400,7 +400,7 @@ test('a raised duplication ceiling stays under what the scanner measures on the 
 test('a canary of a split repository fails on one failed check, one silent or leaking ARC run and one runner without a tally', () => {
   withTempDir('split-canary', (dir) => {
     const run = canaryRunner(dir)
-    for (const [canary, tally] of [['mutantkit_canary', 27], ['perception_canary', 13], ['ai_canary', 47], ['flosprey_canary', 21], ['native_checks_canary', 8]]) {
+    for (const [canary, tally] of [['mutantkit_canary', 37], ['perception_canary', 13], ['ai_canary', 47], ['flosprey_canary', 21], ['native_checks_canary', 8]]) {
       const green = run(canary)
       assert.equal(green.status, 0, green.stdout + green.stderr)
       assert.match(green.stdout, new RegExp(`(^|\n)${tally} checks, 0 failed\n$`), canary)

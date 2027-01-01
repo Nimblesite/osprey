@@ -308,7 +308,7 @@ function assertSplitCanariesScript(script) {
     /flosprey\) setup=_setup floor=53 run=\(summed 0 flosprey_canary "\$compiler"\)/, /make "\$setup" COMPILER="\$compiler"/,
     /osprey-examples\) setup=setup floor=179 run=/, /osprey-native\) setup= floor=54 run=\(bash scripts\/ci\/native-suites\.sh "\$compiler"\)/,
     /osprey-packages\) setup=_toolchain floor=1416 run=\(bash "\$root\/scripts\/ci\/packages-canary\.sh" "\$compiler"\)/,
-    /perception\) setup=packages floor=184 run=\(summed 5 perception_canary "\$compiler"\)/, /mutantkit\) setup= floor=45 run=\(summed 8 mutantkit_canary "\$compiler"\)/,
+    /perception\) setup=packages floor=189 run=\(summed 5 perception_canary "\$compiler"\)/, /mutantkit\) setup= floor=175 run=\(summed 12 mutantkit_canary "\$compiler"\)/,
     /set -- osprey-ai flosprey osprey-examples osprey-packages perception mutantkit$/m,
     /"\$\{run\[@\]\}"\) \| tee "\$log"\n {4}counted "\$name" "\$floor" "\$log"/, /OSPREY_AST="\$root\/src\/toolchain\/schemas\/ast\.td" scripts\/test\.sh "\$compiler"/,
   ]) assert.match(script, rule)
