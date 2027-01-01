@@ -98,6 +98,37 @@ Complete programs to read and run, in **[osprey-examples](https://github.com/Nim
 
 ## Flutter on Osprey, in the Dart syntax you already know
 
+This whole app is Osprey code:
+
+```dart
+import 'package:flutter/material.dart';
+
+void main() => runApp(const CounterApp());
+
+class CounterApp extends StatefulWidget {
+  const CounterApp({super.key});
+
+  @override
+  State<CounterApp> createState() => AppState();
+}
+
+class AppState extends State<CounterApp> {
+  int count = 0;
+
+  @override
+  Widget build(BuildContext context) => MaterialApp(
+    home: Scaffold(
+      appBar: AppBar(title: const Text('Counter')),
+      body: Center(child: Text('Pushed $count times')),
+      floatingActionButton: FloatingActionButton(
+        onPressed: () => setState(() { count++; }),
+        child: const Icon(Icons.add),
+      ),
+    ),
+  );
+}
+```
+
 <img src="https://media.githubusercontent.com/media/Nimblesite/flosprey/main/docs/assets/wonderous.gif" width="130" align="right" alt="Our Wonderous port in the iOS Simulator, moving between Machu Picchu and the Taj Mahal">
 
 [Flosprey](https://flosprey.dev/) is our port of the Flutter™ framework, written in the Dart [flavor](https://www.ospreylang.dev/docs/flavors/) (preview). This is our unfinished port of [Wonderous by gskinner](https://github.com/gskinnerTeam/flutter-wonderous-app), compiled to a native iPhone app with no Dart VM. [Watch the film](https://www.ospreylang.dev/docs/examples/#flosprey-flutter-apps-without-flutters-engine) or [read the source](https://github.com/Nimblesite/flosprey/tree/main/src/osprey/examples/flosprey_wonderous).
