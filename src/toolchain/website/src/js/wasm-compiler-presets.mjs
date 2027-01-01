@@ -1,17 +1,7 @@
 // Syntax grammars and starter presets for the playground (/playground/) [WASM-BROWSER-COMPILER].
-import { ospreyGrammar } from "/js/osprey-grammar.mjs";
+import { ospreyGrammar, ospreyMlGrammar } from "/js/osprey-grammar.mjs";
 
-export const ospreyMlGrammar = {
-  ...ospreyGrammar,
-  comment: [
-    ...ospreyGrammar.comment,
-    { pattern: /\(\*(?:[^(*]|\((?!\*)|\*(?!\))|\(\*[\s\S]*?\*\))*\*\)/, greedy: true },
-  ],
-  function: [
-    ospreyGrammar.function,
-    { pattern: /(^[ \t]*)[a-zA-Z_][a-zA-Z0-9_]*(?=[ \t]+[\w"(\[])/m, lookbehind: true },
-  ],
-};
+export { ospreyMlGrammar };
 
 export const dartGrammar = {
   ...ospreyGrammar,

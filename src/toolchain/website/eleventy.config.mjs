@@ -13,7 +13,7 @@ import { DateTime } from "luxon";
 import { renderToString as renderTypeDiagram } from "typediagram-core";
 // Shared by the syntaxhighlight plugin, the transform below, and the browser
 // studio page — one grammar, one colour scheme for the language.
-import { ospreyGrammar } from "./src/js/osprey-grammar.mjs";
+import { ospreyGrammar, ospreyMlGrammar } from "./src/js/osprey-grammar.mjs";
 import videos from "./lib/videos.mjs";
 import {
   decodeEntities,
@@ -41,27 +41,6 @@ function copyBrowserLibraries(config) {
     "node_modules/sql.js/LICENSE": "assets/vendor/sqlite/LICENSE",
   });
 }
-
-// ML flavor (.ospml) — offside layout, curry-by-default, whitespace application,
-// `\x => e` lambdas and `:=` mutation. Both flavors share effect keywords and
-// the token palette; ML omits the Default `fn` keyword.
-// See spec 0024 (ML Flavor Syntax) and 0023 (Language Flavors).
-// ML adds `(* … *)` block comments (one nesting level) and whitespace
-// application, so a call at the head of a line (`greet ()`, `jsonFree doc`)
-// is a function like the Default flavor's `greet()`.
-const ospreyMlGrammar = {
-  ...ospreyGrammar,
-  comment: [
-    ...ospreyGrammar.comment,
-    { pattern: /\(\*(?:[^(*]|\((?!\*)|\*(?!\))|\(\*[\s\S]*?\*\))*\*\)/, greedy: true },
-  ],
-  function: [
-    ospreyGrammar.function,
-    { pattern: /(^[ \t]*)[a-zA-Z_][a-zA-Z0-9_]*(?=[ \t]+[\w"(\[])/m, lookbehind: true },
-  ],
-  keyword:
-    /\b(?:let|mut|match|type|effect|perform|handler|handle|static|control|abort|once|many|replayable|resume|return|use|try|finally|never|in|extern|spawn|await|yield|if|else|import|module|true|false|where|Unit|Result|Success|Error|Error|Option|Some|None|Ok|Err|Handler)\b/,
-};
 
 function ensureOsprey() {
   if (!Prism.languages.osprey) Prism.languages.osprey = ospreyGrammar;
