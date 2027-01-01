@@ -200,8 +200,6 @@ fn matMulExactCaseUploaded(left, right) = {
 /// association; the last pin is 3 units in the last place only when the
 /// product is rounded before it is added — a fused multiply-add keeps one
 /// more bit.
-fn loadRefuses(path, offset, count, reason) = loadFailure(path, offset, count) == "gpuLoad: " + path + ": " + reason
-fn shapeRefuses(l, r, rows, inner, cols, reason) = matMulFailure(l, r, rows, inner, cols) == "gpuMatMul: " + reason
 fn matMulOrderCase() = {
     let big = toFloat32(16777216.0)
     let ulp = toFloat32(1.0) / toFloat32(8388608.0)
@@ -217,6 +215,8 @@ fn matMulOrderCase() = {
         atIs(forward, 0, 0.0), atIs(backward, 0, 1.0), at(unfused, 0) == 3.0 * ulp
     ])
 }
+fn loadRefuses(path, offset, count, reason) = loadFailure(path, offset, count) == "gpuLoad: " + path + ": " + reason
+fn shapeRefuses(l, r, rows, inner, cols, reason) = matMulFailure(l, r, rows, inner, cols) == "gpuMatMul: " + reason
 fn matMulShapeCase() = twoFloats([1.0, 2.0, 3.0, 4.0], [1.0, 2.0, 3.0], matMulShapeCaseUploaded)
 fn matMulShapeCaseUploaded(four, three) = {
     checkAll("gpuMatMul names the operand whose length disagrees with the stated shape", [
