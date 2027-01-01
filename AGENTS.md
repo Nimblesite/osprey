@@ -86,15 +86,14 @@ One rule per line. ❌ = never, do not. 🗑 = delete. → = then, leads to. Oth
 🚧 Every agent answers for regressions and weakened checks, whoever wrote them. No release merge or tag without every agent's sign-off on that exact commit, at least 2 ([RELEASE-SIGN-OFF](.agents/skills/release/SKILL.md))  
 🚀 Packages publish only from `main` through [`publish-packages.yml`](.github/workflows/publish-packages.yml) ([PACKAGE-HOSTED-PUBLISH-CI](docs/specs/ecosystem/RepoSplit.md#publishing-this-repositorys-packages-package-hosted-publish-ci)). ❌ Publish by hand, ❌ republish an unchanged package ([PACKAGE-PUBLISH-ON-CHANGE])
 
-## 🤝 Other agents and the user [TMC-SYNC]
+## 🤝 Other agents, user [TMC-SYNC]
 
-🏷 Name = repo + harness + number: `OspreyClaude1`; delete exited pis'  
-🔄 Read Too Many Cooks (TMC) every turn, ≤ 5 minutes, also while waiting  
-🧑‍✈️ Captain holds lock `captain:osprey` (factory: `factory:<F>`); its `plan` lists step, `open:` jobs  
-🙋 Claim a job first: `STEP <skill>/<step> <name> CLAIM <job>`. Finished → `PASS|FAIL|DONE @ <SHA>`  
-🚦 Next step only on its `GO <skill>/<step> @ <SHA>`, sent once all agents reported  
-🥧 Give simple work to pi, always `zai/glm-5.4`. Review every line, fix its breaks  
-🔎 Read-only research: `pi -p --no-session --model zai/glm-5.4 --tools read,grep,find,ls "<question>"`  
-👤 Ask the user = last resort, only for what no agent can do: passkey, new registry package or project, genuine decision. One iMessage at once: exact link, step. ❌ Chat reply. Keep working ([USER-ACTION-IMESSAGE])  
-❌ Ask the user before you opened the link and proved every step  
+🏷 Name = repo+harness+number: `OspreyClaude1`; 🗑 exited pis'  
+🔄 Read Too Many Cooks (TMC) every turn, every 5 min if waiting  
+🧑‍✈️ Captain locks `captain:osprey` (factory: `factory:<F>`); `plan` lists step, `open:` jobs  
+🙋 First `STEP <skill>/<step> <name> CLAIM <job>`, last `PASS|FAIL|DONE @ <SHA>`  
+🚦 Step only on `GO <skill>/<step> @ <SHA>`, after all report  
+🥧 Simple work → pi, `zai/glm-5.4` only. Review all, fix breaks  
+🔎 Research: `pi -p --no-session --model zai/glm-5.4 --tools read,grep,find,ls "<question>"`  
+👤 Ask user only what no agent can do: passkey, new registry package/project, real decision. Test link, steps; send both in 1 iMessage, ❌ chat. Keep working ([USER-ACTION-IMESSAGE])  
 💬 Replies ≤ 2 sentences
