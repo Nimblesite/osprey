@@ -85,33 +85,39 @@ impl Shape {
             .collect()
     }
 
-    /// Only what it says about the names for which `is` is true.
-    pub(crate) fn only(&self, is: &dyn Fn(&String) -> bool) -> Self {
-        let kept = |names: &Names| names.iter().filter(|name| is(name)).cloned().collect();
+    fn map_names(&self, f: impl Fn(&Names) -> Names) -> Self {
         Self {
-            own: kept(&self.own),
-            made: kept(&self.made),
-            gap: kept(&self.gap),
+            own: f(&self.own),
+            made: f(&self.made),
+            gap: f(&self.gap),
             against: self
                 .against
                 .iter()
-                .map(|pair| pair.each_ref().map(kept))
+                .map(|pair| pair.each_ref().map(&f))
                 .collect(),
         }
     }
 
+    /// Only what it says about the names for which `is` is true.
+    pub(crate) fn only(&self, is: &dyn Fn(&String) -> bool) -> Self {
+        self.map_names(|names| names.iter().filter(|name| is(name)).cloned().collect())
+    }
+
     /// The same, each name as `real` gives it.
     pub(crate) fn renamed(&self, real: &dyn Fn(&String) -> String) -> Self {
-        let named = |names: &Names| names.iter().map(real).collect();
-        Self {
-            own: named(&self.own),
-            made: named(&self.made),
-            gap: named(&self.gap),
-            against: self
-                .against
-                .iter()
-                .map(|pair| pair.each_ref().map(named))
-                .collect(),
+        self.map_names(|names| names.iter().map(real).collect())
+    }
+
+    /// The shape of a binary expression from its operator and operand shapes.
+    pub(crate) fn binary(operator: &str, sides: [Self; 2]) -> Self {
+        match operator {
+            "-" => {
+                let [a, b] = sides;
+                Self::gap(a, b)
+            }
+            "==" | "===" | "!=" | "!==" | "<" | "<=" | ">" | ">=" => Self::compared(sides.into()),
+            "&&" | "and" => Self::all(sides),
+            _ => Self::all(sides).mixed(),
         }
     }
 }

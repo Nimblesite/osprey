@@ -2,7 +2,6 @@
 
 use std::collections::BTreeMap;
 use syn::punctuated::Punctuated;
-use syn::visit::{self, Visit};
 use syn::{Expr, Lit, RangeLimits, Token};
 
 /// The lists that names stand for, by their lengths.
@@ -10,33 +9,13 @@ pub(super) type Sizes = BTreeMap<String, u64>;
 
 /// The lengths of the lists that the constants of a file hold.
 pub(super) fn of_constants(file: &syn::File) -> Sizes {
-    let mut found = Lists(Sizes::new());
-    found.visit_file(file);
-    found.0
-}
-
-struct Lists(Sizes);
-
-impl Lists {
-    fn note(&mut self, name: &syn::Ident, value: &Expr) {
-        if let Some(size) = times(value, &self.0) {
-            let _old = self.0.insert(name.to_string(), size);
+    let mut found = Sizes::new();
+    crate::probes::visit_const_items(file, |name, value| {
+        if let Some(size) = times(value, &found) {
+            let _old = found.insert(name.to_string(), size);
         }
-    }
-}
-
-impl<'ast> Visit<'ast> for Lists {
-    fn visit_item_const(&mut self, item: &'ast syn::ItemConst) {
-        self.note(&item.ident, &item.expr);
-    }
-
-    fn visit_item_static(&mut self, item: &'ast syn::ItemStatic) {
-        self.note(&item.ident, &item.expr);
-    }
-
-    fn visit_item_fn(&mut self, item: &'ast syn::ItemFn) {
-        visit::visit_item_fn(self, item);
-    }
+    });
+    found
 }
 
 /// How many things a loop over `cases` meets, when the source says so.

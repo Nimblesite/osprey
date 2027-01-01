@@ -39,15 +39,7 @@ fn fields(shapes: &Shapes, fields: &[Value]) -> Shape {
 }
 
 fn binary(operator: &str, sides: [Shape; 2]) -> Shape {
-    match operator {
-        "-" => {
-            let [a, b] = sides;
-            Shape::gap(a, b)
-        }
-        "==" | "!=" | "<" | "<=" | ">" | ">=" => Shape::compared(sides.into()),
-        "&&" | "and" => Shape::all(sides),
-        _ => Shape::all(sides).mixed(),
-    }
+    Shape::binary(operator, sides)
 }
 
 /// What `callee` answers to the arguments of `node`. The object of a method is the first of them.
