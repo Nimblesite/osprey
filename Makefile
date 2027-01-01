@@ -46,6 +46,13 @@ downstream:
 canaries: build downstream
 	$(MAKE) _canaries
 
+## vsix-headless: The whole VS Code suite, the installed VSIX included, in a Linux container on a virtual screen: no window
+##      opens here. Needs a running Docker. It tests HEAD with the changes to tracked files. OSPREY_TEST_GREP=<regex>
+##      narrows the first suite. Expect "passing" twice and no "failing". `make test` and `make preflight` use it on a Mac.
+.PHONY: vsix-headless
+vsix-headless:
+	$(MAKE) _vsix_headless
+
 ## split-canaries: The split repositories' own suites, from each one's main, under GC and ARC against this
 ##                 compiler: every osprey-ai package and port but Qwen, flosprey's golden suites, every
 ##                 osprey-examples check (the AST map against this checkout's ast.td) and the package manager's
@@ -235,8 +242,6 @@ _ci-contracts:
 # them, so a compiler that this change breaks can't hide a violation. The planted violations come first.
 # A compiler links the runtime of the checkout it runs in, so a built runtime needs the compiler that was built with it.
 RULES_OSPREY ?= $(if $(and $(wildcard $(BIN)),$(wildcard src/toolchain/compiler/bin/libfiber_runtime_gc.a)),$(abspath $(BIN)),$(firstword $(shell command -v osprey-release || command -v osprey) $(abspath $(BIN))))
-# The rules are written for GNU's tools. On a Mac they come from: brew install coreutils findutils gawk gnu-sed grep
-GNU_PATH_PREFIX := $(shell for d in coreutils findutils gawk gnu-sed grep; do d=/opt/homebrew/opt/$$d/libexec/gnubin; [ ! -d "$$d" ] || printf "%s:" "$$d"; done)
 _repo-rules: export PATH := $(GNU_PATH_PREFIX)$(PATH)
 .PHONY: _repo-rules _code-rules _code_rules_tool _rules-base
 _repo-rules: _rules-base

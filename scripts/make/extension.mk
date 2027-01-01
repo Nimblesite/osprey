@@ -148,11 +148,8 @@ _vsix_install:
 HEADLESS := osprey-headless
 HEADLESS_CACHES := target:/workspace/target modules:/workspace/$(EXT_DIR)/node_modules \
   vscode:/workspace/$(EXT_DIR)/.vscode-test crates:/home/vscode/.cargo/registry
-## vsix-headless: The whole VS Code suite, the installed VSIX included, in a Linux container on a virtual screen: no window
-##      opens here. Needs a running Docker. It tests HEAD with the changes to tracked files. OSPREY_TEST_GREP=<regex>
-##      narrows the first suite. Expect "passing" twice and no "failing". `make test` and `make preflight` use it on a Mac.
-.PHONY: vsix-headless _vsix_in_container
-vsix-headless:
+.PHONY: _vsix_headless _vsix_in_container
+_vsix_headless:
 	docker build --target headless --tag $(HEADLESS) --file .devcontainer/Dockerfile .
 	$(MKDIR) $(EXT_DIR)/coverage
 	set -o pipefail; tree=$$(git stash create) && git archive "$${tree:-HEAD}" | docker run --rm --interactive --init \

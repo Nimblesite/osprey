@@ -325,3 +325,6 @@ DIFF_TEXT = diff $(if $(CHECKOUT_NATIVE),--strip-trailing-cr)
 # The ones that build Perception, left out while its canary is tripped [REPO-SPLIT-CANARY-BREAKER].
 RUST_PERCEPTION_TESTS := the_daw_renderer_exits_one_on_every_failure_and_zero_when_it_writes
 RUST_DOWNSTREAM_RUN = $(filter-out $(if $(shell bash scripts/ci/canary-breaker.sh perception),$(RUST_PERCEPTION_TESTS)),$(RUST_DOWNSTREAM_TESTS))
+
+# The rules are written for GNU's tools. On a Mac they come from: brew install coreutils findutils gawk gnu-sed grep
+GNU_PATH_PREFIX := $(shell for d in coreutils findutils gawk gnu-sed grep; do d=/opt/homebrew/opt/$$d/libexec/gnubin; [ ! -d "$$d" ] || printf "%s:" "$$d"; done)
