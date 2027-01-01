@@ -130,8 +130,6 @@ module Protocol
 
     defaultLines (marker, bound, argument) = [marker] + bound + ["fn scale(p, total) = intDiv(total * p, 100)", "fn literals() = scale(" + argument + ", 400)"]
 
-    askAs (where, file, flavor, text) = askText (where, encoded (requestAs (where, file, flavor, text, astIn (where, file, text), [])))
-
     acceptedCases (where) =
         test ("accepts literal, sum and product arguments inside the bound and erases the annotations", \() =>
             expect (ask (where, inRangeSource ()), acceptedWith (inRangeErased (), [promised (inRangeFacts ())])))
