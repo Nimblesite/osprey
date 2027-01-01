@@ -3,7 +3,6 @@ import os
 import runpy
 import shutil
 import subprocess
-import tempfile
 import unittest
 from unittest.mock import patch
 from pathlib import Path
@@ -13,7 +12,7 @@ from contextlib import nullcontext
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from merge_results import atomic_write, merge, valid_timing
-from test_report import TIMING, HeadlineTests, RunProvenanceTests, UpdateReadmeTests  # the report suites run with this one in both modes
+from test_report import TIMING, HeadlineTests, RunProvenanceTests, TempDirs, UpdateReadmeTests  # the report suites run with this one in both modes
 from report import load
 from runs import present_langs
 
@@ -50,15 +49,6 @@ def published_tree(out: Path, rows: list[str], cases: Optional[dict] = None,
         head = {"languages": languages} if languages else {}
         (out / "results.json").write_text(json.dumps({**head, "cases": cases}))
     return out
-
-
-class TempDirs:
-    """Temporary directories that live until the test ends, so bodies stay flat."""
-
-    def temp_dir(self) -> Path:
-        directory = tempfile.TemporaryDirectory()
-        self.addCleanup(directory.cleanup)
-        return Path(directory.name)
 
 
 class LspFixtureTests(TempDirs, unittest.TestCase):
@@ -252,9 +242,14 @@ class HarnessPublicationTests(TempDirs, unittest.TestCase):
         return (root / "src/toolchain/website/src/_includes/benchmarks-tables.html").read_text()
 
     def versions(self, root: Path) -> dict[str, str]:
-        """Stand-in git and clang, so a fixture that is no checkout can name what it measured."""
+        """Stand-in git and clang, so a fixture that is no checkout can name what it measured, on an idle machine."""
+        self.load(root, "0.50")
         self.tools_dir(root, "git", "#!/bin/sh\necho 0123abc\n")
         return self.tools_dir(root, "clang", "#!/bin/sh\necho clang version 18.1.3\n")
+
+    def load(self, root: Path, average: str) -> None:
+        """A stand-in uptime, so that no test depends on how busy this machine is."""
+        self.tools_dir(root, "uptime", f"#!/bin/sh\necho ' 9:00  up 1 day, 1 user, load averages: {average} 9.00 9.00'\n")
 
     def executable(self, path: Path, text: str) -> None:
         path.write_text(text)
@@ -319,8 +314,12 @@ class HarnessPublicationTests(TempDirs, unittest.TestCase):
 
     def test_successful_full_run_preserves_absent_language_timings(self) -> None:
         root, bench = self.prepared()
-        result = self.harness(bench, self.timing_tools(root))
-        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        tools, includes = self.timing_tools(root), root / "src/toolchain/website/src/_includes"
+        for average, listed in (("2.00", False), ("1.99", True)):  # a run beside other work is recorded, not shown
+            self.load(root, average)
+            self.harness(bench, tools)
+            self.assertEqual(any(includes.iterdir()), listed, average)
+        self.assertEqual({json.loads(run.read_text())["load"][:4] for run in (bench / "results/runs").iterdir()}, {"2.00", "1.99"})
         cells = published(bench / "results")["cases"]["fib"]
         self.assertEqual(cells["rust"], FIB_CELL)
         self.assertEqual(cells["osprey-gc"]["mean"], 1.0)

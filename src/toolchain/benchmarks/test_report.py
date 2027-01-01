@@ -23,6 +23,15 @@ RUN = {"date": "2026-12-26", "cpu": "Test CPU <1>, 4 cores", "os": "Ubuntu 24.04
        "tools": {"Osprey": "0123abc", "Clang": "18.1.3", "Rust": "1.100.1", "Wasmtime": "41.0.0"}}
 
 
+class TempDirs:
+    """Temporary directories that live until the test ends, so bodies stay flat."""
+
+    def temp_dir(self) -> Path:
+        directory = tempfile.TemporaryDirectory()
+        self.addCleanup(directory.cleanup)
+        return Path(directory.name)
+
+
 class HeadlineTests(unittest.TestCase):
     """Wins count any Osprey backend; ratios read the default backend, GC."""
 
