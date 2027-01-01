@@ -50,7 +50,7 @@ env:
   # Stable identity used across formula/manifest/marketplace.
   PRODUCT_REPO: Nimblesite/osprey
   HOMEPAGE: https://ospreylang.dev
-  DESCRIPTION: "Osprey — a functional language with algebraic effects, fibers, and compile-time safety"
+  DESCRIPTION: "Osprey — a functional language with typed effects, fibers, and compile-time safety"
   WASI_SDK_VERSION: "25"
   WASI_SYSROOT_SHA256: d09c62c18efcddffe4b2fdd8c5830109cc8e36130cdbc9acdc0bd1b204c942bb
 

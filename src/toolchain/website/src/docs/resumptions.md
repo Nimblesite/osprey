@@ -2,12 +2,12 @@
 mlTwins: manual
 layout: page
 title: "Resumptions and the control keyword"
-description: "How resumptions pause, wrap, or stop code mid-flight in Osprey: a plain-English guide, real-world scenarios, and the control keyword."
+description: "Typed algebraic effects with continuations in plain English: how resumptions pause, wrap or stop Osprey code mid-flight, with real-world scenarios."
 permalink: /docs/resumptions/
 tags: [algebraic-effects, resumptions, control, handlers]
 ---
 
-**A resumption is a bookmark inside a running function.** With a regular [algebraic effect handler](/docs/effects/), your function makes a request, the handler returns an answer, and execution continues like a regular call. With a resumption, the handler receives that bookmark as `resume` and decides what happens next:
+**A resumption is a bookmark inside a running function.** With a regular [typed effect handler](/docs/effects/), your function makes a request, the handler returns an answer, and execution continues like a regular call. With a resumption, the handler receives that bookmark as `resume` and decides what happens next:
 
 - **Call `resume(value)`** to jump back to the bookmark, pass `value` in, and regain control after the function finishes.
 - **Skip `resume`** to stop the function immediately and return a result directly, with no exception to catch.
@@ -156,4 +156,4 @@ Without `control`, an operation is a **value operation**: the caller always cont
 
 ## See also
 
-[Error handling](/docs/error-handling/) · [Effects and handlers](/docs/effects/) · [Feature status](/status/#algebraic-effects) · [Effects specification](/spec/0017-algebraiceffects/)
+[Error handling](/docs/error-handling/) · [Effects and handlers](/docs/effects/) · [Feature status](/status/#typed-algebraic-effects) · [Effects specification](/spec/0017-algebraiceffects/)

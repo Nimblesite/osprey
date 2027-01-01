@@ -79,7 +79,7 @@ One language, written in the syntax you know. Today: **Default** (braces), **ML*
 ## Core ideas
 
 - **[Error handling](/docs/error-handling/)**: learn when to return a `Result`, stop at a handler or resume a continuation.
-- **[Effects and handlers](/docs/effects/)** (algebraic effects): declare what code needs (files, HTTP, logs) and swap implementations in tests without mocks.
+- **[Effects and handlers](/docs/effects/)** (typed effects): declare what code needs (files, HTTP, logs) and swap implementations in tests without mocks.
 - **[Resumptions](/docs/resumptions/)**: pause, wrap, or stop a function mid-flight with `control` and `resume`.
 - **[Reactive signals](/docs/reactive-signals/)**: state that updates what depends on it.
 

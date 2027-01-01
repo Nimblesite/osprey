@@ -1,15 +1,15 @@
 ---
 mlTwins: manual
 layout: page
-title: "Algebraic effects in Osprey: effects and handlers"
-description: "Algebraic effects in plain English, with runnable examples: a function asks for a file or a web request, a handler answers, and a test swaps the handler."
+title: "Typed algebraic effects in Osprey: effects and handlers"
+description: "Typed effects in plain English, with runnable examples: a function asks for a file or a web request, a handler answers, and a test swaps the handler."
 permalink: /docs/effects/
 tags: [algebraic-effects, handlers, applications, testing]
 ---
 
 {% from "native-capture.njk" import capture %}
 
-**Osprey has algebraic effects. We call them effects for short.** They let a function ask for something it needs—a file, a web request, or a log line—without knowing who will provide it. Three words do the work:
+**Osprey has typed algebraic effects. We call them effects for short.** They let a function ask for something it needs—a file, a web request, or a log line—without knowing who will provide it. Three words do the work:
 
 - An **effect** is a named list of requests, such as `Files.read` and `Files.write`. It declares what can be asked for and the types involved, and contains no code.
 - **`perform`** makes a request: `perform Files.read("osprey.toml")`. The function that performs it does not take a disk as a parameter and does not know which disk it will get.
@@ -404,4 +404,4 @@ All four languages have algebraic effects with handlers. They differ in what hap
 - [Issue Inbox](https://github.com/Nimblesite/osprey-native/tree/main/src/osprey/examples/mobile) turns application requests into commands for its Swift and Android hosts.
 - [Runnable handler examples](https://github.com/Nimblesite/osprey-examples/tree/main/src/osprey/examples/handlers) cover factories, control flow, return clauses and static selection.
 
-[Error handling](/docs/error-handling/) covers `Result`, `use`, and safe math with `try`. [Feature status](/status/#algebraic-effects) lists what remains unfinished. The [effects specification](/spec/0017-algebraiceffects/) defines the full contract.
+[Error handling](/docs/error-handling/) covers `Result`, `use`, and safe math with `try`. [Feature status](/status/#typed-algebraic-effects) lists what remains unfinished. The [effects specification](/spec/0017-algebraiceffects/) defines the full contract.

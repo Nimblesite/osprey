@@ -103,7 +103,7 @@ ok fail.no_file
 252 passed, 0 failed
 ```
 
-All of the sender's I/O goes through one algebraic effect, `Wire`, so the tests swap the network for a fake TV with a handler. Types catch the wrong value; effects make the outside world replaceable.
+All of the sender's I/O goes through one typed effect, `Wire`, so the tests swap the network for a fake TV with a handler. Types catch the wrong value; effects make the outside world replaceable.
 
 {% figure "/assets/images/blog/chromecast-wire-effect-tests.png", "Terminal running @osprey/chromecast compiled from Python flavor passing 260 oracle and Wire effect tests", "Compiling the Python-flavor @osprey/chromecast package natively and passing all 260 oracle and fake-TV checks." %}
 

@@ -21,7 +21,7 @@ try {
       img { width: 440px; height: 440px; object-fit: contain; }
     </style><main><section><h1>Osprey</h1>
       <p>Effects in <span class="accent">your hands.</span></p>
-      <p class="detail">Functional programming.<br>Algebraic effects. Native compilation.</p>
+      <p class="detail">Functional programming.<br>Typed effects. Native compilation.</p>
       <p class="address">ospreylang.dev</p>
     </section><img src="data:image/png;base64,${logo}" alt="Osprey in flight"></main></html>`);
   await page.locator("img").evaluate(image => image.decode());

@@ -15,7 +15,9 @@ Real apps already run on it. [Osprey Native](https://ospreynative.dev) apps draw
 
 Current version: **{% if releases.latest %}{{ releases.latest.tag }}{% else %}development build{% endif %}**.
 
-## Algebraic effects
+<span id="algebraic-effects"></span>
+
+## Typed algebraic effects
 
 Start with the [practical guide](/docs/effects/). Every flavor supports:
 

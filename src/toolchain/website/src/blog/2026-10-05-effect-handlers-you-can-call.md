@@ -2,7 +2,7 @@
 layout: page.njk
 title: "Effect Handlers You Can Call"
 excerpt: "Osprey handlers are now ordinary values, operations declare whether they can be abandoned, and integer overflow is a sealed effect the compiler makes you catch."
-description: "What changed in Osprey's algebraic effects: callable handler values, rest-of-block handle, declared control operations, return clauses, arithmetic effects and compile-time handlers."
+description: "What changed in Osprey's typed effects: callable handler values, rest-of-block handle, declared control operations, return clauses, arithmetic effects and compile-time handlers."
 tags: ["blog", "algebraic-effects", "handlers", "language-design", "koka", "ocaml"]
 author: "Christian Findlay"
 readingTime: 6
@@ -212,4 +212,4 @@ At runtime, the compiler gives each effect operation a dense number, so finding 
 - Effect rows are not yet part of function types. The `!e` annotation is a closed-program prototype.
 - Multi-shot continuations are deferred ([effects specification](/spec/0017-algebraiceffects/#multiplicity--multi-axis)). Masking and finalizers have landed; early-exit `control abort` and `try` for arithmetic faults are tracked in [the error-model plan](https://github.com/Nimblesite/osprey/blob/main/docs/plans/safety/error-model.md).
 
-[The effects plan](https://github.com/Nimblesite/osprey/blob/main/docs/plans/safety/algebraic-effects-and-structured-concurrency.md) tracks the evidence and the remaining work. To try handlers, start with the [guide to algebraic effects](/docs/effects/) or the [playground](/playground/).
+[The effects plan](https://github.com/Nimblesite/osprey/blob/main/docs/plans/safety/algebraic-effects-and-structured-concurrency.md) tracks the evidence and the remaining work. To try handlers, start with the [guide to typed effects](/docs/effects/) or the [playground](/playground/).

@@ -126,7 +126,7 @@ scoop install osprey</code></pre></div>
   <div class="container">
     <div class="section-heading"><p class="home-eyebrow">Effects and types</p><h2 id="effects-title">Checked effects.<br><span class="muted-heading">Inferred types.</span></h2></div>
     <div class="effect-layout">
-      <div class="effect-intro"><p>Osprey has <a href="/docs/effects/">algebraic effects</a>, or effects for short. <code>effect</code> declares a need, <code>perform</code> requests it, and a <code>handler</code> supplies it. Swap the handler in a test and the logic stays the same; a missing handler is a compile error.</p><a class="text-link" href="/docs/effects/">See effects <span>↗</span></a></div>
+      <div class="effect-intro"><p>Osprey has <a href="/docs/effects/">typed effects</a>, or effects for short. <code>effect</code> declares a need, <code>perform</code> requests it, and a <code>handler</code> supplies it. Swap the handler in a test and the logic stays the same; a missing handler is a compile error.</p><a class="text-link" href="/docs/effects/">See effects <span>↗</span></a></div>
       <figure class="overview-film">
         <video id="overview-video" controls playsinline preload="none" loading="lazy" poster="/assets/videos/osprey-overview-poster.jpg" width="1920" height="1080" aria-label="Osprey: effects, three flavors, and Python flavor on the GPU">
           <source src="/assets/videos/osprey-overview.mp4" type="video/mp4">
@@ -141,7 +141,7 @@ scoop install osprey</code></pre></div>
       <article><h3>Fibers and channels</h3><p>Concurrency in ordinary functions, on GC or ARC. <a href="/spec/0011-lightweightfibersandconcurrency/">Fibers ↗</a></p></article>
       <article><h3>Checked arithmetic</h3><p>Write normal maths; overflow and divide-by-zero are caught explicitly, never silent crashes. <a href="/docs/error-handling/#safe-math-with-try">Error handling ↗</a></p></article>
     </div>
-    <p class="support-note">Regular and compile-time handlers run on every target; resumable <code>control</code> operations are native only, and scoped effect rows are in development. <a href="/status/#algebraic-effects">Current support →</a></p>
+    <p class="support-note">Regular and compile-time handlers run on every target; resumable <code>control</code> operations are native only, and scoped effect rows are in development. <a href="/status/#typed-algebraic-effects">Current support →</a></p>
   </div>
 </section>
 

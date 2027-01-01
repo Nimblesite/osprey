@@ -8,7 +8,7 @@ eleventyComputed:
 tags: [tutorials, video, chromecast, macos, casting]
 ---
 
-Learn how Osprey handles input and output with algebraic effects. Every byte the [`@osprey/chromecast`](https://github.com/Nimblesite/osprey/tree/main/src/osprey/packages/chromecast) package sends or receives goes through one effect, `Wire`. The app answers it with a real handler, and the tests answer it with a fake TV. The worked example is the [casting player](https://github.com/Nimblesite/osprey-native/tree/main/src/osprey/examples/casting), which plays an MP3 from a Mac on a Chromecast or Google TV.
+Learn how Osprey handles input and output with typed effects. Every byte the [`@osprey/chromecast`](https://github.com/Nimblesite/osprey/tree/main/src/osprey/packages/chromecast) package sends or receives goes through one effect, `Wire`. The app answers it with a real handler, and the tests answer it with a fake TV. The worked example is the [casting player](https://github.com/Nimblesite/osprey-native/tree/main/src/osprey/examples/casting), which plays an MP3 from a Mac on a Chromecast or Google TV.
 
 {% videoPlayer video %}
 
