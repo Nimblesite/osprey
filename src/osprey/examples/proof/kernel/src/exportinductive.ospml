@@ -1,5 +1,6 @@
 namespace proof
 
+
 (** Reading the `inductive` line of [PROOF-EXPORT]: one line carries a whole
     group — its type formers, its constructors and its recursors, one per
     family plus the auxiliary recursors a nested family's lowering gives
@@ -24,17 +25,13 @@ module ExportInductive
     nonEmptyArrayAt (json, key, what) = arrayAt (json, key, \items => nonEmpty (items, what))
     nameListAt (tables, json, key, what) = arrayAt (json, key, \items => ExportJson::nameList (tables, items, what))
 
-    eachWith (tables, read, items, next) = Terms::upon (eachOf (\json => read (tables, json), items, []), next)
-
-    blockDecl (tables, json, allowed, kind, readBody) = declared (tables, json, strict (json, allowed, kind), readBody)
-
     grouped (tables, group) =
         use families <- Terms::upon (nonEmptyArrayAt (group, "types", "type"))
         use ctors <- arrayAt (group, "ctors")
         use eliminators <- Terms::upon (nonEmptyArrayAt (group, "recs", "recursor"))
-        use formers <- eachWith (tables, formerOf, families)
-        use ctorDecls <- eachWith (tables, constructorOf, ctors)
-        use recDecls <- eachWith (tables, recursorOf, eliminators)
+        use formers <- Terms::upon (eachOf (\json => formerOf (tables, json), families, []))
+        use ctorDecls <- Terms::upon (eachOf (\json => constructorOf (tables, json), ctors, []))
+        use recDecls <- Terms::upon (eachOf (\json => recursorOf (tables, json), eliminators, []))
         Success(value = Block(formers = formers, ctors = ctorDecls, recursors = recDecls))
 
     (** A member list that must hold at least one entry. *)
@@ -42,7 +39,9 @@ module ExportInductive
         [] => Error(message = "no ${what}")
         [_, ..._] => Success(value = items)
 
-    formerOf (tables, json) = blockDecl (tables, json, typeMembers (), "type", \(t, j) => Terms::upon (familyOf (t, j), \family => Success(value = TypeFormer family)))
+    formerOf (tables, json) = declared (tables, json, strict (json, typeMembers (), "type"), familyBody)
+
+    familyBody (tables, json) = Terms::upon (familyOf (tables, json), \family => Success(value = TypeFormer family))
 
     familyOf (tables, json) = Terms::upon (ExportJson::intIn (json, "numParams"), \params => Terms::upon (ExportJson::intIn (json, "numIndices"), \indices => familyFlags (tables, json, params, indices)))
 
@@ -54,7 +53,9 @@ module ExportInductive
         use ctors <- Terms::upon (nameListAt (tables, json, "ctors", "constructor"))
         Success(value = Family(familyParams = params, familyIndices = indices, familyCtors = ctors, familyRecursive = recursive, familyReflexive = reflexive, familyAll = all, familyNested = nested))
 
-    constructorOf (tables, json) = blockDecl (tables, json, ctorMembers (), "constructor", \(t, j) => Terms::upon (ctorOf (t, j), \ctor => Success(value = Constructor ctor)))
+    constructorOf (tables, json) = declared (tables, json, strict (json, ctorMembers (), "constructor"), ctorBody)
+
+    ctorBody (tables, json) = Terms::upon (ctorOf (tables, json), \ctor => Success(value = Constructor ctor))
 
     ctorOf (tables, json) =
         use familyName <- Terms::upon (nameAt (tables, json, "induct"))
@@ -63,7 +64,7 @@ module ExportInductive
         use fields <- intAt (json, "numFields")
         Success(value = Ctor(ctorFamily = familyName, ctorIndex = index, ctorParams = params, ctorFields = fields))
 
-    recursorOf (tables, json) = blockDecl (tables, json, recMembers (), "recursor", elimBody)
+    recursorOf (tables, json) = declared (tables, json, strict (json, recMembers (), "recursor"), elimBody)
 
     elimBody (tables, json) = intAt (json, "numMotives", \_motives => Terms::upon (elimOf (tables, json), \elim => Success(value = Recursor elim)))
 

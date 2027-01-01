@@ -1,5 +1,6 @@
 namespace proof
 
+
 (** One auxiliary family the lowering created for a nested occurrence
     `container args indices` ([PROOF-KERNEL-THEORY]): the internal name
     the group checker knows the family by, the container family with the
@@ -305,20 +306,15 @@ module Nesting
         declaration's shared parameters, rewritten to sit under only
         those parameters; a bound variable of any inner binder is a
         refusal, as it is in Lean's kernel. *)
-    rebasedPair (left, right, inner, depth, params, shiftRight, build) =
-        use first <- Terms::upon (rebased (left, inner, depth, params))
-        use second <- Terms::upon (rebased (right, satAdd inner shiftRight, depth, params))
-        Success(value = build (first, second))
-
     rebased (term, inner, depth, params) = match term
         BVar index => match index < inner
             true => Success(value = BVar index)
             false => rebasedLoose (index, inner, depth, params)
-        App head arg _ => rebasedPair (head, arg, inner, depth, params, 0, \(left, right) => Terms::app (left, right))
-        Lam name domain body _ => rebasedPair (domain, body, inner, depth, params, 1, \(dom, bod) => Terms::lam (name, dom, bod))
-        Pi name domain body _ => rebasedPair (domain, body, inner, depth, params, 1, \(dom, bod) => Terms::pi (name, dom, bod))
+        App head arg _ => Terms::upon (rebased (head, inner, depth, params), \left => Terms::upon (rebased (arg, inner, depth, params), \right => Success(value = Terms::app (left, right))))
+        Lam name domain body _ => Terms::upon (rebased (domain, inner, depth, params), \dom => Terms::upon (rebased (body, satAdd inner 1, depth, params), \bod => Success(value = Terms::lam (name, dom, bod))))
+        Pi name domain body _ => Terms::upon (rebased (domain, inner, depth, params), \dom => Terms::upon (rebased (body, satAdd inner 1, depth, params), \bod => Success(value = Terms::pi (name, dom, bod))))
         Proj family index target _ => Terms::upon (rebased (target, inner, depth, params), \one => Success(value = Terms::proj (family, index, one)))
-        Let name ty value body _ => Terms::upon (rebased (ty, inner, depth, params), \first => rebasedPair (value, body, inner, depth, params, 1, \(second, third) => Terms::letTerm (name, first, second, third)))
+        Let name ty value body _ => Terms::upon (rebased (ty, inner, depth, params), \first => Terms::upon (rebased (value, inner, depth, params), \second => Terms::upon (rebased (body, satAdd inner 1, depth, params), \third => Success(value = Terms::letTerm (name, first, second, third)))))
         _ => Success(value = term)
 
     (** A variable outside the argument's own binders must name one of the
@@ -348,13 +344,11 @@ module Nesting
 
     mentionsNest (nest, term) = Terms::occurs (term, nest.nestAux) || Terms::occurs (term, "${nest.nestAux}.rec") || foldList (nest.nestCtors, false, \(seen, ctor) => seen || Terms::occurs (term, ctor.nestCtorAux))
 
-    restoredBound (nests, depth, lambda, name, domain, body) = boundForm (lambda, name, restored (nests, domain, depth), restored (nests, body, satAdd depth 1))
-
     restored (nests, term, depth) = match term
         App _ _ _ => restoredSpine (nests, depth, Terms::spine term)
         Const _ _ => restoredSpine (nests, depth, Spine(spineHead = term, spineArgs = []))
-        Lam name domain body _ => restoredBound (nests, depth, true, name, domain, body)
-        Pi name domain body _ => restoredBound (nests, depth, false, name, domain, body)
+        Lam name domain body _ => boundForm (true, name, restored (nests, domain, depth), restored (nests, body, satAdd depth 1))
+        Pi name domain body _ => boundForm (false, name, restored (nests, domain, depth), restored (nests, body, satAdd depth 1))
         Let name ty value body _ => Terms::letTerm (name, restored (nests, ty, depth), restored (nests, value, depth), restored (nests, body, satAdd depth 1))
         Proj family index target _ => Terms::proj (family, index, restored (nests, target, depth))
         _ => term

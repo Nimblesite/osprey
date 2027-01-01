@@ -1,5 +1,6 @@
 namespace proof
 
+
 (** Authenticate the standard choice basis against its derived Nonempty
     family and signature. Other assumptions retain their explicit names;
     checking remains relative to those assumptions. Implements [PROOF-KERNEL-AXIOMS]. *)
@@ -113,11 +114,7 @@ module Quotients
         false => Error(message = "`propext` does not have the signature of propositional extensionality over the genuine `Iff` and `Eq`")
         true => typed (env, decl)
 
-    propPi body = Terms::pi ("a", Sort Zero, Terms::pi ("b", Sort Zero, body))
-
-    iffApp (a, b) = Terms::apps (Const "Iff" [], [a, b])
-
-    propextType () = propPi (Terms::pi ("h", iffApp (BVar 1, BVar 0), equality (Succ Zero, Sort Zero, BVar 2, BVar 1)))
+    propextType () = Terms::pi ("a", Sort Zero, Terms::pi ("b", Sort Zero, Terms::pi ("h", Terms::apps (Const "Iff" [], [BVar 1, BVar 0]), Terms::apps (Const "Eq" [Succ Zero], [Sort Zero, BVar 2, BVar 1]))))
 
     iffReady env = Axioms::matched (env, "Iff", iffFormer) && Axioms::matched (env, "Iff.intro", iffIntro)
 
@@ -125,7 +122,7 @@ module Quotients
         [] => Terms::equal (decl.ty, iffType ()) && Axioms::tagged (decl.body, iffFamily, \_info => false)
         _ => false
 
-    iffType () = propPi (Sort Zero)
+    iffType () = Terms::pi ("a", Sort Zero, Terms::pi ("b", Sort Zero, Sort Zero))
 
     iffFamily info = info.familyParams == 2 && info.familyIndices == 0 && DeclarationBodies::sameNames (info.familyCtors, ["Iff.intro"]) && !info.familyRecursive
 
@@ -135,7 +132,7 @@ module Quotients
 
     iffIntroBody info = Axioms::ctorShape (info, "Iff", 2, 2)
 
-    iffIntroType () = propPi (Terms::pi ("mp", Terms::pi ("x", BVar 1, BVar 1), Terms::pi ("mpr", Terms::pi ("x", BVar 1, BVar 3), iffApp (BVar 3, BVar 2))))
+    iffIntroType () = Terms::pi ("a", Sort Zero, Terms::pi ("b", Sort Zero, Terms::pi ("mp", Terms::pi ("x", BVar 1, BVar 1), Terms::pi ("mpr", Terms::pi ("x", BVar 1, BVar 3), Terms::apps (Const "Iff" [], [BVar 3, BVar 2])))))
 
     primitive (env, decl, kind) = match decl.name == Environment::quotName kind && previous (env, kind) && equalityReady env
         false => Error(message = "invalid quotient primitive `${decl.name}` or initialization order")
@@ -190,19 +187,17 @@ module Quotients
 
     equality (u, ty, left, right) = Terms::apps (Const "Eq" [u], [ty, left, right])
 
-    overRel (u, body) = Axioms::overUniverse (u, Terms::pi ("r", relation 0, body))
+    quotientType u = Axioms::overUniverse (u, Terms::pi ("r", relation 0, Sort u))
 
-    quotientType u = overRel (u, Sort u)
+    constructorType u = Axioms::overUniverse (u, Terms::pi ("r", relation 0, Terms::pi ("a", BVar 1, quotientAt (u, 2))))
 
-    constructorType u = overRel (u, Terms::pi ("a", BVar 1, quotientAt (u, 2)))
-
-    liftType (u, v) = overRel (u, Terms::pi ("β", Sort v, Terms::pi ("f", Terms::pi ("x", BVar 2, BVar 1), Terms::pi ("h", respects v, Terms::pi ("q", quotientAt (u, 4), BVar 3)))))
+    liftType (u, v) = Axioms::overUniverse (u, Terms::pi ("r", relation 0, Terms::pi ("β", Sort v, Terms::pi ("f", Terms::pi ("x", BVar 2, BVar 1), Terms::pi ("h", respects v, Terms::pi ("q", quotientAt (u, 4), BVar 3))))))
 
     respects v = Terms::pi ("a", BVar 3, Terms::pi ("b", BVar 4, Terms::pi ("h", Terms::apps (BVar 4, [BVar 1, BVar 0]), equality (v, BVar 4, Terms::app (BVar 3, BVar 2), Terms::app (BVar 3, BVar 1)))))
 
-    inductionType u = overRel (u, Terms::pi ("β", Terms::pi ("q", quotientAt (u, 1), Sort Zero), Terms::pi ("mk", Terms::pi ("a", BVar 2, Terms::app (BVar 1, constructorAt (u, 3, BVar 0))), Terms::pi ("q", quotientAt (u, 3), Terms::app (BVar 2, BVar 0)))))
+    inductionType u = Axioms::overUniverse (u, Terms::pi ("r", relation 0, Terms::pi ("β", Terms::pi ("q", quotientAt (u, 1), Sort Zero), Terms::pi ("mk", Terms::pi ("a", BVar 2, Terms::app (BVar 1, constructorAt (u, 3, BVar 0))), Terms::pi ("q", quotientAt (u, 3), Terms::app (BVar 2, BVar 0))))))
 
-    soundType u = overRel (u, Terms::pi ("a", BVar 1, Terms::pi ("b", BVar 2, Terms::pi ("h", Terms::apps (BVar 2, [BVar 1, BVar 0]), equality (u, quotientAt (u, 4), constructorAt (u, 4, BVar 2), constructorAt (u, 4, BVar 1))))))
+    soundType u = Axioms::overUniverse (u, Terms::pi ("r", relation 0, Terms::pi ("a", BVar 1, Terms::pi ("b", BVar 2, Terms::pi ("h", Terms::apps (BVar 2, [BVar 1, BVar 0]), equality (u, quotientAt (u, 4), constructorAt (u, 4, BVar 2), constructorAt (u, 4, BVar 1)))))))
 
     equalityReady env = Axioms::matched (env, "Eq", equalityFormer) && equalityConstructor env
 
