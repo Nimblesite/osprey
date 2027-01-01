@@ -18,13 +18,15 @@ To run Osprey online with no install, open the [Playground](/playground/).
 
 ## Recommended: the VS Code extension
 
-Install the Osprey extension for VS Code:
+**[Install in VS Code](vscode:extension/nimblesite.osprey)** or see its [Marketplace listing](https://marketplace.visualstudio.com/items?itemName=nimblesite.osprey).
 
 ```sh
 code --install-extension nimblesite.osprey
 ```
 
-It is the quickest way to start. It bundles a version-matched Osprey compiler and C runtime for your platform, the language server, the package manager and a local package registry, so there is nothing else from Osprey to install. To compile and run native programs, you still need LLVM/clang (below). Install `osprey` with Homebrew or Scoop as well only if you also want it on your command line.
+It also runs in Antigravity, Cursor, Windsurf and other VS Code-based editors, through Open VSX: **[Install in Cursor](cursor:extension/nimblesite.osprey)**, **[Install in Windsurf](windsurf:extension/nimblesite.osprey)**, or search for Osprey in your editor's Extensions panel. See its [Open VSX listing](https://open-vsx.org/extension/nimblesite/osprey).
+
+It includes the compiler, language server and package manager. To run native programs, add [LLVM/clang](#command-line).
 
 ## Zed
 
