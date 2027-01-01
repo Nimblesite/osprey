@@ -136,7 +136,7 @@ pub fn redundant_annotation_sites_for(
     owned: impl Fn(Option<Position>) -> bool,
     contract: &dyn Fn(&str) -> bool,
 ) -> Vec<RedundantAnnotation> {
-    judged_sites(program, owned, contract, None, None).unwrap_or_default()
+    judged_sites(program, owned, contract, || None, None).unwrap_or_default()
 }
 
 /// The sites `owned` selects that are redundant together; `None` when `stop`
@@ -145,17 +145,16 @@ pub(crate) fn judged_sites(
     program: &Program,
     owned: impl Fn(Option<Position>) -> bool,
     contract: &dyn Fn(&str) -> bool,
-    baseline_types: Option<&crate::info::ProgramTypes>,
+    baseline_types: impl FnOnce() -> Option<std::sync::Arc<crate::info::ProgramTypes>>,
     stop: Option<Stop<'_>>,
 ) -> Option<Vec<RedundantAnnotation>> {
-    let written: Vec<Site> = sites(program)
-        .into_iter()
-        .filter(|site| !site.slot.signs(contract) && owned(site.position))
-        .collect();
+    let mut written = sites(program);
+    written.retain(|site| !site.slot.signs(contract) && owned(site.position));
     if written.is_empty() {
         return Some(Vec::new());
     }
-    let proofs = Proofs::over(program, baseline_types.map(snapshot_ref), stop);
+    let baseline = baseline_types().map(|types| snapshot_ref(&types));
+    let proofs = Proofs::over(program, baseline, stop);
     let removable = removable(&proofs, &written);
     let sites = removable.iter().filter_map(|index| written.get(*index));
     (!proofs.stopped()).then(|| sites.map(annotation).collect())

@@ -16,16 +16,16 @@ mod obligations;
 mod signatures;
 mod statements;
 use bindings::returns_expansive_handler_value;
+mod checked;
 mod driver;
 mod validation;
+pub use checked::CheckedProgram;
 pub use driver::check_and_publish;
 pub use driver::check_program;
-#[cfg(test)]
 #[cfg(test)]
 pub(crate) use driver::check_program_exports;
 pub use driver::effect_check_count;
 pub use driver::infer_program;
-pub use driver::CheckedProgram;
 pub(crate) use driver::{infer_annotation_candidate, infer_annotation_trial};
 pub(crate) use driver::{infer_checked, infer_proved, prove_residual};
 pub use functions::Stop;

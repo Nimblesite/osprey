@@ -1,8 +1,10 @@
 //! Type checking: driver.
 use std::ops::ControlFlow;
+use std::sync::{Arc, OnceLock};
 
 use crate::effect_rows::LibraryExports;
 
+use super::checked::{program_float_bits, CheckedProgram};
 use super::functions::Trial;
 use super::{
     base_env, effect_instances, has_open_handlers, publish_program, refine_handler_arguments,
@@ -21,169 +23,6 @@ std::thread_local! {
 #[must_use]
 pub fn effect_check_count() -> usize {
     EFFECT_CHECKS.with(std::cell::Cell::get)
-}
-
-/// One whole-program solve, retained for codegen: the lowered backend program
-/// (prelude attached, static handlers discharged) and the published backend
-/// types. Codegen consumes this instead of re-running [`infer_program`].
-#[derive(Debug)]
-pub struct CheckedProgram {
-    source: Program,
-    source_floats: Vec<u64>,
-    lowered: Program,
-    types: crate::info::ProgramTypes,
-    /// A staged source's own solve: `types` describe its discharged residual.
-    staged_types: Option<crate::info::ProgramTypes>,
-    staged: bool,
-    library_exports: LibraryExports,
-}
-
-impl CheckedProgram {
-    /// The source's solved types, unless only a specialized copy was solved.
-    /// Every solve elaborates the program first and publishes by site order,
-    /// so they answer for the source as written ([ANALYZER-PERF-BASELINE]).
-    fn source_types(&self) -> Option<&crate::info::ProgramTypes> {
-        let solved = (!self.staged).then_some(&self.types);
-        self.staged_types.as_ref().or(solved)
-    }
-
-    /// The published types, for a host boundary that reads export signatures.
-    #[must_use]
-    pub fn types(&self) -> &crate::info::ProgramTypes {
-        &self.types
-    }
-
-    /// Unused bindings, exempting exported file-scope names in an assembled project.
-    #[must_use]
-    pub fn unused_symbols_for(&self, contract: &dyn Fn(&str) -> bool) -> Vec<crate::UnusedSymbol> {
-        if let Some(types) = self.source_types() {
-            return crate::unused::unused_symbols_with_types(&self.source, types, contract);
-        }
-        match infer_annotation_trial(&self.source, Trial::default()) {
-            Ok(Some((types, false))) => {
-                crate::unused::unused_symbols_with_types(&self.source, &types, contract)
-            }
-            _ => crate::unused_symbols_for(&self.source, contract),
-        }
-    }
-
-    /// Arms that catch a failure without naming it ([ERR-MATCH]).
-    #[must_use]
-    pub fn implicit_failures(&self) -> &[crate::TypeWarning] {
-        &self.source_types().unwrap_or(&self.types).implicit_failures
-    }
-
-    /// [`Self::redundant_annotation_sites_owned`] on the calling thread alone,
-    /// until `stop` answers `true`: then `None` ([ANALYZER-STOP]).
-    #[must_use]
-    pub fn redundant_annotation_sites_until(
-        &self,
-        owned: impl Fn(Option<osprey_ast::Position>) -> bool,
-        contract: &dyn Fn(&str) -> bool,
-        stop: crate::Stop<'_>,
-    ) -> Option<Vec<crate::RedundantAnnotation>> {
-        let types = self.source_types();
-        crate::redundant::judged_sites(&self.source, owned, contract, types, Some(stop))
-    }
-
-    /// Redundant annotations judged only for sites where `owned` holds, keeping
-    /// foreign-project sites intact and unproved ([ANALYZER-PERF-ROOTS]),
-    /// reusing the checked baseline when available ([ANALYZER-PERF-BASELINE]).
-    #[must_use]
-    pub fn redundant_annotation_sites_owned(
-        &self,
-        owned: impl Fn(Option<osprey_ast::Position>) -> bool,
-        contract: &dyn Fn(&str) -> bool,
-    ) -> Vec<crate::RedundantAnnotation> {
-        let types = self.source_types();
-        crate::redundant::judged_sites(&self.source, owned, contract, types, None)
-            .unwrap_or_default()
-    }
-
-    /// Redundant forwarding callbacks for the checked source program, reusing
-    /// its baseline snapshot when available ([ANALYZER-PERF-BASELINE]).
-    #[must_use]
-    pub fn redundant_callbacks(&self) -> Vec<crate::TypeWarning> {
-        crate::callback::redundant_callbacks_with_types(&self.source, self.source_types())
-    }
-
-    /// What each function needs discharged were a host to call it directly.
-    #[must_use]
-    pub fn library_exports(&self) -> &LibraryExports {
-        &self.library_exports
-    }
-
-    /// Whether these checked artifacts belong to exactly this source program.
-    #[must_use]
-    pub fn matches_source(&self, program: &Program) -> bool {
-        osprey_ast::with_stack(|| {
-            // PartialEq equates signed zeros; float bit patterns retain their
-            // sign throughout expressions and literal patterns without
-            // recursively Debug-formatting the entire AST. NaNs fail PartialEq.
-            self.source == *program && self.source_floats == program_float_bits(program)
-        })
-    }
-
-    /// Split into the lowered program and its published types.
-    #[must_use]
-    pub fn into_parts(self) -> (Program, crate::info::ProgramTypes) {
-        (self.lowered, self.types)
-    }
-}
-
-/// Collect the raw IEEE-754 bit pattern of every `Expr::Float` in `program`
-/// (including literal patterns) iteratively so signed zeros stay distinct
-/// without recursing on deep ASTs.
-fn program_float_bits(program: &Program) -> Vec<u64> {
-    let mut out = Vec::new();
-    let mut nodes: Vec<osprey_ast::AstNode<'_>> = program
-        .statements
-        .iter()
-        .rev()
-        .map(osprey_ast::AstNode::Statement)
-        .collect();
-    while let Some(node) = nodes.pop() {
-        if let osprey_ast::AstNode::Expression(expr) = node {
-            match expr {
-                osprey_ast::Expr::Float(value) => out.push(value.to_bits()),
-                osprey_ast::Expr::Match { arms, .. } | osprey_ast::Expr::Select { arms, .. } => {
-                    push_pattern_exprs(arms, &mut nodes);
-                }
-                _ => {}
-            }
-        }
-        let start = nodes.len();
-        node.for_each_child(|child| nodes.push(child));
-        if let Some(children) = nodes.get_mut(start..) {
-            children.reverse();
-        }
-    }
-    out
-}
-
-fn push_pattern_exprs<'a>(
-    arms: &'a [osprey_ast::MatchArm],
-    nodes: &mut Vec<osprey_ast::AstNode<'a>>,
-) {
-    let mut patterns: Vec<&'a osprey_ast::Pattern> =
-        arms.iter().rev().map(|arm| &arm.pattern).collect();
-    while let Some(pattern) = patterns.pop() {
-        match pattern {
-            osprey_ast::Pattern::Literal(expr) => nodes.push(osprey_ast::AstNode::Expression(expr)),
-            osprey_ast::Pattern::Constructor { sub_patterns, .. }
-            | osprey_ast::Pattern::Or(sub_patterns)
-            | osprey_ast::Pattern::List {
-                elements: sub_patterns,
-                ..
-            } => patterns.extend(sub_patterns.iter().rev()),
-            osprey_ast::Pattern::Structural { fields, .. } => {
-                patterns.extend(fields.iter().rev().map(|(_, p)| p));
-            }
-            osprey_ast::Pattern::Wildcard
-            | osprey_ast::Pattern::TypeAnnotated { .. }
-            | osprey_ast::Pattern::Binding(_) => {}
-        }
-    }
 }
 
 /// Type-check a program. Returns every type error found (empty ⇒ well-typed).
@@ -217,11 +56,35 @@ pub fn check_and_publish(program: &Program) -> Result<CheckedProgram, Vec<TypeEr
         source: osprey_ast::with_stack(|| program.clone()),
         source_floats: program_float_bits(program),
         library_exports: std::mem::take(&mut checker.library_exports),
-        types: publish_program(&solved.lowered, checker, true),
+        types: Arc::new(publish_program(&solved.lowered, checker, true)),
         lowered: solved.lowered,
-        staged_types: solved.source_types,
+        staged_types: solved.source_types.map(Arc::new),
+        cached_source_types: OnceLock::new(),
         staged: solved.staged,
     })
+}
+
+/// Solve `program` once for unused-name checks: when no open handler needs
+/// effect refinement, skip effect checking (`complete = false`); otherwise
+/// finish settling the same checker so its full `ProgramTypes` can be cached
+/// and shared across later warning and editor passes (`complete = true`).
+pub(super) fn infer_unused_source_types(
+    program: &Program,
+) -> Option<(crate::info::ProgramTypes, bool)> {
+    let elaborated = crate::staging::elaborate(program);
+    let program = crate::prelude::with_prelude(&elaborated);
+    let mut checker = Checker::new();
+    let ok = check_data_contracts(&program, false, &mut checker, Trial::default()).is_continue();
+    checker.resolve_field_uses();
+    let complete = ok && checker.errors.is_empty() && has_open_handlers(&checker);
+    if !ok || !checker.errors.is_empty() || (complete && !settles(&mut checker, &program, None)) {
+        return None;
+    }
+    finish_data_contracts(&mut checker, &program);
+    checker
+        .errors
+        .is_empty()
+        .then(|| (publish_program(&program, checker, false), complete))
 }
 
 fn solved_checker(
