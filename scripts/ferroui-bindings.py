@@ -359,12 +359,16 @@ def split_match_block(match: re.Match) -> str:
     arms = [line for line in body.splitlines() if line.strip()]
     if len(arms) <= 15:
         return match.group(0)
-    chunks = [arms[i : i + 14] for i in range(0, len(arms), 14)]
+    chunks, rest = [], arms
+    while len(rest) > 15:
+        chunks.append(rest[:14])
+        rest = rest[14:]
+    chunks.append(rest)
     out: list[str] = []
     for i, chunk in enumerate(chunks):
         fn = name if i == 0 else f"{name}_{i}"
-        tail = f"    _ => {name}_{i + 1}(value)" if i + 1 < len(chunks) else "    _ => -1"
-        out.append("\n".join([f"fn {fn}(value) = match value {{", *chunk, tail, "}"]))
+        body_arms = [*chunk, f"    _ => {name}_{i + 1}(value)"] if i + 1 < len(chunks) else [*chunk[:-1], re.sub(r"^(\s*)\S+(\s*=>)", r"\1_\2", chunk[-1])]
+        out.append("\n".join([f"fn {fn}(value) = match value {{", *body_arms, "}"]))
     return "\n\n".join(out)
 
 

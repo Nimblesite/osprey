@@ -9,24 +9,6 @@
 
 namespace ferroui;
 
-fn keyValue_1(value) = match value {
-    KeyImeConvert => 14
-    KeyImeNonConvert => 15
-    KeyImeAccept => 16
-    KeyImeModeChange => 17
-    KeySpace => 18
-    KeyPageUp => 19
-    KeyPageDown => 20
-    KeyEnd => 21
-    KeyHome => 22
-    KeyLeft => 23
-    KeyUp => 24
-    KeyRight => 25
-    KeyDown => 26
-    KeySelect => 27
-    _ => keyValue_2(value)
-}
-
 fn keyValue_2(value) = match value {
     KeyPrint => 28
     KeyExecute => 29
@@ -239,8 +221,7 @@ fn keyValue_13(value) = match value {
     KeyMediaTvGuide => 100026
     KeyMediaPreviousChannel => 100027
     KeyGamepadLeftShoulder => 200000
-    KeyGamepadRightShoulder => 200001
-    _ => -1
+    _ => 200001
 }
 
 // Whether the tooltip of an element shows its keyboard accelerator (WinUI's
@@ -373,8 +354,7 @@ fn markerTypeValue_1(value) = match value {
     MarkerTypeThaiNumeric => 20
     MarkerTypeDevanagariVowel => 21
     MarkerTypeDevanagariConsonant => 22
-    MarkerTypeDevanagariNumeric => 23
-    _ => -1
+    _ => 23
 }
 
 // Defines how a menu item can be toggled.
@@ -477,3 +457,24 @@ fn notificationTypeValue(value) = match value {
     NotificationTypeWarning => 2
     NotificationTypeError => 3
 }
+
+// Where the spin buttons of a [`NumberBox`] are (WinUI's `NumberBoxSpinButtonPlacementMode`).
+type NumberBoxSpinButtonPlacementMode = NumberBoxSpinButtonPlacementModeHidden | NumberBoxSpinButtonPlacementModeCompact | NumberBoxSpinButtonPlacementModeInline
+// numberBoxSpinButtonPlacementModeValue(value: NumberBoxSpinButtonPlacementMode) -> int: the integer value of a member, passed directly to `ferro_set_i64` / `ferro_frame_i64`.
+fn numberBoxSpinButtonPlacementModeValue(value) = match value {
+    NumberBoxSpinButtonPlacementModeHidden => 0
+    NumberBoxSpinButtonPlacementModeCompact => 1
+    NumberBoxSpinButtonPlacementModeInline => 2
+}
+
+// What a [`NumberBox`] does with text that is not a number and with values out of its range
+// (WinUI's `NumberBoxValidationMode`).
+type NumberBoxValidationMode = NumberBoxValidationModeInvalidInputOverwritten | NumberBoxValidationModeDisabled
+// numberBoxValidationModeValue(value: NumberBoxValidationMode) -> int: the integer value of a member, passed directly to `ferro_set_i64` / `ferro_frame_i64`.
+fn numberBoxValidationModeValue(value) = match value {
+    NumberBoxValidationModeInvalidInputOverwritten => 0
+    NumberBoxValidationModeDisabled => 1
+}
+
+// Defines vertical or horizontal orientation.
+type Orientation = OrientationHorizontal | OrientationVertical

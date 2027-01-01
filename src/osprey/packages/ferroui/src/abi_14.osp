@@ -9,42 +9,6 @@
 
 namespace ferroui;
 
-fn symbolValue_3(value) = match value {
-    SymbolPreviewLink => 57642
-    SymbolGlobe => 57643
-    SymbolTrim => 57644
-    SymbolAttachCamera => 57645
-    SymbolZoomIn => 57646
-    SymbolBookmarks => 57647
-    SymbolDocument => 57648
-    SymbolProtectedDocument => 57649
-    SymbolPage => 57650
-    SymbolBullets => 57651
-    SymbolComment => 57652
-    SymbolMailFilled => 57653
-    SymbolContactInfo => 57654
-    SymbolHangUp => 57655
-    _ => symbolValue_4(value)
-}
-
-fn symbolValue_4(value) = match value {
-    SymbolViewAll => 57656
-    SymbolMapPin => 57657
-    SymbolPhone => 57658
-    SymbolVideoChat => 57659
-    SymbolSwitch => 57660
-    SymbolContact => 57661
-    SymbolRename => 57662
-    SymbolPin => 57665
-    SymbolMusicInfo => 57666
-    SymbolGo => 57667
-    SymbolKeyboard => 57668
-    SymbolDockLeft => 57669
-    SymbolDockRight => 57670
-    SymbolDockBottom => 57671
-    _ => symbolValue_5(value)
-}
-
 fn symbolValue_5(value) = match value {
     SymbolRemote => 57672
     SymbolRefresh => 57673
@@ -204,12 +168,7 @@ fn symbolValue_13(value) = match value {
     SymbolGlobalNavigationButton => 59136
     SymbolShare => 59181
     SymbolPrint => 59209
-    _ => symbolValue_14(value)
-}
-
-fn symbolValue_14(value) = match value {
-    SymbolXboxOneConsole => 59792
-    _ => -1
+    _ => 59792
 }
 
 // Specifies the position of the tab strip within a tabbed page layout.
@@ -365,8 +324,7 @@ fn textInputContentTypeValue_1(value) = match value {
     TextInputContentTypeAddressCity => 21
     TextInputContentTypeAddressState => 22
     TextInputContentTypePostalCode => 23
-    TextInputContentTypeCountryName => 24
-    _ => -1
+    _ => 24
 }
 
 // The label of the return key of an on-screen keyboard.
@@ -471,3 +429,51 @@ fn verticalAlignmentValue(value) = match value {
 
 // Represents a hit test value for a visual.
 type Win32HitTestValue = Win32HitTestValueNowhere | Win32HitTestValueClient | Win32HitTestValueCaption | Win32HitTestValueMinButton | Win32HitTestValueMaxButton | Win32HitTestValueLeft | Win32HitTestValueRight | Win32HitTestValueTop | Win32HitTestValueTopLeft | Win32HitTestValueTopRight | Win32HitTestValueBottom | Win32HitTestValueBottomLeft | Win32HitTestValueBottomRight | Win32HitTestValueClose
+// win32HitTestValueValue(value: Win32HitTestValue) -> int: the integer value of a member, passed directly to `ferro_set_i64` / `ferro_frame_i64`.
+fn win32HitTestValueValue(value) = match value {
+    Win32HitTestValueNowhere => 0
+    Win32HitTestValueClient => 1
+    Win32HitTestValueCaption => 2
+    Win32HitTestValueMinButton => 8
+    Win32HitTestValueMaxButton => 9
+    Win32HitTestValueLeft => 10
+    Win32HitTestValueRight => 11
+    Win32HitTestValueTop => 12
+    Win32HitTestValueTopLeft => 13
+    Win32HitTestValueTopRight => 14
+    Win32HitTestValueBottom => 15
+    Win32HitTestValueBottomLeft => 16
+    Win32HitTestValueBottomRight => 17
+    Win32HitTestValueClose => 20
+}
+
+// Describes how the [`Window::closing`] event behaves in the presence of child windows.
+type WindowClosingBehavior = WindowClosingBehaviorOwnerAndChildWindows | WindowClosingBehaviorOwnerWindowOnly
+// windowClosingBehaviorValue(value: WindowClosingBehavior) -> int: the integer value of a member, passed directly to `ferro_set_i64` / `ferro_frame_i64`.
+fn windowClosingBehaviorValue(value) = match value {
+    WindowClosingBehaviorOwnerAndChildWindows => 0
+    WindowClosingBehaviorOwnerWindowOnly => 1
+}
+
+// Represents the rounded corner preference for a window.
+type WindowCornerPreference = WindowCornerPreferenceDefault | WindowCornerPreferenceDoNotRound | WindowCornerPreferenceRound | WindowCornerPreferenceRoundSmall
+// windowCornerPreferenceValue(value: WindowCornerPreference) -> int: the integer value of a member, passed directly to `ferro_set_i64` / `ferro_frame_i64`.
+fn windowCornerPreferenceValue(value) = match value {
+    WindowCornerPreferenceDefault => 0
+    WindowCornerPreferenceDoNotRound => 1
+    WindowCornerPreferenceRound => 2
+    WindowCornerPreferenceRoundSmall => 3
+}
+
+// Determines window decorations (title bar, border, etc) for a window.
+type WindowDecorations = WindowDecorationsNone | WindowDecorationsBorderOnly | WindowDecorationsFull
+// windowDecorationsValue(value: WindowDecorations) -> int: the integer value of a member, passed directly to `ferro_set_i64` / `ferro_frame_i64`.
+fn windowDecorationsValue(value) = match value {
+    WindowDecorationsNone => 0
+    WindowDecorationsBorderOnly => 1
+    WindowDecorationsFull => 2
+}
+
+// Defines the cross-platform role of a visual element for non-client hit-testing. Used to mark
+// elements as titlebar drag areas, resize grips, etc.
+type WindowDecorationsElementRole = WindowDecorationsElementRoleNone | WindowDecorationsElementRoleDecorationsElement | WindowDecorationsElementRoleUser | WindowDecorationsElementRoleTitleBar | WindowDecorationsElementRoleResizeN | WindowDecorationsElementRoleResizeS | WindowDecorationsElementRoleResizeE | WindowDecorationsElementRoleResizeW | WindowDecorationsElementRoleResizeNe | WindowDecorationsElementRoleResizeNw | WindowDecorationsElementRoleResizeSe | WindowDecorationsElementRoleResizeSw | WindowDecorationsElementRoleCloseButton | WindowDecorationsElementRoleMinimizeButton | WindowDecorationsElementRoleMaximizeButton | WindowDecorationsElementRoleFullScreenButton

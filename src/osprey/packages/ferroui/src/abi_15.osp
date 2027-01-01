@@ -9,54 +9,6 @@
 
 namespace ferroui;
 
-// win32HitTestValueValue(value: Win32HitTestValue) -> int: the integer value of a member, passed directly to `ferro_set_i64` / `ferro_frame_i64`.
-fn win32HitTestValueValue(value) = match value {
-    Win32HitTestValueNowhere => 0
-    Win32HitTestValueClient => 1
-    Win32HitTestValueCaption => 2
-    Win32HitTestValueMinButton => 8
-    Win32HitTestValueMaxButton => 9
-    Win32HitTestValueLeft => 10
-    Win32HitTestValueRight => 11
-    Win32HitTestValueTop => 12
-    Win32HitTestValueTopLeft => 13
-    Win32HitTestValueTopRight => 14
-    Win32HitTestValueBottom => 15
-    Win32HitTestValueBottomLeft => 16
-    Win32HitTestValueBottomRight => 17
-    Win32HitTestValueClose => 20
-}
-
-// Describes how the [`Window::closing`] event behaves in the presence of child windows.
-type WindowClosingBehavior = WindowClosingBehaviorOwnerAndChildWindows | WindowClosingBehaviorOwnerWindowOnly
-// windowClosingBehaviorValue(value: WindowClosingBehavior) -> int: the integer value of a member, passed directly to `ferro_set_i64` / `ferro_frame_i64`.
-fn windowClosingBehaviorValue(value) = match value {
-    WindowClosingBehaviorOwnerAndChildWindows => 0
-    WindowClosingBehaviorOwnerWindowOnly => 1
-}
-
-// Represents the rounded corner preference for a window.
-type WindowCornerPreference = WindowCornerPreferenceDefault | WindowCornerPreferenceDoNotRound | WindowCornerPreferenceRound | WindowCornerPreferenceRoundSmall
-// windowCornerPreferenceValue(value: WindowCornerPreference) -> int: the integer value of a member, passed directly to `ferro_set_i64` / `ferro_frame_i64`.
-fn windowCornerPreferenceValue(value) = match value {
-    WindowCornerPreferenceDefault => 0
-    WindowCornerPreferenceDoNotRound => 1
-    WindowCornerPreferenceRound => 2
-    WindowCornerPreferenceRoundSmall => 3
-}
-
-// Determines window decorations (title bar, border, etc) for a window.
-type WindowDecorations = WindowDecorationsNone | WindowDecorationsBorderOnly | WindowDecorationsFull
-// windowDecorationsValue(value: WindowDecorations) -> int: the integer value of a member, passed directly to `ferro_set_i64` / `ferro_frame_i64`.
-fn windowDecorationsValue(value) = match value {
-    WindowDecorationsNone => 0
-    WindowDecorationsBorderOnly => 1
-    WindowDecorationsFull => 2
-}
-
-// Defines the cross-platform role of a visual element for non-client hit-testing. Used to mark
-// elements as titlebar drag areas, resize grips, etc.
-type WindowDecorationsElementRole = WindowDecorationsElementRoleNone | WindowDecorationsElementRoleDecorationsElement | WindowDecorationsElementRoleUser | WindowDecorationsElementRoleTitleBar | WindowDecorationsElementRoleResizeN | WindowDecorationsElementRoleResizeS | WindowDecorationsElementRoleResizeE | WindowDecorationsElementRoleResizeW | WindowDecorationsElementRoleResizeNe | WindowDecorationsElementRoleResizeNw | WindowDecorationsElementRoleResizeSe | WindowDecorationsElementRoleResizeSw | WindowDecorationsElementRoleCloseButton | WindowDecorationsElementRoleMinimizeButton | WindowDecorationsElementRoleMaximizeButton | WindowDecorationsElementRoleFullScreenButton
 // windowDecorationsElementRoleValue(value: WindowDecorationsElementRole) -> int: the integer value of a member, passed directly to `ferro_set_i64` / `ferro_frame_i64`.
 fn windowDecorationsElementRoleValue(value) = match value {
     WindowDecorationsElementRoleNone => 0
@@ -78,8 +30,7 @@ fn windowDecorationsElementRoleValue(value) = match value {
 
 fn windowDecorationsElementRoleValue_1(value) = match value {
     WindowDecorationsElementRoleMaximizeButton => 14
-    WindowDecorationsElementRoleFullScreenButton => 15
-    _ => -1
+    _ => 15
 }
 
 // Determines the startup location of the window.

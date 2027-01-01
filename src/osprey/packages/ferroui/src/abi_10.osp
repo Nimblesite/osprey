@@ -234,12 +234,7 @@ fn automationControlTypeValue_2(value) = match value {
     AutomationControlTypeTitleBar => 39
     AutomationControlTypeSeparator => 40
     AutomationControlTypeExpander => 41
-    _ => automationControlTypeValue_3(value)
-}
-
-fn automationControlTypeValue_3(value) = match value {
-    AutomationControlTypeScrollViewer => 42
-    _ => -1
+    _ => 42
 }
 
 // The landmark type an accessibility node reports for its element.
@@ -354,8 +349,7 @@ fn bitmapBlendingModeValue_1(value) = match value {
     BitmapBlendingModeHue => 24
     BitmapBlendingModeSaturation => 25
     BitmapBlendingModeColor => 26
-    BitmapBlendingModeLuminosity => 27
-    _ => -1
+    _ => 27
 }
 
 // Describes the available formatting options for the date of a
@@ -474,3 +468,11 @@ fn dayOfWeekValue(value) = match value {
 // [`decode_pixel_height`](super::BitmapImage::decode_pixel_height) are read (WinUI's
 // `DecodePixelType`).
 type DecodePixelType = DecodePixelTypePhysical | DecodePixelTypeLogical
+// decodePixelTypeValue(value: DecodePixelType) -> int: the integer value of a member, passed directly to `ferro_set_i64` / `ferro_frame_i64`.
+fn decodePixelTypeValue(value) = match value {
+    DecodePixelTypePhysical => 0
+    DecodePixelTypeLogical => 1
+}
+
+// Defines the available docking modes for a control in a [`DockPanel`].
+type Dock = DockLeft | DockBottom | DockRight | DockTop

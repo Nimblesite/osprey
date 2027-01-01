@@ -9,14 +9,6 @@
 
 namespace ferroui;
 
-// decodePixelTypeValue(value: DecodePixelType) -> int: the integer value of a member, passed directly to `ferro_set_i64` / `ferro_frame_i64`.
-fn decodePixelTypeValue(value) = match value {
-    DecodePixelTypePhysical => 0
-    DecodePixelTypeLogical => 1
-}
-
-// Defines the available docking modes for a control in a [`DockPanel`].
-type Dock = DockLeft | DockBottom | DockRight | DockTop
 // dockValue(value: Dock) -> int: the integer value of a member, passed directly to `ferro_set_i64` / `ferro_frame_i64`.
 fn dockValue(value) = match value {
     DockLeft => 0
@@ -409,12 +401,7 @@ fn inputScopeNameValueValue_2(value) = match value {
     InputScopeNameValueNumericPin => 64
     InputScopeNameValueAlphanumericPin => 65
     InputScopeNameValueFormulaNumber => 67
-    _ => inputScopeNameValueValue_3(value)
-}
-
-fn inputScopeNameValueValue_3(value) = match value {
-    InputScopeNameValueChatWithoutEmoji => 68
-    _ => -1
+    _ => 68
 }
 
 // Controls how an accessibility element determines whether it is offscreen.
@@ -463,4 +450,22 @@ fn keyValue(value) = match value {
     KeyKanjiMode => 12
     KeyEscape => 13
     _ => keyValue_1(value)
+}
+
+fn keyValue_1(value) = match value {
+    KeyImeConvert => 14
+    KeyImeNonConvert => 15
+    KeyImeAccept => 16
+    KeyImeModeChange => 17
+    KeySpace => 18
+    KeyPageUp => 19
+    KeyPageDown => 20
+    KeyEnd => 21
+    KeyHome => 22
+    KeyLeft => 23
+    KeyUp => 24
+    KeyRight => 25
+    KeyDown => 26
+    KeySelect => 27
+    _ => keyValue_2(value)
 }

@@ -9,26 +9,6 @@
 
 namespace ferroui;
 
-// Where the spin buttons of a [`NumberBox`] are (WinUI's `NumberBoxSpinButtonPlacementMode`).
-type NumberBoxSpinButtonPlacementMode = NumberBoxSpinButtonPlacementModeHidden | NumberBoxSpinButtonPlacementModeCompact | NumberBoxSpinButtonPlacementModeInline
-// numberBoxSpinButtonPlacementModeValue(value: NumberBoxSpinButtonPlacementMode) -> int: the integer value of a member, passed directly to `ferro_set_i64` / `ferro_frame_i64`.
-fn numberBoxSpinButtonPlacementModeValue(value) = match value {
-    NumberBoxSpinButtonPlacementModeHidden => 0
-    NumberBoxSpinButtonPlacementModeCompact => 1
-    NumberBoxSpinButtonPlacementModeInline => 2
-}
-
-// What a [`NumberBox`] does with text that is not a number and with values out of its range
-// (WinUI's `NumberBoxValidationMode`).
-type NumberBoxValidationMode = NumberBoxValidationModeInvalidInputOverwritten | NumberBoxValidationModeDisabled
-// numberBoxValidationModeValue(value: NumberBoxValidationMode) -> int: the integer value of a member, passed directly to `ferro_set_i64` / `ferro_frame_i64`.
-fn numberBoxValidationModeValue(value) = match value {
-    NumberBoxValidationModeInvalidInputOverwritten => 0
-    NumberBoxValidationModeDisabled => 1
-}
-
-// Defines vertical or horizontal orientation.
-type Orientation = OrientationHorizontal | OrientationVertical
 // orientationValue(value: Orientation) -> int: the integer value of a member, passed directly to `ferro_set_i64` / `ferro_frame_i64`.
 fn orientationValue(value) = match value {
     OrientationHorizontal => 0
@@ -148,8 +128,7 @@ fn placementModeValue(value) = match value {
 
 fn placementModeValue_1(value) = match value {
     PlacementModeRightEdgeAlignedBottom => 14
-    PlacementModeCustom => 15
-    _ => -1
+    _ => 15
 }
 
 // The direction of a pull gesture.
@@ -356,8 +335,7 @@ fn standardUiCommandKindValue(value) = match value {
 fn standardUiCommandKindValue_1(value) = match value {
     StandardUiCommandKindBackward => 14
     StandardUiCommandKindUndo => 15
-    StandardUiCommandKindRedo => 16
-    _ => -1
+    _ => 16
 }
 
 // Describes how content is resized to fill its allocated space.
@@ -462,4 +440,40 @@ fn symbolValue_2(value) = match value {
     SymbolWorld => 57640
     SymbolFlag => 57641
     _ => symbolValue_3(value)
+}
+
+fn symbolValue_3(value) = match value {
+    SymbolPreviewLink => 57642
+    SymbolGlobe => 57643
+    SymbolTrim => 57644
+    SymbolAttachCamera => 57645
+    SymbolZoomIn => 57646
+    SymbolBookmarks => 57647
+    SymbolDocument => 57648
+    SymbolProtectedDocument => 57649
+    SymbolPage => 57650
+    SymbolBullets => 57651
+    SymbolComment => 57652
+    SymbolMailFilled => 57653
+    SymbolContactInfo => 57654
+    SymbolHangUp => 57655
+    _ => symbolValue_4(value)
+}
+
+fn symbolValue_4(value) = match value {
+    SymbolViewAll => 57656
+    SymbolMapPin => 57657
+    SymbolPhone => 57658
+    SymbolVideoChat => 57659
+    SymbolSwitch => 57660
+    SymbolContact => 57661
+    SymbolRename => 57662
+    SymbolPin => 57665
+    SymbolMusicInfo => 57666
+    SymbolGo => 57667
+    SymbolKeyboard => 57668
+    SymbolDockLeft => 57669
+    SymbolDockRight => 57670
+    SymbolDockBottom => 57671
+    _ => symbolValue_5(value)
 }
