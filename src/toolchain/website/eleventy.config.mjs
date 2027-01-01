@@ -14,7 +14,7 @@ import { renderToString as renderTypeDiagram } from "typediagram-core";
 // Shared by the syntaxhighlight plugin, the transform below, and the browser
 // studio page — one grammar, one colour scheme for the language.
 import { ospreyGrammar } from "./src/js/osprey-grammar.mjs";
-import { ospreyMlGrammar } from "./src/js/osprey-ml-grammar.mjs";
+import { ospreyMlGrammar } from "./src/js/wasm-compiler-presets.mjs";
 import videos from "./lib/videos.mjs";
 import {
   decodeEntities,
