@@ -10,7 +10,7 @@ tags:
 - getting-started
 ---
 
-{% from "native-capture.njk" import capture %}
+{% from "native-capture.njk" import capture, clip %}
 
 # Installing Osprey
 
@@ -25,6 +25,23 @@ code --install-extension nimblesite.osprey
 ```
 
 It is the quickest way to start. It bundles a version-matched Osprey compiler and C runtime for your platform, the language server, the package manager and a local package registry, so there is nothing else from Osprey to install. To compile and run native programs, you still need LLVM/clang (below). Install `osprey` with Homebrew or Scoop as well only if you also want it on your command line.
+
+## Zed
+
+Osprey is not in Zed's extension marketplace yet, so you install it from source. You need the [`osprey` command](#command-line) on your `PATH` and Rust from [rustup](https://rustup.rs).
+
+```sh
+GIT_LFS_SKIP_SMUDGE=1 git clone --depth 1 https://github.com/Nimblesite/osprey
+cd osprey/src/toolchain/zed-extension
+make prepare
+rustup target add wasm32-wasip2
+```
+
+In Zed, open the command palette, run **zed: install dev extension** and choose that `zed-extension` folder.
+
+{{ clip("osprey-zed", "Zed installing the Osprey extension, showing a function's type on hover, marking a misspelled name as an error, then running the program in its terminal", "Install the extension, hover for a type, fix a mistake, run the program. Your first build takes longer than this one.", 1280, 720) }}
+
+Zed shows errors, types, completions and definitions for every flavor. Syntax highlighting covers the Default flavor only.
 
 ## Command line
 

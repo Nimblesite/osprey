@@ -27,11 +27,16 @@ directly to Zed, without a shell. `binary.env`, `initialization_options` and
 path fails instead of silently selecting another compiler. The extension does
 not download executables or bundle a second compiler version.
 
-Run `make -C src/toolchain/zed-extension prepare` from the repository root, then
-use **zed: install dev extension** and select `src/toolchain/zed-extension`.
-Zed builds the Rust extension and pinned Default grammar. Development builds can
-also be checked with `make -C src/toolchain/zed-extension build lint test` after
-installing the `wasm32-wasip2` Rust target.
+With Rust from [rustup](https://rustup.rs), run these in this folder:
+
+```sh
+make prepare
+rustup target add wasm32-wasip2
+```
+
+Then use **zed: install dev extension** in Zed and select this folder. Zed builds
+the Rust extension and pinned Default grammar. Check a development build with
+`make build lint test`.
 
 Run the real compiler acceptance suite with
 `make -C src/toolchain/zed-extension stdio-test`. It uses the existing
