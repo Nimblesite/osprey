@@ -7,6 +7,7 @@ tags: [examples, applications, perception, vigil, flosprey, shadcn]
 ---
 
 {% from "native-capture.njk" import capture, clip %}
+{% from "mobile-gallery.njk" import gallery %}
 
 Everything below is written in Osprey, runs today and has its source on GitHub. The films and screenshots show the real apps.
 
@@ -35,6 +36,10 @@ Vigil looks for signs of spyware on a Mac and shows the evidence behind every wa
 [Flosprey](https://flosprey.dev/) ports the Flutter framework to Osprey's [Dart flavor](/docs/dart/). Here it runs our port of [Wonderous by gskinner](https://github.com/gskinnerTeam/flutter-wonderous-app), compiled to native code with no Dart VM.
 
 {% videoPlayer "wonderous", true %}
+
+{{ gallery(wonderous.screenshots) }}
+
+The port is still in progress. Wonderous is MIT, © 2022 gskinner.com; gskinner did not make or endorse this port. Photography is from Unsplash and artwork from The Metropolitan Museum of Art's Open Access collection. Flutter and the related logo are trademarks of Google LLC. We are not endorsed by or affiliated with Google LLC.
 
 **[Flosprey](https://flosprey.dev/)** · [Wonderous port source](https://github.com/Nimblesite/flosprey/tree/main/src/osprey/examples/flosprey_wonderous)
 

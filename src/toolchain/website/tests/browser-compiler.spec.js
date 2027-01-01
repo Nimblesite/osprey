@@ -68,6 +68,26 @@ function expectNoProblems(problems) {
   expect(problems.failedRequests, "failed requests").toEqual([]);
 }
 
+async function runByKeyboard(page, output) {
+  await page.locator("#editor .view-lines").click();
+  await page.keyboard.press("ControlOrMeta+Enter");
+  await expectOutput(page, output);
+}
+
+// The app fits its pane with the code still in sight beside it.
+async function expectRoomForBoth(page, canvas) {
+  const [app, pane, editor] = [await canvas.boundingBox(), await page.locator("#panel-ferroui").boundingBox(), await page.locator("#editor").boundingBox()];
+  expect(app.y + app.height, "the whole app fits its pane").toBeLessThanOrEqual(pane.y + pane.height);
+  expect(editor.height, "the code stays in sight beside the app").toBeGreaterThan(20);
+}
+
+async function expectResetGivesRoomBack(page) {
+  const height = async () => (await page.locator("#editor").boundingBox()).height;
+  const beside = await height();
+  await page.locator("#btn-reset").click();
+  if (page.viewportSize().width <= 768) expect(await height(), "Reset gives the editor its room back").toBeGreaterThan(beside);
+}
+
 test("Osprey ML and Dart compile, run, preserve edits, and report diagnostics in-browser", async ({ page }) => {
   const problems = await openBrowserCompiler(page);
 
@@ -131,9 +151,7 @@ test("Osprey ML and Dart compile, run, preserve edits, and report diagnostics in
   await expectSource(page, 'print "kept-ml-edit"\n');
   await page.locator("#flavor-dart").click();
   await expectSource(page, 'void main() { print("dart=${6 * 7}"); }\n');
-  await page.locator("#editor .view-lines").click();
-  await page.keyboard.press("ControlOrMeta+Enter");
-  await expectOutput(page, "dart=42");
+  await runByKeyboard(page, "dart=42");
 
   // 7. Dart type diagnostic + Reset recovery.
   await runSource(page, 'void main() { int count = "x"; print(count); }\n', "main.dart:");
@@ -211,15 +229,10 @@ test("Flosprey Counter compiles and runs interactively in WebKit despite 512 KB 
   await page.locator("#btn-run").click();
 
   const canvas = await counterCanvas(page);
-  const [app, pane] = [await canvas.boundingBox(), await page.locator("#panel-ferroui").boundingBox()];
-  expect(app.y + app.height, "the whole app fits its pane").toBeLessThanOrEqual(pane.y + pane.height);
+  await expectRoomForBoth(page, canvas);
   await tapFab(page, canvas);
   await expectScene(canvas, /\| 1 \|/, 15_000);
-  const editorHeight = async () => (await page.locator("#editor").boundingBox()).height;
-  const beside = await editorHeight();
-  expect(beside, "the code stays in sight beside the app").toBeGreaterThan(20);
-  await page.locator("#btn-reset").click();
-  if (page.viewportSize().width <= 768) expect(await editorHeight(), "Reset gives the editor its room back").toBeGreaterThan(beside);
+  await expectResetGivesRoomBack(page);
   expectNoProblems(problems);
 });
 

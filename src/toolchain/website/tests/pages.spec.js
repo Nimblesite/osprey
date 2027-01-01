@@ -333,12 +333,11 @@ for (const viewport of [{ width: 320, height: 568 }, { width: 768, height: 320 }
   });
 }
 
-test("the GPT-2 post handles product failures without the removed abort helpers", async ({ page }) => {
+test("AI section handles product failures without the removed abort helpers", async ({ page }) => {
   await expectRedirect(page.request, "/docs/cpu-or-gpu/", "/blog/2026-10-12-gpt2-on-the-gpu-surface/#write-the-model-once");
   await page.goto("/blog/2026-10-12-gpt2-on-the-gpu-surface/");
   const code = (await page.locator('#write-the-model-once ~ div pre code, #write-the-model-once ~ pre code').allTextContents()).join("\n");
-  expect(code).toContain("    def mat_mul(a: B, b: B, rows: int, inner: int, cols: int) -> Result[B, str]:");
-  expect(code).toContain("answered(gpuMatMul(a, b, rows, inner, cols))");
+  for (const line of ["    def mat_mul(a: B, b: B, rows: int, inner: int, cols: int) -> Result[B, str]:", "answered(gpuMatMul(a, b, rows, inner, cols))"]) expect(code).toContain(line);
   expect(code).not.toContain("orAbort");
   await expect(page.locator("article")).toContainText("a division by zero inside a kernel comes back as an Error");
   await expect(page.locator("article")).not.toContainText("faults currently abort");

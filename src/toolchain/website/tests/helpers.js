@@ -230,4 +230,40 @@ async function typeSource(page, source) {
   await page.evaluate((text) => window.monaco.editor.getEditors()[0].setValue(text), source);
 }
 
-module.exports = { editorValue, expectSource, typeSource, test, expect, BLOCKED_EXTERNAL_HOSTS, SITE, expectRedirect, DOCS_FIXTURE_PREFIX, builtPages, PAGES, VIEWPORTS, collectProblems, waitForSiteRequests, paintedColours, deadlineScale, scaledTimeout, runOsprey, expectVideoPlays, executeExample, exampleResult, openInstallation, openDesktopSection };
+const expectLinks = async (page, hrefs) => {
+  for (const href of hrefs) await expect(page.locator(`.prose a[href="${href}"]`).first(), href).toBeAttached();
+};
+const expectHeadings = async (page, level, names) => {
+  const shown = (await page.locator(`.prose ${level}`).allTextContents()).map((heading) => heading.replace(/\s*#$/, "").trim());
+  for (const name of names) expect(shown, name).toContain(name);
+  return shown;
+};
+/** Each film plays once on the page, embedded, from a file the site serves. */
+async function expectEmbeddedFilms(page, films) {
+  for (const film of films) {
+    const player = page.locator(`.prose figure.video-embedded[data-video="${film}"] video`);
+    await expect(player, film).toHaveCount(1);
+    const src = await player.locator("source").first().getAttribute("src");
+    expect((await page.request.get(src)).status(), src).toBe(200);
+  }
+}
+async function expectNoSidewaysScroll(page) {
+  for (const width of [390, 1440]) {
+    await page.setViewportSize({ width, height: 900 });
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), `no sideways scroll at ${width}px`).toBe(true);
+  }
+}
+
+/** The split products' old pages redirect to their own websites, and no link here still uses them. */
+async function expectMovedProducts(page) {
+  await expect(page.locator('script[type="application/ld+json"]:has-text("VideoObject")')).toHaveCount(0);
+  for (const [old, home] of [["/docs/osprey-native/", "https://ospreynative.dev/"], ["/docs/perception/", "https://perceptionsynth.studio/"],
+    ["/docs/osprey-native/agent/", "https://ospreynative.dev/docs/"], ["/docs/web-apps/", "https://ospreynative.dev/docs/host-web/"],
+    ["/docs/mobile-apps/", "https://ospreynative.dev/docs/hosts/"], ["/docs/mac-and-iphone-apps/", "https://ospreynative.dev/docs/host-swiftui/"],
+    ["/docs/tutorials/swift-interop/", "https://ospreynative.dev/docs/host-swiftui/"], ["/docs/audio-synthesis/", "https://perceptionsynth.studio/"]]) {
+    await expect(page.locator(`a[href="${old}"]`)).toHaveCount(0);
+    await expectRedirect(page.request, old, home);
+  }
+}
+
+module.exports = { expectMovedProducts, expectLinks, expectHeadings, expectEmbeddedFilms, expectNoSidewaysScroll, editorValue, expectSource, typeSource, test, expect, BLOCKED_EXTERNAL_HOSTS, SITE, expectRedirect, DOCS_FIXTURE_PREFIX, builtPages, PAGES, VIEWPORTS, collectProblems, waitForSiteRequests, paintedColours, deadlineScale, scaledTimeout, runOsprey, expectVideoPlays, executeExample, exampleResult, openInstallation, openDesktopSection };

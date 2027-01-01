@@ -152,7 +152,7 @@ test("no film is orphaned", () => {
   for (const id of ids) expect(html, `${id} plays nowhere`).toContain(`data-video="${id}"`);
   const files = fs.readdirSync(path.resolve(__dirname, "../src/assets/videos")).filter((file) => file.endsWith(".mp4"));
   for (const file of files) expect(html, `${file} plays nowhere`).toContain(`/assets/videos/${file}`);
-  for (const [film, page] of [["agent-native", "docs/examples/index.html"], ["light-orchestra", "docs/examples/index.html"], ["package-manager", "docs/package-manager/index.html"], ["prism-daw-editing", "docs/proofs/formal-verification/index.html"]]) {
+  for (const [film, page] of [["agent-native", "docs/examples/index.html"], ["prism-daw", "blog/2026-11-24-synth-prism-proven-dsp/index.html"], ["light-orchestra", "docs/examples/index.html"], ["package-manager", "docs/package-manager/index.html"], ["prism-daw-editing", "docs/proofs/formal-verification/index.html"]]) {
     expect(read(page), `${film} on ${page}`).toContain(`data-video="${film}"`);
   }
 });

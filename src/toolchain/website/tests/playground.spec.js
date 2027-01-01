@@ -44,6 +44,15 @@ test("the site's Playground link opens the browser compiler, which runs ML and D
   expect(servers).toEqual([]);
 });
 
+async function expectSourceFits(page) {
+  await page.locator("#editor .monaco-editor").first().waitFor();
+  const clipped = await page.evaluate(() => {
+    const [editor] = window.monaco.editor.getEditors();
+    return editor.getScrollWidth() - editor.getLayoutInfo().contentWidth;
+  });
+  expect(clipped, "the example fits the screen's width").toBeLessThanOrEqual(1);
+}
+
 test("a phone shows the editor first and brings the output into view on Run @safari", async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto("/playground/");
@@ -54,12 +63,7 @@ test("a phone shows the editor first and brings the output into view on Run @saf
     const box = await page.locator(`#${id}`).boundingBox();
     expect(box.height, `${id} is big enough to tap`).toBeGreaterThanOrEqual(40);
   }
-  await page.locator("#editor .monaco-editor").first().waitFor();
-  const clipped = await page.evaluate(() => {
-    const [editor] = window.monaco.editor.getEditors();
-    return editor.getScrollWidth() - editor.getLayoutInfo().contentWidth;
-  });
-  expect(clipped, "the example fits the screen's width").toBeLessThanOrEqual(1);
+  await expectSourceFits(page);
   await ready(page);
   await expect(page.locator("#output-text")).toContainText("Press Run");
   await page.locator("#btn-run").click();
@@ -272,25 +276,29 @@ test("an error names its place, a click on it goes there, and Clear empties the 
   await expect(page.locator("#output-text")).toBeEmpty();
 });
 
+/** Drags the splitter from its middle by `dx`, `dy`. */
+async function dragSplitter(page, dx, dy) {
+  const at = await page.locator("#splitter").boundingBox();
+  const [x, y] = [at.x + at.width / 2, at.y + at.height / 2];
+  await page.mouse.move(x, y);
+  await page.mouse.down();
+  await page.mouse.move(x + dx, y + dy, { steps: 4 });
+  await page.mouse.up();
+}
+
 for (const [name, viewport, side] of [["wide", { width: 1440, height: 900 }, "width"], ["phone", { width: 390, height: 844 }, "height"]]) {
   test(`the splitter resizes the editor on a ${name} screen, by pointer and by keyboard`, async ({ page }) => {
     await page.setViewportSize(viewport);
     await page.goto("/playground/");
     await ready(page);
     const size = async () => (await page.locator("#editor").boundingBox())[side];
-    const splitter = page.locator("#splitter");
     const before = await size();
-    const at = await splitter.boundingBox();
-    const [x, y] = [at.x + at.width / 2, at.y + at.height / 2];
-    await page.mouse.move(x, y);
-    await page.mouse.down();
-    await page.mouse.move(side === "width" ? x - 200 : x, side === "width" ? y : y - 100, { steps: 4 });
-    await page.mouse.up();
+    await dragSplitter(page, side === "width" ? -200 : 0, side === "width" ? 0 : -100);
     const dragged = await size();
     const footer = await page.locator("#banner").boundingBox();
     expect(footer.y + footer.height, "the message line stays on the screen").toBeLessThanOrEqual(viewport.height);
     expect(before - dragged).toBeGreaterThan(side === "width" ? 190 : 90);
-    await splitter.press(side === "width" ? "ArrowRight" : "ArrowDown");
+    await page.locator("#splitter").press(side === "width" ? "ArrowRight" : "ArrowDown");
     expect(await size()).toBeGreaterThan(dragged);
   });
 }

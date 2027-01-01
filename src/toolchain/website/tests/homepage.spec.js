@@ -79,20 +79,9 @@ test.describe("homepage flight and source examples", () => {
       const text = await source.textContent();
       await verifyHeroExample(flavor, text, file);
       await expect(page.locator("#source-extension")).toHaveText(`.${extension}`);
+      await expect(page.locator('.flavor-controls [aria-pressed="true"]')).toHaveAttribute("data-flavor", flavor);
       expect(await page.locator(".hero .code-result samp").textContent()).toBe(hero.output);
     }
-  });
-
-  test("the README's effects example runs, and is rejected without its real disk", async ({}, testInfo) => {
-    const readme = await readFile(path.resolve("../../../README.md"), "utf8");
-    const source = readme.match(/```osprey\n([\s\S]*?)\n```/)[1];
-    expect(readme).toContain("## Typed algebraic effects: write the logic once");
-    expect(readme).toContain("Osprey has typed effects.");
-    expect(readme).not.toMatch(/(?<!typed )algebraic effects|effect system/i);
-    expect(await executeExample(source, testInfo.outputPath("readme.osp"))).toBe("saved\nok 1 - a full disk is reported\n1..1\n# tests=1 passed=1 failed=0 skipped=0\n");
-    const unhandled = source.replace(/^ *handle Files \{ write path .*\n/m, "");
-    expect(unhandled).not.toBe(source);
-    expect(await exampleResult(unhandled, testInfo.outputPath("unhandled.osp"))).toContain("Nothing handles `Files.write` at program entry");
   });
 
   test("the effects guide runs its package-manager test doubles in all three flavors", async ({ page }, testInfo) => {
@@ -353,6 +342,24 @@ test("the homepage presents Osprey Native in one panel with the showcase film an
   for (const rival of ["Flutter", "React Native", "Compose Multiplatform"]) expect(messaging).toContain(rival);
 });
 
+test("the README's effects example runs, and is rejected without its real disk", async ({}, testInfo) => {
+  const readme = await readFile(path.resolve("../../../README.md"), "utf8");
+  const source = readme.match(/```osprey\n([\s\S]*?)\n```/)[1];
+  expect(readme).toContain("## Typed algebraic effects: write the logic once");
+  expect(readme).toContain("Osprey has typed effects.");
+  expect(readme).not.toMatch(/(?<!typed )algebraic effects|effect system/i);
+  expect(await executeExample(source, testInfo.outputPath("readme.osp"))).toBe("saved\nok 1 - a full disk is reported\n1..1\n# tests=1 passed=1 failed=0 skipped=0\n");
+  const unhandled = source.replace(/^ *handle Files \{ write path .*\n/m, "");
+  expect(unhandled).not.toBe(source);
+  expect(await exampleResult(unhandled, testInfo.outputPath("unhandled.osp"))).toContain("Nothing handles `Files.write` at program entry");
+});
+
+async function expectWonderousShot(page, name) {
+  const shot = page.locator(`img[src="/assets/images/wonderous/${name}.webp"]`);
+  await shot.scrollIntoViewIfNeeded();
+  await expect.poll(() => shot.evaluate((image) => image.complete && image.naturalWidth)).toBe(603);
+}
+
 test("the homepage shows the Wonderous film, with its credits and trademark notice", async ({ page }) => {
   await page.goto("/");
   const section = page.locator("section#wonderous");
@@ -367,6 +374,7 @@ test("the homepage shows the Wonderous film, with its credits and trademark noti
   await expect(page.locator('figure[data-video="wonderous"] video')).toBeVisible();
   const heading = page.locator("#flosprey-flutter-apps-without-flutters-engine");
   await expect(heading).toBeInViewport();
+  for (const name of ["colosseum", "photos"]) await expectWonderousShot(page, name);
 });
 
 test("the homepage's effects panel is short and the build panel covers LLMs, maths and bringing Python along", async ({ page }) => {
