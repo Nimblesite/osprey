@@ -402,3 +402,34 @@ fn a_changed_answer_or_input_is_listed_for_a_reader() {
     let (report, held) = after(RUST, "c/tests/k.rs", RUST_TESTS, &(NINE, NINE, ""));
     assert!(held && !report.contains(CHANGED), "{report}");
 }
+
+#[test]
+fn a_removed_shipped_function_is_not_kept_alive_by_another_packages_homonym() {
+    let before = [
+        ("a/src/lib.osp", "fn keyName() = 1\nfn keyValue(x) = x\n"),
+        ("b/src/lib.osp", "fn keyName() = 9\n"),
+        (
+            "a/tests/keys.test.osp",
+            "test(\"keys\", fn() => {\n  expect(keyName(), 1)\n  expect(keyValue(2), 2)\n})\n",
+        ),
+    ];
+    let removed = [
+        ("a/src/lib.osp", "fn keyValue(x) = x\n"),
+        ("b/src/lib.osp", "fn keyName() = 9\n"),
+        (
+            "a/tests/keys.test.osp",
+            "test(\"keys\", fn() => {\n  expect(keyValue(1), 1)\n  expect(keyValue(2), 2)\n})\n",
+        ),
+    ];
+    let (ok_report, ok) = compare(&before, &removed, "");
+    assert!(
+        ok,
+        "removed in package a should not be kept alive by package b: {ok_report}"
+    );
+    let kept = [before[0], before[1], removed[2]];
+    let (fail_report, bad) = compare(&before, &kept, "");
+    assert!(
+        !bad && fail_report.contains("ran the shipped keyName"),
+        "{fail_report}"
+    );
+}

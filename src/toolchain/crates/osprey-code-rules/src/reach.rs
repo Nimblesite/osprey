@@ -43,8 +43,15 @@ pub(crate) struct Names<'t> {
 
 impl<'t> Names<'t> {
     fn of(tree: &'t Tree, other: &Tree) -> Self {
-        let both = |name: &str| other.ships.contains_key(name);
-        let ships = tree.calls.keys().filter(|(_, name)| both(name));
+        let other_ships = by_name(other.calls.keys().map(|(f, n)| (n.as_str(), f.as_str())));
+        let both = |file: &str, name: &str| {
+            other_ships.get(name).is_some_and(|places| {
+                places.iter().any(|place| {
+                    family(file) == family(place) && is_near(home(tree, file), home(other, place))
+                })
+            })
+        };
+        let ships = tree.calls.keys().filter(|(file, name)| both(file, name));
         let ships = ships.map(|(file, name)| (name.as_str(), file.as_str()));
         let own = tree.helpers.iter();
         let own = own.filter(|(key, _)| !tree.calls.contains_key(*key));
