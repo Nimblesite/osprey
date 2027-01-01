@@ -8,7 +8,7 @@
 #include <stdlib.h>
 #include <string.h>
 
-#include "memory_arc_test_header.h"
+#include "tests/memory_arc_test_header.h"
 #include "memory_hooks.h"
 
 extern long g_checks;

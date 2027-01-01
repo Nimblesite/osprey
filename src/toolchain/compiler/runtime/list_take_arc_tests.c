@@ -27,7 +27,7 @@ long g_checks = 0;
 #define HELD(block) ((void)(block))
 #endif
 
-#include "memory_arc_test_header.h"
+#include "tests/memory_arc_test_header.h"
 
 #define rc_of osp_test_arc_rc
 #define meta_of osp_test_arc_meta

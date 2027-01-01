@@ -108,13 +108,19 @@ static bool reserve_buf(void **ptr, size_t *cap, size_t need, size_t elem,
 }
 
 static bool pool_reserve(uint32_t n) {
-  return reserve_buf((void **)&g_store.pc_pool, &g_store.pc_cap,
-                     g_store.pc_len + n, sizeof(uint64_t), 8192, 0);
+  void *buf = g_store.pc_pool;
+  if (!reserve_buf(&buf, &g_store.pc_cap, g_store.pc_len + n, sizeof(uint64_t), 8192, 0))
+    return false;
+  g_store.pc_pool = buf;
+  return true;
 }
 
 static bool stacks_reserve(void) {
-  return reserve_buf((void **)&g_store.stacks, &g_store.stack_cap,
-                     g_store.stack_len + 1, sizeof(OspProfStack), 1024, 0);
+  void *buf = g_store.stacks;
+  if (!reserve_buf(&buf, &g_store.stack_cap, g_store.stack_len + 1, sizeof(OspProfStack), 1024, 0))
+    return false;
+  g_store.stacks = buf;
+  return true;
 }
 
 // The table slot holding `pcs`, or the empty slot where it belongs.
@@ -160,9 +166,12 @@ static bool intern_stack(const uint64_t *pcs, uint32_t n, uint32_t *out) {
 }
 
 static bool samples_reserve(void) {
-  return reserve_buf((void **)&g_store.samples, &g_store.sample_cap,
-                     g_store.sample_len + 1, sizeof(OspProfSample), 4096,
-                     OSP_PROF_MAX_SAMPLES);
+  void *buf = g_store.samples;
+  if (!reserve_buf(&buf, &g_store.sample_cap, g_store.sample_len + 1,
+                   sizeof(OspProfSample), 4096, OSP_PROF_MAX_SAMPLES))
+    return false;
+  g_store.samples = buf;
+  return true;
 }
 
 void osp_prof_record_repeat(uint64_t t_ns, uint32_t thread_index,

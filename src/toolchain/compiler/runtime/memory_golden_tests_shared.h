@@ -4,7 +4,7 @@
 #ifndef OSPREY_GOLDEN_TESTS_SHARED_H
 #define OSPREY_GOLDEN_TESTS_SHARED_H
 
-#include "memory_arc_test_header.h"
+#include "tests/memory_arc_test_header.h"
 #include "memory_hooks.h"
 #include "io_error.h"
 
