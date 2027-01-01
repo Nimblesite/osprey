@@ -33,7 +33,7 @@ mkdir -p "$box/target/proof/compiled" "$box/target/proof/mutantkit"
 cp "$real/src/toolchain/compiler/runtime"/*.h "$box/src/toolchain/compiler/runtime/"
 mkdir -p "$box/src/toolchain/compiler/bin"
 cp "$real/src/toolchain/compiler/bin/.runtime-generated.mk" "$box/src/toolchain/compiler/bin/"
-cp "$real/target/proof/compiled/ir_lean" "$box/target/proof/compiled/"
+cp "${IR_LEAN_BIN:-$real/target/proof/compiled/ir_lean}" "$box/target/proof/compiled/ir_lean"
 cp -R "$real/target/proof/mutantkit/$proof".* "$box/target/proof/mutantkit/"
 git init -q "$box"; git -C "$box" config maintenance.auto false # It tidies up in the background, while a case copies the folder.
 # save WHAT SESSION: commits what changed, as that session.

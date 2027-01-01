@@ -437,4 +437,7 @@ test('stage-one artifacts download to their upload common-ancestor paths', () =>
   }
   assert.match(job('build', ciFile), /name: osprey-build[^]*?\.runtime-generated\.mk[^]*?include-hidden-files: true/,
     'osprey-build uploads hidden .runtime-generated.mk for MutantKit')
+  assert.match(readFileSync('scripts/proof/source-breaks.sh', 'utf8'),
+    /\$\{IR_LEAN_BIN:-\$real\/target\/proof\/compiled\/ir_lean\}/,
+    'source-breaks.sh --signed honors prebuilt IR_LEAN_BIN staged by CI')
 })

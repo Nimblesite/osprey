@@ -672,13 +672,13 @@ jobs:
           build: "false"
           rust: "false"
 
-      # Only llvm-tools-preview (llvm-profdata + llvm-cov) is needed to export LCOV;
-      # no 1.1 GB Cargo registry/target cache restore or recompilation.
-      - name: Set up llvm-tools for LCOV export
+      # llvm-tools-preview exports LCOV. The other two are what rust-toolchain.toml asks for: with one
+      # missing, tests that call rustc in parallel each start rustup's own install, and those collide.
+      - name: Set up rustc and llvm-tools
         uses: dtolnay/rust-toolchain@df2a88e9fe4098bad09cb42c3dec7187f15861fc # master
         with:
           toolchain: 1.100.1
-          components: llvm-tools-preview
+          components: rustfmt, clippy, llvm-tools-preview
 
       - *install-wasi-sdk
       - name: Install pinned Wasmtime
