@@ -38,7 +38,8 @@ def stub_tools(cwd):
     rustc = f"#!/bin/sh{NL}if [ \"$1\" = --print ]; then echo \"{cwd}/{FAKE_BIN}\"; else echo 'host: fakehost'; fi{NL}"
     prof = f"#!/bin/sh{NL}cp \"$4\" \"{cwd}/{ROOT}/profraw-list.txt\"{NL}touch \"$6\"{NL}"
     cov = f"#!/bin/sh{NL}printf '%s\\n' \"$*\" > \"{cwd}/{ROOT}/cov-args.txt\"{NL}echo 'SF:ok.rs'{NL}echo 'end_of_record'{NL}"
-    exe = f"#!/bin/sh{NL}test -d \"$CARGO_TARGET_TMPDIR\" || exit 9{NL}printf '%s|%s|%s|%s\\n' \"$CARGO_PKG_NAME\" \"$(printenv CARGO_BIN_EXE_code-rules)\" \"$CARGO_BIN_EXE_osprey\" \"$*\" >> \"{cwd}/{ROOT}/ran.txt\"{NL}touch \"$LLVM_PROFILE_FILE\"{NL}echo told-by-the-test >&2{NL}exit \"${{STUB_EXIT:-0}}\"{NL}"
+    # bash, because dash drops CARGO_BIN_EXE_code-rules: it keeps no variable with a hyphen.
+    exe = f"#!/usr/bin/env bash{NL}test -d \"$CARGO_TARGET_TMPDIR\" || exit 9{NL}printf '%s|%s|%s|%s\\n' \"$CARGO_PKG_NAME\" \"$(printenv CARGO_BIN_EXE_code-rules)\" \"$CARGO_BIN_EXE_osprey\" \"$*\" >> \"{cwd}/{ROOT}/ran.txt\"{NL}touch \"$LLVM_PROFILE_FILE\"{NL}echo told-by-the-test >&2{NL}exit \"${{STUB_EXIT:-0}}\"{NL}"
     _m = run(f"rm -rf '{ROOT}' && mkdir -p '{llbin}' '{ROOT}/mdir' '{ROOT}/build-profraw' && touch '{ROOT}/build-profraw/b.profraw'")
     _w = put(f"{FAKE_BIN}/rustc", rustc) + put(f"{llbin}/llvm-profdata", prof) + put(f"{llbin}/llvm-cov", cov) + put(f"{FAKE_BIN}/stub-exe", exe)
     return run(f"chmod +x '{FAKE_BIN}/rustc' '{llbin}/llvm-profdata' '{llbin}/llvm-cov' '{FAKE_BIN}/stub-exe'")
