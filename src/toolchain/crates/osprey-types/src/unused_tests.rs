@@ -396,12 +396,12 @@ fn module_exports_and_namespace_members_are_not_mislabelled_unused() {
 fn interpolation_lambdas_have_real_ranges_even_after_escapes_and_unicode() {
     reports(
         Flavor::Default,
-        "let text = \"🦅\\n${(fn(value: int, ignored) => value)(1, 2)}\"\n",
+        "let text = \"🐟\\n${(fn(value: int, ignored) => value)(1, 2)}\"\n",
         &[("unused-parameter", "The parameter `ignored` is never used. Remove it, and the argument from every call. Only if the signature must stay, rename it `_ignored`.")],
     );
     reports(
         Flavor::Ml,
-        "text = \"🦅\\n${(\\(value : int, ignored) => value) (1, 2)}\"\n",
+        "text = \"🐟\\n${(\\(value : int, ignored) => value) (1, 2)}\"\n",
         &[("unused-parameter", "The parameter `ignored` is never used. Remove it, and the argument from every call. Only if the signature must stay, rename it `_ignored`.")],
     );
 }
@@ -439,9 +439,9 @@ fn top_level_interpolation_patterns_inherit_the_source_expression_owner() {
     for (flavor, source) in [
         (
             Flavor::Default,
-            "print(\"🦅\\n${match 1 { unused => 2 }}\")\n",
+            "print(\"🐟\\n${match 1 { unused => 2 }}\")\n",
         ),
-        (Flavor::Ml, "print \"🦅\\n${match 1\\n    unused => 2}\"\n"),
+        (Flavor::Ml, "print \"🐟\\n${match 1\\n    unused => 2}\"\n"),
     ] {
         let actual = warnings(flavor, source);
         assert_eq!(actual.len(), 1, "{source}\n{actual:?}");

@@ -1,6 +1,6 @@
 # CI reliability and coordinated pushes
 
-**Open issues:** [#348](https://github.com/Nimblesite/osprey/issues/348) CI reliability and cost · [#349](https://github.com/Nimblesite/osprey/issues/349) duplication measurement gaps · [#573](https://github.com/Nimblesite/osprey/issues/573) coverage campaign: 95% per-crate floors · [#386](https://github.com/Nimblesite/osprey/issues/386) disk use over 60 GB · [#697](https://github.com/Nimblesite/osprey/issues/697) flaky LSP cross-file hover test · [#813](https://github.com/Nimblesite/osprey/issues/813) projects below 95% test coverage ([CPP.2](../proofs/contracts-and-verified-code.md#coverage-per-project-coverage-per-project))
+**Open issues:** [#1053](https://github.com/Nimblesite/osprey/issues/1053) banned eagle emoji · [#348](https://github.com/Nimblesite/osprey/issues/348) CI reliability and cost · [#349](https://github.com/Nimblesite/osprey/issues/349) duplication measurement gaps · [#573](https://github.com/Nimblesite/osprey/issues/573) coverage campaign: 95% per-crate floors · [#386](https://github.com/Nimblesite/osprey/issues/386) disk use over 60 GB · [#697](https://github.com/Nimblesite/osprey/issues/697) flaky LSP cross-file hover test · [#813](https://github.com/Nimblesite/osprey/issues/813) projects below 95% test coverage ([CPP.2](../proofs/contracts-and-verified-code.md#coverage-per-project-coverage-per-project))
 
 Goal: one exact, fully verified commit reaches each branch push, no parallel agent cancels an in-flight run, and the platform test suites give deterministic results without retries, wider timeouts or timing races.
 
@@ -44,6 +44,7 @@ Root-cause fixes only: no retries, no wider timeouts hiding a race, no skipped t
 
 ## Job deadlines and capacity
 
+- [ ] [#1053](https://github.com/Nimblesite/osprey/issues/1053) [REPO-NO-EAGLE] is red on its three planted emojis and green on the tree, in CI.
 - [ ] A whole CI run takes 39 to 43 minutes; the rule is 20 ([CI-PHASES]).
 - [ ] `make _repo-rules` runs on a Mac. It needs GNU `xargs` and `grep`, so only CI shows its reds.
 - [ ] A pull request that changes `deploy-pages.yml` builds the website with a released compiler. v0.52.1's deploy failed on that, and no pull request could show it.

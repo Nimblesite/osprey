@@ -122,6 +122,10 @@ def bot_commit(name, trailer):
     return planted(name, f"{GIT} commit --allow-empty -qm \"$(printf 'Work\\n\\n{trailer}')\"", people_only())
 
 
+def no_eagle():
+    return "the eagle emoji is banned"
+
+
 def allowed(name, change):
     return planted(name, change, ", 0 failed")
 
@@ -177,6 +181,9 @@ WORDS = [
     planted("a score typed by hand", "echo 'The compiler is 4% proven.' > README.md", "FAIL README.md:1: the compiler is 4% proven."),
     planted("a promise that left", f"sed -i /^copies/d {OWED}", "FAIL copies | Every copy is whole."),
     planted("a promise that asks for less", f"sed -i 's/Every copy is whole/Most copies are whole/' {OWED}", "FAIL copies | Every copy is whole."),
+    planted("the eagle emoji in a text", "printf 'a \\360\\237\\246\\205\\n' > src/bird.txt", no_eagle()),
+    planted("the eagle emoji in AGENTS.md, outside its ban", "printf -- '- \\360\\237\\246\\205 Osprey\\n' >> AGENTS.md", no_eagle()),
+    planted("the eagle emoji in a file's name", "echo x > \"src/$(printf '\\360\\237\\246\\205').txt\"", no_eagle()),
     planted("an agent as co-author", f"echo y > src/y.txt; {GIT} add -A; {GIT} commit -qm \"$(printf 'Work\\n\\nCo-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>')\"", people_only()),
     bot_commit("another agent as co-author, in small letters", "co-authored-by: Codex <codex@openai.com>"),
     bot_commit("an agent nobody listed as co-author", "Co-Authored-By: Grok 4 <grok@x.ai>"),

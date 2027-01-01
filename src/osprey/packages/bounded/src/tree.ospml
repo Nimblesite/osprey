@@ -92,6 +92,34 @@ module Tree
     *)
     export parts (node, label) = filterList (node.parts, \part => part.label == label)
 
+    (** Fold every child node of every part in `parts`, in source order.
+
+    # Examples
+    ```osprey-ml
+    node = Tree::of (jsonDecode "{\"kind\":\"Call\",\"arguments\":[{\"kind\":\"Integer\",\"_0\":3},{\"kind\":\"Integer\",\"_0\":20}]}" ?: JsonNull)
+    print (Tree::foldNodes (node.parts, "", \(acc, child) => "${acc}:${child.number}"))
+    ```
+    ```output
+    :3:20
+    ```
+    *)
+    export foldNodes (parts, init, step) =
+        foldList (parts, init, \(seen, part) => foldList (part.nodes, seen, step))
+
+    (** Fold every child node of every part in `parts`, passing each part's label.
+
+    # Examples
+    ```osprey-ml
+    node = Tree::of (jsonDecode "{\"kind\":\"Call\",\"arguments\":[{\"kind\":\"Integer\",\"_0\":3}]}" ?: JsonNull)
+    print (Tree::foldParts (node.parts, "", \(acc, label, child) => "${acc}${label}:${child.number}"))
+    ```
+    ```output
+    arguments:3
+    ```
+    *)
+    export foldParts (parts, init, step) =
+        foldList (parts, init, \(seen, part) => foldList (part.nodes, seen, \(acc, child) => step (acc, part.label, child)))
+
     labelledPart (found, part, label) = match part.label == label
         true => part.nodes
         false => found

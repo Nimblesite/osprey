@@ -16,7 +16,6 @@
 /src/osprey/packages/native/
 /src/osprey/packages/ferroui_native/
 /src/toolchain/osprey-native-website/
-/src/toolchain/hosts/gpui/
 /src/toolchain/hosts/winui/
 /src/toolchain/hosts/swift/
 /src/toolchain/hosts/android/
@@ -41,11 +40,12 @@
 /docs/specs/applications/0047-OspreyNativeHosts.md
 /docs/specs/applications/0053-NativeSharedViews.md
 /docs/specs/applications/OspreyAgent.md
-/docs/specs/platforms/0046-GpuiDesktopHost.md
 /docs/specs/platforms/0048-WinUiHost.md
 /docs/specs/platforms/UiMachines.md
 /scripts/make/host-kits.mk
-/src/osprey/examples/gpui/
+/src/osprey/examples/flock/
+/src/osprey/examples/painting/
+/src/osprey/examples/microgrid/
 /src/toolchain/hosts/kit/
 /src/osprey/packages/signal_flow/
 /src/osprey/packages/uitest/

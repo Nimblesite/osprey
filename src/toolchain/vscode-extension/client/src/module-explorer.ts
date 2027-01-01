@@ -45,7 +45,8 @@ export interface SourceGraph {
   readonly declarations: readonly Declaration[];
 }
 
-export type Loaded<T> = { readonly ok: T } | { readonly error: string };
+/** An answer, or why there is none and the one-based `osprey.toml` line at fault, when there is one. */
+export type Loaded<T> = { readonly ok: T } | { readonly error: string; readonly line?: number };
 
 export interface ModuleNode {
   readonly id: string;

@@ -1,0 +1,23 @@
+// Sum of i^20 mod P by repeated multiplication.
+namespace bench
+
+const P: i64 = 1000000007
+
+fn powmod(base: i64, e: i64, acc: i64) -> i64 {
+    match e {
+        0 => acc,
+        _ => powmod(base, e - 1, acc * base % P),
+    }
+}
+
+fn total() -> i64 {
+    let acc: i64 = 0
+    for i in 1i64..1000000 {
+        acc = (acc + powmod(i, 20, 1)) % P
+    }
+    acc
+}
+
+pub fn main() needs { std.sys.Stdio } fails { std.sys.IoError } {
+    std.sys.Stdio.write_out("${total()}\n")?
+}

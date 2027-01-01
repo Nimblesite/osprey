@@ -20,6 +20,8 @@
 #                                other language's recorded numbers untouched.
 #   BENCH_LANGS    (default all) space-separated columns to time; the rest keep
 #                                their recorded numbers, as with BENCH_PARTIAL.
+#   BENCH_CHECK=1                build every program and check its answer; time and publish nothing
+#   BENCH_STRICT=1               a column whose toolchain is absent is an error, not a skip
 #   BENCH_WARMUP   (default 3)   warmup runs per command
 #   BENCH_MINRUNS  (default 10)  minimum timed runs per command
 #   BENCH_RUNS     (unset)       exactly this many timed runs per command instead,
@@ -72,18 +74,19 @@ WASM_STACK_BYTES=4194304
 # `rust-checked` is the SAME .rs built with `-C overflow-checks=on`: Osprey
 # checks every integer operation (spec 0037), so this is the like-for-like
 # baseline; plain `rust` and `c` run unchecked arithmetic.
-LANGS=(osprey-arc osprey-gc osprey-ownership rust rust-checked c csharp dart typescript codon ocaml haskell osprey-wasm rust-wasm c-wasm)
+LANGS=(osprey-arc osprey-gc osprey-ownership rust rust-checked c csharp dart typescript codon blood rattle ocaml haskell osprey-wasm rust-wasm c-wasm)
 if [[ "$PARTIAL" == 1 ]]; then
   LANGS=(osprey-arc osprey-gc osprey-ownership osprey-wasm)
 fi
 [[ -n "${BENCH_LANGS:-}" ]] && LANGS=(${=BENCH_LANGS})
 typeset -A EXT
-EXT=(osprey-arc osp  osprey-gc osp  osprey-ownership osp  rust rs  rust-checked rs  c c  csharp cs  dart dart  typescript ts  codon codon
+EXT=(osprey-arc osp  osprey-gc osp  osprey-ownership osp  rust rs  rust-checked rs  c c  csharp cs  dart dart  typescript ts  codon codon  blood blood  rattle rs
      ocaml ml  haskell hs  osprey-wasm osp  rust-wasm rs  c-wasm c)
 
 have() { command -v "$1" >/dev/null 2>&1 }
 # Codon's installer puts the compiler in ~/.codon/bin without touching PATH.
 have codon || path+=("$HOME/.codon/bin")
+export RATTLE_HOME=${RATTLE_HOME:-/opt/rattle}
 
 # WebAssembly: the *-wasm langs cross-compile the SAME sources to wasm32-wasip1
 # and run them under wasmtime, so the wasm column is the cost of the identical
@@ -114,6 +117,8 @@ toolchain_ok() {
     dart)    have dart ;;
     typescript) have node ;;
     codon)   have codon ;;
+    blood)   have blood ;;
+    rattle)  [[ -x "$RATTLE_HOME/rattle" ]] ;;
     ocaml)   have ocamlopt ;;
     haskell) have ghc ;;
     osprey-wasm) [[ -x "$OSP" ]] && have wasmtime && [[ -f "$ROOT/src/toolchain/compiler/lib/libosprey_runtime_wasm_arc.a" ]] ;;
@@ -153,6 +158,17 @@ build() {
     # includes Node's start-up and JIT warm-up, as a wasm column includes Wasmtime's.
     typescript) printf '#!/bin/sh\nexec node "%s" "$@"\n' "$dir/$name.ts" > "$out" && chmod +x "$out" ;;
     codon)   codon build -release -exe -o "$out" "$dir/$name.codon" >/dev/null 2>&1 ;;
+    # Blood builds packages: one throwaway package per case, with the shared seed module beside it.
+    blood)   local package="$TMP/blood_$name" && mkdir -p "$package" && \
+             cp "$dir/$name.blood" "$package/main.blood" && \
+             cp "$BENCHDIR/shared/package.blood" "$BENCHDIR/shared/seed.blood" "$package/" && \
+             ( cd "$package" && blood build --release -o "$out" >"$TMP/blood_$name.txt" 2>&1 ) ;;
+    # Rattle compiles the Rust program itself, in its Rust dialect. build.sh takes one file, so the
+    # shared files a program includes are written into it.
+    rattle)  { echo '#![dialect(Rust)]'
+               awk -F'"' -v dir="$dir" '/^include!/ { while ((getline line < (dir "/" $2)) > 0) print line; next } { print }' "$dir/$name.rs"
+             } > "$TMP/rattle_$name.rt" && \
+             "$RATTLE_HOME/build.sh" "$TMP/rattle_$name.rt" "$out" -O3 >"$TMP/rattle_$name.txt" 2>&1 ;;
     ocaml)   cp "$dir/$name.ml" "$TMP/$name.ml" && \
              ( cd "$TMP" && ocamlopt -O3 -unsafe -o "$out" "$name.ml" >/dev/null 2>&1 ) ;;  # compile a copy: ocamlopt litters .cmi/.cmx/.o beside the source
     # Full laziness builds a repeated constant workload once: binarytrees made 1 tree, not 1,200.
@@ -230,6 +246,9 @@ fi
 
 echo "==> toolchains:"
 for l in $LANGS; do printf '    %-8s %s\n' "$l" "$(toolchain_ok $l && echo present || echo ABSENT)"; done
+if [[ "${BENCH_STRICT:-0}" == 1 ]]; then
+  for l in $LANGS; do toolchain_ok $l || { echo "FATAL: no toolchain for $l" >&2; exit 1; }; done
+fi
 echo "==> warmup=$WARMUP min-runs=$MINRUNS mem-runs=$MEMRUNS"
 
 # cpu_ticks, then cpu_since <ticks>: the percent of all CPU time used since, then the
@@ -305,7 +324,8 @@ for name in $CASES; do
             echo "    $lang: refused by the ownership check (skipped)"; sed "s/^/      /" "$TMP/ownership_$name.txt"
             json_row "$name" "$lang" "ownership_refused" "" "$expected"
           else echo "    $lang: BUILD FAILED"; json_row "$name" "$lang" "build_failed" "" "$expected"; fail=1; fi ;;
-        *)      echo "    $lang: BUILD FAILED"; json_row "$name" "$lang" "build_failed" "" "$expected"; fail=1 ;;
+        *)      echo "    $lang: BUILD FAILED"; [[ -f "$TMP/${lang}_$name.txt" ]] && sed "s/^/      /" "$TMP/${lang}_$name.txt"
+                json_row "$name" "$lang" "build_failed" "" "$expected"; fail=1 ;;
       esac
       continue
     fi
@@ -329,6 +349,7 @@ for name in $CASES; do
       echo "    $lang: WRONG OUTPUT ($actual != $expected) — excluded from timing"
       json_row "$name" "$lang" "wrong_output" "$actual" "$expected"; fail=1; continue
     fi
+    [[ "${BENCH_CHECK:-0}" == 1 ]] && { echo "    $lang: ok"; ok_pairs+=("$lang=$bin"); continue; }
     # wasm runs under wasmtime, whose host RSS dwarfs the module's linear memory,
     # so a peak-RSS number isn't comparable to the native ones — skip it (0 => —).
     case "$lang" in
@@ -363,6 +384,10 @@ for name in $CASES; do
   fi
 done
 
+if [[ "${BENCH_CHECK:-0}" == 1 ]]; then
+  echo "\n==> checked ${#CASES} programs, timed none"
+  exit $fail
+fi
 echo "\n==> rendering report"
 (( fail == 0 )) || { echo "benchmark failed — published results left untouched" >&2; exit 1; }
 # hf/ is untracked and outlives the results.json it was merged into, and

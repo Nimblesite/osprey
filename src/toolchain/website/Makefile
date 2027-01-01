@@ -88,7 +88,7 @@ wasm-browser-compiler: _runtime_wasm_direct
 	    --manifest-path src/toolchain/Cargo.toml --target-dir target/browser-compiler -p osprey-browser -- -C link-arg=-z -C link-arg=stack-size=8388608
 	cp target/browser-compiler/wasm32-wasip1/release/osprey-browser.wasm src/osprey/examples/wasm/build/
 	cp src/toolchain/compiler/bin/osprey_runtime_wasm_arc.wasm src/osprey/examples/wasm/build/
-	node scripts/wasm/ferroui-abi.mjs src/osprey/packages/ferroui/src/abi.osp src/osprey/examples/wasm/build/ferroui-abi.json
+	node scripts/wasm/ferroui-abi.mjs src/osprey/packages/ferroui/src src/osprey/examples/wasm/build/ferroui-abi.json
 	node scripts/wasm/browser-compiler-smoke.mjs src/osprey/examples/wasm/build
 
 ## wasm-flosprey-counter: Compile and exercise the Dart Counter app from the Flosprey checkout.

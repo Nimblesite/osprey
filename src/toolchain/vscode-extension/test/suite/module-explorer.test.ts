@@ -596,7 +596,7 @@ suite("Module Explorer [EDITOR-MODULE-EXPLORER]", () => {
     const answering = (status: number, lines: string[]) =>
       clientPackageGraph({ run: async () => ({ status, lines }) as never })("/p");
     assert.deepStrictEqual(await answering(0, [report]), { ok: { direct: [], findings: ["tree.no-lock"], packages: [] } });
-    assert.deepStrictEqual(await answering(1, ["manifest.bad at 1:1"]), { error: "The package client could not read this project (manifest.bad at 1:1)." });
+    assert.deepStrictEqual(await answering(1, ["manifest.bad at 1:1"]), { error: "The package client can't read line 1 of osprey.toml (bad). Select this row to open that line and correct it.", line: 1 });
     assert.deepStrictEqual(await answering(0, ["not json"]), { error: "The package client could not read this project (not json)." });
     assert.deepStrictEqual(await answering(2, []), { error: "The package client could not read this project (status 2)." });
     const thrown = await clientPackageGraph({ run: async () => { throw new Error("spawn failed"); } })("/p");

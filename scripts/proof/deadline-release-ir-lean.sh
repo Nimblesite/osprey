@@ -11,12 +11,13 @@ system=${2:?linux or windows}
 out="$root/target/proof/deadline-$system-ir-lean"
 tools="$root/src/toolchain/benchmarks/proof/tools"
 source "$root/scripts/proof/replay.sh"
+take_part "${DEADLINE_RELEASE_PART:-all}"
 source "$root/scripts/proof/release-ir.sh"
 source "$root/scripts/proof/ir-import.sh"
 mlir_bin=${MLIR_BIN:-$(dirname "$(command -v mlir-translate || echo /opt/homebrew/opt/llvm/bin/mlir-translate)")}
 functions=(fiber_continue_as fiber_shield_enter fiber_shield_leave fiber_deadline_reached fiber_deadline_expired fiber_commit_result)
 mkdir -p "$out/emitted" "$out/broken"
-"$1" "$root/src/osprey/examples/proof/ir_lean" --compile --quiet --no-warnings -o "$out/ir_lean"
+ensure_ir_lean "$1" "$out/ir_lean"
 case $system in
   linux) name=Linux clock=clock_gettime object=bin/fiber_runtime.o ;;
   windows) name=Windows clock=QueryPerformanceCounter object="bin/fiber_runtime.o windows" ;;
@@ -51,14 +52,17 @@ translate() {
 # holds DIR: each case of the theorem, run on the code in DIR.
 holds() { LEAN_PATH="$1:$lean_path" lean --run "${name}DeadlineCases.lean"; }
 
-translate "$out/emitted"
-grep -q "$clock" "$out/emitted/$module.lean"
-compile "$out/emitted" "${name}DeadlineSteps" "$proofs"
-holds "$out/emitted" | tee "$out/cases"
-if grep -q ' false$' "$out/cases"; then echo "a case is false of the shipped code, or the theorem holds of useless code" >&2; exit 1; fi
+if [[ $part != mutants ]]; then
+  translate "$out/emitted"
+  grep -q "$clock" "$out/emitted/$module.lean"
+  compile "$out/emitted" "${name}DeadlineSteps" "$proofs"
+  holds "$out/emitted" | tee "$out/cases"
+  if grep -q ' false$' "$out/cases"; then echo "a case is false of the shipped code, or the theorem holds of useless code" >&2; exit 1; fi
 
-export_and_replay_batch "$out/emitted" "$proofs" "$proofs" "${name}Deadline.deadline_ends_exactly_the_late_work=propext, Quot.sound"
+  export_and_replay_batch "$out/emitted" "$proofs" "$proofs" "${name}Deadline.deadline_ends_exactly_the_late_work=propext, Quot.sound"
+fi
 
+if [[ $part != proofs ]]; then
 # reject CASE FILE EDIT: with this mistake in the C, the theorem is false for the case and Lean refuses the proof.
 reject() {
   local case=$1 file=$2 edit=$3 dir="$out/broken/$1" runtime=src/toolchain/compiler/runtime
@@ -91,3 +95,4 @@ spawn reject after_a_finally fiber_poll.h '/after_leave/,/^}/ s/osp_fiber_poll_a
 # A thread without a fiber is treated as if it had one.
 spawn reject outside_a_fiber fiber_runtime.c 's/if \(!fiber \|\| !fiber->timed\) return 1;/if (!fiber->timed) return 1;/'
 await_all
+fi

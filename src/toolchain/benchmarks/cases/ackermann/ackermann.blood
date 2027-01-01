@@ -1,0 +1,20 @@
+// Ackermann-Peter function: deep, non-tail self-recursion.
+namespace bench
+
+fn add(a: i64, b: i64) -> i64 { a + b }
+
+fn sub(a: i64, b: i64) -> i64 { a - b }
+
+fn ack(m: i64, n: i64) -> i64 {
+    if m == 0 {
+        add(n, 1)
+    } else if n == 0 {
+        ack(sub(m, 1), 1)
+    } else {
+        ack(sub(m, 1), ack(m, sub(n, 1)))
+    }
+}
+
+pub fn main() needs { std.sys.Stdio } fails { std.sys.IoError } {
+    std.sys.Stdio.write_out("${ack(3, 10)}\n")?
+}

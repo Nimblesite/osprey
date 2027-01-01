@@ -22,7 +22,7 @@ test('Zed builds in phase one and tests the cached compiler once in phase two', 
   // Phase one's build-extension job builds it beside the extension bundle, off the compiler's critical path.
   const build = job('build-extension', ciFile)
   const extension = job('test-extension', ciFile)
-  assert.match(build, /needs: \[changes, build\]/)
+  assert.match(build, /needs: \[changes, build, build-wasm-runtime\]/)
   assert.doesNotMatch(job('build', ciFile), /zed-extension build|make _vsix_/)
   assert.match(build, /rustup target add wasm32-wasip2/)
   assert.match(build, /make -C src\/toolchain\/zed-extension build/)
@@ -358,7 +358,7 @@ function canaryRunner(dir) {
     { encoding: 'utf8', env: { ...process.env, PATH: `${dir}:${process.env.PATH}`, BREAK: broken, HOW: how } })
 }
 
-const ARC_RUNS = [['mutantkit_canary', 'packages/model/tests --memory=arc'], ['mutantkit_canary', 'packages/generator-antt/tests --memory=arc'],
+const ARC_RUNS = [['mutantkit_canary', 'packages/model/tests --memory=arc'], ['mutantkit_canary', 'packages/engine/tests --memory=arc'], ['mutantkit_canary', 'packages/generator-antt/tests --memory=arc'],
   ['perception_canary', 'src/osc/tests --memory=arc'], ['perception_canary', 'pocket_orchestra/test --memory=arc']]
 const BROKEN = [...ARC_RUNS.flatMap(([canary, run]) => ['fail', 'silent', 'unreported', '3', '10'].map((how) => [canary, run, how])),
   ['mutantkit_canary', 'packages/model --check', 'fail'], ['mutantkit_canary', 'generator-antt/cli --check', 'fail'],
@@ -400,11 +400,46 @@ test('a raised duplication ceiling stays under what the scanner measures on the 
 test('a canary of a split repository fails on one failed check, one silent or leaking ARC run and one runner without a tally', () => {
   withTempDir('split-canary', (dir) => {
     const run = canaryRunner(dir)
-    for (const [canary, tally] of [['mutantkit_canary', 27], ['perception_canary', 13], ['ai_canary', 47], ['flosprey_canary', 21], ['native_checks_canary', 8]]) {
+    for (const [canary, tally] of [['mutantkit_canary', 37], ['perception_canary', 13], ['ai_canary', 47], ['flosprey_canary', 21], ['native_checks_canary', 8]]) {
       const green = run(canary)
       assert.equal(green.status, 0, green.stdout + green.stderr)
       assert.match(green.stdout, new RegExp(`(^|\n)${tally} checks, 0 failed\n$`), canary)
     }
     for (const plant of BROKEN) assert.notEqual(run(...plant).status, 0, `${plant.join(', ')} passed`)
   })
+})
+
+test('stage one builds shared artifacts once and test jobs reuse them without rebuilding', () => {
+  assert.doesNotMatch(job('build', ciFile), /_code_rules_tool/)
+  for (const [name, needle] of [
+    ['build-code-rules', /make _code_rules_tool/], ['build-wasm-runtime', /make _runtime_wasm_direct/],
+    ['build-rust-tests', /make _build_rust_tests/], ['build-proof-bins', /make _build_proof_bins/],
+    ['test-editor-parity', /make _check_editor_parity/],
+  ]) assert.match(job(name, ciFile), needle, name)
+  for (const [name, flag] of [
+    ['test-rust', /RUST_PREBUILT: "1"/], ['test-rust', /WASM_RUNTIME_PREBUILT: "1"/],
+    ['test-downstream-rust', /RUST_PREBUILT: "1"/], ['test-downstream-rust', /WASM_RUNTIME_PREBUILT: "1"/],
+    ['test-proof', /PROOF_BATCH_PREBUILT: "1"/], ['test-proof', /IR_LEAN_BIN:/],
+    ['test-wasm', /WASM_RUNTIME_PREBUILT: "1"/], ['test-extension', /WASM_RUNTIME_PREBUILT: "1"/],
+  ]) assert.match(job(name, ciFile), flag, `${name}: ${flag}`)
+  assert.doesNotMatch(job('test-rust', ciFile), /cargo llvm-cov|install-tools\.sh llvm-cov/)
+})
+
+test('stage-one artifacts download to their upload common-ancestor paths', () => {
+  const ci = readFileSync(ciFile, 'utf8')
+  for (const [artifact, dest] of [
+    ['code-rules-tool', 'target/release'], ['wasm-runtime', 'src/toolchain/compiler'],
+    ['rust-tests', 'target/'], ['proof-bins', 'target/proof'],
+  ]) {
+    const hits = [...ci.matchAll(new RegExp(`download-artifact@[^\\n]+\\n\\s+with:\\n\\s+name: ${artifact}\\n(?:\\s+path: ([^\\n]+))?`, 'g'))]
+    assert.ok(hits.length > 0, `${artifact} has a download step`)
+    for (const hit of hits) assert.equal(hit[1], dest, `${artifact} downloads to ${dest}`)
+  }
+  assert.match(job('build', ciFile), /name: osprey-build[^]*?\.runtime-generated\.mk[^]*?include-hidden-files: true/,
+    'osprey-build uploads hidden .runtime-generated.mk for MutantKit')
+  assert.match(readFileSync('scripts/proof/source-breaks.sh', 'utf8'),
+    /\$\{IR_LEAN_BIN:-\$real\/target\/proof\/compiled\/ir_lean\}/,
+    'source-breaks.sh --signed honors prebuilt IR_LEAN_BIN staged by CI')
+  assert.match(job('test-rust', ciFile), /components: rustfmt, clippy, llvm-tools-preview/,
+    'test-rust installs all rust-toolchain.toml components so parallel rustc calls never race rustup')
 })

@@ -1,0 +1,24 @@
+// Integer square roots over 1..1000000: Newton's method, division heavy.
+namespace bench
+
+fn isqrt(n: i64) -> i64 {
+    if n < 2 { return n }
+    let x = n
+    loop {
+        let y = (x + n / x) / 2
+        if y >= x { break x }
+        x = y
+    }
+}
+
+fn total() -> i64 {
+    let acc: i64 = 0
+    for i in 1i64..1000001 {
+        acc += isqrt(i)
+    }
+    acc
+}
+
+pub fn main() needs { std.sys.Stdio } fails { std.sys.IoError } {
+    std.sys.Stdio.write_out("${total()}\n")?
+}

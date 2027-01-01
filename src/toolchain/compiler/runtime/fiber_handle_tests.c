@@ -240,6 +240,8 @@ static void check_growth_under_contention(void) {
 }
 
 static atomic_bool hold_fibers;
+static pthread_mutex_t hold_mutex = PTHREAD_MUTEX_INITIALIZER;
+static pthread_cond_t hold_cond = PTHREAD_COND_INITIALIZER;
 static atomic_int ran_on_spawner;
 static atomic_bool ran_on_spawner_at[THREAD_CAP_PROBE];
 static pthread_t spawner;
@@ -249,11 +251,20 @@ static int64_t held_until_released(void *word) {
     atomic_fetch_add(&ran_on_spawner, 1);
     atomic_store(&ran_on_spawner_at[(intptr_t)word], true);
   } else {
+    pthread_mutex_lock(&hold_mutex);
     while (atomic_load(&hold_fibers)) {
-      usleep(100000);
+      pthread_cond_wait(&hold_cond, &hold_mutex);
     }
+    pthread_mutex_unlock(&hold_mutex);
   }
   return (intptr_t)word;
+}
+
+static void release_held_fibers(void) {
+  pthread_mutex_lock(&hold_mutex);
+  atomic_store(&hold_fibers, false);
+  pthread_cond_broadcast(&hold_cond);
+  pthread_mutex_unlock(&hold_mutex);
 }
 
 // When the system has no thread left to give, spawn still answers a real fiber: the
@@ -271,7 +282,7 @@ static void check_spawn_past_the_thread_limit(void) {
     // complete the moment its spawn answers.
     assert(!atomic_load(&ran_on_spawner_at[i]) || fiber_done(fibers[i]) == 1);
   }
-  atomic_store(&hold_fibers, false);
+  release_held_fibers();
   for (int64_t i = 0; i < THREAD_CAP_PROBE; i++) {
     assert(fiber_await(fibers[i]) == i);
   }

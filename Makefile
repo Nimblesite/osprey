@@ -12,6 +12,7 @@ include scripts/make/runtime.mk
 include scripts/make/tests.mk
 include scripts/make/duplication.mk
 include scripts/make/proof.mk
+include scripts/make/ci-bins.mk
 include scripts/make/apps.mk
 include scripts/make/extension.mk
 

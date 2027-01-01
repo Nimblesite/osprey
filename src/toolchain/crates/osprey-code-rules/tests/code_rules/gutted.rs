@@ -402,3 +402,49 @@ fn a_changed_answer_or_input_is_listed_for_a_reader() {
     let (report, held) = after(RUST, "c/tests/k.rs", RUST_TESTS, &(NINE, NINE, ""));
     assert!(held && !report.contains(CHANGED), "{report}");
 }
+
+const HOMONYM_BEFORE: [(&str, &str); 3] = [
+    ("a/src/lib.osp", "fn keyName() = 1\nfn keyValue(x) = x\n"),
+    ("b/src/lib.osp", "fn keyName() = 9\n"),
+    (
+        "a/tests/keys.test.osp",
+        "test(\"keys\", fn() => {\n  expect(keyName(), 1)\n  expect(keyValue(2), 2)\n})\n",
+    ),
+];
+const HOMONYM_REMOVED: [(&str, &str); 3] = [
+    ("a/src/lib.osp", "fn keyValue(x) = x\n"),
+    ("b/src/lib.osp", "fn keyName() = 9\n"),
+    (
+        "a/tests/keys.test.osp",
+        "test(\"keys\", fn() => {\n  expect(keyValue(1), 1)\n  expect(keyValue(2), 2)\n})\n",
+    ),
+];
+
+#[test]
+fn a_removed_shipped_function_is_not_kept_alive_by_another_packages_homonym() {
+    let (ok_report, ok) = compare(&HOMONYM_BEFORE, &HOMONYM_REMOVED, "");
+    assert!(ok, "removed in a kept alive by b: {ok_report}");
+    let kept = [HOMONYM_BEFORE[0], HOMONYM_BEFORE[1], HOMONYM_REMOVED[2]];
+    let (fail_report, bad) = compare(&HOMONYM_BEFORE, &kept, "");
+    assert!(
+        !bad && fail_report.contains("ran the shipped keyName"),
+        "{fail_report}"
+    );
+}
+
+/// The function moved to another package, or deeper into its own. Its test may go on asking it, and may not stop.
+#[test]
+fn a_test_is_not_gutted_because_its_function_moved() {
+    let before = [HOMONYM_BEFORE[0], HOMONYM_BEFORE[2]];
+    let moved_to = |home, test| {
+        let moved = (home, "fn keyName() = 1\n");
+        compare(&before, &[HOMONYM_REMOVED[0], moved, test], "")
+    };
+    for home in ["c/src/lib.osp", "a/src/deep/names.osp"] {
+        let (report, held) = moved_to(home, HOMONYM_REMOVED[2]);
+        let told = report.contains("ran the shipped keyName");
+        assert!(!held && told, "moved to {home}: {report}");
+    }
+    let (report, held) = moved_to("a/src/deep/names.osp", HOMONYM_BEFORE[2]);
+    assert!(held, "it still asks: {report}");
+}

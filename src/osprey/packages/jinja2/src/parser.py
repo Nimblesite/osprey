@@ -197,28 +197,16 @@ def parse_block_then(chunks, n, stops, acc, parsed) -> Result[Step, str]:
 
 def parse_if(chunks, i, n, cond):
     """Parse an `if` block from its opening tag at `i`."""
-    match parse_nodes(chunks, i + 1, n, ["elif", "else", "endif"], []):
-        case Success(value=value):
-            return parse_if_tail(chunks, value.next, n, [Branch(cond=cond, body=value.nodes)])
-        case Error(message=message):
-            return Error(message=message)
+    return andThen(parse_nodes(chunks, i + 1, n, ["elif", "else", "endif"], []), lambda value: parse_if_tail(chunks, value.next, n, [Branch(cond=cond, body=value.nodes)]))
 
 
 def parse_if_tail(chunks, j, n, branches):
     """Collect `elif`/`else` arms until `endif`."""
     k = split_kw(unwrap_or(listGet(chunks, j), Chunk(kind="block", text="")).text)
     if k.word == "elif":
-        match parse_nodes(chunks, j + 1, n, ["elif", "else", "endif"], []):
-            case Success(value=value):
-                return parse_if_tail(chunks, value.next, n, listAppend(branches, Branch(cond=k.rest, body=value.nodes)))
-            case Error(message=message):
-                return Error(message=message)
+        return andThen(parse_nodes(chunks, j + 1, n, ["elif", "else", "endif"], []), lambda value: parse_if_tail(chunks, value.next, n, listAppend(branches, Branch(cond=k.rest, body=value.nodes))))
     elif k.word == "else":
-        match parse_nodes(chunks, j + 1, n, ["endif"], []):
-            case Success(value=value):
-                return Success(value=Step(nodes=[if_node(listAppend(branches, Branch(cond="", body=value.nodes)))], next=value.next + 1))
-            case Error(message=message):
-                return Error(message=message)
+        return andThen(parse_nodes(chunks, j + 1, n, ["endif"], []), lambda value: Success(value=Step(nodes=[if_node(listAppend(branches, Branch(cond="", body=value.nodes)))], next=value.next + 1)))
     else:
         return Success(value=Step(nodes=[if_node(branches)], next=j + 1))
 
@@ -231,24 +219,21 @@ def if_node(branches):
 def parse_for(chunks, i, n, rest):
     """Parse a `for` block from its opening tag at `i`."""
     head = for_header(rest)
-    match parse_nodes(chunks, i + 1, n, ["else", "endfor"], []):
-        case Success(value=value):
-            k = split_kw(unwrap_or(listGet(chunks, value.next), Chunk(kind="block", text="")).text)
-            if k.word == "else":
-                return parse_for_else(chunks, value, head, n)
-            else:
-                return Success(value=for_node(head, value.nodes, [], value.next + 1))
-        case Error(message=message):
-            return Error(message=message)
+    return andThen(parse_nodes(chunks, i + 1, n, ["else", "endfor"], []), lambda value: parse_for_after(chunks, value, head, n))
+
+
+def parse_for_after(chunks, value, head, n):
+    """Finish a `for` block with an optional `{% else %}` arm."""
+    k = split_kw(unwrap_or(listGet(chunks, value.next), Chunk(kind="block", text="")).text)
+    if k.word == "else":
+        return parse_for_else(chunks, value, head, n)
+    else:
+        return Success(value=for_node(head, value.nodes, [], value.next + 1))
 
 
 def parse_for_else(chunks, first, head, n) -> Result[Step, str]:
     """The `{% else %}` arm of a for loop."""
-    match parse_nodes(chunks, first.next + 1, n, ["endfor"], []):
-        case Success(value=value):
-            return Success(value=for_node(head, first.nodes, value.nodes, value.next + 1))
-        case Error(message=message):
-            return Error(message=message)
+    return andThen(parse_nodes(chunks, first.next + 1, n, ["endfor"], []), lambda value: Success(value=for_node(head, first.nodes, value.nodes, value.next + 1)))
 
 
 def for_header(rest):
@@ -284,6 +269,11 @@ def for_var2(left, comma):
         return trim(unwrap_or(substring(left, comma + 1, length(left)), ""))
 
 
+def make_set(value, name, attr):
+    """Build a `set` node for `name` (with optional `attr`) bound to `value`."""
+    return Node(kind="set", text=value, name=name, attr=attr, var="", var2="", cond="", iterable="", branches=[], body=[], else_body=[], params=[], defaults=[])
+
+
 def set_node(rest):
     """Build a `set` node from `x = expr` or `ns.attr = expr`."""
     eq = index_or(rest, "=")
@@ -291,9 +281,9 @@ def set_node(rest):
     value = trim(unwrap_or(substring(rest, eq + 1, length(rest)), ""))
     dot = index_or(target, ".")
     if dot == length(target):
-        return Node(kind="set", text=value, name=target, attr="", var="", var2="", cond="", iterable="", branches=[], body=[], else_body=[], params=[], defaults=[])
+        return make_set(value, target, "")
     else:
-        return Node(kind="set", text=value, name=unwrap_or(substring(target, 0, dot), target), attr=unwrap_or(substring(target, dot + 1, length(target)), ""), var="", var2="", cond="", iterable="", branches=[], body=[], else_body=[], params=[], defaults=[])
+        return make_set(value, unwrap_or(substring(target, 0, dot), target), unwrap_or(substring(target, dot + 1, length(target)), ""))
 
 
 def parse_macro(chunks, i, n, rest) -> Result[Step, str]:
@@ -302,11 +292,7 @@ def parse_macro(chunks, i, n, rest) -> Result[Step, str]:
     name = trim(unwrap_or(substring(rest, 0, lparen), rest))
     rparen = index_or(rest, ")")
     params = split_params(unwrap_or(substring(rest, lparen + 1, rparen), ""))
-    match parse_nodes(chunks, i + 1, n, ["endmacro"], []):
-        case Success(value=value):
-            return Success(value=Step(nodes=[Node(kind="macro", text="", name=name, attr="", var="", var2="", cond="", iterable="", branches=[], body=value.nodes, else_body=[], params=params.names, defaults=params.defaults)], next=value.next + 1))
-        case Error(message=message):
-            return Error(message=message)
+    return andThen(parse_nodes(chunks, i + 1, n, ["endmacro"], []), lambda value: Success(value=Step(nodes=[Node(kind="macro", text="", name=name, attr="", var="", var2="", cond="", iterable="", branches=[], body=value.nodes, else_body=[], params=params.names, defaults=params.defaults)], next=value.next + 1)))
 
 
 def split_params(text):

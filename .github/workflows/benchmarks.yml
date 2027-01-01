@@ -1,0 +1,81 @@
+name: Benchmarks
+
+# [BENCH-RELEASE] Times one release against the other languages on one x86-64 Linux machine that does nothing else, for
+# release-benchmarks.yml. A pull request that touches the benchmarks builds the other languages' programs and checks
+# their answers, and times nothing.
+on:
+  workflow_call:
+    inputs:
+      release_tag:
+        description: "Release to measure (empty checks the programs and times nothing)"
+        required: false
+        type: string
+        default: ""
+
+permissions:
+  contents: read
+
+jobs:
+  benchmarks:
+    name: ${{ inputs.release_tag && 'Measure the release' || 'Check the programs' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ inputs.release_tag || github.sha }}
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: "24"
+
+      - uses: dtolnay/rust-toolchain@df2a88e9fe4098bad09cb42c3dec7187f15861fc # master
+        with:
+          toolchain: 1.100.1
+          targets: wasm32-wasip1
+
+      - name: Restore the released compiler
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_TAG: ${{ inputs.release_tag }}
+        run: |
+          bash scripts/ci/install-tools.sh released-osprey
+          osprey-release scripts/ci/take-release.py --run --quiet | awk '{print; last = $0} END {exit last !~ /, 0 failed$/}'
+
+      - name: Install the compared compilers
+        run: target/release/osprey src/toolchain/benchmarks/install-tools.py --run --quiet | awk '{print; last = $0} END {exit last !~ /, 0 failed$/}'
+
+      # The Osprey programs may need the compiler of this very pull request, so they are left to ci.yml.
+      - name: Check every other language's programs
+        if: ${{ !inputs.release_tag }}
+        env:
+          BENCH_CHECK: "1"
+          BENCH_NO_BUILD: "1"
+          BENCH_STRICT: "1"
+          BENCH_LANGS: rust rust-checked c csharp dart typescript codon blood rattle ocaml haskell rust-wasm
+        run: zsh src/toolchain/benchmarks/run.sh
+
+      - name: Measure every language
+        if: ${{ inputs.release_tag }}
+        env:
+          BENCH_NO_BUILD: "1"
+          BENCH_STRICT: "1"
+          BENCH_QUIET: "1"
+          BENCH_RUNS: "10"
+        run: zsh src/toolchain/benchmarks/run.sh
+
+      - name: Name this run's file after the release assets it joins
+        if: ${{ inputs.release_tag }}
+        run: |
+          set -euo pipefail
+          run=$(git ls-files --others --exclude-standard src/toolchain/benchmarks/results/runs)
+          test -f "$run"
+          mkdir -p target/benchmark-run
+          cp "$run" "target/benchmark-run/benchmarks-$(basename "$run")"
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: ${{ inputs.release_tag }}
+        with:
+          name: benchmark-run
+          path: target/benchmark-run
+          if-no-files-found: error

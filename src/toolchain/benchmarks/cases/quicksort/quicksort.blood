@@ -1,0 +1,30 @@
+// Quicksort that splits each list into two fresh ones around its first element.
+namespace bench
+
+fn quicksort(xs: [i64]) -> Vec<i64> {
+    if xs.len() == 0 { return [] }
+    let pivot = xs[0]
+    let below: Vec<i64> = []
+    let at_least: Vec<i64> = []
+    for x in xs[1..] { if x < pivot { below.push(x) } }
+    for x in xs[1..] { if x >= pivot { at_least.push(x) } }
+    let sorted = quicksort(below)
+    sorted.push(pivot)
+    for x in quicksort(at_least) { sorted.push(x) }
+    sorted
+}
+
+fn total(seed: i64) -> i64 {
+    let acc: i64 = 0
+    for t in 0i64..8 {
+        let s = seed + t * 131
+        let xs: Vec<i64> = []
+        for i in 0i64..2000 { xs.push(hash_at(s, i) % 100000) }
+        acc = (acc + weigh(quicksort(xs))) % BIG_MOD
+    }
+    acc
+}
+
+pub fn main() needs { std.sys.Stdio, std.sys.Random } fails { std.sys.IoError } {
+    std.sys.Stdio.write_out("${total(read_seed())}\n")?
+}

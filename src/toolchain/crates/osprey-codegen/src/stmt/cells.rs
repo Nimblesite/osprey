@@ -2,6 +2,35 @@
 use super::{fn_result_type, Codegen, CodegenError, Expr, LType, Result, Value};
 use crate::expr::gen_expr;
 
+fn eval_rhs(cg: &mut Codegen, value: &Expr) -> Result<Value> {
+    let pure_rhs = !crate::arc::expr_may_mutate(cg, value);
+    crate::arc::with_elided_cell_pin(cg, pure_rhs, |cg| gen_expr(cg, value))
+}
+
+fn eval_cell_rhs(cg: &mut Codegen, value: &Expr) -> Result<Value> {
+    let v = eval_rhs(cg, value)?;
+    Ok(crate::listlit::escaping(cg, v))
+}
+
+fn alloc_cell(cg: &mut Codegen, v: &Value) -> String {
+    let pointee = v.ty;
+    let ty = pointee.as_str();
+    let meta = cg.struct_meta(&[crate::meta::MetaField::of_lty(pointee)]);
+    let cell = cg.malloc_struct(&format!("{{ {ty} }}"), meta);
+    let ptr = cg.emit_reg(format!(
+        "getelementptr {{ {ty} }}, {{ {ty} }}* {cell}, i32 0, i32 0"
+    ));
+    crate::arc::store_owned(cg, ty, &v.operand);
+    cg.emit(format!("store {ty} {}, {ty}* {ptr}", v.operand));
+    let handle = if ty == "i8*" {
+        ptr.clone()
+    } else {
+        cg.emit_reg(format!("bitcast {ty}* {ptr} to i8*"))
+    };
+    crate::arc::own_beyond_stmt(cg, &Value::new(handle, LType::Ptr));
+    ptr
+}
+
 /// Declare a handler-captured plain-value `mut` as a heap cell. Result-backed
 /// cells require a discriminant-bearing slot and are rejected instead of being
 /// silently unwrapped.
@@ -11,15 +40,8 @@ pub(super) fn gen_cell_define(
     value: &Expr,
     position: Option<osprey_ast::Position>,
 ) -> Result<()> {
-    // The cell is typed storage every arm reads through its declared type, so
-    // a list literal is settled into a runtime list before it is stored
-    // [TYPE-LIST]; the flat literal layout must never escape into it.
-    let pure_rhs = !crate::arc::expr_may_mutate(cg, value);
-    let v = crate::arc::with_elided_cell_pin(cg, pure_rhs, |cg| gen_expr(cg, value))?;
-    let v = crate::listlit::escaping(cg, v);
+    let v = eval_cell_rhs(cg, value)?;
     let mut v = super::bindings::fit_binding(cg, name, position, v)?;
-    // Every arm that stores into the cell gave its type a part: the value it
-    // starts with can be a `None` that says nothing of a later `Some`.
     if let Some(ty) = cg
         .prog
         .let_type_named(cg.source_function.as_deref(), name, position)
@@ -33,42 +55,33 @@ pub(super) fn gen_cell_define(
         ));
     }
     let fn_ty = fn_result_type(cg, value);
-    let pointee = v.ty;
-    let ty = pointee.as_str();
-    let meta = cg.struct_meta(&[crate::meta::MetaField::of_lty(pointee)]);
-    let cell = cg.malloc_struct(&format!("{{ {ty} }}"), meta);
-    let ptr = cg.emit_reg(format!(
-        "getelementptr {{ {ty} }}, {{ {ty} }}* {cell}, i32 0, i32 0"
-    ));
-    // The cell holds its own reference to the stored value [GC-ARC-PERCEUS].
-    crate::arc::store_owned(cg, ty, &v.operand);
-    cg.emit(format!("store {ty} {}, {ty}* {ptr}", v.operand));
-    // The cell itself is a heap allocation owned by the region that declared
-    // the `mut`. A handler env capturing it only DUPs it (`build_env`), so
-    // without this the cell outlives every region and leaks — one per captured
-    // `mut`. [GC-ARC-PERCEUS].
-    let handle = if ty == "i8*" {
-        ptr.clone()
-    } else {
-        cg.emit_reg(format!("bitcast {ty}* {ptr} to i8*"))
-    };
-    crate::arc::own_beyond_stmt(cg, &Value::new(handle, LType::Ptr));
+    let ptr = alloc_cell(cg, &v);
     cg.forget_binding(name);
-    cg.bind_cell(
-        name,
-        crate::builder::CellSlot {
-            ptr,
-            pointee,
-            osp_ty: v.osp_ty,
-            inferred_type: v.inferred_type,
-            reified: v.reified,
-        },
-        true,
-    );
+    let slot = crate::builder::CellSlot {
+        ptr,
+        pointee: v.ty,
+        osp_ty: v.osp_ty,
+        inferred_type: v.inferred_type,
+        reified: v.reified,
+    };
+    cg.bind_cell(name, slot, true);
     if let Some(ty) = fn_ty {
         cg.bind_fn_local(name, ty);
     }
     Ok(())
+}
+
+fn coerce_cell_value(cg: &mut Codegen, v: Value, slot: &crate::builder::CellSlot) -> Result<Value> {
+    match slot
+        .inferred_type
+        .as_ref()
+        .filter(|ty| !osprey_types::has_type_var(ty))
+    {
+        Some(ty) => {
+            crate::cast::coerce_semantic_param(cg, v, &crate::builder::ParamSig::of(&cg.prog, ty))
+        }
+        None => crate::cast::coerce_to(cg, v, slot.pointee),
+    }
 }
 
 /// Reassign a cell-backed `mut`: the checker requires the exact plain cell type,
@@ -79,22 +92,9 @@ pub(super) fn gen_cell_store(cg: &mut Codegen, name: &str, value: &Expr) -> Resu
             "reassignment of an unpromoted cell",
         ));
     };
-    let pure_rhs = !crate::arc::expr_may_mutate(cg, value);
-    let v = crate::arc::with_elided_cell_pin(cg, pure_rhs, |cg| gen_expr(cg, value))?;
-    let v = crate::listlit::escaping(cg, v);
-    let declared = slot.inferred_type.as_ref();
-    let v = match declared.filter(|ty| !osprey_types::has_type_var(ty)) {
-        // A list or an option of `any` holds boxes at every depth, as the value
-        // the cell was declared with does [TYPE-ANY-INSIDE].
-        Some(ty) => {
-            let slot = crate::builder::ParamSig::of(&cg.prog, ty);
-            crate::cast::coerce_semantic_param(cg, v, &slot)?
-        }
-        None => crate::cast::coerce_to(cg, v, slot.pointee)?,
-    };
+    let v = eval_cell_rhs(cg, value)?;
+    let v = coerce_cell_value(cg, v, &slot)?;
     let ty = slot.pointee.as_str();
-    // Rebind order: dup the incoming value BEFORE dropping the old one, so a
-    // self-assignment never frees the value it stores [GC-ARC-PERCEUS].
     crate::arc::store_owned(cg, ty, &v.operand);
     if slot.pointee.is_managed_ptr() {
         let old = cg.emit_reg(format!("load {ty}, {ty}* {}", slot.ptr));
@@ -108,8 +108,7 @@ pub(super) fn gen_cell_store(cg: &mut Codegen, name: &str, value: &Expr) -> Resu
 /// the write only inside a handler arm, which is exactly where the enclosing
 /// frame is out of reach.
 pub(super) fn gen_global_store(cg: &mut Codegen, name: &str, value: &Expr) -> Result<()> {
-    let pure_rhs = !crate::arc::expr_may_mutate(cg, value);
-    let v = crate::arc::with_elided_cell_pin(cg, pure_rhs, |cg| gen_expr(cg, value))?;
+    let v = eval_rhs(cg, value)?;
     crate::globals::assign(cg, name, v)
 }
 

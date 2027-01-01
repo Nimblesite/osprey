@@ -188,8 +188,8 @@ jsonStringCase () =
     ]
     checkAll "unicode escapes and literal UTF-8 decode to their scalars" [
         decoded "\\u0041" == "A", decoded "\\u00e9" == "é", decoded "\\u00E9" == "é",
-        decoded "\\u20AC" == "€", decoded "\\uD83E\\uDD85" == "🦅",
-        byteLength (decoded "\\uD83E\\uDD85") == 4, decoded "é🦅" == "é🦅",
+        decoded "\\u20AC" == "€", decoded "\\uD83D\\uDC1F" == "🐟",
+        byteLength (decoded "\\uD83D\\uDC1F") == 4, decoded "é🐟" == "é🐟",
         decoded "\\u0001" == ctl 1, decoded "\\u001F" == ctl 31,
         decoded (ctl 127) == ctl 127, decoded "" == "", decoded "plain" == "plain"
     ]

@@ -79,8 +79,9 @@ test('a failed listing or download fails instead of passing for a missing artifa
 test('the website job builds its runtimes at the version of the released compiler', () => {
   const deploy = job('build-and-deploy', '.github/workflows/deploy-pages.yml');
   const [download, builds] = deploy.split('- name: Cache apt packages and WASI sysroot');
-  assert.match(download, /^ +ver="\$\{RELEASE_TAG#v\}"$/m);
-  assert.match(download, /^ +echo "OSPREY_VERSION=\$\{ver\}" >> "\$GITHUB_ENV"$/m);
+  assert.match(download, /^ +osprey-release scripts\/ci\/take-release\.py --run --quiet /m);
+  const take = fs.readFileSync('scripts/ci/take-release.py', 'utf8');
+  assert.match(take, /^printf 'OSPREY_VERSION=%s\\\\nOSPREY_PREBUILT=1\\\\n' "\$ver" >> "\$\{GITHUB_ENV:-\/dev\/null\}"$/m);
   assert.match(builds, /make -C src\/toolchain\/website wasm-site/);
   assert.doesNotMatch(builds, /OSPREY_VERSION/);
 });

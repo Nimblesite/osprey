@@ -143,13 +143,13 @@ mutantkit_libclang() {
     fi
 }
 
-# MutantKit's generator/model packages checked with warnings as errors plus four GC+ARC suites (zero live objects).
+# MutantKit's engine, generator and model packages checked with warnings as errors plus six GC+ARC suites (zero live objects).
 mutantkit_canary() {
     local compiler=$1 pkg packages=src/osprey/packages
     mutantkit_libclang
     export MUTANTKIT_OSPREY="$compiler"
-    checked "$compiler" "$packages"/{generator-shared,model,model/roundtrip,generator-{osprey,python,c,antt}{,/cli}}
-    for pkg in model generator-python generator-c generator-antt; do
+    checked "$compiler" "$packages"/{generator-shared,model,model/roundtrip,{engine,generator-{osprey,python,c,antt}}{,/cli}}
+    for pkg in model engine generator-osprey generator-python generator-c generator-antt; do
         "$compiler" test "$packages/$pkg/tests" --memory=gc
         arc_suite "$compiler" "$packages/$pkg/tests"
     done
@@ -175,8 +175,8 @@ for name in "$@"; do
         osprey-packages) setup=_toolchain floor=1416 run=(bash "$root/scripts/ci/packages-canary.sh" "$compiler") ;;
         osprey-native) setup= floor=54 run=(bash scripts/ci/native-suites.sh "$compiler") ;;
         osprey-native-checks) setup= floor=414 run=(summed 0 native_checks_canary "$compiler") ;;
-        perception) setup=packages floor=184 run=(summed 5 perception_canary "$compiler") ;;
-        mutantkit) setup= floor=45 run=(summed 8 mutantkit_canary "$compiler") ;;
+        perception) setup=packages floor=189 run=(summed 5 perception_canary "$compiler") ;;
+        mutantkit) setup= floor=175 run=(summed 12 mutantkit_canary "$compiler") ;;
         *) echo "split-canaries: unknown repository $name" >&2; exit 2 ;;
     esac
     dir="$root/target/downstream/$name"

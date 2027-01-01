@@ -224,7 +224,7 @@ static HttpResponse *live_handler(char *method, char *path, char *headers,
 }
 
 #define LIVE_PORT test_port(0)
-#define LIVE_TRIES 50
+#define LIVE_TRIES 2500
 
 // Cross-TU forwarders for the allocation injector: test_alloc.h's arming
 // controls are static inline in this TU, so other suite TUs reach them only
@@ -243,7 +243,7 @@ void test_live_loopback_exchange(void) {
     handle = http_get_response(client_id, (char *)(uintptr_t) "/ping",
                                (char *)(uintptr_t) "");
     if (handle < 0) {
-      usleep(100000); // listener thread may still be binding
+      usleep(2000); // listener thread may still be binding
     }
   }
   assert(handle >= 0);
@@ -322,7 +322,7 @@ void test_post_response_loopback(void) {
                                 (char *)(uintptr_t) "payload-42",
                                 (char *)(uintptr_t) "");
     if (handle < 0) {
-      usleep(100000);
+      usleep(2000);
     }
   }
   assert(handle >= 1);

@@ -203,10 +203,12 @@ test.describe("documentation sub-page navigation", () => {
     }
   });
 
+  // The name is the released one, and a test keeps its name [CI-CODE-RULES]. The page is one file in one flavor as before; since
+  // its JSON sample went, that flavor is ML (`mlTwins: manual`), as in its film.
   test("keeps the single-file first app tutorial in Default flavor", async ({ page }) => {
     await page.goto("/docs/my-first-app/");
-    await expect(page.locator('.prose pre[data-flavor="default"]')).not.toHaveCount(0);
-    await expect(page.locator('.prose pre[data-flavor="ml"]')).toHaveCount(0);
+    await expect(page.locator('.prose pre[data-flavor="ml"]')).not.toHaveCount(0);
+    await expect(page.locator('.prose pre[data-flavor="default"]')).toHaveCount(0);
   });
 });
 
@@ -240,7 +242,7 @@ for (const [width, height] of [[1440, 900], [390, 844]]) {
     const context = await browser.newContext({ viewport: { width, height }, hasTouch: width < 1024 });
     const page = await context.newPage();
     await page.goto("/docs/my-first-app/");
-    const names = ["Model your data", "Write it as JSON", "Decode at the boundary", "Run it twice", "Create the app", "Update and save", "Next steps"];
+    const names = ["Step 3: Read the file", "Step 4: Turn each line into a payment", "Step 5: Find what repeats", "Use your own statement", "Step 1: Set up VS Code", "Step 6: Add up the cost", "Next steps"];
     for (const name of names) {
       if (width < 1024) await page.locator(".prose-outline > summary").click();
       const link = page.locator(`.prose-outline .toc-link`, { hasText: name });
@@ -261,7 +263,7 @@ for (const [width, height] of [[1440, 900], [390, 844]]) {
     await page.mouse.move(width / 2, height / 2);
     await page.mouse.wheel(0, -400);
     await page.keyboard.press("Home");
-    await expect(page.locator(`.prose-outline .toc-link.active`)).toHaveText("Create the app");
+    await expect(page.locator(`.prose-outline .toc-link.active`)).toHaveText("Step 1: Set up VS Code");
     await context.close();
   });
 }

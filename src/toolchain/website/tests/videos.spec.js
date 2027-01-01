@@ -11,7 +11,7 @@ const WATCH = "/docs/tutorials/chromecast-from-mac/";
 /** Every watch page, each with its own video. */
 const proofVideos = require("../src/_data/proofVideos.js");
 const proofWatch = (id) => `/docs/proofs/videos/${id}/`;
-const WATCH_PAGES = [WATCH, "/docs/error-handling/", "/docs/profiling/", "/docs/testing/", "/docs/tutorials/static-typing-python/", "/docs/tutorials/express-typescript/", ...proofVideos.map(({ id }) => proofWatch(id))];
+const WATCH_PAGES = [WATCH, "/docs/my-first-app/", "/docs/error-handling/", "/docs/profiling/", "/docs/testing/", "/docs/tutorials/static-typing-python/", "/docs/tutorials/express-typescript/", ...proofVideos.map(({ id }) => proofWatch(id))];
 const read = (file) => fs.readFileSync(path.join(SITE, file), "utf8");
 const jsonLd = (html) =>
   [...html.matchAll(/<script type="application\/ld\+json">([\s\S]*?)<\/script>/g)].map(([, json]) => JSON.parse(json));

@@ -1,6 +1,6 @@
 // [FERROUI-RAW] End-to-end and complete API test suite for @osprey/ferroui over libferroui_capi:
 // exercises ABI checks, Layer 1 fluent objects, Layer 2 frames/memo/signals, custom controls/drawing,
-// capi.osp completion APIs, every single generated binding in abi.osp, objects.osp, views.osp, and capi.osp,
+// capi.osp completion APIs, every single generated binding in abi_*.osp, objects_*.osp, views_*.osp, and capi.osp,
 // and a real window: its menus read back from AppKit (windowed, macOS) and its pixels (headless PNG).
 namespace ferrouitests
 

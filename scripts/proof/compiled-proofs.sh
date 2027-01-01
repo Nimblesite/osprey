@@ -103,7 +103,7 @@ why() { (grep -m1 -E 'error|REFUSED|FAILED' "$1" || tail -1 "$1") | sed "s|$root
 [ "${BASH_SOURCE[0]}" = "$0" ] || return 0
 source "$here/release-ir.sh"
 source "$here/ir-import.sh"
-ir_lean="$work/ir_lean" mlir_bin=${MLIR_BIN:-}
+ir_lean=${IR_LEAN_BIN:-$work/ir_lean} mlir_bin=${MLIR_BIN:-}
 
 # build FOLDER: the newest release of MutantKit, looked up on every run: its archive for this machine, checked by its SHA-256. Never its source. No lookup,
 # no archive, a wrong checksum or a release older than 0.5.0, the first that judges proofs: no MutantKit, and the run fails.
@@ -201,7 +201,8 @@ object_sources() {
   read=$(runtime_object_command "$1") || return 1
   mapfile -t words <<< "$read"
   read=$(cd "$root/$folder" && "$cc" -MM "${words[@]}") || return 1
-  mapfile -t words < <(tr -s ' \\' '\n' <<< "$read" | grep -v ':$' | grep .)
+  # A file outside this repository, such as the settings that Apple's SDK brings, is none of ours.
+  mapfile -t words < <(tr -s ' \\' '\n' <<< "$read" | grep -v ':$' | grep . | awk -v ours="$root/" '!/^\// || index($0, ours) == 1')
   git -C "$root/$folder" ls-files --full-name -- "${words[@]}" || return 1
   while read -r name; do
     [ -n "$name" ] || continue
@@ -238,10 +239,18 @@ rebroken() {
   (subject "$gate" "$out/shipped.ll" "$out/emitted") >> "$out/log" 2>&1 || { echo "the broken code cannot be translated: $(why "$out/log")"; return 1; }
 }
 
+# signed_patch PROOF GATE MODULE PATCH: compile and translate one signer's patch in isolation.
+signed_patch() {
+  local proof=$1 gate=$2 module=$3 patch=$4 out="$verdicts/$1.signed" name said
+  name=$(basename "$patch" .patch)
+  [ "$patch" = "scripts/proof/proof-guard/signed-breaks/$name.patch" ] && [ -f "$root/$patch" ] || return 0
+  if said=$(rebroken "$gate" "$patch" "$work/signed-code/$proof/$name" "$proof"); then cp "$work/signed-code/$proof/$name/emitted/$module.lean" "$out/$name.lean"; else echo "$said" > "$out/$name.why"; fi
+}
+
 # signed_code PROOF: what check-signatures.sh needs of a proof about compiled code, in PROOF.signed, while the compiler is at hand: `sources`, the files that
 # hold the code, `translator`, those of the translator, and for each patch NAME.patch that a signature brings NAME.lean, the broken code translated, or NAME.why.
 signed_code() {
-  local gate patch out="$verdicts/$1.signed" module name said
+  local gate patch out="$verdicts/$1.signed" module patches=()
   gate=$(gate_of "$1") module=${gate#*$'\t'} gate=${gate%%$'\t'*}
   [ -n "$gate" ] || return 0
   mkdir -p "$out"
@@ -250,11 +259,8 @@ signed_code() {
     echo "compiled-proofs: nobody can tell which files the code of $1 comes from, so nobody can sign it" >&2
     return 0
   fi
-  rows "$guard/signatures.txt" | awk -F' [|] ' -v proof="$(path_of "$1" 1)#" 'index($1, proof) == 1 { print $6; sub(/^lazy: */, "", $8); sub(/ .*/, "", $8); print $8 }' | sort -u | while read -r patch; do
-    name=$(basename "$patch" .patch)
-    [ "$patch" = "scripts/proof/proof-guard/signed-breaks/$name.patch" ] && [ -f "$root/$patch" ] || continue
-    if said=$(rebroken "$gate" "$patch" "$work/signed-code/$1/$name" "$1"); then cp "$work/signed-code/$1/$name/emitted/$module.lean" "$out/$name.lean"; else echo "$said" > "$out/$name.why"; fi
-  done
+  while read -r patch; do [ -n "$patch" ] && patches+=("$patch"); done < <(rows "$guard/signatures.txt" | awk -F' [|] ' -v proof="$(path_of "$1" 1)#" 'index($1, proof) == 1 { print $6; sub(/^lazy: */, "", $8); sub(/ .*/, "", $8); print $8 }' | sort -u)
+  [ ${#patches[@]} -eq 0 ] || printf '%s\n' "${patches[@]}" | xargs -P "$(fitting 2)" -I{} bash "$0" --signed-patch "$osprey" "$ir_lean" "$1" "$gate" "$module" {}
 }
 
 # listed [N/M]: the file that takes longest goes first, each to the share with the least work so far.
@@ -304,7 +310,8 @@ judge() {
   mkdir -p "$verdicts" "$work"
   mapfile -t compiled < <(for proof in "${proofs[@]}"; do gate_of "$proof" | cut -f1; done | sort -u)
   if [ ${#compiled[@]} -gt 0 ]; then
-    "$osprey" "$root/$translator" --compile --quiet --no-warnings -o "$ir_lean"
+    # Only CI brings one, built from this commit. One that an earlier run left may be of an older translator.
+    [ -n "${IR_LEAN_BIN:-}" ] && [ -x "$ir_lean" ] || "$osprey" "$root/$translator" --compile --quiet --no-warnings -o "$ir_lean"
     bash "$0" --shipped "$osprey" "$ir_lean" "${compiled[@]}"
   fi
   rm -rf "${work:?}/signed-code"
@@ -407,6 +414,7 @@ case "${1:-}" in
   --build) build "$2" ;;
   --one) osprey=$2 ir_lean=$3; shipped "$4" ;;
   --signed) osprey=$2 ir_lean=$3; signed_code "$4" ;;
+  --signed-patch) osprey=$2 ir_lean=$3; signed_patch "$4" "$5" "$6" "$7" ;;
   --shipped)
     osprey=$2 ir_lean=$3
     shift 3

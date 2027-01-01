@@ -33,13 +33,17 @@ mkdir -p "$box/target/proof/compiled" "$box/target/proof/mutantkit"
 cp "$real/src/toolchain/compiler/runtime"/*.h "$box/src/toolchain/compiler/runtime/"
 mkdir -p "$box/src/toolchain/compiler/bin"
 cp "$real/src/toolchain/compiler/bin/.runtime-generated.mk" "$box/src/toolchain/compiler/bin/"
-cp "$real/target/proof/compiled/ir_lean" "$box/target/proof/compiled/"
+# With a prebuilt runtime, the make files take the generator of the C headers from here, too.
+[ "${RUNTIME_PREBUILT:-}" != 1 ] || { mkdir -p "$box/target/release/examples"; cp "$real/target/release/examples/c" "$box/target/release/examples/c"; }
+cp "${IR_LEAN_BIN:-$real/target/proof/compiled/ir_lean}" "$box/target/proof/compiled/ir_lean"
 cp -R "$real/target/proof/mutantkit/$proof".* "$box/target/proof/mutantkit/"
 git init -q "$box"; git -C "$box" config maintenance.auto false # It tidies up in the background, while a case copies the folder.
 # save WHAT SESSION: commits what changed, as that session.
 save() { git -C "$at" add -A . ':!target' 2> /dev/null || true; git -C "$at" commit -qm "$1" -m "Claude-Session: https://claude.ai/code/$2"; }
 at=$box
 : | tee "$box/$guard/sessions.txt" > "$box/$guard/signatures.txt"
+# Keep every library/source row for stands_on, and only the proofs this suite tests, so authors() does not scan 66 unrelated proofs per case.
+awk -F'|' '/^[ \t]*(#|$)/ { next } { k = $2; gsub(/^[ \t]+|[ \t]+$/, "", k) } k != "proof" || $1 ~ /\/(EmittedHostRules|EmittedBoundedIntervals)\.lean[ \t]*$/' "$real/$guard/manifest.txt" > "$box/$guard/manifest.txt"
 (cd "$box" && printf '%s | session_01Author\n' "$path" src/toolchain/compiler/runtime/*.{c,h,lean}) > "$box/$guard/authors.txt"
 save "The proof" session_01Author
 git -C "$box" update-ref refs/remotes/origin/main HEAD
@@ -106,20 +110,22 @@ said() {
 # The first run says which machine a signature has to hold, as it does to a signer, and the others find the library under the proof compiled.
 signs "${first[@]}"
 said "$box.none.said" "a signature that holds no machine" "does not say for which machine it holds"
-machine=$(grep -oE 'machine: [0-9a-f]{40}' "$box/check.log" | cut -d' ' -f2 | head -1)
+machine=$(grep -oE 'machine: [0-9a-f]{40}' "$box/check.log" | cut -d' ' -f2 | head -1) || { cat "$box.none.said" "$box/target/proof/mutantkit/$proof.signed"/*.why "$box/compiled.log"; exit 1; } 2> /dev/null
 git -C "$box" reset -q --hard HEAD~1
 signs "${second[@]}"
 signs "${first[@]}"
 said "$box.0.said" "two signatures" ""
 git -C "$box" reset -q --hard HEAD~2
 cases=1
+jobs=$(getconf _NPROCESSORS_ONLN)
 translator=src/osprey/packages/ir_lean/src/emit.py
 # a_case WHAT REASON: `fault` signs it once and plants something wrong, in a copy of its own beside the others.
 a_case() {
-  cp -R "$box" "$box.$cases"
-  (at=$box.$cases; fault; said "$box.$cases.said" "$1" "$2") &
+  local id=$cases
   cases=$((cases + 1))
-  [ $((cases % $(getconf _NPROCESSORS_ONLN))) != 0 ] || wait
+  cp -R "$box" "$box.$id"
+  while [ "$(jobs -rp | wc -l)" -ge "$jobs" ]; do wait -n || true; done
+  (at=$box.$id; fault; said "$box.$id.said" "$1" "$2") &
 }
 fault() { signs "${first[@]:0:1}" machine "${first[@]:2}"; }; a_case "a break of the machine under the proof and not of the code" "has to apply to the code and to nothing else"
 fault() { signs "${first[@]:0:1}" broken "${first[@]:2}"; }; a_case "a break that does not compile" "gives no C"

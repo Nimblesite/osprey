@@ -12,7 +12,7 @@ then writes:
   <out>/runs/<date>-<cpu>.json — this run alone, with its CPU, OS, versions, Osprey commit
       and settings. Each run adds a file; none replaces another.
   src/toolchain/website/src/_includes/benchmarks-tables.html — the /benchmarks page's
-      tables for every recorded run that can name all of those.
+      tables, one set per machine, from every run that can name all of those.
   src/toolchain/benchmarks/README.md — measured binarytrees figures between generated
       markers, from `results` only.
 """
@@ -28,7 +28,7 @@ from typing import Optional
 
 from merge_results import TIMING, atomic_write, valid_timing
 from page import page_fragment
-from runs import ORDER, Cell, Data, present_langs, read_runs, save_run, tools_of, unlabelled
+from runs import ORDER, Cell, Data, by_machine, present_langs, read_runs, save_run, tools_of, unlabelled
 
 REPO = Path(__file__).resolve().parent.parent.parent.parent
 
@@ -115,6 +115,8 @@ TOOL_COMMANDS: dict[str, list[str]] = {
     "Dart": ["dart", "--version"],
     "Node.js": ["node", "--version"],
     "Codon": ["codon", "--version"],
+    "Blood": ["blood", "-V"],
+    "Rattle": [str(Path(os.environ.get("RATTLE_HOME", "/opt/rattle")) / "cargo-rattle"), "--version"],
     "OCaml": ["ocamlopt", "-version"],
     "GHC": ["ghc", "--numeric-version"],
     "Wasmtime": ["wasmtime", "--version"],
@@ -131,9 +133,9 @@ def output(command: list[str]) -> str:
 
 
 def first_line(command: list[str]) -> str:
-    """The version number in a command's first line, or that whole line."""
+    """The version number in a command's first line, with its pre-release name, or that whole line."""
     line = output(command)
-    version = re.search(r"\d+(?:\.\d+)+", line)
+    version = re.search(r"\d+(?:\.\d+)+(?:-(?:alpha|beta|preview|rc)[.\d]*)?", line)
     return version.group(0) if version else line
 
 
@@ -170,8 +172,15 @@ def this_run(started: str, langs: set[str]) -> dict:
     """The machine, tools and settings behind the figures being published now."""
     cpu, os_name = host()
     settings = {"runs": "BENCH_TIMED", "warmup": "BENCH_WARMED", "load": "BENCH_LOAD", "note": "BENCH_NOTE"}
-    return {"date": started, "cpu": cpu, "os": os_name, "tools": tool_versions(langs),
+    return {"date": started, "cpu": cpu, "os": os_name, "tools": tool_versions(langs), **({"busy": True} if was_busy() else {}),
             **{field: os.environ[name] for field, name in settings.items() if os.environ.get(name)}}
+
+
+def was_busy() -> bool:
+    """Whether other work ran beside this run. BENCH_QUIET=1 waits until none does, else the load average
+    before it began must be under 2. [BENCH-QUIET]"""
+    load = re.match(r"\d+(?:[.,]\d+)?", os.environ.get("BENCH_LOAD", ""))
+    return os.environ.get("BENCH_QUIET") != "1" and load is not None and float(load[0].replace(",", ".")) >= 2
 
 
 def recorded_runs(path: Path, data: Data) -> dict[str, dict]:
@@ -191,7 +200,7 @@ def bake(folder: Path) -> Optional[Path]:
     """Write every recorded run into the website's includes, so /benchmarks needs no exports."""
     path = REPO / "src/toolchain/website/src/_includes/benchmarks-tables.html"
     runs = read_runs(folder)
-    if not runs or not path.parent.exists():
+    if not by_machine(runs) or not path.parent.exists():
         return None
     atomic_write(path, page_fragment(runs))
     return path

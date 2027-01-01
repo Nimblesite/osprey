@@ -38,6 +38,8 @@ export class LspSession {
     this.published = new Map();
     this.ended = false;
     this.lastPublish = Date.now();
+    this.waiters = new Set();
+    this.nextWakeMs = null;
     this.server = spawn(compiler, ['lsp'], { cwd: root, stdio: ['pipe', 'pipe', 'inherit'] });
     let buffer = Buffer.alloc(0);
     this.server.stdout.on('data', (chunk) => { buffer = drain(Buffer.concat([buffer, chunk]), (m) => this.receive(m)); });
@@ -64,6 +66,7 @@ export class LspSession {
       this.ended = true;
     }
     if (message.id !== undefined && message.method !== undefined) this.send({ id: message.id, result: null });
+    for (const wake of this.waiters) wake();
   }
 
   /** Open one file as the editor does when a user clicks it. */
@@ -73,16 +76,33 @@ export class LspSession {
   }
 
   /** Resolve once `done()` holds, or reject when `seconds` pass first. */
-  async until(done, seconds) {
-    const deadline = Date.now() + seconds * 1000;
-    while (!done()) {
-      if (Date.now() > deadline) throw new Error(`osprey lsp did not finish within ${seconds}s (${this.published.size} files published)`);
-      await new Promise((resolve) => setTimeout(resolve, 250));
-    }
+  until(done, seconds) {
+    if (done()) return Promise.resolve();
+    return new Promise((resolve, reject) => {
+      const deadline = Date.now() + seconds * 1000;
+      let timer;
+      const finish = (err) => { clearTimeout(timer); this.waiters.delete(check); err ? reject(err) : resolve(); };
+      const check = () => {
+        this.nextWakeMs = null;
+        if (done()) return finish();
+        const left = deadline - Date.now();
+        if (left <= 0) return finish(new Error(`osprey lsp did not finish within ${seconds}s (${this.published.size} files published)`));
+        clearTimeout(timer);
+        timer = setTimeout(check, Math.min(left, this.nextWakeMs ?? left));
+      };
+      this.waiters.add(check);
+      check();
+    });
   }
 
   /** The sweep reported its end and nothing has been published for `seconds`. */
-  settled(seconds) { return this.ended && Date.now() - this.lastPublish > seconds * 1000; }
+  settled(seconds) {
+    if (!this.ended) return false;
+    const waitMs = seconds * 1000 - (Date.now() - this.lastPublish);
+    if (waitMs <= 0) return true;
+    this.nextWakeMs = waitMs;
+    return false;
+  }
 
   close() { this.server.kill(); }
 }

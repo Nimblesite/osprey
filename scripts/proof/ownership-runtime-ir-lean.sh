@@ -22,12 +22,13 @@ root=$(cd "$(dirname "$0")/../.." && pwd)
 out="$root/target/proof/$gate"
 tools="$root/src/toolchain/benchmarks/proof/tools"
 source "$root/scripts/proof/replay.sh"
+take_part "${OWNERSHIP_RUNTIME_PART:-all}"
 source "$root/scripts/proof/ir-import.sh"
 source "$root/scripts/proof/runtime-ir.sh"
 cc=${2:-${OSPREY_PROOF_CLANG:-cc}}
 mlir_bin=${MLIR_BIN:-$(dirname "$(command -v mlir-translate || echo /opt/homebrew/opt/llvm/bin/mlir-translate)")}
 mkdir -p "$out/emitted" "$out/mutations"
-"$1" "$root/src/osprey/examples/proof/ir_lean" --compile --quiet --no-warnings -o "$out/ir_lean"
+ensure_ir_lean "$1" "$out/ir_lean"
 runtime_ir "$cc" "$out/runtime.ll" "$object"
 functions "$out/runtime.ll" "${shipped[@]}" > "$out/emitted.ll"
 cd "$tools"
@@ -58,7 +59,13 @@ prove_shipped() {
 
 translate "$out/emitted.ll" "$out/emitted"
 grep -m1 "Translated ${#shipped[@]} of ${#shipped[@]}" "$out/emitted/$emitted.lean"
-prove_shipped "$out/emitted"
+# The broken versions are held against the shipped answers; only the proofs part proves and replays the shipped theorems.
+if [[ $part == mutants ]]; then
+  LEAN_PATH="$out/emitted:$lean_path" lean -DwarningAsError=true -o "$out/emitted/${lemmas[0]}.olean" "${lemmas[0]}.lean"
+else
+  prove_shipped "$out/emitted"
+fi
 claims_hold "$breaks"
-replay_claims
+[[ $part == mutants ]] || replay_claims
+[[ $part != proofs ]] || exit 0
 refuse_breaks "$breaks" "$object" "${shipped[@]}"

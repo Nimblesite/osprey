@@ -1,0 +1,34 @@
+// The seed and hash that every list and text case shares, and the sort cases' checksum.
+namespace bench
+
+const MINSTD: i64 = 16807
+const MODULUS: i64 = 2147483647
+const BIG_MOD: i64 = 1000000007
+
+fn r1(x: i64) -> i64 { x * MINSTD % MODULUS }
+
+fn hash_at(s: i64, i: i64) -> i64 { r1(r1(s + i)) }
+
+/// Each value times its rank, folded modulo BIG_MOD.
+fn weigh(xs: [i64]) -> i64 {
+    let total: i64 = 0
+    let rank: i64 = 1
+    for x in xs {
+        total = (total + x * rank) % BIG_MOD
+        rank += 1
+    }
+    total
+}
+
+/// Seed 1, or a random one when the first input line is not 0.
+fn read_seed() -> i64 needs { std.sys.Stdio, std.sys.Random } {
+    try {
+        let text = std.sys.Stdio.read_all_bytes(64)?.to_str()?
+        if text.trim() == "0" || text.trim() == "" { return 1 }
+        let seed: i64 = 0
+        for b in std.sys.Random.bytes(7)? { seed = seed * 256 + b.to_i64() }
+        seed % 2147483646 + 1
+    } catch {
+        _ => 1,
+    }
+}

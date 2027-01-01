@@ -107,12 +107,23 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: node scripts/ci/verify-branch-protection.mjs
 
+  # Builds every other language's benchmark programs and checks their answers, untimed [BENCH-RELEASE].
+  check-benchmarks:
+    name: Benchmark programs
+    needs: changes
+    if: ${{ needs.changes.outputs.benchmarks == 'true' }}
+    uses: ./.github/workflows/benchmarks.yml
+    permissions:
+      contents: read
+
   # The contracts of this pipeline. A job of its own that waits for nothing and that nothing can
   # skip: every other job waits for `changes`, and these tests held each of them up by a minute.
   contracts:
     name: CI contracts
     runs-on: ubuntu-latest
     timeout-minutes: 5
+    env:
+      RUNTIME_PREBUILT: "1"
     steps:
       # The rules about commits and about lists that only shrink read the history, and old debt is measured on its base.
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -144,8 +155,10 @@ jobs:
       - name: Setup Osprey Compiler
         uses: ./.github/actions/setup-osprey-compiler
 
-      - name: Build the check of the code rules
-        run: make _code_rules_tool
+      # [CI-PHASES] Build the Lean-to-C rule generator once in release mode so
+      # downstream jobs with RUNTIME_PREBUILT=1 never re-run `cargo run -p osprey-lean`.
+      - name: Build Lean-to-C runtime rule generator
+        run: cargo build --manifest-path src/toolchain/Cargo.toml --release -p osprey-lean --example c
 
       - name: Upload compiler artifacts
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -155,9 +168,156 @@ jobs:
           # compiler itself resolves them via src/toolchain/compiler/lib.
           path: |
             target/release/osprey
-            target/release/code-rules
+            target/release/examples/c
             src/toolchain/compiler/lib/
             src/toolchain/compiler/bin/*.a
+            src/toolchain/compiler/bin/.runtime-generated.mk
+            src/toolchain/compiler/runtime/*_gen.h
+            src/toolchain/compiler/runtime/arc_count.h
+          retention-days: 7
+          if-no-files-found: error
+          # .runtime-generated.mk, which the proofs' source breaks copy, is a hidden file.
+          include-hidden-files: true
+
+  # [CI-PHASES] The code-rules binary builds beside `build` so the 60+ test jobs
+  # waiting on `osprey-build` do not wait ~2.5m for `check-programs`' linter.
+  build-code-rules:
+    name: Build code-rules checker
+    needs: changes
+    if: ${{ needs.changes.outputs.code == 'true' || needs.changes.outputs.programs == 'true' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Setup Osprey toolchain (no rebuild)
+        uses: ./.github/actions/setup-osprey-compiler
+        with:
+          build: "false"
+      - name: Build the check of the code rules
+        run: make _code_rules_tool
+      - name: Upload code-rules binary
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: code-rules-tool
+          path: target/release/code-rules
+          retention-days: 7
+          if-no-files-found: error
+
+  # [CI-PHASES] Compile the WASI runtime archives and wasm32-direct modules once
+  # beside `build` so every downstream wasm/proof/rust/extension job reuses them.
+  build-wasm-runtime:
+    name: Build WebAssembly runtime archives
+    needs: changes
+    if: ${{ needs.changes.outputs.code == 'true' || needs.changes.outputs.benchmarks == 'true' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 6
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Setup Osprey toolchain (no rebuild)
+        uses: ./.github/actions/setup-osprey-compiler
+        with:
+          build: "false"
+      - name: Install jq and the wasm toolchain
+        run: bash scripts/ci/install-tools.sh wasm
+      - name: Build the wasm runtime archives
+        run: make _runtime_wasm_direct
+      - name: Upload wasm runtime artifacts
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: wasm-runtime
+          path: |
+            src/toolchain/compiler/bin/libosprey_runtime_wasm*.a
+            src/toolchain/compiler/bin/osprey_runtime_wasm*.wasm
+            src/toolchain/compiler/lib/libosprey_runtime_wasm*.a
+            src/toolchain/compiler/lib/osprey_runtime_wasm*.wasm
+          retention-days: 7
+          if-no-files-found: error
+
+  # [CI-PHASES] Compile the instrumented Rust workspace test binaries ONCE beside
+  # `build` so all five `test-rust` shards execute with zero Cargo compilation.
+  build-rust-tests:
+    name: Build instrumented Rust test binaries
+    needs: changes
+    if: ${{ needs.changes.outputs.code == 'true' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Setup Osprey toolchain (no rebuild)
+        uses: ./.github/actions/setup-osprey-compiler
+        with:
+          build: "false"
+          rust: "false"
+      - name: Set up Rust for instrumented test build
+        uses: dtolnay/rust-toolchain@df2a88e9fe4098bad09cb42c3dec7187f15861fc # master
+        with:
+          toolchain: 1.100.1
+          components: llvm-tools-preview
+      - name: Cache instrumented Rust test build
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.cargo/registry/index/
+            ~/.cargo/registry/cache/
+            ~/.cargo/git/db/
+            target/llvm-cov-target
+          key: ${{ runner.os }}-llvm-cov-build-${{ hashFiles('src/toolchain/Cargo.lock', 'src/toolchain/Cargo.toml', '.github/actions/setup-osprey-compiler/action.yml') }}
+          restore-keys: |
+            ${{ runner.os }}-llvm-cov-build-
+            ${{ runner.os }}-llvm-cov-
+      - name: Install cargo-llvm-cov
+        run: bash scripts/ci/install-tools.sh llvm-cov
+      - name: Build instrumented Rust test binaries
+        run: make _build_rust_tests
+      - name: Upload instrumented Rust test binaries
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: rust-tests
+          path: |
+            target/rust-tests.tar
+            target/rust-tests-manifest.tsv
+            target/rust-tests-bins.tsv
+            target/rust-tests-build-scripts.txt
+            target/rust-tests-workspace.txt
+          retention-days: 7
+          if-no-files-found: error
+
+  # [CI-PHASES] Build the shared proof batch checkers (gc, arc, wasm) and ir_lean
+  # translator once so test-proof and MutantKit never recompile them per shard.
+  build-proof-bins:
+    name: Build shared proof checkers and ir_lean
+    needs: [changes, build, build-wasm-runtime]
+    if: ${{ needs.changes.outputs.code == 'true' || needs.changes.outputs.benchmarks == 'true' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 6
+    env:
+      RUNTIME_PREBUILT: "1"
+      WASM_RUNTIME_PREBUILT: "1"
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Install the WebAssembly toolchain
+        run: bash scripts/ci/install-tools.sh compiler wasm
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: osprey-build
+      - &download-wasm-runtime
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: wasm-runtime
+          path: src/toolchain/compiler
+      - name: Restore artifact permissions
+        run: chmod +x target/release/osprey target/release/examples/c
+      - name: Build proof batch checkers and ir_lean
+        run: make _build_proof_bins
+      - name: Upload proof binaries
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: proof-bins
+          path: |
+            target/proof/openai/check-batch.gc
+            target/proof/openai/check-batch.arc
+            target/proof/openai/check-batch.wasm
+            target/proof/ir_lean
           retention-days: 7
           if-no-files-found: error
 
@@ -197,12 +357,14 @@ jobs:
   # read them, so no other suite waits the ~4 minutes they take to bundle and package.
   build-extension:
     name: Build extensions
-    needs: [changes, build]
+    needs: [changes, build, build-wasm-runtime]
     if: ${{ needs.changes.outputs.code == 'true' }}
     runs-on: ubuntu-latest
     timeout-minutes: 14
     env:
       OSPREY_PREBUILT: 1
+      RUNTIME_PREBUILT: "1"
+      WASM_RUNTIME_PREBUILT: "1"
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
@@ -220,8 +382,9 @@ jobs:
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: osprey-build
+      - *download-wasm-runtime
       - name: Restore artifact permissions
-        run: chmod +x target/release/osprey
+        run: chmod +x target/release/osprey target/release/examples/c
 
       - name: Install VS Code extension dependencies
         run: npm ci
@@ -273,6 +436,8 @@ jobs:
     if: ${{ needs.changes.outputs.code == 'true' || needs.changes.outputs.website == 'true' }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
+    env:
+      RUNTIME_PREBUILT: "1"
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -293,6 +458,8 @@ jobs:
     if: ${{ needs.changes.outputs.code == 'true' }}
     runs-on: ubuntu-latest
     timeout-minutes: 15
+    env:
+      RUNTIME_PREBUILT: "1"
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: Setup Osprey toolchain (no rebuild)
@@ -304,7 +471,7 @@ jobs:
         with:
           name: osprey-build
       - name: Restore artifact permissions
-        run: chmod +x target/release/osprey
+        run: chmod +x target/release/osprey target/release/examples/c
       - name: Install jq, SymPy, Graphviz, abcMIDI, python-chess, RDKit and Qiskit
         run: bash scripts/ci/install-tools.sh deezl
       - name: Test every Deezl language
@@ -416,10 +583,12 @@ jobs:
   # Osprey program lowers to LLVM IR, or CI fails.
   check-programs:
     name: "Check: every Osprey program compiles"
-    needs: [changes, build]
+    needs: [changes, build, build-code-rules]
     if: ${{ needs.changes.outputs.code == 'true' || needs.changes.outputs.programs == 'true' }}
     runs-on: ubuntu-latest
     timeout-minutes: 15
+    env:
+      RUNTIME_PREBUILT: "1"
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -432,30 +601,65 @@ jobs:
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: osprey-build
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: code-rules-tool
+          path: target/release
       - name: Restore artifact permissions
-        run: chmod +x target/release/osprey target/release/code-rules
+        run: chmod +x target/release/osprey target/release/examples/c target/release/code-rules
       - name: Every Osprey program compiles
-        run: make _check_programs
+        run: make _check_programs_only
       # [CI-CODE-RULES] No skipped, hollow or deleted test, no code that judges source by its text, no long function.
       - name: The code keeps its rules
         run: make _code-rules
         env:
           OSPREY_PREBUILT: "1"
 
-  # The Rust workspace, run ONCE under llvm-cov, in four shards the coverage job
-  # merges back into one report. There is no separate plain `cargo test` run: an
-  # instrumented run asserts everything an uninstrumented one does, so running
-  # both is pure duplication.
+  # [CI-EDITOR-PARITY] Runs the real `osprey lsp` workspace parity suite beside
+  # check-programs so its [LSP-IDLE-CPU] budget never stalls program compilation checks.
+  test-editor-parity:
+    name: "Tests: editor diagnostic parity (LSP)"
+    needs: [changes, build]
+    if: ${{ needs.changes.outputs.code == 'true' || needs.changes.outputs.programs == 'true' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      RUNTIME_PREBUILT: "1"
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+      - name: Setup Osprey toolchain (no rebuild)
+        uses: ./.github/actions/setup-osprey-compiler
+        with:
+          build: "false"
+          rust: "false"
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: osprey-build
+      - name: Restore artifact permissions
+        run: chmod +x target/release/osprey target/release/examples/c
+      - name: Editor diagnostic parity
+        run: make _check_editor_parity
+
+  # The Rust workspace, compiled ONCE under llvm-cov by `build-rust-tests` and
+  # executed across five shards that the coverage job merges back into one report.
+  # Zero Cargo recompilation happens in any shard.
   test-rust:
     name: "Tests: Rust workspace (${{ matrix.shard }})"
-    needs: [changes, build]
+    needs: [changes, build, build-wasm-runtime, build-rust-tests]
     if: ${{ needs.changes.outputs.code == 'true' }}
     runs-on: ubuntu-latest
-    timeout-minutes: 25
+    timeout-minutes: 15
+    env:
+      RUNTIME_PREBUILT: "1"
+      WASM_RUNTIME_PREBUILT: "1"
+      RUST_PREBUILT: "1"
     strategy:
       fail-fast: false
       matrix:
-        shard: [packages, corpus, suites, rest]
+        shard: [packages, corpus, suites, rest-crates, rest-cli]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
@@ -466,27 +670,16 @@ jobs:
         uses: ./.github/actions/setup-osprey-compiler
         with:
           build: "false"
+          rust: "false"
 
-      # `setup-osprey-compiler` caches `target/` under a key already hit by `build`,
-      # so `target/llvm-cov-target` was never saved across runs and every shard
-      # recompiled the entire instrumented workspace from zero. Keep its own cache
-      # (also seeded on `main` by `cache-main.yml`).
-      - name: Cache instrumented Rust test build
-        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      # llvm-tools-preview exports LCOV. The other two are what rust-toolchain.toml asks for: with one
+      # missing, tests that call rustc in parallel each start rustup's own install, and those collide.
+      - name: Set up rustc and llvm-tools
+        uses: dtolnay/rust-toolchain@df2a88e9fe4098bad09cb42c3dec7187f15861fc # master
         with:
-          path: target/llvm-cov-target
-          key: ${{ runner.os }}-llvm-cov-${{ matrix.shard }}-${{ hashFiles('src/toolchain/Cargo.lock', 'src/toolchain/Cargo.toml', '.github/actions/setup-osprey-compiler/action.yml') }}
-          restore-keys: |
-            ${{ runner.os }}-llvm-cov-${{ matrix.shard }}-
-            ${{ runner.os }}-llvm-cov-
+          toolchain: 1.100.1
+          components: rustfmt, clippy, llvm-tools-preview
 
-      # osprey-cli's wasm end-to-end test self-skips unless wasm-ld, a WASI
-      # sysroot and libosprey_runtime_wasm_arc.a are all present; skipping it drops
-      # osprey-cli under its coverage floor and fails the threshold gate. The
-      # dependency is therefore explicit rather than left to whatever the
-      # runner happens to carry. fiber_lifetime runs its wasm32 cases under
-      # wasmtime, measuring the host's peak [CONCURRENCY-WASM], so the pinned
-      # host is installed and checksummed too.
       - *install-wasi-sdk
       - name: Install pinned Wasmtime
         run: bash scripts/ci/install-tools.sh wasmtime
@@ -494,14 +687,15 @@ jobs:
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: osprey-build
-      - name: Restore artifact permissions
-        run: chmod +x target/release/osprey
-
-      - name: Build the wasm runtime archive
-        run: make _runtime_wasm
-
-      - name: Install cargo-llvm-cov
-        run: bash scripts/ci/install-tools.sh llvm-cov
+      - *download-wasm-runtime
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: rust-tests
+          path: target/
+      - name: Restore artifact permissions and unpack prebuilt Rust test binaries
+        run: |
+          chmod +x target/release/osprey target/release/examples/c
+          tar -xf target/rust-tests.tar
 
       - name: Tests with coverage
         id: rust-tests
@@ -510,7 +704,7 @@ jobs:
       - name: Recover Rust coverage after a test failure
         id: recover-rust-coverage
         if: ${{ failure() && steps.rust-tests.outcome == 'failure' }}
-        run: cargo llvm-cov report --manifest-path src/toolchain/Cargo.toml --profile ci --lcov --output-path target/coverage/lcov.info
+        run: test -s target/coverage/lcov.info
 
       - name: Upload Rust coverage
         if: ${{ !cancelled() && (steps.rust-tests.outcome == 'success' || steps.recover-rust-coverage.outcome == 'success') }}
@@ -538,6 +732,8 @@ jobs:
     if: ${{ needs.changes.outputs.code == 'true' }}
     runs-on: ubuntu-latest
     timeout-minutes: 15
+    env:
+      RUNTIME_PREBUILT: "1"
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: Setup Osprey toolchain (no rebuild)
@@ -549,7 +745,7 @@ jobs:
         with:
           name: osprey-build
       - name: Restore artifact permissions
-        run: chmod +x target/release/osprey
+        run: chmod +x target/release/osprey target/release/examples/c
       - name: Package coverage collection
         run: make _test_packages
       - name: Upload package coverage
@@ -571,6 +767,8 @@ jobs:
     if: ${{ needs.changes.outputs.code == 'true' }}
     runs-on: ubuntu-latest
     timeout-minutes: 15
+    env:
+      RUNTIME_PREBUILT: "1"
     strategy:
       fail-fast: false
       matrix:
@@ -586,7 +784,7 @@ jobs:
         with:
           name: osprey-build
       - name: Restore artifact permissions
-        run: chmod +x target/release/osprey
+        run: chmod +x target/release/osprey target/release/examples/c
       # The package manager's consumer flow locks and fetches a Python plane through uv; without it those
       # tests are replaced by the two that check the refusal, and the canary runs fewer than its floor.
       # Osprey AI's real ollama and openai clients come through it too.
@@ -606,6 +804,8 @@ jobs:
     if: ${{ needs.changes.outputs.code == 'true' }}
     runs-on: ubuntu-latest
     timeout-minutes: 15
+    env:
+      RUNTIME_PREBUILT: "1"
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: Lay Osprey Native (Nimblesite/osprey-native)
@@ -621,7 +821,7 @@ jobs:
         with:
           name: osprey-build
       - name: Restore artifact permissions
-        run: chmod +x target/release/osprey
+        run: chmod +x target/release/osprey target/release/examples/c
       - name: Lay the package manager (Nimblesite/osprey-packages)
         uses: ./.github/actions/downstream
         with:
@@ -635,15 +835,19 @@ jobs:
       - name: In-repo example canaries
         run: make _example_canaries
 
-  # [REPO-SPLIT-CANARY] The Rust tests that build a program of a split repository (#561): Osprey Native's GPUI
-  # probe and signal_flow docs, the package manager's editor as a wasm module and Perception's renderer.
+  # [REPO-SPLIT-CANARY] The Rust tests that build a program of a split repository (#561): Osprey Native's
+  # Microgrid app and signal_flow docs, the package manager's editor as a wasm module and Perception's renderer.
   # The coverage shards skip them by name, because they need those repositories laid over this checkout.
   test-downstream-rust:
     name: "Tests: Rust tests of the split repositories"
-    needs: [changes, build]
+    needs: [changes, build, build-wasm-runtime, build-rust-tests]
     if: ${{ needs.changes.outputs.code == 'true' }}
     runs-on: ubuntu-latest
     timeout-minutes: 15
+    env:
+      RUNTIME_PREBUILT: "1"
+      WASM_RUNTIME_PREBUILT: "1"
+      RUST_PREBUILT: "1"
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: Lay Osprey Native (Nimblesite/osprey-native)
@@ -654,11 +858,17 @@ jobs:
         uses: ./.github/actions/setup-osprey-compiler
         with:
           build: "false"
+          rust: "false"
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: osprey-build
+      - *download-wasm-runtime
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: rust-tests
+          path: target/
       - name: Restore artifact permissions
-        run: chmod +x target/release/osprey
+        run: chmod +x target/release/osprey target/release/examples/c && tar -xf target/rust-tests.tar && rm -f target/rust-tests.tar
       - name: Lay the package manager (Nimblesite/osprey-packages)
         uses: ./.github/actions/downstream
         with:
@@ -697,6 +907,8 @@ jobs:
     if: ${{ needs.changes.outputs.code == 'true' }}
     runs-on: ubuntu-latest
     timeout-minutes: 8
+    env:
+      RUNTIME_PREBUILT: "1"
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - &setup-osprey-no-rebuild
@@ -709,7 +921,7 @@ jobs:
         with:
           name: osprey-build
       - name: Restore artifact permissions
-        run: chmod +x target/release/osprey
+        run: chmod +x target/release/osprey target/release/examples/c
       - name: Corpus and goldens (GC)
         run: make _conformance-gc
 
@@ -719,6 +931,8 @@ jobs:
     if: ${{ needs.changes.outputs.code == 'true' }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
+    env:
+      RUNTIME_PREBUILT: "1"
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: Setup Osprey toolchain (no rebuild)
@@ -729,7 +943,7 @@ jobs:
         with:
           name: osprey-build
       - name: Restore artifact permissions
-        run: chmod +x target/release/osprey
+        run: chmod +x target/release/osprey target/release/examples/c
       # valgrind pins libc6-dbg to the runner's exact libc, so a fresh install pulls ~35 MB; a slow
       # Ubuntu mirror (50 kB/s on 2026-12-09) then outlasted the job's timeout. Keep the packages.
       - name: Cache valgrind packages
@@ -756,6 +970,8 @@ jobs:
     if: ${{ needs.changes.outputs.code == 'true' }}
     runs-on: ubuntu-latest
     timeout-minutes: 8
+    env:
+      RUNTIME_PREBUILT: "1"
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: Setup Osprey toolchain (no rebuild)
@@ -767,7 +983,7 @@ jobs:
         with:
           name: osprey-build
       - name: Restore artifact permissions
-        run: chmod +x target/release/osprey
+        run: chmod +x target/release/osprey target/release/examples/c
       - name: Check ownership acceptance only grows
         if: matrix.memory == 'ownership'
         env:
@@ -801,7 +1017,7 @@ jobs:
   # under src/toolchain/benchmarks/proof still runs every proof gate.
   test-proof:
     name: "Tests: proof kernel and ${{ matrix.part }}"
-    needs: [changes, build]
+    needs: [changes, build, build-wasm-runtime, build-proof-bins]
     if: ${{ needs.changes.outputs.code == 'true' || needs.changes.outputs.benchmarks == 'true' }}
     runs-on: ubuntu-latest
     # A cold run installs a 2.3 GB toolchain and builds lean4export and
@@ -810,38 +1026,59 @@ jobs:
     # weighed by measured replay time, each under 15 minutes on a hosted
     # runner [CI-PHASES]; a hang stops at the cap.
     timeout-minutes: 50
+    env:
+      RUNTIME_PREBUILT: "1"
+      WASM_RUNTIME_PREBUILT: "1"
+      PROOF_BATCH_PREBUILT: "1"
+      IR_LEAN_BIN: ${{ github.workspace }}/target/proof/ir_lean
     strategy:
       fail-fast: false
       matrix:
         include:
           - part: Lean speed gate
           - part: math proofs
-          - part: rules of the C runtime
+          - part: generated code agrees with Lean
+          - part: rules of the C runtime (lists and channels)
+          - part: rules of the C runtime (processes, hosts, deadlines, GPU)
           - part: error model and tic-tac-toe
-          - part: emitted IR (ARC, fiber holders, try-finally)
-            gates: _test_gate_arc-ir-lean _test_gate_fiber-ir-lean _test_gate_try-finally-ir-lean
+          - part: emitted IR (ARC)
+            gates: _test_gate_arc-ir-lean
+          - part: emitted IR (fiber holders, try-finally)
+            gates: _test_gate_fiber-ir-lean _test_gate_try-finally-ir-lean
           - part: emitted IR (safety)
             gates: _test_gate_safety-ir-lean
-          - part: emitted IR (ownership and its runtime)
-            gates: _test_gate_ir-lean _test_gate_ownership-runtime-ir-lean
+          - part: emitted IR (ownership)
+            gates: _test_gate_ir-lean
+          - part: emitted IR (ownership runtime)
+            gates: _test_gate_ownership-runtime-ir-lean
+          - part: emitted IR (broken versions of ownership runtime)
+            gates: _test_mutants_ownership-runtime-ir-lean
           - part: emitted IR (ARC codegen, broken versions of ownership)
             gates: _test_gate_arc-codegen-ir-lean _test_mutants_ir-lean
           - part: emitted IR (bounds), effect functions
             gates: _test_gate_bounds-phi-ir-lean _test_gate_bounded-intervals-ir-lean _test_gate_effect-function
-          - part: emitted IR (deadlines and process rules)
-            gates: _test_gate_deadline-ir-lean _test_runtime_ir _test_gate_process-rules-ir-lean _test_gate_host-rules-ir-lean _test_gate_ffi-rules-ir-lean _test_gate_list-trie-rules-ir-lean _test_gate_list-flat-rules-ir-lean
-          - part: emitted IR (deadlines on Linux)
+          - part: emitted IR (deadlines, broken versions of tail calls)
+            gates: _test_gate_deadline-ir-lean _test_runtime_ir _test_mutants_tco-inline-ir-lean
+          - part: emitted IR (process, host, FFI, list rules)
+            gates: _test_gate_process-rules-ir-lean _test_gate_host-rules-ir-lean _test_gate_ffi-rules-ir-lean _test_gate_list-trie-rules-ir-lean _test_gate_list-flat-rules-ir-lean
+          - part: emitted IR (deadlines on Linux, native)
             gates: _test_gate_deadline-linux-ir-lean
+            backends: gc arc
+          - part: emitted IR (deadlines on Linux, wasm and mutants)
+            gates: _test_gate_deadline-linux-ir-lean _test_mutants_deadline-linux-ir-lean
+            backends: wasm
           - part: emitted IR (deadlines on Windows)
             gates: _test_gate_deadline-windows-ir-lean
           - part: emitted IR (tail calls and inline lambdas, broken versions of ARC codegen)
             gates: _test_gate_tco-inline-ir-lean _test_mutants_arc-codegen-ir-lean
           - part: emitted IR (loop record split)
             gates: _test_gate_loop-records-ir-lean
-          - part: emitted IR (list fusion, short-circuit, any inside a value, equal results, operators)
-            gates: _test_gate_list-fusion-ir-lean _test_gate_short-circuit-ir-lean _test_gate_any-inside-ir-lean _test_gate_result-equality-ir-lean _test_gate_operators-ir-lean _test_gate_operators-wasm-ir-lean _test_gate_flag-constants-ir-lean _test_gate_flag-constants-wasm-ir-lean _test_gate_flag-pairs-ir-lean _test_gate_flag-pairs-wasm-ir-lean
-          - part: emitted IR (the rules of LLVM and the runtime, broken versions of tail calls)
-            gates: _test_gate_llvm-table _test_gate_runtime-table _test_mutants_tco-inline-ir-lean
+          - part: emitted IR (list fusion, short-circuit, any inside a value, equal results)
+            gates: _test_gate_list-fusion-ir-lean _test_gate_short-circuit-ir-lean _test_gate_any-inside-ir-lean _test_gate_result-equality-ir-lean
+          - part: emitted IR (operators and flags)
+            gates: _test_gate_operators-ir-lean _test_gate_operators-wasm-ir-lean _test_gate_flag-constants-ir-lean _test_gate_flag-constants-wasm-ir-lean _test_gate_flag-pairs-ir-lean _test_gate_flag-pairs-wasm-ir-lean
+          - part: emitted IR (the rules of LLVM and the runtime)
+            gates: _test_gate_llvm-table _test_gate_runtime-table
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
@@ -862,8 +1099,14 @@ jobs:
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: osprey-build
+      - *download-wasm-runtime
+      - &download-proof-bins
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: proof-bins
+          path: target/proof
       - name: Restore artifact permissions
-        run: chmod +x target/release/osprey target/release/code-rules
+        run: chmod +x target/release/osprey target/release/examples/c target/proof/openai/check-batch.gc target/proof/openai/check-batch.arc target/proof/ir_lean
 
       - name: Build the wasm runtime archive
         run: make _runtime_wasm
@@ -874,19 +1117,20 @@ jobs:
       - name: Install Lean (elan, pinned toolchain)
         run: bash scripts/ci/install-tools.sh lean
 
-      # The Lean side of m1_export: lean4export and lean4checker, built from
-      # source at the revs src/toolchain/benchmarks/proof/tools/lake-manifest.json pins. The
-      # build tree is restored by key and saved right after it is built, even
-      # when a later step fails, so one cold build is never paid twice.
+      # The Lean side of m1_export: lean4export, lean4checker and the shared
+      # emitted-IR libraries (OwnershipLedger, LlvmSubset, TrackedHeap), built
+      # once and cached so every proof shard skips ~100s of redundant Lake builds.
       - name: Restore the Lean proof tools
         id: proof-tools
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: src/toolchain/benchmarks/proof/tools/.lake
-          key: proof-tools-${{ runner.os }}-${{ hashFiles('src/toolchain/benchmarks/proof/tools/lake-manifest.json', 'src/toolchain/benchmarks/proof/tools/lean-toolchain', 'src/toolchain/benchmarks/proof/tools/lakefile.toml') }}
+          key: proof-tools-${{ runner.os }}-${{ hashFiles('src/toolchain/benchmarks/proof/tools/lake-manifest.json', 'src/toolchain/benchmarks/proof/tools/lean-toolchain', 'src/toolchain/benchmarks/proof/tools/lakefile.toml', 'src/toolchain/benchmarks/proof/tools/OwnershipLedger.lean', 'src/toolchain/benchmarks/proof/tools/LlvmSubset.lean', 'src/toolchain/benchmarks/proof/tools/LlvmSubset/**/*.lean', 'src/toolchain/benchmarks/proof/tools/TrackedHeap.lean', 'src/toolchain/benchmarks/proof/tools/TrackedHeap/**/*.lean') }}
+          restore-keys: proof-tools-${{ runner.os }}-
 
       - name: Build the Lean proof tools
-        run: cd src/toolchain/benchmarks/proof/tools && lake build lean4export lean4checker IdImp
+        if: ${{ steps.proof-tools.outputs.cache-hit != 'true' }}
+        run: cd src/toolchain/benchmarks/proof/tools && lake build lean4export lean4checker IdImp OwnershipLedger LlvmSubset TrackedHeap
 
       - name: Save the Lean proof tools
         if: ${{ always() && steps.proof-tools.outputs.cache-hit != 'true' }}
@@ -935,15 +1179,19 @@ jobs:
         if: ${{ matrix.part == 'math proofs' }}
         run: make _test_dependent_in_lean
 
-      # The rules of the C runtime are two thirds of that work, so they have a part of their own [CI-PHASES].
-      - name: Lean checks the proofs of the C runtime's rules
-        if: ${{ matrix.part == 'rules of the C runtime' }}
-        run: make -j3 -Otarget _test_list_rules_proofs _test_process_rules_proofs _test_process_table_proofs _test_host_rules_proofs _test_deadline_rules_proofs _test_wait_rules_proofs _test_channel_rules_proofs _test_gpu_fault_rules_proofs _test_arc_count_proofs
+      # The rules of the C runtime split into two balanced halves so each stays well under 15 minutes [CI-PHASES].
+      - name: Lean checks the proofs of the C runtime's rules (lists and channels)
+        if: ${{ matrix.part == 'rules of the C runtime (lists and channels)' }}
+        run: make -j3 -Otarget _test_list_rules_proofs _test_channel_rules_proofs _test_arc_count_proofs
+
+      - name: Lean checks the proofs of the C runtime's rules (processes, hosts, deadlines, GPU)
+        if: ${{ matrix.part == 'rules of the C runtime (processes, hosts, deadlines, GPU)' }}
+        run: make -j3 -Otarget _test_process_rules_proofs _test_process_table_proofs _test_host_rules_proofs _test_deadline_rules_proofs _test_wait_rules_proofs _test_gpu_fault_rules_proofs
 
       # [MATH-CODE-RUST-AGREES] [MATH-CODE-TREE-AGREES] [MATH-CODE-LLVM] The generator is not proved: Lean and the
       # generated Rust and IR answer the same on every compared input, and a planted change is caught.
       - name: Generated Rust and LLVM IR agree with Lean
-        if: ${{ matrix.part == 'math proofs' }}
+        if: ${{ matrix.part == 'generated code agrees with Lean' }}
         run: make _test_rust_agrees_with_lean _test_c_agrees_with_lean _test_trees_agree_with_lean _test_llvm_agrees_with_lean _test_compare_lines
 
       # [PROOF-KERNEL-NAMES] [PROOF-KERNEL-ATTACK] A kernel that goes by a name can be
@@ -981,6 +1229,8 @@ jobs:
 
       - name: Verify emitted LLVM IR via ir_lean (ownership, ARC, safety, bounds)
         if: ${{ matrix.gates }}
+        env:
+          PROOF_BACKENDS: ${{ matrix.backends }}
         run: make ${{ matrix.gates }}
 
   # [PROOF-GUARD-TESTED] A test may answer for shipped code only while breaking that code makes the
@@ -991,6 +1241,8 @@ jobs:
     if: ${{ needs.changes.outputs.code == 'true' }}
     runs-on: ubuntu-latest
     timeout-minutes: 15
+    env:
+      RUNTIME_PREBUILT: "1"
     strategy:
       fail-fast: false
       matrix:
@@ -1025,7 +1277,7 @@ jobs:
         with:
           name: osprey-build
       - name: Restore artifact permissions
-        run: chmod +x target/release/osprey
+        run: chmod +x target/release/osprey target/release/examples/c
 
       - name: Break the shipped code and see its tests fail
         run: ${{ matrix.breaks }}
@@ -1048,6 +1300,8 @@ jobs:
     if: ${{ needs.changes.outputs.code == 'true' }}
     runs-on: ubuntu-latest
     timeout-minutes: 6
+    env:
+      RUNTIME_PREBUILT: "1"
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
@@ -1061,7 +1315,7 @@ jobs:
         with:
           name: osprey-build
       - name: Restore artifact permissions
-        run: chmod +x target/release/osprey
+        run: chmod +x target/release/osprey target/release/examples/c
 
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
@@ -1110,10 +1364,13 @@ jobs:
   # notice. From scratch on every run, no result kept from another one. The parts share the files evenly, and none is left out.
   test-proof-mutantkit:
     name: "Tests: MutantKit on every proof (${{ matrix.part }})"
-    needs: [changes, build, build-mutantkit]
+    needs: [changes, build, build-mutantkit, build-proof-bins]
     if: ${{ needs.changes.outputs.code == 'true' || needs.changes.outputs.benchmarks == 'true' }}
     runs-on: ubuntu-latest
     timeout-minutes: 15
+    env:
+      RUNTIME_PREBUILT: "1"
+      IR_LEAN_BIN: ${{ github.workspace }}/target/proof/ir_lean
     strategy:
       fail-fast: false
       matrix:
@@ -1130,12 +1387,13 @@ jobs:
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: osprey-build
+      - *download-proof-bins
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: mutantkit
           path: target/proof
       - name: Restore artifact permissions
-        run: chmod +x target/release/osprey && tar -C target/proof -xzf target/proof/kit.tar.gz
+        run: chmod +x target/release/osprey target/release/examples/c target/proof/ir_lean && tar -C target/proof -xzf target/proof/kit.tar.gz
       - name: Break the code under this part's proofs
         run: make _mutantkit PART=${{ matrix.part }}
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -1155,6 +1413,8 @@ jobs:
     if: ${{ !cancelled() && (needs.changes.outputs.code == 'true' || needs.changes.outputs.benchmarks == 'true') }}
     runs-on: ubuntu-latest
     timeout-minutes: 15
+    env:
+      RUNTIME_PREBUILT: "1"
     strategy:
       fail-fast: false
       matrix:
@@ -1197,13 +1457,16 @@ jobs:
   # It is slow because it is real; it is not sampled and it is not split.
   test-extension:
     name: "Tests: VS Code extension (coverage)"
-    needs: [changes, build, build-extension]
+    needs: [changes, build, build-wasm-runtime, build-extension]
     if: ${{ needs.changes.outputs.code == 'true' }}
     runs-on: ubuntu-latest
     # It drives a real VS Code and spawns lldb-dap per debug-adapter case, which
     # is minutes slower on a runner than locally. 20 leaves headroom over its 12
     # without hiding a hang.
     timeout-minutes: 15
+    env:
+      RUNTIME_PREBUILT: "1"
+      WASM_RUNTIME_PREBUILT: "1"
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       # `pretest` compiles the extension, which copies its icon from this
@@ -1248,6 +1511,8 @@ jobs:
       - name: Install the wasm toolchain
         run: bash scripts/ci/install-tools.sh wasm
 
+      - *download-wasm-runtime
+
       - name: Build the wasm runtime archive
         run: make _runtime_wasm
 
@@ -1281,7 +1546,9 @@ jobs:
           mkdir -p src/toolchain/vscode-extension/bin
           cp -R "$bundle_dir/extension/bin/." src/toolchain/vscode-extension/bin/
       - name: Restore artifact permissions
-        run: chmod +x target/release/osprey src/toolchain/vscode-extension/bin/linux-x64/osprey
+        run: |
+          chmod +x target/release/examples/c
+          chmod +x target/release/osprey src/toolchain/vscode-extension/bin/linux-x64/osprey
 
       - name: Extension suite with V8 coverage
         run: xvfb-run -a make _test_vscode_extension
@@ -1325,10 +1592,13 @@ jobs:
   # drift, so the covered count lives in exactly one place. [WASM-TARGET]
   test-wasm:
     name: "Tests: WebAssembly target (wasm32-wasip1)"
-    needs: [changes, build]
+    needs: [changes, build, build-wasm-runtime]
     if: ${{ needs.changes.outputs.code == 'true' }}
     runs-on: ubuntu-latest
     timeout-minutes: 6
+    env:
+      RUNTIME_PREBUILT: "1"
+      WASM_RUNTIME_PREBUILT: "1"
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
@@ -1343,9 +1613,10 @@ jobs:
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: osprey-build
+      - *download-wasm-runtime
       - &restore-osprey-permissions
         name: Restore artifact permissions
-        run: chmod +x target/release/osprey
+        run: chmod +x target/release/osprey target/release/examples/c
 
       - &build-wasm-runtime
         name: Build the wasm runtime archive
@@ -1382,10 +1653,13 @@ jobs:
   # beside test-wasm so each half fits its timeout. [DOC-DOCTEST-HARNESS]
   test-wasm-doctests:
     name: "Tests: WebAssembly documentation examples (wasm32-wasip1, ${{ matrix.shard }}/5)"
-    needs: [changes, build]
+    needs: [changes, build, build-wasm-runtime]
     if: ${{ needs.changes.outputs.code == 'true' }}
     runs-on: ubuntu-latest
     timeout-minutes: 6
+    env:
+      RUNTIME_PREBUILT: "1"
+      WASM_RUNTIME_PREBUILT: "1"
     strategy:
       fail-fast: false
       matrix:
@@ -1397,6 +1671,7 @@ jobs:
           node-version: ${{ env.NODE_VERSION }}
       - *install-wasm-toolchain
       - *download-osprey-build
+      - *download-wasm-runtime
       - *restore-osprey-permissions
       - *build-wasm-runtime
       - name: WebAssembly documentation examples
@@ -1417,6 +1692,8 @@ jobs:
     if: ${{ needs.changes.outputs.code == 'true' }}
     runs-on: ubuntu-latest
     timeout-minutes: 8
+    env:
+      RUNTIME_PREBUILT: "1"
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - *setup-osprey-no-rebuild
@@ -1505,6 +1782,7 @@ jobs:
         working-directory: ./src/toolchain/website
         env:
           WEBSITE_PREBUILT_COMPILER: ${{ needs.build.result == 'success' && '1' || '' }}
+          RUNTIME_PREBUILT: ${{ needs.build.result == 'success' && '1' || '' }}
           FLOSPREY_WEBSITE_ROOT: ${{ github.workspace }}/target/ci-inputs/flosprey
           # The releases page reads the GitHub API; unauthenticated runners hit its rate limit.
           GITHUB_TOKEN: ${{ github.token }}
@@ -1538,6 +1816,8 @@ jobs:
     if: ${{ needs.changes.outputs.code == 'true' }}
     runs-on: ubuntu-latest
     timeout-minutes: 15
+    env:
+      RUNTIME_PREBUILT: "1"
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
@@ -1554,7 +1834,7 @@ jobs:
         with:
           name: osprey-build
       - name: Restore artifact permissions
-        run: chmod +x target/release/osprey
+        run: chmod +x target/release/osprey target/release/examples/c
 
       # glibc's allocator internals need build-id symbols for the offline
       # symbolization assertion [PROF-SYMBOLIZE-OFFLINE].
@@ -1723,6 +2003,8 @@ jobs:
     if: ${{ needs.changes.outputs.code == 'true' }}
     runs-on: ubuntu-latest
     timeout-minutes: 45
+    env:
+      RUNTIME_PREBUILT: "1"
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -1742,7 +2024,7 @@ jobs:
         with:
           name: osprey-build
       - name: Restore artifact permissions
-        run: chmod +x target/release/osprey
+        run: chmod +x target/release/osprey target/release/examples/c
       - name: FerroUI's C library at the pinned revision
         uses: ./.github/actions/ferroui-capi
       - name: "@osprey/ferroui suite"
@@ -1803,6 +2085,8 @@ jobs:
     if: ${{ always() && needs.changes.outputs.code == 'true' }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
+    env:
+      RUNTIME_PREBUILT: "1"
     steps:
       - name: Require successful coverage producers
         env:
@@ -1823,7 +2107,7 @@ jobs:
         id: merge-rust
         if: ${{ !cancelled() && steps.download-rust.outcome == 'success' }}
         run: |
-          python3 scripts/ci/merge_lcov.py target/coverage/rust/{coverage-rust-packages,coverage-rust-corpus,coverage-rust-suites,coverage-rust-rest}/lcov.info > target/coverage/lcov.info.tmp
+          python3 scripts/ci/merge_lcov.py target/coverage/rust/{coverage-rust-packages,coverage-rust-corpus,coverage-rust-suites,coverage-rust-rest-crates,coverage-rust-rest-cli}/lcov.info > target/coverage/lcov.info.tmp
           mv target/coverage/lcov.info.tmp target/coverage/lcov.info
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         id: extension-report
@@ -1908,7 +2192,12 @@ jobs:
     if: ${{ always() }}
     needs:
       - changes
+      - check-benchmarks
       - build
+      - build-code-rules
+      - build-wasm-runtime
+      - build-rust-tests
+      - build-proof-bins
       - build-c-runtime-tests
       - build-extension
       - build-macos
@@ -1916,6 +2205,7 @@ jobs:
       - test-deezl
       - analyse
       - check-programs
+      - test-editor-parity
       - test-rust
       - test-packages
       - test-split-canaries

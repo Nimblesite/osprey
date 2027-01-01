@@ -98,6 +98,8 @@ The runner shows only that Lean accepts it. MutantKit asks, from the compiled mo
 
 Every gate's `lean` (`scripts/proof/asked/`, a link to `proof-guard.sh`) parses each file first and refuses what [`Compiles.lean`](../../../scripts/proof/proof-guard/Compiles.lean) lists: code run on the spot, attributes and commands off its plain list (a new plain one needs its reason in the commit), computing macros, non-literal tactic settings, instances off its class list, `axiom`, `class`, own tactics outside a [lemma file](#the-library-under-the-proofs-proof-guard-lemmas), unparseable files. Not asked: a `tool`, a `fixture` in `scripts/proof/`, `target/`, a hand-started `lean`.
 
+The guard works on the pinned Lean and on newer ones; its test runs on both. Since 4.34, Lean imports parsers only if the imported modules' initializers may run, so there the guard lets them, in its own process: each imported file was asked first, and may hold no `initialize`.
+
 ### Lean behind walls [PROOF-GUARD-CONTAINED]
 
 Gates compile behind [`contain.c`](../../../scripts/proof/asked/contain.c): one new folder to write in, allowed system calls only, no process, socket, signal or trace, nothing left but the module. No walls → nothing compiles. `lean --run` tools have none. macOS walls are untested: count only Linux.

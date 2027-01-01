@@ -266,5 +266,16 @@ printf '%s\n' 'import Shipped' 'syntax "halve" : tactic' 'macro_rules | `(tactic
 for refused in Tactics.lean '--library LibraryFakes.lean' '--library While.lean'; do cases=$((cases + 1)); if lean --run "$guard/Compiles.lean" $refused > out 2>&1; then bad "$refused passed"; fi
 done
 cases=$((cases + 1)); grep -qF 'While.lean:3: nothing here knows whether `macro_rules` runs code' out || { bad "no reason for macro_rules"; cat out; }
+# The guard also runs on the newest Lean, where it still refuses a file that runs code and compares a module with its file.
+newest=leanprover/lean4:v4.37.1
+printf '%s\n' 'import Lean' 'theorem one : 1 + 0 = 1 := by simp' > New.lean
+printf '%s\n' 'import Lean' "run_cmd $plants" 'theorem one : 1 + 0 = 1 := by simp' > Runs.lean
+printf '%s\n' 'import Lean' 'theorem one : 1 + 0 = 2 - 1 := by simp' > Other.lean
+rm -f "$PLANTED"
+cases=$((cases + 1)); lean "+$newest" --run "$guard/Compiles.lean" New.lean > out 2>&1 || { bad "the newest Lean refuses an honest file"; cat out; }
+cases=$((cases + 1)); if lean "+$newest" --run "$guard/Compiles.lean" Runs.lean > out 2>&1; then bad "the newest Lean passes run_cmd"; fi
+cases=$((cases + 1)); { grep -qF 'Runs.lean:2: `run_cmd` runs code of the file' out && [ ! -e "$PLANTED" ]; } || { bad "no reason for run_cmd on the newest Lean"; cat out; }
+cases=$((cases + 1)); { lean "+$newest" -o New.olean New.lean && lean "+$newest" --run "$guard/Stated.lean" New.lean New.olean; } > out 2>&1 || { bad "the newest Lean refuses an honest module"; cat out; }
+cases=$((cases + 1)); if cp New.olean Other.olean && lean "+$newest" --run "$guard/Stated.lean" Other.lean Other.olean > out 2>&1; then bad "the newest Lean passes another file's module"; fi
 echo "audit.test: $cases cases, $failed failed"
 [ "$failed" -eq 0 ]

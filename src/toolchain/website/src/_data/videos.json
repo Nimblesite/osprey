@@ -589,6 +589,27 @@
       "security",
       "macOS"
     ],
-    "durationSeconds": 58.752000
+    "durationSeconds": 58.752
+  },
+  "first-app": {
+    "name": "Build your first Osprey app: find your subscriptions",
+    "description": "Build a small app in VS Code that reads a bank statement, finds every subscription in it and adds up what they cost each month and each year.",
+    "kind": "tutorial",
+    "content": "/assets/videos/osprey-first-app.mp4",
+    "poster": "/assets/videos/osprey-first-app-poster.jpg",
+    "posterAlt": "Which subscriptions are you paying for? Build your first Osprey app",
+    "captions": "/assets/videos/osprey-first-app.en.vtt",
+    "chapters": "/assets/videos/osprey-first-app.chapters.vtt",
+    "width": 1920,
+    "height": 1080,
+    "uploadDate": "2027-01-01T17:20:00+11:00",
+    "tags": [
+      "Osprey",
+      "tutorial",
+      "VS Code",
+      "first app",
+      "subscriptions"
+    ],
+    "durationSeconds": 241.822
   }
 }

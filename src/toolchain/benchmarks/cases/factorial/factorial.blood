@@ -1,0 +1,16 @@
+// Product 1*2*...*N modulo 1000000007.
+namespace bench
+
+const P: i64 = 1000000007
+
+fn total() -> i64 {
+    let acc: i64 = 1
+    for i in 1i64..10000001 {
+        acc = acc * i % P
+    }
+    acc
+}
+
+pub fn main() needs { std.sys.Stdio } fails { std.sys.IoError } {
+    std.sys.Stdio.write_out("${total()}\n")?
+}

@@ -1,0 +1,26 @@
+// Count coprime pairs in a 2000 by 2000 grid: nested iteration and gcd.
+namespace bench
+
+const N: i64 = 2000
+
+fn gcd(a: i64, b: i64) -> i64 {
+    if b == 0 { a } else { gcd(b, a % b) }
+}
+
+fn total() -> i64 {
+    let acc: i64 = 0
+    let i = N
+    while i > 0 {
+        let j = N
+        while j > 0 {
+            if gcd(i, j) == 1 { acc += 1 }
+            j -= 1
+        }
+        i -= 1
+    }
+    acc
+}
+
+pub fn main() needs { std.sys.Stdio } fails { std.sys.IoError } {
+    std.sys.Stdio.write_out("${total()}\n")?
+}

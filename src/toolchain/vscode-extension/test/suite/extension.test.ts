@@ -1541,7 +1541,7 @@ suite("Osprey Language Features Tests", () => {
       "", //                                                                 1
       'test("name with # SKIP inside it", fn() => expect(1, 1))', //          2
       'test("quoted \\"why\\" case", fn() => Skip("reason with \\"quotes\\""))', // 3
-      'test("café 🦅 unicode", fn() => Skip("héllo 🦅 wörld"))', //           4
+      'test("café 🐟 unicode", fn() => Skip("héllo 🐟 wörld"))', //           4
       'test("duplicate", fn() => Skip("first"))', //                          5
       'test("duplicate", fn() => Skip("second"))', //                         6
       "", //                                                                 7
@@ -1574,12 +1574,12 @@ suite("Osprey Language Features Tests", () => {
     assertSkipWarningShape(unicode, 4, "unicode case");
     assertIncludes(
       unicode.message,
-      ["héllo 🦅 wörld"],
+      ["héllo 🐟 wörld"],
       `unicode reason survives: ${unicode.message}`,
     );
     assertIncludes(
       unicode.message,
-      ["café 🦅 unicode"],
+      ["café 🐟 unicode"],
       "unicode test name survives",
     );
     const unicodeLine = doc.lineAt(4).text;

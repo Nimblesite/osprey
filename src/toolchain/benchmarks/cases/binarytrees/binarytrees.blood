@@ -1,0 +1,34 @@
+// Build and check 1200 trees of depth 13: allocation and memory stress.
+namespace bench
+
+enum Tree {
+    Leaf,
+    Node { left: Box<Tree>, right: Box<Tree> },
+}
+
+fn make(d: i64) -> Tree {
+    if d == 0 {
+        Tree.Node { left: Box.new(Tree.Leaf), right: Box.new(Tree.Leaf) }
+    } else {
+        Tree.Node { left: Box.new(make(d - 1)), right: Box.new(make(d - 1)) }
+    }
+}
+
+fn check(t: Tree) -> i64 {
+    match t {
+        .Leaf => 0,
+        .Node { left, right } => 1 + check(left.view()) + check(right.view()),
+    }
+}
+
+fn total() -> i64 {
+    let acc: i64 = 0
+    for _ in 0..1200 {
+        acc += check(make(13))
+    }
+    acc
+}
+
+pub fn main() needs { std.sys.Stdio } fails { std.sys.IoError } {
+    std.sys.Stdio.write_out("${total()}\n")?
+}

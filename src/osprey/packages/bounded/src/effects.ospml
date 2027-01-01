@@ -67,7 +67,7 @@ module Effects
         Narrow::walkMatch (scope, node, found, \(s, child, acc) => walk (watch, s, child, acc), \(s, parts, acc) => inside (watch, s, parts, acc), Intervals::at)
 
     inside (watch, scope, parts, found) =
-        foldList (parts, found, \(seen, part) => foldList (part.nodes, seen, \(gathered, child) => walk (watch, scope, child, gathered)))
+        Tree::foldNodes (parts, found, \(gathered, child) => walk (watch, scope, child, gathered))
 
     entered (watch, scope, node) =
         Scopes::functionScope (scope, Sites::owner (watch.definitions, node, Sites::outside ()))
@@ -103,7 +103,7 @@ module Effects
         message = "handler for `" + Tree::word (node, "effect") + "` cannot be checked: the effect is guarded by the module that declares it, and its contract is only known there")]
 
     handled (watch, scope, node, found) =
-        foldList (node.parts, found, \(seen, part) => foldList (part.nodes, seen, \(gathered, child) => armOrCode (watch, scope, node, part.label, child, gathered)))
+        Tree::foldParts (node.parts, found, \(gathered, label, child) => armOrCode (watch, scope, node, label, child, gathered))
 
     armOrCode (watch, scope, node, label, child, found) = match label == "arms"
         true => answered (watch, scope, Tree::word (node, "effect"), child, found)
@@ -132,10 +132,10 @@ module Effects
     checkResumes (contract, bound, scope, arm, node, found) = match node.kind
         "Resume" => listConcat (found, within (bound, resumedWith (scope, node), arm, "the value `" + named contract + "` is resumed with"))
         "Handler" => resumeParts (contract, bound, scope, arm, beyondArms node, found)
-        "Lambda" => foldList (Tree::parts (node, "body"), found, \(seen, part) => foldList (part.nodes, seen, \(acc, child) => checkResumes (contract, bound, Scopes::lambdaScope (scope, node), arm, child, acc)))
+        "Lambda" => resumeParts (contract, bound, Scopes::lambdaScope (scope, node), arm, Tree::parts (node, "body"), found)
         "Block" => checkBlockResumes (contract, bound, scope, arm, node, found)
         "Match" => checkMatchResumes (contract, bound, scope, arm, node, found)
-        _ => foldList (node.parts, found, \(seen, part) => foldList (part.nodes, seen, \(acc, child) => checkResumes (contract, bound, scope, arm, child, acc)))
+        _ => resumeParts (contract, bound, scope, arm, node.parts, found)
 
     checkBlockResumes (contract, bound, scope, arm, node, found) =
         Scopes::walkBlock (scope, node, found, \(s, stmt, acc) => checkResumes (contract, bound, s, arm, stmt, acc), \(s, parts, acc) => resumeParts (contract, bound, s, arm, parts, acc), Intervals::at)
@@ -144,7 +144,7 @@ module Effects
         Narrow::walkMatch (scope, node, found, \(s, child, acc) => checkResumes (contract, bound, s, arm, child, acc), \(s, parts, acc) => resumeParts (contract, bound, s, arm, parts, acc), Intervals::at)
 
     resumeParts (contract, bound, scope, arm, parts, found) =
-        foldList (parts, found, \(seen, part) => foldList (part.nodes, seen, \(acc, child) => checkResumes (contract, bound, scope, arm, child, acc)))
+        Tree::foldNodes (parts, found, \(acc, child) => checkResumes (contract, bound, scope, arm, child, acc))
 
     resumedWith (scope, point) = match Tree::under (point, "_0")
         [value] => Intervals::at (scope, value)
@@ -157,7 +157,7 @@ module Effects
         "Handler" => resumesIn (beyondArms node)
         _ => resumesIn node.parts
 
-    resumesIn (parts) = foldList (parts, false, \(seen, part) => foldList (part.nodes, seen, \(acc, child) => acc || hasResume child))
+    resumesIn (parts) = Tree::foldNodes (parts, false, \(acc, child) => acc || hasResume child)
 
     beyondArms (nested) = filterList (nested.parts, \part => part.label != "arms")
 

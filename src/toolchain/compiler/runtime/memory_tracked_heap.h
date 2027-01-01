@@ -286,39 +286,39 @@ static void *arc_alloc_string_tagged(int64_t size, int zero) {
   return __builtin_expect(fast != NULL, 1) ? fast : arc_request(size, OSP_MEM_STRING, zero);
 }
 
-void *osp_try_alloc_tagged(int64_t size, int64_t meta) {
+static inline void *arc_try_alloc(int64_t size, int64_t meta, int zero) {
   if (__builtin_expect(OSP_ARC_KIND(meta) == OSP_MEM_STRING, 0))
-    return arc_alloc_string_tagged(size, 1);
-  void *fast = arc_fast_pop(size, meta, 1);
-  return __builtin_expect(fast != NULL, 1) ? fast : arc_request(size, meta, 1);
+    return arc_alloc_string_tagged(size, zero);
+  void *fast = arc_fast_pop(size, meta, zero);
+  return __builtin_expect(fast != NULL, 1) ? fast : arc_request(size, meta, zero);
 }
+
+void *osp_try_alloc_tagged(int64_t size, int64_t meta) { return arc_try_alloc(size, meta, 1); }
+
 void *osp_alloc_string(size_t size) {
   if (size < 1 || size > UINT32_MAX) return NULL;
   void *fast = arc_fast_pop((int64_t)size, OSP_MEM_STRING, 0);
   return __builtin_expect(fast != NULL, 1) ? fast : arc_request((int64_t)size, OSP_MEM_STRING, 0);
 }
+
+static inline int64_t arc_string_len_unlocked(uintptr_t addr) {
+  OspArcHdr *h = arc_lookup_body(addr);
+  return h && h->rc != 0 && OSP_ARC_KIND(h->meta) == OSP_MEM_STRING && h->size ? (int64_t)h->size - 1 : -1;
+}
+
 // [PORT-STRING-NUL-OWNERSHIP] The live allocation header owns the exact length.
 int64_t osp_mem_string_length(const void *p) {
   uintptr_t addr = (uintptr_t)p;
-  if (__builtin_expect(!heap_is_mt(), 1)) {
-    OspArcHdr *h = arc_lookup_body(addr);
-    return h && h->rc != 0 && OSP_ARC_KIND(h->meta) == OSP_MEM_STRING && h->size ? (int64_t)h->size - 1 : -1;
-  }
+  if (__builtin_expect(!heap_is_mt(), 1)) return arc_string_len_unlocked(addr);
   int held = g_lock_owned;
   if (!held) heap_lock();
-  OspArcHdr *h = arc_lookup_body(addr);
-  int64_t length = h && h->rc != 0 && OSP_ARC_KIND(h->meta) == OSP_MEM_STRING && h->size ? (int64_t)h->size - 1 : -1;
+  int64_t length = arc_string_len_unlocked(addr);
   if (!held) heap_unlock();
   return length;
 }
 
 // Fully-initialized-by-caller twin: skip drop-safety pre-zero (see arc_init_body).
-void *osp_try_alloc_tagged_noinit(int64_t size, int64_t meta) {
-  if (__builtin_expect(OSP_ARC_KIND(meta) == OSP_MEM_STRING, 0))
-    return arc_alloc_string_tagged(size, 0);
-  void *fast = arc_fast_pop(size, meta, 0);
-  return __builtin_expect(fast != NULL, 1) ? fast : arc_request(size, meta, 0);
-}
+void *osp_try_alloc_tagged_noinit(int64_t size, int64_t meta) { return arc_try_alloc(size, meta, 0); }
 
 // [MEM-REFUSED-STOP] What compiled code calls: the block, or the run ends.
 void *osp_alloc_tagged(int64_t size, int64_t meta) {

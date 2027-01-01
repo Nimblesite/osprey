@@ -124,6 +124,8 @@ extension and bundled binary MUST be version-matched.
 
 The existing Osprey sidebar's Program and Processes headers expose a **Manage Packages** toolbar action, with an accessible name and package icon, invoking `osprey.packages.open`. The action remains available without a running debug session or profiler. It opens the existing package workspace rather than a second implementation. Multi-root workspaces require explicit project selection; cancellation performs no operation. The Command Palette and manifest context menu remain additional entry points.
 
+- **`[EDITOR-PACKAGE-CLIENT-FOUND]` Installed client lookup.** Every editor surface that invokes `osprey-pkg` resolves it through one shared lookup: `osprey.packages.frontendPath`, then the bundled binary, then `PATH`, then standard package-manager folders (`/opt/homebrew/bin` and `/usr/local/bin` on macOS, `/home/linuxbrew/.linuxbrew/bin` and `/usr/local/bin` on Linux, Scoop `shims` on Windows). When none exists, the error names every place searched. Failed queries retry and clear when the setting changes.
+
 ## Package registry selection `[EDITOR-PACKAGE-REGISTRY]`
 
 **Status:** the official default and the override levels are built. The level in the Manage Packages header and stacked registries are specified, not built ([plan](../../plans/tooling/package-registry-selection.md)).
@@ -185,5 +187,7 @@ When the package client cannot answer, the Dependencies group says why:
 When the compiler cannot analyse a project, its row turns red (it stays red collapsed and across repaints), and its `Analysis failed` row opens the first file and line the compiler named, `osprey.toml` included. A project whose `osprey.toml` carries a language-server error ([LSP-DIAGNOSTICS-MANIFEST-ERRORS]) is red before it is ever expanded, and turns plain again when that error clears; the view runs no compiler for this.
 
 Without a lock file, "No lock file" is an info row, and each direct dependency shows what its `osprey.toml` entry asks for (`epoch 1, release 10 or later · direct · not locked`). A locked dependency shows its locked version, and its hover still says what was asked (`Requires epoch 1, release 10 or later`). A project with no dependencies shows `No dependencies` and no lock row.
+
+A dependency that the compiler reads from a folder (`{ path = "../near" }`) shows that folder (`folder ../near · direct`); it has no release, so it has nothing to lock. When the package client can't read `osprey.toml`, `Dependencies unavailable` says in plain words which line and which part is at fault, and selecting it opens that line.
 
 Acceptance requires real editor E2E tests against multi-root projects, cross-flavor modules, local overrides and locked dependencies. Assert source navigation, project-scoped Manage Packages, cancellation, refresh after edits/add/remove, failed analysis, verification findings and keyboard operation. Tests must prove compiler-backed membership rather than a synthetic tree fixture.

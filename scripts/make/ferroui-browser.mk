@@ -26,7 +26,7 @@ _ferroui-browser: _ferroui-browser-source
 	printf '%s\n' '<!doctype html><html><head><title>FerroUI</title>' '</head><body></body></html>' > $(FERROUI_BROWSER_CRATE)/wwwroot/index.html
 	cp $(FERROUI_BROWSER_HERE)/Cargo.lock $(FERROUI_BROWSER_CRATE)/Cargo.lock
 	mkdir -p $(FERROUI_BROWSER_OUT)
-	node scripts/wasm/ferroui-abi.mjs src/osprey/packages/ferroui/src/abi.osp $(FERROUI_BROWSER_OUT)/ferroui-abi.json $(FERROUI_BROWSER_CRATE)/exports.rs
+	node scripts/wasm/ferroui-abi.mjs src/osprey/packages/ferroui/src $(FERROUI_BROWSER_OUT)/ferroui-abi.json $(FERROUI_BROWSER_CRATE)/exports.rs
 	FERROUI_OSPREY_EXPORTS=$(FERROUI_BROWSER_CRATE)/exports.rs FERROUI_BROWSER_WORKSPACE=$(FERROUI_BROWSER_CRATE) \
 	    bash -c '. $(FERROUI_BROWSER_TOOLS)/env.sh && bash $(FERROUI_BROWSER_SRC)/scripts/build-browser.sh ferroui-osprey-browser --reuse-webapp'
 	# Skia has the linker leave a function it cannot find to the page, where calling it ends the application: none may be FerroUI's.

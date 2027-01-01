@@ -269,8 +269,8 @@ class HarnessPublicationTests(TempDirs, unittest.TestCase):
 
     def harness(self, bench: Path, extra: Optional[dict[str, str]] = None,
                 ok: bool = True) -> subprocess.CompletedProcess:
-        """Run the harness with `extra`, requiring it to exit 0 (`ok`) or to fail."""
-        result = subprocess.run(["zsh", str(bench / "run.sh")], capture_output=True, text=True,
+        """Run the harness with `extra`, requiring it to exit 0 (`ok`) or to fail. `-f`: no start-up file of this machine puts a real tool before a stand-in."""
+        result = subprocess.run(["zsh", "-f", str(bench / "run.sh")], capture_output=True, text=True,
                                 env={**os.environ, "BENCH_NO_BUILD": "1", "BENCH_PARTIAL": "0",
                                      "BENCH_MEMRUNS": "1", **(extra or {})}, timeout=30)
         self.assertEqual(result.returncode == 0, ok, f"exit {result.returncode}: {result.stdout + result.stderr}")
@@ -432,6 +432,42 @@ esac
         _, bench, tools = self.codon_fixture(41)
         result = self.assert_nothing_published(bench, {**tools, "BENCH_LANGS": "codon"})
         self.assertIn("WRONG OUTPUT", result.stdout)
+
+    def blood_and_rattle_fixture(self) -> tuple[Path, Path, dict[str, str]]:
+        """Benchmark fixture with a stand-in blood, which prints its main.blood, and a Rattle folder, which prints 42."""
+        root, bench = self.prepared()
+        (bench / "shared").mkdir(exist_ok=True)
+        (bench / "shared/package.blood").write_text("Package\n")
+        (bench / "shared/seed.blood").write_text("seed\n")
+        (bench / "shared/seed.rs").write_text("fn seed() {}\n")
+        (bench / "cases/fib/fib.blood").write_text("42\n")
+        (bench / "cases/fib/fib.rs").write_text('include!("../../shared/seed.rs");\nfn main() {}\n')
+        tools = self.timing_tools(root)
+        self.tools_dir(root, "blood", '#!/bin/sh\n[ "$1" = -V ] && echo "blood 0.0.28" && exit\n'
+                       'test -f package.blood && test -f seed.blood && test "$1 $2 $3" = "build --release -o" || exit 1\n'
+                       'printf "#!/bin/sh\\nprintf $(cat main.blood)" > "$4"\nchmod +x "$4"\n')
+        home = root / "rattle"
+        home.mkdir()
+        for name, text in {"rattle": "exit 0", "cargo-rattle": 'echo "cargo rattle 0.1.0-preview.4+abc"',
+                           "build.sh": f'cp "$1" {root}/seen.rt\nprintf "#!/bin/sh\\nprintf 42" > "$2"\nchmod +x "$2"'}.items():
+            (home / name).write_text(f"#!/bin/sh\n{text}\n")
+            (home / name).chmod(0o755)
+        return root, bench, {**tools, "RATTLE_HOME": str(home), "BENCH_LANGS": "blood rattle", "BENCH_STRICT": "1"}
+
+    def test_blood_builds_a_package_and_rattle_the_rust_program_with_its_shared_files(self) -> None:
+        root, bench, env = self.blood_and_rattle_fixture()
+        before = snapshot(bench / "results")
+        self.assertIn("timed none", self.harness(bench, {**env, "BENCH_CHECK": "1"}).stdout)
+        self.assertEqual(snapshot(bench / "results"), before)
+        self.harness(bench, env)
+        self.assertEqual((root / "seen.rt").read_text(), "#![dialect(Rust)]\nfn seed() {}\nfn main() {}\n")
+        page = self.page(root)
+        self.assertIn('>Blood<span class="sd">0.0.28</span></th>', page)
+        self.assertIn('>Rattle<span class="sd">0.1.0-preview.4</span></th>', page)
+        (bench / "cases/fib/fib.blood").write_text("41\n")
+        self.assertIn("WRONG OUTPUT", self.assert_nothing_published(bench, {**env, "BENCH_CHECK": "1"}).stdout)
+        absent = {**env, "RATTLE_HOME": str(root / "none"), "BENCH_CHECK": "1"}
+        self.assertIn("no toolchain for rattle", self.assert_nothing_published(bench, absent).stderr)
 
     def test_osprey_only_run_never_republishes_an_older_runs_export(self) -> None:
         # `results/hf/` is untracked, so it outlives the results.json it was

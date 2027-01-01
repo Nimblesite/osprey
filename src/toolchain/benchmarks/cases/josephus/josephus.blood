@@ -1,0 +1,14 @@
+// Josephus survivor for n people, step 7, by the modular recurrence.
+namespace bench
+
+fn total() -> i64 {
+    let acc: i64 = 0
+    for i in 2i64..10000001 {
+        acc = (acc + 7) % i
+    }
+    acc
+}
+
+pub fn main() needs { std.sys.Stdio } fails { std.sys.IoError } {
+    std.sys.Stdio.write_out("${total()}\n")?
+}

@@ -16,7 +16,7 @@ source "$root/scripts/proof/ir-import.sh"
 read_functions deadline-ir-lean
 mlir_bin=${MLIR_BIN:-$(dirname "$(command -v mlir-translate || echo /opt/homebrew/opt/llvm/bin/mlir-translate)")}
 mkdir -p "$out/emitted" "$out/ownership" "$out/gc" "$out/mutations"
-"$1" "$root/src/osprey/examples/proof/ir_lean" --compile --quiet --no-warnings -o "$out/ir_lean"
+ensure_ir_lean "$1" "$out/ir_lean"
 "$1" "$program" --llvm --memory=arc > "$out/emitted.ll"
 "$1" "$program" --llvm --memory=ownership > "$out/ownership.ll"
 "$1" "$program" --llvm --memory=gc > "$out/gc.ll"

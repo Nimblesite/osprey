@@ -24,7 +24,7 @@ source "$root/scripts/proof/ir-import.sh"
 read_functions bounded-intervals-ir-lean
 mlir_bin=${MLIR_BIN:-$(dirname "$(command -v mlir-translate || echo /opt/homebrew/opt/llvm/bin/mlir-translate)")}
 mkdir -p "$out/emitted" "$out/mutations"
-"$osprey_bin" "$root/src/osprey/examples/proof/ir_lean" --compile --quiet --no-warnings -o "$out/ir_lean"
+ensure_ir_lean "$osprey_bin" "$out/ir_lean"
 "$osprey_bin" "$program" --llvm --memory=arc > "$out/emitted.ll"
 cd "$tools"
 lake build LlvmSubset lean4export

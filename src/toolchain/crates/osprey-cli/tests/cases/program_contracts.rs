@@ -217,9 +217,9 @@ fn a_json_line_on_stdin_becomes_outputs_and_an_exit_status() {
             "greeting=hello Osprey\nlength=6\n",
         ),
         (
-            "{\"other\":1,\"who\":\"🦅\"}",
+            "{\"other\":1,\"who\":\"🐟\"}",
             0,
-            "greeting=hello 🦅\nlength=4\n",
+            "greeting=hello 🐟\nlength=4\n",
         ),
         ("{\"other\":1}\n", 3, "error=who is required\n"),
         ("{\"who\":7}\n", 3, "error=who is required\n"),

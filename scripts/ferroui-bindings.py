@@ -4,9 +4,8 @@
 FerroUI generates Osprey bindings for its C ABI (bindings/osprey, docs/osprey.md of FerroUI). The package takes
 them as they are, from the FerroUI revision in scripts/ferroui-capi-version:
 
-- full/abi.osp, full/objects.osp and full/views.osp, copied byte for byte but for one line: the layers'
-  `import ferroui::*` becomes the list of the names they use, because a consumer's `[modules]` rules apply to
-  the sources it borrows and Osprey Native's forbid wildcard imports;
+- full/abi.osp, full/objects.osp and full/views.osp, in files of at most 480 lines (src/abi_01.osp and on) that
+  each import the names they use: a consumer's `[modules]` rules apply to them, and Osprey Native's forbid wildcards;
 - runtime/core.osp and runtime/runtime.osp, kept in the package with their lints fixed (src/core.osp,
   src/runtime.osp), so this script only checks that upstream still has them.
 
@@ -120,14 +119,9 @@ def namespace_names(text: str) -> set[str]:
 
 
 def explicit(text: str, names: set[str]) -> str:
-    """`text` with `import ferroui::*` replaced by an import of the names of `names` it uses."""
-    head, wildcard, body = text.partition("import ferroui::*")
-    if not wildcard:
-        return text
-    own = namespace_names(body)
-    tokens = set(re.findall(r"(?<![\w.])([A-Za-z_]\w*)\b", body))
-    used = sorted((names - own) & tokens)
-    return head + "import ferroui::{" + ", ".join(used) + "}" + body
+    """`text` whose `import ferroui::` names exactly the ones of `names` it uses: a function where it is called, a type anywhere."""
+    used = sorted(names & set(re.findall(r"(?<![\w.])([A-Z]\w*|[a-z_]\w*(?=\())", re.sub(r"//.*|\"[^\"\n]*\"", "", IMPORT.split(text)[-1]))))
+    return IMPORT.sub(f"import ferroui::{{{', '.join(used)}}}\n\n" if used else "", text)
 
 
 def complement(header: str, have: set[str], revision: str) -> str:
@@ -153,6 +147,25 @@ def complement(header: str, have: set[str], revision: str) -> str:
     return "\n".join(lines) + "\n"
 
 
+IMPORT = re.compile(r"^import ferroui::.*\n\n", re.M)
+# One declaration: the comment above it, its first line, and what belongs to it (indented, closing or blank lines).
+BLOCK = re.compile(r"(?://.*\n)*(?!//).*\n(?:(?:[ }].*)?\n)*")
+
+
+def parts(path: pathlib.Path, text: str, names: set[str], limit: int = 480) -> dict[pathlib.Path, str]:
+    """`text` as one file, or as `<stem>_NN.osp` files of at most `limit` lines, each importing what it uses of `names`."""
+    if text.count("\n") <= limit:
+        return {path: text}
+    top, rest = re.match(r"(.*?^namespace \w+;\n\n(?:import ferroui::[^\n]*\n\n)?)(.*)", text, re.S | re.M).groups()
+    bodies = [""]
+    for block in BLOCK.findall(rest):
+        if (bodies[-1] + block + top).count("\n") > limit:
+            bodies.append("")
+        bodies[-1] += block
+    foreign = names - namespace_names(rest)
+    return {path.with_stem(f"{path.stem}_{i:02}"): explicit(top + body.strip("\n") + "\n", foreign) for i, body in enumerate(bodies, 1)}
+
+
 TESTS_DIR = ROOT / "src/osprey/packages/ferroui/tests"
 # Constructors that require an active desktop windowing platform (IWindowingPlatform) and cannot run under headless ferro_init().
 HEADLESS_SKIP_CTORS = {"embeddableControlRoot", "window"}
@@ -170,14 +183,8 @@ def enum_variants(abi_text: str) -> dict[str, list[str]]:
 
 def default_arg(param_type: str, enums: dict[str, list[str]]) -> str:
     t = param_type.strip()
-    if t == "int":
-        return "0"
-    if t == "float":
-        return "0.0"
-    if t == "bool":
-        return "false"
-    if t == "string":
-        return '""'
+    if t in REACH_DEFAULTS:
+        return REACH_DEFAULTS[t]
     if t in enums:
         return f"ferroui::{enums[t][0]}"
     if t.startswith("List<Attr<"):
@@ -189,23 +196,19 @@ def default_arg(param_type: str, enums: dict[str, list[str]]) -> str:
     raise SystemExit(f"all_bindings generator: unhandled parameter type {t!r}")
 
 
-def chunked_functions(prefix: str, stmts: list[str], chunk_size: int = 120) -> list[str]:
+def chunked_functions(prefix: str, stmts: list[str], chunk_size: int = 14, depth: int = 0, total: int | None = None) -> list[str]:
+    count = len(stmts) if total is None else total
+    if len(stmts) <= chunk_size:
+        return [f"fn {prefix}() = {{", *[f"    {s}" for s in stmts], f"    {count}", "}"]
     lines: list[str] = []
-    helpers: list[str] = []
-    for i in range(0, len(stmts), chunk_size):
-        name = f"{prefix}_{i // chunk_size}"
-        helpers.append(name)
-        lines.append(f"fn {name}() = {{")
-        for stmt in stmts[i : i + chunk_size]:
-            lines.append(f"    {stmt}")
-        lines.append("    0")
-        lines.append("}")
-    lines.append(f"fn {prefix}() = {{")
-    for h in helpers:
-        lines.append(f"    let _ = {h}()")
-    lines.append(f"    {len(stmts)}")
-    lines.append("}")
-    return lines
+    groups = [stmts[i : i + chunk_size] for i in range(0, len(stmts), chunk_size)]
+    tag = f"{prefix}_{depth}" if depth else prefix
+    for i, group in enumerate(groups):
+        lines += [f"fn {tag}_{i}() = {{", *[f"    {s}" for s in group], "    0", "}"]
+    calls = [f"let _ = {tag}_{i}()" for i in range(len(groups))]
+    if len(calls) > chunk_size:
+        return lines + chunked_functions(prefix, calls, chunk_size, depth + 1, count)
+    return lines + [f"fn {prefix}() = {{", *[f"    {c}" for c in calls], f"    {count}", "}"]
 
 
 REACH_DEFAULTS = {"int": "0", "int32": "toInt32(0)", "float": "0.0", "bool": "false", "string": '""',
@@ -242,7 +245,7 @@ def generate_all_bindings_test(abi_text: str, objects_text: str, views_text: str
     for fn_name in re.findall(r"^fn (\w+)\(\) =", abi_text, re.MULTILINE):
         abi_stmts.append(f"let _ = ferroui::{fn_name}()")
     for enum_name, variants in sorted(enums.items()):
-        fn_name = enum_name[0].lower() + enum_name[1:] + "Name"
+        fn_name = enum_name[0].lower() + enum_name[1:] + "Value"
         for variant in variants:
             abi_stmts.append(f"let _ = ferroui::{fn_name}(value: ferroui::{variant})")
     for entry in re.findall(r"^extern fn (ferro_type_\w+)\(\) -> int", abi_text + "\n" + capi_text, re.MULTILINE):
@@ -351,6 +354,31 @@ def terminating(text: str) -> str:
     return re.sub(r"^extern fn (ferro_\w+)\(.*\)(?: -> \S+)?$", mark, text, flags=re.MULTILINE)
 
 
+def split_match_block(match: re.Match) -> str:
+    name, body = match.group(1), match.group(2)
+    arms = [line for line in body.splitlines() if line.strip()]
+    if len(arms) <= 15:
+        return match.group(0)
+    chunks, rest = [], arms
+    while len(rest) > 15:
+        chunks.append(rest[:14])
+        rest = rest[14:]
+    chunks.append(rest)
+    out: list[str] = []
+    for i, chunk in enumerate(chunks):
+        fn = name if i == 0 else f"{name}_{i}"
+        body_arms = [*chunk, f"    _ => {name}_{i + 1}(value)"] if i + 1 < len(chunks) else [*chunk[:-1], re.sub(r"^(\s*)\S+(\s*=>)", r"\1_\2", chunk[-1])]
+        out.append("\n".join([f"fn {fn}(value) = match value {{", *body_arms, "}"]))
+    return "\n\n".join(out)
+
+
+def split_long_matches(name: str, text: str) -> str:
+    """Keep generated enum match helpers under 20 lines so every generated function keeps [CI-CODE-RULES]."""
+    if name != "abi.osp":
+        return text
+    return re.sub(r"^fn (\w+)\(value\) = match value \{\n((?:[ \t]+[^\n]+\n)+)\}", split_match_block, text, flags=re.M)
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--source", type=pathlib.Path, default=pathlib.Path.home() / ".cache/osprey/ferroui-src")
@@ -366,31 +394,24 @@ def main() -> int:
         raise SystemExit(f"{options.source} is at {revision}, not the pinned {pinned}: run scripts/fetch-ferroui-capi.sh")
     bindings = options.source / "bindings/osprey"
     header = (options.source / HEADER).read_text()
-    wanted = {name: terminating(c11_bools(name, (bindings / "full" / name).read_text())) for name in COPIED}
+    wanted = {name: split_long_matches(name, terminating(c11_bools(name, (bindings / "full" / name).read_text()))) for name in COPIED}
     for name in KEPT:
         if not (bindings / "runtime" / name).is_file():
             raise SystemExit(f"FerroUI no longer has runtime/{name}: take its successor into the package")
     have = set().union(*(declared(text) for text in wanted.values()), *(declared((PACKAGE / name).read_text()) for name in KEPT))
     wanted["capi.osp"] = terminating(complement(header, have, pinned))
     names = namespace_names(wanted["abi.osp"] + wanted["capi.osp"] + (PACKAGE / "core.osp").read_text())
-    for name in ("objects.osp", "views.osp"):
-        wanted[name] = explicit(wanted[name], names)
-    stale = [name for name, text in wanted.items() if not (PACKAGE / name).is_file() or (PACKAGE / name).read_text() != text]
-    test_file = TESTS_DIR / "all_bindings.osp"
-    wanted_test = generate_all_bindings_test(wanted["abi.osp"], wanted["objects.osp"], wanted["views.osp"], wanted["capi.osp"])
-    test_stale = not test_file.is_file() or test_file.read_text() != wanted_test
-    if not options.check:
-        for name in stale:
-            (PACKAGE / name).write_text(wanted[name])
-        if test_stale:
-            TESTS_DIR.mkdir(parents=True, exist_ok=True)
-            test_file.write_text(wanted_test)
-        wrote = stale + (["tests/all_bindings.osp"] if test_stale else [])
-        print(f"wrote {', '.join(wrote) or 'nothing'}")
-    elif stale or test_stale:
-        bad = stale + (["tests/all_bindings.osp"] if test_stale else [])
-        print(f"stale: {', '.join(bad)} (run python3 scripts/ferroui-bindings.py)", file=sys.stderr)
+    test = generate_all_bindings_test(wanted["abi.osp"], wanted["objects.osp"], wanted["views.osp"], wanted["capi.osp"])
+    files = {path: text for name, whole in wanted.items() for path, text in parts(PACKAGE / name, whole, names).items()}
+    files |= parts(TESTS_DIR / "all_bindings.osp", test, names)
+    there = {path for folder in (PACKAGE, TESTS_DIR) for path in folder.glob("*.osp") if path.read_text().startswith("// @generated")}
+    stale = sorted({path for path, text in files.items() if path not in there or path.read_text() != text} | (there - set(files)))
+    named = ", ".join(str(path.relative_to(PACKAGE.parent)) for path in stale)
+    if options.check and stale:
+        print(f"stale: {named} (run python3 scripts/ferroui-bindings.py)", file=sys.stderr)
         return 1
+    for path in stale:
+        path.write_text(files[path]) if path in files else path.unlink()
     return check_declared_once(header)
 
 

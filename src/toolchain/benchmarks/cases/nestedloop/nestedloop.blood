@@ -1,0 +1,38 @@
+// Triple nested loop accumulating (i*j*k) mod P.
+namespace bench
+
+const P: i64 = 1000000007
+
+fn loop_k(i: i64, j: i64, n: i64, start: i64) -> i64 {
+    let acc = start
+    let k = n
+    while k != 0 {
+        acc = (acc + i * j * k) % P
+        k -= 1
+    }
+    acc
+}
+
+fn loop_j(i: i64, n: i64, start: i64) -> i64 {
+    let acc = start
+    let j = n
+    while j != 0 {
+        acc = loop_k(i, j, n, acc)
+        j -= 1
+    }
+    acc
+}
+
+fn loop_i(n: i64, start: i64) -> i64 {
+    let acc = start
+    let i = n
+    while i != 0 {
+        acc = loop_j(i, n, acc)
+        i -= 1
+    }
+    acc
+}
+
+pub fn main() needs { std.sys.Stdio } fails { std.sys.IoError } {
+    std.sys.Stdio.write_out("${loop_i(250, 0)}\n")?
+}

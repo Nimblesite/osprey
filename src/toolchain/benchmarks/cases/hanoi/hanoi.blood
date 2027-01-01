@@ -1,0 +1,10 @@
+// Towers of Hanoi move count: exponential double recursion.
+namespace bench
+
+fn hanoi(n: i64, acc: i64) -> i64 {
+    if n == 0 { acc } else { hanoi(n - 1, hanoi(n - 1, acc) + 1) }
+}
+
+pub fn main() needs { std.sys.Stdio } fails { std.sys.IoError } {
+    std.sys.Stdio.write_out("${hanoi(25, 0)}\n")?
+}

@@ -74,7 +74,8 @@ RUN [ "$(uname -m)" != aarch64 ] || { sudo dpkg --add-architecture amd64 && bash
 COPY --chown=vscode Makefile ./
 COPY --chown=vscode scripts/make scripts/make
 COPY --chown=vscode src/toolchain/Makefile src/toolchain/
-RUN make -C src/toolchain hawk-install
+# No runtime source is here, so the Makefiles must not generate from it.
+RUN make -C src/toolchain hawk-install RUNTIME_PREBUILT=1
 
 # The Lean that osprey-native's proofs pin; Lean 4.25.0, which every other proof pins, is the default.
 RUN for try in 1 2 3 4 5; do elan toolchain install leanprover/lean4:v4.34.1 && exit 0; sleep $((try * 5)); done; exit 1

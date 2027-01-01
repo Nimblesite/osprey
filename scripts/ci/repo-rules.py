@@ -358,8 +358,13 @@ def rejected_programs():
     return [] if fine else [f"{REJECTED}: {before} programs that must be rejected, now {now}. Never delete one"]
 
 
+def eagles():
+    """[REPO-NO-EAGLE] Osprey's mark is its own logo. The eagle emoji stands nowhere but in the line of `AGENTS.md` that bans it: not in text, not in a test, not in a file's name."""
+    return said(output("eagles", "bird=$(printf '\\360\\237\\246\\205'); { git grep -nIF -e \"$bird\" | grep -v '^AGENTS.md:[0-9]*:.* = BANNED' | cut -c1-160 || true; git -c core.quotePath=false ls-files | { grep -F -e \"$bird\" || true; }; }"), "the eagle emoji is banned. Use Osprey's logo, or another four-byte character in a test [REPO-NO-EAGLE]")
+
+
 def check():
-    found = foldList([build_output(), numbered_ids(), scores(), co_authors(), owed_goes(), rejected_programs(), loosened(), grown()], [], listConcat)
+    found = foldList([build_output(), numbered_ids(), scores(), co_authors(), eagles(), owed_goes(), rejected_programs(), loosened(), grown()], [], listConcat)
     return join(mapList(found, lambda row: f"FAIL {row}\n"), "") + f"repository rules: {len(found)} broken, {len(found)} failed"
 
 

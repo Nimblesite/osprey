@@ -802,15 +802,15 @@ interpolationCompositionCase () =
 (** Byte counts move past a character they would split, and take and drop stay complementary. *)
 utf8CutCase () =
     quote = "“ok”"
-    eagle = "🦅x"
+    fish = "🐟x"
     checkAll "utf-8 cuts" [
         length quote == 8,
         answersHold (\x => take quote x, [1, 2, 3, 4], ["“", "“", "“", "“o"]),
         answersHold (\x => drop quote x, [1, 3, 5, 6], ["ok”", "ok”", "”", ""]),
-        take eagle 1 == "🦅",
-        drop eagle 1 == "x",
+        take fish 1 == "🐟",
+        drop fish 1 == "x",
         partitionsAt (quote, 2),
-        partitionsAt (eagle, 3)
+        partitionsAt (fish, 3)
     ]
     checkAll "utf-8 substring bounds" [
         structuralEquals [(substring quote 0 3 ?: "missing"), (substring quote 3 5 ?: "missing")] ["“", "ok"],

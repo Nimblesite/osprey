@@ -48,7 +48,7 @@ export function runSchedule(target, environment = {}) {
     if (environment.FIXTURE_STALE_TARGETS) staleTargets(root)
     const result = spawnSync('make', ['-j3', target], {
       cwd: root, encoding: 'utf8', timeout: 15000,
-      env: { ...process.env, ...environment, FIXTURE_ROOT: root, PATH: `${root}/bin:${process.env.PATH}` },
+      env: { ...process.env, PROOF_BATCH_PREBUILT: '', ...environment, FIXTURE_ROOT: root, PATH: `${root}/bin:${process.env.PATH}` },
     })
     return { ...result, calls: existsSync(join(root, 'calls')) ? readFileSync(join(root, 'calls'), 'utf8').trim().split('\n').map(JSON.parse) : [] }
   } finally { rmSync(root, { recursive: true, force: true }) }

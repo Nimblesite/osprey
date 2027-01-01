@@ -85,6 +85,7 @@ const SHAPES_SIGNATURE: &str = "signature Nat
     area<t0> : (t0) -> int
     count<t0> : (List<t0>) -> int
     pairUp<t0> : (t0, t0) -> List<t0>
+    square : (int) -> Box
 signature Text
     shout : (string) -> string
 ";
@@ -111,11 +112,14 @@ fn signature_mode_renumbers_variables_inside_functions_lists_and_records_per_mod
     );
     assert!(
         !stdout.contains("point"),
-        "a record result has no ML spelling"
+        "an anonymous structural record result has no ML spelling"
     );
+    // [TYPES-DISCIPLINE-SIGNED] (#1017): a named record type has an ML
+    // spelling and must render so compiler-signed modules returning records
+    // remain signable.
     assert!(
-        !stdout.contains("square"),
-        "a named record result has none either"
+        stdout.contains("square : (int) -> Box"),
+        "a named record result renders its declared type name"
     );
     assert!(
         !stdout.contains('{'),
@@ -147,6 +151,54 @@ fn signature_mode_reports_a_module_that_does_not_infer() {
     assert!(
         stderr.contains("could not be inferred"),
         "unexpected diagnostic: {stderr}"
+    );
+    drop(std::fs::remove_dir_all(path.parent().expect("dir")));
+}
+
+const NAMED: &str = "namespace trial
+
+type Box t =
+    held : t
+    count : int
+
+type Light = Red | Green
+
+module Mid
+    export type Dial = Low | High
+    export word (s : string) = Box(held = s, count = 1)
+    export held x = Box(held = x, count = 2)
+    export many (n : int) = [Box(held = [n], count = 1)]
+    export next (l : Light) = match l
+        Red => Green
+        Green => Red
+    export ask (f : Light -> int) = f Red
+    export turn (d : Dial) = match d
+        Low => Green
+        High => Red
+";
+
+const NAMED_SIGNATURE: &str = "signature Mid
+    word : (string) -> Box<string>
+    held<t0> : (t0) -> Box<t0>
+    many : (int) -> List<Box<List<int>>>
+    next : (Light) -> Light
+    ask : ((Light) -> int) -> int
+    turn : (Dial) -> Light
+";
+
+/// [TYPES-DISCIPLINE-PROTOCOL] A union and a generic record are written as the source names them, wherever in a type they
+/// stand, as a plain record is. A checker knows no internal name.
+#[test]
+fn signature_mode_names_unions_and_generic_records_as_the_source_does() {
+    let path = scratch("named", NAMED);
+    let (code, stdout, stderr) = signature_of(&path);
+    assert_eq!(code, Some(0), "stderr: {stderr}");
+    assert_eq!(stdout, NAMED_SIGNATURE);
+    let parsed = osprey_syntax::parse_program_with_flavor(&stdout, osprey_syntax::Flavor::Ml);
+    assert!(
+        parsed.errors.is_empty(),
+        "signature does not parse: {:?}",
+        parsed.errors
     );
     drop(std::fs::remove_dir_all(path.parent().expect("dir")));
 }

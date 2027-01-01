@@ -1,14 +1,10 @@
 # Package registry selection in the editor
 
-**Open issues:** [#1027](https://github.com/Nimblesite/osprey/issues/1027) an installed `osprey-pkg` is not found · [#479](https://github.com/Nimblesite/osprey/issues/479) package manager panel unusable in Perception · [#601](https://github.com/Nimblesite/osprey/issues/601) the package manager button always fails in the released extension
+**Open issues:** [#1051](https://github.com/Nimblesite/osprey/issues/1051) osprey-pkg rejects project files the compiler accepts · [#479](https://github.com/Nimblesite/osprey/issues/479) package manager panel unusable in Perception · [#601](https://github.com/Nimblesite/osprey/issues/601) the package manager button always fails in the released extension
 
 The official registry (`https://packages-api.ospreylang.dev`) is the default of `osprey.packages.registry` ([EDITOR-PACKAGE-REGISTRY-DEFAULT], shipped), and each setting level overrides the one below it. What remains is showing the chosen registry, stacking registries by scope and making every `osprey-pkg` call use the resolved origin.
 
 Tick an item only when its real-editor E2E test passes (`OSPREY_TEST_GREP='package registry setting' npm test` in `src/toolchain/vscode-extension`). Expand `test/suite/package-workspace-folders.test.ts` and `test/suite/local-registry.test.ts`; add no new test file.
-
-## 0. The installed client is found [EDITOR-PACKAGE-CLIENT-FOUND]
-
-- [x] [#1027](https://github.com/Nimblesite/osprey/issues/1027): after the setting, the bundled file and PATH, every `osprey-pkg` call looks in Homebrew's and Scoop's folders, through one lookup shared with `lldb-dap` in `debug-config.ts`. Test: with PATH `/usr/bin:/bin:/usr/sbin:/sbin` and the client only in a Homebrew folder, Dependencies lists the packages; the setting and PATH still win; with no client the message names the places searched (`baa729bcd`).
 
 ## 1. Override levels [EDITOR-PACKAGE-REGISTRY-OVERRIDE]
 

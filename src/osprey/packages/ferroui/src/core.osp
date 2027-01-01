@@ -1,5 +1,5 @@
 // The hand-written core of the Osprey bindings of FerroUI (adapted from FerroUI's
-// bindings/osprey/runtime/core.osp, lint-clean for Osprey 0.38+), beside the generated abi.osp:
+// bindings/osprey/runtime/core.osp, lint-clean for Osprey 0.38+), beside the generated abi_*.osp:
 // errors as Result values, the check of the fingerprint, signals, controls, and application startup.
 // Status codes stay inside the bindings: a write records its failure in the library, and `failure()`
 // reports it.
@@ -11,7 +11,7 @@ fn nothing() = {
     let _ = 0
 }
 
-// Osprey FFI pointer helpers for capi.osp out-parameters and nullable C strings (abi.osp declares osprey_ffi_null).
+// Osprey FFI pointer helpers for capi.osp out-parameters and nullable C strings (abi_*.osp declares osprey_ffi_null).
 extern fn osprey_ffi_cell() -> Ptr
 extern fn osprey_ffi_deref(cell: Ptr) -> Ptr
 extern fn osprey_ffi_free(cell: Ptr) -> int

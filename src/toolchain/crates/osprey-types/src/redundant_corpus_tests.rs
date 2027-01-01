@@ -318,7 +318,7 @@ fn interpolated_annotation_provenance_cannot_select_an_outer_type() {
         "let outer:{}(int) -> int = fn(x) => x\n",
         " ".repeat(collision_column - "let outer:".len())
     );
-    let source = format!("{outer}let rendered = \"\\n🦅 ${{{fragment}}}\"\n");
+    let source = format!("{outer}let rendered = \"\\n🐟 ${{{fragment}}}\"\n");
     let parsed = parse_program_with_flavor(&source, Flavor::Default);
     assert!(parsed.errors.is_empty(), "{:?}", parsed.errors);
     assert_eq!(

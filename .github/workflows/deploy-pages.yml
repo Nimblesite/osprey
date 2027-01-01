@@ -98,22 +98,8 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           RELEASE_TAG: ${{ inputs.release_tag }}
         run: |
-          set -euo pipefail
-          ver="${RELEASE_TAG#v}"
-          asset="osprey-${ver}-linux-x64.tar.gz"
-          dir=$(mktemp -d)
-          trap 'rm -rf "$dir"' EXIT
-          gh release download "$RELEASE_TAG" -p "$asset" -D "$dir"
-          tar -xzf "$dir/$asset" -C "$dir"
-          mkdir -p target/release src/toolchain/compiler/bin src/toolchain/compiler/lib
-          cp "$dir/osprey-${ver}-linux-x64/osprey" target/release/osprey
-          chmod +x target/release/osprey
-          cp "$dir/osprey-${ver}-linux-x64"/lib*.a src/toolchain/compiler/bin/
-          cp "$dir/osprey-${ver}-linux-x64"/lib*.a src/toolchain/compiler/lib/
-          target/release/osprey --version | grep -Fx "osprey ${ver}"
-          # The runtimes built below must match this compiler, which refuses any other version.
-          echo "OSPREY_VERSION=${ver}" >> "$GITHUB_ENV"
-          echo "OSPREY_PREBUILT=1" >> "$GITHUB_ENV"
+          bash scripts/ci/install-tools.sh released-osprey
+          osprey-release scripts/ci/take-release.py --run --quiet | awk '{print; last = $0} END {exit last !~ /, 0 failed$/}'
           echo "WEBSITE_PREBUILT_COMPILER=1" >> "$GITHUB_ENV"
 
       - name: Cache apt packages and WASI sysroot
@@ -157,7 +143,7 @@ jobs:
       # each of the last three releases, so main's own artifact stands behind it.
       - name: Name the FerroUI browser library after its inputs
         env:
-          KEY: ferroui-browser-${{ hashFiles('scripts/ferroui-capi-version', 'scripts/make/ferroui-browser.mk', 'scripts/wasm/ferroui-abi.mjs', 'src/osprey/packages/ferroui/src/abi.osp', 'src/toolchain/ferroui-browser/**') }}
+          KEY: ferroui-browser-${{ hashFiles('scripts/ferroui-capi-version', 'scripts/make/ferroui-browser.mk', 'scripts/wasm/ferroui-abi.mjs', 'src/osprey/packages/ferroui/src/abi_*.osp', 'src/toolchain/ferroui-browser/**') }}
         run: echo "FERROUI_BROWSER=$KEY" >> "$GITHUB_ENV"
 
       - name: Cache the pinned FerroUI browser library
@@ -212,6 +198,12 @@ jobs:
       # every release publishes the issues and relationships open at that moment.
       - name: Draw the open-issue graph
         run: make -C src/osprey/packages issue-graph
+        env:
+          GH_TOKEN: ${{ github.token }}
+
+      # [BENCH-RELEASE] Each release measured itself after its tag was made, so its run is not in the checkout.
+      - name: Add the benchmark run of every release
+        run: target/release/osprey scripts/ci/benchmark-runs.py --run --quiet | awk '{print; last = $0} END {exit last !~ /, 0 failed$/}'
         env:
           GH_TOKEN: ${{ github.token }}
 

@@ -440,7 +440,7 @@ for (const width of [360, 390, 430]) {
     const overflow = (el) => el.scrollWidth - el.clientWidth;
     const right = async (cell) => { const box = await cell.boundingBox(); return box.x + box.width; };
     expect(await region.evaluate(overflow), "the whole Compare table fits").toBeLessThanOrEqual(0);
-    await expect(page.locator(".bench-caption:visible")).toContainText(/CPU .+OS .+Osprey commit .+Run /);
+    await expect(page.locator(".bench-caption:visible")).toContainText(/CPU .+OS .+Osprey commit .+Measured \d{4}-\d{2}-\d{2}/);
 
     for (const tab of ["Time", "Memory"]) {
       await page.getByRole("tab", { name: tab }).click();

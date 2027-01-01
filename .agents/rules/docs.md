@@ -15,5 +15,3 @@ paths:
 - 💡 One page = one concept, introduced clearly, then examples, videos and screenshots
 - 🏷 Spec IDs = hierarchical `[GROUP-TOPIC-DETAIL]`, ❌ numbers. Cite in code (`// Implements [ID]`) and tests. Disagree → fix the stale one
 - 📐 [typeDiagram](https://typediagram.dev/docs/language-reference.html) for data types, else mermaid. ❌ ASCII art, ❌ hard-wrapped prose
-- 🏭 ❌ Commit generated pages (`website/src/spec/*.md`, `assets/vendor/`): edit `docs/specs/`
-- 🎨 CSS ≤ 1.8k LOC, `prose` classes, ❌ Tailwind. Content hash in local CSS/JS URLs ([WEBSITE-ASSET-VERSIONS])

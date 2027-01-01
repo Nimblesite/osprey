@@ -8,6 +8,7 @@ use std::io::{Read as _, Write as _};
 use std::net::TcpListener;
 use std::path::Path;
 use std::process::Command;
+use std::sync::mpsc;
 use std::thread;
 use std::time::Duration;
 
@@ -18,20 +19,43 @@ fn unused_port() -> std::io::Result<u16> {
     Ok(port)
 }
 
-fn spawn_silent_server(accepts: usize) -> std::io::Result<(u16, thread::JoinHandle<()>)> {
+struct SilentServer {
+    stop: Option<mpsc::Sender<()>>,
+    handle: Option<thread::JoinHandle<()>>,
+}
+
+impl Drop for SilentServer {
+    fn drop(&mut self) {
+        drop(self.stop.take());
+        if let Some(handle) = self.handle.take() {
+            drop(handle.join());
+        }
+    }
+}
+
+fn hold_connections(listener: &TcpListener, accepts: usize, stop_rx: &mpsc::Receiver<()>) {
+    let mut held = Vec::new();
+    for _ in 0..accepts {
+        if let Ok((stream, _)) = listener.accept() {
+            held.push(stream);
+        }
+    }
+    let _closed = stop_rx.recv();
+    drop(held);
+}
+
+fn spawn_silent_server(accepts: usize) -> std::io::Result<(u16, SilentServer)> {
     let listener = TcpListener::bind("127.0.0.1:0")?;
     let port = listener.local_addr()?.port();
-    let handle = thread::spawn(move || {
-        let mut held = Vec::new();
-        for _ in 0..accepts {
-            if let Ok((stream, _)) = listener.accept() {
-                held.push(stream);
-            }
-        }
-        thread::sleep(Duration::from_millis(600));
-        drop(held);
-    });
-    Ok((port, handle))
+    let (stop_tx, stop_rx) = mpsc::channel();
+    let handle = thread::spawn(move || hold_connections(&listener, accepts, &stop_rx));
+    Ok((
+        port,
+        SilentServer {
+            stop: Some(stop_tx),
+            handle: Some(handle),
+        },
+    ))
 }
 
 fn spawn_plain_tls_rejector(accepts: usize) -> std::io::Result<(u16, thread::JoinHandle<()>)> {
@@ -137,7 +161,7 @@ probe("tls", "https://127.0.0.1:{tls_port}", "/tls", 1000)
         assert_reason(&out, "tls=", &["http tls:", "127.0.0.1"]);
     }
 
-    drop(silent_handle.join());
+    drop(silent_handle);
     drop(tls_handle.join());
     std::fs::remove_dir_all(&root)?;
     Ok(())

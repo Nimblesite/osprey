@@ -308,7 +308,7 @@ function assertSplitCanariesScript(script) {
     /flosprey\) setup=_setup floor=53 run=\(summed 0 flosprey_canary "\$compiler"\)/, /make "\$setup" COMPILER="\$compiler"/,
     /osprey-examples\) setup=setup floor=179 run=/, /osprey-native\) setup= floor=54 run=\(bash scripts\/ci\/native-suites\.sh "\$compiler"\)/,
     /osprey-packages\) setup=_toolchain floor=1416 run=\(bash "\$root\/scripts\/ci\/packages-canary\.sh" "\$compiler"\)/,
-    /perception\) setup=packages floor=184 run=\(summed 5 perception_canary "\$compiler"\)/, /mutantkit\) setup= floor=45 run=\(summed 8 mutantkit_canary "\$compiler"\)/,
+    /perception\) setup=packages floor=189 run=\(summed 5 perception_canary "\$compiler"\)/, /mutantkit\) setup= floor=175 run=\(summed 12 mutantkit_canary "\$compiler"\)/,
     /set -- osprey-ai flosprey osprey-examples osprey-packages perception mutantkit$/m,
     /"\$\{run\[@\]\}"\) \| tee "\$log"\n {4}counted "\$name" "\$floor" "\$log"/, /OSPREY_AST="\$root\/src\/toolchain\/schemas\/ast\.td" scripts\/test\.sh "\$compiler"/,
   ]) assert.match(script, rule)
@@ -652,7 +652,7 @@ test('the pipeline\'s own contracts run on every pull request and hold up no oth
 
 test('the Rust shards run every test: each name the rest skips, another shard selects', () => {
   assert.match(rustJob, /run: make _test_rust_shard RUST_SHARD=\$\{\{ matrix\.shard \}\}/)
-  assert.match(rustJob, /shard: \[packages, corpus, suites, rest\]/)
+  assert.match(rustJob, /shard: \[packages, corpus, suites, rest-crates, rest-cli\]/)
   assert.match(testsMk, /cargo llvm-cov --manifest-path src\/toolchain\/Cargo\.toml --workspace --profile ci --no-fail-fast --lcov/)
   // The only skip outside the shards is the split repositories' tests, which test-downstream-rust runs.
   for (const line of testsMk.split('\n').filter((text) => /cargo llvm-cov/.test(text))) {
@@ -708,7 +708,7 @@ test('the split repositories\' Rust tests run in CI, each by name, and a run of 
   }
   assert.match(testsMk, /^_checkout_registry_inventory:\n\tbash scripts\/ci\/downstream\.sh --checkout-only osprey-packages$/m)
   assert.match(testsMk, /^_test_rust: _runtime_wasm_direct _checkout_registry_inventory _checkout_examples$/m)
-  assert.match(testsMk, /^_test_rust_shard: _runtime_wasm_direct _checkout_examples \$\(if \$\(filter rest,\$\(RUST_SHARD\)\),_checkout_registry_inventory\)$/m)
+  assert.match(testsMk, /^_test_rust_shard: _runtime_wasm_direct _checkout_examples \$\(if \$\(filter rest rest-crates,\$\(RUST_SHARD\)\),_checkout_registry_inventory\)$/m)
   assert.match(testsMk, /^RUST_SHARD_ARGS_rest := .*\$\(RUST_DOWNSTREAM_TESTS\)\)$/m)
   assert.doesNotMatch(rustJob, /actions\/downstream/)
   const recipe = makeRecipe('_test_rust_downstream').join('\n')

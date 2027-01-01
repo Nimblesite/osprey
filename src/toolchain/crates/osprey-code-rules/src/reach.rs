@@ -41,14 +41,38 @@ pub(crate) struct Names<'t> {
     helpers: BTreeMap<&'t str, Known<'t>>,
 }
 
+/// Whether `other` ships the function `name` of `file` too: in the same package, or where `tree` has none, because it moved
+/// there. A function of that name that another package had all along is not the same one.
+fn ships_still(
+    tree: &Tree,
+    other: &Tree,
+    places: &BTreeMap<&str, Vec<&str>>,
+    (file, name): (&str, &str),
+) -> bool {
+    let moved = |place: &str| {
+        let key = (place.to_owned(), name.to_owned());
+        !tree.calls.contains_key(&key)
+    };
+    let beside = |place: &str| {
+        family(file) == family(place) && is_near(home(tree, file), home(other, place))
+    };
+    let places = places.get(name).into_iter().flatten();
+    places.copied().any(|place| moved(place) || beside(place))
+}
+
 impl<'t> Names<'t> {
     fn of(tree: &'t Tree, other: &Tree) -> Self {
-        let both = |name: &str| other.ships.contains_key(name);
-        let ships = tree.calls.keys().filter(|(_, name)| both(name));
-        let ships = ships.map(|(file, name)| (name.as_str(), file.as_str()));
-        let own = tree.helpers.iter();
-        let own = own.filter(|(key, _)| !tree.calls.contains_key(*key));
-        let own = own.map(|((file, name), asked)| (name.as_str(), (file.as_str(), asked)));
+        let other_ships = by_name(other.calls.keys().map(|(f, n)| (n.as_str(), f.as_str())));
+        let ships = tree
+            .calls
+            .keys()
+            .filter(|(file, name)| ships_still(tree, other, &other_ships, (file, name)))
+            .map(|(file, name)| (name.as_str(), file.as_str()));
+        let own = tree
+            .helpers
+            .iter()
+            .filter(|(key, _)| !tree.calls.contains_key(*key))
+            .map(|((file, name), asked)| (name.as_str(), (file.as_str(), asked)));
         Self {
             tree,
             ships: by_name(ships),
