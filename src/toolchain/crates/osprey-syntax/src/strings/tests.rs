@@ -83,12 +83,21 @@ fn interpolation_splits_text_expr_text_and_handles_nested_braces() {
     assert!(matches!(nested[0], InterpolatedPart::Expr(_)));
 }
 
+/// Only ML writes a lambda with a backslash, so only there may `\n =>` be one.
+#[test]
+fn a_spelled_line_break_before_an_arrow_is_a_lambda_in_ml_alone() {
+    let raw = "\"${match x { 1 \\n => 7 }}\"";
+    let text = |flavor| fragments(raw, Position::default(), flavor)[0].text.clone();
+    assert_eq!(text(Flavor::Default), "match x { 1 \n => 7 }");
+    assert_eq!(text(Flavor::Ml), "match x { 1 \\n => 7 }");
+}
+
 #[test]
 fn fragment_coordinates_follow_raw_escapes_and_each_flavors_column_unit() {
     let raw = "\"🦅\\n${alpha\\t+ beta}\"";
     for flavor in [Flavor::Default, Flavor::Ml] {
         let prefix = fragment_binding(flavor).len();
-        let maps = fragments(raw, Position { line: 7, column: 4 });
+        let maps = fragments(raw, Position { line: 7, column: 4 }, flavor);
         assert_eq!(maps.len(), 1);
         let map = &maps[0];
         assert_eq!(map.text, "alpha\t+ beta");
@@ -130,8 +139,8 @@ fn fragment_coordinates_follow_raw_escapes_and_each_flavors_column_unit() {
 #[test]
 fn a_decoded_newline_inside_a_fragment_does_not_invent_a_source_line() {
     let raw = "\"${first\\nsecond}\"";
-    let maps = fragments(raw, Position { line: 2, column: 3 });
-    let map = &maps[0];
+    let base = Position { line: 2, column: 3 };
+    let map = &fragments(raw, base, Flavor::Default)[0];
     assert_eq!(map.text, "first\nsecond");
     assert_eq!(
         map.map_position(Position { line: 2, column: 0 }, 14, Flavor::Default),
@@ -158,7 +167,7 @@ fn a_decoded_newline_inside_a_fragment_does_not_invent_a_source_line() {
             }
         ));
     }
-    let multiline = fragments("\"${first\nsecond}\"", Position { line: 2, column: 3 });
+    let multiline = fragments("\"${first\nsecond}\"", base, Flavor::Default);
     assert_eq!(
         multiline[0].map_position(Position { line: 2, column: 0 }, 14, Flavor::Default),
         Some(Position { line: 3, column: 0 })

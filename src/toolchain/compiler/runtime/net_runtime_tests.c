@@ -146,21 +146,6 @@ static void *echo_thread(void *arg) {
   }
 }
 
-static int listen_loopback(int port) {
-  int fd = socket(AF_INET, SOCK_STREAM, 0);
-  assert(fd >= 0);
-  int opt = 1;
-  assert(setsockopt(fd, SOL_SOCKET, SO_REUSEADDR, (const char *)&opt, sizeof opt) == 0);
-  struct sockaddr_in addr;
-  memset(&addr, 0, sizeof addr);
-  addr.sin_family = AF_INET;
-  addr.sin_port = htons((uint16_t)port);
-  addr.sin_addr.s_addr = inet_addr(LOOPBACK);
-  assert(bind(fd, (struct sockaddr *)&addr, sizeof addr) == 0);
-  assert(listen(fd, 64) == 0);
-  return fd;
-}
-
 static void echo_start(EchoServer *server, int port, bool close_immediately, X509 *cert,
                        EVP_PKEY *key) {
   memset(server, 0, sizeof *server);
@@ -170,18 +155,14 @@ static void echo_start(EchoServer *server, int port, bool close_immediately, X50
   assert(server->ctx != NULL);
   assert(SSL_CTX_use_certificate(server->ctx, cert) == 1);
   assert(SSL_CTX_use_PrivateKey(server->ctx, key) == 1);
-  server->listen_fd = listen_loopback(port);
+  server->listen_fd = test_loopback_listen_backlog(port, 64);
   assert(pthread_create(&server->thread, NULL, echo_thread, server) == 0);
 }
 
 static void echo_stop(EchoServer *server) {
   // Wake the accept loop with one plain connection, then let it find EBADF.
   int fd = socket(AF_INET, SOCK_STREAM, 0);
-  struct sockaddr_in addr;
-  memset(&addr, 0, sizeof addr);
-  addr.sin_family = AF_INET;
-  addr.sin_port = htons((uint16_t)server->port);
-  addr.sin_addr.s_addr = inet_addr(LOOPBACK);
+  struct sockaddr_in addr = test_loopback_addr(server->port);
   shutdown(server->listen_fd, SHUT_RDWR);
   close(server->listen_fd);
   connect(fd, (struct sockaddr *)&addr, sizeof addr);
@@ -271,7 +252,7 @@ static void test_tls_peer_close_is_reported(void) {
 }
 
 static void test_tls_plain_listener_fails_handshake(void) {
-  int plain = listen_loopback(PLAIN_PORT);
+  int plain = test_loopback_listen_backlog(PLAIN_PORT, 64);
   assert(OSP_REFUSED(osprey_tls_connect(LOOPBACK, PLAIN_PORT, 500), -7, "tlsConnect", "TLS handshake failed"));
   close(plain);
 }

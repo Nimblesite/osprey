@@ -57,7 +57,7 @@ impl Lowerer<'_> {
     fn bare(statement: Node<'_>) -> Option<Node<'_>> {
         match statement.kind() {
             "decorated_definition" => statement.child_by_field_name("definition"),
-            "expression_statement" => statement.named_child(0),
+            "expression_statement" => crate::nodes::first(statement),
             _ => Some(statement),
         }
     }
@@ -112,7 +112,7 @@ impl Lowerer<'_> {
             .map(|parameter| {
                 let name = match parameter.kind() {
                     "identifier" => parameter,
-                    "typed_parameter" => parameter.named_child(0)?,
+                    "typed_parameter" => crate::nodes::first(parameter)?,
                     _ => return None,
                 };
                 (name.kind() == "identifier").then(|| self.text(name).to_owned())
@@ -125,7 +125,7 @@ impl Lowerer<'_> {
         children(body)
             .into_iter()
             .filter(|statement| statement.kind() == "expression_statement")
-            .filter_map(|statement| statement.named_child(0))
+            .filter_map(crate::nodes::first)
             .filter(|field| field.kind() == "assignment")
             .map(|field| {
                 let name = field.child_by_field_name("left")?;
@@ -137,8 +137,7 @@ impl Lowerer<'_> {
     /// `function(arguments)`, where the call names some of its arguments.
     fn callee(&self, function: Node<'_>) -> Callee {
         match function.kind() {
-            "parenthesized_expression" => function
-                .named_child(0)
+            "parenthesized_expression" => crate::nodes::first(function)
                 .map_or(Callee::Value(None), |inner| self.callee(inner)),
             "identifier" => self.callee_named(self.text(function)),
             "lambda" => Callee::Value(self.parameter_names(function)),

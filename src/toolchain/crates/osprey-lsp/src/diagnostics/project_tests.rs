@@ -135,7 +135,7 @@ fn project_diagnostics_map_resolution_and_type_errors_to_the_open_file() {
         documentation_bindings: Vec::new(),
     };
     let errors = osprey_types::check_program(&project.program);
-    let warnings = crate::warning_actions::Warnings::none();
+    let warnings = Warnings::default();
     let diagnostics = assembled_type_errors(
         source,
         Path::new("entry.osp"),
@@ -365,7 +365,7 @@ fn dart_manifest_programs(
     Ok(sources
         .files
         .into_iter()
-        .map(|source| source.program)
+        .map(|source| source.program.clone())
         .collect())
 }
 
@@ -397,4 +397,45 @@ fn dart_project_reparses_unchanged_sources_after_the_manifest_entry_changes(
     assert_ne!(before, fresh);
     assert_eq!(after, fresh);
     Ok(())
+}
+
+const GAINS: &str = "/-! Gains of a unison's voices -/\nnamespace synth.Gains\n\n/-- Level. -/\ndef level (voices : Float) : Float := 1 / Float.sqrt voices\n\nend synth.Gains\n";
+
+/// What the editor shows for the math source `name` that holds `text`, listed by a project and beside one.
+fn math_shown(name: &str, text: &str) -> [Vec<Diagnostic>; 2] {
+    let root = std::env::temp_dir().join(format!("osprey-lsp-{name}-{}", std::process::id()));
+    let manifest = "[project]\nname = \"synth\"\nsource_roots = [\"src\"]\n";
+    std::fs::create_dir_all(root.join("src")).expect("source folder");
+    std::fs::write(root.join("osprey.toml"), manifest).expect("write manifest");
+    std::fs::write(root.join("src/math.lean"), text).expect("write math source");
+    let shown = ["src/math.lean", "math.lean"].map(|file| {
+        let uri = lspkit_server::uri::path_to_uri(&root.join(file)).expect("uri");
+        compute(text, &uri, U16)
+    });
+    std::fs::remove_dir_all(&root).expect("remove fixture");
+    shown
+}
+
+/// [MATH-CODE-SOURCES]: a `.lean` math source is Lean, whether a project lists it or not (#1035).
+#[test]
+fn a_lean_math_source_is_read_as_the_compiler_reads_it() {
+    let kernels = include_str!("../../../osprey-math/tests/fixtures/Kernels.lean");
+    for (name, text) in [("kernels", kernels), ("gains", GAINS)] {
+        for found in math_shown(name, text) {
+            assert!(found.is_empty(), "{name}: {found:?}");
+        }
+    }
+}
+
+/// [MATH-CODE-REFUSALS]: its only faults are the generator's, at their place in the Lean text.
+#[test]
+fn a_refused_lean_math_source_shows_the_generator_s_one_message() {
+    let refused = GAINS.replace("Float.sqrt voices", "Float.sqrt nobody");
+    for found in math_shown("refused", &refused) {
+        let [error] = found.as_slice() else {
+            panic!("expected one refusal: {found:?}");
+        };
+        assert_eq!((error.severity, error.range.0), (Severity::Error, 4));
+        assert!(error.message.contains("nobody"), "{}", error.message);
+    }
 }

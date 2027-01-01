@@ -1,9 +1,8 @@
 //! [CI-CODE-RULES] A syntax tree as JSON, which JavaScript's and Osprey's parsers both write.
 
 use crate::flow::Names;
-use crate::term::Term;
+use crate::term::{KnownTerms, Term};
 use serde_json::Value;
-use std::collections::HashMap;
 
 /// A language whose trees are read as JSON.
 pub(super) trait Dialect {
@@ -55,7 +54,7 @@ pub(super) fn names(dialect: &impl Dialect, node: &Value) -> Names {
 /// The immutable names of a test and what they stand for, as in `rust_term`.
 #[derive(Debug, Default)]
 pub(super) struct Lets {
-    known: HashMap<String, (Term, bool)>,
+    known: KnownTerms,
     /// Whether what the language works out by itself is what the tests are about.
     of_language: bool,
 }
@@ -70,22 +69,18 @@ impl Lets {
 
     /// Something happened that may change what a call answers.
     pub(super) fn act(&mut self) {
-        self.known.retain(|_, (_, called)| !*called);
+        self.known.act();
     }
 
     /// The names may stand for something else from here on.
     pub(super) fn forget(&mut self, names: &Names) {
-        self.known.retain(|name, _| !names.contains(name));
+        self.known.forget(names);
     }
 
     /// The value was worked out, as in `rust_term`.
     pub(super) fn ran(&mut self, dialect: &impl Dialect, value: &Value) -> bool {
         let term = self.term(dialect, value);
-        let called = calls(dialect, value);
-        if called && !self.known.values().any(|(other, _)| *other == term) {
-            self.act();
-        }
-        called
+        self.known.note_run(&term, calls(dialect, value))
     }
 
     /// The arguments of an assertion were worked out.
@@ -103,14 +98,14 @@ impl Lets {
     pub(super) fn bind(&mut self, dialect: &impl Dialect, name: &str, value: &Value) {
         let term = self.term(dialect, value);
         let called = self.ran(dialect, value);
-        drop(self.known.insert(name.to_owned(), (term, called)));
+        self.known.insert(name.to_owned(), term, called);
     }
 
     /// The node as a term.
     pub(super) fn term(&self, dialect: &impl Dialect, node: &Value) -> Term {
         let term = |node| self.term(dialect, node);
         let negated = || Some(Term::Not(Box::new(term(dialect.negated(node)?))));
-        let known = || Some(self.known.get(dialect.name(node)?)?.0.clone());
+        let known = || self.known.get(dialect.name(node)?).cloned();
         let binary = || {
             let (op, a, b) = dialect.binary(node)?;
             Term::between(op, term(a), term(b))
@@ -143,7 +138,7 @@ impl Lets {
     /// Whether the node names nothing but what the language brings along.
     fn is_closed(&self, dialect: &impl Dialect, node: &Value) -> bool {
         let own = dialect.names(node).iter().all(|name| {
-            let known = self.known.get(name).map(|(term, _)| term.is_closed());
+            let known = self.known.get(name).map(Term::is_closed);
             known.unwrap_or_else(|| dialect.is_standard(name))
         });
         own && children(node).all(|child| self.is_closed(dialect, child))
@@ -152,7 +147,7 @@ impl Lets {
     /// The node as text, without its place, and with every known name replaced by what it stands for.
     fn written(&self, dialect: &impl Dialect, node: &Value) -> String {
         let name = dialect.name(node);
-        if let Some((term, _)) = name.and_then(|name| self.known.get(name)) {
+        if let Some(term) = name.and_then(|name| self.known.get(name)) {
             return format!("{term:?}");
         }
         let parts: Vec<String> = match node {

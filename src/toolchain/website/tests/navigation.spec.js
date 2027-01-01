@@ -1,5 +1,5 @@
 // [WEBSITE-PROSE-NAVIGATION] Page tree and article outline.
-const { test, expect, expectRedirect } = require("./helpers");
+const { test, expect, expectRedirect, openDesktopSection } = require("./helpers");
 
 const DOC_SECTIONS = ["Start", "Flavors", "Build applications", "Language", "Profiling", "Test and ship", "Proofs", "Reference"];
 
@@ -23,9 +23,7 @@ test.describe("documentation sub-page navigation", () => {
   });
 
   test("Reference lists benchmarks, releases and credits", async ({ page }) => {
-    await page.setViewportSize({ width: 1440, height: 900 });
-    await page.goto("/docs/releases/");
-    const reference = page.locator(".docs-nav-desktop .docs-nav-section", { hasText: "Reference" });
+    const reference = await openDesktopSection(page, "/docs/releases/", "Reference");
     await expect(reference.getByRole("link", { name: "Benchmarks", exact: true })).toHaveAttribute("href", "/benchmarks/");
     await expect(reference.getByRole("link", { name: "Releases", exact: true })).toHaveAttribute("aria-current", "page");
     await expect(reference.getByRole("link", { name: "Credits", exact: true })).toHaveAttribute("href", "/credits/");
@@ -47,9 +45,7 @@ test.describe("documentation sub-page navigation", () => {
 
   // The contributing page is the repository's CONTRIBUTING.md, so the two never drift apart.
   test("Contributing renders the repository guide with every link resolved", async ({ page }) => {
-    await page.setViewportSize({ width: 1440, height: 900 });
-    await page.goto("/docs/contributing/");
-    const reference = page.locator(".docs-nav-desktop .docs-nav-section", { hasText: "Reference" });
+    const reference = await openDesktopSection(page, "/docs/contributing/", "Reference");
     await expect(reference.getByRole("link", { name: "Contributing", exact: true })).toHaveAttribute("aria-current", "page");
     await expect(page.locator("h1")).toHaveText("Contributing to Osprey");
     await expect(page.locator(".prose h2")).toHaveText(["Start by building an app", "Every change comes with tests", "Syntax changes: discuss first", "License"]);
@@ -70,9 +66,7 @@ test.describe("documentation sub-page navigation", () => {
   // Osprey Packages lives in its own repository ([REPO-SPLIT]): it keeps one short page here that
   // points to its own website and plays its own film.
   test("Osprey Packages is one page that points to its own website and plays its own film", async ({ page }) => {
-    await page.setViewportSize({ width: 1440, height: 900 });
-    await page.goto("/docs/package-manager/");
-    const nav = page.locator(".docs-nav-desktop .docs-nav-section", { hasText: "Build applications" });
+    const nav = await openDesktopSection(page, "/docs/package-manager/", "Build applications");
     await expect(nav.getByRole("link", { name: "Packages", exact: true })).toHaveAttribute("aria-current", "page");
     await expect(page.locator("h1")).toContainText("Osprey Packages");
     await expect(page.locator('.prose a[href="https://packages.ospreylang.dev/"]').first()).toBeVisible();
@@ -90,9 +84,7 @@ test.describe("documentation sub-page navigation", () => {
   // Osprey Native, Vigil and Perception share one applications page; the split products' own
   // websites and repositories carry their guides ([REPO-SPLIT]).
   test("the applications page shows every product with its film, website and source", async ({ page }) => {
-    await page.setViewportSize({ width: 1440, height: 900 });
-    await page.goto("/docs/apps/");
-    const nav = page.locator(".docs-nav-desktop .docs-nav-section", { hasText: "Build applications" });
+    const nav = await openDesktopSection(page, "/docs/apps/", "Build applications");
     await expect(nav.getByRole("link", { name: "What runs on Osprey", exact: true })).toHaveAttribute("aria-current", "page");
     await expect(page.locator("h1")).toHaveText("Build applications with Osprey");
     const headings = await page.locator(".prose h2").allTextContents();
@@ -105,11 +97,11 @@ test.describe("documentation sub-page navigation", () => {
     const lead = page.locator(".prose > p").first();
     await expect(lead).toContainText("Osprey Native");
     await expect(lead.locator('a[href="https://ospreynative.dev/"]')).toHaveText("Osprey Native");
-    await expect(page.locator(".prose")).toContainText("Vigil goes public soon");
+    await expect(page.locator('.prose a[href="https://github.com/Nimblesite/vigil"]')).toHaveText("source");
     const showcase = page.locator('.prose figure.video-embedded video source[src="/assets/videos/osprey-showcase.mp4"]');
     await expect(showcase).toHaveCount(1);
     expect((await page.request.get("/assets/videos/osprey-showcase.mp4")).status()).toBe(200);
-    for (const film of ["agent-native", "prism-daw", "light-orchestra"]) {
+    for (const film of ["agent-native", "vigil", "prism-daw", "light-orchestra"]) {
       const player = page.locator(`.prose figure.video-embedded[data-video="${film}"] video`);
       await expect(player, film).toHaveCount(1);
       const src = await player.locator("source").first().getAttribute("src");

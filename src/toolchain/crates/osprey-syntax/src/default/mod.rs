@@ -172,29 +172,45 @@ fn error_node_message(node: Node<'_>, src: &[u8]) -> SyntaxError {
     }
 }
 
-/// An ERROR node that starts inside an exponent-notation literal is that
-/// literal, refused by name ([LEX-NUMBER-EXPONENT]).
-fn exponent_error(node: Node<'_>, src: &[u8]) -> Option<SyntaxError> {
-    let at = node.start_byte();
-    let before = src.get(..at)?;
-    let back = before
+/// The length of a sign and the blanks after it, where `text` starts with one:
+/// a pattern's sign is part of the ERROR node, a value's is not.
+fn sign_len(text: &[u8]) -> usize {
+    match text {
+        [b'+' | b'-', rest @ ..] => {
+            1 + rest
+                .iter()
+                .take_while(|b| matches!(b, b' ' | b'\t'))
+                .count()
+        }
+        _ => 0,
+    }
+}
+
+/// Where the number that `at` stands in or after starts, unless it is the tail
+/// of a name.
+fn number_start(src: &[u8], at: usize) -> Option<usize> {
+    let digits = src
+        .get(..at)?
         .iter()
         .rev()
         .take_while(|b| b.is_ascii_digit() || **b == b'.')
         .count();
-    let start = at - back;
-    let word_char = |b: &u8| b.is_ascii_alphanumeric() || *b == b'_';
-    if start
-        .checked_sub(1)
-        .and_then(|i| src.get(i))
-        .is_some_and(word_char)
-    {
-        return None;
-    }
+    let start = at - digits;
+    let before = start.checked_sub(1).and_then(|i| src.get(i));
+    let named = before.is_some_and(|b| b.is_ascii_alphanumeric() || *b == b'_');
+    (!named).then_some(start)
+}
+
+/// An ERROR node that starts inside an exponent-notation literal is that
+/// literal, refused by name ([LEX-NUMBER-EXPONENT]).
+fn exponent_error(node: Node<'_>, src: &[u8]) -> Option<SyntaxError> {
+    let at = node.start_byte() + sign_len(src.get(node.byte_range())?);
+    let start = number_start(src, at)?;
     let len = crate::exponent_literal_len(src.get(start..)?)?;
     let literal = std::str::from_utf8(src.get(start..start + len)?).ok()?;
     let mut position = position_from_point(node.start_position());
-    position.column = position.column.checked_sub(u32::try_from(back).ok()?)?;
+    let column = usize::try_from(position.column).ok()? + start;
+    position.column = u32::try_from(column.checked_sub(node.start_byte())?).ok()?;
     Some(SyntaxError {
         message: crate::exponent_not_accepted(literal),
         position,
@@ -224,14 +240,21 @@ fn snippet(text: &str) -> String {
     }
 }
 
+/// The type argument right after a variance marker.
+fn marked_argument(args: Node<'_>) -> Option<Node<'_>> {
+    let list = crate::nodes::first(args)?;
+    let marker = list.child_by_field_name("variance")?;
+    crate::nodes::children(list)
+        .into_iter()
+        .find(|child| child.start_byte() > marker.start_byte())
+}
+
 fn call_variance_error(node: Node<'_>, src: &[u8]) -> Option<SyntaxError> {
     if node.kind() != "call_expression" {
         return None;
     }
     let args = node.child_by_field_name("type_arguments")?;
-    let list = args.named_child(0)?;
-    let marker = list.child_by_field_name("variance")?;
-    let argument = marker.next_named_sibling()?.utf8_text(src).ok()?;
+    let argument = marked_argument(args)?.utf8_text(src).ok()?;
     let callee = node.child_by_field_name("callee")?.utf8_text(src).ok()?;
     Some(SyntaxError {
         message: format!(
@@ -269,12 +292,10 @@ fn mixed_argument_list_error(node: Node<'_>, src: &[u8]) -> Option<SyntaxError> 
             position: position_from_point(nal.start_position()),
         });
     }
-    let ok = nal.named_child_count() == 1
-        && nal
-            .named_child(0)
-            .and_then(|n| n.child_by_field_name("name"))
-            .and_then(|n| n.utf8_text(src).ok())
-            == Some("deadline");
+    let ok = matches!(crate::nodes::children(nal).as_slice(), [only] if only
+        .child_by_field_name("name")
+        .and_then(|name| name.utf8_text(src).ok())
+        == Some("deadline"));
     (!ok).then(|| SyntaxError {
         message: "Use `deadline:` to give `httpListen` a per-request time budget.".to_owned(),
         position: position_from_point(nal.start_position()),
@@ -291,8 +312,7 @@ fn is_negative_numeric(node: Node<'_>, src: &[u8]) -> bool {
         if parent.kind() == "unary_expression" && is_negative {
             return parent
                 .child_by_field_name("operand")
-                .and_then(|operand| operand.utf8_text(src).ok())
-                .is_some_and(is_i64_min_magnitude_text);
+                .is_some_and(|n| is_i64_min_magnitude_text(&crate::nodes::code(n, src)));
         }
         if parent.kind() == "pattern" && is_negative {
             return true;

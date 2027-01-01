@@ -405,17 +405,24 @@ suite("Osprey Test Explorer Debug profile ([TESTING-DEBUG-VSCODE])", () => {
       }
     });
 
+    async function launchDebug(
+      controller: vscode.TestController,
+      items: vscode.TestItem[],
+    ): Promise<vscode.DebugConfiguration[]> {
+      const launched: vscode.DebugConfiguration[] = [];
+      await runDebugHandler(
+        controller,
+        new vscode.TestRunRequest(items),
+        recordingStart(launched),
+      );
+      return launched;
+    }
+
     test("a whole-file request launches ONE session with no case filter", async function () {
       requireCompiler(this, compiler, 30000);
       const controller = newController();
       const file = await discovered(controller);
-      const launched: vscode.DebugConfiguration[] = [];
-      const start = recordingStart(launched);
-      await runDebugHandler(
-        controller,
-        new vscode.TestRunRequest([file]),
-        start,
-      );
+      const launched = await launchDebug(controller, [file]);
       assert.strictEqual(launched.length, 1);
       const launch = present(launched[0], "the one launch");
       assert.deepStrictEqual(launch.env, { OSPREY_TEST_FILTER: "" });
@@ -430,13 +437,7 @@ suite("Osprey Test Explorer Debug profile ([TESTING-DEBUG-VSCODE])", () => {
         leafTestId(failUri.toString(), "good math"),
       );
       assert.ok(good, "discovery found the case to debug");
-      const launched: vscode.DebugConfiguration[] = [];
-      const start = recordingStart(launched);
-      await runDebugHandler(
-        controller,
-        new vscode.TestRunRequest([good]),
-        start,
-      );
+      const launched = await launchDebug(controller, [good]);
       assert.deepStrictEqual(
         launched.map((config) => config.env),
         [{ OSPREY_TEST_FILTER: "good math" }],

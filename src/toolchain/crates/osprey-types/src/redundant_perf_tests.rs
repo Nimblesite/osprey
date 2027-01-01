@@ -30,7 +30,7 @@ fn multi_module_slicing_bounds_work_to_binding_group() -> Result<(), String> {
     let program = parse(&source);
     let checked = crate::check_and_publish(&program).map_err(|e| format!("{e:?}"))?;
     super::cost_tests::MODULE_FN_WORK.store(0, Ordering::Relaxed);
-    let found = checked.redundant_annotation_sites(|_| true, &|_| false);
+    let found = checked.redundant_annotation_sites_owned(|_| true, &|_| false);
     let fn_work = super::cost_tests::MODULE_FN_WORK.load(Ordering::Relaxed);
     assert_eq!(found.len(), 32, "one redundant annotation per module");
     // 64 functions across 32 modules; without module slicing, ~100 trials x 64

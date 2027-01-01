@@ -5,18 +5,15 @@
 //! next to what the others did so far, until none finds anything new.
 use super::alias_again::News;
 use super::alias_apart::{Links, Sees, Writes};
-use super::alias_events::{Event, Written};
+use super::alias_events::Event;
 use super::alias_heap::{Heap, Names};
+use super::alias_kinds::{Changes, Events};
 use super::alias_scan::{Point, Scan};
 use super::alias_things::{Obj, Objs};
 use super::alias_throw::TryThrown;
-use osprey_ast::fast_hash::{FastMap, FastSet};
+use osprey_ast::fast_hash::FastSet;
 use std::collections::{BTreeMap, BTreeSet};
 use std::rc::Rc;
-
-/// The changes seen since a literal started, to tell where it may run, and where
-/// each is written.
-type Events = FastMap<Rc<Event>, Written>;
 
 /// How many times what is known of the literals and names changed.
 type Version = (usize, usize);
@@ -30,7 +27,7 @@ pub(super) struct World {
     /// Whether nothing they do is refused here, since calls of them are followed.
     pub(super) quiet: bool,
     /// What each of them changes, and the sites where it makes something anew.
-    pub(super) events: BTreeMap<usize, Events>,
+    pub(super) events: Changes,
     pub(super) aged: BTreeMap<usize, BTreeSet<usize>>,
     /// Whether one of them changes what a function is given.
     pub(super) gives: bool,
@@ -57,12 +54,7 @@ impl World {
         self.gives |= other.gives;
         self.thrown.extend(&other.thrown);
         self.log.extend(other.log.iter().cloned());
-        for (site, events) in &other.events {
-            let known = self.events.entry(*site).or_default();
-            for (event, places) in events {
-                known.entry(Rc::clone(event)).or_default().extend(places);
-            }
-        }
+        self.events.add(&other.events);
         for (site, aged) in &other.aged {
             self.aged.entry(*site).or_default().extend(aged);
         }
@@ -82,7 +74,7 @@ impl World {
 #[derive(Default)]
 pub(super) struct Open {
     site: usize,
-    /// What it changed so far.
+    /// What it changed so far, to tell where it may run.
     events: Events,
     /// How much the others had done when it was last told of their changes, and
     /// how many functions around were told too.
@@ -350,6 +342,8 @@ impl Scan<'_> {
         }
         let mut all = World::default();
         for world in &worlds {
+            // The next one that starts from it knows them too.
+            let _kinds = world.events.kinds();
             all.state.join(&mut self.things, [world.state.clone()]);
             all.take_done(world);
         }

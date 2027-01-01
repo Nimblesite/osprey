@@ -327,3 +327,84 @@ test('release builds stage KLEE bitcode atomically, cache Windows Cargo, and reu
   assert.match(site, /RELEASE_TAG: \$\{\{ needs\.github-release\.result == 'success' && github\.ref_name \|\| '' \}\}/)
   assert.match(job('build-and-deploy', '.github/workflows/deploy-pages.yml'), /Download prebuilt compiler from release/)
 })
+
+// [REPO-SPLIT-CANARY] A compiler or checkout that breaks one promise: one check, one ARC run's report, a live object, or one runner's tally.
+const CANARY_COMPILER = `#!/bin/sh
+case "$*" in
+  *"$BREAK"*) [ "$HOW" = fail ] && exit 1; [ "$HOW" = silent ] && exit 0 ;;
+  *) HOW= ;;
+esac
+case "$*" in
+  *--doctests*) echo 'doctests: 3 passed, 0 failed' ;;
+  test*) echo '# tests=2 passed=2 failed=0 skipped=0' ;;
+  *.py*) echo '20 checks, 0 failed' ;;
+  *_qwen-clients*) echo '5 passed, 0 failed' ;;
+esac
+[ "$HOW" = unreported ] && exit 0
+case "$*" in *--memory=arc*) echo "[osp-arc] exit: \${HOW:-0} live objects, 0 KiB" ;; esac
+exit 0
+`
+// Runs one canary's function in `dir`, where git lists two projects and Flosprey's own list knows the second as failing.
+function canaryRunner(dir) {
+  const script = readFileSync('scripts/ci/split-canaries.sh', 'utf8')
+  const functions = script.slice(script.indexOf('# Fails unless the run'), script.indexOf('\nfor name in "$@"; do\n'))
+  for (const name of ['osprey', 'python3', 'make']) writeFileSync(join(dir, name), CANARY_COMPILER, { mode: 0o755 })
+  mkdirSync(join(dir, 'scripts'))
+  writeFileSync(join(dir, 'scripts/known-failures.txt'), 'check src/b # osprey: fails\n')
+  mkdirSync(join(dir, 'target/downstream/osprey-native'), { recursive: true })
+  const bash = `set -euo pipefail\n${functions}\nmutantkit_libclang() { :; }\ngit() { printf 'src/a/osprey.toml\\nsrc/b/osprey.toml\\n'; }\n(cd "$3" && summed "$4" "$1" "$2") | tee "$3/log"`
+  const suites = (canary) => script.match(new RegExp(`summed (\\d+) ${canary} `))[1]
+  return (canary, broken = 'nothing', how = '') => spawnSync('bash', ['-c', bash, 'bash', canary, join(dir, 'osprey'), dir, suites(canary)],
+    { encoding: 'utf8', env: { ...process.env, PATH: `${dir}:${process.env.PATH}`, BREAK: broken, HOW: how } })
+}
+
+const ARC_RUNS = [['mutantkit_canary', 'packages/model/tests --memory=arc'], ['mutantkit_canary', 'packages/generator-antt/tests --memory=arc'],
+  ['perception_canary', 'src/osc/tests --memory=arc'], ['perception_canary', 'pocket_orchestra/test --memory=arc']]
+const BROKEN = [...ARC_RUNS.flatMap(([canary, run]) => ['fail', 'silent', 'unreported', '3', '10'].map((how) => [canary, run, how])),
+  ['mutantkit_canary', 'packages/model --check', 'fail'], ['mutantkit_canary', 'generator-antt/cli --check', 'fail'],
+  ['mutantkit_canary', 'packages/generator-c/tests --memory=gc', 'fail'], ['mutantkit_canary', 'packages/generator-c/tests --memory=gc', 'silent'],
+  ['perception_canary', '--doctests', 'fail'], ['perception_canary', '--doctests', 'silent'], ['perception_canary', 'src/synth/tests', 'silent'],
+  ['ai_canary', 'src/b --check', 'fail'], ['flosprey_canary', 'src/a --check', 'fail'], ['flosprey_canary', 'scripts/test.py', 'silent'],
+  ['native_checks_canary', 'src/b --check', 'fail'], ['native_checks_canary', 'native --doctests', 'silent'], ['native_checks_canary', 'design --doctests', 'fail'],
+  ...['scripts/test.py', 'scripts/gpt2.py', '_qwen-clients'].flatMap((runner) => [['ai_canary', runner, 'fail'], ['ai_canary', runner, 'silent']])]
+
+// A scanner that measures 4.68 % on the base, and nothing on any other tree.
+const SCANNER = `#!/bin/sh
+[ -f "$1/src/old.rs" ] || exit 2
+awk -v at="$5" 'BEGIN { exit at < 4.68 ? 3 : 0 }'
+`
+// What `make _deslop-base` answers for a ceiling of `now` where the base had 3.48, with the scanner in `bin`.
+function ceilingGate(dir, now, scanner) {
+  for (const made of ['base/src', 'bin']) mkdirSync(join(dir, made), { recursive: true })
+  writeFileSync(join(dir, 'base/src/old.rs'), '')
+  writeFileSync(join(dir, 'base/.deslop.toml'), '[threshold]\nmax_duplication_percent = 3.48\n')
+  writeFileSync(join(dir, 'now.toml'), `[threshold]\nmax_duplication_percent = ${now}\n`)
+  if (scanner) writeFileSync(join(dir, 'bin/deslop'), scanner, { mode: 0o755 })
+  return spawnSync('make', ['_deslop-base', `DESLOP_BASE=${dir}/base`, `DESLOP_CONFIG=${dir}/now.toml`, `DESLOP_BIN_DIR=${dir}/bin`], { encoding: 'utf8' })
+}
+
+test('a raised duplication ceiling stays under what the scanner measures on the base, and a broken scan refuses it', () => {
+  const recipe = readFileSync('scripts/make/duplication.mk', 'utf8')
+  assert.match(recipe, /\n_deslop: _rules-base\n(?:\t.*\n)+\t\$\(MAKE\) _deslop-base\n/)
+  assert.match(job('deslop', ciFile), /fetch-depth: 0[^]*run: make _deslop\n/)
+  for (const [now, scanner, passes] of [['3.48', '', true], ['3.40', '', true], ['4.50', SCANNER, true], ['4.67', SCANNER, true],
+    ['4.68', SCANNER, false], ['99.99', SCANNER, false], ['4.50', '', false], ['4.50', '#!/bin/sh\nexit 1\n', false], ['4.50', '#!/bin/sh\n', false]]) {
+    withTempDir('deslop-ceiling', (dir) => {
+      const { status, stdout, stderr } = ceilingGate(dir, now, scanner)
+      assert.equal(status === 0, passes, `${now}: ${stdout}${stderr}`)
+      assert.equal(stdout.includes('FAIL .deslop.toml: the ceiling rose from 3.48 to'), !passes, stdout)
+    })
+  }
+})
+
+test('a canary of a split repository fails on one failed check, one silent or leaking ARC run and one runner without a tally', () => {
+  withTempDir('split-canary', (dir) => {
+    const run = canaryRunner(dir)
+    for (const [canary, tally] of [['mutantkit_canary', 27], ['perception_canary', 13], ['ai_canary', 47], ['flosprey_canary', 21], ['native_checks_canary', 8]]) {
+      const green = run(canary)
+      assert.equal(green.status, 0, green.stdout + green.stderr)
+      assert.match(green.stdout, new RegExp(`(^|\n)${tally} checks, 0 failed\n$`), canary)
+    }
+    for (const plant of BROKEN) assert.notEqual(run(...plant).status, 0, `${plant.join(', ')} passed`)
+  })
+})

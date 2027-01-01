@@ -130,6 +130,14 @@ pub(crate) fn action_range(params: &Value) -> Option<Span> {
     ((result.0, result.1) <= (result.2, result.3)).then_some(result)
 }
 
+/// LSP `CodeActionTriggerKind.Automatic`.
+const AUTOMATIC: u64 = 2;
+
+/// Whether an author asked for the actions, not the editor on its own.
+pub(crate) fn action_invoked(params: &Value) -> bool {
+    nested(params, "context", "triggerKind").and_then(Value::as_u64) != Some(AUTOMATIC)
+}
+
 pub(crate) fn action_kinds(params: &Value) -> Vec<String> {
     nested(params, "context", "only")
         .and_then(Value::as_array)

@@ -3,8 +3,8 @@
 //! row travels with the value. Implements [BUILTIN-ITER], [EFFECTS-PROVENANCE].
 use super::value_shapes::project_unknown_structure;
 use super::{
-    project_callable, project_element, Analyzer, BTreeSet, Callable, CallableEnv, ExprArgs,
-    KnownCallable, Projection, Summary, Value,
+    project_callable, project_element, Analyzer, Callable, CallableEnv, ExprArgs, KnownCallable,
+    Projection, Summary, Value,
 };
 
 /// The builtins that run the pipeline in their first argument, so its callbacks
@@ -17,7 +17,7 @@ pub(super) fn iterator_consumer(name: &str) -> bool {
 /// a parameter stays symbolic until the caller's argument is known, and a value
 /// that nothing proves to be a pipeline is an unknown call.
 pub(super) fn project_pipeline(value: Value) -> Option<Value> {
-    let run = Callable::Known(Box::new(KnownCallable {
+    let run = Callable::Known(super::Shared::new(KnownCallable {
         parameters: Vec::new(),
         summary: value.deferred,
         returned: None,
@@ -99,10 +99,10 @@ impl Analyzer<'_> {
             source_element
         };
         Value {
-            element: element.map(Box::new),
+            element: element.map(super::Shared::new),
             deferred,
             pipeline: true,
-            field_names: Some(BTreeSet::new()),
+            field_names: Some(super::SharedSet::new()),
             ..Value::default()
         }
     }
@@ -113,6 +113,7 @@ impl Analyzer<'_> {
 #[cfg(test)]
 #[test]
 fn every_builtin_given_an_iterator_makes_another_or_runs_it() {
+    use std::collections::BTreeSet;
     let builtins = crate::builtins::base_env();
     let mut runs = BTreeSet::new();
     for name in builtins.bound_names() {

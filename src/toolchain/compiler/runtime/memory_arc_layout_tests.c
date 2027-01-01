@@ -310,17 +310,25 @@ static void *seen_by(int64_t kind) {
   return g_finalized;
 }
 
+static void *mk_extern_handle(int64_t kind, int64_t len, void **out_kid) {
+  *out_kid = witness();
+  void *hdr = mk(4 * W, kind);
+  put_i64(hdr, 0, len);
+  put(hdr, 1, *out_kid);
+  osp_retain(*out_kid);
+  return hdr;
+}
+
 void t_list_hdr_extern(void) {
-  void *w = witness(), *hdr = mk(4 * W, OSP_MEM_LIST_HDR_EXTERN);
-  put_i64(hdr, 0, 1); put(hdr, 1, w); put_i64(hdr, 2, 0x1234); osp_retain(w);
+  void *w, *hdr = mk_extern_handle(OSP_MEM_LIST_HDR_EXTERN, 1, &w);
+  put_i64(hdr, 2, 0x1234);
   osp_mem_set_finalizer(OSP_MEM_LIST_HDR_EXTERN, note_finalized);
   osp_release(hdr);
   CHECK(g_finalized == hdr && g_finalized_data == w); // the words were intact when it ran
   survived(w); // ...and data was released after it
   osp_mem_set_finalizer(OSP_MEM_LIST_HDR_EXTERN, NULL);
   g_finalized = NULL;
-  void *plain = mk(4 * W, OSP_MEM_LIST_HDR_EXTERN); // no finalizer: drops like a scalar header
-  w = witness(); put_i64(plain, 0, 0); put(plain, 1, w); osp_retain(w);
+  void *plain = mk_extern_handle(OSP_MEM_LIST_HDR_EXTERN, 0, &w); // no finalizer: drops like a scalar header
   osp_release(plain); survived(w);
   CHECK(g_finalized == NULL);
   // [MEM-BACKENDS-FINALIZERS] one finalizer per subtype: the GPU, fiber and
@@ -339,22 +347,19 @@ void t_list_hdr_extern(void) {
   osp_mem_set_finalizer(OSP_MEM_FIBER_HANDLE, note_fiber_finalized);
   osp_mem_set_finalizer(OSP_MEM_CHANNEL_HANDLE, note_channel_finalized);
   for (size_t i = 0; i < 3; i++) {
-    void *kid = witness(), *handle = mk(4 * W, kinds[i]);
-    put_i64(handle, 0, 1); put(handle, 1, kid); osp_retain(kid);
+    void *kid, *handle = mk_extern_handle(kinds[i], 1, &kid);
     g_finalized = g_fiber_finalized = g_channel_finalized = NULL;
     osp_release(handle);
     CHECK(seen_by(kinds[i]) == handle && g_seen_data == kid);
     survived(kid);
   }
   osp_mem_set_finalizer(OSP_MEM_FIBER_HANDLE, note_fiber_replacement);
-  void *held = witness(), *fiber = mk(4 * W, OSP_MEM_FIBER_HANDLE);
-  put_i64(fiber, 0, 1); put(fiber, 1, held); osp_retain(held);
+  void *held, *fiber = mk_extern_handle(OSP_MEM_FIBER_HANDLE, 1, &held);
   g_fiber_finalized = g_fiber_replacement = g_finalized = NULL;
   osp_release(fiber);
   CHECK(g_fiber_replacement == fiber && g_fiber_finalized == NULL && g_seen_data == held);
   survived(held);
-  void *again = witness(), *plain2 = mk(4 * W, OSP_MEM_LIST_HDR_EXTERN);
-  put_i64(plain2, 0, 1); put(plain2, 1, again); osp_retain(again);
+  void *again, *plain2 = mk_extern_handle(OSP_MEM_LIST_HDR_EXTERN, 1, &again);
   osp_release(plain2);
   CHECK(g_finalized == plain2); // the plain header's finalizer is untouched by all that
   survived(again);

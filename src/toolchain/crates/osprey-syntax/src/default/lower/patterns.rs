@@ -111,7 +111,7 @@ impl Lowerer<'_> {
     /// ([PATTERN-STRUCTURAL]). `..` is an anonymous token, invisible to the
     /// named-children traversal the other helpers use.
     fn has_row_rest(pat: Node<'_>) -> bool {
-        (0..pat.child_count()).any(|i| pat.child(i).is_some_and(|c| c.kind() == ".."))
+        crate::nodes::has_token(pat, "..")
     }
 
     /// Build a [`Pattern::List`] from a `list_pattern` node: the `element` fields

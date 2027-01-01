@@ -104,26 +104,14 @@ pub(super) fn captures_cell(lambda: &Expr, cells: &BTreeSet<String>) -> bool {
 /// `value` with every call through it, or through anything it holds, carrying `div`.
 pub(super) fn diverging(mut value: Value) -> Value {
     value.callable = value.callable.map(diverging_callable);
-    for field in value.fields.values_mut() {
-        *field = diverging(std::mem::take(field));
-    }
-    for nested in [
-        &mut value.element,
-        &mut value.result_payload,
-        &mut value.fiber_payload,
-    ]
-    .into_iter()
-    .flatten()
-    {
-        **nested = diverging(std::mem::take(&mut **nested));
-    }
+    value.map_children_if(super::tree_guards::has_non_diverging_callable, diverging);
     value
 }
 
 fn diverging_callable(callable: Callable) -> Callable {
     match callable {
         Callable::Known(mut known) => {
-            known.summary.diverges = true;
+            known.update_if(|k| !k.summary.diverges, |k| k.summary.diverges = true);
             Callable::Known(known)
         }
         Callable::Alternatives(alternatives) => {

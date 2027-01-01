@@ -209,16 +209,23 @@ static bool open_container(Parser *ps, JType kind, char close, size_t *id) {
   return more;
 }
 
-static size_t parse_array(Parser *ps) {
-  size_t base = ps->npending;
-  size_t id;
-  bool more = open_container(ps, J_ARR, ']', &id);
+static bool parse_items(Parser *ps, JType kind, char close, const char *expected,
+                        size_t (*parse_item)(Parser *), size_t *id) {
+  bool more = open_container(ps, kind, close, id);
   while (more) {
-    size_t item = parse_value(ps);
+    size_t item = parse_item(ps);
     more = item != JSON_NO_NODE && push_pending(ps, item) &&
-           another(&ps->c, ']', "expected ',' or ']' in array");
+           another(&ps->c, close, expected);
   }
-  return ps->c.ok ? close_container(ps, id, base) : JSON_NO_NODE;
+  return ps->c.ok;
+}
+
+static size_t parse_array(Parser *ps) {
+  size_t base = ps->npending, id;
+  return parse_items(ps, J_ARR, ']', "expected ',' or ']' in array",
+                     parse_value, &id)
+             ? close_container(ps, id, base)
+             : JSON_NO_NODE;
 }
 
 static JsonKeyAt member_key(const Parser *ps, size_t member) {
@@ -310,15 +317,11 @@ static size_t parse_member(Parser *ps) {
 
 static size_t parse_object(Parser *ps) {
   const char *open = ps->c.p;
-  size_t base = ps->npending;
-  size_t id;
-  bool more = open_container(ps, J_OBJ, '}', &id);
-  while (more) {
-    size_t member = parse_member(ps);
-    more = member != JSON_NO_NODE && push_pending(ps, member) &&
-           another(&ps->c, '}', "expected ',' or '}' in object");
-  }
-  return ps->c.ok ? close_object(ps, id, base, open) : JSON_NO_NODE;
+  size_t base = ps->npending, id;
+  return parse_items(ps, J_OBJ, '}', "expected ',' or '}' in object",
+                     parse_member, &id)
+             ? close_object(ps, id, base, open)
+             : JSON_NO_NODE;
 }
 
 #define JSON_STRINGIFY(x) #x

@@ -1186,3 +1186,60 @@ fn main() = {
                             (literal
                               (string
                                 (string_content)))))))))))))))))
+
+================================================================================
+Signed arms and arithmetic share a sign but differ at the arrow [PATTERN-LITERAL-SIGN]
+================================================================================
+
+let answer = match x {
+  0.0 => 5
+  -1
+  -1.0 => 7
+  +1.5 => 8
+  _ => 9
+}
+
+--------------------------------------------------------------------------------
+
+(source_file
+  (statement
+    (let_declaration
+      name: (identifier)
+      value: (expression
+        (match_expression
+          value: (expression
+            (primary_expression
+              (identifier)))
+          (match_arm
+            pattern: (pattern
+              (float))
+            body: (expression
+              (binary_expression
+                left: (expression
+                  (primary_expression
+                    (literal
+                      (integer))))
+                right: (expression
+                  (primary_expression
+                    (literal
+                      (integer)))))))
+          (match_arm
+            pattern: (pattern
+              (float))
+            body: (expression
+              (primary_expression
+                (literal
+                  (integer)))))
+          (match_arm
+            pattern: (pattern
+              (float))
+            body: (expression
+              (primary_expression
+                (literal
+                  (integer)))))
+          (match_arm
+            pattern: (pattern)
+            body: (expression
+              (primary_expression
+                (literal
+                  (integer))))))))))

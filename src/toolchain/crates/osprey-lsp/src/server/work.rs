@@ -1,9 +1,13 @@
 //! Ordered analysis away from the lifecycle transport [LSP-LIFECYCLE].
 
+use super::scope::Task;
 use super::{cancel_id, notify, request, OspreyEngine, ProfilerHost, ServerError, SharedWriter};
+use crate::model::Query;
+use lspkit::vfs::DocumentUri;
 use lspkit_server::{DiagnosticsBus, Dispatcher, JsonRpcError, Message, RequestId};
 use serde_json::Value;
 use std::sync::Arc;
+use std::time::Instant;
 use tokio::sync::mpsc::error::TrySendError;
 use tokio::sync::mpsc::{channel, Receiver, Sender};
 use tokio::sync::Notify;
@@ -171,15 +175,22 @@ impl Queue {
             return Ok(true);
         }
         if method == "$/cancelRequest" {
-            if let Some(id) = cancel_id(&params) {
-                host.cancel(&id);
-                self.context.pending.cancel(&id);
-                self.context.dispatcher.cancel(&id);
-            }
-        } else {
-            self.submit_notification(method, params).await?;
+            self.cancel(&params, host);
+            return Ok(false);
         }
+        if method.starts_with("textDocument/did") || method.starts_with("workspace/did") {
+            self.context.engine.changed();
+        }
+        self.submit_notification(method, params).await?;
         Ok(false)
+    }
+
+    fn cancel(&self, params: &Value, host: &ProfilerHost) {
+        if let Some(id) = cancel_id(params) {
+            host.cancel(&id);
+            self.context.pending.cancel(&id);
+            self.context.dispatcher.cancel(&id);
+        }
     }
 }
 
@@ -225,39 +236,72 @@ impl Context {
         }
     }
 
-    /// Check queued files one at a time beside the request loop, edited ones
-    /// first, publishing each one still in scope.
+    /// Work through what [`super::scope::Scope::next_swept`] names, one
+    /// document at a time beside the request loop.
     async fn sweep(self) {
         while !self.stopped.is_cancelled() {
             let next = super::scope::lock(&self.engine).next_swept();
-            let Some((doc, siblings)) = next else {
+            let Some((doc, task)) = next else {
                 self.idle().await;
                 continue;
             };
-            // Announce progress before publishing any diagnostic from this
-            // sweep, so a client observing publishDiagnostics already sees
-            // the sweep in flight even if the sweeper woke before `run`
-            // reached `sweep.show()` (#471).
-            self.sweep.lock().await.show(&self).await;
-            let uri = doc.as_str().to_string();
-            let batch = super::diagnosed(&self.engine, doc.clone()).await;
-            if siblings {
-                // Analysing `doc` loads its projects, so siblings are known now.
-                super::scope::queue_siblings(&self.engine, &doc);
+            let started = Instant::now();
+            match task {
+                Task::Proof => self.prove(doc).await,
+                Task::Edited(siblings) => self.check(doc, siblings).await,
+                Task::Background => self.check(doc, false).await,
             }
-            if super::scope::lock(&self.engine).still_swept(&uri)
-                && let Some(batch) = batch
-            {
-                self.bus.publish(batch).await;
+            if !matches!(task, Task::Edited(_)) {
+                super::scope::lock(&self.engine).spent(started.elapsed());
             }
-            super::scope::lock(&self.engine).finish_swept();
-            self.sweep.lock().await.show(&self).await;
+        }
+    }
+
+    /// Check a queued file and publish it while it is still in scope.
+    async fn check(&self, doc: DocumentUri, siblings: bool) {
+        super::scope::lock(&self.engine).begin_swept();
+        // Announce progress before publishing any diagnostic from this
+        // sweep, so a client observing publishDiagnostics already sees
+        // the sweep in flight even if the sweeper woke before `run`
+        // reached `sweep.show()` (#471).
+        self.sweep.lock().await.show(self).await;
+        let uri = doc.as_str().to_string();
+        let batch = super::diagnosed(&self.engine, doc.clone()).await;
+        if siblings {
+            // Analysing `doc` loads its projects, so siblings are known now.
+            super::scope::queue_siblings(&self.engine, &doc);
+        }
+        if super::scope::lock(&self.engine).still_swept(&uri)
+            && let Some(batch) = batch
+        {
+            self.bus.publish(batch).await;
+        }
+        super::scope::lock(&self.engine).finish_swept();
+        self.sweep.lock().await.show(self).await;
+    }
+
+    /// Run the proof `doc` is owed and publish what it adds. One that a change
+    /// ends is owed again; one that reached its time limit is not
+    /// [LSP-PROOF-IDLE].
+    async fn prove(&self, doc: DocumentUri) {
+        let (uri, seen) = (doc.as_str().to_string(), self.engine.changes());
+        let batch = super::reported(&self.engine, Query::Proof(doc.clone()), doc).await;
+        if self.engine.changes() != seen {
+            super::scope::lock(&self.engine).owe(&uri);
+            return;
+        }
+        let shown = super::scope::lock(&self.engine).still_swept(&uri);
+        if let Some(batch) = batch.filter(|_| shown) {
+            self.bus.publish(batch).await;
         }
     }
 
     /// Wait for more work, or until held documents are due.
     async fn idle(&self) {
         let settles = super::scope::lock(&self.engine).settles();
+        if settles.is_none() {
+            self.engine.project_cache.rest();
+        }
         let wake = self.wake.notified();
         match settles {
             Some(due) => drop(tokio::time::timeout_at(due.into(), wake).await),

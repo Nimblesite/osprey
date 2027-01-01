@@ -46,6 +46,8 @@ static void a_draw_writes_exactly_what_was_asked_for(void) {
 #include <sys/types.h>
 #include <unistd.h>
 
+#include "test_dlsym.h"
+
 
 // How the interposed `getrandom` answers. REAL forwards to libc; the rest are
 // the states a healthy kernel will not produce on demand.
@@ -98,11 +100,8 @@ ssize_t getrandom(void *buffer, size_t length, unsigned int flags) {
   default:
     break;
   }
+  OSP_DLSYM_NEXT(gr_real, "getrandom");
   if (gr_real == NULL) {
-    *(void **)&gr_real = dlsym(RTLD_NEXT, "getrandom");
-  }
-  if (gr_real == NULL) {
-    errno = ENOSYS;
     return -1;
   }
   return gr_real(buffer, length, flags);
@@ -119,11 +118,8 @@ FILE *fopen(const char *pathname, const char *mode) {
     errno = EACCES;
     return NULL;
   }
+  OSP_DLSYM_NEXT(fopen_real, "fopen");
   if (fopen_real == NULL) {
-    *(void **)&fopen_real = dlsym(RTLD_NEXT, "fopen");
-  }
-  if (fopen_real == NULL) {
-    errno = ENOSYS;
     return NULL;
   }
   return fopen_real(pathname, mode);

@@ -38,7 +38,8 @@ pub(crate) struct LoweredProgram {
     pub(crate) lowered: Program,
     pub(crate) proof: Option<LibraryExports>,
     pub(crate) source_types: Option<crate::ProgramTypes>,
-    pub(crate) unchanged_source: bool,
+    /// Whether the source solve differs from the lowered program's.
+    pub(crate) staged: bool,
 }
 
 /// Lower every static `handle` on a program, returning its source proof when
@@ -49,7 +50,6 @@ pub(crate) fn lower_proved(program: &Program) -> Result<LoweredProgram, Vec<Type
     // anything is checked or lowered, so both see one constructor and the
     // record's declared layout. [TYPE-RECORD-CONTEXT]
     let elaborated = elaborate(program);
-    let unchanged_source = *elaborated == *program;
     let program = elaborated.as_ref();
     // The backend lowers what this returns, so the prelude a program uses is
     // attached here, once, ahead of every later phase ([BUILTIN-JSON-TYPED]).
@@ -68,12 +68,12 @@ pub(crate) fn lower_proved(program: &Program) -> Result<LoweredProgram, Vec<Type
             lowered,
             proof: None,
             source_types: None,
-            unchanged_source,
+            staged: false,
         });
     }
     let (resolved, solved) = resolved_source(program)?;
     let lowered = osprey_ast::stage::lower(&resolved).map_err(stage_errors)?;
-    let source_types = (unchanged_source && solved.copy.is_none()).then_some(solved.types);
+    let source_types = solved.copy.is_none().then_some(solved.types);
     // A source proof that deferred a static arm's GPU callback cannot certify
     // the concrete callback substituted by discharge. [STAGE-GPU-LEGAL]
     if solved.deferred_gpu_kernel {
@@ -82,7 +82,7 @@ pub(crate) fn lower_proved(program: &Program) -> Result<LoweredProgram, Vec<Type
             lowered,
             proof: Some(proof),
             source_types,
-            unchanged_source: false,
+            staged: true,
         });
     }
     let discharged = !retains_static_operation(solved.copy.as_ref().unwrap_or(program), &lowered);
@@ -90,7 +90,7 @@ pub(crate) fn lower_proved(program: &Program) -> Result<LoweredProgram, Vec<Type
         lowered,
         proof: discharged.then_some(solved.exports),
         source_types,
-        unchanged_source: false,
+        staged: true,
     })
 }
 

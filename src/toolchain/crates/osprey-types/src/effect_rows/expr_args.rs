@@ -31,7 +31,7 @@ fn untyped_function_visits(body: &Expr) -> usize {
     use super::field_rows::tests::{measured_value_visits, nested_callback_leaf};
     super::identity_tests::with_empty_analyzer(|analyzer| {
         let scalar = Value {
-            field_names: Some(std::collections::BTreeSet::new()),
+            field_names: Some(super::SharedSet::new()),
             ..Value::default()
         };
         let mut env = CallableEnv::default();
@@ -56,11 +56,13 @@ fn returned_function_shape(returned: Value) -> Value {
 
 #[cfg(test)]
 pub(in crate::effect_rows) fn function_outcome(returned: Value, summary: super::Summary) -> Value {
-    Value::from_callable(super::Callable::Known(Box::new(super::KnownCallable {
-        parameters: Vec::new(),
-        summary,
-        returned: Some(Box::new(returned)),
-    })))
+    Value::from_callable(super::Callable::Known(super::Shared::new(
+        super::KnownCallable {
+            parameters: Vec::new(),
+            summary,
+            returned: Some(super::Shared::new(returned)),
+        },
+    )))
 }
 
 impl<'a> ExprArgs<'a> {
@@ -335,7 +337,7 @@ fn forwarding_data_preserves_the_complete_latent_alarm_outcome() {
 fn forwarding_env(payload: &Value) -> CallableEnv {
     let mut source = returned_function_shape(Value::parameter(0, 0));
     if let Some(super::Callable::Known(known)) = &mut source.callable {
-        known.parameters.push("argument0".to_owned());
+        known.make_mut().parameters.push("argument0".to_owned());
     }
     let mut env = CallableEnv::default();
     drop(env.values.insert("source".to_owned(), source));
@@ -355,7 +357,7 @@ fn latent_alarm_summary() -> super::Summary {
 #[cfg(test)]
 pub(in crate::effect_rows) fn latent_alarm_callback() -> Value {
     let scalar = Value {
-        field_names: Some(std::collections::BTreeSet::new()),
+        field_names: Some(super::SharedSet::new()),
         ..Value::default()
     };
     function_outcome(scalar, latent_alarm_summary())
@@ -366,11 +368,11 @@ fn latent_payloads() -> [Value; 4] {
     let callback = latent_alarm_callback();
     let packet = packet_payload(&callback);
     let result = Value {
-        result_payload: Some(Box::new(packet.clone())),
+        result_payload: Some(super::Shared::new(packet.clone())),
         ..Value::default()
     };
     let iterator = Value {
-        element: Some(Box::new(Value::default())),
+        element: Some(super::Shared::new(Value::default())),
         deferred: latent_alarm_summary(),
         ..Value::default()
     };
@@ -383,7 +385,7 @@ fn packet_payload(callback: &Value) -> Value {
     drop(
         packet
             .fields
-            .insert("callback".to_owned(), callback.clone()),
+            .insert("callback".to_owned(), super::Shared::new(callback.clone())),
     );
     packet.field_names = Some(packet.fields.keys().cloned().collect());
     packet.field_owner = Some(super::field_rows::FieldInstance {

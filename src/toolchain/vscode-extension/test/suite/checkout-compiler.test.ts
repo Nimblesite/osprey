@@ -14,8 +14,9 @@ import {
   type PublishDiagnosticsParams,
   StreamMessageReader,
   StreamMessageWriter,
+  TransportKind,
 } from "vscode-languageclient/node";
-import { newerCheckoutCompiler, resolveServerCommand, shipwrightPlatform } from "../../client/src/client-config";
+import { newerCheckoutCompiler, resolveServerCommand, serverExecutable, shipwrightPlatform } from "../../client/src/client-config";
 import { present, resolveBuiltOsprey, testDeadline } from "./osprey-test-env";
 
 const EXE = process.platform === "win32" ? ".exe" : "";
@@ -59,6 +60,24 @@ async function published(compiler: string, file: string): Promise<PublishDiagnos
 }
 
 suite("Checkout compiler [EDITOR-VERSIONING-CHECKOUT]", () => {
+  test("the server starts over stdio, and on macOS hands freed memory back (#1030)", () => {
+    const baseEnv = { PATH: "/opt/homebrew/bin:/usr/bin", HOME: "/Users/osprey" };
+    for (const platform of ["darwin", "linux", "win32"] as const) {
+      const server = serverExecutable("/opt/osprey", platform, baseEnv);
+      assert.equal(server.command, "/opt/osprey", platform);
+      assert.deepEqual(server.args, ["lsp"], platform);
+      assert.equal(server.transport, TransportKind.stdio, platform);
+      const expected =
+        platform === "darwin"
+          ? { env: { ...baseEnv, MallocSpaceEfficient: "1" } }
+          : undefined;
+      assert.deepEqual(server.options, expected, platform);
+    }
+    const live = serverExecutable("/opt/osprey", "darwin");
+    assert.equal(live.options?.env?.MallocSpaceEfficient, "1");
+    assert.equal(live.options?.env?.PATH, process.env.PATH);
+  });
+
   let home = "";
   let checkout = "";
   let bundled = "";

@@ -8,14 +8,7 @@ import prop::Prop
 import prop::Rng
 import prop::Shrink
 
-hasNulLoop (s, idx, len) = match idx >= len
-    true => false
-    false => match byteAt (s, idx)
-        Success 0 => true
-        Success _ => match checkedAdd (idx, 1)
-            Success nextIdx => hasNulLoop (s, nextIdx, len)
-            Error _ => false
-        Error _ => false
+hasNulLoop (s, idx, len) = idx < len && PlantedBugs::hasNul s
 
 sampleValues (gen, seed, remaining, acc) = match remaining <= 0
     true => acc
@@ -76,6 +69,8 @@ type MutateStats =
 
 allInByteRange xs = listLength (filterList (xs, \b => b < 0 || b > 255)) == 0
 
+bumpIf (count, ok) = if ok => wrapAdd (count, 1) else count
+
 mutateSweep (seed, remaining, st) = match remaining <= 0
     true => st
     false =>
@@ -83,22 +78,8 @@ mutateSweep (seed, remaining, st) = match remaining <= 0
         out = Fuzz::mutate (base, seed)
         len = listLength out
         okBytes = allInByteRange out && len >= 1 && len <= 9
-        nextValid = match okBytes
-            true => wrapAdd (st.validBytes, 1)
-            false => st.validBytes
-        nextChanged = match !structuralEquals (out, base)
-            true => wrapAdd (st.changed, 1)
-            false => st.changed
-        nextGrew = match len > 5
-            true => wrapAdd (st.grew, 1)
-            false => st.grew
-        nextShrank = match len < 5
-            true => wrapAdd (st.shrank, 1)
-            false => st.shrank
-        nextSame = match len == 5 && !structuralEquals (out, base)
-            true => wrapAdd (st.sameLenChanged, 1)
-            false => st.sameLenChanged
-        mutateSweep (wrapAdd (seed, 1), wrapSub (remaining, 1), MutateStats(validBytes = nextValid, changed = nextChanged, grew = nextGrew, shrank = nextShrank, sameLenChanged = nextSame))
+        changed = !structuralEquals (out, base)
+        mutateSweep (wrapAdd (seed, 1), wrapSub (remaining, 1), MutateStats(validBytes = bumpIf (st.validBytes, okBytes), changed = bumpIf (st.changed, changed), grew = bumpIf (st.grew, len > 5), shrank = bumpIf (st.shrank, len < 5), sameLenChanged = bumpIf (st.sameLenChanged, len == 5 && changed)))
 
 countRarePicks (corpus, seed, remaining, acc) = match remaining <= 0
     true => acc

@@ -2,3 +2,4 @@
 # `make split-canaries`, which print "BREAKER <name>: tripped" instead. Trip one only while its repository's main
 # is red for a reason this repository cannot fix, with the issue that tracks the fix; delete its line the moment
 # that main is green again.
+perception   # osprey#1036: 87 modules on Perception's main have contract lines and name no type discipline, which #828 refuses; perception#60 names them

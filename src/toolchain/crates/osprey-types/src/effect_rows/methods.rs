@@ -1,7 +1,7 @@
 //! Effect row methods.
 use super::{
     method_thunk, project_callable, project_field, specialize_summary, Analyzer, CallArguments,
-    CallableEnv, Expr, ExprArgs, MethodProjection, Projection, Summary, Value,
+    CallableEnv, Expr, ExprArgs, MethodProjection, Projection, Shared, Summary, Value,
 };
 
 impl Analyzer<'_> {
@@ -114,22 +114,14 @@ impl Analyzer<'_> {
 
     pub(super) fn project_method(
         &self,
-        mut receiver: Value,
+        receiver: Value,
         method: MethodProjection,
     ) -> Option<Value> {
-        let mut stored = receiver.fields.remove(&method.field);
+        let row_bounded = self.row_bounded_method(&receiver, &method.field);
+        let mut stored = receiver.fields.take(&method.field).map(Shared::into_inner);
         if let Some(owner) = &receiver.field_owner {
             stored = self.index.owned_field_value(owner, &method.field, stored);
         }
-        // A value of unknown contents that belongs to a declared record still
-        // calls a row-declared field within that row ([EFFECTS-FIELD-ROWS]).
-        let row_bounded = matches!(receiver.callable, Some(super::Callable::Unknown))
-            && receiver.field_owner.as_ref().is_some_and(|owner| {
-                self.index
-                    .field_rows
-                    .of(&owner.name, &method.field)
-                    .is_some()
-            });
         let mut projected = if let Some(value) = stored {
             value.callable.map(|callee| {
                 let arguments = CallArguments {
@@ -156,11 +148,19 @@ impl Analyzer<'_> {
         if receiver.field_names.is_none() && !row_bounded {
             project_callable(
                 receiver.callable,
-                Projection::Method(Box::new(method)),
+                Projection::Method(Shared::new(method)),
                 &mut projected,
             );
         }
         projected
+    }
+
+    fn row_bounded_method(&self, receiver: &Value, field: &str) -> bool {
+        matches!(receiver.callable, Some(super::Callable::Unknown))
+            && receiver
+                .field_owner
+                .as_ref()
+                .is_some_and(|owner| self.index.field_rows.of(&owner.name, field).is_some())
     }
 
     pub(super) fn method_value(

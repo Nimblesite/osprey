@@ -14,7 +14,8 @@ import type { FrontendRunner } from "./package-commands";
 import { arrange, nextOrder, SORT_ORDERS } from "./module-arrange";
 import { editorHover, HOVER_LIMIT_MS, hoverKey, hoversInEditor, within } from "./module-hover";
 import { contextValueOf, registerModuleMenus } from "./module-explorer-menu";
-import { attach, dependencyNodes, parsePackageGraph, stateNode, type PackageGraph } from "./module-packages";
+import { attach, clientPackageGraph, dependencyNodes, stateNode, type PackageGraph } from "./module-packages";
+export { clientPackageGraph };
 import { describeProject, manifestBroken, manifestConstraints, orderSources, plainSources, sortProjects, workspaceProjects } from "./module-projects";
 import type { SortOrder } from "./module-arrange";
 
@@ -219,6 +220,9 @@ export class ModuleExplorerProvider implements TreeDataProvider<ModuleNode> {
   private readonly hovers = new Map<string, Promise<string | undefined>>();
   /** Projects whose last analysis failed, kept red across repaints. */
   private readonly failed = new Set<string>();
+  /** Projects whose last package query failed, retried on next expansion (#1027). */
+  private readonly stalePackages = new Set<string>();
+  private readonly retryDependencies = new WeakSet<ModuleNode>();
   /** Rendered project nodes and their last manifest-broken state, so repaints never drop an expanding node. */
   private readonly projects = new Map<string, { node: ProjectNode; broken: boolean }>();
   readonly onDidChangeTreeData: Event<ModuleNode | undefined> = this.changed.event;
@@ -245,6 +249,7 @@ export class ModuleExplorerProvider implements TreeDataProvider<ModuleNode> {
     this.loaded.clear();
     this.hovers.clear();
     this.failed.clear();
+    this.stalePackages.clear();
     this.projects.clear();
     this.changed.fire(undefined);
   }
@@ -282,13 +287,26 @@ export class ModuleExplorerProvider implements TreeDataProvider<ModuleNode> {
     return item;
   }
 
+  private async childRows(node: ModuleNode): Promise<ModuleNode[]> {
+    const parent = node.parent;
+    if (parent && isProject(parent) && node.id === `${parent.id}/dependencies` && node.children?.[0]?.id === `${node.id}/unavailable`) {
+      if (this.retryDependencies.has(node)) {
+        const fresh = await this.deps.packageGraph(parent.projectRoot);
+        if (!("error" in fresh)) { this.stalePackages.delete(parent.projectRoot); this.retryDependencies.delete(node); }
+        (node as { children?: readonly ModuleNode[] }).children = dependencyNodes(node, fresh, manifestConstraints(parent.projectRoot));
+      } else {
+        this.retryDependencies.add(node);
+      }
+    }
+    const shown = arrange(node.children ?? [], this.sortOrder, this.filterText);
+    return shown.length || !node.children?.length ? shown : [stateNode(node, "no-match", "No matches", this.filterText, "info")];
+  }
+
   async getChildren(node?: ModuleNode): Promise<ModuleNode[]> {
     if (!node) return this.projectNodes();
-    if (!isProject(node)) {
-      const shown = arrange(node.children ?? [], this.sortOrder, this.filterText);
-      return shown.length || !node.children?.length ? shown : [stateNode(node, "no-match", "No matches", this.filterText, "info")];
-    }
-    const pending = this.loaded.get(node.projectRoot) ?? this.withLoading(this.load(node));
+    if (!isProject(node)) return this.childRows(node);
+    const cached = this.stalePackages.delete(node.projectRoot) ? undefined : this.loaded.get(node.projectRoot);
+    const pending = cached ?? this.withLoading(this.load(node));
     this.loaded.set(node.projectRoot, pending);
     const rows = await pending;
     const firstCode = rows.findIndex((child) => child.kind !== undefined);
@@ -334,6 +352,14 @@ export class ModuleExplorerProvider implements TreeDataProvider<ModuleNode> {
     return Promise.resolve(window.withProgress({ location: { viewId: MODULE_EXPLORER_VIEW } }, () => work));
   }
 
+  private markFailed(project: ProjectNode): void {
+    const root = project.projectRoot;
+    const notify = !this.isFailed(root);
+    this.failed.add(root);
+    Object.assign(project, FAILED);
+    if (notify) setTimeout(() => { if (this.projects.get(root)?.node === project) this.changed.fire(project); }, 0);
+  }
+
   private async load(project: ProjectNode): Promise<ModuleNode[]> {
     const root = project.projectRoot;
     if (!this.deps.trusted()) {
@@ -344,13 +370,9 @@ export class ModuleExplorerProvider implements TreeDataProvider<ModuleNode> {
       ];
     }
     const [graph, packages] = await Promise.all([this.deps.sourceGraph(root), this.deps.packageGraph(root)]);
+    if ("error" in packages) this.stalePackages.add(root); else this.stalePackages.delete(root);
     const children = projectChildren(project, graph, packages);
-    if (analysisFailedIn(project, children)) {
-      const notify = !this.isFailed(root);
-      this.failed.add(root);
-      Object.assign(project, FAILED);
-      if (notify) setTimeout(() => { if (this.projects.get(root)?.node === project) this.changed.fire(project); }, 0);
-    }
+    if (analysisFailedIn(project, children)) this.markFailed(project);
     return this.deps.hasUnsavedEdits(root)
       ? [stateNode(project, "stale", "Unsaved edits are not analysed", "Save to refresh this project.", "warning"), ...children]
       : children;
@@ -379,21 +401,6 @@ export function compilerSourceGraph(compiler: () => string): (root: string) => P
   });
 }
 
-/** The locked graph with its verification findings, through the package client. */
-export function clientPackageGraph(frontend: FrontendRunner): (root: string) => Promise<Loaded<PackageGraph>> {
-  return async (root) => {
-    try {
-      const report = await frontend.run("--json tree --graph --project .", root);
-      const line = report.lines.length === 1 ? report.lines[0] : undefined;
-      const graph = report.status === 0 && line !== undefined ? parsePackageGraph(line) : undefined;
-      const reason = report.lines.join("; ") || `status ${report.status}`;
-      return graph ? { ok: graph } : { error: `The package client could not read this project (${reason}).` };
-    } catch (error) {
-      return { error: error instanceof Error ? error.message : String(error) };
-    }
-  };
-}
-
 function isWithin(root: string, file: string): boolean {
   const relative = path.relative(root, file);
   return relative !== "" && !relative.startsWith("..") && !path.isAbsolute(relative);
@@ -419,6 +426,26 @@ export async function openSource(location: NonNullable<ModuleNode["location"]>, 
   const line = Math.min(Math.max(location.line - 1, 0), Math.max(document.lineCount - 1, 0));
   const start = document.lineAt(line).range.start.translate(0, location.column);
   await window.showTextDocument(document, { selection: new Selection(start, start), preview: true });
+}
+
+function watchModuleExplorer(provider: ModuleExplorerProvider, view: ReturnType<typeof window.createTreeView<ModuleNode>>) {
+  const watcher = workspace.createFileSystemWatcher("**/{*.osp,*.ospml,*.py,osprey.toml,osprey.lock}");
+  return [
+    watcher,
+    languages.onDidChangeDiagnostics((change) => {
+      if (change.uris.some((uri) => path.basename(uri.fsPath) === "osprey.toml")) provider.repaint();
+    }),
+    workspace.onDidChangeConfiguration((event) => {
+      if (event.affectsConfiguration("osprey.packages")) provider.refresh();
+    }),
+    watcher.onDidChange(() => provider.refresh()),
+    watcher.onDidCreate(() => provider.refresh()),
+    watcher.onDidDelete(() => provider.refresh()),
+    window.onDidChangeActiveTextEditor(async (editor) => {
+      const node = editor && view.visible ? await provider.sourceNode(editor.document.uri.fsPath) : undefined;
+      if (node) await view.reveal(node, { select: true, focus: false });
+    }),
+  ];
 }
 
 /** Register the view, its commands, and refresh on source and manifest changes. */
@@ -449,10 +476,8 @@ export function registerModuleExplorer(
   const saved = context.workspaceState.get<SortOrder>(SORT_KEY);
   provider.sortOrder = saved && SORT_ORDERS.includes(saved) ? saved : provider.sortOrder;
   showSort(provider.sortOrder);
-  const watcher = workspace.createFileSystemWatcher("**/{*.osp,*.ospml,*.py,osprey.toml,osprey.lock}");
   context.subscriptions.push(
     view,
-    watcher,
     commands.registerCommand(REFRESH_COMMAND, () => provider.refresh()),
     ...SORT_ORDERS.map((order) => commands.registerCommand(SORT_COMMANDS[order], () => showSort(provider.nextSort()))),
     commands.registerCommand(FILTER_COMMAND, async () => {
@@ -464,16 +489,7 @@ export function registerModuleExplorer(
       openSource(location, roots())),
     commands.registerCommand(MANAGE_PACKAGES_COMMAND, (node?: ModuleNode) =>
       commands.executeCommand("osprey.packages.open", node?.projectRoot ? Uri.file(node.projectRoot) : undefined)),
-    languages.onDidChangeDiagnostics((change) => {
-      if (change.uris.some((uri) => path.basename(uri.fsPath) === "osprey.toml")) provider.repaint();
-    }),
-    watcher.onDidChange(() => provider.refresh()),
-    watcher.onDidCreate(() => provider.refresh()),
-    watcher.onDidDelete(() => provider.refresh()),
-    window.onDidChangeActiveTextEditor(async (editor) => {
-      const node = editor && view.visible ? await provider.sourceNode(editor.document.uri.fsPath) : undefined;
-      if (node) await view.reveal(node, { select: true, focus: false });
-    }),
+    ...watchModuleExplorer(provider, view),
   );
   return provider;
 }

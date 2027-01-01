@@ -19,6 +19,8 @@ let label = match value {
 
 **[PATTERN-LITERAL-SIGN]** A minus sign before a number in a pattern belongs to the number, in every flavor that has number patterns and wherever a pattern may stand: `-1` matches `-1` and never `1`. The literal has the range it has in an expression ([ARITH-NEG-LITERAL](0037-ArithmeticEffects.md#negated-literals--arith-neg-literal)), so `-9223372036854775808` is a pattern and `9223372036854775808` is an error at its digits. `-0.0` matches both zeros, as `==` does.
 
+In Default, where arms need no separator, a `-` or `+` starts the next arm when its number leads into `=>`, or into the single `|` of an alternative. Otherwise it is arithmetic, and a line break changes nothing: `0 => 5 -1 => 7` has two arms, and in `0 => 5 - 1 _ => 7` the first body subtracts one.
+
 ## Binding scope — [PATTERN-BINDING-SCOPE]
 
 Every pattern binding belongs to its own arm. It shadows an enclosing binding only while that arm is evaluated. Sibling arms and code following the match retain their original bindings, including mutable cells and function values. Nested matches restore the containing arm's bindings on exit. A closure returned from an arm retains the binding it captured there. A function-valued binder retains its complete parameter and return types, including when extracted from a union, record, Result or list. A Result join preserves its callable Success payload even when the error type remains polymorphic.

@@ -181,12 +181,12 @@ impl Analyzer<'_> {
             });
             if let Some(returned) = returned {
                 let mut summary = self.call_children(source, scope, env);
-                summary.union(known.summary);
+                summary.union(known.take_summary());
                 return self.finish_call_model(expression, summary, Some(returned), env);
             }
         }
         let (mut summary, arguments) = self.source_call_models(source, scope, env);
-        let (called, returned) = self.model_known_call(*known, &arguments);
+        let (called, returned) = self.model_known_call(known, &arguments);
         summary.union(called);
         self.finish_call_model(expression, summary, returned, env)
     }

@@ -16,9 +16,7 @@ scale x = x * 1.5
 (** Map an int element to a bool element, changing the buffer's type. *)
 isOdd x = (x % 2 ) == 1
 (** Count the true elements of a bool buffer. *)
-countOdd (acc, flag) = match flag
-    true => (acc + 1)
-    false => acc
+countOdd (acc, flag) = if flag => (acc + 1) else acc
 (** The identity kernel: every scalar word must come back out unchanged, at the element type its source buffer was tagged with. *)
 same x = x
 (** Render one gpuGet outcome as text — the element for a hit, the error payload for a miss. Being polymorphic over the element type, it is itself the assertion that gpuGet recovers int, float and bool alike. *)
@@ -34,9 +32,10 @@ doubledInts b =gpuMap(b, (\x => (x * 2) ))
 (** doubledInts' float twin: tags are per-buffer, so a float buffer must come back out of a return still reading as float. *)
 scaledFloats b =gpuMap(b, scale)
 (** Return a buffer out of a match arm — the fourth binding form a handle travels through. *)
-chooseBuffer (flag, a, b) = match flag
-    true => a
-    false => b
+chooseBuffer (flag, a, b) = if flag => a else b
+withGrids3 (a, b, c, next) = withIndices (a, \x => withIndices (b, \y => withIndices (c, \z => next (x, y, z))))
+sameFrom (b, fallback, vals) = sameAs (b, \copy => elementsFrom (copy, 0, fallback, vals))
+rendersAll (b, idxs, texts) = range (0, listLength idxs) |> fold (true, \(ok, k) => ok && rendersAs (b, listGet (idxs, k) ?: 0, listGet (texts, k) ?: ""))
 (** The read that sits on the in-bounds boundary: the final element, or `fallback` for an empty buffer. *)
 lastIs (b, fallback, expected) = (lastOf b ?: fallback) == expected
 (** The read [GPU-GET] must refuse: its payload is exactly the contracted message, never a sentinel element. *)
@@ -111,7 +110,7 @@ literalCase () =
     use signed <- withUpload ([-3, 0, 7, -1])
     use wide <- withUpload ([4611686018427387904, -4611686018427387904])
     checkAll("buffer literals", [
-        lengthIs (ints, 5), lengthIs (floats, 4), lengthIs (flags, 3), lengthIs (signed, 4), lengthIs (wide, 2), uploadsLength ([9], 1), emptyUploads (), widthOf ints == 5, elementsFrom (ints, 0, 0, piDigits), lastIs (ints, 0, 5), elementsFrom (floats, 0, 9.5, [0.25, 0.5, 0.75, 1.0]), lastIs (floats, 9.5, 1.0), elementIs (flags, 0, false, true), elementIs (flags, 1, true, false), elementIs (flags, 2, false, true), lastIs (flags, false, true), intAt (signed, 0, (-3)), elementIs (signed, 1, 9, 0), elementsFrom (signed, 2, 0, [7, (-1)]), elementsFrom (wide, 0, 0, [4611686018427387904, -4611686018427387904]), uploaded ([9], \up => elementIs (up, 0, 0, 9)), sumIs (ints, 14), sumIs (signed, 3), floatSumIs (floats, 2.5), oddCountIs (flags, 2)
+        structuralEquals ([gpuLength ints, gpuLength floats, gpuLength flags, gpuLength signed, gpuLength wide], [5, 4, 3, 4, 2]), uploadsLength ([9], 1), emptyUploads (), widthOf ints == 5, elementsFrom (ints, 0, 0, piDigits), lastIs (ints, 0, 5), elementsFrom (floats, 0, 9.5, [0.25, 0.5, 0.75, 1.0]), lastIs (floats, 9.5, 1.0), elementIs (flags, 0, false, true), elementIs (flags, 1, true, false), elementIs (flags, 2, false, true), lastIs (flags, false, true), intAt (signed, 0, (-3)), elementIs (signed, 1, 9, 0), elementsFrom (signed, 2, 0, [7, (-1)]), elementsFrom (wide, 0, 0, [4611686018427387904, -4611686018427387904]), uploaded ([9], \up => elementIs (up, 0, 0, 9)), sumIs (ints, 14), sumIs (signed, 3), floatSumIs (floats, 2.5), oddCountIs (flags, 2)
     ])
 (** Pin [GPU-BUFFER-FROM-LIST]: a list *value* takes the copy loop rather than the literal path and must land on a buffer indistinguishable from the literal one — same length, same elements, same reduction — down to the one- and zero-element lists. *)
 listCopyCase () = withIndices (0, \indices0 =>
@@ -140,7 +139,7 @@ emptyCase () =
     use flags <- withBuffer (gpuMap(indices0, isOdd))
     use widenedEmpty <- withBuffer (toFloats(indices0))
     checkAll("empty buffers", [
-    lengthIs (indices0, 0), lengthIs (mapped, 0), lengthIs (flags, 0), lengthIs (widenedEmpty, 0), emptyUploads (), widthOf indices0 == 0, readsBack (indices0, 0), readsBack (mapped, 0), sumIs (indices0, 0), sumsTo (indices0, (-7), (-7)), sumsTo (mapped, 3, 3), oddCountIs (flags, 0), floatSumsTo (widenedEmpty, 2.5, 2.5), elementsAt (indices0, 42, [0, 1, (-1), 1000000], [42, 42, 42, 42]), lastIs (indices0, 42, 42), missesAll (indices0, [0, (-1)]), misses (mapped, 0), misses (flags, 0), misses (widenedEmpty, 0)
+    structuralEquals ([gpuLength indices0, gpuLength mapped, gpuLength flags, gpuLength widenedEmpty], [0, 0, 0, 0]), emptyUploads (), widthOf indices0 == 0, readsBack (indices0, 0), readsBack (mapped, 0), sumIs (indices0, 0), sumsTo (indices0, (-7), (-7)), sumsTo (mapped, 3, 3), oddCountIs (flags, 0), floatSumsTo (widenedEmpty, 2.5, 2.5), elementsAt (indices0, 42, [0, 1, (-1), 1000000], [42, 42, 42, 42]), lastIs (indices0, 42, 42), missesAll (indices0, [0, (-1)]), misses (mapped, 0), misses (flags, 0), misses (widenedEmpty, 0)
 ])
 (** Pin the one-element buffer: index 0 is the only address in bounds, so both 1 and -1 fail, and a fold sees exactly one element. *)
 singletonCase () =
@@ -150,7 +149,7 @@ singletonCase () =
     use loneB <- withUpload ([false])
     use doubled <- withBuffer (doubledInts(lone))
     checkAll("single-element buffers", [
-        lengthIs (lone, 1), lengthIs (loneF, 1), lengthIs (loneB, 1), lengthIs (indices1, 1), firstIs (indices1, 0), intAt (lone, 0, 42), floatAt (loneF, 0, 2.5), elementIs (loneB, 0, true, false), elementsAt (lone, 9, [1, (-1)], [9, 9]), floatAt (loneF, 1, 9.5), elementIs (loneB, 1, true, true), misses (lone, 1), misses (loneF, (-1)), misses (loneB, 2), rendersAs (lone, 0, "42"), lastIs (lone, 0, 42), lastIs (loneF, 9.5, 2.5), lastIs (loneB, true, false), sumIs (lone, 42), floatSumIs (loneF, 2.5), oddCountIs (loneB, 0), lengthIs (doubled, 1), intAt (doubled, 0, 84), readsBack (lone, 1), readsBackAt (lone, 0, 0, 42), survivesRoundTrip (lone, 1)
+        structuralEquals ([gpuLength lone, gpuLength loneF, gpuLength loneB, gpuLength indices1], [1, 1, 1, 1]), firstIs (indices1, 0), intAt (lone, 0, 42), floatAt (loneF, 0, 2.5), elementIs (loneB, 0, true, false), elementsAt (lone, 9, [1, (-1)], [9, 9]), floatAt (loneF, 1, 9.5), elementIs (loneB, 1, true, true), misses (lone, 1), misses (loneF, (-1)), misses (loneB, 2), rendersAs (lone, 0, "42"), lastIs (lone, 0, 42), lastIs (loneF, 9.5, 2.5), lastIs (loneB, true, false), sumIs (lone, 42), floatSumIs (loneF, 2.5), oddCountIs (loneB, 0), lengthIs (doubled, 1), intAt (doubled, 0, 84), readsBack (lone, 1), readsBackAt (lone, 0, 0, 42), survivesRoundTrip (lone, 1)
     ])
 (** Pin [GPU-GET] at both ends and far outside them for every element type: an in-bounds read returns the element at the buffer's own scalar type, and index == length, index == -1 and indices a million past either edge all return the identical Error payload. *)
 boundsCase () =
@@ -158,17 +157,15 @@ boundsCase () =
     use floats <- withUpload ([1.25, 2.5])
     use flags <- withUpload ([true, false])
     checkAll("bounds", [
-        elementsAt (ints, 0, [0, 2, (gpuLength ints - 1)], [10, 30, 30]), rendersAs (ints, 0, "10"), rendersAs (ints, 2, "30"), rendersAs (floats, 0, "1.25"), rendersAs (floats, 1, "2.5"), rendersAs (flags, 0, "true"), rendersAs (flags, 1, "false"), missesAll (ints, [3, 4, 1000000, (-1), (-1000000)]), missesAll (floats, [2, (-1)]), missesAll (flags, [2, (-1)]), elementsAt (ints, (-1), [gpuLength ints, 3, (-1)], [(-1), (-1), (-1)]), elementsAt (floats, 9.5, [2, (-1)], [9.5, 9.5]), elementIs (flags, 2, true, true), elementIs (flags, (-1), false, false), lastIs (ints, 0, 30), lastIs (floats, 9.5, 2.5), lastIs (flags, true, false)
+        elementsAt (ints, 0, [0, 2, (gpuLength ints - 1)], [10, 30, 30]), rendersAll (ints, [0, 2], ["10", "30"]), rendersAll (floats, [0, 1], ["1.25", "2.5"]), rendersAll (flags, [0, 1], ["true", "false"]), missesAll (ints, [3, 4, 1000000, (-1), (-1000000)]), missesAll (floats, [2, (-1)]), missesAll (flags, [2, (-1)]), elementsAt (ints, (-1), [gpuLength ints, 3, (-1)], [(-1), (-1), (-1)]), elementsAt (floats, 9.5, [2, (-1)], [9.5, 9.5]), elementIs (flags, 2, true, true), elementIs (flags, (-1), false, false), lastIs (ints, 0, 30), lastIs (floats, 9.5, 2.5), lastIs (flags, true, false)
     ])
 (** Pin [GPU-IOTA] across its domain: the empty, one- and two-element index buffers, a large one whose closed-form sum a miscounted loop cannot match, and negative counts, which report allocation errors rather than successful empty buffers. *)
 iotaCase () =
-    use indices0 <- withIndices (0)
-    use indices1 <- withIndices (1)
-    use indices2 <- withIndices (2)
+    use indices0, indices1, indices2 <- withGrids3 (0, 1, 2)
     use indices7 <- withIndices (7)
     use indicesWide <- withIndices (200000)
     checkAll("iota", [
-        lengthIs (indices0, 0), lengthIs (indices1, 1), lengthIs (indices2, 2), lengthIs (indices7, 7), lengthIs (indicesWide, 200000), negativeIota (-1), negativeIota (-200000), widthOf indices7 == 7, iotaRejects (9223372036854775807, "gpu: buffer allocation: element count overflows the byte size"), iotaRejects (1152921504606846975, "gpu: buffer allocation: out of memory"), firstIs (indices1, 0), firstIs (indices2, 0), intAt (indices2, 1, 1), firstIs (indices7, 0), intAt (indices7, 6, 6), lastIs (indices7, 0, 6), lastIs (indicesWide, 0, 199999), firstIs (indicesWide, 0), intAt (indicesWide, 100000, 100000), misses (indices7, 7), misses (indices1, 1), misses (indicesWide, 200000), negativeIota (-1), sumIs (indices7, 21), sumIs (indices2, 1), sumIs (indices1, 0), sumIs (indicesWide, 19999900000), squaredSumsTo (indices7, 91), readsBack (indices7, 7), readsBackAt (indices7, 3, 0, 3)
+        structuralEquals ([gpuLength indices0, gpuLength indices1, gpuLength indices2, gpuLength indices7, gpuLength indicesWide], [0, 1, 2, 7, 200000]), negativeIota (-1), negativeIota (-200000), widthOf indices7 == 7, iotaRejects (9223372036854775807, "gpu: buffer allocation: element count overflows the byte size"), iotaRejects (1152921504606846975, "gpu: buffer allocation: out of memory"), firstIs (indices1, 0), firstIs (indices2, 0), intAt (indices2, 1, 1), firstIs (indices7, 0), intAt (indices7, 6, 6), lastIs (indices7, 0, 6), lastIs (indicesWide, 0, 199999), firstIs (indicesWide, 0), intAt (indicesWide, 100000, 100000), misses (indices7, 7), misses (indices1, 1), misses (indicesWide, 200000), negativeIota (-1), sumIs (indices7, 21), sumIs (indices2, 1), sumIs (indices1, 0), sumIs (indicesWide, 19999900000), squaredSumsTo (indices7, 91), readsBack (indices7, 7), readsBackAt (indices7, 3, 0, 3)
 ])
 (** Pin [GPU-BUFFER-ELEM]: int, float and bool words go through the identity kernel and come back bit-for-bit at their own type — a float buffer must never read back as the integer its bits spell. *)
 elementCase () =
@@ -186,7 +183,7 @@ flowCase () =
     use twice <- withBuffer (scaledFloats(returned))
     chosen = chooseBuffer(true, held, piped)
     lamLength = \b => gpuLength(b)
-    checkAll("buffers flow through every binding form", [floatAt(held, 0, 1.5), elementsAt (piped, 9.5, [0, 2], [2.25, 5.25]), elementsAt (returned, 9.5, [0, 2], [2.25, 5.25]), lastIs(returned, 9.5, 5.25), floatAt(chosen, 1, 2.5), lastIs(chosen, 9.5, 3.5), floatAt(chooseBuffer(false, held, piped), 1, 3.75), floatAt(twice, 0, 3.375), lastIs(twice, 9.5, 7.875), widthOf(held) == 3, widthOf(piped) == 3, widthOf(returned) == 3, widthOf(chosen) == 3, lamLength(held) == 3, lamLength(twice) == 3, floatSumIs(held, 7.5), floatSumIs(piped, 11.25), floatSumIs(returned, 11.25), floatSumIs(twice, 16.875), rendersAs(held, 0, "1.5"), rendersAs(returned, 0, "2.25"), misses(returned, 3), misses(twice, -1), readsBack(held, 3)])
+    checkAll("buffers flow through every binding form", [floatAt(held, 0, 1.5), elementsAt (piped, 9.5, [0, 2], [2.25, 5.25]), elementsAt (returned, 9.5, [0, 2], [2.25, 5.25]), lastIs(returned, 9.5, 5.25), floatAt(chosen, 1, 2.5), lastIs(chosen, 9.5, 3.5), floatAt(chooseBuffer(false, held, piped), 1, 3.75), floatAt(twice, 0, 3.375), lastIs(twice, 9.5, 7.875), structuralEquals ([widthOf held, widthOf piped, widthOf returned, widthOf chosen, lamLength held, lamLength twice], [3, 3, 3, 3, 3, 3]), floatSumIs(held, 7.5), floatSumIs(piped, 11.25), floatSumIs(returned, 11.25), floatSumIs(twice, 16.875), rendersAs(held, 0, "1.5"), rendersAs(returned, 0, "2.25"), misses(returned, 3), misses(twice, -1), readsBack(held, 3)])
 (** Pin two bindings onto one buffer. Buffers are immutable values [GPU-BUFFER], so a kernel run through one alias publishes a new buffer and leaves every alias of the source reading what it read before. *)
 aliasCase () = withUpload([1, 2, 3, 4], \source => withBuffer(doubledInts(source), \derived => 
     alias = source

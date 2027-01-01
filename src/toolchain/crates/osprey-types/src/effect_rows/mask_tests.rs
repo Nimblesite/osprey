@@ -106,7 +106,8 @@ fn provider_env(
     let source = expr_args::function_outcome(pending.clone(), summary.clone());
     let mut env = CallableEnv::default();
     drop(env.values.insert("source".to_owned(), source));
-    drop(env.handler_returns.insert(answer, callback.clone()));
+    let shared = Shared::new(callback.clone());
+    drop(env.handler_returns.insert(answer, shared));
     env
 }
 

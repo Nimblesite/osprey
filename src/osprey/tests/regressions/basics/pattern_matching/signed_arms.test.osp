@@ -1,0 +1,33 @@
+// [PATTERN-LITERAL-SIGN] A sign starts the next arm only when its number leads into one.
+
+/// The arithmetic in the first two bodies stays.
+fn signedArm(n) = match n {
+    0 => 5
+    -1
+    -1 => 5
+    +1
+    +1 => 7
+    -2 | +2 => 8
+    _ => 9
+}
+
+fn signedDecimal(n) = match n {
+    0.0 => 1
+    -1.5 => 2
+    +1.5 => 3
+    _ => 4
+}
+
+fn oneLine(n) = try match n { 0 => n -1 => n - 1 - // the sign stands apart
+    2 => 7 _ => 9 } ?: -99
+
+/// An interpolation spells its line breaks and tabs.
+fn inText(n) = "${match n { 0 => 5 -\t1 => 7 -2 \n => 8 1 \n => 6 _ => 9 }}"
+
+test("a signed number starts the next arm", fn() => checkAll("arms", [
+    structuralEquals([signedArm(0), signedArm(-1), signedArm(1)], [4, 6, 7]),
+    structuralEquals([signedArm(-2), signedArm(2), signedArm(3)], [8, 8, 9]),
+    structuralEquals([signedDecimal(0.0), signedDecimal(-1.5), signedDecimal(1.5), signedDecimal(2.0)], [1, 2, 3, 4]),
+    structuralEquals([oneLine(0), oneLine(-1), oneLine(-2), oneLine(2)], [0, -2, 7, 9]),
+    structuralEquals([inText(0), inText(-1), inText(-2), inText(1), inText(2)], ["5", "7", "8", "6", "9"])
+]))

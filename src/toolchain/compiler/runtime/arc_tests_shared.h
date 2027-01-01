@@ -5,6 +5,7 @@
 #ifndef OSPREY_ARC_TESTS_SHARED_H
 #define OSPREY_ARC_TESTS_SHARED_H
 
+#include "tests/memory_arc_test_header.h"
 #include "memory_hooks.h"
 
 #include <assert.h>
@@ -47,15 +48,9 @@ extern _Atomic long g_checks; // atomic: the mt_churn threads CHECK too
 #define LONG_LEN 4096
 #define DIAG_BYTES ((size_t)64) // one diagnostics-test object, a whole number of words
 
-static inline int32_t rc_of(const void *b) {
-  int32_t v; memcpy(&v, (const char *)b - HDR_RC_OFF, sizeof v); return v;
-}
-static inline uint32_t size_of(const void *b) {
-  uint32_t v; memcpy(&v, (const char *)b - HDR_SIZE_OFF, sizeof v); return v;
-}
-static inline int64_t meta_of(const void *b) {
-  int64_t v; memcpy(&v, (const char *)b - HDR_META_OFF, sizeof v); return v;
-}
+#define rc_of osp_test_arc_rc
+#define size_of osp_test_arc_size
+#define meta_of osp_test_arc_meta
 static inline void *load(const void *body, size_t word) {
   void *v; memcpy(&v, (const char *)body + word * W, sizeof v); return v;
 }
@@ -82,10 +77,7 @@ static inline void *owner(void *child, int dup) {
 }
 // The witness outlived its owner's drop with exactly one reference left.
 static inline void survived(void *w) { CHECK(rc_of(w) == 1); osp_release(w); }
-static inline uint64_t rnd(uint64_t *s) {
-  *s = *s * 6364136223846793005ull + 1442695040888963407ull;
-  return *s >> 33;
-}
+#define rnd osp_test_arc_rnd
 
 // memory_arc_take_tests.c
 void t_collection_takes(void);

@@ -5,7 +5,7 @@ This is the order in which Osprey's open plans and issues get worked. [`/choose-
 Delete plans after you have proven they are complete
 Update this doc every time the set of plans changes
 
-Snapshot: 2026-12-31, v0.52.1, 247 open issues. Recount with `grep -c '^\s*- \[ \]' docs/plans/*/*.md` and `gh issue list --state open`.
+Snapshot: 2026-12-31, v0.52.1, 251 open issues. Recount with `grep -c '^\s*- \[ \]' docs/plans/*/*.md` and `gh issue list --state open`.
 
 ## Rules
 
@@ -32,11 +32,19 @@ These products moved to their own repositories ([REPO-SPLIT]) and keep their pla
 
 Take the first open one before anything in the table below. Each was run on 29 releases from 0.4.0 to 0.51.2 and on `main` on 26 December 2026. A newly confirmed bug gets its issue and its line here at once.
 
-**Open.** None is a regression: no release got them right.
+**Open.** Only #1034 is a regression: no release got the others right.
 
-1. [#926](https://github.com/Nimblesite/osprey/issues/926) bytes piped to standard input cannot be read.
-2. [#930](https://github.com/Nimblesite/osprey/issues/930) a match arm that can never run is accepted when the match is flat, such as a second `true`. No value is lost.
-3. [#936](https://github.com/Nimblesite/osprey/issues/936) a function with hundreds of statements, or a match with hundreds of arms, takes minutes to compile. Under ARC it also keeps every temporary until it ends.
+1. **Showstopper:** [#1034](https://github.com/Nimblesite/osprey/issues/1034) VS Code's Test Explorer runs `--list-tests` with no time limit, and on Flutter's test suites it uses a CPU core for 20+ minutes. A regression in 0.52. Fixed for v0.52.2 (26 minutes → 4.6 s), closes once its binaries prove it. `--check` on the same suites still takes minutes: [#973](https://github.com/Nimblesite/osprey/issues/973).
+2. **User priority:** [#1027](https://github.com/Nimblesite/osprey/issues/1027) VS Code's Modules view says `osprey-pkg` was not found although Homebrew installed it, so no project's dependencies load. Fixed for v0.52.2, closes once its binaries prove it.
+3. [#1026](https://github.com/Nimblesite/osprey/issues/1026) a comment between two tokens is read as code: `( // c` makes `false`. Fixed for v0.52.2, closes once its binaries prove it.
+4. [#926](https://github.com/Nimblesite/osprey/issues/926) bytes piped to standard input cannot be read.
+5. [#930](https://github.com/Nimblesite/osprey/issues/930) a match arm that can never run is accepted when the match is flat, such as a second `true`. No value is lost.
+6. [#936](https://github.com/Nimblesite/osprey/issues/936) a function with hundreds of statements, or a match with hundreds of arms, takes minutes to compile. Under ARC it also keeps every temporary until it ends.
+7. [#1029](https://github.com/Nimblesite/osprey/issues/1029) Python: a group in a `case` pattern, such as `case (1 | -2):`, is refused.
+8. [#1032](https://github.com/Nimblesite/osprey/issues/1032) a test whose body ends in an error passes without checking anything.
+9. [#1030](https://github.com/Nimblesite/osprey/issues/1030) the language server keeps a CPU core busy for hours. Fixed on the release branch; measure the released 0.52.2, then close it.
+10. [#1035](https://github.com/Nimblesite/osprey/issues/1035) a valid `.lean` math source is reported as full of syntax errors when it is checked alone or shown in VS Code. Fixed for v0.52.2, closes once its binaries prove it.
+11. [#1036](https://github.com/Nimblesite/osprey/issues/1036) Perception's canaries are off until its `main` names a type discipline in 87 modules.
 
 **Fixed in v0.52.1, one criterion left.** The items in the plans say which.
 
@@ -80,7 +88,7 @@ Issue arrows: `A → B` means A blocks B or B is A's sub-issue, so do A first.
 
 🛑 **Contracts that do not hold come first.** A contract the checker ignores, or passes when it is broken, is a soundness hole: the author reads a guarantee that nothing enforces. Items are in [contracts and verified code](proofs/contracts-and-verified-code.md#no-silent-contracts-verify-no-silent).
 
-- [#828](https://github.com/Nimblesite/osprey/issues/828) a contract line in a module with no `types=` header was silently ignored. It is now one warning a module. Making it an error waits for Perception, where 486 such lines in 84 files name no discipline.
+- [#828](https://github.com/Nimblesite/osprey/issues/828) a contract line in a module with no `types=` header was silently ignored. It is now an error, by the owner's order. Perception's 84 such files need a discipline ([#1017](https://github.com/Nimblesite/osprey/issues/1017)) or `types=hm`.
 - [#866](https://github.com/Nimblesite/osprey/issues/866) under ARC, a value read twice in an inlined lambda was freed at its first read, which crashed the proof workbench. Fixed on `main` except for a lambda applied where it is written, which is fixed on `feat/overwatch-and-proof-kernel`; stays open until that release is checked.
 - Dart flavor: [#872](https://github.com/Nimblesite/osprey/issues/872) `super(x)` to a constructor that computes its fields is refused, and a silent wrong answer: [#909](https://github.com/Nimblesite/osprey/issues/909) a set, or a whole `num`, held as `Object` prints another text than Dart's.
 
@@ -118,6 +126,8 @@ Then, in this order:
 
 ### 6. Editor showstoppers
 
+- **User priority, before all others here:** [#1027](https://github.com/Nimblesite/osprey/issues/1027) `osprey-pkg` from Homebrew is not found when VS Code starts from the Dock ([plan](tooling/package-registry-selection.md#0-the-installed-client-is-found-editor-package-client-found)).
+- [#1028](https://github.com/Nimblesite/osprey/issues/1028) hovering a row of the Modules view shows only its kind and name.
 - **User priority, first:** [#794](https://github.com/Nimblesite/osprey/issues/794) Modules view refuses to open the dependency sources it lists ("outside this workspace" error toasts). Modules view remaining dependency drill-in and package actions ([#497](https://github.com/Nimblesite/osprey/issues/497), [#385](https://github.com/Nimblesite/osprey/issues/385)), and its Dependencies group shows "Dependencies unavailable" because `osprey-pkg` refuses `source_roots` the compiler accepts ([osprey-packages#248](https://github.com/Nimblesite/osprey-packages/issues/248)).
 - [#344](https://github.com/Nimblesite/osprey/issues/344) (showstopper): native editor focus on macOS.
 - Critical, reported on 0.43.0: [#601](https://github.com/Nimblesite/osprey/issues/601) package manager button always fails (waits for #561); [#600](https://github.com/Nimblesite/osprey/issues/600) declaration hover without whole-project wait; [#598](https://github.com/Nimblesite/osprey/issues/598) unknown `osprey.toml` keys; [#611](https://github.com/Nimblesite/osprey/issues/611) `osprey test` and `build` run silently; [#607](https://github.com/Nimblesite/osprey/issues/607) remaining ML wrong-indent format cases; [#604](https://github.com/Nimblesite/osprey/issues/604) remaining guarantee hover cases.
@@ -183,7 +193,7 @@ The user wants these five after everything above, in this order:
 
 ## Parked
 
-New features wait until the user lifts stabilization mode for them: [compile-time metaprogramming](language/compile-time-metaprogramming.md) and its Level-1c backend extension [soft-coded IR and verified multi-target emitters](targets/soft-coded-ir-and-verified-emitters.md) ([spec](../specs/compiler/SoftCodedIR.md)); [traits and container traits](language/traits.md) (proposal: `trait`/`impl` on the effects machinery); [the Dart flavor](flavors/dart-flavor.md) ([#518](https://github.com/Nimblesite/osprey/issues/518), [#29](https://github.com/Nimblesite/osprey/issues/29)); new collection surface ([#62](https://github.com/Nimblesite/osprey/issues/62), [#63](https://github.com/Nimblesite/osprey/issues/63)); exponent float literals ([#465](https://github.com/Nimblesite/osprey/issues/465): [the lexical spec](../specs/language/0002-LexicalStructure.md) rejects them); match arms inside brackets ([#464](https://github.com/Nimblesite/osprey/issues/464): [FLAVOR-ML-LAYOUT] suppresses layout there); [#286](https://github.com/Nimblesite/osprey/issues/286), [#469](https://github.com/Nimblesite/osprey/issues/469), [#461](https://github.com/Nimblesite/osprey/issues/461).
+New features wait until the user lifts stabilization mode for them: [syntax against duplication](language/syntax-against-duplication.md) (empirical Deslop 0.54.0 audit and syntax proposals `[SYNTAX-DEDUP-*]`); [compile-time metaprogramming](language/compile-time-metaprogramming.md) and its Level-1c backend extension [soft-coded IR and verified multi-target emitters](targets/soft-coded-ir-and-verified-emitters.md) ([spec](../specs/compiler/SoftCodedIR.md)); [traits and container traits](language/traits.md) (proposal: `trait`/`impl` on the effects machinery); [the Dart flavor](flavors/dart-flavor.md) ([#518](https://github.com/Nimblesite/osprey/issues/518), [#29](https://github.com/Nimblesite/osprey/issues/29)); new collection surface ([#62](https://github.com/Nimblesite/osprey/issues/62), [#63](https://github.com/Nimblesite/osprey/issues/63)); exponent float literals ([#465](https://github.com/Nimblesite/osprey/issues/465): [the lexical spec](../specs/language/0002-LexicalStructure.md) rejects them); match arms inside brackets ([#464](https://github.com/Nimblesite/osprey/issues/464): [FLAVOR-ML-LAYOUT] suppresses layout there); [#286](https://github.com/Nimblesite/osprey/issues/286), [#469](https://github.com/Nimblesite/osprey/issues/469), [#461](https://github.com/Nimblesite/osprey/issues/461).
 
 Last of all, behind everything above: the [gancemaxx flavor](flavors/gancemaxx-flavor.md) ([spec](../specs/language/0060-GancemaxxFlavorSyntax.md)). No compiler work starts on it without the user's go-ahead.
 

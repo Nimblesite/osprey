@@ -424,8 +424,8 @@ fn a_statement_that_discards_nothing_stays_accepted() {
 
 mod more;
 mod mutables;
+mod perf;
 mod shared_places;
-
 #[test]
 fn connected_obligations_share_one_environment_scan() {
     use super::{Checker, Scheme, Type, TypeEnv};

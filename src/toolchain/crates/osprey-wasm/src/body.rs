@@ -79,12 +79,11 @@ impl<'a, 'c> Body<'a, 'c> {
     }
 
     pub(crate) fn val_type(&self, ty: &Ty) -> Emit<ValType> {
-        self.cx.layout.val_type(ty).ok_or_else(|| {
-            format!(
-                "`{}`: a value of type {ty:?} has no wasm form",
-                self.function.name
-            )
-        })
+        let name = &self.function.name;
+        self.cx
+            .layout
+            .val_type(ty)
+            .ok_or_else(|| format!("`{name}`: a value of type {ty:?} has no wasm form"))
     }
 
     pub(crate) fn fresh(&mut self, ty: ValType) -> u32 {
@@ -181,8 +180,7 @@ impl<'a, 'c> Body<'a, 'c> {
                 aggregate: Val::Local(source),
                 index,
             } => {
-                let field = field_name(source, usize::try_from(*index).map_err(|e| e.to_string())?);
-                let (_, val) = self.local(&field)?;
+                let (_, val) = self.field_local(source, *index)?;
                 let _ = self.define(dst, val);
                 return Ok(());
             }
@@ -217,12 +215,22 @@ impl<'a, 'c> Body<'a, 'c> {
     }
 
     pub(crate) fn local(&self, name: &str) -> Emit<(u32, ValType)> {
-        self.locals.get(name).copied().ok_or_else(|| {
-            format!(
-                "`{}` uses the undefined value `%{name}`",
-                self.function.name
-            )
-        })
+        let func = &self.function.name;
+        self.locals
+            .get(name)
+            .copied()
+            .ok_or_else(|| format!("`{func}` uses the undefined value `%{name}`"))
+    }
+
+    fn field_local(&self, source: &str, index: u32) -> Emit<(u32, ValType)> {
+        let field = field_name(source, usize::try_from(index).map_err(|e| e.to_string())?);
+        self.local(&field)
+    }
+
+    pub(crate) fn get(&mut self, name: &str) -> Emit {
+        let (index, _) = self.local(name)?;
+        self.ins(Ins::LocalGet(index));
+        Ok(())
     }
 
     pub(crate) fn set(&mut self, name: &str) -> Emit {
@@ -242,10 +250,7 @@ impl<'a, 'c> Body<'a, 'c> {
     pub(crate) fn push(&mut self, val: &Val, ty: &Ty) -> Emit {
         let wasm = self.val_type(ty)?;
         match val {
-            Val::Local(name) => {
-                let (index, _) = self.local(name)?;
-                self.ins(Ins::LocalGet(index));
-            }
+            Val::Local(name) => self.get(name)?,
             Val::Int(number) => self.ins(integer(*number, self.cx.layout.resolve(ty), wasm)),
             Val::Float(number) => self.ins(float(*number, wasm)),
             Val::Zero => self.ins(zero(wasm)),
@@ -256,10 +261,8 @@ impl<'a, 'c> Body<'a, 'c> {
                 }
             }
             Val::Agg(_) | Val::Bytes(_) => {
-                return Err(format!(
-                    "`{}`: an aggregate constant is not a value",
-                    self.function.name
-                ))
+                let func = &self.function.name;
+                return Err(format!("`{func}`: an aggregate constant is not a value"));
             }
         }
         Ok(())
@@ -268,10 +271,7 @@ impl<'a, 'c> Body<'a, 'c> {
     /// Push an address as an `i32`.
     pub(crate) fn address(&mut self, val: &Val) -> Emit {
         match val {
-            Val::Local(name) => {
-                let (index, _) = self.local(name)?;
-                self.ins(Ins::LocalGet(index));
-            }
+            Val::Local(name) => self.get(name)?,
             Val::Global(name) => self.global(name)?,
             Val::Cast(inner) => self.address(inner)?,
             Val::Gep(expr) => self.gep(expr)?,
@@ -395,9 +395,7 @@ impl<'a, 'c> Body<'a, 'c> {
         if self.frame == 0 {
             return;
         }
-        self.ins(Ins::LocalGet(self.fp));
-        self.ins(Ins::I32Const(self.frame.cast_signed()));
-        self.ins(Ins::I32Add);
+        self.frame_address(self.frame);
         self.ins(Ins::GlobalSet(self.cx.stack_pointer));
     }
 
@@ -466,8 +464,7 @@ impl<'a, 'c> Body<'a, 'c> {
         let Val::Local(source) = aggregate else {
             return Err("extractvalue reads only a call's result".to_string());
         };
-        let field = field_name(source, usize::try_from(index).map_err(|e| e.to_string())?);
-        let (from, _) = self.local(&field)?;
+        let (from, _) = self.field_local(source, index)?;
         self.ins(Ins::LocalGet(from));
         self.set(dst)
     }
@@ -481,17 +478,15 @@ impl<'a, 'c> Body<'a, 'c> {
     }
 
     fn mem_op(&self, ty: &Ty, is_load: bool) -> Emit<Ins> {
+        let (m, verb) = (mem(0), if is_load { "load" } else { "store" });
         let (load, store) = match self.cx.layout.resolve(ty) {
-            Ty::Int(bits) if *bits <= 8 => (Ins::I32Load8U(mem(0)), Ins::I32Store8(mem(0))),
-            Ty::Int(16) | Ty::Half => (Ins::I32Load16U(mem(0)), Ins::I32Store16(mem(0))),
-            Ty::Int(32) | Ty::Ptr => (Ins::I32Load(mem(0)), Ins::I32Store(mem(0))),
-            Ty::Int(64) => (Ins::I64Load(mem(0)), Ins::I64Store(mem(0))),
-            Ty::F32 => (Ins::F32Load(mem(0)), Ins::F32Store(mem(0))),
-            Ty::F64 => (Ins::F64Load(mem(0)), Ins::F64Store(mem(0))),
-            other => {
-                let verb = if is_load { "load" } else { "store" };
-                return Err(format!("cannot {verb} a {other:?}"));
-            }
+            Ty::Int(bits) if *bits <= 8 => (Ins::I32Load8U(m), Ins::I32Store8(m)),
+            Ty::Int(16) | Ty::Half => (Ins::I32Load16U(m), Ins::I32Store16(m)),
+            Ty::Int(32) | Ty::Ptr => (Ins::I32Load(m), Ins::I32Store(m)),
+            Ty::Int(64) => (Ins::I64Load(m), Ins::I64Store(m)),
+            Ty::F32 => (Ins::F32Load(m), Ins::F32Store(m)),
+            Ty::F64 => (Ins::F64Load(m), Ins::F64Store(m)),
+            other => return Err(format!("cannot {verb} a {other:?}")),
         };
         Ok(if is_load { load } else { store })
     }
@@ -526,9 +521,7 @@ fn integer(number: i128, ty: &Ty, wasm: ValType) -> Ins {
 /// The low `N` bytes of a little-endian value.
 pub(crate) fn bytes_of<const N: usize>(bytes: &[u8]) -> [u8; N] {
     let mut out = [0; N];
-    for (slot, byte) in out.iter_mut().zip(bytes) {
-        *slot = *byte;
-    }
+    out.iter_mut().zip(bytes).for_each(|(s, &b)| *s = b);
     out
 }
 

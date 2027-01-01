@@ -1,0 +1,3 @@
+ok 1 - a signed number starts the next arm
+1..1
+# tests=1 passed=1 failed=0 skipped=0

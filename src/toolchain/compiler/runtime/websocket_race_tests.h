@@ -12,13 +12,14 @@
 #define WS_RACE_SLOT 2
 #define WS_RACE_LISTENS 200
 
-static void *ws_race_sender(void *arg) {
-  atomic_int *started = arg;
-  while (websocket_send(WS_RACE_SLOT, "race") != -2) {
+static void *ws_race_loop(atomic_int *started, int64_t (*op)(int64_t, char *)) {
+  while (op(WS_RACE_SLOT, "race") != -2) {
     atomic_store(started, 1);
   }
   return NULL;
 }
+
+static void *ws_race_sender(void *arg) { return ws_race_loop(arg, websocket_send); }
 
 static void ws_race_publish(void) {
   int sockets[2];
@@ -64,13 +65,7 @@ static void test_send_racing_close(void) {
 
 // The server twin: a broadcast that read the slot before a stop must not lock
 // or walk the record the stop frees.
-static void *ws_race_broadcaster(void *arg) {
-  atomic_int *started = arg;
-  while (websocket_server_broadcast(WS_RACE_SLOT, "race") != -2) {
-    atomic_store(started, 1);
-  }
-  return NULL;
-}
+static void *ws_race_broadcaster(void *arg) { return ws_race_loop(arg, websocket_server_broadcast); }
 
 static void ws_race_publish_server(void) {
   WebSocketServer *server = calloc(1, sizeof(WebSocketServer));

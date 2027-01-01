@@ -33,10 +33,11 @@ pub(crate) fn legality(program: &Program) -> Vec<StageError> {
     if regions.is_empty() {
         return Vec::new();
     }
+    let callables = crate::stage_rows::Callables::of(program);
     let facts = Facts {
         effects: effect_declarations(program),
-        callables: crate::stage_rows::Callables::of(program),
-        runtime: runtime_requirements(program),
+        runtime: runtime_requirements(program, &callables),
+        callables,
     };
     regions
         .iter()

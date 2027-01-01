@@ -94,34 +94,32 @@ static bool table_grow(void) {
   return true;
 }
 
+static bool reserve_buf(void **ptr, size_t *cap, size_t need, size_t elem,
+                        size_t init, size_t limit) {
+  if (need <= *cap) return true;
+  if (limit > 0 && *cap >= limit) return false;
+  size_t next = *cap == 0 ? init : *cap * 2;
+  while (next < need) next *= 2;
+  void *grown = realloc(*ptr, next * elem);
+  if (!grown) return false;
+  *ptr = grown;
+  *cap = next;
+  return true;
+}
+
 static bool pool_reserve(uint32_t n) {
-  if (g_store.pc_len + n <= g_store.pc_cap) {
-    return true;
-  }
-  size_t cap = g_store.pc_cap == 0 ? 8192 : g_store.pc_cap * 2;
-  while (cap < g_store.pc_len + n) {
-    cap *= 2;
-  }
-  uint64_t *pool = realloc(g_store.pc_pool, cap * sizeof(uint64_t));
-  if (!pool) {
+  void *buf = g_store.pc_pool;
+  if (!reserve_buf(&buf, &g_store.pc_cap, g_store.pc_len + n, sizeof(uint64_t), 8192, 0))
     return false;
-  }
-  g_store.pc_pool = pool;
-  g_store.pc_cap = cap;
+  g_store.pc_pool = buf;
   return true;
 }
 
 static bool stacks_reserve(void) {
-  if (g_store.stack_len < g_store.stack_cap) {
-    return true;
-  }
-  size_t cap = g_store.stack_cap == 0 ? 1024 : g_store.stack_cap * 2;
-  OspProfStack *stacks = realloc(g_store.stacks, cap * sizeof(OspProfStack));
-  if (!stacks) {
+  void *buf = g_store.stacks;
+  if (!reserve_buf(&buf, &g_store.stack_cap, g_store.stack_len + 1, sizeof(OspProfStack), 1024, 0))
     return false;
-  }
-  g_store.stacks = stacks;
-  g_store.stack_cap = cap;
+  g_store.stacks = buf;
   return true;
 }
 
@@ -168,20 +166,11 @@ static bool intern_stack(const uint64_t *pcs, uint32_t n, uint32_t *out) {
 }
 
 static bool samples_reserve(void) {
-  if (g_store.sample_len < g_store.sample_cap) {
-    return true;
-  }
-  if (g_store.sample_cap >= OSP_PROF_MAX_SAMPLES) {
+  void *buf = g_store.samples;
+  if (!reserve_buf(&buf, &g_store.sample_cap, g_store.sample_len + 1,
+                   sizeof(OspProfSample), 4096, OSP_PROF_MAX_SAMPLES))
     return false;
-  }
-  size_t cap = g_store.sample_cap == 0 ? 4096 : g_store.sample_cap * 2;
-  OspProfSample *samples =
-      realloc(g_store.samples, cap * sizeof(OspProfSample));
-  if (!samples) {
-    return false;
-  }
-  g_store.samples = samples;
-  g_store.sample_cap = cap;
+  g_store.samples = buf;
   return true;
 }
 

@@ -106,23 +106,37 @@ module Source
             Lexer::Word => t.text
             _ => ""
 
+    (** The word or mark `k` tokens after `i`, or `""`. *)
+    export ahead (f : File, i, k) = sym (f, satAdd (i, k))
+
+    (** The word or mark `k` tokens before `i`, or `""`. *)
+    export behind (f : File, i, k) = sym (f, satSub (i, k))
+
+    (** The word or mark right after `i`, or `""`. *)
+    export next (f : File, i) = ahead (f, i, 1)
+
+    (** The word or mark right before `i`, or `""`. *)
+    export prev (f : File, i) = behind (f, i, 1)
+
+    (** True when the token at `i` has kind `want`. *)
+    isKind (f, i, want) = (tok (f, i)).kind == want
+
     (** True when a name or a keyword is at `i`. *)
-    export isWord (f, i) = match (tok (f, i)).kind
-        Lexer::Word => true
-        _ => false
+    export isWord (f, i) = isKind (f, i, Lexer::Word)
 
     (** True when a constant string is at `i`. *)
-    export isText (f, i) = match (tok (f, i)).kind
-        Lexer::Text => true
-        _ => false
+    export isText (f, i) = isKind (f, i, Lexer::Text)
 
     (** True when a number is at `i`. *)
-    export isNumber (f, i) = match (tok (f, i)).kind
-        Lexer::Number => true
-        _ => false
+    export isNumber (f, i) = isKind (f, i, Lexer::Number)
 
     (** True when a constant string or a number is at `i`. *)
     export isLiteral (f, i) = isText (f, i) || isNumber (f, i)
+
+    (** Index after `i` when `sym (f, i)` equals `mark`, otherwise `i`. *)
+    export skipMark (f, i, mark) = match sym (f, i) == mark
+        true => satAdd (i, 1)
+        false => i
 
     (** Index of the bracket that pairs with the one at `i`, or -1. *)
     export mate (f : File, i) = listGet (f.mates, i) ?: -1

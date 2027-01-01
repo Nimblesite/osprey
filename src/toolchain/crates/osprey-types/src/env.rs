@@ -10,7 +10,6 @@ use std::sync::Arc;
 
 mod builtin_bindings;
 mod open_index;
-use open_index::scheme_free_vars;
 
 /// One call's signature, deferred obligations, and ordered declared binders.
 pub(crate) struct AppliedSignature {
@@ -60,7 +59,7 @@ impl Frame {
             self.index.remove(&old);
         }
         if let Some(scheme) = scheme {
-            self.index.add(&scheme);
+            self.index.add(name, &scheme);
         }
     }
 }
@@ -308,9 +307,9 @@ impl TypeEnv {
         let mut open = BTreeSet::new();
         let keep = |var| vars.contains(&var);
         self.frames().any(|frame| {
-            for scheme in frame.open.values() {
-                scheme_free_vars(ctx, scheme, &keep, &mut open);
-            }
+            frame
+                .index
+                .collect_all(&frame.open, ctx, Some(vars), &mut open);
             for binder in frame.type_params.values().flatten().flatten() {
                 ctx.free_vars_where(binder, &keep, &mut open);
             }
@@ -458,6 +457,7 @@ pub(crate) fn instantiated(ctx: &mut InferCtx, scheme: &Scheme) -> (Type, Vec<(S
 /// Generalize a type. Returned with it are the variables the visible
 /// environment still holds, among the type's own and those of the `related`
 /// obligations: one question answers for both.
+#[cfg(test)]
 pub(crate) fn generalize(
     ctx: &mut InferCtx,
     env: &TypeEnv,

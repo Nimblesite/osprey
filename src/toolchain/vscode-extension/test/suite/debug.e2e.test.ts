@@ -13,7 +13,7 @@ import {
 } from "./debug-fixtures";
 import { defaultDebugOutputPath } from "../../client/src/client-config";
 import {
-  pinOspreySettings,
+  pinAndActivateDebugExtension,
   present,
   resolveBuiltOsprey,
   resolveRequiredLldbDap,
@@ -85,14 +85,11 @@ suite("Osprey Debugger E2E Workflows", function () {
       "a freshly built osprey binary (target/release) is required for the debugger E2E",
     );
     lldbDapPath = resolveRequiredLldbDap();
-    pinned = await pinOspreySettings({
-      "server.compilerPath": ospreyPath,
-      "debug.lldbDapPath": lldbDapPath,
-    });
-
-    const extension = vscode.extensions.getExtension(extensionId);
-    assert.ok(extension, "Osprey extension must be installed in the test host");
-    await extension.activate();
+    pinned = await pinAndActivateDebugExtension(
+      ospreyPath,
+      extensionId,
+      lldbDapPath,
+    );
 
     const document = await vscode.workspace.openTextDocument(source);
     await vscode.window.showTextDocument(document);

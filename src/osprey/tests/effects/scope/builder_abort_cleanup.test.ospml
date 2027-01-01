@@ -7,23 +7,23 @@
 effect Boom
     control abort stop : Unit => never
 
-countResult (res: Result<List<string>, ArithFault>) = match res
+countLen res = match res
     Success(value = value) => length value
     Error(message = _) => 1
 
-countStrResult (res: Result<string, ArithFault>) = match res
-    Success(value = value) => length value
-    Error(message = _) => 1
+makeItems (n, prefix, i) = toList (map (range (0, n), \k => "${prefix}_${i}_${k}"))
 
-runMapAbort (i: int) = countResult (try mapList (["a", "b", "c", "d", "e"], \s => if s == "d" => toString (intDiv (1, 0)) else "M_${s}_${i}"))
+sumRuns (n, step) = fold (range (0, n), 0, \(a, i) => wrapAdd (a, step i))
 
-runDeepTrieAbort (i: int) = countResult (try toList (map (range (0, 70), \k => if k == 67 => toString (intDiv (1, 0)) else "N_${i}_${k}")))
+runMapAbort (i: int) = countLen (try mapList (["a", "b", "c", "d", "e"], \s => if s == "d" => toString (intDiv (1, 0)) else "M_${s}_${i}"))
+
+runDeepTrieAbort (i: int) = countLen (try toList (map (range (0, 70), \k => if k == 67 => toString (intDiv (1, 0)) else "N_${i}_${k}")))
 
 runFilterAbort (i: int) =
     res = try
-        items = toList (map (range (0, 5), \k => "F_${i}_${k}"))
+        items = makeItems (5, "F", i)
         filterList (items, \s => if s == "F_${i}_3" => intDiv (1, 0) == 0 else true)
-    countResult res
+    countLen res
 
 runUserAbort (i: int) =
     handle Boom
@@ -40,26 +40,26 @@ runSortAbort (i: int) =
     res = try
         items = toList (map (range (0, 6), \k => "S_${i}_${wrapSub (5, k)}"))
         listSortBy (items, \(a, b) => if a == "S_${i}_2" => intDiv (1, 0) else (if a < b => -1 else 1))
-    countResult res
+    countLen res
 
-runFoldMapAbort (i: int) = countStrResult (try fold (
+runFoldMapAbort (i: int) = countLen (try fold (
     map (range (0, 5), \k => if k == 3 => toString (intDiv (1, 0)) else "FM_${i}_${k}"),
     "",
     \(acc, s) => "${acc}|${s}"))
 
 runFoldCombineAbort (i: int) =
-    items = toList (map (range (0, 5), \k => "FC_${i}_${k}"))
-    countStrResult (try foldList (items, "SEED_${i}", \(acc, s) => if s == "FC_${i}_3" => toString (intDiv (1, 0)) else "${acc}+${s}"))
+    items = makeItems (5, "FC", i)
+    countLen (try foldList (items, "SEED_${i}", \(acc, s) => if s == "FC_${i}_3" => toString (intDiv (1, 0)) else "${acc}+${s}"))
 
 checkCleanup () =
-    m = fold (range (0, 30), 0, \(a, i) => wrapAdd (a, runMapAbort i))
-    d = fold (range (0, 10), 0, \(a, i) => wrapAdd (a, runDeepTrieAbort i))
-    f = fold (range (0, 30), 0, \(a, i) => wrapAdd (a, runFilterAbort i))
-    u = fold (range (0, 30), 0, \(a, i) => wrapAdd (a, runUserAbort i))
-    n = fold (range (0, 10), 0, \(a, i) => wrapAdd (a, length (runNestedTryMap i)))
-    s = fold (range (0, 30), 0, \(a, i) => wrapAdd (a, runSortAbort i))
-    fm = fold (range (0, 30), 0, \(a, i) => wrapAdd (a, runFoldMapAbort i))
-    fc = fold (range (0, 30), 0, \(a, i) => wrapAdd (a, runFoldCombineAbort i))
+    m = sumRuns (30, runMapAbort)
+    d = sumRuns (10, runDeepTrieAbort)
+    f = sumRuns (30, runFilterAbort)
+    u = sumRuns (30, runUserAbort)
+    n = sumRuns (10, \i => length (runNestedTryMap i))
+    s = sumRuns (30, runSortAbort)
+    fm = sumRuns (30, runFoldMapAbort)
+    fc = sumRuns (30, runFoldCombineAbort)
     expect (
         "${m}:${d}:${f}:${u}:${n}:${s}:${fm}:${fc}",
         "30:10:30:30:30:30:30:30"

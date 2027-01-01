@@ -10,12 +10,12 @@
 # consumer flow and registry API suites [REPO-SPLIT-CANARY-PACKAGES]. A canary must end with "<n> checks, 0 failed" for at least its
 # floor of checks [REPO-SPLIT-CANARY-FLOOR]: a selection that matches nothing, or a suite that shrank, fails here and
 # never passes empty. A floor is the count last seen and only goes up.
-# Usage: scripts/ci/split-canaries.sh <compiler> [osprey-ai|flosprey|osprey-examples|osprey-packages|osprey-native ...]
+# Usage: scripts/ci/split-canaries.sh <compiler> [osprey-ai|flosprey|osprey-examples|osprey-packages|osprey-native|osprey-native-checks|perception|mutantkit ...]
 set -euo pipefail
 root=$(git rev-parse --show-toplevel)
 compiler=$(cd "$(dirname "$1")" && pwd)/$(basename "$1")
 shift
-[ "$#" -gt 0 ] || set -- osprey-ai flosprey osprey-examples osprey-packages
+[ "$#" -gt 0 ] || set -- osprey-ai flosprey osprey-examples osprey-packages perception mutantkit
 
 # Fails unless the run's last line reports at least FLOOR checks and none failed.
 counted() {
@@ -39,25 +39,156 @@ lay_needs() {
     done <"$1"
 }
 
+# A canary's steps are never called before `||` or in an `if`: there bash ignores a step that fails.
+
+# Runs one suite under ARC. Fails unless it reported its live objects, and every process 0 of them.
+arc_suite() {
+    local compiler=$1 suite=$2 log
+    log=$(mktemp)
+    OSPREY_ARC_DEBUG=1 "$compiler" test "$suite" --memory=arc 2>&1 | tee "$log"
+    if ! grep -q '^\[osp-arc\] exit: ' "$log" || grep '^\[osp-arc\] exit: ' "$log" | grep -qv ' exit: 0 live objects,'; then
+        echo "$suite: ARC exited with live objects or no report" >&2
+        return 1
+    fi
+    rm -f "$log"
+}
+
+# Runs one runner and prints "TALLY <n>", the checks it counted itself. Fails unless it counted some and none failed.
+tallied() {
+    local log checks
+    log=$(mktemp)
+    "$@" 2>&1 | tee "$log"
+    checks=$(sed -nE 's/^([1-9][0-9]*) (checks|passed), 0 failed.*/\1/p' "$log" | tail -n 1)
+    [ -n "$checks" ] || { echo "$*: no tally" >&2; return 1; }
+    echo "TALLY $checks"
+    rm -f "$log"
+}
+
+# Checks projects, four at a time, with warnings as errors, and prints "TALLY <n>", how many passed. Fails when one does, or on none.
+checked() {
+    local compiler=$1
+    shift
+    [ "$#" -gt 0 ] || { echo "no project to check" >&2; return 1; }
+    printf '%s\n' "$@" | xargs -P 4 -I{} "$compiler" {} --check --quiet --warnings-as-errors
+    echo "TALLY $#"
+}
+
+# The folder of each project git tracks that matches the given paths.
+projects() { git ls-files -- "$@" | sed -E 's|/?osprey\.toml$||; s|^$|.|'; }
+
+# Sums TAP "# tests=N passed=N failed=0 skipped=0", of at least MIN_SUITES suites, and "TALLY <n>" lines.
+tap_tally() {
+    local name=$1 min_suites=$2 log=$3
+    awk -v name="$name" -v min_s="$min_suites" '
+        /^TALLY [1-9][0-9]*$/ { checks += $2 }
+        /^# tests=[1-9][0-9]* passed=[1-9][0-9]* failed=0 skipped=0$/ {
+            split($2, t, "="); split($3, p, "=")
+            if (t[2] != p[2]) bad = 1
+            checks += t[2]; suites += 1
+        }
+        END {
+            if (bad || suites < min_s) { printf "%s: %d suites, %d checks, bad=%d\n", name, suites, checks, bad + 0; exit 1 }
+            printf "%d checks, 0 failed\n", checks
+        }' "$log"
+}
+export -f arc_suite tallied checked projects tap_tally
+
+# Runs STEPS, a function that prints what it counted, and ends with the sum of it.
+summed() {
+    local min_suites=$1 steps=$2 log
+    shift 2
+    log=$(mktemp)
+    "$steps" "$@" 2>&1 | tee "$log"
+    tap_tally "$steps" "$min_suites" "$log"
+    rm -f "$log"
+}
+
+# Osprey AI [REPO-SPLIT-CANARY-FLUTTER-AI]: all packages and ports, the weightless GPT-2 suite, the real ollama and
+# openai clients against the Qwen server, and every project checked.
+ai_canary() {
+    local compiler=$1 found
+    tallied python3 scripts/test.py --compiler "$compiler"
+    tallied python3 scripts/gpt2.py --compiler "$compiler"
+    tallied make _qwen-clients COMPILER="$compiler"
+    found=$(projects '*osprey.toml' ':!scripts/packages')
+    checked "$compiler" $found
+}
+
+# Flosprey: every golden suite, the Bookstore sample, and every project checked that its own list does not know as failing.
+flosprey_canary() {
+    local compiler=$1 found
+    tallied python3 scripts/test.py --compiler "$compiler" --group suites
+    found=$(projects 'src/*osprey.toml' | grep -vxFf <(awk '$1 == "check" { print $2 }' scripts/known-failures.txt))
+    checked "$compiler" $found
+}
+
+# Osprey Native's other half: every project checked, and the doctests of its two documented packages.
+native_checks_canary() {
+    local compiler=$1 found
+    found=$(cd target/downstream/osprey-native && projects '*osprey.toml')
+    checked "$compiler" $found
+    "$compiler" src/osprey/packages/native --doctests | doctested
+    "$compiler" src/osprey/packages/design --doctests | doctested
+}
+
+# Passes on a doctest run and prints "TALLY <n>", how many passed. Fails unless some ran and none failed.
+doctested() { awk '{ print } /^doctests: [1-9][0-9]* passed, 0 failed$/ { n = $2 } END { if (!n) exit 1; print "TALLY " n }'; }
+
+# Ensures libclang is discoverable for MutantKit's C generator suite on Linux and macOS.
+mutantkit_libclang() {
+    if [ "$(uname -s)" = Linux ] && ! compgen -G '/usr/lib/*/libclang.so' >/dev/null && ! compgen -G '/usr/lib/llvm-*/lib/libclang.so' >/dev/null; then
+        bash scripts/install-libclang.sh
+    elif [ "$(uname -s)" = Darwin ] && [ -d /Library/Developer/CommandLineTools/usr/lib ]; then
+        export DYLD_FALLBACK_LIBRARY_PATH="/Library/Developer/CommandLineTools/usr/lib${DYLD_FALLBACK_LIBRARY_PATH:+:$DYLD_FALLBACK_LIBRARY_PATH}"
+    fi
+}
+
+# MutantKit's generator/model packages checked with warnings as errors plus four GC+ARC suites (zero live objects).
+mutantkit_canary() {
+    local compiler=$1 pkg packages=src/osprey/packages
+    mutantkit_libclang
+    export MUTANTKIT_OSPREY="$compiler"
+    checked "$compiler" "$packages"/{generator-shared,model,model/roundtrip,generator-{osprey,python,c,antt}{,/cli}}
+    for pkg in model generator-python generator-c generator-antt; do
+        "$compiler" test "$packages/$pkg/tests" --memory=gc
+        arc_suite "$compiler" "$packages/$pkg/tests"
+    done
+}
+
+# Perception's host-free suites [REPO-SPLIT-CANARY]: OSC doctests, OSC and Pocket Orchestra under GC and ARC
+# (zero live objects), and the synth DSP suite under GC.
+perception_canary() {
+    local compiler=$1 suite
+    "$compiler" src/osc --doctests | doctested
+    for suite in src/osc/tests src/osprey/examples/pocket_orchestra/test; do
+        "$compiler" test "$suite" --memory=gc
+        arc_suite "$compiler" "$suite"
+    done
+    "$compiler" test src/synth/tests --memory=gc
+}
+
 for name in "$@"; do
     case "$name" in
-        osprey-ai) setup=setup floor=40 run=(python3 scripts/test.py --compiler "$compiler") ;;
-        flosprey) setup=_setup floor=24 run=(python3 scripts/test.py --compiler "$compiler" --group suites) ;;
-        osprey-examples) setup=setup floor=140 run=(env OSPREY_AST="$root/src/toolchain/schemas/ast.td" scripts/test.sh "$compiler") ;;
-        osprey-packages) setup=_toolchain floor=367 run=(bash "$root/scripts/ci/packages-canary.sh" "$compiler") ;;
-        osprey-native) setup= floor=36 run=(bash scripts/ci/native-suites.sh "$compiler") ;;
+        osprey-ai) setup=setup floor=182 run=(summed 0 ai_canary "$compiler") ;;
+        flosprey) setup=_setup floor=53 run=(summed 0 flosprey_canary "$compiler") ;;
+        osprey-examples) setup=setup floor=179 run=(env OSPREY_AST="$root/src/toolchain/schemas/ast.td" scripts/test.sh "$compiler") ;;
+        osprey-packages) setup=_toolchain floor=1416 run=(bash "$root/scripts/ci/packages-canary.sh" "$compiler") ;;
+        osprey-native) setup= floor=54 run=(bash scripts/ci/native-suites.sh "$compiler") ;;
+        osprey-native-checks) setup= floor=414 run=(summed 0 native_checks_canary "$compiler") ;;
+        perception) setup=packages floor=184 run=(summed 5 perception_canary "$compiler") ;;
+        mutantkit) setup= floor=45 run=(summed 8 mutantkit_canary "$compiler") ;;
         *) echo "split-canaries: unknown repository $name" >&2; exit 2 ;;
     esac
     dir="$root/target/downstream/$name"
     log="$root/target/downstream/$name.canary.log"
     if bash "$root/scripts/ci/canary-breaker.sh" "$name"; then continue; fi
-    if [ "$name" = osprey-native ]; then
-        bash "$root/scripts/ci/downstream.sh" "$name"
-        lay_needs "$dir/scripts/split-repos"
+    if [[ "$name" = osprey-native* ]]; then
+        bash "$root/scripts/ci/downstream.sh" osprey-native
+        lay_needs "$root/target/downstream/osprey-native/scripts/split-repos"
         dir=$root
     else
         bash "$root/scripts/ci/downstream.sh" --checkout-only "$name"
-        (cd "$dir" && make "$setup" COMPILER="$compiler")
+        [ -z "$setup" ] || (cd "$dir" && make "$setup" COMPILER="$compiler")
     fi
     (cd "$dir" && "${run[@]}") | tee "$log"
     counted "$name" "$floor" "$log"

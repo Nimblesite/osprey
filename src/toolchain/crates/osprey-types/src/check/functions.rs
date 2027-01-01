@@ -9,7 +9,25 @@ use super::{
 
 #[cfg(test)]
 std::thread_local! {
-    pub(super) static LATE_TRIAL_BODY_CHECKS: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
+    pub(crate) static LATE_TRIAL_BODY_CHECKS: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
+}
+
+/// Asks whether the caller still wants the answer: `true` ends the work.
+pub type Stop<'a> = &'a (dyn Fn() -> bool + Sync);
+
+/// One annotation-search solve: when it may end early.
+#[derive(Clone, Copy, Default)]
+pub(crate) struct Trial<'a> {
+    /// A function, and the signature it must keep.
+    pub(crate) probe: Option<(&'a str, &'a Type)>,
+    /// Asked before each function body ([ANALYZER-STOP]).
+    pub(crate) stop: Option<Stop<'a>>,
+}
+
+impl Trial<'_> {
+    pub(crate) fn stopped(&self) -> bool {
+        self.stop.is_some_and(|stop| stop())
+    }
 }
 
 impl Checker {
@@ -18,23 +36,23 @@ impl Checker {
         &mut self,
         program: &Program,
         env: &mut TypeEnv,
-        probe: Option<(&str, &Type)>,
+        trial: Trial<'_>,
     ) -> ControlFlow<()> {
-        self.check_statements(&mut program.statements.iter(), env, probe)
+        self.check_statements(&mut program.statements.iter(), env, trial)
     }
 
     pub(super) fn check_statements(
         &mut self,
         statements: &mut dyn Iterator<Item = &Stmt>,
         env: &mut TypeEnv,
-        probe: Option<(&str, &Type)>,
+        trial: Trial<'_>,
     ) -> ControlFlow<()> {
         let statements: Vec<&Stmt> = statements.collect();
         let mut order = BindingOrder::new(statements.clone());
         for (cursor, statement) in statements.into_iter().enumerate() {
             match statement {
                 Stmt::Function { .. } => {
-                    self.check_callees_first(&mut order, cursor, cursor, env, probe)?;
+                    self.check_callees_first(&mut order, cursor, cursor, env, trial)?;
                 }
                 Stmt::Module { body, .. } => {
                     let mut inner = env.child();
@@ -49,13 +67,13 @@ impl Checker {
                     self.check_statements(
                         &mut body.iter().map(|item| item.declaration.as_ref()),
                         &mut inner,
-                        probe,
+                        trial,
                     )?;
                 }
                 Stmt::Namespace { body, .. } => {
                     let mut inner = env.child();
                     self.collect_statements(body.iter(), &mut inner);
-                    self.check_statements(&mut body.iter(), &mut inner, probe)?;
+                    self.check_statements(&mut body.iter(), &mut inner, trial)?;
                 }
                 // `let` / assignment / bare-expr statements infer the same way at
                 // top level and inside a block. A top-level `let` carries its
@@ -85,22 +103,30 @@ impl Checker {
         index: usize,
         cursor: usize,
         env: &mut TypeEnv,
-        probe: Option<(&str, &Type)>,
+        trial: Trial<'_>,
     ) -> ControlFlow<()> {
         let Some(statement) = order.start(index) else {
             return ControlFlow::Continue(());
         };
+        if trial.stopped() {
+            return ControlFlow::Break(());
+        }
         for callee in order.callees(index, cursor) {
-            self.check_callees_first(order, callee, cursor, env, probe)?;
+            self.check_callees_first(order, callee, cursor, env, trial)?;
         }
         self.check_function_stmt(statement, env);
-        if probe.is_some_and(|(owner, expected)| {
-            matches!(statement, Stmt::Function { name, .. }
-                if name == owner && self.fixed_signature_mismatch(env, name, expected))
-        }) {
+        if self.refutes(statement, env, trial) {
             return ControlFlow::Break(());
         }
         ControlFlow::Continue(())
+    }
+
+    /// Whether `statement`, just checked, answers the trial's question.
+    fn refutes(&self, statement: &Stmt, env: &TypeEnv, trial: Trial<'_>) -> bool {
+        trial.probe.is_some_and(|(owner, expected)| {
+            matches!(statement, Stmt::Function { name, .. }
+                if name == owner && self.fixed_signature_mismatch(env, name, expected))
+        })
     }
 
     /// A concrete signature cannot change under further substitution. A closed

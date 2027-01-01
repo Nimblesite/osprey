@@ -9,6 +9,7 @@
 // JSON's SEMANTIC status and also rejects process failures.
 
 import { execFile } from "child_process";
+import { missingPackageClientMessage } from "./executable-lookup";
 
 /** The `--json` report the frontend prints: reason lines and a status. */
 export interface PkgReport {
@@ -55,7 +56,7 @@ export interface FrontendSpawnDeps {
 /** Why the client could not run, in words the user can act on. */
 function launchFailure(error: Error & { code?: unknown }, executable: string): Error {
   return error.code === "ENOENT"
-    ? new Error(`The Osprey package client \`${executable}\` was not found. Install it with \`brew install nimblesite/tap/osprey-pkg\`, or set \`osprey.packages.frontendPath\`.`)
+    ? new Error(missingPackageClientMessage(executable))
     : new Error(`The Osprey package client failed: ${error.message}`);
 }
 

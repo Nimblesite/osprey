@@ -2,8 +2,7 @@
 use super::{call_site, direct_callback_summary, CallSite, Crossing};
 use crate::effect_rows::{
     expression_name, ordered_values, type_can_call, value_shapes, walk_children, Analyzer,
-    BTreeSet, CCallbackRegistrar, CallArguments, Callable, CallableEnv, Expr, KnownCallable,
-    Position, Summary, Value,
+    BTreeSet, CCallbackRegistrar, CallArguments, CallableEnv, Expr, Position, Summary, Value,
 };
 
 pub(super) fn registrar_callbacks(
@@ -222,17 +221,13 @@ pub(in crate::effect_rows) fn extern_callable_value(
             )
     };
     (params.iter().all(is_data_value) && is_data_value(ret)).then(|| {
-        Value::from_callable(Callable::Known(Box::new(KnownCallable {
-            parameters: parameters.clone(),
-            summary: Summary {
-                diverges,
-                ..Summary::default()
-            },
-            returned: value_shapes::value_shape(ret)
-                .or_else(|| {
-                    crate::effect_rows::data_shapes::data_shape(ret, &analyzer.instances.data_types)
-                })
-                .map(Box::new),
-        })))
+        let returned = value_shapes::value_shape(ret).or_else(|| {
+            crate::effect_rows::data_shapes::data_shape(ret, &analyzer.instances.data_types)
+        });
+        let summary = Summary {
+            diverges,
+            ..Summary::default()
+        };
+        Value::known(parameters.clone(), summary, returned)
     })
 }

@@ -514,7 +514,7 @@ fn checked_program_reuses_baseline_without_repeating_solve() -> Result<(), Strin
     let program = program(&source);
     let checked = crate::check_and_publish(&program).map_err(|e| format!("{e:?}"))?;
     BASELINE_WORK.store(0, Ordering::Relaxed);
-    let with_checked = checked.redundant_annotation_sites(|_| true, &|_| false);
+    let with_checked = checked.redundant_annotation_sites_owned(|_| true, &|_| false);
     let work_checked = BASELINE_WORK.load(Ordering::Relaxed);
     BASELINE_WORK.store(0, Ordering::Relaxed);
     let fresh = all_site_removals(&program);

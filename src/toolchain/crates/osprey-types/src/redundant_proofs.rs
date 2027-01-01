@@ -1,12 +1,14 @@
 //! Exact oracle reuse within one immutable annotation-diagnostic invocation.
 use std::{
     collections::HashMap,
+    sync::atomic::{AtomicBool, Ordering},
     sync::{Arc, Mutex, OnceLock},
 };
 
 use osprey_ast::Program;
 
-use super::Snapshot;
+use super::{Snapshot, Tried};
+use crate::check::{Stop, Trial};
 use crate::redundant_sites::Site;
 use crate::redundant_slice::{cut, Slicer};
 
@@ -65,36 +67,93 @@ pub(super) struct Proofs<'a> {
     slicer: OnceLock<Slicer>,
     /// Each cut's own baseline, kept only when it agrees with the whole program's.
     cuts: Mutex<Cuts>,
+    stop: Option<Stop<'a>>,
+    /// Set for good by the first `true` of `stop`: no verdict after it counts.
+    stopped: AtomicBool,
 }
+
+// Each proof owns a complete AST and inference state. Bound their simultaneous
+// working sets independently of the source-order search window.
+const MAX_PROOF_WORKERS: usize = 4;
 
 impl<'a> Proofs<'a> {
     #[cfg(test)]
     pub(super) fn new(program: &'a Program, baseline: &'a Snapshot) -> Self {
         Self {
             baseline_override: Some(baseline),
-            ..Self::deferred(program)
+            ..Self::over(program, None, None)
         }
     }
 
-    pub(super) fn deferred(program: &'a Program) -> Self {
+    /// Proofs over `program`, whose published `baseline` a caller may already have.
+    pub(super) fn over(
+        program: &'a Program,
+        baseline: Option<Snapshot>,
+        stop: Option<Stop<'a>>,
+    ) -> Self {
         Self {
             program,
-            baseline: OnceLock::new(),
+            baseline: baseline.map_or_else(OnceLock::new, |known| OnceLock::from(Some(known))),
             #[cfg(test)]
             baseline_override: None,
             verdicts: ErasureMemo::new(usize::MAX),
             slicer: OnceLock::new(),
             cuts: Mutex::default(),
+            stop,
+            stopped: AtomicBool::new(false),
         }
     }
 
-    pub(super) fn with_baseline(program: &'a Program, baseline: Snapshot) -> Self {
-        let cell = OnceLock::new();
-        drop(cell.set(Some(baseline)));
-        Self {
-            baseline: cell,
-            ..Self::deferred(program)
+    pub(super) fn stopped(&self) -> bool {
+        if !self.stopped.load(Ordering::Relaxed) && self.stop.is_some_and(|stop| stop()) {
+            self.stopped.store(true, Ordering::Relaxed);
         }
+        self.stopped.load(Ordering::Relaxed)
+    }
+
+    /// The solved types without the effect proof, or the errors that stopped them.
+    pub(super) fn tried(
+        &self,
+        program: &Program,
+        probe: Option<(&str, &crate::ty::Type)>,
+    ) -> Result<Option<Tried>, Vec<crate::TypeError>> {
+        if self.stopped() {
+            return Err(Vec::new());
+        }
+        super::tried(
+            program,
+            Trial {
+                probe,
+                stop: Some(&|| self.stopped()),
+            },
+        )
+    }
+
+    pub(super) fn published(&self, program: &Program) -> Option<Snapshot> {
+        if self.stopped() {
+            return None;
+        }
+        super::solved(
+            program,
+            Trial {
+                probe: None,
+                stop: Some(&|| self.stopped()),
+            },
+        )
+    }
+
+    /// Run `judge` on up to [`MAX_PROOF_WORKERS`] threads for `jobs` jobs; a
+    /// search that can be stopped runs beside an editor, on this thread alone.
+    pub(super) fn share(&self, jobs: usize, judge: impl Fn() + Sync) {
+        let workers = super::judges().min(MAX_PROOF_WORKERS).min(jobs);
+        if self.stop.is_some() || workers <= 1 {
+            return judge();
+        }
+        std::thread::scope(|scope| {
+            for _ in 0..workers {
+                drop(scope.spawn(&judge));
+            }
+        });
     }
 
     pub(super) fn precomputed_baseline(&self) -> Option<&Snapshot> {
@@ -113,7 +172,7 @@ impl<'a> Proofs<'a> {
             return self.baseline_override;
         }
         self.baseline
-            .get_or_init(|| super::published(self.program))
+            .get_or_init(|| self.published(self.program))
             .as_ref()
     }
 
@@ -171,7 +230,7 @@ impl<'a> Proofs<'a> {
             .get_or_init(|| {
                 #[cfg(test)]
                 super::cost_tests::CUT_BASELINE.with(|cut| cut.set(true));
-                let part = super::published(&slice.original);
+                let part = self.published(&slice.original);
                 #[cfg(test)]
                 super::cost_tests::CUT_BASELINE.with(|cut| cut.set(false));
                 part.filter(|part| super::agrees(&part.types, &whole.types))

@@ -4,6 +4,7 @@
 #ifndef OSPREY_GOLDEN_TESTS_SHARED_H
 #define OSPREY_GOLDEN_TESTS_SHARED_H
 
+#include "tests/memory_arc_test_header.h"
 #include "memory_hooks.h"
 #include "io_error.h"
 
@@ -64,11 +65,7 @@ static inline void put(void *body, size_t word, const void *val) {
 }
 
 // The body size the header records, read the way the drop walk reads it.
-static inline uint32_t body_size(const void *body) {
-  uint32_t v;
-  memcpy(&v, (const char *)body - 4, sizeof v);
-  return v;
-}
+#define body_size osp_test_arc_size
 
 // memory_golden_tables_tests.c
 void t_size_table_exact(void);

@@ -22,17 +22,20 @@ use crate::model::{At, Query, Report};
 use crate::profiler::{self, ProfilerHost};
 use crate::wire;
 
+mod answers;
 pub(crate) mod scope;
 mod work;
+
+use answers::{
+    completion_value, empty_ok, format_failed, hover_value, locations_value, result,
+    signature_value, symbols_value,
+};
 
 /// The fixed wire position encoding advertised and used throughout.
 /// Implements [LSP-ENCODING].
 const ENCODING: PositionEncoding = PositionEncoding::Utf16;
 /// JSON-RPC "method not found".
 const METHOD_NOT_FOUND: i32 = -32601;
-/// LSP `RequestFailed`: the request was valid but could not be answered.
-const REQUEST_FAILED: i32 = -32803;
-
 /// A type-erased async output sink. Type erasure (rather than a generic writer)
 /// keeps a single [`serve`] instantiation: the stdio server boxes `stdout`, and
 /// tests box an in-memory pipe, so the same loop body is exercised by both.
@@ -231,10 +234,6 @@ fn did_change(engine: &OspreyEngine, params: &Value) {
     scope::document_edited(engine, &doc);
 }
 
-/// Live sibling changes can make a formerly redundant annotation necessary.
-/// Refresh other open project files on open/change/close, so their diagnostics
-/// agree with the current-program proof used by actions.
-/// Implements [LSP-CODE-ACTIONS-ANNOTATIONS].
 /// Apply a `didChange`. A conformant client sends either a single full-document
 /// replacement (no range) or a batch of incremental edits — never both. Handling
 /// them as separate paths avoids the version collision that would arise from an
@@ -271,7 +270,14 @@ async fn publish(engine: &OspreyEngine, bus: &lspkit_server::DiagnosticsBus, doc
 
 /// The diagnostics of `doc`, ready to publish.
 async fn diagnosed(engine: &OspreyEngine, doc: DocumentUri) -> Option<DiagnosticsBatch> {
-    let query = Query::Diagnostics(doc.clone());
+    reported(engine, Query::Diagnostics(doc.clone()), doc).await
+}
+
+async fn reported(
+    engine: &OspreyEngine,
+    query: Query,
+    doc: DocumentUri,
+) -> Option<DiagnosticsBatch> {
     let snap = engine.report(query, CancellationToken::new()).await.ok()?;
     match snap.data {
         Report::Diagnostics(diagnostics) => {
@@ -285,23 +291,7 @@ async fn diagnosed(engine: &OspreyEngine, doc: DocumentUri) -> Option<Diagnostic
 /// Implements [LSP-CAPABILITIES].
 fn build_dispatcher(engine: &OspreyEngine) -> Dispatcher {
     let dispatcher = Dispatcher::new();
-    register(
-        &dispatcher,
-        engine,
-        "textDocument/codeAction",
-        |e, p, c| async move {
-            let query = Query::CodeActions {
-                uri: DocumentUri::new(wire::doc_uri(&p)?),
-                range: wire::action_range(&p)?,
-                only: wire::action_kinds(&p),
-            };
-            let actions = match answer(&e, query, c).await {
-                Some(Report::CodeActions(actions)) => actions,
-                _ => Vec::new(),
-            };
-            Some(result(wire::code_actions_result(&actions)))
-        },
-    );
+    register(&dispatcher, engine, "textDocument/codeAction", code_actions);
     positional(
         &dispatcher,
         engine,
@@ -382,6 +372,24 @@ fn build_dispatcher(engine: &OspreyEngine) -> Dispatcher {
     dispatcher
 }
 
+async fn code_actions(
+    engine: OspreyEngine,
+    params: Value,
+    cancel: CancellationToken,
+) -> Option<HandlerResult> {
+    let query = Query::CodeActions {
+        uri: DocumentUri::new(wire::doc_uri(&params)?),
+        range: wire::action_range(&params)?,
+        only: wire::action_kinds(&params),
+        invoked: wire::action_invoked(&params),
+    };
+    let actions = match answer(&engine, query, cancel).await {
+        Some(Report::CodeActions(actions)) => actions,
+        _ => Vec::new(),
+    };
+    Some(result(wire::code_actions_result(&actions)))
+}
+
 /// Register a request whose whole handling is "read a position, ask the engine
 /// one query, render the answer" — the shape every purely positional method
 /// shares. The three things that differ are its arguments.
@@ -430,73 +438,6 @@ fn at(params: &Value) -> Option<At> {
 /// Run a query, returning the report or `None` if the engine is unavailable.
 async fn answer(engine: &OspreyEngine, query: Query, cancel: CancellationToken) -> Option<Report> {
     engine.report(query, cancel).await.ok().map(|s| s.data)
-}
-
-/// Why Format Document changed nothing, at the first line the formatter could
-/// not read (`line:column: message`), so the editor can say so (#607).
-fn format_failed(errors: &[String]) -> HandlerResult {
-    HandlerResult::Err(JsonRpcError::new(REQUEST_FAILED, format_failure(errors)))
-}
-
-/// The message: a line the author can fix, or the formatter's own refusal,
-/// which no edit of theirs mends.
-fn format_failure(errors: &[String]) -> String {
-    let first = errors.first().map_or("", String::as_str);
-    match first.splitn(3, ':').collect::<Vec<_>>().as_slice() {
-        [line, column, message] if line.parse::<u32>().is_ok() && column.parse::<u32>().is_ok() => {
-            format!(
-                "Format Document left this file unchanged: line {line}, column {column}:{}. Fix that line, then format again.",
-                message.trim_end_matches('.')
-            )
-        }
-        _ => format!(
-            "Format Document left this file unchanged: {}.",
-            first.trim_end_matches('.')
-        ),
-    }
-}
-
-fn result(value: Value) -> HandlerResult {
-    HandlerResult::Ok(value)
-}
-
-fn empty_ok() -> HandlerResult {
-    HandlerResult::Ok(Value::Null)
-}
-
-fn hover_value(report: Option<Report>) -> Value {
-    match report {
-        Some(Report::Hover(markdown)) => wire::hover_result(markdown),
-        _ => Value::Null,
-    }
-}
-
-fn locations_value(report: Option<Report>) -> Value {
-    match report {
-        Some(Report::Locations(locations)) => wire::locations_result(&locations),
-        _ => Value::Array(Vec::new()),
-    }
-}
-
-fn signature_value(report: Option<Report>) -> Value {
-    match report {
-        Some(Report::Signature(info)) => wire::signature_result(info),
-        _ => Value::Null,
-    }
-}
-
-fn symbols_value(report: Option<Report>, text: &str) -> Value {
-    match report {
-        Some(Report::Symbols(symbols)) => wire::symbols_result(&symbols, text, ENCODING),
-        _ => Value::Array(Vec::new()),
-    }
-}
-
-fn completion_value(report: Option<Report>) -> Value {
-    match report {
-        Some(Report::Completion(items)) => wire::completion_result(&items),
-        _ => wire::completion_result(&[]),
-    }
 }
 
 /// The id targeted by a `$/cancelRequest`.

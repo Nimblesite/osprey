@@ -192,6 +192,36 @@ export function assertEveryScoped(
   }
 }
 
+/** Every token on `lineTokens` carries `requiredScope` and no comment scope. */
+export function assertLineNonComment(
+  lineTokens: readonly Token[],
+  requiredScope: string,
+  label: string,
+): void {
+  for (const token of lineTokens) {
+    assert.ok(
+      token.scopes.includes(requiredScope) &&
+        !token.scopes.join("|").includes("comment"),
+      `${label} ${JSON.stringify(token.text)} should carry ${requiredScope}, got ${token.scopes.join("|")}`,
+    );
+  }
+}
+
+/** Every token on `lineTokens` stays a comment and never carries `forbiddenScope`. */
+export function assertLineStaysComment(
+  lineTokens: readonly Token[],
+  forbiddenScope: string,
+  label: string,
+): void {
+  for (const token of lineTokens) {
+    assert.ok(
+      token.scopes.join("|").includes("comment") &&
+        !token.scopes.includes(forbiddenScope),
+      `${label} ${JSON.stringify(token.text)} stays comment, got ${token.scopes.join("|")}`,
+    );
+  }
+}
+
 /** Every Osprey source file in the repository, excluding build output. */
 export function corpusFiles(): string[] {
   const out: string[] = [];

@@ -257,6 +257,23 @@ impl Scan<'_> {
         names.collect()
     }
 
+    /// What else is given and read later, if `obj`, which changes at `place`, is
+    /// given.
+    fn apart_from(&self, obj: Obj, place: &Place, at: &Point) -> Objs {
+        let mut apart = Objs::new();
+        if self.things.is_given(obj) {
+            let own = OnceCell::new();
+            let known = self.telling.as_ref().map_or(&own, |telling| &telling.given);
+            for (name, held) in known.get_or_init(|| self.given_later(at)) {
+                if !place.cell.is_name(name) {
+                    apart.union_with(held);
+                }
+            }
+            apart.retain(|other| *other != obj);
+        }
+        apart
+    }
+
     /// What the functions around here do to what they are given. The change may go
     /// through a local of a function literal that ran elsewhere.
     pub(super) fn summarize(
@@ -268,23 +285,12 @@ impl Scan<'_> {
         is_local: bool,
         at: &Point,
     ) {
-        let given = self.things.is_given(obj);
-        let mut apart = Vec::new();
-        if given {
-            let own = OnceCell::new();
-            let known = self.telling.as_ref().map_or(&own, |telling| &telling.given);
-            for (name, held) in known.get_or_init(|| self.given_later(at)) {
-                if !place.cell.is_name(name) {
-                    apart.extend(held.iter().filter(|other| **other != obj));
-                }
-            }
-        }
         let hides = |frame: &Frame<'_>| matches!(&place.cell, Cell::Name(name) if frame.declares(name).is_some());
         let event = Event::Change {
             obj,
             above: above.clone(),
             place: place.clone(),
-            apart,
+            apart: self.apart_from(obj, place, at),
             declared: if is_local {
                 Some(usize::MAX)
             } else {

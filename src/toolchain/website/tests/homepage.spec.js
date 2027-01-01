@@ -278,6 +278,33 @@ test("the examples page lists every osprey-examples program under the menu's Exa
   }
 });
 
+// The real apps come first, each on film or in a screenshot, before the table of programs.
+test("the examples page opens with Perception on film, then Vigil, Flosprey and shadcn, and shows every app", async ({ page }) => {
+  await page.goto("/docs/examples/");
+  const headings = await page.locator("article h2").allTextContents();
+  for (const [index, name] of ["Perception", "Vigil", "Flosprey", "shadcn"].entries()) expect(headings[index]).toContain(name);
+  expect(headings.findIndex((heading) => heading.includes("clone and run"))).toBeGreaterThan(7);
+  const films = await page.locator("article video").evaluateAll((all) => all.map((video) => [video.querySelector("source").getAttribute("src"), video.getAttribute("poster"), video.getAttribute("aria-label")]));
+  expect(films.map(([film]) => path.basename(film, ".mp4"))).toEqual(["perception-bend-a-synth", "vigil-how-to-use", "osprey-wonderous", "osprey-shadcn", "osprey-one-app-three-platforms", "osprey-agent-native", "osprey-gpu-scenes", "osprey-tui"]);
+  for (const [film, poster, label] of films) {
+    expect(label, film).toBeTruthy();
+    for (const file of [film, poster]) expect((await page.request.get(file)).status(), file).toBe(200);
+  }
+});
+
+test("the examples page shows its screenshots undistorted and links every app", async ({ page }) => {
+  await page.goto("/docs/examples/");
+  const shots = page.locator("article figure img");
+  await expect(shots).toHaveCount(2);
+  // RepoDeck has no licence, so its picture stays in its author's repository.
+  await expect(shots.first()).toHaveAttribute("src", "https://raw.githubusercontent.com/abdushakoor12/repodeck/main/docs/screenshot.png");
+  for (const shot of await page.locator('article figure img[src^="/"]').all()) {
+    await shot.scrollIntoViewIfNeeded();
+    expect(await shot.evaluate((image) => image.decode().then(() => image.naturalWidth / image.naturalHeight - image.width / image.height))).toBeCloseTo(0, 1);
+  }
+  for (const href of ["https://perceptionsynth.studio/", "https://github.com/Nimblesite/vigil", "https://flosprey.dev/", "https://github.com/abdushakoor12/repodeck", "https://ospreynative.dev/shadcn/components/"]) await expect(page.locator(`article a[href="${href}"]`).first(), href).toBeVisible();
+});
+
 test("the homepage presents Osprey Native in one panel with the showcase film and the phone captures", async ({ page }) => {
   await page.goto("/");
   await expect(page.locator("#targets, #native, #mobile-apps, .deployment-section, .mobile-capabilities")).toHaveCount(0);

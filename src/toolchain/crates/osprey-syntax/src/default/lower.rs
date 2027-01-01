@@ -41,6 +41,11 @@ impl<'a> Lowerer<'a> {
         node.utf8_text(self.src).unwrap_or("").to_string()
     }
 
+    /// The text of a node on one line, without the comments inside it.
+    pub(crate) fn code(&self, node: Node<'_>) -> String {
+        crate::nodes::code(node, self.src)
+    }
+
     #[expect(
         clippy::unused_self,
         reason = "kept for Lowerer method-call ergonomics"
@@ -105,17 +110,13 @@ impl<'a> Lowerer<'a> {
         reason = "kept for Lowerer method-call ergonomics"
     )]
     pub(crate) fn first_named<'t>(&self, node: Node<'t>) -> Option<Node<'t>> {
-        let mut cursor = node.walk();
-
-        node.named_children(&mut cursor).next()
+        crate::nodes::first(node)
     }
 
     /// The last named child — the expression of an `expression_statement`,
     /// whose only other child is an optional doc comment.
     pub(crate) fn last_named(node: Node<'_>) -> Option<Node<'_>> {
-        let mut cursor = node.walk();
-
-        node.named_children(&mut cursor).last()
+        crate::nodes::children(node).pop()
     }
 
     /// First named child of a given kind.

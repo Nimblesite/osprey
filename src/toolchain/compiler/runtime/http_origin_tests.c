@@ -83,6 +83,23 @@ static void assert_bytes_list(OspreyList *bytes, const unsigned char *expected,
   }
 }
 
+static void expect_binary_response(const char *reply, size_t reply_len, const char *path,
+                                   const unsigned char *expected, size_t expected_len,
+                                   bool check_after_free) {
+  ScriptedOrigin origin;
+  origin_start_bytes(&origin, reply, reply_len);
+  int64_t client_id;
+  int64_t handle = scripted_get(&origin, path, &client_id);
+  assert(handle >= 1);
+  if (check_after_free) assert(http_response_status(handle) == 200);
+  OspreyList *bytes = http_response_body_bytes(handle);
+  assert(http_response_free(handle) == 0);
+  if (check_after_free) assert(http_response_body_bytes(handle) == NULL);
+  assert_bytes_list(bytes, expected, expected_len);
+  osp_release(bytes);
+  http_close_client(client_id);
+}
+
 // Binary HTTP response bodies (NUL, 0xFF, PNG magic, chunked and empty) arrive
 // byte-exact as List<int> 0..=255 and survive http_response_free (#490).
 void test_client_binary_response_body_bytes(void) {
@@ -95,44 +112,20 @@ void test_client_binary_response_body_bytes(void) {
                           sizeof(payload));
   assert(head_len > 0 && (size_t)head_len + sizeof(payload) <= sizeof(reply));
   memcpy(reply + head_len, payload, sizeof(payload));
-
-  ScriptedOrigin origin;
-  origin_start_bytes(&origin, reply, (size_t)head_len + sizeof(payload));
-  int64_t client_id;
-  int64_t handle = scripted_get(&origin, "/asset.png", &client_id);
-  assert(handle >= 1);
-  assert(http_response_status(handle) == 200);
-  OspreyList *bytes = http_response_body_bytes(handle);
-  assert(http_response_free(handle) == 0);
-  assert(http_response_body_bytes(handle) == NULL);
-  assert_bytes_list(bytes, payload, sizeof(payload));
-  osp_release(bytes);
-  http_close_client(client_id);
+  expect_binary_response(reply, (size_t)head_len + sizeof(payload),
+                         "/asset.png", payload, sizeof(payload), true);
 
   // Chunked binary body containing embedded NUL and 0xFF.
   static const char chunked[] =
       "HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\n\r\n"
       "4\r\n\x00\xFF\x80\x01\r\n0\r\n\r\n";
   static const unsigned char chunked_expected[] = {0x00, 0xFF, 0x80, 0x01};
-  origin_start_bytes(&origin, chunked, sizeof(chunked) - 1);
-  handle = scripted_get(&origin, "/chunked.bin", &client_id);
-  assert(handle >= 1);
-  bytes = http_response_body_bytes(handle);
-  assert(http_response_free(handle) == 0);
-  assert_bytes_list(bytes, chunked_expected, sizeof(chunked_expected));
-  osp_release(bytes);
-  http_close_client(client_id);
+  expect_binary_response(chunked, sizeof(chunked) - 1, "/chunked.bin",
+                         chunked_expected, sizeof(chunked_expected), false);
 
   // Empty binary body returns a non-NULL empty list.
   static const char empty[] = "HTTP/1.1 200 OK\r\nContent-Length: 0\r\n\r\n";
-  origin_start_bytes(&origin, empty, sizeof(empty) - 1);
-  handle = scripted_get(&origin, "/empty.bin", &client_id);
-  assert(handle >= 1);
-  bytes = http_response_body_bytes(handle);
-  assert(http_response_free(handle) == 0);
-  assert_bytes_list(bytes, NULL, 0);
-  osp_release(bytes);
-  http_close_client(client_id);
+  expect_binary_response(empty, sizeof(empty) - 1, "/empty.bin", NULL, 0, false);
 }
 
 // HTTP/1.0 status lines parse; anything that is not a status line is -8, and a
@@ -154,6 +147,12 @@ void test_client_status_line_handling(void) {
   http_close_client(client_id);
 }
 
+static void finish_204(ScriptedOrigin *origin, int64_t status, const char *start) {
+  assert(status == 204);
+  origin_stop(origin);
+  expect_wire_starts(origin->request, start);
+}
+
 // Every method surface reaches the wire with its own verb, and a body arrives
 // with a matching Content-Length [HTTP-STATUS-CLIENT].
 void test_client_methods_and_body(void) {
@@ -162,35 +161,31 @@ void test_client_methods_and_body(void) {
   int64_t client_id = origin_client();
 
   origin_start(&origin, ok);
-  assert(http_post(client_id, wire("/submit"), wire("data"),
-                   wire("X-Trace: 7\r\n")) == 204);
-  origin_stop(&origin);
-  expect_wire_starts(origin.request, "POST /submit HTTP/1.1\r\n");
+  finish_204(&origin,
+             http_post(client_id, wire("/submit"), wire("data"), wire("X-Trace: 7\r\n")),
+             "POST /submit HTTP/1.1\r\n");
   expect_wire_contains(origin.request, "X-Trace: 7\r\n");
   expect_wire_contains(origin.request, "Content-Length: 4\r\n\r\ndata");
 
   origin_start(&origin, ok);
-  assert(http_put(client_id, wire("/item"), wire("v"), wire("")) == 204);
-  origin_stop(&origin);
-  expect_wire_starts(origin.request, "PUT /item HTTP/1.1\r\n");
+  finish_204(&origin, http_put(client_id, wire("/item"), wire("v"), wire("")),
+             "PUT /item HTTP/1.1\r\n");
 
   origin_start(&origin, ok);
-  assert(http_delete(client_id, wire("/item"), wire("")) == 204);
-  origin_stop(&origin);
-  expect_wire_starts(origin.request, "DELETE /item HTTP/1.1\r\n");
+  finish_204(&origin, http_delete(client_id, wire("/item"), wire("")),
+             "DELETE /item HTTP/1.1\r\n");
 
   // [HTTP-STATUS-CLIENT] The path crosses verbatim, query string included; the
   // caller's header lines are ended for it; a method with no body sends none
   // and names no length.
   origin_start(&origin, ok);
-  assert(http_get(client_id, wire("/search?q=a%20b&n=2"), wire("X-A: 1\r\nX-B: 2")) == 204);
-  origin_stop(&origin);
-  expect_wire_starts(origin.request, "GET /search?q=a%20b&n=2 HTTP/1.1\r\n");
+  finish_204(&origin,
+             http_get(client_id, wire("/search?q=a%20b&n=2"), wire("X-A: 1\r\nX-B: 2")),
+             "GET /search?q=a%20b&n=2 HTTP/1.1\r\n");
   expect_wire_contains(origin.request, "X-A: 1\r\nX-B: 2\r\n");
   origin_start(&origin, ok);
-  assert(http_put(client_id, wire("/empty"), wire(""), wire("")) == 204);
-  origin_stop(&origin);
-  expect_wire_starts(origin.request, "PUT /empty HTTP/1.1\r\n");
+  finish_204(&origin, http_put(client_id, wire("/empty"), wire(""), wire("")),
+             "PUT /empty HTTP/1.1\r\n");
   assert(strstr(origin.request, "Content-Length") == NULL && "no body, no length");
   expect_wire_contains(origin.request, "Connection: close\r\n\r\n");
   http_close_client(client_id);

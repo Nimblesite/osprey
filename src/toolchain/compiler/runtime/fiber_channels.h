@@ -151,6 +151,42 @@ static void channel_wait(Channel *channel, pthread_cond_t *changed, const void *
   atomic_fetch_sub_explicit(&channel_waits, 1, memory_order_relaxed);
 }
 
+static bool channel_lock(Channel *channel) {
+  if (pthread_mutex_trylock(&channel->mutex) == 0)
+    return false;
+  pthread_mutex_lock(&channel->mutex);
+  return true;
+}
+
+static void channel_unlock_release(Channel *channel) {
+  pthread_mutex_unlock(&channel->mutex);
+  held_release(&channel->held);
+}
+
+static void channel_finish_op(Channel *channel, int *waiters, pthread_cond_t *cond) {
+  if (*waiters > 0)
+    pthread_cond_signal(cond);
+  channel_unlock_release(channel);
+  select_notify();
+}
+
+static bool channel_wait_until(Channel *channel, Fiber *fiber, void *handle,
+                               bool for_send, int *waiters,
+                               pthread_cond_t *cond) {
+  bool waited = channel_lock(channel);
+  while (!(for_send ? osp_channel_accepts(channel->ring)
+                    : osp_channel_non_empty(channel->ring))) {
+    int64_t remaining = deadline_remaining();
+    if (remaining == 0) { channel_unlock_release(channel); return false; }
+    waited = true;
+    (*waiters)++;
+    channel_wait(channel, cond, handle, remaining);
+    (*waiters)--;
+  }
+  if (waited && fiber_is_expired(fiber)) { channel_unlock_release(channel); return false; }
+  return true;
+}
+
 // Send value to channel. `managed` says the value is a heap object whose
 // reference the channel now owns until a `recv` adopts it, or until the
 // channel is freed with it still buffered [CONCURRENCY-CHANNEL].
@@ -163,42 +199,15 @@ static int64_t send_to(void *handle, int64_t value, int64_t managed) {
   if (!channel)
     return channel_send_rejected(value, managed);
 
-  bool waited = false;
-  if (pthread_mutex_trylock(&channel->mutex) != 0) {
-    pthread_mutex_lock(&channel->mutex);
-    waited = true;
-  }
-  while (!osp_channel_accepts(channel->ring)) {
-    int64_t remaining = deadline_remaining();
-    if (remaining == 0) {
-      pthread_mutex_unlock(&channel->mutex);
-      held_release(&channel->held);
-      return channel_send_rejected(value, managed);
-    }
-    waited = true;
-    channel->not_full_waiters++;
-    channel_wait(channel, &channel->not_full, handle, remaining);
-    channel->not_full_waiters--;
-  }
-  if (waited && fiber_is_expired(fiber)) {
-    pthread_mutex_unlock(&channel->mutex);
-    held_release(&channel->held);
+  if (!channel_wait_until(channel, fiber, handle, true,
+                          &channel->not_full_waiters, &channel->not_full))
     return channel_send_rejected(value, managed);
-  }
 
   // The loop above left room, so the put stores the value.
   channel->elem_managed = channel->elem_managed || managed;
   (void)channel_put(channel, value);
 
-  // Wake a blocked receiver only when one is waiting under this lock.
-  if (channel->not_empty_waiters > 0) {
-    pthread_cond_signal(&channel->not_empty);
-  }
-
-  pthread_mutex_unlock(&channel->mutex);
-  held_release(&channel->held);
-  select_notify();
-
+  channel_finish_op(channel, &channel->not_empty_waiters, &channel->not_empty);
   return 1; // Success
 }
 
@@ -219,44 +228,15 @@ static int64_t receive_from(void *handle) {
     return 0;
   }
 
-  bool waited = false;
-  if (pthread_mutex_trylock(&channel->mutex) != 0) {
-    pthread_mutex_lock(&channel->mutex);
-    waited = true;
-  }
-
-  // Wait while channel is empty
-  while (!osp_channel_non_empty(channel->ring)) {
-    int64_t remaining = deadline_remaining();
-    if (remaining == 0) {
-      pthread_mutex_unlock(&channel->mutex);
-      held_release(&channel->held);
-      return 0;
-    }
-    waited = true;
-    channel->not_empty_waiters++;
-    channel_wait(channel, &channel->not_empty, handle, remaining);
-    channel->not_empty_waiters--;
-  }
-  if (waited && fiber_is_expired(fiber)) {
-    pthread_mutex_unlock(&channel->mutex);
-    held_release(&channel->held);
+  if (!channel_wait_until(channel, fiber, handle, false,
+                          &channel->not_empty_waiters, &channel->not_empty))
     return 0;
-  }
 
   // The loop above left a value, so the take fills it in.
   int64_t value = 0;
   (void)channel_take(channel, &value);
 
-  // Wake a blocked sender only when one is waiting under this lock.
-  if (channel->not_full_waiters > 0) {
-    pthread_cond_signal(&channel->not_full);
-  }
-
-  pthread_mutex_unlock(&channel->mutex);
-  held_release(&channel->held);
-  select_notify();
-
+  channel_finish_op(channel, &channel->not_full_waiters, &channel->not_full);
   return value;
 }
 

@@ -200,6 +200,20 @@ static inline OspreyListNode *wrap_path(OspreyListNode *node, int32_t level) {
   return node;
 }
 
+static inline void init_list_fields(OspreyList *dst, int64_t length, int32_t shift,
+                                    int32_t tail_count, OspreyListNode *root,
+                                    OspreyListNode *tail, int64_t offset,
+                                    int elem_managed, OspreyListNode *front) {
+  dst->length = length;
+  dst->shift = shift;
+  dst->tail_count = tail_count;
+  dst->root = root;
+  dst->tail = tail;
+  dst->front = front;
+  dst->offset = offset;
+  dst->elem_managed = elem_managed;
+}
+
 /* Build a header owning `root`, `tail` and `front` — each reference is MOVED
    in. */
 static inline OspreyList *alloc_list(int64_t length, int32_t shift, int32_t tail_count,
@@ -207,14 +221,7 @@ static inline OspreyList *alloc_list(int64_t length, int32_t shift, int32_t tail
                               int64_t offset, int elem_managed,
                               OspreyListNode *front) {
   OspreyList *l = alloc_trie_storage(sizeof(*l), LIST_HDR_LAYOUT, 0);
-  l->length = length;
-  l->shift = shift;
-  l->tail_count = tail_count;
-  l->root = root;
-  l->tail = tail;
-  l->front = front;
-  l->offset = offset;
-  l->elem_managed = elem_managed;
+  init_list_fields(l, length, shift, tail_count, root, tail, offset, elem_managed, front);
   atomic_init(&l->owned_spine, OSP_LIST_OWN_SHARED);
   return l;
 }

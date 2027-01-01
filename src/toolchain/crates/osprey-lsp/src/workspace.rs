@@ -7,17 +7,24 @@ use std::path::{Path, PathBuf};
 
 use crate::inferred::Typed;
 use osprey_ast::Program;
+use osprey_project::SourceFile;
+use std::sync::Arc;
 
 /// A project file other than the one under the cursor.
 #[derive(Debug, Clone)]
 pub(crate) struct Sibling {
     /// The file's `file://` URI, for locations sent back to the editor.
     pub(crate) uri: String,
-    /// The file's text, for occurrence scanning.
-    pub(crate) source: String,
-    /// The parsed program, for symbol collection.
-    pub(crate) program: Program,
-    pub(crate) flavor: osprey_syntax::Flavor,
+    /// Its text and syntax, shared with the project that lists it.
+    pub(crate) file: Arc<SourceFile>,
+}
+
+impl std::ops::Deref for Sibling {
+    type Target = SourceFile;
+
+    fn deref(&self) -> &SourceFile {
+        &self.file
+    }
 }
 
 pub(crate) use osprey_project::project_root;
@@ -154,8 +161,13 @@ pub(crate) use osprey_project::paths::lexical;
 /// compares literally rather than erroring.
 #[must_use]
 pub(crate) fn same_path(left: &Path, right: &Path) -> bool {
-    osprey_project::paths::canonical_or_given(left)
-        == osprey_project::paths::canonical_or_given(right)
+    left == right || names(left)(right)
+}
+
+/// [`same_path`] for many candidates: `path` itself is resolved once.
+pub(crate) fn names(path: &Path) -> impl Fn(&Path) -> bool + use<> {
+    let resolved = osprey_project::paths::canonical_or_given(path);
+    move |other| resolved == osprey_project::paths::canonical_or_given(other)
 }
 
 /// The filesystem path a `file://` URI names, percent-decoded.
@@ -256,10 +268,10 @@ mod tests {
 #[derive(Debug, Default)]
 pub(crate) struct View {
     pub(crate) siblings: Vec<Sibling>,
-    pub(crate) current: Option<osprey_project::SourceFile>,
+    pub(crate) current: Option<Arc<SourceFile>>,
     pub(crate) configured: Option<osprey_syntax::Flavor>,
     /// The project's analysis, when the feature displays checked types.
-    pub(crate) checked: Option<std::sync::Arc<crate::project_cache::Checked>>,
+    pub(crate) checked: Option<Arc<crate::project_cache::Checked>>,
 }
 
 impl View {

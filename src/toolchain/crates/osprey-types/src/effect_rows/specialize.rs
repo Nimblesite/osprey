@@ -1,7 +1,9 @@
 //! Effect row specialize.
+use super::shared_tree::{update_opt, Shared, SharedMap};
+use super::tree_guards::{has_generic_arguments, known_has_generic_arguments};
 use super::{
-    fiber_arms::CrossedArm, map_parameter_use_values, map_projection_values, BTreeMap, Callable,
-    HashMap, Projection, Requirement, Requirements, Scope, SharedSet, Summary, Value,
+    fiber_arms::CrossedArm, map_parameter_use_values_if, map_projection_values_if, BTreeMap,
+    Callable, HashMap, Projection, Requirement, Requirements, Scope, SharedSet, Summary, Value,
 };
 
 /// Substitute complete type-name tokens, so `t3` never rewrites `t30`.
@@ -48,13 +50,24 @@ fn specialize_answers<A>(
     answers: &mut BTreeMap<Requirement, A>,
     bindings: &HashMap<String, String>,
 ) {
-    if bindings.is_empty()
-        || answers
-            .keys()
-            .all(|requirement| requirement.arguments.is_empty())
-    {
-        return;
+    if !bindings.is_empty() && answers.keys().any(|r| !r.arguments.is_empty()) {
+        specialize_map_keys(answers, bindings);
     }
+}
+
+fn specialize_shared_answers(
+    answers: &mut SharedMap<Requirement, Shared<Value>>,
+    bindings: &HashMap<String, String>,
+) {
+    if !bindings.is_empty() && answers.keys().any(|r| !r.arguments.is_empty()) {
+        specialize_map_keys(answers, bindings);
+    }
+}
+
+fn specialize_map_keys<A, M>(answers: &mut M, bindings: &HashMap<String, String>)
+where
+    M: Default + IntoIterator<Item = (Requirement, A)> + FromIterator<(Requirement, A)>,
+{
     *answers = std::mem::take(answers)
         .into_iter()
         .map(|(mut requirement, answer)| {
@@ -130,7 +143,7 @@ pub(super) fn specialize_summary(summary: &mut Summary, bindings: &HashMap<Strin
             for scope in &mut use_.scopes {
                 specialize_scope(scope, bindings);
             }
-            map_parameter_use_values(&mut use_, |value| {
+            map_parameter_use_values_if(&mut use_, has_generic_arguments, |value| {
                 specialize_value(value, bindings);
             });
             use_
@@ -147,30 +160,41 @@ pub(super) fn specialize_value(value: &mut Value, bindings: &HashMap<String, Str
             *argument = specialize_argument(argument, bindings);
         }
     }
-    if let Some(Callable::Alternatives(choices)) = &mut value.callable {
-        super::provenance::map_alternatives(choices, |branch| specialize_value(branch, bindings));
-    }
     specialize_summary(&mut value.deferred, bindings);
     specialize_requirements(&mut value.performed, bindings);
-    if let Some(Callable::Parameter { projection, .. }) = &mut value.callable {
-        for part in projection.iter_mut() {
-            match part {
-                Projection::Handled(answers) => specialize_answers(answers, bindings),
-                Projection::StaticEscape(boundary) => {
-                    specialize_requirements(&mut boundary.operations, bindings);
-                }
-                _ => {}
-            }
-        }
-        map_projection_values(projection, |value| specialize_value(value, bindings));
+    if let Some(callable) = &mut value.callable {
+        specialize_callable(callable, bindings);
     }
-    if let Some(Callable::Known(known)) = &mut value.callable {
-        specialize_summary(&mut known.summary, bindings);
-        if let Some(returned) = &mut known.returned {
-            specialize_value(returned, bindings);
-        }
-    }
-    for nested in value.container_children_mut() {
+    value.update_children_if(has_generic_arguments, |nested| {
         specialize_value(nested, bindings);
+    });
+}
+
+fn specialize_callable(callable: &mut Callable, bindings: &HashMap<String, String>) {
+    match callable {
+        Callable::Alternatives(choices) => {
+            super::provenance::map_alternatives(choices, |b| specialize_value(b, bindings));
+        }
+        Callable::Parameter { projection, .. } => specialize_projection(projection, bindings),
+        Callable::Known(known) => known.update_if(known_has_generic_arguments, |k| {
+            specialize_summary(&mut k.summary, bindings);
+            update_opt(&mut k.returned, has_generic_arguments, |r| {
+                specialize_value(r, bindings);
+            });
+        }),
+        Callable::Unknown => {}
     }
+}
+
+fn specialize_projection(projection: &mut [Projection], bindings: &HashMap<String, String>) {
+    for part in projection.iter_mut() {
+        match part {
+            Projection::Handled(answers) => specialize_shared_answers(answers, bindings),
+            Projection::StaticEscape(b) => specialize_requirements(&mut b.operations, bindings),
+            _ => {}
+        }
+    }
+    map_projection_values_if(projection, has_generic_arguments, |value| {
+        specialize_value(value, bindings);
+    });
 }

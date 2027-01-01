@@ -15,8 +15,8 @@ use callables::UNKNOWN;
 
 // Structural lowering must also fail closed on unresolved callback dispatch.
 // Reactive dependency reporting instead uses the resolved checker proof.
-fn attach_unknown(program: &Program, required: &mut BTreeMap<String, Vec<String>>) {
-    for name in Callables::of(program).unknown() {
+fn attach_unknown(callables: &Callables, required: &mut BTreeMap<String, Vec<String>>) {
+    for name in callables.unknown() {
         required
             .entry(name.clone())
             .or_default()
@@ -86,59 +86,68 @@ fn any_expression(body: &Expr, predicate: impl Fn(&Expr) -> bool) -> bool {
 /// declarations count: [`Stage::Static`] is the dependency set
 /// ([STAGE-SIGNALS-DIRTY]), [`Stage::Dynamic`] is the residual runtime row a
 /// `kernel` boundary must find empty ([STAGE-GPU-LEGAL]).
-pub(crate) fn requirements(program: &Program, stage: Stage) -> BTreeMap<String, Vec<String>> {
-    requirements_with_bindings(program, stage, &BTreeMap::new())
+pub(crate) fn requirements(
+    program: &Program,
+    callables: &Callables,
+    stage: Stage,
+) -> BTreeMap<String, Vec<String>> {
+    requirements_with_bindings(program, callables, stage, &BTreeMap::new())
 }
 
 /// Proven callable factories participate in the same transitive fixed point
 /// as functions and lexical closures, including wrappers passing them onward.
 pub(crate) fn requirements_with_bindings(
     program: &Program,
+    callables: &Callables,
     stage: Stage,
     bindings: &BTreeMap<String, Expr>,
 ) -> BTreeMap<String, Vec<String>> {
-    let mut required = collect_requirements(program, stage, false, bindings);
+    let mut required = collect_requirements(program, callables, stage, false, bindings);
     if stage == Stage::Dynamic {
-        attach_unknown(program, &mut required);
+        attach_unknown(callables, &mut required);
     }
     required
 }
 
 /// Runtime dispatch remains runtime work even when a helper handles it locally.
 /// Static arm validation must inspect it separately from unhandled obligations.
-pub(crate) fn dispatch_requirements(program: &Program) -> BTreeMap<String, Vec<String>> {
-    collect_requirements(program, Stage::Dynamic, true, &BTreeMap::new())
+pub(crate) fn dispatch_requirements(
+    program: &Program,
+    callables: &Callables,
+) -> BTreeMap<String, Vec<String>> {
+    collect_requirements(program, callables, Stage::Dynamic, true, &BTreeMap::new())
 }
 
 fn collect_requirements(
     program: &Program,
+    callables: &Callables,
     stage: Stage,
     dispatch: bool,
     bindings: &BTreeMap<String, Expr>,
 ) -> BTreeMap<String, Vec<String>> {
-    let (effects, callables) = (effect_declarations(program), Callables::of(program));
+    let effects = effect_declarations(program);
     let scan = Scan {
         effects: &effects,
-        callables: &callables,
+        callables,
         stage,
         dispatch,
     };
-    let mut bodies = function_bodies(program);
-    bodies.extend(
-        bindings
-            .iter()
-            .map(|(name, body)| (name.clone(), body.clone())),
-    );
-    let facts: BTreeMap<String, BodyFacts> = bodies
+    let facts = function_bodies(program)
         .iter()
+        .chain(bindings)
         .map(|(name, body)| (name.clone(), body_facts(body, &scan)))
         .collect();
+    settled(&facts)
+}
+
+/// What each body requires, with everything the names it references require.
+fn settled(facts: &BTreeMap<String, BodyFacts>) -> BTreeMap<String, Vec<String>> {
     let mut required: BTreeMap<String, Vec<String>> = facts
         .iter()
         .map(|(name, fact)| (name.clone(), fact.direct.clone()))
         .collect();
     for _ in 0..=facts.len() {
-        let propagated = propagate(&facts, &required);
+        let propagated = propagate(facts, &required);
         if propagated == required {
             break;
         }
@@ -194,8 +203,11 @@ pub(crate) fn body_dispatches(
 
 /// Every function's residual RUNTIME row: what a `kernel` boundary must find
 /// empty. Implements [STAGE-GPU-LEGAL].
-pub(crate) fn runtime_requirements(program: &Program) -> BTreeMap<String, Vec<String>> {
-    requirements(program, Stage::Dynamic)
+pub(crate) fn runtime_requirements(
+    program: &Program,
+    callables: &Callables,
+) -> BTreeMap<String, Vec<String>> {
+    requirements(program, callables, Stage::Dynamic)
 }
 
 /// One fixed-point step: each function gains every requirement of what it

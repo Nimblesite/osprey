@@ -9,13 +9,22 @@ import { fileURLToPath } from "node:url";
 
 const analyzer = fileURLToPath(new URL("./verify-unused-exports.mjs", import.meta.url));
 
-test("test references, recursion, unused aliases, and type queries cannot keep an export alive", () => {
-  const root = mkdtempSync(join(tmpdir(), "osprey-ts-exports-"));
+function makeFixture(prefix) {
+  const root = mkdtempSync(join(tmpdir(), prefix));
   const write = (file, text) => {
     const path = join(root, file);
     mkdirSync(dirname(path), { recursive: true });
     writeFileSync(path, text);
   };
+  return { root, write };
+}
+
+function runAnalyzer(root) {
+  return spawnSync(process.execPath, [analyzer, root], { encoding: "utf8", timeout: 15_000 });
+}
+
+test("test references, recursion, unused aliases, and type queries cannot keep an export alive", () => {
+  const { root, write } = makeFixture("osprey-ts-exports-");
   try {
     write("package.json", '{"main":"./out/client/src/entry.js"}');
     write("tsconfig.json", '{"include":["client/src/**/*.ts","test/**/*.ts"]}');
@@ -29,7 +38,7 @@ test("test references, recursion, unused aliases, and type queries cannot keep a
       "export function typeQuery() { return 3; }",
     ].join("\n"));
     write("test/calls.ts", 'import { legacy } from "../client/src/aliases";\nlegacy();');
-    const red = spawnSync(process.execPath, [analyzer, root], { encoding: "utf8", timeout: 15_000 });
+    const red = runAnalyzer(root);
     assert.equal(red.status, 1, red.error?.message ?? red.stderr);
     assert.deepEqual(red.stderr.trim().replaceAll("\\", "/").split(/\r?\n/).sort(), [
       "client/src/entry.ts:4  unusedEntryExport",
@@ -41,7 +50,7 @@ test("test references, recursion, unused aliases, and type queries cannot keep a
     write("client/src/aliases.ts", 'export { live as forwarded } from "./values";');
     write("client/src/values.ts", "export function live() { return 2; }");
     write("test/calls.ts", 'import { live } from "../client/src/values";\nlive();');
-    const green = spawnSync(process.execPath, [analyzer, root], { encoding: "utf8", timeout: 15_000 });
+    const green = runAnalyzer(root);
     assert.equal(green.status, 0, green.error?.message ?? green.stderr);
   } finally {
     rmSync(root, { recursive: true, force: true });
@@ -49,12 +58,7 @@ test("test references, recursion, unused aliases, and type queries cannot keep a
 });
 
 test("spread calls, brace strings, namespace imports, and star re-exports count as product uses", () => {
-  const root = mkdtempSync(join(tmpdir(), "osprey-ts-exports-edge-"));
-  const write = (file, text) => {
-    const path = join(root, file);
-    mkdirSync(dirname(path), { recursive: true });
-    writeFileSync(path, text);
-  };
+  const { root, write } = makeFixture("osprey-ts-exports-edge-");
   try {
     write("package.json", '{"main":"./out/client/src/entry.js"}');
     write("tsconfig.json", '{"include":["client/src/**/*.ts"]}');
@@ -75,7 +79,7 @@ test("spread calls, brace strings, namespace imports, and star re-exports count 
       "export function usedNs() { return 1; }",
       "export function unusedNs() { return 2; }",
     ].join("\n"));
-    const res = spawnSync(process.execPath, [analyzer, root], { encoding: "utf8", timeout: 15_000 });
+    const res = runAnalyzer(root);
     assert.equal(res.status, 1, res.error?.message ?? res.stderr);
     assert.deepEqual(res.stderr.trim().replaceAll("\\", "/").split(/\r?\n/).sort(), [
       "client/src/helpers.ts:4  deadHelper",

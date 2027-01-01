@@ -1,9 +1,9 @@
 //! Values whose type can never hold a function carry no callable provenance.
 use super::{data_shape, data_types};
 use crate::check::CtorInfo;
-use crate::effect_rows::Value;
+use crate::effect_rows::{SharedSet, Value};
 use crate::ty::Type;
-use std::collections::{BTreeMap, BTreeSet, HashMap};
+use std::collections::{BTreeMap, HashMap};
 
 fn ctor(owner: &str, record: bool, params: &[&str], fields: &[(&str, &str)]) -> CtorInfo {
     CtorInfo {
@@ -17,7 +17,7 @@ fn ctor(owner: &str, record: bool, params: &[&str], fields: &[(&str, &str)]) -> 
     }
 }
 
-fn names(fields: &[&str]) -> BTreeSet<String> {
+fn names(fields: &[&str]) -> SharedSet<String> {
     fields.iter().map(|field| (*field).to_owned()).collect()
 }
 
@@ -74,7 +74,7 @@ fn data_types_are_the_named_types_no_value_of_which_can_be_called() {
     let expected = BTreeMap::from([
         ("Env".to_owned(), names(&["decls", "left"])),
         ("Pair".to_owned(), names(&["a", "b"])),
-        ("Term".to_owned(), BTreeSet::new()),
+        ("Term".to_owned(), SharedSet::new()),
     ]);
     assert_eq!(
         data.fields.into_iter().collect::<BTreeMap<_, _>>(),

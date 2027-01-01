@@ -6,7 +6,9 @@ import * as http from "http";
 import * as os from "os";
 import * as path from "path";
 import * as sinon from "sinon";
-import { commands, ConfigurationTarget, ExtensionContext, Uri, WebviewPanel, window, workspace } from "vscode";
+import { commands, ConfigurationTarget, Disposable, ExtensionContext, Uri, WebviewPanel, window, workspace } from "vscode";
+import { registerModuleExplorer } from "../../client/src/module-explorer";
+import { defaultFrontend } from "../../client/src/package-commands";
 import { folderFor, hostBridge } from "../../client/src/package-workspace";
 import { OFFICIAL_REGISTRY, registryFor, resolveRegistry } from "../../client/src/local-registry";
 import { activateWithServer, lspClient, waitFor } from "./profiler-kit";
@@ -15,6 +17,16 @@ import { present, resolveBuiltOsprey } from "./osprey-test-env";
 import { inWorkspace, resolveServerCommand } from "../../client/src/client-config";
 
 const roots = ["one", "two"].map((name, index) => ({ name, index, uri: Uri.file(`/work/${name}`) }));
+
+function assertRegistries(
+  firstUri: Uri,
+  secondUri: Uri,
+  firstExpected: { origin: string; level: string },
+  secondExpected: { origin: string; level: string },
+): void {
+  assert.deepStrictEqual(resolveRegistry(firstUri), firstExpected);
+  assert.deepStrictEqual(resolveRegistry(secondUri), secondExpected);
+}
 
 suite("package workspace project safety", () => {
   teardown(() => sinon.restore());
@@ -26,6 +38,18 @@ suite("package workspace project safety", () => {
     assert.strictEqual(host.trusted, true);
     trusted = false;
     assert.strictEqual(host.trusted, false);
+  });
+
+  test("hostBridge finds osprey-pkg in Homebrew under Dock PATH and names searched places when absent (#1027)", () => {
+    const brew = "/opt/homebrew/bin/osprey-pkg";
+    const dock = { platform: "darwin" as const, arch: "arm64", env: { PATH: "/usr/bin:/bin:/usr/sbin:/sbin" } };
+    assert.strictEqual(hostBridge({ extensionPath: "/ext" } as ExtensionContext, { ...dock, existsSync: (file) => file === brew }).bundledExecutable, brew);
+    const missing = hostBridge({ extensionPath: "/ext" } as ExtensionContext, { ...dock, existsSync: () => false });
+    assert.strictEqual(missing.bundledExecutable, "");
+    assert.match(missing.missingExecutableMessage ?? "", /\/opt\/homebrew\/bin\/osprey-pkg/);
+    const manifest = JSON.parse(fs.readFileSync(path.resolve(__dirname, "..", "..", "..", "package.json"), "utf8"));
+    const description: string = manifest.contributes.configuration.properties["osprey.packages.frontendPath"].description;
+    for (const word of ["PATH", "Homebrew", "Scoop"]) assert.ok(description.includes(word), description);
   });
 
   test("multi-root command palette selection requires an explicit project", async () => {
@@ -206,20 +230,16 @@ suite("package registry setting", () => {
       await firstCfg().update("packages.registry", undefined, ConfigurationTarget.WorkspaceFolder);
       await rootCfg().update("packages.registry", undefined, ConfigurationTarget.Workspace);
       await rootCfg().update("packages.registry", undefined, ConfigurationTarget.Global);
-      assert.deepStrictEqual(resolveRegistry(first.uri), { origin: OFFICIAL_REGISTRY, level: "default" });
-      assert.deepStrictEqual(resolveRegistry(second.uri), { origin: OFFICIAL_REGISTRY, level: "default" });
+      assertRegistries(first.uri, second.uri, { origin: OFFICIAL_REGISTRY, level: "default" }, { origin: OFFICIAL_REGISTRY, level: "default" });
 
       await rootCfg().update("packages.registry", "https://global.example", ConfigurationTarget.Global);
-      assert.deepStrictEqual(resolveRegistry(first.uri), { origin: "https://global.example", level: "globalValue" });
-      assert.deepStrictEqual(resolveRegistry(second.uri), { origin: "https://global.example", level: "globalValue" });
+      assertRegistries(first.uri, second.uri, { origin: "https://global.example", level: "globalValue" }, { origin: "https://global.example", level: "globalValue" });
 
       await rootCfg().update("packages.registry", "https://workspace.example", ConfigurationTarget.Workspace);
-      assert.deepStrictEqual(resolveRegistry(first.uri), { origin: "https://workspace.example", level: "workspaceValue" });
-      assert.deepStrictEqual(resolveRegistry(second.uri), { origin: "https://workspace.example", level: "workspaceValue" });
+      assertRegistries(first.uri, second.uri, { origin: "https://workspace.example", level: "workspaceValue" }, { origin: "https://workspace.example", level: "workspaceValue" });
 
       await firstCfg().update("packages.registry", "https://folder.example", ConfigurationTarget.WorkspaceFolder);
-      assert.deepStrictEqual(resolveRegistry(first.uri), { origin: "https://folder.example", level: "workspaceFolderValue" });
-      assert.deepStrictEqual(resolveRegistry(second.uri), { origin: "https://workspace.example", level: "workspaceValue" });
+      assertRegistries(first.uri, second.uri, { origin: "https://folder.example", level: "workspaceFolderValue" }, { origin: "https://workspace.example", level: "workspaceValue" });
 
       // Invalid values at each level must be refused with the level name and never fall back.
       await firstCfg().update("packages.registry", "http://bad.example", ConfigurationTarget.WorkspaceFolder);
@@ -305,6 +325,79 @@ suite("workspace-relative compiler path", () => {
       await resolveUnder(before, beforeServer);
       await waitFor(spawned, (file) => file === before, 30_000, "the server back on the original compiler");
       fs.rmSync(path.dirname(local), { recursive: true, force: true });
+    }
+  });
+});
+
+function writeFakePkgClient(root: string): string {
+  const graph = JSON.stringify({
+    direct: ["@demo/reloaded"],
+    packages: [{ key: "@demo/reloaded", version: "0.1.0", dependencies: [], findings: [], present: true }],
+    findings: [],
+  });
+  const script = path.join(root, "fake-pkg.cjs");
+  fs.writeFileSync(script, `process.stdin.resume(); console.log(JSON.stringify({ status: 0, lines: [${JSON.stringify(graph)}] }));`);
+  const exe = path.join(root, "osprey-pkg");
+  fs.writeFileSync(exe, `#!/bin/sh\nexec "${process.execPath}" "${script}"\n`, { mode: 0o755 });
+  return exe;
+}
+
+function stubExplorerForReload(root: string, subscriptions: { dispose(): unknown }[]) {
+  const noop = new Disposable(() => undefined);
+  const state = { get: sinon.stub().returns(undefined), update: sinon.stub().resolves(undefined) };
+  const ctx = { subscriptions, workspaceState: state } as unknown as ExtensionContext;
+  sinon.stub(commands, "registerCommand").returns(noop);
+  const view = Object.assign(new Disposable(() => undefined), {
+    visible: false,
+    description: undefined,
+    reveal: sinon.stub().resolves(undefined),
+  });
+  sinon.stub(window, "createTreeView").returns(view as never);
+  return registerModuleExplorer(ctx, () => resolveBuiltOsprey() ?? "osprey", defaultFrontend(path.join(root, "no-bundle")));
+}
+
+async function firstProjectDependencies(provider: ReturnType<typeof registerModuleExplorer>): Promise<string[]> {
+  const [project] = await provider.getChildren();
+  assert.ok(project, "fixture workspace provides a project");
+  const depsGroup = (await provider.getChildren(project)).find((node) => node.label === "Dependencies");
+  assert.ok(depsGroup, "project lists a Dependencies group");
+  return (await provider.getChildren(depsGroup)).map((node) => node.label);
+}
+
+function withFrontendSetting(
+  value: string,
+  run: (config: ReturnType<typeof workspace.getConfiguration>) => Promise<void>,
+): Promise<void> {
+  const config = workspace.getConfiguration("osprey");
+  const prev = config.inspect<string>("packages.frontendPath")?.globalValue;
+  return Promise.resolve(config.update("packages.frontendPath", value, ConfigurationTarget.Global))
+    .then(() => run(config))
+    .finally(() => config.update("packages.frontendPath", prev, ConfigurationTarget.Global));
+}
+
+async function assertReloadsOnSettingChange(root: string, subscriptions: { dispose(): unknown }[]): Promise<void> {
+  const exe = writeFakePkgClient(root);
+  await withFrontendSetting(path.join(root, "missing-pkg"), async (config) => {
+    const provider = stubExplorerForReload(root, subscriptions);
+    let refreshed = 0;
+    subscriptions.push(provider.onDidChangeTreeData(() => { refreshed += 1; }));
+    assert.deepStrictEqual(await firstProjectDependencies(provider), ["Dependencies unavailable"]);
+    await config.update("packages.frontendPath", exe, ConfigurationTarget.Global);
+    await waitFor(() => refreshed, (count) => count > 0, 10_000, "Module Explorer refreshed on frontendPath change");
+    assert.deepStrictEqual(await firstProjectDependencies(provider), ["@demo/reloaded"]);
+  });
+}
+
+suite("package client configuration reload (#1027)", () => {
+  test("changing osprey.packages.frontendPath reloads Dependencies without a manual refresh", async () => {
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), "osprey-1027-cfg-"));
+    const subscriptions: { dispose(): unknown }[] = [];
+    try {
+      await assertReloadsOnSettingChange(root, subscriptions);
+    } finally {
+      sinon.restore();
+      subscriptions.forEach((item) => item.dispose());
+      fs.rmSync(root, { recursive: true, force: true });
     }
   });
 });

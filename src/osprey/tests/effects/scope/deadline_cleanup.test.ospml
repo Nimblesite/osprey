@@ -11,17 +11,17 @@ sayBoth (a, b) =
     say a
     say b
 
-caught r = match r
-    Success value => "ok ${value}"
-    Error _ => "fault"
+labelResult (r, prefix, fallback) = match r
+    Success value => "${prefix} ${value}"
+    Error _ => fallback
 
-ended r = match r
-    Success value => "in time ${value}"
-    Error _ => "late"
+caught r = labelResult (r, "ok", "fault")
+
+maybeSpin spins = if spins => forever 0 else "done"
 
 calls spins =
     tried = try
-        if spins => forever 0 else "done"
+        maybeSpin spins
     finally
         sayBoth ("a", "b")
     caught tried
@@ -41,7 +41,7 @@ handled spins =
 
 faults spins =
     tried = try
-        if spins => forever 0 else "done"
+        maybeSpin spins
     finally
         inner = try
             "${intDiv (1, 0)}"
@@ -55,7 +55,7 @@ timed work =
     handle Trail
         note m =>
             trail := "${trail}${m};"
-    answer = ended (await (spawn (deadline: 200) (work ())))
+    answer = labelResult (await (spawn (deadline: 200) (work ())), "in time", "late")
     "${answer}|${trail}"
 
 checkLate () =
@@ -75,7 +75,7 @@ fromChannel spins =
     send ch "message"
     answer = timed (\() =>
         tried = try
-            if spins => forever 0 else "done"
+            maybeSpin spins
         finally
             taken = select
                 v = recv ch => v

@@ -258,17 +258,19 @@ module ExtSignals
     // A value is compared as a whole, so no field can be left out.
     whole value = JsonString "${value}"
 
+    diffSig (old, cur, deps) = signalChanges old cur whole deps
+
     (** The signals that differ between `before` and `after`. *)
     export changed (before : ExtStore, after : ExtStore) =
         foldList ([
-        signalChanges before.workspace after.workspace whole (signalDependencies workspace),
-        signalChanges before.settings after.settings whole (signalDependencies settings),
-        signalChanges before.report after.report whole (signalDependencies report),
-        signalChanges before.filter after.filter whole (signalDependencies filter),
-        signalChanges before.selection after.selection whole (signalDependencies selection),
-        signalChanges before.lifecycle after.lifecycle whole (signalDependencies lifecycle),
-        signalChanges before.lsp after.lsp whole (signalDependencies lsp),
-        signalChanges before.waiting after.waiting whole (signalDependencies waiting)
+        diffSig (before.workspace, after.workspace, signalDependencies workspace),
+        diffSig (before.settings, after.settings, signalDependencies settings),
+        diffSig (before.report, after.report, signalDependencies report),
+        diffSig (before.filter, after.filter, signalDependencies filter),
+        diffSig (before.selection, after.selection, signalDependencies selection),
+        diffSig (before.lifecycle, after.lifecycle, signalDependencies lifecycle),
+        diffSig (before.lsp, after.lsp, signalDependencies lsp),
+        diffSig (before.waiting, after.waiting, signalDependencies waiting)
         ], [], \(a, b) => listConcat a b)
 
     (** Runs `body` with the signals of `current`. *)
@@ -291,13 +293,15 @@ module ExtSignals
             read => current.waiting
         body ()
 
+    frameFor (frames, key, diff, render) = signalFrame (signalRefreshKeyed frames key diff JsonNull render)
+
     redrawn (before : ExtStore, current : ExtStore) =
         diff = changed (before, current)
         current(frames = [
-        signalFrame (signalRefreshKeyed current.frames "statusBar" diff JsonNull statusBarJson),
-        signalFrame (signalRefreshKeyed current.frames "findingsTree" diff JsonNull findingsTreeJson),
-        signalFrame (signalRefreshKeyed current.frames "engineTree" diff JsonNull engineTreeJson),
-        signalFrame (signalRefreshKeyed current.frames "lspConfig" diff JsonNull lspConfigJson)
+        frameFor (current.frames, "statusBar", diff, statusBarJson),
+        frameFor (current.frames, "findingsTree", diff, findingsTreeJson),
+        frameFor (current.frames, "engineTree", diff, engineTreeJson),
+        frameFor (current.frames, "lspConfig", diff, lspConfigJson)
         ])
 
     (** `current` with the regions drawn again that show a changed signal. *)

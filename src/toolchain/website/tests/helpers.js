@@ -212,4 +212,11 @@ async function expectRedirect(request, from, to) {
   return html;
 }
 
-module.exports = { test, expect, BLOCKED_EXTERNAL_HOSTS, SITE, expectRedirect, DOCS_FIXTURE_PREFIX, builtPages, PAGES, VIEWPORTS, collectProblems, waitForSiteRequests, paintedColours, deadlineScale, scaledTimeout, runOsprey, expectVideoPlays, executeExample, exampleResult, openInstallation };
+// Navigate to a docs page at desktop viewport and locate a desktop sidebar section.
+async function openDesktopSection(page, url, sectionName) {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto(url);
+  return page.locator(".docs-nav-desktop .docs-nav-section", { hasText: sectionName });
+}
+
+module.exports = { test, expect, BLOCKED_EXTERNAL_HOSTS, SITE, expectRedirect, DOCS_FIXTURE_PREFIX, builtPages, PAGES, VIEWPORTS, collectProblems, waitForSiteRequests, paintedColours, deadlineScale, scaledTimeout, runOsprey, expectVideoPlays, executeExample, exampleResult, openInstallation, openDesktopSection };

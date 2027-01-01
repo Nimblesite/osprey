@@ -8,93 +8,67 @@ effect Boom {
     control abort stop: fn() -> never
 }
 
-fn countResult(res: Result<List<string>, ArithFault>) = match res {
+fn countLen(res) = match res {
     Success { value } => length(value)
     Error { message: _ } => 1
 }
 
-fn countStrResult(res: Result<string, ArithFault>) = match res {
-    Success { value } => length(value)
-    Error { message: _ } => 1
-}
+fn makeItems(n, prefix, i) = toList(map(range(0, n), fn(k) => "${prefix}_${i}_${k}"))
 
-fn runMapAbort(i: int) = countResult(try mapList(["a", "b", "c", "d", "e"], fn(s) => match s == "d" {
-    true => toString(intDiv(1, 0))
-    false => "M_${s}_${i}"
-}))
+fn sumRuns(n, step) = fold(range(0, n), 0, fn(a, i) => wrapAdd(a, step(i)))
 
-fn runDeepTrieAbort(i: int) = countResult(try toList(map(range(0, 70), fn(k) => match k == 67 {
-    true => toString(intDiv(1, 0))
-    false => "N_${i}_${k}"
-})))
+fn runMapAbort(i: int) = countLen(try mapList(["a", "b", "c", "d", "e"], fn(s) =>
+    if s == "d" { toString(intDiv(1, 0)) } else { "M_${s}_${i}" }))
 
-fn runFilterAbort(i: int) = countResult(try {
-    let items = toList(map(range(0, 5), fn(k) => "F_${i}_${k}"))
-    filterList(items, fn(s) => match s == "F_${i}_3" {
-        true => intDiv(1, 0) == 0
-        false => true
-    })
+fn runDeepTrieAbort(i: int) = countLen(try toList(map(range(0, 70), fn(k) =>
+    if k == 67 { toString(intDiv(1, 0)) } else { "N_${i}_${k}" })))
+
+fn runFilterAbort(i: int) = countLen(try {
+    let items = makeItems(5, "F", i)
+    filterList(items, fn(s) => if s == "F_${i}_3" { intDiv(1, 0) == 0 } else { true })
 })
 
 fn runUserAbort(i: int) = {
-    handle Boom {
-        stop => 1
-    }
-    length(mapList(["a", "b", "c", "d"], fn(s) => match s == "c" {
-        true => perform Boom.stop()
-        false => "U_${s}_${i}"
-    }))
+    handle Boom { stop => 1 }
+    length(mapList(["a", "b", "c", "d"], fn(s) => if s == "c" { perform Boom.stop() } else { "U_${s}_${i}" }))
 }
 
 fn runNestedTryMap(i: int) = mapList(["x", "y", "z"], fn(outer) => {
-    let inner = try mapList(["1", "2", "3"], fn(s) => match s == "2" {
-        true => toString(intDiv(1, 0))
-        false => "${outer}_${s}_${i}"
-    })
+    let inner = try mapList(["1", "2", "3"], fn(s) =>
+        if s == "2" { toString(intDiv(1, 0)) } else { "${outer}_${s}_${i}" })
     match inner {
         Success { value } => toString(length(value))
         Error { message: _ } => "ok_${outer}_${i}"
     }
 })
 
-fn runSortAbort(i: int) = countResult(try {
+fn runSortAbort(i: int) = countLen(try {
     let items = toList(map(range(0, 6), fn(k) => "S_${i}_${wrapSub(5, k)}"))
-    listSortBy(items, fn(a, b) => match a == "S_${i}_2" {
-        true => intDiv(1, 0)
-        false => if a < b { -1 } else { 1 }
-    })
+    listSortBy(items, fn(a, b) => if a == "S_${i}_2" { intDiv(1, 0) } else if a < b { -1 } else { 1 })
 })
 
-fn runFoldMapAbort(i: int) = countStrResult(try fold(
-    map(range(0, 5), fn(k) => match k == 3 {
-        true => toString(intDiv(1, 0))
-        false => "FM_${i}_${k}"
-    }),
+fn runFoldMapAbort(i: int) = countLen(try fold(
+    map(range(0, 5), fn(k) => if k == 3 { toString(intDiv(1, 0)) } else { "FM_${i}_${k}" }),
     "",
     fn(acc, s) => "${acc}|${s}"
 ))
 
 fn runFoldCombineAbort(i: int) = {
-    let items = toList(map(range(0, 5), fn(k) => "FC_${i}_${k}"))
-    countStrResult(try foldList(items, "SEED_${i}", fn(acc, s) => match s == "FC_${i}_3" {
-        true => toString(intDiv(1, 0))
-        false => "${acc}+${s}"
-    }))
+    let items = makeItems(5, "FC", i)
+    countLen(try foldList(items, "SEED_${i}", fn(acc, s) =>
+        if s == "FC_${i}_3" { toString(intDiv(1, 0)) } else { "${acc}+${s}" }))
 }
 
 fn checkCleanup() = {
-    let m = fold(range(0, 30), 0, fn(a, i) => wrapAdd(a, runMapAbort(i)))
-    let d = fold(range(0, 10), 0, fn(a, i) => wrapAdd(a, runDeepTrieAbort(i)))
-    let f = fold(range(0, 30), 0, fn(a, i) => wrapAdd(a, runFilterAbort(i)))
-    let u = fold(range(0, 30), 0, fn(a, i) => wrapAdd(a, runUserAbort(i)))
-    let n = fold(range(0, 10), 0, fn(a, i) => wrapAdd(a, length(runNestedTryMap(i))))
-    let s = fold(range(0, 30), 0, fn(a, i) => wrapAdd(a, runSortAbort(i)))
-    let fm = fold(range(0, 30), 0, fn(a, i) => wrapAdd(a, runFoldMapAbort(i)))
-    let fc = fold(range(0, 30), 0, fn(a, i) => wrapAdd(a, runFoldCombineAbort(i)))
-    expect(
-        "${m}:${d}:${f}:${u}:${n}:${s}:${fm}:${fc}",
-        "30:10:30:30:30:30:30:30"
-    )
+    let m = sumRuns(30, runMapAbort)
+    let d = sumRuns(10, runDeepTrieAbort)
+    let f = sumRuns(30, runFilterAbort)
+    let u = sumRuns(30, runUserAbort)
+    let n = sumRuns(10, fn(i) => length(runNestedTryMap(i)))
+    let s = sumRuns(30, runSortAbort)
+    let fm = sumRuns(30, runFoldMapAbort)
+    let fc = sumRuns(30, runFoldCombineAbort)
+    expect("${m}:${d}:${f}:${u}:${n}:${s}:${fm}:${fc}", "30:10:30:30:30:30:30:30")
 }
 
 test("aborting list builders, sort buffers, and managed folds release all allocations", checkCleanup)

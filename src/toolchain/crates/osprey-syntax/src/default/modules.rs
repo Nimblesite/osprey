@@ -31,8 +31,8 @@ impl Lowerer<'_> {
             .and_then(|tail| tail.child_by_field_name("alias"))
             .map(|alias| self.text(alias));
         let selection = match tail {
-            Some(tail) if self.text(tail).trim_end().ends_with('*') => ImportSelection::Wildcard,
-            Some(tail) if self.text(tail).contains('{') => ImportSelection::Members(
+            Some(tail) if crate::nodes::has_token(tail, "*") => ImportSelection::Wildcard,
+            Some(tail) if crate::nodes::has_token(tail, "{") => ImportSelection::Members(
                 self.descendants_of_kind(tail, "import_member")
                     .into_iter()
                     .map(|member| ImportMember {

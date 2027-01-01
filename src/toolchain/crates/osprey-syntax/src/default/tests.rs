@@ -389,3 +389,106 @@ fn try_precedence_finally_and_attempt_diagnostics() {
         );
     }
 }
+
+/// [PATTERN-LITERAL-SIGN] The sign belongs to the next
+/// pattern even when the previous body could continue as arithmetic.
+#[test]
+fn signed_patterns_after_an_expression_keep_their_sign() {
+    for (literal, expected) in [
+        ("-1", Expr::Integer(-1)),
+        ("+1", Expr::Integer(1)),
+        ("-9223372036854775808", Expr::Integer(i64::MIN)),
+        ("+9223372036854775807", Expr::Integer(i64::MAX)),
+        ("-1.5", Expr::Float(-1.5)),
+        ("+1.5", Expr::Float(1.5)),
+    ] {
+        assert_second_arm(literal, &Pattern::Literal(Box::new(expected)));
+    }
+}
+
+fn assert_second_arm(literal: &str, pattern: &Pattern) {
+    for gap in [" ", "\n", "\r\n\t", " // next arm\n"] {
+        let src = format!("let r = match x {{ 0 => 5{gap}{literal} => 7 _ => 9 }}\n");
+        let arms = match_arms(&src);
+        assert_eq!(arms.len(), 3, "{src}");
+        assert_arm_value(&arms[0].body, 5);
+        assert_eq!(&arms[1].pattern, pattern, "{src}");
+        assert_arm_value(&arms[1].body, 7);
+    }
+}
+
+fn assert_arm_value(body: &Expr, expected: i64) {
+    let Expr::Block {
+        statements, value, ..
+    } = body
+    else {
+        panic!("expected positioned arm")
+    };
+    assert_eq!(statements.as_slice(), []);
+    assert_eq!(value.as_deref(), Some(&Expr::Integer(expected)));
+}
+
+fn match_arms(src: &str) -> Vec<osprey_ast::MatchArm> {
+    let Stmt::Let {
+        value: Expr::Match { arms, .. },
+        ..
+    } = one_stmt(src)
+    else {
+        panic!("expected a match in {src}");
+    };
+    arms
+}
+
+/// [PATTERN-OR-SYNTAX] A lone bar separates patterns. A pipe or a
+/// comparison after the number must leave ordinary arithmetic intact.
+#[test]
+fn signed_arms_preserve_multiline_arithmetic() {
+    for sign in ["+", "-"] {
+        for tail in ["", " * 2", " == 4", " |> f", " 2 => 3"] {
+            let src = format!("let r = match x {{ 0 => 5\n{sign}1{tail} _ => 0 }}\n");
+            let inline = src.replace('\n', " ");
+            let canonical = |text: &str| {
+                let parsed = parse_program(text);
+                assert!(parsed.errors.is_empty(), "{text}: {:?}", parsed.errors);
+                osprey_ast::canonical::without_positions(&parsed.program)
+            };
+            assert_eq!(canonical(&src), canonical(&inline), "{src}");
+        }
+    }
+}
+
+/// [PATTERN-OR-SYNTAX] Keep the entire alternative in one arm.
+#[test]
+fn signed_alternatives_and_consecutive_signed_arms() {
+    let arms = match_arms("let r = match x { 0 => 5 -1 | +1 => 7 -2 => 8 _ => 9 }\n");
+    assert_eq!(arms.len(), 4);
+    assert!(matches!(&arms[1].pattern, Pattern::Or(xs) if xs.len() == 2));
+}
+
+/// [PATTERN-LITERAL-SIGN] Extras cannot replace the magnitude with a wildcard.
+#[test]
+fn signed_patterns_keep_comments_out_of_the_literal() {
+    for spelling in ["- // sign\n1", "- 1 // arrow\n", "-\t1", "-1"] {
+        let arms = match_arms(&format!(
+            "let r = match x {{ 0 => f(2) {spelling} => 7 _ => 9 }}\n"
+        ));
+        assert_eq!(arms.len(), 3);
+        assert_eq!(
+            arms[1].pattern,
+            Pattern::Literal(Box::new(Expr::Integer(-1)))
+        );
+    }
+}
+
+/// [PATTERN-LITERAL-SIGN] A sign cannot hide an out-of-range magnitude.
+#[test]
+fn signed_pattern_errors_still_point_at_the_magnitude() {
+    for (sign, digits) in [("-", "9223372036854775809"), ("+", "9223372036854775808")] {
+        let src = format!("fn choose(n) = match n {{ 0 => 10 {sign}{digits} => 20 _ => 30 }}\n");
+        let errors = parse_program(&src).errors;
+        assert_eq!(errors.len(), 1, "{src}: {errors:?}");
+        let at = &errors[0].position;
+        assert_eq!((at.line, at.column), (1, 34));
+        assert_eq!(errors[0].message, crate::int_out_of_range(digits));
+    }
+}

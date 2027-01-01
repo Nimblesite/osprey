@@ -55,23 +55,16 @@ module Flows
         handed to nothing. *)
     export taker (f, lang, from, to) =
         hop = hopFrom (f, lang, from, to)
-        match hop.goes
-            false => []
-            true => match hop.at < 0
-                true => taker (f, lang, hop.from, hop.to)
-                false => [Call(at = hop.at, open = hop.open, from = hop.from, to = hop.to, start = from, end = to)]
+        if !hop.goes => []
+        else if hop.at < 0 => taker (f, lang, hop.from, hop.to)
+        else [Call(at = hop.at, open = hop.open, from = hop.from, to = hop.to, start = from, end = to)]
 
     hopFrom (f, lang, from, to) =
         right = memberHop (f, from, to)
-        match right.goes
-            true => right
-            false =>
-                run = match isApplied lang
-                    true => appliedHop (f, from, to)
-                    false => stop ()
-                match run.goes
-                    true => run
-                    false => outward (f, lang, from, to)
+        if right.goes => right
+        else
+            run = if isApplied lang => appliedHop (f, from, to) else stop ()
+            if run.goes => run else outward (f, lang, from, to)
 
     (** True for a word that calls nothing before a bracket. *)
     export isReserved name = listContains (RESERVED, name)
@@ -84,9 +77,7 @@ module Flows
     memberHop (f, from, to) = match Source::sym (f, to)
         "." => memberAt (f, from, satAdd (to, 1))
         "?." => memberAt (f, from, satAdd (to, 1))
-        "[" => match isIndex (f, to)
-            true => grows (from, Source::past (f, to))
-            false => stop ()
+        "[" => if isIndex (f, to) => grows (from, Source::past (f, to)) else stop ()
         "|>" =>
             last = pathEnd (f, satAdd (to, 1))
             Hop(at = last, open = -1, from = from, to = runEnd (f, satAdd (last, 1)), goes = Source::isWord (f, last))
@@ -94,36 +85,26 @@ module Flows
 
     memberAt (f, from, at) =
         open = Source::skipAngles (f, skipColons (f, satAdd (at, 1)))
-        match Source::isWord (f, at)
-            false => stop ()
-            true => match Source::sym (f, open) == "("
-                true => Hop(at = at, open = open, from = from, to = Source::past (f, open), goes = true)
-                false => grows (from, satAdd (at, 1))
+        if !Source::isWord (f, at) => stop ()
+        else if Source::sym (f, open) == "(" => Hop(at = at, open = open, from = from, to = Source::past (f, open), goes = true)
+        else grows (from, satAdd (at, 1))
 
-    skipColons (f, i) = match Source::sym (f, i) == "::"
-        true => satAdd (i, 1)
-        false => i
+    skipColons (f, i) = Source::skipMark (f, i, "::")
 
     // Last name of `A.b.c` or `A::b`, which starts at `i`.
-    pathEnd (f, i) = match listContains ([".", "::"], Source::sym (f, satAdd (i, 1))) && Source::isWord (f, satAdd (i, 2))
-        true => pathEnd (f, satAdd (i, 2))
-        false => i
+    pathEnd (f, i) = if listContains ([".", "::"], Source::next (f, i)) && Source::isWord (f, satAdd (i, 2)) => pathEnd (f, satAdd (i, 2)) else i
 
     // --- Calls written as `f a b` ---
 
     appliedHop (f, from, to) =
         head = runHead (f, from)
         last = pathEnd (f, head)
-        match head < from && Source::isWord (f, last) && last < from
-            true => Hop(at = last, open = -1, from = head, to = runEnd (f, to), goes = true)
-            false => stop ()
+        if head < from && Source::isWord (f, last) && last < from => Hop(at = last, open = -1, from = head, to = runEnd (f, to), goes = true) else stop ()
 
     // First atom of the run of atoms that `i` ends, on one line.
     runHead (f, i) =
         prev = satSub (i, 1)
-        match i <= 0 || (Source::tok (f, i)).first || !endsAtom (f, prev)
-            true => i
-            false => runHead (f, Source::chainStart (f, prev))
+        if i <= 0 || (Source::tok (f, i)).first || !endsAtom (f, prev) => i else runHead (f, Source::chainStart (f, prev))
 
     endsAtom (f, i) =
         closes = Source::mate (f, i) >= 0 && Source::mate (f, i) < i
@@ -135,16 +116,12 @@ module Flows
     // Index after the last atom of the run that goes on at `i`.
     runEnd (f, i) =
         end = atomEnd (f, i)
-        match end > i && !(Source::tok (f, i)).first
-            true => runEnd (f, end)
-            false => i
+        if end > i && !(Source::tok (f, i)).first => runEnd (f, end) else i
 
     // Index after the atom that starts at `i`, or `i` when none does.
-    atomEnd (f, i) = match Source::mate (f, i) > i
-        true => Source::past (f, i)
-        false => match isPlain (f, i)
-            true => satAdd (pathEnd (f, i), 1)
-            false => i
+    atomEnd (f, i) = if Source::mate (f, i) > i => Source::past (f, i)
+        else if isPlain (f, i) => satAdd (pathEnd (f, i), 1)
+        else i
 
     (** The atoms in tokens `from`–`to` that follow each other from `from` on:
         the parameters in `f a (b, c) =`, the arguments in `f x (g y)`. *)
@@ -152,9 +129,7 @@ module Flows
 
     atomsFrom (f, i, to, acc) =
         end = atomEnd (f, i)
-        match end > i && end <= to
-            true => atomsFrom (f, end, to, listAppend (acc, Tables::Item(from = i, to = end)))
-            false => acc
+        if end > i && end <= to => atomsFrom (f, end, to, listAppend (acc, Tables::Item(from = i, to = end))) else acc
 
     (** The arguments written after the function named at `at`. *)
     export arguments (f, at) = atoms (f, satAdd (at, 1), runEnd (f, satAdd (at, 1)))
@@ -165,51 +140,40 @@ module Flows
     // neither is a value that something is done with first.
     outward (f, lang, from, to) =
         open = Source::around (f, from)
-        prev = Source::sym (f, satSub (from, 1))
-        lambda = listContains (ARROWS, prev) || listContains (["\\", "fun", "|"], Source::sym (f, satAdd (open, 1)))
-        bracket = match lambda || !isAlone (f, open, from, to)
-            true => ""
-            false => Source::sym (f, open)
+        prev = Source::prev (f, from)
+        lambda = listContains (ARROWS, prev) || listContains (["\\", "fun", "|"], Source::next (f, open))
+        bracket = if lambda || !isAlone (f, open, from, to) => "" else Source::sym (f, open)
         match bracket
             "(" => callHop (f, lang, open)
-            "[" => match isIndex (f, open)
-                true => stop ()
-                false => grows (open, Source::past (f, open))
-            "{" => match isValueBrace (f, lang, open)
-                true => grows (typeStart (f, open), Source::past (f, open))
-                false => stop ()
+            "[" => if isIndex (f, open) => stop () else grows (open, Source::past (f, open))
+            "{" => if isValueBrace (f, lang, open) => grows (typeStart (f, open), Source::past (f, open)) else stop ()
             _ => stop ()
 
     // True when the value is an element of the group at `open` by itself, or
     // the key or the value of one: `name: "a"`, `"a" => 1`.
     isAlone (f, open, from, to) = foldList (Tables::items (f, open), false, \(hit, item) => hit || holds (f, item, from, to))
 
-    holds (f, item : Tables::Item, from, to) = match item.from <= from && to <= item.to
-        false => false
-        true =>
+    holds (f, item : Tables::Item, from, to) = if !(item.from <= from && to <= item.to) => false
+        else
             sep = Tables::pairMark (f, item.from, item.to)
-            match sep < 0 || from > sep
-                true => isPlainAfter (f, max (item.from, satAdd (sep, 1)), from) && to == item.to
-                false => isPlainAfter (f, item.from, from) && to == sep
+            if sep < 0 || from > sep => isPlainAfter (f, max (item.from, satAdd (sep, 1)), from) && to == item.to
+            else isPlainAfter (f, item.from, from) && to == sep
 
     isPlainAfter (f, i, from) = i >= from || (listContains (PREFIXES, Source::sym (f, i)) && isPlainAfter (f, satAdd (i, 1), from))
 
     callHop (f, lang, open) =
         at = calledWord (f, open)
-        controls = listContains (["if", "elif", "while", "for", "foreach", "switch", "match", "when", "catch"], Source::sym (f, satSub (open, 1)))
-        match at >= 0 && !isApplied lang
-            true => Hop(at = at, open = open, from = chainHead (f, lang, at), to = Source::past (f, open), goes = true)
-            false =>
-                around = grows (open, Source::past (f, open))
-                around(goes = open >= 0 && !controls)
+        controls = listContains (["if", "elif", "while", "for", "foreach", "switch", "match", "when", "catch"], Source::prev (f, open))
+        if at >= 0 && !isApplied lang => Hop(at = at, open = open, from = chainHead (f, lang, at), to = Source::past (f, open), goes = true)
+        else
+            around = grows (open, Source::past (f, open))
+            around(goes = open >= 0 && !controls)
 
     (** Where the chain starts that ends in the name at `at`: `a.b` in most
         languages, and `$a->b` where a method is called with an arrow. *)
     export chainHead (f, lang, at) =
         start = Source::chainStart (f, at)
-        match listContains (ARROWED, lang) && Source::sym (f, satSub (start, 1)) == "->"
-            true => chainHead (f, lang, satSub (start, 2))
-            false => start
+        if listContains (ARROWED, lang) && Source::prev (f, start) == "->" => chainHead (f, lang, satSub (start, 2)) else start
 
     (** Index of the name that is called with the parenthesis at `open`, past a
         macro's `!` and type arguments, or -1. *)
@@ -220,10 +184,8 @@ module Flows
             ">" => Source::beforeAngles (f, prev)
             "]" => satSub (Source::mate (f, prev), 1)
             _ => prev
-        isMember = listContains ([".", "::"], Source::sym (f, satSub (at, 1)))
-        match Source::isWord (f, at) && (isMember || !isReserved (Source::sym (f, at)))
-            true => at
-            false => -1
+        isMember = listContains ([".", "::"], Source::prev (f, at))
+        if Source::isWord (f, at) && (isMember || !isReserved (Source::sym (f, at))) => at else -1
 
     // `name[…]` looks something up; `vec![…]`, `return […]` and `[…]` do not.
     isIndex (f, open) =
@@ -237,18 +199,14 @@ module Flows
     isValueBrace (f, lang, open) = !listContains (["kotlin", "swift"], lang) && holdsValues (f, lang, open)
 
     holdsValues (f, lang, open) =
-        prev = Source::sym (f, satSub (open, 1))
+        prev = Source::prev (f, open)
         start = Source::lineStart (f, open)
         heads = listContains (BLOCK_HEADS, Source::sym (f, start)) && (Source::tok (f, start)).depth == (Source::tok (f, open)).depth
-        match listContains (VALUE_MARKS, prev) || (prev == "}" && lang == "go")
-            true => true
-            false => match listContains (BLOCK_MARKS, prev) || prev == "}" || heads
-                true => false
-                false => Source::isWord (f, satSub (open, 1)) || prev == ">" || prev == "]"
+        if listContains (VALUE_MARKS, prev) || (prev == "}" && lang == "go") => true
+        else if listContains (BLOCK_MARKS, prev) || prev == "}" || heads => false
+        else Source::isWord (f, satSub (open, 1)) || prev == ">" || prev == "]"
 
-    typeStart (f, open) = match Source::isWord (f, satSub (open, 1))
-        true => Source::chainStart (f, satSub (open, 1))
-        false => open
+    typeStart (f, open) = if Source::isWord (f, satSub (open, 1)) => Source::chainStart (f, satSub (open, 1)) else open
 
     // --- What becomes of an answer ---
 
@@ -261,15 +219,11 @@ module Flows
     export standing (f, lang, c : Call, head, body) =
         from = pastPrefix (f, pipeHead (f, c.from))
         to = chainEnd (f, c.to)
-        isBody = listContains (ARROWS, Source::sym (f, satSub (from, 1))) && calledWord (f, Source::around (f, from)) == head
+        isBody = listContains (ARROWS, Source::prev (f, from)) && calledWord (f, Source::around (f, from)) == head
         isArrowBody = satSub (from, 1) == body && listContains (ARROWS, Source::sym (f, body))
         begins = isBody || isArrowBody || from == body || ((inBlock (f, lang, from) || isOwnBlock (f, body, from)) && beginsAt (f, from))
         opens = Source::sym (f, to) == "{" && (Source::tok (f, to)).line == (Source::tok (f, satSub (to, 1))).lastLine
-        match begins && opens
-            true => Titles
-            false => match begins && endsAt (f, to)
-                true => Dropped
-                false => Used
+        if begins && opens => Titles else if begins && endsAt (f, to) => Dropped else Used
 
     // The braces of the unit itself hold statements, whatever type stands
     // before them: `function works(): void {`.
@@ -278,14 +232,10 @@ module Flows
         open >= body && Source::sym (f, open) == "{" && braceFrom (f, body, Knobs::ANNOTATION_TOKENS) == open
 
     // The first brace in the `left` tokens from `i` on, or -1.
-    braceFrom (f, i, left) = match left <= 0 || i >= f.count
-        true => -1
-        false => match Source::sym (f, i) == "{"
-            true => i
-            false => braceFrom (f, satAdd (i, 1), satSub (left, 1))
+    braceFrom (f, i, left) = if left <= 0 || i >= f.count => -1 else if Source::sym (f, i) == "{" => i else braceFrom (f, satAdd (i, 1), satSub (left, 1))
 
     // `await`, `try` and `new` belong to the call they stand before.
-    pastPrefix (f, i) = match Source::sym (f, satSub (i, 1))
+    pastPrefix (f, i) = match Source::prev (f, i)
         "await" => pastPrefix (f, satSub (i, 1))
         "try" => pastPrefix (f, satSub (i, 1))
         "new" => pastPrefix (f, satSub (i, 1))
@@ -294,25 +244,18 @@ module Flows
         _ => i
 
     // Swift's `try?` and `try!`.
-    pastTry (f, i) = match Source::sym (f, satSub (i, 2)) == "try"
-        true => pastPrefix (f, satSub (i, 2))
-        false => i
+    pastTry (f, i) = if Source::behind (f, i, 2) == "try" => pastPrefix (f, satSub (i, 2)) else i
 
     // Where the pipe starts whose last part is at `i`.
-    pipeHead (f, i) = match Source::sym (f, satSub (i, 1)) == "|>"
-        true => pipeHead (f, runHead (f, Source::chainStart (f, satSub (i, 2))))
-        false => i
+    pipeHead (f, i) = if Source::prev (f, i) == "|>" => pipeHead (f, runHead (f, Source::chainStart (f, satSub (i, 2)))) else i
 
     // Past what is called on the answer, `.b (c)`, and Rust's `?`.
     chainEnd (f, to) =
         hop = memberHop (f, to, to)
-        match hop.goes
-            true => chainEnd (f, hop.to)
-            false => match listContains (["?", "!", "!!"], Source::sym (f, to)) && !(Source::tok (f, satAdd (to, 1))).first && !listContains ([";", ".", ")", "}", ""], Source::sym (f, satAdd (to, 1)))
-                true => to
-                false => match listContains (["?", "!", "!!"], Source::sym (f, to))
-                    true => chainEnd (f, satAdd (to, 1))
-                    false => to
+        if hop.goes => chainEnd (f, hop.to)
+        else if !listContains (["?", "!", "!!"], Source::sym (f, to)) => to
+        else if !(Source::tok (f, satAdd (to, 1))).first && !listContains ([";", ".", ")", "}", ""], Source::next (f, to)) => to
+        else chainEnd (f, satAdd (to, 1))
 
     // True when statements can stand around `i`: in a block, or in a lambda
     // that has no brackets of its own.
@@ -324,9 +267,7 @@ module Flows
             "(" => arrowIn (f, satAdd (open, 1), i)
             _ => false
 
-    arrowIn (f, i, to) = match i >= to
-        true => false
-        false => listContains (ARROWS, Source::sym (f, i)) || arrowIn (f, Source::past (f, i), to)
+    arrowIn (f, i, to) = i < to && (listContains (ARROWS, Source::sym (f, i)) || arrowIn (f, Source::past (f, i), to))
 
     beginsAt (f, i) =
         prev = satSub (i, 1)
@@ -408,6 +349,6 @@ module Flows
         "{" => !isValueBrace (f, lang, i)
         "=>" => lang != "php"
         "->" => !listContains (["php", "c", "cpp"], lang)
-        "|" => listContains (["(", ",", "move"], Source::sym (f, satSub (i, 1)))
-        "||" => listContains (["(", ",", "move"], Source::sym (f, satSub (i, 1)))
+        "|" => listContains (["(", ",", "move"], Source::prev (f, i))
+        "||" => listContains (["(", ",", "move"], Source::prev (f, i))
         name => listContains (["\\", "lambda", "fun", "func", "function", "fn"], name)

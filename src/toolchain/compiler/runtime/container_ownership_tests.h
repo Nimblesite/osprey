@@ -8,6 +8,7 @@
 #include <stdlib.h>
 #include <string.h>
 
+#include "tests/memory_arc_test_header.h"
 #include "memory_hooks.h"
 
 extern long g_checks;
@@ -15,23 +16,9 @@ extern long g_checks;
 
 size_t osp_arc_live_objects(void);
 
-// The header memory_arc.c puts at body-16: { int64 meta; int32 rc; uint32 size }.
-// The bytes of a block, from the last word of the same header.
-static inline uint32_t size_of(const void *body) {
-  uint32_t size;
-  memcpy(&size, (const char *)body - 4, sizeof size);
-  return size;
-}
-static inline int32_t rc_of(const void *body) {
-  int32_t v;
-  memcpy(&v, (const char *)body - 8, sizeof v);
-  return v;
-}
-
-static inline uint64_t rnd(uint64_t *s) {
-  *s = *s * 6364136223846793005ull + 1442695040888963407ull;
-  return *s >> 33;
-}
+#define size_of osp_test_arc_size
+#define rc_of osp_test_arc_rc
+#define rnd osp_test_arc_rnd
 
 // Counts live blocks exactly, and hands a freed block back to libc so that
 // AddressSanitizer sees a late read of it.

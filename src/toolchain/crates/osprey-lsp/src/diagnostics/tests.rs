@@ -73,24 +73,22 @@ fn a_lone_file_never_ignores_its_type_discipline() {
             uri,
             U16,
         );
-        let warned: Vec<_> = unread
+        let refused: Vec<_> = unread
             .iter()
             .filter(|d| {
                 d.message
                     .starts_with("Nothing checks the contract line in this module")
             })
             .collect();
-        assert_eq!(warned.len(), 1, "{uri}: {unread:?}");
+        assert_eq!(refused.len(), 1, "{uri}: {unread:?}");
         assert!(
-            warned
+            refused
                 .iter()
-                .all(|d| d.severity == Severity::Warning && d.range.0 == line),
-            "{uri}: {warned:?}"
+                .all(|d| d.severity == Severity::Error && d.range.0 == line),
+            "{uri}: {refused:?}"
         );
-        assert!(
-            unread.iter().all(|d| d.severity != Severity::Error),
-            "{uri}: {unread:?}"
-        );
+        let errors = unread.iter().filter(|d| d.severity == Severity::Error);
+        assert_eq!(errors.count(), 1, "{uri}: {unread:?}");
         let checked = compute(&format!("{header}hm\n{body}"), uri, U16);
         assert!(
             checked.iter().all(|d| d.severity != Severity::Error),

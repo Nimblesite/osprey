@@ -42,7 +42,11 @@ The port is still in progress. Wonderous is MIT, © 2022 gskinner.com; gskinner 
 
 ## Vigil: security investigation for Mac and iPhone
 
-Vigil reviews a Mac for signs of spyware: hidden startup paths in launch definitions, disabled macOS protections, and files that no longer match their recorded hashes. Every warning shows its evidence. The iPhone edition reviews reports imported from a Mac. The app's core, screens, rules and storage are Osprey on Osprey Native; Swift only draws the SwiftUI views. Vigil goes public soon.
+Vigil reviews a Mac for signs of spyware: hidden startup paths in launch definitions, disabled macOS protections, and files that no longer match their recorded hashes. Every warning shows its evidence. The iPhone edition reviews reports imported from a Mac. The app's core, screens, rules and storage are Osprey on Osprey Native; Swift only draws the SwiftUI views. It is an unfinished build.
+
+{% videoPlayer "vigil", true %}
+
+**Start:** [source](https://github.com/Nimblesite/vigil)
 
 ## Music: Perception
 

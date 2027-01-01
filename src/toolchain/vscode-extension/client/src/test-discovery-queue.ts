@@ -3,8 +3,8 @@
 import * as os from "os";
 import type * as vscode from "vscode";
 
-/** Parallel `--list-tests` processes; discovery is a parse, so cores bound it. */
-const DISCOVERY_WORKERS = Math.max(2, os.availableParallelism());
+/** Parallel `--list-tests` processes: capped so background discovery never saturates the machine (#1034). */
+const DISCOVERY_WORKERS = Math.min(4, Math.max(2, Math.floor(os.availableParallelism() / 2)));
 
 /**
  * Coalesced discovery: a file resolves at most once at a time, a change landing

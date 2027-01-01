@@ -39,14 +39,16 @@ module Backends
             device => "lists"
         work ()
 
+    strErr res = mapError (res, \e => toString e)
+
     (** Every operation as a GPU kernel or product; the arms forward the model's callbacks. *)
     export onGpu work =
         handle static Tensor<GpuBuffer<float>>
-            build n f => andThen(toGpu(range(0, n)), \xs => mapError(gpuMap(xs, f), \e => toString e))
+            build n f => andThen(toGpu(range(0, n)), \xs => strErr(gpuMap(xs, f)))
             get b i => gpuGet b i ?: 0.0
             length b => gpuLength b
-            zipWith a b f => mapError(gpuZipWith a b f, \e => toString e)
-            reduce b seed f => mapError(gpuFold b seed f, \e => toString e)
+            zipWith a b f => strErr(gpuZipWith a b f)
+            reduce b seed f => strErr(gpuFold b seed f)
             matMul a b rows inner cols => gpuMatMul a b rows inner cols
             fromList xs => toGpu xs
             device => gpuDevice ()
@@ -85,9 +87,7 @@ vector xs = perform Backends::Tensor.fromList xs
 device () = perform Backends::Tensor.device ()
 product (a, b, rows, inner, cols) = perform Backends::Tensor.matMul a b rows inner cols
 total b = perform Backends::Tensor.reduce b 0.0 addF
-maxF (a, x) = match x > a
-    true => x
-    false => a
+maxF (a, x) = if x > a => x else a
 near (actual, expected) = abs (actual - expected) < tolerance
 gelu x = 0.5 * x * (1.0 + tanh (geluScale * (x + geluCubic * x * x * x)))
 (** Every element of x through gelu, as a new buffer. *)
@@ -119,25 +119,21 @@ normalised (x, means, variances, g, b, i) = (at (x, i) - at (means, intDiv i wid
 
 (** LayerNorm over each of the t rows of x [t, width]. *)
 layerNorm (x, t, g, b) =
-    andThen(rowMeans(x, t),
-        \means => andThen(rowVariances(x, t, means),
-            \variances => perform Backends::Tensor.build (t * width) (\i => normalised(x, means, variances, g, b, i))))
+    use means <- andThen (rowMeans(x, t))
+    use variances <- andThen (rowVariances(x, t, means))
+    perform Backends::Tensor.build (t * width) (\i => normalised(x, means, variances, g, b, i))
 
 (** x [rows, inner] times w [inner, cols], plus the bias on every row. *)
 linear (x, rows, inner, cols, w, bias) =
-    andThen(product(x, w, rows, inner, cols),
-        \value => perform Backends::Tensor.build (rows * cols) (\i => at(value, i) + at(bias, i % cols)))
+    use value <- andThen (product(x, w, rows, inner, cols))
+    perform Backends::Tensor.build (rows * cols) (\i => at(value, i) + at(bias, i % cols))
 
 (** Element d of head h of row r, in the q, k or v slice at `offset`. *)
 headAt (qkv, offset, r, h, d) = at (qkv, r * qkvWidth + offset + h * headWidth + d)
 score (qkv, h, r, c) = (range 0 headWidth |> fold 0.0 (\(a, d) => a + headAt (qkv, 0, r, h, d) * headAt (qkv, width, c, h, d))) * scoreScale
-causalScore (qkv, h, r, c) = match c <= r
-    true => score (qkv, h, r, c)
-    false => 0.0
+causalScore (qkv, h, r, c) = if c <= r => score (qkv, h, r, c) else 0.0
 rowMax (scores, row, t) = range 0 (row % t + 1) |> fold (at (scores, row * t)) (\(a, c) => maxF (a, at (scores, row * t + c)))
-causalWeight (scores, peaks, t, i) = match i % t <= intDiv i t % t
-    true => exp (at (scores, i) - at (peaks, intDiv i t))
-    false => 0.0
+causalWeight (scores, peaks, t, i) = if i % t <= intDiv i t % t => exp (at (scores, i) - at (peaks, intDiv i t)) else 0.0
 weighted (probs, qkv, t, r, h, d) = range 0 (r + 1) |> fold 0.0 (\(a, c) => a + at (probs, (h * t + r) * t + c) * headAt (qkv, 2 * width, c, h, d))
 
 (** Softmax of every causal row of the [heads, t, t] scores. *)
@@ -149,26 +145,27 @@ probsOf (scores, t) =
 
 (** Causal multi-head self-attention over qkv [t, qkvWidth], as [t, width]. *)
 attention (qkv, t) =
-    andThen(perform Backends::Tensor.build (heads * t * t) (\i => causalScore(qkv, intDiv(i, t * t), intDiv(i % (t * t), t), i % t)),
-        \scores => andThen(probsOf(scores, t),
-            \probs => perform Backends::Tensor.build (t * width) (\i => weighted(probs, qkv, t, intDiv(i, width), intDiv(i % width, headWidth), i % headWidth))))
+    use scores <- andThen (perform Backends::Tensor.build (heads * t * t) (\i => causalScore(qkv, intDiv(i, t * t), intDiv(i % (t * t), t), i % t)))
+    use probs <- andThen (probsOf(scores, t))
+    perform Backends::Tensor.build (t * width) (\i => weighted(probs, qkv, t, intDiv(i, width), intDiv(i % width, headWidth), i % headWidth))
 
 subLayer (x, gain, bias, body, t) =
-    andThen(layerNorm(x, t, gain, bias),
-        \normed => andThen(body (normed, t),
-            \out => perform Backends::Tensor.zipWith (x) (out) (addF)))
+    use normed <- andThen (layerNorm(x, t, gain, bias))
+    use out <- andThen (body (normed, t))
+    perform Backends::Tensor.zipWith (x) (out) (addF)
 (** A linear map into `wide` columns, `mid` answering `midOut` columns, then a
     linear map back to `width` columns, plus the bias on every row. *)
 mappedLinear (x, t, wide, midOut, inW, inB, mid, outW, outB) =
-    andThen(linear(x, t, width, wide, inW, inB),
-        \grown => andThen(mid grown,
-            \hidden => linear(hidden, t, midOut, width, outW, outB)))
+    use grown <- andThen (linear(x, t, width, wide, inW, inB))
+    use hidden <- andThen (mid grown)
+    linear(hidden, t, midOut, width, outW, outB)
 attended (x, w, t) = mappedLinear(x, t, qkvWidth, width, w.qkvWeight, w.qkvBias, \qkv => attention(qkv, t), w.projWeight, w.projBias)
 feedForward (x, w, t) = mappedLinear(x, t, mlpWidth, mlpWidth, w.fcWeight, w.fcBias, smoothed, w.outWeight, w.outBias)
 (** One pre-norm block: attention and MLP, each with a residual. *)
-block (x, t) = andThen(blockParams(),
-    \w => andThen(subLayer (x, w.ln1gain, w.ln1bias, \(v, n) => attended (v, w, n), t),
-        \x2 => subLayer (x2, w.ln2gain, w.ln2bias, \(v, n) => feedForward (v, w, n), t)))
+block (x, t) =
+    use w <- andThen (blockParams())
+    use x2 <- andThen (subLayer (x, w.ln1gain, w.ln1bias, \(v, n) => attended (v, w, n), t))
+    subLayer (x2, w.ln2gain, w.ln2bias, \(v, n) => feedForward (v, w, n), t)
 
 (** Token plus position embeddings of the host-side ids, [t, width]. *)
 embed (tokens, positions, ids, t) = perform Backends::Tensor.build (t * width) (\i => at (tokens, (listGet ids (intDiv i width) ?: 0) * width + i % width) + at (positions, i))

@@ -96,27 +96,29 @@ fn is_keyword(name: &Ident) -> bool {
             .any(|word| name == word)
 }
 
+/// Calls `note` on every top-level `const` and `static` in `file`.
+pub(super) fn visit_const_items(file: &syn::File, note: impl FnMut(&Ident, &Expr)) {
+    struct Collector<F>(F);
+    impl<'ast, F: FnMut(&Ident, &Expr)> Visit<'ast> for Collector<F> {
+        fn visit_item_const(&mut self, item: &'ast syn::ItemConst) {
+            (self.0)(&item.ident, &item.expr);
+        }
+        fn visit_item_static(&mut self, item: &'ast syn::ItemStatic) {
+            (self.0)(&item.ident, &item.expr);
+        }
+    }
+    Collector(note).visit_file(file);
+}
+
 /// The pieces of code that each constant of a file holds.
 pub(super) type Constants = BTreeMap<String, u64>;
 
 pub(super) fn constants(file: &syn::File) -> Constants {
-    let mut held = Held(Constants::new());
-    held.visit_file(file);
-    held.0
-}
-
-struct Held(Constants);
-
-impl<'ast> Visit<'ast> for Held {
-    fn visit_item_const(&mut self, item: &'ast syn::ItemConst) {
-        self.0
-            .extend([(item.ident.to_string(), literals(&item.expr))]);
-    }
-
-    fn visit_item_static(&mut self, item: &'ast syn::ItemStatic) {
-        self.0
-            .extend([(item.ident.to_string(), literals(&item.expr))]);
-    }
+    let mut held = Constants::new();
+    visit_const_items(file, |ident, expr| {
+        let _old = held.insert(ident.to_string(), literals(expr));
+    });
+    held
 }
 
 /// How many literals in `value` are pieces of code.

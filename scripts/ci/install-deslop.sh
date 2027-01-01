@@ -19,10 +19,8 @@ say()  { echo -e "${CYAN}${BOLD}▶ $*${RESET}"; }
 ok()   { echo -e "${GREEN}✓ $*${RESET}"; }
 fail() { echo -e "${RED}✗ $*${RESET}" >&2; exit 1; }
 
-# Pinned: 0.39.0 added an Osprey grammar that returns no parse tree for this repo's own sources
-# (src/toolchain/benchmarks/cases/binarytrees/binarytrees.ospml among them) and fails the whole analysis. Move this
-# forward once a release parses them.
-DESLOP_VERSION="0.41.0"
+# Pinned release used by both local and hosted CI (matches the VS Code extension).
+DESLOP_VERSION="0.54.0"
 BASE_URL="https://github.com/Nimblesite/Deslop/releases/download/v${DESLOP_VERSION}"
 
 case "$(uname -s)" in

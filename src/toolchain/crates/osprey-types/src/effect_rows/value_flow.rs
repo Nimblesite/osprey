@@ -1,7 +1,8 @@
 //! Effect row value flow.
+use super::shared_tree::{Shared, SharedMap};
 use super::{
-    merge_optional_value, project_element, source_named_callee, Analyzer, BTreeMap, BTreeSet,
-    Callable, CallableEnv, Expr, FieldAssignment, KnownCallable, Value,
+    merge_optional_value, project_element, source_named_callee, Analyzer, Callable, CallableEnv,
+    Expr, FieldAssignment, KnownCallable, SharedSet, Value,
 };
 
 impl Analyzer<'_> {
@@ -44,8 +45,8 @@ impl Analyzer<'_> {
         }
         Value {
             empty_case: (collection && element.is_none()).then_some(super::EmptyCase::Collection),
-            element: element.map(Box::new),
-            field_names: Some(BTreeSet::new()),
+            element: element.map(Shared::new),
+            field_names: Some(SharedSet::new()),
             ..Value::default()
         }
     }
@@ -66,12 +67,12 @@ impl Analyzer<'_> {
         env: &CallableEnv,
     ) -> Value {
         let field_names = Some(fields.iter().map(|field| field.name.clone()).collect());
-        let fields: BTreeMap<_, _> = fields
+        let fields: SharedMap<_, _> = fields
             .iter()
             .filter_map(|field| {
                 self.value(&field.value, scope, env)
                     .filter(Value::carries_provenance)
-                    .map(|value| (field.name.clone(), value))
+                    .map(|value| (field.name.clone(), Shared::new(value)))
             })
             .collect();
         Value {
@@ -83,20 +84,20 @@ impl Analyzer<'_> {
 
     pub(super) fn function_value(&self, id: usize) -> Value {
         self.function_model(id, || {
-            Some(Box::new(
+            Some(Shared::new(
                 self.returns.get(id).cloned().flatten().unwrap_or_default(),
             ))
         })
     }
 
-    fn function_model(&self, id: usize, returned: impl FnOnce() -> Option<Box<Value>>) -> Value {
+    fn function_model(&self, id: usize, returned: impl FnOnce() -> Option<Shared<Value>>) -> Value {
         super::worklist::record_read(id);
         let parameters = self
             .index
             .functions
             .get(id)
             .map_or_default(|function| function.parameters.clone());
-        Value::from_callable(Callable::Known(Box::new(KnownCallable {
+        Value::from_callable(Callable::Known(Shared::new(KnownCallable {
             parameters,
             summary: self.rows.get(id).cloned().unwrap_or_default(),
             returned: returned(),
@@ -148,7 +149,7 @@ impl Analyzer<'_> {
 
 #[cfg(test)]
 mod unused_return_tests {
-    use super::super::{CallArguments, ExprArgs, Index, Instances, Summary};
+    use super::super::{BTreeSet, CallArguments, ExprArgs, Index, Instances, Summary};
     use super::*;
     use osprey_ast::NamedArgument;
 
@@ -156,7 +157,7 @@ mod unused_return_tests {
         assert!(width < super::super::MAX_PROVENANCE_NODES);
         Value {
             fields: (0..width)
-                .map(|index| (format!("field{index}"), Value::channel(index)))
+                .map(|index| (format!("field{index}"), Shared::new(Value::channel(index))))
                 .collect(),
             ..Value::default()
         }

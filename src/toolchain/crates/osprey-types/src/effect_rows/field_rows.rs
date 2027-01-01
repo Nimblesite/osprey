@@ -4,8 +4,8 @@
 //! performs exactly the written row, whatever provenance the stored value kept
 //! on its way there. Implements [EFFECTS-FIELD-ROWS].
 use super::{
-    Analyzer, Callable, Expr, FieldAssignment, HashMap, Index, KnownCallable, Requirement, Summary,
-    TypeError, Value,
+    Analyzer, Callable, Expr, FieldAssignment, HashMap, Index, KnownCallable, Requirement, Shared,
+    Summary, TypeError, Value,
 };
 use crate::convert::type_name_to_type;
 use osprey_ast::{EffectRef, TypeField, TypeParam};
@@ -151,13 +151,14 @@ impl Index<'_> {
         summary
     }
 
-    fn known_value(summary: Summary, returned: Option<Box<Value>>) -> Value {
+    fn known_value(summary: Summary, returned: Option<Shared<Value>>) -> Value {
+        let known = KnownCallable {
+            parameters: Vec::new(),
+            summary,
+            returned,
+        };
         Value {
-            callable: Some(Callable::Known(Box::new(KnownCallable {
-                parameters: Vec::new(),
-                summary,
-                returned,
-            }))),
+            callable: Some(Callable::Known(Shared::new(known))),
             ..Value::default()
         }
     }
@@ -254,14 +255,14 @@ fn trusted_row_value(trusted: Value, projected: Option<Value>) -> Value {
 /// An `Option<fn …>` row field read back: the row stands for the function in
 /// its `Some` payload ([EFFECTS-FIELD-ROWS]).
 fn optional_row_value(trusted: Value, projected: Option<Value>) -> Value {
-    let stored = projected.and_then(|value| value.fields.get(OPTION_PAYLOAD).cloned());
+    let stored = projected.and_then(|v| v.fields.get(OPTION_PAYLOAD).map(|p| (**p).clone()));
+    let entry = (
+        OPTION_PAYLOAD.to_owned(),
+        Shared::new(trusted_row_value(trusted, stored)),
+    );
     Value {
-        fields: [(
-            OPTION_PAYLOAD.to_owned(),
-            trusted_row_value(trusted, stored),
-        )]
-        .into(),
-        field_names: Some([OPTION_PAYLOAD.to_owned()].into()),
+        fields: [entry].into_iter().collect(),
+        field_names: Some([OPTION_PAYLOAD.to_owned()].into_iter().collect()),
         ..Value::default()
     }
 }
@@ -316,7 +317,7 @@ pub(super) fn present_callable(value: Value) -> Option<Callable> {
     if value.callable.is_some() || !value.performed.is_empty() {
         return Analyzer::callable_from_value(value);
     }
-    let payload = value.fields.get(OPTION_PAYLOAD).cloned()?;
+    let payload = value.fields.get(OPTION_PAYLOAD).map(|p| (**p).clone())?;
     Analyzer::callable_from_value(payload)
 }
 

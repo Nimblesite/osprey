@@ -5,7 +5,7 @@
 //! Every analysis is recomputed from current document text via [`crate::model`]
 //! queries. Implements [LSP-ENGINE] and [LSP-REUSE-LSPKIT].
 
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::Arc;
 
 use async_trait::async_trait;
@@ -18,10 +18,12 @@ use lspkit_server::live::Session;
 use tokio::sync::broadcast::error::RecvError;
 use tokio_util::sync::CancellationToken;
 
-use crate::diagnostics;
 use crate::features;
 use crate::model::{At, EngineError, Query, Report};
+use crate::project_cache::Prove;
 use crate::workspace::View;
+
+mod diagnosed;
 
 /// The Osprey analysis engine.
 #[derive(Debug, Clone)]
@@ -30,6 +32,8 @@ pub(crate) struct OspreyEngine {
     vfs: Vfs,
     session: Session,
     shutdown: Arc<AtomicBool>,
+    /// How many changes the client has reported.
+    changes: Arc<AtomicU64>,
     pub(crate) project_cache: Arc<crate::project_cache::ProjectCache>,
 }
 
@@ -42,6 +46,7 @@ impl OspreyEngine {
             vfs,
             session: Session::new(),
             shutdown: Arc::new(AtomicBool::new(false)),
+            changes: Arc::default(),
             project_cache: Arc::default(),
         }
     }
@@ -64,52 +69,28 @@ impl OspreyEngine {
         self.vfs.text(uri).unwrap_or_default()
     }
 
-    fn diagnostic_text(&self, uri: &lspkit::vfs::DocumentUri) -> std::io::Result<String> {
-        if let Some(text) = self.vfs.text(uri) {
-            return Ok(text);
-        }
-        match crate::workspace::file_path(uri.as_str()) {
-            Some(path) => std::fs::read_to_string(path),
-            None => Ok(String::new()),
-        }
-    }
-
     /// Compute the report for `query` against current document state.
-    fn answer(&self, query: Query) -> Report {
+    fn answer(&self, query: Query, cancel: &CancellationToken) -> Report {
         let enc = self.encoding();
         match query {
-            // An open document gets the redundancy proof; a closed file the sweep
-            // reads from disk gets the cheap advice ([LSP-MEMORY-RETENTION]).
-            Query::Diagnostics(uri) => Report::Diagnostics(match self.diagnostic_text(&uri) {
-                Ok(text) if crate::workspace::is_manifest(&uri) => {
-                    let errors = diagnostics::manifest_errors(&text, uri.as_str(), enc);
-                    crate::server::scope::lock(self)
-                        .manifest_checked(uri.as_str(), !errors.is_empty());
-                    errors
-                }
-                Ok(text) => {
-                    let analysis = diagnostics::analyze_cached(
-                        &text,
-                        uri.as_str(),
-                        enc,
-                        Some(&self.vfs),
-                        &self.project_cache,
-                        self.vfs.text(&uri).is_some(),
-                    );
-                    crate::server::scope::lock(self).adopt(&analysis.owners);
-                    analysis.diagnostics
-                }
-                Err(error) => vec![lspkit_server::Diagnostic::new(
-                    lspkit_server::Severity::Error,
-                    format!("Cannot read source file: {error}"),
-                    (0, 0, 0, 1),
-                )
-                .with_source("osprey")
-                .with_code("source-read-error")],
-            }),
-            Query::CodeActions { uri, range, only } => Report::CodeActions(
-                crate::code_actions::actions(&self.vfs, &uri, range, &only, &self.project_cache),
-            ),
+            Query::Diagnostics(uri) => Report::Diagnostics(self.diagnosed(&uri)),
+            Query::Proof(uri) => self.proved(&uri, cancel),
+            Query::CodeActions {
+                uri,
+                range,
+                only,
+                invoked,
+            } => {
+                let cache = &self.project_cache;
+                let actions = |prove: Prove<'_>| {
+                    crate::code_actions::actions(&self.vfs, &uri, range, &only, cache, prove)
+                };
+                Report::CodeActions(if invoked {
+                    self.while_current(cancel, actions)
+                } else {
+                    actions(Prove::Quick)
+                })
+            }
             Query::Symbols(uri) => {
                 let (view, text) = (self.typed_view(uri.as_str()), self.text(&uri));
                 let program = view.program(uri.as_str(), &text);
@@ -165,7 +146,10 @@ impl OspreyEngine {
             Query::Definition(at) | Query::Implementation(at) | Query::References { at, .. } => {
                 (at, Report::Locations(Vec::new()))
             }
-            Query::Diagnostics(_) | Query::CodeActions { .. } | Query::Symbols(_) => return None,
+            Query::Diagnostics(_)
+            | Query::Proof(_)
+            | Query::CodeActions { .. }
+            | Query::Symbols(_) => return None,
         };
         let flavor = osprey_syntax::resolve_flavor(None, at.uri.as_str(), &self.text(&at.uri));
         (flavor == Ok(osprey_syntax::Flavor::Clojure)).then_some(nothing)
@@ -250,14 +234,14 @@ impl EngineApi for OspreyEngine {
     async fn report(
         &self,
         query: Self::Query,
-        _cancel: CancellationToken,
+        cancel: CancellationToken,
     ) -> Result<Snapshot<Self::Report>, Self::Error> {
         if self.shutdown.load(Ordering::SeqCst) {
             return Err(EngineError::ShuttingDown);
         }
         let generation = self.session.generation();
         let report = self.unknown_names(&query);
-        let report = report.unwrap_or_else(|| self.answer(query));
+        let report = report.unwrap_or_else(|| self.answer(query, &cancel));
         if self.shutdown.load(Ordering::SeqCst) {
             return Err(EngineError::ShuttingDown);
         }
@@ -392,7 +376,7 @@ mod tests {
         }
         // [TYPE-ANNOTATION-REDUNDANT] Each written Default annotation warns.
         match report(Query::Diagnostics(uri.clone())).await {
-            Report::Diagnostics(diags) => diagnostics::assert_redundant_annotations(
+            Report::Diagnostics(diags) => crate::diagnostics::assert_redundant_annotations(
                 &diags,
                 &[
                     (

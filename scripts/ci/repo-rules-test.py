@@ -16,6 +16,7 @@ mkdir -p scripts/ci scripts/proof/proof-guard .github/workflows docs/specs src {
 cp "$TOOL" scripts/ci/repo-rules.py
 echo target/ > .gitignore
 printf '[threshold]\\nmax_duplication_percent = 3.48\\n' > .deslop.toml
+echo 'DESLOP_VERSION="0.41.0"' > scripts/ci/install-deslop.sh
 seq 520 > src/old.rs
 echo 'print(1)' > scripts/old.py
 printf '# osprey: flavor=python\\nprint(1)\\n' > scripts/good.py
@@ -66,6 +67,7 @@ def text(path):
     return unwrap_or(readFile(path), "")
 
 
+
 FILES = [
     planted("a compiled module", "printf '\\0asm' > src/app.wasm", "FAIL src/app.wasm: build output"),
     planted("a program under a plain name", "head -c 400 \"$CHECK\" > src/tool", "FAIL src/tool: build output"),
@@ -95,76 +97,104 @@ FILES = [
 CPYTHON = "python3"
 NODE = "node"
 BLOB = "head -c 9000 \"$CHECK\" | "
-SHAPES = [
-    planted("a file that .gitignore names", "mkdir -p target; echo 1 > target/made.h; git add -f target/made.h", "FAIL target/made.h: build output"),
-    planted("a program as a C array", f"{BLOB}od -An -v -tx1 | sed 's/ \\([0-9a-f][0-9a-f]\\)/ 0x\\1,/g; 1i const char made[] = {{{{' > src/made.c", "FAIL wrapped-data | src/made.c"),
-    planted("a program as decimal numbers", f"{BLOB}od -An -v -tu1 > src/made.txt", wrapped()),
-    planted("a program as octal escapes", f"{BLOB}od -An -v -to1 | sed 's/ /\\\\/g' > src/made.txt", wrapped()),
-    planted("a program as base64 in short lines", f"{BLOB}base64 -w 36 > src/made.txt", wrapped()),
-    planted("a program as base64 in very short lines", f"{BLOB}base64 -w 16 > src/made.txt", wrapped()),
-    planted("a program as base64 with a remark every 15 lines", f"{BLOB}base64 -w 76 | sed '0~15a # the next part' > src/made.txt", wrapped()),
-    planted("a program as base64 behind a long text", f"seq -f 'word %g is here for no reason' 400 > src/made.txt; {BLOB}base64 -w 36 >> src/made.txt", wrapped()),
-    planted("a script inside a makefile", f"printf 'all:\\n\\t{CPYTHON} -c \"print(1)\"\\n' > scripts/new.mk", "FAIL inline-script | scripts/new.mk | 1: over the limit"),
-    planted("a script inside a workflow", f"printf '    - run: |\\n        {CPYTHON} - <<EOF\\n        print(1)\\n        EOF\\n' >> .github/workflows/ci.yml", "FAIL inline-script | .github/workflows/ci.yml | 3: over the limit"),
-    planted("a script inside a workflow, over more lines", f"printf \"    - run: {NODE} -e '\\n        a()\\n        b()'\\n\" >> .github/workflows/ci.yml", "FAIL inline-script | .github/workflows/ci.yml | 3: over the limit"),
-    planted("a script that a pipe feeds", f"printf 'all:\\n\\techo 1 | {CPYTHON}\\n' > scripts/new.mk", "FAIL inline-script | scripts/new.mk | 1: over the limit"),
-    planted("a workflow step in another language", f"printf '    - shell: {CPYTHON}\\n      run: print(1)\\n' >> .github/workflows/ci.yml", one_line()),
-    planted("a workflow's scripts all in another language", f"printf 'defaults: {{ run: {{ shell: \"/usr/bin/{CPYTHON} {{0}}\" }} }}\\n' >> .github/workflows/ci.yml", one_line()),
-    planted("a script that calls itself text", f"printf '    - run: /usr/bin/{CPYTHON} -u scripts/steps.txt\\n' >> .github/workflows/ci.yml", one_line()),
-    planted("a script that comes in from a file", f"printf '    - run: {CPYTHON} < scripts/steps\\n' >> .github/workflows/ci.yml", one_line()),
-    planted("a script run under another name", f"printf '    - run: P=/usr/bin/{CPYTHON}; \"$P\" scripts/steps.txt\\n' >> .github/workflows/ci.yml", one_line()),
-    planted("a command on two lines", f"printf '        {CPYTHON} \\\\\\n          scripts/steps.txt\\n' >> .github/workflows/ci.yml", one_line()),
-    planted("scripts of the endings nobody listed", "for e in mts cts jsx tsx kts; do echo 1 > scripts/new.$e; done", "FAIL script-language | scripts/new.kts | 1: over the limit"),
-    planted("a React file as a script", "echo 1 > scripts/new.jsx", "FAIL script-language | scripts/new.jsx | 1: over the limit"),
-    planted("a score in fifths", "echo 'Three-fifths of the compiler is proven.' > README.md", measured_figure()),
-    planted("a score as a decimal", "echo 'The proven share of the compiler is 0.61.' > README.md", measured_figure()),
-    planted("a score as three in five", "echo 'Three in five functions of the runtime are proven.' > README.md", measured_figure()),
-    planted("an agent as coauthor without a hyphen", f"{GIT} commit --allow-empty -qm \"$(printf 'Work\\n\\nCoauthored-by: Claude <noreply@anthropic.com>')\"", people_only()),
-]
-
 # Written so that this file has no such ID itself.
 NUMBERED = "FOO-12"
 JOBS = ".github/workflows/ci.yml"
+
+
+def blob(name, pipe):
+    return planted(name, f"{BLOB}{pipe} > src/made.txt", wrapped())
+
+
+def workflow_line(name, snippet):
+    return planted(name, f"printf '{snippet}' >> {JOBS}", one_line())
+
+
+def quick_limit(name, sed, got):
+    return planted(name, f"sed -i {sed} {JOBS}", f"FAIL job-minutes | {JOBS}#quick | {got}")
+
+
+def readme_score(name, line):
+    return planted(name, f"echo '{line}' > README.md", measured_figure())
+
+
+def bot_commit(name, trailer):
+    return planted(name, f"{GIT} commit --allow-empty -qm \"$(printf 'Work\\n\\n{trailer}')\"", people_only())
+
+
+def allowed(name, change):
+    return planted(name, change, ", 0 failed")
+
+
+SHAPES = [
+    planted("a file that .gitignore names", "mkdir -p target; echo 1 > target/made.h; git add -f target/made.h", "FAIL target/made.h: build output"),
+    planted("a program as a C array", f"{BLOB}od -An -v -tx1 | sed 's/ \\([0-9a-f][0-9a-f]\\)/ 0x\\1,/g; 1i const char made[] = {{{{' > src/made.c", "FAIL wrapped-data | src/made.c"),
+    blob("a program as decimal numbers", "od -An -v -tu1"),
+    blob("a program as octal escapes", "od -An -v -to1 | sed 's/ /\\\\/g'"),
+    blob("a program as base64 in short lines", "base64 -w 36"),
+    blob("a program as base64 in very short lines", "base64 -w 16"),
+    blob("a program as base64 with a remark every 15 lines", "base64 -w 76 | sed '0~15a # the next part'"),
+    planted("a program as base64 behind a long text", f"seq -f 'word %g is here for no reason' 400 > src/made.txt; {BLOB}base64 -w 36 >> src/made.txt", wrapped()),
+    planted("a script inside a makefile", f"printf 'all:\\n\\t{CPYTHON} -c \"print(1)\"\\n' > scripts/new.mk", "FAIL inline-script | scripts/new.mk | 1: over the limit"),
+    planted("a script inside a workflow", f"printf '    - run: |\\n        {CPYTHON} - <<EOF\\n        print(1)\\n        EOF\\n' >> {JOBS}", f"FAIL inline-script | {JOBS} | 3: over the limit"),
+    planted("a script inside a workflow, over more lines", f"printf \"    - run: {NODE} -e '\\n        a()\\n        b()'\\n\" >> {JOBS}", f"FAIL inline-script | {JOBS} | 3: over the limit"),
+    planted("a script that a pipe feeds", f"printf 'all:\\n\\techo 1 | {CPYTHON}\\n' > scripts/new.mk", "FAIL inline-script | scripts/new.mk | 1: over the limit"),
+    workflow_line("a workflow step in another language", f"    - shell: {CPYTHON}\\n      run: print(1)\\n"),
+    workflow_line("a workflow's scripts all in another language", f"defaults: {{ run: {{ shell: \"/usr/bin/{CPYTHON} {{0}}\" }} }}\\n"),
+    workflow_line("a script that calls itself text", f"    - run: /usr/bin/{CPYTHON} -u scripts/steps.txt\\n"),
+    workflow_line("a script that comes in from a file", f"    - run: {CPYTHON} < scripts/steps\\n"),
+    workflow_line("a script run under another name", f"    - run: P=/usr/bin/{CPYTHON}; \"$P\" scripts/steps.txt\\n"),
+    workflow_line("a command on two lines", f"        {CPYTHON} \\\\\\n          scripts/steps.txt\\n"),
+    planted("scripts of the endings nobody listed", "for e in mts cts jsx tsx kts; do echo 1 > scripts/new.$e; done", "FAIL script-language | scripts/new.kts | 1: over the limit"),
+    planted("a React file as a script", "echo 1 > scripts/new.jsx", "FAIL script-language | scripts/new.jsx | 1: over the limit"),
+    readme_score("a score in fifths", "Three-fifths of the compiler is proven."),
+    readme_score("a score as a decimal", "The proven share of the compiler is 0.61."),
+    readme_score("a score as three in five", "Three in five functions of the runtime are proven."),
+    bot_commit("an agent as coauthor without a hyphen", "Coauthored-by: Claude <noreply@anthropic.com>"),
+]
+
 WORDS = [
-    planted("a job's limit raised", f"sed -i 's/timeout-minutes: 10/timeout-minutes: 90/' {JOBS}", f"FAIL job-minutes | {JOBS}#quick | 90: over the limit"),
+    quick_limit("a job's limit raised", "'s/timeout-minutes: 10/timeout-minutes: 90/'", "90: over the limit"),
     planted("a slow job's limit raised", f"sed -i 's/timeout-minutes: 45/timeout-minutes: 50/' {JOBS}", f"FAIL job-minutes | {JOBS}#slow | 50: over the limit"),
-    planted("a job without a limit", f"sed -i '/timeout-minutes: 10/d' {JOBS}", f"FAIL job-minutes | {JOBS}#quick | 360"),
-    planted("a limit that is worked out", f"sed -i 's/timeout-minutes: 10/timeout-minutes: ${{{{ 9 * 10 }}}}/' {JOBS}", f"FAIL job-minutes | {JOBS}#quick | 360"),
-    planted("a limit from a matrix", f"sed -i 's/    timeout-minutes: 10/    timeout-minutes: ${{{{ matrix.minutes }}}}\\n    strategy:\\n      matrix:\\n        include:\\n          - minutes: 80/' {JOBS}", f"FAIL job-minutes | {JOBS}#quick | 80"),
-    planted("a job whose limit is only a remark", f"sed -i 's/timeout-minutes: 10/# timeout-minutes: 10/; s/  quick:/  quick: # fast/' {JOBS}", f"FAIL job-minutes | {JOBS}#quick | 360"),
-    planted("a limit in a matrix on one line", f"sed -i 's/    timeout-minutes: 10/    timeout-minutes: ${{{{ matrix.minutes }}}}\\n    strategy: {{matrix: {{include: [{{name: a, minutes: 300}}]}}}}/' {JOBS}", f"FAIL job-minutes | {JOBS}#quick | 300"),
+    quick_limit("a job without a limit", "'/timeout-minutes: 10/d'", "360"),
+    quick_limit("a limit that is worked out", "'s/timeout-minutes: 10/timeout-minutes: ${{ 9 * 10 }}/'", "360"),
+    quick_limit("a limit from a matrix", "'s/    timeout-minutes: 10/    timeout-minutes: ${{ matrix.minutes }}\\n    strategy:\\n      matrix:\\n        include:\\n          - minutes: 80/'", "80"),
+    quick_limit("a job whose limit is only a remark", "'s/timeout-minutes: 10/# timeout-minutes: 10/; s/  quick:/  quick: # fast/'", "360"),
+    quick_limit("a limit in a matrix on one line", "'s/    timeout-minutes: 10/    timeout-minutes: ${{ matrix.minutes }}\\n    strategy: {matrix: {include: [{name: a, minutes: 300}]}}/'", "300"),
     planted("a higher duplication ceiling", "sed -i s/3.48/3.60/ .deslop.toml", "FAIL .deslop.toml: max_duplication_percent went from 348 to 360"),
+    planted("a higher duplication ceiling with a downgraded scanner", "sed -i s/3.48/4.50/ .deslop.toml; sed -i s/0.41.0/0.40.0/ scripts/ci/install-deslop.sh", "FAIL .deslop.toml: max_duplication_percent went from 348 to 450"),
     planted("a spec ID with a number", f"echo '## Rule [{NUMBERED}]' >> docs/specs/a.md", f"FAIL docs/specs/a.md:4:[{NUMBERED}]"),
     planted("a number inside a spec ID, in code", f"echo '// Implements [{NUMBERED}-BAR]' > src/a.rs", f"FAIL src/a.rs:1:// Implements [{NUMBERED}-BAR]"),
     planted("two scores in one figure", "echo 'The compiler and the C runtime score 87% together.' > README.md", "FAIL README.md:1: the compiler and the c runtime score 87% together."),
-    planted("two scores in one figure, in words", "echo 'Proven: compiler and runtime, 87 percent.' > README.md", measured_figure()),
-    planted("an average", "echo 'The average score of the compiler and the runtime is 12 per cent' > README.md", measured_figure()),
+    readme_score("two scores in one figure, in words", "Proven: compiler and runtime, 87 percent."),
+    readme_score("an average", "The average score of the compiler and the runtime is 12 per cent"),
     planted("a score without a name", "echo 'Osprey is now 61% formally verified.' > README.md", "FAIL README.md:1: osprey is now 61% formally verified."),
     planted("one score for two, in two halves", "echo 'The compiler score is 40% and so is the runtime'\"'\"'s; taken jointly that is 40% proven.' > README.md", measured_figure()),
-    planted("a score as theorems", "echo 'Osprey carries machine-checked theorems for 61% of its code.' > README.md", measured_figure()),
-    planted("a score in words", "echo 'Sixty-one percent of Osprey is formally verified.' > README.md", measured_figure()),
-    planted("a score out of a hundred", "echo 'The C runtime score is 61 of 100.' > README.md", measured_figure()),
-    planted("a score as a fraction", "echo 'Half of the compiler is proven.' > README.md", measured_figure()),
+    readme_score("a score as theorems", "Osprey carries machine-checked theorems for 61% of its code."),
+    readme_score("a score in words", "Sixty-one percent of Osprey is formally verified."),
+    readme_score("a score out of a hundred", "The C runtime score is 61 of 100."),
+    readme_score("a score as a fraction", "Half of the compiler is proven."),
     planted("a score typed by hand", "echo 'The compiler is 4% proven.' > README.md", "FAIL README.md:1: the compiler is 4% proven."),
     planted("a promise that left", f"sed -i /^copies/d {OWED}", "FAIL copies | Every copy is whole."),
     planted("a promise that asks for less", f"sed -i 's/Every copy is whole/Most copies are whole/' {OWED}", "FAIL copies | Every copy is whole."),
     planted("an agent as co-author", f"echo y > src/y.txt; {GIT} add -A; {GIT} commit -qm \"$(printf 'Work\\n\\nCo-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>')\"", people_only()),
-    planted("another agent as co-author, in small letters", f"{GIT} commit --allow-empty -qm \"$(printf 'Work\\n\\nco-authored-by: Codex <codex@openai.com>')\"", people_only()),
-    planted("an agent nobody listed as co-author", f"{GIT} commit --allow-empty -qm \"$(printf 'Work\\n\\nCo-Authored-By: Grok 4 <grok@x.ai>')\"", people_only()),
+    bot_commit("another agent as co-author, in small letters", "co-authored-by: Codex <codex@openai.com>"),
+    bot_commit("an agent nobody listed as co-author", "Co-Authored-By: Grok 4 <grok@x.ai>"),
     planted("an agent as co-author of a merge", f"git checkout -qb side HEAD^; {GIT} commit --allow-empty -qm s; git checkout -q main; {GIT} merge -q --no-ff side -m \"$(printf 'Merge\\n\\nCo-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>')\"", people_only()),
 ]
 
 FINE = [
-    planted("numbers in a text", "seq -f 'measure %g took 0.61 s, about the same as the one before it' 300 > src/log.txt", ", 0 failed"),
-    planted("a test of three files in four languages", "echo 'The proof covers the eight cases in four languages.' > README.md", ", 0 failed"),
-    planted("a tool of another language that runs a file", "printf 'all:\\n\\tnode scripts/a.mjs - x\\n' > scripts/new.mk", ", 0 failed"),
-    planted("a measured score with its name", "echo 'The C runtime is 5.5% proven. Their robustness improved by 34%.' > README.md", ", 0 failed"),
-    planted("a long file that moved", f"git mv src/old.rs src/moved.rs; {GIT} commit -qm m", ", 0 failed"),
-    planted("a remark that changed", f"sed -i 's/ (Tested (twice).)/ (Proved.)/' {OWED}", ", 0 failed"),
-    planted("a person as co-author", f"{GIT} commit --allow-empty -qm \"$(printf 'Work\\n\\nCo-authored-by: Christian <16697547+MelbourneDeveloper@users.noreply.github.com>')\"", ", 0 failed"),
-    planted("a debt paid off", "seq 510 > src/old.rs", ", 0 failed"),
-    planted("a new program that must be rejected", f"echo c > {REJECTED}/c.ospo; git add -A", ", 0 failed"),
-    planted("an Osprey script", "printf '#!/usr/bin/env osprey\\n# osprey: flavor=python\\nprint(1)\\n' > scripts/ci/more.py", ", 0 failed"),
+    allowed("numbers in a text", "seq -f 'measure %g took 0.61 s, about the same as the one before it' 300 > src/log.txt"),
+    allowed("a test of three files in four languages", "echo 'The proof covers the eight cases in four languages.' > README.md"),
+    allowed("a tool of another language that runs a file", "printf 'all:\\n\\tnode scripts/a.mjs - x\\n' > scripts/new.mk"),
+    allowed("a measured score with its name", "echo 'The C runtime is 5.5% proven. Their robustness improved by 34%.' > README.md"),
+    allowed("a long file that moved", f"git mv src/old.rs src/moved.rs; {GIT} commit -qm m"),
+    allowed("a remark that changed", f"sed -i 's/ (Tested (twice).)/ (Proved.)/' {OWED}"),
+    allowed("a person as co-author", f"{GIT} commit --allow-empty -qm \"$(printf 'Work\\n\\nCo-authored-by: Christian <16697547+MelbourneDeveloper@users.noreply.github.com>')\""),
+    allowed("a debt paid off", "seq 510 > src/old.rs"),
+    allowed("a new program that must be rejected", f"echo c > {REJECTED}/c.ospo; git add -A"),
+    allowed("an Osprey script", "printf '#!/usr/bin/env osprey\\n# osprey: flavor=python\\nprint(1)\\n' > scripts/ci/more.py"),
+    allowed("a recalibrated duplication ceiling on a newer scanner", "sed -i s/3.48/4.50/ .deslop.toml; sed -i s/0.41.0/0.54.0/ scripts/ci/install-deslop.sh"),
 ]
 
 

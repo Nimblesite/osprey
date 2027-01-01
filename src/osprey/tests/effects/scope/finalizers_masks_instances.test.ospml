@@ -74,21 +74,13 @@ finalizerCase () =
         recording (\() => "${reused lookup}/${reused lookup}") == "a:4/a:4=>a closed;a closed;"
     ]
 
-(** The outermost of three nested Store activations. *)
-hundred = handler Store
-    get _ => 100
+(** A constant Store handler answering `value` for every key. *)
+constStore value = handler Store
+    get _ => value
 
-(** The middle Store activation. *)
-ten = handler Store
-    get _ => 10
-
-(** The innermost Store activation. *)
-one = handler Store
-    get _ => 1
-
-(** A Store activation installed inside a masked body. *)
-five = handler Store
-    get _ => 5
+hundred = constStore 100
+ten = constStore 10
+one = constStore 1
 
 (** Three nested Store activations answering 100, 10 and 1, innermost last. *)
 layered work = hundred (\() => ten (\() => one work))
@@ -107,7 +99,7 @@ maskedTwice () =
 (** A handler installed inside a masked body still answers that body. *)
 maskedWithOwn () =
     mask Store
-        five (\() => perform Store.get "k")
+        constStore 5 (\() => perform Store.get "k")
 
 (** mask skips one activation per level and keeps handlers installed inside it. *)
 maskCase () =
@@ -117,13 +109,16 @@ maskCase () =
         layered (\() => wrapAdd (perform Store.get "k") (maskedOnce ())) == 11
     ]
 
+(** Combine two Store lookups as `a + b * 10`. *)
+weightedPair (a, b) = wrapAdd a (wrapMul b 10)
+
 (** `left` outside `right`: each capability reaches only its own region. *)
 leftOutside () =
     handle Store as left
         get _ => 1
     handle Store as right
         get _ => 2
-    wrapAdd (perform left.get "a") (wrapMul (perform right.get "b") 10)
+    weightedPair (perform left.get "a", perform right.get "b")
 
 (** `right` outside `left`: the nesting order changes nothing. *)
 rightOutside () =
@@ -131,23 +126,19 @@ rightOutside () =
         get _ => 2
     handle Store as left
         get _ => 1
-    wrapAdd (perform left.get "a") (wrapMul (perform right.get "b") 10)
+    weightedPair (perform left.get "a", perform right.get "b")
 
 (** The default `Store` outside `left`: `Store` skips the capability's region. *)
-defaultOutside () =
-    handle Store
-        get _ => 50
+defaultOutside () = constStore 50 (\() =>
     handle Store as left
         get _ => 1
-    wrapAdd (perform Store.get "x") (perform left.get "y")
+    wrapAdd (perform Store.get "x") (perform left.get "y"))
 
 (** `left` outside the default `Store`: the inner default never answers `left`. *)
 defaultInside () =
     handle Store as left
         get _ => 1
-    handle Store
-        get _ => 50
-    wrapAdd (perform Store.get "x") (perform left.get "y")
+    constStore 50 (\() => wrapAdd (perform Store.get "x") (perform left.get "y"))
 
 (** A capability passed down: `fetch` performs on whichever capability it gets. *)
 fetch : instance Store -> string -> int
@@ -155,7 +146,7 @@ fetch cap key = perform cap.get key
 
 (** Two capability parameters, each answered by its own region. *)
 both : instance Store -> instance Store -> int
-both first second = wrapAdd (perform first.get "a") (wrapMul (perform second.get "b") 10)
+both first second = weightedPair (perform first.get "a", perform second.get "b")
 
 invokeScoped callback = callback ()
 
@@ -169,7 +160,7 @@ passedDown () =
         get _ => 1
     handle Store as right
         get _ => 2
-    structuralEquals [wrapAdd (fetch left "a") (wrapMul (fetch right "b") 10), both left right, both right left,
+    structuralEquals [weightedPair (fetch left "a", fetch right "b"), both left right, both right left,
         forwardScoped (\() => perform left.get "a"),
         forwardScoped (\() => perform right.get "b")] [21, 21, 12, 1, 2]
 
@@ -177,9 +168,7 @@ passedDown () =
 passedPastDefault () =
     handle Store as left
         get _ => 1
-    handle Store
-        get _ => 50
-    wrapAdd (perform Store.get "x") (fetch left "y")
+    constStore 50 (\() => wrapAdd (perform Store.get "x") (fetch left "y"))
 
 (** Named capabilities are answered only by their own handlers. *)
 instanceCase () = checkAll "an instance is a capability only its own handlers answer" [

@@ -16,7 +16,8 @@ use std::collections::BTreeSet;
 pub(crate) const OBLIGATION: &str = "$slot";
 
 pub(crate) fn is_slot_use(name: &str) -> bool {
-    crate::builtin_constraints::operation_name(name) == OBLIGATION
+    name.strip_prefix(OBLIGATION)
+        .is_some_and(|rest| rest.is_empty() || rest.starts_with(" @"))
 }
 
 impl Checker {
@@ -106,18 +107,23 @@ impl Checker {
 
     /// A variable of `value` that a pending relation has in its result.
     fn awaited(&mut self, value: &Type) -> Option<Type> {
+        self.index_pending_fields();
+        if !self.has_pending_fields() {
+            return None;
+        }
         let mut open = BTreeSet::new();
         self.ctx.free_vars(value, &mut open);
         open.retain(|id| self.ctx.literal_default(*id).is_none());
-        if open.is_empty() {
-            return None;
-        }
-        self.builtin_uses.iter().find_map(|(name, relation)| {
-            if !crate::fields::resolvable(name) {
-                return None;
-            }
+        (!open.is_empty())
+            .then(|| self.find_awaited_var(&open))
+            .flatten()
+    }
+
+    fn find_awaited_var(&self, open: &BTreeSet<crate::VarId>) -> Option<Type> {
+        let wanted = |id| open.contains(&id);
+        self.pending_field_indices().into_iter().find_map(|index| {
+            let (_, relation) = self.builtin_uses.get(index)?;
             let mut decided = BTreeSet::new();
-            let wanted = |id| open.contains(&id);
             self.ctx
                 .free_vars_where(outcome(relation), &wanted, &mut decided);
             decided.first().copied().map(Type::Var)

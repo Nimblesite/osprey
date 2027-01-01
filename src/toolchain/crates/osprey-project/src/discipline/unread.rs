@@ -3,7 +3,7 @@
 //!
 //! Whoever writes `// @requires index >= 0` above a function believes it is
 //! enforced. In a module that names no discipline nothing reads the line, so
-//! the module is warned about, once, instead of passing in silence (#828).
+//! the module is refused, once, instead of passing in silence (#828).
 
 use super::{marker, select, HM, INSTALL_ROOT};
 use crate::ProjectError;
@@ -14,7 +14,7 @@ use std::path::Path;
 /// The words a contract line opens with, without their `@`.
 const CONTRACT_WORDS: [&str; 5] = ["bound", "requires", "ensures", "law", "demands"];
 
-/// One warning for a module whose contract lines nothing checks, placed at the
+/// One error for a module whose contract lines nothing checks, placed at the
 /// first of them. `None` when its header or its project names a discipline,
 /// when `types=hm` says that nothing should read them, and in an installed
 /// package, which is its author's to correct and not its user's.

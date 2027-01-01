@@ -316,10 +316,7 @@ void expect_scan_agrees(const char *bytes, size_t len) {
     return;
   }
   assert(whole_end == byte_end || whole_end == len); // a fault ends the scan where it stands
-  char *raw = malloc(byte_end + 1);
-  assert(raw != NULL);
-  memcpy(raw, bytes, byte_end);
-  raw[byte_end] = '\0';
+  char *raw = http_test_copy_bytes(bytes, byte_end);
   const char *sep = NULL;
   int64_t status = 0;
   int64_t rc = 0;

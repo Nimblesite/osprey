@@ -5,7 +5,7 @@
 //! non-empty `List`, known calls, and eager collection combinators) so nested
 //! expressions never re-walk their children for both passes.
 use super::pipelines::iterator_consumer;
-use super::{Analyzer, BTreeMap, BTreeSet, CallableEnv, Expr, Summary, Value};
+use super::{Analyzer, CallableEnv, Expr, Shared, SharedMap, SharedSet, Summary, Value};
 
 impl Analyzer<'_> {
     pub(super) fn expr_model(
@@ -127,11 +127,7 @@ impl Analyzer<'_> {
             crossed_arms: body_summary.crossed_arms.clone(),
             ..Summary::default()
         };
-        let value = Value::from_callable(super::Callable::Known(Box::new(super::KnownCallable {
-            parameters: names,
-            summary: body_summary,
-            returned: returned.map(Box::new),
-        })));
+        let value = Value::known(names, body_summary, returned);
         (own, self.value_with_raw(expression, env, || Some(value)))
     }
 
@@ -146,8 +142,8 @@ impl Analyzer<'_> {
         let owner = constructor.map(|name| self.construction_owner(expression, name));
         let site = super::expression_site(expression);
         let mut summary = Summary::default();
-        let mut field_names = BTreeSet::new();
-        let mut values = BTreeMap::new();
+        let mut field_names = SharedSet::new();
+        let mut values = SharedMap::new();
         for field in fields {
             let _ = field_names.insert(field.name.clone());
             let (row, value) = self.expr_model(&field.value, scope, env);
@@ -156,7 +152,7 @@ impl Analyzer<'_> {
                 summary.union(self.check_field_row(site, owner, field, value.as_ref()));
             }
             if let Some(value) = value.filter(Value::carries_provenance) {
-                drop(values.insert(field.name.clone(), value));
+                drop(values.insert(field.name.clone(), Shared::new(value)));
             }
         }
         let record = Value {
@@ -274,8 +270,8 @@ impl Analyzer<'_> {
             source_element
         };
         Value {
-            element: element.map(Box::new),
-            field_names: Some(BTreeSet::new()),
+            element: element.map(Shared::new),
+            field_names: Some(SharedSet::new()),
             ..Value::default()
         }
     }

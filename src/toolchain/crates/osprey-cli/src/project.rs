@@ -10,6 +10,7 @@ mod coverage;
 mod dependencies;
 mod enclosing;
 mod foreign;
+mod loading;
 mod owned_suite;
 mod symbols;
 
@@ -128,31 +129,6 @@ impl CompilationInput {
         ))
     }
 
-    /// Load a directory project or a path to its `osprey.toml` manifest.
-    pub(crate) fn load_project(path: &str) -> Result<Self, Vec<ProjectError>> {
-        let selected = Path::new(path);
-        if selected.file_name().and_then(|name| name.to_str()) == Some("osprey.toml")
-            && !selected.is_file()
-        {
-            return Err(vec![ProjectError {
-                message: "manifest does not exist".to_string(),
-                path: Some(selected.to_path_buf()),
-                line: None,
-                column: None,
-            }]);
-        }
-        let root = project_root(selected);
-        let assembled = osprey_project::load_and_assemble(&root)?;
-        let source = aggregate_sources(&assembled);
-        let name = project_name(&root);
-        Ok(Self::assembled(
-            assembled,
-            source,
-            root.display().to_string(),
-            OutputDefault::Project { root, name },
-        ))
-    }
-
     fn assembled(
         assembled: AssembledProject,
         source: String,
@@ -223,7 +199,7 @@ impl CompilationInput {
         project.sources.iter().flat_map(file_warnings).collect()
     }
 
-    /// One warning per module whose contract lines nothing checks
+    /// One error per module whose contract lines nothing checks
     /// ([TYPES-DISCIPLINE-UNREAD]). An example's module answers for itself.
     pub(crate) fn unread_contracts(&self) -> Vec<ProjectError> {
         if self.example_warnings.is_some() {

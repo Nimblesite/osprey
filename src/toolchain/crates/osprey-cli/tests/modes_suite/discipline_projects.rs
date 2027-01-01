@@ -211,15 +211,15 @@ fn unread(at: &str, count: usize, mark: &str) -> String {
         format!("{count} contract lines")
     };
     format!(
-        "{at}: warning: Nothing checks the {lines} in this module, because it names no type discipline. \
+        "{at}: Nothing checks the {lines} in this module, because it names no type discipline. \
          Name one at the top of the file with `{mark} osprey: types=<name>`, or write \
          `{mark} osprey: types=hm` to leave its contracts unchecked.\n"
     )
 }
 
-/// Without a header nothing reads a contract, so the module is told so where
-/// the line stands, whichever word opens it, and still builds and runs as it
-/// did. `--warnings-as-errors` does not count it (#828).
+/// Without a header nothing reads a contract, so the module is refused where
+/// the line stands, whichever word opens it, and nothing of it is built or run
+/// (#828).
 #[test]
 fn a_contract_line_no_checker_reads_is_warned_about() {
     let dir = testkit::scratch_dir("discipline_unread").expect("scratch dir");
@@ -246,16 +246,10 @@ fn a_contract_line_no_checker_reads_is_warned_about() {
             };
             for mode in modes {
                 let (code, stdout, stderr) = osprey(&file, mode);
-                assert_eq!(code, Some(0), "{name} {mode}: {stderr}");
+                assert_eq!(code, Some(1), "{name} {mode}: {stderr}");
                 assert!(stderr.contains(&expected), "{name} {mode}: {stderr}");
                 assert_eq!(stderr.matches("Nothing checks").count(), 1, "{stderr}");
-                assert!(
-                    !stdout.contains("Nothing checks"),
-                    "{name} {mode}: {stdout}"
-                );
-                if *mode == "--run" {
-                    assert!(stdout.starts_with("101"), "{name}: {stdout}");
-                }
+                assert_eq!(stdout, "", "{name} {mode} vouched for the file");
             }
         }
         for prose in [
@@ -280,8 +274,8 @@ fn a_contract_line_no_checker_reads_is_warned_about() {
 }
 
 /// The project check reads every module, and so does a check of one file of it;
-/// each module is told once with its count, a string that holds a contract is no
-/// comment, and neither gate on warnings changes the exit code.
+/// each module is refused once with its count, a string that holds a contract is
+/// no comment, and neither gate on warnings lets it through.
 #[test]
 fn a_project_warns_once_for_each_module_no_checker_reads() {
     let dir = testkit::scratch_dir("discipline_unread_project").expect("scratch dir");
@@ -297,22 +291,22 @@ fn a_project_warns_once_for_each_module_no_checker_reads() {
     let expected = unread("palette.ospml:5:4", 2, "//");
     for checked in [&dir, &palette] {
         let (code, _, stderr) = osprey(checked, "--check");
-        assert_eq!(code, Some(0), "{stderr}");
+        assert_eq!(code, Some(1), "{stderr}");
         assert!(stderr.contains(&expected), "{stderr}");
         assert_eq!(stderr.matches("Nothing checks").count(), 1, "{stderr}");
     }
     let (code, stdout, stderr) = osprey(&dir, "--run");
-    assert_eq!((code, stdout.as_str()), (Some(0), "5\n"), "{stderr}");
+    assert_eq!((code, stdout.as_str()), (Some(1), ""), "{stderr}");
     assert!(stderr.contains(&expected), "{stderr}");
-    for (flag, said) in [("--warnings-as-errors", 1), ("--no-warnings", 0)] {
+    for (flag, said) in [("--warnings-as-errors", 1), ("--no-warnings", 1)] {
         let out = Command::new(env!("CARGO_BIN_EXE_osprey"))
             .arg(&dir)
             .args(["--run", "--quiet", flag])
             .output()
             .expect("run osprey");
         let stderr = String::from_utf8_lossy(&out.stderr);
-        assert_eq!(out.status.code(), Some(0), "{flag}: {stderr}");
-        assert_eq!(out.stdout, b"5\n", "{flag}");
+        assert_eq!(out.status.code(), Some(1), "{flag}: {stderr}");
+        assert_eq!(out.stdout, b"", "{flag}");
         assert_eq!(
             stderr.matches("Nothing checks").count(),
             said,
@@ -351,7 +345,7 @@ fn an_installed_package_s_unread_contract_is_not_its_user_s_warning() {
     assert!(!stderr.contains("Nothing checks"), "{stderr}");
     std::fs::write(&main, format!("{entry} // @ensures nothing\n")).expect("write entry");
     let (code, stdout, stderr) = osprey(&dir, "--run");
-    assert_eq!((code, stdout.as_str()), (Some(0), "5\n"), "{stderr}");
+    assert_eq!((code, stdout.as_str()), (Some(1), ""), "{stderr}");
     assert!(
         stderr.contains(&unread("main.ospml:5:37", 1, "//")),
         "{stderr}"

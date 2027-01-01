@@ -238,6 +238,9 @@ fn replacements(
 /// The type that `result` gives the variable of `origin`, unless it has one or
 /// `result` says nothing of it.
 fn replacement(origin: &Origin, result: &Bindings) -> Option<Type> {
+    if result.contains_key(&origin.var) {
+        return None;
+    }
     let ty = crate::env::subst_vars(&origin.ty, result);
-    (!result.contains_key(&origin.var) && ty != origin.ty).then_some(ty)
+    (ty != origin.ty).then_some(ty)
 }

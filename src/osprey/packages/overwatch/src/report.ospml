@@ -100,56 +100,60 @@ module Report
 
     // --- JSON ---
 
+    jStr (k, v) = JsonMember k (JsonString v)
+    jInt (k, v) = JsonMember k (JsonInt v)
+    jTexts items = JsonArray (mapList (items, \s => JsonString s))
+
     (** `report` as JSON text. *)
     export renderJson report = jsonEncode (reportToJson report) ?: "{}"
 
     (** `report` as JSON. *)
     export reportToJson (report : Types::ScanReport) =
         JsonObject [
-        JsonMember "root" (JsonString report.root),
+        jStr ("root", report.root),
         JsonMember "stats" (statsToJson report.stats),
         JsonMember "judge" (judgeToJson report),
-        JsonMember "standings" (JsonObject (mapList (Types::standings (), \s => JsonMember (Types::standingLabel s) (JsonInt (Types::countAt (report.ledger, s)))))),
-        JsonMember "turnedKnobs" (JsonArray (mapList (Knobs::away report.knobs, \k => JsonString k))),
-        JsonMember "skipped" (JsonArray (mapList (report.skipped, \s => JsonObject [JsonMember "path" (JsonString s.path), JsonMember "reason" (JsonString s.reason)]))),
+        JsonMember "standings" (JsonObject (mapList (Types::standings (), \s => jInt (Types::standingLabel s, Types::countAt (report.ledger, s))))),
+        JsonMember "turnedKnobs" (jTexts (Knobs::away report.knobs)),
+        JsonMember "skipped" (JsonArray (mapList (report.skipped, \s => JsonObject [jStr ("path", s.path), jStr ("reason", s.reason)]))),
         JsonMember "findings" (JsonArray (mapList (report.findings, findingToJson))),
         JsonMember "undecided" (JsonArray (mapList (report.undecided, findingToJson)))
         ]
 
     judgeToJson (report : Types::ScanReport) =
         JsonObject [
-        JsonMember "provider" (JsonString report.judge),
-        JsonMember "fresh" (JsonInt report.judgeCalls.fresh),
-        JsonMember "cached" (JsonInt report.judgeCalls.cached),
-        JsonMember "failed" (JsonInt report.judgeCalls.failed),
-        JsonMember "tokensIn" (JsonInt report.judgeCalls.tokensIn),
-        JsonMember "tokensOut" (JsonInt report.judgeCalls.tokensOut),
-        JsonMember "lastError" (JsonString report.judgeCalls.lastError)
+        jStr ("provider", report.judge),
+        jInt ("fresh", report.judgeCalls.fresh),
+        jInt ("cached", report.judgeCalls.cached),
+        jInt ("failed", report.judgeCalls.failed),
+        jInt ("tokensIn", report.judgeCalls.tokensIn),
+        jInt ("tokensOut", report.judgeCalls.tokensOut),
+        jStr ("lastError", report.judgeCalls.lastError)
         ]
 
     (** The counts of one pass as JSON. *)
     export statsToJson (s : Types::IndexStats) =
         JsonObject [
-        JsonMember "filesScanned" (JsonInt s.filesScanned),
-        JsonMember "filesReparsed" (JsonInt s.filesReparsed),
-        JsonMember "filesSkipped" (JsonInt s.filesSkipped),
-        JsonMember "codeUnits" (JsonInt s.codeUnits),
-        JsonMember "testUnits" (JsonInt s.testUnits),
-        JsonMember "suppressed" (JsonInt s.suppressed),
-        JsonMember "added" (JsonInt s.added),
-        JsonMember "updated" (JsonInt s.updated),
-        JsonMember "evicted" (JsonInt s.evicted),
-        JsonMember "unchanged" (JsonInt s.unchanged)
+        jInt ("filesScanned", s.filesScanned),
+        jInt ("filesReparsed", s.filesReparsed),
+        jInt ("filesSkipped", s.filesSkipped),
+        jInt ("codeUnits", s.codeUnits),
+        jInt ("testUnits", s.testUnits),
+        jInt ("suppressed", s.suppressed),
+        jInt ("added", s.added),
+        jInt ("updated", s.updated),
+        jInt ("evicted", s.evicted),
+        jInt ("unchanged", s.unchanged)
         ]
 
     (** One finding as JSON. *)
     export findingToJson (f : Types::Finding) =
         JsonObject [
-        JsonMember "severity" (JsonString (Types::severityLabel f.severity)),
-        JsonMember "rule" (JsonString (Types::ruleLabel f.rule)),
+        jStr ("severity", Types::severityLabel f.severity),
+        jStr ("rule", Types::ruleLabel f.rule),
         JsonMember "code" (unitToJson f.code),
         JsonMember "texts" (JsonArray (mapList (f.texts, textToJson))),
-        JsonMember "hypothesis" (JsonString f.hypothesis),
+        jStr ("hypothesis", f.hypothesis),
         JsonMember "verdict" (verdictToJson f.verdict),
         JsonMember "neighbors" (JsonArray (mapList (f.neighbors, neighborToJson)))
         ]
@@ -157,54 +161,42 @@ module Report
     (** Where a function is, as JSON. *)
     export unitToJson (u : Types::CodeUnit) =
         JsonObject [
-        JsonMember "id" (JsonString u.id),
-        JsonMember "path" (JsonString u.path),
-        JsonMember "symbol" (JsonString u.symbol),
-        JsonMember "language" (JsonString u.language),
-        JsonMember "startLine" (JsonInt u.startLine),
-        JsonMember "endLine" (JsonInt u.endLine),
-        JsonMember "contentHash" (JsonString u.contentHash)
+        jStr ("id", u.id),
+        jStr ("path", u.path),
+        jStr ("symbol", u.symbol),
+        jStr ("language", u.language),
+        jInt ("startLine", u.startLine),
+        jInt ("endLine", u.endLine),
+        jStr ("contentHash", u.contentHash)
         ]
 
-    textToJson (d : Types::Decision) =
-        JsonObject [
-        JsonMember "value" (JsonString d.value),
-        JsonMember "line" (JsonInt d.line)
-        ]
+    textToJson (d : Types::Decision) = JsonObject [jStr ("value", d.value), jInt ("line", d.line)]
 
     (** A test beside a function, as JSON. *)
     export neighborToJson (n : Types::Neighbor) =
         JsonObject [
-        JsonMember "testId" (JsonString n.testId),
-        JsonMember "testPath" (JsonString n.testPath),
-        JsonMember "testSymbol" (JsonString n.testSymbol),
-        JsonMember "testStartLine" (JsonInt n.testStartLine),
-        JsonMember "testEndLine" (JsonInt n.testEndLine),
-        JsonMember "sharedInputs" (JsonArray (mapList (n.sharedInputs, \s => JsonString s)))
+        jStr ("testId", n.testId),
+        jStr ("testPath", n.testPath),
+        jStr ("testSymbol", n.testSymbol),
+        jInt ("testStartLine", n.testStartLine),
+        jInt ("testEndLine", n.testEndLine),
+        JsonMember "sharedInputs" (jTexts n.sharedInputs)
         ]
 
     (** A verdict as JSON. *)
     export verdictToJson v = match v
         Types::Overfitted d => JsonObject [
-        JsonMember "kind" (JsonString "overfitted"),
-        JsonMember "reason" (JsonString d.reason),
+        jStr ("kind", "overfitted"),
+        jStr ("reason", d.reason),
         JsonMember "confidence" (JsonFloat d.confidence),
-        JsonMember "permutations" (JsonArray (mapList (d.permutations, \s => JsonString s)))
+        JsonMember "permutations" (jTexts d.permutations)
         ]
-        Types::Legitimate d => JsonObject [
-        JsonMember "kind" (JsonString "legitimate"),
-        JsonMember "reason" (JsonString d.reason),
-        JsonMember "test" (JsonInt d.test)
-        ]
+        Types::Legitimate d => JsonObject [jStr ("kind", "legitimate"), jStr ("reason", d.reason), jInt ("test", d.test)]
         Types::Uncertain reason => reasoned ("uncertain", reason)
         Types::Untested reason => reasoned ("untested", reason)
         Types::Unjudged => reasoned ("unjudged", "")
 
-    reasoned (kind, reason) =
-        JsonObject [
-        JsonMember "kind" (JsonString kind),
-        JsonMember "reason" (JsonString reason)
-        ]
+    reasoned (kind, reason) = JsonObject [jStr ("kind", kind), jStr ("reason", reason)]
 
     (** The verdict that `verdictToJson` wrote. *)
     export verdictFromJson node =

@@ -1,5 +1,6 @@
 //! Source identities and lexical scope owned exclusively by the Python frontend.
 use super::keywords::Callee;
+pub(super) use crate::nodes::children;
 use crate::{BindingKind, BindingRange, SyntaxError};
 use osprey_ast::{Expr, Parameter, Position, Stmt, TypeExpr};
 use std::collections::{BTreeMap, BTreeSet};
@@ -42,13 +43,6 @@ impl Scope {
             ..Self::default()
         }
     }
-}
-
-pub(super) fn children(node: Node<'_>) -> Vec<Node<'_>> {
-    let mut cursor = node.walk();
-    node.named_children(&mut cursor)
-        .filter(|child| child.kind() != "comment")
-        .collect()
 }
 
 pub(super) fn position(node: Node<'_>) -> Position {

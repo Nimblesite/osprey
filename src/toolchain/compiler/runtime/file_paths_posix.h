@@ -34,26 +34,24 @@ char *osprey_path_kind(const char *path) {
   return path_word(OP_PATH_KIND, path, failure != 0 ? "missing" : path_kind_word(info.st_mode));
 }
 
-int64_t osprey_file_mode(const char *path) {
+static bool stat_path(const char *op, const char *path, struct stat *info) {
   osp_io_error_clear();
-  struct stat info;
-  int failure = path_lstat(path, &info);
+  int failure = path_lstat(path, info);
   if (failure != 0) {
-    osp_io_error_set(OP_FILE_MODE, path, failure);
-    return -1;
+    osp_io_error_set(op, path, failure);
+    return false;
   }
-  return (int64_t)(info.st_mode & 07777);
+  return true;
+}
+
+int64_t osprey_file_mode(const char *path) {
+  struct stat info;
+  return stat_path(OP_FILE_MODE, path, &info) ? (int64_t)(info.st_mode & 07777) : -1;
 }
 
 int64_t osprey_link_count(const char *path) {
-  osp_io_error_clear();
   struct stat info;
-  int failure = path_lstat(path, &info);
-  if (failure != 0) {
-    osp_io_error_set(OP_LINK_COUNT, path, failure);
-    return -1;
-  }
-  return (int64_t)info.st_nlink;
+  return stat_path(OP_LINK_COUNT, path, &info) ? (int64_t)info.st_nlink : -1;
 }
 
 int64_t osprey_remove_file(const char *path) {

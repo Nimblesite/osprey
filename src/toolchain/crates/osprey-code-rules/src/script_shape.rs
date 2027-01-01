@@ -49,15 +49,7 @@ pub(super) fn all<'v>(shapes: &Shapes, nodes: impl IntoIterator<Item = &'v Value
 }
 
 fn binary(operator: &str, sides: [Shape; 2]) -> Shape {
-    match operator {
-        "-" => {
-            let [a, b] = sides;
-            Shape::gap(a, b)
-        }
-        "==" | "===" | "!=" | "!==" | "<" | "<=" | ">" | ">=" => Shape::compared(sides.into()),
-        "&&" => Shape::all(sides),
-        _ => Shape::all(sides).mixed(),
-    }
+    Shape::binary(operator, sides)
 }
 
 fn call(shapes: &Shapes, node: &Value) -> Shape {

@@ -40,9 +40,7 @@ sharedTurnThroughControl resuming =
         handle ControlAsk
             value =>
                 observed = perform ValueAsk.value ()
-                match resuming
-                    true => resume (wrapAdd observed 1)
-                    false => wrapAdd observed 6
+                if resuming => resume (wrapAdd observed 1) else wrapAdd observed 6
         handle ValueAsk
             value =>
                 total := wrapAdd total 2
@@ -103,10 +101,7 @@ bracket = handler ControlAsk
 
 (** Resume only when open; a closed gate abandons the remainder. *)
 gate open = handler ControlAsk
-    value =>
-        match open
-            true => resume 5
-            false => "closed"
+    value => if open => resume 5 else "closed"
     return n => "open ${n}"
 
 (** The return clause may itself produce a Result. *)
@@ -164,15 +159,17 @@ effect ErasedBoxAsk
 effect ErasedBoxResultAsk
     control value : Unit => Result<List<any>, string>
 
+unwrapText (result, show) = match result
+    Success value => show value
+    Error message => message
+
 resumeBoxValues () = [ResumeBox(held = "boxed")]
 resumeBoxText : List<any> -> string
 resumeBoxText values = match values
     [{ held, .. }] => toString held
     _ => "other"
 resumeBoxWork () = resumeBoxText (perform ErasedBoxAsk.value ())
-resumeResultBoxWork () = match perform ErasedBoxResultAsk.value ()
-    Success value => resumeBoxText value
-    Error message => message
+resumeResultBoxWork () = unwrapText (perform ErasedBoxResultAsk.value (), resumeBoxText)
 
 plainBoxResume = handler ErasedBoxAsk
     value => resume (resumeBoxValues ())
@@ -193,9 +190,7 @@ nestedResumeText values = match values
     [items] => resumeBoxText items
     _ => "other"
 nestedResumeWork () = nestedResumeText (perform NestedBoxAsk.value ())
-nestedResultResumeWork () = match perform NestedBoxResultAsk.value ()
-    Success value => nestedResumeText value
-    Error message => message
+nestedResultResumeWork () = unwrapText (perform NestedBoxResultAsk.value (), nestedResumeText)
 
 plainNestedResume = handler NestedBoxAsk
     value => resume (nestedResumeValues ())
@@ -223,9 +218,7 @@ denialResult (accepted, kind) =
     handle ControlAsk
         value => Error(message = Denial(kind = kind))
         return n => Success(value = n)
-    match accepted
-        true => 5
-        false => perform ControlAsk.value ()
+    if accepted => 5 else perform ControlAsk.value ()
 
 denialAnswer (accepted, kind) = match denialResult (accepted, kind)
     Success value => toString value

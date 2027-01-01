@@ -3,7 +3,7 @@
 // site chrome present, the logo image resolving, and Osprey code highlighted.
 const fs = require("node:fs");
 const path = require("node:path");
-const { test, expect, SITE, builtPages, PAGES, VIEWPORTS, collectProblems, waitForSiteRequests, paintedColours, expectRedirect } = require("./helpers");
+const { test, expect, SITE, builtPages, PAGES, VIEWPORTS, collectProblems, waitForSiteRequests, paintedColours, expectRedirect, openDesktopSection } = require("./helpers");
 
 const OSPREY_CODE = /<code([^>]*)class="language-(?:osprey(?:-ml)?|ospml|osp)"[^>]*>([\s\S]*?)<\/code>/g;
 const COMMENT_TOKEN = /<span class="token comment">[\s\S]*?<\/span>/g;
@@ -401,9 +401,7 @@ test("every published docs page is reachable from documentation home", async ({ 
 });
 
 test("reactive signals is in the Language section and its ML example is highlighted", async ({ page }) => {
-  await page.setViewportSize({ width: 1440, height: 900 });
-  await page.goto("/docs/reactive-signals/");
-  const section = page.locator(".docs-nav-desktop .docs-nav-section", { hasText: "Language" });
+  const section = await openDesktopSection(page, "/docs/reactive-signals/", "Language");
   await expect(section.getByRole("link", { name: "Reactive signals", exact: true })).toHaveClass(/active/);
   const code = page.locator('pre[data-flavor="ml"] code').filter({ hasText: "signalSnapshot label" });
   await expect(code).toHaveCount(1);
@@ -413,9 +411,7 @@ test("reactive signals is in the Language section and its ML example is highligh
 
 test("resumptions guide is in Language nav, renders diagram, omits deferred multishot, and runs all examples", async ({ page }, testInfo) => {
   const { executeExample } = require("./helpers");
-  await page.setViewportSize({ width: 1440, height: 900 });
-  await page.goto("/docs/resumptions/");
-  const section = page.locator(".docs-nav-desktop .docs-nav-section", { hasText: "Language" });
+  const section = await openDesktopSection(page, "/docs/resumptions/", "Language");
   await expect(section.getByRole("link", { name: "Resumptions", exact: true })).toHaveClass(/active/);
   await expect(page.locator("figure.diagram svg")).toHaveCount(1);
   const mlCode = page.locator('pre[data-flavor="ml"] code').filter({ hasText: "chargeOrder orderId" });
@@ -440,9 +436,7 @@ test("resumptions guide is in Language nav, renders diagram, omits deferred mult
 
 test("error handling guide is plain English (no algebraic-effects jargon), in Language nav, and runs its pipeline examples", async ({ page }, testInfo) => {
   const { executeExample } = require("./helpers");
-  await page.setViewportSize({ width: 1440, height: 900 });
-  await page.goto("/docs/error-handling/");
-  const section = page.locator(".docs-nav-desktop .docs-nav-section", { hasText: "Language" });
+  const section = await openDesktopSection(page, "/docs/error-handling/", "Language");
   await expect(section.getByRole("link", { name: "Error handling", exact: true })).toHaveClass(/active/);
   const text = (await page.locator("article").innerText()).toLowerCase();
   expect(text).not.toContain("algebraic effect");
@@ -593,7 +587,7 @@ test("For AI page maps the platform and lists only real compiler commands", asyn
   expect(headings.slice(0, 2)).toEqual(["Directives", "The platform"]);
   for (const heading of ["Install", "Commands", "Projects", "Arithmetic policy", "Python flavor: rejected constructs", "Index", "Report failures"]) expect(headings).toContain(heading);
   expect(await prose.locator("h2#directives + ol > li").count()).toBeGreaterThanOrEqual(10);
-  for (const repo of ["osprey", "osprey-native", "osprey-packages", "perception"]) {
+  for (const repo of ["osprey", "osprey-native", "osprey-packages", "perception", "vigil"]) {
     await expect(prose.locator(`a[href="https://github.com/Nimblesite/${repo}"]`), repo).toHaveCount(1);
   }
   for (const phrase of ["Vigil", "Osprey Native", "Osprey Packages", "Perception", "depend on the compiler"]) await expect(prose).toContainText(phrase);

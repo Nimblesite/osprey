@@ -12,13 +12,11 @@ forever : int -> string
 forever n = forever (wrapAdd (n, 1))
 say m = perform Trail.note m
 
-caught r = match r
-    Success value => "ok ${value}"
-    Error _ => "fault"
+labelResult (r, prefix, fallback) = match r
+    Success value => "${prefix} ${value}"
+    Error _ => fallback
 
-ended r = match r
-    Success value => "in time ${value}"
-    Error _ => "late"
+caught r = labelResult (r, "ok", "fault")
 
 body (before, after) =
     tried = try
@@ -74,7 +72,7 @@ timed work =
     handle Trail
         note m =>
             trail := "${trail}${m};"
-    answer = ended (await (spawn (deadline: 200) (work ())))
+    answer = labelResult (await (spawn (deadline: 200) (work ())), "in time", "late")
     "${answer}|${trail}"
 
 checkLate () =

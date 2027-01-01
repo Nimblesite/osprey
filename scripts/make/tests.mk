@@ -39,10 +39,10 @@ RUST_SHARD_ARGS_rest := --lib --bins $(addprefix --test ,$(filter-out $(RUST_SHA
 # matches no test would pass, so the run must report one `ok` for each name.
 RUST_DOWNSTREAM_LOG = $(LOG_DIR)/rust-downstream.log
 _test_rust_downstream:
-	@echo "==> [rust] the split repositories' tests..."
+	@echo "==> [rust] the split repositories' tests..."; bash scripts/ci/canary-breaker.sh perception || true
 	@$(MKDIR) $(LOG_DIR)
-	set -o pipefail && cargo test --manifest-path src/toolchain/Cargo.toml --release -p osprey-cli --bins --test cli_e2e --test project_e2e -- $(RUST_DOWNSTREAM_TESTS) 2>&1 | tee $(RUST_DOWNSTREAM_LOG)
-	@ran=$$(grep -cE '^test .* \.\.\. ok$$' $(RUST_DOWNSTREAM_LOG)); [ "$$ran" -eq $(words $(RUST_DOWNSTREAM_TESTS)) ] || { echo "downstream: $$ran of $(words $(RUST_DOWNSTREAM_TESTS)) tests ran and passed" >&2; exit 1; }
+	set -o pipefail && cargo test --manifest-path src/toolchain/Cargo.toml --release -p osprey-cli --bins --test cli_e2e --test project_e2e -- $(RUST_DOWNSTREAM_RUN) 2>&1 | tee $(RUST_DOWNSTREAM_LOG)
+	@ran=$$(grep -cE '^test .* \.\.\. ok$$' $(RUST_DOWNSTREAM_LOG)); [ "$$ran" -eq $(words $(RUST_DOWNSTREAM_RUN)) ] || { echo "downstream: $$ran of $(words $(RUST_DOWNSTREAM_RUN)) tests ran and passed" >&2; exit 1; }
 _checkout_registry_inventory:
 	bash scripts/ci/downstream.sh --checkout-only osprey-packages
 
@@ -625,17 +625,6 @@ _lint: $(EXT_NODE_DEPS)
 	cargo fmt --manifest-path src/toolchain/Cargo.toml --all --check
 	cargo clippy --manifest-path src/toolchain/Cargo.toml --workspace --all-targets -- -D warnings
 	cd $(EXT_DIR) && npm run lint
-
-# _deslop: Code-duplication gate. Fails the build when measured
-# duplication comes nearer than 0.1 points to the ceiling in .deslop.toml, which counts every file (exit 3) [DESLOP-HEADROOM].
-# The installer pins the scanner for both local and hosted CI.
-
-DESLOP_BIN_DIR := $(CURDIR)/target/ci-tools
-DESLOP_LIMIT = $(shell awk -F= '/^max_duplication_percent *=/ { printf "%.2f", $$2 - 0.1 }' .deslop.toml)
-_deslop:
-	@echo "==> Duplication gate (deslop)..."
-	bash scripts/ci/install-deslop.sh "$(DESLOP_BIN_DIR)"
-	"$(DESLOP_BIN_DIR)/deslop" . --nohtml --nojson --fail-over $(DESLOP_LIMIT) --output $(CURDIR)/target/deslop-report --log-to-console --log-level error --no-color
 
 # [OVERWATCH-CI-GATE] Broken, so CI runs none of this ([#958](https://github.com/Nimblesite/osprey/issues/958)).
 # _overwatch builds Overwatch the way its gate uses it and runs its own tests: the scanner, the

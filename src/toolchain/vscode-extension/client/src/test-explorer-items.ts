@@ -159,6 +159,9 @@ function applyDiscovery(
   );
 }
 
+/** Maximum time a single `--list-tests` discovery invocation may run (#1034). */
+const LIST_TESTS_TIMEOUT_MS = 30_000;
+
 /**
  * (Re-)discover one test file: create/refresh its file-level item and replace
  * its children from `--list-tests` ([TESTING-LIST]). A parse failure surfaces
@@ -170,9 +173,10 @@ export async function refreshTestFile(
   uri: vscode.Uri,
   compiler: string,
   token?: vscode.CancellationToken,
+  timeoutMs: number = LIST_TESTS_TIMEOUT_MS,
 ): Promise<vscode.TestItem> {
   const item = getOrCreateFileItem(controller, uri);
-  applyDiscovery(controller, item, uri, await listCases(uri, compiler, token));
+  applyDiscovery(controller, item, uri, await listCases(uri, compiler, token, timeoutMs));
   return item;
 }
 
@@ -180,6 +184,7 @@ async function listCases(
   uri: vscode.Uri,
   compiler: string,
   token?: vscode.CancellationToken,
+  timeoutMs: number = LIST_TESTS_TIMEOUT_MS,
 ): Promise<TestListParse> {
   const result = await runCompiler(
     compiler,
@@ -187,6 +192,7 @@ async function listCases(
     path.dirname(uri.fsPath),
     process.env,
     token,
+    timeoutMs,
   );
   return discoveryOutcome(result);
 }
@@ -198,17 +204,15 @@ async function listCases(
  * shows a failed listing as its error, and leaves once it lists no case.
  */
 async function refreshProjectSuite(
-  controller: vscode.TestController,
-  uri: vscode.Uri,
-  compiler: string,
-  token?: vscode.CancellationToken,
+  controller: vscode.TestController, uri: vscode.Uri, compiler: string,
+  token?: vscode.CancellationToken, timeoutMs: number = LIST_TESTS_TIMEOUT_MS,
 ): Promise<vscode.TestItem | undefined> {
-  const listed = await listCases(uri, compiler, token);
+  const listed = await listCases(uri, compiler, token, timeoutMs);
   const outcome: TestListParse = listed.ok
     ? { ok: true, tests: listed.tests.filter((test) => !isTestFile(caseSource(uri, test))) }
     : listed;
   const known = fileItems(controller.items).some((item) => item.id === fileTestId(uri.toString()));
-  if (outcome.ok ? outcome.tests.length === 0 : !known) {
+  if (outcome.ok ? outcome.tests.length === 0 : !known && !outcome.timedOut) {
     removeTestFile(controller, uri);
     return undefined;
   }
@@ -234,10 +238,11 @@ export function refreshSuite(
   uri: vscode.Uri,
   compiler: string,
   token?: vscode.CancellationToken,
+  timeoutMs: number = LIST_TESTS_TIMEOUT_MS,
 ): Promise<vscode.TestItem | undefined> {
   return isProjectSuite(uri)
-    ? refreshProjectSuite(controller, uri, compiler, token)
-    : refreshTestFile(controller, uri, compiler, token);
+    ? refreshProjectSuite(controller, uri, compiler, token, timeoutMs)
+    : refreshTestFile(controller, uri, compiler, token, timeoutMs);
 }
 
 /**
@@ -297,15 +302,15 @@ export function fileItems(items: vscode.TestItemCollection): vscode.TestItem[] {
   return found;
 }
 
-/** Build output holds copies of the suites; they never belong in the tree. */
-const BUILD_OUTPUT_GLOB = "**/{target,node_modules}/**";
+/** Build output and hidden folders hold copies of suites that never belong in the tree (#1034). */
+const BUILD_OUTPUT_GLOB = "**/{target,node_modules,.*}/**";
 
-/** Whether `uri` lies under a build-output directory of its workspace. */
+/** Whether `uri` lies under build output or a hidden directory of its workspace. */
 export function isBuildOutput(uri: vscode.Uri): boolean {
   return vscode.workspace
     .asRelativePath(uri, false)
     .split(/[\\/]+/)
-    .some((part) => part === "target" || part === "node_modules");
+    .some((part) => part === "target" || part === "node_modules" || (part.startsWith(".") && part.length > 1));
 }
 
 /** Whether `uri` is a source owned by an enclosing project suite ([TESTING-PROJECT-SUITE], #680). */

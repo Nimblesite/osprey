@@ -75,3 +75,107 @@ fn every_signed_number_is_exact_or_refused_at_its_digits() {
     }
     assert_eq!(checked, 43 * 2 * FORMS.len());
 }
+
+/// Every form an arm's body can end in, where a `-` could go on with it. None holds the integer 1.
+const BODIES: [&str; 53] = [
+    "5",
+    "2.5",
+    "true",
+    "\"a\"",
+    "\"a${b}\"",
+    "y",
+    "-5",
+    "!y",
+    "(y)",
+    "p.x",
+    "xs[0]",
+    "[2, 3]",
+    "[]",
+    "f(2)",
+    "mk<int>()",
+    "None",
+    "Some(2)",
+    "P { x: 2 }",
+    "{ let a = 2\n a }",
+    "a + b",
+    "a - b * 2",
+    "a == b",
+    "a ?: b",
+    "a ? 2 : 3",
+    "a |> g",
+    "|x| => x",
+    "fn(x) => x",
+    "if a { 2 } else { 3 }",
+    "match a { 2 => 3 _ => y }",
+    "try a + b",
+    "perform E.g()",
+    "yield 2",
+    "spawn 2",
+    "await(2)",
+    "recv(c)",
+    "send(c, 2)",
+    "resume(2)",
+    "try { 2 } finally { 3 }",
+    "r { a } ? a : 2",
+    "a < b",
+    "a<b",
+    "a || b",
+    "a && b",
+    "a / 2",
+    "a % 2",
+    "{ a: 2 }",
+    "r { a: 2 }",
+    "m::v",
+    "f (2)",
+    "5 - -2",
+    "5 + -2",
+    "5 - +2",
+    "select { _ => 2 }",
+];
+
+/// The tree without its blanks, so that a number is one piece of text.
+fn default_tree(source: &str) -> String {
+    let parsed = parse_program_with_flavor(source, Flavor::Default);
+    assert_eq!(messages(&parsed), [""; 0], "{source}");
+    let tree = osprey_ast::canonical::without_positions(&parsed.program);
+    tree.split_whitespace().collect()
+}
+
+fn a_sign_changes_the_number_alone(body: &str, gap: &str, more: &str) {
+    let arm = |one: &str| {
+        default_tree(&format!(
+            "fn f(n) = match n {{ 0 => {body}{gap}{one}{more} => 7 _ => 9 }}\n"
+        ))
+    };
+    let unsigned = arm("1");
+    let negative = unsigned.replace("Integer(1,", "Integer(-1,");
+    assert_ne!(negative, unsigned, "{body}");
+    for (one, expected) in [("+1", &unsigned), ("-1", &negative), ("- 1", &negative)] {
+        assert_eq!(&arm(one), expected, "{body}{gap:?}{one}{more}");
+    }
+}
+
+/// The same match with an unsigned 1 is what the signed one has to mean: no `+` is lost to the body above it, and
+/// a `-` changes that one number.
+#[test]
+fn a_signed_arm_follows_every_kind_of_body_in_default() {
+    for body in BODIES {
+        for gap in [" ", "\n    ", " // why\n", "\r\n\r\n\t"] {
+            for more in ["", " | 4", " | -4"] {
+                a_sign_changes_the_number_alone(body, gap, more);
+            }
+        }
+    }
+}
+
+/// `yield 1` yields that number, so a bare `yield` has no unsigned twin to compare with.
+#[test]
+fn a_signed_arm_follows_a_bare_yield() {
+    for sign in ["-", "- "] {
+        let tree = default_tree(&format!(
+            "fn f(n) = match n {{ 0 => yield {sign}1 => 7 _ => 9 }}\n"
+        ));
+        assert!(tree.contains("Integer(-1,"), "{tree}");
+        assert_eq!(tree.matches("pattern:").count(), 3, "{tree}");
+    }
+}

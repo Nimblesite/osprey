@@ -61,9 +61,15 @@ impl CallableEnv {
         // belongs to the enclosing level, so none survives the boundary.
         env.resume_result = None;
         env.values.shift_levels(1);
-        for value in env.channel_payloads.values_mut() {
-            shift_value_levels(value, 1, 0);
-        }
+        env.channel_payloads.update_values_if(
+            |value| super::provenance::has_open_parameter(value, 0),
+            |value| {
+                value.update_if(
+                    |v| super::provenance::has_open_parameter(v, 0),
+                    |v| shift_value_levels(v, 1, 0),
+                );
+            },
+        );
         env.bind_parameters(parameters);
         env
     }

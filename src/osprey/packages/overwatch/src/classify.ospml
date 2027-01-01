@@ -5,47 +5,33 @@ namespace overwatch
 
 (** Tells languages, tests and ignored files by their paths. *)
 module Classify
+    type LangRule =
+        lang : string
+        exts : List<string>
+
+    LANGUAGE_RULES = [
+        LangRule(lang = "osprey", exts = [".osp", ".ospml"]),
+        LangRule(lang = "rust", exts = [".rs"]),
+        LangRule(lang = "dart", exts = [".dart"]),
+        LangRule(lang = "typescript", exts = [".ts", ".tsx"]),
+        LangRule(lang = "javascript", exts = [".js", ".jsx", ".mjs", ".cjs"]),
+        LangRule(lang = "python", exts = [".py"]),
+        LangRule(lang = "go", exts = [".go"]),
+        LangRule(lang = "c", exts = [".c", ".h"]),
+        LangRule(lang = "cpp", exts = [".cpp", ".cc", ".cxx", ".hpp"]),
+        LangRule(lang = "csharp", exts = [".cs"]),
+        LangRule(lang = "fsharp", exts = [".fs", ".fsx"]),
+        LangRule(lang = "php", exts = [".php"]),
+        LangRule(lang = "java", exts = [".java"]),
+        LangRule(lang = "swift", exts = [".swift"]),
+        LangRule(lang = "kotlin", exts = [".kt", ".kts"])
+    ]
+
     (** The language of a file by its ending, or `""` for one Overwatch does not
         read. *)
     export detectLanguage path =
         low = toLowerCase path
-        match endsWith (low, ".osp") || endsWith (low, ".ospml")
-            true => "osprey"
-            false => detectNonOsprey low
-
-    detectNonOsprey low = match endsWith (low, ".rs")
-        true => "rust"
-        false => match endsWith (low, ".dart")
-            true => "dart"
-            false => match endsWith (low, ".ts") || endsWith (low, ".tsx")
-                true => "typescript"
-                false => match endsWith (low, ".js") || endsWith (low, ".jsx") || endsWith (low, ".mjs") || endsWith (low, ".cjs")
-                    true => "javascript"
-                    false => match endsWith (low, ".py")
-                        true => "python"
-                        false => detectSystemsAndJvm low
-
-    detectSystemsAndJvm low = match endsWith (low, ".go")
-        true => "go"
-        false => match endsWith (low, ".c") || endsWith (low, ".h")
-            true => "c"
-            false => match endsWith (low, ".cpp") || endsWith (low, ".cc") || endsWith (low, ".cxx") || endsWith (low, ".hpp")
-                true => "cpp"
-                false => match endsWith (low, ".cs")
-                    true => "csharp"
-                    false => match endsWith (low, ".fs") || endsWith (low, ".fsx")
-                        true => "fsharp"
-                        false => match endsWith (low, ".php")
-                            true => "php"
-                            false => detectJvmAndApple low
-
-    detectJvmAndApple low = match endsWith (low, ".java")
-        true => "java"
-        false => match endsWith (low, ".swift")
-            true => "swift"
-            false => match endsWith (low, ".kt") || endsWith (low, ".kts")
-                true => "kotlin"
-                false => ""
+        foldList (LANGUAGE_RULES, "", \(found, rule) => if found == "" && endsWithAny (low, rule.exts) => rule.lang else found)
 
     (** `raw` with `/` between folders, one at a time, and no `./` in front. *)
     export cleanPath raw =
@@ -53,24 +39,18 @@ module Classify
         collapsed = collapseSlashes slashed
         stripDotSlash collapsed
 
-    collapseSlashes p = match contains (p, "//")
-        true => collapseSlashes (replace (p, "//", "/") ?: p)
-        false => p
+    collapseSlashes p = if contains (p, "//") => collapseSlashes (replace (p, "//", "/") ?: p) else p
 
-    stripDotSlash p = match startsWith (p, "./")
-        true => stripDotSlash (drop (p, 2))
-        false => p
+    stripDotSlash p = if startsWith (p, "./") => stripDotSlash (drop (p, 2)) else p
 
     (** True when the path `text` fits `pattern`, in which `*` and `**` stand for
         any characters. *)
     export matchGlob (text, pattern) =
         norm = cleanPath text
         pat = normalizeGlob pattern
-        match isEmpty pat || pat == "*"
-            true => true
-            false => match startsWith (pattern, "**/")
-                true => matchGlobSimple (norm, pat) || matchGlobSimple (norm, drop (pat, 2))
-                false => matchGlobSimple (norm, pat)
+        if isEmpty pat || pat == "*" => true
+        else if startsWith (pattern, "**/") => matchGlobSimple (norm, pat) || matchGlobSimple (norm, drop (pat, 2))
+        else matchGlobSimple (norm, pat)
 
     matchGlobSimple (norm, pat) =
         matchParts (norm, split (pat, "*") ?: [pat], 0, !startsWith (pat, "*"), !endsWith (pat, "*"))
@@ -85,25 +65,18 @@ module Classify
         [only] => matchSingle (text, only, pos, anchorStart, anchorEnd)
         [head, ...tail] => matchHead (text, head, tail, pos, anchorStart, anchorEnd)
 
-    matchSingle (text, part, pos, anchorStart, anchorEnd) = match isEmpty part
-        true => true
-        false => match anchorStart && anchorEnd
-            true => text == part
-            false => match anchorStart
-                true => startsWith (text, part)
-                false => match anchorEnd
-                    true => endsWith (drop (text, pos), part)
-                    false => contains (drop (text, pos), part)
+    matchSingle (text, part, pos, anchorStart, anchorEnd) =
+        if isEmpty part => true
+        else if anchorStart && anchorEnd => text == part
+        else if anchorStart => startsWith (text, part)
+        else if anchorEnd => endsWith (drop (text, pos), part)
+        else contains (drop (text, pos), part)
 
-    matchHead (text, head, tail, pos, anchorStart, anchorEnd) = match isEmpty head
-        true => matchParts (text, tail, pos, false, anchorEnd)
-        false => match anchorStart
-            true => match startsWith (drop (text, pos), head)
-                true => matchParts (text, tail, satAdd (pos, length head), false, anchorEnd)
-                false => false
-            false => match indexOf (drop (text, pos), head)
-                Success found => matchParts (text, tail, satAdd (satAdd (pos, found), length head), false, anchorEnd)
-                Error _ => false
+    matchHead (text, head, tail, pos, anchorStart, anchorEnd) = if isEmpty head => matchParts (text, tail, pos, false, anchorEnd)
+        else if anchorStart => startsWith (drop (text, pos), head) && matchParts (text, tail, satAdd (pos, length head), false, anchorEnd)
+        else match indexOf (drop (text, pos), head)
+            Success found => matchParts (text, tail, satAdd (satAdd (pos, found), length head), false, anchorEnd)
+            Error _ => false
 
     (** True when `path` matches any glob in `globs`. *)
     export matchesAny (path, globs) =
@@ -125,11 +98,12 @@ module Classify
     (** True when a scan does not enter the folder `relDir`. *)
     export isIgnoredDir (relDir, ignoreGlobs) = isIgnoredPath ("${relDir}/x", ignoreGlobs)
 
+    (** Removes `suffix` from the end of `text` when present. *)
+    export stripSuffix (text, suffix) = if endsWith (text, suffix) => take (text, satSub (length text, length suffix)) else text
+
     (** The last name in a path. *)
     export lastSegment p =
-        trimmed = match endsWith (p, "/")
-            true => take (p, satSub (length p, 1))
-            false => p
+        trimmed = stripSuffix (p, "/")
         foldList (split (trimmed, "/") ?: [trimmed], trimmed, \(_, seg) => seg)
 
     (** The folder a path is in, or `""` for a path without one. *)
@@ -139,13 +113,11 @@ module Classify
 
     (** `name` inside the folder `dir`, without doubling `/`. An empty `name`
         is the folder itself. *)
-    export within (dir, name) = match isEmpty name
-        true => dir
-        false => match isEmpty dir || dir == "."
-            true => name
-            false => match endsWith (dir, "/")
-                true => "${dir}${name}"
-                false => "${dir}/${name}"
+    export within (dir, name) =
+        if isEmpty name => dir
+        else if isEmpty dir || dir == "." => name
+        else if endsWith (dir, "/") => "${dir}${name}"
+        else "${dir}/${name}"
 
     endsWithAny (text, suffixes) =
         foldList (suffixes, false, \(hit, s) => hit || endsWith (text, s))
@@ -186,9 +158,7 @@ module Classify
     (** True when `path` is a test file after applying explicit `codeGlobs` overrides. *)
     export isTestPathWithOverrides (path, testGlobs, codeGlobs) =
         clean = cleanPath path
-        match !isEmpty codeGlobs && matchesAny (clean, codeGlobs)
-            true => false
-            false => isTestPath (clean, testGlobs)
+        !(!isEmpty codeGlobs && matchesAny (clean, codeGlobs)) && isTestPath (clean, testGlobs)
 
     // The first characters of a line that holds only a comment, or the
     // attributes and notes between a comment and its function.

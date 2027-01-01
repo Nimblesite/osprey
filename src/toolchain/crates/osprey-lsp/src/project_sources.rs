@@ -3,7 +3,8 @@
 
 use crate::memberships::{Membership, Memberships};
 use crate::workspace::{
-    file_path, including_roots, lexical, project_root, project_roots, same_path, uri_of, Sibling,
+    file_path, including_roots, lexical, names, project_root, project_roots, same_path, uri_of,
+    Sibling,
 };
 use lspkit::vfs::{DocumentUri, Vfs};
 use osprey_project::paths::canonical_or_given;
@@ -11,22 +12,31 @@ use osprey_project::{ProjectConfig, ProjectError, SourceFile};
 use osprey_syntax::Flavor;
 use std::collections::{BTreeMap, BTreeSet, HashSet, VecDeque};
 use std::path::{Path, PathBuf};
+use std::sync::Arc;
+
+/// One file's syntax, shared by every project that lists it: a sweep loads a
+/// project once for each of its files, and copying every tree each time was
+/// most of what it cost (#1030).
+type Parse = Result<Arc<SourceFile>, Vec<ProjectError>>;
+/// The text of each source of a batch.
+type Texts = Vec<(PathBuf, String)>;
 
 #[derive(Debug, Clone)]
 struct Parsed {
-    text: String,
+    /// Kept only when parsing failed (an `Ok` result holds `SourceFile::source`).
+    failed_text: Option<String>,
     configured: Option<Flavor>,
-    result: Result<SourceFile, Vec<ProjectError>>,
+    result: Parse,
 }
 
 #[derive(Debug)]
 pub(crate) struct Sources {
     pub(crate) root: PathBuf,
     pub(crate) config: ProjectConfig,
-    pub(crate) files: Vec<SourceFile>,
+    pub(crate) files: Vec<Arc<SourceFile>>,
     /// The files of the other projects that include the document: siblings
     /// for editor features, never assembled with this project's own.
-    neighbours: Vec<SourceFile>,
+    neighbours: Vec<Arc<SourceFile>>,
     pub(crate) errors: Vec<ProjectError>,
     pub(crate) incomplete: bool,
 }
@@ -39,10 +49,8 @@ impl Sources {
         else {
             return;
         };
-        let current = self
-            .files
-            .iter_mut()
-            .find(|file| same_path(&file.path, &path));
+        let own = names(&path);
+        let current = self.files.iter_mut().find(|file| own(&file.path));
         if current.as_ref().is_some_and(|file| file.source == text) {
             return;
         }
@@ -50,13 +58,13 @@ impl Sources {
             return;
         };
         let program = osprey_syntax::parse_program_with_flavor(text, flavor).program;
-        let recovered = SourceFile {
+        let recovered = Arc::new(SourceFile {
             path,
             source: text.to_owned(),
             program,
             flavor,
             discipline: None,
-        };
+        });
         if let Some(file) = current {
             *file = recovered;
         } else {
@@ -93,7 +101,7 @@ impl Sources {
         self.incomplete |= other.incomplete;
     }
 
-    fn everyone(&self) -> impl Iterator<Item = &SourceFile> {
+    fn everyone(&self) -> impl Iterator<Item = &Arc<SourceFile>> {
         self.files.iter().chain(&self.neighbours)
     }
 
@@ -103,14 +111,11 @@ impl Sources {
         else {
             return crate::workspace::View::default();
         };
-        let current = self
-            .files
-            .iter()
-            .find(|file| same_path(&path, &file.path))
-            .cloned();
+        let own = names(&path);
+        let current = self.files.iter().find(|file| own(&file.path)).cloned();
         let siblings = self
             .everyone()
-            .filter(|other| !same_path(&path, &other.path))
+            .filter(|other| !own(&other.path))
             .filter_map(sibling)
             .collect();
         crate::workspace::View {
@@ -148,8 +153,8 @@ pub(crate) struct SourceCache {
 #[derive(Debug)]
 struct Batch {
     config: ProjectConfig,
-    texts: Vec<(PathBuf, String)>,
-    results: Vec<Result<SourceFile, Vec<ProjectError>>>,
+    texts: Texts,
+    results: Vec<Parse>,
 }
 
 impl SourceCache {
@@ -279,28 +284,28 @@ impl SourceCache {
                 Err(errors) => sources.errors.extend(errors),
             }
         }
-        let cached = self
-            .batches
-            .get(root)
-            .filter(|batch| batch.config == sources.config && batch.texts == texts);
-        let results = if let Some(batch) = cached {
-            batch.results.clone()
-        } else {
-            let results = osprey_project::parse_texts(texts.clone(), &sources.config);
-            let batch = Batch {
-                config: sources.config.clone(),
-                texts,
-                results: results.clone(),
-            };
-            drop(self.batches.insert(root.to_path_buf(), batch));
-            results
-        };
-        for result in results {
+        for result in self.parsed_batch(root, &sources.config, texts) {
             match result {
                 Ok(file) => sources.files.push(file),
                 Err(errors) => sources.errors.extend(errors),
             }
         }
+    }
+
+    fn parsed_batch(&mut self, root: &Path, config: &ProjectConfig, texts: Texts) -> Vec<Parse> {
+        let same = |batch: &&Batch| batch.config == *config && batch.texts == texts;
+        if let Some(batch) = self.batches.get(root).filter(same) {
+            return batch.results.clone();
+        }
+        let parsed = osprey_project::parse_texts(texts.clone(), config);
+        let results: Vec<Parse> = parsed.into_iter().map(|file| file.map(Arc::new)).collect();
+        let batch = Batch {
+            config: config.clone(),
+            texts,
+            results: results.clone(),
+        };
+        drop(self.batches.insert(root.to_path_buf(), batch));
+        results
     }
 
     fn members(
@@ -345,7 +350,7 @@ impl SourceCache {
         path: PathBuf,
         live: Option<String>,
         flavor: Option<Flavor>,
-    ) -> (Result<SourceFile, Vec<ProjectError>>, bool) {
+    ) -> (Parse, bool) {
         let Some(live) = live else {
             return (self.disk_file(path, flavor), false);
         };
@@ -355,11 +360,7 @@ impl SourceCache {
         }
     }
 
-    fn disk_file(
-        &mut self,
-        path: PathBuf,
-        flavor: Option<Flavor>,
-    ) -> Result<SourceFile, Vec<ProjectError>> {
+    fn disk_file(&mut self, path: PathBuf, flavor: Option<Flavor>) -> Parse {
         read(&path).and_then(|text| self.parse(path, text, flavor, false))
     }
 
@@ -369,12 +370,10 @@ impl SourceCache {
         text: String,
         configured: Option<Flavor>,
         live: bool,
-    ) -> Result<SourceFile, Vec<ProjectError>> {
-        let cache = if live { &mut self.live } else { &mut self.disk };
-        if let Some(parsed) = cache
-            .get(&path)
-            .filter(|p| p.text == text && p.configured == configured)
-        {
+    ) -> Parse {
+        let caches = [&self.live, &self.disk];
+        let mut known = caches.iter().filter_map(|cache| cache.get(&path));
+        if let Some(parsed) = known.find(|p| p.matches(&text, configured)) {
             return parsed.result.clone();
         }
         let parsed = Parsed::new(path.clone(), text, configured);
@@ -383,12 +382,13 @@ impl SourceCache {
             self.parses += 1;
         }
         let result = parsed.result.clone();
+        let cache = if live { &mut self.live } else { &mut self.disk };
         drop(cache.insert(path, parsed));
         result
     }
 
     fn retain(&mut self, root: &Path, config: &ProjectConfig, paths: &[PathBuf]) {
-        let members = std::sync::Arc::new(Membership {
+        let members = Arc::new(Membership {
             config: config.clone(),
             paths: paths.iter().cloned().collect(),
         });
@@ -396,7 +396,19 @@ impl SourceCache {
         self.recent.retain(|recent| recent != root);
         self.recent.push_front(root.to_path_buf());
         self.recent.truncate(RECENT_PROJECTS);
-        let kept = self.kept();
+        let kept = self.kept(RECENT_PROJECTS);
+        self.trim_to(&kept);
+    }
+
+    /// Release closed projects' syntax once nothing is left to check [LSP-MEMORY-RETENTION].
+    pub(crate) fn rest(&mut self) -> BTreeSet<PathBuf> {
+        self.recent.clear();
+        let kept = self.kept(0);
+        self.trim_to(&kept);
+        kept
+    }
+
+    fn trim_to(&mut self, kept: &BTreeSet<PathBuf>) {
         let keep = |path: &PathBuf, _: &mut Parsed| {
             kept.iter()
                 .filter_map(|root| self.projects.get(root))
@@ -408,13 +420,13 @@ impl SourceCache {
     }
 
     /// The project roots whose memory stays: each open document's own
-    /// project, and the most recently loaded ones. A shared file many
+    /// project, and the `recent` most recently loaded ones. A shared file many
     /// projects list pins only its own, never every dependent.
-    pub(crate) fn kept(&self) -> BTreeSet<PathBuf> {
+    pub(crate) fn kept(&self, recent: usize) -> BTreeSet<PathBuf> {
         self.opened
             .iter()
             .filter_map(|path| self.owner(path))
-            .chain(self.recent.iter().cloned())
+            .chain(self.recent.iter().take(recent).cloned())
             .collect()
     }
 
@@ -437,10 +449,8 @@ impl SourceCache {
 
 /// Whether a project parses its sources as one batch: it holds Dart files.
 fn holds_dart(paths: &[PathBuf], config: &ProjectConfig) -> bool {
-    config.flavor == Some(Flavor::Dart)
-        || paths
-            .iter()
-            .any(|path| path.extension().is_some_and(|ext| ext == "dart"))
+    let is_dart = |p: &PathBuf| p.extension().is_some_and(|ext| ext == "dart");
+    config.flavor == Some(Flavor::Dart) || paths.iter().any(is_dart)
 }
 
 fn read(path: &Path) -> Result<String, Vec<ProjectError>> {
@@ -456,27 +466,33 @@ fn read(path: &Path) -> Result<String, Vec<ProjectError>> {
 
 impl Parsed {
     fn new(path: PathBuf, text: String, configured: Option<Flavor>) -> Self {
-        let result = osprey_project::parse_text(path, text.clone(), configured);
+        let result = osprey_project::parse_text(path, text.clone(), configured).map(Arc::new);
         Self {
-            text,
+            failed_text: result.is_err().then_some(text),
             configured,
             result,
         }
     }
+
+    fn matches(&self, text: &str, configured: Option<Flavor>) -> bool {
+        let stored = match &self.result {
+            Ok(file) => Some(file.source.as_str()),
+            Err(_) => self.failed_text.as_deref(),
+        };
+        self.configured == configured && stored == Some(text)
+    }
 }
 
 fn live_text(path: &Path, current: &Path, text: Option<&str>, vfs: Option<&Vfs>) -> Option<String> {
-    if same_path(path, current) && text.is_some() {
+    if text.is_some() && same_path(path, current) {
         return text.map(str::to_owned);
     }
     vfs?.text(&DocumentUri::new(uri_of(path)?))
 }
 
-fn sibling(file: &SourceFile) -> Option<Sibling> {
+fn sibling(file: &Arc<SourceFile>) -> Option<Sibling> {
     Some(Sibling {
         uri: uri_of(&lexical(&file.path))?,
-        source: file.source.clone(),
-        program: file.program.clone(),
-        flavor: file.flavor,
+        file: Arc::clone(file),
     })
 }

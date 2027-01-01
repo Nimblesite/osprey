@@ -1,8 +1,9 @@
 //! Effect row projections.
+use super::shared_tree::Shared;
 use super::{
     ordered_values, project_callable, project_deep, project_element, project_fiber_value,
-    project_success_value, shift_value_levels, Analyzer, BTreeMap, CallArguments, Callable,
-    ParameterUse, Projection, Requirement, Requirements, Summary, Value,
+    project_success_value, shift_value_levels, Analyzer, CallArguments, Callable, ParameterUse,
+    Projection, Requirements, Summary, Value,
 };
 
 /// Outcome of walking a projection path in a single pass, combining absence
@@ -159,8 +160,10 @@ impl Analyzer<'_> {
     fn project_step(&self, value: Value, projection: &Projection) -> Option<Value> {
         match projection {
             Projection::Field(field) => self.project_owned_field(value, field),
-            Projection::Method(method) => self.project_method(value, *method.clone()),
-            Projection::Returned(arguments) => self.project_call_return(value, *arguments.clone()),
+            Projection::Method(method) => self.project_method(value, (**method).clone()),
+            Projection::Returned(arguments) => {
+                self.project_call_return(value, (**arguments).clone())
+            }
             Projection::Handled(answers) => Some(Self::resolve_handled_value(value, answers)),
             Projection::StaticEscape(boundary) => Some(self.resolve_static_escape(value, boundary)),
             Projection::Element => project_element(value),
@@ -200,53 +203,6 @@ impl Analyzer<'_> {
         Some(value)
     }
 
-    /// A handler runs the supplied computation before returning. Its dynamic
-    /// operation answers therefore determine the value produced by a perform
-    /// *inside that computation*, even when the callback was constructed in a
-    /// different lexical scope. Preserve the same transformation symbolically
-    /// on a parameter result until the actual callback value is substituted.
-    /// Do not descend into a returned callable: its latent body may run after
-    /// this handler has left scope.
-    pub(super) fn resolve_handled_value(
-        mut value: Value,
-        answers: &BTreeMap<Requirement, Value>,
-    ) -> Value {
-        Self::resolve_handled_alternatives(&mut value, answers);
-        if answers.is_empty() {
-            return value;
-        }
-        for nested in value.container_children_mut() {
-            *nested = Self::resolve_handled_value(std::mem::take(nested), answers);
-        }
-        if let Some(Callable::Parameter { projection, .. }) = &mut value.callable {
-            projection.push(Projection::Handled(answers.clone()));
-        }
-        Self::resolve_performed_answers(value, answers)
-    }
-
-    fn resolve_handled_alternatives(value: &mut Value, answers: &BTreeMap<Requirement, Value>) {
-        if let Some(Callable::Alternatives(choices)) = &mut value.callable {
-            super::provenance::map_alternatives(choices, |branch| {
-                *branch = Self::resolve_handled_value(std::mem::take(branch), answers);
-            });
-        }
-    }
-
-    fn resolve_performed_answers(
-        mut value: Value,
-        answers: &BTreeMap<Requirement, Value>,
-    ) -> Value {
-        for requirement in std::mem::take(&mut value.performed) {
-            match answers.get(&requirement) {
-                Some(answer) => value.union_replacement(answer.clone()),
-                None => {
-                    let _ = value.performed.insert(requirement);
-                }
-            }
-        }
-        value
-    }
-
     pub(super) fn project_returned(&self, value: Value) -> Option<Value> {
         self.project_call_return(value, CallArguments::default())
     }
@@ -260,18 +216,25 @@ impl Analyzer<'_> {
             Some(Callable::Alternatives(choices)) => {
                 self.project_return_choices(choices, &arguments)
             }
-            Some(Callable::Known(known)) => {
-                self.project_known_return(&known.parameters, known.returned, &arguments)
-            }
+            Some(Callable::Known(known)) => self.project_shared_known_return(known, &arguments),
             callable => Self::project_other_return(callable, arguments),
         }
+    }
+
+    fn project_shared_known_return(
+        &self,
+        known: Shared<super::KnownCallable>,
+        arguments: &CallArguments,
+    ) -> Option<Value> {
+        let values = ordered_values(&known.parameters, &arguments.positional, &arguments.named);
+        self.project_bound_return(known.take_returned(), &values)
     }
 
     fn project_other_return(callable: Option<Callable>, arguments: CallArguments) -> Option<Value> {
         let mut projected = None;
         project_callable(
             callable,
-            Projection::Returned(Box::new(arguments)),
+            Projection::Returned(Shared::new(arguments)),
             &mut projected,
         );
         projected
@@ -311,7 +274,7 @@ impl Analyzer<'_> {
     fn project_known_return(
         &self,
         parameters: &[String],
-        returned: Option<Box<Value>>,
+        returned: Option<Shared<Value>>,
         arguments: &CallArguments,
     ) -> Option<Value> {
         let values = ordered_values(parameters, &arguments.positional, &arguments.named);
@@ -326,7 +289,9 @@ impl Analyzer<'_> {
         arguments: impl FnOnce() -> CallArguments,
     ) -> Summary {
         match callee {
-            Callable::Known(known) if known.summary.parameter_uses.is_empty() => known.summary,
+            Callable::Known(known) if known.summary.parameter_uses.is_empty() => {
+                known.take_summary()
+            }
             callee => self.invoke_with_arguments(callee, arguments()),
         }
     }
@@ -377,7 +342,7 @@ impl Analyzer<'_> {
             Callable::Known(known) => {
                 let values =
                     ordered_values(&known.parameters, &arguments.positional, &arguments.named);
-                self.substitute_summary_at(known.summary, 0, &values)
+                self.substitute_summary_at(known.take_summary(), 0, &values)
             }
             Callable::Unknown => Summary {
                 unresolved_dynamic_call: true,
@@ -425,8 +390,8 @@ fn borrowed_structural_child<'a>(value: &'a Value, projection: &Projection) -> P
         return ProjectionChild::Owned;
     }
     match projection {
-        Projection::Field(field) if value.field_owner.is_none() => {
-            value.fields.get(field.as_ref()).into()
+        Projection::Field(f) if value.field_owner.is_none() => {
+            value.fields.get(f.as_ref()).map(Shared::as_ref).into()
         }
         Projection::Element => value.element.as_deref().into(),
         Projection::SuccessValue => borrowed_success_child(value),
@@ -436,7 +401,8 @@ fn borrowed_structural_child<'a>(value: &'a Value, projection: &Projection) -> P
 }
 
 fn borrowed_success_child(value: &Value) -> ProjectionChild<'_> {
-    match (value.result_payload.as_deref(), value.fields.get("value")) {
+    let field = value.fields.get("value").map(Shared::as_ref);
+    match (value.result_payload.as_deref(), field) {
         (Some(_), Some(_)) => ProjectionChild::Owned,
         (payload, field) => payload.or(field).into(),
     }
@@ -467,7 +433,7 @@ fn borrowed_known_return_does_not_clone_deferred_calls() {
         let mut known = super::KnownCallable {
             parameters: vec!["callback".to_owned()],
             summary: Summary::default(),
-            returned: Some(Box::new(Value::unknown_value())),
+            returned: Some(Shared::new(Value::unknown_value())),
         };
         assert!(known.summary.parameter_uses.insert(ParameterUse {
             level: 0,
@@ -479,23 +445,29 @@ fn borrowed_known_return_does_not_clone_deferred_calls() {
             },
             scopes: Vec::new(),
         }));
-        let value = Value::from_callable(Callable::Known(Box::new(known)));
-        let projection = Projection::Returned(Box::default());
+        let value = Value::from_callable(Callable::Known(Shared::new(known)));
+        let projection = Projection::Returned(Shared::default());
         assert_projection_budget(&analyzer, &value, projection, 1);
     });
+}
+
+#[cfg(test)]
+fn wide_selected_record() -> Value {
+    let unknown = || Shared::new(Value::unknown_value());
+    Value {
+        fields: (0..128)
+            .map(|i| (format!("sibling{i}"), unknown()))
+            .chain([(String::from("selected"), unknown())])
+            .collect(),
+        ..Value::default()
+    }
 }
 
 #[cfg(test)]
 #[test]
 fn borrowed_structural_projection_clones_only_the_selected_subtree() {
     super::identity_tests::with_empty_analyzer(|analyzer| {
-        let value = Value {
-            fields: (0..128)
-                .map(|i| (format!("sibling{i}"), Value::unknown_value()))
-                .chain([(String::from("selected"), Value::unknown_value())])
-                .collect(),
-            ..Value::default()
-        };
+        let value = wide_selected_record();
         let projection = Projection::Field("selected".into());
         for value in [value.clone(), projection_metadata(value.clone(), 10)] {
             assert_projection_budget(&analyzer, &value, projection.clone(), 1);
@@ -532,9 +504,9 @@ fn projection_steps() -> Vec<Projection> {
         Projection::FiberValue,
         Projection::Pipeline,
         Projection::Deep,
-        Projection::Returned(Box::default()),
-        Projection::Handled(BTreeMap::new()),
-        Projection::Method(Box::new(super::MethodProjection {
+        Projection::Returned(Shared::default()),
+        Projection::Handled(super::SharedMap::new()),
+        Projection::Method(Shared::new(super::MethodProjection {
             field: "selected".to_owned(),
             arguments: Vec::new(),
             named: Vec::new(),
@@ -547,14 +519,14 @@ fn projection_steps() -> Vec<Projection> {
 fn projection_container(leaf: &Value) -> Value {
     Value {
         fields: [
-            ("selected".to_owned(), leaf.clone()),
-            ("value".to_owned(), leaf.clone()),
+            ("selected".to_owned(), Shared::new(leaf.clone())),
+            ("value".to_owned(), Shared::new(leaf.clone())),
         ]
         .into_iter()
         .collect(),
-        element: Some(Box::new(leaf.clone())),
-        result_payload: Some(Box::new(leaf.clone())),
-        fiber_payload: Some(Box::new(leaf.clone())),
+        element: Some(Shared::new(leaf.clone())),
+        result_payload: Some(Shared::new(leaf.clone())),
+        fiber_payload: Some(Shared::new(leaf.clone())),
         ..Value::default()
     }
 }
@@ -585,7 +557,7 @@ fn projection_metadata(mut value: Value, mode: usize) -> Value {
     value.field_names = Some(["selected".to_owned()].into_iter().collect());
     let _ = value
         .performed
-        .insert(Requirement::new("Read", "get", Vec::new()));
+        .insert(super::Requirement::new("Read", "get", Vec::new()));
     let _ = value.channel_sites.insert(17);
     value.deferred = projection_deferred();
     value
@@ -649,17 +621,17 @@ fn projection_test_paths() -> Vec<Vec<Projection>> {
 fn absence_proof_ignores_opaque_suffixes() {
     super::identity_tests::with_empty_analyzer(|analyzer| {
         let value = Value::from_callable(super::model_values::returning_unknown(0));
-        let returned = Projection::Returned(Box::default());
+        let returned = Projection::Returned(Shared::default());
         let path = [returned.clone(), returned.clone()];
         let (absent, clones) =
             super::provenance::measured_clones(|| analyzer.projection_absent(&value, &path));
         assert!(!absent);
         assert_eq!(clones, 0, "no step in this path can prove absence");
 
-        let value = Value::from_callable(Callable::Known(Box::new(super::KnownCallable {
+        let value = Value::from_callable(Callable::Known(Shared::new(super::KnownCallable {
             parameters: Vec::new(),
             summary: Summary::default(),
-            returned: Some(Box::new(Value {
+            returned: Some(Shared::new(Value {
                 empty_case: Some(super::EmptyCase::Collection),
                 ..Value::default()
             })),
@@ -694,7 +666,7 @@ fn borrowed_payload_and_missing_projection_clone_budgets() {
         drop(
             value
                 .fields
-                .insert("value".to_owned(), Value::unknown_value()),
+                .insert("value".to_owned(), Shared::new(Value::unknown_value())),
         );
         assert_projection_budget(&analyzer, &value, Projection::SuccessValue, 1);
     });

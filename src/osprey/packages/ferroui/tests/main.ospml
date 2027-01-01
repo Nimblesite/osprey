@@ -20,31 +20,27 @@ effect RawLog
 mut events = [""]
 mut rawEventTexts = [""]
 
-onDispatched (tag, _sender, _arg) =
+recordLog text =
     handle Log
         record item => events := listConcat events [item]
+    perform Log.record text
+
+onDispatched (tag, _sender, _arg) =
     handle RawLog
         recordRaw raw => rawEventTexts := listConcat rawEventTexts [raw]
     raw = ferroviews::eventText ()
     perform RawLog.recordRaw raw
-    perform Log.record "${tag}:${raw}"
+    recordLog "${tag}:${raw}"
     0
 
 onPosted token =
-    handle Log
-        record item => events := listConcat events [item]
-    perform Log.record "post:${token}"
+    recordLog "post:${token}"
     0
 
-onPostedData _data =
-    handle Log
-        record item => events := listConcat events [item]
-    perform Log.record "post_data"
+onPostedData _data = recordLog "post_data"
 
 onTimerTick (token, _elapsed) =
-    handle Log
-        record item => events := listConcat events [item]
-    perform Log.record "timer:${token}"
+    recordLog "timer:${token}"
     1
 
 onCustomCreate (_data, _obj) = toInt32 0
@@ -135,13 +131,13 @@ onJourneyTick (_token, _elapsed) = journal (\() =>
 
 onJourneyStart _token = journal (\() =>
     content = ferroui::children (ferroobjects::stackPanel (), [
-        ferroobjects::text (ferroobjects::textBlock (), "Hello from Osprey"),
-        ferroobjects::content (ferroobjects::button (), "Press")])
+    ferroobjects::text (ferroobjects::textBlock (), "Hello from Osprey"),
+    ferroobjects::content (ferroobjects::button (), "Press")])
     window = ferroobjects::height (ferroobjects::width (ferroobjects::title (ferroobjects::window (), appName ()), 320.0), 200.0)
     _ = ferroui::ferro_set_handle (window, property "Content", content)
     bar = ferroui::children (ferroobjects::nativeMenu (), [
-        submenu ("File", [menuItem "Open", menuItem "Save"]),
-        submenu ("Edit", [menuItem "Undo"])])
+    submenu ("File", [menuItem "Open", menuItem "Save"]),
+    submenu ("Edit", [menuItem "Undo"])])
     _ = ferroui::ferro_set_handle (window, property "NativeMenu.Menu", bar)
     _ = ferroui::ferro_show window
     perform Journey.keepWindow window
@@ -246,9 +242,9 @@ test ("Layer 2 frames, memo reuse, bound signals, messageAt, and script helpers 
     expect (toInt (ferroui::ferro_release box), 0)
     root = ferroobjects::stackPanel ()
     v1 = ferroviews::stackPanel ([ferroviews::key 1, ferroviews::spacing 8.0], [
-        ferroviews::textBlock [ferroviews::key 10, ferroviews::memo 1, ferroviews::bound (ferroviews::text "", sigText)],
-        ferroviews::textBox [ferroviews::key 11, ferroviews::text "abc", ferroviews::isReadOnly false, ferroviews::maxLength 100, ferroviews::onTextChanged "edited"],
-        ferroviews::button ([ferroviews::key 12, ferroviews::content "Go", ferroviews::onClick "clicked"], [])])
+    ferroviews::textBlock [ferroviews::key 10, ferroviews::memo 1, ferroviews::bound (ferroviews::text "", sigText)],
+    ferroviews::textBox [ferroviews::key 11, ferroviews::text "abc", ferroviews::isReadOnly false, ferroviews::maxLength 100, ferroviews::onTextChanged "edited"],
+    ferroviews::button ([ferroviews::key 12, ferroviews::content "Go", ferroviews::onClick "clicked"], [])])
     expect (ferroviews::renderInto (root, v1), Success(value = "ok"))
     expect (ferroviews::renderInto (root, v1), Success(value = "ok"))
     // #593: ferroviews::eventText() must return an owned copy that survives later events
@@ -353,8 +349,8 @@ test ("a real window: app name, menus read back from AppKit, a menu added live, 
     expect (toInt (ferroui::ferro_app_run (ferroui::osprey_ffi_null (), onJourneyStart, 0)), 0)
     expect (ticks > 0, true)
     expect (journeyed, [
-        "",
-        "first=${appkit ("File,Edit", "")}",
-        "second=${appkit ("File,Edit,Help", "")}",
-        "name=${appkit (appName (), "")}",
-        "capture=0"])))
+    "",
+    "first=${appkit ("File,Edit", "")}",
+    "second=${appkit ("File,Edit,Help", "")}",
+    "name=${appkit (appName (), "")}",
+    "capture=0"])))

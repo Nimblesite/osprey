@@ -384,7 +384,7 @@ impl Analyzer<'_> {
                     let callee = self.callable(clause, scope, env).unwrap_or(Callable::Unknown);
                     let summary = match callee {
                         Callable::Known(known) if known.summary.parameter_uses.is_empty() => {
-                            known.summary
+                            known.take_summary()
                         }
                         callee => self.invoke_with_values(callee, &[self.value(body, scope, &local)]),
                     };

@@ -207,6 +207,7 @@ Lean acceptance runs where the pinned Lean is installed (`make -C src/osprey/exa
 ## Commands [MATH-CODE-COMMANDS]
 
 - `osprey math <file.lean>` prints the generated module, or the refusals with exit code 1. It writes nothing.
+- Checking a `.lean` math source alone (`osprey <file.lean> --check`) or opening it in the language server reads it as Lean through `osprey-math` instead of parsing it as Osprey syntax ([#1035](https://github.com/Nimblesite/osprey/issues/1035)).
 - Checking, building, running or testing a project generates its math sources first.
 
 ## Standard library [MATH-CODE-LIBRARY]

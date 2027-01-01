@@ -160,11 +160,12 @@ numberText figure = match figure
 
 // ---- days
 // a day as one number, or nothing when there is no such day
+partInt (parts_, i) = parseInt (listGet (parts_, i) ?: "") ?: 0
 daysIn (year, month) = if month == 2 => (if left (year, 4) == 0 && (left (year, 100) != 0 || left (year, 400) == 0) => 29 else 28) else if listContains ([4, 6, 9, 11], month) => 30 else 31
 dayFrom (year, month, day) = if year < 1 || year > 9999 || month < 1 || month > 12 || day < 1 || day > daysIn (year, month) => 0 else wrapAdd (wrapMul (year, 10000), wrapAdd (wrapMul (month, 100), day))
 dayOf text =
     parts_ = split (replace (text, "/", "-") ?: text, "-") ?: []
-    dayFrom (parseInt (listGet (parts_, 0) ?: "") ?: 0, parseInt (listGet (parts_, 1) ?: "") ?: 0, parseInt (listGet (parts_, 2) ?: "") ?: 0)
+    dayFrom (partInt (parts_, 0), partInt (parts_, 1), partInt (parts_, 2))
 two n = left (n, 100) |> \k => if k < 10 => "0${k}" else "${k}"
 year_ day = padStart (toString (over (day, 10000)), 4, "0") ?: ""
 dayText day = "${year_ day}-${two (over (day, 100))}-${two day}"

@@ -213,23 +213,15 @@ const OSPREY_UNSURE: &[Edit] = &[
     ),
 ];
 
+pub(crate) fn all_languages(rust: &[Edit], script: &[Edit], osprey: &[Edit], refuses: bool) {
+    all(RUST, "c/tests/k.rs", RUST_TESTS, rust, refuses);
+    all(SCRIPT, "p/test/own.test.ts", SCRIPT_TESTS, script, refuses);
+    all(OSPREY, OSPREY_FILE, OSPREY_TESTS, osprey, refuses);
+}
+
 #[test]
 fn a_question_that_may_not_be_reached_is_missed() {
-    all(RUST, "c/tests/k.rs", RUST_TESTS, RUST_UNSURE, true);
-    all(
-        SCRIPT,
-        "p/test/own.test.ts",
-        SCRIPT_TESTS,
-        SCRIPT_UNSURE,
-        true,
-    );
-    all(
-        OSPREY,
-        "q/tests/own.test.osp",
-        OSPREY_TESTS,
-        OSPREY_UNSURE,
-        true,
-    );
+    all_languages(RUST_UNSURE, SCRIPT_UNSURE, OSPREY_UNSURE, true);
 }
 
 #[test]
@@ -384,21 +376,7 @@ const OSPREY_LOOSER: &[Edit] = &[
 
 #[test]
 fn a_looser_number_is_refused() {
-    all(RUST, "c/tests/k.rs", RUST_TESTS, RUST_LOOSER, true);
-    all(
-        SCRIPT,
-        "p/test/own.test.ts",
-        SCRIPT_TESTS,
-        SCRIPT_LOOSER,
-        true,
-    );
-    all(
-        OSPREY,
-        "q/tests/own.test.osp",
-        OSPREY_TESTS,
-        OSPREY_LOOSER,
-        true,
-    );
+    all_languages(RUST_LOOSER, SCRIPT_LOOSER, OSPREY_LOOSER, true);
 }
 
 /// Another answer or input, or a tighter number.

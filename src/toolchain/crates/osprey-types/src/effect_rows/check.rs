@@ -2,7 +2,7 @@
 use super::reports::{CheckedEffects, LibraryExports};
 use super::{
     anchor_since, converge, entry_errors, file_scope_env, full_application,
-    map_parameter_use_values, map_projection_values, requirement_name, specialize_argument,
+    map_parameter_use_values_if, map_projection_values_if, requirement_name, specialize_argument,
     validate_arithmetic_initializers, validate_handler_arms, validate_statement_handlers, Analyzer,
     BTreeSet, Callable, CallableEnv, Expr, Function, Index, Instances, Position, Program, Summary,
     TypeError, Value,
@@ -423,37 +423,48 @@ fn clear_summary_verdicts(summary: &mut Summary) -> bool {
     if !summary.parameter_uses.is_empty() {
         summary.parameter_uses = std::mem::take(&mut summary.parameter_uses)
             .into_iter()
-            .map(|mut use_| {
-                map_parameter_use_values(&mut use_, |value| {
-                    cleared |= clear_value_verdicts(value);
-                });
-                use_
-            })
+            .map(|use_| clear_use_verdicts(use_, &mut cleared))
             .collect();
     }
     cleared
 }
 
+fn clear_use_verdicts(mut use_: super::ParameterUse, cleared: &mut bool) -> super::ParameterUse {
+    map_parameter_use_values_if(&mut use_, super::tree_guards::has_verdict_to_clear, |v| {
+        *cleared |= clear_value_verdicts(v);
+    });
+    use_
+}
+
 fn clear_value_verdicts(value: &mut Value) -> bool {
     let mut cleared = clear_summary_verdicts(&mut value.deferred);
-    // Keep `Callable::Unknown` intact so the second sweep re-derives real verdicts.
     match &mut value.callable {
         Some(Callable::Alternatives(choices)) => {
             super::provenance::map_alternatives(choices, |v| cleared |= clear_value_verdicts(v));
         }
-        Some(Callable::Known(known)) => {
-            cleared |= clear_summary_verdicts(&mut known.summary);
-            if let Some(returned) = &mut known.returned {
-                cleared |= clear_value_verdicts(returned);
-            }
-        }
+        Some(Callable::Known(known)) => cleared |= clear_known_verdicts(known),
         Some(Callable::Parameter { projection, .. }) => {
-            map_projection_values(projection, |v| cleared |= clear_value_verdicts(v));
+            map_projection_values_if(projection, super::tree_guards::has_verdict_to_clear, |v| {
+                cleared |= clear_value_verdicts(v);
+            });
         }
         Some(Callable::Unknown) | None => {}
     }
-    value
-        .container_children_mut()
-        .for_each(|v| cleared |= clear_value_verdicts(v));
+    value.update_children_if(super::tree_guards::has_verdict_to_clear, |v| {
+        cleared |= clear_value_verdicts(v);
+    });
+    cleared
+}
+
+fn clear_known_verdicts(known: &mut super::Shared<super::KnownCallable>) -> bool {
+    let mut cleared = false;
+    known.update_if(super::tree_guards::known_has_verdict, |k| {
+        cleared |= clear_summary_verdicts(&mut k.summary);
+        super::shared_tree::update_opt(
+            &mut k.returned,
+            super::tree_guards::has_verdict_to_clear,
+            |r| cleared |= clear_value_verdicts(r),
+        );
+    });
     cleared
 }

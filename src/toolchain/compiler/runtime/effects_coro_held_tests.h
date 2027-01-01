@@ -147,6 +147,30 @@ static void abandon_in_flight(OspAbortCtx *ctx, int64_t op, void *payload) {
 
 // [EFFECTS-FINALLY-TOTAL] An outer abort in flight when `abandon_body` runs
 // stays preserved after cleanup (even if cleanup uses `try`), a new abort
+static void check_abandon_forwards_new_abort(size_t before, void *superseded,
+                                             uint64_t new_target,
+                                             int64_t new_payload) {
+  OspAbortCtx ctx = {0};
+  AbandonAbortEnv env = {
+      .new_target = new_target,
+      .new_payload = new_payload,
+  };
+  abandon_start(&env, &ctx);
+  if (superseded != NULL) {
+    abandon_in_flight(&ctx, 1, superseded);
+  }
+  __osprey_coro_abort(env.coro);
+  CHECK(env.ran_finally == 1);
+  CHECK(ctx.target == new_target && ctx.op == 3 && ctx.payload == new_payload);
+  __osprey_coro_free(env.coro);
+  CHECK(osp_arc_live_objects() == before);
+}
+
+static void finish_coro_99(void *coro) {
+  CHECK(__osprey_coro_resume(coro, 0) == 99);
+  __osprey_coro_free(coro);
+}
+
 // raised during `abandon_body` reaches the host thread (never swallowed by
 // `pthread_exit`), and any superseded managed payload is released once.
 static void t_abandon_body_preserves_and_forwards_aborts(void) {
@@ -171,33 +195,11 @@ static void t_abandon_body_preserves_and_forwards_aborts(void) {
 
   // Case 2: Outer abort in flight + cleanup raises a new abort -> outer payload
   // released, new abort forwarded to host thread.
-  void *superseded = osp_alloc_tagged(16, OSP_MEM_RAW);
-  OspAbortCtx ctx2 = {0};
-  AbandonAbortEnv e2 = {
-      .new_target = 11,
-      .new_payload = 555,
-  };
-  abandon_start(&e2, &ctx2);
-  abandon_in_flight(&ctx2, 1, superseded);
-  __osprey_coro_abort(e2.coro);
-  CHECK(e2.ran_finally == 1);
-  CHECK(ctx2.target == 11 && ctx2.op == 3 && ctx2.payload == 555);
-  __osprey_coro_free(e2.coro);
-  CHECK(osp_arc_live_objects() == before);
+  check_abandon_forwards_new_abort(before, osp_alloc_tagged(16, OSP_MEM_RAW), 11, 555);
 
   // Case 3: Normal abandoning arm (`ctx.target == 0`) + cleanup raises an abort
   // -> abort is delivered to host thread instead of swallowed by pthread_exit.
-  OspAbortCtx ctx3 = {0};
-  AbandonAbortEnv e3 = {
-      .new_target = 13,
-      .new_payload = 987,
-  };
-  abandon_start(&e3, &ctx3);
-  __osprey_coro_abort(e3.coro);
-  CHECK(e3.ran_finally == 1);
-  CHECK(ctx3.target == 13 && ctx3.op == 3 && ctx3.payload == 987);
-  __osprey_coro_free(e3.coro);
-  CHECK(osp_arc_live_objects() == before);
+  check_abandon_forwards_new_abort(before, NULL, 13, 987);
 }
 
 // [SERIAL-TURN] (#812): tail-resume deferral is allowed only when retiring the
@@ -214,8 +216,7 @@ static void t_tail_resume_respects_serial_turn(void) {
   __osprey_coro_mail_free(m0);
   CHECK(__osprey_coro_take_tail_resume(stateless.coro) == 1);
   CHECK(__osprey_coro_take_tail_resume(stateless.coro) == 0);
-  CHECK(__osprey_coro_resume(stateless.coro, 0) == 99);
-  __osprey_coro_free(stateless.coro);
+  finish_coro_99(stateless.coro);
 
   // Case 2: stateful mailbox (`turn.owner != NULL`) -> refuses deferral so the
   // turn stays held across deep resumption and outsiders remain blocked.
@@ -235,9 +236,8 @@ static void t_tail_resume_respects_serial_turn(void) {
   CHECK(__osprey_coro_resume(stateful.coro, 0) == 99);
   __osprey_coro_mail_free(m1);
   CHECK(osp_effect_turn_current() == NULL);
-  CHECK(__osprey_coro_resume(probe.coro, 0) == 99);
+  finish_coro_99(probe.coro);
   __osprey_coro_free(stateful.coro);
-  __osprey_coro_free(probe.coro);
 
   // Case 3: borrowed foreign logical owner (`previous_owner != logical_owner`)
   // -> refuses deferral so `mail_free` does not drop the borrowed owner first.
@@ -265,8 +265,7 @@ static void t_tail_resume_respects_serial_turn(void) {
   __osprey_coro_mail_free(m3);
   CHECK(osp_effect_turn_current() == outer_owner);
   CHECK(__osprey_coro_take_tail_resume(nested.coro) == 1);
-  CHECK(__osprey_coro_resume(nested.coro, 0) == 99);
-  __osprey_coro_free(nested.coro);
+  finish_coro_99(nested.coro);
   __osprey_handler_restore_scope(scope);
   CHECK(osp_effect_turn_current() == NULL);
   CHECK(__osprey_handler_pop() == 0);

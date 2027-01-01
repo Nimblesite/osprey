@@ -83,17 +83,12 @@ fn finalizerCase() = {
     ])
 }
 
-/// The outermost of three nested Store activations.
-let hundred = handler Store { get _ => 100 }
+/// A constant Store handler answering `value` for every key.
+fn constStore(value) = handler Store { get _ => value }
 
-/// The middle Store activation.
-let ten = handler Store { get _ => 10 }
-
-/// The innermost Store activation.
-let one = handler Store { get _ => 1 }
-
-/// A Store activation installed inside a masked body.
-let five = handler Store { get _ => 5 }
+let hundred = constStore(100)
+let ten = constStore(10)
+let one = constStore(1)
 
 /// Three nested Store activations answering 100, 10 and 1, innermost last.
 fn layered(work) = hundred(fn() => ten(fn() => one(work)))
@@ -105,7 +100,7 @@ fn maskedOnce() = mask Store { perform Store.get("k") }
 fn maskedTwice() = mask Store { mask Store { perform Store.get("k") } }
 
 /// A handler installed inside a masked body still answers that body.
-fn maskedWithOwn() = mask Store { five(fn() => perform Store.get("k")) }
+fn maskedWithOwn() = mask Store { constStore(5)(fn() => perform Store.get("k")) }
 
 /// mask skips one activation per level and keeps handlers installed inside it.
 fn maskCase() = checkAll("mask skips exactly one enclosing activation", [
@@ -114,32 +109,33 @@ fn maskCase() = checkAll("mask skips exactly one enclosing activation", [
     layered(fn() => wrapAdd(perform Store.get("k"), maskedOnce())) == 11
 ])
 
+/// Combine two Store lookups as `a + b * 10`.
+fn weightedPair(a, b) = wrapAdd(a, wrapMul(b, 10))
+
 /// `left` outside `right`: each capability reaches only its own region.
 fn leftOutside() = {
     handle Store as left { get _ => 1 }
     handle Store as right { get _ => 2 }
-    wrapAdd(perform left.get("a"), wrapMul(perform right.get("b"), 10))
+    weightedPair(perform left.get("a"), perform right.get("b"))
 }
 
 /// `right` outside `left`: the nesting order changes nothing.
 fn rightOutside() = {
     handle Store as right { get _ => 2 }
     handle Store as left { get _ => 1 }
-    wrapAdd(perform left.get("a"), wrapMul(perform right.get("b"), 10))
+    weightedPair(perform left.get("a"), perform right.get("b"))
 }
 
 /// The default `Store` outside `left`: `Store` skips the capability's region.
-fn defaultOutside() = {
-    handle Store { get _ => 50 }
+fn defaultOutside() = constStore(50)(fn() => {
     handle Store as left { get _ => 1 }
     wrapAdd(perform Store.get("x"), perform left.get("y"))
-}
+})
 
 /// `left` outside the default `Store`: the inner default never answers `left`.
 fn defaultInside() = {
     handle Store as left { get _ => 1 }
-    handle Store { get _ => 50 }
-    wrapAdd(perform Store.get("x"), perform left.get("y"))
+    constStore(50)(fn() => wrapAdd(perform Store.get("x"), perform left.get("y")))
 }
 
 /// A capability passed down: `fetch` performs on whichever capability it gets.
@@ -147,7 +143,7 @@ fn fetch(cap: instance Store, key) = perform cap.get(key)
 
 /// Two capability parameters, each answered by its own region.
 fn both(first: instance Store, second: instance Store) =
-    wrapAdd(perform first.get("a"), wrapMul(perform second.get("b"), 10))
+    weightedPair(perform first.get("a"), perform second.get("b"))
 
 fn invokeScoped(callback) = callback()
 
@@ -161,7 +157,7 @@ fn passedDown() = {
     handle Store as left { get _ => 1 }
     handle Store as right { get _ => 2 }
     structuralEquals(
-        [wrapAdd(fetch(left, "a"), wrapMul(fetch(right, "b"), 10)), both(left, right), both(right, left),
+        [weightedPair(fetch(left, "a"), fetch(right, "b")), both(left, right), both(right, left),
             forwardScoped(fn() => perform left.get("a")),
             forwardScoped(fn() => perform right.get("b"))],
         [21, 21, 12, 1, 2]
@@ -171,8 +167,7 @@ fn passedDown() = {
 /// Under an inner default `Store`, a passed capability still reaches its own region.
 fn passedPastDefault() = {
     handle Store as left { get _ => 1 }
-    handle Store { get _ => 50 }
-    wrapAdd(perform Store.get("x"), fetch(left, "y"))
+    constStore(50)(fn() => wrapAdd(perform Store.get("x"), fetch(left, "y")))
 }
 
 /// Named capabilities are answered only by their own handlers.

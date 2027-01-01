@@ -15,8 +15,7 @@ use osprey_ast::stmt_meta::statement_position;
 use osprey_ast::{Position, Program, Stmt};
 
 use super::proofs::{member_key, ErasureMemo};
-use super::search::MAX_PROOF_WORKERS;
-use super::{agrees, equivalent, same_types, tried, Proofs, Published, Renaming, Tried};
+use super::{agrees, equivalent, same_types, Proofs, Published, Renaming, Tried};
 use crate::redundant_sites::{erase, Site};
 
 /// Sites with no recorded position share one group, judged in source order.
@@ -80,7 +79,7 @@ impl Baseline<'_> {
 pub(super) fn directed(proofs: &Proofs<'_>, written: &[Site]) -> Option<Vec<usize>> {
     let baseline = match proofs.precomputed_baseline() {
         Some(snapshot) => Baseline::Borrowed(snapshot),
-        None => Baseline::Owned(tried(proofs.program(), None).ok()??),
+        None => Baseline::Owned(proofs.tried(proofs.program(), None).ok()??),
     };
     let leaves = leaves(proofs.program());
     let owners = written.iter().map(|site| owners(&leaves, site)).collect();
@@ -176,28 +175,20 @@ impl Trials<'_> {
 
     /// Greedy in source order within a declaration, then checked jointly. Each
     /// group is judged against `accepted` alone, so groups are independent and
-    /// share up to [`MAX_PROOF_WORKERS`] judges, each taking the next group.
+    /// share the judges of [`Proofs::share`], each taking the next group.
     fn decide(&self, accepted: &[usize], suspects: &[usize]) -> Vec<usize> {
         let groups = self.grouped(suspects);
         let decided: Vec<OnceLock<Vec<usize>>> = groups.iter().map(|_| OnceLock::new()).collect();
         let next = AtomicUsize::new(0);
-        let workers = super::judges()
-            .min(MAX_PROOF_WORKERS)
-            .min(groups.len())
-            .max(1);
-        std::thread::scope(|scope| {
-            for _ in 0..workers {
-                drop(scope.spawn(|| loop {
-                    let index = next.fetch_add(1, Ordering::Relaxed);
-                    let (Some(group), Some(slot)) = (groups.get(index), decided.get(index)) else {
-                        break;
-                    };
-                    // Judge each suspect group on its own so the slicer cuts to
-                    // just its binding group; `reconcile` and the final oracle
-                    // certify the combined set with `accepted` ([ANALYZER-PERF-SCC]).
-                    drop(slot.set(self.decide_group(&[], group)));
-                }));
-            }
+        self.proofs.share(groups.len(), || loop {
+            let index = next.fetch_add(1, Ordering::Relaxed);
+            let (Some(group), Some(slot)) = (groups.get(index), decided.get(index)) else {
+                break;
+            };
+            // Judge each suspect group on its own so the slicer cuts to
+            // just its binding group; `reconcile` and the final oracle
+            // certify the combined set with `accepted` ([ANALYZER-PERF-SCC]).
+            drop(slot.set(self.decide_group(&[], group)));
         });
         let mut chosen = accepted.to_vec();
         chosen.extend(
@@ -276,7 +267,7 @@ impl Trials<'_> {
             fallback = erase(self.proofs.program(), &mut |slot| !erasing.contains(&slot));
             &fallback
         };
-        let trial = tried(judged, probe).map_err(|errors| Blame {
+        let trial = self.proofs.tried(judged, probe).map_err(|errors| Blame {
             positions: errors.iter().filter_map(|error| error.position).collect(),
             functions: BTreeSet::new(),
         })?;

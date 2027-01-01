@@ -181,13 +181,21 @@ fn array_type(cursor: &mut Cursor) -> Parsed<Ty> {
     Ok(Ty::Array(count, Box::new(element)))
 }
 
-fn struct_type(cursor: &mut Cursor) -> Parsed<Ty> {
-    let mut fields = Vec::new();
-    while !cursor.eat('}') {
-        fields.push(ty(cursor)?);
+fn comma_list<T>(
+    cursor: &mut Cursor,
+    close: char,
+    mut parse: impl FnMut(&mut Cursor) -> Parsed<T>,
+) -> Parsed<Vec<T>> {
+    let mut items = Vec::new();
+    while !cursor.eat(close) {
+        items.push(parse(cursor)?);
         let _ = cursor.eat(',');
     }
-    Ok(Ty::Struct(fields))
+    Ok(items)
+}
+
+fn struct_type(cursor: &mut Cursor) -> Parsed<Ty> {
+    Ok(Ty::Struct(comma_list(cursor, '}', ty)?))
 }
 
 /// Skip a parenthesised parameter list of a function type.
@@ -266,12 +274,7 @@ fn value(cursor: &mut Cursor, of: &Ty) -> Parsed<Val> {
 }
 
 fn aggregate(cursor: &mut Cursor, close: char) -> Parsed<Val> {
-    let mut items = Vec::new();
-    while !cursor.eat(close) {
-        items.push(typed(cursor)?);
-        let _ = cursor.eat(',');
-    }
-    Ok(Val::Agg(items))
+    Ok(Val::Agg(comma_list(cursor, close, typed)?))
 }
 
 fn constant(cursor: &mut Cursor, word: &str) -> Parsed<Val> {
@@ -321,12 +324,34 @@ fn gep(cursor: &mut Cursor) -> Parsed<GepExpr> {
 
 fn arguments(cursor: &mut Cursor) -> Parsed<Vec<Typed>> {
     cursor.expect('(')?;
-    let mut args = Vec::new();
+    comma_list(cursor, ')', typed)
+}
+
+fn optional_local(cursor: &mut Cursor, named: bool) -> String {
+    match (named, cursor.peek()) {
+        (true, Some(Token::Local(name))) => {
+            let name = name.clone();
+            cursor.at += 1;
+            name
+        }
+        _ => String::new(),
+    }
+}
+
+fn param_list(cursor: &mut Cursor, named: bool) -> Parsed<(Vec<(Ty, String)>, bool)> {
+    let (mut params, mut variadic) = (Vec::new(), false);
     while !cursor.eat(')') {
-        args.push(typed(cursor)?);
+        if cursor.peek() == Some(&Token::Ellipsis) {
+            cursor.at += 1;
+            variadic = true;
+        } else {
+            let ty = ty(cursor)?;
+            cursor.noise();
+            params.push((ty, optional_local(cursor, named)));
+        }
         let _ = cursor.eat(',');
     }
-    Ok(args)
+    Ok((params, variadic))
 }
 
 /// The fixed-parameter count of an explicit variadic signature `(a, b, ...)`.
@@ -334,20 +359,8 @@ fn variadic_signature(cursor: &mut Cursor) -> Parsed<Option<usize>> {
     if !cursor.eat('(') {
         return Ok(None);
     }
-    let mut fixed = 0;
-    let mut variadic = false;
-    while !cursor.eat(')') {
-        if cursor.peek() == Some(&Token::Ellipsis) {
-            cursor.at += 1;
-            variadic = true;
-        } else {
-            drop(ty(cursor)?);
-            cursor.noise();
-            fixed += 1;
-        }
-        let _ = cursor.eat(',');
-    }
-    Ok(variadic.then_some(fixed))
+    let (params, variadic) = param_list(cursor, false)?;
+    Ok(variadic.then_some(params.len()))
 }
 
 fn call(cursor: &mut Cursor) -> Parsed<Call> {
@@ -605,23 +618,7 @@ fn signature(cursor: &mut Cursor) -> Parsed<Signature> {
         other => return Err(format!("expected a function name, found {other:?}")),
     };
     cursor.expect('(')?;
-    let (mut params, mut variadic) = (Vec::new(), false);
-    while !cursor.eat(')') {
-        if cursor.peek() == Some(&Token::Ellipsis) {
-            cursor.at += 1;
-            variadic = true;
-        } else {
-            let ty = ty(cursor)?;
-            cursor.noise();
-            let name = match cursor.peek() {
-                Some(Token::Local(name)) => name.clone(),
-                _ => String::new(),
-            };
-            cursor.at += usize::from(!name.is_empty());
-            params.push((ty, name));
-        }
-        let _ = cursor.eat(',');
-    }
+    let (params, variadic) = param_list(cursor, true)?;
     Ok((name, ret, params, variadic))
 }
 

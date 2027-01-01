@@ -1,9 +1,9 @@
 //! Effect row values.
+use super::shared_tree::Shared;
 use super::{
     bind_pattern, builtin_callable_value, expression_name, expression_site, merge_optional_value,
-    project_element, project_fiber_value, project_field, specialize_value, Analyzer, BTreeSet,
-    CallArguments, Callable, CallableEnv, EmptyCase, Expr, ExprArgs, KnownCallable, Requirement,
-    Value,
+    project_element, project_fiber_value, project_field, specialize_value, Analyzer, CallArguments,
+    Callable, CallableEnv, EmptyCase, Expr, ExprArgs, Requirement, SharedSet, Value,
 };
 
 impl Analyzer<'_> {
@@ -39,11 +39,29 @@ impl Analyzer<'_> {
         }
     }
 
+    fn updated_record_value(
+        &self,
+        record: &str,
+        fields: &[super::FieldAssignment],
+        scope: &[String],
+        env: &CallableEnv,
+    ) -> Value {
+        let base = Expr::Identifier(record.to_owned());
+        let mut updated = self.value(&base, scope, env).unwrap_or_default();
+        for f in fields {
+            match self.value(&f.value, scope, env) {
+                Some(v) => drop(updated.fields.insert(f.name.clone(), Shared::new(v))),
+                None => drop(updated.fields.remove(&f.name)),
+            }
+        }
+        updated
+    }
+
     pub(super) fn channel_payload(channel: Value, env: &CallableEnv) -> Option<Value> {
         let mut payload = None;
         for site in channel.channel_sites {
             if let Some(value) = env.channel_payloads.get(&site) {
-                merge_optional_value(&mut payload, value.clone());
+                merge_optional_value(&mut payload, (**value).clone());
             }
         }
         payload
@@ -57,8 +75,8 @@ impl Analyzer<'_> {
             merge_optional_value(&mut element, value.unwrap_or_else(Value::unknown_value));
         }
         Value {
-            element: element.map(Box::new),
-            field_names: Some(BTreeSet::new()),
+            element: element.map(Shared::new),
+            field_names: Some(SharedSet::new()),
             ..Value::default()
         }
     }
@@ -205,7 +223,7 @@ impl Analyzer<'_> {
             | Expr::Str(_)
             | Expr::Bool(_)
             | Expr::InterpolatedStr(_) => Some(Value {
-                field_names: Some(BTreeSet::new()),
+                field_names: Some(SharedSet::new()),
                 ..Value::default()
             }),
             Expr::TypeApply { function, .. } => self.value(function, scope, env),
@@ -240,14 +258,7 @@ impl Analyzer<'_> {
                 let mut local = env.enter_lambda(&names);
                 let (mut summary, returned) = self.lambda_body_model(body, scope, &mut local);
                 summary.diverges |= super::knots::captures_cell(expression, &self.index.knot_cells);
-                let returned = returned.map(Box::new);
-                Some(Value::from_callable(Callable::Known(Box::new(
-                    KnownCallable {
-                        parameters: names,
-                        summary,
-                        returned,
-                    },
-                ))))
+                Some(Value::known(names, summary, returned))
             }
             Expr::FieldAccess { target, field } => {
                 let projected = self
@@ -267,17 +278,7 @@ impl Analyzer<'_> {
             Expr::TypeConstructor { name, fields, .. }
                 if !self.index.constructors.contains_key(name) && env.shadowed.contains(name) =>
             {
-                let mut updated = self
-                    .value(&Expr::Identifier(name.clone()), scope, env)
-                    .unwrap_or_default();
-                for field in fields {
-                    if let Some(value) = self.value(&field.value, scope, env) {
-                        drop(updated.fields.insert(field.name.clone(), value));
-                    } else {
-                        drop(updated.fields.remove(&field.name));
-                    }
-                }
-                Some(updated)
+                Some(self.updated_record_value(name, fields, scope, env))
             }
             // Ordered after the shadowed-constructor guard above: a shadowed
             // name is a record update, not a fresh record.
@@ -285,20 +286,10 @@ impl Analyzer<'_> {
                 Some(self.record_value(fields, scope, env))
             }
             Expr::Update { record, fields } => {
-                let mut updated = self
-                    .value(&Expr::Identifier(record.clone()), scope, env)
-                    .unwrap_or_default();
-                for field in fields {
-                    if let Some(value) = self.value(&field.value, scope, env) {
-                        drop(updated.fields.insert(field.name.clone(), value));
-                    } else {
-                        drop(updated.fields.remove(&field.name));
-                    }
-                }
-                Some(updated)
+                Some(self.updated_record_value(record, fields, scope, env))
             }
             Expr::Index { target, .. } => Some(Value {
-                result_payload: Some(Box::new(
+                result_payload: Some(Shared::new(
                     self.value(target, scope, env)
                         .and_then(project_element)
                         .unwrap_or_else(Value::unknown_callable),
@@ -311,13 +302,13 @@ impl Analyzer<'_> {
                     .unwrap_or_else(Value::unknown_callable);
                 if deadline.is_some() {
                     payload = Value {
-                        result_payload: Some(Box::new(payload)),
+                        result_payload: Some(Shared::new(payload)),
                         ..Value::default()
                     };
                 }
                 Some(Value {
-                    field_names: Some(BTreeSet::new()),
-                    fiber_payload: Some(Box::new(payload)),
+                    field_names: Some(SharedSet::new()),
+                    fiber_payload: Some(Shared::new(payload)),
                     ..Value::default()
                 })
             }
@@ -377,7 +368,7 @@ impl Analyzer<'_> {
                 for arguments in self.perform_instance_arguments(effect, *position) {
                     let requirement = Requirement::new(effect, operation, arguments);
                     if let Some(value) = env.handler_returns.get(&requirement) {
-                        merge_optional_value(&mut merged, value.clone());
+                        merge_optional_value(&mut merged, (**value).clone());
                     } else {
                         // A callback created outside a handler may run inside
                         // one later. Keep the exact requested operation until
@@ -481,7 +472,7 @@ impl Analyzer<'_> {
             // over is merged in as the branch a body that is the request
             // itself takes ([MULTI-HANDLE-MANY]).
             Expr::Resume(value) => {
-                let mut resumed = env.resume_result.clone();
+                let mut resumed = env.resume_result.as_deref().cloned();
                 if let Some(passed) = value
                     .as_deref()
                     .and_then(|answer| self.value(answer, scope, env))

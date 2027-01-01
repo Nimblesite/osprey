@@ -361,10 +361,7 @@ static void check_content_length(void) {
 // else, and whatever is accepted obeys the rules callers rely on.
 static void parse_damaged(const char *bytes, size_t len) {
   expect_scan_agrees(bytes, len);
-  char *raw = malloc(len + 1);
-  assert(raw != NULL);
-  memcpy(raw, bytes, len);
-  raw[len] = '\0';
+  char *raw = http_test_copy_bytes(bytes, len);
   const char *sep = NULL;
   int64_t status = 0;
   int64_t rc = 0;

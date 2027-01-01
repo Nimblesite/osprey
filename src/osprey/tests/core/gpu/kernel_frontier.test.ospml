@@ -4,15 +4,17 @@
 plus (a, x) = a + x
 atFloat (xs, i) = gpuGet (xs, i) ?: 0.0
 gpuValueIs (buffer, index, fallback, expected) = (gpuGet (buffer, index) ?: fallback) == expected
+gpuFoldIs (buffer, expected) = gpuSatisfies(gpuFold(buffer, 0.0, addF), \sum => sum == expected)
+gpuLenIs (result, expected) = gpuSatisfies(result, \buf => gpuLength buf == expected)
 (** Deliberately unannotated: the concrete GpuBuffer<float> specialization and recursive self-call must be emitted from the call site. *)
-rowDot (matrix, vector, cols, row, col) = match col >= cols
-    true => 0.0
-    false => (atFloat (matrix, (((row * cols) ) + col) ) * atFloat (vector, col)
-        + rowDot (matrix, vector, cols, row, (col + 1) ))
+rowDot (matrix, vector, cols, row, col) =
+    if col >= cols => 0.0
+    else (atFloat (matrix, (row * cols) + col) * atFloat (vector, col)
+        + rowDot (matrix, vector, cols, row, col + 1))
 multiplicationOrderCase () =
     t = 2.0
     withBuffer(toGpu ([1.0, 2.0]), \xs => withBuffer(toGpu ([3.0, 4.0]), \ys => withBuffer(gpuZipWith (xs, ys, \(x, y) => t * x * y), \captureFirst => withBuffer(gpuZipWith (xs, ys, \(x, y) => x * y * t), \captureLast => checkAll "buffer slots type every multiplication order" [
-        gpuSatisfies(gpuFold(captureFirst, 0.0, addF), \uploaded31 => (uploaded31) == 22.0), gpuSatisfies(gpuFold(captureLast, 0.0, addF), \uploaded30 => (uploaded30) == 22.0), gpuValueIs(captureFirst, 0, 0.0, 6.0), gpuValueIs(captureLast, 1, 0.0, 16.0)
+        gpuFoldIs(captureFirst, 22.0), gpuFoldIs(captureLast, 22.0), gpuValueIs(captureFirst, 0, 0.0, 6.0), gpuValueIs(captureLast, 1, 0.0, 16.0)
     ]))))
 genericCombineCase () =
     withBuffer(toGpu ([1.0, 2.0, 3.0]), \xs => checkAll "named generic float combines specialize from buffer slots" [
@@ -21,14 +23,14 @@ genericCombineCase () =
 recursiveHelperCase () = withBuffer(gpuIota 2, recursiveHelperWith)
 recursiveHelperWith indices =
     withBuffer(toGpu ([1.0, 2.0, 3.0, 4.0]), \matrix => withBuffer(toGpu ([10.0, 20.0]), \vector => withBuffer(gpuMap(indices, (\row => rowDot (matrix, vector, 2, row, 0))), \rows => checkAll "recursive GPU helpers monomorphize from their call site" [
-        gpuLength rows == 2, gpuValueIs(rows, 0, 0.0, 50.0), gpuValueIs(rows, 1, 0.0, 110.0), gpuSatisfies(gpuFold(rows, 0.0, addF), \uploaded26 => (uploaded26) == 160.0)
+        gpuLength rows == 2, gpuValueIs(rows, 0, 0.0, 50.0), gpuValueIs(rows, 1, 0.0, 110.0), gpuFoldIs(rows, 160.0)
     ])))
 blockBodyCase () =
     t = 2.0
     withBuffer(toGpu ([1.0, 2.0, 3.0]), \xs => withBuffer(gpuMap(xs, (\x =>
         y = t * x
         y + t)), \mapped => checkAll "block-bodied kernels preserve local bindings" [
-        gpuLength mapped == 3, gpuValueIs(mapped, 0, 0.0, 4.0), gpuValueIs(mapped, 1, 0.0, 6.0), gpuValueIs(mapped, 2, 0.0, 8.0), gpuSatisfies(gpuFold(mapped, 0.0, addF), \uploaded24 => (uploaded24) == 18.0)
+        gpuLength mapped == 3, gpuValueIs(mapped, 0, 0.0, 4.0), gpuValueIs(mapped, 1, 0.0, 6.0), gpuValueIs(mapped, 2, 0.0, 8.0), gpuFoldIs(mapped, 18.0)
     ]))
 (** Exact-value tests record any arithmetic fault as a failed assertion. *)
 testGpuCases [
@@ -73,12 +75,8 @@ testGpuCases [
 recoverDivision (left, right) = match try intDiv left right
     Success value => value
     Error error => match error.kind
-        Overflow => match left == -9223372036854775808 && right == -1
-            true => 41
-            false => -1
-        DivideByZero => match left == 7 && right == 0
-            true => 42
-            false => -1
+        Overflow => if left == -9223372036854775808 && right == -1 => 41 else -1
+        DivideByZero => if left == 7 && right == 0 => 42 else -1
         RemainderByZero => -1
 divisionOrder (numerators, denominators, kind, first, second) =
     withUpload(numerators, \left => withUpload(denominators, \right =>
@@ -97,15 +95,11 @@ testGpu ("builtin integer division preserves ordered recovery", builtinDivisionC
 lexicalKernelCase () =
     enabled = true
     keep = \_x => enabled
-    choose = \(a, x) => match enabled
-        true => a
-        false => x
-    identity = \x => match enabled
-        true => x
-        false => x
+    choose = \(a, x) => if enabled => a else x
+    identity = \x => if enabled => x else x
     enabled = false
     withBuffer(toGpu ([1.0, 2.0]), \source => withBuffer(toGpu ([30.0, 40.0]), \uploaded7 => withBuffer(gpuZipWith (source, uploaded7, choose), \zipped => withBuffer(gpuScan (source, 42.0, choose), \scanned => checkAll "closed kernels keep their definition environment" [
-        enabled == false, gpuSatisfies(gpuFilter source keep, \uploaded8 => gpuLength (uploaded8) == 2), gpuSatisfies(gpuMap source identity, \uploaded7 => gpuValueIs(uploaded7, 1, 0.0, 2.0)), gpuValueIs(zipped, 1, 0.0, 2.0),
+        enabled == false, gpuLenIs(gpuFilter source keep, 2), gpuSatisfies(gpuMap source identity, \uploaded7 => gpuValueIs(uploaded7, 1, 0.0, 2.0)), gpuValueIs(zipped, 1, 0.0, 2.0),
         gpuEquals(gpuFold (source, 42.0, choose), 42.0), gpuValueIs(scanned, 0, 0.0, 42.0), gpuValueIs(scanned, 1, 0.0, 42.0)
     ]))))
 effect KernelSwitch
@@ -119,7 +113,7 @@ liveKernelCellCase () =
             0
     changed = perform KernelSwitch.disable ()
     checkAll "host-bound kernels retain live cell identity" [
-        changed == 0, gpuSatisfies (toGpu ([1, 2]), \uploaded5 => gpuSatisfies(gpuFilter (uploaded5) keep, \uploaded5 => gpuLength (uploaded5) == 0))
+        changed == 0, gpuSatisfies (toGpu ([1, 2]), \uploaded5 => gpuLenIs(gpuFilter (uploaded5) keep, 0))
     ]
 testGpuCases [
     { name = "closed GPU kernels retain lexical uniforms", work = lexicalKernelCase },
@@ -130,7 +124,7 @@ managedKernelCase () =
     keep = \_x => length label > 0
     label = ""
     checkAll "declined extraction retains the captured managed value" [
-        label == "", gpuSatisfies (toGpu ([1, 2]), \uploaded4 => gpuSatisfies(gpuFilter (uploaded4) keep, \uploaded4 => gpuLength (uploaded4) == 2))
+        label == "", gpuSatisfies (toGpu ([1, 2]), \uploaded4 => gpuLenIs(gpuFilter (uploaded4) keep, 2))
     ]
 capturedArithmeticCase () =
     limit = 9223372036854775807
@@ -148,7 +142,7 @@ mathTotalityCase () =
     nan = sqrt (-1.0)
     withBuffer(toGpu ([0.0, 1.0]), \value => withBuffer(gpuMap(value, exp), \probabilities => checkAll "float math builtins are total over IEEE doubles" [
         sqrt 4.0 == 2.0, nan != nan, ln 0.0 < -1000.0, ln 0.0 == ln 0.0 * 2.0, exp 1000.0 == exp 2000.0, exp 1000.0 > 1.0, tanh 1000000.0 == 1.0, tanh (-1000000.0) == -1.0, gpuValueIs(probabilities, 0, 0.0, 1.0),
-        gpuSatisfies (toGpu ([1.0, 4.0, 9.0]), \uploaded1 => gpuSatisfies(gpuMap(uploaded1, sqrt), \uploaded1 => gpuSatisfies(gpuFold(uploaded1, 0.0, addF), \uploaded34 => (uploaded34) == 6.0)))
+        gpuSatisfies (toGpu ([1.0, 4.0, 9.0]), \uploaded1 => gpuSatisfies(gpuMap(uploaded1, sqrt), \uploaded1 => gpuFoldIs(uploaded1, 6.0)))
     ]))
 testGpuCases [
     { name = "declined GPU extraction preserves managed captures", work = managedKernelCase },

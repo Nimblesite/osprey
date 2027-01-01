@@ -5,6 +5,8 @@
 //! [`super::Snapshot`] it compares against stay in the parent module beside
 //! the diagnostics they serve.
 
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
+
 #[cfg(test)]
 use osprey_ast::Program;
 
@@ -13,9 +15,6 @@ use super::Proofs;
 use super::Snapshot;
 use crate::redundant_sites::Site;
 
-// Each proof owns a complete AST and inference state. Bound their simultaneous
-// working sets independently of the source-order search window.
-pub(super) const MAX_PROOF_WORKERS: usize = 4;
 // Below this size, prefix-inclusive singles are cheaper than isolated filtering.
 const DIRECT_PROOF_WINDOW: usize = 4;
 // Alternating required/redundant sites must not repeatedly trigger recovery.
@@ -38,33 +37,22 @@ pub(crate) fn individually_removable(
 }
 
 fn individual_candidates(search: &Search<'_>) -> Vec<usize> {
-    let mut preserved = vec![false; search.written.len()];
-    if !preserved.is_empty() {
-        judge_chunks(search, &mut preserved);
-    }
-    preserved
-        .iter()
-        .enumerate()
-        .filter_map(|(index, removable)| removable.then_some(index))
-        .collect()
-}
-
-fn judge_chunks(search: &Search<'_>, preserved: &mut [bool]) {
-    let workers = super::judges()
-        .min(MAX_PROOF_WORKERS)
-        .min(preserved.len())
-        .max(1);
-    let width = preserved.len().div_ceil(workers);
-    std::thread::scope(|scope| {
-        for (chunk, results) in preserved.chunks_mut(width).enumerate() {
-            let start = chunk * width;
-            drop(scope.spawn(move || {
-                for (offset, result) in results.iter_mut().enumerate() {
-                    *result = keeps(search, &[start + offset]);
-                }
-            }));
+    let mut preserved = Vec::new();
+    preserved.resize_with(search.written.len(), AtomicBool::default);
+    let next = AtomicUsize::new(0);
+    search.proofs.share(preserved.len(), || {
+        while let index = next.fetch_add(1, Ordering::Relaxed)
+            && let Some(slot) = preserved.get(index)
+        {
+            slot.store(keeps(search, &[index]), Ordering::Relaxed);
         }
     });
+    let removable = |index: &usize| {
+        preserved
+            .get(*index)
+            .is_some_and(|slot| slot.load(Ordering::Relaxed))
+    };
+    (0..preserved.len()).filter(removable).collect()
 }
 
 /// Grow the reported set in source order, keeping only the annotations that

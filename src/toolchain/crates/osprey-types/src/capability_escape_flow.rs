@@ -68,24 +68,28 @@ impl Checker {
         args: &[Type],
         seen: &mut BTreeSet<String>,
     ) -> bool {
-        let cacheable = args.is_empty() && seen.is_empty();
-        if cacheable && let Some(&cached) = self.capability_carriers.borrow().get(name) {
-            return cached;
-        }
         let ctors = self.owner_ctors(name);
         if ctors.is_empty() {
             return true;
         }
+        // No argument here can carry one, so whichever stand for the
+        // parameters, only the declaration decides.
+        let cacheable = seen.is_empty()
+            && ctors
+                .iter()
+                .all(|ctor| ctor.type_params.len() <= args.len());
+        if cacheable && let Some(&cached) = self.capability_carriers.borrow().get(name) {
+            return cached;
+        }
+        #[cfg(test)]
+        super::tests::count_verdict();
         if !seen.insert(name.to_owned()) {
             return false;
         }
         let carries = ctors.into_iter().any(|ctor| {
-            let pmap: HashMap<String, Type> = ctor
-                .type_params
-                .iter()
-                .enumerate()
-                .map(|(idx, p)| (p.clone(), args.get(idx).cloned().unwrap_or(Type::Var(0))))
-                .collect();
+            let given = |at: usize| args.get(at).cloned().unwrap_or(Type::Var(0));
+            let named = ctor.type_params.iter().enumerate();
+            let pmap: HashMap<String, Type> = named.map(|(at, p)| (p.clone(), given(at))).collect();
             ctor.fields.iter().any(|(_, raw_ty)| {
                 let resolved = crate::convert::type_name_to_type(raw_ty, &pmap);
                 self.type_can_carry_capability(&resolved, seen)
@@ -93,10 +97,8 @@ impl Checker {
         });
         let _ = seen.remove(name);
         if cacheable {
-            let _ = self
-                .capability_carriers
-                .borrow_mut()
-                .insert(name.to_owned(), carries);
+            let mut known = self.capability_carriers.borrow_mut();
+            let _ = known.insert(name.to_owned(), carries);
         }
         carries
     }

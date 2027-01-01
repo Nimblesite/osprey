@@ -37,11 +37,9 @@ pub(crate) fn load_input(cli: &Cli) -> Result<CompilationInput, ExitCode> {
     let source = std::fs::read_to_string(&cli.path).map_err(|error| {
         crate::usage_error(&format!("error: cannot read {}: {error}", cli.path))
     })?;
-    let flavor = osprey_syntax::resolve_flavor(cli.flavor, &cli.path, &source)
-        .map_err(|error| crate::usage_error(&error))?;
+    let (source, flavor) = crate::math::readable(cli, source)?;
     if cli.mode == "--list-tests" {
-        return parse_alone(&cli.path, &source, flavor)
-            .map(|program| CompilationInput::script(&cli.path, source, program).in_flavor(flavor));
+        return load_test_file(&cli.path, source, flavor);
     }
     if let Some(input) = owned_by_project(cli, &source) {
         return input.map_err(|errors| {
@@ -53,6 +51,18 @@ pub(crate) fn load_input(cli: &Cli) -> Result<CompilationInput, ExitCode> {
         crate::red_project::refuse(cli)?;
     }
     load_script(&cli.path, source, flavor)
+}
+
+/// Discovery reads the file alone, so it lists at the file's own lines even
+/// while its imports do not resolve ([TESTING-LIST]).
+fn load_test_file(
+    path: &str,
+    source: String,
+    flavor: osprey_syntax::Flavor,
+) -> Result<CompilationInput, ExitCode> {
+    let parsed = osprey_syntax::parse_program_for_advice(&source, flavor);
+    let program = accepted(path, parsed)?;
+    Ok(CompilationInput::script(path, source, program).in_flavor(flavor))
 }
 
 /// An editor's outline of a file promises nothing about it.
@@ -72,14 +82,8 @@ fn owned_by_project(
     })
 }
 
-/// Discovery reads the file alone, so it lists at the file's own lines even
-/// while its imports do not resolve ([TESTING-LIST]).
-fn parse_alone(
-    path: &str,
-    source: &str,
-    flavor: osprey_syntax::Flavor,
-) -> Result<osprey_ast::Program, ExitCode> {
-    let parsed = osprey_syntax::parse_program_with_flavor(source, flavor);
+/// The program of a file without syntax errors, which are printed otherwise.
+fn accepted(path: &str, parsed: osprey_syntax::Parsed) -> Result<osprey_ast::Program, ExitCode> {
     if report_syntax_errors(path, &parsed.errors) {
         return Err(ExitCode::FAILURE);
     }
@@ -91,7 +95,12 @@ fn load_project(cli: &Cli) -> Result<CompilationInput, ExitCode> {
         eprintln!("error: --flavor applies to single files; projects select flavor per source");
         return Err(ExitCode::from(2));
     }
-    CompilationInput::load_project(&cli.path).map_err(|errors| {
+    let load = if cli.mode == "--list-tests" {
+        CompilationInput::load_test_list
+    } else {
+        CompilationInput::load_project
+    };
+    load(&cli.path).map_err(|errors| {
         print_project_errors(&errors, &cli.path);
         ExitCode::FAILURE
     })
@@ -102,7 +111,8 @@ fn load_script(
     source: String,
     flavor: osprey_syntax::Flavor,
 ) -> Result<CompilationInput, ExitCode> {
-    let program = parse_alone(path, &source, flavor)?;
+    let parsed = osprey_syntax::parse_program_with_flavor(&source, flavor);
+    let program = accepted(path, parsed)?;
     // Preserve contracts before static discharge [STAGE-LOWER-ORDER-PHASE].
     if project::needs_assembly(&program) {
         return CompilationInput::one_source(path, flavor, source, program).map_err(|errors| {
@@ -217,21 +227,21 @@ fn report_errors(errors: &[osprey_types::TypeError], input: &CompilationInput) -
 }
 
 /// Print the warnings and return how many of them fail the invocation: every
-/// `deny` finding, and every `warn` one under `--warnings-as-errors`.
-/// `--no-warnings` still reports the `deny` findings, which are errors
-/// ([LINT-LEVELS]).
+/// `deny` finding, every contract nothing checks, and every `warn` finding
+/// under `--warnings-as-errors`. `--no-warnings` still reports the first two,
+/// which are errors ([LINT-LEVELS], [TYPES-DISCIPLINE-UNREAD]).
 fn report_warnings(
     input: &CompilationInput,
     warnings: Warnings,
     memory: &str,
     checked: Option<&osprey_types::CheckedProgram>,
 ) -> usize {
-    if warnings != Warnings::Skip {
-        warn_unread_contracts(input);
-    }
+    let unread = input.unread_contracts();
+    print_project_errors(&unread, input.display_path());
     let diagnostics = findings(input, warnings, memory, checked);
     let reported = warnings::report(input, &diagnostics, warnings == Warnings::Skip);
-    reported.denied
+    unread.len()
+        + reported.denied
         + if warnings == Warnings::Deny {
             reported.warned
         } else {
@@ -255,20 +265,8 @@ fn findings(
 pub(crate) fn passes(cli: &Cli, input: &CompilationInput) -> bool {
     osprey_types::check_and_publish(input.program()).is_ok_and(|checked| {
         let found = findings(input, cli.warnings, &cli.memory, Some(&checked));
-        warnings::count(input, &found).denied == 0
+        warnings::count(input, &found).denied == 0 && input.unread_contracts().is_empty()
     })
-}
-
-/// Said beside the lint report and never counted in it, so no gate fails on a
-/// module that has not chosen a checker yet ([TYPES-DISCIPLINE-UNREAD]).
-fn warn_unread_contracts(input: &CompilationInput) {
-    for mut unread in input.unread_contracts() {
-        unread.message.insert_str(0, "warning: ");
-        eprintln!(
-            "{}",
-            project::format_project_error(&unread, input.display_path())
-        );
-    }
 }
 
 /// Route the codegen modes after the shared gate: report type errors, then

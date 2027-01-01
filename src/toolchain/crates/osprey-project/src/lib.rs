@@ -23,6 +23,7 @@ mod imports;
 mod manifest;
 mod manifest_codec;
 mod math;
+pub use math::math_module;
 mod model;
 mod name_resolve;
 mod opaque;
@@ -42,13 +43,16 @@ mod state_support;
 mod symbol_rewrite;
 mod type_rewrite;
 mod unused_imports;
+mod whole;
 mod workspace;
 
 pub use advice::{ProjectWarning, StateBoundary};
+use dart_packages::Purpose;
 pub use manifest::{parse_memory, Dependency, DisciplineDecl, ProjectConfig};
 use osprey_syntax::Flavor;
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
+pub use whole::{load_and_assemble, load_test_list};
 
 /// Find `.osp` and `.ospml` files beneath a directory in traversal order.
 /// Unreadable directories and entries are skipped.
@@ -302,7 +306,7 @@ pub fn load_selected(
 ) -> Result<(ProjectConfig, Vec<SourceFile>), Vec<ProjectError>> {
     let (config, mut paths) = discover(root)?;
     paths.retain(|path| keep(path));
-    let sources = parse_sources(paths, &config)?;
+    let sources = parse_sources(paths, &config, Purpose::Program)?;
     erase_disciplines(&config, sources).map(|sources| (config, sources))
 }
 
@@ -391,14 +395,17 @@ pub fn assemble(
 /// # Errors
 ///
 /// Returns discipline-checker diagnostics, then everything [`assemble`] does.
-pub fn assemble_erased(
+pub fn assemble_erased<S: std::borrow::Borrow<SourceFile>>(
     config: &ProjectConfig,
-    sources: &[SourceFile],
+    sources: &[S],
 ) -> Result<AssembledProject, Vec<ProjectError>> {
-    if !discipline::any_disciplined(config, sources) {
-        return assemble(config, sources);
+    let disciplined =
+        |file: &S| discipline::any_disciplined(config, std::slice::from_ref(file.borrow()));
+    if !sources.iter().any(disciplined) {
+        return assemble::assemble(config, sources);
     }
-    erase_disciplines(config, sources.to_vec()).and_then(|erased| assemble(config, &erased))
+    let owned = sources.iter().map(|file| file.borrow().clone()).collect();
+    erase_disciplines(config, owned).and_then(|erased| assemble(config, &erased))
 }
 
 /// Module-bearing single files need resolver/flattening; ordinary scripts must
@@ -436,16 +443,6 @@ pub fn assemble_one(source_file: SourceFile) -> Result<AssembledProject, Vec<Pro
     assemble(&config, &[source_file])
 }
 
-/// Load and assemble a directory project in one operation.
-///
-/// # Errors
-///
-/// Returns all loading, parsing, and project-assembly diagnostics.
-pub fn load_and_assemble(root: &Path) -> Result<AssembledProject, Vec<ProjectError>> {
-    let (config, sources) = load(root)?;
-    assemble(&config, &sources)
-}
-
 fn read_manifest(manifest_path: &Path) -> Result<Option<String>, Vec<ProjectError>> {
     manifest_path
         .is_file()
@@ -473,24 +470,17 @@ fn parse_config(text: &str, manifest_path: &Path) -> Result<ProjectConfig, Vec<P
 fn parse_sources(
     paths: Vec<PathBuf>,
     config: &ProjectConfig,
+    purpose: Purpose,
 ) -> Result<Vec<SourceFile>, Vec<ProjectError>> {
     let mut errors = Vec::new();
-    let texts = paths
-        .into_iter()
-        .filter_map(|path| {
-            if math::is_math(&path) {
-                return Some((path, String::new()));
-            }
-            match std::fs::read_to_string(&path) {
-                Ok(text) => Some((path, text)),
-                Err(error) => {
-                    errors.push(ProjectError::io(&path, &error));
-                    None
-                }
-            }
-        })
-        .collect();
-    let (results, parse_errors) = parse_loaded(texts, config);
+    let mut texts = Vec::new();
+    for path in paths {
+        match math::read_text(&path) {
+            Ok(text) => texts.push((path, text)),
+            Err(error) => errors.push(error),
+        }
+    }
+    let (results, parse_errors) = parse_loaded(texts, config, purpose);
     errors.extend(parse_errors);
     if errors.is_empty() {
         Ok(results.into_iter().flatten().collect())
@@ -509,7 +499,7 @@ pub fn parse_texts(
     config: &ProjectConfig,
 ) -> Vec<Result<SourceFile, Vec<ProjectError>>> {
     let paths: Vec<PathBuf> = texts.iter().map(|(path, _)| path.clone()).collect();
-    let (results, errors) = parse_loaded(texts, config);
+    let (results, errors) = parse_loaded(texts, config, Purpose::Program);
     let errors_of = |path: Option<&Path>| -> Vec<ProjectError> {
         errors
             .iter()
@@ -543,45 +533,55 @@ pub fn parse_texts(
 fn parse_loaded(
     texts: Vec<(PathBuf, String)>,
     config: &ProjectConfig,
+    purpose: Purpose,
 ) -> (Vec<Option<SourceFile>>, Vec<ProjectError>) {
-    let configured = config.flavor;
-    let types = config.types.as_deref();
-    let mut dart_entries: Vec<(usize, PathBuf, String)> = Vec::new();
+    let mut dart = Vec::new();
     let mut results: Vec<Option<SourceFile>> = vec![None; texts.len()];
     let mut errors = Vec::new();
-    for (idx, (path, source)) in texts.into_iter().enumerate() {
-        if math::is_math(&path) {
-            match parse_source(path, configured, types) {
-                Ok(source) => {
-                    if let Some(slot) = results.get_mut(idx) {
-                        *slot = Some(source);
-                    }
-                }
-                Err(mut source_errors) => errors.append(&mut source_errors),
-            }
-            continue;
-        }
-        let label = path.to_string_lossy();
-        match osprey_syntax::resolve_flavor(configured, &label, &source) {
-            Ok(Flavor::Dart) => dart_entries.push((idx, path, source)),
-            Ok(_) => match parse_text_in(path, source, configured, types) {
-                Ok(parsed) => {
-                    if let Some(slot) = results.get_mut(idx) {
-                        *slot = Some(parsed);
-                    }
-                }
-                Err(mut source_errors) => errors.append(&mut source_errors),
+    for ((idx, (path, source)), slot) in texts.into_iter().enumerate().zip(&mut results) {
+        match flavor_of(&path, &source, config) {
+            Ok(Some(Flavor::Dart)) => dart.push((idx, path, source)),
+            Ok(flavor) => match parse_alone(path, source, flavor.is_none(), config) {
+                Ok(parsed) => *slot = Some(parsed),
+                Err(mut found) => errors.append(&mut found),
             },
-            Err(message) => errors.push(ProjectError {
-                message,
-                path: Some(path),
-                line: None,
-                column: None,
-            }),
+            Err(error) => errors.push(error),
         }
     }
-    dart_packages::parse_batch(dart_entries, config, &mut results, &mut errors);
+    dart_packages::parse_batch(dart, config, purpose, &mut results, &mut errors);
     (results, errors)
+}
+
+/// The flavor of a source, or `None` for a math source.
+fn flavor_of(
+    path: &Path,
+    source: &str,
+    config: &ProjectConfig,
+) -> Result<Option<Flavor>, ProjectError> {
+    if math::is_math(path) {
+        return Ok(None);
+    }
+    osprey_syntax::resolve_flavor(config.flavor, &path.to_string_lossy(), source)
+        .map(Some)
+        .map_err(|message| ProjectError {
+            message,
+            path: Some(path.to_path_buf()),
+            line: None,
+            column: None,
+        })
+}
+
+fn parse_alone(
+    path: PathBuf,
+    source: String,
+    math: bool,
+    config: &ProjectConfig,
+) -> Result<SourceFile, Vec<ProjectError>> {
+    let types = config.types.as_deref();
+    if math {
+        return parse_source(path, config.flavor, types);
+    }
+    parse_text_in(path, source, config.flavor, types)
 }
 
 fn parse_source(
@@ -621,8 +621,8 @@ fn parse_text_in(
     configured: Option<Flavor>,
     types: Option<&str>,
 ) -> Result<SourceFile, Vec<ProjectError>> {
-    if math::is_math(&path) {
-        return math::parse(&path, &source);
+    if let Some(module) = math_module(&path, &source) {
+        return math::parse(&path, module);
     }
     let label = path.to_string_lossy();
     let flavor = osprey_syntax::resolve_flavor(configured, &label, &source).map_err(|message| {

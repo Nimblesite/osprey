@@ -2070,6 +2070,18 @@
       "type": "SEQ",
       "members": [
         {
+          "type": "CHOICE",
+          "members": [
+            {
+              "type": "SYMBOL",
+              "name": "_signed_arm_start"
+            },
+            {
+              "type": "BLANK"
+            }
+          ]
+        },
+        {
           "type": "FIELD",
           "name": "pattern",
           "content": {
@@ -6305,6 +6317,10 @@
     {
       "type": "SYMBOL",
       "name": "_interpolation_space"
+    },
+    {
+      "type": "SYMBOL",
+      "name": "_signed_arm_start"
     }
   ],
   "inline": [],

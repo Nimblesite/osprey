@@ -3,6 +3,7 @@ import * as fs from "fs";
 import { execFile, execFileSync } from "child_process";
 import { workspace } from "vscode";
 import { enclosingProject, looksLikePath } from "./client-config";
+import { findExecutableOnPath, unshim } from "./executable-lookup";
 
 export interface LldbDapResolutionHost {
   env?: NodeJS.ProcessEnv;
@@ -16,39 +17,6 @@ export interface LldbDapResolutionHost {
   ) => string | Buffer;
   getSetting?: () => string | undefined;
   platform?: NodeJS.Platform;
-}
-
-function findExecutableOnPath(
-  command: string,
-  env: NodeJS.ProcessEnv,
-  existsSync: (filePath: string) => boolean,
-): string | undefined {
-  for (const dir of (env.PATH ?? "").split(path.delimiter)) {
-    if (!dir) {
-      continue;
-    }
-    const candidate = path.join(dir, command);
-    if (existsSync(candidate)) {
-      return candidate;
-    }
-  }
-  return undefined;
-}
-
-/** Scoop puts a launcher on PATH (`shims\\lldb-dap.exe`) beside a `.shim` file whose
- *  `path = "..."` line names the real binary. VS Code runs that binary, so no launcher
- *  sits between it and the adapter (#168). [WINDOWS-GNU-TARGET] */
-function unshim(
-  candidate: string,
-  existsSync: (filePath: string) => boolean,
-  readFile: (filePath: string) => string,
-): string {
-  const shim = candidate.replace(/\.exe$/i, ".shim");
-  if (shim === candidate || !existsSync(shim)) {
-    return candidate;
-  }
-  const target = /^\s*path\s*=\s*"?([^"\r\n]+?)"?\s*$/m.exec(readFile(shim))?.[1];
-  return target && existsSync(target) ? target : candidate;
 }
 
 function versionedDap(

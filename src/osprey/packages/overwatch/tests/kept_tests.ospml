@@ -46,6 +46,8 @@ module Kept_tests
         expect (mapLength (Verdicts::load "/no/such/verdicts.json"), 0)
         expect (mapLength (Verdicts::load (tempDir ())), 0)
 
+    expectKept (root, cfg, verdicts) = expect (Checks::problem (Engine::keepVerdicts (root, cfg, verdicts)), "no error")
+
     added () =
         root = Fixtures::write (Samples::files ())
         cfg = Fixtures::settings ()
@@ -53,13 +55,13 @@ module Kept_tests
         expect (path, "${root}/.overwatch/verdicts.json")
         one = mapSet (Map (), "a", Types::Uncertain "first")
         two = mapSet (Map (), "b", Types::Untested "second")
-        expect (Checks::problem (Engine::keepVerdicts (root, cfg, one)), "no error")
-        expect (Checks::problem (Engine::keepVerdicts (root, cfg, two)), "no error")
+        expectKept (root, cfg, one)
+        expectKept (root, cfg, two)
         expect (keys (Verdicts::load path), "a b")
         // With nothing new, the file is left as somebody else wrote it.
         spaced = replace (readFile path ?: "", ",", ", ") ?: ""
         Fixtures::put (root, VERDICTS, spaced)
-        expect (Checks::problem (Engine::keepVerdicts (root, cfg, one)), "no error")
+        expectKept (root, cfg, one)
         expect (readFile path ?: "", spaced)
         // A scan that reads every file anew still knows them.
         _ = Fixtures::scan root
@@ -69,7 +71,7 @@ module Kept_tests
         // verdict.
         Fixtures::put (root, VERDICTS, take (spaced, 30))
         expect (mapLength (Engine::stored (root, cfg, false)).verdicts, 0)
-        expect (Checks::problem (Engine::keepVerdicts (root, cfg, two)), "no error")
+        expectKept (root, cfg, two)
         expect (keys (Verdicts::load path), "b")
         Fixtures::discard root
 

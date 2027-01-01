@@ -31,17 +31,21 @@ __attribute__((noinline)) static void make_interior_only(volatile uintptr_t *int
   *interior = (uintptr_t)(base + 2) ^ HIDE_MASK;
 }
 
+static void churn_and_collect(void) {
+  scrub_stack();
+  (void)alloc_churn(100000, 48);
+  scrub_stack();
+  osp_collect();
+  osp_collect();
+}
+
 // [GC-TRACE-CONSERVATIVE] "a word is a root only when it equals a registered
 // allocation base": a block whose base is on no stack, only an address inside
 // it, is reclaimed like any other garbage.
 void t_interior_address_is_no_root(void) {
   volatile uintptr_t interior = 0;
   make_interior_only(&interior);
-  scrub_stack();
-  (void)alloc_churn(100000, 48);
-  scrub_stack();
-  osp_collect();
-  osp_collect();
+  churn_and_collect();
   char *base = (char *)((interior ^ HIDE_MASK) - 2);
   CHECK(osp_mem_string_length(base) == -1);
 }
@@ -65,11 +69,7 @@ __attribute__((noinline)) static void make_string_holder(volatile uintptr_t *hol
 void t_string_is_a_leaf(void) {
   volatile uintptr_t holder = 0, victim = 0;
   make_string_holder(&holder, &victim);
-  scrub_stack();
-  (void)alloc_churn(100000, 48);
-  scrub_stack();
-  osp_collect();
-  osp_collect();
+  churn_and_collect();
   char *h = (char *)(holder ^ HIDE_MASK);
   CHECK(osp_mem_string_length(h) == (int64_t)WORD - 1);            // the pinned holder survives
   CHECK(osp_mem_string_length((char *)(victim ^ HIDE_MASK)) == -1); // the leaf retained nothing
@@ -102,11 +102,7 @@ void t_hooks_inert(void) {
   CHECK(osp_mem_sole_owner(NULL, 0) == 0);
   volatile uintptr_t hidden = 0;
   make_hidden_immortal(&hidden);
-  scrub_stack();
-  (void)alloc_churn(100000, 48);
-  scrub_stack();
-  osp_collect();
-  osp_collect();
+  churn_and_collect();
   char *s = (char *)(hidden ^ HIDE_MASK);
   CHECK(osp_mem_string_length(s) == 5 && strcmp(s, "fixed") == 0);
 }

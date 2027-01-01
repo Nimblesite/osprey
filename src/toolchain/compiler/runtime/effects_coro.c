@@ -284,6 +284,13 @@ static void abandon_body(void) {
     pthread_exit(NULL);
 }
 
+static bool coro_wait_clear(OspreyCoro *coro, const bool *flag) {
+    while (*flag && !coro->abort) baton_wait(&coro->cond, &coro->lock);
+    if (!coro->abort) return false;
+    pthread_mutex_unlock(&coro->lock);
+    return true;
+}
+
 int64_t __osprey_coro_suspend(void *raw, int64_t op_id, const int64_t *args, const uint8_t *kinds,
                               int64_t arg_count) {
     OspreyCoro *coro = (OspreyCoro *)raw;
@@ -300,11 +307,7 @@ int64_t __osprey_coro_suspend(void *raw, int64_t op_id, const int64_t *args, con
     // nondeterministic wrong answers with exit 0. The drive loop re-enters on
     // re-suspension, so a queued perform is dispatched as soon as the current
     // one's resume value is consumed.
-    while (coro->in_flight && !coro->abort) {
-        baton_wait(&coro->cond, &coro->lock);
-    }
-    if (coro->abort) {
-        pthread_mutex_unlock(&coro->lock);
+    if (coro_wait_clear(coro, &coro->in_flight)) {
         // Killed while queued behind another perform: no mailbox was built, so
         // nothing downstream will ever release these operands. Done outside the
         // lock — the memory backend must not be entered holding it.
@@ -316,11 +319,7 @@ int64_t __osprey_coro_suspend(void *raw, int64_t op_id, const int64_t *args, con
     coro->suspended = true;
     coro->body_waits = g_body_ctx == coro->body_ctx;
     pthread_cond_broadcast(&coro->cond);
-    while (coro->suspended && !coro->abort) {
-        baton_wait(&coro->cond, &coro->lock);
-    }
-    if (coro->abort) {
-        pthread_mutex_unlock(&coro->lock);
+    if (coro_wait_clear(coro, &coro->suspended)) {
         // The handoff already happened here, so the operands are NOT this
         // thread's to release: either the dispatcher took the mailbox and
         // retires it with __osprey_coro_mail_free, or it is still in

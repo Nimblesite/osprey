@@ -40,6 +40,7 @@ docs/specs/language/0017-AlgebraicEffects.md | whose effects cannot be proven is
 docs/specs/language/0037-ArithmeticEffects.md | to the effect row unless proved total | what the effect checker has worked out about one operation
 docs/specs/language/0057-DartFlavorSyntax.md | could never be proven to fit the row | what the effect checker cannot work out
 docs/specs/ecosystem/PerformanceGate.md | 2 lines | the type checker's search for redundant annotations, whose results it caches
+docs/specs/tooling/0020-LanguageServerAndEditors.md | 1 lines | the type checker's redundant-annotation search in the language server
 docs/specs/compiler/0018-MemoryManagement.md | Region exits and proved last uses release | what the compiler's last-use analysis has established
 docs/specs/compiler/0018-MemoryManagement.md | codegen lowers a proved-unique drop to the paired | what the compiler's uniqueness analysis has established
 docs/specs/compiler/0018-MemoryManagement.md | emits `osp_ownership_free` for a proved-unique drop | what the compiler's uniqueness analysis has established

@@ -166,7 +166,7 @@ impl Scan<'_> {
     pub(super) fn did(&mut self, site: usize, events: Vec<(Rc<Event>, Written)>, anew: Vec<usize>) {
         let mut world = std::mem::take(&mut self.replays.world);
         for (event, places) in events {
-            self.note_event(&mut world, site, &event, places);
+            self.note_event(&mut world, site, &event, &places);
         }
         let aged = world.aged.entry(site).or_default();
         let anew: BTreeSet<usize> = anew.into_iter().filter(|made| aged.insert(*made)).collect();
@@ -181,11 +181,10 @@ impl Scan<'_> {
     }
 
     /// Notes in `world` that the literal at `site` made `event`.
-    fn note_event(&self, world: &mut World, site: usize, event: &Rc<Event>, places: Written) {
+    fn note_event(&self, world: &mut World, site: usize, event: &Rc<Event>, places: &Written) {
         world.gives |= event.is_of_given(&self.things);
-        let to = self.is_news(world, site, event, &places);
-        let known = world.events.entry(site).or_default();
-        known.entry(Rc::clone(event)).or_default().extend(places);
+        let to = self.is_news(world, site, event, places);
+        world.events.note(site, event, places);
         if let Some(to) = to {
             let writes = self.event_writes(event, &world.state);
             world.log.push(Rc::new(News {

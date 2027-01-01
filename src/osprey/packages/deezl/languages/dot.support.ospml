@@ -36,12 +36,13 @@ type Group =
 type Spot_ =
     name : string
     side : string
+trimOuter text = substring (text, 1, wrapSub (length text, 1)) ?: ""
 unquoted text =
-    inner = substring (text, 1, wrapSub (length text, 1)) ?: ""
+    inner = trimOuter text
     if contains (inner, "\\") => replace (replace (inner, "\\\n", "") ?: "", "\\\"", "\"") ?: "" else inner
 // the outer brackets only say that the text is HTML-like, but as names <b> and b are two nodes
 hyper = "\e<"
-hypertext text = hyper + (substring (text, 1, wrapSub (length text, 1)) ?: "")
+hypertext text = hyper + trimOuter text
 shownAs text = if startsWith (text, hyper) => drop (text, 2) else text
 mark key value = Mark(key = shownAs key, value = shownAs value)
 marked (known, marks) = foldList (marks, known, \(all, mark) => mapSet (all, mark.key, mark.value))
@@ -85,12 +86,13 @@ link (graph, from, to, own) =
         head == -1 => link (added (graph, to.name), from, to, own)
         else => linked (seenHere (seenHere (graph, from.name, tail), to.name, head), from.name, to.name, ported (atTail, from.port, ported (atHead, to.port, own)))
 pairs (froms, tos, start, add) = foldList (froms, start, \(all, from) => foldList (tos, all, \(more, to) => add (more, from, to)))
+linkMany (graph, froms, tos, own) = pairs (froms, tos, meetAll (meetAll (graph, froms), tos), \(all, one, other) => link (all, one, other, own))
 // the edges come after all their ends
 linkAll (graph, froms, tos, own) = match froms
     [from] => match tos
         [to] => link (graph, from, to, own)
-        _ => pairs (froms, tos, meetAll (meetAll (graph, froms), tos), \(all, one, other) => link (all, one, other, own))
-    _ => pairs (froms, tos, meetAll (meetAll (graph, froms), tos), \(all, one, other) => link (all, one, other, own))
+        _ => linkMany (graph, froms, tos, own)
+    _ => linkMany (graph, froms, tos, own)
 namesIn end = match end
     Nodes ends => ends
     _ => []
@@ -116,7 +118,8 @@ isPart end = match end
     Part _ _ => true
     _ => false
 hasPart ends = foldList (ends, false, \(yes, end) => yes || isPart end)
-withUsual (graph, kind, marks) = graph.place |> \place => timed (graph, place(around = mapSet (place.around, kind, marked (usualOf (place.around, kind), marks)), changed = mapSet (place.changed, kind, marked (usualOf (place.changed, kind), marks))))
+setUsual (table, kind, marks) = mapSet (table, kind, marked (usualOf (table, kind), marks))
+withUsual (graph, kind, marks) = graph.place |> \place => timed (graph, place(around = setUsual (place.around, kind, marks), changed = setUsual (place.changed, kind, marks)))
 follow (graph, step) = match step
     Named ends marks => kept marks |> \own => foldList (ends, graph, \(all, end) => give (all, end.name, own))
     Nodes ends => meetAll (graph, ends)

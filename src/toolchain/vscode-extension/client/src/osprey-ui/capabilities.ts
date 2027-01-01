@@ -28,6 +28,7 @@ export interface CapabilityHost {
   readonly workspaceFolders: readonly string[];
   readonly configuredExecutable: string;
   readonly bundledExecutable: string;
+  readonly missingExecutableMessage?: string;
   dirtyFiles(): readonly string[];
   workspaceSnapshot(): unknown;
   openDocument(uri: string, line: number, column: number): Promise<unknown>;
@@ -125,8 +126,9 @@ function executableFor(host: CapabilityHost): string {
     if (fs.existsSync(configured)) return configured;
     throw new Error(`The configured package executable does not exist: ${configured}`);
   }
-  if (host.bundledExecutable !== "" && fs.existsSync(host.bundledExecutable)) return host.bundledExecutable;
-  throw new Error("The Osprey package executable is not bundled or configured");
+  const bundled = host.bundledExecutable;
+  if (bundled !== "" && fs.existsSync(bundled)) return bundled;
+  throw new Error(host.missingExecutableMessage || "The Osprey package executable is not bundled or configured");
 }
 
 function canonical(file: string): string {

@@ -5,6 +5,8 @@ mod typescript_common;
 
 #[path = "syntax_suite/closing_runs.rs"]
 mod closing_runs;
+#[path = "syntax_suite/comments_anywhere.rs"]
+mod comments_anywhere;
 #[path = "syntax_suite/handler_syntax.rs"]
 mod handler_syntax;
 #[path = "syntax_suite/interpolation_errors.rs"]
@@ -25,6 +27,8 @@ mod moved_down;
 mod python;
 #[path = "syntax_suite/scope_syntax.rs"]
 mod scope_syntax;
+#[path = "syntax_suite/signed_arm_gaps.rs"]
+mod signed_arm_gaps;
 #[path = "syntax_suite/signed_numbers.rs"]
 mod signed_numbers;
 #[path = "syntax_suite/typescript.rs"]

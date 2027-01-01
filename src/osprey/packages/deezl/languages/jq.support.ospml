@@ -209,11 +209,13 @@ readValue (from, i, depth) = match byteOf_ (from, i)
     102 => readWord (from, i, 5, 439721161573, No)
     110 => if byteOf_ (from, wrapAdd (i, 1)) == 97 => readWord (from, i, 3, 7233902, Num noNumber) else readWord (from, i, 4, 1853189228, Null)
     _ => readNumber (from, i)
+nextAfter (from, pos) = if pos < 0 => pos else spaceEnd (from, pos)
+byteOrZero (from, pos) = if pos < 0 => 0 else byteOf_ (from, pos)
 readItems : (string, int, int, List<Val>) -> Got
 readItems (from, i, depth, all) =
     one = readValue (from, i, wrapAdd (depth, 1))
-    next = if one.at < 0 => one.at else spaceEnd (from, one.at)
-    b = if next < 0 => 0 else byteOf_ (from, next)
+    next = nextAfter (from, one.at)
+    b = byteOrZero (from, next)
     if
         next < 0 => one
         b == 44 => readItems (from, spaceEnd (from, wrapAdd (next, 1)), depth, listAppend (all, one.value))
@@ -223,10 +225,10 @@ readItems (from, i, depth, all) =
 readFields : (string, int, int, List<Pair>, Fields) -> Got
 readFields (from, i, depth, few, many) =
     named = if byteOf_ (from, i) == 34 => readString (from, wrapAdd (i, 1), "") else badAt i
-    colon = if named.at < 0 => named.at else spaceEnd (from, named.at)
+    colon = nextAfter (from, named.at)
     one = if named.at < 0 => named else if byteOf_ (from, colon) != 58 => badAt colon else readValue (from, spaceEnd (from, wrapAdd (colon, 1)), wrapAdd (depth, 1))
-    next = if one.at < 0 => one.at else spaceEnd (from, one.at)
-    b = if next < 0 => 0 else byteOf_ (from, next)
+    next = nextAfter (from, one.at)
+    b = byteOrZero (from, next)
     key = textFrom_ named.value
     isNew = !(isEmpty few) && length few < fewest && seek (few, key, 0) < 0 || isEmpty few && countIn_ many == 0
     fewer = if isNew => listAppend (few, Pair(key = key, value = one.value)) else []
@@ -264,20 +266,13 @@ isClean (text, i) =
     if b < 32 => i >= length text else if b == 34 || b == 92 || b == 127 => false else isClean (text, wrapAdd (i, 1))
 escapedText text = (jsonQuote text ?: "\"\"") |> \all => if contains (all, deleted) => replace (all, deleted, "\\u007f") ?: all else all
 quoted text = if length text < 64 && isClean (text, 0) => "\"${text}\"" else escapedText text
-quotedKey (key, i) =
-    before = if i == 0 => "{" else ","
-    if length key < 64 && isClean (key, 0) => "${before}\"${key}\":" else "${before}${escapedText key}:"
+quotedKey (key, i) = (if i == 0 => "{" else ",") + quoted key + ":"
 // the pieces of a value's text are gathered in one list and joined once
 piecesOf (value, all) = match value
-    Null => listAppend (all, "null")
-    No => listAppend (all, "false")
-    Yes => listAppend (all, "true")
-    Num n => listAppend (all, numberText n)
-    Raw _ text => listAppend (all, text)
-    Str text => listAppend (all, quoted text)
     Arr items => if isEmpty items => listAppend (all, "[]") else listAppend (itemPieces (items, 0, all), "]")
     Oops why => piecesOf (why, all)
     Obj fields => pairsIn fields |> \pairs => if isEmpty pairs => listAppend (all, "{}") else listAppend (pairPieces (pairs, 0, all), "}")
+    _ => listAppend (all, textOf_ value)
 itemPieces (items, i, all) = match listGet (items, i)
     Success one => itemPieces (items, wrapAdd (i, 1), piecesOf (one, listAppend (all, if i == 0 => "[" else ",")))
     Error _ => all

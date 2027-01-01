@@ -1,9 +1,8 @@
 //! [CI-CODE-RULES] Rust conditions as [`Term`]s, with names replaced by what they were bound to.
 
-use crate::term::Term;
+use crate::term::{KnownTerms, Term};
 use proc_macro2::{TokenStream, TokenTree};
 use quote::ToTokens;
-use std::collections::HashMap;
 use syn::parse::{ParseStream, Parser};
 use syn::{BinOp, Expr, Lit, Pat, Token, UnOp};
 
@@ -53,23 +52,19 @@ const STANDARD: [&str; 38] = [
 /// something else happens: `let before = read(); act(); assert_eq!(before, read())` compares two different answers.
 #[derive(Debug, Default)]
 pub(super) struct Lets {
-    known: HashMap<String, (Term, bool)>,
+    known: KnownTerms,
 }
 
 impl Lets {
     /// Something happened that may change what a call answers.
     pub(super) fn act(&mut self) {
-        self.known.retain(|_, (_, called)| !*called);
+        self.known.act();
     }
 
     /// The value was worked out: a call that nobody made before may change what the others answer.
     pub(super) fn ran(&mut self, value: &Expr) -> bool {
         let term = self.term(value);
-        let called = calls(value);
-        if called && !self.known.values().any(|(other, _)| *other == term) {
-            self.act();
-        }
-        called
+        self.known.note_run(&term, calls(value))
     }
 
     /// `let name = value;`
@@ -77,7 +72,7 @@ impl Lets {
         let term = self.term(value);
         let called = self.ran(value);
         if let Some(name) = plain_name(pattern) {
-            drop(self.known.insert(name, (term, called)));
+            self.known.insert(name, term, called);
         }
     }
 
@@ -153,7 +148,8 @@ impl Lets {
         e.path
             .get_ident()
             .and_then(|name| self.known.get(&name.to_string()))
-            .map_or_else(|| self.text(e.to_token_stream()), |(term, _)| term.clone())
+            .cloned()
+            .unwrap_or_else(|| self.text(e.to_token_stream()))
     }
 
     pub(super) fn text(&self, tokens: TokenStream) -> Term {
@@ -188,7 +184,7 @@ impl Lets {
 
     fn write_name(&self, name: &proc_macro2::Ident, out: &mut String) -> bool {
         let name = name.to_string();
-        if let Some((term, _)) = self.known.get(&name) {
+        if let Some(term) = self.known.get(&name) {
             out.push_str(&term.shown());
             term.is_closed()
         } else {

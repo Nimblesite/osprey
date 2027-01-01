@@ -1049,7 +1049,7 @@
           "type": "string",
           "default": "",
           "scope": "machine",
-          "description": "Absolute path to osprey-pkg. Defaults to the client bundled with this extension."
+          "description": "Absolute path to osprey-pkg. When empty, uses the client bundled with this extension if present, then PATH, then Homebrew, Linuxbrew, or Scoop."
         },
         "osprey.packages.appPath": {
           "type": "string",

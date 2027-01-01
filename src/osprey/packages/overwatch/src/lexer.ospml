@@ -60,10 +60,8 @@ module Lexer
     export read (source, lang) =
         ls = lines source
         longest = foldList (ls, 0, \(m, ln) => max (m, byteLength ln))
-        tooLong = longest > Knobs::LINE_BYTES
-        match tooLong
-            true => Error(message = "a line of ${longest} bytes, so it is generated or minified")
-            false => Success(value = (foldList (ls, start lang, readLine)).toks)
+        if longest > Knobs::LINE_BYTES => Error(message = "a line of ${longest} bytes, so it is generated or minified")
+        else Success(value = (foldList (ls, start lang, readLine)).toks)
 
     start lang =
         none = Syntax::Quote(open = "", close = "", escape = "", hole = "", long = false, raw = false, comment = false)
@@ -73,26 +71,17 @@ module Lexer
     // A `#!` line names the interpreter of a script; `#![` is a Rust attribute.
     readLine (s, ln) =
         next = s(ln = ln, no = satAdd (s.no, 1), i = 0, n = byteLength ln, fresh = true)
-        match next.no == 1 && startsWith (ln, "#!") && !startsWith (ln, "#![")
-            true => next
-            false => run next
+        if next.no == 1 && startsWith (ln, "#!") && !startsWith (ln, "#![") => next else run next
 
     // One token, or one piece of a string, at a time until the line is used up.
-    run s = match s.i < s.n
-        true => run (step s)
-        false => match s.top.floor < 0
-            false => s
-            true => match staysOpen s
-                true => wrapped s
-                false => run (abandoned s)
+    run s = if s.i < s.n => run (step s)
+        else if s.top.floor >= 0 => s
+        else if staysOpen s => wrapped s
+        else run (abandoned s)
 
-    step s = match s.top.floor < 0
-        true => inString s
-        false => inCode (s(i = skipSpace (s.ln, s.i, s.n)))
+    step s = if s.top.floor < 0 => inString s else inCode (s(i = skipSpace (s.ln, s.i, s.n)))
 
-    skipSpace (ln, i, n) = match i < n && Bytes::at (ln, i) <= 32
-        true => skipSpace (ln, satAdd (i, 1), n)
-        false => i
+    skipSpace (ln, i, n) = if i < n && Bytes::at (ln, i) <= 32 => skipSpace (ln, satAdd (i, 1), n) else i
 
     // True when `mark` is at byte `i` of the line.
     holds (ln, i, mark) =
@@ -100,16 +89,13 @@ module Lexer
 
     // --- Code ---
 
-    inCode s = match s.i >= s.n
-        true => s
-        false =>
+    inCode s = if s.i >= s.n => s
+        else
             b = Bytes::at (s.ln, s.i)
             sharpString = b == 36 && !isError (quoteAt (s.syn.quotes, s.ln, s.i))
-            match Bytes::isDigit b || (b == 46 && Bytes::isDigit (Bytes::at (s.ln, satAdd (s.i, 1))))
-                true => number s
-                false => match Bytes::isNameByte b && !sharpString
-                    true => word s
-                    false => symbol s
+            if Bytes::isDigit b || (b == 46 && Bytes::isDigit (Bytes::at (s.ln, satAdd (s.i, 1)))) => number s
+            else if Bytes::isNameByte b && !sharpString => word s
+            else symbol s
 
     isError r = match r
         Success _ => false
@@ -121,18 +107,14 @@ module Lexer
 
     nameEnd (ln, i, n, primes) =
         b = Bytes::at (ln, i)
-        match i < n && (Bytes::isNameByte b || (primes && b == 39))
-            true => nameEnd (ln, satAdd (i, 1), n, primes)
-            false => i
+        if i < n && (Bytes::isNameByte b || (primes && b == 39)) => nameEnd (ln, satAdd (i, 1), n, primes) else i
 
     word s =
         to = nameEnd (s.ln, s.i, s.n, s.syn.primes)
         name = Bytes::slice (s.ln, s.i, to)
         next = Bytes::at (s.ln, to)
         touchesQuote = next == 34 || next == 39 || next == 35
-        match touchesQuote && listContains (s.syn.prefixes, toLowerCase name)
-            true => prefixed (s, name, to)
-            false => emit (s, Word, name, to)
+        if touchesQuote && listContains (s.syn.prefixes, toLowerCase name) => prefixed (s, name, to) else emit (s, Word, name, to)
 
     // A number without its digit separators and its type suffix.
     number s =
@@ -144,31 +126,22 @@ module Lexer
         b = Bytes::at (ln, i)
         after = Bytes::at (ln, satAdd (i, 1))
         isExponent = (b == 43 || b == 45) && (Bytes::at (ln, satSub (i, 1)) == 101 || Bytes::at (ln, satSub (i, 1)) == 69) && Bytes::isDigit after
-        match i < n && (Bytes::isNameByte b || isExponent || (b == 46 && !dotted && Bytes::isDigit after))
-            true => numberEnd (ln, satAdd (i, 1), n, dotted || b == 46)
-            false => i
+        if i < n && (Bytes::isNameByte b || isExponent || (b == 46 && !dotted && Bytes::isDigit after)) => numberEnd (ln, satAdd (i, 1), n, dotted || b == 46) else i
 
-    dropSuffix raw = match startsWith (raw, "0x") || startsWith (raw, "0b") || startsWith (raw, "0o")
-        true => raw
-        false => take (raw, decimalEnd (raw, 0, byteLength raw))
+    dropSuffix raw = if startsWith (raw, "0x") || startsWith (raw, "0b") || startsWith (raw, "0o") => raw else take (raw, decimalEnd (raw, 0, byteLength raw))
 
     decimalEnd (raw, i, n) =
         b = Bytes::at (raw, i)
         exponent = b == 101 && (Bytes::isDigit (Bytes::at (raw, satAdd (i, 1))) || Bytes::isDigit (Bytes::at (raw, satAdd (i, 2))))
         signed = (b == 43 || b == 45) && Bytes::at (raw, satSub (i, 1)) == 101
-        match i < n && (Bytes::isDigit b || b == 46 || exponent || signed)
-            true => decimalEnd (raw, satAdd (i, 1), n)
-            false => i
+        if i < n && (Bytes::isDigit b || b == 46 || exponent || signed) => decimalEnd (raw, satAdd (i, 1), n) else i
 
-    symbol s = match startsComment s
-        true => s(i = s.n)
-        false => match quoteAt (s.syn.quotes, s.ln, s.i)
+    symbol s = if startsComment s => s(i = s.n)
+        else match quoteAt (s.syn.quotes, s.ln, s.i)
             Success q => openQuote (s, q, s.i)
-            Error _ => match s.syn.chars && Bytes::at (s.ln, s.i) == 39
-                true => character s
-                false => match holds (s.ln, s.i, s.syn.nameQuote)
-                    true => quotedName s
-                    false => slashOrMark s
+            Error _ => if s.syn.chars && Bytes::at (s.ln, s.i) == 39 => character s
+                else if holds (s.ln, s.i, s.syn.nameQuote) => quotedName s
+                else slashOrMark s
 
     // In a hole of a one-line string a `#` belongs to a number format.
     startsComment s =
@@ -180,9 +153,7 @@ module Lexer
 
     quoteAt (quotes, ln, i) = match quotes
         [] => Error(message = "no quote")
-        [q, ...rest] => match holds (ln, i, q.open) && !holds (ln, i, "(*)")
-            true => Success(value = q)
-            false => quoteAt (rest, ln, i)
+        [q, ...rest] => if holds (ln, i, q.open) && !holds (ln, i, "(*)") => Success(value = q) else quoteAt (rest, ln, i)
 
     quotedName s =
         from = satAdd (s.i, byteLength s.syn.nameQuote)
@@ -191,12 +162,8 @@ module Lexer
             Error _ => emit (s, Mark, s.syn.nameQuote, from)
 
     slashOrMark s =
-        end = match s.syn.regex && Bytes::at (s.ln, s.i) == 47 && startsPattern s
-            true => patternEnd (s.ln, satAdd (s.i, 1), s.n, false)
-            false => -1
-        match end > 0
-            true => emit (s, Dynamic, "", nameEnd (s.ln, end, s.n, false))
-            false => mark s
+        end = if s.syn.regex && Bytes::at (s.ln, s.i) == 47 && startsPattern s => patternEnd (s.ln, satAdd (s.i, 1), s.n, false) else -1
+        if end > 0 => emit (s, Dynamic, "", nameEnd (s.ln, end, s.n, false)) else mark s
 
     startsPattern s = match listGet (s.toks, satSub (listLength s.toks, 1))
         Error _ => true
@@ -206,15 +173,12 @@ module Lexer
             _ => false
 
     // Just past the `/` that ends a pattern, or -1 when the line has none.
-    patternEnd (ln, i, n, inClass) = match i >= n
-        true => -1
-        false => match Bytes::at (ln, i)
+    patternEnd (ln, i, n, inClass) = if i >= n => -1
+        else match Bytes::at (ln, i)
             92 => patternEnd (ln, satAdd (i, 2), n, inClass)
             91 => patternEnd (ln, satAdd (i, 1), n, true)
             93 => patternEnd (ln, satAdd (i, 1), n, false)
-            47 => match inClass
-                true => patternEnd (ln, satAdd (i, 1), n, true)
-                false => satAdd (i, 1)
+            47 => if inClass => patternEnd (ln, satAdd (i, 1), n, true) else satAdd (i, 1)
             _ => patternEnd (ln, satAdd (i, 1), n, inClass)
 
     mark s = match Bytes::at (s.ln, s.i)
@@ -229,11 +193,7 @@ module Lexer
     markText s =
         three = Bytes::slice (s.ln, s.i, satAdd (s.i, 3))
         two = Bytes::slice (s.ln, s.i, satAdd (s.i, 2))
-        match listContains (MARKS_OF_THREE, three)
-            true => three
-            false => match listContains (MARKS_OF_TWO, two)
-                true => two
-                false => Bytes::slice (s.ln, s.i, satAdd (s.i, 1))
+        if listContains (MARKS_OF_THREE, three) => three else if listContains (MARKS_OF_TWO, two) => two else Bytes::slice (s.ln, s.i, satAdd (s.i, 1))
 
     opened (s, text) =
         next = emit (s, Mark, text, satAdd (s.i, 1))
@@ -244,40 +204,26 @@ module Lexer
     closed (s, text) =
         up = max (satSub (s.depth, 1), 0)
         next = emit (s(depth = up), Mark, text, satAdd (s.i, 1))
-        match listLength s.outer > 0 && s.depth == satAdd (s.top.floor, 1)
-            true => leave (next, next.i)
-            false => next
+        if listLength s.outer > 0 && s.depth == satAdd (s.top.floor, 1) => leave (next, next.i) else next
 
     // --- Characters ---
 
     // `'x'` is a character; a lone `'` starts a lifetime or a type variable.
     character s =
         next = Bytes::at (s.ln, satAdd (s.i, 1))
-        width = match next == 92
-            true => closeWithin (s.ln, satAdd (s.i, 3), min (s.n, satAdd (s.i, 12)))
-            false => closeWithin (s.ln, satAdd (s.i, 2), min (s.n, satAdd (s.i, charBytes next)))
-        match width > 0 && next != 39
-            true => emit (s, Text, Bytes::unescape (s.ln, satAdd (s.i, 1), width, ""), satAdd (width, 1))
-            false => mark s
+        width = if next == 92 => closeWithin (s.ln, satAdd (s.i, 3), min (s.n, satAdd (s.i, 12))) else closeWithin (s.ln, satAdd (s.i, 2), min (s.n, satAdd (s.i, charBytes next)))
+        if width > 0 && next != 39 => emit (s, Text, Bytes::unescape (s.ln, satAdd (s.i, 1), width, ""), satAdd (width, 1)) else mark s
 
-    charBytes lead = match lead >= 128
-        true => 6
-        false => 3
+    charBytes lead = if lead >= 128 => 6 else 3
 
     // Index of the next `'` before `limit`, or -1.
-    closeWithin (ln, i, limit) = match i >= limit
-        true => -1
-        false => match Bytes::at (ln, i) == 39
-            true => i
-            false => closeWithin (ln, satAdd (i, 1), limit)
+    closeWithin (ln, i, limit) = if i >= limit => -1 else if Bytes::at (ln, i) == 39 => i else closeWithin (ln, satAdd (i, 1), limit)
 
     // --- Strings and comments ---
 
     // `r"…"`, `rb'…'`, `f"…"`, `r#"…"#`: the word before the quote changes
     // which escapes and holes the string has.
-    prefixed (s, name, to) = match s.syn.fenced && endsWith (toLowerCase name, "r")
-        true => fenced (s, name, to)
-        false => reshaped (s, toLowerCase name, name, to)
+    prefixed (s, name, to) = if s.syn.fenced && endsWith (toLowerCase name, "r") => fenced (s, name, to) else reshaped (s, toLowerCase name, name, to)
 
     // C++'s `R"tag(…)tag"`, where the tag may be empty.
     fenced (s, name, to) = match indexOf (drop (s.ln, to), "(")
@@ -290,27 +236,17 @@ module Lexer
         hashes = hashRun (s.ln, to, 0)
         tail = repeat ("#", hashes) ?: ""
         match quoteAt (s.syn.quotes, s.ln, satAdd (to, hashes))
-            Error _ => match hashes == 1 && Bytes::isNameByte (Bytes::at (s.ln, satAdd (to, 1)))
-                // `r#type` is a Rust name that would otherwise be a keyword.
-                true => emit (s, Word, Bytes::slice (s.ln, satAdd (to, 1), nameEnd (s.ln, satAdd (to, 1), s.n, false)), nameEnd (s.ln, satAdd (to, 1), s.n, false))
-                false => emit (s, Word, name, to)
+            Error _ => if hashes == 1 && Bytes::isNameByte (Bytes::at (s.ln, satAdd (to, 1))) => emit (s, Word, Bytes::slice (s.ln, satAdd (to, 1), nameEnd (s.ln, satAdd (to, 1), s.n, false)), nameEnd (s.ln, satAdd (to, 1), s.n, false))
+                else emit (s, Word, name, to)
             Success q =>
-                shaped = match contains (low, "r")
-                    true => q(raw = true, escape = rawEscape s, hole = "", close = q.close + tail)
-                    false => q
-                holed = match contains (low, "f")
-                    true => shaped(hole = "{")
-                    false => shaped
+                shaped = if contains (low, "r") => q(raw = true, escape = rawEscape s, hole = "", close = q.close + tail) else q
+                holed = if contains (low, "f") => shaped(hole = "{") else shaped
                 openQuote (s, holed, satAdd (to, hashes))
 
     // In a raw Python string a backslash still protects the quote after it.
-    rawEscape s = match listContains (s.syn.prefixes, "f")
-        true => "\\"
-        false => ""
+    rawEscape s = if listContains (s.syn.prefixes, "f") => "\\" else ""
 
-    hashRun (ln, i, count) = match Bytes::at (ln, i) == 35
-        true => hashRun (ln, satAdd (i, 1), satAdd (count, 1))
-        false => count
+    hashRun (ln, i, count) = if Bytes::at (ln, i) == 35 => hashRun (ln, satAdd (i, 1), satAdd (count, 1)) else count
 
     openQuote (s, q, quoteAtByte) =
         frame = Frame(quote = q, text = "", line = s.no, col = s.i, first = s.fresh, holes = 0, floor = -1)
@@ -320,33 +256,23 @@ module Lexer
         q = s.top.quote
         j = seek (s.ln, s.i, s.n, q)
         t = grow (s, Bytes::slice (s.ln, s.i, j), j)
-        match j >= s.n
-            true => t
-            false => match opensHole (s.ln, j, q)
-                true => match q.comment
-                    true => openQuote (t, q, j)
-                    false => enterHole t
-                false => match holds (s.ln, j, q.escape)
-                    true => escaped t
-                    false => match holds (s.ln, j, q.close)
-                        true => closeQuote t
-                        false => grow (t, Bytes::slice (s.ln, j, satAdd (j, 1)), pastBrace (s.ln, j, q))
+        if j >= s.n => t
+        else if opensHole (s.ln, j, q) => (if q.comment => openQuote (t, q, j) else enterHole t)
+        else if holds (s.ln, j, q.escape) => escaped t
+        else if holds (s.ln, j, q.close) => closeQuote t
+        else grow (t, Bytes::slice (s.ln, j, satAdd (j, 1)), pastBrace (s.ln, j, q))
 
     // `{{` in a string with `{` holes is one brace.
-    pastBrace (ln, j, q : Syntax::Quote) = match q.hole == "{" && holds (ln, j, "{{")
-        true => satAdd (j, 2)
-        false => satAdd (j, 1)
+    pastBrace (ln, j, q : Syntax::Quote) = if q.hole == "{" && holds (ln, j, "{{") => satAdd (j, 2) else satAdd (j, 1)
 
     grow (s, more, to) =
         frame = s.top
         s(top = frame(text = frame.text + more), i = to)
 
     // The next byte at or after `i` that can end, escape or open something.
-    seek (ln, i, n, q : Syntax::Quote) = match i >= n
-        true => n
-        false => match holds (ln, i, q.close) || holds (ln, i, q.escape) || holds (ln, i, q.hole)
-            true => i
-            false => seek (ln, satAdd (i, 1), n, q)
+    seek (ln, i, n, q : Syntax::Quote) = if i >= n => n
+        else if holds (ln, i, q.close) || holds (ln, i, q.escape) || holds (ln, i, q.hole) => i
+        else seek (ln, satAdd (i, 1), n, q)
 
     // `$` opens a hole only before a name or a brace. A doubled `{{` is a brace.
     opensHole (ln, i, q : Syntax::Quote) =

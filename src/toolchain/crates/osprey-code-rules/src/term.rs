@@ -1,7 +1,8 @@
 //! [CI-CODE-RULES] Conditions, as far as it takes to see that one holds whatever the code does.
 
-use crate::flow::{Claim, Step};
+use crate::flow::{Claim, Names, Step};
 use crate::limits::number;
+use std::collections::HashMap;
 
 /// A condition or a value in it.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -217,4 +218,33 @@ fn opposite(a: &Term, b: &Term) -> bool {
         _ => false,
     };
     negates(a, b) || negates(b, a) || reversed
+}
+
+/// Immutable bindings tracked across statements of a test, invalidating call-derived entries on side effects.
+#[derive(Debug, Default)]
+pub(crate) struct KnownTerms(HashMap<String, (Term, bool)>);
+
+impl KnownTerms {
+    pub(crate) fn act(&mut self) {
+        self.0.retain(|_, (_, called)| !*called);
+    }
+
+    pub(crate) fn forget(&mut self, names: &Names) {
+        self.0.retain(|name, _| !names.contains(name));
+    }
+
+    pub(crate) fn note_run(&mut self, term: &Term, called: bool) -> bool {
+        if called && !self.0.values().any(|(other, _)| other == term) {
+            self.act();
+        }
+        called
+    }
+
+    pub(crate) fn insert(&mut self, name: String, term: Term, called: bool) {
+        drop(self.0.insert(name, (term, called)));
+    }
+
+    pub(crate) fn get(&self, name: &str) -> Option<&Term> {
+        self.0.get(name).map(|(term, _)| term)
+    }
 }

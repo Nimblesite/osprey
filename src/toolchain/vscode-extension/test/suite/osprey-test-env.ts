@@ -17,6 +17,16 @@ export const extensionRoot = path.resolve(__dirname, "..", "..", "..");
 /** `file` as VS Code spells a file URI's fsPath: on Windows the drive letter is lower case. */
 export const uriPath = (file: string): string => vscode.Uri.file(file).fsPath;
 
+/** Create a temp project directory populated with `files` under `os.tmpdir()`. */
+export function makeProjectDir(prefix: string, files: Record<string, string>): string {
+  const root = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), prefix)));
+  for (const [file, text] of Object.entries(files)) {
+    fs.mkdirSync(path.dirname(path.join(root, file)), { recursive: true });
+    fs.writeFileSync(path.join(root, file), text);
+  }
+  return root;
+}
+
 import { present } from "../present";
 
 export { present };
@@ -140,6 +150,22 @@ export async function pinOspreySettings(
       }
     },
   };
+}
+
+/** Pin compiler + lldb-dap settings and activate the Osprey extension for debugger E2E suites. */
+export async function pinAndActivateDebugExtension(
+  compilerPath: string,
+  extensionId: string,
+  lldbDapPath: string = resolveRequiredLldbDap(),
+): Promise<PinnedOspreySettings> {
+  const pinned = await pinOspreySettings({
+    "server.compilerPath": compilerPath,
+    "debug.lldbDapPath": lldbDapPath,
+  });
+  const extension = vscode.extensions.getExtension(extensionId);
+  assert.ok(extension, "Osprey extension must be installed in the test host");
+  await extension.activate();
+  return pinned;
 }
 
 /**

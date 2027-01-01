@@ -18,21 +18,38 @@ pub(crate) fn is_math(path: &Path) -> bool {
         .is_some_and(|extension| extension == osprey_math::EXTENSION)
 }
 
-/// Generate, store and parse the module of one math source. A refusal is
-/// reported at the `.lean` path; anything wrong inside the generated module
-/// is reported at the generated path.
-///
-/// # Errors
-/// The refusal of [MATH-CODE-REFUSALS], or a failure to store the module.
-pub(crate) fn parse(path: &Path, source: &str) -> Result<SourceFile, Vec<ProjectError>> {
-    let text = osprey_math::generate(path, source).map_err(|refusal| {
-        vec![ProjectError {
+/// The text of a source; none for a math source, which is read from its path.
+pub(crate) fn read_text(path: &Path) -> Result<String, ProjectError> {
+    if is_math(path) {
+        return Ok(String::new());
+    }
+    std::fs::read_to_string(path).map_err(|error| ProjectError::io(path, &error))
+}
+
+/// The Osprey ML module that a math source stands for, or its refusal at the
+/// `.lean` path. `None` for any other source.
+#[must_use]
+pub fn math_module(path: &Path, source: &str) -> Option<Result<String, ProjectError>> {
+    is_math(path).then(|| {
+        osprey_math::generate(path, source).map_err(|refusal| ProjectError {
             message: format!("{:?}: {}", refusal.code, refusal.message),
             path: Some(path.to_path_buf()),
             line: Some(refusal.line),
             column: Some(refusal.column),
-        }]
-    })?;
+        })
+    })
+}
+
+/// Store and parse `module`, which a math source stands for. Anything wrong
+/// inside it is reported at the generated path.
+///
+/// # Errors
+/// The refusal of [MATH-CODE-REFUSALS], or a failure to store the module.
+pub(crate) fn parse(
+    path: &Path,
+    module: Result<String, ProjectError>,
+) -> Result<SourceFile, Vec<ProjectError>> {
+    let text = module.map_err(|refusal| vec![refusal])?;
     let generated = generated_path(path);
     store(&generated, &text).map_err(|error| vec![ProjectError::io(&generated, &error)])?;
     crate::parse_text(generated, text, Some(Flavor::Ml))
