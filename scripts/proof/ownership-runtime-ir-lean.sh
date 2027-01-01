@@ -59,8 +59,12 @@ prove_shipped() {
 
 translate "$out/emitted.ll" "$out/emitted"
 grep -m1 "Translated ${#shipped[@]} of ${#shipped[@]}" "$out/emitted/$emitted.lean"
-# The broken versions are held against these answers, so both parts need them.
-prove_shipped "$out/emitted"
+# The broken versions are held against the shipped answers; only the proofs part proves and replays the shipped theorems.
+if [[ $part == mutants ]]; then
+  LEAN_PATH="$out/emitted:$lean_path" lean -DwarningAsError=true -o "$out/emitted/${lemmas[0]}.olean" "${lemmas[0]}.lean"
+else
+  prove_shipped "$out/emitted"
+fi
 claims_hold "$breaks"
 [[ $part == mutants ]] || replay_claims
 [[ $part != proofs ]] || exit 0
