@@ -408,3 +408,18 @@ test('a canary of a split repository fails on one failed check, one silent or le
     for (const plant of BROKEN) assert.notEqual(run(...plant).status, 0, `${plant.join(', ')} passed`)
   })
 })
+
+test('stage one builds shared artifacts once and test jobs reuse them without rebuilding', () => {
+  assert.doesNotMatch(job('build', ciFile), /_code_rules_tool/)
+  for (const [name, needle] of [
+    ['build-code-rules', /make _code_rules_tool/], ['build-wasm-runtime', /make _runtime_wasm_direct/],
+    ['build-rust-tests', /make _build_rust_tests/], ['build-proof-bins', /make _build_proof_bins/],
+    ['test-editor-parity', /make _check_editor_parity/],
+  ]) assert.match(job(name, ciFile), needle, name)
+  for (const [name, flag] of [
+    ['test-rust', /RUST_PREBUILT: "1"/], ['test-rust', /WASM_RUNTIME_PREBUILT: "1"/],
+    ['test-proof', /PROOF_BATCH_PREBUILT: "1"/], ['test-proof', /IR_LEAN_BIN:/],
+    ['test-wasm', /WASM_RUNTIME_PREBUILT: "1"/], ['test-extension', /WASM_RUNTIME_PREBUILT: "1"/],
+  ]) assert.match(job(name, ciFile), flag, `${name}: ${flag}`)
+  assert.doesNotMatch(job('test-rust', ciFile), /cargo llvm-cov|install-tools\.sh llvm-cov/)
+})

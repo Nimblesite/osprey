@@ -1,6 +1,11 @@
 # [CI-PHASES] Build-once helpers for CI stage 1: instrumented Rust test binaries,
 # shared proof batch checkers + ir_lean, and the parallel editor-parity check.
-.PHONY: _build_rust_tests _build_proof_bins _check_editor_parity
+.PHONY: _build_rust_tests _test_rust_prebuilt _build_proof_bins _check_editor_parity
+
+_test_rust_prebuilt:
+	@test "$$PWD" = "$$(cat target/rust-tests-workspace.txt)" || { echo "ERROR: prebuilt rust tests workspace mismatch" >&2; exit 1; }
+	@$(MKDIR) $(COVERAGE_DIR) $(LOG_DIR)
+	set -o pipefail; RUST_SHARD="$(RUST_SHARD)" $(BIN) scripts/ci/rust-test-shard.py --run --quiet | awk '{print; last = $$0} END {exit last !~ /, 0 failed$$/}'
 
 _build_rust_tests:
 	@echo "==> [rust] compiling instrumented workspace test binaries once..."

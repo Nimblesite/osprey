@@ -53,14 +53,8 @@ _checkout_examples:
 	bash scripts/ci/downstream.sh --checkout-only osprey-examples
 
 _test_rust_shard: _runtime_wasm_direct _checkout_examples $(if $(filter rest rest-crates,$(RUST_SHARD)),_checkout_registry_inventory)
-ifeq ($(RUST_PREBUILT),1)
-	@test "$$PWD" = "$$(cat target/rust-tests-workspace.txt)" || { echo "ERROR: prebuilt rust tests workspace mismatch" >&2; exit 1; }
 	@$(MKDIR) $(COVERAGE_DIR) $(LOG_DIR)
-	set -o pipefail; RUST_SHARD="$(RUST_SHARD)" $(BIN) scripts/ci/rust-test-shard.py --run --quiet | awk '{print; last = $$0} END {exit last !~ /, 0 failed$$/}'
-else
-	@$(MKDIR) $(COVERAGE_DIR) $(LOG_DIR)
-	set -o pipefail && RUST_TEST_THREADS=$${RUST_TEST_THREADS:-4} cargo llvm-cov --manifest-path src/toolchain/Cargo.toml --workspace --profile ci --no-fail-fast --lcov --output-path $(RUST_LCOV) $(RUST_SHARD_ARGS_$(RUST_SHARD)) 2>&1 | tee $(RUST_LOG)
-endif
+	$(if $(filter 1,$(RUST_PREBUILT)),$(MAKE) --no-print-directory _test_rust_prebuilt RUST_SHARD=$(RUST_SHARD),set -o pipefail && RUST_TEST_THREADS=$${RUST_TEST_THREADS:-4} cargo llvm-cov --manifest-path src/toolchain/Cargo.toml --workspace --profile ci --no-fail-fast --lcov --output-path $(RUST_LCOV) $(RUST_SHARD_ARGS_$(RUST_SHARD)) 2>&1 | tee $(RUST_LOG))
 
 
 # Every crate under src/toolchain/crates/ must have a valid threshold and measured lines.
