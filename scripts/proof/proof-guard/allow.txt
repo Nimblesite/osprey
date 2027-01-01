@@ -83,7 +83,7 @@ AGENTS.md | 5 lines | rules for the people and agents who work here; they claim 
 .agents/skills/release/SKILL.md | a formal verification score that counts a model or a test | what a sign-off has to refuse
 .agents/skills/release/SKILL.md | closes the issues it proved | the everyday word: issues shown to be fixed on the release
 .agents/skills/release-review/SKILL.md | 2 lines | what a reviewer looks for
-docs/messaging/osprey.md | 5 lines | the product's own words: what the kernel checks, which proofs may be called verified, and that none covers the compiler
+docs/messaging/osprey.md | 3 lines | the product's own words: what the kernel checks, which proofs may be called verified, and that none covers the compiler
 docs/incidents/2026-12-14-v0.41.0-packages-not-published.md | A green publish job never proved a package was live. | the everyday word, about a CI job
 
 # Packages, tests and benchmarks.

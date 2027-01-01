@@ -79,12 +79,18 @@ test.describe("homepage flight and source examples", () => {
       const text = await source.textContent();
       await verifyHeroExample(flavor, text, file);
       await expect(page.locator("#source-extension")).toHaveText(`.${extension}`);
-      if (flavor === "default") {
-        const readme = await readFile(path.resolve("../../../README.md"), "utf8");
-        expect(readme.match(/```osprey\n([\s\S]*?)\n```/)[1]).toBe(text);
-      }
       expect(await page.locator(".hero .code-result samp").textContent()).toBe(hero.output);
     }
+  });
+
+  test("the README's effects example runs, and is rejected without its real disk", async ({}, testInfo) => {
+    const readme = await readFile(path.resolve("../../../README.md"), "utf8");
+    const source = readme.match(/```osprey\n([\s\S]*?)\n```/)[1];
+    expect(readme).toContain("typed algebraic effects");
+    expect(await executeExample(source, testInfo.outputPath("readme.osp"))).toBe("saved\nok 1 - a full disk is reported\n1..1\n# tests=1 passed=1 failed=0 skipped=0\n");
+    const unhandled = source.replace(/^ *handle Files \{ write path .*\n/m, "");
+    expect(unhandled).not.toBe(source);
+    expect(await exampleResult(unhandled, testInfo.outputPath("unhandled.osp"))).toContain("Nothing handles `Files.write` at program entry");
   });
 
   test("the effects guide runs its package-manager test doubles in all three flavors", async ({ page }, testInfo) => {

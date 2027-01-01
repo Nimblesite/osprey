@@ -23,9 +23,9 @@
   </tfoot>
 </table>
 
-Osprey is uncompromising: **safe, elegant and fast**, with no trade between them. It already runs real apps on Mac, Windows, iPhone and Android, web servers, and AI models on the GPU.
+Osprey is uncompromising: **safe, elegant and fast**. Awesome apps already run on it, including [Perception](https://perceptionsynth.studio/), a full DAW for Mac, Windows and Linux.
 
-Write the logic once and the compiler checks all of it. Handlers decide where it runs: SwiftUI or WinUI, CPU or GPU, the real disk or a test.
+Typed [algebraic effects](#algebraic-effects-write-the-logic-once) let you write the logic once. The compiler checks every side effect, and you plug in what it runs on: SwiftUI or WinUI, CPU or GPU, the real disk or a test.
 
 ## Native apps, written in Osprey
 
@@ -33,7 +33,7 @@ Write the logic once and the compiler checks all of it. Handlers decide where it
   <a href="https://perceptionsynth.studio/"><img src="src/toolchain/website/src/assets/images/blog/perception-timeline-studio.png" width="820" alt="Perception's timeline: a 14-track song called Phosphor Drift, with the piano roll below and the gain, pan and bus routing of the selected track on the right"></a>
 </p>
 
-[Perception](https://perceptionsynth.studio/) is a music studio: arrange a song, edit its notes, and open any instrument down to the Osprey source behind it.
+Perception is a full DAW: timeline, piano roll, mixer and modular synthesis, all written in Osprey.
 
 <p align="center">
   <img src="src/toolchain/website/src/assets/images/blog/osprey-native-gpui.webp" height="270" alt="Flock on macOS: a herding game with 1,000 animals on screen and a pen to drive them into">
@@ -101,51 +101,35 @@ Complete programs to read and run, in **[osprey-examples](https://github.com/Nim
 
 <br clear="right">
 
-## Write the logic once; the edge picks the disk
+## Algebraic effects: write the logic once
 
-In this trimmed package install, `install` and `writeLock` ask for a logger and a file write with `perform`:
+Osprey has typed algebraic effects. Think of dependency injection that the compiler checks: `perform` asks for a file write, and `handle` decides what does the writing.
 
 ```osprey
 effect Files { write: fn(string, string) -> Result<int, string> }
-effect Log { info: fn(string) -> Unit }
 
-// Deep in the app: no disk or logger is passed in.
-fn writeLock(lock) = match perform Files.write("osprey.lock", lock) {
-    Success _ => "installed"
-    Error { message: message } => "rolled back: ${message}"
-}
-fn install(name) = {
-    perform Log.info("resolving ${name}")
-    writeLock("${name} = 2")
+fn save(song) = match perform Files.write("song.txt", song) {
+    Success _ => "saved"
+    Error { message: message } => "not saved: ${message}"
 }
 
-// The app's edge picks the real disk and logger, once.
-let shipped = {
+// The app writes to the real disk.
+let app = {
     handle Files { write path text => writeFile(path, text) }
-    handle Log { info text => print("log: ${text}") }
-    install("serde")
+    save("Phosphor Drift")
 }
-print(shipped)
+print(app)
 
-// A test swaps in a full disk. The app code does not change.
-test("a full disk rolls back", fn() => {
+// The test gets a full disk. save() does not change.
+test("a full disk is reported", fn() => {
     handle Files { write _ _ => Error { message: "disk full" } }
-    handle Log { info text => expect(text, "resolving serde") }
-    expect(install("serde"), "rolled back: disk full")
+    expect(save("Phosphor Drift"), "not saved: disk full")
 })
 ```
 
-```text
-log: resolving serde
-installed
-ok 1 - a full disk rolls back
-1..1
-# tests=1 passed=1 failed=0 skipped=0
-```
+Delete the app's handler and the program does not compile: ``Nothing handles `Files.write` at program entry``. The same swap moves [GPT-2](https://github.com/Nimblesite/osprey-ai/tree/main/src/osprey/examples/llms/gpt2) from the CPU to the GPU.
 
-The test touches no file: its disk is always full, and its logger checks what was logged. Types are inferred, the `match` must cover both `Success` and `Error`, and removing a handler is a compile error.
-
-Read the [effects guide, including the ML version](https://www.ospreylang.dev/docs/effects/), or [try Osprey online](https://www.ospreylang.dev/playground/).
+Read the [effects guide](https://www.ospreylang.dev/docs/effects/), or [try Osprey online](https://www.ospreylang.dev/playground/).
 
 ## Find your way around
 
@@ -183,13 +167,10 @@ Work on it from any device: use [the dev container](.devcontainer/README.md) or 
 
 ## Language
 
-- **Effects** (algebraic effects): a function asks for what it needs; a handler supplies it. Swap the handler in a test and the function does not change. [Guide](src/toolchain/website/src/docs/algebraic-effects.md).
 - **Types:** inferred, with algebraic data types, exhaustive matching and a `Result` for every failure.
 - **Your syntax, one language:** every [syntax flavor](https://www.ospreylang.dev/docs/flavors/) shares one compiler, type system and effects, and flavors mix in one project. Today: Default (braces, `.osp`), ML (indentation, `.ospml`), Python, TypeScript and Dart, with more on the way.
 - **Arithmetic:** integer overflow and division by zero follow an explicit `Arith` policy. [Contract](docs/specs/language/0037-ArithmeticEffects.md).
 - **Memory:** tracing GC by default. `--memory=arc` frees memory at known points with no pauses; `--memory=ownership` checks ownership at compile time. [Choosing one](docs/specs/compiler/0018-MemoryManagement.md#backend-selection-mem-backends).
-
-[GPT-2](https://github.com/Nimblesite/osprey-ai/blob/main/src/osprey/examples/llms/gpt2/README.md) runs on the CPU or the GPU by switching one handler.
 
 [Feature status](src/toolchain/website/src/status.md) lists what works on each target and what is unfinished.
 
