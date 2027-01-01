@@ -41,7 +41,7 @@ RUST_DOWNSTREAM_LOG = $(LOG_DIR)/rust-downstream.log
 _test_rust_downstream:
 	@echo "==> [rust] the split repositories' tests..."; bash scripts/ci/canary-breaker.sh perception || true
 	@$(MKDIR) $(LOG_DIR)
-	$(if $(filter 1,$(RUST_PREBUILT)),$(MAKE) --no-print-directory _test_rust_downstream_prebuilt RUST_DOWNSTREAM_RUN="$(RUST_DOWNSTREAM_RUN)",set -o pipefail && cargo test --manifest-path src/toolchain/Cargo.toml --release -p osprey-cli --bins --test cli_e2e --test project_e2e -- $(RUST_DOWNSTREAM_RUN) 2>&1 | tee $(RUST_DOWNSTREAM_LOG))
+	$(if $(filter 1,$(RUST_PREBUILT)),$(RUST_DOWNSTREAM_PREBUILT),set -o pipefail && cargo test --manifest-path src/toolchain/Cargo.toml --release -p osprey-cli --bins --test cli_e2e --test project_e2e -- $(RUST_DOWNSTREAM_RUN) 2>&1 | tee $(RUST_DOWNSTREAM_LOG))
 	@ran=$$(grep -cE '^test .* \.\.\. ok$$' $(RUST_DOWNSTREAM_LOG)); [ "$$ran" -eq $(words $(RUST_DOWNSTREAM_RUN)) ] || { echo "downstream: $$ran of $(words $(RUST_DOWNSTREAM_RUN)) tests ran and passed" >&2; exit 1; }
 _checkout_registry_inventory:
 	bash scripts/ci/downstream.sh --checkout-only osprey-packages
