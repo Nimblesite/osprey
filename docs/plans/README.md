@@ -35,7 +35,7 @@ Take the first open one before anything in the table below. Each was run on 29 r
 **Open.** Only #1034 is a regression: no release got the others right.
 
 1. **Showstopper:** [#1034](https://github.com/Nimblesite/osprey/issues/1034) VS Code's Test Explorer runs `--list-tests` with no time limit, and on Flutter's test suites it uses a CPU core for 20+ minutes. A regression in 0.52. Fixed for v0.52.2 (26 minutes → 4.6 s), closes once its binaries prove it. `--check` on the same suites still takes minutes: [#973](https://github.com/Nimblesite/osprey/issues/973).
-2. **User priority:** [#1027](https://github.com/Nimblesite/osprey/issues/1027) VS Code's Modules view says `osprey-pkg` was not found although Homebrew installed it, so no project's dependencies load.
+2. **User priority:** [#1027](https://github.com/Nimblesite/osprey/issues/1027) VS Code's Modules view says `osprey-pkg` was not found although Homebrew installed it, so no project's dependencies load. Fixed for v0.52.2, closes once its binaries prove it.
 3. [#1026](https://github.com/Nimblesite/osprey/issues/1026) a comment between two tokens is read as code: `( // c` makes `false`. Fixed for v0.52.2, closes once its binaries prove it.
 4. [#926](https://github.com/Nimblesite/osprey/issues/926) bytes piped to standard input cannot be read.
 5. [#930](https://github.com/Nimblesite/osprey/issues/930) a match arm that can never run is accepted when the match is flat, such as a second `true`. No value is lost.

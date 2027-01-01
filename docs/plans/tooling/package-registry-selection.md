@@ -8,7 +8,7 @@ Tick an item only when its real-editor E2E test passes (`OSPREY_TEST_GREP='packa
 
 ## 0. The installed client is found [EDITOR-PACKAGE-CLIENT-FOUND]
 
-- [ ] [#1027](https://github.com/Nimblesite/osprey/issues/1027): after the setting, the bundled file and PATH, every `osprey-pkg` call looks in Homebrew's and Scoop's folders, through one lookup shared with `lldb-dap` in `debug-config.ts`. Test: with PATH `/usr/bin:/bin:/usr/sbin:/sbin` and the client only in a Homebrew folder, Dependencies lists the packages; the setting and PATH still win; with no client the message names the places searched.
+- [x] [#1027](https://github.com/Nimblesite/osprey/issues/1027): after the setting, the bundled file and PATH, every `osprey-pkg` call looks in Homebrew's and Scoop's folders, through one lookup shared with `lldb-dap` in `debug-config.ts`. Test: with PATH `/usr/bin:/bin:/usr/sbin:/sbin` and the client only in a Homebrew folder, Dependencies lists the packages; the setting and PATH still win; with no client the message names the places searched (`baa729bcd`).
 
 ## 1. Override levels [EDITOR-PACKAGE-REGISTRY-OVERRIDE]
 
