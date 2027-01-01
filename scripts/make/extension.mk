@@ -161,9 +161,9 @@ vsix-headless:
 	  --volume "$(CURDIR)/$(EXT_DIR)/coverage:/coverage" $(HEADLESS) bash -euo pipefail -c \
 	  'tar -xm && git init -q && git -c user.name=headless -c user.email=headless@localhost commit -q --allow-empty -m checkout && make _vsix_in_container && cp $(EXT_DIR)/coverage/coverage-summary.json /coverage/'
 
-_vsix_in_container:
+_vsix_in_container: $(EXT_NODE_DEPS)
 	$(COMPILER_BUILD)
-	$(MAKE) _runtime _runtime_wasm $(EXT_NODE_DEPS)
+	$(MAKE) _runtime _runtime_wasm
 	cd $(EXT_DIR) && npm run compile
 	$(MAKE) _vsix_bundle
 	xvfb-run -a $(MAKE) _test_vscode_extension
