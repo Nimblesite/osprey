@@ -219,4 +219,15 @@ async function openDesktopSection(page, url, sectionName) {
   return page.locator(".docs-nav-desktop .docs-nav-section", { hasText: sectionName });
 }
 
-module.exports = { test, expect, BLOCKED_EXTERNAL_HOSTS, SITE, expectRedirect, DOCS_FIXTURE_PREFIX, builtPages, PAGES, VIEWPORTS, collectProblems, waitForSiteRequests, paintedColours, deadlineScale, scaledTimeout, runOsprey, expectVideoPlays, executeExample, exampleResult, openInstallation, openDesktopSection };
+// The playground's Monaco editor: its source, and a change made as the reader's own edit.
+const editorValue = (page) => page.evaluate(() => window.monaco?.editor.getEditors()[0]?.getValue());
+const expectSource = (page, expected) => {
+  const source = expect.poll(() => editorValue(page), { timeout: scaledTimeout(10_000) });
+  return expected instanceof RegExp ? source.toMatch(expected) : source.toBe(expected);
+};
+async function typeSource(page, source) {
+  await page.locator("#editor .monaco-editor").first().waitFor();
+  await page.evaluate((text) => window.monaco.editor.getEditors()[0].setValue(text), source);
+}
+
+module.exports = { editorValue, expectSource, typeSource, test, expect, BLOCKED_EXTERNAL_HOSTS, SITE, expectRedirect, DOCS_FIXTURE_PREFIX, builtPages, PAGES, VIEWPORTS, collectProblems, waitForSiteRequests, paintedColours, deadlineScale, scaledTimeout, runOsprey, expectVideoPlays, executeExample, exampleResult, openInstallation, openDesktopSection };

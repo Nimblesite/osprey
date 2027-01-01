@@ -1,4 +1,4 @@
-// Syntax grammars and starter presets for the playground (/playground/) [WASM-BROWSER-COMPILER].
+// The ML Prism grammar, and the starter presets and Monaco languages of the playground (/playground/) [WASM-BROWSER-COMPILER].
 import { ospreyGrammar } from "./osprey-grammar.mjs";
 
 // ML flavor (.ospml) — offside layout, curry-by-default, whitespace application,
@@ -17,18 +17,6 @@ export const ospreyMlGrammar = {
     /\b(?:let|mut|match|type|effect|perform|handler|handle|static|control|abort|once|many|replayable|resume|return|use|try|finally|never|in|extern|spawn|await|yield|if|else|import|module|true|false|where|Unit|Result|Success|Error|Option|Some|None|Ok|Err|Handler)\b/,
 };
 
-export const dartGrammar = {
-  ...ospreyGrammar,
-  string: {
-    pattern: /r?(?:'''[\s\S]*?'''|"""[\s\S]*?"""|'(?:\\.|[^'\\\r\n])*'|"(?:\\.|[^"\\\r\n])*")/,
-    greedy: true,
-  },
-  keyword:
-    /\b(?:abstract|as|assert|async|await|break|case|catch|class|const|continue|default|do|else|enum|extends|extension|external|factory|false|final|finally|for|if|implements|import|in|is|late|mixin|new|null|on|operator|part|required|rethrow|return|sealed|set|show|static|super|switch|this|throw|true|try|typedef|var|void|when|while|with|yield)\b/,
-  type: /\b(?:int|double|num|bool|String|List|Map|Set|Object|Future|dynamic)\b/,
-  operator: /=>|\?\?=|\?\?|\?\.|==|!=|<=|>=|&&|\|\||[+\-*/%<>!=]/,
-};
-
 // The package manager's install, the test the old playground opened on, in each flavor that has it.
 const installPreset = (extension) => ({
   label: "Test with fakes",
@@ -40,7 +28,7 @@ const INSTALL = { ml: installPreset("ospml"), osp: installPreset("osp"), py: ins
 export const FLAVORS = {
   ml: {
     filename: "main.ospml",
-    prismLang: "osprey-ml",
+    language: "osprey",
     presets: [
       {
         label: "Hello",
@@ -107,7 +95,7 @@ export const FLAVORS = {
   },
   dart: {
     filename: "main.dart",
-    prismLang: "dart",
+    language: "dart",
     presets: [
       {
         label: "Hello",
@@ -148,7 +136,7 @@ export const FLAVORS = {
   },
   osp: {
     filename: "main.osp",
-    prismLang: "osprey",
+    language: "osprey",
     presets: [
       {
         label: "Hello",
@@ -159,7 +147,7 @@ export const FLAVORS = {
   },
   py: {
     filename: "main.py",
-    prismLang: "python",
+    language: "python",
     presets: [
       {
         label: "Hello",

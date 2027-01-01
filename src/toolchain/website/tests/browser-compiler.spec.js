@@ -2,9 +2,9 @@
 // Verifies in-browser compilation & execution inside a Web Worker for both
 // Osprey ML (.ospml) and Dart (.dart), diagnostics, sandbox refusal, tab
 // keyboard accessibility, FerroUI host routing, and mobile layout.
-const { existsSync } = require("node:fs");
+const { existsSync, readFileSync } = require("node:fs");
 const path = require("node:path");
-const { test, expect, SITE, scaledTimeout, collectProblems } = require("./helpers");
+const { test, expect, SITE, scaledTimeout, expectSource, typeSource, editorValue, collectProblems } = require("./helpers");
 
 async function tapFab(page, canvas) {
   await canvas.scrollIntoViewIfNeeded();
@@ -39,7 +39,7 @@ const expectScene = (canvas, text, limit) =>
   expect(canvas).toHaveAttribute("data-scene-text", text, { timeout: scaledTimeout(limit) });
 
 async function runSource(page, source, output) {
-  await page.locator("#source-code").fill(source);
+  await typeSource(page, source);
   await page.locator("#btn-run").click();
   await expectOutput(page, output);
 }
@@ -51,6 +51,9 @@ async function counterCanvas(page) {
   return canvas;
 }
 
+// The fingerprint @osprey/ferroui is bound to: the library on the page must be that one.
+const [, FERROUI_FINGERPRINT] = /fn apiFingerprint\(\) = (-?\d+)/.exec(
+  readFileSync(path.resolve(__dirname, "../../../osprey/packages/ferroui/src/abi_01.osp"), "utf8"));
 const hasFerroUiRuntime = () => existsSync(path.join(SITE, "wasm/build/ferroui/ferroui_osprey_browser.wasm"));
 
 async function runOnFerroUi(page) {
@@ -94,7 +97,7 @@ test("Osprey ML and Dart compile, run, preserve edits, and report diagnostics in
   await expect(page.locator("#output-text")).toContainText("[ALERT] zero server round-trips");
 
   // 3. ML Compile-only mode inspects validated Wasm without running.
-  await page.locator("#source-code").fill('triple n = n * 3\nprint "ml=${try (triple 14) ?: 0}"\n');
+  await typeSource(page, 'triple n = n * 3\nprint "ml=${try (triple 14) ?: 0}"\n');
   await page.locator("#btn-compile").click();
   await expectTab(page, "wasm", 30_000);
   await expect(page.locator("#wasm-meta")).toContainText("Validated WebAssembly module:");
@@ -108,7 +111,7 @@ test("Osprey ML and Dart compile, run, preserve edits, and report diagnostics in
   await runSource(page, 'print (readFile "private")\n', /readFile.*disabled/);
 
   // Restore custom ML edit before switching to Dart to test buffer preservation.
-  await page.locator("#source-code").fill('print "kept-ml-edit"\n');
+  await typeSource(page, 'print "kept-ml-edit"\n');
 
   // 5. Switch to Dart (.dart), run starter + Classes & null safety preset.
   await page.locator("#flavor-dart").click();
@@ -123,12 +126,13 @@ test("Osprey ML and Dart compile, run, preserve edits, and report diagnostics in
   await expectOutput(page, "Clicks: 42");
 
   // 6. Dart custom edit + flavor round-trip preserves both buffers + keyboard shortcut runs.
-  await page.locator("#source-code").fill('void main() { print("dart=${6 * 7}"); }\n');
+  await typeSource(page, 'void main() { print("dart=${6 * 7}"); }\n');
   await page.locator("#flavor-ml").click();
-  await expect(page.locator("#source-code")).toHaveValue('print "kept-ml-edit"\n');
+  await expectSource(page, 'print "kept-ml-edit"\n');
   await page.locator("#flavor-dart").click();
-  await expect(page.locator("#source-code")).toHaveValue('void main() { print("dart=${6 * 7}"); }\n');
-  await page.locator("#source-code").press("ControlOrMeta+Enter");
+  await expectSource(page, 'void main() { print("dart=${6 * 7}"); }\n');
+  await page.locator("#editor .view-lines").click();
+  await page.keyboard.press("ControlOrMeta+Enter");
   await expectOutput(page, "dart=42");
 
   // 7. Dart type diagnostic + Reset recovery.
@@ -157,7 +161,7 @@ test("browser compiler compiles and runs interactive ML Web host and real Flospr
   await page.locator("#flavor-dart").click();
   await choosePreset(page, "Flosprey Counter");
   await expect(page.locator("#source-filename")).toHaveText("examples/flosprey_counter/src/counter_app.dart");
-  await expect(page.locator("#source-code")).toHaveValue(/class CounterApp extends StatefulWidget/);
+  await expectSource(page, /class CounterApp extends StatefulWidget/);
   await page.locator("#btn-run").click();
 
   const canvas = await counterCanvas(page);
@@ -182,11 +186,11 @@ test("browser compiler compiles and runs interactive ML Web host and real Flospr
   await expectScene(canvas, /\| 2 \|/, 15_000);
 
   // 4. Edit Dart Counter source live in browser and recompile -> updated title paints on canvas.
-  const edited = (await page.locator("#source-code").inputValue()).replace(
+  const edited = (await editorValue(page)).replace(
     "Counter (Osprey Dart)",
     "Live Browser Counter",
   );
-  await page.locator("#source-code").fill(edited);
+  await typeSource(page, edited);
   await page.locator("#btn-run").click();
   await expectScene(canvas, /Live Browser Counter.*\| 0 \|/, 90_000);
 
@@ -207,8 +211,15 @@ test("Flosprey Counter compiles and runs interactively in WebKit despite 512 KB 
   await page.locator("#btn-run").click();
 
   const canvas = await counterCanvas(page);
+  const [app, pane] = [await canvas.boundingBox(), await page.locator("#panel-ferroui").boundingBox()];
+  expect(app.y + app.height, "the whole app fits its pane").toBeLessThanOrEqual(pane.y + pane.height);
   await tapFab(page, canvas);
   await expectScene(canvas, /\| 1 \|/, 15_000);
+  const editorHeight = async () => (await page.locator("#editor").boundingBox()).height;
+  const beside = await editorHeight();
+  expect(beside, "the code stays in sight beside the app").toBeGreaterThan(20);
+  await page.locator("#btn-reset").click();
+  if (page.viewportSize().width <= 768) expect(await editorHeight(), "Reset gives the editor its room back").toBeGreaterThan(beside);
   expectNoProblems(problems);
 });
 
@@ -218,7 +229,7 @@ test("Osprey ML FerroUI Counter compiles in-browser and runs interactively on Fe
 
   await choosePreset(page, "Counter app");
   await expect(page.locator("#source-filename")).toHaveText("main.ospml");
-  await expect(page.locator("#source-code")).toHaveValue(/Osprey on FerroUI/);
+  await expectSource(page, /Osprey on FerroUI/);
 
   await page.locator("#btn-compile").click();
   await expectTab(page, "wasm", 30_000);
@@ -270,7 +281,7 @@ test("Osprey ML compiles against FerroUI C ABI and calls live FerroUI WebAssembl
   if (hasFerroUiRuntime()) {
     await runOnFerroUi(page);
     await page.locator("#tab-output").click();
-    await expect(page.locator("#output-text")).toContainText("abi=1 fingerprint=-899287299476857910");
+    await expect(page.locator("#output-text")).toContainText(`abi=1 fingerprint=${FERROUI_FINGERPRINT}`);
   }
 
   expectNoProblems(problems);

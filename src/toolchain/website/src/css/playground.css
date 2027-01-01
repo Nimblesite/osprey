@@ -1,0 +1,78 @@
+/* /playground/: the editor and its output fill the window below the site header, in the colours of Monaco's vs-dark. */
+main:has(.playground) { flex: none; display: flex; height: calc(100dvh - var(--header-height) - 1px); /* the header has a 1px border */ overflow: hidden; }
+body:has(.playground) .site-footer { display: none; }
+.playground { flex: 1; display: flex; flex-direction: column; min-width: 0; background: #1e1e1e; color: #d4d4d4; font-size: 14px; }
+.playground-main { flex: 1; min-height: 0; display: grid; grid-template: minmax(0, 1fr) / minmax(0, var(--split, 60%)) 4px minmax(0, 1fr); }
+.playground-pane { container-type: inline-size; display: flex; flex-direction: column; min-width: 0; min-height: 0; }
+
+.playground-header, .playground-files, .playground-footer { display: flex; align-items: center; gap: 10px; flex-shrink: 0; padding: 8px 16px; background: #2d2d30; border-bottom: 1px solid #444; }
+.playground-header { flex-wrap: wrap; min-height: 53px; }
+.playground-badge { font-size: 12px; color: #569cd6; }
+.playground button { padding: 8px 16px; border: 0; border-radius: 4px; background: #0e639c; color: #fff; font-size: 14px; cursor: pointer; }
+.playground button:hover { background: #1177bb; }
+.playground button.primary { background: #16825d; }
+.playground button.primary:hover { background: #146c4e; }
+.playground button:disabled { opacity: 0.55; cursor: progress; }
+.playground :focus-visible { outline: 2px solid #569cd6; outline-offset: -2px; }
+
+.flavor-toggle { display: inline-flex; border: 1px solid #444; border-radius: 6px; overflow: hidden; }
+.playground .flavor-toggle button { padding: 4px 12px; border-radius: 0; background: transparent; color: #b4b9be; font: 12px Consolas, Monaco, monospace; }
+.playground .flavor-toggle button:hover { background: #3a3a3a; color: #d4d4d4; }
+.playground .flavor-toggle button[aria-pressed="true"] { background: #0e639c; color: #fff; }
+
+.playground-status { flex: 1; min-width: 0; overflow: hidden; font-size: 12px; text-align: right; text-overflow: ellipsis; white-space: nowrap; }
+.playground-status::before { content: ""; display: inline-block; margin-right: 8px; width: 8px; height: 8px; border-radius: 50%; background: #5a8a6b; }
+.playground-status.busy::before { background: #ffa500; }
+.playground-status.err::before { background: #f44747; }
+
+.playground-files { padding-block: 4px; background: #252526; font-size: 12px; }
+#presets { flex: 1; display: flex; min-width: 0; overflow-x: auto; scrollbar-width: none; }
+.playground .playground-files button { flex: none; padding: 5px 10px; background: transparent; color: #c5c5c5; font-size: 12px; }
+.playground .playground-files button:hover { background: #3a3a3a; color: #fff; }
+#source-filename { max-width: 30%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: #569cd6; font-family: Consolas, Monaco, monospace; }
+
+#editor { flex: 1; min-height: 0; overflow: hidden; }
+#source-code { display: block; width: 100%; height: 100%; padding: 8px 16px; border: 0; resize: none; background: #1e1e1e; color: #d4d4d4; font: 14px/1.5 Consolas, Monaco, monospace; white-space: pre; }
+.highlighted-error-line { background: rgba(244, 71, 71, 0.2); border-left: 2px solid #f44747; }
+
+#splitter { position: relative; z-index: 5; background: #444; cursor: col-resize; touch-action: none; }
+#splitter:hover, #splitter:active, #splitter:focus-visible { background: #569cd6; }
+#splitter::before { content: ""; position: absolute; inset: 0 -5px; }
+
+.playground .view-tabs { flex: 1; align-self: stretch; margin: -8px 0 -9px -16px; border: 0; }
+.playground .view-tabs button { background: transparent; color: #b4b9be; border-radius: 0; font: inherit; }
+.playground .view-tabs button:hover, .playground .view-tabs button[aria-selected="true"] { color: #fff; }
+.compiler-panel { flex: 1; min-height: 0; display: flex; flex-direction: column; overflow: auto; }
+.compiler-panel[hidden] { display: none; }
+.compiler-output { flex: 1; margin: 0; padding: 20px; border: 0; border-radius: 0; background: #1e1e1e; color: #d4d4d4; font: 13px/1.4 Consolas, Monaco, monospace; white-space: pre-wrap; overflow-wrap: anywhere; }
+.playground .error-line { display: block; width: 100%; margin-bottom: 1px; padding: 8px 12px; border: 1px solid #444; border-radius: 0; background: #2d2d30; color: #ff8080; font: inherit; text-align: left; white-space: pre-wrap; }
+.playground button.error-line:hover, .playground button.error-line:focus { background: #3c3c3c; border-color: #569cd6; }
+.error-location { color: #569cd6; font-weight: bold; }
+/* An app is at least 300px high (js/wasm-scene-host.mjs); in a shorter pane the panel scrolls to it. */
+.ferroui-stage { flex: 1 0 auto; display: flex; flex-direction: column; }
+.ferroui-host { position: relative; flex: 1 0 300px; overflow: hidden; background: #000; }
+.ferroui-host canvas { display: block; max-width: 100%; height: auto; }
+#ferroui-status { margin: 0; padding: 8px 16px; border-top: 1px solid #444; color: #b4b9be; font-size: 12px; overflow-wrap: anywhere; }
+
+.playground-footer { justify-content: space-between; padding-block: 4px; border: 0; border-top: 1px solid #444; font-size: 12px; }
+.playground-footer a { color: #7cc0f0; }
+.playground-footer span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.playground-footer span:last-child { flex: none; }
+.playground-message.ok { color: #7cb992; }
+.playground-message.warn { color: #ffb84d; }
+
+@container (max-width: 740px) { .playground-badge, .playground-header > span:first-child { display: none; } }
+@media (max-width: 768px) {
+  .playground-main { grid-template: minmax(0, var(--split, 60%)) 4px minmax(0, 1fr) / minmax(0, 1fr); }
+  #splitter { cursor: row-resize; }
+  #splitter::before { inset: -8px 0; }
+  .playground-header, .playground-files { padding: 4px 8px; gap: 6px; }
+  #source-filename { display: none; }
+  .playground button, .playground .flavor-toggle button, .playground .playground-files button { min-height: 44px; }
+  .flavor-toggle { flex: 1 0 100%; }
+  .flavor-toggle button { flex: 1; }
+  .playground .view-tabs { margin: -4px 0 -5px -8px; }
+  .compiler-output { padding: 10px; }
+  .ferroui-host:not(:empty) + #ferroui-status { display: none; }
+  #source-code { white-space: pre-wrap; }
+}

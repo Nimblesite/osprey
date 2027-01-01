@@ -32,10 +32,18 @@ import { versionAssets } from "./lib/asset-versions.mjs";
 const SITE_URL = "https://www.ospreylang.dev";
 const AUTHOR_URL = "https://www.christianfindlay.com/";
 
+// What the playground's Monaco editor loads, of the 100 MB package.
+const MONACO = ["loader.js", "base", "editor", "basic-languages/dart", "basic-languages/python"];
+
 function copyBrowserLibraries(config) {
+  for (const part of MONACO) {
+    config.addPassthroughCopy({ [`node_modules/monaco-editor/min/vs/${part}`]: `assets/vendor/monaco/vs/${part}` });
+  }
   config.addPassthroughCopy({
     "node_modules/prismjs/components/prism-core.min.js": "assets/vendor/prism/prism-core.min.js",
     "node_modules/prismjs/components/prism-sql.min.js": "assets/vendor/prism/prism-sql.min.js",
+    "node_modules/monaco-editor/LICENSE": "assets/vendor/monaco/LICENSE",
+    "node_modules/monaco-editor/ThirdPartyNotices.txt": "assets/vendor/monaco/ThirdPartyNotices.txt",
     "node_modules/prismjs/LICENSE": "assets/vendor/prism/LICENSE",
     "node_modules/sql.js/dist/sql-wasm.js": "assets/vendor/sqlite/sql-wasm.js",
     "node_modules/sql.js/dist/sql-wasm.wasm": "assets/vendor/sqlite/sql-wasm.wasm",
