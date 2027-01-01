@@ -1,19 +1,13 @@
 #!/usr/bin/env python3
 """Package coverage gates, proven by driving the checker through a throwaway checkout:
 a 90% floor, higher thresholds, own-source accounting and evidence rules."""
-import json
-import os
-import runpy
-import tempfile
-import unittest
+import json, os, runpy, tempfile, unittest
 from unittest.mock import patch
 from pathlib import Path
 from package_coverage_evidence import record_measurements, seal_evidence, source_inputs
 from package_coverage_projects import OWN_GATE, PACKAGES_DIR, project_dirs
 from package_coverage_test_support import (
-    ROOT, FOOTER, GOLDEN, CoverageTestCase, add_package, bad_report_cases,
-    file_report, check_c_runtime, c_runtime_gate_cases, own_report, py_source, write_gates, write_json,
-)
+    ROOT, FOOTER, GOLDEN, CoverageTestCase, add_package, bad_report_cases, file_report, check_c_runtime, c_runtime_gate_cases, own_report, py_source, write_gates, write_json)
 
 
 class PackageThresholdTests(CoverageTestCase):
@@ -446,6 +440,10 @@ class Buffer:
 
     def test_empty_map_literal_is_not_treated_as_a_match_arm(self):
         self.assert_ml_counters("collect xs =\n    foldList (xs, [=>], \\(acc, x) => acc)\n", (1, 2))
+
+    def test_ml_if_expression_is_not_treated_as_a_match_arm(self):
+        self.assert_ml_counters("choose x =\n    y = satAdd (x, 1)\n    if y > 2 => y\n    else if y > 0 => [if x > 0 => 1 else 0]\n    else 0\n", (1, 2))
+        self.assert_ml_counters("f if_flag = match if_flag\n    if_flag => 1\n", (1,), missing="missing match arm counter: lib.ospml:2")
 
     def test_failed_collection_invalidates_a_stale_report(self):
         fixture = self.simple_fixture()

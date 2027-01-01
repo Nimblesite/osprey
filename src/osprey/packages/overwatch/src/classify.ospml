@@ -65,12 +65,12 @@ module Classify
         [only] => matchSingle (text, only, pos, anchorStart, anchorEnd)
         [head, ...tail] => matchHead (text, head, tail, pos, anchorStart, anchorEnd)
 
-    matchSingle (text, part, pos, anchorStart, anchorEnd) = if
-        isEmpty part => true
-        anchorStart && anchorEnd => text == part
-        anchorStart => startsWith (text, part)
-        anchorEnd => endsWith (drop (text, pos), part)
-        else => contains (drop (text, pos), part)
+    matchSingle (text, part, pos, anchorStart, anchorEnd) =
+        if isEmpty part => true
+        else if anchorStart && anchorEnd => text == part
+        else if anchorStart => startsWith (text, part)
+        else if anchorEnd => endsWith (drop (text, pos), part)
+        else contains (drop (text, pos), part)
 
     matchHead (text, head, tail, pos, anchorStart, anchorEnd) = if isEmpty head => matchParts (text, tail, pos, false, anchorEnd)
         else if anchorStart => startsWith (drop (text, pos), head) && matchParts (text, tail, satAdd (pos, length head), false, anchorEnd)
@@ -113,11 +113,11 @@ module Classify
 
     (** `name` inside the folder `dir`, without doubling `/`. An empty `name`
         is the folder itself. *)
-    export within (dir, name) = if
-        isEmpty name => dir
-        isEmpty dir || dir == "." => name
-        endsWith (dir, "/") => "${dir}${name}"
-        else => "${dir}/${name}"
+    export within (dir, name) =
+        if isEmpty name => dir
+        else if isEmpty dir || dir == "." => name
+        else if endsWith (dir, "/") => "${dir}${name}"
+        else "${dir}/${name}"
 
     endsWithAny (text, suffixes) =
         foldList (suffixes, false, \(hit, s) => hit || endsWith (text, s))
