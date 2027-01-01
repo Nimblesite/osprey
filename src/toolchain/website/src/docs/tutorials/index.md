@@ -1,7 +1,7 @@
 ---
 layout: page
 title: "Osprey tutorials: learn to program in Osprey"
-description: "Learn Osprey by building: a first native app, effects for I/O, static types in Python flavor, Express in TypeScript flavor, UI tests by label and CPU profiling."
+description: "Learn Osprey by building: a first app that finds your subscriptions, effects for I/O, static types in Python flavor, Express in TypeScript flavor, UI tests by label and CPU profiling."
 permalink: /docs/tutorials/
 tags: [tutorials, video]
 ---
@@ -10,7 +10,9 @@ Each tutorial builds or changes a real program from the repository. The videos s
 
 ## Start here
 
-**[Build your first app](/docs/my-first-app/)**: a native command-line tool that reads, validates and updates a JSON file.
+**[Build your first app](/docs/my-first-app/)** in VS Code. It finds the subscriptions in your bank statement and adds up what they cost a year.
+
+{% videoCard "first-app", "/docs/my-first-app/" %}
 
 ## Effects for I/O: a Chromecast sender you can test with no TV
 

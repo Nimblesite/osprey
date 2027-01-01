@@ -56,7 +56,7 @@ Osprey is uncompromising: **safe, elegant and fast**, with no trade between them
 ## Start
 
 - **[Install Osprey](/docs/installation/)** on macOS, Linux or Windows, or **[try the Playground](/playground/)** to write and run Osprey online with no install.
-- **[Build your first app](/docs/my-first-app/)**: a native tool that reads, validates and writes a JSON file.
+- **[Build your first app](/docs/my-first-app/)**: an app in VS Code that finds the subscriptions in your bank statement, step by step, with video.
 - **[Examples](/docs/examples/)**: Perception, Vigil, Flosprey and more on film, and complete programs to run.
 - **[Tutorials](/docs/tutorials/)**: real programs, on video.
 - **[For AI agents](/docs/for-ai/)**: rules, commands and an index of the platform.
