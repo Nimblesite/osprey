@@ -1602,6 +1602,8 @@ match listGet([10, 20, 30], 7) {
 }
 ```
 
+A loop that reads a list remembers the chunk it read last, so each read is a bounds test and a load. Where that chunk may hold one byte per element ([BUILTIN-FILE-BYTES]), the read of a word runs straight on and the read of a byte takes the jump, because most lists hold words.
+
 The record is a prelude unit of its own, attached beside every list read. A program that declares a type or constructor named `IndexOutOfBounds` is rejected.
 
 A string list bound to a name — the result of `lines`, `words` or `split` — is settled into the runtime representation once, at the binding, so every `listGet` on the bound name is a constant-time read and never a copy of the list.

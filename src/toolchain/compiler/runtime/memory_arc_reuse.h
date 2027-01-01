@@ -10,14 +10,18 @@
 // the old block is let go, so every other owner still reads the old value
 // [MEM-REUSE-SAFETY] (Perceus TR §2.4, reuse analysis).
 
+#define ARC_COPY_STEP ((size_t)16)
+
 // Whether the caller's reference is the only one to a block of this shape. The
 // decision is `reusable` of arc_count.lean, generated into arc_count.h: only
 // the header load is written here. A foreign address has no header to ask, so
 // its size is the one the compiler gives. `*held` is how many of the wanted
-// bytes the old block has: a copy reads no further, and NULL has none.
-static int arc_reusable(const void *body, int64_t size, int64_t meta, size_t *held) {
+// bytes the old block has: a copy reads no further, and NULL has none. `*old` is
+// its header, which stays as long as the caller's reference does.
+static int arc_reusable(const void *body, int64_t size, int64_t meta, size_t *held, OspArcHdr **old) {
   heap_lock();
-  const OspArcHdr *h = arc_lookup_body((uintptr_t)body);
+  OspArcHdr *h = arc_lookup_body((uintptr_t)body);
+  *old = h;
   *held = body == NULL ? 0 : h != NULL && h->size < (size_t)size ? h->size : (size_t)size;
   int sole = h && osp_count_reusable((int64_t)h->rc, h->meta, (int64_t)h->size, meta, size);
   g_reused += (size_t)(sole && g_arc_track);
@@ -40,18 +44,40 @@ static void arc_hold_children(char *body, int64_t size, int64_t meta) {
   }
 }
 
+// The first `held` bytes of a record, which is mostly 16 to 32 bytes: two copies of a fixed
+// size, which overlap, cost less than one call for a size known at run time.
+static inline void arc_copy_fields(char *copy, const char *body, size_t held) {
+  if (__builtin_expect(held - ARC_COPY_STEP <= ARC_COPY_STEP, 1)) {
+    memcpy(copy, body, ARC_COPY_STEP);
+    memcpy(copy + held - ARC_COPY_STEP, body + held - ARC_COPY_STEP, ARC_COPY_STEP);
+  } else if (held > 0) {
+    memcpy(copy, body, held);
+  }
+}
+
+// The caller's reference to the block with this header is let go: nobody asks again whether
+// the address is one of ours.
+static inline void arc_give_up(OspArcHdr *h, void *body) {
+  heap_lock();
+  if (h && h->rc > 0 && OSP_HEAP_DROP_LAST(h)) {
+    arc_release_zero_locked((uintptr_t)body);
+  }
+  heap_unlock();
+}
+
 void *osp_reuse(void *body, int64_t size, int64_t meta) {
   size_t held = 0;
-  if (arc_reusable(body, size, meta, &held)) {
+  OspArcHdr *old = NULL;
+  if (arc_reusable(body, size, meta, &held, &old)) {
     return body;
   }
   char *copy = (char *)osp_alloc_tagged_noinit(size, meta);
-  if (held > 0) {
-    memcpy(copy, body, held);
+  arc_copy_fields(copy, body, held);
+  if (held < (size_t)size) {
+    memset(copy + held, 0, (size_t)size - held);
   }
-  memset(copy + held, 0, (size_t)size - held);
   arc_hold_children(copy, size, meta);
-  osp_release(body);
+  arc_give_up(old, body);
   return copy;
 }
 

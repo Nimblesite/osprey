@@ -158,7 +158,7 @@ fn copy_scratch_to_slots(cg: &mut Codegen, at: &ReadCursor) {
 fn read_near(cg: &mut Codegen, base: &str, index: &str, packed: &str) -> String {
     let packed = cg.emit_reg(format!("load i64, i64* {packed}"));
     let is_packed = cg.emit_reg(format!("icmp ne i64 {packed}, 0"));
-    let (narrow, wide, joined) = cg.diamond(&is_packed);
+    let (narrow, wide, joined) = cg.cold_diamond(&is_packed);
     cg.start_block(&narrow);
     let bytes = cg.emit_reg(format!("bitcast i64* {base} to i8*"));
     let slot = cg.emit_reg(format!("getelementptr i8, i8* {bytes}, i64 {index}"));

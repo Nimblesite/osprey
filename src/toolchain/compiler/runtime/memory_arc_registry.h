@@ -52,9 +52,10 @@ static inline ArcLeaf *arc_leaf(uintptr_t body) {
   return node ? node->leaves[arc_node_slot(body)] : NULL;
 }
 
-// The leaves of the 4 GiB around the first body, where nearly all bodies and most
-// strangers are, so that most answers skip the walk from the root. Every slot points at a
-// leaf: at the one of no bodies until its own is made.
+// The leaves of 4 GiB around most bodies, so that most answers skip the walk from the root.
+// Allocators keep blocks of different sizes many GiB apart, and the first body says nothing
+// of where the others will be, so the window moves to where they are [MEM-ARC-REGISTRY-WINDOW].
+// Every slot points at a leaf: at the one of no bodies until its own is made.
 #define ARC_WINDOW_SLOTS ((size_t)1 << 12)
 static ArcLeaf g_arc_no_bodies;
 static const ArcLeaf *g_arc_window[ARC_WINDOW_SLOTS];
@@ -83,7 +84,30 @@ static inline int arc_holds(uintptr_t body) {
 static void arc_window_open(uintptr_t page) {
   g_arc_window_page = page > ARC_WINDOW_SLOTS / 4 ? page - ARC_WINDOW_SLOTS / 4 : 0;
   for (size_t i = 0; i < ARC_WINDOW_SLOTS; i++) {
-    g_arc_window[i] = &g_arc_no_bodies;
+    uintptr_t first = (g_arc_window_page + i) << ARC_LEAF_SHIFT;
+    const ArcLeaf *leaf = arc_leaf(first);
+    int ours = leaf && g_arc_above[arc_root_slot(first)] == ARC_ABOVE(first);
+    g_arc_window[i] = ours ? leaf : &g_arc_no_bodies;
+  }
+}
+
+// The bodies registered since the window opened, by whether it reaches them. It moves to
+// the body that makes the others outnumber its own, and each move takes twice as many as the
+// one before, so the moves of a run cost next to nothing.
+#define ARC_WINDOW_MOVES_AT ((size_t)256)
+static size_t g_arc_window_inside = 0;
+static size_t g_arc_window_outside = 0;
+static size_t g_arc_window_moves_at = ARC_WINDOW_MOVES_AT;
+
+static __attribute__((noinline)) void arc_window_follow(uintptr_t page) {
+  if (++g_arc_window_outside < g_arc_window_moves_at || g_arc_window_outside <= g_arc_window_inside) {
+    return;
+  }
+  arc_window_open(page);
+  g_arc_window_inside = 0;
+  g_arc_window_outside = 0;
+  if (g_arc_window_moves_at <= SIZE_MAX / 2) {
+    g_arc_window_moves_at *= 2;
   }
 }
 
@@ -118,6 +142,12 @@ static void arc_insert(uintptr_t body) {
   size_t grain = arc_grain(body);
   leaf->bits[grain >> 6] |= (uint64_t)1 << (grain & 63);
   g_present++;
+  uintptr_t page = body >> ARC_LEAF_SHIFT;
+  if (__builtin_expect(page - g_arc_window_page < ARC_WINDOW_SLOTS, 1)) {
+    g_arc_window_inside++;
+  } else {
+    arc_window_follow(page);
+  }
 }
 
 // `body` is registered.

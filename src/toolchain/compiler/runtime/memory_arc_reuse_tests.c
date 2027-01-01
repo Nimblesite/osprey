@@ -133,7 +133,26 @@ static void t_reuse_reads_only_the_block(void) {
   osp_release(copy);
 }
 
+// Every size of a shared record: each byte is copied, none is written past the end, and the old
+// block keeps its bytes and its other owner.
+#define REUSE_SIZES 80
+static void t_reuse_copies_every_size(void) {
+  for (size_t bytes = 1; bytes <= REUSE_SIZES; bytes++) {
+    unsigned char *block = osp_alloc_tagged((int64_t)bytes, OSP_MEM_RAW);
+    for (size_t i = 0; i < bytes; i++) block[i] = (unsigned char)(i + bytes);
+    osp_retain(block);
+    unsigned char *copy = osp_reuse(block, (int64_t)bytes, OSP_MEM_RAW);
+    CHECK(copy != block && size_of(copy) == (uint32_t)bytes && rc_of(copy) == 1 && rc_of(block) == 1);
+    CHECK(memcmp(copy, block, bytes) == 0 && copy[0] == (unsigned char)bytes);
+    copy[bytes - 1] ^= 1;
+    CHECK(block[bytes - 1] == (unsigned char)(2 * bytes - 1));
+    osp_release(copy);
+    osp_release(block);
+  }
+}
+
 void t_reuse(void) {
+  t_reuse_copies_every_size();
   t_reuse_reads_only_the_block();
   t_reuse_keeps_a_sole_block(ONE_CHILD);
   t_reuse_keeps_a_sole_block(ONE_CHILD_DIRECT);

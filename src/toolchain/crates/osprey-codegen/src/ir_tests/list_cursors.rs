@@ -73,6 +73,26 @@ fn a_loop_keeps_a_cursor_only_for_a_list_defined_before_it() {
     );
 }
 
+/// [BUILTIN-LIST-GET] (#1056) Most lists hold words, so a loop's read falls through to the word:
+/// the branch to the byte of a packed list is marked rare, like the one to the next chunk.
+#[test]
+fn a_loop_reads_a_word_without_a_jump_and_a_packed_byte_out_of_line() {
+    for (element, none) in [("int", "0"), ("float", "0.0"), ("bool", "false")] {
+        let ir = module(&format!(
+            "fn last(xs: List<{element}>, i: int, acc: {element}) -> {element} = match i < length(xs) {{\n\
+             true => last(xs, satAdd(i, 1), listGet(xs, i) ?: {none})\n\
+             false => acc\n}}\n\
+             print(\"${{last(listAppend(List(), {none}), 0, {none})}}\")\n"
+        ));
+        let (before, after) = ir.split_once("zext i8 ").unwrap_or_default();
+        let branch = before.lines().rev().find(|line| line.contains("br i1 "));
+        assert!(
+            branch.is_some_and(|line| line.ends_with(", !prof !0")) && after.contains("load i64"),
+            "{element}: {branch:?}\n{ir}"
+        );
+    }
+}
+
 #[test]
 fn loop_reading_invariant_list_through_small_helpers_hoists_cursors() {
     // [BUILTIN-LIST-GET] (#619): exact Png::row -> packed -> at shape.
