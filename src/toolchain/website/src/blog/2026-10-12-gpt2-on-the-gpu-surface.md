@@ -55,7 +55,21 @@ The [Python flavor guide](/docs/flavors/#python-flavor) covers functions, record
 
 Osprey provides typed GPU buffers and operations that apply ordinary Osprey functions to their contents. The compiler turns supported functions into GPU kernels—the small programs a GPU executes. You write the calculation in Osprey; you do not need a separate CUDA or Metal version of the model.
 
-GPT-2 describes its calculations through a small set of array operations, declared as the algebraic effect `Tensor`. Two handlers answer those operations: one with CPU lists, one with GPU buffers executed through Metal or OpenCL. The model performs the operations and never names a buffer type, so the handler the program installs decides where the arithmetic runs. Choosing the handler is the only change; the model’s calculations stay the same. The effect is static, so the compiler resolves the handler before the program runs and nothing is looked up at run time. [AI and machine learning](/docs/apps/#ai-and-machine-learning) walks through it, and both [Default](https://github.com/Nimblesite/osprey-ai/tree/main/src/osprey/examples/llms/gpt2/model) and [Python](https://github.com/Nimblesite/osprey-ai/tree/main/src/osprey/examples/llms/gpt2/python) sources are available to read.
+GPT-2 describes its calculations through a small set of array operations, declared as the algebraic effect `Tensor`. Two handlers answer those operations: one with CPU lists, one with GPU buffers executed through Metal or OpenCL. The model performs the operations and never names a buffer type, so the handler the program installs decides where the arithmetic runs. Choosing the handler is the only change; the model’s calculations stay the same. The effect is static, so the compiler resolves the handler before the program runs and nothing is looked up at run time. Both [Default](https://github.com/Nimblesite/osprey-ai/tree/main/src/osprey/examples/llms/gpt2/model) and [Python](https://github.com/Nimblesite/osprey-ai/tree/main/src/osprey/examples/llms/gpt2/python) sources are available to read.
+
+The Python-flavor effect lists what a model may ask for:
+
+```python
+{{ gpuExample.tensor | safe }}
+```
+
+The GPU handler passes the GPU's `Result` straight back, so a failed product stops the model with an `Error` instead of a made-up tensor:
+
+```python
+{{ gpuExample.gpuProduct | safe }}
+```
+
+One limit: device-kernel faults currently abort instead of reaching an arithmetic handler ([GPU specification](/spec/0034-gpucomputation/)).
 
 {% figure "/assets/images/guides/product-host.png", "Osprey GPT-2 generator running on the host CPU handler and producing coherent text output", "Running the Tensor-effect GPT-2 model under the host CPU handler." %}
 

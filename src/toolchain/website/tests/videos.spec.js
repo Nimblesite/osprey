@@ -133,8 +133,8 @@ test("the tutorials section lists no introduction film", async ({ page }) => {
     await expect(page.locator(`[data-video="${id}"]`)).toHaveCount(0);
     expect(fs.existsSync(path.join(SITE, "docs/tutorials", id))).toBe(false);
   }
-  // Osprey Native's film plays on its product page, embedded, with no watch page here ([REPO-SPLIT]).
-  expect(read("docs/apps/index.html")).toContain('data-video="agent-native"');
+  // Osprey Native's film plays on the examples page, embedded, with no watch page here ([REPO-SPLIT]).
+  expect(read("docs/examples/index.html")).toContain('data-video="agent-native"');
   expect(read("docs/osprey-native/agent/index.html")).toContain('<meta http-equiv="refresh" content="0; url=https://ospreynative.dev/docs/">');
   expect(read("docs/osprey-native/agent/index.html")).not.toContain("data-video");
   // [DOC-TUTORIAL-VIDEO-FINISHED]: an unfinished feature's film stays on its own feature page.
@@ -152,7 +152,7 @@ test("no film is orphaned", () => {
   for (const id of ids) expect(html, `${id} plays nowhere`).toContain(`data-video="${id}"`);
   const files = fs.readdirSync(path.resolve(__dirname, "../src/assets/videos")).filter((file) => file.endsWith(".mp4"));
   for (const file of files) expect(html, `${file} plays nowhere`).toContain(`/assets/videos/${file}`);
-  for (const [film, page] of [["agent-native", "docs/apps/index.html"], ["prism-daw", "docs/apps/index.html"], ["light-orchestra", "docs/apps/index.html"], ["package-manager", "docs/package-manager/index.html"], ["prism-daw-editing", "docs/proofs/formal-verification/index.html"]]) {
+  for (const [film, page] of [["agent-native", "docs/examples/index.html"], ["light-orchestra", "docs/examples/index.html"], ["package-manager", "docs/package-manager/index.html"], ["prism-daw-editing", "docs/proofs/formal-verification/index.html"]]) {
     expect(read(page), `${film} on ${page}`).toContain(`data-video="${film}"`);
   }
 });

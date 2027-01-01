@@ -306,7 +306,7 @@ Inside a block, `use <- withLock("osprey.toml")` wraps the rest of the block in 
 
 A `control` operation also lets the handler stop the code that made the request, or act after it finishes; see [Resumptions](/docs/resumptions/) and [stopping or continuing the code that asked](#stopping-or-continuing-the-code-that-asked).
 
-`handle static` resolves a value handler at compile time, so no handler lookup happens at run time. GPT-2 uses this to choose its [CPU or GPU tensor backend](/docs/apps/#ai-and-machine-learning).
+`handle static` resolves a value handler at compile time, so no handler lookup happens at run time. GPT-2 uses this to choose its [CPU or GPU tensor backend](/blog/2026-10-12-gpt2-on-the-gpu-surface/#write-the-model-once).
 
 ```osprey
 effect DraftConfig { autosaveSeconds: fn() -> int }

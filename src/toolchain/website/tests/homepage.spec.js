@@ -285,7 +285,7 @@ test("the examples page opens with Perception on film, then Vigil, Flosprey and 
   for (const [index, name] of ["Perception", "Vigil", "Flosprey", "shadcn"].entries()) expect(headings[index]).toContain(name);
   expect(headings.findIndex((heading) => heading.includes("clone and run"))).toBeGreaterThan(7);
   const films = await page.locator("article video").evaluateAll((all) => all.map((video) => [video.querySelector("source").getAttribute("src"), video.getAttribute("poster"), video.getAttribute("aria-label")]));
-  expect(films.map(([film]) => path.basename(film, ".mp4"))).toEqual(["perception-bend-a-synth", "vigil-how-to-use", "osprey-wonderous", "osprey-shadcn", "osprey-one-app-three-platforms", "osprey-agent-native", "osprey-gpu-scenes", "osprey-tui"]);
+  expect(films.map(([film]) => path.basename(film, ".mp4"))).toEqual(["perception-bend-a-synth", "osprey-light-orchestra", "vigil-how-to-use", "osprey-wonderous", "osprey-shadcn", "osprey-one-app-three-platforms", "osprey-agent-native", "osprey-gpu-scenes", "osprey-tui"]);
   for (const [film, poster, label] of films) {
     expect(label, film).toBeTruthy();
     for (const file of [film, poster]) expect((await page.request.get(file)).status(), file).toBe(200);
@@ -345,12 +345,6 @@ test("the homepage presents Osprey Native in one panel with the showcase film an
   for (const rival of ["Flutter", "React Native", "Compose Multiplatform"]) expect(messaging).toContain(rival);
 });
 
-async function expectWonderousShot(page, name) {
-  const shot = page.locator(`img[src="/assets/images/wonderous/${name}.webp"]`);
-  await shot.scrollIntoViewIfNeeded();
-  await expect.poll(() => shot.evaluate((image) => image.complete && image.naturalWidth)).toBe(603);
-}
-
 test("the homepage shows the Wonderous film, with its credits and trademark notice", async ({ page }) => {
   await page.goto("/");
   const section = page.locator("section#wonderous");
@@ -360,12 +354,11 @@ test("the homepage shows the Wonderous film, with its credits and trademark noti
   await video.scrollIntoViewIfNeeded();
   await video.evaluate((element) => { element.muted = true; return element.play(); });
   await expect.poll(() => video.evaluate((element) => element.currentTime)).toBeGreaterThan(0.5);
-  await section.getByRole("link", { name: "See the screens" }).click();
-  await expect(page).toHaveURL(/\/docs\/apps\/#wonderous-a-flutter-framework-app-on-osprey$/);
+  await section.getByRole("link", { name: "See every example" }).click();
+  await expect(page).toHaveURL(/\/docs\/examples\/#flosprey-flutter-apps-without-flutters-engine$/);
   await expect(page.locator('figure[data-video="wonderous"] video')).toBeVisible();
-  const heading = page.locator("#wonderous-a-flutter-framework-app-on-osprey");
+  const heading = page.locator("#flosprey-flutter-apps-without-flutters-engine");
   await expect(heading).toBeInViewport();
-  for (const name of ["colosseum", "photos"]) await expectWonderousShot(page, name);
 });
 
 test("the homepage's effects panel is short and the build panel covers LLMs, maths and bringing Python along", async ({ page }) => {

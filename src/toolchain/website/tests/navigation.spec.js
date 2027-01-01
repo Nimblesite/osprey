@@ -81,32 +81,25 @@ test.describe("documentation sub-page navigation", () => {
     await expectRedirect(page.request, "/docs/packages-in-vscode/", "https://packages.ospreylang.dev/docs/");
   });
 
-  // Osprey Native, Vigil and Perception share one applications page; the split products' own
-  // websites and repositories carry their guides ([REPO-SPLIT]).
-  test("the applications page shows every product with its film, website and source", async ({ page }) => {
+  // The page answers a question and sends showcases to the examples page: no film or screenshot here.
+  test("the applications page says what runs, where, and what does not, and leads to the examples", async ({ page }) => {
     const nav = await openDesktopSection(page, "/docs/apps/", "Build applications");
     await expect(nav.getByRole("link", { name: "What runs on Osprey", exact: true })).toHaveAttribute("aria-current", "page");
-    await expect(page.locator("h1")).toHaveText("Build applications with Osprey");
-    const headings = await page.locator(".prose h2").allTextContents();
-    for (const heading of ["Desktop and mobile apps: Osprey Native", "Vigil: security investigation for Mac and iPhone", "Music: Perception", "Web servers", "AI and machine learning", "WebAssembly", "Packages", "Ship it"]) {
-      expect(headings, heading).toContain(heading);
+    await expect(page.locator("h1")).toHaveText("What runs on Osprey?");
+    expect((await page.locator(".prose h2").allTextContents()).map((heading) => heading.replace(/\s*#$/, "").trim())).toEqual(["Desktop and mobile apps: Osprey Native", "Web servers", "AI and machine learning", "WebAssembly", "What does not run yet"]);
+    const examples = page.locator('.prose a.btn-primary[href="/docs/examples/"]');
+    await expect(examples).toHaveCount(1);
+    await expect(examples).toBeInViewport();
+    for (const kind of ["Desktop apps", "Mobile apps", "Web servers", "Command-line tools", "AI models", "Browser programs"]) {
+      await expect(page.locator(".prose table tbody tr", { hasText: kind }), kind).toHaveCount(1);
     }
-    for (const href of ["https://ospreynative.dev/", "https://github.com/Nimblesite/osprey-native", "https://perceptionsynth.studio/", "https://github.com/Nimblesite/perception", "/docs/package-manager/", "/wasm/", "/playground/", "/docs/tutorials/express-typescript/", "/docs/flavors/#local-llms", "/docs/profiling/", "/docs/hunt/", "/docs/documentation/"]) {
+    for (const hash of await page.locator('.prose table a[href^="#"]').evaluateAll((links) => links.map((link) => link.getAttribute("href")))) {
+      await expect(page.locator(`h2${hash}`), hash).toHaveCount(1);
+    }
+    for (const href of ["https://ospreynative.dev/", "https://perceptionsynth.studio/", "https://packages.ospreylang.dev/", "/docs/package-manager/", "/docs/c-abi/", "/wasm/", "/playground/", "/docs/tutorials/express-typescript/", "/docs/flavors/#local-llms", "/status/"]) {
       await expect(page.locator(`.prose a[href="${href}"]`).first(), href).toBeAttached();
     }
-    const lead = page.locator(".prose > p").first();
-    await expect(lead).toContainText("Osprey Native");
-    await expect(lead.locator('a[href="https://ospreynative.dev/"]')).toHaveText("Osprey Native");
-    await expect(page.locator('.prose a[href="https://github.com/Nimblesite/vigil"]')).toHaveText("source");
-    const showcase = page.locator('.prose figure.video-embedded video source[src="/assets/videos/osprey-showcase.mp4"]');
-    await expect(showcase).toHaveCount(1);
-    expect((await page.request.get("/assets/videos/osprey-showcase.mp4")).status()).toBe(200);
-    for (const film of ["agent-native", "vigil", "prism-daw", "light-orchestra"]) {
-      const player = page.locator(`.prose figure.video-embedded[data-video="${film}"] video`);
-      await expect(player, film).toHaveCount(1);
-      const src = await player.locator("source").first().getAttribute("src");
-      expect((await page.request.get(src)).status(), src).toBe(200);
-    }
+    await expect(page.locator(".prose video, .prose img")).toHaveCount(0);
     await expect(page.locator('script[type="application/ld+json"]:has-text("VideoObject")')).toHaveCount(0);
     for (const [old, home] of [["/docs/osprey-native/", "https://ospreynative.dev/"], ["/docs/perception/", "https://perceptionsynth.studio/"],
       ["/docs/osprey-native/agent/", "https://ospreynative.dev/docs/"], ["/docs/web-apps/", "https://ospreynative.dev/docs/host-web/"],
@@ -268,13 +261,13 @@ for (const [width, height] of [[1440, 900], [390, 844]]) {
   });
 }
 
-test("the docs index sends each product to the applications page and each split site [REPO-SPLIT]", async ({ page }) => {
+test("the docs index sends each product to its section and each split site [REPO-SPLIT]", async ({ page }) => {
   await page.goto("/docs/");
   const built = page.locator("article h2", { hasText: "Build applications" });
   await expect(built).toHaveCount(1);
   const links = page.locator('xpath=//article//h2[normalize-space()="Build applications"]/following-sibling::ul[1]/li/strong/a');
   await expect(links.first()).toHaveText("Osprey Native");
-  for (const [name, path] of [["Osprey Native", "/docs/apps/#desktop-and-mobile-apps-osprey-native"], ["Vigil", "/docs/apps/#vigil-security-investigation-for-mac-and-iphone"], ["Perception", "/docs/apps/#music-perception"], ["Packages", "/docs/package-manager/"], ["WebAssembly", "/docs/apps/#webassembly"]]) {
+  for (const [name, path] of [["Osprey Native", "/docs/apps/#desktop-and-mobile-apps-osprey-native"], ["Vigil", "/docs/examples/#vigil-what-is-your-mac-up-to"], ["Perception", "/docs/examples/#perception-a-music-studio"], ["Packages", "/docs/package-manager/"], ["WebAssembly", "/docs/apps/#webassembly"]]) {
     await expect(links.filter({ hasText: name }), name).toHaveAttribute("href", path);
     const [route, hash] = path.split("#");
     if (hash) {

@@ -71,8 +71,8 @@ One language, written in the syntax you know. Today: **Default** (braces), **ML*
 
 - **[Osprey Native](/docs/apps/#desktop-and-mobile-apps-osprey-native)**: one app, drawn with SwiftUI, WinUI and Android's own widgets, or on a GPU canvas.
 - **[C libraries and native hosts](/docs/c-abi/)** — Osprey Native, FerroUI, and a worked example fetching and linking SQLite from upstream.
-- **[Vigil](/docs/apps/#vigil-security-investigation-for-mac-and-iphone)**: a Mac and iPhone security app, with [source](https://github.com/Nimblesite/vigil).
-- **[Perception](/docs/apps/#music-perception)**: a music studio where every sound is a patch you can open.
+- **[Vigil](/docs/examples/#vigil-what-is-your-mac-up-to)**: a Mac and iPhone security app, with [source](https://github.com/Nimblesite/vigil).
+- **[Perception](/docs/examples/#perception-a-music-studio)**: a music studio where every sound is a patch you can open.
 - **[Web servers](/docs/apps/#web-servers)**, **[AI on the CPU or GPU](/docs/apps/#ai-and-machine-learning)** and **[WebAssembly](/docs/apps/#webassembly)**.
 - **[Packages](/docs/package-manager/)**: add dependencies, lock them, build offline.
 

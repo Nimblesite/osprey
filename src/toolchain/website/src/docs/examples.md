@@ -16,6 +16,10 @@ Every sound in [Perception](https://perceptionsynth.studio/) is a patch you can 
 
 {% videoPlayer "perception-bend-a-synth", true %}
 
+Light Orchestra plays the same synthesis from your phone:
+
+{% videoPlayer "light-orchestra", true %}
+
 **[Download Perception](https://perceptionsynth.studio/)** · [source](https://github.com/Nimblesite/perception)
 
 ## Vigil: what is your Mac up to?
@@ -123,5 +127,5 @@ make test ONLY=handlers
 
 ## More programs
 
-- **[What runs on Osprey](/docs/apps/)**: web servers, AI models on the GPU and WebAssembly.
+- **[What runs on Osprey](/docs/apps/)**: each kind of program, where it runs and what does not run yet.
 - **[Tutorials](/docs/tutorials/)**: programs built and changed step by step, on video.
