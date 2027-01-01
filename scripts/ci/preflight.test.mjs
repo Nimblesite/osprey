@@ -215,8 +215,8 @@ test('matrix rows, steps and runners are read from the workflow text', () => {
 test('a step gated on a matrix value runs only in the rows that set it', () => {
   const proof = checks.filter(({ job }) => job === 'ci.yml:test-proof')
   assert.ok(!proof.some(({ command }) => command === 'make'), 'the Lean speed gate row runs no bare make')
-  const gateRows = proof.filter(({ command }) => command.startsWith('make _test_gate_'))
-  assert.equal(gateRows.length, 17, 'each emitted-IR part runs its own gates across its kernel backends')
+  const gateRows = proof.filter(({ command }) => /^make _test_(gate|mutants)_/.test(command))
+  assert.equal(gateRows.length, 18, 'each emitted-IR part runs its own gates across its kernel backends')
   assert.equal(gateRows.filter(({ command }) => command.split(' ').includes('_test_gate_arc-ir-lean')).length, 1, 'one row runs the ARC gate')
   assert.ok(!proof.some(({ command }) => /_audit_|--audit|_test_score_tool/.test(command)), 'no row runs a judge of proofs that is deleted')
   const makefile = readFileSync('scripts/make/proof.mk', 'utf8')
