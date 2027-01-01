@@ -4,3 +4,11 @@
   <figcaption>{{ caption }}</figcaption>
 </figure>
 {% endmacro %}
+{% macro clip(name, label, caption, width, height) %}
+<figure class="video video-embedded">
+  <video controls muted loop playsinline preload="none" loading="lazy" poster="/assets/videos/{{ name }}-poster.jpg" width="{{ width }}" height="{{ height }}" aria-label="{{ label }}">
+    <source src="/assets/videos/{{ name }}.mp4" type="video/mp4">
+  </video>
+  <figcaption>{{ caption }}</figcaption>
+</figure>
+{% endmacro %}

@@ -587,7 +587,7 @@ test("For AI page maps the platform and lists only real compiler commands", asyn
   expect(headings.slice(0, 2)).toEqual(["Directives", "The platform"]);
   for (const heading of ["Install", "Commands", "Projects", "Arithmetic policy", "Python flavor: rejected constructs", "Index", "Report failures"]) expect(headings).toContain(heading);
   expect(await prose.locator("h2#directives + ol > li").count()).toBeGreaterThanOrEqual(10);
-  for (const repo of ["osprey", "osprey-native", "osprey-packages", "perception"]) {
+  for (const repo of ["osprey", "osprey-native", "osprey-packages", "perception", "vigil"]) {
     await expect(prose.locator(`a[href="https://github.com/Nimblesite/${repo}"]`), repo).toHaveCount(1);
   }
   for (const phrase of ["Vigil", "Osprey Native", "Osprey Packages", "Perception", "depend on the compiler"]) await expect(prose).toContainText(phrase);

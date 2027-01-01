@@ -548,5 +548,47 @@
       "FerroUI"
     ],
     "durationSeconds": 97.033008
+  },
+  "perception-bend-a-synth": {
+    "name": "Perception: bend a synth while the song plays",
+    "description": "One synth of a 17-track song, reshaped live in Perception: its knobs are turned, then a low-pass filter and an LFO are added and cabled in by hand. Every sound is synthesised in Osprey.",
+    "kind": "intro",
+    "content": "/assets/videos/perception-bend-a-synth.mp4",
+    "poster": "/assets/videos/perception-bend-a-synth-poster.jpg",
+    "posterAlt": "Perception with a synth patch open and its modules cabled together",
+    "captions": "/assets/videos/perception-bend-a-synth.en.vtt",
+    "chapters": "/assets/videos/perception-bend-a-synth.chapters.vtt",
+    "width": 1920,
+    "height": 1080,
+    "uploadDate": "2026-12-31T12:27:00+08:00",
+    "tags": [
+      "Osprey",
+      "Perception",
+      "synthesis",
+      "audio",
+      "daw"
+    ],
+    "durationSeconds": 110.971
+  },
+  "vigil": {
+    "name": "Vigil: is your Mac up to something?",
+    "description": "Vigil scans a Mac, puts anything odd on its Overview and shows the evidence behind each warning: a startup item in a hidden path, then an app whose signature does not validate.",
+    "kind": "intro",
+    "content": "/assets/videos/vigil-how-to-use.mp4",
+    "poster": "/assets/videos/vigil-how-to-use-poster.jpg",
+    "posterAlt": "Vigil's Overview with one warning that needs a look",
+    "captions": "/assets/videos/vigil-how-to-use.en.vtt",
+    "chapters": "/assets/videos/vigil-how-to-use.chapters.vtt",
+    "width": 1920,
+    "height": 1080,
+    "uploadDate": "2026-10-24T07:42:59+11:00",
+    "tags": [
+      "Osprey",
+      "Osprey Native",
+      "Vigil",
+      "security",
+      "macOS"
+    ],
+    "durationSeconds": 58.752000
   }
 }

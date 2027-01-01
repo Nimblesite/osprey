@@ -572,7 +572,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        canary: [osprey-ai, flosprey, osprey-examples, osprey-packages, osprey-native, perception, mutantkit]
+        canary: [osprey-ai, flosprey, osprey-examples, osprey-packages, osprey-native, osprey-native-checks, perception, mutantkit]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: Setup Osprey toolchain (no rebuild)
@@ -587,8 +587,9 @@ jobs:
         run: chmod +x target/release/osprey
       # The package manager's consumer flow locks and fetches a Python plane through uv; without it those
       # tests are replaced by the two that check the refusal, and the canary runs fewer than its floor.
+      # Osprey AI's real ollama and openai clients come through it too.
       - name: Install uv for the package manager's Python plane
-        if: ${{ matrix.canary == 'osprey-packages' }}
+        if: ${{ matrix.canary == 'osprey-packages' || matrix.canary == 'osprey-ai' }}
         run: bash scripts/ci/install-tools.sh uv
       - name: Split canaries
         run: make split-canaries CANARY=${{ matrix.canary }}

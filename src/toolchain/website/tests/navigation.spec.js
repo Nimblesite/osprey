@@ -97,11 +97,11 @@ test.describe("documentation sub-page navigation", () => {
     const lead = page.locator(".prose > p").first();
     await expect(lead).toContainText("Osprey Native");
     await expect(lead.locator('a[href="https://ospreynative.dev/"]')).toHaveText("Osprey Native");
-    await expect(page.locator(".prose")).toContainText("Vigil goes public soon");
+    await expect(page.locator('.prose a[href="https://github.com/Nimblesite/vigil"]')).toHaveText("source");
     const showcase = page.locator('.prose figure.video-embedded video source[src="/assets/videos/osprey-showcase.mp4"]');
     await expect(showcase).toHaveCount(1);
     expect((await page.request.get("/assets/videos/osprey-showcase.mp4")).status()).toBe(200);
-    for (const film of ["agent-native", "prism-daw", "light-orchestra"]) {
+    for (const film of ["agent-native", "vigil", "prism-daw", "light-orchestra"]) {
       const player = page.locator(`.prose figure.video-embedded[data-video="${film}"] video`);
       await expect(player, film).toHaveCount(1);
       const src = await player.locator("source").first().getAttribute("src");

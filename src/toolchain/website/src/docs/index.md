@@ -57,7 +57,7 @@ Osprey is uncompromising: **safe, elegant and fast**, with no trade between them
 
 - **[Install Osprey](/docs/installation/)** on macOS, Linux or Windows, or **[try the Playground](/playground/)** to write and run Osprey online with no install.
 - **[Build your first app](/docs/my-first-app/)**: a native tool that reads, validates and writes a JSON file.
-- **[Examples](/docs/examples/)**: complete programs, from a bank server to GPU graphics.
+- **[Examples](/docs/examples/)**: Perception, Vigil, Flosprey and more on film, and complete programs to run.
 - **[Tutorials](/docs/tutorials/)**: real programs, on video.
 - **[For AI agents](/docs/for-ai/)**: rules, commands and an index of the platform.
 
@@ -71,7 +71,7 @@ One language, written in the syntax you know. Today: **Default** (braces), **ML*
 
 - **[Osprey Native](/docs/apps/#desktop-and-mobile-apps-osprey-native)**: one app, drawn with SwiftUI, WinUI and Android's own widgets, or on a GPU canvas.
 - **[C libraries and native hosts](/docs/c-abi/)** — Osprey Native, FerroUI, and a worked example fetching and linking SQLite from upstream.
-- **[Vigil](/docs/apps/#vigil-security-investigation-for-mac-and-iphone)**: a Mac and iPhone security app. Public soon.
+- **[Vigil](/docs/apps/#vigil-security-investigation-for-mac-and-iphone)**: a Mac and iPhone security app, with [source](https://github.com/Nimblesite/vigil).
 - **[Perception](/docs/apps/#music-perception)**: a music studio where every sound is a patch you can open.
 - **[Web servers](/docs/apps/#web-servers)**, **[AI on the CPU or GPU](/docs/apps/#ai-and-machine-learning)** and **[WebAssembly](/docs/apps/#webassembly)**.
 - **[Packages](/docs/package-manager/)**: add dependencies, lock them, build offline.

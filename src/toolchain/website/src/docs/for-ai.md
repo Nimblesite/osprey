@@ -34,7 +34,7 @@ tags: [ai-agents, reference]
 | [Nimblesite/osprey-packages](https://github.com/Nimblesite/osprey-packages) | Osprey Packages: the `osprey-pkg` client and the registry at [packages.ospreylang.dev](https://packages.ospreylang.dev/) | Adding, locking or publishing dependencies |
 | [Nimblesite/osprey-examples](https://github.com/Nimblesite/osprey-examples) | Complete example programs (servers, a CMS, graphics, an iPhone app), tested against every compiler change ([index](/docs/examples/)) | Looking for a working program to learn from or copy |
 | [Nimblesite/perception](https://github.com/Nimblesite/perception) | Perception: a music studio (DAW) written in Osprey, built on Osprey Native | Audio and synthesis work; an example of a large Osprey app |
-| Vigil (not public yet) | A Mac and iPhone security investigation app built on Osprey Native | — |
+| [Nimblesite/vigil](https://github.com/Nimblesite/vigil) | A Mac and iPhone security investigation app built on Osprey Native | An example of an app that treats all its input as hostile |
 
 Dependencies point one way: Osprey Native, Osprey Packages and Perception depend on the compiler; the compiler depends on none of them. A change to the compiler that breaks one of them is fixed in that repository. Each repository has its own `AGENTS.md`; read it before editing there.
 
