@@ -57,6 +57,16 @@ void http_test_await_claimed_client(int64_t server_id);
 // tests/http_origin.c; the caller frees it.
 char *http_test_filled_body(size_t size, char fill);
 
+// A heap copy of `bytes[0..len]` with a trailing NUL so sanitizer builds trap
+// any read past the end; the caller frees it.
+static inline char *http_test_copy_bytes(const char *bytes, size_t len) {
+  char *raw = malloc(len + 1);
+  assert(raw != NULL);
+  memcpy(raw, bytes, len);
+  raw[len] = '\0';
+  return raw;
+}
+
 // Asserts `handle` is a response whose body is exactly `want`, then frees it.
 void http_test_expect_reply(int64_t handle, const char *want);
 

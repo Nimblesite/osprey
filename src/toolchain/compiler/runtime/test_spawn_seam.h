@@ -36,6 +36,7 @@
 #include <sys/types.h>
 #include <unistd.h>
 
+#include "test_dlsym.h"
 #include "test_gcov.h"
 
 static int osp_fork_denied;
@@ -47,13 +48,8 @@ pid_t fork(void) {
     errno = EAGAIN; // what a kernel out of process slots reports
     return -1;
   }
+  OSP_DLSYM_NEXT(osp_real_fork, "fork");
   if (osp_real_fork == NULL) {
-    // dlsym cannot recurse here the way it can in an allocator wrapper: it
-    // does not fork.
-    *(void **)&osp_real_fork = dlsym(RTLD_NEXT, "fork");
-  }
-  if (osp_real_fork == NULL) {
-    errno = ENOSYS;
     return -1;
   }
   return osp_real_fork();
@@ -117,9 +113,7 @@ int pthread_create(pthread_t *thread, const pthread_attr_t *attr,
     }
     return EAGAIN; // what a process out of thread slots reports
   }
-  if (osp_real_pthread_create == NULL) {
-    *(void **)&osp_real_pthread_create = dlsym(RTLD_NEXT, "pthread_create");
-  }
+  OSP_DLSYM_NEXT(osp_real_pthread_create, "pthread_create");
   if (osp_real_pthread_create == NULL) {
     return ENOSYS;
   }
@@ -152,9 +146,7 @@ int pthread_mutex_init(pthread_mutex_t *mutex,
   if (osp_mutex_init_denied) {
     return ENOMEM;
   }
-  if (osp_real_mutex_init == NULL) {
-    *(void **)&osp_real_mutex_init = dlsym(RTLD_NEXT, "pthread_mutex_init");
-  }
+  OSP_DLSYM_NEXT(osp_real_mutex_init, "pthread_mutex_init");
   if (osp_real_mutex_init == NULL) {
     return ENOSYS;
   }

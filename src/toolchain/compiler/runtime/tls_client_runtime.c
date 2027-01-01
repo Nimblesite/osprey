@@ -342,12 +342,12 @@ static int64_t tls_status(int64_t handle) {
   return status;
 }
 
-static const char *const TLS_STATUS_REASONS[] = {
+static const char *const TLS_HANDLE_REASONS[] = {
     "no session with that handle",
 };
 
 int64_t osprey_tls_status(int64_t handle) {
-  return OSP_IO_STATUS("tlsStatus", "handle", TLS_STATUS_REASONS, tls_status(handle));
+  return OSP_IO_STATUS("tlsStatus", "handle", TLS_HANDLE_REASONS, tls_status(handle));
 }
 
 // osprey_tls_close ends the session and frees its slot. 0, or -1 if unknown.
@@ -363,12 +363,8 @@ static int64_t tls_close(int64_t handle) {
   return 0;
 }
 
-static const char *const TLS_CLOSE_REASONS[] = {
-    "no session with that handle",
-};
-
 int64_t osprey_tls_close(int64_t handle) {
-  return OSP_IO_STATUS("tlsClose", "handle", TLS_CLOSE_REASONS, tls_close(handle));
+  return OSP_IO_STATUS("tlsClose", "handle", TLS_HANDLE_REASONS, tls_close(handle));
 }
 
 static char *no_route(const char *host, const char *reason) {

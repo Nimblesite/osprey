@@ -148,7 +148,7 @@ static void abandon_in_flight(OspAbortCtx *ctx, int64_t op, void *payload) {
 // [EFFECTS-FINALLY-TOTAL] An outer abort in flight when `abandon_body` runs
 // stays preserved after cleanup (even if cleanup uses `try`), a new abort
 static void check_abandon_forwards_new_abort(size_t before, void *superseded,
-                                             int64_t new_target,
+                                             uint64_t new_target,
                                              int64_t new_payload) {
   OspAbortCtx ctx = {0};
   AbandonAbortEnv env = {

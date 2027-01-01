@@ -6,6 +6,12 @@
 // the map_tests suite; see map_tests_shared.h.
 #include "map_tests_shared.h"
 
+static char *alloc_str_bytes(const char *src, size_t len) {
+  char *out = osp_alloc_tagged((int64_t)len, OSP_MEM_STRING);
+  memcpy(out, src, len);
+  return out;
+}
+
 /* [TYPE-MAP] key hashing. BOOL collapses every non-zero key onto hash 1 while
    equality stays ==; string hashing is FNV-1a over UNSIGNED bytes, so invalid
    UTF-8 and bytes >= 0x80 hash by value (a signed char would answer
@@ -101,18 +107,12 @@ void test_keys_equal_strings(void) {
   osp_release(retag_a);
   osp_release(retag_b);
 
-  char *k1 = osp_alloc_tagged(4, OSP_MEM_STRING);
-  char *k1_dup = osp_alloc_tagged(4, OSP_MEM_STRING);
-  char *k2 = osp_alloc_tagged(4, OSP_MEM_STRING);
-  char *k_short = osp_alloc_tagged(2, OSP_MEM_STRING);
-  char *k_nul1 = osp_alloc_tagged(2, OSP_MEM_STRING);
-  char *k_nul2 = osp_alloc_tagged(3, OSP_MEM_STRING);
-  memcpy(k1, "a\0b", 4);
-  memcpy(k1_dup, "a\0b", 4);
-  memcpy(k2, "a\0c", 4);
-  memcpy(k_short, "a", 2);
-  memcpy(k_nul1, "\0", 2);
-  memcpy(k_nul2, "\0\0", 3);
+  char *k1 = alloc_str_bytes("a\0b", 4);
+  char *k1_dup = alloc_str_bytes("a\0b", 4);
+  char *k2 = alloc_str_bytes("a\0c", 4);
+  char *k_short = alloc_str_bytes("a", 2);
+  char *k_nul1 = alloc_str_bytes("\0", 2);
+  char *k_nul2 = alloc_str_bytes("\0\0", 3);
   CHECK(osprey_map_keys_equal(KS, skey(k1), skey(k1_dup)) == 1);
   CHECK(osprey_map_hash_key(KS, skey(k1)) == osprey_map_hash_key(KS, skey(k1_dup)));
   CHECK(osprey_map_keys_equal(KS, skey(k1), skey(k2)) == 0);

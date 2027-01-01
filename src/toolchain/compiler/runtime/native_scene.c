@@ -75,26 +75,36 @@ static void *run_reserve(NativeRun *run, size_t bytes) {
   return room;
 }
 
+static void *reserve_row_text(NativeRun *target, size_t row_size, bool ok,
+                              const char *text, size_t bytes,
+                              int64_t *text_offset) {
+  NativeRun *chars = &runs[OSP_NATIVE_TEXT];
+  *text_offset = (int64_t)chars->length;
+  char *copy = ok ? run_reserve(chars, bytes) : NULL;
+  void *row = copy ? run_reserve(target, row_size) : NULL;
+  if (row && bytes)
+    memcpy(copy, text, bytes);
+  return row;
+}
+
 int64_t osp_native_scene_shape(int64_t code, int64_t index, double x, double y,
                                double width, double height, double angle,
                                int64_t colour, int64_t depth, const char *text) {
   const double values[] = {x, y, width, height, angle};
   size_t bytes = text ? strlen(text) : 0;
   runs_enter();
-  NativeRun *shapes = &runs[OSP_NATIVE_SHAPES], *chars = &runs[OSP_NATIVE_TEXT];
-  size_t offset = chars->length;
-  char *copy = all_finite(values, 5) ? run_reserve(chars, bytes) : NULL;
-  OspNativeShape *row = copy ? run_reserve(shapes, sizeof *row) : NULL;
+  NativeRun *shapes = &runs[OSP_NATIVE_SHAPES];
+  int64_t offset = 0;
+  OspNativeShape *row = reserve_row_text(shapes, sizeof *row, all_finite(values, 5),
+                                         text, bytes, &offset);
   if (!row)
     return run_refuse(shapes, 1);
-  if (bytes)
-    memcpy(copy, text, bytes);
   *row = (OspNativeShape){.code = code,
                           .index = index,
                           .values = {x, y, width, height, angle},
                           .colour = colour,
                           .depth = depth,
-                          .text_offset = (int64_t)offset,
+                          .text_offset = offset,
                           .text_length = (int64_t)bytes};
   runs_leave();
   return 0;
@@ -109,21 +119,18 @@ int64_t osp_native_view_row(int64_t kind, int64_t parent, int64_t action,
   bool usable = all_finite(extents, 4) && size >= 0 && padding >= 0 &&
                 spacing >= 0 && radius >= 0;
   runs_enter();
-  NativeRun *views = &runs[OSP_NATIVE_VIEWS], *chars = &runs[OSP_NATIVE_TEXT];
+  NativeRun *views = &runs[OSP_NATIVE_VIEWS];
   int64_t index = (int64_t)(views->length / sizeof(OspNativeView));
-  size_t offset = chars->length;
-  char *copy = !usable || parent < -1 || parent >= index
-                   ? NULL
-                   : run_reserve(chars, bytes);
-  OspNativeView *row = copy ? run_reserve(views, sizeof *row) : NULL;
+  int64_t offset = 0;
+  OspNativeView *row = reserve_row_text(views, sizeof *row,
+                                        usable && parent >= -1 && parent < index,
+                                        text, bytes, &offset);
   if (!row)
     return run_refuse(views, -1);
-  if (bytes)
-    memcpy(copy, text, bytes);
   *row = (OspNativeView){.kind = kind,
                          .parent = parent,
                          .action = action,
-                         .text_offset = (int64_t)offset,
+                         .text_offset = offset,
                          .text_length = (int64_t)bytes,
                          .colour = colour,
                          .background = background,
@@ -169,17 +176,15 @@ int64_t osp_native_view_extend(int64_t row, double width, double height,
 int64_t osp_native_ask(int64_t field, int64_t number, const char *text) {
   size_t bytes = text ? strlen(text) : 0;
   runs_enter();
-  NativeRun *asks = &runs[OSP_NATIVE_ASKS], *chars = &runs[OSP_NATIVE_TEXT];
-  size_t offset = chars->length;
-  char *copy = field < 0 ? NULL : run_reserve(chars, bytes);
-  OspNativeAsk *row = copy ? run_reserve(asks, sizeof *row) : NULL;
+  NativeRun *asks = &runs[OSP_NATIVE_ASKS];
+  int64_t offset = 0;
+  OspNativeAsk *row = reserve_row_text(asks, sizeof *row, field >= 0, text,
+                                       bytes, &offset);
   if (!row)
     return run_refuse(asks, 1);
-  if (bytes)
-    memcpy(copy, text, bytes);
   *row = (OspNativeAsk){.field = field,
                         .number = number,
-                        .text_offset = (int64_t)offset,
+                        .text_offset = offset,
                         .text_length = (int64_t)bytes};
   runs_leave();
   return 0;

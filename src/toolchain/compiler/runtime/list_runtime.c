@@ -439,14 +439,7 @@ OspreyList *osprey_list_drop(OspreyList *l, int64_t n) {
 static void set_view_fields(OspreyList *dst, OspreyList *l, int64_t len, int32_t shift,
                             int32_t tc, OspreyListNode *root, OspreyListNode *tail,
                             OspreyListNode *front, int64_t off, int32_t em) {
-  dst->length = len;
-  dst->shift = shift;
-  dst->tail_count = tc;
-  dst->root = root;
-  dst->tail = tail;
-  dst->front = front;
-  dst->offset = off;
-  dst->elem_managed = em;
+  init_list_fields(dst, len, shift, tc, root, tail, off, em, front);
   if (dst == l) osp_list_set_own(dst, OSP_LIST_OWN_SHARED);
   else atomic_init(&dst->owned_spine, OSP_LIST_OWN_SHARED);
 }

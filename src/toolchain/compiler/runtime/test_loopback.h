@@ -94,8 +94,8 @@ static inline char *test_loopback_url(char *into, size_t size, const char *schem
 // A loopback URL in a buffer that lives as long as the enclosing block.
 #define TEST_URL(scheme, port) test_loopback_url((char[64]){0}, 64, (scheme), (port))
 
-// A reusable loopback listener on `port` with a backlog of one.
-static inline int test_loopback_listen(int port) {
+// A reusable loopback listener on `port` with `backlog`.
+static inline int test_loopback_listen_backlog(int port, int backlog) {
   int fd = socket(AF_INET, SOCK_STREAM, 0);
   assert(fd >= 0);
   int opt = 1;
@@ -103,8 +103,13 @@ static inline int test_loopback_listen(int port) {
                     sizeof(opt)) == 0);
   struct sockaddr_in addr = test_loopback_addr(port);
   assert(bind(fd, (struct sockaddr *)&addr, sizeof(addr)) == 0);
-  assert(listen(fd, 1) == 0);
+  assert(listen(fd, backlog) == 0);
   return fd;
+}
+
+// A reusable loopback listener on `port` with a backlog of one.
+static inline int test_loopback_listen(int port) {
+  return test_loopback_listen_backlog(port, 1);
 }
 
 // A loopback port the caller knows is closed: this binds one, reads the

@@ -27,17 +27,10 @@ long g_checks = 0;
 #define HELD(block) ((void)(block))
 #endif
 
-// The header memory_arc.c puts at body-16: { int64 meta; int32 rc; uint32 size }.
-static inline int32_t rc_of(const void *body) {
-  int32_t v;
-  memcpy(&v, (const char *)body - 8, sizeof v);
-  return v;
-}
-static inline int64_t meta_of(const void *body) {
-  int64_t v;
-  memcpy(&v, (const char *)body - 16, sizeof v);
-  return v;
-}
+#include "memory_arc_test_header.h"
+
+#define rc_of osp_test_arc_rc
+#define meta_of osp_test_arc_meta
 
 // `n` sole-owner inserts of scalars: every header comes back with one owner,
 // and the count of those that copied is returned.

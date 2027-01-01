@@ -30,20 +30,8 @@ char *osprey_kind_of(const char *path);
 // with the reason recorded.
 static char dir_fixture[128];
 
-// A one-byte fixture file at `path`.
-static void write_x(const char *path) {
-  FILE *file = fopen(path, "wb");
-  CHECK(file != NULL);
-  fputs("x", file);
-  (void)fclose(file);
-}
-
-// The call just refused recorded a reason naming `reason`; the channel is
-// cleared again so the next refusal cannot pass on this one's text.
-static void reason_is(const char *reason) {
-  CHECK(osp_io_error() != NULL && strstr(osp_io_error(), reason) != NULL);
-  osp_io_error_clear();
-}
+static void write_x(const char *path) { pt_write(path, "x"); }
+static void reason_is(const char *reason) { pt_reason_has(reason); }
 
 static void make_dir_fixture(void) {
   snprintf(dir_fixture, sizeof dir_fixture, "/tmp/osprey_dir_tests_%ld", (long)getpid());
