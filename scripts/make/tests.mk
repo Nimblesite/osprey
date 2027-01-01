@@ -685,7 +685,7 @@ _check_programs_only:
 	$(call RUST_MODEL,src/toolchain/schemas/target.td) | diff - $(TARGET_MODEL)
 	$(call RUST_MODEL_JSON,src/toolchain/schemas/ast.td) | diff - $(AST_MODEL_JSON)
 	$(call RUST_MODEL,src/toolchain/schemas/discipline.td) | diff - $(DISCIPLINE_MODEL)
-	set -o pipefail; for one in check-snippets-test check-snippets check-programs rust-test-shard-test; do $(BIN) scripts/ci/$$one.py --run --quiet --no-warnings | awk '{print; last = $$0} END {exit last !~ / 0 failed$$/}' || exit 1; done
+	set -o pipefail; for one in check-snippets-test check-snippets check-programs rust-test-shard-test; do OSPREY_BIN="$(abspath $(BIN))" $(BIN) scripts/ci/$$one.py --run --quiet --no-warnings | awk '{print; last = $$0} END {exit last !~ / 0 failed$$/}' || exit 1; done
 	$(MAKE) _corpus_lists
 _check_programs: _check_programs_only _check_editor_parity
 

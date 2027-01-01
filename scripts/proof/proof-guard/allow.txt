@@ -76,7 +76,7 @@ docs/plans/targets/compile-targets-and-code-generation.md | That comparison is a
 docs/plans/delivery/packages-and-split-repositories.md | verified against `AndSwap.lean` in the installed-VSIX test | a test opened that file in the editor; nothing is said to be proved
 
 # Rules, messaging and records.
-AGENTS.md | 6 lines | rules for the people and agents who work here; they claim no proof
+AGENTS.md | 5 lines | rules for the people and agents who work here; they claim no proof
 .agents/rules/ci.md | 1 lines | the rule that holds the share of proved code; it claims no proof
 .agents/rules/osprey-code.md | 1 lines | the rule for where theorems about formulas live
 .agents/skills/choose-work-item/SKILL.md | more code generated from proven definitions, more emitted IR proved | a kind of work to pick; it claims no proof

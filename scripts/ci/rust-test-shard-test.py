@@ -63,7 +63,7 @@ def invoke(shard, manifest_text, extra_env, cwd):
     _s = put(f"{ROOT}/build-scripts.txt", f"{cwd}/{FAKE_BIN}/build_script_build{NL}")
     _c = run(f"rm -f '{ROOT}/ran.txt' '{ROOT}/cov-args.txt' '{ROOT}/lcov.info' '{ROOT}/profraw-list.txt'")
     env_vars = f"PATH=\"{cwd}/{FAKE_BIN}:$PATH\" RUST_SHARD={shard} RUST_MANIFEST='{ROOT}/manifest.tsv' RUST_BINS='{ROOT}/bins.tsv' RUST_BUILD_SCRIPTS='{ROOT}/build-scripts.txt' RUST_BUILD_PROFRAW='{ROOT}/build-profraw' RUST_LCOV='{ROOT}/lcov.info' RUST_LOG='{ROOT}/shard.log' RUST_PROFRAW_DIR='{ROOT}/profraw' {extra_env}"
-    _r = run(f"{env_vars} \"$OSPREY_BIN\" scripts/ci/rust-test-shard.py --run --quiet > '{OUT}' 2>&1")
+    _r = run(f"{env_vars} \"${{OSPREY_BIN:-target/release/osprey}}\" scripts/ci/rust-test-shard.py --run --quiet > '{OUT}' 2>&1")
     return trim(unwrap_or(readFile(OUT), ""))
 
 
