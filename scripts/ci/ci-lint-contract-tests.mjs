@@ -327,3 +327,41 @@ test('release builds stage KLEE bitcode atomically, cache Windows Cargo, and reu
   assert.match(site, /RELEASE_TAG: \$\{\{ needs\.github-release\.result == 'success' && github\.ref_name \|\| '' \}\}/)
   assert.match(job('build-and-deploy', '.github/workflows/deploy-pages.yml'), /Download prebuilt compiler from release/)
 })
+
+// [REPO-SPLIT-CANARY] A compiler or checkout that breaks one promise: one check, one ARC run's report, a live object, or one runner's tally.
+const CANARY_COMPILER = `#!/bin/sh
+case "$*" in
+  *"$BREAK"*) [ "$HOW" = fail ] && exit 1; [ "$HOW" = silent ] && exit 0 ;;
+  *) HOW= ;;
+esac
+case "$*" in
+  *--doctests*) echo 'doctests: 3 passed, 0 failed' ;;
+  test*) echo '# tests=2 passed=2 failed=0 skipped=0' ;;
+  *.py*) echo '20 checks, 0 failed' ;;
+esac
+[ "$HOW" = unreported ] && exit 0
+case "$*" in *--memory=arc*) echo "[osp-arc] exit: \${HOW:-0} live objects, 0 KiB" ;; esac
+exit 0
+`
+test('a canary of a split repository fails on one failed check, one silent or leaking ARC run and one runner without a tally', () => {
+  const script = readFileSync('scripts/ci/split-canaries.sh', 'utf8')
+  const functions = script.slice(script.indexOf('# Fails unless the run'), script.indexOf('\nfor name in "$@"; do\n'))
+  withTempDir('split-canary', (dir) => {
+    for (const name of ['osprey', 'python3']) writeFileSync(join(dir, name), CANARY_COMPILER, { mode: 0o755 })
+    const run = (canary, broken = 'nothing', how = '') => spawnSync('bash', ['-c', `set -euo pipefail\n${functions}\nmutantkit_libclang() { :; }\n("$1" "$2") | tee "$3/log"`, 'bash', canary, join(dir, 'osprey'), dir],
+      { encoding: 'utf8', env: { ...process.env, PATH: `${dir}:${process.env.PATH}`, BREAK: broken, HOW: how } })
+    for (const [canary, tally] of [['mutantkit_canary', 27], ['perception_canary', 13], ['ai_canary', 40]]) {
+      const green = run(canary)
+      assert.equal(green.status, 0, green.stdout + green.stderr)
+      assert.match(green.stdout, new RegExp(`(^|\n)${tally} checks, 0 failed\n$`), canary)
+    }
+    const arcs = [['mutantkit_canary', 'packages/model/tests --memory=arc'], ['mutantkit_canary', 'packages/generator-antt/tests --memory=arc'],
+      ['perception_canary', 'src/osc/tests --memory=arc'], ['perception_canary', 'pocket_orchestra/test --memory=arc']]
+    const broken = [...arcs.flatMap(([canary, run]) => ['fail', 'silent', 'unreported', '3', '10'].map((how) => [canary, run, how])),
+      ['mutantkit_canary', 'packages/model --check', 'fail'], ['mutantkit_canary', 'generator-antt/cli --check', 'fail'],
+      ['mutantkit_canary', 'packages/generator-c/tests --memory=gc', 'fail'], ['mutantkit_canary', 'packages/generator-c/tests --memory=gc', 'silent'],
+      ['perception_canary', '--doctests', 'fail'], ['perception_canary', '--doctests', 'silent'], ['perception_canary', 'src/synth/tests', 'silent'],
+      ...['scripts/test.py', 'scripts/gpt2.py'].flatMap((runner) => [['ai_canary', runner, 'fail'], ['ai_canary', runner, 'silent']])]
+    for (const plant of broken) assert.notEqual(run(...plant).status, 0, `${plant.join(', ')} passed`)
+  })
+})

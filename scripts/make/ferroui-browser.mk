@@ -18,6 +18,7 @@ _ferroui-browser-source:
 	perl -pi -e 's/^crate-type = .*/crate-type = ["rlib"]/' $(FERROUI_BROWSER_SRC)/src/FerroUI.CApi/Cargo.toml
 	# FerroUI pins a D-Bus library with a known flaw (RUSTSEC-2026-0724, RUSTSEC-2026-0740, RUSTSEC-2026-0752). No web page is built with it, but the lock names it.
 	perl -pi -e 's/^(zbus = \{ version = ")=6\.5\.0"/$${1}=6.12.0"/' $(FERROUI_BROWSER_SRC)/Cargo.toml
+	grep -q '^zbus = { version = "=6.12.0"' $(FERROUI_BROWSER_SRC)/Cargo.toml
 
 _ferroui-browser: _ferroui-browser-source
 	test -f $(FERROUI_BROWSER_TOOLS)/env.sh || bash $(FERROUI_BROWSER_SRC)/scripts/browser/setup.sh $(FERROUI_BROWSER_TOOLS)

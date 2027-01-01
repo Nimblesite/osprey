@@ -39,31 +39,39 @@ lay_needs() {
     done <"$1"
 }
 
-# Fails unless every ARC process in LOG reported 0 live objects at exit.
-arc_zero_leaks() {
-    local name=$1 log=$2
+# A canary's steps run in `{ ... } | tee`, never before `||` or in an `if`: there bash ignores a step that fails.
+
+# Runs one suite under ARC. Fails unless it reported its live objects, and every process 0 of them.
+arc_suite() {
+    local compiler=$1 suite=$2 log
+    log=$(mktemp)
+    OSPREY_ARC_DEBUG=1 "$compiler" test "$suite" --memory=arc 2>&1 | tee "$log"
     if ! grep -q '^\[osp-arc\] exit: ' "$log" || grep '^\[osp-arc\] exit: ' "$log" | grep -qv ' exit: 0 live objects,'; then
-        echo "$name: ARC exited with live objects or no report" >&2
+        echo "$suite: ARC exited with live objects or no report" >&2
         return 1
     fi
+    rm -f "$log"
+}
+
+# Runs one runner. Fails unless it printed a tally of its own.
+tallied() {
+    local log
+    log=$(mktemp)
+    "$@" 2>&1 | tee "$log"
+    grep -q '^[1-9][0-9]* checks, 0 failed' "$log" || { echo "$*: no tally" >&2; return 1; }
+    rm -f "$log"
 }
 
 # Osprey AI: all packages and ports plus the weightless GPT-2 suite [REPO-SPLIT-CANARY-FLUTTER-AI].
 ai_canary() {
-    local compiler=$1 log status=0
+    local compiler=$1 log
     log=$(mktemp)
-    trap 'rm -f "$log"' RETURN
     {
-        python3 scripts/test.py --compiler "$compiler"
-        python3 scripts/gpt2.py --compiler "$compiler"
-    } 2>&1 | tee "$log" || status=$?
-    [ "$status" = 0 ] || return "$status"
-    awk '
-        /^[1-9][0-9]* checks, 0 failed/ { checks += $1; runs += 1 }
-        END {
-            if (runs < 2) { printf "ai-canary: %d runs, %d checks\n", runs, checks; exit 1 }
-            printf "%d checks, 0 failed\n", checks
-        }' "$log"
+        tallied python3 scripts/test.py --compiler "$compiler"
+        tallied python3 scripts/gpt2.py --compiler "$compiler"
+    } 2>&1 | tee "$log"
+    awk '/^[1-9][0-9]* checks, 0 failed/ { checks += $1 } END { printf "%d checks, 0 failed\n", checks }' "$log"
+    rm -f "$log"
 }
 
 # Sums TAP "# tests=N passed=N failed=0 skipped=0", optional doctests, and optional "PASS <tag> " lines.
@@ -96,42 +104,39 @@ mutantkit_libclang() {
 
 # MutantKit's generator/model packages checked with warnings as errors plus four GC+ARC suites (zero live objects).
 mutantkit_canary() {
-    local compiler=$1 log status=0 pkg
+    local compiler=$1 log pkg
     mutantkit_libclang
+    export MUTANTKIT_OSPREY="$compiler"
     log=$(mktemp)
-    trap 'rm -f "$log"' RETURN
     {
         for pkg in generator-shared model model/roundtrip generator-osprey generator-python generator-c generator-antt generator-osprey/cli generator-python/cli generator-c/cli generator-antt/cli; do
             "$compiler" "src/osprey/packages/$pkg" --check --warnings-as-errors
             echo "PASS mutantkit-check $pkg"
         done
         for pkg in model generator-python generator-c generator-antt; do
-            MUTANTKIT_OSPREY="$compiler" "$compiler" test "src/osprey/packages/$pkg/tests" --memory=gc
-            OSPREY_ARC_DEBUG=1 MUTANTKIT_OSPREY="$compiler" "$compiler" test "src/osprey/packages/$pkg/tests" --memory=arc
+            "$compiler" test "src/osprey/packages/$pkg/tests" --memory=gc
+            arc_suite "$compiler" "src/osprey/packages/$pkg/tests"
         done
-    } 2>&1 | tee "$log" || status=$?
-    [ "$status" = 0 ] || return "$status"
-    arc_zero_leaks mutantkit-canary "$log" || return 1
+    } 2>&1 | tee "$log"
     tap_tally mutantkit-canary 8 11 '^PASS mutantkit-check ' "$log"
+    rm -f "$log"
 }
 
 # Perception's host-free suites [REPO-SPLIT-CANARY]: OSC doctests, OSC and Pocket Orchestra under GC and ARC
 # (zero live objects), and the synth DSP suite under GC. Ends with "<n> checks, 0 failed".
 perception_canary() {
-    local compiler=$1 log status=0
+    local compiler=$1 log suite
     log=$(mktemp)
-    trap 'rm -f "$log"' RETURN
     {
         "$compiler" src/osc --doctests
         for suite in src/osc/tests src/osprey/examples/pocket_orchestra/test; do
             "$compiler" test "$suite" --memory=gc
-            OSPREY_ARC_DEBUG=1 "$compiler" test "$suite" --memory=arc
+            arc_suite "$compiler" "$suite"
         done
         "$compiler" test src/synth/tests --memory=gc
-    } 2>&1 | tee "$log" || status=$?
-    [ "$status" = 0 ] || return "$status"
-    arc_zero_leaks perception-canary "$log" || return 1
+    } 2>&1 | tee "$log"
     tap_tally perception-canary 5 1 '^doctests: [1-9][0-9]* passed, 0 failed$' "$log"
+    rm -f "$log"
 }
 
 for name in "$@"; do
