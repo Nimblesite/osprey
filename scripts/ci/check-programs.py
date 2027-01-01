@@ -21,7 +21,8 @@ IndexOutOfBounds, ArithKind, and ArithFault types no program may redeclare and a
 attached to every program that uses them ([BUILTIN-LIST-GET], [ARITH-EFFECT]), and the error-model
 probes (src/toolchain/benchmarks/proof/error-model/probes/): run_probes.sh builds each with
 --warnings-as-errors, or has it rejected, as its [PROBE-EXPECT] line says
-(make _check_error_model_probes). Osprey code in Markdown is check-snippets.py's. Only tracked files are programs: the split repositories run this over their own
+(make _check_error_model_probes), and the playground's Orrery (src/osprey/examples/wasm/orrery/), whose libraries are
+in osprey-native: browser-compiler-smoke.mjs builds it with them on every website build ([FERROUI-WASM-NATIVE]). Osprey code in Markdown is check-snippets.py's. Only tracked files are programs: the split repositories run this over their own
 files in their CI ([REPO-SPLIT]). The editor hides the same set: keep `osprey.diagnostics.exclude`
 in .vscode/settings.json in step with EXCLUDED.
 Run: OSPREY_BIN=<compiler> osprey scripts/ci/check-programs.py --run
@@ -39,6 +40,7 @@ EXCLUDED = [
     "/osprey-types/src/prelude/errors.osp",
     "/osprey-types/src/prelude/arith_fault.osp",
     "/src/toolchain/benchmarks/proof/error-model/probes/",
+    "/src/osprey/examples/wasm/orrery/",
 ]
 # CIRCUIT BREAKER (#561): these build from a split repository's sources, which CI no longer lays
 # until those repositories build with the new error model. Delete this list when #561 closes.
