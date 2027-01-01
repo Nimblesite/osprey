@@ -14,19 +14,24 @@ const RECURSIVE_STEP: &str =
 /// sweep would demand stabilization of changing programs rather than one program.
 fn fresh_return(depth: usize) -> Value {
     (0..depth).fold(Value::default(), |returned, _| Value {
-        fields: [("next".to_owned(), returned_step(returned))]
-            .into_iter()
-            .collect(),
+        fields: [(
+            "next".to_owned(),
+            crate::effect_rows::Shared::new(returned_step(returned)),
+        )]
+        .into_iter()
+        .collect(),
         ..Value::default()
     })
 }
 
 fn returned_step(returned: Value) -> Value {
-    Value::from_callable(Callable::Known(Box::new(KnownCallable {
-        parameters: Vec::new(),
-        summary: Summary::default(),
-        returned: Some(Box::new(returned)),
-    })))
+    Value::from_callable(Callable::Known(crate::effect_rows::Shared::new(
+        KnownCallable {
+            parameters: Vec::new(),
+            summary: Summary::default(),
+            returned: Some(crate::effect_rows::Shared::new(returned)),
+        },
+    )))
 }
 
 /// Sweep `element` through `history`, returning each sweep's joined return.
@@ -95,7 +100,12 @@ fn never_revisiting_return(sweep: usize) -> Value {
     Value {
         fields: (0..FIELDS)
             .filter(|field| gray & (1 << field) != 0)
-            .map(|field| (format!("field{field}"), Value::channel(field)))
+            .map(|field| {
+                (
+                    format!("field{field}"),
+                    crate::effect_rows::Shared::new(Value::channel(field)),
+                )
+            })
             .collect(),
         ..Value::default()
     }

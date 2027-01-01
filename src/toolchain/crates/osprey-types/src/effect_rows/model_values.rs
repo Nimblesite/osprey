@@ -1,9 +1,8 @@
 //! Effect row model values.
+use super::shared_tree::{merge_shared_opt, Shared, SharedMap};
 use super::{
-    merge_boxed_value, merge_callable, widen_value, BTreeMap, BTreeSet, Callable, EmptyCase,
-    Projection, Summary, Value,
+    merge_callable, widen_value, Callable, EmptyCase, Projection, SharedSet, Summary, Value,
 };
-use std::collections::btree_map::Entry;
 
 impl Value {
     pub(super) fn proves_projection_absent(&self, projection: &Projection) -> bool {
@@ -30,20 +29,6 @@ impl Value {
             self.pipeline = replacement.pipeline;
         }
         self.union(replacement);
-    }
-
-    /// Container payloads in field/list/result/fiber order; callable bodies and
-    /// deferred summaries require their own scope-aware traversal.
-    pub(super) fn container_children_mut(&mut self) -> impl Iterator<Item = &mut Self> {
-        self.fields.values_mut().chain(
-            [
-                self.element.as_deref_mut(),
-                self.result_payload.as_deref_mut(),
-                self.fiber_payload.as_deref_mut(),
-            ]
-            .into_iter()
-            .flatten(),
-        )
     }
 
     pub(super) fn child_count(&self) -> usize {
@@ -75,10 +60,18 @@ impl Value {
 
     pub(super) fn from_callable(callable: Callable) -> Self {
         Self {
-            field_names: matches!(callable, Callable::Known(_)).then(BTreeSet::new),
+            field_names: matches!(callable, Callable::Known(_)).then(SharedSet::new),
             callable: Some(callable),
             ..Self::default()
         }
+    }
+
+    pub(super) fn known(parameters: Vec<String>, summary: Summary, returned: Option<Self>) -> Self {
+        Self::from_callable(Callable::Known(Shared::new(super::KnownCallable {
+            parameters,
+            summary,
+            returned: returned.map(Shared::new),
+        })))
     }
 
     pub(super) fn parameter(level: usize, index: usize) -> Self {
@@ -107,7 +100,7 @@ impl Value {
     pub(super) fn channel(site: usize) -> Self {
         Self {
             channel_sites: [site].into_iter().collect(),
-            field_names: Some(BTreeSet::new()),
+            field_names: Some(SharedSet::new()),
             ..Self::default()
         }
     }
@@ -116,7 +109,7 @@ impl Value {
     /// the channel made at `site` [CONCURRENCY-CHANNEL].
     pub(super) fn created_channel(site: usize) -> Self {
         Self {
-            result_payload: Some(Box::new(Self::channel(site))),
+            result_payload: Some(Shared::new(Self::channel(site))),
             ..Self::default()
         }
     }
@@ -129,15 +122,15 @@ impl Value {
         self.performed.merge(other.performed);
         self.union_fields(other.fields);
         if let Some(element) = other.element {
-            merge_boxed_value(&mut self.element, *element);
+            merge_shared_opt(&mut self.element, element, Self::union);
         }
         if let Some(value) = other.result_payload {
-            merge_boxed_value(&mut self.result_payload, *value);
+            merge_shared_opt(&mut self.result_payload, value, Self::union);
         }
         if let Some(value) = other.fiber_payload {
-            merge_boxed_value(&mut self.fiber_payload, *value);
+            merge_shared_opt(&mut self.fiber_payload, value, Self::union);
         }
-        self.channel_sites.extend(other.channel_sites);
+        self.channel_sites.merge(other.channel_sites);
         self.c_registrar.slots.extend(other.c_registrar.slots);
         self.c_registrar.named.extend(other.c_registrar.named);
         self.deferred.union(other.deferred);
@@ -158,15 +151,8 @@ impl Value {
         }
     }
 
-    fn union_fields(&mut self, fields: BTreeMap<String, Self>) {
-        for (name, value) in fields {
-            match self.fields.entry(name) {
-                Entry::Occupied(mut slot) => slot.get_mut().union(value),
-                Entry::Vacant(slot) => {
-                    let _ = slot.insert(value);
-                }
-            }
-        }
+    fn union_fields(&mut self, fields: SharedMap<String, Shared<Self>>) {
+        self.fields.merge_shared(fields, Self::union);
     }
 }
 
@@ -183,7 +169,7 @@ fn owned_record_field_merges_move_subtrees_without_cloning() {
 #[cfg(test)]
 pub(super) fn unknown_child_record() -> Value {
     Value {
-        fields: [("child".to_owned(), Value::unknown_value())]
+        fields: [("child".to_owned(), Shared::new(Value::unknown_value()))]
             .into_iter()
             .collect(),
         ..Value::default()
@@ -192,10 +178,10 @@ pub(super) fn unknown_child_record() -> Value {
 
 #[cfg(test)]
 pub(super) fn returning_unknown(index: usize) -> Callable {
-    Callable::Known(Box::new(super::KnownCallable {
+    Callable::Known(Shared::new(super::KnownCallable {
         parameters: vec![format!("argument{index}")],
         summary: Summary::default(),
-        returned: Some(Box::new(Value::unknown_value())),
+        returned: Some(Shared::new(Value::unknown_value())),
     }))
 }
 
@@ -310,7 +296,7 @@ fn owned_handled_children_do_not_clone_their_payloads() {
     let expected = value.clone();
     let answers = [(
         super::Requirement::new("Read", "get", Vec::new()),
-        Value::default(),
+        Shared::new(Value::default()),
     )]
     .into_iter()
     .collect();
@@ -334,7 +320,7 @@ fn summary_owned_use(level: usize, child_level: usize) -> super::ParameterUse {
     super::ParameterUse {
         level,
         index: 1,
-        projection: vec![Projection::Returned(Box::new(summary_owned_arguments(
+        projection: vec![Projection::Returned(Shared::new(summary_owned_arguments(
             child_level,
         )))],
         arguments: summary_owned_arguments(child_level),
@@ -486,7 +472,7 @@ pub(super) fn measure_snapshot_step(
 pub(super) fn snapshot_value() -> Value {
     Value {
         fields: (0..64)
-            .map(|site| (format!("child{site}"), Value::channel(site)))
+            .map(|site| (format!("child{site}"), Shared::new(Value::channel(site))))
             .collect(),
         ..Value::default()
     }

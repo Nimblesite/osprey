@@ -2,7 +2,7 @@
 use super::*;
 use crate::effect_rows::{
     expression_site, identity_tests::with_empty_analyzer, provenance::measured_clones,
-    value_shapes::value_shape, BTreeSet, CallableEnv, Instances, Projection,
+    value_shapes::value_shape, CallableEnv, Instances, Projection,
 };
 
 #[test]
@@ -267,7 +267,7 @@ fn declared_projection_value(owner: &str, argument: &str, stored: Option<bool>) 
             .map(|known| {
                 (
                     "press".to_owned(),
-                    stored_projection_callback(argument, known),
+                    Shared::new(stored_projection_callback(argument, known)),
                 )
             })
             .collect(),
@@ -416,7 +416,7 @@ fn pure_callback_visits(body: &Expr) -> usize {
     assert!(matches!(leaf, Expr::Identifier(name) if name == "leaf"));
     with_scalar_callback_analyzer(body, |analyzer| {
         let expected = Value {
-            field_names: Some(BTreeSet::new()),
+            field_names: Some(crate::effect_rows::SharedSet::new()),
             ..Value::default()
         };
         let mut env = CallableEnv::default();

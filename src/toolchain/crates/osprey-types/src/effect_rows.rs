@@ -34,11 +34,16 @@ mod projections;
 mod sealed_types;
 mod shared_set;
 use shared_set::SharedSet;
+mod shared_tree;
+use shared_tree::{Shared, SharedMap};
+#[cfg(test)]
+mod shared_tree_tests;
 mod statements;
 mod substitute;
 mod summary;
 #[cfg(test)]
 mod summary_tests;
+mod tree_guards;
 mod value_flow;
 mod values;
 use names::{
@@ -53,9 +58,8 @@ use value_shapes::{
 };
 mod provenance;
 use provenance::{
-    map_parameter_use_values, map_projection_values, merge_boxed_value, merge_callable,
-    merge_optional_value, merge_value, ordered_values, shift_summary_levels, shift_value_levels,
-    widen_value, widen_value_budget,
+    map_parameter_use_values, map_projection_values, merge_callable, merge_optional_value,
+    ordered_values, shift_summary_levels, shift_value_levels, widen_value, widen_value_budget,
 };
 mod patterns;
 use patterns::bind_pattern;
@@ -224,12 +228,12 @@ enum Scope {
 #[derive(Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
 enum Projection {
     Field(std::sync::Arc<str>),
-    Method(Box<MethodProjection>),
-    Returned(Box<CallArguments>),
+    Method(Shared<MethodProjection>),
+    Returned(Shared<CallArguments>),
     /// Resolve a callback's operation result after that callback is invoked
     /// inside a handler. The callback was constructed outside this scope, so
     /// its result cannot be resolved until its actual call is projected.
-    Handled(BTreeMap<Requirement, Value>),
+    Handled(SharedMap<Requirement, Shared<Value>>),
     StaticEscape(Box<validate_handlers::StaticEscape>),
     Element,
     SuccessValue,
@@ -362,12 +366,12 @@ enum IndexedCallable {
 struct KnownCallable {
     parameters: Vec<String>,
     summary: Summary,
-    returned: Option<Box<Value>>,
+    returned: Option<Shared<Value>>,
 }
 
 #[derive(Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
 enum Callable {
-    Known(Box<KnownCallable>),
+    Known(Shared<KnownCallable>),
     Alternatives(Vec<Callable>),
     Unknown,
     Parameter {
@@ -415,12 +419,12 @@ struct Value {
     performed: Requirements,
     /// `Some` proves which fields exist, even when their values have no
     /// callable provenance. `None` must never justify choosing a free function.
-    field_names: Option<BTreeSet<String>>,
-    fields: BTreeMap<String, Value>,
-    element: Option<Box<Value>>,
-    result_payload: Option<Box<Value>>,
-    fiber_payload: Option<Box<Value>>,
-    channel_sites: BTreeSet<usize>,
+    field_names: Option<SharedSet<String>>,
+    fields: SharedMap<String, Shared<Value>>,
+    element: Option<Shared<Value>>,
+    result_payload: Option<Shared<Value>>,
+    fiber_payload: Option<Shared<Value>>,
+    channel_sites: SharedSet<usize>,
     c_registrar: CCallbackRegistrar,
     deferred: Summary,
 }
@@ -432,6 +436,7 @@ impl Value {
     fn nested(&self) -> impl Iterator<Item = &Value> {
         self.fields
             .values()
+            .map(std::ops::Deref::deref)
             .chain(self.element.as_deref())
             .chain(self.result_payload.as_deref())
             .chain(self.fiber_payload.as_deref())
@@ -448,24 +453,24 @@ enum EmptyCase {
 #[derive(Clone, Default, Eq, PartialEq)]
 struct CallableEnv {
     values: scope_values::ScopeValues,
-    shadowed: HashSet<String>,
-    channel_payloads: BTreeMap<usize, Value>,
+    shadowed: SharedSet<String>,
+    channel_payloads: SharedMap<usize, Shared<Value>>,
     /// Results supplied by handlers active while this expression evaluates.
     /// These are dynamic bindings, never captures of a newly created closure.
-    handler_returns: BTreeMap<Requirement, Value>,
+    handler_returns: SharedMap<Requirement, Shared<Value>>,
     /// `(effect, operation)` pairs an enclosing compile-time handler answers.
     /// Discharge rewrites those requests away before the residual program
     /// exists, so they are never dynamic requirements of the code they sit in.
-    static_answers: HashSet<(String, String)>,
+    static_answers: SharedSet<(String, String)>,
     /// Parameters of a compile-time arm whose operands no lexical perform
     /// supplies. Discharge binds each to the actual operand, so a call or a
     /// kernel through one is judged on the residual program rather than
     /// failing closed here ([STAGE-LOWER-ORDER-PHASE], [GPU-KERNEL-PURE]).
-    deferred_arm_parameters: HashSet<String>,
+    deferred_arm_parameters: SharedSet<String>,
     /// The value the innermost enclosing arm's `resume` produces: the handled
     /// body's own value with that handler's answers left unknown
     /// ([MULTI-HANDLE-MANY]).
-    resume_result: Option<Value>,
+    resume_result: Option<Shared<Value>>,
 }
 
 struct Analyzer<'a> {

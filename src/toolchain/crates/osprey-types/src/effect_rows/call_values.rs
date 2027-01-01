@@ -1,19 +1,21 @@
 //! Effect row call values.
+use super::shared_tree::Shared;
 use super::{
     builtin_return_shape, expression_name, merge_optional_value, ordered_values, project_element,
-    source_named_callee, stabilize_merged_callables, Analyzer, BTreeSet, CallArguments, Callable,
-    CallableEnv, Expr, ExprArgs, KnownCallable, NamedArgument, Summary, Value,
+    source_named_callee, stabilize_merged_callables, Analyzer, CallArguments, Callable,
+    CallableEnv, Expr, ExprArgs, KnownCallable, NamedArgument, SharedSet, Summary, Value,
 };
 
 impl Analyzer<'_> {
     pub(super) fn model_known_call(
         &self,
-        known: KnownCallable,
+        known: Shared<KnownCallable>,
         arguments: &CallArguments,
     ) -> (Summary, Option<Value>) {
         let values = ordered_values(&known.parameters, &arguments.positional, &arguments.named);
-        let summary = self.substitute_summary_at(known.summary, 0, &values);
-        (summary, self.project_bound_return(known.returned, &values))
+        let (summary, returned) = known.take_parts();
+        let summary = self.substitute_summary_at(summary, 0, &values);
+        (summary, self.project_bound_return(returned, &values))
     }
 
     /// What a call answers, with its arguments put in. A self-application that
@@ -21,14 +23,16 @@ impl Analyzer<'_> {
     /// depth [`Self::invoke_with_arguments`] stops at, nothing is known about it.
     pub(super) fn project_bound_return(
         &self,
-        returned: Option<Box<Value>>,
+        returned: Option<Shared<Value>>,
         values: &[Option<Value>],
     ) -> Option<Value> {
         let Some(_nested) = super::invocation_depth::InvocationDepth::enter() else {
             return Some(Value::unknown_value());
         };
         returned
-            .map(|value| osprey_ast::with_stack(|| self.substitute_value_at(*value, 0, values)))
+            .map(|value| {
+                osprey_ast::with_stack(|| self.substitute_value_at(value.into_inner(), 0, values))
+            })
             .or_else(|| Some(Value::unknown_value()))
     }
 
@@ -203,15 +207,15 @@ impl Analyzer<'_> {
                 .and_then(project_element)
         };
         let aggregate = |element: Option<Value>| Value {
-            element: element.map(Box::new),
-            field_names: Some(BTreeSet::new()),
+            element: element.map(Shared::new),
+            field_names: Some(SharedSet::new()),
             ..Value::default()
         };
         Some(match name {
             "range" | "List" | "Map" => Value {
                 pipeline: name == "range",
                 empty_case: (name != "range").then_some(super::EmptyCase::Collection),
-                field_names: Some(BTreeSet::new()),
+                field_names: Some(SharedSet::new()),
                 ..Value::default()
             },
             "map" | "filter" => self.lazy_iterator_value(name, arguments, scope, env),
@@ -248,10 +252,7 @@ impl Analyzer<'_> {
                     .and_then(|argument| self.value(argument, scope, env))
                     .unwrap_or_default()
             }
-            "listGet" | "mapGet" => Value {
-                result_payload: Some(Box::new(element(0).unwrap_or_else(Value::unknown_callable))),
-                ..Value::default()
-            },
+            "listGet" | "mapGet" => collection_get_value(element(0)),
             "mapSet" => {
                 let mut merged = element(0);
                 if let Some(value) = arguments
@@ -400,7 +401,7 @@ impl Analyzer<'_> {
             ),
             fields: [(
                 "value".to_owned(),
-                value.unwrap_or_else(Value::unknown_callable),
+                Shared::new(value.unwrap_or_else(Value::unknown_callable)),
             )]
             .into_iter()
             .collect(),
@@ -446,13 +447,21 @@ impl Analyzer<'_> {
             .and_then(|argument| self.callable(argument, scope, env))
             .and_then(|callback| self.mapped_element_value(callback, &callback_arguments));
         Value {
-            element: element.map(Box::new),
-            field_names: Some(BTreeSet::new()),
+            element: element.map(Shared::new),
+            field_names: Some(SharedSet::new()),
             ..Value::default()
         }
     }
 
     pub(super) fn receiver_first<'b>(receiver: &'b Expr, arguments: &'b [Expr]) -> ExprArgs<'b> {
         ExprArgs::with_receiver(receiver, arguments)
+    }
+}
+
+fn collection_get_value(element: Option<Value>) -> Value {
+    let payload = element.unwrap_or_else(Value::unknown_callable);
+    Value {
+        result_payload: Some(Shared::new(payload)),
+        ..Value::default()
     }
 }

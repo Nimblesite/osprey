@@ -1,6 +1,6 @@
 //! Effect row joins and provenance budgets.
 use super::{
-    BTreeMap, CallArguments, ParameterUse, Projection, Requirement, Summary, MAX_PROVENANCE_DEPTH,
+    CallArguments, ParameterUse, Projection, Requirement, Shared, Summary, MAX_PROVENANCE_DEPTH,
     MAX_PROVENANCE_NODES,
 };
 #[test]
@@ -28,11 +28,11 @@ fn widening_arguments() -> CallArguments {
 fn widening_projections() -> Vec<Projection> {
     vec![
         widening_method(),
-        Projection::Returned(Box::new(widening_arguments())),
+        Projection::Returned(Shared::new(widening_arguments())),
         Projection::Handled(
             [(
                 Requirement::new("Read", "get", Vec::new()),
-                widening_child(),
+                Shared::new(widening_child()),
             )]
             .into_iter()
             .collect(),
@@ -69,14 +69,14 @@ fn summary_widen_depth_limit_still_refuses_nested_invocations() {
 fn widening_child() -> super::Value {
     let mut value = super::model_values::unknown_child_record();
     if let Some(child) = value.fields.get_mut("child") {
-        child.deferred.unresolved_dynamic_call = true;
+        child.make_mut().deferred.unresolved_dynamic_call = true;
     }
     value
 }
 
 fn widening_method() -> Projection {
     let arguments = widening_arguments();
-    Projection::Method(Box::new(super::MethodProjection {
+    Projection::Method(Shared::new(super::MethodProjection {
         field: "callback".to_owned(),
         arguments: arguments.positional,
         named: arguments.named,
@@ -103,14 +103,20 @@ fn wide_record(width: usize, depth: usize) -> super::Value {
         _ => wide_record(width, depth - 1),
     };
     super::Value {
-        fields: (0..width).map(|at| (format!("f{at}"), child(at))).collect(),
+        fields: (0..width)
+            .map(|at| (format!("f{at}"), Shared::new(child(at))))
+            .collect(),
         ..super::Value::default()
     }
 }
 
 /// Every value node under `value`'s fields, `value` included.
 fn field_nodes(value: &super::Value) -> usize {
-    1 + value.fields.values().map(field_nodes).sum::<usize>()
+    1 + value
+        .fields
+        .values()
+        .map(|child| field_nodes(child))
+        .sum::<usize>()
 }
 
 /// [EFFECTS-PROVENANCE] Many calls of one parameter, each passed a wide record, share one
@@ -146,25 +152,30 @@ fn summary_widen_shares_one_budget_across_every_use() {
     assert!(!actual.unresolved_dynamic_call);
 }
 
+fn wrap_owned(make: &dyn Fn() -> super::Value) -> super::Value {
+    super::Value {
+        fields: [("field".to_owned(), Shared::new(make()))]
+            .into_iter()
+            .collect(),
+        element: Some(Shared::new(make())),
+        result_payload: Some(Shared::new(make())),
+        fiber_payload: Some(Shared::new(make())),
+        ..super::Value::channel(3)
+    }
+}
+
 #[test]
 fn fold_stabilization_moves_its_owned_container_children() {
     use super::{stabilize_merged_callables, Callable, KnownCallable, Value};
-    let wrap = |value: Value| Value {
-        fields: BTreeMap::from([("field".to_owned(), value.clone())]),
-        element: Some(Box::new(value.clone())),
-        result_payload: Some(Box::new(value.clone())),
-        fiber_payload: Some(Box::new(value)),
-        ..Value::channel(3)
-    };
-    let merged = Callable::Known(Box::new(KnownCallable {
+    let merged = Callable::Known(Shared::new(KnownCallable {
         parameters: Vec::new(),
         summary: super::model_values::snapshot_row(),
         returned: None,
     }));
     let mut leaf = Value::from_callable(merged);
-    let mut input = wrap(wrap(leaf.clone()));
+    let mut input = wrap_owned(&|| wrap_owned(&|| leaf.clone()));
     leaf.callable = Some(Callable::Unknown);
-    let expected = wrap(wrap(leaf));
+    let expected = wrap_owned(&|| wrap_owned(&|| leaf.clone()));
     let ((), clones) =
         super::provenance::measured_clones(|| stabilize_merged_callables(&mut input));
     assert_eq!(input, expected);

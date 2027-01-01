@@ -6,6 +6,11 @@ use super::{
 
 /// One handler as the row analysis sees it: the effect it answers, its arms,
 /// the handled body, where it was written and when its arms run.
+enum CachedContinuation {
+    Uncomputed,
+    Ready(Option<super::Shared<Value>>),
+}
+
 pub(super) struct HandlerSite<'a> {
     pub(super) effect: &'a str,
     pub(super) arms: &'a [HandlerArm],
@@ -53,23 +58,36 @@ impl Analyzer<'_> {
         scope: &[String],
         env: &CallableEnv,
     ) -> Vec<CallableEnv> {
-        let mut continuation: Option<Option<Value>> = None;
+        let mut continuation = CachedContinuation::Uncomputed;
         site.arms
             .iter()
             .map(|arm| {
                 let mut local = self.arm_parameter_env(site, arm, scope, env);
-                local.resume_result = if uses_resume(&arm.body) {
-                    continuation
-                        .get_or_insert_with(|| {
-                            self.continuation_result(site.body, site.effect, scope, env)
-                        })
-                        .clone()
-                } else {
-                    None
-                };
+                local.resume_result = uses_resume(&arm.body)
+                    .then(|| self.cached_continuation(&mut continuation, site, scope, env))
+                    .flatten();
                 local
             })
             .collect()
+    }
+
+    fn cached_continuation(
+        &self,
+        slot: &mut CachedContinuation,
+        site: &HandlerSite<'_>,
+        scope: &[String],
+        env: &CallableEnv,
+    ) -> Option<super::Shared<Value>> {
+        if let CachedContinuation::Uncomputed = slot {
+            let value = self
+                .continuation_result(site.body, site.effect, scope, env)
+                .map(super::Shared::new);
+            *slot = CachedContinuation::Ready(value);
+        }
+        match slot {
+            CachedContinuation::Ready(value) => value.clone(),
+            CachedContinuation::Uncomputed => None,
+        }
     }
 
     fn arm_parameter_env(
@@ -105,6 +123,56 @@ impl Analyzer<'_> {
             }
         }
         local
+    }
+
+    /// A handler runs the supplied computation before returning. Its dynamic
+    /// operation answers determine the value produced by a perform inside that
+    /// computation, even when the callback was constructed outside this scope.
+    pub(super) fn resolve_handled_value(
+        mut value: Value,
+        answers: &super::SharedMap<Requirement, super::Shared<Value>>,
+    ) -> Value {
+        Self::resolve_handled_alternatives(&mut value, answers);
+        if answers.is_empty() {
+            return value;
+        }
+        value.map_children_if(
+            |c| super::tree_guards::needs_handled_resolution(c, answers),
+            |c| Self::resolve_handled_value(c, answers),
+        );
+        if let Some(super::Callable::Parameter { projection, .. }) = &mut value.callable {
+            projection.push(super::Projection::Handled(answers.clone()));
+        }
+        Self::resolve_performed_answers(value, answers)
+    }
+
+    fn resolve_handled_alternatives(
+        value: &mut Value,
+        answers: &super::SharedMap<Requirement, super::Shared<Value>>,
+    ) {
+        if let Some(super::Callable::Alternatives(choices)) = &mut value.callable {
+            super::provenance::map_alternatives(choices, |b| {
+                *b = Self::resolve_handled_value(std::mem::take(b), answers);
+            });
+        }
+    }
+
+    fn resolve_performed_answers(
+        mut value: Value,
+        answers: &super::SharedMap<Requirement, super::Shared<Value>>,
+    ) -> Value {
+        if value.performed.iter().all(|req| !answers.contains_key(req)) {
+            return value;
+        }
+        for requirement in std::mem::take(&mut value.performed) {
+            match answers.get(&requirement) {
+                Some(answer) => value.union_replacement((**answer).clone()),
+                None => {
+                    let _ = value.performed.insert(requirement);
+                }
+            }
+        }
+        value
     }
 
     /// The value resuming this arm's continuation produces: the handled
@@ -151,7 +219,7 @@ impl Analyzer<'_> {
                 .unwrap_or_else(Value::unknown_value);
             drop(local.handler_returns.insert(
                 Requirement::new(site.effect, &arm.operation, arguments.clone()),
-                value,
+                super::Shared::new(value),
             ));
         }
         (local, arm_envs)

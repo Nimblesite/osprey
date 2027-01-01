@@ -1,11 +1,13 @@
 //! Effect row value shapes.
+use super::shared_tree::{Shared, SharedMap};
+use super::tree_guards::has_merged_callable;
 use super::{
-    merge_optional_value, shift_summary_levels, shift_value_levels, BTreeMap, BTreeSet, Callable,
-    KnownCallable, Projection, Requirement, Summary, Value,
+    merge_optional_value, shift_summary_levels, shift_value_levels, BTreeSet, Callable,
+    KnownCallable, Projection, Requirement, SharedSet, Summary, Value,
 };
 pub(super) fn project_field(mut value: Value, field: &str) -> Option<Value> {
     project_field_value(
-        value.fields.remove(field),
+        value.fields.remove(field).map(Shared::into_inner),
         value.unknown_structure,
         value.callable,
         field,
@@ -26,7 +28,7 @@ pub(super) fn project_field_value(
     projected
 }
 pub(super) fn project_borrowed_field_value(value: &Value, field: &str) -> Option<Value> {
-    let mut projected = value.fields.get(field).cloned();
+    let mut projected = value.fields.get(field).map(|v| (**v).clone());
     project_unknown_structure(value.unknown_structure, &mut projected);
     if let Some(callable) = &value.callable {
         project_borrowed_callable_field(callable, field, &mut projected);
@@ -57,18 +59,18 @@ fn project_borrowed_callable_field(
 }
 
 pub(super) fn project_element(mut value: Value) -> Option<Value> {
-    let payload = value.element.take().map(|value| *value);
+    let payload = value.element.take().map(Shared::into_inner);
     project_from(payload, value, Projection::Element)
 }
 pub(super) fn project_success_value(mut value: Value) -> Option<Value> {
-    let mut payload = value.result_payload.take().map(|value| *value);
-    if let Some(field) = value.fields.remove("value") {
+    let mut payload = value.result_payload.take().map(Shared::into_inner);
+    if let Some(field) = value.fields.remove("value").map(Shared::into_inner) {
         merge_optional_value(&mut payload, field);
     }
     project_from(payload, value, Projection::SuccessValue)
 }
 pub(super) fn project_fiber_value(mut value: Value) -> Option<Value> {
-    let payload = value.fiber_payload.take().map(|value| *value);
+    let payload = value.fiber_payload.take().map(Shared::into_inner);
     project_from(payload, value, Projection::FiberValue)
 }
 /// Projects `payload` out of `value`, adding what `value`'s own erased box or
@@ -125,7 +127,7 @@ fn leaf_metadata(value: &Value) -> Value {
         pipeline: false,
         performed: value.performed.clone(),
         field_names: value.field_names.clone(),
-        fields: BTreeMap::new(),
+        fields: SharedMap::new(),
         element: None,
         result_payload: None,
         fiber_payload: None,
@@ -154,9 +156,7 @@ pub(super) fn stabilize_merged_callables(value: &mut Value) {
         }
         _ => {}
     }
-    for child in value.container_children_mut() {
-        stabilize_merged_callables(child);
-    }
+    value.update_children_if(has_merged_callable, stabilize_merged_callables);
 }
 
 pub(super) fn project_callable(
@@ -283,10 +283,10 @@ pub(super) fn method_thunk(mut summary: Summary, mut returned: Option<Value>) ->
     if let Some(returned) = &mut returned {
         shift_value_levels(returned, 1, 0);
     }
-    Value::from_callable(Callable::Known(Box::new(KnownCallable {
+    Value::from_callable(Callable::Known(Shared::new(KnownCallable {
         parameters: Vec::new(),
         summary,
-        returned: returned.map(Box::new),
+        returned: returned.map(Shared::new),
     })))
 }
 
@@ -333,7 +333,7 @@ pub(super) fn builtin_callable_value(name: &str, ty: Option<&crate::ty::Type>) -
         .iter()
         .map(|&i| super::ParameterUse::direct(i))
         .collect();
-    let mut value = Value::from_callable(Callable::Known(Box::new(KnownCallable {
+    let mut value = Value::from_callable(Callable::Known(Shared::new(KnownCallable {
         parameters: (0..params.len()).map(|i| format!("arg{i}")).collect(),
         summary: Summary {
             runtime_builtins: env
@@ -348,7 +348,7 @@ pub(super) fn builtin_callable_value(name: &str, ty: Option<&crate::ty::Type>) -
             parameter_uses,
             ..Summary::default()
         },
-        returned: value_shape(ret).map(Box::new),
+        returned: value_shape(ret).map(Shared::new),
     })));
     value.c_registrar.slots = slots;
     Some(value)
@@ -357,11 +357,7 @@ pub(super) fn builtin_callable_value(name: &str, ty: Option<&crate::ty::Type>) -
 pub(super) fn value_shape(ty: &crate::ty::Type) -> Option<Value> {
     use crate::ty::{names, Type};
     match ty {
-        Type::Con { name, args } if name == names::RESULT => Some(Value {
-            field_names: Some(["value".to_owned(), "message".to_owned()].into()),
-            result_payload: args.first().and_then(value_shape).map(Box::new),
-            ..Value::default()
-        }),
+        Type::Con { name, args } if name == names::RESULT => Some(result_shape(args)),
         Type::Con { name, .. }
             if crate::numeric::Numeric::of_name(name).is_some()
                 || matches!(
@@ -379,11 +375,20 @@ pub(super) fn value_shape(ty: &crate::ty::Type) -> Option<Value> {
                 ) =>
         {
             Some(Value {
-                field_names: Some(BTreeSet::new()),
+                field_names: Some(SharedSet::new()),
                 ..Value::default()
             })
         }
         _ => None,
+    }
+}
+
+fn result_shape(args: &[crate::ty::Type]) -> Value {
+    let names = ["value", "message"].map(str::to_owned);
+    Value {
+        field_names: Some(names.into_iter().collect()),
+        result_payload: args.first().and_then(value_shape).map(Shared::new),
+        ..Value::default()
     }
 }
 

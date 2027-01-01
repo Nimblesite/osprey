@@ -270,12 +270,14 @@ fn assert_returned_payload(payload: &Value, named: bool) {
     super::super::identity_tests::with_empty_analyzer(|analyzer| {
         let mut callable = super::super::model_values::returning_unknown(0);
         if let Callable::Known(known) = &mut callable {
-            known.returned = Some(Box::new(Value::parameter(0, 0)));
+            known.make_mut().returned = Some(super::super::Shared::new(Value::parameter(0, 0)));
         }
         let mut value = super::super::model_values::unknown_child_record();
         value.callable = Some(callable);
         let arguments = returned_arguments(payload, named);
-        let path = [super::super::Projection::Returned(Box::new(arguments))];
+        let path = [super::super::Projection::Returned(
+            super::super::Shared::new(arguments),
+        )];
         let expected = analyzer.project_path(value.clone(), &path);
         assert_eq!(expected, Some(payload.clone()));
         assert_eq!(analyzer.project_borrowed_path(&value, &path), expected);
@@ -400,9 +402,11 @@ fn original_lambda_model(
     names: Vec<String>,
 ) -> Value {
     let summary = analyzer.expression(body, &[], &env);
-    let returned = analyzer.returned_value(body, &[], &mut env).map(Box::new);
+    let returned = analyzer
+        .returned_value(body, &[], &mut env)
+        .map(super::super::Shared::new);
     assert_original_lambda_body(body, &summary, returned.as_deref());
-    Value::from_callable(Callable::Known(Box::new(KnownCallable {
+    Value::from_callable(Callable::Known(super::super::Shared::new(KnownCallable {
         parameters: names,
         summary,
         returned,
@@ -427,6 +431,7 @@ fn assert_original_lambda_body(body: &Expr, summary: &Summary, returned: Option<
 fn oracle_known_callable() -> Callable {
     let mut callee = crate::effect_rows::model_values::returning_unknown(0);
     if let Callable::Known(known) = &mut callee {
+        let known = known.make_mut();
         known.parameters.clear();
         let _ = known
             .summary
@@ -465,7 +470,10 @@ fn oracle_callback_bodies(ty: &str) -> impl Iterator<Item = &'static str> + use<
 fn oracle_callback_env(callee: Callable) -> CallableEnv {
     let source = Value::from_callable(callee);
     let mut subject = Value::default();
-    drop(subject.fields.insert("source".to_owned(), source.clone()));
+    drop(subject.fields.insert(
+        "source".to_owned(),
+        super::super::Shared::new(source.clone()),
+    ));
     let mut env = CallableEnv::default();
     env.values.extend([
         ("source".to_owned(), source),

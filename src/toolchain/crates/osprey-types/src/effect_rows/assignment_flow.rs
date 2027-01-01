@@ -1,6 +1,4 @@
-use super::{
-    merge_value, walk_children, Analyzer, BTreeSet, CallableEnv, Expr, HashMap, Stmt, Value,
-};
+use super::{walk_children, Analyzer, BTreeSet, CallableEnv, Expr, HashMap, Stmt, Value};
 
 pub(super) type Changes = HashMap<String, Value>;
 
@@ -165,22 +163,21 @@ impl Analyzer<'_> {
         let sites = self
             .value(channel, scope, env)
             .map_or_default(|channel| channel.channel_sites);
-        let payload = self
-            .value(value, scope, env)
-            .unwrap_or_else(Value::unknown_value);
+        let payload = super::Shared::new(
+            self.value(value, scope, env)
+                .unwrap_or_else(Value::unknown_value),
+        );
         for site in sites {
-            merge_value(
-                env.channel_payloads.entry(site).or_default(),
-                payload.clone(),
-            );
+            let slot = env.channel_payloads.entry_or_default(site);
+            super::shared_tree::merge_shared(slot, payload.clone(), Value::union);
         }
     }
 }
 
 fn merge_channels(target: &mut CallableEnv, source: CallableEnv) {
-    for (site, payload) in source.channel_payloads {
-        merge_value(target.channel_payloads.entry(site).or_default(), payload);
-    }
+    target
+        .channel_payloads
+        .merge_shared(source.channel_payloads, Value::union);
 }
 
 fn executed_children(expression: &Expr) -> Vec<&Expr> {

@@ -1,8 +1,11 @@
 //! Effect row substitute.
 use super::projections::PathProjection;
+use super::provenance::{has_open_parameter, projection_has_open_parameter};
+use super::shared_tree::map_opt;
+use super::tree_guards::known_has_open_parameter;
 use super::{
     map_parameter_use_values, map_projection_values, shift_value_levels, Analyzer, Callable,
-    Summary, Value,
+    KnownCallable, Shared, Summary, Value,
 };
 
 impl Analyzer<'_> {
@@ -85,11 +88,14 @@ impl Analyzer<'_> {
         // A replacement already belongs to the caller: walking it again can
         // replace its parameter with itself indefinitely for nested records,
         // and can also attribute a callback to the wrong lexical binder.
-        for nested in value.container_children_mut() {
-            *nested = self.substitute_value_at(std::mem::take(nested), target_level, arguments);
-        }
+        value.map_children_if(
+            |nested| has_open_parameter(nested, target_level),
+            |nested| self.substitute_value_at(nested, target_level, arguments),
+        );
         value.deferred = self.substitute_summary_at(value.deferred, target_level, arguments);
-        if let Some(Callable::Parameter { projection, .. }) = &mut value.callable {
+        if let Some(Callable::Parameter { projection, .. }) = &mut value.callable
+            && projection_has_open_parameter(projection, target_level)
+        {
             map_projection_values(projection, |value| {
                 *value = self.substitute_value_at(std::mem::take(value), target_level, arguments);
             });
@@ -155,32 +161,50 @@ impl Analyzer<'_> {
                         projection,
                     });
                 }
-                Callable::Known(mut known) => {
-                    known.summary =
-                        self.substitute_summary_at(known.summary, target_level + 1, arguments);
-                    if let Some(returned) = known.returned.as_deref_mut() {
-                        *returned = self.substitute_value_at(
-                            std::mem::take(returned),
-                            target_level + 1,
-                            arguments,
-                        );
-                    }
-                    value.callable = Some(Callable::Known(known));
+                Callable::Known(known) => {
+                    value.callable = Some(Callable::Known(self.substitute_known(
+                        known,
+                        target_level,
+                        arguments,
+                    )));
                 }
                 Callable::Unknown => value.callable = Some(Callable::Unknown),
             }
         }
         value
     }
+
+    fn substitute_known(
+        &self,
+        mut known: Shared<KnownCallable>,
+        level: usize,
+        args: &[Option<Value>],
+    ) -> Shared<KnownCallable> {
+        let next = level + 1;
+        known.update_if(
+            |k| known_has_open_parameter(k, level),
+            |k| self.substitute_known_body(k, next, args),
+        );
+        known
+    }
+
+    fn substitute_known_body(&self, k: &mut KnownCallable, next: usize, args: &[Option<Value>]) {
+        k.summary = self.substitute_summary_at(std::mem::take(&mut k.summary), next, args);
+        map_opt(
+            &mut k.returned,
+            |r| has_open_parameter(r, next),
+            |r| self.substitute_value_at(r, next, args),
+        );
+    }
 }
 
 #[test]
 fn callback_substitution_only_copies_the_selected_field() {
-    use super::{CallArguments, ParameterUse, Projection};
+    use super::{CallArguments, ParameterUse, Projection, Shared};
     super::identity_tests::with_empty_analyzer(|analyzer| {
         let receiver = Value {
             fields: (0..128)
-                .map(|i| (format!("field{i}"), Value::unknown_value()))
+                .map(|i| (format!("field{i}"), Shared::new(Value::unknown_value())))
                 .collect(),
             ..Value::default()
         };
@@ -220,7 +244,7 @@ fn callback_substitution_only_copies_the_selected_field() {
 
 #[test]
 fn invoking_owned_callback_moves_its_deferred_arguments() {
-    use super::{CallArguments, KnownCallable, ParameterUse};
+    use super::{CallArguments, KnownCallable, ParameterUse, Shared};
     super::identity_tests::with_empty_analyzer(|analyzer| {
         let deferred = ParameterUse {
             level: 1,
@@ -242,7 +266,7 @@ fn invoking_owned_callback_moves_its_deferred_arguments() {
         };
         let (result, clones) = super::provenance::measured_clones(|| {
             analyzer.invoke_with_arguments(
-                Callable::Known(Box::new(callback)),
+                Callable::Known(Shared::new(callback)),
                 CallArguments::default(),
             )
         });

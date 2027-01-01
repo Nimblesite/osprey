@@ -436,24 +436,31 @@ fn clear_summary_verdicts(summary: &mut Summary) -> bool {
 
 fn clear_value_verdicts(value: &mut Value) -> bool {
     let mut cleared = clear_summary_verdicts(&mut value.deferred);
-    // Keep `Callable::Unknown` intact so the second sweep re-derives real verdicts.
     match &mut value.callable {
         Some(Callable::Alternatives(choices)) => {
             super::provenance::map_alternatives(choices, |v| cleared |= clear_value_verdicts(v));
         }
-        Some(Callable::Known(known)) => {
-            cleared |= clear_summary_verdicts(&mut known.summary);
-            if let Some(returned) = &mut known.returned {
-                cleared |= clear_value_verdicts(returned);
-            }
-        }
+        Some(Callable::Known(known)) => cleared |= clear_known_verdicts(known),
         Some(Callable::Parameter { projection, .. }) => {
             map_projection_values(projection, |v| cleared |= clear_value_verdicts(v));
         }
         Some(Callable::Unknown) | None => {}
     }
-    value
-        .container_children_mut()
-        .for_each(|v| cleared |= clear_value_verdicts(v));
+    value.update_children_if(super::tree_guards::has_verdict_to_clear, |v| {
+        cleared |= clear_value_verdicts(v);
+    });
+    cleared
+}
+
+fn clear_known_verdicts(known: &mut super::Shared<super::KnownCallable>) -> bool {
+    let mut cleared = false;
+    known.update_if(super::tree_guards::known_has_verdict, |k| {
+        cleared |= clear_summary_verdicts(&mut k.summary);
+        super::shared_tree::update_opt(
+            &mut k.returned,
+            super::tree_guards::has_verdict_to_clear,
+            |r| cleared |= clear_value_verdicts(r),
+        );
+    });
     cleared
 }

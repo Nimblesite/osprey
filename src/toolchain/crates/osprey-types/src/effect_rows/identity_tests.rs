@@ -7,7 +7,7 @@ fn borrowed_return_projection_does_not_clone_unrelated_fields() {
     with_empty_analyzer(|analyzer| {
         let mut value = model_values::unknown_child_record();
         value.callable = Some(model_values::returning_unknown(0));
-        let path = [Projection::Returned(Box::default())];
+        let path = [Projection::Returned(Shared::default())];
         let expected = analyzer.project_path(value.clone(), &path);
         let (actual, clones) =
             provenance::measured_clones(|| analyzer.project_borrowed_path(&value, &path));
@@ -94,7 +94,7 @@ fn wide_callable_joins_are_bounded_without_losing_required_operations() {
 }
 
 fn requirement_callable(index: usize) -> Callable {
-    Callable::Known(Box::new(KnownCallable {
+    Callable::Known(Shared::new(KnownCallable {
         parameters: vec![format!("parameter{index}")],
         summary: Summary {
             required: [Requirement::new("Alarm", &format!("op{index}"), Vec::new())]
@@ -233,7 +233,7 @@ fn unresolved_callback_provenance_survives_partial_application_and_widening() {
         callable: Some(Callable::Parameter {
             level: 0,
             index: 0,
-            projection: vec![Projection::Handled(BTreeMap::new())],
+            projection: vec![Projection::Handled(SharedMap::new())],
         }),
         ..Value::default()
     };
@@ -242,22 +242,25 @@ fn unresolved_callback_provenance_survives_partial_application_and_widening() {
     assert!(widened.deferred.unresolved_dynamic_call);
 }
 
+fn branch_pair(value: Value) -> Value {
+    let pair = [
+        ("left".to_owned(), Shared::new(value.clone())),
+        ("right".to_owned(), Shared::new(value)),
+    ];
+    Value {
+        fields: pair.into_iter().collect(),
+        ..Value::default()
+    }
+}
+
 #[test]
 fn branching_recursive_provenance_has_a_finite_size() {
     fn nodes(value: &Value) -> usize {
-        1 + value.fields.values().map(nodes).sum::<usize>()
+        1 + value.fields.values().map(|v| nodes(v)).sum::<usize>()
     }
-
     let mut value = Value::unknown_callable();
     for _ in 0..10 {
-        value = Value {
-            fields: BTreeMap::from([
-                ("left".to_owned(), value.clone()),
-                ("right".to_owned(), value),
-            ]),
-            ..Value::default()
-        }
-        .widened();
+        value = branch_pair(value).widened();
     }
     assert!(
         nodes(&value) <= 768,
@@ -279,7 +282,7 @@ fn a_call_result_fed_back_through_the_same_symbolic_call_is_cut_after_four_layer
                 index: 2,
                 projection: vec![
                     Projection::Field("build".into()),
-                    Projection::Returned(Box::new(CallArguments {
+                    Projection::Returned(Shared::new(CallArguments {
                         positional: vec![Some(inner)],
                         named: Vec::new(),
                     })),
@@ -523,7 +526,9 @@ fn phantom_field_contract_instances_cannot_be_unified() {
 fn owned_substitution_has_a_linear_value_clone_budget() {
     let depth = 24;
     let value = (0..depth).fold(Value::unknown_value(), |child, _| Value {
-        fields: [("child".to_owned(), child)].into_iter().collect(),
+        fields: [("child".to_owned(), Shared::new(child))]
+            .into_iter()
+            .collect(),
         ..Value::default()
     });
     let expected = value.clone();

@@ -60,8 +60,8 @@ fn ending_structural_cycle_matches_full_scan_on_extended_paths() {
 #[test]
 fn structural_cycle_keeps_call_shaped_suffix_barriers() {
     for barrier in [
-        Projection::Returned(Box::default()),
-        Projection::Handled(BTreeMap::new()),
+        Projection::Returned(Shared::default()),
+        Projection::Handled(SharedMap::new()),
         Projection::Deep,
     ] {
         let mut steps = vec![Projection::Element, Projection::Element, barrier];
@@ -78,8 +78,8 @@ fn leaf_test_metadata(owner: super::super::field_rows::FieldInstance) -> Value {
         empty_case: Some(super::super::EmptyCase::Collection),
         unknown_structure: true,
         performed: [required.clone()].into_iter().collect(),
-        field_names: Some(BTreeSet::from(["child".to_owned()])),
-        channel_sites: BTreeSet::from([9]),
+        field_names: Some(["child".to_owned()].into_iter().collect()),
+        channel_sites: [9].into_iter().collect(),
         deferred: Summary {
             required: [required].into_iter().collect(),
             unresolved_dynamic_call: true,
@@ -96,9 +96,11 @@ fn deep_projection_leaf_retains_all_noncontainer_metadata() {
         arguments: vec!["int".to_owned()],
     };
     let expected = leaf_test_metadata(owner);
-    let nested = || Some(Box::new(Value::channel(7)));
+    let nested = || Some(Shared::new(Value::channel(7)));
     let input = Value {
-        fields: BTreeMap::from([("child".to_owned(), Value::channel(6))]),
+        fields: [("child".to_owned(), Shared::new(Value::channel(6)))]
+            .into_iter()
+            .collect(),
         element: nested(),
         result_payload: nested(),
         fiber_payload: nested(),

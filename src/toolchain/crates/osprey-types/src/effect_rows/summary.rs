@@ -311,6 +311,9 @@ impl Summary {
     }
 
     pub(super) fn widen_at_budget(&mut self, depth: usize, budget: usize) {
+        if super::tree_guards::summary_within_budget(self, depth, budget) {
+            return;
+        }
         let before = self.parameter_uses.len();
         let mut kept = BTreeSet::new();
         for use_ in std::mem::take(&mut self.parameter_uses) {

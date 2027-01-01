@@ -428,9 +428,10 @@ impl Analyzer<'_> {
 }
 
 fn mark_symbolic_result(value: &mut super::Value, boundary: &StaticEscape) {
-    for child in value.container_children_mut() {
-        mark_symbolic_result(child, boundary);
-    }
+    value.update_children_if(
+        |child| super::tree_guards::has_symbolic_escape_target(child, boundary),
+        |child| mark_symbolic_result(child, boundary),
+    );
     match &mut value.callable {
         Some(super::Callable::Parameter { projection, .. }) => {
             let step = super::Projection::StaticEscape(Box::new(boundary.clone()));
@@ -439,17 +440,19 @@ fn mark_symbolic_result(value: &mut super::Value, boundary: &StaticEscape) {
             }
         }
         Some(super::Callable::Alternatives(choices)) => {
-            super::provenance::map_alternatives(choices, |branch| {
-                mark_symbolic_result(branch, boundary);
-            });
+            super::provenance::map_alternatives(choices, |b| mark_symbolic_result(b, boundary));
         }
-        Some(super::Callable::Known(known)) => {
-            if let Some(returned) = &mut known.returned {
-                mark_symbolic_result(returned, boundary);
-            }
-        }
+        Some(super::Callable::Known(known)) => mark_known_result(known, boundary),
         _ => {}
     }
+}
+
+fn mark_known_result(known: &mut super::Shared<super::KnownCallable>, b: &StaticEscape) {
+    let needs = |r: &super::Value| super::tree_guards::has_symbolic_escape_target(r, b);
+    known.update_if(
+        |k| k.returned.as_deref().is_some_and(needs),
+        |k| super::shared_tree::update_opt(&mut k.returned, needs, |r| mark_symbolic_result(r, b)),
+    );
 }
 
 fn escape_error(effect: &str, escaped: &[String], position: Option<super::Position>) -> TypeError {

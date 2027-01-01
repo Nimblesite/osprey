@@ -9,15 +9,15 @@
 //! keeps exactly what a scalar keeps ([`super::value_shapes::value_shape`]):
 //! its field names, which still let a method call fall back to a free
 //! function.
-use super::{BTreeSet, HashMap, Value};
+use super::{BTreeSet, HashMap, SharedSet, Value};
 use crate::check::CtorInfo;
 use crate::ty::{names, Type};
 
 /// Implements [EFFECTS-PROVENANCE]: declared names cannot regain builtin identity.
 #[derive(Clone, Default)]
 pub(crate) struct DataTypes {
-    fields: HashMap<String, BTreeSet<String>>,
-    generic_fields: HashMap<String, (usize, BTreeSet<String>)>,
+    fields: HashMap<String, SharedSet<String>>,
+    generic_fields: HashMap<String, (usize, SharedSet<String>)>,
     declared: BTreeSet<String>,
 }
 
@@ -44,19 +44,28 @@ pub(crate) fn data_types(ctors: &HashMap<String, CtorInfo>) -> DataTypes {
     let mut fields = HashMap::new();
     let mut generic_fields = HashMap::new();
     for (name, owner) in owners {
-        if !data.contains(&name) {
-            continue;
-        }
-        if owner.arity == 0 {
-            drop(fields.insert(name, owner.field_names));
-        } else {
-            drop(generic_fields.insert(name, (owner.arity, owner.field_names)));
+        if data.contains(&name) {
+            insert_data_owner(&mut fields, &mut generic_fields, name, owner);
         }
     }
     DataTypes {
         fields,
         generic_fields,
         declared,
+    }
+}
+
+fn insert_data_owner(
+    fields: &mut HashMap<String, SharedSet<String>>,
+    generic_fields: &mut HashMap<String, (usize, SharedSet<String>)>,
+    name: String,
+    owner: Owner,
+) {
+    let names = owner.field_names.into_iter().collect();
+    if owner.arity == 0 {
+        drop(fields.insert(name, names));
+    } else {
+        drop(generic_fields.insert(name, (owner.arity, names)));
     }
 }
 
@@ -128,7 +137,7 @@ pub(super) fn data_shape(ty: &Type, data: &DataTypes) -> Option<Value> {
             .or_else(|| data.generic_fields.get(name).map(|(_, fields)| fields))
             .cloned()
             .unwrap_or_default(),
-        _ => BTreeSet::new(),
+        _ => SharedSet::new(),
     };
     Some(Value {
         field_names: Some(field_names),

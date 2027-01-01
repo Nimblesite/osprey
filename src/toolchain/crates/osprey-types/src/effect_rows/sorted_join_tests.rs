@@ -265,7 +265,7 @@ fn parameter_with_child(child: Value) -> Callable {
     Callable::Parameter {
         level: 0,
         index: 0,
-        projection: vec![Projection::Returned(Box::new(arguments))],
+        projection: vec![Projection::Returned(Shared::new(arguments))],
     }
 }
 
@@ -326,7 +326,7 @@ fn deep_composition_preserves_symbolic_substitution_marker() {
 }
 
 fn deep_callback() -> Callable {
-    Callable::Known(Box::new(KnownCallable {
+    Callable::Known(Shared::new(KnownCallable {
         parameters: Vec::new(),
         summary: Summary {
             required: [super::super::Requirement::new("Audit", "write", Vec::new())]
@@ -342,10 +342,10 @@ fn callback_tree() -> Value {
     Value {
         fields: [(
             "nested".to_owned(),
-            Value {
-                element: Some(Box::new(Value::from_callable(deep_callback()))),
+            Shared::new(Value {
+                element: Some(Shared::new(Value::from_callable(deep_callback()))),
                 ..Value::default()
-            },
+            }),
         )]
         .into_iter()
         .collect(),
@@ -387,8 +387,8 @@ fn deep_composition_retains_mixed_alternative_symbols_and_known_leaf() {
 fn deep_projection_does_not_clone_discarded_container_subtrees() {
     let depth = 24;
     let tree = (0..depth).fold(Value::default(), |child, site| Value {
-        element: Some(Box::new(child)),
-        channel_sites: BTreeSet::from([site]),
+        element: Some(Shared::new(child)),
+        channel_sites: [site].into_iter().collect(),
         ..Value::default()
     });
     let expected = Value {
@@ -432,7 +432,7 @@ fn exact_projection_join_preserves_concrete_fields_beside_deep_summary() {
     with_empty_analyzer(|analyzer| {
         let child = callback_tree();
         let input = Value {
-            fields: [("callback".to_owned(), child.clone())]
+            fields: [("callback".to_owned(), Shared::new(child.clone()))]
                 .into_iter()
                 .collect(),
             ..Value::default()
@@ -457,11 +457,11 @@ fn selected_callback_input() -> Value {
     let pure = Value::from_callable(returning_unknown(0));
     Value {
         fields: [
-            ("left".to_owned(), pure.clone()),
-            ("right".to_owned(), pure),
+            ("left".to_owned(), Shared::new(pure.clone())),
+            ("right".to_owned(), Shared::new(pure)),
             (
                 "unselected".to_owned(),
-                Value::from_callable(deep_callback()),
+                Shared::new(Value::from_callable(deep_callback())),
             ),
         ]
         .into_iter()
