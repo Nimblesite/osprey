@@ -1,9 +1,9 @@
-// C numbers and records by value, in the INSTALLED VSIX: the editor accepts the right widths and explains a
-// field that C has no value for, and the bundled compiler gets each number back from real C code.
-// [FFI-NUMERIC-WIDTH] [FFI-STRUCT-VALUE]
+// C numbers and records by value, in the INSTALLED VSIX: the editor accepts every C value field and refuses every
+// other, and the bundled compiler gets each number back from real C code. [FFI-NUMERIC-WIDTH] [FFI-STRUCT-VALUE]
 //
-// C's own `div` and `lldiv` answer two numbers in one record. Declared one width off, the first number
-// swallows the second, on every platform: that is how these tests show that they can fail.
+// C's own `div`, `lldiv`, `conjf` and `conj` answer two numbers in one record. Every expected answer is worked out
+// here, by JavaScript, from a grid that holds both ends of each width. Each field is then declared one width off in
+// turn, and the calls that use it have to fail.
 
 import * as assert from "assert";
 import { spawnSync } from "child_process";
@@ -12,65 +12,137 @@ import * as path from "path";
 import * as vscode from "vscode";
 import { closeEditors, diagnostics, openSource, rangeOf, replace, save, waitFor } from "./editor";
 
+/** One call as its helper takes it: the arguments for C, then the two answers C has to give. */
+type Row = [helper: string, ...numbers: string[]];
+
 interface Flavor {
-  name: string;
-  source: string;
-  /** The second field of the 32-bit record, up to its type. */
-  field: string;
+  extension: string;
+  declarations: string;
+  call: (row: Row) => string;
+  check: (name: string, calls: string[]) => string;
 }
 
 const DEFAULT: Flavor = {
-  name: "ffi/division.test.osp",
-  field: "small: ",
-  source: `type Division = { quot: int32, small: int32 }
-type LongDivision = { quot: int, rem: int }
-extern fn div(numer: int32, denom: int32) -> Division ![]
-extern fn lldiv(numer: int, denom: int) -> LongDivision ![]
-fn divides() = {
-    let near = div(numer: -7, denom: 2)
-    let least = div(numer: -2147483648, denom: 10)
-    let far = lldiv(numer: -4294967297, denom: 2)
-    checkAll("C returns both fields", [
-        near.quot == -3, near.small == -1,
-        least.quot == -214748364, least.small == -8,
-        far.quot == -2147483648, far.rem == -1
-    ])
+  extension: "osp",
+  declarations: `type Narrow = { quot: int32, rem: int32 }
+type Wide = { most: int, rest: int }
+type Single = { re: float32, im: float32 }
+type Double = { real: float, imaginary: float }
+extern fn div(numer: int32, denom: int32) -> Narrow ![]
+extern fn lldiv(numer: int, denom: int) -> Wide ![]
+extern fn conjf(z: Single) -> Single ![]
+extern fn conj(z: Double) -> Double ![]
+fn narrow(n, d, q, r) = {
+    let got = div(numer: n, denom: d)
+    got.quot == q && got.rem == r
 }
-test("C divides by value", divides)
+fn wide(n, d, q, r) = {
+    let got = lldiv(numer: n, denom: d)
+    got.most == q && got.rest == r
+}
+fn single(a, b, x, y) = {
+    let got = conjf(z: Single { re: a, im: b })
+    got.re == x && got.im == y
+}
+fn double(a, b, x, y) = {
+    let got = conj(z: Double { real: a, imaginary: b })
+    got.real == x && got.imaginary == y
+}
 `,
+  call: ([helper, ...numbers]) => {
+    const names = ["single", "double"].includes(helper) ? ["a", "b", "x", "y"] : ["n", "d", "q", "r"];
+    return `${helper}(${numbers.map((each, at) => `${names[at]}: ${each}`).join(", ")})`;
+  },
+  check: (name, calls) => `fn ${name}Case() = checkAll("${name}", [\n    ${calls.join(",\n    ")}\n])\ntest("${name}", ${name}Case)\n`,
 };
 
 const ML: Flavor = {
-  name: "ffi/division.test.ospml",
-  field: "small : ",
-  source: `type Division =
+  extension: "ospml",
+  declarations: `type Narrow =
     quot : int32
-    small : int32
+    rem : int32
 
-type LongDivision =
-    quot : int
-    rem : int
+type Wide =
+    most : int
+    rest : int
 
-extern div (numer : int32) (denom : int32) -> Division ![]
-extern lldiv (numer : int) (denom : int) -> LongDivision ![]
+type Single =
+    re : float32
+    im : float32
 
-divides () =
-    near = div (-7) 2
-    least = div (-2147483648) 10
-    far = lldiv (-4294967297) 2
-    checkAll ("C returns both fields", [
-        near.quot == -3, near.small == -1,
-        least.quot == -214748364, least.small == -8,
-        far.quot == -2147483648, far.rem == -1
-    ])
+type Double =
+    real : float
+    imaginary : float
 
-test "C divides by value" divides
+extern div (numer : int32) (denom : int32) -> Narrow ![]
+extern lldiv (numer : int) (denom : int) -> Wide ![]
+extern conjf (z : Single) -> Single ![]
+extern conj (z : Double) -> Double ![]
+
+narrow (n, d, q, r) =
+    got = div n d
+    got.quot == q && got.rem == r
+
+wide (n, d, q, r) =
+    got = lldiv n d
+    got.most == q && got.rest == r
+
+single (a, b, x, y) =
+    got = conjf (Single(re = a, im = b))
+    got.re == x && got.im == y
+
+double (a, b, x, y) =
+    got = conj (Double(real = a, imaginary = b))
+    got.real == x && got.imaginary == y
+
 `,
+  call: ([helper, ...numbers]) => `${helper} (${numbers.join(", ")})`,
+  check: (name, calls) => `${name}Case () = checkAll ("${name}", [\n    ${calls.join(",\n    ")}\n])\ntest "${name}" ${name}Case\n\n`,
 };
 
-const REFUSED =
-  "Extern `div` cannot pass or return record `Division` by value because field `small` has type `string`, which is not a C value field. " +
-  "Use fixed-width numbers, `bool`, `Ptr`, or C-layout records, or pass `Ptr`.";
+/** Every quotient and remainder of a grid with both ends of a signed width, but the one C leaves undefined. */
+function divisions(helper: string, bits: bigint): Row[] {
+  const least = -(2n ** (bits - 1n));
+  const numerators = [least, least + 1n, -7n, -1n, 0n, 1n, 7n, -least - 1n];
+  const denominators = [least, -10n, -2n, -1n, 1n, 2n, 10n, -least - 1n];
+  return numerators.flatMap((n) =>
+    denominators.filter((d) => n !== least || d !== -1n).map((d): Row => [helper, ...[n, d, n / d, n % d].map(String)]),
+  );
+}
+
+/** The conjugate of every pair of numbers that both float widths hold exactly. */
+function conjugates(helper: string): Row[] {
+  const parts = [-1048576, -1.5, -0.25, 0, 0.5, 3.25];
+  const written = (each: number): string => (Number.isInteger(each) ? (each || 0).toFixed(1) : String(each));
+  return parts.flatMap((re) => parts.map((im): Row => [helper, ...[re, im, re, -im].map(written)]));
+}
+
+const GRIDS: Record<string, Row[]> = {
+  narrow: divisions("narrow", 32n),
+  wide: divisions("wide", 64n),
+  single: conjugates("single"),
+  double: conjugates("double"),
+};
+const CASES = Object.keys(GRIDS);
+
+/** Each field, the type C gives it, a type one width off, and the one case that has to notice. */
+const WRONG_WIDTHS: [field: string, right: string, wrong: string, noticedBy: string][] = [
+  ["quot", "int32", "int", "narrow"],
+  ["rem", "int32", "int", "narrow"],
+  ["re", "float32", "float", "single"],
+  ["im", "float32", "float", "single"],
+  ["real", "float", "float32", "double"],
+  ["imaginary", "float", "float32", "double"],
+];
+
+/** The 64-bit fields: one width down, the compiler itself sees that the answers don't fit. */
+const TOO_NARROW = ["most", "rest"];
+
+const VALUE_FIELDS = ["int8", "int16", "int32", "int", "uint8", "uint16", "uint32", "float16", "float32", "float", "bool", "Ptr"];
+const OTHER_FIELDS = ["string", "any", "List<int>", "Map<string, int>", "Result<int, string>", "(int) -> int"];
+
+const program = ({ declarations, check, call }: Flavor): string =>
+  declarations + CASES.map((name) => check(name, GRIDS[name].map(call))).join("");
 
 /** The compiler inside the installed extension, never one on PATH. */
 function bundledCompiler(): string {
@@ -80,12 +152,17 @@ function bundledCompiler(): string {
   return path.join(extension.extensionPath, "bin", `${process.platform}-${process.arch}`, executable);
 }
 
-/** Run the tests of `file` with the bundled compiler: its exit code and its TAP lines. */
-function runTests(file: string, memory: string): { status: number | null; cases: string[] } {
+/** The TAP line of every test in `file`, run by the bundled compiler. */
+function outcomes(file: string, memory: string): string[] {
   const ran = spawnSync(bundledCompiler(), ["test", file, `--memory=${memory}`], { encoding: "utf8", timeout: 25000 });
   assert.strictEqual(ran.error, undefined, String(ran.error));
-  return { status: ran.status, cases: ran.stdout.split(/\r?\n/).filter((line) => /^(not )?ok /.test(line)) };
+  const cases = ran.stdout.split(/\r?\n/).filter((line) => /^(not )?ok /.test(line));
+  assert.strictEqual(ran.status === 0, cases.length > 0 && cases.every((line) => line.startsWith("ok ")), ran.stdout + ran.stderr);
+  return cases;
 }
+
+const tap = (names: string[], failing = ""): string[] =>
+  names.map((name, at) => `${name === failing ? "not " : ""}ok ${at + 1} - ${name}`);
 
 function repositoryFile(...parts: string[]): string {
   const extension = process.env.OSPREY_VSIX_SOURCE_EXTENSION;
@@ -103,50 +180,81 @@ async function hoverAt(document: vscode.TextDocument, name: string): Promise<str
   return hovers.flatMap((hover) => hover.contents).map((part) => (typeof part === "string" ? part : part.value)).join("\n");
 }
 
+/** Open the grid with `field` declared as `wrong`, edited and saved as a user does it. */
+async function withWidth(flavor: Flavor, field: string, right: string, wrong: string): Promise<vscode.TextDocument> {
+  const editor = await openSource(`ffi/wrong_${field}.test.${flavor.extension}`, program(flavor));
+  const colon = flavor.extension === "osp" ? ": " : " : ";
+  await replace(editor, `${field}${colon}${right}`, `${field}${colon}${wrong}`);
+  await save(editor.document);
+  return editor.document;
+}
+
+/** The editor shows exactly one problem: the refusal of `Answer` for its field of type `type`. */
+async function assertRefused(document: vscode.TextDocument, type: string): Promise<void> {
+  const message = `Extern \`div\` cannot pass or return record \`Answer\` by value because field \`rem\` has type \`${type}\`, which is not a C value field. Use fixed-width numbers, \`bool\`, \`Ptr\`, or C-layout records, or pass \`Ptr\`.`;
+  const shown = (): { message: string; severity: vscode.DiagnosticSeverity }[] =>
+    vscode.languages.getDiagnostics(document.uri).map((each) => ({ message: each.message, severity: each.severity }));
+  const wanted = [{ message, severity: vscode.DiagnosticSeverity.Error }];
+  assert.deepStrictEqual(await waitFor(shown, (found) => JSON.stringify(found) === JSON.stringify(wanted), message), wanted);
+}
+
 suite("Installed VSIX: C numbers and records by value", () => {
   teardown(closeEditors);
 
-  for (const { name, source, field } of [DEFAULT, ML]) {
-    test(`${name}: C's answers arrive whole, and a field one width off is caught`, async () => {
-      const editor = await openSource(name, source);
-      await diagnostics(editor.document, []);
-      for (const memory of ["gc", "arc"])
-        assert.deepStrictEqual(runTests(editor.document.fileName, memory), { status: 0, cases: ["ok 1 - C divides by value"] });
-      await replace(editor, `${field}int32`, `${field}int`);
-      await save(editor.document);
-      const widened = runTests(editor.document.fileName, "arc");
-      assert.deepStrictEqual(widened.cases, ["not ok 1 - C divides by value"]);
-      assert.notStrictEqual(widened.status, 0);
-    });
+  test("the grids hold every case they name", () => {
+    assert.deepStrictEqual(CASES.map((name) => GRIDS[name].length), [63, 63, 36, 36]);
+  });
 
-    test(`${name}: a field that C has no value for is refused in the editor, until it is a number again`, async () => {
-      const editor = await openSource(name, source);
-      await diagnostics(editor.document, []);
-      await replace(editor, `${field}int32`, `${field}string`);
-      const refused = await waitFor(
-        () => vscode.languages.getDiagnostics(editor.document.uri),
-        (found) => found.some((each) => each.message === REFUSED),
-        "the refusal of the record",
-      );
-      assert.ok(refused.every((each) => each.severity === vscode.DiagnosticSeverity.Error));
-      await replace(editor, `${field}string`, `${field}int32`);
-      await diagnostics(editor.document, []);
+  for (const flavor of [DEFAULT, ML]) {
+    const { extension } = flavor;
+    for (const memory of ["gc", "arc"])
+      test(`.${extension}: 198 answers of C arrive whole under ${memory}`, async () => {
+        const { document } = await openSource(`ffi/grid.test.${extension}`, program(flavor));
+        await diagnostics(document, []);
+        assert.deepStrictEqual(outcomes(document.fileName, memory), tap(CASES));
+      });
+
+    for (const [field, right, wrong, noticedBy] of WRONG_WIDTHS)
+      test(`.${extension}: \`${field}\` as ${wrong} instead of ${right} fails \`${noticedBy}\` and nothing else`, async () => {
+        const document = await withWidth(flavor, field, right, wrong);
+        assert.deepStrictEqual(outcomes(document.fileName, "arc"), tap(CASES, noticedBy));
+      });
+
+    for (const field of TOO_NARROW)
+      test(`.${extension}: \`${field}\` as int32 instead of int is refused in the editor, and no test runs`, async () => {
+        const document = await withWidth(flavor, field, "int", "int32");
+        const found = await waitFor(() => vscode.languages.getDiagnostics(document.uri), (each) => each.length > 0, "the refusal");
+        for (const { message, severity } of found) {
+          assert.match(message, /^The literal `-?\d+` does not fit in `int32`\. /);
+          assert.strictEqual(severity, vscode.DiagnosticSeverity.Error);
+        }
+        assert.deepStrictEqual(outcomes(document.fileName, "arc"), []);
+      });
+
+    test(`the SQLite program in .${extension} keeps C's int at 32 bits, sign and all`, async () => {
+      const source = repositoryFile("tests", "regressions", "db", `database_effect.test.${extension}`);
+      const { document } = await openSource(`ffi/database_effect.test.${extension}`, source);
+      await diagnostics(document, []);
+      assert.match(await hoverAt(document, "sqlite3_column_int"), /int32\b.*\bint32\b/s);
+      const names = ["Database capability binds, queries, and closes through its handler", "SQLite FFI binds and reads a typed row"];
+      for (const memory of ["gc", "arc"]) assert.deepStrictEqual(outcomes(document.fileName, memory), tap(names));
     });
   }
 
-  for (const flavor of ["osp", "ospml"])
-    test(`the SQLite program in .${flavor} keeps C's int at 32 bits, sign and all`, async () => {
-      const source = repositoryFile("tests", "regressions", "db", `database_effect.test.${flavor}`);
-      const editor = await openSource(`ffi/database_effect.test.${flavor}`, source);
+  test("the editor accepts every C value field and refuses every other, edit by edit", async () => {
+    const source = "type Answer = { quot: int32, rem: int32 }\nextern fn div(numer: int32, denom: int32) -> Answer ![]\nprint(\"${div(numer: -7, denom: 2).quot}\")\n";
+    const editor = await openSource("ffi/fields.osp", source);
+    let current = "int32";
+    const declare = async (type: string): Promise<void> => {
+      if (type !== current) await replace(editor, `rem: ${current} }`, `rem: ${type} }`);
+      current = type;
+    };
+    for (const [at, type] of VALUE_FIELDS.entries()) {
+      const other = OTHER_FIELDS[at % OTHER_FIELDS.length];
+      await declare(other);
+      await assertRefused(editor.document, other);
+      await declare(type);
       await diagnostics(editor.document, []);
-      assert.match(await hoverAt(editor.document, "sqlite3_column_int"), /int32\b.*\bint32\b/s);
-      for (const memory of ["gc", "arc"])
-        assert.deepStrictEqual(runTests(editor.document.fileName, memory), {
-          status: 0,
-          cases: [
-            "ok 1 - Database capability binds, queries, and closes through its handler",
-            "ok 2 - SQLite FFI binds and reads a typed row",
-          ],
-        });
-    });
+    }
+  });
 });
