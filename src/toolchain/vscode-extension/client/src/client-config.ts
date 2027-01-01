@@ -106,13 +106,16 @@ export function inWorkspace(value: string): string {
 // serverExecutable starts the language server over stdio. macOS keeps the pages
 // a program frees, so a server that had checked a large workspace held 3 GB
 // with 0.5 GB in use; this setting of its allocator hands them back (#1030).
+// vscode-languageclient passes Executable.options.env straight to child_process.spawn
+// without merging process.env, so spread `env` to preserve PATH, HOME, and TMPDIR.
 // [LSP-MEMORY-RETENTION], [LSP-TRANSPORT]
 export function serverExecutable(
   command: string,
   platform: NodeJS.Platform = process.platform,
+  env: NodeJS.ProcessEnv = process.env,
 ): Executable {
   const server = { command, args: ["lsp"], transport: TransportKind.stdio };
-  const options = { env: { MallocSpaceEfficient: "1" } };
+  const options = { env: { ...env, MallocSpaceEfficient: "1" } };
   return platform === "darwin" ? { ...server, options } : server;
 }
 
