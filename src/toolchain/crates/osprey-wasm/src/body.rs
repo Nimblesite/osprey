@@ -181,8 +181,7 @@ impl<'a, 'c> Body<'a, 'c> {
                 aggregate: Val::Local(source),
                 index,
             } => {
-                let field = field_name(source, usize::try_from(*index).map_err(|e| e.to_string())?);
-                let (_, val) = self.local(&field)?;
+                let (_, val) = self.field_local(source, *index)?;
                 let _ = self.define(dst, val);
                 return Ok(());
             }
@@ -225,6 +224,17 @@ impl<'a, 'c> Body<'a, 'c> {
         })
     }
 
+    fn field_local(&self, source: &str, index: u32) -> Emit<(u32, ValType)> {
+        let field = field_name(source, usize::try_from(index).map_err(|e| e.to_string())?);
+        self.local(&field)
+    }
+
+    pub(crate) fn get(&mut self, name: &str) -> Emit {
+        let (index, _) = self.local(name)?;
+        self.ins(Ins::LocalGet(index));
+        Ok(())
+    }
+
     pub(crate) fn set(&mut self, name: &str) -> Emit {
         let (index, _) = self.local(name)?;
         self.ins(Ins::LocalSet(index));
@@ -242,10 +252,7 @@ impl<'a, 'c> Body<'a, 'c> {
     pub(crate) fn push(&mut self, val: &Val, ty: &Ty) -> Emit {
         let wasm = self.val_type(ty)?;
         match val {
-            Val::Local(name) => {
-                let (index, _) = self.local(name)?;
-                self.ins(Ins::LocalGet(index));
-            }
+            Val::Local(name) => self.get(name)?,
             Val::Int(number) => self.ins(integer(*number, self.cx.layout.resolve(ty), wasm)),
             Val::Float(number) => self.ins(float(*number, wasm)),
             Val::Zero => self.ins(zero(wasm)),
@@ -268,10 +275,7 @@ impl<'a, 'c> Body<'a, 'c> {
     /// Push an address as an `i32`.
     pub(crate) fn address(&mut self, val: &Val) -> Emit {
         match val {
-            Val::Local(name) => {
-                let (index, _) = self.local(name)?;
-                self.ins(Ins::LocalGet(index));
-            }
+            Val::Local(name) => self.get(name)?,
             Val::Global(name) => self.global(name)?,
             Val::Cast(inner) => self.address(inner)?,
             Val::Gep(expr) => self.gep(expr)?,
@@ -395,9 +399,7 @@ impl<'a, 'c> Body<'a, 'c> {
         if self.frame == 0 {
             return;
         }
-        self.ins(Ins::LocalGet(self.fp));
-        self.ins(Ins::I32Const(self.frame.cast_signed()));
-        self.ins(Ins::I32Add);
+        self.frame_address(self.frame);
         self.ins(Ins::GlobalSet(self.cx.stack_pointer));
     }
 
@@ -466,8 +468,7 @@ impl<'a, 'c> Body<'a, 'c> {
         let Val::Local(source) = aggregate else {
             return Err("extractvalue reads only a call's result".to_string());
         };
-        let field = field_name(source, usize::try_from(index).map_err(|e| e.to_string())?);
-        let (from, _) = self.local(&field)?;
+        let (from, _) = self.field_local(source, index)?;
         self.ins(Ins::LocalGet(from));
         self.set(dst)
     }

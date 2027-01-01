@@ -45,6 +45,16 @@ impl Body<'_, '_> {
         Ok(())
     }
 
+    fn push_pair(&mut self, left: &Val, right: &Val, ty: &Ty, signed: bool) -> Emit {
+        if signed {
+            self.push_signed(left, ty)?;
+            self.push_signed(right, ty)
+        } else {
+            self.push(left, ty)?;
+            self.push(right, ty)
+        }
+    }
+
     pub(crate) fn compute(&mut self, instr: &Instr) -> Emit {
         match instr {
             Instr::Cast { dst, op, value, to } => {
@@ -173,13 +183,7 @@ impl Body<'_, '_> {
         if let (ValType::I64, Some(shift)) = (wasm, power_of_two(op, right)) {
             return self.divide_by_power(op, left, ty, shift);
         }
-        if matches!(op, "sdiv" | "srem" | "ashr") {
-            self.push_signed(left, ty)?;
-            self.push_signed(right, ty)?;
-        } else {
-            self.push(left, ty)?;
-            self.push(right, ty)?;
-        }
+        self.push_pair(left, right, ty, matches!(op, "sdiv" | "srem" | "ashr"))?;
         self.ins(int_op(op, wasm == ValType::I64).ok_or_else(|| format!("no integer `{op}`"))?);
         self.mask(width);
         Ok(())
@@ -216,21 +220,13 @@ impl Body<'_, '_> {
     }
 
     fn float_binary(&mut self, op: &str, ty: &Ty, left: &Val, right: &Val, wide: bool) -> Emit {
-        self.push(left, ty)?;
-        self.push(right, ty)?;
-        let instruction = match (op, wide) {
-            ("fadd", true) => Ins::F64Add,
-            ("fsub", true) => Ins::F64Sub,
-            ("fmul", true) => Ins::F64Mul,
-            ("fdiv", true) => Ins::F64Div,
-            ("fadd", false) => Ins::F32Add,
-            ("fsub", false) => Ins::F32Sub,
-            ("fmul", false) => Ins::F32Mul,
-            ("fdiv", false) => Ins::F32Div,
-            ("frem", _) => {
-                let name = if wide { "fmod" } else { "fmodf" };
-                Ins::Call(self.cx.function(name)?.index)
-            }
+        self.push_pair(left, right, ty, false)?;
+        let instruction = match op {
+            "fadd" => pick(wide, Ins::F64Add, Ins::F32Add),
+            "fsub" => pick(wide, Ins::F64Sub, Ins::F32Sub),
+            "fmul" => pick(wide, Ins::F64Mul, Ins::F32Mul),
+            "fdiv" => pick(wide, Ins::F64Div, Ins::F32Div),
+            "frem" => Ins::Call(self.cx.function(if wide { "fmod" } else { "fmodf" })?.index),
             _ => return Err(format!("no float `{op}`")),
         };
         self.ins(instruction);
@@ -239,13 +235,7 @@ impl Body<'_, '_> {
 
     pub(crate) fn int_compare(&mut self, pred: &str, ty: &Ty, left: &Val, right: &Val) -> Emit {
         let wide = self.val_type(ty)? == ValType::I64;
-        if pred.starts_with('s') {
-            self.push_signed(left, ty)?;
-            self.push_signed(right, ty)?;
-        } else {
-            self.push(left, ty)?;
-            self.push(right, ty)?;
-        }
+        self.push_pair(left, right, ty, pred.starts_with('s'))?;
         self.ins(compare_op(pred, wide).ok_or_else(|| format!("no comparison `{pred}`"))?);
         Ok(())
     }
@@ -337,77 +327,59 @@ fn power_of_two(op: &str, right: &Val) -> Option<i64> {
         .then(|| i64::from(divisor.trailing_zeros()))
 }
 
+fn pick(wide: bool, wide_ins: Ins, narrow_ins: Ins) -> Ins {
+    if wide {
+        wide_ins
+    } else {
+        narrow_ins
+    }
+}
+
 fn int_op(op: &str, wide: bool) -> Option<Ins> {
-    Some(match (op, wide) {
-        ("add", true) => Ins::I64Add,
-        ("sub", true) => Ins::I64Sub,
-        ("mul", true) => Ins::I64Mul,
-        ("sdiv", true) => Ins::I64DivS,
-        ("udiv", true) => Ins::I64DivU,
-        ("srem", true) => Ins::I64RemS,
-        ("urem", true) => Ins::I64RemU,
-        ("and", true) => Ins::I64And,
-        ("or", true) => Ins::I64Or,
-        ("xor", true) => Ins::I64Xor,
-        ("shl", true) => Ins::I64Shl,
-        ("lshr", true) => Ins::I64ShrU,
-        ("ashr", true) => Ins::I64ShrS,
-        ("add", false) => Ins::I32Add,
-        ("sub", false) => Ins::I32Sub,
-        ("mul", false) => Ins::I32Mul,
-        ("sdiv", false) => Ins::I32DivS,
-        ("udiv", false) => Ins::I32DivU,
-        ("srem", false) => Ins::I32RemS,
-        ("urem", false) => Ins::I32RemU,
-        ("and", false) => Ins::I32And,
-        ("or", false) => Ins::I32Or,
-        ("xor", false) => Ins::I32Xor,
-        ("shl", false) => Ins::I32Shl,
-        ("lshr", false) => Ins::I32ShrU,
-        ("ashr", false) => Ins::I32ShrS,
+    let (hi, lo) = match op {
+        "add" => (Ins::I64Add, Ins::I32Add),
+        "sub" => (Ins::I64Sub, Ins::I32Sub),
+        "mul" => (Ins::I64Mul, Ins::I32Mul),
+        "sdiv" => (Ins::I64DivS, Ins::I32DivS),
+        "udiv" => (Ins::I64DivU, Ins::I32DivU),
+        "srem" => (Ins::I64RemS, Ins::I32RemS),
+        "urem" => (Ins::I64RemU, Ins::I32RemU),
+        "and" => (Ins::I64And, Ins::I32And),
+        "or" => (Ins::I64Or, Ins::I32Or),
+        "xor" => (Ins::I64Xor, Ins::I32Xor),
+        "shl" => (Ins::I64Shl, Ins::I32Shl),
+        "lshr" => (Ins::I64ShrU, Ins::I32ShrU),
+        "ashr" => (Ins::I64ShrS, Ins::I32ShrS),
         _ => return None,
-    })
+    };
+    Some(pick(wide, hi, lo))
 }
 
 fn compare_op(pred: &str, wide: bool) -> Option<Ins> {
-    Some(match (pred, wide) {
-        ("eq", true) => Ins::I64Eq,
-        ("ne", true) => Ins::I64Ne,
-        ("slt", true) => Ins::I64LtS,
-        ("sle", true) => Ins::I64LeS,
-        ("sgt", true) => Ins::I64GtS,
-        ("sge", true) => Ins::I64GeS,
-        ("ult", true) => Ins::I64LtU,
-        ("ule", true) => Ins::I64LeU,
-        ("ugt", true) => Ins::I64GtU,
-        ("uge", true) => Ins::I64GeU,
-        ("eq", false) => Ins::I32Eq,
-        ("ne", false) => Ins::I32Ne,
-        ("slt", false) => Ins::I32LtS,
-        ("sle", false) => Ins::I32LeS,
-        ("sgt", false) => Ins::I32GtS,
-        ("sge", false) => Ins::I32GeS,
-        ("ult", false) => Ins::I32LtU,
-        ("ule", false) => Ins::I32LeU,
-        ("ugt", false) => Ins::I32GtU,
-        ("uge", false) => Ins::I32GeU,
+    let (hi, lo) = match pred {
+        "eq" => (Ins::I64Eq, Ins::I32Eq),
+        "ne" => (Ins::I64Ne, Ins::I32Ne),
+        "slt" => (Ins::I64LtS, Ins::I32LtS),
+        "sle" => (Ins::I64LeS, Ins::I32LeS),
+        "sgt" => (Ins::I64GtS, Ins::I32GtS),
+        "sge" => (Ins::I64GeS, Ins::I32GeS),
+        "ult" => (Ins::I64LtU, Ins::I32LtU),
+        "ule" => (Ins::I64LeU, Ins::I32LeU),
+        "ugt" => (Ins::I64GtU, Ins::I32GtU),
+        "uge" => (Ins::I64GeU, Ins::I32GeU),
         _ => return None,
-    })
+    };
+    Some(pick(wide, hi, lo))
 }
 
 fn float_compare_op(pred: &str, wide: bool) -> Ins {
-    match (pred, wide) {
-        ("oeq", true) => Ins::F64Eq,
-        ("une", true) => Ins::F64Ne,
-        ("olt", true) => Ins::F64Lt,
-        ("ole", true) => Ins::F64Le,
-        ("ogt", true) => Ins::F64Gt,
-        ("oeq", false) => Ins::F32Eq,
-        ("une", false) => Ins::F32Ne,
-        ("olt", false) => Ins::F32Lt,
-        ("ole", false) => Ins::F32Le,
-        ("ogt", false) => Ins::F32Gt,
-        (_, false) => Ins::F32Ge,
-        (_, true) => Ins::F64Ge,
-    }
+    let (hi, lo) = match pred {
+        "oeq" => (Ins::F64Eq, Ins::F32Eq),
+        "une" => (Ins::F64Ne, Ins::F32Ne),
+        "olt" => (Ins::F64Lt, Ins::F32Lt),
+        "ole" => (Ins::F64Le, Ins::F32Le),
+        "ogt" => (Ins::F64Gt, Ins::F32Gt),
+        _ => (Ins::F64Ge, Ins::F32Ge),
+    };
+    pick(wide, hi, lo)
 }

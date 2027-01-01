@@ -113,38 +113,36 @@ impl Body<'_, '_> {
 
     /// Push whether a 64-bit operation wrapped.
     fn wrapped_overflow(&mut self, shape: Shape<'_>, [a, b, result]: [u32; 3]) {
-        let get = |local: u32| Ins::LocalGet(local);
-        let code: Vec<Ins> = match (shape.signed, shape.op) {
+        match (shape.signed, shape.op) {
             // Both operands' signs differ from the result's.
-            (true, "add") => vec![
-                get(a),
-                get(result),
-                Ins::I64Xor,
-                get(b),
-                get(result),
-                Ins::I64Xor,
-                Ins::I64And,
-                Ins::I64Const(0),
-                Ins::I64LtS,
-            ],
-            (true, "sub") => vec![
-                get(a),
-                get(b),
-                Ins::I64Xor,
-                get(a),
-                get(result),
-                Ins::I64Xor,
-                Ins::I64And,
-                Ins::I64Const(0),
-                Ins::I64LtS,
-            ],
-            (false, "add") => vec![get(result), get(a), Ins::I64LtU],
-            (false, "sub") => vec![get(a), get(b), Ins::I64LtU],
-            (signed, _) => return self.product_overflow(signed, [a, b, result]),
-        };
-        for instruction in code {
+            (true, "add") => self.sign_pair_overflow(a, result, b, result),
+            (true, "sub") => self.sign_pair_overflow(a, b, a, result),
+            (false, "add") => self.unsigned_lt(result, a),
+            (false, "sub") => self.unsigned_lt(a, b),
+            (signed, _) => self.product_overflow(signed, [a, b, result]),
+        }
+    }
+
+    fn sign_pair_overflow(&mut self, x1: u32, y1: u32, x2: u32, y2: u32) {
+        for instruction in [
+            Ins::LocalGet(x1),
+            Ins::LocalGet(y1),
+            Ins::I64Xor,
+            Ins::LocalGet(x2),
+            Ins::LocalGet(y2),
+            Ins::I64Xor,
+            Ins::I64And,
+            Ins::I64Const(0),
+            Ins::I64LtS,
+        ] {
             self.ins(instruction);
         }
+    }
+
+    fn unsigned_lt(&mut self, left: u32, right: u32) {
+        self.ins(Ins::LocalGet(left));
+        self.ins(Ins::LocalGet(right));
+        self.ins(Ins::I64LtU);
     }
 
     /// `a * b` overflowed unless `a` is zero or dividing the product by `a`
