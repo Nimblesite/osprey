@@ -163,9 +163,7 @@ test("a full disk is reported", fn() => {
 })
 ```
 
-Delete the app's handler and the program does not compile: ``Nothing handles `Files.write` at program entry``. The same swap moves [GPT-2](https://github.com/Nimblesite/osprey-ai/tree/main/src/osprey/examples/llms/gpt2) from the CPU to the GPU.
-
-Read the [effects guide](https://www.ospreylang.dev/docs/effects/), or [try Osprey online](https://www.ospreylang.dev/playground/).
+Forget a handler and it won't compile: see the [effects guide](https://www.ospreylang.dev/docs/effects/) or [try it online](https://www.ospreylang.dev/playground/).
 
 ## Find your way around
 
