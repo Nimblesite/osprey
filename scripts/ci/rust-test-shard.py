@@ -125,7 +125,7 @@ def bin_env_args(bins_path):
 
 def run_one(row, args, profraw, bin_env, log_path):
     header = f"==> [{row.pkg}] {row.kind}:{row.name}"
-    cmd = f"set -o pipefail; echo '{header}' | tee -a '{log_path}'; ( cd '{row.mdir}' && env {bin_env} 'CARGO_MANIFEST_DIR={row.mdir}' 'CARGO_PKG_NAME={row.pkg}' 'LLVM_PROFILE_FILE={profraw}/shard-%p-%14m.profraw' \"RUST_TEST_THREADS=${{RUST_TEST_THREADS:-4}}\" '{row.exe}' {args} ) 2>&1 | tee -a '{log_path}'"
+    cmd = f"set -o pipefail; echo '{header}' | tee -a '{log_path}'; ( cd '{row.mdir}' && env {bin_env} 'CARGO_MANIFEST_DIR={row.mdir}' 'CARGO_PKG_NAME={row.pkg}' 'CARGO_TARGET_TMPDIR={target_tmp()}' 'LLVM_PROFILE_FILE={profraw}/shard-%p-%14m.profraw' \"RUST_TEST_THREADS=${{RUST_TEST_THREADS:-4}}\" '{row.exe}' {args} ) 2>&1 | tee -a '{log_path}'"
     return run(cmd)
 
 
@@ -186,6 +186,10 @@ def abs_path(path):
     return path if startsWith(path, "/") or cwd == "" else f"{cwd}/{path}"
 
 
+def target_tmp():
+    return abs_path(unwrap_or(env("RUST_TARGET_TMPDIR"), "target/llvm-cov-target/tmp"))
+
+
 def run_selected(shard, selected, mk):
     bins_path = unwrap_or(env("RUST_BINS"), "target/rust-tests-bins.tsv")
     build_scripts = unwrap_or(env("RUST_BUILD_SCRIPTS"), "target/rust-tests-build-scripts.txt")
@@ -195,7 +199,7 @@ def run_selected(shard, selected, mk):
     profraw = abs_path(unwrap_or(env("RUST_PROFRAW_DIR"), f"{WORK}/profraw"))
     args = shard_args(shard, mk)
     bin_env = bin_env_args(bins_path)
-    prep = run(f"rm -rf '{WORK}' '{profraw}' && mkdir -p '{WORK}' '{profraw}' \"$(dirname '{log_path}')\" && : > '{log_path}'")
+    prep = run(f"rm -rf '{WORK}' '{profraw}' && mkdir -p '{WORK}' '{profraw}' '{target_tmp()}' \"$(dirname '{log_path}')\" && : > '{log_path}'")
     if prep != 0:
         return "could not prepare shard workdir, 1 failed"
     else:

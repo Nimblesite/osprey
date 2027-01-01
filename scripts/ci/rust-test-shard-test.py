@@ -38,7 +38,7 @@ def stub_tools(cwd):
     rustc = f"#!/bin/sh{NL}if [ \"$1\" = --print ]; then echo \"{cwd}/{FAKE_BIN}\"; else echo 'host: fakehost'; fi{NL}"
     prof = f"#!/bin/sh{NL}cp \"$4\" \"{cwd}/{ROOT}/profraw-list.txt\"{NL}touch \"$6\"{NL}"
     cov = f"#!/bin/sh{NL}printf '%s\\n' \"$*\" > \"{cwd}/{ROOT}/cov-args.txt\"{NL}echo 'SF:ok.rs'{NL}echo 'end_of_record'{NL}"
-    exe = f"#!/bin/sh{NL}printf '%s|%s|%s|%s\\n' \"$CARGO_PKG_NAME\" \"$(printenv CARGO_BIN_EXE_code-rules)\" \"$CARGO_BIN_EXE_osprey\" \"$*\" >> \"{cwd}/{ROOT}/ran.txt\"{NL}touch \"$LLVM_PROFILE_FILE\"{NL}echo told-by-the-test >&2{NL}exit \"${{STUB_EXIT:-0}}\"{NL}"
+    exe = f"#!/bin/sh{NL}test -d \"$CARGO_TARGET_TMPDIR\" || exit 9{NL}printf '%s|%s|%s|%s\\n' \"$CARGO_PKG_NAME\" \"$(printenv CARGO_BIN_EXE_code-rules)\" \"$CARGO_BIN_EXE_osprey\" \"$*\" >> \"{cwd}/{ROOT}/ran.txt\"{NL}touch \"$LLVM_PROFILE_FILE\"{NL}echo told-by-the-test >&2{NL}exit \"${{STUB_EXIT:-0}}\"{NL}"
     _m = run(f"rm -rf '{ROOT}' && mkdir -p '{llbin}' '{ROOT}/mdir' '{ROOT}/build-profraw' && touch '{ROOT}/build-profraw/b.profraw'")
     _w = put(f"{FAKE_BIN}/rustc", rustc) + put(f"{llbin}/llvm-profdata", prof) + put(f"{llbin}/llvm-cov", cov) + put(f"{FAKE_BIN}/stub-exe", exe)
     return run(f"chmod +x '{FAKE_BIN}/rustc' '{llbin}/llvm-profdata' '{llbin}/llvm-cov' '{FAKE_BIN}/stub-exe'")
@@ -62,8 +62,8 @@ def invoke(shard, manifest_text, extra_env, cwd):
     _m = put(f"{ROOT}/manifest.tsv", manifest_text)
     _b = put(f"{ROOT}/bins.tsv", f"osprey{TAB}{cwd}/{FAKE_BIN}/osprey{NL}code-rules{TAB}{cwd}/{FAKE_BIN}/code-rules{NL}")
     _s = put(f"{ROOT}/build-scripts.txt", f"{cwd}/{FAKE_BIN}/build_script_build{NL}")
-    _c = run(f"rm -f '{ROOT}/ran.txt' '{ROOT}/cov-args.txt' '{ROOT}/lcov.info' '{ROOT}/profraw-list.txt'")
-    env_vars = f"PATH=\"{cwd}/{FAKE_BIN}:$PATH\" RUST_SHARD={shard} RUST_MANIFEST='{ROOT}/manifest.tsv' RUST_BINS='{ROOT}/bins.tsv' RUST_BUILD_SCRIPTS='{ROOT}/build-scripts.txt' RUST_BUILD_PROFRAW='{ROOT}/build-profraw' RUST_LCOV='{ROOT}/lcov.info' RUST_LOG='{ROOT}/shard.log' RUST_PROFRAW_DIR='{ROOT}/profraw' {extra_env}"
+    _c = run(f"rm -rf '{ROOT}/ran.txt' '{ROOT}/cov-args.txt' '{ROOT}/lcov.info' '{ROOT}/profraw-list.txt' '{ROOT}/target-tmp'")
+    env_vars = f"PATH=\"{cwd}/{FAKE_BIN}:$PATH\" RUST_SHARD={shard} RUST_MANIFEST='{ROOT}/manifest.tsv' RUST_BINS='{ROOT}/bins.tsv' RUST_BUILD_SCRIPTS='{ROOT}/build-scripts.txt' RUST_BUILD_PROFRAW='{ROOT}/build-profraw' RUST_TARGET_TMPDIR='{ROOT}/target-tmp' RUST_LCOV='{ROOT}/lcov.info' RUST_LOG='{ROOT}/shard.log' RUST_PROFRAW_DIR='{ROOT}/profraw' {extra_env}"
     _r = run(f"{env_vars} \"${{OSPREY_BIN:-target/release/osprey}}\" scripts/ci/rust-test-shard.py --run --quiet > '{OUT}' 2>&1")
     return last_line(unwrap_or(readFile(OUT), ""))
 
