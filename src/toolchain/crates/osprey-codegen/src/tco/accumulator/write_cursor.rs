@@ -205,7 +205,7 @@ pub(super) fn append_scalar(
 ) -> String {
     let len = cg.emit_reg(format!("load i64, i64* {}", cur.len));
     if let Some(slots) = cg.tail.fast_write_slots(&cur.owner) {
-        write_slot(cg, &slots, &len, word, &cur.len);
+        drop(write_slot(cg, &slots, &len, word, &cur.len));
         return list.to_owned();
     }
     let slow = append_slow_cond(cg, list, &len, cur);

@@ -233,7 +233,8 @@ fn eval_arg(cg: &mut Codegen, args: &[Expr], i: usize) -> Result<Value> {
 /// list literal is rebuilt as a runtime list first — the list runtime cannot
 /// read the literal layout ([`crate::listlit::to_runtime_list`]).
 fn handle_arg(cg: &mut Codegen, args: &[Expr], i: usize) -> Result<Value> {
-    let v = crate::listlit::to_runtime_list(cg, eval_arg(cg, args, i)?);
+    let arg = eval_arg(cg, args, i)?;
+    let v = crate::listlit::to_runtime_list(cg, arg);
     coerce_to(cg, v, LType::Ptr)
 }
 
@@ -247,7 +248,8 @@ fn handle_arg(cg: &mut Codegen, args: &[Expr], i: usize) -> Result<Value> {
 /// `{ length, data }` block reaches `osprey_list_*` as an `OspreyList` and
 /// segfaults ([`crate::listlit::escaping`]).
 fn unboxed_arg(cg: &mut Codegen, args: &[Expr], i: usize) -> Result<Value> {
-    Ok(crate::listlit::escaping(cg, eval_arg(cg, args, i)?))
+    let arg = eval_arg(cg, args, i)?;
+    Ok(crate::listlit::escaping(cg, arg))
 }
 
 /// The `i`-th positional argument, boxed to the uniform `i64` element ABI.
