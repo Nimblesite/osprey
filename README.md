@@ -96,11 +96,11 @@ Complete programs to read and run, in **[osprey-examples](https://github.com/Nim
 
 [Every example](https://github.com/Nimblesite/osprey-examples#readme), including stateful HTTP, mixed syntax flavors, the AST map and profiling.
 
-## Flutter framework apps, without the Flutter engine
+## Flutter on Osprey, in the Dart syntax you already know
 
 <img src="https://media.githubusercontent.com/media/Nimblesite/flosprey/main/docs/assets/wonderous.gif" width="130" align="right" alt="Our Wonderous port in the iOS Simulator, moving between Machu Picchu and the Taj Mahal">
 
-[Flosprey](https://flosprey.dev/) ports the Flutter™ framework to Osprey. This is our unfinished port of [Wonderous by gskinner](https://github.com/gskinnerTeam/flutter-wonderous-app), compiled to a native iPhone app with no Dart VM. [Watch the film](https://www.ospreylang.dev/docs/examples/#flosprey-flutter-apps-without-flutters-engine) or [read the source](https://github.com/Nimblesite/flosprey/tree/main/src/osprey/examples/flosprey_wonderous).
+[Flosprey](https://flosprey.dev/) is our port of the Flutter™ framework, written in the Dart [flavor](https://www.ospreylang.dev/docs/flavors/) (preview). This is our unfinished port of [Wonderous by gskinner](https://github.com/gskinnerTeam/flutter-wonderous-app), compiled to a native iPhone app with no Dart VM. [Watch the film](https://www.ospreylang.dev/docs/examples/#flosprey-flutter-apps-without-flutters-engine) or [read the source](https://github.com/Nimblesite/flosprey/tree/main/src/osprey/examples/flosprey_wonderous).
 
 <sub>Wonderous is MIT, © 2022 gskinner.com; gskinner did not make or endorse this port. Photography from Unsplash, artwork from The Metropolitan Museum of Art's Open Access collection. Flutter and the related logo are trademarks of Google LLC. We are not endorsed by or affiliated with Google LLC.</sub>
 
