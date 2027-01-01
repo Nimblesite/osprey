@@ -434,4 +434,6 @@ test('stage-one artifacts download to their upload common-ancestor paths', () =>
     assert.ok(hits.length > 0, `${artifact} has a download step`)
     for (const hit of hits) assert.equal(hit[1], dest, `${artifact} downloads to ${dest}`)
   }
+  assert.match(job('build', ciFile), /name: osprey-build[^]*?\.runtime-generated\.mk[^]*?include-hidden-files: true/,
+    'osprey-build uploads hidden .runtime-generated.mk for MutantKit')
 })

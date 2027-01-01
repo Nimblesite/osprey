@@ -35,11 +35,11 @@ test -n "$repo"
 runs=src/toolchain/benchmarks/results/runs
 assets=$(gh api --paginate "repos/$repo/releases" \\
   --jq '.[].assets[] | select(.name | test("^benchmarks-[a-z0-9-]+[.]json$")) | "\\(.name) \\(.url)"')
-while read -r name url; do
+printf '%s\\n' "$assets" | while read -r name url; do
   [ -n "$name" ] || continue
   gh api -H 'Accept: application/octet-stream' "$url" > "$runs/${name#benchmarks-}"
   echo "added ${name#benchmarks-}"
-done <<< "$assets"
+done
 make -C src/toolchain/benchmarks bench-page
 """
 
