@@ -431,3 +431,20 @@ fn a_removed_shipped_function_is_not_kept_alive_by_another_packages_homonym() {
         "{fail_report}"
     );
 }
+
+/// The function moved to another package, or deeper into its own. Its test may go on asking it, and may not stop.
+#[test]
+fn a_test_is_not_gutted_because_its_function_moved() {
+    let before = [HOMONYM_BEFORE[0], HOMONYM_BEFORE[2]];
+    let moved_to = |home, test| {
+        let moved = (home, "fn keyName() = 1\n");
+        compare(&before, &[HOMONYM_REMOVED[0], moved, test], "")
+    };
+    for home in ["c/src/lib.osp", "a/src/deep/names.osp"] {
+        let (report, held) = moved_to(home, HOMONYM_REMOVED[2]);
+        let told = report.contains("ran the shipped keyName");
+        assert!(!held && told, "moved to {home}: {report}");
+    }
+    let (report, held) = moved_to("a/src/deep/names.osp", HOMONYM_BEFORE[2]);
+    assert!(held, "it still asks: {report}");
+}
