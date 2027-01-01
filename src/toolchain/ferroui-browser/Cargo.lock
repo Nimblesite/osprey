@@ -195,17 +195,36 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "da7c62ceae207dd37ea5b845da6a0696c799f85e97da1ab5b7910be3c1c80223"
 
 [[package]]
+name = "ferroui-accessibility-contracts"
+version = "0.7.0-preview.1"
+dependencies = [
+ "bitflags",
+ "ferroui-geometry",
+ "ferroui-graphics-contracts",
+ "ferroui-platform-core",
+ "ferroui-system",
+]
+
+[[package]]
 name = "ferroui-base"
 version = "0.7.0-preview.1"
 dependencies = [
  "bitflags",
+ "ferroui-accessibility-contracts",
  "ferroui-build-scan",
+ "ferroui-compositor",
+ "ferroui-geometry",
+ "ferroui-graphics-contracts",
  "ferroui-ident-macros",
  "ferroui-markup-syntax",
+ "ferroui-platform-core",
+ "ferroui-rendering-contracts",
  "ferroui-system",
+ "ferroui-windowing-contracts",
  "icu_locale_core",
  "libc",
  "percent-encoding",
+ "raw-window-handle",
  "rust_decimal",
  "rustc-hash",
  "smallvec",
@@ -218,12 +237,16 @@ dependencies = [
 name = "ferroui-browser"
 version = "0.7.0-preview.1"
 dependencies = [
- "ferroui-base",
- "ferroui-controls",
- "ferroui-harfbuzz",
+ "ferroui-accessibility-contracts",
+ "ferroui-dawn",
+ "ferroui-geometry",
+ "ferroui-graphics-contracts",
  "ferroui-opengl",
- "ferroui-skia",
+ "ferroui-platform-core",
+ "ferroui-rendering-contracts",
+ "ferroui-windowing-contracts",
  "js-sys",
+ "raw-window-handle",
  "url",
  "wasm-bindgen",
 ]
@@ -260,11 +283,29 @@ dependencies = [
  "ferroui-browser",
  "ferroui-controls",
  "ferroui-desktop",
+ "ferroui-fonts-inter",
  "ferroui-markup-xaml",
  "ferroui-native",
+ "ferroui-platform-integration",
+ "ferroui-skia",
  "ferroui-themes-fluent",
  "ferroui-x11",
  "url",
+]
+
+[[package]]
+name = "ferroui-compositor"
+version = "0.7.0-preview.1"
+dependencies = [
+ "bitflags",
+ "ferroui-geometry",
+ "ferroui-graphics-contracts",
+ "ferroui-platform-core",
+ "ferroui-rendering-contracts",
+ "ferroui-system",
+ "ferroui-windowing-contracts",
+ "rustc-hash",
+ "smallvec",
 ]
 
 [[package]]
@@ -272,12 +313,23 @@ name = "ferroui-controls"
 version = "0.7.0-preview.1"
 dependencies = [
  "bitflags",
+ "ferroui-accessibility-contracts",
  "ferroui-base",
  "ferroui-build-scan",
  "ferroui-remote-protocol",
  "ferroui-system",
+ "ferroui-windowing-contracts",
  "rustc-hash",
+ "smallvec",
  "url",
+]
+
+[[package]]
+name = "ferroui-dawn"
+version = "0.7.0-preview.1"
+dependencies = [
+ "bitflags",
+ "ferroui-rendering-contracts",
 ]
 
 [[package]]
@@ -289,6 +341,7 @@ dependencies = [
  "ferroui-freedesktop",
  "ferroui-harfbuzz",
  "ferroui-native",
+ "ferroui-platform-integration",
  "ferroui-skia",
  "ferroui-win32",
  "ferroui-x11",
@@ -320,9 +373,13 @@ name = "ferroui-freedesktop"
 version = "0.7.0-preview.1"
 dependencies = [
  "bitflags",
- "ferroui-base",
- "ferroui-controls",
+ "ferroui-accessibility-contracts",
+ "ferroui-geometry",
+ "ferroui-graphics-contracts",
+ "ferroui-platform-core",
+ "ferroui-rendering-contracts",
  "ferroui-system",
+ "ferroui-windowing-contracts",
  "futures-util",
  "url",
  "uuid",
@@ -330,17 +387,48 @@ dependencies = [
 ]
 
 [[package]]
+name = "ferroui-geometry"
+version = "0.7.0-preview.1"
+dependencies = [
+ "ferroui-system",
+]
+
+[[package]]
+name = "ferroui-graphics-contracts"
+version = "0.7.0-preview.1"
+dependencies = [
+ "bitflags",
+ "ferroui-geometry",
+ "ferroui-platform-core",
+ "ferroui-system",
+]
+
+[[package]]
 name = "ferroui-harfbuzz"
 version = "0.7.0-preview.1"
 dependencies = [
- "ferroui-base",
- "ferroui-controls",
+ "ferroui-rendering-contracts",
  "harfbuzz-sys",
 ]
 
 [[package]]
 name = "ferroui-ident-macros"
 version = "0.7.0-preview.1"
+
+[[package]]
+name = "ferroui-linux-common"
+version = "0.7.0-preview.1"
+dependencies = [
+ "bitflags",
+ "ferroui-geometry",
+ "ferroui-graphics-contracts",
+ "ferroui-platform-core",
+ "ferroui-rendering-contracts",
+ "ferroui-system",
+ "ferroui-windowing-contracts",
+ "libc",
+ "url",
+]
 
 [[package]]
 name = "ferroui-markup"
@@ -365,6 +453,7 @@ dependencies = [
  "ferroui-build-scan",
  "ferroui-controls",
  "ferroui-markup",
+ "smallvec",
  "url",
 ]
 
@@ -388,7 +477,7 @@ name = "ferroui-metal"
 version = "0.7.0-preview.1"
 dependencies = [
  "cc",
- "ferroui-base",
+ "ferroui-rendering-contracts",
 ]
 
 [[package]]
@@ -404,14 +493,19 @@ version = "0.7.0-preview.1"
 dependencies = [
  "block2",
  "cc",
- "ferroui-base",
- "ferroui-controls",
+ "ferroui-accessibility-contracts",
+ "ferroui-geometry",
+ "ferroui-graphics-contracts",
  "ferroui-metal",
  "ferroui-microcom",
  "ferroui-opengl",
+ "ferroui-platform-core",
+ "ferroui-rendering-contracts",
+ "ferroui-windowing-contracts",
  "microcom-codegen",
  "objc2",
  "objc2-foundation",
+ "raw-window-handle",
  "url",
 ]
 
@@ -419,10 +513,10 @@ dependencies = [
 name = "ferroui-opengl"
 version = "0.7.0-preview.1"
 dependencies = [
- "ferroui-base",
- "ferroui-build-scan",
- "ferroui-controls",
+ "ferroui-ident-macros",
+ "ferroui-rendering-contracts",
  "libc",
+ "wasm-bindgen",
 ]
 
 [[package]]
@@ -433,6 +527,40 @@ dependencies = [
  "ferroui-capi",
  "ferroui-fonts-inter",
  "wasm-bindgen",
+]
+
+[[package]]
+name = "ferroui-platform-core"
+version = "0.7.0-preview.1"
+dependencies = [
+ "bitflags",
+ "ferroui-geometry",
+ "ferroui-markup-syntax",
+ "ferroui-system",
+ "icu_locale_core",
+ "libc",
+ "raw-window-handle",
+ "rust_decimal",
+ "rustc-hash",
+ "time",
+ "url",
+]
+
+[[package]]
+name = "ferroui-platform-integration"
+version = "0.7.0-preview.1"
+dependencies = [
+ "ferroui-base",
+ "ferroui-browser",
+ "ferroui-controls",
+ "ferroui-harfbuzz",
+ "ferroui-native",
+ "ferroui-platform-core",
+ "ferroui-skia",
+ "ferroui-skia-core",
+ "ferroui-win32",
+ "ferroui-x11",
+ "skia-safe",
 ]
 
 [[package]]
@@ -448,18 +576,67 @@ dependencies = [
 ]
 
 [[package]]
+name = "ferroui-rendering-contracts"
+version = "0.7.0-preview.1"
+dependencies = [
+ "bitflags",
+ "ferroui-geometry",
+ "ferroui-graphics-contracts",
+ "ferroui-markup-syntax",
+ "ferroui-platform-core",
+ "ferroui-system",
+ "icu_locale_core",
+ "rustc-hash",
+ "smallvec",
+ "url",
+]
+
+[[package]]
 name = "ferroui-skia"
 version = "0.7.0-preview.1"
 dependencies = [
- "cc",
- "ferroui-base",
- "ferroui-controls",
  "ferroui-metal",
  "ferroui-opengl",
+ "ferroui-rendering-contracts",
+ "ferroui-skia-core",
+ "ferroui-skia-ganesh",
+ "ferroui-skia-graphite",
  "ferroui-vulkan",
- "skia-bindings",
+]
+
+[[package]]
+name = "ferroui-skia-core"
+version = "0.7.0-preview.1"
+dependencies = [
+ "cc",
+ "ferroui-rendering-contracts",
  "skia-safe",
  "smallvec",
+]
+
+[[package]]
+name = "ferroui-skia-ganesh"
+version = "0.7.0-preview.1"
+dependencies = [
+ "cc",
+ "ferroui-metal",
+ "ferroui-opengl",
+ "ferroui-rendering-contracts",
+ "ferroui-skia-core",
+ "ferroui-vulkan",
+ "skia-safe",
+]
+
+[[package]]
+name = "ferroui-skia-graphite"
+version = "0.7.0-preview.1"
+dependencies = [
+ "cc",
+ "ferroui-metal",
+ "ferroui-rendering-contracts",
+ "ferroui-skia-core",
+ "skia-bindings",
+ "skia-safe",
 ]
 
 [[package]]
@@ -487,7 +664,7 @@ name = "ferroui-vulkan"
 version = "0.7.0-preview.1"
 dependencies = [
  "ash",
- "ferroui-base",
+ "ferroui-rendering-contracts",
 ]
 
 [[package]]
@@ -495,11 +672,15 @@ name = "ferroui-win32"
 version = "0.7.0-preview.1"
 dependencies = [
  "bitflags",
- "ferroui-base",
- "ferroui-controls",
+ "ferroui-accessibility-contracts",
+ "ferroui-geometry",
+ "ferroui-graphics-contracts",
  "ferroui-microcom",
  "ferroui-opengl",
+ "ferroui-platform-core",
+ "ferroui-rendering-contracts",
  "ferroui-vulkan",
+ "ferroui-windowing-contracts",
  "microcom-codegen",
  "mozangle",
  "url",
@@ -507,17 +688,36 @@ dependencies = [
 ]
 
 [[package]]
+name = "ferroui-windowing-contracts"
+version = "0.7.0-preview.1"
+dependencies = [
+ "bitflags",
+ "ferroui-accessibility-contracts",
+ "ferroui-geometry",
+ "ferroui-graphics-contracts",
+ "ferroui-platform-core",
+ "ferroui-rendering-contracts",
+ "ferroui-system",
+ "raw-window-handle",
+ "url",
+]
+
+[[package]]
 name = "ferroui-x11"
 version = "0.7.0-preview.1"
 dependencies = [
  "bitflags",
- "ferroui-base",
- "ferroui-controls",
- "ferroui-dialogs",
+ "ferroui-accessibility-contracts",
  "ferroui-freedesktop",
+ "ferroui-geometry",
+ "ferroui-graphics-contracts",
+ "ferroui-linux-common",
  "ferroui-opengl",
+ "ferroui-platform-core",
+ "ferroui-rendering-contracts",
  "ferroui-system",
  "ferroui-vulkan",
+ "ferroui-windowing-contracts",
  "libc",
  "url",
  "x11-dl",
@@ -1058,6 +1258,12 @@ name = "r-efi"
 version = "6.0.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "f8dcc9c7d52a811697d2151c701e0d08956f92b0e24136cf4cf27b57a6a0d9bf"
+
+[[package]]
+name = "raw-window-handle"
+version = "0.6.2"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "20675572f6f24e9e76ef639bc5552774ed45f1c30e2951e1e99c59888861c539"
 
 [[package]]
 name = "regex"

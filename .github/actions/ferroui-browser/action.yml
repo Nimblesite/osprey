@@ -1,0 +1,48 @@
+name: FerroUI browser library
+description: >
+  [FERROUI-WASM] FerroUI's C library as the browser module of the playground, at scripts/ferroui-capi-version, in
+  src/osprey/examples/wasm/build/ferroui. It takes 10 to 12 minutes to build and changes only with its inputs. The
+  cache is shared with every pull request and had evicted it by each of three releases, so main's own artifact stands
+  behind it [CI-PAGES-ARTIFACT]. A miss of both builds it. The website's deploy and every pull request run these steps.
+outputs:
+  name:
+    description: The library, named after its inputs.
+    value: ${{ steps.name.outputs.name }}
+  found:
+    description: "true when an earlier deploy's artifact supplied it."
+    value: ${{ steps.artifact.outputs.found }}
+runs:
+  using: composite
+  steps:
+    - name: Name the library after its inputs
+      id: name
+      shell: bash
+      env:
+        KEY: ferroui-browser-${{ hashFiles('scripts/ferroui-capi-version', 'scripts/make/ferroui-browser.mk', 'scripts/wasm/ferroui-abi.mjs', 'src/osprey/packages/ferroui/src/abi_*.osp', 'src/toolchain/ferroui-browser/**') }}
+      run: echo "name=$KEY" >> "$GITHUB_OUTPUT"
+    - name: Cache
+      id: cache
+      uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: src/osprey/examples/wasm/build/ferroui
+        key: ${{ steps.name.outputs.name }}
+    - name: Take the library an earlier deploy built
+      id: artifact
+      if: steps.cache.outputs.cache-hit != 'true'
+      shell: bash
+      env:
+        GH_TOKEN: ${{ github.token }}
+        NAME: ${{ steps.name.outputs.name }}
+      run: |
+        host=src/osprey/examples/wasm/build/ferroui
+        if ! scripts/ci/main-artifact.sh "$NAME" "$host" >> "$GITHUB_OUTPUT"; then
+          echo "::warning title=FerroUI artifact not read::building the library instead"
+          rm -rf "$host"
+        fi
+    - name: Build on a miss
+      shell: bash
+      run: |
+        host=src/osprey/examples/wasm/build/ferroui
+        test -s "$host/ferroui_osprey_browser.wasm" || make ferroui-browser
+        test -s "$host/ferroui-loader.js"
+        test -s "$host/ferroui_osprey_browser.wasm"

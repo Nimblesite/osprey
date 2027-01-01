@@ -85,3 +85,19 @@ test('the website job builds its runtimes at the version of the released compile
   assert.match(builds, /make -C src\/toolchain\/website wasm-site/);
   assert.doesNotMatch(builds, /OSPREY_VERSION/);
 });
+
+// v0.52.3's website failed: a new FerroUI left the lock of its browser host behind, and only the deploy built that host.
+test('a pull request builds the FerroUI browser host with the steps of the website job', () => {
+  const uses = /^ +uses: \.\/\.github\/actions\/ferroui-browser$/m;
+  assert.match(job('build-and-deploy', '.github/workflows/deploy-pages.yml'), uses);
+  const host = job('test-ferroui-browser', '.github/workflows/ci.yml');
+  assert.match(host, uses);
+  assert.match(host, /^ +if: \$\{\{ needs\.changes\.outputs\.code == 'true' \}\}$/m);
+  assert.match(job('ci', '.github/workflows/ci.yml'), /^ +- test-ferroui-browser$/m);
+  const action = fs.readFileSync('.github/actions/ferroui-browser/action.yml', 'utf8');
+  const key = /hashFiles\((.*)\)/.exec(action)?.[1] ?? '';
+  for (const input of ['scripts/ferroui-capi-version', 'scripts/make/ferroui-browser.mk', 'src/toolchain/ferroui-browser/**']) {
+    assert.ok(key.includes(`'${input}'`), `a change of ${input} builds the host again`);
+  }
+  assert.match(action, /\|\| make ferroui-browser$/m);
+});

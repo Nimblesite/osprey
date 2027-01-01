@@ -2076,6 +2076,24 @@ jobs:
           retention-days: 7
           if-no-files-found: error
 
+  # Only the website's deploy, after the tag, built this before, so a FerroUI bump broke it unseen.
+  test-ferroui-browser:
+    name: "Tests: FerroUI browser library"
+    needs: changes
+    if: ${{ needs.changes.outputs.code == 'true' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      actions: read
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+      - name: The library of the website's playground
+        uses: ./.github/actions/ferroui-browser
+
   # ═══ STAGE 4 ════════════════════════════════════════════════════════════════
   # Thresholds are enforced HERE, against reports the test jobs produced. This
   # job builds nothing and runs nothing: it reads reports and compares numbers.
@@ -2232,6 +2250,7 @@ jobs:
       - test-apple
       - test-ferroui-linux
       - test-ferroui-macos
+      - test-ferroui-browser
       - coverage
       - windows
       - audit
