@@ -436,3 +436,42 @@ fn a_view_shares_the_trees_of_its_project() {
     assert!(view.siblings.iter().all(|sibling| shared(&sibling.file)));
     drop(std::fs::remove_dir_all(&root));
 }
+
+/// Hover/completion queries reuse the checked project's solved types instead of
+/// running a second whole-program type and effect solve (#1030).
+#[test]
+fn hover_inferred_reuses_checked_program_without_rerunning_effect_check(
+) -> Result<(), Box<dyn std::error::Error>> {
+    let root = project("hover-reuse", "hover");
+    let (config, sources) = loaded(&root);
+    let checked = ProjectCache::default().checked(&root, &config, &sources);
+    let before = osprey_types::effect_check_count();
+    let inferred = checked
+        .inferred(&root.join("src/main.ospml"))
+        .ok_or("inferred")?;
+    let extra = osprey_types::effect_check_count() - before;
+    let assembled = checked.assembled.as_ref().map_err(|e| format!("{e:?}"))?;
+    drop(std::fs::remove_dir_all(&root));
+    assert_eq!(extra, 0, "hover re-ran full effect analysis {extra} times");
+    assert_eq!(assembled.program.statements.len(), 0);
+    assert!(assembled.backend.is_none());
+    assert!(inferred.types.functions.iter().next().is_some());
+    Ok(())
+}
+
+/// The sweep hands each closed file over with its text, as the editor does an
+/// open one. Each was then parsed and kept twice (#1030).
+#[test]
+fn a_closed_file_checked_with_its_own_text_is_parsed_once() {
+    let root = project("parsed-once", "shared");
+    let cache = ProjectCache::default();
+    let files = ["src/main.ospml", "src/helper.ospml"].map(|name| root.join(name));
+    for file in files.iter().chain(&files) {
+        let text = std::fs::read_to_string(file).expect("a source");
+        let uri = crate::workspace::uri_of(file).expect("a file URI");
+        let sources = cache.sources(&uri, None, Some(&text));
+        assert!(matches!(sources, Some(Ok(_))), "{sources:?}");
+    }
+    assert_eq!((cache.parses(), cache.retained().1), (2, 2));
+    drop(std::fs::remove_dir_all(&root));
+}

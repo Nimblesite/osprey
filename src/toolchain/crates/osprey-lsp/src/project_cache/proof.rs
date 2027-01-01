@@ -67,15 +67,41 @@ impl Checked {
         let Some(checked) = self.program.as_ref().filter(|_| prove.wanted()) else {
             return self.warnings.clone();
         };
-        let redundant = self.redundant_in(file, || prove_file(project, checked, file, prove));
-        let callbacks = || checked.redundant_callbacks().into();
-        let callbacks = self.callbacks.get_or_init(callbacks);
+        let redundant = self.redundant_in(file, || self.prove_file(project, checked, file, prove));
+        let callbacks = self.callbacks_of(checked);
         Warnings {
             owed: redundant.is_none(),
             redundant: redundant.unwrap_or_default(),
-            callbacks: Arc::clone(callbacks),
+            callbacks,
             ..self.warnings.clone()
         }
+    }
+
+    fn callbacks_of(&self, checked: &CheckedProgram) -> Arc<[osprey_types::TypeWarning]> {
+        Arc::clone(
+            self.callbacks
+                .get_or_init(|| checked.redundant_callbacks().into()),
+        )
+    }
+
+    fn prove_file(
+        &self,
+        project: &AssembledProject,
+        checked: &CheckedProgram,
+        file: &Path,
+        prove: Prove<'_>,
+    ) -> Option<Vec<RedundantAnnotation>> {
+        let own = project
+            .sources
+            .iter()
+            .find(|source| crate::workspace::same_path(&source.path, file));
+        let owned = |at: Option<Position>| {
+            at.and_then(|at| project.source_at_line(at.line))
+                .zip(own)
+                .is_some_and(|((a, _), b)| std::ptr::eq(a, b))
+        };
+        let contract = |symbol: &str| project.exported_member(symbol);
+        prove.search(checked, self.declarations, owned, &contract)
     }
 
     /// The redundant annotations of `file`: the proof kept for it, or `prove`'s.
@@ -91,24 +117,4 @@ impl Checked {
             Some(found)
         })
     }
-}
-
-fn prove_file(
-    project: &AssembledProject,
-    checked: &CheckedProgram,
-    file: &Path,
-    prove: Prove<'_>,
-) -> Option<Vec<RedundantAnnotation>> {
-    let own = project
-        .sources
-        .iter()
-        .find(|source| crate::workspace::same_path(&source.path, file));
-    let owned = |at: Option<Position>| {
-        let owner = at.and_then(|at| project.source_at_line(at.line));
-        owner
-            .zip(own)
-            .is_some_and(|((owner, _), own)| std::ptr::eq(owner, own))
-    };
-    let contract = |symbol: &str| project.exported_member(symbol);
-    prove.search(checked, project.program.statements.len(), owned, &contract)
 }

@@ -58,18 +58,26 @@ pub(crate) struct Checked {
     /// The assembled program's types and where it declares each function,
     /// inferred when an editor view first asks ([LSP-HOVER-PROJECT]).
     typed: std::sync::OnceLock<(Arc<osprey_types::ProgramTypes>, crate::inferred::Functions)>,
+    /// Top-level declaration count before trimming the duplicate assembled AST.
+    declarations: usize,
+    /// Function declaration positions collected before trimming the assembled AST.
+    functions: Option<crate::inferred::Functions>,
 }
 
 /// An assembled program's types and where it declares each function.
 pub(crate) fn typed(
     project: &AssembledProject,
 ) -> (Arc<osprey_types::ProgramTypes>, crate::inferred::Functions) {
-    let mut declared = Declared::default();
-    osprey_ast::walk_program(&project.program, &mut declared);
     (
         Arc::new(osprey_types::infer_program(&project.source_program())),
-        Arc::new(declared.0),
+        declared_functions(&project.program),
     )
+}
+
+fn declared_functions(program: &osprey_ast::Program) -> crate::inferred::Functions {
+    let mut declared = Declared::default();
+    osprey_ast::walk_program(program, &mut declared);
+    Arc::new(declared.0)
 }
 
 /// Collects where an assembled program declares each function.
@@ -98,12 +106,31 @@ impl Checked {
             .sources
             .iter()
             .find(|source| crate::workspace::same_path(&source.path, path))?;
-        let (types, functions) = self.typed.get_or_init(|| typed(project));
+        let (types, functions) = self.typed.get_or_init(|| self.typed_project(project));
         Some(crate::inferred::Inferred::placed(
             Arc::clone(types),
             Arc::clone(functions),
             source.global_line(1).saturating_sub(1),
         ))
+    }
+
+    fn typed_project(
+        &self,
+        project: &AssembledProject,
+    ) -> (Arc<osprey_types::ProgramTypes>, crate::inferred::Functions) {
+        let functions = self
+            .functions
+            .clone()
+            .unwrap_or_else(|| declared_functions(&project.program));
+        let reused = project
+            .documentation_bindings
+            .is_empty()
+            .then_some(self.program.as_ref())
+            .flatten()
+            .and_then(osprey_types::CheckedProgram::source_types_arc);
+        let types = reused
+            .unwrap_or_else(|| Arc::new(osprey_types::infer_program(&project.source_program())));
+        (types, functions)
     }
 }
 
@@ -276,24 +303,69 @@ fn lock<T>(mutex: &Mutex<T>) -> std::sync::MutexGuard<'_, T> {
 }
 
 fn analyse(config: &ProjectConfig, sources: &[Arc<SourceFile>]) -> Checked {
-    let assembled = osprey_project::assemble_erased(config, sources);
-    let checked = assembled
+    let mut assembled = osprey_project::assemble_erased(config, sources);
+    let (mut program, errors) = match assembled
         .as_ref()
-        .map(|project| osprey_types::check_and_publish(&project.program));
-    let (program, errors) = match checked {
+        .map(|project| osprey_types::check_and_publish(&project.program))
+    {
         Ok(Ok(program)) => (Some(program), Vec::new()),
         Ok(Err(errors)) => (None, errors),
         Err(_) => (None, Vec::new()),
     };
+    let warnings = unproved(assembled.as_ref().ok(), program.as_ref());
+    if let Some(program) = &mut program {
+        program.discard_codegen();
+    }
+    let trimmed = trim_assembled(assembled.as_mut().ok(), program.is_some());
+    checked_entry(assembled, errors, warnings, program, trimmed)
+}
+
+fn checked_entry(
+    assembled: Result<AssembledProject, Vec<ProjectError>>,
+    errors: Vec<osprey_types::TypeError>,
+    warnings: crate::warning_actions::Warnings,
+    program: Option<osprey_types::CheckedProgram>,
+    (declarations, functions): (usize, Option<crate::inferred::Functions>),
+) -> Checked {
     Checked {
-        warnings: unproved(assembled.as_ref().ok(), program.as_ref()),
         assembled,
         errors,
+        warnings,
         program,
         proofs: Mutex::default(),
         callbacks: std::sync::OnceLock::new(),
         typed: std::sync::OnceLock::new(),
+        declarations,
+        functions,
     }
+}
+
+/// Drop codegen-only ASTs and, when `CheckedProgram` owns the checked source,
+/// the duplicate assembled AST after keeping declaration counts and positions
+/// (#1030).
+fn trim_assembled(
+    project: Option<&mut AssembledProject>,
+    has_checked: bool,
+) -> (usize, Option<crate::inferred::Functions>) {
+    let Some(project) = project else {
+        return (0, None);
+    };
+    let declarations = project.program.statements.len();
+    clear_codegen_fields(project);
+    let functions = (has_checked && project.documentation_bindings.is_empty()).then(|| {
+        let functions = declared_functions(&project.program);
+        project.program.statements = Vec::new();
+        functions
+    });
+    (declarations, functions)
+}
+
+fn clear_codegen_fields(project: &mut AssembledProject) {
+    project.backend = None;
+    project.entry_prologue = Vec::new();
+    project.method_candidates = Vec::new();
+    project.source_dependencies = Vec::new();
+    project.state_boundaries = Vec::new();
 }
 
 /// The advice on a program that checks, without the redundancy proof.
