@@ -83,7 +83,7 @@ fn clang_gives_every_record_the_layout_that_the_compiler_is_held_to() -> Result<
     ] {
         clang_agrees(LAYOUTS, "8", target)?;
     }
-    clang_agrees(LAYOUTS, "4", "wasm32-wasi")?;
+    clang_agrees(LAYOUTS, "4", "wasm32-wasip1")?;
     let padded = LAYOUTS.replacen("8 int8 1 1 0:1", "8 int8 2 1 0:1", 1);
     assert_ne!(padded, LAYOUTS, "one size is off by a byte");
     assert!(clang_agrees(&padded, "8", "x86_64-unknown-linux-gnu").is_err());
