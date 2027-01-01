@@ -21,11 +21,11 @@ fn borrowed_return_projection_does_not_clone_unrelated_fields() {
 
 #[test]
 fn opaque_structure_is_provenance_even_without_a_callable_component() {
-    assert!(Value {
+    let value = Value {
         unknown_structure: true,
         ..Value::default()
-    }
-    .carries_provenance());
+    };
+    assert!(value.carries_provenance());
 }
 
 #[test]
@@ -243,14 +243,10 @@ fn unresolved_callback_provenance_survives_partial_application_and_widening() {
 }
 
 fn branch_pair(value: Value) -> Value {
-    let pair = [
-        ("left".to_owned(), Shared::new(value.clone())),
-        ("right".to_owned(), Shared::new(value)),
-    ];
-    Value {
-        fields: pair.into_iter().collect(),
-        ..Value::default()
-    }
+    let mut out = Value::default();
+    drop(out.fields.insert("left".into(), Shared::new(value.clone())));
+    drop(out.fields.insert("right".into(), Shared::new(value)));
+    out
 }
 
 #[test]
@@ -526,9 +522,7 @@ fn phantom_field_contract_instances_cannot_be_unified() {
 fn owned_substitution_has_a_linear_value_clone_budget() {
     let depth = 24;
     let value = (0..depth).fold(Value::unknown_value(), |child, _| Value {
-        fields: [("child".to_owned(), Shared::new(child))]
-            .into_iter()
-            .collect(),
+        fields: [("child".into(), Shared::new(child))].into_iter().collect(),
         ..Value::default()
     });
     let expected = value.clone();

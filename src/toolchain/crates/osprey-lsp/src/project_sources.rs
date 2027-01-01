@@ -449,10 +449,8 @@ impl SourceCache {
 
 /// Whether a project parses its sources as one batch: it holds Dart files.
 fn holds_dart(paths: &[PathBuf], config: &ProjectConfig) -> bool {
-    config.flavor == Some(Flavor::Dart)
-        || paths
-            .iter()
-            .any(|path| path.extension().is_some_and(|ext| ext == "dart"))
+    let is_dart = |p: &PathBuf| p.extension().is_some_and(|ext| ext == "dart");
+    config.flavor == Some(Flavor::Dart) || paths.iter().any(is_dart)
 }
 
 fn read(path: &Path) -> Result<String, Vec<ProjectError>> {
@@ -477,12 +475,10 @@ impl Parsed {
     }
 
     fn matches(&self, text: &str, configured: Option<Flavor>) -> bool {
-        let stored = self
-            .result
-            .as_ref()
-            .map_or(self.failed_text.as_deref(), |file| {
-                Some(file.source.as_str())
-            });
+        let stored = match &self.result {
+            Ok(file) => Some(file.source.as_str()),
+            Err(_) => self.failed_text.as_deref(),
+        };
         self.configured == configured && stored == Some(text)
     }
 }

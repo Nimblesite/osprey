@@ -108,20 +108,11 @@ module Protocol
         expect (askPy (where, ["# " + text], "150"), acceptedAs ("python", source (pythonLines ("# osprey: types=hm", ["# " + text], "150")), []))
         expect (askOsp (where, ["// " + text], "150"), acceptedAs ("default", source (defaultLines (erasedMarker, ["// " + text], "150")), []))
 
-    askPy (where, bound, argument) =
-        text = source (pythonLines (pythonMarker (), bound, argument))
-        askText (where, encoded (requestAs (where, "rate.py", "python", text, astIn (where, "rate.py", text), [])))
-
-    askTs (where, bound, argument) =
-        text = source (scriptLines (boundedMarker, bound, argument))
-        askText (where, encoded (requestAs (where, "rate.ts", "typescript", text, astIn (where, "rate.ts", text), [])))
-
-    askOsp (where, bound, argument) =
-        text = source (defaultLines (boundedMarker, bound, argument))
-        askText (where, encoded (requestAs (where, "rate.osp", "default", text, astIn (where, "rate.osp", text), [])))
-
+    askFlavor (where, file, flavor, text) = askText (where, encoded (requestAs (where, file, flavor, text, astIn (where, file, text), [])))
+    askPy (where, bound, argument) = askFlavor (where, "rate.py", "python", source (pythonLines (pythonMarker (), bound, argument)))
+    askTs (where, bound, argument) = askFlavor (where, "rate.ts", "typescript", source (scriptLines (boundedMarker, bound, argument)))
+    askOsp (where, bound, argument) = askFlavor (where, "rate.osp", "default", source (defaultLines (boundedMarker, bound, argument)))
     mlBoundSource line = source (boundedHeader + ["    " + line, scaleExport ()])
-
     contractIn (line, column, message) = Expected(code = "contract", line = line, column = column, message = message)
 
     pythonLines (marker, bound, argument) = ["# osprey: flavor=python", marker, "", ""] + bound + ["def scale(p, total):", "    return intDiv(total * p, 100)", "", "", "def literals():", "    return scale(" + argument + ", 400)"]
@@ -171,21 +162,13 @@ module Protocol
             expect (askText (where, "{\"version\":3}"), rejected [Expected(code = "internal", line = 0, column = 0, message = "the request line is not one JSON object of the checker protocol")]))
 
     rateRange (line, column, actual) = range (line, column, "p", "scale", actual, "[0, 100]")
-
     askGuarded (where, lines) =
         text = source lines
         askText (where, encoded (requestWith (where, text, astOf (where, text), [guardedImport ()])))
-
-    range (line, column, param, callee, actual, declared) =
-        Expected(code = "out-of-range", line = line, column = column, message = "argument `" + param + "` to `" + callee + "` is in " + actual + ", outside " + declared)
-
+    range (line, column, param, callee, actual, declared) = Expected(code = "out-of-range", line = line, column = column, message = "argument `" + param + "` to `" + callee + "` is in " + actual + ", outside " + declared)
     unknown (line, column, argument) = unknownAt (line, column, "argument `" + argument + "` to `scale` has no bound")
-
-    outside (line, column, what, actual, declared) =
-        Expected(code = "out-of-range", line = line, column = column, message = what + " is in " + actual + ", outside " + declared)
-
+    outside (line, column, what, actual, declared) = Expected(code = "out-of-range", line = line, column = column, message = what + " is in " + actual + ", outside " + declared)
     unknownAt (line, column, message) = Expected(code = "unknown", line = line, column = column, message = message)
-
     contractAt (line, message) = Expected(code = "contract", line = line, column = 8, message = message)
 
     (** The checker's one-line answer to `source`, or the reason there is none. *)
@@ -488,16 +471,9 @@ module Protocol
     "        inc 10"
     ]
 
-    literalSource () = boundedSource [
-    "    export wide () =",
-    "        scale (150, 10)"
-    ]
+    literalSource () = boundedSource ["    export wide () =", "        scale (150, 10)"]
 
-    compoundSource () = boundedSource [
-    "    export off () =",
-    "        scale (40 + 70, 10)",
-    "        scale (5 * 30, 10)"
-    ]
+    compoundSource () = boundedSource ["    export off () =", "        scale (40 + 70, 10)", "        scale (5 * 30, 10)"]
 
     unknownSource () = boundedSource [
     "    export probe (x) =",
@@ -534,7 +510,4 @@ module Protocol
 
     guardErased () = guardModule (erasedMarker, [])
 
-    secondBoundSource () = source (boundsHeader () + [
-    okExport,
-    "        add (5, 31)"
-    ])
+    secondBoundSource () = source (boundsHeader () + [okExport, "        add (5, 31)"])

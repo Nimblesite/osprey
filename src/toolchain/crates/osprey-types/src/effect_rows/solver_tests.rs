@@ -9,7 +9,7 @@ use crate::effect_rows::expr_args::{
 use crate::effect_rows::field_rows::tests::{analyzer, fixture_function_values};
 use crate::effect_rows::{
     expression_site, Analyzer, Callable, CallableEnv, Expr, Index, Instances, KnownCallable,
-    Summary,
+    Requirement, Shared, Summary,
 };
 
 const FUNCTION: usize = 0;
@@ -260,7 +260,7 @@ fn returned_projection_preserves_named_and_positional_argument_payloads() {
     let mut payload = super::super::model_values::unknown_child_record();
     let _ = payload
         .performed
-        .insert(super::super::Requirement::new("Alarm", "ring", Vec::new()));
+        .insert(Requirement::new("Alarm", "ring", Vec::new()));
     for named in [false, true] {
         assert_returned_payload(&payload, named);
     }
@@ -270,14 +270,12 @@ fn assert_returned_payload(payload: &Value, named: bool) {
     super::super::identity_tests::with_empty_analyzer(|analyzer| {
         let mut callable = super::super::model_values::returning_unknown(0);
         if let Callable::Known(known) = &mut callable {
-            known.make_mut().returned = Some(super::super::Shared::new(Value::parameter(0, 0)));
+            known.make_mut().returned = Some(Shared::new(Value::parameter(0, 0)));
         }
         let mut value = super::super::model_values::unknown_child_record();
         value.callable = Some(callable);
         let arguments = returned_arguments(payload, named);
-        let path = [super::super::Projection::Returned(
-            super::super::Shared::new(arguments),
-        )];
+        let path = [super::super::Projection::Returned(Shared::new(arguments))];
         let expected = analyzer.project_path(value.clone(), &path);
         assert_eq!(expected, Some(payload.clone()));
         assert_eq!(analyzer.project_borrowed_path(&value, &path), expected);
@@ -285,17 +283,13 @@ fn assert_returned_payload(payload: &Value, named: bool) {
 }
 
 fn returned_arguments(payload: &Value, named: bool) -> super::super::CallArguments {
+    let mut args = super::super::CallArguments::default();
     if named {
-        super::super::CallArguments {
-            positional: Vec::new(),
-            named: vec![("argument0".to_owned(), Some(payload.clone()))],
-        }
+        args.named.push(("argument0".into(), Some(payload.clone())));
     } else {
-        super::super::CallArguments {
-            positional: vec![Some(payload.clone())],
-            named: Vec::new(),
-        }
+        args.positional.push(Some(payload.clone()));
     }
+    args
 }
 
 #[test]
@@ -402,11 +396,10 @@ fn original_lambda_model(
     names: Vec<String>,
 ) -> Value {
     let summary = analyzer.expression(body, &[], &env);
-    let returned = analyzer
-        .returned_value(body, &[], &mut env)
-        .map(super::super::Shared::new);
+    let returned = analyzer.returned_value(body, &[], &mut env);
+    let returned = returned.map(Shared::new);
     assert_original_lambda_body(body, &summary, returned.as_deref());
-    Value::from_callable(Callable::Known(super::super::Shared::new(KnownCallable {
+    Value::from_callable(Callable::Known(Shared::new(KnownCallable {
         parameters: names,
         summary,
         returned,
@@ -433,10 +426,8 @@ fn oracle_known_callable() -> Callable {
     if let Callable::Known(known) = &mut callee {
         let known = known.make_mut();
         known.parameters.clear();
-        let _ = known
-            .summary
-            .required
-            .insert(super::super::Requirement::new("Alarm", "ring", Vec::new()));
+        let req = Requirement::new("Alarm", "ring", Vec::new());
+        let _ = known.summary.required.insert(req);
     }
     callee
 }
@@ -470,10 +461,8 @@ fn oracle_callback_bodies(ty: &str) -> impl Iterator<Item = &'static str> + use<
 fn oracle_callback_env(callee: Callable) -> CallableEnv {
     let source = Value::from_callable(callee);
     let mut subject = Value::default();
-    drop(subject.fields.insert(
-        "source".to_owned(),
-        super::super::Shared::new(source.clone()),
-    ));
+    let shared = Shared::new(source.clone());
+    drop(subject.fields.insert("source".into(), shared));
     let mut env = CallableEnv::default();
     env.values.extend([
         ("source".to_owned(), source),
