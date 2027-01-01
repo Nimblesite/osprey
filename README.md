@@ -23,7 +23,7 @@
   </tfoot>
 </table>
 
-Osprey is uncompromising: **safe, elegant and fast**. Awesome apps already run on it, including [Perception](https://perceptionsynth.studio/), a full DAW for Mac, Windows and Linux.
+Osprey is uncompromising: **safe, elegant and fast**. Serious apps already run on it, including [Perception](https://perceptionsynth.studio/), a full DAW for Mac, Windows and Linux.
 
 Typed [algebraic effects](#algebraic-effects-write-the-logic-once) let you write the logic once. The compiler checks every side effect, and you plug in what it runs on: SwiftUI or WinUI, CPU or GPU, the real disk or a test.
 

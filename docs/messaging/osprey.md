@@ -4,7 +4,7 @@ This brief governs every word about Osprey: the homepage, README, videos, docs, 
 
 ## The answer
 
-> **Osprey is uncompromising: safe, elegant and fast. Awesome apps already run on it, including Perception, a full DAW for Mac, Windows and Linux.**
+> **Osprey is uncompromising: safe, elegant and fast. Serious apps already run on it, including Perception, a full DAW for Mac, Windows and Linux.**
 
 Second sentence, when there is room:
 
