@@ -25,15 +25,15 @@ tieBreaksInSourceOrder () =
         _ => 99
     Success(value = checkAll "source order" [chosen == 11, next == 22, drained == 99])
 
-trySend (room, value) = select
-    send room value => "sent"
-    _ => "full"
-
 (** A send arm runs when its channel has room, and a full one falls through. *)
 sendArmsRespectCapacity () =
     use room <- andThen (Channel 1)
-    sent = trySend (room, 7)
-    refused = trySend (room, 8)
+    sent = select
+        send room 7 => "sent"
+        _ => "full"
+    refused = select
+        send room 8 => "sent"
+        _ => "full"
     received = recv room
     Success(value = checkAll "send capacity" [sent == "sent", refused == "full", received == 7])
 
@@ -73,17 +73,19 @@ managedSendsKeepTheirOwnership () =
     inOpen = recv open
     Success(value = checkAll "managed sends" [chosen == "open arm", inFull == "occupied!", inOpen == "delivered"])
 
-recvWithin (ch, ms) = select
-    recv ch => "value"
-    timeout ms => "expired"
-
 (** A timeout arm runs once nothing is ready, and a ready channel beats it. *)
 timeoutsDecideOnlyWhenNothingIsReady () =
     use quiet <- andThen (Channel 1)
-    expired = recvWithin (quiet, 5)
-    immediate = recvWithin (quiet, 0)
+    expired = select
+        recv quiet => "value"
+        timeout 5 => "expired"
+    immediate = select
+        recv quiet => "value"
+        timeout 0 => "expired"
     send quiet 1
-    ready = recvWithin (quiet, 5000)
+    ready = select
+        recv quiet => "value"
+        timeout 5000 => "expired"
     Success(value = checkAll "timeouts" [expired == "expired", immediate == "expired", ready == "value"])
 
 (** A blocked select wakes when another fiber's operation makes an arm ready. *)
@@ -122,22 +124,18 @@ operandsEvaluateOnceInOrder () =
 (** Create a channel whose element type only its consumer sees (#560). *)
 openConsumerChannel () = Channel 4
 
-recvOrTimeout res = match res
-    Success ch => select
-        v = recv ch => "recv:" + toString v
-        timeout 5 => "timeout"
-    Error _ => "err"
-
-recvTextOrMissing res = match res
-    Success found => select
-        s = recv found => s
-        timeout 5 => "timeout"
-    Error _ => "missing"
-
 (** Consumer-only, empty-list and container-held channels compile and run in select (#560). *)
 consumerOnlyAndContainerChannelsWork () =
-    direct = recvOrTimeout (Channel 4)
-    fromHelper = recvOrTimeout (openConsumerChannel ())
+    direct = match Channel 4
+        Success ch => select
+            v = recv ch => "recv:" + toString v
+            timeout 5 => "timeout"
+        Error _ => "err"
+    fromHelper = match openConsumerChannel ()
+        Success ch => select
+            v = recv ch => "recv:" + toString v
+            timeout 5 => "timeout"
+        Error _ => "err"
     use silent <- andThen (Channel 4)
     wildcard = select
         _ = recv silent => "recv"
@@ -153,11 +151,19 @@ consumerOnlyAndContainerChannelsWork () =
     use stored <- andThen (Channel 1)
     send stored ("from-" + "list")
     channels = [stored]
-    fromList = recvTextOrMissing (listGet channels 0)
+    fromList = match listGet channels 0
+        Success found => select
+            s = recv found => s
+            timeout 5 => "timeout"
+        Error _ => "missing"
     use mapped <- andThen (Channel 1)
     send mapped ("from-" + "map")
     byName = mapSet (Map ()) "k" mapped
-    fromMap = recvTextOrMissing (mapGet byName "k")
+    fromMap = match mapGet byName "k"
+        Success found => select
+            s = recv found => s
+            timeout 5 => "timeout"
+        Error _ => "missing"
     Success(value = checkAll "consumer-only and container channels" [
     direct == "timeout",
     fromHelper == "timeout",
@@ -168,15 +174,13 @@ consumerOnlyAndContainerChannelsWork () =
     fromMap == "from-map"
     ])
 
-selectCase (name, body) = { name = name, work = \() => try settledWork body ?: expectTrue false }
-
 testCases [
-selectCase ("ready arms run in source order", tieBreaksInSourceOrder),
-selectCase ("send arms respect capacity", sendArmsRespectCapacity),
-selectCase ("receive bindings have the element type", bindingsHaveTheElementType),
-selectCase ("managed sends keep their ownership", managedSendsKeepTheirOwnership),
-selectCase ("timeouts decide only when nothing is ready", timeoutsDecideOnlyWhenNothingIsReady),
-selectCase ("a fiber wakes a blocked select", aFiberWakesABlockedSelect),
-selectCase ("operands evaluate once in order", operandsEvaluateOnceInOrder),
-selectCase ("consumer-only and container channels work in select", consumerOnlyAndContainerChannelsWork)
+{ name = "ready arms run in source order", work = \() => try settledWork tieBreaksInSourceOrder ?: expectTrue false },
+{ name = "send arms respect capacity", work = \() => try settledWork sendArmsRespectCapacity ?: expectTrue false },
+{ name = "receive bindings have the element type", work = \() => try settledWork bindingsHaveTheElementType ?: expectTrue false },
+{ name = "managed sends keep their ownership", work = \() => try settledWork managedSendsKeepTheirOwnership ?: expectTrue false },
+{ name = "timeouts decide only when nothing is ready", work = \() => try settledWork timeoutsDecideOnlyWhenNothingIsReady ?: expectTrue false },
+{ name = "a fiber wakes a blocked select", work = \() => try settledWork aFiberWakesABlockedSelect ?: expectTrue false },
+{ name = "operands evaluate once in order", work = \() => try settledWork operandsEvaluateOnceInOrder ?: expectTrue false },
+{ name = "consumer-only and container channels work in select", work = \() => try settledWork consumerOnlyAndContainerChannelsWork ?: expectTrue false }
 ]

@@ -78,18 +78,19 @@ fn either(n) = if later(n) {
     Two { p: Error { message: "no" }, q: None }
 }
 
-fn pickSide(n) = if later(n) { Two { p: L { a: 0.5 }, q: None } } else { Two { p: R { b: "q7" }, q: None } }
-
-fn showSide(two) = match two.p {
-    L { a } => "${a}"
-    R { b } => b
-}
-
 test("one of two records says what the other leaves open", fn() => {
     check("success", "Oq7", outcome(either(2)))
     check("failure", "Eno", outcome(either(1)))
-    check("half", "0.5", showSide(pickSide(2)))
-    check("text", "q7", showSide(pickSide(1)))
+    let half = if later(2) { Two { p: L { a: 0.5 }, q: None } } else { Two { p: R { b: "q7" }, q: None } }
+    check("half", "0.5", match half.p {
+        L { a } => "${a}"
+        R { b } => b
+    })
+    let text = if later(1) { Two { p: L { a: 0.5 }, q: None } } else { Two { p: R { b: "q7" }, q: None } }
+    check("text", "q7", match text.p {
+        L { a } => "${a}"
+        R { b } => b
+    })
 })
 
 fn inside(e) = match e {
@@ -100,11 +101,17 @@ fn inside(e) = match e {
     Error { message } => "E${message}"
 }
 
-fn boxedOption(n) = if later(n) { Success { value: Box { it: Some { value: "ab" } } } } else { Success { value: Box { it: None } } }
-
 test("one of two Results of records says what the other leaves open", fn() => {
-    check("text", "Oab", inside(boxedOption(2)))
-    check("absent", "N", inside(boxedOption(1)))
+    let text = if later(2) { Success { value: Box { it: Some { value: "ab" } } } } else { Success { value: Box { it: None } } }
+    check("text", "Oab", match text {
+        Success { value } => match value.it {
+            Some { value: read } => "O" + read
+            None => "N"
+        }
+        Error { message } => "E${message}"
+    })
+    let absent = if later(1) { Success { value: Box { it: Some { value: "ab" } } } } else { Success { value: Box { it: None } } }
+    check("absent", "N", inside(absent))
     let number = if later(1) { Success { value: Box { it: None } } } else { Success { value: Box { it: Some { value: 0.5 } } } }
     check("number", "0.5", match number {
         Success { value } => match value.it {
@@ -122,14 +129,15 @@ fn named(c) = match c {
 
 fn coloured(n) = if later(n) { Success { value: Red } } else { Error { message: "none" } }
 
-fn colourText(res) = match res {
-    Success { value } => named(value)
-    Error { message } => message
-}
-
 test("a case without fields has its type inside a value", fn() => {
-    check("success", "red", colourText(coloured(2)))
-    check("failure", "none", colourText(coloured(1)))
+    check("success", "red", match coloured(2) {
+        Success { value } => named(value)
+        Error { message } => message
+    })
+    check("failure", "none", match coloured(1) {
+        Success { value } => named(value)
+        Error { message } => message
+    })
     check("shown", "Some { value: Success(Red) }", "${Some { value: Success { value: Red } }}")
     check("listed", "[Success(Red), Success(Green)]", "${[Success { value: Red }, Success { value: Green }]}")
 })

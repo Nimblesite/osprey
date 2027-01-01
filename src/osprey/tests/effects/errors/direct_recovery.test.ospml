@@ -5,10 +5,13 @@ sealed (s, whole, size, head, tail) =
     structuralEquals([s == whole, length(s) == size, startsWith(s, head), endsWith(s, tail)], [true, true, true, true])
 
 (** True when every condition listed in `wanted` holds. *)
-allHold wanted = !(listContains (wanted, false))
+allHold wanted = foldList(wanted, true, \(holds, item) => holds && item)
 
 (** Every item of `kept` occurs in `s` and no item of `absent` does. *)
-mentions (s, kept, absent) = containsAll (s, kept) && containsNone (s, absent)
+mentions (s, kept, absent) = foldList(kept, noneIn(s, absent), \(holds, item) => holds && contains(s, item))
+
+(** No item of `absent` occurs in `s`. *)
+noneIn (s, absent) = foldList(absent, true, \(holds, item) => holds && !contains(s, item))
 
 (** `sealed` plus `mentions` in one row: exact transcript with required and
     forbidden substrings. *)
@@ -60,7 +63,9 @@ effect LookupError
 
 (** Return positive input unchanged and ask for a replacement only at zero. *)
 requirePositive : int -> int !RecoveryError
-requirePositive value = if value > 0 => value else perform RecoveryError.missingInt("positive value required")
+requirePositive value = match value > 0
+    true => value
+    false => perform RecoveryError.missingInt("positive value required")
 
 (** Continue ordinary arithmetic after a handler substitutes a missing integer. *)
 continuedValue : int -> int ![RecoveryError, Arith]
@@ -71,9 +76,9 @@ recoverThree : Unit -> int ![RecoveryError, Arith]
 recoverThree () = foldList(["first", "second", "third"], 0, \(sum, reason) => sum + perform RecoveryError.missingInt(reason))
 
 (** Report one broken rule while returning Unit so later checks still execute. *)
-reportIf broken = \message =>
-    if broken => perform RecoveryError.report(message)
-    else
+reportIf broken = \message => match broken
+    true => perform RecoveryError.report(message)
+    false =>
         _unchanged = broken
 
 (** Run every validation rule and return only after all reports have been handled. *)
@@ -93,7 +98,9 @@ mixedRecovery () =
     "${toString(number)}|${text}|${toString(allowed)}"
 
 (** Ask the active stock policy how much can be allocated after a shortage. *)
-allocate requested = \available => if requested > available => perform StockError.shortage requested available else requested
+allocate requested = \available => match requested > available
+    true => perform StockError.shortage requested available
+    false => requested
 
 (** Add fixed packaging work after the shared allocation function recovers. *)
 shipmentTotal : Unit -> int ![StockError, Arith]
@@ -511,27 +518,34 @@ numberWith (amount, field) =
         number _f => amount
     perform TextError.number(field)
 
-(** Probe every ValueError operation through one direct-substitution handler. *)
-probeValues (n, f, b, t, s, g, r) =
+intWith (count, field) =
     handle ValueError
-        asInt _f => n
-        asFloat _f => f
-        asBool _f => b
-        asText _f => t
-        asSpare _f => s
-        asGrade _f => g
-        asResult _f => r
-        mark _f =>
-            _done = _f
-    {
-        n = perform ValueError.asInt("n"),
-        f = perform ValueError.asFloat("f"),
-        b = perform ValueError.asBool("b"),
-        t = perform ValueError.asText("t"),
-        s = perform ValueError.asSpare("s"),
-        g = perform ValueError.asGrade("g"),
-        r = perform ValueError.asResult("r")
-    }
+        asInt _f => count
+    perform ValueError.asInt(field)
+floatWith (ratio, field) =
+    handle ValueError
+        asFloat _f => ratio
+    perform ValueError.asFloat(field)
+boolWith (decision, field) =
+    handle ValueError
+        asBool _f => decision
+    perform ValueError.asBool(field)
+textWith (name, field) =
+    handle ValueError
+        asText _f => name
+    perform ValueError.asText(field)
+spareWith (spare, field) =
+    handle ValueError
+        asSpare _f => spare
+    perform ValueError.asSpare(field)
+gradeWith (grade, field) =
+    handle ValueError
+        asGrade _f => grade
+    perform ValueError.asGrade(field)
+resultWith (outcome, field) =
+    handle ValueError
+        asResult _f => outcome
+    perform ValueError.asResult(field)
 
 (** Verify every declared operation result type survives direct substitution.
     [EFFECTS-HANDLER-ARMS]: with no `resume` anywhere in the region, "the arm's
@@ -570,18 +584,18 @@ everyResultTypeCase () =
                 marks := marks + 1 
                 trail := barOn(trail, "m:${field}")
         everyValue()
-    probe1 = probeValues(0, 2.5, false, "", Spare(tag = "left", weight = 1.5, ready = true), Granted(score = 7), Success(value = 5))
-    probe2 = probeValues(-41, 2.5, false, "", Spare(tag = "left", weight = 1.5, ready = true), Refused(reason = "denied"), Error(message = "absent"))
-    intValue = probe1.n
-    floatValue = probe1.f
-    negativeValue = probe2.n
-    boolValue = probe1.b
-    textValue = probe1.t
-    spareValue = probe1.s
-    okValue = probe1.r
-    badValue = probe2.r
-    grantedScore = gradeScore(probe1.g)
-    refusedScore = gradeScore(probe2.g)
+    intValue = intWith(0, "zero")
+    floatValue = floatWith(2.5, "ratio")
+    negativeValue = intWith(-41, "negative")
+    boolValue = boolWith(false, "blocked")
+    textValue = textWith("", "empty")
+    grantedValue = gradeWith(Granted(score = 7), "good")
+    spareValue = spareWith(Spare(tag = "left", weight = 1.5, ready = true), "spare")
+    okValue = resultWith(Success(value = 5), "hit")
+    refusedValue = gradeWith(Refused(reason = "denied"), "bad")
+    badValue = resultWith(Error(message = "absent"), "miss")
+    grantedScore = gradeScore(grantedValue)
+    refusedScore = gradeScore(refusedValue)
     okScore = resultScore(okValue)
     badScore = resultScore(badValue)
 

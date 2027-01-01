@@ -145,6 +145,16 @@ pub(crate) fn merge_handles(cg: &mut Codegen, a: &Value, b: &Value) -> Value {
 }
 
 /// Walk every `(key_slot, value_slot)` entry of runtime map handle `map`.
+fn map_iter_has_next(cg: &mut Codegen, iter: &str, kp: &str, vp: &str) -> String {
+    let has = cg.call(
+        "i32",
+        "osprey_map_iter_next",
+        "i8*, i64*, i64*",
+        &[iter, kp, vp],
+    );
+    cg.emit_reg(format!("icmp ne i32 {has}, 0"))
+}
+
 pub(crate) fn for_each_map_entry<F>(cg: &mut Codegen, map: &Value, mut on_entry: F) -> Result<()>
 where
     F: FnMut(&mut Codegen, &str, &str) -> Result<()>,
@@ -154,13 +164,7 @@ where
     let (cond, body, endl) = (cg.fresh_label(), cg.fresh_label(), cg.fresh_label());
     cg.emit(format!("br label %{cond}"));
     cg.start_block(&cond);
-    let has = cg.call(
-        "i32",
-        "osprey_map_iter_next",
-        "i8*, i64*, i64*",
-        &[&iter, &kp, &vp],
-    );
-    let more = cg.emit_reg(format!("icmp ne i32 {has}, 0"));
+    let more = map_iter_has_next(cg, &iter, &kp, &vp);
     cg.emit(format!("br i1 {more}, label %{body}, label %{endl}"));
     cg.start_block(&body);
     on_entry(cg, &kp, &vp)?;

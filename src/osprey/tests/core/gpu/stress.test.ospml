@@ -36,8 +36,12 @@ tally (a, x) = try a + x ?: a
 bump x = (x + 1)
 lower x = (x - 1)
 negate x = (0 - x)
-absI x = if x < 0 => (0 - x) else x
-altSign x = if (x % 2) == 0 => x else (0 - x)
+absI x = match x < 0
+    true => (0 - x)
+    false => x
+altSign x = match (x % 2 ) == 0
+    true => x
+    false => (0 - x)
 (** negSat, lowerSat and sqSat are the boundary-probing twins of negate, lower and square: the same arithmetic, but the fallback publishes the mark. Then the compaction predicates, and minI, a running minimum for gpuScan. *)
 negSat x = marked (\() => (0 - x))
 lowerSat x = marked (\() => (x - 1))
@@ -47,9 +51,13 @@ isQuad x = (x % 4 ) == 0
 isNeg x = x < 0
 isPos x = x > 0
 isMax x = x == maxInt ()
-minI (a, b) = if a < b => a else b
+minI (a, b) = match a < b
+    true => a
+    false => b
 (** prodSat and doubleUp are sticky: once the mark reaches the accumulator it stays, so the fold reports the *first* overflow rather than a later product of the sentinel. addOr marks an overflowing sum, clampAdd saturates it, and hugeScale walks elements past the int edge one at a time. *)
-sticky (a, step) = if a == overflowMark () => overflowMark () else marked step
+sticky (a, step) = match a == overflowMark ()
+    true => overflowMark ()
+    false => marked step
 prodSat (a, x) = sticky (a, \() => (a * x))
 doubleUp (a, _x) = sticky (a, \() => (a * 2))
 addOr (a, x) = marked (\() => (a + x))
@@ -61,7 +69,9 @@ recip x = zeroReciprocal (\() => 1.0 / x)
 tenthOf _x = 0.1
 isPositiveF x = x > 0.0
 stir x = (x * 1.0001 + 0.5) * 0.9999
-atFloat (edge, x) = if x == edge => hugeFloat () else 1.0
+atFloat (edge, x) = match x == edge
+    true => hugeFloat ()
+    false => 1.0
 headBig x = atFloat (0.0, x)
 tailBig x = atFloat (1000.0, x)
 (** The checked one-buffer GPU step `step` applied to `buf` `times` times, retaining the first failure. *)
@@ -83,16 +93,12 @@ rebuild (buf, n) = match n
 sumsTo (b, seed, expected) = gpuEquals(gpuFold(b, seed, tally), expected)
 (** sumsTo from the zero seed. *)
 sumIs (b, expected) = sumsTo (b, 0, expected)
-(** Check a buffer's length, edge elements, and tally sum together. *)
-spansSum (buf, size, fallback, ends, vals, total) = lengthIs (buf, size) && elementsAt (buf, fallback, ends, vals) && sumIs (buf, total)
-(** Fold a kernel stage's Result buffer with tally to `expected`. *)
-resultSumIs (res, expected) = gpuSatisfies (res, \b => sumIs (b, expected))
 (** Fold the zip of `a` and `b` with tally to `expected`. *)
-zippedSumsTo (a, b, expected) = resultSumIs (gpuZipWith (a, b, tally), expected)
+zippedSumsTo (a, b, expected) = gpuSatisfies(gpuZipWith(a, b, tally), \zipped => sumIs (zipped, expected))
 (** Fold the elementwise product of `a` and `b` with tally to `expected`. *)
-zippedProductSumsTo (a, b, expected) = resultSumIs (gpuZipWith (a, b, product), expected)
+zippedProductSumsTo (a, b, expected) = gpuSatisfies(gpuZipWith(a, b, product), \zipped => sumIs (zipped, expected))
 (** Fold the upload of `values` with tally to `expected`. *)
-uploadSumIs (values, expected) = resultSumIs (toGpu (values), expected)
+uploadSumIs (values, expected) = gpuSatisfies(toGpu (values), \uploaded => sumIs (uploaded, expected))
 (** Fold the upload of `values` with addOr to `expected`, so an overflow shows as the mark. *)
 uploadAddOrIs (values, expected) = gpuSatisfies(toGpu (values), \uploaded => gpuEquals(gpuFold(uploaded, 0, addOr), expected))
 (** Fold the upload of `values` with addF from `seed` to `expected`. *)
@@ -122,7 +128,7 @@ longChainCase () =
     use climbed <- withBuffer (lowerTimes (raised, 8))
     use cancelled <- withBuffer (lowerTimes (climbed, 8))
     checkAll("twenty-four chained passes", [
-    spansSum (climbed, 100000, (-1), [0, 99999], [8, 100007], 5000750000), spansSum (cancelled, 100000, (-1), [0, 99999], [0, 99999], 4999950000), resultSumIs (gpuFilter(cancelled, isEven), 2499950000)
+    lengthIs (climbed, 100000), elementsAt (climbed, (-1), [0, 99999], [8, 100007]), sumIs (climbed, 5000750000), lengthIs (cancelled, 100000), elementsAt (cancelled, (-1), [0, 99999], [0, 99999]), sumIs (cancelled, 4999950000), gpuSatisfies(gpuFilter(cancelled, isEven), \evens => sumIs (evens, 2499950000))
 ])
 (** Rebuild a buffer from its own materialized output six times. *)
 rebuildCase () =
@@ -131,7 +137,7 @@ rebuildCase () =
     use back <- withBuffer (fromGpu (settled))
     use again <- withUpload (back)
     checkAll("six host round trips", [
-    spansSum (settled, 20000, (-1), [0, 19999], [6, 20005], 200110000), listLengthIs (back, 20000), listHolds (back, 0, (-1), 6), listHolds (back, 19999, (-1), 20005), lengthIs (again, 20000), sumIs (again, 200110000), resultSumIs (gpuFilter(again, isEven), 100050000), gpuLengthIs(rebuild (indices0, 4), 0), resultSumIs (rebuild (indices1, 3), 3)
+    lengthIs (settled, 20000), elementsAt (settled, (-1), [0, 19999], [6, 20005]), sumIs (settled, 200110000), listLengthIs (back, 20000), listHolds (back, 0, (-1), 6), listHolds (back, 19999, (-1), 20005), lengthIs (again, 20000), sumIs (again, 200110000), gpuSatisfies(gpuFilter(again, isEven), \evens => sumIs (evens, 100050000)), gpuLengthIs(rebuild (indices0, 4), 0), gpuSatisfies(rebuild (indices1, 3), \checked => sumIs (checked, 3))
 ])
 (** Compact 500k elements and then compact that result. *)
 compactionScaleCase () =
@@ -139,7 +145,7 @@ compactionScaleCase () =
     use evens <- withBuffer (gpuFilter(src, isEven))
     use quads <- withBuffer (gpuFilter(evens, isQuad))
     checkAll("500k compaction", [
-    spansSum (evens, 250000, (-1), [0, 249999, 250000], [0, 499998, (-1)], 62499750000), lengthIs (quads, 125000), elementIs (quads, 124999, (-1), 499996), sumIs (quads, 31249750000), gpuLengthIs(gpuFilter(src, isNeg), 0), gpuLengthIs(gpuFilter(src, isPos), 499999), resultSumIs (gpuFilter(src, isPos), 124999750000), gpuSatisfies(gpuFilter(src, isPos), \pos => gpuLengthIs(gpuFilter(pos, isNeg), 0))
+    lengthIs (evens, 250000), sumIs (evens, 62499750000), elementsAt (evens, (-1), [0, 249999, 250000], [0, 499998, (-1)]), lengthIs (quads, 125000), elementIs (quads, 124999, (-1), 499996), sumIs (quads, 31249750000), gpuLengthIs(gpuFilter(src, isNeg), 0), gpuLengthIs(gpuFilter(src, isPos), 499999), gpuSatisfies(gpuFilter(src, isPos), \pos => sumIs (pos, 124999750000)), gpuSatisfies(gpuFilter(src, isPos), \pos => gpuLengthIs(gpuFilter(pos, isNeg), 0))
 ])
 (** Multiply 250k buffers, truncate ragged pairs and cancel. *)
 zipScaleCase () =
@@ -158,7 +164,7 @@ simulationCase () =
     use halfway <- withBuffer (simulate (indices10000, 250))
     use staged <- withBuffer (simulate (halfway, 250))
     checkAll("500-pass simulation", [
-    spansSum (settled, 10000, (-1), [0, 9999], [500, 10499], 54995000), sumIs (staged, 54995000), elementIs (staged, 9999, (-1), 10499), gpuLengthIs(simulate (indices0, 100), 0), resultSumIs (simulate (indices1, 7), 7)
+    sumIs (settled, 54995000), lengthIs (settled, 10000), elementsAt (settled, (-1), [0, 9999], [500, 10499]), sumIs (staged, 54995000), elementIs (staged, 9999, (-1), 10499), gpuLengthIs(simulate (indices0, 100), 0), gpuSatisfies(simulate (indices1, 7), \lone => sumIs (lone, 7))
 ])
 (** Walk each checked operator to the int edge and one step past: 20! fits and 21! does not, 2^62 fits and 2^63 does not, 3037000499 squares and its successor does not, and minInt cannot negate. *)
 overflowBoundaryCase () =
@@ -190,7 +196,7 @@ negativeCase () =
     use running <- withBuffer (gpuScan(negs, 0, tally))
     use lows <- withBuffer (gpuScan(negs, 0, minI))
     checkAll("negative values at scale", [
-    spansSum (negs, 100000, 1, [0, 99999], [0, -99999], -4999950000), gpuLengthIs(gpuFilter(negs, isNeg), 99999), gpuLengthIs(gpuFilter(negs, isPos), 0), gpuLengthIs(gpuFilter(negs, isEven), 50000), resultSumIs (gpuFilter(negs, isEven), -2499950000), sumIs (restored, 4999950000), elementIs (restored, 99999, (-1), 99999), elementsAt (running, 1, [1, 99999], [(-1), -4999950000]), elementsAt (lows, 1, [0, 99999], [0, -99999]), zippedSumsTo (negs, indices100000, 0), resultSumIs (gpuMap(negs, absI), 4999950000)
+    sumIs (negs, -4999950000), lengthIs (negs, 100000), elementsAt (negs, 1, [0, 99999], [0, -99999]), gpuLengthIs(gpuFilter(negs, isNeg), 99999), gpuLengthIs(gpuFilter(negs, isPos), 0), gpuLengthIs(gpuFilter(negs, isEven), 50000), gpuSatisfies(gpuFilter(negs, isEven), \evens => sumIs (evens, -2499950000)), sumIs (restored, 4999950000), elementIs (restored, 99999, (-1), 99999), elementsAt (running, 1, [1, 99999], [(-1), -4999950000]), elementsAt (lows, 1, [0, 99999], [0, -99999]), zippedSumsTo (negs, indices100000, 0), gpuSatisfies(gpuMap(negs, absI), \absed => sumIs (absed, 4999950000))
 ])
 (** Flip sign on every other element of a 200k buffer: the fold telescopes, the scan oscillates, squaring erases the signs. *)
 alternatingCase () =
@@ -198,12 +204,12 @@ alternatingCase () =
     use alt <- withBuffer (gpuMap(indices200000, altSign))
     use running <- withBuffer (gpuScan(alt, 0, tally))
     checkAll("alternating signs", [
-    sumIs (alt, -100000), lengthIs (alt, 200000), elementIs (alt, 0, 1, 0), elementsAt (alt, 0, [1, 2, 199999], [(-1), 2, -199999]), elementIs (running, 0, 1, 0), elementsFrom (running, 1, 0, [(-1), 1, (-2)]), elementIs (running, 199999, 0, -100000), gpuLengthIs(gpuFilter(alt, isNeg), 100000), resultSumIs (gpuFilter(alt, isNeg), -10000000000), gpuLengthIs(gpuFilter(alt, isPos), 99999), resultSumIs (gpuFilter(alt, isPos), 9999900000), resultSumIs (gpuMap(alt, absI), 19999900000), resultSumIs (gpuMap(alt, square), 2666646666700000), zippedProductSumsTo (alt, alt, 2666646666700000)
+    sumIs (alt, -100000), lengthIs (alt, 200000), elementIs (alt, 0, 1, 0), elementsAt (alt, 0, [1, 2, 199999], [(-1), 2, -199999]), elementIs (running, 0, 1, 0), elementsFrom (running, 1, 0, [(-1), 1, (-2)]), elementIs (running, 199999, 0, -100000), gpuLengthIs(gpuFilter(alt, isNeg), 100000), gpuSatisfies(gpuFilter(alt, isNeg), \negs => sumIs (negs, -10000000000)), gpuLengthIs(gpuFilter(alt, isPos), 99999), gpuSatisfies(gpuFilter(alt, isPos), \pos => sumIs (pos, 9999900000)), gpuSatisfies(gpuMap(alt, absI), \absed => sumIs (absed, 19999900000)), gpuSatisfies(gpuMap(alt, square), \squares => sumIs (squares, 2666646666700000)), zippedProductSumsTo (alt, alt, 2666646666700000)
 ])
 (** Pin the empty buffer, the inverted extent and all-zeros. *)
 zeroDegenerateCase () = iota3 (0, 50000, 1000000, \(empty, indices50000, indices1000000) => withBuffer(gpuMap(indices50000, \_x => 0), \zeros =>
     inverted = iotaError (-1000000)
-    checkAll("zero and empty at every combinator", [lengthIs (empty, 0), inverted == "gpu: buffer allocation: a negative element count", emptyUploads (), sumsTo (empty, 42, 42), iotaError (-7) == "gpu: buffer allocation: a negative element count", gpuLengthIs(gpuMap(empty, bump), 0), gpuLengthIs(gpuFilter(empty, isEven), 0), gpuLengthIs(gpuScan(empty, 0, tally), 0), gpuLengthIs(gpuZipWith (empty, indices1000000, tally), 0), gpuLengthIs(gpuZipWith (indices1000000, empty, tally), 0), elementIs (empty, 0, (-1), (-1)), gpuSatisfies(fromGpu (empty), \values => listLengthIs (values, 0)), gpuSatisfies(fromGpu (empty), \values => gpuLengthIs(toGpu (values), 0)), lengthIs (zeros, 50000), sumIs (zeros, 0), elementIs (zeros, 49999, (-1), 0), gpuLengthIs(gpuFilter(zeros, isEven), 50000), gpuLengthIs(gpuFilter(zeros, isPos), 0), gpuSatisfies(gpuScan(zeros, 0, tally), \scanned => elementIs (scanned, 49999, (-1), 0)), zippedProductSumsTo (zeros, indices50000, 0), resultSumIs (gpuMap(zeros, square), 0)])))
+    checkAll("zero and empty at every combinator", [lengthIs (empty, 0), inverted == "gpu: buffer allocation: a negative element count", emptyUploads (), sumsTo (empty, 42, 42), iotaError (-7) == "gpu: buffer allocation: a negative element count", gpuLengthIs(gpuMap(empty, bump), 0), gpuLengthIs(gpuFilter(empty, isEven), 0), gpuLengthIs(gpuScan(empty, 0, tally), 0), gpuLengthIs(gpuZipWith (empty, indices1000000, tally), 0), gpuLengthIs(gpuZipWith (indices1000000, empty, tally), 0), elementIs (empty, 0, (-1), (-1)), gpuSatisfies(fromGpu (empty), \values => listLengthIs (values, 0)), gpuSatisfies(fromGpu (empty), \values => gpuLengthIs(toGpu (values), 0)), lengthIs (zeros, 50000), sumIs (zeros, 0), elementIs (zeros, 49999, (-1), 0), gpuLengthIs(gpuFilter(zeros, isEven), 50000), gpuLengthIs(gpuFilter(zeros, isPos), 0), gpuSatisfies(gpuScan(zeros, 0, tally), \scanned => elementIs (scanned, 49999, (-1), 0)), zippedProductSumsTo (zeros, indices50000, 0), gpuSatisfies(gpuMap(zeros, square), \squares => sumIs (squares, 0))])))
 (** Read one ahead, one behind and straight across a 100k buffer from inside kernels: each shift falls off exactly one end, and an out-of-range index is a visible Error rather than a silent zero. *)
 gatherBoundaryCase () =
     use src <- iota1 (100000)

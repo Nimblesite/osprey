@@ -3,32 +3,132 @@
 // directly, at another type (#995). The element of the first call was read as
 // another type: a float as an int, a text as its address.
 
-fn tagPair(a, tag) = {
+fn text(a) = {
     let g = fn(x) => [x]
-    "${g(a)} ${g(tag)}"
+    "${g(a)} ${g("s")}"
+}
+fn number(a) = {
+    let g = fn(x) => [x]
+    "${g(a)} ${g(3)}"
+}
+fn list(a) = {
+    let g = fn(x) => [x]
+    "${g(a)} ${g(["q"])}"
+}
+fn textBool(b) = {
+    let r = fn(x) => text([x])
+    "${mapList([b], r)} ${r(true)}"
+}
+fn textText(b) = {
+    let r = fn(x) => text([x])
+    "${mapList([b], r)} ${r("t")}"
+}
+fn textList(b) = {
+    let r = fn(x) => text([x])
+    "${mapList([b], r)} ${r([1])}"
+}
+fn numberBool(b) = {
+    let r = fn(x) => number([x])
+    "${mapList([b], r)} ${r(true)}"
+}
+fn numberText(b) = {
+    let r = fn(x) => number([x])
+    "${mapList([b], r)} ${r("t")}"
+}
+fn numberList(b) = {
+    let r = fn(x) => number([x])
+    "${mapList([b], r)} ${r([1])}"
+}
+fn listBool(b) = {
+    let r = fn(x) => list([x])
+    "${mapList([b], r)} ${r(true)}"
+}
+fn listText(b) = {
+    let r = fn(x) => list([x])
+    "${mapList([b], r)} ${r("t")}"
+}
+fn listList(b) = {
+    let r = fn(x) => list([x])
+    "${mapList([b], r)} ${r([1])}"
 }
 
-fn mapAndDirect(b, first, second) = {
-    let r = fn(x) => tagPair([x], first)
-    "${mapList([b], r)} ${r(second)}"
-}
+test("text beside Bool", fn() => {
+    check("v1", "[\"[[7]] [\\\"s\\\"]\"] [[true]] [\"s\"]", textBool(7))
+    check("v2", "[\"[[2.5]] [\\\"s\\\"]\"] [[true]] [\"s\"]", textBool(2.5))
+    check("v3", "[\"[[\\\"w\\\"]] [\\\"s\\\"]\"] [[true]] [\"s\"]", textBool("w"))
+    check("v4", "[\"[[true]] [\\\"s\\\"]\"] [[true]] [\"s\"]", textBool(true))
+    check("v5", "[\"[[[7]]] [\\\"s\\\"]\"] [[true]] [\"s\"]", textBool([7]))
+    check("v6", "[\"[[[\\\"w\\\"]]] [\\\"s\\\"]\"] [[true]] [\"s\"]", textBool(["w"]))
+})
 
-fn checkFamily(base, first, second, firstEsc, firstRaw, secondRaw) = {
-    let tail = "] ${firstEsc}\"] [${secondRaw}] ${firstRaw}"
-    check("v${base}", "[\"[[7]${tail}", mapAndDirect(7, first, second))
-    check("v${wrapAdd(base, 1)}", "[\"[[2.5]${tail}", mapAndDirect(2.5, first, second))
-    check("v${wrapAdd(base, 2)}", "[\"[[\\\"w\\\"]${tail}", mapAndDirect("w", first, second))
-    check("v${wrapAdd(base, 3)}", "[\"[[true]${tail}", mapAndDirect(true, first, second))
-    check("v${wrapAdd(base, 4)}", "[\"[[[7]]${tail}", mapAndDirect([7], first, second))
-    check("v${wrapAdd(base, 5)}", "[\"[[[\\\"w\\\"]]${tail}", mapAndDirect(["w"], first, second))
-}
+test("text beside Text", fn() => {
+    check("v7", "[\"[[7]] [\\\"s\\\"]\"] [[\"t\"]] [\"s\"]", textText(7))
+    check("v8", "[\"[[2.5]] [\\\"s\\\"]\"] [[\"t\"]] [\"s\"]", textText(2.5))
+    check("v9", "[\"[[\\\"w\\\"]] [\\\"s\\\"]\"] [[\"t\"]] [\"s\"]", textText("w"))
+    check("v10", "[\"[[true]] [\\\"s\\\"]\"] [[\"t\"]] [\"s\"]", textText(true))
+    check("v11", "[\"[[[7]]] [\\\"s\\\"]\"] [[\"t\"]] [\"s\"]", textText([7]))
+    check("v12", "[\"[[[\\\"w\\\"]]] [\\\"s\\\"]\"] [[\"t\"]] [\"s\"]", textText(["w"]))
+})
 
-test("text beside Bool", fn() => checkFamily(1, "s", true, "[\\\"s\\\"]", "[\"s\"]", "[true]"))
-test("text beside Text", fn() => checkFamily(7, "s", "t", "[\\\"s\\\"]", "[\"s\"]", "[\"t\"]"))
-test("text beside List", fn() => checkFamily(13, "s", [1], "[\\\"s\\\"]", "[\"s\"]", "[[1]]"))
-test("number beside Bool", fn() => checkFamily(19, 3, true, "[3]", "[3]", "[true]"))
-test("number beside Text", fn() => checkFamily(25, 3, "t", "[3]", "[3]", "[\"t\"]"))
-test("number beside List", fn() => checkFamily(31, 3, [1], "[3]", "[3]", "[[1]]"))
-test("list beside Bool", fn() => checkFamily(37, ["q"], true, "[[\\\"q\\\"]]", "[[\"q\"]]", "[true]"))
-test("list beside Text", fn() => checkFamily(43, ["q"], "t", "[[\\\"q\\\"]]", "[[\"q\"]]", "[\"t\"]"))
-test("list beside List", fn() => checkFamily(49, ["q"], [1], "[[\\\"q\\\"]]", "[[\"q\"]]", "[[1]]"))
+test("text beside List", fn() => {
+    check("v13", "[\"[[7]] [\\\"s\\\"]\"] [[[1]]] [\"s\"]", textList(7))
+    check("v14", "[\"[[2.5]] [\\\"s\\\"]\"] [[[1]]] [\"s\"]", textList(2.5))
+    check("v15", "[\"[[\\\"w\\\"]] [\\\"s\\\"]\"] [[[1]]] [\"s\"]", textList("w"))
+    check("v16", "[\"[[true]] [\\\"s\\\"]\"] [[[1]]] [\"s\"]", textList(true))
+    check("v17", "[\"[[[7]]] [\\\"s\\\"]\"] [[[1]]] [\"s\"]", textList([7]))
+    check("v18", "[\"[[[\\\"w\\\"]]] [\\\"s\\\"]\"] [[[1]]] [\"s\"]", textList(["w"]))
+})
+
+test("number beside Bool", fn() => {
+    check("v19", "[\"[[7]] [3]\"] [[true]] [3]", numberBool(7))
+    check("v20", "[\"[[2.5]] [3]\"] [[true]] [3]", numberBool(2.5))
+    check("v21", "[\"[[\\\"w\\\"]] [3]\"] [[true]] [3]", numberBool("w"))
+    check("v22", "[\"[[true]] [3]\"] [[true]] [3]", numberBool(true))
+    check("v23", "[\"[[[7]]] [3]\"] [[true]] [3]", numberBool([7]))
+    check("v24", "[\"[[[\\\"w\\\"]]] [3]\"] [[true]] [3]", numberBool(["w"]))
+})
+
+test("number beside Text", fn() => {
+    check("v25", "[\"[[7]] [3]\"] [[\"t\"]] [3]", numberText(7))
+    check("v26", "[\"[[2.5]] [3]\"] [[\"t\"]] [3]", numberText(2.5))
+    check("v27", "[\"[[\\\"w\\\"]] [3]\"] [[\"t\"]] [3]", numberText("w"))
+    check("v28", "[\"[[true]] [3]\"] [[\"t\"]] [3]", numberText(true))
+    check("v29", "[\"[[[7]]] [3]\"] [[\"t\"]] [3]", numberText([7]))
+    check("v30", "[\"[[[\\\"w\\\"]]] [3]\"] [[\"t\"]] [3]", numberText(["w"]))
+})
+
+test("number beside List", fn() => {
+    check("v31", "[\"[[7]] [3]\"] [[[1]]] [3]", numberList(7))
+    check("v32", "[\"[[2.5]] [3]\"] [[[1]]] [3]", numberList(2.5))
+    check("v33", "[\"[[\\\"w\\\"]] [3]\"] [[[1]]] [3]", numberList("w"))
+    check("v34", "[\"[[true]] [3]\"] [[[1]]] [3]", numberList(true))
+    check("v35", "[\"[[[7]]] [3]\"] [[[1]]] [3]", numberList([7]))
+    check("v36", "[\"[[[\\\"w\\\"]]] [3]\"] [[[1]]] [3]", numberList(["w"]))
+})
+
+test("list beside Bool", fn() => {
+    check("v37", "[\"[[7]] [[\\\"q\\\"]]\"] [[true]] [[\"q\"]]", listBool(7))
+    check("v38", "[\"[[2.5]] [[\\\"q\\\"]]\"] [[true]] [[\"q\"]]", listBool(2.5))
+    check("v39", "[\"[[\\\"w\\\"]] [[\\\"q\\\"]]\"] [[true]] [[\"q\"]]", listBool("w"))
+    check("v40", "[\"[[true]] [[\\\"q\\\"]]\"] [[true]] [[\"q\"]]", listBool(true))
+    check("v41", "[\"[[[7]]] [[\\\"q\\\"]]\"] [[true]] [[\"q\"]]", listBool([7]))
+    check("v42", "[\"[[[\\\"w\\\"]]] [[\\\"q\\\"]]\"] [[true]] [[\"q\"]]", listBool(["w"]))
+})
+
+test("list beside Text", fn() => {
+    check("v43", "[\"[[7]] [[\\\"q\\\"]]\"] [[\"t\"]] [[\"q\"]]", listText(7))
+    check("v44", "[\"[[2.5]] [[\\\"q\\\"]]\"] [[\"t\"]] [[\"q\"]]", listText(2.5))
+    check("v45", "[\"[[\\\"w\\\"]] [[\\\"q\\\"]]\"] [[\"t\"]] [[\"q\"]]", listText("w"))
+    check("v46", "[\"[[true]] [[\\\"q\\\"]]\"] [[\"t\"]] [[\"q\"]]", listText(true))
+    check("v47", "[\"[[[7]]] [[\\\"q\\\"]]\"] [[\"t\"]] [[\"q\"]]", listText([7]))
+    check("v48", "[\"[[[\\\"w\\\"]]] [[\\\"q\\\"]]\"] [[\"t\"]] [[\"q\"]]", listText(["w"]))
+})
+
+test("list beside List", fn() => {
+    check("v49", "[\"[[7]] [[\\\"q\\\"]]\"] [[[1]]] [[\"q\"]]", listList(7))
+    check("v50", "[\"[[2.5]] [[\\\"q\\\"]]\"] [[[1]]] [[\"q\"]]", listList(2.5))
+    check("v51", "[\"[[\\\"w\\\"]] [[\\\"q\\\"]]\"] [[[1]]] [[\"q\"]]", listList("w"))
+    check("v52", "[\"[[true]] [[\\\"q\\\"]]\"] [[[1]]] [[\"q\"]]", listList(true))
+    check("v53", "[\"[[[7]]] [[\\\"q\\\"]]\"] [[[1]]] [[\"q\"]]", listList([7]))
+    check("v54", "[\"[[[\\\"w\\\"]]] [[\\\"q\\\"]]\"] [[[1]]] [[\"q\"]]", listList(["w"]))
+})
