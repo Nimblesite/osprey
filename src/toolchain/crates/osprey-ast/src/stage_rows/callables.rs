@@ -73,6 +73,12 @@ impl Callables {
         }
     }
 
+    /// [`Self::resolves`] for a whole call.
+    fn settles(&self, call: &Expr) -> bool {
+        matches!(call, Expr::Call { function, arguments, named_arguments }
+            if self.resolves(function, arguments, named_arguments))
+    }
+
     fn is_unknown(&self, name: &str) -> bool {
         self.opaque.contains(name) || self.parametric.contains_key(name)
     }
@@ -99,11 +105,7 @@ impl Callables {
         let mut pending = vec![AstNode::Expression(body)];
         while let Some(node) = pending.pop() {
             match node {
-                AstNode::Expression(Expr::Call {
-                    function,
-                    arguments,
-                    named_arguments,
-                }) if self.resolves(function, arguments, named_arguments) => {
+                AstNode::Expression(call @ Expr::Call { arguments, .. }) if self.settles(call) => {
                     pending.extend(arguments.iter().map(AstNode::Expression));
                 }
                 AstNode::Expression(Expr::Identifier(name)) if self.is_unknown(name) => {

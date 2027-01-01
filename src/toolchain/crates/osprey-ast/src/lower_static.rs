@@ -35,6 +35,7 @@ use requirements::{all_requirements, retain_referenced_originals, static_perform
 
 /// The pass state: the program's function definitions plus what the rewrite has
 /// produced so far.
+#[derive(Default)]
 struct Lowering {
     /// Every named function's definition, keyed by name.
     definitions: BTreeMap<String, Stmt>,
@@ -73,46 +74,48 @@ pub(crate) fn run(program: &Program) -> Result<Program, Vec<StageError>> {
     if !has_regions(program) {
         return Ok(program.clone());
     }
-    let program = hygiene::resolve(program);
-    let definitions = function_definitions(&program);
-    let bindings = bindings::collect(&program, &definitions);
-    let callables = crate::stage_rows::Callables::of(&program);
-    let requirements = all_requirements(&program, &callables, &bindings);
-    let mut lowering = Lowering {
-        forwarders: forwarding::collect(&definitions, &bindings),
-        definitions,
-        bindings,
-        effects: effect_declarations(&program),
-        requirements,
-        dispatches: crate::stage_rows::dispatch_requirements(&program, &callables),
-        callables,
-        produced: Vec::new(),
-        emitted: BTreeMap::new(),
-        consumed: BTreeSet::new(),
-        errors: Vec::new(),
-        regions: 0,
-        fuel: REWRITE_BOUND,
-        depth: 0,
-        wrappers: 0,
-        shadowed: Vec::new(),
-    };
-    let mut rewritten = program;
+    let mut rewritten = hygiene::resolve(program);
+    let mut lowering = Lowering::of(&rewritten);
     for statement in &mut rewritten.statements {
         statement_children_mut(statement, &mut |expression| {
             lowering.rewrite(expression, &mut Vec::new());
         });
     }
-    rewritten.statements.extend(lowering.produced);
-    let mut prunable = static_performers(&rewritten, &lowering.effects);
-    prunable.extend(lowering.consumed);
-    // Broken-code quarantine: pruning a `main` whose request the rewrite could
-    // not reach compiled the program to nothing; the residual row names it.
-    let _ = prunable.remove(ENTRY_POINT);
-    retain_referenced_originals(&mut rewritten, &prunable);
-    if lowering.errors.is_empty() {
-        Ok(rewritten)
-    } else {
-        Err(lowering.errors)
+    lowering.finish(rewritten)
+}
+
+impl Lowering {
+    fn of(program: &Program) -> Self {
+        let definitions = function_definitions(program);
+        let bindings = bindings::collect(program, &definitions);
+        let callables = crate::stage_rows::Callables::of(program);
+        Self {
+            forwarders: forwarding::collect(&definitions, &bindings),
+            effects: effect_declarations(program),
+            requirements: all_requirements(program, &callables, &bindings),
+            dispatches: crate::stage_rows::dispatch_requirements(program, &callables),
+            definitions,
+            bindings,
+            callables,
+            fuel: REWRITE_BOUND,
+            ..Self::default()
+        }
+    }
+
+    /// Add what the rewrite produced and drop the originals it consumed.
+    fn finish(self, mut rewritten: Program) -> Result<Program, Vec<StageError>> {
+        rewritten.statements.extend(self.produced);
+        let mut prunable = static_performers(&rewritten, &self.effects);
+        prunable.extend(self.consumed);
+        // Broken-code quarantine: pruning a `main` whose request the rewrite could
+        // not reach compiled the program to nothing; the residual row names it.
+        let _ = prunable.remove(ENTRY_POINT);
+        retain_referenced_originals(&mut rewritten, &prunable);
+        if self.errors.is_empty() {
+            Ok(rewritten)
+        } else {
+            Err(self.errors)
+        }
     }
 }
 

@@ -132,22 +132,22 @@ fn collect_requirements(
         stage,
         dispatch,
     };
-    let mut bodies = function_bodies(program);
-    bodies.extend(
-        bindings
-            .iter()
-            .map(|(name, body)| (name.clone(), body.clone())),
-    );
-    let facts: BTreeMap<String, BodyFacts> = bodies
+    let facts = function_bodies(program)
         .iter()
+        .chain(bindings)
         .map(|(name, body)| (name.clone(), body_facts(body, &scan)))
         .collect();
+    settled(&facts)
+}
+
+/// What each body requires, with everything the names it references require.
+fn settled(facts: &BTreeMap<String, BodyFacts>) -> BTreeMap<String, Vec<String>> {
     let mut required: BTreeMap<String, Vec<String>> = facts
         .iter()
         .map(|(name, fact)| (name.clone(), fact.direct.clone()))
         .collect();
     for _ in 0..=facts.len() {
-        let propagated = propagate(&facts, &required);
+        let propagated = propagate(facts, &required);
         if propagated == required {
             break;
         }
