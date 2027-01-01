@@ -4,7 +4,7 @@
 
 # Osprey
 
-**Osprey is a safe, elegant and fast programming language for apps, servers and GPU code.** Write the logic once: [typed effects](#typed-algebraic-effects-write-the-logic-once) let you swap what it runs on, SwiftUI or WinUI, CPU or GPU, and the compiler checks every side effect. It already runs a [full DAW](https://perceptionsynth.studio/), phone apps, web servers and GPT-2.
+**Osprey is a safe, elegant and fast programming language for apps, servers and GPU code.** [Typed effects](#typed-algebraic-effects-code-asks-handlers-decide) keep side effects out of your logic: code asks for what it needs, a handler decides what happens, and the compiler checks every request is handled. It already runs a [full DAW](https://perceptionsynth.studio/), phone apps, web servers and GPT-2.
 
 <table align="center">
   <thead>
@@ -137,9 +137,9 @@ class AppState extends State<CounterApp> {
 
 <br clear="right">
 
-## Typed algebraic effects: write the logic once
+## Typed algebraic effects: code asks, handlers decide
 
-Osprey has typed effects. Think of dependency injection that the compiler checks: `perform` asks for a file write, and `handle` decides what does the writing. A handler can also stop the work or resume it.
+Osprey has typed effects. Think of dependency injection that the compiler checks: `perform` asks, and the handler decides what happens. It can do the work, fake it, fail it, or stop right there.
 
 ```osprey
 effect Files { write: fn(string, string) -> Result<int, string> }

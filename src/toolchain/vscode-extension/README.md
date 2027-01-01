@@ -16,9 +16,9 @@
   <br><b><a href="https://github.com/Nimblesite/osprey-native/tree/main/src/osprey/examples">Talon Bank and Issue Inbox</a></b>: web, Android and iPhone, with <a href="https://ospreynative.dev/">Osprey Native</a>
 </p>
 
-## Typed effects: write the logic once
+## Typed effects: code asks, handlers decide
 
-The app gets the real disk, the test gets a full one, and `save` never changes:
+`save` asks for a write. The app's handler does it, and the test's handler fails it:
 
 ```osprey
 effect Files { write: fn(string, string) -> Result<int, string> }

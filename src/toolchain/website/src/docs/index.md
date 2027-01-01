@@ -51,7 +51,7 @@ Hello, Ada!
 
 ## What Osprey is
 
-Osprey is uncompromising: **safe, elegant and fast**, with no trade between them. Write the logic once and the compiler checks all of it. Handlers decide where it runs: SwiftUI or WinUI, CPU or GPU, the real disk or a test.
+Osprey is uncompromising: **safe, elegant and fast**, with no trade between them. Code asks for what it needs, a handler decides what happens, and the compiler checks every request is handled.
 
 ## Start
 

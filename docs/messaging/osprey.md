@@ -4,7 +4,7 @@ This brief governs every word about Osprey: the homepage, README, videos, docs, 
 
 ## The answer
 
-> **Osprey is a safe, elegant and fast programming language for apps, servers and GPU code. Write the logic once: typed effects let you swap what it runs on, SwiftUI or WinUI, CPU or GPU, and the compiler checks every side effect. It already runs a full DAW, phone apps, web servers and GPT-2.**
+> **Osprey is a safe, elegant and fast programming language for apps, servers and GPU code. Typed effects keep side effects out of your logic: code asks for what it needs, a handler decides what happens, and the compiler checks every request is handled. It already runs a full DAW, phone apps, web servers and GPT-2.**
 
 What it is, why you would want it, then the proof. Longer pitches expand these sentences and never replace them. Be proud of the apps: they run today, so never write "can", "aims to" or "early". Name several kinds of app, never one alone: a single name reads as the only one. Let the list impress, without adjectives such as "serious". Avoid "general purpose" and "one language for everything".
 
@@ -84,7 +84,11 @@ Say all three together, in this order, on first mention. Tie every feature to on
 - Few people search for any of these names, so always explain it in the next sentence. Over five years "algebraic effects" averages 5, "effect handlers" 2 and "typed effects" 1 on Google Trends: the full name in a heading covers both.
 - [Blood](https://github.com/anomalyco/blood) also says "typed effects", for services that a function lists and the compiler fills in. Show the difference: an Osprey handler can also stop the work or resume it where it paused.
 
-Then give the main message: write the logic once, and plug in what it runs on. Then show code:
+Then give the main message: **code asks, handlers decide.** The logic says what it needs and never how it is done. The handler around it chooses what happens: do the work, fake it, fail, retry, stop, or resume where the code paused. The compiler checks that every request is handled.
+
+❌ "Swap what it runs on", "write the logic once" or a list such as "SwiftUI or WinUI, CPU or GPU" as the explanation. Choosing a backend is one use of a handler, not the point of effects. Mention it only as an example, after the main message.
+
+Then show code:
 
 1. `effect` declares what the code needs, `perform` asks for it, and a `handler` or `handle` block supplies it.
 2. The app uses the real thing and the test swaps in a failure. The logic does not change.
