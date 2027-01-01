@@ -133,8 +133,15 @@ def problem (file compiled : String) (name : Name) : IO (Option String) := do
 
 end ProofGuard.Stated
 
-def main (arguments : List String) : IO UInt32 := do
+/-- Since 4.34, Lean imports no module's parsers unless the modules' initializers may run. An older Lean imports them and runs
+none, and it stays that way. Whoever imports a module has asked about its file before, and `initialize` is refused there. -/
+unsafe def allowImports : IO Unit := do
+  try discard <| importModules #[{ module := `Init }] {} (loadExts := true)
+  catch _ => enableInitializersExecution
+
+unsafe def main (arguments : List String) : IO UInt32 := do
   initSearchPath (← findSysroot)
+  allowImports
   let file :: module :: root := arguments | IO.eprintln "Stated: SOURCE MODULE [ROOT]"; return 2
   let why ← try
     ProofGuard.Stated.problem file module (← moduleNameOfFileName file (root.head?.map (⟨·⟩)))

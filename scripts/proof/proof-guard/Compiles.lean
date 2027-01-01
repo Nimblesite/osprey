@@ -50,7 +50,7 @@ partial def parses (stx : Syntax) : Bool :=
 /-- The first word of `stx`. -/
 partial def head (stx : Syntax) : String :=
   match stx with
-  | .atom _ word => word.trim
+  | .atom _ word => word.foldl (fun kept c => if c.isWhitespace then kept else kept.push c) ""
   | .ident _ _ name _ => name.eraseMacroScopes.toString (escape := false)
   | .node _ _ parts => (parts.toList.map head).find? (· != "") |>.getD ""
   | .missing => ""
@@ -156,13 +156,17 @@ partial def makes (stx : Syntax) : List String :=
 def command? (library : Bool) (types : List String) (stx : Syntax) : Option (String × Option String.Pos.Raw) :=
   problem? library types stx <|> (unknown? stx).bind fun one => (mayRun s!"`{head one}`").map (·, one.getPos?)
 
+/-- Lean's own words for what stopped it. -/
+def said (messages : MessageLog) : IO String :=
+  return " ".intercalate (← messages.toList.mapM (·.toString))
+
 /-- Why `file` is refused, or nothing. -/
 partial def problem (library : Bool) (file : String) : IO (Option String) := do
   let input := mkInputContext (← IO.FS.readFile file) file
   let at_ := fun (place : Option String.Pos.Raw) => s!"{file}:{(input.fileMap.toPosition (place.getD 0)).line}"
   let (header, start, messages) ← parseHeader input
   let (env, messages) ← processHeader header {} messages input
-  if messages.hasErrors then return some s!"{file}: Lean can't read its imports, so nothing here knows what it runs"
+  if messages.hasErrors then return some s!"{file}: Lean can't read its imports, so nothing here knows what it runs: {← said messages}"
   let rec next (types : List String) (state : ModuleParserState) (command : Command.State) : IO (Option String) := do
     let scope := command.scopes.head!
     let (stx, state, messages) := parseCommand input
@@ -180,8 +184,15 @@ partial def problem (library : Bool) (file : String) : IO (Option String) := do
 
 end ProofGuard.Compiles
 
-def main (arguments : List String) : IO UInt32 := do
+/-- Since 4.34, Lean imports no module's parsers unless the modules' initializers may run. An older Lean imports them and runs
+none, and it stays that way. Whoever imports a module has asked about its file before, and `initialize` is refused there. -/
+unsafe def allowImports : IO Unit := do
+  try discard <| importModules #[{ module := `Init }] {} (loadExts := true)
+  catch _ => enableInitializersExecution
+
+unsafe def main (arguments : List String) : IO UInt32 := do
   initSearchPath (← findSysroot)
+  allowImports
   let (proofs, libraries) := arguments.span (· != "--library")
   let mut failed := false
   for (library, file) in proofs.map (false, ·) ++ (libraries.drop 1).map (true, ·) do
