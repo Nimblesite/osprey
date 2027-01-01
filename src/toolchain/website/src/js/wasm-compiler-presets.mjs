@@ -1,5 +1,6 @@
 // Syntax grammars and starter presets for the playground (/playground/) [WASM-BROWSER-COMPILER].
-import { ospreyGrammar, ospreyMlGrammar } from "/js/osprey-grammar.mjs";
+import { ospreyGrammar } from "/js/osprey-grammar.mjs";
+import { ospreyMlGrammar } from "/js/osprey-ml-grammar.mjs";
 
 export { ospreyMlGrammar };
 
