@@ -23,34 +23,91 @@ pub(super) fn item(
     }
     let mangled = osprey_ast::symbol::mangle([namespace, module, name]);
     let (params, ret) = types.functions.get(&mangled)?;
-    let mut params = params.clone();
-    let mut ret = ret.clone();
-    if params.iter().chain(std::iter::once(&ret)).any(holds_record) {
-        return Some(Err(format!("function {name}")));
-    }
-    let count = renumber(&mut params, &mut ret);
-    let binders = type_binders(count);
-    let params = params.iter().map(ToString::to_string).collect::<Vec<_>>();
-    // ML spells no empty parameter list in a type: a function of nothing
-    // takes `Unit`, which a definition `name () = ...` satisfies.
-    let taken = if params.is_empty() {
-        String::from("Unit")
-    } else {
-        format!("({})", params.join(", "))
-    };
-    Some(Ok(format!("    {name}{binders} : {taken} -> {ret}\n")))
+    Some(format_item(name, params, ret, (namespace, module)))
 }
 
-/// Whether `ty` mentions a structural record, which ML cannot spell.
-fn holds_record(ty: &osprey_types::Type) -> bool {
+fn format_item(
+    name: &str,
+    params: &[osprey_types::Type],
+    ret: &osprey_types::Type,
+    scope: (&str, &str),
+) -> Result<String, String> {
+    if params.iter().any(holds_anonymous_record) || holds_anonymous_record(ret) {
+        return Err(format!("function {name}"));
+    }
+    let (mut params, mut ret) = (params.to_vec(), ret.clone());
+    name_records(&mut params, &mut ret, scope);
+    let binders = type_binders(renumber(&mut params, &mut ret));
+    let taken = taken_params(&params);
+    Ok(format!("    {name}{binders} : {taken} -> {ret}\n"))
+}
+
+/// ML spells no empty parameter list in a type: a function of nothing takes `Unit`.
+fn taken_params(params: &[osprey_types::Type]) -> String {
+    if params.is_empty() {
+        return String::from("Unit");
+    }
+    let parts: Vec<String> = params.iter().map(ToString::to_string).collect();
+    format!("({})", parts.join(", "))
+}
+
+/// Whether `ty` mentions an anonymous structural record, which ML cannot spell.
+/// Named record types (`!name.is_empty()`) have an ML spelling by declared name
+/// ([TYPES-DISCIPLINE-SIGNED], #1017).
+fn holds_anonymous_record(ty: &osprey_types::Type) -> bool {
     match ty {
-        osprey_types::Type::Record { .. } => true,
-        osprey_types::Type::Con { args, .. } => args.iter().any(holds_record),
+        osprey_types::Type::Record { name, .. } => name.is_empty(),
+        osprey_types::Type::Con { args, .. } => args.iter().any(holds_anonymous_record),
         osprey_types::Type::Fun { params, ret } => {
-            params.iter().any(holds_record) || holds_record(ret)
+            params.iter().any(holds_anonymous_record) || holds_anonymous_record(ret)
         }
         osprey_types::Type::Var(_) | osprey_types::Type::Union { .. } => false,
     }
+}
+
+/// Replace each named `Type::Record` with its declared ML type name so `Display`
+/// renders `Box` instead of a structural `{ ... }` row.
+fn name_records(
+    params: &mut [osprey_types::Type],
+    ret: &mut osprey_types::Type,
+    scope: (&str, &str),
+) {
+    for ty in params.iter_mut().chain(std::iter::once(ret)) {
+        name_record_in(ty, scope);
+    }
+}
+
+fn name_record_in(ty: &mut osprey_types::Type, scope: (&str, &str)) {
+    match ty {
+        osprey_types::Type::Record { name, .. } if !name.is_empty() => {
+            let name = short_record_name(name, scope.0, scope.1);
+            *ty = osprey_types::Type::Con { name, args: vec![] };
+        }
+        osprey_types::Type::Con { args, .. } => {
+            for arg in args {
+                name_record_in(arg, scope);
+            }
+        }
+        osprey_types::Type::Fun { params, ret } => {
+            for param in params {
+                name_record_in(param, scope);
+            }
+            name_record_in(ret, scope);
+        }
+        _ => {}
+    }
+}
+
+fn short_record_name(name: &str, namespace: &str, module: &str) -> String {
+    let decoded = osprey_ast::symbol::demangle(name);
+    let source = decoded.as_deref().unwrap_or(name);
+    let here = format!("{namespace}::{module}::");
+    let same_ns = format!("{namespace}::");
+    source
+        .strip_prefix(&here)
+        .or_else(|| source.strip_prefix(&same_ns))
+        .unwrap_or(source)
+        .to_string()
 }
 
 /// `<t0, t1>` for the `count` type variables of a polymorphic export, so the
